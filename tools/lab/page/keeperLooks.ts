@@ -136,6 +136,8 @@ interface Seen {
   atBar?: boolean;
   /** a close picture of him besides, in the room's light, framed on his chest from his front and sides, the hero hidden */
   closeOn?: boolean;
+  /** the close picture framed on his feet instead, from above, before him and beside him */
+  feetClose?: boolean;
   /** the hero's place off the keeper (m: across his right, ahead of him), facing him */
   from?: [number, number];
   /** the hero's place in the room (its own x, z) and his facing */
@@ -181,8 +183,10 @@ async function asSeen(lab: Lab, tv: TavernKeeper, keeper: Keeper, seen: Seen, mo
     moments.push(await lab.screen(`${seen.label}-${view}`, [`${seen.note}: ${view === 'top' ? 'from above' : 'over the shoulder'}`]));
     if (seen.close && view === 'top') moments.push(closeUp(lab, keeper, seen));
     if (seen.closeOn && view === 'top') {
-      moments.push(shoot(lab, keeper, { label: `${seen.label}-close`, note: `${seen.note}: close`, step: seen.step, after: 0,
-        views: ['front', 'left', 'right'], y: 0, distance: 2.3, joint: 'chest' }));
+      const close: Look = seen.feetClose
+        ? { label: `${seen.label}-close`, note: `${seen.note}: his feet`, step: seen.step, after: 0, views: ['above', 'front', 'left'], y: 0.2, distance: 1.7 }
+        : { label: `${seen.label}-close`, note: `${seen.note}: close`, step: seen.step, after: 0, views: ['front', 'left', 'right'], y: 0, distance: 2.3, joint: 'chest' };
+      moments.push(shoot(lab, keeper, close));
     }
   }
   await viewAs(lab, 'top');
@@ -225,6 +229,21 @@ function broomInHand(_tv: TavernKeeper, keeper: Keeper): boolean {
 
 /** round 5's moments of his, each as the player sees it (from above and over the shoulder) */
 const SEEN5: readonly Seen[] = [
+  // (his footwork on the spot, round 5's last brief: his feet settled under him at a walk's end, a step of his turn on
+  // the spot, his hips after his foot, and setting off)
+  {
+    label: '29-stop', note: 'a walk\'s end: his trailing foot stepped up beside the other before he turns',
+    task: 'smallTable', step: 'walk', after: 6, from: [1.3, 1.0], closeOn: true, feetClose: true,
+    when: (tv) => tv.doing().where.includes('footwork settle'),
+  },
+  {
+    label: '30-turn', note: 'turning on the spot: a foot set down turned, his hips coming round after it',
+    step: 'walk', after: 4, from: [1.3, 1.0], closeOn: true, feetClose: true, when: (tv) => / footwork turn hips /.test(tv.doing().where),
+  },
+  {
+    label: '31-start', note: 'setting off, turned first', step: 'walk', after: 12, from: [1.3, 1.0], closeOn: true, feetClose: true,
+    when: (tv) => tv.doing().speed > 0.25 && tv.doing().speed < 0.8,
+  },
   // (the broom last, the carry to his first stroke before the sweep: set after his sweep, a task waited on the broom
   // put back and never came)
   {

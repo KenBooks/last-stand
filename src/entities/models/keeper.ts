@@ -93,6 +93,8 @@ const POLE_EASE = 6;
 const WALK_FULL = 1.1;
 /** how far each foot stands from his middle at rest (m: half his hips' width) */
 const STANCE_HALF = 0.11;
+/** how far each foot stands from his middle at rest (m), for the brain's footwork (`KeeperPose.feet`) */
+export const KEEPER_STANCE_HALF = STANCE_HALF;
 /** how fast his hips come down for a crouch or a reach and back up (m/s) */
 const HIPS_RATE = 0.3;
 /** where his rag hangs tucked in his apron's tie at his right hip while his right hand needs no rag (the hips' frame,
@@ -168,7 +170,13 @@ export interface KeeperPose {
    *  12 cm, `lab tavern` */
   goal?: { x: number; z: number };
   left: HandGoal | null; right: HandGoal | null;
+  /** where each foot stands (his room's x and z, and the way it points, rad), left and right, while the brain steps his
+   *  feet itself: settled under him at a walk's end, a turn on the spot a step at a time (null: where the gait would) */
+  feet?: [FootSpot | null, FootSpot | null];
 }
+
+/** A foot's place on the floor and the way it points (his room's metres; rad, as his facing). */
+export interface FootSpot { x: number; z: number; yaw: number }
 
 export interface Keeper {
   /** his root: the brain stands it on the floor and turns it */
@@ -586,6 +594,18 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     if (KEEPER_GAIT.cross) {
       legs.stance(0, -STANCE_HALF - 0.14, 0.05, 0);
       legs.stance(1, -STANCE_HALF, 0, 0);
+    } else if (p.feet) {
+      // (his feet where the brain steps them, in his root's own frame as the gait reads a stance: it steps each to its
+      // place once it's off it, and keeps it there; the other where it stands)
+      for (const i of [0, 1]) {
+        const spot = p.feet[i];
+        if (!spot) {
+          legs.stance(i, i === 0 ? STANCE_HALF : -STANCE_HALF, 0, 0);
+          continue;
+        }
+        const dx = spot.x - j.root.position.x, dz = spot.z - j.root.position.z, f = j.root.rotation.y;
+        legs.stance(i, dx * Math.cos(f) - dz * Math.sin(f), dx * Math.sin(f) + dz * Math.cos(f), spot.yaw - f);
+      }
     } else if (standing) {
       legs.stance(0, STANCE_HALF, 0, 0);
       legs.stance(1, -STANCE_HALF, 0, 0);

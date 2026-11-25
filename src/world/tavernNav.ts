@@ -75,6 +75,9 @@ export class TavernNav {
     if (startsFree) points[0] = from;
     if (this.free(to[0], to[1])) points[points.length - 1] = to;
     const way = this.pulled(points);
+    // (from the cell he'd end in, the way is its one point: dropped with his own place, no way was left, and he walked
+    // straight at a place he doesn't fit, by the bar's back, never there, `lab tavern`)
+    if (startsFree && way.length === 1) return [points[points.length - 1]];
     return startsFree ? way.slice(1) : way;
   }
 
