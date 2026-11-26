@@ -5,7 +5,7 @@
 // (WASD, or the move stick; Space lifts it and Ctrl lowers it, from play: "spectator camera should be like normal
 // movement, Ctrl down, space up... WSAD") and back. The bar over the HUD (`ui/coop.ts`) shows who is watched and
 // has a button for each but the turns, for touch.
-import * as THREE from '../engine/three';
+import * as THREE from '../engine/three.ts';
 import { G } from '../state';
 import { ARENA, CAMERA } from '../data/balance';
 import { input, isDown, wasPressed } from '../core/input';

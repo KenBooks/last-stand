@@ -9,7 +9,7 @@
 // go still comes down. It never comes nearer the ranger than `minRange` (aimed closer, it goes out along the aim), so
 // it can't be brought down on him or on the foes striking at him (from the owner: "should not be possible to cast on
 // himself or any foes currently attacking him").
-import * as THREE from '../../engine/three';
+import * as THREE from '../../engine/three.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { evades } from '../../entities/evade';
