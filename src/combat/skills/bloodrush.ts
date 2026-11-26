@@ -4,7 +4,7 @@
 // (`holdsNoFrenzy`), and at a full Frenzy it has no cooldown (`freeAtFullFrenzy`, combat/frenzyRules.ts): dashed again
 // and again there, the Frenzy runs down unless his fists land or a foe's blow does, and each dash within its cooldown
 // costs twice the last (`overCooldownCost`, `Player.costOf`), its own back once its cooldown has run since the last.
-import * as THREE from 'three';
+import * as THREE from '../../engine/three';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { evades } from '../../entities/evade';
