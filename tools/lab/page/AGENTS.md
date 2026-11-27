@@ -180,6 +180,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   Calling the draw sampler after the carry left the room measured the village. The first-person 10% beat
   comes before confirming Drink because the choice holds the cast at 16%. On touch, position the mug clear of
   the movement pad and put it down from an open edge within reach of the bar.
+- `tavernTouch.ts`, `keeperBoostRun.ts`: the touch part leaves the game in touch mode, where E takes no mug (no
+  pointer to aim it), so the boost part moves the mouse first: it passed only while a stray talk's Escape, a fault of
+  the drawn buttons' (Put down's tap opening Bertram's talk), happened to end it. The choice is pictured
+  (`ale-choice-touch`).
 - `throws.ts`: the vine's shot lets the bow go `SHOT.loosedAfter` frames into the hold, drawn as far as it is: held for its whole draw and the quiver's fetch from the throw, the arrow left a frame after the vine let him go (on main too). Its dash canary is planted on `Player.prototype`: on the hero the command began with, it went unseen once each case's set-up built him afresh (#852), on main too.
 - `tooltips.ts`, `hits.ts`: what is set on the hero before a cast is set on the hero the cast's own set-up builds (`castAt`'s `prepare`): a set-up builds him afresh (#852), and the modifiers set before `castAt` were gone by the cast, so every hit was dealt at his own stats under figures read with the modifiers, and every class failed (the ranger's crit "35%, the hero's 8%"). A given skill's figure is read on that hero too, before the canary's raise: read on the one before, the last cast's raise was in the figure already and the raised Health went unseen (the warrior's ward alone caught it). A wall is read as it rises (`watchingWalls`; a plant is asked again only until it says it's planted), and Hedgeward is cast with its foes beyond its reach (`CLEAR_OF` in `hits.ts`, out of `death`'s `STANDS`, which `death` casts): stood 2 m out, on every spot it could rise, it was refused and read a wall of none.
 - `tour.ts`: `lab tour`, the game at 20 fixed stands as the player sees them (the square, the campfire, the hall

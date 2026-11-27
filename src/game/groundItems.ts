@@ -16,7 +16,7 @@ import { basesFor, newItemId, rarityOf } from '../loot/items';
 import { groundHeight } from '../world/ground';
 import { project, floatText, onLayout } from '../ui/floaters';
 import { hideTooltip, itemTooltip, itemTooltipHTML, moveTooltip, showTooltipAt, type TooltipContent } from '../ui/tooltip';
-import { input } from '../core/input';
+import { input, overPanels } from '../core/input';
 import { pointOf } from '../ui/altCursor';
 import { itemIconImage } from '../ui/itemIcons';
 import { Label, ORDER, labelAt, type LabelArt } from '../ui/overlay/layer';
@@ -273,11 +273,12 @@ let hovered: Drop | null = null, pressed: Drop | null = null;
 function bindPicking(): void {
   const canvas = G.renderer.domElement;
   // (only where the game field itself is under the pointer: a panel or the touch controls over a name keep it; under
-  // mouse look, at the crosshair or the cursor Alt holds, `pointOf`)
+  // mouse look, at the crosshair or the cursor Alt holds, `pointOf`; a press on a panel the engine draws over the
+  // world is the panel's: core/input.ts's overPanels)
   const over = (e: MouseEvent): Drop | null => {
     if (e.target !== canvas) return null;
     const at = pointOf(e);
-    return dropAt(at.clientX, at.clientY);
+    return overPanels.at(at.clientX, at.clientY) ? null : dropAt(at.clientX, at.clientY);
   };
   window.addEventListener('mousemove', (e) => {
     if (input.touchMode) return;
