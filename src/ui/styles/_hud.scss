@@ -10,7 +10,7 @@
 #hud.lobby:not(.practice):not(.bag) > :not(#minimap-wrap) { display: none; }
 /* (the bag open on a desktop: the run's bottom bar is its skill bar, the village's minimap put away with the bag) */
 #hud.lobby.bag:not(.practice) > :not(#minimap-wrap, #bottombar) { display: none; }
-#hud.lobby :is(#target, #banner, #wavebadge, #decision, #party, #down-note, #spectate, #btn-revive, .objectives, #spoils, #duel-score, #duel-result) {
+#hud.lobby :is(#banner, #wavebadge, #decision, #party, #down-note, #spectate, #btn-revive, .objectives, #spoils, #duel-score, #duel-result) {
   display: none;
 }
 
@@ -104,14 +104,6 @@
 @keyframes status-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .buff.status { animation: none; } }
 
-#target { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 260px; }
-.t-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: #f5d27a; text-shadow: 0 2px 4px #000, 0 0 10px #000; }
-.t-sub { font-size: 12px; color: var(--ink-dim); margin-bottom: 3px; text-shadow: 0 1px 2px #000; }
-.t-bar { position: relative; height: 12px; width: 300px; margin: 0 auto; background: #120808; border: 1px solid #000; box-shadow: 0 0 0 1px var(--frame-dark), inset 0 0 6px #000; }
-.t-fill { position: absolute; inset: 0; background: linear-gradient(#e03a30, #7a0a0a); width: 100%; z-index: 1; }
-.t-ghost { position: absolute; inset: 0; background: rgba(255,220,160,.5); width: 100%; transition: width .5s ease-out .1s; }
-#target.boss .t-bar { width: 520px; height: 16px; box-shadow: 0 0 0 1px #a060ff, 0 0 14px rgba(160,96,255,.5); }
-#target.boss .t-name { font-size: 24px; color: #d8b0ff; }
 
 // (`--mm-room`: the minimap's width, which the touch HUD's full screen button stands beside, `_touch.scss`)
 #hud { --mm-room: 212px; }
@@ -303,10 +295,8 @@ body:is(.lo-drag-book, .lo-drag-slot) #hud.bag #hotbar .slot { box-shadow: inset
    elements centred with translateX(-50%) scale from their left edge (= screen centre).
    The scale leaves an element's offsets from the screen's edges alone: give those as hud() too. */
 #bottombar { scale: var(--hud, 1); transform-origin: left bottom; }
-#target    { scale: var(--hud, 1); transform-origin: left top; top: hud(88px); }
 /* (in a duel the score and the round's clock stand under the badge: the rival aimed at is named under them. Where a
    foe's name stands it lay over the score) */
-#hud.duel #target { top: hud(150px); }
 #wavebadge { scale: var(--hud, 1); transform-origin: left top; }
 #decision  { scale: var(--hud, 1); transform-origin: left top; }
 #banner    { scale: var(--hud, 1); transform-origin: left top; }
