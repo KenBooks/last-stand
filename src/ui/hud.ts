@@ -33,6 +33,7 @@ import { drawBanner } from './bannerPanel';
 import { drawAimMarks } from './aimMarks';
 import { drawBuffs } from './buffsPanel';
 import { drawDuelPanels } from './duelPanels';
+import { drawParty } from './partyPanel';
 import { drawDecision } from './decisionPanel';
 import { drawBottomBar } from './bottomBar';
 
@@ -59,6 +60,7 @@ export function initHud(): void {
   drawAimMarks();
   drawBuffs();
   drawDuelPanels();
+  drawParty();
   drawBottomBar();
   // (the minimap's column, the training's tracker in it)
   initMinimapColumn();
