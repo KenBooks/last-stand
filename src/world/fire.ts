@@ -577,7 +577,8 @@ function coalsGeo(radius: number, dish: number, rng: () => number): THREE.Buffer
     const out = Math.sqrt(rng()) * radius * 0.92;
     const angle = rng() * Math.PI * 2;
     const size = radius * (0.07 + rng() * 0.08);
-    const lump = new THREE.DodecahedronGeometry(size, 0).toNonIndexed();
+    // (three's polyhedra are built unindexed: `toNonIndexed` only warned, 140 times a forest's build)
+    const lump = new THREE.DodecahedronGeometry(size, 0);
     lump.scale(1 + rng() * 0.5, 0.45 + rng() * 0.25, 1 + rng() * 0.5);
     lump.rotateY(rng() * Math.PI * 2);
     const heap = (1 - out / radius) * radius * 0.28 + (out / radius) ** 2 * dish;

@@ -2,7 +2,8 @@
 // sounds), loaded at its wave and no sooner (from the owner: "we should lazy load mobs too, if its not boss wave, why
 // load the boss info"): game/bossReady.ts loads and warms one under the fight's loading bar as Continue leads into its
 // wave. The plain foes are loaded with the game (entities/allFoes.ts) and warmed behind the lobby.
-import { FOE_FILE, type EnemyId } from '../data/enemies';
+import { ENEMIES, FOE_FILE, type EnemyId } from '../data/enemies';
+import { bossOfWave, type BiomeId } from '../data/biomes';
 
 /** each boss's file, to load */
 const CHUNKS = import.meta.glob('./bosses/*.ts');
@@ -17,6 +18,16 @@ const loaded = new Set<string>();
 
 /** Whether `id` is a boss loaded at its wave (its file in entities/bosses/). */
 export const isLazyFoe = (id: EnemyId): boolean => chunkOf(id) in CHUNKS;
+
+/** The foes wave `wave` of `biome` brings that are loaded at their wave: its boss, its twin, its guards and what they
+ *  bring into their fight (`EnemyDef.broughtBy`: the Rootmother's seed pods). */
+export function bossesOfWave(biome: BiomeId, wave: number): EnemyId[] {
+  const boss = bossOfWave(biome, wave);
+  if (!boss) return [];
+  const bosses: EnemyId[] = [boss.id, ...(boss.twin ? [boss.twin] : []), ...(boss.guards ? [boss.guards.id] : [])];
+  const brought = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => bosses.includes(ENEMIES[id].broughtBy as EnemyId));
+  return [...bosses, ...brought].filter(isLazyFoe);
+}
 
 /** Whether `id`'s code is here: a plain foe always, a boss once its file has loaded. */
 export const foeLoaded = (id: EnemyId): boolean => !isLazyFoe(id) || loaded.has(chunkOf(id));

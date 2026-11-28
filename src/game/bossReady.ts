@@ -7,20 +7,14 @@
 import { G } from '../state';
 import { bossOfWave, type BiomeId } from '../data/biomes';
 import { ENEMIES, type EnemyId } from '../data/enemies';
-import { isLazyFoe } from '../entities/bosses';
+import { bossesOfWave, isLazyFoe } from '../entities/bosses';
 import { foeWarm, warmFoes } from './warmup';
 import { readyingWhile } from './warm';
 import { READYING } from '../ui/readying';
 
-/** The foes wave `wave` of `biome` brings that are loaded at their wave: its boss, its twin, its guards and what they
- *  bring into their fight (`EnemyDef.broughtBy`: the Rootmother's seed pods). */
-export function bossesOf(biome: BiomeId, wave: number): EnemyId[] {
-  const boss = bossOfWave(biome, wave);
-  if (!boss) return [];
-  const bosses: EnemyId[] = [boss.id, ...(boss.twin ? [boss.twin] : []), ...(boss.guards ? [boss.guards.id] : [])];
-  const brought = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => bosses.includes(ENEMIES[id].broughtBy as EnemyId));
-  return [...bosses, ...brought].filter(isLazyFoe);
-}
+/** The foes wave `wave` of `biome` brings that are loaded at their wave (`bossesOfWave`, entities/bosses.ts, where the
+ *  fight's server reads it with no warm-up of its own). */
+export const bossesOf = bossesOfWave;
 
 /** Whether wave `wave` of `biome` can begin with nothing of its boss to load or warm. */
 export const bossReady = (biome: BiomeId, wave: number): boolean => bossesOf(biome, wave).every(foeWarm);

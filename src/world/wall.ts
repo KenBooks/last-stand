@@ -144,6 +144,12 @@ export class Wall {
 
   constructor(private readonly biome: PlaceId) {}
 
+  /** Every part's geometry, once each: what the wall is cast against (the dedicated server keeps their places alone,
+   *  src/headless). */
+  geometries(): Set<THREE.BufferGeometry> {
+    return new Set(this.parts.map((part) => part.geometry));
+  }
+
   /** `geometry` placed by `matrix` (in the arena's frame) as a part of the wall (met by `hull`'s planes if given). */
   addGeometry(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, stone: boolean, use: WallUse = 'wall',
     hull?: Float32Array, name = ''): void {
