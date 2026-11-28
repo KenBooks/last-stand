@@ -35,6 +35,7 @@ import { framesUncapped, setFramesUncapped } from '../core/frameLoop';
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
 import { eyesPortal, setEyesPortal } from '../core/eyesEffects';
+import { screenShakeOn, setScreenShake } from '../core/screenShake';
 import { hdrSettings, hdrStatus, onHdrChange, setHdrSettings, type HdrMode, type HdrStatus } from '../core/hdr';
 import { QUALITY, type QualitySetting } from '../data/quality';
 import { BIOMES } from '../data/biomes';
@@ -293,6 +294,10 @@ export function initMenus(h: MenuHooks): void {
     b.onclick = () => { sfx.click(); setEyesPortal(b.dataset.g === 'on'); renderEyesPortalOptions(); };
   });
   renderEyesPortalOptions();
+  document.querySelectorAll<HTMLElement>('#opt-shake button').forEach((b) => {
+    b.onclick = () => { sfx.click(); setScreenShake(b.dataset.g === 'on'); renderShakeOptions(); };
+  });
+  renderShakeOptions();
   document.querySelectorAll<HTMLElement>('#opt-hdr button').forEach((b) => {
     b.onclick = () => { sfx.click(); setHdrSettings({ mode: b.dataset.hdr as HdrMode }); renderHdrOptions(); };
   });
@@ -1118,6 +1123,12 @@ function renderEyesPortalOptions(): void {
   document.querySelectorAll<HTMLElement>('#opt-eyes-portal button').forEach((b) => b.classList.toggle('active', b.dataset.g === on));
 }
 
+/** The Screen shake setting's buttons, the one in effect lit. */
+function renderShakeOptions(): void {
+  const on = screenShakeOn() ? 'on' : 'off';
+  document.querySelectorAll<HTMLElement>('#opt-shake button').forEach((b) => b.classList.toggle('active', b.dataset.g === on));
+}
+
 /** The Gear glow setting's buttons, the one in effect lit: the player's choice, else the quality level's (off at
  *  Very low). */
 /** An advanced setting's button's value as the setting takes it: '' the level's, a flag, else a number. */
@@ -1263,6 +1274,7 @@ export function showPause(v: boolean): void {
     $<HTMLInputElement>('#opt-blog').checked = battleLogEnabled();
     renderQualityOptions();
     renderGearGlowOptions();
+    renderShakeOptions();
     renderTraceOptions();
     renderHdrOptions();
     // the hour is the village's alone (a biome keeps its own light)
