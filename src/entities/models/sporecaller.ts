@@ -2,12 +2,14 @@
 // underneath, a gaunt pale face with hollow eyes and mouth tendrils; layered robes threaded with glowing
 // mycelium, shelf fungi growing over the shoulders and back, long knotted fingers, spore sacs on the belt,
 // and a gnarled staff whose roots cage a glowing spore pod (the cast origin).
-import { DoubleSide, Geometry, Mesh, Vec3 } from '../../engine/api/index.ts';
+import { DoubleSide, Geometry, Mesh, Vec3, type Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { createKit } from '../../core/materials';
 import { bark, grunge, pbrMaterialMaps, veins } from '../../core/textures';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, deathFall, ramp } from './rig';
 import { LegIK } from './ik';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 import { Sculpt, lathe, limb, organic, stripRig, taperTube, tatteredSkirt, skipping } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { particles, col } from '../../fx/particles';
@@ -30,6 +32,44 @@ function capGeo(): Geometry {
   }
   g.computeVertexNormals();
   return g;
+}
+
+/** Its pose as pose script (`pose/script.ts`), line for line its `animate`'s (its spores are its `animate`'s). */
+function sporecallerPose(j: Parameters<typeof script.resetPose>[0]): string {
+  return `
+    ${script.resetPose(j)}
+    ${script.idle('t', '1 - move')}
+    ${script.walkCycle('phase', 'move', { stride: 0.4, knee: 0.7, arm: 0.15, bob: 0.05 })}
+    spine.rx += 0.3
+    neck.rx += 0.1
+    head.rz = sin(t * 1.4) * 0.08
+    cap.rx = sin(t * 1.1) * 0.04
+    cap.rz = sin(t * 1.3 + 1) * 0.04
+    // staff held upright out front
+    shoulderR.rx += -0.5
+    elbowR.rx += -0.9
+    staff.rx = 2.7
+    shoulderL.rx += -0.3
+    elbowL.rx += -0.5
+    skirt.rx = -move * 0.2 + sin(t * 2) * 0.03
+    let glow = 1
+    if (action == attack) {
+      let h = either(actionHit, 0.5)
+      let w = ramp(actionT, 0, h) * (1 - ramp(actionT, h, min(1, h + 0.3)))
+      shoulderR.rx += -0.2 * w
+      elbowR.rx += 0.1 * w
+      staff.rx += 0.2 * w
+      spine.rx += -0.25 * w
+      head.rx += -0.2 * w
+      let glow = 1 + w * 1.5
+    }
+    podMesh.size = 0.9 + glow * 0.1 + sin(t * 6) * 0.05
+    out pod = 1.2 * glow
+    out spots = 2.2 + sin(t * 1.8) * 0.4
+    if (hit > 0) {
+      spine.rx += -0.4 * hit
+    }
+    ${script.fallOrLegs(1)}`;
 }
 
 export function buildSporecaller(): Model {
@@ -175,5 +215,7 @@ export function buildSporecaller(): Model {
     }
   }
 
-  return { root, kit, joints: j, animate, tip, height: 1.9, dispose() { kit.dispose(); } };
+  const named: Record<string, Node> = { ...jointsByName(j), cap: capJ, staff, skirt, podMesh };
+  const pose = foePose(sporecallerPose(j), named, legs, ['attack']);
+  return { root, kit, joints: j, pose, animate, tip, height: 1.9, dispose() { kit.dispose(); } };
 }

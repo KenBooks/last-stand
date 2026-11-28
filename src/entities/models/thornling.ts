@@ -8,10 +8,57 @@ import { bark, pbrMaterialMaps, veins } from '../../core/textures';
 import type { AnimState, Model } from '../../types';
 import { buildHumanoid, joint, resetPose, walkCycle, deathFall, ramp, pulse } from './rig';
 import { LegIK } from './ik';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 import { Sculpt, horn, leaf, limb, organic, stripRig, taperTube, twist } from './shapes';
 import { mulberry } from '../../util';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
+
+/** Its pose as pose script (`pose/script.ts`), line for line its `animate`'s (`tail0`...). */
+function thornlingPose(j: Parameters<typeof script.resetPose>[0], tail: number): string {
+  const lines: string[] = [];
+  for (let i = 0; i < tail; i++) {
+    lines.push(`tail${i}.rx = ${i === 0 ? '0.9 + sin(t * 7) * 0.12' : `-0.28 + sin(t * 5 - ${i}) * 0.1`}`);
+    lines.push(`tail${i}.ry = sin(t * 5 - ${i} * 0.8) * 0.3`);
+  }
+  return `
+    ${script.resetPose(j)}
+    ${script.walkCycle('phase', 'move', { stride: 0.9, knee: 1.35, arm: 0.5, bob: 0.12 })}
+    // crouched, arms trailing like a sprinter
+    spine.rx += 0.45 + move * 0.2
+    neck.rx += -0.5
+    shoulderL.turn = (shoulderL.rx + 0.4, 0, 0.35)
+    shoulderR.turn = (shoulderR.rx + 0.4, 0, -0.35)
+    elbowL.rx += -0.6
+    elbowR.rx += -0.6
+    head.rz += sin(t * 9) * 0.08 * (1 - move)
+    body.py += abs(sin(phase)) * 0.06 * move
+    jaw.rx = 0.08 + max(0, sin(t * 2.1)) * 0.2
+    crown.rz = sin(t * 3.1) * 0.05
+    crown.rx = sin(t * 2.3) * 0.05 - move * 0.1
+    ${lines.join('\n')}
+    if (action == attack) {
+      // leap-slash with both claws
+      let k = actionT
+      let h = either(actionHit, 0.5)
+      let wind = ramp(k, 0, h - 0.16) * (1 - ramp(k, h - 0.14, h))
+      let strike = ramp(k, h - 0.14, h) * (1 - ramp(k, h + 0.05, 1))
+      shoulderL.rx += -2.4 * wind + 0.8 * strike
+      shoulderR.rx += -2.4 * wind + 0.8 * strike
+      spine.rx += -0.35 * wind + 0.55 * strike
+      kneeL.rx += 0.5 * wind
+      kneeR.rx += 0.5 * wind
+      body.py += -0.08 * wind + 0.1 * strike
+      body.pz += strike * 0.3
+      jaw.rx += 0.45 * pulse(k, 0.3, 0.85)
+    }
+    if (hit > 0) {
+      spine.rx += -0.5 * hit
+      jaw.rx += 0.3 * hit
+    }
+    ${script.fallOrLegs(1)}`;
+}
 
 export function buildThornling(): Model {
   const kit = createKit(0xb8ff60);
@@ -160,5 +207,8 @@ export function buildThornling(): Model {
     if (st.dead >= 0) { deathFall(j, st.dead, 1); legs.reset(); } else legs.update(st.dt, st.phase, st.dead);
   }
 
-  return { root, kit, joints: j, animate, height: 1.1, dispose() { kit.dispose(); } };
+  const named: Record<string, Node> = { ...jointsByName(j), jaw, crown };
+  tail.forEach((link, i) => { named[`tail${i}`] = link; });
+  const pose = foePose(thornlingPose(j, tail.length), named, legs, ['attack']);
+  return { root, kit, joints: j, pose, animate, height: 1.1, dispose() { kit.dispose(); } };
 }

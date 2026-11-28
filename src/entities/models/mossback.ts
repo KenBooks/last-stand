@@ -8,11 +8,49 @@ import { createKit } from '../../core/materials';
 import { grunge, pbrMaterialMaps } from '../../core/textures';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, deathFall, pulse, ramp } from './rig';
 import { LegIK } from './ik';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 import { Sculpt, bend, frond, horn, lathe, limb, organic, rag, stripRig, taperTube } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { mulberry } from '../../util';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
+
+/** Its pose as pose script (`pose/script.ts`), line for line its `animate`'s. */
+function mossbackPose(j: Parameters<typeof script.resetPose>[0]): string {
+  return `
+    ${script.resetPose(j)}
+    ${script.idle('t * 0.7', '1 - move')}
+    ${script.walkCycle('phase', 'move', { stride: 0.45, knee: 0.8, arm: 0.5, bob: 0.1 })}
+    // heavy forward hunch, arms hanging low
+    spine.rx += 0.5
+    chest.rx += 0.15
+    neck.rx += -0.55
+    shoulderL.rx += -0.3
+    shoulderR.rx += -0.3
+    shoulderL.rz += 0.2
+    shoulderR.rz += -0.2
+    body.rz += sin(phase) * 0.08 * move
+    chest.size = 1 + sin(t * 1.6) * 0.012
+    jaw.rx = 0.1 + sin(t * 2.5) * 0.06
+    out shroom = 1.2 + sin(t * 1.7) * 0.25
+    if (action == attack) {
+      // overhead double-fist smash
+      let k = actionT
+      let h = either(actionHit, 0.5)
+      let up = ramp(k, 0, h - 0.16) * (1 - ramp(k, h - 0.14, h))
+      let down = ramp(k, h - 0.14, h) * (1 - ramp(k, h + 0.05, 1))
+      shoulderL.rx += -2.6 * up - 0.3 * down
+      shoulderR.rx += -2.6 * up - 0.3 * down
+      spine.rx += -0.4 * up + 0.6 * down
+      body.py += -0.08 * down
+      jaw.rx += 0.35 * pulse(k, 0.3, 0.8)
+    }
+    if (hit > 0) {
+      spine.rx += -0.3 * hit
+    }
+    ${script.fallOrLegs(1)}`;
+}
 
 export function buildMossback(): Model {
   const kit = createKit(0x9cff6a);
@@ -143,5 +181,6 @@ export function buildMossback(): Model {
     if (st.dead >= 0) { deathFall(j, st.dead, 1); legs.reset(); } else legs.update(st.dt, st.phase, st.dead);
   }
 
-  return { root, kit, joints: j, animate, height: 1.8, dispose() { kit.dispose(); } };
+  const pose = foePose(mossbackPose(j), { ...jointsByName(j), jaw }, legs, ['attack']);
+  return { root, kit, joints: j, pose, animate, height: 1.8, dispose() { kit.dispose(); } };
 }

@@ -9,6 +9,8 @@ import { createKit } from '../../core/materials';
 import { bark, grunge, pbrMaterialMaps, veins } from '../../core/textures';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, deathFall, ramp } from './rig';
 import { LegIK } from './ik';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 import { Sculpt, bend, branches, horn, lathe, leaf, limb, organic, rag, stripRig, taperTube, twist } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { mulberry } from '../../util';
@@ -20,6 +22,91 @@ const VARIANTS: Record<Variant, { skin: number; sap: number; leaf: number; heart
   thornheart: { skin: 0x9a846a, sap: 0x6aff50, leaf: 0x2a5a2e, heart: 0xb8ff4a, scale: 2.35, glow: 0.3 },
 };
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
+
+/** Its pose as pose script (`pose/script.ts`), line for line its `animate`'s: `glow` its variant's, its heart and
+ *  its ring of `orbiters` where it has them. */
+function treantPose(j: Parameters<typeof script.resetPose>[0], glow: number, heart: boolean, orbiters: number | null):
+string {
+  const lines: string[] = [];
+  if (heart) {
+    lines.push('let beat = max(0, sin(t * 3.2)) ** 4');
+    lines.push('heart.size = 1 + beat * 0.35');
+    lines.push(`out heart = 3.5 * ${script.num(glow)} * (1 + beat * 0.5)`);
+  }
+  if (orbiters !== null) {
+    lines.push('orbitRing.ry = -t * 0.8');
+    for (let i = 0; i < orbiters; i++) {
+      lines.push(`orbiter${i}.rz = PI / 2 + sin(t * 2 + ${i}) * 0.2`);
+      lines.push(`orbiter${i}.py = sin(t * 2 + ${i}) * 0.12`);
+    }
+  }
+  return `
+    ${script.resetPose(j)}
+    ${script.idle('t * 0.6', '1 - move')}
+    ${script.walkCycle('phase', 'move', { stride: 0.42, knee: 0.7, arm: 0.3, bob: 0.08 })}
+    // a slow, creaking sway
+    spine.rx += 0.2
+    neck.rx += -0.25
+    spine.rz += sin(t * 0.9) * 0.04
+    shoulderL.rz += 0.3
+    shoulderR.rz += -0.3
+    elbowL.rx += -0.3
+    elbowR.rx += -0.3
+    body.rz += sin(phase) * 0.05 * move
+    if (action > 0) {
+      let k = actionT
+      if (action == slam || action == attack) {
+        let h = either(actionHit, 0.55)
+        let up = ramp(k, 0, h - 0.12) * (1 - ramp(k, h - 0.1, h))
+        let down = ramp(k, h - 0.1, h) * (1 - ramp(k, h + 0.08, 1))
+        shoulderL.rx += -2.9 * up - 0.9 * down
+        shoulderR.rx += -2.9 * up - 0.9 * down
+        elbowL.rx += -0.5 * up
+        elbowR.rx += -0.5 * up
+        spine.rx += -0.35 * up + 0.7 * down
+        body.py += -0.12 * down
+        kneeL.rx += 0.5 * down
+        kneeR.rx += 0.5 * down
+        thighL.rx += -0.4 * down
+        thighR.rx += -0.4 * down
+      } else if (action == throw) {
+        // the right arm raised and driven down into the floor before it on its hit, sending the vine out along it
+        let h = either(actionHit, 0.55)
+        let up = ramp(k, 0, h - 0.1) * (1 - ramp(k, h - 0.1, h))
+        let down = ramp(k, h - 0.1, h) * (1 - ramp(k, h + 0.2, 1))
+        shoulderR.rx += -2.6 * up - 0.7 * down
+        elbowR.rx += -0.6 * up
+        shoulderR.rz += 0.3 * down
+        spine.rx += -0.25 * up + 0.75 * down
+        spine.ry += 0.2 * up - 0.2 * down
+        body.py += -0.1 * down
+        kneeL.rx += 0.4 * down
+        kneeR.rx += 0.4 * down
+        thighL.rx += -0.35 * down
+        thighR.rx += -0.35 * down
+      } else if (action == cast) {
+        // flings seeds from both arms
+        let w = sin(k * PI)
+        shoulderR.rx += -1.5 * w
+        shoulderL.rx += -1.5 * w
+        shoulderR.rz += -0.5 * w
+        shoulderL.rz += 0.5 * w
+        neck.rx += -0.3 * w
+      } else if (action == roar) {
+        let w = sin(k * PI)
+        shoulderL.rz += 1.3 * w
+        shoulderR.rz += -1.3 * w
+        spine.rx += -0.5 * w
+        neck.rx += -0.5 * w
+      }
+    }
+    if (hit > 0) {
+      spine.rx += -0.15 * hit
+    }
+    ${script.fallOrLegs(1)}
+    out sap = 2.2 * ${script.num(glow)} * (0.85 + sin(t * 1.4) * 0.15)
+    ${lines.join('\n')}`;
+}
 
 export function buildTreant(variant: Variant = 'barkhulk'): Model {
   const C = VARIANTS[variant];
@@ -238,5 +325,12 @@ export function buildTreant(variant: Variant = 'barkhulk'): Model {
     }
   }
 
-  return { root, kit, joints: j, animate, height: 2.6, dispose() { kit.dispose(); } };
+  const named: Record<string, Node> = { ...jointsByName(j) };
+  if (heart) named.heart = heart;
+  if (orbitRing) named.orbitRing = orbitRing;
+  orbiters.forEach((orbiter, i) => { named[`orbiter${i}`] = orbiter; });
+  const hasHeart = !!(heart && heartMat);
+  const text = treantPose(j, C.glow, hasHeart, orbitRing ? orbiters.length : null);
+  const pose = foePose(text, named, legs, ['attack', 'slam', 'throw', 'cast', 'roar']);
+  return { root, kit, joints: j, pose, animate, height: 2.6, dispose() { kit.dispose(); } };
 }
