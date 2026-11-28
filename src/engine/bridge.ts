@@ -32,6 +32,7 @@ import { Materials, type MaterialsLooked } from './materials';
 import { SEE_FLAGS, SeeKinds } from './seeKinds';
 import { Sprites } from './sprites';
 import { Stage } from './stage';
+import { crowdHost } from './crowd';
 import { recording, Tape } from './tape';
 
 export { TUNE, type Grade } from './globals';
@@ -90,6 +91,7 @@ export class Bridge {
     this.particles = new Sprites(core);
     this.draws = new Draws(core, this.materials, this.geometries, this.seeKinds);
     this.stage = new Stage(core, wasm, this.draws);
+    crowdHost({ engine: core.engine, wasm, posedBy: (crowd) => { this.stage.crowd = crowd; } });
     this.bodies = new Bodies(core, this.draws);
     this.stats = core.stats;
     this.skipped = core.skipped;

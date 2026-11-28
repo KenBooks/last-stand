@@ -691,6 +691,9 @@ export interface Model {
   /** its pose as a program (`models/pose/`): its kind's pose script bound to its nodes, which the engine's crowd runs
    *  (Bulwark's `motion::program`) or the script does */
   pose?: import('./entities/models/pose').FoePose;
+  /** what its `animate` does besides posing, given its pose's outputs (its glows, its particles): run after a pose
+   *  the engine's crowd made, which `animate` isn't */
+  look?: (st: AnimState, outputs: Float64Array) => void;
   /** the joint its head and all on it ride, where it has no `joints` (the training dummy): a hit on what rides it is
    *  a headshot (combat/strikes.ts `onHead`; with `joints`, theirs) */
   head?: Node;

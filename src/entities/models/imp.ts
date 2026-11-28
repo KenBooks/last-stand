@@ -8,7 +8,7 @@ import { grunge, pbrMaterialMaps, veins } from '../../core/textures';
 import type { AnimState, Model } from '../../types';
 import { buildHumanoid, joint, resetPose, walkCycle, deathFall, ramp, pulse } from './rig';
 import { LegIK } from './ik';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 import { Sculpt, horn, limb, organic, skipping, stripRig, taperTube } from './shapes';
 
@@ -222,5 +222,6 @@ export function buildImp(): Model {
   const named: Record<string, Node> = { ...jointsByName(j), jaw, wingL, wingR };
   tail.forEach((link, i) => { named[`tail${i}`] = link; });
   const pose = foePose(impPose(j, tail.length), named, legs, ['attack']);
-  return { root, kit, joints: j, pose, animate, height: 1.1, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, {});
+  return { root, kit, joints: j, pose, look, animate, height: 1.1, dispose() { kit.dispose(); } };
 }

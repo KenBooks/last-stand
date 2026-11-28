@@ -12,7 +12,7 @@ import { LegIK } from './ik';
 import { Sculpt, horn, limb, organic, stripRig, taperTube } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { mulberry } from '../../util';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 
 type Variant = 'brute' | 'colossus';
@@ -314,5 +314,6 @@ export function buildBrute(variant: Variant = 'brute'): Model {
   const ringed = orbitRing ? orbiters.length : null;
   const actions = ['attack', 'slam', 'throw', 'cast', 'roar'];
   const pose = foePose(brutePose(j, chains.map((list) => list.length), ringed), named, legs, actions);
-  return { root, kit, joints: j, pose, animate, height: 2.6, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, { heat, crystal: crystalMat });
+  return { root, kit, joints: j, pose, look, animate, height: 2.6, dispose() { kit.dispose(); } };
 }

@@ -9,7 +9,7 @@ import { createKit } from '../../core/materials';
 import { bark, grunge, pbrMaterialMaps, veins } from '../../core/textures';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, deathFall, ramp } from './rig';
 import { LegIK } from './ik';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 import { Sculpt, bend, branches, horn, lathe, leaf, limb, organic, rag, stripRig, taperTube, twist } from './shapes';
 import type { AnimState, Model } from '../../types';
@@ -332,5 +332,6 @@ export function buildTreant(variant: Variant = 'barkhulk'): Model {
   const hasHeart = !!(heart && heartMat);
   const text = treantPose(j, C.glow, hasHeart, orbitRing ? orbiters.length : null);
   const pose = foePose(text, named, legs, ['attack', 'slam', 'throw', 'cast', 'roar']);
-  return { root, kit, joints: j, pose, animate, height: 2.6, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, { sap, heart: heartMat });
+  return { root, kit, joints: j, pose, look, animate, height: 2.6, dispose() { kit.dispose(); } };
 }

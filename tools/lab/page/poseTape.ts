@@ -7,7 +7,7 @@
 // tape has them. The first stage of the crowd in the engine (Bulwark's docs/crowd.md: posing in script and writing
 // every joint was 24 of 40 ms at ten times wave 36's foes).
 import { G } from '../../../src/state';
-import { Mesh, type Node } from '../../../src/engine/api/index.ts';
+import type { Node } from '../../../src/engine/api/index.ts';
 import type { AnimState, Model } from '../../../src/types';
 import { Enemy } from '../../../src/entities/enemy';
 import { LegIK, LookAt } from '../../../src/entities/models/ik';
@@ -18,7 +18,8 @@ import { heroUnhurt } from './crowdTimes';
 import { shapeOf, writeGround } from './legTape';
 import { TapeWriter, base64Of } from './tapeWriter';
 import { POSE_INPUTS, writeLookInputs, writePoseInputs } from '../../../src/entities/models/pose/inputs';
-import { OP, OP_NUMBERS } from '../../../src/entities/models/pose/ops';
+import { namedAmong, poseNodes, programOn } from '../../../src/entities/models/pose/rigNodes';
+import { CROWD_POSES } from '../../../src/entities/models/pose/crowd';
 
 /** What `lab posetape` takes. */
 export interface PoseTapeOptions {
@@ -47,11 +48,6 @@ const CANARY_MOVE = 0.01;
 const POSE = 0;
 const SET_OFF = 1;
 
-/** the rig's joints by name, in the order the port's `Named` takes them */
-const NAMED = [
-  'root', 'body', 'hips', 'spine', 'chest', 'neck', 'head', 'thighL', 'thighR', 'kneeL', 'kneeR', 'ankleL', 'ankleR',
-  'shoulderL', 'shoulderR', 'elbowL', 'elbowR', 'handL', 'handR',
-] as const;
 /** euler orders as the port numbers them (`Order::from_index`) */
 const ORDERS = ['XYZ', 'YXZ', 'ZXY', 'ZYX', 'YZX', 'XZY'];
 
@@ -101,38 +97,6 @@ function nodesOfPart(part: Node | readonly Node[]): readonly Node[] {
   return Array.isArray(part) ? part : [part as Node];
 }
 
-/** Every node a pose may move: the model's own under its root, its meshes left out but those its parts or its
- *  program name. */
-function poseNodes(model: Model): { nodes: Node[]; parents: number[] } {
-  const named = new Set<Node>(model.pose?.nodes ?? []);
-  for (const part of Object.values(model.poseParts ?? {})) for (const node of nodesOfPart(part)) named.add(node);
-  const nodes: Node[] = [];
-  const parents: number[] = [];
-  const walk = (node: Node, parent: number): void => {
-    const index = nodes.length;
-    nodes.push(node);
-    parents.push(parent);
-    for (const kid of node.children) {
-      const child = kid as Node;
-      if (child instanceof Mesh && !named.has(child)) continue;
-      walk(child, index);
-    }
-  };
-  walk(model.root, -1);
-  return { nodes, parents };
-}
-
-/** A body's pose program with its joints numbered by `nodes`' order (the program's own are its pose's). */
-function programOn(model: Model, nodes: Node[]): Float64Array | null {
-  const pose = model.pose;
-  if (!pose) return null;
-  const numbers = Float64Array.from(pose.compiled.numbers);
-  for (let at = 0; at < numbers.length; at += OP_NUMBERS) {
-    if (numbers[at] !== OP.get && numbers[at] !== OP.set) continue;
-    numbers[at + 1] = nodes.indexOf(pose.nodes[numbers[at + 1]] as Node);
-  }
-  return numbers;
-}
 
 /** The root's matrix in the world as the leg IK reads it: made fresh first. */
 function freshRootWorld(root: Node): number[] {
@@ -145,10 +109,7 @@ function rigOf(foe: Enemy): Rig {
   const model = foe.model;
   const { nodes, parents } = poseNodes(model);
   const joints = model.joints as unknown as Record<string, Node | undefined> | undefined;
-  const named = NAMED.map((name) => {
-    const node = joints?.[name];
-    return node ? nodes.indexOf(node) : -1;
-  });
+  const named = namedAmong(model, nodes);
   const parts: [string, number[]][] = Object.entries(model.poseParts ?? {}).map(([name, part]) => {
     return [name, nodesOfPart(part).map((node) => nodes.indexOf(node))];
   });
@@ -191,6 +152,12 @@ class Recorder {
   /** `Enemy.animate` and `LegIK.setOff` wrapped: each foe's model wrapped at its first pose. */
   install(): void {
     const recorder = this;
+    // (the tape is the script's poses: a body the engine's crowd poses has no `animate` to wrap)
+    const crowdWas = CROWD_POSES.on;
+    CROWD_POSES.on = 0;
+    this.undo.push(() => {
+      CROWD_POSES.on = crowdWas;
+    });
     const animate = Enemy.prototype.animate;
     Enemy.prototype.animate = function (this: Enemy, ...args: Parameters<Enemy['animate']>): void {
       if (this.model.joints && !recorder.rigOfModel.has(this.model)) recorder.wrap(this);

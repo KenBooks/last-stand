@@ -9,6 +9,7 @@ import type { Core } from './core';
 import { Light, Mesh, Node, Points, Sprite, Line, World, NONE, type StageLink } from './api/index.ts';
 import { Mat4, Quat, Vec3 } from './api/index.ts';
 import type { Draws } from './draws';
+import type { Crowd } from './crowd';
 
 /** a node's numbers: its place, its turn, its size */
 const LOCAL = 10;
@@ -43,6 +44,8 @@ export class Stage implements StageLink {
   private locals = new Float32Array(0);
   private shownBytes = new Uint8Array(0);
   private written = 0;
+  /** the bodies the engine poses (`crowd.ts`), posed after the frame's nodes are written and before they're placed */
+  crowd: Crowd | null = null;
 
   constructor(private core: Core, private wasm: InitOutput, private draws: Draws) {
     draws.nodeOf = (node) => this.jointOf(node);
@@ -180,6 +183,11 @@ export class Stage implements StageLink {
     }
     this.written = moves.length;
     moves.length = 0;
+    // (posing may grow the engine's memory: the nodes' numbers viewed again before they're read back)
+    this.crowd?.pose(() => {
+      this.views();
+      return this.locals;
+    });
     this.core.engine.place_nodes();
     this.core.freshViews();
   }

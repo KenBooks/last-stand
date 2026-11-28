@@ -145,6 +145,20 @@ export class Node implements LayersOwner {
     this.rotation.store(scratchEuler.x, scratchEuler.y, scratchEuler.z);
   }
 
+  /**
+   * Its place, turn (a quaternion) and size taken from the engine's numbers at `at` (`numbers`, ten: as the stage
+   * writes them), where the engine's crowd posed it (`engine/crowd.ts`): its world matrix made again when read, its
+   * angles when they're read, and the stage not told (the engine has them already).
+   */
+  takeLocal(numbers: Float32Array, at: number): void {
+    this.position.store(numbers[at], numbers[at + 1], numbers[at + 2]);
+    this.quaternion.store(numbers[at + 3], numbers[at + 4], numbers[at + 5], numbers[at + 6]);
+    this.scale.store(numbers[at + 7], numbers[at + 8], numbers[at + 9]);
+    this.quaternionStale = false;
+    this.rotationStale = true;
+    this.dirtyWorld();
+  }
+
   /** Its place, turn, size or matrix changed: its world matrix is made again when next read, and the stage told. */
   moved(): void {
     this.dirtyWorld();

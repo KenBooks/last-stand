@@ -9,7 +9,7 @@ import { buildHumanoid, joint, resetPose, idle, ramp } from './rig';
 import { Sculpt, bend, horn, lathe, limb, organic, rag, stripRig, taperTube, tatteredSkirt } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { particles, col } from '../../fx/particles';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
@@ -160,7 +160,7 @@ export function buildWitch(): Model {
   const wp = new Vec3();
 
   function animate(st: AnimState): void {
-    const { t, dt } = st;
+    const { t } = st;
     resetPose(j);
     idle(j, t, 1);
     j.body.position.y = 0.25 + Math.sin(t * 2.2) * 0.08;
@@ -190,9 +190,12 @@ export function buildWitch(): Model {
     hem.emissiveIntensity = 1.6 + Math.sin(t * 2) * 0.4;
     if (st.hit > 0) j.spine.rotation.x += -0.4 * st.hit;
     if (st.dead >= 0) { j.body.position.y *= 1 - st.dead; j.body.rotation.x = st.dead * 0.8; }
+    wisps(st);
+  }
 
-    // wisps trailing from the hem
-    acc += dt;
+  /** wisps trailing from the hem */
+  function wisps(st: AnimState): void {
+    acc += st.dt;
     if (st.dead < 0 && acc > 0.06) {
       acc = 0;
       skirt.getWorldPosition(wp);
@@ -207,5 +210,6 @@ export function buildWitch(): Model {
   const named: Record<string, Node> = { ...jointsByName(j), skirt, orb: orbJ, ringA, ringB, orbCore };
   ribbons.forEach((ribbon, i) => { named[`ribbon${i}`] = ribbon; });
   const pose = foePose(witchPose(j, ribbons.length), named, null, ['attack']);
-  return { root, kit, joints: j, poseParts, pose, animate, tip: orbJ, height: 2.1, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, { orb: orbMat, hem }, wisps);
+  return { root, kit, joints: j, poseParts, pose, look, animate, tip: orbJ, height: 2.1, dispose() { kit.dispose(); } };
 }

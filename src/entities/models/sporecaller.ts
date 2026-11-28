@@ -8,7 +8,7 @@ import { createKit } from '../../core/materials';
 import { bark, grunge, pbrMaterialMaps, veins } from '../../core/textures';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, deathFall, ramp } from './rig';
 import { LegIK } from './ik';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 import { Sculpt, lathe, limb, organic, stripRig, taperTube, tatteredSkirt, skipping } from './shapes';
 import type { AnimState, Model } from '../../types';
@@ -177,7 +177,7 @@ export function buildSporecaller(): Model {
 
   const legs = new LegIK(j);
   function animate(st: AnimState): void {
-    const { t, dt } = st;
+    const { t } = st;
     resetPose(j);
     idle(j, t, 1 - st.move);
     walkCycle(j, st.phase, st.move, { stride: 0.4, knee: 0.7, arm: 0.15, bob: 0.05 });
@@ -202,9 +202,12 @@ export function buildSporecaller(): Model {
     spots.emissiveIntensity = 2.2 + Math.sin(t * 1.8) * 0.4;
     if (st.hit > 0) j.spine.rotation.x += -0.4 * st.hit;
     if (st.dead >= 0) { deathFall(j, st.dead, 1); legs.reset(); } else legs.update(st.dt, st.phase, st.dead);
+    sporesFall(st);
+  }
 
-    // spores drift down from under the cap
-    acc += dt;
+  /** spores drift down from under the cap */
+  function sporesFall(st: AnimState): void {
+    acc += st.dt;
     if (st.dead < 0 && acc > 0.1) {
       acc = 0;
       j.head.getWorldPosition(wp);
@@ -217,5 +220,6 @@ export function buildSporecaller(): Model {
 
   const named: Record<string, Node> = { ...jointsByName(j), cap: capJ, staff, skirt, podMesh };
   const pose = foePose(sporecallerPose(j), named, legs, ['attack']);
-  return { root, kit, joints: j, pose, animate, tip, height: 1.9, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, { pod, spots }, sporesFall);
+  return { root, kit, joints: j, pose, look, animate, tip, height: 1.9, dispose() { kit.dispose(); } };
 }

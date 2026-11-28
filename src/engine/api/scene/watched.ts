@@ -49,6 +49,13 @@ export class WatchedVec3 extends Vec3 {
     this.owner?.touched();
   }
 
+  /** All three stored as they are, telling nobody: the engine wrote them (`Node.takeLocal`). */
+  store(x: number, y: number, z: number): void {
+    this._x = x;
+    this._y = y;
+    this._z = z;
+  }
+
   /** All three written, its node told once: the maths' every write of all three comes through `set` (`copy`, `add`,
    *  `lerp`...), which through the accessors told it three times. */
   override set(x: number, y: number, z: number): this {

@@ -10,7 +10,7 @@ import { LegIK } from './ik';
 import { Sculpt, bend, limb, organic, rag, stripRig, taperTube } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { mulberry } from '../../util';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
@@ -221,5 +221,6 @@ export function buildHusk(): Model {
   chain.forEach((link, i) => { named[`chain${i}`] = link; });
   strips.forEach((strip, i) => { named[`strip${i}`] = strip.j; });
   const pose = foePose(huskPose(j, chain.length, strips), named, legs, ['attack']);
-  return { root, kit, joints: j, pose, animate, height: 1.9, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, { crystal, core });
+  return { root, kit, joints: j, pose, look, animate, height: 1.9, dispose() { kit.dispose(); } };
 }

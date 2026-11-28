@@ -34,7 +34,7 @@ import { flingOf, type Blow, type Fling } from '../combat/fling';
 import { QUALITY } from '../data/quality';
 import { tunable } from '../core/tuning';
 import { CARRY } from '../data/balance';
-import type { DamageType, EnemyDef, Model, XZ } from '../types';
+import type { AnimState, DamageType, EnemyDef, Model, XZ } from '../types';
 import type { Player } from './player';
 
 const _lookFrom = new Vec3(), _lookAt = new Vec3();
@@ -57,6 +57,9 @@ function inView(x: number, y: number, z: number, r: number): boolean {
 }
 import { nearestPlayer } from '../net/role';
 import { LookAt } from './models/ik';
+import { joinCrowd as joinPoseCrowd } from './models/pose/crowd';
+import { writeLookInputs, writePoseInputs } from './models/pose/inputs';
+import type { CrowdBody } from '../engine/crowd';
 import { joinCrowd, leaveCrowd } from './models/crowd';
 import { bossFrame, bossLook, checkPhase, shareHit, telegraphShare, weakLooks } from './bossKit';
 
@@ -242,6 +245,9 @@ export class Enemy {
   private seenNear = true;
   /** the time since it was last posed, and its turn to be (Very low's `poseEvery`): every foe's its own */
   private poseOwed = 0;
+  /** its body in the engine's crowd, which poses it (`models/pose/crowd.ts`): none where it's posed in script, and
+   *  not yet asked while undefined */
+  private posedBy: CrowdBody | null | undefined = undefined;
   private poseTurn = poseTurns++;
   readonly height: number;
   /** how far its body reaches, drawn (models/hulls.ts): where the aim looks for it */
@@ -687,7 +693,7 @@ export class Enemy {
 
   /** The walk cycle moved on by the frame (setting off from standing, it starts with the first stride: `LegIK.setOff`). */
   private stepPhase(dt: number): void {
-    const legs = this.model.joints?.root.userData.legs as LegIK | undefined;
+    const legs = this.posedBy ?? (this.model.joints?.root.userData.legs as LegIK | undefined);
     this.phase = (legs?.setOff(this.phase) ?? this.phase) + dt * this.gait() * (legs?.cadence ?? 1);
   }
 
@@ -726,13 +732,40 @@ export class Enemy {
     if (!FOE_POSES.on && !this.boss && this.alive) return;
     dt = this.poseOwed;
     this.poseOwed = 0;
-    this.model.animate({
+    const st: AnimState = {
       t, dt, phase: this.phase, move,
       // (from the data, so a co-op guest's copy has it too)
       action: this.action ? { name: this.action.name, t: Math.min(1, this.action.t / this.action.dur), hit: this.hitShare(this.action.name) } : null,
       hit: this.hitT, dead: this.deadT >= 0 ? Math.min(1, this.deadT / 0.8) : -1, boss: bossLook(this),
-    });
+    };
+    const body = this.crowdBody();
+    if (body) {
+      // (its look at its target is its program's last lines: `lookAt` in models/pose/humanoid.ts)
+      const inputs = body.inputs;
+      writePoseInputs(st, inputs);
+      const target = this.model.joints && !this.def.dummy ? this.lookTarget() : null;
+      writeLookInputs(inputs, this.model.root.scale.x, _lookFrom, this.facing, target);
+      body.pose(this.seenNear);
+      this.model.look!(st, body.outputs);
+      return;
+    }
+    this.model.animate(st);
     this.lookAtTarget(dt);
+  }
+
+  /** Its body in the engine's crowd, joined as it's first posed in the engine (none: posed in script). */
+  private crowdBody(): CrowdBody | null {
+    if (this.posedBy !== undefined) return this.posedBy;
+    const joined = joinPoseCrowd(this.model, this.type);
+    if (joined === 'later') return null;
+    this.posedBy = joined;
+    return joined;
+  }
+
+  /** Its body let go by the engine's crowd: posed in script from here (its ragdoll's, its last pose as it stands). */
+  private leavePoseCrowd(): void {
+    this.posedBy?.drop();
+    this.posedBy = null;
   }
 
   /** the head follows its target (the players in the fight, for a co-op guest's copy too) */
@@ -749,11 +782,18 @@ export class Enemy {
     const j = this.model.joints;
     if (!j || this.def.dummy) return;
     const look = this.look ??= new LookAt(j);
+    const target = this.lookTarget();
+    look.update(dt, _lookFrom, this.facing, target);
+  }
+
+  /** Where it looks from (`_lookFrom`, set) and at: its lure where it has one, else its target or the nearest
+   *  player; none while it rises or lies dead. */
+  private lookTarget(): Vec3 | null {
     const p = this.deadT >= 0 || this.spawning ? null : this.target ?? nearestPlayer(this.pos.x, this.pos.z), l = this.lure;
     _lookFrom.set(this.pos.x, this.obj.position.y, this.pos.z);
     if (l && p) _lookAt.set(l.pos.x, groundHeight(l.pos.x, l.pos.z) + 1.5, l.pos.z);
     else if (p) _lookAt.set(p.pos.x, p.obj.position.y + 1.5, p.pos.z);
-    look.update(dt, _lookFrom, this.facing, p ? _lookAt : null);
+    return p ? _lookAt : null;
   }
 
   takeDamage(amount: number, info: DamageInfo = {}): number {
@@ -811,6 +851,7 @@ export class Enemy {
     if (this.boss) flash({ color: this.def.accent ?? 0xb070ff, intensity: 80, distance: 20, life: 1.2, pos: center });
     sfx.enemyDie();
     this.fling = fling;
+    this.leavePoseCrowd();
     this.corpse = new Corpse(this, fling);
     emit('enemyKilled', this);
   }
@@ -826,6 +867,7 @@ export class Enemy {
 
   dispose(): void {
     leaveCrowd(this);
+    this.leavePoseCrowd();
     this.corpse?.dispose();
     removeLabel(this.bar);
     this.bar = null;

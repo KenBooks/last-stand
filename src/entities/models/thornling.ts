@@ -8,7 +8,7 @@ import { bark, pbrMaterialMaps, veins } from '../../core/textures';
 import type { AnimState, Model } from '../../types';
 import { buildHumanoid, joint, resetPose, walkCycle, deathFall, ramp, pulse } from './rig';
 import { LegIK } from './ik';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 import { Sculpt, horn, leaf, limb, organic, stripRig, taperTube, twist } from './shapes';
 import { mulberry } from '../../util';
@@ -210,5 +210,6 @@ export function buildThornling(): Model {
   const named: Record<string, Node> = { ...jointsByName(j), jaw, crown };
   tail.forEach((link, i) => { named[`tail${i}`] = link; });
   const pose = foePose(thornlingPose(j, tail.length), named, legs, ['attack']);
-  return { root, kit, joints: j, pose, animate, height: 1.1, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, {});
+  return { root, kit, joints: j, pose, look, animate, height: 1.1, dispose() { kit.dispose(); } };
 }

@@ -8,7 +8,7 @@ import { createKit } from '../../core/materials';
 import { grunge, pbrMaterialMaps } from '../../core/textures';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, deathFall, pulse, ramp } from './rig';
 import { LegIK } from './ik';
-import { foePose, jointsByName } from './pose';
+import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
 import { Sculpt, bend, frond, horn, lathe, limb, organic, rag, stripRig, taperTube } from './shapes';
 import type { AnimState, Model } from '../../types';
@@ -182,5 +182,6 @@ export function buildMossback(): Model {
   }
 
   const pose = foePose(mossbackPose(j), { ...jointsByName(j), jaw }, legs, ['attack']);
-  return { root, kit, joints: j, pose, animate, height: 1.8, dispose() { kit.dispose(); } };
+  const look = glowLook(pose, { shroom });
+  return { root, kit, joints: j, pose, look, animate, height: 1.8, dispose() { kit.dispose(); } };
 }

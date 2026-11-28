@@ -2,6 +2,7 @@
 // (`script.ts`) and bound to one body's nodes, run in script (`run.ts`) where the engine's crowd doesn't pose it. The
 // engine is handed the same program and runs it on the body's joints itself.
 import type { Node } from '../../../engine/api/index.ts';
+import type { AnimState } from '../../../types';
 import type { LegIK } from '../ik';
 import type { Joints } from '../rig';
 import { lookAt } from './humanoid';
@@ -17,6 +18,27 @@ export interface FoePose {
   readonly script: ScriptPose;
   /** the outputs as last written, in `compiled.outputs`' order */
   readonly outputs: Float64Array;
+}
+
+/** What glows by a pose's output: its strength set from it. */
+interface Glowing {
+  emissiveIntensity: number;
+}
+
+/**
+ * A foe's look after its pose (`Model.look`): each of its pose's outputs set on the material it names (`glows`, by
+ * the output's name: a body's glows pulse by its pose), then `more` (its particles), each frame it's posed.
+ */
+export function glowLook(pose: FoePose, glows: Readonly<Record<string, Glowing | null>>,
+  more?: (st: AnimState) => void): (st: AnimState, outputs: Float64Array) => void {
+  const byOutput = pose.compiled.outputs.map((name) => glows[name] ?? null);
+  return (st, outputs) => {
+    for (let i = 0; i < byOutput.length; i++) {
+      const glow = byOutput[i];
+      if (glow) glow.emissiveIntensity = outputs[i];
+    }
+    more?.(st);
+  };
 }
 
 /** A rig's joints by their names, for a pose script (its proportions left out). */

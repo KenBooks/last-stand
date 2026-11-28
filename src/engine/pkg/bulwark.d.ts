@@ -71,6 +71,49 @@ export class Engine {
      */
     static create(canvas: HTMLCanvasElement): Promise<Engine>;
     /**
+     * A body running `program` on `nodes` (its rig's joints, the root first), each as `joints` has it (14 numbers:
+     * place, angles, their order, quaternion, size), its parents in the rig (-1 the root's), its named joints in the
+     * rig's `Named` order, its legs' lengths and whether it walks: its id, or why it can't run.
+     */
+    crowd_add(program: number, nodes: Uint32Array | number[], parents: Int32Array | number[], named: Uint32Array | number[], thigh: number, shin: number, walks: boolean, joints: Float64Array | number[]): number;
+    /**
+     * A crowd begun again, empty, each body reading `inputs` inputs and writing `outputs` outputs.
+     */
+    crowd_begin(inputs: number, outputs: number): void;
+    /**
+     * How fast a body's legs step against its cycle (1 with no legs).
+     */
+    crowd_cadence(body: number): number;
+    /**
+     * A body let go.
+     */
+    crowd_drop(body: number): void;
+    /**
+     * Where the page writes each body's flags, a byte a body (1 posed this frame, 2 its legs on). Adding a body may
+     * move it.
+     */
+    crowd_flags(): number;
+    /**
+     * Where the page writes each body's inputs, the crowd's count a body by its id. Adding a body may move it.
+     */
+    crowd_inputs(): number;
+    /**
+     * Where each body's outputs are, as its last pose wrote them. Adding a body may move it.
+     */
+    crowd_outputs(): number;
+    /**
+     * A pose program from its numbers (three an instruction), checked: its id, or why it's refused.
+     */
+    crowd_program(numbers: Float64Array | number[]): number;
+    /**
+     * A body's walk cycle setting off from standing, its root at `root_world` (16 numbers): the phase it starts at.
+     */
+    crowd_set_off(body: number, phase: number, root_world: Float64Array | number[]): number;
+    /**
+     * A body's feet's shapes (sole, toe, heel, the left then the right).
+     */
+    crowd_shape(body: number, numbers: Float64Array | number[]): void;
+    /**
      * A record drawn on a node every frame it's seen: `record` as the page writes one, its matrix the node's after
      * `offset` (16 floats) where `placed`, else `offset` alone; on `skin`'s bones (`u32::MAX`: none); culled by a
      * sphere `reach` round the node (0: not here).
@@ -230,6 +273,10 @@ export class Engine {
      * The frame's time read if it has come back, with no frame drawn (`stats` says when it has).
      */
     poll_clock(): void;
+    /**
+     * Every flagged body posed onto its nodes, from its root as the page wrote it: how many were posed.
+     */
+    pose_crowd(): number;
     /**
      * A material's pipeline for a kind of mesh made ahead of its first draw.
      */
@@ -493,6 +540,16 @@ export interface InitOutput {
     readonly engine_breakdown_by_shader: (a: number, b: number) => void;
     readonly engine_breakdown_names: (a: number, b: number) => void;
     readonly engine_create: (a: any) => any;
+    readonly engine_crowd_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
+    readonly engine_crowd_begin: (a: number, b: number, c: number) => void;
+    readonly engine_crowd_cadence: (a: number, b: number) => number;
+    readonly engine_crowd_drop: (a: number, b: number) => void;
+    readonly engine_crowd_flags: (a: number) => number;
+    readonly engine_crowd_inputs: (a: number) => number;
+    readonly engine_crowd_outputs: (a: number) => number;
+    readonly engine_crowd_program: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_crowd_set_off: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly engine_crowd_shape: (a: number, b: number, c: number, d: number) => void;
     readonly engine_draw_on_node: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
     readonly engine_drop_instances: (a: number, b: number) => void;
     readonly engine_drop_kept: (a: number, b: number, c: number) => void;
@@ -532,6 +589,7 @@ export interface InitOutput {
     readonly engine_particles_whole_fill: (a: number) => number;
     readonly engine_place_nodes: (a: number) => void;
     readonly engine_poll_clock: (a: number) => void;
+    readonly engine_pose_crowd: (a: number) => number;
     readonly engine_ready_material: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ready_material_layers: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_records: (a: number, b: number) => number;
@@ -597,12 +655,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_2038: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2063: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_910: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_910_125: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_910_126: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_912: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2079: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2104: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_951: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_951_136: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_951_137: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_953: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

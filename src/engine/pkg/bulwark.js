@@ -320,6 +320,153 @@ export class Engine {
         return ret;
     }
     /**
+     * A body running `program` on `nodes` (its rig's joints, the root first), each as `joints` has it (14 numbers:
+     * place, angles, their order, quaternion, size), its parents in the rig (-1 the root's), its named joints in the
+     * rig's `Named` order, its legs' lengths and whether it walks: its id, or why it can't run.
+     * @param {number} program
+     * @param {Uint32Array | number[]} nodes
+     * @param {Int32Array | number[]} parents
+     * @param {Uint32Array | number[]} named
+     * @param {number} thigh
+     * @param {number} shin
+     * @param {boolean} walks
+     * @param {Float64Array | number[]} joints
+     * @returns {number}
+     */
+    crowd_add(program, nodes, parents, named, thigh, shin, walks, joints) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            const val5 = +program;
+            const val6 = +thigh;
+            const val7 = +shin;
+            const val8 = +walks;
+            let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+            try {
+                ptr0 = passArray32ToWasm0(nodes, wasm.__wbindgen_export);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = passArray32ToWasm0(parents, wasm.__wbindgen_export);
+                len1 = WASM_VECTOR_LEN;
+                ptr2 = passArray32ToWasm0(named, wasm.__wbindgen_export);
+                len2 = WASM_VECTOR_LEN;
+                ptr3 = passArrayF64ToWasm0(joints, wasm.__wbindgen_export);
+                len3 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr3) { wasm.__wbindgen_export3(ptr3, len3 * 8, 8); }
+                if (ptr2) { wasm.__wbindgen_export3(ptr2, len2 * 4, 4); }
+                if (ptr1) { wasm.__wbindgen_export3(ptr1, len1 * 4, 4); }
+                if (ptr0) { wasm.__wbindgen_export3(ptr0, len0 * 4, 4); }
+                throw e;
+            }
+            wasm.engine_crowd_add(retptr, this.__wbg_ptr, val5, ptr0, len0, ptr1, len1, ptr2, len2, val6, val7, val8, ptr3, len3);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeFromExternrefTable0(r1);
+            }
+            return r0 >>> 0;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * A crowd begun again, empty, each body reading `inputs` inputs and writing `outputs` outputs.
+     * @param {number} inputs
+     * @param {number} outputs
+     */
+    crowd_begin(inputs, outputs) {
+        wasm.engine_crowd_begin(this.__wbg_ptr, inputs, outputs);
+    }
+    /**
+     * How fast a body's legs step against its cycle (1 with no legs).
+     * @param {number} body
+     * @returns {number}
+     */
+    crowd_cadence(body) {
+        const ret = wasm.engine_crowd_cadence(this.__wbg_ptr, body);
+        return ret;
+    }
+    /**
+     * A body let go.
+     * @param {number} body
+     */
+    crowd_drop(body) {
+        wasm.engine_crowd_drop(this.__wbg_ptr, body);
+    }
+    /**
+     * Where the page writes each body's flags, a byte a body (1 posed this frame, 2 its legs on). Adding a body may
+     * move it.
+     * @returns {number}
+     */
+    crowd_flags() {
+        const ret = wasm.engine_crowd_flags(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Where the page writes each body's inputs, the crowd's count a body by its id. Adding a body may move it.
+     * @returns {number}
+     */
+    crowd_inputs() {
+        const ret = wasm.engine_crowd_inputs(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Where each body's outputs are, as its last pose wrote them. Adding a body may move it.
+     * @returns {number}
+     */
+    crowd_outputs() {
+        const ret = wasm.engine_crowd_outputs(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * A pose program from its numbers (three an instruction), checked: its id, or why it's refused.
+     * @param {Float64Array | number[]} numbers
+     * @returns {number}
+     */
+    crowd_program(numbers) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            const ptr0 = passArrayF64ToWasm0(numbers, wasm.__wbindgen_export);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.engine_crowd_program(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeFromExternrefTable0(r1);
+            }
+            return r0 >>> 0;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * A body's walk cycle setting off from standing, its root at `root_world` (16 numbers): the phase it starts at.
+     * @param {number} body
+     * @param {number} phase
+     * @param {Float64Array | number[]} root_world
+     * @returns {number}
+     */
+    crowd_set_off(body, phase, root_world) {
+        const val2 = +body;
+        const val3 = +phase;
+        const ptr0 = passArrayF64ToWasm0(root_world, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.engine_crowd_set_off(this.__wbg_ptr, val2, val3, ptr0, len0);
+        return ret;
+    }
+    /**
+     * A body's feet's shapes (sole, toe, heel, the left then the right).
+     * @param {number} body
+     * @param {Float64Array | number[]} numbers
+     */
+    crowd_shape(body, numbers) {
+        const val2 = +body;
+        const ptr0 = passArrayF64ToWasm0(numbers, wasm.__wbindgen_export);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.engine_crowd_shape(this.__wbg_ptr, val2, ptr0, len0);
+    }
+    /**
      * A record drawn on a node every frame it's seen: `record` as the page writes one, its matrix the node's after
      * `offset` (16 floats) where `placed`, else `offset` alone; on `skin`'s bones (`u32::MAX`: none); culled by a
      * sphere `reach` round the node (0: not here).
@@ -673,6 +820,14 @@ export class Engine {
      */
     poll_clock() {
         wasm.engine_poll_clock(this.__wbg_ptr);
+    }
+    /**
+     * Every flagged body posed onto its nodes, from its root as the page wrote it: how many were posed.
+     * @returns {number}
+     */
+    pose_crowd() {
+        const ret = wasm.engine_pose_crowd(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * A material's pipeline for a kind of mesh made ahead of its first draw.
@@ -1968,7 +2123,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_2063(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_2104(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -2723,28 +2878,28 @@ function __wbg_get_imports() {
             arg0.writeTexture(arg1, getArrayU8FromWasm0(arg2, arg3), arg4, arg5);
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 103, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2038);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 112, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2079);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 43, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_910);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 52, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_951);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 47, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_912);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 56, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_953);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 43, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_910_125);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 52, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_951_136);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 43, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_910_126);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 52, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_951_137);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -2777,18 +2932,18 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_912(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_912(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_953(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_953(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2063(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_2063(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_2104(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_2104(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_2038(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2079(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2038(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2079(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -2799,10 +2954,10 @@ function __wasm_bindgen_func_elem_2038(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_910(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_951(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_910(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_951(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -2813,10 +2968,10 @@ function __wasm_bindgen_func_elem_910(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_910_125(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_951_136(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_910_125(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_951_136(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -2827,10 +2982,10 @@ function __wasm_bindgen_func_elem_910_125(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_910_126(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_951_137(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_910_126(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_951_137(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
