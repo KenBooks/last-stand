@@ -117,8 +117,8 @@ import { coatPanels } from './entities/models/mage';
 import { preloadStump } from './world/stump';
 import { preloadFlames } from './world/fire';
 import { initSync } from './net/sync';
-import { initSession, invitedRoom, readyingAfresh, sendInRun, sendReadying, sendLook, sendLobby, sendStart, sendControl, syncAway, updateSession, playSession, partnerInRun, sendDuelStart } from './net/session';
-import { isCoop, isGuest, isHost, runsOthersFight, simulates } from './net/role';
+import { initSession, invitedRoom, readyingAfresh, sendInRun, sendReadying, sendLook, sendLobby, sendStart, sendFight, syncAway, updateSession, playSession, partnerInRun, sendDuelStart } from './net/session';
+import { isCoop, isGuest, isHost, fightGuest, fightHost, runsOthersFight, simulates } from './net/role';
 import { updateChat } from './ui/chat';
 import { updateHouseMarks } from './ui/houseMarks';
 import { tradeOpen } from './ui/screens/trade/trade';
@@ -675,6 +675,8 @@ function start() {
   nextSeed = Math.floor(Math.random() * 2 ** 31);
   sendStart(G.arena.biome, selectedWave(), seed, trainingSelected());
   beginRun(selectedWave(), seed, trainingSelected());
+  // (a fight on our server waits for the host's game too, as for every guest's: net/fightServer.ts)
+  if (fightGuest()) sendInRun();
 }
 
 /** The host begins the duel as set up at the rack (ui/pvpMenu.ts): every game in the room goes to its battleground. */
@@ -827,7 +829,7 @@ function hostGone() {
 function chooseBank() {
   const r = G.run;
   if (!r || r.phase !== 'cleared' || !G.player.active) return;
-  if (isGuest()) sendControl({ t: 'bank' });
+  if (fightGuest()) sendFight({ t: 'bank' });
   if (!r.training) noteBank();   // the choice taught until a few banks (ui/choiceLesson.ts)
   bankRun();
 }
@@ -846,7 +848,7 @@ function chooseContinue() {
     void readyNextBoss(next).then(readied, (error) => { settled(); bossNotReady(error); });
     return;
   }
-  if (isGuest()) sendControl({ t: 'vote' });
+  if (fightGuest()) sendFight({ t: 'vote' });
   continueRun();
 }
 
@@ -927,7 +929,7 @@ function abandon() {
   // (the host out of the run, a guest playing on: his game runs their fight, and goes back with them at its end)
   if (runsOthersFight()) return;
   if (!isCoop() || G.mode !== 'run' || !G.run || G.run.phase === 'over' || !G.player.inRun) { toMenu(); return; }
-  if (isGuest()) sendControl({ t: 'abandon' });
+  if (fightGuest()) sendFight({ t: 'abandon' });
   if (G.player.alive) G.player.die();
   playerOut(G.player, 'dead');
 }
@@ -1194,7 +1196,7 @@ function checkRunOver() {
   const r = G.run;
   if (!r || G.mode !== 'run') return;
   // the host (or solo) ends the run once nobody is left in it
-  if (!isGuest() && r.phase !== 'over' && !G.players.some((p) => p.inRun)) endRun();
+  if (!fightGuest() && r.phase !== 'over' && !G.players.some((p) => p.inRun)) endRun();
   if (r.phase !== 'over' || runOver || !r.summarized) return;
   const shown = !$('#summary').classList.contains('hidden');
   if (!isCoop() && shown) return;
@@ -1319,7 +1321,7 @@ function update(dt: number): void {
 let lastStep = 0;
 function backgroundStep(): void {
   const now = performance.now();
-  if (!document.hidden || !isHost() || !revealed || G.paused) { lastStep = now; return; }
+  if (!document.hidden || !fightHost() || !revealed || G.paused) { lastStep = now; return; }
   let left = Math.min(1.5, (now - lastStep) / 1000);
   lastStep = now;
   while (left > 1e-3) {

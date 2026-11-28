@@ -1,6 +1,7 @@
 # The co-op relay, the traces service and the saves service as Dokci deploys them (.dokci/project.yaml routes the
 # public host to the relay over Traefik, its /traces to the traces, server/traces, and its /saves to the saves,
-# server/saves: each a process of its own, so an upload never holds rooms up). The PR previews are stacks of their
+# server/saves: each a process of its own, so an upload never holds rooms up). The fight service, server/fight, has
+# no route: it reaches the relay inside the stack, proved by the token both share. The PR previews are stacks of their
 # own (server/game-preview).
 services:
   relay:
@@ -10,6 +11,9 @@ services:
     environment:
       PORT: "8080"
       ORIGINS: https://last-stand.cc,https://www.last-stand.cc,https://victorzakharov.github.io,https://ls.wellscoped.dev,https://pr-*.ls.wellscoped.dev,https://c-*.ls.wellscoped.dev,http://localhost:5173
+      # (the secret the fight service proves itself with: Dokci's configuration, never in the repo; unset, no room is
+      # offered a dedicated server and every host runs its own fight)
+      FIGHT_TOKEN: ${LS_FIGHT_TOKEN:-}
     expose:
       - "8080"
     healthcheck:
@@ -20,6 +24,27 @@ services:
     restart: unless-stopped
     cpus: "0.5"
     mem_limit: 128MiB
+  fight:
+    # (the dedicated server's fights, a worker a room, server/fight/AGENTS.md: built from the repo's root, as the
+    # server's build reads the game's source)
+    build:
+      context: ../..
+      dockerfile: server/fight/Dockerfile
+    environment:
+      PORT: "8080"
+      RELAY_URL: ws://relay:8080
+      FIGHT_TOKEN: ${LS_FIGHT_TOKEN:-}
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=-", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 12
+    restart: unless-stopped
+    # (its headroom reads these limits, cgroup v2: rooms refused as its share of them fills, server/fight/headroom.mjs)
+    cpus: "1"
+    mem_limit: 1024MiB
   traces:
     build:
       context: ../traces

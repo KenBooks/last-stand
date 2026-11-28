@@ -31,6 +31,8 @@
     "traces:test": "npm run traces:build && npm --prefix server/traces/web test && node --test \"server/traces/test/*.test.mjs\"",
     "saves:test": "node --test \"server/saves/test/*.test.mjs\"",
     "relay:test": "node --test \"server/relay/test/*.test.mjs\"",
+    "fight:build": "vite build --config server/fight/vite.config.ts",
+    "fight:test": "node --test \"server/fight/test/*.test.mjs\"",
     "saves:drive-token": "node server/saves/driveToken.mjs",
     "saves:restore": "node server/saves/restore.mjs"
   },

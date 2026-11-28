@@ -1,5 +1,5 @@
-# Docker builds with the repo's root as their context (server/game-preview, a PR's preview) get only what the game's
-# build reads: everything else (node_modules, tools' out/, .tmp, .git) is left out.
+# Docker builds with the repo's root as their context (server/game-preview, a PR's preview; server/fight, the fight
+# service) get only what the game's build and the server's build read: everything else (node_modules, tools' out/, .tmp, .git) is left out.
 *
 !package.json
 !package-lock.json
@@ -10,5 +10,7 @@
 !public/
 !scripts/pwa.ts
 !server/game-preview/nginx.conf
+!server/fight/*.mjs
+!server/fight/vite.config.ts
 **/AGENTS.md
 **/CLAUDE.md

@@ -9,6 +9,7 @@ import {
   type RoomPlan,
 } from '../net/session';
 import { askProblem, askTrade } from '../net/trade';
+import { fightLine } from '../net/fightServer';
 import { whenWarm } from '../game/warm';
 import { READYING } from './readying';
 import { listRooms, serverUp, SERVER_DOWN, type RoomListing } from '../net/transport';
@@ -96,6 +97,8 @@ let pane: Pane = 'browse';
 const form = {
   search: '', map: '' as BiomeId | '', notFull: false,
   kind: 'private' as RoomKind, name: '', password: '', max: COOP.maxPlayers, friends: true,
+  /** whether the room's fights are asked of our server (net/fightServer.ts) */
+  server: false,
   /** the room picked in the list, and the password typed for it or for the room that asked for one */
   picked: '', joinPassword: '',
 };
@@ -310,7 +313,8 @@ const footHtml = (first: string, after = '', cls = '', attrs = ''): string =>
 function roomKindLine(s: string): string {
   const kind = session.kind === 'public' ? 'Public: listed for anyone'
     : session.kind === 'password' ? 'Locked with a password' : 'Private: joined by its code';
-  if (s === 'hosting') return `${esc(session.roomName)} · ${kind} · up to ${session.max}`;
+  const fights = fightLine();
+  if (s === 'hosting') return `${esc(session.roomName)} · ${kind} · up to ${session.max}${fights ? `<br>${esc(fights)}` : ''}`;
   return session.kind === 'password' ? 'Locked with a password' : '';
 }
 
@@ -482,6 +486,8 @@ function createHtml(open: boolean, tag: string): string {
       <p class="coop-pass-note hidden" role="alert"></p>` : ''}
     <div class="coop-sizes-row"><span>Players</span><div class="coop-sizes" role="radiogroup" aria-label="Players">${sizes}</div>
       <label class="coop-check"><input type="checkbox" id="coop-room-friends"${form.friends ? ' checked' : ''}${open ? '' : ' disabled'}> Friends can see and join it</label></div>
+    <label class="coop-check coop-server-check"><input type="checkbox" id="coop-room-server"${form.server ? ' checked' : ''}${open ? '' : ' disabled'}>
+      <span>Dedicated server<small>The fights run on our server, so one slow game slows no one else. If it's busy, your game runs them.</small></span></label>
     <p class="coop-intro">${form.kind === 'public' ? 'Anyone can find it in Browse rooms and join.'
       : form.kind === 'private' ? 'Only someone with its code or invite link can join.'
       : 'Listed for anyone, but only those with the password can join.'}</p>
@@ -625,6 +631,8 @@ function bindOutOfRoom(body: HTMLElement, { open, rename, typingIn }: {
   }
   const roomFriends = field('coop-room-friends');
   if (roomFriends) roomFriends.onchange = () => { form.friends = roomFriends.checked; };
+  const roomServer = field('coop-room-server');
+  if (roomServer) roomServer.onchange = () => { form.server = roomServer.checked; };
   const name = field('coop-room-name');
   if (name) name.oninput = () => { form.name = name.value; };
   const password = field('coop-room-password');
@@ -639,6 +647,7 @@ function bindOutOfRoom(body: HTMLElement, { open, rename, typingIn }: {
     }
     ask(body, 'host', (tag) => host(tag, {
       kind: form.kind, name: form.name, max: form.max, password: form.password, friends: form.friends,
+      server: form.server,
     }));
   };
   // the hero: the name tag

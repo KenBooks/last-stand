@@ -1,0 +1,197 @@
+// The server's side of a room (the dedicated server's step 2): a peer of the room's that is no player, simulating each
+// run's fight as a host's game does and reporting it as one does, with the game's own `net/sync.ts` (the world's
+// events and snapshots, the guests' hits and choices) and `game/run.ts` (waves, loot, downs, the vote). The room's host
+// starts a run by telling it the party and the run (`fight` on `ctl`, net/fightServer.ts); every game in the room
+// then plays the fight as a guest plays the host's. What a host's game reads of its partners it reads here from the
+// same messages: each hero's place, his revive key and whether he's in the run (`pl`), his fall (`ev`'s `died`), his
+// hits (`dmg`), his choices and readying (`ctl`). The wire is a harness's or the service's (`PeerWire`): the lab
+// carries it as the pages' local link, the service as the relay's socket.
+import { G } from '../state';
+import { role, readying } from '../net/role';
+import { PROTOCOL } from '../net/protocol';
+import { initSync, hostSync, sendWorld, onGuestHits, onGuestControl, foesAsked, type HitReport } from '../net/sync';
+import { clearEnemies } from '../entities/enemy';
+import { clearProjectiles } from '../combat/projectiles';
+import { clearEffects } from '../fx/effects';
+import { endRun } from '../game/run';
+import { COOP } from '../data/balance';
+import { BIOME_IDS, type BiomeId } from '../data/biomes';
+import type { FightStart } from '../net/fightServer';
+import { HeroCopy } from './heroCopy';
+import { beginWaves, openFight, stepFight } from './fight';
+
+/** How a room's messages reach the server and leave it: its own id in the room, and a send (to one peer, or all). */
+export interface PeerWire {
+  self: string;
+  send(ch: string, data: unknown, to?: string): void;
+}
+
+/** What a server peer is told and asked of. */
+export interface FightPeer {
+  /** a message from peer `from` on channel `ch` */
+  hear(ch: string, data: unknown, from: string): void;
+  /** peer `from` came into the room, or left it */
+  joined(from: string): void;
+  left(from: string): void;
+  /** the fight stepped `dt` s, and what it said sent */
+  step(dt: number): void;
+  /** the run on, and where it stands (for a harness) */
+  state(): PeerState;
+  /** a harness's: the wave's foes gone and none to come, so it's cleared (`lab coop`'s `coopClearWave` on a host) */
+  clearWave(): void;
+}
+
+export interface PeerState {
+  /** the room's host, as it first started a run here ('' none yet) */
+  host: string;
+  /** the run's wave and phase, none between runs */
+  wave: number;
+  phase: string;
+  kills: number;
+  foes: number;
+  /** the heroes as held here: slot, x, z, whether standing, out */
+  heroes: { slot: number; x: number; z: number; alive: boolean; out: string | null; away: boolean }[];
+  /** the runs begun here, and how many hit rows were dealt */
+  runs: number;
+  hits: number;
+}
+
+/** a game's state, as much of it as the server reads (`StateMsg` in net/session.ts) */
+interface StateReport { x?: number; z?: number; run?: number; rv?: number; l?: number }
+
+/** One room's hero held here, by its peer id. */
+interface Seat { copy: HeroCopy; seen: boolean }
+
+let wire: PeerWire;
+let host = '';
+const seats = new Map<string, Seat>();
+let runs = 0, hits = 0;
+/** the seconds to the next snapshot, at the send rate (as a host's game sends its own: `updateSession`) */
+let snapshotIn = 0;
+let synced = false;
+
+/** The server's side of one room, on its thread (the fight's state is module-wide: one room to a thread). */
+export function openPeer(on: PeerWire): FightPeer {
+  wire = on;
+  role.current = 'host';
+  if (!synced) initSync();
+  synced = true;
+  return { hear, joined, left, step, state, clearWave };
+}
+
+/** Whoever comes into the room is told this is the fight's server (its games take no player of it). */
+function joined(from: string): void {
+  wire.send('hello', { v: PROTOCOL, fs: 1 }, from);
+}
+
+function hear(ch: string, data: unknown, from: string): void {
+  const m = data as Record<string, unknown>;
+  if (ch === 'ctl' && m.t === 'fight') { start(m as unknown as FightStart, from); return; }
+  const seat = seats.get(from);
+  if (!seat || G.mode !== 'run' || !G.run) return;
+  if (ch === 'pl') placed(seat, m as StateReport);
+  else if (ch === 'ev') acted(seat, m.a as { t?: string }[]);
+  else if (ch === 'dmg') { hits += (m as unknown as HitReport[]).length; onGuestHits(seat.copy.asPlayer(), m as unknown as HitReport[]); }
+  else if (ch === 'ctl') controlled(seat, m, from);
+}
+
+/** The room's host starts a run: its party held as copies, the battleground built from its seed, the run begun,
+ *  its countdown held while any game readies it (each says `inrun` as its run begins). */
+function start(m: FightStart, from: string): void {
+  // (the room's first to start one is its host: no other peer starts a run here)
+  if (host && from !== host) return;
+  if (!BIOME_IDS.includes(m.biome) || !Number.isInteger(m.wave) || !Array.isArray(m.party)) return;
+  host = from;
+  clearProjectiles();
+  clearEffects();
+  clearEnemies();
+  seats.clear();
+  const n = COOP.maxPlayers;
+  // (each on his slot's spawn, as `placeSpawns` puts them, till his reports place him)
+  const party = m.party.slice(0, n).map(([id, slot, cls]) => [id, new HeroCopy(slot, (slot - (n - 1) / 2) * 1.6, 3, cls)] as const);
+  openFight(m.biome as BiomeId, m.seed, []);
+  G.players = party.map(([, copy]) => copy.asPlayer());
+  for (const [id, copy] of party) seats.set(id, { copy, seen: false });
+  hostSync();
+  beginWaves(m.wave, m.training === true);
+  readying.guests = party.map(([id]) => id);
+  snapshotIn = 0;
+  runs++;
+}
+
+/** A hero's state: his place, his revive key, whether he's in the run (once his game has said he is: till then he's
+ *  readying it, and counted in). */
+function placed(seat: Seat, m: StateReport): void {
+  const copy = seat.copy;
+  if (typeof m.x === 'number' && typeof m.z === 'number') copy.pos.set(m.x, 0, m.z);
+  copy.reviving = m.rv === 1;
+  if (m.run === 1) seat.seen = true;
+  copy.away = seat.seen && m.run !== 1;
+}
+
+/** A hero's actions: his fall alone is the fight's (his game judged the blow). */
+function acted(seat: Seat, actions: { t?: string }[]): void {
+  if (!Array.isArray(actions)) return;
+  for (const a of actions) if (a?.t === 'died') seat.copy.die();
+}
+
+function controlled(seat: Seat, m: Record<string, unknown>, from: string): void {
+  if (m.t === 'foes?' && Array.isArray(m.ids)) {
+    const list = foesAsked((m.ids as number[]).slice(0, 64));
+    if (list.length) wire.send('ctl', { t: 'foes', list }, from);
+  } else if (m.t === 'inrun') {
+    readying.guests = readying.guests.filter((id) => id !== from);
+  } else if (m.t === 'vote' || m.t === 'bank' || m.t === 'abandon') {
+    onGuestControl(seat.copy.asPlayer(), m);
+  }
+}
+
+/** A game gone from the room: its hero gone from the fight, as a host drops a partner who left (`peerLeft`). */
+function left(from: string): void {
+  const seat = seats.get(from);
+  readying.guests = readying.guests.filter((id) => id !== from);
+  if (!seat) return;
+  seats.delete(from);
+  const p = seat.copy.asPlayer();
+  G.players.splice(G.players.indexOf(p), 1);
+  for (const e of G.enemies) if (e.target === p) e.target = null;
+  if (from === host) host = '';
+}
+
+function step(dt: number): void {
+  if (G.mode !== 'run' || !G.run) return;
+  stepFight(dt);
+  // (no one left in it: over, as the host's own `checkRunOver` ends it)
+  if (G.run.phase !== 'over' && !G.players.some((p) => p.inRun)) endRun();
+  snapshotIn -= dt;
+  const due = snapshotIn <= 0;
+  if (due) snapshotIn = 1 / COOP.sendRate;
+  sendWorld((m) => wire.send('w', m), due);
+  if (G.run.phase === 'over') G.mode = 'menu';
+}
+
+function clearWave(): void {
+  const run = G.run;
+  if (!run || G.mode !== 'run') return;
+  clearEnemies();
+  run.queue = [];
+  run.boss = null;
+  run.pending = 0;
+  run.phase = 'fighting';
+}
+
+function state(): PeerState {
+  const r = G.run;
+  return {
+    host,
+    wave: r?.wave ?? 0,
+    phase: r?.phase ?? '',
+    kills: r?.kills ?? 0,
+    foes: G.enemies.filter((e) => e.alive).length,
+    heroes: [...seats.values()].map(({ copy }) => ({
+      slot: copy.slot, x: copy.pos.x, z: copy.pos.z, alive: copy.alive, out: copy.out, away: copy.away,
+    })),
+    runs,
+    hits,
+  };
+}

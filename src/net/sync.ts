@@ -25,7 +25,7 @@ import { sfx } from '../core/audio';
 import { newItemId } from '../loot/items';
 import { creditRaise } from '../game/stats';
 import { netLog } from './netlog';
-import { role } from './role';
+import { fightRole } from './role';
 import { Playout, Smoother, Track, type Pose } from './timeline';
 import { clearEnemies, type Enemy } from '../entities/enemy';
 import { clearProjectiles } from '../combat/projectiles';
@@ -71,7 +71,7 @@ const bySlot = (s: number): Player | undefined => G.players.find((p) => p.slot =
 
 let events: WorldEvent[] = [];
 /** only the host reports, and only the fight */
-const push = (ev: WorldEvent): void => { if (role.current === 'host' && G.mode === 'run') events.push(ev); };
+const push = (ev: WorldEvent): void => { if (fightRole() === 'host' && G.mode === 'run') events.push(ev); };
 /** host: each guest's hits dealt here so far, by slot (the number of the last), told back in the snapshots */
 const dealtUpTo = new Map<number, number>();
 
@@ -148,13 +148,13 @@ export function initSync(): void {
   runHooks.out = (p, o) => {
     push({ k: 'out', s: p.slot, o });
     // (a guest's own leaving, sent by main.ts as it chose: said again until the host's word of it comes)
-    if (p.local && role.current === 'guest' && !G.run?.duel) {
+    if (p.local && fightRole() === 'guest' && !G.run?.duel) {
       leaving = { t: o === 'banked' ? 'bank' : 'abandon', at: performance.now() };
     }
   };
   // (a guest's own Continue, sent by main.ts as it chose: said again until the host's snapshots count it)
   runHooks.voted = (p) => {
-    if (!p.local || role.current !== 'guest' || !G.run) return;
+    if (!p.local || fightRole() !== 'guest' || !G.run) return;
     const now = performance.now();
     continuing = { first: now, at: now };
     G.run.sending = 'host';
@@ -202,7 +202,7 @@ function sayAgain(): void {
 
 /** Host: the spawn reports of the foes a guest asked about, those still standing (`foesAsked`). */
 export function foesAsked(ids: number[]): SpawnEvent[] {
-  if (role.current !== 'host' || G.mode !== 'run') return [];
+  if (fightRole() !== 'host' || G.mode !== 'run') return [];
   return G.enemies.filter((e) => e.alive && !e.standIn && ids.includes(e.id)).map(spawnOf);
 }
 
@@ -212,7 +212,7 @@ export function foesAsked(ids: number[]): SpawnEvent[] {
  * missed their spawns, and showed them nowhere while their attacks played.
  */
 export function foesTold(list: SpawnEvent[]): void {
-  if (role.current !== 'guest' || G.mode !== 'run' || !G.run) return;
+  if (fightRole() !== 'guest' || G.mode !== 'run' || !G.run) return;
   for (const ev of list) {
     // (where its reports have it at the moment shown here, which runs behind the host's: made where the host has it
     // now, a copy jumped back 1.3 m in its first frame)
@@ -266,7 +266,7 @@ function snap(): Snapshot {
 
 /** Host: a guest's hits on the foes, as its own game dealt them on its copies: dealt here too, its kill and loot. */
 export function onGuestHits(p: Player, hits: HitReport[]): void {
-  if (role.current !== 'host' || G.mode !== 'run') return;
+  if (fightRole() !== 'host' || G.mode !== 'run') return;
   for (const [seq, id, amount, crit, type, knock, ox, oz, chill, freeze, daze, carry, wayX, wayZ, evade, ex, ez, burn, ...thrown] of hits) {
     dealtUpTo.set(p.slot, Math.max(dealtUpTo.get(p.slot) ?? 0, seq));
     const e = G.enemies.find((q) => q.id === id);
@@ -287,7 +287,7 @@ export function onGuestHits(p: Player, hits: HitReport[]): void {
 // --- guest ------------------------------------------------------------------------------------
 /** Guest: the local player's hit on a foe, shown on its copy already (combat/damage), goes to the host. */
 function onDealt(e: Enemy, hit: DealtHit): void {
-  if (role.current !== 'guest' || G.mode !== 'run') return;
+  if (fightRole() !== 'guest' || G.mode !== 'run') return;
   hitSeq++;
   pending.push({ seq: hitSeq, id: e.id, amount: hit.amount });
   const from = hit.from ?? { x: 0, z: 0 };
@@ -319,7 +319,7 @@ function trackOf(id: number): Track {
  * tracks at once (the reports after the moment shown are what's read between); the rest waits for its time.
  */
 export function onWorld(m: WorldMessage): void {
-  if (role.current !== 'guest' || G.mode !== 'run' || !G.run) return;
+  if (fightRole() !== 'guest' || G.mode !== 'run' || !G.run) return;
   for (const ev of m.x ?? []) {
     if (ev.k === 'spawn') trackOf(ev.id).add(m.t, { x: ev.x, z: ev.z, vx: 0, vz: 0, f: ev.f }, undefined, false);
   }
@@ -333,7 +333,7 @@ export function onWorld(m: WorldMessage): void {
 /** Guest, each frame (`dt` s) before anything moves: the host's reports played up to `at` (its clock, ms), each copy
  *  put where its track has it then. */
 export function playWorld(at: number, dt: number): void {
-  if (role.current !== 'guest' || G.mode !== 'run' || !G.run || Number.isNaN(at)) return;
+  if (fightRole() !== 'guest' || G.mode !== 'run' || !G.run || Number.isNaN(at)) return;
   shownAt = at;
   sayAgain();
   for (const m of world.due(at)) {

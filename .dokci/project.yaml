@@ -29,6 +29,9 @@ spec:
     LS_GOOGLE_CLIENT_SECRET:
       description: That OAuth client's secret.
       whenMissing: No Sign in with Google and no Drive backups; passkeys and sign-in codes work as ever.
+    LS_FIGHT_TOKEN:
+      description: The secret the fight service (server/fight) and the relay share, proving the service's peers in rooms.
+      whenMissing: No dedicated server; the create page's box says so, and every room's host runs its own fight.
     LS_DRIVE_REFRESH_TOKEN:
       description: The owner's Drive refresh token for the saves' nightly backups (npm run saves:drive-token).
       whenMissing: No nightly backups of the saves; /saves/health says backups off.

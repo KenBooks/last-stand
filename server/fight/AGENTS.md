@@ -2,8 +2,9 @@
 
 The dedicated server's fight: the game's fight built for Node (`vite.config.ts`: `src/headless/fight.ts`, its drawing
 side swapped out, `src/headless/AGENTS.md`), into `dist/` (ignored by git). `npm run lab -- fight` builds it and runs
-rooms of it in worker threads, timed and judged (`tools/lab/commands/fight.md`). The process that joins co-op rooms as
-their host, and its deploy by Dokci, are to come. The rules across the game are the [root AGENTS.md](../../AGENTS.md),
+rooms of it in worker threads, timed and judged (`tools/lab/commands/fight.md`); `npm run fight:build` builds it
+alone. The fight service (`service.mjs`) joins co-op rooms as their fight's server, a worker a room, and Dokci deploys
+it beside the relay. The rules across the game are the [root AGENTS.md](../../AGENTS.md),
 the servers' [`server/AGENTS.md`](../AGENTS.md).
 
 - `vite.config.ts`: the server's build alone. Its plugin resolves every import of `src/<path>` to
@@ -21,9 +22,25 @@ the servers' [`server/AGENTS.md`](../AGENTS.md).
   empties `dist/`. Packed four to a worker, rooms held 37 MB of the process each against 43 a worker each (24 against
   33 since the code was cut, the worker a larger share of a room), and a worker's tick is every room's in it: one room's long step (a boss's model built) holds up all of them
   (`tools/lab/commands/fight.md`). A worker a room stays the plan; packs at most a few rooms if memory runs short.
-- **The plan for refusing rooms** (step 2, from the owner: "decline new rooms if its under heavy load already... to
-  ensure good experience for existing players"): by measured headroom, never a fixed count. The rooms' summed tick
-  time against the cores' (refused over 70%, open again under 60%), every worker's 90th-percentile tick under half
-  the 50 ms tick, free memory over two rooms' (some 45 MB each, 30 more past a boss), the builds in flight capped. A
-  room refused is hosted by its player's own game, as today, saying why; `lab fight` is to open rooms until refused,
-  the rooms up holding their ticks through it.
+- `service.mjs`: the service, one socket to the relay (`/fight/service`, its first message the token, `FIGHT_TOKEN`:
+  `server/relay/fights.mjs`). A room's host asks (the create page's Dedicated server box); the relay asks the service
+  (`open`), which takes it while its headroom allows and answers yes, or no with the reason, which the host's game
+  says (its own game then runs the fights, as without the box). A room taken is a worker of its own
+  (`room.worker.mjs`, its heap held as `lab fight` holds it). Run as the deploy's process it serves `/health` (its
+  rooms, its cores' share, whether it would take one), and with no token takes nothing and says so. `startService`
+  runs it in-process for the lab (`emptyS`, `faults.admitAll`: the canary).
+- `room.worker.mjs`: one room's fight, the server's build's `openPeer` (`src/headless/fightPeer.ts`) joined to the
+  room through the relay as its server's peer (`&fs=1`, the token its first word), stepped at 30 Hz in steps of at
+  most 0.1 s. Each second it tells the service its steps' busy time and their 90th percentile, and around a run's
+  start that a battleground is building. It ends after 30 s with no player in the room, or when the relay closes it.
+- `headroom.mjs`: **refusing rooms by measured headroom, never a fixed count** (from the owner: "decline new rooms if
+  its under heavy load already... to ensure good experience for existing players"): the rooms' busy time over the
+  last 60 s against the cores' (refused at 70%, open again under 60%), any room's 90th-percentile step over 25 ms,
+  free memory under two rooms' and a margin, and battlegrounds building at once capped at half the cores. The cores and
+  memory are the container's (cgroup v2), else the machine's. Unit tests: `npm run fight:test` (the PR checks run them).
+- **The deploy** (`Dockerfile`, the `fight` service in `server/relay/compose.yaml`): built from the repo's root (the
+  root's `.dockerignore` lets in this folder's modules and config), the server's build made in the image; the
+  runtime is Node with `dist/` and the three modules, no packages (the build is self-contained). No route: it reaches
+  the relay inside the stack (`RELAY_URL`), the relay and it sharing Dokci's `LS_FIGHT_TOKEN`; unset, no room is
+  offered a server. Its limits are 1 core and 1 GiB, set low as the VPS's size wasn't checked: its headroom refuses
+  rooms as they fill, so raising them is the owner's call. `npm run lab -- fightservice` plays it end to end.

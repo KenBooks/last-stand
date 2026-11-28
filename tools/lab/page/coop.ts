@@ -27,6 +27,7 @@ import type { EnemyId } from '../../../src/data/enemies';
 import type { Player } from '../../../src/entities/player';
 import type { ActionState, School, SkillKey } from '../../../src/types';
 import type { Frame, Lab } from './lab';
+import type { ServerSeen } from './coopServer';
 import { watchHeroCost } from './coopCost';
 export { coopHeroCost } from './coopCost';
 
@@ -72,6 +73,14 @@ export {
 import { togetherNow, type Together } from './coopEnds';
 export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks';
 export { coopCode, coopFall, coopLeaveAgain, coopQuitCanary } from './coopEnds';
+// (the server's steps loaded as they're called: they import game modules an older commit hasn't got, and imported
+// here at once they stopped every scenario loading on main's side of an A/B)
+const serverSteps = (): Promise<typeof import('./coopServer')> => import('./coopServer');
+export const coopServerSeen = async (): Promise<ServerSeen> => (await serverSteps()).coopServerSeen();
+export const coopServerStrike = async (lab: Lab, strike: { on: boolean }): Promise<void> =>
+  (await serverSteps()).coopServerStrike(lab, strike);
+export const coopWantServer = async (lab: Lab, want: { on: boolean }): Promise<void> =>
+  (await serverSteps()).coopWantServer(lab, want);
 
 /** Let the host's worker drive the fight while its animation frames and its page timer are held. */
 export async function coopHiddenHost(lab: Lab, options: { canary: boolean }) {

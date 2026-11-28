@@ -71,6 +71,9 @@ jobs:
       - name: Test the relay's rooms
         run: npm run relay:test
 
+      - name: Test the fight service's headroom
+        run: npm run fight:test
+
       - name: Type-check and build
         run: npm run build
 

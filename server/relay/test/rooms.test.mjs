@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { startRelay } from '../relay.mjs';
+import { RELAY_VERSION, startRelay } from '../relay.mjs';
 import { cardOf, siteOf } from '../rooms.mjs';
 
 const ORIGIN = 'https://last-stand.cc', PREVIEW = 'https://pr-7.ls.wellscoped.dev';
@@ -249,7 +249,7 @@ test('a room drops off the list as its host goes', async () => {
 test('a game of the relay before rooms still meets in a room by its code', async () => {
   const code = newCode();
   const a = connect(code, 'a'), b = connect(code, 'b');
-  assert.equal((await a.t('hi')).v, 2);
+  assert.equal((await a.t('hi')).v, RELAY_VERSION);
   await b.t('hi');
   a.send({ ch: 'hello', d: { x: 1 } });
   assert.deepEqual(await b.next((m) => m.ch === 'hello'), { ch: 'hello', d: { x: 1 }, from: 'a' });

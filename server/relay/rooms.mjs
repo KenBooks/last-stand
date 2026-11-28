@@ -116,7 +116,7 @@ export function listRooms(rooms, site, app, now = Date.now(), faults = {}) {
     const card = leaked ? meta.card ?? cardOf({}) : meta.card;
     if (!(meta.pub || leaked) || !card || (!leaked && now - meta.cardAt > CARD_TTL)) continue;
     if (!room.peers.get(meta.owner)?.ws) continue;
-    list.push({ code: key.slice(app.length + 1), ...card, players: room.peers.size, max: meta.max,
+    list.push({ code: key.slice(app.length + 1), ...card, players: [...room.peers.values()].filter((peer) => !peer.fight).length, max: meta.max,
       locked: Boolean(meta.lock), since: meta.since });
   }
   list.sort((a, b) => (b.players - a.players) || (b.since - a.since));

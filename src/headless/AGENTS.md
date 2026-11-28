@@ -16,9 +16,21 @@ anything here. The rules across the game are the [root AGENTS.md](../../AGENTS.m
   `beginWaves` a run (`game/run.ts` itself, its UI shown to no one), `stepFight` a step as the host's game steps the
   fight (`update` in `main.ts`: projectiles, burns, the run, the foes, their separation, effects, timers), and
   `strikeAround`, `continueAll` what the guests send (a hit dealt as `onGuestHits` deals it, a vote).
+- `fightPeer.ts`: the server's side of a room (the dedicated server's step 2): a peer of the room's that is no
+  player, simulating each run's fight as a host's game does with the game's own `net/sync.ts` (the world's events and
+  snapshots, the guests' hits, their choices, the foes they ask about) and `game/run.ts` (waves, loot, downs, the
+  vote). The room's host starts a run with `ctl` `fight` (`net/fightServer.ts`): its party held as copies, the
+  battleground built from its seed, the countdown held till every game says `inrun`. What a host reads of a partner it
+  reads from the same messages: his place, his revive key and whether he's in the run (`pl`: he counts as in it till
+  his game first says he is, as he readies it), his fall (`ev`'s `died`), his hits (`dmg`), his choices (`ctl`). The
+  wire is its holder's (`PeerWire`): `lab coop --scenarios server` carries it as the pages' local link
+  (`tools/lab/node/coopServer.worker.mjs`, stepped at 30 Hz on the lab's clock), the service will as the relay's
+  socket. `clearWave` is a harness's.
 - `heroCopy.ts`: a hero as the server holds him, a partner's copy (`local` false), as a host's game holds a guest's:
   each game moves and judges its own hero, so what the fight would do to his life or body is his game's, and the copy
-  takes it and leaves it. Only what the fight's modules read or call of a hero.
+  takes it and leaves it. What a host rules of a partner it rules here too: his fall as his game reports it
+  (`die`, which tells the run), his going down, bleeding out and being raised. Only what the fight's modules read or
+  call of a hero (his class too, for the loot rolled for him).
 - `nodeStandIn.ts`: three's node language and node materials as the server has them, standing in for three's WebGPU
   build and TSL (`swap/core/webgpu.ts`, `swap/core/shaderPorts.ts`): a node takes any call, chain or field and is
   held by nothing (a look's graph garbage as it's made), a uniform keeps its value, a node material is three's plain
@@ -29,8 +41,10 @@ anything here. The rules across the game are the [root AGENTS.md](../../AGENTS.m
 - `swap/<path>`: a module standing in for `src/<path>` in the server's build alone (the plugin in
   `server/fight/vite.config.ts`), each export typed as the real one's (`typeof Real.name`), so the typecheck fails
   where the two drift apart and the bundler where a swap lacks an export the fight imports. A swap is for what draws,
-  sounds or belongs to the local hero alone (his profile, his records, his ale); what the fight decides stays the
-  game's own module. A gameplay function living in a drawing module is moved out to a light one instead (`inYard` to
+  sounds, belongs to the local hero alone (his profile, his records, his ale) or readies what only a guest asks
+  for (`game/biomeReady.ts`: the server is the host, and builds its battleground as a run starts); what the fight
+  decides stays the game's own module. A gameplay function living in a drawing module is moved out to a light one
+  instead (`inYard` to
   `data/village.ts`, `HERO_RADIUS` to `data/balance.ts`), the old module re-exporting it. A swap may import the
   module it stands in for, to keep what the fight reads of it (`world/stump.ts`: the game's sculpt, its corners'
   places alone).
@@ -82,5 +96,6 @@ anything here. The rules across the game are the [root AGENTS.md](../../AGENTS.m
   server's tick, `lab fight`'s `TURN_EVERY`), or the import never lands and the boss never comes.
 - **A boss's model is built as it comes**: the Twins' two, 320 to 360 ms of a crypt room's step, the Thornheart's
   about 190: on the server a stall its guests would wait through, to be built ahead as its code is loaded ahead.
-- **What's left for the server**: its process joining rooms as host (`server/fight`), refusing a room past its
-  measured headroom, and its deploy (the dedicated server's step 2).
+- **What's left for the server**: a boss's model built ahead, and a run whose room host leaves mid-run, which ends
+  for the guests as today though the server could fight on. The service, its worker a room, its refusal by headroom,
+  the create page's box and the deploy are `server/fight/AGENTS.md`.
