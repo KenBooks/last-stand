@@ -43,7 +43,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `nagaCheck.mjs`: `naga`'s checker (`tools/lab/naga`, Rust) is built by cargo as the command runs, into
   `out/naga/target`: 36 s the first time, a cargo check of a few hundred ms after. A PC with no cargo is told so, never
   passed.
-- `side.mjs`: an exported tree's page (an A/B's other side) counts as booted only from the lab's page code as it is
+- `side.mjs`: a console error is the dev client's own only by its text (`[vite] ...`, `fromDevClient`): Vite's
+  client wraps `console.error` to forward the page's console to the terminal, so every error in the page came from
+  `/@vite/client`, and told by the file alone `perf --particles 10000` passed here with 260 of the engine's refused
+  frames in it (183 counted on a lent PC). An exported tree's page (an A/B's other side) counts as booted only from the lab's page code as it is
   now (`pageStamp`, `isBooted`): it's copied into that tree as its page boots (`copyLabPage`), and a page `lab:serve`
   booted ahead before a measure was written ran it from the copy before (`lab seals --ab` threw on main's side
   alone). Its Vite server watches nothing (`watch: null`), so it's told to forget what it made of the old copy (`copyPageCode`, `moduleGraph.invalidateAll`): left, it served its first transform of a module copied over again, and main's side ran a measure as it was written edits before (`village --only blendedOrderSteady --ab` read 94 places there after a change to 112).

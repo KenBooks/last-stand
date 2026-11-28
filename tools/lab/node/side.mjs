@@ -124,10 +124,12 @@ const VITE_ERROR = /const error = (\{.*\})/;
 /**
  * Whether a console message is the dev server's own client's: its socket to the server, which the lab never uses (it
  * serves with `hmr: false`, and boots a page afresh for a change). On a machine short of sockets the client failed to
- * connect, and its errors failed jobs whose game had passed (3 of `check`'s 155 jobs, on both sides).
+ * connect, and its errors failed jobs whose game had passed (3 of `check`'s 155 jobs, on both sides). Told by its
+ * text (`[vite] ...`), not its file alone: the client wraps `console.error` to forward the page's console to the
+ * terminal, so every error in the page came from its file, and the engine's refused frames went uncounted.
  */
 function fromDevClient(message) {
-  return message.location().url.includes('/@vite/client');
+  return message.location().url.includes('/@vite/client') && message.text().startsWith('[vite]');
 }
 
 /**
