@@ -12,7 +12,7 @@ import type { BiomeId } from '../data/biomes';
 import { offerStartsUpTo } from '../ui/menus';
 
 /** the last starting wave the village's cards offer in the developer mode */
-const DEV_STARTS = 20;
+const DEV_STARTS = 50;
 
 /** What main.ts does for the developer mode: the game's own flows, so a wave or a class switch is set up as play
  *  sets it up. */
@@ -79,8 +79,8 @@ export function initDev(hooks: DevHooks): DevApi {
   initPanel(hooks);
   // (the owner's coding session invited into this game: agent.ts, #529)
   initAgent({ fly: (on) => flyFree(on, hooks) });
-  // (any starting wave up to the 20th on a portal's card or the ghost's, banked or not: from the owner, "allow
-  // selecting any wave of enemies up to 20")
+  // (any starting wave up to the 50th on a portal's card or the ghost's, banked or not: from the owner, "allow
+  // selecting any wave of enemies up to 20", then "increase max wave in PR previews to 50")
   offerStartsUpTo(DEV_STARTS);
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select')) return;
