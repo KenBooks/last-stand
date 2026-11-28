@@ -5,8 +5,8 @@ import { gaitRate, legLength, type LegIK } from './models/ik';
 import { G } from '../state';
 import { ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
 import { buildModel } from './models/index';
-import { reachOf, type Reach } from './models/hulls';
-import { groundHeight } from '../world/arena';
+import { reachOf, readyHulls, type Reach } from './models/hulls';
+import { groundHeight } from '../world/ground';
 import { resolveWorld } from '../world/collision';
 import { trampleProps } from '../world/destructible';
 import { AI, fx, lured } from './enemyAI';
@@ -16,7 +16,7 @@ import { anchorLabel, removeLabel } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { barArt, barStep, FOE_BAR, FOE_NAME, GUARD_BAR, HERO_FOE_BAR } from '../ui/overlay/bars';
 import { DamageMeter } from '../ui/damageMeter';
-import { inYard } from '../game/village';
+import { inYard } from '../data/village';
 import { burst, debris, smokePuff, col, particles } from '../fx/particles';
 import { flash } from '../fx/lights';
 import { dazedStars } from '../fx/dazed';
@@ -293,6 +293,7 @@ export class Enemy {
     if (size !== 1) this.model.root.scale.multiplyScalar(size);
     this.reach = standIn?.reach ?? reachOf(this.model.root);
     if (!standIn) {
+      readyHulls(this.model.root);
       applyShadowDetail(this.obj);
       joinCrowd(this);
     }

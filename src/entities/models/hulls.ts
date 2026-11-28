@@ -82,10 +82,17 @@ export interface Reach { top: number; out: number; crown: number }
 /** room for the limbs to swing past where they were built */
 const SWING = 1.15;
 
+/** `root`'s skinned meshes' parts made, once a geometry: as the foes are warmed up at load, not as the aim first
+ *  meets them (the dedicated server, which aims nothing, makes none: src/headless). */
+export function readyHulls(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) groupsOf((o as THREE.SkinnedMesh).geometry);
+  });
+}
+
 /**
  * How far `root`'s meshes reach as built (the skinned ones as they were bound), `SWING` past it: the room a ray's
- * first test looks for the body in. (A boss's crown stood 1.8 times its height, which counts its hits.) Its skinned
- * meshes' parts are made too, once a geometry: as the foes are warmed up at load, not as the aim first meets them.
+ * first test looks for the body in. (A boss's crown stood 1.8 times its height, which counts its hits.)
  */
 export function reachOf(root: THREE.Object3D): Reach {
   root.updateWorldMatrix(true, true);
@@ -94,7 +101,6 @@ export function reachOf(root: THREE.Object3D): Reach {
   root.traverse((o) => {
     const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null;
     if (!g) return;
-    if ((o as THREE.SkinnedMesh).isSkinnedMesh) groupsOf(g);
     if (!g.boundingBox) g.computeBoundingBox();
     box.union(part.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
     if (opaque(o as THREE.Mesh)) crown = Math.max(crown, part.max.y);
