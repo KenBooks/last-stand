@@ -2,17 +2,17 @@
 // numbers (`grow`, `wither`, `length`) and its line, worked out where it's thrown (entities/throws.ts,
 // entities/rootmother.ts); its mesh is placed and drawn alone. Here it's an empty mesh: a vine built was some 100k
 // vertices, and the throws' pool keeps the last 16 (6.5 MB of a run's buffers with the Hulks about).
-import * as THREE from 'three';
+import { Geometry, Mesh, UnlitMaterial } from '../../../engine/api/index.ts';
 import type * as Real from '../../../fx/vine';
 
 export type { Vine } from '../../../fx/vine';
 
 /** a vine's look, shared by every one: nothing draws it */
-const UNDRAWN = new THREE.MeshBasicMaterial();
+const UNDRAWN = new UnlitMaterial();
 
 /** A vine of `length` m with nothing to draw. */
 function undrawnVine(length: number, name: string): Real.Vine {
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), UNDRAWN);
+  const mesh = new Mesh(new Geometry(), UNDRAWN);
   mesh.name = name;
   return {
     mesh,

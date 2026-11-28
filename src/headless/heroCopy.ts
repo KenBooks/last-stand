@@ -3,7 +3,7 @@
 // takes it and leaves it, and his place, his state and his fall come from his game's reports. What a host's game rules
 // of a partner it rules here too: his fall (as his game reports it), his bleeding out, his being raised. Only what the
 // fight's modules read or call of a hero (the run's start and end, a foe's blow and hold, a boss's seize, the loot).
-import * as THREE from 'three';
+import { Node, Vec3 } from '../engine/api/index.ts';
 import { COOP } from '../data/balance';
 import { CLASSES } from '../data/classes/index';
 import { emit } from '../events';
@@ -29,10 +29,10 @@ export class HeroCopy {
   deadT = -1;
   flying = false;
   readonly radius = 0.45;
-  readonly obj = new THREE.Group();
+  readonly obj = new Node();
   readonly pos = this.obj.position;
-  readonly vel = new THREE.Vector3();
-  readonly spawn = new THREE.Vector3();
+  readonly vel = new Vec3();
+  readonly spawn = new Vec3();
   dash = null;
   readonly remote = { sit: null };
   tag = '';

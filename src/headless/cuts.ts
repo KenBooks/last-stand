@@ -2,7 +2,7 @@
 // (`placesAlone`), and each foe as it first steps stripped of what it draws alone (`cutNewFoes`): its geometry's
 // drawn attributes, and its rigid parts that nothing names. `cutNothing` turns every cut off: `lab fight` fights a room
 // so beside its twin, and the two must come to the same fight (what's cut was never read).
-import * as THREE from 'three';
+import { Geometry, Mesh, Node, SkinnedMesh, normals } from '../engine/api/index.ts';
 import { G } from '../state';
 import type { Biome } from '../world/props';
 import type { Enemy } from '../entities/enemy';
@@ -16,16 +16,16 @@ export function cutNothing(): void {
 /** Every geometry under `group` and of `wall`'s parts (some its own copies) kept as its corners' places and their
  *  order alone: what the fight casts against (the wall as drawn, the props' surfaces: three works a face's normal out
  *  from its corners), its normals, uvs and colours drawn alone. */
-export function placesAlone(group: THREE.Object3D, wall: Biome['wall']): void {
+export function placesAlone(group: Node, wall: Biome['wall']): void {
   if (!cutting) return;
   const geometries = wall.geometries();
   group.traverse((object) => {
-    const geometry = (object as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    const geometry = (object as Mesh).geometry as Geometry | undefined;
     if (geometry?.attributes) geometries.add(geometry);
   });
   for (const geometry of geometries) {
     for (const name of Object.keys(geometry.attributes)) if (name !== 'position') geometry.deleteAttribute(name);
-    geometry.morphAttributes = {};
+    for (const name of Object.keys(geometry.morphAttributes)) delete geometry.morphAttributes[name];
   }
 }
 
@@ -33,14 +33,14 @@ export function placesAlone(group: THREE.Object3D, wall: Biome['wall']): void {
  *  ray meeting the body poses from (`hullHit`) */
 const DRAWN_ONLY = ['normal', 'uv', 'uv1', 'color', 'tangent'];
 /** the foes already cut (a kind's geometry is shared, so its first foe strips it for all) */
-const cut = new WeakSet<THREE.Object3D>();
+const cut = new WeakSet<Node>();
 
 /** Every part a foe's model names: its own fields (its tip, its head, its joints...) and what any of its parts' user
  *  data holds, a level into lists and records. A part named is read by something, so it's kept. */
-function namedParts(enemy: Enemy): Set<THREE.Object3D> {
-  const named = new Set<THREE.Object3D>();
+function namedParts(enemy: Enemy): Set<Node> {
+  const named = new Set<Node>();
   const take = (value: unknown, depth = 0): void => {
-    if (value instanceof THREE.Object3D) named.add(value);
+    if (value instanceof Node) named.add(value);
     else if (depth > 0 || !value || typeof value !== 'object') return;
     else for (const inner of Object.values(value)) take(inner, depth + 1);
   };
@@ -57,10 +57,10 @@ function namedParts(enemy: Enemy): Set<THREE.Object3D> {
 function rigidPartsOff(enemy: Enemy): void {
   if (enemy.boss) return;
   const named = namedParts(enemy);
-  const off: THREE.Mesh[] = [];
+  const off: Mesh[] = [];
   enemy.model.root.traverse((part) => {
-    const mesh = part as THREE.Mesh;
-    if (!mesh.isMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh || mesh.children.length) return;
+    const mesh = part as Mesh;
+    if (!mesh.isMesh || (mesh as SkinnedMesh).isSkinnedMesh || mesh.children.length) return;
     if (named.has(mesh) || Object.keys(mesh.userData).length) return;
     off.push(mesh);
   });
@@ -76,7 +76,7 @@ export function cutNewFoes(): void {
     cut.add(enemy.obj);
     // (stripped before its parts come off: one held still by its animation keeps its geometry)
     enemy.obj.traverse((object) => {
-      const geometry = (object as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+      const geometry = (object as Mesh).geometry as Geometry | undefined;
       for (const name of DRAWN_ONLY) if (geometry?.attributes[name]) geometry.deleteAttribute(name);
     });
     rigidPartsOff(enemy);

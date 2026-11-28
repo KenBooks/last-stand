@@ -1,6 +1,6 @@
 // `lab coop --scenarios server`'s page side (node/coopServer.mjs): the host wanting its runs' fights on our server, what
 // a game knows of the server, and its hero striking at the foe nearest him while the server's fight goes on.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { fightRole } from '../../../src/net/role';
 import { fightServer } from '../../../src/net/fightServer';
@@ -40,8 +40,8 @@ export function coopServerSeen(): ServerSeen {
 }
 
 /** Where the foe standing nearest this game's hero is struck at (a little over half his height up), or null. */
-function nearestFoe(): THREE.Vector3 | null {
-  let best: THREE.Vector3 | null = null;
+function nearestFoe(): Vec3 | null {
+  let best: Vec3 | null = null;
   let bestDistance = Infinity;
   for (const foe of G.enemies) {
     if (!foe.alive || foe.standIn) continue;

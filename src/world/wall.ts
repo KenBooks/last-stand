@@ -149,7 +149,7 @@ export class Wall {
 
   /** Every part's geometry, once each: what the wall is cast against (the dedicated server keeps their places alone,
    *  src/headless). */
-  geometries(): Set<THREE.BufferGeometry> {
+  geometries(): Set<Geometry> {
     return new Set(this.parts.map((part) => part.geometry));
   }
 

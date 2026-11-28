@@ -6,7 +6,7 @@
 // with no drag, which aims at the nearest foe, and dragged a little), in each view. Every frame the area's middle must
 // stay as far from him as the foes' numbers need (their longest blow, the widest of them and the area's radius), and
 // no arrow may strike a foe in reach. A foe out beyond them, the rain aimed on it, must be struck: the rain fell.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import { middleOf, type Fixture, type Frame, type Lab, type Report } from './lab';
 import type { ViewMode } from '../../../src/core/renderer';
 import type { Enemy } from '../../../src/entities/enemy';
@@ -56,7 +56,7 @@ const frameTime = (): number => window.__labClock.frame / 1000;
 
 /** How a case aims: a point on the ground the mouse (and the close views' crosshair) is held on, by the share of the
  *  hold gone; or by touch. */
-type Aim = { by: 'mouse'; at: (share: number) => THREE.Vector3 } | { by: 'touch'; drag: boolean };
+type Aim = { by: 'mouse'; at: (share: number) => Vec3 } | { by: 'touch'; drag: boolean };
 
 /** A case: its name, how it aims, and whether its aim must come inside the least distance (or it measured nothing). */
 interface Case {
@@ -70,7 +70,7 @@ interface Case {
 /** A foe held round the hero: its spot, and the arrows that struck it. */
 interface Held {
   foe: Enemy;
-  spot: THREE.Vector3;
+  spot: Vec3;
   struck: number;
 }
 
@@ -103,18 +103,18 @@ function neededFor(kinds: EnemyId[], skill: SkillDef): number {
 }
 
 /** The point `ahead` m before him and `aside` m to his left (as he faces, or facing `facing`). */
-function before(ahead: number, aside = 0, facing = G.player.facing): THREE.Vector3 {
-  const way = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
-  const left = new THREE.Vector3(way.z, 0, -way.x);
+function before(ahead: number, aside = 0, facing = G.player.facing): Vec3 {
+  const way = new Vec3(Math.sin(facing), 0, Math.cos(facing));
+  const left = new Vec3(way.z, 0, -way.x);
   return G.player.pos.clone().setY(0).addScaledVector(way, ahead).addScaledVector(left, aside);
 }
 
 /** The ring's first foe, which a case aims at, as the case's set-up stood it. */
-let firstFoe = new THREE.Vector3();
+let firstFoe = new Vec3();
 
 /** The cases aimed by the mouse (and the close views' crosshair). */
 function mouseCases(): Case[] {
-  const mouse = (at: (share: number) => THREE.Vector3): Aim => ({ by: 'mouse', at });
+  const mouse = (at: (share: number) => Vec3): Aim => ({ by: 'mouse', at });
   return [
     { name: 'his feet', aim: mouse(() => before(0)), inside: true },
     { name: 'a foe in reach', aim: mouse(() => firstFoe.clone()), inside: true },
@@ -132,7 +132,7 @@ const TOUCH_CASES: Case[] = [
 ];
 
 /** A foe of `kind` risen at `spot`, standing as the training dummy does, the arrows that strike it counted. */
-async function standFoe(lab: Lab, kind: EnemyId, spot: THREE.Vector3): Promise<Held> {
+async function standFoe(lab: Lab, kind: EnemyId, spot: Vec3): Promise<Held> {
   const foe = lab.spawnFoe(kind, spot);
   Object.assign(foe, { def: { ...foe.def, ai: 'idle', evade: undefined } });
   const held: Held = { foe, spot: spot.clone(), struck: 0 };
@@ -151,7 +151,7 @@ async function standFoes(lab: Lab, kinds: EnemyId[]): Promise<{ ring: Held[]; fa
   for (const [i, kind] of kinds.entries()) {
     const turn = G.player.facing + (i / kinds.length) * Math.PI * 2;
     const reach = reachOf(ENEMIES[kind]) - INSIDE;
-    const way = new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn));
+    const way = new Vec3(Math.sin(turn), 0, Math.cos(turn));
     const spot = G.player.pos.clone().setY(0).addScaledVector(way, reach);
     ring.push(await standFoe(lab, kind, spot));
   }
@@ -171,13 +171,13 @@ function keepAll(held: Held[]): void {
 }
 
 /** The rain's area's middle now, if it's channelled. */
-function areaMiddle(): THREE.Vector3 | null {
-  const state = G.player.channel?.state as { center?: THREE.Vector3 } | undefined;
+function areaMiddle(): Vec3 | null {
+  const state = G.player.channel?.state as { center?: Vec3 } | undefined;
   return state?.center ?? null;
 }
 
 /** The frame's input aiming at `point`: the mouse over it, and in a close view the crosshair turned onto it. */
-function aiming(point: THREE.Vector3, view: ViewMode): Frame {
+function aiming(point: Vec3, view: ViewMode): Frame {
   return view === 'top' ? { aim: point } : { aim: point, sight: point };
 }
 

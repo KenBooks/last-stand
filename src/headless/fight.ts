@@ -4,7 +4,7 @@
 // (`src/headless/swap/`). The fight's state is the game's own (`G` and its modules'), one fight to a thread: a server
 // runs a room in a worker of its own.
 import './page';
-import * as THREE from 'three';
+import { Node, PerspectiveCamera, Vec3, World, ring } from '../engine/api/index.ts';
 import { G } from '../state';
 import { spawnEnemy } from '../entities/spawner';
 import { updateEnemies } from '../entities/enemy';
@@ -34,8 +34,8 @@ export { openPeer, type FightPeer, type PeerWire } from './fightPeer';
 const BUILDERS: Record<BiomeId, BiomeBuilder> = { crypt: buildCrypt, forest: buildForest };
 
 /** A camera nothing is in view of (far under the ground, looking down): no foe is posed for an eye. */
-function unseeing(): THREE.PerspectiveCamera {
-  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1);
+function unseeing(): PerspectiveCamera {
+  const camera = new PerspectiveCamera(50, 16 / 9, 0.1, 1);
   camera.position.set(0, -1e4, 0);
   camera.lookAt(0, -2e4, 0);
   camera.updateMatrixWorld();
@@ -75,9 +75,9 @@ export function openFight(id: BiomeId, seed: number, heroes: [number, number][])
   // (the room's every roll from its seed: its own thread's, or context's, `Math`, so a room fought again from the
   // same seed and the same guests' messages comes to the same)
   Math.random = mulberry(seed);
-  G.scene = new THREE.Scene();
+  G.scene = new World();
   G.camera = unseeing();
-  const group = new THREE.Group();
+  const group = new Node();
   const built = BUILDERS[id](group);
   built.wall.seal();
   built.roll?.(seed);
@@ -94,7 +94,7 @@ export function openFight(id: BiomeId, seed: number, heroes: [number, number][])
 export function spawnFoes(type: EnemyId, count: number, radius = 12, wave = 44): void {
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
-    spawnEnemy(type, new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius), { wave });
+    spawnEnemy(type, new Vec3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius), { wave });
   }
 }
 
