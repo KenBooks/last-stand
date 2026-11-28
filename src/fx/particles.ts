@@ -35,13 +35,17 @@ const BORN_KEPT = 4096;
 
 /** A pool's spawns staged for the engine, and how many the engine said may be alive. */
 class Pool {
-  /** how many slots its ring on the GPU has: a particle spawned past them takes the oldest's */
+  /** how many slots each band of life may have on the GPU (the engine keeps a pool in bands, a ring a band, each
+   *  grown as it needs): a particle spawned past them takes its band's oldest's */
   readonly max: number;
   /** the frame's spawns, `PARTICLE_FLOATS` each, and how many */
   private staged: Float32Array;
   stagedCount = 0;
-  /** how many the engine said may be alive as of the last frame (some in its window may have died) */
+  /** how many the engine counted alive a frame or two ago, and the slots it moves and draws a frame (those alive
+   *  and the dead among them: an ember's long life held a ring's window open behind every spark born after it, and
+   *  the engine moved 8,410 slots for 1,185 alive before it kept them in bands) */
   alive = 0;
+  moved = 0;
   /** the time to move them on by at the next frame, s */
   dt = 0;
   /** asked to let every particle go at the next frame */
@@ -72,7 +76,7 @@ class Pool {
 
   /** How many there may be: those alive as of the last frame and those spawned since (the perf overlay's count). */
   get count(): number {
-    return this.cleared ? this.stagedCount : Math.min(this.max, this.alive + this.stagedCount);
+    return this.cleared ? this.stagedCount : this.alive + this.stagedCount;
   }
 
   spawn(o: ParticleSpawn): void {

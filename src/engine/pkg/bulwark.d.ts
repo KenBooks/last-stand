@@ -170,11 +170,11 @@ export class Engine {
      */
     overlay_rows(rows: Float32Array | number[], width: number, height: number): void;
     /**
-     * How many of ring `which`'s slots may hold a live particle (some in its window may have died).
+     * How many of pool `which`'s particles were alive a frame or two ago (the GPU's count).
      */
     particles_alive(which: number): number;
     /**
-     * Ring `which`'s particles let go (below 0: every ring's).
+     * Pool `which`'s particles let go (below 0: every pool's).
      */
     particles_clear(which: number): void;
     /**
@@ -182,15 +182,20 @@ export class Engine {
      */
     particles_fill(): number;
     /**
-     * Ring `which` (0 blended by its alpha, 1 added) made with room for `capacity` particles, none alive.
+     * Pool `which` (0 blended by its alpha, 1 added) made with room for `capacity` particles in each band of life,
+     * none alive (each band's ring starts small and grows as it needs to, up to that).
      */
     particles_make(which: number, capacity: number): void;
     /**
-     * Whether ring `which` is drawn.
+     * How many slots pool `which`'s rings move and draw a frame: those alive and the dead among them.
+     */
+    particles_moved(which: number): number;
+    /**
+     * Whether pool `which` is drawn.
      */
     particles_show(which: number, shown: boolean): void;
     /**
-     * `particles` spawned into ring `which`, 20 floats each (`PARTICLE_FLOATS`: where it is and its life; its
+     * `particles` spawned into pool `which`, 20 floats each (`PARTICLE_FLOATS`: where it is and its life; its
      * velocity and its whole life; its sizes at birth and death, its alpha, its gravity; its first colour and its
      * drag; its last colour and a float unused).
      */
@@ -499,6 +504,7 @@ export interface InitOutput {
     readonly engine_particles_clear: (a: number, b: number) => void;
     readonly engine_particles_fill: (a: number) => number;
     readonly engine_particles_make: (a: number, b: number, c: number) => void;
+    readonly engine_particles_moved: (a: number, b: number) => number;
     readonly engine_particles_show: (a: number, b: number, c: number) => void;
     readonly engine_particles_spawn: (a: number, b: number, c: number, d: number) => void;
     readonly engine_particles_step: (a: number, b: number) => void;
@@ -569,12 +575,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_2027: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2052: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_900: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_900_120: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_900_121: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_902: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2031: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2056: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_904: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_904_121: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_904_122: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_906: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

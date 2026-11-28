@@ -164,6 +164,8 @@ interface Timed {
   changed: { name: string; bytes: number }[];
   triangles: number;
   particles: number;
+  /** the slots the engine's rings moved and drew for them, the dead among them (Bulwark's bands of life) */
+  moved: number;
   /** the pixels the particles cover, every layer, and the scene's pixels (`particleFill.ts`) */
   fill: number;
   pixels: number;
@@ -258,6 +260,7 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
     changed,
     triangles: drawn.triangles,
     particles: particles.glow.count + particles.smoke.count,
+    moved: slotsMoved(),
     fill,
     pixels,
     foes: G.enemies.filter((foe) => foe.alive).length,
@@ -310,7 +313,7 @@ function phaseLines(phase: Phase, device?: Device): string[] {
   const gpuWords = gpu.whole.length ? `the GPU ${spreadWords(spreadOf(gpu.whole))}` : 'the GPU untimed';
   const lines = [
     `${phase.name}: ${phase.frames.length} frames, up to ${most((frame) => frame.foes)} foes and `
-      + `${most((frame) => frame.particles)} particles`,
+      + `${most((frame) => frame.particles)} particles (most ${most((frame) => frame.moved)} slots moved)`,
     `  the frame ${spreadWords(of((frame) => frame.frame))} ms, the page's work and the GPU's in turn`,
     `  the page's work ${spreadWords(of((frame) => frame.cpu))}: the update ${ms(of((frame) => frame.update).median)},`
       + ` the render ${ms(of((frame) => frame.render).median)}; ${gpuWords}`,
@@ -475,6 +478,11 @@ function plantCost(): () => void {
       pool.spawn = spawns[i];
     });
   };
+}
+
+/** The slots the engine's rings moved for both pools (none on an A/B's older side, its pools moved on the page). */
+function slotsMoved(): number {
+  return [particles.glow, particles.smoke].reduce((sum, pool) => sum + (pool.moved ?? 0), 0);
 }
 
 /** The particle pools let go and `CANARY_REFILL` frames stepped, aimed at `aim`: each canary round's particles all

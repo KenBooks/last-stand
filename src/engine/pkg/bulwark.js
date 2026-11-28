@@ -561,7 +561,7 @@ export class Engine {
         wasm.engine_overlay_rows(this.__wbg_ptr, ptr0, len0, val2, val3);
     }
     /**
-     * How many of ring `which`'s slots may hold a live particle (some in its window may have died).
+     * How many of pool `which`'s particles were alive a frame or two ago (the GPU's count).
      * @param {number} which
      * @returns {number}
      */
@@ -570,7 +570,7 @@ export class Engine {
         return ret >>> 0;
     }
     /**
-     * Ring `which`'s particles let go (below 0: every ring's).
+     * Pool `which`'s particles let go (below 0: every pool's).
      * @param {number} which
      */
     particles_clear(which) {
@@ -585,7 +585,8 @@ export class Engine {
         return ret;
     }
     /**
-     * Ring `which` (0 blended by its alpha, 1 added) made with room for `capacity` particles, none alive.
+     * Pool `which` (0 blended by its alpha, 1 added) made with room for `capacity` particles in each band of life,
+     * none alive (each band's ring starts small and grows as it needs to, up to that).
      * @param {number} which
      * @param {number} capacity
      */
@@ -593,7 +594,16 @@ export class Engine {
         wasm.engine_particles_make(this.__wbg_ptr, which, capacity);
     }
     /**
-     * Whether ring `which` is drawn.
+     * How many slots pool `which`'s rings move and draw a frame: those alive and the dead among them.
+     * @param {number} which
+     * @returns {number}
+     */
+    particles_moved(which) {
+        const ret = wasm.engine_particles_moved(this.__wbg_ptr, which);
+        return ret >>> 0;
+    }
+    /**
+     * Whether pool `which` is drawn.
      * @param {number} which
      * @param {boolean} shown
      */
@@ -601,7 +611,7 @@ export class Engine {
         wasm.engine_particles_show(this.__wbg_ptr, which, shown);
     }
     /**
-     * `particles` spawned into ring `which`, 20 floats each (`PARTICLE_FLOATS`: where it is and its life; its
+     * `particles` spawned into pool `which`, 20 floats each (`PARTICLE_FLOATS`: where it is and its life; its
      * velocity and its whole life; its sizes at birth and death, its alpha, its gravity; its first colour and its
      * drag; its last colour and a float unused).
      * @param {number} which
@@ -1922,7 +1932,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_2052(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_2056(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -2678,27 +2688,27 @@ function __wbg_get_imports() {
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 103, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2027);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2031);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 43, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_900);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_904);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 47, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_902);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_906);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 43, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_900_120);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_904_121);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 43, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_900_121);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_904_122);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -2731,18 +2741,18 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_902(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_902(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_906(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_906(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2052(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_2052(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_2056(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_2056(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_2027(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2031(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2027(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2031(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -2753,10 +2763,10 @@ function __wasm_bindgen_func_elem_2027(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_900(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_904(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_900(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_904(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -2767,10 +2777,10 @@ function __wasm_bindgen_func_elem_900(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_900_120(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_904_121(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_900_120(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_904_121(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -2781,10 +2791,10 @@ function __wasm_bindgen_func_elem_900_120(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_900_121(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_904_122(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_900_121(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_904_122(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {

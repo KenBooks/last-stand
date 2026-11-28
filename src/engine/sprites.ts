@@ -37,7 +37,10 @@ export class Sprites {
       pool.dt = 0;
     });
     if (dt > 0) engine.particles_step(dt);
-    pools.forEach((pool, ring) => { pool.alive = engine.particles_alive(ring); });
+    pools.forEach((pool, ring) => {
+      pool.alive = engine.particles_alive(ring);
+      pool.moved = engine.particles_moved(ring);
+    });
     this.sendStars();
     this.core.freshViews();
   }
