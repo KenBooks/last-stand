@@ -426,11 +426,10 @@ export function hearth(g: THREE.Group, M: Mats, at: THREE.Vector3, turn: number,
   // the breast either side of and over the opening, to the ceiling
   for (const sx of [-1, 1]) box(h, W / 2 - open.half, open.high, D, sx * (open.half + (W / 2 - open.half) / 2), 0, D / 2, M.stone, false);
   box(h, W, high - open.high, D * 0.85, 0, open.high, D * 0.42, M.stone, false);
-  // its back, its fireproof floor and the hearthstone before it, the mantel shelf
+  // its back, one fireproof floor under the fire and before it, the mantel shelf
   box(h, open.half * 2, open.high, 0.1, 0, 0, 0.05, M.dark, false);
-  // (a stone floor under the fire itself: it stood on the room's plank floor, from play)
-  box(h, W, 0.06, D + 0.1, 0, 0, D / 2, M.hearthStone, false);
-  box(h, W + 0.4, 0.06, 0.7, 0, 0, D + 0.3, M.hearthStone, false);
+  // (one stone slab from under the fire out before it: two slabs here overlapped and flickered as the camera moved)
+  box(h, W + 0.4, 0.06, 1.45, 0, 0, 0.675, M.hearthStone, false);
   box(h, W + 0.3, 0.1, 0.32, 0, open.high + 0.35, D + 0.06, M.timber);
   for (const sx of [-1, 1]) box(h, 0.12, 0.3, 0.2, sx * (W / 2 + 0.05), open.high + 0.05, D + 0.02, M.timber);
   // firedogs and logs
