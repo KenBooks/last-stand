@@ -77,6 +77,10 @@ export interface PerfOptions {
   quality?: { level: QualityLevel; pixels?: number };
   /** how many times slower the CPU runs (1: as it is) */
   throttle: number;
+  /** each particle spawned this many times (1: as the game spawns them; `particlesTimes.ts`) */
+  particles?: number;
+  /** the engine's fill budget, times the scene's pixels (none: the game's own) */
+  budget?: number;
   /** list every frame */
   frames: boolean;
   /** plant a cost the measure must see */
@@ -168,6 +172,9 @@ interface Timed {
   moved: number;
   /** the pixels the particles cover, every layer, and the scene's pixels (`particleFill.ts`) */
   fill: number;
+  /** the fill had every particle been drawn, and the share drawn to fit the engine's budget */
+  whole: number;
+  kept: number;
   pixels: number;
   foes: number;
 }
@@ -245,7 +252,7 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
   await nextTask();
   const timed = perfHud.lastPerfFrame();
   const drawn = engineDrawn();
-  const { fill, pixels } = particleFill();
+  const { fill, whole, kept, pixels } = particleFill();
   return {
     frame,
     cpu: timed?.cpu ?? 0,
@@ -262,6 +269,8 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
     particles: particles.glow.count + particles.smoke.count,
     moved: slotsMoved(),
     fill,
+    whole,
+    kept,
     pixels,
     foes: G.enemies.filter((foe) => foe.alive).length,
   };
@@ -331,6 +340,13 @@ function phaseLines(phase: Phase, device?: Device): string[] {
   const times = (value: number) => (value / pixels).toFixed(1);
   lines.push(`  the particles' fill ${millions(fill.median)} pixels a frame (90th ${millions(fill.p90)}, most `
     + `${millions(fill.most)}): ${times(fill.median)} times the scene's (most ${times(fill.most)})`);
+  const kept = of((frame) => frame.kept);
+  if (kept.median < 1 || phase.frames.some((frame) => frame.kept < 1)) {
+    const whole = of((frame) => frame.whole);
+    lines.push(`  past the fill's budget: ${Math.round(kept.median * 100)}% of them drawn (least `
+      + `${Math.round(Math.min(...phase.frames.map((frame) => frame.kept)) * 100)}%), every one drawn would fill `
+      + `${times(whole.median)} times the scene's (most ${times(whole.most)})`);
+  }
   if (gpu.parts.length) {
     const parts = gpu.parts.map(([part, took]) => `${part} ${took.toFixed(2)}`);
     lines.push(`  the GPU by part (median ms): ${parts.join(', ')}`);
@@ -898,6 +914,10 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   let come: WaveCome | null = null;
   if (!options.lobby && !options.village && options.wave) come = await waveCome(lab, options.wave);
   else if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
+  const times = options.particles ?? 1;
+  const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
+  const budget = options.budget;
+  const unbudgeted = budget === undefined ? () => {} : (await import('./particleBudget')).budgeted(budget);
   const restore = await measuring(lab, options);
   const compiled = programsCompiledInGame();
   const lateBefore = lateCompiles.length;
@@ -912,6 +932,8 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     const hour = options.hour === undefined ? '' : ` at ${options.hour}:00`;
     const where = options.village ? `the village${hour}` : options.biome;
     lines.push(`${where}, ${options.lobby ? 'the lobby' : `the ${options.view} view`}, ${cpu}`);
+    if (times > 1) lines.push(`every particle spawned ${times} times (perf --particles)`);
+    if (budget !== undefined) lines.push(`the particles' fill held to ${budget} times the scene's (perf --budget)`);
     if (come) lines.push(waveLine(come), ...censusLines(await bodyCensus(lab)));
     const spun: { phases: Phase[]; lines: string[]; problems?: string[] } | null = options.village && options.spin
       ? await spinPhases(lab, options.facing * Math.PI / 180)
@@ -952,6 +974,8 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     }
   } finally {
     await restore();
+    unmultiplied();
+    unbudgeted();
   }
   const late = programsCompiledInGame() - compiled - partsAsked;
   if (late > 0) problems.push(`${late} shaders compiled as it was timed: ${lateCompiles.slice(lateBefore).join('; ')}`);

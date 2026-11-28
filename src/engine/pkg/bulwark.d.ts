@@ -174,6 +174,11 @@ export class Engine {
      */
     particles_alive(which: number): number;
     /**
+     * The most pixels a frame's particles may cover, a share of the scene's (0: no budget): past it a share of
+     * them is drawn, each brighter by the light of those let go.
+     */
+    particles_budget(share: number): void;
+    /**
      * Pool `which`'s particles let go (below 0: every pool's).
      */
     particles_clear(which: number): void;
@@ -181,6 +186,10 @@ export class Engine {
      * The pixels the particles covered as of a frame or two ago, every layer: what a phone's GPU pays for them.
      */
     particles_fill(): number;
+    /**
+     * The share of the particles drawn to fit the budget (1: all).
+     */
+    particles_kept(): number;
     /**
      * Pool `which` (0 blended by its alpha, 1 added) made with room for `capacity` particles in each band of life,
      * none alive (each band's ring starts small and grows as it needs to, up to that).
@@ -204,6 +213,15 @@ export class Engine {
      * Every particle moved on by `dt` s at the next frame.
      */
     particles_step(dt: number): void;
+    /**
+     * Each particle spawned from here on spawned `times` times, a little apart: a harness's, to find how many
+     * the engine holds.
+     */
+    particles_times(times: number): void;
+    /**
+     * The fill the particles would have had every one been drawn, as of a frame or two ago (pixels).
+     */
+    particles_whole_fill(): number;
     /**
      * Every node's matrix made now, ahead of the frame, for the page to read back (`node_worlds`).
      */
@@ -501,13 +519,17 @@ export interface InitOutput {
     readonly engine_overlay_paint: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly engine_overlay_rows: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_particles_alive: (a: number, b: number) => number;
+    readonly engine_particles_budget: (a: number, b: number) => void;
     readonly engine_particles_clear: (a: number, b: number) => void;
     readonly engine_particles_fill: (a: number) => number;
+    readonly engine_particles_kept: (a: number) => number;
     readonly engine_particles_make: (a: number, b: number, c: number) => void;
     readonly engine_particles_moved: (a: number, b: number) => number;
     readonly engine_particles_show: (a: number, b: number, c: number) => void;
     readonly engine_particles_spawn: (a: number, b: number, c: number, d: number) => void;
     readonly engine_particles_step: (a: number, b: number) => void;
+    readonly engine_particles_times: (a: number, b: number) => void;
+    readonly engine_particles_whole_fill: (a: number) => number;
     readonly engine_place_nodes: (a: number) => void;
     readonly engine_poll_clock: (a: number) => void;
     readonly engine_ready_material: (a: number, b: number, c: number, d: number) => void;
@@ -575,12 +597,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_2031: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2056: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_904: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_904_121: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_904_122: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_906: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2038: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2063: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_910: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_910_125: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_910_126: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_912: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

@@ -78,6 +78,18 @@ export default {
         + 'set-up, the hero built at its detail',
     },
     throttle: { kind: 'number', usage: 'n', help: 'the CPU this many times slower (1 by default; 4: a phone\'s)' },
+    particles: {
+      kind: 'number',
+      usage: 'n',
+      help: 'every particle the game spawns spawned n times, each copy a little apart in its place, speed and '
+        + 'size: the fight as dense as a game n times as rich in particles (100: the owner\'s target)',
+    },
+    budget: {
+      kind: 'number',
+      usage: 'share',
+      help: 'the engine\'s fill budget for the particles, times the scene\'s pixels (0: none): past it a share of '
+        + 'them is drawn, each brighter by the light of those let go',
+    },
     device: {
       kind: 'choice',
       choices: Object.keys(DEVICES),
@@ -104,6 +116,8 @@ export default {
     if (options.apart !== undefined && !(options.apart > 0)) throw labError('perf --apart: more than 0 s');
     if (options.after !== undefined && !(options.after > 0)) throw labError('perf --after: more than 0 s');
     if (options.throttle !== undefined && !(options.throttle >= 1)) throw labError('perf --throttle: 1 or more');
+    if (options.particles !== undefined && !(options.particles >= 1)) throw labError('perf --particles: 1 or more');
+    if (options.budget !== undefined && !(options.budget >= 0)) throw labError('perf --budget: 0 or more');
     if (options.quality !== undefined) qualityOf(options.quality);
     if (options.device) playAsDevice(options);
     if (!options.village && options._.length === 0) throw labError('perf needs its skills (or --village)');
@@ -134,6 +148,8 @@ export default {
       after: options.after ?? 4,
       quality: options.quality === undefined ? undefined : qualityOf(options.quality),
       throttle: options.throttle ?? 1,
+      particles: options.particles === undefined ? 1 : Math.round(options.particles),
+      budget: options.budget,
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
       canary: Boolean(options.canary),
