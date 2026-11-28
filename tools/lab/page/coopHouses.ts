@@ -129,10 +129,11 @@ const YARD_REACH = 12;
 /** Whether (x, z) is the yard's, by `YARD_REACH` round its middle (the rooms stand at the world's middle, well off it). */
 const byTheYard = (x: number, z: number): boolean => Math.hypot(x - YARD.x, z - YARD.z) < YARD_REACH;
 
-/** How many of a particle pool's live particles are by the yard. */
+/** How many of a particle pool's live particles were born by the yard (the engine moves them on the GPU). */
 function particlesByYard(pool: typeof particles.glow): number {
+  const born = pool.born();
   let near = 0;
-  for (let i = 0; i < pool.count; i++) if (byTheYard(pool.pos[i * 3], pool.pos[i * 3 + 2])) near++;
+  for (let at = 0; at < born.length; at += 3) if (byTheYard(born[at], born[at + 2])) near++;
   return near;
 }
 

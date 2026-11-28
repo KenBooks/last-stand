@@ -75,7 +75,10 @@ function clipRound(place: Vec3): Clip {
 function hangGlow(place: Vec3): void {
   const color = col(0xff40ff, GLOW.bright);
   for (let i = 0; i < GLOW.count; i++) {
-    particles.glow.spawn({ x: place.x, y: place.y, z: place.z, life: 1e4, size: GLOW.wide, sizeEnd: GLOW.wide, color, colorEnd: color });
+    // (half its life gone: past its fade in, whole at once)
+    particles.glow.spawn({
+      x: place.x, y: place.y, z: place.z, life: 2e4, age: 1e4, size: GLOW.wide, sizeEnd: GLOW.wide, color, colorEnd: color,
+    });
   }
 }
 
@@ -86,8 +89,6 @@ async function glowShows(lab: Lab, place: Vec3, label: string): Promise<number> 
   await lab.step(2);
   const without = await pixelsIn(lab, clip, `${label}, without a glow`);
   hangGlow(place);
-  // (a particle fades in over its first twelfth: a life this long is whole in a few frames' time only by its clock)
-  for (let i = 0; i < particles.glow.count; i++) particles.glow.life[i] = particles.glow.maxLife[i] * 0.5;
   await lab.step(2);
   const withIt = await pixelsIn(lab, clip, `${label}, a glow hung there`);
   particles.clear();

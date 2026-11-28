@@ -225,13 +225,12 @@ const ASIDE_FRAMES = 60;
 const xyz = (at: { x: number; y: number; z: number }): string =>
   [at.x, at.y, at.z].map((value) => value.toFixed(2)).join(',');
 
-/** The live glows within `HAND_REACH` of `hand`. */
+/** The live glows born within `HAND_REACH` of `hand` (the engine moves them on the GPU: where each was born). */
 function glowsNear(hand: Vec3): number {
-  const pool = particles.glow;
+  const born = particles.glow.born();
   let near = 0;
-  for (let i = 0; i < pool.count; i++) {
-    const apart = Math.hypot(pool.pos[i * 3] - hand.x, pool.pos[i * 3 + 1] - hand.y, pool.pos[i * 3 + 2] - hand.z);
-    if (pool.life[i] > 0 && apart < HAND_REACH) near++;
+  for (let at = 0; at < born.length; at += 3) {
+    if (Math.hypot(born[at] - hand.x, born[at + 1] - hand.y, born[at + 2] - hand.z) < HAND_REACH) near++;
   }
   return near;
 }

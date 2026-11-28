@@ -89,10 +89,12 @@ const WHITE = new Color(0xffffff);
  *  (`engine/sprites.ts`), and the lobby's motes would be dots on the picture. */
 function withoutParticles(draw: () => void): void {
   const pools = [particles.glow, particles.smoke];
-  const counts = pools.map((pool) => pool.count);
-  for (const pool of pools) pool.count = 0;
-  try { draw(); } finally {
-    pools.forEach((pool, k) => (pool.count = counts[k]));
+  const shown = pools.map((pool) => pool.points.visible);
+  for (const pool of pools) pool.points.visible = false;
+  try {
+    draw();
+  } finally {
+    pools.forEach((pool, k) => (pool.points.visible = shown[k]));
   }
 }
 

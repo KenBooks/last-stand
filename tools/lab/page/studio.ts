@@ -100,12 +100,12 @@ export function cameraOn(part: Box3, from: Vec3Tuple, up: Vec3Tuple = [0, 1, 0],
  *  studio read as 0.3 to 0.5% drawn. */
 function withoutParticles(draw: () => void): void {
   const pools = [particles.glow, particles.smoke];
-  const counts = pools.map((pool) => pool.count);
-  for (const pool of pools) pool.count = 0;
+  const shown = pools.map((pool) => pool.points.visible);
+  for (const pool of pools) pool.points.visible = false;
   try {
     draw();
   } finally {
-    pools.forEach((pool, k) => (pool.count = counts[k]));
+    pools.forEach((pool, k) => (pool.points.visible = shown[k]));
   }
 }
 

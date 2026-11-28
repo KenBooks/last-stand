@@ -137,13 +137,14 @@ export async function pictureShakeOff(lab: Lab): Promise<Pictured[]> {
 }
 /** Read the outputs affected by Bloom, Lamp shadows and Particles on the live game. */
 function outputs(lab: Lab): string {
-  const previous = particles.glow.count;
+  const previous = particles.glow.stagedCount;
   let spawned: number;
   try {
     burst(lab.player.pos, { count: 8 });
-    spawned = particles.glow.count - previous;
+    spawned = particles.glow.stagedCount - previous;
   } finally {
-    particles.glow.count = previous;
+    // (the burst's staged spawns dropped before the engine is sent them)
+    particles.glow.stagedCount = previous;
   }
   return `bloom ${renderer.bloomDrawn() ? 'on' : 'off'}, lamp shadows ${lampShadowsAllowed() ? 'on' : 'off'}, ${spawned}/8 particles`;
 }

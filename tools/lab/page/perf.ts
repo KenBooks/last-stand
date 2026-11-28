@@ -22,7 +22,7 @@ import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
 import { Player } from '../../../src/entities/player';
 import { heroDetail } from '../../../src/entities/models/armor';
-import { particles } from '../../../src/fx/particles';
+import { particles, type ParticleSpawn } from '../../../src/fx/particles';
 import { lateCompiles, programsCompiledInGame } from '../../../src/core/shaders';
 import { bindKnown, foesAhead, holdFor, pressing, skillNamed } from './cast';
 import { standIn } from './light';
@@ -119,6 +119,9 @@ const CANARY_GPU = 1.3;
  *  held at the GPU's largest and those come or gone between the rounds) */
 const CANARY_WIDER = 2;
 const CANARY_FILL = 2.5;
+/** the frames each canary round lets its pools fill again for, from none: a particle is as wide as when it was born,
+ *  so the planted round began with a second's smoke spawned unwidened, and its fill read 1.27 times */
+const CANARY_REFILL = 60;
 /** the update's stages listed for a phase, the slowest first */
 const STAGES_LISTED = 5;
 /** the village's frames timed standing, and walking (half of them ahead, half to the side) */
@@ -455,30 +458,41 @@ function plantCost(): () => void {
       render.call(gl, scene, camera);
     };
   }
+  // (each particle spawned `CANARY_WIDER` times as wide: the engine moves and sizes them on the GPU)
   const pools = [particles.glow, particles.smoke];
-  const updates = pools.map((pool) => pool.update);
+  const spawns = pools.map((pool) => pool.spawn);
   for (const pool of pools) {
-    const own = pool.update.bind(pool);
-    pool.update = (dt: number) => {
-      own(dt);
-      (pool.mat.uniforms.uScale as Uniform<number>).value *= CANARY_WIDER;
+    const own = pool.spawn.bind(pool);
+    pool.spawn = (spawn: ParticleSpawn) => {
+      const size = (spawn.size ?? 0.3) * CANARY_WIDER;
+      own({ ...spawn, size, sizeEnd: (spawn.sizeEnd ?? spawn.size ?? 0.3) * CANARY_WIDER });
     };
   }
   return () => {
     Player.prototype.update = update;
     if (render) gl.render = render;
     pools.forEach((pool, i) => {
-      pool.update = updates[i];
+      pool.spawn = spawns[i];
     });
   };
 }
 
+/** The particle pools let go and `CANARY_REFILL` frames stepped, aimed at `aim`: each canary round's particles all
+ *  born in it, alike. */
+async function refilled(lab: Lab, aim: Vec3): Promise<void> {
+  particles.glow.clear();
+  particles.smoke.clear();
+  await lab.step(CANARY_REFILL, () => ({ aim }));
+}
+
 /** The canary: frames as they are, then with the costs planted; its lines, and a problem for a cost unseen. */
 async function canaryRound(lab: Lab, aim: Vec3): Promise<{ lines: string[]; problems: string[] }> {
+  await refilled(lab, aim);
   const plain = await timePhase(lab, 'the canary, as it is', CANARY_FRAMES, () => ({ aim }));
   const unplant = plantCost();
   let planted: Phase;
   try {
+    await refilled(lab, aim);
     planted = await timePhase(lab, 'the canary, planted', CANARY_FRAMES, () => ({ aim }));
   } finally {
     unplant();
@@ -495,7 +509,12 @@ async function canaryRound(lab: Lab, aim: Vec3): Promise<{ lines: string[]; prob
   }
   const fillOf = (phase: Phase) => spreadOf(phase.frames.map((frame) => frame.fill)).median;
   const wider = fillOf(plain) > 0 ? fillOf(planted) / fillOf(plain) : 0;
-  lines.push(`the canary: the particles ${CANARY_WIDER} times as wide, their fill ${wider.toFixed(2)} times its own`);
+  const aliveOf = (phase: Phase) => spreadOf(phase.frames.map((frame) => frame.particles)).median;
+  lines.push(
+    `the canary: the particles ${CANARY_WIDER} times as wide, their fill ${wider.toFixed(2)} times its own`
+      + ` (${millions(fillOf(plain))} of ${aliveOf(plain)} particles, then ${millions(fillOf(planted))}`
+      + ` of ${aliveOf(planted)})`,
+  );
   if (wider < CANARY_FILL) {
     problems.push(`the canary's particles ${CANARY_WIDER} times as wide filled ${wider.toFixed(2)} times as much`);
   }
