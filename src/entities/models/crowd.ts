@@ -7,7 +7,7 @@
 // `bodyAsOne.ts`), for what reads them: an arrow lodges in them, the outline draws them.
 import { Attribute, LitMaterial, Mat3, Mat4, Material, Mesh, Node, Vec3 } from '../../engine/api/index.ts';
 import type { Model } from '../../types';
-import { drawAsOne, drawnAsOne, leaveAsOne } from './bodyAsOne';
+import { drawAsOne, drawnAsOne, farAsOne, leaveAsOne } from './bodyAsOne';
 import { sameKitMaterial } from './kitTwin';
 
 /** A body drawn in its kind's crowd. */
@@ -93,3 +93,6 @@ export const inCrowd = (body: CrowdBody): boolean => drawnAsOne(body);
 
 /** `body` out of its crowd (disposed). */
 export const leaveCrowd = (body: CrowdBody): void => leaveAsOne(body);
+
+/** `body` told how far the camera is (m), for its triangles from afar (`farAsOne`). */
+export const crowdFar = (body: CrowdBody, distance: number): void => farAsOne(body, distance);

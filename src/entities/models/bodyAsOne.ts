@@ -19,11 +19,16 @@ import { tunable } from '../../core/tuning';
 import { mulberry } from '../../util';
 import type { Model } from '../../types';
 import { baseOf, castsOf, piecesOf, placeAll, turnAll, type CrowdBody } from './crowd';
+import { farDetail, type FarDetail } from './farDetail';
 
 /** whether a creature's body is drawn as one under the engine (1) or piece by piece (0), as its body joins; and
  *  whether its pieces, unseen, are left unplaced from frame to frame (1), placed where they're read
  *  (`placeUnplaced`), or placed every frame as before (0) */
 export const BODY_AS_ONE = tunable('bodyAsOne', { on: 1, unplaced: 1 });
+
+/** whether a body drawn as one goes coarse from afar as a hero does (`farDetail.ts`; 0: every triangle at any
+ *  distance, to compare). From above, at a laptop's pixels on the lent 3060, a crowd's depth alone was 1.24 ms */
+export const FAR_FOES = tunable('farFoes', { on: 1 });
 
 /** One kind's merge: its joints' inverse bind matrices, of a body's pieces the one hung on each rigid joint and
  *  the one whose material and casting each slot takes, how many pieces a body has, each slot's geometry. */
@@ -47,6 +52,8 @@ interface Drawn {
   unplaced: Mesh[];
   /** how far from its root it reaches, at its root's scale of 1 (its kind's, a limb flung out and its shadow) */
   reach: number;
+  /** its meshes drawn from fewer triangles from afar: its kind's coarse geometry, shared by every body of it */
+  far: FarDetail;
 }
 
 /** A body drawn as one as the engine's nodes take it (`engine/bodies.ts`): its meshes, its joints (the skeleton's
@@ -266,8 +273,14 @@ export function drawAsOne(body: CrowdBody): boolean {
   holderOf().add(...meshes);
   const unplaced = BODY_AS_ONE.unplaced ? pieces : [];
   for (const piece of unplaced) leaveUnplaced(piece);
-  drawn.set(body, { meshes, skeleton, unplaced, reach: kind.reach + REACH_SLACK + SHADOW_MARGIN });
+  const far = farDetail(meshes, true);
+  drawn.set(body, { meshes, skeleton, unplaced, reach: kind.reach + REACH_SLACK + SHADOW_MARGIN, far });
   return true;
+}
+
+/** `body`'s meshes told how far the camera is (m), each frame: coarse past `FAR.out`, its own within `FAR.back`. */
+export function farAsOne(body: CrowdBody, distance: number): void {
+  drawn.get(body)?.far.update(FAR_FOES.on ? distance : 0);
 }
 
 /**
@@ -335,6 +348,7 @@ export function leaveAsOne(body: CrowdBody): void {
   const one = drawn.get(body);
   if (!one) return;
   drawn.delete(body);
+  one.far.dispose();
   for (const piece of one.unplaced) placedAgain(piece);
   for (const mesh of one.meshes) mesh.removeFromParent();
   one.skeleton.dispose();

@@ -6,7 +6,9 @@
 // `FAR.back`. A swap of geometry: no program, no material. `?farDetail=0` draws every triangle at any distance, for
 // A/B.
 import { Attribute, Geometry, InstancedMesh, Material, Mesh, Node } from '../../engine/api/index.ts';
-import { coarseIndex, detailSettled, farIndex, shadowDetailVersion, shadowsWhole, tickDetail } from './shadowDetail';
+import {
+  coarseIndex, detailSettled, farFoeIndex, farIndex, shadowDetailVersion, shadowsWhole, tickDetail,
+} from './shadowDetail';
 
 /** how far from the camera he goes coarse, and how near he comes back whole (m): apart, so he never flips on a line.
  *  The close views stand 3 to 5 m off him; the view from above 18 and more. */
@@ -99,12 +101,13 @@ function ribbonIndex(geometry: Geometry): Uint32Array | null {
   return fewer.length <= count * RIBBONS_UNDER ? Uint32Array.from(fewer) : null;
 }
 
-/** `geometry`'s vertices under fewer triangles, or null where it has none to spare; `cards`: cut by a picture. */
-function coarseGeometry(geometry: Geometry, cards: boolean): Geometry | null {
+/** `geometry`'s vertices under fewer triangles, or null where it has none to spare; `cards`: cut by a picture;
+ *  `foe`: a foe's body, at its own looser detail. */
+function coarseGeometry(geometry: Geometry, cards: boolean, foe: boolean): Geometry | null {
   const known = coarseOf.get(geometry);
   if (known) return known;
   // (none yet where its index is still being made: asked again once `shadowDetailVersion` has moved on)
-  const index = cards ? ribbonIndex(geometry) : farIndex(geometry);
+  const index = cards ? ribbonIndex(geometry) : foe ? farFoeIndex(geometry) : farIndex(geometry);
   if (!index) return null;
   const coarse = new Geometry();
   for (const name of Object.keys(geometry.attributes)) coarse.setAttribute(name, geometry.attributes[name]);
@@ -127,8 +130,9 @@ function goesCoarse(mesh: Mesh): boolean {
   return true;
 }
 
-/** `root`'s meshes (a hero's model) drawn coarse from afar. */
-export function farDetail(root: Node): FarDetail {
+/** `root`'s meshes (a hero's model), or the meshes listed (a foe's body drawn as one: `foe`, at its own looser
+ *  detail), drawn coarse from afar. */
+export function farDetail(root: Node | readonly Mesh[], foe = false): FarDetail {
   /** each mesh that goes coarse, with its own geometry and its coarse one */
   let pairs: [Mesh, Geometry, Geometry][] = [];
   let found = -1;
@@ -150,15 +154,17 @@ export function farDetail(root: Node): FarDetail {
     found = shadowDetailVersion();
     settled = true;
     wasWhole = shadowsWhole();
-    root.traverse((object) => {
+    const visit = (object: Node): void => {
       const mesh = object as Mesh;
       if (!goesCoarse(mesh)) return;
       wholeOf.set(mesh, mesh.geometry);
       const cards = (mesh.material as Material).alphaTest > 0;
-      if (!cards && !detailSettled(mesh.geometry, 'far')) settled = false;
-      const fewer = coarseGeometry(mesh.geometry, cards);
+      if (!cards && !detailSettled(mesh.geometry, foe ? 'foe' : 'far')) settled = false;
+      const fewer = coarseGeometry(mesh.geometry, cards, foe);
       if (fewer) pairs.push([mesh, mesh.geometry, fewer]);
-    });
+    };
+    if (Array.isArray(root)) root.forEach(visit);
+    else (root as Node).traverse(visit);
   };
 
   return {

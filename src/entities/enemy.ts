@@ -60,7 +60,7 @@ import { LookAt } from './models/ik';
 import { joinCrowd as joinPoseCrowd } from './models/pose/crowd';
 import { writeLookInputs, writePoseInputs } from './models/pose/inputs';
 import type { CrowdBody } from '../engine/crowd';
-import { joinCrowd, leaveCrowd } from './models/crowd';
+import { crowdFar, joinCrowd, leaveCrowd } from './models/crowd';
 import { bossFrame, bossLook, checkPhase, shareHit, telegraphShare, weakLooks } from './bossKit';
 
 /** a co-op guest's copy's own evade and the host's word of it, coming back, come within this (s) */
@@ -716,6 +716,8 @@ export class Enemy {
     }
     // (thrown, tipped back about its own side as it flies: turned first, then tipped)
     this.model.root.rotation.set(this.tossed ? tipOf(this.tossed) : 0, this.facing, 0, 'YXZ');
+    // (from afar its body drawn from fewer triangles, as a hero's: models/farDetail.ts)
+    crowdFar(this, G.camera.position.distanceTo(this.obj.position));
     // the leg IK only where its feet are seen: in view and (on Low) near the player
     const legs = this.model.joints?.root.userData.legs as LegIK | undefined;
     const q = QUALITY[qualityLevel()];
