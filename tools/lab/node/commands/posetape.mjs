@@ -42,7 +42,7 @@ export default {
     frames: { kind: 'number', usage: 'n', help: 'frames written down once it has come (120 by default)' },
     canary: {
       kind: 'switch',
-      help: 'plant a fault the replay must catch: one call\'s first node given back moved by 0.01',
+      help: 'plant a fault the replay must catch: every call\'s first node given back moved by 0.01',
     },
     ...SETUP_OPTIONS,
     ...COMMON_OPTIONS,

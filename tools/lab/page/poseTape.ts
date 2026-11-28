@@ -34,8 +34,7 @@ export interface PoseTapeReport extends Report {
 const MAGIC = 'POSES1\0\0';
 const WAVE = 36;
 const FRAMES = 120;
-/** the canary's call, and how far it moves its first node's place's x */
-const CANARY_CALL = 200;
+/** how far the canary moves each call's first node's place's x */
 const CANARY_MOVE = 0.01;
 
 /** the rig's joints by name, in the order the port's `Named` takes them */
@@ -236,10 +235,10 @@ function summaryOf(recorder: Recorder): string {
     + `actions: ${actions}`;
 }
 
-/** The first node's place's x of the `CANARY_CALL`th call moved a little, as a port that went wrong would. */
+/** Every call's first node's place's x moved a little, as a port that went wrong would: each kind ported must
+ *  find its calls unlike the page's. */
 function plantCanary(recorder: Recorder): void {
-  const call = recorder.calls[CANARY_CALL] ?? recorder.calls[recorder.calls.length - 1];
-  if (call) call.after[0] += CANARY_MOVE;
+  for (const call of recorder.calls) call.after[0] += CANARY_MOVE;
 }
 
 /** `lab posetape`: a wave comes at the hero and every foe's pose is written down for `frames` frames. */
