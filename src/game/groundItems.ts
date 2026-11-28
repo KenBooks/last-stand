@@ -20,6 +20,7 @@ import { project, floatText, onLayout } from '../ui/floaters';
 import { hideTooltip, itemTooltip, itemTooltipHTML, moveTooltip, showTooltipAt, type TooltipContent } from '../ui/tooltip';
 import { input, overPanels } from '../core/input';
 import { pointOf } from '../ui/altCursor';
+import { readCookie, writeCookie } from '../core/cookies';
 import { itemIconImage } from '../ui/itemIcons';
 import { Label, ORDER, labelAt, type LabelArt } from '../ui/overlay/layer';
 import { drawText, measure, OUTLINE, roundRect, svgImage, type TextStyle } from '../ui/overlay/paint';
@@ -63,6 +64,26 @@ export const LASTS = 120;
 /** the lab's canary (`lab ui --states floorDespawn --canary`): the drops' time held, none ever lost */
 let clockHeld = false;
 export function holdFloorClock(held: boolean): void { clockHeld = held; }
+
+/** Ground item tags: shown over each drop, or hidden until hovered (pause menu's Settings, kept in a cookie). */
+const TAGS_COOKIE = 'last-stand-floor-tags';
+const tagsKept = typeof document === 'undefined' ? null : readCookie(TAGS_COOKIE);
+let tagsOn = tagsKept !== 'off';
+export const floorTags = (): boolean => tagsOn;
+export function setFloorTags(on: boolean, persist = true): void {
+  tagsOn = on;
+  if (persist && typeof document !== 'undefined') writeCookie(TAGS_COOKIE, on ? 'on' : 'off');
+}
+
+/** most tags drawn at once (#997): the rest stay on the floor, hoverable, counted in one `+N more` */
+const MAX_SHOWN = 15;
+/** how near the pointer a drop's spot counts as hovering it when its tag isn't drawn (css px) */
+const HOVER_PX = 30;
+/** each candidate's place on the screen as last laid out (css px), for hovering what isn't drawn */
+const screenAt = new Map<string, { x: number; y: number }>();
+/** the `+N more` over a crowded floor, and what it last showed (repainted only as it changes) */
+let moreLabel: Label | null = null;
+let moreN = -1, moreRatio = 0;
 
 interface Drop extends GroundDrop {
   /** its name over it, with its icon, in its rarity's colour (pickable: a click, or a tap and another) */
@@ -370,13 +391,22 @@ function cardOf(d: Drop): TooltipContent {
 /** Whether a drop's name is under a point of the page: a press there is the floor's (game/village.ts lets it by). */
 export const dropNameAt = (x: number, y: number): boolean => !!dropAt(x, y);
 
-/** The drop whose label is under a point of the page, in the lobby. */
+/** The drop whose label is under a point of the page, in the lobby; else the drop whose spot is
+ *  nearest to it (its tag hidden or capped), so hovering a shard shows its name and card. */
 function dropAt(x: number, y: number): Drop | null {
   if (G.mode !== 'menu') return null;
   const l = labelAt(x, y);
-  if (!l) return null;
-  for (const d of drops.values()) if (d.label === l) return d;
-  return null;
+  if (l) for (const d of drops.values()) if (d.label === l) return d;
+  let best: Drop | null = null, near = HOVER_PX * HOVER_PX;
+  for (const [id, s] of screenAt) {
+    const dx = x - s.x, dy = y - s.y, q = dx * dx + dy * dy;
+    if (q > near) continue;
+    const d = drops.get(id);
+    if (!d) continue;
+    best = d;
+    near = q;
+  }
+  return best;
 }
 
 /** the drop the mouse is over (its card shows), and the one a press began on */
@@ -568,18 +598,67 @@ function drawDrops(): void {
   recolour = false;
 }
 
-/** The labels over the drops, stacked upwards where they would overlap (the nearest keep their place); placed with
- *  the other labels, after the camera has moved. */
+/** A `+N more` plate for a crowded floor: dim, small, the count lining. */
+function moreArt(n: number): LabelArt {
+  const style: TextStyle = { face: 'display', size: 12, color: '#b8b0a2', shadows: OUTLINE };
+  const text = measure(`+${n} more`, style);
+  const pad = { top: 2, right: 8, bottom: 2, left: 8 };
+  const w = 2 + pad.left + text.w + pad.right, h = 2 + pad.top + text.h + pad.bottom;
+  return {
+    w, h,
+    paint(c, s) {
+      roundRect(c, 0.5, 0.5, w - 1, h - 1, 3);
+      c.fillStyle = 'rgba(12,11,14,.8)';
+      c.fill();
+      c.globalAlpha = 0.55;
+      c.strokeStyle = '#b8b0a2';
+      c.lineWidth = 1;
+      c.stroke();
+      c.globalAlpha = 1;
+      drawText(c, text, 1 + pad.left, 1 + pad.top, style, s);
+    },
+  };
+}
+
+/** The labels over the drops: the nearest `MAX_SHOWN` stacked where they would overlap (the nearest keep
+ *  their place); the rest stay as shards, hoverable for their name and card, counted in one `+N more`.
+ *  With tags off in Settings, none show until hovered. */
 function placeLabels(): void {
-  const placed: { x: number; y: number; w: number; h: number }[] = [];
-  const shown = [...drops.values()].filter((d) => {
+  screenAt.clear();
+  const candidates = [...drops.values()].filter((d) => {
     const on = d.t >= TOSS && floorShown();
     if (!on) d.label.shown = false;
     return on;
   }).map((d) => ({ d, s: project(d.x, groundHeight(d.x, d.z) + 0.5, d.z) })).filter(({ d, s }) => {
     if (s.behind) d.label.shown = false;
+    else screenAt.set(d.id, { x: s.x, y: s.y });
     return !s.behind;
-  }).sort((a, b) => b.s.y - a.s.y);
+  });
+  // tags off: the hovered drop alone shows, at its anchor
+  if (!tagsOn) {
+    if (!moreLabel) { moreLabel = new Label(ORDER.floor); moreLabel.sizedBy = 'ui'; }
+    moreLabel.shown = false;
+    moreN = -1;
+    const u = uiScales.ui, ratio = iconRatio();
+    for (const { d, s } of candidates) {
+      const el = d.label;
+      if (d !== hovered) { el.shown = false; continue; }
+      if (d.ratio !== ratio) { d.ratio = ratio; el.show(dropArt(d, ratio)); }
+      const w = el.size.w * u, h = el.size.h * u;
+      el.shown = true;
+      el.x = s.x - w / 2;
+      el.y = s.y - h;
+    }
+    return;
+  }
+  // nearest first for the cap, then laid out bottom-up so the nearest keep their place
+  const px = G.player?.pos.x ?? 0, pz = G.player?.pos.z ?? 0;
+  const near = [...candidates].sort((a, b) =>
+    (Math.hypot(a.d.x - px, a.d.z - pz) - Math.hypot(b.d.x - px, b.d.z - pz)));
+  const shownSet = new Set(near.slice(0, MAX_SHOWN).map(({ d }) => d.id));
+  if (hovered && candidates.some(({ d }) => d === hovered)) shownSet.add(hovered.id);
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const shown = candidates.filter(({ d }) => shownSet.has(d.id)).sort((a, b) => b.s.y - a.s.y);
   const u = uiScales.ui, ratio = iconRatio();
   for (const { d, s } of shown) {
     const el = d.label;
@@ -598,6 +677,28 @@ function placeLabels(): void {
     el.x = r.x;
     el.y = r.y;
   }
+  for (const { d } of candidates) if (!shownSet.has(d.id) && d !== hovered) d.label.shown = false;
+  // a hovered drop capped out still shows, at its anchor
+  if (hovered && !shownSet.has(hovered.id)) {
+    const at = screenAt.get(hovered.id);
+    if (at) {
+      const el = hovered.label;
+      if (hovered.ratio !== ratio) { hovered.ratio = ratio; el.show(dropArt(hovered, ratio)); }
+      const w = el.size.w * u, h = el.size.h * u;
+      el.shown = true;
+      el.x = at.x - w / 2;
+      el.y = at.y - h;
+    }
+  }
+  const hidden = candidates.length - shownSet.size;
+  if (!moreLabel) { moreLabel = new Label(ORDER.floor); moreLabel.sizedBy = 'ui'; }
+  if (hidden <= 0 || placed.length === 0) { moreLabel.shown = false; moreN = -1; return; }
+  if (hidden !== moreN || ratio !== moreRatio) { moreLabel.show(moreArt(hidden)); moreN = hidden; moreRatio = ratio; }
+  const top = placed.reduce((a, b) => (b.y < a.y ? b : a));
+  const w = moreLabel.size.w * u, h = moreLabel.size.h * u;
+  moreLabel.shown = true;
+  moreLabel.x = top.x + top.w / 2 - w / 2;
+  moreLabel.y = top.y - h - 4 * u;
 }
 
 /** the label a touch tapped last: the next tap on it picks the item up */

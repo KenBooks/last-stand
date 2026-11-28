@@ -39,6 +39,7 @@ import { framesUncapped, setFramesUncapped } from '../core/frameLoop';
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
 import { eyesPortal, setEyesPortal } from '../core/eyesEffects';
+import { floorTags, setFloorTags } from '../game/groundItems';
 import { screenShakeOn, setScreenShake } from '../core/screenShake';
 import { hdrSettings, hdrStatus, onHdrChange, setHdrSettings, type HdrMode, type HdrStatus } from '../core/hdr';
 import { QUALITY, type QualitySetting } from '../data/quality';
@@ -299,6 +300,10 @@ export function initMenus(h: MenuHooks): void {
     b.onclick = () => { sfx.click(); setEyesPortal(b.dataset.g === 'on'); renderEyesPortalOptions(); };
   });
   renderEyesPortalOptions();
+  document.querySelectorAll<HTMLElement>('#opt-floor-tags button').forEach((b) => {
+    b.onclick = () => { sfx.click(); setFloorTags(b.dataset.g === 'on'); renderFloorTagsOptions(); };
+  });
+  renderFloorTagsOptions();
   document.querySelectorAll<HTMLElement>('#opt-shake button').forEach((b) => {
     b.onclick = () => { sfx.click(); setScreenShake(b.dataset.g === 'on'); renderShakeOptions(); };
   });
@@ -1354,6 +1359,12 @@ function renderEyesPortalOptions(): void {
   document.querySelectorAll<HTMLElement>('#opt-eyes-portal button').forEach((b) => b.classList.toggle('active', b.dataset.g === on));
 }
 
+/** The Ground item tags setting's buttons, the one in effect lit. */
+function renderFloorTagsOptions(): void {
+  const on = floorTags() ? 'on' : 'off';
+  document.querySelectorAll<HTMLElement>('#opt-floor-tags button').forEach((b) => b.classList.toggle('active', b.dataset.g === on));
+}
+
 /** The Screen shake setting's buttons, the one in effect lit. */
 function renderShakeOptions(): void {
   const on = screenShakeOn() ? 'on' : 'off';
@@ -1512,6 +1523,7 @@ export function showPause(v: boolean): void {
     $<HTMLInputElement>('#opt-blog').checked = battleLogEnabled();
     renderQualityOptions();
     renderGearGlowOptions();
+    renderFloorTagsOptions();
     renderShakeOptions();
     renderTraceOptions();
     renderHdrOptions();
