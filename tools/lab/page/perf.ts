@@ -219,20 +219,24 @@ function engineDrawn(): { draws: number; triangles: number } {
 /** One frame run and timed by the browser's clock, waited out on the GPU, and what the perf overlay timed of it. */
 async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
   const now = window.__labClock.realNow;
+  // (the scene's buffers read before the frame's clock starts, and the read after it taken off the frame: each walks
+  // the whole scene, and timed with the frame they were a third of it with the CPU slowed 4 times)
+  buffersChanged();
   const start = now();
   const switchesBefore = programSwitches();
   const materialsBefore = materialSwitches();
   const walksBefore = matrixWalks();
   const uploadsBefore = uploadsSoFar();
-  buffersChanged();
   await lab.step(1, input);
+  const readFrom = now();
   const changed = buffersChanged();
+  const readFor = now() - readFrom;
   const uploads = uploadsBetween(uploadsBefore, uploadsSoFar());
   const switches = programSwitches() - switchesBefore;
   const materials = materialSwitches() - materialsBefore;
   const walked = matrixWalks() - walksBefore;
   await waitForGpu();
-  const frame = now() - start;
+  const frame = now() - start - readFor;
   await nextTask();
   const timed = perfHud.lastPerfFrame();
   const drawn = engineDrawn();
@@ -792,19 +796,43 @@ function atQuality(options: PerfOptions): (lab: Lab) => Promise<void> {
   };
 }
 
+/**
+ * The performance report read with the overlay shown, as a player copies it: the overlay keeps the browser's long
+ * frames only while shown, and shown afresh its window starts empty, so the planted task isn't crowded out of the
+ * six longest it lists by the measured frames (with the CPU slowed 4 times, every one of them 120 ms or more).
+ */
+async function reportWithOverlay(canary: boolean): Promise<{ lines: string[]; problems: string[] }> {
+  if (!('observePerfHud' in perfHud)) return reportRead(canary);
+  const wasOn = perfHud.perfHudEnabled();
+  perfHud.observePerfHud(false);
+  perfHud.setPerfHud(false, false);
+  perfHud.setPerfHud(true, false);
+  try {
+    return await reportRead(canary);
+  } finally {
+    perfHud.setPerfHud(wasOn, false);
+    perfHud.observePerfHud(true);
+  }
+}
+
 /** Sets the page up as `options` asks for the measure; returns what puts it back. */
 async function measuring(lab: Lab, options: PerfOptions): Promise<() => Promise<void>> {
   const clock = perfHud.perfClock.now;
   const wasOn = perfHud.perfHudEnabled();
   const drawing = lab.drawing;
   perfHud.perfClock.now = window.__labClock.realNow;
-  perfHud.setPerfHud(true, false);
+  // (its timings taken with the overlay hidden, as a player plays: shown, the kit's drawing of it each frame was a
+  // third of the panels' time a frame, which a commit with the overlay on the page paid otherwise)
+  const observes = 'observePerfHud' in perfHud;
+  if (observes) perfHud.observePerfHud(true);
+  else perfHud.setPerfHud(true, false);
   lab.drawing = true;
   if (options.throttle !== 1) await lab.throttle(options.throttle);
   return async () => {
     if (options.throttle !== 1) await lab.throttle(1);
     lab.drawing = drawing;
-    perfHud.setPerfHud(wasOn, false);
+    if (observes) perfHud.observePerfHud(false);
+    else perfHud.setPerfHud(wasOn, false);
     perfHud.perfClock.now = clock;
   };
 }
@@ -877,7 +905,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     }
     // (read before the parts: their renders back to back filled its window with long frames, and the task it plants
     // to find among them wasn't listed)
-    const read = await reportRead(options.canary);
+    const read = await reportWithOverlay(options.canary);
     lines.push(...read.lines);
     problems.push(...read.problems);
     if (options.parts) {

@@ -7,7 +7,10 @@
 // `REFRESH_FRAMES` frames went by (a rule met another way: a sibling's class, a stylesheet added).
 import { kitFrame } from './kitCounts';
 
-/** the frames an answer is kept at most, whatever changed */
+/** the frames an answer is kept at most, whatever changed: every answer is let go on the same frame, a multiple of
+ *  it, as the first ask after the page's writes pays for its styles and the rest in that frame ride on it (each kept
+ *  60 frames from its own ask, the 15 elements' asks fell on 15 frames, each laying the styles out: 192 ms of a
+ *  slowed wave 36) */
 const REFRESH_FRAMES = 60;
 /** the attributes that decide whether an element shows */
 const DECIDING = ['class', 'style', 'hidden'];
@@ -23,15 +26,34 @@ interface Kept {
   parent: Element | null;
   /** a change seen by the watch's own callback (records handed to it are gone from `takeRecords`) */
   changed: boolean;
+  /** its own `display` and its ancestors' as their styles said when it was last asked: a write to a style that leaves
+   *  it as it was can't hide or show it (the hidden bottom bar's styles are written every frame, its widths and
+   *  cooldowns, and each such write threw the answers under it away: 235 ms of `checkVisibility` in a slowed wave 36) */
+  displays: Map<Element, string>;
 }
 
 const kept = new WeakMap<Element, Kept>();
+/** The display `element`'s own style gives it (none for an element with no style of its own). */
+const ownDisplay = (element: Element): string => (element as HTMLElement).style?.display ?? '';
+
+/** Whether `record` can change whether `entry`'s element shows: any change of a class or `hidden`, a style's only
+ *  where its `display` moved from what it was as the element was last asked about. */
+function decides(entry: Kept, record: MutationRecord): boolean {
+  if (record.attributeName !== 'style') return true;
+  const element = record.target as Element;
+  return ownDisplay(element) !== entry.displays.get(element);
+}
+
+/** `element`'s and each of its ancestors' own `display` as it stands now, kept on `entry` (`decides`). */
+function keepDisplays(entry: Kept, element: Element): void {
+  for (let at: Element | null = element; at; at = at.parentElement) entry.displays.set(at, ownDisplay(at));
+}
 
 /** A watch on `element`'s attributes and each of its ancestors' that decide whether it shows, `entry` marked
  *  changed as they do. */
 function watchOf(element: Element, entry: Kept): MutationObserver {
-  const watch = new MutationObserver(() => {
-    entry.changed = true;
+  const watch = new MutationObserver((records) => {
+    if (records.some((record) => decides(entry, record))) entry.changed = true;
   });
   for (let at: Element | null = element; at; at = at.parentElement) {
     watch.observe(at, { attributes: true, attributeFilter: DECIDING });
@@ -41,9 +63,9 @@ function watchOf(element: Element, entry: Kept): MutationObserver {
 
 /** Whether the answer kept for `element` may stand: nothing that decides it changed, and not too old. */
 function stands(entry: Kept): boolean {
-  if (entry.changed || entry.watch.takeRecords().length) return false;
+  if (entry.changed || entry.watch.takeRecords().some((record) => decides(entry, record))) return false;
   if (entry.width !== innerWidth || entry.height !== innerHeight) return false;
-  return kitFrame() - entry.frame < REFRESH_FRAMES;
+  return Math.floor(kitFrame() / REFRESH_FRAMES) === Math.floor(entry.frame / REFRESH_FRAMES);
 }
 
 /** Whether `element` shows on the page (`checkVisibility()`), kept till what decides it changes. */
@@ -55,12 +77,14 @@ export function shownOnPage(element: Element): boolean {
     entry?.watch.disconnect();
     const made: Kept = {
       shown: false, frame: 0, width: 0, height: 0, watch: null!, parent: element.parentElement, changed: true,
+      displays: new Map(),
     };
     made.watch = watchOf(element, made);
     entry = made;
     kept.set(element, entry);
   }
   entry.changed = false;
+  keepDisplays(entry, element);
   entry.shown = element.checkVisibility();
   entry.frame = kitFrame();
   entry.width = innerWidth;
