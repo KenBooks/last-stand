@@ -42,6 +42,12 @@ spec:
       stack:
         composeFiles:
           - server/relay/compose.yaml
+      # (each service's ceiling: Dokci caps a service at the smaller of this and its own compose limit, so the relay,
+      # the traces and the saves keep theirs, and the fight service gets its 512 MiB, some 7 rooms before its headroom
+      # refuses; under the 128 MiB default it found 51 MB free and refused every room)
+      resources:
+        cpuLimit: "1"
+        memoryLimit: 512MiB
       routes:
         - service: relay
           port: 8080
