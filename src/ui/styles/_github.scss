@@ -1,0 +1,27 @@
+// The game's source on GitHub, a quiet link with its mark: the pause menu's foot and How to play's actions (the
+// loading screen's is styled inline in index.html, as the rest of it). Never in a fight's HUD.
+@use 'theme' as *;
+
+.gh-link {
+  // the words set its baseline, so it lines up with the links beside it (the mark centred on them)
+  display: inline-flex; align-items: baseline; gap: 5px;
+  color: var(--ink-dim); text-decoration: none; opacity: .8;
+  svg { align-self: center; width: 14px; height: 14px; flex: none; fill: currentColor; }
+  span { text-decoration: underline; text-underline-offset: 2px; }
+  &:hover, &:focus-visible { color: var(--ink); opacity: 1; }
+}
+
+// (the pause menu's: beside Report a bug, sized as it is by `.pb-build-line .link` in _bugReport.scss)
+
+// How to play: at the left of the actions, the buttons kept at the right
+.help-actions { container-type: inline-size; flex-wrap: wrap; row-gap: 4px; }
+.help-actions .help-gh { margin-right: auto; padding: 0 4px; font-size: 13px; }
+// a narrow row (an upright tablet's): a line of its own under the buttons, which beside it wrapped their words
+// (the line broken by an empty item, so the link keeps its own width and isn't a tap target the row wide)
+@container (max-width: 860px) {
+  .help-actions::after { content: ''; order: 1; flex-basis: 100%; }
+  .help-actions .help-gh { order: 2; }
+}
+
+// touch: a finger's height (the modals are zoomed by --ui)
+body.touch .gh-link { min-height: calc(36px / var(--ui, 1)); }

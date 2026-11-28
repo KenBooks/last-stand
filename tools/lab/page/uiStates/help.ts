@@ -2,6 +2,7 @@
 import { showHelp } from '../../../../src/ui/menus';
 import { asked, caught } from '../uiKit';
 import type { Found, Steps } from '../uiKit';
+import { GITHUB_CANARY, githubFits } from '../uiGithub';
 import { HELP_TEXT_CANARY, plantRulesSqueezed, rulesWhole } from '../uiHelpText';
 import { KEYBOARD_CANARY, keyboardWhole, plantKeyboardFitted } from '../uiKeyboard';
 
@@ -18,13 +19,17 @@ function closeHelp(): void {
   document.getElementById('help')!.classList.add('hidden');
 }
 
-/** Its keyboard's lit keys whole, and its rules a column to read, whole in the box. */
-function helpWhole(): Found {
+/**
+ * Its keyboard's lit keys whole, its rules a column to read, whole in the box, and its GitHub link shown clear
+ * (`canary`: the link pushed out).
+ */
+function helpWhole(canary: boolean): Found {
   const keyboard = keyboardWhole();
   const rules = rulesWhole();
+  const github = githubFits('help', canary);
   return {
-    lines: [...keyboard.lines, ...rules.lines],
-    problems: [...keyboard.problems, ...rules.problems],
+    lines: [...keyboard.lines, ...rules.lines, ...github.lines],
+    problems: [...keyboard.problems, ...rules.problems, ...github.problems],
   };
 }
 
@@ -33,6 +38,6 @@ const STATE: Steps = {
   open: openHelp,
   close: closeHelp,
   check: helpWhole,
-  canary: caught(KEYBOARD_CANARY, HELP_TEXT_CANARY),
+  canary: caught(KEYBOARD_CANARY, HELP_TEXT_CANARY, GITHUB_CANARY),
 };
 export default STATE;
