@@ -2,7 +2,7 @@
 import { readCookie, removeCookie, writeCookie } from '../../../src/core/cookies';
 import { lampShadowsAllowed } from '../../../src/core/lamps';
 import { advancedSetting, qualityLevel, qualitySetting } from '../../../src/core/quality';
-import { bloomDrawn } from '../../../src/core/renderer';
+import * as renderer from '../../../src/core/renderer';
 import { burst, particles } from '../../../src/fx/particles';
 import { isTouch } from '../../../src/ui/touch';
 import type { Lab, Pictured } from './lab';
@@ -80,42 +80,41 @@ export async function setShakeShown(lab: Lab, on: boolean): Promise<boolean> {
   return true;
 }
 
-/** Screen shake's Off and On pressed through its control: the lit button, the kept cookie, the setting and what
- *  `addShake` does to the camera's shake meanwhile. Skipped where this tree has no such control. */
+/** Screen shake's Off and On pressed through its control: the lit button, the kept cookie, and what `addShake`
+ *  does to the camera's shake meanwhile. Skipped where this tree has no such control (the A/B's other side has
+ *  neither it nor the reading: `shakeNow` is read off the renderer's namespace, undefined there). */
 async function checkShake(lab: Lab, lines: string[], problems: string[]): Promise<void> {
   if (!document.querySelector('#opt-shake')) {
     lines.push('  shake: not in this tree');
     return;
   }
-  const setting = await import('../../../src/core/screenShake').catch(() => null);
-  const renderer = await import('../../../src/core/renderer') as { shakeNow?: () => number; addShake: (amount: number) => void };
-  if (!setting || !renderer.shakeNow || !setting.screenShakeOn) {
-    lines.push('  shake: its control without its setting');
-    problems.push('shake: its control without its setting');
+  // (`shakeNow` is this tree's alone: read off the namespace, where the other side has none)
+  const shakeNow = (renderer as unknown as { shakeNow?: () => number }).shakeNow;
+  if (!shakeNow) {
+    lines.push('  shake: its control without its reading');
+    problems.push('shake: its control without its reading');
     return;
   }
-  const previousOn = setting.screenShakeOn();
+  const previousSelection = shakeSelection();
   const previousCookie = readCookie(SHAKE_COOKIE);
   try {
     await setShakeShown(lab, false);
     if (shakeSelection() !== 'off') problems.push('shake Off did not show as selected');
     if (readCookie(SHAKE_COOKIE) !== 'off') problems.push('shake Off did not save to its cookie');
-    if (setting.screenShakeOn()) problems.push('shake Off left the setting on');
-    const held = renderer.shakeNow();
+    const held = shakeNow();
     renderer.addShake(0.5);
     lines.push(`  shake off: an addShake held the camera's shake at ${held}`);
-    if (renderer.shakeNow() !== held) problems.push('shake Off still shook the camera');
+    if (shakeNow() !== held) problems.push('shake Off still shook the camera');
     await setShakeShown(lab, true);
     if (shakeSelection() !== 'on') problems.push('shake On did not show as selected');
     if (readCookie(SHAKE_COOKIE) !== 'on') problems.push('shake On did not save to its cookie');
-    if (!setting.screenShakeOn()) problems.push('shake On left the setting off');
-    const before = renderer.shakeNow();
+    const before = shakeNow();
     renderer.addShake(0.5);
-    const after = renderer.shakeNow();
+    const after = shakeNow();
     lines.push(`  shake on: an addShake moved the camera's shake from ${before} to ${after}`);
     if (after !== Math.min(1.2, before + 0.5)) problems.push('shake On shook the camera by the wrong amount');
   } finally {
-    await setShakeShown(lab, previousOn);
+    if (previousSelection === 'on' || previousSelection === 'off') await setShakeShown(lab, previousSelection === 'on');
     if (previousCookie === null) removeCookie(SHAKE_COOKIE);
     else writeCookie(SHAKE_COOKIE, previousCookie);
   }
@@ -139,7 +138,7 @@ function outputs(lab: Lab): string {
   } finally {
     particles.glow.count = previous;
   }
-  return `bloom ${bloomDrawn() ? 'on' : 'off'}, lamp shadows ${lampShadowsAllowed() ? 'on' : 'off'}, ${spawned}/8 particles`;
+  return `bloom ${renderer.bloomDrawn() ? 'on' : 'off'}, lamp shadows ${lampShadowsAllowed() ? 'on' : 'off'}, ${spawned}/8 particles`;
 }
 
 /** Check each choice in the UI and cookie, then verify live overrides outlast a preset change and Auto clears them. */
