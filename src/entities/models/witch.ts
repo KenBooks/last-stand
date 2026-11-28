@@ -149,5 +149,6 @@ export function buildWitch(): Model {
     }
   }
 
-  return { root, kit, joints: j, animate, tip: orbJ, height: 2.1, dispose() { kit.dispose(); } };
+  const poseParts = { skirt, ribbons, orb: orbJ, ringA, ringB, orbCore };
+  return { root, kit, joints: j, poseParts, animate, tip: orbJ, height: 2.1, dispose() { kit.dispose(); } };
 }

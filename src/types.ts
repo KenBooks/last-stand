@@ -685,6 +685,9 @@ export interface Model {
   arrowHead?: Node;
   /** skeleton, for humanoid models */
   joints?: Joints;
+  /** the nodes its pose moves beyond its `joints`, by name (the witch's skirt, ribbons, orb...): what the engine's
+   *  port of its pose writes (Bulwark's `motion::poses`, held to the script by `lab posetape`) */
+  poseParts?: Readonly<Record<string, Node | readonly Node[]>>;
   /** the joint its head and all on it ride, where it has no `joints` (the training dummy): a hit on what rides it is
    *  a headshot (combat/strikes.ts `onHead`; with `joints`, theirs) */
   head?: Node;
