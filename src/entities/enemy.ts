@@ -32,11 +32,15 @@ import { Corpse } from './corpse';
 import { BLINK_FORM, copyBack, duckDepth, duckLooks, EVADE_HOW, formLooks, vanishLooks } from './evade';
 import { flingOf, type Blow, type Fling } from '../combat/fling';
 import { QUALITY } from '../data/quality';
+import { tunable } from '../core/tuning';
 import { CARRY } from '../data/balance';
 import type { DamageType, EnemyDef, Model, XZ } from '../types';
 import type { Player } from './player';
 
 const _lookFrom = new Vec3(), _lookAt = new Vec3();
+/** whether a foe's body is posed each frame (1), or held as it stands (0, a boss still posed): what posing costs a
+ *  crowd, read beside it (`lab perf --wave 36 --crowd 10 --tune foePoses.on=0`, Bulwark's docs/limits/foes.md) */
+export const FOE_POSES = tunable('foePoses', { on: 1 });
 // the view's frustum, taken once a frame: an enemy out of it skips the leg IK
 const _frustum = new Frustum(), _pm = new Mat4(), _sph = new Sphere();
 let _frustumAt = -1;
@@ -719,6 +723,7 @@ export class Enemy {
     // to that one; its place and facing above every frame. Its turn counted from its own, so the foes take turns)
     this.poseOwed += dt;
     if (q.poseEvery > 1 && this.alive && !this.tossed && !this.spawning && !this.seenNear && ++this.poseTurn % q.poseEvery) return;
+    if (!FOE_POSES.on && !this.boss && this.alive) return;
     dt = this.poseOwed;
     this.poseOwed = 0;
     this.model.animate({
