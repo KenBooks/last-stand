@@ -6,7 +6,7 @@
 // again. What has to be made each frame (a look run before its draw, or listing its own rows) is written into the
 // frame's records each frame, as the walk wrote every mesh.
 import {
-  AttachedBindMode, Camera, Geometry, takeChanged, InstancedGeometry, InstancedMesh, Mat4, Mesh, NONE, Node, Skeleton, SkinnedMesh,
+  AttachedBindMode, Camera, Geometry, takeChanged, takeGlows, InstancedGeometry, InstancedMesh, Mat4, Mesh, NONE, Node, Skeleton, SkinnedMesh,
 } from './api/index.ts';
 import { RECORD, type Core } from './core';
 import { lookOf } from './custom';
@@ -75,6 +75,9 @@ export class Draws {
   private under: number[] = [];
   private scratch = new Float32Array(RECORD * 8);
   private scratchCount = 0;
+  /** the engine's table of its drawn records' glows (`glowsView`), and one past the largest record id drawn */
+  private glows = new Float32Array(0);
+  private drawnMost = 0;
   /** the skins by skeleton and bind, made once */
   private skins = new Map<Skeleton, Map<string, number>>();
   private view: View | null = null;
@@ -215,7 +218,35 @@ export class Draws {
       if (entry) this.write(entry);
     }
     for (const entry of this.eachFrame) if (seen(entry.mesh)) this.recordInto(entry.mesh, true);
+    for (const material of takeGlows()) {
+      const use = this.materialUse.get(material as AnyMaterial);
+      if (!use) continue;
+      for (const mesh of use.meshes) {
+        const entry = this.entries.get(mesh);
+        if (entry) this.writeGlow(entry);
+      }
+    }
     this.own.write();
+  }
+
+  /** `entry`'s records' glow written as its material's is now (`Material.glowScale`); a mesh of several materials keeps
+   *  its own light. */
+  private writeGlow(entry: Entry): void {
+    if (entry.materials.length !== 1 || entry.drawn.length === 0) return;
+    const glows = this.glowsView();
+    const glow = entry.materials[0].glowScale - 1;
+    for (const id of entry.drawn) glows[id] = glow;
+  }
+
+  /** The engine's table of its records' glows, viewed again where drawing a record or growing its memory moved it. */
+  private glowsView(): Float32Array {
+    const engine = this.core.engine, memory = this.core.memory;
+    const at = engine.node_drawn_glows();
+    const view = this.glows;
+    if (view.buffer !== memory || view.byteOffset !== at || view.length < this.drawnMost) {
+      this.glows = new Float32Array(memory, at, this.drawnMost);
+    }
+    return this.glows;
   }
 
   /** `entry`'s records written again where what they're written under changed. */
@@ -268,9 +299,13 @@ export class Draws {
     const placing = drawnOn ? IDENTITY : offset;
     for (let i = 0; i < this.scratchCount; i++) {
       const record = this.scratch.subarray(i * RECORD, (i + 1) * RECORD);
-      entry.drawn.push(engine.draw_on_node(node, record, placing, placed, skin, reach));
+      const id = engine.draw_on_node(node, record, placing, placed, skin, reach);
+      entry.drawn.push(id);
+      this.drawnMost = Math.max(this.drawnMost, id + 1);
     }
     this.core.freshViews();
+    // (a new record's glow is its material's own light: one that glows brighter is written)
+    if (entry.materials.length === 1 && entry.materials[0].glowScale !== 1) this.writeGlow(entry);
     // (its kit's or its look's own numbers on the node, written each frame: `ownNumbers.ts`)
     for (const material of entry.materials) {
       const writer = ownWriterOf(material);

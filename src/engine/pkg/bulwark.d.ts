@@ -172,6 +172,11 @@ export class Engine {
      */
     no_outline(): void;
     /**
+     * Where the page writes each record drawn on a node's glow (`plan::GLOW`: its light times one and this), a float
+     * a record by its id. Drawing a record may move it.
+     */
+    node_drawn_glows(): number;
+    /**
      * Where the page writes the nodes' numbers, ten floats a node by its id. Adding a node may move it.
      */
     node_locals(): number;
@@ -566,6 +571,7 @@ export interface InitOutput {
     readonly engine_keep: (a: number, b: number, c: number) => number;
     readonly engine_kept: (a: number) => number;
     readonly engine_no_outline: (a: number) => void;
+    readonly engine_node_drawn_glows: (a: number) => number;
     readonly engine_node_locals: (a: number) => number;
     readonly engine_node_matrices: (a: number) => number;
     readonly engine_node_own: (a: number) => number;
@@ -655,12 +661,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_2079: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2104: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_951: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_951_136: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_951_137: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_953: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2081: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2106: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_953: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_953_137: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_953_138: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_955: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

@@ -6,7 +6,7 @@ import { GLOBALS } from './globals';
 
 /** how many floats a record is (`RECORD_FLOATS` in the engine's plan.rs: its ids and flags, its matrix, its own
  *  numbers, `ownNumbers.ts`) */
-export const RECORD = 32;
+export const RECORD = 36;
 /** the largest side a map is handed over at */
 export const MAX_MAP = 2048;
 

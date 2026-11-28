@@ -3,6 +3,7 @@
 // engine is handed the same program and runs it on the body's joints itself.
 import type { Node } from '../../../engine/api/index.ts';
 import type { AnimState } from '../../../types';
+import { tunable } from '../../../core/tuning';
 import type { LegIK } from '../ik';
 import type { Joints } from '../rig';
 import { lookAt } from './humanoid';
@@ -20,22 +21,32 @@ export interface FoePose {
   readonly outputs: Float64Array;
 }
 
-/** What glows by a pose's output: its strength set from it. */
+/** Whether a foe's glows follow its pose's outputs (`--tune foeGlows.on=0`: they stand as they were made, to read
+ *  what their pulsing costs the bridge). */
+export const FOE_GLOWS = tunable('foeGlows', { on: 1 });
+
+/** What glows by a pose's output: its light scaled from what it was made with (`Material.glowScale`). */
 interface Glowing {
   emissiveIntensity: number;
+  glowScale: number;
 }
 
 /**
- * A foe's look after its pose (`Model.look`): each of its pose's outputs set on the material it names (`glows`, by
- * the output's name: a body's glows pulse by its pose), then `more` (its particles), each frame it's posed.
+ * A foe's look after its pose (`Model.look`): each of its pose's outputs set as the light of the material it names
+ * (`glows`, by the output's name: a body's glows pulse by its pose), then `more` (its particles), each frame it's
+ * posed. The output is the strength its `animate` gave `emissiveIntensity`; it's set as a scale of the strength the
+ * material was made with, which the engine draws per thing (its records' glow), the material left as it is, shared by
+ * its kind: set on the material, every foe's pulse described its materials again and drew it apart (at ten times
+ * wave 36's foes, the render 11.3 ms with them still and 20.7 pulsing).
  */
 export function glowLook(pose: FoePose, glows: Readonly<Record<string, Glowing | null>>,
   more?: (st: AnimState) => void): (st: AnimState, outputs: Float64Array) => void {
   const byOutput = pose.compiled.outputs.map((name) => glows[name] ?? null);
+  const madeWith = byOutput.map((glow) => glow?.emissiveIntensity ?? 0);
   return (st, outputs) => {
-    for (let i = 0; i < byOutput.length; i++) {
+    for (let i = 0; FOE_GLOWS.on && i < byOutput.length; i++) {
       const glow = byOutput[i];
-      if (glow) glow.emissiveIntensity = outputs[i];
+      if (glow && madeWith[i] > 0) glow.glowScale = outputs[i] / madeWith[i];
     }
     more?.(st);
   };

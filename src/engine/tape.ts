@@ -15,7 +15,7 @@ export class Tape {
   private parts: Uint8Array[] = [];
 
   constructor(width: number, height: number) {
-    this.parts.push(new TextEncoder().encode('BWK1'), this.words(width, height));
+    this.parts.push(new TextEncoder().encode('BWK2'), this.words(width, height));
   }
 
   private words(...values: number[]): Uint8Array {

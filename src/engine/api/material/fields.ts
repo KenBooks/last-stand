@@ -2,7 +2,7 @@
 // change, and the hooks run as one is disposed.
 import { noteChanged } from '../changes.ts';
 
-export { noteChanged, takeChanged } from '../changes.ts';
+export { noteChanged, noteGlow, takeChanged, takeGlows } from '../changes.ts';
 
 /** a material's or a texture's store of its watched fields, by name */
 export const FIELDS: unique symbol = Symbol('fields');

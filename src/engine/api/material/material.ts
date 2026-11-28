@@ -6,7 +6,9 @@ import {
   AddEquation, FrontSide, NormalBlending, OneMinusSrcAlphaFactor, SrcAlphaFactor,
   type Blending, type BlendingEquation, type BlendingFactor, type Side,
 } from './constants.ts';
-import { copyUserData, counter, DisposeHooks, FIELDS, nextUuid, noteChanged, watchFields } from './fields.ts';
+import {
+  copyUserData, counter, DisposeHooks, FIELDS, nextUuid, noteChanged, noteGlow, watchFields,
+} from './fields.ts';
 import type { Texture } from './texture.ts';
 import { setColour, WatchedColor, type ColorValue } from './watched.ts';
 
@@ -96,6 +98,21 @@ export class Material {
   readonly isMaterial = true;
   private ownUuid: string | undefined;
   private readonly disposeHooks = new DisposeHooks();
+  private ownGlow = 1;
+
+  /**
+   * How much brighter its thing's light is than its own (1: its own): drawn by its records' glow (the engine's
+   * plan.rs `GLOW`), never its numbers, so it moves every frame (a foe's pulse) with the material shared by its
+   * kind and drawn with it. Read on a mesh of this material alone. Written into the material's numbers, a foe's
+   * pulse described each of its materials again a frame and drew it apart: at ten times wave 36's foes, half the
+   * page's work.
+   */
+  get glowScale(): number { return this.ownGlow; }
+  set glowScale(value: number) {
+    if (value === this.ownGlow) return;
+    this.ownGlow = value;
+    noteGlow(this);
+  }
 
   /** A material with three's defaults, `params` set over them. */
   constructor(params?: MaterialParameters) {

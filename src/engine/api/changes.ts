@@ -13,6 +13,24 @@ export function noteChanged(owner: object): void {
   changedNow.add(owner);
 }
 
+/** the materials whose glow moved since the stage last took them, the two swapped as `changedNow` */
+let glowsNow = new Set<object>();
+let glowsTaken = new Set<object>();
+
+/** `owner`'s glow moved (`Material.glowScale`): its records' glows are written again (`takeGlows`). */
+export function noteGlow(owner: object): void {
+  glowsNow.add(owner);
+}
+
+/** The materials whose glow moved since the last time this was called. */
+export function takeGlows(): ReadonlySet<object> {
+  const taken = glowsNow;
+  glowsNow = glowsTaken;
+  glowsNow.clear();
+  glowsTaken = taken;
+  return taken;
+}
+
 /** What moved its version since the last time this was called: read it before the next call, which empties it. */
 export function takeChanged(): ReadonlySet<object> {
   const taken = changedNow;
