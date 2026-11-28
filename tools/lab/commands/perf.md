@@ -8,7 +8,10 @@ The rest of the commands are in [`COMMANDS.md`](../COMMANDS.md).
   press (`--apart` s, 1) to the next, the last to `--after` s (4). Each frame is timed whole by the browser's clock,
   drawn and waited out on the GPU (a pixel read back: `gl.finish` returned at once under ANGLE's D3D11, and the
   frame read 7 ms with the GPU's timer at 13 to 29), then a task yielded (the GPU's timer queries come back only then);
-  each phase says the frame, the page's work (the update by stage, the render), the GPU whole and by pass (where the
+  each phase says the frame, the page's work (the update by stage, the render), the browser's own share (the frame
+  less the page's work and the GPU, by their medians: what its GPU process takes passing each draw and buffer write
+  on; at 10 times wave 36 main's was 8 to 17 ms on the 4070 Ti, 0.4 to 13 on the 3060 laptop, #975's none), the
+  GPU whole and by pass (where the
   browser times it, `EXT_disjoint_timer_query_webgl2`), the draws (the GL draws, as the overlay counts them) and
   triangles, and the particles' fill (`page/particleFill.ts`: each live particle's disc as its shader sizes it, in
   the scene's pixels, every layer: the fill a phone's GPU pays, which a desktop's GPU times don't show; Glacial

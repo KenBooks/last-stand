@@ -315,6 +315,21 @@ function stagesOf(phase: Phase): [string, Spread][] {
   return stages.sort((a, b) => b[1].median - a[1].median || b[1].most - a[1].most);
 }
 
+/**
+ * What the frame takes beyond the page's work and the GPU's passes, by their medians: the browser's own, as it takes
+ * the page's commands to the GPU (each draw and each buffer written checked and passed on by its GPU process). On
+ * the 4070 Ti at 10 times wave 36 main's was 8 to 17 ms with 2,366 to 3,887 draws and 585 to 665 buffers written,
+ * none with this tree's 929 to 1,032 and 169 to 186: a laptop's 12 fps report left 30 ms of its 83 unaccounted.
+ */
+function browserLine(phase: Phase, gpuWhole: number[]): string {
+  const frame = spreadOf(phase.frames.map((timed) => timed.frame)).median;
+  const page = spreadOf(phase.frames.map((timed) => timed.cpu)).median;
+  const gpu = spreadOf(gpuWhole).median;
+  const rest = frame - page - gpu;
+  const words = rest > 0 ? `${ms(rest)} ms` : 'none (the two overlapped)';
+  return `  the browser's own, the frame less the page's work and the GPU (medians): ${words}`;
+}
+
 /** A phase as lines: its frame, the page's work and the GPU's, what it drew, the GPU by pass and the update by
  *  stage. */
 function phaseLines(phase: Phase, device?: Device): string[] {
@@ -328,6 +343,7 @@ function phaseLines(phase: Phase, device?: Device): string[] {
     `  the frame ${spreadWords(of((frame) => frame.frame))} ms, the page's work and the GPU's in turn`,
     `  the page's work ${spreadWords(of((frame) => frame.cpu))}: the update ${ms(of((frame) => frame.update).median)},`
       + ` the render ${ms(of((frame) => frame.render).median)}; ${gpuWords}`,
+    ...(gpu.whole.length ? [browserLine(phase, gpu.whole)] : []),
     ...(device ? [deviceLine(device, gpu.whole)] : []),
     `  draws ${Math.round(of((frame) => frame.draws).median)} (most ${most((frame) => frame.draws)}), programs `
       + `switched ${Math.round(of((frame) => frame.switches).median)} (most ${most((frame) => frame.switches)}), `
