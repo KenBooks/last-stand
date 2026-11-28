@@ -41,6 +41,8 @@ export interface PassesCommand {
   wave?: number;
   /** with `wave`, each of its foes this many times, as many more let stand (`perf --crowd`) */
   crowd?: number;
+  /** the game's tunables set before the stand, by path (`--tune`) */
+  tune: Record<string, number[]>;
   canary: boolean;
 }
 
@@ -107,6 +109,7 @@ function hourOf(command: PassesCommand): string {
 }
 
 export async function gpuPasses(lab: Lab, command: PassesCommand): Promise<Report> {
+  for (const [path, values] of Object.entries(command.tune)) window.__tune?.(path, values);
   if (command.level) quality.useQuality(command.level);
   await standAt(lab, command);
   const crowd = command.crowd ?? 1;

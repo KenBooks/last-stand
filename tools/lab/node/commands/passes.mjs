@@ -1,7 +1,9 @@
 // `npm run lab -- passes`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
 import { DEVICES } from '../devices.mjs';
 import { labError } from '../errors.mjs';
-import { playAsDevice, qualityOf, picturePairs, asText, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
+import {
+  playAsDevice, qualityOf, picturePairs, asText, problemsIn, textWithPictureFiles, tunesFrom,
+} from '../commandKit.mjs';
 import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab passes`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -22,6 +24,7 @@ export default {
       help: 'the biome (forest by default)',
     },
     view: SETUP_OPTIONS.view,
+    tune: SETUP_OPTIONS.tune,
     at: SETUP_OPTIONS.at,
     level: {
       kind: 'choice',
@@ -95,6 +98,7 @@ export default {
       wave: options.wave === undefined ? undefined : Math.round(options.wave),
       crowd: options.crowd === undefined ? undefined : Math.round(options.crowd),
       canary: Boolean(options.canary),
+      tune: options.tune === undefined ? {} : tunesFrom(options.tune),
     };
     return side.command('passesHere', command);
   },
