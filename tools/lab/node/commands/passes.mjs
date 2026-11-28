@@ -58,6 +58,17 @@ export default {
       help: 'in the lobby\'s village instead (the run the set-up starts left, no foes; --at where the hero stands '
         + 'there, the square by default), as `draws --village` stands him',
     },
+    wave: {
+      kind: 'number',
+      usage: 'n',
+      help: 'wave n set off as the run sends it and let fill the arena before the frame is timed, as `perf --wave` '
+        + 'has it (not with --village)',
+    },
+    crowd: {
+      kind: 'number',
+      usage: 'k',
+      help: 'with --wave, each of its foes k times, as many more let stand, as `perf --crowd` has it',
+    },
     canary: {
       kind: 'switch',
       help: 'the bloom taken out and the frame broken down again: its passes must fall to half their time or less',
@@ -66,6 +77,8 @@ export default {
   },
   check(options) {
     if (options.frames !== undefined && !(options.frames >= 1)) throw labError('passes --frames: 1 or more');
+    if (options.crowd !== undefined && !options.wave) throw labError('passes --crowd: with --wave');
+    if (options.wave && options.village) throw labError('passes --wave: a fight\'s, not with --village');
     if (options.device) playAsDevice(options);
   },
   async each(side, options) {
@@ -79,6 +92,8 @@ export default {
       paused: Boolean(options.paused),
       village: Boolean(options.village),
       hour: options.hour,
+      wave: options.wave === undefined ? undefined : Math.round(options.wave),
+      crowd: options.crowd === undefined ? undefined : Math.round(options.crowd),
       canary: Boolean(options.canary),
     };
     return side.command('passesHere', command);

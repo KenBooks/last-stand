@@ -19,6 +19,8 @@ import { gpuParts, gpuPartsLines, type GpuParts } from '../../../src/perf/gpuPar
 import { frameParts } from '../../../src/perf/sceneParts';
 import { costInTurns, medianOf, sure, timedRenders, TURNS } from './gpuTurns';
 import { standAt } from './draws';
+import { moreMayStand } from './crowdTimes';
+import { waveCome, waveLine } from './perfWave';
 
 export interface PassesCommand {
   biome: BiomeId;
@@ -35,6 +37,10 @@ export interface PassesCommand {
   village: boolean;
   /** with `village`, the hour it's lit for (the page's own when not given) */
   hour?: number;
+  /** a wave set off as the run sends it and let fill the arena before the frame is timed (`perf --wave`) */
+  wave?: number;
+  /** with `wave`, each of its foes this many times, as many more let stand (`perf --crowd`) */
+  crowd?: number;
   canary: boolean;
 }
 
@@ -103,6 +109,9 @@ function hourOf(command: PassesCommand): string {
 export async function gpuPasses(lab: Lab, command: PassesCommand): Promise<Report> {
   if (command.level) quality.useQuality(command.level);
   await standAt(lab, command);
+  const crowd = command.crowd ?? 1;
+  const crowdBack = crowd > 1 ? moreMayStand(crowd) : () => {};
+  const come = command.wave && !command.village ? await waveCome(lab, command.wave, crowd) : null;
   G.paused = command.paused === true;
   // (pictured as the browser shows it: an A/B's sides compared pixel by pixel, a cost cut keeping the look)
   const pictured = await lab.screen('the frame timed');
@@ -111,6 +120,7 @@ export async function gpuPasses(lab: Lab, command: PassesCommand): Promise<Repor
   const lines = [`${command.village ? `the village${hourOf(command)}` : G.arena.biome} ${command.view}, `
     + `${quality.qualityLevel()}, ${innerWidth * devicePixelRatio}x${innerHeight * devicePixelRatio} drawn`
     + (command.paused ? ', paused' : '')];
+  if (come) lines.push(waveLine(come));
   const problems: string[] = [];
   try {
     const whole = medianOf(await timedRenders(render, command.frames ?? FRAMES));
@@ -129,6 +139,7 @@ export async function gpuPasses(lab: Lab, command: PassesCommand): Promise<Repor
   } finally {
     lab.drawing = drawing;
     G.paused = false;
+    crowdBack();
   }
   return { text: lines.join('\n'), problems, moments: [pictured] };
 }
