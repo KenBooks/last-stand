@@ -20,6 +20,10 @@ spec:
     LS_TRACES_TOKEN:
       description: The secret agents read the performance traces with (npm run lab -- trace).
       whenMissing: Traces are still taken from the games and kept; nothing can read them.
+      # (Dokci's Generate makes it: 32 random bytes, base64url, as it rides a Bearer header and a sign-in link)
+      generate:
+        generator: base64url
+        bytes: 32
     LS_TRACES_TRUSTED:
       description: Addresses (comma-separated) whose performance reports are never held to 10 a day, for testing.
       whenMissing: Every address may send 10 reports a day from each site.
@@ -32,6 +36,10 @@ spec:
     LS_FIGHT_TOKEN:
       description: The secret the fight service (server/fight) and the relay share, proving the service's peers in rooms.
       whenMissing: No dedicated server; the create page's box says so, and every room's host runs its own fight.
+      # (Dokci's Generate makes it: 32 random bytes, base64, 44 characters; the service and the relay compare it whole)
+      generate:
+        generator: base64
+        bytes: 32
     LS_DRIVE_REFRESH_TOKEN:
       description: The owner's Drive refresh token for the saves' nightly backups (npm run saves:drive-token).
       whenMissing: No nightly backups of the saves; /saves/health says backups off.
