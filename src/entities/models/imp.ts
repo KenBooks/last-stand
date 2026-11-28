@@ -8,6 +8,8 @@ import { grunge, pbrMaterialMaps, veins } from '../../core/textures';
 import type { AnimState, Model } from '../../types';
 import { buildHumanoid, joint, resetPose, walkCycle, deathFall, ramp, pulse } from './rig';
 import { LegIK } from './ik';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 import { Sculpt, horn, limb, organic, skipping, stripRig, taperTube } from './shapes';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
@@ -34,6 +36,60 @@ function wing(): { bones: Geometry[]; membrane: Geometry } {
   membrane.setAttribute('uv', floats(pos.flatMap((v, i) => (i % 3 === 2 ? [] : [v * 2])), 2));
   membrane.computeVertexNormals();
   return { bones, membrane };
+}
+
+/** Its pose as pose script (`pose/script.ts`), line for line its `animate`'s (`tail0`...). */
+function impPose(j: Parameters<typeof script.resetPose>[0], tail: number): string {
+  const lines: string[] = [];
+  for (let i = 0; i < tail; i++) {
+    lines.push(`tail${i}.ry = sin(t * 6 - ${i} * 0.7) * 0.22`);
+    lines.push(`tail${i}.rx = ${i === 0 ? '-0.6' : `0.16 + sin(t * 4 - ${i}) * 0.07`}`);
+  }
+  return `
+    ${script.resetPose(j)}
+    ${script.walkCycle('phase', 'move', { stride: 0.85, knee: 1.3, arm: 0.6, bob: 0.12 })}
+    // crouched, head low and forward, claws ready
+    spine.rx += 0.35 + move * 0.2
+    neck.rx += -0.55
+    head.rx += -0.15
+    thighL.rx += -0.25
+    thighR.rx += -0.25
+    kneeL.rx += 0.45
+    kneeR.rx += 0.45
+    ankleL.rx += -0.2
+    ankleR.rx += -0.2
+    body.py -= 0.03
+    shoulderL.rz += 0.3
+    shoulderR.rz += -0.3
+    elbowL.rx += -0.8
+    elbowR.rx += -0.8
+    body.py += abs(sin(phase)) * 0.08 * move
+    head.ry = sin(t * 0.9) * 0.25 * (1 - move)
+    jaw.rx = 0.1 + max(0, sin(t * 1.7)) * 0.25
+    ${lines.join('\n')}
+    // wings half folded, twitching; they spread as it runs and when it strikes
+    let spread = 0.15 + move * 0.35 + sin(t * 2.3) * 0.05
+    if (action == attack) {
+      let k = actionT
+      let h = either(actionHit, 0.5)
+      let wind = ramp(k, 0, h - 0.16) * (1 - ramp(k, h - 0.14, h))
+      let strike = ramp(k, h - 0.14, h) * (1 - ramp(k, h + 0.05, 1))
+      shoulderR.rx += -2.2 * wind + 0.6 * strike
+      shoulderR.rz += -0.4 * wind
+      shoulderL.rx += -1.0 * strike
+      spine.rx += -0.3 * wind + 0.5 * strike
+      body.pz += strike * 0.25
+      jaw.rx += 0.5 * pulse(k, 0.3, 0.85)
+      let spread = spread + 0.7 * wind
+    }
+    let flap = sin(t * (move > 0.5 ? 9 : 3)) * (0.08 + move * 0.15)
+    wingL.turn = (0.2, -0.9 + spread, 0.3 + flap)
+    wingR.turn = (0.2, 0.9 - spread, -0.3 - flap)
+    if (hit > 0) {
+      spine.rx += -0.5 * hit
+      jaw.rx += 0.4 * hit
+    }
+    ${script.fallOrLegs(1)}`;
 }
 
 export function buildImp(): Model {
@@ -163,5 +219,8 @@ export function buildImp(): Model {
     if (st.dead >= 0) { deathFall(j, st.dead, 1); legs.reset(); } else legs.update(st.dt, st.phase, st.dead);
   }
 
-  return { root, kit, joints: j, animate, height: 1.1, dispose() { kit.dispose(); } };
+  const named: Record<string, Node> = { ...jointsByName(j), jaw, wingL, wingR };
+  tail.forEach((link, i) => { named[`tail${i}`] = link; });
+  const pose = foePose(impPose(j, tail.length), named, legs, ['attack']);
+  return { root, kit, joints: j, pose, animate, height: 1.1, dispose() { kit.dispose(); } };
 }

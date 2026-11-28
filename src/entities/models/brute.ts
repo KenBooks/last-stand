@@ -12,6 +12,8 @@ import { LegIK } from './ik';
 import { Sculpt, horn, limb, organic, stripRig, taperTube } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { mulberry } from '../../util';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 
 type Variant = 'brute' | 'colossus';
 const VARIANTS: Record<Variant, { skin: number; crack: number; crackI: number; horn: number; metal: number; crystal: number | null; scale: number }> = {
@@ -19,6 +21,94 @@ const VARIANTS: Record<Variant, { skin: number; crack: number; crackI: number; h
   colossus: { skin: 0x44444e, crack: 0x9a40ff, crackI: 2.2, horn: 0xcfc6b0, metal: 0x4a4a58, crystal: 0xb070ff, scale: 2.35 },
 };
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
+
+/** Its pose as pose script (`pose/script.ts`), line for line its `animate`'s (`chainL0`..., `chainR0`...; the
+ *  Colossus's ring and its `orbiter0`... where it has them). */
+function brutePose(j: Parameters<typeof script.resetPose>[0], chains: number[], orbiters: number | null): string {
+  const lines: string[] = [];
+  chains.forEach((links, s) => {
+    const side = s === 0 ? 'L' : 'R';
+    lines.push(`let arm = shoulder${side}.rx + elbow${side}.rx + spine.rx + chest.rx`);
+    for (let i = 0; i < links; i++) {
+      const first = i === 0 ? '-arm' : '0';
+      lines.push(`chain${side}${i}.rx = (${first}) + sin(t * 2.4 - ${i} * 0.6 + ${s}) * 0.1 + move * 0.2`);
+      lines.push(`chain${side}${i}.rz = sin(t * 1.9 - ${i} * 0.5 + ${s}) * 0.08`);
+    }
+  });
+  if (orbiters !== null) {
+    lines.push('orbitRing.ry = t * 0.9');
+    for (let i = 0; i < orbiters; i++) {
+      lines.push(`orbiter${i}.ry = t * 3 + ${i}`);
+      lines.push(`orbiter${i}.py = sin(t * 2 + ${i}) * 0.12`);
+    }
+    lines.push('out crystal = 2 + sin(t * 2) * 0.4');
+  }
+  return `
+    ${script.resetPose(j)}
+    ${script.idle('t * 0.7', '1 - move')}
+    ${script.walkCycle('phase', 'move', { stride: 0.45, knee: 0.8, arm: 0.35, bob: 0.1 })}
+    spine.rx += 0.3
+    neck.rx += -0.35
+    shoulderL.rz += 0.25
+    shoulderR.rz += -0.25
+    elbowL.rx += -0.35
+    elbowR.rx += -0.35
+    body.rz += sin(phase) * 0.06 * move
+    chest.size = 1 + sin(t * 1.5) * 0.015
+    jaw.rx = 0.08 + sin(t * 1.5) * 0.05
+    if (action > 0) {
+      let k = actionT
+      if (action == slam || action == attack) {
+        let h = either(actionHit, 0.55)
+        let up = ramp(k, 0, h - 0.12) * (1 - ramp(k, h - 0.1, h))
+        let down = ramp(k, h - 0.1, h) * (1 - ramp(k, h + 0.08, 1))
+        shoulderL.rx += -2.9 * up - 0.9 * down
+        shoulderR.rx += -2.9 * up - 0.9 * down
+        elbowL.rx += -0.5 * up
+        elbowR.rx += -0.5 * up
+        spine.rx += -0.35 * up + 0.7 * down
+        body.py += -0.12 * down
+        kneeL.rx += 0.5 * down
+        kneeR.rx += 0.5 * down
+        thighL.rx += -0.4 * down
+        thighR.rx += -0.4 * down
+        jaw.rx += 0.35 * up
+      } else if (action == throw) {
+        // a chunk scooped up in the right hand, drawn back over the shoulder and hurled overarm, let go on its hit
+        let h = either(actionHit, 0.55)
+        let back = ramp(k, 0, h - 0.08) * (1 - ramp(k, h - 0.08, h))
+        let outward = ramp(k, h - 0.08, h) * (1 - ramp(k, h + 0.15, 1))
+        shoulderR.rx += -2.7 * back - 1.1 * outward
+        elbowR.rx += -1.3 * back - 0.1 * outward
+        shoulderL.rx += -0.8 * back + 0.3 * outward
+        shoulderL.rz += 0.3 * back
+        spine.ry += 0.45 * back - 0.35 * outward
+        spine.rx += -0.2 * back + 0.45 * outward
+        thighL.rx += -0.3 * outward
+        kneeL.rx += 0.3 * outward
+        jaw.rx += 0.3 * outward
+      } else if (action == cast) {
+        let w = sin(k * PI)
+        shoulderR.rx += -1.6 * w
+        shoulderL.rx += -1.3 * w
+        neck.rx += -0.3 * w
+      } else if (action == roar) {
+        let w = sin(k * PI)
+        shoulderL.rz += 1.2 * w
+        shoulderR.rz += -1.2 * w
+        spine.rx += -0.5 * w
+        neck.rx += -0.4 * w
+        jaw.rx += 0.6 * w
+      }
+    }
+    if (hit > 0) {
+      spine.rx += -0.15 * hit
+    }
+    ${script.fallOrLegs(1)}
+    // the molten heart beats; the chains hang down from the swinging arms
+    out heat = 3.2 + max(0, sin(t * 2.6)) ** 4 * 3
+    ${lines.join('\n')}`;
+}
 
 export function buildBrute(variant: Variant = 'brute'): Model {
   const C = VARIANTS[variant];
@@ -217,5 +307,12 @@ export function buildBrute(variant: Variant = 'brute'): Model {
     }
   }
 
-  return { root, kit, joints: j, animate, height: 2.6, dispose() { kit.dispose(); } };
+  const named: Record<string, Node> = { ...jointsByName(j), jaw };
+  chains.forEach((list, s) => list.forEach((link, i) => { named[`chain${s === 0 ? 'L' : 'R'}${i}`] = link; }));
+  if (orbitRing) named.orbitRing = orbitRing;
+  orbiters.forEach((orbiter, i) => { named[`orbiter${i}`] = orbiter; });
+  const ringed = orbitRing ? orbiters.length : null;
+  const actions = ['attack', 'slam', 'throw', 'cast', 'roar'];
+  const pose = foePose(brutePose(j, chains.map((list) => list.length), ringed), named, legs, actions);
+  return { root, kit, joints: j, pose, animate, height: 2.6, dispose() { kit.dispose(); } };
 }

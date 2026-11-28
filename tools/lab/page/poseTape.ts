@@ -1,17 +1,24 @@
-// tools/lab `posetape`: every foe's pose written down as a wave comes at the hero (each call to a foe model's
-// `animate`: what it was given, and every node it may move before and after), for Bulwark's port of the poses
-// (`src/motion/poses/`) to replay with no browser (`cargo run --profile harness --bin poses -- <tape>`): there the
-// port is held to the page's nodes call for call, and timed natively. The first stage of the crowd in the engine
-// (Bulwark's docs/crowd.md: posing in script and writing every joint was 24 of 40 ms at ten times wave 36's foes).
+// tools/lab `posetape`: every foe's pose written down as a wave comes at the hero, from each foe's first frame (each
+// call to a foe model's `animate`: its pose program's inputs, its root's matrix, whether its legs' IK is on; each call
+// its walk makes to its legs' `setOff`), with every node it may move before and after for its first call and the last
+// frames, and each body's pose program (`models/pose/`), for Bulwark's pose programs (`motion::program`) to replay
+// with no browser (`cargo run --profile harness --bin poses -- <tape>`): there each body's program is run frame after
+// frame on its own rig and legs, as the engine's crowd runs it, and held to the hand-written pose's nodes where the
+// tape has them. The first stage of the crowd in the engine (Bulwark's docs/crowd.md: posing in script and writing
+// every joint was 24 of 40 ms at ten times wave 36's foes).
 import { G } from '../../../src/state';
 import { Mesh, type Node } from '../../../src/engine/api/index.ts';
 import type { AnimState, Model } from '../../../src/types';
-import type { Enemy } from '../../../src/entities/enemy';
+import { Enemy } from '../../../src/entities/enemy';
+import { LegIK } from '../../../src/entities/models/ik';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { Lab, Report } from './lab';
 import { waveCome } from './perfWave';
 import { heroUnhurt } from './crowdTimes';
+import { shapeOf, writeGround } from './legTape';
 import { TapeWriter, base64Of } from './tapeWriter';
+import { POSE_INPUTS, writePoseInputs } from '../../../src/entities/models/pose/inputs';
+import { OP, OP_NUMBERS } from '../../../src/entities/models/pose/ops';
 
 /** What `lab posetape` takes. */
 export interface PoseTapeOptions {
@@ -19,9 +26,9 @@ export interface PoseTapeOptions {
   biome: BiomeId;
   /** the wave that comes (36 by default) */
   wave?: number;
-  /** frames written down once it has come */
+  /** frames written down whole once it has come */
   frames?: number;
-  /** the canary: one call's nodes given back moved, which the replay must find unlike the port's */
+  /** the canary: every whole call's nodes given back moved, which the replay must find unlike the port's */
   canary?: boolean;
 }
 
@@ -31,11 +38,14 @@ export interface PoseTapeReport extends Report {
 }
 
 /** the tape's first eight bytes (its format's name and version) */
-const MAGIC = 'POSES1\0\0';
+const MAGIC = 'POSES3\0\0';
 const WAVE = 36;
 const FRAMES = 120;
-/** how far the canary moves each call's first node's place's x */
+/** how far the canary moves each whole call's second node's place's x (the first, the root, is the game's) */
 const CANARY_MOVE = 0.01;
+/** the events on the tape, as the replay numbers them */
+const POSE = 0;
+const SET_OFF = 1;
 
 /** the rig's joints by name, in the order the port's `Named` takes them */
 const NAMED = [
@@ -46,7 +56,8 @@ const NAMED = [
 const ORDERS = ['XYZ', 'YXZ', 'ZXY', 'ZYX', 'YZX', 'XZY'];
 
 /** One body's rig as the replay builds it: its kind, its nodes depth first with their parents, its named joints and
- *  parts by their index among them, its shoulders' rest. */
+ *  parts by their index among them, its shoulders' rest, its thigh's and shin's lengths and its legs, if it has
+ *  them. */
 interface Rig {
   kind: string;
   nodes: Node[];
@@ -54,24 +65,46 @@ interface Rig {
   named: number[];
   parts: [string, number[]][];
   shoulderRests: number[];
+  thigh: number;
+  shin: number;
+  legs: LegIK | null;
+  /** its pose program, its joints by their index here, or none */
+  program: Float64Array | null;
 }
 
-/** One call as made: its body, what it was given, its nodes before and after. */
-interface Call {
+/** One pose as made: its body, what it was given, its root's matrix, whether its legs were on, and its nodes before
+ *  and after where it's written whole. */
+interface PoseCall {
+  event: typeof POSE;
   rig: number;
   given: AnimState;
-  before: number[];
-  after: number[];
+  inputs: number[];
+  rootWorld: number[];
+  legsOn: boolean;
+  before: number[] | null;
+  after: number[] | null;
 }
+
+/** One `setOff` its walk made of its legs: the phase given and the phase given back. */
+interface SetOffCall {
+  event: typeof SET_OFF;
+  rig: number;
+  phase: number;
+  result: number;
+  rootWorld: number[];
+}
+
+type Call = PoseCall | SetOffCall;
 
 /** A body's part's nodes, one or a list. */
 function nodesOfPart(part: Node | readonly Node[]): readonly Node[] {
   return Array.isArray(part) ? part : [part as Node];
 }
 
-/** Every node a pose may move: the model's own under its root, its meshes left out but those its parts name. */
+/** Every node a pose may move: the model's own under its root, its meshes left out but those its parts or its
+ *  program name. */
 function poseNodes(model: Model): { nodes: Node[]; parents: number[] } {
-  const named = new Set<Node>();
+  const named = new Set<Node>(model.pose?.nodes ?? []);
   for (const part of Object.values(model.poseParts ?? {})) for (const node of nodesOfPart(part)) named.add(node);
   const nodes: Node[] = [];
   const parents: number[] = [];
@@ -87,6 +120,24 @@ function poseNodes(model: Model): { nodes: Node[]; parents: number[] } {
   };
   walk(model.root, -1);
   return { nodes, parents };
+}
+
+/** A body's pose program with its joints numbered by `nodes`' order (the program's own are its pose's). */
+function programOn(model: Model, nodes: Node[]): Float64Array | null {
+  const pose = model.pose;
+  if (!pose) return null;
+  const numbers = Float64Array.from(pose.compiled.numbers);
+  for (let at = 0; at < numbers.length; at += OP_NUMBERS) {
+    if (numbers[at] !== OP.get && numbers[at] !== OP.set) continue;
+    numbers[at + 1] = nodes.indexOf(pose.nodes[numbers[at + 1]] as Node);
+  }
+  return numbers;
+}
+
+/** The root's matrix in the world as the leg IK reads it: made fresh first. */
+function freshRootWorld(root: Node): number[] {
+  root.updateWorldMatrix(true, false);
+  return [...root.matrixWorld.elements];
 }
 
 /** A body's rig, as the replay builds it. */
@@ -106,7 +157,12 @@ function rigOf(foe: Enemy): Rig {
     const rest = joints?.[name]?.userData.rest as { x: number; y: number; z: number } | undefined;
     shoulderRests.push(rest ? 1 : 0, rest?.x ?? 0, rest?.y ?? 0, rest?.z ?? 0);
   }
-  return { kind: foe.type, nodes, parents, named, parts, shoulderRests };
+  const proportions = model.joints?.P;
+  const legs = (model.joints?.root.userData.legs as LegIK | undefined) ?? null;
+  return {
+    kind: foe.type, nodes, parents, named, parts, shoulderRests,
+    thigh: proportions?.thighL ?? 0, shin: proportions?.shinL ?? 0, legs, program: programOn(model, nodes),
+  };
 }
 
 /** A rig's nodes as the replay reads them: each one's place, angles, their order, quaternion and size. */
@@ -119,38 +175,64 @@ function stateOf(rig: Rig): number[] {
   return out;
 }
 
-/** Records every foe's pose into `calls`: each foe's model wrapped the first frame it's seen. */
+/** Records every foe's pose from its first: each foe's model wrapped as its body is first posed. */
 class Recorder {
   readonly rigs: Rig[] = [];
   readonly calls: Call[] = [];
-  private readonly wrapped = new WeakSet<Model>();
+  /** whether the frames now are written whole */
+  whole = false;
+  private readonly rigOfModel = new WeakMap<Model, number>();
+  private readonly rigOfLegs = new WeakMap<LegIK, number>();
   private readonly undo: (() => void)[] = [];
-  on = false;
 
-  /** Every foe standing that isn't wrapped yet, wrapped. */
-  wrapNew(): void {
-    for (const foe of G.enemies) {
-      if (this.wrapped.has(foe.model) || !foe.model.joints) continue;
-      this.wrap(foe);
-    }
+  /** `Enemy.animate` and `LegIK.setOff` wrapped: each foe's model wrapped at its first pose. */
+  install(): void {
+    const recorder = this;
+    const animate = Enemy.prototype.animate;
+    Enemy.prototype.animate = function (this: Enemy, ...args: Parameters<Enemy['animate']>): void {
+      if (this.model.joints && !recorder.rigOfModel.has(this.model)) recorder.wrap(this);
+      animate.apply(this, args);
+    };
+    this.undo.push(() => {
+      Enemy.prototype.animate = animate;
+    });
+    const setOff = LegIK.prototype.setOff;
+    LegIK.prototype.setOff = function (this: LegIK, phase: number): number {
+      const result = setOff.call(this, phase);
+      const rig = recorder.rigOfLegs.get(this);
+      if (rig === undefined) return result;
+      const rootWorld = freshRootWorld(recorder.rigs[rig].nodes[0]);
+      recorder.calls.push({ event: SET_OFF, rig, phase, result, rootWorld });
+      return result;
+    };
+    this.undo.push(() => {
+      LegIK.prototype.setOff = setOff;
+    });
   }
 
   private wrap(foe: Enemy): void {
     const model = foe.model;
-    this.wrapped.add(model);
     const rig = this.rigs.length;
-    this.rigs.push(rigOf(foe));
+    const made = rigOf(foe);
+    this.rigs.push(made);
+    this.rigOfModel.set(model, rig);
+    if (made.legs) this.rigOfLegs.set(made.legs, rig);
     const animate = model.animate;
     const recorder = this;
+    let first = true;
     model.animate = function (given: AnimState): void {
-      if (!recorder.on) {
-        animate.call(model, given);
-        return;
-      }
-      const before = stateOf(recorder.rigs[rig]);
+      const whole = recorder.whole || first;
+      first = false;
+      const before = whole ? stateOf(made) : null;
+      const rootWorld = freshRootWorld(made.nodes[0]);
+      const legsOn = made.legs?.active ?? false;
       animate.call(model, given);
-      const after = stateOf(recorder.rigs[rig]);
-      recorder.calls.push({ rig, given: { ...given, action: given.action ? { ...given.action } : null }, before, after });
+      const after = whole ? stateOf(made) : null;
+      const kept = { ...given, action: given.action ? { ...given.action } : null };
+      const row = new Float64Array(POSE_INPUTS.length);
+      writePoseInputs(given, row);
+      const inputs = [...row];
+      recorder.calls.push({ event: POSE, rig, given: kept, inputs, rootWorld, legsOn, before, after });
     };
     this.undo.push(() => {
       model.animate = animate;
@@ -167,7 +249,7 @@ class Recorder {
 function actionNames(calls: Call[]): string[] {
   const names: string[] = [];
   for (const call of calls) {
-    const name = call.given.action?.name;
+    const name = call.event === POSE ? call.given.action?.name : undefined;
     if (name && !names.includes(name)) names.push(name);
   }
   return names;
@@ -179,69 +261,96 @@ function writeText(writer: TapeWriter, text: string): void {
   writer.text(text);
 }
 
+/** A rig as the tape lays it (see `tapeOf`). */
+function writeRig(writer: TapeWriter, rig: Rig): void {
+  writeText(writer, rig.kind);
+  writer.u32(rig.nodes.length);
+  for (const parent of rig.parents) writer.i32(parent);
+  for (const index of rig.named) writer.i32(index);
+  writer.u32(rig.parts.length);
+  for (const [name, indices] of rig.parts) {
+    writeText(writer, name);
+    writer.u32(indices.length);
+    for (const index of indices) writer.u32(index);
+  }
+  writer.f64s(rig.shoulderRests);
+  writer.f64(rig.thigh);
+  writer.f64(rig.shin);
+  const shape = rig.legs ? shapeOf(rig.legs) : null;
+  writer.u32(rig.legs ? 1 : 0);
+  writer.u32(shape ? 1 : 0);
+  if (shape) writer.f64s(shape);
+  writer.u32(rig.program ? rig.program.length : 0);
+  if (rig.program) writer.f64s([...rig.program]);
+}
+
+/** A pose as the tape lays it (see `tapeOf`). */
+function writePose(writer: TapeWriter, call: PoseCall): void {
+  writer.f64s(call.inputs);
+  writer.f64s(call.rootWorld);
+  writer.u32(call.legsOn ? 1 : 0);
+  writer.u32(call.before && call.after ? 1 : 0);
+  if (call.before && call.after) {
+    writer.f64s(call.before);
+    writer.f64s(call.after);
+  }
+}
+
 /**
- * The tape: `MAGIC`; the action names (their count, each a text: a u32 length and its bytes); the rigs (each: its
- * kind (a text), its nodes' count, each node's parent as i32, its named joints (i32, -1 none), its parts (their
- * count, each its name and its nodes' count and indices, u32), its shoulders' rests (for each, 1 or 0 and x, y, z,
- * f64)); then the calls (each: its rig (u32); t, dt, phase, move, hit, dead (f64); its action's name's index + 1
- * (u32, 0 none), its share through and the share its blow lands at (f64); its nodes before and after, 14 f64 each).
+ * The tape: `MAGIC`; the floor (legTape.ts' `writeGround`); the inputs a pose reads (their count, u32); the rigs
+ * (each: its kind (a text: a u32 length and its bytes), its nodes' count, each node's parent as i32, its named joints
+ * (i32, -1 none), its parts (their count, each its name and its nodes' count and indices, u32), its shoulders' rests
+ * (for each, 1 or 0 and x, y, z, f64), its thigh and shin (f64), 1 if it has legs (u32), 1 and its feet's shapes (6
+ * f64) or 0, and its program's numbers' count (u32, 0 none) and its numbers (f64)); then the events in the order made
+ * (each: its rig and its kind (u32); a pose: its inputs (f64), its root's matrix (16 f64), whether its legs were on
+ * (u32), and 1 and its nodes before and after (14 f64 each) or 0; a `setOff`: the phase given and the phase given back,
+ * and its root's matrix (f64)).
  */
 function tapeOf(recorder: Recorder): Uint8Array {
   const writer = new TapeWriter();
   writer.text(MAGIC);
-  const names = actionNames(recorder.calls);
-  writer.u32(names.length);
-  for (const name of names) writeText(writer, name);
+  writeGround(writer);
+  writer.u32(POSE_INPUTS.length);
   writer.u32(recorder.rigs.length);
-  for (const rig of recorder.rigs) {
-    writeText(writer, rig.kind);
-    writer.u32(rig.nodes.length);
-    for (const parent of rig.parents) writer.i32(parent);
-    for (const index of rig.named) writer.i32(index);
-    writer.u32(rig.parts.length);
-    for (const [name, indices] of rig.parts) {
-      writeText(writer, name);
-      writer.u32(indices.length);
-      for (const index of indices) writer.u32(index);
-    }
-    writer.f64s(rig.shoulderRests);
-  }
+  for (const rig of recorder.rigs) writeRig(writer, rig);
   writer.u32(recorder.calls.length);
   for (const call of recorder.calls) {
-    const given = call.given;
     writer.u32(call.rig);
-    writer.f64s([given.t, given.dt, given.phase, given.move, given.hit, given.dead]);
-    const action = given.action;
-    writer.u32(action ? names.indexOf(action.name) + 1 : 0);
-    writer.f64s([action?.t ?? 0, action?.hit ?? 0]);
-    writer.f64s(call.before);
-    writer.f64s(call.after);
+    writer.u32(call.event);
+    if (call.event === POSE) writePose(writer, call);
+    else writer.f64s([call.phase, call.result, ...call.rootWorld]);
   }
   return writer.done();
 }
 
-/** The calls counted by kind, in a line. */
+/** The poses counted by kind, in a line. */
 function summaryOf(recorder: Recorder): string {
   const counts = new Map<string, number>();
+  let whole = 0;
   for (const call of recorder.calls) {
+    if (call.event !== POSE) continue;
     const kind = recorder.rigs[call.rig].kind;
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    if (call.after) whole++;
   }
   const kinds = [...counts].map(([kind, count]) => `${kind} ${count}`).join(', ');
-  const nodes = recorder.rigs.map((rig) => rig.nodes.length);
-  const most = Math.max(0, ...nodes);
+  const poses = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  const setOffs = recorder.calls.length - poses;
+  const most = Math.max(0, ...recorder.rigs.map((rig) => rig.nodes.length));
+  const programs = recorder.rigs.filter((rig) => rig.program).length;
   const actions = actionNames(recorder.calls).join(', ') || 'none';
-  return `${recorder.calls.length} calls on ${recorder.rigs.length} bodies (${kinds}), up to ${most} nodes a body; `
-    + `actions: ${actions}`;
+  return `${poses} poses on ${recorder.rigs.length} bodies (${kinds}), ${whole} written whole, `
+    + `${setOffs} setOffs; up to ${most} nodes a body, ${programs} with a pose program; actions: ${actions}`;
 }
 
-/** Every call's first node's place's x moved a little, as a port that went wrong would: each kind ported must
- *  find its calls unlike the page's. */
+/** Every whole pose's second node's place's x moved a little, as a program that went wrong would: each kind with
+ *  a program must find its poses unlike the page's. */
 function plantCanary(recorder: Recorder): void {
-  for (const call of recorder.calls) call.after[0] += CANARY_MOVE;
+  for (const call of recorder.calls) if (call.event === POSE && call.after) call.after[14] += CANARY_MOVE;
 }
 
-/** `lab posetape`: a wave comes at the hero and every foe's pose is written down for `frames` frames. */
+/** `lab posetape`: a wave comes at the hero, every foe's pose written down from its first frame, and whole for
+ *  `frames` frames once the wave has come. */
 export async function poseTape(lab: Lab, options: PoseTapeOptions): Promise<PoseTapeReport> {
   const recorder = new Recorder();
   const frames = options.frames ?? FRAMES;
@@ -250,15 +359,12 @@ export async function poseTape(lab: Lab, options: PoseTapeOptions): Promise<Pose
   try {
     if (G.arena.biome !== options.biome) G.arena.setBiome(options.biome);
     await lab.setup({ at: [0, 0], facing: 0 });
+    recorder.install();
     await waveCome(lab, options.wave ?? WAVE);
-    recorder.wrapNew();
-    recorder.on = true;
-    await lab.step(frames, () => {
-      recorder.wrapNew();
-      return {};
-    });
+    recorder.whole = true;
+    await lab.step(frames, () => ({}));
   } finally {
-    recorder.on = false;
+    recorder.whole = false;
     recorder.uninstall();
     hurtBack();
   }
@@ -266,4 +372,3 @@ export async function poseTape(lab: Lab, options: PoseTapeOptions): Promise<Pose
   if (options.canary) plantCanary(recorder);
   return { text: summaryOf(recorder), problems: [], tape: base64Of(tapeOf(recorder)) };
 }
-

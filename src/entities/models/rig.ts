@@ -134,7 +134,7 @@ export interface WalkOpts { stride?: number; knee?: number; arm?: number; /** th
   /** how much of a walk's bend of the elbow as the arm comes forward each arm keeps (1; a staff carried steady, less),
    *  the right's and the left's */
   elbowSwing?: number; elbowSwingL?: number }
-const IK_ON = typeof location === 'undefined' || !/[?&]ik=0/.test(location.search);
+export const IK_ON = typeof location === 'undefined' || !/[?&]ik=0/.test(location.search);
 /** What the walk cycle reads from a model's leg IK (`LegIK` in ik.ts): where the feet are in their strides and how
  *  far each thigh points forward. */
 interface WalkingLegs {
@@ -151,13 +151,13 @@ const armSwing = (forward: number, stride: number): number => Math.max(-1, Math.
  *  and less as it goes back past the hip; and the thighs' swing apart at a run that swings it all the way (rad: by a
  *  walk's, the arms stood at their ends a quarter of the stride). Hanging nearly straight and swinging a walk's, a hero
  *  running at 6 m/s read as stiff-armed. */
-const RUN_ARM = 0.62, RUN_ARM_BACK = 0.14, RUN_ELBOW = 1.5, RUN_ELBOW_SWING = 0.3, RUN_THIGHS = 0.68;
+export const RUN_ARM = 0.62, RUN_ARM_BACK = 0.14, RUN_ELBOW = 1.5, RUN_ELBOW_SWING = 0.3, RUN_THIGHS = 0.68;
 /** A loose arm whips: its forearm follows the upper arm this late (rad of the cycle), and a pumping arm's relaxed hand
  *  later still, flopping on its wrist this share of the forearm's swing (bent in step with the shoulder and the hand
  *  held still on the wrist, the arms pumped as a machine's) */
-const RUN_FOREARM_LAG = 0.35, RUN_HAND_LAG = 0.8, RUN_HAND_LOOSE = 0.35;
+export const RUN_FOREARM_LAG = 0.35, RUN_HAND_LAG = 0.8, RUN_HAND_LOOSE = 0.35;
 /** a run's rise and fall a step, a share of the model's `bob` */
-const RUN_BOB = 0.75;
+export const RUN_BOB = 0.75;
 /**
  * The trunk with the legs, as a person's moves (Perry 1992 and Whittle 2007 for a walk, Novacheck 1998 and Schache et
  * al. 2002 for a run; the lab's `form` and `gait` read each against the feet, `page/trunkSwing.ts`): the pelvis turns
@@ -168,7 +168,7 @@ const RUN_BOB = 0.75;
  * way for a year: the pelvis turned with the hip of the leg behind ahead and the shoulders with it, and it tipped up
  * on the side in the air, with the feet half a cycle off the walk cycle's own legs and put back (#571).
  */
-const TRUNK = tunable('trunk', {
+export const TRUNK = tunable('trunk', {
   pelvisWalk: 0.07, pelvisRun: 0.09,
   shouldersWalk: 0.05, shouldersRun: 0.12,
   drop: 0.06, dropHeld: 0.8,

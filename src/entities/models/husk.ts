@@ -10,8 +10,57 @@ import { LegIK } from './ik';
 import { Sculpt, bend, limb, organic, rag, stripRig, taperTube } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { mulberry } from '../../util';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
+
+/** Its pose as pose script (`pose/script.ts`), line for line its `animate`'s (`chain0`..., `strip0`...). */
+function huskPose(j: Parameters<typeof script.resetPose>[0], chain: number, strips: { ph: number; amp: number }[]):
+string {
+  const lines: string[] = [];
+  for (let i = 0; i < chain; i++) {
+    lines.push(`chain${i}.rx = (${i === 0 ? '-arm' : '0'}) + sin(t * 3.1 - ${i} * 0.6) * 0.12 + move * 0.15`);
+    lines.push(`chain${i}.rz = sin(t * 2.3 - ${i} * 0.5) * 0.1`);
+  }
+  strips.forEach((strip, i) => {
+    const { ph, amp } = { ph: script.num(strip.ph), amp: script.num(strip.amp) };
+    lines.push(`strip${i}.rx = sin(t * 2.2 + ${ph}) * ${amp} * 0.5 + move * ${amp}`);
+  });
+  return `
+    ${script.resetPose(j)}
+    ${script.idle('t * 0.8', '1 - move')}
+    ${script.walkCycle('phase', 'move', { stride: 0.42, knee: 0.8, arm: 0.2, bob: 0.08 })}
+    // hunched, arms reaching forward, the head lolling
+    spine.rx += 0.35
+    chest.rx += 0.15
+    neck.rx += -0.35
+    head.rx += -0.1
+    shoulderL.rx += -0.7 + sin(t * 2.3) * 0.12
+    shoulderR.rx += -0.6 + sin(t * 2.1 + 1) * 0.12
+    elbowL.rx += -0.3
+    elbowR.rx += -0.35
+    head.rz += sin(t * 1.3) * 0.15
+    jaw.rx = 0.18 + sin(t * 5) * 0.1 + max(0, sin(t * 0.9)) * 0.15
+    if (action == attack) {
+      let k = actionT
+      let h = either(actionHit, 0.5)
+      let up = ramp(k, 0, h - 0.16) * (1 - ramp(k, h - 0.14, h))
+      let swing = ramp(k, h - 0.14, h) * (1 - ramp(k, h + 0.05, 1))
+      shoulderL.rx += -1.9 * up + 0.4 * swing
+      shoulderR.rx += -1.7 * up + 0.4 * swing
+      spine.rx += -0.25 * up + 0.45 * swing
+      jaw.rx += 0.5 * pulse(k, 0.4, 0.8)
+    }
+    if (hit > 0) {
+      spine.rx += -0.4 * hit
+    }
+    ${script.fallOrLegs(1)}
+    let arm = shoulderL.rx + elbowL.rx + spine.rx + chest.rx
+    ${lines.join('\n')}
+    out crystal = 1.3 + sin(t * 2.4) * 0.35
+    out core = 3 + sin(t * 2.4) * 1`;
+}
 
 export function buildHusk(): Model {
   const kit = createKit(0x7dffd0);
@@ -168,5 +217,9 @@ export function buildHusk(): Model {
     core.emissiveIntensity = 3 + Math.sin(t * 2.4) * 1;
   }
 
-  return { root, kit, joints: j, animate, height: 1.9, dispose() { kit.dispose(); } };
+  const named: Record<string, Node> = { ...jointsByName(j), jaw };
+  chain.forEach((link, i) => { named[`chain${i}`] = link; });
+  strips.forEach((strip, i) => { named[`strip${i}`] = strip.j; });
+  const pose = foePose(huskPose(j, chain.length, strips), named, legs, ['attack']);
+  return { root, kit, joints: j, pose, animate, height: 1.9, dispose() { kit.dispose(); } };
 }

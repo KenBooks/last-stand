@@ -235,8 +235,24 @@ class Recorder {
   }
 }
 
+/** The floor as the leg IK reads it: its levels and edges (f64), then 1 and its relief's half, cell (f64), n, dais
+ *  (u32) and heights (f32), or 0 (Bulwark's `read_ground`). */
+export function writeGround(writer: TapeWriter): void {
+  writer.f64s(GROUND_LEVELS);
+  writer.f64s(GROUND_EDGES);
+  const relief = reliefNow();
+  writer.u32(relief ? 1 : 0);
+  if (relief) {
+    writer.f64(relief.half);
+    writer.f64(relief.cell);
+    writer.u32(relief.n);
+    writer.u32(relief.dais === false ? 0 : 1);
+    writer.f32s(relief.heights);
+  }
+}
+
 /** A foot's shape as the leg IK read it at its first update (its private side), or none yet. */
-function shapeOf(legs: LegIK): number[] | null {
+export function shapeOf(legs: LegIK): number[] | null {
   const inside = legs as unknown as {
     shape: { sole: number; toe: number; heel: number }[] | null;
     rust: unknown;
@@ -257,17 +273,7 @@ function shapeOf(legs: LegIK): number[] | null {
 function tapeOf(recorder: Recorder): Uint8Array {
   const writer = new TapeWriter();
   writer.text(MAGIC);
-  writer.f64s(GROUND_LEVELS);
-  writer.f64s(GROUND_EDGES);
-  const relief = reliefNow();
-  writer.u32(relief ? 1 : 0);
-  if (relief) {
-    writer.f64(relief.half);
-    writer.f64(relief.cell);
-    writer.u32(relief.n);
-    writer.u32(relief.dais === false ? 0 : 1);
-    writer.f32s(relief.heights);
-  }
+  writeGround(writer);
   writer.u32(recorder.rigs.length);
   for (const rig of recorder.rigs) {
     writer.u32(rig.nodes.length);

@@ -9,8 +9,62 @@ import { buildHumanoid, joint, resetPose, idle, ramp } from './rig';
 import { Sculpt, bend, horn, lathe, limb, organic, rag, stripRig, taperTube, tatteredSkirt } from './shapes';
 import type { AnimState, Model } from '../../types';
 import { particles, col } from '../../fx/particles';
+import { foePose, jointsByName } from './pose';
+import * as script from './pose/humanoid';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
+
+/** Her pose as pose script (`pose/script.ts`), line for line her `animate`'s (`ribbon0`... her ribbons). */
+function witchPose(j: Parameters<typeof script.resetPose>[0], ribbons: number): string {
+  const ribbonLines: string[] = [];
+  for (let i = 0; i < ribbons; i++) {
+    ribbonLines.push(`ribbon${i}.rx = 0.25 + move * 0.6 + sin(t * 2.6 + ${i} * 1.3) * 0.15`);
+    ribbonLines.push(`ribbon${i}.rz = sin(t * 1.9 + ${i}) * 0.12`);
+  }
+  return `
+    ${script.resetPose(j)}
+    ${script.idle('t', '1')}
+    body.py = 0.25 + sin(t * 2.2) * 0.08
+    body.rx = move * 0.3
+    skirt.rx = -move * 0.35 + sin(t * 3) * 0.04
+    skirt.rz = sin(t * 2.5) * 0.05
+    ${ribbonLines.join('\n')}
+    neck.rx += -0.1
+    head.rz = sin(t * 0.8) * 0.08
+    // hands cradle the orb
+    shoulderL.rx += -0.9
+    shoulderR.rx += -0.9
+    shoulderL.rz += -0.35
+    shoulderR.rz += 0.35
+    elbowL.rx += -0.8
+    elbowR.rx += -0.8
+    let glow = 1
+    if (action == attack) {
+      let h = either(actionHit, 0.5)
+      let w = ramp(actionT, 0, h) * (1 - ramp(actionT, h, min(1, h + 0.3)))
+      shoulderL.rx += -0.8 * w
+      shoulderR.rx += -0.8 * w
+      elbowL.rx += 0.6 * w
+      elbowR.rx += 0.6 * w
+      spine.rx += -0.2 * w
+      orb.pz = 0.38 + w * 0.25
+      let glow = 1 + w * 1.5
+    } else {
+      orb.pz = 0.38
+    }
+    orbCore.size = glow * 0.8 + sin(t * 8) * 0.05
+    out orb = 2 * glow
+    ringA.turn = (t * 1.3, t * 0.7, 0)
+    ringB.turn = (-t * 0.6, 0, t * 1.1)
+    out hem = 1.6 + sin(t * 2) * 0.4
+    if (hit > 0) {
+      spine.rx += -0.4 * hit
+    }
+    if (dead >= 0) {
+      body.py *= 1 - dead
+      body.rx = dead * 0.8
+    }`;
+}
 
 export function buildWitch(): Model {
   const kit = createKit(0xd070ff);
@@ -150,5 +204,8 @@ export function buildWitch(): Model {
   }
 
   const poseParts = { skirt, ribbons, orb: orbJ, ringA, ringB, orbCore };
-  return { root, kit, joints: j, poseParts, animate, tip: orbJ, height: 2.1, dispose() { kit.dispose(); } };
+  const named: Record<string, Node> = { ...jointsByName(j), skirt, orb: orbJ, ringA, ringB, orbCore };
+  ribbons.forEach((ribbon, i) => { named[`ribbon${i}`] = ribbon; });
+  const pose = foePose(witchPose(j, ribbons.length), named, null, ['attack']);
+  return { root, kit, joints: j, poseParts, pose, animate, tip: orbJ, height: 2.1, dispose() { kit.dispose(); } };
 }
