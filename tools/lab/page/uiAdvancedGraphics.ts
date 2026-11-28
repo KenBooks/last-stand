@@ -5,11 +5,12 @@ import { advancedSetting, qualityLevel, qualitySetting } from '../../../src/core
 import { bloomDrawn } from '../../../src/core/renderer';
 import { burst, particles } from '../../../src/fx/particles';
 import { isTouch } from '../../../src/ui/touch';
-import type { Lab } from './lab';
+import type { Lab, Pictured } from './lab';
 import { openPause } from './uiPause';
 import type { Found } from './uiKit';
 
 const COOKIE = 'last-stand-advanced';
+const SHAKE_COOKIE = 'last-stand-screen-shake';
 const CHOICES = {
   bloomShare: 0,
   grassSpread: 2,
@@ -65,6 +66,69 @@ function selectionOk(key: Key, value: string): boolean {
   return selected.length === 1 && selected[0].dataset.v === value;
 }
 
+/** Read the pressed Screen shake button (`on`/`off`), one exactly. */
+function shakeSelection(): string | null {
+  const selected = document.querySelectorAll<HTMLButtonElement>(`#opt-shake .active`);
+  return selected.length === 1 ? selected[0].dataset.g ?? null : null;
+}
+
+/** Screen shake's control pressed to `on`, false where this tree has no such control (the A/B's other side). */
+export async function setShakeShown(lab: Lab, on: boolean): Promise<boolean> {
+  const button = document.querySelector<HTMLElement>(`#opt-shake button[data-g="${on ? 'on' : 'off'}"]`);
+  if (!button) return false;
+  await press(lab, button);
+  return true;
+}
+
+/** Screen shake's Off and On pressed through its control: the lit button, the kept cookie, the setting and what
+ *  `addShake` does to the camera's shake meanwhile. Skipped where this tree has no such control. */
+async function checkShake(lab: Lab, lines: string[], problems: string[]): Promise<void> {
+  if (!document.querySelector('#opt-shake')) {
+    lines.push('  shake: not in this tree');
+    return;
+  }
+  const setting = await import('../../../src/core/screenShake').catch(() => null);
+  const renderer = await import('../../../src/core/renderer') as { shakeNow?: () => number; addShake: (amount: number) => void };
+  if (!setting || !renderer.shakeNow || !setting.screenShakeOn) {
+    lines.push('  shake: its control without its setting');
+    problems.push('shake: its control without its setting');
+    return;
+  }
+  const previousOn = setting.screenShakeOn();
+  const previousCookie = readCookie(SHAKE_COOKIE);
+  try {
+    await setShakeShown(lab, false);
+    if (shakeSelection() !== 'off') problems.push('shake Off did not show as selected');
+    if (readCookie(SHAKE_COOKIE) !== 'off') problems.push('shake Off did not save to its cookie');
+    if (setting.screenShakeOn()) problems.push('shake Off left the setting on');
+    const held = renderer.shakeNow();
+    renderer.addShake(0.5);
+    lines.push(`  shake off: an addShake held the camera's shake at ${held}`);
+    if (renderer.shakeNow() !== held) problems.push('shake Off still shook the camera');
+    await setShakeShown(lab, true);
+    if (shakeSelection() !== 'on') problems.push('shake On did not show as selected');
+    if (readCookie(SHAKE_COOKIE) !== 'on') problems.push('shake On did not save to its cookie');
+    if (!setting.screenShakeOn()) problems.push('shake On left the setting off');
+    const before = renderer.shakeNow();
+    renderer.addShake(0.5);
+    const after = renderer.shakeNow();
+    lines.push(`  shake on: an addShake moved the camera's shake from ${before} to ${after}`);
+    if (after !== Math.min(1.2, before + 0.5)) problems.push('shake On shook the camera by the wrong amount');
+  } finally {
+    await setShakeShown(lab, previousOn);
+    if (previousCookie === null) removeCookie(SHAKE_COOKIE);
+    else writeCookie(SHAKE_COOKIE, previousCookie);
+  }
+}
+
+/** Screen shake's Off pictured over the open Advanced graphics, left On as it was. */
+export async function pictureShakeOff(lab: Lab): Promise<Pictured[]> {
+  if (!(await setShakeShown(lab, false))) return [];
+  const shot = await lab.screen('shake off', ['Screen shake Off: blows and skills no longer shake the camera']);
+  await setShakeShown(lab, true);
+  removeCookie(SHAKE_COOKIE);
+  return [shot];
+}
 /** Read the outputs affected by Bloom, Lamp shadows and Particles on the live game. */
 function outputs(lab: Lab): string {
   const previous = particles.glow.count;
@@ -123,6 +187,7 @@ export async function checkAdvancedGraphics(lab: Lab, canary: boolean): Promise<
       if (key in cleared) problems.push(`${key} remained in the cookie after Auto`);
     }
     checkOutputs('Medium restored by Auto', 'bloom on, lamp shadows on, 8/8 particles');
+    await checkShake(lab, lines, problems);
     lines.push(`  ${KEYS.length} controls checked for selected buttons and typed cookie values`);
   } finally {
     // Use the original controls to restore their labels as well as the runtime settings.

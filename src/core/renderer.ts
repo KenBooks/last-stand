@@ -641,6 +641,8 @@ export function addShake(amount: number): void {
   if (!screenShakeOn()) return;
   rig.shake = Math.min(1.2, rig.shake + amount);
 }
+/** The camera's shake now (a harness reads it: `lab ui --states pauseAdvancedGraphics`). */
+export const shakeNow = (): number => rig.shake;
 /** Widen the close views' field of view by `deg` while called each frame (a rush's speed): it eases in
  *  and back out. */
 export function kickFov(deg: number): void { rig.kickTo = Math.max(rig.kickTo, deg); }
