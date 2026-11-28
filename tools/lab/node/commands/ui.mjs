@@ -57,6 +57,8 @@ export default {
       choices: UI_STATES,
       help: 'the states (every one by default): lobby, tooltip, glow (the stash\'s items lit for a hovered item\'s '
         + 'slot, pictured at set moments of its loops, each of which must animate only what the compositor moves), '
+        + 'loading (the loading screen put back over the lobby: its GitHub link within the window, over no other '
+        + 'control; help and pause check theirs too), '
         + 'help, saves, heroes (the hero selection screen opened by Change hero: the hero in focus in the room '
         + 'its panel leaves, its parts within the window and none over another, the hero beside clicked into focus, '
         + 'Esc back to the lobby), readying (the fight\'s loading bar over the lobby: within the window, its label '
