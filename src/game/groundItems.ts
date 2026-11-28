@@ -636,7 +636,7 @@ function placeLabels(): void {
   });
   // tags off: the hovered drop alone shows, at its anchor
   if (!tagsOn) {
-    if (!moreLabel) { moreLabel = new Label(ORDER.floor); moreLabel.sizedBy = 'ui'; }
+    if (!moreLabel) { moreLabel = new Label(ORDER.floor); moreLabel.sizedBy = 'ui'; moreLabel.ax = moreLabel.ay = 0; }
     moreLabel.shown = false;
     moreN = -1;
     const u = uiScales.ui, ratio = iconRatio();
@@ -691,14 +691,16 @@ function placeLabels(): void {
     }
   }
   const hidden = candidates.length - shownSet.size;
-  if (!moreLabel) { moreLabel = new Label(ORDER.floor); moreLabel.sizedBy = 'ui'; }
+  if (!moreLabel) { moreLabel = new Label(ORDER.floor); moreLabel.sizedBy = 'ui'; moreLabel.ax = moreLabel.ay = 0; }
   if (hidden <= 0 || placed.length === 0) { moreLabel.shown = false; moreN = -1; return; }
   if (hidden !== moreN || ratio !== moreRatio) { moreLabel.show(moreArt(hidden)); moreN = hidden; moreRatio = ratio; }
-  const top = placed.reduce((a, b) => (b.y < a.y ? b : a));
+  // under the stack, by the shards: the stack's top runs off the screen, and the crest covers its head
+  const bottom = placed.reduce((a, b) => (b.y > a.y ? b : a));
+  const margin = 8;
   const w = moreLabel.size.w * u, h = moreLabel.size.h * u;
   moreLabel.shown = true;
-  moreLabel.x = top.x + top.w / 2 - w / 2;
-  moreLabel.y = top.y - h - 4 * u;
+  moreLabel.x = Math.max(margin, Math.min(window.innerWidth - w - margin, bottom.x + bottom.w / 2 - w / 2));
+  moreLabel.y = Math.max(margin, Math.min(window.innerHeight - h - margin, bottom.y + bottom.h + 4 * u));
 }
 
 /** the label a touch tapped last: the next tap on it picks the item up */
