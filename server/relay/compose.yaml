@@ -44,7 +44,7 @@ services:
     restart: unless-stopped
     # (its headroom reads these limits, cgroup v2: rooms refused as its share of them fills, server/fight/headroom.mjs)
     cpus: "1"
-    mem_limit: 1024MiB
+    mem_limit: 512MiB
   traces:
     build:
       context: ../traces

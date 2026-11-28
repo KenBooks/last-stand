@@ -42,5 +42,7 @@ the servers' [`server/AGENTS.md`](../AGENTS.md).
   root's `.dockerignore` lets in this folder's modules and config), the server's build made in the image; the
   runtime is Node with `dist/` and the three modules, no packages (the build is self-contained). No route: it reaches
   the relay inside the stack (`RELAY_URL`), the relay and it sharing Dokci's `LS_FIGHT_TOKEN`; unset, no room is
-  offered a server. Its limits are 1 core and 1 GiB, set low as the VPS's size wasn't checked: its headroom refuses
-  rooms as they fill, so raising them is the owner's call. `npm run lab -- fightservice` plays it end to end.
+  offered a server. Its limits are 1 core and 512 MiB (the owner's first step: some 7 rooms of 38 MB over its own
+  77 before it refuses), and Dokci caps every service at the environment's ceiling (`resources` of `production` in
+  `.dokci/project.yaml`, 0.5 core and 128 MiB by default): under the default it had 51 MB free and refused every
+  room, so a raise is made in both places. `npm run lab -- fightservice` plays it end to end.
