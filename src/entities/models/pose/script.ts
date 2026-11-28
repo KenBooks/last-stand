@@ -5,6 +5,7 @@
 //
 // Statements, one a line or split by `;`:
 //   let up = ramp(k, 0, h - 0.16)          a local (0 at the start of each run)
+//   keep yaw = yaw + (aim - yaw) * 0.1     a number the body keeps from frame to frame (0 as it's made)
 //   spine.rx += 0.35                        a joint's channel set, or moved by += -= *= (rx ry rz, px py pz, sx sy sz)
 //   wingL.turn = (0.2, -0.9 + s, 0.3)      its angles set at once (`rotation.set`), `place` its place, `size` its size
 //   chest.size = 1 + sin(t * 1.5) * 0.015  (one value: `setScalar`)
@@ -14,8 +15,8 @@
 //   legsReset()
 // Expressions are JavaScript's, its evaluation order kept so a program's numbers are the hand-written pose's: numbers,
 // inputs, locals, `PI`, constants, a joint's channel (`spine.rx`), + - * / ** (unary -), < <= > >= ==, && || (of
-// comparisons), `c ? a : b`, and sin, cos, abs, min, max, pow, either (`a ?? b`, an unset input NaN), ramp, pulse
-// (`rig.ts`'s), bodyPhase(phase[, side]), thighForward(side), hipsTurn() (the leg IK's).
+// comparisons), `c ? a : b`, and sin, cos, exp, abs, min, max, pow, atan2(y, x), hypot, either (`a ?? b`, an unset
+// input NaN), ramp, pulse (`rig.ts`'s), bodyPhase(phase[, side]), thighForward(side), hipsTurn() (the leg IK's).
 import { lex, type Token } from './lexer';
 import { BODY_SIDE, CHANNELS, OP, OP_NUMBERS, type ChannelName } from './ops';
 
@@ -30,6 +31,8 @@ export interface CompiledPose {
   numbers: Float64Array;
   nodes: readonly string[];
   outputs: readonly string[];
+  /** how many numbers each body keeps from run to run */
+  kept: number;
   walks: boolean;
 }
 
@@ -41,6 +44,7 @@ class Compiler {
   private at = 0;
   private readonly ops: number[] = [];
   private readonly locals = new Map<string, number>();
+  private readonly kept = new Map<string, number>();
   private readonly free: number[] = [];
   private slots = 0;
   private readonly nodes: string[] = [];
@@ -48,13 +52,20 @@ class Compiler {
 
   constructor(text: string, private readonly names: PoseNames) {
     this.tokens = lex(text);
+    // (a kept number is read before the line that keeps it, on its first run 0: every one is known from the start)
+    this.tokens.forEach((token, i) => {
+      const name = this.tokens[i + 1];
+      if (token.text === 'keep' && name?.kind === 'name' && !this.kept.has(name.text)) {
+        this.kept.set(name.text, this.kept.size);
+      }
+    });
   }
 
   compile(): CompiledPose {
     while (this.peek().kind !== 'end') this.statement();
     const numbers = Float64Array.from(this.ops);
     const walks = this.codes().some((code) => LEG_OPS.includes(code));
-    return { numbers, nodes: this.nodes, outputs: this.outputs, walks };
+    return { numbers, nodes: this.nodes, outputs: this.outputs, kept: this.kept.size, walks };
   }
 
   private codes(): number[] {
@@ -144,6 +155,7 @@ class Compiler {
     const first = this.peek();
     if (first.kind !== 'name') this.fail(first, 'a statement expected');
     if (first.text === 'let') return this.letStatement();
+    if (first.text === 'keep') return this.keepStatement();
     if (first.text === 'if') return this.ifStatement();
     if (first.text === 'out') return this.outStatement();
     if (first.text === 'legsUpdate') return this.legsUpdate();
@@ -163,6 +175,15 @@ class Compiler {
     this.take('=');
     this.expression();
     this.emit(OP.setLocal, this.slotOf(local));
+  }
+
+  private keepStatement(): void {
+    this.take('keep');
+    const name = this.name();
+    this.take('=');
+    if (!this.kept.has(name)) this.kept.set(name, this.kept.size);
+    this.expression();
+    this.emit(OP.setKept, this.kept.get(name));
   }
 
   private outStatement(): void {
@@ -391,6 +412,11 @@ class Compiler {
       this.emit(OP.local, local);
       return;
     }
+    const kept = this.kept.get(token.text);
+    if (kept !== undefined) {
+      this.emit(OP.kept, kept);
+      return;
+    }
     const constant = this.names.constants[token.text];
     if (constant === undefined) this.fail(token, 'no input, local or constant of that name');
     this.emit(OP.const, constant);
@@ -418,8 +444,9 @@ class Compiler {
 
   private call(fn: Token): void {
     const simple: Record<string, [number, number]> = {
-      sin: [1, OP.sin], cos: [1, OP.cos], abs: [1, OP.abs],
+      sin: [1, OP.sin], cos: [1, OP.cos], exp: [1, OP.exp], abs: [1, OP.abs],
       min: [2, OP.min], max: [2, OP.max], pow: [2, OP.pow], either: [2, OP.orIfNaN],
+      atan2: [2, OP.atan2], hypot: [2, OP.hypot],
     };
     const known = simple[fn.text];
     if (known) {

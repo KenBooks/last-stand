@@ -9,7 +9,7 @@ export const OP = {
   less: 16, lessOrEqual: 17, equal: 18, orIfNaN: 19,
   get: 20, set: 21, jumpIfZero: 22, jump: 23,
   legsUpdate: 24, legsReset: 25, legsBodyPhase: 26, legsThighForward: 27, legsHipsTurn: 28,
-  greater: 29, greaterOrEqual: 30,
+  greater: 29, greaterOrEqual: 30, kept: 31, setKept: 32, atan2: 33, hypot: 34, exp: 35,
 } as const;
 
 /** How many numbers an instruction takes on the wire. */

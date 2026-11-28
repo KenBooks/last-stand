@@ -18,12 +18,16 @@ const AXES = ['x', 'y', 'z'] as const;
 export class ScriptPose {
   private readonly stack: number[] = [];
   private readonly locals: number[] = [];
+  /** the numbers it keeps from run to run */
+  private readonly kept: number[];
 
   constructor(
     readonly pose: CompiledPose,
     private readonly nodes: readonly Node[],
     private readonly legs: LegIK | null,
-  ) {}
+  ) {
+    this.kept = new Array<number>(pose.kept).fill(0);
+  }
 
   /** The program run once: `inputs` read, the nodes and `outputs` written. */
   run(inputs: ArrayLike<number>, outputs: Float64Array): void {
@@ -47,6 +51,9 @@ export class ScriptPose {
         case OP.local: stack.push(locals[a] ?? 0); break;
         case OP.setLocal: locals[a] = pop(); break;
         case OP.output: outputs[a] = pop(); break;
+        case OP.kept: stack.push(this.kept[a] ?? NaN); break;
+        case OP.setKept: this.kept[a] = pop(); break;
+        case OP.exp: stack.push(Math.exp(pop())); break;
         case OP.neg: stack.push(-pop()); break;
         case OP.abs: stack.push(Math.abs(pop())); break;
         case OP.sin: stack.push(Math.sin(pop())); break;
@@ -100,6 +107,8 @@ function binary(code: number, a: number, b: number): number {
     case OP.min: return Math.min(a, b);
     case OP.max: return Math.max(a, b);
     case OP.pow: return a ** b;
+    case OP.atan2: return Math.atan2(a, b);
+    case OP.hypot: return Math.hypot(a, b);
     case OP.less: return a < b ? 1 : 0;
     case OP.lessOrEqual: return a <= b ? 1 : 0;
     case OP.greater: return a > b ? 1 : 0;

@@ -154,5 +154,44 @@ export function walkCycle(cyclePhase: string, amt: string, o: FoeWalk = {}): str
     body.py -= walk_halfHips * ${num(drop)} * abs(walk_c) * walk_amt`;
 }
 
+/**
+ * `LookAt.update(dt, from, facing, target)` as a foe's `lookAtTarget` calls it (no glance, its weight 1): the chest,
+ * neck and head eased onto the target, its eyes' height read as the look is first made (after the first pose).
+ */
+export function lookAt(): string {
+  return `
+    if (dt > 0) {
+      if (look_made == 0) {
+        keep look_eyeH = body.py + hips.py + spine.py + chest.py + neck.py + head.py
+        keep look_made = 1
+      }
+      let look_ty = 0
+      let look_tp = 0
+      if (aim > 0) {
+        let look_dx = aimX - fromX
+        let look_dz = aimZ - fromZ
+        let look_d = hypot(look_dx, look_dz)
+        if (look_d > 0.5 && look_d < 20) {
+          let look_a = atan2(look_dx, look_dz) - facing
+          let look_a = atan2(sin(look_a), cos(look_a))
+          // behind the shoulders it looks ahead again rather than wringing the neck
+          if (abs(look_a) < 1.9) {
+            let look_s = min(1, max(0, (abs(look_a) - 1.2) / 0.7))
+            let look_ty = max(-1.15, min(1.15, look_a)) * (1 - look_s * look_s * (3 - 2 * look_s))
+            let look_tp = max(-0.45, min(0.45, atan2(fromY + look_eyeH * rootScale - aimY, look_d)))
+          }
+        }
+      }
+      keep look_yaw = look_yaw + (look_ty * 1 - look_yaw) * (1 - exp(-7 * dt))
+      keep look_pitch = look_pitch + (look_tp * 1 - look_pitch) * (1 - exp(-7 * dt))
+      // (the turn starts low: the chest takes a share, the neck and head the rest)
+      chest.ry += look_yaw * 0.2
+      neck.ry += look_yaw * 0.3
+      head.ry += look_yaw * 0.5
+      neck.rx += look_pitch * 0.4
+      head.rx += look_pitch * 0.6
+    }`;
+}
+
 /** Whether a foe's pose may be a program: the leg IK on (`?ik=0` keeps the hand-written walk's own legs). */
 export const poseProgramOn = IK_ON;

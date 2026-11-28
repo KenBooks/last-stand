@@ -4,6 +4,7 @@
 import type { Node } from '../../../engine/api/index.ts';
 import type { LegIK } from '../ik';
 import type { Joints } from '../rig';
+import { lookAt } from './humanoid';
 import { POSE_INPUTS, actionConstants } from './inputs';
 import { ScriptPose } from './run';
 import { compilePose, type CompiledPose } from './script';
@@ -25,10 +26,12 @@ export function jointsByName(j: Joints): Record<string, Node> {
   return named;
 }
 
-/** `text` compiled (its actions named `actions`) and bound to a body's nodes by name, and its legs. */
+/** `text` compiled (its actions named `actions`) and bound to a body's nodes by name, and its legs: the head's look
+ *  at its target after it, as `Enemy.animate` looks after the model's pose. */
 export function foePose(text: string, named: Readonly<Record<string, Node>>, legs: LegIK | null,
   actions: readonly string[]): FoePose {
-  const compiled = compilePose(text, { inputs: POSE_INPUTS, constants: actionConstants(actions) });
+  const names = { inputs: POSE_INPUTS, constants: actionConstants(actions) };
+  const compiled = compilePose(`${text}\n${lookAt()}`, names);
   const nodes = compiled.nodes.map((name) => {
     const node = named[name];
     if (!node) throw new Error(`pose script: the body has no node '${name}'`);

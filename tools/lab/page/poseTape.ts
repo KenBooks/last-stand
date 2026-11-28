@@ -10,14 +10,14 @@ import { G } from '../../../src/state';
 import { Mesh, type Node } from '../../../src/engine/api/index.ts';
 import type { AnimState, Model } from '../../../src/types';
 import { Enemy } from '../../../src/entities/enemy';
-import { LegIK } from '../../../src/entities/models/ik';
+import { LegIK, LookAt } from '../../../src/entities/models/ik';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { Lab, Report } from './lab';
 import { waveCome } from './perfWave';
 import { heroUnhurt } from './crowdTimes';
 import { shapeOf, writeGround } from './legTape';
 import { TapeWriter, base64Of } from './tapeWriter';
-import { POSE_INPUTS, writePoseInputs } from '../../../src/entities/models/pose/inputs';
+import { POSE_INPUTS, writeLookInputs, writePoseInputs } from '../../../src/entities/models/pose/inputs';
 import { OP, OP_NUMBERS } from '../../../src/entities/models/pose/ops';
 
 /** What `lab posetape` takes. */
@@ -183,6 +183,9 @@ class Recorder {
   whole = false;
   private readonly rigOfModel = new WeakMap<Model, number>();
   private readonly rigOfLegs = new WeakMap<LegIK, number>();
+  private readonly rigOfRoot = new WeakMap<Node, number>();
+  /** each body's pose made this frame, its look's inputs and its nodes after still to write (`LookAt.update`) */
+  private readonly pending = new Map<number, PoseCall>();
   private readonly undo: (() => void)[] = [];
 
   /** `Enemy.animate` and `LegIK.setOff` wrapped: each foe's model wrapped at its first pose. */
@@ -208,6 +211,28 @@ class Recorder {
     this.undo.push(() => {
       LegIK.prototype.setOff = setOff;
     });
+    const look = LookAt.prototype.update;
+    LookAt.prototype.update = function (this: LookAt, ...args: Parameters<LookAt['update']>): void {
+      look.apply(this, args);
+      recorder.looked(this, args);
+    };
+    this.undo.push(() => {
+      LookAt.prototype.update = look;
+    });
+  }
+
+  /** A body's look after its pose: its inputs written into its pose's, and its nodes after read. */
+  private looked(look: LookAt, args: Parameters<LookAt['update']>): void {
+    const joints = (look as unknown as { j: { root: Node } }).j;
+    const rig = this.rigOfRoot.get(joints.root);
+    const call = rig === undefined ? undefined : this.pending.get(rig);
+    if (rig === undefined || !call) return;
+    this.pending.delete(rig);
+    const [, from, facing, target] = args;
+    const row = Float64Array.from(call.inputs);
+    writeLookInputs(row, joints.root.scale.x, from, facing, target);
+    call.inputs = [...row];
+    if (call.before) call.after = stateOf(this.rigs[rig]);
   }
 
   private wrap(foe: Enemy): void {
@@ -216,6 +241,7 @@ class Recorder {
     const made = rigOf(foe);
     this.rigs.push(made);
     this.rigOfModel.set(model, rig);
+    this.rigOfRoot.set(made.nodes[0], rig);
     if (made.legs) this.rigOfLegs.set(made.legs, rig);
     const animate = model.animate;
     const recorder = this;
@@ -227,12 +253,15 @@ class Recorder {
       const rootWorld = freshRootWorld(made.nodes[0]);
       const legsOn = made.legs?.active ?? false;
       animate.call(model, given);
+      // (its nodes after are read after its look, `looked`)
       const after = whole ? stateOf(made) : null;
       const kept = { ...given, action: given.action ? { ...given.action } : null };
       const row = new Float64Array(POSE_INPUTS.length);
       writePoseInputs(given, row);
       const inputs = [...row];
-      recorder.calls.push({ event: POSE, rig, given: kept, inputs, rootWorld, legsOn, before, after });
+      const call: PoseCall = { event: POSE, rig, given: kept, inputs, rootWorld, legsOn, before, after };
+      recorder.calls.push(call);
+      recorder.pending.set(rig, call);
     };
     this.undo.push(() => {
       model.animate = animate;
@@ -338,9 +367,11 @@ function summaryOf(recorder: Recorder): string {
   const setOffs = recorder.calls.length - poses;
   const most = Math.max(0, ...recorder.rigs.map((rig) => rig.nodes.length));
   const programs = recorder.rigs.filter((rig) => rig.program).length;
+  const aimed = recorder.calls.filter((call) => call.event === POSE && call.inputs[14] === 1).length;
   const actions = actionNames(recorder.calls).join(', ') || 'none';
   return `${poses} poses on ${recorder.rigs.length} bodies (${kinds}), ${whole} written whole, `
-    + `${setOffs} setOffs; up to ${most} nodes a body, ${programs} with a pose program; actions: ${actions}`;
+    + `${setOffs} setOffs, ${aimed} looking at a target; up to ${most} nodes a body, ${programs} with a pose program; `
+    + `actions: ${actions}`;
 }
 
 /** Every whole pose's second node's place's x moved a little, as a program that went wrong would: each kind with
