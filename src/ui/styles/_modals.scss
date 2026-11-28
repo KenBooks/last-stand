@@ -181,9 +181,14 @@ body.touch .recording-controls .btn { min-height: calc(36px / var(--ui, 1)); }
   &[data-status='newer'] { color: $highlight; }
 }
 /* How to play: the diagrams beside the rules (one column when narrow, or with the touch list) */
-#help .modal-box:has(.diagrams) { width: 960px; max-width: calc(94vw / var(--ui, 1)); max-height: calc(94vh / var(--ui, 1)); }
+/* (a container: beside the keyboard at its full width the rules need 240 px, so a box narrower than the keyboard,
+   the gap and those 240 px stacks them, the keyboard sized by the box. By the window's width alone (720 px), an
+   upright tablet's 820 kept the keyboard's `auto` column whole and left the rules a sliver cut by the box's edge:
+   `lab ui --states help --screen 820x1180@2`) */
+#help .modal-box:has(.diagrams) { width: 960px; max-width: calc(94vw / var(--ui, 1)); max-height: calc(94vh / var(--ui, 1));
+  container-type: inline-size; }
 .help-cols:has(.diagrams) { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; }
-@media (max-width: 720px) { .help-cols:has(.diagrams) { grid-template-columns: 1fr; } }
+@container (max-width: #{46px * 11.5 + 84px + 24px + 240px}) { .help-cols:has(.diagrams) { grid-template-columns: 1fr; } }
 /* the notice board's tutorial (ui/menus.ts `renderTour`): its lead and its way in, then a row a station */
 .help-tour { margin: 0 0 14px; padding: 10px 14px; text-align: left; border: 1px solid rgba(#e8d9b4, .25); border-radius: 6px;
   background: rgba(0, 0, 0, .25); }
