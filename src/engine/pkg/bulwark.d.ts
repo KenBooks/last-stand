@@ -394,6 +394,10 @@ export class Engine {
      */
     set_sight_roofs(texels: Uint8Array | number[], side: number): void;
     /**
+     * A skinned mesh in the depth drawn first too, or not (`Gpu::set_skinned_first`).
+     */
+    set_skinned_first(on: boolean): void;
+    /**
      * The frame's particles, 8 floats each (where it is, how wide, its colour): those blended by their alpha,
      * and those added. Kept until set again.
      */
@@ -625,6 +629,7 @@ export interface InitOutput {
     readonly engine_set_quality: (a: number, b: number, c: number) => void;
     readonly engine_set_sight: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_set_sight_roofs: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_set_skinned_first: (a: number, b: number) => void;
     readonly engine_set_sprites: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_set_volume: (a: number, b: number, c: number, d: number) => void;
     readonly engine_show_kept: (a: number, b: number, c: number, d: number) => void;
@@ -661,12 +666,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_2081: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2106: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_953: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_953_137: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_953_138: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_955: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2083: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2108: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_955: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_955_138: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_955_139: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_957: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

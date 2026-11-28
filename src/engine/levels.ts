@@ -103,6 +103,7 @@ export class Levels {
     engine.hold_shadow(this.shadowHeld && TUNE.shadowTurns > 0);
     engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
     engine.set_fields_first(TUNE.fieldsFirst > 0);
+    engine.set_skinned_first(TUNE.skinnedFirst > 0);
     this.plain.tell(plainWanted(!!grade.lite));
     engine.set_fields_placed(TUNE.fieldsPlaced > 0);
     // (on a dense screen, three device pixels or more to a CSS one, the bloom at half its level's share: a glow is

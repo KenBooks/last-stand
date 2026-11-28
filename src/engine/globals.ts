@@ -151,6 +151,9 @@ export const TUNE = tunable('rust', {
   /** a counted draw (the meadow's blades) in the depth drawn first too: shaded once a pixel, placed twice (a
    *  profile's, for the device to say which costs less) */
   fieldsFirst: 0,
+  /** a skinned mesh (a foe, a hero) in the depth drawn first too: shaded once a pixel, whatever lies over it, its
+   *  vertices skinned twice (Bulwark's `set_skinned_first`) */
+  skinnedFirst: 0,
   /** a counted draw's instances (the meadow's blades) placed once a frame by a pass ahead of the draw, only those
    *  kept drawn (Bulwark's gpu/placed.rs; 0: placed at every vertex of every pass, as they were, to compare) */
   fieldsPlaced: 1,
