@@ -94,15 +94,19 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   the protocol's part `fight-server-1`). The server is a peer of the room's that is no player: its `hello` says `fs`
   1 and no look, tag or slot, and every game takes no player of it (`isServerHello` in `onHello`). The room's host
   keeps the room (slots, colours, the tavern, trades, duels: a duel is always the host's, `serverFightOff`) and starts
-  the run: wanting the server (`fightServer.wanted`, the create-room dialog's choice to come; `lab coop`'s) and with
-  one in the room, it tells the server the run and the party (`ctl` `fight`: biome, wave, seed, training, and each
+  the run: wanting the server (`fightServer.wanted`: the create page's Dedicated server box, `RoomPlan.server`,
+  asked of the relay as the room opens, `askFight` in `transport.ts`, and answered by the fight service's yes or its
+  reason, `fightServer.answer`, which the room's view says, `fightLine`; a refusal is a chat note too, and the host's
+  own game runs the fights as ever) and with one in the room, it tells the server the run and the party (`ctl` `fight`: biome, wave, seed, training, and each
   player's peer id, slot and class) and each guest which peer the fight is (the start's `fs`). Every check of who
   simulates the fight reads `fightRole()` in `role.ts`, never the room's role: in such a run every game, the host's
   too, is the fight's guest, and its hits (`dmg`), its choices, its readying and its asks about foes go to the server
   (`sendFight`, `fightPeer`), whose reports it plays on a timeline of the server's own (`fightServer.clock`). The
   host's start says `inrun` to the server too, as each guest's does. The server leaving ends the run for the room as
   the host's leaving does (`hostGone`), the room kept. `npm run lab -- coop --scenarios server` (`--canary`: the host
-  never wanting the server, its own game running the fight).
+  never wanting the server, its own game running the fight). Only the relay says which peer is a server (`hi.fs`,
+  `join.fs`: `Link.isServer`), so a player's socket whose hello says `fs` is no server and no player; a relay before
+  v3 is never asked. `npm run lab -- fightservice` plays it end to end, the service's yes and its refusal.
 - `friends.ts`: friends and who of them is online (#676 part 2; the service `server/saves/friends.mjs`): a cloud save account's, per site (a preview's are its own), so a player signed out of cloud saves has none. Signed in, the game says where it is every 30 s (8 s while Play together is open), and at once when its room changes (checked every 2 s, `presenceRoom`): its name tag, class, and its room's code, name, map, wave, players and size, or none; the answer is the friends as they stand. A friend's room is shown to friends only where its host lets them (`RoomPlan.friends`, the create page's "Friends can see and join it"); the host tells its guests in the `welcome` (`kind`, `name`, `max`, `fr`; the protocol's part `friends-1`), so a guest's game says the room only as the host allows. Joining a friend's room is an ordinary join by its code (the relay still asks a password room's password). An invite is the service's, held 10 minutes; the inviter's game sends the room as it stands. Appear offline is the device's (`last-stand.friends.hidden.v1`). `npm run lab -- friends` (`--canary`).
 - `relaySocket.ts`: the relay's WebSocket is a worker's (`relaySocket.worker.ts`), which times the ping to the
   server and stamps when each message arrived; the page's own socket only where no worker can be made. On the

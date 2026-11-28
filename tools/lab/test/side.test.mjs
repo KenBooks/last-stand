@@ -8,7 +8,8 @@ const MAIN = 'G:\\Git\\gd-clone';
 const WORKTREE = 'G:\\Git\\gd-clone\\.claude\\worktrees\\hall-staff-glow';
 
 test("scratch, other checkouts and the harnesses' output are left alone", () => {
-  for (const path of ['.tmp\\probe.ts', '.claude\\worktrees\\x\\src\\main.ts', 'tools\\lab\\out\\vite\\a.js', 'dist']) {
+  for (const path of ['.tmp\\probe.ts', '.claude\\worktrees\\x\\src\\main.ts', 'tools\\lab\\out\\vite\\a.js', 'dist',
+    'server\\fight\\dist\\fight.js']) {
     assert.equal(unwatched(MAIN, `${MAIN}\\${path}`), true, path);
   }
 });

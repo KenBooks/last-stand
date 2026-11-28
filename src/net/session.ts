@@ -55,6 +55,8 @@ export interface RoomPlan {
   kind: RoomKind; name: string; max: number; password: string;
   /** whether the players' friends see the room and may join it from their Friends tab (net/friends.ts) */
   friends?: boolean;
+  /** whether its runs' fights are asked of our server (net/fightServer.ts) */
+  server?: boolean;
 }
 /** the most a room's name may be (characters, as the relay keeps it) */
 export const ROOM_NAME_MAX = 32;
@@ -346,6 +348,23 @@ export async function hostRoom(tag: string, plan: RoomPlan = { kind: 'private', 
   clearInterval(cardTimer);
   if (session.kind !== 'private') cardTimer = setInterval(() => sendCard(true), CARD_EVERY);
   hooks.changed();
+  if (plan.server) void askForServer(link, code);
+}
+
+/** The room's host asks the relay for its runs' fights on our server: wanted while the service takes it, else this
+ *  game runs them, and the room is told why (net/fightServer.ts). */
+async function askForServer(asking: Link, code: string): Promise<void> {
+  fightServer.wanted = true;
+  fightServer.answer = 'asking';
+  hooks.changed();
+  const answer = await asking.askFight();
+  // (the room left, or another opened, while it was asked)
+  if (link !== asking || session.code !== code) return;
+  fightServer.wanted = answer.ok;
+  fightServer.answer = answer.ok ? 'yes' : answer.why;
+  netLog(answer.ok ? 'the fight server takes the room' : `the fight server can't take the room (${answer.why})`);
+  if (!answer.ok) chatNote(`The fight server can't take this room (${answer.why}): your game runs its fights.`);
+  hooks.changed();
 }
 
 /** Joins room `code` as `tag`, with the room's `password` if it's locked (the host refuses a tag the room already
@@ -517,7 +536,14 @@ function onHello(from: string, m: Record<string, unknown>): void {
     return;
   }
   // (our server, come to simulate the room's fights: no player, no slot; the host's to use, a guest told by the start)
-  if (isServerHello(m)) { if (role.current === 'host') fightServer.id = from; return; }
+  // (taken only from a peer the relay vouches for: a player's page saying it's the server is passed over)
+  if (isServerHello(m)) {
+    if (role.current === 'host' && link?.isServer(from)) {
+      fightServer.id = from;
+      hooks.changed();
+    }
+    return;
+  }
   const look = m.look as Look;
   const tag = cleanTag(typeof m.tag === 'string' ? m.tag : '');
   if (role.current === 'host') {
@@ -661,7 +687,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       foesTold(m.list as SpawnEvent[]);
     } else if (m.t === 'start' && G.mode === 'menu') {
       endTrades('a run started');
-      serverFightTold(m.fs);
+      serverFightTold(typeof m.fs === 'string' && link?.isServer(m.fs) ? m.fs : '');
       const host = session.peers.get(from);
       if (host) host.inRun = true;
       hooks.startRun(m.biome as BiomeId, m.wave as number, m.seed as number, m.training === true);

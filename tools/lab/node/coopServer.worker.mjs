@@ -41,7 +41,7 @@ function receive(packet) {
       peers.add(packet.from);
       peer.joined(packet.from);
     }
-    if (packet.sys === 'here') post({ sys: 'ack', to: packet.from });
+    if (packet.sys === 'here') post({ sys: 'ack', to: packet.from, fs: 1 });
     return;
   }
   if (peers.has(packet.from) && packet.ch) peer.hear(packet.ch, packet.data, packet.from);
@@ -65,7 +65,7 @@ function frames({ arriving, frames: count, frameMs }) {
 }
 
 // (met by the room's games as a page is: its `here` on the link)
-post({ sys: 'here' });
+post({ sys: 'here', fs: 1 });
 
 parentPort.on('message', async (message) => {
   if (message.type === 'frames') {

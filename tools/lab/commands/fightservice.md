@@ -1,0 +1,25 @@
+# `lab fightservice`
+
+The dedicated server end to end (the dedicated server's step 2, #1012; `node/fightService.mjs`,
+`page/fightService.ts`). The command starts, in its own process, a co-op relay with a fight token
+(`startRelay({ fightToken })`, `server/relay/fights.mjs`) and the fight service on the server's build
+(`startService` from `server/fight/service.mjs`, the build made first as `lab fight` makes it), its rooms kept 2 s
+with no player where the deploy keeps them 30. The command's page hosts and a partner's page joins, Play together
+driven by their own clicks (`page/rooms.ts`'s steps).
+
+- **admitted**: a private room for two opened from the create page with Dedicated server ticked (the box's own
+  click). The service's yes must reach the host and its server's peer come into the room; the room's view says
+  "Fights run on our server". A bare socket of a player's, saying it's the server in its hello (`fs: 1`), must be
+  passed over: the host's game keeps the real server, as only the relay marks a server's peer. The guest joins by
+  the room's code: a room for two holding its server lets him in (the server is no player). Start pressed: on both
+  games the run's fight is the server's (`fight.server`, each game the fight's guest) and every foe standing is a
+  copy (`Enemy.net`). Both leave, and the service's worker for the room must end by itself.
+- **refused**: the service started again with 1 MB of memory by its headroom, so it refuses every room: the host
+  told why (`busy: N MB free`), its view saying "Your game runs the fights", a run's fight its own (the host's game
+  the fight's host, no foe a copy).
+
+`--canary` starts the relay with its `counted` fault (the server counted among the room's players, so the room for
+two is full to the guest) and the service with `admitAll` (every room taken whatever its headroom): the guest turned
+away and the busy service's yes must both be caught. About a minute after the boot, the server's build a few seconds
+of it. The service's headroom itself is unit-tested (`npm run fight:test`), the relay's fight peers by
+`npm run relay:test` (`server/relay/test/fights.test.mjs`).

@@ -252,6 +252,10 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 .coop-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-dim); cursor: $cursor-hand;
   input { width: 16px; height: 16px; accent-color: var(--accent); cursor: $cursor-hand; } }
 .coop-sizes-row .coop-check { margin-left: auto; }
+// (the dedicated server's tick, its why under it: net/fightServer.ts)
+.coop-server-check { flex: none; align-items: flex-start; color: var(--ink);
+  input { margin-top: 2px; flex: none; }
+  small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-dim); } }
 .coop-friend-add { display: flex; gap: 8px; flex: none; }
 #coop-friend-code {
   flex: 1 1 200px; min-width: 0; padding: 7px 10px; font: 15px var(--font-body); color: var(--ink); background: #0a0909;

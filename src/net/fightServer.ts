@@ -31,7 +31,18 @@ export const fightServer = {
   wanted: false,
   /** the server's reports' timeline, as a host's is kept on its peer (`Peer.clock` in net/session.ts) */
   clock: new Timeline(1000 / COOP.sendRate),
+  /** the fight service's answer to the host's ask: '' none asked, 'asking', 'yes', or why not */
+  answer: '',
 };
+
+/** What the room's view says of its fights, on its host ('' nothing asked). */
+export function fightLine(): string {
+  const answer = fightServer.answer;
+  if (!answer) return '';
+  if (answer === 'asking') return 'Asking our server to run the fights…';
+  if (answer !== 'yes') return `Your game runs the fights: the server can't take this room (${answer}).`;
+  return fightServer.id ? 'Fights run on our server.' : 'Fights run on our server once it\'s in the room…';
+}
 
 /** Whether a hello is a fight server's. */
 export const isServerHello = (m: Record<string, unknown>): boolean => m.fs === 1;
@@ -61,4 +72,6 @@ export function serverFightOff(): void { fight.server = false; }
 export function forgetFightServer(): void {
   fight.server = false;
   fightServer.id = '';
+  fightServer.wanted = false;
+  fightServer.answer = '';
 }

@@ -9,19 +9,22 @@
 //   GET /health                                   200 "ok"
 //   GET /rooms?app=<app>                          the public rooms of the page's site (rooms.mjs)
 //   ws(s)://host/agent/open, /agent/join          an agent invited into a preview's game (agents.mjs): never co-op's
+//   ws://host/fight/service, /room/...&fs=1       our fight server's socket and its room peers (fights.mjs)
 // A peer whose socket drops and comes back with the same id within GRACE is the same peer: the others never see it go.
 // One whose game closed it on purpose (`LEFT`) is gone at once.
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { agentRooms, DEFAULT_AGENT_ORIGINS } from './agents.mjs';
+import { fightRooms } from './fights.mjs';
 import {
   addressOf, cardOf, hashPassword, LISTS_PER_MINUTE, listRooms, openingOf, passwordFits, passwordOf, PerMinute, siteOf,
   TRIES_PER_MINUTE,
 } from './rooms.mjs';
 
-/** what this relay can do, said in its hi: 2 has hosts, public rooms and passwords (rooms.mjs) */
-export const RELAY_VERSION = 2;
+/** what this relay can do, said in its hi: 2 has hosts, public rooms and passwords (rooms.mjs), 3 a fight server
+ *  (fights.mjs) */
+export const RELAY_VERSION = 3;
 
 /** Origins from a comma-separated list, a `*` standing for one DNS label's worth (`https://pr-*.ls.wellscoped.dev`:
  *  each PR's preview, at a host of its own), as something with `has(origin)` and the list as `names`. */
@@ -51,15 +54,17 @@ const LEFT = new Set([1000, 1005]);
  * Starts a relay on `port` (0: any free one). `origins` the pages it takes, `grace` how long a dropped peer is held
  * (ms). `faults` are the lab's canaries alone, never set by the deploy: `anyPassword` lets any password in,
  * `listPrivate` lists private rooms. `agentOrigins` the pages that may invite an agent (agents.mjs: previews and dev
- * builds, never production's), `agentTtl` how long an invitation's code is good unjoined (ms). Resolves to the HTTP
- * server once it listens.
+ * builds, never production's), `agentTtl` how long an invitation's code is good unjoined (ms), `fightToken` the
+ * token our fight server proves itself with (fights.mjs; '' none, no server let in). Resolves to the HTTP server once
+ * it listens.
  */
 export function startRelay({
   port = 0, origins = DEFAULT_ORIGINS, grace = 8000, faults = {}, log = defaultLog,
-  agentOrigins = DEFAULT_AGENT_ORIGINS, agentTtl,
+  agentOrigins = DEFAULT_AGENT_ORIGINS, agentTtl, fightToken = '',
 } = {}) {
   const ORIGINS = originsFrom(origins);
   const agents = agentRooms({ origins: originsFrom(agentOrigins), ttl: agentTtl, faults, log });
+  const fights = fightRooms({ token: fightToken, log, faults });
   /** room key -> { peers: peer id -> peer, meta: the host's room (rooms.mjs) or null for a room opened by no host } */
   const rooms = new Map();
   const tries = new PerMinute(TRIES_PER_MINUTE), lists = new PerMinute(LISTS_PER_MINUTE);
@@ -91,11 +96,27 @@ export function startRelay({
     const url = new URL(req.url ?? '/', 'http://x'), [, path, app, code] = url.pathname.split('/');
     // (an agent's room is no co-op room: its own origins, codes and messages, agents.mjs)
     if (path === 'agent') { agents.upgrade(req, socket, head, app); return; }
+    // (our fight server's own socket: no page's, proved by its token, fights.mjs)
+    if (path === 'fight' && app === 'service' && fights.on) {
+      wss.handleUpgrade(req, socket, head, (ws) => fights.serve(ws));
+      return;
+    }
     const id = url.searchParams.get('id') ?? '', origin = req.headers.origin ?? '';
-    const bad = path !== 'room' || !NAME.test(app ?? '') || !NAME.test(code ?? '') || !NAME.test(id) || !ORIGINS.has(origin);
+    // (the fight server's peer of a room: no page's, so no origin; only into a room whose host asked for it)
+    const fight = url.searchParams.get('fs') === '1';
     const key = `${app}/${code}`, room = rooms.get(key);
+    const unasked = fight && (!fights.on || !fights.expected(room));
+    const bad = path !== 'room' || !NAME.test(app ?? '') || !NAME.test(code ?? '') || !NAME.test(id)
+      || (!fight && !ORIGINS.has(origin)) || unasked;
     if (bad || (!room && rooms.size >= ROOMS_MAX)) {
       socket.end(`HTTP/1.1 ${bad ? 403 : 503} ${bad ? 'Forbidden' : 'Full'}\r\n\r\n`);
+      return;
+    }
+    if (fight) {
+      wss.handleUpgrade(req, socket, head, (ws) => fights.prove(ws, () => {
+        if (rooms.get(key) === room) enter(ws, key, room, id, true);
+        else ws.close(4003, 'gone');
+      }));
       return;
     }
     const asHost = url.searchParams.get('host') === '1';
@@ -122,7 +143,7 @@ export function startRelay({
     }
     if (!room) rooms.set(key, (room = { peers: new Map(), meta: null }));
     const max = room.meta?.max ?? ROOM_MAX;
-    if (!known && room.peers.size >= max) { deny(ws, 'full'); dropIfEmpty(key, room); return; }
+    if (!known && fights.players(room) >= max) { deny(ws, 'full'); dropIfEmpty(key, room); return; }
     const lock = room.meta?.lock;
     if (known || !lock || room.meta.owner === id) { enter(ws, key, room, id); return; }
     // a locked room: the joiner gives its password before it's in
@@ -144,7 +165,7 @@ export function startRelay({
         deny(ws, 'password');
         return;
       }
-      if (!room.peers.has(id) && room.peers.size >= room.meta.max) { deny(ws, 'full'); return; }
+      if (!room.peers.has(id) && fights.players(room) >= room.meta.max) { deny(ws, 'full'); return; }
       enter(ws, key, room, id);
     });
   }
@@ -164,7 +185,8 @@ export function startRelay({
     }
   }
 
-  function enter(ws, key, room, id) {
+  /** `ws` into `room` as peer `id` (`fight`: the fight server's, marked so to the games). */
+  function enter(ws, key, room, id, fight = false) {
     const peers = room.peers;
     let peer = peers.get(id);
     if (peer) {
@@ -173,12 +195,14 @@ export function startRelay({
       try { peer.ws?.terminate(); } catch { /* */ }
       peer.ws = ws;
     } else {
-      peer = { ws, gone: null };
+      peer = { ws, gone: null, fight };
       peers.set(id, peer);
-      others(room, id, JSON.stringify({ t: 'join', p: id }));
+      others(room, id, JSON.stringify({ t: 'join', p: id, ...(fight ? { fs: 1 } : {}) }));
     }
-    log('join', key, id, `(${peers.size} in the room)`);
-    ws.send(JSON.stringify({ t: 'hi', self: id, peers: [...peers.keys()].filter((p) => p !== id), v: RELAY_VERSION }));
+    log('join', key, id, `(${peers.size} in the room${fight ? ', the fight server' : ''})`);
+    const servers = [...peers].filter(([p, other]) => p !== id && other.fight).map(([p]) => p);
+    const hi = { t: 'hi', self: id, peers: [...peers.keys()].filter((p) => p !== id), v: RELAY_VERSION };
+    ws.send(JSON.stringify(servers.length ? { ...hi, fs: servers } : hi));
     const bucket = { msgs: RATE.msgs * 2, bytes: RATE.bytes * 2, at: Date.now() };
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
@@ -192,6 +216,11 @@ export function startRelay({
       // (the game's own ping, answered straight back for its round trip)
       if (m?.t === 'ping') { ws.send(JSON.stringify({ t: 'pong', n: m.n })); return; }
       if (m?.t === 'lock' || m?.t === 'card') { void fromHost(room, id, m); return; }
+      // (the host's ask for its fights on our server, answered by the service: fights.mjs)
+      if (m?.t === 'fight?') {
+        if (room.meta?.owner === id) fights.ask(room, key, (answer) => send(peer, JSON.stringify(answer)));
+        return;
+      }
       if (typeof m?.ch !== 'string') return;
       const out = JSON.stringify({ ch: m.ch, d: m.d, from: id });
       if (typeof m.to === 'string') { const p = peers.get(m.to); if (p) send(p, out); } else others(room, id, out);
@@ -226,6 +255,7 @@ export function startRelay({
     clearInterval(pinger);
     for (const ws of wss.clients) ws.terminate();
     agents.close();
+    fights.close();
     for (const room of rooms.values()) for (const peer of room.peers.values()) clearTimeout(peer.gone);
     return closeHttp(done);
   };
@@ -243,6 +273,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   void startRelay({
     port: Number(process.env.PORT ?? 8080), origins: process.env.ORIGINS ?? DEFAULT_ORIGINS,
     agentOrigins: process.env.AGENT_ORIGINS ?? DEFAULT_AGENT_ORIGINS,
+    fightToken: process.env.FIGHT_TOKEN ?? '',
   });
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { defaultLog('stopping'); process.exit(0); });
 }
