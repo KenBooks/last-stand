@@ -72,6 +72,7 @@ export {
 import { togetherNow, type Together } from './coopEnds';
 export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks';
 export { coopCode, coopFall, coopLeaveAgain, coopQuitCanary } from './coopEnds';
+export { coopServerSeen, coopServerStrike, coopWantServer } from './coopServer';
 
 /** Let the host's worker drive the fight while its animation frames and its page timer are held. */
 export async function coopHiddenHost(lab: Lab, options: { canary: boolean }) {

@@ -31,6 +31,7 @@ export default {
         'chat', 'afk', 'colours', 'ghosts', 'duel', 'duel-damage', 'ends', 'houses', 'seats', 'trade', 'looks', 'wall',
         'wall-touch',
         'banks',
+        'server',
         'belt', 'choir',
         'hitches',
         'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
@@ -55,6 +56,7 @@ export default {
         + 'in the crypt; duel-damage alone: fixed hits verify duel damage in both directions; '
         + 'hidden-host alone: a wave started on worker ticks while the host is hidden; '
         + 'tavern-recovery alone: joining with a mug held, then its holder disconnecting; '
+        + 'server alone: a run\'s fight on our server (the room\'s third party), the host\'s game its guest; '
         + 'tavern alone: the keeper and his mugs as the host rules them, a guest served, '
         + 'both served at once with a mug each, both games\' mugs agreeing',
     },

@@ -23,6 +23,7 @@ import { fightPartyDuel } from './coopDuelParty.mjs';
 import { everyoneBanks } from './coopBanks.mjs';
 import { runsEnds } from './coopEnds.mjs';
 import { tradeTogether } from './coopTrade.mjs';
+import { fightOnServer } from './coopServer.mjs';
 import { hitchesCanaryLines } from './coopHitches.mjs';
 import * as heroColours from '../../../src/data/heroColours.ts';
 
@@ -95,6 +96,8 @@ export class Way {
 /** Calls `fn` of page/coop.ts in `page` with the page's lab and `args`; a failure names the call and its page's
  *  address (a page that navigated away said only "Execution context was destroyed"). */
 export async function callPage(page, fn, args = {}) {
+  // (a party with no page, the fight's server: node/coopServer.mjs)
+  if (page.labPeer) return page.labPeer.call(fn, args);
   try {
     return await page.evaluate(async ([fn, args]) => {
       const coop = await import('/tools/lab/page/coop.ts');
@@ -258,6 +261,16 @@ export class Pair {
     return this.pages[0];
   }
 
+  /** The parties that are pages (the fight's server, a party of the link, is none). */
+  pageParties() {
+    return this.pages.filter((page) => !page.labPeer);
+  }
+
+  /** `callPage`, for a scenario's module handed the pair. */
+  call(page, fn, args) {
+    return callPage(page, fn, args);
+  }
+
   get guest() {
     return this.pages[1];
   }
@@ -291,13 +304,15 @@ export class Pair {
       return callPage(page, 'coopFrames', { arriving, frames, scenario });
     }));
     turns.forEach((turn, from) => {
+      // (the link's channel, as the pages name it: the fight's server posts on it too)
+      this.channel ??= turn.sent[0]?.name;
       const sent = turn.sent.map((message) => ({ ...message, at: message.at + this.behind[from] }));
       this.ways[from].forEach((way, to) => {
         if (!way) return;
         this.inboxes[to].push(...way.carry(sent).map((message) => ({ ...message, due: message.due - this.behind[to] })));
       });
     });
-    return turns.map((turn) => turn.state);
+    return turns.filter((_, index) => !this.pages[index].labPeer).map((turn) => turn.state);
   }
 
   /**
@@ -801,6 +816,14 @@ export async function runCoop(side, options) {
       if (party > 2) throw labError('coop: trade is for a pair (no --party)');
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
       problems.push(...await tradeTogether(pair, callPage, lines, { canary, pictures }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (scenarios?.includes('server')) {
+      // (the run's fight on our server, a party of the link: node/coopServer.mjs)
+      if (scenarios.length !== 1 || party !== 2) throw labError('coop: server runs alone, on a pair');
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      const tags = PARTY_TAGS.slice(0, 2);
+      problems.push(...await fightOnServer(pair, callPage, lines, { tags, canary }));
       return { text: lines.join('\n'), problems };
     }
     if (duelDamage || scenarios?.[0] === 'duel') {

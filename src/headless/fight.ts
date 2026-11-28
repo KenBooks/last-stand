@@ -29,6 +29,7 @@ import { cutNewFoes, placesAlone } from './cuts';
 export { poseInTurns } from './posing';
 export { cutNothing } from './cuts';
 export { bossesLoading } from './bossLoads';
+export { openPeer, type FightPeer, type PeerWire } from './fightPeer';
 
 const BUILDERS: Record<BiomeId, BiomeBuilder> = { crypt: buildCrypt, forest: buildForest };
 
@@ -84,7 +85,7 @@ export function openFight(id: BiomeId, seed: number, heroes: [number, number][])
   G.arena = fightArena(id, built);
   G.players = heroes.map(([x, z], slot) => new HeroCopy(slot, x, z).asPlayer());
   // (the server has no hero of its own: a blow judged on a hero's own game is no one's here)
-  G.player = Object.assign(new HeroCopy(-1, 0, 1e4), { active: false, alive: false, inRun: false }).asPlayer();
+  G.player = Object.assign(new HeroCopy(-1, 0, 1e4), { alive: false, away: true }).asPlayer();
   G.profile = unowned();
   return performance.now() - start;
 }
@@ -107,12 +108,13 @@ const UNSHOWN: RunUI = {
 };
 let runReady = false;
 
-/** A run begun at `wave` on the fight opened, as the host's Start begins one: its countdown, then its waves. */
-export function beginWaves(wave: number): void {
+/** A run begun at `wave` on the fight opened (a training round's, `training`), as the host's Start begins one: its
+ *  countdown, then its waves. */
+export function beginWaves(wave: number, training = false): void {
   if (!runReady) initRun(UNSHOWN);
   runReady = true;
   G.mode = 'run';
-  startRun(wave);
+  startRun(wave, training);
 }
 
 /** Hero `slot`'s blow on every foe within `reach` m of him, `share` of each one's most life, dealt as the host deals

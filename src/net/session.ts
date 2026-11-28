@@ -15,7 +15,8 @@ import { Player, setActionSink, type PlayerAction } from '../entities/player';
 import { openLink, RoomRefused, ServerDown, SERVER_DOWN, type Link, type RefusedWhy, type RoomCard } from './transport';
 import { netLog, serverPings } from './netlog';
 import { mine, freshNumbers, type RunNumbers } from '../game/stats';
-import { readying, role } from './role';
+import { fight, fightHost, readying, role } from './role';
+import { fightPeer, fightServer, forgetFightServer, isServerHello, serverFightNow, serverFightOff, serverFightTold, type FightStart } from './fightServer';
 import { ownOffset, setHostOffset } from '../game/clock';
 import { clearPendingRoom, joinInRoom } from '../game/rooms';
 import { hostSync, stopSync, onWorld, onGuestControl, sendWorld, playWorld, onGuestHits, takeHits, foesAsked, foesTold, setToHost, type HitReport, type SpawnEvent, type WorldMessage } from './sync';
@@ -211,7 +212,7 @@ function receiveColours(m: Record<string, unknown>): void {
 
 export function initSession(h: SessionHooks): void {
   hooks = h;
-  setToHost((m) => { if (session.hostId) send('ctl', m, session.hostId); });
+  setToHost((m) => sendFight(m));
   setActionSink((a) => { if (link) actions.push(a); });
   window.addEventListener('pagehide', () => leaveRoom());
 }
@@ -410,6 +411,7 @@ export function leaveRoom(): void {
   session.hostId = '';
   session.biome = null;
   role.current = 'solo';
+  forgetFightServer();
   setPingNet(null);
   setWardTouchNet(null);
   clearPings();
@@ -514,6 +516,8 @@ function onHello(from: string, m: Record<string, unknown>): void {
     if (role.current === 'host') send('ctl', { t: 'refuse', why: 'version' }, from);
     return;
   }
+  // (our server, come to simulate the room's fights: no player, no slot; the host's to use, a guest told by the start)
+  if (isServerHello(m)) { if (role.current === 'host') fightServer.id = from; return; }
   const look = m.look as Look;
   const tag = cleanTag(typeof m.tag === 'string' ? m.tag : '');
   if (role.current === 'host') {
@@ -566,6 +570,11 @@ function onHello(from: string, m: Record<string, unknown>): void {
 }
 
 function onControl(from: string, m: Record<string, unknown>): void {
+  // (the fight's server says only what a fight's host says: who the foes a game asked about are)
+  if (fightServer.id && from === fightServer.id) {
+    if (m.t === 'foes' && fight.server) foesTold(m.list as SpawnEvent[]);
+    return;
+  }
   if (m.t === 'colours') {
     if (role.current === 'guest' && from === session.hostId) receiveColours(m);
     return;
@@ -636,6 +645,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       hooks.changed();
     } else if (m.t === 'dstart' && from === session.hostId && G.mode === 'menu') {
       endTrades('a duel started');
+      serverFightOff();
       const setup = readSetup(m.setup);
       if (!setup) return;
       const host = session.peers.get(from);
@@ -651,6 +661,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       foesTold(m.list as SpawnEvent[]);
     } else if (m.t === 'start' && G.mode === 'menu') {
       endTrades('a run started');
+      serverFightTold(m.fs);
       const host = session.peers.get(from);
       if (host) host.inRun = true;
       hooks.startRun(m.biome as BiomeId, m.wave as number, m.seed as number, m.training === true);
@@ -765,6 +776,7 @@ export function sendDuelReady(on: boolean): void {
 /** The host starts the duel: every guest in the lobby comes along, its props shaped by the same `seed`. */
 export function sendDuelStart(setup: DuelSetup, seed: number): void {
   if (role.current !== 'host') return;
+  serverFightOff();
   endRoomTrades();
   for (const peer of session.peers.values()) {
     if (peer.inRun) continue;
@@ -879,9 +891,10 @@ function onActions(from: string, m: ActionsMsg, at: number): void {
 }
 
 function onFight(from: string, m: WorldMessage, at: number): void {
-  const peer = session.peers.get(from);
-  if (!peer || from !== session.hostId) return;
-  peer.clock.heard(m.t, at);
+  if (from !== fightPeer(session.hostId)) return;
+  const clock = fight.server ? fightServer.clock : session.peers.get(from)?.clock;
+  if (!clock) return;
+  clock.heard(m.t, at);
   onWorld(m);
 }
 
@@ -933,7 +946,7 @@ export function playSession(dt: number): void {
     const p = peer.player;
     if (!p || !peer.clock.started) continue;
     const at = peer.clock.advance();
-    if (peer.id === session.hostId) playWorld(at, dt);
+    if (peer.id === session.hostId && !fight.server) playWorld(at, dt);
     if (peer.track.at(at, _pose)) {
       playState(p, peer.smooth.follow(_pose, peer.track, dt, _shown), peer.track.dataAt(at)!);
       // (where his reports have him at last: shown from here, never on the spawn he was made on)
@@ -944,6 +957,8 @@ export function playSession(dt: number): void {
     }
     for (const a of peer.actions.due(at)) if (!p.away) p.replay(a);
   }
+  // (the server's fight, on its own timeline: it is no player)
+  if (fight.server && fightServer.clock.started) playWorld(fightServer.clock.advance(), dt);
 }
 
 function playState(p: Player, pose: Pose, m: StateMsg): void {
@@ -1014,6 +1029,13 @@ function dropPlayer(peer: Peer): void {
 }
 
 function peerLeft(id: string): void {
+  // (the fight's server gone: a run it simulated ends for the room, as the host's going ends one, the room kept)
+  if (id && id === fightServer.id) {
+    netLog('the fight server left the room');
+    fightServer.id = '';
+    if (fight.server && G.mode === 'run') hooks.hostGone();
+    return;
+  }
   const peer = session.peers.get(id);
   if (!peer) return;
   const wasHost = id === session.hostId;
@@ -1102,10 +1124,14 @@ export function sendStart(biome: BiomeId, wave: number, seed: number, training =
   if (role.current !== 'host') return;
   // (every trade in the room off first, so each guest hears that before the start: net/trade.ts)
   endRoomTrades();
+  // (its fight the server's, if wanted and there: told the party and the run first, and each guest which peer it is;
+  // the guests' readying is then the server's to wait for)
+  const fs = serverFightNow() ? fightServer.id : '';
+  if (fs) send('ctl', { t: 'fight', biome, wave, seed, training, party: fightParty() } satisfies FightStart, fs);
   for (const peer of session.peers.values()) {
     if (peer.inRun) continue;
-    send('ctl', { t: 'start', biome, wave, seed, training }, peer.id);
-    peer.readying = true;
+    send('ctl', { t: 'start', biome, wave, seed, training, ...(fs ? { fs } : {}) }, peer.id);
+    peer.readying = !fs;
     peer.readyShare = 0;
   }
   // they're in from now on (their reports will say so too)
@@ -1114,8 +1140,16 @@ export function sendStart(biome: BiomeId, wave: number, seed: number, training =
   syncReadying();
 }
 
-/** A guest: our run begun as the host's start asked (its fight's programs warm): the host's countdown goes on. */
-export function sendInRun(): void { sendControl({ t: 'inrun' }); }
+/** Who in the room plays which slot, for the fight's server: [peer id, slot, class], this game's first. */
+function fightParty(): FightStart['party'] {
+  const party: FightStart['party'] = [[link?.self ?? '', G.player.slot, G.player.cls.id]];
+  for (const peer of session.peers.values()) if (peer.look) party.push([peer.id, peer.slot, peer.look.cls]);
+  return party;
+}
+
+/** A guest (or every game, in a run the server simulates): our run begun as the start asked (its fight's programs
+ *  warm): the fight's countdown goes on. */
+export function sendInRun(): void { sendFight({ t: 'inrun' }); }
 
 /** the least time between a guest's reports of how far its readying is (ms), and the least change that's sent */
 const READY_EVERY_MS = 250;
@@ -1129,7 +1163,7 @@ export function sendReadying(share: number): void {
   const p = Math.round(share * 100) / 100;
   if (now - readySent.at < READY_EVERY_MS || Math.abs(p - readySent.share) < READY_STEP) return;
   readySent = { at: now, share: p };
-  sendControl({ t: 'rdy', p });
+  sendFight({ t: 'rdy', p });
 }
 /** A guest's start: its reports of how far it is begin afresh. */
 export function readyingAfresh(): void { readySent = { at: -Infinity, share: -1 }; }
@@ -1165,6 +1199,12 @@ export const partnerPlayer = (id: string): Player | null => session.peers.get(id
 setTavernLink({ send: sendTavern, self: selfId, host: hostOf, inTavern: partnersInTavern, partner: partnerPlayer });
 
 export function sendControl(m: Record<string, unknown>): void { if (session.hostId) send('ctl', m, session.hostId); }
+/** A message of the fight's (a choice in the run, readying it, a foe asked about) to whoever simulates it: the room's
+ *  host, or our server (net/fightServer.ts). */
+export function sendFight(m: Record<string, unknown>): void {
+  const to = fightPeer(session.hostId);
+  if (to) send('ctl', m, to);
+}
 
 /** The partners in the room, whether or not they're in the arena with us. */
 export const partners = (): Player[] => [...session.peers.values()].flatMap((p) => (p.player ? [p.player] : []));
@@ -1183,7 +1223,7 @@ export function updateSession(dt: number, reviving: boolean): void {
   const t = Math.round(performance.now() * 10) / 10;
   if (actions.length) { send('ev', { t, a: actions } satisfies ActionsMsg); actions = []; }
   const hits = takeHits();
-  if (hits && session.hostId) send('dmg', hits, session.hostId);
+  if (hits && fightPeer(session.hostId)) send('dmg', hits, fightPeer(session.hostId));
   numbersT -= dt;
   if (numbersT <= 0) {
     numbersT = 1;
@@ -1211,5 +1251,5 @@ export function updateSession(dt: number, reviving: boolean): void {
   }
   // the fight's events go out every frame, its snapshot at the send rate
   // (a duel has no foes to report: its props' wear alone goes out, with the fight's events)
-  if (role.current === 'host' && G.mode === 'run') sendWorld((m) => send('w', m), due && !G.run?.duel);
+  if (fightHost() && G.mode === 'run') sendWorld((m) => send('w', m), due && !G.run?.duel);
 }

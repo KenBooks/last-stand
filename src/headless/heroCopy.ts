@@ -1,39 +1,91 @@
 // A hero as the server holds one: a partner's copy, as a host's game holds a guest's. Each game moves and judges its own
 // hero (net/AGENTS.md), so what the fight would do to a hero's life or body here is his own game's to do: the copy
-// takes it and leaves it, and his place, his state and his fall come from his game's reports. Only what the fight's
-// modules read or call of a hero (the run's start and end, a foe's blow and hold, a boss's seize).
+// takes it and leaves it, and his place, his state and his fall come from his game's reports. What a host's game rules
+// of a partner it rules here too: his fall (as his game reports it), his bleeding out, his being raised. Only what the
+// fight's modules read or call of a hero (the run's start and end, a foe's blow and hold, a boss's seize, the loot).
 import * as THREE from 'three';
-import type { Player } from '../entities/player';
+import { COOP } from '../data/balance';
+import { CLASSES } from '../data/classes/index';
+import { emit } from '../events';
+import type { ClassDef } from '../types';
+import type { Player, PlayerOut } from '../entities/player';
 
 /** A partner's copy, placed by his game's reports (`local` false). */
 export class HeroCopy {
   readonly local = false;
-  active = true;
   alive = true;
-  inRun = true;
+  /** out of the fight's place (his reports say he's in the lobby, or none came yet) */
+  away = false;
+  out: PlayerOut = null;
   downed = false;
+  /** a downed hero's seconds left, and how far he is raised (the host's: `updateDowned` in game/run.ts) */
+  bleed = 0;
+  revive = 0;
+  /** his game says he holds the revive key */
+  reviving = false;
+  life = 1;
+  deadT = -1;
   flying = false;
   readonly radius = 0.45;
   readonly obj = new THREE.Group();
   readonly pos = this.obj.position;
   readonly vel = new THREE.Vector3();
+  readonly spawn = new THREE.Vector3();
   dash = null;
   readonly remote = { sit: null };
+  tag = '';
+  readonly cls: ClassDef;
   /** (his game's: told by its reports, read here only as the run heals the party between waves) */
   readonly stats = { maxLife: 1, armor: 0, resist: 0 };
 
-  constructor(readonly slot: number, x: number, z: number) {
+  constructor(readonly slot: number, x: number, z: number, cls = 'mage') {
     this.obj.position.set(x, 0, z);
+    this.cls = CLASSES[cls as keyof typeof CLASSES] ?? Object.values(CLASSES)[0];
   }
 
-  /** (his game's: his life, his stats, his fall and his rise, a blow or a hold on him) */
-  reset(): void {}
+  get active(): boolean { return this.alive && !this.away && !this.out; }
+  get inRun(): boolean { return !this.away && !this.out; }
+
+  /** A run begun: standing, in it. */
+  reset(): void {
+    this.alive = true;
+    this.downed = false;
+    this.bleed = this.revive = 0;
+    this.out = null;
+    this.deadT = -1;
+  }
+
+  /** His fall, as his game reports it (its `died` action): the run rules what follows (`playerDied`). */
+  die(): void {
+    if (!this.alive) return;
+    this.alive = false;
+    this.deadT = 0;
+    emit('playerDied', this.asPlayer());
+  }
+
+  goDown(): void {
+    this.downed = true;
+    this.bleed = COOP.bleedOut;
+    this.revive = 0;
+  }
+
+  bleedOut(): void { this.downed = false; }
+
+  /** Raised by a teammate (his life is his own game's, told by the `raise` the run reports). */
+  raise(): void {
+    this.downed = false;
+    this.alive = true;
+    this.deadT = -1;
+    this.revive = 0;
+  }
+
+  /** (his game's: his stats, a blow or a hold on him, what he casts) */
   recomputeStats(): void {}
   takeDamage(): null { return null; }
   heal(): void {}
-  goDown(): void {}
   standDown(): void {}
   stopChannel(): void {}
+  show(): void {}
   root(): boolean { return false; }
 
   /** The copy as the fight's modules take a hero. */

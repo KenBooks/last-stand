@@ -31,7 +31,7 @@ import { clearFloaters, floatText } from '../ui/floaters';
 import { sfx } from '../core/audio';
 import { schedule, clearTimers } from '../core/timers';
 import { on, emit } from '../events';
-import { isCoop, isGuest, isHost, nearestPlayer, readying } from '../net/role';
+import { isCoop, fightGuest, fightHost, nearestPlayer, readying } from '../net/role';
 import { creditRaise, resetMine } from './stats';
 import { duelFall, enterDuel, leaveDuel, newDuel, updateDuel, type DuelSetup, type DuelState } from './duel';
 import { rand, randInt, shuffle, weighted } from '../util';
@@ -405,7 +405,7 @@ export function updateRun(dt: number): void {
   const r = G.run;
   // (a duel has turns of its own, on every game: game/duel.ts)
   if (r?.duel) { updateDuel(dt); return; }
-  if (!r || isGuest()) return;
+  if (!r || fightGuest()) return;
   // multiplier decays without kills
   if (r.multiplier > 1) {
     r.multTimer += dt;
@@ -416,7 +416,7 @@ export function updateRun(dt: number): void {
   if (r.phase === 'countdown') {
     // (held while a guest readies the run: its device may take long over the fight's programs, and the wave came
     // without it; never longer than `COOP.waitForGuests`)
-    r.held = isHost() && readying.guests.length > 0 && G.time - r.started < COOP.waitForGuests;
+    r.held = fightHost() && readying.guests.length > 0 && G.time - r.started < COOP.waitForGuests;
     if (!r.held) r.timer -= dt;
     if (r.timer <= 0) startWave();
   } else if (r.phase === 'fighting') {
@@ -558,7 +558,7 @@ function onPlayerDied(p: Player): void {
   // (in a duel no one is raised: the fallen lie till the round is over)
   if (r.duel) { duelFall(p); return; }
   // a guest's own fall, as the host will rule it (it says so a moment later, and what else follows)
-  if (isGuest()) {
+  if (fightGuest()) {
     if (p.local && G.players.some((q) => q !== p && q.active)) p.goDown();
     return;
   }
@@ -585,7 +585,7 @@ export function playerOut(p: Player, kind: 'banked' | 'dead'): void {
   if (kind === 'banked') bankedAway(p);
   if (p.local) finishLocal(kind);
   runHooks.out(p, kind);
-  if (!isGuest() && !inRun().length) endRun();
+  if (!fightGuest() && !inRun().length) endRun();
 }
 
 
@@ -664,7 +664,7 @@ export function localOut(kind: 'banked' | 'dead'): void {
 
 function onEnemyKilled(e: Enemy): void {
   const r = G.run;
-  if (!r || isGuest()) return;
+  if (!r || fightGuest()) return;
   if (r.training || e.training) return;
   // (what a boss brings into its fight is no foe: a seed pod popped or hatched counts for nothing)
   if (e.def.broughtBy) return;

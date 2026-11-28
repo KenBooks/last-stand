@@ -6,6 +6,17 @@ delayed link. `--party 3|4` includes the remaining party members; `--canary` del
 host's colour and must detect the duplicate. It finishes by changing colour from Settings during a run. The normal
 combat scenarios keep their existing room checks.
 
+`coop --scenarios server` runs alone, on a pair (`node/coopServer.mjs`, `page/coopServer.ts`): a run's fight on our
+server, the room's host keeping the room. The server's build of the fight (`server/fight`, built as it starts) is the
+room's third party, in a worker of its own (`node/coopServer.worker.mjs`, `src/headless/fightPeer.ts`), on the pages'
+link as the lab carries it and stepped with them on the lab's clock at 30 Hz (`ServerPeer`: a party of the `Pair`
+with no page). The host wants its fight on the server; every game must meet it, the run start there (its countdown
+held till both games say they're in), the host's game be the fight's guest, both games show the server's foes (within
+3, as their reports come a ping late), all of them copies, while both heroes tap shots at the foe nearest them for
+8 s, their hits reach the server, its wave cleared there come to the choice on both, and both banking end the run on
+the server and bring both games back to the lobby. `--canary`: the host never wants the server, so its own game runs
+the fight (no wave on the server), which must be caught.
+
 `coop --scenarios houses` runs alone, in the village with no run (`node/coopHouses.mjs`, `page/coopHouses.ts`): the
 host stands before the tavern's door and the guest goes into the tavern. The host's game must draw the marker over
 its door with the guest's name (`ui/houseMarks.ts`), a dot for him at the door on its minimap, and his name under the
