@@ -8,6 +8,7 @@ import { G } from '../../../src/state';
 import { startNextWave } from '../../../src/game/run';
 import { WAVES } from '../../../src/data/waves';
 import { partyScale } from '../../../src/data/balance';
+import { crowdQueued } from './crowdTimes';
 
 /** the most frames of the game's time given for the wave to fill the arena (60 s), and the share of the most a
  *  wave lets stand that counts as full */
@@ -40,9 +41,10 @@ function standing(): number {
   return G.enemies.filter((foe) => foe.alive).length;
 }
 
-/** Wave `wave` set off from its countdown as the game begins one, and let come until as many foes stand as it lets
- *  stand (`FULL_SHARE` of `WAVES.maxAlive`), the hero kept whole. Throws if it never starts or never fills. */
-export async function waveCome(lab: Lab, wave: number): Promise<WaveCome> {
+/** Wave `wave` set off from its countdown as the game begins one, each of its foes `crowd` times (`crowdTimes.ts`,
+ *  as many more let stand), and let come until as many foes stand as it lets stand (`FULL_SHARE` of
+ *  `WAVES.maxAlive`), the hero kept whole. Throws if it never starts or never fills. */
+export async function waveCome(lab: Lab, wave: number, crowd = 1): Promise<WaveCome> {
   const run = G.run;
   if (!run) throw new Error('lab: perf --wave: no run to set the wave off in');
   lab.letWavesCome();
@@ -51,13 +53,23 @@ export async function waveCome(lab: Lab, wave: number): Promise<WaveCome> {
   run.phase = 'countdown';
   run.timer = 0;
   await lab.until(() => run.phase === 'fighting', START_FRAMES, `wave ${wave} never started`);
+  // (the wave's groups are made as its fight begins)
+  if (crowd > 1) crowdQueued(crowd);
   const most = WAVES.maxAlive(wave, partyScale(run.party).alive);
   const full = Math.floor(most * FULL_SHARE);
   let frames = 0;
-  await lab.until(() => {
+  const filled = () => {
     frames++;
     return standing() >= full;
-  }, FILL_FRAMES, `wave ${wave} never filled the arena: ${standing()} of ${full} foes standing`);
+  };
+  try {
+    await lab.until(filled, FILL_FRAMES, `wave ${wave} never filled the arena`);
+  } catch (error) {
+    // (the run as it stood when the wait ran out, not as it began)
+    const queued = run.queue.reduce((count, group) => count + group.length, 0);
+    throw new Error(`${(error as Error).message}: ${standing()} of ${full} foes standing (${run.phase}, `
+      + `${queued} foes in ${run.queue.length} groups queued, ${run.pending} rising, ${G.enemies.length} kept)`);
+  }
   return { wave, standing: standing(), most, kinds: kindsStanding(), frames };
 }
 

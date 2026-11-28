@@ -81,6 +81,8 @@ export interface PerfOptions {
   particles?: number;
   /** the engine's fill budget, times the scene's pixels (none: the game's own) */
   budget?: number;
+  /** with `wave`, each of its foes this many times, as many more let stand (`crowdTimes.ts`) */
+  crowd?: number;
   /** list every frame */
   frames: boolean;
   /** plant a cost the measure must see */
@@ -912,7 +914,9 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   const way = Maths.degToRad(options.facing);
   const aim = hero.pos.clone().add(new Vec3(Math.sin(way), 0, Math.cos(way)).multiplyScalar(AIM_AHEAD));
   let come: WaveCome | null = null;
-  if (!options.lobby && !options.village && options.wave) come = await waveCome(lab, options.wave);
+  const crowd = options.crowd ?? 1;
+  const crowdBack = crowd > 1 ? (await import('./crowdTimes')).moreMayStand(crowd) : () => {};
+  if (!options.lobby && !options.village && options.wave) come = await waveCome(lab, options.wave, crowd);
   else if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
   const times = options.particles ?? 1;
   const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
@@ -933,6 +937,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     const where = options.village ? `the village${hour}` : options.biome;
     lines.push(`${where}, ${options.lobby ? 'the lobby' : `the ${options.view} view`}, ${cpu}`);
     if (times > 1) lines.push(`every particle spawned ${times} times (perf --particles)`);
+    if (crowd > 1) lines.push(`the wave's foes ${crowd} times as many, as many more let stand (perf --crowd)`);
     if (budget !== undefined) lines.push(`the particles' fill held to ${budget} times the scene's (perf --budget)`);
     if (come) lines.push(waveLine(come), ...censusLines(await bodyCensus(lab)));
     const spun: { phases: Phase[]; lines: string[]; problems?: string[] } | null = options.village && options.spin
@@ -976,6 +981,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     await restore();
     unmultiplied();
     unbudgeted();
+    crowdBack();
   }
   const late = programsCompiledInGame() - compiled - partsAsked;
   if (late > 0) problems.push(`${late} shaders compiled as it was timed: ${lateCompiles.slice(lateBefore).join('; ')}`);

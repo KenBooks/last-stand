@@ -84,6 +84,12 @@ export default {
       help: 'every particle the game spawns spawned n times, each copy a little apart in its place, speed and '
         + 'size: the fight as dense as a game n times as rich in particles (100: the owner\'s target)',
     },
+    crowd: {
+      kind: 'number',
+      usage: 'k',
+      help: 'with --wave, each of the wave\'s foes k times, k times as many let stand at once: the fight as '
+        + 'crowded as a game k times as rich in foes (10, 100: the owner\'s targets)',
+    },
     budget: {
       kind: 'number',
       usage: 'share',
@@ -118,6 +124,8 @@ export default {
     if (options.throttle !== undefined && !(options.throttle >= 1)) throw labError('perf --throttle: 1 or more');
     if (options.particles !== undefined && !(options.particles >= 1)) throw labError('perf --particles: 1 or more');
     if (options.budget !== undefined && !(options.budget >= 0)) throw labError('perf --budget: 0 or more');
+    if (options.crowd !== undefined && !(options.crowd >= 1)) throw labError('perf --crowd: 1 or more');
+    if (options.crowd !== undefined && options.wave === undefined) throw labError('perf --crowd: with --wave');
     if (options.quality !== undefined) qualityOf(options.quality);
     if (options.device) playAsDevice(options);
     if (!options.village && options._.length === 0) throw labError('perf needs its skills (or --village)');
@@ -150,6 +158,7 @@ export default {
       throttle: options.throttle ?? 1,
       particles: options.particles === undefined ? 1 : Math.round(options.particles),
       budget: options.budget,
+      crowd: options.crowd === undefined ? 1 : Math.round(options.crowd),
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
       canary: Boolean(options.canary),
