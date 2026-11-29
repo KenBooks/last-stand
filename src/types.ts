@@ -171,8 +171,12 @@ export interface SkillDef {
   /** the warrior's fists (#400, combat/frenzy.ts): the Frenzy a blow that lands builds (a punch, a pounce, Rampage's
    *  blows) */
   frenzy?: number;
-  /** no cooldown while his Frenzy is full (Bloodrush, combat/frenzyRules.ts `cooldownFor`) */
+  /** no cooldown while his Frenzy is full, and cast again over its own dash while it is (Bloodrush,
+   *  combat/frenzyRules.ts `cooldownFor`, `Player.chainsOver`) */
   freeAtFullFrenzy?: boolean;
+  /** cast once a press of its key: a key held on casts it no more (`Player.castThisHold`), as it does a skill
+   *  that's held (Bloodrush) */
+  onPress?: boolean;
   /** its hits don't hold the Frenzy's decay off as a landed blow's do (Bloodrush, combat/frenzy.ts `landed`) */
   holdsNoFrenzy?: boolean;
   /** blows a skill lands one after another on what it strikes (Pounce's on the foe pinned) */

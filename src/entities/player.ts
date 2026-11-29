@@ -263,6 +263,8 @@ export class Player {
   /** a drawn shot pressed for while busy (a tap during the last one's reload): it's drawn as soon as the hero is free, and
    *  forgotten when any other skill is pressed or cast; an aimed skill let go meanwhile, cast `at` where it was let go */
   private queued: { skill: KnownSkill; key: SkillKey; at?: THREE.Vector3 } | null = null;
+  /** the keys whose hold has cast its skill once a press already (`SkillDef.onPress`), forgotten as each goes up */
+  private readonly castThisHold = new Set<SkillKey>();
   /** an aimed skill (`SkillDef.aimed`) whose key is held: where it would land is shown, and it's cast as the key is
    *  let go */
   aiming: { skill: KnownSkill; key: SkillKey } | null = null;
@@ -780,6 +782,8 @@ export class Player {
 
     this.aim.copy(input.ground);
     this.aimFoe = input.foe;
+    // (a key let go: its next press casts again, whatever held the hero up meanwhile)
+    for (const key of this.castThisHold) if (!isDown(key)) this.castThisHold.delete(key);
 
     // a channel ends when every key that casts it is released (the same skill on two keys is held by either)
     if (this.channel) {
@@ -811,7 +815,10 @@ export class Player {
       this.refused = null;
       if (skill.impl.channel) { if ((!this.channel || this.channel.skill.def.block) && !this.casting) this.startChannel(skill, key); }
       else if (skill.def.aimed) { if (this.aiming?.key !== key) this.startAim(skill, key); }
-      else this.tryCast(skill, key);
+      else if (!(skill.def.onPress && this.castThisHold.has(key)) && this.tryCast(skill, key) && skill.def.onPress) {
+        // (cast once a press: a key held on is tried every frame until it casts, then no more till it's let go)
+        this.castThisHold.add(key);
+      }
       // (a press refused is heard; a key held on is tried every frame, and isn't: it casts once the skill is ready)
       if (pressed && this.refused) this.denied(this.refused);
     }
@@ -886,7 +893,7 @@ export class Player {
     if ((this.casting || (this.channel && !this.channel.skill.def.block)) && !s.def.overCast) return false;
     // (nothing over a cast he stands still through: the tavern's ale is drunk to its end)
     if (this.casting?.skill.def.still) return false;
-    if (this.dash && (this.dashShut() || (s.impl.dashes && !this.chainsOver(s, key)))) return false;
+    if (this.dash && (this.dashShut() || (s.impl.dashes && !this.chainsOver(s)))) return false;
     if (!this.sandbox && this.energy < s.def.cost) { this.lowEnergy(); this.refused = 'energy'; return false; }
     const target = at.clone();
     if (!s.impl.channel && s.impl.canCast && !s.impl.canCast(this, s.def, target)) { this.noTarget(); this.refused = 'target'; return false; }
@@ -1066,14 +1073,12 @@ export class Player {
 
   /** Whether `s` may be cast again over its own dash, running or holding at its stop: a skill free at a full Frenzy
    *  (Bloodrush) while it's full, so it chains one dash into the next (from play: "bloodrush appears disabled after
-   *  casting it.... for like a sec... I should be able to chain multiple when on full frenzy"); only on a fresh press
-   *  of `key` (none: a cast asked for outright), as a key held on is tried every frame, and chained on a held key
-   *  every frame was a new dash, its Energy paid each time ("bloodrush drains all energy somehow"). A key held casts
-   *  it again as the dash ends, as it did before. */
-  private chainsOver(s: KnownSkill, key?: SkillKey): boolean {
+   *  casting it.... for like a sec... I should be able to chain multiple when on full frenzy"). Each chain is a press
+   *  of its own: the skill casts once a press (`onPress`), as a key held on is tried every frame, and chained on a
+   *  held key every frame began a new dash, its Energy paid each time ("bloodrush drains all energy somehow"). */
+  private chainsOver(s: KnownSkill): boolean {
     if (!s.def.freeAtFullFrenzy || !frenzyFull(this.frenzy)) return false;
-    if (this.dash?.anim !== s.impl.anim || this.dash.ride) return false;
-    return key === undefined || wasPressed(key);
+    return this.dash?.anim === s.impl.anim && !this.dash.ride;
   }
 
   /** Whether a dash keeps the hero from casting (any but an open one, `DashOpts.open`, and one with a lunge riding

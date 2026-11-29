@@ -6,7 +6,7 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: "the berserker's Frenzy as the game plays it: a foe's blow builds one stack whatever it deals (none, huge, "
     + 'warded; none past the cap or for a lingering tick), Wrath casts again at once, Bloodrush is free at a full '
-    + 'Frenzy (its key tapped through its own dashes chaining them, held a dash as each ends and never one a frame, '
+    + 'Frenzy (its key tapped through its own dashes chaining them, held one dash a hold, '
     + 'its cooldown gone once a punch fills the Frenzy) '
     + 'and builds and holds none, a full Frenzy regenerates twice as fast (three times at Unchained\'s 15), an '
     + 'armed warrior builds nothing; Rampage builds 5% a punch landed and nothing at the air. '

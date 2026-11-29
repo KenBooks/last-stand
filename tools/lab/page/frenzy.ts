@@ -182,8 +182,9 @@ async function checkChain(lab: Lab, check: Check): Promise<string> {
 /** how long Bloodrush's key is held through its own dashes at a full Frenzy (frames: two seconds) */
 const HELD_FRAMES = 120;
 
-/** Bloodrush's key held down at a full Frenzy: a dash, then another as each ends, never one a frame, its Energy paid
- *  for each (from play: "bloodrush drains all energy somehow"; held, it cast over its own dash every frame). */
+/** Bloodrush's key held down at a full Frenzy: one dash a press, never again while it's held (from play: "bloodrush
+ *  drains all energy somehow", held it cast over its own dash every frame; "blood rush is not a held skill, it
+ *  should not be recast as long as I'm holding"). */
 async function checkHeld(lab: Lab, check: Check): Promise<string> {
   await lab.setup({ gear: 'bare' });
   const hero = lab.player;
@@ -203,9 +204,8 @@ async function checkHeld(lab: Lab, check: Check): Promise<string> {
   await lab.step(1, () => ({ aim }));
   const cost = hero.known.get('bloodrush')!.def.cost;
   const paid = energy - hero.energy;
-  // (a dash and its stop are some 0.64 s: two seconds held is three or four, never one a frame)
-  check(dashes >= 2 && dashes <= 4, `Bloodrush's key held two seconds dashed ${dashes} times`);
-  check(paid <= cost * 4 + 1e-6, `Bloodrush's key held two seconds took ${paid.toFixed(0)} Energy`);
+  check(dashes === 1, `Bloodrush's key held two seconds dashed ${dashes} times`);
+  check(paid <= cost + 1e-6, `Bloodrush's key held two seconds took ${paid.toFixed(0)} Energy`);
   await settle(lab, hero);
   return `Bloodrush held two seconds: ${dashes} dashes`;
 }

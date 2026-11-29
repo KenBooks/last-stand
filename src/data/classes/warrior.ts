@@ -85,8 +85,11 @@ const warrior: ClassDef = {
       // and again at full Frenzy, free of its cooldown, the Frenzy runs down unless he punches or is hit: from play,
       // "set cooldown to zero of bloodrush if frenzy is full", "remove bloodrush generating frenzy... it should not
       // generate anything... so without hitting or being hit, frenzy will go drop... and it will self balance")
+      // (`onPress`: a dash a press, never again while its key is held: from play, "blood rush is not a held skill, it
+      // should not be recast as long as I'm holding")
       tags: ['physical'], cost: 22, cooldown: 6, castTime: 0, overCast: true, ripsThrough: true,
       freeAtFullFrenzy: true, holdsNoFrenzy: true,
+      onPress: true,
       damage: 80, range: 7, speed: 26,
       needs: 'bare',
       color: 0xff5a2a,
