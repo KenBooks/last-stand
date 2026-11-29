@@ -10,6 +10,7 @@ import { col, debris, particles, smokePuff } from '../fx/particles';
 import { sfx } from '../core/audio';
 import { rand } from '../util';
 import { DUCKED_DEATH } from '../data/balance';
+import { DUCK } from './evade';
 import type { Fling } from '../combat/fling';
 import type { Enemy } from './enemy';
 import type { XZ } from '../types';
@@ -87,8 +88,12 @@ const _h = new THREE.Vector3(), _p = new THREE.Vector3();
 
 /** A fallen foe's body, from its fall until it has dissolved. */
 export class Corpse {
-  /** the body gone limp (none for a model without the rig, which falls as its animation has it) */
-  readonly ragdoll: Ragdoll | null;
+  /** the body gone limp (none for a model without the rig, which falls as its animation has it; none yet for one
+   *  coming up out of the ground, `rising`) */
+  get ragdoll(): Ragdoll | null { return this.limp; }
+  private limp: Ragdoll | null = null;
+  /** killed sunk into the ground (ducked, entities/evade.ts): coming up out of it before it goes limp */
+  private rising = false;
   /** seconds since the fall */
   t = 0;
   private still = 0;
@@ -102,21 +107,28 @@ export class Corpse {
   private heldAt = 0;
 
   constructor(private readonly e: Enemy, readonly fling: Fling) {
-    // (killed sunk into the ground, it dies in it: limp, the floor threw it up out of it, `DUCKED_DEATH`)
-    const joints = e.sunk > DUCKED_DEATH.limpUpTo ? undefined : e.model.joints;
-    this.ragdoll = joints ? new Ragdoll(joints, { stiff: fling.style === 'frozen' }) : null;
-    const v = e.vel, k = e.knock;
-    if (this.ragdoll) {
-      // (it keeps the way it was going, and the blow's throw)
-      this.ragdoll.throw(v.x + k.x, 0, v.z + k.z, 0.5);
-      this.ragdoll.strike(fling.vx, fling.vy, fling.vz, fling.at, fling.ox, fling.oz);
-      // (its meshes leave the bounds they were measured in standing)
-      e.obj.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; });
-    }
+    // (killed sunk into the ground, it comes up out of it as a duck ends, then goes limp: limp from under the floor,
+    // the floor threw it up 6.8 m, and played its fall there it tipped over out of sight, `DUCKED_DEATH`)
+    const sunk = e.sunk > DUCKED_DEATH.limpUpTo;
+    this.rising = !!e.model.joints && sunk && DUCKED_DEATH.rises;
+    if (this.rising) e.ducked = Math.min(e.ducked, DUCK.up);
+    else if (!sunk) this.goLimp();
     const u = e.model.kit.u;
     if (fling.style === 'frozen') u.uFrozen.value = 1;
     if (fling.style === 'burn') u.uEdge.value.setHex(EMBER).multiplyScalar(3);
     corpses.add(this);
+  }
+
+  /** The body gone limp from its pose now, keeping the way it was going and taking the blow's throw. */
+  private goLimp(): void {
+    const e = this.e, fling = this.fling, joints = e.model.joints;
+    if (!joints) return;
+    this.limp = new Ragdoll(joints, { stiff: fling.style === 'frozen' });
+    const v = e.vel, k = e.knock;
+    this.limp.throw(v.x + k.x, 0, v.z + k.z, 0.5);
+    this.limp.strike(fling.vx, fling.vy, fling.vz, fling.at, fling.ox, fling.oz);
+    // (its meshes leave the bounds they were measured in standing)
+    e.obj.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; });
   }
 
   /** whether it has begun to dissolve */
@@ -125,8 +137,26 @@ export class Corpse {
   /** The body moved on by `dt` s; false once it has dissolved. */
   update(dt: number): boolean {
     this.t += dt;
-    const e = this.e, rd = this.ragdoll, u = e.model.kit.u;
-    if (rd) {
+    const e = this.e, u = e.model.kit.u;
+    if (this.rising) {
+      // (up out of the ground as a duck's end brings it, then limp from there)
+      // (posed as it stood ducked, not its model's fall: tipped by that fall, the limp body read its hips off its place
+      // and ran off 3.6 m a frame)
+      e.ducked = Math.max(0, e.ducked - dt);
+      const deadT = e.deadT;
+      e.deadT = -1;
+      e.animate(dt, G.time, 0);
+      e.deadT = deadT;
+      if (e.ducked <= 0) {
+        this.rising = false;
+        e.obj.updateMatrixWorld(true);
+        this.goLimp();
+      }
+    }
+    const rd = this.ragdoll;
+    if (this.rising) {
+      // (coming up: neither lying nor a rigless body's fall)
+    } else if (rd) {
       rd.step(dt, fields);
       // (its place follows its hips, so its meshes stay round it)
       rd.hips(_h);
@@ -141,7 +171,7 @@ export class Corpse {
     } else e.animate(dt, G.time, 0);
     this.styled(dt);
     const tooLong = this.t - this.heldAt >= LONGEST;
-    if (this.fadeAt < 0 && (this.still >= LIE || tooLong || (!rd && this.t >= RIGLESS))) this.dissolve(FADE);
+    if (this.fadeAt < 0 && (this.still >= LIE || tooLong || (!rd && !this.rising && this.t >= RIGLESS))) this.dissolve(FADE);
     u.uHit.value = 0;
     if (e.auraMat) e.auraMat.opacity = Math.max(0, 0.6 - this.t);
     if (this.fadeAt < 0) return true;

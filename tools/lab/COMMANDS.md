@@ -38,7 +38,7 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 - `dressing`: what dresses the tavern's walls and beams, the hero put straight into the room (no door, no village): its mantel's cups, the herbs over the bar, the bar's bottles, its lanterns and its shelves against the wall's posts, pictured close up and as the player stands in the room
 - `dummyhit`: the village dummy hit from four sides with a warrior swing, ranger arrow or mage area attack (in full: [`commands/dummyhit.md`](commands/dummyhit.md))
 - `envcost`: what the environment's lookups take of the GPU (the frame with the scene's environment and without, in turns within one page; with `--ab` each commit against itself)
-- `evade`: the shooters getting out of the hero's attacks (each foe that evades held before him and each attack of his it evades cast at it try after try: from in front about half evaded, none struck after evading, every other struck; from behind none evaded; a ducked foe struck at its feet; each blink within its reach, clear of the props, the wall and the hero; a Sporecaller killed ducked thrown no higher than one killed standing)
+- `evade`: the shooters getting out of the hero's attacks (each foe that evades held before him and each attack of his it evades cast at it try after try: from in front about half evaded, none struck after evading, every other struck; from behind none evaded; a ducked foe struck at its feet; each blink within its reach, clear of the props, the wall and the hero; a Sporecaller killed ducked falling as one killed standing does)
 - `eval <expression>`: an expression evaluated in the page, with `lab` in scope: npm run lab -- eval "lab.player.nocked"
 - `eyes <skill>`: a skill cast through the eyes, frame by frame (where the blade goes across the view, wound up, through the blow and where it ends, how fast, where it is as the skill fires; a two-hander let go of by the other hand, seen or not, or seen in one hand; a fist open on its handle; the arm drawn against its swing's keys, the weapon's way and flat too; the arms' joints past their ranges where they're seen; the arms in the body the view hides, said; the weapon and the elbows jumping between frames; a film of the frames) (in full: [`commands/eyes.md`](commands/eyes.md))
 - `feet`: the feet against the ground round the dais's edges and on level ground (standing at full draw, walking across, strafing drawn, running reversals: out of reach, wobbling, sliding, in a riser, the rhythm)
@@ -939,9 +939,12 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   going into the ground through a ducked foe's cap untouched, and an arrow at a ducked Sporecaller's cap flying
   through it (its skinned body is met by its hulls, which leave the cap's top out). Its last line kills a
   Sporecaller standing and one ducked all the way down by the same blow (`page/duckedDeath.ts`), each body followed as
-  it falls: the ducked one's highest point may go no more than 0.1 m higher than the standing one's (from play: "it
-  will fly high up, it should not (he's not a charged spring)": let fall limp from 1.5 m under the floor, it flew 6.8 m
-  up; it dies in the ground now, `DUCKED_DEATH`, its cap 0.31 m up), and `--canary` lets it fall limp as it did.
+  it falls: the ducked one's highest point may go no more than 0.1 m higher than the standing one's, it must be shown
+  over the floor at least 0.8 of the standing one's frames, and go no more than 1 m farther (from play: "it will fly
+  high up, it should not (he's not a charged spring)": let fall limp from 1.5 m under the floor, it flew 6.8 m up;
+  then "now mushroom disappears completely when killed in its mushroom form", left to fall in the ground). It comes up
+  out of the ground and goes limp now (`DUCKED_DEATH`), and `--canary` plants each fault in turn: let fall limp from
+  under the floor, and left in the ground.
   About 3 min for the ranger, 1 for
   the mage, 20 s for the warrior.
 - `twins`: the Ossuary Twins and their belt skulls: in full in [`commands/twins.md`](commands/twins.md).
