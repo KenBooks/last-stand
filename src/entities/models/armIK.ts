@@ -150,7 +150,12 @@ export function recall(sh: Node, memory: ArmMemory): void {
 /** What `lab armik` reads of the solves checked both ways (`ARMS_RUST.check`): how many, the worst difference
  *  between the engine's numbers and the script's and in which, and the call whose engine answer is spoilt by
  *  0.01 (its canary; -1 none). */
-export const ARM_CHECK = { calls: 0, worst: 0, worstIn: '', plant: -1, round: 0 };
+export const ARM_CHECK = { calls: 0, worst: 0, worstIn: '', plant: -1, round: 0, first: '' };
+/** past this the check's first parting is said (`ARM_CHECK.first`): the call, its number both ways, and how far apart
+ *  the two memories were going into it (none: the parting is that call's own) */
+const PARTED = 1e-9;
+/** how far apart the two memories of the arm being checked were before its engine solve (`memoriesApart`) */
+let memoriesWere = 0;
 /** the check's round each arm was last solved in: its two memories start from nothing in a round (the engine's
  *  held the solves before the check, the script's none) */
 const checkRound = new WeakMap<Node, number>();
@@ -167,6 +172,25 @@ const POSED_NAMES = [
   'girdle.turn', 'slant',
 ];
 
+/** The largest difference between the engine's memory of the arm `sh` and the script's (Infinity where one
+ *  remembers a thing the other doesn't). */
+function memoriesApart(sh: Node): number {
+  const engine = engineRemembered(sh);
+  const elbow = last.get(sh), girdle = lastG.get(sh);
+  const pairs: [number[] | undefined, number[] | undefined][] = [
+    [engine.elbow?.toArray(), elbow?.toArray()],
+    [engine.girdle, girdle],
+    [engine.slant === undefined ? undefined : [engine.slant], lastS.has(sh) ? [lastS.get(sh)!] : undefined],
+    [engine.roll === undefined ? undefined : [engine.roll], lastR.has(sh) ? [lastR.get(sh)!] : undefined],
+  ];
+  let most = 0;
+  for (const [theirs, ours] of pairs) {
+    if (!theirs !== !ours) return Infinity;
+    theirs?.forEach((value, i) => { most = Math.max(most, Math.abs(value - ours![i])); });
+  }
+  return most;
+}
+
 /** The script's solve's joints and answer as the engine's numbers are laid out. */
 function scriptNumbers(j: Joints, left: boolean, fit: ArmResult): number[] {
   const sh = left ? j.shoulderL : j.shoulderR, el = left ? j.elbowL : j.elbowR, hd = left ? j.handL : j.handR;
@@ -182,6 +206,11 @@ function checked(j: Joints, left: boolean, g: ArmGoal, engine: Float64Array): Ar
   const fit = solveArmScript(j, left, g);
   scriptNumbers(j, left, fit).forEach((ours, i) => {
     const by = Math.abs(ours - theirs[i]);
+    if (!ARM_CHECK.first && !(by <= PARTED)) {
+      const call = `${left ? 'left' : 'right'} arm, call ${ARM_CHECK.calls - 1}`;
+      ARM_CHECK.first = `${POSED_NAMES[i]} (${call}): the script's ${ours}, the engine's ${theirs[i]}, `
+        + `their memories ${memoriesWere.toExponential(2)} apart going in`;
+    }
     if (by > ARM_CHECK.worst || (Number.isNaN(by) && !Number.isNaN(ours))) {
       ARM_CHECK.worst = Number.isNaN(by) ? Infinity : by;
       ARM_CHECK.worstIn = `${POSED_NAMES[i]} (${left ? 'left' : 'right'} arm, call ${ARM_CHECK.calls - 1})`;
@@ -198,6 +227,7 @@ export function solveArm(j: Joints, left: boolean, g: ArmGoal): ArmResult {
     forgetBoth(sh);
     checkRound.set(sh, ARM_CHECK.round);
   }
+  if (ARMS_RUST.check && armsByEngine()) memoriesWere = memoriesApart(sh);
   const engine = armsByEngine() ? engineSolve(j, left, g) : null;
   if (!engine) return solveArmScript(j, left, g);
   return ARMS_RUST.check ? checked(j, left, g, engine) : applyPosed(j, left, engine);

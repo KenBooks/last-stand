@@ -48,6 +48,7 @@ function startCount(canary: boolean): void {
   ARM_CHECK.calls = 0;
   ARM_CHECK.worst = 0;
   ARM_CHECK.worstIn = '';
+  ARM_CHECK.first = '';
   ARM_CHECK.plant = canary ? CANARY_CALL : -1;
   ARM_CHECK.round++;
 }
@@ -100,6 +101,7 @@ export async function armIk(lab: Lab, options: ArmIkOptions): Promise<Report> {
   const agree = worst <= SAME_WITHIN;
   const verdict = agree ? 'the same' : `apart by ${worst.toExponential(2)} in ${worstIn}`;
   lines.push(`${calls} solves, the engine's and the script's ${verdict} (within ${SAME_WITHIN})`);
+  if (ARM_CHECK.first) lines.push(`first apart: ${ARM_CHECK.first}`);
   if (options.canary) {
     lines.push(`canary, call ${CANARY_CALL}'s engine answer spoilt by 0.01: ${agree ? 'MISSED' : 'caught'}`);
     if (agree) problems.push('the canary went unseen');
