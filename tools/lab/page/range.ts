@@ -9,13 +9,14 @@
 // `--trace` lists the leg IK frame by frame as the gait's does (`legTrace.ts`), each frame's joints past their ranges
 // after it.
 import { Maths, Node, Quat, SkinnedMesh, Vec3 } from './sceneApi.ts';
-import type { Frame, Lab, Pictured } from './lab';
+import type { Frame, Lab, Pictured, ViewName } from './lab';
 import {
   breaches, elevationLimit, measureBody, rotationRange, ROM, type BodyAngles, type Breach,
 } from '../../../src/entities/models/anatomy';
 import type { Joints } from '../../../src/entities/models/rig';
 import type { LegIK } from '../../../src/entities/models/ik';
 import type { WeaponStyle } from '../../../src/loot/loadout';
+import type { ViewMode } from '../../../src/core/renderer';
 import type { LowerGrip } from '../../../src/types';
 import { LegTrace, traceSpanOf } from './legTrace';
 import { bindKnown, holdFor, pressing, skillNamed } from './cast';
@@ -267,6 +268,14 @@ export interface RangeOptions {
    *  the arena's wall facing out, a two-hander's blow comes down on it */
   at?: [number, number];
   facing?: number;
+  /** the game's view every scenario is set up in (top-down by default): `armik` runs them through the eyes too */
+  view?: ViewMode;
+}
+
+/** The views a moment is pictured in: the game's own as the scenarios run in it (through the eyes the eyes' view,
+ *  which is all a moment there may be pictured in besides the close-ups), and from the front and the left. */
+function shownIn(options: RangeOptions): ViewName[] {
+  return [options.view === 'first' ? 'eyes' : 'third', 'front', 'left'];
 }
 
 /** where every scenario starts: open ground, facing +z */
@@ -421,7 +430,8 @@ async function runScenario(
   const at = options.at ?? START;
   const fixture = { at, facing: options.facing ?? 0, nocked: Boolean(lab.player.cls.quiver), fresh: true };
   if (options.biome && G.arena.biome !== options.biome) G.arena.setBiome(options.biome);
-  await lab.setup({ ...fixture, gear: options.gear, weapon: options.weapon, tune: options.tune });
+  const view = options.view ? { view: options.view } : {};
+  await lab.setup({ ...fixture, ...view, gear: options.gear, weapon: options.weapon, tune: options.tune });
   const run: ScenarioRun = {
     frame: 0, framesPast: 0, grip: freshLetGo(), worstHere: PICTURE_FROM, moment: null, pinnedMoment: null,
     bodyMoment: null, fastest: 0, fastestAt: '',
@@ -483,7 +493,7 @@ async function runScenario(
     if (armDepth > (run.armsInDeepest ?? ARM_PICTURED_FROM - PICTURE_STEP) + PICTURE_STEP) {
       run.armsInDeepest = armDepth;
       const parts = inBody.map((arm) => `${arm.limb} ${(arm.depth * 100).toFixed(1)} cm in the ${arm.solid}`);
-      run.armsInMoment = lab.picture(`${scenario.what}, an arm in the body`, ['third', 'front', 'left'], [
+      run.armsInMoment = lab.picture(`${scenario.what}, an arm in the body`, shownIn(options), [
         `frame ${run.frame}${momentIn(lab)}`, parts.join(', '),
       ]);
     }
@@ -496,18 +506,18 @@ async function runScenario(
     }
     if (legWorst && legWorst.depth > (run.legsPictured ?? -PICTURE_STEP) + PICTURE_STEP) {
       run.legsPictured = legWorst.depth;
-      run.legsMoment = lab.picture(`${scenario.what}, an arm in a leg`, ['third', 'front', 'left'], [
+      run.legsMoment = lab.picture(`${scenario.what}, an arm in a leg`, shownIn(options), [
         `frame ${run.frame}${momentIn(lab)}`, describeArmInLeg(legWorst),
       ]);
     }
     const deeper = through.observe(lab, `${run.frame}${momentIn(lab)}`);
-    if (deeper) run.bodyMoment = lab.picture(`${scenario.what}, the weapon in the body`, ['third', 'front', 'left'], [
+    if (deeper) run.bodyMoment = lab.picture(`${scenario.what}, the weapon in the body`, shownIn(options), [
       `frame ${run.frame}${momentIn(lab)}`, `the weapon ${deeper}`,
     ]);
     const worse = pinned.observe(angles, grippingRanges(lab), `${run.frame}${momentIn(lab)}`);
     if (worse) {
       const notes = [`frame ${run.frame}${momentIn(lab)}`, describeStrain(worse)];
-      run.pinnedMoment = lab.picture(`${scenario.what}, pinned`, ['third', 'front', 'left'], notes);
+      run.pinnedMoment = lab.picture(`${scenario.what}, pinned`, shownIn(options), notes);
     }
     tracer?.observe(run.frame);
     const traced = tracer?.frames.at(-1);
@@ -515,7 +525,7 @@ async function runScenario(
     if (found.length && found[0].by > run.worstHere) {
       run.worstHere = found[0].by;
       const notes = [`frame ${run.frame}`, describeBreach(found[0]) + contextOf(lab, angles, found[0].name)];
-      run.moment = lab.picture(`${scenario.what}, worst`, ['third', 'front', 'left'], notes);
+      run.moment = lab.picture(`${scenario.what}, worst`, shownIn(options), notes);
     }
     ankles.forEach((ankle, side) => {
       const now = ankle.getWorldPosition(new Vec3());

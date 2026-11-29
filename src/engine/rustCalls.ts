@@ -5,7 +5,7 @@
 import type * as Bulwark from './pkg/bulwark';
 
 /** The engine's module's free functions, none till it has loaded. */
-export type RustCalls = Pick<typeof Bulwark, 'drape_cloth' | 'Legs' | 'legs_ground'>;
+export type RustCalls = Pick<typeof Bulwark, 'drape_cloth' | 'Legs' | 'legs_ground' | 'ArmMemory' | 'arm_solve'>;
 
 let calls: RustCalls | null = null;
 

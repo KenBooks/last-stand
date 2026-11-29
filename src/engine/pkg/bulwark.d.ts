@@ -1,6 +1,23 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * What one arm remembers from solve to solve.
+ */
+export class ArmMemory {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor();
+    /**
+     * What it remembers (`remembered`): its elbow, girdle, slant and turn about a handle, each after a flag.
+     */
+    read(out: Float64Array): void;
+    /**
+     * Remembering `numbers` again (`recall`), as `read` gives them; its elbow's last swing kept.
+     */
+    write(numbers: Float64Array | number[]): void;
+}
+
 export class Engine {
     private constructor();
     free(): void;
@@ -513,6 +530,11 @@ export class Legs {
 }
 
 /**
+ * An arm solved (`solveArm`): `numbers` its arm, goal and body as the page packs them, `out` its joints and answer.
+ */
+export function arm_solve(memory: ArmMemory, numbers: Float64Array | number[], out: Float64Array): void;
+
+/**
  * Cloth hung from a waist draped over a body's limbs, in place (cloth.rs): `points` three floats each, `cols` a row
  * and its first row the waist; `down` and `round` each point's length to the one above and the next round, as cut;
  * `limbs` eight floats each (an axis's two ends, its radius at each), the hands' `hands` first, then the legs'.
@@ -530,8 +552,13 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_armmemory_free: (a: number, b: number) => void;
     readonly __wbg_engine_free: (a: number, b: number) => void;
     readonly __wbg_legs_free: (a: number, b: number) => void;
+    readonly arm_solve: (a: number, b: number, c: number, d: number, e: number, f: any) => void;
+    readonly armmemory_new: () => number;
+    readonly armmemory_read: (a: number, b: number, c: number, d: any) => void;
+    readonly armmemory_write: (a: number, b: number, c: number) => void;
     readonly drape_cloth: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => void;
     readonly engine_add_custom_material: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly engine_add_material: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -666,12 +693,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_2083: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2108: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_955: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_955_138: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_955_139: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_957: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2123: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2148: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_995: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_995_142: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_995_143: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_997: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

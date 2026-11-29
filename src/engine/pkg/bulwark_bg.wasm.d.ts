@@ -1,8 +1,13 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_armmemory_free: (a: number, b: number) => void;
 export const __wbg_engine_free: (a: number, b: number) => void;
 export const __wbg_legs_free: (a: number, b: number) => void;
+export const arm_solve: (a: number, b: number, c: number, d: number, e: number, f: any) => void;
+export const armmemory_new: () => number;
+export const armmemory_read: (a: number, b: number, c: number, d: any) => void;
+export const armmemory_write: (a: number, b: number, c: number) => void;
 export const drape_cloth: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => void;
 export const engine_add_custom_material: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
 export const engine_add_material: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -137,12 +142,12 @@ export const legs_thigh_forward: (a: number, b: number) => number;
 export const legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
 export const legs_walking: (a: number) => number;
 export const start: () => void;
-export const __wasm_bindgen_func_elem_2083: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_2108: (a: number, b: number, c: any, d: any) => void;
-export const __wasm_bindgen_func_elem_955: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_955_138: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_955_139: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_957: (a: number, b: number, c: any) => void;
+export const __wasm_bindgen_func_elem_2123: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_2148: (a: number, b: number, c: any, d: any) => void;
+export const __wasm_bindgen_func_elem_995: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_995_142: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_995_143: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_997: (a: number, b: number, c: any) => void;
 export const __wbindgen_export: (a: number, b: number) => number;
 export const __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_export3: (a: number, b: number, c: number) => void;

@@ -8,6 +8,7 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 ## At a glance
 
 <!-- made by `npm run lab -- docs` from each command's module: edit those, not this list -->
+- `armik`: the engine's arm IK held to the script's: every solve done both ways as the hero stands, walks, attacks, casts each skill and sits, over the shoulder and through the eyes, every joint compared
 - `auto`: Auto quality's walk down from High on a slow device (fed a GPU-bound device's frame times: each step, the time until it holds 50 fps, at most 20 s; a fast device with long hitches never stepped), and its boots from a level it settled on (the level above tried: kept on a fast device, left at once on a slow one, within 3.2 s on a phone just under the target there, and put off for 1, 2, 4, then 8 boots after each miss); the GPU's own time a frame (a CPU-bound strong GPU kept on High, a GPU-bound one stepped down, a hitch's step tried again); and a strong GPU's real boot and lobby walk played from its trace (the owner's 4070 Ti, P307-C0HE), ending on High
 - `behind`: the heroes built behind the lobby a piece a frame (the hall's heroes and the spares let go and built again: each frame's building by the browser's clock, at most 30 ms, the slowest pieces named; then the hall opened and another hero chosen, building none; and none of the guide's pictures made with it never opened)
 - `beyond`: the ranger's arrows loosed over the wall at the ground and the trees beyond it, over the shoulder; each arrow left standing must have a surface drawn at its point

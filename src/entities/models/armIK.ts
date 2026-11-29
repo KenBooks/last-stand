@@ -7,6 +7,7 @@
 // the pole said: behind the back, up past the head, the wrist bent double round a handle.
 import { Line3, Mat4, Maths, Node, Quat, Vec3 } from '../../engine/api/index.ts';
 import type { Joints } from './rig';
+import { ARMS_RUST, applyPosed, armsByEngine, engineForget, engineRecall, engineRemembered, engineSolve } from './rustArms';
 import { GIRDLE, GRIPPED_FLEXION, ROM_ON, capsuleDepth, clampWrist, girdlePlace, shoulderExcess, type BodyShape, type Solid } from './anatomy';
 
 const N = 24, REFINE = 7, ROLLS = 5;
@@ -130,12 +131,15 @@ const G_PLACES = G_ELEV.flatMap((e) => G_PRO.map((pr): [number, number] => [e, p
 export interface ArmMemory { elbow?: Vec3; girdle?: [number, number]; slant?: number; roll?: number }
 /** What the arm `sh` (its shoulder) remembers now. */
 export function remembered(sh: Node): ArmMemory {
+  if (armsByEngine() && !ARMS_RUST.check) return engineRemembered(sh);
   const girdle = lastG.get(sh);
   return { elbow: last.get(sh)?.clone(), girdle: girdle && [girdle[0], girdle[1]], slant: lastS.get(sh), roll: lastR.get(sh) };
 }
 /** The arm `sh` remembering `memory` again, as if its last solve had left it (a hold taken up again after another
  *  solve has held the arm meanwhile, from where it was as it was let go). */
 export function recall(sh: Node, memory: ArmMemory): void {
+  if (armsByEngine()) engineRecall(sh, memory);
+  if (armsByEngine() && !ARMS_RUST.check) return;
   const pairs: [WeakMap<Node, unknown>, unknown][] = [[last, memory.elbow?.clone()], [lastG, memory.girdle && [...memory.girdle]], [lastS, memory.slant], [lastR, memory.roll]];
   for (const [map, value] of pairs) {
     if (value === undefined) map.delete(sh);
@@ -143,8 +147,64 @@ export function recall(sh: Node, memory: ArmMemory): void {
   }
 }
 
-/** Pose the arm (`left` or right) for `g`. The arm's joints are set, not their world matrices. */
+/** What `lab armik` reads of the solves checked both ways (`ARMS_RUST.check`): how many, the worst difference
+ *  between the engine's numbers and the script's and in which, and the call whose engine answer is spoilt by
+ *  0.01 (its canary; -1 none). */
+export const ARM_CHECK = { calls: 0, worst: 0, worstIn: '', plant: -1, round: 0 };
+/** the check's round each arm was last solved in: its two memories start from nothing in a round (the engine's
+ *  held the solves before the check, the script's none) */
+const checkRound = new WeakMap<Node, number>();
+
+/** The arm `sh`'s two memories, the engine's and the script's, made to remember nothing. */
+function forgetBoth(sh: Node): void {
+  engineForget(sh);
+  for (const map of [last, lastG, lastS, lastR, lastMove] as WeakMap<Node, unknown>[]) map.delete(sh);
+}
+/** the names of a solve's numbers as the engine gives them back */
+const POSED_NAMES = [
+  'shoulder.x', 'shoulder.y', 'shoulder.z', 'upper.x', 'upper.y', 'upper.z', 'upper.w', 'elbow.x', 'elbow.y',
+  'elbow.z', 'elbow.w', 'hand.x', 'hand.y', 'hand.z', 'hand.w', 'excess', 'depth', 'roll', 'girdle.raise',
+  'girdle.turn', 'slant',
+];
+
+/** The script's solve's joints and answer as the engine's numbers are laid out. */
+function scriptNumbers(j: Joints, left: boolean, fit: ArmResult): number[] {
+  const sh = left ? j.shoulderL : j.shoulderR, el = left ? j.elbowL : j.elbowR, hd = left ? j.handL : j.handR;
+  const turns = [sh.quaternion, el.quaternion, hd.quaternion].flatMap((q) => [q.x, q.y, q.z, q.w]);
+  return [...sh.position.toArray(), ...turns, fit.excess, fit.depth, fit.roll, ...fit.girdle, fit.slant];
+}
+
+/** Both solves of one call held to each other: the script's posed, the engine's numbers read against it. */
+function checked(j: Joints, left: boolean, g: ArmGoal, engine: Float64Array): ArmResult {
+  const theirs = Array.from(engine);
+  if (ARM_CHECK.calls === ARM_CHECK.plant) theirs[3] += 0.01;
+  ARM_CHECK.calls++;
+  const fit = solveArmScript(j, left, g);
+  scriptNumbers(j, left, fit).forEach((ours, i) => {
+    const by = Math.abs(ours - theirs[i]);
+    if (by > ARM_CHECK.worst || (Number.isNaN(by) && !Number.isNaN(ours))) {
+      ARM_CHECK.worst = Number.isNaN(by) ? Infinity : by;
+      ARM_CHECK.worstIn = `${POSED_NAMES[i]} (${left ? 'left' : 'right'} arm, call ${ARM_CHECK.calls - 1})`;
+    }
+  });
+  return fit;
+}
+
+/** Pose the arm (`left` or right) for `g`: by the engine's port where it's there (`rustArms.ts`), else by the
+ *  script's own. The arm's joints are set, not their world matrices. */
 export function solveArm(j: Joints, left: boolean, g: ArmGoal): ArmResult {
+  const sh = left ? j.shoulderL : j.shoulderR;
+  if (ARMS_RUST.check && checkRound.get(sh) !== ARM_CHECK.round) {
+    forgetBoth(sh);
+    checkRound.set(sh, ARM_CHECK.round);
+  }
+  const engine = armsByEngine() ? engineSolve(j, left, g) : null;
+  if (!engine) return solveArmScript(j, left, g);
+  return ARMS_RUST.check ? checked(j, left, g, engine) : applyPosed(j, left, engine);
+}
+
+/** The script's own solve of `g` (the engine's port is held to it). */
+function solveArmScript(j: Joints, left: boolean, g: ArmGoal): ArmResult {
   const sh = left ? j.shoulderL : j.shoulderR, el = left ? j.elbowL : j.elbowR, hd = left ? j.handL : j.handR;
   const par = sh.parent!;
   par.updateWorldMatrix(true, false);
