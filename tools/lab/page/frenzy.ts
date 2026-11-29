@@ -1,0 +1,204 @@
+// The berserker's Frenzy as the game plays it (combat/frenzy.ts, combat/frenzyRules.ts): a foe's blow on him builds a
+// stack whatever it deals, through the real `hurtPlayer`; Wrath casts again at once; Bloodrush casts free at a full
+// Frenzy, its cooldown gone as the Frenzy fills, and builds none and holds none off as it strikes; a full Frenzy
+// regenerates faster; an armed warrior is as he was.
+import * as THREE from 'three';
+import type { Lab, Report } from './lab';
+import { G } from '../../../src/state';
+import { hurtPlayer } from '../../../src/combat/damage';
+import { FRENZY } from '../../../src/data/balance';
+import type { Player } from '../../../src/entities/player';
+import type { SkillKey } from '../../../src/types';
+
+/** `canary`: Bloodrush given back its cooldown at a full Frenzy, which the check must catch. */
+export interface FrenzyOptions {
+  canary: boolean;
+}
+
+type Check = (condition: boolean, message: string) => void;
+
+/** the keys the berserker's skills sit on (data/classes/warrior.ts) */
+const RUSH_KEY: SkillKey = '2';
+const WRATH_KEY: SkillKey = '3';
+/** a blow huge beside his Health, so only the kept-up Health of the lab lets him take it */
+const HUGE = 1e6;
+/** how far ahead of him the dummy Bloodrush strikes stands (m) */
+const DUMMY_AHEAD = 3;
+
+/** The hero's stacks after one blow of `amount`, from `stacks` (a lingering tick when `attack` names one). */
+function afterBlow(hero: Player, stacks: number, amount: number, attack?: 'burn' | 'strike'): number {
+  hero.frenzy = stacks;
+  hero.guardUntil = 0;
+  const by = attack ? { foe: null, attack } : null;
+  hurtPlayer(hero, amount, 'physical', null, by);
+  return hero.frenzy;
+}
+
+/** Blows taken: one stack each at no damage, at a huge one, behind a ward that takes it all, and none past the cap or
+ *  for a lingering tick. */
+function checkBlowsTaken(hero: Player, check: Check): void {
+  check(afterBlow(hero, 0, 0, 'strike') === 1, 'a blow dealing nothing built no stack');
+  // (Health enough to stand it: the lab tops him up only between frames, and a blow past his Health kills him)
+  hero.life = HUGE * 4;
+  check(afterBlow(hero, 3, HUGE, 'strike') === 4, 'a huge blow built other than one stack');
+  hero.life = hero.stats.maxLife;
+  check(hero.alive, 'the huge blow killed him');
+  hero.ward = { amount: HUGE, t: 10 };
+  check(afterBlow(hero, 5, 50) === 6, 'a blow the ward took whole built no stack');
+  hero.ward = null;
+  check(afterBlow(hero, FRENZY.cap, 10, 'strike') === FRENZY.cap, 'a blow took him past the cap');
+  check(afterBlow(hero, 2, 10, 'burn') === 2, "a lingering attack's tick built a stack");
+  hero.frenzyAt = -Infinity;
+  afterBlow(hero, 4, 10, 'strike');
+  check(hero.frenzyAt === G.time, "a blow taken didn't hold the decay off");
+}
+
+/** Waits out what he's casting or dashing. */
+async function settle(lab: Lab, hero: Player): Promise<void> {
+  await lab.until(() => !hero.casting && !hero.dash, 200, 'the hero is still casting or dashing');
+}
+
+/** Wrath cast, then cast again the moment it ends. */
+async function checkWrath(lab: Lab, hero: Player, check: Check): Promise<void> {
+  const wrath = hero.skillAt(WRATH_KEY);
+  if (wrath?.def.impl !== 'wrath') throw new Error(`no Wrath on ${WRATH_KEY}: ${wrath?.def.impl}`);
+  hero.frenzy = 3;
+  check(hero.tryCast(wrath, WRATH_KEY), 'Wrath was not cast at 3 stacks');
+  await settle(lab, hero);
+  check(hero.cooldownLeft('wrath') === 0, `Wrath went on a cooldown of ${hero.cooldownLeft('wrath')} s`);
+  hero.frenzy = 2;
+  check(hero.tryCast(wrath, WRATH_KEY), `Wrath refused straight after a cast (${hero.refused})`);
+  await settle(lab, hero);
+}
+
+/** Bloodrush at a full Frenzy and below it, and a cooldown running as the Frenzy fills. */
+async function checkBloodrush(lab: Lab, hero: Player, check: Check): Promise<void> {
+  const rush = hero.skillAt(RUSH_KEY);
+  if (rush?.def.impl !== 'bloodrush') throw new Error(`no Bloodrush on ${RUSH_KEY}: ${rush?.def.impl}`);
+  const ahead = hero.pos.clone().add(new THREE.Vector3(0, 0, DUMMY_AHEAD));
+  hero.frenzy = FRENZY.cap;
+  check(hero.tryCast(rush, RUSH_KEY, ahead), `Bloodrush refused at a full Frenzy (${hero.refused})`);
+  const left = hero.cooldownLeft('bloodrush');
+  check(left === 0, `Bloodrush cast at a full Frenzy left ${left} s`);
+  await settle(lab, hero);
+  check(hero.tryCast(rush, RUSH_KEY, ahead), `Bloodrush refused again at a full Frenzy (${hero.refused})`);
+  await settle(lab, hero);
+  hero.frenzy = FRENZY.cap - 1;
+  check(hero.tryCast(rush, RUSH_KEY, ahead), 'Bloodrush refused below a full Frenzy');
+  const normal = hero.cooldownLeft('bloodrush');
+  check(normal > 0, 'Bloodrush cast below a full Frenzy started no cooldown');
+  await settle(lab, hero);
+  hero.cooldowns.set('bloodrush', 4);
+  afterBlow(hero, FRENZY.cap - 1, 0, 'strike');
+  hero.frenzy = FRENZY.cap - 1;
+  check(hero.cooldownLeft('bloodrush') === 0, 'the cooldown running as the Frenzy filled came back below it');
+}
+
+/** Bloodrush through a dummy: struck, but no stack built and the decay not held off. */
+async function checkRushBuildsNone(lab: Lab, hero: Player, check: Check): Promise<void> {
+  const rush = hero.skillAt(RUSH_KEY)!;
+  const at = hero.pos.clone().add(new THREE.Vector3(0, 0, DUMMY_AHEAD));
+  const dummy = lab.spawnFoe('dummy', at);
+  await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
+  hero.frenzy = 3;
+  hero.frenzyAt = -Infinity;
+  hero.tryCast(rush, RUSH_KEY, at.clone().add(new THREE.Vector3(0, 0, 2)));
+  await settle(lab, hero);
+  check(dummy.killer === hero, 'Bloodrush never struck the dummy');
+  check(hero.frenzy <= 3, `Bloodrush built Frenzy: ${hero.frenzy} from 3`);
+  check(hero.frenzyAt === -Infinity, "Bloodrush's hit held the decay off");
+}
+
+/** The Health a frame of regeneration gives at `stacks`, Unchained or not. */
+async function regenFrame(lab: Lab, hero: Player, stacks: number, unchainedFor: number): Promise<number> {
+  hero.frenzy = stacks;
+  hero.frenzyAt = G.time;
+  hero.unchainedUntil = G.time + unchainedFor;
+  lab.lifeShare = 0.5;
+  await lab.step(1);
+  return hero.life - hero.stats.maxLife * 0.5;
+}
+
+/** A full Frenzy's regeneration against none, and Unchained's most. */
+async function checkRegen(lab: Lab, hero: Player, check: Check): Promise<string> {
+  const plain = await regenFrame(lab, hero, 0, 0);
+  const full = await regenFrame(lab, hero, FRENZY.cap, 0);
+  const most = await regenFrame(lab, hero, FRENZY.unchained, 5);
+  lab.lifeShare = 1;
+  hero.unchainedUntil = 0;
+  check(plain > 0, 'no regeneration to compare');
+  const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6 * Math.max(1, b);
+  check(near(full, plain * 2), `a full Frenzy regenerated ${(full / plain).toFixed(3)} times`);
+  check(near(most, plain * 3), `Unchained at 15 regenerated ${(most / plain).toFixed(3)} times`);
+  const times = (regen: number): string => `x${(regen / plain).toFixed(2)}`;
+  return `regeneration a frame: ${plain.toFixed(4)} plain, ${times(full)} full, ${times(most)} at 15`;
+}
+
+/** how long Rampage is held each way (frames: a second, five of its blows) */
+const RAMPAGE_FRAMES = 60;
+
+/** Rampage held for a second, frenzy and its decay's wait read before and after. */
+async function rampageFor(lab: Lab, hero: Player): Promise<{ built: number; held: boolean }> {
+  hero.energy = hero.stats.maxEnergy;
+  hero.frenzy = 2;
+  hero.frenzyAt = -Infinity;
+  await lab.step(RAMPAGE_FRAMES, () => ({ m2: true }));
+  const read = { built: hero.frenzy - 2, held: hero.frenzyAt !== -Infinity };
+  await lab.step(5);
+  return read;
+}
+
+/** Rampage at nothing builds and holds nothing; into a dummy, it builds. */
+async function checkRampage(lab: Lab, check: Check): Promise<void> {
+  await lab.setup({ gear: 'bare' });
+  const hero = lab.player;
+  const air = await rampageFor(lab, hero);
+  // (and it decays meanwhile: no blow has landed for over the wait)
+  check(air.built < 0 && !air.held, `Rampage at nothing built ${air.built} and held: ${air.held}`);
+  const dummy = lab.spawnFoe('dummy', hero.pos.clone().add(new THREE.Vector3(0, 0, 1.2)));
+  await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
+  const into = await rampageFor(lab, hero);
+  check(into.built > 0 && into.held, `Rampage into a dummy built ${into.built} and held: ${into.held}`);
+}
+
+/** An armed warrior: a blow builds nothing. */
+async function checkArmed(lab: Lab, check: Check): Promise<void> {
+  await lab.setup({ gear: 'oneHanded' });
+  const hero = lab.player;
+  check(afterBlow(hero, 0, 10, 'strike') === 0, 'an armed warrior built Frenzy from a blow');
+}
+
+/** The canary: Bloodrush's cooldown at a full Frenzy as it was before the buff. */
+function plantCooldown(hero: Player): void {
+  const rush = hero.known.get('bloodrush');
+  if (!rush) throw new Error('the hero knows no Bloodrush');
+  rush.def = { ...rush.def, freeAtFullFrenzy: false };
+}
+
+/** Every rule of the berserker's buff, on the hero as the game plays him. */
+export async function frenzy(lab: Lab, options: FrenzyOptions): Promise<Report> {
+  if (lab.player.cls.id !== 'warrior') throw new Error('frenzy needs --class warrior');
+  const problems: string[] = [];
+  const check: Check = (condition, message) => {
+    if (!condition) problems.push(message);
+  };
+  await lab.setup({ gear: 'bare' });
+  const hero = lab.player;
+  hero.energy = hero.stats.maxEnergy;
+  if (options.canary) plantCooldown(hero);
+  checkBlowsTaken(hero, check);
+  await checkWrath(lab, hero, check);
+  hero.energy = hero.stats.maxEnergy;
+  await checkBloodrush(lab, hero, check);
+  hero.energy = hero.stats.maxEnergy;
+  await checkRushBuildsNone(lab, hero, check);
+  const regen = await checkRegen(lab, hero, check);
+  await checkRampage(lab, check);
+  await checkArmed(lab, check);
+  return {
+    text: 'bare hands: blows taken, Wrath, Bloodrush at and below a full Frenzy, its dummy hit; '
+      + `${regen}; Rampage at nothing and into a dummy; armed: a blow`,
+    problems,
+    moments: [],
+  };
+}
