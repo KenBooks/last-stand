@@ -25,9 +25,9 @@ const ALLY_TEXT = '#9ccfff';
 /** the build's quiet lines */
 const BUILD = '#7d7466';
 
-/** The title's width (`min(300px, 34vw / var(--ui))`, 210 on a short screen) and its height (600 by 120). */
+/** The title's width (`min(300px, 34vw / var(--ui))`, 200 on a short screen) and its height (600 by 120). */
 function titleWidth(): number {
-  return SHORT() ? 210 : Math.min(300, (innerWidth * 0.34) / uiScales.ui);
+  return SHORT() ? 200 : Math.min(300, (innerWidth * 0.34) / uiScales.ui);
 }
 
 /** The diamond rule (`@mixin diamond-rule`): a line fading in from the left to a small gem, and out to the right. */
@@ -147,8 +147,8 @@ const SHEET: Sheet = [
   // the box: its frame's line inside it and its corner brackets, its glow round the title
   {
     at: '.pause-box',
-    box: () => ({ position: 'relative', width: 860, padding: SHORT() ? [10, 22, 10, 22] : [18, 34, 16, 34],
-      gap: SHORT() ? 6 : 10, maxWidth: windowShare(0.94).w, maxHeight: windowShare(0.94).h }),
+    box: () => ({ position: 'relative', width: 860, padding: SHORT() ? [8, 22, 8, 22] : [18, 34, 16, 34],
+      gap: SHORT() ? 4 : 10, maxWidth: windowShare(0.94).w, maxHeight: windowShare(0.94).h }),
     look: { fill: ['rgba(64,26,18,.98)', 'rgba(12,10,10,.98)'], radial: { y: 0, stop: 0.45 } },
     brackets: true,
   },
@@ -173,14 +173,18 @@ const SHEET: Sheet = [
   { at: '.hold-btn.holding', paint: holdFill },
   { at: '.hold-btn.hinting', says: (element) => (element as HTMLElement).dataset.hint ?? '',
     text: { size: 15 * 0.85 } },
-  { at: '.pb-rule', box: { width: 420, maxWidth: '80%', height: 7, alignSelf: 'center', margin: [-4, 0, 2, 0] },
+  { at: '.pb-rule', box: () => ({ width: 420, maxWidth: '80%', height: 7, alignSelf: 'center',
+    margin: SHORT() ? [-4, 0, 0, 0] : [-4, 0, 2, 0] }),
     paint: diamondRule },
   { at: '.pb-rule i', box: { display: 'none' } },
-  { at: '.pb-tabs', box: { width: 520, maxWidth: '100%', alignSelf: 'center', margin: [0, 0, 4, 0] } },
+  { at: '.pb-tabs', box: () => ({ width: 520, maxWidth: '100%', alignSelf: 'center',
+    margin: [0, 0, SHORT() ? 2 : 4, 0] }) },
   // the pages in one cell: side by side, each after the first drawn back over it, the cell the tallest's height
   { at: '.pb-pages', flex: true, box: { direction: 'row', alignItems: 'start', minHeight: 0, shrink: 0 },
     text: { align: 'start' } },
-  { at: '.pb-page', flex: true, box: { direction: 'column', width: '100%', shrink: 0, minWidth: 0, padding: [2, 12] } },
+  // (on a short screen no room over and under it: a phone held sideways scrolled every tab by 4 to 6 px)
+  { at: '.pb-page', flex: true, box: () => ({ direction: 'column', width: '100%', shrink: 0, minWidth: 0,
+    padding: SHORT() ? [0, 12] : [2, 12] }) },
   { at: '.pb-page + .pb-page', box: { margin: [0, 0, 0, '-100%'] } },
   // (its texts kept painted: shown again it's whole from its first frame, `keepsTexts`)
   { at: '.pb-page.off', hits: false, look: { opacity: 0, keepsTexts: true } },
@@ -249,7 +253,8 @@ const SHEET: Sheet = [
   { at: '.pbg-door b', text: () => ({ face: 'display', weight: 700, size: SHORT() ? 15 : 17, color: accent() }) },
   { at: '.pbg-door span', text: { color: INK_DIM } },
   // its foot: Install, the build and its status, and the way to report a bug
-  { at: '.pb-links', flex: true, box: { direction: 'row', justify: 'center', gap: 6, margin: [4, 0, 2, 0] } },
+  { at: '.pb-links', flex: true, box: () => ({ direction: 'row', justify: 'center', gap: 6,
+    margin: SHORT() ? [2, 0, 0, 0] : [4, 0, 2, 0] }) },
   { at: '.pb-links .link', box: { padding: [0, 4] }, text: { line: 1.1 } },
   { at: '.pb-links .link', when: () => TOUCH() && !SHORT(), box: () => ({ minHeight: 28 / uiScales.ui }) },
   { at: '.pb-links .link', when: SHORT, box: { padding: [4, 4] }, text: { line: undefined } },
