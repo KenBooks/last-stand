@@ -9,7 +9,7 @@ export type StatusId =
 
 export interface StatusDef {
   name: string;
-  /** what it does to him, and the way out of it where there is one */
+  /** what it does to him; where the way out depends on the hero's skills, ui/statusWords.ts says it instead */
   does: string;
   /** a hindrance (red-framed, first in the row) or a help */
   bane: boolean;
@@ -22,13 +22,12 @@ export interface StatusDef {
 export const STATUS: Record<StatusId, StatusDef> = {
   vines: {
     name: 'Vinebound', bane: true, color: '#8fd060',
-    does: 'Vines hold your feet: you can’t walk, but you can still fight. Any dash tears you free; '
-      + 'an arrow cuts a vine.',
+    does: 'Vines hold your feet: you can’t walk, but you can still fight.',
     path: 'M12 22V3M12 18c-4-1-6-3-5-6 3 0 5 2 5 5M12 12c4-1 6-3 5-6-3 0-5 2-5 5M12 7c-2-1-3-2-3-4',
   },
   caged: {
     name: 'Root-caged', bane: true, color: '#c89a5a',
-    does: 'Roots ring you in. Break a root to make a gap, or blink through them, before the great root falls.',
+    does: 'Roots ring you in. Break a root to make a gap before the great root falls.',
     path: 'M3 21c0-10 4-16 9-16s9 6 9 16M8 21c0-8 2-12 4-12s4 4 4 12M2 21h20',
   },
   stunned: {
@@ -43,7 +42,7 @@ export const STATUS: Record<StatusId, StatusDef> = {
   },
   guardBroken: {
     name: 'Guard broken', bane: true, color: '#ff8a5a',
-    does: 'Your guard is broken: you can walk, but can’t attack, cast or block until you recover.',
+    does: 'Your guard is broken: you can walk, but can’t attack or cast until you recover.',
     path: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 3l-2 6 4 3-3 5',
   },
   hemmed: {

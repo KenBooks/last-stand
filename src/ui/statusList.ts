@@ -22,7 +22,7 @@ export interface StatusHero {
   /** what his ward still takes, and its time left (s) */
   ward: { amount: number; t: number } | null;
   unchainedUntil: number;
-  /** when a heal coming in last gave (`Player.healIn.at`) */
+  /** when a heal coming in last gave (the latest of `Player.healsIn`'s `at`) */
   healAt: number | null;
   /** the waves the tavern's ale still lasts */
   aleWaves: number;

@@ -10,6 +10,6 @@ const STATE: Steps = {
   open: (lab) => openStatus(lab, false),
   close: closeStatus,
   check: (canary, lab) => statusShown(canary, false, lab),
-  canary: caught(STATUS_CANARIES.status),
+  canary: caught(STATUS_CANARIES.status, STATUS_CANARIES.words),
 };
 export default STATE;

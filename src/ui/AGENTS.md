@@ -145,7 +145,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   (asked through `entities/heroHolds.ts`: her code loads with her wave), stunned, seized, a broken guard, a crowd's
   drag from 10% of his pace, a duel's chill and hold, then his ward (what it still takes), Unchained, a heal coming in
   and the ale. A count inside the icon's corner (a pill over it lay on the next icon and the energy bar on a phone),
-  its time left under it; its tooltip by hover, by a tap, and in the close views under the Alt cursor. Each effect's
+  its time left under it; its tooltip by hover, by a tap, and in the close views under the Alt cursor, its words
+  the hero's own (`statusWords.ts`: the way out by the skills on his bar, read as it opens, `SkillBase.dashes`,
+  `cutsVines`, `blinks`, `SkillDef.ripsThrough`, his shield; from play, of a mage told "an arrow cuts a vine":
+  "tooltips need to be relevant to the current class being played"; `tools/lab/test/statusWords.test.mjs`). Each effect's
   element is made as it comes and its texts set only as they change (`statusesOf` pure, unit-tested in
   `tools/lab/test/statusList.test.mjs`). It replaced the ward and ale row, whose timer stood under the health bar
   and which showed in the village's practice too. `lab ui --states status,statusTouch,statusLobby,statusAlt` (three real

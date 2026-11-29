@@ -6,11 +6,12 @@
 //   the game has on him and no other, vines first with his count of them (×3) and their time left as his own
 //   `rootedUntil` says, within the window, clear of the bars and the skill bar, above the health bar on a desktop
 //   (under the bars on touch, where they stand at the top), and the vines' tooltip must open (the mouse's hover, a
-//   tap). It writes the page only as what it shows changes, and its frame's call is timed.
+//   tap), its words naming each skill on his bar that frees him and no shot where his bar has none (a mage was
+//   told "an arrow cuts a vine"). It writes the page only as what it shows changes, and its frame's call is timed.
 // - statusLobby: the hero held by a vine in the village: the row stays empty (a fight's alone).
 // - statusAlt: the vines' tooltip under the cursor drawn while Alt is held in a close view (`uiStatusAlt.ts`).
-// Canaries: the row's vine count written one short (a row that fell behind the game), and in the village the row
-// brought up as a fight's.
+// Canaries: the row's vine count written one short (a row that fell behind the game), the vines' words as every hero
+// once read them (a dash and an arrow, whatever his bar), and in the village the row brought up as a fight's.
 import * as THREE from 'three';
 import { G } from '../../../src/state';
 import { vineAt } from '../../../src/entities/throws';
@@ -19,6 +20,8 @@ import { STATUS, type StatusId } from '../../../src/data/statusEffects';
 import { leftText } from '../../../src/ui/statusList';
 import { updateStatusRow } from '../../../src/ui/statusRow';
 import { hideTooltip } from '../../../src/ui/tooltip';
+import { SKILL_IMPLS } from '../../../src/combat/skills';
+import { SKILL_KEYS } from '../../../src/loot/loadout';
 import type { Lab } from './lab';
 import type { Found, Planted } from './uiKit';
 import { touchMode, boxOf } from './uiTouch';
@@ -34,8 +37,9 @@ const WARD = { amount: 60, t: 6 };
 /** the ale's waves left while pictured */
 const ALE_WAVES = 2;
 /** the canaries' plants */
-export const STATUS_CANARIES: Record<'status' | 'lobby', Planted> = {
+export const STATUS_CANARIES: Record<'status' | 'words' | 'lobby', Planted> = {
   status: { name: 'vine count', what: 'the row\'s vine count written one short' },
+  words: { name: 'every hero\'s words', what: 'the vines\' words every hero once read, whatever his bar' },
   lobby: { name: 'out of a fight', what: 'the row brought up in the village' },
 };
 
@@ -181,18 +185,59 @@ export function tooltipName(): string {
   return tip.querySelector('.tt-name')?.textContent ?? '';
 }
 
+/** What the tooltip says the effect does, or '' while it's hidden. */
+function tooltipWords(): string {
+  const tip = document.querySelector<HTMLElement>('#tooltip');
+  if (!tip || tip.classList.contains('hidden')) return '';
+  return tip.querySelector('.tt-desc')?.textContent ?? '';
+}
+
+/** An effect's tooltip as it opened: its name and its words. */
+interface TipRead { name: string; words: string }
+
 /** Effect `id`'s tooltip opened as a player opens it (a finger's tap on touch, the mouse moved over it), and what it
- *  names; the tooltip put away after. */
-async function tooltipOf(lab: Lab, id: StatusId, touch: boolean): Promise<string> {
+ *  says; the tooltip put away after. */
+async function tooltipOf(lab: Lab, id: StatusId, touch: boolean): Promise<TipRead> {
   const at = iconAt(id);
-  if (!at) return '';
+  if (!at) return { name: '', words: '' };
   if (touch) await lab.tap(at);
   else await lab.mouseTo(at);
   await lab.step(1);
-  const name = tooltipName();
+  const read = { name: tooltipName(), words: tooltipWords() };
   hideTooltip();
   if (!touch) await lab.mouseTo({ x: innerWidth / 2, y: innerHeight / 3 });
-  return name;
+  return read;
+}
+
+/** the vines' words every hero read before they were his own bar's (the canary's) */
+const EVERY_HEROS_WORDS = 'Vines hold your feet: you can’t walk, but you can still fight. Any dash tears you free; '
+  + 'an arrow cuts a vine.';
+
+/** The skills on the hero's bar that free him from a vine: those that dash and those whose shot cuts one. */
+function freersOnBar(): { dashes: string[]; cuts: string[] } {
+  const freers = { dashes: [] as string[], cuts: [] as string[] };
+  for (const key of SKILL_KEYS) {
+    const def = G.player.skillAt(key)?.def;
+    const impl = def ? SKILL_IMPLS[def.impl] : undefined;
+    if (!def || !impl) continue;
+    if (impl.dashes) freers.dashes.push(def.name);
+    if (impl.cutsVines) freers.cuts.push(def.name);
+  }
+  return freers;
+}
+
+/** The vines' words read against his bar: each skill that frees him named, a shot or an arrow spoken of only where
+ *  his bar has a shot that cuts. Says each fault, and returns a line of what the words named. */
+function wordsJudged(words: string, say: (problem: string) => number): string {
+  const freers = freersOnBar();
+  for (const name of [...freers.dashes, ...freers.cuts]) {
+    if (!words.includes(name)) say(`the vines' tooltip names not ${name}, on his bar to free him: "${words}"`);
+  }
+  if (!freers.cuts.length && /\b(shot|arrow)/i.test(words)) {
+    say(`the vines' tooltip speaks of a shot, and his bar has none that cuts a vine: "${words}"`);
+  }
+  const named = [...freers.dashes, ...freers.cuts];
+  return `words: ${named.length ? named.join(', ') : 'no way out on his bar'} (${words.length} characters)`;
 }
 
 /** the frames the row's writes are counted over, held by the vines (their hold is 1.5 s) */
@@ -259,13 +304,15 @@ export async function statusShown(canary: boolean, touch: boolean, lab: Lab): Pr
   };
   judge(rowShown(), '');
   if (G.player.vines !== VINE_TURNS.length) say(`${G.player.vines} vines hold him, not ${VINE_TURNS.length}`);
-  const named = await tooltipOf(lab, 'vines', touch);
-  lines.push(`  tooltip: ${named || 'none'}`);
-  if (named !== STATUS.vines.name) say(`the vines' tooltip names "${named}", not ${STATUS.vines.name}`);
+  const tip = await tooltipOf(lab, 'vines', touch);
+  lines.push(`  tooltip: ${tip.name || 'none'}, ${wordsJudged(tip.words, say)}`);
+  if (tip.name !== STATUS.vines.name) say(`the vines' tooltip names "${tip.name}", not ${STATUS.vines.name}`);
   if (canary) {
     const count = document.querySelector<HTMLElement>('#buffs > [data-status="vines"] .bc');
     if (count) count.textContent = `×${G.player.vines - 1}`;
     judge(rowShown(), ` (${STATUS_CANARIES.status.name} planted)`);
+    const planted = ` (${STATUS_CANARIES.words.name} planted)`;
+    wordsJudged(EVERY_HEROS_WORDS, (problem) => say(`${problem}${planted}`));
     // (the row's own next frame writes the count right again)
     await lab.step(1);
   }

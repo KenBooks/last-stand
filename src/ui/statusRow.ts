@@ -9,6 +9,9 @@ import { STATUS, type StatusId } from '../data/statusEffects';
 import { statusesOf, leftText, type Shown, type StatusHero } from './statusList';
 import { bindTooltip, hideTooltip, type TooltipContent } from './tooltip';
 import { heroHolds } from '../entities/heroHolds';
+import { SKILL_IMPLS } from '../combat/skills';
+import { SKILL_KEYS } from '../loot/loadout';
+import { statusWords, type Ways } from './statusWords';
 import { aleBoost } from '../game/aleBoost';
 import type { Player } from '../entities/player';
 
@@ -18,15 +21,40 @@ const shown = new Map<StatusId, Shownel>();
 let tipOver: StatusId | null = null;
 let row: HTMLElement | null = null;
 
+/** When a heal last came in on hero `p` from any healer (`Player.healsIn`), or null with none. */
+function lastHealAt(p: Player): number | null {
+  let at: number | null = null;
+  for (const heal of p.healsIn.values()) at = Math.max(at ?? heal.at, heal.at);
+  return at;
+}
+
 /** What of hero `p`'s state the row reads. */
 function heroOf(p: Player): StatusHero {
   return {
     vines: p.vines, rootedUntil: p.rootedUntil, caged: heroHolds.caged(p), stunnedUntil: p.stunnedUntil,
     seizedUntil: p.seizedUntil,
     guardBroken: p.guardBroken, drag: p.drag, chilledUntil: p.chilledUntil, heldUntil: p.heldUntil,
-    heldFrozen: p.heldFrozen, ward: p.ward, unchainedUntil: p.unchainedUntil, healAt: p.healIn?.at ?? null,
+    heldFrozen: p.heldFrozen, ward: p.ward, unchainedUntil: p.unchainedUntil, healAt: lastHealAt(p),
     aleWaves: aleBoost.waves,
   };
+}
+
+/** The skills on hero `p`'s bar that change what an effect's words say, each named once. */
+function waysOf(p: Player): Ways {
+  const ways: Ways = { dashes: [], cuts: [], blinks: [], rips: [], shield: p.gear.shield };
+  const add = (names: string[], name: string): void => {
+    if (!names.includes(name)) names.push(name);
+  };
+  for (const key of SKILL_KEYS) {
+    const def = p.skillAt(key)?.def;
+    if (!def) continue;
+    const impl = SKILL_IMPLS[def.impl];
+    if (impl?.dashes) add(ways.dashes, def.name);
+    if (impl?.cutsVines) add(ways.cuts, def.name);
+    if (impl?.blinks) add(ways.blinks, def.name);
+    if (def.ripsThrough) add(ways.rips, def.name);
+  }
+  return ways;
 }
 
 /** The line under an effect's words saying where it stands now. */
@@ -48,9 +76,11 @@ function tipOf(id: StatusId): TooltipContent | null {
   tipOver = id;
   const def = STATUS[id];
   const line = nowLine(s.now);
+  // (its words for the hero as he is: the way out by the skills on his bar, read as it opens)
+  const words = statusWords(id, waysOf(G.player));
   const html = `<div class="tt-card" style="--c:${def.color}">`
     + `<div class="tt-name" style="color:${def.color}">${def.name}</div>`
-    + `<div class="tt-desc">${def.does}</div>${line ? `<div class="tt-foot">${line}</div>` : ''}</div>`;
+    + `<div class="tt-desc">${words}</div>${line ? `<div class="tt-foot">${line}</div>` : ''}</div>`;
   return { html, color: def.color };
 }
 
