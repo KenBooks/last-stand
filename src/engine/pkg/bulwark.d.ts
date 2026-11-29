@@ -84,9 +84,10 @@ export class Engine {
      */
     breakdown_names(): string;
     /**
-     * The engine drawing to `canvas`, at the canvas's own size.
+     * The engine drawing to `canvas`, at the canvas's own size; with `hdr`, the canvas made in extended range where
+     * the browser can make one (`hdr()` says whether it did).
      */
-    static create(canvas: HTMLCanvasElement): Promise<Engine>;
+    static create(canvas: HTMLCanvasElement, hdr: boolean): Promise<Engine>;
     /**
      * A body running `program` on `nodes` (its rig's joints, the root first), each as `joints` has it (14 numbers:
      * place, angles, their order, quaternion, size), its parents in the rig (-1 the root's), its named joints in the
@@ -169,6 +170,11 @@ export class Engine {
      * Where the page writes the frame's globals (`Globals` in common.wgsl).
      */
     globals(): number;
+    /**
+     * Whether the canvas was made in extended range: a float16 canvas whose values past 1 show brighter than the
+     * screen's white on a display in HDR mode. The grade's HDR numbers (`Pass.hdr`) say what it draws there.
+     */
+    hdr(): boolean;
     /**
      * Whether the next frame leaves the sun's shadow as it was last drawn: the page draws it in turns.
      */
@@ -588,7 +594,7 @@ export interface InitOutput {
     readonly engine_breakdown: (a: number, b: number) => void;
     readonly engine_breakdown_by_shader: (a: number, b: number) => void;
     readonly engine_breakdown_names: (a: number, b: number) => void;
-    readonly engine_create: (a: any) => any;
+    readonly engine_create: (a: any, b: number) => any;
     readonly engine_crowd_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly engine_crowd_begin: (a: number, b: number, c: number) => void;
     readonly engine_crowd_cadence: (a: number, b: number) => number;
@@ -611,6 +617,7 @@ export interface InitOutput {
     readonly engine_drop_skin: (a: number, b: number) => void;
     readonly engine_drop_texture: (a: number, b: number) => void;
     readonly engine_globals: (a: number) => number;
+    readonly engine_hdr: (a: number) => number;
     readonly engine_hold_shadow: (a: number, b: number) => void;
     readonly engine_join_shaders: (a: number, b: number, c: number) => number;
     readonly engine_keep: (a: number, b: number, c: number) => number;
@@ -708,12 +715,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_1003: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1003_144: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1003_145: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2131: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2156: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1005: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1004: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1004_145: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1004_146: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2133: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2158: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1006: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

@@ -233,6 +233,9 @@ export interface Grade {
   };
   /** the blood round the screen's edges at low health (core/bloodEdges.ts): its mask, and how far it has come */
   edges?: { mask: Texture | null; reach: number };
+  /** HDR on a canvas in extended range (core/hdr.ts): the paper white, the peak (shares of the screen's white for
+   *  SDR content) and the knee under which the frame shows as on an SDR screen; none: the SDR frame */
+  hdr?: { paper: number; peak: number; knee: number } | null;
   /** a level of plain lit shading (the game's `plainLit`: Low and Very low) */
   lite?: boolean;
   /** the least a still thing is across to cast the sun's shadow at this level (m: the game's `minCasterRadius`) */

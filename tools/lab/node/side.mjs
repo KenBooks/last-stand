@@ -92,18 +92,19 @@ async function warmAll(mostMs) {
  * lobby shows and waits for it. A first visit has no saved hero (no class cookie): the game boots its default hero and
  * opens on the hero selection screen, its other heroes warmed after the loading screen leaves, and it's cold too.
  * Every page is at the game's plain address, as a player's is: the game has one
- * renderer (the Rust engine, `src/engine`), and no address asks for another.
+ * renderer (the Rust engine, `src/engine`), and no address asks for another; but `hdr`, a page booted at `?hdr=1`,
+ * its canvas made in extended range as the engine starts (src/core/hdr.ts: a canvas is configured once).
  */
-export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false });
+export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false, hdr: false });
 
 /** the cookie that chose the village while it was a beta a player opted into: the game reads none now, and it is set
  *  for an `--ab` side from before the village was the only lobby, whose page boots the village by it */
 const VILLAGE_COOKIE = 'last-stand-beta-village';
 
-/** The boot a command's `options` ask for (`--boot`, `--cold`, `--first`). */
+/** The boot a command's `options` ask for (`--boot`, `--cold`, `--first`, `--hdr`). */
 export function bootOf(options) {
   const first = Boolean(options.first);
-  return { quality: options.boot ?? null, cold: first || Boolean(options.cold), first };
+  return { quality: options.boot ?? null, cold: first || Boolean(options.cold), first, hdr: Boolean(options.hdr) };
 }
 
 /** How `boot` is said after the hero it booted: ` at low@518400`, `, cold`, `, a first visit`, or nothing for the
@@ -111,12 +112,14 @@ export function bootOf(options) {
 export function bootText(boot) {
   const at = boot.quality ? ` at ${boot.quality}` : '';
   const kind = boot.first ? ', a first visit' : boot.cold ? ', cold' : '';
-  return `${at}${kind}`;
+  const hdr = boot.hdr ? ', in HDR' : '';
+  return `${at}${kind}${hdr}`;
 }
 
 /** Whether two boots are the same. */
 function sameBoot(a, b) {
-  return a.quality === b.quality && a.cold === b.cold && Boolean(a.first) === Boolean(b.first);
+  const alike = a.quality === b.quality && a.cold === b.cold;
+  return alike && Boolean(a.first) === Boolean(b.first) && Boolean(a.hdr) === Boolean(b.hdr);
 }
 /** how much of a failed script's answer is said (Vite's message of what wouldn't compile, the start of it) */
 const FAILED_ANSWER_CHARS = 600;
@@ -715,7 +718,7 @@ export class Side {
    * side's (each after `prefix`), booted as `how` asks: at its `quality`, set as the player's setting.
    */
   async openPageIn(context, heroClass, prefix, how = LAB_BOOT) {
-    const { quality, cold, first } = how;
+    const { quality, cold, first, hdr } = how;
     // (nothing kept from the last boot: the game writes cookies of its own, the skill loadout's among them, and a boot
     // after them ended its set-up a frame apart from the first; storage is cleared as the page starts, browser.mjs)
     await context.clearCookies();
@@ -761,7 +764,8 @@ export class Side {
     // (the boot's time for the page's load too: Playwright's own 30 s ran out on the first page after the server
     // started, a cold dev server sending every module on a machine busy with other agents)
     const loading = { timeout: BOOT_TIMEOUT_MS, waitUntil: 'domcontentloaded' };
-    await this.bootBy(page, () => page.goto(this.url, loading), prefix, cold);
+    const address = hdr ? `${this.url}?hdr=1` : this.url;
+    await this.bootBy(page, () => page.goto(address, loading), prefix, cold);
     return page;
   }
 

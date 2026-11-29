@@ -131,7 +131,7 @@ The inventory of what three showed that the engine didn't:
 - [x] Every class's skills cast on the engine (`lab rust --cast`, 18 casts): nothing left undrawn, no shader refused.
 - [ ] `TUNE.castAll` kept: still things that receive the sun's shadow cast it too (the game's merged casters are
   shown by a hook of three's the engine never runs). Small props cast where a level would keep them from it.
-- [ ] HDR screens: not planned.
+- [x] HDR screens: ported (Bulwark 46c9460, `core/hdr.ts`; `lab light --hdr`).
 - [ ] The 4070 Ti's boot of 44 s (80NM-443E): not reproduced. It was sent from the PC the lab was loading at the
   time; the phone's boot the same day was 11 s with no stall over 0.9 s. Pipelines are made ahead already
   (`ahead.ts`).
@@ -184,7 +184,7 @@ Open:
 - [ ] Not set beside WebGL: co-op's ghosts and colours, the fog through a doorway.
 - [ ] Bulwark's `hidden` demo failed one run in three under a shared GPU by under ten pixels: given a tolerance,
   its cause not found.
-- [ ] HDR screens: not planned.
+- [x] HDR screens: ported (Bulwark 46c9460, `core/hdr.ts`; `lab light --hdr`).
 
 ## 2026-11-22, evening: the wall's cone, the white ground, the loading steps
 
@@ -442,7 +442,7 @@ and its compile of the overlays' passes. The uncapped frames' fence waits on the
 never waited for the engine's frame. `lab rustcheck` holds the page to one canvas taking the pointer, with a canary.
 
 - [x] 284 of 583 files still import three (its maths, its scene, its node materials' modules): the next stages.
-- [ ] HDR output: three's canvas gave it; the engine's is SDR (`initHdrForWebGPU` unused).
+- [x] HDR output: the engine's canvas made in extended range, the grade's HDR (`core/hdr.ts`, Bulwark 46c9460).
 - [ ] The lab's hooks round three's `render` (the skip-draw, `perf`'s canary doubling, `villagePortalNight`'s count of
   renders) reach nothing under the engine: kept optional for `--ab` against main, each to read the engine instead.
 

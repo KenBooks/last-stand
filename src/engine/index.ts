@@ -87,9 +87,11 @@ let liteWanted: boolean | null = null;
  *  (Auto judges none of them: `main.ts`) */
 export const rustSwitching = (): boolean => RUST.bridge?.levels.plainSwitching ?? false;
 
-/** The engine made on the page's canvas, added to `container`: the canvas the game's input takes (core/screen.ts).
- *  A failure throws: nothing else draws the game. */
-export async function bootRust(container: HTMLElement): Promise<HTMLCanvasElement> {
+/** The engine made on the page's canvas, added to `container`: the canvas the game's input takes (core/screen.ts),
+ *  and whether it was made in extended range (HDR), as `hdr` asks where the browser can. A failure throws: nothing
+ *  else draws the game. */
+export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ canvas: HTMLCanvasElement;
+  hdr: boolean }> {
   try {
     const began = performance.now();
     const module = await import('./pkg/bulwark');
@@ -108,7 +110,7 @@ export async function bootRust(container: HTMLElement): Promise<HTMLCanvasElemen
     container.appendChild(canvas);
     const made = canvas;
     keepWhatsSaid();
-    const engine = await pipelinesAside(() => Engine.create(made));
+    const engine = await pipelinesAside(() => Engine.create(made, hdr));
     const bridge = new Bridge(engine, wasm);
     RUST.bridge = bridge;
     if (samplesWanted !== null) bridge.levels.samplesAhead(samplesWanted);
@@ -120,7 +122,7 @@ export async function bootRust(container: HTMLElement): Promise<HTMLCanvasElemen
     RUST.boot.wasmMs = loaded - began;
     RUST.boot.deviceMs = performance.now() - loaded;
     (window as unknown as { __rust: typeof RUST }).__rust = RUST;
-    return made;
+    return { canvas: made, hdr: engine.hdr() };
   } catch (error) {
     RUST.failed = String(error);
     fault('the engine did not start', String(error));

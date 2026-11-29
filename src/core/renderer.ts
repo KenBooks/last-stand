@@ -20,7 +20,7 @@ import { clamp, damp } from '../util';
 import { sortBlendedFrom, updateSeeThrough } from './seeThrough';
 import { builtOpening, fenceOpened, holeOpening, propsHideHim, propsOpening } from './heroHidden';
 import type { QualityPreset } from '../data/quality';
-import { hdrLevels } from './hdr';
+import { hdrCanvasMade, hdrLevels, initHdr } from './hdr';
 import { bloodMask, fitBloodMask } from './bloodEdges';
 import { ARMS_LAYER, WARM_LAYER, GHOST_COUNT_LAYER } from './layers';
 import { gpuFence, setFrameFence } from './frameLoop';
@@ -291,10 +291,11 @@ export const VIEWS: ViewMode[] = ['top', 'third', 'first'];
 /** the side of the largest texture the overlays' atlas is sized within (WebGPU's least limit is 8192) */
 const MOST_TEXTURE_SIDE = 8192;
 
-/** The engine made on the page's canvas in `container`, and the scene and camera the game is drawn from. (Its
- *  `_hdrAllowed` is unread: the engine's frame is SDR, core/AGENTS.md's HDR output.) */
-export async function initRenderer(container: HTMLElement, _hdrAllowed: boolean) {
-  const canvas = await bootRust(container);
+/** The engine made on the page's canvas in `container`, and the scene and camera the game is drawn from: its canvas
+ *  in extended range where HDR is wanted as it starts and `hdrAllowed` (the level the boot starts at lets it). */
+export async function initRenderer(container: HTMLElement, hdrAllowed: boolean) {
+  const { canvas, hdr } = await bootRust(container, initHdr(hdrAllowed));
+  hdrCanvasMade(hdr);
   const renderer = gl = new GameScreen(canvas, MOST_TEXTURE_SIDE);
   const cr = canvasRatio();
   const cw = window.innerWidth, ch = window.innerHeight;
@@ -1110,6 +1111,8 @@ function drawApart(width: number, height: number, graded: Parameters<typeof draw
     ...graded, arms: null, hurt: 0, low: 0,
     look: graded.look && { ...graded.look, on: false },
     edges: graded.edges && { ...graded.edges, reach: 0 },
+    // (read back as an SDR picture)
+    hdr: null,
   };
   try {
     drawRust(G.scene, ask.camera, G.time, width, height, gl, plain);
@@ -1203,6 +1206,7 @@ export function render(): void {
       bloom: bloomStrengthNow / BLOOM_STRENGTH,
     },
     edges: { mask: u.tBlood.value, reach: (u.uLow.value as number) * (1 + 0.06 * (u.uBeat.value as number)) },
+    hdr: u.uHdr.value > 0.5 ? { paper: u.uPaper.value, peak: u.uPeak.value, knee: HDR_KNEE } : null,
   };
   // (a picture asked for from another camera: drawn first, the frame's own draw after it is what the page shows)
   if (frameApart.take) drawApart(pixels.width, pixels.height, graded);

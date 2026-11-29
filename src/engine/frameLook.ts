@@ -1,15 +1,16 @@
 // The game's own look over the frame, handed to the engine's grade each frame (Bulwark's post.wgsl, `Pass.look` to
 // `Pass.edges`): photo mode's exposure, contrast, saturation, colour filter, focus and bloom (core/photoLook.ts), and
 // the blood round the screen's edges as the hero's Health runs low (core/bloodEdges.ts, core/lowLife.ts). Without it
-// a photo was the frame as played whatever its look, and low health only drained the colour.
+// a photo was the frame as played whatever its look, and low health only drained the colour. And HDR on a canvas
+// in extended range (core/hdr.ts): the paper white, the peak and the knee the grade draws by.
 import type { Mat3, Texture } from './api/index.ts';
 import type { Core } from './core';
 import type { Grade } from './globals';
 import type { Maps } from './maps';
 
 /** how many floats the engine takes of it (Bulwark's `LOOK_FLOATS`), and where each part begins */
-const FLOATS = 36;
-const AT = { look: 0, focus: 4, filterLo: 8, filterHi: 20, edges: 32 };
+const FLOATS = 40;
+const AT = { look: 0, focus: 4, filterLo: 8, filterHi: 20, edges: 32, hdr: 36 };
 
 export class FrameLook {
   private readonly numbers = new Float32Array(FLOATS);
@@ -47,6 +48,12 @@ export class FrameLook {
         this.core.freshViews();
       }
       n[AT.edges] = edges.reach;
+    }
+    if (grade.hdr) {
+      n[AT.hdr] = 1;
+      n[AT.hdr + 1] = grade.hdr.paper;
+      n[AT.hdr + 2] = grade.hdr.peak;
+      n[AT.hdr + 3] = grade.hdr.knee;
     }
     this.core.engine.set_look(n);
   }
