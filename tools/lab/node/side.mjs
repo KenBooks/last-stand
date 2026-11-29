@@ -27,6 +27,8 @@ export const CONTEXT_OPTIONS = { viewport: VIEWPORT, deviceScaleFactor: 1 };
 const BOOT_TIMEOUT_MS = Number(process.env.LAB_BOOT_TIMEOUT_MS) || 180_000;
 /** how often a booting page is asked whether the loading screen is gone, ms */
 const BOOT_POLL_MS = 16;
+/** the page's console lines kept, of every kind, for what a boot that failed says it last did */
+const LAST_LINES_KEPT = 6;
 /** how long an expression `evaluate` runs may take to settle, ms: one waiting on a frame of the page's, which the lab's
  *  clock holds, never settled, and every command after it waited on it, `status` too, till the server was stopped */
 const EVALUATE_TIMEOUT_MS = 60_000;
@@ -145,6 +147,8 @@ function fromDevClient(message) {
 function scriptFailure(page) {
   let stop;
   const promise = new Promise((resolve) => {
+    // (a renderer that died closes the page under every wait: said as what it is, not "Target page closed")
+    const crashed = () => resolve('the page crashed: its renderer process died');
     const answered = async (response) => {
       if (response.request().resourceType() !== 'script' || response.status() < 400) return;
       resolve(`${response.url()} answered ${response.status()}:\n${await whyFailed(response)}`);
@@ -154,9 +158,11 @@ function scriptFailure(page) {
     };
     page.on('response', answered);
     page.on('pageerror', thrown);
+    page.on('crash', crashed);
     stop = () => {
       page.off('response', answered);
       page.off('pageerror', thrown);
+      page.off('crash', crashed);
     };
   });
   return { promise, stop };
@@ -225,10 +231,26 @@ const LAYER_WATCHES = new WeakMap();
  */
 async function screenshotOf(page, clip) {
   const devtools = await devtoolsOf(page);
-  const region = clip ? { clip: { ...clip, scale: 1 } } : {};
+  const scale = await pictureScale(page, clip);
+  const whole = scale < 1 ? await page.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: innerHeight })) : null;
+  const shown = clip ?? whole;
+  const region = shown ? { clip: { ...shown, scale } } : {};
   const { data } = await devtools.send('Page.captureScreenshot', { format: 'png', ...region });
   await LAYER_WATCHES.get(page)?.pictured();
   return `data:image/png;base64,${data}`;
+}
+
+/** the most pixels a screen's picture is taken at: an 8K screen's. A laptop's GPU played at 25 times its pixels
+ *  (`--device laptop`, 14400 by 7310) made a picture over the 100 MB a DevTools message may be, and the browser
+ *  closed the page under the command ("Target page, context or browser has been closed") */
+const MOST_PICTURED_PIXELS = 7680 * 4320;
+
+/** The share of the screen's own pixels each way a picture of `clip` (none: the whole screen) is taken at. */
+async function pictureScale(page, clip) {
+  const screen = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio }));
+  const shown = clip ?? screen;
+  const pixels = shown.width * shown.height * screen.ratio * screen.ratio;
+  return Math.min(1, Math.sqrt(MOST_PICTURED_PIXELS / pixels));
 }
 
 /**
@@ -710,7 +732,9 @@ export class Side {
       window.__labMapsAs = name;
     }, mapsCodeOf(this.root));
     page.on('pageerror', (error) => this.errors.push(`${prefix}${String(error)}`));
+    this.lastLines = [];
     page.on('console', (message) => {
+      this.lastLines = [...this.lastLines, message.text().slice(0, 200)].slice(-LAST_LINES_KEPT);
       if (message.type() !== 'error' || fromDevClient(message)) return;
       if (message.text().startsWith(LAB_PLANTED)) return;
       // (a request the guard refused is said as an ask of production's, which fails the command on its own)
@@ -748,17 +772,19 @@ export class Side {
    */
   async bootBy(page, load, prefix, cold) {
     const failed = scriptFailure(page);
-    await load();
-    this.bootSteps?.done('the page loaded');
-    // (Chrome raises a page's renderer to normal priority as it shows it: lowered again to the lab's)
-    this.waitingFor = 'the processes of its browser lowered';
-    await lowerProcesses(this.browser);
-    this.waitingFor = 'the loading screen to go';
     // (polled on a timer: by default it polls by animation frame, and the lab's clock holds those once the game shows)
     const polling = { polling: BOOT_POLL_MS, timeout: BOOT_TIMEOUT_MS };
     // (a boot that threw says so on its loading screen, and a script that wouldn't load in its answer: waited for the
     // screen to go alone, either was waited out to the timeout, three minutes)
     try {
+      // (the load within: a page that crashed loading said only "Target page, context or browser has been closed")
+      const loaded = await Promise.race([load().then(() => SHOWN), failed.promise]);
+      if (loaded !== SHOWN) throw labError(`${prefix}the game failed to boot: ${loaded}`);
+      this.bootSteps?.done('the page loaded');
+      // (Chrome raises a page's renderer to normal priority as it shows it: lowered again to the lab's)
+      this.waitingFor = 'the processes of its browser lowered';
+      await lowerProcesses(this.browser);
+      this.waitingFor = 'the loading screen to go';
       const outcome = await Promise.race([
         page.waitForFunction(loadingOutcome, null, polling).then((shown) => shown.jsonValue()),
         failed.promise,
@@ -781,8 +807,9 @@ export class Side {
         return loading?.innerText?.trim().replace(/\s+/g, ' ').slice(0, 600) ?? 'loading screen gone';
       }).catch(() => 'page not responding');
       const errors = this.errors.slice(-4).join(' | ');
+      const lines = (this.lastLines ?? []).join(' | ');
       await page.close().catch(() => undefined);
-      throw labError(`${error.message}; boot stage: ${stage}; page errors: ${errors}`);
+      throw labError(`${error.message}; boot stage: ${stage}; page errors: ${errors}; its last lines: ${lines}`);
     } finally {
       this.waitingFor = null;
       failed.stop();

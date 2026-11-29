@@ -27,6 +27,8 @@ export interface PassesCommand {
   view: ViewMode;
   at?: [number, number];
   level?: QualityLevel;
+  /** the Resolution setting put to use first (`quality.RESOLUTIONS`): the scene at a share of the screen */
+  resolution?: number;
   frames?: number;
   /** each part of the lit shading timed in the whole frame too, taken out in turns */
   features?: boolean;
@@ -111,6 +113,7 @@ function hourOf(command: PassesCommand): string {
 export async function gpuPasses(lab: Lab, command: PassesCommand): Promise<Report> {
   for (const [path, values] of Object.entries(command.tune)) window.__tune?.(path, values);
   if (command.level) quality.useQuality(command.level);
+  if (command.resolution !== undefined) quality.setResolution(command.resolution);
   await standAt(lab, command);
   const crowd = command.crowd ?? 1;
   const crowdBack = crowd > 1 ? moreMayStand(crowd) : () => {};

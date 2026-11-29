@@ -11,8 +11,8 @@ export default {
   summary: 'each of the frame\'s passes timed by the engine within one frame (its breakdown, the profile\'s '
     + '"the frame by its parts": the shadows, the depth drawn first, the scene a pass for each kind of its draws by '
     + 'one shader, the bloom, the grade...; `--features` the lit shading\'s parts taken out of the whole frame in '
-    + 'turns; `--paused` the game paused as its menu pauses it; `--village` stood in the lobby\'s village; the frame '
-    + 'pictured for `--ab`)',
+    + 'turns; `--paused` the game paused as its menu pauses it; `--resolution` the scene at a share of the screen; '
+    + '`--village` stood in the lobby\'s village; the frame pictured for `--ab`)',
   help: 'what each of the frame\'s passes takes of the GPU, as the engine times them within one frame: every pass, '
     + 'and the scene a pass for each run of its draws of one kind by one shader, the rows adding up to the frame '
     + 'broken down, beside the frame as it is',
@@ -31,6 +31,13 @@ export default {
       usage: 'level',
       choices: ['high', 'medium', 'low', 'verylow'],
       help: 'the quality level put to use first (as the page has it by default; a --device\'s own with one)',
+    },
+    resolution: {
+      kind: 'choice',
+      usage: 'share',
+      choices: ['1', '0.75', '0.5', '0.25'],
+      help: 'the Resolution setting put to use first, the scene drawn at this share of the screen each way and the '
+        + 'grade laid onto it (1 by default)',
     },
     device: {
       kind: 'choice',
@@ -90,6 +97,7 @@ export default {
       view: options.view ?? 'top',
       at: options.at,
       level: options.level ?? (options.device ? qualityOf(options.quality).level : undefined),
+      resolution: options.resolution === undefined ? undefined : Number(options.resolution),
       frames: options.frames === undefined ? undefined : Math.round(options.frames),
       features: Boolean(options.features),
       paused: Boolean(options.paused),
