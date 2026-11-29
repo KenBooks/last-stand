@@ -29,17 +29,17 @@ export function gainFrenzy(p: Player, n: number): void {
   if (!p.local || n <= 0) return;
   const was = p.frenzy;
   p.frenzy = Math.min(frenzyCap(p), p.frenzy + n);
-  if (!frenzyFull(was) && frenzyFull(p.frenzy)) filled(p);
+  // (his heart heard hammering as it comes to its full)
+  if (!frenzyFull(was) && frenzyFull(p.frenzy)) sfx.frenzyFull();
+  if (frenzyFull(p.frenzy)) freeAtFull(p);
 }
 
-/** His Frenzy come to its full: his heart heard hammering, and what is free at a full Frenzy (Bloodrush) ready again,
- *  its cooldown gone, not only held off while it stays full. */
-function filled(p: Player): void {
-  sfx.frenzyFull();
-  for (const key of SKILL_KEYS) {
-    const def = p.skillAt(key)?.def;
-    if (def?.freeAtFullFrenzy) p.cooldowns.delete(def.impl);
-  }
+/** What is free at a full Frenzy (Bloodrush) ready again while it's full, its cooldown gone for good, not only read as
+ *  none (`cooldownLeftFor`): each frame it's full and each time it fills, whichever way it came to it, for every skill
+ *  he knows, on his bar or not (kept to the moment it filled and the skills on his bar's keys, it missed: from play,
+ *  "when frenzy fills, bloodrush cooldown is not always reset"). */
+function freeAtFull(p: Player): void {
+  for (const { def } of p.known.values()) if (def.freeAtFullFrenzy) p.cooldowns.delete(def.impl);
 }
 
 /** A foe's blow landed on him (`attack`, its kind): a stack, whatever it dealt, if his bar fights with Frenzy (none
@@ -75,6 +75,7 @@ export function tickFrenzy(p: Player, dt: number): void {
   if (!p.local) return;
   // (past the cap: Unchained ended over a higher stack, which falls back to the cap at once)
   p.frenzy = Math.min(p.frenzy, frenzyCap(p));
+  if (frenzyFull(p.frenzy)) freeAtFull(p);
   if (p.frenzy <= 0) { p.frenzyDecay = 0; return; }
   if (unchained(p)) { p.frenzyAt = G.time; p.frenzyDecay = 0; return; }
   if (G.time - p.frenzyAt < FRENZY.wait) return;

@@ -3,7 +3,7 @@
 // Frenzy, its cooldown gone as the Frenzy fills, and builds none and holds none off as it strikes; a full Frenzy
 // regenerates faster; an armed warrior is as he was.
 import * as THREE from 'three';
-import type { Lab, Report } from './lab';
+import type { Frame, Lab, Report } from './lab';
 import { G } from '../../../src/state';
 import { hurtPlayer } from '../../../src/combat/damage';
 import { FRENZY, RAMPAGE } from '../../../src/data/balance';
@@ -92,6 +92,13 @@ async function checkBloodrush(lab: Lab, hero: Player, check: Check): Promise<voi
   afterBlow(hero, FRENZY.cap - 1, 0, 'strike');
   hero.frenzy = FRENZY.cap - 1;
   check(hero.cooldownLeft('bloodrush') === 0, 'the cooldown running as the Frenzy filled came back below it');
+  // (full by any way at all, not through a stack built: a frame of it ends the cooldown too)
+  hero.cooldowns.set('bloodrush', 4);
+  hero.frenzy = FRENZY.cap;
+  hero.frenzyAt = G.time;
+  await lab.step(1);
+  hero.frenzy = FRENZY.cap - 1;
+  check(hero.cooldownLeft('bloodrush') === 0, 'a frame at a full Frenzy left the cooldown running below it');
 }
 
 /** Bloodrush through a dummy: struck, but no stack built and the decay not held off. */
@@ -132,6 +139,74 @@ async function checkRegen(lab: Lab, hero: Player, check: Check): Promise<string>
   check(near(most, plain * 3), `Unchained at 15 regenerated ${(most / plain).toFixed(3)} times`);
   const times = (regen: number): string => `x${(regen / plain).toFixed(2)}`;
   return `regeneration a frame: ${plain.toFixed(4)} plain, ${times(full)} full, ${times(most)} at 15`;
+}
+
+/** Bloodrush chained at a full Frenzy: its key tapped every this many frames (a sixth of a second, inside its own
+ *  dash and stop of some 0.7 s), this many times */
+const CHAIN_EVERY = 10;
+const CHAIN_TAPS = 6;
+
+/** The frame's input for a key tapped every `every` frames: down on the first of each, up on the rest. */
+function tapping(key: string, every: number, aim: THREE.Vector3): (frame: number) => Frame {
+  return (frame) => ({ keys: frame % every === 0 ? [key] : [], aim });
+}
+
+/** Bloodrush's key tapped through its own dashes at a full Frenzy (the Frenzy held full): each tap a dash of its own,
+ *  started where he is (from play: "bloodrush appears disabled after casting it.... for like a sec... I should be
+ *  able to chain multiple when on full frenzy"). */
+async function checkChain(lab: Lab, check: Check): Promise<string> {
+  await lab.setup({ gear: 'bare' });
+  const hero = lab.player;
+  hero.energy = hero.stats.maxEnergy;
+  const aim = hero.pos.clone().add(new THREE.Vector3(0, 0, 6));
+  let dashes = 0, last = hero.dash;
+  const holdFull = (): void => {
+    hero.frenzy = FRENZY.cap;
+    hero.frenzyAt = G.time;
+    hero.energy = hero.stats.maxEnergy;
+  };
+  const count = (): void => {
+    if (hero.dash && hero.dash !== last) dashes++;
+    last = hero.dash;
+  };
+  const tap = tapping(RUSH_KEY, CHAIN_EVERY, aim);
+  await lab.step(CHAIN_EVERY * CHAIN_TAPS, (frame) => {
+    holdFull();
+    return tap(frame);
+  }, count);
+  check(dashes === CHAIN_TAPS, `Bloodrush tapped ${CHAIN_TAPS} times at a full Frenzy dashed ${dashes} times`);
+  await settle(lab, hero);
+  return `Bloodrush chained: ${dashes} dashes of ${CHAIN_TAPS} taps`;
+}
+
+/** Bloodrush cast below a full Frenzy by its key, then the Frenzy filled by a punch landing on a dummy, through the
+ *  input as the player plays: its cooldown gone, and still gone once the Frenzy falls below full again (from play:
+ *  "when frenzy fills, bloodrush cooldown is not always reset"). */
+async function checkFilledByPunch(lab: Lab, check: Check): Promise<void> {
+  await lab.setup({ gear: 'bare' });
+  const hero = lab.player;
+  hero.energy = hero.stats.maxEnergy;
+  hero.frenzy = FRENZY.cap - 1;
+  hero.frenzyAt = G.time;
+  const away = hero.pos.clone().add(new THREE.Vector3(6, 0, 0));
+  await lab.step(1, () => ({ keys: [RUSH_KEY], aim: away }));
+  await lab.step(1, () => ({ aim: away }));
+  check(hero.cooldownLeft('bloodrush') > 0, 'Bloodrush cast below a full Frenzy by its key started no cooldown');
+  await settle(lab, hero);
+  const ahead = hero.pos.clone().add(new THREE.Vector3(0, 0, 1.2));
+  const dummy = lab.spawnFoe('dummy', ahead);
+  await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
+  hero.frenzy = FRENZY.cap - 1;
+  hero.frenzyAt = G.time;
+  const target = ahead.clone().setY(1.2);
+  for (let punch = 0; punch < 6 && hero.frenzy < FRENZY.cap; punch++) {
+    await lab.step(1, () => ({ m0: true, aim: target }));
+    await lab.step(30, () => ({ aim: target }));
+  }
+  check(hero.frenzy >= FRENZY.cap, `the punches never filled the Frenzy (${hero.frenzy})`);
+  check(hero.cooldownLeft('bloodrush') === 0, `the Frenzy filled by a punch left ${hero.cooldownLeft('bloodrush')} s`);
+  hero.frenzy = FRENZY.cap - 1;
+  check(hero.cooldownLeft('bloodrush') === 0, 'the cooldown came back as the Frenzy fell below full');
 }
 
 /** how long Rampage is held each way (frames: a second, five of its blows) */
@@ -211,10 +286,12 @@ export async function frenzy(lab: Lab, options: FrenzyOptions): Promise<Report> 
   await checkRushBuildsNone(lab, hero, check);
   const regen = await checkRegen(lab, hero, check);
   const rampage = await checkRampage(lab, check);
+  const chain = await checkChain(lab, check);
+  await checkFilledByPunch(lab, check);
   await checkArmed(lab, check);
   return {
     text: 'bare hands: blows taken, Wrath, Bloodrush at and below a full Frenzy, its dummy hit; '
-      + `${regen}; ${rampage}; armed: a blow`,
+      + `${regen}; ${rampage}; ${chain}; filled by a punch; armed: a blow`,
     problems,
     moments: [],
   };

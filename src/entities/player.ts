@@ -20,7 +20,7 @@ import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
-import { cooldownFor, cooldownLeftFor, regenAt } from '../combat/frenzyRules';
+import { cooldownFor, cooldownLeftFor, frenzyFull, regenAt } from '../combat/frenzyRules';
 import { ALE } from '../data/tavern';
 import { recorder } from '../perf/recorder';
 import { SCHOOLS } from '../data/schools';
@@ -138,6 +138,9 @@ export interface DashOpts {
   lift?: number; anim?: CastAnim; hold?: number; through?: boolean; open?: boolean; step?(): void; pace?(u: number): number;
   /** it tears through the crowd (`SkillDef.ripsThrough`): the foes in its way don't slow it (`CROWD_DRAG`) */
   rips?: boolean;
+  /** cast again over a dash of its own (`anim`) as it runs or holds, it starts afresh from where he is rather than
+   *  riding on it (Bloodrush chained at a full Frenzy, `chainsOver`) */
+  chains?: boolean;
 }
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
@@ -883,7 +886,7 @@ export class Player {
     if ((this.casting || (this.channel && !this.channel.skill.def.block)) && !s.def.overCast) return false;
     // (nothing over a cast he stands still through: the tavern's ale is drunk to its end)
     if (this.casting?.skill.def.still) return false;
-    if (this.dash && (this.dashShut() || s.impl.dashes)) return false;
+    if (this.dash && (this.dashShut() || (s.impl.dashes && !this.chainsOver(s)))) return false;
     if (!this.sandbox && this.energy < s.def.cost) { this.lowEnergy(); this.refused = 'energy'; return false; }
     const target = at.clone();
     if (!s.impl.channel && s.impl.canCast && !s.impl.canCast(this, s.def, target)) { this.noTarget(); this.refused = 'target'; return false; }
@@ -1053,11 +1056,19 @@ export class Player {
   /** Rush along `dir` (normalized, on the ground) at `speed` for `dur` seconds; `step` runs every frame of it. Cast as
    *  an open dash runs, it rides on that one instead, its own way given up: posed over its legs for its time (Twin
    *  Fangs' lunge in Bull Rush's charge, its cuts landing as it runs; put in the charge's place, it cut it short). */
-  startDash(dir: THREE.Vector3, speed: number, dur: number, { lift = 0, anim = 'charge', hold = 0, through = false, open = false, rips = false, step, pace }: DashOpts = {}): void {
-    if (this.dash?.open && this.dashRunning()) { this.dash.ride = { anim, t: 0, dur: dur + hold }; return; }
+  startDash(dir: THREE.Vector3, speed: number, dur: number, { lift = 0, anim = 'charge', hold = 0, through = false, open = false, rips = false, step, pace, chains = false }: DashOpts = {}): void {
+    const again = chains && this.dash?.anim === anim;
+    if (this.dash?.open && this.dashRunning() && !again) { this.dash.ride = { anim, t: 0, dur: dur + hold }; return; }
     this.rootedUntil = -1;
     this.dash = { vx: dir.x * speed, vz: dir.z * speed, t: 0, dur, hold, lift, anim, through, open, rips, step, pace };
     this.facing = Math.atan2(dir.x, dir.z);
+  }
+
+  /** Whether `s` may be cast again over its own dash, running or holding at its stop: a skill free at a full Frenzy
+   *  (Bloodrush) while it's full, so it chains one dash into the next (from play: "bloodrush appears disabled after
+   *  casting it.... for like a sec... I should be able to chain multiple when on full frenzy"). */
+  private chainsOver(s: KnownSkill): boolean {
+    return !!s.def.freeAtFullFrenzy && frenzyFull(this.frenzy) && this.dash?.anim === s.impl.anim && !this.dash.ride;
   }
 
   /** Whether a dash keeps the hero from casting (any but an open one, `DashOpts.open`, and one with a lunge riding
