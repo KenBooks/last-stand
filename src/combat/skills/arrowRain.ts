@@ -19,6 +19,7 @@ import { burst, debris } from '../../fx/particles';
 import { additive } from '../../core/materials';
 import { floorPatch, lay } from '../../fx/floorPatch';
 import { sfx } from '../../core/audio';
+import { heroColour } from '../../data/heroColours';
 import { groundHeight } from '../../world/arena';
 import { arrowGeometry, ARROW } from '../../entities/models/bow';
 import { clamp, rand, smooth } from '../../util';
@@ -57,6 +58,8 @@ interface Shower { arrows: Falling[] }
 
 interface RainState {
   player: Player; def: Def;
+  /** the rain's colour: the caster's multiplayer colour, else the leaf green it always was */
+  colour: number;
   /** the area's middle on the floor */
   center: THREE.Vector3;
   /** the volley under way: its time, whether it's loosed, and (the first only, with no arrow on the string) the seconds
@@ -110,6 +113,12 @@ function roundTheNear(p: Player, m: number, R: number, ux: number, uz: number, o
 /** Where the area goes: as the aim has it (`areaAt`). */
 const aimOf = (p: Player, def: Def, out: THREE.Vector3): THREE.Vector3 => areaAt(p, def, p.aim.x, p.aim.z, out);
 
+/** The rain's colour: the caster's multiplayer colour (his own game knows it for every player), else leaf green. */
+function areaColour(p: Player): number {
+  const worn = heroColour(p.colour);
+  return worn ? new THREE.Color(worn.swatch).getHex() : LEAF;
+}
+
 /** A volley loosed: its arrow up off the bow towards where it splits over the area. */
 function loose(s: RainState): void {
   if (s.gone) return;
@@ -125,7 +134,7 @@ function loose(s: RainState): void {
 /** It splits into its shower: from the split, each arrow to a spot anywhere in the area as it is now, all of them leaving
  *  within SPREAD. */
 function split(s: RainState, at: THREE.Vector3): void {
-  burst(at, { count: 26, color: LEAF, speed: 4, up: 0, life: 0.4, size: 0.1, gravity: 1, drag: 3 });
+  burst(at, { count: 26, color: s.colour, speed: 4, up: 0, life: 0.4, size: 0.1, gravity: 1, drag: 3 });
   burst(at, { count: 8, color: 0xf3f0d0, speed: 1.5, up: 0, life: 0.25, size: 0.16, gravity: 0, drag: 4 });
   // (heard whistling down until it lands: its fall from the split, and half its arrows' spread)
   sfx.split(FALL_TIME + SPREAD / 2);
@@ -164,11 +173,11 @@ const skill: ChannelSkill<RainState> = {
   start(player, rawDef) {
     const def = rawDef as Def;
     const q = player.cls.quiver;
-    const s: RainState = { player, def, center: aimOf(player, def, new THREE.Vector3()), cyc: 0, loosed: false,
+    const s: RainState = { player, def, colour: areaColour(player), center: aimOf(player, def, new THREE.Vector3()), cyc: 0, loosed: false,
       fetch: q && !player.nocked ? q.fetch / pace(player) : 0, rising: [], showers: [], done: false, gone: false, judged: new Set() };
     if (s.fetch) fetchSound(player, s.fetch, 1);
     // the area on the floor, and the showers' arrows as they fall (one instanced mesh)
-    const ringMat = additive(LEAF, 1.2, 0), fillMat = additive(LEAF, 0.35, 0);
+    const ringMat = additive(s.colour, 1.2, 0), fillMat = additive(s.colour, 0.35, 0);
     const ringGeo = floorPatch(def.radius * 0.95, def.radius, 1, 256), fillGeo = floorPatch(0, def.radius, 1, 128);
     const ring = new THREE.Mesh(ringGeo, ringMat), fill = new THREE.Mesh(fillGeo, fillMat);
     ring.frustumCulled = fill.frustumCulled = false;
@@ -179,7 +188,7 @@ const skill: ChannelSkill<RainState> = {
     const streaks = new THREE.InstancedMesh(streakGeo, streakMat, MAX_FALLING + 4);
     streaks.count = 0; streaks.frustumCulled = false;
     G.scene.add(area, rain, streaks);
-    shockwave(s.center, { color: LEAF, intensity: 1.1, from: def.radius * 0.4, to: def.radius, life: 0.45 });
+    shockwave(s.center, { color: s.colour, intensity: 1.1, from: def.radius * 0.4, to: def.radius, life: 0.45 });
     let fade = 0;
     addEffect({
       update(dt) {
