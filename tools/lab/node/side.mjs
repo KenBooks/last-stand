@@ -121,6 +121,10 @@ const FAILED_ANSWER_CHARS = 600;
 /** where Vite's answer for a module it couldn't compile says why: a page of its error overlay, the error in it */
 const VITE_ERROR = /const error = (\{.*\})/;
 
+/** what begins an error a probe logs on purpose, as a canary (the self-check's planted panic, page/rustFaults.ts):
+ *  the page's own watch hears it, and it's no error of the page's */
+const LAB_PLANTED = '[lab plant]';
+
 /**
  * Whether a console message is the dev server's own client's: its socket to the server, which the lab never uses (it
  * serves with `hmr: false`, and boots a page afresh for a change). On a machine short of sockets the client failed to
@@ -708,6 +712,7 @@ export class Side {
     page.on('pageerror', (error) => this.errors.push(`${prefix}${String(error)}`));
     page.on('console', (message) => {
       if (message.type() !== 'error' || fromDevClient(message)) return;
+      if (message.text().startsWith(LAB_PLANTED)) return;
       // (a request the guard refused is said as an ask of production's, which fails the command on its own)
       if (isRefusedLine(message.text(), message.location().url)) return;
       this.errors.push(`${prefix}${message.text()}`);

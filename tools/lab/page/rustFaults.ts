@@ -131,7 +131,13 @@ export async function plantedFaults(lab: Lab): Promise<{ line: string; problems:
         await device.queue.onSubmittedWorkDone();
       },
     },
-    { name: 'a panic of the engine\'s', heard: 'said: panicked at a planted place', plant: () => console.error('panicked at a planted place') },
+    // (logged as the engine's panic hook logs one, marked as the lab's own: the lab's Node side passes over an error
+    // so marked, `LAB_PLANTED` in node/side.mjs, where unmarked it failed the check it was planted by)
+    {
+      name: 'a panic of the engine\'s',
+      heard: 'said: [lab plant] panicked at a planted place',
+      plant: () => console.error('[lab plant] panicked at a planted place'),
+    },
     { name: 'the frame drawn black', heard: 'the frame is black', plant: () => blackFrames(lab) },
     { name: 'the device lost', heard: 'the device was lost', plant: () => device.destroy() },
   ];
