@@ -224,7 +224,17 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 .coop-sizes { display: grid; grid-template-columns: repeat(3, 48px); .coop-size { padding: 8px 0; font: 600 16px var(--font-display); } }
 .coop-pass-note { margin: -4px 0 0; color: var(--danger); font-size: 14px; }
 .coop-create #btn-coop-host { align-self: flex-start; min-width: 200px; }
-.coop-create .coop-intro { font-size: 14px; }
+// (the create page's words a size up: from the owner, "lets make all fonts larger in this section, too small")
+.coop-create {
+  .coop-kind b, .coop-size { font-size: 18px; }
+  .coop-kind small { font-size: 15px; }
+  .coop-field span, .coop-sizes-row > span:first-child, .coop-check, .coop-pass-note { font-size: 16px; }
+  .coop-field input { font-size: 17px; }
+  .coop-fire { font-size: 17px; small { font-size: 15px; } }
+  .coop-intro { font-size: 16px; }
+}
+// (laid out while unticked, so ticking Dedicated server moves nothing under it)
+.coop-server-why.off { visibility: hidden; }
 // the foot: Quick join, and a room's code typed and joined
 // (one row: its own controls, the network log's line in the room between, the code and Join, Close)
 .coop-foot {

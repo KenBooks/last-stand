@@ -520,8 +520,9 @@ function createHtml(open: boolean, tag: string): string {
     </div>
     <p class="coop-intro">${form.kind === 'public' ? 'Anyone can find it in Browse rooms and join.'
       : form.kind === 'private' ? 'Only someone with its code or invite link can join.'
-      : 'Listed for anyone, but only those with the password can join.'}${form.server
-      ? ' Its fights run on our server, so one slow game slows no one else; if it\'s busy, your game runs them.' : ''}</p>
+      : 'Listed for anyone, but only those with the password can join.'}
+      <span class="coop-server-why${form.server ? '' : ' off'}">Its fights run on our server, so one slow game slows no one
+      else; if it's busy, your game runs them.</span></p>
     <button class="btn primary${pressed === 'host' ? ' pressed' : ''}" id="btn-coop-host"${open ? '' : ' disabled'}>${pressed === 'host' ? 'Opening a room…' : 'Open the room'}</button>`;
 }
 
@@ -663,8 +664,14 @@ function bindOutOfRoom(body: HTMLElement, { open, rename, typingIn }: {
   const roomFriends = field('coop-room-friends');
   if (roomFriends) roomFriends.onchange = () => { form.friends = roomFriends.checked; };
   const roomServer = field('coop-room-server');
-  // (drawn again: the note under the sliders says what the server does while it's ticked)
-  if (roomServer) roomServer.onchange = () => { form.server = roomServer.checked; renderCoop(); };
+  // (the note under the sliders says what the server does while it's ticked: there always, shown or not, so the
+  // button under it never moves)
+  if (roomServer) {
+    roomServer.onchange = () => {
+      form.server = roomServer.checked;
+      body.querySelector('.coop-server-why')?.classList.toggle('off', !form.server);
+    };
+  }
   onFireSlid(body, 'coop-room-fire', (share) => { form.heroFire = share; });
   onFireSlid(body, 'coop-room-foe-fire', (share) => { form.foeFire = share; });
   const name = field('coop-room-name');
