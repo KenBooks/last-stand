@@ -58,7 +58,11 @@ interface Entry {
 }
 
 /** A material or geometry in use: what it was last seen as, and the meshes drawn by it. */
-interface Use { stamp: number; meshes: Set<Mesh> }
+/** A material's or a geometry's meshes, and the stamp they were written under (`apart`: one written under another,
+ *  as a frame's key wrote every mesh again, a hidden place's among them, while its material was hidden by a polled
+ *  switch the frame passed by unseen: put back, its stamp was the use's again and its mesh stayed written hidden, the
+ *  forest's flames after the crypt's were read in `lab fire`) */
+interface Use { stamp: number; meshes: Set<Mesh>; apart?: boolean }
 
 export class Draws {
   private entries = new Map<Mesh, Entry>();
@@ -192,8 +196,9 @@ export class Draws {
       // asked the village's grass, portals and skies every frame)
       if (this.materialWatch.isPolled(material) && !anySeen(use.meshes, seen)) continue;
       const stamp = this.materialStamp(material);
-      if (stamp === use.stamp) continue;
+      if (stamp === use.stamp && !use.apart) continue;
       use.stamp = stamp;
+      use.apart = false;
       for (const mesh of use.meshes) this.pending.add(mesh);
     }
     for (const geometry of this.geometryWatch.toVisit(changed)) {
@@ -264,6 +269,7 @@ export class Draws {
     }
     this.eachFrame.delete(entry);
     const under = this.underOf(mesh);
+    this.markApart(entry.materials, under);
     if (sameList(under, entry.under)) return;
     this.dropRecords(entry);
     entry.under = under.slice();
@@ -275,6 +281,14 @@ export class Draws {
     entry.solid = this.solid - solid;
     entry.casters = this.casters - casters;
     this.keepOnNode(entry);
+  }
+
+  /** Each of `materials` whose stamp in `under` (their stamps first, in order) isn't its use's marked `apart`. */
+  private markApart(materials: AnyMaterial[], under: number[]): void {
+    materials.forEach((material, at) => {
+      const use = this.materialUse.get(material);
+      if (use && use.stamp !== under[at]) use.apart = true;
+    });
   }
 
   /** The records in the scratch kept on `entry`'s node. */
