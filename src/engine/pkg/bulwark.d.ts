@@ -311,6 +311,11 @@ export class Engine {
      */
     pose_crowd(): number;
     /**
+     * The wind's pipelines made now, if they aren't yet: early in a boot, so they've compiled by the time a logo
+     * blows (made as it blew, its first frame would wait for them).
+     */
+    prepare_wind(): void;
+    /**
      * A material's pipeline for a kind of mesh made ahead of its first draw.
      */
     ready_material(material: number, skinned: boolean, raw: boolean): void;
@@ -487,6 +492,11 @@ export class Engine {
      * The panels laid out now, if anything changed (the frame does it too): so a box is read as it will be drawn.
      */
     ui_update(): void;
+    /**
+     * A field drawn onto `canvas` (laid over the page by the page), its points `places` (two floats each, a place
+     * in the letters' box, 0 to 1 across it), `colors` and `randoms` (four bytes each). The canvas keeps its size.
+     */
+    wind_field(canvas: HTMLCanvasElement, places: Float32Array | number[], colors: Uint8Array | number[], randoms: Uint8Array | number[]): WindField;
 }
 
 /**
@@ -549,6 +559,28 @@ export class Legs {
 }
 
 /**
+ * A field on its canvas: drawn by `draw`, a frame at a time.
+ */
+export class WindField {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * How many points it draws.
+     */
+    count(): number;
+    /**
+     * A frame drawn onto the canvas at its size now: `numbers` the time and where things are (`WIND_FLOATS`), and
+     * `home` whether the target's picture shows under the points.
+     */
+    draw(numbers: Float32Array | number[], home: boolean): void;
+    /**
+     * The target logo's picture (RGBA, `width` by `height`, not premultiplied), landed in from now on.
+     */
+    home(data: Uint8Array | number[], width: number, height: number): void;
+}
+
+/**
  * An arm solved (`solveArm`): `numbers` its arm, goal and body as the page packs them, `out` its joints and answer.
  */
 export function arm_solve(memory: ArmMemory, numbers: Float64Array | number[], out: Float64Array): void;
@@ -574,6 +606,7 @@ export interface InitOutput {
     readonly __wbg_armmemory_free: (a: number, b: number) => void;
     readonly __wbg_engine_free: (a: number, b: number) => void;
     readonly __wbg_legs_free: (a: number, b: number) => void;
+    readonly __wbg_windfield_free: (a: number, b: number) => void;
     readonly arm_solve: (a: number, b: number, c: number, d: number, e: number, f: any) => void;
     readonly armmemory_new: () => number;
     readonly armmemory_read: (a: number, b: number, c: number, d: any) => void;
@@ -648,6 +681,7 @@ export interface InitOutput {
     readonly engine_place_nodes: (a: number) => void;
     readonly engine_poll_clock: (a: number) => void;
     readonly engine_pose_crowd: (a: number) => number;
+    readonly engine_prepare_wind: (a: number) => void;
     readonly engine_ready_material: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ready_material_layers: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_records: (a: number, b: number) => number;
@@ -693,6 +727,7 @@ export interface InitOutput {
     readonly engine_ui_rows: (a: number) => number;
     readonly engine_ui_screen: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ui_update: (a: number) => void;
+    readonly engine_wind_field: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly legs_body_phase: (a: number, b: number, c: number) => number;
     readonly legs_cadence: (a: number) => number;
     readonly legs_capture_arms: (a: number) => void;
@@ -715,12 +750,15 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_1004: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1004_145: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1004_146: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2133: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2158: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1006: (a: number, b: number, c: any) => void;
+    readonly windfield_count: (a: number) => number;
+    readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
+    readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly __wasm_bindgen_func_elem_1026: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1026_150: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1026_151: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2155: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2180: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1028: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

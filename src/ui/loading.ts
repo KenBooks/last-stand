@@ -2,7 +2,6 @@
 // bundle has loaded; boot() reports its steps here and yields so each one gets painted.
 import { TIPS } from '../data/tips';
 import { dropWind, prepareBlow, prepareWind, logoWindOff, type LogoBlow } from './logoWind';
-import { levelAtBoot, qualityLevel } from '../core/quality';
 import { hasWebGpu } from '../core/rendererChoice';
 import { recorder } from '../perf/recorder';
 import { sfx } from '../core/audio';
@@ -36,19 +35,17 @@ export async function loadingStep(label: string, progress: number): Promise<void
 const SMOOTH_FRAMES = 8, SMOOTH_MS = 70, MAX_WAIT_MS = 4000;
 
 // the logo's particle field gathers into the lobby's logo (a first visit opens on the hero selection screen, which
-// has none: it blows away). A plain fade instead with reduced motion, on low
-// graphics quality and under (picked, or where Auto settled last time), and on a device where the particles were too slow
-// before
-const plainExit = (level = qualityLevel()): boolean =>
-  matchMedia('(prefers-reduced-motion: reduce)').matches || level === 'low' || level === 'verylow' || logoWindOff();
+// has none: it blows away). A plain fade instead with reduced motion, and on a device where the particles were too
+// slow before. At every quality level else (drawn by the engine, it has no context of its own to make: logoWind.ts),
+// the low levels with fewer points
+const plainExit = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches || logoWindOff();
 
-/** The exit's context made at the boot's start, while the GPU's process is idle, where the level the boot starts at
- *  blows the logo away (`prepareWind`): at Low and Very low, where it fades, none, as the crest's (`prepareCrest`).
- *  Made at every level, an Adreno 810's Very low boot made one for nothing, and let it go as the lobby showed with
- *  the boot's last task waiting 13 s on the GPU's process behind the pipelines it was still compiling (trace
- *  DMDE-1E1R: shown at 44 s; the S25's same task 1 s, F3Y8-M4TG). */
+/** The exit's canvas made, and the engine's wind pipelines asked for, at the boot's start, where the logo blows away
+ *  (`prepareWind`). (A WebGL2 context made for it waited on the GPU's process behind the game's compiles, so the low
+ *  levels faded and made none: an Adreno 810's let go as the lobby showed held the boot's last task 13 s, trace
+ *  DMDE-1E1R.) */
 export function prepareExit(): void {
-  if (!plainExit(levelAtBoot())) prepareWind();
+  if (!plainExit()) prepareWind();
 }
 /** the logo's exit, made ready from when the lobby is laid out (`lobbyLaidOut`) */
 let exit: Promise<LogoBlow | null> | null = null;

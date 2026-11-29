@@ -83,6 +83,31 @@ export function rustPlain(lite: boolean): void {
 /** whether the level the game last asked for is a plain one, for an engine not made yet */
 let liteWanted: boolean | null = null;
 
+/** the engine once made, for what draws on a canvas of its own with its device (the logo's wind) */
+let engineMade: import('./pkg/bulwark').Engine | null = null;
+/** whether the wind's pipelines were asked for before the engine was made */
+let windWanted = false;
+
+/** The logo's wind's pipelines made (Bulwark's wind.rs), now or as the engine is made: early in a boot, so they've
+ *  compiled by the time a logo blows (ui/logoWind.ts). */
+export function prepareWindOnEngine(): void {
+  if (engineMade) engineMade.prepare_wind();
+  else windWanted = true;
+}
+
+/** A logo's wind drawn onto `canvas` by the engine's device, its points `places` (two floats each), `colors` and
+ *  `randoms` (four bytes each); none before the engine is made, or where the canvas can't be drawn on. */
+export function windFieldOn(canvas: HTMLCanvasElement, places: Float32Array, colors: Uint8Array,
+  randoms: Uint8Array): import('./pkg/bulwark').WindField | null {
+  if (!engineMade) return null;
+  try {
+    return engineMade.wind_field(canvas, places, colors, randoms);
+  } catch (error) {
+    fault('the wind\'s canvas could not be drawn on', String(error));
+    return null;
+  }
+}
+
 /** whether the engine's lit shaders are being switched to the other making, the frames still drawn by the one before
  *  (Auto judges none of them: `main.ts`) */
 export const rustSwitching = (): boolean => RUST.bridge?.levels.plainSwitching ?? false;
@@ -113,6 +138,8 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     const engine = await pipelinesAside(() => Engine.create(made, hdr));
     const bridge = new Bridge(engine, wasm);
     RUST.bridge = bridge;
+    engineMade = engine;
+    if (windWanted) engine.prepare_wind();
     if (samplesWanted !== null) bridge.levels.samplesAhead(samplesWanted);
     if (liteWanted !== null) bridge.levels.plainAhead(liteWanted);
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
