@@ -517,10 +517,6 @@ export function vote(p: Player): void {
 
 function nextWave(): void {
   const r = G.run!;
-  for (const p of G.players) {
-    if (!p.active) continue;
-    p.heal(p.stats.maxLife * RUN.healOnContinue);
-  }
   if (!r.training) r.wave++; // training repeats the selected wave; it cannot unlock later ones
   r.phase = 'countdown';
   r.timer = RUN.countdown;
@@ -532,8 +528,14 @@ function nextWave(): void {
 export function startNextWave(): void {
   const r = G.run!;
   rememberReached();
+  // Continue makes the local hero whole, on every game for its own (a player's Health and cooldowns are his own
+  // game's: healed on the host alone, a guest's hero got nothing)
   const p = G.player;
-  if (p.active) p.energy = Math.min(p.stats.maxEnergy, p.energy + p.stats.maxEnergy * RUN.energyOnContinue);
+  if (p.active) {
+    p.heal(p.stats.maxLife * RUN.healOnContinue);
+    p.energy = Math.min(p.stats.maxEnergy, p.energy + p.stats.maxEnergy * RUN.energyOnContinue);
+    p.cooldowns.clear();   // every skill's, a draught's and gear's too
+  }
   r.votes.clear();
   G.arena.setCalm(0);
   ui.hideDecision();

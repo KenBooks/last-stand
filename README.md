@@ -26,7 +26,7 @@ Nearly everything is made by code as the game runs: the models, their animation,
 - Survive each wave inside the arena. Every fifth wave, a boss arrives: the **Hollow Colossus** in the Crypt, the **Elder Thornheart** in the Thornwood.
 - After every wave, choose:
   - **Bank** — leave the arena and move everything you found into your stash, or
-  - **Continue** — face a harder wave with better loot (you recover 25% health).
+  - **Continue** — face a harder wave with better loot (you recover all your health and energy, and every skill is ready again).
 
   Each button says what it stakes in a small line under its name, and Continue names the boss when one is a wave or two away. Until you have banked three times the choice stays open; after that it folds down to its buttons on its own.
 - Loot goes straight into your bag, **unseen**: you only know how many items of each rarity you carry (1 Legendary, 2 Epic...). Banking reveals what they are, the best first.
