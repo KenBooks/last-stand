@@ -109,6 +109,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   on a layer of their own over black) and read off its canvas in the task that drew it, drawn again on the browser's
   time while their pipelines compile: three's render target and `readRenderTargetPixels` had nothing to draw into,
   and `framed` (the eyes' notes of `sheet`, `live`, `fitrest`) threw at its first frame. `framed` is async now.
+- `practice.ts`: a second cast is a fault only if it fires within the first's cooldown (`COOLDOWN_SLACK`), and the
+  line says when each fired and the cooldown it found: the key is held through a drawn shot's draw, and a key held on
+  past a cooldown's end casts as it ends, as the game means it to. Counted as "cast again at once" whenever it fired,
+  the ranger's Briarflight (3 s, a 2 s hold and 0.95 s after) failed every case, on main too, its second shot 4.4 s
+  after the first (#1042).
 - `programCompiles.ts`: the compiles are keyed as the browser keys them, a stage's module, entry point and
   constants: the census by fields (`programs.ts`) counted 102 pipelines where 33 fragment stages were compiled and
   the rest came back from those in a millisecond or two, so a count of pipelines said nothing of what a boot pays.

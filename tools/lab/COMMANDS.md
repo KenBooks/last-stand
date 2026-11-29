@@ -648,7 +648,8 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   a phone's rail's Practice, or the hint over the arena that Space works), with every panel folded on a screen that
   shows them side by side (not played on one showing one at a time, where folds don't count), in a run started by the
   lobby's start the screen shows, and in a run begun in practice (a co-op guest's, as its host starts: no button of
-  a stowed lobby starts one, so `#btn-start` is clicked by script), the second must be refused while the first cools,
+  a stowed lobby starts one, so `#btn-start` is clicked by script), the second must not fire within the first's
+  cooldown (a key held on past its end casts as it ends, as the game means: each fire's time is said, #1042),
   the HUD must count it down on its key, and the cast must spend at least half its energy as the HUD shows it. A run is
   held in its countdown with a dummy before the hero, and left from the pause menu (`lab.clickOn`: scrolled to, as a
   phone's has its Abandon below the screen's edge). On main the run begun in practice kept the lobby's free casting

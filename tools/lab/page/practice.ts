@@ -37,12 +37,24 @@ interface Twice {
   countdown: string;
   /** the energy the HUD showed before the first and once it was made (none where the HUD isn't shown) */
   energy: [number, number] | null;
+  /** each of its casts as it fired: when (s from the first press) and the cooldown it found left */
+  fires: Fire[];
+  /** its cooldown as the hero has it (s) */
+  cooldown: number;
+}
+
+/** A cast's effect fired: when, from the first press (s), and the cooldown left on it as it fired (s). */
+interface Fire {
+  at: number;
+  left: number;
 }
 
 /** the least cooldown a skill is cast twice for (s): its first cast over well within it */
 const LEAST_COOLDOWN = 1;
 /** the most frames a cast is waited for to be over */
 const CAST_FRAMES = 240;
+/** how much sooner than its cooldown a second cast may fire and still count as after it (s: a frame's rounding) */
+const COOLDOWN_SLACK = 0.05;
 /** the frames run after the second cast, for one held back until the hero was free */
 const AFTER_FRAMES = 30;
 /** the frames the lobby is given to take a click (its practice is read in the frame) */
@@ -91,16 +103,19 @@ function shownEnergy(): number {
   return parseInt(document.querySelector('.bar.energy .txt')?.textContent ?? '', 10);
 }
 
-/** Counts the casts `impl` makes from here (its effect fired), until `stop`. */
-function countCasts(hero: Player, impl: string): { made(): number; stop(): void } {
+/** Counts the casts `impl` makes from here (its effect fired), each with when it fired and the cooldown it found,
+ *  until `stop`. */
+function countCasts(hero: Player, impl: string): { made(): number; fires: Fire[]; stop(): void } {
   const fire = hero.fire;
-  let made = 0;
+  const from = G.time;
+  const fires: Fire[] = [];
   hero.fire = function (this: Player, skill, target, power) {
-    if (skill.def.impl === impl) made++;
+    if (skill.def.impl === impl) fires.push({ at: G.time - from, left: this.cooldownLeft(impl) });
     return fire.call(this, skill, target, power);
   };
   return {
-    made: () => made,
+    made: () => fires.length,
+    fires,
     stop: () => {
       delete (hero as { fire?: unknown }).fire;
     },
@@ -148,21 +163,32 @@ async function castTwice(lab: Lab, key: SkillKey, def: SkillDef, hud: boolean): 
     made: casts.made(),
     countdown: after?.countdown ?? '',
     energy: hud && after ? [before, after.energy] : null,
+    fires: casts.fires,
+    cooldown: hero.cooldownOf(def),
   };
 }
 
 /** What a skill cast twice did, and what's wrong with it where casting is as `casting` says. */
 function judge(twice: Twice, casting: Casting): { line: string; problems: string[] } {
-  const { def, made, countdown, energy } = twice;
+  const { def, made, countdown, energy, fires, cooldown } = twice;
+  // (its key is held through the draw: held on past the cooldown's end, a drawn shot starts as it ends and fires, as
+  // the game means it to, and Briarflight's 3 s were over within its 2 s hold and 0.95 s follow-through; a fault is a
+  // second cast within the first's cooldown, #1042)
+  const within = fires.length > 1 && fires[1].at - fires[0].at < cooldown - COOLDOWN_SLACK;
   const parts = [`${def.impl} cast ${made} of 2`];
   if (countdown) parts.push(`its key counting ${countdown}`);
   if (energy) parts.push(`energy ${energy[0]} -> ${energy[1]}`);
+  // (a second cast says when it fired and the cooldown it found: one made within it is the fault to find)
+  if (made > 1) {
+    const each = twice.fires.map((fire) => `${fire.at.toFixed(2)} s (${fire.left.toFixed(2)} s left)`);
+    parts.push(`fired at ${each.join(', ')}`);
+  }
   const problems: string[] = [];
   if (casting === 'none') {
     if (made > 0) problems.push(`${def.impl} was cast outside the yard`);
   } else if (made === 0) problems.push(`${def.impl} was never cast`);
   else if (casting === 'counted') {
-    if (made > 1) problems.push(`${def.impl} was cast again at once (its cooldown ignored)`);
+    if (within) problems.push(`${def.impl} was cast again within its cooldown (${cooldown} s)`);
     if (!countdown) problems.push(`${def.impl}'s key showed no countdown`);
     const spent = energy ? energy[0] - energy[1] : 0;
     if (def.cost > 0 && spent < def.cost / 2) problems.push(`${def.impl} spent ${spent} energy of its ${def.cost}`);
@@ -324,7 +350,7 @@ export async function practice(lab: Lab, options: PracticeOptions): Promise<Repo
   add(await runCase(lab, guests, () => startInPractice(lab)));
   if (options.canary) {
     const canary = await runCase(lab, 'canary', () => startInPractice(lab), true);
-    const caught = canary.problems.some((problem) => problem.includes('cast again at once'));
+    const caught = canary.problems.some((problem) => problem.includes('cast again within its cooldown'));
     lines.push(`canary, the lobby's free casting planted in a run begun in practice: ${caught ? 'caught' : 'missed'}`);
     if (!caught) problems.push('the canary\'s free casting went unseen');
   }
