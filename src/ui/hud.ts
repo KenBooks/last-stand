@@ -40,15 +40,28 @@ const VILLAGE_ARROW = 1.4;
 
 export function initHud(): void {
   mmCtx = $<HTMLCanvasElement>('#minimap').getContext('2d')!;
+  fitBagBar();
   on('lootGained', renderSpoils);
   on('waveStarted', () => renderSpoils());
 }
 
+/** The room the bag's panel leaves at the window's left (`--bag-room`, css px), where the bottom bar stands with the
+ *  bag open (`#hud.bag`): read as the panel's size or the window's changes, never a frame (its width, not where it
+ *  stands: it slides in from aside). */
+function fitBagBar(): void {
+  const panel = $('.menu-right');
+  const fit = () => $('#hud').style.setProperty('--bag-room', `${window.innerWidth - panel.getBoundingClientRect().width}px`);
+  new ResizeObserver(fit).observe(panel);
+  window.addEventListener('resize', fit);
+}
+
 /** The HUD shown or not: a run's whole, or the lobby's, its minimap alone and with `practice` the run's bottom bar. */
-export function showHud(v: boolean, lobby = false, practice = false): void {
+export function showHud(v: boolean, lobby = false, practice = false, bag = false): void {
   $('#hud').classList.toggle('hidden', !v);
   $('#hud').classList.toggle('lobby', lobby);
   $('#hud').classList.toggle('practice', practice);
+  // (the bag open where the bottom bar is its skill bar: ui/menus.ts `barInBag`)
+  $('#hud').classList.toggle('bag', bag);
   $('.mm-title').textContent = lobby ? 'Wardenhollow' : 'The Last Stand';
   if (!lobby) minimapOut(true);
 }
@@ -137,6 +150,7 @@ export function makeSkillSlot(def: SkillDef | null, key?: SkillKey, tooltip: 'he
     el.innerHTML = `<div class="cd"></div><div class="cdt"></div>${label}`;
     return el;
   }
+  el.dataset.impl = def.impl;
   const c = def.icon.color, art = skillArt(def);
   // (a painted icon fills the slot, its frame drawn over it; a glyph glows in its colour)
   if (art) el.classList.add('art');

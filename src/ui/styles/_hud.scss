@@ -7,7 +7,9 @@
 #hud button { pointer-events: auto; }
 /* the village: its minimap alone (the training under it, as a run's objectives lie), and in its practice the run's
    skill bar; nothing else of a run's */
-#hud.lobby:not(.practice) > :not(#minimap-wrap) { display: none; }
+#hud.lobby:not(.practice):not(.bag) > :not(#minimap-wrap) { display: none; }
+/* (the bag open on a desktop: the run's bottom bar is its skill bar, the village's minimap put away with the bag) */
+#hud.lobby.bag:not(.practice) > :not(#minimap-wrap, #bottombar) { display: none; }
 #hud.lobby :is(#target, #banner, #wavebadge, #decision, #party, #down-note, #spectate, #btn-revive, .objectives, #spoils, #duel-score, #duel-result) {
   display: none;
 }
@@ -40,8 +42,10 @@
 /* the warrior's Frenzy (ui/hud.ts updateFrenzy): a row of pips over the skill bar, lit a pip a stack in its own colour
    from orange to deep red; the five past the cap only while Unchained runs. Nothing animates: a lit pip's glow is a
    still shadow, set as the stacks change */
-#frenzy { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 3;
-  display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 10px; background: rgba(10, 6, 6, .72);
+/* over the bar's middle, in a column: the Frenzy's pips, and under them the skill book while it's open */
+.bb-above { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: max-content; }
+#frenzy { display: flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 10px; background: rgba(10, 6, 6, .72);
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba($frame, .45); }
 #frenzy.hidden { display: none; }
 #frenzy .fz-label { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: rgba(255, 210, 170, .7);
@@ -238,6 +242,40 @@ body.touch #minimap { pointer-events: auto; touch-action: none; -webkit-touch-ca
 @keyframes gem-num { from { scale: 1.6; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   #decision, #decision *, #decision::after, #wavebadge, #wavebadge .gem-num { animation: none !important; transition: none !important; }
+}
+
+/* ---------- the bag open on a desktop: the run's bottom bar is its skill bar (ui/loadoutEditor.ts) ----------
+   In the middle of the room the bag's panel leaves at its left (`--bag-room`, ui/hud.ts `fitBagBar`), its bars
+   narrowed to leave the keys room there; the chevron at the keys' right opens the skill book over them, under the
+   Frenzy's pips. */
+#hud.bag #bottombar { left: calc(var(--bag-room, 100vw) / 2); }
+#hud.bag .bar { width: clamp(110px, calc(var(--bag-room, 100vw) / var(--hud, 1) / 2 - 300px), 300px); }
+#bb-toggle { display: none; }
+#hud.bag #bb-toggle { position: relative; display: flex; align-self: stretch; align-items: center; width: 30px; margin: 4px 0 4px -3px;
+  padding: 0; z-index: 2; color: var(--accent); cursor: $cursor-hand; background: $tray; border: none; border-radius: 0 4px 4px 0;
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba($frame, .6); }
+#bb-toggle svg { position: relative; z-index: 1; width: 16px; height: 10px; margin: auto; transition: transform .2s; }
+#hud.book-open #bb-toggle svg { transform: rotate(180deg); }
+#bb-toggle:hover { filter: brightness(1.3); }
+/* (its glow pulses while the book is shut, slow, its opacity alone: players missed the chevron until late in the
+   game; still with reduced motion) */
+#bb-toggle::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 12px 2px rgba($highlight, .75), inset 0 0 8px rgba($highlight, .5); will-change: opacity; }
+#hud.bag:not(.book-open) #bb-toggle::after { animation: bb-beckon 1.8s ease-in-out infinite alternate; }
+@keyframes bb-beckon { from { opacity: .1; } to { opacity: 1; } }
+/* (as wide as its skills and no wider: its words wrap to them, never widen it; seen through a little, the box alone) */
+#hud.bag .bb-book .lo-book { pointer-events: auto; padding: 8px 12px 10px; border-radius: 6px; background: rgba(8, 7, 9, .72);
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba($frame, .45); width: fit-content; max-width: calc(var(--bag-room, 100vw) / var(--hud, 1) - 40px); }
+#hud.bag .bb-book .lo-head { width: 0; min-width: 100%; }
+#hud:not(.bag) .bb-book .lo-book, #hud:not(.book-open) .bb-book .lo-book { display: none; }
+/* the keys as the book's targets: picked, dragged over, and while a drag is under way */
+#hud.bag #hotbar .slot { cursor: $cursor-hand; }
+#hud.bag #hotbar .slot.picking { box-shadow: inset 0 0 0 2px var(--highlight), 0 0 16px rgba($highlight, .7); }
+body:is(.lo-drag-book, .lo-drag-slot) #hud.bag #hotbar .slot { box-shadow: inset 0 0 0 2px rgba($highlight, .55), 0 0 10px rgba($highlight, .25); }
+#hud.bag #hotbar .slot.over { box-shadow: inset 0 0 0 2px var(--highlight), 0 0 16px rgba($highlight, .7) !important; }
+@media (prefers-reduced-motion: reduce) {
+  #hud.bag:not(.book-open) #bb-toggle::after { animation: none; opacity: .7; }
+  #bb-toggle svg { transition: none; }
 }
 
 /* ---------- responsive UI scale ----------

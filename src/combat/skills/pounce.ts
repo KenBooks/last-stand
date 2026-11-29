@@ -181,7 +181,7 @@ const skill: InstantSkill = {
         const dealt = hitEnemy(foe, def.damage, { by: player, skill: def, sharp, tags: def.tags, type: 'physical', from: player.pos, blow });
         fistMark(foe, player.frenzy, 12);
         sfx.punchLand(0, player.frenzy / FRENZY.cap);
-        if (dealt > 0 && !player.sandbox) gainFrenzy(player, def.frenzy ?? 0);
+        if (dealt > 0) gainFrenzy(player, def.frenzy ?? 0);
       },
     });
   },

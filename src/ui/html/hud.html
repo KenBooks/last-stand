@@ -42,8 +42,14 @@
     <div id="bottombar">
       <div class="bar life"><div class="fill"></div><div class="lag"></div><span class="txt"></span><span class="bar-label">Health</span></div>
       <div id="hotbar"></div>
-      <!-- the warrior's Frenzy with both hands empty (ui/hud.ts, combat/frenzy.ts): a pip a stack, orange to deep red -->
-      <div id="frenzy" class="hidden" role="meter" aria-label="Frenzy" aria-valuemin="0"><span class="fz-label">Frenzy</span><div class="fz-pips"></div></div>
+      <!-- the bag's chevron: opens the skill book over the bar to remap its keys (ui/loadoutEditor.ts; the bag open alone) -->
+      <button id="bb-toggle" aria-expanded="false" aria-controls="lo-book" title="Remap keys" aria-label="Remap keys"><svg viewBox="0 0 20 12" aria-hidden="true"><path d="M3 9.5l7-6.5 7 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <!-- over the bar: the Frenzy's pips, and under them the skill book while it's open (moved here with the bag open) -->
+      <div class="bb-above">
+        <!-- the warrior's Frenzy with both hands empty (ui/hud.ts, combat/frenzy.ts): a pip a stack, orange to deep red -->
+        <div id="frenzy" class="hidden" role="meter" aria-label="Frenzy" aria-valuemin="0"><span class="fz-label">Frenzy</span><div class="fz-pips"></div></div>
+        <div class="bb-book"></div>
+      </div>
       <div class="bar energy"><div class="fill"></div><span class="txt"></span><span class="bar-label">Energy</span></div>
     </div>
 

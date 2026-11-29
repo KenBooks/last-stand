@@ -1,11 +1,12 @@
 // Casting in the lobby and in the runs it starts (tools/lab `practice`): each skill on a key with a cooldown cast, then
 // cast again as soon as the hero is free, in each way the lobby is and in runs started from it. The lobby is the
 // village, and its skills cast in the training yard alone: every lobby case is cast there, and one on the square,
-// where nothing may cast. Where the lobby shows (the inventory open, I), casting is free: both casts made. In practice
-// (the inventory put away) and in a run, the second is refused while the first cools, the HUD counts it down on its
-// key and the cast's energy is spent. A run is started at the crypt's portal. A run begun while the lobby was
-// practice (a co-op guest's, as its host starts) kept the lobby's free casting through the whole run. With a canary,
-// that run again with free casting planted, which must be caught.
+// where nothing may cast, and with the bag open there a press says where skills are. Every cast is real (from play:
+// "lets remove free casting option... all casts will always be real"): with the inventory open (I) or put away
+// (practice) and in a run, the second is refused while the first cools, the HUD counts it down on its key (the bag's
+// bar with it open on a desktop) and the cast's energy is spent. A run is started at the crypt's portal. A run begun
+// while the lobby was practice (a co-op guest's, as its host starts) kept the lobby's free casting through the
+// whole run. With a canary, that run again with free casting planted, which must be caught.
 import * as THREE from 'three';
 import { pressHeld } from './holdPress';
 import type { Lab, Report } from './lab';
@@ -25,8 +26,8 @@ export interface PracticeOptions {
   canary: boolean;
 }
 
-/** How a case casts: free (the lobby's), with a run's costs and cooldowns, or not at all (outside the yard). */
-type Casting = 'free' | 'counted' | 'none';
+/** How a case casts: with a run's costs and cooldowns, or not at all (outside the yard). */
+type Casting = 'counted' | 'none';
 
 /** A skill on a key cast twice in a case: the casts it made, and what the HUD showed once the first was made. */
 interface Twice {
@@ -160,7 +161,6 @@ function judge(twice: Twice, casting: Casting): { line: string; problems: string
   if (casting === 'none') {
     if (made > 0) problems.push(`${def.impl} was cast outside the yard`);
   } else if (made === 0) problems.push(`${def.impl} was never cast`);
-  else if (casting === 'free' && made < 2) problems.push(`${def.impl} wasn't cast again at once (free casting)`);
   else if (casting === 'counted') {
     if (made > 1) problems.push(`${def.impl} was cast again at once (its cooldown ignored)`);
     if (!countdown) problems.push(`${def.impl}'s key showed no countdown`);
@@ -184,13 +184,15 @@ async function playCase(lab: Lab, name: string, casting: Casting, spot?: [number
   const skills = skillsToCast(lab.player);
   if (!skills.length) throw new Error(`lab: practice: the ${lab.player.cls.id} has no skill on a key with a cooldown`);
   const judged: { line: string; problems: string[] }[] = [];
+  // (each case from no cooldown: every cast is real, and the case before left its skills cooling)
+  lab.player.cooldowns.clear();
   for (const { key, skill } of skills) {
     if (G.mode === 'menu') await standIn(lab, spot);
     const twice = await castTwice(lab, key, skill.def, hud);
     judged.push(judge(twice, casting));
   }
   const problems = judged.flatMap((each) => each.problems.map((problem) => `${name}: ${problem}`));
-  const how = { free: 'free casting', counted: 'a run\'s costs and cooldowns', none: 'no casting' }[casting];
+  const how = { counted: 'a run\'s costs and cooldowns', none: 'no casting' }[casting];
   return { text: `${name} (wanted: ${how}): ${judged.map((each) => each.line).join('; ')}`, problems };
 }
 
@@ -301,14 +303,19 @@ export async function practice(lab: Lab, options: PracticeOptions): Promise<Repo
     problems.push(...report.problems);
   };
   await toggleStowed(lab, false);
-  add(await playCase(lab, 'the lobby', 'free'));
+  add(await playCase(lab, 'the lobby', 'counted'));
   await toggleStowed(lab, true);
   add(await playCase(lab, 'practice', 'counted'));
   const started = await hiddenStart(lab);
   lines.push(`the stowed lobby's Enter the Arena, unseen: ${started.length ? `started a run by ${started.join(' and by ')}` : 'starts nothing'}`);
   if (started.length) problems.push(`the stowed lobby's Enter the Arena started a run by ${started.join(' and by ')}`);
   await toggleStowed(lab, false);
-  add(await playCase(lab, 'the lobby again, after practice', 'free'));
+  add(await playCase(lab, 'the lobby again, after practice', 'counted'));
+  const said = lab.player.unarmedSaid;
+  add(await playCase(lab, 'the bag open on the square, out of the yard', 'none', [0, 4.5]));
+  const told = lab.player.unarmedSaid - said;
+  lines.push(`the bag open on the square: ${told} presses said skills are cast in the training yard`);
+  if (told < 1) problems.push('a press with the bag open on the square said nothing of the training yard');
   await toggleStowed(lab, true);
   add(await playCase(lab, 'on the square, out of the yard', 'none', [0, 4.5]));
   await toggleStowed(lab, false);

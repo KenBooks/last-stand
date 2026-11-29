@@ -348,6 +348,12 @@ export class Player {
   hitT = 0;
   flashAt = -1;
   lastLowEnergy = 0;
+  /** the bag open in the lobby (main.ts sets it each frame): a skill pressed outside the yard then says why it does
+   *  nothing (`unarmedPress`) */
+  inBag = false;
+  private lastUnarmed = -Infinity;
+  /** how many times a press outside the yard said so (`unarmedPress`; the lab's `practice` reads it) */
+  unarmedSaid = 0;
   private lastNoTarget = -99;
   /** why the last cast tried was refused, as a press hears it (`denied`): cooling, short of energy, nothing to cast
    *  at; null when it cast, or was only held up by another action */
@@ -799,6 +805,7 @@ export class Player {
       if (this.channel) this.stopChannel();
       this.endAim();
       this.queued = null;
+      if (!this.armed && this.inBag) this.unarmedPress();
       return;
     }
     this.holdAim();
@@ -1235,6 +1242,18 @@ export class Player {
     this.channel = null;
     (ch.skill.impl as ChannelSkill).stop(this, ch.skill.def, ch.state);
     if (this.local) actionSink?.({ t: 'che' });
+  }
+
+  /** A bound key pressed with the bag open outside the village's training yard, where nothing is cast: a note over
+   *  him says where skills are (from play: "skills need to still be blocked from use when outside training yard in
+   *  the village.... lets show a message for it, if user attempts to cast them in inventory mode"). A click on the
+   *  panels is theirs, not a press. */
+  private unarmedPress(): void {
+    const pressed = SKILL_KEYS.some((key) => wasPressed(key) && !this.heldOffByUI(key) && this.skillAt(key));
+    if (!pressed || G.time - this.lastUnarmed < 1.2) return;
+    this.lastUnarmed = G.time;
+    this.unarmedSaid++;
+    floatText(this.pos.x, 2.6, this.pos.z, 'Skills are cast in the training yard', 'info', '#e8c27a');
   }
 
   lowEnergy(): void {

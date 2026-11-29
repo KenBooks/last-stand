@@ -293,8 +293,8 @@ function land(player: Player, def: Def, charge: number): void {
     sfx.punchLand(-(player.model.swing ?? 1), hot);
     if (hot >= 0.5 && Math.random() < 0.3) sfx.grunt(hot);
     if (player.local) addShake(0.05 + 0.12 * (driven - 1) + 0.25 * charge);
-    if (player.sandbox) return;
-    player.energy = Math.min(player.stats.maxEnergy, player.energy + (def.gain ?? 0) * hits);
+    // (free casting in the yard gains no Energy, as it spends none, but builds Frenzy as practice does)
+    if (!player.sandbox) player.energy = Math.min(player.stats.maxEnergy, player.energy + (def.gain ?? 0) * hits);
     gainFrenzy(player, def.frenzy ?? 0);
 }
 

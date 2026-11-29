@@ -68,7 +68,7 @@ const skill: ChannelSkill<RampageState> = {
         // (a stack, and a step of its build, only for a blow that dealt a foe damage: one on a foe that can't be hurt
         // builds neither, and a prop is never dealt through `hitEnemy`)
         if (dealt > 0) st.landed++;
-        if (!player.sandbox && dealt > 0) gainFrenzy(player, def.frenzy ?? 0);
+        if (dealt > 0) gainFrenzy(player, def.frenzy ?? 0);
       }
     }
     if (st.into >= PACE) {

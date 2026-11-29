@@ -284,6 +284,32 @@ async function checkRampage(lab: Lab, check: Check): Promise<string> {
   return `Rampage a second: at nothing x${air.ramp.toFixed(2)}, into a dummy x${into.ramp.toFixed(2)}`;
 }
 
+/** Free casting (the yard with the bag open, `Player.sandbox`): punches and Rampage landed on a dummy build Frenzy
+ *  as in practice (from play: "why frenzy does not build up while inventory tab is open? thats messed up"). */
+async function checkFreeCasting(lab: Lab, check: Check): Promise<string> {
+  await lab.setup({ gear: 'bare' });
+  const hero = lab.player;
+  hero.sandbox = true;
+  const ahead = hero.pos.clone().add(new THREE.Vector3(0, 0, 1.2));
+  const dummy = lab.spawnFoe('dummy', ahead);
+  await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
+  hero.frenzy = 0;
+  const target = ahead.clone().setY(1.2);
+  for (let punch = 0; punch < 3; punch++) {
+    await lab.step(1, () => ({ m0: true, aim: target }));
+    await lab.step(30, () => ({ aim: target }));
+  }
+  const punched = hero.frenzy;
+  check(punched > 0, 'three punches on a dummy with free casting built no Frenzy');
+  hero.frenzy = 0;
+  await lab.step(RAMPAGE_FRAMES, () => ({ m2: true, aim: target }));
+  const raged = hero.frenzy;
+  check(raged > 0, 'Rampage into a dummy with free casting built no Frenzy');
+  await lab.step(5);
+  hero.sandbox = false;
+  return `free casting: 3 punches built ${punched}, Rampage a second ${raged}`;
+}
+
 /** An armed warrior: a blow builds nothing. */
 async function checkArmed(lab: Lab, check: Check): Promise<void> {
   await lab.setup({ gear: 'oneHanded' });
@@ -320,10 +346,11 @@ export async function frenzy(lab: Lab, options: FrenzyOptions): Promise<Report> 
   const chain = await checkChain(lab, check);
   const held = await checkHeld(lab, check);
   await checkFilledByPunch(lab, check);
+  const free = await checkFreeCasting(lab, check);
   await checkArmed(lab, check);
   return {
     text: 'bare hands: blows taken, Wrath, Bloodrush at and below a full Frenzy, its dummy hit; '
-      + `${regen}; ${rampage}; ${chain}; ${held}; filled by a punch; armed: a blow`,
+      + `${regen}; ${rampage}; ${chain}; ${held}; filled by a punch; ${free}; armed: a blow`,
     problems,
     moments: [],
   };

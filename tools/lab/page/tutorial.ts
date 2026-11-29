@@ -24,7 +24,7 @@ import { sparringShade, stationDone, stationSteps, tutorialStation, tutorialStep
 import { villageObject } from '../../../src/game/village';
 import { project } from '../../../src/ui/floaters';
 import { heroSelectOpen } from '../../../src/ui/heroSelect';
-import { panelsOpen } from '../../../src/ui/menus';
+import { barLayout, panelsOpen } from '../../../src/ui/menus';
 import { untilInRealTime } from './villageWaits';
 import { labelAt } from '../../../src/ui/overlay/layer';
 import { groundHeight } from '../../../src/world/ground';
@@ -418,9 +418,11 @@ export async function tutorial(lab: Lab, options: TutorialOptions): Promise<Repo
       await press(skillsTab);
     }
     await lab.step(SHOW_FRAMES, REST);
-    problems.push(...ringProblems('pick', '#loadout-bar'));
+    // (the bag's key bar: the run's bottom bar on a desktop, the loadout panel's own row on touch or a short screen)
+    const keyBar = barLayout() ? '#hud.bag #hotbar' : '#loadout-bar';
+    problems.push(...ringProblems('pick', keyBar));
     moments.push(await lab.screen('tutorial-pick-ringed'));
-    await press(element('#loadout-bar').children[BOUND_KEY]);
+    await press(element(keyBar).children[BOUND_KEY]);
     await lab.step(SHOW_FRAMES, REST);
   }
   if (await asked('bind')) {

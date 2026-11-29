@@ -97,7 +97,7 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 - `portraits`: optional portrait requests and the real co-op picker; no downloads before use, current class only, selection, peer picture rendering and clearing, a class's default picture shown with none chosen, no two classes' alike. `--canary` requests another class and must detect it.
 - `poses`: the hero's pose a move at a time as a digest to the last bit (every object's world matrix, every moving point of cloth: standing, walking, strafing attacking, stopped), and his `animate` timed each frame, his update, skirts and drape beside it: a change made to cost less keeps the pose when an A/B's digests agree; `--lobby` in the lobby
 - `pottery`: the tavern's shelf pottery alone, the hero put straight into the room (no door, no village): each plate, jug, stack of bowls and pair of beakers standing on its shelf's board and clear of the next along it, a pair of plates' front one clear of the back one, the slipware plain on Very low, what the pottery adds to the room's frame (3 draws and 20 thousand triangles at most), pictured close up and as the player stands in the room; `--canary` lifts a thing off its board, slides the next into it and pushes a pair's plates together
-- `practice`: casting in the lobby and the runs it starts (each skill with a cooldown cast twice at once in the village's training yard, the inventory open, put away by I and opened again, on the square, and in runs started at the crypt's portal and begun in practice, a co-op guest's: free where the inventory shows, a run's costs and cooldowns elsewhere, none out of the yard)
+- `practice`: casting in the lobby and the runs it starts (each skill with a cooldown cast twice at once in the village's training yard, the inventory open, put away by I and opened again, on the square, and in runs started at the crypt's portal and begun in practice, a co-op guest's: a run's costs and cooldowns everywhere in the yard, none out of it, and with the bag open there a note saying where skills are)
 - `probe <module>`: runs a measure of your own on the lab's clock and set-ups
 - `profile`: the game's own profiler, the pause menu's Profile this spot, run where the hero stands (`--biome`, `--view`, `--at`, `--level`, `--device`): each part of the frame taken out in turns by the browser's clock, as a player's device times itself (`--village` stood in the lobby's village), the programs it compiled (over 8 fails; WebGPU's pipelines, over 24), a run cancelled midway, and its result sent and read back as `lab trace` reports it; `--canary` the frame drawn twice
 - `programs`: the engine's scene pipelines and what sets them apart (by kind, by shader, by targets, depth, samples, culling; those never drawn; the fragment stages the browser compiles whole, held to a budget; the performance report's count of those first asked for in play against the engine's); `--cost`: each compiled again alone, its shaders salted so no cache answers, and timed (by kind, by shader, by samples, the longest), and again as the game asks, a module's pipelines sharing its compile; `--limits`: what the engine's device uses of WebGPU's limits against what every device gives
@@ -643,8 +643,8 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 
 - `practice`: casting in the lobby and in the runs it starts, the hero's every skill on a key with a cooldown of a
   second or more (its effect's own `fire` counted) cast, then cast again as soon as he is free (no cast, channel, aim
-  or charge under way), from full energy. In the lobby as it shows, and shown again after practice, casting is free:
-  both casts must be made (nothing left cooling from practice). In practice (stowed, by the control the screen shows:
+  or charge under way), from full energy and no cooldown. Every cast is real (from play: "lets remove free casting
+  option... all casts will always be real"): in the lobby as it shows, shown again after practice and in practice (stowed, by the control the screen shows:
   a phone's rail's Practice, or the hint over the arena that Space works), with every panel folded on a screen that
   shows them side by side (not played on one showing one at a time, where folds don't count), in a run started by the
   lobby's start the screen shows, and in a run begun in practice (a co-op guest's, as its host starts: no button of
@@ -652,8 +652,9 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   the HUD must count it down on its key, and the cast must spend at least half its energy as the HUD shows it. A run is
   held in its countdown with a dummy before the hero, and left from the pause menu (`lab.clickOn`: scrolled to, as a
   phone's has its Abandon below the screen's edge). On main the run begun in practice kept the lobby's free casting
-  through it: every skill cast twice, no countdown, no energy spent. `--canary` plays that run again with free casting
-  planted, which must be caught. Run with `--screen 832x384@3.75` for a phone's (the rail's controls).
+  through it: every skill cast twice, no countdown, no energy spent. With the bag open on the square, out of the yard,
+  nothing casts and a press must say skills are cast in the training yard (`Player.unarmedSaid`). `--canary` plays
+  that run again with free casting planted, which must be caught. Run with `--screen 832x384@3.75` for a phone's (the rail's controls).
 - `spawns`: the foes coming in. Boss waves (the 5th, 10th, 15th and 20th in turn, `--waves 32` in each biome,
   `--biomes`) are set off one after another, each from a seed of its own (every set-up seeds the same numbers, which
   would roll the same gates), the hero at the arena's middle (`--at`). Every foe is read as it rises: the gate it

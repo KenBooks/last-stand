@@ -150,7 +150,7 @@ export const TUTORIAL: readonly Station[] = [
         how: 'Open your bag (I). Your skill bar is the row of keys at the bottom of the screen, ringed in gold: click one of them.',
         touch: 'Tap Bag, then Skills. Your skill bar is the row of keys ringed in gold: tap one of them.',
         why: 'The key you pick lights up, and the book of your skills opens over the row.',
-        mark: ['#loadout-bar'], touchMark: ['body:has(#menu.stowed) #touch-village .tv-bag', '#lobby-rail [data-lt="skills"]', '#loadout-bar'],
+        mark: ['#hud.bag #hotbar', '#loadout-bar'], touchMark: ['body:has(#menu.stowed) #touch-village .tv-bag', '#lobby-rail [data-lt="skills"]', '#loadout-bar'],
       },
       {
         id: 'bind', title: 'Pick a skill for that key',
