@@ -150,12 +150,44 @@ export function recall(sh: Node, memory: ArmMemory): void {
 /** What `lab armik` reads of the solves checked both ways (`ARMS_RUST.check`): how many, the worst difference
  *  between the engine's numbers and the script's and in which, and the call whose engine answer is spoilt by
  *  0.01 (its canary; -1 none). */
-export const ARM_CHECK = { calls: 0, worst: 0, worstIn: '', plant: -1, round: 0, first: '' };
+export const ARM_CHECK = {
+  calls: 0, worst: 0, worstIn: '', plant: -1, round: 0, first: '',
+  /** the most the two memories had drifted apart going into a call, and the calls where one remembered a thing the
+   *  other didn't (a fault of the port's memory, which starting each call from the script's would hide) */
+  drift: 0, unlike: 0, unlikeIn: '',
+};
 /** past this the check's first parting is said (`ARM_CHECK.first`): the call, its number both ways, and how far apart
  *  the two memories were going into it (none: the parting is that call's own) */
 const PARTED = 1e-9;
 /** how far apart the two memories of the arm being checked were before its engine solve (`memoriesApart`) */
 let memoriesWere = 0;
+
+/** What the script remembers of the arm `sh`, as `recall` takes it. */
+function scriptMemory(sh: Node): ArmMemory {
+  const girdle = lastG.get(sh);
+  return { elbow: last.get(sh)?.clone(), girdle: girdle && [girdle[0], girdle[1]], slant: lastS.get(sh), roll: lastR.get(sh) };
+}
+
+/**
+ * The engine's memory of the arm `sh` set to the script's before a checked call, so the call is held to the script's
+ * from the same place: left to each its own, the two drifted apart by rounding fed back frame after frame (the
+ * two-hander's slant glides from the last one's, by where a parabola through three costs is least), 8e-10 going into
+ * the first call they parted at and 1.9e-2 a thousand calls on, every number of each call within 6e-13 till then.
+ * How far apart they had drifted is kept (`ARM_CHECK.drift`), and a thing one remembers and the other doesn't fails.
+ */
+function startAlike(sh: Node, left: boolean): void {
+  // (the memory test's canary: the engine's memory forgotten once, past the answer's plant, while the script's holds)
+  const plantHere = ARM_CHECK.plant >= 0 && ARM_CHECK.calls >= ARM_CHECK.plant && !ARM_CHECK.unlike;
+  if (plantHere && last.has(sh)) engineForget(sh);
+  memoriesWere = memoriesApart(sh);
+  if (memoriesWere === Infinity) {
+    ARM_CHECK.unlike++;
+    if (!ARM_CHECK.unlikeIn) ARM_CHECK.unlikeIn = `${left ? 'left' : 'right'} arm, call ${ARM_CHECK.calls}`;
+  } else {
+    ARM_CHECK.drift = Math.max(ARM_CHECK.drift, memoriesWere);
+  }
+  engineRecall(sh, scriptMemory(sh));
+}
 /** the check's round each arm was last solved in: its two memories start from nothing in a round (the engine's
  *  held the solves before the check, the script's none) */
 const checkRound = new WeakMap<Node, number>();
@@ -227,7 +259,7 @@ export function solveArm(j: Joints, left: boolean, g: ArmGoal): ArmResult {
     forgetBoth(sh);
     checkRound.set(sh, ARM_CHECK.round);
   }
-  if (ARMS_RUST.check && armsByEngine()) memoriesWere = memoriesApart(sh);
+  if (ARMS_RUST.check && armsByEngine()) startAlike(sh, left);
   const engine = armsByEngine() ? engineSolve(j, left, g) : null;
   if (!engine) return solveArmScript(j, left, g);
   return ARMS_RUST.check ? checked(j, left, g, engine) : applyPosed(j, left, engine);

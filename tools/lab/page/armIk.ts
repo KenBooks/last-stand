@@ -49,6 +49,9 @@ function startCount(canary: boolean): void {
   ARM_CHECK.worst = 0;
   ARM_CHECK.worstIn = '';
   ARM_CHECK.first = '';
+  ARM_CHECK.drift = 0;
+  ARM_CHECK.unlike = 0;
+  ARM_CHECK.unlikeIn = '';
   ARM_CHECK.plant = canary ? CANARY_CALL : -1;
   ARM_CHECK.round++;
 }
@@ -102,9 +105,18 @@ export async function armIk(lab: Lab, options: ArmIkOptions): Promise<Report> {
   const verdict = agree ? 'the same' : `apart by ${worst.toExponential(2)} in ${worstIn}`;
   lines.push(`${calls} solves, the engine's and the script's ${verdict} (within ${SAME_WITHIN})`);
   if (ARM_CHECK.first) lines.push(`first apart: ${ARM_CHECK.first}`);
+  // (each call starts the engine from the script's memory: the two left alone drift apart by rounding fed back)
+  lines.push(`each call from the script's memory; the two had drifted at most ${ARM_CHECK.drift.toExponential(2)} apart`);
+  if (ARM_CHECK.unlike > 0 && !options.canary) {
+    const where = ARM_CHECK.unlikeIn;
+    problems.push(`the engine's memory kept another thing than the script's in ${ARM_CHECK.unlike} calls (${where})`);
+  }
   if (options.canary) {
     lines.push(`canary, call ${CANARY_CALL}'s engine answer spoilt by 0.01: ${agree ? 'MISSED' : 'caught'}`);
     if (agree) problems.push('the canary went unseen');
+    const forgotten = ARM_CHECK.unlike > 0;
+    lines.push(`canary, the engine's memory of an arm forgotten once: ${forgotten ? 'caught' : 'MISSED'}`);
+    if (!forgotten) problems.push('the memory canary went unseen');
   } else if (!agree) {
     problems.push(`the engine's arms differ from the script's by ${worst.toExponential(2)} (${worstIn})`);
   }
