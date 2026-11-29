@@ -1,6 +1,6 @@
 // Face harness: anthropometric landmarks on the model, found from its distance field (face.ts, mm in the face's frame)
-// with the definitions the reference's hand-placed points follow (annotate.py), so the two compare point for point
-// (points.py). Used by facelab.mjs in the page (projected through its camera) and by quick Node checks.
+// with the definitions the reference's hand-placed points follow (annotate), so the two compare point for point
+// (analysis/points.ts). Used by facelab.mjs in the page (projected through its camera) and by quick Node checks.
 import { headSDF, EYE, type FaceShape } from '../../src/entities/models/face';
 
 export type P3 = [number, number, number];

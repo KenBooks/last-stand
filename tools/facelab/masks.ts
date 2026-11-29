@@ -116,8 +116,12 @@ export function asFlatColours(image: ImageData, palette: Palette, shown: Palette
   return out;
 }
 
+/** a light (0-1) as sRGB encodes it (0-1) */
+const linearToSrgb = (light: number): number =>
+  light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055;
+
 /** `image` (drawn in greys, white over black) as the light each pixel was drawn with, a grey byte (0 black, 255
- *  white): its mean read back through the ramp as shown, between its two nearest greys. */
+ *  white, sRGB-encoded): its mean read back through the ramp as shown, between its two nearest greys. */
 export function asGreys(image: ImageData, palette: Palette, shown: PaletteShown): ImageData {
   const out = new ImageData(image.width, image.height);
   const { data } = image;
@@ -135,7 +139,10 @@ export function asGreys(image: ImageData, palette: Palette, shown: PaletteShown)
       const within = (mean - levels[step]) / span;
       light = palette.greys[step] + within * (palette.greys[step + 1] - palette.greys[step]);
     }
-    const grey = Math.round(light * 255);
+    // (written sRGB-encoded, as three's canvas held a flat picture: the comparison's thresholds were set on that, and
+    // read as light a hair card's map-tinted grey, 0.2 of white's light, was a byte of 51 where three's was 124, under
+    // the hair mask's 110: the hair's outline found a tenth of it)
+    const grey = Math.round(linearToSrgb(light) * 255);
     out.data[at] = grey;
     out.data[at + 1] = grey;
     out.data[at + 2] = grey;

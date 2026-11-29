@@ -4,14 +4,24 @@ Compares a hero's head with a reference picture, feature by feature, so a face i
 close-ups instead of screenshots judged by eye in a biome's changing light.
 
 ```bash
-npm run facelab -- --setup                                  # once: a Python venv in tools/facelab/.venv and the face
-                                                            # model (tools/facelab/models, not committed: research licence)
+npm run facelab -- --setup                                  # once: the face models (tools/facelab/models, not
+                                                            # committed: the BFM is under a research licence)
 npm run facelab -- --ref path/to/reference.jpg --tag try1   # render and compare
 # with a turnaround's head views and landmarks placed by hand on the reference (see below)
 npm run facelab -- --ref head_front.png --turn path/to/head_ --points points.json --tag try2
+npm run facelab -- --canary --tag try1                      # the harness checked on itself (see below)
 ```
 
-Options: `--class warrior|mage|ranger` (the hero), `--tag name` (the output folder, `latest` by default), `--face-only` (skip the beard, hair, shoulder and neck measures when comparing the face), `--render-only` (just the pictures, no measurements or comparison; use a fresh tag), `--helm` (with a
+It needs Node, the lab's browser and the repo's npm packages alone: no Python. The pictures are the engine's; every
+measure runs in a page of its own (`analysis.html`, the stages in `analysis/`), served by the same Vite server and
+reading and writing the disk through a route of the harness's (`session.mjs`): MediaPipe's face landmarker
+(`@mediapipe/tasks-vision`, its wasm served from the npm package), 3DDFA_V2's network on `onnxruntime-web`, and the
+pictures' work on the page's canvas. `--setup` fetches the models, each checked against a pinned SHA-256
+(`setup.mjs`), and turns the face model's pickles into plain arrays (`bfm.bin`) with a reader that reads numbers and
+refuses anything else a pickle can name (`pickle.mjs`).
+
+Options: `--class warrior|mage|ranger` (the hero), `--tag name` (the output folder, `latest` by default), `--face-only` (skip the beard, hair, shoulder and neck measures when comparing the face), `--render-only` (just the pictures, no measurements or comparison; use a fresh tag), `--no-render` (the measures
+again on the tag's pictures, nothing rendered), `--helm` (with a
 head item worn), `--size 1200` (pixels), `--fov 14` (degrees: a long lens, as a portrait's), `--key 20,30` (the key
 light's direction as the reference is lit: degrees round from the front, + from the picture's right, and up; the
 cheeks' lightness left and right in the report shows which side it comes from), `--fill 1.3` (the soft light from all
@@ -36,7 +46,7 @@ where you like and pass its path. Any front view of a face works, a full-body sh
    every pixel: `masks.ts`), the head from the other side, the back and above behind as the game's camera sees it
    (`view-*.png`), and projects the model's own points (`points.json`). The game's own lights and shadows are kept:
    a face has to look right without shadows finer than the game's.
-2. **Comparison** (`compare.py`): MediaPipe's face mesh finds 478 landmarks on both pictures, so they are measured
+2. **Comparison** (`analysis/compare/`): MediaPipe's face mesh finds 478 landmarks on both pictures, so they are measured
    alike. Ours is aligned onto the reference by the eye corners alone, so everything else that is off shows as a
    proportion error. Where the detector misreads ours (the chin under a beard), the model's own point is used. The
    face's outline is ours's real one: its skin's silhouette, and below the jaw's angle the jaw's edge standing in
@@ -64,41 +74,42 @@ where you like and pass its path. Any front view of a face works, a full-body sh
    in clay: whether bones stand out more than the reference's, and whether that is the shape or the paint.
    **The face's sides** as the pictures show them (the skin and beard the hair leaves in view): their widths from the
    temples to the chin and how far each bows out of a straight line.
-5. **Landmarks placed by hand** (`--points`, `points.py`): the detector can't see what a beard and hair hide (the jaw's
-   angles and line, the chin under the beard, the cheekbones' width under the hair), so those are placed once on the
-   reference (`annotate.py grid` draws a zoomed crop with a grid in the picture's pixels to read them off;
-   `annotate.py show` draws them back to check), in a JSON of `{"front": {"name": [x, y]}}`: `pupil_r/l`, `ft_r/l`
+5. **Landmarks placed by hand** (`--points`, `analysis/points.ts`): the detector can't see what a beard and hair hide
+   (the jaw's angles and line, the chin under the beard, the cheekbones' width under the hair), so those are placed
+   once on the reference (`npm run facelab -- annotate grid <picture> x0 y0 x1 y1` draws a zoomed crop with a grid in
+   the picture's pixels to read them off; `annotate show <picture> <points.json> front` draws them back), in a JSON of `{"front": {"name": [x, y]}}`: `pupil_r/l`, `ft_r/l`
    (the face's side at the brows), `zy_r/l` (its widest at the cheekbones), `cheek_r/l` (its side at the mouth's
    corners), `go_r/l` (the jaw's angles: the corner between the side and the jaw's line), `jaw_r/l` (the jaw line's
    middle), `chin_r/l` (where it turns along the chin's bottom), `me` (the chin's bottom). Ours are found on the model
    with the same definitions (`landmarks.ts`, from its distance field) and projected by the renderer; both are laid out
    in mm from the pupils: each point, the widths at each height, how far each side bows out of a straight line from
    the temple to the jaw's angle, the jaw line's slope.
-6. **A turnaround** (`--turn <prefix>`, `turn.py`): the head's front, three-quarter and side views cropped from one
+6. **A turnaround** (`--turn <prefix>`, `analysis/turn.ts`): the head's front, three-quarter and side views cropped from one
    sheet (`<prefix>front.png`, `34.png`, `side.png`), so at one scale: the front view's eye spacing gives it in mm.
    The three-quarter: ours at the turn whose landmarks fit best (a sweep of 20 to 45 degrees), the points' offsets in
    mm. The side: the profile from the brow to the chin (the reference's skin and beard against the background, the
    hair over the forehead left out; ours from its silhouette rendered without the post effects), its soft-tissue
-   landmarks found alike on both (glabella, nasion, nose tip, subnasale, lips, chin: `sideprofile.py`), the profile
+   landmarks found alike on both (glabella, nasion, nose tip, subnasale, lips, chin: `sideprofile.ts`), the profile
    angles beside the norms for a man's face (facial convexity, nasofrontal, nasolabial, the lips to the E-line), and
    the profile row by row; the head's outline with the hair. `sheet-turn.png` shows each view: reference | ours | ours
    in clay | both over each other. A turnaround's "side" needn't be a profile: it is compared with ours at the side
    panel's own turn, which the 3D rebuild fits (this reference's is about 65 degrees); the profile norms are a true
    profile's. A strict profile (the ranger's sheet, under a hat's brim) may have no face the detector finds: run the
-   rebuild once by hand with a box round the face (`.venv/Scripts/python recon.py <prefix>recon front=<prefix>front.png
-   34=<prefix>34.png side=<prefix>side.png:x0,y0,x1,y1`; the harness reuses it while it is newer than the pictures),
+   rebuild once by hand with a box round the face (`npm run facelab -- recon <prefix>recon front=<prefix>front.png
+   34=<prefix>34.png side=<prefix>side.png:x0,y0,x1,y1`, the box in the view as it is read: a side facing the
+   picture's right is mirrored first, so its box is too; the harness reuses it while it is newer than the pictures),
    and the turnaround then compares the three-quarter view and skips the side. Under a hat (`--helm`) the reference's
-   hair top isn't measured. A side view facing the picture's right is mirrored first (`views.py`: the profile is read
+   hair top isn't measured. A side view facing the picture's right is mirrored first (`views.ts`: the profile is read
    from the picture's left). Views made one at a time rather than cropped from one sheet (Codex's clay turnaround) are
    only roughly at one scale; a side known to be a true profile is compared with ours at 90 degrees by `--side-az 90`
    (the rebuild fitted Codex's at 70).
-   **The head's side outline** (`outline.py`, with `--turn`): no landmarks (MediaPipe places a strict profile's eye
+   **The head's side outline** (`sideOutline.ts`, with `--turn`): no landmarks (MediaPipe places a strict profile's eye
    badly), the whole silhouette instead: both heads cut out (the reference by its warmth against a grey or bluish
    background), scaled to one height from the crown to the nose's tip and laid over at the tip, and at each height how
    far forward and back each reaches. The skull's length and height, the forehead, the back of the head, the nape and
    the jaw's underside read here. `sheet-outline-side.png` overlays them, `sheet-side-clay.png` sets the two clay views
    side by side at that layout.
-7. **The surface** (with `--turn`; `recon.py`, `dense.py`): outlines and a few points leave the surface between them
+7. **The surface** (with `--turn`; `analysis/recon/`, `analysis/dense/`): outlines and a few points leave the surface between them
    free, and a face sculpted to match them alone came out with flat fronts, puffed cheeks, a shelf of a brow and
    grooves. So the reference is rebuilt in 3D the way face reconstruction is done: a statistical model of real faces
    (the Basel Face Model: a mean face and 40 ways faces differ, from laser scans; 10 more for expressions) fitted to
@@ -123,15 +134,15 @@ where you like and pass its path. Any front view of a face works, a full-body sh
 8. **Fitting the shape** (`node tools/facelab/fit.mjs <out dir> [--apply]`): instead of tuning knots by hand, the face's
    shape is fitted to the surface by least squares (Levenberg-Marquardt, analysis by synthesis): the mask's knots and
    the skull's, the brow's, the jaw's and the chin's values against the distance from our skin at 6000 points of the
-   rebuilt reference (`fit-target.*`, written by `dense.py`), plus the front view's widths from the hand-placed points
+   rebuilt reference (`fit-target.*`, written by the surface's stage), plus the front view's widths from the hand-placed points
    where the rebuilt face doesn't reach (the face's sides), the reference's pose free but its eyes on ours. The mask
    is kept smooth, every value pulled weakly to where it was, and the knots the reference doesn't reach are held; the
    nose, lips and eyes are left out (the face model's are coarse: fitted to it, the nose came out twice as wide), and
    the lips stay where they were when the muzzle moves. Check a fit's clay views and curvature map before keeping it:
    a value driven to an extreme can leave a needle of a shape between the target's points (a crease), and a shape the
    mask makes redundant can stand out of it with grooves round it.
-   A face with no picture of its own (the mage) is fitted to the real face nearest it instead: `python dense.py <out
-   dir> nearest <class>` writes that face, fitted to our surface, as the target, and the fit keeps the face's own
+   A face with no picture of its own (the mage) is fitted to the real face nearest it instead: `npm run facelab --
+   dense <out dir> nearest <class>` writes that face, fitted to our surface, as the target, and the fit keeps the face's own
    proportions on a surface a real face could have (its lumps and shelves smoothed away). Start it from a mask copied
    from a face that has one.
 8. **A full beard** (`beard.ts`, for a hero that has one): its shape in the face's own millimetres, square from the
@@ -156,6 +167,21 @@ where you like and pass its path. Any front view of a face works, a full-body sh
    the collar sits at the back against the seventh vertebra's height, and skin showing through the collar (skin met
    within 25 mm of a ray before the cloth it is under). The neck's shape up from the collar (ledges, shelves) and its
    collars as he looks aside are `npm run lab -- neck`'s, on every hero, dressed and bare.
+
+11. **The side of the head's curvature** (`npm run facelab -- sidemap <class> <out dir>`): the skin's mean curvature
+   over its side, seen from the side (`sidemap-<class>.png`): a band of shade across a cheek is a crease (a stripe of
+   hollow) or the light alone.
+
+## Checking the harness
+
+`--canary` checks the harness on itself, on the tag's render (`analysis/canary.ts`): ours compared with ours must read
+near zero everywhere (each proportion within 0.01 eye distances but the chin's, which is the model's own point on
+ours and the detector's on the reference; landmark errors under 0.005; colour under 1 dE), and ours with its lower
+face widened a known amount (`--widen 0.12`: 12% at the chin, nothing at the nose's base and above) must read that
+much wider in its outline from the jaw's angle down (within 0.6 to 1.4 of it). The detector's proportions are
+reported beside it, not judged: on our renders it reads a fraction of a widened jaw or chin (5 to 45%) and moves the
+lips' heights by a few % where nothing changed, so read those lines of a report on ours with care. Its verdict is
+`canary.txt` (the run fails when it fails); the two comparisons are `<tag>-self/` and `<tag>-canary/`.
 
 ## Output (`tools/facelab/out/<tag>/`)
 

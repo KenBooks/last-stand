@@ -1,5 +1,5 @@
 // Face harness: the face's depth picture (ours-depth.png), white near, over a range just round the head: where the
-// jaw stands in front of the neck the depth jumps, which is the jaw's outline as a photo shows it (compare.py).
+// jaw stands in front of the neck the depth jumps, which is the jaw's outline as a photo shows it (analysis/compare).
 // Rasterised here on the CPU, triangle by triangle into a depth buffer, as three's MeshDepthMaterial wrote it into a
 // render target of bytes (`1 - gl_FragCoord.z`, the window depth 0 to 1, at pixel centres, no samples between; the
 // same depth whether a projection's clip space runs -1 or 0 to 1, as either maps to it): the engine has no depth

@@ -1,5 +1,5 @@
 // Face harness: a face's shape fitted to the reference by least squares instead of by hand (analysis by synthesis): the
-// distance from our skin (face.ts's field) at each point of the reference rebuilt in 3D (dense.py's fit-target.*), plus
+// distance from our skin (face.ts's field) at each point of the reference rebuilt in 3D (dense's fit-target.*), plus
 // the front view's half-widths from the hand-placed points where that rebuilt face doesn't reach (the face's sides), over
 // the mask's knots and the shape's broad scalars, the reference's pose free but its eyes held on ours (Levenberg-Marquardt,
 // robust: points far off, where the reference is a guess or a feature we shape apart, count less). The mask is kept smooth
