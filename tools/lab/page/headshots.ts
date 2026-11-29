@@ -9,14 +9,19 @@ import type { Fixture, Frame, Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { ViewMode } from '../../../src/core/renderer';
+import { cameraYaw, lookBy, viewMode } from '../../../src/core/renderer';
+import { CAMERA } from '../../../src/data/balance';
 import { G } from '../../../src/state';
 import { ENEMIES } from '../../../src/data/enemies';
 import { groundHeight } from '../../../src/world/ground';
 import { input } from '../../../src/core/input';
 import { castSolid } from '../../../src/fx/stuckArrows';
+import { clearEffects } from '../../../src/fx/effects';
+import { clearProjectiles } from '../../../src/combat/projectiles';
 import type { HullHit } from '../../../src/entities/models/hulls';
 import { bindKnown, pressing, skillNamed, type BoundSkill } from './cast';
 import { drawAt, letGo } from './shots';
+import { aimMiss, aimOnScreen } from './onScreen';
 
 export interface HeadshotsOptions {
   fixture: Fixture;
@@ -36,7 +41,8 @@ export interface HeadshotsOptions {
 const SHOT_VIEWS: ViewMode[] = ['third', 'top'];
 /** the ranger's aimed shots, the ones that can headshot (Hailfletch's rain can't) */
 const AIMED = ['nockShot', 'fanShot', 'piercingShot'];
-/** where the hero stands (m), clear of the props, with room before him for a boss */
+/** where the hero stands (m), with room before him for a boss: a crypt's beacon stands 1.4 m behind him, between him
+ *  and the over-the-shoulder camera, which the crosshair's aim must pass (#1010) */
 const SPOT: [number, number] = [12, 12];
 /** how far before the hero a foe stands (m), and further for a tall one: its height times this */
 const AHEAD = 7;
@@ -70,21 +76,35 @@ interface Landed {
   aimUnder: number;
   /** what the game's aim met as the shot was loosed: the foe, another, or nothing */
   aimMet: string;
+  /** what of the foe the eye's ray through the aim (the crosshair's, the mouse's top-down) met as it was loosed, by
+   *  the joint it rides (null: nothing of it), and how far that ray passed from the point (m) */
+  sightMet: string | null;
+  sightMiss: number;
 }
 
 /** One foe's two shots with one skill. */
 interface Pair {
   kind: string;
   skill: string;
-  head: Landed;
+  /** its head shot (none for a body with no head, `HEADLESS`) */
+  head: Landed | null;
   chest: Landed;
   canary: boolean;
   /** the foe's height (m) */
   height: number;
 }
 
+/** The kinds whose bodies have no head to aim at, and what each is: only their chest shot is loosed, and it must strike
+ *  without a crit. Any other kind with no head joint is a problem: a boss added after #750 with a skull drawn but none
+ *  named (the Cantor's, the Rootmother's: `Model.head`) could be shot there by no one (#1010). */
+export const HEADLESS: Partial<Record<EnemyId, string>> = {
+  bellwarden: 'a floating bell',
+  bigpod: 'a seed pod',
+  seedpod: 'a seed pod',
+};
+
 /** The joint a model's head and all on it ride (its rig's, or the dummy's own). */
-function headJoint(foe: Enemy): THREE.Object3D | null {
+export function headJoint(foe: Enemy): THREE.Object3D | null {
   return foe.model.joints?.head ?? foe.model.head ?? null;
 }
 
@@ -285,6 +305,8 @@ async function shootAt(
     landed.aimOff = aim.distanceTo(point);
     landed.aimUnder = point.y - aim.y;
     landed.aimMet = input.foe === foe ? 'it' : input.foe ? input.foe.type : 'no foe';
+    landed.sightMet = sightMeets(foe, point);
+    landed.sightMiss = aimMiss(point);
     await lab.step(1, () => letGo(point));
   } finally {
     lab.beforeFrame.splice(lab.beforeFrame.indexOf(follow), 1);
@@ -347,12 +369,22 @@ function metFrom(foe: Enemy, from: THREE.Vector3, point: THREE.Vector3): string 
   return jointName(foe, (hit as Partial<HullHit>).joint ?? hit.object);
 }
 
+/** What of `foe` the eye's ray through the aim at `point` meets first, by the joint it rides. */
+function sightMeets(foe: Enemy, point: THREE.Vector3): string | null {
+  const sight = new THREE.Raycaster();
+  sight.setFromCamera(aimOnScreen(point), G.camera);
+  const hit = castSolid(foe.obj, sight);
+  if (!hit) return null;
+  return jointName(foe, (hit as Partial<HullHit>).joint ?? hit.object);
+}
+
 /** How high a shot was aimed and struck, against `foe`'s height, and what lies first on the line to it. */
 function heights(landed: Landed, height: number): string {
   const share = (metres: number) => (Number.isNaN(metres) ? '-' : (metres / height).toFixed(2));
   const before = landed.before ?? 'nothing';
   const off = `${landed.aimOff.toFixed(2)} m off it, ${landed.aimUnder.toFixed(2)} under`;
-  const aim = `the game's aim on ${landed.aimMet}, ${off}`;
+  const sight = `the eye's ray ${landed.sightMiss.toFixed(3)} m off it, on ${landed.sightMet ?? 'nothing of it'}`;
+  const aim = `the game's aim on ${landed.aimMet}, ${off}; ${sight}`;
   return `aimed at ${share(landed.aimed)} of its height (first on its line: ${before}; ${aim}), `
     + `struck at ${share(landed.hit)}`;
 }
@@ -363,15 +395,61 @@ function said(landed: Landed): string {
   return landed.crit ? 'headshot' : 'body';
 }
 
-/** What's wrong with a pair, if anything: a head shot not judged one, a chest shot judged one, or either missing. */
+/** What's wrong with a pair, if anything: a head shot not judged one, or loosed with the game's aim off it (#1010: on
+ *  a prop behind the hero), a chest shot judged one, or either missing. */
 function faultsOf(pair: Pair, top: boolean): string[] {
   const faults: string[] = [];
-  if (!pair.head.struck) faults.push('the head shot missed it');
-  else if (!pair.head.crit) faults.push('the head shot struck it but was no headshot');
+  const head = pair.head;
+  if (head && !head.struck) faults.push('the head shot missed it');
+  else if (head && !head.crit) faults.push('the head shot struck it but was no headshot');
+  if (head && head.aimMet !== 'it') faults.push(`the head shot was loosed with the game's aim on ${head.aimMet}`);
   // The dummy must take the control in every view. Other torsos can be hard to reach from top-down.
   if (!pair.chest.struck && (!top || pair.kind === 'dummy')) faults.push('the chest shot missed it');
   if (pair.chest.crit) faults.push('the chest shot was taken for a headshot');
   return faults;
+}
+
+/** Where the hero stands for a view's shots: his spot and his facing as the set-up left them. */
+export interface Stand {
+  spot: THREE.Vector3;
+  facing: number;
+}
+
+/** The hero's stand now (just after a set-up). */
+export function standOf(): Stand {
+  return { spot: G.player.pos.clone(), facing: G.player.facing };
+}
+
+/**
+ * The hero put back on `stand` before a kind stands before him, free of any hold on him, the close views' camera
+ * turned along his facing as the set-up turns it (`lookAlong` in lab.ts). Left where a kind left him, every kind after
+ * the Bell-Warden stood elsewhere: its ghost dives at a hero near the bell and carries him off, and he stood 3 m back,
+ * a crypt's beacon between him and the next short foes, their shots missed (#1010); and his facing went round with
+ * each kind's aim, half a radian by the last.
+ */
+export function heroBack(stand: Stand): void {
+  const hero = G.player;
+  hero.place(stand.spot, stand.facing);
+  hero.seizedUntil = -1;
+  hero.lift = 0;
+  if (viewMode() === 'top') return;
+  // (the camera looks along its yaw and a half turn)
+  const yaw = stand.facing - Math.PI;
+  const turn = Math.atan2(Math.sin(yaw - cameraYaw()), Math.cos(yaw - cameraYaw()));
+  lookBy(-turn / CAMERA.lookSpeed, 0);
+}
+
+/**
+ * `foe` gone before the next kind stands where it stood, and what it left with it: its effects (the Cantor's risen
+ * gravestones, which stood before the next short foes and took the game's aim off their heads, #1010), what flies,
+ * and the props the shots wore down made whole, so every kind meets the same stand.
+ */
+export function standGone(foe: Enemy): void {
+  foe.dispose();
+  G.enemies.splice(G.enemies.indexOf(foe), 1);
+  clearEffects();
+  clearProjectiles();
+  G.arena.restoreProps();
 }
 
 /** Every kind of foe a wave or the yard can bring, or those named. */
@@ -390,14 +468,18 @@ async function shootKind(
   const undo = canary && trunk ? plantHead(foe, trunk) : null;
   const landed: Landed = {
     struck: false, crit: false, aimed: NaN, hit: NaN, before: null, aimOff: NaN, aimUnder: NaN, aimMet: '',
+    sightMet: null, sightMiss: NaN,
   };
   catchHits(foe, landed);
   const pairs: Pair[] = [];
+  const headless = HEADLESS[kind];
   try {
+    if (headless && headJoint(foe)) return `the ${kind}, listed as ${headless} with no head, has a head joint`;
+    if (headless && canary) return `the canary needs a foe with a head: the ${kind} is ${headless}`;
     for (const skill of skills) {
       await turnFoe(lab, foe, 0);
-      if (!headAim(foe)) return `the ${kind} has no head joint`;
-      const onHead = await shootAt(lab, skill, foe, (posed) => headAim(posed)!, landed, true);
+      if (!headless && !headAim(foe)) return `the ${kind} has no head joint`;
+      const onHead = headless ? null : await shootAt(lab, skill, foe, (posed) => headAim(posed)!, landed, true);
       // (side on: a head jutting forward from under a hump, the Mossback's, is before its chest from the front)
       await turnFoe(lab, foe, 1);
       // (loosed as drawn: held, a thin chest side on swayed off the line, the game's aim never on it)
@@ -406,9 +488,7 @@ async function shootKind(
     }
   } finally {
     undo?.();
-    // (gone before the next kind stands where it stood)
-    foe.dispose();
-    G.enemies.splice(G.enemies.indexOf(foe), 1);
+    standGone(foe);
   }
   return pairs;
 }
@@ -425,8 +505,10 @@ async function shotsIn(lab: Lab, view: ViewMode, options: HeadshotsOptions, firs
   const heads: Landed[] = [];
   const top = view === 'top';
   const foes = top && !options.foes.length ? ['dummy'] : options.foes;
+  const stand = standOf();
   for (const [i, kind] of kindsOf(foes).entries()) {
     const canary = options.canary && first && i === 0;
+    heroBack(stand);
     const result = await shootKind(lab, kind, skills, canary, top && !canary ? topChestPoint : chestPoint);
     if (typeof result === 'string') {
       lines.push(`  ${result}`);
@@ -434,11 +516,13 @@ async function shotsIn(lab: Lab, view: ViewMode, options: HeadshotsOptions, firs
       continue;
     }
     for (const pair of result) {
-      heads.push(pair.head);
+      if (pair.head) heads.push(pair.head);
       const tag = pair.canary ? ' (canary)' : '';
-      lines.push(`  ${pair.kind}, ${pair.skill}${tag}: head ${said(pair.head)}, chest ${said(pair.chest)}`);
+      const head = pair.head ? said(pair.head) : `none (${HEADLESS[pair.kind as EnemyId]})`;
+      lines.push(`  ${pair.kind}, ${pair.skill}${tag}: head ${head}, chest ${said(pair.chest)}`);
       if (options.trace) {
-        lines.push(`    head: ${heights(pair.head, pair.height)}; chest: ${heights(pair.chest, pair.height)}`);
+        const headTrace = pair.head ? heights(pair.head, pair.height) : 'none';
+        lines.push(`    head: ${headTrace}; chest: ${heights(pair.chest, pair.height)}`);
       }
       if (pair.canary) {
         const caught = pair.chest.crit;

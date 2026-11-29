@@ -698,7 +698,8 @@ export function buildRootmother(): Model {
   }
 
   return {
-    root, kit, animate, height: 6.6,
+    // (her head and its crown of boughs: a shot there is a headshot, combat/strikes.ts `onHead`)
+    root, kit, animate, height: 6.6, head,
     reset() {
       open = sag = 0;
       bury.dive = bury.depth = 0;

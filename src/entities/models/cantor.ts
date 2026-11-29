@@ -447,7 +447,8 @@ export function buildCantor(): Model {
   }
 
   return {
-    root, kit, animate, height: 6.2,
+    // (its skull, its jaw and its crown are its head: a shot there is a headshot, combat/strikes.ts `onHead`)
+    root, kit, animate, height: 6.2, head: skull,
     reset() { open = flare = spin = 0; },
     dispose() { kit.dispose(); },
   };

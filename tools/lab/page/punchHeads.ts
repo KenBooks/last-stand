@@ -2,9 +2,9 @@
 // dummy among them, stood alone before the warrior with both hands empty and held still, punched with Savage Fists
 // once with the crosshair on the middle of its head and once on its chest. A punch whose fist's line meets a foe's
 // head through the eyes is always a critical hit (`toHead` in skills/savageFists.ts, read off the part it meets by
-// `onHead`, as an arrow's is); here the hero's own chance of one is put to nothing and the foe stands where no
-// technique adds to it (out of a clean hit's band, `CLEAN_HIT`, his aim held still before the punch), so a critical
-// hit is the game having judged a headshot. Through the eyes each head punch must strike and crit, each chest punch
+// `onHead`, as an arrow's is); here the hero's own chance of one is put to nothing, and so is what a technique adds
+// to it (`PUNCH_DRIVE.crit`: a clean hit's, his step's, his swing's), so a critical hit is the game having judged a
+// headshot. Through the eyes each head punch must strike and crit, each chest punch
 // strike and not; from outside the fist's line is level at the chest, so none crits, and each strikes the foe the
 // crosshair is on.
 import * as THREE from 'three';
@@ -13,17 +13,19 @@ import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { ViewMode } from '../../../src/core/renderer';
 import { G } from '../../../src/state';
-import { CLEAN_HIT } from '../../../src/data/balance';
+import { CLEAN_HIT, PUNCH_DRIVE } from '../../../src/data/balance';
 import { letGo } from './shots';
 import { aimMiss } from './onScreen';
 import { castSolid } from '../../../src/fx/stuckArrows';
 import type { HullHit } from '../../../src/entities/models/hulls';
 import * as savageFists from '../../../src/combat/skills/savageFists';
 import {
-  chestPoint, headAim, jointName, kindsOf, plantHead, trunkJoint, turnFoe, type HeadshotsOptions,
+  chestPoint, HEADLESS, headAim, headJoint, heroBack, jointName, kindsOf, plantHead, standGone, standOf, trunkJoint,
+  turnFoe, type HeadshotsOptions,
 } from './headshots';
 
-/** where the hero stands (m), clear of the props, with room before him for a boss */
+/** where the hero stands (m), with room before him for a boss: a crypt's beacon 1.4 m behind him (`SPOT` in
+ *  headshots.ts) */
 const SPOT: [number, number] = [12, 12];
 /** how far a foe's edge stands from his middle (m), out of a clean hit's band (`CLEAN_HIT`, which adds to a
  *  punch's chance of a crit) and within the fist's reach (the skill's `range`, 1.3): through the eyes just short of
@@ -53,7 +55,9 @@ const REACH_SLACK = 0.05;
  *  skills/savageFists.ts), where the game has it: read by name, as an A/B copies this module into main's tree,
  *  where a named import of an export it hasn't got stops the page loading. */
 type UnderCrosshair = (player: typeof G.player, foe: Enemy, way: THREE.Vector3) => boolean;
-const fists = savageFists as { underCrosshair?: UnderCrosshair };
+/** What a punch has behind it (`punchDrive`): his step's and his swing's shares of their most. */
+type PunchDrive = (player: typeof G.player, facing: number) => { step: number; swipe: number };
+const fists = savageFists as { underCrosshair?: UnderCrosshair; punchDrive?: PunchDrive };
 /** how far behind the hero the fist's line begins (m: `meetsBody`'s `LINE_BACK`) */
 const LINE_BACK = 0.6;
 
@@ -70,7 +74,8 @@ interface Punched {
 interface Pair {
   kind: string;
   boss: boolean;
-  head: Punched;
+  /** its head punch (none for a body with no head, `HEADLESS` in headshots.ts) */
+  head: Punched | null;
   chest: Punched;
   canary: boolean;
 }
@@ -137,11 +142,22 @@ function fistMet(foe: Enemy): string {
   const start = from.clone().addScaledVector(way, -LINE_BACK);
   const ray = new THREE.Raycaster(start, way, 0, LINE_BACK + reachOf(foe) + 1);
   const hit = castSolid(foe.obj, ray);
-  const by = `, the line ${passedBy(foe, from, way).toFixed(2)} m from its middle, ${aimSaid(foe)}`;
+  const across = passedBy(foe, from, way).toFixed(2);
+  const by = `, the line ${across} m from its middle, ${aimSaid(foe)}, ${driveSaid(foe)}`;
   if (!hit) return `nothing on its line${by}`;
   const piece = jointName(foe, (hit as Partial<HullHit>).joint ?? hit.object);
   const along = hit.distance - LINE_BACK;
   return `its ${piece} at ${along.toFixed(2)} m of a reach of ${reachOf(foe).toFixed(2)}${by}`;
+}
+
+/** What adds to the punch's chance of a crit as it lands: how far its edge stands from his middle (a clean hit's
+ *  band, `CLEAN_HIT`), and his step and his swing behind it. */
+function driveSaid(foe: Enemy): string {
+  const hero = G.player;
+  const gap = Math.hypot(foe.pos.x - hero.pos.x, foe.pos.z - hero.pos.z) - foe.radius;
+  const drive = fists.punchDrive?.(hero, hero.facing);
+  const behind = drive ? `his step ${drive.step.toFixed(2)}, his swing ${drive.swipe.toFixed(2)}` : 'no drive read';
+  return `its edge ${gap.toFixed(2)} m from his middle, ${behind}`;
 }
 
 /** How far across the fist's line, seen from above, `foe`'s middle stands from it (m, + to its left). */
@@ -216,10 +232,12 @@ async function punchKind(lab: Lab, kind: EnemyId, canary: boolean): Promise<Pair
   const punched: Punched = { struck: false, crit: false };
   catchHits(foe, punched);
   let undo: (() => void) | null = null;
+  const headless = HEADLESS[kind];
   try {
+    if (headless && headJoint(foe)) return `the ${kind}, listed as ${headless} with no head, has a head joint`;
     await turnFoe(lab, foe, 0);
-    if (!headPunchAim(foe)) return `the ${kind} has no head joint`;
-    const head = await punchAt(lab, foe, spot, () => headPunchAim(foe)!, punched);
+    if (!headless && !headPunchAim(foe)) return `the ${kind} has no head joint`;
+    const head = headless ? null : await punchAt(lab, foe, spot, () => headPunchAim(foe)!, punched);
     // (side on: a head jutting forward from under a hump, the Mossback's, is before its chest from the front)
     await turnFoe(lab, foe, 1);
     // (planted after the head is aimed at: the root has no skull of its own to aim at)
@@ -229,9 +247,7 @@ async function punchKind(lab: Lab, kind: EnemyId, canary: boolean): Promise<Pair
     return { kind, boss: Boolean(foe.boss), head, chest, canary };
   } finally {
     undo?.();
-    // (gone before the next kind stands where it stood)
-    foe.dispose();
-    G.enemies.splice(G.enemies.indexOf(foe), 1);
+    standGone(foe);
   }
 }
 
@@ -249,12 +265,17 @@ function said(punched: Punched): string {
 function faultsOf(pair: Pair, eyes: boolean): string[] {
   const faults: string[] = [];
   const { head, chest } = pair;
+  const punches = head ? [head, chest] : [chest];
   if (!eyes) {
-    if (head.crit || chest.crit) faults.push('a punch was a headshot from outside, where its line is at the chest');
-    if (!pair.boss && (!head.struck || !chest.struck)) faults.push('a punch missed it');
+    if (punches.some((punch) => punch.crit)) {
+      faults.push('a punch was a headshot from outside, where its line is at the chest');
+    }
+    if (!pair.boss && punches.some((punch) => !punch.struck)) faults.push('a punch missed it');
     return faults;
   }
-  if (head.outOfReach !== undefined) {
+  if (!head) {
+    // (a body with no head: its chest punch alone)
+  } else if (head.outOfReach !== undefined) {
     if (!pair.boss) faults.push('its head was out of a fist\'s reach');
   } else if (!head.struck) faults.push('the head punch missed it');
   else if (!head.crit) faults.push('the head punch struck it but was no headshot');
@@ -274,19 +295,24 @@ async function punchesIn(lab: Lab, view: ViewMode, options: HeadshotsOptions, fi
   const lines = [`${view}:`];
   const problems: string[] = [];
   const thrown: Punched[] = [];
+  const stand = standOf();
   for (const [i, kind] of kindsOf(options.foes).entries()) {
     const canary = options.canary && first && i === 0;
+    heroBack(stand);
     const pair = await punchKind(lab, kind, canary);
     if (typeof pair === 'string') {
       lines.push(`  ${pair}`);
       problems.push(pair);
       continue;
     }
-    thrown.push(...[pair.head, pair.chest].filter((punched) => punched.outOfReach === undefined));
+    const punches = pair.head ? [pair.head, pair.chest] : [pair.chest];
+    thrown.push(...punches.filter((punched) => punched.outOfReach === undefined));
     const tag = pair.canary ? ' (canary)' : '';
-    lines.push(`  ${pair.kind}${tag}: head ${said(pair.head)}, chest ${said(pair.chest)}`);
+    const head = pair.head ? said(pair.head) : `none (${HEADLESS[pair.kind as EnemyId]})`;
+    lines.push(`  ${pair.kind}${tag}: head ${head}, chest ${said(pair.chest)}`);
     if (options.trace) {
-      lines.push(`    head: the fist's line met ${pair.head.met ?? '-'}; chest: ${pair.chest.met ?? '-'}`);
+      const headMet = pair.head ? pair.head.met ?? '-' : 'none';
+      lines.push(`    head: the fist's line met ${headMet}; chest: ${pair.chest.met ?? '-'}`);
     }
     if (pair.canary) {
       const caught = pair.chest.crit;
@@ -310,12 +336,34 @@ function fixtureOf(fixture: Fixture, view: ViewMode): Fixture {
 /** `lab headshots --class warrior`: each foe's head and chest punch, in each view. */
 export async function punchHeads(lab: Lab, options: HeadshotsOptions): Promise<Report> {
   const views = options.views.length ? options.views : PUNCH_VIEWS;
-  const lines = ['headshots: each foe punched at the middle of its head and at its chest, the hero\'s own crit 0'];
+  const lines = [
+    'headshots: each foe punched at the middle of its head and at its chest, his own crit and his technique\'s 0',
+  ];
   const problems: string[] = [];
-  for (const [v, view] of views.entries()) {
-    const report = await punchesIn(lab, view, options, v === 0);
-    lines.push(report.text);
-    problems.push(...report.problems);
+  const restore = noTechniqueCrits();
+  try {
+    for (const [v, view] of views.entries()) {
+      const report = await punchesIn(lab, view, options, v === 0);
+      lines.push(report.text);
+      problems.push(...report.problems);
+    }
+  } finally {
+    restore();
   }
   return { text: lines.join('\n'), problems };
+}
+
+/** What a technique adds to a punch's chance of a crit, put to nothing (returns the undo). Stood out of a clean hit's
+ *  band alone, a kind could still move him between its punches (the Bell-Warden's ghost dives at a hero near the
+ *  bell and carries him off): its edge was 0.90 m from his middle as the punch landed, in the band, and its chest
+ *  punch crit with no head to meet (#1010). */
+function noTechniqueCrits(): () => void {
+  const crit = PUNCH_DRIVE.crit;
+  const was = { ...crit };
+  crit.clean = 0;
+  crit.step = 0;
+  crit.swipe = 0;
+  return () => {
+    Object.assign(crit, was);
+  };
 }
