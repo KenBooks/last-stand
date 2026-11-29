@@ -1,11 +1,16 @@
 // The hand demo: the game's own hand alone on a page, every joint of every digit on a slider held to a real joint's
 // range, its fist's sculpt switched in and out, turned with the mouse. Served by the dev server (`npm run dev`, then
 // /tools/handdemo/), so a change to the hand's code shows as it's saved. No game, no sound: only the hand's modules
-// are loaded.
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+// are loaded, and the engine drawing them (Bulwark, src/engine: the game's one renderer since three's went, #973), on
+// a scene of the engine's API, turned by an orbit of the demo's own (`orbit.ts`).
+import {
+  Color, DirectionalLight, HemisphereLight, LitMaterial, Node, PerspectiveCamera, Quat, Vec3, World,
+} from '../../src/engine/api/index.ts';
+import { bootRust, drawRust } from '../../src/engine';
+import { TUNE } from '../../src/engine/globals';
 import { bare, buildHand, closeFist, poseHand, shut, type Hand } from '../../src/entities/models/hands';
 import { HEAVY, PLAIN } from '../../src/entities/models/build';
+import { Orbit } from './orbit';
 
 const DEGREES = Math.PI / 180;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
@@ -39,39 +44,41 @@ interface Slider { show: () => void }
 
 const view = document.getElementById('view')!;
 const panel = document.getElementById('panel')!;
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-view.append(renderer.domElement);
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x6f7378);
-scene.add(new THREE.HemisphereLight(0xdfe8f5, 0x4a443c, 1.6));
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
+// (the canvas the size of its place on the page, not the window's as the game's is)
+TUNE.screenCanvas = 0;
+// (the game's cull of what's behind a building's doorways: there's no building here)
+TUNE.doorways = 0;
+const { canvas } = await bootRust(view, false);
+const scene = new World();
+scene.background = new Color(0x6f7378);
+scene.add(new HemisphereLight(0xdfe8f5, 0x4a443c, 1.6));
+const sun = new DirectionalLight(0xfff1dc, 2.4);
 sun.position.set(0.4, 0.8, 0.6);
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0xbfd0ff, 0.7);
+const fill = new DirectionalLight(0xbfd0ff, 0.7);
 fill.position.set(-0.6, 0.2, -0.7);
 scene.add(fill);
-const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 10);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, -0.07, 0);
+const camera = new PerspectiveCamera(32, 1, 0.01, 10);
+const controls = new Orbit(camera, canvas, new Vec3(0, -0.07, 0));
+/** the page's screen as the engine is handed it: it reads nothing of it */
+const HOST = { getRenderTarget: () => null };
 
-const skin = new THREE.MeshStandardMaterial({ color: 0xd8a184, roughness: 0.62 });
-const glove = new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.85 });
-const wrist = new THREE.Group();
+const skin = new LitMaterial({ color: 0xd8a184, roughness: 0.62 });
+const glove = new LitMaterial({ color: 0x3a2a1e, roughness: 0.85 });
+const wrist = new Node();
 scene.add(wrist);
 const poses: Record<string, () => void> = {
   Flat: () => poseHand(hand, 0, 0),
   Relaxed: () => poseHand(hand, 0.75, 0.12),
   'Bent shut': () => { poseHand(hand, 0, 0); curlAll(1); },
-  Fist: () => closeFist(hand, new THREE.Vector3(-hand.s, 0, 0)),
+  Fist: () => closeFist(hand, new Vec3(-hand.s, 0, 0)),
 };
 let hand: Hand;
 let sliders: Slider[] = [];
 /** the pose last chosen, which Reset puts back */
 let posed = 'Relaxed';
 /** the thumb's root as the pose put it, and how far its sliders have turned it from there (degrees) */
-const thumbRoot = { base: new THREE.Quaternion(), across: 0, out: 0 };
+const thumbRoot = { base: new Quat(), across: 0, out: 0 };
 /** the box that says whether the fist's own sculpt is the one drawn */
 let shutBox: HTMLInputElement | null = null;
 
@@ -95,8 +102,8 @@ function pose(name: string): void {
 
 /** The thumb's root turned from where the pose put it by its two sliders. */
 function turnThumbRoot(): void {
-  const across = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), thumbRoot.across * DEGREES);
-  const out = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -hand.s * thumbRoot.out * DEGREES);
+  const across = new Quat().setFromAxisAngle(new Vec3(1, 0, 0), thumbRoot.across * DEGREES);
+  const out = new Quat().setFromAxisAngle(new Vec3(0, 0, 1), -hand.s * thumbRoot.out * DEGREES);
   hand.thumb.j[0].quaternion.copy(thumbRoot.base).multiply(across).multiply(out);
 }
 
@@ -127,7 +134,7 @@ function slider(label: string, from: number, to: number, get: () => number, set:
 }
 
 /** A slider on a joint's turn about one of its own axes. */
-function jointSlider(label: string, joint: THREE.Object3D, axis: 'x' | 'z', from: number, to: number): HTMLElement {
+function jointSlider(label: string, joint: Node, axis: 'x' | 'z', from: number, to: number): HTMLElement {
   return slider(label, from, to, () => joint.rotation[axis] / DEGREES, (degrees) => {
     joint.rotation[axis] = degrees * DEGREES;
   });
@@ -196,12 +203,6 @@ function controlsFor(heavy: boolean): void {
     controlsFor(on);
     pose(posed);
   }));
-  panel.append(check('Wireframe', false, (on) => {
-    hand.vis.traverse((part) => {
-      const material = (part as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (material) material.wireframe = on;
-    });
-  }));
   const views = Object.fromEntries(Object.keys(VIEWS).map((name) => [name, () => look(name)]));
   panel.append(heading('View'), buttons(views));
   hand.f.forEach((finger, i) => {
@@ -229,21 +230,27 @@ function controlsFor(heavy: boolean): void {
   panel.append(note);
 }
 
-/** The picture sized to its place on the page. */
-function fit(): void {
-  const { clientWidth, clientHeight } = view;
-  renderer.setSize(clientWidth, clientHeight, false);
-  camera.aspect = clientWidth / Math.max(1, clientHeight);
+/** The picture's size, its place on the page in the screen's own pixels (at most twice the page's). */
+function pixels(): { width: number; height: number } {
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  return {
+    width: Math.max(1, Math.round(view.clientWidth * ratio)),
+    height: Math.max(1, Math.round(view.clientHeight * ratio)),
+  };
+}
+
+/** A frame: the camera turned as the orbit has it and fitted to the picture's shape, drawn by the engine. */
+function frame(time: number): void {
+  const { width, height } = pixels();
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  controls.update();
+  drawRust(scene, camera, time / 1000, width, height, HOST);
+  requestAnimationFrame(frame);
 }
 
 build(true);
 controlsFor(true);
 pose(posed);
 look('Palm');
-fit();
-window.addEventListener('resize', fit);
-renderer.setAnimationLoop(() => {
-  controls.update();
-  renderer.render(scene, camera);
-});
+requestAnimationFrame(frame);
