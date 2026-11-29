@@ -6,3 +6,12 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 
 - Judge a candidate in its place before adding it: `sheet --try <impl>=<picture>`.
 - `add` pads a picture exactly on a black background; an original with anything round its subject needs painting again, not cropping.
+- **Node since #975** (it was Python with Pillow and numpy), ported line by line. Pillow's LANCZOS is `resample.mjs`,
+  its C ported (22-bit fixed-point weights, rows then columns, a byte after each pass): the key diagrams' icons, shrunk
+  from the WebPs, come out equal in every byte to the ones Pillow drew in `docs/screenshots` (2026-11-29). `fit.mjs`
+  sums light in 32-bit floats as numpy did, and `check`'s numbers read as before (Twin Fangs 10.3%, Raise Shield 10%
+  cut). What still differs: the WebP's encoder is Skia's libwebp at quality 88 (Pillow's ran `method=6`), so an icon
+  made again is 3 to 6% larger and its pixels within 0.5 to 0.8 of the old file's on average (at most 18; the
+  geometry is the same: `add --out` from `.tmp/icon-art`'s originals beside the committed WebPs); and the diagrams'
+  and the sheet's text is Arial, where Pillow's default font was Aileron (a little narrower: a note can wrap a word
+  sooner), its shapes smoothed where Pillow's weren't.

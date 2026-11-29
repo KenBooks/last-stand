@@ -1,4 +1,4 @@
-// The game's own hand sculpted in Node for the hand reference's studio (`handref.py`): no browser and no boot, so a
+// The game's own hand sculpted in Node for the hand reference's studio (`studio.mjs`): no browser and no boot, so a
 // change to its sculpt is seen in seconds. Bundled and run by `npm run handref` (`run.mjs`); writes
 // `out/ours-<build>-<pose>.json`: the skin's vertices and triangles and the joints that set the hand's frame.
 import { writeFileSync, mkdirSync } from 'node:fs';

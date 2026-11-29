@@ -2,11 +2,11 @@
 // how far each is from the reference by its outline in each view.
 //   node tools/handref/studio.mjs <reference.json> <hand.json>... [--out sheet.png] [--size 240] [--as-marked]
 //     [--views back,knuckles]
-// Each hand is a file as `ourHand.ts` writes one (`handref.py --json` writes the reference's). Every hand is drawn in
-// its own frame (across from the index knuckle to the little finger's, up from the wrist to the middle knuckle, out of
-// its back), centred on its knuckles and sized by their breadth, and cut a breadth below them, so its forearm and the
-// way it was built leave the comparison alone. A row of outlines under each hand: grey both, red the reference's
-// alone, blue its own alone.
+// Each hand is a file as `ourHand.ts` writes one (`reference.mjs --json` writes the reference's). Every hand is drawn
+// in its own frame (across from the index knuckle to the little finger's, up from the wrist to the middle knuckle,
+// out of its back), centred on its knuckles and sized by their breadth, and cut a breadth below them, so its forearm
+// and the way it was built leave the comparison alone. A row of outlines under each hand: grey both, red the
+// reference's alone, blue its own alone.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';

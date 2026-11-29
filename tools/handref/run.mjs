@@ -1,5 +1,5 @@
 // `npm run handref`: the game's hands sculpted in Node and drawn beside the reference fist in its studio, scored by
-// their outlines, in a few seconds (`README.md`).
+// their outlines, in a few seconds. The reference is made once by `reference.mjs --json`.
 //   npm run handref -- [--build heavy|plain] [--open] [--size 240]
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -37,7 +37,8 @@ async function bundle() {
 async function main() {
   mkdirSync(OUT, { recursive: true });
   if (!existsSync(REFERENCE)) {
-    throw new Error(`no ${REFERENCE}: make it once with tools/handref/handref.py --json (README.md)`);
+    const make = `node tools/handref/reference.mjs --makehuman <MakeHuman's folder> --json ${REFERENCE}`;
+    throw new Error(`no ${REFERENCE}: make it once with ${make} (reference.mjs)`);
   }
   await bundle();
   const buildName = option('build', 'heavy');

@@ -1,15 +1,176 @@
-// `npm run icons -- <command>`: runs the icons tool (tools/icons/icons.py, README.md) with the system's Python
-// (`python` on Windows, `python3` elsewhere), which needs Pillow and numpy (requirements.txt).
-import { spawnSync } from 'child_process';
-import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
+// `npm run icons -- <command>`: the skill icons (`src/ui/skillArt/<impl>.webp`): each class's side by side at a slot's
+// size (`sheet`), how each fits the round touch buttons (`check`), a painted original made into one (`add`) and each
+// class's default keys drawn for the README (`keys`). README.md says how to run each.
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { exportIcon, squared } from './export.mjs';
+import { fitLine, measure, problems } from './fit.mjs';
+import { readRgb } from './image.mjs';
+import { writeDiagrams } from './keys.mjs';
+import { sheet } from './sheet.mjs';
+import { ROOT, artOf, classSkills } from './skills.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
+/** where the sheet goes unless told otherwise */
+const SHEET = join(ROOT, 'tools', 'icons', 'out', 'sheet.png');
+/** where the classes' key diagrams go: the README's pictures */
+const KEYS = join(ROOT, 'docs', 'screenshots');
+/** the width a skill's name is padded to in `check`'s lines */
+const NAME_WIDTH = 18;
 
-const run = spawnSync(PYTHON, [join(HERE, 'icons.py'), ...process.argv.slice(2)], { stdio: 'inherit' });
-if (run.error) {
-  console.error(`couldn't run ${PYTHON}: ${run.error.message}`);
-  process.exit(1);
+const USAGE = `usage: npm run icons -- <command>
+  sheet [--try impl=picture]... [--classes a,b] [--out file]
+        each class's icons side by side, at a slot's size too (default: ${relative(ROOT, SHEET)})
+  check [--classes a,b]
+        how each icon fits the round touch buttons; exits with 1 when one doesn't, or a skill has none
+  add <impl> <picture> [--out file]
+        a painted original made into the skill's icon (default: src/ui/skillArt/<impl>.webp)
+  keys [--classes a,b] [--out folder]
+        each class's default keys as a diagram for the README (default: ${relative(ROOT, KEYS)})`;
+
+/** Stops with `message` and the usage. */
+function refuse(message) {
+  console.error(`${message}\n\n${USAGE}`);
+  process.exit(2);
 }
-process.exit(run.status ?? 1);
+
+/** A path as the repo names it when it's inside it, else as it is. */
+function shown(path) {
+  const inside = relative(ROOT, path);
+  return inside.startsWith('..') || isAbsolute(inside) ? path : inside;
+}
+
+/**
+ * `impl=picture` pairs as a map, each picture checked to exist.
+ * @param {string[]} tries
+ * @returns {Map<string, string>}
+ */
+export function parseTries(tries) {
+  const pictures = new Map();
+  for (const pair of tries) {
+    const at = pair.indexOf('=');
+    const impl = at < 0 ? pair : pair.slice(0, at);
+    const picture = at < 0 ? '' : pair.slice(at + 1);
+    if (!impl || !picture || !existsSync(picture)) {
+      refuse(`--try wants impl=picture, with a picture that exists: ${pair}`);
+    }
+    pictures.set(impl, picture);
+  }
+  return pictures;
+}
+
+/**
+ * The classes named (comma separated), or every class.
+ * @param {string | undefined} names
+ */
+function chosenClasses(names) {
+  const classes = classSkills();
+  if (!names) {
+    return classes;
+  }
+  const wanted = names.split(',');
+  const unknown = wanted.filter((name) => !classes.has(name));
+  if (unknown.length) {
+    refuse(`no such class: ${unknown.join(', ')} (there are ${[...classes.keys()].join(', ')})`);
+  }
+  return new Map(wanted.map((name) => [name, classes.get(name)]));
+}
+
+/** `sheet`: writes the sheet of the classes' icons. */
+async function runSheet(options) {
+  const out = options.out ? resolve(options.out) : SHEET;
+  mkdirSync(dirname(out), { recursive: true });
+  const canvas = await sheet(chosenClasses(options.classes), parseTries(options.try ?? []));
+  writeFileSync(out, await canvas.encode('png'));
+  console.log(`sheet: ${out}`);
+  return 0;
+}
+
+/** `check`: how each class's icons fit the round buttons; 1 when one doesn't fit or a skill has none. */
+async function runCheck(options) {
+  let failed = false;
+  for (const [name, skills] of chosenClasses(options.classes)) {
+    console.log(name);
+    for (const skill of skills) {
+      const label = skill.name.padEnd(NAME_WIDTH);
+      if (!existsSync(artOf(skill))) {
+        console.log(`  ${label} no painted icon: shows its glyph`);
+        failed = true;
+        continue;
+      }
+      const fit = measure(await readRgb(artOf(skill)));
+      const found = problems(fit);
+      failed = failed || found.length > 0;
+      console.log(`  ${label} ${fitLine(fit)}${found.map((problem) => `\n    ${problem}`).join('')}`);
+    }
+  }
+  return failed ? 1 : 0;
+}
+
+/**
+ * `add`: makes a painted original into a skill's icon, padded to fit the round buttons: into the game, or into
+ * `--out` (to compare one made again with the one the game has).
+ */
+async function runAdd(positionals, options) {
+  const [impl, picture] = positionals;
+  if (!impl || !picture) {
+    refuse('add wants a skill\'s impl and a picture');
+  }
+  if (!existsSync(picture)) {
+    refuse(`no picture at ${picture}`);
+  }
+  const skill = [...classSkills().values()].flat().find((listed) => listed.impl === impl);
+  if (!skill) {
+    refuse(`no skill has the impl ${impl}`);
+  }
+  const out = options.out ? resolve(options.out) : artOf(skill);
+  mkdirSync(dirname(out), { recursive: true });
+  const before = measure(squared(await readRgb(picture)));
+  const icon = await exportIcon(picture, out);
+  const after = measure(icon);
+  const size = statSync(out).size;
+  console.log(`${skill.name}: ${shown(out)} (${Math.round(size / 1024)} KB)`);
+  console.log(`  original  ${fitLine(before)}`);
+  console.log(`  icon      ${fitLine(after)}`);
+  return 0;
+}
+
+/** `keys`: each class's default keys drawn as a diagram for the README. */
+async function runKeys(options) {
+  const folder = options.out ? resolve(options.out) : KEYS;
+  const written = await writeDiagrams(folder, [...chosenClasses(options.classes).keys()]);
+  for (const path of written) {
+    const { width, height } = await readRgb(path);
+    console.log(`${shown(path)}: ${width}x${height}, ${Math.round(statSync(path).size / 1024)} KB`);
+  }
+  return 0;
+}
+
+/** The command line's options, each command's own. */
+const OPTIONS = {
+  try: { type: 'string', multiple: true },
+  classes: { type: 'string' },
+  out: { type: 'string' },
+  help: { type: 'boolean', short: 'h' },
+};
+
+async function main() {
+  const { values, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true });
+  const [command, ...rest] = positionals;
+  if (values.help || !command) {
+    console.log(USAGE);
+    return command || values.help ? 0 : 2;
+  }
+  const commands = {
+    sheet: () => runSheet(values),
+    check: () => runCheck(values),
+    add: () => runAdd(rest, values),
+    keys: () => runKeys(values),
+  };
+  if (!(command in commands)) {
+    refuse(`no command ${command}`);
+  }
+  return commands[command]();
+}
+
+process.exitCode = await main();

@@ -4,8 +4,8 @@ Makes the game's music tracks (`src/audio/music/`) from the composer's pieces. T
 and cuts one loop of it. It crossfades the loop's end into its start and writes the result as an MP3. Then it checks
 the seam as a browser decodes the MP3 and loops it.
 
-Needs Python with `pip install -r tools/music/requirements.txt`, and ffmpeg on the path. The pieces are WAVs, which
-aren't kept in the repo: no binary asset is, apart from the tracks themselves.
+Needs Node and ffmpeg on the path. The pieces are WAVs, which aren't kept in the repo: no binary asset is, apart from
+the tracks themselves. A command takes a few seconds to about 20 (the beat tracking is most of it).
 
 ```bash
 npm run music -- loops piece.wav                                  # where it can loop, the best first
@@ -63,14 +63,19 @@ music through in the game and judges it (`tools/lab/README.md`).
 
 ## The sources
 
-Each module has one job:
+TypeScript, run by Node itself. Each module has one job:
 
-- `audio.py`: reads, decodes and encodes audio.
-- `period.py`: the frames' features and a piece's periods.
-- `match.py`: lines up waveforms.
-- `beats.py`: the beat and the onsets.
-- `loops.py`: finds the loops.
-- `track.py`: makes the track.
-- `seam.py`: checks the seam and the crossfade's level.
-- `similarity.py`: draws the map.
-- `music.py`: the command line. `music.mjs` runs it with the system's Python.
+- `audio.ts`: reads, decodes and encodes audio.
+- `period.ts`: the frames' features and a piece's periods.
+- `frames.ts`: the feature frames, pooled and scaled.
+- `match.ts`: lines up waveforms.
+- `beats.ts`: the beat and the onsets.
+- `loops.ts`: finds the loops.
+- `track.ts`: makes the track.
+- `seam.ts`: checks the seam and the crossfade's level.
+- `similarity.ts`: draws the map.
+- `cli.ts`: the command line, which `music.mjs` runs below normal priority.
+- `dsp/`: the analysis, as librosa computes it: the FFT, STFT, mel spectrogram and MFCCs, the constant-Q chroma with
+  its tuning estimate, resampling, onset strength and the beat tracker.
+
+Its tests: `node --test "tools/music/test/*.test.ts"` (a couple of seconds).

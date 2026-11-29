@@ -45,6 +45,7 @@
   },
   "devDependencies": {
     "@mediapipe/tasks-vision": "1.2.3",
+    "@napi-rs/canvas": "1.1.0",
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.2",
     "delaunator": "5.1.0",
