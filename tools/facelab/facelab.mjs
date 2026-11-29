@@ -58,8 +58,14 @@ const [KEY_AZ, KEY_EL] = String(arg('key', '20,30')).split(',').map(Number);
 const FILL = +arg('fill', 1.3);
 // both lights scaled together, so the forehead's lightness matches the reference's (a camera's exposure)
 const EXPOSURE = +arg('exposure', 1.3);
-if (!REF || !existsSync(REF)) { console.error('facelab: --ref <reference picture> is required (a front view of a face)'); process.exit(1); }
-if (!existsSync(PY)) { console.error('facelab: run `npm run facelab -- --setup` first'); process.exit(1); }
+// (the reference and the Python stages are the comparison's: `--render-only` takes the pictures alone; without the
+// Python environment the pictures and the page's measures, beard.txt and body.txt, are still taken)
+const RENDER_ONLY = flag('render-only');
+if (!RENDER_ONLY && (!REF || !existsSync(REF))) {
+  console.error('facelab: --ref <reference picture> is required (a front view of a face)');
+  process.exit(1);
+}
+if (!RENDER_ONLY && !existsSync(PY)) console.warn('facelab: no Python environment: the comparison will be skipped');
 const OUT = join(HERE, 'out', TAG);
 mkdirSync(OUT, { recursive: true });
 const QUIET = { ...process.env, GLOG_minloglevel: '3', TF_CPP_MIN_LOG_LEVEL: '3', PYTHONWARNINGS: 'ignore' };
@@ -114,215 +120,87 @@ try {
     const { makeItem } = await import('/src/loot/items.ts'); const { equipFromStash } = await import('/src/loot/profile.ts'); const { CLASSES } = await import('/src/data/classes/index.ts');
     const pr = __G.profile, it = makeItem({ slot: 'head', rarity: 'rare', ilvl: 5, cls: CLASSES[pr.classId] }); pr.stash.push(it); equipFromStash(pr, it.id); __G.player.recomputeStats(pr.equipped);
   });
-  await p.evaluate(async ({ fov, kaz, kel, fill, exposure }) => {
-    const { THREE } = __dev, G = __G, pl = G.player, j = pl.model.joints, { toGroup } = await import('/src/entities/models/head.ts');
-    // the dummies far ahead (the head turns to the nearest foe), the hero facing +z
-    pl.facing = 0; setInterval(() => G.enemies.forEach((e) => e.pos.set(pl.pos.x, 0, pl.pos.z + 60)), 16);
-    // the studio: no biome, a grey backdrop, a soft key light from the front and above, a broad fill
-    for (const c of G.scene.children) if (c.name === 'forest' || c.name === 'crypt') c.visible = false;
-    G.scene.background = new THREE.Color(0x8b8d90); G.scene.fog = null;
-    const hemi = G.scene.children.find((c) => c.isHemisphereLight), key = G.scene.children.find((c) => c.isDirectionalLight);
-    // (only DOM over the canvas is hidden: everything that isn't the canvas or one of its ancestors)
-    const cv = G.renderer.domElement, keep = new Set(); for (let e = cv; e; e = e.parentElement) keep.add(e);
-    document.querySelectorAll('body *').forEach((e) => { if (!keep.has(e)) e.style.visibility = 'hidden'; });
-    const head = j.head.children.find((c) => c.isGroup);
-    // the camera square to the face, in the head's own frame (the idle's tilt doesn't count)
-    window.__studio = () => {
-      head.updateWorldMatrix(true, false);
-      const C = head.localToWorld(toGroup(0, 112, 40)), fw = new THREE.Vector3(0, 0, 1).transformDirection(head.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(head.matrixWorld);
-      const right = new THREE.Vector3().crossVectors(fw, up);
-      hemi.color.set(0xffffff); hemi.groundColor.set(0x6a6a6a); hemi.intensity = fill * exposure;
-      // (only the studio's two lights: the biome's and the hero's own point lights flicker, and a run would differ from
-      // the last by its moment; they're dimmed, not removed, so no shader recompiles)
-      G.scene.traverse((o) => { if (o.isLight && o !== hemi && o !== key) o.intensity = 0; });
-      // (the picture's right is the hero's left: -right)
-      const az = kaz * Math.PI / 180, el = kel * Math.PI / 180;
-      key.color.set(0xfff4ea); key.intensity = 2.6 * exposure; key.target.position.copy(C); key.target.updateMatrixWorld();
-      key.position.copy(C).addScaledVector(fw, 7 * Math.cos(el) * Math.cos(az)).addScaledVector(right, -7 * Math.cos(el) * Math.sin(az)).addScaledVector(up, 7 * Math.sin(el));
-      // (the clay views: a light from high to one side and little fill, so the shape's forms throw shadows; it turns with the
-      // camera, so every view is lit alike)
-      const cl = window.__clay;
-      if (cl) {
-        const a = cl.az - 0.8, e = 0.75, side = new THREE.Vector3().crossVectors(up, fw);
-        key.position.copy(C).addScaledVector(fw, 7 * Math.cos(e) * Math.cos(a)).addScaledVector(side, 7 * Math.cos(e) * Math.sin(a)).addScaledVector(up, 7 * Math.sin(e));
-        key.intensity = 3.2; hemi.intensity = 0.55;
-      }
-      const ext = head.localToWorld(toGroup(0, 300, 0)).distanceTo(head.localToWorld(toGroup(0, -40, 0)));
-      return { C, fw, up, dist: ext / 2 / Math.tan((fov * Math.PI / 180) / 2) };
-    };
-    G.scene.onBeforeRender = (r, s, cam) => {
-      if (cam !== G.camera) return;
-      const { C, fw, up, dist } = window.__studio(), o = window.__orbit ?? { az: 0, el: 0 }, side = new THREE.Vector3().crossVectors(up, fw);
-      // (square to the face, or orbiting round the head for the other views: az round towards his left, el up)
-      cam.position.copy(C).addScaledVector(fw, dist * Math.cos(o.el) * Math.cos(o.az)).addScaledVector(side, dist * Math.cos(o.el) * Math.sin(o.az)).addScaledVector(up, dist * Math.sin(o.el));
-      cam.up.copy(up); cam.lookAt(C);
-      cam.fov = fov; cam.near = 0.1; cam.far = 50; cam.aspect = 1; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      window.__cam = cam;
-    };
-    // where the model's own features are, projected to the image: what a landmark detector misreads on it (the chin under a beard)
-    const F = await import('/src/entities/models/face.ts'), shape = F.FACES[G.profile.classId], LM = await import('/tools/facelab/landmarks.ts');
-    const frontLm = LM.frontPoints(shape);
-    window.__points = () => {
-      const cam = window.__cam, W = cv.clientWidth, H = cv.clientHeight;
-      const px = (x, y, z) => { const v = head.localToWorld(toGroup(x, y, z)).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
-      const frontZ = (x, y) => { let z = 200; for (let i = 0; i < 400; i++) { const d = F.headSDF(x, y, z, shape); if (d < 0.05) break; z -= Math.max(0.2, d * 0.9); } return z; };
-      // (the chin's visible bottom: down the middle until the front turns back under the jaw)
-      let zmax = -1e9; for (let y = 30; y >= 0; y -= 0.5) zmax = Math.max(zmax, frontZ(0, y));
-      let yb = 0, zb = zmax; for (let y = 20; y >= -40; y -= 0.5) { const z = frontZ(0, y); if (z < zmax - 15) break; yb = y; zb = z; }
-      const E = F.EYE;
-      // the anthropometric landmarks (landmarks.ts), his left side and its mirror on his right
-      const lm = {};
-      for (const [k, [x, y, z]] of Object.entries(frontLm)) {
-        if (x > 0.5) { lm[k + '_l'] = px(x, y, z); lm[k + '_r'] = px(-x, y, z); } else lm[k] = px(x, y, z);
-      }
-      return { chin: px(0, yb, zb), pupilR: px(-E.x, E.y, E.z + E.r), pupilL: px(E.x, E.y, E.z + E.r), lm };
-    };
-    // the turnaround's views: pixels per mm in the head's middle plane, the near eye, the ear canal
-    window.__turnPoints = () => {
-      const cam = window.__cam, W = cv.clientWidth, H = cv.clientHeight;
-      const px = (x, y, z) => { const v = head.localToWorld(toGroup(x, y, z)).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
-      const a = px(0, 62, 40), b = px(0, 162, 40), E = F.EYE;
-      return { mm: Math.hypot(a[0] - b[0], a[1] - b[1]) / 100, eye: px(E.x, E.y, E.z + E.r), ear: px(75, 97, 0), nasion: px(0, 124, 90) };
-    };
-  }, { fov: FOV, kaz: KEY_AZ, kel: KEY_EL, fill: FILL, exposure: EXPOSURE });
+  // the studio and its pictures, drawn by the engine in the page (pictures.ts, studio.ts): each a PNG handed back
+  await p.evaluate(async (options) => {
+    const pictures = await import('/tools/facelab/pictures.ts');
+    window.__facelab = pictures;
+    pictures.setUpStudio(options);
+  }, { fov: FOV, keyAz: KEY_AZ, keyEl: KEY_EL, fill: FILL, exposure: EXPOSURE });
+  // (the head turns to the nearest foe, sent far ahead: given time to)
   await p.waitForTimeout(1500);
-  const canvas = await p.evaluateHandle(() => __G.renderer.domElement);
-  writeFileSync(join(OUT, 'ours.png'), await canvas.screenshot());
-  writeFileSync(join(OUT, 'points.json'), JSON.stringify(await p.evaluate(() => window.__points())));
+  /** `name` of the page's pictures.ts called with `args`, its answer. */
+  const inPage = (name, ...args) => p.evaluate(([fn, list]) => window.__facelab[fn](...list), [name, args]);
+  /** `png` (base64) saved as `name` in the output. */
+  const save = (name, png) => writeFileSync(join(OUT, name), Buffer.from(png, 'base64'));
+  /** the studio's render as it's dressed now saved as `name` */
+  const shootLit = async (name) => save(name, await inPage('litPicture'));
+  /** a flat picture of what's worn now saved as `name` */
+  const shootFlat = async (name) => save(name, await inPage('flatPicture'));
+  await shootLit('ours.png');
+  writeFileSync(join(OUT, 'points.json'), JSON.stringify(await inPage('facePoints')));
   // the same, in grey clay under the same light (no hair, no paint): how much of the face's light and shade is its shape
-  await p.evaluate(() => {
-    const { THREE } = __dev, G = __G, clay = new THREE.MeshStandardMaterial({ color: 0xb4aca4, roughness: 0.7 });
-    window.__clayRestore = [];
-    G.scene.traverse((o) => { if (!o.isMesh && !o.isSkinnedMesh) return; window.__clayRestore.push([o, o.material, o.visible]); if (o.name === 'hair' || o.name === 'crop') o.visible = false; else o.material = clay; });
-  });
-  await p.waitForTimeout(400);
-  writeFileSync(join(OUT, 'ours-clay.png'), await canvas.screenshot());
-  await p.evaluate(() => { for (const [o, m, v] of window.__clayRestore) { o.material = m; o.visible = v; } });
-  await p.waitForTimeout(300);
+  await inPage('wear', 'clay');
+  await shootLit('ours-clay.png');
+  await inPage('takeOff');
   // the other views, which the reference doesn't show but the game does (from above and behind most of all): a three-
   // quarter view, the side, the back, and from above behind as the third-person camera sees it
   for (const [name, az, el] of [['three-quarter', 40, 5], ['side', 90, 0], ['back', 180, 10], ['above', 160, 50]]) {
-    await p.evaluate(([a, e]) => { window.__orbit = { az: a * Math.PI / 180, el: e * Math.PI / 180 }; }, [az, el]);
-    await p.waitForTimeout(400);
-    writeFileSync(join(OUT, `view-${name}.png`), await canvas.screenshot());
+    await inPage('setView', az, el);
+    await shootLit(`view-${name}.png`);
   }
-  // the shape alone, in grey clay (no hair, no paint) from all round: what the face's shape is, which paint and hair hide
-  await p.evaluate(() => {
-    const { THREE } = __dev, G = __G, clay = new THREE.MeshStandardMaterial({ color: 0xb4aca4, roughness: 0.7 });
-    window.__clayRestore = [];
-    G.scene.traverse((o) => { if (!o.isMesh && !o.isSkinnedMesh) return; window.__clayRestore.push([o, o.material, o.visible]); if (o.name === 'hair' || o.name === 'crop') o.visible = false; else o.material = clay; });
-  });
-  for (const [name, az, el] of [['front', 0, 0], ['three-quarter-r', -35, 0], ['profile-r', -90, 0], ['three-quarter-l', 35, 0], ['profile-l', 90, 0], ['below', 0, -30], ['above', 0, 40]]) {
-    await p.evaluate(([a, e]) => { window.__orbit = { az: a * Math.PI / 180, el: e * Math.PI / 180 }; window.__clay = { az: a * Math.PI / 180 }; }, [az, el]);
-    await p.waitForTimeout(400);
-    writeFileSync(join(OUT, `clay-${name}.png`), await canvas.screenshot());
+  // the shape alone, in grey clay (no hair, no paint) from all round, lit from high to one side: what the face's shape
+  // is, which paint and hair hide
+  await inPage('wear', 'clay');
+  const CLAY_VIEWS = [['front', 0, 0], ['three-quarter-r', -35, 0], ['profile-r', -90, 0], ['three-quarter-l', 35, 0],
+    ['profile-l', 90, 0], ['below', 0, -30], ['above', 0, 40]];
+  for (const [name, az, el] of CLAY_VIEWS) {
+    await inPage('setView', az, el);
+    await inPage('setClayLight', az);
+    await shootLit(`clay-${name}.png`);
   }
-  await p.evaluate(() => { for (const [o, m, v] of window.__clayRestore) { o.material = m; o.visible = v; } window.__clay = null; });
+  await inPage('takeOff');
+  await inPage('setClayLight', null);
   // a turnaround's views: ours at a sweep of three-quarter turns (turn.py picks the one matching the reference's) and the
-  // side, as it looks and in clay, and the side's outline (the skin alone, and with the hair)
+  // side, as it looks and in clay, and the side's outline (the skin alone, and with the hair: flat pictures, read back
+  // as the light they were drawn with, so the grade's tone curve and bloom don't blur the outline)
   if (TURN) {
-    const AZ = [20, 25, 30, 35, 40, 45, 60, 65, 70, 75, 80, 85, 90], pts = {};
-    const shoot = async (name, az) => {
-      await p.evaluate((a) => { window.__orbit = { az: a * Math.PI / 180, el: 0 }; }, az);
-      await p.waitForTimeout(400);
-      writeFileSync(join(OUT, name), await canvas.screenshot());
-    };
-    for (const az of AZ) { await shoot(`turn-${az}.png`, az); pts[az] = await p.evaluate(() => window.__turnPoints()); }
-    writeFileSync(join(OUT, 'turn-points.json'), JSON.stringify(pts));
-    await p.evaluate(() => {
-      const { THREE } = __dev, G = __G, clay = new THREE.MeshStandardMaterial({ color: 0xb4aca4, roughness: 0.7 });
-      window.__clayRestore = [];
-      G.scene.traverse((o) => { if (!o.isMesh && !o.isSkinnedMesh) return; window.__clayRestore.push([o, o.material, o.visible]); if (o.name === 'hair' || o.name === 'crop') o.visible = false; else o.material = clay; });
-    });
-    for (const az of AZ) { await p.evaluate((a) => { window.__clay = { az: a * Math.PI / 180 }; }, az); await shoot(`turn-clay-${az}.png`, az); }
-    await p.evaluate(() => {
-      const { THREE } = __dev, G = __G, white = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      for (const [o] of window.__clayRestore) o.material = white;
-      window.__bg = G.scene.background; G.scene.background = new THREE.Color(0x000000);
-    });
-    // (rendered straight into a target: the game's bloom and grade would blur the outline)
-    const raw = async (name) => {
-      await p.evaluate((a) => { window.__orbit = { az: a * Math.PI / 180, el: 0 }; }, SIDE_AZ);
-      await p.waitForTimeout(300);
-      const png = await p.evaluate(() => {
-        const { THREE } = __dev, G = __G, cam = G.camera, cv = G.renderer.domElement, W = cv.width, H = cv.height, r = G.renderer;
-        G.scene.onBeforeRender(r, G.scene, cam);
-        const rt = new THREE.WebGLRenderTarget(W, H), buf = new Uint8Array(W * H * 4), prev = r.getRenderTarget();
-        r.setRenderTarget(rt); r.setClearColor(0x000000, 1); r.clear(); r.render(G.scene, cam); r.readRenderTargetPixels(rt, 0, 0, W, H, buf); r.setRenderTarget(prev);
-        const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const g2 = c2.getContext('2d'), img = g2.createImageData(W, H);
-        for (let y = 0; y < H; y++) img.data.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
-        g2.putImageData(img, 0, 0);
-        return c2.toDataURL('image/png').split(',')[1];
-      });
-      writeFileSync(join(OUT, name), Buffer.from(png, 'base64'));
-    };
-    await raw('turn-sil.png');
-    await p.evaluate(() => {
-      const { THREE } = __dev;
-      for (const [o, m, v] of window.__clayRestore) if (o.name === 'hair') { o.visible = v; o.material = new THREE.MeshBasicMaterial({ color: 0xffffff, map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide }); }
-    });
-    await raw('turn-silhair.png');
-    await p.evaluate(() => { for (const [o, m, v] of window.__clayRestore) { o.material = m; o.visible = v; } window.__clay = null; __G.scene.background = window.__bg; });
+    const AZ = [20, 25, 30, 35, 40, 45, 60, 65, 70, 75, 80, 85, 90];
+    const turnPoints = {};
+    for (const az of AZ) {
+      await inPage('setView', az, 0);
+      await shootLit(`turn-${az}.png`);
+      turnPoints[az] = await inPage('turnPoints');
+    }
+    writeFileSync(join(OUT, 'turn-points.json'), JSON.stringify(turnPoints));
+    await inPage('wear', 'clay');
+    for (const az of AZ) {
+      await inPage('setView', az, 0);
+      await inPage('setClayLight', az);
+      await shootLit(`turn-clay-${az}.png`);
+    }
+    await inPage('setClayLight', null);
+    await inPage('setView', SIDE_AZ, 0);
+    await inPage('wear', 'silhouette');
+    await shootFlat('turn-sil.png');
+    await inPage('wear', 'silhouetteHair');
+    await shootFlat('turn-silhair.png');
+    await inPage('takeOff');
   }
-  await p.evaluate(() => { window.__orbit = null; });
-  await p.waitForTimeout(400);
+  await inPage('setView', 0, 0);
   // which mesh shows where, each in a flat colour (face red, the neck green, ears yellow, eyes cyan, hair blue, the rest
-  // grey): what a surface in the picture actually is
-  await p.evaluate(() => {
-    const { THREE } = __dev, G = __G, j = G.player.model.joints, flat = (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
-    const neck = new Set(j.neck.children.filter((o) => o.isMesh)), head = j.head.children.find((c) => c.isGroup);
-    const ears = new Set(head.children.filter((o) => o.isMesh && o.name !== 'face' && o.name !== 'hair' && o.geometry.attributes.color && !o.material.map));
-    const eyes = new Set(head.children.filter((o) => o.isMesh && o.material.map && o.name !== 'face' && o.name !== 'hair'));
-    window.__restore = [];
-    G.scene.traverse((o) => {
-      if (!o.isMesh && !o.isSkinnedMesh) return;
-      window.__restore.push([o, o.material]);
-      const c = o.name === 'face' ? 0xff0000 : o.name === 'hair' ? 0x0000ff : neck.has(o) ? 0x00ff00 : ears.has(o) ? 0xffff00 : eyes.has(o) ? 0x00ffff : 0x808080;
-      o.material = o.name === 'hair' ? new THREE.MeshBasicMaterial({ color: c, map: o.material.map, alphaTest: o.material.alphaTest, side: THREE.DoubleSide }) : flat(c);
-    });
-  });
-  await p.waitForTimeout(600);
-  writeFileSync(join(OUT, 'ours-parts.png'), await canvas.screenshot());
-  await p.evaluate(() => { for (const [o, m] of window.__restore) o.material = m; });
+  // grey, the backdrop the studio's): what a surface in the picture actually is
+  await inPage('wear', 'parts');
+  await shootFlat('ours-parts.png');
   // the hair alone: white over black, everything else black (so what hides it still does)
-  await p.evaluate(() => {
-    const { THREE } = __dev, G = __G, black = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    G.scene.background = new THREE.Color(0x000000);
-    G.scene.traverse((o) => {
-      if (!o.isMesh && !o.isSkinnedMesh) return;
-      if (o.name === 'hair') { const m = o.material; o.material = new THREE.MeshBasicMaterial({ color: 0xffffff, map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide }); }
-      else o.material = black;
-    });
-  });
-  await p.waitForTimeout(800);
-  writeFileSync(join(OUT, 'ours-hair.png'), await canvas.screenshot());
+  await inPage('wear', 'hair');
+  await shootFlat('ours-hair.png');
   // the face's own skin alone, the hair taken off
-  await p.evaluate(() => {
-    const { THREE } = __dev, G = __G, white = new THREE.MeshBasicMaterial({ color: 0xffffff }), black = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    G.scene.traverse((o) => { if (!o.isMesh && !o.isSkinnedMesh) return; if (o.name === 'hair' || o.name === 'crop') o.visible = false; else o.material = o.name === 'face' ? white : black; });
-  });
-  await p.waitForTimeout(800);
-  writeFileSync(join(OUT, 'ours-face.png'), await canvas.screenshot());
-  // the face's depth (white near), rendered straight (no grade, no bloom) over a range just round the head: where the
-  // jaw stands in front of the neck the depth jumps, which is the jaw's outline as a photo shows it
-  const depth = await p.evaluate(() => {
-    const { THREE } = __dev, G = __G, cam = window.__cam.clone(), cv = G.renderer.domElement, W = cv.width, H = cv.height;
-    const { dist } = window.__studio(); cam.near = dist - 0.25; cam.far = dist + 0.25; cam.updateProjectionMatrix();
-    const scene = new THREE.Scene(), dm = new THREE.MeshDepthMaterial();
-    G.scene.traverse((o) => {
-      if (o.name !== 'face' || !o.isMesh) return;
-      // (a copy sharing the geometry, where the face is: the game's scene is left as it is)
-      o.updateWorldMatrix(true, false); const c = new THREE.Mesh(o.geometry, dm); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); scene.add(c);
-    });
-    const rt = new THREE.WebGLRenderTarget(W, H), buf = new Uint8Array(W * H * 4), r = G.renderer, prev = r.getRenderTarget();
-    r.setRenderTarget(rt); r.setClearColor(0x000000, 1); r.clear(); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, W, H, buf); r.setRenderTarget(prev);
-    const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const g2 = c2.getContext('2d'), img = g2.createImageData(W, H);
-    // (the target's rows run up from the bottom)
-    for (let y = 0; y < H; y++) img.data.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
-    g2.putImageData(img, 0, 0);
-    return c2.toDataURL('image/png').split(',')[1];
-  });
-  writeFileSync(join(OUT, 'ours-depth.png'), Buffer.from(depth, 'base64'));
+  await inPage('wear', 'face');
+  await shootFlat('ours-face.png');
+  await inPage('takeOff');
+  // the face's depth (white near) over a range just round the head, with no grade: where the jaw stands in front of
+  // the neck the depth jumps, which is the jaw's outline as a photo shows it (depth.ts)
+  save('ours-depth.png', await inPage('facesDepth'));
   const faceOnly = flag('face-only') || flag('render-only');
   // a beard of cards: its shape (beard.ts) at rest, over each body it may lie on (the chest item worn or not), and its
   // cards the body hides as the hero stands
@@ -384,7 +262,11 @@ try {
   await b.close();
   await server.close();
 }
-if (flag('render-only')) { console.log(`facelab: renders in ${OUT}`); process.exit(0); }
+if (RENDER_ONLY) { console.log(`facelab: renders in ${OUT}`); process.exit(0); }
+if (!existsSync(PY)) {
+  console.error(`facelab: renders and measures in ${OUT}; to compare, run \`npm run facelab -- --setup\` first`);
+  process.exit(1);
+}
 const r = spawnSync(PY, [join(HERE, 'compare.py'), REF, OUT, TAG], { stdio: ['ignore', 'inherit', 'pipe'], env: { ...process.env, GLOG_minloglevel: '3', TF_CPP_MIN_LOG_LEVEL: '3', PYTHONWARNINGS: 'ignore' } });
 if (r.status) { console.error(String(r.stderr)); process.exit(r.status); }
 if (!flag('face-only')) for (const f of ['beard.txt', 'body.txt']) if (existsSync(join(OUT, f))) { const t = readFileSync(join(OUT, f), 'utf8'); process.stdout.write(t); writeFileSync(join(OUT, 'report.txt'), readFileSync(join(OUT, 'report.txt'), 'utf8') + t); }

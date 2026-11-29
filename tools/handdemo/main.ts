@@ -108,7 +108,9 @@ function turnThumbRoot(): void {
 }
 
 /** A slider row over a range of degrees: `get` where its joint is, `set` it there (held within the range). */
-function slider(label: string, from: number, to: number, get: () => number, set: (degrees: number) => void): HTMLElement {
+function slider(
+  label: string, from: number, to: number, get: () => number, set: (degrees: number) => void,
+): HTMLElement {
   const row = document.createElement('div');
   row.className = 'row';
   const name = document.createElement('span');

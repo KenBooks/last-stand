@@ -1,6 +1,6 @@
-// The hand demo's orbit: a camera turned round a point by the mouse, as three's `OrbitControls` turned it (the engine's
-// scene API has none). A left drag turns it round the point, about the camera's own up and its right; the wheel takes
-// it nearer or further; a right drag moves it and the point together across the view.
+// The hand demo's orbit: a camera turned round a point by the mouse, as three's `OrbitControls` turned it (the
+// engine's scene API has none). A left drag turns it round the point, about the camera's own up and its right; the
+// wheel takes it nearer or further; a right drag moves it and the point together across the view.
 import { Quat, Vec3, type PerspectiveCamera } from '../../src/engine/api/index.ts';
 
 /** how far a drag of one pixel turns the camera (radians) */

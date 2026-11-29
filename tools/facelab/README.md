@@ -27,12 +27,13 @@ where you like and pass its path. Any front view of a face works, a full-body sh
 
 1. **Studio render** (`facelab.mjs`): starts its own Vite dev server and a headless browser (the Playwright Chromium
    if installed, `npx playwright install chromium`, else Edge or Chrome), opens the lobby with the hero, hides the
-   biome and lights the head like a portrait: a grey backdrop, a soft key light from the front and above. The camera
-   is square to the face in the head's own frame (the idle's tilt doesn't count), at eye level, and the training
-   dummies are sent far ahead (the head turns to the nearest foe). Besides the picture (`ours.png`) it renders the
+   village and the biomes and lights the head like a portrait: a grey backdrop, a soft key light from the front and
+   above. The camera is square to the face in the head's own frame (the idle's tilt doesn't count), at eye level, and
+   the training dummies are sent far ahead (the head turns to the nearest foe). Besides the picture (`ours.png`) it renders the
    hair alone (`ours-hair.png`), the face's skin alone (`ours-face.png`), its depth (`ours-depth.png`), every mesh in
    a flat colour (`ours-parts.png`: face red, neck green, ears yellow, eyes cyan, hair blue: what a surface in the
-   picture actually is), the head from the other side, the back and above behind as the game's camera sees it
+   picture actually is; the flat pictures are read back as the colours they were drawn in, as the engine grades
+   every pixel: `masks.ts`), the head from the other side, the back and above behind as the game's camera sees it
    (`view-*.png`), and projects the model's own points (`points.json`). The game's own lights and shadows are kept:
    a face has to look right without shadows finer than the game's.
 2. **Comparison** (`compare.py`): MediaPipe's face mesh finds 478 landmarks on both pictures, so they are measured

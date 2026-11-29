@@ -18,4 +18,25 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 - For face-only iterations use `--face-only`: the beard, hair, shoulder and neck measures build and raycast extra models
   but do not inform a face comparison. Run the full measures when the change can affect those parts.
 - Use `--render-only` with a fresh tag to inspect a shape while iterating; it skips every measurement and comparison, so
-  run the full face comparison on the final shape before deciding it is right.
+  run the full face comparison on the final shape before deciding it is right. Without the Python environment a run
+  still takes the pictures and the page's measures (`beard.txt`, `body.txt`) and stops before the comparison.
+- **The pictures are the engine's** (`studio.ts`, `pictures.ts`; three's renderer, its `onBeforeRender`, materials and
+  render targets went with #973, and the harness stopped at its first step). The studio is drawn from a camera of its
+  own in the frame's task before the frame (`sceneApart`: the frame's grade, no labels, outline or panels), again each
+  frame until two in a row leave no draw out for a pipeline still compiling, and read off the canvas in that task.
+  Every place is hidden (the village is this branch's lobby: left shown, its houses filled every flat picture), the
+  engine's point lights are out (`TUNE.points`: the village's lamps light from their list whether it's shown or not),
+  and the backdrop and fog are set at each draw (the village's daylight writes the hour's sky into the scene's
+  background colour every frame, and the masks' black came out pale grey).
+- **The engine grades every pixel, a flat colour too** (tone curve, grain): the flat pictures (`ours-parts.png`,
+  `ours-hair.png`, `ours-face.png`, `turn-sil.png`, `turn-silhair.png`) are drawn with a palette beside them under the
+  same grade, no vignette, every colour at 0.8 of its light so nothing reaches the bloom's threshold (the bloom and
+  samples stay the frame's: drawn with others, the engine makes its targets and pipelines again at each draw), and
+  read back by it (`masks.ts`): a part as the exact colour it was given (compare.py's eye mask reads exact cyan now;
+  three's grade had lifted its red to 120-200), a mask as the light it was drawn with, through a ramp of greys.
+- **The depth picture is rasterised on the CPU** (`depth.ts`): the engine has no depth material and would grade the
+  depth. The face's triangles into a depth buffer at pixel centres, `1 - depth` as a byte, as three's
+  `MeshDepthMaterial` wrote it into a render target. The engine's projections are WebGPU's, clip depth 0 to 1:
+  read as three's -1 to 1, the nearest face read 80 where it reads 160.
+- A beard's cards are grey in the parts (the rest's colour), cut by their map: taken for eyes by their map, the
+  ranger's beard was cyan.

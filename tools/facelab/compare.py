@@ -617,7 +617,9 @@ parts_ = cv2.imread(f'{OUT}/ours-parts.png')
 eyes_o = None
 if parts_ is not None:
     pr_ = up(cv2.warpAffine(cv2.resize(parts_, None, fx=s_, fy=s_, interpolation=cv2.INTER_NEAREST), Ms, (RW, RH), flags=cv2.INTER_NEAREST))
-    eyes_o = (pr_[..., 0] > 170) & (pr_[..., 1] > 180) & (pr_[..., 2] < 200) & (pr_[..., 2] > 120)
+    # (the eyes' cyan as drawn: the parts are read back as the flat colours they were given, facelab's masks.ts; three's
+    # grade had lifted its red to 120-200)
+    eyes_o = (pr_[..., 0] > 200) & (pr_[..., 1] > 200) & (pr_[..., 2] < 60)
 def eye_ours(side):
     if eyes_o is None: return None
     c_ = eye_centre(LR4 / ZM, 'r' if side == 'R' else 'l') * ZM
