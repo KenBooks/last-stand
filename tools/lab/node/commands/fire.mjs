@@ -1,7 +1,7 @@
 // `npm run lab -- fire`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
 import { labError } from '../errors.mjs';
-import { picturePairs, asText, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
-import { COMMON_OPTIONS } from '../optionKit.mjs';
+import { picturePairs, asText, problemsIn, textWithPictureFiles, tunesFrom } from '../commandKit.mjs';
+import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab fire`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
@@ -42,6 +42,7 @@ export default {
         + 'screen, flames showing the same face from behind, a plant over the fire, and with --cost the flames '
         + 'drawn four times over',
     },
+    tune: SETUP_OPTIONS.tune,
     ...COMMON_OPTIONS,
   },
   check(options) {
@@ -58,13 +59,15 @@ export default {
         cost: Boolean(options.cost),
         levels: Boolean(options.levels),
         canary: Boolean(options.canary),
+        tune: options.tune === undefined ? {} : tunesFrom(options.tune),
       };
       reports.push(await side.command('fire', command));
     }
     return {
       text: reports.map((report) => report.text).join('\n'),
       problems: reports.flatMap((report) => report.problems),
-      moments: reports.flatMap((report) => report.moments),
+      // (a biome with no fire drawn says so and pictures nothing: its report has no moments)
+      moments: reports.flatMap((report) => report.moments ?? []),
     };
   },
   finish(results, options, session) {

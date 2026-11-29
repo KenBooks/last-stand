@@ -6,9 +6,10 @@
 // share whose light the flames change, set against the same with the logs taken from the shader (the canary's
 // drawing, the bug as it was): what lit them through the logs must go, leaving the flames in front of them.
 import { LookMaterial, Mesh, type Uniform, Vec4 } from './sceneApi.ts';
+import { TUNE } from '../../../src/engine/globals';
 
-/** a pixel counts as lit by the flames past this many levels (of 255) on its brightest channel (their bloom and
- *  the frame's grade move the logs by less: past 8, 85% of them were lit with the logs known and 93% unknown) */
+/** a pixel counts as lit by the flames past this many levels (of 255) on its brightest channel (the frame's grade
+ *  moves the logs by less: past 8, 85% of them were lit with the logs known and 93% unknown) */
 const LIT = 40;
 /** the share of the logs' pixels the flames light through them at most: the flames standing in front of the logs,
  *  and their bloom over dark bark, light some of them (the bonfire from above: 45% with its logs known, 64% unknown) */
@@ -111,9 +112,27 @@ function litShare(whole: ImageData, bare: ImageData, logs: Uint8Array, found?: I
   return count ? lit / count : 0;
 }
 
-/** The fire over its logs: drawn whole, without its flames, and with its logs unknown to them (as the canary draws
- *  it, as it is). */
+/** `read`, awaited, with the engine's bloom left out (`TUNE.bloom` 0). The reading is of what's drawn over what,
+ *  and the bloom isn't that: the engine's spread the flames either side of a log over its dark bark, and the
+ *  forest's bonfire read 60.7% of its logs lit with it, 40.2% without (73.9% with the logs unknown to the flames). */
+async function withoutBloom<T>(read: () => Promise<T>): Promise<T> {
+  const bloom = TUNE.bloom;
+  TUNE.bloom = 0;
+  try {
+    return await read();
+  } finally {
+    TUNE.bloom = bloom;
+  }
+}
+
+/** The fire over its logs, with no bloom: drawn whole, without its flames, and with its logs unknown to them (as the
+ *  canary draws it, as it is). */
 export async function readOverLogs(over: OverLogs): Promise<LogsReading> {
+  return withoutBloom(() => readUnbloomed(over));
+}
+
+/** `readOverLogs`' reading, the bloom already out. */
+async function readUnbloomed(over: OverLogs): Promise<LogsReading> {
   const draw = () => (over.canary ? logsUnknownWhile(over.flames, over.draw) : over.draw());
   const whole = await draw();
   const bare = await withoutFlames(over.flames, over.draw);

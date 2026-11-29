@@ -52,6 +52,8 @@ export interface FireOptions {
   levels?: boolean;
   /** plant the faults the measures must catch: a still flame, one drawn white, a strobe on the screen, none drawn */
   canary: boolean;
+  /** the game's tunables set before the biome is read, by path (`--tune`) */
+  tune?: Record<string, number[]>;
 }
 
 /** A fire of the biome's: its light, where that is, and what it draws of its own light near it. */
@@ -370,6 +372,28 @@ async function fadeFrames(lab: Lab, fire: Fire, flames: Mesh): Promise<FadeFrame
   }
 }
 
+/** What decides whether `flames` are drawn, said where they drew nothing: shown or not up to the scene, their
+ *  material's switch, the centre their shader marches round and where their mesh stands. */
+function stateOf(flames: Mesh): string {
+  const hidden: string[] = [];
+  for (let node: Node | null = flames; node; node = node.parent) {
+    if (!node.visible) hidden.push(node.name || node.type);
+  }
+  const material = flames.material as LookMaterial;
+  const centre = material.uniforms.uCentre?.value as Vec3 | undefined;
+  const at = new Vec3().setFromMatrixPosition(flames.matrixWorld);
+  const hiddenBy = hidden.length ? hidden.join(', ') : 'nothing';
+  const shown = material.visible ? 'shown' : 'hidden';
+  return `hidden by ${hiddenBy}; its material ${shown}; its shader's centre ${pointSaid(centre)}, `
+    + `its mesh at ${pointSaid(at)}`;
+}
+
+/** A point as three numbers to the centimetre, or `none`. */
+function pointSaid(point: Vec3 | undefined): string {
+  if (!point) return 'none';
+  return `${point.x.toFixed(2)}, ${point.y.toFixed(2)}, ${point.z.toFixed(2)}`;
+}
+
 /** The fire's flames' volume: the part its shader marches from the bed's middle (`uCentre`), if it has one. */
 function flamesOf(fire: Fire): Mesh | undefined {
   return fire.parts.find((part): part is Mesh => {
@@ -643,12 +667,20 @@ function turnShot(fire: Fire, side: number, height: number): Shot {
  *  alike their front's mirror, carved by logs not drawn). */
 async function readFlames(lab: Lab, fire: Fire, shot: Shot): Promise<FireFrame> {
   const restore = hideAllBut(fire.parts);
+  // (the particles' pools hidden by their own switch: the engine draws a pool by its points' `visible`, not its
+  // material's, and the forest's motes and the fire's sparks, left in, made its flames 0.55 alike their mirror)
+  const pools = [particles.glow.points, particles.smoke.points];
+  const shown = pools.map((pool) => pool.visible);
+  for (const pool of pools) pool.visible = false;
   const flames = flamesOf(fire);
   renderer.holdAdaptation(true);
   try {
     return await (flames ? logsUnknownWhile(flames, () => readFire(lab, fire, shot)) : readFire(lab, fire, shot));
   } finally {
     renderer.holdAdaptation(false);
+    pools.forEach((pool, at) => {
+      pool.visible = shown[at];
+    });
     restore();
   }
 }
@@ -835,6 +867,7 @@ async function viewsOf(lab: Lab, biome: BiomeId, fire: Fire, at: Vec2, facing: n
 /** `lab fire` in one biome: its first fire read and pictured; its faults and the canaries missed are problems. */
 export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
   const { biome, seconds, canary } = options;
+  for (const [path, values] of Object.entries(options.tune ?? {})) window.__tune?.(path, values);
   if (G.arena.biome !== biome) G.arena.setBiome(biome);
   const fires = firesIn(biome);
   if (!fires.length) return { text: `${biome}: no fire`, problems: [`${biome}: no warm light, no fire found`] };
@@ -900,9 +933,11 @@ export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
   }
   const faded = flames ? await fadeFrames(lab, fire, flames) : null;
   if (faded) {
-    const found = fadeFound(readFade(faded, canary), canary);
+    const reading = readFade(faded, canary);
+    const found = fadeFound(reading, canary);
     lines.push(found.line);
     problems.push(...found.problems.map((problem) => `${biome}: ${problem}`));
+    if (flames && reading.flames === 0) problems.push(`${biome}: the flames as they stand: ${stateOf(flames)}`);
   } else if (flames) {
     problems.push(`${biome}: from beside it the flames' box is face-on: no hole's end across its faces alone`);
   }

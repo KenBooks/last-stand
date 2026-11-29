@@ -15,8 +15,15 @@ import * as gameRenderer from '../../../src/core/renderer';
 import type { Joints } from '../../../src/entities/models/rig';
 import { drawRust } from '../../../src/engine';
 import { PLAIN_GRADE, type Grade } from '../../../src/engine/globals';
-import { leftOut as pipelinesLeftOut, PIPELINES } from '../../../src/engine/pipelinesAside';
+import * as aside from '../../../src/engine/pipelinesAside';
 import { readOpaque, webGpuPixels, type Area } from './pixels';
+
+/** What the engine's pipelines still left out are, where its tree says (an A/B's other side may not: main's
+ *  `pipelinesAside` had no `leftOut`, and a named import of it failed every page module of `--ab` there) */
+function whatIsLeftOut(): string {
+  const named = (aside as { leftOut?: () => string }).leftOut;
+  return named ? named() : 'which ones unsaid';
+}
 
 export const LOOKS = ['lit', 'wire', 'faces', 'parts', 'bones'] as const;
 export type Look = (typeof LOOKS)[number];
@@ -229,9 +236,9 @@ function drawnByEngine(): number {
   const arms = armsLens();
   const grade: Grade = { ...LOOK_GRADE, arms: arms === G.camera ? null : arms as PerspectiveCamera };
   const host = G.renderer;
-  const unready = PIPELINES.unready;
+  const unready = aside.PIPELINES.unready;
   drawRust(G.scene, G.camera as PerspectiveCamera, G.time, size.x, size.y, host, grade);
-  return PIPELINES.unready - unready;
+  return aside.PIPELINES.unready - unready;
 }
 
 /**
@@ -288,7 +295,7 @@ export function drawLookOf(look: Look, meshes: Mesh[], area: Area, named: (mesh:
     const leftOut = drawnByEngine();
     if (leftOut > 0) {
       throw new Error(`lab: looks: ${leftOut} draws of the ${look} look left out, their pipelines compiling `
-        + `(${pipelinesLeftOut()}; await \`readyLook\` before picturing in it)`);
+        + `(${whatIsLeftOut()}; await \`readyLook\` before picturing in it)`);
     }
     image = readOpaque(area);
   } finally {
