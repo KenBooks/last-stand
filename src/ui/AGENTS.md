@@ -137,4 +137,16 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   lobby's compiles on the same slowed boot. Any read of WebGL's that waits on the GPU's process (`getParameter`, a
   context made, a link's status) waits behind every compile queued before it: ask it at the boot's start.
 - `screens/`: a screen a folder of its own (`<id>/`: its module, its markup, its styles), found by the folder (`screens.ts`): its module registers itself at its end (`screen({ init, frame? })`, `screenKit.ts`, which imports nothing, so no screen's import comes round to itself), `initScreens` calls each init where the trade's was, `frameScreens` each frame's; its `.html` files go in at `index.html`'s `<!-- screens -->` and its `_<id>.scss` at `styles/index.scss`'s `// screens`, in the folders' order (`vite.config.ts`; a screen's sheet `@use`s `theme` and the mixins as any other, the styles' folder on Sass's load path). Moved there: the merchant's, the talk's and the trade's.
+- `statusRow.ts`, `statusList.ts`: the hero's status effects over the health bar in a fight alone (`#buffs`; from
+  play: "should display current status effects on hero.. and their count, for example how many vines (why they
+  cannot move) etc ... in fights only ofc... above health bar"), under the bars on touch at the touch controls'
+  scale, 32 css px an icon there at least. Each effect is `data/statusEffects.ts`'s (its name, its words, its icon as
+  a stroked SVG path), what holds him first: vines with how many hold him (`Player.vines`), the Rootmother's cage
+  (asked through `entities/heroHolds.ts`: her code loads with her wave), stunned, seized, a broken guard, a crowd's
+  drag from 10% of his pace, a duel's chill and hold, then his ward (what it still takes), Unchained, a heal coming in
+  and the ale. A count at the icon's corner, its time left under it; its tooltip by hover and by a tap. Each effect's
+  element is made as it comes and its texts set only as they change (`statusesOf` pure, unit-tested in
+  `tools/lab/test/statusList.test.mjs`). It replaced the ward and ale row, whose timer stood under the health bar
+  and which showed in the village's practice too. `lab ui --states status,statusTouch,statusLobby` (three real
+  vines, their count and time read against the game's; its canary writes the count one short).
 - `villageMap.ts`: the Training Yard's name points into the yard's back half (`YARD_NAMED_AT`): at its middle it stood in one row with the Weapons Rack's, set beside its swords at the fence, and on a 1920x1080 screen the two were pushed apart, the rack's 83 px off its place and still on the yard's (`lab ui --states villageMap`). On a phone held sideways (844x390) the map's lower row was crowded, on main too (17 problems): now clear (`layNames`'s lowering, the names smaller).

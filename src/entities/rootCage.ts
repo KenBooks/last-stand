@@ -31,6 +31,7 @@ import { lowerProp, meshLook, raiseProp, setPropLife, type Prop } from '../world
 import { claimBeat, telegraphed, telegraphTime } from './bossKit';
 import { fx } from './enemyAI';
 import { GREAT_LENGTH, placePooled, putAway, type CagePool } from './models/rootCage';
+import { heroHolds } from './heroHolds';
 import type { Enemy } from './enemy';
 import type { Player } from './player';
 
@@ -117,6 +118,8 @@ function shut(e: Enemy, x: number, z: number): void {
 export function caged(p: Player): boolean {
   return !!CAGE && CAGE.shut && Math.hypot(p.pos.x - CAGE.x, p.pos.z - CAGE.z) < C.radius;
 }
+// (the HUD's status row asks it through a table of its own, entities/heroHolds.ts: this module loads with her wave)
+heroHolds.caged = caged;
 
 // --- what every game plays (enemyAI's fx) -------------------------------------------------------------------
 
