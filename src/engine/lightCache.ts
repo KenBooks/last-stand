@@ -14,13 +14,19 @@
 // out at every pixel: the point lights were 5.8 ms of a phone's 25 ms frame by the braziers at Very low (a
 // report from play, QJ5A-BD6Q). The campfire isn't: it dims by the hour on its own, and one strength reads all
 // that's no lamp.
-import { Mesh, PointLight, Vec3 } from './api/index.ts';
+//
+// The lamps are baked only while their place is shown: in a battleground the volume was the village's lamps and the
+// battleground's portals, its light hidden by the village's houses. Elsewhere the volume is kept as it stands, read
+// dark, so coming back bakes nothing. A battleground's own lights baked alone saved nothing: at three times wave 36
+// of the crypt at Very low on the lent 3060 (5.2 Mpx) its ten lights went from 0.39 to 0.79 ms of the frame to
+// 0.07 to 0.26, and reading the volume took 0.39 to 0.46.
+import { Mesh, PointLight, Vec3, type Node } from './api/index.ts';
 import { lampList, lampStill, LAMPS_MOST } from '../core/lamps';
 import { perfClock } from '../core/perfClock';
 import type { Core } from './core';
 import { TUNE } from './globals';
 import { shelterBox } from './lights';
-import { shownPointLights } from '../core/webgpu';
+import { shownPlace, shownPointLights } from '../core/webgpu';
 
 /** What a game says of a point light that never moves, for its light to be baked (`light.userData.still`): the
  *  side whose lamps it's read with ('inside': the shelter's, steady with them) or 'apart' (by its own strength,
@@ -51,8 +57,9 @@ const OFF = new URLSearchParams(location.search).get('lightCache') === '0';
 const at = new Vec3();
 
 export class LightCache {
-  /** what casts into the lamps' shadows (the game's own choice, as the lamps' maps have) */
+  /** what casts into the lamps' shadows (the game's own choice, as the lamps' maps have), and the place they light */
   private casters: Mesh[] = [];
+  private lampsPlace: Node | undefined;
   /** what the volume was baked of: the lamps' places, reaches and fullest lights */
   private key = '';
   /** the lamps in the volume */
@@ -66,9 +73,10 @@ export class LightCache {
 
   constructor(private core: Core) {}
 
-  /** The lamps' light asked for, hidden by `casters` as they stand. */
-  ask(casters: Mesh[]): void {
+  /** The lamps' light asked for, hidden by `casters` as they stand, lighting `place`. */
+  ask(casters: Mesh[], place: Node): void {
     this.casters = casters;
+    this.lampsPlace = place;
     this.key = '';
   }
 
@@ -114,7 +122,11 @@ export class LightCache {
   step(record: (mesh: Mesh) => void): boolean {
     const core = this.core;
     const lights: number[] = [], lamps: number[] = [];
-    if (!OFF && TUNE.lightCache > 0 && this.casters.length) {
+    // (the lamps where their place is shown alone: baked in a battleground, with the village's casters, they and its
+    // own lights filled a volume round both, read dark)
+    const place = shownPlace();
+    const lampsHere = place === this.lampsPlace;
+    if (!OFF && TUNE.lightCache > 0 && this.casters.length && lampsHere) {
       for (let lamp = 0; lamp < LAMPS_MOST; lamp++) {
         const still = lampStill(lamp), place = (1 + lamp * 2) * 4;
         if (!still || !(lampList[place + 3] > NEAR)) continue;
@@ -135,6 +147,8 @@ export class LightCache {
         still.side === 'inside' ? INSIDE_PLAIN : light.decay);
       own.push(light);
     }
+    // (another place than the lamps' (a battleground, a house's room): the volume kept as it is, read dark)
+    if (!lampsHere && this.lampsPlace) return false;
     const shadowed = TUNE.cacheShadows > 0;
     const key = `${shadowed}:${lights.join(',')}`;
     if (key === this.key) return false;

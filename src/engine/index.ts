@@ -98,7 +98,7 @@ export async function bootRust(container: HTMLElement): Promise<HTMLCanvasElemen
     if (samplesWanted !== null) bridge.levels.samplesAhead(samplesWanted);
     if (liteWanted !== null) bridge.levels.plainAhead(liteWanted);
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
-    AHEAD.bakeLamps = (casters, lamps) => bridge.bakeLamps(casters, lamps);
+    AHEAD.bakeLamps = (casters, lamps, place) => bridge.bakeLamps(casters, lamps, place);
     resize = (width, height) => engine.resize(width, height);
     RUST.boot.wasmMs = loaded - began;
     RUST.boot.deviceMs = performance.now() - loaded;

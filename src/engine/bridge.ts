@@ -134,10 +134,11 @@ export class Bridge {
     this.draws.recordNow(mesh);
   }
 
-  /** The first `lamps` lamps' shadows asked for, of `casters` (`lampShadows.ts`): drawn a lamp a frame. */
-  bakeLamps(casters: Mesh[], lamps: number): void {
+  /** The first `lamps` lamps' shadows asked for, of `casters` (`lampShadows.ts`): drawn a lamp a frame. They light
+   *  `place`, the light cache's while it's shown. */
+  bakeLamps(casters: Mesh[], lamps: number, place: Node): void {
     this.lampShadows.ask(casters, lamps);
-    this.lightCache.ask(casters);
+    this.lightCache.ask(casters, place);
   }
   /** A harness's: the lamps in the engine's light cache and its last bake (`lightCache.ts`). */
   lightCacheNow(): ReturnType<LightCache['now']> { return this.lightCache.now(); }

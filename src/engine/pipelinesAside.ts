@@ -20,7 +20,7 @@ export const AHEAD = {
   prepare: null as ((objects: readonly Node[]) => void) | null,
   /** the first `lamps` lamps' shadows drawn of `casters`, which stand still (world/lampAtlas.ts asks, as it asks
    *  three for its atlas; `lampShadows.ts` draws them) */
-  bakeLamps: null as ((casters: Mesh[], lamps: number) => void) | null,
+  bakeLamps: null as ((casters: Mesh[], lamps: number, place: Node) => void) | null,
   /** how many times the props have changed (world/destructible.ts `state.rev`, told here: the engine can't import
    *  the world's props, a cycle through the overlays): a place's own lights' shadows are drawn again then */
   propsRev: 0,

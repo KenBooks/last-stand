@@ -25,5 +25,5 @@ export function bakeLampShadows(_renderer: unknown, place: Node, lamps: readonly
   place.updateMatrixWorld(true);
   const casters: Mesh[] = [];
   place.traverse((object) => { if (casts(object as Mesh)) casters.push(object as Mesh); });
-  AHEAD.bakeLamps?.(casters, lamps.length);
+  AHEAD.bakeLamps?.(casters, lamps.length, place);
 }
