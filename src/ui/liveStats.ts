@@ -1,7 +1,7 @@
 // The attributes as they are this moment, with what the hero's skills do to them laid over his gear's figures
-// (ui/attributes.ts shows them): a full Frenzy's regeneration, its haste, leech and frailty, Lifethread's heal
-// coming in, a channel's pace, a raised shield's block, the tavern's ale. Plain numbers from his state, so the lab's
-// unit tests hold them (tools/lab/test/liveStats.test.mjs).
+// (ui/attributes.ts shows them): a full Frenzy's regeneration, its haste, leech and frailty, the heals coming in
+// (Lifethread's, each healer's), a channel's pace, a raised shield's block, the tavern's ale. Plain numbers from his
+// state, so the lab's unit tests hold them (tools/lab/test/liveStats.test.mjs).
 import { FRENZY } from '../data/balance.ts';
 import { regenAt } from '../combat/frenzyRules.ts';
 import type { DerivedStats, SkillDef } from '../types';
@@ -14,6 +14,14 @@ export interface StatMod {
   good: boolean;
 }
 
+/** A skill's heals coming in on the hero now (`LiveState.healsIn`). */
+export interface HealComing {
+  rate: number;
+  healers: number;
+  took: boolean;
+  def: SkillDef;
+}
+
 /** The hero's state the live figures are worked out from (`liveOf` in ui/attributes.ts reads it off his `Player`). */
 export interface LiveState {
   frenzy: number;
@@ -21,8 +29,9 @@ export interface LiveState {
   /** the skill that builds his Frenzy (the icon a Frenzy's change shows), and Unchained's */
   frenzyDef?: SkillDef;
   unchainedDef?: SkillDef;
-  /** a heal coming in a second now (Lifethread's, as it gives it), and its skill */
-  healIn?: { rate: number; def: SkillDef };
+  /** the heals coming in now, one a skill: what they give a second together (Lifethread's, as it gives it, his room
+   *  for it or not), from how many healers, whether he took any of it, and the skill */
+  healsIn?: HealComing[];
   /** the channel he holds (its pace and its block) and whether he holds a shield */
   channel?: SkillDef;
   shield: boolean;
@@ -38,7 +47,15 @@ export interface LiveStat {
 
 const times = (k: number): string => `×${Number(k.toFixed(2))}`;
 
-/** Health regeneration: a full Frenzy's share of it (Unchained's at its most), and a heal coming in on top. */
+/** What a skill's heals coming in say in its line: their rate, how many heal him, and whether he's too full to take
+ *  them (shown all the same, as his regeneration is). */
+function healWhat(heal: HealComing): string {
+  const from = heal.healers > 1 ? ` from ${heal.healers} healers` : '';
+  const full = heal.took ? '' : ' (Health full)';
+  return `${heal.def.name}: +${heal.rate.toFixed(1)} / s healed${from}${full}`;
+}
+
+/** Health regeneration: a full Frenzy's share of it (Unchained's at its most), and the heals coming in on top. */
 function regen(base: number, live: LiveState, mods: StatMod[]): number {
   let value = base;
   const k = regenAt(live.frenzy, live.unchained);
@@ -48,11 +65,9 @@ function regen(base: number, live: LiveState, mods: StatMod[]): number {
     mods.push({ def, what: `${why}: Health regeneration ${times(k)}`, good: true });
     value *= k;
   }
-  if (live.healIn) {
-    const rate = live.healIn.rate;
-    const what = `${live.healIn.def.name}: +${rate.toFixed(1)} / s healed now`;
-    mods.push({ def: live.healIn.def, what, good: true });
-    value += rate;
+  for (const heal of live.healsIn ?? []) {
+    mods.push({ def: heal.def, what: healWhat(heal), good: true });
+    value += heal.rate;
   }
   return value;
 }

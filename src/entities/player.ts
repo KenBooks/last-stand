@@ -66,6 +66,9 @@ export interface KnownSkill { def: SkillDef; impl: SkillImpl }
 
 /** Damage absorption shield (see the Iron Bellow skill). */
 export interface Ward { amount: number; t: number; onHit?(absorbed: number): void; onEnd?(): void }
+/** A heal coming in on a hero from one healer (`Player.healsIn`): what it gives a second, whether he took it (false at
+ *  his most Health, all of it passed on or lost), the game time it last gave, and its skill. */
+export interface HealIn { rate: number; took: boolean; at: number; def: SkillDef }
 
 /** Absolute difference between two headings. */
 /** after an attack or cast, the body stays on its aim this long (s) before turning to face the way it goes */
@@ -364,9 +367,10 @@ export class Player {
    *  decay's time owed since its wait (s, game time); and until when Unchained runs (game time) */
   frenzy = 0;
   frenzyAt = -Infinity;
-  /** a heal coming in on him, his own game's (Lifethread's, `flowHeal`): what it gave a second as it last gave it,
-   *  when, and the skill (the attributes' live Health regeneration, ui/attributes.ts) */
-  healIn: { rate: number; at: number; def: SkillDef } | null = null;
+  /** the heals coming in on him, his own game's, one a healer (Lifethread's, `flowHeal`): what each gives a second as
+   *  it last gave (its ramp and chain in it, given whether he has room for it or not), whether he took any, when, and
+   *  the skill (the attributes' live Health regeneration, ui/attributes.ts) */
+  healsIn = new Map<Player, HealIn>();
   frenzyDecay = 0;
   unchainedUntil = -1;
 
