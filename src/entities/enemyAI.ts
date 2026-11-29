@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { G } from '../state';
 import { DAMAGE_COLORS, FOE_SPACE, FRIENDLY_FIRE, partyScale, STRIKE_MOVING } from '../data/balance';
+import { foeFire, foesFire } from '../combat/foeFire';
 import { simulates } from '../net/role';
 import { hurtPlayer, DAMAGE_TYPES, type Attacker } from '../combat/damage';
 import { spawnProjectile, type Projectile } from '../combat/projectiles';
@@ -120,6 +121,8 @@ function canShoot(e: Enemy): boolean {
 /** Whether another foe stands across the line of fire from `e` to its target (`FRIENDLY_FIRE.clear` past both
  *  bodies): a shot there would strike it. */
 function foeInLine(e: Enemy): boolean {
+  // (foes' fire off in the room: a shot passes them by)
+  if (!foesFire()) return false;
   const p = e.target!.pos, r = (e.def.projectile?.radius ?? 0.3) + FRIENDLY_FIRE.clear;
   const dx = p.x - e.pos.x, dz = p.z - e.pos.z, len = Math.hypot(dx, dz);
   if (len < 1e-3) return false;
@@ -141,8 +144,9 @@ const isFoe = (target: Enemy | Player): target is Enemy => !('cls' in target);
  * shows it as the host's reports have it), never on a dummy, a duel's stand-in or one rising or under the floor.
  */
 export function strayHit(foe: Enemy, damage: number, type: DamageType, from: THREE.Vector3): void {
-  if (!simulates() || !foe.alive || foe.spawning || foe.buried || foe.def.dummy || foe.standIn) return;
-  foe.takeDamage(damage * FRIENDLY_FIRE.share, { type, from });
+  if (!foesFire() || !simulates()) return;
+  if (!foe.alive || foe.spawning || foe.buried || foe.def.dummy || foe.standIn) return;
+  foe.takeDamage(damage * foeFire.share, { type, from });
 }
 
 /** A foe's bolt striking what it met: a hero (his own game hurts him) or another foe. */

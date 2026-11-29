@@ -33,6 +33,7 @@ import {
   type AskRefusal, type DuelPart, type DuelSetup,
 } from '../game/duel';
 import { fireShare, heroFire, setHeroFireNet } from '../game/friendlyFire';
+import { foeFire, foeFireShare } from '../combat/foeFire';
 
 import { setChatNet, chatNote, clearChat } from './chat';
 import { hearerOf } from './messages';
@@ -61,6 +62,8 @@ export interface RoomPlan {
   server?: boolean;
   /** the share of a partner's hit a hero takes in its runs (`HERO_FIRE`, game/friendlyFire.ts; 0: none) */
   heroFire?: number;
+  /** the share of a foe's hit another foe takes in its runs (`FRIENDLY_FIRE`, combat/foeFire.ts; 0: none) */
+  foeFire?: number;
 }
 /** the most a room's name may be (characters, as the relay keeps it) */
 export const ROOM_NAME_MAX = 32;
@@ -322,6 +325,7 @@ export async function hostRoom(tag: string, plan: RoomPlan = { kind: 'private', 
   session.max = Math.max(2, Math.min(COOP.maxPlayers, Math.round(plan.max)));
   session.friends = plan.friends !== false;
   heroFire.share = fireShare(plan.heroFire);
+  foeFire.share = foeFireShare(plan.foeFire);
   cardSent = '';
   role.current = 'host';
   G.player.slot = 0;
@@ -441,6 +445,8 @@ export function leaveRoom(): void {
   clearPings();
   // (back in the colour picked, or the hero's own)
   wearRoomColour(null);
+  // (foes' fire as a solo game has it)
+  foeFire.share = foeFireShare(undefined);
   stopSync();
   actions = [];
   G.player.slot = 0;
@@ -574,6 +580,7 @@ function onHello(from: string, m: Record<string, unknown>): void {
       t: 'welcome', slot, col: colour, biome: G.arena.biome, wave: session.wave, training: session.training,
       inRun: G.mode === 'run', tz: ownOffset(), rm: roomIndex(),
       kind: session.kind, name: session.roomName, max: session.max, fr: session.friends, ff: heroFire.share,
+      fff: foeFire.share,
     };
     send('ctl', welcome, from);
     send('ctl', { t: 'gall', list: groundDrops() }, from);
@@ -652,6 +659,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       session.friends = m.fr === true;
       // (the room's friendly fire, as its host set it: game/friendlyFire.ts)
       heroFire.share = fireShare(m.ff);
+      foeFire.share = foeFireShare(m.fff);
       if (G.mode === 'menu' && BIOME_IDS.includes(session.biome)) G.arena.setBiome(session.biome);
       // (the village lit by the host's clock: the party stands in the same light)
       if (typeof m.tz === 'number') setHostOffset(m.tz);
@@ -1167,7 +1175,10 @@ export function sendStart(biome: BiomeId, wave: number, seed: number, training =
   // (its fight the server's, if wanted and there: told the party and the run first, and each guest which peer it is;
   // the guests' readying is then the server's to wait for)
   const fs = serverFightNow() ? fightServer.id : '';
-  if (fs) send('ctl', { t: 'fight', biome, wave, seed, training, party: fightParty() } satisfies FightStart, fs);
+  if (fs) {
+    const start: FightStart = { t: 'fight', biome, wave, seed, training, party: fightParty(), ff: foeFire.share };
+    send('ctl', start, fs);
+  }
   for (const peer of session.peers.values()) {
     if (peer.inRun) continue;
     send('ctl', { t: 'start', biome, wave, seed, training, ...(fs ? { fs } : {}) }, peer.id);

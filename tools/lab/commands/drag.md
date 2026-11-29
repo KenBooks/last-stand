@@ -16,10 +16,11 @@ there is more foes in the way and if they are bigger". Its measure is `page/crow
 | `blob` | 30 husks, then 14 and a colossus, closing on him 6 s: the worst overlap of two bodies, as a share of their room | a pair overlaps past 0.08 of it (`FOE_SPACE`) |
 | `around` | a voidling behind a brute in his way | it reaches him later than 2.5 s (`roundFoes`) |
 | `bodies` | each foe's room (`EnemyDef.radius`) against its silhouette from above, as one circle of its area (its triangles from 10 to 95% of its height rasterized on a 2 cm grid, `silhouette.ts`) | a foe's room is under 0.85 or over 1.2 of its body |
+| `stray` | a Rift Witch's bolt at him through a husk in its way, and a brute's slam on a husk, with foes' fire whole, then off (the room's share, `combat/foeFire.ts`) | whole: the bolt passes the husk unhurt or reaches him, or the slam leaves it unhurt; off: a husk hurt at all, or the bolt never reaching him |
 | `cost` | 60 foes: their update a frame (`Enemy.prototype.update`) and the pushing apart (`separateEnemies`), by the browser's clock | the pushing apart takes past 0.5 ms (the update is read against main with `--ab`) |
 
-`--canary` plants a fault in each of four: the drag off (`CROWD_DRAG.per` 0, walk and spin), two husks placed on
-each other (blob) and a husk's room twice its body (bodies). Each line says it was caught, or fails.
+`--canary` plants a fault in each of five: the drag off (`CROWD_DRAG.per` 0, walk and spin), two husks placed on
+each other (blob), a husk's room twice its body (bodies) and foes' fire left whole where the room says off (stray). Each line says it was caught, or fails.
 
 It reads the game's tuning through optional casts, so `--ab` runs on main, where every crowd leaves him his whole way
 and the bodies' rooms read 1.1 to 1.9 of them.

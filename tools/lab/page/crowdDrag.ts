@@ -9,8 +9,10 @@
 // - blob: a ring of husks closing on a hero who stands, and husks round a boss: how far any two bodies overlap;
 // - around: a voidling behind a brute in the hero's line: how soon it comes round to him;
 // - bodies: every foe's drawn body against the room it keeps (its radius);
+// - stray: a foe's bolt and slam meeting other foes, at the room's whole share of foes' fire and off (strayFire.ts);
 // - cost: what the foes' moving and pushing apart cost a frame with 60 of them about.
-// `--canary` plants a fault for each check (the drag off, two bodies on top of each other, a radius off its body).
+// `--canary` plants a fault for each check (the drag off, two bodies on top of each other, a radius off its body,
+// foes' fire left on where the room says off).
 import * as THREE from 'three';
 import type { Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
@@ -24,10 +26,11 @@ import { Enemy as EnemyClass } from '../../../src/entities/enemy';
 import { placeVertices } from './geometry';
 import { timeCalls } from './timing';
 import { coveredArea, roundOf, type FlatTriangles } from './silhouette';
+import { strayFire } from './strayFire';
 
 /** The scenarios, in the order they run. */
 export const DRAG_SCENARIOS = ['open', 'walk', 'spin', 'bulk', 'energy', 'knock', 'follow', 'blob', 'around',
-  'bodies', 'cost'] as const;
+  'bodies', 'stray', 'cost'] as const;
 export type DragScenario = (typeof DRAG_SCENARIOS)[number];
 
 export interface DragOptions {
@@ -426,11 +429,12 @@ const RUNS: Record<DragScenario, (lab: Lab, canary: boolean) => Promise<Found>> 
   blob: (lab, canary) => blob(lab, canary),
   around: (lab) => around(lab),
   bodies: (lab, canary) => bodies(lab, canary),
+  stray: (lab, canary) => strayFire(lab, () => setUp(lab), canary),
   cost: (lab) => cost(lab),
 };
 
 /** the scenarios whose problem a canary must raise */
-const CANARIED: DragScenario[] = ['walk', 'spin', 'blob', 'bodies'];
+const CANARIED: DragScenario[] = ['walk', 'spin', 'blob', 'bodies', 'stray'];
 
 /** Runs the scenarios asked for, each set up afresh. */
 export async function crowdDrag(lab: Lab, options: DragOptions): Promise<Report> {

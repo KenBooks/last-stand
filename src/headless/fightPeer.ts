@@ -11,6 +11,7 @@ import { role, readying } from '../net/role';
 import { PROTOCOL } from '../net/protocol';
 import { initSync, hostSync, sendWorld, onGuestHits, onGuestControl, foesAsked, type HitReport } from '../net/sync';
 import { clearEnemies } from '../entities/enemy';
+import { foeFire, foeFireShare } from '../combat/foeFire';
 import { clearProjectiles } from '../combat/projectiles';
 import { clearEffects } from '../fx/effects';
 import { endRun } from '../game/run';
@@ -102,6 +103,7 @@ function start(m: FightStart, from: string): void {
   if (host && from !== host) return;
   if (!BIOME_IDS.includes(m.biome) || !Number.isInteger(m.wave) || !Array.isArray(m.party)) return;
   host = from;
+  foeFire.share = foeFireShare(m.ff);
   clearProjectiles();
   clearEffects();
   clearEnemies();

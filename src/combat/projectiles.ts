@@ -1,6 +1,7 @@
 // Generic projectile system used by player skills and enemies.
 import * as THREE from 'three';
 import { G } from '../state';
+import { foesFire } from './foeFire';
 import { particles, col, burst } from '../fx/particles';
 import { flash, flashFree, release, type LightSlot } from '../fx/lights';
 import type { Enemy } from '../entities/enemy';
@@ -285,6 +286,7 @@ export class Projectile {
 
   /** The foe other than its shooter this frame's step from (`px`, `pz`) met, under its top (a hostile shot's). */
   private foeMet(px: number, pz: number): Enemy | null {
+    if (!foesFire()) return null;
     for (const e of G.enemies) {
       if (e === this.shooter || !e.alive || e.spawning || e.tossed || e.buried || e.standIn || this.pos.y > e.height) continue;
       if (this.distanceSq(e.pos.x, e.pos.z, px, pz) < (e.radius + this.radius) ** 2) return e;

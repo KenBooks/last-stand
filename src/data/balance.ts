@@ -93,8 +93,10 @@ export const FOE_SPACE = { passes: 3, look: 3, gives: 0.7, margin: 0.1 };
  *  bosses"): a foe's bolt that meets another foe on its way strikes it, and a slam strikes every other foe in its
  *  ring, for `share` of what it would deal a hero; dealt where the fight is simulated. A shooter fires only with its
  *  line to the hero clear of other foes by `clear` m past both bodies (and of props, as ever), and with no clear line
- *  steps aside to find one: strafing `reposition` s one way before it tries the other. */
-export const FRIENDLY_FIRE = { share: 1, clear: 0.1, reposition: 1.2 };
+ *  steps aside to find one: strafing `reposition` s one way before it tries the other. A co-op room's host may set
+ *  another share before opening it (`least` to `most`, in `step`s; from the owner: "add enemy friendly fire slider
+ *  too... will default to 100%"; combat/foeFire.ts): at none, foes' fire passes each other by. */
+export const FRIENDLY_FIRE = { share: 1, least: 0, most: 1, step: 0.05, clear: 0.1, reposition: 1.2 };
 
 /** Heroes' fire in a co-op run (game/friendlyFire.ts; from the owner: "lets add friendly fire for players too... on
  *  by default", "a slider.... default to 50%... min 0 (no damage), max 100%"): a hero's skill that meets a partner

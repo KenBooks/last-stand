@@ -31,10 +31,12 @@ let net: HeroFireNet | null = null;
 export function setHeroFireNet(n: HeroFireNet | null): void { net = n; }
 
 /** Whether this game's run is one where partners strike each other: a co-op run's waves, not a duel or the training
- *  grounds, with friendly fire on. */
+ *  grounds, with friendly fire on, on a game with a hero of its own in the party (the fight's server has none, and
+ *  stood its party's copies as stand-ins: `src/headless`). */
 const fireOn = (): boolean => {
   const run = G.run;
-  return role.current !== 'solo' && G.mode === 'run' && !!run && !run.duel && !run.training && heroFire.share > 0;
+  if (role.current === 'solo' || G.mode !== 'run' || !run || run.duel || run.training) return false;
+  return heroFire.share > 0 && G.players.includes(G.player);
 };
 
 /** Whether partner `p` is in the run with the local hero, to be struck. */
