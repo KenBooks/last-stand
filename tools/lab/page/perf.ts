@@ -50,6 +50,8 @@ import { bodyCensus, censusLines } from './bodyRecords';
 type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
 
 export interface PerfOptions {
+  /** partners walking round the hero (`perfPartners.ts`), a party's others: 0 to 3 */
+  partners?: number;
   biome: BiomeId;
   view: renderer.ViewMode;
   /** the way the hero faces and casts, degrees (0 is +z) */
@@ -186,7 +188,12 @@ interface Phase {
   name: string;
   frames: Timed[];
   gpu: GpuFrame[];
+  /** with `--partners`: their copies' update, a frame's mean (ms), each copy's and all of theirs */
+  partners?: { each: number; all: number; own: number };
 }
+
+/** the partners walking round the hero while a phase is timed (`--partners`), none solo */
+let party: import('./perfPartners').Partners | null = null;
 
 /** A value's median, 90th percentile and most over frames. */
 interface Spread {
@@ -281,10 +288,12 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
 /** `count` frames timed as a phase, each frame's input from `input`. */
 async function timePhase(lab: Lab, name: string, count: number, input: (f: number) => Frame): Promise<Phase> {
   const phase: Phase = { name, frames: [], gpu: [] };
+  party?.reset();
   for (let f = 0; f < count; f++) {
     phase.frames.push(await timedFrame(lab, () => input(f)));
     phase.gpu.push(...perfHud.takeGpuFrames());
   }
+  if (party) phase.partners = party.spent();
   return phase;
 }
 
@@ -332,6 +341,11 @@ function browserLine(phase: Phase, gpuWhole: number[]): string {
 
 /** A phase as lines: its frame, the page's work and the GPU's, what it drew, the GPU by pass and the update by
  *  stage. */
+/** What the partners' copies took of the update, a frame's mean. */
+function partnersLine(spent: { each: number; all: number; own: number }): string {
+  return `  the partners' copies' update: ${ms(spent.all)} a frame, ${ms(spent.each)} each; the hero's own ${ms(spent.own)}`;
+}
+
 function phaseLines(phase: Phase, device?: Device): string[] {
   const of = (pick: (frame: Timed) => number) => spreadOf(phase.frames.map(pick));
   const most = (pick: (frame: Timed) => number) => Math.max(...phase.frames.map(pick));
@@ -345,6 +359,7 @@ function phaseLines(phase: Phase, device?: Device): string[] {
       + ` the render ${ms(of((frame) => frame.render).median)}; ${gpuWords}`,
     ...(gpu.whole.length ? [browserLine(phase, gpu.whole)] : []),
     ...(device ? [deviceLine(device, gpu.whole)] : []),
+    ...(phase.partners ? [partnersLine(phase.partners)] : []),
     `  draws ${Math.round(of((frame) => frame.draws).median)} (most ${most((frame) => frame.draws)}), programs `
       + `switched ${Math.round(of((frame) => frame.switches).median)} (most ${most((frame) => frame.switches)}), `
       + `materials switched ${Math.round(of((frame) => frame.materials).median)}, `
@@ -934,6 +949,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   const crowdBack = crowd > 1 ? (await import('./crowdTimes')).moreMayStand(crowd) : () => {};
   if (!options.lobby && !options.village && options.wave) come = await waveCome(lab, options.wave, crowd);
   else if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
+  party = options.partners ? (await import('./perfPartners')).addPartners(options.partners) : null;
   const times = options.particles ?? 1;
   const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
   const budget = options.budget;
@@ -954,6 +970,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     lines.push(`${where}, ${options.lobby ? 'the lobby' : `the ${options.view} view`}, ${cpu}`);
     if (times > 1) lines.push(`every particle spawned ${times} times (perf --particles)`);
     if (crowd > 1) lines.push(`the wave's foes ${crowd} times as many, as many more let stand (perf --crowd)`);
+    if (party) lines.push(`${options.partners} partners walking round the hero (perf --partners)`);
     if (budget !== undefined) lines.push(`the particles' fill held to ${budget} times the scene's (perf --budget)`);
     if (come) lines.push(waveLine(come), ...censusLines(await bodyCensus(lab)));
     const spun: { phases: Phase[]; lines: string[]; problems?: string[] } | null = options.village && options.spin
@@ -998,6 +1015,8 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     unmultiplied();
     unbudgeted();
     crowdBack();
+    party?.remove();
+    party = null;
   }
   const late = programsCompiledInGame() - compiled - partsAsked;
   if (late > 0) problems.push(`${late} shaders compiled as it was timed: ${lateCompiles.slice(lateBefore).join('; ')}`);

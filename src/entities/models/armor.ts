@@ -25,6 +25,10 @@ const below = (n: number): number => lod(n, n);
  *  (a quality's `drapeRounds`: the drape was a third of the hero's update, from play an S25 Edge's frame) */
 let drapeRounds = 4;
 export function setDrapeRounds(rounds: number): void { drapeRounds = rounds; }
+/** whether the hero being posed is seen from afar (`models/farDetail.ts`): his cloth draped in `DRAPE.far` passes,
+ *  a party's partners' copies among them, each draped in full on every player's game (#975) */
+let drapeAfar = false;
+export function setDrapeAfar(far: boolean): void { drapeAfar = far; }
 
 /** A skirt at rest (#590): while the body under it has hardly moved since its cloth was last laid, it's laid again
  *  only every `every` s, not every frame. A standing hero's cloth moves by his idle sway alone, under a millimetre a
@@ -718,7 +722,7 @@ export class Skirt {
     }
     const { down, round } = this.lens;
     calls.drape_cloth(P, down, round, this.limbsFor(hands, legs), hands.length, C, this.o.layer ?? 0, !!this.o.slit,
-      this.tucked, this.ang, Math.min(DRAPE.passes, drapeRounds));
+      this.tucked, this.ang, Math.min(drapeAfar ? DRAPE.far : DRAPE.passes, drapeRounds));
   }
 }
 
@@ -751,7 +755,7 @@ export function vertexNormals(geo: Geometry): void {
 const _sp = new Vec3(), _sq = new Vec3(), _sab = new Vec3(), _sn = new Vec3();
 /** the drape's passes a frame (and one more ending off the limbs): each puts the cloth out of the limbs and holds its
  *  lengths, the last the lines between points too; most of a hero's update a frame (four, the mage's 0.94 ms) */
-const DRAPE = tunable('drape', { passes: 3 });
+const DRAPE = tunable('drape', { passes: 3, far: 1 });
 /** the share of its length a skirt's cloth on the floor lies out over, bunched (`Skirt.keepAbove`) */
 const LIES_OUT = 0.35;
 /** how long a sat hero's skirt takes to ease to where it's draped (s): `Skirt.ease` */

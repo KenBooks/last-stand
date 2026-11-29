@@ -13,6 +13,9 @@ import type { TextStyle } from './overlay/paint';
 import { minimapDraws } from './hud';
 import { shownOnPage } from './kit/shownOnPage';
 import { holdLayout } from '../engine/ui';
+import { uiScales } from './scale';
+import { G } from '../state';
+import { tunable } from '../core/tuning';
 
 const INK = '#e6dcc8';
 const INK_DIM = '#9a8f7c';
@@ -23,6 +26,8 @@ const FRAME = '#a07c46';
 const BEZEL = '#6e6a62';
 const WELL = 'rgba(10,10,12,.55)';
 const RIM_SHADE = 20;
+/** the picture painted at the canvas's own pixels (`own` 1) or the disk's (0, to compare) */
+const MINIMAP_ART = tunable('minimapArt', { own: 1 });
 /** the screens' heights (css px) the page's rules change it at: a short one's, and a shorter one's */
 const SHORT_PX = 520;
 const SHORTER_PX = 340;
@@ -96,11 +101,12 @@ let page: {
 export const minimapColumnPanels = (): { root: Panel; below: Panel } | null =>
   column ? { root: column.root, below: column.below } : null;
 
-/** The minimap's painted picture: the shade inside its rim, then the canvas over it, `w` px across. */
-function paintMap(canvas: HTMLCanvasElement, w: number) {
+/** The minimap's painted picture: the shade inside its rim (`rim` px deep), then the canvas over it, `w` px
+ *  across. */
+function paintMap(canvas: HTMLCanvasElement, w: number, rim: number) {
   return (c: CanvasRenderingContext2D): void => {
     const r = w / 2;
-    const shade = c.createRadialGradient(r, r, Math.max(0, r - RIM_SHADE), r, r, r);
+    const shade = c.createRadialGradient(r, r, Math.max(0, r - rim), r, r, r);
     shade.addColorStop(0, 'rgba(0,0,0,0)');
     shade.addColorStop(1, 'rgba(0,0,0,1)');
     c.fillStyle = shade;
@@ -206,7 +212,13 @@ function follow(): void {
   const inner = holdLayout(() => c.map.rect());
   if (inner && shows(page.canvas)) {
     const w = fit.disk - 2 * fit.bezel;
-    c.map.picture(`minimap ${minimapDraws()} ${w}`, w * z, w * z, paintMap(page.canvas, w * z));
+    // (painted at the canvas's own pixels in the atlas and stretched over the disk, never more: at the disk's own,
+    // some 360 at a ratio of 2, the 200 px canvas was painted larger and sent to the GPU from the CPU 30 times a
+    // second, 8% of the page's work at wave 36 with the CPU 4 times slower, #975)
+    const own = page.canvas.width / (G.renderer.getPixelRatio() * uiScales.hud);
+    const side = MINIMAP_ART.own > 0 ? Math.min(w * z, own) : w * z;
+    const rim = RIM_SHADE * side / (w * z);
+    c.map.picture(`minimap ${minimapDraws()} ${side}`, side, side, paintMap(page.canvas, side, rim));
   }
   c.ring.show(shows(page.canvas));
   // (on touch a finger held on it pings there, ui/ping.ts: it takes the pointer then, never the world's)

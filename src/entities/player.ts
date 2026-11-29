@@ -39,6 +39,7 @@ import { angleDamp, damp, hitFlash, rand, smooth } from '../util';
 import { applyShadowDetail, qualityLevel } from '../core/quality';
 import { QUALITY } from '../data/quality';
 import { farDetail, type FarDetail } from './models/farDetail';
+import { setDrapeAfar } from './models/armor';
 import { countDown, countHealed, countTaken } from '../game/stats';
 import { ownColour } from '../net/heroColour';
 import type { HeroColourId } from '../data/heroColours';
@@ -1500,6 +1501,7 @@ export class Player {
   private animateBody(dt: number, t: number, speed: number): void {
     // (fewer triangles of him from afar: from above, across the hall)
     this.farDetail.update(G.camera.position.distanceTo(this.obj.position));
+    setDrapeAfar(this.farDetail.far);
 
     // (held in a duel: frosted over while frozen, stars round his head while dazed, as a foe is)
     const frozen = this.held && this.heldFrozen;

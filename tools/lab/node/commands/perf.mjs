@@ -84,6 +84,12 @@ export default {
       help: 'every particle the game spawns spawned n times, each copy a little apart in its place, speed and '
         + 'size: the fight as dense as a game n times as rich in particles (100: the owner\'s target)',
     },
+    partners: {
+      kind: 'number',
+      usage: 'k',
+      help: 'k partners (1 to 3, the other classes) walking round the hero, posed and drawn as a co-op game '
+        + 'holds a party\'s others: the report\'s party of four',
+    },
     crowd: {
       kind: 'number',
       usage: 'k',
@@ -125,6 +131,9 @@ export default {
     if (options.particles !== undefined && !(options.particles >= 1)) throw labError('perf --particles: 1 or more');
     if (options.budget !== undefined && !(options.budget >= 0)) throw labError('perf --budget: 0 or more');
     if (options.crowd !== undefined && !(options.crowd >= 1)) throw labError('perf --crowd: 1 or more');
+    if (options.partners !== undefined && !(options.partners >= 1 && options.partners <= 3)) {
+      throw labError('perf --partners: 1 to 3');
+    }
     if (options.crowd !== undefined && options.wave === undefined) throw labError('perf --crowd: with --wave');
     if (options.quality !== undefined) qualityOf(options.quality);
     if (options.device) playAsDevice(options);
@@ -159,6 +168,7 @@ export default {
       particles: options.particles === undefined ? 1 : Math.round(options.particles),
       budget: options.budget,
       crowd: options.crowd === undefined ? 1 : Math.round(options.crowd),
+      partners: options.partners === undefined ? 0 : Math.round(options.partners),
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
       canary: Boolean(options.canary),
