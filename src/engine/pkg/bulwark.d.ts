@@ -115,6 +115,11 @@ export class Engine {
      */
     crowd_inputs(): number;
     /**
+     * Whether a body's walk cycle may set off now: none while its legs walk, or with no legs (`crowd_set_off` would
+     * give its phase back as it is).
+     */
+    crowd_may_set_off(body: number): boolean;
+    /**
      * Where each body's outputs are, as its last pose wrote them. Adding a body may move it.
      */
     crowd_outputs(): number;
@@ -582,6 +587,7 @@ export interface InitOutput {
     readonly engine_crowd_drop: (a: number, b: number) => void;
     readonly engine_crowd_flags: (a: number) => number;
     readonly engine_crowd_inputs: (a: number) => number;
+    readonly engine_crowd_may_set_off: (a: number, b: number) => number;
     readonly engine_crowd_outputs: (a: number) => number;
     readonly engine_crowd_program: (a: number, b: number, c: number, d: number) => void;
     readonly engine_crowd_set_off: (a: number, b: number, c: number, d: number, e: number) => number;
@@ -693,12 +699,12 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_2123: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2148: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_995: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_995_142: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_995_143: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_997: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_2125: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2150: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_997: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_997_143: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_997_144: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_999: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

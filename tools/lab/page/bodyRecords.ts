@@ -7,6 +7,7 @@ import { Material, Mesh, Node } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
+import * as kitModule from '../../../src/engine/looks/kit';
 
 /** One kind of body's count: how many bodies, and the meshes and the materials they handed over between them. */
 interface KindCount {
@@ -26,6 +27,10 @@ export interface BodyCensus {
   objects: number;
   /** the materials the frame asked whether they changed, and described again, by look (`Materials.counted`) */
   looked: Map<string, number>;
+  /** with the kit look's count: what moved the kit's materials it described again, by what moved first */
+  kitMoved: Map<string, number>;
+  /** why each look's material was described again (`MaterialsLooked.why`) */
+  why: Map<string, number>;
   described: Map<string, number>;
 }
 
@@ -64,19 +69,36 @@ function materialsOf(mesh: Mesh): Material[] {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 }
 
-/** One frame drawn with the engine watching what it's handed, counted by body. */
+/** The switch of the materials' and the kit's counts (off in play: each counted ask cost the frame), none where an
+ *  A/B's other side counts always or not at all. */
+function countsSwitched(bridge: object): (on: boolean) => void {
+  const looked = (bridge as { materialsLooked?: { on?: boolean } }).materialsLooked;
+  const kitMoved = (kitModule as { KIT_MOVED?: { on?: boolean } }).KIT_MOVED;
+  return (on) => {
+    if (looked && 'on' in looked) looked.on = on;
+    if (kitMoved && 'on' in kitMoved) kitMoved.on = on;
+  };
+}
+
+/** One frame drawn with the engine watching what it's handed, counted by body: a frame after one drawn, as the
+ *  timed frames are (`perf` steps the wave in undrawn: read on the first frame drawn, every foe's material was
+ *  counted described again as first seen, 194 of the kit's 205). */
 export async function bodyCensus(lab: Lab): Promise<BodyCensus> {
   const bridge = RUST.bridge;
   if (!bridge) throw new Error('lab: no engine to count what it is handed');
   const watched = new Set<Node>();
   const drawing = lab.drawing;
-  bridge.watched = watched;
   lab.drawing = true;
+  const counts = countsSwitched(bridge);
+  counts(true);
   try {
+    await lab.step(1);
+    bridge.watched = watched;
     await lab.step(1);
   } finally {
     bridge.watched = null;
     lab.drawing = drawing;
+    counts(false);
   }
   const roots = bodyRoots();
   const kinds = new Map<string, KindCount>();
@@ -107,9 +129,12 @@ export async function bodyCensus(lab: Lab): Promise<BodyCensus> {
     .materialsLooked;
   const looked = counted?.looked ?? new Map<string, number>();
   const described = counted?.described ?? new Map<string, number>();
+  // (a commit before the kit look said what moved it has none)
+  const why = (counted as { why?: Map<string, number> } | undefined)?.why ?? new Map<string, number>();
+  const kitMoved = (kitModule as { KIT_MOVED?: { by: Map<string, number> } }).KIT_MOVED?.by ?? new Map();
   return {
     kinds, rest, records: stats.records, draws: stats.draws, objects: stats.objects,
-    looked: new Map(looked), described: new Map(described),
+    looked: new Map(looked), described: new Map(described), kitMoved: new Map(kitMoved), why: new Map(why),
   };
 }
 
@@ -120,6 +145,8 @@ export function censusLines(census: BodyCensus): string[] {
       + `${census.objects} objects walked; ${census.rest} meshes no body's`,
     `  its materials asked whether they changed: ${countWords(census.looked)}`,
     `  described again: ${countWords(census.described)}`,
+    ...(census.why.size ? [`  why: ${countWords(census.why)}`] : []),
+    ...(census.kitMoved.size ? [`  the kit's, by what moved first: ${countWords(census.kitMoved)}`] : []),
   ];
   const sorted = [...census.kinds].sort((a, b) => b[1].meshes - a[1].meshes);
   for (const [name, count] of sorted) {

@@ -70,7 +70,9 @@ export class CrowdBody {
 
   /** Its walk cycle setting off from standing, as its legs do it: the phase it starts at. */
   setOff(phase: number): number {
-    if (this.dropped) return phase;
+    // (asked first: walking, its phase is given back as it is, and the root's matrix made and copied over for it every
+    // frame of every foe was 1.4 ms of a frame with the CPU slowed 4 times at three times wave 36)
+    if (this.dropped || !this.crowd.engine.crowd_may_set_off(this.id)) return phase;
     const root = this.nodes[0];
     root.updateWorldMatrix(true, false);
     return this.crowd.engine.crowd_set_off(this.id, phase, new Float64Array(root.matrixWorld.elements));

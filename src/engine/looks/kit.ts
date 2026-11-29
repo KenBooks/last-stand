@@ -13,6 +13,24 @@ const NUMBERS = 32;
 /** where the look's numbers are, in floats (`m.c`, four to a vec4) */
 const AT = { shade: 16, aura: 20, hairTinted: 23, hair: 24, fur: 27, lag: 28, triplanar: 31, auraClock: 32, furTime: 33, shape: 36,
   loop: 40 };
+/** what each of `moved`'s numbers is, by where it starts: what a census says moved a material */
+const MOVED_BY: [number, string][] = [[0, 'version'], [2, 'glow strength'], [3, 'fur clock'], [4, 'fur lag'],
+  [7, 'aura'], [10, 'shade'], [14, 'hair']];
+/** What moved the kit materials described again on the last frame a census was asked of (`lab perf`'s), by what
+ *  moved first: the frame, and each count. */
+export const KIT_MOVED = { on: false, frame: -1, by: new Map<string, number>() };
+
+/** One more kit material moved on `frame` by its number `at` (`KIT_MOVED`). */
+function countMoved(frame: number, at: number): void {
+  if (!KIT_MOVED.on) return;
+  if (KIT_MOVED.frame !== frame) {
+    KIT_MOVED.frame = frame;
+    KIT_MOVED.by.clear();
+  }
+  const name = [...MOVED_BY].reverse().find(([start]) => at >= start)?.[1] ?? 'other';
+  KIT_MOVED.by.set(name, (KIT_MOVED.by.get(name) ?? 0) + 1);
+}
+
 /** the fur's sway on a material (entities/models/furSway.ts): its lag and its clock */
 interface Fur { lag: { value: Vec3 }; time: { value: number } }
 
@@ -176,7 +194,7 @@ function kitLook(kit: KitLooks, material: LitMaterial): RustLook {
     casts: true,
     shared: NUMBERS,
     numbersUsed: AT.loop + 4,
-    moved() {
+    moved(frame) {
       // (its opacity, flags and colours by its version alone: each moves it as it changes)
       now[0] = material.version;
       now[1] = 0;
@@ -187,11 +205,15 @@ function kitLook(kit: KitLooks, material: LitMaterial): RustLook {
       kit.aura.value.toArray(now, 7);
       kit.shade.value.toArray(now, 10);
       kit.hair.value.toArray(now, 14);
-      let moved = false;
+      let first = -1;
       for (let at = 0; at < now.length; at++) {
-        if (now[at] !== was[at]) { was[at] = now[at]; moved = true; }
+        if (now[at] !== was[at]) {
+          was[at] = now[at];
+          if (first < 0) first = at;
+        }
       }
-      return moved;
+      if (first >= 0) countMoved(frame, first);
+      return first >= 0;
     },
     numbers(out) {
       // (the dissolve, frost, char, flash, edge and shine are its thing's, not the material's: `ownNumbers.ts`)

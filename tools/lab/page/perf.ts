@@ -181,6 +181,8 @@ interface Timed {
   kept: number;
   pixels: number;
   foes: number;
+  /** the render's parts by the bridge's clock (ms): the scene placed, the records written, the engine's own */
+  renderParts: { place: number; walk: number; engine: number };
 }
 
 /** A phase's frames, and the GPU's frames that came back over it. */
@@ -237,6 +239,12 @@ function engineDrawn(): { draws: number; triangles: number } {
   return { draws: stats.draws + stats.shadowDraws, triangles: stats.triangles + stats.shadowTriangles };
 }
 
+/** The last render's parts by the bridge's clock (`Bridge.stats`: placed, walked, the engine's), none without it. */
+function renderPartsNow(): { place: number; walk: number; engine: number } {
+  const stats = RUST.bridge?.stats as { placeMs?: number; walkMs?: number; engineMs?: number } | undefined;
+  return { place: stats?.placeMs ?? 0, walk: stats?.walkMs ?? 0, engine: stats?.engineMs ?? 0 };
+}
+
 /** One frame run and timed by the browser's clock, waited out on the GPU, and what the perf overlay timed of it. */
 async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
   const now = window.__labClock.realNow;
@@ -282,6 +290,7 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
     kept,
     pixels,
     foes: G.enemies.filter((foe) => foe.alive).length,
+    renderParts: renderPartsNow(),
   };
 }
 
@@ -358,6 +367,9 @@ function phaseLines(phase: Phase, device?: Device): string[] {
     `  the page's work ${spreadWords(of((frame) => frame.cpu))}: the update ${ms(of((frame) => frame.update).median)},`
       + ` the render ${ms(of((frame) => frame.render).median)}; ${gpuWords}`,
     ...(gpu.whole.length ? [browserLine(phase, gpu.whole)] : []),
+    `  the render's parts (medians): the scene placed ${ms(of((frame) => frame.renderParts.place).median)}, `
+      + `its records written ${ms(of((frame) => frame.renderParts.walk).median)}, `
+      + `the engine's own ${ms(of((frame) => frame.renderParts.engine).median)}`,
     ...(device ? [deviceLine(device, gpu.whole)] : []),
     ...(phase.partners ? [partnersLine(phase.partners)] : []),
     `  draws ${Math.round(of((frame) => frame.draws).median)} (most ${most((frame) => frame.draws)}), programs `

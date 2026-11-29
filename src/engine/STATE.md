@@ -690,3 +690,40 @@ own state so nothing builds up:
 - [ ] the joints' world and skin matrices made in Rust, handed to the engine with no node written
 - [ ] arm IK, hands, glance, sit, cloth (`armIK.ts`, `hands.ts`, `glance.ts`, `sit.ts`, `armor.ts`, `hood.ts`)
 - [ ] the heroes: mage, ranger, warrior
+
+## 2026-11-28, night: the arms in Rust, and the party's frame by its parts (#973)
+
+The target is the 12 FPS report's laptop: a party of four at wave 36 of the Crypt, Very low, 25 FPS at the least (40
+ms). Its stand-in here: `lab perf voidLance --class mage --biome crypt --wave 36 --crowd 3 --partners 3 --quality
+verylow@1120320 --screen 1440x778@2 --throttle 4`. Played as the laptop (`--device laptop`, the CPU this PC's at its
+own speed) the same scene's GPU is 17.5 ms standing and 18.6 casting (54 to 57 fps), the page's work 11.7 and 14.2:
+the stand-in's slowed CPU is the harder target.
+
+- **The arm IK is Bulwark's** (`motion::arm`, a port of `solveArm` step for step; `entities/models/rustArms.ts`, on by
+  `armsRust.on`): the arm, its goal and the body packed into one array a call, its memory a wasm `ArmMemory` a
+  shoulder. `lab armik` solves every call both ways and compares every joint: the ranger over the shoulder 15,216
+  solves within 1e-12, the mage through the eyes within 4e-16, its canary caught. The player's stage 13.4 ms to 10.5
+  standing, 12.1 to 10.6 casting, at 4 times.
+- **A foe's set-off is asked first** (`crowd_may_set_off`): `setOff` made the root's world matrix and copied it into
+  the engine for every foe every frame, though walking legs give the phase back as it is. The foes' stage 6.9 ms to
+  5.1.
+- **The drape's boxes by comparisons** (Bulwark's cloth.rs): `f32::min` and `max` are libm calls in wasm (their NaN
+  rule), a fifth of the drape's own time in its loop over every point.
+- **The census counts only while a harness asks** (`MaterialsLooked.on`, `KIT_MOVED.on`, set by `bodyRecords.ts`):
+  read on the first drawn frame it said every foe's material was first seen; read on a steady second frame, of 147
+  materials asked a frame 67 are described again (32 plain unlit, 15 kit looks moved by their version, 19 looks with
+  no test of their own, the portals' among them).
+
+The stand-in now: standing the page's work 41.5 to 43.2 ms (46 to 51 before tonight), casting 48.0 to 48.9. The
+render's parts (`lab perf`'s line): the scene placed 6.9 to 8.8 ms, its records written 7.6 to 8.8, the engine's
+own 5.3 to 6.0. What's left, from a profile with the engine's names kept (`CARGO_PROFILE_RELEASE_STRIP=false`), each
+at 4 times a frame:
+- the foes' pose programs interpreted (`motion::program::run`) 2.5 ms, the leg IK under them 1: the scripts keep
+  `* 1` and constant terms so each line rounds as the script's did, which a fold must keep exact (signed zeros);
+- the materials asked (`materialStamp`) 3.6 ms, what changed sent again: no one cost in it;
+- the drape 4 ms over the four heroes, its geometry held to the script's;
+- the WebGPU binds (`setVertexBuffer`, `setIndexBuffer`, `setBindGroup`) 1.7 ms: one buffer a mesh, bound again for
+  each mesh drawn (a shared buffer for many meshes would bind once);
+- the foes' navigation fields (`getField`, a Dijkstra over the grid, one a frame) 1.1 ms;
+- the labels painted and copied into the atlas, under 1 ms on the page, 1.4 MB a frame to the GPU's process while
+  Void Lance strikes (105 KB standing).

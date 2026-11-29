@@ -55,17 +55,26 @@ const JOINED_NAME = 'looks joined';
 
 /** What a frame asked of the materials it drew, by look (a harness's: `lab perf`'s census). */
 export interface MaterialsLooked {
+  /** whether they're counted at all: a harness turns it on (in play every ask counted by name was a map's
+   *  update or three, and a string made for its why) */
+  on: boolean;
   /** the frame they were counted on */
   frame: number;
   /** asked whether they changed, and described again (their numbers or their fields read), by look or type */
   looked: Map<string, number>;
   described: Map<string, number>;
+  /** why each look's material was described again: first seen, its maps moved, no test of its own, or moved */
+  why: Map<string, number>;
 }
 
 export class Materials {
   private materials = new WeakMap<Material, MaterialEntry>();
   /** what the last frame asked of its materials (`MaterialsLooked`) */
-  readonly counted: MaterialsLooked = { frame: -1, looked: new Map(), described: new Map() };
+  /** every material ever asked for its id, for the census's why (one asked again with no entry kept) */
+  private everAsked = new WeakSet<Material>();
+  readonly counted: MaterialsLooked = {
+    on: false, frame: -1, looked: new Map(), described: new Map(), why: new Map(),
+  };
   /** the engine's materials by what they hold: two of the game's that look alike are one there, and their meshes
    *  one draw call (each foe's pieces have materials of their own) */
   private shared = new Map<string, number>();
@@ -201,6 +210,9 @@ export class Materials {
     let entry = this.materials.get(material);
     if (entry && entry.seen === frame) return entry.id;
     const look = lookOf(material) ?? kitLookOf(material);
+    const counting = this.counted.on;
+    const firstAsk = counting && !this.everAsked.has(material);
+    if (counting) this.everAsked.add(material);
     const name = look?.shader.name ?? material.type;
     this.count('looked', name, frame);
     // (not once a map of its own has changed, by its version or its picture's size: it's handed over again and its
@@ -214,6 +226,7 @@ export class Materials {
     }
     if (look) {
       this.count('described', name, frame);
+      if (counting) this.countWhy(material, name, entry, firstAsk, mapsKept, look, frame);
       const id = look.shared ? this.sharedLookId(material, look, entry) : this.lookId(material, look, entry);
       const now = this.materials.get(material);
       if (now) now.mapsAt = stamp;
@@ -264,13 +277,25 @@ export class Materials {
     return kept.id;
   }
 
-  /** One more material `how` on `frame` by its look `name` (`counted`). */
-  private count(how: 'looked' | 'described', name: string, frame: number): void {
+  /** Why a look's material was described again, counted (`MaterialsLooked.why`). */
+  private countWhy(
+    material: AnyMaterial, name: string, entry: MaterialEntry | undefined, firstAsk: boolean, mapsKept: boolean,
+    look: RustLook, frame: number,
+  ): void {
+    const why = !entry ? (firstAsk ? 'first seen' : 'kept no entry') : !entry.id ? 'no engine id'
+      : !mapsKept ? 'its maps' : !look.moved || !TUNE.still ? 'no test' : 'moved';
+    this.count('why', `${name} ${why}${firstAsk && material.name ? ` (${material.name})` : ''}`, frame);
+  }
+
+  /** One more material `how` on `frame` by its look `name` (`counted`), while a harness counts. */
+  private count(how: 'looked' | 'described' | 'why', name: string, frame: number): void {
     const counted = this.counted;
+    if (!counted.on) return;
     if (counted.frame !== frame) {
       counted.frame = frame;
       counted.looked.clear();
       counted.described.clear();
+      counted.why.clear();
     }
     const counts = counted[how];
     counts.set(name, (counts.get(name) ?? 0) + 1);
