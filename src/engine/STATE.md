@@ -727,3 +727,23 @@ at 4 times a frame:
 - the foes' navigation fields (`getField`, a Dijkstra over the grid, one a frame) 1.1 ms;
 - the labels painted and copied into the atlas, under 1 ms on the page, 1.4 MB a frame to the GPU's process while
   Void Lance strikes (105 KB standing).
+
+Later the same night (Bulwark 9a635d5, the game's b49d3dede), each exact, the poses, matrices and cloth points the
+same to the bit (each held by its native replay or a test of its own):
+- **A pose program's ops on the stack's top in place, and a joint already dirty marks nothing under it** (`Rig::moved`
+  marked the whole subtree on every write, so the hips' six channels walked the body six times; a joint is cleaned
+  only after every joint over it, so under a dirty one all are dirty already): a body's pose replayed natively 7.65
+  to 6.38 us.
+- **A node added or let go keeps the nodes' order** (Bulwark's nodes.rs): it was sorted again by depth whenever one
+  came or went, which a fight's effects do every frame, a quarter of `place`. Its test adds, lets go and moves nodes
+  at random for 400 frames against an order made afresh; its canary (no count of the held nodes under a slot taken
+  again) fails at frame 5.
+- **The drape's clamp and a column's tuck without libm** (`fmax`, `fmin`, `cos` are calls in wasm): the hero's drape
+  in the page 193.9 to 184.2 us a call (`lab drapetape`).
+- **A foe's slot's casting kept on its mesh** (`bodies.ts`): a WeakMap asked of every slot a frame was 0.6 ms of it.
+
+The stand-in, twice: standing 41.7 and 40.2 ms (the update 20.5 and 19.9, the render 22.0 and 21.9: the scene placed
+5.4 and 5.6, its records written 7.8 and 7.6, the engine's own 5.6 and 5.3), casting 48.4 and 45.6 (the render 26.0
+and 24.9). The player stage 10.2 to 11.5 (the partners' copies 1.5 to 1.8 each, posed one frame in two at Very low,
+the hero 3.5 to 4.3), the foes' 4.9 to 5.9. Standing is at the target's 40 ms; casting is 6 to 8 ms over it, most of
+that the render (the scene placed and its records, 1 to 1.5 ms each more than standing).
