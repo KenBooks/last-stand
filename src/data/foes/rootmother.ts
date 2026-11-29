@@ -12,7 +12,7 @@ export const FOES: FoeFile = {
       name: 'The Rootmother', model: 'rootmother', ai: 'rootmother',
       // (she never walks: she burrows, `ROOTMOTHER.burrow`, going under the floor at its own speed; `speed` is read
       // only by a wave's timing, game/run.ts `reachIn`, which divides by it)
-      life: 4000, damage: 100, damageType: 'vitality', speed: 1.2, radius: 2.4, gait: 2.6,
+      life: 4000, damage: 125, damageType: 'vitality', speed: 1.2, radius: 2.4, gait: 2.6,
       range: 6, windup: 1, recover: 1, cooldown: 2.3,
       summon: 'thornling',
       // (her accent a deep green: a pale lime aura washed her out from above, as a pale one did the Bell-Warden's fall)
