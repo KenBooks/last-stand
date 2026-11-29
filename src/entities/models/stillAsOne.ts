@@ -11,7 +11,7 @@
 // it's made (its upload a frame of its own), and made again from the start as soon as a part it was made of changes
 // (his far detail, his gear shown or hidden). `?stillAsOne=0` draws each part on its own.
 import {
-  Attribute, Bone, Color, DetachedBindMode, Geometry, InstancedMesh, LookMaterial, Mat3,
+  AttachedBindMode, Attribute, Bone, Color, DetachedBindMode, FIELDS, Geometry, InstancedMesh, LookMaterial, Mat3,
   Mat4, Material, Mesh, Node, Skeleton, SkinnedMesh, StaticDrawUsage, TypedArray, Vec3, Vec4,
 } from '../../engine/api/index.ts';
 import { perfClock } from '../../core/perfClock';
@@ -49,7 +49,7 @@ const attributesOf = (geometry: Geometry): string[] => Object.keys(geometry.attr
  *  no glow, no hood's shade, which read its own space), casting no shadow, its shape fixed and its attributes plain. */
 function mergeable(mesh: SkinnedMesh): boolean {
   if (!mesh.isMesh || (mesh as unknown as InstancedMesh).isInstancedMesh) return false;
-  if (Object.hasOwn(mesh, 'onBeforeRender') || mesh.renderOrder !== 0 || mesh.castShadow) return false;
+  if (mesh.onBeforeRender || mesh.renderOrder !== 0 || mesh.castShadow) return false;
   if (mesh.userData.drawsAlone || mesh.layers.mask === 0) return false;
   if (mesh.isSkinnedMesh && !mesh.skeleton) return false;
   const material = mesh.material;
@@ -107,13 +107,18 @@ function valueKey(value: unknown): string {
 
 /** What `material` draws as: its kind, the kit material it is or was copied from (models/kitTwin.ts), and every
  *  property and look it draws by. Two materials of one key draw the same (a skinned part's copy and the rigid parts'
- *  material it was copied from). */
+ *  material it was copied from). Its fields are the API's store (`FIELDS`: its colour, maps, sides...), read beside
+ *  its own properties: they're accessors on its class, and read by its own keys alone the parts of every dye of one
+ *  kit material were merged under the first one's colour (`lab village --only heroesStillAsOne` close, 0.40%). */
 function lookOf(material: Material): string {
   const mark = kitMarkOf(material);
   const words = [material.type, mark ? String(idOf(mark)) : '-'];
+  const fields = material[FIELDS];
+  for (const name of Object.keys(fields).sort()) words.push(`${name}=${valueKey(fields[name])}`);
+  const own = material as unknown as Record<string, unknown>;
   for (const name of Object.keys(material).sort()) {
     if (UNDRAWN.has(name) || name.startsWith('_')) continue;
-    words.push(`${name}=${valueKey((material as unknown as Record<string, unknown>)[name])}`);
+    words.push(`${name}=${valueKey(own[name])}`);
   }
   const looks = (material as KitLooked).kitLooks;
   if (looks) words.push(valueKey(looks.rim.value), String(looks.near.value), valueKey(looks.hair.value));
@@ -145,6 +150,7 @@ function shownUnder(object: Node, root: Node): boolean {
 
 const _world = new Mat4();
 const _bone = new Mat4();
+const _unbind = new Mat4();
 const _holderInverse = new Mat4();
 const _normals = new Mat3();
 const _turn = new Mat3();
@@ -172,10 +178,16 @@ function boneMatricesOf(mesh: Mesh, holder: Node): BoneMatrices {
   const places = new Float32Array(bones.length * 16);
   const normals = new Float32Array(bones.length * 9);
   const blend = new Mat3();
+  // (bound where it stands, its bind's inverse is its world's now, as the engine draws it and three kept it: the API
+  // keeps the inverse as bound, and by it a hero placed after his bind had his merged sleeves and boots off his own,
+  // 0.40% of the close look apart)
+  const unbind = skinned.bindMode === AttachedBindMode
+    ? _unbind.copy(mesh.matrixWorld).invert()
+    : skinned.bindMatrixInverse;
   for (let b = 0; b < bones.length; b++) {
     // (a bone's matrix as three's skeleton makes it, from its world matrix and its inverse at the bind)
     _bone.multiplyMatrices(bones[b].matrixWorld, skinned.skeleton.boneInverses[b]);
-    _bone.premultiply(skinned.bindMatrixInverse).multiply(skinned.bindMatrix);
+    _bone.premultiply(unbind).multiply(skinned.bindMatrix);
     blend.setFromMatrix4(_bone).premultiply(_normals);
     _bone.premultiply(_world);
     places.set(_bone.elements, b * 16);

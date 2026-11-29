@@ -90,6 +90,9 @@ interface Look { apart: Counted; merged: Counted }
 function drawnBoth(lab: Lab, on: boolean): { seen: Counted; close: Counted } {
   stillAsOne.on = on;
   standHeroes(true, 0, true);
+  // (a frame drawn and let go first: the engine's first frame after the camera came back from the dais isn't its
+  // steady one, and read so 10.5% of the frame changed between two drawn with nothing merged)
+  countedFrame(lab);
   const seen = countedFrame(lab);
   const back = closeToDais();
   try {
