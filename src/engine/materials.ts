@@ -346,9 +346,7 @@ export class Materials {
     if (!entry?.textures || entry.version !== material.version) return mapsStamp(material, look);
     let sum = 0;
     for (const texture of entry.textures) sum += mapStamp(texture);
-    const own = look.maps;
-    if (own) for (let slot = 0; slot < own.length; slot++) sum += mapStamp(own[slot]);
-    return sum;
+    return sum + ownMapsStamp(look);
   }
 
   /** What `stillPlain` compares a plain material by, kept as it's described. */
@@ -389,6 +387,9 @@ export class Materials {
     }
     return id;
   }
+
+  /** The version of `volume` the engine holds (a harness's: `lab village --only firesStillInFog`); -1 for none. */
+  volumeHeld(volume: VolumeTexture): number { return this.volumes.get(volume)?.version ?? -1; }
 
   /** A volume's id, its cells sent again as its version moves on (a new one made when its size does). */
   private volumeId(volume: VolumeTexture | undefined): number {
@@ -576,6 +577,15 @@ export class Materials {
 function mapsStamp(material: AnyMaterial, look: RustLook): number {
   let sum = mapStamp(material.map) + mapStamp(material.alphaMap) + mapStamp(material.normalMap) + mapStamp(material.bumpMap)
     + mapStamp(material.roughnessMap) + mapStamp(material.metalnessMap) + mapStamp(material.emissiveMap);
+  return sum + ownMapsStamp(look);
+}
+
+/** A look's own maps' stamps, and its volume's: the fires' loop is decoded into its volume frame by frame, its moment
+ *  the flames' own numbers (`ownNumbers.ts`), so the look's numbers stand still. Its volume left out of the stamp, it
+ *  was never asked for again and every fire stood at the two frames it held (from play, "flame frozen between like 2
+ *  frames", "all flames in village broken"). */
+function ownMapsStamp(look: RustLook): number {
+  let sum = TUNE.volumeStamp ? mapStamp(look.volume?.()) : 0;
   const own = look.maps;
   if (own) for (let slot = 0; slot < own.length; slot++) sum += mapStamp(own[slot]);
   return sum;

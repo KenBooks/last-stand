@@ -7,7 +7,7 @@
 // the maps (`maps.ts`), the materials (`materials.ts`), the geometry and bones (`geometry.ts`), the lights
 // (`lights.ts`), the kinds of see-through (`seeKinds.ts`), the particles (`sprites.ts`), the foes drawn as one
 // (`bodies.ts`) and the frame's globals (`globals.ts`). Here: a frame drawn or written down.
-import type { Material, Mesh, Node, PerspectiveCamera, World } from './api/index.ts';
+import type { Material, Mesh, Node, PerspectiveCamera, VolumeTexture, World } from './api/index.ts';
 import type { Engine, InitOutput } from './pkg/bulwark';
 import { writeOutlined } from './outlined';
 import type { LookHost } from './index';
@@ -62,6 +62,8 @@ export class Bridge {
   readonly stats: Core['stats'];
   /** what the last frame asked of its materials, by look (a harness's) */
   get materialsLooked(): MaterialsLooked { return this.materials.counted; }
+  /** the version of `volume` the engine holds, -1 for none (a harness's) */
+  volumeHeld(volume: VolumeTexture): number { return this.materials.volumeHeld(volume); }
   /** what wasn't handed over, by its kind, on the last frame */
   readonly skipped: Core['skipped'];
   /** how many of each the engine holds */

@@ -6,7 +6,7 @@
 // plays no frame of its flames, one he can does (`canary` holds the fog off). `leavesInFog`: stood by the hall's
 // walls at noon, all but the door's cone unseen, the fog takes the frame's green (`canary` holds the fog off). The
 // fog under the cottages' roofs and eaves is `villageFogRoofs.ts`.
-import { LookMaterial, Vec3 } from './sceneApi.ts';
+import { LookMaterial, Vec3, type VolumeTexture } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { CAMPFIRE, COTTAGES, HALL, TERRACE } from '../../../src/data/village';
@@ -15,6 +15,7 @@ import { faceCamera, viewMode } from '../../../src/core/renderer';
 import { SIGHT, holdSightOff, holdSightSharp, seenShareAt } from '../../../src/core/sight';
 import type { SightWall } from '../../../src/core/sight';
 import { RUST } from '../../../src/engine';
+import { TUNE } from '../../../src/engine/globals';
 import { groundHeight } from '../../../src/world/ground';
 import { greenTaken } from './fogGreen';
 import { viewBy } from './villageHallCull';
@@ -120,8 +121,9 @@ export async function fogHoldsSteady(lab: Lab, canary: boolean): Promise<LightsC
   }
 }
 
-/** A fire's flames: the loop's frame they show, and whether they're drawn. */
-interface Flames { uFrame: { value: number }; drawn: () => boolean }
+/** A fire's flames: the loop's frame they show, whether they're drawn, and the version of their loop's volume the
+ *  game has and the engine holds (from play, "flame frozen between like 2 frames": the engine held the first two) */
+interface Flames { uFrame: { value: number }; drawn: () => boolean; volume: () => { game: number; engine: number } }
 
 /** A fire's flames, by the place it burns at (`userData.flames` on its volume, world/fire.ts: the material it's
  *  drawn with shows no uniforms, and read off the material the check found no flames at all). */
@@ -135,7 +137,9 @@ function flamesNear(x: number, z: number): Flames {
     const away = Math.hypot(centre.x - x, centre.z - z);
     if (away < nearest) {
       nearest = away;
-      found = { uFrame: uniforms.uFrame as { value: number }, drawn: () => object.visible };
+      const loop = (uniforms.uFlames as { value: VolumeTexture }).value;
+      const volume = () => ({ game: loop.version, engine: RUST.bridge?.volumeHeld(loop) ?? -1 });
+      found = { uFrame: uniforms.uFrame as { value: number }, drawn: () => object.visible, volume };
     }
   });
   if (!found) throw new Error('lab: village: no flames at the campfire');
@@ -148,6 +152,9 @@ export async function firesStillInFog(lab: Lab, canary: boolean): Promise<Lights
   const flames = flamesNear(CAMPFIRE[0], CAMPFIRE[1]);
   holdHour(12);
   holdSightOff(canary);
+  // (and the loop's volume left out of what makes a look described again, as it was)
+  const stampKept = TUNE.volumeStamp;
+  if (canary) TUNE.volumeStamp = 0;
   try {
     await viewBy(lab, 'top');
     await standAt(lab, TERRACE.x, HALL.daisZ + 2, 0);
@@ -160,22 +167,31 @@ export async function firesStillInFog(lab: Lab, canary: boolean): Promise<Lights
     const held = flames.uFrame.value < 0;
     await standAt(lab, CAMPFIRE[0] + 2.4, CAMPFIRE[1], 0);
     const seenFrom = flames.uFrame.value;
+    const loopFrom = flames.volume();
     await lab.step(30);
     const seen = Math.abs(flames.uFrame.value - seenFrom);
+    const loopNow = flames.volume();
+    // (the loop's frames decoded into the volume as it burns, and handed to the engine as they are)
+    const loopMoved = loopNow.game > loopFrom.game;
+    const loopHeld = loopNow.engine === loopNow.game;
+    const loopLine = `its loop's volume in those 30 frames: version ${loopFrom.game} to ${loopNow.game}, `
+      + `the engine holding ${loopNow.engine}`;
     const line = `the campfire's flames in 30 frames: ${inFog.toFixed(2)} frames of its loop in the fog`
       + `${drawnInFog ? ', drawn there' : ', not drawn there'}${held ? ', at its held frame' : ', at a frame of the loop'}, `
       + `${seen.toFixed(2)} beside it`
       + `${flames.drawn() ? '' : ', not drawn'}`;
     // (from play, "why is fire still burning in fog of war")
     const moved = inFog > 0.001 || !held;
-    if (canary) return { lines: [line], problems: [], caught: moved, moments: [] };
+    if (canary) return { lines: [line, loopLine], problems: [], caught: moved && !loopHeld, moments: [] };
     const problems: string[] = [];
     if (moved) problems.push(`${line}: it burns on in the fog`);
+    if (!loopMoved || !loopHeld) problems.push(`${loopLine}: the engine draws frames of the loop it no longer shows`);
     // (from play, "why campfire stopped burning, supposed to be frozen flame in fog of war")
     if (!drawnInFog) problems.push(`${line}: its flames are gone in the fog`);
     if (seen < 0.1 || !flames.drawn()) problems.push(`${line}: it stands still in sight, or isn't drawn`);
-    return { lines: [line], problems, caught: null, moments: [] };
+    return { lines: [line, loopLine], problems, caught: null, moments: [] };
   } finally {
+    TUNE.volumeStamp = stampKept;
     holdSightOff(false);
     holdHour(null);
     await viewBy(lab, kept);
