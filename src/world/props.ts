@@ -740,6 +740,13 @@ function mergeUnder(root: Node, kept: boolean): void {
     one.renderOrder = first.renderOrder;
     one.layers.mask = first.layers.mask;
     one.userData.noMerge = kept;
+    // (its node at its sphere's middle, its vertices about it: the engine culls a record by a sphere round its node's
+    // place, `reachOf` in engine/draws.ts, and at its root's place a merge's sphere took in the village, so none was
+    // ever culled: the square facing the yard drew all 58 of the village's, main 24, `lab rust --census`)
+    merged.computeBoundingSphere();
+    const middle = merged.boundingSphere!.center.clone();
+    merged.translate(-middle.x, -middle.y, -middle.z);
+    one.position.copy(middle);
     root.add(one);
     one.updateMatrixWorld(true);
     one.matrixAutoUpdate = false;

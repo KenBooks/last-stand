@@ -3,6 +3,8 @@
 import {
   Camera, Frustum, InstancedMesh, LitMaterial, Mat4, Mesh, Node, Points, SkinnedMesh, Sphere, Sprite,
 } from './sceneApi.ts';
+import type { Lab } from './lab';
+import { countedFrame } from './villageHallCull';
 
 /** the sphere `meetsView` tests */
 const placedSphere = new Sphere();
@@ -99,4 +101,53 @@ export function heaviest(scene: Node, camera: Camera): string[] {
       + 'triangles could be drawn as clusters (not skinned, blended, cut out or moved by their look)',
     ...rows,
   ];
+}
+
+/** a node under the scene with more children than this is read by its children (the village by its parts) */
+const READ_BY_CHILDREN = 3;
+
+/** The frame's draws now, by the engine's count of the frame it draws (drawn twice: a moment's first frame does
+ *  what's owed of the one before it). */
+function drawsNow(lab: Lab): number {
+  countedFrame(lab);
+  return countedFrame(lab).draws;
+}
+
+/** The nodes `byPlace` hides in turn: the scene's shown children, one with many children read by its shown ones. */
+function placesUnder(scene: Node): Node[] {
+  const places: Node[] = [];
+  for (const top of scene.children) {
+    if (!top.visible) continue;
+    if (top.children.length > READ_BY_CHILDREN) places.push(...top.children.filter((child) => child.visible));
+    else places.push(top);
+  }
+  return places;
+}
+
+/** A place's name: its own and its parent's under the scene (`?` for one unnamed, its kind's name). */
+function nameOf(node: Node, scene: Node): string {
+  const own = node.name || node.constructor.name;
+  return node.parent && node.parent !== scene ? `${node.parent.name || '?'} > ${own}` : own;
+}
+
+/**
+ * The draws each place under the scene takes of the frame, in view or not (hidden in turn, the frame's draws with and
+ * without it), places of one name summed, the most first: an A/B's two sides told apart by what each draws more of (a
+ * census by kind alone left a frame's 34 draws more on one side unnamed, the meshes in view alike).
+ */
+export function byPlace(lab: Lab, scene: Node): string[] {
+  const all = drawsNow(lab);
+  const taken = new Map<string, { draws: number; nodes: number }>();
+  for (const node of placesUnder(scene)) {
+    node.visible = false;
+    const draws = all - drawsNow(lab);
+    node.visible = true;
+    const name = nameOf(node, scene);
+    const sum = taken.get(name) ?? { draws: 0, nodes: 0 };
+    taken.set(name, { draws: sum.draws + draws, nodes: sum.nodes + 1 });
+  }
+  const rows = [...taken].filter(([, sum]) => sum.draws !== 0);
+  rows.sort((a, b) => b[1].draws - a[1].draws || a[0].localeCompare(b[0]));
+  const said = rows.map(([name, sum]) => `    ${sum.draws} ${name}${sum.nodes > 1 ? ` (${sum.nodes} of them)` : ''}`);
+  return [`  the draws each place under the scene takes of the frame's ${all}, hidden in turn:`, ...said];
 }

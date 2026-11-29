@@ -50,6 +50,9 @@ interface Drawn {
   skeleton: Skeleton;
   /** its pieces left unplaced from frame to frame, none if they're placed */
   unplaced: Mesh[];
+  /** its pieces, and the layers each was on before it was put on the crowd's */
+  pieces: readonly Mesh[];
+  layers: readonly number[];
   /** how far from its root it reaches, at its root's scale of 1 (its kind's, a limb flung out and its shadow) */
   reach: number;
   /** its meshes drawn from fewer triangles from afar: its kind's coarse geometry, shared by every body of it */
@@ -269,12 +272,14 @@ export function drawAsOne(body: CrowdBody): boolean {
     const made = new Skeleton(joints, kind.inverses.map((inverse) => inverse.clone()));
     return { skeleton: made, meshes: kind.slotFrom.map((_, slot) => slotMesh(kind, slot, body, pieces, made)) };
   });
+  const layers = pieces.map((piece) => piece.layers.mask);
   for (const piece of pieces) piece.layers.set(CROWD_LAYER);
   holderOf().add(...meshes);
   const unplaced = BODY_AS_ONE.unplaced ? pieces : [];
   for (const piece of unplaced) leaveUnplaced(piece);
   const far = farDetail(meshes, true);
-  drawn.set(body, { meshes, skeleton, unplaced, reach: kind.reach + REACH_SLACK + SHADOW_MARGIN, far });
+  const reach = kind.reach + REACH_SLACK + SHADOW_MARGIN;
+  drawn.set(body, { meshes, skeleton, unplaced, pieces, layers, reach, far });
   return true;
 }
 
@@ -350,6 +355,11 @@ export function leaveAsOne(body: CrowdBody): void {
   drawn.delete(body);
   one.far.dispose();
   for (const piece of one.unplaced) placedAgain(piece);
+  // (its pieces on their own layers again: left on the crowd's, a body that joined again, the yard's ghost out of
+  // its crowd while hidden, made its meshes on the crowd's layer, which no camera draws, and was never seen again)
+  one.pieces.forEach((piece, at) => {
+    piece.layers.mask = one.layers[at];
+  });
   for (const mesh of one.meshes) mesh.removeFromParent();
   one.skeleton.dispose();
 }

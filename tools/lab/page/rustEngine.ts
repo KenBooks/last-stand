@@ -14,7 +14,7 @@ import { canvasSaid, plainCanvasSaid } from './rustCanvas';
 import { partsSaid } from './rustParts';
 import { blendedSaid } from './rustBlended';
 import { bodiesSaid, hideBodies } from './rustBodies';
-import { census, heaviest } from './rustCensus';
+import { byPlace, census, heaviest } from './rustCensus';
 import { standAt } from './draws';
 import { skyLightLines, turnToSkyLight } from './skyLight';
 import { foesAt } from './death';
@@ -316,7 +316,9 @@ export async function rustEngine(lab: Lab, command: RustCommand): Promise<Report
   lines.push(`  the light cache: ${cache.lamps} lamps and ${cache.own} of the scene's own lights in ${cache.cells} cells of ${cache.cell.toFixed(2)} m, `
     + `${(cache.cells * 16 / 1e6).toFixed(1)} MB on the GPU; baked ${cache.bakes} times, the last ${cache.ms.toFixed(0)} ms on the page; read ${cache.open.toFixed(2)} bright in the open, `
     + `${cache.sheltered.toFixed(2)} under the shelter`);
-  if (command.census) lines.push(...census(G.scene, G.camera), ...heaviest(G.scene, G.camera));
+  if (command.census) {
+    lines.push(...census(G.scene, G.camera), ...heaviest(G.scene, G.camera), ...byPlace(lab, G.scene));
+  }
   if (command.blended) lines.push(...blendedSaid(G.scene, G.camera));
   if (command.parts) lines.push(...await partsSaid(median(read.get('gpuMs')!)));
   if (command.census) lines.push('  the frame\'s point lights:', ...bridge.pointLines().map((line) => `    ${line}`));
