@@ -370,8 +370,8 @@ function metFrom(foe: Enemy, from: Vec3, point: Vec3): string | null {
 }
 
 /** What of `foe` the eye's ray through the aim at `point` meets first, by the joint it rides. */
-function sightMeets(foe: Enemy, point: THREE.Vector3): string | null {
-  const sight = new THREE.Raycaster();
+function sightMeets(foe: Enemy, point: Vec3): string | null {
+  const sight = new Raycaster();
   sight.setFromCamera(aimOnScreen(point), G.camera);
   const hit = castSolid(foe.obj, sight);
   if (!hit) return null;
@@ -411,7 +411,7 @@ function faultsOf(pair: Pair, top: boolean): string[] {
 
 /** Where the hero stands for a view's shots: his spot and his facing as the set-up left them. */
 export interface Stand {
-  spot: THREE.Vector3;
+  spot: Vec3;
   facing: number;
 }
 

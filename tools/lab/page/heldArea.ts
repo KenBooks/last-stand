@@ -150,7 +150,7 @@ const ALONG_AHEAD = 2.4;
 
 /** Where the round across the step is held, and where the hero stands for it. */
 interface StepStand {
-  spot: THREE.Vector3;
+  spot: Vec3;
   hero: Fixture;
 }
 
@@ -164,7 +164,7 @@ interface StepStand {
 function stepStandFor(skill: HeldSkill): StepStand {
   if (!ACROSS_HIS_AIM.has(skill.impl)) return { spot: STEP_SPOT, hero: STEP_HERO };
   const width = G.player.skillAt(skill.key)?.def.wall?.width ?? 0;
-  const spot = new THREE.Vector3(GROUND_EDGES[0] + width / 2, 0, STEP_SPOT.z);
+  const spot = new Vec3(GROUND_EDGES[0] + width / 2, 0, STEP_SPOT.z);
   return { spot, hero: { at: [spot.x, spot.z - ALONG_AHEAD], facing: 0 } };
 }
 /** the frames after the release the marks are read again (Quarry Mark's ring round the foe it marked) */
