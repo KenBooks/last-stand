@@ -11,6 +11,7 @@ import { G } from '../state';
 import { bootRust, drawRust, rustFrame, rustPlain, rustSamples, RUST } from '../engine';
 import { perfClock } from './perfClock';
 import { sunShadowStill } from '../world/props';
+import type { Wall, WallHit } from '../world/wall';
 import { moonShadowKept } from '../world/moonShadow';
 import { groundHeight } from '../world/ground';
 import { keepOffPosts, postsReach } from './nearPosts';
@@ -752,7 +753,7 @@ function floorReach(from: Vec3, to: Vec3, clear = CAMERA_FLOOR_CLEAR): number {
 /** `pivot` brought back toward (x, z) short of a wall or elevated floor between: beside a wall or stair edge the
  *  shoulder stood through it, and the boom, read from there, never met it. */
 function shoulderClear(pivot: Vec3, x: number, z: number): void {
-  const wall = !boomThrough && G.arena?.place === 'village' ? G.arena.wall : null;
+  const wall = cameraWall();
   if (wall && wall.cast(_boomAt.set(x, pivot.y, z), pivot, _boomHit)) {
     const reach = Math.max(0, _boomHit.point.distanceTo(_boomAt) - BOOM_OFF);
     pivot.sub(_boomAt).setLength(reach).add(_boomAt);
@@ -763,9 +764,31 @@ function shoulderClear(pivot: Vec3, x: number, z: number): void {
   }
 }
 
+/**
+ * The wall the close views' camera keeps off, every place's: the village's buildings, a battleground's outer ring (the
+ * crypt's walls and gates, the thicket's bushes, rocks and leaves). In a battleground it kept off nothing, the ring
+ * dissolving between it and him instead, and over the shoulder by the wall the camera stood outside it, the wall's
+ * back seen from beyond and him hidden behind it (from play, in the crypt: "lets move closer to player"). None while
+ * a harness stands it behind (`boomStandsBehind`).
+ */
+function cameraWall(): CameraWall | null {
+  const wall = boomThrough ? null : G.arena?.wall;
+  if (!wall) return null;
+  cameraWallOf.wall = wall;
+  return cameraWallOf;
+}
+/** a place's wall as the camera meets it: its leaves too, which an arrow flies through */
+const cameraWallOf = {
+  wall: null as Wall | null,
+  cast(a: Vec3, b: Vec3, hit: WallHit): boolean {
+    return this.wall!.cast(a, b, hit, true);
+  },
+};
+type CameraWall = typeof cameraWallOf;
+
 /** The boom back from `pivot` along the view, short of the first wall or elevated floor the line to the camera meets. */
 function boomClear(pivot: Vec3, x: number, chest: number, z: number, dt: number): number {
-  const wall = !boomThrough && G.arena?.place === 'village' ? G.arena.wall : null;
+  const wall = cameraWall();
   let most = rig.boom;
   if (wall && wall.cast(pivot, _boomAt.copy(pivot).addScaledVector(_fwd, -rig.boom), _boomHit)) {
     most = Math.max(BOOM_LEAST, _boomHit.point.distanceTo(pivot) - BOOM_OFF);
@@ -791,7 +814,7 @@ function boomClear(pivot: Vec3, x: number, chest: number, z: number, dt: number)
 /** The camera brought back on his side of a wall or elevated floor it stands past: the boom's least, pressed against
  *  a wall or ledge, put it inside the obstacle, whose far side then showed through. */
 function cameraClear(camera: Vec3, x: number, chest: number, z: number): void {
-  const wall = !boomThrough && G.arena?.place === 'village' ? G.arena.wall : null;
+  const wall = cameraWall();
   if (wall && wall.cast(_boomFrom.set(x, chest, z), camera, _boomHit)) {
     const reach = Math.max(0, _boomHit.point.distanceTo(_boomFrom) - CAMERA_OFF_WALL);
     camera.sub(_boomFrom).setLength(reach).add(_boomFrom);
@@ -820,7 +843,7 @@ function headClear(camera: Vec3, x: number, head: number, z: number): void {
   if (!headKept || across >= HEAD_CLEAR) return;
   let up = head + HEAD_RISE * Math.sqrt(1 - (across / HEAD_CLEAR) ** 2);
   if (camera.y >= up) return;
-  const wall = !boomThrough && G.arena?.place === 'village' ? G.arena.wall : null;
+  const wall = cameraWall();
   if (wall && wall.cast(camera, _boomAt.set(camera.x, up + CAMERA_OFF_WALL, camera.z), _boomHit)) {
     up = Math.min(up, _boomHit.point.y - CAMERA_OFF_WALL);
   }
@@ -854,7 +877,7 @@ export function farNearAtWalls(on: boolean): void { farNearKept = on; }
 const _sortToward = new Vec3();
 
 function nearClear(camera: Vec3, sy: number, cy: number, fov: number): number {
-  const wall = !boomThrough && G.arena?.place === 'village' ? G.arena.wall : null;
+  const wall = cameraWall();
   const checkFloor = !boomThrough && !floorHeroOnly;
   if ((!wall && !checkFloor) || farNearKept) return FAR_NEAR;
   keepOffPosts(G.arena?.place, camera, POST_ROOM);

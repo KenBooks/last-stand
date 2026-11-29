@@ -64,7 +64,7 @@ const MOST_A_FRAME = 0.02;
 const TURNS = [{ name: 'backed', by: 0 }, { name: 'along', by: Math.PI / 2 }];
 
 /** What came of the spots. */
-interface Read {
+export interface Read {
   behind: number;
   behindAt: string[];
   spots: number;
@@ -111,11 +111,11 @@ function headInFrame(): boolean {
 
 /** Where the way out from `from` at `angle` ends, short of what's built; null if it meets nothing, or ends on another
  *  level (from the terrace's height it flies over the palisade, to where he never walks). */
-function wallAlong(from: { x: number; z: number }, angle: number): Vec3 | null {
+export function wallAlong(from: { x: number; z: number }, angle: number, foliage = false): Vec3 | null {
   const start = new Vec3(from.x, groundHeight(from.x, from.z) + CHEST, from.z);
   const end = start.clone().add(new Vec3(Math.sin(angle) * FURTHEST, 0, Math.cos(angle) * FURTHEST));
   const hit = { point: new Vec3(), normal: new Vec3(), t: 0, stone: false, name: '' };
-  if (!G.arena.wall.cast(start, end, hit)) return null;
+  if (!G.arena.wall.cast(start, end, hit, foliage)) return null;
   const reach = hit.point.distanceTo(start) - SHORT_OF_WALL;
   const x = from.x + Math.sin(angle) * reach;
   const z = from.z + Math.cos(angle) * reach;
@@ -142,9 +142,15 @@ function lookDown(down: number): void {
   lookBy(0, (down - minPitch) / CAMERA.lookSpeed);
 }
 
-/** The camera read with him stood at `at`, turned to `facing`, looking `down`, pictured if close and `pictures`. */
-async function readSpot(lab: Lab, read: Read, at: Vec3, facing: number, label: string,
-  pictures: boolean, down: number = CAMERA.third.pitch): Promise<void> {
+/** What came of no spots yet. */
+export const noSpotsRead = (): Read => ({
+  behind: 0, behindAt: [], spots: 0, cutting: 0, headOut: 0, headHidden: 0, unsteady: [], moments: [],
+});
+
+/** The camera read with him stood at `at`, turned to `facing`, looking `down`, pictured if close and `pictures`;
+ *  `foliage`: the wall's leaves hide him too (a battleground's thicket, which the camera keeps off). */
+export async function readSpot(lab: Lab, read: Read, at: Vec3, facing: number, label: string,
+  pictures: boolean, down: number = CAMERA.third.pitch, foliage = false): Promise<void> {
   const hit = { point: new Vec3(), normal: new Vec3(), t: 0, stone: false, name: '' };
   G.player.walkTo = null;
   G.player.place(at, facing);
@@ -160,7 +166,7 @@ async function readSpot(lab: Lab, read: Read, at: Vec3, facing: number, label: s
   head.y += HEAD - CHEST;
   // (hidden when neither shows: a column's edge across his chest with his head and shoulder in view hides nothing)
   const eye = G.camera.position.clone().lerp(head, EYE_OFF / Math.max(boomOf(head), EYE_OFF));
-  const hidden = G.arena.wall.cast(chest, eye, hit) && G.arena.wall.cast(head, eye, hit);
+  const hidden = G.arena.wall.cast(chest, eye, hit, foliage) && G.arena.wall.cast(head, eye, hit, foliage);
   if (hidden) {
     read.behind++;
     const met = hit.point.toArray().map((value) => value.toFixed(2)).join();
@@ -178,9 +184,7 @@ async function readSpot(lab: Lab, read: Read, at: Vec3, facing: number, label: s
 
 /** Every spot's camera read: by the walls each way out, and turned all round in the doorway. */
 async function readSpots(lab: Lab, pictures: boolean): Promise<Read> {
-  const read: Read = {
-    behind: 0, behindAt: [], spots: 0, cutting: 0, headOut: 0, headHidden: 0, unsteady: [], moments: [],
-  };
+  const read = noSpotsRead();
   for (const from of FROM) {
     for (let way = 0; way < WAYS; way++) {
       const angle = (way / WAYS) * Math.PI * 2;

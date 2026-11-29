@@ -480,15 +480,16 @@ export class Wall {
     return s;
   }
 
-  /** The first surface of the wall or beyond it the step from `a` to `b` meets, into `hit`; false if none. */
-  cast(a: Vec3, b: Vec3, hit: WallHit): boolean {
+  /** The first surface of the wall or beyond it the step from `a` to `b` meets, into `hit`; false if none. `foliage`:
+   *  the thicket's leaves too (the camera keeps off them; an arrow flies through). */
+  cast(a: Vec3, b: Vec3, hit: WallHit, foliage = false): boolean {
     if (Math.max(Math.hypot(a.x, a.z), Math.hypot(b.x, b.z)) < this.inner) return false;
     const length = _d.subVectors(b, a).length();
     if (length < 1e-6) return false;
     ray.set(a, _d.divideScalar(length));
     ray.near = 0;
     ray.far = length;
-    if (!this.nearest(this.partsAlong(a, b), (part) => part.use !== 'foliage')) return false;
+    if (!this.nearest(this.partsAlong(a, b), (part) => foliage || part.use !== 'foliage')) return false;
     hit.point.copy(met.point);
     hit.t = met.distance / length;
     hit.stone = met.part.stone;
