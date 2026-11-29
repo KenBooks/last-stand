@@ -15,24 +15,43 @@ function readKept(path) {
   }
 }
 
+/** `profile` cut to the window the options ask for (`--from`, `--to`, `--after`), whole where they ask none. */
+function windowOf(profile, options, profileWithin) {
+  const from = options.from ?? null;
+  const to = options.to ?? null;
+  const after = options.after ?? null;
+  if (from === null && to === null && after === null) return profile;
+  try {
+    return profileWithin(profile, { from, to, after });
+  } catch (error) {
+    throw labError(`profileread: ${error.message}`);
+  }
+}
+
 /** `lab profileread`, run by the command line itself: no page, no server. */
 export default {
   summary: 'a profile `--profile` kept (`tools/lab/out/profile/<command>-<side>.cpuprofile`) read again: its busiest '
     + 'functions, `--within` one function alone, `--against` another kept profile laid beside it function by '
-    + 'function, `--callers` who calls a function, by its time under each; in a second, where asking again of a run took the run again (places by where they ran: no source '
-    + 'maps)',
+    + 'function, `--callers` who calls a function, by its time under each, `--from`, `--to` and `--after` a window '
+    + 'of it alone (a phase of a run: a cast, from the first sample in the skill on); in a second, where asking '
+    + 'again of a run took the run again (places by where they ran: no source maps)',
   help: 'a kept profile read again, with no page: `--within <function>` its time in that function alone, '
     + '`--against <file>` the two profiles\' totals compared, function by function',
   argument: 'file',
   options: {
-    within: { kind: 'text', usage: 'function', help: 'only the time in that function (`solveArm`, `animate enemy.ts`)' },
+    within: {
+      kind: 'text', usage: 'function', help: 'only the time in that function (`solveArm`, `animate enemy.ts`)',
+    },
     against: { kind: 'text', usage: 'file', help: 'another kept profile, laid beside this one' },
     callers: { kind: 'text', usage: 'function', help: 'who calls that function, by its time under each caller' },
+    from: { kind: 'number', usage: 's', help: 'only the samples from that many seconds into the profile' },
+    to: { kind: 'number', usage: 's', help: 'only the samples before that many seconds into the profile' },
+    after: { kind: 'text', usage: 'function', help: 'only the samples from the first in that function on' },
   },
   async run(options) {
-    const { summarize, totalsByFunction, comparedProfiles, callersOf } = await import('../profile.mjs');
+    const { summarize, totalsByFunction, comparedProfiles, callersOf, profileWithin } = await import('../profile.mjs');
     const [path] = options._;
-    const profile = readKept(path);
+    const profile = windowOf(readKept(path), options, profileWithin);
     const within = options.within ?? null;
     if (options.callers) {
       console.log(callersOf(profile, options.callers));
@@ -40,7 +59,7 @@ export default {
     }
     console.log(summarize(profile, () => null, within));
     if (options.against) {
-      const other = readKept(options.against);
+      const other = windowOf(readKept(options.against), options, profileWithin);
       const mine = totalsByFunction(profile, () => null, within);
       const theirs = totalsByFunction(other, () => null, within);
       console.log(comparedProfiles([path, mine], [options.against, theirs]));

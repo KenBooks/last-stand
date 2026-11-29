@@ -89,6 +89,44 @@ function stackOf(id, nodes, parentOf, sourceOf, within) {
   return end < 0 ? null : places.slice(0, end);
 }
 
+/** Whether any frame of sample node `id`'s stack is the function `wanted` names (`cast voidLance.ts`). */
+function stackNames(id, nodes, parentOf, wanted) {
+  for (let at = id; at !== undefined; at = parentOf.get(at)) {
+    if (isNamed(placeOf(nodes.get(at).callFrame, () => null), wanted)) return true;
+  }
+  return false;
+}
+
+/**
+ * `profile` with only its samples within a window of its time: from `from` to `to` seconds since it began (either
+ * left out: its start, its end), and with `after` from the first sample in that function on (a phase of a run: `lab
+ * perf`'s cast from its skill's first frame). Each sample keeps its own time, so every list reads the window alone;
+ * a stretch's place is counted from the window's start. Throws where `after` is never in it.
+ */
+export function profileWithin(profile, { from = null, to = null, after = null } = {}) {
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
+  const parentOf = new Map();
+  for (const node of profile.nodes) {
+    for (const child of node.children ?? []) parentOf.set(child, node.id);
+  }
+  const fromMs = from === null ? -Infinity : from * 1000;
+  const toMs = to === null ? Infinity : to * 1000;
+  const samples = [];
+  const timeDeltas = [];
+  let time = 0;
+  let begun = after === null;
+  profile.samples.forEach((id, index) => {
+    const delta = profile.timeDeltas[index] ?? 0;
+    time += delta / 1000;
+    if (!begun) begun = stackNames(id, nodes, parentOf, after);
+    if (!begun || time < fromMs || time >= toMs) return;
+    samples.push(id);
+    timeDeltas.push(delta);
+  });
+  if (!begun) throw new Error(`no sample is in ${after}`);
+  return { ...profile, samples, timeDeltas };
+}
+
 /** the longest stretches said, those at least `STRETCH_MOST_MS` long, and how many of the page's own functions each
  *  names */
 const STRETCHES_SHOWN = 16;

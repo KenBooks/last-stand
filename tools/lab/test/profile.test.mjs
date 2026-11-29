@@ -1,7 +1,9 @@
 // Where a command's time went (node/profile.mjs): a sampled profile summarized.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { callersOf, comparedProfiles, longestStretches, summarize, totalsByFunction } from '../node/profile.mjs';
+import {
+  callersOf, comparedProfiles, longestStretches, profileWithin, summarize, totalsByFunction,
+} from '../node/profile.mjs';
 
 const frame = (functionName, url, lineNumber) => ({ functionName, url, lineNumber });
 
@@ -97,4 +99,15 @@ test('who calls a function, by its time under each, a call of itself passed over
   assert.equal(lines[0], '3 ms in bake, by its callers:');
   assert.match(lines[1], /^\s+3 ms {2}run carry\.ts:10$/);
   assert.equal(lines.length, 2);
+});
+
+test('a window of a profile: by its seconds, and from the first sample in a function on', () => {
+  // (samples of 1 ms: run, bake, bake, raycast, run; bake first at the second)
+  const from = profileWithin(PROFILE, { from: 0.002, to: 0.004 });
+  assert.deepEqual(from.samples, [3, 5]);
+  const after = profileWithin(PROFILE, { after: 'raycast' });
+  assert.deepEqual(after.samples, [4, 2]);
+  assert.equal(summarize(after).split('\n')[0], 'profile: 2 ms sampled');
+  // (its canary: a function the profile hasn't got)
+  assert.throws(() => profileWithin(PROFILE, { after: 'nowhere' }), /no sample is in nowhere/);
 });
