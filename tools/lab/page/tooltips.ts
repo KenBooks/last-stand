@@ -44,8 +44,9 @@ const MODIFIERS: Partial<DerivedStats> = {
   damagePct: 40, arcanePct: 30, elementalPct: 25, crit: 35, critDmg: 70, castSpeed: 20,
 };
 /** the channels that build as they're held, and how long one is held to reach its most (s): Rampage's blows hit
- *  harder each second, and a hit at its full figure comes only once it's built all the way up */
-const BUILDS: Record<string, number> = { rampage: RAMPAGE.most / RAMPAGE.perSecond + 0.5 };
+ *  harder each punch landed (one a pace at least, every punch landing on the foes held in reach), and a hit at its
+ *  full figure comes only once it's built all the way up */
+const BUILDS: Record<string, number> = { rampage: RAMPAGE.most / RAMPAGE.perPunch * RAMPAGE.pace + 0.5 };
 /** the canary's raise of all damage once a tooltip is read (%) */
 const CANARY_PCT = 50;
 /** the raise of the weapon's all damage for the hotbar's tooltip to follow (%) */

@@ -536,6 +536,18 @@ export function openPanels(open: Panels): void {
   if (open !== was) hooks.panels(open);
 }
 
+/** Whether the run's bottom bar is the bag's skill bar here: a desktop's lobby, laid out with its panels side by side
+ *  and played with the mouse. A short or upright screen's one panel at a time, and touch (whose HUD has no bar but
+ *  buttons), keep the loadout's own key bar in its panel. */
+export const barLayout = (): boolean => !onePanel.matches && !isTouch();
+
+/** Whether the bag is open where the run's bottom bar is its skill bar (`barLayout`). */
+export function barInBag(): boolean {
+  const menu = $('#menu');
+  if (menu.classList.contains('hidden') || menu.classList.contains('stowed')) return false;
+  return barLayout();
+}
+
 /** Whether the lobby's panels are stowed: the hero walks the village. */
 export const menuStowed = (): boolean => $('#menu').classList.contains('stowed');
 

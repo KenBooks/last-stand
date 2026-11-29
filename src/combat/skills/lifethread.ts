@@ -180,7 +180,9 @@ const isFull = (p: Player): boolean => p.life >= p.stats.maxLife - 0.5;
  * copy of the full healer's Health and beam. A ring of healers ends where it comes round. Each healer it passes adds
  * `bonus` of the heal (from the owner: "10% healing bonus per chain link"), added, not compounded: two links +20%.
  */
-export function flowHeal(on: Player, heal: (maxLife: number) => number, bonus = 0): [Player, number][] {
+export function flowHeal(
+  on: Player, heal: (maxLife: number) => number, bonus = 0, source?: SkillDef,
+): [Player, number][] {
   const given: [Player, number][] = [];
   const seen = new Set<Player>();
   let next: Player | null = on;
@@ -192,6 +194,8 @@ export function flowHeal(on: Player, heal: (maxLife: number) => number, bonus = 
     const amount = heal(next.stats.maxLife) * (1 + bonus * links) * left;
     const room = Math.max(0, next.stats.maxLife - next.life);
     const takes = isFull(next) ? 0 : Math.min(amount, room);
+    // (what his own game gives him a second now, for his attributes: none while he's full, all passed on)
+    if (source && next.local && G.dt > 0) next.healIn = { rate: takes / G.dt, at: G.time, def: source };
     if (takes > 0 && healsHere(next)) {
       const before = next.life;
       next.heal(takes, true);
@@ -292,7 +296,7 @@ const skill: ChannelSkill<ThreadState> = {
     // (healed by each one's own game, as its screen shows the beam on him: every frame, what it gave summed for the
     // number; what a full healer can't take goes on down his own beam, `flowHeal`)
     const healOf = (into: number): number => threadHeal(def, player.stats.damagePct, into) * raised * dt;
-    for (const [to, gave] of flowHeal(on, healOf, def.passBonus)) {
+    for (const [to, gave] of flowHeal(on, healOf, def.passBonus, def)) {
       st.healed += gave;
       st.shown = to;
     }

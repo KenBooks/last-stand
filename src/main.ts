@@ -44,7 +44,7 @@ import { initHud, showHud, layOutHudAhead, slotsAhead, buildHotbar, banner, show
 import { cancelProfile, profiling } from './ui/profileTab';
 import { openGuide, closeGuide, guideOpen, type GuideSection } from './ui/guide/index';
 import { portrait, stepPortraits } from './ui/guide/portraits';
-import { initMenus, layOutMenuAhead, slideMenuAhead, rehearseChest, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, selectedWave, trainingSelected, selectTraining, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
+import { initMenus, layOutMenuAhead, slideMenuAhead, rehearseChest, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { closeTalk, stepTalk } from './ui/screens/talk/talk';
@@ -75,7 +75,7 @@ import { builtInSlices } from './entities/models/steps';
 import { hideTooltip } from './ui/tooltip';
 import { initUIScale } from './ui/scale';
 import { releaseClickedFocus } from './ui/focus';
-import { initLoadoutEditor } from './ui/loadoutEditor';
+import { initLoadoutEditor, markHotbar, placeBook } from './ui/loadoutEditor';
 import { initTouch, updateTouch } from './ui/touch';
 import { initAutoFullScreen, keyboardLockState } from './ui/autoFullScreen';
 import { initPwa, reloadForMissingChunk } from './ui/pwa';
@@ -129,6 +129,7 @@ import { cancelTrade, endTrades, onTradeChange, tradeBusy } from './net/trade';
 import { initCoop, renderCoop, updateCoopHud, updateNameTags, touchReviving, joinInvited, hideRunBits, openCoop, coopOpen, layOutCoopAhead, nameOf } from './ui/coop';
 import { updatePingInput } from './ui/ping';
 import { updateSitHint } from './ui/sitHint';
+import { updateAttributes } from './ui/attributes';
 import { updateScoreboard } from './ui/scoreboard';
 import type { BiomeId } from './data/biomes';
 import type { DevApi } from './dev/index';
@@ -541,7 +542,6 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
     G.player.place(at, exit.facing);
     faceCamera(exit.facing);
   }
-  G.player.sandbox = true;   // lobby: try skills freely in the yard while a panel is up
   practising = false;
   setZoom(CAMERA.lobbyZoom);
   if (!dummiesLater) spawnDummies();
@@ -781,25 +781,25 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   updateDuelHud();
 }
 
-/** Whether the lobby is practice this frame: in the village's yard (where alone skills are cast) with its panels out
- *  of the way, the run's skill bar at the bottom and real cooldowns and costs; with them shown, free casting (the
- *  lobby's note says so). */
+/** Whether the lobby shows the run's bottom bar this frame: in the village's yard (where alone skills are cast) with
+ *  its panels out of the way (practice), or anywhere with the bag open where the bar is its skill bar (`barInBag`).
+ *  Every cast is real, the bag open or not: costs and cooldowns as in a run (from play: "lets remove free casting
+ *  option... all casts will always be real"). */
 let practising = false;
+let bagBar = false;
 function syncPractice() {
-  // (the lobby's alone: a run begun in practice, a co-op guest's as its host starts, kept free casting through it)
+  // (the book where the key bar is: the screen turned or touch taken up moves it)
+  placeBook();
+  G.player.inBag = G.mode === 'menu' && panelsOpen() !== null && !heroSelectOpen();
   if (G.mode !== 'menu') return;
   const now = lobbyPractice() && inYard(G.player.pos.x, G.player.pos.z) && !heroSelectOpen();
-  if (now === practising) return;
+  const bag = barInBag() && !heroSelectOpen();
+  if (now === practising && bag === bagBar) return;
   practising = now;
-  const p = G.player;
-  p.sandbox = !now;
-  if (now) buildHotbar(p);
-  // (back to free casting: nothing left cooling down, the energy full again)
-  if (!now) {
-    p.cooldowns.clear();
-    p.energy = p.stats.maxEnergy;
-  }
-  showHud(true, true, now);
+  bagBar = bag;
+  if (now || bag) buildHotbar(G.player);
+  showHud(true, true, now, bag);
+  markHotbar();
 }
 
 function toMenu(keepSummary = false) {
@@ -1039,7 +1039,6 @@ function swapHero(id: string, asked = false) {
   G.player.spawn.copy(old.spawn);
   G.players[G.players.indexOf(old)] = G.player;
   G.player.place(at, facing);
-  G.player.sandbox = !practising;
   buildHotbar(G.player);
   sendLook();
   if (G.player.heroLook.preset !== profileLook(G.profile).preset) {
@@ -1276,12 +1275,13 @@ function update(dt: number): void {
   updateNameTags();
   updateHouseMarks();
   updateSitHint();
+  updateAttributes();
   if (G.mode === 'run') {
     updateHud();
     updateDuelHud();
     updateCoopHud();
     perfLap('hud');
-  } else if (practising) {
+  } else if (practising || bagBar) {
     updateHud();
   }
   updateScoreboard(dt);

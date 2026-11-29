@@ -1,0 +1,97 @@
+// The attributes as they are this moment, with what the hero's skills do to them laid over his gear's figures
+// (ui/attributes.ts shows them): a full Frenzy's regeneration, its haste, leech and frailty, Lifethread's heal
+// coming in, a channel's pace, a raised shield's block, the tavern's ale. Plain numbers from his state, so the lab's
+// unit tests hold them (tools/lab/test/liveStats.test.mjs).
+import { FRENZY } from '../data/balance.ts';
+import { regenAt } from '../combat/frenzyRules.ts';
+import type { DerivedStats, SkillDef } from '../types';
+
+/** What changes a stat now: the skill whose icon stands by it, what it does in a line, and whether it raises or lowers
+ *  it (green or red). */
+export interface StatMod {
+  def: SkillDef;
+  what: string;
+  good: boolean;
+}
+
+/** The hero's state the live figures are worked out from (`liveOf` in ui/attributes.ts reads it off his `Player`). */
+export interface LiveState {
+  frenzy: number;
+  unchained: boolean;
+  /** the skill that builds his Frenzy (the icon a Frenzy's change shows), and Unchained's */
+  frenzyDef?: SkillDef;
+  unchainedDef?: SkillDef;
+  /** a heal coming in a second now (Lifethread's, as it gives it), and its skill */
+  healIn?: { rate: number; def: SkillDef };
+  /** the channel he holds (its pace and its block) and whether he holds a shield */
+  channel?: SkillDef;
+  shield: boolean;
+  /** the tavern's ale: its share of his Health and the waves it lasts, and its skill */
+  ale?: { share: number; waves: number; def: SkillDef };
+}
+
+/** A stat's figure now and what changes it. */
+export interface LiveStat {
+  value: number;
+  mods: StatMod[];
+}
+
+const times = (k: number): string => `×${Number(k.toFixed(2))}`;
+
+/** Health regeneration: a full Frenzy's share of it (Unchained's at its most), and a heal coming in on top. */
+function regen(base: number, live: LiveState, mods: StatMod[]): number {
+  let value = base;
+  const k = regenAt(live.frenzy, live.unchained);
+  const def = k > 1 + FRENZY.regen ? live.unchainedDef : live.frenzyDef;
+  if (k > 1 && def) {
+    const why = k > 1 + FRENZY.regen ? `Unchained at ${live.frenzy} Frenzy` : `Full Frenzy (${live.frenzy})`;
+    mods.push({ def, what: `${why}: Health regeneration ${times(k)}`, good: true });
+    value *= k;
+  }
+  if (live.healIn) {
+    const rate = live.healIn.rate;
+    const what = `${live.healIn.def.name}: +${rate.toFixed(1)} / s healed now`;
+    mods.push({ def: live.healIn.def, what, good: true });
+    value += rate;
+  }
+  return value;
+}
+
+/** A Frenzy's stacks on a stat: `per` points of a hundred a stack, added (haste, leech). */
+function perStack(base: number, per: number, label: string, live: LiveState, mods: StatMod[]): number {
+  if (live.frenzy <= 0 || !live.frenzyDef) return base;
+  mods.push({ def: live.frenzyDef, what: `Frenzy ${live.frenzy}: +${per * live.frenzy}% ${label}`, good: true });
+  return base + per * live.frenzy;
+}
+
+/** A reduction under a Frenzy's frailty: the damage taken after it, `FRENZY.frail` more a stack, as a reduction. */
+function frail(base: number, live: LiveState, mods: StatMod[]): number {
+  if (live.frenzy <= 0 || !live.frenzyDef) return base;
+  const more = FRENZY.frail * live.frenzy;
+  mods.push({ def: live.frenzyDef, what: `Frenzy ${live.frenzy}: ${more}% more damage taken`, good: false });
+  return 100 - (100 - base) * (1 + more / 100);
+}
+
+/** The stat `key` as it is now, from the gear's `base` figure. */
+export function liveStat(key: keyof DerivedStats, base: number, live: LiveState): LiveStat {
+  const mods: StatMod[] = [];
+  let value = base;
+  if (key === 'lifeRegen') value = regen(base, live, mods);
+  else if (key === 'castSpeed') value = perStack(base, FRENZY.haste, 'attack speed', live, mods);
+  else if (key === 'leech') value = perStack(base, FRENZY.leech, 'of damage dealt healed', live, mods);
+  else if (key === 'armor' || key === 'resist') value = frail(base, live, mods);
+  else if (key === 'moveSpeed' && live.channel?.moveMult !== undefined && live.channel.moveMult !== 1) {
+    const k = live.channel.moveMult;
+    mods.push({ def: live.channel, what: `${live.channel.name} held: movement ${times(k)}`, good: k > 1 });
+    value *= k;
+  } else if ((key === 'block' || key === 'blockAmount') && live.channel?.block && live.shield) {
+    const what = key === 'block' ? 'every hit from the front blocked' : `blocks ${times(live.channel.block)}`;
+    mods.push({ def: live.channel, what: `${live.channel.name} raised: ${what}`, good: true });
+    value = key === 'block' ? 100 : base * live.channel.block;
+  } else if (key === 'maxLife' && live.ale && live.ale.share > 1) {
+    const waves = `${live.ale.waves} wave${live.ale.waves === 1 ? '' : 's'}`;
+    const what = `+${Math.round((live.ale.share - 1) * 100)}% Health for ${waves}`;
+    mods.push({ def: live.ale.def, what, good: true });
+  }
+  return { value, mods };
+}

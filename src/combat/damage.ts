@@ -6,7 +6,7 @@ import { NUMBER_COLORS } from '../data/balance';
 import { floatText } from '../ui/floaters';
 import { dealsDamage } from '../net/role';
 import { countDealt } from '../game/stats';
-import { landed } from './frenzy';
+import { landed, struck } from './frenzy';
 import { rand } from '../util';
 import type { Enemy } from '../entities/enemy';
 import type { HitResult, Player } from '../entities/player';
@@ -152,7 +152,7 @@ export function hitEnemy(enemy: Enemy, base: number, opts: HitOpts): number {
   if (enemy.ally) return dealt;
   if (by.stats.leech > 0 && by.alive) by.heal(dealt * by.stats.leech / 100, true);
   // (the warrior's Frenzy: its decay waits again, and its stacks heal back their share)
-  landed(by, dealt);
+  landed(by, dealt, !opts.skill.holdsNoFrenzy);
   return dealt;
 }
 
@@ -189,6 +189,8 @@ export function hurtPlayer(
   const reduce = type === 'physical' ? s.armor : s.resist;
   const r = p.takeDamage(amount * (1 - reduce / 100), type, from);
   if (r) logSink?.({ dealt: false, by, type, armor: amount * reduce / 100, r });
+  // (a blow that reached him builds a stack of his Frenzy whatever it dealt, blocked, warded or none: combat/frenzy.ts)
+  if (r) struck(p, by?.attack);
   return r?.taken ?? 0;
 }
 

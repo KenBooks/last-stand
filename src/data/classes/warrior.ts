@@ -42,7 +42,7 @@ const warrior: ClassDef = {
   skills: [
     {
       key: 'mouse0', impl: 'savageFists', name: 'Savage Fists',
-      desc: 'Click to punch what stands close before you, or hold to pull the fist back and charge it for up to 2 seconds, then let go: a full charge lands four times as hard and stuns what it hits for half a second. Each hit restores Energy and builds a stack of Frenzy. A punch lands harder as you walk into the foe, and harder still as you swing your aim the way the fist travels; each of those, and a hit at arm\'s length, also adds to its chance of a critical hit, and a punch that lands on the head always is one. With a shield and no weapon, your free hand punches alone, a little lighter, and builds no Frenzy.',
+      desc: 'Click to punch what stands close before you, or hold to charge the fist for up to 2 seconds and let go: a full charge lands four times as hard and stuns for half a second. Each hit restores Energy and builds a stack of Frenzy, as does every blow a foe lands on you; at full Frenzy your Health regenerates twice as fast. Walking into the foe and swinging your aim the way the fist travels land it harder; those, and a hit at arm\'s length, raise its critical chance, and a punch to the head always crits. With a shield and no weapon, your free hand punches alone, a little lighter, and builds no Frenzy.',
       // (half as often and twice as hard as first set, 0.24 s and 30, from play: "lets slow down the attacks, its too
       // fast... and increase damage to make up for it... I'd say 2x"; the Energy a blow doubled with it)
       // (and then held to charge: a click is a short punch, the gather 0.12 s and the blow and its way home 0.3;
@@ -72,25 +72,34 @@ const warrior: ClassDef = {
     },
     {
       key: 'mouse2', impl: 'rampage', name: 'Rampage',
-      desc: 'Hold to throw a flurry of punches as you walk, striking every foe close before you. Each blow that lands builds Frenzy, and none decays while you hold it. Quicker with Frenzy, as all your attacks are. Each second held it hits 5% harder and drains 5% more Energy, up to 50%. Drains Energy while held.',
+      desc: 'Hold to throw a flurry of punches as you walk, striking every foe close before you. Each blow that lands builds Frenzy; punching at nothing builds none, and your Frenzy decays as usual. Quicker with Frenzy, as all your attacks are. Each punch that lands on a foe makes it hit 5% harder and drain 5% more Energy, up to 100%. Drains Energy while held.',
       tags: ['physical'], cost: 25, cooldown: 0, castTime: 0, channel: true,
-      damage: 140, range: 1.4, arc: 1.6, knock: 0.8, moveMult: 0.75, frenzy: 1, frenzyHolds: true,
+      damage: 140, range: 1.4, arc: 1.6, knock: 0.8, moveMult: 0.75, frenzy: 1,
       needs: 'bare',
       icon: { glyph: '≋', color: '#b070ff' },
     },
     {
       key: '2', impl: 'bloodrush', name: 'Bloodrush',
-      desc: 'Dash recklessly along your aim through a line of foes, striking each you pass. It carries none of them. Each foe struck builds a stack of Frenzy, up to 5.',
+      desc: 'Dash recklessly along your aim through a line of foes, striking each you pass. It carries none of them, builds no Frenzy and doesn\'t hold off its decay. While your Frenzy is full it has no cooldown.',
+      // (it built a stack a foe struck, up to 5; now nothing, and its hits don't hold the decay off, so cast again
+      // and again at full Frenzy, free of its cooldown, the Frenzy runs down unless he punches or is hit: from play,
+      // "set cooldown to zero of bloodrush if frenzy is full", "remove bloodrush generating frenzy... it should not
+      // generate anything... so without hitting or being hit, frenzy will go drop... and it will self balance")
+      // (`onPress`: a dash a press, never again while its key is held: from play, "blood rush is not a held skill, it
+      // should not be recast as long as I'm holding")
       tags: ['physical'], cost: 22, cooldown: 6, castTime: 0, overCast: true, ripsThrough: true,
-      damage: 80, range: 7, speed: 26, frenzy: 1, frenzyMost: 5,
+      freeAtFullFrenzy: true, holdsNoFrenzy: true,
+      onPress: true,
+      damage: 80, range: 7, speed: 26,
       needs: 'bare',
       color: 0xff5a2a,
       icon: { glyph: '➶', color: '#ff3048' },
     },
     {
       key: '3', impl: 'wrath', name: 'Wrath',
-      desc: 'Spend all your Frenzy in one blow, harder for every stack. Under 5 stacks it is a single hook; from 5 a two-fisted slam that also strikes every foe round where it lands; at 10 or more it cracks the ground and throws them back. The damage you take goes back to normal. Cast in the air of a Pounce or as a Bloodrush ends, it lands up to half as hard again. Needs a stack of Frenzy.',
-      tags: ['physical'], cost: 15, cooldown: 4, castTime: 0.4, fireAt: 0.65,
+      desc: 'Spend all your Frenzy in one blow, harder for every stack. Under 5 stacks it is a single hook; from 5 a two-fisted slam that also strikes every foe round where it lands; at 10 or more it cracks the ground and throws them back. The damage you take goes back to normal. Cast in the air of a Pounce or as a Bloodrush ends, it lands up to half as hard again. Needs a stack of Frenzy; no cooldown.',
+      // (no cooldown, 4 s before: from play, "remove wrath cooldown"; the Frenzy it spends is what holds it back)
+      tags: ['physical'], cost: 15, cooldown: 0, castTime: 0.4, fireAt: 0.65,
       damage: 60, perStack: 70, range: 1.5, arc: 1.2, radius: 3, knock: 8,
       needs: 'bare',
       color: 0xff6a30,
@@ -98,7 +107,7 @@ const warrior: ClassDef = {
     },
     {
       key: '4', impl: 'unchained', name: 'Unchained',
-      desc: 'Let your fury loose: for 8 seconds your Frenzy doesn\'t decay and can build to 15 stacks.',
+      desc: 'Let your fury loose: for 8 seconds your Frenzy doesn\'t decay and can build to 15 stacks. At 15 your Health regenerates three times as fast.',
       tags: ['buff'], cost: 30, cooldown: 30, castTime: 0,
       duration: 8,
       needs: 'bare',

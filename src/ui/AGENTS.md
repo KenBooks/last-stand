@@ -85,6 +85,15 @@ backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the en
 end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
 
 <!-- sorted -->
+- `attributes.ts`, `liveStats.ts`: the Attributes tab shows each stat as it is now, the hero's skills laid over his
+  gear's figure (`liveStat`, pure, unit-tested in `tools/lab/test/liveStats.test.mjs`): a full Frenzy's regeneration
+  (×2, ×3 under Unchained at its most), a Lifethread heal coming in (`Player.healIn`, its rate as given), Frenzy's
+  haste, leech and frailty, a held channel's pace, a raised shield's block, the tavern's ale. A value a skill raises is
+  green, one it lowers red (`b.up`, `b.down`), and the skill's icon stands by the label with its tooltip and its
+  cooldown's sweep (from play: "value should be displayed in green color if modified by skill... otherwise I cannot
+  tell if its working without going to fight"). `updateAttributes` runs each frame only while the tab shows, and
+  writes a row only when what it shows changed. `lab ui --class warrior --states attrsLive` holds a full Frenzy and a
+  40/s heal and reads the row; its canary leaves the Frenzy a stack short.
 - `crestBlow.ts`: the crest's first blow's context is made at the boot's start beside the loading screen's
   (`prepareCrest`, `prepareCrestWind` in `logoWind.ts`), while the GPU's process is idle, and none where the level the
   boot starts at fades it (Low and Very low, as the loading screen's exit does). Made as the crest was found, half way
@@ -94,6 +103,20 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   context, again at High, and at Very low, where it must fade.
 - `floaters.ts`: a headshot's number (#750, `damageNumber`'s `head`) is a crit's, larger (32 against 26), with HEADSHOT in pale gold over it (17 px, about half the digits' height, its ink set a third of its size over theirs: stacked as two lines' boxes, the gap between them was larger than the label, and an adversarial review read them as two things; its offsets are px of the art, the canvas already scaled to its ratio, and scaled again they split the two at a phone's ratio 3), drawn once as it appears and gone a little later (1.3 s), as every number: nothing flashes or pulses (the owner's choice of its feedback: no hit marker or sound).
 - `landscape.ts`: a phone held upright (the notice's own media query, upright and up to 600 px wide) boots, shows the loading screen and the hall of heroes upright (from the owner: new players said the game "is not loading in portrait on phone": the turn notice, `#rotate`, covered the loading screen from the first paint). The notice shows once `body.landscape-only` is on (set as the hall closes, or as a return's loading screen leaves), but while the hall is open (`in-hall`) or a loading screen is up; a hero chosen upright is held behind it (`whenLandscape`, `body.turn-asked`) and goes on by itself as the phone turns, the page's orientation locked to landscape where the browser lets it (full screen; iPhones have no lock, the notice alone asks). A phone turned upright in the village or a run is covered as before, the game going on under it. Check with `npm run lab -- heropick --screen 384x832@3.75` (the pick held, the notice over the window, then the screen turned sideways and the lobby reached; `--canary` takes the notice off) and `npm run lab -- ui --states loading,heroes,heroesWarming,readyingHeroes --screens 384x832@3.75,360x740@3`.
+- `loadoutEditor.ts`: with the bag open on a desktop (`barLayout` in `menus.ts`: not touch, not a short or upright
+  screen's one panel at a time) the key bar is the run's own bottom bar (`#hud.bag`: health, the keys, energy, the
+  Frenzy's pips), standing in the room the bag's panel leaves at its left (`--bag-room`, `fitBagBar` in `hud.ts`,
+  its bars narrowed down to 110 px to leave the keys room), and the loadout panel is hidden (from play: "lets show hp
+  bar and energy bar in inventory mode as well... add an arrow to expand skill customization... push the frenzy bar
+  above it... so we dont need separate skill bar"). The chevron at the keys' right (`#bb-toggle`) opens the skill
+  book over them, under the pips (`.bb-above`, a column: the book is moved there by `placeBook`, checked each
+  frame, and back into the panel on touch or a short screen), as wide as its skills (from play: "it should only take
+  enough space to fit all available skills, not more"); its glow pulses slowly while the book is shut ("some players
+  complained they never found that option"), still with reduced motion. The keys take the panel row's clicks, drags,
+  drops and right-clicks by one listener each on `#hotbar` (it's built again as the keys change), only with the bag
+  open (`markHotbar`: draggable then alone). `lab ui --class warrior --states bagBar` (at 1920x1080, 1024x700,
+  1280x720, 3840x2160; on a short or upright screen it checks the panel keeps its own row); its canary puts the pips
+  under the book.
 - `logoWind.ts`: a context the wind made ahead and won't blow on is let go to the collector, never lost by hand
   (`dropWind`, `dropCrestWind`), and the loading screen's exit makes none where the level the boot starts at fades it
   (`prepareExit` in `loading.ts`, as the crest's `prepareCrest`). `loseContext` is a round trip to the GPU's process,

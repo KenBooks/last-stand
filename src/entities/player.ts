@@ -19,7 +19,8 @@ import { SKILL_IMPLS } from '../combat/skills/index';
 import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
-import { tickFrenzy } from '../combat/frenzy';
+import { tickFrenzy, unchained } from '../combat/frenzy';
+import { cooldownFor, cooldownLeftFor, frenzyFull, regenAt } from '../combat/frenzyRules';
 import { ALE } from '../data/tavern';
 import { recorder } from '../perf/recorder';
 import { SCHOOLS } from '../data/schools';
@@ -137,6 +138,9 @@ export interface DashOpts {
   lift?: number; anim?: CastAnim; hold?: number; through?: boolean; open?: boolean; step?(): void; pace?(u: number): number;
   /** it tears through the crowd (`SkillDef.ripsThrough`): the foes in its way don't slow it (`CROWD_DRAG`) */
   rips?: boolean;
+  /** cast again over a dash of its own (`anim`) as it runs or holds, it starts afresh from where he is rather than
+   *  riding on it (Bloodrush chained at a full Frenzy, `chainsOver`) */
+  chains?: boolean;
 }
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
@@ -259,6 +263,8 @@ export class Player {
   /** a drawn shot pressed for while busy (a tap during the last one's reload): it's drawn as soon as the hero is free, and
    *  forgotten when any other skill is pressed or cast; an aimed skill let go meanwhile, cast `at` where it was let go */
   private queued: { skill: KnownSkill; key: SkillKey; at?: THREE.Vector3 } | null = null;
+  /** the keys whose hold has cast its skill once a press already (`SkillDef.onPress`), forgotten as each goes up */
+  private readonly castThisHold = new Set<SkillKey>();
   /** an aimed skill (`SkillDef.aimed`) whose key is held: where it would land is shown, and it's cast as the key is
    *  let go */
   aiming: { skill: KnownSkill; key: SkillKey } | null = null;
@@ -342,6 +348,12 @@ export class Player {
   hitT = 0;
   flashAt = -1;
   lastLowEnergy = 0;
+  /** the bag open in the lobby (main.ts sets it each frame): a skill pressed outside the yard then says why it does
+   *  nothing (`unarmedPress`) */
+  inBag = false;
+  private lastUnarmed = -Infinity;
+  /** how many times a press outside the yard said so (`unarmedPress`; the lab's `practice` reads it) */
+  unarmedSaid = 0;
   private lastNoTarget = -99;
   /** why the last cast tried was refused, as a press hears it (`denied`): cooling, short of energy, nothing to cast
    *  at; null when it cast, or was only held up by another action */
@@ -352,6 +364,9 @@ export class Player {
    *  decay's time owed since its wait (s, game time); and until when Unchained runs (game time) */
   frenzy = 0;
   frenzyAt = -Infinity;
+  /** a heal coming in on him, his own game's (Lifethread's, `flowHeal`): what it gave a second as it last gave it,
+   *  when, and the skill (the attributes' live Health regeneration, ui/attributes.ts) */
+  healIn: { rate: number; at: number; def: SkillDef } | null = null;
   frenzyDecay = 0;
   unchainedUntil = -1;
 
@@ -692,8 +707,10 @@ export class Player {
   /** How much quicker than their own time his casts and attacks go: his casting speed, and Frenzy's on it. */
   get haste(): number { return 1 + (this.stats.castSpeed + this.frenzy * FRENZY.haste) / 100; }
 
-  cooldownOf(def: SkillDef): number { return def.cooldown * (1 - this.stats.cdr / 100); }
-  cooldownLeft(id: string): number { return this.cooldowns.get(id) ?? 0; }
+  /** the cooldown a cast of `def` starts now: none for Bloodrush at a full Frenzy (combat/frenzyRules.ts) */
+  cooldownOf(def: SkillDef): number { return cooldownFor(def, this.frenzy, this.stats.cdr); }
+  /** what's left of skill `id`'s cooldown: none while a full Frenzy frees it */
+  cooldownLeft(id: string): number { return cooldownLeftFor(this.skillOf(id)?.def, this.frenzy, this.cooldowns.get(id) ?? 0); }
 
   // --- input & skills -------------------------------------------------------------
   handleInput(dt: number): void {
@@ -774,6 +791,8 @@ export class Player {
 
     this.aim.copy(input.ground);
     this.aimFoe = input.foe;
+    // (a key let go: its next press casts again, whatever held the hero up meanwhile)
+    for (const key of this.castThisHold) if (!isDown(key)) this.castThisHold.delete(key);
 
     // a channel ends when every key that casts it is released (the same skill on two keys is held by either)
     if (this.channel) {
@@ -786,6 +805,7 @@ export class Player {
       if (this.channel) this.stopChannel();
       this.endAim();
       this.queued = null;
+      if (!this.armed && this.inBag) this.unarmedPress();
       return;
     }
     this.holdAim();
@@ -805,7 +825,10 @@ export class Player {
       this.refused = null;
       if (skill.impl.channel) { if ((!this.channel || this.channel.skill.def.block) && !this.casting) this.startChannel(skill, key); }
       else if (skill.def.aimed) { if (this.aiming?.key !== key) this.startAim(skill, key); }
-      else this.tryCast(skill, key);
+      else if (!(skill.def.onPress && this.castThisHold.has(key)) && this.tryCast(skill, key) && skill.def.onPress) {
+        // (cast once a press: a key held on is tried every frame until it casts, then no more till it's let go)
+        this.castThisHold.add(key);
+      }
       // (a press refused is heard; a key held on is tried every frame, and isn't: it casts once the skill is ready)
       if (pressed && this.refused) this.denied(this.refused);
     }
@@ -880,7 +903,7 @@ export class Player {
     if ((this.casting || (this.channel && !this.channel.skill.def.block)) && !s.def.overCast) return false;
     // (nothing over a cast he stands still through: the tavern's ale is drunk to its end)
     if (this.casting?.skill.def.still) return false;
-    if (this.dash && (this.dashShut() || s.impl.dashes)) return false;
+    if (this.dash && (this.dashShut() || (s.impl.dashes && !this.chainsOver(s)))) return false;
     if (!this.sandbox && this.energy < s.def.cost) { this.lowEnergy(); this.refused = 'energy'; return false; }
     const target = at.clone();
     if (!s.impl.channel && s.impl.canCast && !s.impl.canCast(this, s.def, target)) { this.noTarget(); this.refused = 'target'; return false; }
@@ -1050,11 +1073,22 @@ export class Player {
   /** Rush along `dir` (normalized, on the ground) at `speed` for `dur` seconds; `step` runs every frame of it. Cast as
    *  an open dash runs, it rides on that one instead, its own way given up: posed over its legs for its time (Twin
    *  Fangs' lunge in Bull Rush's charge, its cuts landing as it runs; put in the charge's place, it cut it short). */
-  startDash(dir: THREE.Vector3, speed: number, dur: number, { lift = 0, anim = 'charge', hold = 0, through = false, open = false, rips = false, step, pace }: DashOpts = {}): void {
-    if (this.dash?.open && this.dashRunning()) { this.dash.ride = { anim, t: 0, dur: dur + hold }; return; }
+  startDash(dir: THREE.Vector3, speed: number, dur: number, { lift = 0, anim = 'charge', hold = 0, through = false, open = false, rips = false, step, pace, chains = false }: DashOpts = {}): void {
+    const again = chains && this.dash?.anim === anim;
+    if (this.dash?.open && this.dashRunning() && !again) { this.dash.ride = { anim, t: 0, dur: dur + hold }; return; }
     this.rootedUntil = -1;
     this.dash = { vx: dir.x * speed, vz: dir.z * speed, t: 0, dur, hold, lift, anim, through, open, rips, step, pace };
     this.facing = Math.atan2(dir.x, dir.z);
+  }
+
+  /** Whether `s` may be cast again over its own dash, running or holding at its stop: a skill free at a full Frenzy
+   *  (Bloodrush) while it's full, so it chains one dash into the next (from play: "bloodrush appears disabled after
+   *  casting it.... for like a sec... I should be able to chain multiple when on full frenzy"). Each chain is a press
+   *  of its own: the skill casts once a press (`onPress`), as a key held on is tried every frame, and chained on a
+   *  held key every frame began a new dash, its Energy paid each time ("bloodrush drains all energy somehow"). */
+  private chainsOver(s: KnownSkill): boolean {
+    if (!s.def.freeAtFullFrenzy || !frenzyFull(this.frenzy)) return false;
+    return this.dash?.anim === s.impl.anim && !this.dash.ride;
   }
 
   /** Whether a dash keeps the hero from casting (any but an open one, `DashOpts.open`, and one with a lunge riding
@@ -1210,6 +1244,18 @@ export class Player {
     if (this.local) actionSink?.({ t: 'che' });
   }
 
+  /** A bound key pressed with the bag open outside the village's training yard, where nothing is cast: a note over
+   *  him says where skills are (from play: "skills need to still be blocked from use when outside training yard in
+   *  the village.... lets show a message for it, if user attempts to cast them in inventory mode"). A click on the
+   *  panels is theirs, not a press. */
+  private unarmedPress(): void {
+    const pressed = SKILL_KEYS.some((key) => wasPressed(key) && !this.heldOffByUI(key) && this.skillAt(key));
+    if (!pressed || G.time - this.lastUnarmed < 1.2) return;
+    this.lastUnarmed = G.time;
+    this.unarmedSaid++;
+    floatText(this.pos.x, 2.6, this.pos.z, 'Skills are cast in the training yard', 'info', '#e8c27a');
+  }
+
   lowEnergy(): void {
     if (G.time - this.lastLowEnergy < 1.2) return;
     this.lastLowEnergy = G.time;
@@ -1346,7 +1392,9 @@ export class Player {
 
   /** Health regeneration, hit flash, block recovery and the ward's timer. */
   private tickVitals(dt: number): void {
-    this.life = Math.min(this.stats.maxLife, this.life + this.stats.lifeRegen * dt);
+    // (twice as quick at a full Frenzy, three times at Unchained's most: combat/frenzyRules.ts `regenAt`)
+    const regen = this.stats.lifeRegen * regenAt(this.frenzy, unchained(this));
+    this.life = Math.min(this.stats.maxLife, this.life + regen * dt);
     this.hitT = Math.max(0, this.hitT - dt * 4);
     this.blockCd = Math.max(0, this.blockCd - dt);
     this.rising = Math.max(0, this.rising - dt);
