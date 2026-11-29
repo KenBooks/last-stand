@@ -36,10 +36,25 @@ test('Health regeneration: twice at a full Frenzy, three times at Unchained\'s m
   const most = liveStat('lifeRegen', 6, state({ frenzy: FRENZY.unchained, unchained: true }));
   assert.equal(most.value, 18);
   assert.equal(most.mods[0].def, UNCHAINED);
-  const healed = liveStat('lifeRegen', 6, state({ frenzy: FRENZY.cap, healIn: { rate: 40, def: THREAD } }));
+  const heal = { rate: 40, healers: 1, took: true, def: THREAD };
+  const healed = liveStat('lifeRegen', 6, state({ frenzy: FRENZY.cap, healsIn: [heal] }));
   assert.equal(healed.value, 12 + 40);
   assert.deepEqual(healed.mods.map((mod) => mod.def.impl), ['savageFists', 'lifethread']);
   assert.match(healed.mods[1].what, /\+40\.0 \/ s/);
+  assert.doesNotMatch(healed.mods[1].what, /full/);
+});
+
+test('a heal coming in counts at his most Health too, said so, as his regeneration does', () => {
+  const full = liveStat('lifeRegen', 6, state({ healsIn: [{ rate: 40, healers: 1, took: false, def: THREAD }] }));
+  assert.equal(full.value, 6 + 40);
+  assert.match(full.mods[0].what, /\+40\.0 \/ s healed \(Health full\)/);
+});
+
+test('two healers\' beams: summed in one line, saying how many', () => {
+  const both = liveStat('lifeRegen', 6, state({ healsIn: [{ rate: 70, healers: 2, took: true, def: THREAD }] }));
+  assert.equal(both.value, 6 + 70);
+  assert.equal(both.mods.length, 1);
+  assert.match(both.mods[0].what, /\+70\.0 \/ s healed from 2 healers/);
 });
 
 test("Frenzy's stacks: haste and leech raised, reductions lowered (red)", () => {

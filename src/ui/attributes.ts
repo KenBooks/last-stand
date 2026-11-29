@@ -11,7 +11,7 @@ import { rarityOf } from '../loot/items';
 import { itemIconSVG } from './itemIcons';
 import { bindTooltip, type TooltipContent } from './tooltip';
 import { skillArt } from './skillArt';
-import { liveStat, type LiveState, type LiveStat, type StatMod } from './liveStats';
+import { liveStat, type HealComing, type LiveState, type LiveStat, type StatMod } from './liveStats';
 import { unchained } from '../combat/frenzy';
 import { aleBoost, aleLifeShare } from '../game/aleBoost';
 import { ALE } from '../data/tavern';
@@ -68,9 +68,28 @@ export const ATTRIBUTE_GROUPS: [string, AttributeDef[]][] = [
 /** how long a heal coming in is shown after it last gave (s): a beam let go leaves the row */
 const HEAL_SHOWN = 0.3;
 
+/** The heals coming in on `p` now, summed a skill (two healers' beams together), in the order they began. */
+function healsOf(p: Player): HealComing[] {
+  const bySkill = new Map<string, HealComing>();
+  for (const [healer, heal] of p.healsIn) {
+    if (G.time - heal.at >= HEAL_SHOWN) {
+      p.healsIn.delete(healer);
+      continue;
+    }
+    const sum = bySkill.get(heal.def.impl);
+    if (!sum) {
+      bySkill.set(heal.def.impl, { rate: heal.rate, healers: 1, took: heal.took, def: heal.def });
+      continue;
+    }
+    sum.rate += heal.rate;
+    sum.healers++;
+    sum.took ||= heal.took;
+  }
+  return [...bySkill.values()];
+}
+
 /** The hero's state his live figures are worked out from. */
 function liveOf(p: Player): LiveState {
-  const heal = p.healIn && G.time - p.healIn.at < HEAL_SHOWN ? p.healIn : null;
   const channel = p.channel?.skill.def;
   const share = p.local ? aleLifeShare() : 1;
   return {
@@ -78,7 +97,7 @@ function liveOf(p: Player): LiveState {
     unchained: unchained(p),
     frenzyDef: p.known.get('savageFists')?.def,
     unchainedDef: p.known.get('unchained')?.def,
-    healIn: heal ? { rate: heal.rate, def: heal.def } : undefined,
+    healsIn: healsOf(p),
     channel,
     shield: !!p.gear.shield,
     ale: share > 1 ? { share, waves: Math.max(1, aleBoost.waves), def: ALE } : undefined,
@@ -102,7 +121,7 @@ function modTip(mod: StatMod, p: Player): TooltipContent {
 }
 
 /** A skill's small icon by a row's label: its art (or glyph), and its cooldown's sweep and seconds over it. */
-function modIcon(mod: StatMod, p: Player): HTMLElement {
+function modIcon(mod: StatMod, p: Player, now: () => StatMod): HTMLElement {
   const el = document.createElement('span');
   el.className = `attr-skill ${mod.good ? 'up' : 'down'}`;
   el.dataset.impl = mod.def.impl;
@@ -111,7 +130,8 @@ function modIcon(mod: StatMod, p: Player): HTMLElement {
     ? `<span class="icon art" style="background-image:url('${art}')"></span>`
     : `<span class="icon" style="color:${mod.def.icon.color}">${mod.def.icon.glyph}</span>`;
   el.innerHTML = `${icon}<span class="cd"></span><span class="cdt"></span>`;
-  bindTooltip(el, () => modTip(mod, p));
+  // (what it does as it is now: a heal's rate changes every frame as its ramp grows, the icon kept)
+  bindTooltip(el, () => modTip(now(), p));
   // (a tap on it is its own, not its row's too: bubbled, the row's card took the icon's place at once)
   el.addEventListener('click', (e) => e.stopPropagation());
   // (left for its row, the row's own breakdown shows again: the row's hover began before the icon's)
@@ -140,10 +160,11 @@ function showLive(row: HTMLElement, def: AttributeDef, p: Player): void {
   if (text !== shown.text) { value.textContent = text; shown.text = text; }
   if (tone !== shown.tone) { value.className = tone; shown.tone = tone; }
   const icons = row.querySelector<HTMLElement>('.attr-mods')!;
-  const skills = live.mods.map((m) => `${m.def.impl}:${m.good}:${m.what}`).join('|');
+  // (the icons are built again only as the skills change, not as what one does changes: its tooltip reads it now)
+  const skills = live.mods.map((m) => `${m.def.impl}:${m.good}`).join('|');
   shown.mods = live.mods;
   if (skills !== shown.skills) {
-    icons.replaceChildren(...live.mods.map((m) => modIcon(m, p)));
+    icons.replaceChildren(...live.mods.map((m, i) => modIcon(m, p, () => shown.mods[i] ?? m)));
     shown.skills = skills;
     shown.cds = '';
   }
