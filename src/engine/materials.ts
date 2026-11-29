@@ -237,6 +237,7 @@ export class Materials {
       return entry.id;
     }
     this.count('described', name, frame);
+    if (this.counted.on) this.countPlainWhy(material, name, entry, frame);
     const key = this.describe(material);
     if (key < 0) {
       if (!entry) {
@@ -256,7 +257,12 @@ export class Materials {
     entry.seen = frame;
     const kept = entry;
     const sameMaps = kept.key === key && maps.every((map, slot) => map === kept.maps[slot]);
-    if (sameMaps && !p.some((value, index) => value !== kept.params[index])) return kept.id;
+    if (sameMaps && !p.some((value, index) => value !== kept.params[index])) {
+      // (kept as described now: its version moved and it came out the same, and left as it was, `stillPlain` read
+      // the old version for good and it was described again every frame, 32 of the crypt's a frame at wave 36)
+      if (kept.version !== material.version) this.keepPlain(material, kept);
+      return kept.id;
+    }
     kept.changes++;
     if (!kept.own && kept.changes > SHARED_CHANGES) {
       kept.own = true;
@@ -275,6 +281,13 @@ export class Materials {
     kept.key = key;
     this.keepPlain(material, kept);
     return kept.id;
+  }
+
+  /** Why a plain material was described again, counted with its name (`MaterialsLooked.why`). */
+  private countPlainWhy(material: AnyMaterial, name: string, entry: MaterialEntry | undefined, frame: number): void {
+    const why = !entry ? 'first seen' : !entry.id ? 'no engine id' : entry.version !== material.version ? 'its version'
+      : !TUNE.still ? 'no test' : 'its maps or kind';
+    this.count('why', `${name} ${why}${material.name ? ` (${material.name})` : ''}`, frame);
   }
 
   /** Why a look's material was described again, counted (`MaterialsLooked.why`). */
