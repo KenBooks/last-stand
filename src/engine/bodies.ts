@@ -4,7 +4,6 @@
 // field write tells the stage of: a slot's casting, read through its pieces' (the quality's level sets theirs), so
 // each frame's casting is compared and a slot whose casting moved is drawn again. Written a record and its bones a
 // frame, a wave 36's 34 foes were half the page's work a frame with their placing (`lab perf --wave 36 --profile`).
-import type { Mesh } from './api/index.ts';
 import type { Core } from './core';
 import { tunable } from '../core/tuning';
 import { eachAsOne } from '../entities/models/bodyAsOne';
@@ -14,8 +13,10 @@ import type { Draws } from './draws';
 export const BODY_NODES = tunable('bodyNodes', { on: 1 });
 
 export class Bodies {
-  /** each slot's casting as last drawn */
-  private casting = new WeakMap<Mesh, boolean>();
+  /** what each slot's casting as last drawn is kept as on its mesh (`userData.castDrawn`): twice the generation, and
+   *  one more where it cast; `forget` moves the generation on. A WeakMap of them, asked of every foe's every slot a
+   *  frame, was 0.6 ms of a frame at three times wave 36 with the CPU slowed 4 times. */
+  private generation = 0;
   private bodies = 0;
 
   constructor(private core: Core, private draws: Draws) {}
@@ -29,9 +30,10 @@ export class Bodies {
     eachAsOne((_body, one) => {
       bodies++;
       for (const mesh of one.meshes) {
-        const casts = mesh.castShadow;
-        if (this.casting.get(mesh) === casts) continue;
-        this.casting.set(mesh, casts);
+        const drawn = this.generation * 2 + (mesh.castShadow ? 1 : 0);
+        const data = mesh.userData;
+        if (data.castDrawn === drawn) continue;
+        data.castDrawn = drawn;
         this.draws.redraw(mesh);
       }
     });
@@ -40,7 +42,7 @@ export class Bodies {
 
   /** Every slot's casting forgotten (what was handed over is: the draws write every mesh again). */
   forget(): void {
-    this.casting = new WeakMap();
+    this.generation++;
   }
 
   /** What the last frame drew of the nodes: their records, their bones' floats, how many were out of view, and how
