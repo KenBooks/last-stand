@@ -80,7 +80,7 @@ const warrior: ClassDef = {
     },
     {
       key: '2', impl: 'bloodrush', name: 'Bloodrush',
-      desc: 'Dash recklessly along your aim through a line of foes, striking each you pass. It carries none of them, builds no Frenzy and doesn\'t hold off its decay. While your Frenzy is full it has no cooldown.',
+      desc: 'Dash recklessly along your aim through a line of foes, striking each you pass. It carries none of them, builds no Frenzy and doesn\'t hold off its decay. While your Frenzy is full it has no cooldown, but each cast before its cooldown has run out costs twice the Energy of the last; the cost comes back down only once its whole cooldown passes without a cast.',
       // (it built a stack a foe struck, up to 5; now nothing, and its hits don't hold the decay off, so cast again
       // and again at full Frenzy, free of its cooldown, the Frenzy runs down unless he punches or is hit: from play,
       // "set cooldown to zero of bloodrush if frenzy is full", "remove bloodrush generating frenzy... it should not
@@ -88,7 +88,10 @@ const warrior: ClassDef = {
       // (`onPress`: a dash a press, never again while its key is held: from play, "blood rush is not a held skill, it
       // should not be recast as long as I'm holding")
       tags: ['physical'], cost: 22, cooldown: 6, castTime: 0, overCast: true, ripsThrough: true,
-      freeAtFullFrenzy: true, holdsNoFrenzy: true,
+      // (`overCooldownCost`: each cast before its 6 s have run costs twice the last, 22, 44, 88, 176, back to 22 only
+      // once 6 s pass without one; from play, of the dash spammed at a full Frenzy: "bloodrush will cost 2x more every
+      // time its cast without a cooldown... and the only way to reset its cast time is to let it cooldown naturally")
+      freeAtFullFrenzy: true, overCooldownCost: 2, holdsNoFrenzy: true,
       onPress: true,
       damage: 80, range: 7, speed: 26,
       needs: 'bare',

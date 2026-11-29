@@ -18,7 +18,7 @@ import { completeStep } from '../game/training';
 import { additive } from '../core/materials';
 import { groundHeight } from '../world/ground';
 import { SKILL_KEYS } from '../loot/loadout';
-import { makeSkillSlot } from './hud';
+import { cooldownText, makeSkillSlot } from './hud';
 import { holdWithoutMenu } from './longPress';
 import { hideTooltip } from './tooltip';
 import { uiScales } from './scale';
@@ -452,8 +452,8 @@ export function updateTouch(dt: number): void {
     if (!sk) continue;
     const left = pl.cooldownLeft(sk.def.impl), full = pl.cooldownOf(sk.def);
     b.cd.style.setProperty('--p', `${full > 0 ? (left / full) * 100 : 0}%`);
-    b.cdt.textContent = left > 0.05 ? (left < 1 ? left.toFixed(1) : String(Math.ceil(left))) : '';
-    b.el.classList.toggle('nomana', !pl.sandbox && pl.energy < (sk.def.channel ? sk.def.cost * 0.2 : sk.def.cost));
+    b.cdt.textContent = cooldownText(left, pl.costOf(sk.def) / sk.def.cost);
+    b.el.classList.toggle('nomana', !pl.sandbox && pl.energy < (sk.def.channel ? sk.def.cost * 0.2 : pl.costOf(sk.def)));
     b.el.classList.toggle('active', pl.channel?.key === b.key || pl.casting?.skill === sk);
     b.el.classList.toggle('busy', pl.heldUp(sk));
   }

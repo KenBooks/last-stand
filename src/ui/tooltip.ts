@@ -178,6 +178,30 @@ export function itemTooltip(item: Item, withCompare = true): () => TooltipConten
 
 /** A skill's tooltip: with `ofHero`, as the hero has it now (his weapons' way of it, the damage his modifiers make
  *  it: `skillDamage.ts`), else its base figures (another save's skill, whose gear isn't his). */
+/** A skill's cost as its card says it, `now` the next cast's: red, with its own beside it, while it's raised (from
+ *  play: "bloodrush should update its energy cost in tooltip too, but mark it in red (worse than original)"). */
+function costText(def: SkillDef, now: number): string {
+  return now > def.cost ? `<span class="tt-raised">${now} Energy</span> (${def.cost} at first)` : `${def.cost} Energy`;
+}
+
+/** The cost's place on the card, named by its skill so `updateSkillCost` finds it. */
+const costHTML = (def: SkillDef, now: number): string =>
+  `<span class="tt-cost" data-impl="${def.impl}" data-now="${now}">${costText(def, now)}</span>`;
+
+/** A raised cost on the card shown kept up to the moment (each frame, from the HUD): a cast as it shows raises it, its
+ *  cooldown run out brings it down. Written only as it changes. */
+export function updateSkillCost(): void {
+  const tip = el();
+  if (tip.classList.contains('hidden')) return;
+  const at = tip.querySelector<HTMLElement>('.tt-cost');
+  const def = at && G.player.known.get(at.dataset.impl ?? '')?.def;
+  if (!at || !def) return;
+  const now = G.player.costOf(def);
+  if (String(now) === at.dataset.now) return;
+  at.dataset.now = String(now);
+  at.innerHTML = costText(def, now);
+}
+
 export function skillTooltip(raw: SkillDef, ofHero = true): () => TooltipContent {
   return () => {
     const hero = ofHero ? G.player : null;
@@ -188,7 +212,11 @@ export function skillTooltip(raw: SkillDef, ofHero = true): () => TooltipContent
     html += `<div class="tt-desc">${def.desc}</div>`;
     html += skillDamageHTML(def, stats) + skillHealHTML(def, stats) + skillWardHTML(def, stats) + skillWallHTML(def, G.run?.wave ?? 1);
     const bits = [];
-    if (def.cost) bits.push(def.channel ? `${def.cost} Energy / sec` : `${def.cost} Energy`);
+    // (a cost raised by casts within its cooldown, Bloodrush's, is what the next cast costs now, in red, kept up to the
+    // moment while the card shows: `updateSkillCost`)
+    if (def.overCooldownCost) bits.push(costHTML(def, hero?.costOf(def) ?? def.cost));
+    else if (def.cost) bits.push(def.channel ? `${def.cost} Energy / sec` : `${def.cost} Energy`);
+    if (def.overCooldownCost) bits.push(`×${def.overCooldownCost} a cast within its cooldown`);
     if (def.lasts) bits.push(`${def.lasts}s at most from a full bar`);
     if (def.gain) bits.push(`+${def.gain} Energy per hit`);
     // (a drawn shot's castTime is what follows its release: its charge is the draw)

@@ -174,6 +174,10 @@ export interface SkillDef {
   /** no cooldown while his Frenzy is full, and cast again over its own dash while it is (Bloodrush,
    *  combat/frenzyRules.ts `cooldownFor`, `Player.chainsOver`) */
   freeAtFullFrenzy?: boolean;
+  /** each cast made before its cooldown would have run out costs this many times the last (Bloodrush's 2, cast free
+   *  at a full Frenzy): back to its `cost` only once its whole cooldown has run since the last cast
+   *  (combat/frenzyRules.ts `costFor`, `Player.costOf`) */
+  overCooldownCost?: number;
   /** cast once a press of its key: a key held on casts it no more (`Player.castThisHold`), as it does a skill
    *  that's held (Bloodrush) */
   onPress?: boolean;

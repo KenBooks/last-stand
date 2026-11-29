@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  blowCounts, cooldownFor, cooldownLeftFor, frenzyAfterBlow, frenzyFull, regenAt,
+  blowCounts, cooldownFor, cooldownLeftFor, costFor, frenzyAfterBlow, frenzyFull, regenAt,
 } from '../../../src/combat/frenzyRules.ts';
 import { FRENZY, RAMPAGE } from '../../../src/data/balance.ts';
 import warrior from '../../../src/data/classes/warrior.ts';
@@ -39,6 +39,14 @@ test("a cooldown already running on Bloodrush reads none while the Frenzy is ful
   assert.equal(cooldownLeftFor(rush, FRENZY.cap, 4), 0);
   assert.equal(cooldownLeftFor(rush, FRENZY.cap - 1, 4), 4);
   assert.equal(cooldownLeftFor(skillOf('pounce'), FRENZY.cap, 2), 2, 'other skills keep theirs at a full Frenzy');
+});
+
+test('Bloodrush cast again within its cooldown costs twice the last, each time', () => {
+  const rush = skillOf('bloodrush');
+  assert.equal(rush.overCooldownCost, 2);
+  const costs = [0, 1, 2, 3].map((over) => costFor(rush, over));
+  assert.deepEqual(costs, [rush.cost, rush.cost * 2, rush.cost * 4, rush.cost * 8]);
+  assert.equal(costFor(skillOf('pounce'), 3), skillOf('pounce').cost, 'other skills cost their own');
 });
 
 test('Bloodrush builds no Frenzy and its hits do not hold the decay off', () => {

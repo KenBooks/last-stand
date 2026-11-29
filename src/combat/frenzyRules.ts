@@ -22,6 +22,10 @@ export function cooldownFor(def: SkillDef, frenzy: number, cdr: number): number 
   return def.cooldown * (1 - cdr / 100);
 }
 
+/** The Energy a cast of `def` costs after `over` casts of it one after another, none of them a whole cooldown after the
+ *  one before: its cost, times `overCooldownCost` for each (Bloodrush's 22, 44, 88, 176 at a full Frenzy). */
+export const costFor = (def: SkillDef, over: number): number => def.cost * (def.overCooldownCost ?? 1) ** over;
+
 /** The cooldown left on `def` at `frenzy` stacks, `left` s of it running: none while a full Frenzy frees it. */
 export const cooldownLeftFor = (def: SkillDef | undefined, frenzy: number, left: number): number =>
   (def?.freeAtFullFrenzy && frenzyFull(frenzy) ? 0 : left);

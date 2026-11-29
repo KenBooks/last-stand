@@ -31,7 +31,7 @@ export interface At {
 
 /** Whether letting go now would cast `def`: its cooldown over and the energy for it (the lobby's free casting has both). */
 export const readyToGo = (player: Player, def: SkillDef): boolean =>
-  player.cooldownLeft(def.impl) <= 0 && (player.sandbox || player.energy >= def.cost);
+  player.cooldownLeft(def.impl) <= 0 && (player.sandbox || player.energy >= player.costOf(def));
 
 const red = new THREE.Color(NOT_READY);
 /** each skill's preview's readiness, by the skill's `impl` (tools/lab reads them) */

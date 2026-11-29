@@ -7,7 +7,7 @@ import { rarityCounts } from '../loot/items';
 import { BIOMES, bossOfWave } from '../data/biomes';
 import { WAVES } from '../data/waves';
 import { partnerOf } from '../entities/bossKit';
-import { bindTooltip, skillTooltip } from './tooltip';
+import { bindTooltip, skillTooltip, updateSkillCost } from './tooltip';
 import { on } from '../events';
 import { buildTouchSkills } from './touch';
 import { partyDecision, waitingForParty } from './coop';
@@ -142,6 +142,13 @@ export function buildHotbar(player: Player): void {
 
 /** A skill icon slot. `def` null renders an empty slot; `key` adds a key label; `tooltip`: as the hero has the skill,
  *  its base figures alone (another save's), or none. */
+/** What a skill's icon says over its sweep: the seconds of cooldown `left`, else the times its cost is raised (`raise`,
+ *  Bloodrush cast again within its cooldown at a full Frenzy: "×2"), else nothing. */
+export function cooldownText(left: number, raise: number): string {
+  if (left > 0.05) return left < 1 ? left.toFixed(1) : String(Math.ceil(left));
+  return raise > 1 ? `×${raise}` : '';
+}
+
 export function makeSkillSlot(def: SkillDef | null, key?: SkillKey, tooltip: 'hero' | 'base' | 'none' = 'hero'): HTMLElement {
   const el = document.createElement('div');
   el.className = 'slot' + (def ? '' : ' empty');
@@ -363,6 +370,8 @@ export function updateHud(): void {
   // (in the lobby's practice, the bottom bar alone: there is no run)
   const p = G.player, r = G.mode === 'run' ? G.run : null;
   if (!p) return;
+  // (a skill's card showing keeps its raised cost up to the moment: Bloodrush's)
+  updateSkillCost();
   const s = p.stats;
   const lifeK = Math.max(0, p.life / s.maxLife);
   setStyle(h('.bar.life .fill'), 'width', pct(lifeK));
@@ -384,8 +393,8 @@ export function updateHud(): void {
     const left = p.cooldownLeft(sk.def.impl), total = p.cooldownOf(sk.def);
     const k = total > 0 ? left / total : 0;
     setStyle(slot.cd, '--p', pct(k));
-    setText(slot.cdt, left > 0.05 ? (left < 1 ? left.toFixed(1) : String(Math.ceil(left))) : '');
-    slot.el.classList.toggle('nomana', p.energy < (sk.def.channel ? sk.def.cost * 0.2 : sk.def.cost));
+    setText(slot.cdt, cooldownText(left, p.costOf(sk.def) / sk.def.cost));
+    slot.el.classList.toggle('nomana', p.energy < (sk.def.channel ? sk.def.cost * 0.2 : p.costOf(sk.def)));
     slot.el.classList.toggle('active', p.channel?.key === slot.key || p.casting?.skill === sk || p.aiming?.key === slot.key);
     slot.el.classList.toggle('busy', p.heldUp(sk));
   }
