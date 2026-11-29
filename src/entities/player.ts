@@ -358,6 +358,9 @@ export class Player {
    *  decay's time owed since its wait (s, game time); and until when Unchained runs (game time) */
   frenzy = 0;
   frenzyAt = -Infinity;
+  /** a heal coming in on him, his own game's (Lifethread's, `flowHeal`): what it gave a second as it last gave it,
+   *  when, and the skill (the attributes' live Health regeneration, ui/attributes.ts) */
+  healIn: { rate: number; at: number; def: SkillDef } | null = null;
   frenzyDecay = 0;
   unchainedUntil = -1;
 

@@ -22,6 +22,25 @@
 .attr-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
 .attr-row b { font-weight: 700; white-space: nowrap; }
 .attr-row b.up { color: #4cff6a; }
+.attr-row b.down { color: var(--danger); }
+.attr-skills { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba($frame, .3); }
+.attr-mod-what.up { color: #4cff6a; } .attr-mod-what.down { color: var(--danger); }
+/* a live value a skill changes (ui/attributes.ts `updateAttributes`): green where it raises it, red where it lowers */
+:is(#stats, .hs-stats) b.up { color: #4cff6a; }
+:is(#stats, .hs-stats) b.down { color: var(--danger); }
+/* the skills changing it by its label: each a small icon, its cooldown swept over it as the hotbar's is */
+.attr-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.attr-mods { display: inline-flex; align-items: center; gap: 3px; }
+.attr-mods:empty { display: none; }
+.attr-skill { position: relative; width: 18px; height: 18px; flex: none; border-radius: 3px; overflow: hidden;
+  background: #0b0a0c; box-shadow: 0 0 0 1px rgba(#4cff6a, .7); cursor: $cursor; }
+.attr-skill.down { box-shadow: 0 0 0 1px var(--danger); }
+.attr-skill .icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 12px; line-height: 1; }
+.attr-skill .icon.art { background-size: cover; background-position: center; }
+.attr-skill .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.78) var(--p, 0%), transparent 0); }
+.attr-skill .cdt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-weight: 700; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; }
 .attr-src { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .attr-src span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attr-src .item-icon { flex: 0 0 24px; width: 24px; height: 24px; }

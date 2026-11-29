@@ -1,12 +1,22 @@
 // Attributes tab: one table drives both the rows and the hover breakdown that
-// lists the class base value and every equipped item contributing to a stat.
+// lists the class base value and every equipped item contributing to a stat. The local hero's rows are live
+// (`updateAttributes`, each frame while the tab shows): what his skills do to a stat now laid over his gear's figure
+// (ui/liveStats.ts), the value green where a skill raises it and red where one lowers it, and each such skill's icon
+// beside the label with its cooldown and what it does (from play: "attributes should display modified health regen
+// and other params from skills... and show a skill icon with tooltip next to skill label, cooldown should be
+// displayed too, if being healed by healing staff should also display effective rate").
 import { G } from '../state';
 import { SLOTS, STATS } from '../data/items';
 import { rarityOf } from '../loot/items';
 import { itemIconSVG } from './itemIcons';
 import { bindTooltip, type TooltipContent } from './tooltip';
+import { skillArt } from './skillArt';
+import { liveStat, type LiveState, type LiveStat, type StatMod } from './liveStats';
+import { unchained } from '../combat/frenzy';
+import { aleBoost, aleLifeShare } from '../game/aleBoost';
+import { ALE } from '../data/tavern';
 import type { Player } from '../entities/player';
-import type { BaseStats, DerivedStats, Profile, StatKey } from '../types';
+import type { BaseStats, DerivedStats, Profile, SkillDef, StatKey } from '../types';
 
 interface AttributeDef {
   label: string;
@@ -55,10 +65,128 @@ export const ATTRIBUTE_GROUPS: [string, AttributeDef[]][] = [
   ]],
 ];
 
+/** how long a heal coming in is shown after it last gave (s): a beam let go leaves the row */
+const HEAL_SHOWN = 0.3;
+
+/** The hero's state his live figures are worked out from. */
+function liveOf(p: Player): LiveState {
+  const heal = p.healIn && G.time - p.healIn.at < HEAL_SHOWN ? p.healIn : null;
+  const channel = p.channel?.skill.def;
+  const share = p.local ? aleLifeShare() : 1;
+  return {
+    frenzy: p.frenzy,
+    unchained: unchained(p),
+    frenzyDef: p.known.get('savageFists')?.def,
+    unchainedDef: p.known.get('unchained')?.def,
+    healIn: heal ? { rate: heal.rate, def: heal.def } : undefined,
+    channel,
+    shield: !!p.gear.shield,
+    ale: share > 1 ? { share, waves: Math.max(1, aleBoost.waves), def: ALE } : undefined,
+  };
+}
+
+/** A row's stat as it is now for `p`: his gear's figure, and what his skills do to it (none for another hero's, the
+ *  hall of heroes'). */
+function liveRow(def: AttributeDef, p: Player): LiveStat {
+  const base = p.stats[def.value];
+  return p.local ? liveStat(def.value, base, liveOf(p)) : { value: base, mods: [] };
+}
+
+/** What a skill changing a stat does, its tooltip: its name, the change, and its cooldown now. */
+function modTip(mod: StatMod, p: Player): TooltipContent {
+  const left = p.cooldownLeft(mod.def.impl);
+  const cd = left > 0 ? `Cooldown: ${left.toFixed(1)} s left` : mod.def.cooldown > 0 ? 'Ready' : 'No cooldown';
+  const html = `<div class="tt-card"><div class="tt-name">${mod.def.name}</div>`
+    + `<div class="attr-mod-what ${mod.good ? 'up' : 'down'}">${mod.what}</div><div class="tt-foot">${cd}</div></div>`;
+  return { html, color: mod.def.icon.color };
+}
+
+/** A skill's small icon by a row's label: its art (or glyph), and its cooldown's sweep and seconds over it. */
+function modIcon(mod: StatMod, p: Player): HTMLElement {
+  const el = document.createElement('span');
+  el.className = `attr-skill ${mod.good ? 'up' : 'down'}`;
+  el.dataset.impl = mod.def.impl;
+  const art = skillArt(mod.def);
+  const icon = art
+    ? `<span class="icon art" style="background-image:url('${art}')"></span>`
+    : `<span class="icon" style="color:${mod.def.icon.color}">${mod.def.icon.glyph}</span>`;
+  el.innerHTML = `${icon}<span class="cd"></span><span class="cdt"></span>`;
+  bindTooltip(el, () => modTip(mod, p));
+  // (a tap on it is its own, not its row's too: bubbled, the row's card took the icon's place at once)
+  el.addEventListener('click', (e) => e.stopPropagation());
+  // (left for its row, the row's own breakdown shows again: the row's hover began before the icon's)
+  el.addEventListener('mouseleave', (e) => {
+    const row = el.closest<HTMLElement>('.row');
+    if (row && e.relatedTarget instanceof Node && row.contains(e.relatedTarget)) {
+      row.dispatchEvent(new MouseEvent('mouseenter', { clientX: e.clientX, clientY: e.clientY }));
+    }
+  });
+  return el;
+}
+
+/** what each live row last showed, so the page is written only as it changes: the value's text and colour, its
+ *  skills, and each icon's cooldown */
+interface RowShown { text: string; tone: string; skills: string; mods: StatMod[]; cds: string }
+const shownRows = new WeakMap<HTMLElement, RowShown>();
+
+/** A row brought up to its live figure: written only where it changed. */
+function showLive(row: HTMLElement, def: AttributeDef, p: Player): void {
+  const live = liveRow(def, p);
+  const shown = shownRows.get(row) ?? { text: '', tone: '', skills: '', mods: [], cds: '' };
+  shownRows.set(row, shown);
+  const text = def.fmt(live.value);
+  const tone = live.mods.length === 0 ? '' : live.mods.some((m) => m.good) ? 'up' : 'down';
+  const value = row.querySelector<HTMLElement>('b')!;
+  if (text !== shown.text) { value.textContent = text; shown.text = text; }
+  if (tone !== shown.tone) { value.className = tone; shown.tone = tone; }
+  const icons = row.querySelector<HTMLElement>('.attr-mods')!;
+  const skills = live.mods.map((m) => `${m.def.impl}:${m.good}:${m.what}`).join('|');
+  shown.mods = live.mods;
+  if (skills !== shown.skills) {
+    icons.replaceChildren(...live.mods.map((m) => modIcon(m, p)));
+    shown.skills = skills;
+    shown.cds = '';
+  }
+  const cds = live.mods.map((m) => cooldownShown(m.def, p)).join('|');
+  if (cds === shown.cds) return;
+  shown.cds = cds;
+  icons.querySelectorAll<HTMLElement>('.attr-skill').forEach((el, i) => {
+    const [sweep, seconds] = cooldownShown(live.mods[i].def, p).split(':');
+    el.querySelector<HTMLElement>('.cd')!.style.setProperty('--p', `${sweep}%`);
+    el.querySelector<HTMLElement>('.cdt')!.textContent = seconds;
+  });
+}
+
+/** A skill's cooldown as its icon shows it: the share left (whole per cent) and the seconds, `sweep:seconds`. */
+function cooldownShown(def: SkillDef, p: Player): string {
+  const left = p.cooldownLeft(def.impl), total = p.cooldownOf(def);
+  if (left <= 0.05 || total <= 0) return '0:';
+  return `${Math.round(left / total * 100)}:${left < 1 ? left.toFixed(1) : Math.ceil(left)}`;
+}
+
+/** The local hero's attributes brought up to the moment, while the lobby's Attributes tab shows (each frame, from
+ *  main's loop: nothing is read off the page's layout, and a row is written only as it changes). */
+export function updateAttributes(): void {
+  const page = document.querySelector<HTMLElement>('#menu .tab-page[data-page="attrs"]');
+  const menu = document.getElementById('menu')!;
+  const away = menu.classList.contains('stowed') || menu.classList.contains('hidden');
+  if (!page || page.classList.contains('off') || away) return;
+  refreshRows(document.getElementById('stats')!, G.player);
+}
+
+/** Each row of `el` at its live figure for `p`. */
+function refreshRows(el: HTMLElement, p: Player): void {
+  el.querySelectorAll<HTMLElement>('[data-attr]').forEach((row) => {
+    const [gi, di] = row.dataset.attr!.split(':').map(Number);
+    showLive(row, ATTRIBUTE_GROUPS[gi][1][di], p);
+  });
+}
+
 function breakdown(def: AttributeDef, p: Player, profile: Profile): TooltipContent {
   const derived = p.stats[def.value];
+  const live = liveRow(def, p);
   let html = `<div class="tt-card attr-card"><div class="tt-name">${def.label}</div>`;
-  html += `<div class="attr-total">${def.fmt(derived)}</div>`;
+  html += `<div class="attr-total">${def.fmt(live.value)}</div>`;
   const rows: string[] = [];
   if (def.base) {
     rows.push(`<div class="attr-row"><span class="attr-src base">${p.cls.name} base</span><b>${formatBase(def, p.cls.base[def.base])}</b></div>`);
@@ -76,6 +204,13 @@ function breakdown(def: AttributeDef, p: Player, profile: Profile): TooltipConte
   if (!def.base && itemTotal === 0) rows.push('<div class="attr-empty">No equipped item provides this.</div>');
   else if (def.stat && itemTotal === 0) rows.push('<div class="attr-empty">No equipped item adds to this.</div>');
   html += `<div class="attr-rows">${rows.join('')}</div>`;
+  if (live.mods.length) {
+    // (what his skills do to it now, after his gear's figure)
+    const skills = live.mods.map((m) => `<div class="attr-row"><span class="attr-src">${m.def.name}</span>`
+      + `<b class="${m.good ? 'up' : 'down'}">${m.what.replace(/^[^:]*: /, '')}</b></div>`).join('');
+    html += `<div class="attr-rows attr-skills"><div class="attr-row"><span class="attr-src base">With gear</span>`
+      + `<b>${def.fmt(derived)}</b></div>${skills}</div>`;
+  }
   if (def.cap !== undefined) {
     const raw = def.percentOfBase ? itemTotal : (def.base ? p.cls.base[def.base] : 0) + itemTotal;
     const capped = raw > def.cap;
@@ -97,9 +232,12 @@ export function renderAttributes(el: HTMLElement, player = G.player, profile = G
   // stats the class can never roll are left out
   el.innerHTML = ATTRIBUTE_GROUPS.map(([title, defs], gi) =>
     `<div class="grp">${title}</div>` + defs.map((d, di) => (d.stat && unused.includes(d.stat) ? '' :
-      `<div class="row" data-attr="${gi}:${di}"><span>${d.label}</span><b>${d.fmt(s[d.value])}</b></div>`)).join('')).join('');
+      `<div class="row" data-attr="${gi}:${di}">`
+      + `<span class="attr-label">${d.label}<span class="attr-mods"></span></span>`
+      + `<b>${d.fmt(s[d.value])}</b></div>`)).join('')).join('');
   el.querySelectorAll<HTMLElement>('[data-attr]').forEach((row) => {
     const [gi, di] = row.dataset.attr!.split(':').map(Number);
     bindTooltip(row, () => breakdown(ATTRIBUTE_GROUPS[gi][1][di], player, profile));
   });
+  refreshRows(el, player);
 }

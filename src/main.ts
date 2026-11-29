@@ -129,6 +129,7 @@ import { cancelTrade, endTrades, onTradeChange, tradeBusy } from './net/trade';
 import { initCoop, renderCoop, updateCoopHud, updateNameTags, touchReviving, joinInvited, hideRunBits, openCoop, coopOpen, layOutCoopAhead, nameOf } from './ui/coop';
 import { updatePingInput } from './ui/ping';
 import { updateSitHint } from './ui/sitHint';
+import { updateAttributes } from './ui/attributes';
 import { updateScoreboard } from './ui/scoreboard';
 import type { BiomeId } from './data/biomes';
 import type { DevApi } from './dev/index';
@@ -1276,6 +1277,7 @@ function update(dt: number): void {
   updateNameTags();
   updateHouseMarks();
   updateSitHint();
+  updateAttributes();
   if (G.mode === 'run') {
     updateHud();
     updateDuelHud();

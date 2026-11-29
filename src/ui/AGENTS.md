@@ -85,6 +85,15 @@ backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the en
 end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
 
 <!-- sorted -->
+- `attributes.ts`, `liveStats.ts`: the Attributes tab shows each stat as it is now, the hero's skills laid over his
+  gear's figure (`liveStat`, pure, unit-tested in `tools/lab/test/liveStats.test.mjs`): a full Frenzy's regeneration
+  (×2, ×3 under Unchained at its most), a Lifethread heal coming in (`Player.healIn`, its rate as given), Frenzy's
+  haste, leech and frailty, a held channel's pace, a raised shield's block, the tavern's ale. A value a skill raises is
+  green, one it lowers red (`b.up`, `b.down`), and the skill's icon stands by the label with its tooltip and its
+  cooldown's sweep (from play: "value should be displayed in green color if modified by skill... otherwise I cannot
+  tell if its working without going to fight"). `updateAttributes` runs each frame only while the tab shows, and
+  writes a row only when what it shows changed. `lab ui --class warrior --states attrsLive` holds a full Frenzy and a
+  40/s heal and reads the row; its canary leaves the Frenzy a stack short.
 - `crestBlow.ts`: the crest's first blow's context is made at the boot's start beside the loading screen's
   (`prepareCrest`, `prepareCrestWind` in `logoWind.ts`), while the GPU's process is idle, and none where the level the
   boot starts at fades it (Low and Very low, as the loading screen's exit does). Made as the crest was found, half way
