@@ -7,7 +7,7 @@ import { Bridge, TUNE, type Grade } from './bridge';
 import { perfClock } from '../core/perfClock';
 import { cullForEngine } from '../world/doorways';
 import { rustCallsReady } from './rustCalls';
-import { AHEAD, PIPELINES, engineDevice, pipelinesAside } from './pipelinesAside';
+import { AHEAD, PIPELINES, pipelinesAside } from './pipelinesAside';
 import { deviceSaid, fault, keepWhatsSaid, watchFrame } from './said';
 
 /** the frames drawn since the loading screen left */
@@ -53,19 +53,10 @@ const sceneAt = { width: 0, height: 0 };
 /** The screen's own pixels, which the canvas has whatever share of them the scene is drawn at. */
 function screenPixels(): { width: number; height: number } {
   const ratio = window.devicePixelRatio || 1;
-  const width = Math.max(1, Math.floor(window.innerWidth * ratio));
-  const height = Math.max(1, Math.floor(window.innerHeight * ratio));
-  // (no wider or taller than a texture the device can make, both sides brought down alike: the lab's laptop, played
-  // at 25 times its pixels, asked for a canvas 14400 wide, and the GPU's process lost the page)
-  const most = canvasSideMost();
-  const share = Math.min(1, most / width, most / height);
-  return { width: Math.max(1, Math.floor(width * share)), height: Math.max(1, Math.floor(height * share)) };
-}
-
-/** The longest side the engine's canvas may have: its device's texture limit, WebGPU's least before it's made. */
-function canvasSideMost(): number {
-  const device = engineDevice() as { limits?: { maxTextureDimension2D?: number } } | null;
-  return device?.limits?.maxTextureDimension2D ?? 8192;
+  return {
+    width: Math.max(1, Math.floor(window.innerWidth * ratio)),
+    height: Math.max(1, Math.floor(window.innerHeight * ratio)),
+  };
 }
 
 /**
