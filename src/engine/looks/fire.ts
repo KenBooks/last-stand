@@ -4,6 +4,37 @@
 import type { VolumeTexture } from '../api/index.ts';
 import { emberWgsl, flameWgsl, type EmberLooks, type FlameShape, type FlameUniforms } from '../../world/fireNodes';
 import { movedByNumbers, type RustLook, type RustShader } from '../custom';
+import { Vec3 } from '../api/index.ts';
+import { G } from '../../state';
+import { propFadeAt } from '../../core/seeThrough';
+
+/** how many points along the view through the flames' middle their fade is the mean of, and how far either side of
+ *  it they reach (of the box's half width) */
+const FADE_POINTS = 5;
+const FADE_REACH = 0.8;
+const fadeEye = new Vec3();
+const fadeMiddle = new Vec3();
+const fadeAlong = new Vec3();
+const fadePoint = new Vec3();
+
+/** The share of the flames dropped by the props' hole, as one: the hole's fade at points along the view through their
+ *  middle, their mean (as the game's shader faded them). Each pixel by its own place on the box's faces, the hole's end
+ *  across the box cut the fire in two, from play: "a plane that cuts the fire in two parts" (`lab fire`'s fade). */
+function flamesFade(uniforms: FlameUniforms): number {
+  G.camera.getWorldPosition(fadeEye);
+  const centre = uniforms.uCentre.value;
+  fadeMiddle.set(centre.x, centre.y + uniforms.uHeight.value / 2, centre.z);
+  fadeAlong.copy(fadeMiddle).sub(fadeEye);
+  if (fadeAlong.lengthSq() < 1e-8) return 0;
+  fadeAlong.normalize().multiplyScalar(uniforms.uBox.value.x * FADE_REACH);
+  let sum = 0;
+  for (let point = 0; point < FADE_POINTS; point++) {
+    const share = (point / (FADE_POINTS - 1)) * 2 - 1;
+    fadePoint.copy(fadeAlong).multiplyScalar(share).add(fadeMiddle);
+    sum += propFadeAt(fadePoint, fadeEye);
+  }
+  return sum / FADE_POINTS;
+}
 
 /** the logs a fire's flames know at most, each two ends (`LOGS_MOST` in world/fire.ts) */
 const LOG_ENDS = 16;
@@ -27,8 +58,8 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   for (var i = 0u; i < ${LOG_ENDS / 2}u; i++) {
     logs = min(logs, fireLog(eye, dir, m.c[${LOGS_AT}u + i * 2u], m.c[${LOGS_AT + 1}u + i * 2u]));
   }
-  // (its moment of the loop and its puff its own: ownNumbers.ts)
-  (*s).base = fireLight(in.world, g.cam_pos.xyz, centre, in.clip.xy, t_volume, samp_clamp, m.c[0].w * in.own0.y,
+  // (its moment of the loop, its puff and its fade as one its own: ownNumbers.ts)
+  (*s).base = (1.0 - in.own0.z) * fireLight(in.world, g.cam_pos.xyz, centre, in.clip.xy, t_volume, samp_clamp, m.c[0].w * in.own0.y,
     m.c[1].x, in.own0.x, m.c[1].zw, m.c[2].x, m.c[3].xy, m.c[3].zw, m.c[4].xy, logs, m.c[2].y, m.c[2].z);
   (*s).fog = 0.0;
   return true;
@@ -46,7 +77,8 @@ export function flameLook(uniforms: FlameUniforms, shape: FlameShape): RustLook 
     own(out, at) {
       out[at] = uniforms.uFrame.value;
       out[at + 1] = uniforms.uPuff.value;
-      out.fill(0, at + 2, at + 8);
+      out[at + 2] = flamesFade(uniforms);
+      out.fill(0, at + 3, at + 8);
     },
     numbers(out) {
       uniforms.uCentre.value.toArray(out, 0);

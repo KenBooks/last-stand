@@ -15,7 +15,7 @@ import * as gameRenderer from '../../../src/core/renderer';
 import type { Joints } from '../../../src/entities/models/rig';
 import { drawRust } from '../../../src/engine';
 import { PLAIN_GRADE, type Grade } from '../../../src/engine/globals';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { leftOut as pipelinesLeftOut, PIPELINES } from '../../../src/engine/pipelinesAside';
 import { readOpaque, webGpuPixels, type Area } from './pixels';
 
 export const LOOKS = ['lit', 'wire', 'faces', 'parts', 'bones'] as const;
@@ -287,8 +287,8 @@ export function drawLookOf(look: Look, meshes: Mesh[], area: Area, named: (mesh:
   try {
     const leftOut = drawnByEngine();
     if (leftOut > 0) {
-      throw new Error(`lab: looks: ${leftOut} draws of the ${look} look left out, their pipelines compiling (await `
-        + '`readyLook` before picturing in it)');
+      throw new Error(`lab: looks: ${leftOut} draws of the ${look} look left out, their pipelines compiling `
+        + `(${pipelinesLeftOut()}; await \`readyLook\` before picturing in it)`);
     }
     image = readOpaque(area);
   } finally {

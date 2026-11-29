@@ -36,10 +36,11 @@ import {
 import { CANARY_PLANT, plantIn, reachingInto, type Column, type Reaching } from './fireClear';
 import { CANARY_COST_LEAST, canaryCost, flameCost, type FlameCost } from './fireCost';
 import { belowFound, readBelow, type BelowReading } from './fireBelow';
-import { knowsLogs, logsFound, logsUnknown, readOverLogs, type LogsReading } from './fireLogs';
+import { knowsLogs, logsFound, logsUnknownWhile, readOverLogs, type LogsReading } from './fireLogs';
 import { fadeFound, readFade, type FadeFrames } from './fireFade';
 import { seeHoleEnd } from '../../../src/core/seeThrough';
 import { drawLookOf, partAt, readyLook } from './looks';
+import { drawnWhole } from './gpuTurns';
 
 export interface FireOptions {
   biome: BiomeId;
@@ -214,6 +215,17 @@ function showFire(fire: Fire, shown: boolean): void {
 }
 
 /** The game drawn now, by its own camera as it is, read back from `area`. */
+/** The game's frame drawn as `drawnNow` draws it, again on the browser's time until no draw is left out of it
+ *  (`drawnWhole`), read back within `area`: read at once, a frame drawn as a close-up first hides a part could leave
+ *  draws out for pipelines still compiling. */
+async function drawnReady(lab: Lab, area: Area): Promise<ImageData> {
+  let image: ImageData | null = null;
+  await drawnWhole(() => {
+    image = drawnNow(lab, area);
+  });
+  return image!;
+}
+
 function drawnNow(lab: Lab, area: Area): ImageData {
   const drawing = lab.drawing;
   lab.drawing = true;
@@ -227,19 +239,21 @@ function drawnNow(lab: Lab, area: Area): ImageData {
 
 /** `fire` from `shot` now, with its own light, without, and without its smoke too (with `none`, without its light in
  *  all three). */
-function readFire(lab: Lab, fire: Fire, shot: Shot, none = false): FireFrame {
+async function readFire(lab: Lab, fire: Fire, shot: Shot, none = false): Promise<FireFrame> {
   const pools = [particles.glow.points, particles.smoke.points].map((pool) => pool.visible);
   const restore = aim(fire, shot);
   try {
     if (none) showFire(fire, false);
     // (the engine's first frame after the camera is aimed isn't its steady one: 77 pixels by the fire's bed read 0.09
     // of white apart from the next, and the fire put out read as lit there; that frame is drawn and let go)
+    // (and each drawn whole: a scene with a part hidden asks for pipelines of its own, and read at once its first
+    // frames left draws out, the flames among them, read as 0 pixels or as turning with the camera)
     drawnNow(lab, closeArea());
-    const shown = drawnNow(lab, closeArea());
+    const shown = await drawnReady(lab, closeArea());
     showFire(fire, false);
-    const hidden = drawnNow(lab, closeArea());
+    const hidden = await drawnReady(lab, closeArea());
     particles.smoke.points.visible = false;
-    const bare = drawnNow(lab, closeArea());
+    const bare = await drawnReady(lab, closeArea());
     return { shown, hidden, bare };
   } finally {
     showFire(fire, true);
@@ -277,10 +291,8 @@ async function readFromAbove(lab: Lab, fire: Fire, flames: Mesh, logs: Mesh[], c
   Promise<LogsReading> {
   const restore = aim(fire, overLogsShot(fire));
   try {
-    // (the parts look's pipelines made first: its picture is drawn and read in one task, `readyLook`)
-    await readyLook('parts', logs);
     const logsDrawn = () => coverOf(lab, logs, closeArea());
-    return readOverLogs({ draw: () => drawnNow(lab, closeArea()), logsDrawn, flames, canary });
+    return await readOverLogs({ draw: () => drawnReady(lab, closeArea()), logsDrawn, flames, canary });
   } finally {
     restore();
   }
@@ -315,7 +327,7 @@ type FlameUniforms = { uCentre: Uniform<Vec3>; uHeight: Uniform<number> };
 
 /** `fire`'s flames alone from beside them, with the see-through hole's end across them, without the hole, and none
  *  of it drawn (the grade's adaptation held off, as `readFlames` holds it). */
-function fadeFrames(lab: Lab, fire: Fire, flames: Mesh): FadeFrames | null {
+async function fadeFrames(lab: Lab, fire: Fire, flames: Mesh): Promise<FadeFrames | null> {
   const restore = aim(fire, shotsOf(fire).beside);
   const shown = hideAllBut([flames]);
   renderer.holdAdaptation(true);
@@ -326,12 +338,14 @@ function fadeFrames(lab: Lab, fire: Fire, flames: Mesh): FadeFrames | null {
     const short = holeEndShort(middle, reachOf(flames));
     if (short === null) return null;
     const focus = focusShort(middle, short);
+    // (each drawn whole: the flames alone are a scene of their own, whose first frames left them out while its
+    // pipelines compiled, and the flames read 0 pixels)
     updateSeeThrough(focus.x, focus.y, focus.z, 1, 0);
-    const faded = drawnNow(lab, closeArea());
+    const faded = await drawnReady(lab, closeArea());
     updateSeeThrough(focus.x, focus.y, focus.z, 0, 0);
-    const unfaded = drawnNow(lab, closeArea());
+    const unfaded = await drawnReady(lab, closeArea());
     flames.visible = false;
-    const empty = drawnNow(lab, closeArea());
+    const empty = await drawnReady(lab, closeArea());
     flames.visible = true;
     return { faded, unfaded, empty };
   } finally {
@@ -376,11 +390,15 @@ function solidsUnder(group: Node, fire: Fire): Mesh[] {
   return solids;
 }
 
-/** Which pixels of `area` `meshes` cover as drawn now (1 where they do), rows from the top. */
-function coverOf(lab: Lab, meshes: Mesh[], area: Area): Uint8Array {
+/** Which pixels of `area` `meshes` cover as drawn now (1 where they do), rows from the top: the parts look's
+ *  pipelines made first (`readyLook`), for this scene as it stands (a fire's close-ups hide its flames and its glows
+ *  between reads, and each scene asks for pipelines of its own: made once up front, the cover was read with the
+ *  scene's lit pipelines and the particles' still compiling, and `lab fire` stopped there). */
+async function coverOf(lab: Lab, meshes: Mesh[], area: Area): Promise<Uint8Array> {
   const drawing = lab.drawing;
   lab.drawing = true;
   try {
+    await readyLook('parts', meshes);
     const drawn = drawLookOf('parts', meshes, area, () => '');
     const parts = partAt(drawn.image, drawn.shown);
     return Uint8Array.from(parts, (part) => (part >= 0 ? 1 : 0));
@@ -394,11 +412,11 @@ async function readFromBelow(lab: Lab, fire: Fire, flames: Mesh, solids: Mesh[],
   Promise<BelowReading> {
   const restore = aim(fire, belowShot(fire));
   try {
-    await readyLook('parts', solids);
+
     const glows = [...fire.parts.filter((part) => part !== flames && !(part as Light).isLight),
       particles.glow.points];
     const solidsDrawn = () => coverOf(lab, solids, closeArea());
-    return readBelow({ draw: () => drawnNow(lab, closeArea()), solidsDrawn, flames, glows, canary });
+    return await readBelow({ draw: () => drawnReady(lab, closeArea()), solidsDrawn, flames, glows, canary });
   } finally {
     restore();
   }
@@ -444,7 +462,7 @@ async function readOver(lab: Lab, fire: Fire, shot: Shot, seconds: number): Prom
   const reading: Reading = { stats: [], changes: [], lights: [], pictured: [] };
   for (let moment = 0; moment < moments; moment++) {
     await lab.step(stepFrames);
-    const frame = readFire(lab, fire, shot);
+    const frame = await readFire(lab, fire, shot);
     const stats = frameStats(frame);
     const before = reading.stats[reading.stats.length - 1];
     if (before) reading.changes.push(changeBetween(before.alone, stats.alone));
@@ -547,7 +565,7 @@ function faultsOf(reading: Reading): string[] {
 }
 
 /** The canaries planted on the reading: a still flame, one drawn white, none drawn; a problem each it missed. */
-function readingCanaries(lab: Lab, fire: Fire, shot: Shot, reading: Reading): string[] {
+async function readingCanaries(lab: Lab, fire: Fire, shot: Shot, reading: Reading): Promise<string[]> {
   const missed: string[] = [];
   const first = reading.stats[0];
   const still: Reading = { ...reading, changes: reading.changes.map(() => changeBetween(first.alone, first.alone)) };
@@ -560,7 +578,7 @@ function readingCanaries(lab: Lab, fire: Fire, shot: Shot, reading: Reading): st
   });
   const white: Reading = { ...reading, stats: [frameStats({ ...frame, shown: whiteShown })] };
   if (!faultsOf(white).some((fault) => fault.includes('blown out'))) missed.push('the white flame went unseen');
-  const none: Reading = { ...reading, stats: [frameStats(readFire(lab, fire, shot, true))] };
+  const none: Reading = { ...reading, stats: [frameStats(await readFire(lab, fire, shot, true))] };
   if (!faultsOf(none).some((fault) => fault.includes('drew nothing'))) missed.push('the fire put out went unseen');
   return missed.map((what) => `canary: ${what}`);
 }
@@ -608,12 +626,12 @@ function turnShot(fire: Fire, side: number, height: number): Shot {
  *  forest, showed in the difference between them, its edges where the flames' box stood), and the logs taken from
  *  the flames' shader (hidden, they still cut the flames behind them: from behind, the bonfire's flames were 0.42
  *  alike their front's mirror, carved by logs not drawn). */
-function readFlames(lab: Lab, fire: Fire, shot: Shot): FireFrame {
+async function readFlames(lab: Lab, fire: Fire, shot: Shot): Promise<FireFrame> {
   const restore = hideAllBut(fire.parts);
   const flames = flamesOf(fire);
   renderer.holdAdaptation(true);
   try {
-    return flames ? logsUnknown(flames, () => readFire(lab, fire, shot)) : readFire(lab, fire, shot);
+    return await (flames ? logsUnknownWhile(flames, () => readFire(lab, fire, shot)) : readFire(lab, fire, shot));
   } finally {
     renderer.holdAdaptation(false);
     restore();
@@ -630,8 +648,9 @@ interface TurnReading {
 }
 
 /** `fire`'s flames read from round them now, `height` m tall. */
-function readTurning(lab: Lab, fire: Fire, height: number): TurnReading {
-  const frames = TURN_SIDES.map((side) => readFlames(lab, fire, turnShot(fire, side, height)));
+async function readTurning(lab: Lab, fire: Fire, height: number): Promise<TurnReading> {
+  const frames: FireFrame[] = [];
+  for (const side of TURN_SIDES) frames.push(await readFlames(lab, fire, turnShot(fire, side, height)));
   const alone = frames.map((frame) => frameStats(frame).alone);
   const width = frames[0].shown.width;
   const far = TURN_SIDES.indexOf(180);
@@ -827,7 +846,7 @@ export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
     ? await timedFrom(lab, fire, shots.beside, (draw) => flameCost(fire.parts, draw))
     : undefined;
   const fromGame = options.cost ? await gameViewCost(lab, biome, fire, stand, facing) : undefined;
-  const turned = readTurning(lab, fire, size.height);
+  const turned = await readTurning(lab, fire, size.height);
   const lines = [
     `${biome}: ${counted(fires.length, 'fire')}; the first at ${fire.at.x.toFixed(1)}, ${fire.at.z.toFixed(1)}, `
       + `its bed ${fire.base.toFixed(2)} m up, its own light drawn by ${counted(fire.parts.length, 'part')}`,
@@ -847,14 +866,15 @@ export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
   }
   if (plants.length) problems.push(`${biome}: plants reach over the fire: ${reachingText(plants)}`);
   if (canary) {
-    problems.push(...readingCanaries(lab, fire, shots.beside, reading).map((missed) => `${biome}: ${missed}`));
+    const readingMissed = await readingCanaries(lab, fire, shots.beside, reading);
+    problems.push(...readingMissed.map((missed) => `${biome}: ${missed}`));
     if (flashesIn(strobed(lights)) < FLASHES_MOST) problems.push(`${biome}: canary: the strobe went unseen`);
     problems.push(...roundCanaries(turned, group, column).map((missed) => `${biome}: ${missed}`));
     if (cost) {
       problems.push(...(await costCanary(lab, fire, shots.beside, cost)).map((missed) => `${biome}: ${missed}`));
     }
   }
-  const above = readFire(lab, fire, shots.above);
+  const above = await readFire(lab, fire, shots.above);
   const flames = flamesOf(fire);
   const solids = solidsUnder(G.arena.groupOf(G.arena.biome), fire);
   const below = flames && inBowl(solids, fire) ? await readFromBelow(lab, fire, flames, solids, canary) : null;
@@ -863,7 +883,7 @@ export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
     lines.push(found.line);
     problems.push(...found.problems.map((problem) => `${biome}: ${problem}`));
   }
-  const faded = flames ? fadeFrames(lab, fire, flames) : null;
+  const faded = flames ? await fadeFrames(lab, fire, flames) : null;
   if (faded) {
     const found = fadeFound(readFade(faded, canary), canary);
     lines.push(found.line);

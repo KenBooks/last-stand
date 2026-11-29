@@ -15,7 +15,7 @@ import {
 import * as shapes from '../engine/api/shapes/index.ts';
 import { particles, col } from '../fx/particles';
 import { rand } from '../util';
-import { seeThrough, seeThroughFade, seeValue } from '../core/seeThrough';
+import { seeThrough, seeThroughFade } from '../core/seeThrough';
 import { inTheFog } from '../core/sight';
 import type { Updater } from './props';
 import { runPhase } from './runPhase';
@@ -247,9 +247,10 @@ function flameMat(radius: number, height: number, seed: number): LookMaterial<Fl
     blendSrc: OneFactor,
     blendDst: OneMinusSrcAlphaFactor,
   });
-  // (it fades as the prop under it dissolves, not left burning in the air)
+  // (it fades as one as the prop under it dissolves, not left burning in the air: `flamesFade` in
+  // engine/looks/fire.ts; faded pixel by pixel by the kind, the hole's end cut it in two)
   seeThroughFade(mat, 'prop');
-  return rustLook(mat, { ...flameLook(mat.uniforms, FLAME_SHAPE), fades: seeValue('prop') });
+  return rustLook(mat, flameLook(mat.uniforms, FLAME_SHAPE));
 }
 
 /** the embers' clock, one for every fire's bed and char (each fire's updater keeps it) */

@@ -15,10 +15,10 @@ const BOWL_LEAST = 400;
 
 /** What the reading from below needs of the fire, the camera already set under it. */
 export interface Below {
-  /** the game drawn now, read back */
-  draw: () => ImageData;
+  /** the game drawn now, whole, read back */
+  draw: () => Promise<ImageData>;
   /** which pixels of the drawing the solid parts round the bed cover (1 where they do) */
-  solidsDrawn: () => Uint8Array;
+  solidsDrawn: () => Promise<Uint8Array>;
   /** the flames' volume (its material's `uBowl`, where it has one, is the bowl the shader knows) */
   flames: Mesh;
   /** the fire's other glowing parts (its coals, its embers), hidden throughout: from under a bowl taken away, the
@@ -59,29 +59,30 @@ function changed(a: ImageData, b: ImageData, i: number): boolean {
 }
 
 /** `objects` hidden while `read` runs. */
-function without<T>(objects: Node[], read: () => T): T {
+async function without<T>(objects: Node[], read: () => Promise<T>): Promise<T> {
   const shown = objects.map((object) => object.visible);
   for (const object of objects) object.visible = false;
   try {
-    return read();
+    return await read();
   } finally {
     objects.forEach((object, i) => { object.visible = shown[i]; });
   }
 }
 
 /** The fire from under its bowl (its other glows hidden): drawn whole and without its flames, over its bowl. */
-export function readBelow(below: Below): BelowReading {
+export function readBelow(below: Below): Promise<BelowReading> {
   return without(below.glows, () => readBowl(below));
 }
 
-function readBowl(below: Below): BelowReading {
+/** The bowl's pixels, and the share of them the flames show through (`readBelow`, its other glows hidden). */
+async function readBowl(below: Below): Promise<BelowReading> {
   const bowl = bowlOf(below.flames);
   const known = bowl?.value;
   if (below.canary && bowl) bowl.value = noBowl();
   try {
-    const whole = below.draw();
-    const noFlames = without([below.flames], below.draw);
-    const solids = below.solidsDrawn();
+    const whole = await below.draw();
+    const noFlames = await without([below.flames], below.draw);
+    const solids = await below.solidsDrawn();
     const found = new ImageData(whole.width, whole.height);
     let bowlPixels = 0;
     let lit = 0;

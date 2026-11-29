@@ -871,6 +871,52 @@ export function seeThroughFade<M extends LookMaterial>(m: M, kind: keyof typeof 
   return m;
 }
 
+/** `x` eased from 0 at `a` to 1 at `b`, as GLSL's `smoothstep`. */
+function smooth(a: number, b: number, x: number): number {
+  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The share of a prop dropped at `point`, seen from `eye`, by the props' hole round the line to him as it stands now
+ * (the lit shader's `seeFadeAt` for the `prop` kind, on the CPU: Bulwark's `seen.wgsl`). For what must fade as one
+ * where its pixels can't each judge their own place: the flames, a box marched in its shader, cut in two by the hole's
+ * end where each pixel read its own (`engine/looks/fire.ts`).
+ */
+export function propFadeAt(point: Vec3, eye: Vec3): number {
+  const k = PROP_K.value;
+  const minY = PROP_MIN_Y.value;
+  if (point.y <= minY && (k.w > -100 || HALL_FLOOR_CUT.value > 0.5)) return 0;
+  if (k.z <= 0) return 0;
+  const at = focus.value;
+  const toHim = at.clone().sub(eye);
+  const length = toHim.length();
+  if (length < 1e-6) return 0;
+  const dir = toHim.clone().divideScalar(length);
+  const fromEye = point.clone().sub(eye);
+  const along = fromEye.dot(dir);
+  const flat = Math.hypot(toHim.x, toHim.z);
+  const past = flat > 0.01 ? ((point.x - at.x) * toHim.x + (point.z - at.z) * toHim.z) / flat : along - length;
+  if (along <= 0 || past >= -k.w) return 0;
+  // (the offset from the line, its part aside of it, level, counted `across` times over)
+  const off = fromEye.clone().sub(dir.clone().multiplyScalar(along));
+  const level = new Vec3(-dir.z, 0, dir.x);
+  const side = level.length() > 1e-3 ? level.normalize() : new Vec3(1, 0, 0);
+  const aside = off.dot(side);
+  const across = PROP_ACROSS_NOW.value;
+  let away = off.add(side.multiplyScalar(aside * (across - 1))).length();
+  away /= Math.max(along / length, 0.05);
+  // (all that stands over the line from the eye to his feet)
+  const feetY = minY - FLOOR_CLEAR;
+  const toFeetX = at.x - eye.x;
+  const toFeetZ = at.z - eye.z;
+  const feetFlat = toFeetX * toFeetX + toFeetZ * toFeetZ;
+  const onLine = feetFlat > 1e-4 ? (fromEye.x * toFeetX + fromEye.z * toFeetZ) / feetFlat : along / length;
+  const lineY = eye.y + (feetY - eye.y) * onLine;
+  const atHim = smooth(lineY - HOLE_UNDER.from, lineY - HOLE_UNDER.to, point.y);
+  return (1 - smooth(k.x, k.y, away)) * k.z * atHim;
+}
+
 /** How far short of the followed character a prop's see-through hole ends (m). */
 export const seeHoleEnd = (): number => kinds.prop.k.value.w;
 

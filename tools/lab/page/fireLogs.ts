@@ -18,10 +18,10 @@ const LOGS_LEAST = 400;
 
 /** What the reading needs of the fire, the camera already set over it. */
 export interface OverLogs {
-  /** the game drawn now, read back */
-  draw: () => ImageData;
+  /** the game drawn now, whole, read back */
+  draw: () => Promise<ImageData>;
   /** which pixels of the drawing the logs cover (1 where they do) */
-  logsDrawn: () => Uint8Array;
+  logsDrawn: () => Promise<Uint8Array>;
   /** the flames' volume (its material's `uLogs` the logs the shader knows) */
   flames: Mesh;
   canary: boolean;
@@ -59,10 +59,10 @@ function changed(a: ImageData, b: ImageData, i: number): boolean {
 }
 
 /** `read` with the flames hidden. */
-function withoutFlames<T>(flames: Mesh, read: () => T): T {
+async function withoutFlames<T>(flames: Mesh, read: () => Promise<T>): Promise<T> {
   flames.visible = false;
   try {
-    return read();
+    return await read();
   } finally {
     flames.visible = true;
   }
@@ -76,6 +76,19 @@ export function logsUnknown<T>(flames: Mesh, read: () => T): T {
   known.value = kept.map(() => new Vec4());
   try {
     return read();
+  } finally {
+    known.value = kept;
+  }
+}
+
+/** `read`, awaited, with the logs taken from the flames' shader (`logsUnknown`'s, for a read that waits). */
+export async function logsUnknownWhile<T>(flames: Mesh, read: () => Promise<T>): Promise<T> {
+  const known = logsOf(flames);
+  if (!known) return read();
+  const kept = known.value;
+  known.value = kept.map(() => new Vec4());
+  try {
+    return await read();
   } finally {
     known.value = kept;
   }
@@ -100,12 +113,12 @@ function litShare(whole: ImageData, bare: ImageData, logs: Uint8Array, found?: I
 
 /** The fire over its logs: drawn whole, without its flames, and with its logs unknown to them (as the canary draws
  *  it, as it is). */
-export function readOverLogs(over: OverLogs): LogsReading {
-  const draw = () => (over.canary ? logsUnknown(over.flames, over.draw) : over.draw());
-  const whole = draw();
-  const bare = withoutFlames(over.flames, over.draw);
-  const unknown = logsUnknown(over.flames, over.draw);
-  const logs = over.logsDrawn();
+export async function readOverLogs(over: OverLogs): Promise<LogsReading> {
+  const draw = () => (over.canary ? logsUnknownWhile(over.flames, over.draw) : over.draw());
+  const whole = await draw();
+  const bare = await withoutFlames(over.flames, over.draw);
+  const unknown = await logsUnknownWhile(over.flames, over.draw);
+  const logs = await over.logsDrawn();
   const found = new ImageData(whole.width, whole.height);
   const lit = litShare(whole, bare, logs, found);
   const unknownLit = litShare(unknown, bare, logs);

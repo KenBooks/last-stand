@@ -164,7 +164,7 @@ const compiling = new Set<StandIn>();
 
 /** The pipelines still compiling that a pass has set, by what they are with how many of each: what a frame is
  *  drawn without. */
-function leftOut(): string {
+export function leftOut(): string {
   const counts = new Map<string, number>();
   for (const pipeline of compiling) {
     if (pipeline.asked.drawn) counts.set(pipeline.what, (counts.get(pipeline.what) ?? 0) + 1);
