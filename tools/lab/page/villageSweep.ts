@@ -177,7 +177,7 @@ function againstBudget(counts: Budget, budget: Budget | undefined): { over: stri
 }
 
 /** One reading: the frame culled and drawn whole (or, the canary, the budget read whole and the cull leaving out
- *  all it may), counted against its budget, and its frame by place where `SWEEP_CENSUS` asks for it. */
+ *  all it may), counted against its budget, and its frame by place where `--census` asks for it. */
 interface Read {
   key: string;
   counts: Budget;
