@@ -2,8 +2,9 @@
 // built afresh beside the others in the lobby and read off the engine's frame. Text that wraps: its lines within its
 // panel's width, as many as its height says. A panel that scrolls: the wheel over it moves it, never past what's
 // inside it, and nothing inside it is drawn outside its box. A text field: a click on it focuses its input, what's
-// typed is drawn, its caret stands at the end of it. Each with a canary: the text left unwrapped, the scroll's clip
-// taken off, the field no longer following its input.
+// typed is drawn, its caret stands at the end of it. A dashed border (CSS's `border-style: dashed`): its top edge
+// lit on its dashes alone, about half of it. Each with a canary: the text left unwrapped, the scroll's clip taken off,
+// the field no longer following its input, the border drawn solid.
 import type { Lab, Pictured } from './lab';
 import { drawFrame, type Canvas } from './light';
 import { Panel } from '../../../src/ui/kit/panel';
@@ -25,11 +26,13 @@ const SCROLL = { height: 200, rows: 10, row: 40, apart: 10 };
 const TYPED = 'abc';
 /** the field's padding each side (px of the reference layout) */
 const FIELD_PAD = 10;
+/** the dashed box (px of the reference layout): its height, its border's width, its dash's length (its gap as long) */
+const DASHED = { height: 60, border: 4, dash: 12 };
 /** the frames a change is given to be laid out and drawn */
 const SETTLE = 3;
 
 /** Which of the kit's pieces a canary breaks, if any. */
-export type KitCanary = '' | 'wrap' | 'scroll' | 'field';
+export type KitCanary = '' | 'wrap' | 'scroll' | 'field' | 'dash';
 
 /** A box on the screen (css px). */
 interface Box { x: number; y: number; w: number; h: number }
@@ -83,7 +86,8 @@ async function wrapping(lab: Lab, canary: boolean, lines: string[], problems: st
   const k = uiScales.ui;
   const box = boxOf(parent, 'the wrapped text\'s block');
   const text = boxOf(words, 'the wrapped text');
-  const right = { x: box.x + box.w + 2, y: box.y, w: innerWidth - box.x - box.w - 2, h: box.h };
+  // (the gap beside its block, where spilt words land first: to the screen's edge it took in the minimap's marks)
+  const right = { x: box.x + box.w + 2, y: box.y, w: BLOCK.gap * uiScales.ui - 4, h: box.h };
   const inside = inkIn(frame, box);
   const past = inkIn(frame, right);
   const line = measure('Ag', TEXT).h;
@@ -170,6 +174,33 @@ async function typing(lab: Lab, canary: boolean, lines: string[], problems: stri
   return field;
 }
 
+/** The share of the columns along `box`'s top edge, its corners left out, with any of the pieces' ink in them. */
+function topLit(frame: Canvas, box: Box, border: number): number {
+  const inset = border * 2;
+  const columns = Math.floor(box.w - inset * 2);
+  let lit = 0;
+  for (let column = 0; column < columns; column++) {
+    const strip = { x: box.x + inset + column, y: box.y, w: 1, h: border };
+    if (inkIn(frame, strip) > 0) lit++;
+  }
+  return lit / columns;
+}
+
+/** A dashed border: its top edge lit on its dashes, about half of it (all of it drawn solid). */
+async function dashing(lab: Lab, canary: boolean, lines: string[], problems: string[]): Promise<Panel> {
+  const parent = block(3, DASHED.height);
+  parent.style({ border: DASHED.border });
+  parent.look({ fill: '#000', border: INK, dash: canary ? undefined : DASHED.dash });
+  const frame = await settled(lab);
+  const box = boxOf(parent, 'the dashed box');
+  const border = DASHED.border * uiScales.ui;
+  const lit = topLit(frame, box, border);
+  const share = `${(lit * 100).toFixed(0)}%`;
+  lines.push(`dash: its top edge lit along ${share} of it (dashes of ${DASHED.dash} px)`);
+  if (lit < 0.35 || lit > 0.65) problems.push(`dash: its top edge lit along ${share}, not about half`);
+  return parent;
+}
+
 /** Each of the kit's pieces built, read off the engine's frame and taken away; `canary` breaks one. */
 export async function kit(lab: Lab, canary: KitCanary): Promise<{ lines: string[]; problems: string[];
   moments: Pictured[] }> {
@@ -182,6 +213,7 @@ export async function kit(lab: Lab, canary: KitCanary): Promise<{ lines: string[
     made.push(await scrolling(lab, canary === 'scroll', lines, problems));
     field = await typing(lab, canary === 'field', lines, problems);
     made.push(field.panel);
+    made.push(await dashing(lab, canary === 'dash', lines, problems));
     const moments = [await lab.screen('the kit')];
     return { lines, problems, moments };
   } finally {

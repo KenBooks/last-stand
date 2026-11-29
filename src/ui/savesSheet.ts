@@ -2,8 +2,9 @@
 // title in the logo's steel, the cloud's bar under it (`cloudSheet.ts`), and the three saves side by side, each its
 // heroes' records, gear, skills, attributes, stash and starting waves. The screen is `saves.ts`'s markup, written and
 // bound there as before. Its box is zoomed by the lobby's scale, by 0.8 of it on an upright tablet (`--z`): the
-// tree is drawn at the panes' scale (`uiScales.panes`). Not drawn: the slots' glide as the cloud moves them (Web
-// Animations of the page's panes), a pane's fade where its scroll cuts it, the backdrop's blur.
+// tree is drawn at the panes' scale (`uiScales.panes`). The slots' glide as the cloud moves them is the page's Web
+// Animations of its panes, read off them (`animated`). Not drawn: a pane's fade where its scroll cuts it, the
+// backdrop's blur.
 import { CONTROLS, SHORT, SHORT_OR_UPRIGHT } from './controlsSheet';
 import { ALLY_TEXT, CLOUD_BAR } from './cloudSheet';
 import { accent } from './diagFrame';
@@ -87,7 +88,7 @@ const PANES: Sheet = [
   { at: '.sv-panes', flex: true, box: () => ({ direction: 'row', grow: 1, minHeight: 0, gap: SHORT() ? 10 : 18,
     alignItems: 'stretch' }) },
   { at: '.sv-pane', flex: true, box: { position: 'relative', direction: 'column', grow: 1, basis: 0, minWidth: 0,
-    minHeight: 0, border: 2 }, look: paneLook, ring: alpha(FRAME, 0.6) },
+    minHeight: 0, border: 2 }, look: paneLook, ring: alpha(FRAME, 0.6), animated: true },
   { at: '.sv-pane.current', ring: () => accent(), brackets: true },
   { at: '.sv-pane.cloud', ring: HIGHLIGHT },
   { at: '.sv-head', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: 12, shrink: 0,

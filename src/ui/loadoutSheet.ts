@@ -62,7 +62,7 @@ export const LOADOUT: Sheet = [
     at: '#spellbook',
     flex: true,
     box: { direction: 'row', wrap: true, justify: 'center', padding: [3, 7], border: 1 },
-    look: { border: 'rgba(0,0,0,0)', radius: 4 },
+    look: { border: 'rgba(0,0,0,0)', radius: 4, dash: 3 },
   },
   { at: '#loadout.drag-slot #spellbook', look: { border: 'rgba(255,90,70,.6)', fill: 'rgba(80,16,12,.35)' } },
   { at: '#spellbook.over', look: { fill: 'rgba(120,24,16,.5)' } },

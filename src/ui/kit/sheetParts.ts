@@ -39,6 +39,7 @@ export function gather(rules: Rule[], element: Element, round: Panel | null, sta
     if (rule.shift) out.shift = rule.shift;
     if (rule.pulse) out.pulse = rule.pulse;
     if (rule.enters) out.enters = rule.enters;
+    if (rule.animated) out.animated = true;
     if (rule.lift) out.lift = true;
     if (rule.hover && state !== 'none') {
       if (rule.hover.look) out.look = { ...out.look, ...rule.hover.look };
@@ -92,6 +93,16 @@ export function entering(enters: Enters, at: number): { opacity: number; shift: 
   const from = enters.opacity ?? 1;
   const [across, down] = enters.shift ?? [0, 0];
   return { opacity: 1 - (1 - from) * left, shift: [across * left, down * left] };
+}
+
+/** Where the page's Web Animations of `element` have it now, while one runs: its transform's move (px of its own
+ *  box, as the kit's) and its opacity's share; none while none runs. */
+export function animatedNow(element: Element): { opacity: number; shift: [number, number] } | null {
+  const running = element.getAnimations().some((animation) => animation.playState === 'running');
+  if (!running) return null;
+  const style = getComputedStyle(element);
+  const moved = style.transform === 'none' ? null : new DOMMatrixReadOnly(style.transform);
+  return { opacity: Number(style.opacity), shift: [moved?.e ?? 0, moved?.f ?? 0] };
 }
 
 /** the ornamented frame's inner line (`inset: 6px`, 1 px of the frame at .22) and its brackets (26 by 2 px, accent) */

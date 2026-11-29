@@ -94,6 +94,9 @@ export interface Rule {
   /** played once as it takes this rule or shows again (CSS's `animation: name time curve` whose keyframes' `from`
    *  sets them): from `opacity` times its own and moved by `shift` (px) to as it stands, over `time` s */
   enters?: Enters;
+  /** moved and faded by the page's Web Animations while they run (`element.animate`: the mirror's `animation: none`
+   *  stops CSS's alone), read off its computed style: its transform's move (px) and its opacity */
+  animated?: boolean;
   /** drawn over everything else of its screen (a `z-index` over its later siblings: the stash filter's panel over
    *  the stash), placed against its parent's box as an absolute box is */
   lift?: boolean;
@@ -205,5 +208,6 @@ export interface Gathered {
   shift: [number, number];
   pulse?: Rule['pulse'];
   enters?: Enters;
+  animated?: boolean;
   lift: boolean;
 }

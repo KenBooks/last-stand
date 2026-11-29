@@ -67,6 +67,8 @@ export interface PanelLook {
   sweep?: number;
   /** how far what's inside it is scrolled up (px) */
   scroll?: number;
+  /** its border dashed, each dash this long (px) and its gap as long (CSS's `border-style: dashed`); none: solid */
+  dash?: number;
   /** its picture: the overlay's atlas's corners (u, v of the top left, then of the bottom right), a tint, and how far
    *  it reaches past its box each side (px); with none, it's rounded by the panel's corners */
   picture?: { uv: [number, number, number, number]; tint?: string; bleed?: number };
@@ -74,7 +76,7 @@ export interface PanelLook {
 
 /** floats a panel's layout and look take (Bulwark's `STYLE_FLOATS`, `LOOK_FLOATS`) */
 export const STYLE_FLOATS = 56;
-export const LOOK_FLOATS = 37;
+export const LOOK_FLOATS = 38;
 
 const PX = 1;
 const PERCENT = 2;
@@ -153,6 +155,7 @@ export function lookFloats(l: PanelLook, scale: number): Float32Array {
     f[35] = l.radial.y;
   }
   if (l.sweep !== undefined) f[36] = l.sweep;
+  if (l.dash) f[37] = l.dash * scale;
   f[26] = (l.scroll ?? 0) * scale;
   if (l.shadow) {
     f[27] = l.shadow.blur * scale;

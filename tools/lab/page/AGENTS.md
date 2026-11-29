@@ -90,7 +90,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   panel turned by the wheel to its end and none of its rows drawn outside it, a field clicked and typed into. The
   wrap's canary went unseen once, its line count exempted from the canary's run: left unwrapped, a line is squeezed
   into its panel's width, never spilt past it, so only the count catches it. The field's words stood centred at its
-  top till it was checked where they stand (a field in a column took the column's centring).
+  top till it was checked where they stand (a field in a column took the column's centring). A dashed border's top
+  edge is read lit about half its length. Words spilt past the wrap's block are looked for in the gap beside it alone:
+  read to the screen's edge, the minimap's purple marks in its rows counted as 45 pixels spilt.
 - `lab.ts`: the engine's own checks of its frame after the load are held (`holdFrameChecks` in `src/engine/said.ts`): each reads the frame back from the GPU, and on a page booted for a command they fell in its first measure, a frame of 33 ms on the lent 4080 laptop where its frames took 2 to 6, and `heroesStandInPieces` failed alone and on main. `lab rustcheck` checks frames itself.
 - `lab.ts`: `drawn`'s lit pictures (`lab.drawn`, the close-ups `glow` and others read) are read off the engine's canvas in the task that drew them (`shownIn`, `readOpaque`): they were cropped from three's canvas, blank under the engine, and `lab glow` read no glow on any item, every reading of it passing over nothing. A measure that reads pixels names the canvas it reads (`drawnCanvas` in `pixels.ts`), never `G.renderer.domElement` (three's canvas then; the engine's now, three's renderer gone, #973). An element the kit draws in its place (`.kit-mirror`, hidden off
   the page) is read and pressed where the engine draws it (`boxOf`, `middleOf`: `drawnAt` in `ui/kit/press.ts`):

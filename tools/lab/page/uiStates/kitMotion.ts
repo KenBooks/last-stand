@@ -14,6 +14,7 @@ const STATE: Steps = {
     { name: 'flaring as it opens isn\'t drawn', what: 'the choice\'s flare stilled' },
     { name: 'swept across the choice isn\'t drawn', what: 'the choice\'s sweep stilled' },
     { name: 'from its rest) isn\'t drawn', what: 'the save slots\' fade stilled' },
+    { name: 'gliding (px from its place) isn\'t drawn', what: 'a save slot\'s glide stilled' },
   ),
 };
 export default STATE;

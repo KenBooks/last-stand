@@ -177,10 +177,18 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   (`comingIn` in `sheet.ts`). **A spinner turns in painted steps** (`spinTurn` in `motion.ts`, 12 a turn, its key the
   step: the guide's pictures waiting, a folk face's, Continue's key while it's sent), still or slower under reduced
   motion as each stylesheet had it. **The lab runs with reduced motion, so no other check sees an animation**:
-  `lab ui --states kitMotion` lets the motion back on and holds the choice's flare and sweep and the save slots' fade
-  to the engine's frame against the same moments stilled (its canary stills the moving side too). A fade is read
+  `lab ui --states kitMotion` lets the motion back on and holds the choice's flare and sweep, the save slots' fade
+  and a pane's glide to the engine's frame against the same moments stilled (its canary stills the moving side too). A fade is read
   pixel by pixel against its own rest: read as a mean light, a dark screen fading in over a scene as dark (the
-  lobby after the hall of heroes) read 1.5 levels.
+  lobby after the hall of heroes) read 1.5 levels. **What the page moves by Web Animations is its rule's
+  `animated`** (`element.animate`, which the mirror's `animation: none` doesn't stop: the save slots' panes gliding as
+  the cloud moves them, the cloud's mark): while one runs its transform's move and opacity are read off the computed
+  style (`animatedNow` in `sheetParts.ts`) and the tree follows on.
+- **A dashed border is its look's `dash`** (CSS's `border-style: dashed`, each dash 3 times a thin border's width:
+  the empty co-op cards, the guide's empty key chip, the records' new slot, the spellbook): Bulwark lays its dashes
+  along each side (`dashed` in `panels.wgsl`). `lab kit` reads a dashed box's top edge about half lit (its canary
+  draws it solid). A `ring` stays solid: the own hair's dashed ring and the stash's dashed outline as an item's
+  dragged over it are drawn solid.
 - **Marks can be the rule's to work out** (`marks: (element) => [...]`: a cold hero's bar, filled to his share) and a
   bar a height (a tab's line along its top, the panel's corner brackets in the hero's colour); a painted picture can
   be painted small and stretched (`Painted.size`: the hero selection's shade over the whole screen, 1/8 its size).

@@ -4,7 +4,8 @@
 // look, his gear and his attributes (the lobby's rules for those: `stashSheet.ts`, `lobbySheet.ts`'s `STATS`). The
 // screen is `heroSelect.ts`'s markup, written and bound there as before; its backdrop takes the pointer's events as
 // the page's did (`kit/forward.ts`: the drag along the row, a hero lit and tapped), and the choice on the hero stays
-// on the page, moved by its transform every frame. Sizes are px of the lobby's scale. Not drawn: the arrows' glow and hover colour, the slot's dotted underline, the own hair's dashed ring.
+// on the page, moved by its transform every frame. Sizes are px of the lobby's scale. Not drawn: the arrows' glow and
+// hover colour, the slot's dotted underline, the own hair's ring dashed (a ring is solid).
 import { CONTROLS, SHORT, TOUCH, mediaQuery } from './controlsSheet';
 import { accent } from './diagFrame';
 import { brackets, headLine, heroColour, KEY_DARK, pip, rhombus, shade } from './heroesPaint';
@@ -269,7 +270,7 @@ const CARD: Sheet = [
   text: { size: 10, spacing: 1, upper: true, color: INK_DIM, align: 'center', whole: true } },
   { at: '.hs-records b', text: { face: 'display', weight: 700, size: 18, spacing: 0, upper: false, color: FIGURE,
     block: true } },
-  { at: '.hs-records .hs-new', box: { padding: 8, border: 1, grow: 1 }, look: { border: alpha(FRAME, 0.35) },
+  { at: '.hs-records .hs-new', box: { padding: 8, border: 1, grow: 1 }, look: { border: alpha(FRAME, 0.35), dash: 3 },
     text: { size: 14, italic: true, color: INK_DIM, align: 'center' } },
 ];
 

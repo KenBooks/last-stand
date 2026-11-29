@@ -190,7 +190,7 @@ const TABLES: Sheet = [
     text: (element) => ({ size: nameSize(element), line: 1.1, align: 'center', whole: true,
       color: colourOf(element.closest('.gd-chip'), INK), shadows: OVER_ART }) },
   { at: '.gd-compare.keys .gd-chip.none', box: { border: 1, alignItems: 'center', justify: 'center' },
-    look: { border: alpha(FRAME, 0.45) } },
+    look: { border: alpha(FRAME, 0.45), dash: 3 } },
   { at: '.gd-compare.keys .gd-chip.none .gd-cn', box: { position: 'relative', inset: 'auto', padding: 0 },
     look: { fill: 'rgba(0,0,0,0)' }, text: { color: INK_DIM, italic: true } },
 ];

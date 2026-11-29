@@ -3,8 +3,9 @@
 // them all, so no other state sees one). Each is read twice, moving and stilled, and the two held apart where it
 // plays: the choice's frame lit to the accent as it unfolds (`dc-flare`) and the band of light swept across it
 // (`dc-sweep`), each by its light at a moment of its own; and the save slots' screen fading in (`sv-in`, a rule's
-// `enters`), by how far its first frame's picture stands from its picture at rest. Its canary reads the moving side
-// stilled too: none must be found.
+// `enters`), by how far its first frame's picture stands from its picture at rest; and a save slot's pane gliding
+// as the cloud moves it (the page's Web Animations, a rule's `animated`), by how far it's drawn from its place. Its
+// canary reads the moving side stilled too: none must be found.
 import * as renderer from '../../../src/core/renderer';
 import { showDecision } from '../../../src/ui/hud';
 import { decisionShown as drawnChoice } from '../../../src/ui/decisionPanel';
@@ -24,6 +25,11 @@ type Box = { x: number; y: number; w: number; h: number };
 const FLARE = { at: 1.135, least: 6 };
 const SWEEP = { at: 1.2, least: 6 };
 const FADE = { at: 0.02, least: 12 };
+/** the glide: the pane held this far down (css px, the UI's scale over it) while it plays, and the least it's drawn
+ *  moved (px) */
+const GLIDE = { down: 80, least: 40 };
+/** a glide long enough to stand still while it's read (ms) */
+const GLIDE_MS = 100_000;
 
 /** The frame drawn as it stands, `area` read off it in the task that drew it. */
 function drawnArea(lab: Lab, area: Area): ImageData {
@@ -121,13 +127,35 @@ async function savesReading(lab: Lab, panes: Area): Promise<Reading> {
   return apartOf(first, rest);
 }
 
+/** How far a save slot's pane is drawn from its place while the page glides it, as `moveSlots` in saves.ts does
+ *  right after `render()` has written the panes again (that change wakes the kit's tree): held `GLIDE.down` down. With
+ *  `still` the page doesn't glide it, as under reduced motion. */
+async function glideReading(lab: Lab, still: boolean): Promise<Reading> {
+  openSaves(true);
+  await lab.step(30);
+  const pane = document.querySelector<HTMLElement>('#saves .sv-pane');
+  const rest = pane ? drawnAt(pane) : null;
+  if (!pane || !rest) throw new Error('lab: kitMotion: no save slot\'s pane was drawn');
+  const held = { transform: `translateY(${GLIDE.down}px)` };
+  pane.dataset.labGlide = '1';
+  const glide = still ? null : pane.animate([held, held], { duration: GLIDE_MS });
+  await lab.step(3);
+  const moved = (drawnAt(pane)?.y ?? rest.y) - rest.y;
+  glide?.cancel();
+  delete pane.dataset.labGlide;
+  openSaves(false);
+  await lab.step(30);
+  return moved;
+}
+
 /** Every reading, moving (`still` false) or stilled. */
 async function readAll(lab: Lab, box: Box, panes: Area, still: boolean):
-  Promise<{ ring: Reading; band: Reading; fade: Reading }> {
+  Promise<{ ring: Reading; band: Reading; fade: Reading; glide: Reading }> {
   await lab.reduceMotion(still);
   const choice = await choiceReadings(lab, box);
   const fade = await savesReading(lab, panes);
-  return { ...choice, fade };
+  const glide = await glideReading(lab, still);
+  return { ...choice, fade, glide };
 }
 
 /** A line, and a problem where `moving` doesn't stand `least` apart from `stilled`. */
@@ -150,7 +178,9 @@ export async function kitMotion(lab: Lab, canary: boolean): Promise<Found> {
     const stilled = await readAll(lab, box, panes, true);
     judged('the choice\'s frame flaring as it opens', moving.ring, stilled.ring, FLARE.least, found);
     judged('the band of light swept across the choice', moving.band, stilled.band, SWEEP.least, found);
-    judged('the save slots fading in (its first frame from its rest)', moving.fade, stilled.fade, FADE.least, found);
+    const fading = 'the save slots fading in (its first frame from its rest)';
+    judged(fading, moving.fade, stilled.fade, FADE.least, found);
+    judged('a save slot gliding (px from its place)', moving.glide, stilled.glide, GLIDE.least, found);
   } finally {
     await lab.reduceMotion(true);
   }

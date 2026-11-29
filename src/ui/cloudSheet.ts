@@ -97,7 +97,7 @@ export const CLOUD_BAR: Sheet = [
   { at: '[hidden]', box: { display: 'none' } },
   { at: '.sc-methods .sc-google-logo', picture: [16, 16] },
   // slot 1, the cloud save: its mark in its pane's head
-  { at: '.sv-cloud-mark', flex: true,
+  { at: '.sv-cloud-mark', flex: true, animated: true,
     box: { direction: 'row', alignItems: 'center', gap: 5, margin: [0, 0, 0, 'auto'] },
     text: { face: 'body', weight: 600, size: 13, spacing: 1, upper: true, color: HIGHLIGHT } },
   { at: '.sv-cloud-mark svg', picture: [24, 24] },

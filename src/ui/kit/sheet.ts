@@ -28,7 +28,7 @@ import { collapseFlow, fitText, flowOf } from './sheetFlow';
 import { uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Rule, type Sheet,
   type SheetText } from './sheetRules';
-import { entering, gather, step } from './sheetParts';
+import { animatedNow, entering, gather, step } from './sheetParts';
 import { now as clock } from './motion';
 import { holdLayout, type PanelStyle } from '../../engine/ui';
 import type { TextStyle } from '../overlay/paint';
@@ -275,7 +275,7 @@ export class SheetTree implements Forwarded {
   /** Its opacity and shift stepped in their transition, a pulse and its coming in laid over: written into its look
    *  and its layout. */
   private move(node: Node, style: Gathered): void {
-    const coming = this.comingIn(node, style);
+    const coming = this.comingIn(node, style) ?? this.animated(node, style);
     const opacity = style.look.opacity ?? 1;
     if (!style.ease && !style.pulse && !node.moving && !style.shift[0] && !style.shift[1] && !coming) return;
     node.moving ??= { opacity, shift: style.shift, at: 0 };
@@ -307,6 +307,15 @@ export class SheetTree implements Forwarded {
     const coming = entering(node.entered, node.enteredAt ?? 0);
     if (coming) runsOnTheClock();
     return coming;
+  }
+
+  /** Where the page's Web Animations have its element (`Rule.animated`), while one runs: the tree follows on
+   *  meanwhile, and once it's done the element stands as its rules say. */
+  private animated(node: Node, style: Gathered): ReturnType<typeof animatedNow> {
+    if (!style.animated || style.box.display === 'none') return null;
+    const now = animatedNow(node.element);
+    if (now) runsOnTheClock();
+    return now;
   }
 
   /** A lifted node's anchor: over the whole screen, on its parent's box (css px as this screen's px). */
