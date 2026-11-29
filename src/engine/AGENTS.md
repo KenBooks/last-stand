@@ -68,7 +68,10 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   hero in hero selection was outlined in his bind pose, his boots' rims and a sleeve held out), an attached skin's
   bind matrix the identity (by the inverse of where he was bound, a glove floated beside him), and a foe drawn as one
   read whatever its layer (`recordNow(mesh, true)`: its pieces are on the crowd's layer, which no camera draws, and
-  Quarry Mark and the ping outlined nothing). `lab outlines` holds each kind to the thing's silhouette.
+  Quarry Mark and the ping outlined nothing). The mask is drawn with each record's material and cut by its map's
+  alpha as the lit pass cuts it (Bulwark 4b7d587): drawn whole, a card of hair or a leaf was outlined card by card,
+  its cut-out part inside the line (`lab outlines`' card half cut out: 12.69% of its outline far from it, 0% now).
+  `lab outlines` holds each kind to the thing's silhouette.
 - **The page has one canvas** (#973): three's lay over the engine's for the labels and the outline, and was left out of the page's frame (no opacity) with none to draw; before that a phone paid 1.5 to 10.9 ms of its GPU a frame for three's passes over the engine's frame and the browser laying one canvas over another, which the engine's GPU clock never saw (`STATE.md`).
 - **What costs by its pixels asks for the pass at a share of them** (`mesh.userData.lowRes`, and the fires' flames: the engine's `gpu/low.rs`): a quarter of the scene's pixels against its depth brought down, laid back over it, each step kept to the part of the screen it covers (over the whole screen its fixed steps cost 0.8 ms more than one small flame saved). Only where the scene has one sample a pixel, and only what blends.
 - **Two pictures are compared at a held hour** (`--hour`): the village is lit for the real clock's hour, and two runs minutes apart differ by the sun's shadows alone (1.2% of the picture, then 6% an hour on, read at first as the fountain's water moving). The same build twice at once differs in 0.01%. A night frame is moonlit and brought up by the eye's adaptation: it looks like a dim day, and `lab rust`'s light cache line says the lamps are lit ("read 1.00 bright in the open").

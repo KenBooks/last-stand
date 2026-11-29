@@ -1,14 +1,16 @@
 // `lab outlines`: every kind of thing the game outlines, the outline held to its shape (`outlineShape.ts`): the hero
 // in focus in hero selection (a hero frozen on his plinth, skinned), the hero in the village (skinned, moving), a foe
-// in a fight (drawn as one: Quarry Mark's and a ping's outline go round one), and a seat by the campfire (one
-// instance of an instanced mesh). The tavern's mug is a plain mesh, the simplest of them, and isn't stood at.
+// in a fight (drawn as one: Quarry Mark's and a ping's outline go round one), a seat by the campfire (one
+// instance of an instanced mesh), and a card half cut out by its map's alpha, as a hero's hair cards are (outlined
+// whole, its cut-out half stood inside the line: the engine's mask took no alpha). The tavern's mug is a plain mesh,
+// the simplest of them, and isn't stood at.
 // Canaries: the outline round his head alone (an edge inside him), and the outline round him read against his head
 // alone (a shape far from the thing, as his glove was when the engine skinned the mask from the inverse of where he
 // was bound). His neighbour on the dais outlined with him went unseen: off the screen, the engine drew no line.
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
-import { Vec3 } from './sceneApi.ts';
-import type { Mesh, Node } from './sceneApi.ts';
+import { CanvasTexture, DoubleSide, LitMaterial, Mesh, Vec3, shapes } from './sceneApi.ts';
+import type { Node } from './sceneApi.ts';
 import { CAMPFIRE } from '../../../src/data/village';
 import type { Pictured } from './lab';
 import { standAt } from './draws';
@@ -28,10 +30,11 @@ const SETTLE_FRAMES = 60;
 const FOE_AWAY = 4.5;
 const RISE_FRAMES = 240;
 
-/** A thing outlined: what's outlined, and what's hidden for its silhouette. */
+/** A thing outlined: what's outlined, what's hidden for its silhouette, and what takes it away after. */
 interface Outlined {
   targets: OutlineTarget[];
   roots: Node[];
+  leave?: () => void;
 }
 
 /** A case of the command: its name, and how the thing is stood and named. */
@@ -77,11 +80,50 @@ async function campfireSeat(lab: Lab): Promise<Outlined> {
   return { targets: seat.outline, roots: seat.outline.map((target) => target.root) };
 }
 
+/** the card's side (m), how far before him it lies, and how high over the floor */
+const CARD_SIDE = 2;
+const CARD_AWAY = 3;
+const CARD_HIGH = 0.05;
+/** the card's map's side (px) and the alpha it cuts below, a hair card's */
+const CARD_MAP = 64;
+const CARD_CUT = 0.35;
+
+/** A map whose left half is opaque and whose right half is clear: a card cut out down its middle. */
+function halfClearMap(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = CARD_MAP;
+  canvas.height = CARD_MAP;
+  const paint = canvas.getContext('2d');
+  if (!paint) throw new Error('outlines: no 2D canvas for the map of the card');
+  paint.fillStyle = '#c8b89a';
+  paint.fillRect(0, 0, CARD_MAP / 2, CARD_MAP);
+  return new CanvasTexture(canvas);
+}
+
+/** A card lying before him in the crypt, from above, its right half cut out by its map's alpha. */
+async function cutOutCard(lab: Lab): Promise<Outlined> {
+  await standAt(lab, { biome: 'crypt', view: 'top', village: false });
+  const material = new LitMaterial({ map: halfClearMap(), alphaTest: CARD_CUT, side: DoubleSide });
+  const card = new Mesh(shapes.plane(CARD_SIDE, CARD_SIDE), material);
+  const ahead = new Vec3(Math.sin(G.player.facing), 0, Math.cos(G.player.facing)).multiplyScalar(CARD_AWAY);
+  card.position.copy(G.player.pos).add(ahead);
+  card.position.y += CARD_HIGH;
+  card.rotation.x = -Math.PI / 2;
+  G.scene.add(card);
+  await lab.step(SETTLE_FRAMES);
+  const leave = (): void => {
+    G.scene.remove(card);
+    material.dispose();
+  };
+  return { targets: [{ root: card }], roots: [card], leave };
+}
+
 const CASES: Case[] = [
   { name: 'the hero in focus in hero selection', stand: hallHero },
   { name: 'the hero in the village', stand: villageHero },
   { name: 'a foe in the crypt', stand: cryptFoe },
   { name: 'a seat by the campfire', stand: campfireSeat },
+  { name: 'a card cut out by its map', stand: cutOutCard },
 ];
 
 /** the outline's look in the pictures: hero selection's (white, a little soft) */
@@ -145,13 +187,15 @@ export async function outlines(lab: Lab, only: string, canary: boolean): Promise
   const problems: string[] = [];
   const moments: Pictured[] = [];
   for (const each of CASES.filter((one) => one.name.includes(only))) {
+    let thing: Outlined | null = null;
     try {
-      const thing = await each.stand(lab);
+      thing = await each.stand(lab);
       const { line, wrong } = judged(each.name, await outlineShape(lab, thing.targets, thing.roots));
       moments.push(await outlinedPicture(lab, each.name, thing.targets));
       lines.push(wrong.length ? `${line}: ${wrong.join(', ')}` : line);
       problems.push(...wrong.map((one) => `${each.name}: ${one}`));
     } finally {
+      thing?.leave?.();
       closeHeroSelect();
     }
   }
