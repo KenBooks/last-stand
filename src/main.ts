@@ -102,6 +102,7 @@ import { hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFr
 const COARSE_HANDS_UNDER = 0.2;
 import { framesUncapped, runFrames } from './core/frameLoop';
 import { pacedStep } from './core/framePace';
+import { caughtUp, frameCatchesUp, holdTicks, stepTo, tickDue, tickTo, ticksHeld, TICK_LOOK_MS } from './core/steadySteps';
 import { updateLowLife } from './core/lowLife';
 import { markLoaded, programsCompiledInGame } from './core/shaders';
 import { BIOMES, BIOME_IDS } from './data/biomes';
@@ -363,7 +364,7 @@ async function boot() {
   // dev-only handle for debugging and automated screenshots (stripped from production builds)
   // (every build: the recorder's trace of now, for a harness to keep; it sends nothing, src/perf/AGENTS.md)
   Object.assign(window, { __traceNow: traceNow });
-  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, THREE, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, holdHour, restartTraining, faceCamera,
+  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, THREE, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
     village: villageReport, seen: seenShareAt } });
   // the developer mode (src/dev): a dev build's, or a PR preview's, never production's (`__DEV_TOOLS__`: vite.config.ts)
   if (import.meta.env.DEV || __DEV_TOOLS__) void loadDevMode();
@@ -1326,13 +1327,37 @@ function backgroundStep(): void {
   lastStep = now;
   while (left > 1e-3) {
     const dt = Math.min(left, 1 / 20);
-    G.dt = dt;
-    G.time += dt;
-    update(dt);
+    stepGame(dt);
     left -= dt;
   }
+  caughtUp(now);
 }
 everyTickEvenHidden(backgroundStep);
+
+/** One step of the game, `dt` s long. */
+function stepGame(dt: number): void {
+  G.dt = dt;
+  G.time += dt;
+  update(dt);
+}
+
+/**
+ * In a co-op room, the game stepped while the frames are late in coming (a device whose GPU draws a frame a second):
+ * its keys read, its hero moved and its reports sent as often as at a good frame rate, nothing drawn
+ * (`core/steadySteps.ts`). Looked for by the page's timer; the lab steps it itself (`window.__dev`).
+ */
+function stepBetweenFrames(now = performance.now()): void {
+  if (document.hidden || !revealed || G.paused || !tickDue(now, isCoop())) return;
+  if (dev && !dev.timeAsPlayed()) return;
+  tickTo(now, (dt) => {
+    updateTouch(dt);
+    handleGlobalKeys();
+    syncView();
+    stepGame(dt);
+    endInputFrame();
+  });
+}
+setInterval(() => { if (!ticksHeld()) stepBetweenFrames(); }, TICK_LOOK_MS);
 
 /** The music now: in the village, the day's or the dusk's by its hour; through a run the biome's battle track in each
  *  wave's fight, its lobby track everywhere else (a run's countdowns and the choice after a wave, its summary), both
@@ -1397,10 +1422,12 @@ function frame(timestamp: number): void {
       const stepped = sampleQuality(rawDt);
       if (stepped) recorder.mark(`quality auto: ${stepped}`);
     }
-    G.dt = simDt;
-    G.time += simDt;
-    update(simDt);
+    // (in a room, a slow frame steps the real time since the last step: core/steadySteps.ts)
+    const now = performance.now();
+    if (simDt === dt && frameCatchesUp(now, isCoop())) stepTo(now, stepGame);
+    else stepGame(simDt);
   }
+  caughtUp(performance.now());
   framePart('update');
   // the chat (co-op's, or a joined agent's in a solo game): in a run or the lobby, with no menu, hall or saves over
   // it; every frame, the game's step or none (the developer mode's freeze stops the step, not the chat)

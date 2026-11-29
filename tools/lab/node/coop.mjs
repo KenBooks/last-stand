@@ -25,6 +25,7 @@ import { runsEnds } from './coopEnds.mjs';
 import { tradeTogether } from './coopTrade.mjs';
 import { fightOnServer } from './coopServer.mjs';
 import { hitchesCanaryLines } from './coopHitches.mjs';
+import { slowCanaryLines } from './coopSlow.mjs';
 import * as heroColours from '../../../src/data/heroColours.ts';
 
 const { HERO_COLOURS } = heroColours;
@@ -950,6 +951,7 @@ export async function runCoop(side, options) {
       if (canary && name === 'belt') problems.push(...beltCanary(judged.problems, lines));
       else if (canary && name === 'stag') problems.push(...stagCanaryLines(judged.problems, lines));
       else if (canary && name === 'hitches') problems.push(...hitchesCanaryLines(judged.problems, lines));
+      else if (canary && name === 'slow') problems.push(...slowCanaryLines(judged.problems, lines));
       else problems.push(...judged.problems);
       if (canary && name === 'afk') {
         await callPage(guest, 'coopAfkQuiet', { quiet: false });

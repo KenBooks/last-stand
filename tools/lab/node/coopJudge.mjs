@@ -10,6 +10,7 @@ import { describeChat } from './coopChat.mjs';
 import { describeAfk } from './coopAfk.mjs';
 import { describeStag } from './coopStag.mjs';
 import { describeHitches } from './coopHitches.mjs';
+import { describeSlow } from './coopSlow.mjs';
 
 /** the longest delay looked for, frames (a second and a quarter) */
 const MOST_DELAY = 75;
@@ -1191,7 +1192,9 @@ export function judgeScenario({ name, about, host, guest, frameMs }) {
   const guestOnHost = follow(drawnAt(host, 'partner'), drawnAt(guest, 'self'));
   add(describeFollow('the guest\'s hero on the host\'s screen', guestOnHost, frameMs));
   const hostOnGuest = follow(drawnAt(guest, 'partner'), drawnAt(host, 'self'));
-  add(describeFollow('the host\'s hero on the guest\'s screen', hostOnGuest, frameMs));
+  const onGuest = describeFollow('the host\'s hero on the guest\'s screen', hostOnGuest, frameMs);
+  // (a guest drawing a frame a second shows its partner's moves between them all at once: its own frames' look)
+  add(name === 'slow' ? { line: onGuest.line } : onGuest);
   for (const [what, samples] of [["the host's play-out", host], ["the guest's play-out", guest]]) {
     const line = describePlayout(what, samples);
     if (line) lines.push(`  ${line}`);
@@ -1218,5 +1221,6 @@ export function judgeScenario({ name, about, host, guest, frameMs }) {
   if (name === 'wall') add(describeWall(host, guest, frameMs));
   if (name === 'belt') add(describeBelt(host, guest));
   if (name === 'hitches') add(describeHitches(host, guest, frameMs));
+  if (name === 'slow') add(describeSlow(host, guest, frameMs));
   return { lines, problems };
 }
