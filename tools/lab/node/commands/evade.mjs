@@ -8,7 +8,7 @@ export default {
   summary: 'the shooters getting out of the hero\'s attacks (each foe that evades held before him and each attack of '
     + 'his it evades cast at it try after try: from in front about half evaded, none struck after evading, every '
     + 'other struck; from behind none evaded; a ducked foe struck at its feet; each blink within its reach, clear of '
-    + 'the props, the wall and the hero)',
+    + 'the props, the wall and the hero; a Sporecaller killed ducked thrown no higher than one killed standing)',
   help: 'the shooters getting out of the hero\'s attacks: each foe that evades (the Sporecaller ducks into the '
     + 'ground, the Rift Witch blinks away) stood before him, held to its spot and kept from shooting, and each '
     + 'attack of his it evades cast at it try after try, from in front of it, from behind it and (a drawn shot at '

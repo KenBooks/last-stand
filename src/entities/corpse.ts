@@ -9,6 +9,7 @@ import { groundHeight } from '../world/ground';
 import { col, debris, particles, smokePuff } from '../fx/particles';
 import { sfx } from '../core/audio';
 import { rand } from '../util';
+import { DUCKED_DEATH } from '../data/balance';
 import type { Fling } from '../combat/fling';
 import type { Enemy } from './enemy';
 import type { XZ } from '../types';
@@ -101,7 +102,8 @@ export class Corpse {
   private heldAt = 0;
 
   constructor(private readonly e: Enemy, readonly fling: Fling) {
-    const joints = e.model.joints;
+    // (killed sunk into the ground, it dies in it: limp, the floor threw it up out of it, `DUCKED_DEATH`)
+    const joints = e.sunk > DUCKED_DEATH.limpUpTo ? undefined : e.model.joints;
     this.ragdoll = joints ? new Ragdoll(joints, { stiff: fling.style === 'frozen' }) : null;
     const v = e.vel, k = e.knock;
     if (this.ragdoll) {

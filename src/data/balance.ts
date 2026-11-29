@@ -237,6 +237,13 @@ export function partyScale(n: number): { foes: number; life: number; boss: numbe
  *  how much of the drive goes up, and where on the body a blow lands (0 the feet, 1 the top), when a skill doesn't say. */
 export const FLING = { base: 1.6, most: 10, full: 1.5, curve: 0.6, stand: 0.6, boss: 0.35, lift: 0.3, at: 0.6 };
 
+/** A foe killed ducked into the ground (entities/evade.ts) falls limp only if it was sunk no deeper than `limpUpTo`
+ *  (m): deeper, it dies where it is in the ground, as its model's death has it, and dissolves (entities/corpse.ts).
+ *  Let fall limp from under the floor, the floor pushed every point up out of it at once, and in verlet a push is a
+ *  speed: a Sporecaller shot as it ducked flew 6.8 m up (from play: "it will fly high up, it should not (he's not a
+ *  charged spring)"; `lab evade`'s last line). */
+export const DUCKED_DEATH = { limpUpTo: 0.1 };
+
 /** What a charge does with the foes it meets (entities/carry.ts): how far clear of the hero's body it carries each
  *  (m); how fast it throws one on ahead as it stops, along the ground and up (m/s); how far across the charge it
  *  fans them out (a share of the way on) and how far back each tips in the air (rad); its skid on landing (a share
