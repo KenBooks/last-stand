@@ -151,6 +151,6 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   "tooltips need to be relevant to the current class being played"; `tools/lab/test/statusWords.test.mjs`). Each effect's
   element is made as it comes and its texts set only as they change (`statusesOf` pure, unit-tested in
   `tools/lab/test/statusList.test.mjs`). It replaced the ward and ale row, whose timer stood under the health bar
-  and which showed in the village's practice too. `lab ui --states status,statusTouch,statusLobby,statusAlt` (three real
+  and which showed in the village's practice too. `lab ui --states status,statusTouch,statusLobby,statusAlt,statusGuard` (three real
   vines, their count and time read against the game's; its canary writes the count one short).
 - `villageMap.ts`: the Training Yard's name points into the yard's back half (`YARD_NAMED_AT`): at its middle it stood in one row with the Weapons Rack's, set beside its swords at the fence, and on a 1920x1080 screen the two were pushed apart, the rack's 83 px off its place and still on the yard's (`lab ui --states villageMap`). On a phone held sideways (844x390) the map's lower row was crowded, on main too (17 problems): now clear (`layNames`'s lowering, the names smaller).
