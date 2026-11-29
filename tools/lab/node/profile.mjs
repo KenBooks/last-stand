@@ -279,6 +279,36 @@ export function callersOf(profile, callee, sourceOf = () => null) {
   return [head, ...rows].join('\n');
 }
 
+/**
+ * What `caller` calls straight from itself, by the time under each (ms), its own time as `(its own)`: the outermost
+ * call of it in each sample's stack, and the function called from it next (past its calls to itself).
+ */
+export function calleesOf(profile, caller, sourceOf = () => null) {
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
+  const parentOf = new Map();
+  for (const node of profile.nodes) {
+    for (const child of node.children ?? []) parentOf.set(child, node.id);
+  }
+  const byCallee = new Map();
+  let inCaller = 0;
+  profile.samples.forEach((id, index) => {
+    const stack = stackOf(id, nodes, parentOf, sourceOf, null);
+    let at = stack.findLastIndex((place) => isNamed(place, caller));
+    if (at < 0) return;
+    const ms = (profile.timeDeltas[index] ?? 0) / 1000;
+    inCaller += ms;
+    while (at > 0 && isNamed(stack[at - 1], caller)) at--;
+    const place = at > 0 ? stack[at - 1] : '(its own)';
+    byCallee.set(place, (byCallee.get(place) ?? 0) + ms);
+  });
+  const head = `${inCaller.toFixed(0)} ms in ${caller}, by what it calls:`;
+  const rows = [...byCallee]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, CALLERS_SHOWN)
+    .map(([place, ms]) => `  ${ms.toFixed(0).padStart(6)} ms  ${place}`);
+  return [head, ...rows].join('\n');
+}
+
 /** One row of the comparison: a function's time on each side and the difference. */
 function comparedRow(place, mine, theirs) {
   const difference = mine - theirs;

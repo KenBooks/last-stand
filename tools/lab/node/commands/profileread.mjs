@@ -32,8 +32,8 @@ function windowOf(profile, options, profileWithin) {
 export default {
   summary: 'a profile `--profile` kept (`tools/lab/out/profile/<command>-<side>.cpuprofile`) read again: its busiest '
     + 'functions, `--within` one function alone, `--against` another kept profile laid beside it function by '
-    + 'function, `--callers` who calls a function, by its time under each, `--from`, `--to` and `--after` a window '
-    + 'of it alone (a phase of a run: a cast, from the first sample in the skill on); in a second, where asking '
+    + 'function, `--callers` who calls a function and `--callees` what it calls, by the time under each, '
+    + '`--from`, `--to` and `--after` a window of it alone (a phase of a run: a cast, from the first sample in the skill on); in a second, where asking '
     + 'again of a run took the run again (places by where they ran: no source maps)',
   help: 'a kept profile read again, with no page: `--within <function>` its time in that function alone, '
     + '`--against <file>` the two profiles\' totals compared, function by function',
@@ -44,15 +44,21 @@ export default {
     },
     against: { kind: 'text', usage: 'file', help: 'another kept profile, laid beside this one' },
     callers: { kind: 'text', usage: 'function', help: 'who calls that function, by its time under each caller' },
+    callees: { kind: 'text', usage: 'function', help: 'what that function calls, by the time under each' },
     from: { kind: 'number', usage: 's', help: 'only the samples from that many seconds into the profile' },
     to: { kind: 'number', usage: 's', help: 'only the samples before that many seconds into the profile' },
     after: { kind: 'text', usage: 'function', help: 'only the samples from the first in that function on' },
   },
   async run(options) {
-    const { summarize, totalsByFunction, comparedProfiles, callersOf, profileWithin } = await import('../profile.mjs');
+    const { summarize, totalsByFunction, comparedProfiles, callersOf, calleesOf, profileWithin } =
+      await import('../profile.mjs');
     const [path] = options._;
     const profile = windowOf(readKept(path), options, profileWithin);
     const within = options.within ?? null;
+    if (options.callees) {
+      console.log(calleesOf(profile, options.callees));
+      return 0;
+    }
     if (options.callers) {
       console.log(callersOf(profile, options.callers));
       return 0;

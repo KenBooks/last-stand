@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  callersOf, comparedProfiles, longestStretches, profileWithin, summarize, totalsByFunction,
+  calleesOf, callersOf, comparedProfiles, longestStretches, profileWithin, summarize, totalsByFunction,
 } from '../node/profile.mjs';
 
 const frame = (functionName, url, lineNumber) => ({ functionName, url, lineNumber });
@@ -110,4 +110,15 @@ test('a window of a profile: by its seconds, and from the first sample in a func
   assert.equal(summarize(after).split('\n')[0], 'profile: 2 ms sampled');
   // (its canary: a function the profile hasn't got)
   assert.throws(() => profileWithin(PROFILE, { after: 'nowhere' }), /no sample is in nowhere/);
+});
+
+test('what a function calls, by the time under each, its own time apart', () => {
+  // (run: bake 3 samples, raycast 1, itself 1)
+  const lines = calleesOf(PROFILE, 'run').split('\n');
+  assert.equal(lines[0], '5 ms in run, by what it calls:');
+  assert.match(lines[1], /3 ms {2}bake geometry\.ts:201$/);
+  assert.ok(lines.some((line) => /1 ms {2}\(its own\)$/.test(line)));
+  // (bake calls itself: from its outermost call, nothing but its own time; the canary, a function never called)
+  assert.match(calleesOf(PROFILE, 'bake').split('\n')[1], /3 ms {2}\(its own\)$/);
+  assert.equal(calleesOf(PROFILE, 'nowhere'), '0 ms in nowhere, by what it calls:');
 });
