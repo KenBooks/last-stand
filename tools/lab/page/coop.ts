@@ -72,6 +72,7 @@ export {
 } from './coopEnd';
 import { togetherNow, type Together } from './coopEnds';
 export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks';
+export { coopRestoreSeen, coopWound } from './coopRestore';
 export { coopCode, coopFall, coopLeaveAgain, coopQuitCanary } from './coopEnds';
 // (the server's steps loaded as they're called: they import game modules an older commit hasn't got, and imported
 // here at once they stopped every scenario loading on main's side of an A/B)

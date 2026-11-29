@@ -21,6 +21,7 @@ import { drinkTogether, tavernRecovery } from './coopTavern.mjs';
 import { fightDuel } from './coopDuel.mjs';
 import { fightPartyDuel } from './coopDuelParty.mjs';
 import { everyoneBanks } from './coopBanks.mjs';
+import { everyoneRestored } from './coopRestore.mjs';
 import { runsEnds } from './coopEnds.mjs';
 import { tradeTogether } from './coopTrade.mjs';
 import { fightOnServer } from './coopServer.mjs';
@@ -798,7 +799,9 @@ export async function runCoop(side, options) {
   }
   const banks = scenarios?.includes('banks');
   if (banks && scenarios.length !== 1) throw labError('coop: banks runs alone');
-  if (canary && party !== 2 && !banks) throw labError('coop: --canary is a pair\'s alone (no --party)');
+  const restore = scenarios?.includes('restore');
+  if (restore && scenarios.length !== 1) throw labError('coop: restore runs alone');
+  if (canary && party !== 2 && !banks && !restore) throw labError('coop: --canary is a pair\'s alone (no --party)');
   if (party < 2 || party > PARTY_MOST) throw labError(`coop: --party is 2 to ${PARTY_MOST}`);
   const partners = [];
   for (let index = 1; index < party; index++) partners.push(await side.openPartner(side.heroClass));
@@ -912,6 +915,12 @@ export async function runCoop(side, options) {
       // (the choice after a wave, every player banking: node/coopBanks.mjs)
       const banking = { tags: PARTY_TAGS.slice(0, party), canary, pictures };
       problems.push(...await everyoneBanks(pair, callPage, lines, banking));
+      return { text: lines.join('\n'), problems };
+    }
+    if (restore) {
+      // (Continue makes every hero whole on his own game: node/coopRestore.mjs)
+      const restoring = { tags: PARTY_TAGS.slice(0, party), canary };
+      problems.push(...await everyoneRestored(pair, callPage, lines, restoring));
       return { text: lines.join('\n'), problems };
     }
     if (scenarios?.length === 1 && scenarios[0] === 'ends') {

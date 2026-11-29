@@ -266,6 +266,15 @@ the lobby by itself. All three pass on main too: its host already took a Bank in
 every guest's every Bank on the way to the host, which must be caught (the races aren't run under it). About 3 min
 with `--ab`.
 
+`--scenarios restore` (alone, any party; `node/coopRestore.mjs`, `page/coopRestore.ts`): Continue after a wave
+makes every hero whole on his own game (from the owner: "when player presses continue, supposed to heal them to
+100%... and reset all cooldowns of all skills"). The wave is cleared to the choice, each game wounds its own hero
+to 30% of his Health and puts every skill he knows on a minute's cooldown, every player presses C, and once the
+next wave's countdown has begun each game must show its own hero at his whole Health with no skill cooling. Main
+healed a quarter of his Health on the host's game alone (a guest's own hero got nothing: his Health is his own
+game's) and left every cooldown running. `--canary` wounds the last guest's hero again once the countdown has
+begun, which must be caught.
+
 `--scenarios ends` (alone, a pair's; `node/coopEnds.mjs`, `page/coopEnds.ts`): the ways a run ends that
 left a player apart from the party. The host leaves the run, closes his summary to watch the guest play on, and opens
 the pause menu to leave again: his game runs the guest's fight, so it must still be in the run 4 s later (main offered
