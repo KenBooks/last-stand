@@ -86,10 +86,13 @@
   .menu-center { align-items: stretch; }
 }
 
-/* ---------- phones held upright ---------- */
+/* ---------- phones held upright: the boot and the hall of heroes show upright, and the turn is asked for once the
+   lobby is entered (`body.landscape-only`, ui/landscape.ts: a hero chosen, or a return's loading screen gone) but in
+   the hall (`in-hall`) or under a loading screen (`#loading`, removed as it leaves), and as a hero is chosen in the
+   hall (`turn-asked`) ---------- */
 #rotate { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {
-  #rotate { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  body.landscape-only:not(.in-hall, :has(> #loading)) #rotate, body.turn-asked #rotate { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
     background: #050303; color: var(--accent); font-family: var(--font-display); font-size: 20px; text-align: center; padding: 24px; }
   #rotate svg { width: 84px; height: 84px; }
 }

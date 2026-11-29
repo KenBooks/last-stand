@@ -19,6 +19,7 @@ import { renderAttributes } from './attributes';
 import { renderHeroGear } from './heroGear';
 import { renderHeroLook } from './heroLook';
 import { openSaves } from './saves';
+import { dropLandscapeAsk, landscapeOnly, whenLandscape } from './landscape';
 import { heroShare, onReadying } from '../game/warm';
 import type { ClassDef, Profile } from '../types';
 
@@ -260,6 +261,9 @@ function showPage(page: Page, keep = false): void {
 /** Close the screen and take the hall down (the lobby's hero shown again), the hero of `chosen` chosen (none: Back). */
 export function closeHeroSelect(chosen?: { id: string; profile: Profile }): void {
   if (!heroSelectOpen()) return;
+  // (the lobby or a run comes next, and a phone held upright is asked to turn from now on: ui/landscape.ts)
+  dropLandscapeAsk();
+  landscapeOnly();
   hideTooltip();
   lightHero(-1);
   $('#heroes').classList.add('hidden');
@@ -366,7 +370,8 @@ function choose(): void {
   const { id, profile } = hallHeroes()[hallFocus()];
   // (not yet warm: his bar says how far; chosen now, the lobby would draw him before his programs are linked)
   if (readiness(id) < 1) return;
-  closeHeroSelect({ id, profile });
+  // (on a phone held upright the village waits for it to turn sideways, the hall held behind the notice meanwhile)
+  whenLandscape(() => { if (heroSelectOpen()) closeHeroSelect({ id, profile }); });
 }
 
 /**

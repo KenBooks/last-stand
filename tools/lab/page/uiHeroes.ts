@@ -557,6 +557,8 @@ async function cardsSteady(lab: Lab, screen: HTMLElement, canary: boolean): Prom
 /** how far a drag carries the scene, in the heroes' spacing on the screen, and the frames it's moved over */
 const DRAG_HEROES = 1.6;
 const DRAG_FRAMES = 10;
+/** how far clear of a button a drag starts and ends (css px) */
+const DRAG_CLEAR = 12;
 /** how far the camera must have gone with the finger by the drag's middle, a share of the drag (it glides after) */
 const DRAG_FOLLOW = 0.3;
 /** how far the camera may move along the row in a frame and be at rest (heroes: its slow drift round him is half
@@ -600,8 +602,11 @@ async function dragged(lab: Lab, screen: HTMLElement): Promise<Found> {
   // (the room the panel leaves: beside it, up to it; over an upright screen's, the window's width)
   const room = panel.top < innerHeight * 0.4 ? panel.left : innerWidth;
   // (in the open scene: over an upright screen's panel, half way down the room above it, clear of the names)
-  const from = { x: room * 0.15, y: panel.top < innerHeight * 0.4 ? innerHeight * 0.5 : panel.top * 0.45 };
-  const across = Math.min(DRAG_HEROES * spacing, room * 0.7);
+  // (and clear of the previous hero's arrow, a button: on a phone held upright, 360 px wide, 15% across was on it)
+  const arrow = screen.querySelector('.hs-prev')!.getBoundingClientRect();
+  const fromX = Math.max(room * 0.15, arrow.right + DRAG_CLEAR);
+  const from = { x: fromX, y: panel.top < innerHeight * 0.4 ? innerHeight * 0.5 : panel.top * 0.45 };
+  const across = Math.min(DRAG_HEROES * spacing, room * 0.7, room - fromX - DRAG_CLEAR);
   const expected = Math.max(0, Math.min(ids.length - 1, Math.round(before - across / spacing)));
   await cameraAtRest(lab);
   const start = cameraAlongRow();

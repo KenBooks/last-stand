@@ -17,6 +17,7 @@ import { buildingBehind } from '../../../src/game/behind';
 import { realWait, type Lab, type PagePoint, type Pictured, type Report } from './lab';
 import { Player } from '../../../src/entities/player';
 import { ownColour, savedColour, saveColour } from '../../../src/net/heroColour';
+import { landscapeAsked, uprightPhone } from '../../../src/ui/landscape';
 
 export interface HeroPickOptions {
   /** plant the fault the measure must catch: the click after a choosing tap let through to the lobby */
@@ -51,6 +52,18 @@ interface Pick {
   waiting: string;
   screenOpen: boolean;
   lobbyShown: boolean;
+  /** made on a phone held upright: what the pick did before the phone was turned sideways */
+  upright: Upright | null;
+}
+
+/** A pick on a phone held upright, before the turn: the village must wait for it, the turn notice over the hall. */
+interface Upright {
+  /** the screen still open, the choice held for the turn (`ui/landscape.ts`) */
+  held: boolean;
+  /** the turn notice (`#rotate`) shown over the whole window */
+  noticeShown: boolean;
+  /** the hall before the pick and the turn notice after it, pictured */
+  pictured: Pictured[];
 }
 
 /** An element named as a selector reads: its tag, id and first class, after the nearest of its ancestors with an id
@@ -77,7 +90,9 @@ function clicksOutside(): { reached: () => string | null; stop: () => void } {
   let reached: string | null = null;
   const heard = (event: MouseEvent): void => {
     const target = event.target as Element;
-    if (!target.closest('#heroes')) reached = nameOf(target);
+    // (an upright pick's turn notice comes up over the screen as the finger lifts, its click landing on it: it has
+    // nothing to press, and the lobby under it is reached by none)
+    if (!target.closest('#heroes, #rotate')) reached = nameOf(target);
   };
   // (on the document as it captures, before the lobby's own handlers; a click the game kept from the page, on the
   // window as it captures, never gets here)
@@ -85,15 +100,46 @@ function clicksOutside(): { reached: () => string | null; stop: () => void } {
   return { reached: () => reached, stop: () => document.removeEventListener('click', heard, true) };
 }
 
-/** The hero in focus picked by `pointer`, and what came of it. */
-async function pick(lab: Lab, pointer: Pointer, loseColour = false): Promise<Pick> {
+/** Whether the turn notice covers the whole window. */
+function noticeCovers(): boolean {
+  const box = document.querySelector('#rotate')!.getBoundingClientRect();
+  return box.width >= innerWidth && box.height >= innerHeight;
+}
+
+/**
+ * A pick on a phone held upright, just made: the choice must be held behind the turn notice (pictured, the hall before
+ * it), and the phone is then turned sideways, the same screen on its side, for the pick to go on by itself. `canary`
+ * takes the notice off, as if the village showed upright, which must be found.
+ */
+async function turnedAfter(lab: Lab, hallPictured: Pictured, canary: boolean): Promise<Upright> {
+  // (no game frame stepped before the turn: the choice's own work is read as a pick's, in its event)
+  if (canary) document.body.classList.remove('turn-asked');
+  const held = heroSelectOpen() && landscapeAsked();
+  const noticeShown = noticeCovers();
+  const notes = [`the choice held ${held}, the turn notice over the window ${noticeShown}`];
+  const notice = await lab.screen('heropick-upright-notice', notes);
+  await lab.showOn({ width: innerHeight, height: innerWidth, ratio: devicePixelRatio });
+  return { held, noticeShown, pictured: [hallPictured, notice] };
+}
+
+/** The hall on a phone held upright, pictured before a pick (null on any other screen). */
+async function uprightHall(lab: Lab): Promise<Pictured | null> {
+  if (!uprightPhone()) return null;
+  return await lab.screen('heropick-upright-hall', ['the hall of heroes on a phone held upright']);
+}
+
+/** The hero in focus picked by `pointer`, and what came of it; `canary`: the upright pick's notice taken off. */
+async function pick(lab: Lab, pointer: Pointer, loseColour = false, canary = false): Promise<Pick> {
   if (!heroSelectOpen()) throw new Error('lab: heropick: the hero selection screen isn\'t open');
   const hero = hallHeroes()[hallFocus()].id;
+  const hallPictured = await uprightHall(lab);
   const at = heroInFocusAt();
   const clicks = clicksOutside();
   const before = Player.built;
   if (pointer === 'tap') await lab.tap(at);
   else await lab.click(at);
+  // (upright, the choice goes on as the phone turns: what it builds and the plants after it are read after the turn)
+  const upright = hallPictured ? await turnedAfter(lab, hallPictured, canary) : null;
   const built = Player.built - before;
   if (loseColour) G.player.setColour(null);
   const under = nameOf(document.elementFromPoint(at.x, at.y));
@@ -112,6 +158,7 @@ async function pick(lab: Lab, pointer: Pointer, loseColour = false): Promise<Pic
     waiting: isReadying() ? readyingLabel() : '',
     screenOpen: heroSelectOpen(),
     lobbyShown: !document.querySelector('#menu')!.classList.contains('hidden'),
+    upright,
   };
 }
 
@@ -126,6 +173,8 @@ function problemsOf(picked: Pick): string[] {
   if (picked.clicked) problems.push(`${said}: its click reached ${picked.clicked}`);
   if (picked.built) problems.push(`${said}: built ${picked.built} complete hero bodies inside the picking event`);
   if (picked.colour !== 'gold') problems.push(`${said}: lost the chosen colour on the cached hero (${picked.colour})`);
+  if (picked.upright && !picked.upright.held) problems.push(`${said} upright: the village shown before the phone turned`);
+  if (picked.upright && !picked.upright.noticeShown) problems.push(`${said} upright: no turn notice over the window`);
   return problems;
 }
 
@@ -134,8 +183,16 @@ function lineOf(picked: Pick): string {
   const at = `${Math.round(picked.at.x)},${Math.round(picked.at.y)}`;
   const where = picked.screenOpen ? 'the hero selection screen' : picked.mode === 'menu' ? 'the lobby' : picked.mode;
   const run = picked.runStarted ? 'a run started' : picked.waiting ? `"${picked.waiting}" waiting` : 'no run';
-  return `${picked.pointer} on the ${picked.hero} at ${at} (the lobby's ${picked.under} under it): in ${where}, `
+  const line = `${picked.pointer} on the ${picked.hero} at ${at} (the lobby's ${picked.under} under it): in ${where}, `
     + `${run}, its click reached ${picked.clicked ?? 'nothing outside the screen'}, ${picked.built} bodies built in the pick`;
+  return picked.upright ? `${line}; ${uprightLine(picked.upright)}` : line;
+}
+
+/** An upright pick's part of its line. */
+function uprightLine(upright: Upright): string {
+  const held = upright.held ? 'held for the turn' : 'not held';
+  const notice = upright.noticeShown ? 'the turn notice over the window' : 'no turn notice';
+  return `upright: ${held}, ${notice}, then turned sideways`;
 }
 
 /** Try both tab activation and Enter before an alternate hero's loading bar finishes. */
@@ -339,7 +396,7 @@ export async function heroPick(lab: Lab, options: HeroPickOptions): Promise<Repo
   const picks: Pick[] = [];
   try {
     if (canary) dropSpareHeroes();
-    picks.push(await pick(lab, 'tap', canary));
+    picks.push(await pick(lab, 'tap', canary, canary));
     // (the mouse's pick on the screen as a first visit opens it again: the tap saved the hero, as a pick does)
     if (!canary) {
       openHeroSelect(G.player.cls.id, true);
@@ -366,11 +423,21 @@ export async function heroPick(lab: Lab, options: HeroPickOptions): Promise<Repo
     await lab.step(1);
     lines.push('lobby keyboard: W received and Escape opened the pause menu immediately after selection');
   }
-  if (!canary) return { text: lines.join('\n'), problems: found };
+  const moments = picks.flatMap(picked => picked.upright?.pictured ?? []);
+  if (!canary) return { text: lines.join('\n'), problems: found, moments };
   const missed: string[] = [];
   if (!found.some(problem => problem.includes('lost the chosen colour'))) missed.push('heropick: the lost-colour canary was missed');
   if (!found.some(problem => problem.includes('complete hero bodies'))) missed.push('heropick: the missing-spare canary was missed');
-  if (!found.some(problem => problem.includes('its click reached'))) missed.push('heropick: the click-through canary was missed');
+  // (upright, the turn notice is under the finger as its click comes, never the lobby: the click-through canary has
+  // nothing to reach there, and the notice taken off is the upright pick's own)
+  const upright = picks[0].upright !== null;
+  if (!upright && !found.some(problem => problem.includes('its click reached'))) {
+    missed.push('heropick: the click-through canary was missed');
+  }
+  if (upright && !found.some(problem => problem.includes('no turn notice'))) {
+    missed.push('heropick: the upright canary (the turn notice taken off) was missed');
+  }
+  if (upright) lines.push('canary: the click-through canary not judged upright (the turn notice is under the finger)');
   lines.push(`canary: ${found.join('; ')}`);
-  return { text: lines.join('\n'), problems: missed };
+  return { text: lines.join('\n'), problems: missed, moments };
 }
