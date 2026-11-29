@@ -3,6 +3,7 @@
 // onto the kit lists these first and its own after them (`kit/sheet.ts`: a later rule wins).
 import { accent } from './diagFrame';
 import { FRAME, FRAME_DARK, INK, INK_DIM, PANEL, WELL, alpha } from './kit/theme';
+import { uiScales } from './scale';
 import type { Rule, Sheet } from './kit/sheet';
 
 /** A media query's answer now, its query made once (made afresh on each call, as every rule of every node asked it
@@ -54,6 +55,14 @@ export const CONTROLS: Sheet = [
   { at: '.btn .k', box: { minWidth: 20, padding: [0, 4], margin: [0, 6, 0, 0], border: 1 },
     look: { border: FRAME, radius: 2 }, text: () => ({ size: 12, color: accent() }) },
   { at: '.link', box: { padding: 4 }, text: { color: INK_DIM, size: 16, underline: true }, hover: { text: { color: INK } } },
+  // the game's source on GitHub (`_github.scss`): the mark beside its words on their baseline, the words alone
+  // underlined, quiet till the pointer's on it. Drawn without, the mark stood over the words and How to play's
+  // actions wrapped, its rules cut by the box's edge (`lab ui --states help`)
+  { at: '.gh-link', flex: true, box: { direction: 'row', alignItems: 'baseline', gap: 5 }, look: { opacity: 0.8 },
+    text: { underline: false }, hover: { look: { opacity: 1 } } },
+  { at: '.gh-link svg', picture: [14, 14], box: { alignSelf: 'center', shrink: 0 } },
+  { at: '.gh-link span', text: { underline: true } },
+  { at: '.gh-link', when: TOUCH, box: () => ({ minHeight: 36 / (uiScales.ui || 1) }) },
   // panels
   {
     at: '.panel',

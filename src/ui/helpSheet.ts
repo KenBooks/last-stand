@@ -23,6 +23,10 @@ const BESIDE_NEEDS = 46 * 11.5 + 84 + COLUMNS_GAP + 240;
  */
 const NARROW_HELP = (): boolean => Math.min(BOX_WIDTH, windowShare(0.94).w) - BOX_PADDING < BESIDE_NEEDS;
 const DONE = '#8fae7c';
+/** the actions' row narrow enough to put the link under the buttons (`@container (max-width: 860px)` on the row,
+ *  the box's width inside its padding), and the room its line takes there (13 px text, a touch's finger aside) */
+const NARROW_ACTIONS = (): boolean => Math.min(BOX_WIDTH, windowShare(0.94).w) - BOX_PADDING <= 860;
+const LINK_LINE = 22;
 
 export const HELP: Sheet = [
   ...CONTROLS_HELP,
@@ -45,6 +49,12 @@ export const HELP: Sheet = [
   { at: '.ht-station', flex: true, box: { direction: 'row', gap: 7, alignItems: 'baseline' }, text: { whole: true } },
   { at: '.ht-station b', text: () => ({ face: 'display', color: accent() }) },
   { at: '.ht-station i', text: { italic: false, color: DONE } },
-  // its buttons, Got it at the right
-  { at: '.help-actions', flex: true, box: { direction: 'row', justify: 'end', alignItems: 'center', gap: 12 } },
+  // its buttons, Got it at the right, the link to the game's source at the left (`_github.scss`); in a narrow box (an
+  // upright tablet's) the link on a line of its own under the buttons, which beside it wrapped their words: CSS moves
+  // it there by `order`, which the kit hasn't got, so it stands at the row's foot in the room left for it
+  { at: '.help-actions', flex: true, box: () => ({ direction: 'row', wrap: true, justify: 'end', alignItems: 'center',
+    gap: [12, 4], padding: NARROW_ACTIONS() ? [0, 0, LINK_LINE, 0] : 0 }) },
+  { at: '.help-actions .help-gh', box: () => (NARROW_ACTIONS()
+    ? { position: 'absolute', inset: ['auto', 'auto', 0, 0], padding: [0, 4] }
+    : { position: 'relative', inset: 'auto', margin: [0, 'auto', 0, 0], padding: [0, 4] }), text: { size: 13 } },
 ];

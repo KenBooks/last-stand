@@ -248,7 +248,8 @@ export async function tutorial(lab: Lab, options: TutorialOptions): Promise<Repo
   const lifeBefore = p.life;
   await use('notice');
   check(open('#help') && open('#help .help-tour'), 'the notice board shows no tutorial');
-  const board = element('#help .modal-box').getBoundingClientRect();
+  // (where it's drawn: the engine draws How to play, the page's copy out of sight, laid out elsewhere)
+  const board = boxOf(element('#help .modal-box'));
   check(board.top >= 0 && board.left >= 0 && board.right <= innerWidth && board.bottom <= innerHeight, 'the notice board\'s box reaches past the window');
   check(element('#help .ht-stations').children.length === TUTORIAL.length, 'the board lists other stations than the tutorial has');
   // (one way in: "remove one of the Start/Restart buttons, showing 2 at the same time is lame")

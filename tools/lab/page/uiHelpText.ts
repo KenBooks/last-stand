@@ -42,11 +42,13 @@ function dialogZoom(element: HTMLElement): number {
 }
 
 /** The box the rules must lie within: the dialog's padding box, inside its border, where shown (the UI kit draws
- *  no scroll bar: the page's copy's, out of sight, read 4.7 px past the edge at 1024x700). */
+ *  no scroll bar: the page's copy's, out of sight, read 4.7 px past the edge at 1024x700). Its border is scaled by
+ *  the page's zoom of the box (`dialogZoom`): by the drawn width over the page copy's, out of sight and 55 px wide
+ *  once main's How to play sized its box by `:has(.diagrams)`, a 2 px border read 44.7 px and the rules "8.8 px past
+ *  the edge" lay 33 px inside it, as main's do. */
 function innerBox(box: HTMLElement): { left: number; right: number } {
   const rect = boxOf(box);
-  const scale = rect.width / Math.max(1, box.offsetWidth);
-  const border = box.clientLeft * scale;
+  const border = box.clientLeft * dialogZoom(box);
   return { left: rect.left + border, right: rect.right - border };
 }
 
