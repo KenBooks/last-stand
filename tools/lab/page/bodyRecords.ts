@@ -32,6 +32,9 @@ export interface BodyCensus {
   /** why each look's material was described again (`MaterialsLooked.why`) */
   why: Map<string, number>;
   described: Map<string, number>;
+  /** the materials whose version moved over the counted frame (a field set to a new value), by kind and the mesh
+   *  drawing each, its parent's name with its own: the plain ones are described again for it every frame */
+  moved: Map<string, number>;
 }
 
 /** How many a count holds in all, then each name's, the most first. */
@@ -64,6 +67,36 @@ function bodyOf(object: Node, roots: Map<Node, string>): Node | null {
   return null;
 }
 
+/** A mesh named as a reader finds it: its parent's name and its own (or their types). */
+function meshName(mesh: Node): string {
+  const own = mesh.name || mesh.type;
+  const parent = mesh.parent && mesh.parent !== G.scene ? mesh.parent.name || mesh.parent.type : '';
+  return parent ? `${parent} > ${own}` : own;
+}
+
+/** Every shown mesh's materials and the version each stands at, with the mesh drawing it. */
+function materialVersions(): Map<Material, { version: number; mesh: Node }> {
+  const versions = new Map<Material, { version: number; mesh: Node }>();
+  G.scene.traverseVisible((object) => {
+    if (!(object instanceof Mesh)) return;
+    for (const material of materialsOf(object)) {
+      if (!versions.has(material)) versions.set(material, { version: material.version, mesh: object });
+    }
+  });
+  return versions;
+}
+
+/** The materials of `before` whose version has moved since, counted by their type and the mesh drawing each. */
+function versionsMoved(before: Map<Material, { version: number; mesh: Node }>): Map<string, number> {
+  const moved = new Map<string, number>();
+  for (const [material, { version, mesh }] of before) {
+    if (material.version === version) continue;
+    const name = `${material.type} on ${meshName(mesh)}`;
+    moved.set(name, (moved.get(name) ?? 0) + 1);
+  }
+  return moved;
+}
+
 /** The materials a mesh draws with. */
 function materialsOf(mesh: Mesh): Material[] {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -90,10 +123,12 @@ export async function bodyCensus(lab: Lab): Promise<BodyCensus> {
   const drawing = lab.drawing;
   lab.drawing = true;
   const counts = countsSwitched(bridge);
+  let versionsBefore = new Map<Material, { version: number; mesh: Node }>();
   counts(true);
   try {
     await lab.step(1);
     bridge.watched = watched;
+    versionsBefore = materialVersions();
     await lab.step(1);
   } finally {
     bridge.watched = null;
@@ -135,6 +170,7 @@ export async function bodyCensus(lab: Lab): Promise<BodyCensus> {
   return {
     kinds, rest, records: stats.records, draws: stats.draws, objects: stats.objects,
     looked: new Map(looked), described: new Map(described), kitMoved: new Map(kitMoved), why: new Map(why),
+    moved: versionsMoved(versionsBefore),
   };
 }
 
@@ -147,6 +183,7 @@ export function censusLines(census: BodyCensus): string[] {
     `  described again: ${countWords(census.described)}`,
     ...(census.why.size ? [`  why: ${countWords(census.why)}`] : []),
     ...(census.kitMoved.size ? [`  the kit's, by what moved first: ${countWords(census.kitMoved)}`] : []),
+    ...(census.moved.size ? [`  materials whose version moved, by mesh: ${countWords(census.moved)}`] : []),
   ];
   const sorted = [...census.kinds].sort((a, b) => b[1].meshes - a[1].meshes);
   for (const [name, count] of sorted) {
