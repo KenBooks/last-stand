@@ -419,8 +419,8 @@ export async function coopShown(state: 'coop' | 'coopRename' | 'coopTouch', cana
   const tick = state === 'coop' ? await serverTickStill((selector) => onItsPage(selector), canary) : null;
   const lines = [...found.lines, ...(own?.lines ?? []), ...(picked?.lines ?? []), ...(typing?.lines ?? []),
     ...(tick?.lines ?? [])];
-  const problems = [...found.problems, ...(own?.problems ?? []), ...(picked?.problems ?? []), ...(typing?.problems ?? []),
-    ...(tick?.problems ?? [])];
+  const problems = [...found.problems, ...(own?.problems ?? []), ...(picked?.problems ?? []),
+    ...(typing?.problems ?? []), ...(tick?.problems ?? [])];
   if (!canary) return { lines, problems };
   const host = (await onItsPage('#btn-coop-host'))!;
   // (its transitions off: a button's eases its transform, and the move wasn't there yet when measured)
