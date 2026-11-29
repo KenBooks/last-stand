@@ -1260,9 +1260,13 @@ function update(dt: number): void {
     completeStep('turn');
   }
   if (input.look.x || input.look.y) lookBy(input.look.x, input.look.y);
+  // (the aim's ray and the camera's input, and co-op's play-out, are stages of their own: counted in the village's, a
+  // run's report read the village at up to 1.6 ms a frame where nothing of it runs)
+  perfLap('input');
 
   // co-op: the partners' reports (and on a guest the host's fight) played out to the moment shown
   playSession(dt);
+  perfLap('session');
   // (the village: what the hero is near and walks to, and whether he may cast there)
   updateVillage(dt);
   updateRooms();

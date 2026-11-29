@@ -199,7 +199,11 @@ function aim(fire: Fire, shot: Shot): () => void {
   camera.updateMatrixWorld();
   // (the props stand whole: their dissolve round the hero is the game views')
   updateSeeThrough(centre.x, centre.y, centre.z, 0, 0);
+  // (the fire alone, no HUD over it: the engine draws the labels and the panels on its own canvas, and read with
+  // them the skill bar and the wave's badge, mirrored, read as the fire turning with the camera, 0.55 alike)
+  worldAlone(true);
   return () => {
+    worldAlone(false);
     camera.position.copy(kept.position);
     camera.quaternion.copy(kept.quaternion);
     camera.fov = kept.fov;
@@ -207,6 +211,13 @@ function aim(fire: Fire, shot: Shot): () => void {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   };
+}
+
+/** The world drawn alone, the labels and the UI's panels left out of the frame, or both drawn again (`showPanels`
+ *  is the renderer's where the tree has it: an A/B's older side has the labels' switch alone). */
+function worldAlone(alone: boolean): void {
+  renderer.showOverlays(!alone);
+  (renderer as { showPanels?: (on: boolean) => void }).showPanels?.(!alone);
 }
 
 /** `fire`'s own light and the glow particles shown or hidden. */
@@ -290,10 +301,14 @@ function logsIn(group: Node, fire: Fire): Mesh[] {
 async function readFromAbove(lab: Lab, fire: Fire, flames: Mesh, logs: Mesh[], canary: boolean):
   Promise<LogsReading> {
   const restore = aim(fire, overLogsShot(fire));
+  // (the eye's adaptation held, as round the flames: with the flames hidden the frame is darker, and the grade let
+  // brighten it made the logs differ from the flames' frame by itself)
+  renderer.holdAdaptation(true);
   try {
     const logsDrawn = () => coverOf(lab, logs, closeArea());
     return await readOverLogs({ draw: () => drawnReady(lab, closeArea()), logsDrawn, flames, canary });
   } finally {
+    renderer.holdAdaptation(false);
     restore();
   }
 }

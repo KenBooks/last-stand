@@ -1065,6 +1065,12 @@ export const overCanvasLeftOut = (): boolean => true;
 let overlaysShown = true;
 /** The world's overlays (labels, names, bars, damage numbers) drawn over the frame, or left out (photo mode). */
 export function showOverlays(on: boolean): void { overlaysShown = on; }
+/** whether the UI's panels the engine draws over the frame are drawn (photo mode and a measure of the world alone
+ *  leave them out: `showPanels`) */
+let panelsShown = true;
+/** The UI's panels drawn over the frame by the engine, or left out (a lab measure of the world alone: the HUD on
+ *  the engine's canvas fell into `lab fire`'s close-ups, and its skill bar mirrored read as the fire turning). */
+export function showPanels(on: boolean): void { panelsShown = on; }
 /**
  * What takes the next frame as it's drawn (photo mode's picture, ui/photo.ts): called once with the canvas in the
  * frame's own task, right after the post chain drew it and before anything is drawn over it, so the canvas still holds
@@ -1202,7 +1208,7 @@ export function render(): void {
   if (frameApart.take) drawApart(pixels.width, pixels.height, graded);
   if (sceneApart.take) drawSceneApart(pixels.width, pixels.height, graded);
   overFrame.labels(overlaysShown);
-  overFrame.panels(!document.body.classList.contains('photo'));
+  overFrame.panels(panelsShown && !document.body.classList.contains('photo'));
   // (the labels and panels' texts painted this frame, sent to the atlas in a copy a run)
   sendPainted();
   drawRust(G.scene, G.camera, G.time, pixels.width, pixels.height, gl, graded);
