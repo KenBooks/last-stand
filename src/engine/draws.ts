@@ -48,6 +48,8 @@ interface Entry {
   /** how many are see-through drawn solid, and how many cast from fewer triangles */
   solid: number;
   casters: number;
+  /** its records of his arms through his eyes */
+  arms: number;
   /** written into each frame's records, not kept */
   eachFrame: boolean;
   /** the materials and geometry it's listed under, as last written */
@@ -90,6 +92,8 @@ export class Draws {
   /** the kept records' totals of see-through drawn solid and of casting from fewer triangles */
   solid = 0;
   casters = 0;
+  /** the kept records of his arms drawn through his eyes, by their own view */
+  arms = 0;
   /** whether the records being made are kept on their node, and so counted in the totals (`write`) */
   private counting = false;
   /** whether the records being made are written whatever the mesh's layers (`recordNow`) */
@@ -110,7 +114,7 @@ export class Draws {
   /** `mesh` drawn from the next frame. */
   add(mesh: Mesh): void {
     const entry: Entry = {
-      mesh, drawn: [], skin: NONE, under: [], solid: 0, casters: 0, eachFrame: false, materials: [], geometry: null,
+      mesh, drawn: [], skin: NONE, under: [], solid: 0, casters: 0, arms: 0, eachFrame: false, materials: [], geometry: null,
       ownOn: NONE,
     };
     this.entries.set(mesh, entry);
@@ -274,12 +278,13 @@ export class Draws {
     this.dropRecords(entry);
     entry.under = under.slice();
     this.scratchCount = 0;
-    const solid = this.solid, casters = this.casters;
+    const solid = this.solid, casters = this.casters, arms = this.arms;
     this.counting = true;
     this.recordInto(mesh, false);
     this.counting = false;
     entry.solid = this.solid - solid;
     entry.casters = this.casters - casters;
+    entry.arms = this.arms - arms;
     this.keepOnNode(entry);
   }
 
@@ -352,7 +357,8 @@ export class Draws {
     entry.under = [];
     this.solid -= entry.solid;
     this.casters -= entry.casters;
-    entry.solid = entry.casters = 0;
+    this.arms -= entry.arms;
+    entry.solid = entry.casters = entry.arms = 0;
   }
 
   /** `entry` listed under the materials and geometry it draws by now, and off those it drew by. */
@@ -527,7 +533,10 @@ export class Draws {
       | (TUNE.lowRes && (mesh.userData.lowRes || mesh.userData.fireFlames) ? LOW_RES : 0);
     if (flags & SOLID && this.counting) this.solid++;
     // (his arms through his eyes: by their own view, never culled by the world's, casting nothing)
-    if (role === 'arms' && cast !== 'only') flags = ARMS | NEVER_CULLED;
+    if (role === 'arms' && cast !== 'only') {
+      flags = ARMS | NEVER_CULLED;
+      if (this.counting) this.arms++;
+    }
     r[at + 6] = flags;
     r[at + RAW_INSTANCES] = raw;
     // (kept on a node, the engine writes its node's in their place)

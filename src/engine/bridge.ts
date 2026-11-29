@@ -220,6 +220,7 @@ export class Bridge {
     this.draws.frame((node) => this.stage.seen(node));
     stats.solid = this.draws.solid;
     stats.casters = this.draws.casters;
+    stats.arms = this.draws.arms;
     // (what the page outlines, its records again beside the frame's for the outline's mask alone)
     if (!core.tape) writeOutlined(core, (mesh) => this.draws.recordNow(mesh, true));
     if (this.watched) this.watch(this.watched);
