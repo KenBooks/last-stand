@@ -143,6 +143,30 @@ export async function starfallStrikes(
  *  edges; and the hero, off the dais and clear of props, facing it */
 const STEP_SPOT = new THREE.Vector3((GROUND_EDGES[0] + GROUND_EDGES[1]) / 2, 0, 0.5);
 const STEP_HERO: Fixture = { at: [GROUND_EDGES[1] + 3.5, 0.5], facing: -Math.PI / 2 };
+/** the skills whose mark is laid across his aim, not round it: Hedgeward's wall, a ring at each end of its foot */
+const ACROSS_HIS_AIM = new Set(['hedgeward']);
+/** how far before such a skill's spot the hero stands (m): within Hedgeward's reach (3 m), past its nearest (1.6) */
+const ALONG_AHEAD = 2.4;
+
+/** Where the round across the step is held, and where the hero stands for it. */
+interface StepStand {
+  spot: THREE.Vector3;
+  hero: Fixture;
+}
+
+/**
+ * The round's stand for `skill`. Aimed straight at the step as the others are, from 3.5 m off it, Hedgeward's wall lay
+ * along the step (it stands across his aim) and short of it (its reach is 3 m): both rings on the floor below, the
+ * round failing on main since the wall came. Its hero stands beside the spot along the step and faces along it, so the
+ * wall crosses the step, its middle half its width off the dais's top edge: one ring on that edge, where the canary's
+ * slope shows, the other on the floor below.
+ */
+function stepStandFor(skill: HeldSkill): StepStand {
+  if (!ACROSS_HIS_AIM.has(skill.impl)) return { spot: STEP_SPOT, hero: STEP_HERO };
+  const width = G.player.skillAt(skill.key)?.def.wall?.width ?? 0;
+  const spot = new THREE.Vector3(GROUND_EDGES[0] + width / 2, 0, STEP_SPOT.z);
+  return { spot, hero: { at: [spot.x, spot.z - ALONG_AHEAD], facing: 0 } };
+}
 /** the frames after the release the marks are read again (Quarry Mark's ring round the foe it marked) */
 const AFTER_FRAMES = 20;
 /** how far a mark's point may lie under the floor under it, and stand over the highest floor near it (m: a mark is
@@ -268,11 +292,12 @@ function layPointByPoint(lift: number): () => void {
 export async function acrossTheStep(
   lab: Lab, fixture: Fixture, skill: HeldSkill, pictures: boolean, canary: boolean,
 ): Promise<Shown> {
-  await lab.setup({ ...fixture, ...STEP_HERO, view: 'top' });
+  const stand = stepStandFor(skill);
+  await lab.setup({ ...fixture, ...stand.hero, view: 'top' });
   const hero = G.player;
   hero.cooldowns.clear();
   hero.energy = hero.stats.maxEnergy;
-  const dummy = lab.spawnFoe('dummy', STEP_SPOT.clone());
+  const dummy = lab.spawnFoe('dummy', stand.spot.clone());
   await lab.until(() => !dummy.spawning, RISE_FRAMES, 'the dummy never rose');
   const aim = dummy.pos.clone();
   await lab.step(HOLD_FRAMES, () => holdingKey(skill.key, aim));
