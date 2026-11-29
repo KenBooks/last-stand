@@ -8,6 +8,7 @@ import { faceOf } from './hotbarPanel';
 import { FACE, artLoaded, faceKey, paintFace } from './slotFace';
 import { FRAME, HIGHLIGHT, INK_DIM, alpha } from './kit/theme';
 import type { Painted, Sheet } from './kit/sheet';
+import { easeOut } from './kit/motion';
 
 /** what's done as a slot's art loads: nothing, its next frame's follow paints it */
 const NOTHING = (): void => undefined;
@@ -40,7 +41,8 @@ export const LOADOUT: Sheet = [
   },
   { at: '.lo-book', flex: true, box: { display: 'none', direction: 'column', alignItems: 'center', gap: 6,
     maxWidth: '100%' } },
-  { at: '#loadout.open .lo-book', box: { display: 'flex' } },
+  { at: '#loadout.open .lo-book', box: { display: 'flex' },
+    enters: { time: 0.18, opacity: 0, shift: [0, 10], curve: easeOut } },
   { at: '#loadout .lo-head', flex: true,
     box: { direction: 'column', alignItems: 'center', gap: 2, maxWidth: 440 }, text: { align: 'center' } },
   { at: '#loadout .lo-top', flex: true,

@@ -6,11 +6,12 @@
 // lab's presses are as they were. A press on a drawn button clicks the page's (`kit/press.ts`).
 // Its unfolding out of the wave's badge and its fold back are CSS's keyframes stepped each frame (`dc-open`,
 // `dc-close`: the box clipped to the badge's circle, widened to a strip, opened down); its details fold away as
-// they did (`compact`). Not drawn: the unfolding's flare and the light sweeping across it, and Continue's spinning
-// key while it's on its way to the host (a dot that pulses in its place).
+// they did (`compact`), its frame flares as it opens and a band of light sweeps across it (`dc-flare`, `dc-sweep`:
+// the ring lit to the accent and a slanted band painted once and moved), and Continue's key cap turns a spinner
+// while it's on its way to the host (`dc-spin`).
 import { Panel, onFrame } from './kit/panel';
 import { pressable, standIn, type PressState } from './kit/press';
-import { along, bezier, ease, keyframed, now, reducedMotion } from './kit/motion';
+import { along, bezier, ease, easeInOut, easeOut, keyframed, now, reducedMotion, spinTurn } from './kit/motion';
 import { uiScales } from './scale';
 import type { PanelLook } from '../engine/ui';
 import type { TextStyle } from './overlay/paint';
@@ -36,6 +37,12 @@ const openCurve = bezier(0.5, 0, 0.2, 1);
 const closeCurve = bezier(0.6, 0, 0.4, 1);
 /** each part's fade in as it unfolds (s: `dc-in`, after each one's wait) */
 const PART_IN = 0.45;
+/** the frame's flare as it opens (s: `dc-flare`, its wait and time, its brightest a share of the way) and the band
+ *  of light swept across it (`dc-sweep`: its wait and time, its width a share of the box's, its light) */
+const FLARE = { wait: 0.75, time: 1.1, peak: 0.35 };
+const SWEEP = { wait: 0.7, time: 1, width: 0.48, light: 'rgba(240,190,90,.22)' };
+/** Continue's spinner while it's sent (px: `.cont.sending .k::after`; a turn's time, and under reduced motion) */
+const SPINNER = { side: 13, width: 2, turn: 0.9, still: 3 };
 
 /** A text style of the page's: its face, size, weight, colour, spacing, line height. */
 function text(face: TextStyle['face'], size: number, color: string, more: Partial<TextStyle> = {}): TextStyle {
@@ -50,6 +57,9 @@ interface Button {
   ring: Panel;
   key: Panel;
   keyText: Panel;
+  /** the spinner over the cap while it's sent, the cap's box kept */
+  spin: Panel;
+  spinArt: Panel;
   label: Panel;
   stake: Panel;
   primary: boolean;
@@ -61,6 +71,8 @@ interface Choice {
   clip: Panel;
   box: Panel;
   ring: Panel;
+  /** the band of light swept across it as it opens */
+  sweep: Panel;
   details: Panel;
   inner: Panel;
   /** the title's line (as wide as the row on a short screen) and its words in it */
@@ -90,10 +102,12 @@ function button(parent: Panel, primary: boolean): Button {
     { border: FRAME, radius: 2 });
   // (its letter centred in it: a cap is at least 20 px wide, and a panel's words are drawn across its box)
   const keyText = new Panel(key, {});
+  const spin = new Panel(key, { position: 'absolute', inset: 0, justify: 'center', alignItems: 'center' });
+  const spinArt = new Panel(spin, {});
   const labels = new Panel(root, { direction: 'column', alignItems: 'center' });
   const label = new Panel(labels, {});
   const stake = new Panel(labels, {});
-  return { root, ring, key, keyText, label, stake, primary, state: 'none' };
+  return { root, ring, key, keyText, spin, spinArt, label, stake, primary, state: 'none' };
 }
 
 /** A button's look as it shows the pointer, pressable or not: CSS's `filter: brightness()` on its fills. */
@@ -123,6 +137,7 @@ function make(): Choice {
   const box = new Panel(clip, { direction: 'column', alignItems: 'center', shrink: 0, border: 2 },
     { fill: ['rgba(20,17,16,.96)', 'rgba(8,7,8,.96)'], border: FRAME_DARK });
   const ring = new Panel(box, { position: 'absolute', inset: 0, border: 1 }, { border: FRAME });
+  const sweep = new Panel(box, { position: 'absolute', inset: [0, 'auto', 0, 0] }, { opacity: 0 });
   const details = new Panel(box, { direction: 'column', alignItems: 'center', overflow: 'hidden', alignSelf: 'stretch' });
   // (as wide as the box, as the page's block is: the bag's chips wrap at its width)
   const inner = new Panel(details, { direction: 'column', alignItems: 'center', shrink: 0, alignSelf: 'stretch' });
@@ -139,7 +154,8 @@ function make(): Choice {
   const buttons = new Panel(box, { gap: 12, justify: 'center' });
   const bank = button(buttons, false);
   const cont = button(buttons, true);
-  const made: Choice = { wrap, clip, box, ring, details, inner, title, titleText, bag, chips: [], party, partyText,
+  const made: Choice = { wrap, clip, box, ring, sweep, details, inner, title, titleText, bag, chips: [], party,
+    partyText,
     risk, riskParts, buttons,
     bank, cont };
   const page = document.getElementById('decision');
@@ -215,8 +231,14 @@ function followButton(b: Button, mirror: HTMLButtonElement | null, f: Fit, stake
   const sending = mirror.classList.contains('sending');
   b.key.show(!f.touch || sending);
   const keyStyle = text('display', 12, ACCENT, { weight: 700, spacing: 1 });
-  b.keyText.say(sending ? '•' : (mirror.querySelector('.k')?.textContent ?? ''), keyStyle);
-  b.key.look({ opacity: sending ? 0.5 + 0.5 * Math.abs(Math.sin(now() * Math.PI / 0.9)) : 1 });
+  // (sent, the cap keeps its letter's box, unseen, and the spinner turns over it)
+  const letter = mirror.querySelector('.k')?.textContent ?? '';
+  b.keyText.say(letter, sending ? { ...keyStyle, color: 'rgba(0,0,0,0)' } : keyStyle);
+  b.spin.show(sending);
+  if (sending) {
+    const turn = spinTurn(SPINNER.turn, SPINNER.still);
+    b.spinArt.picture(`decision spinner ${turn.toFixed(2)}`, SPINNER.side, SPINNER.side, (c) => spinner(c, turn));
+  }
   const label = mirror.querySelector('.bank-label, .cont-label')?.textContent ?? '';
   const color = b.primary ? '#ffe7b0' : INK;
   b.label.say(label, text('display', 15, color, { weight: 700, spacing: 1, line: staked ? 1.1 : undefined }));
@@ -226,6 +248,67 @@ function followButton(b: Button, mirror: HTMLButtonElement | null, f: Fit, stake
   const tall = f.touch ? 32 / uiScales.hud : 0;
   b.root.style({ padding: [staked ? 6 : 10, 18], minHeight: tall || 'auto' });
   b.root.look(buttonLook(b, mirror.disabled));
+}
+
+/** Continue's spinner, its bright half `turn` round (a ring of white, its top and right sides lit). */
+function spinner(c: CanvasRenderingContext2D, turn: number): void {
+  const middle = SPINNER.side / 2;
+  const r = middle - SPINNER.width / 2;
+  c.lineWidth = SPINNER.width;
+  c.strokeStyle = 'rgba(255,255,255,.12)';
+  c.beginPath();
+  c.arc(middle, middle, r, 0, Math.PI * 2);
+  c.stroke();
+  c.strokeStyle = '#fff';
+  c.beginPath();
+  c.arc(middle, middle, r, turn - Math.PI * 0.75, turn + Math.PI * 0.25);
+  c.stroke();
+}
+
+/** The band of light swept across the box (`dc-sweep`'s gradient at 105°: clear, the light, clear), `w` by `h`. */
+function sweepBand(c: CanvasRenderingContext2D, w: number, h: number): void {
+  // (slanted 15° off upright: its middle line runs from (w/2 + lean, 0) to (w/2 - lean, h))
+  const lean = Math.tan((15 * Math.PI) / 180) * h / 2;
+  const band = c.createLinearGradient(lean, 0, w - lean, 0);
+  band.addColorStop(0, 'rgba(240,190,90,0)');
+  band.addColorStop(0.5, SWEEP.light);
+  band.addColorStop(1, 'rgba(240,190,90,0)');
+  c.fillStyle = band;
+  c.beginPath();
+  c.moveTo(lean * 2, 0);
+  c.lineTo(w, 0);
+  c.lineTo(w - lean * 2, h);
+  c.lineTo(0, h);
+  c.closePath();
+  c.fill();
+}
+
+/** The frame's flare and the band swept across it, as the box unfolds (none once it's opened, or folding back). */
+function flare(c: Choice, full: { w: number; h: number }): void {
+  const opening = motion.phase === 'opening' && !reducedMotion();
+  const lit = opening ? along(motion.at + FLARE.wait, FLARE.time) : 1;
+  const glow = lit > 0 && lit < 1 ? keyframed([[0, 0], [FLARE.peak, 1], [1, 0]], lit, easeOut) : 0;
+  c.ring.look({ border: glow ? mix(FRAME, ACCENT, glow) : FRAME });
+  const swept = opening ? along(motion.at + SWEEP.wait, SWEEP.time) : 1;
+  if (swept <= 0 || swept >= 1) {
+    c.sweep.look({ opacity: 0 });
+    return;
+  }
+  // (its middle from half the box's width left of it to half past its right, as the gradient's 300% wide picture
+  // runs from its right to its left)
+  const w = Math.round(full.w * SWEEP.width);
+  const h = Math.round(full.h);
+  const middle = -full.w / 2 + 2 * full.w * easeInOut(swept);
+  c.sweep.style({ inset: [0, 'auto', 0, middle - w / 2], width: w });
+  c.sweep.picture(`decision sweep ${w}x${h}`, w, h, (context) => sweepBand(context, w, h));
+  c.sweep.look({ opacity: 1 });
+}
+
+/** `a` toward `b` by `k` (two `#rrggbb` colours). */
+function mix(a: string, b: string, k: number): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(1 + at * 2, 3 + at * 2), 16);
+  const parts = [0, 1, 2].map((at) => Math.round(channel(a, at) + (channel(b, at) - channel(a, at)) * k));
+  return `rgb(${parts.join(',')})`;
 }
 
 /** The touch rules' place and width for the choice, clear of the bars either side (`_touch.scss`). */
@@ -339,6 +422,7 @@ function animate(c: Choice): void {
   c.details.look({ opacity: 1 - Math.min(1, shut * FOLD / 0.3) });
   const full = boxRect ? { w: boxRect.w / hud, h: boxRect.h / hud } : { w: WIDTH, h: 200 };
   const clip = clipNow(full);
+  flare(c, full);
   c.clip.style({ width: Math.min(clip.w, full.w), height: Math.min(clip.h, full.h) });
   c.clip.look({ radius: clip.r, opacity: clip.opacity, hits: true });
   const closing = motion.phase === 'closing';

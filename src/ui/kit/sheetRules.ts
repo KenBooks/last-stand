@@ -91,9 +91,21 @@ export interface Rule {
   shift?: [number, number];
   /** its opacity running from `from` to `to` and back, each way `period` s (an `infinite alternate` animation) */
   pulse?: { period: number; from: number; to: number };
+  /** played once as it takes this rule or shows again (CSS's `animation: name time curve` whose keyframes' `from`
+   *  sets them): from `opacity` times its own and moved by `shift` (px) to as it stands, over `time` s */
+  enters?: Enters;
   /** drawn over everything else of its screen (a `z-index` over its later siblings: the stash filter's panel over
    *  the stash), placed against its parent's box as an absolute box is */
   lift?: boolean;
+}
+
+/** An animation played as an element comes in (`Rule.enters`): where it starts, how long it takes, by what curve
+ *  (`motion.ts`: CSS's `ease` where none is given). */
+export interface Enters {
+  time: number;
+  opacity?: number;
+  shift?: [number, number];
+  curve?: (t: number) => number;
 }
 
 /** A screen's style sheet: its rules in the cascade's order. */
@@ -192,5 +204,6 @@ export interface Gathered {
   ease: number;
   shift: [number, number];
   pulse?: Rule['pulse'];
+  enters?: Enters;
   lift: boolean;
 }

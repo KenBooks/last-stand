@@ -171,6 +171,16 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 - **A picture of the page's SVG loads on the browser's time** (`svgArt`): the trees follow again as it loads, and
   the lab waits for any still loading before picturing the screen (`picturesLoaded`, `lab.screen`): a tree at rest
   never drew the hero's name or the arrows.
+- **An element's coming in is its rule's `enters`** (CSS's `animation: name time curve` whose `from` sets an
+  opacity or a `translate`: the modals' `pop`, the save slots' `sv-in`, the hero's card's `hs-in`, the loadout's
+  book): played as the element takes the rule or shows again, on CSS's curves, the tree following on while it plays
+  (`comingIn` in `sheet.ts`). **A spinner turns in painted steps** (`spinTurn` in `motion.ts`, 12 a turn, its key the
+  step: the guide's pictures waiting, a folk face's, Continue's key while it's sent), still or slower under reduced
+  motion as each stylesheet had it. **The lab runs with reduced motion, so no other check sees an animation**:
+  `lab ui --states kitMotion` lets the motion back on and holds the choice's flare and sweep and the save slots' fade
+  to the engine's frame against the same moments stilled (its canary stills the moving side too). A fade is read
+  pixel by pixel against its own rest: read as a mean light, a dark screen fading in over a scene as dark (the
+  lobby after the hall of heroes) read 1.5 levels.
 - **Marks can be the rule's to work out** (`marks: (element) => [...]`: a cold hero's bar, filled to his share) and a
   bar a height (a tab's line along its top, the panel's corner brackets in the hero's colour); a painted picture can
   be painted small and stretched (`Painted.size`: the hero selection's shade over the whole screen, 1/8 its size).

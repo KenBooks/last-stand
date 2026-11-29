@@ -4,8 +4,7 @@
 // look, his gear and his attributes (the lobby's rules for those: `stashSheet.ts`, `lobbySheet.ts`'s `STATS`). The
 // screen is `heroSelect.ts`'s markup, written and bound there as before; its backdrop takes the pointer's events as
 // the page's did (`kit/forward.ts`: the drag along the row, a hero lit and tapped), and the choice on the hero stays
-// on the page, moved by its transform every frame. Sizes are px of the lobby's scale. Not drawn: the card's fade in,
-// the arrows' glow and hover colour, the slot's dotted underline, the own hair's dashed ring.
+// on the page, moved by its transform every frame. Sizes are px of the lobby's scale. Not drawn: the arrows' glow and hover colour, the slot's dotted underline, the own hair's dashed ring.
 import { CONTROLS, SHORT, TOUCH, mediaQuery } from './controlsSheet';
 import { accent } from './diagFrame';
 import { brackets, headLine, heroColour, KEY_DARK, pip, rhombus, shade } from './heroesPaint';
@@ -21,6 +20,7 @@ import { wrapText, wrappedHeight } from './kit/wrap';
 import { columnOf, termsWidth, widthOf } from './savesGrid';
 import { uiScales } from './scale';
 import type { PanelStyle } from '../engine/ui';
+import { easeOut } from './kit/motion';
 
 /** the screen's layer: over the lobby, under the save slots it opens and the modals (`#heroes`' `z-index: 30`) */
 const SCREEN_LAYER = 30;
@@ -210,7 +210,8 @@ const CARD: Sheet = [
   { at: '.hs-cards', box: () => ({ gap: SHORT() ? 8 : UPRIGHT() ? 10 : 12 }) },
   { at: '.hs-card', box: { display: 'none' } },
   { at: '.hs-card.active', flex: true, box: () => ({ display: 'flex', direction: UPRIGHT() ? 'row' : 'column',
-    wrap: UPRIGHT(), gap: UPRIGHT() ? [22, 10] : SHORT() ? 8 : 12, grow: 1, shrink: 0, alignContent: 'start' }) },
+    wrap: UPRIGHT(), gap: UPRIGHT() ? [22, 10] : SHORT() ? 8 : 12, grow: 1, shrink: 0, alignContent: 'start' }),
+    enters: { time: 0.45, opacity: 0, curve: easeOut } },
   { at: '.hs-name', flex: true, box: (_element, round) => {
     const w = UPRIGHT() ? Math.min(widthOf(round), 420) : widthOf(round);
     return { position: 'relative', width: w, height: (w * 110) / 600, shrink: 0, alignSelf: 'center',

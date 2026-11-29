@@ -2,8 +2,8 @@
 // cascade's order, the ornamented frame's brackets, and what moves (a transition's ease of the opacity and the
 // shift, a looping pulse), stepped by the kit's clock (`motion.ts`: still under reduced motion, as CSS's are kept).
 import { Panel } from './panel';
-import { easeInOut, now as clock, reducedMotion } from './motion';
-import { litLook, now, type Gathered, type Rule, type SheetText } from './sheetRules';
+import { along, ease as cssEase, easeInOut, now as clock, reducedMotion } from './motion';
+import { litLook, now, type Enters, type Gathered, type Rule, type SheetText } from './sheetRules';
 import type { PressState } from './press';
 import type { PanelStyle } from '../../engine/ui';
 import type { TextStyle } from '../overlay/paint';
@@ -38,6 +38,7 @@ export function gather(rules: Rule[], element: Element, round: Panel | null, sta
     if (rule.ease !== undefined) out.ease = rule.ease;
     if (rule.shift) out.shift = rule.shift;
     if (rule.pulse) out.pulse = rule.pulse;
+    if (rule.enters) out.enters = rule.enters;
     if (rule.lift) out.lift = true;
     if (rule.hover && state !== 'none') {
       if (rule.hover.look) out.look = { ...out.look, ...rule.hover.look };
@@ -80,6 +81,17 @@ export function step(moving: Moving, opacity: number, shift: [number, number], e
     shown *= pulse.from;
   }
   return { opacity: shown, shift: moving.shift };
+}
+
+/** How far into its coming in an element begun at `at` stands (`enters`): its opacity's share and its shift now,
+ *  or none once it's done (at once under reduced motion, as each stylesheet's rule stills it). */
+export function entering(enters: Enters, at: number): { opacity: number; shift: [number, number] } | null {
+  const done = reducedMotion() ? 1 : along(at, enters.time);
+  if (done >= 1) return null;
+  const left = 1 - (enters.curve ?? cssEase)(done);
+  const from = enters.opacity ?? 1;
+  const [across, down] = enters.shift ?? [0, 0];
+  return { opacity: 1 - (1 - from) * left, shift: [across * left, down * left] };
 }
 
 /** the ornamented frame's inner line (`inset: 6px`, 1 px of the frame at .22) and its brackets (26 by 2 px, accent) */

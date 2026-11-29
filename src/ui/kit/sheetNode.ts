@@ -12,7 +12,7 @@ import type { KeptText } from './keptText';
 import type { NodeFlow } from './sheetFlow';
 import { accent } from '../diagFrame';
 import { uiScales } from '../scale';
-import { BODY, type Gathered, type Rule } from './sheetRules';
+import { BODY, type Enters, type Gathered, type Rule } from './sheetRules';
 import { makeBrackets, type Moving } from './sheetParts';
 
 /** A panel standing for one element of the page's. */
@@ -52,6 +52,9 @@ export interface Node {
   kept: KeptText | null;
   /** its opacity and shift in their transition */
   moving: Moving | null;
+  /** the coming in it plays (`Rule.enters`) and when it began (the kit's clock, s) */
+  entered?: Enters | null;
+  enteredAt?: number;
   /** the layout's and the look's fields it was last given, so a field no rule gives now is taken back */
   given: { box: string[]; look: string[] };
   /** the rules that matched it, for the key they matched by */

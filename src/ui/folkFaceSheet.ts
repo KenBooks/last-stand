@@ -2,9 +2,11 @@
 // oval of the theme's frame (a gold ring, a dark one round it), the room's dim colour inside, and his picture
 // (`folkFace.ts` draws it into the card's canvas) over it once made, a spinner's ring while it waits. Its card's sheet
 // sizes it (`faceBox`): the box reaches past the oval by its rings, as the page's shadows did, and gives it back by
-// its margins, so nothing round it moves. Not drawn: the spinner's turn, the picture's fade in, the drop shadow.
+// its margins, so nothing round it moves. Not drawn: the picture's fade in, the drop shadow.
 import { FRAME, FRAME_DARK, alpha } from './kit/theme';
 import type { Painted, Sheet } from './kit/sheet';
+import { spinTurn } from './kit/motion';
+import { runsOnTheClock } from './kit/sheetDirty';
 import type { PanelStyle } from '../engine/ui';
 
 /** the rings round the oval (`0 0 0 3px $frame, 0 0 0 4.5px $frame-dark`, px) */
@@ -30,8 +32,11 @@ function face(element: Element, w: number, h: number): Painted {
   const pictured = element.classList.contains('pictured') && !!photo?.width;
   const waiting = element.classList.contains('waiting');
   const shown = (element as HTMLElement).dataset.shown ?? '';
+  // (turning while it waits, slower under reduced motion, as `_folkFace.scss` has it)
+  const turn = waiting && !pictured ? spinTurn(1, 3) : 0;
+  if (waiting && !pictured) runsOnTheClock();
   return {
-    key: `face ${w}x${h} ${pictured ? `pictured ${shown}` : waiting ? 'waiting' : 'empty'}`,
+    key: `face ${w}x${h} ${pictured ? `pictured ${shown}` : waiting ? `waiting ${turn.toFixed(2)}` : 'empty'}`,
     paint: (c) => {
       oval(c, w, h, 0);
       c.fillStyle = FRAME_DARK;
@@ -49,7 +54,7 @@ function face(element: Element, w: number, h: number): Painted {
       c.fillRect(0, 0, w, h);
       if (pictured) drawCovered(c, photo!, ROUND, ROUND, w - ROUND * 2, h - ROUND * 2);
       c.restore();
-      if (waiting) spinner(c, w / 2, h / 2);
+      if (waiting) spinner(c, w / 2, h / 2, turn);
     },
   };
 }
@@ -62,8 +67,8 @@ function drawCovered(c: CanvasRenderingContext2D, image: HTMLCanvasElement, x: n
   c.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, w, h);
 }
 
-/** The spinner's ring at its centre, its lit quarter at the top (it turns on the page; here it stands). */
-function spinner(c: CanvasRenderingContext2D, x: number, y: number): void {
+/** The spinner's ring at its centre, its lit quarter `turn` round from the top. */
+function spinner(c: CanvasRenderingContext2D, x: number, y: number, turn: number): void {
   const r = (SPINNER.side - SPINNER.width) / 2;
   c.lineWidth = SPINNER.width;
   c.strokeStyle = alpha(FRAME, 0.25);
@@ -72,7 +77,7 @@ function spinner(c: CanvasRenderingContext2D, x: number, y: number): void {
   c.stroke();
   c.strokeStyle = FRAME;
   c.beginPath();
-  c.arc(x, y, r, -Math.PI * 0.75, -Math.PI * 0.25);
+  c.arc(x, y, r, turn - Math.PI * 0.75, turn - Math.PI * 0.25);
   c.stroke();
 }
 

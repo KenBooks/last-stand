@@ -3,7 +3,7 @@
 // heroes' records, gear, skills, attributes, stash and starting waves. The screen is `saves.ts`'s markup, written and
 // bound there as before. Its box is zoomed by the lobby's scale, by 0.8 of it on an upright tablet (`--z`): the
 // tree is drawn at the panes' scale (`uiScales.panes`). Not drawn: the slots' glide as the cloud moves them (Web
-// Animations of the page's panes), a pane's fade where its scroll cuts it, the screen's fade in, the backdrop's blur.
+// Animations of the page's panes), a pane's fade where its scroll cuts it, the backdrop's blur.
 import { CONTROLS, SHORT, SHORT_OR_UPRIGHT } from './controlsSheet';
 import { ALLY_TEXT, CLOUD_BAR } from './cloudSheet';
 import { accent } from './diagFrame';
@@ -58,7 +58,8 @@ function paneLook(element: Element): PanelLook {
 const SCREEN: Sheet = [
   ...CONTROLS,
   { at: '#saves', flex: true, hits: true, box: { position: 'absolute', inset: 0, direction: 'row', justify: 'center' },
-    look: { fill: ['rgba(40,13,9,.95)', 'rgba(5,4,6,.94)'], radial: { y: 0, stop: 0.7 } } },
+    look: { fill: ['rgba(40,13,9,.95)', 'rgba(5,4,6,.94)'], radial: { y: 0, stop: 0.7 } },
+    enters: { time: 0.25, opacity: 0 } },
   { at: '.sv-box', flex: true, box: () => ({ direction: 'column', width: '100%', maxWidth: 1500, height: '100%',
     gap: SHORT() ? 8 : 12, padding: SHORT() ? [8, 14, 10, 14] : [16, 26, 20, 26] }) },
   { at: '.sv-top', flex: true, box: { position: 'relative', direction: 'column', alignItems: 'center', gap: 4,

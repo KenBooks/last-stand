@@ -19,6 +19,19 @@ export function finishMotion(): void {
   ahead += 60;
 }
 
+/** the steps a spinner's turn is painted in, each a picture painted again (a guide's list waiting on its pictures
+ *  has dozens at once) */
+const SPIN_STEPS = 12;
+
+/** A spinner's turn now (radians, in `SPIN_STEPS` steps): one a `period` s, as CSS's `rotate(1turn)` linear
+ *  infinite; under reduced motion one a `reduced` s, or still where none is given (each stylesheet's own rule). */
+export function spinTurn(period: number, reduced?: number): number {
+  const each = reducedMotion() ? reduced : period;
+  if (!each) return 0;
+  const step = Math.floor(((now() / each) % 1) * SPIN_STEPS);
+  return (step / SPIN_STEPS) * Math.PI * 2;
+}
+
 /** How far along an animation of `time` (s) begun at `at` it is now, 0 to 1. */
 export const along = (at: number, time: number): number => Math.max(0, Math.min(1, (now() - at) / time));
 

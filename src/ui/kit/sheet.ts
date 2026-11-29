@@ -8,13 +8,14 @@
 //
 // What CSS does that a rule says by hand: text's inheritance (`text` passes down the tree, as CSS's font and colour
 // do), an inset ring (`ring`), the ornamented frame's corner brackets (`brackets`), a `:hover` (`hover`), a transition
-// (`ease`, `shift`), a looping animation of the opacity (`pulse`), a `z-index` over later siblings (`lift`). The
+// (`ease`, `shift`), a looping animation of the opacity (`pulse`), an animation played as an element comes in
+// (`enters`: CSS's `animation` from an opacity and an offset), a `z-index` over later siblings (`lift`). The
 // cascade is the sheet's order: a later rule wins, so a port lists its rules as the SCSS's specificity orders them.
 import { KeptText } from './keptText';
 import { decorate, dimmed, drawPicture, isField, markNode, stopFields, type Node } from './sheetNode';
 import { RuleIndex } from './ruleIndex';
 import { elementUnder, showHovers } from './sheetHits';
-import { environmentChanged, takeMutations, takeUnlaid, watchTree } from './sheetDirty';
+import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTree } from './sheetDirty';
 import { Panel, kitFrame, kitSent, onFrame, type Scaled } from './panel';
 import { standIn } from './press';
 import { forwards, unforward, type Forwarded } from './forward';
@@ -27,7 +28,8 @@ import { collapseFlow, fitText, flowOf } from './sheetFlow';
 import { uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Rule, type Sheet,
   type SheetText } from './sheetRules';
-import { gather, step } from './sheetParts';
+import { entering, gather, step } from './sheetParts';
+import { now as clock } from './motion';
 import { holdLayout, type PanelStyle } from '../../engine/ui';
 import type { TextStyle } from '../overlay/paint';
 
@@ -270,14 +272,16 @@ export class SheetTree implements Forwarded {
     node.panel.style({ justify });
   }
 
-  /** Its opacity and shift stepped in their transition, a pulse laid over: written into its look and its layout. */
+  /** Its opacity and shift stepped in their transition, a pulse and its coming in laid over: written into its look
+   *  and its layout. */
   private move(node: Node, style: Gathered): void {
+    const coming = this.comingIn(node, style);
     const opacity = style.look.opacity ?? 1;
-    if (!style.ease && !style.pulse && !node.moving && !style.shift[0] && !style.shift[1]) return;
+    if (!style.ease && !style.pulse && !node.moving && !style.shift[0] && !style.shift[1] && !coming) return;
     node.moving ??= { opacity, shift: style.shift, at: 0 };
     const moved = step(node.moving, opacity, style.shift, style.ease, style.pulse);
-    style.look.opacity = moved.opacity;
-    const [across, down] = moved.shift;
+    style.look.opacity = moved.opacity * (coming?.opacity ?? 1);
+    const [across, down] = [moved.shift[0] + (coming?.shift[0] ?? 0), moved.shift[1] + (coming?.shift[1] ?? 0)];
     if (!across && !down) return;
     const box: PanelStyle = style.box;
     if (box.position === 'absolute') {
@@ -289,6 +293,20 @@ export class SheetTree implements Forwarded {
     }
     box.position = 'relative';
     box.inset = [down, 'auto', 'auto', across];
+  }
+
+  /** Where its coming in stands (`Rule.enters`): begun as it takes the rule or shows again, as CSS begins an
+   *  animation; none once it's done. The tree follows on while one plays. */
+  private comingIn(node: Node, style: Gathered): ReturnType<typeof entering> {
+    const enters = style.box.display === 'none' ? undefined : style.enters;
+    if ((enters ?? null) !== (node.entered ?? null)) {
+      node.entered = enters ?? null;
+      node.enteredAt = clock();
+    }
+    if (!node.entered) return null;
+    const coming = entering(node.entered, node.enteredAt ?? 0);
+    if (coming) runsOnTheClock();
+    return coming;
   }
 
   /** A lifted node's anchor: over the whole screen, on its parent's box (css px as this screen's px). */

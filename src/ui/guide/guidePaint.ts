@@ -5,15 +5,17 @@ import { artLoaded } from '../slotFace';
 import { drawText, measure, type TextStyle } from '../overlay/paint';
 import { FRAME, alpha } from '../kit/theme';
 import type { Painted } from '../kit/sheet';
+import { reducedMotion, spinTurn } from '../kit/motion';
+import { runsOnTheClock } from '../kit/sheetDirty';
 
 /** the spinner's side, a share of its box's (`--spin`), and its ring's width (px) */
 const SPIN = { mini: 0.4, portrait: 0.28 };
 /** the frame the hotbar draws over a slot's art (`.gd-kart::after`: black, a gilt line, a shade inward) */
 const ART_FRAME = { line: alpha(FRAME, 0.7), shade: 'rgba(0,0,0,.8)', shadeReach: 10 };
 
-/** The spinner's ring at the middle of a `w` by `h` box, its lit quarter at the top (it turns on the page; here it
- *  stands). */
-function spinner(c: CanvasRenderingContext2D, w: number, h: number, share: number, width: number): void {
+/** The spinner's ring at the middle of a `w` by `h` box, its lit quarter `turn` round from the top. */
+function spinner(c: CanvasRenderingContext2D, w: number, h: number, share: number, width: number,
+  turn: number): void {
   const r = (Math.min(w, h) * share - width) / 2;
   c.lineWidth = width;
   c.strokeStyle = alpha(FRAME, 0.25);
@@ -22,7 +24,7 @@ function spinner(c: CanvasRenderingContext2D, w: number, h: number, share: numbe
   c.stroke();
   c.strokeStyle = '#f0c860';
   c.beginPath();
-  c.arc(w / 2, h / 2, r, -Math.PI * 0.75, -Math.PI * 0.25);
+  c.arc(w / 2, h / 2, r, turn - Math.PI * 0.75, turn - Math.PI * 0.25);
   c.stroke();
 }
 
@@ -46,8 +48,12 @@ export function portrait(element: Element, w: number, h: number): Painted {
   const none = element.classList.contains('none');
   const mini = element.classList.contains('gd-mini');
   const who = (element as HTMLElement).dataset.foe ?? '';
+  // (turning on the page's clock while it waits; still under reduced motion, as `_guide.scss` has it)
+  const turn = waiting ? spinTurn(1) : 0;
+  if (waiting && !reducedMotion()) runsOnTheClock();
   return {
-    key: `guide pic ${who} ${mini ? 'mini' : 'big'} ${waiting ? 'waiting' : none ? 'none' : 'drawn'} ${w}x${h}`,
+    key: `guide pic ${who} ${mini ? 'mini' : 'big'} ${waiting ? `waiting ${turn.toFixed(2)}` : none ? 'none' : 'drawn'} `
+      + `${w}x${h}`,
     paint: (c) => {
       if (mini) glow(c, w, h, 0.4, alpha(FRAME, 0.3), 'rgba(0,0,0,.5)', 0.7);
       else {
@@ -56,7 +62,7 @@ export function portrait(element: Element, w: number, h: number): Painted {
         glow(c, w, h, 0.45, 'rgba(160,124,70,.28)', 'rgba(160,124,70,0)', 0.72);
       }
       if (!waiting && !none && canvas?.width) c.drawImage(canvas, 0, 0, w, h);
-      if (waiting) spinner(c, w, h, mini ? SPIN.mini : SPIN.portrait, mini ? 2 : 3);
+      if (waiting) spinner(c, w, h, mini ? SPIN.mini : SPIN.portrait, mini ? 2 : 3, turn);
     },
   };
 }

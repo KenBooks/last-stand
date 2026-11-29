@@ -36,7 +36,9 @@ export const MODAL: Sheet = [
       ...heldToWindow() }),
     text: { align: 'center' },
   },
-  { at: '.modal-box', look: { shadow: { blur: 60, y: 20, color: 'rgba(0,0,0,.9)' } } },
+  // (its fade in: `@keyframes pop`)
+  { at: '.modal-box', look: { shadow: { blur: 60, y: 20, color: 'rgba(0,0,0,.9)' } },
+    enters: { time: 0.3, opacity: 0 } },
   // (what's in it keeps its height and the box scrolls it, as a block's children do: a flex column shrank them)
   { at: '.modal-box > *', box: { shrink: 0 } },
   { at: '.dc-buttons', flex: true, box: { direction: 'row', gap: 12, justify: 'center', shrink: 0 } },
