@@ -38,6 +38,9 @@ export interface DevApi {
   /** the game's step this frame from the browser's `dt`: 0 frozen (nothing moves but the free camera), else slowed
    *  or sped up, or one step while frozen */
   simDt(dt: number): number;
+  /** whether the game's time runs as played (neither frozen nor slowed or sped): only then is it stepped between
+   *  frames (`core/steadySteps.ts`) */
+  timeAsPlayed(): boolean;
   /** a frame's end before it's drawn: the free camera flown and placed (`dt`: the browser's, frozen or not) */
   frame(dt: number): void;
   /** free flight takes the pointer; the panel uses the normal Alt cursor during mouse look */
@@ -96,6 +99,7 @@ export function initDev(hooks: DevHooks): DevApi {
   });
   console.info('Developer mode: F8 the panel, F9 the free camera, F7 freeze');
   return {
+    timeAsPlayed: () => !time.frozen && time.scale === 1,
     simDt(dt) {
       if (!time.frozen) return dt * time.scale;
       if (time.step <= 0) return 0;

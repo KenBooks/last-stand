@@ -43,6 +43,7 @@ import { buildableLook, readyLook } from '../game/looks';
 
 import { PROTOCOL } from './protocol';
 import { setTavernLink } from './tavernLink';
+import { stepNow } from '../core/steadySteps';
 export { PROTOCOL };
 /** how often a public room's host sends its card again, besides as it changes (ms: the relay drops one not sent within
  *  75 s, `server/relay/rooms.mjs`) */
@@ -971,7 +972,7 @@ export function playSession(dt: number): void {
   for (const peer of session.peers.values()) {
     const p = peer.player;
     if (!p || !peer.clock.started) continue;
-    const at = peer.clock.advance();
+    const at = peer.clock.advance(stepNow());
     if (peer.id === session.hostId && !fight.server) playWorld(at, dt);
     if (peer.track.at(at, _pose)) {
       playState(p, peer.smooth.follow(_pose, peer.track, dt, _shown), peer.track.dataAt(at)!);
@@ -984,7 +985,7 @@ export function playSession(dt: number): void {
     for (const a of peer.actions.due(at)) if (!p.away) p.replay(a);
   }
   // (the server's fight, on its own timeline: it is no player)
-  if (fight.server && fightServer.clock.started) playWorld(fightServer.clock.advance(), dt);
+  if (fight.server && fightServer.clock.started) playWorld(fightServer.clock.advance(stepNow()), dt);
 }
 
 function playState(p: Player, pose: Pose, m: StateMsg): void {
@@ -1246,7 +1247,7 @@ export const partnerInRun = (): boolean => [...session.peers.values()].some((p) 
 export function updateSession(dt: number, reviving: boolean): void {
   if (!link) return;
   updateTrade();
-  const t = Math.round(performance.now() * 10) / 10;
+  const t = Math.round(stepNow() * 10) / 10;
   if (actions.length) { send('ev', { t, a: actions } satisfies ActionsMsg); actions = []; }
   const hits = takeHits();
   if (hits && fightPeer(session.hostId)) send('dmg', hits, fightPeer(session.hostId));

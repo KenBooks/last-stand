@@ -34,6 +34,7 @@ import type { BiomeId } from '../data/biomes';
 import type { Player } from '../entities/player';
 import type { EnemyId } from '../data/enemies';
 import type { Item } from '../types';
+import { stepNow } from '../core/steadySteps';
 
 /** A foe's coming, as the host reports it: what a guest's copy of it is made from. */
 export type SpawnEvent = { k: 'spawn'; id: number; ty: EnemyId; h: 0 | 1; tr: 0 | 1; gd?: 1; n: string; x: number; z: number; f: number; ml: number; w: number };
@@ -242,7 +243,7 @@ function askAboutUnknown(rows: (number | string)[][]): void {
 /** Host, every frame: the events since the last frame, and the snapshot when one is due. */
 export function sendWorld(send: (m: WorldMessage) => void, snapshot: boolean): void {
   if (!events.length && !snapshot) return;
-  const m: WorldMessage = { t: Math.round(performance.now() * 10) / 10 };
+  const m: WorldMessage = { t: Math.round(stepNow() * 10) / 10 };
   if (events.length) { m.x = events; events = []; }
   if (snapshot && G.run) m.s = snap();
   send(m);

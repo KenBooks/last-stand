@@ -63,6 +63,20 @@ link hands each over with its arrival as its event's `timeStamp`, as the worker'
 (its median wait behind the freshest report) with the hitches against before them, at most 30 ms longer. `--canary`
 hands the messages over unstamped, as main's link did, which must read as a longer wait.
 
+`coop --scenarios slow` (judged by `node/coopSlow.mjs`; run after `hitches`): a partner on a device drawing a frame a
+second (#1018, from the owner: "one at 5 FPS, he's moving like jerking for the other player... 1 FPS should only refer
+to rendering performance, it does not mean they should be sending their keys at 1 FPS"). It plays `walk` with the
+guest's browser giving its game a frame only every 60 of the recording's (`Lab.framed`): between them the page's time
+goes on, the guest's keys held as ever, and its game's own tick steps it (`stepBetweenFrames` in `src/main.ts`,
+`src/core/steadySteps.ts`; its page timer held so the ticks are the lab's, `holdTicks`). Judged: the guest's game's clock
+against the page's (at least 95% of its time stepped: `Sample.time`) and the host's play-out of him held at his newest
+report (at most 2% of frames). On main a frame was a step of at most 1/20 s, so his game went a twentieth as fast and
+sent a report a second, held 76% of the host's frames, 20 cm off his path; with the ticks, 0%, 5 cm. (His path's speed
+read 2.2 m/s at 1 fps and at a plain 30, 4.0 at 60, where solo the same zigzag reads alike at 30 and 60: something of
+the co-op run's, not his steps, so it isn't what's judged.) What the slow guest's own screen shows of the host is said, not judged: its frames
+show a second's moves at once. `--canary` leaves the ticks out (its frames alone step it, each catching up its
+second), which must read as held.
+
 `coop --scenarios seats` runs alone, in the village with no run (`node/coopSeats.mjs`, `page/coopSeats.ts`): a seat a
 partner sits on can't be used (`seatTaken` in `world/seats.ts`; from the owner, "need to check if another player is
 already sitting, if yes, then cannot use an object", "it should work in coop ofc (in village)"). The guest sits on one

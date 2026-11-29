@@ -447,6 +447,12 @@ const SPOT: [number, number] = [12, 22];
 const AIM_AHEAD = 20;
 
 /** The lab's hold on the game in this page. */
+/** The game's steps between frames as a dev build hands them (`window.__dev`, main.ts), where the tree has them: the
+ *  step itself and its page timer's hold. */
+export function devSteps(): { stepBetweenFrames?: (now: number) => void; holdTicks?: (on: boolean) => void } | undefined {
+  return (window as unknown as { __dev?: ReturnType<typeof devSteps> }).__dev;
+}
+
 export class Lab {
   /** three.js as the game uses it, for probe modules */
   readonly THREE = THREE;
@@ -454,6 +460,14 @@ export class Lab {
   readonly warnings: string[] = [];
   /** draw each frame as the game does (off: only the scene's matrices are updated) */
   drawing = false;
+  /**
+   * Whether the browser gives the game the frame about to run (none: every frame): where it says no, the page's time
+   * goes on with no frame, as on a device whose GPU draws a frame a second, and the game's own tick steps it
+   * (`stepBetweenFrames` in main.ts, `lab coop --scenarios slow`).
+   */
+  framed: (() => boolean) | null = null;
+  /** whether the game's tick steps it between the frames `framed` leaves out (off: a canary's, its frames alone) */
+  ticksBetween = true;
   /** every set-up of this command builds the hero afresh (`Fixture.fresh`): a check's, on a page its jobs before ran on */
   afresh = false;
   /** the page's cookies and storage as the boot left them, put back as a command that builds its heroes afresh begins
@@ -615,7 +629,8 @@ export class Lab {
       for (const before of this.beforeFrame) before();
       for (const keep of this.keepUp) keep();
       this.applyInput(frame?.(f) ?? {});
-      this.runGameFrame();
+      if (!this.framed || this.framed()) this.runGameFrame();
+      else this.runWithoutFrame();
       if (measure) rows.push(measure(f));
     }
     return rows;
@@ -645,6 +660,14 @@ export class Lab {
     clock.queue = [];
     clock.t += clock.frame;
     for (const callback of callbacks) callback(clock.t);
+  }
+
+  /** The page's time on by a frame's length with no frame given the game, which ticks itself (`framed`). */
+  private runWithoutFrame(): void {
+    window.__labFrame();
+    const clock = window.__labClock;
+    clock.t += clock.frame;
+    if (this.ticksBetween) devSteps()?.stepBetweenFrames?.(clock.t);
   }
 
   private applyInput(frame: Frame): void {

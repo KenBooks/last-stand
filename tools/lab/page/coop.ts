@@ -26,7 +26,7 @@ import { openFromLobby } from './uiCoop';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { Player } from '../../../src/entities/player';
 import type { ActionState, School, SkillKey } from '../../../src/types';
-import type { Frame, Lab } from './lab';
+import { devSteps, type Frame, type Lab } from './lab';
 import type { ServerSeen } from './coopServer';
 import { watchHeroCost } from './coopCost';
 export { coopHeroCost } from './coopCost';
@@ -152,6 +152,8 @@ export interface FoeSample {
 
 /** What one game shows in one frame of a scenario. */
 export interface Sample {
+  /** its game's clock (`G.time`, s) */
+  time: number;
   /** its own hero */
   self: XZ;
   /** its own hero's life */
@@ -299,6 +301,9 @@ interface Scenario {
   diesLost?: number;
   /** each game holds the messages come to it now and then for a long frame's length (`coopHitches.ts`) */
   hitches?: boolean;
+  /** the guest's browser gives its game a frame only every so many of the recording's, as a device that draws slowly:
+   *  its time goes on between them, its keys held as ever (`Lab.framed`) */
+  guestDrawsEvery?: number;
   /** the skill (its `impl`) the guest's hero must know to play it, or one of them: a class's own */
   skill?: string | string[];
   /** the frames (after it settled) each game's screen is pictured at, with `--pictures` */
@@ -935,6 +940,18 @@ const SCENARIOS: Record<string, Scenario> = {
     hostInput: (frame) => ({ keys: roundAt(frame, 12) }),
     guestInput: (frame) => ({ keys: zigzagAt(frame) }),
   },
+  // (after hitches: the scenarios run on from each other)
+  slow: {
+    about: 'as walk, the guest\'s device drawing a frame a second (1 fps): its hero must still go as fast and show on '
+      + 'the host\'s screen as smoothly, its keys read and its reports sent between its frames',
+    frames: 600,
+    host: [9, 19],
+    guest: [15, 23],
+    foes: [],
+    guestDrawsEvery: 60,
+    hostInput: (frame) => ({ keys: roundAt(frame, 12) }),
+    guestInput: (frame) => ({ keys: zigzagAt(frame) }),
+  },
 };
 
 /** The scenarios, by name, and what each plays. */
@@ -1050,6 +1067,23 @@ function deliver(): void {
       if (channel.name === message.name) channel.onmessage?.(event);
     }
   }
+}
+
+/** This game given a frame only every `every` frames of its recording (none: every frame), its own tick stepping it
+ *  between them (the `canary`: none, its frames alone), its page's timer held so the ticks are the lab's alone
+ *  (`guestDrawsEvery`). */
+function drawSlowly(lab: Lab, every: number | undefined, canary: boolean): void {
+  devSteps()?.holdTicks?.(every !== undefined);
+  lab.ticksBetween = !canary;
+  if (every === undefined) {
+    lab.framed = null;
+    return;
+  }
+  const frames = SCENARIOS[play.scenario].frames;
+  lab.framed = () => {
+    const recorded = play.frame + play.turnFrame - SETTLE_FRAMES;
+    return recorded < 0 || recorded >= frames || recorded % every === 0;
+  };
 }
 
 /** Whether this game holds the messages come to it in the frame about to run, a long frame of its own (`hitches`). */
@@ -1409,6 +1443,7 @@ export async function coopScenario(lab: Lab, { name, canary }: { name: string; c
   play.scenario = name;
   play.frame = 0;
   play.samples = [];
+  drawSlowly(lab, play.role === 'guest' ? scenario.guestDrawsEvery : undefined, Boolean(canary));
   wire.unstamped = name === 'hitches' && Boolean(canary);
   play.attacks.clear();
   dodger = new Dodger();
@@ -1506,6 +1541,7 @@ function sampleNow(): Sample {
   const partner = G.players.find((player) => !player.local);
   const sample: Sample = {
     self: [self.pos.x, self.pos.z],
+    time: G.time,
     life: self.life,
     healedShown: document.querySelector('#party .pf.healed') !== null,
     standing: { self: stateOf(self), partner: partner ? stateOf(partner) : null },
