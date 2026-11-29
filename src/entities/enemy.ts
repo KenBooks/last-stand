@@ -258,6 +258,8 @@ export class Enemy {
   readonly obj = new Node();
   aura: Mesh | null = null;
   auraMat: UnlitMaterial | null = null;
+  /** its aura's material is every elite's of its colour (`sharedAura`), never disposed with it */
+  auraShared = false;
   auraColor: number | null = null;
   bar: Label | null = null;
   /** the fill the bar was last painted with (`barStep`) */
@@ -314,10 +316,11 @@ export class Enemy {
     if (hero || this.boss) {
       const c = this.boss ? def.accent ?? 0x9a40ff : pick(HERO.auraColors);
       // (a guard's ring fainter and tighter: the encounter's boss is its main one)
-      this.auraMat = additive(c, this.guard ? 0.9 : 1.6, 0.8);
       // (an encounter's bosses, the warded one and its guards: a soft halo, its peak where the ring's band lies, where
       // the ring's hard edges read as geometry: from Victor on #684, "Too much geometry in effects")
       const halo = this.guard || !!def.bossKit?.ward;
+      this.auraShared = !this.boss && !this.guard && !halo;
+      this.auraMat = this.auraShared ? sharedAura(c) : additive(c, this.guard ? 0.9 : 1.6, 0.8);
       if (halo) this.auraMat.map = haloMap();
       this.aura = new Mesh(halo ? haloGeo : auraGeo, this.auraMat);
       this.aura.userData.reach = halo ? AURA_BAND / HALO_AT : 1;
@@ -854,6 +857,12 @@ export class Enemy {
     sfx.enemyDie();
     this.fling = fling;
     this.leavePoseCrowd();
+    // (its ring fades as it lies: a material of its own from here)
+    if (this.auraShared && this.auraMat && this.aura) {
+      this.auraMat = this.auraMat.clone();
+      this.aura.material = this.auraMat;
+      this.auraShared = false;
+    }
     this.corpse = new Corpse(this, fling);
     emit('enemyKilled', this);
   }
@@ -880,8 +889,23 @@ export class Enemy {
     this.obj.traverse((o) => { const g = (o as Mesh).geometry; if (g && g !== auraGeo && g !== haloGeo && !g.userData.shared) g.dispose(); });
     this.obj.traverse((o) => { const m = o as SkinnedMesh; if (m.isSkinnedMesh) { m.skeleton.dispose(); (m.material as Material).dispose(); } });   // (skinned meshes own a copy of their material)
     this.model.dispose();
-    this.auraMat?.dispose();
+    if (!this.auraShared) this.auraMat?.dispose();
   }
+}
+
+/**
+ * An elite's aura ring's material, one a colour for every elite (`Enemy.auraShared`): each pulses to the game's clock
+ * alike, and each its own, the crypt's 32 elites at wave 36 were 32 materials written again every frame. A boss's,
+ * a guard's and a dying elite's are their own (their colour, scale and fade).
+ */
+const sharedAuras = new Map<number, UnlitMaterial>();
+function sharedAura(color: number): UnlitMaterial {
+  let material = sharedAuras.get(color);
+  if (!material) {
+    material = additive(color, 1.6, 0.8);
+    sharedAuras.set(color, material);
+  }
+  return material;
 }
 
 export function updateEnemies(dt: number): void {
