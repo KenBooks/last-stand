@@ -25,6 +25,7 @@ import { takePorts } from './shaderPorts';
 import { BOUNDS_TEST, declarePointBounds } from './lightBounds';
 import type { WebGPURenderer } from 'three/webgpu';
 import { glFence, gpuFence, setFrameFence } from './frameLoop';
+import { screenShakeOn } from './screenShake';
 
 /** Final colour: above HI_KNEE the brightest channel eases towards HI_CAP (hue kept); in HDR towards as much more
  *  as the peak has room over the paper white (`uCap`), so the highlights it grows aren't all held at SDR's. */
@@ -636,7 +637,12 @@ export function setRenderQuality(p: QualityPreset, budget = Infinity): void {
   fitSamples();
 }
 
-export function addShake(amount: number): void { rig.shake = Math.min(1.2, rig.shake + amount); }
+export function addShake(amount: number): void {
+  if (!screenShakeOn()) return;
+  rig.shake = Math.min(1.2, rig.shake + amount);
+}
+/** The camera's shake now (a harness reads it: `lab ui --states pauseAdvancedGraphics`). */
+export const shakeNow = (): number => rig.shake;
 /** Widen the close views' field of view by `deg` while called each frame (a rush's speed): it eases in
  *  and back out. */
 export function kickFov(deg: number): void { rig.kickTo = Math.max(rig.kickTo, deg); }
