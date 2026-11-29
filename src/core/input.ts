@@ -180,6 +180,25 @@ const ROUND = 1.3;
  *  arrow's flight strays from the point */
 const AIM_INTO = 0.15;
 const _middle = new THREE.Vector3();
+/** how far nearer the camera than the hero, along the crosshair's ray, what it meets is still aimed at (m): about his
+ *  own half breadth, what stands at his side */
+const BEHIND_HIM = 0.5;
+
+/**
+ * How far along `r` the crosshair's aim begins: where it passes the hero's upright (across the floor), less
+ * `BEHIND_HIM`; 0 with no hero. Over the shoulder the camera stands behind him, and what's between (a prop the
+ * see-through dissolves for the eye, core/seeThrough.ts) took the aim: by a crypt's beacon 1.4 m behind him the aim
+ * went on to `AIM.near` along the crosshair's ray, the boss beyond never met, and his arrow at its head flew under it
+ * (#1010, `lab headshots`). Nothing he can shoot stands behind him.
+ */
+function pastHero(r: THREE.Ray): number {
+  const hero = G.player?.pos;
+  if (!hero) return 0;
+  const d = r.direction, across = d.x * d.x + d.z * d.z;
+  if (across < 1e-12) return 0;
+  const along = ((hero.x - r.origin.x) * d.x + (hero.z - r.origin.z) * d.z) / across;
+  return Math.max(0, along - BEHIND_HIM);
+}
 
 /**
  * The aim along a ray from the eye: the first thing it meets, as it's drawn, whatever it is: a foe's body, a prop, the
@@ -207,12 +226,15 @@ function aimAlong(far: number, offHero = false): void {
   }
   near.sort((a, b) => a[0] - b[0]);
   let on: Enemy | null = null, met: THREE.Intersection | null = null;
+  // (the crosshair's: what's between the camera and him isn't aimed at)
+  const from = offHero ? pastHero(r) : 0;
   for (const [t, meet, foe] of near) {
     if (t >= best) break;
-    ray.far = best; _hits.length = 0;
+    ray.far = best; ray.near = from; _hits.length = 0;
     meet();
-    for (const h of _hits) if (h.distance < best) { best = h.distance; _best.copy(h.point); what = 'body'; on = foe; met = h; }
+    for (const h of _hits) if (h.distance < best && h.distance >= from) { best = h.distance; _best.copy(h.point); what = 'body'; on = foe; met = h; }
   }
+  ray.near = 0;
   // (a foe's point taken a little inside it, towards its middle: its surface alone, a crown seen from above, lay on the
   // top of the dome, and a shot flying near level to it grazed over it and struck nothing, `lab shots`; taken along the
   // eye's ray, a ray from above meeting a foe's side took it further aside, and the arrow passed it, `lab death`)
