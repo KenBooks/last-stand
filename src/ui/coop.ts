@@ -1345,8 +1345,14 @@ export function updateCoopHud(): void {
   const down = me.downed && !me.out;
   note.classList.toggle('hidden', !down);
   if (down) {
-    const raiser = others.find((p) => p.reviving && Math.hypot(p.pos.x - me.pos.x, p.pos.z - me.pos.z) < COOP.reviveRange);
-    note.innerHTML = `<b>You are down</b><span>${me.revive > 0 ? `${esc(raiser ? nameOf(raiser) : 'A teammate')} is raising you…` : `Bleeding out in ${Math.ceil(me.bleed)}s. A teammate can revive you.`}</span>
+    const raisers = others.filter((p) => p.reviving && Math.hypot(p.pos.x - me.pos.x, p.pos.z - me.pos.z) < COOP.reviveRange);
+    const raiser = raisers[0];
+    const raising = me.revive > 0
+      ? raisers.length > 1
+        ? `${raisers.length} teammates are raising you…`
+        : `${esc(raiser ? nameOf(raiser) : 'A teammate')} is raising you…`
+      : `Bleeding out in ${Math.ceil(me.bleed)}s. A teammate can revive you.`;
+    note.innerHTML = `<b>You are down</b><span>${raising}</span>
       <div class="dn-bar"><div style="width:${(me.revive * 100).toFixed(0)}%"></div></div>`;
   }
 
