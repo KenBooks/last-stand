@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   thornling: {
     def: {
       name: 'Thornling', model: 'thornling', ai: 'melee',
-      life: 62, damage: 13, damageType: 'physical', speed: 6.6, radius: 0.42,
+      life: 62, damage: 13, damageType: 'physical', speed: 6.6, radius: 0.25,
       range: 1.25, windup: 0.4, recover: 0.5, cooldown: 0.85,
       cost: 1, score: 1, gait: 3.2,
     },

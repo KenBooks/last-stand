@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   mossback: {
     def: {
       name: 'Mossback', model: 'mossback', ai: 'melee',
-      life: 150, damage: 25, damageType: 'physical', speed: 3.5, radius: 0.62,
+      life: 150, damage: 25, damageType: 'physical', speed: 3.5, radius: 0.55,
       range: 1.8, windup: 0.65, recover: 0.6, cooldown: 1.35,
       cost: 1.5, score: 1.5, knockbackResist: 0.3,
     },

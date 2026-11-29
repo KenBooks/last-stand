@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   thornheart: {
     def: {
       name: 'The Elder Thornheart', model: 'thornheart', ai: 'boss',
-      life: 5400, damage: 105, damageType: 'vitality', speed: 2.7, radius: 1.8,
+      life: 5400, damage: 105, damageType: 'vitality', speed: 2.7, radius: 1.0,
       range: 4.2, slamRadius: 5.5, windup: 1.2, recover: 1.0, cooldown: 2.0,
       projectile: { speed: 12, radius: 0.5, color: 0x6fd82a, trail: 0x2c4a1c, core: 0.55, look: 'spore' },
       summon: 'thornling',

@@ -715,6 +715,23 @@ function foeJumps(samples, id) {
   return jumps;
 }
 
+/** how near the host a foe counts as about him (m), in the root cage's line */
+const CROWD_NEAR = 1.5;
+
+/** How near the host came to a standing root of the shut cage, and the most foes about him at once, over `samples`
+ *  (the host's, from the cage's shutting): what held him off the root, where he broke none. */
+function hostAtCage(samples) {
+  let nearest = Infinity;
+  let crowd = 0;
+  for (const sample of samples) {
+    const roots = (sample.cage?.roots ?? []).filter((root) => !root.broken);
+    for (const root of roots) nearest = Math.min(nearest, distance(sample.self, [root.x, root.z]));
+    const about = (sample.foes ?? []).filter((foe) => distance(sample.self, [foe.x, foe.z]) < CROWD_NEAR);
+    crowd = Math.max(crowd, about.length);
+  }
+  return { nearest, crowd };
+}
+
 /**
  * The foes getting out of the guest's shots, which its own game judges on its copies (entities/evade.ts): each duck
  * on its screen against one on the host's within `EVADE_AFTER`, each blink (its copy gone) against the host's foe
@@ -990,13 +1007,15 @@ function describeRootCage(host, guest) {
   const outBefore = guestBlow >= 0 && !guest[guestBlow].cage.caged
     && distance(guest[guestBlow].self, guestCage.at) > CAGE_REACH;
   const hurtAtBlow = guestBlow > 0 && guest[guestBlow - 1].life - guest[guestBlow].life > LIFE_DROP;
+  const { nearest, crowd } = hostAtCage(host.slice(hostShut));
   const line = `the root cage: shut at (${guestCage.at.map((v) => v.toFixed(1)).join(', ')}) with the guest at `
     + `(${guest[guestShut].self.map((v) => v.toFixed(1)).join(', ')}), on the guest's screen at frame ${guestShut}, `
     + `the host's ${hostShut} `
     + `(${cm(apart)} apart, its roots ${cm(rootsApart)}); the roots' lives on the guest's screen apart from the host's `
     + `${disagree} of ${compared} times; roots broken, the host's ${brokenOn(host)}, the guest's `
     + `${brokenOn(guest)}; the guest caged ${caged} frames, ${outBefore ? 'out' : 'not out'} as her blow landed `
-    + `(frame ${guestBlow} on its screen, ${hostBlow} on the host's), ${hurtAtBlow ? 'hurt' : 'unhurt'} by it`;
+    + `(frame ${guestBlow} on its screen, ${hostBlow} on the host's), ${hurtAtBlow ? 'hurt' : 'unhurt'} by it; `
+    + `the host came within ${nearest.toFixed(2)} m of a root, at most ${crowd} foes within ${CROWD_NEAR} m of him`;
   if (apart > CAGE_APART) problems.push(`the cage shut ${cm(apart)} apart on the two screens`);
   if (rootsApart > CAGE_APART) problems.push(`a root stood ${cm(rootsApart)} apart on the two screens`);
   if (disagree) problems.push(`the roots' lives on the guest's screen apart from the host's ${disagree} times`);

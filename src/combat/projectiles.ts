@@ -1,6 +1,7 @@
 // Generic projectile system used by player skills and enemies.
 import * as THREE from 'three';
 import { G } from '../state';
+import { foesFire } from './foeFire';
 import { particles, col, burst } from '../fx/particles';
 import { flash, flashFree, release, type LightSlot } from '../fx/lights';
 import type { Enemy } from '../entities/enemy';
@@ -10,7 +11,7 @@ import { portShader } from '../core/shaderPorts';
 import { effectLook, rgb, FX_PLAIN_VERTEX, effectShader } from '../engine/effects';
 import { hurtProp, PROP_DAMAGE } from '../world/destructible';
 import type { Obstacle } from '../types';
-import { entry, strikesBody, type Struck } from './strikes';
+import { entry, strikesBody, strikesWithPoint, type Struck } from './strikes';
 import { evades, SEEN_AHEAD, type Threat } from '../entities/evade';
 import { cutVineAlong } from '../entities/throws';
 
@@ -76,6 +77,8 @@ export interface ProjectileOpts {
   /** hostile projectiles hit the players, friendly ones hit enemies */
 
   hostile?: boolean;
+  /** a hostile shot's foe: any other foe it meets on its way it strikes (`onHit`: foes' friendly fire) */
+  shooter?: Enemy;
   color?: THREE.ColorRepresentation;
   size?: number;
   intensity?: number;
@@ -140,6 +143,8 @@ export class Projectile {
   readonly radius: number;
   life: number;
   readonly hostile: boolean;
+  /** a hostile shot's foe, which it passes through (`ProjectileOpts.shooter`) */
+  readonly shooter?: Enemy;
   readonly homing: number;
   readonly swept: boolean;
   readonly level: boolean;
@@ -178,6 +183,7 @@ export class Projectile {
     this.radius = o.radius ?? 0.3;
     this.life = o.life ?? 2;
     this.hostile = !!o.hostile;
+    this.shooter = o.shooter;
     this.homing = o.homing ?? 0;
     this.swept = !!o.swept;
     this.level = !!o.level;
@@ -269,8 +275,23 @@ export class Projectile {
           return this.kill();
         }
       }
+      const foe = this.shooter && this.foeMet(px, pz);
+      if (foe) {
+        this.onHit?.(foe, this);
+        return this.kill();
+      }
     } else if (!this.level && this.strikeFoes(_from.set(px, py, pz))) return false;
     return true;
+  }
+
+  /** The foe other than its shooter this frame's step from (`px`, `pz`) met, under its top (a hostile shot's). */
+  private foeMet(px: number, pz: number): Enemy | null {
+    if (!foesFire()) return null;
+    for (const e of G.enemies) {
+      if (e === this.shooter || !e.alive || e.spawning || e.tossed || e.buried || e.standIn || this.pos.y > e.height) continue;
+      if (this.distanceSq(e.pos.x, e.pos.z, px, pz) < (e.radius + this.radius) ** 2) return e;
+    }
+    return null;
   }
 
   /**
@@ -350,8 +371,8 @@ export class Projectile {
    * and struck a small foe it went by); any other there or within its circle, at any height.
    */
   private strikes(e: Enemy, from: THREE.Vector3): number {
-    const ahead = _ahead.copy(this.vel).setLength(this.point);
-    const body = strikesBody(e, _stepFrom.copy(from).add(ahead), _stepTo.copy(this.pos).add(ahead), this.radius * 0.5, _struck);
+    // (by its point, cast from its middle: strikes.ts `strikesWithPoint`)
+    const body = strikesWithPoint(e, from, this.pos, this.point, this.radius * 0.5, _struck);
     if (this.level) return body;
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, r = e.radius + this.radius;
     const circle = this.swept ? entry(from.x, from.z, dx, dz, e.pos.x, e.pos.z, r) : (this.distanceSq(e.pos.x, e.pos.z, from.x, from.z) < r * r ? 1 : -1);
@@ -376,7 +397,7 @@ export class Projectile {
     let best: Enemy | null = null, bd = 49;
     const fwd = this.vel;
     for (const e of G.enemies) {
-      if (!e.alive || this.ignore.has(e)) continue;
+      if (!e.alive || e.ally || this.ignore.has(e)) continue;
       const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
       const d = dx * dx + dz * dz;
       if (d < bd && dx * fwd.x + dz * fwd.z > 0) { bd = d; best = e; }

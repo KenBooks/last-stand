@@ -55,23 +55,42 @@ export function foeDrawnAt(ndc: THREE.Vector2, foes: Enemy[], camera: THREE.Came
 
 /**
  * The foe of `foes` first met on the line from `from` to `to` (and `past` on), as drawn, and where: a shot's line
- * from where it leaves to its aim. None if it meets none.
+ * from where it leaves to its aim. None if it meets none. A shot `thick` m either side of its line (as the game's
+ * arrow is against a body, `BODY_THICK` in src/combat/strikes.ts) is its line and four more that far off it, across
+ * and up, the nearest hit of them.
  */
-export function foeMetAlong(from: THREE.Vector3, to: THREE.Vector3, past: number, foes: Enemy[]): Over | null {
+export function foeMetAlong(from: THREE.Vector3, to: THREE.Vector3, past: number, foes: Enemy[], thick = 0):
+  Over | null {
   const way = to.clone().sub(from);
-  sight.set(from, way.clone().normalize());
-  sight.far = way.length() + past;
+  const length = way.length() + past;
+  const dir = way.normalize();
   let over: Over | null = null;
   let nearest = Infinity;
-  for (const foe of foes) {
-    for (const hit of sight.intersectObject(foe.obj, true)) {
-      if (hit.distance >= nearest || !drawnSolid(hit.object)) continue;
-      nearest = hit.distance;
-      over = { ndc: new THREE.Vector2(), foe, point: hit.point.clone(), skinned: !!(hit.object as THREE.SkinnedMesh).isSkinnedMesh };
+  for (const start of linesOf(from, dir, thick)) {
+    sight.set(start, dir);
+    sight.far = length;
+    for (const foe of foes) {
+      for (const hit of sight.intersectObject(foe.obj, true)) {
+        if (hit.distance >= nearest || !drawnSolid(hit.object)) continue;
+        nearest = hit.distance;
+        const skinned = !!(hit.object as THREE.SkinnedMesh).isSkinnedMesh;
+        over = { ndc: new THREE.Vector2(), foe, point: hit.point.clone(), skinned };
+      }
     }
   }
   sight.far = Infinity;
   return over;
+}
+
+/** Where a shot's lines start: its middle's, and with `thick` four more that far off it, across (level) and up. */
+function linesOf(from: THREE.Vector3, dir: THREE.Vector3, thick: number): THREE.Vector3[] {
+  if (thick <= 0) return [from];
+  const across = new THREE.Vector3(-dir.z, 0, dir.x);
+  if (across.lengthSq() < 1e-9) across.set(1, 0, 0);
+  across.normalize();
+  const up = new THREE.Vector3().crossVectors(across, dir).normalize();
+  const off = (way: THREE.Vector3, sign: number) => from.clone().addScaledVector(way, sign * thick);
+  return [from, off(across, 1), off(across, -1), off(up, 1), off(up, -1)];
 }
 
 /** how far round a point its foe must be drawn too for it to be inside the foe on the screen (pixels) */

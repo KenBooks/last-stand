@@ -27,7 +27,8 @@ export function coopWantServer(_lab: Lab, { on }: { on: boolean }): void {
 }
 
 export function coopServerSeen(): ServerSeen {
-  const standing = G.enemies.filter((foe) => foe.alive);
+  // (a partner's stand-in for friendly fire is no foe: game/friendlyFire.ts)
+  const standing = G.enemies.filter((foe) => foe.alive && !foe.standIn);
   return {
     server: fightServer.id,
     role: fightRole(),
@@ -43,7 +44,7 @@ function nearestFoe(): THREE.Vector3 | null {
   let best: THREE.Vector3 | null = null;
   let bestDistance = Infinity;
   for (const foe of G.enemies) {
-    if (!foe.alive) continue;
+    if (!foe.alive || foe.standIn) continue;
     const distance = foe.pos.distanceTo(G.player.pos);
     if (distance < bestDistance) {
       bestDistance = distance;

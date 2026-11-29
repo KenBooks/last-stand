@@ -54,9 +54,9 @@ export const state = { rev: 0 };
 /** How much one strike takes off a prop's `hp`: a player's bolt, an enemy's bolt, a melee swing (a hero's or a foe's
  *  blow, its slam), a second of the Void Lance */
 export const PROP_DAMAGE = { bolt: 1, hostile: 0.5, swing: 1, beam: 3, /** a blast (a Starfall shard) */ blast: 2, /** a nova, a war cry */ burst: 4, /** per second, in a channelled area (Maelstrom, Tempest) */ zone: 3, /** a charge running one down */ trample: 3 };
-/** a foe this wide or wider (m, its body's radius: the Brute, the Hulk, the bosses) breaks a breakable prop it walks
- *  into */
-export const TRAMPLES_FROM = 0.9;
+/** a foe this wide or wider (m, its body's radius: the Brute 0.8, the Hulk 0.75, the bosses) breaks a breakable prop
+ *  it walks into */
+export const TRAMPLES_FROM = 0.7;
 
 let propSink: (id: number, life: number) => void = () => {};
 /** the fight's owner reports each prop's health as it changes (0: broken) */

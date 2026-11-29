@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   imp: {
     def: {
       name: 'Voidling', model: 'imp', ai: 'melee',
-      life: 70, damage: 14, damageType: 'physical', speed: 6.2, radius: 0.45,
+      life: 70, damage: 14, damageType: 'physical', speed: 6.2, radius: 0.3,
       range: 1.3, windup: 0.45, recover: 0.5, cooldown: 0.9,
       cost: 1, score: 1, gait: 3.2,
     },

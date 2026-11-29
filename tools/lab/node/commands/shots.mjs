@@ -23,6 +23,11 @@ export default {
       help: 'the views: top, third, first',
     },
     shots: { kind: 'number', usage: 'n', help: 'shots in each view, half over the boss (12 by default)' },
+    close: {
+      kind: 'switch',
+      help: 'shots at a foe straight ahead from as near as it can stand out to a few metres, each of a thornling, '
+        + 'a husk and a brute: every one must strike it (`page/closeShots.ts`; `--canary`: each foe invulnerable)',
+    },
     canary: {
       kind: 'switch',
       help: 'the first shot\'s foe made invulnerable: the shot, taking nothing, must be found missed',
@@ -39,6 +44,7 @@ export default {
       views: options.views,
       shots: Math.round(options.shots ?? 12),
       canary: Boolean(options.canary),
+      close: Boolean(options.close),
     };
     return side.command('shots', command);
   },

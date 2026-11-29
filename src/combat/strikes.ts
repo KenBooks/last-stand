@@ -41,9 +41,11 @@ export function entry(ax: number, az: number, dx: number, dz: number, cx: number
 
 /**
  * Where along the step from `a` to `b` (0..1) a shot first meets `e`'s body, its meshes as drawn, or -1 if it doesn't.
- * They're met only when the step comes within the body's reach (`Enemy.reach`). A ducked foe is met within `around`
- * (m) of what's left of it (the shot's own size). `struck` is told what it met: its head or not (a ducked foe's cap
- * is no head).
+ * They're met only when the step comes within the body's reach (`Enemy.reach`). The shot is `around` (m) thick, its own
+ * size up to `BODY_THICK`: its middle's line and four more that far off it, across and up, the nearest hit taken
+ * (a line alone went between a husk's ribs and arm 12 cm off its middle, and a chest shot took nothing, on main too:
+ * `lab shots --close`). A ducked foe is met within `around` of what's left of it. `struck` is told what it met: its
+ * head or not (a ducked foe's cap is no head).
  */
 export function strikesBody(e: Enemy, a: THREE.Vector3, b: THREE.Vector3, around = 0, struck?: Struck): number {
   if (struck) struck.head = false;
@@ -54,13 +56,61 @@ export function strikesBody(e: Enemy, a: THREE.Vector3, b: THREE.Vector3, around
   if (entry(a.x, a.z, dx, dz, e.pos.x, e.pos.z, Math.max(e.radius, e.reach.out)) < 0) return -1;
   const length = a.distanceTo(b);
   if (length < 1e-6) return -1;
-  ray.set(a, _dir.subVectors(b, a).divideScalar(length));
-  ray.far = length;
-  const hit = castSolid(e.obj, ray);
+  _dir.subVectors(b, a).divideScalar(length);
+  const hit = around > 0 ? thickHit(e, a, length, Math.min(around, BODY_THICK)) : castAlong(e, a, length);
   if (!hit) return -1;
   if (struck) struck.head = onHead(e, hit);
   return hit.distance / length;
 }
+
+/** how thick a shot is against a body at the most (m, either side of its line): an arrow and its fletching. At its
+ *  whole `around` (11 cm) it struck an imp packed against a boss that its line passed by (`lab shots`). */
+export const BODY_THICK = 0.05;
+
+/** The body met first along `_dir` from `a` for `length` m, or null. */
+function castAlong(e: Enemy, a: THREE.Vector3, length: number): THREE.Intersection | null {
+  ray.set(a, _dir);
+  ray.far = length;
+  return castSolid(e.obj, ray);
+}
+
+/** The body met first by a shot `around` m thick along `_dir` from `a`: its middle's line, then lines that far off it
+ *  across (level) and up, the nearest hit of them. */
+function thickHit(e: Enemy, a: THREE.Vector3, length: number, around: number): THREE.Intersection | null {
+  let best = castAlong(e, a, length);
+  _across.set(-_dir.z, 0, _dir.x);
+  if (_across.lengthSq() < 1e-9) _across.set(1, 0, 0);
+  _across.normalize();
+  _up.crossVectors(_across, _dir).normalize();
+  for (const [way, sign] of OFFSETS) {
+    _off.copy(way === 0 ? _across : _up).multiplyScalar(sign * around).add(a);
+    const hit = castAlong(e, _off, length);
+    if (hit && (!best || hit.distance < best.distance)) best = hit;
+  }
+  return best;
+}
+/** the four lines off a thick shot's middle: across either way, up and down */
+const OFFSETS: [number, number][] = [[0, 1], [0, -1], [1, 1], [1, -1]];
+const _across = new THREE.Vector3(), _up = new THREE.Vector3(), _off = new THREE.Vector3();
+
+/**
+ * Where along its point's step a shot with its point `point` m ahead of its middle meets `e`'s body (0..1, as
+ * `strikesBody`), the middle going from `from` to `to` this frame: cast from the middle, not the point's last place,
+ * and read back as a share of the point's own step (0 where the body is met behind where the point was). Cast from
+ * the point's last place alone, a body whose face lay within half an arrow ahead of the bow, or across the line
+ * between two frames' points, was met from inside it, where a ray finds no face: an arrow at a husk 0.75 to 1.15 m
+ * off, and at 2.25 m, flew through it, on main too (`lab shots --close`).
+ */
+export function strikesWithPoint(e: Enemy, from: THREE.Vector3, to: THREE.Vector3, point: number, around = 0,
+  struck?: Struck): number {
+  const step = from.distanceTo(to);
+  if (step < 1e-6) return -1;
+  _tip.subVectors(to, from).setLength(point).add(to);
+  const share = strikesBody(e, from, _tip, around, struck);
+  if (share < 0) return -1;
+  return Math.max(0, (share * from.distanceTo(_tip) - point) / step);
+}
+const _tip = new THREE.Vector3();
 
 /**
  * Where along the step from `a` to `b` a shot meets a ducked foe (entities/evade.ts), or -1: within its circle and

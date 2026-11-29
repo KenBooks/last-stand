@@ -526,6 +526,10 @@ export class Enemy {
   /** Whether `by`'s shot (none: no hero's known) strikes it: any does a foe (a rival, only the other side's). */
   struckBy(_by?: Player): boolean { return true; }
 
+  /** Whether it stands in for a partner in a co-op run (friendly fire, game/friendlyFire.ts): his own hero's skills
+   *  meet it, but nothing counts it, aims at it or goes round it as a foe */
+  get ally(): boolean { return false; }
+
   faceTo(x: number, z: number): void { this.targetFacing = Math.atan2(x - this.pos.x, z - this.pos.z); }
 
   inFront(x: number, z: number, arc = 1.2): boolean {

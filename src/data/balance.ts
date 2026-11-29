@@ -64,6 +64,48 @@ export const BLOCK = { recovery: 0.7, arc: 1.4, guardBreak: 1.5 };
 /** how far round his middle a hero's body keeps off what's round it (m) */
 export const HERO_RADIUS = 0.45;
 
+/** How the foes in a hero's way slow him (entities/crowdDrag.ts), every class alike, as he walks, casts or holds a
+ *  channel (a skill made to tear through a crowd, `SkillDef.ripsThrough`, passes it by): each foe within `reach` (m) of
+ *  his body's edge presses on him by how close it is (all of it touching) and how far it lies ahead of the way he
+ *  goes (`side` of it beside him, none behind), times its bulk, the area of its body against a `body` m foe's (a
+ *  husk or an imp 1, a thornling 0.7, a mossback 3.4, a brute 7.1), `most` at the most (a boss). Their load takes his
+ *  speed down towards `least` of it (a pack never holds him still), by e^-(`per` load): a husk ahead leaves him 0.73
+ *  of his speed, a brute 0.37 (`lab drag`). His drag eases to what the crowd asks in `ease` s, as a body leans into a
+ *  press, never snapping. */
+export const CROWD_DRAG = { reach: 0.5, side: 0.3, body: 0.3, most: 8, per: 0.55, least: 0.35, ease: 0.15 };
+
+/** A small foe's blow follows its hero (entities/enemyAI.ts `melee`): one `upTo` m round its middle or less (a husk,
+ *  an imp, a thornling, a mossback, an elite of theirs; not a brute's 0.8 or a hulk's 0.75, planted for their blows)
+ *  walks on after him through its swing at `pace` of its speed, while he's past `keep` of its reach, so only a hero who
+ *  outruns it gets out of the blow. Stood still for its swing, a hero walking or spinning past was out of reach by the
+ *  time it landed. */
+export const STRIKE_MOVING = { upTo: 0.6, pace: 0.85, keep: 0.7 };
+
+/** Foes keep their own room (world/collision.ts `separateEnemies`, entities/enemyAI.ts `seek`; from the owner:
+ *  "enemies should not be able to group up in a blob... faster enemies should run around bigger enemies towards the
+ *  player"): their bodies pushed apart `passes` times a frame, so a pack pressing on one spot stands as a ring of
+ *  bodies, not a heap; and a foe goes round one ahead of it within `look` m that isn't getting out of its way (going
+ *  its way at under `gives` of its own speed: a brute, a foe striking, one held up), on the side it already leans to,
+ *  `margin` m clear, as round a prop: a pack comes round the front ones and closes on the hero from the sides. */
+export const FOE_SPACE = { passes: 3, look: 3, gives: 0.7, margin: 0.1 };
+
+/** Foes' fire is friendly to no one (entities/enemyAI.ts; from the owner: "enemy friendly fire on... this includes
+ *  bosses"): a foe's bolt that meets another foe on its way strikes it, and a slam strikes every other foe in its
+ *  ring, for `share` of what it would deal a hero; dealt where the fight is simulated. A shooter fires only with its
+ *  line to the hero clear of other foes by `clear` m past both bodies (and of props, as ever), and with no clear line
+ *  steps aside to find one: strafing `reposition` s one way before it tries the other. A co-op room's host may set
+ *  another share before opening it (`least` to `most`, in `step`s; from the owner: "add enemy friendly fire slider
+ *  too... will default to 100%"; combat/foeFire.ts): at none, foes' fire passes each other by. */
+export const FRIENDLY_FIRE = { share: 1, least: 0, most: 1, step: 0.05, clear: 0.1, reposition: 1.2 };
+
+/** Heroes' fire in a co-op run (game/friendlyFire.ts; from the owner: "lets add friendly fire for players too... on
+ *  by default", "a slider.... default to 50%... min 0 (no damage), max 100%"): a hero's skill that meets a partner
+ *  deals him `share` of its damage unless the room's host set another before opening it (`least` to `most`, in
+ *  `step`s), his armour, block and ward as against any blow, and nothing else (no daze, freeze, knock or carry).
+ *  A hit is held to `PVP.hitMost` of his life and a second's to twice that, and lost where he stood `PVP.dodged` m
+ *  from where its striker saw him, as a duel's. */
+export const HERO_FIRE = { share: 0.5, least: 0, most: 1, step: 0.05 };
+
 export const COOP = {
   maxPlayers: 4,
   /** the longest the host's countdown holds for a guest still readying its run (s): from play, "readying the fight for
@@ -194,6 +236,14 @@ export function partyScale(n: number): { foes: number; life: number; boss: numbe
  *  share of a life adds the most); a foe's `knockbackResist` takes `stand` of it away and a boss keeps `boss` of it;
  *  how much of the drive goes up, and where on the body a blow lands (0 the feet, 1 the top), when a skill doesn't say. */
 export const FLING = { base: 1.6, most: 10, full: 1.5, curve: 0.6, stand: 0.6, boss: 0.35, lift: 0.3, at: 0.6 };
+
+/** A foe killed ducked into the ground (entities/evade.ts) falls limp at once only if it was sunk no deeper than
+ *  `limpUpTo` (m): deeper, it comes up out of the ground as a duck's end brings it (`rises`), then goes limp
+ *  (entities/corpse.ts). Let fall limp from under the floor, the floor pushed every point up out of it at once, and in
+ *  verlet a push is a speed: a Sporecaller shot as it ducked flew 6.8 m up (from play: "it will fly high up, it should
+ *  not (he's not a charged spring)"); left to fall in the ground, it tipped over out of sight ("now mushroom
+ *  disappears completely when killed in its mushroom form"). `lab evade`'s last line; its canary sets each. */
+export const DUCKED_DEATH = { limpUpTo: 0.1, rises: true };
 
 /** What a charge does with the foes it meets (entities/carry.ts): how far clear of the hero's body it carries each
  *  (m); how fast it throws one on ahead as it stops, along the ground and up (m/s); how far across the charge it

@@ -70,7 +70,7 @@ export const FOES: FoeFile = {
   seedpod: {
     def: {
       name: 'Seed Pod', model: 'seedpod', ai: 'seedpod',
-      life: 1, damage: 0, damageType: 'physical', speed: 0, radius: 0.5,
+      life: 1, damage: 0, damageType: 'physical', speed: 0, radius: 0.45,
       range: 0, windup: 1, recover: 1, cooldown: 1,
       cost: 0, score: 0, knockbackResist: 1, freezeResist: 1, broughtBy: 'rootmother',
     },
@@ -87,7 +87,7 @@ export const FOES: FoeFile = {
   bigpod: {
     def: {
       name: 'Great Seed Pod', model: 'bigpod', ai: 'seedpod',
-      life: 1, damage: 0, damageType: 'physical', speed: 0, radius: 0.85, hits: 5,
+      life: 1, damage: 0, damageType: 'physical', speed: 0, radius: 0.8, hits: 5,
       range: 0, windup: 1, recover: 1, cooldown: 1,
       cost: 0, score: 0, knockbackResist: 1, freezeResist: 1, broughtBy: 'rootmother',
     },

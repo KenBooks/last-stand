@@ -53,6 +53,8 @@ export const STANDS: Record<string, Stand> = {
   // (the fists reach 1.3 m past a foe's edge, Rampage 1.4: stood 2 m out, none was struck)
   savageFists: { count: 3, ahead: 1.2, across: 0.6 },
   rampage: { count: 3, ahead: 1.2, across: 0.6 },
+  // (Wrath's hook reaches 1.5 m past a foe's edge: stood 2 m out, a husk's body 0.3 m round left it 0.2 m short)
+  wrath: { count: 3, ahead: 1.5, across: 0.6 },
   crescent: { count: 3, ahead: 4, across: 1.4 },
   bullRush: { count: 3, ahead: 3.5, along: 1.3 },
   tempest: { count: 4, round: 1.7 },

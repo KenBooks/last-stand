@@ -61,6 +61,7 @@ export { coopPointAtSeat, coopSeatsSeen, coopSitOn, coopStandBySeat, coopStandUp
 import { wallTouchInput } from './coopWallTouch';
 import { HITCH_FRAMES, inHitch } from './coopHitches';
 export { coopWallTouchKey, coopWallTouchSeen, coopWallTouchStand, coopWallTouchWalk } from './coopWallTouch';
+export { coopHeroFireDeal, coopHeroFireHold, coopHeroFireShare, coopHeroFireTaken } from './coopHeroFire';
 export {
   coopTavernAsk, coopTavernDisconnect, coopTavernDrink, coopTavernLeave, coopTavernLedger, coopTavernMug,
   coopTavernMute, coopTavernPutDown, coopTavernSeen, coopTavernStand, coopTavernStandAt, coopTavernTake,
@@ -366,7 +367,8 @@ function nearestFoe(): Enemy | null {
   let best: Enemy | null = null;
   let bestDistance = Infinity;
   for (const foe of G.enemies) {
-    if (!foe.alive) continue;
+    // (a partner's stand-in is no foe: game/friendlyFire.ts)
+    if (!foe.alive || foe.standIn) continue;
     const distance = foe.pos.distanceTo(G.player.pos);
     if (distance < bestDistance) {
       best = foe;
@@ -453,7 +455,7 @@ const EVADE_EVERY = 40;
 
 /** The guest in `evade`: a tap at one foe and then the other, aimed where its screen shows it, its bow ready. */
 function evadeInput(frame: number): Frame {
-  const foes = G.enemies.filter((foe) => foe.alive).sort((a, b) => a.id - b.id);
+  const foes = G.enemies.filter((foe) => foe.alive && !foe.standIn).sort((a, b) => a.id - b.id);
   const foe = foes[Math.floor(frame / EVADE_EVERY) % Math.max(1, foes.length)];
   if (!foe) return {};
   const aim = foe.pos.clone();
@@ -869,7 +871,7 @@ const SCENARIOS: Record<string, Scenario> = {
     pictures: [30, 170],
     hostInput: (frame) => {
       // (killed on the host alone, as its own hits would: its death reports dropped on the way to the guest)
-      if (frame === GHOSTS_KILLED_AT) for (const foe of G.enemies) if (foe.alive) foe.die();
+      if (frame === GHOSTS_KILLED_AT) for (const foe of G.enemies) if (foe.alive && !foe.standIn) foe.die();
       return {};
     },
     guestInput: () => ({}),
@@ -1549,7 +1551,7 @@ function sampleNow(): Sample {
     partner: partner ? [partner.pos.x, partner.pos.z] : null,
     shown: { self: self.obj.visible, partner: partner ? partner.obj.visible : null },
     playout: playoutNow(),
-    foes: G.enemies.filter((foe) => foe.alive).map((foe) => foeSample(foe, self)),
+    foes: G.enemies.filter((foe) => foe.alive && !foe.standIn).map((foe) => foeSample(foe, self)),
     struck: struckFoes(),
     loosed: loosedArrows(),
     acts: { self: actOf(self), partner: partner ? actOf(partner) : null },
@@ -1676,12 +1678,15 @@ function playoutNow(): Sample['playout'] {
   return clock ? { behind: clock.behind, rate: clock.rate, held: clock.held } : null;
 }
 
-/** The foes this frame's arrows ended on, as this game shows them. */
+/** The foes this frame's arrows ended on, as this game shows them: the body nearest where each ended, none where
+ *  that's a partner's stand-in (friendly fire, game/friendlyFire.ts: the host the foe chases stands beside it). */
 function struckFoes(): number[] {
   const struck: number[] = [];
   for (const [x, z] of play.ended) {
-    const foe = G.enemies.find((enemy) => Math.hypot(enemy.pos.x - x, enemy.pos.z - z) < enemy.radius + STRUCK_REACH);
-    if (foe) struck.push(foe.id);
+    const off = (enemy: Enemy): number => Math.hypot(enemy.pos.x - x, enemy.pos.z - z) - enemy.radius;
+    const near = G.enemies.filter((enemy) => off(enemy) < STRUCK_REACH).sort((a, b) => off(a) - off(b));
+    const body = near[0];
+    if (body && !body.standIn) struck.push(body.id);
   }
   return struck;
 }

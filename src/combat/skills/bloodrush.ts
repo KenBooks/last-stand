@@ -125,7 +125,7 @@ const skill: InstantSkill = {
     // (open, and its speed behind Wrath cast as it ends, `RUSH_SPEED` of a full leap's: from play, "should be possible
     // to do wrath at the end of bloodrush too")
     carrySpeed(player, RUSH_SPEED, G.time + dur + HOLD + POUNCE.carry);
-    player.startDash(dir, def.range / dur, dur, { anim: 'bloodrush', hold: HOLD, open: true, pace: pace(BRACE / dur), step: () => {
+    player.startDash(dir, def.range / dur, dur, { anim: 'bloodrush', hold: HOLD, open: true, rips: rawDef.ripsThrough, pace: pace(BRACE / dur), step: () => {
       const p = player.pos, d = player.dash;
       if (d && player.local) rushView(d.t, d.dur, stopped);
       if (d && d.t > d.dur && !stopped) {

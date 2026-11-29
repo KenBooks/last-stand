@@ -475,7 +475,7 @@ function flingSeeds(e: Enemy): void {
  *  lands, while the arena isn't full. */
 function flingPod(e: Enemy, great = false): void {
   const s = R.seeds;
-  if (G.enemies.filter((x) => x.alive).length >= s.aliveMost) return;
+  if (G.enemies.filter((x) => x.alive && !x.ally).length >= s.aliveMost) return;
   const at = podSpot(e);
   if (!at) return;
   fx('seedFling', e.pos.x, e.pos.z, at.x, at.z, s.flight, great ? 1 : 0);

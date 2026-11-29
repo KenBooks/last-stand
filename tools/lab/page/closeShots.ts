@@ -1,0 +1,84 @@
+// `lab shots --close`: the hero's basic attack at a foe straight ahead of him, from as near as a foe can stand (its
+// body against his) out to a few metres (src/combat/projectiles.ts, `strikesBody`). Foes close in to their bodies'
+// room (`FOE_SPACE`, each radius its drawn body's), so the nearest a husk stands is under a metre from his middle; an
+// arrow loosed there must still strike it. Found by `lab coop --scenarios server`, where the ranger's shots at a wave
+// standing 1 to 2 m off him landed nothing. `--canary` makes each foe invulnerable, which must be found unhurt.
+import * as THREE from 'three';
+import type { Lab, Report } from './lab';
+import type { Enemy } from '../../../src/entities/enemy';
+import type { EnemyId } from '../../../src/data/enemies';
+import { G } from '../../../src/state';
+import { ENEMIES } from '../../../src/data/enemies';
+import { clearEnemies } from '../../../src/entities/enemy';
+import { drawAt, letGo } from './shots';
+
+/** what a close shot is loosed at: a small foe, the commonest, and a big one */
+const KINDS: EnemyId[] = ['thornling', 'husk', 'brute'];
+/** how far past the nearest a foe can stand its shots are loosed from (m) */
+const OUT = [0, 0.15, 0.4, 0.8, 1.5];
+/** where the hero stands, facing +x */
+const SPOT: [number, number] = [-14, 12];
+/** how high up a foe the shot is aimed, as a share of its height (its chest) */
+const CHEST = 0.6;
+/** the frames given a loosed shot to land, and its reload to end */
+const LAND_FRAMES = 60;
+const DONE_FRAMES = 240;
+/** a foe's life for the shots: none dies of them */
+const LIFE = 1e6;
+
+/** One shot: the foe's kind, how far its middle stood from his, and what it took. */
+interface CloseShot { kind: EnemyId; distance: number; took: number }
+
+/** A foe of `kind` standing `distance` m straight ahead of the hero, risen and held still. */
+async function ahead(lab: Lab, kind: EnemyId, distance: number): Promise<Enemy> {
+  const hero = G.player;
+  const foe = lab.spawnFoe(kind, new THREE.Vector3(hero.pos.x + distance, 0, hero.pos.z), { wave: 1 });
+  (foe as { maxLife: number }).maxLife = LIFE;
+  foe.life = LIFE;
+  await lab.until(() => foe.spawning <= 0, 240, `the ${kind} never rose`);
+  foe.dazed = Infinity;
+  return foe;
+}
+
+/** One shot drawn and loosed at the chest of a `kind` standing `out` past the nearest it can stand. */
+async function shoot(lab: Lab, kind: EnemyId, out: number, canary: boolean): Promise<CloseShot> {
+  await lab.setup({ at: SPOT, facing: Math.PI / 2, yaw: 0, fresh: false });
+  clearEnemies();
+  const hero = G.player;
+  hero.cooldowns.clear();
+  hero.energy = hero.stats.maxEnergy;
+  const distance = hero.radius + ENEMIES[kind].radius + out;
+  const foe = await ahead(lab, kind, distance);
+  if (canary) foe.invulnerable = true;
+  const chest = foe.pos.clone().setY(foe.height * CHEST);
+  await drawAt(lab, chest);
+  await lab.step(1, () => letGo(chest));
+  await lab.step(LAND_FRAMES, () => letGo(chest));
+  await lab.until(() => !hero.casting, DONE_FRAMES, 'the shot was never over', () => letGo(chest));
+  const took = LIFE - foe.life;
+  clearEnemies();
+  return { kind, distance, took };
+}
+
+/** Each kind shot from each distance: every shot must take something (`canary`: every foe invulnerable). */
+export async function closeShots(lab: Lab, canary: boolean): Promise<Report> {
+  const lines: string[] = [];
+  const problems: string[] = [];
+  for (const kind of KINDS) {
+    const shots: CloseShot[] = [];
+    for (const out of OUT) shots.push(await shoot(lab, kind, out, canary));
+    const said = shots.map((shot) => `${shot.distance.toFixed(2)} m ${Math.round(shot.took)}`).join(', ');
+    lines.push(`  a ${kind} straight ahead, its middle from his, and what each shot took: ${said}`);
+    const missed = shots.filter((shot) => shot.took <= 0);
+    if (!canary) {
+      for (const shot of missed) {
+        problems.push(`close: a shot at a ${kind} ${shot.distance.toFixed(2)} m off missed it`);
+      }
+    } else if (missed.length === shots.length) {
+      lines.push(`  canary, the ${kind} invulnerable: caught`);
+    } else {
+      problems.push(`close: the canary's invulnerable ${kind} was found hurt`);
+    }
+  }
+  return { text: lines.join('\n'), problems };
+}

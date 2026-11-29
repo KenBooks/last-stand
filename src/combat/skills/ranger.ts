@@ -17,7 +17,7 @@ import { groundHeight } from '../../world/arena';
 import { arrowGeometry, ARROW, pullAt } from '../../entities/models/bow';
 import { glintMotes, warmGlintMotes } from '../../fx/glintMotes';
 import { showLaser, warmLaser, LASER_POINTS } from '../../fx/aimLaser';
-import { entry, strikesBody } from '../strikes';
+import { entry, strikesBody, strikesWithPoint } from '../strikes';
 import { arrowMat, stickAt, stickIn, glance, floorIsStone, propIsStone, propSurface, warmStuck, SINK } from '../../fx/stuckArrows';
 import { pastWall } from '../../world/edge';
 import { FOUNTAIN, inBasin } from '../../world/fountain';
@@ -114,11 +114,15 @@ export function loosedFrom(player: Player): THREE.Vector3 {
     if (o.h <= arrow.y) continue;
     if (entry(bx, bz, dx, dz, o.x, o.z, o.r) >= 0) return _loosed.set(bx, arrow.y, bz);
   }
-  // (a foe he stands against as well, its body as tall as the arrow is high: a training dummy close by, from Victor and
-  // play, "should not go through when standing close")
+  // (a foe he stands against as well: a training dummy close by, from Victor and play, "should not go through when
+  // standing close"; a short one too, as an arrow aimed down at it from inside its body passed it: a thornling, 1.1 m
+  // tall under the arrow's 1.3, pressed against him. Loosed at the arrow's height, a shot aimed past it still goes over)
+  // (from his back, not his middle: a foe's arms reach past its circle into his middle, which the shot then met from
+  // inside and passed: `lab shots --close`)
+  const way = Math.hypot(dx, dz) || 1, back = player.radius / way;
   for (const e of G.enemies) {
-    if (!e.alive || e.height <= arrow.y - e.obj.position.y) continue;
-    if (entry(bx, bz, dx, dz, e.pos.x, e.pos.z, e.radius) >= 0) return _loosed.set(bx, arrow.y, bz);
+    if (!e.alive || !e.struckBy(player)) continue;
+    if (entry(bx, bz, dx, dz, e.pos.x, e.pos.z, e.radius) >= 0) return _loosed.set(bx - dx * back, arrow.y, bz - dz * back);
   }
   return arrow;
 }
@@ -266,8 +270,9 @@ function flightPath(origin: THREE.Vector3, dir: THREE.Vector3, v: number, radius
     let first = Infinity;
     if (!pierce) {
       for (const en of G.enemies) {
-        if (!en.alive || en.invulnerable) continue;
-        const hit = strikesBody(en, _c, _b, radius * 0.5);
+        // (struck as the arrow strikes: a rival of his own side passed through, a partner by friendly fire not)
+        if (!en.alive || en.invulnerable || !en.struckBy(G.player)) continue;
+        const hit = strikesWithPoint(en, _tip.set(px, py, pz), pos, ARROW / 2, radius * 0.5);
         if (hit >= 0) first = Math.min(first, hit);
       }
       if (first <= 1) return contact(new THREE.Vector3().lerpVectors(_c, _b, first));

@@ -34,6 +34,7 @@ import { on, emit } from '../events';
 import { isCoop, fightGuest, fightHost, nearestPlayer, readying } from '../net/role';
 import { creditRaise, resetMine } from './stats';
 import { duelFall, enterDuel, leaveDuel, newDuel, updateDuel, type DuelSetup, type DuelState } from './duel';
+import { standAllies } from './friendlyFire';
 import { rand, randInt, shuffle, weighted } from '../util';
 import type { EnemyId } from '../data/enemies';
 import type { Enemy } from '../entities/enemy';
@@ -405,6 +406,8 @@ export function updateRun(dt: number): void {
   const r = G.run;
   // (a duel has turns of its own, on every game: game/duel.ts)
   if (r?.duel) { updateDuel(dt); return; }
+  // (each game's own hero's hits on his partners, every game alike: game/friendlyFire.ts)
+  standAllies();
   if (!r || fightGuest()) return;
   // multiplier decays without kills
   if (r.multiplier > 1) {
@@ -421,7 +424,7 @@ export function updateRun(dt: number): void {
     if (r.timer <= 0) startWave();
   } else if (r.phase === 'fighting') {
     r.waveTime += dt;
-    const alive = G.enemies.filter((e) => e.alive).length;
+    const alive = G.enemies.filter((e) => e.alive && !e.ally).length;
     r.nextGroupT -= dt;
     if (r.queue.length && (r.nextGroupT <= 0 || alive === 0) && alive < WAVES.maxAlive(r.wave, partyScale(r.party).alive)) {
       spawnGroup(r.queue.shift()!);

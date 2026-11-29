@@ -1,6 +1,7 @@
 // `lab ui`'s `coop` state (`../uiKit.ts` `Steps`): the Play together dialog opened by its button (`../uiCoop.ts`).
 import { closeCoopDialog, COOP_CANARY, coopShown, openCoopPicked } from '../uiCoop';
 import { caught } from '../uiKit';
+import { TICK_CANARY } from '../uiCoopServerTick';
 import type { Steps } from '../uiKit';
 
 const STATE: Steps = {
@@ -8,6 +9,6 @@ const STATE: Steps = {
   open: openCoopPicked,
   close: closeCoopDialog,
   check: (canary) => coopShown('coop', canary),
-  canary: caught(COOP_CANARY),
+  canary: caught(COOP_CANARY, TICK_CANARY),
 };
 export default STATE;

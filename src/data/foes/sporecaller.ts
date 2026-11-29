@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   sporecaller: {
     def: {
       name: 'Sporecaller', model: 'sporecaller', ai: 'ranged',
-      life: 95, damage: 32, damageType: 'vitality', speed: 4.0, radius: 0.5,
+      life: 95, damage: 32, damageType: 'vitality', speed: 4.0, radius: 0.45,
       range: 12.5, keepAway: 8, windup: 0.8, recover: 0.4, cooldown: 2.3,
       projectile: { speed: 11.5, radius: 0.38, color: 0x9cff3a, trail: 0x2c4a1c, core: 0.6, look: 'spore' },
       evade: { how: 'duck', chance: 0.5, from: ['shot'], sees: Math.PI / 4, down: 1.1, top: 0.5 },

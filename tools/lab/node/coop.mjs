@@ -17,6 +17,7 @@ import { partnerInHouse } from './coopHouses.mjs';
 import { choirTogether } from './coopChoir.mjs';
 import { partnerOnSeat } from './coopSeats.mjs';
 import { partnerThroughWall } from './coopWallTouch.mjs';
+import { heroesStrikeEachOther } from './coopHeroFire.mjs';
 import { drinkTogether, tavernRecovery } from './coopTavern.mjs';
 import { fightDuel } from './coopDuel.mjs';
 import { fightPartyDuel } from './coopDuelParty.mjs';
@@ -784,6 +785,9 @@ export async function runCoop(side, options) {
   if (scenarios?.includes('houses') && scenarios.length !== 1) throw labError('coop: houses runs alone');
   if (scenarios?.includes('seats') && scenarios.length !== 1) throw labError('coop: seats runs alone');
   if (scenarios?.includes('wall-touch') && scenarios.length !== 1) throw labError('coop: wall-touch runs alone');
+  if (scenarios?.includes('hero-fire') && (scenarios.length !== 1 || party !== 2)) {
+    throw labError('coop: hero-fire runs alone, on a pair');
+  }
   if (scenarios?.includes('choir') && scenarios.length !== 1) throw labError('coop: choir runs alone, in the crypt');
   if (hiddenHost && (scenarios.length !== 1 || party !== 2)) {
     throw labError('coop: hidden-host runs alone, on a pair');
@@ -875,8 +879,9 @@ export async function runCoop(side, options) {
       problems.push(...await tavernRecovery(pair, callPage, lines, { code, late, canary }));
       return { text: lines.join('\n'), problems };
     }
-    // The hidden-host canary needs the ordinary startup to reach an unheld countdown.
-    const startCanary = canary && !hiddenHost;
+    // The hidden-host canary needs the ordinary startup to reach an unheld countdown, and hero-fire's a countdown no
+    // wave has come in yet.
+    const startCanary = canary && !hiddenHost && !scenarios?.includes('hero-fire');
     const start = await startTogether(pair, { ping, jitter }, lines, startCanary);
     const casting = start.free ? 'free casting' : 'a run\'s costs and cooldowns';
     lines.push(`the guest practising in its lobby as the host started; in the run: ${casting}`);
@@ -890,6 +895,11 @@ export async function runCoop(side, options) {
       lines.push(`canary: the guest's joining bar hidden ${hidden ? 'caught' : 'went unseen'}`);
       if (!hidden) problems.push('coop: the canary\'s hidden joining bar went unseen');
       else problems.splice(0, problems.length, ...problems.filter((p) => !p.includes(JOIN_CANARY)));
+    }
+    if (scenarios?.length === 1 && scenarios[0] === 'hero-fire') {
+      // (friendly fire between the heroes, in the run's countdown: node/coopHeroFire.mjs)
+      problems.push(...await heroesStrikeEachOther(pair, callPage, lines, { canary }));
+      return { text: lines.join('\n'), problems };
     }
     if (scenarios?.length === 1 && scenarios[0] === 'choir') {
       // (the Cantor's ring and stones, in the crypt: node/coopChoir.mjs)

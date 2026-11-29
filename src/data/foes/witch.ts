@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   witch: {
     def: {
       name: 'Rift Witch', model: 'witch', ai: 'ranged',
-      life: 105, damage: 34, damageType: 'vitality', speed: 4.3, radius: 0.5,
+      life: 105, damage: 34, damageType: 'vitality', speed: 4.3, radius: 0.4,
       range: 13, keepAway: 8.5, windup: 0.75, recover: 0.4, cooldown: 2.2,
       projectile: { speed: 13, radius: 0.35, color: 0xc050ff, trail: 0x1a0428, core: 0.7, look: 'void' },
       evade: { how: 'blink', chance: 0.5, from: ['shot', 'wave', 'rush', 'beam', 'area'], sees: Math.PI / 4, reach: [3, 5.5] },

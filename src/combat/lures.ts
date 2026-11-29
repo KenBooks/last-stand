@@ -22,7 +22,7 @@ export const lures: Lure[] = [];
 export const LURE_SLOT = 16;
 
 /** Whether a lure can draw this foe at all. */
-export const lurable = (e: Enemy): boolean => e.alive && !e.hero && !e.boss && !e.def.dummy && !e.net;
+export const lurable = (e: Enemy): boolean => e.alive && !e.hero && !e.boss && !e.def.dummy && !e.net && !e.standIn;
 
 /** The lure standing at (x, z), if any (a blow shown on a co-op guest finds what it landed on by where it fell). */
 export function lureAt(x: number, z: number): Lure | undefined {

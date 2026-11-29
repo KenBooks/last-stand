@@ -84,6 +84,12 @@ of the campfire's logs; the host, stood by it, points at it as a cursor over its
 for him while the guest's game reports him sat, a free log beside it must be, and once the guest is up his log must be
 again. `--canary` clears the host's copy of the guest's sit just before it points, which must read as the log free.
 
+`coop --scenarios hero-fire` runs alone on a pair (`node/coopHeroFire.mjs`, `page/coopHeroFire.ts`): friendly fire
+between heroes in a run (`game/friendlyFire.ts`). Held in the run's countdown, each game deals its partner's stand-in
+100 arcane and the partner's own game must take the room's share (50%) of it through his resistance, and a hit of four
+times his life must take no more than 0.6 of it; neither run may count the stand-in as a foe. `--canary` has the host's
+game take the whole of the guest's hit, which must read as the share missed. On main it fails, having none.
+
 `coop --class ranger --scenarios wall-touch` runs alone, in the village with no run (`node/coopWallTouch.mjs`,
 `page/coopWallTouch.ts`): a ranger's Hedgeward broken by a partner's touch (`touchedByPartner` in
 `combat/skills/hedgeward.ts`, `net/wardTouch.ts`; from the owner, "its currently possible to troll other players in

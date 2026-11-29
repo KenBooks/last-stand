@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   husk: {
     def: {
       name: 'Hollow Husk', model: 'husk', ai: 'melee',
-      life: 135, damage: 24, damageType: 'physical', speed: 3.7, radius: 0.55,
+      life: 135, damage: 24, damageType: 'physical', speed: 3.7, radius: 0.3,
       range: 1.75, windup: 0.6, recover: 0.6, cooldown: 1.3,
       cost: 1.5, score: 1.5,
     },

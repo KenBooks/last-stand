@@ -13,6 +13,7 @@
 // joining; left or cancelled, the dialog's choices come back as they were.
 // Its canary moves Open a room off the window's foot, which must be found.
 import type { Lab } from './lab';
+import { serverTickStill } from './uiCoopServerTick';
 import { G } from '../../../src/state';
 import * as warm from '../../../src/game/warm';
 import { session, leaveRoom } from '../../../src/net/session';
@@ -415,8 +416,11 @@ export async function coopShown(state: 'coop' | 'coopRename' | 'coopTouch', cana
   const found = await dialogFound(state);
   const picked = state === 'coopRename' ? null : pickedFound(state, PICKS[state]);
   const typing = state === 'coop' ? seen : null;
-  const lines = [...found.lines, ...(own?.lines ?? []), ...(picked?.lines ?? []), ...(typing?.lines ?? [])];
-  const problems = [...found.problems, ...(own?.problems ?? []), ...(picked?.problems ?? []), ...(typing?.problems ?? [])];
+  const tick = state === 'coop' ? await serverTickStill((selector) => onItsPage(selector), canary) : null;
+  const lines = [...found.lines, ...(own?.lines ?? []), ...(picked?.lines ?? []), ...(typing?.lines ?? []),
+    ...(tick?.lines ?? [])];
+  const problems = [...found.problems, ...(own?.problems ?? []), ...(picked?.problems ?? []),
+    ...(typing?.problems ?? []), ...(tick?.problems ?? [])];
   if (!canary) return { lines, problems };
   const host = (await onItsPage('#btn-coop-host'))!;
   // (its transitions off: a button's eases its transform, and the move wasn't there yet when measured)

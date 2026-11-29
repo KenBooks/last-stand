@@ -12,7 +12,7 @@ export const FOES: FoeFile = {
   twinslab: {
     def: {
       name: 'Slab', pair: 'The Ossuary Twins', shares: 'twinreliquary', model: 'twinslab', ai: 'twins',
-      life: 3000, damage: 135, damageType: 'physical', speed: 2.6, radius: 1.5,
+      life: 3000, damage: 135, damageType: 'physical', speed: 2.6, radius: 1.2,
       range: 4, windup: 1.0, recover: 0.9, cooldown: 4.2,
       cost: 0, score: 75, knockbackResist: 1, freezeResist: 0.8, heft: 4, boss: true, accent: 0xffc070,
       bossKit: {
@@ -45,7 +45,7 @@ export const FOES: FoeFile = {
   twinreliquary: {
     def: {
       name: 'Reliquary', pair: 'The Ossuary Twins', shares: 'twinslab', model: 'twinreliquary', ai: 'twins',
-      life: 3000, damage: 95, damageType: 'vitality', speed: 2.9, radius: 1.0,
+      life: 3000, damage: 95, damageType: 'vitality', speed: 2.9, radius: 1.05,
       range: 14, windup: 0.8, recover: 0.8, cooldown: 3.6,
       cost: 0, score: 75, knockbackResist: 1, freezeResist: 0.6, boss: true, accent: 0x8fe8ff,
       bossKit: {

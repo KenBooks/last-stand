@@ -83,7 +83,7 @@ const skill: InstantSkill = {
     _at.set(player.pos.x + _to.x, 0, player.pos.z + _to.z);
     let middle: Enemy | null = null, nearest = SNAP;
     for (const e of G.enemies) {
-      if (!e.alive || e.invulnerable) continue;
+      if (!e.alive || e.invulnerable || e.ally) continue;
       const d = Math.hypot(e.pos.x - _at.x, e.pos.z - _at.z) - e.radius;
       if (d < nearest) { nearest = d; middle = e; }
     }

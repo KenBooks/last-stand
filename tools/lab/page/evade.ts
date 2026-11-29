@@ -23,6 +23,7 @@ import { inObstacle } from '../../../src/world/collision';
 import { lineClear } from '../../../src/world/navigation';
 import { bindKnown, holdFor, pressing, skillNamed, type BoundSkill } from './cast';
 import { FACING, SPOT } from './death';
+import { duckedDeathOf } from './duckedDeath';
 
 export interface EvadeOptions {
   fixture: Fixture;
@@ -357,7 +358,11 @@ export async function evade(lab: Lab, options: EvadeOptions): Promise<Report> {
   } finally {
     undo?.();
   }
-  if (!options.canary) return { text: lines.join('\n'), problems };
+  const fixture: Fixture = { at: SPOT, facing: (FACING * Math.PI) / 180, view: 'third', ...options.fixture };
+  const setUp = async (): Promise<void> => { await lab.setup(fixture); };
+  const killed = await duckedDeathOf(lab, setUp, options.canary);
+  lines.push(...killed.lines);
+  if (!options.canary) return { text: lines.join('\n'), problems: [...problems, ...killed.problems] };
   const seen = problems.some((problem) => problem.includes('from behind'));
   const down = problems.some((problem) => problem.includes('struck after evading'));
   const canary = [
@@ -366,5 +371,5 @@ export async function evade(lab: Lab, options: EvadeOptions): Promise<Report> {
       ? [] : ['the canary\'s duck that never went down went unseen']),
   ];
   lines.push(`canary: seen from behind ${seen ? 'caught' : 'missed'}, a duck not down ${down ? 'caught' : 'missed'}`);
-  return { text: lines.join('\n'), problems: canary };
+  return { text: lines.join('\n'), problems: [...canary, ...killed.problems] };
 }

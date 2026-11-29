@@ -330,7 +330,7 @@ function autoAim(out: THREE.Vector3): THREE.Vector3 {
   let best = AUTO_RANGE;
   let found = false;
   for (const e of G.enemies) {
-    if (!e.alive || e.spawning > 0) continue;
+    if (!e.alive || e.spawning > 0 || e.ally) continue;
     const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
     if (d < best) { best = d; out.set(e.pos.x, 0, e.pos.z); found = true; }
   }

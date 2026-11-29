@@ -22,6 +22,8 @@ export interface FightStart {
   seed: number;
   training: boolean;
   party: [string, number, string][];
+  /** foes' friendly fire in the room (combat/foeFire.ts; none said: the default) */
+  ff?: number;
 }
 
 export const fightServer = {
