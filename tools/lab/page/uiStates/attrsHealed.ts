@@ -120,9 +120,9 @@ function judge(canary: boolean): Found {
 
 const STATE: Steps = {
   order: 24,
-  open() {
+  async open(lab) {
     const hero = G.player;
-    showPanels('inventory');
+    await showPanels(lab, 'inventory');
     document.querySelector<HTMLElement>('.menu-right .tab[data-tab="attrs"]')!.click();
     const life = hero.life;
     hero.life = hero.stats.maxLife;
