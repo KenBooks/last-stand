@@ -8,7 +8,7 @@
 // Vines are the one hold that reaches him (`snareAlly`, the ranger's Snarebloom Arrow; from the owner: "dont forget
 // to root other players in coop too, length proportional to friendly fire %... and increase damage taken from foes
 // as a fraction of 25%"): told to his game (`ffr`), which roots him for the room's share of the time.
-import * as THREE from 'three';
+import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { HERO_FIRE, PVP, ROOTED } from '../data/balance';
 import { DAMAGE_TYPES, hurtByRival } from '../combat/damage';
@@ -136,7 +136,7 @@ export function heroFireHits(by: Player, rows: unknown): void {
     if (Math.hypot(atX - me.pos.x, atZ - me.pos.z) > PVP.dodged) continue;
     const held = heldOf(by, Math.max(0, amount) * heroFire.share);
     if (held <= 0) continue;
-    if (!hurtByRival(me, held, DAMAGE_TYPES[type] ?? 'physical', new THREE.Vector3(fromX, 0, fromZ))) continue;
+    if (!hurtByRival(me, held, DAMAGE_TYPES[type] ?? 'physical', new Vec3(fromX, 0, fromZ))) continue;
     if (crit) floatText(me.pos.x, 2.9, me.pos.z, 'Critical', 'info', '#ffd27a');
   }
 }

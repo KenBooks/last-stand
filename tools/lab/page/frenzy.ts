@@ -3,7 +3,7 @@
 // Frenzy, its cooldown gone as the Frenzy fills, and builds none and holds none off as it strikes; a full Frenzy
 // regenerates faster; an armed warrior is as he was. Cast again within its cooldown at a full Frenzy, Bloodrush costs
 // twice the last each time, and its own again only once its whole cooldown has passed since the last.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Frame, Lab, Report } from './lab';
 import { G } from '../../../src/state';
 import { hurtPlayer } from '../../../src/combat/damage';
@@ -82,7 +82,7 @@ async function checkWrath(lab: Lab, hero: Player, check: Check): Promise<void> {
 async function checkBloodrush(lab: Lab, hero: Player, check: Check): Promise<void> {
   const rush = hero.skillAt(RUSH_KEY);
   if (rush?.def.impl !== 'bloodrush') throw new Error(`no Bloodrush on ${RUSH_KEY}: ${rush?.def.impl}`);
-  const ahead = hero.pos.clone().add(new THREE.Vector3(0, 0, DUMMY_AHEAD));
+  const ahead = hero.pos.clone().add(new Vec3(0, 0, DUMMY_AHEAD));
   hero.frenzy = FRENZY.cap;
   check(hero.tryCast(rush, RUSH_KEY, ahead), `Bloodrush refused at a full Frenzy (${hero.refused})`);
   const left = hero.cooldownLeft('bloodrush');
@@ -111,12 +111,12 @@ async function checkBloodrush(lab: Lab, hero: Player, check: Check): Promise<voi
 /** Bloodrush through a dummy: struck, but no stack built and the decay not held off. */
 async function checkRushBuildsNone(lab: Lab, hero: Player, check: Check): Promise<void> {
   const rush = hero.skillAt(RUSH_KEY)!;
-  const at = hero.pos.clone().add(new THREE.Vector3(0, 0, DUMMY_AHEAD));
+  const at = hero.pos.clone().add(new Vec3(0, 0, DUMMY_AHEAD));
   const dummy = lab.spawnFoe('dummy', at);
   await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
   hero.frenzy = 3;
   hero.frenzyAt = -Infinity;
-  hero.tryCast(rush, RUSH_KEY, at.clone().add(new THREE.Vector3(0, 0, 2)));
+  hero.tryCast(rush, RUSH_KEY, at.clone().add(new Vec3(0, 0, 2)));
   await settle(lab, hero);
   check(dummy.killer === hero, 'Bloodrush never struck the dummy');
   check(hero.frenzy <= 3, `Bloodrush built Frenzy: ${hero.frenzy} from 3`);
@@ -154,7 +154,7 @@ const CHAIN_EVERY = 10;
 const CHAIN_TAPS = 6;
 
 /** The frame's input for a key tapped every `every` frames: down on the first of each, up on the rest. */
-function tapping(key: string, every: number, aim: THREE.Vector3): (frame: number) => Frame {
+function tapping(key: string, every: number, aim: Vec3): (frame: number) => Frame {
   return (frame) => ({ keys: frame % every === 0 ? [key] : [], aim });
 }
 
@@ -165,7 +165,7 @@ async function checkChain(lab: Lab, check: Check): Promise<string> {
   await lab.setup({ gear: 'bare' });
   const hero = lab.player;
   hero.energy = hero.stats.maxEnergy;
-  const aim = hero.pos.clone().add(new THREE.Vector3(0, 0, 6));
+  const aim = hero.pos.clone().add(new Vec3(0, 0, 6));
   let dashes = 0, last = hero.dash;
   // (Energy past his most: each dash chained within its cooldown costs twice the last, six of them 63 times one)
   const holdFull = (): void => {
@@ -196,7 +196,7 @@ const HELD_FRAMES = 120;
 async function checkHeld(lab: Lab, check: Check): Promise<string> {
   await lab.setup({ gear: 'bare' });
   const hero = lab.player;
-  const aim = hero.pos.clone().add(new THREE.Vector3(0, 0, 6));
+  const aim = hero.pos.clone().add(new Vec3(0, 0, 6));
   hero.energy = hero.stats.maxEnergy;
   const energy = hero.energy;
   let dashes = 0, last = hero.dash;
@@ -227,12 +227,12 @@ async function checkFilledByPunch(lab: Lab, check: Check): Promise<void> {
   hero.energy = hero.stats.maxEnergy;
   hero.frenzy = FRENZY.cap - 1;
   hero.frenzyAt = G.time;
-  const away = hero.pos.clone().add(new THREE.Vector3(6, 0, 0));
+  const away = hero.pos.clone().add(new Vec3(6, 0, 0));
   await lab.step(1, () => ({ keys: [RUSH_KEY], aim: away }));
   await lab.step(1, () => ({ aim: away }));
   check(hero.cooldownLeft('bloodrush') > 0, 'Bloodrush cast below a full Frenzy by its key started no cooldown');
   await settle(lab, hero);
-  const ahead = hero.pos.clone().add(new THREE.Vector3(0, 0, 1.2));
+  const ahead = hero.pos.clone().add(new Vec3(0, 0, 1.2));
   const dummy = lab.spawnFoe('dummy', ahead);
   await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
   hero.frenzy = FRENZY.cap - 1;
@@ -281,7 +281,7 @@ async function checkRampage(lab: Lab, check: Check): Promise<string> {
   // (and it decays meanwhile: no blow has landed for over the wait)
   check(air.built < 0 && !air.held, `Rampage at nothing built ${air.built} and held: ${air.held}`);
   check(air.ramp === 1, `Rampage at nothing built up to x${air.ramp.toFixed(2)}`);
-  const dummy = lab.spawnFoe('dummy', hero.pos.clone().add(new THREE.Vector3(0, 0, 1.2)));
+  const dummy = lab.spawnFoe('dummy', hero.pos.clone().add(new Vec3(0, 0, 1.2)));
   await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
   const into = await rampageFor(lab, hero);
   check(into.built > 0 && into.held, `Rampage into a dummy built ${into.built} and held: ${into.held}`);
@@ -298,7 +298,7 @@ async function checkFreeCasting(lab: Lab, check: Check): Promise<string> {
   await lab.setup({ gear: 'bare' });
   const hero = lab.player;
   hero.sandbox = true;
-  const ahead = hero.pos.clone().add(new THREE.Vector3(0, 0, 1.2));
+  const ahead = hero.pos.clone().add(new Vec3(0, 0, 1.2));
   const dummy = lab.spawnFoe('dummy', ahead);
   await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
   hero.frenzy = 0;
@@ -351,7 +351,7 @@ async function holdFullFor(lab: Lab, hero: Player, seconds: number): Promise<voi
 }
 
 /** The Energy one cast of Bloodrush at a full Frenzy took (refused: none). */
-function paidFor(hero: Player, check: Check, aim: THREE.Vector3): number {
+function paidFor(hero: Player, check: Check, aim: Vec3): number {
   const rush = hero.skillAt(RUSH_KEY)!;
   hero.frenzy = FRENZY.cap;
   hero.energy = PLENTY;
@@ -380,7 +380,7 @@ async function checkCostRun(lab: Lab, check: Check, canary: FrenzyOptions['canar
   if (canary) plantCanary(hero, canary);
   const rush = hero.skillAt(RUSH_KEY)!;
   const base = rush.def.cost;
-  const aim = hero.pos.clone().add(new THREE.Vector3(0, 0, 6));
+  const aim = hero.pos.clone().add(new Vec3(0, 0, 6));
   const paid: number[] = [];
   for (let cast = 0; cast < RUN_CASTS; cast++) {
     paid.push(paidFor(hero, check, aim));

@@ -68,7 +68,7 @@ export function strikesBody(e: Enemy, a: Vec3, b: Vec3, around = 0, struck?: Str
 export const BODY_THICK = 0.05;
 
 /** The body met first along `_dir` from `a` for `length` m, or null. */
-function castAlong(e: Enemy, a: THREE.Vector3, length: number): THREE.Intersection | null {
+function castAlong(e: Enemy, a: Vec3, length: number): Hit | null {
   ray.set(a, _dir);
   ray.far = length;
   return castSolid(e.obj, ray);
@@ -76,7 +76,7 @@ function castAlong(e: Enemy, a: THREE.Vector3, length: number): THREE.Intersecti
 
 /** The body met first by a shot `around` m thick along `_dir` from `a`: its middle's line, then lines that far off it
  *  across (level) and up, the nearest hit of them. */
-function thickHit(e: Enemy, a: THREE.Vector3, length: number, around: number): THREE.Intersection | null {
+function thickHit(e: Enemy, a: Vec3, length: number, around: number): Hit | null {
   let best = castAlong(e, a, length);
   _across.set(-_dir.z, 0, _dir.x);
   if (_across.lengthSq() < 1e-9) _across.set(1, 0, 0);
@@ -91,7 +91,7 @@ function thickHit(e: Enemy, a: THREE.Vector3, length: number, around: number): T
 }
 /** the four lines off a thick shot's middle: across either way, up and down */
 const OFFSETS: [number, number][] = [[0, 1], [0, -1], [1, 1], [1, -1]];
-const _across = new THREE.Vector3(), _up = new THREE.Vector3(), _off = new THREE.Vector3();
+const _across = new Vec3(), _up = new Vec3(), _off = new Vec3();
 
 /**
  * Where along its point's step a shot with its point `point` m ahead of its middle meets `e`'s body (0..1, as
@@ -101,7 +101,7 @@ const _across = new THREE.Vector3(), _up = new THREE.Vector3(), _off = new THREE
  * between two frames' points, was met from inside it, where a ray finds no face: an arrow at a husk 0.75 to 1.15 m
  * off, and at 2.25 m, flew through it, on main too (`lab shots --close`).
  */
-export function strikesWithPoint(e: Enemy, from: THREE.Vector3, to: THREE.Vector3, point: number, around = 0,
+export function strikesWithPoint(e: Enemy, from: Vec3, to: Vec3, point: number, around = 0,
   struck?: Struck): number {
   const step = from.distanceTo(to);
   if (step < 1e-6) return -1;
@@ -110,7 +110,7 @@ export function strikesWithPoint(e: Enemy, from: THREE.Vector3, to: THREE.Vector
   if (share < 0) return -1;
   return Math.max(0, (share * from.distanceTo(_tip) - point) / step);
 }
-const _tip = new THREE.Vector3();
+const _tip = new Vec3();
 
 /**
  * Where along the step from `a` to `b` a shot meets a ducked foe (entities/evade.ts), or -1: within its circle and

@@ -6,7 +6,7 @@
 // one's does, and it must be shown over the floor about as long. `--canary` plants each fault in turn
 // (`DUCKED_DEATH`: let fall limp from under the floor, and left in the ground), which must each be caught. A tree
 // without it (main) measures as it is.
-import * as THREE from 'three';
+import { boundsOf, Box3, Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import { G } from '../../../src/state';
@@ -49,7 +49,7 @@ function heightsOf(foe: Enemy): { high: number; low: number } {
   const floor = groundHeight(foe.pos.x, foe.pos.z);
   if (!ragdoll) {
     foe.obj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(foe.obj, true);
+    const box = boundsOf(foe.obj, new Box3(), true);
     return { high: box.max.y - floor, low: box.min.y - floor };
   }
   let high = -Infinity;
@@ -61,7 +61,7 @@ function heightsOf(foe: Enemy): { high: number; low: number } {
   }
   return { high, low };
 }
-const _point = new THREE.Vector3();
+const _point = new Vec3();
 
 /** Whether `foe`'s body is shown over the floor now. */
 function shownOver(foe: Enemy, high: number): boolean {
@@ -72,7 +72,7 @@ function shownOver(foe: Enemy, high: number): boolean {
 /** A Sporecaller before the hero, risen; ducked all the way down if `ducked`; then killed by a blow from him. */
 async function killedOne(lab: Lab, ducked: boolean): Promise<Fall> {
   const hero = G.player;
-  const forward = new THREE.Vector3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
+  const forward = new Vec3(Math.sin(hero.facing), 0, Math.cos(hero.facing));
   const spot = hero.pos.clone().addScaledVector(forward, AHEAD);
   const foe = lab.spawnFoe('sporecaller', spot);
   await lab.until(() => foe.spawning <= 0, RISE_FRAMES, 'the sporecaller never rose');

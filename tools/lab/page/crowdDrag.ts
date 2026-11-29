@@ -13,7 +13,7 @@
 // - cost: what the foes' moving and pushing apart cost a frame with 60 of them about.
 // `--canary` plants a fault for each check (the drag off, two bodies on top of each other, a radius off its body,
 // foes' fire left on where the room says off, the slammers' sparing of their kind taken).
-import * as THREE from 'three';
+import { Mesh, Vec3 } from './sceneApi.ts';
 import type { Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
@@ -102,7 +102,7 @@ async function untilRisen(lab: Lab, foes: Enemy[]): Promise<void> {
 
 /** A foe of `kind` at (`x`, `z`), as strong as wave `wave`; `lasting`: it can't be killed. */
 function foeAt(lab: Lab, kind: EnemyId, x: number, z: number, wave = 1, lasting = false): Enemy {
-  const foe = lab.spawnFoe(kind, new THREE.Vector3(x, 0, z), { wave });
+  const foe = lab.spawnFoe(kind, new Vec3(x, 0, z), { wave });
   if (lasting) {
     (foe as { maxLife: number }).maxLife = 1e9;
     foe.life = 1e9;
@@ -313,7 +313,7 @@ async function ringOf(lab: Lab, kind: EnemyId, count: number, out: number, x: nu
 async function closedOn(lab: Lab, foes: Enemy[], canary: boolean): Promise<{ most: number; over: number }> {
   await lab.step(300);
   const alive = foes.filter((foe) => foe.alive);
-  if (canary && alive.length > 1) alive[1].pos.copy(alive[0].pos).add(new THREE.Vector3(0.05, 0, 0));
+  if (canary && alive.length > 1) alive[1].pos.copy(alive[0].pos).add(new Vec3(0.05, 0, 0));
   return overlaps(alive);
 }
 
@@ -366,7 +366,7 @@ function bodyOut(foe: Enemy): number {
   const flat: FlatTriangles = [];
   foe.model.root.updateWorldMatrix(true, true);
   foe.model.root.traverse((object) => {
-    const mesh = object as THREE.Mesh;
+    const mesh = object as Mesh;
     if (!mesh.isMesh || !mesh.visible || !mesh.geometry?.attributes.position) return;
     const placed = new Float32Array(mesh.geometry.attributes.position.count * 3);
     placeVertices(mesh, placed);

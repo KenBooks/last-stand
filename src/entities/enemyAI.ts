@@ -143,14 +143,14 @@ const isFoe = (target: Enemy | Player): target is Enemy => !('cls' in target);
  * A foe's attack landing on another foe (`FRIENDLY_FIRE`): dealt where the fight is simulated (a guest's copy
  * shows it as the host's reports have it), never on a dummy, a duel's stand-in or one rising or under the floor.
  */
-export function strayHit(foe: Enemy, damage: number, type: DamageType, from: THREE.Vector3): void {
+export function strayHit(foe: Enemy, damage: number, type: DamageType, from: Vec3): void {
   if (!foesFire() || !simulates()) return;
   if (!foe.alive || foe.spawning || foe.buried || foe.def.dummy || foe.standIn) return;
   foe.takeDamage(damage * foeFire.share, { type, from });
 }
 
 /** A foe's bolt striking what it met: a hero (his own game hurts him) or another foe. */
-function boltStruck(target: Enemy | Player, damage: number, type: DamageType, pos: THREE.Vector3, by: Attacker): void {
+function boltStruck(target: Enemy | Player, damage: number, type: DamageType, pos: Vec3, by: Attacker): void {
   if (isFoe(target)) strayHit(target, damage, type, pos);
   else hurtPlayer(target, damage, type, pos, by);
 }

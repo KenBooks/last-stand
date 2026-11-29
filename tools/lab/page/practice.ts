@@ -8,6 +8,7 @@
 // while the lobby was practice (a co-op guest's, as its host starts) kept the lobby's free casting through the
 // whole run. With a canary, that run again with free casting planted, which must be caught.
 import { pressHeld } from './holdPress';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab, Report } from './lab';
 import type { SkillDef, SkillKey } from '../../../src/types';
 import type { Enemy } from '../../../src/entities/enemy';

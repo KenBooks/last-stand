@@ -5,7 +5,7 @@
 // through the husk to the hero, and the slam leaves the husk whole. `--canary` leaves foes' fire on where the room
 // says off, which must be caught. A tree without the room's share (main) reads its whole share alone. Then the
 // slammers' kinds (strayKinds.ts): a slam and a lava splash spare their own kind and strike other foes, a vine none.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
@@ -48,7 +48,7 @@ interface Pass { boltOnHusk: number; heroStruck: number; slamOnHusk: number }
 
 /** A foe of `kind` at (`x`, `z`) that stands still and can't be killed, risen. */
 async function standing(lab: Lab, kind: EnemyId, x: number, z: number): Promise<Enemy> {
-  const foe = lab.spawnFoe(kind, new THREE.Vector3(x, 0, z), { wave: 1 });
+  const foe = lab.spawnFoe(kind, new Vec3(x, 0, z), { wave: 1 });
   (foe as { maxLife: number }).maxLife = 1e9;
   foe.life = 1e9;
   await lab.until(() => !foe.spawning, 240, `the ${kind} never rose`);
@@ -133,7 +133,7 @@ async function killPass(lab: Lab, setUp: () => Promise<void>, canary: boolean): 
 }
 
 /** How far from `fell` the body's farthest part is (m, along the floor): its ragdoll's points, or its model's place. */
-function farthestPart(foe: Enemy, fell: THREE.Vector3): number {
+function farthestPart(foe: Enemy, fell: Vec3): number {
   const ragdoll = foe.corpse?.ragdoll;
   const from = (x: number, z: number) => Math.hypot(x - fell.x, z - fell.z);
   if (!ragdoll) return from(foe.obj.position.x, foe.obj.position.z);
@@ -144,7 +144,7 @@ function farthestPart(foe: Enemy, fell: THREE.Vector3): number {
   }
   return farthest;
 }
-const _point = new THREE.Vector3();
+const _point = new Vec3();
 
 /** The problems with a husk killed by a foe's bolt. */
 function killProblems(killed: Killed): string[] {

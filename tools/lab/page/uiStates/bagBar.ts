@@ -82,7 +82,7 @@ const STATE: Steps = {
     const hero = G.player;
     kept = { style: hero.weaponStyle, frenzy: hero.frenzy, frenzyAt: hero.frenzyAt, loadout: { ...hero.loadout } };
     lab.wield({ gear: 'bare' });
-    showPanels('inventory');
+    await showPanels(lab, 'inventory');
     hero.frenzy = FRENZY.cap;
     hero.frenzyAt = G.time + 1e4;
     await frames(lab);
