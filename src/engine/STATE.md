@@ -747,3 +747,23 @@ The stand-in, twice: standing 41.7 and 40.2 ms (the update 20.5 and 19.9, the re
 and 24.9). The player stage 10.2 to 11.5 (the partners' copies 1.5 to 1.8 each, posed one frame in two at Very low,
 the hero 3.5 to 4.3), the foes' 4.9 to 5.9. Standing is at the target's 40 ms; casting is 6 to 8 ms over it, most of
 that the render (the scene placed and its records, 1 to 1.5 ms each more than standing).
+
+Towards morning (Bulwark 105921f, the game's 0cced2d10):
+- **A pose program's stack is sized once, its top an index** (da3b8c4), and **a node left as it was placed isn't
+  made again** (105921f: its numbers to the bit, its shown flag and its parent's matrix as last placed; a 300-frame
+  random test against all of them made again, its canary failing at frame 2).
+- **A plain material whose version moved and came out the same is kept as described** (`materialId` returned before
+  `keepPlain`, and `stillPlain` failed for it from then on), and **the elites' aura rings share a material a colour**
+  (`sharedAura` in `enemy.ts`): 32 to 25 plain materials described a frame. `lab perf`'s census names the materials
+  whose version moves, by mesh; the rest are effects fading on their own clocks.
+- **`lab armik` starts each call from the script's memory** (`startAlike` in `armIK.ts`): left to each its own, the
+  two-hander's slant (glided by a parabola's least through three costs) carried rounding from frame to frame, 8e-10
+  apart going into the first call they parted at, 1.9e-2 a thousand calls on. Held alike, 11,488 solves within
+  4.1e-13; a memory one keeps and the other doesn't fails, with a canary of its own.
+
+The stand-in, side by side (the PC's state moves it by up to 5 ms over an hour, so only runs side by side are
+compared): standing 41.2 against 41.4 ms, casting 45.8 against 45.7. Standing is at or near the target's 40 ms;
+casting 5 to 7 over it. Where casting's frame goes (the cast window's profile, the CPU 4 times slower): the render
+about 22 to 25 ms (its records written 7.7, the scene placed 5.7 of which the foes' poses in Rust most, the engine's
+own 5.5), the update about 20 (the three partners and the hero posed 7 to 8, the drape the largest piece of that, the
+foes 5 to 6). What's left is spread: no single exact cut over a millisecond was found in the records or the materials.
