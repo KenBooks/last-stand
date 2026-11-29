@@ -31,8 +31,10 @@ export const EVADE_HOW = { duck: 1, blink: 2 } as const;
 export const DUCK = { down: 0.12, up: 0.3 };
 /** a blinked foe forms again where it went over this (s), its dissolve running back from whole gone */
 export const BLINK_FORM = 0.28;
-/** a guest's copy that blinked stays gone until the host's reports have it this near where it went (m), or this long */
-const COPY_GONE = { near: 0.4, longest: 0.6 };
+/** a guest's copy that blinked stays gone until the host's reports have it this near where it went (m), or this long
+ *  (s: past a round trip and the play-out's wait at a high ping; at 0.6 a copy came back where it stood at 300 ms and
+ *  jumped 5 m as the host's blink reached it) */
+const COPY_GONE = { near: 0.4, longest: 1.2 };
 /** a spot it blinks to keeps this clear of the attack (m, past its own circle) and of every hero */
 const CLEAR = { attack: 0.6, hero: 2.2, wall: 1.2 };
 /** spots tried for a blink, round it at random */

@@ -266,7 +266,8 @@ function flightPath(origin: THREE.Vector3, dir: THREE.Vector3, v: number, radius
     let first = Infinity;
     if (!pierce) {
       for (const en of G.enemies) {
-        if (!en.alive || en.invulnerable) continue;
+        // (struck as the arrow strikes: a rival of his own side passed through, a partner by friendly fire not)
+        if (!en.alive || en.invulnerable || !en.struckBy(G.player)) continue;
         const hit = strikesBody(en, _c, _b, radius * 0.5);
         if (hit >= 0) first = Math.min(first, hit);
       }
