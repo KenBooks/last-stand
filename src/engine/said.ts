@@ -48,17 +48,30 @@ const BLACK_SHARE = 0.7;
 const CHECKED_AT = [90, 150, 210];
 
 /**
- * The frame just drawn checked for being black but for the UI's panels over it (`BLACK_SHARE`), in the task that
- * drew it (the canvas's picture is gone after it): `BLACK_CHECKS` in a row are a fault. A GPU that refuses the
- * frame says so on some devices and not on others; a black frame is black on all of them. Costs a read back from
- * the GPU, so it's asked a few times alone.
+ * The frame just drawn checked for being black but for the UI's panels over it (`BLACK_SHARE`): `BLACK_CHECKS` in a
+ * row are a fault. A GPU that refuses the frame says so on some devices and not on others; a black frame is black on
+ * all of them. Its picture is taken in the task that drew it (the canvas's is gone after it), shrunk on the browser's
+ * own time and read when it's ready: read back whole and shrunk on the page, each check held the page 190 ms at a
+ * 2880 by 1800 canvas (`lab guide --profile`). Resolves once it's judged.
  */
-export function frameChecked(): void {
+export async function frameChecked(): Promise<void> {
   if (!drawn) return;
+  const canvas = drawn;
+  let picture: ImageBitmap;
+  try {
+    picture = await createImageBitmap(canvas, { resizeWidth: SMALL[0], resizeHeight: SMALL[1], resizeQuality: 'low' });
+  } catch {
+    return;
+  }
   small ??= Object.assign(document.createElement('canvas'), { width: SMALL[0], height: SMALL[1] })
     .getContext('2d', { willReadFrequently: true });
-  if (!small) return;
-  small.drawImage(drawn, 0, 0, SMALL[0], SMALL[1]);
+  if (!small) {
+    picture.close();
+    return;
+  }
+  small.clearRect(0, 0, SMALL[0], SMALL[1]);
+  small.drawImage(picture, 0, 0);
+  picture.close();
   const pixels = small.getImageData(0, 0, SMALL[0], SMALL[1]).data;
   let black = 0;
   for (let at = 0; at < pixels.length; at += 4) {
@@ -67,7 +80,7 @@ export function frameChecked(): void {
   blacks = black >= BLACK_SHARE * SMALL[0] * SMALL[1] ? blacks + 1 : 0;
   const share = `${Math.round(100 * black / (SMALL[0] * SMALL[1]))}%`;
   if (blacks === BLACK_CHECKS) {
-    fault('the frame is black', `${share} of ${drawn.width}x${drawn.height}, ${BLACK_CHECKS} checks in a row`);
+    fault('the frame is black', `${share} of ${canvas.width}x${canvas.height}, ${BLACK_CHECKS} checks in a row`);
   }
 }
 
@@ -84,7 +97,7 @@ export function holdFrameChecks(held: boolean): void {
 /** The engine's frame on `canvas` checked at its few frames after the load (`frame` counted from it). */
 export function watchFrame(canvas: HTMLCanvasElement, frame: number): void {
   drawn = canvas;
-  if (CHECKED_AT.includes(frame) && !checksHeld) frameChecked();
+  if (CHECKED_AT.includes(frame) && !checksHeld) void frameChecked();
 }
 
 /** A fault of `kind` kept, and the notice shown: `text` what was said of it. */

@@ -214,10 +214,10 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   nothing keeps it in. Its collapsed margins are given before the frame's style is sent, so a frame that changes
   nothing sends nothing. Only the guide's page asks for it: the other screens were ported with their margins as
   their flex layout adds them.
-- **A long page is made in steps where its rule says `inSteps`** (`FIRST_A_FRAME` in `sheet.ts`, 80 elements a
+- **A long page is made in steps where its rule says `inSteps`** (`FIRST_A_FRAME` in `sheet.ts`, 50 elements a
   frame, its top first, beginning the frame after the panel's own first): only where what's above doesn't move as
   it fills. Over every scrolling panel, the pause menu, centred on its contents, moved for three frames as it
-  filled. **At most 150 texts are painted a frame** (`PAINTS_A_FRAME` in `kitCounts.ts`), the rest the frames
+  filled. **At most 90 texts are painted a frame** (`PAINTS_A_FRAME` in `kitCounts.ts`), the rest the frames
   after; the lab waits for both before it reads a screen (`lab.madeWhole`, `stillMaking` in `drawn.ts`): read
   mid-build, the pause menu's buttons stood 26 px off where they're drawn.
 - **A sheet's rules are found by an index** (`ruleIndex.ts`): by the last part of each selector (its id, a class,

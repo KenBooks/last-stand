@@ -64,7 +64,7 @@ async function blackFrames(lab: Lab): Promise<void> {
   try {
     for (let check = 0; check < BLACK_CHECKS; check++) {
       await lab.step(1);
-      frameChecked();
+      await frameChecked();
     }
   } finally {
     TUNE.exposure = exposure;
@@ -89,7 +89,7 @@ export async function plantedFaults(lab: Lab): Promise<{ line: string; problems:
   // (a frame as it is isn't black: checked as often as a black one is, it must say nothing)
   for (let check = 0; check < BLACK_CHECKS; check++) {
     await lab.step(1);
-    frameChecked();
+    await frameChecked();
   }
   if (faultsSoFar().length > before.length) problems.push('the frame as it is was called black');
   const device = await watchedDevice();
@@ -172,7 +172,7 @@ export async function plantedFaults(lab: Lab): Promise<{ line: string; problems:
   clearFaults();
   for (let check = 0; check < BLACK_CHECKS; check++) {
     await lab.step(1);
-    frameChecked();
+    await frameChecked();
   }
   if (faultsSoFar().length) problems.push(`drawn in one pass after the depth's refusal: ${faultsSoFar().join(' || ').slice(0, 300)}`);
   PIPELINES.depthRefused = false;

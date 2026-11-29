@@ -48,7 +48,8 @@ const BOOK: Sheet = [
 
 /** The entries down the spine, or in a row scrolled across. */
 const ENTRIES: Sheet = [
-  { at: '.gd-entries', flex: true, scrolls: true, box: { direction: 'column', gap: 2, width: 236, shrink: 0,
+  // (made in steps as the page is, its top first: built whole, its entries were most of the opening's frame)
+  { at: '.gd-entries', flex: true, scrolls: true, inSteps: true, box: { direction: 'column', gap: 2, width: 236, shrink: 0,
     minHeight: 0, overflow: 'scroll', padding: [0, 10, 0, 0], border: [0, 1, 0, 0] },
   look: { border: alpha(FRAME, 0.3) } },
   { at: '.gd-entries', when: NARROW, scrolls: 'across', box: { direction: 'row', width: 'auto', alignSelf: 'stretch',

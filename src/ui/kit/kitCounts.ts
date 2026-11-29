@@ -44,7 +44,7 @@ export function beginFrame(): void {
 /** the texts painted in a frame at most, the rest in the frames after (a big screen's shown over two or three): a
  *  guide's page opened painted some 400, 30 to 50 ms of its first frame with their sends (`lab guide`, #973), where
  *  main's page took 35 ms whole */
-const PAINTS_A_FRAME = 150;
+const PAINTS_A_FRAME = 90;
 let paintsLeft = PAINTS_A_FRAME;
 /** whether some text waited for a later frame to be painted */
 let paintsWaiting = false;

@@ -35,8 +35,9 @@ export type { Dyn, Painted, Rule, Sheet, SheetText } from './sheetRules';
 
 /** the nodes inside a panel made in steps (`inSteps`) followed for the first time in a frame, the rest left for the frames after:
  *  a guide's hero page is some 1,900 elements, each 0.1 ms or so to follow the first time, and made in one frame it
- *  held the page 300 ms (`lab guide`, #973); its top, which shows, is made first */
-const FIRST_A_FRAME = 80;
+ *  held the page 300 ms (`lab guide`, #973); its top, which shows, is made first (80 a frame were 112 to 140 ms
+ *  of its opening frame with its entries list made whole; 50, the list in steps too: 67 to 75) */
+const FIRST_A_FRAME = 50;
 
 /** the trees whose first build was left for the frames after (`FIRST_A_FRAME`) */
 const UNFINISHED = new Set<SheetTree>();
