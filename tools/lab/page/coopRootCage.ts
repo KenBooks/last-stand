@@ -91,6 +91,11 @@ function strikeAt(at: THREE.Vector3): Frame {
   return { m0: drawn < (cast?.skill.def.minDraw ?? 1), aim: at };
 }
 
+/** Whether (x, z) is within the shut cage's ring of roots. */
+function insideRing(x: number, z: number): boolean {
+  return !!CAGE?.shut && Math.hypot(x - CAGE.x, z - CAGE.z) < C.radius;
+}
+
 /** the root the host goes for, chosen once a cage round the guest (the nearest the host then) */
 let goneFor: NonNullable<ReturnType<typeof rootNearest>> | null = null;
 
@@ -120,6 +125,9 @@ export function hostInput(frame: number): Frame {
   // (aimed at its foot's thick part all the while, walking up too: aimed at nothing, the aim fell back on her)
   const at = new THREE.Vector3(root.x, AIM_HIGH, root.z);
   const off = Math.hypot(spot.x - hero.pos.x, spot.z - hero.pos.z);
+  // (caged with the guest, as the evade scenario before it can leave him in her reach, he strikes it from inside:
+  // walked at his spot beyond it, the root itself held him 0.7 m off it, never striking)
+  if (insideRing(hero.pos.x, hero.pos.z)) return strikeAt(at);
   if (off > NEAR_ENOUGH) return { stick: stickToward(spot.x - hero.pos.x, spot.z - hero.pos.z), aim: at };
   return strikeAt(at);
 }

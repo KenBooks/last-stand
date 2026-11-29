@@ -11,7 +11,7 @@ import { portShader } from '../core/shaderPorts';
 import { effectLook, rgb, FX_PLAIN_VERTEX, effectShader } from '../engine/effects';
 import { hurtProp, PROP_DAMAGE } from '../world/destructible';
 import type { Obstacle } from '../types';
-import { entry, strikesBody, type Struck } from './strikes';
+import { entry, strikesBody, strikesWithPoint, type Struck } from './strikes';
 import { evades, SEEN_AHEAD, type Threat } from '../entities/evade';
 import { cutVineAlong } from '../entities/throws';
 
@@ -371,8 +371,8 @@ export class Projectile {
    * and struck a small foe it went by); any other there or within its circle, at any height.
    */
   private strikes(e: Enemy, from: THREE.Vector3): number {
-    const ahead = _ahead.copy(this.vel).setLength(this.point);
-    const body = strikesBody(e, _stepFrom.copy(from).add(ahead), _stepTo.copy(this.pos).add(ahead), this.radius * 0.5, _struck);
+    // (by its point, cast from its middle: strikes.ts `strikesWithPoint`)
+    const body = strikesWithPoint(e, from, this.pos, this.point, this.radius * 0.5, _struck);
     if (this.level) return body;
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, r = e.radius + this.radius;
     const circle = this.swept ? entry(from.x, from.z, dx, dz, e.pos.x, e.pos.z, r) : (this.distanceSq(e.pos.x, e.pos.z, from.x, from.z) < r * r ? 1 : -1);

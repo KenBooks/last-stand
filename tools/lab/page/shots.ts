@@ -14,6 +14,7 @@ import { G } from '../../../src/state';
 import { BIOMES, type BiomeId } from '../../../src/data/biomes';
 import { groundHeight } from '../../../src/world/ground';
 import { bossWithSmall } from './heldBoss';
+import * as strikes from '../../../src/combat/strikes';
 import { pressing } from './cast';
 import { aimMiss, aimOnScreen, foeDrawnAt, foeMetAlong, insideFoe, pointsOver, type Over } from './onScreen';
 
@@ -40,6 +41,8 @@ const FEET = 0.15;
 const PAST = 0.1;
 /** a foe's life for the shots: none dies of them */
 const LIFE = 1e6;
+/** how thick the game's arrow is against a body (m either side of its line; a tree without it: a line) */
+const THICK = (strikes as { BODY_THICK?: number }).BODY_THICK ?? 0;
 
 /** One shot: where it was aimed (and whether the aim was inside its foe on the screen as it was loosed), the first foe
  *  drawn along its flight, the foes it struck, how near its flight came to the point aimed at (m), and if it's the
@@ -147,12 +150,13 @@ async function shootAt(lab: Lab, over: Over, foes: Enemy[], canary: boolean): Pr
   await lab.step(1, () => letGo(over.point));
   const shot = G.projectiles.find((projectile) => !flying.has(projectile) && !projectile.hostile);
   const flight = shot ? [hero.castPoint.clone(), shot.pos.clone()] : [];
-  let inWay = flight.length ? foeMetAlong(flight[0], flight[1], PAST, foes)?.foe : undefined;
+  let inWay = flight.length ? foeMetAlong(flight[0], flight[1], PAST, foes, THICK)?.foe : undefined;
   for (let f = 0; shot?.alive && f < FLIGHT_FRAMES; f++) {
-    // (the step the frame moves it by, its speed as it is before it falls; an arrow's by its point, half its length on)
+    // (the step the frame moves it by, its speed as it is before it falls; an arrow's from its middle to its point,
+    // half its length on, as the game casts it: strikes.ts `strikesWithPoint`)
     const ahead = shot.vel.clone().setLength(shot.point ?? 0);
     const next = shot.pos.clone().addScaledVector(shot.vel, G.dt).add(ahead);
-    inWay ??= foeMetAlong(shot.pos.clone().add(ahead), next, PAST, foes)?.foe;
+    inWay ??= foeMetAlong(shot.pos.clone(), next, PAST, foes, THICK)?.foe;
     await lab.step(1, () => letGo(over.point));
     flight.push(shot.pos.clone());
   }
