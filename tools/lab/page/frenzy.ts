@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Lab, Report } from './lab';
 import { G } from '../../../src/state';
 import { hurtPlayer } from '../../../src/combat/damage';
-import { FRENZY } from '../../../src/data/balance';
+import { FRENZY, RAMPAGE } from '../../../src/data/balance';
 import type { Player } from '../../../src/entities/player';
 import type { SkillKey } from '../../../src/types';
 
@@ -137,28 +137,45 @@ async function checkRegen(lab: Lab, hero: Player, check: Check): Promise<string>
 /** how long Rampage is held each way (frames: a second, five of its blows) */
 const RAMPAGE_FRAMES = 60;
 
+/** What Rampage held for a second did: the Frenzy built, whether it held the decay off, and how far it built up
+ *  (its drain's scale as the game reads it, its damage's the same: 1 for none). */
+interface RampageRead { built: number; held: boolean; ramp: number }
+
+/** The build Rampage's channel has now, as the player's drain reads it (1 for none, or no channel). */
+function rampOf(hero: Player): number {
+  const channel = hero.channel;
+  if (!channel || channel.skill.def.impl !== 'rampage') return 1;
+  return channel.skill.impl.channel ? channel.skill.impl.drainScale?.(channel.state) ?? 1 : 1;
+}
+
 /** Rampage held for a second, frenzy and its decay's wait read before and after. */
-async function rampageFor(lab: Lab, hero: Player): Promise<{ built: number; held: boolean }> {
+async function rampageFor(lab: Lab, hero: Player): Promise<RampageRead> {
   hero.energy = hero.stats.maxEnergy;
   hero.frenzy = 2;
   hero.frenzyAt = -Infinity;
   await lab.step(RAMPAGE_FRAMES, () => ({ m2: true }));
-  const read = { built: hero.frenzy - 2, held: hero.frenzyAt !== -Infinity };
+  const read = { built: hero.frenzy - 2, held: hero.frenzyAt !== -Infinity, ramp: rampOf(hero) };
   await lab.step(5);
   return read;
 }
 
-/** Rampage at nothing builds and holds nothing; into a dummy, it builds. */
-async function checkRampage(lab: Lab, check: Check): Promise<void> {
+/** Rampage at nothing builds and holds nothing; into a dummy, it builds, its hits by the punches landed. */
+async function checkRampage(lab: Lab, check: Check): Promise<string> {
   await lab.setup({ gear: 'bare' });
   const hero = lab.player;
   const air = await rampageFor(lab, hero);
   // (and it decays meanwhile: no blow has landed for over the wait)
   check(air.built < 0 && !air.held, `Rampage at nothing built ${air.built} and held: ${air.held}`);
+  check(air.ramp === 1, `Rampage at nothing built up to x${air.ramp.toFixed(2)}`);
   const dummy = lab.spawnFoe('dummy', hero.pos.clone().add(new THREE.Vector3(0, 0, 1.2)));
   await lab.until(() => !dummy.spawning, 300, 'the dummy never rose');
   const into = await rampageFor(lab, hero);
   check(into.built > 0 && into.held, `Rampage into a dummy built ${into.built} and held: ${into.held}`);
+  // (5% a punch landed: whole punches, one each 0.2 s at its own pace or quicker)
+  const punches = Math.round((into.ramp - 1) / RAMPAGE.perPunch);
+  const whole = Math.abs(into.ramp - 1 - punches * RAMPAGE.perPunch) < 1e-9;
+  check(punches > 0 && whole, `Rampage into a dummy built up to x${into.ramp.toFixed(3)}, not 5% a punch`);
+  return `Rampage a second: at nothing x${air.ramp.toFixed(2)}, into a dummy x${into.ramp.toFixed(2)}`;
 }
 
 /** An armed warrior: a blow builds nothing. */
@@ -193,11 +210,11 @@ export async function frenzy(lab: Lab, options: FrenzyOptions): Promise<Report> 
   hero.energy = hero.stats.maxEnergy;
   await checkRushBuildsNone(lab, hero, check);
   const regen = await checkRegen(lab, hero, check);
-  await checkRampage(lab, check);
+  const rampage = await checkRampage(lab, check);
   await checkArmed(lab, check);
   return {
     text: 'bare hands: blows taken, Wrath, Bloodrush at and below a full Frenzy, its dummy hit; '
-      + `${regen}; Rampage at nothing and into a dummy; armed: a blow`,
+      + `${regen}; ${rampage}; armed: a blow`,
     problems,
     moments: [],
   };

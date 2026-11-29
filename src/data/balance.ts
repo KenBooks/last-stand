@@ -275,11 +275,12 @@ export const FANGS = { lunge: 0.25, hold: 0.35, first: 0.2, apart: 0.15 };
  *  `from` to `to` m from his middle takes `bonus` more of a punch (Savage Fists', Rampage's); one crowding him, the
  *  arm still bent, or at the reach's edge takes it plain (from play: "we need to add punch damage bonus for optimal
  *  distance") */
-/** Rampage building as it's held: `perSecond` more of its damage, and of the Energy it drains, for each second, up to
- *  `most` more (from play: "lets also change rampage to deal 5% more damage every second and burning 5% more energy as
- *  well, up to 50%"; then "lets increase rampage max damage boost to 100% , and match energy drain +100% too": the
- *  same 5% a second, so it comes to its most after 20 s held) */
-export const RAMPAGE = { perSecond: 0.05, most: 1 };
+/** Rampage building as it's held: `perPunch` more of its damage, and of the Energy it drains, for each of its punches
+ *  that has landed on a foe, up to `most` more (20 punches); a punch every `pace` s at its own pace, quicker with his
+ *  haste (from play: "lets also change rampage to deal 5% more damage every second and burning 5% more energy as well,
+ *  up to 50%"; then "lets increase rampage max damage boost to 100% , and match energy drain +100% too"; then "change
+ *  rampage to +5% a punch, not a second", "only landed punches ofc", "and landed on enemy, not on props") */
+export const RAMPAGE = { perPunch: 0.05, most: 1, pace: 0.2 };
 
 export const CLEAN_HIT = { from: 0.5, to: 1.0, bonus: 0.3 };
 

@@ -3,8 +3,9 @@
 // his casting speed and his Frenzy as every attack is (`Player.haste`). Each blow that deals damage builds a stack of
 // Frenzy, and only such blows hold its decay off (combat/frenzy.ts): held at nothing it builds and holds nothing
 // (from play: "rampage should not generate frenzy when its not hitting... only when hitting"; it held the decay off
-// for as long as it was held, `frenzyHolds`, gone). It builds as it's held: 5% more damage
-// and 5% more Energy drained for each second, up to twice as much (`RAMPAGE`).
+// for as long as it was held, `frenzyHolds`, gone). It builds as it lands: 5% more damage and 5% more Energy drained
+// for each punch of it that has dealt a foe damage, up to twice as much (`RAMPAGE`): a punch at nothing, or at a prop,
+// builds none.
 import { addShake } from '../../core/renderer';
 import { sfx } from '../../core/audio';
 import { gainFrenzy } from '../frenzy';
@@ -18,15 +19,15 @@ type Def = Needs<'damage' | 'range' | 'arc' | 'knock'>;
 interface RampageState {
   /** blows thrown so far, and the time into the next (s, at his haste's pace) */
   blows: number; into: number;
-  /** how long it has been held (s) */
-  held: number;
+  /** its punches that have dealt a foe damage so far (props take none of it) */
+  landed: number;
 }
 
-/** how much more of its damage and its drain Rampage has, held `held` s */
-const builtUp = (held: number): number => 1 + Math.min(RAMPAGE.most, RAMPAGE.perSecond * held);
+/** how much more of its damage and its drain Rampage has, `landed` punches of it landed */
+const builtUp = (landed: number): number => 1 + Math.min(RAMPAGE.most, RAMPAGE.perPunch * landed);
 
 /** a blow every this long at the skill's own pace (s); the share of a blow's time it lands at */
-const PACE = 0.2, LANDS = 0.5;
+const PACE = RAMPAGE.pace, LANDS = 0.5;
 
 const skill: ChannelSkill<RampageState> = {
   anim: 'rampage',
@@ -35,29 +36,28 @@ const skill: ChannelSkill<RampageState> = {
   hits(rawDef, stats) {
     const def = rawDef as Def;
     const rate = (1 + stats.castSpeed / 100) / PACE, top = 1 + RAMPAGE.most, clean = 1 + CLEAN_HIT.bonus;
-    const most = `${Math.round(RAMPAGE.most * 100)}%`, each = `${Math.round(RAMPAGE.perSecond * 100)}%`;
-    // (each from its first blow's to its most, held long: a blow partway between falls inside it)
-    const held = Math.round(RAMPAGE.most / RAMPAGE.perSecond);
-    const built = `at its most, held ${held} s: ${each} more each second held, up to ${most}`;
+    const most = `${Math.round(RAMPAGE.most * 100)}%`, each = `${Math.round(RAMPAGE.perPunch * 100)}%`;
+    // (each from its first blow's to its most, after punches enough landed: a blow partway between falls inside it)
+    const punches = Math.round(RAMPAGE.most / RAMPAGE.perPunch);
+    const built = `at its most, ${punches} punches landed: ${each} more each punch landed, up to ${most}`;
     return [
       { per: 'blow', base: def.damage * PACE * top, least: 1 / top, rate, type: 'physical', note: built },
       { per: 'clean blow', base: def.damage * PACE * top * clean, least: 1 / top, rate, type: 'physical', note: "at arm's length" },
     ];
   },
-  start: () => ({ blows: 0, into: 0, held: 0 }),
-  drainScale: (st) => builtUp(st.held),
+  start: () => ({ blows: 0, into: 0, landed: 0 }),
+  drainScale: (st) => builtUp(st.landed),
   pose(_player, _def, st, action) { action.beat = st.blows + st.into / PACE; },
   tick(player, rawDef, dt, st) {
     const def = rawDef as Def;
     const before = st.into, land = PACE * LANDS;
-    st.held += dt;
     // (each blow heard as it's thrown, its air peaking as it lands)
     if (before === 0) sfx.punch(land / player.haste, st.blows % 2 ? 1 : -1);
     st.into += dt * player.haste;
     if (before < land && st.into >= land) {
       const heat = player.frenzy, way = { x: Math.sin(player.facing), z: Math.cos(player.facing) };
       let dealt = 0;
-      const hits = sweep(player, { ...def, damage: def.damage * PACE * builtUp(st.held) }, player.facing, {
+      const hits = sweep(player, { ...def, damage: def.damage * PACE * builtUp(st.landed) }, player.facing, {
         knock: def.knock, blow: { dir: way, lift: 0.2 }, scale: cleanHit, sharp: punchSharp(punchDrive(player, player.facing)), mark: (e, k) => fistMark(e, heat, k > 1 ? 8 : 4),
         dealt: (amount) => { dealt += amount; },
       });
@@ -65,7 +65,9 @@ const skill: ChannelSkill<RampageState> = {
         sfx.punchLand(st.blows % 2 ? 1 : -1, heat / FRENZY.cap);
         if (heat >= FRENZY.cap / 2 && Math.random() < 0.25) sfx.grunt(heat / FRENZY.cap);
         if (player.local) addShake(0.04);
-        // (a stack only for a blow that dealt damage: one on a foe that can't be hurt builds none)
+        // (a stack, and a step of its build, only for a blow that dealt a foe damage: one on a foe that can't be hurt
+        // builds neither, and a prop is never dealt through `hitEnemy`)
+        if (dealt > 0) st.landed++;
         if (!player.sandbox && dealt > 0) gainFrenzy(player, def.frenzy ?? 0);
       }
     }

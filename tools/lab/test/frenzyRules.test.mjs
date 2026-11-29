@@ -87,8 +87,9 @@ test('a full Frenzy doubles Health Regeneration, Unchained at its most triples i
   assert.equal(regenAt(FRENZY.unchained, true), 3);
 });
 
-test('Rampage builds up to twice its damage and drain, and holds no Frenzy of itself', () => {
+test('Rampage builds 5% a punch landed up to twice its damage and drain, and holds no Frenzy of itself', () => {
   assert.equal(RAMPAGE.most, 1);
-  assert.equal(RAMPAGE.perSecond, 0.05);
+  assert.equal(RAMPAGE.perPunch, 0.05);
+  assert.equal(RAMPAGE.most / RAMPAGE.perPunch, 20, 'its most after 20 punches landed');
   assert.equal(skillOf('rampage').frenzyHolds, undefined);
 });

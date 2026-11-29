@@ -72,7 +72,7 @@ const warrior: ClassDef = {
     },
     {
       key: 'mouse2', impl: 'rampage', name: 'Rampage',
-      desc: 'Hold to throw a flurry of punches as you walk, striking every foe close before you. Each blow that lands builds Frenzy; punching at nothing builds none, and your Frenzy decays as usual. Quicker with Frenzy, as all your attacks are. Each second held it hits 5% harder and drains 5% more Energy, up to 100%. Drains Energy while held.',
+      desc: 'Hold to throw a flurry of punches as you walk, striking every foe close before you. Each blow that lands builds Frenzy; punching at nothing builds none, and your Frenzy decays as usual. Quicker with Frenzy, as all your attacks are. Each punch that lands on a foe makes it hit 5% harder and drain 5% more Energy, up to 100%. Drains Energy while held.',
       tags: ['physical'], cost: 25, cooldown: 0, castTime: 0, channel: true,
       damage: 140, range: 1.4, arc: 1.6, knock: 0.8, moveMult: 0.75, frenzy: 1,
       needs: 'bare',
