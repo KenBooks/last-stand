@@ -6,6 +6,7 @@ import { dirname } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { decodePng } from './png.mjs';
 import { grey } from './seams.mjs';
+import { encodeWebp } from '../webp.mjs';
 
 /** @typedef {import('./png.mjs').Pixels} Pixels */
 
@@ -131,18 +132,13 @@ function toRgba(pixels) {
 }
 
 /**
- * `pixels` wrapped and coded as WebP at `quality` (0 to 100). Grey is coded as RGB, as Pillow codes its `L` mode.
- * @returns {Buffer}
+ * `pixels` wrapped and coded as WebP at `quality` (0 to 100), by libwebp at Pillow's method 6 (`tools/webp.mjs`).
+ * Grey is coded as RGB, as Pillow codes its `L` mode; opaque, the file is its `VP8 ` chunk alone.
+ * @returns {Promise<Buffer>}
  */
-export function encoded(pixels, quality) {
+export async function encoded(pixels, quality) {
   const padded = wrapped(pixels);
-  const canvas = createCanvas(padded.width, padded.height);
-  // opaque: no alpha for the coder to keep
-  const context = canvas.getContext('2d', { alpha: false });
-  const image = context.createImageData(padded.width, padded.height);
-  image.data.set(toRgba(padded));
-  context.putImageData(image, 0, 0);
-  return plainVp8(canvas.toBuffer('image/webp', quality));
+  return plainVp8(await encodeWebp(toRgba(padded), padded.width, padded.height, quality));
 }
 
 /** A WebP file's chunks, in order: each one's four-letter type and its body. */
@@ -159,8 +155,8 @@ export function webpChunks(file) {
 }
 
 /**
- * A lossy WebP as the simple format Pillow wrote: its `VP8 ` chunk alone. Skia's coder wraps it in `VP8X` with the
- * sRGB profile (`ICCP`, 456 bytes), which changes nothing a browser draws.
+ * A lossy WebP as the simple format Pillow wrote: its `VP8 ` chunk alone (libwebp writes it so for an opaque
+ * picture; a coder that wraps it in `VP8X` with a colour profile is held to it too).
  */
 export function plainVp8(file) {
   const vp8 = webpChunks(file).find((chunk) => chunk.type === 'VP8 ');

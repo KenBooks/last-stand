@@ -128,7 +128,7 @@ test('the margin wraps the picture round its edges and crops back to it', () => 
 
 test('a photo is written as a simple lossy WebP, its VP8 chunk alone', async () => {
   const pixels = { width: 16, height: 16, channels: 1, data: new Uint8Array(256).map((_, i) => i) };
-  const file = webp.encoded(pixels, 90);
+  const file = await webp.encoded(pixels, 90);
   assert.deepEqual(webp.webpChunks(file).map((chunk) => chunk.type), ['VP8 ']);
   assert.equal(file.readUInt32LE(4), file.length - 8);
   const back = await webp.decoded(file);
@@ -144,6 +144,6 @@ test('canary: the stored photos tile, and a seam planted in one is caught, throu
   const planted = seams(seamed);
   assert.ok(planted.u > SEAM_ABOVE, `the planted seam across u was missed: ${planted.u}`);
   assert.ok(planted.v < TILES_BELOW, `cutting columns put no seam in v: ${planted.v}`);
-  const coded = seams(await webp.decoded(webp.encoded(seamed, webp.HEIGHT_QUALITY)));
+  const coded = seams(await webp.decoded(await webp.encoded(seamed, webp.HEIGHT_QUALITY)));
   assert.ok(coded.u > SEAM_ABOVE, `the planted seam was missed once coded: ${coded.u}`);
 });

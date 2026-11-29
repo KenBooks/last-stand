@@ -46,8 +46,8 @@ async function runGround(positionals, values) {
   console.log(`${found.name} (${found.authors}; CC0), ${found.metres.toFixed(2)} m a tile`);
   const colour = await webp.colourOf(found.colour);
   const height = await webp.heightOf(found.height);
-  await made('colour', join(into, `${name}.webp`), colour, webp.encoded(colour, webp.COLOUR_QUALITY));
-  await made('height', join(into, `${name}-height.webp`), height, webp.encoded(height, webp.HEIGHT_QUALITY));
+  await made('colour', join(into, `${name}.webp`), colour, await webp.encoded(colour, webp.COLOUR_QUALITY));
+  await made('height', join(into, `${name}-height.webp`), height, await webp.encoded(height, webp.HEIGHT_QUALITY));
   console.log('Its recipe and its row in src/core/photos/AGENTS.md are yours to add; check with npm run lab -- maps.');
 }
 

@@ -19,7 +19,9 @@ The rules across the game are the [root AGENTS.md](../AGENTS.md); each directory
 - What a tool writes stays in its own `out/` (ignored by git), never the user's temp folder. Scratch files go in `.tmp` in the repo.
 - No tool runs Python (the root's Style; every one was ported in #975), and none is written in it. Their tests:
   `node --test "tools/<tool>/test/*.test.mjs"` (icons, photos, handref; `*.test.ts` for the music's, its
-  TypeScript run by Node itself), and facelab checks itself with `npm run facelab -- --canary`.
+  TypeScript run by Node itself), and facelab checks itself with `npm run facelab -- --canary`. The WebP the
+  icons and the photos ship is coded by `webp.mjs` (libwebp at Pillow's `method=6`: made again, a committed
+  file comes out equal byte for byte), never by a canvas.
 - The lab's, the stalls' and the scaffold's Node code have unit tests (`npm run lab:test`, `npm run stalls:test`, `npm run new:test`).
 
 ## Cleaning up

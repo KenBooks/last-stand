@@ -2,6 +2,7 @@
 // operations the icons need on them: a crop, a paste (through a mask too, blended as Pillow rounds it), a blank page.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { encodeWebp } from '../webp.mjs';
 
 /** @typedef {import('./resample.mjs').Pixels} Pixels */
 
@@ -128,9 +129,9 @@ export function canvasOf(image) {
 }
 
 /**
- * Writes an RGB image as a WebP at `quality` (0 to 100).
+ * Writes an RGB image as a WebP at `quality` (0 to 100), by libwebp at Pillow's method 6 (`tools/webp.mjs`).
  * @param {Pixels} image @param {string} path @param {number} quality
  */
 export async function writeWebp(image, path, quality) {
-  await writeFile(path, await canvasOf(image).encode('webp', quality));
+  await writeFile(path, await encodeWebp(toRgba(image), image.width, image.height, quality));
 }
