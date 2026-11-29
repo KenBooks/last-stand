@@ -5,9 +5,17 @@
 // layout (the touch controls' scale on touch). The page's `#bottombar` stays, out of sight (`.kit-mirror`): `hud.ts`
 // writes it as before, and the panels here follow it each frame (its bars' widths, words and low health, whether it
 // shows: the lobby's practice and the watching bar hide it by the page's own rules). A fill's width eases as the
-// page's did (`transition`), and low health pulses.
+// page's did (`transition`), and low health pulses. With the bag open on a desktop (`#hud.bag`, main's #1041) it's
+// the bag's key bar: it stands in the room the bag's panel leaves, its bars narrowed to leave the keys room, a chevron
+// beside the keys opens the skill book over them (`bagBook.ts`), and its slots take the clicks and drags the loadout's
+// own key bar takes (`loadoutEditor.ts` listens on the page's `#hotbar`; `kit/forward.ts` tells it).
 import { Panel, onFrame, type Scaled } from './kit/panel';
-import { standIn } from './kit/press';
+import { pressable, standIn, type PressState } from './kit/press';
+import { forwards } from './kit/forward';
+import { HIGHLIGHT, alpha } from './kit/theme';
+import { accent } from './diagFrame';
+import { reducedMotion } from './kit/motion';
+import { bagBookHeight, bagRoom, barTopIs, drawBagBook } from './bagBook';
 import { input } from '../core/input';
 import { uiScales } from './scale';
 import { ease, easeOut, keyframed, now } from './kit/motion';
@@ -44,6 +52,17 @@ const LABEL: TextStyle = {
   shadows: [{ x: 0, y: 1, blur: 2, color: '#000' }],
 };
 const DESKTOP: BarFit = { w: 300, h: 46, border: 2, radius: 23, text: TEXT, label: true };
+/** a bar's width with the bag open: its room's half less 300, from 110 to 300 (`#hud.bag .bar`) */
+const BAG_BAR = { least: 110, most: 300, less: 300 };
+/** the chevron beside the keys with the bag open (`#hud.bag #bb-toggle`): its width, its margin, its corners; its
+ *  arrow (px of the art, its path drawn in a box 20 by 12), its slow beckon while the book is shut (its glow's opacity
+ *  from 0.1 to 1 and back, 1.8 s a way; still at 0.7 with reduced motion) */
+const TOGGLE = { width: 30, margin: [4, 0, 4, -3] as [number, number, number, number], radius: [0, 4, 4, 0] };
+const CHEVRON = { w: 16, h: 10, line: 2.6 };
+const BECKON = { period: 1.8, least: 0.1, still: 0.7 };
+/** a slot of the key bar as the book binds it: picked, dragged over, or a drag under way (`#hud.bag #hotbar .slot`) */
+const PICKED = { border: HIGHLIGHT, shadow: { blur: 16, color: alpha(HIGHLIGHT, 0.7) } };
+const DROPPABLE = { border: alpha(HIGHLIGHT, 0.55), shadow: { blur: 10, color: alpha(HIGHLIGHT, 0.25) } };
 const TOUCH: BarFit = { w: 220, h: 24, border: 1, radius: 12, text: { ...TEXT, size: 13 }, label: false };
 
 /** A width easing to where it goes: from where it stood, from when (s), over how long. */
@@ -74,7 +93,16 @@ interface Drawn {
   energy: DrawnBar;
   hotbar: Hotbar | null;
   spacer: Panel | null;
+  /** the chevron beside the keys with the bag open, and its beckoning glow (none on touch) */
+  toggle: { panel: Panel; glow: Panel; arrow: Panel } | null;
+  /** the row of the bars and the keys, and the Frenzy's room over it */
+  row: Panel;
+  /** the keys' room over the row (none on touch) */
+  over: Panel | null;
+  frenzyAt: Panel;
   frenzy: Panel;
+  /** the pips' picture over their box, reaching past it by their ring and glow */
+  frenzyArt: Panel;
 }
 
 let drawn: Drawn | null = null;
@@ -183,10 +211,60 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
   };
 }
 
-/** The bottom bar made for the desktop or for touch, standing for the page's `#bottombar`. */
-function make(touch: boolean): Drawn {
+/** The chevron's arrow (`M3 9.5l7-6.5 7 6.5` in a box 20 by 12), up, or down with the book open, in `color`. */
+function paintChevron(color: string, down: boolean) {
+  return (c: CanvasRenderingContext2D, _scale: number): void => {
+    c.save();
+    if (down) {
+      c.translate(CHEVRON.w, CHEVRON.h);
+      c.rotate(Math.PI);
+    }
+    c.scale(CHEVRON.w / 20, CHEVRON.h / 12);
+    c.strokeStyle = color;
+    c.lineWidth = CHEVRON.line;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(3, 9.5);
+    c.lineTo(10, 3);
+    c.lineTo(17, 9.5);
+    c.stroke();
+    c.restore();
+  };
+}
+
+/** The chevron made in `row` after the keys, standing for the page's `#bb-toggle` (shown with the bag open). */
+function makeToggle(row: Panel): Drawn['toggle'] {
+  const page = document.getElementById('bb-toggle');
+  const panel = new Panel(row, {
+    position: 'relative', width: TOGGLE.width, shrink: 0, margin: TOGGLE.margin, alignSelf: 'stretch',
+    alignItems: 'center',
+    justify: 'center', border: 1,
+  }, { fill: TRAY_FILL, border: alpha(FRAME, 0.6), radius: TOGGLE.radius as [number, number, number, number] });
+  const glow = new Panel(panel, { position: 'absolute', inset: 0 }, {
+    radius: TOGGLE.radius as [number, number, number, number], border: alpha(HIGHLIGHT, 0.5),
+    shadow: { blur: 12, color: alpha(HIGHLIGHT, 0.75) }, opacity: 0,
+  });
+  const arrow = new Panel(panel, { width: CHEVRON.w, height: CHEVRON.h });
+  if (page instanceof HTMLButtonElement) {
+    const shows = (state: PressState): void => {
+      panel.look({ fill: state === 'none' ? TRAY_FILL : TRAY_HOVER });
+    };
+    pressable({ panel, mirror: page, shows });
+  }
+  panel.show(false);
+  return { panel, glow, arrow };
+}
+
+/** the chevron's tray (`$tray`), and brighter under the mouse (`filter: brightness(1.3)`) */
+const TRAY_FILL: [string, string] = ['#1a1614', '#0a0909'];
+const TRAY_HOVER: [string, string] = ['#221d1a', '#0d0c0c'];
+
+/** The bottom bar made for the desktop or for touch, standing for the page's `#bottombar`; on the desktop its bars
+ *  `w` wide (narrowed with the bag open). */
+function make(touch: boolean, w = DESKTOP.w): Drawn {
   const scaled: Scaled = touch ? 'touch' : 'hud';
-  const fit = touch ? { ...TOUCH, w: touchBarWidth() } : DESKTOP;
+  const fit = touch ? { ...TOUCH, w: touchBarWidth() } : { ...DESKTOP, w };
   const root = new Panel(null, touch
     ? { position: 'absolute', direction: 'column', alignItems: 'stretch', gap: 4 }
     : { position: 'absolute', inset: ['auto', 0, 12, 0], direction: 'row', justify: 'center' }, {}, scaled);
@@ -195,24 +273,84 @@ function make(touch: boolean): Drawn {
   // (the skill bar's room in the row, as tall as it: it's laid over the row, drawn after both bars as the page's
   // z-index drew it over them)
   const spacer = touch ? null : new Panel(row, { height: HOTBAR_HEIGHT });
+  const toggle = touch ? null : makeToggle(row);
   const energy = makeBar(row, false, fit, touch);
   let hotbar: Hotbar | null = null;
+  let over: Panel | null = null;
   if (!touch) {
-    const over = new Panel(row, { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' });
+    over = new Panel(row, { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' });
     hotbar = makeHotbar(over);
   }
   const frenzyAt = touch ? root : new Panel(row, {
     position: 'absolute', inset: ['auto', 0, '100%', 0], margin: [0, 0, 6, 0], justify: 'center',
   });
   const frenzy = new Panel(frenzyAt, touch ? { alignSelf: 'start' } : {});
+  const frenzyArt = new Panel(frenzy, { position: 'absolute', inset: -FRENZY_BLEED });
   const page = document.getElementById('bottombar');
   if (page) standIn(page, row);
   for (const [bar, cls] of [[life, 'life'], [energy, 'energy']] as const) {
     const element = document.querySelector(`#bottombar .bar.${cls}`);
     if (element) standIn(element, bar.ring);
   }
-  return { touch, root, life, energy, hotbar, spacer, frenzy };
+  const pips = document.getElementById('frenzy');
+  if (pips) standIn(pips, frenzy);
+  const chevron = document.getElementById('bb-toggle');
+  if (chevron && toggle) standIn(chevron, toggle.panel);
+  return { touch, root, life, energy, hotbar, spacer, toggle, row, frenzyAt, frenzy, frenzyArt, over };
 }
+
+/** Whether the bottom bar is the bag's key bar now (`#hud.bag`: the bag open on a desktop). */
+const inBag = (): boolean => !!document.getElementById('hud')?.classList.contains('bag');
+
+/** A desktop bar's width now: the whole, or with the bag open its room's half less 300, from 110 to 300. */
+function barWidth(): number {
+  if (!inBag()) return DESKTOP.w;
+  const half = bagRoom() / (uiScales.hud || 1) / 2 - BAG_BAR.less;
+  return Math.round(Math.max(BAG_BAR.least, Math.min(BAG_BAR.most, half)));
+}
+
+/** The chevron brought up to the page's: shown with the bag open, its arrow down with the book open, its glow
+ *  beckoning while the book is shut. */
+function followToggle(toggle: NonNullable<Drawn['toggle']>, bag: boolean): void {
+  toggle.panel.show(bag);
+  if (!bag) return;
+  const open = !!document.getElementById('hud')?.classList.contains('book-open');
+  const color = accent();
+  toggle.arrow.picture(`chevron${color}${open ? 'down' : 'up'}`, CHEVRON.w, CHEVRON.h, paintChevron(color, open));
+  const phase = (now() / BECKON.period) % 2;
+  const swing = keyframed([[0, 0], [1, 1]], phase < 1 ? phase : 2 - phase, ease);
+  const beckon = reducedMotion() ? BECKON.still : BECKON.least + (1 - BECKON.least) * swing;
+  toggle.glow.look({ opacity: open ? 0 : beckon });
+}
+
+/** A slot of the key bar shown as the book binds it: picked, dragged over, or ringed while a drag is under way. */
+function followBinding(bar: Hotbar, bag: boolean): void {
+  const dragging = /\blo-drag-(book|slot)\b/.test(document.body.className);
+  for (const slot of bar.slots) {
+    const looks = slot.page.classList;
+    const lit = bag && (looks.contains('picking') || looks.contains('over'));
+    const mark = lit ? PICKED : bag && dragging ? DROPPABLE : null;
+    slot.root.look({ border: mark?.border ?? '#000' });
+    if (mark) slot.root.look({ shadow: mark.shadow });
+  }
+}
+
+/** The key bar's slots and chevron as the pointer finds them with the bag open (`kit/forward.ts`): the page's
+ *  element under a point, told the pointer's events as the page's own slots were (none in a run or practice: there a
+ *  slot shows its tip alone, its press the world's). */
+const BAG_KEYS = {
+  elementAt(x: number, y: number): Element | null {
+    if (!drawn?.hotbar || drawn.touch || !inBag() || !drawn.root.seen) return null;
+    for (const slot of drawn.hotbar.slots) {
+      const box = slot.root.rect();
+      if (box && x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h) return slot.page;
+    }
+    return null;
+  },
+  hovers(): void {
+    // (a slot shows no hover of its own: its tip is the mouse's over it)
+  },
+};
 
 /** The touch bars' width (px: `--touch-bar`). */
 function touchBarWidth(): number {
@@ -242,16 +380,17 @@ function followBar(bar: DrawnBar, page: Element | null): void {
   bar.glow.look({ opacity: low ? pulse : 0 });
 }
 
-/** The Frenzy brought up to the page's `#frenzy`: painted again as its stacks change. */
-function followFrenzy(panel: Panel, page: HTMLElement | null): void {
+/** The Frenzy brought up to the page's `#frenzy`: painted again as its stacks change. Its box is the pips' own (where
+ *  the lab reads it, `#frenzy` drawn here), its picture reaching past it by its ring and glow in a panel over it:
+ *  the box with the bleed read 7.7 px into the book over the bar. */
+function followFrenzy(panel: Panel, art: Panel, page: HTMLElement | null): void {
   const f = page ? frenzyOf(page) : null;
   panel.show(!!f?.shown);
   if (!f?.shown) return;
-  // (its picture reaches past its box by its ring and glow, laid out as its box alone)
   const { w, h } = frenzySize(f);
   const bleed = FRENZY_BLEED;
-  panel.style({ width: w + bleed * 2, height: h + bleed * 2, margin: -bleed });
-  panel.picture(frenzyKey(f), w + bleed * 2, h + bleed * 2, (c, scale) => paintFrenzy(c, f, scale));
+  panel.style({ width: w, height: h });
+  art.picture(frenzyKey(f), w + bleed * 2, h + bleed * 2, (c, scale) => paintFrenzy(c, f, scale));
 }
 
 /** Whether the page shows its bottom bar now (the run's, the lobby's practice: not the lobby's, nor watching). */
@@ -266,27 +405,44 @@ function follow(): void {
   const shows = pageShows(page);
   if (!drawn && !shows) return;
   const touch = input.touchMode;
-  if (drawn && (drawn.touch !== touch || (touch && drawn.life.fit.w !== touchBarWidth()))) {
+  const width = touch ? touchBarWidth() : barWidth();
+  if (drawn && (drawn.touch !== touch || drawn.life.fit.w !== width)) {
     drawn.root.remove();
     drawn = null;
   }
-  drawn ??= make(touch);
+  drawn ??= make(touch, width);
   const d = drawn;
   d.root.show(shows);
-  if (!shows) return;
+  if (!shows) {
+    barTopIs(null);
+    return;
+  }
+  const bag = !touch && inBag();
   if (d.touch) {
     // (beside the top left buttons, 10 px in and 54 px a button there, 12 px down: css px, the bar's own scale aside)
     const k = uiScales.touch || 1;
     d.root.style({ inset: [12 / k, 'auto', 'auto', 10 / k + 54] });
+  } else {
+    // (with the bag open, in the middle of the room its panel leaves at the window's left)
+    const right = bag ? (innerWidth - bagRoom()) / (uiScales.hud || 1) : 0;
+    d.root.style({ inset: ['auto', right, 12, 0] });
   }
   followBar(d.life, page.querySelector('.bar.life'));
   followBar(d.energy, page.querySelector('.bar.energy'));
   const bar = document.getElementById('hotbar');
   if (d.hotbar && d.spacer && bar) {
     followHotbar(d.hotbar, bar);
+    followBinding(d.hotbar, bag);
     d.spacer.style({ width: hotbarWidth(d.hotbar) });
   }
-  followFrenzy(d.frenzy, document.getElementById('frenzy'));
+  if (d.toggle) followToggle(d.toggle, bag);
+  // (the keys centred over their own room: the chevron after them takes its width less its overlap from the row)
+  d.over?.style({ inset: [0, bag ? TOGGLE.width + TOGGLE.margin[3] : 0, 0, 0] });
+  barTopIs(d.touch ? null : d.row.rect()?.y ?? null);
+  // (over the book with it open over the bar: main's `.bb-above` stacks the pips over it)
+  const book = bag ? bagBookHeight() : 0;
+  if (!d.touch) d.frenzyAt.style({ margin: [0, 0, 6 + (book > 0 ? book + 6 : 0), 0] });
+  followFrenzy(d.frenzy, d.frenzyArt, document.getElementById('frenzy'));
 }
 
 /** How far each bar's fill is drawn now, a share of its well (the lab holds them to the page's), if it's drawn. */
@@ -304,4 +460,6 @@ export function drawnShares(): { life: number; energy: number } | null {
 export function drawBottomBar(): void {
   document.getElementById('bottombar')?.classList.toggle('kit-mirror', true);
   onFrame(follow);
+  forwards(BAG_KEYS);
+  drawBagBook();
 }
