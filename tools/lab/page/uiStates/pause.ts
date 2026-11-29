@@ -16,7 +16,7 @@ const STATE: Steps = {
   check: async (canary, lab) => {
     const shown = await pauseShown(lab, 'controls');
     const keyboard = keyboardWhole();
-    const github = githubFits('pause', canary);
+    const github = await githubFits('pause', canary, lab);
     const lines = [...shown.lines, ...keyboard.lines, ...github.lines];
     return { lines, problems: [...shown.problems, ...keyboard.problems, ...github.problems] };
   },
