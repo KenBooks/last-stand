@@ -41,7 +41,7 @@ export const NUMBER_COLORS: Record<DamageType, number> = { ...DAMAGE_COLORS, arc
 
 export const RUN = {
   countdown: 3.5,             // seconds before each wave starts
-  healOnContinue: 0.25,       // fraction of max health restored when continuing
+  healOnContinue: 1.0,        // fraction of max health restored when continuing (every cooldown ends too)
   energyOnContinue: 1.0,      // fraction of max energy restored when continuing
   bagLimit: 60,               // stash capacity
   scorePerKill: 10,

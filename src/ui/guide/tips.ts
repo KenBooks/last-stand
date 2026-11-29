@@ -56,7 +56,7 @@ export const TIPS_PAGES: Tip[] = [
     html: () => para('Every run is a gamble. After <b>every</b> wave you choose:')
       + points('', [
         `<b class="gold">Bank</b> (B): leave the arena and keep everything you found. Future runs in that battleground can start from the wave you banked.`,
-        `<b class="gold">Continue</b> (C): a harder wave with better loot. You get back ${pct(RUN.healOnContinue)} of your Health and ${pct(RUN.energyOnContinue)} of your Energy first.`,
+        `<b class="gold">Continue</b> (C): a harder wave with better loot. You get back ${pct(RUN.healOnContinue)} of your Health and ${pct(RUN.energyOnContinue)} of your Energy first, and every skill is ready again.`,
         '<b class="red">If you die, every unbanked item is lost.</b>',
       ])
       + para(`Each cleared wave adds rewards to your bag: ${[1, 5, 10, 15].map((w) => `${LOOT.waveRewards(w)} at wave ${w}`).join(', ')}, rarer the deeper you go. A foe drops an item ${pct(LOOT.killDropChance)} of the time, an elite ${pct(LOOT.heroDropChance)}, and a boss ${LOOT.bossDrops}. A boss comes every ${WAVES.bossEvery}th wave.`)
