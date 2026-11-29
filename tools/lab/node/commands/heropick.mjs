@@ -7,7 +7,8 @@ export default {
   summary: 'a first visit\'s hero picked on the hero selection screen, by a finger\'s tap and by the mouse (each '
     + 'landing in the lobby, no run started or waiting for the warm-up, the click after the press reaching nothing '
     + 'past the screen; `--screen 640x360@3` puts Enter the Arena under the hero, `--canary` lets the tap\'s click '
-    + 'through; `--quick` the mage picked at once on a slowed CPU, the others still warming, the view changed '
+    + 'through; on an upright phone\'s screen, `384x832@3.75`, the tap is held behind the turn notice and goes '
+    + 'on as the screen turns sideways, `--canary` taking the notice off; `--quick` the mage picked at once on a slowed CPU, the others still warming, the view changed '
     + 'meanwhile: every hero drawn where he stands, none on the fountain)',
   help: 'a first visit\'s hero picked on the hero selection screen (booted as --first, the mage in focus): a '
     + 'finger\'s tap on him, then the screen opened again as a first visit\'s and the mouse\'s click; each must '
