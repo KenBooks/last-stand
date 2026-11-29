@@ -37,6 +37,12 @@ export default {
         + 'runs them side by side)',
     },
     times: { kind: 'switch', help: 'each check\'s time by the browser\'s clock, in lines after the rest' },
+    census: {
+      kind: 'number',
+      usage: 'n',
+      help: 'the sweep\'s n-th stand broken down by place, the draws each takes (with --only sweepWithinBudgets '
+        + '--ab: what one side draws more of there)',
+    },
     since: {
       kind: 'text',
       usage: 'ref',
@@ -59,8 +65,9 @@ export default {
     options.only = chosen.all ? undefined : chosen.names.join(',');
   },
   each(side, options) {
-    const { only, shard } = options;
-    return side.command('village', { canary: Boolean(options.canary), only, shard, times: Boolean(options.times) });
+    const { only, shard, census } = options;
+    const times = Boolean(options.times);
+    return side.command('village', { canary: Boolean(options.canary), only, shard, times, census });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('village'), session.browser);

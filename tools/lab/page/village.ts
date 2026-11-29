@@ -117,6 +117,8 @@ export interface VillageOptions {
   shard?: string;
   /** each check's time by the browser's clock, in lines after the rest (they differ run to run) */
   times?: boolean;
+  /** the sweep's stand (its place in its list) whose frame is broken down by place (`byPlace`) */
+  census?: number;
 }
 
 /** frames the hero is left to settle where he's put, and to walk to a spot or out to the village's edge */
@@ -196,7 +198,8 @@ export async function village(lab: Lab, options: VillageOptions): Promise<Report
     blendedNearFirst: async () => (await import('./villageBlendedOrder')).blendedNearFirst(lab, options.canary),
     heroesStillAsOne: async () => (await import('./villageStillHeroes')).heroesStillAsOne(lab, options.canary),
     sunShadowKept: () => sunShadowKept(lab, options.canary),
-    sweepWithinBudgets: async () => (await import('./villageSweep')).sweepWithinBudgets(lab, options.canary),
+    sweepWithinBudgets: async () => (await import('./villageSweep'))
+      .sweepWithinBudgets(lab, options.canary, options.census),
     sunStepDrawsItsMap: () => sunStepDrawsItsMap(lab, options.canary),
     lampHandOverByFaces: () => lampHandOverByFaces(lab, options.canary),
     heroesStandInPieces: () => heroesStandInPieces(lab, options.canary),

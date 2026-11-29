@@ -1,6 +1,6 @@
-# Rust engine experiment: state
+# Rust engine: state
 
-The state file of the engine's work, begun as an overnight run (2026-11-20). Branch `experiment/rust-engine`, PR #797. Since 2026-11-22 the engine alone draws the game (the last section).
+The state file of the engine's work, begun as an overnight run (2026-11-20). First on the branch `experiment/rust-engine` (PR #797). Since 2026-11-22 the engine alone draws the game (the last section).
 
 - Engine: `G:\Git\bulwark`, private `VictorZakharov/bulwark`. Build: `bash scripts/build.sh` there, then copy `pkg/bulwark{.js,.d.ts,_bg.wasm,_bg.wasm.d.ts}` into `src/engine/pkg/`.
 - Game side: `src/engine/bridge.ts` (the scene handed over), `src/engine/index.ts` (boot, canvas), the hook in `core/renderer.ts` `render`.

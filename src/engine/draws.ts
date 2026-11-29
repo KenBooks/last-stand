@@ -335,11 +335,17 @@ export class Draws {
     }
   }
 
-  /** How far `mesh` reaches from its node's place, at its node's size: what the engine culls it by (0: never). */
+  /**
+   * How far `mesh` reaches from its node's place, at its node's size: what the engine culls it by there (0: the plan
+   * culls it, by its vertices' own sphere where it stands). Only a plain mesh with joints (a body's rigid piece,
+   * skinned whole to its joint) is culled here: the engine takes it as skinned, and the plan culls none of those.
+   * Culled here, a merge stood at its root's place or a seat at its room's middle reached over the whole place and
+   * was never culled, in the view or the sun's (`lab village --only sweepWithinBudgets`, the tavern facing its door
+   * 173 draws to main's 139).
+   */
   private reachOf(mesh: Mesh): number {
-    if (!mesh.frustumCulled || (mesh as SkinnedMesh).isSkinnedMesh || (mesh as InstancedMesh).isInstancedMesh) {
-      return 0;
-    }
+    const plain = !(mesh as SkinnedMesh).isSkinnedMesh && !(mesh as InstancedMesh).isInstancedMesh;
+    if (!mesh.frustumCulled || !plain || !mesh.geometry.attributes.skinIndex) return 0;
     const geometry = mesh.geometry;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const sphere = geometry.boundingSphere;

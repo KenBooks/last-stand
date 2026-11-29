@@ -59,7 +59,14 @@ export function joinParts(group: Node, kept: readonly Node[],
     mesh.removeFromParent();
   }
   for (const [material, geometries] of byMaterial) {
-    const joined = new Mesh(mergeGeometries(geometries), material);
+    const merged = mergeGeometries(geometries);
+    // stood at its sphere's middle: the engine culls a mesh by a sphere round its place (`reachOf` in
+    // engine/draws.ts), and a seat built at its room's middle reached over the whole room, never culled
+    merged.computeBoundingSphere();
+    const middle = merged.boundingSphere!.center.clone();
+    merged.translate(-middle.x, -middle.y, -middle.z);
+    const joined = new Mesh(merged, material);
+    joined.position.copy(middle);
     joined.name = names.get(material) ?? '';
     joined.castShadow = joined.receiveShadow = true;
     group.add(joined);
