@@ -102,9 +102,12 @@ function withoutParticles(draw: () => void): void {
  *  the GPU, read back once it's done (`pixelsOf`). Drawn into a canvas and read at once, each picture's two reads
  *  waited for the card to finish the frame, 100 to 240 ms a picture (`lab guide`, #973). */
 function middleSquare(engine: HTMLCanvasElement, width: number, height: number): Promise<ImageBitmap> {
+  // (the scene at `width` by `height` is graded up onto the canvas at the screen's pixels)
+  const scaleX = engine.width / Math.max(1, width);
+  const scaleY = engine.height / Math.max(1, height);
   const side = Math.min(width, height);
-  return createImageBitmap(engine, (width - side) / 2, (height - side) / 2, side, side,
-    { resizeWidth: SIZE, resizeHeight: SIZE });
+  return createImageBitmap(engine, (width - side) / 2 * scaleX, (height - side) / 2 * scaleY, side * scaleX,
+    side * scaleY, { resizeWidth: SIZE, resizeHeight: SIZE });
 }
 
 /** A snapshot's pixels, read off a canvas kept on the CPU. */

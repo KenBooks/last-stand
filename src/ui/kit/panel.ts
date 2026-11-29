@@ -368,9 +368,13 @@ export class Panel {
     for (const child of this.children) child.releaseTree(seen);
   }
 
-  /** Whether it's seen, `seenRound` whether what's round it is: shown, with some opacity, near its scroll's view. */
+  /** Whether it's seen, `seenRound` whether what's round it is: shown, with some opacity (or faded but keeping its
+   *  texts, `keepsTexts`), near its scroll's view. A tab's page faded out gave its texts back, and shown again it drew
+   *  its first frame with them unmeasured, wrapped narrow and squeezed (from play: "when clicking between
+   *  sections... there is noticeable flicker"; `lab ui --states pauseTabSwitch`). */
   private seenIn(seenRound: boolean): boolean {
-    return seenRound && (this.lookNow.opacity ?? 1) > 0 && this.styleNow.display !== 'none' && !outOfView.has(this);
+    const lit = (this.lookNow.opacity ?? 1) > 0 || !!this.lookNow.keepsTexts;
+    return seenRound && lit && this.styleNow.display !== 'none' && !outOfView.has(this);
   }
 
   private refresh(ratio: number, seen: boolean): void {

@@ -43,7 +43,7 @@ main's; where the engine draws the bar (`src/ui/bottomBar.ts`), each fill as dra
 `ui`: the game's UI as the player sees it, in its states (`--states lobby,tooltip,glow,help,guideKeys,saves,heroes,readying,
 readyingHeroes,clicked,views,behindProps,sitHint,floorDespawn,logLobby,perfAsk,pauseLobby,coop,coopRename,bugReport,skillTipsTouch,sheetTouch,litTouch,coopTouch,autoFull,
 run,barsBusy,waveAfterDuel,scores,perf,perfMini,perfGraph,perfParty,decision,perfAskBreak,pause,pauseSettings,pauseAdvancedGraphics,
-pauseAdvancedGraphicsTouch,pausePerformance,profiling,pauseVolume,pauseTabKept,pauseAbandon,summary,summarySkip,skillTips,log,logTouch,hudTouch,
+pauseAdvancedGraphicsTouch,pausePerformance,profiling,pauseVolume,pauseTabSwitch,pauseTabKept,pauseAbandon,summary,summarySkip,skillTips,log,logTouch,hudTouch,
 decisionTouch,barsBusyTouch,perfAskTouch,buttonsTouch,buttonsRunTouch,bugReportTouch`, every one by default (the bug report's form,
 `page/uiBugReport.ts`: `bugReport` opens it from the lobby's pause menu by a click on Report a bug and makes a report
 as a player does, `bugReportTouch` opens it over a run by a tap: the form within the window and not scrolling, every
@@ -159,9 +159,13 @@ way along with the mouse (`pauseVolume`, #408: the volume landing there, the sli
 which must be caught unsaved; every volume put back to full after), the page going full screen on its own (`autoFull`, `page/uiFullScreen.ts`: the browser's answer stood in for, as the lab's refuses full screen; a finger's press asking nothing and its lift asking, refused and asking again at the next gesture, a mouse's click taken and the prompt shown within the window, pictured, gone after 10 s, Back to window clicked keeping `last-stand-auto-full-screen` and the next visit not asking; then Esc in full screen, the browser's full screen and its Keyboard Lock stood in for too: Esc locked, leaving on Esc held opening nothing, leaving on the browser's Esc where it can't be locked opening the pause menu, the page leaving on its own opening nothing; `--canary` loses the cookie first, which must be caught asking again, and drops the browser's Esc, which must be caught opening nothing), the tab chosen kept (`pauseTabKept`: Settings
 clicked, the menu closed and opened again on Settings, the cookie `last-stand-pause-tab` saying so, then Controls
 likewise; `--canary` loses the cookie before it opens again, which must be caught; the cookie taken away after),
+the tabs switched in turn (`pauseTabSwitch`, `page/uiTabSwitch.ts`: each page read off the engine's canvas the frame
+it's switched to and once settled, the two alike; `--canary` hides the page its first frame, which must be caught),
 Abandon run held as a player holds it
-(`pauseAbandon`, with `lab.mouseDown`/`mouseUp`: clicked, it says to hold and stays; held a second and let go, it
-fills and stays; held 2 s, it leaves the run; `--canary` makes its hold 0 ms, and the click must be caught abandoning),
+(`pauseAbandon`, with `lab.mouseDown`/`mouseUp`: clicked, it says to hold and stays; held, its fill read off the
+screen runs across it (`page/uiHoldFill.ts`: 30 frames into the hold, against two pictures with none stepped
+between); held a second and let go, it stays; held 2 s, it leaves the run; `--canary` makes its hold 0 ms, and the
+click must be caught abandoning),
 the run's summary as a bank shows it (`page/uiSummary.ts`, #403: a bag of every rarity revealed best first, the
 rarest tier, Ascendant, leading, each chip in its rarity's colour within the window, the best item's card opened by its
 chip within the window; pictured beside it, the choice after a wave with that bag, its counts by rarity;

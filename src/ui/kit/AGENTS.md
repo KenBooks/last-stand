@@ -130,7 +130,17 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   (`npm run lab -- ui --cost`, its canary a 3 ms tick). A measure that changes the page then reads the kit steps two
   or three frames first.
 - **A text not seen gives its atlas slot back** (`Panel.refreshTree`, `Label.release`): holding every text's slot,
-  shown or not, the atlas was full after the bug report opened twice (the engine's fault banner).
+  shown or not, the atlas was full after the bug report opened twice (the engine's fault banner). **A page faded out
+  that comes back keeps its texts** (`keepsTexts` in its look: the pause menu's tabs): never painted while faded, a
+  tab first shown drew its first frame with its texts unmeasured, wrapped narrow and squeezed, 8 to 15% of its pixels
+  apart from the frame after (from play: "when clicking between sections... there is noticeable flicker"; `lab ui
+  --states pauseTabSwitch`, read off the engine's canvas the frame it's switched to: `lab.screen` waits for every
+  text, so it never sees this).
+- **A painted picture goes across its box as laid out where its rule gives no width** (`paintedBox` in
+  `sheetNode.ts`, a button sized by its words): by the rule's width alone, Abandon run's fill as it's held was never
+  painted. **A look that runs on the clock says so** (`runsOnTheClock` in `sheetDirty.ts`: the hold's fill, painted
+  in steps): a frame between two steps sent nothing and the tree stood at rest where the hold began (from play: "hold
+  to Abandon run button does not animate when held"; `lab ui --states pauseAbandon` reads the fill off the screen).
 - **A flex box is a column unless a rule says `direction`**: CSS's row's `align-items: flex-start` (its top) is
   `justify: 'start'` here. Written as `alignItems`, a modal typed into on a phone stood against the window's left edge.
 - **A lifted box is hit before everything else of its screen** (`lift`, `SheetTree.elementAt`): drawn over the whole

@@ -29,8 +29,8 @@ export function overlayPaint(
 
 /**
  * The rows drawn over the engine's next frames: `count` of `rows`, each box in pixels of a frame `width` by `height`
- * (three's canvas's, which the page places by), drawn on the engine's canvas at its own size: at a level that draws
- * the scene at fewer pixels than the screen's the labels are drawn at those too.
+ * (the page's frame, which it places by), drawn on the engine's canvas at its own size, the screen's pixels whatever
+ * share of them the scene is drawn at (`drawRust`).
  */
 export function overlayRows(rows: Float32Array, count: number, width: number, height: number): void {
   const handle = engine();

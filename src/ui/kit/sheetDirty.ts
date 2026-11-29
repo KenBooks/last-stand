@@ -39,7 +39,15 @@ export function readUnlaid(): void {
   unsettled = true;
 }
 
-/** Whether a rule read a box not laid out since this was last asked (`readUnlaid`). */
+/** A rule's look runs on the clock (a held button's fill): the tree it's in follows again next frame, whether this
+ *  frame sent anything or not. A fill painted in steps sends nothing on the frames between two of them, and the tree
+ *  at rest after the first such frame left Abandon run's fill where its hold began (from play: "hold to Abandon run
+ *  button does not animate when held"). */
+export function runsOnTheClock(): void {
+  unsettled = true;
+}
+
+/** Whether a rule read a box not laid out, or runs on the clock, since this was last asked (`readUnlaid`). */
 export function takeUnlaid(): boolean {
   const was = unsettled;
   unsettled = false;

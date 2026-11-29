@@ -14,8 +14,9 @@ import { accent } from './diagFrame';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, WELL, WELL_LIT, alpha } from './kit/theme';
 import { now } from './kit/motion';
 import { drawnAt } from './kit/press';
+import { runsOnTheClock } from './kit/sheetDirty';
 import { uiScales } from './scale';
-import type { Painted, Sheet } from './kit/sheet';
+import type { Painted, Sheet, SheetTree } from './kit/sheet';
 
 /** CSS's `(max-width: 720px)`: the settings in one column, the title over the two buttons */
 export const NARROW = mediaQuery('(max-width: 720px)');
@@ -78,6 +79,7 @@ function holdFill(element: Element, w: number, h: number): Painted | null {
   const holdMs = parseFloat((element as HTMLElement).style.getPropertyValue('--hold-ms')) || 2000;
   const share = Math.min(1, ((now() - heldSince.get(element)!) * 1000) / holdMs);
   const step = Math.round(share * HOLD_STEPS);
+  if (share < 1) runsOnTheClock();
   return {
     key: `hold ${step} ${w}x${h}`,
     paint: (c) => {
@@ -180,7 +182,8 @@ const SHEET: Sheet = [
     text: { align: 'start' } },
   { at: '.pb-page', flex: true, box: { direction: 'column', width: '100%', shrink: 0, minWidth: 0, padding: [2, 12] } },
   { at: '.pb-page + .pb-page', box: { margin: [0, 0, 0, '-100%'] } },
-  { at: '.pb-page.off', hits: false, look: { opacity: 0 } },
+  // (its texts kept painted: shown again it's whole from its first frame, `keepsTexts`)
+  { at: '.pb-page.off', hits: false, look: { opacity: 0, keepsTexts: true } },
   // the settings in two columns (one where it's narrow), the colours across both
   { at: '.pb-opts', box: () => ({ direction: NARROW() ? 'column' : 'row', wrap: true, gap: [32, 0],
     alignItems: 'start' }) },
@@ -266,7 +269,14 @@ const SHEET: Sheet = [
     ({ minHeight: parseFloat((element as HTMLElement).style.minHeight) || 0, shrink: 0 }) },
 ];
 
+/** the pause menu's tree, once it's drawn by the engine */
+let tree: SheetTree | null = null;
+
+/** `rules` laid over the pause menu's own until the call it returns takes them out (a lab canary's fault, drawn where
+ *  the engine draws the menu); none before it's drawn. */
+export const plantInPause = (rules: Sheet): (() => void) | null => tree?.plant(rules) ?? null;
+
 /** The pause menu drawn by the engine from now on. */
 export function drawPause(): void {
-  drawModal('pause', SHEET);
+  tree = drawModal('pause', SHEET);
 }

@@ -11,6 +11,7 @@ import type { Control } from './formControls';
 import type { KeptText } from './keptText';
 import type { NodeFlow } from './sheetFlow';
 import { accent } from '../diagFrame';
+import { uiScales } from '../scale';
 import { BODY, type Gathered, type Rule } from './sheetRules';
 import { makeBrackets, type Moving } from './sheetParts';
 
@@ -72,12 +73,28 @@ export function markNode(node: Node, marks: Gathered['marks']): void {
   });
 }
 
+/** The box a painted picture goes across, inside its border (px of its own): its rule's width, and its height or as
+ *  tall as wide; else, where the rule gives no width (a button sized by its words), the box as the engine laid it out,
+ *  none till it has. By the rule's alone, Abandon run's fill as it's held was never painted. */
+function paintedBox(node: Node, style: Gathered): [number, number] {
+  const border = typeof style.box.border === 'number' ? style.box.border : 0;
+  if (typeof style.box.width === 'number') {
+    const w = style.box.width - border * 2;
+    const h = (typeof style.box.height === 'number' ? style.box.height : w + border * 2) - border * 2;
+    return [w, h];
+  }
+  const laid = node.panel.rect();
+  // (none till it's laid out, painted at the tree's next follow: asked for again each frame till then, a hidden one,
+  // never laid out, held its tree following every frame)
+  if (!laid || laid.w <= 0) return [0, 0];
+  const scale = uiScales[node.panel.scaled];
+  return [laid.w / scale - border * 2, laid.h / scale - border * 2];
+}
+
 /** Its ring, its brackets and its painted picture, made as first asked for, shown as asked. */
 export function decorate(node: Node, style: Gathered): void {
   // (the painted picture first, so under the ring: a slot's frame is drawn over its art, as `.slot.art::after`)
-  const border = typeof style.box.border === 'number' ? style.box.border : 0;
-  const w = (typeof style.box.width === 'number' ? style.box.width : 0) - border * 2;
-  const h = (typeof style.box.height === 'number' ? style.box.height + 0 : w + border * 2) - border * 2;
+  const [w, h] = style.paint ? paintedBox(node, style) : [0, 0];
   const painted = w > 0 ? style.paint?.(node.element, w, h) ?? null : null;
   if (painted && !node.painted) {
     node.painted = new Panel(node.panel, { position: 'absolute', inset: 0 }, { radius: style.look.radius });

@@ -14,6 +14,7 @@ import { levelSwitchLeavesNothingOut, plainShaderSameFrame } from './rustPlain';
 import { sceneWaitsItsPipelines } from './rustReveal';
 import { overCanvasCleared } from './rustOver';
 import { labelsByTheEngine } from './rustLabels';
+import { uiAtTheScreensPixels } from './rustScreen';
 import { flamesAtFewerPixels } from './rustFlames';
 import { type Checked, failed, passed } from './rustPixels';
 import { frames, THREE_DRAWS_MOST } from './rustFrames';
@@ -27,7 +28,7 @@ import { DirectionalLight, Mat4, Node, PerspectiveCamera, Vec2, Vec3 } from './s
 import type { Lab, Report } from './lab';
 import type { BiomeId } from '../../../src/data/biomes';
 import { G } from '../../../src/state';
-import { RUST } from '../../../src/engine';
+import { RUST, rustSceneSize } from '../../../src/engine';
 import type { Bridge } from '../../../src/engine/bridge';
 import {
   bloomShareNow, sceneSamples, sceneSize, showOverlays,
@@ -121,10 +122,10 @@ function quality(bridge: Bridge): Checked {
   const engineSamples = samples >= 4 ? 4 : 1;
   if (engineSamples !== asked) return failed(`the engine draws ${samples} samples a pixel, the level asks for ${sceneSamples()}`);
   // (and at the level's pixels: sized by three's own target, it drew the screen's every pixel at every level)
-  const canvas = document.getElementById('rust-canvas') as HTMLCanvasElement;
+  const drawn = rustSceneSize();
   const wanted = sceneSize(new Vec2());
-  if (canvas.width !== wanted.x || canvas.height !== wanted.y) {
-    return failed(`the engine draws ${canvas.width}x${canvas.height}, the level's scene is ${wanted.x}x${wanted.y}`);
+  if (drawn.width !== wanted.x || drawn.height !== wanted.y) {
+    return failed(`the engine draws ${drawn.width}x${drawn.height}, the level's scene is ${wanted.x}x${wanted.y}`);
   }
   const map = sun?.shadow.mapSize.x ?? shadowSize;
   if (shadowSize !== map) return failed(`the engine's shadow map is ${shadowSize} a side, the level's ${map}`);
@@ -328,6 +329,7 @@ export async function rustCheck(lab: Lab, command: RustCheckCommand): Promise<Re
       checks.push(await overCanvas(lab));
       checks.push(await overCanvasCleared(lab));
       checks.push(await labelsByTheEngine(lab));
+      checks.push(await uiAtTheScreensPixels(lab));
       checks.push(await house(lab, bridge, command.room as RoomId));
       checks.push(await blankCanvas(lab, bridge));
       checks.push(await mapPaintedLate(lab, bridge));

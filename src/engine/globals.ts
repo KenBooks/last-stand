@@ -66,6 +66,10 @@ export const TUNE = tunable('rust', {
   /** a look whose volume's version moved is described again (0: the fires' loop never handed over past its first
    *  frames, the canary of `lab village --only firesStillInFog`) */
   volumeStamp: 1,
+  /** the engine's canvas at the screen's own pixels, the scene alone at its Resolution's share (0: the canvas at the
+   *  scene's, the labels, the outline and the panels blurred with it: the canary of `lab rustcheck`'s
+   *  `uiAtTheScreensPixels`) */
+  screenCanvas: 1,
   /** what the camera stands inside (the ground, the sky) drawn after the rest of what's opaque (the engine's plan.rs) */
   nearFirst: 1,
   /** at the plain levels (`Grade.lite`: Low and Very low) the scene drawn by lit shaders made for them alone, what

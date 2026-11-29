@@ -41,9 +41,23 @@ let canvas: HTMLCanvasElement | null = null;
  *  look's `onBeforeRender` is handed its mesh alone), kept till its callers are */
 export interface LookHost { getRenderTarget(): { height: number } | null }
 /** The engine's canvas, none before it has started (engine/overlay.ts sizes the labels by it). */
+/** The scene's size the engine draws at, its pixels (the canvas is the screen's). */
+export const rustSceneSize = (): { width: number; height: number } => ({ ...sceneAt });
 export const engineCanvas = (): HTMLCanvasElement | null => canvas;
 
 let resize: ((width: number, height: number) => void) | null = null;
+let resizeScene: ((width: number, height: number) => void) | null = null;
+/** the scene's size the engine was last told */
+const sceneAt = { width: 0, height: 0 };
+
+/** The screen's own pixels, which the canvas has whatever share of them the scene is drawn at. */
+function screenPixels(): { width: number; height: number } {
+  const ratio = window.devicePixelRatio || 1;
+  return {
+    width: Math.max(1, Math.floor(window.innerWidth * ratio)),
+    height: Math.max(1, Math.floor(window.innerHeight * ratio)),
+  };
+}
 
 /**
  * The scene's MSAA samples told to the engine as the game sets them (core/renderer.ts `fitSamples`), ahead of its
@@ -85,9 +99,11 @@ export async function bootRust(container: HTMLElement): Promise<HTMLCanvasElemen
     const loaded = performance.now();
     canvas = document.createElement('canvas');
     canvas.id = 'rust-canvas';
-    canvas.width = Math.max(1, Math.floor(window.innerWidth * (window.devicePixelRatio || 1)));
-    canvas.height = Math.max(1, Math.floor(window.innerHeight * (window.devicePixelRatio || 1)));
-    // (its pixels are the scene's, fewer than the screen's at most levels: laid over the window whole)
+    const screen = screenPixels();
+    canvas.width = screen.width;
+    canvas.height = screen.height;
+    // (its pixels are the screen's: the scene is drawn at a level's share of them and graded up onto it, and the
+    // labels, the outline and the panels drawn over it at the screen's own)
     canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none';
     container.appendChild(canvas);
     const made = canvas;
@@ -100,6 +116,7 @@ export async function bootRust(container: HTMLElement): Promise<HTMLCanvasElemen
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
     AHEAD.bakeLamps = (casters, lamps, place) => bridge.bakeLamps(casters, lamps, place);
     resize = (width, height) => engine.resize(width, height);
+    resizeScene = (width, height) => engine.resize_scene(width, height);
     RUST.boot.wasmMs = loaded - began;
     RUST.boot.deviceMs = performance.now() - loaded;
     (window as unknown as { __rust: typeof RUST }).__rust = RUST;
@@ -130,16 +147,23 @@ export function rustFrame(width: number, height: number): HTMLCanvasElement | nu
   return out;
 }
 
-/** The frame's scene drawn by the engine at `width` by `height` pixels. Nothing else draws it: with no engine
- *  (the boot throws where it doesn't start) this throws too. */
+/** The frame's scene drawn by the engine at `width` by `height` pixels, graded up onto the canvas at the screen's
+ *  own (at the scene's, at a quarter of the pixels the panels and labels were as blurred as the scene). Nothing else
+ *  draws it: with no engine (the boot throws where it doesn't start) this throws too. */
 export function drawRust(scene: World, camera: PerspectiveCamera, time: number, width: number, height: number,
   renderer: LookHost, grade?: Grade): void {
   const bridge = RUST.bridge;
   if (!bridge || !canvas) throw new Error('drawRust: the engine has not started');
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-    resize?.(width, height);
+  const screen = TUNE.screenCanvas ? screenPixels() : { width, height };
+  if (canvas.width !== screen.width || canvas.height !== screen.height) {
+    canvas.width = screen.width;
+    canvas.height = screen.height;
+    resize?.(screen.width, screen.height);
+  }
+  if (sceneAt.width !== width || sceneAt.height !== height) {
+    sceneAt.width = width;
+    sceneAt.height = height;
+    resizeScene?.(width, height);
   }
   const began = perfClock.now();
   // (the doorways' cull, which leaves nothing between its two halves: `world/doorways.ts`)

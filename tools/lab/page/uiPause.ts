@@ -8,6 +8,7 @@
 // clicked it says to hold and stays, held a second and let go it stays, held through it leaves the run; its canary makes the hold 0 ms, and the
 // click must be caught abandoning.
 import { boxOf, elementUnder, middleOf, scrollMoreOf, seenOf, type Lab } from './lab';
+import { holdFillRuns } from './uiHoldFill';
 import { ABANDON_HOLD_MS, PAUSE_TAB_COOKIE, pauseTab, showPause, type PauseTab } from '../../../src/ui/menus';
 import { audioContext, musicOutput, setVolumes } from '../../../src/core/audio';
 import { readCookie, removeCookie, writeCookie } from '../../../src/core/cookies';
@@ -184,6 +185,9 @@ export async function pauseAbandonChecked(lab: Lab): Promise<PauseFound> {
   const at = middleOf(button);
   await lab.mouseDown(at);
   const filling = button.classList.contains('holding');
+  const fill = await holdFillRuns(lab, button);
+  lines.push(fill.line);
+  problems.push(...fill.problems);
   await realWait(SHORT_HOLD_MS);
   await lab.mouseUp(at);
   const early = abandoned() ? 'abandoned the run' : 'stayed';
