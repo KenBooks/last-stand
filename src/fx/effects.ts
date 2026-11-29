@@ -47,6 +47,15 @@ export function initEffects(): void {
 
 export function addEffect<E extends Effect>(e: E): E { active.push(e); return e; }
 
+/** An effect posed as it begins, its update run once at 0 s: a mesh added now is drawn before the next update, at
+ *  its geometry's own size and place (a light pillar 1 m round and 1 m tall, a pale drum over a Starfall's impact
+ *  in `lab readme`'s crypt; an instanced burst's every crystal at the world's middle). For an effect whose
+ *  update is what sizes and places its meshes, and does nothing else at 0 s. */
+function placed<E extends Effect>(e: E): E {
+  e.update(0);
+  return e;
+}
+
 // Soft rings of light: a ring drawn as a gradient on one flat quad (`GEO.plane`, 2 m across at scale 1), brightest at
 // its peak's share of the quad's half-width and falling off to nothing either side, in place of a ring mesh's hard
 // edges (from Victor on #684: "Too much geometry in effects, need to think of something, to make it more triple A").
@@ -137,7 +146,7 @@ export function glowRing(pos: Pos, { color = 0xffffff, intensity = 2, from = 0.3
   const { m, mat } = softQuad(pos, TEX.halo, color, intensity, 1, 0.08);
   const dispose = tracked(m, [mat]);
   let t = 0;
-  return addEffect({
+  return placed(addEffect({
     update(dt: number) {
       t += dt;
       const k = Math.min(1, t / life);
@@ -145,7 +154,7 @@ export function glowRing(pos: Pos, { color = 0xffffff, intensity = 2, from = 0.3
       mat.opacity = (1 - k) ** 1.6;
       return k < 1;
     }, dispose,
-  });
+  }));
 }
 
 /** A warning of light where an attack lands: a soft band at `radius` breathing slowly (well under 1.5 a second) and a
@@ -158,7 +167,7 @@ export function glowTelegraph(pos: Pos, radius: number, duration: number, color:
   const dispose = tracked(band.m, [band.mat, fill.mat]);
   G.scene.add(fill.m);
   let t = 0, dead = false;
-  return addEffect<Effect & { cancel(): void }>({
+  return placed(addEffect<Effect & { cancel(): void }>({
     cancel() { dead = true; },
     update(dt: number) {
       t += dt;
@@ -172,7 +181,7 @@ export function glowTelegraph(pos: Pos, radius: number, duration: number, color:
       G.scene.remove(fill.m);
       dispose();
     },
-  });
+  }));
 }
 
 export function updateEffects(dt: number): void {
@@ -327,7 +336,7 @@ export function driftGlow(at: (t: number, out: Vec3) => boolean, radius: number,
   const dispose = tracked(m, [mat]);
   const pos = new Vec3();
   let t = 0;
-  return addEffect({
+  return placed(addEffect({
     update(dt: number) {
       t += dt;
       if (!at(t, pos)) return false;
@@ -336,7 +345,7 @@ export function driftGlow(at: (t: number, out: Vec3) => boolean, radius: number,
       mat.opacity = Math.min(1, t * 2, Math.max(0, life - t)) * (0.75 + 0.25 * Math.sin(t * 1.7));
       return t < life;
     }, dispose,
-  });
+  }));
 }
 
 // A pool of lava left where a chunk landed (the Cinder Brute's, entities/throws.ts): a glowing disc over a scorch,
@@ -354,7 +363,7 @@ export function lavaPool(pos: Pos, radius: number, life: number, color: ColorRep
   decal(pos, { size: radius * 1.5, life: life + 4 });
   const dispose = tracked(g, [glowMat, coreMat]);
   let t = 0;
-  return addEffect({
+  return placed(addEffect({
     update(dt: number) {
       t += dt;
       const swell = Math.min(1, t / 0.25), cool = Math.min(1, Math.max(0, life - t));
@@ -364,7 +373,7 @@ export function lavaPool(pos: Pos, radius: number, life: number, color: ColorRep
       coreMat.opacity = cool * cool * 0.8;
       return t < life;
     }, dispose,
-  });
+  }));
 }
 
 /** how long each tile of a lane on the floor is (m): laid at its own middle's floor, so a lane over the dais's step
@@ -454,7 +463,7 @@ export function fireLine(x0: number, z0: number, x1: number, z1: number, reach: 
   const dispose = tracked(g, [glowMat, coreMat, scorchMat]);
   const at = new Vec3();
   let t = 0, flame = 0, smoke = 0;
-  return addEffect({
+  return placed(addEffect({
     update(dt: number) {
       t += dt;
       const swell = Math.min(1, t / 0.3), dying = Math.min(1, Math.max(0, (life - t) / 2));
@@ -481,7 +490,7 @@ export function fireLine(x0: number, z0: number, x1: number, z1: number, reach: 
       }
       return t < life + 3;
     }, dispose,
-  });
+  }));
 }
 
 // Jagged lightning bolt rendered as a camera-facing ribbon.
@@ -550,7 +559,7 @@ export function iceSpikes(center: Pos, radius: number, count = 28, inner = 0,
   const m4 = new Mat4(), q = new Quat(), e = new Euler(), s = new Vec3(), p = new Vec3();
   G.scene.add(inst);
   let t = 0;
-  return addEffect({
+  return placed(addEffect({
     update(dt: number) {
       t += dt;
       for (let i = 0; i < count; i++) {
@@ -568,7 +577,7 @@ export function iceSpikes(center: Pos, radius: number, count = 28, inner = 0,
       return t < life;
     },
     dispose() { G.scene.remove(inst); mat.dispose(); inst.dispose(); },
-  });
+  }));
 }
 
 export function effectCount(): number { return active.length; }
@@ -621,6 +630,9 @@ export function glyphMarker(pos: Pos, { radius = 1.2, color = 0xffffff, intensit
   return e;
 }
 
+/** how long a light pillar takes to rise to its whole light (s) */
+const PILLAR_RISE = 0.06;
+
 /** Brief vertical beam of light (impact from above). `sink`: the share of its height it loses as it fades (0: its
  *  top stays where it was, for pillars that come one after another, each lit till the next's comes). */
 export function lightPillar(pos: Pos, { color = 0xffffff, intensity = 3, radius = 0.6, height = 9, life = 0.45, sink = 0.4 } = {}) {
@@ -631,16 +643,18 @@ export function lightPillar(pos: Pos, { color = 0xffffff, intensity = 3, radius 
   m.position.set(pos.x, floor(pos), pos.z);
   const dispose = tracked(m, [mat]);
   let t = 0;
-  return addEffect({
+  return placed(addEffect({
     update(dt: number) {
       t += dt;
       const k = t / life;
       const w = radius * (1 - k) ** 0.5;
       m.scale.set(w, height * (1 - sink * k), w);
-      mat.opacity = (1 - k) ** 2;
+      // (risen over its first frames: shown whole at once, every 0.14 s a Starfall's crystals land, the over-the-
+      // shoulder view flashed 3 times a second, `lab cast starfall`)
+      mat.opacity = Math.min(1, t / PILLAR_RISE) * (1 - k) ** 2;
       return k < 1;
     }, dispose,
-  });
+  }));
 }
 
 /** Glowing cracks in the floor that cool down and fade. */
@@ -683,7 +697,7 @@ export function crystalBurst(center: Pos, { count = 8, radius = 1.6, color = 0x5
   const m4 = new Mat4(), q = new Quat(), e = new Euler(), s = new Vec3(), p = new Vec3();
   G.scene.add(inst);
   let t = 0, shattered = false;
-  return addEffect({
+  return placed(addEffect({
     update(dt: number) {
       t += dt;
       for (let i = 0; i < count; i++) {
@@ -706,5 +720,5 @@ export function crystalBurst(center: Pos, { count = 8, radius = 1.6, color = 0x5
       return true;
     },
     dispose() { G.scene.remove(inst); mat.dispose(); inst.dispose(); },
-  });
+  }));
 }
