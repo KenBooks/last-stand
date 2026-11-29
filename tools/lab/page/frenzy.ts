@@ -1,18 +1,22 @@
 // The berserker's Frenzy as the game plays it (combat/frenzy.ts, combat/frenzyRules.ts): a foe's blow on him builds a
 // stack whatever it deals, through the real `hurtPlayer`; Wrath casts again at once; Bloodrush casts free at a full
 // Frenzy, its cooldown gone as the Frenzy fills, and builds none and holds none off as it strikes; a full Frenzy
-// regenerates faster; an armed warrior is as he was.
+// regenerates faster; an armed warrior is as he was. Cast again within its cooldown at a full Frenzy, Bloodrush costs
+// twice the last each time, and its own again only once its whole cooldown has passed since the last.
 import * as THREE from 'three';
 import type { Frame, Lab, Report } from './lab';
 import { G } from '../../../src/state';
 import { hurtPlayer } from '../../../src/combat/damage';
 import { FRENZY, RAMPAGE } from '../../../src/data/balance';
+import { cooldownFor } from '../../../src/combat/frenzyRules';
+import { hideTooltip, showTooltipAt, skillTooltip } from '../../../src/ui/tooltip';
 import type { Player } from '../../../src/entities/player';
 import type { SkillKey } from '../../../src/types';
 
-/** `canary`: Bloodrush given back its cooldown at a full Frenzy, which the check must catch. */
+/** `canary`: a fault the check must catch, Bloodrush given back its cooldown at a full Frenzy (`cooldown`) or its cost
+ *  never raised within its cooldown (`cost`); none for the check as it is. */
 export interface FrenzyOptions {
-  canary: boolean;
+  canary: 'cooldown' | 'cost' | null;
 }
 
 type Check = (condition: boolean, message: string) => void;
@@ -22,6 +26,9 @@ const RUSH_KEY: SkillKey = '2';
 const WRATH_KEY: SkillKey = '3';
 /** a blow huge beside his Health, so only the kept-up Health of the lab lets him take it */
 const HUGE = 1e6;
+/** Energy enough for any run of Bloodrush's raised costs, set before each cast (a frame's regeneration takes him back
+ *  down to his most) */
+const PLENTY = 1e5;
 /** how far ahead of him the dummy Bloodrush strikes stands (m) */
 const DUMMY_AHEAD = 3;
 
@@ -160,10 +167,11 @@ async function checkChain(lab: Lab, check: Check): Promise<string> {
   hero.energy = hero.stats.maxEnergy;
   const aim = hero.pos.clone().add(new THREE.Vector3(0, 0, 6));
   let dashes = 0, last = hero.dash;
+  // (Energy past his most: each dash chained within its cooldown costs twice the last, six of them 63 times one)
   const holdFull = (): void => {
     hero.frenzy = FRENZY.cap;
     hero.frenzyAt = G.time;
-    hero.energy = hero.stats.maxEnergy;
+    hero.energy = PLENTY;
   };
   const count = (): void => {
     if (hero.dash && hero.dash !== last) dashes++;
@@ -317,11 +325,92 @@ async function checkArmed(lab: Lab, check: Check): Promise<void> {
   check(afterBlow(hero, 0, 10, 'strike') === 0, 'an armed warrior built Frenzy from a blow');
 }
 
-/** The canary: Bloodrush's cooldown at a full Frenzy as it was before the buff. */
-function plantCooldown(hero: Player): void {
+/** The canary planted: Bloodrush's cooldown at a full Frenzy as it was before the buff (`cooldown`), or its cost the
+ *  same at every cast (`cost`), as it was before its cost run. */
+function plantCanary(hero: Player, canary: 'cooldown' | 'cost'): void {
   const rush = hero.known.get('bloodrush');
   if (!rush) throw new Error('the hero knows no Bloodrush');
-  rush.def = { ...rush.def, freeAtFullFrenzy: false };
+  if (canary === 'cooldown') rush.def = { ...rush.def, freeAtFullFrenzy: false };
+  else rush.def = { ...rush.def, overCooldownCost: undefined };
+}
+
+/** Bloodrush's casts one after another at a full Frenzy, each within the cooldown of the one before */
+const RUN_CASTS = 4;
+/** frames between them (half a second: a dash chained at its stop) */
+const RUN_GAP = 30;
+/** frames of the lab's clock a second */
+const FRAMES_A_SECOND = 60;
+
+/** Steps `seconds` with the hero's Frenzy held full, casting nothing. */
+async function holdFullFor(lab: Lab, hero: Player, seconds: number): Promise<void> {
+  await lab.step(Math.round(seconds * FRAMES_A_SECOND), () => {
+    hero.frenzy = FRENZY.cap;
+    hero.frenzyAt = G.time;
+    return {};
+  });
+}
+
+/** The Energy one cast of Bloodrush at a full Frenzy took (refused: none). */
+function paidFor(hero: Player, check: Check, aim: THREE.Vector3): number {
+  const rush = hero.skillAt(RUSH_KEY)!;
+  hero.frenzy = FRENZY.cap;
+  hero.energy = PLENTY;
+  check(hero.tryCast(rush, RUSH_KEY, aim), `Bloodrush refused at a full Frenzy (${hero.refused})`);
+  return PLENTY - hero.energy;
+}
+
+/** What the skill card shown says Bloodrush costs: its words, and whether they're marked raised (red). */
+interface CardCost { text: string; raised: boolean }
+
+/** The cost on the skill card showing (none: an empty text). */
+function cardCost(): CardCost {
+  const cost = document.querySelector<HTMLElement>('#tooltip .tt-cost');
+  return { text: cost?.textContent ?? '', raised: !!cost?.querySelector('.tt-raised') };
+}
+
+/** Bloodrush cast four times at a full Frenzy, half a second apart: each twice the last (from play: "bloodrush will
+ *  cost 2x more every time its cast without a cooldown"). Then, the Frenzy held full, a cast half its cooldown after
+ *  the last still costs twice the one before, and one its whole cooldown after the last costs its own again: it
+ *  counts from the last cast, a full Frenzy's or not ("even if hero remains at full frenzy but stops casting
+ *  bloodrush, it should reload its energy cost after 6s"). */
+async function checkCostRun(lab: Lab, check: Check, canary: FrenzyOptions['canary']): Promise<string> {
+  await lab.setup({ gear: 'bare' });
+  const hero = lab.player;
+  // (planted again on the hero its set-up built: a set-up builds him afresh)
+  if (canary) plantCanary(hero, canary);
+  const rush = hero.skillAt(RUSH_KEY)!;
+  const base = rush.def.cost;
+  const aim = hero.pos.clone().add(new THREE.Vector3(0, 0, 6));
+  const paid: number[] = [];
+  for (let cast = 0; cast < RUN_CASTS; cast++) {
+    paid.push(paidFor(hero, check, aim));
+    await holdFullFor(lab, hero, RUN_GAP / FRAMES_A_SECOND);
+  }
+  const wanted = paid.map((_, cast) => base * 2 ** cast);
+  check(paid.join() === wanted.join(), `Bloodrush at a full Frenzy paid ${paid.join(', ')}, not ${wanted.join(', ')}`);
+  // (his whole cooldown, as no Frenzy waives it; the half-second gap after the last cast is already past)
+  const cooldown = cooldownFor(rush.def, 0, hero.stats.cdr);
+  await holdFullFor(lab, hero, cooldown / 2 - RUN_GAP / FRAMES_A_SECOND);
+  const halfway = paidFor(hero, check, aim);
+  check(halfway === base * 2 ** RUN_CASTS, `cast ${(cooldown / 2).toFixed(1)} s after the last it paid ${halfway}`);
+  // (its card, shown as the player hovers its slot, says what the next costs, in red; and kept showing through the
+  // cooldown, it comes down as the cost does: from play, "bloodrush should update its energy cost in tooltip too,
+  // but mark it in red (worse than original)")
+  showTooltipAt(skillTooltip(rush.def)(), { clientX: 200, clientY: 200 });
+  const raised = cardCost();
+  const next = base * 2 ** (RUN_CASTS + 1);
+  check(raised.raised && raised.text.startsWith(`${next} Energy`),
+    `its card said "${raised.text}" (red: ${raised.raised}) where the next cast costs ${next}`);
+  await holdFullFor(lab, hero, cooldown + 0.1);
+  const fallen = cardCost();
+  hideTooltip();
+  check(!fallen.raised && fallen.text === `${base} Energy`,
+    `its card said "${fallen.text}" (red: ${fallen.raised}) once its cooldown ran`);
+  const after = paidFor(hero, check, aim);
+  check(after === base, `cast ${(cooldown + 0.1).toFixed(1)} s after the last at a full Frenzy it paid ${after}`);
+  await settle(lab, hero);
+  return `Bloodrush's cost at a full Frenzy: ${paid.join(', ')}, ${halfway} half its cooldown on, `
+    + `${after} once it ran; its card "${raised.text}" (red: ${raised.raised}), then "${fallen.text}"`;
 }
 
 /** Every rule of the berserker's buff, on the hero as the game plays him. */
@@ -334,7 +423,7 @@ export async function frenzy(lab: Lab, options: FrenzyOptions): Promise<Report> 
   await lab.setup({ gear: 'bare' });
   const hero = lab.player;
   hero.energy = hero.stats.maxEnergy;
-  if (options.canary) plantCooldown(hero);
+  if (options.canary) plantCanary(hero, options.canary);
   checkBlowsTaken(hero, check);
   await checkWrath(lab, hero, check);
   hero.energy = hero.stats.maxEnergy;
@@ -345,12 +434,13 @@ export async function frenzy(lab: Lab, options: FrenzyOptions): Promise<Report> 
   const rampage = await checkRampage(lab, check);
   const chain = await checkChain(lab, check);
   const held = await checkHeld(lab, check);
+  const costs = await checkCostRun(lab, check, options.canary);
   await checkFilledByPunch(lab, check);
   const free = await checkFreeCasting(lab, check);
   await checkArmed(lab, check);
   return {
     text: 'bare hands: blows taken, Wrath, Bloodrush at and below a full Frenzy, its dummy hit; '
-      + `${regen}; ${rampage}; ${chain}; ${held}; filled by a punch; ${free}; armed: a blow`,
+      + `${regen}; ${rampage}; ${chain}; ${held}; ${costs}; filled by a punch; ${free}; armed: a blow`,
     problems,
     moments: [],
   };

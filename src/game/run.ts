@@ -538,6 +538,7 @@ export function startNextWave(): void {
     p.heal(p.stats.maxLife * RUN.healOnContinue);
     p.energy = Math.min(p.stats.maxEnergy, p.energy + p.stats.maxEnergy * RUN.energyOnContinue);
     p.cooldowns.clear();   // every skill's, a draught's and gear's too
+    p.costRuns.clear();    // and Bloodrush's cost back to its own
   }
   r.votes.clear();
   G.arena.setCalm(0);

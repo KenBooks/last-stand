@@ -20,7 +20,7 @@ import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
-import { cooldownFor, cooldownLeftFor, frenzyFull, regenAt } from '../combat/frenzyRules';
+import { cooldownFor, cooldownLeftFor, costFor, frenzyFull, regenAt } from '../combat/frenzyRules';
 import { ALE } from '../data/tavern';
 import { recorder } from '../perf/recorder';
 import { SCHOOLS } from '../data/schools';
@@ -299,6 +299,10 @@ export class Player {
   hands: CastHands = 'left';
   /** remaining cooldown per skill id (shared by every key bound to it) */
   readonly cooldowns = new Map<string, number>();
+  /** each skill that costs more cast within its cooldown (`SkillDef.overCooldownCost`, Bloodrush): its casts one after
+   *  another, none a whole cooldown after the one before, and the seconds left of the cooldown its last cast would
+   *  have started, a full Frenzy's waiving it or not; gone once those have run */
+  readonly costRuns = new Map<string, { casts: number; left: number }>();
 
   stats!: DerivedStats;
   /** what the character holds (from the equipped items) */
@@ -631,6 +635,7 @@ export class Player {
     this.lift = 0;
     this.lastLowEnergy = 0;
     this.cooldowns.clear();
+    this.costRuns.clear();
     this.downed = false;
     this.bleed = this.revive = this.rising = 0;
     this.out = null;
@@ -715,6 +720,8 @@ export class Player {
   cooldownOf(def: SkillDef): number { return cooldownFor(def, this.frenzy, this.stats.cdr); }
   /** what's left of skill `id`'s cooldown: none while a full Frenzy frees it */
   cooldownLeft(id: string): number { return cooldownLeftFor(this.skillOf(id)?.def, this.frenzy, this.cooldowns.get(id) ?? 0); }
+  /** the Energy a cast of `def` costs now: more for each cast of it within its cooldown (Bloodrush, `costRuns`) */
+  costOf(def: SkillDef): number { return costFor(def, this.costRuns.get(def.impl)?.casts ?? 0); }
 
   // --- input & skills -------------------------------------------------------------
   handleInput(dt: number): void {
@@ -908,7 +915,7 @@ export class Player {
     // (nothing over a cast he stands still through: the tavern's ale is drunk to its end)
     if (this.casting?.skill.def.still) return false;
     if (this.dash && (this.dashShut() || (s.impl.dashes && !this.chainsOver(s)))) return false;
-    if (!this.sandbox && this.energy < s.def.cost) { this.lowEnergy(); this.refused = 'energy'; return false; }
+    if (!this.sandbox && this.energy < this.costOf(s.def)) { this.lowEnergy(); this.refused = 'energy'; return false; }
     const target = at.clone();
     if (!s.impl.channel && s.impl.canCast && !s.impl.canCast(this, s.def, target)) { this.noTarget(); this.refused = 'target'; return false; }
     // Only a cast that can actually start lowers the shield; failed cooldown/energy/target checks keep it up. A skill
@@ -974,12 +981,20 @@ export class Player {
     if (isBowShot(s)) this.nocked = 0;
     // sandbox (lobby practice): no costs or cooldowns
     if (!this.sandbox) {
-      this.energy -= s.def.cost;
+      this.energy -= this.costOf(s.def);
       this.cooldowns.set(s.def.impl, this.cooldownOf(s.def));
+      if (s.def.overCooldownCost) this.runCost(s.def);
     }
     if (this.local) actionSink?.({ t: 'fire', s: s.def.impl, x: target.x, z: target.z, px: this.pos.x, pz: this.pos.z, f: this.facing, ...(s.def.draw ? { k: power } : {}), ...(target.y > 0 ? { y: Math.round(target.y * 100) / 100 } : {}) });
     if (this.local) recorder.mark(`cast ${s.def.impl}`);
     s.impl.cast(this, s.def, target, power);
+  }
+
+  /** A cast of `def` that costs more within its cooldown: one more of its run, and its whole cooldown to wait again as
+   *  no Frenzy waives it (from play: "the only way to reset its cast time is to let it cooldown naturally"). */
+  private runCost(def: SkillDef): void {
+    const casts = (this.costRuns.get(def.impl)?.casts ?? 0) + 1;
+    this.costRuns.set(def.impl, { casts, left: cooldownFor(def, 0, this.stats.cdr) });
   }
 
   /** A drawn shot is loosed: what follows the release (the follow-through, the next arrow) is the cast's time. */
@@ -1389,6 +1404,7 @@ export class Player {
     // resources & cooldowns
     if (!this.channel) this.energy = Math.min(this.stats.maxEnergy, this.energy + this.stats.energyRegen * dt);
     for (const [id, cd] of this.cooldowns) this.cooldowns.set(id, Math.max(0, cd - dt));
+    for (const [id, run] of this.costRuns) if ((run.left -= dt) <= 0) this.costRuns.delete(id);
     this.tickVitals(dt);
     tickFrenzy(this, dt);
     this.animateBody(dt, t, speed);

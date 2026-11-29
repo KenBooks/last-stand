@@ -2,7 +2,8 @@
 // shoulder first, through a line of foes: each it meets is struck once as he passes, and none is carried (Bull Rush's
 // is a weapon's charge, carrying what it meets). It builds no Frenzy and its hits don't hold the decay off
 // (`holdsNoFrenzy`), and at a full Frenzy it has no cooldown (`freeAtFullFrenzy`, combat/frenzyRules.ts): dashed again
-// and again there, the Frenzy runs down unless his fists land or a foe's blow does.
+// and again there, the Frenzy runs down unless his fists land or a foe's blow does, and each dash within its cooldown
+// costs twice the last (`overCooldownCost`, `Player.costOf`), its own back once its cooldown has run since the last.
 import * as THREE from 'three';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';

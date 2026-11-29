@@ -23,6 +23,8 @@
 .tt-delta.up { color: #4cff6a; } .tt-delta.down { color: var(--danger); }
 .tt-desc { color: var(--ink-dim); margin-top: 4px; }
 .tt-foot { color: var(--ink-dim); font-size: 12px; margin-top: 6px; }
+// a cost raised past its own (Bloodrush cast again within its cooldown): worse, so the danger's red
+.tt-raised { color: var(--danger); font-weight: 700; }
 // a skill's damage as the hero deals it now (ui/skillDamage.ts): each kind of hit's figures, what they're made of, a crit
 .tt-dmg { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba($frame, .25); line-height: 1.35; }
 .tt-hit { color: var(--ink); }
