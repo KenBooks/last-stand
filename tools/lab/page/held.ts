@@ -249,13 +249,16 @@ async function heldOnCooldown(lab: Lab, skill: HeldSkill, options: HeldOptions):
   return { lines, problems, moments };
 }
 
-/** A program no one has drawn with yet: a mesh ahead of the camera drawn for a couple of frames (the canary's late
- *  compile), then taken away. */
+/** A pipeline no one has drawn with yet: a mesh ahead of the camera drawn for a couple of frames (the canary's late
+ *  compile), then taken away. Its material is added to what's behind it, its back faces alone, writing its depth: a
+ *  blending, side and depth no other material has together (`compiles.ts`'s canary). A three shader of its own, as it
+ *  was, makes no pipeline of its own under the engine (set apart by those alone), and went unseen on main. */
 async function compileOneLate(lab: Lab): Promise<void> {
-  const material = new THREE.ShaderMaterial({
-    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0); } // lab held: a late compile',
-    transparent: true,
+  const material = new THREE.MeshBasicMaterial({
+    color: 0x0a0b0c,
+    blending: THREE.AdditiveBlending,
+    side: THREE.BackSide,
+    depthWrite: true,
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), material);
   mesh.position.copy(G.camera.position).addScaledVector(G.camera.getWorldDirection(new THREE.Vector3()), 2);

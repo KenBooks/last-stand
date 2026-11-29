@@ -28,7 +28,9 @@ boss, its stars with it.
 Starfall is cast ten times over the dummy with more
 standing round it inside its ring as drawn and outside it (`page/heldArea.ts`): every one inside must be struck on
 every cast (each one's casts struck by its distance). Each skill is then held across the dais's step from off it
-and let go: every mark it lays on the floor (`fx/floorPatch.ts`) is read triangle by triangle against the floor
+and let go (Hedgeward, whose wall stands across his aim, from beside its spot facing along the step, so the wall
+crosses it: aimed at the step as the others are, its 3 m reach and its width along the step laid both rings below it,
+and the round measured nothing on main): every mark it lays on the floor (`fx/floorPatch.ts`) is read triangle by triangle against the floor
 under it, and must lie on more than one level with no point under the floor or standing off it. Then the shaders
 compiled meanwhile, which must be none (the rounds they came in are said). A preview missing, in the wrong look or
 off its countdown, a release that cast when it mustn't or didn't when it must, an outline off its foe, a foe inside
@@ -37,4 +39,5 @@ each preview ready, on its cooldown and across the step into `out/held`; `--cana
 no countdown on its cooldown, draws Quarry Mark's outline round the hero (the programs it compiles aren't counted:
 the game never outlines a hero), moves its outline over the forest's boss onto a thornling and the boss's mark onto
 it, puts the mark's reticle at the boss's middle (which must be found hidden), reads Starfall's ring as drawn round all its crystals may strike, lays the marks
-across the step point by point on the floor under them, as they were, and compiles a shader mid-game.
+across the step point by point on the floor under them, as they were, and draws a material of a blending, side and
+depth none else has (a three shader of its own makes no pipeline under the engine, and went unseen on main).
