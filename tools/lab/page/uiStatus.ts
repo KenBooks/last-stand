@@ -114,14 +114,31 @@ const FINGER_PX = 32;
 const inWindow = (box: DOMRect): boolean =>
   box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
 
-/** Each time left under its icon (which the row's box leaves out) that a bar covers: under the health bar it was. */
-function timesCovered(life: DOMRect | null, say: (problem: string) => void): void {
-  const hotbar = boxOf('#hotbar');
-  for (const left of document.querySelectorAll<HTMLElement>('#buffs > .status .bt')) {
-    if (!left.textContent) continue;
-    const box = left.getBoundingClientRect();
-    if (life && overlap(box, life)) say('a time left lies under the health bar');
-    if (hotbar && overlap(box, hotbar)) say('a time left lies under the hotbar');
+/** the bars an icon's count or time left may never lie on, by what a problem calls them */
+const BARS: Record<string, string> = {
+  '.bar.life': 'the health bar',
+  '.bar.energy': 'the energy bar',
+  '#hotbar': 'the hotbar',
+};
+
+/** Each icon's count and time left (which the row's box leaves out) against the bars and the other icons: the time
+ *  left under the health bar was hidden by it, and a count's pill over the icon's corner lay on the next icon and up
+ *  against the energy bar on a phone. A count must lie within its own icon. */
+function partsClear(say: (problem: string) => void): void {
+  const icons = [...document.querySelectorAll<HTMLElement>('#buffs > .status')];
+  const bars = Object.entries(BARS).map(([selector, name]) => ({ name, box: boxOf(selector) }));
+  for (const icon of icons) {
+    const own = icon.getBoundingClientRect();
+    const others = icons.filter((other) => other !== icon).map((other) => other.getBoundingClientRect());
+    for (const part of icon.querySelectorAll<HTMLElement>('.bc, .bt')) {
+      if (!part.textContent) continue;
+      const box = part.getBoundingClientRect();
+      const what = `the ${icon.dataset.status} icon's ${part.classList.contains('bc') ? 'count' : 'time left'}`;
+      for (const bar of bars) if (bar.box && overlap(box, bar.box)) say(`${what} lies on ${bar.name}`);
+      if (others.some((other) => overlap(box, other))) say(`${what} lies on another icon`);
+      const inside = box.left >= own.left && box.right <= own.right && box.top >= own.top && box.bottom <= own.bottom;
+      if (part.classList.contains('bc') && !inside) say(`${what} leaves its icon`);
+    }
   }
 }
 
@@ -139,7 +156,7 @@ function placed(touch: boolean, say: (problem: string) => void): string {
   }
   const life = boxOf('.bar.life');
   if (life && overlap(row, life)) say('the row lies over the health bar');
-  timesCovered(life, say);
+  partsClear(say);
   if (life && !touch && row.bottom > life.top) say('the row isn\'t above the health bar');
   const icon = boxOf('#buffs > .status');
   if (touch && icon && icon.width < FINGER_PX) {

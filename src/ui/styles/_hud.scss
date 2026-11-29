@@ -88,7 +88,7 @@
    left under it; what hinders him framed in red and first. At most six a line, further lines above (it never reaches
    the hotbar's side). Each takes the pointer for its tooltip, a tap on touch. Nothing loops: an effect that comes
    fades in once, by its opacity and transform alone, and with reduced motion simply shows */
-#buffs { flex-wrap: wrap-reverse; row-gap: 16px; max-width: 6 * 38px; }
+#buffs { flex-wrap: wrap-reverse; gap: 16px 6px; max-width: 6 * 40px; }
 .buff.status { width: 34px; height: 34px; pointer-events: auto; border-radius: 4px;
   border-color: color-mix(in srgb, var(--c) 55%, #000);
   background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 22%, #151315), #080708 80%);
@@ -96,9 +96,10 @@
 .buff.status.bane { box-shadow: 0 0 0 1px #5a0c0c, inset 0 0 6px rgba(255, 40, 30, .55), 0 0 8px rgba(0,0,0,.8); }
 .buff.status svg { width: 24px; height: 24px; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round;
   stroke-linejoin: round; filter: drop-shadow(0 0 2px #000); }
-.buff.status .bc { position: absolute; top: -7px; right: -7px; min-width: 15px; padding: 0 3px; border-radius: 8px;
-  font-size: 10px; line-height: 14px; font-weight: 700; text-align: center; color: #fff; background: #1a1012;
-  box-shadow: 0 0 0 1px var(--c); }
+/* (the count inside the icon's corner, as a hotbar slot's key: a pill over the corner lay on the next icon and up
+   against the energy bar on a phone) */
+.buff.status .bc { position: absolute; right: 2px; bottom: 1px; font-size: 11px; line-height: 1; font-weight: 700;
+  color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000; }
 .buff.status .bc:empty { display: none; }
 @keyframes status-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .buff.status { animation: none; } }
