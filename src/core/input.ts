@@ -216,7 +216,7 @@ function aimAlong(far: number, offHero = false): void {
   // the foes and props whose cylinders the ray enters before that, nearest first, met as they're drawn
   const near: [number, () => void, Enemy | null][] = [];
   for (const e of G.enemies) {
-    if (!e.alive) continue;
+    if (!e.alive || e.ally) continue;
     const y0 = e.obj.position.y, out = Math.max(e.radius * ROUND, e.reach.out), t = cylinder(r, e.pos.x, e.pos.z, out, y0, y0 + Math.max(e.height * 1.1, e.reach.top));
     if (t < best) near.push([t, () => { const h = castSolid(e.obj, ray); if (h) _hits.push(h); }, e]);
   }

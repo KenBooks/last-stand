@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   colossus: {
     def: {
       name: 'The Hollow Colossus', model: 'colossus', ai: 'boss',
-      life: 5200, damage: 110, damageType: 'fire', speed: 2.9, radius: 1.8,
+      life: 5200, damage: 110, damageType: 'fire', speed: 2.9, radius: 1.05,
       range: 4.2, slamRadius: 5.5, windup: 1.2, recover: 1.0, cooldown: 2.0,
       projectile: { speed: 12, radius: 0.5, color: 0xff6a2a, trail: 0x1a1210, core: 0.5, look: 'magma' },
       summon: 'imp',

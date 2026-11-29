@@ -16,6 +16,7 @@ const PARTS = [
   'fight-server-1: a run\'s fight on our server, a peer that is no player: its hello fs, the host\'s ctl fight (the run and the party), the start\'s fs (net/fightServer.ts)',
   'floor-1: a drop on the lobby floor carries its seconds left, GroundDrop left (game/groundItems.ts)',
   'frenzy-1: the Frenzy stacks of a warrior, StateMsg fz (combat/frenzy.ts)',
+  'friendly-fire-1: a hero\'s hits on a partner in a run, ctl ffh, and the room\'s share of them in the welcome, ff (game/friendlyFire.ts)',
   'friends-1: the welcome says the room as its host opened it, kind, name, max and fr (net/friends.ts)',
   'houses-1: a house said by its index in ROOM_IDS, now in the order of its file in data/houses/',
   'lift-1: a hero held up or thrown says how high he is, StateMsg hl (the Stag of Ash\'s toss, the Bell-Warden\'s ghosts)',

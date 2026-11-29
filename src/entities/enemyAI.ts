@@ -4,8 +4,9 @@
 // like goes through `fx`, which co-op guests replay: their copies of the enemies don't think.
 import * as THREE from 'three';
 import { G } from '../state';
-import { DAMAGE_COLORS, partyScale } from '../data/balance';
-import { hurtPlayer, DAMAGE_TYPES } from '../combat/damage';
+import { DAMAGE_COLORS, FOE_SPACE, FRIENDLY_FIRE, partyScale, STRIKE_MOVING } from '../data/balance';
+import { simulates } from '../net/role';
+import { hurtPlayer, DAMAGE_TYPES, type Attacker } from '../combat/damage';
 import { spawnProjectile, type Projectile } from '../combat/projectiles';
 import { sporeOrb, sporeOrbTick } from '../fx/sporeOrb';
 import { riftBolt, riftBoltTick, riftBoltLaunch, riftBoltImpact, riftBoltFizzle } from '../fx/riftBolts';
@@ -37,7 +38,42 @@ const _way = { x: 0, z: 0 };
 export function seek(e: Enemy, dx: number, dz: number, dist: number, speedMul = 1, reach = e.speed * speedMul): void {
   if (dist < 1e-3) return;
   steerClear(e.pos.x, e.pos.z, e.radius, dx / dist, dz / dist, Math.max(reach, e.radius + 1), _way);
+  roundFoes(e, _way, Math.min(dist, FOE_SPACE.look), e.speed * speedMul);
   e.desired.set(_way.x * e.speed * speedMul, 0, _way.z * e.speed * speedMul);
+}
+
+/** Whether foe `o` stands in the way of `e` going along `way` at `speed`: a body above the floor that isn't getting
+ *  out of it (going that way at under `FOE_SPACE.gives` of the speed: a brute, a foe striking or held up). */
+function holdsUp(e: Enemy, o: Enemy, way: { x: number; z: number }, speed: number): boolean {
+  if (o === e || !o.alive || o.spawning || o.tossed || o.carried || o.buried || o.standIn) return false;
+  return o.vel.x * way.x + o.vel.z * way.z < speed * FOE_SPACE.gives;
+}
+
+/** The heading `way` (unit) of foe `e` turned onto the tangent round the nearest foe within `reach` ahead holding it
+ *  up (`FOE_SPACE`), on the side it already passes on, as `steerClear` goes round a prop: a pack's back ones come
+ *  round its front ones, and a quick one round a brute, closing on the hero from the sides. */
+function roundFoes(e: Enemy, way: { x: number; z: number }, reach: number, speed: number): void {
+  let ux = way.x, uz = way.z;
+  let last: Enemy | null = null;
+  for (let pass = 0; pass < 2; pass++) {
+    let hit: Enemy | null = null, hitT = Infinity, hitR = 0;
+    for (const o of G.enemies) {
+      if (o === last) continue;
+      const ox = o.pos.x - e.pos.x, oz = o.pos.z - e.pos.z, R = o.radius + e.radius + FOE_SPACE.margin;
+      const t = ox * ux + oz * uz, side = ox * uz - oz * ux;
+      if (t <= 0 || t - R > reach || Math.abs(side) >= R || t >= hitT || !holdsUp(e, o, way, speed)) continue;
+      hit = o; hitT = t; hitR = R;
+    }
+    if (!hit) break;
+    last = hit;
+    const ox = hit.pos.x - e.pos.x, oz = hit.pos.z - e.pos.z, d = Math.hypot(ox, oz);
+    if (d < 1e-3) break;
+    const s = ox * uz - oz * ux >= 0 ? 1 : -1;
+    const a = s * (d > hitR ? Math.asin(hitR / d) : Math.PI / 2);
+    const c = Math.cos(a), sn = Math.sin(a), bx = ox / d, bz = oz / d;
+    ux = bx * c - bz * sn; uz = bx * sn + bz * c;
+  }
+  way.x = ux; way.z = uz;
 }
 
 /** Head for the target, around whatever stands between; with no way round left, through the breakable prop in the
@@ -81,6 +117,40 @@ function canShoot(e: Enemy): boolean {
   return lineClear(e.pos.x, e.pos.z, p.x, p.z, r, BOLT_Y - r);
 }
 
+/** Whether another foe stands across the line of fire from `e` to its target (`FRIENDLY_FIRE.clear` past both
+ *  bodies): a shot there would strike it. */
+function foeInLine(e: Enemy): boolean {
+  const p = e.target!.pos, r = (e.def.projectile?.radius ?? 0.3) + FRIENDLY_FIRE.clear;
+  const dx = p.x - e.pos.x, dz = p.z - e.pos.z, len = Math.hypot(dx, dz);
+  if (len < 1e-3) return false;
+  const ux = dx / len, uz = dz / len;
+  for (const o of G.enemies) {
+    if (o === e || !o.alive || o.spawning || o.tossed || o.buried || o.standIn) continue;
+    const ox = o.pos.x - e.pos.x, oz = o.pos.z - e.pos.z, along = ox * ux + oz * uz;
+    if (along <= 0 || along >= len) continue;
+    if (Math.abs(ox * uz - oz * ux) < o.radius + r) return true;
+  }
+  return false;
+}
+
+/** Whether `target` is a foe (a shot or a slam struck one of its own) and not a hero. */
+const isFoe = (target: Enemy | Player): target is Enemy => !('cls' in target);
+
+/**
+ * A foe's attack landing on another foe (`FRIENDLY_FIRE`): dealt where the fight is simulated (a guest's copy
+ * shows it as the host's reports have it), never on a dummy, a duel's stand-in or one rising or under the floor.
+ */
+export function strayHit(foe: Enemy, damage: number, type: DamageType, from: THREE.Vector3): void {
+  if (!simulates() || !foe.alive || foe.spawning || foe.buried || foe.def.dummy || foe.standIn) return;
+  foe.takeDamage(damage * FRIENDLY_FIRE.share, { type, from });
+}
+
+/** A foe's bolt striking what it met: a hero (his own game hurts him) or another foe. */
+function boltStruck(target: Enemy | Player, damage: number, type: DamageType, pos: THREE.Vector3, by: Attacker): void {
+  if (isFoe(target)) strayHit(target, damage, type, pos);
+  else hurtPlayer(target, damage, type, pos, by);
+}
+
 // --- what attacks look like -----------------------------------------------------------
 /** Where co-op sends each attack effect to the guests (set by net/sync on the host). */
 let fxSink: ((name: FxName, args: number[]) => void) | null = null;
@@ -114,6 +184,13 @@ const CORE_FX = {
     if (damage > 0 && p.active && Math.hypot(p.pos.x - x, p.pos.z - z) < radius + p.radius) {
       hurtPlayer(p, damage, DAMAGE_TYPES[type], pos, { foe: G.enemies.find((e) => e.id === id) ?? null, attack: 'slam' });
     }
+    // (and every other foe in its ring, the slammer's own kind or a boss's own guard: `FRIENDLY_FIRE`)
+    if (damage > 0) {
+      for (const o of G.enemies) {
+        if (o.id === id || Math.hypot(o.pos.x - x, o.pos.z - z) >= radius + o.radius) continue;
+        strayHit(o, damage, DAMAGE_TYPES[type], pos);
+      }
+    }
     shockwave(pos, { color, intensity: 2.5, from: 0.5, to: radius * 1.15, life: 0.5 });
     shockwave(pos, { color: 0xffffff, intensity: 1, from: 0.2, to: radius * 0.8, life: 0.3 });
     groundFlash(pos, { color, intensity: 2, radius: radius * 1.1, life: 0.4 });
@@ -134,7 +211,7 @@ const CORE_FX = {
     const glow = pj.glow ?? 1, size = pj.radius * (pj.core ?? 0.7), type: DamageType = e.def.damageType;
     const by = { foe: e, attack: 'bolt' } as const;
     const onHit = (target: Enemy | Player, proj: Projectile) => {
-      hurtPlayer(target as Player, damage, type, proj.pos, by);
+      boltStruck(target, damage, type, proj.pos, by);
       burst(proj.pos, { count: 16, color: pj.color, speed: 4, life: 0.4, size: 0.3 });
       if (pj.look === 'spore') smokePuff(proj.pos, { count: 6, color: pj.trail, alpha: 0.4, size: 0.6, sizeEnd: 1.8, life: 0.9, rise: 0.4 });
     };
@@ -145,9 +222,9 @@ const CORE_FX = {
       const look = pj.look, acc = { t: 0, a: 0 }, smoke = pj.trail ?? 0x100818;
       riftBoltLaunch(look, pos, pj.color, size);
       spawnProjectile({
-        pos, dir: _dir, speed: pj.speed, radius: pj.radius, life: 3, hostile: true, color: pj.color, mesh: riftBolt(look, pj.color, size),
+        pos, dir: _dir, speed: pj.speed, radius: pj.radius, life: 3, hostile: true, shooter: e, color: pj.color, mesh: riftBolt(look, pj.color, size),
         tick: (p, dt) => { settle(p); riftBoltTick(look, p.mesh, p.pos, p.vel, pj.color, smoke, dt, acc); },
-        onHit: (target, proj) => { hurtPlayer(target as Player, damage, type, proj.pos, by); riftBoltImpact(look, proj.pos, pj.color, smoke, size); },
+        onHit: (target, proj) => { boltStruck(target, damage, type, proj.pos, by); riftBoltImpact(look, proj.pos, pj.color, smoke, size); },
         onExpire: (proj) => riftBoltFizzle(look, proj.pos, pj.color, smoke, size),
       });
       return;
@@ -155,13 +232,13 @@ const CORE_FX = {
     if (pj.look === 'spore') {
       const acc = { t: 0 }, smoke = pj.trail ?? 0x2c4a1c;
       spawnProjectile({
-        pos, dir: _dir, speed: pj.speed, radius: pj.radius, life: 3, hostile: true, color: pj.color, mesh: sporeOrb(pj.color, size),
+        pos, dir: _dir, speed: pj.speed, radius: pj.radius, life: 3, hostile: true, shooter: e, color: pj.color, mesh: sporeOrb(pj.color, size),
         tick: (p, dt) => { settle(p); sporeOrbTick(p.mesh, p.pos, pj.color, smoke, dt, acc); }, onHit,
       });
       return;
     }
     spawnProjectile({
-      pos, dir: _dir, speed: pj.speed, radius: pj.radius, life: 3, hostile: true,
+      pos, dir: _dir, speed: pj.speed, radius: pj.radius, life: 3, hostile: true, shooter: e,
       color: pj.color, size, intensity: 3.5 * glow, glow: 2, tick: settle,
       trail: { color: pj.color, colorEnd: pj.trail ?? 0x200030, intensity: 1.3 * glow * glow, size: size * 2.3, rate: 60, life: 0.4 },
       onHit,
@@ -239,6 +316,13 @@ export function fx<K extends FxName>(name: K, ...args: Parameters<(typeof FX)[K]
 
 // --- attacks ------------------------------------------------------------------------
 /** The blow at the target, judged by the target's own game (a partner's where its player sees it). */
+/** A small foe's swing walks on after its hero while he's past `keep` of its reach (`STRIKE_MOVING`): stood still
+ *  through it, a hero walking past was out of reach as it landed. */
+function strikeMoving(e: Enemy, dx: number, dz: number, dist: number): void {
+  if (e.action?.name !== 'attack' || e.radius > STRIKE_MOVING.upTo) return;
+  if (dist > (e.def.range + e.target!.radius) * STRIKE_MOVING.keep) seek(e, dx, dz, dist, STRIKE_MOVING.pace);
+}
+
 function meleeStrike(e: Enemy): void {
   fx('melee', e.id, e.target!.slot, e.damage);
 }
@@ -291,7 +375,7 @@ const CORE_AI: Record<string, (e: Enemy, dt: number) => void> = {
     const { dx, dz, dist } = e.toPlayer();
     const p = e.target!.pos;
     e.faceTo(p.x, p.z);
-    if (e.action) return;
+    if (e.action) { strikeMoving(e, dx, dz, dist); return; }
     const d = e.def;
     // (a blow lands only where nothing stands between: over a prop it goes round first, a big foe through a breakable one)
     const reaches = lineClear(e.pos.x, e.pos.z, p.x, p.z, 0.05, -Infinity, e.radius >= TRAMPLES_FROM);
@@ -323,10 +407,15 @@ const CORE_AI: Record<string, (e: Enemy, dt: number) => void> = {
     // moment after, so backing off doesn't hide the player again at once
     const shot = canShoot(e);
     b.roundT = shot ? (b.roundT ?? 0) - dt : 0.6;
+    // (nor past another foe, which the shot would strike: it steps aside, one way and then the other, `FRIENDLY_FIRE`)
+    const blocked = shot && dist < d.range && foeInLine(e);
+    b.asideT = blocked ? (b.asideT ?? 0) + dt : 0;
+    if (b.asideT > FRIENDLY_FIRE.reposition) { b.strafe *= -1; b.asideT = 0; }
     if (dist > d.range || b.roundT > 0) chase(e);
+    else if (blocked) seek(e, -dz * b.strafe, dx * b.strafe, dist, 1);
     else if (dist < keepAway) seek(e, -dx, -dz, dist, 0.9);
     else seek(e, -dz * b.strafe, dx * b.strafe, dist, 0.5);
-    if (dist < d.range && shot && e.cd <= 0) {
+    if (dist < d.range && shot && !blocked && e.cd <= 0) {
       e.cd = d.cooldown * rand(0.8, 1.2);
       fx('cast');
       e.startAction('attack', d.windup + d.recover, [[d.windup / (d.windup + d.recover), () => fireBolt(e)]]);
@@ -366,7 +455,7 @@ const CORE_AI: Record<string, (e: Enemy, dt: number) => void> = {
     if (e.action) return;
     e.faceTo(e.target!.pos.x, e.target!.pos.z);
     if (e.cd <= 0) {
-      if (b.summonT <= 0 && G.enemies.filter((x) => x.alive).length < BOSS_AI.crowd) {
+      if (b.summonT <= 0 && G.enemies.filter((x) => x.alive && !x.ally).length < BOSS_AI.crowd) {
         b.summonT = BOSS_AI.summonEvery;
         e.cd = 2;
         e.startAction('roar', 1.4, [[0.5, () => bossSummon(e)]]);

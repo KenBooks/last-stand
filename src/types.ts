@@ -78,6 +78,12 @@ export interface SkillDef {
   /** the cast's length; for a drawn shot (`draw`) what follows the release: the follow-through and the next arrow */
   castTime: number;
   channel?: boolean;
+  /** made to tear through a crowd (a charge, a blink, a leap over it): the foes in the hero's way don't slow him as
+   *  it moves him, cast or held (`CROWD_DRAG`, entities/crowdDrag.ts), where every other skill's movement is slowed */
+  ripsThrough?: boolean;
+  /** a channel held from a full bar lasts this long at the most (s), whatever the hero's Energy: it drains at least
+   *  his most Energy over it a second (Steel Tempest: a deep pool kept it spinning two minutes) */
+  lasts?: number;
   /** a bow drawn while its key is held: the seconds to full draw. Let go, it looses with what it drew (a share of
    *  the full draw's speed, `power`), never less than `minDraw` */
   draw?: number;
@@ -270,6 +276,9 @@ export interface ClassDef {
   twoHanded?: string[];
   /** a one-handed weapon can go in the off-hand too */
   dualWield?: boolean;
+  /** his blows knock back only foes of this bulk or less (`EnemyDef.heft`, 1 by default): the warrior's knock back
+   *  the small foes alone, so a brute or a boss stands and strikes back at a spinning blade */
+  knocksUpTo?: number;
   /** a bow's hero: the seconds to take an arrow from the quiver and nock it, before a shot with none on the string, and how
    *  long without a shot before the one on it goes back in the quiver */
   quiver?: { fetch: number; idle: number };
@@ -420,6 +429,9 @@ export interface EnemyDef {
   damage: number;
   damageType: DamageType;
   speed: number;
+  /** its body round its middle (m): its silhouette from above as one circle (`lab drag --scenarios bodies`), the room
+   *  it keeps among the foes and against a hero and where hits and areas meet it, so bodies stand touching, no gap
+   *  and no overlap (from the owner: "they should not have gaps, but they should also not overlap their geometry") */
   radius: number;
   range: number;
   windup: number;

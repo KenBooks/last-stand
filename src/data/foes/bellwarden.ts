@@ -12,7 +12,7 @@ export const FOES: FoeFile = {
   bellwarden: {
     def: {
       name: 'The Bell-Warden', model: 'bellwarden', ai: 'bellWarden',
-      life: 4600, damage: 110, damageType: 'physical', speed: 1.5, radius: 3,
+      life: 4600, damage: 110, damageType: 'physical', speed: 1.5, radius: 1.7,
       range: 5, windup: 1, recover: 1, cooldown: 4.2,
       summon: 'husk',
       // (`boss` for what a boss is given: it stands its ground, its bar is a boss's, its toll is a telegraphed attack of

@@ -156,7 +156,7 @@ const skill: InstantSkill = {
     carrySpeed(player, Math.min(1, go / def.range), G.time + dur + POUNCE.carry);
     // (open: his other skills are cast in the air, Wrath above all)
     player.startDash(dir, go / dur, dur, {
-      anim: 'pounce', hold, lift, open: true,
+      anim: 'pounce', hold, lift, open: true, rips: rawDef.ripsThrough,
       step: () => {
         const dash = player.dash;
         if (player.local && dash) leapView(Math.min(1, dash.t / dash.dur), dash.t - dash.dur, dash.lift);

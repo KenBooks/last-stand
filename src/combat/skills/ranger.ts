@@ -117,7 +117,7 @@ export function loosedFrom(player: Player): THREE.Vector3 {
   // (a foe he stands against as well, its body as tall as the arrow is high: a training dummy close by, from Victor and
   // play, "should not go through when standing close")
   for (const e of G.enemies) {
-    if (!e.alive || e.height <= arrow.y - e.obj.position.y) continue;
+    if (!e.alive || !e.struckBy(player) || e.height <= arrow.y - e.obj.position.y) continue;
     if (entry(bx, bz, dx, dz, e.pos.x, e.pos.z, e.radius) >= 0) return _loosed.set(bx, arrow.y, bz);
   }
   return arrow;

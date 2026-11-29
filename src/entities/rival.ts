@@ -29,6 +29,9 @@ export interface RivalHooks {
   /** whether `by` is on his side (its shots pass him by) */
   friend(rival: Rival, by: Player): boolean;
   dealt(to: Player, hit: RivalHit): void;
+  /** a partner in a co-op run, not a duel's opponent (`Enemy.ally`): no bar over him, his hits told at their whole
+   *  worth (his own game takes its room's share of them, game/friendlyFire.ts) */
+  ally?: boolean;
 }
 
 /** What a rival is as a foe: a hero's size, and nothing of a foe's own (made as it's first needed: this module is
@@ -69,11 +72,17 @@ function standIn(player: Player): { def: EnemyDef; model: Model; reach: { top: n
   return { def: rivalDef(), model, reach: { top: height, out: TRUNK, crown: height } };
 }
 
+/** a stand-in's id, counted down from -1: a foe's id is the host's, and a co-op guest makes its copy of a foe by that
+ *  id only where it has none of it (net/sync.ts), so a stand-in counted with the foes took a host's foe's id and its
+ *  copy was never made (`lab coop --scenarios wave`) */
+let standInIds = -1;
+
 export class Rival extends Enemy {
   private shovedAt = -Infinity;
 
   constructor(readonly player: Player, name: string, private readonly hooks: RivalHooks) {
-    super('dummy', { pos: player.pos, name, maxLife: player.stats.maxLife, training: false, standIn: standIn(player) });
+    const made = { pos: player.pos, name, maxLife: player.stats.maxLife, training: false, standIn: standIn(player) };
+    super('dummy', { ...made, id: standInIds-- });
     this.spawning = 0;
     this.follow();
   }
@@ -94,16 +103,18 @@ export class Rival extends Enemy {
   override update(_dt: number): boolean {
     if (!this.hooks.stands(this)) return false;
     this.follow();
-    this.paintBar();
+    if (!this.hooks.ally) this.paintBar();
     return true;
   }
+
+  override get ally(): boolean { return !!this.hooks.ally; }
 
   private get struck(): boolean { return this.alive && !this.invulnerable; }
 
   /** A hero's share of the hit, told to his own game: his life here is his reports'. */
   override takeDamage(amount: number, info: DamageInfo = {}): number {
     if (!this.struck) return 0;
-    const dealt = amount * PVP.damage;
+    const dealt = this.hooks.ally ? amount : amount * PVP.damage;
     this.hooks.dealt(this.player, {
       amount: dealt, type: info.type ?? 'physical', crit: !!info.crit, knock: info.knock, from: info.from, chill: info.chill, freeze: info.freeze,
     });

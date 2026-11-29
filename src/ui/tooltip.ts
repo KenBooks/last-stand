@@ -189,6 +189,7 @@ export function skillTooltip(raw: SkillDef, ofHero = true): () => TooltipContent
     html += skillDamageHTML(def, stats) + skillHealHTML(def, stats) + skillWardHTML(def, stats) + skillWallHTML(def, G.run?.wave ?? 1);
     const bits = [];
     if (def.cost) bits.push(def.channel ? `${def.cost} Energy / sec` : `${def.cost} Energy`);
+    if (def.lasts) bits.push(`${def.lasts}s at most from a full bar`);
     if (def.gain) bits.push(`+${def.gain} Energy per hit`);
     // (a drawn shot's castTime is what follows its release: its charge is the draw)
     if (def.draw) bits.push(`${def.draw}s to full draw`);

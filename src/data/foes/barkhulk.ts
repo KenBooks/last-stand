@@ -9,7 +9,7 @@ export const FOES: FoeFile = {
   barkhulk: {
     def: {
       name: 'Barkhide Hulk', model: 'barkhulk', ai: 'slam',
-      life: 660, damage: 76, damageType: 'physical', speed: 2.8, radius: 1.0,
+      life: 660, damage: 76, damageType: 'physical', speed: 2.8, radius: 0.75,
       range: 3.0, slamRadius: 3.4, windup: 1.1, recover: 0.8, cooldown: 2.6,
       throws: { what: 'vine', from: 6, reach: 15, windup: 0.8, recover: 0.6, cooldown: 4, creep: [13, 0.6, 1.5] },
       cost: 5, score: 6, knockbackResist: 0.75, heft: 2.5, accent: 0x9cff3a,

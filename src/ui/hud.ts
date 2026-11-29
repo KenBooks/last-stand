@@ -495,7 +495,7 @@ function drawArena(c: CanvasRenderingContext2D, S: number): void {
   }
   // enemies
   for (const e of G.enemies) {
-    if (!e.alive) continue;
+    if (!e.alive || e.ally) continue;
     c.fillStyle = e.boss ? '#c070ff' : e.hero ? '#ffb040' : '#ff3a30';
     c.beginPath(); c.arc(e.pos.x * S, e.pos.z * S, e.boss ? 5 : e.hero ? 3.5 : 2.2, 0, Math.PI * 2); c.fill();
   }

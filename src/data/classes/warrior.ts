@@ -16,6 +16,9 @@ const warrior: ClassDef = {
     banner: [112, 22, 18],
   },
   aura: { light: 0xff9a4a, intensity: 0.8 },
+  // (from the owner: "for warrior specifically -- knockback should only apply to smaller mobs": a brute, a hulk and a
+  // boss stand their ground and strike back)
+  knocksUpTo: 1,
 
   base: {
     life: 1300,
@@ -60,7 +63,7 @@ const warrior: ClassDef = {
       desc: 'Leap onto the foe you aim at, up to 8 metres off, striking it with both fists from two sides as you land and staggering it for a moment. Elites and bosses are too strong to stagger. Builds a stack of Frenzy, and you are free to strike again the moment you land.',
       // (cast over a punch held charged, which stays charged through the leap and is let go after it: from play, "it
       // should be possible to charge a punch, then pounce then release it", "or bloodrush then release it")
-      tags: ['physical'], cost: 20, cooldown: 3, castTime: 0, overCast: true,
+      tags: ['physical'], cost: 20, cooldown: 3, castTime: 0, overCast: true, ripsThrough: true,
       // (one blow; its four were 35 each, 140 together, and 200 is the owner's: "make it 200 base damage")
       damage: 200, range: 8, frenzy: 1,
       needs: 'bare',
@@ -78,7 +81,7 @@ const warrior: ClassDef = {
     {
       key: '2', impl: 'bloodrush', name: 'Bloodrush',
       desc: 'Dash recklessly along your aim through a line of foes, striking each you pass. It carries none of them. Each foe struck builds a stack of Frenzy, up to 5.',
-      tags: ['physical'], cost: 22, cooldown: 6, castTime: 0, overCast: true,
+      tags: ['physical'], cost: 22, cooldown: 6, castTime: 0, overCast: true, ripsThrough: true,
       damage: 80, range: 7, speed: 26, frenzy: 1, frenzyMost: 5,
       needs: 'bare',
       color: 0xff5a2a,
@@ -140,9 +143,10 @@ const warrior: ClassDef = {
     },
     {
       key: '1', impl: 'tempest', name: 'Steel Tempest',
-      desc: 'Spin with your weapon outstretched, shredding everything around you. Drains Energy while held. A two-handed weapon spins slower and hits harder.',
+      desc: 'Spin with your weapon outstretched, shredding everything around you. Drains Energy while held: a full bar spins only so long, however deep it is. A two-handed weapon spins slower and hits harder.',
       tags: ['physical'], cost: 30, cooldown: 0, castTime: 0, channel: true,
-      damage: 150, radius: 2.9, moveMult: 0.8, spin: 15,
+      // (from play: "can spin for like 2min at higher levels": a full bar spins 15 s at the most, whatever its size)
+      damage: 150, radius: 2.9, moveMult: 0.8, spin: 15, lasts: 15,
       needs: 'armed', fallback: { bare: 'pounce' },
       // (as Rending Cleave's swings: a great weapon's weight slows it as much, the same damage a second)
       styles: { twoHanded: { spin: 10.5 } },
@@ -151,7 +155,8 @@ const warrior: ClassDef = {
     {
       key: '2', impl: 'bullRush', name: 'Bull Rush',
       desc: 'Charge forward, sweeping up foes in your way and hurling them on ahead as you stop. Elites are driven back instead, and a boss stops you. The more you carry the slower you go, and a great pack stops you, stunned for a moment. Your other skills can be used as you charge, and the charge as they wind up or while you hold them. With a shield borne before you, it strikes a quarter harder and the stun is shorter.',
-      tags: ['physical'], cost: 28, cooldown: 5, castTime: 0, overCast: true,
+      // (the foes it meets weigh on it by its own rule, `push`, not the crowd's drag)
+      tags: ['physical'], cost: 28, cooldown: 5, castTime: 0, overCast: true, ripsThrough: true,
       damage: 120, range: 9, speed: 26,
       // (#397: the foes it carries weigh on it, each its kind's heft, an elite twice that: each weight carried takes
       // `slow` of its speed, and at `most` it stops; gear's All Damage % lightens the load by `gear` of its share,

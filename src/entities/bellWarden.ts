@@ -71,7 +71,7 @@ function raiseInTurn(e: Enemy): void {
   if (G.time < b.raiseAt) return;
   b.raiseAt = G.time + rand(r.every[0], r.every[1]);
   const standing = (raisedBy.get(e) ?? []).filter((x) => x.alive);
-  const alive = G.enemies.filter((x) => x.alive).length;
+  const alive = G.enemies.filter((x) => x.alive && !x.ally).length;
   const most = WAVES.maxAlive(G.run?.wave ?? 1, G.run?.party ?? 0);
   const n = Math.min(randInt(r.count[0], r.count[1]), r.ownMost - standing.length, most - alive);
   for (let i = 0; i < n; i++) {

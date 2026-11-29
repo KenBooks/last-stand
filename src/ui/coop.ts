@@ -2,7 +2,7 @@
 // frames and nameplates, the downed state and the revive prompt.
 import { dialog } from './dialogs';
 import { G } from '../state';
-import { COOP } from '../data/balance';
+import { COOP, HERO_FIRE } from '../data/balance';
 import {
   session, hostRoom, joinRoom, leaveRoom, inviteLink, partners, peerIdOf, readyingOf, lookOf, PROTOCOL, ROOM_NAME_MAX, type Look,
   type RoomKind,
@@ -99,6 +99,8 @@ const form = {
   kind: 'private' as RoomKind, name: '', password: '', max: COOP.maxPlayers, friends: true,
   /** whether the room's fights are asked of our server (net/fightServer.ts) */
   server: false,
+  /** the share of a partner's hit a hero takes in the room's runs (game/friendlyFire.ts; 0: off) */
+  heroFire: HERO_FIRE.share,
   /** the room picked in the list, and the password typed for it or for the room that asked for one */
   picked: '', joinPassword: '',
 };
@@ -473,6 +475,9 @@ function browseHtml(open: boolean): string {
     <ul class="coop-rooms">${shown.length ? shown.map((r) => roomRowHtml(r, open)).join('') : `<li class="coop-rooms-empty">${esc(empty)}</li>`}</ul>`;
 }
 
+/** A friendly fire share as the create page says it: Off, or a percentage. */
+const fireWords = (share: number): string => (share > 0 ? `${Math.round(share * 100)}%` : 'Off');
+
 /** The create page: what kind of room, its name, its password, how many it holds, and Open the room. */
 function createHtml(open: boolean, tag: string): string {
   const kinds = KINDS.map((k) => `<button class="coop-kind${form.kind === k.kind ? ' on' : ''}" data-kind="${k.kind}" role="radio" aria-checked="${form.kind === k.kind}">
@@ -488,6 +493,9 @@ function createHtml(open: boolean, tag: string): string {
       <label class="coop-check"><input type="checkbox" id="coop-room-friends"${form.friends ? ' checked' : ''}${open ? '' : ' disabled'}> Friends can see and join it</label></div>
     <label class="coop-check coop-server-check"><input type="checkbox" id="coop-room-server"${form.server ? ' checked' : ''}${open ? '' : ' disabled'}>
       <span>Dedicated server<small>The fights run on our server, so one slow game slows no one else. If it's busy, your game runs them.</small></span></label>
+    <label class="coop-fire"><span>Friendly fire<small>How much of a partner's hit you take</small></span>
+      <input type="range" id="coop-room-fire" min="${HERO_FIRE.least}" max="${HERO_FIRE.most}" step="${HERO_FIRE.step}" value="${form.heroFire}"${open ? '' : ' disabled'}>
+      <output id="coop-room-fire-value">${fireWords(form.heroFire)}</output></label>
     <p class="coop-intro">${form.kind === 'public' ? 'Anyone can find it in Browse rooms and join.'
       : form.kind === 'private' ? 'Only someone with its code or invite link can join.'
       : 'Listed for anyone, but only those with the password can join.'}</p>
@@ -633,6 +641,12 @@ function bindOutOfRoom(body: HTMLElement, { open, rename, typingIn }: {
   if (roomFriends) roomFriends.onchange = () => { form.friends = roomFriends.checked; };
   const roomServer = field('coop-room-server');
   if (roomServer) roomServer.onchange = () => { form.server = roomServer.checked; };
+  const roomFire = field('coop-room-fire');
+  if (roomFire) roomFire.oninput = () => {
+    form.heroFire = Number(roomFire.value);
+    const said = field<HTMLElement>('coop-room-fire-value');
+    if (said) said.textContent = fireWords(form.heroFire);
+  };
   const name = field('coop-room-name');
   if (name) name.oninput = () => { form.name = name.value; };
   const password = field('coop-room-password');
@@ -647,7 +661,7 @@ function bindOutOfRoom(body: HTMLElement, { open, rename, typingIn }: {
     }
     ask(body, 'host', (tag) => host(tag, {
       kind: form.kind, name: form.name, max: form.max, password: form.password, friends: form.friends,
-      server: form.server,
+      server: form.server, heroFire: form.heroFire,
     }));
   };
   // the hero: the name tag

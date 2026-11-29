@@ -44,6 +44,7 @@ import type { HeroColourId } from '../data/heroColours';
 import type { ActionState, CastAnim, CastHands, ClassDef, DamageType, DerivedStats, Gear, HeldStyle, Model, Profile, SitHands, SitState, SkillDef, SkillKey, Struck } from '../types';
 import type { Enemy } from './enemy';
 import { walkPath } from '../world/walkPath';
+import { crowdLoad, dragOf, easeDrag } from './crowdDrag';
 
 /** a stun's grace after it ends (s): no boss's stun takes him again within it */
 const STUN = { grace: 1.5 };
@@ -127,12 +128,16 @@ const drawShare = (c: CastState): number => Math.min(1, Math.max(0, c.t - (c.noc
  *  seconds more standing where it ended (a lunge's strikes follow through). */
 /** A dash cast as an open one runs, riding on it (`Player.startDash`): its action, and its time so far and in all (s). */
 interface Ride { anim: CastAnim; t: number; dur: number }
-interface DashState { vx: number; vz: number; t: number; dur: number; hold: number; lift: number; anim: CastAnim; through: boolean; open: boolean; ride?: Ride; step?(): void; pace?(u: number): number }
+interface DashState { vx: number; vz: number; t: number; dur: number; hold: number; lift: number; anim: CastAnim; through: boolean; open: boolean; rips: boolean; ride?: Ride; step?(): void; pace?(u: number): number }
 /** `pace` (optional) is the share of the way covered by `u` (0..1 of `dur`), rising from 0 to 1: a dash that braces before it goes, or skids at its end, covering the same distance;
  *  `through`: it passes through the props on its way (a blink), where it ends clear of them; `open`: the hero casts
  *  his other skills as it runs and holds, all but another charge or blink (`SkillBase.dashes`; Bull Rush's charge: a
  *  strike landed as it runs, the skill posed over its legs, and a lunge riding on it) */
-export interface DashOpts { lift?: number; anim?: CastAnim; hold?: number; through?: boolean; open?: boolean; step?(): void; pace?(u: number): number }
+export interface DashOpts {
+  lift?: number; anim?: CastAnim; hold?: number; through?: boolean; open?: boolean; step?(): void; pace?(u: number): number;
+  /** it tears through the crowd (`SkillDef.ripsThrough`): the foes in its way don't slow it (`CROWD_DRAG`) */
+  rips?: boolean;
+}
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
@@ -326,6 +331,8 @@ export class Player {
   lastBlock = -99;
   life = 0;
   energy = 0;
+  /** the share of his speed the foes in his way leave him (`CROWD_DRAG`, entities/crowdDrag.ts): 1 in the open */
+  drag = 1;
   alive = true;
   deadT = -1;
   casting: CastState | null = null;
@@ -590,6 +597,7 @@ export class Player {
     this.ward?.onEnd?.();
     this.life = this.stats.maxLife;
     this.energy = this.stats.maxEnergy;
+    this.drag = 1;
     this.alive = true;
     this.deadT = -1;
     this.casting = null;
@@ -747,6 +755,14 @@ export class Player {
       const v = d > 1e-3 ? (speed * WALK_PACE * (last ? Math.min(1, d) : 1)) / d : 0;
       tx = dx * v;
       tz = dz * v;
+    }
+    // (the foes in his way slow him, more and bigger ones more, as he walks, casts or holds a channel, but for a skill
+    // made to tear through them: `CROWD_DRAG`; a dash is dragged as it moves him, below)
+    if (!this.dash) {
+      const rips = !!(this.casting?.skill.def.ripsThrough || this.channel?.skill.def.ripsThrough);
+      this.drag = easeDrag(this.drag, rips ? 1 : dragOf(crowdLoad(this.pos.x, this.pos.z, this.radius, tx, tz)), dt);
+      tx *= this.drag;
+      tz *= this.drag;
     }
     // (as a body moves itself, pushing and braking against the ground: turning round from a run takes a braking step
     // and a push the other way, `entities/movement.ts`)
@@ -1034,10 +1050,10 @@ export class Player {
   /** Rush along `dir` (normalized, on the ground) at `speed` for `dur` seconds; `step` runs every frame of it. Cast as
    *  an open dash runs, it rides on that one instead, its own way given up: posed over its legs for its time (Twin
    *  Fangs' lunge in Bull Rush's charge, its cuts landing as it runs; put in the charge's place, it cut it short). */
-  startDash(dir: THREE.Vector3, speed: number, dur: number, { lift = 0, anim = 'charge', hold = 0, through = false, open = false, step, pace }: DashOpts = {}): void {
+  startDash(dir: THREE.Vector3, speed: number, dur: number, { lift = 0, anim = 'charge', hold = 0, through = false, open = false, rips = false, step, pace }: DashOpts = {}): void {
     if (this.dash?.open && this.dashRunning()) { this.dash.ride = { anim, t: 0, dur: dur + hold }; return; }
     this.rootedUntil = -1;
-    this.dash = { vx: dir.x * speed, vz: dir.z * speed, t: 0, dur, hold, lift, anim, through, open, step, pace };
+    this.dash = { vx: dir.x * speed, vz: dir.z * speed, t: 0, dur, hold, lift, anim, through, open, rips, step, pace };
     this.facing = Math.atan2(dir.x, dir.z);
   }
 
@@ -1132,7 +1148,7 @@ export class Player {
    *  (Twin Fangs cast late in a charge's run, its cuts posed to their end). */
   private dashOver(d: DashState): void {
     const r = d.ride;
-    this.dash = r ? { vx: 0, vz: 0, t: r.t, dur: r.t, hold: r.dur - r.t, lift: 0, anim: r.anim, through: false, open: false } : null;
+    this.dash = r ? { vx: 0, vz: 0, t: r.t, dur: r.t, hold: r.dur - r.t, lift: 0, anim: r.anim, through: false, open: false, rips: false } : null;
   }
 
   /** Whether a dash is running (not yet into its hold): the body kept on its way, not turned to the aim. */
@@ -1267,7 +1283,9 @@ export class Player {
       // (from both hands it drains as its `both` has it)
       const own = this.bothHands ? ch.skill.def.both?.cost ?? ch.skill.def.cost : ch.skill.def.cost;
       // (a channel that drains more as it's held says by how much: Rampage)
-      const perSecond = own * ((ch.skill.impl as ChannelSkill).drainScale?.(ch.state) ?? 1);
+      // (and one that lasts so long at the most drains at least his whole bar over it: Steel Tempest)
+      const lasts = ch.skill.def.lasts ? this.stats.maxEnergy / ch.skill.def.lasts : 0;
+      const perSecond = Math.max(lasts, own * ((ch.skill.impl as ChannelSkill).drainScale?.(ch.state) ?? 1));
       const cost = this.sandbox ? 0 : perSecond * dt;
       if (this.energy < cost) { this.lowEnergy(); this.stopChannel(); }
       else {
@@ -1283,6 +1301,11 @@ export class Player {
       if (d.t >= d.dur) this.vel.set(0, 0, 0);
       else if (d.pace && dt > 0) { const k = (d.pace(Math.min(1, (d.t + dt) / d.dur)) - d.pace(d.t / d.dur)) * d.dur / dt; this.vel.set(d.vx * k, 0, d.vz * k); }
       else this.vel.set(d.vx, 0, d.vz);
+      // (a dash that doesn't tear through the crowd is slowed by it as a walk is: Twin Fangs' lunge)
+      if (d.t < d.dur && !d.rips) {
+        this.drag = easeDrag(this.drag, dragOf(crowdLoad(this.pos.x, this.pos.z, this.radius, this.vel.x, this.vel.z)), dt);
+        this.vel.multiplyScalar(this.drag);
+      }
       this.dashOn(d, dt);
     }
     this.moveThroughWorld((this.vel.x + this.knock.x) * dt, (this.vel.z + this.knock.z) * dt, dt,

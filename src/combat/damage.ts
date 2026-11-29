@@ -138,14 +138,18 @@ export function hitEnemy(enemy: Enemy, base: number, opts: HitOpts): number {
   // entities/bossKit.ts)
   const amount = (enemy.marks.length ? rolled * (1 + Math.max(...enemy.marks)) : rolled) * damageTaken(enemy)
     * spotTaken(enemy, opts.at);
-  const dealt = enemy.takeDamage(amount, { type, crit, knock: opts.knock, from: opts.from, flight: opts.flight, chill: opts.chill, freeze: opts.freeze, by, blow: opts.blow });
+  // (a class whose blows knock back the small foes alone leaves the bigger standing: the warrior's, `knocksUpTo`)
+  const knock = (enemy.def.heft ?? 1) > (by.cls.knocksUpTo ?? Infinity) ? undefined : opts.knock;
+  const dealt = enemy.takeDamage(amount, { type, crit, knock, from: opts.from, flight: opts.flight, chill: opts.chill, freeze: opts.freeze, by, blow: opts.blow });
   const fling = enemy.alive ? undefined : enemy.fling ?? undefined;
   // (a duel's rival is no foe of the host's: its hits go to the hero it stands for, entities/rival.ts)
-  if (!enemy.standIn) dealtSink?.(enemy, { amount: dealt, crit, type, knock: opts.knock, from: opts.from, chill: opts.chill, freeze: opts.freeze, fling });
+  if (!enemy.standIn) dealtSink?.(enemy, { amount: dealt, crit, type, knock, from: opts.from, chill: opts.chill, freeze: opts.freeze, fling });
   logSink?.({ dealt: true, skill: opts.skill, foe: enemy, amount: dealt, type, crit, kill: !enemy.alive, head: !!opts.head });
-  countDealt(dealt, !enemy.alive);
+  if (!enemy.ally) countDealt(dealt, !enemy.alive);
   // everyone sees their own numbers (a rival's is the struck hero's own, as his game worked the hit out)
   if (!opts.unnumbered && (!opts.silent || crit) && !enemy.standIn) damageNumber(enemy, dealt, crit, type, opts.head);
+  // (a partner struck by friendly fire feeds none of it: game/friendlyFire.ts)
+  if (enemy.ally) return dealt;
   if (by.stats.leech > 0 && by.alive) by.heal(dealt * by.stats.leech / 100, true);
   // (the warrior's Frenzy: its decay waits again, and its stacks heal back their share)
   landed(by, dealt);

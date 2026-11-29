@@ -76,6 +76,8 @@ export interface ProjectileOpts {
   /** hostile projectiles hit the players, friendly ones hit enemies */
 
   hostile?: boolean;
+  /** a hostile shot's foe: any other foe it meets on its way it strikes (`onHit`: foes' friendly fire) */
+  shooter?: Enemy;
   color?: THREE.ColorRepresentation;
   size?: number;
   intensity?: number;
@@ -140,6 +142,8 @@ export class Projectile {
   readonly radius: number;
   life: number;
   readonly hostile: boolean;
+  /** a hostile shot's foe, which it passes through (`ProjectileOpts.shooter`) */
+  readonly shooter?: Enemy;
   readonly homing: number;
   readonly swept: boolean;
   readonly level: boolean;
@@ -178,6 +182,7 @@ export class Projectile {
     this.radius = o.radius ?? 0.3;
     this.life = o.life ?? 2;
     this.hostile = !!o.hostile;
+    this.shooter = o.shooter;
     this.homing = o.homing ?? 0;
     this.swept = !!o.swept;
     this.level = !!o.level;
@@ -269,8 +274,22 @@ export class Projectile {
           return this.kill();
         }
       }
+      const foe = this.shooter && this.foeMet(px, pz);
+      if (foe) {
+        this.onHit?.(foe, this);
+        return this.kill();
+      }
     } else if (!this.level && this.strikeFoes(_from.set(px, py, pz))) return false;
     return true;
+  }
+
+  /** The foe other than its shooter this frame's step from (`px`, `pz`) met, under its top (a hostile shot's). */
+  private foeMet(px: number, pz: number): Enemy | null {
+    for (const e of G.enemies) {
+      if (e === this.shooter || !e.alive || e.spawning || e.tossed || e.buried || e.standIn || this.pos.y > e.height) continue;
+      if (this.distanceSq(e.pos.x, e.pos.z, px, pz) < (e.radius + this.radius) ** 2) return e;
+    }
+    return null;
   }
 
   /**
@@ -376,7 +395,7 @@ export class Projectile {
     let best: Enemy | null = null, bd = 49;
     const fwd = this.vel;
     for (const e of G.enemies) {
-      if (!e.alive || this.ignore.has(e)) continue;
+      if (!e.alive || e.ally || this.ignore.has(e)) continue;
       const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
       const d = dx * dx + dz * dz;
       if (d < bd && dx * fwd.x + dz * fwd.z > 0) { bd = d; best = e; }

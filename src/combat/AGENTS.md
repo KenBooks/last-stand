@@ -12,3 +12,13 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md); each direct
 - `skills/`: the skills' behaviours.
 
 In co-op a hit counts only where `net/role.ts` says (the root's Co-op rule), so damage stays in `hitEnemy` and hits on players in `hurtPlayer`. Hostile bolts and an enemy's blows are the enemies' (`src/entities/AGENTS.md`).
+
+## Notes by module
+
+What's learned about one module or folder here goes in this list, one bullet a note, led by the module's name in
+backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the end: two PRs appending at a file's
+end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
+
+<!-- sorted -->
+- `damage.ts`: a class's blows knock back only foes of `ClassDef.knocksUpTo` heft or less (the warrior's 1: from the owner, "for warrior specifically -- knockback should only apply to smaller mobs"; `lab drag --scenarios knock`: a brute knocked at 0.28 m/s on main, none now). A hit on a partner's stand-in (`Enemy.ally`, `game/friendlyFire.ts`) feeds no leech, Frenzy or damage count.
+- `skills/`: a skill made to tear through a crowd says so (`SkillDef.ripsThrough`, passed to `startDash` as `rips`): its dash isn't slowed by the foes in its way (`entities/crowdDrag.ts`). A channel's longest from a full bar is `SkillDef.lasts` (s), its drain at least the bar over that: Steel Tempest's 15 (from the owner: "can spin for like 2min at higher levels... so he cannot spin for more than 15sec at a time"; a bar of 3000 spun 25 s and on, past the measure's end, on main), its tooltip saying so.

@@ -11,7 +11,7 @@ export const FOES: FoeFile = {
   cantor: {
     def: {
       name: 'The Ossuary Cantor', model: 'cantor', ai: 'cantor',
-      life: 3800, damage: 120, damageType: 'vitality', speed: 1.3, radius: 2.4,
+      life: 3800, damage: 120, damageType: 'vitality', speed: 1.3, radius: 1.9,
       range: 9, windup: 1.3, recover: 0.9, cooldown: 6.5,
       cost: 0, score: 110, knockbackResist: 1, freezeResist: 0.8, heft: 6, boss: true, accent: 0x5fe8a8,
       bossKit: {

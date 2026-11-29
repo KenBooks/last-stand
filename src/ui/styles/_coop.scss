@@ -256,6 +256,12 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 .coop-server-check { flex: none; align-items: flex-start; color: var(--ink);
   input { margin-top: 2px; flex: none; }
   small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-dim); } }
+// (the room's friendly fire, a slider from off to a partner's whole hit: game/friendlyFire.ts)
+.coop-fire { display: flex; align-items: center; gap: 10px; flex: none; font-size: 14px; color: var(--ink);
+  span { flex: none; }
+  small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-dim); }
+  input { flex: 1; min-width: 0; height: 16px; accent-color: var(--accent); cursor: $cursor-hand; }
+  output { flex: none; min-width: 3em; text-align: right; color: var(--accent); font-variant-numeric: lining-nums tabular-nums; } }
 .coop-friend-add { display: flex; gap: 8px; flex: none; }
 #coop-friend-code {
   flex: 1 1 200px; min-width: 0; padding: 7px 10px; font: 15px var(--font-body); color: var(--ink); background: #0a0909;

@@ -117,7 +117,7 @@ const skill: InstantSkill = {
     const running = () => player.dash === myDash && myDash !== null && myDash.t >= BRACE && myDash.t < myDash.dur;
     const calm = addField(ploughOf(player, dir, running));
     // (open: his other skills cast as it runs and as it holds, a strike charged before it landing in its run)
-    player.startDash(dir, def.range / dur, dur, { hold: HOLD, open: true, pace: pace(BRACE / dur), step: () => {
+    player.startDash(dir, def.range / dur, dur, { hold: HOLD, open: true, rips: rawDef.ripsThrough, pace: pace(BRACE / dur), step: () => {
       const p = player.pos, d = player.dash;
       if (arrived || !d) return;
       if (d.t < BRACE) return;

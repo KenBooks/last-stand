@@ -69,7 +69,7 @@ function quarry(player: Player, target: THREE.Vector3, range: number): Enemy | n
 }
 
 const markable = (player: Player, e: Enemy, range: number): boolean =>
-  e.alive && !e.spawning && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) <= range;
+  e.alive && !e.spawning && !e.ally && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) <= range;
 
 /**
  * The foe the hero's aim would mark: the one whose body it's on (the eye's ray met it, `Player.aimFoe`), or else by

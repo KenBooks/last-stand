@@ -30,7 +30,9 @@ export default {
         'walk', 'foes', 'shoot', 'evade', 'dodge', 'down', 'blink', 'staffs', 'rush', 'strike', 'throws', 'wave', 'ping',
         'chat', 'afk', 'colours', 'ghosts', 'duel', 'duel-damage', 'ends', 'houses', 'seats', 'trade', 'looks', 'wall',
         'wall-touch',
-        'banks', 'restore',
+        'banks',
+        'hero-fire',
+        'restore',
         'server',
         'belt', 'choir',
         'hitches', 'slow',
@@ -57,6 +59,7 @@ export default {
         + 'choir alone: the Ossuary Cantor\'s choir\'s '
         + 'ring and rising graves on both screens alike (the ring\'s place and radius by its age, each stone\'s spot), '
         + 'in the crypt; duel-damage alone: fixed hits verify duel damage in both directions; '
+        + 'hero-fire alone: a hit on a partner in a run, the room\'s share of it taken on his own game, both ways; '
         + 'hidden-host alone: a wave started on worker ticks while the host is hidden; '
         + 'tavern-recovery alone: joining with a mug held, then its holder disconnecting; '
         + 'server alone: a run\'s fight on our server (the room\'s third party), the host\'s game its guest; '

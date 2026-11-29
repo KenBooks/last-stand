@@ -48,7 +48,7 @@ export const foeAimed = (target: THREE.Vector3): Enemy | null => aimedFoe(G.play
 export function foeNear(x: number, z: number, near: number): Enemy | null {
   let best: Enemy | null = null, bd = near;
   for (const e of G.enemies) {
-    if (!e.alive || e.spawning) continue;
+    if (!e.alive || e.spawning || e.ally) continue;
     const at = foeAt(e), d = Math.hypot(at.x - x, at.z - z);
     if (d < bd) { bd = d; best = e; }
   }

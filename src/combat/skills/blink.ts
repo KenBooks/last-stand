@@ -217,7 +217,7 @@ const skill: InstantSkill = {
     sfx.veilstep(dur);
     let formed = false;
     const pace = crossing(VANISH / dur), at = new THREE.Vector3();
-    player.startDash(dir, dist / dur, dur, { hold: FORM, anim: 'cast', through: true, pace, step: () => {
+    player.startDash(dir, dist / dur, dur, { hold: FORM, anim: 'cast', through: true, rips: rawDef.ripsThrough, pace, step: () => {
       const d = player.dash;
       if (!d) return;
       // (a partner's copy goes his own way, as his game moves him, and is eased onto where its reports have it as he

@@ -2,7 +2,7 @@
 // loot's rules, block, co-op, the skills that daze, freeze or slow), so none goes stale as the tuning moves.
 import { LASTS } from '../../game/groundItems';
 import { ALE, ALE_BOOST, KEEPER, MUG_COUNT } from '../../data/tavern';
-import { BLOCK, COOP, PARTY, PVP, RUN } from '../../data/balance';
+import { BLOCK, COOP, CROWD_DRAG, HERO_FIRE, PARTY, PVP, RUN } from '../../data/balance';
 import { DUEL_WINS, WINS_USUAL } from '../../game/duel';
 import { LOOT, WAVES } from '../../data/waves';
 import { HERO, ENEMIES } from '../../data/enemies';
@@ -120,10 +120,11 @@ export const TIPS_PAGES: Tip[] = [
         if (d.knock && d.knock >= 5) lines.push(`${named(k)} <b>knocks foes back</b> hard.`);
       }
       const bosses = Object.values(ENEMIES).filter((e) => e.boss);
+      const smallKnock = Object.values(CLASSES).filter((c) => c.knocksUpTo !== undefined).map((c) => c.name.toLowerCase());
       const fr = bosses[0]?.freezeResist;
       return para('There is no single "stun" in Last Stand: each skill stops foes its own way.')
         + points('', lines)
-        + para(`<b>Elites and bosses</b> are not dazed by lightning, lured or carried${fr ? `, and bosses shake off a freeze ${pct(fr)} sooner` : ''}. Heavy foes resist being knocked back.`)
+        + para(`<b>Elites and bosses</b> are not dazed by lightning, lured or carried${fr ? `, and bosses shake off a freeze ${pct(fr)} sooner` : ''}. Heavy foes resist being knocked back${smallKnock.length ? `, and the ${smallKnock.join(' and the ')}'s blows knock back only the small foes` : ''}.`)
         + para('Foes can stop you too: a guard broken staggers you, and the Barkhide Hulk\'s vine roots you to the ground until it lets go or you dash free.');
     },
   },
@@ -137,6 +138,7 @@ export const TIPS_PAGES: Tip[] = [
         'Armour cuts physical damage; Resistance cuts every other kind (fire, vitality, arcane...). Each foe\'s page shows what its blow does to you now.',
         'Every slam is marked by a ring on the ground first: watch the floor.',
         'Keep moving. Most foes are slower than you, and ranged foes aim ahead of you: change direction when they cast.',
+        `<b>A crowd slows you</b>: the more foes in your way and the bigger they are, the slower you go, down to ${pct(CROWD_DRAG.least)} of your speed, walking, casting or spinning. A charge, a leap or a blink tears through. Small foes walk on after you as they swing.`,
         'Pillars, stones and trees block bolts: break a caster\'s line to it.',
       ].filter(Boolean));
     },
@@ -154,6 +156,7 @@ export const TIPS_PAGES: Tip[] = [
       'A public room is listed for anyone to join; a private one is joined by its code; a password room is listed but needs its password.',
       'Signed in to cloud saves, Play together\'s Friends tab gives you a friend code to share. Friends see when you are online and in which room, join it from their list, and you can invite them into yours.',
       'Each player keeps their own loot: nothing is shared or stolen.',
+      `<b>Friendly fire</b>: your skills hurt your partners too, ${pct(HERO_FIRE.share)} of their damage unless the host set another share (or none) as they opened the room. Mind where you aim.`,
       `A fallen partner bleeds out over ${secs(COOP.bleedOut)}. Stand within ${num(COOP.reviveRange)} m and hold E (or the Revive button) for ${secs(COOP.reviveTime)} to raise them with ${pct(COOP.reviveLife)} of their Health.`,
       `Waves grow with the party: ${PARTY.foes.map((f, i) => `${i + 1}: ${num(f, 2)}× the foes`).join(', ')}, each with more Health.`,
       'Hold Left Shift to ping a spot or a foe for your party, and press Enter to chat.',
