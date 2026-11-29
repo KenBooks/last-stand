@@ -8,6 +8,7 @@
 //   (under the bars on touch, where they stand at the top), and the vines' tooltip must open (the mouse's hover, a
 //   tap). It writes the page only as what it shows changes, and its frame's call is timed.
 // - statusLobby: the hero held by a vine in the village: the row stays empty (a fight's alone).
+// - statusAlt: the vines' tooltip under the cursor drawn while Alt is held in a close view (`uiStatusAlt.ts`).
 // Canaries: the row's vine count written one short (a row that fell behind the game), and in the village the row
 // brought up as a fight's.
 import * as THREE from 'three';
@@ -168,13 +169,13 @@ function placed(touch: boolean, say: (problem: string) => void): string {
 }
 
 /** The middle of effect `id`'s icon in the row, or null when it shows none. */
-function iconAt(id: StatusId): { x: number; y: number } | null {
+export function iconAt(id: StatusId): { x: number; y: number } | null {
   const box = boxOf(`#buffs > [data-status="${id}"]`);
   return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null;
 }
 
 /** The name the tooltip shows, or '' while it's hidden. */
-function tooltipName(): string {
+export function tooltipName(): string {
   const tip = document.querySelector<HTMLElement>('#tooltip');
   if (!tip || tip.classList.contains('hidden')) return '';
   return tip.querySelector('.tt-name')?.textContent ?? '';

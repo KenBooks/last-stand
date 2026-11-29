@@ -144,9 +144,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   a stroked SVG path), what holds him first: vines with how many hold him (`Player.vines`), the Rootmother's cage
   (asked through `entities/heroHolds.ts`: her code loads with her wave), stunned, seized, a broken guard, a crowd's
   drag from 10% of his pace, a duel's chill and hold, then his ward (what it still takes), Unchained, a heal coming in
-  and the ale. A count at the icon's corner, its time left under it; its tooltip by hover and by a tap. Each effect's
+  and the ale. A count inside the icon's corner (a pill over it lay on the next icon and the energy bar on a phone),
+  its time left under it; its tooltip by hover, by a tap, and in the close views under the Alt cursor. Each effect's
   element is made as it comes and its texts set only as they change (`statusesOf` pure, unit-tested in
   `tools/lab/test/statusList.test.mjs`). It replaced the ward and ale row, whose timer stood under the health bar
-  and which showed in the village's practice too. `lab ui --states status,statusTouch,statusLobby` (three real
+  and which showed in the village's practice too. `lab ui --states status,statusTouch,statusLobby,statusAlt` (three real
   vines, their count and time read against the game's; its canary writes the count one short).
 - `villageMap.ts`: the Training Yard's name points into the yard's back half (`YARD_NAMED_AT`): at its middle it stood in one row with the Weapons Rack's, set beside its swords at the fence, and on a 1920x1080 screen the two were pushed apart, the rack's 83 px off its place and still on the yard's (`lab ui --states villageMap`). On a phone held sideways (844x390) the map's lower row was crowded, on main too (17 problems): now clear (`layNames`'s lowering, the names smaller).
