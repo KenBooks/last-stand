@@ -38,7 +38,8 @@ function chances(w: number): number[] {
   return weights.map((v) => v / sum);
 }
 
-/** A group of wave-clear reward odds, kept to four wave columns so it fits the guide's page. */
+/** The wave-clear reward odds, every fifth wave to 45 in one table (#984): it scrolls sideways where
+ *  the guide's page is narrower than it is, instead of splitting across tables. */
 function lootOddsTable(waves: number[]): string {
   const odds = waves.map(chances);
   const columns = waves.map((w) => `<th scope="col">Wave ${w}</th>`).join('');
@@ -46,7 +47,7 @@ function lootOddsTable(waves: number[]): string {
     const cells = odds.map((wave) => `<td>${num(wave[i] * 100, 1)}%</td>`).join('');
     return `<tr><th scope="row" style="color:${r.color}">${r.name}</th><td>${r.affixes[0]}–${r.affixes[1]}</td>${cells}</tr>`;
   });
-  return `<table class="gd-table"><tr><th scope="col">Rarity</th><th scope="col">Extra stats</th>${columns}</tr>${rows.join('')}</table>`;
+  return `<div class="gd-scroll"><table class="gd-table"><tr><th scope="col">Rarity</th><th scope="col">Extra stats</th>${columns}</tr>${rows.join('')}</table></div>`;
 }
 
 export const TIPS_PAGES: Tip[] = [
@@ -73,8 +74,7 @@ export const TIPS_PAGES: Tip[] = [
       const late = (['ascendant', 'ultimate'] as const).map((id) => RARITIES.findIndex((r) => r.id === id)).filter((i) => i >= 0);
       return para('Loot goes straight into your bag, sealed: you only see each item\'s rarity until you bank. The bank\'s summary then opens them one by one, the most valuable first.')
         + para('A rarer item rolls more extra stats and bigger ones. The chances below are for a cleared wave\'s rewards:')
-        + lootOddsTable([1, 5, 10, 15])
-        + lootOddsTable([20, 25, 30, 35])
+        + lootOddsTable([1, 5, 10, 15, 20, 25, 30, 35, 40, 45])
         + late.map((i) => para(`${RARITIES[i].name} items only drop from wave ${firstWaveOf(i)} on.`)).join('')
         + head('Stat limits') + para('Each stat has a most a single item can roll:')
         + `<div class="gd-caps">${(Object.keys(STATS) as StatKey[]).filter((k) => STATS[k].cap).map((k) => `<span>${formatStat(k, STATS[k].cap!)}</span>`).join('')}</div>`;
