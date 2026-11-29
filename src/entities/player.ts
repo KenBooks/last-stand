@@ -886,7 +886,7 @@ export class Player {
     if ((this.casting || (this.channel && !this.channel.skill.def.block)) && !s.def.overCast) return false;
     // (nothing over a cast he stands still through: the tavern's ale is drunk to its end)
     if (this.casting?.skill.def.still) return false;
-    if (this.dash && (this.dashShut() || (s.impl.dashes && !this.chainsOver(s)))) return false;
+    if (this.dash && (this.dashShut() || (s.impl.dashes && !this.chainsOver(s, key)))) return false;
     if (!this.sandbox && this.energy < s.def.cost) { this.lowEnergy(); this.refused = 'energy'; return false; }
     const target = at.clone();
     if (!s.impl.channel && s.impl.canCast && !s.impl.canCast(this, s.def, target)) { this.noTarget(); this.refused = 'target'; return false; }
@@ -1066,9 +1066,14 @@ export class Player {
 
   /** Whether `s` may be cast again over its own dash, running or holding at its stop: a skill free at a full Frenzy
    *  (Bloodrush) while it's full, so it chains one dash into the next (from play: "bloodrush appears disabled after
-   *  casting it.... for like a sec... I should be able to chain multiple when on full frenzy"). */
-  private chainsOver(s: KnownSkill): boolean {
-    return !!s.def.freeAtFullFrenzy && frenzyFull(this.frenzy) && this.dash?.anim === s.impl.anim && !this.dash.ride;
+   *  casting it.... for like a sec... I should be able to chain multiple when on full frenzy"); only on a fresh press
+   *  of `key` (none: a cast asked for outright), as a key held on is tried every frame, and chained on a held key
+   *  every frame was a new dash, its Energy paid each time ("bloodrush drains all energy somehow"). A key held casts
+   *  it again as the dash ends, as it did before. */
+  private chainsOver(s: KnownSkill, key?: SkillKey): boolean {
+    if (!s.def.freeAtFullFrenzy || !frenzyFull(this.frenzy)) return false;
+    if (this.dash?.anim !== s.impl.anim || this.dash.ride) return false;
+    return key === undefined || wasPressed(key);
   }
 
   /** Whether a dash keeps the hero from casting (any but an open one, `DashOpts.open`, and one with a lunge riding

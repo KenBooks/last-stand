@@ -179,6 +179,37 @@ async function checkChain(lab: Lab, check: Check): Promise<string> {
   return `Bloodrush chained: ${dashes} dashes of ${CHAIN_TAPS} taps`;
 }
 
+/** how long Bloodrush's key is held through its own dashes at a full Frenzy (frames: two seconds) */
+const HELD_FRAMES = 120;
+
+/** Bloodrush's key held down at a full Frenzy: a dash, then another as each ends, never one a frame, its Energy paid
+ *  for each (from play: "bloodrush drains all energy somehow"; held, it cast over its own dash every frame). */
+async function checkHeld(lab: Lab, check: Check): Promise<string> {
+  await lab.setup({ gear: 'bare' });
+  const hero = lab.player;
+  const aim = hero.pos.clone().add(new THREE.Vector3(0, 0, 6));
+  hero.energy = hero.stats.maxEnergy;
+  const energy = hero.energy;
+  let dashes = 0, last = hero.dash;
+  const count = (): void => {
+    if (hero.dash && hero.dash !== last) dashes++;
+    last = hero.dash;
+  };
+  await lab.step(HELD_FRAMES, () => {
+    hero.frenzy = FRENZY.cap;
+    hero.frenzyAt = G.time;
+    return { keys: [RUSH_KEY], aim };
+  }, count);
+  await lab.step(1, () => ({ aim }));
+  const cost = hero.known.get('bloodrush')!.def.cost;
+  const paid = energy - hero.energy;
+  // (a dash and its stop are some 0.64 s: two seconds held is three or four, never one a frame)
+  check(dashes >= 2 && dashes <= 4, `Bloodrush's key held two seconds dashed ${dashes} times`);
+  check(paid <= cost * 4 + 1e-6, `Bloodrush's key held two seconds took ${paid.toFixed(0)} Energy`);
+  await settle(lab, hero);
+  return `Bloodrush held two seconds: ${dashes} dashes`;
+}
+
 /** Bloodrush cast below a full Frenzy by its key, then the Frenzy filled by a punch landing on a dummy, through the
  *  input as the player plays: its cooldown gone, and still gone once the Frenzy falls below full again (from play:
  *  "when frenzy fills, bloodrush cooldown is not always reset"). */
@@ -287,11 +318,12 @@ export async function frenzy(lab: Lab, options: FrenzyOptions): Promise<Report> 
   const regen = await checkRegen(lab, hero, check);
   const rampage = await checkRampage(lab, check);
   const chain = await checkChain(lab, check);
+  const held = await checkHeld(lab, check);
   await checkFilledByPunch(lab, check);
   await checkArmed(lab, check);
   return {
     text: 'bare hands: blows taken, Wrath, Bloodrush at and below a full Frenzy, its dummy hit; '
-      + `${regen}; ${rampage}; ${chain}; filled by a punch; armed: a blow`,
+      + `${regen}; ${rampage}; ${chain}; ${held}; filled by a punch; armed: a blow`,
     problems,
     moments: [],
   };
