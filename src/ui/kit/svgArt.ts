@@ -2,7 +2,8 @@
 // The page's `<svg>` is cloned with the paint its stylesheet gives it (fill, stroke, its width and ends, its colour)
 // written on it, and loaded as an image once for each look; the picture paints that image.
 
-import { followAll } from './sheetDirty';
+import { followAll, readUnlaid } from './sheetDirty';
+import { kitFrame } from './kitCounts';
 
 /** the paint an icon takes from the stylesheet, as written on its clone */
 const PAINT = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity'] as const;
@@ -13,6 +14,33 @@ const images = new Map<string, HTMLImageElement>();
 /** the pictures still loading */
 const loading = new Set<Promise<void>>();
 const markups = new WeakMap<SVGSVGElement, { look: string; markup: string }>();
+
+/** the icons' markups made in a frame at most, the rest in the frames after: each reads every shape's computed
+ *  style, and a guide's page opened made its icons' all at once, 20 ms of its first frame (`lab guide`, over its
+ *  100 ms bound) */
+const MARKUPS_A_FRAME = 12;
+let markupsFrame = -1;
+let markupsMade = 0;
+/** the frame an icon last waited for room in */
+let markupsWaitedIn = -1;
+
+/** Whether an icon waited for a later frame's room in the frame last drawn (the lab's wait for the kit's work). */
+export const iconsWaiting = (): boolean => markupsWaitedIn === kitFrame();
+
+/** Whether an icon's markup may be made this frame (counted); if not, its tree follows again the next. */
+function mayMakeMarkup(): boolean {
+  if (markupsFrame !== kitFrame()) {
+    markupsFrame = kitFrame();
+    markupsMade = 0;
+  }
+  if (markupsMade >= MARKUPS_A_FRAME) {
+    markupsWaitedIn = markupsFrame;
+    readUnlaid();
+    return false;
+  }
+  markupsMade += 1;
+  return true;
+}
 
 /** `svg` as markup that draws alone: its stylesheet's paint written on it, `currentColor` its colour. */
 function markupOf(svg: SVGSVGElement): string {
@@ -72,6 +100,8 @@ export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageEleme
   const look = `${svg.parentElement?.className ?? ''}|${document.body.className}`;
   let known = markups.get(svg);
   if (known?.look !== look) {
+    // (none drawn till a frame's count has room for it: the frame after, as a picture still loading)
+    if (!mayMakeMarkup()) return { key: '', image: null };
     known = { look, markup: markupOf(svg) };
     markups.set(svg, known);
   }

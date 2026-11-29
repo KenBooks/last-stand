@@ -8,6 +8,7 @@ import { scrollRoom, scrollTo } from './scroll';
 export { picturesLoaded } from './svgArt';
 import { labelsWaiting } from './panel';
 import { treesUnfinished } from './sheet';
+import { iconsWaiting } from './svgArt';
 import { uiScales } from '../scale';
 import { engineCanvas } from '../../engine/index';
 
@@ -74,4 +75,4 @@ function holdScroll(element: Element, at: (panel: Panel) => number): void {
 
 /** Whether the kit is still making what it shows a few frames' worth at a time: a page's first build, its texts'
  *  paints (the lab steps frames till it isn't, before it pictures the screen). */
-export const stillMaking = (): boolean => labelsWaiting() || treesUnfinished();
+export const stillMaking = (): boolean => labelsWaiting() || treesUnfinished() || iconsWaiting();
