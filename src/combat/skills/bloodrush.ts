@@ -1,7 +1,8 @@
 // Bloodrush: the warrior with both hands empty (#400). An instant, reckless dash of `range` m along the aim, low and
 // shoulder first, through a line of foes: each it meets is struck once as he passes, and none is carried (Bull Rush's
-// is a weapon's charge, carrying what it meets). Each foe struck builds a stack of Frenzy, up to `frenzyMost` a dash
-// (combat/frenzy.ts).
+// is a weapon's charge, carrying what it meets). It builds no Frenzy and its hits don't hold the decay off
+// (`holdsNoFrenzy`), and at a full Frenzy it has no cooldown (`freeAtFullFrenzy`, combat/frenzyRules.ts): dashed again
+// and again there, the Frenzy runs down unless his fists land or a foe's blow does.
 import * as THREE from 'three';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
@@ -12,7 +13,6 @@ import { addShake, kickFov, liftView, rollView, tipView } from '../../core/rende
 import { sfx } from '../../core/audio';
 import { rand } from '../../util';
 import { hurtPropsIn, PROP_DAMAGE, type Prop } from '../../world/destructible';
-import { gainFrenzy } from '../frenzy';
 import { fistMark } from './savageFists';
 import { carrySpeed } from './pounce';
 import { POUNCE } from '../../data/balance';
@@ -118,7 +118,7 @@ const skill: InstantSkill = {
     dir.normalize();
     const run = def.range / def.speed, dur = BRACE + run;
     const hit = new Set<Enemy>(), struck = new Set<Prop>();
-    let built = 0, launched = false, dust = 0, stopped = false;
+    let launched = false, dust = 0, stopped = false;
     sfx.bullRush(BRACE, run);
     // (he faces the way he goes, a punch held charged or not: `pounce.ts`)
     player.facing = Math.atan2(dir.x, dir.z);
@@ -170,13 +170,12 @@ const skill: InstantSkill = {
         hit.add(e);
         if (evades(e, player, { kind: 'rush', x: p.x, z: p.z, way: dir, half: REACH })) continue;
         // (struck along the dash as he passes: what it kills is thrown on that way)
-        const dealt = hitEnemy(e, def.damage, { by: player, skill: def, tags: def.tags, type: 'physical', knock: 3, from: p, blow: { dir, lift: 0.3 } });
+        hitEnemy(e, def.damage, { by: player, skill: def, tags: def.tags, type: 'physical', knock: 3, from: p, blow: { dir, lift: 0.3 } });
         fistMark(e, player.frenzy, 8);
         // (blood thrown on from what he hit, along his way)
         bloodSpray({ x: e.pos.x, y: e.height * 0.6, z: e.pos.z }, dir, 22);
         sfx.bullHit();
         if (player.local) addShake(player.eyes ? 0.22 : 0.12);
-        if (dealt > 0 && !player.sandbox && built < (def.frenzyMost ?? Infinity)) { built++; gainFrenzy(player, def.frenzy ?? 0); }
       }
     } });
   },

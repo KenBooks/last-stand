@@ -277,8 +277,9 @@ export const FANGS = { lunge: 0.25, hold: 0.35, first: 0.2, apart: 0.15 };
  *  distance") */
 /** Rampage building as it's held: `perSecond` more of its damage, and of the Energy it drains, for each second, up to
  *  `most` more (from play: "lets also change rampage to deal 5% more damage every second and burning 5% more energy as
- *  well, up to 50%") */
-export const RAMPAGE = { perSecond: 0.05, most: 0.5 };
+ *  well, up to 50%"; then "lets increase rampage max damage boost to 100% , and match energy drain +100% too": the
+ *  same 5% a second, so it comes to its most after 20 s held) */
+export const RAMPAGE = { perSecond: 0.05, most: 1 };
 
 export const CLEAN_HIT = { from: 0.5, to: 1.0, bonus: 0.3 };
 
@@ -320,9 +321,13 @@ export const PUNCH_WIDE = 0.07;
 // punch")
 export const FIST_GUARD = { less: 0.5, charging: 0.25, after: 4, near: 4 };
 
+// (`regen`: how much more Health Regeneration a full Frenzy gives, `regenUnchained` the most stacks Unchained lets him
+// have, 15, while it runs; each times the regeneration his gear gives, from play: "lets also add +100% health regen on
+// max frenzy", "health regen bonus should be multiplicative with gear bonuses", "and +200% when unchained and max
+// frenzy")
 export const FRENZY = {
   cap: 10, unchained: 15, haste: 5, leech: 1, frail: 2, wait: 2, every: 0.5,
-  slam: 5, quake: 10,
+  slam: 5, quake: 10, regen: 1, regenUnchained: 2,
 };
 
 /** Pounce's timing (s), the skill's (combat/skills/pounce) and the warrior's pose keyed to it

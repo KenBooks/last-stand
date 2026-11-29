@@ -1,8 +1,10 @@
 // Rampage: the warrior with both hands empty (#400). Held, a flurry of punches as he walks on, the lead hand and the
 // rear in turn, each striking what stands within `range` before him: `damage` a second at its own pace, quicker for
-// his casting speed and his Frenzy as every attack is (`Player.haste`). Each blow that lands builds a stack of Frenzy,
-// and none decays while it's held (`SkillDef.frenzyHolds`, combat/frenzy.ts). It builds as it's held: 5% more damage
-// and 5% more Energy drained for each second, up to half as much again (`RAMPAGE`).
+// his casting speed and his Frenzy as every attack is (`Player.haste`). Each blow that deals damage builds a stack of
+// Frenzy, and only such blows hold its decay off (combat/frenzy.ts): held at nothing it builds and holds nothing
+// (from play: "rampage should not generate frenzy when its not hitting... only when hitting"; it held the decay off
+// for as long as it was held, `frenzyHolds`, gone). It builds as it's held: 5% more damage
+// and 5% more Energy drained for each second, up to twice as much (`RAMPAGE`).
 import { addShake } from '../../core/renderer';
 import { sfx } from '../../core/audio';
 import { gainFrenzy } from '../frenzy';
@@ -54,14 +56,17 @@ const skill: ChannelSkill<RampageState> = {
     st.into += dt * player.haste;
     if (before < land && st.into >= land) {
       const heat = player.frenzy, way = { x: Math.sin(player.facing), z: Math.cos(player.facing) };
+      let dealt = 0;
       const hits = sweep(player, { ...def, damage: def.damage * PACE * builtUp(st.held) }, player.facing, {
         knock: def.knock, blow: { dir: way, lift: 0.2 }, scale: cleanHit, sharp: punchSharp(punchDrive(player, player.facing)), mark: (e, k) => fistMark(e, heat, k > 1 ? 8 : 4),
+        dealt: (amount) => { dealt += amount; },
       });
       if (hits) {
         sfx.punchLand(st.blows % 2 ? 1 : -1, heat / FRENZY.cap);
         if (heat >= FRENZY.cap / 2 && Math.random() < 0.25) sfx.grunt(heat / FRENZY.cap);
         if (player.local) addShake(0.04);
-        if (!player.sandbox) gainFrenzy(player, def.frenzy ?? 0);
+        // (a stack only for a blow that dealt damage: one on a foe that can't be hurt builds none)
+        if (!player.sandbox && dealt > 0) gainFrenzy(player, def.frenzy ?? 0);
       }
     }
     if (st.into >= PACE) {

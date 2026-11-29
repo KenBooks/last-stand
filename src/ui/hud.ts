@@ -18,7 +18,7 @@ import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
 
 import { SKILL_KEYS } from '../loot/loadout';
 import { FRENZY } from '../data/balance';
-import { frenzyCap } from '../combat/frenzy';
+import { buildsFrenzy, frenzyCap } from '../combat/frenzy';
 import type { Player } from '../entities/player';
 import type { Enemy } from '../entities/enemy';
 import type { Item, SkillDef, SkillKey } from '../types';
@@ -297,7 +297,7 @@ let frenzyShown = '';
  */
 function updateFrenzy(p: Player): void {
   const el = h('#frenzy');
-  const uses = SKILL_KEYS.some((key) => { const def = p.skillAt(key)?.def; return !!(def?.frenzy || def?.perStack); });
+  const uses = buildsFrenzy(p);
   const cap = frenzyCap(p), state = uses ? `${p.frenzy}/${cap}` : '';
   if (state === frenzyShown) return;
   frenzyShown = state;

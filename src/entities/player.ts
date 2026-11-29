@@ -19,7 +19,8 @@ import { SKILL_IMPLS } from '../combat/skills/index';
 import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
-import { tickFrenzy } from '../combat/frenzy';
+import { tickFrenzy, unchained } from '../combat/frenzy';
+import { cooldownFor, cooldownLeftFor, regenAt } from '../combat/frenzyRules';
 import { ALE } from '../data/tavern';
 import { recorder } from '../perf/recorder';
 import { SCHOOLS } from '../data/schools';
@@ -692,8 +693,10 @@ export class Player {
   /** How much quicker than their own time his casts and attacks go: his casting speed, and Frenzy's on it. */
   get haste(): number { return 1 + (this.stats.castSpeed + this.frenzy * FRENZY.haste) / 100; }
 
-  cooldownOf(def: SkillDef): number { return def.cooldown * (1 - this.stats.cdr / 100); }
-  cooldownLeft(id: string): number { return this.cooldowns.get(id) ?? 0; }
+  /** the cooldown a cast of `def` starts now: none for Bloodrush at a full Frenzy (combat/frenzyRules.ts) */
+  cooldownOf(def: SkillDef): number { return cooldownFor(def, this.frenzy, this.stats.cdr); }
+  /** what's left of skill `id`'s cooldown: none while a full Frenzy frees it */
+  cooldownLeft(id: string): number { return cooldownLeftFor(this.skillOf(id)?.def, this.frenzy, this.cooldowns.get(id) ?? 0); }
 
   // --- input & skills -------------------------------------------------------------
   handleInput(dt: number): void {
@@ -1346,7 +1349,9 @@ export class Player {
 
   /** Health regeneration, hit flash, block recovery and the ward's timer. */
   private tickVitals(dt: number): void {
-    this.life = Math.min(this.stats.maxLife, this.life + this.stats.lifeRegen * dt);
+    // (twice as quick at a full Frenzy, three times at Unchained's most: combat/frenzyRules.ts `regenAt`)
+    const regen = this.stats.lifeRegen * regenAt(this.frenzy, unchained(this));
+    this.life = Math.min(this.stats.maxLife, this.life + regen * dt);
     this.hitT = Math.max(0, this.hitT - dt * 4);
     this.blockCd = Math.max(0, this.blockCd - dt);
     this.rising = Math.max(0, this.rising - dt);

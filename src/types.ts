@@ -168,11 +168,13 @@ export interface SkillDef {
   knock?: number;
   /** energy restored per enemy hit */
   gain?: number;
-  /** the warrior's fists (#400, combat/frenzy.ts): the Frenzy a blow that lands builds (a punch, a pounce, a foe a
-   *  dash meets), the most one cast builds, and whether holding it keeps the Frenzy from decaying (Rampage) */
+  /** the warrior's fists (#400, combat/frenzy.ts): the Frenzy a blow that lands builds (a punch, a pounce, Rampage's
+   *  blows) */
   frenzy?: number;
-  frenzyMost?: number;
-  frenzyHolds?: boolean;
+  /** no cooldown while his Frenzy is full (Bloodrush, combat/frenzyRules.ts `cooldownFor`) */
+  freeAtFullFrenzy?: boolean;
+  /** its hits don't hold the Frenzy's decay off as a landed blow's do (Bloodrush, combat/frenzy.ts `landed`) */
+  holdsNoFrenzy?: boolean;
   /** blows a skill lands one after another on what it strikes (Pounce's on the foe pinned) */
   blows?: number;
   /** Wrath: the damage each stack of Frenzy spent adds to its `damage` */
