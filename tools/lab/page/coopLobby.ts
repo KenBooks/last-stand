@@ -16,6 +16,7 @@ import * as coopUi from '../../../src/ui/coop';
 import { SKILL_KEYS } from '../../../src/loot/loadout';
 import type { SkillKey } from '../../../src/types';
 import { ABANDON_HOLD_MS, showPause, toggleMenuStowed } from '../../../src/ui/menus';
+import { heroSelectOpen } from '../../../src/ui/heroSelect';
 import { askForHeroes } from './uiHeroes';
 import { realWait, type Frame, type Lab } from './lab';
 
@@ -72,13 +73,15 @@ const CAST_EVERY = 30;
 /** What the host's hall showed of its partners, frame by frame, while it was open. */
 export interface HallSeen {
   open: boolean;
+  /** whether its screen (the hero selection, its Back) shows: it comes on the page's own time, after the hall */
+  screen: boolean;
   /** the frames the hall was open, and those of them it showed a partner in, or had one casting */
   frames: number;
   shown: number;
   casting: number;
 }
 
-const hallSeen: HallSeen = { open: false, frames: 0, shown: 0, casting: 0 };
+const hallSeen: HallSeen = { open: false, screen: false, frames: 0, shown: 0, casting: 0 };
 /** whether this game's hero casts in its lobby (a partner, as the host's hall is open) */
 let castingInLobby = false;
 
@@ -204,16 +207,25 @@ export async function coopOpenHall(lab: Lab): Promise<void> {
   if (!(await askForHeroes(lab))) throw new Error('lab: coop: no way to the hall of heroes from the lobby');
 }
 
-/** The hall left by its Back button. */
-export async function coopCloseHall(lab: Lab): Promise<void> {
+/** The hall left by its Back button, once a press there would reach it: on the lent laptops the screen came after
+ *  the hall, or something lay over Back (the engine's "the frame is black", `#rust-fault`, where their WebGPU
+ *  canvases read empty), and the click fell on nothing. Returns true once pressed, else what lies over its middle
+ *  (the caller steps on and asks again). */
+export async function coopCloseHall(lab: Lab): Promise<string | true> {
   const back = document.querySelector<HTMLElement>('.hs-back');
   if (!back) throw new Error('lab: coop: no Back button to leave the hall by');
-  await lab.clickOn(back);
+  const box = back.getBoundingClientRect();
+  const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  if (over && back.contains(over)) {
+    await lab.clickOn(back);
+    return true;
+  }
+  return over ? `${over.tagName.toLowerCase()}#${over.id}.${over.className}` : 'nothing';
 }
 
 /** What the hall showed of the partners while it was open. */
 export function coopHallSeen(): HallSeen {
-  return { ...hallSeen, open: hallOpen() };
+  return { ...hallSeen, open: hallOpen(), screen: heroSelectOpen() };
 }
 
 /** Whether `selector`'s element shows on the page (not hidden by itself or what holds it, nor empty). */
