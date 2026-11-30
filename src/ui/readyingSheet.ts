@@ -1,0 +1,101 @@
+// The fight's loading bar drawn by the engine (ui/kit's sheet; #973), rule for rule from `styles/_readying.scss`: the
+// lobby dimmed, a small framed panel in its middle saying what it readies, and the loading screen's bar filling under
+// it. Over the lobby (`z-index: 30`), and a co-op guest's joining its host's run over the dialogs too (45); hidden
+// while the save slots or a modal show, unless it's a guest's. It's `readying.ts`'s markup, written there as before:
+// its `on` and `join` classes, its label, and how far along it is (`--p`), the fill gliding to it as the page's
+// eased its `scaleX` (`--glide`, else 0.3 s). Sizes are px of the lobby's scale.
+import { Panel, layer, onFrame } from './kit/panel';
+import { SheetTree, type Sheet } from './kit/sheet';
+import { FRAME_DARK, INK, PANEL } from './kit/theme';
+import { OUTLINE } from './overlay/paint';
+import { uiScales } from './scale';
+
+/** its layers: over the lobby, and a guest's join over the hall of heroes, the save slots and the dialogs */
+const LAYER = 30;
+const JOIN_LAYER = 45;
+/** the fill's glide where the page sets none (`transition: transform .3s ease-out`), s */
+const GLIDE = 0.3;
+
+/** Whether the bar shows: on, and (but for a guest's join) no save slots or modal over it (`_base.scss`). */
+function shown(page: HTMLElement): boolean {
+  if (!page.classList.contains('on')) return false;
+  if (page.classList.contains('join')) return true;
+  return !document.querySelector(':is(#saves, .modal).kit-mirror:not(.hidden)');
+}
+
+/** how far the fill stands now (0 to 1), gliding to the page's `--p` */
+let filled = 0;
+
+/** The fill's gradient across it (`linear-gradient(90deg, #5a0e06, #c2300e 55%, #ff8a3a 92%, #ffe0a0)`), painted
+ *  at the fill's box, which grows as the page's `scaleX` stretched it. */
+function paintFill() {
+  return {
+    key: 'readying fill',
+    size: [64, 4] as [number, number],
+    paint: (c: CanvasRenderingContext2D): void => {
+      const across = c.createLinearGradient(0, 0, 64, 0);
+      across.addColorStop(0, '#5a0e06');
+      across.addColorStop(0.55, '#c2300e');
+      across.addColorStop(0.92, '#ff8a3a');
+      across.addColorStop(1, '#ffe0a0');
+      c.fillStyle = across;
+      c.fillRect(0, 0, 64, 4);
+    },
+  };
+}
+
+const READYING: Sheet = [
+  { at: '#readying', flex: true, box: () => ({ position: 'absolute', inset: 0, padding: 16 / uiScales.ui,
+    alignItems: 'center', justify: 'center' }), look: { fill: 'rgba(0,0,0,.55)' } },
+  { at: '#readying .rd-box', flex: true, box: { direction: 'column', alignItems: 'center', gap: 10, maxWidth: '100%',
+    padding: [16, 24], border: 1 }, look: { fill: PANEL, border: FRAME_DARK,
+    shadow: { blur: 30, y: 8, color: 'rgba(0,0,0,.6)' } }, ring: () => 'rgba(160,124,70,.35)' },
+  { at: '#readying .rd-sub', text: { face: 'display', weight: 700, size: 14, spacing: 2.8, upper: true,
+    align: 'center', color: INK, shadows: OUTLINE } },
+  // (`min(320px, 100vw - 80px)`, its ring a border of the ring's colour)
+  { at: '#readying .rd-bar', flex: true, box: () => ({ direction: 'row', width: Math.min(320, (innerWidth - 80)
+    / uiScales.ui), height: 6, border: 1, overflow: 'hidden' }),
+    look: { fill: ['#000000', '#140606'], border: '#3a1a14', radius: 3 } },
+  { at: '#readying .rd-fill', box: () => ({ width: `${filled * 100}%`, height: '100%' }), paint: paintFill },
+];
+
+/** The fill glided a frame towards `target` over the page's glide (`--glide`, ms) or 0.3 s. */
+function glide(page: HTMLElement, target: number, seconds: number): void {
+  const set = parseFloat(page.style.getPropertyValue('--glide'));
+  const time = Number.isFinite(set) && set > 0 ? set / 1000 : GLIDE;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  filled = reduced ? target : filled + (target - filled) * Math.min(1, (seconds / time) * 3);
+  if (Math.abs(target - filled) < 0.001) filled = target;
+}
+
+/** The fight's loading bar drawn by the engine from now on, its page element out of sight. */
+export function drawReadying(): void {
+  const page = document.getElementById('readying');
+  if (!page) return;
+  page.classList.toggle('kit-mirror', true);
+  const rooms = new Map<number, Panel>();
+  const roomAt = (z: number): Panel => {
+    let room = rooms.get(z);
+    if (!room) rooms.set(z, (room = new Panel(layer(z), { position: 'absolute', inset: 0 }, {}, 'ui')));
+    return room;
+  };
+  let tree: SheetTree | null = null;
+  let treeAt = -1;
+  let last = performance.now();
+  onFrame(() => {
+    const now = performance.now();
+    const target = Math.min(1, Math.max(0, parseFloat(page.style.getPropertyValue('--p')) || 0));
+    const show = shown(page);
+    glide(page, target, show ? (now - last) / 1000 : Infinity);
+    last = now;
+    const z = page.classList.contains('join') ? JOIN_LAYER : LAYER;
+    if (tree && (!show || z !== treeAt)) {
+      tree.remove();
+      tree = null;
+    }
+    if (show && !tree) {
+      tree = new SheetTree(page, READYING, 'ui', roomAt(z));
+      treeAt = z;
+    }
+  });
+}
