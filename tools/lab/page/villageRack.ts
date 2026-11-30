@@ -6,7 +6,7 @@
 // comes to it, with its menu open, and on the map. `canary` sends him to its stand as a place on the map is walked to
 // (`goTo`), which uses nothing: the menu must not open.
 import { Vec3 } from './sceneApi.ts';
-import type { Lab, Pictured } from './lab';
+import { boxOf, elementUnder, type Lab, type Pictured } from './lab';
 import { G } from '../../../src/state';
 import { RACK, VILLAGE_OBJECTS, type Spot } from '../../../src/data/village';
 import { faceCamera } from '../../../src/core/renderer';
@@ -44,15 +44,17 @@ async function standBefore(lab: Lab, spot: Spot): Promise<void> {
   await lab.step(SETTLE);
 }
 
-/** What's wrong with the menu as shown: past the window, or a choice of it the mouse can't find. */
+/** What's wrong with the menu as shown: past the window, or a choice of it the mouse can't find. Read where the
+ *  engine draws it (`boxOf`, `elementUnder`): read off the page, where it stands out of sight, every choice was
+ *  past the window and none found. */
 function menuProblems(): string[] {
   const problems: string[] = [];
-  const box = card()!.getBoundingClientRect();
+  const box = boxOf(card()!);
   if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) problems.push('rack: its menu reaches past the window');
   for (const row of ['#pvp-ground', '#pvp-size', '#pvp-wins']) {
     for (const button of document.querySelectorAll<HTMLElement>(`${row} button`)) {
-      const at = button.getBoundingClientRect();
-      const found = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+      const at = boxOf(button);
+      const found = elementUnder(at.left + at.width / 2, at.top + at.height / 2);
       if (found !== button) problems.push(`rack: its menu's ${row} "${button.textContent}" isn't found by the mouse`);
     }
     if (!document.querySelector(`${row} button.active`)) problems.push(`rack: its menu's ${row} has nothing chosen`);
