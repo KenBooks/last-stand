@@ -8,8 +8,9 @@
 // breaks it (`trampleProps`). From the owner: "its just another prop, lets not introduce new game mechanics per
 // object", "if you can destroy a marble pillar with arrows, you for sure should be able to destroy a wooden wall with
 // them": no rules of its own, no life grown with the wave. As many stand as he raises ("dont see why we need a limit"),
-// every one coming apart where it stands as its wave is cleared (from play: "make disappear after each wave"; every
-// game hears `waveCleared`).
+// every one coming apart where it stands as the party continues (from play: "make disappear after each wave", then
+// "ranger's vine supposed to be removed when starting a wave (continue) not when ending it": it shelters him through
+// the choice; every game hears `waveContinued`).
 // Every game raises it where it was let go (the cast's point, `settle`), and its health as the fight's owner deals it
 // is told to every game by where it stands (enemyAI's `ward` fx).
 // In the village, where the others can't cast to break it, a partner walking into it breaks it (`touchedByPartner`,
@@ -276,9 +277,9 @@ onMessages(['wardTouch'], (m) => {
 });
 
 // --- the wall standing ------------------------------------------------------------------
-/** every wall standing, whoever's: how each is taken down as its wave is cleared */
+/** every wall standing, whoever's: how each is taken down as the next wave's countdown begins */
 const everyWall = new Set<() => void>();
-on('waveCleared', () => { for (const takeDown of [...everyWall]) takeDown(); });
+on('waveContinued', () => { for (const takeDown of [...everyWall]) takeDown(); });
 
 /** A wall raised by `player` where `at` says: its look, and the breakable prop it is to its end. */
 function raise(player: Player, def: Def, at: Placement): void {

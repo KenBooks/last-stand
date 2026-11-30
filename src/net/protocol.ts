@@ -8,6 +8,7 @@
 const PARTS = [
   'afk-1: a player away from the game, StateMsg afk (net/afk.ts)',
   'base-41: every message as of PROTOCOL 41, the last number bumped by hand (net/AGENTS.md tells their history)',
+  'befriend-1: a partner in the room asked to be friends, ctl fr? (the asker\'s friend code), fry (a yes, with the other\'s code) and frn (a no, and why) (net/befriend.ts)',
   'bellwarden-2: the Bell-Warden as the Cantor guard alone, its toll and its swing, enemy fx toll and bellSwing (entities/bosses/bellwarden.ts)',
   'belt-skulls-1: the Ossuary Twins belt skulls thrown, the enemy fx `beltSkull` (entities/twinSkulls.ts)',
   'bosses-1: the weak-spot window of a boss, enemy fx bossWeak (entities/bossKit.ts)',

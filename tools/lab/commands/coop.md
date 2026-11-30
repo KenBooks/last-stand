@@ -88,7 +88,35 @@ again. `--canary` clears the host's copy of the guest's sit just before it point
 between heroes in a run (`game/friendlyFire.ts`). Held in the run's countdown, each game deals its partner's stand-in
 100 arcane and the partner's own game must take the room's share (50%) of it through his resistance, and a hit of four
 times his life must take no more than 0.6 of it; neither run may count the stand-in as a foe. `--canary` has the host's
-game take the whole of the guest's hit, which must read as the share missed. On main it fails, having none.
+game take the whole of the guest's hit, which must read as the share missed. On main it fails, having none. Then
+(`page/coopHeroFireAttacks.ts`) each game shoots its partner's head and chest (a ranger's shot at the head must be a
+headshot, at the chest none: from play, "ranger's headshots dont work for friendly fire"), its cursor over him must not
+frame him as a foe (from play, "another player appears as enemy with its enemy health bar"), and each weapon style's
+left button is cast at him from 1.5 m (4 for a channel, its hits read whole): what it dealt on the caster's screen and
+what the partner's game took, blocked by a raised shield counting as met, must both be more than none (from the
+user: "lightning taps have no friendly fire, pls check all default attacks for this"; Stormcall dealt nothing at the
+stand-in's body on main). Each reading waits until a turn brings no change (`readOnceSettled`). The canary takes the
+stand-in's head away, makes him a foe and takes no share, each of which must be caught.
+
+`coop --scenarios raised` runs alone on a pair (`node/coopRaised.mjs`, `page/coopRaised.ts`): a hero down between
+waves holds the next wave until he's raised and chooses (from play: "when player is res'ed between waves... next wave
+automatically starts, it should not"). The guest falls at the choice and the host presses C: the choice must stay on
+every game for 180 frames; raised, the guest is offered Continue, and his C brings the next wave's countdown on every
+game. On main the host's C alone began it. `--canary` counts the downed hero's vote as given.
+
+`coop --scenarios chat-keys` runs alone, in the village with a room open (`node/coopChatKeys.mjs`,
+`page/coopChatKeys.ts`; from play: "sometimes cannot send messages on enter in chat"): Enter goes down between two
+frames with a step clearing the keys between them, as a slow game's does, and the box must open; a line typed and left
+12 s (past `CHAT.idle`) must still be there, and Enter must say it. On main the Enter was lost to the step and the box
+shut for quiet with the line in it. `--canary` presses another key, then types nothing.
+
+`coop --scenarios floor-pick` runs alone, in the village with a room open (`node/coopFloorPick.mjs`,
+`page/coopFloorPick.ts`; from play: "in village cannot pick up items dropped by other players in 1st person or 3rd
+person view (using Alt)"): the host throws an item of the guest's class before him; the guest, cycled by V over the
+shoulder and then through the eyes (the view set on the camera alone is put back top-down by `main.ts` a frame
+later), takes the pointer lock at a spot of the canvas clear of the name, holds Alt, moves the cursor onto the name
+and clicks: the item must leave both floors and come into his stash. Main read the click where the lock was taken.
+`--canary` clicks beside the name.
 
 `coop --class ranger --scenarios wall-touch` runs alone, in the village with no run (`node/coopWallTouch.mjs`,
 `page/coopWallTouch.ts`): a ranger's Hedgeward broken by a partner's touch (`touchedByPartner` in

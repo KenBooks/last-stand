@@ -85,6 +85,7 @@ backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the en
 end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
 
 <!-- sorted -->
+- `altCursor.ts`: what a press under mouse look points at is `pointOf`: the cursor Alt holds, the crosshair without it. A locked mouse's events keep `clientX`/`clientY` where the lock was taken, and the lobby's floor read its names there (from play: "in village cannot pick up items dropped by other players in 1st person or 3rd person view (using Alt)"; `lab coop --scenarios floor-pick`). `game/groundItems.ts` reads it; any other pick under the lock should too.
 - `attributes.ts`, `liveStats.ts`: the Attributes tab shows each stat as it is now, the hero's skills laid over his
   gear's figure (`liveStat`, pure, unit-tested in `tools/lab/test/liveStats.test.mjs`): a full Frenzy's regeneration
   (×2, ×3 under Unchained at its most), the heals coming in (`Player.healsIn`, one a healer, summed a skill), Frenzy's
@@ -101,6 +102,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   tooltip reading what it does now (a ramping heal's line changes every frame). `lab ui --class warrior --states
   attrsLive` holds a full Frenzy and the game's own beam on him and reads the row; its canary leaves the Frenzy a stack
   short.
+- `chat.ts`: Enter opens the box as the key goes down (a `keydown` listener, while the last frame allowed the chat), not at the next frame's read of the keys, which a slow game's steps between frames cleared; and the quiet that shuts the box never shuts it with a line typed in it (from play: "sometimes cannot send messages on enter in chat"; `lab coop --scenarios chat-keys`).
 - `crestBlow.ts`: the crest's first blow's context is made at the boot's start beside the loading screen's
   (`prepareCrest`, `prepareCrestWind` in `logoWind.ts`), while the GPU's process is idle, and none where the level the
   boot starts at fades it (Low and Very low, as the loading screen's exit does). Made as the crest was found, half way
@@ -137,6 +139,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   lobby's compiles on the same slowed boot. Any read of WebGL's that waits on the GPU's process (`getParameter`, a
   context made, a link's status) waits behind every compile queued before it: ask it at the boot's start.
 - `screens/`: a screen a folder of its own (`<id>/`: its module, its markup, its styles), found by the folder (`screens.ts`): its module registers itself at its end (`screen({ init, frame? })`, `screenKit.ts`, which imports nothing, so no screen's import comes round to itself), `initScreens` calls each init where the trade's was, `frameScreens` each frame's; its `.html` files go in at `index.html`'s `<!-- screens -->` and its `_<id>.scss` at `styles/index.scss`'s `// screens`, in the folders' order (`vite.config.ts`; a screen's sheet `@use`s `theme` and the mixins as any other, the styles' folder on Sass's load path). Moved there: the merchant's, the talk's and the trade's.
+- `screens/inspect/`: E by a partner in the village (within 2.2 m, nearer than any object: `objectNearAt`) opens what he wears, slot by slot, each with its tooltip, compared to one's own where one can wear it (from play: "need a way to inspect other player's gear in coop, maybe (E) Inspect on another player. And should be possible to trade from there too"), with Trade (the trade window, `ui/coop.ts`) and Add friend (`net/befriend.ts`: "add friend and trade should both be possible from (E)Inspect option"). It closes as he walks off or the partner leaves. Touch: the Use button says "Inspect <name>" (`offerUseWhen`), its buttons at least 44 px. The ask a partner's Add friend brings is its own box under the HUD's top (`#befriend-ask`). `lab ui --states inspect,inspectTouch` fits it on every screen, `lab friends` plays it through.
 - `statusRow.ts`, `statusList.ts`: the hero's status effects over the health bar in a fight alone (`#buffs`; from
   play: "should display current status effects on hero.. and their count, for example how many vines (why they
   cannot move) etc ... in fights only ofc... above health bar"), under the bars on touch at the touch controls'

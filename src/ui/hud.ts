@@ -428,7 +428,9 @@ function updateTarget() {
   if (!e) {
     let best = 2.2;
     for (const x of G.enemies) {
-      if (!x.alive || x.spawning) continue;
+      // (a partner's stand-in is no foe: framed, he showed as one with a foe's bar, from play: "in coop sometimes
+      // another player appears as enemy with its enemy health bar")
+      if (!x.alive || x.spawning || x.ally) continue;
       const d = Math.hypot(x.pos.x - input.ground.x, x.pos.z - input.ground.z) - x.radius;
       if (d < best) { best = d; e = x; }
     }

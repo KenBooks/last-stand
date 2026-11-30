@@ -33,6 +33,23 @@ export default {
       help: 'picture each skill\'s body that lay deepest under the floor close up, framed on that part, at that '
         + 'frame (its pass cast again as it was): a change to how bodies lie, before and after with --ab',
     },
+    combo: {
+      kind: 'list',
+      usage: 'a,b,c',
+      help: 'skills cast one after another at the same foes in place of each alone, the foes holding 30, 60 and 90% of '
+        + 'what the whole combo deals each, so they fall early, midway and late in it (--foe brute --combo 3,1,2)',
+    },
+    awake: {
+      kind: 'switch',
+      help: 'with --combo: the foes up and fighting as it lands (walking in, slamming, throwing), the hero struck by '
+        + 'nothing and the aim on their middle',
+    },
+    foe: {
+      kind: 'text',
+      usage: 'kind',
+      help: 'the foe stood for the skills, by its kind (brute: the crypt\'s Cinder Brute); the biome\'s commonest by '
+        + 'default',
+    },
     trace: {
       kind: 'switch',
       help: 'list each frame of each body each skill throws hard: each point\'s height over the floor less its size, '
@@ -50,6 +67,9 @@ export default {
       canary: Boolean(options.canary),
       trace: Boolean(options.trace),
       close: Boolean(options.close),
+      foe: options.foe,
+      combo: options.combo,
+      awake: Boolean(options.awake),
     };
     return side.command('death', command);
   },

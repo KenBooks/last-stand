@@ -23,6 +23,19 @@ let activating = false;
 /** Alt held while the pointer is locked for mouse look: the mouse moves the drawn cursor. */
 export const altCursorOn = (): boolean => !input.touchMode && pointerLocked() && (isDown('altleft') || isDown('altright'));
 
+/**
+ * Where a mouse event points on the page as the player sees it: the drawn cursor's place while Alt holds it, the
+ * crosshair's (the screen's middle) under mouse look without it, the mouse's own otherwise. Locked, the browser keeps
+ * an event's `clientX` and `clientY` where the mouse last was before the lock, so a press read by them picked what lay
+ * there, not under the cursor or the crosshair (from play: "in village cannot pick up items dropped by other players
+ * in 1st person or 3rd person view (using Alt)").
+ */
+export function pointOf(e: MouseEvent): { clientX: number; clientY: number } {
+  if (!pointerLocked()) return { clientX: e.clientX, clientY: e.clientY };
+  if (altCursorOn()) return { clientX: at.x, clientY: at.y };
+  return { clientX: innerWidth / 2, clientY: innerHeight / 2 };
+}
+
 /** What the cursor is over: an element of the page, or null over the world (the canvas, where nothing else is). */
 function under(): Element | null {
   const found = document.elementFromPoint(at.x, at.y);

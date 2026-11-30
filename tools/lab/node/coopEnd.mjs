@@ -36,6 +36,9 @@ const TWIST_RAD = 0.9;
 /** the frames the free camera is flown forward, and the least it must have gone (m: it flies 11 m a second) */
 const FLY_FRAMES = 60;
 const LEAST_FLIGHT = 3;
+/** the frames Space, then Ctrl, is held in free flight, and the least the camera must rise and sink (m: 6 m/s) */
+const LIFT_FRAMES = 60;
+const LEAST_LIFT = 2;
 /** the frames an out hero holds his bow's draw, then an aimed skill's key */
 const DRAW_FRAMES = 90;
 const AIM_FRAMES = 30;
@@ -203,7 +206,7 @@ export async function watchedRun(pair, call, lines, { tags, picture = null, cana
   const watching = await waitFor(pair, (states) => !states[1].summary, STEP_FRAMES);
   if (!watching.met) return ['the guest\'s summary never closed for it to watch the rest'];
   const order = watching.states[1].partnerSlots;
-  const problems = [...joinProblems, ...await watchControls(pair, call, lines, order)];
+  const problems = [...joinProblems, ...await watchControls(pair, call, lines, order, canary)];
   problems.push(...await barFits(guest, call, lines, { canary, pictures: picture !== null }));
   if (picture) await pictureWatching(pair, call, lines, picture);
   problems.push(...await theRestLeave(pair, call, tags));
@@ -297,7 +300,7 @@ function following(seen, want, step) {
 const turned = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
 
 /** Each control of the watching played on the guest's game, by the mouse and keys and by a finger on its bar. */
-async function watchControls(pair, call, lines, order) {
+async function watchControls(pair, call, lines, order, canary) {
   const guest = pair.pages[1];
   const problems = [];
   const start = await settled(pair, call);
@@ -323,13 +326,38 @@ async function watchControls(pair, call, lines, order) {
     slot = seen.watched;
   }
   lines.push(`watching ${order.length} partner(s) by slot (${order.join(', ')}): clicked and tapped each way`);
-  problems.push(...await flyFree(pair, call, lines, slot));
+  problems.push(...await flyFree(pair, call, lines, slot, canary));
   problems.push(...await turnings(pair, call, lines));
   return problems;
 }
 
-/** F, the free camera flown forward, F back to following; the bar's button likewise by a finger. */
-async function flyFree(pair, call, lines, slot) {
+/**
+ * Space held in free flight, then Ctrl: the camera must rise and sink again as a hero's keys would (from play:
+ * "spectator camera should be like normal movement, Ctrl down, space up... WSAD"). Its line, and its problems.
+ * `canary` holds no key for the rise, which must be caught.
+ */
+async function liftAndSink(pair, call, canary) {
+  const guest = pair.pages[1];
+  const start = await call(guest, 'coopWatching');
+  await holdFor(pair, call, guest, { keys: canary ? [] : ['space'] }, LIFT_FRAMES);
+  const raised = await call(guest, 'coopWatching');
+  await holdFor(pair, call, guest, { keys: ['controlleft'] }, LIFT_FRAMES);
+  const sunk = await call(guest, 'coopWatching');
+  const rose = raised.cameraY - start.cameraY;
+  const fell = raised.cameraY - sunk.cameraY;
+  const line = `Space rose the free camera ${rose.toFixed(2)} m in ${LIFT_FRAMES} frames, `
+    + `Ctrl sank it ${fell.toFixed(2)} m`;
+  const problems = [];
+  if (rose < LEAST_LIFT) problems.push(`Space: the free camera rose ${rose.toFixed(2)} m in ${LIFT_FRAMES} frames`);
+  if (!canary && fell < LEAST_LIFT) problems.push(`Ctrl: the free camera sank ${fell.toFixed(2)} m`);
+  if (!canary) return { line, problems };
+  const caught = problems.length > 0;
+  const said = `${line}; canary: no key held for the rise ${caught ? 'caught' : 'went unseen'}`;
+  return { line: said, problems: caught ? [] : ['canary: the free camera rose with no key held'] };
+}
+
+/** F, the free camera flown forward, lifted and sunk, F back to following; the bar's button likewise by a finger. */
+async function flyFree(pair, call, lines, slot, canary) {
   const guest = pair.pages[1];
   const problems = [];
   await holdFor(pair, call, guest, { keys: ['f'] }, 1);
@@ -340,6 +368,9 @@ async function flyFree(pair, call, lines, slot) {
   lines.push(`F: flying free ${before.free}, W flew the camera ${flown.toFixed(2)} m in ${FLY_FRAMES} frames`);
   if (!before.free) problems.push('F: the guest\'s camera never flew free');
   if (flown < LEAST_FLIGHT) problems.push(`F: W flew the free camera ${flown.toFixed(2)} m in ${FLY_FRAMES} frames`);
+  const lifted = await liftAndSink(pair, call, canary);
+  lines.push(lifted.line);
+  problems.push(...lifted.problems);
   await holdFor(pair, call, guest, { keys: ['f'] }, 1);
   const back = await settled(pair, call);
   if (back.free) problems.push('F again: the guest\'s camera still flew free');

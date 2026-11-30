@@ -14,6 +14,8 @@ const ROUNDING = 0.05;
 /** frames for the stand-ins to stand, and the most a hit's word may take to reach its hero */
 const STAND_FRAMES = 30;
 const TOLD_MOST = 120;
+/** the frames with no more hits after which a channel's are all in (past the link's slowest delay, 0.4 s) */
+const SETTLED_FRAMES = 40;
 
 /** The struck page's reading once it has changed from `before`, or as it stands after `TOLD_MOST` frames. */
 async function readOnceChanged(pair, read, before) {
@@ -22,6 +24,23 @@ async function readOnceChanged(pair, read, before) {
     await pair.turn(pair.turnFrames);
     after = await read();
     if (after.taken !== before.taken) return after;
+  }
+  return after;
+}
+
+/** The struck page's reading once its hits have stopped coming: a channel's come over many frames, its last a link's
+ *  delay after it ends, so it's read until a turn brings none (or `TOLD_MOST` frames have gone with none at all). */
+async function readOnceSettled(pair, read, before) {
+  const reached = (reading) => reading.taken + reading.blocked;
+  let after = before;
+  let quiet = 0;
+  for (let frames = 0; frames < TOLD_MOST * 3; frames += pair.turnFrames) {
+    await pair.turn(pair.turnFrames);
+    const next = await read();
+    quiet = reached(next) === reached(after) ? quiet + pair.turnFrames : 0;
+    after = next;
+    const came = reached(after) !== reached(before);
+    if (came ? quiet >= SETTLED_FRAMES : frames >= TOLD_MOST) return after;
   }
   return after;
 }
@@ -35,6 +54,106 @@ async function dealAndRead(pair, callPage, sender, target, amount) {
   return { before, deal, took: after.taken - before.taken, after };
 }
 
+/** Each game's shots at its partner's drawn head and chest: the head's must be a headshot, the chest's not (from
+ *  play: "ranger's headshots dont work for friendly fire, they should work"). `canary` takes the host's stand-in's
+ *  head away, which must be caught. */
+async function headshots(pair, callPage, lines, roles, canary) {
+  const problems = [];
+  for (const [index, page] of pair.pages.entries()) {
+    const planted = canary && index === 0;
+    const shots = await callPage(page, 'coopHeroFireHead', { canary: planted });
+    const of = `${roles[index]}'s shots at ${roles[1 - index]}`;
+    if (!shots) {
+      problems.push(`hero-fire: ${roles[index]}'s game had no stand-in for its partner to shoot`);
+      continue;
+    }
+    const said = (shot) => (!shot.met ? 'missed' : shot.head ? 'a headshot' : 'no headshot');
+    const line = `${of}: at his head ${said(shots.head)}, at his chest ${said(shots.chest)}`;
+    const wrong = [];
+    if (!shots.head.head) wrong.push(`hero-fire: ${of}: at his head ${said(shots.head)}`);
+    if (shots.chest.head || !shots.chest.met) wrong.push(`hero-fire: ${of}: at his chest ${said(shots.chest)}`);
+    if (!planted) {
+      lines.push(line);
+      problems.push(...wrong);
+      continue;
+    }
+    const caught = wrong.length > 0;
+    lines.push(`${line}; canary: his stand-in's head taken away ${caught ? 'caught' : 'went unseen'}`);
+    if (!caught) problems.push(`hero-fire: the canary's headless stand-in went unseen`);
+  }
+  return problems;
+}
+
+/** Each game's HUD with its cursor on its partner: no foe's frame over him (from play: "in coop sometimes another
+ *  player appears as enemy with its enemy health bar"). `canary` lets the host's stand-in pass for a foe. */
+async function framedAsFoe(pair, callPage, lines, roles, canary) {
+  const problems = [];
+  for (const [index, page] of pair.pages.entries()) {
+    const planted = canary && index === 0;
+    const framed = await callPage(page, 'coopHeroFireFramed', { canary: planted });
+    if (!framed) continue;
+    const seen = framed.shown ? `framed as a foe ("${framed.name}")` : 'no foe framed';
+    const line = `${roles[index]}'s cursor on ${roles[1 - index]}: ${seen}`;
+    if (planted) {
+      lines.push(`${line}; canary: his stand-in a foe ${framed.shown ? 'caught' : 'went unseen'}`);
+      if (!framed.shown) problems.push(`hero-fire: the canary's stand-in passing for a foe went unseen`);
+      continue;
+    }
+    lines.push(line);
+    if (framed.shown) problems.push(`hero-fire: ${line}`);
+  }
+  return problems;
+}
+
+/** the frames both games are stepped before an attack, for each to show the other where he now stands (the last
+ *  attack moved its caster behind his partner) */
+const SETTLE_FRAMES = 90;
+
+/** One attack of `style` from `sender` at `target`, and what the target's own game took of it. */
+async function attackAndRead(pair, callPage, sender, target, style) {
+  await callPage(target, 'coopHeroFireWhole');
+  await pair.run(SETTLE_FRAMES);
+  const read = () => callPage(target, 'coopHeroFireTaken');
+  const before = await read();
+  const attack = await callPage(sender, 'coopHeroFireAttack', { style });
+  const after = await readOnceSettled(pair, read, before);
+  return { attack, took: after.taken - before.taken, blocked: after.blocked - before.blocked };
+}
+
+/**
+ * Every way of holding weapons the class has, its left button cast by each game at its partner from behind: his own
+ * game must take a share of it (from play: "lightning taps have no friendly fire, pls check all default attacks for
+ * this - should be in lab"). `canary` gives the host's game no share of the guest's first attack, as with none.
+ */
+async function defaultAttacks(pair, callPage, lines, roles, canary) {
+  const problems = [];
+  await callPage(pair.host, 'coopHeroFireShare', { share: ROOM_SHARE });
+  const styles = await callPage(pair.host, 'coopHeroFireStyles');
+  let planted = canary;
+  for (const style of styles) {
+    for (const [index, sender] of pair.pages.entries()) {
+      const target = pair.pages[1 - index];
+      const plant = planted && index === 1;
+      if (plant) await callPage(pair.host, 'coopHeroFireShare', { share: 0 });
+      const { attack, took, blocked } = await attackAndRead(pair, callPage, sender, target, style);
+      if (plant) await callPage(pair.host, 'coopHeroFireShare', { share: ROOM_SHARE });
+      const what = `${style || 'as he is'} (${attack.cast.join(', ') || 'nothing cast'})`;
+      const line = `${roles[index]}'s left button ${what} at ${roles[1 - index]}: ${attack.dealt.toFixed(2)} dealt `
+        + `on its screen, ${took.toFixed(2)} taken${blocked > 0 ? `, ${blocked.toFixed(2)} blocked` : ''}`;
+      const missed = !attack.struck || took + blocked <= 0;
+      if (plant) {
+        planted = false;
+        lines.push(`${line}; canary: no share taken ${missed ? 'caught' : 'went unseen'}`);
+        if (!missed) problems.push(`hero-fire: the canary's attack with no share went unseen`);
+        continue;
+      }
+      lines.push(line);
+      if (missed) problems.push(`hero-fire: ${line}`);
+    }
+  }
+  return problems;
+}
+
 /**
  * Plays it on `pair` (its run started). Returns the problems found, its lines added to `lines`.
  */
@@ -45,6 +164,8 @@ export async function heroesStrikeEachOther(pair, callPage, lines, { canary = fa
   if (held.share === null) return ['hero-fire: this tree has no friendly fire between heroes (game/friendlyFire.ts)'];
   if (!held.held) problems.push('hero-fire: the run was past its countdown, foes about');
   await pair.run(STAND_FRAMES);
+  problems.push(...await headshots(pair, callPage, lines, roles, canary));
+  problems.push(...await framedAsFoe(pair, callPage, lines, roles, canary));
   if (canary) await callPage(pair.host, 'coopHeroFireShare', { share: 1 });
   for (const [index, sender] of pair.pages.entries()) {
     const target = pair.pages[1 - index];
@@ -74,5 +195,6 @@ export async function heroesStrikeEachOther(pair, callPage, lines, { canary = fa
       problems.push(`hero-fire: ${direction}'s huge hit took past ${HIT_MOST} of his life`);
     }
   }
+  problems.push(...await defaultAttacks(pair, callPage, lines, roles, canary));
   return problems;
 }

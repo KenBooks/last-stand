@@ -994,7 +994,7 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   there put its point in the ground before its middle met the wall; 48 arrows, about 110 s). Slammed: a slam of 80 (`fx('slam')`) on its middle must wear it. Trampled: a Brute (the forest's Bark
   Hulk) risen 5 m beyond it, its throws held out, must break it walking at him within 600 frames. Stays: still standing
   30 s after it rose (it has no time of its own); struck down to none it goes at once, its circles with it; four
-  raised round him, a way each, must all stand (no limit); then the wave cleared (`waveCleared`), none may stand and their looks go within 90 frames. Reach: aimed
+  raised round him, a way each, must all stand (no limit); then the wave cleared (`waveCleared`), every one must still stand through the choice after it, and the party gone on (`waveContinued`), none may stand and their looks go within 90 frames. Reach: aimed
   6 m past its range it must rise within it (3 m); aimed onto a training dummy it must rise before it, clear of its body;
   with a 3 m prop planted 1.2 m before him (nowhere clear) it must not rise, its outline red, no energy spent. Arrow:
   the wall aimed 3 m out and a training dummy 5 m past it, Nockshot drawn 70 frames at the dummy's chest and let go:

@@ -60,9 +60,10 @@ const ranger: ClassDef = {
     },
     {
       key: '3', impl: 'hedgeward', name: 'Hedgeward',
-      desc: 'Hold to choose where, release to drive a low wall of sharpened stakes and bramble into the ground across your aim, close by and clear of foes and props, facing away from you. It is a breakable prop like any other: foes go round it, striking it only when no way round is left, big foes walk straight through it, and arrows, blows and spells break it. It stands until broken or the wave is cleared.', tags: ['physical'],
-      // (waist high and standing until the wave is cleared, from play: "make it shorter, so projectiles go through",
-      // "make disappear after each wave"; an ordinary breakable prop, from the owner: "its just another prop, lets not
+      desc: 'Hold to choose where, release to drive a low wall of sharpened stakes and bramble into the ground across your aim, close by and clear of foes and props, facing away from you. It is a breakable prop like any other: foes go round it, striking it only when no way round is left, big foes walk straight through it, and arrows, blows and spells break it. It stands until broken or the party goes on to the next wave.', tags: ['physical'],
+      // (waist high and standing until the next wave, from play: "make it shorter, so projectiles go through",
+      // "make disappear after each wave", "ranger's vine supposed to be removed when starting a wave (continue) not
+      // when ending it"; an ordinary breakable prop, from the owner: "its just another prop, lets not
       // introduce new game mechanics per object"; no cap on how many stand: "dont see why we need a limit")
       // (its reach close before him, from the owner: "Reduce cast range to near player"; it was 6 m)
       cost: 35, cooldown: 14, castTime: 0.45, range: 3, aimed: true,

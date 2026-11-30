@@ -439,8 +439,10 @@ export function updateRun(dt: number): void {
     r.remaining = alive + r.pending + r.queue.reduce((n, g) => n + g.length, 0) + (r.boss?.length ?? 0);
     if (r.remaining === 0) waveCleared();
   } else if (r.phase === 'cleared') {
-    // on to the next wave once everyone still standing chose to (a partner leaving counts too)
-    const staying = G.players.filter((q) => q.active);
+    // on to the next wave once everyone still in the run chose to (a partner leaving counts too); a partner down
+    // between waves holds it until he's raised and chooses, or bleeds out (counted only standing, he was passed
+    // over, from play: "when player is res'ed between waves... next wave automatically starts, it should not")
+    const staying = G.players.filter((q) => q.inRun);
     if (staying.length && staying.every((q) => r.votes.has(q.slot))) nextWave();
   }
 }
@@ -459,6 +461,8 @@ function updateDowned(dt: number): void {
       creditRaise(p);
       floatText(p.pos.x, 2.6, p.pos.z, 'Revived', 'info', '#ffe6a0');
       runHooks.raised(p);
+      // (raised between waves: his choice is his to make now)
+      if (p.local) refreshDecision();
     }
   }
 }
@@ -543,6 +547,7 @@ export function startNextWave(): void {
   r.votes.clear();
   G.arena.setCalm(0);
   ui.hideDecision();
+  emit('waveContinued', r.wave);
   // (a game whose player didn't vote, out of the run and watching, readies the boss now: game/bossReady.ts)
   void readyNextBoss(r.wave);
   const boss = bossOfWave(G.arena.biome, r.wave);

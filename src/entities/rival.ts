@@ -43,23 +43,42 @@ const rivalDef = (): EnemyDef => ({
 
 /** how wide the body a shot or the aim meets is (m): a hero's trunk, narrower than the circle he's kept off others by */
 const TRUNK = 0.3;
+/** his head as a shot meets it (m): a ball this wide whose middle stands this far over his head's joint (the rig's
+ *  skull rises from it), the trunk's column stopping short of it, so an arrow there is a headshot as on a foe (from
+ *  play: "ranger's headshots dont work for friendly fire, they should work": the column alone had no head) */
+const HEAD_R = 0.16;
+const HEAD_UP = 0.13;
 /** a charge shoves him once in this long (s): it meets him every frame it runs through him */
 const SHOVE_GAP = 1;
 
 /** the body's one material: never drawn (its mesh is on the layer no camera draws, as a crowd's bodies are) */
 const hullMaterial = new THREE.MeshBasicMaterial();
 const hulls = new Map<number, THREE.BufferGeometry>();
+/** the head's ball, shared by every rival */
+let headBall: THREE.BufferGeometry | null = null;
 
-/** The body a shot, an arrow or the aim meets: a column of the hero's height, kept by its height for every rival. */
+/** The trunk a shot, an arrow or the aim meets: a column up to under his head, kept by its height for every rival. */
 function hullOf(height: number): THREE.BufferGeometry {
   const key = Math.round(height * 100);
   let g = hulls.get(key);
   if (!g) {
-    g = new THREE.CylinderGeometry(TRUNK, TRUNK, height, 10).translate(0, height / 2, 0);
+    const trunk = height - HEAD_R * 2;
+    g = new THREE.CylinderGeometry(TRUNK, TRUNK, trunk, 10).translate(0, trunk / 2, 0);
     g.userData.shared = true;
     hulls.set(key, g);
   }
   return g;
+}
+
+/** The ball his head is to a shot (`Model.head`: what `onHead` in `combat/strikes.ts` reads). */
+function headOf(): THREE.Mesh {
+  if (!headBall) {
+    headBall = new THREE.SphereGeometry(HEAD_R, 10, 8);
+    headBall.userData.shared = true;
+  }
+  const head = new THREE.Mesh(headBall, hullMaterial);
+  head.layers.set(CROWD_LAYER);
+  return head;
 }
 
 function standIn(player: Player): { def: EnemyDef; model: Model; reach: { top: number; out: number; crown: number } } {
@@ -68,7 +87,10 @@ function standIn(player: Player): { def: EnemyDef; model: Model; reach: { top: n
   const hull = new THREE.Mesh(hullOf(height), hullMaterial);
   hull.layers.set(CROWD_LAYER);
   root.add(hull);
-  const model: Model = { root, kit: createKit(), animate: () => undefined, height, dispose: () => undefined };
+  const head = headOf();
+  head.position.y = height - HEAD_R;
+  root.add(head);
+  const model: Model = { root, kit: createKit(), animate: () => undefined, height, head, dispose: () => undefined };
   return { def: rivalDef(), model, reach: { top: height, out: TRUNK, crown: height } };
 }
 
@@ -97,6 +119,23 @@ export class Rival extends Enemy {
     this.alive = p.active;
     this.invulnerable = !this.hooks.open();
     this.life = Math.max(0, Math.min(this.maxLife, p.life));
+    this.followHead();
+  }
+
+  /** His head's ball where his hero's head is drawn (a crouch, a lean), else at the top of his height. */
+  private followHead(): void {
+    const ball = this.model.head;
+    const joint = this.player.model.joints?.head;
+    if (!ball) return;
+    if (!joint) {
+      ball.position.set(0, this.model.height - HEAD_R, 0);
+      return;
+    }
+    this.obj.updateMatrixWorld();
+    this.obj.worldToLocal(joint.getWorldPosition(ball.position));
+    ball.position.y += HEAD_UP;
+    // (a shot this frame meets it where it's put, not where the last frame's matrices left it)
+    ball.updateMatrixWorld();
   }
 
   /** Where his hero is shown, standing while he does; false once he no longer stands in for him. */

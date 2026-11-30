@@ -1,0 +1,117 @@
+// `lab ui`'s inspect states (`inspect` and `inspectTouch`): a partner inspected in the village (ui/screens/inspect),
+// over this game's own hero as the partner (the lab's page is alone: what he wears is what a partner's look would
+// carry). The window must stand within the window whatever its size, each slot's row and every button inside its box
+// and the element at its middle, on touch each button a finger's height, and a partner's ask to be friends within the
+// window too, never over the inspect window (it waits while that's up: zoomed with the UI, its place lay over the
+// window's head at 1920x1080). The canary makes the box twice the window's height and shows the ask over it, each of
+// which must be caught.
+import { G } from '../../../src/state';
+import { closeInspect, openInspect } from '../../../src/ui/screens/inspect/inspect';
+import type { Lab } from './lab';
+import type { Found } from './uiKit';
+
+export const INSPECT_CANARY = {
+  name: 'the inspect window leaves the window', what: 'the box twice the window\'s height',
+};
+export const ASK_CANARY = { name: 'the ask to be friends lies over the inspect window', what: 'the ask shown over it' };
+/** where a tap lands to put the page in touch mode, as shares of the window, and the frames after it */
+const TAP_AT = { x: 0.5, y: 0.4 };
+const TOUCH_FRAMES = 2;
+/** the least height of a button on touch (css px): a finger's */
+const FINGER_PX = 32;
+
+/** The window up over this game's own hero, the ask to be friends shown with it; on `touch`, in touch mode. */
+export async function openInspectState(lab: Lab, touch: boolean): Promise<void> {
+  if (touch && !document.body.classList.contains('touch')) {
+    await lab.tap({ x: innerWidth * TAP_AT.x, y: innerHeight * TAP_AT.y });
+    await lab.step(TOUCH_FRAMES);
+  }
+  openInspect(G.player);
+  document.querySelector('#befriend-ask-text')!.innerHTML = '<b>LongPartnerTag16</b> asks to be friends';
+  document.querySelector('#befriend-ask')!.classList.remove('hidden');
+  await lab.step(1);
+}
+
+/** Both put away. */
+export function closeInspectState(): void {
+  closeInspect();
+  document.querySelector('#befriend-ask')!.classList.add('hidden');
+}
+
+/** Whether `r` lies wholly within `round` (the window, by default), a pixel's slack. */
+function within(r: DOMRect, round: DOMRect | null = null): boolean {
+  const into = round ?? new DOMRect(0, 0, innerWidth, innerHeight);
+  return r.width > 0 && r.left >= into.left - 1 && r.top >= into.top - 1 && r.right <= into.right + 1
+    && r.bottom <= into.bottom + 1;
+}
+
+/** Whether boxes `a` and `b` share any of the screen. */
+const overlap = (a: DOMRect, b: DOMRect): boolean => a.width > 0 && b.width > 0
+  && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Each of `buttons` within the window, the element at its middle, and on `touch` a finger's height: the problems,
+ *  and the lowest's height (css px). */
+function buttonsFit(state: string, touch: boolean, buttons: HTMLElement[]): { problems: string[]; lowest: number } {
+  const problems: string[] = [];
+  let lowest = Infinity;
+  for (const button of buttons) {
+    const r = button.getBoundingClientRect();
+    lowest = Math.min(lowest, r.height);
+    const name = button.textContent ?? '';
+    if (!within(r)) problems.push(`${state}: the button "${name}" leaves the window`);
+    else if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== button) {
+      problems.push(`${state}: the button "${name}" isn't the element at its middle`);
+    }
+    if (touch && r.height < FINGER_PX) problems.push(`${state}: "${name}" is ${r.height.toFixed(0)} css px tall`);
+  }
+  return { problems, lowest };
+}
+
+/** The ask to be friends with the inspect window put away for a moment: within the window, its buttons fitting. */
+function askAlone(state: string, touch: boolean): string[] {
+  const window = document.querySelector('#inspect')!;
+  window.classList.add('hidden');
+  const ask = document.querySelector('#befriend-ask')!.getBoundingClientRect();
+  const problems = within(ask) ? [] : [`${state}: the ask to be friends leaves the window`];
+  const buttons = [...document.querySelectorAll<HTMLElement>('#befriend-ask .btn')];
+  problems.push(...buttonsFit(state, touch, buttons).problems);
+  window.classList.remove('hidden');
+  return problems;
+}
+
+/** What's laid out where: the box within the window, its rows and buttons in it, each at its own middle; the ask to
+ *  be friends never over the window (it waits while the window is up), and fitting the window on its own. */
+function laidOut(state: string, touch: boolean): Found {
+  const problems: string[] = [];
+  const box = document.querySelector('#inspect .modal-box')!.getBoundingClientRect();
+  const size = `${box.width.toFixed(0)}x${box.height.toFixed(0)}`;
+  if (!within(box)) problems.push(`${state}: ${INSPECT_CANARY.name} (${size})`);
+  const rows = [...document.querySelectorAll<HTMLElement>('#inspect .in-slot')];
+  for (const row of rows) {
+    if (!within(row.getBoundingClientRect(), box)) problems.push(`${state}: a slot's row leaves the window's box`);
+  }
+  const fit = buttonsFit(state, touch, [...document.querySelectorAll<HTMLElement>('#inspect .in-buttons .btn')]);
+  problems.push(...fit.problems);
+  const ask = document.querySelector('#befriend-ask')!.getBoundingClientRect();
+  if (overlap(ask, box)) problems.push(`${state}: ${ASK_CANARY.name}`);
+  problems.push(...askAlone(state, touch));
+  const lines = [`  the box ${box.width.toFixed(0)}x${box.height.toFixed(0)} css px at ${box.left.toFixed(0)},`
+    + `${box.top.toFixed(0)}, ${rows.length} slots, the lowest button ${fit.lowest.toFixed(0)} css px`];
+  return { lines, problems };
+}
+
+/** The state's check, and with `canary` the box made twice the window's height and the ask shown over it, each
+ *  checked again. */
+export function inspectShown(state: string, canary: boolean): Found {
+  const touch = state === 'inspectTouch';
+  const found = laidOut(state, touch);
+  if (!canary) return found;
+  const box = document.querySelector<HTMLElement>('#inspect .modal-box')!;
+  const ask = document.querySelector<HTMLElement>('#befriend-ask')!;
+  Object.assign(box.style, { height: `${innerHeight * 2}px`, maxHeight: 'none' });
+  Object.assign(ask.style, { display: 'flex', top: '50%' });
+  const planted = laidOut(state, false);
+  Object.assign(box.style, { height: '', maxHeight: '' });
+  Object.assign(ask.style, { display: '', top: '' });
+  return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
+}

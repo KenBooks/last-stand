@@ -76,14 +76,16 @@ const skill: InstantSkill = {
   cast(player, rawDef, target, power) {
     const def = rawDef as Def;
     const origin = player.castPoint;
-    // where it strikes: the aim, no further than its range; the foe standing there is its middle
+    // where it strikes: the aim, no further than its range; the foe standing there is its middle, or a partner (his
+    // stand-in stands only where friendly fire is on: snapped to foes alone, a tap aimed at him landed past him, from
+    // play: "lightning taps have no friendly fire")
     _to.set(target.x - player.pos.x, 0, target.z - player.pos.z);
     const far = _to.length();
     if (far > def.range) _to.multiplyScalar(def.range / far);
     _at.set(player.pos.x + _to.x, 0, player.pos.z + _to.z);
     let middle: Enemy | null = null, nearest = SNAP;
     for (const e of G.enemies) {
-      if (!e.alive || e.invulnerable || e.ally) continue;
+      if (!e.alive || e.invulnerable) continue;
       const d = Math.hypot(e.pos.x - _at.x, e.pos.z - _at.z) - e.radius;
       if (d < nearest) { nearest = d; middle = e; }
     }

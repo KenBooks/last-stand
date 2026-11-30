@@ -22,6 +22,9 @@ import { drinkTogether, tavernRecovery } from './coopTavern.mjs';
 import { fightDuel } from './coopDuel.mjs';
 import { fightPartyDuel } from './coopDuelParty.mjs';
 import { everyoneBanks } from './coopBanks.mjs';
+import { chatKeys } from './coopChatKeys.mjs';
+import { floorPick } from './coopFloorPick.mjs';
+import { raisedBetweenWaves } from './coopRaised.mjs';
 import { everyoneRestored } from './coopRestore.mjs';
 import { runsEnds } from './coopEnds.mjs';
 import { tradeTogether } from './coopTrade.mjs';
@@ -258,6 +261,18 @@ export class Pair {
     this.ways.push(this.pages.map((_, to) => (to === this.pages.length - 1 ? null : this.way())));
     this.inboxes.push([]);
     this.behind.push(hostTime - pageTime);
+  }
+
+  /**
+   * Each page's time on the link measured against the host's again, after a page stepped frames of its own (a
+   * scenario's play on one page, `floor-pick`'s views): its clock ran on alone, and what it sent then was due on the
+   * host's as many frames late, past what the scenario gave it (the guest's second pick never reached the host).
+   */
+  async resync() {
+    const times = await Promise.all(this.pages.map((page) => (page.labPeer ? null : callPage(page, 'coopLinkTime'))));
+    times.forEach((time, index) => {
+      if (index > 0 && time !== null) this.behind[index] = times[0] - time;
+    });
   }
 
   get host() {
@@ -798,6 +813,12 @@ export async function runCoop(side, options) {
     throw labError('coop: ends runs alone, on a pair (no --party)');
   }
   if (scenarios?.includes('trade') && scenarios.length !== 1) throw labError('coop: trade runs alone, in the lobby');
+  if (scenarios?.includes('floor-pick') && (scenarios.length !== 1 || party !== 2)) {
+    throw labError('coop: floor-pick runs alone, on a pair, in the lobby');
+  }
+  if (scenarios?.includes('chat-keys') && (scenarios.length !== 1 || party !== 2)) {
+    throw labError('coop: chat-keys runs alone, on a pair, in the lobby');
+  }
   if (scenarios?.includes('looks') && scenarios.length !== 1) {
     throw labError('coop: looks runs alone, without combat');
   }
@@ -805,6 +826,8 @@ export async function runCoop(side, options) {
   if (banks && scenarios.length !== 1) throw labError('coop: banks runs alone');
   const restore = scenarios?.includes('restore');
   if (restore && scenarios.length !== 1) throw labError('coop: restore runs alone');
+  const raised = scenarios?.includes('raised');
+  if (raised && (scenarios.length !== 1 || party !== 2)) throw labError('coop: raised runs alone, on a pair');
   if (canary && party !== 2 && !banks && !restore) throw labError('coop: --canary is a pair\'s alone (no --party)');
   if (party < 2 || party > PARTY_MOST) throw labError(`coop: --party is 2 to ${PARTY_MOST}`);
   const partners = [];
@@ -824,6 +847,18 @@ export async function runCoop(side, options) {
       if (party > 2) throw labError('coop: trade is for a pair (no --party)');
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
       problems.push(...await tradeTogether(pair, callPage, lines, { canary, pictures }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (scenarios?.length === 1 && scenarios[0] === 'floor-pick') {
+      // (a partner's gear picked off the village's floor with Alt in the close views: node/coopFloorPick.mjs)
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      problems.push(...await floorPick(pair, callPage, lines, { canary }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (scenarios?.length === 1 && scenarios[0] === 'chat-keys') {
+      // (the chat's Enter as a keyboard sends it, in the lobby: node/coopChatKeys.mjs)
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      problems.push(...await chatKeys(pair, callPage, lines, { canary }));
       return { text: lines.join('\n'), problems };
     }
     if (scenarios?.includes('server')) {
@@ -925,6 +960,11 @@ export async function runCoop(side, options) {
       // (the choice after a wave, every player banking: node/coopBanks.mjs)
       const banking = { tags: PARTY_TAGS.slice(0, party), canary, pictures };
       problems.push(...await everyoneBanks(pair, callPage, lines, banking));
+      return { text: lines.join('\n'), problems };
+    }
+    if (raised) {
+      // (a hero down between waves holds the next wave: node/coopRaised.mjs)
+      problems.push(...await raisedBetweenWaves(pair, callPage, lines, { canary }));
       return { text: lines.join('\n'), problems };
     }
     if (restore) {

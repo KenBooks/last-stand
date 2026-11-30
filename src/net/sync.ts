@@ -402,7 +402,15 @@ function apply(ev: WorldEvent): void {
     // (a player who left the run already, the host's word of its fall coming after it, is out, not down: a guest that
     // left saw "You are down" through the rest of the run)
     case 'down': { const p = bySlot(ev.s); if (p && !p.out) { if (p.alive) p.die(); p.goDown(); } return; }
-    case 'raise': { const p = bySlot(ev.s); if (p) { p.raise(); creditRaise(p); } return; }
+    case 'raise': {
+      const p = bySlot(ev.s);
+      if (!p) return;
+      p.raise();
+      creditRaise(p);
+      // (raised between waves: the choice is his own to make now, as the host's game waits for it)
+      if (p.local) refreshDecision();
+      return;
+    }
     case 'over': leaving = null; endRun(); return;
   }
 }

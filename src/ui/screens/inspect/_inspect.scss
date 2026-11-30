@@ -1,0 +1,57 @@
+// A partner inspected in the village (ui/screens/inspect/inspect.ts): his portrait, name, class, gear level and best
+// wave over what he wears, a row a slot (its square with its tooltip, the slot and the item's name in its rarity's
+// colour), the line saying why a button is off, and Trade, Add friend and Close. On a short screen (a phone held
+// sideways) the rows stand in two columns, as one ran past the screen's foot. A partner's ask to be friends stands at
+// the top's middle of the screen, as a trade's ask does, under it, and waits while this window is up.
+@use 'theme' as *;
+@use 'mixins' as *;
+
+#inspect .modal-box { width: 460px; gap: 10px; padding: 16px 20px; }
+.in-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.in-face { width: 52px; height: 52px; border: 1px solid rgba($frame, .6); background: rgba(0, 0, 0, .4);
+  overflow: hidden; }
+.in-face > * { width: 100%; height: 100%; }
+.in-who { min-width: 0; }
+.in-who .sm-title { font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-who small { font-size: 13px; letter-spacing: 1px; }
+.in-stats { display: flex; gap: 12px; }
+.in-gear { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 0; padding: 4px; list-style: none;
+  background: rgba(0, 0, 0, .35); border: 1px solid rgba($frame, .35); }
+.in-slot { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 10px;
+  min-height: 36px; }
+.in-slot .sitem { width: 34px; height: 34px; }
+.in-slot .in-empty { cursor: $cursor; box-shadow: none; opacity: .4; }
+.in-slot-name { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.in-slot-name small { font-size: 11px; letter-spacing: 1px; color: var(--ink-dim); text-transform: uppercase; }
+.in-slot-name b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-slot-name b.none { color: var(--ink-dim); font-weight: 400; }
+.in-line { margin: 0; min-height: 1.3em; font-size: 14px; color: var(--ink); }
+.in-buttons { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.in-buttons .btn { min-width: 120px; }
+.in-buttons .btn:disabled { opacity: .45; filter: grayscale(.6); cursor: $cursor; }
+body.touch .in-buttons .btn { min-height: calc(44px / var(--ui, 1)); }
+
+@media (max-height: 520px) {
+  #inspect .modal-box { width: 720px; padding: 8px 12px; gap: 6px; }
+  .in-face { width: 40px; height: 40px; }
+  .in-who .sm-title { font-size: 18px; }
+  .in-gear { grid-template-columns: 1fr 1fr; column-gap: 12px; }
+  .in-slot { min-height: 30px; }
+  .in-slot .sitem { width: 30px; height: 30px; }
+  .in-line { font-size: 13px; }
+  body.touch .in-buttons .btn { min-height: calc(36px / var(--ui, 1)); }
+}
+
+// (a partner's ask to be friends: as a trade's ask is, a little lower so the two never lie on one another)
+#befriend-ask { position: fixed; top: 206px; left: 50%; translate: -50% 0; z-index: 102; box-sizing: border-box;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px;
+  width: max-content; max-width: calc((100vw - 16px) / var(--ui, 1)); padding: 8px 10px 8px 14px; font-size: 14px;
+  color: var(--ink); background: linear-gradient(rgba(20,17,16,.97), rgba(8,7,8,.97)); border: 1px solid var(--accent);
+  box-shadow: 0 6px 18px rgba(0,0,0,.7); zoom: var(--ui, 1); }
+#befriend-ask.hidden { display: none; }
+// (it waits while the inspect window is up: zoomed with the UI, its place lay over the window's head at 1920x1080;
+// the window's own Accept friend answers a partner who asked, `friendButton`)
+body:has(#inspect:not(.hidden)) #befriend-ask { display: none; }
+#befriend-ask .btn { padding: 5px 12px; font-size: 13px; }
+body.touch #befriend-ask .btn { min-height: calc(40px / var(--ui, 1)); }
+@media (max-height: 520px) { #befriend-ask { top: 120px; } }

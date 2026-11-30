@@ -22,6 +22,8 @@ let button: HTMLButtonElement;
 let open = false;
 /** when something last happened in the chat (s, the page's clock): a line came, the box opened or was typed in */
 let lastActive = -Infinity;
+/** whether the chat may show and open now (the last frame's word: a room, nothing over the game) */
+let allowedNow = false;
 const now = (): number => performance.now() / 1000;
 
 /** A player's name in the chat in the colour they picked, the one their hero wears (in a room the host hands each
@@ -60,6 +62,15 @@ function make(): void {
   });
   field.addEventListener('blur', () => { if (open) shut(); });
   field.addEventListener('input', () => { lastActive = now(); });
+  // (Enter opens it as the key goes down, not at the next frame's read of the keys: on a slow game's frames the
+  // steps between them clear the keys pressed, and the Enter was lost, the box never opened and the line typed went
+  // to the game; from play, "sometimes cannot send messages on enter in chat")
+  window.addEventListener('keydown', (e) => {
+    if (open || !allowedNow || e.repeat || (e.code !== 'Enter' && e.code !== 'NumpadEnter')) return;
+    if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select, [contenteditable]')) return;
+    e.preventDefault();
+    show();
+  });
   button = document.createElement('button');
   button.id = 'btn-chat';
   button.className = 'hidden';
@@ -155,12 +166,14 @@ export function updateChat(allowed: boolean): void {
   root!.classList.toggle('touch', isTouch());
   button.classList.toggle('hidden', !(can && isTouch()));
   button.classList.toggle('on', open);
+  allowedNow = can;
   if (!can) { shut(); return; }
-  if (!open && wasPressed('enter')) show();
-  // (quiet for `CHAT.idle` s, no line come and nothing typed: the open box shuts, what was typed kept, and the lines
-  // fade together; the next line, or the box opened, brings them back)
+  if (!open && (wasPressed('enter') || wasPressed('numpadenter'))) show();
+  // (quiet for `CHAT.idle` s, no line come and nothing typed: the open box shuts and the lines fade together; the
+  // next line, or the box opened, brings them back. Never with a line typed in it: shut under a line half written,
+  // the next Enter only opened it again, and the line was never sent)
   const quiet = now() - lastActive > CHAT.idle;
-  if (quiet && open) shut();
+  if (quiet && open && !field.value.trim()) shut();
   root!.classList.toggle('idle', quiet);
 }
 

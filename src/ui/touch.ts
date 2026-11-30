@@ -20,6 +20,7 @@ import { groundHeight } from '../world/ground';
 import { SKILL_KEYS } from '../loot/loadout';
 import { cooldownText, makeSkillSlot } from './hud';
 import { holdWithoutMenu } from './longPress';
+import { useOffered } from '../game/keyTakers';
 import { hideTooltip } from './tooltip';
 import { uiScales } from './scale';
 import { fullScreenChosen, leaveFullScreen } from './autoFullScreen';
@@ -113,6 +114,12 @@ export function initTouch(v: TouchVillage): void {
   holdWithoutMenu();
   const use = $('#touch-village .tv-use');
   use.addEventListener('click', () => {
+    // (a use offered in the object's place: a partner inspected, game/keyTakers.ts)
+    const offered = useOffered();
+    if (offered) {
+      offered.use();
+      return;
+    }
     const o = village.near();
     // (a house's door is held, not tapped: game/village.ts `holdAt`)
     if (o && !village.holds(o)) village.use(o);
@@ -380,11 +387,12 @@ function updateVillageRow(on: boolean): void {
     villageShown = on;
     $('#touch-village').classList.toggle('hidden', !on);
   }
-  const near = on ? village.near() : null;
+  const offered = on ? useOffered() : null;
+  const near = on && !offered ? village.near() : null;
   const holds = !!near && village.holds(near);
   // (its fill, a layer of its own moved by its transform alone: the hold's share)
   if (holds) $('#touch-village .tv-fill').style.transform = `scaleX(${village.held().toFixed(3)})`;
-  const says = near ? (holds ? `Hold · ${near.verb}` : near.verb) : '';
+  const says = offered ? offered.verb : near ? (holds ? `Hold · ${near.verb}` : near.verb) : '';
   if (says === useSays) return;
   useSays = says;
   const use = $('#touch-village .tv-use');

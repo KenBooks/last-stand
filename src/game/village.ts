@@ -19,6 +19,7 @@ import { groundHeight } from '../world/ground';
 import { anchorLabel, promptArt, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
+import { pointOf } from '../ui/altCursor';
 import { approach, want } from './warm';
 import { stands, walkLength } from '../world/walkPath';
 import { completeStep } from './training';
@@ -350,7 +351,8 @@ function bindPointer(): void {
     // (a thrown item's name over an object is the floor's to take: both hear the press, and the object, used, opened
     // over the name before the press lifted, so the item was never picked up)
     // (nor a tavern mug in front of Bertram. Its listener may already have taken the mug and consumed the press)
-    const o = dropNameAt(e.clientX, e.clientY) || pointClaimed(e.clientX, e.clientY) ? null : over(e);
+    const at = pointOf(e);
+    const o = dropNameAt(at.clientX, at.clientY) || pointClaimed(e.clientX, e.clientY) ? null : over(e);
     if (!o) return;
     e.preventDefault();
     e.stopPropagation();

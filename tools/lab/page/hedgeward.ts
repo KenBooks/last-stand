@@ -749,13 +749,21 @@ async function stays(lab: Lab, options: HedgewardOptions): Promise<Outcome> {
   lines.push(`stays: ${FOUR} raised, ${standingNow} standing`);
   if (standingNow !== FOUR) problems.push(`stays: ${standingNow} standing after ${FOUR} raised`);
   const looks = (): number => G.scene.children.filter((o) => o.name === 'hedgeward').length;
-  // (the wave cleared, as the run says it: every wall comes apart)
+  // (the wave cleared, as the run says it: every wall stands through the choice, from play: "ranger's vine supposed
+  // to be removed when starting a wave (continue) not when ending it")
   emit('waveCleared', G.run?.wave ?? 1);
+  await lab.step(FADE_FRAMES);
+  const through = wards.length;
+  lines.push(`stays: the wave cleared, ${through} of ${standingNow} standing through the choice`);
+  if (through !== standingNow) problems.push(`stays: ${standingNow - through} came apart as the wave was cleared`);
+  // (the party continues, as the run says it: every wall comes apart)
+  emit('waveContinued', (G.run?.wave ?? 1) + 1);
   await lab.step(1);
   const left = wards.length, cleared = await framesUntil(lab, () => looks() === 0, FADE_FRAMES);
-  lines.push(`stays: the wave cleared, ${left} standing, their looks ${cleared < 0 ? 'STAYED' : `gone in ${cleared} frames`}`);
-  if (left) problems.push(`stays: ${left} stood after the wave was cleared`);
-  if (cleared < 0) problems.push('stays: the looks stayed after the wave was cleared');
+  const gone = cleared < 0 ? 'STAYED' : `gone in ${cleared} frames`;
+  lines.push(`stays: the party continued, ${left} standing, their looks ${gone}`);
+  if (left) problems.push(`stays: ${left} stood after the party continued`);
+  if (cleared < 0) problems.push('stays: the looks stayed after the party continued');
   return { lines, problems, moments: [] };
 }
 

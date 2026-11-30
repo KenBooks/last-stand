@@ -14,6 +14,7 @@ import { groundHeight } from '../world/ground';
 import { project, floatText, onLayout } from '../ui/floaters';
 import { hideTooltip, itemTooltip, itemTooltipHTML, moveTooltip, showTooltipAt, type TooltipContent } from '../ui/tooltip';
 import { input } from '../core/input';
+import { pointOf } from '../ui/altCursor';
 import { itemIconImage } from '../ui/itemIcons';
 import { Label, ORDER, labelAt, type LabelArt } from '../ui/overlay/layer';
 import { drawText, measure, OUTLINE, roundRect, svgImage, type TextStyle } from '../ui/overlay/paint';
@@ -268,8 +269,13 @@ let hovered: Drop | null = null, pressed: Drop | null = null;
  *  on one doesn't attack). */
 function bindPicking(): void {
   const canvas = G.renderer.domElement;
-  // (only where the game field itself is under the pointer: a panel or the touch controls over a name keep it)
-  const over = (e: MouseEvent): Drop | null => (e.target === canvas ? dropAt(e.clientX, e.clientY) : null);
+  // (only where the game field itself is under the pointer: a panel or the touch controls over a name keep it; under
+  // mouse look, at the crosshair or the cursor Alt holds, `pointOf`)
+  const over = (e: MouseEvent): Drop | null => {
+    if (e.target !== canvas) return null;
+    const at = pointOf(e);
+    return dropAt(at.clientX, at.clientY);
+  };
   window.addEventListener('mousemove', (e) => {
     if (input.touchMode) return;
     const d = over(e);
@@ -278,9 +284,9 @@ function bindPicking(): void {
     canvas.style.cursor = d ? 'var(--cursor-hand)' : '';
     if (d !== hovered) {
       hovered = d;
-      if (d) showTooltipAt(cardOf(d), e);
+      if (d) showTooltipAt(cardOf(d), pointOf(e));
       else hideTooltip();
-    } else if (d) moveTooltip(e);
+    } else if (d) moveTooltip(pointOf(e));
   });
   window.addEventListener('pointerdown', (e) => {
     // (a pick is the left button's or a finger's: the middle button's drag turns the camera from anywhere, and taken
