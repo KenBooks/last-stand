@@ -106,6 +106,16 @@ export const FRIENDLY_FIRE = { share: 1, least: 0, most: 1, step: 0.05, clear: 0
  *  from where its striker saw him, as a duel's. */
 export const HERO_FIRE = { share: 0.5, least: 0, most: 1, step: 0.05 };
 
+/** What vines rooting a body do to it (the ranger's Snarebloom Arrow, `SnareDef`): a rooted foe takes `taken` more
+ *  from every hit (from the owner's design, #1056: "+25% damage from every source"); a partner rooted in co-op takes
+ *  that times the room's friendly fire share more from the foes' (from the owner: "increase damage taken from foes as
+ *  a fraction of 25%"). */
+export const ROOTED = {
+  taken: 0.25,
+  /** the longest a partner's word may root the local hero for (s), whatever it says: a full draw's */
+  longest: 2.5,
+};
+
 export const COOP = {
   maxPlayers: 4,
   /** the longest the host's countdown holds for a guest still readying its run (s): from play, "readying the fight for

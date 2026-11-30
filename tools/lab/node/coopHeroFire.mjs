@@ -5,6 +5,8 @@
 // huge one; the stand-in must count as none of the run's foes. `--canary`: the host's game takes the whole of the
 // guest's hit (its share 1), which must read as the share missed.
 
+import { vinesOnPartners } from './coopHeroFireVines.mjs';
+
 /** the hit dealt, the room's share as the game opens a room, and what the struck hero takes of a huge one */
 const RAW_HIT = 100;
 const ROOM_SHARE = 0.5;
@@ -196,5 +198,6 @@ export async function heroesStrikeEachOther(pair, callPage, lines, { canary = fa
     }
   }
   problems.push(...await defaultAttacks(pair, callPage, lines, roles, canary));
+  problems.push(...await vinesOnPartners(pair, callPage, lines, { roles, share: ROOM_SHARE, canary }));
   return problems;
 }

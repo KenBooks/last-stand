@@ -529,6 +529,10 @@ function wire(l: Link): void {
       const peer = [...session.peers.values()].find((p) => p.player === to);
       if (peer) send('ctl', { t: 'ffh', rows }, peer.id);
     },
+    roots: (to, rows) => {
+      const peer = [...session.peers.values()].find((p) => p.player === to);
+      if (peer) send('ctl', { t: 'ffr', rows }, peer.id);
+    },
   });
 }
 

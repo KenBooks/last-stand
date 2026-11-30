@@ -3,10 +3,10 @@
 // target at a man's chest, turning to follow its path, and where it ends it stays (fx/stuckArrows): in the ground, a
 // wooden prop, the thicket, a tree beyond it or a foe's body, or off stone onto the floor. The wall is met where it's
 // drawn (world/wall.ts): an arrow over it flies on. The ranger's
-// other skills: arrowRain.ts, quarryMark.ts, strawman.ts.
+// other skills: arrowRain.ts, quarryMark.ts, snarebloom.ts (an arrow of these that blooms into vines), strawman.ts.
 import * as THREE from 'three';
 import { G } from '../../state';
-import { spawnProjectile, type Projectile } from '../projectiles';
+import { spawnProjectile, type Projectile, type TrailOpts } from '../projectiles';
 import { hitEnemy } from '../damage';
 import type { Blow } from '../fling';
 import { addEffect } from '../../fx/effects';
@@ -207,7 +207,7 @@ function throughGate(a: THREE.Vector3, b: THREE.Vector3): boolean {
   return pastWall(G.arena.biome, a.x, a.z, _n).by <= GATE_DEPTH;
 }
 
-type BowDef = Needs<'damage' | 'missiles' | 'spread' | 'speed' | 'range'>;
+export type BowDef = Needs<'damage' | 'missiles' | 'spread' | 'speed' | 'range'>;
 /** an arrow's speed at a draw `k` (0..1 of its time) */
 const arrowSpeed = (def: BowDef, k: number): number => def.speed * pullAt(k);
 
@@ -373,7 +373,56 @@ export function reloadSound(player: Player, after: number): void {
 }
 
 /** a drawn shot's damage drawn less than full: the square of the draw, or in step with it (`cast`, `drawCurve`) */
-const SHORT_DRAW = 'less drawn short';
+export const SHORT_DRAW = 'less drawn short';
+
+/** A drawn shot as it's held: where it would fly, its arrowhead's glint at full draw and the bow's sounds (`radius`
+ *  the arrow's, `pierce` a shot through foes). */
+export function chargingShot(player: Player, def: BowDef, k: number, radius = 0.22, pierce = false): void {
+  previewShot(player, def, k, radius, pierce);
+  drawGlint(player, k);
+  drawSound(player, def, k);
+}
+
+/** A drawn shot's way off the bow at `target` for a draw of `power`: where from, how fast, and its heading and pitch;
+ *  its glint let go. */
+export function loosing(player: Player, def: BowDef, target: THREE.Vector3, power: number): {
+  origin: THREE.Vector3; v: number; pull: number; yaw: number; pitch: number;
+} {
+  const origin = loosedFrom(player).clone(), pull = pullAt(power), v = arrowSpeed(def, power);
+  drawnTo.delete(player);
+  return { origin, v, pull, ...releaseAngles(player, origin, target, v) };
+}
+
+/** What an arrow loosed by `looseArrow` does besides its own strike. */
+export interface ArrowHooks { onHit?(enemy: Enemy, proj: Projectile): void; trail?: TrailOpts }
+
+/**
+ * One arrow off the bow from `origin` along heading `yaw` and `pitch` at `v`, as Nockshot's flies: striking the
+ * first foe it meets for `damage` (a headshot always critical), sticking where it ends. `judged`: the volley its
+ * foes see coming as one (entities/evade.ts).
+ */
+export function looseArrow(
+  player: Player, def: BowDef, from: { origin: THREE.Vector3; v: number; yaw: number; pitch: number },
+  damage: number, knock: number, pull: number, judged: Set<Enemy>, hooks: ArrowHooks = {},
+): Projectile {
+  const dir = shotDir(from.yaw, from.pitch);
+  const mesh = arrowMesh(); mesh.quaternion.setFromUnitVectors(FWD, dir);
+  return spawnProjectile({
+    pos: from.origin, dir, speed: from.v, radius: 0.22, life: 4, mesh, color: 0xd3bf8d, swept: true, level: true, point: ARROW / 2, tip: ARROW / 2, tick: fly, edge: ARROW_EDGE, onProp: arrowProp, by: player, judged,
+    trail: hooks.trail,
+    onHit(enemy, proj) {
+      intoFoe(enemy as Enemy, proj.pos, proj.vel);
+      // (one that strikes the head is a headshot, always a critical hit: #750)
+      hitEnemy(enemy as Enemy, damage, { by: player, skill: def, tags: def.tags, type: 'physical', knock, head: proj.onHead,
+      at: proj.pos,
+        from: { x: proj.pos.x - proj.vel.x, z: proj.pos.z - proj.vel.z }, flight: proj.vel,
+        blow: arrowBlow(enemy as Enemy, proj.pos, proj.vel, 0.9) });
+      burst(proj.pos, { count: 6, color: 0xd3bf8d, speed: 2, life: 0.2, size: 0.07 });
+      sfx.arrowHit(0.6 + 0.4 * pull);
+      hooks.onHit?.(enemy as Enemy, proj);
+    },
+  });
+}
 
 export const bowShot: InstantSkill = {
   anim: 'bow', warm: warmArrows, cutsVines: true,
@@ -383,36 +432,17 @@ export const bowShot: InstantSkill = {
     const arrows = def.missiles > 1 ? `${def.missiles} arrows, ` : '';
     return [{ per: 'arrow', base: def.damage, least: 0, type: 'physical', note: `${arrows}at full draw, ${SHORT_DRAW}` }];
   },
-  charging(player, def, k) {
-    previewShot(player, def as BowDef, k, 0.22, false);
-    drawGlint(player, k);
-    drawSound(player, def as BowDef, k);
-  },
+  charging(player, def, k) { chargingShot(player, def as BowDef, k); },
   cast(player, rawDef, target, power) {
-    const def = rawDef as BowDef, origin = loosedFrom(player).clone(), pull = pullAt(power), v = arrowSpeed(def, power);
-    drawnTo.delete(player);
+    const def = rawDef as BowDef, from = loosing(player, def, target, power), pull = from.pull;
     // (the string gives the arrow the energy the bow stored, which goes with the square of the draw: that is its blow;
     // a skill may take it in step with the draw instead, `drawCurve`, so a quick shot is worth loosing)
     const damage = def.damage * pull ** (def.drawCurve ?? 2), knock = (def.knock ?? 0) * pull;
-    const { yaw, pitch } = releaseAngles(player, origin, target, v);
     // (a volley seen coming as one: entities/evade.ts)
     const judged = new Set<Enemy>();
     for (let i = 0; i < def.missiles; i++) {
-      const dir = shotDir(yaw + (i - (def.missiles - 1) / 2) * def.spread, pitch);
-      const mesh = arrowMesh(); mesh.quaternion.setFromUnitVectors(FWD, dir);
-      spawnProjectile({
-        pos: origin, dir, speed: v, radius: 0.22, life: 4, mesh, color: 0xd3bf8d, swept: true, level: true, point: ARROW / 2, tip: ARROW / 2, tick: fly, edge: ARROW_EDGE, onProp: arrowProp, by: player, judged,
-        onHit(enemy, proj) {
-          intoFoe(enemy as Enemy, proj.pos, proj.vel);
-          // (one that strikes the head is a headshot, always a critical hit: #750)
-          hitEnemy(enemy as Enemy, damage, { by: player, skill: def, tags: def.tags, type: 'physical', knock, head: proj.onHead,
-          at: proj.pos,
-            from: { x: proj.pos.x - proj.vel.x, z: proj.pos.z - proj.vel.z }, flight: proj.vel,
-            blow: arrowBlow(enemy as Enemy, proj.pos, proj.vel, 0.9) });
-          burst(proj.pos, { count: 6, color: 0xd3bf8d, speed: 2, life: 0.2, size: 0.07 });
-          sfx.arrowHit(0.6 + 0.4 * pull);
-        },
-      });
+      const yaw = from.yaw + (i - (def.missiles - 1) / 2) * def.spread;
+      looseArrow(player, def, { ...from, yaw }, damage, knock, pull, judged);
     }
     if (def.missiles > 1) sfx.fan(pull); else sfx.bow(pull);
     reloadSound(player, def.castTime);

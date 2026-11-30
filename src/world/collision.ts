@@ -217,8 +217,9 @@ function holdOffBoss(boss: Enemy, p: Player): void {
   }
 }
 
-/** An encounter's guard that stands where it rose (`EnemyDef.asGuard.stands`): no foe pushes it aside. */
-const stands = (e: Enemy): boolean => e.guard && !!e.def.asGuard?.stands;
+/** An encounter's guard that stands where it rose (`EnemyDef.asGuard.stands`), or a foe rooted in vines (`Enemy.root`):
+ *  no foe pushes it aside. */
+const stands = (e: Enemy): boolean => (e.guard && !!e.def.asGuard?.stands) || e.rooted > 0;
 
 /** The foe at `i` and each after it in `list` it overlaps pushed apart, by their masses (`moves`: which may be). */
 function pushApartFrom(list: Enemy[], i: number, moves: (e: Enemy) => boolean): void {
@@ -286,8 +287,9 @@ export function separateEnemies(ownOnly = false): void {
         if (a.carried) {
           // (carried before a charge: kept clear before its hero, where the foes it rides with pushed it)
           placeBefore(a.pos, a.radius, a.carried);
-        } else if (a.def.dummy) {
-          // training dummies are planted: the player slides around them (a partner is moved by its own game)
+        } else if (a.def.dummy || a.rooted > 0) {
+          // training dummies are planted, and a rooted foe held: the player slides around them (a partner is moved by
+          // its own game)
           if (!p.local) continue;
           p.pos.x = a.pos.x - (dx / d) * min;
           p.pos.z = a.pos.z - (dz / d) * min;

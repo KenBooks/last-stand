@@ -149,6 +149,9 @@ export interface SkillDef {
   burn?: { chance: number; perSecond: number; seconds: number };
   /** a charged strike let go at once: its share of the full charge's damage and reach */
   least?: number;
+  /** a shot that blooms into vines where it lands, rooting what stands within its `radius` (the ranger's
+   *  Snarebloom Arrow): see `SnareDef` */
+  snare?: SnareDef;
   /** a mark: the extra share of damage its target takes from every player's hits */
   amp?: number;
   /** a wall raised across the aim (the ranger's Hedgeward, `world/wards.ts`): how wide and tall it stands (m) and its
@@ -267,6 +270,9 @@ export interface ClassDef {
   aura: { light: number; intensity: number; drawn?: boolean; motes?: [color: number, end: number]; hand?: { light: number; intensity: number } };
   base: BaseStats;
   skills: SkillDef[];
+  /** skills taken off the class, each by the `impl` of the skill that takes its keys: a saved loadout's key bound
+   *  to one loads that one (`loot/loadout.ts`; the ranger's Hedgeward, Snarebloom Arrow's since #1056) */
+  replaced?: Record<string, string>;
   starterGear: { slot: Slot; rarity: RarityId; ilvl: number }[];
   /** items in his stash from the start, each of a named base: given once to his profile, a new one or one already
    *  played (`Profile.starterGiven`), so every weapon style can be tried without finding one */
@@ -386,6 +392,14 @@ export interface RamDef { at: number; full: number; least: number; most: number;
  * carried: it stops the charge.
  */
 export interface PushDef { most: number; slow: number; gear: number }
+
+/**
+ * Vines that root what they catch (`Enemy.root`): held `least` s when drawn short, rising with the draw to `most` s
+ * at full draw; an elite or a big foe (`EnemyDef.heft` over 1) held `heavy` of that, a boss `boss` s whatever the
+ * draw. A rooted foe takes `ROOTED.taken` more from every hit (`data/balance.ts`). A partner it catches in co-op is
+ * held the room's friendly fire share of the time (game/friendlyFire.ts).
+ */
+export interface SnareDef { least: number; most: number; heavy: number; boss: number }
 
 /**
  * How a foe gets out of an attack it sees coming, at random, rolled once an attack (entities/evade.ts): it ducks into

@@ -2,7 +2,7 @@
 import { damageTaken, spotTaken } from '../entities/bossKit';
 import type * as THREE from 'three';
 import { G } from '../state';
-import { NUMBER_COLORS } from '../data/balance';
+import { NUMBER_COLORS, ROOTED } from '../data/balance';
 import { floatText } from '../ui/floaters';
 import { dealsDamage } from '../net/role';
 import { countDealt } from '../game/stats';
@@ -85,6 +85,8 @@ export interface DealtHit {
   amount: number; crit: boolean; type: DamageType; knock?: number; from?: XZ; chill?: number; freeze?: number; daze?: number;
   /** set alight for this long (s), which deals nothing itself (`igniteEnemy`, combat/burn.ts) */
   burn?: number;
+  /** rooted by vines for this long (s), which deals nothing itself (`rootEnemy`) */
+  root?: number;
   /** a charge's carry: how long (s) and its way (`carryEnemy`) */
   carry?: { seconds: number; way: XZ };
   /** a kill's throw */
@@ -136,8 +138,9 @@ export function hitEnemy(enemy: Enemy, base: number, opts: HitOpts): number {
   // (a marked foe takes more from everyone: the largest of the marks on it)
   // (and a boss in its weak-spot window, `taken` times as much, more where a shot struck its weak spot:
   // entities/bossKit.ts)
+  // (and a rooted one, `ROOTED.taken` more: as its dealer's game sees it, a guest's copy rooted by the host's reports)
   const amount = (enemy.marks.length ? rolled * (1 + Math.max(...enemy.marks)) : rolled) * damageTaken(enemy)
-    * spotTaken(enemy, opts.at);
+    * spotTaken(enemy, opts.at) * (enemy.rooted > 0 ? 1 + ROOTED.taken : 1);
   // (a class whose blows knock back the small foes alone leaves the bigger standing: the warrior's, `knocksUpTo`)
   const knock = (enemy.def.heft ?? 1) > (by.cls.knocksUpTo ?? Infinity) ? undefined : opts.knock;
   const dealt = enemy.takeDamage(amount, { type, crit, knock, from: opts.from, flight: opts.flight, chill: opts.chill, freeze: opts.freeze, by, blow: opts.blow });
@@ -164,6 +167,14 @@ export function dazeEnemy(enemy: Enemy, seconds: number, by: Player): void {
   if (!enemy.standIn) dealtSink?.(enemy, { amount: 0, crit: false, type: 'arcane', daze: seconds });
 }
 
+/** Root a foe in vines for `seconds` with a player's skill (`Enemy.root`), judged as hits are: only by its own game,
+ *  which on a co-op guest roots the copy at once and tells the host, whose snapshots show it on every other game. */
+export function rootEnemy(enemy: Enemy, seconds: number, by: Player): boolean {
+  if (!enemy.alive || !dealsDamage(by) || !enemy.root(seconds)) return false;
+  if (!enemy.standIn) dealtSink?.(enemy, { amount: 0, crit: false, type: 'physical', root: seconds });
+  return true;
+}
+
 /** Carry a foe before a player's charge along `way` for `seconds` (`Enemy.carry`), judged as hits are: only by its
  *  own game, which on a co-op guest carries the copy at once and tells the host, whose reports show it on every other
  *  game. */
@@ -187,7 +198,8 @@ export function hurtPlayer(
   }
   const s = p.stats;
   const reduce = type === 'physical' ? s.armor : s.resist;
-  const r = p.takeDamage(amount * (1 - reduce / 100), type, from);
+  // (held by a partner's vines, he takes more: `Player.snare`)
+  const r = p.takeDamage(amount * (1 - reduce / 100) * (1 + p.snaredShare), type, from);
   if (r) logSink?.({ dealt: false, by, type, armor: amount * reduce / 100, r });
   // (a blow that reached him builds a stack of his Frenzy whatever it dealt, blocked, warded or none: combat/frenzy.ts)
   if (r) struck(p, by?.attack);

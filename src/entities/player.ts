@@ -325,6 +325,12 @@ export class Player {
   get rooted(): boolean { return this.rootedUntil > G.time || this.stunned || this.seized; }
   /** until when each vine that caught him holds (game time; `root`), all let go together (`letGo`, a dash) */
   private vineHolds: number[] = [];
+  /** until when a partner's vines hold him (game time; `snare`), and the extra share of the foes' damage he takes
+   *  while they do */
+  snaredUntil = -1;
+  snaredTaken = 0;
+  /** the extra share of the foes' damage he takes now (a partner's vines: `snare`) */
+  get snaredShare(): number { return this.snaredUntil > G.time && this.rooted ? this.snaredTaken : 0; }
   /** how many vines hold his feet now (the HUD's status row, ui/statusRow.ts) */
   get vines(): number {
     return this.rootedUntil > G.time ? this.vineHolds.reduce((n, until) => n + (until > G.time ? 1 : 0), 0) : 0;
@@ -1718,6 +1724,16 @@ export class Player {
     this.vineHolds = this.vineHolds.filter((until) => until > G.time);
     this.vineHolds.push(G.time + seconds);
     this.vel.set(0, 0, 0);
+    return true;
+  }
+
+  /** Held by a partner's vines for `seconds` (friendly fire in co-op, game/friendlyFire.ts): rooted as a foe's vine
+   *  roots him, and taking `taken` more of the foes' damage until it lets go (`hurtPlayer`). */
+  snare(seconds: number, taken: number): boolean {
+    if (!this.root(seconds)) return false;
+    if (this.snaredUntil <= G.time) this.snaredTaken = 0;
+    this.snaredUntil = Math.max(this.snaredUntil, G.time + seconds);
+    this.snaredTaken = Math.max(this.snaredTaken, taken);
     return true;
   }
 

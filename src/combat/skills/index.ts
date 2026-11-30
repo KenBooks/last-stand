@@ -1,5 +1,5 @@
-// Skill behavior registry. Class data files reference these by `impl` name (`quarryMark` stays registered, off every
-// class's bar, kept for its future: #401, #564).
+// Skill behavior registry. Class data files reference these by `impl` name (`quarryMark` and `hedgeward` stay
+// registered, off every class's skills, kept for their future: #401, #564, #1056).
 //
 // Instant skill:  { anim, cast(player, def, target) }
 // Channel skill:  { anim, start(player, def, state), tick(player, def, dt, state), stop(player, def, state) }
@@ -34,6 +34,7 @@ import arrowRain from './arrowRain';
 import quarryMark from './quarryMark';
 import strawman from './strawman';
 import hedgeward from './hedgeward';
+import snarebloom from './snarebloom';
 
 import type { SkillImpl } from './types';
 
@@ -41,5 +42,5 @@ export const SKILL_IMPLS: Record<string, SkillImpl> = {
   splinterBolt, cinderburst, stormcall, lifethread, starfall, voidLance, glacialNova, maelstrom, blink, potion, ale,
   cleave, crescent, raiseShield, tempest, bullRush, powerStrike, ironBellow, twinFangs,
   savageFists, pounce, rampage, bloodrush, wrath, unchained,
-  nockShot: bowShot, fanShot: bowShot, piercingShot, arrowRain, quarryMark, strawman, hedgeward,
+  nockShot: bowShot, fanShot: bowShot, piercingShot, arrowRain, quarryMark, strawman, hedgeward, snarebloom,
 };
