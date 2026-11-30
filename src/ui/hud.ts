@@ -22,7 +22,7 @@ import { buildsFrenzy, frenzyCap } from '../combat/frenzy';
 import type { Player } from '../entities/player';
 import type { Enemy } from '../entities/enemy';
 import type { Item, SkillDef, SkillKey } from '../types';
-import { updateStatusRow } from './statusRow';
+import { statusRowAhead, updateStatusRow } from './statusRow';
 
 /** querySelector that asserts the element exists (HUD markup is static). */
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -98,12 +98,13 @@ function tickMinimap(dt: number): void {
  * The run's HUD laid out under the loading screen, its banner with it (hidden again as the lobby is entered, the
  * banner by its own fade): their first raster builds Skia's programs on the GPU process's main thread, and on a
  * first visit the run's first frames after the fight's loading bar held up 285 ms for its 26 (`npm run stalls --
- * --scenario boot`, the frames held up from Start).
+ * --scenario boot`, the frames held up from Start). The status row's icons with it (`statusRowAhead`).
  */
 export function layOutHudAhead(): void {
   showHud(true);
   banner('The Last Stand', 'Wave 1');
   slotsAhead(true);
+  statusRowAhead();
 }
 
 /**
