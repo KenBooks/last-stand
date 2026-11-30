@@ -2,7 +2,7 @@
 // as its own game judges them (its hits on the foes, the foes' on it: net/role), and a partner's as its own game
 // reports them (net/session). They start again with each run.
 import { G } from '../state';
-import { COOP } from '../data/balance';
+import { raises } from './revive';
 import type { Player } from '../entities/player';
 
 /** A player's run so far: damage dealt and taken (and what a block or a ward took instead), life healed (not its
@@ -53,9 +53,8 @@ export function countDown(): void {
   if (counting()) mine.downs++;
 }
 
-/** Partner `p` was raised: the local player counts it if it was holding the revive key by them. */
+/** Partner `p` was raised: the local player counts it if it was raising them. */
 export function creditRaise(p: Player): void {
   const me = G.player;
-  if (!counting() || p.local || !me.active || !me.reviving) return;
-  if (Math.hypot(me.pos.x - p.pos.x, me.pos.z - p.pos.z) < COOP.reviveRange) mine.revives++;
+  if (counting() && !p.local && raises(me, p)) mine.revives++;
 }

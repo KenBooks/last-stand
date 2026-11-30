@@ -425,8 +425,9 @@ export class Player {
   /** the most light a highlight on him reflects outside the eyes (`kit.u.uShine`; 0: as it is): the hall of heroes'
    *  key light a metre off put a glare on a shield's boss */
   shine = 0;
-  /** a remote player holds its revive key (reported with its state) */
-  reviving = false;
+  /** the slot of the downed partner he raises (`game/revive.ts`: the one he pointed at as he held the revive key;
+   *  a remote player's as its game reports it), -1: none */
+  raising = -1;
   /** the gear his stats and his look were last made from (`recomputeStats`) */
   equipped: Profile['equipped'] = {};
   /** his gear's bonuses left out of his stats (a duel fought with no gear, game/duel.ts): what he holds and wears
