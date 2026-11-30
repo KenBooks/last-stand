@@ -107,6 +107,32 @@ const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3
 const length2 = (x: number, z: number): number => Math.sqrt(x * x + z * z);
 const length3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
 
+/** the way out of a prop's side a point is put (`sideMet`'s answer, across the floor) */
+const SIDE = { x: 0, z: 0 };
+
+/**
+ * The way out of a prop's side for a point that has come into it (into `SIDE`): where its way since a step ago (from
+ * `wx`, `wz` to `dx`, `dz`, both from the prop's middle) crossed the prop's edge `min` from its middle, or the side
+ * nearest it if it was in already. Out of the side nearest it, a storm-whirled brute's head was put through a post
+ * to its far side pass after pass, its neck held 25 cm off its bones and its arms drawn 14 cm off their shoulders;
+ * out of the side it was a step ago, its head was pushed back against its way and its neck stretched 9% (`lab death
+ * --foe brute --combo 3,1 --awake`).
+ */
+function sideMet(wx: number, wz: number, dx: number, dz: number, min: number): void {
+  const mx = dx - wx, mz = dz - wz, a = mx * mx + mz * mz;
+  const half = wx * mx + wz * mz, c = wx * wx + wz * wz - min * min;
+  let x = dx, z = dz;
+  if (c > 0 && a > 1e-12) {
+    // (the first of the two places its way is `min` from the middle)
+    const t = Math.min(1, Math.max(0, (-half - Math.sqrt(Math.max(0, half * half - a * c))) / a));
+    x = wx + mx * t;
+    z = wz + mz * t;
+  }
+  const d = length2(x, z) || 1e-3;
+  SIDE.x = x / d;
+  SIDE.z = z / d;
+}
+
 /** The rotation of a frame whose up is `up` and whose left (+x, the rig's) is `left` as near as square to it. */
 function frameOf(up: THREE.Vector3, left: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   _y.copy(up).normalize();
@@ -543,9 +569,14 @@ export class Ragdoll {
     const floor = groundUnder(p[k], p[k + 2], r);
     if (p[k + 1] < floor + r) {
       const was = groundUnder(q[k], q[k + 2], r);
-      // (into a step's riser from the level below: held back by it, not lifted up the step)
-      if (floor > was + 1e-3 && p[k + 1] < floor + r - RISER) { p[k] = q[k]; p[k + 2] = q[k + 2]; }
-      else this.land(i, floor + r);
+      // (into a step's riser from the level below: held back by it, not lifted up the step, and set on the level below
+      // if under it: held back alone, a hand the joins drew to the dais's step each pass sank 25 cm through the floor
+      // as its body lay still, `lab death --foe brute --combo 3,1 --awake`)
+      if (floor > was + 1e-3 && p[k + 1] < floor + r - RISER) {
+        p[k] = q[k];
+        p[k + 2] = q[k + 2];
+        if (p[k + 1] < was + r) this.land(i, was + r);
+      } else this.land(i, floor + r);
     }
     for (const o of this.near) {
       const dx = p[k] - o.x, dz = p[k + 2] - o.z, min = o.r + r, d2 = dx * dx + dz * dz;
@@ -554,8 +585,8 @@ export class Ragdoll {
       if (p[k + 1] - r >= top) continue;
       // (coming down onto it: it lies on top; else it's pushed out of its side, held by it as it's pressed to it)
       if (q[k + 1] - r >= top - 0.05) { this.land(i, top + r); continue; }
-      const d = Math.sqrt(d2) || 1e-3;
-      this.offSide(i, o, dx / d, dz / d, min);
+      sideMet(q[k] - o.x, q[k + 2] - o.z, dx, dz, min);
+      this.offSide(i, o, SIDE.x, SIDE.z, min);
     }
     // (the wall: its squared distance first, the root only for a point past it)
     const R = G.arena.radius - r, out2 = p[k] * p[k] + p[k + 2] * p[k + 2];
