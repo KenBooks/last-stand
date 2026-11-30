@@ -27,7 +27,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `coop.mjs`: a scenario that steps one page's frames alone (a `callPage` that plays, as `floor-pick`'s views do)
   calls `Pair.resync()` after it: that page's clock on the link ran on alone, and what it sent then came due on the
   others as many frames late. `floor-pick`'s second pick never reached the host within the 150 frames it waits, its
-  first did, and the scenario read the game as broken in whichever view came second.
+  first did, and the scenario read the game as broken in whichever view came second. What comes on the page's own
+  time is waited for with the pair stepped together (`untilHall`, `pressBack`): the hall of heroes' screen came after
+  its 180 frames on the lent laptops, Back was pressed on nothing, and "Host's lobby showed no name on its floor to
+  drag from" failed there, on main too.
 - `gpuScripts.mjs`: the page scripts that watch the page's WebGPU devices, each serialized into the page (`PAGE_SCRIPTS`):
   `shaderCodes` keeps each shader module's code for `programs --cost` (the game keeps none), and every module made with
   the constants each pipeline gave it for `naga`, `gpuUse` the most of each

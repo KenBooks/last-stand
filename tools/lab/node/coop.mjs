@@ -691,6 +691,34 @@ async function tagsShown(pair, lines) {
 
 /** how long the host's hall stays open as its partners cast in their lobbies (frames) */
 const HALL_FRAMES = 180;
+/** the most frames the host's hall is given to open or close: its screen (the hero selection, its Back) shows on the
+ *  page's own time, once its heroes are ready, frames after the hall itself is up. On the lent laptops it came after
+ *  the hall's 180 frames: Back was pressed on nothing, the hall stayed up, and the floor's name lay behind its camera
+ *  ("Host's lobby showed no name on its floor to drag from", on main too). */
+const HALL_TURN_MOST = 900;
+
+/** The pair stepped together until the host's hall and its screen are `open` (or both shut), throwing past
+ *  `HALL_TURN_MOST`. Stepped on the host's page alone, its link's clock would run ahead of its partners'. */
+async function untilHall(pair, open) {
+  for (let frames = 0; frames < HALL_TURN_MOST; frames += pair.turnFrames) {
+    const hall = await callPage(pair.host, 'coopHallSeen');
+    if (open ? hall.open && hall.screen : !hall.open && !hall.screen) return;
+    await pair.run(pair.turnFrames);
+  }
+  throw labError(`coop: the host's hall of heroes never ${open ? 'opened' : 'closed'} (${HALL_TURN_MOST} frames)`);
+}
+
+/** The host's hall's Back pressed once a press would reach it, the pair stepped together till then, throwing past
+ *  `HALL_TURN_MOST` with what lay over it. */
+async function pressBack(pair) {
+  let over = '';
+  for (let frames = 0; frames < HALL_TURN_MOST; frames += pair.turnFrames) {
+    over = await callPage(pair.host, 'coopCloseHall');
+    if (over === true) return;
+    await pair.run(pair.turnFrames);
+  }
+  throw labError(`coop: the host's hall's Back never took a press (${over} over it, ${HALL_TURN_MOST} frames)`);
+}
 
 /**
  * The host throws an item on the lobby's floor and opens the hall of heroes (Change hero) as every partner casts in
@@ -703,10 +731,12 @@ async function hallWithPartners(pair, lines) {
   const floor = await floorInHall(pair, callPage, lines, async (floorNow) => {
     for (const page of partners) await callPage(page, 'coopCastInLobby', { on: true });
     await callPage(host, 'coopOpenHall');
+    await untilHall(pair, true);
     await pair.run(HALL_FRAMES);
     seen = await callPage(host, 'coopHallSeen');
     const shown = await floorNow();
-    await callPage(host, 'coopCloseHall');
+    await pressBack(pair);
+    await untilHall(pair, false);
     for (const page of partners) await callPage(page, 'coopCastInLobby', { on: false });
     await pair.run(SETTLE_LOBBY_FRAMES);
     return shown;
