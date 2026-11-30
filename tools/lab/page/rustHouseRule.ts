@@ -230,6 +230,13 @@ function showColumns(shown: boolean): void {
   show(['hallColumn'], shown, false);
 }
 
+/** The village's crest shown or hidden: the engine draws it on the frame (`ui/crestPanel.ts`), and shown as one
+ *  frame is read and faded by the next it read as ground opened past a room (272 pixels at its right end). */
+function showCrest(shown: boolean): void {
+  const crest = document.querySelector<HTMLElement>('.menu-crest');
+  if (crest) crest.style.visibility = shown ? '' : 'hidden';
+}
+
 /** A frame as the browser pictures it: the lab's picture of it, and its pixels. */
 export interface Shot {
   pictured: Pictured;
@@ -426,6 +433,7 @@ export async function readView(lab: Lab, view: RuleView): Promise<[RuleRead, Pic
   const settled = await settledAt(lab, view);
   try {
     showColumns(false);
+    showCrest(false);
     const played = await shotAfter(lab, `${view.name}: as played`);
     // (stood in a building its roof is gone whole, and read alone below: the rest is held against the frame
     // without it, where a wall's ghost isn't read against the roof that covered it)
@@ -484,6 +492,7 @@ export async function readView(lab: Lab, view: RuleView): Promise<[RuleRead, Pic
   } finally {
     showHouses(true);
     showColumns(true);
+    showCrest(true);
     RUST.tune.housesWhole = 0;
     await settled.done();
   }

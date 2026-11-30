@@ -103,6 +103,7 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
     `asked before the last step and never drawn in the lobby: ${unseen.length} of ${underLoading.length}`,
     ...stepLines(tallied(unseen, lastStep.at)),
     `drawn in the lobby and first asked for in the boot's last step: ${drawnLate.length}`,
+    ...drawnLate.map((pipeline) => `  ${pipeline.what}`),
   ];
   const problems: string[] = [];
   if (options.canary) {
