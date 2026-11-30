@@ -161,6 +161,9 @@ const SHEET: Sheet = [
   } },
   { at: '.pb-top .btn', box: () => ({ maxWidth: '100%', padding: SHORT() ? [7, 18] : [10, 18] }) },
   { at: '.pb-top .btn', when: NARROW, box: { grow: 1, basis: 0 } },
+  // (its grid's third column, `justify-self: end`: alone in the lobby, where Abandon run isn't shown, the row's
+  // spread stood it at the start)
+  { at: '.pb-top #btn-resume', when: () => !NARROW(), box: { margin: [0, 0, 0, 'auto'] } },
   { at: '.pb-title', flex: true, box: () => {
     const w = titleWidth();
     return NARROW()
