@@ -23,8 +23,8 @@
 // with its keeper and his mugs hidden (`keeperHidden` in villageSweep.ts: where he stood followed the checks before).
 // Read again on 2026-11-29 as the scene became Bulwark's own (#975): the yard's ghost and its three dummies are
 // drawn again, 9 to 18 draws more wherever the yard is in view (main's aren't after their first hour: their pieces
-// are left on a layer no camera draws, `leaveAsOne` in bodyAsOne.ts), and the engine culls a still mesh by its own sphere, a seat's or a
-// merge's too (the tavern facing its door 125 draws with a warrior, main 138 with the ranger).
+// are left on a layer no camera draws, `leaveAsOne` in bodyAsOne.ts), and the engine culls a still mesh by its own
+// sphere, a seat's or a merge's too (the tavern facing its door 125 draws with a warrior, main 138 with the ranger).
 // The tavern over the shoulder is two readings, whichever level: facing in 249 draws and 253 thousand triangles, or
 // 304 and 336 thousand, facing its door some 140 to 197 and 233 to 317 thousand, as its keeper and his work (his
 // broom, his mugs) stand at the game's time the sweep comes in, which the checks before it in its shard move on.
