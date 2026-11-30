@@ -6,7 +6,7 @@ import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
 
 const STATE: Steps = {
-  order: 236,
+  order: 233,
   open: openStatusLobby,
   close: () => G.player.letGo(),
   check: statusLobbyShown,

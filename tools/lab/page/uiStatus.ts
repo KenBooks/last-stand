@@ -12,7 +12,7 @@
 // - statusAlt: the vines' tooltip under the cursor drawn while Alt is held in a close view (`uiStatusAlt.ts`).
 // Canaries: the row's vine count written one short (a row that fell behind the game), the vines' words as every hero
 // once read them (a dash and an arrow, whatever his bar), and in the village the row brought up as a fight's.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { vineAt } from '../../../src/entities/throws';
 import { aleBoost } from '../../../src/game/aleBoost';
@@ -323,7 +323,7 @@ export async function statusShown(canary: boolean, touch: boolean, lab: Lab): Pr
 /** The village's state: the hero held by a vine where he stands, which the row must not show. */
 export async function openStatusLobby(lab: Lab): Promise<void> {
   const hero = lab.player;
-  const at = new THREE.Vector3(hero.pos.x + VINE_FROM, 0, hero.pos.z);
+  const at = new Vec3(hero.pos.x + VINE_FROM, 0, hero.pos.z);
   vineAt('barkhulk', at.x, at.z, -Math.PI / 2, VINE_FROM + VINE_PAST);
   await lab.until(() => hero.vines > 0, VINES_IN_FRAMES, 'the vine never held him in the village');
 }

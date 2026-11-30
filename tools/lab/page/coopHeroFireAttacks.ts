@@ -3,7 +3,7 @@
 // at his partner from behind (a raised shield takes a blow from his front), as a player casts it, its key held a
 // moment and let go, aimed at where the partner stands. From play: "lightning taps have no friendly fire, pls check
 // all default attacks for this - should be in lab": Stormcall's taps snapped to foes alone and landed past him.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { on } from '../../../src/events';
 import { weaponStyle } from '../../../src/loot/loadout';
@@ -76,7 +76,7 @@ export async function coopHeroFireAttack(lab: Lab, { style }: { style: string })
   const hero = G.player;
   const skill = hero.skillAt('mouse0');
   const channel = !!skill && 'tick' in skill.impl;
-  const back = new THREE.Vector3(-Math.sin(partner.facing), 0, -Math.cos(partner.facing))
+  const back = new Vec3(-Math.sin(partner.facing), 0, -Math.cos(partner.facing))
     .multiplyScalar(channel ? CHANNEL_BEHIND : BEHIND);
   hero.pos.set(partner.pos.x + back.x, hero.pos.y, partner.pos.z + back.z);
   hero.obj.position.x = hero.pos.x;
@@ -85,8 +85,8 @@ export async function coopHeroFireAttack(lab: Lab, { style }: { style: string })
   hero.energy = hero.stats.maxEnergy;
   const cast: string[] = [];
   const off = on('skillUsed', (impl) => cast.push(impl));
-  const aim = (): THREE.Vector3 => {
-    return new THREE.Vector3(partner.pos.x, partner.obj.position.y + partner.model.height * POINTED_AT, partner.pos.z);
+  const aim = (): Vec3 => {
+    return new Vec3(partner.pos.x, partner.obj.position.y + partner.model.height * POINTED_AT, partner.pos.z);
   };
   const held = channel ? CHANNEL_FRAMES : TAP_FRAMES;
   const dealt = await dealtDuring(standIn, async () => {

@@ -3,7 +3,7 @@
 // "in village cannot pick up items dropped by other players in 1st person or 3rd person view (using Alt)"). Under
 // mouse look the pointer is locked, and a locked mouse's events say where it was as the lock was taken (the lab plays
 // the lock as the browser holds it), so the floor read its names there, not under the cursor Alt holds.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import * as renderer from '../../../src/core/renderer';
 import { CAMERA, RUN } from '../../../src/data/balance';
@@ -41,7 +41,7 @@ const VIEW_PRESSES = 3;
 export function coopThrowBeforePartner(): boolean {
   const partner = G.players.find((player) => !player.local);
   if (!partner) return false;
-  const way = new THREE.Vector3(Math.sin(partner.facing), 0, Math.cos(partner.facing));
+  const way = new Vec3(Math.sin(partner.facing), 0, Math.cos(partner.facing));
   const at = partner.pos.clone().addScaledVector(way, AHEAD);
   throwItem(rollDrop(partner.cls, 1, 0), { x: at.x, z: at.z });
   return true;
