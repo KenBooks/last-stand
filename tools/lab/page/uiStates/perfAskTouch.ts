@@ -1,6 +1,6 @@
 // `lab ui`'s `perfAskTouch` state (`../uiKit.ts` `Steps`): the performance report's prompt on touch
 // (`../uiPerfAsk.ts`).
-import { ASK_CANARY, closePerfAsk, openPerfAskTouch, perfAskShown } from '../uiPerfAsk';
+import { ASK_CANARY, closePerfAsk, openPerfAskTouch, perfAskShown, promptTapped } from '../uiPerfAsk';
 import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
 
@@ -9,7 +9,11 @@ const STATE: Steps = {
   inRun: true,
   open: openPerfAskTouch,
   close: closePerfAsk,
-  check: (canary) => perfAskShown('perfAskTouch', canary),
+  check: async (canary, lab) => {
+    const shown = perfAskShown('perfAskTouch', canary);
+    const tapped = await promptTapped(lab, 'perfAskTouch');
+    return { lines: [...shown.lines, ...tapped.lines], problems: [...shown.problems, ...tapped.problems] };
+  },
   canary: caught(ASK_CANARY),
 };
 export default STATE;

@@ -145,6 +145,8 @@ export function initTouch(v: TouchVillage): void {
   // (the kit's panels drawn over it take the taps there: the lobby's on a short screen, the village's card)
   seeThrough(pad);
   pad.addEventListener('pointerdown', (e) => {
+    // (a finger on a panel drawn over the pad presses it, never the stick: ui/kit/press.ts)
+    if (overPanels.at(e.clientX, e.clientY)) return;
     e.preventDefault();
     if (stick) return;
     pad.setPointerCapture(e.pointerId);

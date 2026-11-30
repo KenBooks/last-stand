@@ -70,7 +70,9 @@ const FRAMED = { box: { border: 2 }, look: { ...TOAST_LOOK, border: FRAME_DARK }
 
 /** The performance report's prompt (`_perfAsk.scss`). */
 const PERF_ASK: Sheet = [
-  { at: '#perf-ask', ...FRAMED, box: () => ({ border: 2, width: Math.min(440, inWindow(24)), padding: [10, 12, 12, 14] }),
+  // (the card takes the pointer, as the page's did: without it every tap went to the world under it, from play "on
+  // mobile cannot tap on send perf report... nothing happens, it clicks under it instead")
+  { at: '#perf-ask', ...FRAMED, hits: true, box: () => ({ border: 2, width: Math.min(440, inWindow(24)), padding: [10, 12, 12, 14] }),
     text: { size: 13, line: 1.35, color: INK } },
   { at: '#perf-ask .pa-title', box: { margin: [0, 0, 4, 0] },
     text: () => ({ face: 'display', weight: 700, size: 15, color: accent() }) },
@@ -88,7 +90,7 @@ const PERF_ASK: Sheet = [
 
 /** A partner's ask for the local player's place in a duel, while it isn't in the rack's card (`_lobby.scss`). */
 const DUEL_ASK: Sheet = [
-  { at: '#duel-ask', flex: true, box: () => ({ direction: 'row', wrap: true, alignItems: 'center', justify: 'center',
+  { at: '#duel-ask', flex: true, hits: true, box: () => ({ direction: 'row', wrap: true, alignItems: 'center', justify: 'center',
     gap: [6, 10], maxWidth: inWindow(16), padding: [8, 10, 8, 14], border: 1 }),
   look: () => ({ ...TOAST_LOOK, border: accent() }), text: { size: 14, color: INK } },
   { at: '#duel-ask .btn', when: TOUCH, box: () => ({ minHeight: FINGER / uiScales.ui }) },
@@ -100,7 +102,7 @@ export const PROFILING_LAYER = 47;
 /** The profiler's card while it times the frame (`#profiling`, `_perfAsk.scss`): its title, the part being timed,
  *  a bar filling as it goes (the page's fill grown by its `scaleX`, read off its style here) and Cancel. */
 const PROFILING: Sheet = [
-  { at: '#profiling', ...FRAMED, box: () => ({ border: 2, width: Math.min(360, inWindow(24)),
+  { at: '#profiling', ...FRAMED, hits: true, box: () => ({ border: 2, width: Math.min(360, inWindow(24)),
     padding: [10, 12, 12, 14] }), text: { size: 13, line: 1.35, color: INK } },
   { at: '#profiling .prof-title', text: () => ({ face: 'display', weight: 700, size: 15, color: accent() }) },
   { at: '#profiling .prof-part', box: { margin: [2, 0, 7, 0], overflow: 'hidden' },

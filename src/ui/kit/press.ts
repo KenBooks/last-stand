@@ -11,6 +11,7 @@ import { engineCanvas } from '../../engine/index';
 import { overPanels } from '../../core/input';
 import { panelsRemoved, type Panel } from './panel';
 import { pressDragged } from './scroll';
+import { seenThrough } from './forward';
 
 /** How a pressable panel shows the pointer: not on it, over it, or pressing it. */
 export type PressState = 'none' | 'hover' | 'down';
@@ -75,9 +76,13 @@ function showAll(over: Pressable | null): void {
   if (canvas) canvas.style.cursor = over ? 'var(--cursor-hand)' : '';
 }
 
-/** Whether a pointer event is the engine's canvas's, its place meaning a place on it (not under the mouse's lock). */
+/** Whether a pointer event is the engine's canvas's, its place meaning a place on it (not under the mouse's lock):
+ *  on a page's element the screens are drawn over too (`seeThrough`: the touch stick's pad, the left half of a
+ *  touch screen, where a tap on the performance report's Send walked the hero and pressed nothing). */
 function onCanvas(e: PointerEvent): boolean {
-  return e.target === engineCanvas() && !document.pointerLockElement;
+  const target = e.target;
+  const canvasOrPad = target === engineCanvas() || (target instanceof Element && seenThrough(target));
+  return canvasOrPad && !document.pointerLockElement;
 }
 
 /** The page's pointer listened to for the panels, once the first is made. */
