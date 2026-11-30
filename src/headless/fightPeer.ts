@@ -58,7 +58,7 @@ export interface PeerState {
 }
 
 /** a game's state, as much of it as the server reads (`StateMsg` in net/session.ts) */
-interface StateReport { x?: number; z?: number; run?: number; rv?: number; l?: number }
+interface StateReport { x?: number; z?: number; run?: number; rs?: number; l?: number }
 
 /** One room's hero held here, by its peer id. */
 interface Seat { copy: HeroCopy; seen: boolean }
@@ -121,12 +121,12 @@ function start(m: FightStart, from: string): void {
   runs++;
 }
 
-/** A hero's state: his place, his revive key, whether he's in the run (once his game has said he is: till then he's
+/** A hero's state: his place, the partner he raises, whether he's in the run (once his game has said he is: till then he's
  *  readying it, and counted in). */
 function placed(seat: Seat, m: StateReport): void {
   const copy = seat.copy;
   if (typeof m.x === 'number' && typeof m.z === 'number') copy.pos.set(m.x, 0, m.z);
-  copy.reviving = m.rv === 1;
+  copy.raising = typeof m.rs === 'number' ? m.rs : -1;
   if (m.run === 1) seat.seen = true;
   copy.away = seat.seen && m.run !== 1;
 }

@@ -84,6 +84,17 @@ of the campfire's logs; the host, stood by it, points at it as a cursor over its
 for him while the guest's game reports him sat, a free log beside it must be, and once the guest is up his log must be
 again. `--canary` clears the host's copy of the guest's sit just before it points, which must read as the log free.
 
+`coop --scenarios helpers --party 3` runs alone (`node/coopHelpers.mjs`, `page/coopHelpers.ts`; #1033 and its review:
+"should only raise where you're pointing at... it should be possible to move view away from helped partner, while
+raise key is held"), at the choice after a wave, the host's game logging each downed partner's raise frame by frame.
+The guest falls; the third holds the revive key at him, then the host too: one helper must raise at the speed of
+`COOP.reviveTime` and two twice as fast, each within 10%. Then the guest and the third fall a few steps apart, both
+in the host's reach; the host turns his view to the guest, holds the key, and, holding it, turns his view to the
+third: he must raise the guest all along and the guest alone rise, the third never raised (not as the view turns,
+nor once the guest is up with the key still held), and let go and pressed again at the third, the third. Before the review one helper raised every
+partner in his reach at once. `--canary` takes the lock out (the host raises whoever he aims at, frame by frame), which
+must be caught.
+
 `coop --scenarios hero-fire` runs alone on a pair (`node/coopHeroFire.mjs`, `page/coopHeroFire.ts`): friendly fire
 between heroes in a run (`game/friendlyFire.ts`). Held in the run's countdown, each game deals its partner's stand-in
 100 arcane and the partner's own game must take the room's share (50%) of it through his resistance, and a hit of four

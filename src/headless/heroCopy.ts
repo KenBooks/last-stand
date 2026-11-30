@@ -21,8 +21,8 @@ export class HeroCopy {
   /** a downed hero's seconds left, and how far he is raised (the host's: `updateDowned` in game/run.ts) */
   bleed = 0;
   revive = 0;
-  /** his game says he holds the revive key */
-  reviving = false;
+  /** the slot of the partner his game says he raises (game/revive.ts), -1: none */
+  raising = -1;
   life = 1;
   deadT = -1;
   flying = false;

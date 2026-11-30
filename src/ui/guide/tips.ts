@@ -157,7 +157,7 @@ export const TIPS_PAGES: Tip[] = [
       'Signed in to cloud saves, Play together\'s Friends tab gives you a friend code to share. Friends see when you are online and in which room, join it from their list, and you can invite them into yours.',
       'Each player keeps their own loot: nothing is shared or stolen.',
       `<b>Friendly fire</b>: your skills hurt your partners too, ${pct(HERO_FIRE.share)} of their damage unless the host set another share (or none) as they opened the room. Mind where you aim. A foe's bolt or slam hurts the foes it meets too, whole unless the host set less.`,
-      `A fallen partner bleeds out over ${secs(COOP.bleedOut)}. Stand within ${num(COOP.reviveRange)} m and hold E (or the Revive button) for ${secs(COOP.reviveTime)} to raise them with ${pct(COOP.reviveLife)} of their Health. More teammates helping raises them faster.`,
+      `A fallen partner bleeds out over ${secs(COOP.bleedOut)}. Stand within ${num(COOP.reviveRange)} m, point at them and hold E (or the Revive button) for ${secs(COOP.reviveTime)} to raise them with ${pct(COOP.reviveLife)} of their Health: you raise the one you pointed at as you pressed, wherever you look while you hold. More teammates helping raises them faster.`,
       `Waves grow with the party: ${PARTY.foes.map((f, i) => `${i + 1}: ${num(f, 2)}× the foes`).join(', ')}, each with more Health.`,
       'Hold Left Shift to ping a spot or a foe for your party, and press Enter to chat.',
       'A mage with a healing staff keeps everyone standing; a warrior with a shield draws the blows; a ranger marks the biggest threat for all.',

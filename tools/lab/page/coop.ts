@@ -78,6 +78,9 @@ import { togetherNow, type Together } from './coopEnds';
 export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks';
 export { coopFloorHeld, coopPickWithAlt, coopThrowBeforePartner } from './coopFloorPick';
 export { coopChatEnterBetween, coopChatSendTyped, coopChatType } from './coopChatKeys';
+export {
+  coopForgetRaised, coopHelperAim, coopHelperAt, coopHelperHold, coopHelperStand, coopRaiseLog, coopRaiseWatch,
+} from './coopHelpers';
 export { coopRaisedSeen, coopStandByPartner, coopVoteForDowned } from './coopRaised';
 export { coopRestoreSeen, coopWound } from './coopRestore';
 export { coopCode, coopFall, coopLeaveAgain, coopQuitCanary } from './coopEnds';

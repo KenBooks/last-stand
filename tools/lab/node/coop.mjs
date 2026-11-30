@@ -24,6 +24,7 @@ import { fightPartyDuel } from './coopDuelParty.mjs';
 import { everyoneBanks } from './coopBanks.mjs';
 import { chatKeys } from './coopChatKeys.mjs';
 import { floorPick } from './coopFloorPick.mjs';
+import { helpersRaise } from './coopHelpers.mjs';
 import { raisedBetweenWaves } from './coopRaised.mjs';
 import { everyoneRestored } from './coopRestore.mjs';
 import { runsEnds } from './coopEnds.mjs';
@@ -858,7 +859,11 @@ export async function runCoop(side, options) {
   if (restore && scenarios.length !== 1) throw labError('coop: restore runs alone');
   const raised = scenarios?.includes('raised');
   if (raised && (scenarios.length !== 1 || party !== 2)) throw labError('coop: raised runs alone, on a pair');
-  if (canary && party !== 2 && !banks && !restore) throw labError('coop: --canary is a pair\'s alone (no --party)');
+  const helpers = scenarios?.includes('helpers');
+  if (helpers && (scenarios.length !== 1 || party !== 3)) throw labError('coop: helpers runs alone, --party 3');
+  if (canary && party !== 2 && !banks && !restore && !helpers) {
+    throw labError('coop: --canary is a pair\'s alone (no --party)');
+  }
   if (party < 2 || party > PARTY_MOST) throw labError(`coop: --party is 2 to ${PARTY_MOST}`);
   const partners = [];
   for (let index = 1; index < party; index++) partners.push(await side.openPartner(side.heroClass));
@@ -995,6 +1000,11 @@ export async function runCoop(side, options) {
     if (raised) {
       // (a hero down between waves holds the next wave: node/coopRaised.mjs)
       problems.push(...await raisedBetweenWaves(pair, callPage, lines, { canary }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (helpers) {
+      // (two raising one faster, and a hero raising the partner he pointed at: node/coopHelpers.mjs)
+      problems.push(...await helpersRaise(pair, callPage, lines, { canary }));
       return { text: lines.join('\n'), problems };
     }
     if (restore) {

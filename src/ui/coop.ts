@@ -32,6 +32,7 @@ import { bindColourPicker, colourPickerHtml } from './colourPicker';
 import { portraitPickerHtml, bindPortraitPicker, portraitHtml, syncPortrait } from './portraitPicker';
 import { heroColour } from '../data/heroColours';
 import type { Player } from '../entities/player';
+import { pointedDowned, raisedBy, raises } from '../game/revive';
 import { flyingFree, toggleFree, watchedPlayer, watchNext } from '../game/spectate';
 import { signedIn } from '../loot/cloud';
 import * as cloudApi from '../loot/cloudApi';
@@ -1345,7 +1346,7 @@ export function updateCoopHud(): void {
   const down = me.downed && !me.out;
   note.classList.toggle('hidden', !down);
   if (down) {
-    const raisers = others.filter((p) => p.reviving && Math.hypot(p.pos.x - me.pos.x, p.pos.z - me.pos.z) < COOP.reviveRange);
+    const raisers = others.filter((p) => raises(p, me));
     const raiser = raisers[0];
     const raising = me.revive > 0
       ? raisers.length > 1
@@ -1362,8 +1363,9 @@ export function updateCoopHud(): void {
   spec.classList.toggle('hidden', !watching || !$('#summary').classList.contains('hidden'));
   if (watching) sayWatching(spec);
 
-  // a downed partner: the marker on the nearest (or at the screen's edge), and on touch the button to hold
-  const downed = me.active ? nearestDowned(others) : undefined;
+  // a downed partner: the marker on the one he raises, else the one he points at in reach, else the nearest (or at
+  // the screen's edge), and on touch the button to hold
+  const downed = me.active ? raisedBy(me) ?? pointedDowned(me) ?? nearestDowned(others) : undefined;
   const near = !!downed && Math.hypot(downed.pos.x - me.pos.x, downed.pos.z - me.pos.z) < COOP.reviveRange;
   markDowned(downed, near);
   promptRaise(downed, near);

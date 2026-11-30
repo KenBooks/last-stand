@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { afterBiome, biomeReady, everyBiomeReady, readyBiome, readyEveryBiome } from './game/biomeReady';
 import { bossReady, everyBossWarm, readyEveryBoss, readyNextBoss } from './game/bossReady';
+import { updateRaising } from './game/revive';
 import { G } from './state';
 import { keepBootPaceHidden } from './core/hiddenBoot';
 import { sceneReady } from './engine/pipelinesAside';
@@ -1243,7 +1244,7 @@ function update(dt: number): void {
   // from the hero's own pose)
   perfLap('village');
   // the player can move and cast in both the arena and the lobby (sandbox); co-op partners as reported
-  G.player.reviving = G.mode === 'run' && !G.menuOpen && (isDown('e') || touchReviving());
+  updateRaising(G.player, G.mode === 'run' && !G.menuOpen && (isDown('e') || touchReviving()));
   for (const p of G.players) p.update(dt);
   perfLap('player');
   updateHall(dt);
@@ -1271,7 +1272,7 @@ function update(dt: number): void {
   // co-op pings: Left Shift held and let go, a long press on the minimap (in a run, or the lobby's practice)
   updatePingInput(dt, G.mode === 'run' ? !G.menuOpen : menuStowed() && !savesOpen() && !hallOpen() && !G.menuOpen);
   perfLap('enemies');
-  updateSession(dt, G.player.reviving);
+  updateSession(dt, G.player.raising);
   frameScreens();
   syncPractice();
   updateNameTags();
