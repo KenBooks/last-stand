@@ -586,6 +586,47 @@ function lobbyStallsOf(record, traced, revealedAt, end, listedMs) {
     .map((frame) => ({ ...stallOf(frame, record, traced, links), at: (frame.at - revealedAt) / 1000 }));
 }
 
+/** a frame at 144 a second (ms): the loading screen is held to it as the lobby is (from the owner: "loading
+ *  progress butter smooth with no lags... same 144 FPS") */
+const LOADING_FRAME_MS = 1000 / 144;
+
+/** the least change of the bar's share that counts as moving */
+const BAR_MOVED = 0.0005;
+
+/** The loading bar as `frames` read it (`bar`, its share as drawn): the longest it stood still (ms) and the most it
+ *  went back (a share); null where no frame read it. */
+function barOf(frames) {
+  const read = frames.filter((frame) => typeof frame.bar === 'number');
+  if (read.length < 2) return null;
+  let still = 0;
+  let back = 0;
+  let since = read[0].at;
+  for (let index = 1; index < read.length; index++) {
+    const change = read[index].bar - read[index - 1].bar;
+    back = Math.max(back, -change);
+    if (Math.abs(change) >= BAR_MOVED) since = read[index].at;
+    still = Math.max(still, read[index].at - since);
+  }
+  return { still, back };
+}
+
+/**
+ * The loading screen's frames, from the boot's first step (`from`) to the lobby's reveal: how many there were, how
+ * many went over a frame at 144 a second and their longest, and those held up `listedMs` or longer, each with what
+ * was busy through it (`stallOf`), `at` in seconds from the first step.
+ */
+function loadingFramesOf(record, traced, from, revealedAt, listedMs) {
+  if (revealedAt === null || from === null) return null;
+  const links = traced.links.filter((link) => link.at !== null);
+  const frames = record.frames.filter((frame) => frame.at - frame.ms >= from && frame.at <= revealedAt);
+  const over = frames.filter((frame) => frame.ms > LOADING_FRAME_MS);
+  const longest = frames.reduce((most, frame) => Math.max(most, frame.ms), 0);
+  const stalls = frames
+    .filter((frame) => frame.ms >= listedMs)
+    .map((frame) => ({ ...stallOf(frame, record, traced, links), at: (frame.at - from) / 1000 }));
+  return { count: frames.length, over: over.length, longest, stalls, bar: barOf(frames) };
+}
+
 /** The frames held up `listedMs` or longer from Start (`startedAt`) to `end`, its loading bar's and the run's, each
  *  with what was busy through it (`stallOf`), `at` in seconds from Start. */
 function runStallsOf(record, traced, startedAt, end, listedMs) {
@@ -972,6 +1013,7 @@ export function analyzeBoot(record, events, mark, sourceOf = () => null, listedM
     lobby: refresh === null ? null : lobbyRateOf(record.frames, revealedAt, lobbyEnd, refresh, traced),
     listedMs,
     lobbyStalls: lobbyStallsOf(record, traced, revealedAt, lobbyEnd, listedMs),
+    loading: loadingFramesOf(record, traced, record.phases[0]?.at ?? null, revealedAt, listedMs),
     lobbyBuilt: builtInMainOf(traced.dawn, revealedAt, lobbyEnd),
     runStalls: runStallsOf(record, traced, startedAt, end, listedMs),
     clockFound: traced.stamp !== null,

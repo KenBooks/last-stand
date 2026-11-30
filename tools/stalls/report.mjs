@@ -529,6 +529,7 @@ export function bootText(measure, { links = false } = {}) {
     ...(findings.under ? underLines(findings.under) : []),
     ...(findings.windFit ? windFitLines(findings.windFit) : []),
     ...(findings.lobby ? lobbyLines(findings.lobby) : []),
+    ...loadingLines(findings),
     ...lobbyStallLines(findings),
     ...lobbyBuiltLines(findings),
     ...runStallLines(findings),
@@ -536,6 +537,20 @@ export function bootText(measure, { links = false } = {}) {
   ];
   if (!findings.clockFound) lines.push('  (the page\'s mark is missing from the trace: no step\'s work)');
   return lines.join('\n');
+}
+
+/** The loading screen's frames (`analyze.mjs` `loadingFramesOf`): how many went over a frame at 144 a second and the
+ *  longest, then those held up `listedMs` or more, each as a stall is listed, its time from the boot's first step. */
+function loadingLines({ loading, listedMs }) {
+  if (!loading) return [];
+  const head = `  the loading screen's frames: ${loading.count}, ${loading.over} over a frame at 144 a second, `
+    + `the longest ${Math.round(loading.longest)} ms; held up ${listedMs} ms or more: ${loading.stalls.length} times`
+    + (loading.stalls.length ? ' (times from the first step)' : '');
+  const bar = loading.bar
+    ? [`  the loading bar stood still ${Math.round(loading.bar.still)} ms at most, `
+      + (loading.bar.back > 0 ? `went back ${loading.bar.back.toFixed(3)} of its length` : 'never went back')]
+    : [];
+  return [head, ...bar, ...loading.stalls.flatMap((stall) => stallLines(stall).map((line) => `  ${line}`))];
 }
 
 /** The lobby's frames held up from its reveal to Start (`analyze.mjs` `lobbyStallsOf`), each as a stall is listed,

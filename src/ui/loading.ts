@@ -19,13 +19,32 @@ function showTip(): void {
 /** each step the loading screen showed and when (the page's clock, ms), for the perf report's boot */
 export const loadingSteps: { at: number; label: string }[] = [];
 
+/** the bar's share at each of the boot's steps (main.ts's `loadingStep`s), and its end */
+const SHARES = [0.05, 0.14, 0.24, 0.35, 0.55, 0.6, 0.7, 0.78, 0.85, 1];
+/** between two steps the bar creeps this share of the way to the next, slowing as it goes, over `CREEP_S`: set to a
+ *  step's share in 0.35 s, it stood still through the step's work (up to 4 s on a first visit) and then jumped. A
+ *  transition of its transform is the compositor's, so it goes on while the boot holds the main thread */
+const CREEP_SHARE = 0.9;
+const CREEP_S = 5;
+const CREEP_EASE = 'cubic-bezier(.15, .7, .3, 1)';
+
+/** Where the bar creeps to from a step at `progress`: most of the way to the next step's share, never past it. */
+function creepTo(progress: number): number {
+  const next = SHARES.find((share) => share > progress + 1e-6) ?? 1;
+  return progress + CREEP_SHARE * (next - progress);
+}
+
+const fill = (): HTMLElement | null => el().querySelector<HTMLElement>('.ld-fill');
+
 /** Show a step, then wait until the browser has painted it: the work that follows blocks the main thread. */
 export async function loadingStep(label: string, progress: number): Promise<void> {
   loadingSteps.push({ at: performance.now(), label });
   if (!tipTimer) { showTip(); tipTimer = window.setInterval(showTip, 6000); }
   sub().textContent = label;
   recorder.bootStep(label);
-  el().style.setProperty('--p', String(progress));
+  const bar = fill();
+  if (bar) bar.style.transition = `transform ${CREEP_S}s ${CREEP_EASE}`;
+  el().style.setProperty('--p', String(creepTo(progress)));
   await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r)));
 }
 
@@ -84,6 +103,9 @@ export const loadingLeft = new Promise<void>((resolve) => { resolveLeft = resolv
 /** Call when the game loop starts; once the lobby renders smoothly, calls `onReveal` and leaves (`loadingLeft`). */
 export function loadingDone(onReveal: () => void): void {
   const l = el();
+  // (its last stretch at the page's own pace, 0.35 s: the boot's work is done)
+  const bar = fill();
+  if (bar) bar.style.transition = '';
   l.style.setProperty('--p', '1');
   const plain = plainExit();
   if (plain) dropWind();
