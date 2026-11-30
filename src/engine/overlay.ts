@@ -30,6 +30,13 @@ export function overlayPaint(
   return engine()?.overlay_paint(canvas, fromX, fromY, w, h, x, y) ?? false;
 }
 
+/** The atlas packed again on the GPU: made anew `side` pixels square, each of `moves` (from x, y, to x, y, width,
+ *  height a picture) copied over from the old one; nothing else of it kept. */
+export function overlayRepack(side: number, moves: Uint32Array): void {
+  overChanged('the atlas packed again');
+  engine()?.overlay_repack(side, moves);
+}
+
 /**
  * The rows drawn over the engine's next frames: `count` of `rows`, each box in pixels of a frame `width` by `height`
  * (the page's frame, which it places by), drawn on the engine's canvas at its own size, the screen's pixels whatever

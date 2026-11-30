@@ -60,7 +60,7 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   1px` is a panel round it with a border and a margin of -1 (`targetFrame.ts`); an empty `div` is no line, its margin
   kept (`say('')` drops the text: shown hidden, the frame's bar stood 4 px higher than main's).
 - **Text is a label of the overlay's** (`overlay/layer.ts`'s `Label`, never shown in the world): painted into its
-  atlas with the canvas as the world's labels are, painted again when the atlas is emptied (a new ratio, a repack),
+  atlas with the canvas as the world's labels are, painted again at a new ratio and moved on the GPU at a repack (its look written again, `Label.moves`),
   and its slot handed to the engine as the panel's picture. Its box is its text's line box, as the page's.
 - **Grid and block are laid out as flex** (Bulwark builds taffy's flexbox alone: its grid and block were 207 KB more of
   the wasm): a panel ported from a CSS grid is rows and columns of flex.

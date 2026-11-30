@@ -5,11 +5,12 @@
 // moved every frame by a transform, Chrome repainted the page round them, and froze for seconds on Windows.)
 import { G } from '../../state';
 import { frameRect, overFrame } from '../../core/renderer';
-import { OVERLAY_ROW, overlayRows } from '../../engine/overlay';
+import { OVERLAY_ROW, overlayRepack, overlayRows } from '../../engine/overlay';
 import { uiScales } from '../scale';
 import { sendOutline } from './outline';
 import {
-  atlasCrowded, atlasSide, clearAtlas, crowdedWhy, fits, freeSlot, paintAt, takeSlot, uploadSlot, type Slot,
+  atlasCrowded, atlasReady, atlasSide, clearAtlas, crowdedWhy, fits, freeSlot, paintAt, sendPainted, takeSlot,
+  uploadSlot, type Slot,
 } from './atlas';
 
 /**
@@ -49,6 +50,8 @@ export class Label {
   ay = 1;
   alpha = 1;
   scale = 1;
+  /** how many times a repack moved its picture to another slot on the GPU, unpainted (`moveLabels`) */
+  moves = 0;
   /** a label the pointer can pick (the floor's names) */
   pickable = false;
   /** its box on screen as last drawn (css px) */
@@ -132,13 +135,54 @@ let atlasRatio = 0;
  *  ratio, a resize the UI's scale), or packed again when it's full of slots given back. */
 function restartAtlas(ratio: number): void {
   atlasRepacks.count++;
-  atlasRepacks.why = ratio !== atlasRatio ? 'a new ratio' : crowdedWhy();
+  const newRatio = ratio !== atlasRatio;
+  atlasRepacks.why = newRatio ? 'a new ratio' : crowdedWhy();
   atlasRatio = ratio;
+  if (!newRatio && !atlasPlant.repaint && moveLabels(ratio)) return;
   clearAtlas(ratio);
   for (const l of labels) {
     l.slot = null;
     l.painted = 0;
   }
+}
+
+/**
+ * The atlas packed again at the same ratio by moving what's painted: each label painted in its font now takes a slot
+ * of the emptied atlas, and the engine copies its pixels there on the GPU (Bulwark's `overlay_repack`); one with
+ * none, or that finds no room, is painted again. Painted again, every label of the guide's pages was 90 a frame, a
+ * frame of 20 to 40 ms each repack (`lab guidewalk`). False before the engine has its atlas.
+ */
+function moveLabels(ratio: number): boolean {
+  if (!atlasReady()) return false;
+  // (what's painted this frame and not yet sent goes into the old atlas first, to move with the rest)
+  sendPainted();
+  const from = new Map<Label, Slot>();
+  for (const l of labels) {
+    if (l.slot && l.painted > 0 && l.paintedFonts === fontLoads) from.set(l, l.slot);
+  }
+  clearAtlas(ratio);
+  const moves: number[] = [];
+  for (const l of labels) {
+    const old = from.get(l);
+    l.slot = null;
+    if (!old) {
+      l.painted = 0;
+      continue;
+    }
+    const { w, h } = l.size;
+    const pw = Math.ceil(w * l.painted), ph = Math.ceil(h * l.painted);
+    const slot = takeSlot(pw, ph);
+    if (!slot) {
+      l.painted = 0;
+      continue;
+    }
+    l.slot = slot;
+    l.moves++;
+    moves.push(old.x + atlasPlant.moveOff, old.y, slot.x, slot.y, pw, ph);
+  }
+  overlayRepack(atlasSide(), Uint32Array.from(moves));
+  atlasRepacks.moved += from.size;
+  return true;
 }
 
 /**
@@ -157,10 +201,18 @@ export function keepAtlas(): void {
 
 /** How many times the atlas was emptied and every label painted again, and why the last time (a harness's count:
  *  `lab guidewalk`). */
-export const atlasRepacks = { count: 0, why: '' };
+export const atlasRepacks = { count: 0, why: '', moved: 0 };
 
-/** A lab canary's: the panels' frame keeps no atlas, as the game's step alone kept it before (`lab guidewalk`). */
-export const atlasPlant = { notByPanels: false };
+/** A lab canary's: the panels' frame keeps no atlas, as the game's step alone kept it before; a repack paints every
+ *  label again, as before the engine moved them; a move copies from this many px right of the label (`lab
+ *  guidewalk`). */
+export const atlasPlant = { notByPanels: false, repaint: false, moveOff: 0 };
+
+/** The atlas packed again now, as a full one is (a harness's: `lab guidewalk` holds a still page's frame to the one
+ *  before). */
+export function repackNow(): void {
+  restartAtlas(atlasRatio);
+}
 /** whether `layoutLabels` is keeping the atlas now (the canary skips the panels' call alone) */
 let inLayout = false;
 

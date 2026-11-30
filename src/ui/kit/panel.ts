@@ -56,6 +56,8 @@ export class Panel {
   /** the scale and canvas ratio its numbers were last written at, and its text painted at */
   private writtenAt = 0;
   private paintedAt = 0;
+  /** its text's moves by a repack its look was last written at (`Label.moves`) */
+  private lookedAtMove = 0;
   private removed = false;
 
   readonly parent: Panel | null;
@@ -424,9 +426,14 @@ export class Panel {
         label.paint(paint);
         if (label.painted === paint) {
           this.paintedAt = paint;
+          this.lookedAtMove = label.moves;
           uiContent(this.id, contentOf(text, k));
           relook = true;
         }
+      } else if (label.slot && this.lookedAtMove !== label.moves) {
+        // (its picture moved by a repack, unpainted: its look's corners in the atlas are written again)
+        this.lookedAtMove = label.moves;
+        relook = true;
       }
     }
     if (this.writtenAt !== k) {

@@ -8,16 +8,18 @@ export default {
     + 'section and entry clicked where the kit draws it; each click (its handlers and the layout it leaves) and every '
     + 'frame till its page is made within a 144th of a second, the page made within 6 frames, and no text shown '
     + 'without its slot of the atlas (`--canary=atlas` keeps the atlas in the game\'s step alone, `--canary=stall` '
-    + 'holds the first entry\'s click 10 ms)',
+    + 'holds the first entry\'s click 10 ms, `--canary=repaint` paints every label again at a repack, `--canary=moved` copies each repack\'s labels '
+    + 'from 2 px beside them); last, a still page packed again must leave its frame as it was',
   help: 'the guide opened by G in a run (paused) and every page clicked on the browser\'s clock: a click or a frame '
     + 'over 6.94 ms, a page made later than 6 frames, or a text shown blank is a problem',
   options: {
     canary: {
       kind: 'choice',
-      choices: ['atlas', 'stall'],
-      usage: 'atlas|stall',
+      choices: ['atlas', 'stall', 'repaint', 'moved'],
+      usage: 'atlas|stall|repaint|moved',
       help: 'plant a fault the measure must catch: the atlas kept by the game\'s step alone, never while paused '
-        + '(atlas), or the first entry\'s click held 10 ms (stall)',
+        + '(atlas), the first entry\'s click held 10 ms (stall), or a repack painting every label again in place of '
+        + 'moving them on the GPU (repaint), or a repack\'s moves copied from 2 px beside their labels (moved)',
     },
     ...SETUP_OPTIONS,
     ...COMMON_OPTIONS,

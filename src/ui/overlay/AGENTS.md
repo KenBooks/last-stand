@@ -12,16 +12,21 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   would sit the hero on): what's outlined is a list of targets, each an object or one instance of an instanced mesh
   (a stone among the boulders, a drum among the drums: drawn alone as a mesh of its own, `lone`, its matrix the
   instance's). Given the same list each frame, nothing is made again. the foe's solid meshes drawn white into a mask of their own (each with a mask material made for its own, its alpha test kept: a leaf card drawn whole outlined as a box; glows and particles hidden), and the mask's edge drawn over the finished frame within the foe's box on the screen, under the world's labels and in front of everything else. It's a render of the foe alone, never of the scene with a layer: that would see none of the scene's lights, and every lit material would look for its program again the next frame. Its programs are compiled at load on one of every foe and every biome's seats (`compileOutline`, waited for by the warm-up through its `also`, then drawn by `warmOutline` in `game/warmup.ts`: drawn alone, the lobby's dummies' mask and the edge were linked inside their draws). A creature's own meshes are on the crowd's layer (`models/crowd.ts`: its crowd draws it), which the camera has on while the mask is drawn. **On WebGPU the masks' and the edge's pipelines are compiled beside the frames** (`compileOutlineAhead`, three's `compileAsync`, from `compileOutline` and before `warmOutline` draws): three's `compile` is a stand-in there (`core/webgpu.ts`), so the draws made them, each compiled whole in the GPU process's main thread, and a first visit's lobby froze 133 and 361 ms a second after it showed (`npm run stalls -- --scenario boot --dawn` fails on one now). three's `compileAsync` keeps its state on the renderer between its steps, so two at once threw (`Cannot destructure property 'useFrameBufferTarget'`): the outline's go one after another, each setting the mask's target and the crowd's layer as it's asked, and a warm-up waits for its parts' before letting them go.
-- **A full atlas packed again costs a frame of 30 to 40 ms** at 2560x1440 (`lab guidewalk`, the guide's pages
-  clicked through: 7 over 36 pages, each 90 texts painted, 10 to 13 ms, and sent, 17 to 22 ms, 94% of it the
-  browser's `copyExternalImageToTexture`, a copy 0.1 to 0.2 ms; `atlasRepacks` counts them and why). Tried and
-  out: a shelf emptied as its last label goes (the guide's long-lived words pin nearly every shelf: 9 repacks), shelves
+- **A full atlas is packed again by moving its pixels on the GPU** (`moveLabels` in `layer.ts`, Bulwark's
+  `overlay_repack`): each label painted in the fonts now takes a slot of the emptied packing, and the engine makes a
+  fresh atlas and copies each one's pixels to its new place; only a label with none, or none in the fonts loaded
+  since, is painted again, and a new ratio still empties it for all to be painted. A panel whose text moved writes its
+  look again (`Label.moves`: its picture's corners in the atlas), and the panels' pass keys the atlas by its own
+  number (by its side, they read the old texture after a repack at the same side). Painted again, a repack was a
+  frame of 20 to 40 ms (90 texts painted, 10 to 13 ms, and sent, 17 to 22 ms); moved, the guide's worst frames are 10
+  to 14 ms, none from a repack. `lab guidewalk` packs a still page again and holds its frame to the one before, 0
+  pixels apart (`guideRepack.ts`; `--canary=moved` copies from 2 px beside each label, `--canary=repaint` paints them
+  as before). Tried and out before it: a shelf emptied as its last label goes (the guide's long-lived words pin nearly every shelf: 9 repacks), shelves
   kept apart by the screen or scrolling page a label is in (each pool's own shelves of each height ran the rows out:
   82), and emptying only the shelves mostly given back (13, and a page's words blank once), and the painted bytes
   uploaded in place of the copy (`getImageData`, premultiplied, Bulwark's `writeTexture`: 476 ms of `sendPainted`
   over the walk against the copy's 217 to 230, `getImageData` alone 353, as it rasterizes the canvas's pending text
-  and divides its alpha out). What's left: fewer labels painted in a repack, or an atlas that never fills on the
-  guide.
+  and divides its alpha out).
 - **Labels painted in a frame are sent a row at a time** (`atlasRows.ts`, `sendPainted` before the engine's frame):
   each painted at its slot's place on a CPU canvas of its shelf's row (`willReadFrequently`: on the GPU each send
   waited on both), and each run of slots side by side sent in one copy. A label a copy, a guide page's 950 words were

@@ -21,13 +21,18 @@ import { stillMaking } from '../../../src/ui/kit/drawn';
 import { G } from '../../../src/state';
 import { perfClock } from '../../../src/ui/perfHud';
 import { lastFrameParts } from '../../../src/perf/frameParts';
+import { repackHeld, repackLine, type RepackHeld } from './guideRepack';
 
 /** Options of `lab guidewalk`. */
 export interface GuideWalkOptions {
-  /** plant a fault the measure must catch: the atlas kept by the game's step alone (`atlas`), or the first entry's
-   *  click made 10 ms slower (`stall`) */
-  canary?: 'atlas' | 'stall';
+  /** plant a fault the measure must catch: the atlas kept by the game's step alone (`atlas`), the first entry's
+   *  click made 10 ms slower (`stall`), a repack painting every label again (`repaint`), or a repack's moves copied
+   *  from beside their labels (`moved`) */
+  canary?: 'atlas' | 'stall' | 'repaint' | 'moved';
 }
+
+/** how far right of its label the `moved` canary copies each label from in a repack (px) */
+const MOVED_OFF = 2;
 
 /** a frame at 144 a second on the owner's 4070 Ti (ms): "it should fail on screens below 144 FPS, on this hardware" */
 const FRAME_MS = 1000 / 144;
@@ -216,6 +221,8 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
   const clock = perfClock.now;
   perfClock.now = realNow;
   atlasPlant.notByPanels = canary === 'atlas';
+  atlasPlant.repaint = canary === 'repaint';
+  const movedBefore = atlasRepacks.moved;
   const pages: PageOpened[] = [];
   try {
     await openByG(lab);
@@ -228,17 +235,23 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
         pages.push(await openPage(lab, `${section}: ${entry}`, `#guide [data-ge="${entry}"]`, clicks));
       }
     }
-    return reportOf(pages, picturesMs, canary);
+    const moved = atlasRepacks.moved - movedBefore;
+    const held = await repackHeld(lab, canary === 'moved' ? MOVED_OFF : 0);
+    return reportOf(pages, picturesMs, canary, moved, held);
   } finally {
     clicks.stop();
     perfClock.now = clock;
     atlasPlant.notByPanels = false;
+    atlasPlant.repaint = false;
     window.__labClock.flow(false);
   }
 }
 
 /** The walk's lines and problems; under a canary, the problem it planted caught or not. */
-function reportOf(pages: PageOpened[], picturesMs: number, canary: GuideWalkOptions['canary']): Report {
+function reportOf(
+  pages: PageOpened[], picturesMs: number, canary: GuideWalkOptions['canary'], moved: number, held: RepackHeld,
+): Report {
+  const still = repackLine(held);
   const slow = pages.filter((page) => worstOf(page) > FRAME_MS);
   const late = pages.filter((page) => page.madeIn > MADE_FRAMES);
   const blank = pages.filter((page) => page.blank.length);
@@ -249,9 +262,11 @@ function reportOf(pages: PageOpened[], picturesMs: number, canary: GuideWalkOpti
     `over a frame at 144 a second (${FRAME_MS.toFixed(2)} ms), click or frame: ${slow.length} of ${pages.length}`,
     `made whole later than ${MADE_FRAMES} frames after the click: ${late.length}`,
     `the atlas packed again: ${pages.reduce((sum, page) => sum + page.repacks, 0)} times over the walk`
-      + ` (${atlasSide()} px, ${(atlasUse() * 100).toFixed(0)}% of its rows used at the end)`,
+      + ` (${atlasSide()} px, ${(atlasUse() * 100).toFixed(0)}% of its rows used at the end),`
+      + ` ${moved} labels moved on the GPU`,
     `with texts shown blank (no slot of the atlas): ${blank.length}`
       + (blank.length ? ` (${blank.slice(0, 3).map((page) => `${page.name}: ${blankWords(page)}`).join('; ')})` : ''),
+    still.line,
     'the slowest:',
     ...bySlowest.slice(0, LISTED).map((page) => `  ${lineOf(page)}`),
   ];
@@ -259,6 +274,16 @@ function reportOf(pages: PageOpened[], picturesMs: number, canary: GuideWalkOpti
   if (canary === 'atlas') {
     return { text: `${text}\ncanary: the atlas kept by the game's step alone`,
       problems: blank.length ? [] : ['the blank texts of an atlas never packed again were missed'] };
+  }
+  if (canary === 'moved') {
+    return { text: `${text}\ncanary: each repack's move copied from ${MOVED_OFF} px right of its label`,
+      problems: still.problem ? [] : ['the labels moved from the wrong place were missed'] };
+  }
+  if (canary === 'repaint') {
+    const repacked = pages.filter((page) => page.repacks > 0);
+    const caught = repacked.some((page) => worstOf(page) > FRAME_MS);
+    return { text: `${text}\ncanary: a repack paints every label again`,
+      problems: caught ? [] : ['the repacks painting every label again were missed'] };
   }
   if (canary === 'stall') {
     const first = pages[1];
@@ -272,6 +297,7 @@ function reportOf(pages: PageOpened[], picturesMs: number, canary: GuideWalkOpti
     ...blank.map((page) => `blank: ${page.name}: ${blankWords(page)}`),
   ];
   if (!Number.isFinite(picturesMs)) problems.push(lines[0]);
+  if (still.problem) problems.push(still.problem);
   return { text, problems };
 }
 
