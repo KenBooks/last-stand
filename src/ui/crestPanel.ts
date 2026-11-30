@@ -1,0 +1,168 @@
+// The village's crest drawn by the engine (ui/kit; #973): WARDENHOLLOW at the top's middle of the lobby, from
+// `_lobby.scss`'s `.menu-crest .logo-art`. Its elements stay on the page, laid out as before and painting nothing
+// (`.kit-ghost` on each of the art's parts), because the loading screen's letters gather into them (`logoWind.ts`
+// snapshots the letters' markup and lays its picture of them in the art) and the crest blows away from them
+// (`crestBlow.ts`). Each frame the panel draws what the art holds as the page would: the picture the letters gathered
+// into, or the glow and the steel letters under the art's drop shadow, at the art's opacity and the glow's (both
+// eased by the page: a transition, an animation). While the crest blows, its letters are swept by a clip-path the
+// kit can't draw, so for those seconds the page draws them itself.
+import { Panel, LAYERS, layer, onFrame } from './kit/panel';
+import { svgArt } from './kit/svgArt';
+import { crestNow } from './crestBlow';
+import { uiScales } from './scale';
+
+/** how far the art's shadow reaches past what it's cast by (`drop-shadow(0 2px 6px ...)`: three deviations and the
+ *  offset), css px of the art */
+const REACH = 20;
+/** how far past its viewBox each svg is drawn, units of its viewBox: the page's are `overflow: visible`, and the
+ *  glow's blur reaches 42 past its words (3 deviations of 14), the steel's own shadow 21 (its offset, 3 of its blur).
+ *  Drawn within the viewBox, the glow was cut at the box: 40% of main's red round the letters. */
+const MARGIN = 50;
+const GHOST = 'kit-ghost';
+/** the art's copies with the margin, drawn from by the kit alone (ghosts always, even while the crest blows) */
+const REACHING = 'crest-reach';
+
+/** A box on the screen's pixels (css px), as the page lays a picture on them. */
+const snapped = (css: number): number => Math.round(css * devicePixelRatio) / devicePixelRatio;
+function onPixels(box: DOMRect): DOMRect {
+  const left = snapped(box.left);
+  const top = snapped(box.top);
+  return new DOMRect(left, top, snapped(box.right) - left, snapped(box.bottom) - top);
+}
+
+/** A key for each canvas the art is given (the gathered letters' picture, one a gathering). */
+const canvasKeys = new WeakMap<HTMLCanvasElement, number>();
+let canvasCount = 0;
+const keyOf = (canvas: HTMLCanvasElement): number => {
+  let key = canvasKeys.get(canvas);
+  if (key === undefined) canvasKeys.set(canvas, (key = ++canvasCount));
+  return key;
+};
+
+/** What the panel shows this frame: a picture's key, its box (css px) and its painting; or none. */
+interface Shown { key: string; box: DOMRect; paint: (c: CanvasRenderingContext2D) => void }
+
+/** The art's two svgs, each with its copy drawn past its viewBox. */
+interface Letters { metal: SVGSVGElement; glow: SVGSVGElement | null; metalPast: SVGSVGElement;
+  glowPast: SVGSVGElement | null }
+
+/** `svg` copied beside it with its viewBox grown by `MARGIN` each side, a ghost the kit draws from. */
+function reaching(svg: SVGSVGElement): SVGSVGElement {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  const box = svg.viewBox.baseVal;
+  copy.setAttribute('viewBox', [box.x - MARGIN, box.y - MARGIN, box.width + 2 * MARGIN, box.height + 2 * MARGIN]
+    .join(' '));
+  copy.classList.add(REACHING, GHOST);
+  svg.parentElement!.appendChild(copy);
+  return copy;
+}
+
+/** The art's parts (its svgs, a gathered picture) each a ghost or each drawn by the page; the copies ghosts always. */
+function ghosts(art: Element, on: boolean): void {
+  for (const part of art.children) if (!part.classList.contains(REACHING)) part.classList.toggle(GHOST, on);
+}
+
+/** The picture the loading screen's letters gathered into, on its own pixels (its shadow is in it). */
+function gathered(canvas: HTMLCanvasElement): Shown {
+  const box = onPixels(canvas.getBoundingClientRect());
+  return {
+    key: `crest picture ${keyOf(canvas)} ${canvas.width}x${canvas.height}`,
+    box,
+    paint: (c) => c.drawImage(canvas, 0, 0, box.width / uiScales.ui, box.height / uiScales.ui),
+  };
+}
+
+/** The art's drop shadow as the art's computed filter has it: its colour, its offset and its blur (css px). */
+function shadowOf(art: Element): { colour: string; dx: number; dy: number; blur: number } | null {
+  const shadow = /^drop-shadow\((.+\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\)$/.exec(getComputedStyle(art).filter);
+  if (!shadow) return null;
+  return { colour: shadow[1], dx: Number(shadow[2]), dy: Number(shadow[3]), blur: Number(shadow[4]) };
+}
+
+/** The glow and the steel letters under the art's shadow, or none where an svg's picture hasn't loaded yet. */
+function lettersShown(art: Element, letters: Letters): Shown | null {
+  const steel = svgArt(letters.metalPast);
+  const glowArt = letters.glowPast ? svgArt(letters.glowPast) : null;
+  if (!steel.image || (letters.glowPast && !glowArt?.image)) return null;
+  const at = onPixels(letters.metal.getBoundingClientRect());
+  const zoom = uiScales.ui;
+  const w = at.width / zoom;
+  const h = at.height / zoom;
+  const view = letters.metal.viewBox.baseVal;
+  // (the margin in px of the art, across and down, and the room round the letters: the margin and the shadow's reach)
+  const past = [MARGIN * w / view.width, MARGIN * h / view.height];
+  const room = [past[0] + REACH, past[1] + REACH];
+  const glowAlpha = letters.glow ? Number(getComputedStyle(letters.glow).opacity) : 0;
+  const shadow = shadowOf(art);
+  const box = new DOMRect(at.left - room[0] * zoom, at.top - room[1] * zoom, at.width + 2 * room[0] * zoom,
+    at.height + 2 * room[1] * zoom);
+  const paint = (c: CanvasRenderingContext2D): void => {
+    // (both drawn first, the shadow then under them together, as CSS's filter on the art: in device pixels, the
+    // context's own scale and place taken off)
+    const place = c.getTransform();
+    const pixels = place.a;
+    const parts = new OffscreenCanvas(Math.ceil((w + 2 * room[0]) * pixels), Math.ceil((h + 2 * room[1]) * pixels));
+    const drawn = parts.getContext('2d')!;
+    drawn.scale(pixels, pixels);
+    const across = w + 2 * past[0];
+    const down = h + 2 * past[1];
+    if (glowArt?.image && glowAlpha > 0) {
+      drawn.globalAlpha = glowAlpha;
+      drawn.drawImage(glowArt.image, REACH, REACH, across, down);
+      drawn.globalAlpha = 1;
+    }
+    drawn.drawImage(steel.image!, REACH, REACH, across, down);
+    c.save();
+    c.setTransform(1, 0, 0, 1, place.e, place.f);
+    if (shadow) {
+      const k = pixels * zoom;
+      c.filter = `drop-shadow(${shadow.colour} ${shadow.dx * k}px ${shadow.dy * k}px ${shadow.blur * k}px)`;
+    }
+    c.drawImage(parts, 0, 0);
+    c.restore();
+  };
+  const key = `crest ${steel.key} ${glowArt?.key ?? ''} ${glowAlpha.toFixed(2)} ${w.toFixed(2)}x${h.toFixed(2)} `
+    + `${shadow ? `${shadow.dx},${shadow.dy},${shadow.blur},${shadow.colour}` : 'none'}`;
+  return { key, box, paint };
+}
+
+/** What the art shows now, or none: the gathered picture where it lies in the art, else the letters where shown. */
+function shownOf(art: HTMLElement, letters: Letters): Shown | null {
+  const canvas = art.querySelector('canvas');
+  if (canvas) return gathered(canvas);
+  if (letters.metal.style.visibility === 'hidden') return null;
+  return lettersShown(art, letters);
+}
+
+/** The crest drawn by the engine from now on, where the page lays it out. */
+export function drawCrest(): void {
+  const crest = document.querySelector<HTMLElement>('.menu-crest');
+  const art = crest?.querySelector<HTMLElement>('.logo .logo-art');
+  const metal = art?.querySelector<SVGSVGElement>('svg:not(.logo-glow)');
+  if (!art || !metal) return;
+  const glow = art.querySelector<SVGSVGElement>('svg.logo-glow');
+  const letters: Letters = { metal, glow, metalPast: reaching(metal), glowPast: glow && reaching(glow) };
+  const room = new Panel(layer(LAYERS.lobby), { position: 'absolute', inset: 0 }, {}, 'ui');
+  const picture = new Panel(room, { position: 'absolute' }, {}, 'ui');
+  picture.show(false);
+  let placed = '';
+  onFrame(() => {
+    const blowing = crestNow().state === 'blowing';
+    ghosts(art, !blowing);
+    const opacity = Number(getComputedStyle(art).opacity);
+    const hidden = blowing || opacity < 0.01 || !art.checkVisibility({ visibilityProperty: true });
+    const shown = hidden ? null : shownOf(art, letters);
+    picture.show(!!shown);
+    if (!shown) return;
+    const zoom = uiScales.ui;
+    const { box } = shown;
+    const at = `${box.left},${box.top},${box.width},${box.height},${zoom},${opacity.toFixed(3)}`;
+    if (at !== placed) {
+      picture.style({ position: 'absolute', inset: [box.top / zoom, 'auto', 'auto', box.left / zoom],
+        width: box.width / zoom, height: box.height / zoom });
+      picture.look({ opacity });
+      placed = at;
+    }
+    picture.picture(shown.key, box.width / zoom, box.height / zoom, shown.paint);
+  });
+}

@@ -225,12 +225,32 @@ const ASIDE_FRAMES = 60;
 const xyz = (at: { x: number; y: number; z: number }): string =>
   [at.x, at.y, at.z].map((value) => value.toFixed(2)).join(',');
 
-/** The live glows born within `HAND_REACH` of `hand` (the engine moves them on the GPU: where each was born). */
+/** A pool of glows as an A/B's other tree may have it: main's on the CPU (each one's place and life), this tree's
+ *  moved by the engine on the GPU (where each was born). */
+interface AnyPool {
+  born?: () => number[];
+  count?: number;
+  pos?: ArrayLike<number>;
+  life?: ArrayLike<number>;
+}
+
+/** Where each live glow is (or was born, where the engine moves them), x, y, z each. */
+function glowPlaces(pool: AnyPool): number[] {
+  if (pool.born) return pool.born();
+  const places: number[] = [];
+  for (let index = 0; index < (pool.count ?? 0); index++) {
+    if ((pool.life?.[index] ?? 0) <= 0) continue;
+    places.push(pool.pos![index * 3], pool.pos![index * 3 + 1], pool.pos![index * 3 + 2]);
+  }
+  return places;
+}
+
+/** The live glows within `HAND_REACH` of `hand`. */
 function glowsNear(hand: Vec3): number {
-  const born = particles.glow.born();
+  const places = glowPlaces(particles.glow as unknown as AnyPool);
   let near = 0;
-  for (let at = 0; at < born.length; at += 3) {
-    if (Math.hypot(born[at] - hand.x, born[at + 1] - hand.y, born[at + 2] - hand.z) < HAND_REACH) near++;
+  for (let at = 0; at < places.length; at += 3) {
+    if (Math.hypot(places[at] - hand.x, places[at + 1] - hand.y, places[at + 2] - hand.z) < HAND_REACH) near++;
   }
   return near;
 }

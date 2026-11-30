@@ -48,6 +48,7 @@ import { drawPause } from './pauseSheet';
 import { drawDialogs } from './dialogsSheet';
 import { drawCoop } from './coopSheet';
 import { drawCoopBar } from './coopBarSheet';
+import { drawCrest } from './crestPanel';
 import { drawSaves } from './savesSheet';
 import { drawHeroes } from './heroesSheet';
 import { drawDrink } from './screens/drink/drinkSheet';
@@ -99,6 +100,7 @@ export function initHud(): void {
   drawDialogs();
   drawCoop();
   drawCoopBar();
+  drawCrest();
   drawDrink();
   drawTrade();
   drawInspect();
