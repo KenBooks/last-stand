@@ -204,6 +204,28 @@ async function fight(page, ms, { biome }) {
   return [`a run started as the warrior by the ${biome}'s portal`, ...played, await scoresNote(page)];
 }
 
+/** how long the run is let settle before the first status effect, and how long each phase after it is watched (ms) */
+const STATUS_SETTLE_MS = 3000;
+const STATUS_WATCH_MS = 2500;
+
+/**
+ * The first status effect on the hero in a run (from play: "there is a lag when first status effect is applied, like
+ * 0.5sec but noticeable"): the warrior's run started and let settle, then his war cry on 4 (Iron Bellow's ward, or
+ * with empty hands Unchained), each an icon in the HUD's status row over the health bar, its first raster in the
+ * fight. Read the phases' frames held up (`--listed 40`), `--url this,ref:<commit>` beside a commit before a change.
+ */
+async function status(page, ms, { biome }) {
+  await startRun(page, 'warrior', biome);
+  await page.evaluate(markPhase, 'settled in the run');
+  await page.waitForTimeout(STATUS_SETTLE_MS);
+  await page.evaluate(markPhase, 'first status effect');
+  await tap(page, '4');
+  await page.waitForTimeout(STATUS_WATCH_MS);
+  await page.evaluate(markPhase, 'after it');
+  await page.waitForTimeout(Math.max(0, ms - STATUS_SETTLE_MS - STATUS_WATCH_MS));
+  return ['a run started as the warrior, his war cry (4) cast once it settled: the first status effect'];
+}
+
 /**
  * Starts a run as the mage and, once the foes have come at him, casts Maelstrom round him as often as it's ready for
  * `ms`: its storm draws the foes in and whirls what it kills (a storm with 7 or 8 bodies in it lagged for the owner).
@@ -565,6 +587,6 @@ async function resolution(page, ms) {
 }
 
 export const SCENARIOS = {
-  fight, lobby, firing, firingPast, storm, hover, sweep, heroes, switch: switchHero, pause, choosing, hall,
+  fight, lobby, firing, firingPast, status, storm, hover, sweep, heroes, switch: switchHero, pause, choosing, hall,
   walks, latency, resolution,
 };

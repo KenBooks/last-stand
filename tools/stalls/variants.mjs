@@ -193,6 +193,8 @@ export const VARIANTS = {
   // (the village's map folding away a stall's cause, told apart in `walks`: the minimap coming back beside it, turned
   // with the camera; the hero's mark on the map, turned the way he faces)
   noMinimap: { script: styled, arg: '#minimap-wrap { display: none !important; }' },
+  // (the HUD's status row over the health bar taken out: what its first icons' raster costs a fight, --scenario status)
+  noStatusRow: { script: styled, arg: '#buffs { display: none !important; }' },
   noMapMark: { script: styled, arg: '.vm-you { display: none !important; }' },
   // (and the chest's first opening's raster: the stash's slots, the equipment's)
   noStashSlots: { script: styled, arg: '#stash .sitem { display: none !important; }' },
