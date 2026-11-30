@@ -24,12 +24,12 @@ export default {
         'gait', 'stops', 'range', 'form', 'feet', 'carry', 'eyes', 'cast', 'swing', 'rush', 'hits', 'log', 'village',
       ],
       help: 'the commands (gait, stops, range, form, feet, carry, eyes, cast, swing, rush, hits, log by default; '
-        + 'village: the village\'s checks in shards side by side, 8 unless --shards says, only when named)',
+        + 'village: the village\'s checks in shards side by side, 4 unless --shards says, only when named)',
     },
     jobs: {
       kind: 'number',
       usage: 'n',
-      help: 'how many sessions side by side (a core in three, at most 8; asked for, as many as said: 16 on a '
+      help: 'how many sessions side by side (a core in three, at most 4; asked for, as many as said: 16 on a '
         + 'PC lent whole)',
     },
     shards: {
@@ -78,5 +78,11 @@ export default {
         + 'of its canaries, as its own hero or the ranger: the whole lab audited in one run (node/checkEvery.mjs)',
     },
     fresh: COMMON_OPTIONS.fresh,
+    'hung-after': {
+      kind: 'number',
+      usage: 's',
+      help: 'any task still running this many seconds in is given up as hung (by default: 3 times what it took last '
+        + 'time and 5 minutes over, or 15 minutes for one never timed), its job failed and its session opened afresh',
+    },
   },
 };

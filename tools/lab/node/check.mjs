@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { join, relative, resolve } from 'node:path';
 import { cpus } from 'node:os';
 import { CheckQueue, pageOf, planOf, taskName, tasksOf } from './checkQueue.mjs';
+import { CheckProgress, PROGRESS, clock, expectedOf } from './checkProgress.mjs';
 import { everyJobs } from './checkEvery.mjs';
 import { compareReports } from './checkReports.mjs';
 import { isStopping } from './running.mjs';
@@ -121,15 +122,18 @@ export const CHECK_NAMED = { village: ['ranger'] };
 /**
  * how many shards the village's checks are run in, a job each (`lab village --shard k/n`): one after another on one
  * page, the whole took over half an hour on the 4080. `--shards` asks for another count: each is about as long as
- * the others (page/villageCosts.ts), so more of them end sooner on a PC with the cores for them
+ * the others (page/villageCosts.ts), so more of them end sooner on a PC with the cores for them. Four: eight at once
+ * on the lent 4080 laptop, held at 87 C, each ran three times as long as alone (from the owner: "running 8 shards is
+ * too much works, we should not be running more than 4")
  */
-export const VILLAGE_SHARDS = 8;
+export const VILLAGE_SHARDS = 4;
 /** the most shards `--shards` takes: past it a shard is shorter than its page's boot */
 export const MOST_SHARDS = 24;
 /** the most sessions side by side unasked: each is a browser and a Vite server or two, and a page's frames take a
  *  core (`--jobs` asks for more: a PC lent whole, its 32 threads idle at 8, from the owner "my 4080 laptop shows 10%
- *  CPU and 20% gpu usage, we should optimize lab checks to use up it in full") */
-const MOST_WORKERS = 8;
+ *  CPU and 20% gpu usage, we should optimize lab checks to use up it in full"); four since, as eight at once each ran
+ *  three times as long on it, "we should not be running more than 4") */
+const MOST_WORKERS = 4;
 
 /** The scenarios a command runs, by name, as its options list them. */
 export function scenariosOf(command) {
@@ -361,6 +365,13 @@ function verdictOf(job, result) {
   return `${job.name}: ${state} in ${result.seconds.toFixed(0)} s${tail}${why}`;
 }
 
+/** A part's line as it ends: its time, and whether it failed and why (its group's line, joined, comes at the end). */
+function partLine(job, result) {
+  const state = result.ok ? 'ok' : 'FAILED';
+  const why = result.ok ? '' : whyFailed(result.problems);
+  return `${job.name} (a part of ${job.group}): ${state} in ${result.seconds.toFixed(0)} s${why}`;
+}
+
 /**
  * Runs the other side of `job` alone on `session`, kept for the job to read back (sideCache.mjs); logs it only if it
  * failed (the job, which runs it again then, says why).
@@ -377,7 +388,7 @@ async function runOther(session, job, started) {
   } catch (error) {
     failed = describeError(error).split('\n')[0];
   }
-  if (failed) logLine(started, `${job.name}, its other side: ${failed}`);
+  if (failed && !session.abandoned) logLine(started, `${job.name}, its other side: ${failed}`);
   return { job, seconds: (Date.now() - jobStarted) / 1000, booting };
 }
 
@@ -404,10 +415,15 @@ async function runJob(session, job, started) {
   }
   const seconds = (Date.now() - jobStarted) / 1000;
   const result = { job, seconds, ok, text, counts, booting, problems };
+  // (a session given up as hung says nothing more: its task's line is the hung one)
+  if (session.abandoned) return result;
   if (!job.part && !isStopping()) {
     writeFileSync(join(CHECK_DIR, `${job.name}.txt`), text);
     logLine(started, verdictOf(job, result));
   }
+  // (a part said as it ends too, its group's line coming only once all its parts have: a village check's eight
+  // shards said nothing for minutes, and looked hung)
+  if (job.part && !isStopping()) logLine(started, partLine(job, result));
   return result;
 }
 
@@ -465,30 +481,99 @@ function joinParts(done, order, started) {
   }
 }
 
+/** what a hung task's watch resolves with, told apart from any result */
+const HUNG = Symbol('hung');
+/** the most a hung session's close is waited for (ms) before it's left behind */
+const CLOSE_MOST_MS = 15000;
+
+/** `session` closed, waited for at most `CLOSE_MOST_MS`: a hung one may never answer. */
+async function closeAtMost(session) {
+  const waited = new Promise((resolve) => {
+    setTimeout(resolve, CLOSE_MOST_MS).unref();
+  });
+  await Promise.race([session.close().catch(() => {}), waited]);
+}
+
+/**
+ * A task given up as hung (`checkProgress.mjs`): a job's result, failed with why, its report written and its line
+ * logged as any job's; an other side's logged as its failure is.
+ */
+function hungResult(task, seconds, phase, started) {
+  const why = `hung: given up after ${clock(seconds)}, ${phase}`;
+  if (task.side === 'other') {
+    logLine(started, `${task.job.name}, its other side: ${why}`);
+    return { job: task.job, seconds, booting: 0 };
+  }
+  const result = { job: task.job, seconds, ok: false, text: why, counts: [], booting: 0, problems: [why] };
+  if (!task.job.part) {
+    writeFileSync(join(CHECK_DIR, `${task.job.name}.txt`), why);
+    logLine(started, verdictOf(task.job, result));
+  }
+  return result;
+}
+
 /**
  * A session working through the queue until it's empty, its pages served by `serving` (and kept from task to task,
- * `keepPages`): each task's time in `times`, each job's result in `done`.
+ * `keepPages`): each task's time in `times`, each job's result in `done`. Each task is watched by `progress`
+ * against what it took last time (`durations`): one gone hung is given up, failed with what it was doing, and the
+ * session replaced by a new one for the next task (a hung page or browser may never answer again).
  */
-async function work({ worker, serving, queue, started, done, times, keepPages }) {
-  const session = await LabSession.open({ worker, serving, keepPages });
+async function work({ worker, serving, queue, started, done, times, keepPages, progress, durations }) {
+  let session = await LabSession.open({ worker, serving, keepPages });
   let page = null;
   try {
     for (let next = queue.next(page, worker); next; next = queue.next(page, worker)) {
       const { task, before } = next;
+      const taskStarted = Date.now();
+      const working = session;
+      const phase = () => working.phase();
+      const expected = expectedOf(durations[taskName(task)]);
+      const hung = progress.begin(worker, taskName(task), expected, phase, HUNG);
       const running = (async () => {
         await before;
-        if (task.side === 'other') return runOther(session, task.job, started);
-        return runJob(session, task.job, started);
+        if (task.side === 'other') return runOther(working, task.job, started);
+        return runJob(working, task.job, started);
       })();
-      queue.started(task, running);
-      const result = await running;
-      times[taskName(task)] = timeOf(result, pageOf(task) === page);
-      if (task.side === 'mine') done.push(result);
+      const settled = Promise.race([running, hung]);
+      queue.started(task, settled);
+      const outcome = await settled;
+      progress.end(worker);
+      if (outcome === HUNG) {
+        const result = hungResult(task, (Date.now() - taskStarted) / 1000, phase(), started);
+        if (task.side === 'mine') done.push(result);
+        running.catch(() => {});
+        working.abandoned = true;
+        await closeAtMost(working);
+        session = await LabSession.open({ worker, serving, keepPages });
+        page = null;
+        continue;
+      }
+      times[taskName(task)] = timeOf(outcome, pageOf(task) === page);
+      if (task.side === 'mine') done.push(outcome);
       page = pageOf(task);
     }
   } finally {
-    await session.close();
+    await closeAtMost(session);
   }
+}
+
+/**
+ * The check's progress logged every `PROGRESS.every` s (each session's task, what it's doing, against its usual
+ * time), and each task gone hung declared at once (its session gives it up). Returns its stop.
+ */
+function watchProgress(progress, started) {
+  const said = () => {
+    for (const line of progress.lines()) logLine(started, line);
+  };
+  const hungs = () => {
+    for (const { line } of progress.declareHung()) logLine(started, `hung, given up: ${line.trim()}`);
+  };
+  const saying = setInterval(said, PROGRESS.every * 1000);
+  const watching = setInterval(hungs, 1000);
+  return () => {
+    clearInterval(saying);
+    clearInterval(watching);
+  };
 }
 
 /** What a task took, as durations.json keeps it (s): its own work and its boot, and whether its page was booted
@@ -553,10 +638,13 @@ export async function runCheck(options) {
   const done = [];
   const times = {};
   const keepPages = options.reuse !== false;
-  const each = { serving, queue, started, done, times, keepPages };
+  const progress = new CheckProgress(tasks.length, options['hung-after'] ?? null);
+  const each = { serving, queue, started, done, times, keepPages, progress, durations };
+  const stopWatching = watchProgress(progress, started);
   try {
     await Promise.all(Array.from({ length: workers }, (_, index) => work({ worker: index + 1, ...each })));
   } finally {
+    stopWatching();
     await Promise.allSettled([serving.repo.server?.close(), serving.other?.server?.close()]);
   }
   // (stopped: what failed as its browsers closed is no result, and its time no job's)

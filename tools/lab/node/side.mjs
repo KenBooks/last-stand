@@ -404,6 +404,8 @@ export class Side {
     this.servedBy = servedBy;
     /** its server starting, while it does: sides served by it ask at once */
     this.starting = null;
+    /** what its page's boot waits for now, in words (a check's progress, `LabSession.phase`), or null */
+    this.waitingFor = null;
     this.root = root;
     this.repo = repo;
     this.outDir = outDir;
@@ -742,7 +744,9 @@ export class Side {
     await load();
     this.bootSteps?.done('the page loaded');
     // (Chrome raises a page's renderer to normal priority as it shows it: lowered again to the lab's)
+    this.waitingFor = 'the processes of its browser lowered';
     await lowerProcesses(this.browser);
+    this.waitingFor = 'the loading screen to go';
     // (polled on a timer: by default it polls by animation frame, and the lab's clock holds those once the game shows)
     const polling = { polling: BOOT_POLL_MS, timeout: BOOT_TIMEOUT_MS };
     // (a boot that threw says so on its loading screen, and a script that wouldn't load in its answer: waited for the
@@ -757,6 +761,7 @@ export class Side {
       // (a cold boot asks for nothing: over once the lobby shows, the fight's and the other heroes' programs left cold
       // as a first visit's)
       if (!cold) {
+        this.waitingFor = 'the warm-ups';
         const warm = await page.evaluate(warmAll, BOOT_TIMEOUT_MS);
         if (!warm) throw labError(`${prefix}the warm-ups after the lobby weren't done in ${BOOT_TIMEOUT_MS / 1000} s`);
         this.bootSteps?.done('the warm-ups');
@@ -772,6 +777,7 @@ export class Side {
       await page.close().catch(() => undefined);
       throw labError(`${error.message}; boot stage: ${stage}; page errors: ${errors}`);
     } finally {
+      this.waitingFor = null;
       failed.stop();
     }
   }

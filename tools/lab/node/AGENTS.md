@@ -24,6 +24,10 @@ backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the en
 end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
 
 <!-- sorted -->
+- `checkProgress.mjs`: `lab check` says each busy session's task, its time against its usual and what it's doing
+  every 30 s, and gives up a task gone hung (its session closed at most 15 s and opened afresh), so a check ends: a
+  job's line came only as it ended, and two checks on the lent PCs said nothing past their first line in 10 and 20
+  minutes. What a session is doing is `LabSession.phase` (`doing`, set as `run` boots a side and runs the command).
 - `coop.mjs`: a scenario that steps one page's frames alone (a `callPage` that plays, as `floor-pick`'s views do)
   calls `Pair.resync()` after it: that page's clock on the link ran on alone, and what it sent then came due on the
   others as many frames late. `floor-pick`'s second pick never reached the host within the 150 frames it waits, its

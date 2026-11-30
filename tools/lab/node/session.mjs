@@ -91,6 +91,23 @@ export class LabSession {
     this.otherSide = null;
     /** where the commands write their pictures (`outFor`): tools/lab/out, or a check's job's own folder */
     this.outRoot = OUT;
+    /** what a command run is doing now, for a check's progress (`phase`): a side booting, or the command on one */
+    this.doing = null;
+    /** given up by a check as hung (check.mjs `work`): what its task still ends with is said nowhere */
+    this.abandoned = false;
+  }
+
+  /** What the session is doing, in words (a check's progress lines, checkProgress.mjs): a side's page booting and
+   *  the last of its boot's steps done, the command running on a side, or nothing. */
+  phase() {
+    if (!this.doing) return 'between commands';
+    const { side, command } = this.doing;
+    if (command) return `running ${command} on ${side.name}`;
+    const last = side.bootSteps?.steps.at(-1)?.name;
+    const done = last ? `done: ${last}` : '';
+    const waiting = side.waitingFor ? `waiting for ${side.waitingFor}` : '';
+    const said = [done, waiting].filter(Boolean).join(', ');
+    return `booting ${side.name}${said ? ` (${said})` : ''}`;
   }
 
   /** Where a command writes what it pictures, `name` under the session's output (`outRoot`). */
@@ -111,7 +128,16 @@ export class LabSession {
    * `only: 'other'` runs the A/B's other side alone and keeps it, run afresh (a check runs every job's so first, side
    * by side, each session keeping its page for the next; the job then reads it back).
    */
-  async run({ command, options = { _: [] }, only = null }) {
+  async run(asked) {
+    try {
+      return await this.runCommand(asked);
+    } finally {
+      this.doing = null;
+    }
+  }
+
+  /** `run`'s work, `doing` said as it goes. */
+  async runCommand({ command, options = { _: [] }, only = null }) {
     if (command === 'status') return { text: this.status(), problems: [] };
     const relaunched = await this.keepBrowser();
     const handler = COMMANDS[command];
@@ -150,6 +176,7 @@ export class LabSession {
       // (one page alive at a time: this tree's closed too when the other side runs alone)
       for (const other of [this.repoSide, this.otherSide]) if (other && other !== side) await other.closePage();
       const bootStarted = Date.now();
+      this.doing = { side };
       // (a page of the kind the command may be run on: commands.mjs `pageKind`, checkQueue.mjs `pageOf`)
       const kind = pageKind(command, options);
       const keeps = this.keepPages && kind !== null && side.pageKind === kind;
@@ -160,6 +187,7 @@ export class LabSession {
         notes.push(`${turn.name}: booted the ${heroClass}${bootText(boot)} (${took})`);
         booting += (Date.now() - bootStarted) / 1000;
       }
+      this.doing = { side, command };
       side.used = true;
       side.pageKind = kind;
       side.afresh = afresh;
