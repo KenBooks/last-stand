@@ -214,15 +214,16 @@ function wakeByHero(on: boolean): void {
 /** How near a fire's middle an object stands to be the one used at that fire (m). */
 const AT_FIRE = 1;
 
-/** Whether a seat is a fire the hero stands at to use (from play: "you hover over campfire and it
- *  says sit instead of being able to interact with play together"): the crosshair rests on the fire as he faces
- *  it, so the fire's floor took E wherever he stood by it and the campfire could never be used. Its logs still seat
- *  him, and the fire's floor from beyond its object's reach (from above the cursor is his to move off it, but
- *  within its reach E is still the campfire's, #902). */
+/** Whether a seat is a fire something is used at (from play: "you hover over campfire and it
+ *  says sit instead of being able to interact with play together", #902: "Campfire should only show E
+ *  for play together, never to sit, no matter the distance"): the crosshair or cursor rests on the fire as he
+ *  faces it, the fire's floor is a seat (`fireSeat`), and a seat outlined takes E (`Sitting.takesKey`), so the
+ *  campfire by him was never named and Play together never opened. A fire with an object used at it is never sat
+ *  on: E there is the object's, or nothing. Its logs still seat him, as any fire with nothing used at it does. */
 export function fireLeftToItsObject(seat: Seat): boolean {
   if (!seat.ground || !hooks.active()) return false;
   for (const o of OBJECTS) {
-    if (here(o) && Math.hypot(o.at[0] - seat.ax, o.at[1] - seat.az) < AT_FIRE && distanceTo(o) < o.reach) return true;
+    if (here(o) && Math.hypot(o.at[0] - seat.ax, o.at[1] - seat.az) < AT_FIRE) return true;
   }
   return false;
 }
