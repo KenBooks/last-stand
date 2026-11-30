@@ -6,9 +6,13 @@
 import { framed, mediaQuery, SHORT_OR_UPRIGHT } from './controlsSheet';
 import { accent } from './diagFrame';
 import { safeInsets } from './kit/safeArea';
-import { FRAME, INK, INK_DIM, WELL, WELL_LIT, alpha } from './kit/theme';
+import { DANGER, FRAME, INK, INK_DIM, WELL, WELL_LIT, alpha } from './kit/theme';
+import { calloutArt } from './controlsHelpSheet';
 import { uiScales } from './scale';
 import type { Sheet } from './kit/sheet';
+
+/** a value a skill raises (`_items.scss`'s green) */
+const RAISED = '#4cff6a';
 
 /** CSS's `(orientation: portrait) and (max-width: 1000px) and (min-height: 521px)`: an upright tablet */
 export const UPRIGHT = mediaQuery('(orientation: portrait) and (max-width: 1000px) and (min-height: 521px)');
@@ -63,6 +67,22 @@ export const STATS: Sheet = [
   { at: ':is(#stats, .hs-stats) div.row:nth-child(odd)', look: { fill: 'rgba(255,255,255,.025)' } },
   { at: ':is(#stats, .hs-stats) div.row[data-attr]', hover: { look: { fill: 'rgba(240,200,96,.08)' }, text: { color: INK } } },
   { at: ':is(#stats, .hs-stats) b', text: { color: INK, weight: 500 } },
+  // (a live value a skill changes, green where it raises it and red where it lowers it, the skills' icons by its
+  // label: main's #1046, `_items.scss`)
+  { at: ':is(#stats, .hs-stats) b.up', text: { color: RAISED } },
+  { at: ':is(#stats, .hs-stats) b.down', text: { color: DANGER } },
+  { at: '.attr-label', flex: true, box: { direction: 'row', alignItems: 'center', gap: 6, minWidth: 0 } },
+  { at: '.attr-mods', flex: true, box: { direction: 'row', alignItems: 'center', gap: 3 } },
+  { at: '.attr-mods:empty', box: { display: 'none' } },
+  { at: '.attr-skill', hits: true, box: { position: 'relative', width: 18, height: 18, shrink: 0, overflow: 'hidden',
+    border: 1 }, look: { fill: '#0b0a0c', radius: 3, border: alpha(RAISED, 0.7) } },
+  { at: '.attr-skill.down', look: { border: DANGER } },
+  { at: '.attr-skill .icon', box: { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' },
+    text: { size: 12 } },
+  { at: '.attr-skill .icon.art', paint: calloutArt },
+  { at: '.attr-skill .cd', box: { display: 'none' } },
+  { at: '.attr-skill .cdt', box: { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' },
+    text: { face: 'display', weight: 700, size: 10, color: '#ffffff' } },
 ];
 
 export const LOBBY: Sheet = [

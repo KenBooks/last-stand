@@ -128,6 +128,9 @@ const STATE: Steps = {
     hero.life = hero.stats.maxLife;
     held = { thread: beginThread(), life };
     updateAttributes();
+    // (the tab laid out where the engine draws it first: opened in the click's moment, the row read no box yet and
+    // its card stood in the window's corner)
+    await lab.step(3);
     breakdownOf(ROW);
   },
   close() {

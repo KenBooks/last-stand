@@ -265,11 +265,15 @@ export class SheetTree implements Forwarded {
   /** Its text field, made the first time it shows, its words in `text` (its placeholder dimmed) where its rules
    *  stand them (`text-align`). */
   private fieldOf(node: Node, input: FieldInput, text: TextStyle & SheetText): void {
-    if (node.field) return;
-    const placeholder = { ...text, color: dimmed(text.color) };
-    node.field = textField(node.panel, input, text, placeholder, true);
+    if (!node.field) {
+      const placeholder = { ...text, color: dimmed(text.color) };
+      node.field = textField(node.panel, input, text, placeholder, true);
+    }
+    // (its line along a row each time its box is styled again: an element's box is a column unless its rules say,
+    // and a column's centring stood the room name's words in the field's middle)
+    const area = input instanceof HTMLTextAreaElement;
     const justify = text.align === 'center' ? 'center' : text.align === 'end' ? 'end' : 'start';
-    node.panel.style({ justify });
+    node.panel.style({ direction: 'row', alignItems: area ? 'start' : 'center', justify });
   }
 
   /** Its opacity and shift stepped in their transition, a pulse and its coming in laid over: written into its look

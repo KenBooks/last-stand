@@ -239,7 +239,7 @@ export const CONTROLS_HELP: Sheet = [
 ];
 
 /** A callout's skill picture, cut to its square (`background: center / cover`). */
-function calloutArt(element: Element, w: number, h: number): Painted | null {
+export function calloutArt(element: Element, w: number, h: number): Painted | null {
   const art = (element as HTMLElement).style.backgroundImage;
   const url = art ? /url\(["']?([^"')]+)["']?\)/.exec(art)?.[1] : undefined;
   if (!url) return null;
