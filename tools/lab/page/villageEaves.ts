@@ -8,7 +8,7 @@
 // under the roof: each must be stopped within `STOPPED_PAST` of the point it's aimed at. Pictured from cottage 0's
 // side and end, over the shoulder and through the eyes, looking up under the eaves. `--canary`: what closes the band
 // and the slivers (the walls carried up to the roof, the gables up to its underside) let through, as it was.
-import { Mat4, Mesh, Quat, Raycaster, Sphere, Vec3 } from './sceneApi.ts';
+import { Mat4, Mesh, Quat, Raycaster, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { faceCamera, viewMode, type ViewMode } from '../../../src/core/renderer';
@@ -16,7 +16,7 @@ import { holdHour } from '../../../src/game/clock';
 import { COTTAGES, type Cottage } from '../../../src/data/village';
 import { COTTAGE } from '../../../src/world/villagePlan';
 import { groundHeight } from '../../../src/world/ground';
-import { rayChunks } from './rayChunks';
+import { MeshBoxes, rayChunks } from './rayChunks';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 
@@ -139,46 +139,16 @@ function shownMeshes(): Mesh[] {
   return rayChunks(meshes);
 }
 
-/** how far past the reach of a cottage's eyes a mesh may stand and still be sent its rays (m) */
-const NEAR_SLACK = 1;
-
-/** The world's sphere round `mesh`, or null where its own bounds aren't its geometry's (instanced, skinned). */
-function worldSphere(mesh: Mesh): Sphere | null {
-  const special = mesh as Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
-  if (special.isInstancedMesh || special.isSkinnedMesh) return null;
-  const geometry = mesh.geometry;
-  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-  return geometry.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld);
-}
-
-/** The world's spheres round `meshes`, made once for every cottage. */
-function spheresOf(meshes: Mesh[]): (Sphere | null)[] {
-  return meshes.map(worldSphere);
-}
-
-/**
- * Of `meshes`, those a ray round `c` can meet: each whose sphere reaches the sphere round the cottage and its
- * eyes, and each with no sphere of its own. Every mesh of the village sent every ray, 11,664 rays at its 6 thousand
- * chunks were 110 s of tests of spheres nowhere near.
- */
-function nearCottage(meshes: Mesh[], spheres: (Sphere | null)[], c: Cottage): Mesh[] {
-  const { w, d, h, rise } = COTTAGE;
-  const out = Math.max(...EYES_OUT);
-  const reach = Math.hypot(w / 2 + out, d / 2 + out, h + rise) * c.size + STOPPED_PAST * c.size + NEAR_SLACK;
-  const round = new Sphere(new Vec3(c.x, groundHeight(c.x, c.z), c.z), reach);
-  return meshes.filter((mesh, index) => {
-    const sphere = spheres[index];
-    return !sphere || sphere.intersectsSphere(round);
-  });
-}
-
 /** Whether `sight` goes on past its point, under the roof or out through the house: nothing stopping it within
  *  `STOPPED_PAST` past the point (`canary`: what closes the band and slivers let through). */
-function peeks(sight: Sight, meshes: Mesh[], c: Cottage, canary: boolean): boolean {
+function peeks(sight: Sight, index: MeshBoxes, c: Cottage, canary: boolean): boolean {
   const { toOwn } = frameOf(c);
   const way = sight.to.clone().sub(sight.from);
   const reach = way.length() + STOPPED_PAST * c.size;
-  const hits = new Raycaster(sight.from, way.normalize(), 0, reach).intersectObjects(meshes, false);
+  way.normalize();
+  // (sent at the meshes whose boxes it passes alone: `MeshBoxes`)
+  const meshes = index.along(sight.from, way, reach);
+  const hits = new Raycaster(sight.from, way, 0, reach).intersectObjects(meshes, false);
   const stops = canary ? hits.filter((hit) => !onTheClosing(toOwn(hit.point))) : hits;
   return stops.length === 0;
 }
@@ -207,15 +177,13 @@ export async function eavesClosed(lab: Lab, canary: boolean): Promise<LightsChec
   holdHour(12);
   const kept = viewMode();
   try {
-    const meshes = shownMeshes();
-    const spheres = spheresOf(meshes);
+    const boxes = new MeshBoxes(shownMeshes());
     let sent = 0;
     const seen: string[] = [];
     COTTAGES.forEach((cottage, index) => {
       const sights = sightsAt(cottage);
       sent += sights.length;
-      const near = nearCottage(meshes, spheres, cottage);
-      const through = sights.filter((sight) => peeks(sight, near, cottage, canary));
+      const through = sights.filter((sight) => peeks(sight, boxes, cottage, canary));
       if (through.length === 0) return;
       const sides = [...new Set(through.map((sight) => sight.where))].join(', ');
       seen.push(`cottage ${index}: ${through.length} (${sides})`);

@@ -5,7 +5,7 @@
 // a mesh of the same material and matrix over the same vertices, with the triangles of one cell of a grid and a
 // bounding box and sphere of its own, so three's own test throws out the chunks a ray passes by, and what a ray
 // meets is what it met in the whole mesh: the same faces, points and distances, by three's own triangle test.
-import { Attribute, Box3, Geometry, Material, Mesh, Sphere, Vec3 } from './sceneApi.ts';
+import { Attribute, Box3, Geometry, Mat4, Material, Mesh, Sphere, Vec3 } from './sceneApi.ts';
 
 /** a mesh with fewer triangles than this is left whole: a chunk's own tests would cost what they save */
 const LEAST_TRIANGLES = 600;
@@ -38,6 +38,26 @@ function trianglesOf(geometry: Geometry): Uint32Array {
   return corners;
 }
 
+/**
+ * A chunk: a mesh whose matrix in the world is the mesh's it was cut from (the API's is made as it's read, a getter).
+ * A class of its own, not a getter laid on each chunk (`Object.defineProperty`): that left every chunk in V8's
+ * dictionary mode, and each of its reads by a ray (its geometry, its layers, its flags) went the slow way, the most
+ * of `hallFacesSteady`'s 280 s.
+ */
+class Chunk extends Mesh {
+  constructor(geometry: Geometry, material: Material, private readonly of: Mesh) {
+    super(geometry, material);
+  }
+
+  // (its own until it's handed the mesh, read as its constructor runs)
+  override get matrixWorld(): Mat4 {
+    return this.of ? this.of.matrixWorld : super.matrixWorld;
+  }
+
+  // (a write to it is left: three's mesh, an A/B's older side, sets its own as it's made)
+  override set matrixWorld(_ignored: Mat4) {}
+}
+
 /** A chunk of `mesh`: its `corners` alone over its vertices, placed and drawn as it is, bounded by `box`. */
 function chunkOf(mesh: Mesh, corners: number[], box: Box3): Mesh {
   const geometry = new Geometry();
@@ -46,11 +66,9 @@ function chunkOf(mesh: Mesh, corners: number[], box: Box3): Mesh {
   // (its own bounds: three's would be all the vertices', the whole mesh's again)
   geometry.boundingBox = box;
   geometry.boundingSphere = box.getBoundingSphere(new Sphere());
-  const chunk = new Mesh(geometry, mesh.material);
+  // (the mesh's own matrix, not a copy: it follows the mesh)
+  const chunk = new Chunk(geometry, mesh.material as Material, mesh);
   chunk.matrixAutoUpdate = false;
-  // (the mesh's own matrix, not a copy: it follows the mesh; the API's is made as it's read, a getter, so the chunk's
-  // is one of its own that reads the mesh's)
-  Object.defineProperty(chunk, 'matrixWorld', { get: () => mesh.matrixWorld });
   chunk.layers.mask = mesh.layers.mask;
   chunk.userData.chunkOf = mesh;
   return chunk;
@@ -80,6 +98,79 @@ function cut(mesh: Mesh): Mesh[] {
     cells.set(key, into);
   }
   return [...cells.values()].map((each) => chunkOf(mesh, each.corners, each.box));
+}
+
+/** a box's six numbers in `MeshBoxes`: its least x, y, z, then its most */
+const BOX_NUMBERS = 6;
+
+/**
+ * Meshes (chunks or not) by their boxes in the world as they stand now, for rays sent one at a time: each ray's
+ * meshes are those whose box it passes through (`along`), by a slab test over plain numbers. Even a building's own
+ * chunks are too many to send every ray at: `hallFacesSteady`'s 27 thousand rays, four more beside each, went at
+ * some 1,500 chunks a ray near the hall, 200 million spheres placed and tested by the API's vectors (90 s).
+ */
+export class MeshBoxes {
+  /** the meshes with a box of their own, in `boxes`' order */
+  private readonly boxed: Mesh[] = [];
+  /** their boxes, `BOX_NUMBERS` a mesh */
+  private readonly boxes: Float64Array;
+  /** the meshes with none (instanced, skinned): every ray is sent at these */
+  private readonly unboxed: Mesh[] = [];
+
+  constructor(meshes: Mesh[]) {
+    const boxes: number[] = [];
+    for (const mesh of meshes) {
+      const box = worldBox(mesh);
+      if (!box) {
+        this.unboxed.push(mesh);
+        continue;
+      }
+      this.boxed.push(mesh);
+      boxes.push(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+    }
+    this.boxes = Float64Array.from(boxes);
+  }
+
+  /** The meshes a ray from `from` along `way` (a unit vector) for `length` passes the box of, and the unboxed. */
+  along(from: Vec3, way: Vec3, length: number): Mesh[] {
+    const met = this.unboxed.slice();
+    const origin = [from.x, from.y, from.z];
+    const step = [way.x, way.y, way.z];
+    const boxes = this.boxes;
+    for (let at = 0; at < this.boxed.length; at++) {
+      if (slabsMet(boxes, at * BOX_NUMBERS, origin, step, length)) met.push(this.boxed[at]);
+    }
+    return met;
+  }
+}
+
+/** The world's box round `mesh`, or null where its own bounds aren't its geometry's (instanced, skinned). */
+function worldBox(mesh: Mesh): Box3 | null {
+  const special = mesh as Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
+  if (special.isInstancedMesh || special.isSkinnedMesh) return null;
+  const geometry = mesh.geometry;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
+}
+
+/** Whether a ray from `origin` along `step` for `length` passes the box at `at` in `boxes` (its slabs met). */
+function slabsMet(boxes: Float64Array, at: number, origin: number[], step: number[], length: number): boolean {
+  let near = 0;
+  let far = length;
+  for (let axis = 0; axis < 3; axis++) {
+    const least = boxes[at + axis];
+    const most = boxes[at + 3 + axis];
+    if (step[axis] === 0) {
+      if (origin[axis] < least || origin[axis] > most) return false;
+      continue;
+    }
+    const first = (least - origin[axis]) / step[axis];
+    const second = (most - origin[axis]) / step[axis];
+    near = Math.max(near, Math.min(first, second));
+    far = Math.min(far, Math.max(first, second));
+    if (near > far) return false;
+  }
+  return true;
 }
 
 /**

@@ -20,7 +20,7 @@ import { aimSight } from '../../../src/core/sight';
 import { COTTAGE } from '../../../src/world/villagePlan';
 import { hallSills } from '../../../src/world/village';
 import { drawFrame, type Canvas } from './light';
-import { rayChunks } from './rayChunks';
+import { MeshBoxes, rayChunks } from './rayChunks';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 
@@ -237,7 +237,8 @@ function seenPast(hit: Hit): boolean {
  *  only at its first face, the ceiling's top and the portico's beam's, in one plane under the roof's ghost, went
  *  unseen,
  *  from play, "this surface still flickers". */
-function firstInOnePlane(ray: HallRay, meshes: Mesh[]): { plane: string; at: Vec3 } | null {
+function firstInOnePlane(ray: HallRay, index: MeshBoxes): { plane: string; at: Vec3 } | null {
+  const meshes = index.along(ray[0], ray[1], RAY_OFF * 3);
   const hits = new Raycaster(ray[0], ray[1], 0, RAY_OFF * 3).intersectObjects(meshes, false);
   for (let at = 0; at + 1 < hits.length; at++) {
     const first = hits[at];
@@ -255,12 +256,12 @@ function firstInOnePlane(ray: HallRay, meshes: Mesh[]): { plane: string; at: Vec
 
 /** Whether rays a hair to each side meet two faces in one plane as well: one that lands on the seam between two stones
  *  or on a triangle's diagonal meets both, with nothing to fight, and the rays beside it meet one. */
-function stillTwoBeside(ray: HallRay, meshes: Mesh[]): boolean {
+function stillTwoBeside(ray: HallRay, index: MeshBoxes): boolean {
   const across = Math.abs(ray[1].y) > 0.5 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
   const along = new Vec3().crossVectors(ray[1], across);
   for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     const from = ray[0].clone().addScaledVector(across, a * BESIDE).addScaledVector(along, b * BESIDE);
-    if (!firstInOnePlane([from, ray[1]], meshes)) return false;
+    if (!firstInOnePlane([from, ray[1]], index)) return false;
   }
   return true;
 }
@@ -300,14 +301,19 @@ export async function hallFacesSteady(lab: Lab, canary: boolean): Promise<Lights
   const sheet = canary ? beamFaceSheet() : null;
   try {
     G.scene.updateMatrixWorld(true);
-    const meshes = stillMeshes();
-    const rays = buildings().flatMap(raysAt);
+    // (each ray sent at the meshes whose boxes it passes alone: `MeshBoxes`)
+    const index = new MeshBoxes(stillMeshes());
     const places: { plane: string; at: Vec3 }[] = [];
-    for (const ray of rays) {
-      const place = firstInOnePlane(ray, meshes);
-      if (place && stillTwoBeside(ray, meshes)) places.push(place);
+    let sent = 0;
+    for (const building of buildings()) {
+      const rays = raysAt(building);
+      sent += rays.length;
+      for (const ray of rays) {
+        const place = firstInOnePlane(ray, index);
+        if (place && stillTwoBeside(ray, index)) places.push(place);
+      }
     }
-    const line = `at the hall and the cottages, of ${rays.length} rays, ${places.length} met two faces in one plane`
+    const line = `at the hall and the cottages, of ${sent} rays, ${places.length} met two faces in one plane`
       + (places.length ? `: ${planesSaid(places)}` : '');
     if (canary) return { lines: [line], problems: [], caught: places.length > 0, moments: [] };
     return { lines: [line], problems: places.length ? [line] : [], caught: null, moments: [] };
