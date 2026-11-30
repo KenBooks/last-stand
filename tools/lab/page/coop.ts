@@ -61,7 +61,10 @@ export { coopPointAtSeat, coopSeatsSeen, coopSitOn, coopStandBySeat, coopStandUp
 import { wallTouchInput } from './coopWallTouch';
 import { HITCH_FRAMES, inHitch } from './coopHitches';
 export { coopWallTouchKey, coopWallTouchSeen, coopWallTouchStand, coopWallTouchWalk } from './coopWallTouch';
-export { coopHeroFireDeal, coopHeroFireHold, coopHeroFireShare, coopHeroFireTaken } from './coopHeroFire';
+export { coopHeroFireAttack, coopHeroFireStyles, coopHeroFireWhole } from './coopHeroFireAttacks';
+export {
+  coopHeroFireDeal, coopHeroFireFramed, coopHeroFireHead, coopHeroFireHold, coopHeroFireShare, coopHeroFireTaken,
+} from './coopHeroFire';
 export {
   coopTavernAsk, coopTavernDisconnect, coopTavernDrink, coopTavernLeave, coopTavernLedger, coopTavernMug,
   coopTavernMute, coopTavernPutDown, coopTavernSeen, coopTavernStand, coopTavernStandAt, coopTavernTake,
@@ -73,6 +76,9 @@ export {
 } from './coopEnd';
 import { togetherNow, type Together } from './coopEnds';
 export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks';
+export { coopFloorHeld, coopPickWithAlt, coopThrowBeforePartner } from './coopFloorPick';
+export { coopChatEnterBetween, coopChatSendTyped, coopChatType } from './coopChatKeys';
+export { coopRaisedSeen, coopStandByPartner, coopVoteForDowned } from './coopRaised';
 export { coopRestoreSeen, coopWound } from './coopRestore';
 export { coopCode, coopFall, coopLeaveAgain, coopQuitCanary } from './coopEnds';
 // (the server's steps loaded as they're called: they import game modules an older commit hasn't got, and imported

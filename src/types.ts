@@ -494,6 +494,10 @@ export interface EnemyDef {
   hits?: number;
   /** a foe a hero's lure never draws (the Rootmother) */
   ignoresLures?: boolean;
+  /** its slam and its lava's splash pass over foes of its own kind, striking every other foe (the Cinder Brute, the
+   *  Barkhide Hulk, whose vine holds heroes alone; from play: "brute slams or lava chunks should not harm other
+   *  brutes", "same for similar type forest mobs", "lava chunks should hit other foes that are not brutes") */
+  sparesItsKind?: boolean;
 }
 
 /** A phase of a boss's fight: the share of its life it begins under (the first's is 1), and the line the banner says

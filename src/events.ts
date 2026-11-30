@@ -14,6 +14,8 @@ export interface GameEvents {
   playerHurt: [amount: number];
   lootGained: [item: Item];
   waveCleared: [wave: number];
+  /** the party continued: the next wave's countdown begins (`startNextWave` in `game/run.ts`, on every game) */
+  waveContinued: [wave: number];
   waveStarted: [wave: number];
   /** the arena shows another biome (`world/arena.ts` `setBiome`) */
   biomeChanged: [biome: BiomeId];

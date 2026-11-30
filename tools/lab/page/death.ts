@@ -7,9 +7,9 @@
 // the floor, inside a prop or past the arena's wall, its pose off its points, a number gone NaN. A storm's kills must
 // go round it. The shaders compiled meanwhile must be none.
 import * as THREE from 'three';
-import { screenArea, type Fixture, type Lab, type Pictured, type Report } from './lab';
+import { screenArea, type Fixture, type Frame, type Lab, type Pictured, type Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
-import type { EnemyId } from '../../../src/data/enemies';
+import { ENEMIES, type EnemyId } from '../../../src/data/enemies';
 import type { Fling } from '../../../src/combat/fling';
 import type { Joints } from '../../../src/entities/models/rig';
 import { G } from '../../../src/state';
@@ -18,6 +18,7 @@ import { GROUND_EDGES, GROUND_LEVELS, groundHeight } from '../../../src/world/gr
 import { RAGDOLL_BONES, RAGDOLL_POINTS, type Ragdoll } from '../../../src/entities/ragdoll';
 import { lateCompiles, programsCompiledInGame } from '../../../src/core/shaders';
 import { bindKnown, holdFor, pressing, skillNamed, type BoundSkill } from './cast';
+import { deathCombo } from './deathCombo';
 
 export interface DeathOptions {
   fixture: Fixture;
@@ -33,6 +34,12 @@ export interface DeathOptions {
   /** list each frame of each body a skill throws hard: each point's height over the floor less its size, how far the
    *  drawn pose is off it and its point's own height over the floor less its size (cm) */
   trace?: boolean;
+  /** the foe stood for the skills, by its kind (the biome's commonest by default) */
+  foe?: string;
+  /** skills cast one after another at the same foes in place of each skill alone (`deathCombo.ts`) */
+  combo?: string[];
+  /** with `combo`: the foes up and fighting as it lands (a slam's crouch, a throw), not stood dazed */
+  awake?: boolean;
 }
 
 /** Where a skill's foes stand: `ahead` m before the hero, `across` m either side of that or `along` m apart down the
@@ -84,6 +91,8 @@ export const FACING = 90;
 const MOST_FRAMES = 900;
 /** frames before the press, for the cast's light to clear and the foes to settle */
 const SETTLE = 10;
+/** the frames between one skill of a combo let go and the next pressed (`--combo`: a player's quick succession) */
+const COMBO_GAP = 12;
 /** the foes risen in at most this many frames */
 const RISE_FRAMES = 300;
 /** the bare pass: each foe holds this share of what the first cast's killing hit dealt it (a hit's roll is 10% either
@@ -97,6 +106,10 @@ const POSE_MOST = 0.1;
 const STRETCH_MOST = 0.08;
 /** fallen, its hips lie at most this share of their height standing (a frozen body shatters before it lies) */
 const LYING_MOST = 0.6;
+/** how high a body's hips may fly over the floor (m; from play: "when killing the big lava guy in crypt with mage
+ *  skills, he will sometimes launch into stratosphere"), and the canary's throw up, which must pass it (m/s) */
+const FLEW_MOST = 6;
+const CANARY_UP = 40;
 /** a storm's kill goes round it: its path at least this many times its way from where it fell to where it lay */
 const WHIRL_PATH = 2;
 /** the moments pictured after the first kill (s), and the last once every body lies still */
@@ -157,8 +170,12 @@ const percentOf = (share: number): string => `${(share * 100).toFixed(0)}%`;
 const frameTime = (): number => window.__labClock.frame / 1000;
 const flat = (from: THREE.Vector3, to: THREE.Vector3): number => Math.hypot(to.x - from.x, to.z - from.z);
 
-/** The kind of foe the skills are cast at: the biome's commonest in its third wave. */
+/** the foe asked for (`--foe`), for this command's run alone */
+let foeAsked: EnemyId | null = null;
+
+/** The kind of foe the skills are cast at: the one asked for, else the biome's commonest in its third wave. */
 export function foeKind(): EnemyId {
+  if (foeAsked) return foeAsked;
   const pool = BIOMES[G.arena.biome].pool(3).slice().sort((a, b) => b[1] - a[1]);
   return pool[0][0];
 }
@@ -288,13 +305,13 @@ function measureBody(body: Fallen, since: number): void {
 
 /** One cast at the foes, followed until every body has dissolved: the bodies, each foe's killing hit (0 for one left
  *  standing), and the moments pictured. */
-interface Cast {
+export interface Cast {
   bodies: Fallen[];
   killedBy: number[];
   /** the foes left alive */
   standing: number;
   moments: Pictured[];
-  canary: { under: boolean; back: boolean; turned: boolean };
+  canary: { under: boolean; back: boolean; turned: boolean; high: boolean };
   /** with `--trace`, the first body's frames */
   trace: string[];
 }
@@ -337,7 +354,7 @@ const degrees = (angle: number): string => `${((angle * 180) / Math.PI).toFixed(
 const EARLY_FRAMES = 6;
 
 /** What a pass plants and pictures, and its name in the pictures' labels. */
-interface PassPlan {
+export interface PassPlan {
   canary: boolean;
   pictures: boolean;
   trace: boolean;
@@ -392,21 +409,51 @@ function traceLine(body: Fallen, since: number): string {
   return `    ${seconds(since)} ${moving}: ${parts.join(' ')}`;
 }
 
-/** The skill cast at `foes` and every body followed until it has dissolved. */
-async function castAt(lab: Lab, skill: BoundSkill, foes: Enemy[], aim: THREE.Vector3, plan: PassPlan): Promise<Cast> {
+/** A skill of a pass and when it's pressed: from frame `from` for `frames`. */
+interface Pressed {
+  skill: BoundSkill;
+  from: number;
+  frames: number;
+}
+
+/** `skills` pressed one after another, each `COMBO_GAP` frames after the last was let go (one: pressed at once). */
+function scheduleOf(skills: BoundSkill[]): Pressed[] {
+  let from = 0;
+  return skills.map((skill) => {
+    const frames = Math.max(1, Math.round(holdFor(skill.def) / frameTime()));
+    const pressed = { skill, from, frames };
+    from += frames + COMBO_GAP;
+    return pressed;
+  });
+}
+
+/** The frame's input: the skill whose press this frame is in held (its energy given it as it's first pressed). */
+function comboInput(schedule: Pressed[], frame: number, aim: THREE.Vector3): Frame {
+  const now = schedule.find((each) => frame >= each.from && frame < each.from + each.frames);
+  if (!now) return { aim };
+  if (frame === now.from) G.player.energy = G.player.stats.maxEnergy;
+  return pressing(now.skill.key, aim, true);
+}
+
+/** The skills cast at `foes` (one after another for a combo) and every body followed until it has dissolved. */
+export async function castAt(
+  lab: Lab, skills: BoundSkill[], foes: Enemy[], aim: THREE.Vector3, plan: PassPlan,
+): Promise<Cast> {
   const dealt = countHits(foes);
   const bodies = new Map<Enemy, Fallen>();
   const last = new Map<Enemy, THREE.Vector3>();
   const moments: Pictured[] = [];
-  const canary = { under: false, back: false, turned: false };
-  const holdFrames = Math.max(1, Math.round(holdFor(skill.def) / frameTime()));
+  const canary = { under: false, back: false, turned: false, high: false };
+  const schedule = scheduleOf(skills);
+  const lastPress = schedule.at(-1)!;
+  const holdFrames = lastPress.from + lastPress.frames;
   const pictureFrames = PICTURE_AT.map((at) => Math.round(at / frameTime()));
   let firstFall = -1;
   let pictured = 0;
   const trace: string[] = [];
   await lab.step(SETTLE, () => ({ aim }));
   for (let frame = 0; frame < MOST_FRAMES; frame++) {
-    await lab.step(1, () => pressing(skill.key, aim, frame < holdFrames));
+    await lab.step(1, () => comboInput(schedule, frame, aim));
     for (const [i, foe] of foes.entries()) {
       if (foe.alive || bodies.has(foe) || !foe.fling) continue;
       const body = fallen(foe, dealt[i], frame);
@@ -421,6 +468,10 @@ async function castAt(lab: Lab, skill: BoundSkill, foes: Enemy[], aim: THREE.Vec
         canary.turned = true;
         const { vx, vz, ox, oz } = body.fling;
         foe.corpse.ragdoll.twist(-3 * vx, -3 * vz, ox, oz);
+      } else if (plan.canary && !canary.high && bodies.size > 1 && foe.corpse?.ragdoll) {
+        // (planted: the next body thrown straight up, as the lava brute flew)
+        canary.high = true;
+        foe.corpse.ragdoll.throw(0, CANARY_UP, 0, body.fling.at);
       }
     }
     if (firstFall < 0 && bodies.size) firstFall = frame;
@@ -545,7 +596,7 @@ interface SkillRun {
 }
 
 /** The fixture with the command's own spot and facing where it doesn't say. */
-function fixtureOf(options: DeathOptions): Fixture {
+export function fixtureOf(options: DeathOptions): Fixture {
   const facing = options.fixture.facing ?? (FACING * Math.PI) / 180;
   return { ...options.fixture, at: options.fixture.at ?? SPOT, facing };
 }
@@ -593,7 +644,7 @@ async function onePass(
     label,
     close,
   };
-  const cast = await castAt(lab, skill, foes, aim, plan);
+  const cast = await castAt(lab, [skill], foes, aim, plan);
   return { skill, cast };
 }
 
@@ -609,6 +660,10 @@ function damagingSkills(): string[] {
 
 /** `lab death`: each skill's kills followed as they fall; a problem for each thing a body did that a body can't. */
 export async function death(lab: Lab, options: DeathOptions): Promise<Report> {
+  foeAsked = null;
+  if (options.foe && !(options.foe in ENEMIES)) throw new Error(`lab: death: no foe ${options.foe}`);
+  foeAsked = (options.foe as EnemyId | undefined) ?? null;
+  if (options.combo?.length) return deathCombo(lab, options, options.combo);
   await lab.setup(fixtureOf(options));
   const wanted = options.skills.length ? options.skills : damagingSkills();
   const compiledBefore = programsCompiledInGame();
@@ -617,7 +672,8 @@ export async function death(lab: Lab, options: DeathOptions): Promise<Report> {
   const problems: string[] = [];
   const moments: Pictured[] = [];
   let canaries: Canaries = {
-    under: false, back: false, turned: false, underCaught: false, backCaught: false, turnCaught: false,
+    under: false, back: false, turned: false, high: false,
+    underCaught: false, backCaught: false, turnCaught: false, highCaught: false,
   };
   for (const name of wanted) {
     const hard = await onePass(lab, options, name, [], true);
@@ -659,9 +715,11 @@ interface Canaries {
   under: boolean;
   back: boolean;
   turned: boolean;
+  high: boolean;
   underCaught: boolean;
   backCaught: boolean;
   turnCaught: boolean;
+  highCaught: boolean;
 }
 
 /** The canary's plants so far, with a skill's. */
@@ -670,9 +728,11 @@ function mergeCanary(was: Canaries, cast: Cast, judged: Judged): Canaries {
     under: was.under || cast.canary.under,
     back: was.back || cast.canary.back,
     turned: was.turned || cast.canary.turned,
+    high: was.high || cast.canary.high,
     underCaught: was.underCaught || judged.caughtUnder,
     backCaught: was.backCaught || judged.caughtBack,
     turnCaught: was.turnCaught || judged.caughtTurn,
+    highCaught: was.highCaught || judged.caughtHigh,
   };
 }
 
@@ -685,9 +745,11 @@ function canaryReport(lines: string[], canaries: Canaries, moments: Pictured[]):
   else if (!canaries.backCaught) missed.push('the canary\'s body thrown back at the hero went unseen');
   if (!canaries.turned) missed.push('the canary never turned a body against its blow');
   else if (!canaries.turnCaught) missed.push('the canary\'s body turned against its blow went unseen');
+  if (!canaries.high) missed.push('the canary never threw a body up');
+  else if (!canaries.highCaught) missed.push('the canary\'s body thrown up went unseen');
   const verdict = (caught: boolean) => (caught ? 'caught' : 'missed');
   lines.push(`canary: under the floor ${verdict(canaries.underCaught)}, thrown back ${verdict(canaries.backCaught)}, `
-    + `turned back ${verdict(canaries.turnCaught)}`);
+    + `turned back ${verdict(canaries.turnCaught)}, thrown up ${verdict(canaries.highCaught)}`);
   return { text: lines.join('\n'), problems: missed, moments };
 }
 
@@ -698,6 +760,7 @@ interface Judged {
   caughtUnder: boolean;
   caughtBack: boolean;
   caughtTurn: boolean;
+  caughtHigh: boolean;
 }
 
 const speedOf = (fling: Fling): number => Math.hypot(fling.vx, fling.vy, fling.vz);
@@ -707,7 +770,7 @@ const range = (values: number[], shown: (value: number) => string): string => (v
   ? `${shown(mean(values))} (${shown(Math.min(...values))} to ${shown(Math.max(...values))})` : 'none');
 
 /** The pass's bodies as a line: how hard each was thrown, how far it flew and how high, when it lay still. */
-function passLine(name: string, cast: Cast): string {
+export function passLine(name: string, cast: Cast): string {
   const bodies = cast.bodies;
   const thrown = range(bodies.map((body) => speedOf(body.fling)), (speed) => `${speed.toFixed(1)} m/s`);
   const lay = (body: Fallen) => (body.restAt >= 0 || body.ended ? body.lay : body.from);
@@ -764,7 +827,7 @@ function whirlProblems(run: SkillRun, body: Fallen): string[] {
 }
 
 /** What a body did that a body can't, as problems. */
-function bodyProblems(body: Fallen): string[] {
+export function bodyProblems(body: Fallen): string[] {
   const problems: string[] = [];
   const at = (worst: Worst) => `the ${worst.part}, ${seconds(worst.at)} after its fall`;
   if (body.broken) problems.push('a body\'s place went NaN');
@@ -777,6 +840,7 @@ function bodyProblems(body: Fallen): string[] {
   const stretched = body.stretch.amount;
   if (stretched > STRETCH_MOST) problems.push(`a bone stretched ${percentOf(stretched)} (${at(body.stretch)})`);
   if (body.outside) problems.push('a body past the arena\'s wall');
+  if (body.highest > FLEW_MOST) problems.push(`a body flew ${metres(body.highest)} up`);
   const shattered = body.fling.style === 'frozen';
   if (!shattered && body.restAt >= 0 && body.layHips > body.standingHips * LYING_MOST) {
     problems.push(`a body lay with its hips ${metres(body.layHips)} up (standing, ${metres(body.standingHips)})`);
@@ -819,5 +883,6 @@ function judge(run: SkillRun, canary: boolean): Judged {
   const wrongWay = (problem: string) => wrongWays.some((way) => problem.includes(way));
   const caughtBack = canary && [...found].some(wrongWay);
   const caughtTurn = canary && [...found].some((problem) => problem.includes('turned against its blow'));
-  return { lines, problems: canary ? [] : problems, caughtUnder, caughtBack, caughtTurn };
+  const caughtHigh = canary && [...found].some((problem) => problem.startsWith('a body flew'));
+  return { lines, problems: canary ? [] : problems, caughtUnder, caughtBack, caughtTurn, caughtHigh };
 }

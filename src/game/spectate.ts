@@ -2,8 +2,9 @@
 // RMB previous, and some key for free camera fly, show spectate controls. when spectating on player, should be
 // possible to rotate the camera"). The camera follows a partner still in the run: LMB the next by slot, RMB the one
 // before; Q and E (or a middle drag, in every view, or two fingers twisted) turn it round him; F lets it fly free
-// (WASD, or the move stick) and back. The bar over the HUD (`ui/coop.ts`) shows who is watched and has a button for
-// each but the turns, for touch.
+// (WASD, or the move stick; Space lifts it and Ctrl lowers it, from play: "spectator camera should be like normal
+// movement, Ctrl down, space up... WSAD") and back. The bar over the HUD (`ui/coop.ts`) shows who is watched and
+// has a button for each but the turns, for touch.
 import * as THREE from 'three';
 import { G } from '../state';
 import { ARENA, CAMERA } from '../data/balance';
@@ -15,6 +16,9 @@ import type { Player } from '../entities/player';
 const FLY = 11;
 const TURN = 2.2;
 const EYE = 1.7;
+/** how fast Space and Ctrl lift and lower the free camera (m/s), and the most it rises over the ground (m) */
+const RISE = 6;
+const HIGHEST = 30;
 
 /** Where the camera looks while watching: the hero followed (none: flying free) and his place. */
 export interface Watch {
@@ -66,8 +70,14 @@ export function endSpectate(): void {
   free = false;
 }
 
-/** The free camera flown a frame by WASD or the move stick, its way as the camera faces, within the arena. */
+/** How high Space and Ctrl have lifted the free camera over the ground (m): its place's `y`, 0 as it starts. */
+export const freeLift = (): number => freeAt.y;
+
+/** The free camera flown a frame by WASD or the move stick, its way as the camera faces, within the arena; Space
+ *  lifts it and Ctrl lowers it, never under the height it starts at. */
 function fly(dt: number): void {
+  const rise = (isDown('space') ? 1 : 0) - (isDown('controlleft') || isDown('controlright') ? 1 : 0);
+  freeAt.y = Math.min(HIGHEST, Math.max(0, freeAt.y + rise * RISE * dt));
   let mx = 0;
   let mz = 0;
   if (isDown('w') || isDown('arrowup')) mz -= 1;

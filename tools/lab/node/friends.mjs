@@ -47,7 +47,7 @@ class Game {
   }
 
   async call(fn, args = {}) {
-    const module = fn.startsWith('rooms') ? 'rooms' : 'friends';
+    const module = fn.startsWith('rooms') ? 'rooms' : fn.startsWith('inspect') ? 'friendsInspect' : 'friends';
     try {
       return await this.page.evaluate(async ([module, fn, args]) => {
         const page = await import(`/tools/lab/page/${module}.ts`);
@@ -195,12 +195,7 @@ async function befriend(games, codes, found, dir) {
   await until([brannoch, pell], (b, p) => rowOf(b, 'Online', PELL) && rowOf(p, 'Online', 'Brannoch'),
     'Brannoch and Pell never listed each other');
   found.say('Pell asked and was accepted');
-  // (Pell and Ysolde friends too, so her list holds rows with other buttons later on)
-  await pell.call('friendsAdd', { code: codes.Ysolde });
-  await until([ysolde], (y) => rowOf(y, 'Requests', PELL), 'Ysolde never saw Pell\'s request');
-  await ysolde.call('friendsAct', { name: PELL, act: 'accept' });
-  await until([ysolde, pell], (y, p) => rowOf(y, 'Online', PELL) && rowOf(p, 'Online', 'Ysolde'),
-    'Ysolde and Pell never listed each other');
+  // (Pell and Ysolde become friends in the room, from the inspect window: `befriendInRoom`)
 }
 
 /** Brannoch opens a private room for friends; Ysolde sees it in her list and joins from it. */
@@ -244,8 +239,59 @@ async function inviteToRoom(games, code, found, dir) {
   await picture(brannoch, dir, '6-party', found);
 }
 
+/**
+ * In the room, Pell walks up to Ysolde, inspects her by E (her gear as her look says it) and asks to be friends from
+ * the window; her game shows the ask, and its Accept makes them friends both ways (from play: "possible to add as a
+ * friend while in a party, currently no way (need to leave the room)"). The canary has her answer Not now first, which
+ * must leave them no friends, then Pell asks again and she accepts, so the lists after it hold the same rows.
+ * Returns whether they became friends (main has no window to ask from).
+ */
+async function befriendInRoom(games, found, dir) {
+  const [, ysolde, pell] = games;
+  for (const game of games) await game.call('friendsClose');
+  const seen = await pell.call('inspectPartner', { name: 'Ysolde' });
+  const matched = seen.shown.length === seen.worn.length && seen.shown.every((name, slot) => name === seen.worn[slot]);
+  const worn = seen.worn.filter(Boolean).length;
+  found.say(`Pell's E by Ysolde: the window ${seen.open ? `up for "${seen.title}"` : 'never opened'}, `
+    + `${worn} items she wears ${matched ? 'each in its slot' : 'not as she wears them'}; `
+    + `its buttons ${seen.friend}${seen.friendOn ? '' : ' (off)'} and Trade${seen.tradeOn ? '' : ' (off)'}`);
+  found.expect(seen.open && seen.title === 'Ysolde', 'Pell\'s E beside Ysolde opened no inspect window of her');
+  found.expect(matched, 'the inspect window doesn\'t show what Ysolde wears, slot by slot');
+  found.expect(seen.friendOn && seen.friend === 'Add friend', `the window's friend button says "${seen.friend}", off`);
+  found.expect(seen.tradeOn, 'the window\'s Trade is off in the lobby');
+  // (on main the window is none: what's left can't be asked)
+  if (!seen.open) return false;
+  await picture(pell, dir, '6b-inspect', found);
+  if (found.canary) await refusedFirst(ysolde, pell, found);
+  await pell.call('inspectAddFriend');
+  const [asked] = await until([ysolde], (y) => y.befriendAsk !== '', 'Ysolde\'s game never showed Pell\'s ask');
+  found.say(`Ysolde's ask: "${asked.befriendAsk}"`);
+  await picture(ysolde, dir, '6c-befriend-ask', found);
+  await ysolde.call('inspectAnswer', { yes: true });
+  const bothWays = (y, p) => y.service.some((f) => f.name === PELL) && p.service.some((f) => f.name === 'Ysolde');
+  await until([ysolde, pell], bothWays, 'Pell and Ysolde never became friends from the inspect window');
+  found.say('accepted: Pell and Ysolde friends both ways, asked in the room');
+  await pell.call('inspectClose');
+  return true;
+}
+
+/** The canary's Not now: Pell asks, Ysolde refuses, and they must not be friends (`askRefused` caught). Pell's
+ *  window is opened on her again for the ask that follows. */
+async function refusedFirst(ysolde, pell, found) {
+  await pell.call('inspectAddFriend');
+  await until([ysolde], (y) => y.befriendAsk !== '', 'Ysolde\'s game never showed Pell\'s first ask');
+  await ysolde.call('inspectAnswer', { yes: false });
+  await until([ysolde], (y) => y.befriendAsk === '', 'Ysolde\'s ask never went with her Not now');
+  const [y, p] = [await ysolde.state(), await pell.state()];
+  const friends = y.service.some((f) => f.name === PELL) || p.service.some((f) => f.name === 'Ysolde');
+  found.say(`Ysolde's Not now: ${friends ? 'friends all the same' : 'no friends'}`);
+  if (!friends) found.faultsSeen.add('askRefused');
+  await pell.call('inspectClose');
+  await pell.call('inspectPartner', { name: 'Ysolde' });
+}
+
 /** Everyone out; Brannoch opens a room kept from friends: Ysolde sees him in a room, with no Join. */
-async function hiddenRoom(games, code, found, dir) {
+async function hiddenRoom(games, code, found, dir, befriended) {
   const [brannoch, ysolde, pell] = games;
   for (const game of [pell, ysolde, brannoch]) await game.call('roomsLeave');
   await until(games, (...states) => states.every((s) => s.session === 'off'), 'the room was never left');
@@ -261,7 +307,9 @@ async function hiddenRoom(games, code, found, dir) {
   found.say(`a room kept from friends: Ysolde's list says "${row?.line}"${row?.acts.includes('join') ? ' with Join' : ''}`);
   // (her list now holds rows with other buttons, Brannoch's Remove alone and Pell's Invite and Remove: the picture
   // whose columns most need checking)
-  await until([ysolde], (y) => rowOf(y, 'Online', PELL)?.acts.includes('invite'), 'Ysolde never saw Pell out of the room');
+  const pellOut = (y) => rowOf(y, 'Online', PELL)?.acts.includes('invite');
+  // (friends only where they became friends in the room: main's two never did)
+  if (befriended) await until([ysolde], pellOut, 'Ysolde never saw Pell out of the room');
   await picture(ysolde, dir, '7-friends-mixed', found);
   found.expect(!row?.acts.includes('join') && !seen.service.find((f) => f.name === 'Brannoch').room,
     'a room kept from friends is shown to them with its code', 'hiddenRooms');
@@ -298,9 +346,10 @@ export async function runFriends(side, { canary = false } = {}) {
     await befriend(games, codes, found, dir);
     const code = await joinFromList(games, found, dir);
     await inviteToRoom(games, code, found, dir);
-    await hiddenRoom(games, code, found, dir);
+    const befriended = await befriendInRoom(games, found, dir);
+    await hiddenRoom(games, code, found, dir, befriended);
     if (canary) {
-      for (const fault of ['oneWay', 'hiddenRooms', 'textOverlap', 'columns', 'layoutShift']) {
+      for (const fault of ['oneWay', 'hiddenRooms', 'textOverlap', 'columns', 'layoutShift', 'askRefused']) {
         const seen = found.faultsSeen.has(fault);
         found.say(`canary: ${fault} ${seen ? 'caught' : 'went unseen'}`);
         if (!seen) found.problems.push(`friends: the canary's ${fault} went unseen`);

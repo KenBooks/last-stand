@@ -187,6 +187,8 @@ export interface Watching {
   free: boolean;
   centred: number;
   camera: [number, number];
+  /** how high the camera stands over the world's zero (m) */
+  cameraY: number;
   yaw: number;
   bar: boolean;
   said: string;
@@ -220,6 +222,7 @@ export function coopWatching(): Watching {
     free: spectating?.flyingFree() ?? false,
     centred: centredHero(),
     camera: [G.camera.position.x, G.camera.position.z],
+    cameraY: G.camera.position.y,
     yaw: cameraYaw(),
     bar: shown,
     said: shown ? (bar.textContent ?? '').replace(/\s+/g, ' ').trim() : '',

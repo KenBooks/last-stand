@@ -12,7 +12,7 @@
 // - stray: a foe's bolt and slam meeting other foes, at the room's whole share of foes' fire and off (strayFire.ts);
 // - cost: what the foes' moving and pushing apart cost a frame with 60 of them about.
 // `--canary` plants a fault for each check (the drag off, two bodies on top of each other, a radius off its body,
-// foes' fire left on where the room says off).
+// foes' fire left on where the room says off, the slammers' sparing of their kind taken).
 import * as THREE from 'three';
 import type { Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';

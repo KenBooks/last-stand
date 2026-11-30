@@ -14,6 +14,25 @@ export function keyTaken(): boolean {
   return takers.some((taker) => taker());
 }
 
+/** A use the touch Use button offers in the village's object's place: what it says and what it does. */
+export interface UseOffer { verb: string; use(): void }
+const useOffers: (() => UseOffer | null)[] = [];
+
+/** `offer` asked each frame for what the touch Use button does in place of the village object near (a partner
+ *  inspected: ui/screens/inspect), as `takeKeyWhen`'s taker takes E */
+export function offerUseWhen(offer: () => UseOffer | null): void {
+  useOffers.push(offer);
+}
+
+/** the first use offered this frame, or null */
+export function useOffered(): UseOffer | null {
+  for (const offer of useOffers) {
+    const use = offer();
+    if (use) return use;
+  }
+  return null;
+}
+
 const clickTakers: (() => boolean)[] = [];
 const pointClaims: ((x: number, y: number) => boolean)[] = [];
 let objectThere: (x: number, y: number) => boolean = () => false;

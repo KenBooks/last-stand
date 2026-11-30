@@ -1011,10 +1011,10 @@ function cloudCameDown(classes: string[], useSlot: (n: number) => void): void {
 /** The floor the camera follows `p` on: in the village the one he stands on (its terrace, a stair). */
 const floorUnder = (p: Player): number => p.obj.position.y;
 
-/** The floor under what the camera follows: a hero's, or the ground under a free camera. */
+/** The floor under what the camera follows: a hero's, or the ground under a free camera and its lift (its `y`). */
 function focusFloor(focus: { pos: THREE.Vector3; player?: Player | null }): number {
   if (focus.player) return floorUnder(focus.player);
-  return groundHeight(focus.pos.x, focus.pos.z);
+  return groundHeight(focus.pos.x, focus.pos.z) + focus.pos.y;
 }
 
 /** A game opens at one of the village's places, at random. */

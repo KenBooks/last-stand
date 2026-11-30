@@ -188,10 +188,13 @@ const CORE_FX = {
     if (damage > 0 && p.active && Math.hypot(p.pos.x - x, p.pos.z - z) < radius + p.radius) {
       hurtPlayer(p, damage, DAMAGE_TYPES[type], pos, { foe: G.enemies.find((e) => e.id === id) ?? null, attack: 'slam' });
     }
-    // (and every other foe in its ring, the slammer's own kind or a boss's own guard: `FRIENDLY_FIRE`)
+    // (and every other foe in its ring, a boss's own guard too: `FRIENDLY_FIRE`; its own kind too unless it spares
+    // them, `sparesItsKind`: a brute's slam leaves brutes standing)
     if (damage > 0) {
+      const slammer = G.enemies.find((e) => e.id === id);
+      const spared = slammer?.def.sparesItsKind ? slammer.type : null;
       for (const o of G.enemies) {
-        if (o.id === id || Math.hypot(o.pos.x - x, o.pos.z - z) >= radius + o.radius) continue;
+        if (o.id === id || o.type === spared || Math.hypot(o.pos.x - x, o.pos.z - z) >= radius + o.radius) continue;
         strayHit(o, damage, DAMAGE_TYPES[type], pos);
       }
     }

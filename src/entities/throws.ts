@@ -26,6 +26,7 @@ import { addShake } from '../core/renderer';
 import { sfx } from '../core/audio';
 import { groundHeight } from '../world/ground';
 import type { Enemy } from './enemy';
+import { strayHit } from './enemyAI';
 import type { Player } from './player';
 import type { ThrowDef } from '../types';
 
@@ -170,7 +171,7 @@ export function lavaChunk(id: number, kind: EnemyId, ox: number, oy: number, oz:
       riftBoltTick('magma', mesh, pos, v, LAVA.color, LAVA.smoke, dt, acc);
       if (t < flight) return true;
       thrown.landed = { x: pos.x, z: pos.z, t: G.time };
-      land(pos, splash, damage * share, by, thrown);
+      land(pos, splash, damage * share, by, thrown, kind);
       lavaBurns(def, pos, damage, by, thrown);
       return false;
     },
@@ -178,8 +179,13 @@ export function lavaChunk(id: number, kind: EnemyId, ox: number, oy: number, oz:
   });
 }
 
-/** The chunk bursting where it came down: whoever stands in its splash is hurt, each by its own game. */
-function land(pos: THREE.Vector3, splash: number, damage: number, by: Attacker, thrown: Thrown): void {
+/** The chunk bursting where it came down: whoever stands in its splash is hurt, each hero by his own game, and every
+ *  foe in it but its thrower's kind where the fight is simulated (`strayHit`; from play: "lava chunks should hit
+ *  other foes that are not brutes", "brute slams or lava chunks should not harm other brutes"). Its pool burns heroes
+ *  alone, as a vine holds them alone ("vines should not hit other foes in forest"). */
+function land(
+  pos: THREE.Vector3, splash: number, damage: number, by: Attacker, thrown: Thrown, kind: EnemyId,
+): void {
   riftBoltImpact('magma', pos, LAVA.color, LAVA.smoke, LAVA.size);
   shockwave(pos, { color: LAVA.color, intensity: 2.2, from: 0.3, to: splash * 1.1, life: 0.4 });
   debris(pos, { count: 12, speed: splash * 2 });
@@ -190,6 +196,11 @@ function land(pos: THREE.Vector3, splash: number, damage: number, by: Attacker, 
   if (p.active && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < splash + p.radius) {
     hurtPlayer(p, damage, 'fire', pos, by);
     thrown.struck.push({ slot: p.slot, t: G.time });
+  }
+  const spared = ENEMIES[kind].sparesItsKind ? kind : null;
+  for (const foe of G.enemies) {
+    if (foe.type === spared || Math.hypot(foe.pos.x - pos.x, foe.pos.z - pos.z) >= splash + foe.radius) continue;
+    strayHit(foe, damage, 'fire', pos);
   }
 }
 

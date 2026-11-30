@@ -9,6 +9,7 @@ import { refreshFriends, friendsView } from '../../../src/net/friends';
 import { signUpWithPasskey, signedIn } from '../../../src/loot/cloud';
 import type { Lab } from './lab';
 import { textOverOtherText } from './textOverlap';
+import { inspectAskShown } from './friendsInspect';
 
 /** A person's row in the Friends tab (or a room's invite list), as it shows. */
 export interface FriendRow {
@@ -32,6 +33,8 @@ export interface FriendsState {
   service: { name: string; online: boolean; room: string; busy: boolean }[];
   /** the invites the service last said are waiting, by who sent them */
   invites: string[];
+  /** a partner's ask to be friends at the top of the screen ('' none: ui/screens/inspect) */
+  befriendAsk: string;
   /** whether Play together is open */
   open: boolean;
   session: string; roomCode: string; partners: number;
@@ -91,6 +94,7 @@ export function friendsState(): FriendsState {
     toast: toast && !toast.classList.contains('hidden') ? text(toast) : '',
     service: (view?.friends ?? []).map((f) => ({ name: f.name, online: f.online, room: f.room?.code ?? '', busy: f.busy })),
     invites: (view?.invites ?? []).map((i) => i.name),
+    befriendAsk: inspectAskShown(),
     open: coopOpen(),
     session: session.status, roomCode: session.code, partners: session.peers.size,
     status: text(inDialog('.coop-checking')) || text(inDialog('.coop-error')),

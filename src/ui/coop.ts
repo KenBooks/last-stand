@@ -183,7 +183,9 @@ function sayWatching(bar: HTMLElement): void {
   const free = flyingFree();
   const p = watchedPlayer();
   const name = free ? 'Free camera' : p ? `Watching ${nameOf(p)}` : 'Watching';
-  const keys = free ? 'WASD fly · Q / E turn · F follow' : 'LMB next · RMB previous · Q / E turn · F free camera';
+  const keys = free
+    ? 'WASD fly · Space up · Ctrl down · Q / E turn · F follow'
+    : 'LMB next · RMB previous · Q / E turn · F free camera';
   const said = `${name}|${keys}|${free}`;
   if (said === barSaid) return;
   barSaid = said;
@@ -324,12 +326,12 @@ function roomKindLine(s: string): string {
 
 /** A player's card in the room: portrait, colour, name tag, class in its accent, the host's mark; an empty place. */
 /** The level of a player's gear: the mean of what it wears' item levels, 0 with nothing worn. */
-function gearLevel(look: Look | null): number {
+export function gearLevel(look: Look | null): number {
   const levels = Object.values(look?.eq ?? {}).map((item) => item?.ilvl).filter((l): l is number => Number.isFinite(l));
   return levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : 0;
 }
 /** a partner's best wave as its look says it, held to a whole number a wave could be (none: unsaid) */
-const bestOf = (look: Look | null): number | null =>
+export const bestOf = (look: Look | null): number | null =>
   Number.isInteger(look?.best) && look!.best! >= 0 && look!.best! < 10000 ? look!.best! : null;
 /** one figure of a card: its number over its name */
 const statHtml = (value: string, name: string, short: string): string => `<span class="coop-stat"><b>${value}</b><small><span class="long">${name}</span><span class="short">${short}</span></small></span>`;

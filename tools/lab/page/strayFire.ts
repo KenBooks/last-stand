@@ -3,7 +3,8 @@
 // Witch's bolt fired at the hero through a husk standing in its way, and a brute's slam landing on a husk. At the whole
 // share the bolt ends on the husk and hurts it, the hero untouched, and the slam hurts the husk; off, the bolt flies
 // through the husk to the hero, and the slam leaves the husk whole. `--canary` leaves foes' fire on where the room
-// says off, which must be caught. A tree without the room's share (main) reads its whole share alone.
+// says off, which must be caught. A tree without the room's share (main) reads its whole share alone. Then the
+// slammers' kinds (strayKinds.ts): a slam and a lava splash spare their own kind and strike other foes, a vine none.
 import * as THREE from 'three';
 import type { Lab } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
@@ -11,6 +12,7 @@ import type { EnemyId } from '../../../src/data/enemies';
 import { FX } from '../../../src/entities/enemyAI';
 import { G } from '../../../src/state';
 import { RAGDOLL_POINTS } from '../../../src/entities/ragdoll';
+import { strayKinds } from './strayKinds';
 
 /** The room's share of foes' fire, where the tree has it. */
 interface FoeFireModule { foeFire: { share: number } }
@@ -180,6 +182,9 @@ export async function strayFire(lab: Lab, setUp: () => Promise<void>, canary: bo
   if (!canary) problems.push(...killedProblems);
   else if (killedProblems.length) lines.push('stray: canary, the killed husk\'s body taken away: caught');
   else problems.push('stray: the canary\'s body taken away went unseen');
+  const kinds = await strayKinds(lab, setUp, canary);
+  lines.push(...kinds.lines);
+  problems.push(...kinds.problems);
   if (!foeFireModule) return { lines: [...lines, 'stray: this tree has no room\'s share of foes\' fire'], problems };
   const off = await pass(lab, setUp, canary ? 1 : 0);
   foeFireModule.foeFire.share = 1;

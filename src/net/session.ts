@@ -1235,6 +1235,8 @@ export function readyingOf(p: Player): number | null {
 /** A guest's choice in the run, for the host. */
 /** A tavern message sent to `to`, or to every game. */
 export function sendTavern(m: Record<string, unknown>, to?: string): void { send('ctl', m, to); }
+/** A control message sent straight to partner `to` alone (a feature's own: net/befriend.ts). */
+export function sendPeer(m: Record<string, unknown>, to: string): void { send('ctl', m, to); }
 /** This game's own id in the room ('' alone), and the host's. */
 export const selfId = (): string => link?.self ?? '';
 export const hostOf = (): string => session.hostId;
