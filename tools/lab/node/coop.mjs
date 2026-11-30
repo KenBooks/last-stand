@@ -1004,7 +1004,8 @@ export async function runCoop(side, options) {
     }
     if (helpers) {
       // (two raising one faster, and a hero raising the partner he pointed at: node/coopHelpers.mjs)
-      problems.push(...await helpersRaise(pair, callPage, lines, { canary }));
+      const shots = { canary, pictures, side: side.sha ? side.sha.slice(0, 9) : 'this' };
+      problems.push(...await helpersRaise(pair, callPage, lines, shots));
       return { text: lines.join('\n'), problems };
     }
     if (restore) {

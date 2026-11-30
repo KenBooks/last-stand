@@ -7,7 +7,13 @@
 // view to the third (his aim along it): the guest alone must rise, raised all along, the third never. Let go and
 // pressed again at the third, the third rises. Before the review one helper raised every partner in his reach.
 // `--canary` takes the lock out (the host raises whoever he aims at, frame by frame), which must be caught.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { STEP_FRAMES, leaveForLobby, toTheChoice } from './coopChoiceKit.mjs';
+import { OUT } from './paths.mjs';
+
+/** where `--pictures` puts the screens */
+const PICTURES = join(OUT, 'coop');
 
 /** the host's slot, the guest's and the third's */
 const GUEST = 1;
@@ -19,6 +25,8 @@ const THIRD_FROM_HOST = [0.8, 1.2];
 const ALONE_FRAMES = 60;
 /** the frames the host is given to turn his view to a spot (the lab's turn takes a frame or two) */
 const POINT_FRAMES = 20;
+/** the frames two raise the guest before the picture of it */
+const SHOT_FRAMES = 20;
 /** the frames the host raises the guest before he turns his aim to the third */
 const BEFORE_TURN = 40;
 /** the frames given to a raise (one helper's 2.3 s, and the link's delay) */
@@ -80,6 +88,27 @@ function raisedInTurn(frames) {
 /** The most `slot` was raised over the frames (0: never). */
 const mostRaised = (frames, slot) => Math.max(0, ...frames.map((frame) => downIn(frame, slot)?.revive ?? 0));
 
+/** the party's places, as the pictures' names say them */
+const ROLES = ['host', 'guest', 'third'];
+
+/**
+ * With `--pictures`, the screens of the pages at `slots` as each game draws them now, into
+ * `out/coop/helpers-<moment>-<role>-<side>.png` (`side`: this tree's, or the other commit's of an A/B).
+ */
+async function snap(pair, call, lines, shots, moment, slots) {
+  if (!shots.pictures) return;
+  mkdirSync(PICTURES, { recursive: true });
+  const pages = slots.map((slot) => pair.pages[slot]);
+  await Promise.all(pages.map((page) => call(page, 'coopDrawing', { on: true })));
+  await pair.run(1);
+  for (const slot of slots) {
+    const file = join(PICTURES, `helpers-${moment}-${ROLES[slot]}-${shots.side}.png`);
+    await pair.pages[slot].screenshot({ path: file });
+  }
+  await Promise.all(pages.map((page) => call(page, 'coopDrawing', { on: false })));
+  lines.push(`pictured ${moment}: ${slots.map((slot) => ROLES[slot]).join(', ')}'s screens`);
+}
+
 /** Each page's hero stood at its spot, and every game shown it. */
 async function standApart(pair, call, spots) {
   for (const [index, at] of spots.entries()) await call(pair.pages[index], 'coopHelperStand', { at });
@@ -94,17 +123,19 @@ async function fell(pair, call, slots) {
 }
 
 /** The guest raised by the third and then the host too: twice as fast with two. Returns the problems. */
-async function twoRaiseFaster(pair, call, lines, { spots, reviveTime }) {
+async function twoRaiseFaster(pair, call, lines, { spots, reviveTime, shots }) {
   const fallen = await fell(pair, call, [GUEST]);
   if (fallen) return [fallen];
   await call(pair.pages[THIRD], 'coopHelperHold', { at: spots[GUEST] });
   const alone = await untilRaises(pair, call, () => false, ALONE_FRAMES);
   await call(pair.host, 'coopHelperHold', { at: spots[GUEST] });
+  const joined = await untilRaises(pair, call, () => false, SHOT_FRAMES);
+  await snap(pair, call, lines, shots, 'two-raising', [0, GUEST, THIRD]);
   const together = await untilRaises(pair, call, (frames) => !lastDown(frames, GUEST), RAISE_FRAMES);
   await call(pair.host, 'coopHelperHold', { at: null });
   await call(pair.pages[THIRD], 'coopHelperHold', { at: null });
   if (!together.met) return ['helpers: the third and the host held the key at the guest, and he was never raised'];
-  const speeds = speedsOf([...alone.frames, ...together.frames], GUEST);
+  const speeds = speedsOf([...alone.frames, ...joined.frames, ...together.frames], GUEST);
   const one = speeds.get(1) ?? 0;
   const two = speeds.get(2) ?? 0;
   lines.push(`two helpers: raised ${(one * reviveTime).toFixed(2)} of a raise each ${reviveTime} s by one, `
@@ -143,7 +174,7 @@ const lockedOn = (frames, slot) => {
  * The host points at the guest and holds the key, then turns his view to the third, still holding: the guest alone
  * must rise, the third never raised. Returns the problems.
  */
-async function raisesThePointed(pair, call, lines, { spots, canary }) {
+async function raisesThePointed(pair, call, lines, { spots, canary, shots }) {
   const fallen = await fell(pair, call, [GUEST, THIRD]);
   if (fallen) return [fallen];
   await pointAt(pair, call, spots, GUEST);
@@ -154,7 +185,9 @@ async function raisesThePointed(pair, call, lines, { spots, canary }) {
   await call(pair.host, 'coopHelperHold', { at: spots[THIRD] });
   const turning = await untilRaises(pair, call, () => false, POINT_FRAMES);
   const atThird = await aimsAt(pair, call, { from: spots[0], spot: spots[THIRD], other: spots[GUEST] });
+  await snap(pair, call, lines, shots, 'turned-away', [0, GUEST, THIRD]);
   const after = await untilRaises(pair, call, (frames) => !lastDown(frames, GUEST), RAISE_FRAMES);
+  await snap(pair, call, lines, shots, 'first-up', [0, THIRD]);
   if (canary) await call(pair.host, 'coopForgetRaised', { on: false });
   await call(pair.host, 'coopHelperHold', { at: null });
   const frames = [...pressed.frames, ...turning.frames, ...after.frames];
@@ -186,16 +219,17 @@ async function raisesTheNext(pair, call, lines, { spots }) {
  * Plays it on `pair` (its run started, a party of three). Returns the problems, its lines added to `lines`; leaves
  * every game in the lobby.
  */
-export async function helpersRaise(pair, call, lines, { canary }) {
+export async function helpersRaise(pair, call, lines, { canary, pictures = false, side = 'this' }) {
+  const shots = { pictures, side };
   const choice = await toTheChoice(pair, call, 'helpers');
   if (choice) return [choice];
   const host = await call(pair.host, 'coopHelperAt');
   const spots = [host, offset(host, GUEST_FROM_HOST), offset(host, THIRD_FROM_HOST)];
   await standApart(pair, call, spots);
   const reviveTime = await call(pair.host, 'coopRaiseWatch', { on: true });
-  const problems = canary ? [] : await twoRaiseFaster(pair, call, lines, { spots, reviveTime });
+  const problems = canary ? [] : await twoRaiseFaster(pair, call, lines, { spots, reviveTime, shots });
   if (!canary) await pair.run(GUARD_FRAMES);
-  const pointed = await raisesThePointed(pair, call, lines, { spots, canary });
+  const pointed = await raisesThePointed(pair, call, lines, { spots, canary, shots });
   if (!canary) problems.push(...pointed, ...await raisesTheNext(pair, call, lines, { spots }));
   await call(pair.host, 'coopRaiseWatch', { on: false });
   await leaveForLobby(pair, call);
