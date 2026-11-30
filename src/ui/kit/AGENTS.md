@@ -8,8 +8,8 @@ the world's labels (Bulwark's `ui.rs` and `gpu/panels.rs`, the page's calls in `
 the run's target frame (`ui/targetFrame.ts`), the wave's badge (`ui/waveBadge.ts`), the choice after a wave
 (`ui/decisionPanel.ts`), the bottom bar (`ui/bottomBar.ts`, `hotbarPanel.ts`, `slotFace.ts`, `frenzyPips.ts`),
 the minimap's column (`ui/minimapColumn.ts`), the training's tracker (`ui/trainingPanel.ts`), the banner
-(`ui/bannerPanel.ts`), the close views' crosshair, charge ring and look hint (`ui/aimMarks.ts`), the buffs
-(`ui/buffsPanel.ts`), a duel's score and result (`ui/duelPanels.ts`), the party's frames (`ui/partyPanel.ts`),
+(`ui/bannerPanel.ts`), the close views' crosshair, charge ring and look hint (`ui/aimMarks.ts`),
+a duel's score and result (`ui/duelPanels.ts`), the party's frames (`ui/partyPanel.ts`),
 the downed and watching UI (`ui/downedPanels.ts`), the overlays down the left (`ui/diagPanels.ts`,
 `netLogPanels.ts`), the chat (`ui/chatPanels.ts`), the touch controls (`ui/touchPanels.ts`) and the village's
 card (`ui/villageCardPanel.ts`).
