@@ -13,7 +13,7 @@ export const FOES: FoeFile = {
     def: {
       name: 'The Stag of Ash', model: 'stag', ai: 'stag',
       // (its walk; its charge is `STAG.charge.speed`)
-      life: 3000, damage: 110, damageType: 'fire', speed: 3.4, radius: 1.7, gait: 4.2,
+      life: 3000, damage: 138, damageType: 'fire', speed: 3.4, radius: 1.7, gait: 4.2,
       range: 4.4, windup: 0.7, recover: 0.7, cooldown: 1.6,
       // (half a daze or a freeze holds it: the mage's frost slows a charge, a freeze stops it a while)
       cost: 0, score: 80, knockbackResist: 1, freezeResist: 0.5, heft: 8, boss: true, accent: 0xff7a24, ignoresLures: true,
