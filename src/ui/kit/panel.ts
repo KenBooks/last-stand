@@ -7,7 +7,7 @@
 import { G } from '../../state';
 import { uiScales } from '../scale';
 import { atlasSide } from '../overlay/atlas';
-import { Label } from '../overlay/layer';
+import { Label, keepAtlas } from '../overlay/layer';
 import { drawText, measure, shadowReach, type TextStyle } from '../overlay/paint';
 import { normalLine } from './lineHeight';
 import { drawWrapped, wrapText, wrappedHeight, type TextAlign } from './wrap';
@@ -24,7 +24,8 @@ import { beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, mayP
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
-  four, lookFloats, styleFloats, uiContent, uiMake, uiRect, uiRelook, uiRemove, uiRestyle, uiScreen,
+  four, holdLayout, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiRect, uiRelook, uiRemove, uiRestyle,
+  uiScreen,
   type Length, type PanelLook, type PanelStyle,
 } from '../../engine/ui';
 
@@ -391,6 +392,13 @@ export class Panel {
     for (const child of this.children) child.releaseTree(seen);
   }
 
+  /** The texts seen in it and every panel inside it that hold no slot of the atlas, so draw nothing (`textsUnpainted`). */
+  unpaintedTree(seenRound: boolean, out: string[]): void {
+    const seen = this.seenIn(seenRound);
+    if (seen && this.text && !this.text.label.slot && this.text.w > 0) out.push(this.text.text);
+    for (const child of this.children) child.unpaintedTree(seen, out);
+  }
+
   /** Whether it's seen, `seenRound` whether what's round it is: shown, with some opacity (or faded but keeping its
    *  texts, `keepsTexts`), near its scroll's view. A tab's page faded out gave its texts back, and shown again it drew
    *  its first frame with them unmeasured, wrapped narrow and squeezed (from play: "when clicking between
@@ -434,6 +442,17 @@ export class Panel {
 
 export const panelCount = (): number => panels.size;
 
+/**
+ * Every text seen now that holds no slot of the atlas, so is drawn as nothing (its key, its words): a full atlas
+ * never repacked left the guide's words blank while the game was paused (`keepAtlas`; `lab guidewalk`). Read after
+ * the kit has made what it shows (`stillMaking`): a text waiting for its turn to be painted has none yet either.
+ */
+export function textsUnpainted(): string[] {
+  const out: string[] = [];
+  for (const panel of roots) panel.unpaintedTree(true, out);
+  return out;
+}
+
 /** The fields of `next` that differ from `now`'s, named (what a still frame's harness says changed). */
 function fieldsChanged(now: object, next: object): string {
   const was = now as Record<string, unknown>;
@@ -447,7 +466,9 @@ function refreshPanels(shown: boolean): void {
   const canvas = engineCanvas();
   if (!canvas) return;
   // (an animation's step may make the first panel, and the screen's with it)
+  overFrame.part('render: before the panels');
   beginFrame();
+  overFrame.part('render: the panels\' sheets followed');
   const screen = screenNow();
   if (!screen) return;
   uiScreen(innerWidth, innerHeight, canvas.width / Math.max(1, innerWidth));
@@ -457,8 +478,17 @@ function refreshPanels(shown: boolean): void {
   const ratio = G.renderer.getPixelRatio();
   outOfView = scrolledOut(scrollers);
   for (const panel of roots) panel.releaseTree(true);
+  // (the texts not seen given back first, so a full atlas of them is packed again before this frame's paints)
+  keepAtlas();
   beginPaints();
-  for (const panel of roots) panel.refreshTree(ratio, true);
+  // (laid out once, every wrapped text's width read off that layout: read fresh, each text broken again laid the
+  // whole tree out for the next one's read, and the guide's page, thousands of panels, was laid out a dozen times in
+  // a frame, 30 to 70 ms; a text whose new height moves another's width is broken again the frame after)
+  uiLayout();
+  holdLayout(() => {
+    for (const panel of roots) panel.refreshTree(ratio, true);
+  });
+  overFrame.part('render: the panels\' texts painted');
 }
 overFrame.panels = refreshPanels;
 // (faded out for a draw apart, never taken out of the layout: shown and hidden by `display`, every panel was laid

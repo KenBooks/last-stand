@@ -8,7 +8,7 @@ export const addShake: typeof Real.addShake = () => undefined;
 export const drawArms: typeof Real.drawArms = () => undefined;
 export const frameRect: typeof Real.frameRect = () => ({ ...FRAME });
 export const overFrame: typeof Real.overFrame = {
-  labels: () => undefined, panels: () => undefined, hidePanels: () => undefined,
+  labels: () => undefined, panels: () => undefined, hidePanels: () => undefined, part: () => undefined,
 };
 export const passCamera: typeof Real.passCamera = new OrthoCamera(-1, 1, 1, -1, 0, 1);
 export const passTriangle: typeof Real.passTriangle = () => new Geometry();

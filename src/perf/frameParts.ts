@@ -52,6 +52,9 @@ export function framePart(name: string): void {
   last = now;
 }
 
+/** The parts of the last frame callback, each with its time (ms, `perfClock`'s): the lab's per-frame breakdown. */
+export const lastFrameParts = (): readonly { name: string; ms: number }[] => parts;
+
 /** The frame callback ends (what ran since the last part is `the rest`): a slow one marked with its parts. */
 export function framePartsEnd(): void {
   framePart('the rest');

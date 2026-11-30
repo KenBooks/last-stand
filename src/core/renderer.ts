@@ -1059,6 +1059,8 @@ export const overFrame = {
   panels: (_shown: boolean): void => {},
   /** the panels hidden for a draw apart, none of the kit's animations stepped (`sceneApart`) */
   hidePanels: (): void => {},
+  /** what ran since the frame's last part was `name` (`perf/frameParts.ts`): the panels' own parts */
+  part: (name: string): void => framePart(name),
 };
 /** For a harness: whether a canvas of three's lies over the engine's: none, there is one canvas (the lab's checks of
  *  the overlays ask it of this tree and of main's). */
@@ -1231,6 +1233,7 @@ export function render(): void {
   overFrame.panels(panelsShown && !document.body.classList.contains('photo'));
   // (the labels and panels' texts painted this frame, sent to the atlas in a copy a run)
   sendPainted();
+  framePart('render: the texts sent');
   // (a paused solo game's frame that changed in nothing is left as drawn: core/stillFrame.ts)
   const still = !apart && !frameShot.take && frameStill(frameKey(pixels, graded), G.paused);
   if (still) {

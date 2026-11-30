@@ -10,6 +10,7 @@ import { ALLY_TEXT, CLOUD_BAR } from './cloudSheet';
 import { accent } from './diagFrame';
 import { diamondRule } from './pauseSheet';
 import { slotFace } from './loadoutSheet';
+import { watchShown } from './kitShown';
 import { FRAME, FRAME_DARK, HIGHLIGHT, INK, INK_DIM, PANEL, alpha, mix } from './kit/theme';
 import { Panel, layer } from './kit/panel';
 import { SheetTree, type Sheet } from './kit/sheet';
@@ -226,6 +227,7 @@ export function drawSaves(): void {
   const page = document.getElementById('saves');
   if (!page) return;
   page.classList.toggle('kit-mirror', true);
+  watchShown(page);
   const room = new Panel(layer(SCREEN_LAYER), { position: 'absolute', inset: 0 }, {}, 'panes');
   tree = new SheetTree(page, SHEET, 'panes', room);
 }

@@ -11,7 +11,7 @@ import { heroPage, missingNotes } from './heroes';
 import { TIPS_PAGES } from './tips';
 import { drawPortrait, holdPortraitsAFrame, hurryPortrait, hurryPortraits, portrait, portraitMade, startPortraits, type Who } from './portraits';
 import { pic } from './parts';
-import { scrollToTop } from '../kit/drawn';
+import { reveal, scrollToTop } from '../kit/drawn';
 
 export type GuideSection = 'foes' | 'bosses' | 'heroes' | 'tips';
 const SECTIONS: { id: GuideSection; label: string }[] = [
@@ -84,10 +84,22 @@ function fillPortraits(): void {
   });
 }
 
-function render(): void {
+/** The entry shown marked in the list as it stands: another entry of the same section changes nothing else of it. */
+function markEntry(): void {
+  for (const button of document.querySelectorAll<HTMLElement>('#guide .gd-entry[data-ge]')) {
+    const on = button.dataset.ge === entry;
+    if (button.classList.contains('active') !== on) button.classList.toggle('active', on);
+  }
+}
+
+/** The guide drawn for its section and entry; `navToo` the sections and the list made again (a section opened, the
+ *  guide opened), else the list kept and its mark moved: made again for each entry, every one of its rows and
+ *  pictures was made, followed and painted again, 10 to 20 ms of each click (`lab guidewalk`). */
+function render(navToo = true): void {
   const list = entries(section);
   if (!list.some((e) => e.id === entry)) entry = list[0]?.id ?? '';
-  renderNav(list);
+  if (navToo) renderNav(list);
+  else markEntry();
   const e = list.find((x) => x.id === entry);
   const page = $('#guide .gd-page');
   page.innerHTML = e ? e.page() : '';
@@ -95,7 +107,7 @@ function render(): void {
   // (where the kit draws it too: its panel kept the last page's scroll)
   scrollToTop(page);
   // (the list's pictures first, the page's own before them)
-  hurryPortraits(list.flatMap((x) => (x.foe ? [x.foe] : [])));
+  if (navToo) hurryPortraits(list.flatMap((x) => (x.foe ? [x.foe] : [])));
   if (e?.foe) hurryPortrait(e.foe);
   fillPortraits();
   try { localStorage.setItem(KEPT, JSON.stringify({ section, entry })); } catch { /* storage off: not kept */ }
@@ -111,9 +123,11 @@ function bind(): void {
     if (s) { sfx.click(); section = s.dataset.gs as GuideSection; entry = ''; render(); return; }
     const e = t.closest<HTMLElement>('[data-ge]');
     if (e) {
-      sfx.click(); entry = e.dataset.ge!; render();
-      // (on a screen where the list stands over the page, the page is what the tap was for)
-      $('#guide .gd-page').scrollIntoView({ block: 'nearest' });
+      sfx.click(); entry = e.dataset.ge!; render(false);
+      // (on a screen where the list stands over the page, the page is what the tap was for: scrolled to where the kit
+      // draws it, as the page's own `scrollIntoView` moved nothing drawn and made the browser restyle and lay out the
+      // whole page in the click, 8 to 15 ms of it, `lab guidewalk`)
+      reveal($('#guide .gd-page'), 'start');
       return;
     }
     if (t === box) closeGuide();
@@ -135,6 +149,8 @@ export function openGuide(at?: { section: GuideSection; entry?: string }, closed
   }
   onClose = closed ?? null;
   $('#guide').classList.remove('hidden');
+  // (the pause menu under it gives its hidden tabs' texts back: ui/pauseSheet.ts)
+  document.getElementById('pause')?.classList.add('covered');
   holdPortraitsAFrame();
   render();
   // (its pictures queued if they aren't yet, whatever the level: ui/guide/portraits.ts; nothing is made here)
@@ -147,6 +163,7 @@ export const guideOpen = (): boolean => !$('#guide').classList.contains('hidden'
 export function closeGuide(): void {
   if (!guideOpen()) return;
   $('#guide').classList.add('hidden');
+  document.getElementById('pause')?.classList.remove('covered');
   const fn = onClose;
   onClose = null;
   fn?.();

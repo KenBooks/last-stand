@@ -191,6 +191,9 @@ const SHEET: Sheet = [
   { at: '.pb-page + .pb-page', box: { margin: [0, 0, 0, '-100%'] } },
   // (its texts kept painted: shown again it's whole from its first frame, `keepsTexts`)
   { at: '.pb-page.off', hits: false, look: { opacity: 0, keepsTexts: true } },
+  // (but while the guide covers the menu, `covered`: kept, every hidden tab's texts held the label atlas with the
+  // guide's pages, and the words the guide showed next found no room and weren't drawn)
+  { at: '#pause.covered .pb-page.off', look: { opacity: 0, keepsTexts: false } },
   // the settings in two columns (one where it's narrow), the colours across both
   { at: '.pb-opts', box: () => ({ direction: NARROW() ? 'column' : 'row', wrap: true, gap: [32, 0],
     alignItems: 'start' }) },

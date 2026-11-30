@@ -250,6 +250,11 @@ export function holdLayout<T>(work: () => T): T {
   }
 }
 
+/** The panels laid out now, if anything changed since they last were. */
+export function uiLayout(): void {
+  engine()?.ui_update();
+}
+
 /** A panel's box (css px) as it will be drawn next, if it's shown (as last laid out, inside `holdLayout`). */
 export function uiRect(id: number): { x: number; y: number; w: number; h: number } | null {
   const handle = engine();

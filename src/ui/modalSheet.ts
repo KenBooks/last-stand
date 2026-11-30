@@ -8,6 +8,7 @@ import { SheetTree, type Sheet } from './kit/sheet';
 import { CONTROLS, TOUCH, framed } from './controlsSheet';
 import { uiScales } from './scale';
 import type { PanelStyle } from '../engine/ui';
+import { watchShown } from './kitShown';
 
 /** The window's width and height in px of the lobby's scale, `share` of each (CSS's `94vw / var(--ui)`). */
 export const windowShare = (share: number): { w: number; h: number } =>
@@ -70,6 +71,7 @@ export function drawModal(id: string, sheet: Sheet): SheetTree | null {
   const page = document.getElementById(id);
   if (!page) return null;
   page.classList.toggle('kit-mirror', true);
+  watchShown(page);
   const room = new Panel(layer(LAYERS.modal), { position: 'absolute', inset: 0 }, {}, 'ui');
   return new SheetTree(page, [...MODAL, ...sheet], 'ui', room);
 }

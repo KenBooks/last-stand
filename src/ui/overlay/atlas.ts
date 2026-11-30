@@ -128,6 +128,9 @@ const crowded = (): boolean => full && (spareArea >= REPACK_SPARE * side * side
  *  too small for what's shown (grown as it's emptied). */
 export const atlasCrowded = (): boolean => crowded() || cramped;
 
+/** Why the atlas would be emptied now, as a harness says it: given back, too small, or none. */
+export const crowdedWhy = (): string => (cramped ? 'too small' : crowded() ? 'full of slots given back' : 'none');
+
 /** The atlas's side for labels painted at `ratio` canvas pixels per px of their art. */
 function sideFor(ratio: number): number {
   const grown = Math.ceil((SIDE_PER_RATIO * ratio) / SIDE_STEP) * SIDE_STEP;

@@ -9,7 +9,7 @@ import { OVERLAY_ROW, overlayRows } from '../../engine/overlay';
 import { uiScales } from '../scale';
 import { sendOutline } from './outline';
 import {
-  atlasCrowded, atlasSide, clearAtlas, fits, freeSlot, paintAt, takeSlot, uploadSlot, type Slot,
+  atlasCrowded, atlasSide, clearAtlas, crowdedWhy, fits, freeSlot, paintAt, takeSlot, uploadSlot, type Slot,
 } from './atlas';
 
 /**
@@ -131,6 +131,8 @@ let atlasRatio = 0;
  *  another size, and the old sizes' shelves would stay taken: a move to another monitor changes the canvas's
  *  ratio, a resize the UI's scale), or packed again when it's full of slots given back. */
 function restartAtlas(ratio: number): void {
+  atlasRepacks.count++;
+  atlasRepacks.why = ratio !== atlasRatio ? 'a new ratio' : crowdedWhy();
   atlasRatio = ratio;
   clearAtlas(ratio);
   for (const l of labels) {
@@ -139,11 +141,35 @@ function restartAtlas(ratio: number): void {
   }
 }
 
-/** Every label where it shows now, painted where it changed, into this frame's draw (after the camera moved). */
-export function layoutLabels(): void {
+/**
+ * The atlas emptied where the ratio changed or it's full of slots given back, before anything is painted into it this
+ * frame: by the world's labels (`layoutLabels`, in the game's step) and by the kit's panels (`refreshPanels`, every
+ * frame). Done in the game's step alone, it was never done while the game was paused, and the guide, always over the
+ * pause menu, filled it: the words that found no room were left blank (from play, the guide's tips with lines and a
+ * table's cells missing).
+ */
+export function keepAtlas(): void {
+  if (atlasPlant.notByPanels && !inLayout) return;
   const ratio = G.renderer.getPixelRatio();
   const most = ratio * Math.max(uiScales.hud, uiScales.ui);
   if (most !== atlasRatio || atlasCrowded()) restartAtlas(most);
+}
+
+/** How many times the atlas was emptied and every label painted again, and why the last time (a harness's count:
+ *  `lab guidewalk`). */
+export const atlasRepacks = { count: 0, why: '' };
+
+/** A lab canary's: the panels' frame keeps no atlas, as the game's step alone kept it before (`lab guidewalk`). */
+export const atlasPlant = { notByPanels: false };
+/** whether `layoutLabels` is keeping the atlas now (the canary skips the panels' call alone) */
+let inLayout = false;
+
+/** Every label where it shows now, painted where it changed, into this frame's draw (after the camera moved). */
+export function layoutLabels(): void {
+  const ratio = G.renderer.getPixelRatio();
+  inLayout = true;
+  keepAtlas();
+  inLayout = false;
   const side = atlasSide();
   drawn = [...labels].filter((l) => l.shown && l.alpha > 0.002 && l.size.w > 0).sort((a, b) => a.order - b.order);
   if (rows.length < drawn.length * OVERLAY_ROW) {

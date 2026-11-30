@@ -1,0 +1,281 @@
+// `lab guidewalk`: the guide walked as a player walks it, page by page, held to 144 frames a second and to every word
+// drawn (from play: "switching between foes in guide is slow", and the Tips' "Loot and rarity" and "Items and the lobby
+// floor" pages with their table's cells and their lines blank, "all of this is instant on main"). `lab guide` missed
+// both: it opens the guide in the lobby, where the game steps, on the lab's clock standing still, and allows a frame
+// 100 ms. A player opens it by G in a run, which pauses the game (the game's step, where the label atlas was emptied
+// and packed again, never ran: `keepAtlas` in src/ui/overlay/layer.ts), and the page's time passes as his does.
+//
+// So here G is pressed in a run, the page's time flows (`LabClock.flow`), the pictures are made first (as a return
+// visit has them kept), and then every section and every entry is clicked where the kit draws it. Each click is timed
+// by the browser's clock, its handlers and the style and layout it leaves the browser to do (read at once, so the
+// browser's own restyle of the page counts where a player's frame pays it), and so is every frame after it till the
+// kit has made the page whole: each must fit a frame at 144 a second. Every text the kit shows must hold a slot of
+// the atlas once the page is made (`textsUnpainted`). Canaries: `atlas` keeps the atlas in the game's step alone, as
+// it was, and the blank words must be caught; `stall` makes the first entry's click wait 10 ms, which must be caught.
+import type { Lab, Report } from './lab';
+import * as portraits from '../../../src/ui/guide/portraits';
+import { atlasPlant, atlasRepacks } from '../../../src/ui/overlay/layer';
+import { atlasSide, atlasUse } from '../../../src/ui/overlay/atlas';
+import { textsUnpainted } from '../../../src/ui/kit/panel';
+import { stillMaking } from '../../../src/ui/kit/drawn';
+import { G } from '../../../src/state';
+import { perfClock } from '../../../src/ui/perfHud';
+import { lastFrameParts } from '../../../src/perf/frameParts';
+
+/** Options of `lab guidewalk`. */
+export interface GuideWalkOptions {
+  /** plant a fault the measure must catch: the atlas kept by the game's step alone (`atlas`), or the first entry's
+   *  click made 10 ms slower (`stall`) */
+  canary?: 'atlas' | 'stall';
+}
+
+/** a frame at 144 a second on the owner's 4070 Ti (ms): "it should fail on screens below 144 FPS, on this hardware" */
+const FRAME_MS = 1000 / 144;
+/** the frames after a click by which its page must be made whole (main's page shows in the next) */
+const MADE_FRAMES = 6;
+/** the most frames a page is waited for */
+const MOST_FRAMES = 120;
+/** the longest the pictures are given to be made before the walk (ms, the browser's clock) */
+const PICTURES_MS = 30000;
+/** what the `stall` canary's click waits (ms) */
+const STALL_MS = 10;
+/** the sections, in the order a player meets them */
+const SECTIONS = ['foes', 'bosses', 'heroes', 'tips'];
+/** the slowest pages listed */
+const LISTED = 8;
+
+/** The browser's own clock (ms): the page's `performance.now` is the lab's. */
+const realNow = (): number => window.__labClock.realNow();
+
+/** The style and layout the browser has left to do, done now and timed (ms). */
+function layoutNow(): number {
+  const began = realNow();
+  document.body.getBoundingClientRect();
+  return realNow() - began;
+}
+
+/** One page opened and what it cost, by the browser's clock (ms). */
+interface PageOpened {
+  name: string;
+  /** the click's handlers and the layout they left, and of it the layout's */
+  click: number;
+  clickLayout: number;
+  /** each frame after it, till the page was made whole, and of each the layout's */
+  frames: number[];
+  frameLayouts: number[];
+  /** each frame's parts over a millisecond */
+  frameParts: string[];
+  /** the frames it took to be made whole (Infinity: never, within `MOST_FRAMES`) */
+  madeIn: number;
+  /** the texts shown with no slot of the atlas once it was made */
+  blank: string[];
+  /** the times the atlas was emptied and every label painted again while it was made, and why the last */
+  repacks: number;
+  repackWhy: string;
+}
+
+/** Times the handlers of every click on the window, from its capture to its bubble (ms). */
+class ClickTimer {
+  private began = 0;
+  /** the handlers' time of the last click */
+  last = 0;
+  /** a wait put in every click's capture (the `stall` canary's), ms */
+  stall = 0;
+
+  private readonly start = (): void => {
+    this.began = realNow();
+    if (this.stall) this.wait(this.stall);
+  };
+  private readonly end = (): void => {
+    this.last = realNow() - this.began;
+  };
+
+  constructor() {
+    window.addEventListener('click', this.start, true);
+    window.addEventListener('click', this.end, false);
+  }
+
+  /** The browser held for `ms`. */
+  private wait(ms: number): void {
+    const until = realNow() + ms;
+    while (realNow() < until) { /* the canary's stall */ }
+  }
+
+  stop(): void {
+    window.removeEventListener('click', this.start, true);
+    window.removeEventListener('click', this.end, false);
+  }
+}
+
+/** A frame's time (ms): the game's and the kit's step, and the browser's style and layout it left; its parts over a
+ *  millisecond, as the frame callback marks them (`perf/frameParts.ts`). */
+interface FrameTime { stepped: number; laid: number; parts: string }
+
+/** the least a part of a frame takes to be named (ms) */
+const PART_NAMED_MS = 1;
+
+/** The last frame's parts of a millisecond or more, as a line says them. */
+function partsSaid(): string {
+  const named = lastFrameParts().filter((part) => part.ms >= PART_NAMED_MS);
+  return named.map((part) => `${part.name} ${part.ms.toFixed(1)}`).join(', ');
+}
+
+/** One frame stepped and the layout it left done, each timed; then the browser let go for its own frame. */
+async function timedFrame(lab: Lab): Promise<FrameTime> {
+  const began = realNow();
+  await lab.step(1);
+  const stepped = realNow() - began;
+  const parts = partsSaid();
+  const laid = layoutNow();
+  await window.__labClock.realFrame();
+  return { stepped, laid, parts };
+}
+
+/** The guide's element `selector` names, clicked where the kit draws it; its page timed till it's made whole. */
+async function openPage(lab: Lab, name: string, selector: string, clicks: ClickTimer): Promise<PageOpened> {
+  const button = document.querySelector<HTMLElement>(selector);
+  if (!button) throw new Error(`lab: guidewalk: no ${selector}`);
+  clicks.last = 0;
+  await lab.clickOn(button);
+  const repacksBefore = atlasRepacks.count;
+  // (the handlers' own time where the window heard the click in the press's events; the kit clicks a page's button
+  // in its next frame, which times it: the press's round trip from the lab, 8 to 15 ms, is none of the page's)
+  const handled = clicks.last;
+  const clickLayout = layoutNow();
+  const frames: number[] = [];
+  const frameLayouts: number[] = [];
+  const frameParts: string[] = [];
+  let madeIn = Infinity;
+  while (frames.length < MOST_FRAMES) {
+    const frame = await timedFrame(lab);
+    frames.push(frame.stepped + frame.laid);
+    frameLayouts.push(frame.laid);
+    frameParts.push(frame.parts);
+    if (!stillMaking() && pageWords()) {
+      madeIn = frames.length;
+      break;
+    }
+  }
+  const repacks = atlasRepacks.count - repacksBefore;
+  const blank = textsUnpainted();
+  return { name, click: handled + clickLayout, clickLayout, frames, frameLayouts, frameParts, madeIn, blank, repacks,
+    repackWhy: repacks ? atlasRepacks.why : '' };
+}
+
+/** Whether the guide's page has words in it. */
+function pageWords(): boolean {
+  return Boolean(document.querySelector('#guide .gd-page')?.textContent?.trim());
+}
+
+/** The pictures made, frames stepped on the browser's time till none is left (ms they took, or Infinity). */
+async function picturesMade(lab: Lab): Promise<number> {
+  const began = realNow();
+  while (portraits.portraitsLeft().length) {
+    if (realNow() - began > PICTURES_MS) return Infinity;
+    await lab.step(1);
+    await window.__labClock.realFrame();
+  }
+  return realNow() - began;
+}
+
+/** G pressed in the run, the guide waited for over the paused game. */
+async function openByG(lab: Lab): Promise<void> {
+  if (G.paused) throw new Error('lab: guidewalk: the run was paused before G');
+  await lab.press('KeyG');
+  for (let frame = 0; frame < 10 && isHidden(); frame++) await timedFrame(lab);
+  if (isHidden()) throw new Error('lab: guidewalk: G never opened the guide');
+  if (!G.paused) throw new Error('lab: guidewalk: the guide opened over a game not paused');
+}
+
+const isHidden = (): boolean => document.getElementById('guide')?.classList.contains('hidden') !== false;
+
+/** A page's line: its click, its slowest frame, the frames it took and its blank texts. */
+function lineOf(page: PageOpened): string {
+  const slowest = page.frames.indexOf(Math.max(...page.frames));
+  const made = Number.isFinite(page.madeIn) ? `${page.madeIn} frames` : `not in ${MOST_FRAMES} frames`;
+  const blank = page.blank.length ? `; ${page.blank.length} texts blank` : '';
+  const repacked = page.repacks ? `; the atlas packed again ${page.repacks} times (${page.repackWhy})` : '';
+  const click = `click ${ms(page.click)} (layout ${ms(page.clickLayout)})`;
+  const frame = `slowest frame ${ms(page.frames[slowest])} (frame ${slowest + 1}: ${page.frameParts[slowest]}`
+    + `, layout after ${ms(page.frameLayouts[slowest])})`;
+  return `${page.name}: ${click}, ${frame}, made in ${made}${blank}${repacked}`;
+}
+
+/** A time in ms, as a line says it. */
+const ms = (time: number): string => `${time.toFixed(1)} ms`;
+
+/** The page's worst moment (ms): its click or its slowest frame. */
+const worstOf = (page: PageOpened): number => Math.max(page.click, ...page.frames);
+
+/** `lab guidewalk`'s report. */
+export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Report> {
+  const canary = options.canary;
+  const clicks = new ClickTimer();
+  window.__labClock.flow(true);
+  // (the frame's parts timed by the browser's clock: the lab's stands still within a frame)
+  const clock = perfClock.now;
+  perfClock.now = realNow;
+  atlasPlant.notByPanels = canary === 'atlas';
+  const pages: PageOpened[] = [];
+  try {
+    await openByG(lab);
+    const picturesMs = await picturesMade(lab);
+    for (const section of SECTIONS) {
+      pages.push(await openPage(lab, section, `#guide [data-gs="${section}"]`, clicks));
+      const entries = [...document.querySelectorAll<HTMLElement>('#guide [data-ge]')].map((e) => e.dataset.ge!);
+      for (const entry of entries) {
+        clicks.stall = canary === 'stall' && pages.length === 1 ? STALL_MS : 0;
+        pages.push(await openPage(lab, `${section}: ${entry}`, `#guide [data-ge="${entry}"]`, clicks));
+      }
+    }
+    return reportOf(pages, picturesMs, canary);
+  } finally {
+    clicks.stop();
+    perfClock.now = clock;
+    atlasPlant.notByPanels = false;
+    window.__labClock.flow(false);
+  }
+}
+
+/** The walk's lines and problems; under a canary, the problem it planted caught or not. */
+function reportOf(pages: PageOpened[], picturesMs: number, canary: GuideWalkOptions['canary']): Report {
+  const slow = pages.filter((page) => worstOf(page) > FRAME_MS);
+  const late = pages.filter((page) => page.madeIn > MADE_FRAMES);
+  const blank = pages.filter((page) => page.blank.length);
+  const bySlowest = [...pages].sort((a, b) => worstOf(b) - worstOf(a));
+  const pictures = Number.isFinite(picturesMs) ? `${(picturesMs / 1000).toFixed(1)} s` : `not in ${PICTURES_MS / 1000} s`;
+  const lines = [
+    `the guide opened by G in a run (paused), its pictures made in ${pictures}, then ${pages.length} pages clicked`,
+    `over a frame at 144 a second (${FRAME_MS.toFixed(2)} ms), click or frame: ${slow.length} of ${pages.length}`,
+    `made whole later than ${MADE_FRAMES} frames after the click: ${late.length}`,
+    `the atlas packed again: ${pages.reduce((sum, page) => sum + page.repacks, 0)} times over the walk`
+      + ` (${atlasSide()} px, ${(atlasUse() * 100).toFixed(0)}% of its rows used at the end)`,
+    `with texts shown blank (no slot of the atlas): ${blank.length}`
+      + (blank.length ? ` (${blank.slice(0, 3).map((page) => `${page.name}: ${blankWords(page)}`).join('; ')})` : ''),
+    'the slowest:',
+    ...bySlowest.slice(0, LISTED).map((page) => `  ${lineOf(page)}`),
+  ];
+  const text = lines.join('\n');
+  if (canary === 'atlas') {
+    return { text: `${text}\ncanary: the atlas kept by the game's step alone`,
+      problems: blank.length ? [] : ['the blank texts of an atlas never packed again were missed'] };
+  }
+  if (canary === 'stall') {
+    const first = pages[1];
+    const caught = first && first.click > FRAME_MS;
+    return { text: `${text}\ncanary: the first entry's click held ${STALL_MS} ms`,
+      problems: caught ? [] : ['the held click was missed'] };
+  }
+  const problems = [
+    ...slow.map((page) => `slow: ${lineOf(page)}`),
+    ...late.filter((page) => !slow.includes(page)).map((page) => `late: ${lineOf(page)}`),
+    ...blank.map((page) => `blank: ${page.name}: ${blankWords(page)}`),
+  ];
+  if (!Number.isFinite(picturesMs)) problems.push(lines[0]);
+  return { text, problems };
+}
+
+/** A few of a page's blank texts' words. */
+function blankWords(page: PageOpened): string {
+  return page.blank.slice(0, 3).map((key) => JSON.stringify(key.slice(0, 30))).join(', ');
+}

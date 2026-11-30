@@ -142,6 +142,17 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   only as the width moves, and a width that moves after it's read follows its readers again: read by `rect` (counted
   every time), the guide's hero page's legends and cells stayed lively for good, and each frame of its making
   followed again all it had made, 52 follows to 433 (`lab ui --states guideKeys --cost`).
+- **The panels are laid out once a frame, before their texts are refreshed** (`refreshPanels`: `uiLayout`, then
+  every wrapped text's width read off that layout under `holdLayout`): read fresh, each text broken again laid the
+  whole tree out for the next one's read, a dozen layouts of the guide's thousands of panels in a frame. A text whose
+  new height moves another's width is broken again the frame after.
+- **The label atlas is kept every frame the panels are** (`keepAtlas` from `refreshPanels`, as from the world's
+  labels): kept in the game's step alone, a paused game (the guide over the pause menu) never packed a full atlas
+  again, and the words that found no room were drawn blank (from play: the guide's Loot and rarity table's cells and
+  its Items page's lines). `textsUnpainted` lists what's shown with no slot; `lab guidewalk` holds it to none, and
+  its `--canary=atlas` keeps the atlas in the step alone.
+- **The frame's render names the panels' parts** (`overFrame.part`, `perf/frameParts.ts`): their sheets followed,
+  their texts painted, the texts sent, so a slow frame's trace mark and `lab guidewalk` say which.
 - **A text not seen gives its atlas slot back** (`Panel.refreshTree`, `Label.release`): holding every text's slot,
   shown or not, the atlas was full after the bug report opened twice (the engine's fault banner). **A page faded out
   that comes back keeps its texts** (`keepsTexts` in its look: the pause menu's tabs): never painted while faded, a
