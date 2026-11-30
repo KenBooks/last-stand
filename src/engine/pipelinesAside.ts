@@ -229,7 +229,26 @@ function kindOf(descriptor: Descriptor): string {
 /** A scene pipeline stood in for: its kind, when it was asked for (the page's ms), whether a pass has set it, what
  *  it is (its shaders' entries, targets, depth, samples: `lab compiles` names one first asked for in play), and how
  *  it was asked for (`lab programs --cost` compiles it again alone). */
-export interface PipelineAsked { kind: string; at: number; drawn: boolean; what: string; descriptor: object }
+export interface PipelineAsked {
+  kind: string; at: number; drawn: boolean; what: string; descriptor: object;
+  /** asked while the boot was on (`PIPELINES.booting`): `sceneReady`, the boot's last step, waits for it */
+  booting: boolean;
+  /** a frame under the loading screen set it still compiling: `sceneReady` waited for it */
+  heldTheBoot: boolean;
+  /** the stack that asked for it, in dev builds alone: `lab pipelines` names what asked for a late one */
+  stack?: string;
+}
+/** how many of a stack's frames a dev build keeps of what asked for a pipeline */
+const ASKED_STACK_DEPTH = 60;
+/** The stack that asks now, in dev builds alone (none in production: the census is the lab's). */
+function askedStack(): string | undefined {
+  if (!import.meta.env.DEV) return undefined;
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = ASKED_STACK_DEPTH;
+  const stack = new Error().stack;
+  Error.stackTraceLimit = limit;
+  return stack;
+}
 /** Every scene pipeline stood in for, as it was asked for: what the boot asked for that nothing draws, read by
  *  `lab pipelines`. */
 export const PIPELINES_ASKED: PipelineAsked[] = [];
@@ -279,7 +298,7 @@ class StandIn {
   readonly what: string;
   constructor(device: Device, descriptor: Descriptor, makeNow: (descriptor: Descriptor) => object, compute = false) {
     this.asked = { kind: kindOf(descriptor), at: performance.now(), drawn: false, what: described(descriptor),
-      descriptor };
+      descriptor, booting: PIPELINES.booting, heldTheBoot: false };
     this.what = `${this.asked.kind} ${descriptor.vertex?.module?.label ?? ''}`.trim();
     this.kept = KEPT.has(descriptor.label ?? '');
     this.descriptor = descriptor;
@@ -289,6 +308,7 @@ class StandIn {
     // (the scene's alone counted among the pipelines asked for, as `lab pipelines` holds them to a budget: the
     // boot's others, drawn every frame, are made as before, only off the GPU's process's main thread)
     const ofScene = ASIDE.has(descriptor.label ?? '');
+    if (ofScene) this.asked.stack = askedStack();
     if (ofScene) PIPELINES_ASKED.push(this.asked);
     if (ofScene) PIPELINES.made++;
     PIPELINES.compiling++;
@@ -373,6 +393,7 @@ function patchPasses(): void {
       const real = realOf(pipeline);
       this.waits = !real;
       if (this.waits) PIPELINES.unready++;
+      if (this.waits && PIPELINES.booting) pipeline.asked.heldTheBoot = true;
       if (real) setPipeline.call(this, real);
       return;
     }

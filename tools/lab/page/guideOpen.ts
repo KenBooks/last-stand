@@ -23,6 +23,7 @@ import { toLobby } from './hallMoves';
 import * as behind from '../../../src/game/behind';
 import { perfClock } from '../../../src/ui/perfHud';
 import { PIPELINES, PIPELINES_ASKED, type PipelineAsked } from '../../../src/engine/pipelinesAside';
+import { askerOf } from './askers';
 
 /** Options of `lab guide`. */
 export interface GuideOptions {
@@ -313,17 +314,8 @@ function sectionListing(id: string): HTMLElement | null {
   return null;
 }
 
-/** the game's own frames of a stack that say who asked: the lab's and the engine's bindings left out */
-const ASKER_SKIPPED = /pipelinesAside|guideOpen|bulwark|node_modules|\/tools\/lab\//;
-
 /** how many of a stack's frames are read for who asked */
 const ASKER_DEPTH = 80;
-
-/** A stack's line as a function's name and its file's place (`render renderer.ts:1181`). */
-function asker(line: string): string {
-  const match = /at (\S+) .*\/([^/]+?)(?:\?[^:]*)?:(\d+):\d+\)?$/.exec(line.trim());
-  return match ? `${match[1]} ${match[2]}:${match[3]}` : line.trim();
-}
 
 /** what `PIPELINES_ASKED.push` was before `watchAskers` wrapped it */
 let unwatchedPush: typeof PIPELINES_ASKED.push | null = null;
@@ -341,12 +333,11 @@ function watchAskers(): Map<object, Asker> {
     // (deep enough to get past the engine's own frames: ten, the default, are all the engine's)
     const limit = Error.stackTraceLimit;
     Error.stackTraceLimit = ASKER_DEPTH;
-    const stack = (new Error().stack ?? '').split('\n').slice(1);
+    const stack = new Error().stack ?? '';
     Error.stackTraceLimit = limit;
-    const game = stack.filter((line) => !ASKER_SKIPPED.test(line)).slice(0, 3);
-    const names = game.map(asker);
+    const by = askerOf(stack);
     const inPlay = PIPELINES.waitLeft === Infinity && !PIPELINES.behind;
-    for (const one of asked) callers.set(one, { by: names.join(' < '), inPlay });
+    for (const one of asked) callers.set(one, { by, inPlay });
     return push.apply(PIPELINES_ASKED, asked);
   };
   return callers;

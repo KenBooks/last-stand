@@ -27,6 +27,7 @@ import { FrameLook } from './frameLook';
 import { Lights } from './lights';
 import { Bodies } from './bodies';
 import { Draws } from './draws';
+import { meshesAskedInDraw, type AskedInDraw } from './askedInDraw';
 import { Maps } from './maps';
 import { Materials, type MaterialsLooked } from './materials';
 import { SEE_FLAGS, SeeKinds } from './seeKinds';
@@ -141,6 +142,10 @@ export class Bridge {
   bakeLamps(casters: Mesh[], lamps: number, place: Node): void {
     this.lampShadows.ask(casters, lamps);
     this.lightCache.ask(casters, place);
+  }
+  /** A harness's: the meshes drawn by batches whose pipeline a frame's draw met first (`askedInDraw.ts`). */
+  askedInDraw(scene: Node): AskedInDraw[] {
+    return meshesAskedInDraw(this.core, this.materials, this.geometries, scene);
   }
   /** A harness's: the lamps in the engine's light cache and its last bake (`lightCache.ts`). */
   lightCacheNow(): ReturnType<LightCache['now']> { return this.lightCache.now(); }
