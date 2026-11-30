@@ -44,10 +44,14 @@ export function raycastMesh(mesh: Mesh, raycaster: Raycaster, hits: Hit[]): void
   }
   const skinned = 'isSkinnedMesh' in mesh ? mesh as unknown as SkinnedMesh : null;
   if (skinned?.skeleton) {
-    // (a posed mesh's own bounds aren't its geometry's: tested triangle by triangle where the bones have it)
-    const bound = skinnedVertex(skinned);
-    castTriangles({ mesh, world: mesh.matrixWorld, raycaster, ray: localRay(mesh.matrixWorld, raycaster), hits,
-      vertex: bound });
+    // (a posed mesh's own bounds aren't its geometry's: its sphere and box where the bones have it, as three's
+    // `SkinnedMesh.raycast` tests them; tested triangle by triangle with none, a body cost 32 ms a ray)
+    const { box, sphere, pose } = skinned.posedBounds();
+    scratchSphere.copy(sphere).applyMatrix4(mesh.matrixWorld);
+    if (!raycaster.ray.intersectsSphere(scratchSphere)) return;
+    const ray = localRay(mesh.matrixWorld, raycaster);
+    if (!ray.intersectsBox(box)) return;
+    castTriangles({ mesh, world: mesh.matrixWorld, raycaster, ray, hits, vertex: pose });
     return;
   }
   castPlaced(mesh, mesh.matrixWorld, raycaster, hits);

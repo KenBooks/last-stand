@@ -122,7 +122,7 @@ export const VILLAGE_COSTS: Readonly<Record<string, number>> = {
   columnsNotCut: 20,
   blendedOrderSteady: 55,
   stepPlainAtNight: 5,
-  eavesClosed: 4,
+  eavesClosed: 17,
   training: 3,
   portalAtNight: 1,
   heroPickedNear: 2,

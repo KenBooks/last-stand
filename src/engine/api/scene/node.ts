@@ -89,6 +89,8 @@ export class Node implements LayersOwner {
    * --throttle 4 --ab --profile="animate mage.ts"`).
    */
   private worldDirty = true;
+  /** how many times its world matrix has been made (`worldMade`) */
+  private worldMakes = 0;
   /** which of its two turns was written last and the other not made again since */
   private quaternionStale = false;
   private rotationStale = false;
@@ -224,6 +226,13 @@ export class Node implements LayersOwner {
     return this._world;
   }
 
+  /** How many times its world matrix has been made, read now: what's kept from it (a skinned mesh's posed bounds)
+   *  stands while this does. */
+  get worldMade(): number {
+    this.makeWorld();
+    return this.worldMakes;
+  }
+
   /** Its world matrix and everything's under it to be made again before they're read (`worldDirty`). */
   private dirtyWorld(): void {
     if (this.worldDirty) return;
@@ -238,6 +247,7 @@ export class Node implements LayersOwner {
     const parent = this.parent;
     if (parent) parent.makeWorld();
     this.worldDirty = false;
+    this.worldMakes++;
     if (!this._matrixWorldAutoUpdate) return;
     if (this._matrixAutoUpdate) this.matrix.compose(this.position, this.quaternion, this.scale);
     if (parent) this._world.multiplyMatrices(parent._world, this.matrix);

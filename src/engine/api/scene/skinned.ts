@@ -1,7 +1,7 @@
 // A mesh moved by bones: its skeleton's bones are nodes, and the engine makes its bones' matrices from them each
 // frame (Bulwark's nodes.rs skins). What the game reads of them itself (a cloth, an arrow's hit) is made here on
 // asking (`Skeleton.update`).
-import { Mat4, Vec3 } from '../math/index.ts';
+import { Box3, Mat4, Sphere, Vec3 } from '../math/index.ts';
 import type { Geometry } from '../geometry/index.ts';
 import type { Material } from '../material/index.ts';
 import { Mesh } from './mesh.ts';
@@ -90,6 +90,17 @@ export class Skeleton {
   dispose(): void {}
 }
 
+/** Where a skinned mesh's vertices stand as its bones have it now: its vertex `at` into `target`, in its own space. */
+export type Poser = (at: number, target: Vec3) => Vec3;
+
+/** The box and sphere round a skinned mesh's vertices as posed, and the world stamps they were made at. */
+interface PosedBounds {
+  box: Box3;
+  sphere: Sphere;
+  pose: Poser;
+  stamps: number[];
+}
+
 /** A mesh moved by a skeleton's bones. */
 export class SkinnedMesh<G extends Geometry = Geometry, M extends Material | Material[] = Material | Material[]>
   extends Mesh<G, M> {
@@ -102,6 +113,8 @@ export class SkinnedMesh<G extends Geometry = Geometry, M extends Material | Mat
   /** its world matrix as it was bound, and that inverted */
   readonly bindMatrix = new Mat4();
   readonly bindMatrixInverse = new Mat4();
+  /** its posed bounds as last made (`posedBounds`) */
+  private posed: PosedBounds | null = null;
 
   /** A mesh of `geometry`, by `material`, bound to no skeleton yet. */
   constructor(geometry?: G, material?: M) {
@@ -153,6 +166,65 @@ export class SkinnedMesh<G extends Geometry = Geometry, M extends Material | Mat
     return target.applyMatrix4(this.bindInverseNow());
   }
 
+  /**
+   * Its vertices where its bones have them now, as `applyBoneTransform` moves each, with the bones' moves and the
+   * bind's inverse made once for every vertex asked of it: made again for each vertex, a ray's test of a body's
+   * triangles skinned each vertex anew, 32 ms a ray (`lab village --only eavesClosed` held its page past 20 minutes).
+   * Good until a bone or the mesh moves.
+   */
+  poser(): Poser {
+    const bones = this.geometry.getAttribute('skinIndex');
+    const weights = this.geometry.getAttribute('skinWeight');
+    const position = this.geometry.getAttribute('position');
+    const skeleton = this.skeleton;
+    if (!skeleton || !bones || !weights) {
+      return (at, target) => target.set(position.getX(at), position.getY(at), position.getZ(at));
+    }
+    const moves = skeleton.bones.map((bone, k) => {
+      return new Mat4().multiplyMatrices(bone.matrixWorld, skeleton.boneInverses[k]);
+    });
+    const bind = this.bindMatrix.clone();
+    const back = this.bindInverseNow().clone();
+    const into = new Vec3();
+    const moved = new Vec3();
+    return (at, target) => {
+      into.set(position.getX(at), position.getY(at), position.getZ(at)).applyMatrix4(bind);
+      target.set(0, 0, 0);
+      for (let k = 0; k < 4; k++) {
+        const weight = weights.getComponent(at, k);
+        if (weight === 0) continue;
+        target.addScaledVector(moved.copy(into).applyMatrix4(moves[bones.getComponent(at, k)]), weight);
+      }
+      return target.applyMatrix4(back);
+    };
+  }
+
+  /**
+   * The box and sphere round its vertices where its bones have them now, in its own space: what a ray is tested
+   * against before its triangles, as three's `SkinnedMesh.raycast` tests its own (three's made once and kept however
+   * the bones moved after; these are made again once a bone or the mesh has moved), with the poser they were made by.
+   */
+  posedBounds(): { box: Box3; sphere: Sphere; pose: Poser } {
+    const stamps = this.stampsNow();
+    const kept = this.posed;
+    if (kept && sameStamps(kept.stamps, stamps)) return kept;
+    const box = new Box3();
+    const point = new Vec3();
+    const pose = this.poser();
+    const count = this.geometry.getAttribute('position').count;
+    for (let at = 0; at < count; at++) box.expandByPoint(pose(at, point));
+    const sphere = box.getBoundingSphere(new Sphere());
+    this.posed = { box, sphere, pose, stamps };
+    return this.posed;
+  }
+
+  /** The world stamps its pose stands on: its own and each bone's (`Node.worldMade`). */
+  private stampsNow(): number[] {
+    const stamps = [this.worldMade];
+    for (const bone of this.skeleton?.bones ?? []) stamps.push(bone.worldMade);
+    return stamps;
+  }
+
   /** `source` copied onto it, its skeleton and bind shared; itself. */
   override copy(source: Node, recursive = true): this {
     super.copy(source, recursive);
@@ -169,4 +241,11 @@ export class SkinnedMesh<G extends Geometry = Geometry, M extends Material | Mat
   override clone(recursive = true): SkinnedMesh<G, M> {
     return new SkinnedMesh<G, M>(this.geometry, this.material).copy(this, recursive);
   }
+}
+
+/** Whether two lists of stamps are the same. */
+function sameStamps(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
