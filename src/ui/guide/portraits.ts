@@ -32,6 +32,8 @@ import { buildFirst, buildLater, buildOnly, finishNow, queued } from '../../game
 import { perfClock } from '../perfHud';
 import type { Model, Profile } from '../../types';
 import { FOLK, folkStaged, isFolk, type FolkId } from './folkPortraits';
+import { lastFrameMs } from '../../perf/frameParts';
+import { stillMaking } from '../kit/drawn';
 
 /** how many frames one of the folk's pictures waits for his room to build him (asked for as the hero walks in) */
 const FOLK_WAIT = 600;
@@ -48,6 +50,36 @@ const HANDED_A_FRAME = 6;
  *  own frame 4.6 ms: "it should fail on screens below 144 FPS"); their whole work is about 0.55 s on the owner's PC,
  *  so at 2 ms every picture is made within some 2 s of G */
 export const WHILE_OPEN = { ms: 2, most: 40 };
+/** the frame the guide is held to (ms: 144 a second, less a little for the browser's own work), and the least the
+ *  pictures take of it whatever the frame before took: 2 ms on top of a busy frame, the foes clicked through one a
+ *  frame held 9 frames at 10 ms while their pictures were made (`lab guidewalk`'s rapid clicks) */
+const OPEN_FRAME_MS = (1000 / 144) * 0.9;
+const LEAST_MS = 0.5;
+/** the pictures' own time in the last frame (ms) */
+let picturesLast = 0;
+
+/** a picture's draw (its two passes, some 4 ms of a frame on the lent laptop) waits while the kit is still making
+ *  a page or the last frame left less than this (ms), at most `DRAW_WAIT_MOST` frames: drawn in a frame of a page
+ *  being made, the foes clicked through one a frame held 6 frames at 7 to 9.6 ms (`lab guidewalk`'s rapid clicks) */
+const DRAW_ROOM_MS = 4;
+const DRAW_WAIT_MOST = 60;
+
+/** Whether a picture's draw waits this frame: the guide open, a page still being made or the last frame busy. */
+function drawWaits(m: Making): boolean {
+  if (!guideShown() || (m.waited ?? 0) >= DRAW_WAIT_MOST) return false;
+  const busy = stillMaking() || OPEN_FRAME_MS - lastFrameMs() < DRAW_ROOM_MS;
+  if (busy) m.waited = (m.waited ?? 0) + 1;
+  return busy;
+}
+
+/** Whether the guide is open (its pictures' draws are its frames' then). */
+const guideShown = (): boolean => document.getElementById('guide')?.classList.contains('hidden') === false;
+
+/** What the last frame left of the guide's frame for the pictures (ms), between `LEAST_MS` and `WHILE_OPEN`'s. */
+function picturesShare(): number {
+  const others = lastFrameMs() - picturesLast;
+  return Math.min(WHILE_OPEN.ms, Math.max(LEAST_MS, OPEN_FRAME_MS - others));
+}
 
 /** a harness's planted faults: each picture drawn and encoded at once, as they were (`remakeAllNow`); the pictures not
  *  made while the guide is open, only behind the lobby, as they were (`lab guide --canary=slow`); the next try at
@@ -181,7 +213,9 @@ export function stepPortraits(all = true): void {
   }
   // (all of them once the guide is opened; while the talk's card waits for his picture, his alone, already queued)
   if (all) startPortraits();
-  buildOnly(JOB, WHILE_OPEN);
+  const began = perfClock.now();
+  buildOnly(JOB, { ms: picturesShare(), most: WHILE_OPEN.most });
+  picturesLast = perfClock.now() - began;
 }
 
 /** whether the next frame makes no picture (the guide's opening: its page is the frame's) */
@@ -241,6 +275,8 @@ interface Making {
   tries: number;
   /** drawn, its snapshots on their way to be matted */
   drawing?: boolean;
+  /** the frames its draw waited for a quieter one (`drawWaits`) */
+  waited?: number;
 }
 /** the picture being made (one at a time: each is two draws of the engine's in a frame of the game's) */
 let making: Making[] = [];
@@ -273,6 +309,10 @@ function drawApart(width: number, height: number, graded: Grade): void {
   const m = making[0];
   sceneApart.take = null;
   if (!m) return;
+  if (drawWaits(m)) {
+    sceneApart.take = drawApart;
+    return;
+  }
   let drawn: Promise<HTMLCanvasElement> | null = null;
   try {
     drawn = piece(`${m.id}: drawn`, () => drawnNow(m, width, height, graded));

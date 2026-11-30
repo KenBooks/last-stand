@@ -24,6 +24,7 @@ import { lastFrameParts } from '../../../src/perf/frameParts';
 import { repackHeld, repackLine, type RepackHeld } from './guideRepack';
 import { overHeld, overLine, type OverHeld } from './guideOver';
 import { markupLine, pagesMarkup } from './guideMarkup';
+import { rapidClicks, rapidLine, rapidProblems, type RapidClicks } from './guideRapid';
 
 /** Options of `lab guidewalk`. */
 export interface GuideWalkOptions {
@@ -216,6 +217,20 @@ const ms = (time: number): string => `${time.toFixed(1)} ms`;
 /** The page's worst moment (ms): its click or its slowest frame. */
 const worstOf = (page: PageOpened): number => Math.max(page.click, ...page.frames);
 
+/** The foes clicked through one a frame, as a player clicks without waiting for a page: their pictures made, then
+ *  forgotten as a first visit has none (from play: "if I speed click on foes in guide.... without waiting to
+ *  load... it lags a few seconds for the last one"); the pictures made again after. */
+async function rapidRounds(lab: Lab, clicks: ClickTimer): Promise<RapidClicks[]> {
+  const frame = (): Promise<FrameTime> => timedFrame(lab);
+  await openPage(lab, 'foes', '#guide [data-gs="foes"]', clicks);
+  const made = await rapidClicks(lab, 'foes, their pictures made', frame);
+  await openPage(lab, 'foes', '#guide [data-gs="foes"]', clicks);
+  portraits.forgetPortraits();
+  const unmade = await rapidClicks(lab, 'foes, their pictures not made', frame);
+  await picturesMade(lab);
+  return [made, unmade];
+}
+
 /** `lab guidewalk`'s report. */
 export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Report> {
   const canary = options.canary;
@@ -243,11 +258,14 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
       }
     }
     const moved = atlasRepacks.moved - movedBefore;
+    const rapid = await rapidRounds(lab, clicks);
     const held = await repackHeld(lab, canary === 'moved' ? MOVED_OFF : 0);
     const over = await overHeld(lab, canary === 'over');
     const markup = markupLine(pagesMarkup(), MARKUP_LISTED);
     const report = reportOf(pages, picturesMs, canary, moved, held, over);
-    return { ...report, text: `${report.text}\n${markup}` };
+    const rapidSaid = rapid.map((round) => rapidLine(round)).join('\n');
+    const rapidFound = canary ? [] : rapid.flatMap((round) => rapidProblems(round, MADE_FRAMES));
+    return { text: `${report.text}\n${rapidSaid}\n${markup}`, problems: [...report.problems, ...rapidFound] };
   } finally {
     clicks.stop();
     perfClock.now = clock;

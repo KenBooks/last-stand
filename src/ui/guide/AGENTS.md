@@ -58,6 +58,14 @@ verylow`: every picture drawn 9.3 s after G, each page's own within 47 ms of it,
   ms. A picture's meshes are handed to the engine a few a frame before its draw (`handedOver`, `HANDED_A_FRAME` in
   `portraits.ts`): handed over by its draw, a foe's model was 100 to 280 ms of the frame that drew it, and its matte
   is read off the GPU's canvas as an image bitmap, never `getImageData` on it, which waited for the GPU.
+- **Clicked faster than they're made, the pictures keep to the frame's room** (`portraits.ts`): a picture's making
+  takes what the last frame left of 0.9 of a 144 Hz frame (`picturesShare`: the last frame's time less the pictures'
+  own, at least `LEAST_MS`), and a picture's draw waits while the engine still hands meshes over (`stillMaking` of
+  `kit/drawn`) or the last frame left under `DRAW_ROOM_MS`, 60 frames at most (`drawWaits`). From play: the foes
+  clicked one a frame without waiting, the last one's picture lagged. `lab guidewalk` clicks them so twice
+  (`page/guideRapid.ts`), with the pictures made and with them forgotten: on the lent laptop, made, no frame over
+  6.94 ms; forgotten, 7 frames over, 8 ms at most (the engine handing meshes over, ~2 ms), the last picture in 50 ms.
+  The lag of seconds wasn't seen in the lab: likely a real first visit's cold compiles.
 - Its figures read `G.player` (armour, resistance, speed, the hero's own skill figures): a page is made as it opens, so open it again to see a gear change.
 - The foes' pictures take a frame or more each; under the lab's clock they come slowly (its frames hold `requestAnimationFrame`, and `compileAsync` polls on real time): run `live frames` a few hundred times before a picture.
 - Checked at 1920x1080, 1024x700, 820x1180@2 and 832x384@2.8125 with `npm run lab -- live` (G pressed by `live eval`, a frame run before clicking its sections); its opening's cost by `npm run lab -- guide`.
