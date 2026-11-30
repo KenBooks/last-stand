@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { G } from '../../../src/state';
 import { COOP } from '../../../src/data/balance';
+import { setZoom, settleCamera } from '../../../src/core/renderer';
 import type { Player } from '../../../src/entities/player';
 import { coopHold } from './coopEnd';
 import type { Lab } from './lab';
@@ -70,6 +71,12 @@ export function coopHelperStand(_lab: Lab, { at }: { at: [number, number] }): vo
   G.player.obj.position.z = at[1];
 }
 
+/** This game's camera brought in as close as its view lets it, settled on its hero (the pictures' framing). */
+export function coopHelperCloseIn(): void {
+  setZoom(0);
+  settleCamera(G.player.pos);
+}
+
 /** Where this game's hero stands (x, z). */
 export function coopHelperAt(): [number, number] {
   return [G.player.pos.x, G.player.pos.z];
@@ -110,4 +117,14 @@ export function coopForgetRaised(lab: Lab, { on }: { on: boolean }): void {
     (G.player as { raising?: number }).raising = nearestToAim();
   };
   lab.beforeFrame.push(forgetting);
+}
+
+/** The heroes this game outlines (their slots, none: an empty list) and in what colour (as a hex), if any. */
+export async function coopOutlinedDown(): Promise<{ slots: number[]; color: number | null }> {
+  // (loaded as it's called: an older tree has the outline, but this reads it the same on both sides of an A/B)
+  const { outlinedLook } = await import('../../../src/ui/overlay/outline');
+  const look = outlinedLook();
+  if (!look) return { slots: [], color: null };
+  const slots = G.players.filter((hero) => hero.obj === look.root).map((hero) => hero.slot);
+  return { slots, color: look.color };
 }

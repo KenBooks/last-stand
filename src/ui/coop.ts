@@ -19,6 +19,7 @@ import { isCoop } from '../net/role';
 import { cleanTag, sameTag, savedTag, tagProblem, TAG_MAX } from '../net/nameTag';
 import { anchorLabel, removeLabel, onLayout, onScreenOrEdge } from './floaters';
 import { Label, ORDER } from './overlay/layer';
+import { outline, outlinedLook } from './overlay/outline';
 import { ALLY_BAR, ALLY_NAME, AWAY_WORD, barArt, barStep } from './overlay/bars';
 import { isAway } from '../net/afk';
 import { drawText, measure, OUTLINE, type TextStyle } from './overlay/paint';
@@ -1369,9 +1370,32 @@ export function updateCoopHud(): void {
   const near = !!downed && Math.hypot(downed.pos.x - me.pos.x, downed.pos.z - me.pos.z) < COOP.reviveRange;
   markDowned(downed, near);
   promptRaise(downed, near);
+  outlineDowned(G.players.filter((p) => p.downed && p.inRun && !p.out));
   const rv = $('#btn-revive');
   rv.classList.toggle('hidden', !(near && isTouch()));
   if (!near) touchRevive = false;
+}
+
+/** the outline round a hero down in the run (as Quarry Mark's round a foe: red reads as "down" on any ground) */
+const DOWN_OUTLINE = 0xff3030;
+/** the bodies outlined as down, kept as one list while the same heroes are down (`outline` makes nothing again then) */
+let downOutlined: Player['obj'][] = [];
+
+/** Whether the outline shown now is the downed heroes'. */
+const outliningDowned = (): boolean => downOutlined.length > 0 && outlinedLook()?.root === downOutlined[0];
+
+/**
+ * Every hero down in the run outlined in red, in front of everything (a body on the ground was lost among the
+ * partners standing over it and the floor's stones, from play: "I dont see a 3rd player on the ground"), the downed
+ * player's own too. One outline shows at a time (`ui/overlay/outline.ts`): another's (a ping's foe, Quarry Mark's)
+ * goes first, and the downed come back as it's let go.
+ */
+function outlineDowned(down: Player[]): void {
+  const other = outlinedLook() && !outliningDowned();
+  if (other) return;
+  const same = down.length === downOutlined.length && down.every((p, i) => p.obj === downOutlined[i]);
+  if (!same) downOutlined = down.map((p) => p.obj);
+  outline(downOutlined.length ? downOutlined : null, DOWN_OUTLINE);
 }
 
 /** The nearest partner down in the run (a party of four may have more than one). */
@@ -1392,6 +1416,8 @@ export function hideRunBits(): void {
   marked = null;
   raisePrompt?.classList.add('hidden');
   shownSecond = -1;
+  if (outliningDowned()) outline(null);
+  downOutlined = [];
 }
 
 /** The decision panel's line about the partners: who is still deciding, who continues, who left. */

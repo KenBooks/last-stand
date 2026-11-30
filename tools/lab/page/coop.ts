@@ -79,7 +79,8 @@ export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks'
 export { coopFloorHeld, coopPickWithAlt, coopThrowBeforePartner } from './coopFloorPick';
 export { coopChatEnterBetween, coopChatSendTyped, coopChatType } from './coopChatKeys';
 export {
-  coopForgetRaised, coopHelperAim, coopHelperAt, coopHelperHold, coopHelperStand, coopRaiseLog, coopRaiseWatch,
+  coopForgetRaised, coopHelperAim, coopHelperAt, coopHelperCloseIn, coopHelperHold, coopHelperStand, coopOutlinedDown,
+  coopRaiseLog, coopRaiseWatch,
 } from './coopHelpers';
 export { coopRaisedSeen, coopStandByPartner, coopVoteForDowned } from './coopRaised';
 export { coopRestoreSeen, coopWound } from './coopRestore';

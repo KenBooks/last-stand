@@ -18,9 +18,10 @@ const PICTURES = join(OUT, 'coop');
 /** the host's slot, the guest's and the third's */
 const GUEST = 1;
 const THIRD = 2;
-/** where the downed partners lie, from the host's spot (m: each within his reach, 67 degrees apart from him) */
-const GUEST_FROM_HOST = [-0.8, 1.2];
-const THIRD_FROM_HOST = [0.8, 1.2];
+/** where the downed partners lie, from the host's spot (m: each within his reach, 2 m off and 69 degrees apart
+ *  from him, 2.2 m from each other: spread so each body shows apart in the pictures) */
+const GUEST_FROM_HOST = [-1.1, 1.6];
+const THIRD_FROM_HOST = [1.1, 1.6];
 /** the frames the third raises the guest alone before the host joins him (about a third of a raise by one) */
 const ALONE_FRAMES = 60;
 /** the frames the host is given to turn his view to a spot (the lab's turn takes a frame or two) */
@@ -99,6 +100,7 @@ async function snap(pair, call, lines, shots, moment, slots) {
   if (!shots.pictures) return;
   mkdirSync(PICTURES, { recursive: true });
   const pages = slots.map((slot) => pair.pages[slot]);
+  await Promise.all(pages.map((page) => call(page, 'coopHelperCloseIn')));
   await Promise.all(pages.map((page) => call(page, 'coopDrawing', { on: true })));
   await pair.run(1);
   for (const slot of slots) {
@@ -150,6 +152,27 @@ async function twoRaiseFaster(pair, call, lines, { spots, reviveTime, shots }) {
   return problems;
 }
 
+/** the outline round a downed hero (`DOWN_OUTLINE` in src/ui/coop.ts) */
+const DOWN_RED = 0xff3030;
+
+/**
+ * With the guest and the third down, each game's outline goes round a downed hero, in red: the host's (a partner
+ * down) and the guest's own (himself, or the third). Returns the problems.
+ */
+async function outlinedDown(pair, call, lines) {
+  const problems = [];
+  const said = [];
+  for (const slot of [0, GUEST]) {
+    const seen = await call(pair.pages[slot], 'coopOutlinedDown');
+    const downed = seen.slots.some((outlined) => outlined === GUEST || outlined === THIRD);
+    const red = seen.color === DOWN_RED;
+    said.push(`${ROLES[slot]}'s outlines slots ${seen.slots.join(', ') || 'none'} ${red ? 'red' : 'not red'}`);
+    if (!downed || !red) problems.push(`helpers: the ${ROLES[slot]}'s game outlined no downed hero in red`);
+  }
+  lines.push(`down outlined: ${said.join('; ')}`);
+  return problems;
+}
+
 /** Where the host aims (x, z): nearer the way to `spot` than to `other`, from his own spot. */
 async function aimsAt(pair, call, { from, spot, other }) {
   const aim = await call(pair.host, 'coopHelperAim');
@@ -177,6 +200,7 @@ const lockedOn = (frames, slot) => {
 async function raisesThePointed(pair, call, lines, { spots, canary, shots }) {
   const fallen = await fell(pair, call, [GUEST, THIRD]);
   if (fallen) return [fallen];
+  const outlines = await outlinedDown(pair, call, lines);
   await pointAt(pair, call, spots, GUEST);
   const atGuest = await aimsAt(pair, call, { from: spots[0], spot: spots[GUEST], other: spots[THIRD] });
   if (canary) await call(pair.host, 'coopForgetRaised', { on: true });
@@ -196,7 +220,7 @@ async function raisesThePointed(pair, call, lines, { spots, canary, shots }) {
   lines.push(`the one pointed at: aimed at the guest ${atGuest} as he pressed, at the third ${atThird} as he held on; `
     + `raised slots ${raisedInTurn(frames).join(' then ')}; `
     + `the guest raised ${after.met}, the third ${third.toFixed(2)}`);
-  const problems = [];
+  const problems = [...outlines];
   if (!atGuest) problems.push('helpers: the host\'s view never came to the guest before he pressed');
   if (!atThird) problems.push('helpers: the host\'s view never turned to the third as he held the key');
   if (!locked) problems.push('helpers: the host didn\'t keep raising the guest he pointed at as he pressed');
