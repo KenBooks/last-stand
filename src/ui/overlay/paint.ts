@@ -160,15 +160,16 @@ export function drawText(c: CanvasRenderingContext2D, t: Measured, x: number, y:
   c.textBaseline = 'alphabetic';
   const baseline = y + t.ascent;
   const shadows = [...(s.shadows ?? [])].reverse();
-  // (a shadow right under the words is cast by them filled in its own colour, as CSS lays a text-shadow under the
-  // words; one cast aside keeps the words' colour, which the words cover. Filled in the words' colour with each, the
-  // status row's three shadows laid their soft edge down four times, heavier and harder than the page's.)
+  // (each shadow cast by the words filled in its own colour, as CSS lays a text-shadow under the words: filled in the
+  // words' colour with each, the status row's three shadows laid their soft edge down four times, heavier and harder
+  // than the page's, and the health bar's two 22% heavier; now within 7%. Cast from words drawn off the canvas,
+  // Chrome drew no shadow.)
   for (const sh of shadows) {
     c.shadowColor = sh.color;
     c.shadowBlur = sh.blur * scale;
     c.shadowOffsetX = sh.x * scale;
     c.shadowOffsetY = sh.y * scale;
-    c.fillStyle = sh.x === 0 && sh.y === 0 ? sh.color : s.color;
+    c.fillStyle = sh.color;
     c.fillText(t.text, x, baseline);
   }
   c.fillStyle = s.color;
