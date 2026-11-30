@@ -24,6 +24,10 @@ const REPACK_WANTED = 2;
  *  a scrolled page's words given back left slots of their own widths, which the words scrolled in fitted none of, and
  *  the guide's pages filled it with half of it free (#973) */
 const REPACK_LIVE = 0.6;
+/** a nearly full atlas (less than this share of its rows left) with a quarter of it given back is packed again
+ *  before it's painted into: waiting for a label to find no room, that label was drawn blank a frame till the next
+ *  frame's repack (Create room's first text after the guide, `lab ui --states guideSwitch,coopSwitch`) */
+const NEAR_FULL = 0.1;
 /** a slot's width rounds up to a multiple of this (px) */
 const WIDTH_STEP = 16;
 /** a slot holds a label of up to this many times its size, and this many px more (more would waste it) */
@@ -121,8 +125,9 @@ export function takeSlot(w: number, h: number): Slot | null {
 }
 
 /** Whether the atlas is full of slots given back, and so worth packing again. */
-const crowded = (): boolean => full && (spareArea >= REPACK_SPARE * side * side
-  || spareArea >= REPACK_WANTED * wantedArea || placedArea - spareArea <= REPACK_LIVE * side * side);
+const crowded = (): boolean => (full && (spareArea >= REPACK_SPARE * side * side
+  || spareArea >= REPACK_WANTED * wantedArea || placedArea - spareArea <= REPACK_LIVE * side * side))
+  || (side - nextY < NEAR_FULL * side && spareArea >= REPACK_SPARE * side * side);
 
 /** Whether the atlas should be emptied for every label shown to be painted again: full of slots given back, or
  *  too small for what's shown (grown as it's emptied). */

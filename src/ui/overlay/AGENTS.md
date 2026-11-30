@@ -27,6 +27,10 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   uploaded in place of the copy (`getImageData`, premultiplied, Bulwark's `writeTexture`: 476 ms of `sendPainted`
   over the walk against the copy's 217 to 230, `getImageData` alone 353, as it rasterizes the canvas's pending text
   and divides its alpha out).
+- **A nearly full atlas is packed again before a text is refused** (`NEAR_FULL` in `atlas.ts`: under a tenth of its
+  side left below the last shelf, with the repack's spare area given back). Packed again only once a slot was
+  refused (`full`), the text refused was drawn blank for a frame: Create room's first text after the guide walked
+  the atlas to its end. The kit's paint budget counts only a text the atlas refused as missed (`Label.refused`).
 - **Labels painted in a frame are sent a row at a time** (`atlasRows.ts`, `sendPainted` before the engine's frame):
   each painted at its slot's place on a CPU canvas of its shelf's row (`willReadFrequently`: on the GPU each send
   waited on both), and each run of slots side by side sent in one copy. A label a copy, a guide page's 950 words were
