@@ -273,6 +273,9 @@ function make(touch: boolean, w = DESKTOP.w): Drawn {
   // (the skill bar's room in the row, as tall as it: it's laid over the row, drawn after both bars as the page's
   // z-index drew it over them)
   const spacer = touch ? null : new Panel(row, { height: HOTBAR_HEIGHT });
+  // (on touch the page's empty skill book's box stands between the bars, `.bb-above { display: contents }`: a second
+  // gap of the column's between them, 5 px of the touch HUD where the kit's stood closer)
+  if (touch) new Panel(row, { height: 0 });
   const toggle = touch ? null : makeToggle(row);
   const energy = makeBar(row, false, fit, touch);
   let hotbar: Hotbar | null = null;

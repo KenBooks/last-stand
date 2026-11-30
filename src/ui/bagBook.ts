@@ -77,7 +77,9 @@ const SHEET: Sheet = [
     hits: true,
     enters: { time: 0.18, opacity: 0, shift: [0, 10], curve: easeOut },
   },
-  { at: '#hud.bag .bb-book .lo-head', box: { width: 0, minWidth: '100%' } },
+  // (`width: 0; min-width: 100%` on the page, so its words never widen the book: a wrapped text asks for no width
+  // here already, and at 0 wide taffy sized the book's height with the hint wrapped, 26 px taller than main's)
+  { at: '#hud.bag .bb-book .lo-head', box: { minWidth: '100%' } },
 ];
 
 let tree: SheetTree | null = null;
