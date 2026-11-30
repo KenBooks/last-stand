@@ -5,6 +5,8 @@
 // drawn (world/wall.ts): an arrow over it flies on. The ranger's
 // other skills: arrowRain.ts, quarryMark.ts, snarebloom.ts (an arrow of these that blooms into vines), strawman.ts.
 import {
+  AdditiveBlending, Color, DoubleSide, floats, Geometry, Mesh, Node, UnlitMaterial, Vec3,
+} from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { spawnProjectile, type Projectile, type TrailOpts } from '../projectiles';
 import { hitEnemy } from '../damage';
@@ -385,8 +387,8 @@ export function chargingShot(player: Player, def: BowDef, k: number, radius = 0.
 
 /** A drawn shot's way off the bow at `target` for a draw of `power`: where from, how fast, and its heading and pitch;
  *  its glint let go. */
-export function loosing(player: Player, def: BowDef, target: THREE.Vector3, power: number): {
-  origin: THREE.Vector3; v: number; pull: number; yaw: number; pitch: number;
+export function loosing(player: Player, def: BowDef, target: Vec3, power: number): {
+  origin: Vec3; v: number; pull: number; yaw: number; pitch: number;
 } {
   const origin = loosedFrom(player).clone(), pull = pullAt(power), v = arrowSpeed(def, power);
   drawnTo.delete(player);
@@ -402,7 +404,7 @@ export interface ArrowHooks { onHit?(enemy: Enemy, proj: Projectile): void; trai
  * foes see coming as one (entities/evade.ts).
  */
 export function looseArrow(
-  player: Player, def: BowDef, from: { origin: THREE.Vector3; v: number; yaw: number; pitch: number },
+  player: Player, def: BowDef, from: { origin: Vec3; v: number; yaw: number; pitch: number },
   damage: number, knock: number, pull: number, judged: Set<Enemy>, hooks: ArrowHooks = {},
 ): Projectile {
   const dir = shotDir(from.yaw, from.pitch);

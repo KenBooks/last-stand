@@ -6,7 +6,7 @@
 // draw holds the small foes `least` s. A rooted foe must take `ROOTED.taken` more from a hit, and a husk rooted at the
 // hero's side must still strike him. `--canary` walks every rooted husk on at its pace, as a root that let it walk
 // would: its stand must be caught.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Fixture, Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { Projectile } from '../../../src/combat/projectiles';
@@ -53,7 +53,7 @@ const BESIDE = 0.9;
 const frameTime = (): number => window.__labClock.frame / 1000;
 
 /** Where the last arrow loosed ended: where it bloomed. */
-let bloomAt = new THREE.Vector3();
+let bloomAt = new Vec3();
 
 /** The hero's arrow in flight, if one is. */
 const arrowInFlight = (): Projectile | undefined => G.projectiles.find((shot) => shot.alive && shot.by === G.player);
@@ -62,13 +62,13 @@ const arrowInFlight = (): Projectile | undefined => G.projectiles.find((shot) =>
 interface Followed {
   foe: Enemy;
   part: 'small' | 'elite' | 'big' | 'boss';
-  spot: THREE.Vector3;
+  spot: Vec3;
   /** seconds it was rooted, from the first frame it was (0: never) */
   held: number;
   /** how far its body stood from where the arrow bloomed as it bloomed (m: within the skill's radius, it's caught) */
   offBloom: number;
   /** where it was as it was first rooted, and the furthest it went from there while rooted (m) */
-  caughtAt: THREE.Vector3 | null;
+  caughtAt: Vec3 | null;
   moved: number;
 }
 
@@ -80,9 +80,9 @@ function snareDef(): SkillDef & { snare: SnareDef } {
 }
 
 /** The point `ahead` m before him and `across` m to his left. */
-function before(ahead: number, across = 0): THREE.Vector3 {
-  const way = new THREE.Vector3(Math.sin(FACING), 0, Math.cos(FACING));
-  const left = new THREE.Vector3(way.z, 0, -way.x);
+function before(ahead: number, across = 0): Vec3 {
+  const way = new Vec3(Math.sin(FACING), 0, Math.cos(FACING));
+  const left = new Vec3(way.z, 0, -way.x);
   return G.player.pos.clone().setY(0).addScaledVector(way, ahead).addScaledVector(left, across);
 }
 
@@ -96,7 +96,7 @@ async function setUp(lab: Lab): Promise<BoundSkill> {
 }
 
 /** A foe risen at `spot`, kept from dying. */
-function spawn(lab: Lab, kind: EnemyId, spot: THREE.Vector3, part: Followed['part']): Followed {
+function spawn(lab: Lab, kind: EnemyId, spot: Vec3, part: Followed['part']): Followed {
   const foe = lab.spawnFoe(kind, spot, part === 'elite' ? { hero: true } : {});
   return { foe, part, spot: spot.clone(), offBloom: Infinity, held: 0, caughtAt: null, moved: 0 };
 }
@@ -107,7 +107,7 @@ async function standPack(lab: Lab): Promise<Followed[]> {
   const pack: Followed[] = [];
   for (let i = 0; i < 6; i++) {
     const turn = (i / 6) * Math.PI * 2;
-    const spot = middle.clone().add(new THREE.Vector3(Math.sin(turn) * RING, 0, Math.cos(turn) * RING));
+    const spot = middle.clone().add(new Vec3(Math.sin(turn) * RING, 0, Math.cos(turn) * RING));
     pack.push(spawn(lab, SMALL, spot, 'small'));
   }
   pack.push(spawn(lab, SMALL, middle.clone().addScaledVector(before(0, 1).sub(before(0)), 0.4), 'elite'));
@@ -146,7 +146,7 @@ function follow(pack: Followed[], canary: boolean): void {
 }
 
 /** The arrow drawn for `hold` s at `aim` and let go, the pack held on its spots until it blooms. */
-async function loose(lab: Lab, skill: BoundSkill, aim: THREE.Vector3, hold: number, pack: Followed[]): Promise<void> {
+async function loose(lab: Lab, skill: BoundSkill, aim: Vec3, hold: number, pack: Followed[]): Promise<void> {
   const frames = Math.max(1, Math.round(hold / frameTime()));
   await lab.step(frames, () => pressing(skill.key, aim, true), () => holdPack(pack));
   if (pack.some((one) => one.foe.rooted > 0)) throw new Error('lab: snarebloom: it bloomed while the key was held');
