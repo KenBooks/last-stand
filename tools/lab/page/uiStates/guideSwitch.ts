@@ -2,6 +2,7 @@
 // clicks them, each drawn whole from its first frame (`../uiFlicker.ts`; from play: "in guide ... when switching
 // tabs there is noticeable flicker and/or layout shift").
 import { closeGuide, openGuide } from '../../../../src/ui/guide/index';
+import { pauseTheGame, resumeTheGame } from '../uiPause';
 import { clickOn, FLICKER_CANARY, switchesShown, worstSwitchPictured, type Switches } from '../uiFlicker';
 import { caught } from '../uiKit';
 import type { Lab } from '../lab';
@@ -34,10 +35,15 @@ const SCREEN: Switches = {
 const STATE: Steps = {
   order: 48,
   open: async (lab: Lab) => {
+    // (over the game held as its own pause holds it: the guide opens over the pause menu)
+    pauseTheGame();
     openGuide({ section: 'foes' });
     await lab.step(3);
   },
-  close: () => closeGuide(),
+  close: () => {
+    closeGuide();
+    resumeTheGame();
+  },
   check: (canary, lab) => switchesShown(lab, SCREEN, canary),
   pictures: worstSwitchPictured,
   canary: caught(FLICKER_CANARY),

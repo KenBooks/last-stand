@@ -3,6 +3,7 @@
 // have the most of them. Checked even: every slot of a legend as wide as the others, a row's slots on one line, each
 // slot's key and name inside it, and the legend inside the page. Pictured whole and close up.
 import { closeGuide, openGuide } from '../../../src/ui/guide/index';
+import { pauseTheGame, resumeTheGame } from './uiPause';
 import { boxOf, revealOf, type Lab, type Pictured } from './lab';
 import { plantLayout } from './kitPlant';
 import type { Found, Planted } from './uiKit';
@@ -32,6 +33,8 @@ const OPEN_FRAMES = 12;
 
 /** The guide opened on the hero's page, scrolled to its first legend once the kit has drawn it. */
 export async function openGuideKeys(lab: Lab): Promise<void> {
+  // (over the game held as its own pause holds it: the guide opens over the pause menu)
+  pauseTheGame();
   openGuide({ section: 'heroes', entry: HERO });
   await lab.step(OPEN_FRAMES);
   scrollTo('.gd-style');
@@ -40,6 +43,7 @@ export async function openGuideKeys(lab: Lab): Promise<void> {
 
 export function closeGuideKeys(): void {
   closeGuide();
+  resumeTheGame();
 }
 
 /** The page scrolled so the first element `selector` names stands at its top, where the kit draws it (the page's

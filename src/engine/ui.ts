@@ -3,6 +3,7 @@
 // the calls that make, change and take away panels by the page's ids, lay them out and find the one under a point.
 // What the game builds on them is `ui/kit/`.
 import { RUST } from './index';
+import { overChanged } from './frameChanged';
 
 /** A length: px of the UI's reference layout, a percent of the container, or auto. */
 export type Length = number | `${number}%` | 'auto';
@@ -187,31 +188,43 @@ export function rgba(color: string): [number, number, number, number] {
 /** The engine's handle, none before it has started. */
 const engine = () => RUST.bridge?.handle ?? null;
 
+/** the panels' screen as last sent (`uiScreen`) */
+let screenSent = '';
+
 /** The panels' screen: `width` by `height` css px, `scale` of the engine's canvas's pixels each. */
 export function uiScreen(width: number, height: number, scale: number): void {
+  const screen = `${width} ${height} ${scale}`;
+  if (screen !== screenSent) overChanged('the panels\' screen');
+  screenSent = screen;
   engine()?.ui_screen(width, height, scale);
 }
 
 /** A panel made by the page's id inside `parent` (none: the screen), before its child `before` (none: at its end). */
 export function uiMake(id: number, parent: number | null, before: number | null, style: Float32Array,
   look: Float32Array): void {
+  overChanged(`panel ${id} made`);
   engine()?.ui_make(id, parent ?? -1, before ?? -1, style, look);
 }
 
-export function uiRestyle(id: number, style: Float32Array): void {
+/** A panel's layout written again (`fields`: which changed, as a harness says it). */
+export function uiRestyle(id: number, style: Float32Array, fields: () => string = () => ''): void {
+  overChanged(() => `panel ${id} restyled (${fields()})`);
   engine()?.ui_restyle(id, style);
 }
 
 export function uiRelook(id: number, look: Float32Array): void {
+  overChanged(`panel ${id} relooked`);
   engine()?.ui_relook(id, look);
 }
 
 /** A panel's picture `width` by `height` css px (none: it has none). */
 export function uiContent(id: number, size: { w: number; h: number } | null): void {
+  overChanged(`panel ${id}'s picture`);
   engine()?.ui_content(id, size ? size.w : -1, size ? size.h : 0);
 }
 
 export function uiRemove(id: number): void {
+  overChanged(`panel ${id} taken away`);
   engine()?.ui_remove(id);
 }
 

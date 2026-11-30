@@ -16,7 +16,7 @@ import * as overlay from '../../../src/ui/overlay/layer';
 import { hdrOutput } from './hdrOutput';
 import { digitsShown } from './digits';
 import { pagePaintsLine } from './pagePaints';
-import { kitCost } from './uiKitCost';
+import { kitCost, wholeFrames } from './uiKitCost';
 import { asked, boxText, describe, runSetUp, settleAnimations } from './uiKit';
 import type { Found, Steps } from './uiKit';
 
@@ -189,7 +189,9 @@ export async function ui(lab: Lab, options: UiOptions): Promise<Report> {
   await lab.madeWhole();
   const pictured = await pictureState(lab, state, steps.held ?? {});
   // (timed as the state stands, before its check moves anything)
-  const cost = options.cost ? kitCost(state, canary) : { lines: [], problems: [] };
+  const kit = options.cost ? kitCost(state, canary) : { lines: [], problems: [] };
+  const frames = options.cost ? await wholeFrames(lab, state) : { lines: [], problems: [] };
+  const cost = { lines: [...kit.lines, ...frames.lines], problems: [...kit.problems, ...frames.problems] };
   const checked = (await steps.check?.(canary, lab)) ?? { lines: [], problems: [] };
   const found = { lines: [...cost.lines, ...checked.lines], problems: [...cost.problems, ...checked.problems] };
   const extra = (await steps.pictures?.(lab)) ?? [];

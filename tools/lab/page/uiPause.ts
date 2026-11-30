@@ -48,7 +48,26 @@ function boxScale(): number {
 
 /** The pause menu opened on `tab`; with the canary, a row of its page (or, as Controls has none, of the pages'
  *  shared cell) made twice the window's height, too tall to fit at any zoom. */
+/** the game's own pause's flags before the lab held it (`pauseTheGame`) */
+let before: { menuOpen: boolean; paused: boolean } | null = null;
+
+/** The game held as its own pause holds it, solo (the pause menu, and the guide over it): a state that only showed
+ *  the menu left the world going on under it, and every frame was drawn, where a player's paused frames are left as
+ *  drawn (src/core/stillFrame.ts). */
+export function pauseTheGame(): void {
+  before ??= { menuOpen: G.menuOpen, paused: G.paused };
+  G.menuOpen = true;
+  G.paused = true;
+}
+
+/** The game let go as it was before `pauseTheGame`. */
+export function resumeTheGame(): void {
+  if (before) Object.assign(G, before);
+  before = null;
+}
+
 export function openPause(tab: PauseTab, canary: boolean): void {
+  pauseTheGame();
   showPause(true);
   pauseTab(tab);
   if (!canary) return;
@@ -62,6 +81,7 @@ export function closePause(): void {
   if (planted) planted.style.minHeight = '';
   planted = null;
   showPause(false);
+  resumeTheGame();
 }
 
 /** the parts a profile lists under its button (ui/profileTab.ts `PARTS_SHOWN`), as long as a phone's read */

@@ -52,6 +52,18 @@ const HOLDING = new Set<SheetTree>();
 /** Whether some tree holds a rewrite (the lab's, before it reads a screen as settled). */
 export const treesHolding = (): boolean => HOLDING.size > 0;
 
+/**
+ * A text field's own layout, a line along a row where its words stand, sent in its box's one style: an element's box
+ * is a column unless its rules say (a column's centring stood the room name's words in the field's middle). Set by a
+ * second style after the box's, each follow sent its box as a column and then as a row, and a tree that sends
+ * anything follows again: every screen with a field (the bug report, the chat, a room's name) followed every frame.
+ */
+function fieldBox(input: FieldInput, text: TextStyle & SheetText): PanelStyle {
+  const area = input instanceof HTMLTextAreaElement;
+  const justify = text.align === 'center' ? 'center' : text.align === 'end' ? 'end' : 'start';
+  return { overflow: 'hidden', direction: 'row', alignItems: area ? 'start' : 'center', justify };
+}
+
 /** A screen of the page's drawn by the kit, following its element each frame. */
 export class SheetTree implements Forwarded {
   readonly root: Node;
@@ -251,6 +263,7 @@ export class SheetTree implements Forwarded {
     if (node.hits) style.look.hits = true;
     if (isText(element) && !(style.flex && element.children.length)) fitText(node, style.box);
     if (this.blocksDepth > 0 || style.blocks) flowOf(node, style.box, !!style.scrolls);
+    if (isField(element)) Object.assign(style.box, fieldBox(element, style.text));
     node.panel.style(whole(style.box, node.given.box));
     // (the look sent is the one recorded: a held look's opacity is taken back as the hold lets go)
     const held = this.hold?.fresh.has(node) ?? false;
@@ -303,11 +316,6 @@ export class SheetTree implements Forwarded {
       const placeholder = { ...text, color: dimmed(text.color) };
       node.field = textField(node.panel, input, text, placeholder, true);
     }
-    // (its line along a row each time its box is styled again: an element's box is a column unless its rules say,
-    // and a column's centring stood the room name's words in the field's middle)
-    const area = input instanceof HTMLTextAreaElement;
-    const justify = text.align === 'center' ? 'center' : text.align === 'end' ? 'end' : 'start';
-    node.panel.style({ direction: 'row', alignItems: area ? 'start' : 'center', justify });
   }
 
   /** Its opacity and shift stepped in their transition, a pulse and its coming in laid over: written into its look

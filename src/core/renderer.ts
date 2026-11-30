@@ -25,7 +25,8 @@ import { bloodMask, fitBloodMask } from './bloodEdges';
 import { ARMS_LAYER, WARM_LAYER, GHOST_COUNT_LAYER } from './layers';
 import { gpuFence, setFrameFence } from './frameLoop';
 import { screenShakeOn } from './screenShake';
-import { engineWorkDone } from '../engine/pipelinesAside';
+import { engineWorkDone, PIPELINES } from '../engine/pipelinesAside';
+import { frameDrawn, frameStill } from './stillFrame';
 import { overlayRows } from '../engine/overlay';
 import { sendPainted } from '../ui/overlay/atlas';
 import { outlineForEngine } from '../engine/outlined';
@@ -1161,6 +1162,20 @@ export function markPassesWith(mark: (name: string) => void): void {
  * render took 170 to 190 ms (trace JQ2E-3Y1K) and another's 380 to 440 (T1MM-NGVG), the render one part, and nothing
  * said where.
  */
+/** the grade's numbers that change nothing a paused frame draws: the arms' camera (its fov is in the key), the blood's
+ *  mask (a texture), and whether the sun's shadow is held this frame (drawn in turns, the world standing still) */
+const SAME_DRAWN = new Set(['arms', 'mask', 'shadowHeld']);
+
+/** What a frame draws but its world and panels: the camera, the frame's size and the grade's numbers, and the game's
+ *  time (`stillFrame.ts`: a frame whose key and panels are the last drawn one's draws the same picture). */
+function frameKey(pixels: { width: number; height: number }, graded: object): string {
+  const camera = G.camera;
+  const canvas = G.renderer.domElement;
+  const numbers = JSON.stringify(graded, (key, value) => (SAME_DRAWN.has(key) ? undefined : value));
+  return `${camera.matrixWorld.elements.join()}|${camera.projectionMatrix.elements.join()}|${pixels.width}x`
+    + `${pixels.height}|${canvas.width}x${canvas.height}|${G.time}|${armsFov}|${numbers}`;
+}
+
 export function render(): void {
   const renderBegan = perfClock.now();
   // a change the resize event missed: fit, and tell the rest of the page (UI scale...) too
@@ -1209,13 +1224,23 @@ export function render(): void {
     hdr: u.uHdr.value > 0.5 ? { paper: u.uPaper.value, peak: u.uPeak.value, knee: HDR_KNEE } : null,
   };
   // (a picture asked for from another camera: drawn first, the frame's own draw after it is what the page shows)
+  const apart = !!(frameApart.take || sceneApart.take);
   if (frameApart.take) drawApart(pixels.width, pixels.height, graded);
   if (sceneApart.take) drawSceneApart(pixels.width, pixels.height, graded);
   overFrame.labels(overlaysShown);
   overFrame.panels(panelsShown && !document.body.classList.contains('photo'));
   // (the labels and panels' texts painted this frame, sent to the atlas in a copy a run)
   sendPainted();
+  // (a paused solo game's frame that changed in nothing is left as drawn: core/stillFrame.ts)
+  const still = !apart && !frameShot.take && frameStill(frameKey(pixels, graded), G.paused);
+  if (still) {
+    framePart('render: kept as drawn');
+    RUST.renderMs = perfClock.now() - renderBegan;
+    return;
+  }
+  const unready = PIPELINES.unready;
   drawRust(G.scene, G.camera, G.time, pixels.width, pixels.height, gl, graded);
+  frameDrawn(PIPELINES.unready === unready);
   // (a photo's picture: the engine's frame, the labels in it as photo mode leaves them out)
   if (frameShot.take) {
     const frame = rustFrame(frameRect().width, frameRect().height);

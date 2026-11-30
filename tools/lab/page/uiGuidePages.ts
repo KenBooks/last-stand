@@ -3,6 +3,7 @@
 // has drawn it, pictured whole and at its drawings, and held inside the page: every part of the page's drawn within
 // its width (a table's column, a tile, a bar laid past the page's edge is a problem).
 import { closeGuide, openGuide, type GuideSection } from '../../../src/ui/guide/index';
+import { pauseTheGame, resumeTheGame } from './uiPause';
 import { boxOf, revealOf, type Lab, type Pictured } from './lab';
 import { plantLayout } from './kitPlant';
 import type { Found, Planted } from './uiKit';
@@ -23,6 +24,8 @@ const PLANT_WIDTH = 3000;
 
 /** The guide opened on `entry` of `section` (none: its first), once the kit has drawn it. */
 export async function openGuideOn(lab: Lab, section: GuideSection, entry?: string): Promise<void> {
+  // (over the game held as its own pause holds it: the guide opens over the pause menu)
+  pauseTheGame();
   openGuide({ section, entry });
   await lab.step(OPEN_FRAMES);
 }
@@ -39,7 +42,10 @@ export async function openBossPage(lab: Lab): Promise<void> {
   throw new Error('guide pages: no boss\'s page draws his calls for help');
 }
 
-export const closeGuidePage = (): void => closeGuide();
+export function closeGuidePage(): void {
+  closeGuide();
+  resumeTheGame();
+}
 
 /** The page's parts held inside it (the canary's plant first, taken away after). */
 export async function guidePageShown(canary: boolean, lab: Lab): Promise<Found> {

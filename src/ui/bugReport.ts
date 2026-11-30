@@ -15,6 +15,7 @@ import { sfx } from '../core/audio';
 import { isCoop } from '../net/role';
 import { aboveKeyboard } from './aboveKeyboard';
 import { copyText } from './clipboard';
+import { drawNextFrame } from '../core/stillFrame';
 import { reportFacts, reportText, type ReportDraft } from './bugReportText';
 import { reportBody, sendReport } from './bugReportSend';
 
@@ -88,6 +89,7 @@ export function openBugReport(): void {
   // under the pointer and a press meant for a button landed over it, as `lab ui --states bugReport` found)
   dropShot();
   shotWanted = true;
+  drawNextFrame();
   shotState('Taking a picture of the game…', true);
   $<HTMLDetailsElement>('.br-sent').open = false;
   sendLabel(false);

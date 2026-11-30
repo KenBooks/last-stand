@@ -5,6 +5,7 @@
 import { Color, InstancedMesh, Mat4, Mesh } from './api/index.ts';
 import { RECORD, type Core } from './core';
 import { engineCanvas } from './index';
+import { overChanged } from './frameChanged';
 
 /** A record's flag (Bulwark's plan.rs): drawn into the outline's mask alone, in no view. */
 const OUTLINED = 2048;
@@ -38,6 +39,8 @@ let asked: OutlineAsked | null = null;
 
 /** What the engine outlines from the next frame on; null, nothing. */
 export function outlineForEngine(next: OutlineAsked | null): void {
+  // (an outline shown is drawn every frame: its glow may move; one put away, the frame after too)
+  if (next || asked) overChanged('the outline');
   asked = next;
 }
 

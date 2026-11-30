@@ -3,6 +3,7 @@
 // call after the grade, on the engine's own canvas (VictorZakharov/last-stand#973: three's canvas laid over the
 // engine's for them, the browser blended a second canvas of the screen's pixels over the first each frame).
 import { RUST, engineCanvas } from './index';
+import { overChanged } from './frameChanged';
 
 /** floats a row: its box on the screen (x, y, width, height, the engine's canvas's pixels), its slot's corners' uv,
  *  its share (Bulwark's `ROW_FLOATS`) */
@@ -15,6 +16,7 @@ const engine = () => RUST.bridge?.handle ?? null;
 export function overlayAtlas(side: number): boolean {
   const handle = engine();
   if (!handle) return false;
+  overChanged('the atlas made');
   handle.overlay_atlas(side);
   return true;
 }
@@ -24,6 +26,7 @@ export function overlayAtlas(side: number): boolean {
 export function overlayPaint(
   canvas: HTMLCanvasElement, fromX: number, fromY: number, w: number, h: number, x: number, y: number,
 ): boolean {
+  overChanged('a text painted');
   return engine()?.overlay_paint(canvas, fromX, fromY, w, h, x, y) ?? false;
 }
 
@@ -47,5 +50,21 @@ export function overlayRows(rows: Float32Array, count: number, width: number, he
       used[at + 3] *= sy;
     }
   }
+  if (rowsChanged(used, canvas.width, canvas.height)) overChanged('the labels');
   handle.overlay_rows(used, canvas.width, canvas.height);
+}
+
+/** the rows and the canvas's size as last sent (`overlayRows`) */
+let rowsSent = new Float32Array(0);
+let sizeSent = '';
+
+/** Whether `rows` on a canvas `width` by `height` differ from those last sent (kept as these). */
+function rowsChanged(rows: Float32Array, width: number, height: number): boolean {
+  const size = `${width}x${height}`;
+  let same = size === sizeSent && rows.length === rowsSent.length;
+  for (let at = 0; same && at < rows.length; at++) same = rows[at] === rowsSent[at];
+  if (same) return false;
+  rowsSent = rows.slice();
+  sizeSent = size;
+  return true;
 }

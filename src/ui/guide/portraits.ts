@@ -43,8 +43,11 @@ const HANDED_A_FRAME = 6;
 
 /** how much of a frame the pictures may take while the guide is open (ms, and the most pieces): made only behind the
  *  lobby, 2 ms a frame after the heroes and never while the fight's warm-up ran, a first visit's guide showed one
- *  picture 20 s after it opened and most of them after a minute (from play: "icons not loading in guide") */
-export const WHILE_OPEN = { ms: 8, most: 40 };
+ *  picture 20 s after it opened and most of them after a minute (from play: "icons not loading in guide"). At 8 ms
+ *  a frame, more than a whole frame at 144 a second, the open guide ran at 80 a second until all 21 were made (its
+ *  own frame 4.6 ms: "it should fail on screens below 144 FPS"); their whole work is about 0.55 s on the owner's PC,
+ *  so at 2 ms every picture is made within some 2 s of G */
+export const WHILE_OPEN = { ms: 2, most: 40 };
 
 /** a harness's planted faults: each picture drawn and encoded at once, as they were (`remakeAllNow`); the pictures not
  *  made while the guide is open, only behind the lobby, as they were (`lab guide --canary=slow`); the next try at

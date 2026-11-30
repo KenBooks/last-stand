@@ -83,9 +83,10 @@ export class Panel {
   style(style: PanelStyle): this {
     if (!differs(this.styleNow, style)) return this;
     countSent();
+    const was = this.styleNow;
     this.styleNow = { ...this.styleNow, ...style };
     this.noteScrolls();
-    uiRestyle(this.id, this.styleFloats());
+    uiRestyle(this.id, this.styleFloats(), () => fieldsChanged(was, style));
     return this;
   }
 
@@ -422,6 +423,13 @@ export class Panel {
 
 export const panelCount = (): number => panels.size;
 
+/** The fields of `next` that differ from `now`'s, named (what a still frame's harness says changed). */
+function fieldsChanged(now: object, next: object): string {
+  const was = now as Record<string, unknown>;
+  const given = next as Record<string, unknown>;
+  return Object.keys(given).filter((key) => JSON.stringify(given[key]) !== JSON.stringify(was[key])).join(', ');
+}
+
 /** Every panel brought up to date before the engine's frame (the screen's size and ratio, each text painted), all
  *  of them shown or not. */
 function refreshPanels(shown: boolean): void {
@@ -433,6 +441,8 @@ function refreshPanels(shown: boolean): void {
   if (!screen) return;
   uiScreen(innerWidth, innerHeight, canvas.width / Math.max(1, innerWidth));
   screen.show(shown);
+  // (shown again after a draw apart, which faded it out: `hidePanels`)
+  screen.look({ opacity: 1 });
   const ratio = G.renderer.getPixelRatio();
   outOfView = scrolledOut(scrollers);
   for (const panel of roots) panel.releaseTree(true);
@@ -440,4 +450,7 @@ function refreshPanels(shown: boolean): void {
   for (const panel of roots) panel.refreshTree(ratio, true);
 }
 overFrame.panels = refreshPanels;
-overFrame.hidePanels = () => { screenNow()?.show(false); };
+// (faded out for a draw apart, never taken out of the layout: shown and hidden by `display`, every panel was laid
+// out twice a frame while the guide's portraits were drawn, and every screen's sheet followed its page again, the
+// open guide 57 ms a frame till all were made)
+overFrame.hidePanels = () => { screenNow()?.look({ opacity: 0 }); };

@@ -630,6 +630,9 @@ export class Lab {
     // (the heroes' fewer triangles made on the page, a frame's slice at a time: in the game's worker they'd come in the
     // browser's time, at another frame on each run; `lab lobbystart` hands them to the worker as a player's page does)
     detailOnPage(true);
+    // (every frame drawn, a paused one that changed in nothing too: a measure reads the engine's canvas in the task
+    // that drew it, src/core/stillFrame.ts; `ui --cost` lets it be left as drawn while it times a screen)
+    drawEveryFrame(true);
     // (one frame with the game held still, so its timer counts from a lab frame: the first frame after the reveal
     // was measured from the game's last frame in real time, a browser frame earlier on some boots, and each emitter's
     // accumulated time started that much apart, its bursts a frame early or late)
@@ -1752,6 +1755,15 @@ export async function mapsCome(): Promise<void> {
 
 /** The heroes' fewer triangles made on the page (`onPage`) or in the game's worker (src/entities/models/shadowDetail.ts
  *  `detailOnPage`), where the tree has it: an A/B's other commit may make them on the page alone, which is the same. */
+/** A paused solo game's frame that changed in nothing: drawn every frame where `every`, else left as drawn as the
+ *  game leaves it, where the tree has it (src/core/stillFrame.ts; an A/B's older commit draws every frame). */
+export function drawEveryFrame(every: boolean): void {
+  if (STILL_FRAME) STILL_FRAME.STILL.on = !every;
+}
+const STILL_FRAME = Object.values(
+  import.meta.glob<{ STILL: { on: boolean } }>('../../../src/core/stillFrame.ts', { eager: true }),
+)[0];
+
 export function detailOnPage(onPage: boolean): void {
   (shadowDetail as { detailOnPage?: (onPage: boolean) => void }).detailOnPage?.(onPage);
 }
