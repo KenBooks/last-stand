@@ -110,6 +110,9 @@ const LYING_MOST = 0.6;
  *  skills, he will sometimes launch into stratosphere"), and the canary's throw up, which must pass it (m/s) */
 const FLEW_MOST = 6;
 const CANARY_UP = 40;
+/** how many times its own blow the canary's turn back is: enough to reach the ragdoll's fastest turn (`MOST_TURN`,
+ *  7 rad/s) on any body, the heaviest too */
+const CANARY_TWIST = 40;
 /** a storm's kill goes round it: its path at least this many times its way from where it fell to where it lay */
 const WHIRL_PATH = 2;
 /** the moments pictured after the first kill (s), and the last once every body lies still */
@@ -375,7 +378,7 @@ interface CloseUp {
 const CLOSE_DISTANCE = 1.4;
 
 /** a trace's heading */
-const TRACE_HEAD = '  each body thrown hard by its number, a frame a line: each point\'s clearance drawn, '
+export const TRACE_HEAD = '  each body thrown hard by its number, a frame a line: each point\'s clearance drawn, '
   + 'its pose\'s error and its point\'s clearance (cm), and ^ where its point touches a prop; '
   + 'still, or its fastest point (m/s)';
 
@@ -464,10 +467,11 @@ export async function castAt(
         foe.corpse.ragdoll.throw(-3 * body.fling.vx, 0, -3 * body.fling.vz, body.fling.at);
       }
       if (plan.canary && !canary.turned && Math.abs(body.torque) >= TURN_FROM && foe.corpse?.ragdoll) {
-        // (planted: the first body struck off its middle turned back the other way, three times as hard)
+        // (planted: the first body struck off its middle turned back the other way, as hard as a body turns
+        // (`MOST_TURN`): three times its own blow's twist turned a brute 4° against it, under `TURN_WRONG`)
         canary.turned = true;
         const { vx, vz, ox, oz } = body.fling;
-        foe.corpse.ragdoll.twist(-3 * vx, -3 * vz, ox, oz);
+        foe.corpse.ragdoll.twist(-CANARY_TWIST * vx, -CANARY_TWIST * vz, ox, oz);
       } else if (plan.canary && !canary.high && bodies.size > 1 && foe.corpse?.ragdoll) {
         // (planted: the next body thrown straight up, as the lava brute flew)
         canary.high = true;

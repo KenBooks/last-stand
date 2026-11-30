@@ -13,7 +13,7 @@ import type { Enemy } from '../../../src/entities/enemy';
 import { G } from '../../../src/state';
 import { bindKnown, skillNamed, type BoundSkill } from './cast';
 import {
-  STANDS, bodyProblems, castAt, fixtureOf, foesAt, passLine, placesFor, type Cast, type DeathOptions,
+  STANDS, TRACE_HEAD, bodyProblems, castAt, fixtureOf, foesAt, passLine, placesFor, type Cast, type DeathOptions,
 } from './death';
 
 /** the shares of the whole combo's damage the foes hold, pass by pass: killed early, midway and at its end */
@@ -64,7 +64,7 @@ async function comboPass(
   const { spots, aim } = placesFor(stand, hero.pos, hero.facing);
   const foes = await foesAt(lab, spots, spots.map((_, i) => lives[i] ?? UNDYING));
   const dealt = dealtInAll(foes);
-  const plan = { canary, pictures: options.pictures, trace: false, label };
+  const plan = { canary, pictures: options.pictures, trace: Boolean(options.trace) && !canary, label };
   if (!options.awake) return { cast: await castAt(lab, skills, foes, aim, plan), dealt };
   for (const foe of foes) foe.dazed = 0;
   // (no blow lands on him, as none lands on a guard: a brute's slam would have him down before the combo's end)
@@ -97,6 +97,7 @@ export async function deathCombo(lab: Lab, options: DeathOptions, wanted: string
     const found = new Set(cast.bodies.flatMap(bodyProblems));
     if (!cast.bodies.length) found.add('nothing fell');
     for (const problem of found) lines.push(`  ! ${problem}`);
+    if (cast.trace.length) lines.push(TRACE_HEAD, ...cast.trace);
     if (options.canary) thrownUp ||= [...found].some((problem) => problem.startsWith('a body flew'));
     else problems.push(...[...found].map((problem) => `${named}, ${Math.round(share * 100)}%: ${problem}`));
   }
