@@ -45,7 +45,7 @@ import { initHud, showHud, layOutHudAhead, slotsAhead, buildHotbar, banner, show
 import { cancelProfile, profiling } from './ui/profileTab';
 import { openGuide, closeGuide, guideOpen, type GuideSection } from './ui/guide/index';
 import { portrait, stepPortraits } from './ui/guide/portraits';
-import { initMenus, layOutMenuAhead, slideMenuAhead, rehearseChest, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
+import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { closeTalk, stepTalk } from './ui/screens/talk/talk';
@@ -109,7 +109,7 @@ import { updateLowLife } from './core/lowLife';
 import { markLoaded, programsCompiledInGame } from './core/shaders';
 import { BIOMES, BIOME_IDS } from './data/biomes';
 import { CLASS_IDS } from './data/classes/index';
-import { loadingStep, loadingDone, loadingFailed, loadingLeft, lobbyLaidOut, prepareExit, seeThroughLoading, stillLoading } from './ui/loading';
+import { loadingStep, loadingDone, loadingFailed, loadingLeft, lobbyLaidOut, prepareExit, seeThroughLoading } from './ui/loading';
 import { preloadTextures } from './core/textures';
 import { tickItemGlow } from './core/materials';
 import { preloadHands } from './entities/models/hands';
@@ -413,9 +413,9 @@ async function boot() {
   // screen leaves.)
   if (!firstVisit) want('heroes');
   await loadingStep('Setting the square', 0.78);
-  stillLoading(true);
-  await rehearseChest(drawn);
-  stillLoading(false);
+  // (the chest's opening is no longer rehearsed here: its panels are the engine's now, and its first opening on a
+  // first visit is as smooth without it, its worst frame 14 ms against 21 (`npm run stalls -- --scenario walks
+  // --stops stash`), where the rehearsal held the loading screen still 250 ms with its animations paused)
   layOutMapAhead('done');
   layOutAskAhead(false);
   layOutHelpAhead(false);

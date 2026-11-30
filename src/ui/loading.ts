@@ -89,11 +89,6 @@ export function lobbyLaidOut(): void {
  *  colour's 255. */
 export function seeThroughLoading(on: boolean): void { el().style.opacity = on ? '0.999' : ''; }
 
-/** The loading screen's animations held still (`on`) or let go: moving, its smoke and embers redraw the whole
- *  screen every frame, where the chest's opening redraws its panels alone, and a return's first opening still
- *  built a compositor's program its rehearsal hadn't (`rehearseChest` in `menus.ts`). */
-export function stillLoading(on: boolean): void { el().classList.toggle('still', on); }
-
 /** the most the loading screen takes to leave after the reveal (ms): its logo's exit, or a fade whose end never came */
 const LEFT_MOST_MS = 4000;
 let resolveLeft = (): void => undefined;

@@ -66,6 +66,9 @@ export class LightCache {
   private baked = new Set<number>();
   /** the scene's own lights in it */
   private own = new Set<PointLight>();
+  /** what a bake under way will hold once it's done (Bulwark's `bake_step`, a step a frame): till then the
+   *  volume is the one before, and its lamps stay the frame's own */
+  private next: { baked: Set<number>; own: Set<PointLight> } | null = null;
   /** the last bake: its cells, a cell's side (m), and what it took on the page (ms) */
   private last = { cells: 0, cell: 0, ms: 0, bakes: 0 };
   /** how bright the volume was last told to be read: out in the open, and under the shelter */
@@ -121,6 +124,14 @@ export class LightCache {
    */
   step(record: (mesh: Mesh) => void): boolean {
     const core = this.core;
+    // (a bake under way: its next step, and none begun over it. In one submit a return's village kept the GPU
+    // busy 300 to 500 ms, and the loading screen, composited over the frame behind it, stood still as long)
+    if (this.next) {
+      if (core.engine.bake_step()) return false;
+      ({ baked: this.baked, own: this.own } = this.next);
+      this.next = null;
+      return true;
+    }
     const lights: number[] = [], lamps: number[] = [];
     // (the lamps where their place is shown alone: baked in a battleground, with the village's casters, they and its
     // own lights filled a volume round both, read dark)
@@ -154,9 +165,9 @@ export class LightCache {
     if (key === this.key) return false;
     this.key = key;
     const before = this.baked.size;
-    this.baked = new Set(lamps);
-    this.own = new Set(own);
     if (!lamps.length) {
+      this.baked = new Set();
+      this.own = new Set();
       core.engine.drop_lights();
       return before > 0;
     }
@@ -185,9 +196,13 @@ export class LightCache {
       NEAR, new Float32Array(shelterBox()));
     core.freshViews();
     core.count = core.boneFloats = 0;
+    this.next = { baked: new Set(lamps), own: new Set(own) };
     this.last = { cells, cell, ms: perfClock.now() - began, bakes: this.last.bakes + 1 };
-    return true;
+    return false;
   }
+
+  /** Whether a bake is under way: its lamps move into the volume as its last step is taken. */
+  baking(): boolean { return this.next !== null; }
 
   /** How bright the volume is read this frame, told to the engine: the street lamps' share of their fullest, and
    *  the hall's torches' (none while a lamp of its kind is out: the village not shown, the day). */

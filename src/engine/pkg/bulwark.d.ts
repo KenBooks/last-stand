@@ -66,6 +66,15 @@ export class Engine {
      */
     bake_lights(bounds: Float32Array | number[], cell: number, lights: Float32Array | number[], casters: number, near: number, shelter: Float32Array | number[]): number;
     /**
+     * The still lights' bake's next step (`Engine::bake_step`), at the head of a frame, before its records:
+     * whether more is left. The game takes them, so it knows the frame its lights move into the volume.
+     */
+    bake_step(): boolean;
+    /**
+     * Whether the still lights' bake is still under way (`bake_step`).
+     */
+    baking(): boolean;
+    /**
      * Where the page writes the skinned meshes' bones, 16 floats each, with room for `floats`.
      */
     bones(floats: number): number;
@@ -633,6 +642,8 @@ export interface InitOutput {
     readonly engine_add_volume: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly engine_bake_lamp_face: (a: number, b: number, c: number, d: number) => void;
     readonly engine_bake_lights: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly engine_bake_step: (a: number) => number;
+    readonly engine_baking: (a: number) => number;
     readonly engine_bones: (a: number, b: number) => number;
     readonly engine_breakdown: (a: number, b: number) => void;
     readonly engine_breakdown_by_shader: (a: number, b: number) => void;
@@ -765,12 +776,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1032: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1032_152: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1032_153: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2160: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2185: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1034: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1038: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1038_154: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1038_155: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2166: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2191: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1040: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

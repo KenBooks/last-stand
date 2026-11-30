@@ -139,7 +139,8 @@ const GPU_WRAPPERS = new Set(['RunTask', 'ThreadControllerImpl::RunTask', 'Sched
 /**
  * What the GPU process's main thread ran through the page's `[from, to)`, by name, how long of it fell in there,
  * the most first (a task's own and those it ran inside it alike): the compositor's frames wait on that thread, so
- * a still frame of the screen is what it was busy with. `HELD_SHOWN` kinds.
+ * a still frame of the screen is what it was busy with. `HELD_SHOWN` kinds, each with its longest single run
+ * (`longest`): 313 ms of `Queue::Submit` is one submit or 38.
  */
 function gpuMainIn(tasks, from, to, toPage, names) {
   const byName = new Map();
@@ -151,12 +152,15 @@ function gpuMainIn(tasks, from, to, toPage, names) {
     if (overlap <= 0) continue;
     const name = shortName(task.name);
     if (GPU_WRAPPERS.has(name)) continue;
-    byName.set(name, (byName.get(name) ?? 0) + overlap);
+    const sum = byName.get(name) ?? { ms: 0, longest: 0 };
+    sum.ms += overlap;
+    sum.longest = Math.max(sum.longest, overlap);
+    byName.set(name, sum);
   }
   return [...byName]
-    .sort((a, b) => b[1] - a[1])
+    .sort((a, b) => b[1].ms - a[1].ms)
     .slice(0, HELD_SHOWN)
-    .map(([name, ms]) => ({ name, ms }));
+    .map(([name, { ms, longest }]) => ({ name, ms, longest }));
 }
 
 /** The longest tasks (on any thread) that overlap the page's `[from, to]`, longest first: how long, where and what. */

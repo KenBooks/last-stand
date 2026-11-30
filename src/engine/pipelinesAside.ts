@@ -27,6 +27,9 @@ export const AHEAD = {
   /** how many times the props have changed (world/destructible.ts `state.rev`, told here: the engine can't import
    *  the world's props, a cycle through the overlays): a place's own lights' shadows are drawn again then */
   propsRev: 0,
+  /** whether the still lights' bake is under way (Bulwark's `baking`): drawn a step at the head of each
+   *  frame, its lamps out of the frame's loop and not yet in the volume till it's done */
+  baking: null as (() => boolean) | null,
 };
 
 /** the engine's scene pipelines: how many were asked for, and how many are still compiling */
@@ -526,8 +529,13 @@ export async function sceneReady(draw: () => void, most = SCENE_WAIT_MOST): Prom
   for (;;) {
     PIPELINES.unready = 0;
     draw();
-    if (PIPELINES.unready === 0 || performance.now() - began >= most) break;
-    await new Promise((done) => setTimeout(done, SCENE_LOOK_MS));
+    // (and drawn on while the lamps' bake is: shown before, the village was dark round its lamps a few frames)
+    const ready = PIPELINES.unready === 0 && !AHEAD.baking?.();
+    if (ready || performance.now() - began >= most) break;
+    // (the bake alone left: its next step once the GPU is done with this one, a step on the GPU at a time and the
+    // compositor's frames between them, where a look every 50 ms would add some 0.8 s to the boot)
+    if (PIPELINES.unready === 0) await engineWorkDone();
+    else await new Promise((done) => setTimeout(done, SCENE_LOOK_MS));
   }
   const waited = performance.now() - began;
   // (from here every pipeline drawn every frame is made there and then again: a guide's picture, drawn once and

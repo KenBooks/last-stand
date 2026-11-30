@@ -107,8 +107,6 @@
       #loading .ld-logo { width: min(calc(620 * var(--u)), 88vw, (100vh - calc(190 * var(--u))) * 2.12); width: min(calc(620 * var(--u)), 88vw, (100dvh - calc(190 * var(--u))) * 2.12); }
       #loading .ld-tip { position: relative; left: auto; bottom: auto; translate: none; margin-top: calc(4 * var(--u)); font-size: calc(15 * var(--u)); line-height: 1.3; min-height: 2.6em; }
     }
-    /* (held still while the chest is rehearsed under it: `stillLoading` in ui/loading.ts) */
-    #loading.still, #loading.still *, #loading.still *::after { animation-play-state: paused !important; }
     @media (prefers-reduced-motion: reduce) {
       #loading .ld-glow, #loading .logo-glow, #loading .ld-smoke, #loading .ld-bar::after { animation: none; }
       #loading .ld-ember { display: none; }

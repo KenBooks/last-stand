@@ -186,7 +186,11 @@ The report is printed and written to `tools/stalls/out/report.txt`.
     Chrome's raster of the page, `Queue::Submit` with `SignalFence` the GPU itself busy). The variants
     `madeUnderLoadingTold` (`--read "window.__madeUnderLoading"`: the pipelines made there and then under the loading
     screen, by label) and `writesTold` (`--read "window.__writesRead()"`: what the page sent the GPU, by kind, caller
-    and tenth of a second) say whose work a still frame was. `--gpu-memory MB` gives the compositor that much
+    and tenth of a second) say whose work a still frame was, and `submitsTold` (`--read "window.__submitsRead()"`:
+    each submit whose passes took the GPU 8 ms or more by its own clock, the timestamps the variant gives every pass
+    that has none, with its passes by label; and how long after the one before the page heard it was done, which a
+    busy page or GPU process stretches: read so, map levels seemed to take 342 ms) whose GPU work: it named the light
+    cache's bake, 2,430 lamp faces and 148 slices in one submit, now paced a step a frame. `--gpu-memory MB` gives the compositor that much
     memory for the page's tiles (Chrome's `--force-gpu-mem-available-mb`; a phone's Chrome has at most 256): past it,
     tiles are dropped and drawn again, and the owner's phone blinked its whole loading screen black on a first visit.
     With a quarter of the phone's (64), main's loading screen, its smoke two SVG filters at the screen's pixels,

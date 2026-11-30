@@ -566,9 +566,16 @@ function screenLines(screen) {
   return screen.held.length ? [head, `    ${held}`, ...each] : [head];
 }
 
+/** A kind of the GPU thread's work through a still frame: its sum, and its longest run where that's less. */
+function gpuWork(work) {
+  const sum = Math.round(work.ms);
+  const longest = Math.round(work.longest ?? work.ms);
+  return longest < sum ? `${work.name} ${sum} (longest ${longest})` : `${work.name} ${sum}`;
+}
+
 /** A still frame of the screen with what the GPU process's main thread ran through it, and Dawn's work there. */
 function heldLine(gap) {
-  const gpu = gap.work.gpu.map((work) => `${work.name} ${Math.round(work.ms)}`).join(', ') || 'nothing traced';
+  const gpu = gap.work.gpu.map(gpuWork).join(', ') || 'nothing traced';
   const onMain = (gap.work.dawn ?? []).filter((work) => work.name.endsWith('CrGpuMain')).slice(0, 3);
   const dawnKind = (work) => `${work.count} ${work.name.replace(/ on .*/, '')} ${Math.round(work.ms)}`;
   const dawn = onMain.length ? `; Dawn there: ${onMain.map(dawnKind).join(', ')}` : '';

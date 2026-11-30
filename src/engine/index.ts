@@ -145,6 +145,7 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
     AHEAD.handOver = (objects) => bridge.ahead.handOver(objects);
     AHEAD.bakeLamps = (casters, lamps, place) => bridge.bakeLamps(casters, lamps, place);
+    AHEAD.baking = () => engine.baking();
     resize = (width, height) => engine.resize(width, height);
     resizeScene = (width, height) => engine.resize_scene(width, height);
     RUST.boot.wasmMs = loaded - began;

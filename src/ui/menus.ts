@@ -407,43 +407,6 @@ export function layOutMenuAhead(): void {
 /** The panels laid out ahead slid away (`away`) or back, so their slide is drawn under the loading screen too. */
 export function slideMenuAhead(away: boolean): void { $('#menu').classList.toggle('stowed', away); }
 
-/** how long the chest's rehearsal lets its panels fade in, frames drawn throughout (ms: their transition's .35 s) */
-const CHEST_FADE_MS = 400;
-
-/**
- * The panels opened as the chest's under the loading screen, as the lobby has them at its entry (the hero's gear in
- * them, a hidden menu shown, the minimap put away as the chest puts it), and faded in, then put back as they were,
- * while the boot sees the loading screen through (`seeThroughLoading` in `loading.ts`), so Chrome draws them onto
- * the screen as the chest's opening will: over it in a faded layer (`.ahead`), their fade was drawn into that
- * layer's pass, and the chest's first opening still built a compositor's program for the screen's own, 0.4 to 0.9 s
- * of a first visit's GPU process (`npm run stalls -- --scenario walks --stops yard,heroes,stash`). Each look is held
- * till Chrome has drawn it (`drawn`: put back after a frame of the page's, behind the boot's compiles on the GPU's
- * process, it was drawn in some boots and not others, and the chest held 0.12 to 0.5 s in most walks).
- */
-export async function rehearseChest(drawn: () => Promise<void>): Promise<void> {
-  const menu = $('#menu');
-  const was = { classes: menu.className, open: menu.dataset.open };
-  const minimap = $('#minimap-wrap');
-  const minimapWas = minimap.classList.contains('hidden');
-  minimap.classList.add('hidden');
-  // (the HUD as the square has it: the boot's practice showed the bar, its shadow a pass of its own)
-  const hud = $('#hud');
-  const practiceWas = hud.classList.contains('practice');
-  hud.classList.remove('practice');
-  menu.classList.remove('hidden', 'ahead');
-  menu.classList.add('stowed');
-  menu.dataset.open = 'chest';
-  await drawn();
-  menu.classList.remove('stowed');
-  await new Promise((done) => setTimeout(done, CHEST_FADE_MS));
-  await drawn();
-  menu.className = was.classes;
-  if (was.open === undefined) delete menu.dataset.open;
-  else menu.dataset.open = was.open;
-  minimap.classList.toggle('hidden', minimapWas);
-  hud.classList.toggle('practice', practiceWas);
-}
-
 export function showMenu(v: boolean): void {
   $('#menu').classList.remove('ahead');
   $('#menu').classList.toggle('hidden', !v);

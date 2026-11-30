@@ -220,7 +220,8 @@ function writesTold() {
   const sizes = new Map();
   let again = 0;
   let againBytes = 0;
-  globalThis.__picturesRead = () => ({ again, againBytes, sizes: [...sizes].sort((a, b) => b[1] - a[1]).slice(0, 12) });
+  const largest = () => [...sizes].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  globalThis.__picturesRead = () => ({ again, againBytes, sizes: largest() });
   queue.copyExternalImageToTexture = function (source, destination, size) {
     const [width, height] = Array.isArray(size) ? size : [size.width, size.height];
     add('copyExternalImage', width * (height ?? 1) * 4);
@@ -244,6 +245,209 @@ function writesTold() {
     return createBuffer.call(this, descriptor);
   };
   globalThis.__writesRead = () => [...sums].map(([key, sum]) => `${key}: ${sum.calls} calls, ${sum.bytes} bytes`);
+}
+
+/**
+ * Each submit of the page's to a GPU queue timed on the GPU, from the loading screen to 5 s after it's gone, and the
+ * passes in each that took the GPU longest, by their pipelines' labels with their draws and dispatches:
+ * `--variants submitsTold --read "window.__submitsRead()"`, and every submit in that time, its passes and draws
+ * counted, by `window.__submitsLog()`: a still frame of the GPU's process in `Queue::Submit`, which records the
+ * submit's commands for the GPU there, is matched to the submits sent just before it. A still frame of the
+ * compositor's whose `Queue::Submit` waited on a fence is the GPU itself busy, and the trace can't say with what;
+ * this does.
+ *
+ * Each pass that has no timestamps of its own is given some (the device asked for with `timestamp-query`), read back
+ * as its submit is done: the GPU's own clock. The time the page hears a submit is done is stretched by whatever holds
+ * the page's thread or the GPU's process, and read so, three's map levels seemed to take 342 ms. A submit is listed
+ * when its passes took `SLOW_GPU_MS` of the GPU's time, or it was heard back `SLOW_HEARD_MS` after the last.
+ * The engine's frame clock times two of a frame's passes itself: those are left out of the sums (said as passes
+ * untimed), as are an encoder's past its `QUERIES_MOST`.
+ */
+function submitsTold() {
+  const SLOW_GPU_MS = 8;
+  const SLOW_HEARD_MS = 30;
+  /** the most of a command encoder's passes timed: two queries each */
+  const QUERIES_MOST = 1024;
+  const encoderProto = globalThis.GPUCommandEncoder?.prototype;
+  const queueProto = globalThis.GPUQueue?.prototype;
+  const deviceProto = globalThis.GPUDevice?.prototype;
+  const adapterProto = globalThis.GPUAdapter?.prototype;
+  if (!encoderProto || !queueProto || !deviceProto || !adapterProto) return;
+  const slow = [];
+  const log = [];
+  let goneAt = Infinity;
+  let lastHeard = 0;
+  globalThis.__submitsRead = () => slow;
+  globalThis.__submitsLog = () => log;
+  const watching = () => {
+    const loading = document.getElementById('loading');
+    if (loading && loading.classList.contains('done') && goneAt === Infinity) goneAt = performance.now();
+    return performance.now() < goneAt + 5000;
+  };
+
+  // (the clock asked for wherever the adapter has one)
+  const requestDevice = adapterProto.requestDevice;
+  adapterProto.requestDevice = function (descriptor = {}) {
+    const wanted = [...(descriptor.requiredFeatures ?? [])];
+    if (this.features.has('timestamp-query') && !wanted.includes('timestamp-query')) wanted.push('timestamp-query');
+    return requestDevice.call(this, { ...descriptor, requiredFeatures: wanted });
+  };
+  const deviceOf = new WeakMap();
+  const createEncoder = deviceProto.createCommandEncoder;
+  deviceProto.createCommandEncoder = function (descriptor) {
+    const encoder = createEncoder.call(this, descriptor);
+    if (this.features.has('timestamp-query')) deviceOf.set(encoder, this);
+    return encoder;
+  };
+
+  // (each encoder's timed passes: a query set of its own, and what each pass drew)
+  const clocks = new WeakMap();
+  const clockOf = (encoder) => {
+    const device = deviceOf.get(encoder);
+    if (!device) return null;
+    let clock = clocks.get(encoder);
+    if (!clock) {
+      const set = device.createQuerySet({ type: 'timestamp', count: QUERIES_MOST });
+      clock = { device, set, passes: [], untimed: 0 };
+      clocks.set(encoder, clock);
+    }
+    return clock;
+  };
+  /** The pass's descriptor with timestamps of ours, unless it has its own or the encoder's are all used. */
+  const timed = (encoder, descriptor, pass) => {
+    if (!watching()) return descriptor;
+    const clock = clockOf(encoder);
+    if (!clock) return descriptor;
+    if (descriptor?.timestampWrites || clock.passes.length * 2 >= QUERIES_MOST) {
+      clock.untimed++;
+      return descriptor;
+    }
+    const at = clock.passes.length * 2;
+    clock.passes.push(pass);
+    const timestampWrites = { querySet: clock.set, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 };
+    return { ...descriptor, timestampWrites };
+  };
+
+  // (a pipeline's label, or a stand-in's request's: the engine's pipelines compiled aside are stand-ins with none,
+  // `StandIn` in src/engine/pipelinesAside.ts)
+  const labelOf = (chosen) => chosen?.label || chosen?.descriptor?.label || chosen?.real?.label || '(unlabelled)';
+  /** The pass's draws and dispatches counted by the pipeline they drew with, into `pass.calls`. */
+  const watchPass = (real, pass) => {
+    let pipeline = '(none)';
+    const setPipeline = real.setPipeline;
+    real.setPipeline = function (chosen) {
+      pipeline = labelOf(chosen);
+      return setPipeline.call(this, chosen);
+    };
+    for (const name of ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect', 'dispatchWorkgroups',
+      'dispatchWorkgroupsIndirect']) {
+      const call = real[name];
+      if (typeof call !== 'function') continue;
+      real[name] = function (...args) {
+        pass.calls.set(pipeline, (pass.calls.get(pipeline) ?? 0) + 1);
+        return call.apply(this, args);
+      };
+    }
+    return real;
+  };
+  /** every pass of each encoder, timed or not */
+  const encoderPasses = new WeakMap();
+  const begin = (kind, original) => function (descriptor) {
+    const pass = { name: `${kind} ${descriptor?.label || '(pass)'}`, calls: new Map() };
+    const list = encoderPasses.get(this) ?? [];
+    encoderPasses.set(this, list);
+    list.push(pass);
+    return watchPass(original.call(this, timed(this, descriptor, pass)), pass);
+  };
+  encoderProto.beginRenderPass = begin('render', encoderProto.beginRenderPass);
+  encoderProto.beginComputePass = begin('compute', encoderProto.beginComputePass);
+
+  // (the queries resolved and copied where they can be read, as the encoder is finished)
+  const finished = new WeakMap();
+  const finish = encoderProto.finish;
+  encoderProto.finish = function (descriptor) {
+    const clock = clocks.get(this);
+    let read = null;
+    if (clock && clock.passes.length) {
+      const bytes = clock.passes.length * 2 * 8;
+      const usage = globalThis.GPUBufferUsage;
+      const resolved = clock.device.createBuffer({ size: bytes, usage: usage.QUERY_RESOLVE | usage.COPY_SRC });
+      read = clock.device.createBuffer({ size: bytes, usage: usage.COPY_DST | usage.MAP_READ });
+      this.resolveQuerySet(clock.set, 0, clock.passes.length * 2, resolved, 0);
+      this.copyBufferToBuffer(resolved, 0, read, 0, bytes);
+      clock.resolved = resolved;
+    }
+    const buffer = finish.call(this, descriptor);
+    finished.set(buffer, { passes: encoderPasses.get(this) ?? [], clock, read });
+    return buffer;
+  };
+
+  /** Each timed pass's time on the GPU (ms), read from its submit's queries, the buffers let go after. */
+  const readClock = async (record) => {
+    if (!record.read) return;
+    await record.read.mapAsync(globalThis.GPUMapMode.READ);
+    const stamps = new BigUint64Array(record.read.getMappedRange());
+    record.clock.passes.forEach((pass, at) => {
+      const span = stamps[at * 2 + 1] - stamps[at * 2];
+      pass.ms = span > 0n ? Number(span) / 1e6 : 0;
+    });
+    record.read.unmap();
+    record.read.destroy();
+    record.clock.resolved.destroy();
+    record.clock.set.destroy();
+  };
+  /** A submit's passes summed by what they drew with, the GPU's longest first. */
+  const describe = (records) => {
+    const sums = new Map();
+    for (const record of records) {
+      for (const pass of record.passes) {
+        const pipelines = [...pass.calls.keys()].join('+') || '(no draws)';
+        const key = `${pass.name}/${pipelines}`;
+        const sum = sums.get(key) ?? { ms: 0, count: 0 };
+        sum.ms += pass.ms ?? 0;
+        sum.count++;
+        sums.set(key, sum);
+      }
+    }
+    const longest = [...sums].sort((a, b) => b[1].ms - a[1].ms).slice(0, 10);
+    return longest.map(([key, sum]) => `${key} x${sum.count} ${sum.ms.toFixed(1)} ms`).join(', ');
+  };
+
+  /** A submit's passes and draws counted, and its passes' labels, the most first. */
+  const countsOf = (records) => {
+    const passes = records.flatMap((record) => record.passes);
+    const drawsOf = (pass) => [...pass.calls.values()].reduce((sum, count) => sum + count, 0);
+    const draws = passes.reduce((sum, pass) => sum + drawsOf(pass), 0);
+    const byName = new Map();
+    for (const pass of passes) byName.set(pass.name, (byName.get(pass.name) ?? 0) + 1);
+    const most = [...byName].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const names = most.map(([name, count]) => `${name} x${count}`).join(', ');
+    return `${passes.length} passes, ${draws} draws: ${names}`;
+  };
+  /** A submit's command buffer's passes' time on the GPU, ms. */
+  const gpuOf = (record) => record.passes.reduce((sum, pass) => sum + (pass.ms ?? 0), 0);
+
+  const submit = queueProto.submit;
+  queueProto.submit = function (commandBuffers) {
+    const result = submit.call(this, commandBuffers);
+    if (!watching()) return result;
+    const sent = performance.now();
+    const records = [...commandBuffers].map((buffer) => finished.get(buffer)).filter(Boolean);
+    log.push(`${(sent / 1000).toFixed(3)} s: ${countsOf(records)}`);
+    this.onSubmittedWorkDone().then(async () => {
+      const heard = performance.now() - Math.max(sent, lastHeard);
+      lastHeard = performance.now();
+      await Promise.all(records.map(readClock));
+      const gpu = records.reduce((all, record) => all + gpuOf(record), 0);
+      if (gpu < SLOW_GPU_MS && heard < SLOW_HEARD_MS) return;
+      const untimed = records.reduce((all, record) => all + (record.clock?.untimed ?? 0), 0);
+      const left = untimed ? ` (${untimed} passes untimed)` : '';
+      const when = `${(sent / 1000).toFixed(2)} s`;
+      const times = `${gpu.toFixed(1)} ms on the GPU, heard ${heard.toFixed(0)} ms on${left}`;
+      slow.push(`${when}: ${times}: ${describe(records)}`);
+    });
+    return result;
+  };
 }
 
 /**
@@ -345,6 +549,7 @@ export const VARIANTS = {
   builtAsideTold: { script: builtAsideTold },
   madeUnderLoadingTold: { script: madeUnderLoadingTold },
   writesTold: { script: writesTold },
+  submitsTold: { script: submitsTold },
   // (its digits this run's own: a second run finds none of the first's in the driver's cache)
   newShaders: { script: newShaders, arg: String(1000 + (Date.now() % 9000)) },
   tooltipLayer: { script: styled, arg: '#tooltip { will-change: transform; }' },

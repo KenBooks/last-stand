@@ -2,7 +2,7 @@
 // for and none made, every wait over at once.
 import type * as Real from '../../../engine/pipelinesAside';
 
-export const AHEAD: typeof Real.AHEAD = { prepare: null, handOver: null, bakeLamps: null, propsRev: 0 };
+export const AHEAD: typeof Real.AHEAD = { prepare: null, handOver: null, bakeLamps: null, propsRev: 0, baking: null };
 export const HANDED: typeof Real.HANDED = { bytes: 0, pausedAt: 0 };
 export const handOverPaced: typeof Real.handOverPaced = () => Promise.resolve();
 export const PIPELINES: typeof Real.PIPELINES = {
