@@ -20,7 +20,7 @@ folder beside it.
 
 ## How it runs
 
-- **Sessions side by side** (`--jobs n`, a core in three by default, at most 8), each a browser of its own, all of
+- **Sessions side by side** (`--jobs n`, a core in three by default, at most 4: eight at once on the lent 4080 laptop each ran three times as long as alone, from the owner "we should not be running more than 4"), each a browser of its own, all of
   them served by one Vite server for this tree and one for the other commit. A job is one command for one hero, or a
   part of one (a scenario of the gait, the stops, the ranges or the feet, an eyes row or skill, a cast); the parts
   are put back together into one report a hero (`out/check/eyes-warrior.txt`, each under its name). Whole, the
@@ -95,6 +95,16 @@ hero's jobs, each side's, in its line of the log and at the head of its report w
 job's line says why, its first problem (cut to 200 characters, and how many more), and the log's last lines list every
 failed job again with its reason (`whyFailed`): a line that said `FAILED` alone sent whoever watched the log, a lent
 PC's console among them, to its report to learn anything ("I think we need better logging").
+
+Every 30 s (`PROGRESS.every`, `node/checkProgress.mjs`) the log says how many tasks are done and, for each busy
+session, its task, how long it has run against what it took last time (`out/check/durations.json`), and what it is
+doing (`LabSession.phase`: a side's page booting and the last of its boot's steps done, or the command running on a
+side), marked LATE past 1.5 times its usual time and a minute over it. A task past 3 times and 5 minutes over
+(untimed: 5 and 15 minutes) is hung: the log says so with what it was doing, the job fails with that as its
+reason, and its session is closed and opened afresh for its next task, so the check still ends. From the owner,
+after two checks on the lent PCs ran 10 and 20 minutes and said nothing past their first line, a job's line coming
+only as it ends: "we should have a way to tell progress and if jobs are hanging, otherwise we will waste a lot of
+time running it".
 
 ## What it takes
 
