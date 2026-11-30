@@ -833,10 +833,16 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // --- arms: navy sleeves strapped at the upper arm, fur at the elbow, leather bracers with a steel
   // plate, fingerless gloves (the hands item: without it the sleeves run on to the wrist, the hands bare)
   const wrists = { L: wristOf(j.handL, true), R: wristOf(j.handR, false) };
+  yield;
   for (const [s, sh, el, wrist] of [[1, j.shoulderL, j.elbowL, wrists.L], [-1, j.shoulderR, j.elbowR, wrists.R]] as const) {
     // the sleeve, thigh and shin run on past their joints under the bracer, the knee cop and the boot, and follow the lower limb there
     // (set into its armhole, and shaped as the arm in it: `armShape`)
-    { const at = sets.restOf(s); S.skinChain(deepen(sets.sleeve(s, { ...SLEEVE, bulge: 0, at: 0.24, cap: lod(10, 6), tube: lod(18, 9), shape: armShape }), at.x, at.y, at.z), cloth, sh, [...sets.chainOf(s), el]); }
+    // (made, then skinned, each a step of its own: in one with the wrists' joints, a hero's picture held a frame 15 to
+    // 20 ms, `lab guide`)
+    const madeSleeve = sets.sleeve(s, { ...SLEEVE, bulge: 0, at: 0.24, cap: lod(10, 6), tube: lod(18, 9), shape: armShape });
+    yield;
+    { const at = sets.restOf(s); S.skinChain(deepen(madeSleeve, at.x, at.y, at.z), cloth, sh, [...sets.chainOf(s), el]); }
+    yield;
     // (the straps lying on the arm as it's shaped there: round rings stood off it where it's hollow)
     for (const h of [0.13, 0.21]) S.add(strap(Array.from({ length: 16 }, (_, k) => { const phi = (k / 16) * Math.PI * 2, r = sleeveR(h, phi) + 0.001; return V(s * Math.cos(phi) * r, -h, Math.sin(phi) * r); }), 0.024, 0.006, true), leather, sh);
     H.add(furTufts(rng, 40, (i, o) => { const a = (i / 40) * Math.PI * 2; o.p.set(Math.sin(a) * 0.06, -0.035, Math.cos(a) * 0.06); o.d.set(Math.sin(a), 0.6, Math.cos(a)); }, 0.035, 0.009), furM, el);

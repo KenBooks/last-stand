@@ -494,11 +494,17 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   // each wrist's part-turned joints (`wrist.ts`; the middle of the bow hand's turns on its forearm is -135, of the draw
   // hand's 135: given as 225, the bow hand's cuff twisted the long way round its wrist and pinched in under the bracer)
   const wrists = [wristOf(j.handL, true), wristOf(j.handR, false)];
+  yield;
   for (const [sh, el, hand] of [[j.shoulderL, j.elbowL, j.handL], [j.shoulderR, j.elbowR, j.handR]]) {
     // (set into the armhole: from its edge over the deltoid onto the arm, the arm's wholly from a little way down it, and over
     // the elbow onto the forearm)
     const sa = sh === j.shoulderL ? 1 : -1;
-    S.skinChain(sets.sleeve(sa, { len: 0.38, r0: 0.06, r1: 0.056, bulge: 0.04, at: 0.24, cap: lod(10, 6), tube: lod(14, 8) }), coat, sh, [...chainOf(sa), el]);
+    // (made, then skinned, each a step of its own: in one with the wrists' joints, a hero's picture held a frame 15 to
+    // 20 ms, `lab guide`)
+    const madeSleeve = sets.sleeve(sa, { len: 0.38, r0: 0.06, r1: 0.056, bulge: 0.04, at: 0.24, cap: lod(10, 6), tube: lod(14, 8) });
+    yield;
+    S.skinChain(madeSleeve, coat, sh, [...chainOf(sa), el]);
+    yield;
     // (the sleeve on down the forearm into a bracer from the wrist, a brass band round the bracer's top)
     S.add(lathe([[0.052, -0.12], [0.055, -0.04], [0.056, 0]], 14), coat, el);
     // (tapering down the forearm as one does, to the wrist's flattened oval: round and as wide at the wrist as below the

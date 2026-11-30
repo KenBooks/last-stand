@@ -485,12 +485,17 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // --- arms: the shirt's charcoal sleeves pushed up to the elbow in a thick roll, a strap round each upper arm, the forearms
   // bare and inked with runes; leather bracers buckled over them (the hands item's), fingerless gloves
   const wrists = { L: wristOf(j.handL, true), R: wristOf(j.handR, false) };
+  yield;
   for (const [s, sh, el, wrist] of [[1, j.shoulderL, j.elbowL, wrists.L], [-1, j.shoulderR, j.elbowR, wrists.R]] as const) {
     // (set into the armhole: from its edge over the deltoid onto the arm, and over the elbow under the roll)
     // (its top run on close over the deltoid, `full`: as full as the ranger's coat sleeve, the shirt's stood out of the coat's
     // armhole in a ball; its top as wide as the armhole's, the deltoid under it: narrower, it hung out of the coat's
     // shoulder as a thin tube under a shelf)
-    S.skinChain(sets.sleeve(s, { len: 0.31, r0: 0.076, r1: 0.057, bulge: 0.09, at: 0.12, full: 1, fullIn: 0.9, cap: lod(10, 6), tube: lod(14, 8) }), sleeve, sh, [...sets.chainOf(s), el]);
+    // (made, then skinned, each a step of its own: in one with the wrists' joints, a hero's picture held a frame 15 to
+    // 20 ms, `lab guide`)
+    const madeSleeve = sets.sleeve(s, { len: 0.31, r0: 0.076, r1: 0.057, bulge: 0.09, at: 0.12, full: 1, fullIn: 0.9, cap: lod(10, 6), tube: lod(14, 8) });
+    yield;
+    S.skinChain(madeSleeve, sleeve, sh, [...sets.chainOf(s), el]);
     yield;
     // (the sleeve turned back on itself round the elbow: a band of the cloth a little proud of the sleeve, its folded
     // edges top and bottom, soft creases running round it; as two thick lumpy rings it read as a dark knot)

@@ -125,7 +125,9 @@ export function* tunicCutSteps(
   for (let j = 1; j <= NS; j++) sv.push(sv[j - 1] + onTunic(0, ys[j], 0, p).distanceTo(onTunic(0, ys[j - 1], 0, q)) / TILE);
   const at = (tab: number[], x: number) => { const i = Math.min(NS - 1, Math.max(0, Math.floor(x))); return tab[i] + (tab[i + 1] - tab[i]) * (x - i); };
   const uAt = (a: number) => at(su, (a + Math.PI) / H_TAU * NS), vAt = (y: number) => at(sv, (y - TUNIC_Y[0]) / (TUNIC_Y[1] - TUNIC_Y[0]) * NS);
-  const half = (s: number): Geometry => {
+  // (a half in three steps, its points, its normals and its faces: whole, a hero's picture held a frame 8 to 11 ms
+  // with it, `lab guide`)
+  const half = function* (s: number): Generator<void, Geometry, undefined> {
     // each column from the hole's edge straight out (in those terms) to where that line leaves the half
     const P: Vec3[][] = [], A: [number, number][][] = [];
     for (let i = 0; i < around; i++) {
@@ -139,8 +141,10 @@ export function* tunicCutSteps(
       }
       P.push(col); A.push(ac);
     }
+    yield;
     // the surface's own normal at each point, facing out
     const N = A.map((col) => col.map(([a, y]) => surfaceNormal(a, y)));
+    yield;
     const pos: number[] = [], nrm: number[] = [], uv: number[] = [];
     const put = (i: number, k: number) => { const c = P[i % around][k], n = N[i % around][k], [a, y] = A[i % around][k]; pos.push(c.x, c.y, c.z); nrm.push(n.x, n.y, n.z); uv.push(uAt(a), vAt(y)); };
     for (let i = 0; i < around; i++) for (let k = 0; k < rows; k++) {
@@ -156,9 +160,9 @@ export function* tunicCutSteps(
     return g;
   };
   yield;
-  const right = half(1);
+  const right = yield* half(1);
   yield;
-  return [right, half(-1)];
+  return [right, yield* half(-1)];
 }
 
 /**

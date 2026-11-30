@@ -83,10 +83,10 @@ function piece<T>(what: string, work: () => T): T {
   }
 }
 
-/** A build in pieces, each piece timed as `what`'s. */
+/** A build in pieces, each piece timed as `what`'s and numbered, so the slowest is found in its builder. */
 function* timedSteps<T>(what: string, steps: Generator<void, T, undefined>): Generator<void, T, undefined> {
-  for (;;) {
-    const next = piece(what, () => steps.next());
+  for (let step = 1; ; step++) {
+    const next = piece(`${what} (piece ${step})`, () => steps.next());
     if (next.done) return next.value;
     yield;
   }
@@ -395,8 +395,12 @@ function* modelOf(id: Who): Generator<void, Model, undefined> {
   }
   const cls = CLASSES[id.slice('hero:'.length)];
   const model = yield* modelSteps(cls.model);
+  // (his gear made and put on in steps of their own, after his body's last piece: in that piece, a hero's picture took
+  // 16 to 17 ms of one frame, `lab guide`)
+  yield;
   const equipped: Profile['equipped'] = {};
   for (const g of cls.starterGear) equipped[g.slot] = makeItem({ slot: g.slot, rarity: g.rarity, ilvl: g.ilvl, cls });
+  yield;
   model.setGear?.(gearOf(cls, equipped));
   return model;
 }
