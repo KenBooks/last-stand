@@ -17,6 +17,7 @@ import { groundHeight } from '../../../src/world/ground';
 import { holdHour } from '../../../src/game/clock';
 import * as renderer from '../../../src/core/renderer';
 import { drawFrame, topLight, type Canvas } from './light';
+import { outline } from '../../../src/ui/overlay/outline';
 
 /** One check's lines, its problems, and whether its canary was caught (null: no canary ran). */
 export interface LightsChecked { lines: string[]; problems: string[]; caught: boolean | null; moments: Pictured[] }
@@ -177,6 +178,9 @@ function readView(view: string, light: LightCase, lab: Lab): { line: string; bli
   // them, and they're as bright as a flame is)
   const flames = theFlames();
   for (const mesh of flames) mesh.visible = false;
+  // (and what's outlined, put back by the game's next frame: the engine draws the outline on its canvas, and by the
+  // campfire the seats' white line round its logs read as its light blinding, 2.4% of the ring round it)
+  outline(null);
   const canvas = drawFrame(lab);
   for (const mesh of flames) mesh.visible = true;
   const own = boxOn(canvas, light.at, light.span);
