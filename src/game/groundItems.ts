@@ -452,10 +452,12 @@ function bindPicking(): void {
     // here, a press on a name the camera's drag began on turned nothing)
     if (e.button !== 0) return;
     // (a press that begins on the pile's plate: its release there expands or filters it, never a pick)
-    pressedPlate = e.target === canvas && !!plateHit(e.clientX, e.clientY);
+    // (read where the player sees the pointer, `pointOf`: under mouse look the event's own place is stale)
+    const at = pointOf(e);
+    pressedPlate = e.target === canvas && !!plateHit(at.clientX, at.clientY);
     // (a tap on the pile's plate expands or filters it instead of taking anything)
     if (e.pointerType !== 'mouse' && e.target === canvas) {
-      const hit = plateHit(e.clientX, e.clientY);
+      const hit = plateHit(at.clientX, at.clientY);
       if (hit) {
         e.preventDefault();
         e.stopPropagation();
@@ -487,7 +489,8 @@ function bindPicking(): void {
     pressed = null;
     pressedPlate = false;
     // (a click on the pile's plate expands or filters it instead of taking anything)
-    const hit = wasPlate && e.target === canvas ? plateHit(e.clientX, e.clientY) : null;
+    const at = pointOf(e);
+    const hit = wasPlate && e.target === canvas ? plateHit(at.clientX, at.clientY) : null;
     if (hit) { hideTooltip(); applyPlateHit(hit); return; }
     if (!was) return;
     const d = over(e);
