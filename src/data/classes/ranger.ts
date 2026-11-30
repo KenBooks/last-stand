@@ -1,5 +1,6 @@
-// Ranger: physical bow shots, a hunter's tricks (a wall of stakes and bramble to shelter behind, a scarecrow to draw foes
-// off), a separate gear pool. Quarry Mark (`combat/skills/quarryMark.ts`) is kept, off his bar, for its future (#401, #564).
+// Ranger: physical bow shots, a hunter's tricks (an arrow that blooms into rooting vines, a scarecrow to draw foes off),
+// a separate gear pool. Quarry Mark (`combat/skills/quarryMark.ts`) and Hedgeward's wall (`hedgeward.ts`) are kept, off
+// his bar, for their future (#401, #564, #1056).
 import type { ClassDef } from '../../types';
 
 const ranger: ClassDef = {
@@ -58,6 +59,7 @@ const ranger: ClassDef = {
       damage: 170, missiles: 24, radius: 4.2, range: 18, minRange: 9.5,
       icon: { glyph: '⇊', color: '#6f9bff' },
     },
+    // (off the bar since #1056, Snarebloom's key the last listing it: still in his book, to bind by hand)
     {
       key: '3', impl: 'hedgeward', name: 'Hedgeward',
       desc: 'Hold to choose where, release to drive a low wall of sharpened stakes and bramble into the ground across your aim, close by and clear of foes and props, facing away from you. It is a breakable prop like any other: foes go round it, striking it only when no way round is left, big foes walk straight through it, and arrows, blows and spells break it. It stands until broken or the party goes on to the next wave.', tags: ['physical'],
@@ -71,6 +73,16 @@ const ranger: ClassDef = {
       // "should break easily when struck by enemies")
       wall: { width: 3.6, height: 1, life: 8 },
       icon: { glyph: 'ᚦ', color: '#3fd17a' },
+    },
+    {
+      key: '3', impl: 'snarebloom', name: 'Snarebloom Arrow',
+      desc: 'Hold to draw an arrow with a seed for a head, release to loose it. Where it ends, on a foe or on the ground, it bursts into vines that root every foe within 3.5 m: rooted, a foe cannot walk but still strikes what it can reach, and takes 25% more damage from every hit. Drawn to full, they hold 2.5 seconds, drawn short 1.5; elites and big foes half as long, bosses half a second. In co-op they catch partners too, for the share of friendly fire.', tags: ['physical'],
+      // (#1056, chosen with the owner over Hedgeward's wall, which players found boring: an aimed root that sets up
+      // Lancewood Shot down a still line and Hailfletch on a held clump; bosses held briefly, the owner's choice)
+      cost: 30, cooldown: 10, castTime: 0.7, draw: 0.9, minDraw: 0.4,
+      damage: 220, missiles: 1, spread: 0, speed: 50, range: 22, knock: 0.4, radius: 3.5,
+      snare: { least: 1.5, most: 2.5, heavy: 0.5, boss: 0.5 },
+      icon: { glyph: '❦', color: '#9fe05a' },
     },
     {
       key: '4', impl: 'strawman', name: 'Strawman',

@@ -166,6 +166,9 @@ export class Enemy {
   dazed = 0;
   /** seconds left alight, flames rising off it (combat/burn.ts: the burn's damage is its lighter's game's) */
   burning = 0;
+  /** seconds left rooted by vines (`root`: the ranger's Snarebloom Arrow): it can't walk or be shoved, but it turns and
+   *  strikes what's in its reach, and takes `ROOTED.taken` more from every hit (combat/damage.ts) */
+  rooted = 0;
   hitT = 0;
   flashAt = -1;
   deadT = -1;
@@ -362,6 +365,16 @@ export class Enemy {
     this.dazed = Math.max(this.dazed, s * (1 - (this.def.freezeResist || 0)));
     if (!this.net) this.cancelAction();
     for (const drop of this.onDazed.splice(0)) drop();
+  }
+
+  /** Rooted by vines for `s` seconds (a player's skill roots through `rootEnemy`, combat/damage): it stands where
+   *  it is, still fighting what it can reach. Returns whether it took. */
+  root(s: number): boolean {
+    if (!this.alive || this.spawning > 0 || this.buried || s <= 0) return false;
+    this.rooted = Math.max(this.rooted, s);
+    this.vel.set(0, 0, 0);
+    this.knock.set(0, 0, 0);
+    return true;
   }
 
   /**
@@ -574,6 +587,8 @@ export class Enemy {
     const frozen = this.frozen > 0, dazed = this.dazed > 0;
     if (frozen) this.frozen = Math.max(0, this.frozen - dt);
     if (dazed) this.dazed = Math.max(0, this.dazed - dt);
+    const rooted = this.rooted > 0;
+    if (rooted) this.rooted = Math.max(0, this.rooted - dt);
     this.ducked = Math.max(0, this.ducked - dt);
     this.forming = Math.max(0, this.forming - dt);
     this.weak = Math.max(0, this.weak - dt);
@@ -596,6 +611,8 @@ export class Enemy {
     this.vel.x = damp(this.vel.x, this.desired.x * slow, accel, dt);
     this.vel.z = damp(this.vel.z, this.desired.z * slow, accel, dt);
     if (frozen) this.vel.set(0, 0, 0);
+    // (vines hold its feet: nothing it does and no blow moves it)
+    if (rooted) { this.vel.set(0, 0, 0); this.knock.set(0, 0, 0); }
     this.pos.x += (this.vel.x + this.knock.x) * dt;
     this.pos.z += (this.vel.z + this.knock.z) * dt;
     this.knock.multiplyScalar(Math.exp(-dt * 6));

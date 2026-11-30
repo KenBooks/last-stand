@@ -62,6 +62,7 @@ import { wallTouchInput } from './coopWallTouch';
 import { HITCH_FRAMES, inHitch } from './coopHitches';
 export { coopWallTouchKey, coopWallTouchSeen, coopWallTouchStand, coopWallTouchWalk } from './coopWallTouch';
 export { coopHeroFireAttack, coopHeroFireStyles, coopHeroFireWhole } from './coopHeroFireAttacks';
+export { coopHeroFireRooted, coopHeroFireSnare } from './coopHeroFireVines';
 export {
   coopHeroFireDeal, coopHeroFireFramed, coopHeroFireHead, coopHeroFireHold, coopHeroFireShare, coopHeroFireTaken,
 } from './coopHeroFire';
