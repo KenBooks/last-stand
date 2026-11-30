@@ -64,7 +64,7 @@ import { lampHandOverByFaces } from './villageLampHandOver';
 import { heroesStandInPieces } from './villageHeroesStand';
 import { curbsFaceUp, roadsBendWide } from './villageRoads';
 import { chestDrawsFew, hoardShowsStash } from './villageHoard';
-import { campfireUsedFromAbove, campfireUsedUpClose } from './villageCampfireUse';
+import { campfireNeverSatFromAfar, campfireUsedFromAbove, campfireUsedUpClose } from './villageCampfireUse';
 import { escClosesHelp } from './villageHelpEsc';
 import { propHoleWhereHidden } from './villageSeeThrough';
 import { housesBesideFence, housesPastFence } from './villageFence';
@@ -212,6 +212,7 @@ export async function village(lab: Lab, options: VillageOptions): Promise<Report
     chestDrawsFew: async () => chestDrawsFew(options.canary),
     campfireUsedUpClose: () => campfireUsedUpClose(lab, options.canary),
     campfireUsedFromAbove: () => campfireUsedFromAbove(lab, options.canary),
+    campfireNeverSatFromAfar: () => campfireNeverSatFromAfar(lab, options.canary),
     campfireUsedSat: async () => (await import('./villageSatUse')).campfireUsedSat(lab, options.canary),
     sitFromEyes: async () => (await import('./villageSitEyes')).sitFromEyes(lab, options.canary),
     escClosesHelp: () => escClosesHelp(lab, options.canary),

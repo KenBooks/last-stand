@@ -50,6 +50,8 @@ export const VILLAGE_COSTS: Readonly<Record<string, number>> = {
   hoardShowsStash: 2,
   chestDrawsFew: 1,
   campfireUsedUpClose: 1,
+  campfireUsedFromAbove: 1,
+  campfireNeverSatFromAfar: 1,
   campfireUsedSat: 1,
   sitFromEyes: 1,
   escClosesHelp: 1,

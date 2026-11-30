@@ -216,13 +216,10 @@ export const CASES: SeatCase[] = [
     name: 'brazier', place: 'crypt', pick: (seats) => seats.find((s) => s.ground), hangs: false, views: FIRE_VIEWS,
     asks: [{ what: 'step', held: false }],
   },
-  // (the village's, in the lobby: last, as each battleground's case starts a run afresh)
+  // (the village's, in the lobby: last, as each battleground's case starts a run afresh;
+  // its floor by the campfire is never sat on: left to Play together, #902)
   {
     name: 'bench', place: 'village', pick: (seats) => seats.find((s) => !s.ground), hangs: false, views: SEAT_VIEWS,
-    asks: [{ what: 'step', held: false }],
-  },
-  {
-    name: 'campfire', place: 'village', pick: (seats) => seats.find((s) => s.ground), hangs: false, views: FIRE_VIEWS,
     asks: [{ what: 'step', held: false }],
   },
   // (the houses' furniture: "dont forget to add sitting in houses, where possible, some houses have armchair etc")
@@ -557,7 +554,7 @@ async function sitKey(lab: Lab, c: SeatCase, seat: Seat, out: Out): Promise<void
   await lab.step(KEY_TAKES);
   const rising = sitLeft(player.sitting.pose) < left;
   if (!rising) out.problems.push(`sit: by the ${name}, E pressed sat didn't get him up`);
-  // (the campfire's object in reach leaves E to the sit: `Sitting.takesKey`)
+  // (no used object in reach leaves E to the sit now: the campfire's floor is left to Play together, #902)
   if (coopOpen()) out.problems.push(`sit: by the ${name}, E to sit or get up opened Play together too`);
   out.text.push(`    E: sat in ${(sat / RATE).toFixed(1)} s, ${rising ? 'and up again by it' : 'never up again by it'}`);
 }
