@@ -289,7 +289,9 @@ async function boot() {
   // shown first as the hero walked into the yard, a first visit's held Chrome's GPU process 0.25 to 0.4 s; the lobby
   // hides it as it's entered)
   showHud(true, true, true);
-  await painted();
+  // (held till it's drawn, the slots' busy look and the status row with it: after a frame the run's first cast still
+  // rastered both, 125 to 146 ms of the GPU process held, `npm run stalls -- --scenario status`)
+  await drawn();
   slotsAhead(false);
   // (and its bars' numbers, empty till the lobby's first frame: their blurred shadows' glyphs were first rastered as
   // the hero walked into the yard, 1.2 s of a first visit's GPU process in some walks)

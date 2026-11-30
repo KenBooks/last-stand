@@ -113,7 +113,7 @@ function clipAround(point: PagePoint): Clip {
 
 /** The middle of the window, where the crosshair is and the drawn cursor starts. */
 /** The points of a move from `from` to `to` in hops of `HOP` at the most, `to` the last. */
-function hopsTo(from: PagePoint, to: PagePoint): PagePoint[] {
+export function hopsTo(from: PagePoint, to: PagePoint): PagePoint[] {
   const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / HOP));
   const hops: PagePoint[] = [];
   for (let hop = 1; hop <= count; hop++) {
@@ -177,7 +177,7 @@ async function fillLog(lab: Lab, log: BattleLog): Promise<void> {
 }
 
 /** The pointer locked for mouse look, as the player's click takes it (none if a key or click before took it). */
-async function takeLock(lab: Lab): Promise<void> {
+export async function takeLock(lab: Lab): Promise<void> {
   lab.pointerLock(true);
   const canvas = G.renderer.domElement;
   if (document.pointerLockElement !== canvas) await lab.click(centre());

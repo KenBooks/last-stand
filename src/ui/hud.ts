@@ -22,8 +22,7 @@ import { buildsFrenzy, frenzyCap } from '../combat/frenzy';
 import type { Player } from '../entities/player';
 import type { Enemy } from '../entities/enemy';
 import type { Item, SkillDef, SkillKey } from '../types';
-import { aleBoost } from '../game/aleBoost';
-import { ALE_BOOST } from '../data/tavern';
+import { statusRowAhead, updateStatusRow } from './statusRow';
 
 /** querySelector that asserts the element exists (HUD markup is static). */
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -99,12 +98,13 @@ function tickMinimap(dt: number): void {
  * The run's HUD laid out under the loading screen, its banner with it (hidden again as the lobby is entered, the
  * banner by its own fade): their first raster builds Skia's programs on the GPU process's main thread, and on a
  * first visit the run's first frames after the fight's loading bar held up 285 ms for its 26 (`npm run stalls --
- * --scenario boot`, the frames held up from Start).
+ * --scenario boot`, the frames held up from Start). The status row's icons with it (`statusRowAhead`).
  */
 export function layOutHudAhead(): void {
   showHud(true);
   banner('The Last Stand', 'Wave 1');
   slotsAhead(true);
+  statusRowAhead();
 }
 
 /**
@@ -299,8 +299,6 @@ export function renderSpoils(gained?: Item): void {
   refreshDecision?.();
 }
 
-let lastBuffs = '';
-
 /** The Frenzy pips' colours, a pip a stack: from a hot orange through red to a deep blood red at the last. */
 function pipColour(i: number): string {
   const k = i / (FRENZY.unchained - 1);
@@ -399,14 +397,8 @@ export function updateHud(): void {
     slot.el.classList.toggle('busy', p.heldUp(sk));
   }
 
-  // buffs
-  const buffs = h('#buffs');
-  const wardHtml = p.ward ? `<div class="buff" style="color:#c9b8ff">◈<span class="bt">${Math.ceil(p.ward.t)}</span></div>` : '';
-  // (the tavern's ale: its share of life and the waves it still lasts, written out, so a finger needs no hover)
-  const aleHtml = aleBoost.waves > 0
-    ? `<div class="buff ale" style="color:#f0c060">🍺<span class="bt">+${Math.round(ALE_BOOST.life * 100)}% · ${aleBoost.waves}</span></div>` : '';
-  const buffHtml = wardHtml + aleHtml;
-  if (lastBuffs !== buffHtml) { buffs.innerHTML = buffHtml; lastBuffs = buffHtml; }
+  // the status row over the health bar: his effects in a fight alone (ui/statusRow.ts)
+  updateStatusRow(p, !!r);
 
   if (!r) return;
   // objectives

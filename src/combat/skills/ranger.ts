@@ -376,7 +376,7 @@ export function reloadSound(player: Player, after: number): void {
 const SHORT_DRAW = 'less drawn short';
 
 export const bowShot: InstantSkill = {
-  anim: 'bow', warm: warmArrows,
+  anim: 'bow', warm: warmArrows, cutsVines: true,
   pitch: (player, def, k, target) => launchPitch(shotFrom(player), target, arrowSpeed(def as BowDef, k)),
   hits(rawDef) {
     const def = rawDef as BowDef;
@@ -425,7 +425,7 @@ export const bowShot: InstantSkill = {
  * as every drawn shot's does. Props and walls still stop it.
  */
 export const piercingShot: InstantSkill = {
-  anim: 'bow', warm: warmArrows, pitch: bowShot.pitch,
+  anim: 'bow', warm: warmArrows, pitch: bowShot.pitch, cutsVines: true,
   hits(rawDef) {
     const def = rawDef as BowDef & Needs<'falloff'>;
     const bonus = def.fullBonus ?? 0;

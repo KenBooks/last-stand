@@ -21,6 +21,7 @@ npm run stalls -- --scenario lobby               # standing, then walking round 
 npm run stalls -- --scenario latency --url "this?vsync=1,this?vsync=0" --window 2560x1440 --scale 2  # input lag
 npm run stalls -- --scenario latency --cpu-slowdown 4 --url "this?vsync=0&frameWaits&ahead=1,this?vsync=0&frameWaits&ahead=99"  # its frames' waits
 npm run stalls -- --scenario walks --listed 100  # a first visit's village walked place to place by its map
+npm run stalls -- --scenario status --listed 40 --variants base,noStatusRow  # the HUD's first status effect
 npm run stalls -- --scenario storm --listed 120  # the mage's Maelstrom cast into the foes, every stall of 120 ms+
 npm run stalls -- --scenario hover --hero warrior --stash 40 --view first --scale 1.25 --perf  # a report's lobby
 npm run stalls -- --scenario hover --stash 40 --variants base,stillGlow  # hovering with the stash's glow held still

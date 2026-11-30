@@ -80,10 +80,29 @@
 .slot.busy .icon { filter: grayscale(.85) brightness(.4); }
 .slot.sep { margin-left: 10px; }
 
-#buffs { position: absolute; left: calc(50% - 470px); bottom: 76px; display: flex; gap: 4px; }
+#buffs { position: absolute; left: calc(50% - 470px); bottom: 94px; display: flex; gap: 4px; }
 .buff { width: 30px; height: 30px; border: 1px solid var(--frame); display: flex; align-items: center; justify-content: center; font-size: 18px; background: #111;
   position: relative; box-shadow: 0 0 8px rgba(0,0,0,.8); }
 .buff .bt { position: absolute; bottom: -14px; font-size: 11px; color: #fff; text-shadow: 0 0 3px #000; white-space: nowrap; }
+/* the status row (ui/statusRow.ts): an icon an effect on the hero in a fight, its count at its corner and its time
+   left under it; what hinders him framed in red and first. At most six a line, further lines above (it never reaches
+   the hotbar's side). Each takes the pointer for its tooltip, a tap on touch. Nothing loops: an effect that comes
+   fades in once, by its opacity and transform alone, and with reduced motion simply shows */
+#buffs { flex-wrap: wrap-reverse; gap: 16px 6px; max-width: 6 * 40px; }
+.buff.status { width: 34px; height: 34px; pointer-events: auto; border-radius: 4px;
+  border-color: color-mix(in srgb, var(--c) 55%, #000);
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 22%, #151315), #080708 80%);
+  animation: status-in .25s ease-out; }
+.buff.status.bane { box-shadow: 0 0 0 1px #5a0c0c, inset 0 0 6px rgba(255, 40, 30, .55), 0 0 8px rgba(0,0,0,.8); }
+.buff.status svg { width: 24px; height: 24px; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round;
+  stroke-linejoin: round; filter: drop-shadow(0 0 2px #000); }
+/* (the count inside the icon's corner, as a hotbar slot's key: a pill over the corner lay on the next icon and up
+   against the energy bar on a phone) */
+.buff.status .bc { position: absolute; right: 2px; bottom: 1px; font-size: 11px; line-height: 1; font-weight: 700;
+  color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 3px #000; }
+.buff.status .bc:empty { display: none; }
+@keyframes status-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .buff.status { animation: none; } }
 
 #target { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 260px; }
 .t-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: #f5d27a; text-shadow: 0 2px 4px #000, 0 0 10px #000; }
@@ -292,4 +311,4 @@ body:is(.lo-drag-book, .lo-drag-slot) #hud.bag #hotbar .slot { box-shadow: inset
 #decision  { scale: var(--hud, 1); transform-origin: left top; }
 #banner    { scale: var(--hud, 1); transform-origin: left top; }
 #minimap-wrap { scale: var(--hud, 1); transform-origin: right top; }
-#buffs     { scale: var(--hud, 1); transform-origin: left bottom; left: calc(50% - 470px * var(--hud, 1)); bottom: hud(76px); }
+#buffs     { scale: var(--hud, 1); transform-origin: left bottom; left: calc(50% - 470px * var(--hud, 1)); bottom: hud(94px); }

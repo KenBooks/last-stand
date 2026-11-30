@@ -1,5 +1,14 @@
 # `tools/stalls`
 
+- `--scenario status` starts the warrior's run, lets it settle 3 s and casts his war cry (4): the HUD's first status
+  effect, an icon in the row over the health bar (from play: "there is a lag when first status effect is applied, like
+  0.5sec but noticeable"). Read its `first status effect` phase's worst frames with `--listed 40`. Chrome rasters
+  the page through Skia on Dawn, so a first raster shows as `DawnPlatformImpl::RunWorkerTask` on the GPU process
+  holding its main thread, and `Skia programs linked` reads 0. Before the row was laid out under the loading screen
+  (`statusRowAhead` in `src/ui/statusRow.ts`), the phase held 257 and 97 ms in one run and 292 and 139 ms in
+  another. The variant `noStatusRow` (the row taken out) is its canary: that run held 146 ms alone. With the fix the
+  phase held 111 ms, against the commit before's 271 and 132. That 111 to 146 ms frame is the war cry's own and comes
+  with the row hidden too; not looked into.
 - `--scenario resolution` changes 75/50/25/100% twelve times through the real Performance menu, resumes with Escape after each, and traces GPU storage/release churn plus key event dispatch delay. It is a measure of this workflow, not a synthetic renderer setter. An initial pause-menu Skia compile stall is reported separately from resolution picks; do not call it the reported keyboard-only freeze while the scene animates. Local runs at two render sizes did not reproduce that 5–10 s symptom; use a manual recording from the affected device for its event/frame correlation.
 
 The stalls harness (`README.md`): the game played in the installed Chrome on this machine's GPU, traced, for the stalls the lab's Chromium never shows (Chrome on Windows holding its GPU process up while it builds a Skia program the page needs).

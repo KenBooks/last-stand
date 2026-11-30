@@ -323,6 +323,12 @@ export class Player {
   /** game time until which a vine holds his feet to the ground (`root`): he can't walk, but a dash tears him free */
   rootedUntil = -1;
   get rooted(): boolean { return this.rootedUntil > G.time || this.stunned || this.seized; }
+  /** until when each vine that caught him holds (game time; `root`), all let go together (`letGo`, a dash) */
+  private vineHolds: number[] = [];
+  /** how many vines hold his feet now (the HUD's status row, ui/statusRow.ts) */
+  get vines(): number {
+    return this.rootedUntil > G.time ? this.vineHolds.reduce((n, until) => n + (until > G.time ? 1 : 0), 0) : 0;
+  }
   /** held up off the ground by something that seized him (`seize`: a boss's grip): he neither walks nor acts
    *  while it lasts, what holds him placing him, and how far over the ground his body is lifted (m). (Not a duel's
    *  `held`, a rival's freeze or daze) */
@@ -1709,6 +1715,8 @@ export class Player {
   root(seconds: number): boolean {
     if (!this.active || !this.local || this.dash) return false;
     this.rootedUntil = Math.max(this.rootedUntil, G.time + seconds);
+    this.vineHolds = this.vineHolds.filter((until) => until > G.time);
+    this.vineHolds.push(G.time + seconds);
     this.vel.set(0, 0, 0);
     return true;
   }
@@ -1769,7 +1777,10 @@ export class Player {
   }
 
   /** Let go by a vine (an arrow cut it, `throws.ts`). */
-  letGo(): void { this.rootedUntil = -1; }
+  letGo(): void {
+    this.rootedUntil = -1;
+    this.vineHolds.length = 0;
+  }
 
   /** Apply already-mitigated damage (see combat/damage hurtPlayer). Returns how it turned out (null: it didn't land,
    *  the hero down or guarded). */

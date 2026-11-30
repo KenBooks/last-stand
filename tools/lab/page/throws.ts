@@ -16,6 +16,7 @@ import type { EnemyId } from '../../../src/data/enemies';
 import type { ThrowDef } from '../../../src/types';
 import { G } from '../../../src/state';
 import { ENEMIES } from '../../../src/data/enemies';
+import { Player } from '../../../src/entities/player';
 import { cameraYaw } from '../../../src/core/renderer';
 import * as thrownModule from '../../../src/entities/throws';
 import { THROWN, type Thrown } from '../../../src/entities/throws';
@@ -357,17 +358,18 @@ function shotProblems(name: string, { heldFrom, loosedAt, heldTo, witheredAt }: 
 }
 
 /** The faults the canary plants, each undone by the function it returns. */
-function plantFaults(lab: Lab): () => void {
+function plantFaults(): () => void {
   const lava = ENEMIES.brute.throws!, vine = ENEMIES.barkhulk.throws!;
   const splash = lava.splash, creep = vine.creep;
   lava.splash = [CANARY.splash, splash?.[1] ?? 0.75];
   vine.creep = [creep?.[0] ?? 13, CANARY.reach, creep?.[2] ?? 1.5];
-  const hero = lab.player;
-  const startDash = hero.startDash.bind(hero);
-  hero.startDash = (...args) => {
-    const held = hero.rootedUntil;
-    startDash(...args);
-    hero.rootedUntil = held;
+  // (on every hero, not the one the command began with: each case's set-up builds him afresh, and planted on the
+  // first one the dash that ran was never the planted one's, the fault unseen on main too)
+  const startDash = Player.prototype.startDash;
+  Player.prototype.startDash = function (this: Player, ...args: Parameters<Player['startDash']>): void {
+    const held = this.rootedUntil;
+    startDash.apply(this, args);
+    this.rootedUntil = held;
   };
   // (an arrow cuts no vine: where this tree has none to cut, nothing to plant)
   const cut = 'VINE_CUT' in thrownModule ? thrownModule.VINE_CUT : null;
@@ -377,14 +379,14 @@ function plantFaults(lab: Lab): () => void {
     if (cut && reach !== undefined) cut.reach = reach;
     lava.splash = splash;
     vine.creep = creep;
-    hero.startDash = startDash;
+    Player.prototype.startDash = startDash;
   };
 }
 
 /** `lab throws`: every case, its lines and problems; with `--canary`, the planted faults, each a problem unless
  *  caught. */
 export async function throws(lab: Lab, options: ThrowsOptions): Promise<Report> {
-  const undo = options.canary ? plantFaults(lab) : () => undefined;
+  const undo = options.canary ? plantFaults() : () => undefined;
   const vine = ENEMIES.barkhulk.throws!;
   const outcomes: Outcome[] = [];
   lab.beforeFrame.push(pinThrower);
