@@ -22,7 +22,7 @@ import * as portraits from '../../../src/ui/guide/portraits';
 import { toLobby } from './hallMoves';
 import * as behind from '../../../src/game/behind';
 import { perfClock } from '../../../src/ui/perfHud';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 
 /** Options of `lab guide`. */
 export interface GuideOptions {
@@ -124,6 +124,7 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
   const clock = perfClock.now;
   perfClock.now = realNow;
   const programs = PIPELINES.made;
+  const askedBefore = PIPELINES_ASKED.length;
 
   try {
     // (the opening: G's frame, and the frames after it, which make what it asked for)
@@ -218,6 +219,8 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
     await realWait(50);
     observer.disconnect();
     const linked = PIPELINES.made - programs;
+    // (what they were, as the engine was asked for them)
+    const linkedWhat = PIPELINES_ASKED.slice(askedBefore).map((asked) => asked.what).join(', ');
 
     // (a long task begun before G was the lobby's own, not the guide's: told apart, not judged)
     const walkFrom = frames[0]?.from ?? 0;
@@ -243,7 +246,7 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
       `places seen waiting for their picture: ${waitingSeen}, ${bare.size ? `without a spinner: ${[...bare].join(', ')}` : 'each with its spinner'}`,
       `the opening's longest frame ${opening.toFixed(1)} ms; the walk's longest moment ${longest.ms.toFixed(1)} ms (${longest.what}), at most ${MOST_MS}`,
       `the longest: ${all.slice(0, LISTED).map((m) => `${m.what} ${m.ms.toFixed(1)} ms`).join('; ')}`,
-      `long tasks of the page's: ${tasks.length}${before.length ? ` (and ${before.length} begun before G, the lobby's own: ${before.map((t) => `${t.ms.toFixed(0)} ms`).join(', ')})` : ''}; programs the game's renderer linked: ${linked}`,
+      `long tasks of the page's: ${tasks.length}${before.length ? ` (and ${before.length} begun before G, the lobby's own: ${before.map((t) => `${t.ms.toFixed(0)} ms`).join(', ')})` : ''}; programs the game's renderer linked: ${linked}${linkedWhat ? ` (${linkedWhat})` : ''}`,
       `the browser's compiles of the pictures, waited for: ${compiles.length ? `${compiles.length}, ${Math.min(...compiles).toFixed(0)} to ${Math.max(...compiles).toFixed(0)} ms, ${compiles.reduce((a, b) => a + b, 0).toFixed(0)} ms in all (the longest: ${slowCompiles})` : 'none'}`,
       `the pictures' renderer made in ${portraits.portraitPieces.find((p) => p.what === 'the renderer made')?.ms.toFixed(1) ?? '(not this walk)'} ms; their slowest pieces: ${slowestPieces.map((p) => `${p.what} ${p.ms.toFixed(1)} ms`).join('; ') || 'none'}`,
       ...lateShown.map((s) => `  ${s.who}, late: ${piecesOf(s.who, s.from)}`),
