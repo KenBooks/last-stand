@@ -17,7 +17,7 @@ import { qualityLevel, useQuality } from '../../../src/core/quality';
 import { setGrassSpread } from '../../../src/world/meadow';
 import { drawFrame } from './light';
 import { viewBy } from './villageHallCull';
-import { grassShaded } from './grassCount';
+import { countRead, grassShaded } from './grassCount';
 import type { LightsChecked } from './villageLights';
 import { PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 import { plainMade } from './villageBloomLow';
@@ -49,13 +49,14 @@ const percent = (share: number): string => `${(share * 100).toFixed(0)}%`;
  *  set was made (the plain levels' lit shaders are a set of their own, made aside as the level switches: counted from
  *  the switch, they were 66, none of them the grass's). */
 async function drawnAt(lab: Lab, level: Level, canary: boolean): Promise<{ vertices: number; made: string[] }> {
+  const since = countRead();
   useQuality(level);
   if (canary && level !== 'high') setGrassSpread(1);
   await plainMade(lab);
   const before = PIPELINES_ASKED.length;
   await lab.step(SETTLE);
   drawFrame(lab);
-  const { vertices } = await grassShaded(lab);
+  const { vertices } = await grassShaded(lab, since);
   return { vertices, made: PIPELINES_ASKED.slice(before).map((asked) => `${level}: ${asked.kind} ${asked.what}`) };
 }
 
