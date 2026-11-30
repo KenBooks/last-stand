@@ -51,6 +51,7 @@ import { drawSaves } from './savesSheet';
 import { drawHeroes } from './heroesSheet';
 import { drawDrink } from './screens/drink/drinkSheet';
 import { drawTrade } from './screens/trade/tradeSheet';
+import { drawInspect } from './screens/inspect/inspectSheet';
 import { drawMerchant } from './screens/merchant/merchantSheet';
 import { drawVillageMap } from './villageMapSheet';
 import { drawGuide } from './guide/guideSheet';
@@ -97,6 +98,7 @@ export function initHud(): void {
   drawCoop();
   drawDrink();
   drawTrade();
+  drawInspect();
   drawMerchant();
   drawVillageMap();
   drawGuide();
