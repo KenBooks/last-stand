@@ -105,6 +105,9 @@ function render(navToo = true): void {
   // (scrolled to its top while the page it leaves is laid out: set after the new page went in, it made the browser
   // restyle and lay out all of it in the click, a hero's 30 to 50 ms, `lab guidewalk`)
   page.scrollTop = 0;
+  // (put in whole: changed in place, only what differs, its changes were all followed in the first frame where a new
+  // page is made in steps, and the lent laptop's walk had 12 to 15 of 36 pages over a 144th of a second against 4,
+  // `lab guidewalk`; guide/AGENTS.md)
   page.innerHTML = e ? e.page() : '';
   // (where the kit draws it too: its panel kept the last page's scroll)
   scrollToTop(page);

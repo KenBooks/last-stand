@@ -67,6 +67,11 @@ export class Label {
     this.painted = 0;
   }
 
+  /** Whether it has art to show and the atlas gave it no slot (a full one: it's drawn as nothing till one is). */
+  get refused(): boolean {
+    return !!this.art && !this.slot;
+  }
+
   get size(): { w: number; h: number } {
     return { w: this.art?.w ?? 0, h: this.art?.h ?? 0 };
   }

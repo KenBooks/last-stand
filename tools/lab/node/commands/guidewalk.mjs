@@ -1,5 +1,5 @@
 // `npm run lab -- guidewalk`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
-import { asText, problemsIn } from '../commandKit.mjs';
+import { asText, problemsIn, tunesFrom } from '../commandKit.mjs';
 import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab guidewalk`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -28,7 +28,9 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('guideWalk', { canary: options.canary });
+    // (its tunes set on the page before the walk: accepted and never passed, `--tune guideMorph.on=0` changed nothing)
+    const tune = options.tune === undefined ? undefined : tunesFrom(options.tune);
+    return side.command('guideWalk', { canary: options.canary, tune });
   },
   textOf: asText,
   problemsOf: problemsIn,

@@ -20,7 +20,7 @@ import { differs, sameStyle } from './panelCompare';
 import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
 export { LAYERS, everyLayer, layer } from './panelLayers';
-import { beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, mayPaint } from './kitCounts';
+import { beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, mayPaint, paintMissed } from './kitCounts';
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
@@ -429,7 +429,7 @@ export class Panel {
           this.lookedAtMove = label.moves;
           uiContent(this.id, contentOf(text, k));
           relook = true;
-        }
+        } else if (label.refused) paintMissed();
       } else if (label.slot && this.lookedAtMove !== label.moves) {
         // (its picture moved by a repack, unpainted: its look's corners in the atlas are written again)
         this.lookedAtMove = label.moves;

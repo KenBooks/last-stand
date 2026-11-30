@@ -2,6 +2,9 @@
 // brought up to date for and what runs before each, and the texts painted a frame (`PAINTS_A_FRAME`). Read by what
 // keeps a list of panels (`press.ts`), a tree that settles once it sends nothing (`sheet.ts`), and the lab.
 
+import { perfClock } from '../../core/perfClock';
+import { tunable } from '../../core/tuning';
+
 const everyFrame = new Set<() => void>();
 /** the frames the panels were brought up to date for */
 let frames = 0;
@@ -56,7 +59,15 @@ export function beginFrame(): void {
  *  guide's page opened painted some 400, 30 to 50 ms of its first frame with their sends (`lab guide`, #973), where
  *  main's page took 35 ms whole */
 const PAINTS_A_FRAME = 90;
+/** past these ms of a frame's painting no more texts are painted, once `least` are: 90 were 7 to 18 ms of a
+ *  guide page's first frame (`lab guidewalk`). On the page's clock, which a harness stands still within a frame, so
+ *  there the count alone holds them. Held to some texts alone (inside a panel made in steps, a scrolling one, a
+ *  sheet with a page made in steps), to more of them (`least` 30) or to the kit's whole frame (3 to 5 ms), the
+ *  guide's walk lost what it gained: kit/AGENTS.md */
+const PAINTS = tunable('kitPaints', { ms: 1.5, least: 8 });
 let paintsLeft = PAINTS_A_FRAME;
+/** when this frame's painting began, by `perfClock` */
+let paintsBegan = 0;
 /** whether some text waited for a later frame to be painted */
 let paintsWaiting = false;
 
@@ -64,16 +75,26 @@ let paintsWaiting = false;
 export function beginPaints(): void {
   paintsLeft = PAINTS_A_FRAME;
   paintsWaiting = false;
+  paintsBegan = perfClock.now();
 }
 
 /** Whether a text may be painted this frame (counted), else it waits for the next. */
 export function mayPaint(): boolean {
-  if (!paintsLeft) {
+  // (`least` painted a frame whatever the time, so a page still fills on a slow device)
+  const late = PAINTS_A_FRAME - paintsLeft >= PAINTS.least && perfClock.now() - paintsBegan > PAINTS.ms;
+  if (!paintsLeft || late) {
     paintsWaiting = true;
     return false;
   }
   paintsLeft--;
   return true;
+}
+
+/** A text painted found no slot of a full atlas (painted after the next frame's repack): it counts as waiting. A guide
+ *  page changed in place repainted its words into a full atlas, and the lab read it made a frame before they were
+ *  drawn (`lab guidewalk`'s blank texts). */
+export function paintMissed(): void {
+  paintsWaiting = true;
 }
 
 /** Whether some text shown is still to be painted (the lab's, before it pictures the screen). */
