@@ -36,7 +36,12 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md); each direct
   some 300 ms of GPU work as the lobby is first drawn (`Queue::Submit`, `SignalFence`), and a page task during
   "Setting the square" (the chest's rehearsal) with the GPU's process idle. A first visit's are Chrome's raster of the
   page on a cold profile (`DoEndRasterCHROMIUM`, `RendererRasterWorker`, Skia's modules); `cpuCanvas` (every 2D canvas
-  on the CPU) took away its `RendererMainThread` ones and left the rest. On a loaded PC (2026-11-30) a return held 264 of 382 frames over, the longest
+  on the CPU) took away its `RendererMainThread` ones and left the rest. Made the game's rule (every 2D canvas
+  asking `willReadFrequently`, set as `main.ts` loaded, tried 2026-11-30 beside the commit before), it cost more
+  than it saved: the five 125 to 300 ms frames went, but a first visit was revealed 2 s later (the page's thread
+  1.7 s more on a CPU, rastering the maps' canvases and copying them up) with two new still frames of 361 and
+  528 ms, and a return 1.7 s later with 8 still frames for 5. Those canvases are the GPU's to raster; a raster
+  that holds the screen is a canvas to make smaller or to draw in a worker, named first. On a loaded PC (2026-11-30) a return held 264 of 382 frames over, the longest
   846 ms; the bar stood still 292 ms at most (from ~2.2 s) and never went back. What's left is the boot's ~30 tasks of
   50 to 360 ms (the village's steps, the houses' rooms, the hero builds, `initAudio`, the logo's snapshot).
 - **A/B a change against production in rounds, both in one run** (`--url this,https://...` with `--rounds`): each URL's page is set up once and they take turns, so the GPU's other users slow both alike. Measured one after the other, minutes apart, this tree's frames to beat read 121 a second and production's 135, and the A/B said nothing; in turns, 141 and 141. The page waiting its turn is paused in the debugger (`stalls.mjs` `freeze`): the page lifecycle's frozen state (`Page.setWebLifecycleState`) went on drawing its game, 300 to 450 ms of work a second in the other's measure, which the report now names (other pages' renderers, by thread and task).
