@@ -270,6 +270,9 @@ export interface ClassDef {
   aura: { light: number; intensity: number; drawn?: boolean; motes?: [color: number, end: number]; hand?: { light: number; intensity: number } };
   base: BaseStats;
   skills: SkillDef[];
+  /** skills taken off the class, each by the `impl` of the skill that takes its keys: a saved loadout's key bound
+   *  to one loads that one (`loot/loadout.ts`; the ranger's Hedgeward, Snarebloom Arrow's since #1056) */
+  replaced?: Record<string, string>;
   starterGear: { slot: Slot; rarity: RarityId; ilvl: number }[];
   /** items in his stash from the start, each of a named base: given once to his profile, a new one or one already
    *  played (`Profile.starterGiven`), so every weapon style can be tried without finding one */

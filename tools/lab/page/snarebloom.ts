@@ -17,6 +17,7 @@ import { BIOMES } from '../../../src/data/biomes';
 import { ROOTED } from '../../../src/data/balance';
 import { hitEnemy } from '../../../src/combat/damage';
 import { bindKnown, pressing, skillNamed, type BoundSkill } from './cast';
+import { savedHedgeward } from './snarebloomLoadout';
 
 export interface SnarebloomOptions {
   /** plant the fault the checks must catch: every rooted husk walked on at its pace */
@@ -268,12 +269,13 @@ export async function snarebloom(lab: Lab, options: SnarebloomOptions): Promise<
     await packCase(lab, 'a tap', TAP_HOLD, snare.least, false),
     await besideCase(lab),
   ];
-  const text = reports.map((report) => report.text).join('\n');
+  const saved = savedHedgeward(options.canary);
+  const text = [...reports, saved].map((report) => report.text).join('\n');
   const problems = reports.flatMap((report) => report.problems);
-  if (!options.canary) return { text, problems };
+  if (!options.canary) return { text, problems: [...problems, ...saved.problems] };
   const caught = problems.some((problem) => problem.startsWith('full draw: a rooted small moved'));
   return {
     text: `${text}\ncanary: rooted husks walking on ${caught ? 'caught' : 'missed'}`,
-    problems: caught ? [] : ['the canary\'s husks walking on while rooted went unseen'],
+    problems: [...(caught ? [] : ['the canary\'s husks walking on while rooted went unseen']), ...saved.problems],
   };
 }

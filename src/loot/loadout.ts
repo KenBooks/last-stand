@@ -84,14 +84,23 @@ function fit(cls: ClassDef, l: Loadout, gear: Gear): Loadout {
   return l;
 }
 
-function read(name: string, into: Loadout, known: Set<string>): boolean {
+/** What a saved key bound to `id` loads: itself if the class has it, its successor if it was replaced
+ *  (`ClassDef.replaced`), else nothing (`undefined`: the key keeps its default). */
+function savedSkill(id: string, known: Set<string>, replaced: Record<string, string> | undefined): string | undefined {
+  if (known.has(id)) return id;
+  const next = replaced?.[id];
+  return next && known.has(next) ? next : undefined;
+}
+
+function read(name: string, into: Loadout, known: Set<string>, replaced?: Record<string, string>): boolean {
   try {
     const raw = readCookie(name);
     if (!raw) return false;
     const saved = JSON.parse(raw) as Partial<Record<SkillKey, string | null>>;
     for (const k of SKILL_KEYS) {
       const v = saved[k];
-      if (v === null || (typeof v === 'string' && known.has(v))) into[k] = v;
+      const skill = typeof v === 'string' ? savedSkill(v, known, replaced) : undefined;
+      if (v === null || skill) into[k] = skill ?? null;
     }
     return true;
   } catch { return false; /* corrupt cookie: keep defaults */ }
@@ -106,7 +115,8 @@ export function loadLoadout(cls: ClassDef, gear: Gear, slot?: number): Loadout {
   const style = weaponStyle(cls, gear);
   const known = new Set(cls.skills.map((s) => s.impl));
   const loadout = defaultLoadout(cls);
-  if (!read(COOKIE(cls.id, style, slot), loadout, known) && style) read(COOKIE(cls.id, null, slot), loadout, known);
+  const saved = (name: string) => read(name, loadout, known, cls.replaced);
+  if (!saved(COOKIE(cls.id, style, slot)) && style) saved(COOKIE(cls.id, null, slot));
   return fit(cls, loadout, gear);
 }
 

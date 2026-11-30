@@ -1,7 +1,7 @@
 // Ranger: physical bow shots, a hunter's tricks (an arrow that blooms into rooting vines, a scarecrow to draw foes off),
-// a separate gear pool. Quarry Mark (`combat/skills/quarryMark.ts`) and Hedgeward's wall (`hedgeward.ts`) are kept, off
-// his bar, for their future (#401, #564, #1056).
-import type { ClassDef } from '../../types';
+// a separate gear pool. Quarry Mark (`combat/skills/quarryMark.ts`) and Hedgeward's wall (`hedgeward.ts`) are kept in
+// the code, off his skills, for their future (#401, #564, #1056).
+import type { ClassDef, SkillDef } from '../../types';
 
 const ranger: ClassDef = {
   id: 'ranger', name: 'Ranger', model: 'ranger',
@@ -59,21 +59,6 @@ const ranger: ClassDef = {
       damage: 170, missiles: 24, radius: 4.2, range: 18, minRange: 9.5,
       icon: { glyph: '⇊', color: '#6f9bff' },
     },
-    // (off the bar since #1056, Snarebloom's key the last listing it: still in his book, to bind by hand)
-    {
-      key: '3', impl: 'hedgeward', name: 'Hedgeward',
-      desc: 'Hold to choose where, release to drive a low wall of sharpened stakes and bramble into the ground across your aim, close by and clear of foes and props, facing away from you. It is a breakable prop like any other: foes go round it, striking it only when no way round is left, big foes walk straight through it, and arrows, blows and spells break it. It stands until broken or the party goes on to the next wave.', tags: ['physical'],
-      // (waist high and standing until the next wave, from play: "make it shorter, so projectiles go through",
-      // "make disappear after each wave", "ranger's vine supposed to be removed when starting a wave (continue) not
-      // when ending it"; an ordinary breakable prop, from the owner: "its just another prop, lets not
-      // introduce new game mechanics per object"; no cap on how many stand: "dont see why we need a limit")
-      // (its reach close before him, from the owner: "Reduce cast range to near player"; it was 6 m)
-      cost: 35, cooldown: 14, castTime: 0.45, range: 3, aimed: true,
-      // (a prop's health, in the props' own hits: an arrow or a blow 1, a blast 2, a nova 4; from the owner, it
-      // "should break easily when struck by enemies")
-      wall: { width: 3.6, height: 1, life: 8 },
-      icon: { glyph: 'ᚦ', color: '#3fd17a' },
-    },
     {
       key: '3', impl: 'snarebloom', name: 'Snarebloom Arrow',
       desc: 'Hold to draw an arrow with a seed for a head, release to loose it. Where it ends, on a foe or on the ground, it bursts into vines that root every foe within 3.5 m: rooted, a foe cannot walk but still strikes what it can reach, and takes 25% more damage from every hit. Drawn to full, they hold 2.5 seconds, drawn short 1.5; elites and big foes half as long, bosses half a second. In co-op they catch partners too, for the share of friendly fire.', tags: ['physical'],
@@ -108,7 +93,27 @@ const ranger: ClassDef = {
   // (Health from gear between the mage's and the warrior's, as his own is: more than his own's share, as he has no off-hand
   // and his coat is light)
   gearLife: 1.45,
+  // (from the owner: "players who have hedgeward bound on 3... need to autorebind to new skill")
+  replaced: { hedgeward: 'snarebloom' },
   starterGear: [{ slot: 'weapon', rarity: 'common', ilvl: 1 }, { slot: 'chest', rarity: 'common', ilvl: 1 }],
+};
+
+/** Hedgeward, taken off his skills by Snarebloom Arrow (#1056: players found the wall boring, and from the owner,
+ *  "its just there in code, if we need it later"): put back in `skills` to give it to him again. A loadout saved with
+ *  it on a key loads Snarebloom there (`replaced`). */
+export const HEDGEWARD: SkillDef = {
+  key: '3', impl: 'hedgeward', name: 'Hedgeward',
+  desc: 'Hold to choose where, release to drive a low wall of sharpened stakes and bramble into the ground across your aim, close by and clear of foes and props, facing away from you. It is a breakable prop like any other: foes go round it, striking it only when no way round is left, big foes walk straight through it, and arrows, blows and spells break it. It stands until broken or the party goes on to the next wave.', tags: ['physical'],
+  // (waist high and standing until the next wave, from play: "make it shorter, so projectiles go through",
+  // "make disappear after each wave", "ranger's vine supposed to be removed when starting a wave (continue) not
+  // when ending it"; an ordinary breakable prop, from the owner: "its just another prop, lets not
+  // introduce new game mechanics per object"; no cap on how many stand: "dont see why we need a limit")
+  // (its reach close before him, from the owner: "Reduce cast range to near player"; it was 6 m)
+  cost: 35, cooldown: 14, castTime: 0.45, range: 3, aimed: true,
+  // (a prop's health, in the props' own hits: an arrow or a blow 1, a blast 2, a nova 4; from the owner, it
+  // "should break easily when struck by enemies")
+  wall: { width: 3.6, height: 1, life: 8 },
+  icon: { glyph: 'ᚦ', color: '#3fd17a' },
 };
 
 export default ranger;

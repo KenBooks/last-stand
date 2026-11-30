@@ -1,5 +1,5 @@
 // Skill behavior registry. Class data files reference these by `impl` name (`quarryMark` and `hedgeward` stay
-// registered, off every class's bar, kept for their future: #401, #564, #1056).
+// registered, off every class's skills, kept for their future: #401, #564, #1056).
 //
 // Instant skill:  { anim, cast(player, def, target) }
 // Channel skill:  { anim, start(player, def, state), tick(player, def, dt, state), stop(player, def, state) }
