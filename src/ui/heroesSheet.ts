@@ -299,6 +299,8 @@ const LOOK: Sheet = [
   hover: { look: { border: INK } } },
   { at: '.hl-swatch[aria-checked="true"]', look: (element) => ({ border: heroColour(element),
     shadow: { blur: 0, color: heroColour(element) } }), ring: heroColour },
+  // (your own hair, none of the hall's: `outline: 1px dashed`, 2 px out)
+  { at: '.hl-swatch.hl-own', outline: { color: alpha(FRAME, 0.8), width: 1, offset: 2, dash: 3 } },
   { at: '.hl-note', box: { margin: 0 }, text: { size: 13, italic: true, color: INK_DIM } },
 ];
 

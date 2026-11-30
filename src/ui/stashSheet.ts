@@ -157,7 +157,8 @@ export const STASH: Sheet = [
     box: { direction: 'row', wrap: true, gap: STASH_GAP, alignContent: 'start', grow: 1, basis: 'auto', minHeight: 0,
       overflow: 'scroll', padding: STASH_PAD, margin: [-STASH_PAD, -STASH_PAD, 4, -STASH_PAD] },
   },
-  { at: '#stash.droppable', ring: alpha(HIGHLIGHT, 0.6) },
+  // (`outline: 2px dashed`, 3 px out: drawn inside its padded box here, as the scrolling stash clips what's outside)
+  { at: '#stash.droppable', outline: { color: alpha(HIGHLIGHT, 0.6), width: 2, offset: -2, dash: 6 } },
   {
     at: '.sitem',
     flex: true,

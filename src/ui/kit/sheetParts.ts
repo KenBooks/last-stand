@@ -22,6 +22,7 @@ export function gather(rules: Rule[], element: Element, round: Panel | null, sta
     if (rule.look) out.look = { ...out.look, ...now(rule.look, element, round) };
     if (rule.text) out.text = { ...out.text, ...now(rule.text, element, round) };
     if (rule.ring) out.ring = now(rule.ring, element, round);
+    if (rule.outline !== undefined) out.outline = now(rule.outline, element, round);
     if (rule.flex !== undefined) out.flex = rule.flex;
     if (rule.hits !== undefined) out.hits = rule.hits;
     if (rule.after) out.after = rule.after;

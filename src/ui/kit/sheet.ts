@@ -164,7 +164,7 @@ export class SheetTree implements Forwarded {
     const panel = new Panel(parent, {}, {}, this.scaled);
     const words = made instanceof Text ? made : null;
     const element = words ? words.parentElement! : (made as Element);
-    const node: Node = { element, panel, anchor: null, ring: null, brackets: null, painted: null, marks: [], line: null,
+    const node: Node = { element, panel, anchor: null, ring: null, outline: null, brackets: null, painted: null, marks: [], line: null,
       field: null, control: null, words, kept: null, picture: null, kids: [], state: 'none', hits: false, scrolling: false,
       moving: null, given: { box: [], look: [] }, matched: null };
     // (each element's box read where it's drawn: the lab's, the tutorial's ring's; a run of words stands for none)

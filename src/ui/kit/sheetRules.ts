@@ -73,6 +73,8 @@ export interface Rule {
   text?: Dyn<SheetText>;
   /** a ring drawn just inside its border (CSS's `box-shadow: inset 0 0 0 1px colour`) */
   ring?: Dyn<string>;
+  /** a line round its box (CSS's `outline`): none while it's null */
+  outline?: Dyn<Outline | null>;
   /** the ornamented frame's line and corner brackets inside it (`::before` with `corner-brackets`) */
   brackets?: boolean;
   /** an SVG in it drawn as a picture this size (px), as its stylesheet paints it */
@@ -185,12 +187,22 @@ export function litLook(look: PanelLook, by: number): PanelLook {
   return { ...look, fill: lighter, border: look.border ? lit(look.border, by) : look.border };
 }
 
+/** CSS's `outline`: its colour, its width (px), how far outside the box it stands (px: less than nothing, inside
+ *  it) and, dashed, each dash's length (Chrome's is three times the width). */
+export interface Outline {
+  color: string;
+  width: number;
+  offset: number;
+  dash?: number;
+}
+
 /** The style an element's rules give it, gathered in the cascade's order. */
 export interface Gathered {
   box: PanelStyle;
   look: PanelLook;
   text: TextStyle & SheetText;
   ring?: string;
+  outline?: Outline | null;
   brackets: boolean;
   picture?: [number, number];
   marks: Mark[];

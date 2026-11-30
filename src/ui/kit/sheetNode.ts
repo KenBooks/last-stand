@@ -23,6 +23,8 @@ export interface Node {
   anchor: Panel | null;
   /** the ring, the brackets and a painted picture, made as a rule first asks for them (drawn under what's in it) */
   ring: Panel | null;
+  /** its outline, made as a rule first asks for it */
+  outline: Panel | null;
   brackets: Panel | null;
   painted: Panel | null;
   /** its marks over its corners, drawn over what's in it */
@@ -110,6 +112,21 @@ export function decorate(node: Node, style: Gathered): void {
   if (node.ring) {
     node.ring.show(!!ring);
     if (ring) node.ring.look({ border: ring, radius: node.panel.looked.radius });
+  }
+  const outline = style.outline;
+  if (outline && !node.outline) node.outline = new Panel(node.panel, { position: 'absolute' });
+  if (node.outline) {
+    node.outline.show(!!outline);
+    if (outline) {
+      // (round its box's corners as Chrome draws an outline: the radius grown by how far out it stands)
+      // (from the border's outer edge, where CSS measures it: a child stands inside the border)
+      const border = typeof style.box.border === 'number' ? style.box.border : 0;
+      const out = outline.offset + outline.width;
+      const radius = node.panel.looked.radius;
+      const rounded = typeof radius === 'number' && radius > 0 ? radius + out : 0;
+      node.outline.style({ inset: -(out + border), border: outline.width });
+      node.outline.look({ border: outline.color, dash: outline.dash, radius: rounded });
+    }
   }
   if (style.brackets && !node.brackets) node.brackets = makeBrackets(node.panel);
   node.brackets?.show(style.brackets);
