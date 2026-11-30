@@ -29,6 +29,8 @@ import { uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Rule, type Sheet,
   type SheetText } from './sheetRules';
 import { animatedNow, entering, gather, step } from './sheetParts';
+import { HOLD_MOST, canHold, emptyHold, heldLook, release, standStill, type Hold } from './sheetHold';
+import { labelsWaiting } from './kitCounts';
 import { now as clock } from './motion';
 import { holdLayout, type PanelStyle } from '../../engine/ui';
 import type { TextStyle } from '../overlay/paint';
@@ -45,6 +47,10 @@ const FIRST_A_FRAME = 50;
 const UNFINISHED = new Set<SheetTree>();
 /** Whether some tree's first build is still going on (the lab's, before it pictures the screen). */
 export const treesUnfinished = (): boolean => UNFINISHED.size > 0;
+/** the trees holding a rewrite till its new nodes are ready (`sheetHold.ts`) */
+const HOLDING = new Set<SheetTree>();
+/** Whether some tree holds a rewrite (the lab's, before it reads a screen as settled). */
+export const treesHolding = (): boolean => HOLDING.size > 0;
 
 /** A screen of the page's drawn by the kit, following its element each frame. */
 export class SheetTree implements Forwarded {
@@ -71,6 +77,8 @@ export class SheetTree implements Forwarded {
    *  next (`FIRST_A_FRAME`) */
   private firstFollows = 0;
   private unfinished = false;
+  /** a rewrite held while its new nodes get ready (`sheetHold.ts`): none while nothing is */
+  private hold: Hold | null = null;
   /** how many panels made in steps (`inSteps`), and laid out as blocks (`blocks`), the node followed is inside */
   private stepsDepth = 0;
   private blocksDepth = 0;
@@ -122,9 +130,27 @@ export class SheetTree implements Forwarded {
     const before = kitSent();
     takeUnlaid();
     holdLayout(() => this.follow(this.root, this.base, aroundKey(this.root.element), false, null));
-    if (this.unfinished || takeUnlaid() || kitSent() !== before) this.dirty = true;
+    const sent = takeUnlaid() || kitSent() !== before;
+    if (this.unfinished || sent) this.dirty = true;
     if (this.unfinished) UNFINISHED.add(this);
     else UNFINISHED.delete(this);
+    if (this.hold) this.letGo(!this.unfinished && !sent && !labelsWaiting());
+    if (this.hold) HOLDING.add(this);
+    else HOLDING.delete(this);
+  }
+
+  /** The held rewrite let go once its new nodes are ready (`ready`) or it's been held `HOLD_MOST` frames: the panels
+   *  replaced taken away and the new ones shown, in one frame. */
+  private letGo(ready: boolean): void {
+    const hold = this.hold!;
+    hold.frames++;
+    if (!ready && hold.frames < HOLD_MOST) {
+      this.dirty = true;
+      return;
+    }
+    release(hold);
+    this.hold = null;
+    this.dirty = true;
   }
 
   /** The deepest element taking the pointer drawn under (`x`, `y`) css px (the last drawn of those that meet). */
@@ -150,6 +176,7 @@ export class SheetTree implements Forwarded {
   /** Taken away, the page's element left as it is. */
   remove(): void {
     UNFINISHED.delete(this);
+    HOLDING.delete(this);
     this.stop();
     this.forget();
     this.uncontrol(this.root);
@@ -222,8 +249,12 @@ export class SheetTree implements Forwarded {
     if (isText(element) && !(style.flex && element.children.length)) fitText(node, style.box);
     if (this.blocksDepth > 0 || style.blocks) flowOf(node, style.box, !!style.scrolls);
     node.panel.style(whole(style.box, node.given.box));
-    node.panel.look(whole(style.look, node.given.look));
-    node.given = { box: Object.keys(style.box), look: Object.keys(style.look) };
+    // (the look sent is the one recorded: a held look's opacity is taken back as the hold lets go)
+    const held = this.hold?.fresh.has(node) ?? false;
+    if (held) this.hold!.fresh.set(node, style.look);
+    const look = held ? heldLook(style.look) : style.look;
+    node.panel.look(whole(look, node.given.look));
+    node.given = { box: Object.keys(style.box), look: Object.keys(look) };
     if (style.box.display === 'none') return;
     decorate(node, style);
     if (style.picture || element instanceof SVGSVGElement) drawPicture(node, style.picture, style.turn);
@@ -392,13 +423,29 @@ export class SheetTree implements Forwarded {
     const same = elements.length === node.kids.length
       && elements.every((child, at) => (node.kids[at].words ?? node.kids[at].element) === child);
     if (!same) {
+      // (children shown replaced: held where they stand till the new ones are ready; new ones not shown yet, gone)
+      const held = this.hold;
+      const shown = node.kids.filter((kid) => !held?.fresh.has(kid));
+      const holding = shown.length > 0 && canHold(node);
       for (const kid of node.kids) {
         this.uncontrol(kid);
         stopFields(kid);
+        held?.fresh.delete(kid);
+        if (holding && shown.includes(kid)) continue;
         kid.panel.remove();
         kid.anchor?.remove();
       }
+      const old = holding ? standStill(node, shown, uiScales[this.scaled]) : [];
       node.kids = elements.map((child) => this.make(child, node.panel));
+      if (holding || held) {
+        this.hold ??= emptyHold();
+        this.hold.old.push(...old);
+        // (hidden as made: one in a panel made in steps waits frames to be followed, and drew its words unmeasured)
+        for (const kid of node.kids) {
+          this.hold.fresh.set(kid, null);
+          kid.panel.look(heldLook({}));
+        }
+      }
       // (its marks made again after them, to stay over them)
       for (const mark of node.marks.splice(0)) mark.remove();
     }

@@ -16,7 +16,7 @@ import { HERO_PAGE } from './guideHeroSheet';
 import { portrait } from './guidePaint';
 import { headLine } from '../heroesPaint';
 import type { TextStyle } from '../overlay/paint';
-import type { Rule, Sheet } from '../kit/sheet';
+import type { Rule, Sheet, SheetTree } from '../kit/sheet';
 
 /** the list's pictures' side, wide and narrow (`.gd-mini`, `.gd-glyph`) */
 const MINI = { wide: 38, narrow: 28 };
@@ -103,7 +103,14 @@ const PAGE_BOX: Rule = {
  *  shrank, and the styles' table, which hides what overflows it, to nothing) */
 const PAGE_PARTS: Rule = { at: '.gd-page > *', box: { shrink: 0 } };
 
+/** the guide's tree, once it's drawn by the engine */
+let tree: SheetTree | null = null;
+
+/** `rules` laid over the guide's own until the call it returns takes them out (a lab canary's fault, drawn where the
+ *  engine draws the guide); none before it's drawn. */
+export const plantInGuide = (rules: Sheet): (() => void) | null => tree?.plant(rules) ?? null;
+
 /** The guide drawn by the engine from now on, the page's out of sight. */
 export function drawGuide(): void {
-  drawModal('guide', [...CARDS, ...BOOK, ...ENTRIES, PAGE_BOX, PAGE_PARTS, ...PAGE, ...HERO_PAGE]);
+  tree = drawModal('guide', [...CARDS, ...BOOK, ...ENTRIES, PAGE_BOX, PAGE_PARTS, ...PAGE, ...HERO_PAGE]);
 }
