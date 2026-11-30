@@ -15,8 +15,9 @@ the downed and watching UI (`ui/downedPanels.ts`), the overlays down the left (`
 card (`ui/villageCardPanel.ts`), the status row over the health bar (`ui/statusRowPanels.ts`, a ghost of the
 page's row: its tooltips are its elements' own), the inspect window and the ask to be friends
 (`ui/screens/inspect/inspectSheet.ts`), the profiler's card (`ui/toastSheet.ts`), the fight's loading bar
-(`ui/readyingSheet.ts`) and the co-op room's bar under the crest (`ui/coopBarSheet.ts`, a ghost). Left on the page: the
-loading screen (it shows before the engine), the village's crest (the loading screen's logo gathers into it), the
+(`ui/readyingSheet.ts`), the co-op room's bar under the crest (`ui/coopBarSheet.ts`, a ghost) and the village's
+crest (`ui/crestPanel.ts`: its svg kept as ghosts, drawn as a picture with its glow and shadow, the page's own
+while it blows). Left on the page: the loading screen (it shows before the engine), the
 hero's tag in the hall of heroes (moved by its transform) and the dev tab (dev builds alone); `lab ui`'s `page paints`
 line lists what of the page still paints in each state.
 - **A screen of many elements is a typed style sheet** (`sheet.ts`, `SheetTree`): its SCSS ported rule for rule,
@@ -152,7 +153,9 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 - **A lifted box is hit before everything else of its screen** (`lift`, `SheetTree.elementAt`): drawn over the whole
   screen, it was tried among its siblings alone, and a later column's box under it took its press (the bug report's
   picture's tick on a phone).
-- **The page's elements left on it lie over every screen the kit draws** (the village's crest): hide them while a kit
+- **An svg drawn as a picture reaches none of the page's fonts** (`inlineFonts.ts`): `svgArt` inlines each
+  `<text>`'s face as `@font-face` and waits while one loads; drawn without, the titles fell back to a serif.
+- **The page's elements left on it lie over every screen the kit draws** (the hall's tag): hide them while a kit
   screen or modal shows (`_base.scss`), as main's page covered them; the ghosts and the stick take no pointer there.
 - **A wrapped text asks for no width** (above), so in a wrapping row beside boxes it lets them squeeze: keep it whole
   where CSS sizes it to its words (the save slots' state, Privacy), or give the row its items' drawn widths

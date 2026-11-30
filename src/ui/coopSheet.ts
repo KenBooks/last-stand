@@ -297,6 +297,28 @@ const CREATE: Sheet = [
     text: { size: 14, color: INK_DIM } },
   { at: '.coop-check input', box: { width: 16, height: 16, shrink: 0 } },
   { at: '.coop-sizes-row .coop-check', box: { margin: [0, 0, 0, 'auto'] } },
+  // (main's #1007, #1009: the room's two ticks together at the row's end, friendly fire's two sliders side by side,
+  // and the dedicated server's note laid out while unticked, `_coop.scss`)
+  { at: '.coop-checks', flex: true, box: { direction: 'row', wrap: true, gap: [20, 6], margin: [0, 0, 0, 'auto'] } },
+  { at: '.coop-checks .coop-check', box: { margin: 0 } },
+  { at: '.coop-fires', flex: true, box: { direction: 'row', wrap: true, gap: [32, 8], shrink: 0 } },
+  // (its grid `1fr auto`: the name and its words, the share at their right, the slider across both under them)
+  { at: '.coop-fire', flex: true, hits: true, box: { direction: 'row', wrap: true, alignItems: 'end', gap: [10, 6],
+    grow: 1, shrink: 1, basis: 240 }, text: { size: 14, color: INK } },
+  { at: '.coop-fire > span', flex: true, box: { direction: 'column', grow: 1, basis: 0, minWidth: 0 } },
+  { at: '.coop-fire small', box: { margin: [2, 0, 0, 0] }, text: { size: 13, color: INK_DIM } },
+  { at: '.coop-fire output', box: { minWidth: 42, shrink: 0 }, text: () => ({ color: accent(), align: 'end' }) },
+  { at: '.coop-fire input', box: { width: '100%', minWidth: 0, height: 16, margin: 0 } },
+  { at: '.coop-server-why.off', text: { color: 'rgba(0,0,0,0)' } },
+  // (the create page's words a size up: from the owner, "lets make all fonts larger in this section, too small")
+  { at: '.coop-create .coop-kind b, .coop-create .coop-size', text: { size: 18 } },
+  { at: '.coop-create .coop-kind small', text: { size: 15 } },
+  { at: '.coop-create :is(.coop-field span, .coop-sizes-row > span:first-child, .coop-check, .coop-pass-note)',
+    text: { size: 16 } },
+  { at: '.coop-create .coop-field input', text: () => ({ face: 'body', size: 17, color: INK, align: 'start' }) },
+  { at: '.coop-create .coop-fire', text: { size: 17 } },
+  { at: '.coop-create .coop-fire small', text: { size: 15 } },
+  { at: '.coop-create .coop-intro', text: { size: 16 } },
 ];
 
 /** The foot: its own controls, the network log's line, the code and Join, Close. */
