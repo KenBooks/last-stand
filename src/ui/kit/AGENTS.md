@@ -12,7 +12,8 @@ the minimap's column (`ui/minimapColumn.ts`), the training's tracker (`ui/traini
 a duel's score and result (`ui/duelPanels.ts`), the party's frames (`ui/partyPanel.ts`),
 the downed and watching UI (`ui/downedPanels.ts`), the overlays down the left (`ui/diagPanels.ts`,
 `netLogPanels.ts`), the chat (`ui/chatPanels.ts`), the touch controls (`ui/touchPanels.ts`) and the village's
-card (`ui/villageCardPanel.ts`).
+card (`ui/villageCardPanel.ts`), the status row over the health bar (`ui/statusRowPanels.ts`, a ghost of the
+page's row: its tooltips are its elements' own).
 - **A screen of many elements is a typed style sheet** (`sheet.ts`, `SheetTree`): its SCSS ported rule for rule,
   each rule keyed by its own selector (matched by the page's `Element.matches`, so `:disabled`, `:has()` and
   attributes mean what they meant), the cascade the sheet's order. Text is inherited as CSS inherits it; an element

@@ -503,9 +503,10 @@ the SCSS. In the order they're taken: the kit's own pieces first, then what show
 - [x] The crosshair, the charge ring and the look hint (`ui/aimMarks.ts`): `lab draw --class ranger --views third
   --ab` holds the crosshair's pictures to main's as it's drawn, at its beat's height and bold, its beat and drift
   read off the engine's (`CROSSHAIR`), both canaries caught.
-- [ ] The status row over the health bar (`ui/statusRow.ts`, #1045): on the page. Main replaced the ward and ale
-  row the kit drew (`ui/buffsPanel.ts`, taken out) with it: its effects' icons are SVG paths, each with a
-  tooltip by hover, a tap and the Alt cursor; `lab ui --states status,statusTouch,statusAlt` checks it there.
+- [x] The status row over the health bar (`ui/statusRowPanels.ts`, #1045's `ui/statusRow.ts`): the page's row laid
+  out as a ghost (`.kit-ghost`), so its tooltips open by hover, a tap and the Alt cursor on its own elements;
+  `lab ui --states status,statusTouch,statusLobby,statusAlt,statusGuard --ab`, the row's boxes main's to the px.
+  It replaced the ward and ale row the kit drew (`ui/buffsPanel.ts`, taken out).
 - [x] A duel's score and result (`ui/duelPanels.ts`: their text and the result's box css px, as main's never scaled
   them): `lab ui --states duelHud --ab --fresh`, their boxes within 2 px of main's. Main's note has old-style digits
   (its `font` shorthand), the drawn one lining. A name too long for its column is squeezed, not cut with an ellipsis.

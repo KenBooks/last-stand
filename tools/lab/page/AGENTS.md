@@ -120,6 +120,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   call where the commit has it (`import.meta.glob`), and a frame left with magenta in it throws. Its canaries: his
   head alone outlined (13% inside), and his outline read against his head alone (92% far): his neighbour on the dais
   outlined with him went unseen, off the screen.
+- `pagePaints.ts`: every state of `lab ui` says what the page still paints itself (`page paints: N (...)`), each
+  outermost element shown that paints words, a fill, a border, a shadow or a picture outside the kit's
+  `.kit-mirror` and `.kit-ghost`: what is left to move onto the engine (#973), main's new UI among it.
 - `perf.ts`, `uploads.ts`: each phase says what a frame sent the GPU: the engine's device's queue's writes
   (`writeBuffer`, `writeTexture`, `copyExternalImageToTexture`: their calls and bytes, the queue's prototype wrapped as
   the first count is asked), and the scene's buffers whose version changed, by object and attribute (each handed to the
