@@ -41,9 +41,18 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md); each direct
   than it saved: the five 125 to 300 ms frames went, but a first visit was revealed 2 s later (the page's thread
   1.7 s more on a CPU, rastering the maps' canvases and copying them up) with two new still frames of 361 and
   528 ms, and a return 1.7 s later with 8 still frames for 5. Those canvases are the GPU's to raster; a raster
-  that holds the screen is a canvas to make smaller or to draw in a worker, named first. On a loaded PC (2026-11-30) a return held 264 of 382 frames over, the longest
+  that holds the screen is a canvas to make smaller or to draw in a worker, named first. The workers' maps handed to the
+  engine as their bytes (an `ImageData` copied by `copyExternalImageToTexture`, the canvas painted only if asked:
+  tried 2026-11-30, `--url this,ref:HEAD --rounds 2`) changed nothing: a first visit still held its
+  `RendererMainThread` frames (184 to 280 ms), 14 still frames to HEAD's 11, the reveal within the rounds' spread.
+  Those frames are another canvas's raster (the page's own 2D drawing, not the maps' `putImageData`): name it before
+  moving it. On a loaded PC (2026-11-30) a return held 264 of 382 frames over, the longest
   846 ms; the bar stood still 292 ms at most (from ~2.2 s) and never went back. What's left is the boot's ~30 tasks of
   50 to 360 ms (the village's steps, the houses' rooms, the hero builds, `initAudio`, the logo's snapshot).
+- **On a lent PC (a Loaner job, `LOANER_JOB` set) Chrome runs without its sandbox and through the job's proxy**
+  (`inALentJob` in `chrome.mjs`): with its sandbox on, the installed Chrome died as it started (exit 0x80000003,
+  nothing on stderr) and never opened its debugging port, so stalls couldn't run there (Loaner 7a5eaac found it;
+  Playwright's launches pass `--no-sandbox` already).
 - **A/B a change against production in rounds, both in one run** (`--url this,https://...` with `--rounds`): each URL's page is set up once and they take turns, so the GPU's other users slow both alike. Measured one after the other, minutes apart, this tree's frames to beat read 121 a second and production's 135, and the A/B said nothing; in turns, 141 and 141. The page waiting its turn is paused in the debugger (`stalls.mjs` `freeze`): the page lifecycle's frozen state (`Page.setWebLifecycleState`) went on drawing its game, 300 to 450 ms of work a second in the other's measure, which the report now names (other pages' renderers, by thread and task).
 - **A boot lists every frame of its lobby held up 50 ms or more** (`lobbyStallsOf` in `analyze.mjs`, from the reveal to Start, with its JS under `--js`): its steps' sums hid them. A first visit's lobby on main held two each boot, 111 to 125 ms (the hall's other heroes built and compiled in one task each) and 56 to 70 ms (the hero chosen: two forced layouts in the lobby's render and its biome's still shadows drawn); none now in nine boots of each visit but one return's 63 ms frame of uniform uploads, not seen again. The
   run is watched past Start too (`runStallsOf`, `startRun` in `page.mjs`: pressed once the fight is warm, 8 s of

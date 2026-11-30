@@ -54,6 +54,18 @@ function freePort() {
  * were 85 MB of its 120, each measure's, left behind where a sandboxed shell can't delete Chrome's files.
  * `gpuMemory` (MB), where given, is the compositor's budget for the page's tiles: a phone's Chrome has at most 256.
  */
+/**
+ * What a lent PC's job (Loaner, `LOANER_JOB` set) asks of a Chrome started by hand: no sandbox, as Playwright's
+ * launches have (with it the installed Chrome died as it started, exit 0x80000003, and never opened its debugging
+ * port: the sandbox makes a desktop of its own, which the job's account may not), and the job's proxy, its one way
+ * out. None elsewhere.
+ */
+function inALentJob() {
+  if (!process.env.LOANER_JOB) return [];
+  const proxy = process.env.HTTPS_PROXY;
+  return ['--no-sandbox', ...(proxy ? [`--proxy-server=${proxy}`] : [])];
+}
+
 function chromeArgs({ headed, profile, port, width, height, scale, autoplay, gpuMemory }) {
   const size = [`--window-size=${width},${height}`, `--force-device-scale-factor=${scale}`];
   const visible = headed ? size : ['--headless', ...size];
@@ -63,6 +75,7 @@ function chromeArgs({ headed, profile, port, width, height, scale, autoplay, gpu
     ...visible,
     ...angle,
     ...memory,
+    ...inALentJob(),
     '--enable-gpu',
     '--ignore-gpu-blocklist',
     '--no-first-run',
