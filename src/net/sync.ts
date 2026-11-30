@@ -23,6 +23,9 @@ import { on, emit } from '../events';
 import { sfx } from '../core/audio';
 
 import { newItemId } from '../loot/items';
+import { legalFrom } from '../loot/legal';
+import { hitMost } from '../combat/hitMost';
+import { LEGAL } from '../data/legal';
 import { creditRaise } from '../game/stats';
 import { netLog } from './netlog';
 import { fightRole } from './role';
@@ -282,11 +285,19 @@ export function onGuestHits(p: Player, hits: HitReport[]): void {
     // (where it blinks to kept clear of the props here too: the guest's copies stand a little off the foes)
     if (evade) { if (evade === EVADE_HOW.duck || !inObstacle({ x: ex, z: ez }, e.radius)) fx('evade', e.id, evade, ex, ez); continue; }
     if (e.invulnerable) continue;
-    e.takeDamage(amount, {
+    // (no more than his class's skills and his legal gear can deal: a patched game's numbers are cut down, #1058)
+    e.takeDamage(Math.min(amount, hitMost(p, e)), {
       type: DAMAGE_TYPES[type], crit: crit === 1, by: p, chill: chill || undefined, freeze: freeze || undefined,
       ...(knock ? { knock, from: { x: ox, z: oz } } : {}), fling: flingFrom(thrown),
     });
   }
+}
+
+/** Guest: an item of the host's loot, a fresh id ours, cut down to what the wave it dropped at rolls. */
+function lootFrom(item: Item): Item {
+  const it = { ...item, id: newItemId() };
+  legalFrom(it, (G.run?.wave ?? 0) + LEGAL.ilvlAhead);
+  return it;
 }
 
 // --- guest ------------------------------------------------------------------------------------
@@ -392,7 +403,8 @@ function apply(ev: WorldEvent): void {
       G.run!.phase = 'cleared'; G.run!.votes.clear(); G.arena.setCalm(1); showCleared(); emit('waveCleared', G.run!.wave);
       return;
     case 'next': G.run!.wave = ev.w; G.run!.phase = 'countdown'; startNextWave(); return;
-    case 'loot': if (ev.s === G.player.slot) gainLoot({ ...ev.item, id: newItemId() }); return;
+    // (the host's loot, cut down to what the wave it dropped at rolls: loot/legal.ts, #1058)
+    case 'loot': if (ev.s === G.player.slot) gainLoot(lootFrom(ev.item)); return;
     case 'out': {
       const p = bySlot(ev.s);
       if (!p) return;

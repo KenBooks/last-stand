@@ -110,7 +110,7 @@ function start(m: FightStart, from: string): void {
   seats.clear();
   const n = COOP.maxPlayers;
   // (each on his slot's spawn, as `placeSpawns` puts them, till his reports place him)
-  const party = m.party.slice(0, n).map(([id, slot, cls]) => [id, new HeroCopy(slot, (slot - (n - 1) / 2) * 1.6, 3, cls)] as const);
+  const party = m.party.slice(0, n).map(([id, slot, cls, eq, best]) => [id, new HeroCopy(slot, (slot - (n - 1) / 2) * 1.6, 3, cls, eq, best)] as const);
   openFight(m.biome as BiomeId, m.seed, []);
   G.players = party.map(([, copy]) => copy.asPlayer());
   for (const [id, copy] of party) seats.set(id, { copy, seen: false });

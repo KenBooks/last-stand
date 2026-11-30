@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import { COOP } from '../data/balance';
 import { CLASSES } from '../data/classes/index';
 import { emit } from '../events';
-import type { ClassDef } from '../types';
+import { computeStats } from '../loot/items';
+import { legalGear } from '../loot/legal';
+import type { ClassDef, Profile } from '../types';
 import type { Player, PlayerOut } from '../entities/player';
 
 /** A partner's copy, placed by his game's reports (`local` false). */
@@ -35,12 +37,17 @@ export class HeroCopy {
   readonly remote = { sit: null };
   tag = '';
   readonly cls: ClassDef;
-  /** (his game's: told by its reports, read here only as the run heals the party between waves) */
-  readonly stats = { maxLife: 1, armor: 0, resist: 0 };
+  /** (his game's: told by its reports, read here only as the run heals the party between waves; his damage's, from his
+   *  gear as the host told it, cut down to legal: what his hits are held to, combat/hitMost.ts) */
+  readonly stats = { maxLife: 1, armor: 0, resist: 0, damagePct: NaN, arcanePct: NaN, elementalPct: NaN, critDmg: NaN };
 
-  constructor(readonly slot: number, x: number, z: number, cls = 'mage') {
+  constructor(readonly slot: number, x: number, z: number, cls = 'mage', eq?: Profile['equipped'], best?: number) {
     this.obj.position.set(x, 0, z);
     this.cls = CLASSES[cls as keyof typeof CLASSES] ?? Object.values(CLASSES)[0];
+    if (!eq || typeof eq !== 'object') return;
+    legalGear(eq, best);
+    const { damagePct, arcanePct, elementalPct, critDmg } = computeStats(this.cls.base, eq);
+    Object.assign(this.stats, { damagePct, arcanePct, elementalPct, critDmg });
   }
 
   get active(): boolean { return this.alive && !this.away && !this.out; }

@@ -20,6 +20,8 @@ import { RUN, TRADE } from '../data/balance';
 import { saveProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
 import { applySwap, cleanOffer, offerProblem, swapProblem, tradeLocked } from '../loot/trade';
+import { ilvlReached, legalFrom } from '../loot/legal';
+import { LEGAL } from '../data/legal';
 import { throwItem } from '../game/groundItems';
 import { netLog } from './netlog';
 import { onMessages } from './messages';
@@ -38,6 +40,8 @@ export interface TradeNet {
   partner(id: string): Player | null;
   /** whether a partner is in a run (or readying one) */
   inRun(id: string): boolean;
+  /** the best wave a partner says its hero has reached (its look's) */
+  best(id: string): number;
 }
 
 /** An accept as we sent it: what we give (ids of our stash) and get (their offer's items), for which revisions of
@@ -262,6 +266,9 @@ export function tradeHeard(from: string, m: Record<string, unknown>): void {
   } else if (m.t === 'tro' && trade.phase === 'open') {
     const items = cleanOffer(m.items);
     if (!items || typeof m.rev !== 'number' || m.rev <= trade.theirsRev) return;
+    // (cut down to what their play or ours could have made, as shown before it's accepted: loot/legal.ts, #1058)
+    const ilvlMost = Math.max(ilvlReached(G.profile), net.best(from) + LEGAL.ilvlAhead);
+    for (const it of items) legalFrom(it, ilvlMost);
     trade.theirs = items;
     trade.theirsRev = m.rev;
     resetAccepts();

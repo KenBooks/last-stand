@@ -154,6 +154,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   may reach the host (`node/coopBankRaces.mjs`): Bank alone, Continue then Bank, Continue the last vote so the Bank
   comes in the countdown, and a Continue reaching the host after the Bank, which it passes over.
 - `sync.ts`: a foe rooted (Snarebloom Arrow, #1056) is a guest's hit report's `root` (its seconds, the host rooting the foe) and the snapshot's flag 16 (each guest holding it a moment past the last); the protocol's part `snarebloom-1`.
+- `sync.ts`, `session.ts`, `trade.ts`: what another game sends is held to what honest play makes (#1058, `loot/legal.ts`): a partner's worn gear as its look comes (`legalGear`, to its best wave), the host's loot (to the wave it dropped at), a floor drop (to the best wave in the party) and a trade's offer as it's shown (to the better of ours and the sender's), each cut down silently and an absurd one named a cheater's; a guest's hit is dealt up to `hitMost` (`combat/hitMost.ts`). The fight server is told each player's gear and best wave with the party (`fight-gear-1`) and bounds hits the same way (`headless/heroCopy.ts`).
 - `wardTouch.ts`: a hero's wall (the Hedgeward) broken in the village by a partner walking into it, the protocol's
   part `ward-touch-1`: the toucher's own game judges the touch (`touchedByPartner` in `combat/skills/hedgeward.ts`),
   breaks its copy and sends where it stood on `ctl` (`wardTouch`, to every game, as a ping goes); each game breaks its

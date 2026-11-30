@@ -7,6 +7,7 @@ import { saveKey, saveSlot } from './saveSlots';
 import { cloudTouched } from './cloud';
 import { makeItem, byValue, isTwoHanded, fitsOffhand } from './items';
 import { tradeLocked } from './trade';
+import { checkSum, legalProfile, signedProfile } from './legal';
 import { seedPr423Gear } from './pr423Gear'; // PR 423's test gear: to remove, unbind these lines only (pr423Gear.ts says why)
 import { seedPr499Gear } from './pr499Gear'; // PR 499's test gear: to remove, unbind these lines only
 import { seedPr527Gear } from './pr527Gear'; // PR 527's test gear: to remove, unbind these lines only
@@ -66,6 +67,8 @@ function read(key: string, classId: string): Profile | null {
   if (!raw) return null;
   const p = JSON.parse(raw);
   if (!p || !p.equipped || !Array.isArray(p.stash)) return null;
+  // (gear over what honest play could roll is cut down: exactly, where the save was edited by hand; #1058)
+  legalProfile(p, CLASSES[classId], checkSum(p) === 'bad');
   attune(p, classId);
   p.records.bestBanked ??= {}; // older profiles: bestWave counts deaths too, so start over
   p.records.bestReached ??= { ...p.records.bestBanked }; // only banked waves have a known biome in old saves
@@ -101,7 +104,7 @@ export function loadProfile(classId: string): Profile {
 /** Saves `p` in the save slot in use, or in `slot` (a trade settled after the player switched slot: loot/trade.ts). */
 export function saveProfile(p: Profile, slot = saveSlot()): void {
   p.saved = Date.now();
-  try { localStorage.setItem(KEY(p.classId, slot), JSON.stringify(p)); } catch { /* ignore */ }
+  try { localStorage.setItem(KEY(p.classId, slot), signedProfile(p)); } catch { /* ignore */ }
   if (slot === 1) cloudTouched();
 }
 
