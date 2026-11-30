@@ -1,6 +1,7 @@
 // Item generation and stat aggregation.
 import { SLOTS, SLOT_INFO, RARITIES, STATS, AFFIX_NAMES, LEGENDARY_NAMES, ASCENDANT_NAMES, ULTIMATE_NAMES, type RarityInfo } from '../data/items';
 import { LOOT } from '../data/waves';
+import { LEGAL } from '../data/legal';
 import { pick, rand, randInt, weighted } from '../util';
 import type { BaseStats, ClassDef, DerivedStats, Gear, Item, Profile, RarityId, School, Slot, StatBlock, StatKey } from '../types';
 
@@ -121,6 +122,11 @@ export const byValue = (a: Item, b: Item): number => rarityIndex(b.rarity) - rar
 /** Combine class base stats with equipped items into final derived stats. */
 const WEAPON_IMPLICIT = new Set(SLOT_INFO.weapon.implicit.map(([k]) => k));
 
+/** The most a stat with a cap on an item adds up to over a full set of gear (every slot at its cap, and the margin a
+ *  save keeps: data/legal.ts): a hand-edited save's sum is held to it (#1058). Uncapped stats grow with item level,
+ *  held on each item by loot/legal.ts. */
+const GEAR_MOST = Object.fromEntries(STAT_KEYS.map((k) => [k, (STATS[k].cap ?? Infinity) * SLOTS.length * LEGAL.margin])) as Record<StatKey, number>;
+
 export function computeStats(base: BaseStats, equipped: Profile['equipped']): DerivedStats {
   const add = Object.fromEntries(STAT_KEYS.map((k) => [k, 0])) as Record<StatKey, number>;
   for (const slot of SLOTS) {
@@ -129,6 +135,7 @@ export function computeStats(base: BaseStats, equipped: Profile['equipped']): De
     const offWeapon = slot === 'offhand' && it.slot === 'weapon';
     for (const [k, v] of statEntries(it.stats)) add[k] += offWeapon && WEAPON_IMPLICIT.has(k) ? v * OFFHAND_WEAPON : v;
   }
+  for (const k of STAT_KEYS) add[k] = Math.min(add[k], GEAR_MOST[k]);
   const capped = (k: StatKey, cap: number) => Math.min(cap, add[k]);
   return {
     maxLife: base.life + add.life,

@@ -40,6 +40,8 @@ import { hearerOf } from './messages';
 import { setTradeNet, tradePeerLeft, endRoomTrades, endTrades, updateTrade } from './trade';
 
 import type { Profile } from '../types';
+import { ilvlReached, legalFrom, legalGear } from '../loot/legal';
+import { LEGAL } from '../data/legal';
 import { lookOf as heroLookOf, type HeroLook } from '../data/heroLooks';
 import { buildableLook, readyLook } from '../game/looks';
 
@@ -510,6 +512,7 @@ function wire(l: Link): void {
     send: (to, m) => send('ctl', m, to),
     partner: (id) => session.peers.get(id)?.player ?? null,
     inRun: (id) => { const peer = session.peers.get(id); return !peer || peer.inRun || peer.readying; },
+    best: (id) => session.peers.get(id)?.look?.best ?? 0,
   });
   // a duel (game/duel.ts): the host's word of its turns to everyone, each game's hits to the hero they struck
   setDuelNet({
@@ -567,6 +570,7 @@ function onHello(from: string, m: Record<string, unknown>): void {
     return;
   }
   const look = m.look as Look;
+  legalGear(look?.eq, look?.best); // (gear over what honest play makes, cut down: loot/legal.ts, #1058)
   const tag = cleanTag(typeof m.tag === 'string' ? m.tag : '');
   if (role.current === 'host') {
     // a new guest: a free slot, if the party has room (and no run is on: joining mid-run waits)
@@ -842,10 +846,17 @@ export function sendDuelStart(setup: DuelSetup, seed: number): void {
   syncReadying();
 }
 
+/** A drop another game put on the floor, its item cut down to what the party's play could have made (#1058). */
+function fairDrop(d: GroundDrop): GroundDrop {
+  const bests = [...session.peers.values()].map((p) => (p.look?.best ?? 0) + LEGAL.ilvlAhead);
+  if (d?.item) legalFrom(d.item, Math.max(ilvlReached(G.profile), ...bests));
+  return d;
+}
+
 /** Items on the lobby floor: thrown, asked for (the host decides) and taken. Returns whether `m` was one. */
 function onGround(from: string, m: Record<string, unknown>): boolean {
-  if (m.t === 'gdrop') addDrop(m.d as GroundDrop, !m.still);
-  else if (m.t === 'gall') for (const d of m.list as GroundDrop[]) addDrop(d, false);
+  if (m.t === 'gdrop') addDrop(fairDrop(m.d as GroundDrop), !m.still);
+  else if (m.t === 'gall') for (const d of m.list as GroundDrop[]) addDrop(fairDrop(d), false);
   else if (m.t === 'gtake') {
     // first come, first served: whoever asks for a drop still on the floor gets it
     if (role.current === 'host' && removeDrop(m.id as string)) send('ctl', { t: 'gtaken', id: m.id, to: from });
@@ -859,6 +870,7 @@ function onGround(from: string, m: Record<string, unknown>): boolean {
 function onLook(from: string, look: Look): void {
   const peer = session.peers.get(from);
   if (!peer || !CLASSES[look.cls]) return;
+  legalGear(look.eq, look.best);
   peer.look = look;
   // a new class is a new character, and so is a new look (its head); new gear re-dresses the one there, a new hair
   // colour colours his hair (a uniform's)
@@ -1195,10 +1207,10 @@ export function sendStart(biome: BiomeId, wave: number, seed: number, training =
   syncReadying();
 }
 
-/** Who in the room plays which slot, for the fight's server: [peer id, slot, class], this game's first. */
+/** Who in the room plays which slot, for the fight's server: [peer id, slot, class, gear, best wave], this game's first. */
 function fightParty(): FightStart['party'] {
-  const party: FightStart['party'] = [[link?.self ?? '', G.player.slot, G.player.cls.id]];
-  for (const peer of session.peers.values()) if (peer.look) party.push([peer.id, peer.slot, peer.look.cls]);
+  const party: FightStart['party'] = [[link?.self ?? '', G.player.slot, G.player.cls.id, G.profile.equipped, G.profile.records.bestWave]];
+  for (const peer of session.peers.values()) if (peer.look) party.push([peer.id, peer.slot, peer.look.cls, peer.look.eq, peer.look.best]);
   return party;
 }
 

@@ -6,6 +6,7 @@
 // net/role.ts): its hits, its choices and its readying go to the server, and its reports come from it.
 import { COOP } from '../data/balance';
 import type { BiomeId } from '../data/biomes';
+import type { Profile } from '../types';
 import { fight } from './role';
 import { Timeline } from './timeline';
 import { netLog } from './netlog';
@@ -21,7 +22,8 @@ export interface FightStart {
   wave: number;
   seed: number;
   training: boolean;
-  party: [string, number, string][];
+  /** each player: [peer id, slot, class, worn gear, best wave reached] (the gear his hits are held to: combat/hitMost.ts) */
+  party: [string, number, string, Profile['equipped']?, number?][];
   /** foes' friendly fire in the room (combat/foeFire.ts; none said: the default) */
   ff?: number;
 }
