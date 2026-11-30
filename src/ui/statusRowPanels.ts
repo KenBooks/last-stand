@@ -26,6 +26,8 @@ const FILL_BASE = [0x15, 0x13, 0x15];
 /** the glyph's shadow (`drop-shadow(0 0 2px #000)`): a filter's blur is its deviation, a canvas's `shadowBlur` twice it
  *  (as a `text-shadow`'s is), so 4 here; at 2 its rim was half as wide and hard */
 const GLYPH_SHADOW = 4;
+/** room round the glyph's picture for its shadow (px of the HUD): a 2 px deviation reaches some 6 px */
+const GLYPH_ROOM = 6;
 /** the count's words (`.bc`: 11px bold, three dark shadows) and the time left's (`.bt`: 11px, one) */
 const COUNT: TextStyle = {
   face: 'body', size: 11, weight: 700, color: '#fff', line: 1,
@@ -56,8 +58,10 @@ function mixed(a: number[], share: number, b: number[]): string {
 /** An icon's panels, made in the row's root. */
 function make(): Drawn {
   const parent = root!;
-  const ring = new Panel(parent, { position: 'absolute', border: 1 }, { border: BANE_RING });
   const box = new Panel(parent, { position: 'absolute', border: 1, alignItems: 'center', justify: 'center' });
+  // (over the box's dark shadow, as CSS lays its first box-shadow over the rest: made first, it was under it and
+  // dimmed to two thirds of its red)
+  const ring = new Panel(parent, { position: 'absolute', border: 1 }, { border: BANE_RING });
   const glow = new Panel(box, { position: 'absolute', inset: 0 });
   const glyph = new Panel(parent, { position: 'absolute' });
   const count = new Panel(parent, { position: 'absolute' });
@@ -158,13 +162,23 @@ function glyphOf(glyph: Panel, icon: HTMLElement): void {
   const { key, image } = svg ? svgArt(svg) : { key: '', image: null };
   glyph.show(!!image);
   if (!image) return;
-  const at = onPixels(svg!.getBoundingClientRect());
+  // (the picture on whole pixels with room round it for the shadow, the glyph drawn in it at its own fraction of a
+  // pixel, as the page rasterises its svg: snapped to the nearest pixel it stood up to half a pixel off main's)
+  const rect = svg!.getBoundingClientRect();
+  const hud = uiScales.hud;
+  const room = GLYPH_ROOM * hud;
+  const at = onPixels({ left: rect.left - room, top: rect.top - room, right: rect.right + room + 1,
+    bottom: rect.bottom + room + 1 });
   standAt(glyph, at, true);
-  const side = at.width / uiScales.hud;
-  glyph.picture(`status ${key} ${side.toFixed(2)}`, side, side, (c, pixels) => {
+  const w = at.width / hud;
+  const h = at.height / hud;
+  const x = (rect.left - at.left) / hud;
+  const y = (rect.top - at.top) / hud;
+  const side = rect.width / hud;
+  glyph.picture(`status ${key} ${side.toFixed(2)} ${x.toFixed(2)},${y.toFixed(2)}`, w, h, (c, pixels) => {
     c.shadowColor = '#000';
     c.shadowBlur = GLYPH_SHADOW * pixels;
-    c.drawImage(image, 0, 0, side, side);
+    c.drawImage(image, x, y, side, side);
   });
 }
 

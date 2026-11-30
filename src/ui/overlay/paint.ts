@@ -158,19 +158,26 @@ export function drawText(c: CanvasRenderingContext2D, t: Measured, x: number, y:
   c.font = fontOf(s);
   setSpacing(c, s.spacing ?? 0);
   c.textBaseline = 'alphabetic';
-  c.fillStyle = s.color;
   const baseline = y + t.ascent;
   const shadows = [...(s.shadows ?? [])].reverse();
+  // (a shadow right under the words is cast by them filled in its own colour, as CSS lays a text-shadow under the
+  // words; one cast aside keeps the words' colour, which the words cover. Filled in the words' colour with each, the
+  // status row's three shadows laid their soft edge down four times, heavier and harder than the page's.)
   for (const sh of shadows) {
     c.shadowColor = sh.color;
     c.shadowBlur = sh.blur * scale;
     c.shadowOffsetX = sh.x * scale;
     c.shadowOffsetY = sh.y * scale;
+    c.fillStyle = sh.x === 0 && sh.y === 0 ? sh.color : s.color;
     c.fillText(t.text, x, baseline);
   }
+  c.fillStyle = s.color;
   c.shadowColor = 'transparent';
   c.shadowBlur = c.shadowOffsetX = c.shadowOffsetY = 0;
   c.fillText(t.text, x, baseline);
+  // (laid down twice over a shadow, as Chrome's own words over a dark shadow are boosted: once, the status row's
+  // counts carried 30% less light than the page's, twice within 6 to 13%)
+  if (shadows.length) c.fillText(t.text, x, baseline);
   // (as the browser draws one: a tenth of the size under the baseline, a fourteenth of it thick)
   if (s.underline) c.fillRect(x, baseline + s.size * 0.1, t.w, Math.max(1 / scale, s.size / 14));
 }
