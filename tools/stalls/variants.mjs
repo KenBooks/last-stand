@@ -149,6 +149,33 @@ function builtAtOnceTold() {
   };
 }
 
+/**
+ * Every pipeline the page asks for after the loading screen, made at once or aside (`createRenderPipelineAsync`,
+ * `createComputePipeline`...), with its label, whether aside, and when (`window.__builtAfter`): a frame held up
+ * by Dawn's workers compiling, with no pipeline made at once in it (`builtAtOnceTold`), is one made aside that a
+ * draw waited for. A variant names its own: `--variants builtAsideTold --read "window.__builtAfter"`.
+ */
+function builtAsideTold() {
+  const device = globalThis.GPUDevice?.prototype;
+  if (!device) return;
+  const told = [];
+  globalThis.__builtAfter = told;
+  const ways = ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline',
+    'createComputePipelineAsync', 'createShaderModule'];
+  for (const way of ways) {
+    const make = device[way];
+    if (!make) continue;
+    device[way] = function (descriptor) {
+      const loading = document.getElementById('loading');
+      if (!loading || loading.classList.contains('done')) {
+        const stack = String(new Error().stack).split('\n').slice(2, 8).map((line) => line.trim());
+        told.push({ at: Math.round(performance.now()), way, label: descriptor?.label ?? null, stack });
+      }
+      return make.call(this, descriptor);
+    };
+  }
+}
+
 /** every part of the stash's glow that loops: main's the glow and its pseudo-elements, #269's spans within it */
 const GLOW_PARTS = '.slot-glow, .slot-glow *, .slot-glow::before, .slot-glow::after';
 
@@ -195,6 +222,14 @@ export const VARIANTS = {
   noMinimap: { script: styled, arg: '#minimap-wrap { display: none !important; }' },
   // (the HUD's status row over the health bar taken out: what its first icons' raster costs a fight, --scenario status)
   noStatusRow: { script: styled, arg: '#buffs { display: none !important; }' },
+  // (the wave's banner taken out: its fade as a run's first seconds end)
+  noBanner: { script: styled, arg: '#banner { display: none !important; }' },
+  // (the skill bar hidden: its slots' cooldowns and lit looks as a skill is first cast in a fight)
+  noHotbar: { script: styled, arg: '#hotbar { visibility: hidden !important; }' },
+  // (the run's objectives and unbanked spoils under the minimap taken out: their first change in a fight)
+  noObjectives: { script: styled, arg: '#hud .objectives, #spoils { display: none !important; }' },
+  // (three's canvas over the engine's composited from the start, never left out for want of an overlay to draw)
+  overShown: { script: styled, arg: 'canvas[style*="opacity: 0"] { opacity: 1 !important; }' },
   noMapMark: { script: styled, arg: '.vm-you { display: none !important; }' },
   // (and the chest's first opening's raster: the stash's slots, the equipment's)
   noStashSlots: { script: styled, arg: '#stash .sitem { display: none !important; }' },
@@ -210,6 +245,7 @@ export const VARIANTS = {
   noParallelCompile: { script: noParallelCompile },
   plantBuilt: { script: plantBuilt, arg: 2 },
   builtAtOnceTold: { script: builtAtOnceTold },
+  builtAsideTold: { script: builtAsideTold },
   // (its digits this run's own: a second run finds none of the first's in the driver's cache)
   newShaders: { script: newShaders, arg: String(1000 + (Date.now() % 9000)) },
   tooltipLayer: { script: styled, arg: '#tooltip { will-change: transform; }' },
