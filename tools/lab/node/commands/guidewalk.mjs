@@ -9,17 +9,20 @@ export default {
     + 'frame till its page is made within a 144th of a second, the page made within 6 frames, and no text shown '
     + 'without its slot of the atlas (`--canary=atlas` keeps the atlas in the game\'s step alone, `--canary=stall` '
     + 'holds the first entry\'s click 10 ms, `--canary=repaint` paints every label again at a repack, `--canary=moved` copies each repack\'s labels '
-    + 'from 2 px beside them); last, a still page packed again must leave its frame as it was',
+    + 'from 2 px beside them, `--canary=over` leaves the frames to be drawn over a kept scene as drawn); last, '
+    + 'a still page packed again must leave its frame as it was, and its UI changed must be drawn over the kept '
+    + 'scene as the frame drawn whole shows it',
   help: 'the guide opened by G in a run (paused) and every page clicked on the browser\'s clock: a click or a frame '
     + 'over 6.94 ms, a page made later than 6 frames, or a text shown blank is a problem',
   options: {
     canary: {
       kind: 'choice',
-      choices: ['atlas', 'stall', 'repaint', 'moved'],
-      usage: 'atlas|stall|repaint|moved',
+      choices: ['atlas', 'stall', 'repaint', 'moved', 'over'],
+      usage: 'atlas|stall|repaint|moved|over',
       help: 'plant a fault the measure must catch: the atlas kept by the game\'s step alone, never while paused '
         + '(atlas), the first entry\'s click held 10 ms (stall), or a repack painting every label again in place of '
-        + 'moving them on the GPU (repaint), or a repack\'s moves copied from 2 px beside their labels (moved)',
+        + 'moving them on the GPU (repaint), a repack\'s moves copied from 2 px beside their labels (moved), or the frames to be drawn over a kept '
+        + 'scene left as drawn (over)',
     },
     ...SETUP_OPTIONS,
     ...COMMON_OPTIONS,

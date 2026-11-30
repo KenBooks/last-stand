@@ -179,6 +179,14 @@ export function rustFrame(width: number, height: number): HTMLCanvasElement | nu
 /** The frame's scene drawn by the engine at `width` by `height` pixels, graded up onto the canvas at the screen's
  *  own (at the scene's, at a quarter of the pixels the panels and labels were as blurred as the scene). Nothing else
  *  draws it: with no engine (the boot throws where it doesn't start) this throws too. */
+/** The last frame's scene kept and only what's over it drawn again (the grade, the outline, the labels, the
+ *  panels): a paused frame whose camera and grade are the last one's and whose UI changed (`core/stillFrame.ts`). */
+export function drawRustOver(): void {
+  const bridge = RUST.bridge;
+  if (!bridge) throw new Error('drawRustOver: the engine has not started');
+  bridge.handle.render_over();
+}
+
 export function drawRust(scene: World, camera: PerspectiveCamera, time: number, width: number, height: number,
   renderer: LookHost, grade?: Grade): void {
   const bridge = RUST.bridge;

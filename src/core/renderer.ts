@@ -8,7 +8,7 @@ import { aimSight } from './sight';
 import { setWholeView, wholeView } from './wholeView';
 import { GameScreen } from './screen';
 import { G } from '../state';
-import { bootRust, drawRust, rustFrame, rustPlain, rustSamples, RUST } from '../engine';
+import { bootRust, drawRust, drawRustOver, rustFrame, rustPlain, rustSamples, RUST } from '../engine';
 import { perfClock } from './perfClock';
 import { sunShadowStill } from '../world/props';
 import type { Wall, WallHit } from '../world/wall';
@@ -1235,9 +1235,15 @@ export function render(): void {
   sendPainted();
   framePart('render: the texts sent');
   // (a paused solo game's frame that changed in nothing is left as drawn: core/stillFrame.ts)
-  const still = !apart && !frameShot.take && frameStill(frameKey(pixels, graded), G.paused);
-  if (still) {
+  const drawn = apart || frameShot.take ? 'whole' : frameStill(frameKey(pixels, graded), G.paused);
+  if (drawn === 'kept') {
     framePart('render: kept as drawn');
+    RUST.renderMs = perfClock.now() - renderBegan;
+    return;
+  }
+  if (drawn === 'over') {
+    drawRustOver();
+    framePart('render: drawn over the kept scene');
     RUST.renderMs = perfClock.now() - renderBegan;
     return;
   }

@@ -12,7 +12,7 @@
 // kit has made the page whole: each must fit a frame at 144 a second. Every text the kit shows must hold a slot of
 // the atlas once the page is made (`textsUnpainted`). Canaries: `atlas` keeps the atlas in the game's step alone, as
 // it was, and the blank words must be caught; `stall` makes the first entry's click wait 10 ms, which must be caught.
-import type { Lab, Report } from './lab';
+import { drawEveryFrame, type Lab, type Report } from './lab';
 import * as portraits from '../../../src/ui/guide/portraits';
 import { atlasPlant, atlasRepacks } from '../../../src/ui/overlay/layer';
 import { atlasSide, atlasUse } from '../../../src/ui/overlay/atlas';
@@ -22,13 +22,14 @@ import { G } from '../../../src/state';
 import { perfClock } from '../../../src/ui/perfHud';
 import { lastFrameParts } from '../../../src/perf/frameParts';
 import { repackHeld, repackLine, type RepackHeld } from './guideRepack';
+import { overHeld, overLine, type OverHeld } from './guideOver';
 
 /** Options of `lab guidewalk`. */
 export interface GuideWalkOptions {
   /** plant a fault the measure must catch: the atlas kept by the game's step alone (`atlas`), the first entry's
    *  click made 10 ms slower (`stall`), a repack painting every label again (`repaint`), or a repack's moves copied
-   *  from beside their labels (`moved`) */
-  canary?: 'atlas' | 'stall' | 'repaint' | 'moved';
+   *  from beside their labels (`moved`), or the frames to be drawn over a kept scene left as drawn (`over`) */
+  canary?: 'atlas' | 'stall' | 'repaint' | 'moved' | 'over';
 }
 
 /** how far right of its label the `moved` canary copies each label from in a repack (px) */
@@ -220,6 +221,9 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
   // (the frame's parts timed by the browser's clock: the lab's stands still within a frame)
   const clock = perfClock.now;
   perfClock.now = realNow;
+  // (frames as a player's game draws them: a paused frame that changed in nothing left as drawn, one whose UI
+  // alone changed drawn over its kept scene; each read of the canvas below draws in the task that reads it)
+  drawEveryFrame(false);
   atlasPlant.notByPanels = canary === 'atlas';
   atlasPlant.repaint = canary === 'repaint';
   const movedBefore = atlasRepacks.moved;
@@ -237,12 +241,14 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
     }
     const moved = atlasRepacks.moved - movedBefore;
     const held = await repackHeld(lab, canary === 'moved' ? MOVED_OFF : 0);
-    return reportOf(pages, picturesMs, canary, moved, held);
+    const over = await overHeld(lab, canary === 'over');
+    return reportOf(pages, picturesMs, canary, moved, held, over);
   } finally {
     clicks.stop();
     perfClock.now = clock;
     atlasPlant.notByPanels = false;
     atlasPlant.repaint = false;
+    drawEveryFrame(true);
     window.__labClock.flow(false);
   }
 }
@@ -250,8 +256,10 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
 /** The walk's lines and problems; under a canary, the problem it planted caught or not. */
 function reportOf(
   pages: PageOpened[], picturesMs: number, canary: GuideWalkOptions['canary'], moved: number, held: RepackHeld,
+  over: OverHeld,
 ): Report {
   const still = repackLine(held);
+  const drawnOver = overLine(over);
   const slow = pages.filter((page) => worstOf(page) > FRAME_MS);
   const late = pages.filter((page) => page.madeIn > MADE_FRAMES);
   const blank = pages.filter((page) => page.blank.length);
@@ -267,6 +275,7 @@ function reportOf(
     `with texts shown blank (no slot of the atlas): ${blank.length}`
       + (blank.length ? ` (${blank.slice(0, 3).map((page) => `${page.name}: ${blankWords(page)}`).join('; ')})` : ''),
     still.line,
+    drawnOver.line,
     'the slowest:',
     ...bySlowest.slice(0, LISTED).map((page) => `  ${lineOf(page)}`),
   ];
@@ -274,6 +283,10 @@ function reportOf(
   if (canary === 'atlas') {
     return { text: `${text}\ncanary: the atlas kept by the game's step alone`,
       problems: blank.length ? [] : ['the blank texts of an atlas never packed again were missed'] };
+  }
+  if (canary === 'over') {
+    return { text: `${text}\ncanary: the frames to be drawn over a kept scene left as drawn`,
+      problems: drawnOver.problem ? [] : ['the UI change never drawn was missed'] };
   }
   if (canary === 'moved') {
     return { text: `${text}\ncanary: each repack's move copied from ${MOVED_OFF} px right of its label`,
@@ -298,6 +311,7 @@ function reportOf(
   ];
   if (!Number.isFinite(picturesMs)) problems.push(lines[0]);
   if (still.problem) problems.push(still.problem);
+  if (drawnOver.problem) problems.push(drawnOver.problem);
   return { text, problems };
 }
 

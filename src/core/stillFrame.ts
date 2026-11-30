@@ -2,16 +2,18 @@
 // (`G.paused`, never in co-op, whose world goes on), so a frame whose camera, grade, size, panels and labels are all
 // as the last drawn one's would draw the same picture again. The engine's canvas keeps showing what it presented
 // last, so the frame's draw is skipped: from the owner, "UI is mostly static content, how can it possibly be slow ?",
-// "UI should close to 0 cost". The guide over the pause menu drew the whole village under it, 4.6 ms a frame.
+// "UI should close to 0 cost". The guide over the pause menu drew the whole village under it, 4.6 ms a frame; a frame
+// whose UI alone changed is drawn over the scene the engine kept (Bulwark's `render_over`).
 // A frame that left a draw out for a pipeline still compiling is drawn again till one leaves none out.
 import { takeOverChanged } from '../engine/frameChanged';
 
-/** Whether a still frame may be left as drawn: a harness that reads the engine's canvas in the task that drew it
- *  turns it off (the lab's `install`), and its measure of a screen's frame on (`wholeFrames`). */
-export const STILL = { on: true };
+/** Whether a still frame may be left as drawn, and one whose UI alone changed drawn over its kept scene (`over`);
+ *  `overKeeps`, a harness's canary, leaves that one as drawn too, its change never shown (`lab guidewalk`). */
+export const STILL = { on: true, over: true, overKeeps: false };
 
-/** For a harness (`lab ui --cost`): the frames left as drawn so far, and why the last frame drawn was drawn. */
-export const stillCount = { kept: 0, why: '' };
+/** For a harness (`lab ui --cost`): the frames left as drawn so far, those drawn over a kept scene, and why the last
+ *  frame drawn was drawn. */
+export const stillCount = { kept: 0, over: 0, why: '' };
 
 /** the last drawn frame's key (`frameKey` in renderer.ts) */
 let drawnKey = '';
@@ -25,21 +27,33 @@ export function drawNextFrame(): void {
   wanted = true;
 }
 
+/** How a frame is drawn: left as the last one (`kept`), only what's over its kept scene drawn again (`over`), or
+ *  drawn whole. */
+export type FrameDrawn = 'kept' | 'over' | 'whole';
+
 /**
- * Whether this frame is left as the last one drawn: the game `paused`, nothing over the world changed, and its `key`
- * the last drawn one's. Asked once a frame, after the panels and labels have sent what changed.
+ * How this frame is drawn: left as the last one drawn where the game is `paused`, nothing over the world changed and
+ * its `key` is the last drawn one's; with something over the world changed and the rest so, only that drawn again
+ * over the scene the engine kept (Bulwark's `render_over`: drawn whole, every page of the guide drew the village
+ * under it again, 2 to 3.5 ms of a frame). Asked once a frame, after the panels and labels have sent what changed.
  */
-export function frameStill(key: string, paused: boolean): boolean {
+export function frameStill(key: string, paused: boolean): FrameDrawn {
   const over = takeOverChanged();
-  const still = STILL.on && paused && !wanted && !leftOut && !over && key === drawnKey;
-  if (still) {
+  const steady = STILL.on && paused && !wanted && !leftOut && key === drawnKey;
+  if (steady && !over) {
     stillCount.kept++;
-    return true;
+    return 'kept';
+  }
+  if (steady && STILL.over) {
+    if (STILL.overKeeps) return 'kept';
+    stillCount.over++;
+    stillCount.why = `drawn over the kept scene: ${over}`;
+    return 'over';
   }
   stillCount.why = drawnWhy(paused, over, key);
   wanted = false;
   drawnKey = key;
-  return false;
+  return 'whole';
 }
 
 /** Why a frame is drawn, the first reason. */

@@ -5,6 +5,7 @@
 import type { Lab } from './lab';
 import { drawnCanvas, webGpuPixels } from './pixels';
 import { render } from '../../../src/core/renderer';
+import { overChanged } from '../../../src/engine/frameChanged';
 import { atlasPlant, atlasRepacks, repackNow } from '../../../src/ui/overlay/layer';
 
 /** a pixel differs where a channel is more than this many levels of 255 apart */
@@ -25,6 +26,8 @@ export interface RepackHeld {
 
 /** The frame as drawn now, read in the task that drew it. */
 function frameNow(): ImageData {
+  // (drawn in this task, to be read in it: a still frame with nothing changed is left as drawn)
+  overChanged('the lab');
   render();
   const canvas = drawnCanvas();
   return webGpuPixels({ left: 0, top: 0, width: canvas.width, height: canvas.height });
