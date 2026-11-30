@@ -134,6 +134,7 @@ export class Panel {
     const restyle = (this.text?.lead ?? 0) !== lead;
     this.text = { text, style, label, w: measured.w, h: measured.h, reach, lead, align: null, wrapped: null };
     this.paintedAt = 0;
+    this.sized();
     if (restyle) uiRestyle(this.id, this.styleFloats());
     return this;
   }
@@ -208,6 +209,7 @@ export class Panel {
     const h = Math.ceil(text.h + reach * 2);
     text.label.show({ w, h, paint });
     this.paintedAt = 0;
+    this.sized();
   }
 
   /** Its wrapped text broken again where its panel's width inside its padding and border has changed. */
@@ -235,8 +237,17 @@ export class Panel {
     const restyle = (this.text?.lead ?? 0) !== 0;
     this.text = { text: key, style: null, label, w, h, reach: 0, lead: 0, align: null, wrapped: null };
     this.paintedAt = 0;
+    this.sized();
     if (restyle) uiRestyle(this.id, this.styleFloats());
     return this;
+  }
+
+  /** Its text's size handed to the engine's layout as it's said, measured already: sent only once its picture was
+   *  painted (at most `PAINTS_A_FRAME` a frame), a new or changed text was laid out at the old one's size or none
+   *  until then, and every screen drew squeezed and skewed frames as it opened or changed (from play: "every screen
+   *  flickered initially... some screen briefly load skewed badly for like 0.25sec"). */
+  private sized(): void {
+    if (this.text) uiContent(this.id, contentOf(this.text, this.scale()));
   }
 
   /** Its layout as the engine takes it: its text's line height laid out as margins round the face's box. */

@@ -99,6 +99,14 @@ async function send(): Promise<void> {
   button.disabled = false;
 }
 
+/** The pane's line for the part being timed: its name without what it says in brackets at its end (a count, the
+ *  way it's drawn without it), which the result lists in full: whole, the longest ran to three lines. */
+export const paneLine = (part: string): string => `Timing ${part.replace(/ \([^()]*\)$/, '')}`;
+
+/** The pane's line for how far it is: its share and the time left. */
+export const leftLine = (share: number, seconds: number): string =>
+  `${Math.round(share * 100)}%, about ${Math.max(1, Math.ceil(seconds))} s left`;
+
 /** The pane at the top showing how far the profile is: its share, the part timed and the time left. */
 function paneShower(): (progress: ProfileProgress) => void {
   const started = performance.now();
@@ -112,9 +120,9 @@ function paneShower(): (progress: ProfileProgress) => void {
     shownAt = now;
     const share = progress.done / progress.total;
     fill.style.transform = `scaleX(${share})`;
-    part.textContent = `Timing ${progress.part.replace(/ \(\d+\)$/, '')}`;
+    part.textContent = paneLine(progress.part);
     const seconds = ((now - started) / progress.done) * (progress.total - progress.done) / 1000;
-    left.textContent = `${Math.round(share * 100)}%, about ${Math.max(1, Math.ceil(seconds))} s left`;
+    left.textContent = leftLine(share, seconds);
   };
 }
 

@@ -99,14 +99,19 @@ const DUEL_ASK: Sheet = [
 /** the profiler's card's layer (`z-index: 47`): left shown while the profiler hides the kit's other layers */
 export const PROFILING_LAYER = 47;
 
+/** how many lines the part being timed has room for */
+const PART_LINES = 2;
+
 /** The profiler's card while it times the frame (`#profiling`, `_perfAsk.scss`): its title, the part being timed,
  *  a bar filling as it goes (the page's fill grown by its `scaleX`, read off its style here) and Cancel. */
 const PROFILING: Sheet = [
   { at: '#profiling', ...FRAMED, hits: true, box: () => ({ border: 2, width: Math.min(360, inWindow(24)),
     padding: [10, 12, 12, 14] }), text: { size: 13, line: 1.35, color: INK } },
   { at: '#profiling .prof-title', text: () => ({ face: 'display', weight: 700, size: 15, color: accent() }) },
-  { at: '#profiling .prof-part', box: { margin: [2, 0, 7, 0], overflow: 'hidden' },
-    text: { color: INK_DIM, whole: true } },
+  // (two lines high whatever it says: kept to one, a long part's name ran past the pane, and a box sized by its words
+  // moved the bar under it each time the part changed; from play, "layout shift on the profiling pane status")
+  { at: '#profiling .prof-part', box: { margin: [2, 0, 7, 0], height: PART_LINES * 13 * 1.35, overflow: 'hidden' },
+    text: { color: INK_DIM } },
   { at: '#profiling .prof-bar', flex: true, box: { direction: 'row', height: 6, overflow: 'hidden' },
     look: { fill: 'rgba(255,255,255,.08)' } },
   { at: '#profiling .prof-fill', box: (element) => ({ width: `${fillShare(element) * 100}%`, height: '100%' }),

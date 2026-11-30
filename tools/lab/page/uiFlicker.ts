@@ -31,6 +31,8 @@ export interface Switches {
 /** the most frames a switch is given to settle, and the most of its pixels a frame between may differ by */
 const SETTLE_MOST = 40;
 const CHANGED_MOST = 0.005;
+/** the most frames a switch may take to show its page: a frame or two while its words are painted and measured */
+const SHOWN_MOST = 3;
 /** how far apart a pixel's channels may be (summed, of 255 each) and still be the same: a frame's grain */
 const GRAIN = 24;
 
@@ -86,8 +88,21 @@ function neitherShare(frame: ImageData, before: ImageData, settled: ImageData): 
   return neither / (frame.data.length / 4);
 }
 
+/** How many frames after the click the settled page first shows (within `CHANGED_MOST` of it): from play, "switching
+ *  tabs takes 1-2sec, no flicker, but still unacceptable, should be instant". */
+function framesTillShown(between: ImageData[], settled: ImageData): number {
+  const shownAt = between.findIndex((frame) => neitherShare(frame, settled, settled) <= CHANGED_MOST);
+  return shownAt < 0 ? between.length + 1 : shownAt + 1;
+}
+
+/** One switch as read: the worst share of a frame between apart from both sides, and the frames it took to show. */
+interface Switched {
+  apart: number;
+  frames: number;
+}
+
 /** The frames after `go` till it settles, against what showed before and what settles: the worst share apart. */
-async function oneSwitch(lab: Lab, screen: Switches, go: () => void, canary: boolean): Promise<number> {
+async function oneSwitch(lab: Lab, screen: Switches, go: () => void, canary: boolean): Promise<Switched> {
   const before = cellNow(screen.cell);
   go();
   const unplant = canary ? screen.hide() : null;
@@ -108,7 +123,7 @@ async function oneSwitch(lab: Lab, screen: Switches, go: () => void, canary: boo
       worst.images = [frame, settled];
     }
   }
-  return apart;
+  return { apart, frames: framesTillShown(between, settled) };
 }
 
 /** Each switch drawn whole from its first frame: a line for each, a problem for each that flickers. */
@@ -120,10 +135,11 @@ export async function switchesShown(lab: Lab, screen: Switches, canary: boolean)
   const lines: string[] = [];
   const problems: string[] = [];
   for (const each of screen.switches) {
-    const apart = await oneSwitch(lab, screen, each.go, canary);
+    const { apart, frames } = await oneSwitch(lab, screen, each.go, canary);
     const said = `${each.name}: ${(apart * 100).toFixed(2)}% of a frame between neither before nor settled`;
-    lines.push(`  ${said}`);
+    lines.push(`  ${said}, shown in ${frames} frame${frames === 1 ? '' : 's'}`);
     if (apart > CHANGED_MOST) problems.push(`${screen.state}: ${FLICKER_CANARY.name}: ${said}`);
+    if (frames > SHOWN_MOST) problems.push(`${screen.state}: ${each.name}: shown ${frames} frames after the click`);
   }
   return { lines, problems };
 }

@@ -29,7 +29,7 @@ import { uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Rule, type Sheet,
   type SheetText } from './sheetRules';
 import { animatedNow, entering, gather, step } from './sheetParts';
-import { HOLD_MOST, canHold, emptyHold, heldLook, release, standStill, type Hold } from './sheetHold';
+import { HOLD_MOST, LAID_AFTER, canHold, emptyHold, heldLook, release, standStill, type Hold } from './sheetHold';
 import { labelsWaiting } from './kitCounts';
 import { now as clock } from './motion';
 import { holdLayout, type PanelStyle } from '../../engine/ui';
@@ -134,17 +134,20 @@ export class SheetTree implements Forwarded {
     if (this.unfinished || sent) this.dirty = true;
     if (this.unfinished) UNFINISHED.add(this);
     else UNFINISHED.delete(this);
-    if (this.hold) this.letGo(!this.unfinished && !sent && !labelsWaiting());
+    // (ready a frame after its words are painted, their sizes laid out: waiting for a frame that sends nothing, a
+    // screen with anything moving in it, a spinner, was held its whole HOLD_MOST, and a tab showed seconds late)
+    if (this.hold) this.letGo(!this.unfinished && !labelsWaiting());
     if (this.hold) HOLDING.add(this);
     else HOLDING.delete(this);
   }
 
   /** The held rewrite let go once its new nodes are ready (`ready`) or it's been held `HOLD_MOST` frames: the panels
    *  replaced taken away and the new ones shown, in one frame. */
-  private letGo(ready: boolean): void {
+  private letGo(painted: boolean): void {
     const hold = this.hold!;
     hold.frames++;
-    if (!ready && hold.frames < HOLD_MOST) {
+    hold.painted = painted ? hold.painted + 1 : 0;
+    if (hold.painted < LAID_AFTER && hold.frames < HOLD_MOST) {
       this.dirty = true;
       return;
     }

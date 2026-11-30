@@ -9,19 +9,23 @@ import type { Panel } from './panel';
 import type { Node } from './sheetNode';
 import type { PanelLook } from '../../engine/ui';
 
-/** the most frames a rewrite is held: a guide's hero page, made in steps, may take longer, and shows as it comes */
-export const HOLD_MOST = 30;
+/** the most frames a rewrite is held: a page held longer shows as it comes, never late */
+export const HOLD_MOST = 8;
+/** the frames a rewrite is held after its words are painted: the frame they're laid out at their sizes in */
+export const LAID_AFTER = 2;
 
 /** What a tree holds while a rewrite gets ready: the panels replaced, still drawn, and the nodes made in their place,
- *  each with the look its rules give it (none till it's followed), given back the frame the old ones go. */
+ *  each with the look its rules give it (none till it's followed), given back the frame the old ones go; how many
+ *  frames it's been held, and for how many of the last its words were all painted. */
 export interface Hold {
   old: Panel[];
   fresh: Map<Node, PanelLook | null>;
   frames: number;
+  painted: number;
 }
 
 /** A new hold, nothing in it yet. */
-export const emptyHold = (): Hold => ({ old: [], fresh: new Map(), frames: 0 });
+export const emptyHold = (): Hold => ({ old: [], fresh: new Map(), frames: 0, painted: 0 });
 
 /** Whether `node`'s children can be held where they stand: it's drawn as last laid out, and isn't scrolled. A tree
  *  that a rewrite before changed this frame has no boxes to read (the guide's tabs, then its entries, then its page:
