@@ -27,6 +27,14 @@ const SCREEN_LAYER = 35;
 /** the title's view box (900 by 120) */
 const TITLE_SHAPE = 120 / 900;
 
+/** A falling ghost's box: where its pane stood (css px, its `data-at`), at the panes' scale, over the screen. */
+function ghostBox(element: Element): PanelStyle {
+  const [left, top, width, height] = ((element as HTMLElement).dataset.at ?? '').split(',').map(Number);
+  const scale = uiScales.panes;
+  return { position: 'absolute', inset: [top / scale, 'auto', 'auto', left / scale], width: width / scale,
+    height: height / scale, grow: 0, basis: 'auto' };
+}
+
 /** A box `n` to a row of its parent's, square where `square`. */
 function inColumns(n: () => number, gap: number, square = false) {
   return (_element: Element, round: Panel | null): PanelStyle => {
@@ -90,6 +98,8 @@ const PANES: Sheet = [
   { at: '.sv-pane', flex: true, box: { position: 'relative', direction: 'column', grow: 1, basis: 0, minWidth: 0,
     minHeight: 0, border: 2 }, look: paneLook, ring: alpha(FRAME, 0.6), animated: true },
   { at: '.sv-pane.current', ring: () => accent(), brackets: true },
+  // (a pane pushed out of the slots, falling away where it stood: `ghostOf` in saves.ts)
+  { at: '.sv-pane.sv-ghost', box: ghostBox },
   { at: '.sv-pane.cloud', ring: HIGHLIGHT },
   { at: '.sv-head', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: 12, shrink: 0,
     padding: SHORT() ? [8, 12, 6, 12] : [14, 16, 8, 16] }) },

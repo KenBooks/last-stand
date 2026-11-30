@@ -20,6 +20,8 @@ import { makeSkillSlot, rarityChips } from './hud';
 import { sfx } from '../core/audio';
 import { linked, refreshAccount } from '../loot/cloud';
 import { CLOUD, cloudIdentityHTML, askConflicts, closeAccountMenu, closeDialog, cloudDialogOpen, initCloudSaves, renderCloudBar } from './cloudSaves';
+import { shownBox } from './kit/press';
+import { uiScales } from './scale';
 import type { ClassDef, DerivedStats, Profile } from '../types';
 
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -208,7 +210,8 @@ const MOVE_MS = 900;
  *  With reduced motion the panes simply change. */
 async function moveSlots(rearrange: () => void | Promise<void>, order: number[], lost: number): Promise<void> {
   const before = new Map<number, DOMRect>();
-  document.querySelectorAll<HTMLElement>('#saves .sv-pane').forEach((p) => before.set(Number(p.dataset.slot), p.getBoundingClientRect()));
+  // (each pane where the engine draws it: the page's are stand-ins out of sight, `kit/press.ts`)
+  document.querySelectorAll<HTMLElement>('#saves .sv-pane').forEach((p) => before.set(Number(p.dataset.slot), shownBox(p)));
   const leaving = lost ? document.querySelector<HTMLElement>(`#saves .sv-pane[data-slot="${lost}"]`) : null;
   const ghost = leaving ? ghostOf(leaving) : null;
   await rearrange();
@@ -221,8 +224,9 @@ async function moveSlots(rearrange: () => void | Promise<void>, order: number[],
     const pane = document.querySelector<HTMLElement>(`#saves .sv-pane[data-slot="${i + 1}"]`);
     const was = from ? before.get(from) : null;
     if (!pane || !was) return;
-    const is = pane.getBoundingClientRect();
-    const zoom = is.width / pane.offsetWidth || 1;
+    const is = shownBox(pane);
+    // (a move in px of the pane's own, the panes' scale, as the sheet reads a transform)
+    const zoom = uiScales.panes;
     const lift = i === 0 ? [{ transform: `translate(${(was.left - is.left) / zoom}px, ${(was.top - is.top) / zoom}px)` },
       { transform: `translate(${(was.left - is.left) / zoom * 0.5}px, -24px) scale(1.03)`, offset: 0.55 },
       { transform: 'none' }]
@@ -236,15 +240,16 @@ async function moveSlots(rearrange: () => void | Promise<void>, order: number[],
   }
 }
 
-/** A still copy of a pane where it stands, over the screen, to fall away once its save is gone. */
+/** A still copy of a pane where it stands, over the screen, to fall away once its save is gone: in the screen's
+ *  own tree, which the engine draws (`savesSheet.ts` stands it at its box, kept as `data-at`), not the page's. */
 function ghostOf(pane: HTMLElement): HTMLElement {
-  const box = pane.getBoundingClientRect();
+  const box = shownBox(pane);
   const copy = pane.cloneNode(true) as HTMLElement;
   copy.classList.add('sv-ghost');
-  const zoom = box.width / pane.offsetWidth || 1;
-  Object.assign(copy.style, { position: 'fixed', left: `${box.left / zoom}px`, top: `${box.top / zoom}px`,
-    width: `${pane.offsetWidth}px`, height: `${pane.offsetHeight}px`, zoom: String(zoom), pointerEvents: 'none', zIndex: '36' });
-  document.body.appendChild(copy);
+  delete copy.dataset.slot;
+  copy.dataset.at = [box.left, box.top, box.width, box.height].join(',');
+  copy.style.pointerEvents = 'none';
+  $('#saves').appendChild(copy);
   return copy;
 }
 
