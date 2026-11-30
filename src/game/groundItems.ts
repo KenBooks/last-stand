@@ -79,8 +79,11 @@ export function setFloorTags(on: boolean, persist = true): void {
 const COLLAPSE_AT = 5;
 /** an expanded pile folds back up past this far from it (m) */
 const COLLAPSE_AWAY_M = 5;
-/** the pile's plates: collapsed (one `N items`), everything, or one rarity alone */
-let expanded: null | 'all' | RarityId = null;
+/** the pile: collapsed (its plate alone), or expanded whole (`all`: every tag, the plate gone), and the rarities
+ *  opened from its plate while collapsed (their tags over it, the plate kept; from review, "If it was expanded for a
+ *  rarity, then it stays, but no overlap. And possible to open two rarities at the same time") */
+let expanded: null | 'all' = null;
+const opened = new Set<RarityId>();
 /** how near the pointer a drop's spot counts as hovering it when its tag isn't drawn (css px) */
 const HOVER_PX = 30;
 /** each candidate's place on the screen as last laid out (css px), for hovering what isn't drawn */
@@ -631,15 +634,15 @@ function drawDrops(): void {
   recolour = false;
 }
 
-/** A crowded pile's plate: `N items · best P +` (collapsed) or `-` (expanded), and the rarities it
- *  holds with their counts, each a click that shows that rarity alone. `spans` are clickable in px of the plate's
- *  art from its left; the counts' line band is `line` (same units). */
+/** A crowded pile's plate: `N items · best P +` (a click there expands the pile whole), and the rarities it holds
+ *  with their counts, each a click that opens or closes that rarity's tags (underlined while open). `spans` are
+ *  clickable in px of the plate's art from its left; the counts' line band is `line` (same units). */
 const COUNT_STYLE: TextStyle = { face: 'body', size: 11, color: '#b8b0a2', shadows: OUTLINE };
 const TITLE_STYLE: TextStyle = { face: 'display', size: 13, color: '#e8ddc4', shadows: OUTLINE };
 /** most rarities the plate's line names before an ellipsis */
 const PLATE_RARITIES = 4;
-function plateArt(total: number, entries: { rarity: RarityId; n: number }[], best: number, open: boolean): LabelArt {
-  const title = `${total} items · best ${best} ${open ? '-' : '+'}`;
+function plateArt(total: number, entries: { rarity: RarityId; n: number }[], best: number): LabelArt {
+  const title = `${total} items · best ${best} +`;
   const shown = entries.slice(0, PLATE_RARITIES);
   const head = measure(title, TITLE_STYLE);
   // (each count its own span: the lab clicks one to filter that rarity; the ellipsis is none)
@@ -679,14 +682,19 @@ function plateArt(total: number, entries: { rarity: RarityId; n: number }[], bes
       let x = 1 + pad.left;
       for (const p of parts) {
         drawText(c, p.text, x, plateLine.y, p.style, s);
+        // (a rarity opened is underlined: its tags are the ones shown over the plate)
+        if (p.rarity && opened.has(p.rarity)) {
+          c.fillStyle = p.style.color;
+          c.fillRect(x, plateLine.y + lineH - 1, p.text.w, 1);
+        }
         x += p.text.w;
       }
     },
   };
 }
 
-/** What a click on the plate at (x, y, css px) means: its counts filter to that rarity, anywhere else collapses
- *  or expands it (`toggle`), and nothing off it. */
+/** What a click on the plate at (x, y, css px) means: its counts open or close that rarity, anywhere else expands
+ *  the pile whole (`toggle`), and nothing off it. */
 export function plateHit(x: number, y: number): 'toggle' | RarityId | null {
   const el = plateLabel;
   if (!el || !el.shown) return null;
@@ -710,17 +718,57 @@ export function floorPlate(): { x: number; y: number; w: number; h: number; line
   };
 }
 
-const setExpanded = (v: null | 'all' | RarityId): void => { expanded = v; };
-/** A plate click: its counts filter to that rarity, anywhere else on it collapses or expands the pile. */
+/** A plate click: its counts open or close that rarity's tags, anywhere else on it expands the pile whole (the
+ *  plate goes with it: from review, "When expanded, should hide the button"). */
 function applyPlateHit(hit: 'toggle' | RarityId): void {
-  if (hit === 'toggle') setExpanded(expanded ? null : 'all');
-  else setExpanded(expanded === hit ? 'all' : hit);
+  if (hit === 'toggle') {
+    expanded = 'all';
+    opened.clear();
+  } else if (opened.has(hit)) {
+    opened.delete(hit);
+  } else {
+    opened.add(hit);
+  }
 }
 
-/** The labels over the drops (#997): five or fewer stack where they would overlap, as before; past
- *  that a crowded pile shows one plate (`N items · best P`, its rarities, each a click that shows that rarity
- *  alone; a click anywhere else on it expands or collapses the pile). Hovering any shard still shows its name and
- *  card, and an expanded pile folds back up past 5 m from it. With tags off in Settings, none show until hovered. */
+/** The pile folded back up: its plate alone. */
+function collapse(): void {
+  expanded = null;
+  opened.clear();
+}
+
+/** The tags of `shown` stacked from the lowest up, each moved up past whatever it would lie on (`placed`, which
+ *  holds anything laid first, the plate among them): css px boxes, each tag placed where it ends up. */
+function stackTags(shown: { d: Drop; s: { x: number; y: number } }[], placed: Box[], ratio: number): void {
+  const u = uiScales.ui;
+  for (const { d, s } of [...shown].sort((a, b) => b.s.y - a.s.y)) {
+    const el = setDropArt(d, ratio);
+    el.shown = true;
+    // (stacked on the page, css px: the art's px at the lobby's scale)
+    const w = el.size.w * u, h = el.size.h * u;
+    const r = { x: s.x - w / 2, y: s.y - h, w, h };
+    for (let i = 0; i < STACK_TRIES; i++) {
+      const hit = placed.find((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
+      if (!hit) break;
+      r.y = hit.y - h - 2 * u;
+    }
+    placed.push(r);
+    el.x = r.x;
+    el.y = r.y;
+  }
+}
+
+/** a box on the page (css px) */
+interface Box { x: number; y: number; w: number; h: number }
+/** how many times a tag is moved up past what it lies on before it's left where it is */
+const STACK_TRIES = 40;
+
+/** The labels over the drops (#997): five or fewer stack where they would overlap, as before; past that a crowded
+ *  pile shows one plate (`N items · best P`, its rarities), expanded by a click alone, never a hover (from review:
+ *  "Should expand on click, not on hover"). A click on a rarity's count opens its tags over the plate, which stays,
+ *  several rarities at once; anywhere else on it shows every tag and hides the plate. A hovered item shows its card,
+ *  never its tag over the plate, and an expanded pile folds back up past 5 m from it. With tags off in Settings, none
+ *  show until hovered. */
 function placeLabels(): void {
   screenAt.clear();
   const candidates = [...drops.values()].filter((d) => {
@@ -732,59 +780,45 @@ function placeLabels(): void {
     else screenAt.set(d.id, { x: s.x, y: s.y });
     return !s.behind;
   });
-  const u = uiScales.ui, ratio = iconRatio();
+  const ratio = iconRatio();
   // tags off: the hovered drop alone shows, at its anchor
   if (!tagsOn) {
     hidePlate();
     for (const { d, s } of candidates) showDrop(d, s, d === hovered);
     return;
   }
-  // an expanded pile folds back up left with five or fewer, or walked past 5 m from
-  if (candidates.length <= COLLAPSE_AT) expanded = null;
-  else if (expanded) {
+  // five or fewer: every tag, stacked, and no plate
+  if (candidates.length <= COLLAPSE_AT) {
+    collapse();
+    hidePlate();
+    stackTags(candidates, [], ratio);
+    return;
+  }
+  // an expanded pile folds back up walked past 5 m from
+  if (expanded || opened.size) {
     let cx = 0, cz = 0;
     for (const { d } of candidates) { cx += d.x; cz += d.z; }
     const p = G.player?.pos;
-    if (p && Math.hypot(p.x - cx / candidates.length, p.z - cz / candidates.length) > COLLAPSE_AWAY_M) expanded = null;
+    if (p && Math.hypot(p.x - cx / candidates.length, p.z - cz / candidates.length) > COLLAPSE_AWAY_M) collapse();
   }
-  if (expanded && expanded !== 'all' && !candidates.some(({ d }) => d.item.rarity === expanded)) expanded = 'all';
-  const showAll = !expanded || expanded === 'all';
   const counts = new Map<RarityId, number>();
   for (const { d } of candidates) counts.set(d.item.rarity, (counts.get(d.item.rarity) ?? 0) + 1);
+  // (a rarity opened that the pile no longer holds is closed)
+  for (const rarity of [...opened]) if (!counts.has(rarity)) opened.delete(rarity);
   const entries = [...counts].map(([rarity, n]) => ({ rarity, n })).sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity));
   const best = candidates.reduce((m, { d }) => Math.max(m, itemPower(d.item)), 0);
-  if (!expanded) {
-    for (const { d, s } of candidates) showDrop(d, s, d === hovered);
-    showPlate(candidates, entries, best);
+  // expanded whole: every tag, stacked, the plate gone
+  if (expanded === 'all') {
+    hidePlate();
+    stackTags(candidates, [], ratio);
     return;
   }
-  const shown = candidates
-    .filter(({ d }) => showAll || d.item.rarity === expanded || d === hovered)
-    .sort((a, b) => b.s.y - a.s.y);
-  const placed: { x: number; y: number; w: number; h: number }[] = [];
-  for (const { d, s } of shown) {
-    const el = setDropArt(d, ratio);
-    el.shown = true;
-    // (stacked on the page, css px: the art's px at the lobby's scale)
-    const w = el.size.w * u, h = el.size.h * u;
-    const r = { x: s.x - w / 2, y: s.y - h, w, h };
-    for (let i = 0; i < 20; i++) {
-      const hit = placed.find((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
-      if (!hit) break;
-      r.y = hit.y - h - 2 * u;
-    }
-    placed.push(r);
-    el.x = r.x;
-    el.y = r.y;
-  }
-  for (const { d } of candidates) if (!shown.some((s) => s.d === d) && d !== hovered) d.label.shown = false;
-  // a filtered-out hovered drop still shows, at its anchor
-  if (hovered && !shown.some((s) => s.d === hovered)) {
-    const at = screenAt.get(hovered.id);
-    if (at) showDrop(hovered, at, true);
-  }
-  if (placed.length === 0) { hidePlate(); return; }
-  showPlate(candidates, entries, best, placed.reduce((a, b) => (b.y > a.y ? b : a)));
+  // collapsed, its rarities opened or not: the plate where it always stands, and the opened rarities' tags stacked
+  // clear of it (laid first, so a tag that would lie on it goes up past it)
+  const plate = showPlate(candidates, entries, best);
+  const shown = candidates.filter(({ d }) => opened.has(d.item.rarity));
+  for (const { d } of candidates) if (!opened.has(d.item.rarity)) d.label.shown = false;
+  stackTags(shown, plate ? [plate] : [], ratio);
 }
 
 /** A drop's tag shown (`on`) at its anchor, or hidden. */
@@ -812,24 +846,21 @@ function hidePlate(): void {
   plateKey = '';
 }
 
-/** The pile's plate shown: by the shards when collapsed, under the stack when expanded. */
-function showPlate(candidates: { d: Drop; s: { x: number; y: number } }[], entries: { rarity: RarityId; n: number }[], best: number, under?: { x: number; y: number; w: number; h: number }): void {
-  if (candidates.length === 0) { hidePlate(); return; }
-  const u = uiScales.ui, key = `${candidates.length}|${entries.map((e) => `${e.rarity}:${e.n}`).join(',')}|${best}|${expanded ? '1' : ''}`;
+/** The pile's plate shown over its lowest drop, kept on the screen: its box (css px), or null with no pile. It
+ *  stands there whatever rarities are open, so a click on one never moves it. */
+function showPlate(candidates: { d: Drop; s: { x: number; y: number } }[], entries: { rarity: RarityId; n: number }[], best: number): Box | null {
+  if (candidates.length === 0) { hidePlate(); return null; }
+  const open = [...opened].sort().join(',');
+  const u = uiScales.ui, key = `${candidates.length}|${entries.map((e) => `${e.rarity}:${e.n}`).join(',')}|${best}|${open}`;
   if (!plateLabel) { plateLabel = new Label(ORDER.floor); plateLabel.sizedBy = 'ui'; plateLabel.ax = plateLabel.ay = 0; }
-  if (key !== plateKey) { plateLabel.show(plateArt(candidates.length, entries, best, !!expanded)); plateKey = key; }
+  if (key !== plateKey) { plateLabel.show(plateArt(candidates.length, entries, best)); plateKey = key; }
   const el = plateLabel, w = el.size.w * u, h = el.size.h * u;
-  // (collapsed: at the lowest drop; expanded: under the lowest tag; either way kept on the screen)
-  let ax = 0, ay = 0;
-  if (under) { ax = under.x + under.w / 2; ay = under.y + under.h; }
-  else {
-    const low = candidates.reduce((a, b) => (b.s.y > a.s.y ? b : a));
-    ax = low.s.x; ay = low.s.y;
-  }
+  const low = candidates.reduce((a, b) => (b.s.y > a.s.y ? b : a));
   const margin = 8;
   el.shown = true;
-  el.x = Math.max(margin, Math.min(window.innerWidth - w - margin, ax - w / 2));
-  el.y = Math.max(margin, Math.min(window.innerHeight - h - margin, ay - h + (under ? 4 * u : 0)));
+  el.x = Math.max(margin, Math.min(window.innerWidth - w - margin, low.s.x - w / 2));
+  el.y = Math.max(margin, Math.min(window.innerHeight - h - margin, low.s.y - h));
+  return { x: el.x, y: el.y, w, h };
 }
 
 /** the label a touch tapped last: the next tap on it picks the item up */
