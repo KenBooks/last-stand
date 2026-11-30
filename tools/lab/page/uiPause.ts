@@ -131,10 +131,11 @@ export function profilingShown(): PauseFound {
   const pane = document.querySelector<HTMLElement>('#profiling');
   if (!pane?.checkVisibility()) return { lines: [], problems: ['profiling: no pane shown'] };
   const problems: string[] = [];
-  const rect = pane.getBoundingClientRect();
+  // (where the kit draws it)
+  const rect = boxOf(pane);
   const outside = rect.top < 0 || rect.left < 0 || rect.bottom > innerHeight || rect.right > innerWidth;
   if (outside) problems.push('profiling: the pane reaches past the window');
-  const cancel = pane.querySelector<HTMLElement>('#btn-profile-cancel')!.getBoundingClientRect();
+  const cancel = boxOf(pane.querySelector<HTMLElement>('#btn-profile-cancel')!);
   if (cancel.right > rect.right || cancel.bottom > rect.bottom) problems.push('profiling: Cancel runs past the pane');
   for (const selector of HIDDEN_WHILE_PROFILING) {
     const panel = document.querySelector<HTMLElement>(selector);

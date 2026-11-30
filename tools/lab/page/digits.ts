@@ -121,6 +121,8 @@ function setOut(look: Look): { probe: HTMLElement; size: number } {
     fontFamily: look.family, fontWeight: look.weight, fontStyle: look.style, fontSize: `${SIZE}px`,
     lineHeight: '1.6', fontVariantNumeric: look.numeric, fontFeatureSettings: look.features,
   });
+  // (seen whatever hides the body's children: the profiler's `body.profiling` hides every one but its own)
+  probe.style.setProperty('visibility', 'visible', 'important');
   for (const digit of DIGITS) {
     const box = document.createElement('span');
     box.textContent = digit;

@@ -12,6 +12,7 @@ import {
 import { costKnown, profileLines, shareOf } from '../perf/profileReport';
 import { partRows, type PartRow } from '../perf/gpuParts';
 import { LAYERS, everyLayer } from './kit/panel';
+import { PROFILING_LAYER } from './toastSheet';
 
 /** the scene's parts listed under the button, the page's after them (the report has them all) */
 const PARTS_SHOWN = 3;
@@ -36,6 +37,8 @@ function showLayers(): void {
   const body = document.body.classList;
   const running = body.contains('profiling');
   for (const [z, shown] of everyLayer()) {
+    // (the profiler's own card stays, as its page element did)
+    if (z === PROFILING_LAYER) continue;
     const part = z === LAYERS.modal ? 'profiling-pause' : 'profiling-panels';
     shown.show(!running || body.contains(part));
   }

@@ -94,6 +94,34 @@ const DUEL_ASK: Sheet = [
   { at: '#duel-ask .btn', when: TOUCH, box: () => ({ minHeight: FINGER / uiScales.ui }) },
 ];
 
+/** the profiler's card's layer (`z-index: 47`): left shown while the profiler hides the kit's other layers */
+export const PROFILING_LAYER = 47;
+
+/** The profiler's card while it times the frame (`#profiling`, `_perfAsk.scss`): its title, the part being timed,
+ *  a bar filling as it goes (the page's fill grown by its `scaleX`, read off its style here) and Cancel. */
+const PROFILING: Sheet = [
+  { at: '#profiling', ...FRAMED, box: () => ({ border: 2, width: Math.min(360, inWindow(24)),
+    padding: [10, 12, 12, 14] }), text: { size: 13, line: 1.35, color: INK } },
+  { at: '#profiling .prof-title', text: () => ({ face: 'display', weight: 700, size: 15, color: accent() }) },
+  { at: '#profiling .prof-part', box: { margin: [2, 0, 7, 0], overflow: 'hidden' },
+    text: { color: INK_DIM, whole: true } },
+  { at: '#profiling .prof-bar', flex: true, box: { direction: 'row', height: 6, overflow: 'hidden' },
+    look: { fill: 'rgba(255,255,255,.08)' } },
+  { at: '#profiling .prof-fill', box: (element) => ({ width: `${fillShare(element) * 100}%`, height: '100%' }),
+    look: () => ({ fill: accent() }) },
+  { at: '#profiling .prof-foot', flex: true, box: { direction: 'row', alignItems: 'center', gap: 10,
+    margin: [8, 0, 0, 0] }, text: { color: INK_DIM } },
+  { at: '#profiling .btn', box: { margin: [0, 0, 0, 'auto'], padding: [4, 12] }, text: { size: 13 } },
+  { at: '#profiling .btn', when: TOUCH, box: () => ({ minHeight: Math.max(32 * uiScales.touch, 34) / uiScales.ui,
+    padding: [4, 14] }) },
+];
+
+/** How far the profiler's fill has grown (its `scaleX`, 0 to 1). */
+function fillShare(element: Element): number {
+  const scale = /scaleX\(([-\d.]+)\)/.exec((element as HTMLElement).style.transform)?.[1];
+  return Math.min(1, Math.max(0, scale === undefined ? 0 : parseFloat(scale)));
+}
+
 /** the performance report's prompt's top: under the choice after a wave while it shows (`perf/consent.ts` writes it as
  *  `calc(Npx / var(--ui, 1))`, css px), else 12 */
 function perfAskTop(element: HTMLElement): number {
@@ -104,6 +132,7 @@ function perfAskTop(element: HTMLElement): number {
 /** The cards drawn by the engine from now on (the page's z-indices their layers). */
 export function drawToasts(): void {
   drawToast({ id: 'perf-ask', sheet: PERF_ASK, z: 46, top: perfAskTop });
+  drawToast({ id: 'profiling', sheet: PROFILING, z: PROFILING_LAYER, top: 12 });
   drawToast({ id: 'duel-ask', sheet: DUEL_ASK, z: 102, top: 64,
     here: (element) => element.parentElement === document.body });
 }
