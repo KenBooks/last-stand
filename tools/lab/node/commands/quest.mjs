@@ -1,0 +1,29 @@
+// `npm run lab -- quest`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
+import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
+import { COMMON_OPTIONS } from '../optionKit.mjs';
+
+/** `lab quest`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
+export default {
+  summary: 'Hollis’s lost-parchment hunt (issue #929): the quest offered only past wave 10, its option marked, its '
+    + 'briefing naming title, objective and reward, the side-panel count ticking to 10 of 10 as each page is taken by E, '
+    + 'progress kept across a reload, a different word once done, the circlet on the records’ shelf and +2% pace; '
+    + '`--canary` unmarks the quest option and hides the tracker, each of which must be found',
+  help: 'Hollis’s lost-parchment hunt: wave-10 gate, marked quest option, briefing, side-panel count to 10 of 10, '
+    + 'saved progress, circlet reward and +2% pace, each parchment pictured where it lies',
+  options: {
+    canary: {
+      kind: 'switch',
+      help: 'unmark the quest option and hide the tracker, which must be found',
+    },
+    ...COMMON_OPTIONS,
+  },
+  each(side, options) {
+    return side.command('quest', { canary: Boolean(options.canary) });
+  },
+  finish(results, options, session) {
+    return textWithMoments(results, session.outFor('quest'), session.browser);
+  },
+  textOf: asText,
+  problemsOf: problemsIn,
+  pictures: picturePairs,
+};

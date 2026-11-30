@@ -19,6 +19,7 @@ import { scholarSteps, type Scholar } from '../../entities/models/scholar';
 import { blockGeometry, bookShape, printGeometry, type BookShape } from '../../entities/models/book';
 import { SCHOLAR_DESK, SCHOLAR_DOES } from '../../data/houses/library';
 import { HOUSE_OBJECTS } from '../../data/houses';
+import { buildRoomParchment } from '../parchments';
 import { scholarRounds, type Rounds } from '../scholarRounds';
 import { chairSeat } from '../seats';
 import { joinParts, seatWoods } from '../stool';
@@ -810,6 +811,8 @@ export function build(group: Node): Room {
       });
     }
   };
+  // (one lost page among the shelves while the hunt shows it: world/parchments.ts)
+  buildRoomParchment(g, 'library', 3.4, -2.2);
   const room = finish(id, b, {
     look: libraryLook(),
     *seatFolk() {

@@ -1,0 +1,220 @@
+// tools/lab `quest`: Hollis's lost-parchment hunt end to end (issue #929), as a player
+// plays it. The wave-10 gate, the marked quest option, the briefing's title, objective
+// and reward, every page taken by E where it lies (seven outdoors, three in rooms),
+// the side-panel count ticking to 10 of 10, progress kept across a reload, a different
+// word once done, the circlet on the records' shelf and +2% pace on the hero.
+// The hunt's own modules are new to this branch: where the hunt has it (branch only) its API rides `G.hollisQuest`;
+// on main's side of an A/B the field is missing, and the measure stays green reporting "not in this tree".
+import * as THREE from 'three';
+import { type Lab, type Pictured, type Report } from './lab';
+import type { HollisQuestApi } from '../../../src/game/hollisQuest';
+import { G } from '../../../src/state';
+import { saveProfile } from '../../../src/loot/profile';
+import { villageObject } from '../../../src/game/village';
+import { talkAnswerable, talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
+import { enterRoom } from '../../../src/game/rooms';
+import { toVillage } from './village';
+import { stand, useByE, viewAs } from './houses';
+import { holdThroughDoor } from './housesDoor';
+
+export interface QuestOptions { canary: boolean }
+
+/** the most frames a talk's lines may take to show before its replies are offered */
+const REVEAL_MOST = 600;
+/** the quest's card and count, as the tracker shows them */
+const trackerCount = (): string =>
+  document.querySelector('#quest .q-count')?.textContent ?? '';
+const trackerShown = (): boolean =>
+  !(document.querySelector('#quest')?.classList.contains('hidden') ?? true);
+/** the replies offered now, and whether the quest's own carries its mark */
+const replyButtons = (): HTMLButtonElement[] =>
+  [...document.querySelectorAll<HTMLButtonElement>('#talk .tk-reply')];
+const saysText = (): string => document.querySelector('#talk .tk-says')?.textContent ?? '';
+
+async function finishReveal(lab: Lab): Promise<boolean> {
+  for (let i = 0; i < REVEAL_MOST && !talkAnswerable(); i++) await lab.step(1);
+  return talkAnswerable();
+}
+
+export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
+  const lines: string[] = [];
+  const problems: string[] = [];
+  const moments: Pictured[] = [];
+  // (the hunt's own modules are new to this branch: `G.hollisQuest` is set where the game has it, and missing
+  // on main's side of an A/B, which stays green reporting "not in this tree")
+  const hq = (G as unknown as { hollisQuest?: HollisQuestApi }).hollisQuest ?? null;
+  if (!hq) return { text: 'not in this tree', problems };
+  await toVillage(lab);
+  lab.drawing = true;
+  await viewAs(lab, 'third');
+  // (a hunt of its own every run: nothing of an earlier run in this browser's storage)
+  delete (G.profile as { questHollis?: unknown }).questHollis;
+  Object.assign(G.profile.records, { runs: 0, bestWave: 0, banked: 0, bestReached: {} });
+  saveProfile(G.profile);
+
+  /** inside house `id` (rooms entered straight, as `talk` goes from the library to the shop) */
+  async function enterHouse(id: 'library' | 'records' | 'tavern'): Promise<void> {
+    if (G.arena.room !== id) enterRoom(id);
+    await lab.until(() => G.arena.room === id, 600, `never got into the ${id}`);
+    await lab.step(15);
+  }
+
+  // --- the gate: no wave 10 anywhere, no quest option ---
+  await enterHouse('library');
+  {
+    const him = villageObject('scholar')!;
+    await stand(lab, him.stand, 0);
+    await useByE(lab, him, problems);
+    if (!talkOpen()) return { text: 'E at his table opened no talk', problems: [...problems, 'quest: no talk opened'] };
+    if (!await finishReveal(lab)) problems.push('quest: the first talk never offered its replies');
+    const offered = replyButtons().map((b) => b.querySelector('.tx')?.textContent ?? '');
+    lines.push(`gated: offered [${offered.join(' | ')}]`);
+    if (offered.some((t) => t.includes('Quest'))) problems.push('quest: the quest offered before any wave 10');
+    // (unstarted, every page stays hidden: nowhere to take, nothing to see)
+    const hidden = hq.spots.every((s) => !hq.parchmentShown(`parchment-${s.id}`));
+    lines.push(`unstarted: pages ${hidden ? 'hidden' : 'SHOWN'}`);
+    if (!hidden) problems.push('quest: pages show before the hunt starts');
+    moments.push(await lab.screen('quest-gated', ['gated: no quest option before wave 10']));
+    await lab.step(1, () => ({ keys: ['escape'] }));
+    await lab.step(5);
+  }
+
+  // --- wave 10 banked in the crypt: the marked option, the briefing, taken up ---
+  Object.assign(G.profile.records, { bestReached: { crypt: 10 } });
+  saveProfile(G.profile);
+  if (!hq.questAvailable()) problems.push('quest: not available with wave 10 banked in the crypt');
+  await enterHouse('library');
+  {
+    const him = villageObject('scholar')!;
+    await stand(lab, him.stand, 0);
+    await useByE(lab, him, problems);
+    if (!await finishReveal(lab)) problems.push('quest: the briefing never offered its replies');
+    const quested = replyButtons().find((b) => (b.querySelector('.tx')?.textContent ?? '').includes('Quest'));
+    if (!quested) {
+      problems.push('quest: no quest option past wave 10');
+    } else {
+      if (!quested.classList.contains('quest')) problems.push('quest: the quest option carries no quest mark');
+      lines.push(`offered: "${quested.querySelector('.tx')?.textContent}"${quested.classList.contains('quest') ? ', marked' : ', UNMARKED'}`);
+      // (the canary: the mark taken off, which the check above must catch)
+      if (options.canary) quested.classList.remove('quest');
+      if (!quested.classList.contains('quest')) problems.push('quest: the quest option carries no quest mark (canary)');
+    }
+    moments.push(await lab.screen('quest-offer', ['past wave 10: the quest option, marked, and its briefing']));
+    const n = replyButtons().findIndex((b) => (b.querySelector('.tx')?.textContent ?? '').includes('Quest'));
+    if (n >= 0 && n < 9) {
+      await lab.step(1, () => ({ keys: [String(n + 1)] }));
+      if (!await finishReveal(lab)) problems.push('quest: the briefing never showed');
+      const says = saysText();
+      for (const want of ['Hollis’s Lost Parchments', '10', 'Hollis’s Circlet', '+2%']) {
+        if (!says.includes(want)) problems.push(`quest: the briefing never says "${want}"`);
+      }
+      lines.push(`briefing: title, objective and reward shown (${says.length} chars)`);
+      // (take it up: the reply with the quest's act ends the node at questTake)
+      const take = replyButtons().findIndex((b) => (b.querySelector('.tx')?.textContent ?? '').includes('find them'));
+      if (take >= 0) await lab.step(1, () => ({ keys: [String(take + 1)] }));
+      await lab.step(5);
+    }
+    await lab.step(1, () => ({ keys: ['escape'] }));
+    await lab.step(5);
+  }
+  if (!hq.questStarted()) problems.push('quest: the hunt never started');
+  const speedBefore = G.player.stats.moveSpeed;
+  lines.push(`tracker: ${trackerShown() ? 'shown' : 'HIDDEN'} ("${trackerCount()}")`);
+  if (!trackerShown()) problems.push('quest: no side-panel tracker once taken up');
+  if (!trackerCount().includes('0 of 10')) problems.push(`quest: the tracker counts "${trackerCount()}", not "0 of 10"`);
+  moments.push(await lab.screen('quest-tracker', ['taken up: the side-panel count at 0 of 10']));
+  if (options.canary) (document.querySelector('#quest') as HTMLElement).style.display = 'none';
+  if (!trackerShown() || getComputedStyle(document.querySelector('#quest')!).display === 'none') {
+    if (options.canary) problems.push('quest: the tracker hidden (canary)');
+    else problems.push('quest: the tracker hidden once taken up');
+  }
+  if (options.canary) (document.querySelector('#quest') as HTMLElement).style.display = '';
+
+  // --- every page where it lies, taken by E ---
+  let taken = 0;
+  for (const spot of hq.spots) {
+    // (rooms entered straight, as `talk` goes from the library to the shop; the village by its rooms' own doors)
+    if (spot.room) {
+      if (G.arena.room !== spot.room) enterRoom(spot.room);
+    } else if (G.arena.room) {
+      const out = villageObject(`${G.arena.room}Out`)!;
+      await stand(lab, out.stand, 0);
+      problems.push(...await holdThroughDoor(lab, out, moments, null));
+      await lab.until(() => !G.arena.room, 600, 'a room’s door never let him out');
+    }
+    await lab.step(10);
+    const o = villageObject(`parchment-${spot.id}`);
+    if (!o) { problems.push(`quest: no village object for the ${spot.id} page`); continue; }
+    await stand(lab, o.stand, 0);
+    await lab.step(5);
+    // (pictured where it lies, before E takes it: after, its hunt hides it)
+    moments.push(lab.picture(`quest-page-${spot.id}`, ['third'], [`page at ${spot.hint}: ${taken + 1} of ${hq.spots.length}`],
+      { at: new THREE.Vector3(spot.at[0], 1, spot.at[1]), distance: 2.2 }));
+    if (spot.id === 'fountain') {
+      moments.push(await lab.screen('quest-tracker-village', ['outdoors: the side-panel count ticking on']));
+    }
+    await useByE(lab, o, problems);
+    await lab.step(5);
+    taken = hq.questCount();
+    lines.push(`page ${spot.id}: ${taken} of ${hq.spots.length}${spot.room ? ` (in the ${spot.room})` : ''}`);
+    if (taken !== hq.spots.indexOf(spot) + 1) problems.push(`quest: the count after the ${spot.id} page is ${taken}`);
+  }
+  if (!hq.questDone()) problems.push(`quest: all pages taken but the hunt is not done (${taken} of 10)`);
+
+  // --- progress kept: a reload still knows the pages ---
+  {
+    const kept = JSON.parse(localStorage.getItem(`last-stand.profile.${G.profile.classId}.v1`) ?? '{}');
+    const n = kept?.questHollis?.collected?.length ?? 0;
+    lines.push(`kept: ${n} of 10 pages in storage`);
+    if (n !== hq.spots.length) problems.push(`quest: storage kept ${n} of 10 pages`);
+  }
+
+  // --- done: a different word, the circlet, +2% pace ---
+  if (G.arena.room !== 'records') enterRoom('records');
+  await lab.step(15);
+  {
+    const circlet = G.arena.shownGroup().getObjectByName('hollis-circlet') ?? undefined;
+    lines.push(`circlet: ${circlet ? 'on its shelf' : 'MISSING from its shelf'}`);
+    if (!circlet) problems.push('quest: no circlet on the records’ shelf once done');
+    else if (!circlet.visible) problems.push('quest: the circlet hidden once the hunt is done');
+    else {
+      // (stood before its shelf, facing it: the close-up frames the circlet, not the room)
+      const at = circlet.getWorldPosition(new THREE.Vector3());
+      const middle = new THREE.Vector3();
+      G.arena.shownGroup().getWorldPosition(middle);
+      const toHero = middle.clone().sub(at).setY(0).normalize();
+      const [sx, sz] = [at.x + toHero.x * 1.3, at.z + toHero.z * 1.3];
+      await stand(lab, [sx, sz], Math.atan2(at.x - sx, at.z - sz));
+      await lab.step(10);
+      moments.push(lab.picture('quest-circlet', ['back'], ['done: Hollis’s Circlet on its shelf'], { at, distance: 0.9 }));
+    }
+  }
+  if (G.arena.room !== 'library') enterRoom('library');
+  await lab.step(15);
+  {
+    const him = villageObject('scholar')!;
+    await stand(lab, him.stand, 0);
+    await useByE(lab, him, problems);
+    if (await finishReveal(lab)) {
+      const offered = replyButtons().map((b) => b.querySelector('.tx')?.textContent ?? '');
+      if (!offered.some((t) => t.includes('circlet'))) problems.push('quest: no done dialogue option once complete');
+      const n = replyButtons().findIndex((b) => (b.querySelector('.tx')?.textContent ?? '').includes('circlet'));
+      if (n >= 0) {
+        await lab.step(1, () => ({ keys: [String(n + 1)] }));
+        if (!await finishReveal(lab)) problems.push('quest: the done word never showed');
+      }
+      const says = saysText();
+      if (!says.includes('circlet')) problems.push('quest: done, but Hollis never names the circlet');
+      lines.push(`done: "${says.slice(0, 80)}…"`);
+      moments.push(await lab.screen('quest-done', ['done: a different word, naming the circlet']));
+    } else problems.push('quest: the done talk never offered its replies');
+    await lab.step(1, () => ({ keys: ['escape'] }));
+    await lab.step(5);
+  }
+  const speedAfter = G.player.stats.moveSpeed;
+  const pace = speedAfter / speedBefore;
+  lines.push(`pace: ${speedBefore.toFixed(3)} -> ${speedAfter.toFixed(3)} (x${pace.toFixed(3)})`);
+  if (Math.abs(pace - 1.02) > 0.005) problems.push(`quest: pace x${pace.toFixed(3)}, not x1.02`);
+
+  return { text: lines.join('\n'), problems, moments };
+}

@@ -13,6 +13,7 @@ import { G } from '../state';
 import { RUN } from '../data/balance';
 import { VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '../data/village';
 import { HOUSE_OBJECTS } from '../data/houses';
+import { parchmentObjects, parchmentShown } from './hollisQuest';
 import { input, isDown, overPanels, wasPressed, cylinder } from '../core/input';
 import { setLens, viewMode } from '../core/renderer';
 import { groundHeight } from '../world/ground';
@@ -82,7 +83,7 @@ const LAMP_SHADOWS = 2;
 let hooks: VillageHooks;
 /** every object to use: the village's, its houses' doors and what stands in their rooms (each used only where it
  *  stands: `here`) */
-const OBJECTS: readonly VillageObject[] = [...VILLAGE_OBJECTS, ...HOUSE_OBJECTS];
+const OBJECTS: readonly VillageObject[] = [...VILLAGE_OBJECTS, ...HOUSE_OBJECTS, ...parchmentObjects()];
 /** Whether `o` stands where the hero is: in the room he's in, or in the village with him. */
 const here = (o: VillageObject): boolean => (o.room ?? null) === (G.arena?.room ?? null);
 /** the object the hero is near (the one E uses), the pointer's (top view), the one he's walking to use, and the one
@@ -182,6 +183,8 @@ const floorAt = (o: VillageObject): number => groundHeight(o.at[0], o.at[1]);
  *  names the one near, and its name over it stood under the button in the screen's corner. */
 const named = (o: VillageObject): boolean => {
   if (!hooks.active() || opened === o || !here(o)) return false;
+  // (a lost parchment names itself only while its hunt shows it: unstarted or taken, it's not there)
+  if (o.use === 'parchment' && !parchmentShown(o.id)) return false;
   if (o === near) return !input.touchMode;
   return o === pointed || o === going;
 };
@@ -244,6 +247,7 @@ function nearest(): VillageObject | null {
   let best: VillageObject | null = null, bestD = Infinity;
   for (const o of OBJECTS) {
     if (!here(o)) continue;
+    if (o.use === 'parchment' && !parchmentShown(o.id)) continue;
     const d = distanceTo(o);
     if (d < o.reach && d < bestD) { best = o; bestD = d; }
   }
@@ -255,6 +259,7 @@ function objectAlong(r: Ray): VillageObject | null {
   let best: VillageObject | null = null, bestT = Infinity;
   for (const o of OBJECTS) {
     if (!here(o)) continue;
+    if (o.use === 'parchment' && !parchmentShown(o.id)) continue;
     const y0 = floorAt(o), rad = Math.min(PICK_MOST, o.reach * PICK_SHARE);
     const t = cylinder(r, o.at[0], o.at[1], rad, y0, y0 + o.tall + 0.3);
     if (t < bestT) { best = o; bestT = t; }

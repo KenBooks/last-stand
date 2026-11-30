@@ -63,6 +63,7 @@ import { seenShareAt } from './core/sight';
 import { initVillageMap, layOutMapAhead, setVillageMap, villageMapOpen, updateVillageMap } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
+import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
 import { initCrestBlow, prepareCrest, updateCrestBlow } from './ui/crestBlow';
 import { hourNow, holdHour } from './game/clock';
 import { initSaves, savesOpen, savesBack, openSaves, refreshSaves } from './ui/saves';
@@ -322,6 +323,7 @@ async function boot() {
   // (how to play laid out under the loading screen: ui/menus.ts)
   layOutHelpAhead(true);
   initTrainingTracker();
+  initQuestTracker();
   initCrestBlow();
   initHeroSelect({ choose: chooseHero, closed: heroSelectClosed });
   const useSlot = whenWarm(['fight', 'heroes'], switchSaveSlot, READYING.slot);
@@ -1281,6 +1283,7 @@ function update(dt: number): void {
   const villageOut = villageActive() && !panelsOpen() && !villageCardOf() && !G.arena.room;
   // (a tutorial's station shows with the bag or the stash open too: its steps about items are taken there)
   updateTrainingTracker(dt, villageOut, villageActive() && !villageCardOf() && !G.arena.room, !!panelsOpen(), panelsOpen() === 'chest');
+  updateQuestTracker(villageOut);
   updateVillageMinimap(dt, villageOut);
   updateCrestBlow(dt, revealed && G.mode === 'menu' && G.arena.place === 'village' && !heroSelectOpen(), villageMapOpen());
   // (its own stage: in the player's, a report from the hall of heroes couldn't tell the lamps and the dais's heroes

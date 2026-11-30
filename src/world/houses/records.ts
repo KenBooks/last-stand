@@ -9,6 +9,8 @@ import { HOUSES, TROPHIES, TROPHY_AT, type RoomId, type TrophyDef, type TrophyKi
 import { TROPHY_PLACES } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
 import { watchTrophies } from '../../ui/trophyCard';
+import { buildRoomParchment } from '../parchments';
+import { placeCirclet } from '../trophies/circlet';
 import type { EnemyId } from '../../data/enemies';
 import type { Updater } from '../props';
 import {
@@ -415,6 +417,12 @@ export function build(group: Node): Room {
   const east = onWall(g, id, 'east');
   const { places, wall: wallPlates, cabinet: cabinetPlates, lives } = trophyPlaces(back, east, M);
   b.updaters.push(...lives);
+  // (Hollis's circlet, issue #929: its own stand on the cabinet's middle shelf, between the
+  // trophies' stands; hidden until the hunt is done, refreshed from the game)
+  drum(east, 0.13, 0.14, STAND.high, CABINET.x, SHELVES.middle, CABINET.back + STAND.out, M.timber, 18);
+  placeCirclet(east, CABINET.x, SHELVES.middle + STAND.high + 0.032, CABINET.back + STAND.out);
+  // (one lost page among the ledgers while the hunt shows it: world/parchments.ts)
+  buildRoomParchment(g, 'records', -2.6, 0.6);
   for (const sx of [-1, 1]) banner(back, M, sx * (hx - 0.55), high - 0.4, sx < 0 ? [0.42, 0.08, 0.06] : [0.08, 0.16, 0.36], rng, 0.72);
   // (on the posts between each side's two shields, lighting both)
   for (const sx of [-1, 1]) lantern(back, M, sx * 2.25, 3.0, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 5 });

@@ -21,6 +21,7 @@ import { villageUse } from '../../../game/villageUses';
 import { showVillageCard } from '../../villageCard';
 import { openPanels } from '../../menus';
 import { FolkFace } from '../../folkFace';
+import { acceptQuest, questAvailable, questCount, questDone, questNeed, questStarted } from '../../../game/hollisQuest';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
@@ -81,6 +82,8 @@ export function openTalk(id: string): void {
   context = {
     first: memory.visits === 0, visits: memory.visits, heard: (n) => heard.includes(n),
     cls: G.player.cls, records: G.profile.records,
+    questAvailable: questAvailable(), questStarted: questStarted(), questDone: questDone(),
+    questCount: questCount(), questNeed: questNeed(),
   };
   memory.visits++;
   saveProfile(G.profile);
@@ -195,6 +198,7 @@ function offer(): void {
     const asked = !leave && r.to !== 'more' && context!.heard(r.to!);
     b.classList.toggle('leave', leave);
     b.classList.toggle('asked', asked);
+    b.classList.toggle('quest', !!r.quest);
     const key = document.createElement('span');
     key.className = 'k';
     key.textContent = String(i + 1);
@@ -237,9 +241,10 @@ villageUse('talk', {
   shows: () => talkOpen(),
 });
 
-/** What a reply picked does: the tavern's keeper pours the ale asked of him. */
+/** What a reply picked does: the tavern's keeper pours the ale asked of him; Hollis's hunt is taken up. */
 function acted(act: TalkAct): void {
   if (act === 'ale' && G.player) G.arena.rooms?.tavern?.serveAle?.(G.player);
+  if (act === 'quest') acceptQuest();
 }
 
 /** A talk with `id` opened or ended: the one talked to holds the hero in his eye while it's on (the scholar looks up

@@ -20,14 +20,21 @@ export interface TalkContext {
   heard: (node: string) => boolean;
   cls: ClassDef;
   records: Profile['records'];
+  /** Hollis's hunt (game/hollisQuest.ts, told by ui/talk.ts: data stays pure) */
+  questAvailable: boolean;
+  questStarted: boolean;
+  questDone: boolean;
+  questCount: number;
+  questNeed: number;
 }
 /** A line, as it is or as the talk's context has it. */
 export type Said = string | ((c: TalkContext) => string);
-/** What a reply does besides leading on (ui/talk.ts tells main.ts): `ale`, the tavern's keeper pours one. */
-export type TalkAct = 'ale';
-/** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, and what it
- *  does. */
-export interface TalkReply { text: Said; to: string | null; when?: (c: TalkContext) => boolean; act?: TalkAct }
+/** What a reply does besides leading on (ui/talk.ts tells main.ts): `ale`, the tavern's keeper pours one;
+ *  `quest`, Hollis's hunt is taken up (game/hollisQuest.ts). */
+export type TalkAct = 'ale' | 'quest';
+/** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, what it
+ *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). */
+export interface TalkReply { text: Said; to: string | null; when?: (c: TalkContext) => boolean; act?: TalkAct; quest?: boolean }
 /** A node of a talk: what's said (`again` instead when it was heard before), and the replies to it. */
 export interface TalkNode { says: Said[]; again?: Said[]; replies: TalkReply[] }
 /** Someone talked to: his name, what he is, the node his talk starts at, and his nodes. */
@@ -52,6 +59,9 @@ const TOPICS: TalkReply[] = [
   { text: 'What waits on the battlegrounds?', to: 'fields' },
   // (once the hero has fought: there's something to say of him)
   { text: 'What do you make of me?', to: 'me', when: (c) => c.records.runs > 0 },
+  // (his side quest, once wave 10 stands anywhere: a marked quest option, issue #929)
+  { text: 'A loose page? (Quest)', to: 'quest', when: (c) => c.questAvailable && !c.questDone, quest: true },
+  { text: 'About the circlet. (Quest)', to: 'questDone', when: (c) => c.questDone, quest: true },
   BYE,
 ];
 
@@ -190,6 +200,25 @@ export const HOLLIS: Speaker = {
     bank: {
       says: ['Because the dead keep nothing. After every wave you choose: carry home what you have, or go deeper for better.',
         'I have written a great many stories that ended one wave too late. Write me one that ends at the right moment.'],
+      replies: [MORE, BYE],
+    },
+
+    // --- his lost parchments (the side quest, issue #929) ---
+    quest: {
+      says: [(c) => c.questStarted
+        ? `You carry ${c.questCount} of ${c.questNeed} pages. The rest lie where the village left them: by water and board, by fire and fence, on both roads out, at the stair's foot, and four within doors, among shelves and ledgers and ale.`
+        : 'Ten pages, torn from the charters, scattered by a draught I refuse to blame. Find every one, and the charters are whole.',
+      'Quest: Hollis’s Lost Parchments. Objective: bring home all 10 lost parchments, round the village and its houses. Reward: Hollis’s Circlet, +2% movement speed, every hero, forever.'],
+      again: [(c) => `Still ${c.questNeed - c.questCount} pages out, then. Water, board, fire, fence, both roads, the stair, and four within doors.`],
+      replies: [{ text: 'I’ll find them all.', to: 'questTake', act: 'quest', quest: true }, MORE, BYE],
+    },
+    questTake: {
+      says: ['Then look low and look high, and mind the shelves that bite. Taken up: Hollis’s Lost Parchments (0 of 10).'],
+      replies: [MORE, BYE],
+    },
+    questDone: {
+      says: ['The charters are whole, and the circlet is yours. It waits on its shelf in the house of records, and walks with every hero you will ever be: +2% movement speed, forever.',
+        'Wear it in good health, and keep it from the masons.'],
       replies: [MORE, BYE],
     },
 

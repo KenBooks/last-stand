@@ -61,6 +61,7 @@ import {
 import { buildCryptWay, buildForestWay, groveTrees } from './villageWays';
 import { FENCE, STANDS_FREE, Wall } from './wall';
 import { buildPlaces } from './places';
+import { buildVillageParchments } from './parchments';
 import { buildDoor, doorSign } from './door';
 import { buildSignposts, type BuiltArm } from './signposts';
 import { SIGNPOSTS } from '../data/signposts';
@@ -847,6 +848,8 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   scene.add(meadow);
   let night = 0;
   updaters.push(contactShadows(scene, obstacles));
+  // (Hollis's lost pages, issue #929: one glowing page at each outdoor spot, hidden until the hunt shows it)
+  buildVillageParchments(scene);
   updaters.push(sky.update);
   updaters.push(chimneySmoke());
   updaters.push(portalMotes());
