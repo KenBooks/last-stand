@@ -89,6 +89,15 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   matter the distance"). Its logs still seat him, as any fire with nothing used at it does. `lab village --only
   campfireUsedUpClose,campfireUsedFromAbove,campfireNeverSatFromAfar` (`--canary` leaves the fire's floor a seat
   there).
+- `village.ts`: from above, a left click on the ground outside the training yard walks him there (`clickWalks`,
+  `goTo`), and held, his walk follows the pointer as it's dragged (`steerByClick`: turned when its ground moves
+  `STEER.moved` m, at most every `STEER.every` s, as each turn finds his way again; from play, "it should be
+  possible to drag to another location while holding LMB"), the mouse's alone (a tap is left as it was); a press an object, a floor item's name, the tavern's mug or
+  a panel took never reaches it, and in the yard the click is the basic attack. It never walked him before: with
+  the bag open the click said "Skills are cast in the training yard" (`Player.unarmedPress`, #1041), which the
+  left button no longer says (from play: "in village it used to be possible to navigate in top down view using
+  left click... lets suppress that message for LMB"). `lab village --only leftClickWalks` (`--canary`:
+  `holdClickWalks`).
 - `warm.ts`, `warmup.ts`: the other heroes are approached as he nears the village's hall (`approach`, from
   `game/village.ts`, within 22 m of its door), not wanted: their warm-up begins there behind the lobby, a hero
   a step a frame, and is given up at a frame held past `WARM_BEHIND.heldMost` (or one given up before) until
