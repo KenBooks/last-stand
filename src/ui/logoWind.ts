@@ -27,6 +27,7 @@
 
 import { prepareWindOnEngine, windFieldOn } from '../engine';
 import { qualityLevel } from '../core/quality';
+import { fontRule } from './kit/inlineFonts';
 
 const SWEEP = 1.1;                 // s for the wind front to cross the letters, right to left
 export const REVEAL_AT = 1.2;      // s: the loading backdrop starts fading to the lobby
@@ -331,14 +332,12 @@ function showPicture(tMetal: SVGSVGElement, h: HomeTex): boolean {
 /** RGBA pixels as a 2D canvas reads them */
 type Pixels = Uint8ClampedArray<ArrayBuffer>;
 
-/** the font's @font-face rule, fetched once (the lobby logo is snapshotted again when it changes size) */
-let cinzel: Promise<string> | null = null;
-
 /** Render the letters' SVG (with the font embedded, which an SVG image can't load) to RGBA pixels. */
 async function snapshot(metal: SVGSVGElement, view: number[], w: number, h: number): Promise<Pixels | null> {
   const defs = document.querySelector('.svg-defs defs');
   if (!defs) return null;
-  const font = await (cinzel ??= fontFace('Cinzel', 900).catch(() => ''));
+  // (fetched once, shared with the kit's pictures of the logo: kit/inlineFonts.ts)
+  const font = await fontRule('Cinzel', 900);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${view.join(' ')}" preserveAspectRatio="none">`
     + `<style>${font}</style>${new XMLSerializer().serializeToString(defs)}${metal.innerHTML}</svg>`;
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -354,19 +353,6 @@ async function snapshot(metal: SVGSVGElement, view: number[], w: number, h: numb
   } catch { return null; } finally { URL.revokeObjectURL(url); }
 }
 
-/** An @font-face rule with the font file inlined, from the page's Google Fonts stylesheet. */
-async function fontFace(family: string, weight: number): Promise<string> {
-  const link = document.querySelector<HTMLLinkElement>('link[href*="fonts.googleapis.com/css"]');
-  if (!link) return '';
-  const css = await (await fetch(link.href)).text();
-  const block = css.split('@font-face').find((b) => b.includes(`'${family}'`) && b.includes(`font-weight: ${weight}`) && /U\+0000-00FF/.test(b));
-  const src = block?.match(/url\((https:[^)]+)\)/)?.[1];
-  if (!src) return '';
-  const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${btoa(bin)}) format('woff2');}`;
-}
 
 /** the numbers a field's frame hands the engine (Bulwark's wind.wgsl `Wind`): the window, a point's side and the
  *  canvas's pixels a CSS px; the letters' box; the lobby logo's place; its picture's texel at a place; the time and

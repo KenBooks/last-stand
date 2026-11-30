@@ -203,6 +203,8 @@ const KEY_EVENTS: Record<KeyType, string[]> = {
 const INPUT_WAIT_MS = 10000;
 /** frames for what the kit draws to be laid out where it's drawn before it's clicked (`clickOn`) */
 const KIT_FRAMES = 3;
+/** rounds of waiting for the kit's pictures before a screen: a font, then the picture made with it */
+const PICTURE_ROUNDS = 4;
 /** the most frames waited for the kit to make what it shows (a hero's page of the guide takes some 8) */
 const MOST_MAKING_FRAMES = 60;
 
@@ -1030,8 +1032,11 @@ export class Lab {
   async screen(label: string, notes: string[] = [], around?: string | Clip): Promise<Pictured> {
     if (!window.__labScreenshot) throw new Error('lab: screen: this page has no screenshots (opened by an older lab)');
     const clip = around === undefined ? undefined : clipOf(around);
-    // (the kit's pictures load on the browser's time: drawn once they have)
-    if (await KIT_DRAWN?.picturesLoaded?.()) await this.step(KIT_FRAMES);
+    // (the kit's pictures load on the browser's time: drawn once they have; a text's picture waits for its font
+    // first, and is asked for in the frames after it came, so asked again)
+    for (let round = 0; round < PICTURE_ROUNDS && await KIT_DRAWN?.picturesLoaded?.(); round++) {
+      await this.step(KIT_FRAMES);
+    }
     await this.madeWhole();
     const drawing = this.drawing;
     this.drawing = true;

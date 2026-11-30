@@ -4,10 +4,11 @@
 
 import { followAll, readUnlaid } from './sheetDirty';
 import { kitFrame } from './kitCounts';
+import { fontsLoaded, withFonts } from './inlineFonts';
 
 /** the paint an icon takes from the stylesheet, as written on its clone */
 const PAINT = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity'] as const;
-/** a text's type, as written on its clone (its face falls back to the system's: an image can't reach the page's) */
+/** a text's type, as written on its clone (its web font inlined, `inlineFonts.ts`: an image can't reach the page's) */
 const TYPE = ['font-size', 'font-weight', 'font-family'] as const;
 
 const images = new Map<string, HTMLImageElement>();
@@ -105,7 +106,9 @@ export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageEleme
     known = { look, markup: markupOf(svg) };
     markups.set(svg, known);
   }
-  const markup = known.markup;
+  // (its text's web fonts inlined: none drawn till they've loaded, its trees following again as they have)
+  const markup = withFonts(known.markup, followAll);
+  if (markup === null) return { key: '', image: null };
   let image = images.get(markup);
   if (!image) {
     image = new Image();
@@ -128,7 +131,9 @@ export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageEleme
 /** Once every picture asked for has loaded (the lab's, before it pictures the screen: a picture loads on the
  *  browser's time, which its fixed clock never gives); whether any was still loading. */
 export async function picturesLoaded(): Promise<boolean> {
-  if (!loading.size) return false;
+  // (a text's fonts first: its picture is asked for only the frame after they've come)
+  const fonts = await fontsLoaded();
+  if (!loading.size) return fonts;
   while (loading.size) await Promise.all([...loading]);
   return true;
 }
