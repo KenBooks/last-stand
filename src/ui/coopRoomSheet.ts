@@ -36,7 +36,7 @@ const swatchOf = (element: Element): string =>
   (element as HTMLElement).style.getPropertyValue('--swatch').trim() || 'rgba(0,0,0,0)';
 
 /** A picture filling its box, cut to it (`object-fit: cover`), once it's loaded. */
-function covered(element: Element, w: number, h: number): Painted | null {
+export function covered(element: Element, w: number, h: number): Painted | null {
   const image = element as HTMLImageElement;
   if (!image.getAttribute('src') || !image.complete || !image.naturalWidth) return null;
   const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);

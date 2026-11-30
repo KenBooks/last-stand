@@ -5,11 +5,13 @@
 // a step down ("name tags sometimes appear, then disappear").
 import { G } from '../../../src/state';
 import { Label, ORDER } from '../../../src/ui/overlay/layer';
+import * as atlas from '../../../src/ui/overlay/atlas';
 import { ALLY_BAR, ALLY_NAME, barArt } from '../../../src/ui/overlay/bars';
 import type { Lab, Report } from './lab';
 
-/** the most labels laid in to fill the atlas (a 2048 px atlas holds about a thousand tags) */
-const MOST_FILLERS = 6000;
+/** the most labels laid in to fill the atlas (a 2048 px atlas holds about a thousand tags, grown once four times as
+ *  many) */
+const MOST_FILLERS = 8000;
 /** how many are laid in a frame */
 const FILLERS_A_FRAME = 500;
 /** the share of the fillers given back: enough room for the tag, too little for the atlas to be packed again */
@@ -50,6 +52,10 @@ async function fillAtlas(lab: Lab): Promise<{ fillers: Label[]; full: boolean }>
     while (fillers.length < MOST_FILLERS) {
       for (let i = 0; i < FILLERS_A_FRAME; i++) fillers.push(tagLabel(`Filler ${fillers.length}`));
       await lab.step(1);
+      if (!fillers.some((label) => !label.slot)) continue;
+      // (an atlas too small for what's shown grows once as it's next emptied, every label painted again: full only if
+      // some still find no slot two frames after: the frame after a miss empties it, the next paints them)
+      await lab.step(2);
       if (fillers.some((label) => !label.slot)) return { fillers, full: true };
     }
     return { fillers, full: false };
@@ -61,7 +67,10 @@ async function fillAtlas(lab: Lab): Promise<{ fillers: Label[]; full: boolean }>
 export async function labels(lab: Lab, options: LabelsOptions): Promise<Report> {
   const problems: string[] = [];
   const { fillers, full } = await fillAtlas(lab);
-  const tag = tagLabel('Partner');
+  const side = atlas.atlasSide();
+  const crowdedThen = atlas.atlasCrowded();
+  // (named as wide as the fillers at least: a shorter name fitted a gap at a shelf's end they were too wide for)
+  const tag = tagLabel(`Partner ${fillers.length}`);
   await lab.step(1);
   const slotless = fillers.filter((label) => !label.slot).length;
   if (!full || tag.slot) problems.push(`the atlas never filled (${fillers.length} labels laid in)`);
@@ -76,7 +85,7 @@ export async function labels(lab: Lab, options: LabelsOptions): Promise<Report> 
   await lab.step(1);
 
   const ratio = G.renderer.getPixelRatio();
-  const filled = `the atlas filled at ratio ${ratio} by ${placed.length} tags (${slotless} more with no slot)`;
+  const filled = `the atlas (${side} px${crowdedThen ? ', to be packed again' : ''}) filled at ratio ${ratio} by ${placed.length} tags (${slotless} more with no slot)`;
   const drawn = drawnAt >= 0 ? `drawn ${drawnAt + 1} frames after` : `not drawn ${DRAWN_WITHIN} frames after`;
   const text = `${filled}; a tag that found it full, ${back} slots given back: ${drawn}`;
   if (drawnAt < 0 && !options.canary) {

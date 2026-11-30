@@ -9,12 +9,10 @@ import { uiScales } from './scale';
 import { input } from '../core/input';
 import type { TextStyle } from './overlay/paint';
 
-/** an icon's side as the stylesheet has it (px of the HUD's layout; on touch, of the touch controls'), and its
- *  glyph's: the drawn size over it is the scale it's shown at */
+/** an icon's side as the stylesheet has it (px of the HUD's layout; on touch, of the touch controls'): the drawn size
+ *  over it is the scale it's shown at */
 const SIDE = 34;
 const SIDE_TOUCH = 40;
-const GLYPH = 24;
-const GLYPH_TOUCH = 28;
 /** `border-radius: 4px`, the bane's ring (`box-shadow: 0 0 0 1px #5a0c0c`) and its glow inside
  *  (`inset 0 0 6px rgba(255, 40, 30, .55)`) */
 const RADIUS = 4;
@@ -60,14 +58,27 @@ function make(): Drawn {
   const ring = new Panel(parent, { position: 'absolute', border: 1 }, { border: BANE_RING });
   const box = new Panel(parent, { position: 'absolute', border: 1, alignItems: 'center', justify: 'center' });
   const glow = new Panel(box, { position: 'absolute', inset: 0 });
-  const glyph = new Panel(box);
+  const glyph = new Panel(parent, { position: 'absolute' });
   const count = new Panel(parent, { position: 'absolute' });
   const left = new Panel(parent, { position: 'absolute' });
   return { ring, box, glow, glyph, count, left };
 }
 
-/** `panel` stood at `box` (css px) in the row's root, at the HUD's scale. */
-function standAt(panel: Panel, box: DOMRect, sized: boolean): void {
+/** A length of css px on the screen's nearest whole pixel. */
+const snapped = (css: number): number => Math.round(css * devicePixelRatio) / devicePixelRatio;
+
+/** A box of css px with its edges on whole pixels of the screen, as the page draws its own. */
+function onPixels(box: { left: number; top: number; right: number; bottom: number }): Edges {
+  const left = snapped(box.left);
+  const top = snapped(box.top);
+  return { left, top, width: snapped(box.right) - left, height: snapped(box.bottom) - top };
+}
+
+/** A box's place and size (css px). */
+interface Edges { left: number; top: number; width: number; height: number }
+
+/** `panel` stood at `box` (css px, on whole pixels) in the row's root, at the HUD's scale. */
+function standAt(panel: Panel, box: Edges, sized: boolean): void {
   const hud = uiScales.hud;
   const inset: [number, 'auto', 'auto', number] = [box.top / hud, 'auto', 'auto', box.left / hud];
   panel.style(sized ? { inset, width: box.width / hud, height: box.height / hud } : { inset });
@@ -78,7 +89,7 @@ function sayAt(panel: Panel, element: HTMLElement | null, style: TextStyle, scal
   const shown = !!element?.textContent && element.checkVisibility();
   panel.show(shown);
   if (!shown) return;
-  standAt(panel, element!.getBoundingClientRect(), false);
+  standAt(panel, onPixels(element!.getBoundingClientRect()), false);
   const size = style.size * scale;
   const shadows = style.shadows?.map((shadow) => ({ ...shadow, blur: shadow.blur * scale }));
   panel.say(element!.textContent!, { ...style, size, shadows });
@@ -87,7 +98,7 @@ function sayAt(panel: Panel, element: HTMLElement | null, style: TextStyle, scal
 /** Icon `icon` drawn where the page lays it out. */
 function follow(icon: HTMLElement, it: Drawn): void {
   const touch = input.touchMode;
-  const box = icon.getBoundingClientRect();
+  const box = onPixels(icon.getBoundingClientRect());
   // (its scale as shown, css px a px of the stylesheet's, over the HUD's that the panels are written at)
   const shownAt = box.width / (touch ? SIDE_TOUCH : SIDE);
   const scale = shownAt / uiScales.hud;
@@ -106,17 +117,16 @@ function follow(icon: HTMLElement, it: Drawn): void {
   if (bane) {
     // (`0 0 0 1px`: a px of the stylesheet's round the box)
     const hud = uiScales.hud;
-    const out = shownAt;
-    it.ring.style({
-      inset: [(box.top - out) / hud, 'auto', 'auto', (box.left - out) / hud],
-      width: (box.width + out * 2) / hud, height: (box.height + out * 2) / hud, border: scale,
-    });
+    const ring = onPixels({ left: box.left - shownAt, top: box.top - shownAt,
+      right: box.left + box.width + shownAt, bottom: box.top + box.height + shownAt });
+    standAt(it.ring, ring, true);
+    it.ring.style({ border: (box.left - ring.left) / hud });
     it.ring.look({ radius: (RADIUS + 1) * scale, opacity });
   }
   // (inside its border)
   const inside = 2 * scale;
   glowInside(it.glow, bane, box.width / uiScales.hud - inside, box.height / uiScales.hud - inside, scale);
-  glyphOf(it.glyph, icon, (touch ? GLYPH_TOUCH : GLYPH) * scale);
+  glyphOf(it.glyph, icon);
   sayAt(it.count, icon.querySelector<HTMLElement>('.bc'), COUNT, scale);
   sayAt(it.left, icon.querySelector<HTMLElement>('.bt'), LEFT, scale);
 }
@@ -141,13 +151,16 @@ function glowInside(glow: Panel, bane: boolean, w: number, h: number, scale: num
   });
 }
 
-/** The effect's glyph, the page's SVG as styled, `side` px square, with its dark shadow. */
-function glyphOf(glyph: Panel, icon: HTMLElement, side: number): void {
+/** The effect's glyph, the page's SVG as styled, at its own box, with its dark shadow. */
+function glyphOf(glyph: Panel, icon: HTMLElement): void {
   const svg = icon.querySelector('svg');
   const { key, image } = svg ? svgArt(svg) : { key: '', image: null };
   glyph.show(!!image);
   if (!image) return;
-  glyph.picture(`status ${key} ${side.toFixed(1)}`, side, side, (c, pixels) => {
+  const at = onPixels(svg!.getBoundingClientRect());
+  standAt(glyph, at, true);
+  const side = at.width / uiScales.hud;
+  glyph.picture(`status ${key} ${side.toFixed(2)}`, side, side, (c, pixels) => {
     c.shadowColor = '#000';
     c.shadowBlur = GLYPH_SHADOW * pixels;
     c.drawImage(image, 0, 0, side, side);

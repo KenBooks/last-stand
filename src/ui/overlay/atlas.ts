@@ -54,6 +54,13 @@ let wantedArea = 0;
 /** the rows labels are painted on, sent to the atlas as the frame is drawn */
 let rows = new AtlasRows(side, GUTTER);
 let warned = false;
+/** how many times its ratio's side the atlas is: doubled each time what's shown filled it with nothing to give
+ *  back (a guide page's words at a ratio of 1 took more than its 2048 px square, `lab ui --states guideKeys`) */
+let roomier = 1;
+/** the most it doubles: once (a 2048 px square's 16 MB on the GPU made 64; at 8192 it would be 256) */
+const MOST_ROOMIER = 2;
+/** whether a label didn't fit with nothing given back to pack again: the atlas is grown as it's next emptied */
+let cramped = false;
 
 /** The atlas's side, px. */
 export const atlasSide = (): number => side;
@@ -98,7 +105,8 @@ export function takeSlot(w: number, h: number): Slot | null {
     if (nextY + size.h + GUTTER > side) {
       full = true;
       wantedArea = size.w * size.h;
-      if (!crowded() && !warned && import.meta.env.DEV) console.error('overlay: the label atlas is full');
+      if (!crowded()) cramped = roomier < MOST_ROOMIER && side < MOST_SIDE;
+      if (!crowded() && !cramped && !warned && import.meta.env.DEV) console.error('overlay: the label atlas is full');
       warned = true;
       return null;
     }
@@ -116,13 +124,14 @@ export function takeSlot(w: number, h: number): Slot | null {
 const crowded = (): boolean => full && (spareArea >= REPACK_SPARE * side * side
   || spareArea >= REPACK_WANTED * wantedArea || placedArea - spareArea <= REPACK_LIVE * side * side);
 
-/** Whether the atlas should be emptied for every label shown to be painted again: full of slots given back. */
-export const atlasCrowded = crowded;
+/** Whether the atlas should be emptied for every label shown to be painted again: full of slots given back, or
+ *  too small for what's shown (grown as it's emptied). */
+export const atlasCrowded = (): boolean => crowded() || cramped;
 
 /** The atlas's side for labels painted at `ratio` canvas pixels per px of their art. */
 function sideFor(ratio: number): number {
   const grown = Math.ceil((SIDE_PER_RATIO * ratio) / SIDE_STEP) * SIDE_STEP;
-  return Math.min(MOST_SIDE, Math.max(SIDE_MIN, grown));
+  return Math.min(MOST_SIDE, Math.max(SIDE_MIN, grown) * roomier);
 }
 
 /**
@@ -131,6 +140,8 @@ function sideFor(ratio: number): number {
  * it from `atlasTexture`).
  */
 export function clearAtlas(ratio: number): void {
+  if (cramped) roomier *= 2;
+  cramped = false;
   const wanted = sideFor(ratio);
   if (wanted !== side) {
     side = wanted;

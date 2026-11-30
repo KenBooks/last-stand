@@ -7,6 +7,7 @@ import type { Lab } from '../lab';
 import { panelsBack, showPanels } from '../lobbyPanels';
 import { openEach, reachable, skillTipsShown, tallTipsCaught } from '../uiSkillTips';
 import { settleAnimations, TOUCH_FRAMES } from '../uiKit';
+import { touchMode } from '../uiTouch';
 import type { Steps } from '../uiKit';
 
 /**
@@ -32,8 +33,10 @@ async function tapIfReached(lab: Lab, element: HTMLElement | null): Promise<bool
  * opened first by taps, as a player opens it: a short screen's rail turned to the skills, and the book's toggle.
  */
 async function openSkillTipsTouch(lab: Lab): Promise<void> {
+  // (in touch mode first, as a phone starts in it: on a desktop the bag's own key row and its toggle show on touch
+  // alone, the run's bottom bar standing for them under the mouse, and a desktop screen has no rail to tap first)
+  await touchMode(lab);
   await showPanels(lab, 'inventory');
-  // (the first tap puts the page in touch mode, as a phone starts in it: what a finger reaches is judged in it)
   await tapIfReached(lab, document.querySelector<HTMLElement>('#lobby-rail [data-lt="skills"]'));
   // (a short screen shows it whole, with no toggle)
   const book = document.getElementById('lo-book')!;
