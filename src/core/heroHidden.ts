@@ -66,8 +66,19 @@ export const fenceOpened = (): number => fenceOpening;
 /** The share of `lines` set, as a hole's wanted opening (0..1). */
 const wantedBy = (lines: Uint8Array): number => clamp(lines.reduce((sum, one) => sum + one, 0) / POINTS / FULLY_OPEN, 0, 1);
 
-/** `now` damped toward `wanted`, opening faster than it closes. */
-const towards = (now: number, wanted: number, dt: number): number => damp(now, wanted, wanted > now ? OPENS : CLOSES, dt);
+/** how near what's wanted an opening is taken as there: under half a level of an 8-bit share, unseen */
+const SETTLED = 0.002;
+
+/**
+ * `now` damped toward `wanted`, opening faster than it closes, and set to it once within `SETTLED`. Damped alone it
+ * never closed: a fence that hid him once stayed open a hair for minutes, its kind counted as thinning, and the
+ * engine drew the palisade's logs as see-through layers, not with what's solid (`lab village`'s sweep: 20 to 60 draws
+ * more from above at every cottage after a walk past the palisade, the triangles the same).
+ */
+function towards(now: number, wanted: number, dt: number): number {
+  const next = damp(now, wanted, wanted > now ? OPENS : CLOSES, dt);
+  return Math.abs(next - wanted) < SETTLED ? wanted : next;
+}
 
 /** Whether the line from `camera` to `point` crosses a circle of what stands free, under its top. */
 function crossesObstacle(camera: THREE.Vector3, point: THREE.Vector3): boolean {
