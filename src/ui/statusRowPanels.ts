@@ -23,8 +23,9 @@ const SHADOW = { blur: 8, color: 'rgba(0,0,0,.8)' };
 /** the inside's fill round its centre (`radial-gradient(circle at 50% 45%, mix 22%, #080708 80%)`) */
 const FILL_TO = '#080708';
 const FILL_BASE = [0x15, 0x13, 0x15];
-/** the glyph's shadow (`drop-shadow(0 0 2px #000)`) */
-const GLYPH_SHADOW = 2;
+/** the glyph's shadow (`drop-shadow(0 0 2px #000)`): a filter's blur is its deviation, a canvas's `shadowBlur` twice it
+ *  (as a `text-shadow`'s is), so 4 here; at 2 its rim was half as wide and hard */
+const GLYPH_SHADOW = 4;
 /** the count's words (`.bc`: 11px bold, three dark shadows) and the time left's (`.bt`: 11px, one) */
 const COUNT: TextStyle = {
   face: 'body', size: 11, weight: 700, color: '#fff', line: 1,
