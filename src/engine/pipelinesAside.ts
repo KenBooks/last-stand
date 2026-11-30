@@ -18,6 +18,9 @@ import { fault, watchDevice } from './said';
 export const AHEAD = {
   /** `objects` and all under them handed to the engine with the pipelines they'll draw with, shown or not */
   prepare: null as ((objects: readonly Node[]) => void) | null,
+  /** `prepare`'s work in turns: the GPU's queue waited for every `HAND_OVER_MOST` bytes handed over
+   *  (`handOverPaced`) */
+  handOver: null as ((objects: readonly Node[]) => Promise<void>) | null,
   /** the first `lamps` lamps' shadows drawn of `casters`, which stand still (world/lampAtlas.ts asks, as it asks
    *  three for its atlas; `lampShadows.ts` draws them) */
   bakeLamps: null as ((casters: Mesh[], lamps: number, place: Node) => void) | null,
@@ -110,6 +113,25 @@ export async function engineWorkDone(): Promise<void> {
   await queue?.onSubmittedWorkDone?.();
 }
 
+/** The bytes handed to the engine for the GPU (meshes' buffers, maps' first levels: `geometry.ts`, `maps.ts`), and
+ *  the count as the hand-over last waited for the GPU's queue (`handOverPaced`). */
+export const HANDED = { bytes: 0, pausedAt: 0 };
+
+/** the most handed over between two waits for the GPU's queue (bytes) */
+const HAND_OVER_MOST = 8 << 20;
+
+/**
+ * Waits for the engine's queue once `HAND_OVER_MOST` bytes have been handed over since the last wait. The GPU's
+ * process takes what the page sends in one block of commands on its main thread, and the compositor draws nothing
+ * meanwhile: a return's warm-ups handed over 335 MB of meshes and maps in two bursts, the loading screen still for
+ * 200 to 300 ms at each (`npm run stalls -- --scenario boot --film-boot --dawn`: `DawnCommands` on `CrGpuMain`).
+ */
+export async function handOverPaced(): Promise<void> {
+  if (HANDED.bytes - HANDED.pausedAt < HAND_OVER_MOST) return;
+  HANDED.pausedAt = HANDED.bytes;
+  await engineWorkDone();
+}
+
 /** the labels of the pipelines stood in for (Bulwark's gpu/pipelines.rs) */
 const ASIDE = new Set(['scene', 'shadow', 'sprites']);
 /** the labels of the engine's pipelines that draw every frame and keep nothing (Bulwark's post.rs entries,
@@ -127,6 +149,14 @@ const ASIDE_BOOTING = new Set(['fs_bright', 'fs_blur', 'fs_sum', 'fs_area', 'fs_
  *  200 ms of the GPU's process's main thread in a return's loading screen */
 const COMPUTE_BOOTING = new Set(['particles', 'cut', 'place']);
 
+/** the labels of the engine's pipelines that draw a result it keeps (a map's levels, `mips.rs`; the light cache's
+ *  bake; the fog's sight map, drawn only as its rays change; the logo's wind, `wind.rs`'s two, named by their
+ *  vertex entries; the sun's still shadow put back; the lamps' shadow faces, `gpu/lamps.rs`), made as the engine
+ *  starts (`Gpu::new`, the wind's as the logo's field is readied) and first drawn with seconds later: compiled aside too, and made on the spot if a pass sets one
+ *  before it's ready (`StandIn.now`), so none of their draws is ever left out. Made there and then, they were
+ *  about 160 ms of the GPU's process's main thread on a return's loading screen, the compositor drawing nothing. */
+const KEPT = new Set(['mips', 'bake', 'sight map', 'vs_point', 'vs_home', 'shadow restore', 'lamps']);
+
 /** Whether `descriptor` is compiled aside: a scene pipeline always, one drawn every frame while the boot is on and
  *  only with a layout of its own. One whose layout is its shader's (`auto`) is asked for its bind groups' layouts
  *  as it's made, which a stand-in can't give (`getBindGroupLayout`: the engine stopped at its first frame, till
@@ -134,6 +164,7 @@ const COMPUTE_BOOTING = new Set(['particles', 'cut', 'place']);
 function standsIn(descriptor: Descriptor): boolean {
   const label = descriptor.label ?? '';
   if (ASIDE.has(label)) return true;
+  if (KEPT.has(label) && typeof descriptor.layout === 'object') return true;
   return PIPELINES.booting && ASIDE_BOOTING.has(label) && typeof descriptor.layout === 'object';
 }
 
@@ -199,6 +230,9 @@ export interface PipelineAsked { kind: string; at: number; drawn: boolean; what:
 /** Every scene pipeline stood in for, as it was asked for: what the boot asked for that nothing draws, read by
  *  `lab pipelines`. */
 export const PIPELINES_ASKED: PipelineAsked[] = [];
+/** The pipelines made there and then while the boot was on, on the GPU's process's main thread, by label and
+ *  what they are: what still holds the loading screen's compositor (`lab pipelines` lists them). */
+export const MADE_AT_ONCE: string[] = [];
 
 /** the pipelines still compiling */
 const compiling = new Set<StandIn>();
@@ -234,12 +268,19 @@ export function pipelinesOf(work: () => void): () => boolean {
 class StandIn {
   real: object | null = null;
   asked: PipelineAsked;
+  /** what it draws is kept (`KEPT`): never left out, made on the spot if needed before it's ready */
+  readonly kept: boolean;
+  private readonly descriptor: Descriptor;
+  private readonly makeNow: (descriptor: Descriptor) => object;
   /** what it is, for a report of what the lobby was shown without */
   readonly what: string;
   constructor(device: Device, descriptor: Descriptor, makeNow: (descriptor: Descriptor) => object, compute = false) {
     this.asked = { kind: kindOf(descriptor), at: performance.now(), drawn: false, what: described(descriptor),
       descriptor };
     this.what = `${this.asked.kind} ${descriptor.vertex?.module?.label ?? ''}`.trim();
+    this.kept = KEPT.has(descriptor.label ?? '');
+    this.descriptor = descriptor;
+    this.makeNow = makeNow;
     compiling.add(this);
     caught?.push(this);
     // (the scene's alone counted among the pipelines asked for, as `lab pipelines` holds them to a budget: the
@@ -269,6 +310,7 @@ class StandIn {
       : device.createRenderPipelineAsync(descriptor));
     afterItsFirst(descriptor.fragment, compile).then((real) => {
       const ready = (): void => {
+        if (!compiling.has(this)) return;   // (made on the spot already: `now`)
         this.real = real;
         compiling.delete(this);
         PIPELINES.compiling--;
@@ -276,7 +318,7 @@ class StandIn {
       if (PIPELINES.hold) held.push(ready);
       else ready();
     }, (refused: { reason?: string; message?: string }) => {
-      compiling.delete(this);
+      if (!compiling.delete(this)) return;   // (made on the spot already: `now`)
       // (refused by this device: its draws stay left out, and the refusal is a fault with what the GPU said of
       // it. Made the plain way instead, it was an invalid pipeline, and a pass drawing with one made the whole
       // frame invalid: a phone's village all black)
@@ -294,6 +336,22 @@ class StandIn {
         `${refused?.message || 'the GPU said nothing'} | ${described(descriptor)}`);
     });
   }
+
+  /** Made there and then, on the GPU's process's main thread, as a pipeline the engine can't do without now. */
+  now(): object {
+    if (this.real) return this.real;
+    this.real = this.makeNow(this.descriptor);
+    if (compiling.delete(this)) PIPELINES.compiling--;
+    PIPELINES.notes.push([Math.round(performance.now()), `(a kept pipeline made on the spot: ${this.asked.what})`]);
+    return this.real;
+  }
+}
+
+/** `pipeline`'s real pipeline, or none while it compiles; one whose result is kept made on the spot then, as the
+ *  engine made it before (`StandIn.kept`). */
+function realOf(pipeline: StandIn): object | null {
+  if (pipeline.real || !pipeline.kept) return pipeline.real;
+  return pipeline.now();
 }
 
 let patched = false;
@@ -309,9 +367,10 @@ function patchPasses(): void {
   pass.setPipeline = function (this: Pass, pipeline: object): void {
     if (pipeline instanceof StandIn) {
       pipeline.asked.drawn = true;
-      this.waits = !pipeline.real;
+      const real = realOf(pipeline);
+      this.waits = !real;
       if (this.waits) PIPELINES.unready++;
-      if (pipeline.real) setPipeline.call(this, pipeline.real);
+      if (real) setPipeline.call(this, real);
       return;
     }
     this.waits = false;
@@ -344,9 +403,10 @@ function patchComputePasses(): void {
   pass.setPipeline = function (this: ComputePass, pipeline: object): void {
     if (pipeline instanceof StandIn) {
       pipeline.asked.drawn = true;
-      this.waits = !pipeline.real;
+      const real = realOf(pipeline);
+      this.waits = !real;
       if (this.waits) PIPELINES.unready++;
-      if (pipeline.real) setPipeline.call(this, pipeline.real);
+      if (real) setPipeline.call(this, real);
       return;
     }
     this.waits = false;
@@ -367,7 +427,10 @@ export function asideOn(device: object): void {
   const make = made.createRenderPipeline;
   // (a scene pipeline asked for again, the same to the last field, is the one made: `pipelinesKept.ts`)
   made.createRenderPipeline = (descriptor: Descriptor): object => {
-    if (!standsIn(descriptor)) return make.call(made, descriptor);
+    if (!standsIn(descriptor)) {
+      if (PIPELINES.booting) MADE_AT_ONCE.push(`render "${descriptor.label ?? ''}": ${described(descriptor)}`);
+      return make.call(made, descriptor);
+    }
     const pipeline = keptPipeline(made, descriptor,
       () => new StandIn(made, descriptor, (now) => make.call(made, now)));
     if (pipeline instanceof StandIn && !caught?.includes(pipeline)) caught?.push(pipeline);

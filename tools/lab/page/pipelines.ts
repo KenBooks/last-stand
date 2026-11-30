@@ -80,6 +80,17 @@ async function lobbyFrames(lab: Lab, frames: number, canary: boolean): Promise<v
   }
 }
 
+/** The pipelines the boot made there and then, on the GPU's process's main thread (`MADE_AT_ONCE`, a tree before
+ *  it none). */
+function madeAtOnceLines(): string[] {
+  const made = (aside as { MADE_AT_ONCE?: string[] }).MADE_AT_ONCE;
+  if (!made) return [];
+  const onTheSpot = aside.PIPELINES.notes.filter(([, note]) => note.includes('made on the spot'));
+  return [`made there and then while booting: ${made.length}`, ...made.map((what) => `  ${what}`),
+    `kept ones needed before they were ready, made on the spot: ${onTheSpot.length}`,
+    ...onTheSpot.map(([at, note]) => `  at ${at} ms ${note}`)];
+}
+
 /** `lab pipelines`: what the boot asked for, step by step, and what `frames` of the lobby drew with. */
 export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Promise<Report> {
   const lastStep = loadingSteps[loadingSteps.length - 1];
@@ -104,6 +115,7 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
     ...stepLines(tallied(unseen, lastStep.at)),
     `drawn in the lobby and first asked for in the boot's last step: ${drawnLate.length}`,
     ...drawnLate.map((pipeline) => `  ${pipeline.what}`),
+    ...madeAtOnceLines(),
   ];
   const problems: string[] = [];
   if (options.canary) {

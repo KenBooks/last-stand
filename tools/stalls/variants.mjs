@@ -150,6 +150,103 @@ function builtAtOnceTold() {
 }
 
 /**
+ * What the page makes at once while the loading screen is up (`createRenderPipeline`, `createComputePipeline`: each
+ * compiled whole on the GPU process's main thread, the compositor drawing nothing meanwhile), with its label, its
+ * time and the calls that asked for it: `--variants madeUnderLoadingTold --read "window.__madeUnderLoading"`. The
+ * film's still frames say a pipeline was made there; this says which.
+ */
+function madeUnderLoadingTold() {
+  const device = globalThis.GPUDevice?.prototype;
+  if (!device) return;
+  const told = [];
+  globalThis.__madeUnderLoading = told;
+  for (const way of ['createRenderPipeline', 'createComputePipeline']) {
+    const make = device[way];
+    device[way] = function (descriptor) {
+      const loading = document.getElementById('loading');
+      if (loading && !loading.classList.contains('done')) {
+        const stack = String(new Error().stack).split('\n').slice(2, 10).map((line) => line.trim());
+        told.push({ at: Math.round(performance.now()), way, label: descriptor?.label ?? null, stack });
+      }
+      return make.call(this, descriptor);
+    };
+  }
+}
+
+/**
+ * What the page sends the GPU's process while the loading screen is up (`writeBuffer`, `writeTexture`,
+ * `copyExternalImageToTexture`, buffers mapped at creation), summed by the tenth of a second it was sent in and the
+ * page's function that sent it: `--variants writesTold --read "window.__writesUnderLoading"`. A still frame of the
+ * film whose GPU process's main thread was busy with the page's commands (`DawnCommands`) is what was sent then.
+ */
+function writesTold() {
+  const queue = globalThis.GPUQueue?.prototype;
+  const device = globalThis.GPUDevice?.prototype;
+  if (!queue || !device) return;
+  const sums = new Map();
+  globalThis.__writesUnderLoading = sums;
+  const caller = () => {
+    // (deep enough to get past the engine's frames: ten, the default, are all its glue's)
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 40;
+    const lines = String(new Error().stack).split('\n').slice(1);
+    Error.stackTraceLimit = limit;
+    const game = lines.find((line) => !/bulwark|<anonymous>|wasm/.test(line)) ?? lines[0] ?? '';
+    return game.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\/(assets\/)?/, '').slice(0, 80);
+  };
+  const add = (way, bytes) => {
+    const loading = document.getElementById('loading');
+    if (!loading || loading.classList.contains('done')) return;
+    const key = `${Math.floor(performance.now() / 100) / 10} ${way} ${caller()}`;
+    const sum = sums.get(key) ?? { calls: 0, bytes: 0 };
+    sum.calls++;
+    sum.bytes += bytes;
+    sums.set(key, sum);
+  };
+  const sizeOf = (data, size) => (typeof size === 'number' ? size : data?.byteLength ?? 0);
+  const writeBuffer = queue.writeBuffer;
+  queue.writeBuffer = function (buffer, offset, data, dataOffset, size) {
+    add('writeBuffer', sizeOf(data, size));
+    return writeBuffer.call(this, buffer, offset, data, dataOffset, size);
+  };
+  const writeTexture = queue.writeTexture;
+  queue.writeTexture = function (destination, data, layout, size) {
+    add('writeTexture', data?.byteLength ?? 0);
+    return writeTexture.call(this, destination, data, layout, size);
+  };
+  const copyImage = queue.copyExternalImageToTexture;
+  // (each picture copied, by its size, and how many of the copies were of a picture copied before)
+  const pictures = new WeakSet();
+  const sizes = new Map();
+  let again = 0;
+  let againBytes = 0;
+  globalThis.__picturesRead = () => ({ again, againBytes, sizes: [...sizes].sort((a, b) => b[1] - a[1]).slice(0, 12) });
+  queue.copyExternalImageToTexture = function (source, destination, size) {
+    const [width, height] = Array.isArray(size) ? size : [size.width, size.height];
+    add('copyExternalImage', width * (height ?? 1) * 4);
+    const picture = source?.source;
+    const loading = document.getElementById('loading');
+    if (!loading || loading.classList.contains('done')) return copyImage.call(this, source, destination, size);
+    if (picture && typeof picture === 'object') {
+      if (pictures.has(picture)) {
+        again++;
+        againBytes += width * (height ?? 1) * 4;
+      }
+      pictures.add(picture);
+    }
+    const kind = `${width}x${height} ${picture?.constructor?.name ?? 'unknown'}`;
+    sizes.set(kind, (sizes.get(kind) ?? 0) + 1);
+    return copyImage.call(this, source, destination, size);
+  };
+  const createBuffer = device.createBuffer;
+  device.createBuffer = function (descriptor) {
+    if (descriptor?.mappedAtCreation) add('mappedAtCreation', descriptor.size);
+    return createBuffer.call(this, descriptor);
+  };
+  globalThis.__writesRead = () => [...sums].map(([key, sum]) => `${key}: ${sum.calls} calls, ${sum.bytes} bytes`);
+}
+
+/**
  * Every pipeline the page asks for after the loading screen, made at once or aside (`createRenderPipelineAsync`,
  * `createComputePipeline`...), with its label, whether aside, and when (`window.__builtAfter`): a frame held up
  * by Dawn's workers compiling, with no pipeline made at once in it (`builtAtOnceTold`), is one made aside that a
@@ -246,6 +343,8 @@ export const VARIANTS = {
   plantBuilt: { script: plantBuilt, arg: 2 },
   builtAtOnceTold: { script: builtAtOnceTold },
   builtAsideTold: { script: builtAsideTold },
+  madeUnderLoadingTold: { script: madeUnderLoadingTold },
+  writesTold: { script: writesTold },
   // (its digits this run's own: a second run finds none of the first's in the driver's cache)
   newShaders: { script: newShaders, arg: String(1000 + (Date.now() % 9000)) },
   tooltipLayer: { script: styled, arg: '#tooltip { will-change: transform; }' },

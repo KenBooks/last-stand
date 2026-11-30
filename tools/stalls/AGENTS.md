@@ -29,7 +29,14 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md); each direct
   The frames are the main thread's: the bar's creep runs on the compositor (`loading.ts` `creepTo`), so a frame held
   here may still have shown it moving. What the player sees is the compositor's frames, listed under `--film-boot`
   (`screenGapsOf`): a still one there is the GPU's process's main thread busy (a pipeline made with
-  `createRenderPipeline`, a submit's fence), whatever the page's thread did; `--dawn` names it. On a loaded PC (2026-11-30) a return held 264 of 382 frames over, the longest
+  `createRenderPipeline`, a submit's fence), whatever the page's thread did; `--dawn` names it, each still frame's
+  line saying what that thread ran (`gpuMainIn`, `heldLine` in `report.mjs`). On 2026-11-30 a return's were, in turn:
+  pipelines made at once (gone: compiled aside), uploads in a burst (`DawnCommands`, gone: the hand-over paced), and
+  what's left, Chrome tearing down the page before's context (`GpuChannel::OnDestroyCommandBuffer`), one submit of
+  some 300 ms of GPU work as the lobby is first drawn (`Queue::Submit`, `SignalFence`), and a page task during
+  "Setting the square" (the chest's rehearsal) with the GPU's process idle. A first visit's are Chrome's raster of the
+  page on a cold profile (`DoEndRasterCHROMIUM`, `RendererRasterWorker`, Skia's modules); `cpuCanvas` (every 2D canvas
+  on the CPU) took away its `RendererMainThread` ones and left the rest. On a loaded PC (2026-11-30) a return held 264 of 382 frames over, the longest
   846 ms; the bar stood still 292 ms at most (from ~2.2 s) and never went back. What's left is the boot's ~30 tasks of
   50 to 360 ms (the village's steps, the houses' rooms, the hero builds, `initAudio`, the logo's snapshot).
 - **A/B a change against production in rounds, both in one run** (`--url this,https://...` with `--rounds`): each URL's page is set up once and they take turns, so the GPU's other users slow both alike. Measured one after the other, minutes apart, this tree's frames to beat read 121 a second and production's 135, and the A/B said nothing; in turns, 141 and 141. The page waiting its turn is paused in the debugger (`stalls.mjs` `freeze`): the page lifecycle's frozen state (`Page.setWebLifecycleState`) went on drawing its game, 300 to 450 ms of work a second in the other's measure, which the report now names (other pages' renderers, by thread and task).

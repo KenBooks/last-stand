@@ -67,6 +67,6 @@ test('the loading screen as the compositor drew it: gaps over a frame counted, a
   assert.equal(screen.count, 12);
   assert.equal(screen.over, 1);
   assert.equal(screen.longest, 100);
-  assert.deepEqual(screen.held, [{ at: 163, ms: 100 }]);
+  assert.deepEqual(screen.held, [{ at: 163, ms: 100, window: { from: 1063, to: 1163 } }]);
   assert.equal(screenGapsOf([{ at: 1000 }], 1000, 1500), null);
 });

@@ -8,7 +8,7 @@ import type { Core } from './core';
 import { lookOf } from './custom';
 import type { Geometries } from './geometry';
 import type { AnyMaterial, Materials } from './materials';
-import { PIPELINES } from './pipelinesAside';
+import { handOverPaced, PIPELINES } from './pipelinesAside';
 
 /** the frames `walk` rests after a walk of the whole scene before it looks again */
 const AHEAD_REST = 600;
@@ -88,6 +88,19 @@ export class Ahead {
   prepare(objects: readonly Node[]): void {
     for (const object of objects) {
       object.traverse((part) => { if ((part as Mesh).isMesh) this.prepareMesh(part as Mesh); });
+    }
+  }
+
+  /** `prepare` in turns: the GPU's queue waited for every few MB handed over (`handOverPaced`), so the GPU's
+   *  process takes them in blocks the compositor draws between. */
+  async handOver(objects: readonly Node[]): Promise<void> {
+    const meshes: Mesh[] = [];
+    for (const object of objects) {
+      object.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
+    }
+    for (const mesh of meshes) {
+      this.prepareMesh(mesh);
+      await handOverPaced();
     }
   }
 

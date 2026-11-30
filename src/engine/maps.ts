@@ -3,8 +3,12 @@
 import { DataTexture, RGBAFormat, SRGBColorSpace, Texture } from './api/index.ts';
 import type { Core } from './core';
 import { TUNE } from './globals';
+import { HANDED } from './pipelinesAside';
 
-interface TextureEntry { id: number; version: number; width: number }
+/** A picture handed to the engine, and how many textures' entries hold it. */
+interface Handed { id: number; users: number; ways: Map<string, Handed>; way: string }
+
+interface TextureEntry { id: number; version: number; width: number; handed: Handed | null }
 
 /** How wide a map's picture is now. The game hands a map out on a blank canvas a pixel wide while a worker makes
  *  it, and paints it as it comes with no word to the texture (core/textures.ts `paint`: three reads a canvas at
@@ -20,6 +24,11 @@ export const mapStamp = (texture: Texture | null | undefined): number =>
 
 export class Maps {
   private textures = new WeakMap<Texture, TextureEntry>();
+  /** each picture handed over, by how it's read (its colour space, its flip, its width): a map's clones share their
+   *  picture (`Texture.clone`, a repeat of its own), and each was copied again, 132 MB of a return's 302 MB of maps
+   *  sent under its loading screen (`npm run stalls -- --scenario boot --variants writesTold`), the GPU's process
+   *  copying them on its main thread and the screen standing still meanwhile */
+  private handed = new WeakMap<object, Map<string, Handed>>();
   private cutOuts = new Map<string, number>();
   private canvas2d: CanvasRenderingContext2D | null = null;
 
@@ -28,6 +37,7 @@ export class Maps {
   /** What's kept of the maps handed over forgotten: the next frame hands each over again. */
   forget(): void {
     this.textures = new WeakMap();
+    this.handed = new WeakMap();
     this.cutOuts = new Map();
   }
 
@@ -75,22 +85,57 @@ export class Maps {
     const core = this.core, entry = this.textures.get(texture);
     const width = widthOf(texture);
     if (entry && entry.version === texture.version && (entry.width === width || !TUNE.mapsBySize)) return entry.id;
-    if (entry?.id) { core.engine.drop_texture(entry.id); core.held.textures--; }
+    if (entry) this.letGo(entry);
     const srgb = texture.colorSpace === SRGBColorSpace;
     // (a picture of the page's is copied on the GPU, the engine making its smaller levels there: read back to bytes
     // through a canvas, a house's maps were 9 s of the page's time as it was first walked into, 20 s in play. A
     // frame written down as a tape needs the bytes)
     const copied = !core.tape && pictured(texture);
+    // (a picture another texture handed over as it is now: the engine's copy shared)
+    const ways = copied ? this.waysOf(texture.image as object) : null;
+    const way = `${srgb} ${texture.flipY} ${width}`;
+    const before = ways?.get(way);
+    if (before && TUNE.mapsShared) {
+      before.users++;
+      this.textures.set(texture, { id: before.id, version: texture.version, width, handed: before });
+      return before.id;
+    }
     let id = copied ? core.engine.add_texture_from(texture.image as object, srgb, texture.flipY) : 0;
     if (!id) {
       const pixels = this.pixelsOf(texture);
       id = pixels ? core.engine.add_texture(pixels.width, pixels.height, pixels.data, srgb) : 0;
       if (!pixels) core.skip('texture not readable');
     }
-    if (id) { core.held.textures++; core.stats.newTextures++; }
-    this.textures.set(texture, { id, version: texture.version, width });
+    if (id) {
+      core.held.textures++;
+      core.stats.newTextures++;
+      const image = texture.image as { width?: number; height?: number } | null;
+      HANDED.bytes += (image?.width ?? 0) * (image?.height ?? 0) * 4;
+    }
+    const handed = ways && id ? { id, users: 1, ways, way } : null;
+    if (handed) ways!.set(way, handed);
+    this.textures.set(texture, { id, version: texture.version, width, handed });
     core.freshViews();
     return id;
+  }
+
+  /** The ways `image` has been handed over, by how it's read. */
+  private waysOf(image: object): Map<string, Handed> {
+    let ways = this.handed.get(image);
+    if (!ways) this.handed.set(image, (ways = new Map()));
+    return ways;
+  }
+
+  /** `entry`'s map given up, as its texture's picture changed: the engine's copy no longer offered to another
+   *  texture of the picture (it's the old picture: one met now hands it over afresh), and dropped once no texture
+   *  holds it (a clone whose own version hasn't moved still draws with it, as it did before they were shared). */
+  private letGo(entry: TextureEntry): void {
+    const handed = entry.handed;
+    if (handed && handed.ways.get(handed.way) === handed) handed.ways.delete(handed.way);
+    if (handed && --handed.users > 0) return;
+    if (!entry.id) return;
+    this.core.engine.drop_texture(entry.id);
+    this.core.held.textures--;
   }
 
   /** A base map with an alpha map's green as its alpha (three reads the two apart; the engine has one base map). */

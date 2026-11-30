@@ -130,6 +130,35 @@ function heldIn(link, tasks) {
 /** A task's thread by name (`GPU Process CrGpuMain`), or its ids when the trace didn't name it. */
 const threadOf = (task, names) => names.get(`${task.pid}:${task.tid}`) ?? `${task.pid}:${task.tid}`;
 
+/** how many kinds of the GPU process's main thread's work a still frame of the screen names */
+const HELD_SHOWN = 4;
+/** the GPU process's tasks that only run others (a task, a deferred request): left out of what a still frame names */
+const GPU_WRAPPERS = new Set(['RunTask', 'ThreadControllerImpl::RunTask', 'Scheduler::RunTask',
+  'GpuChannel::ExecuteDeferredRequest', 'CommandBufferStub::OnAsyncFlush', 'GpuCommandBufferStub::OnAsyncFlush']);
+
+/**
+ * What the GPU process's main thread ran through the page's `[from, to)`, by name, how long of it fell in there,
+ * the most first (a task's own and those it ran inside it alike): the compositor's frames wait on that thread, so
+ * a still frame of the screen is what it was busy with. `HELD_SHOWN` kinds.
+ */
+function gpuMainIn(tasks, from, to, toPage, names) {
+  const byName = new Map();
+  for (const task of tasks) {
+    if (threadOf(task, names) !== GPU_MAIN) continue;
+    const at = toPage(task.ts);
+    if (at === null) continue;
+    const overlap = Math.min(at + task.dur / 1000, to) - Math.max(at, from);
+    if (overlap <= 0) continue;
+    const name = shortName(task.name);
+    if (GPU_WRAPPERS.has(name)) continue;
+    byName.set(name, (byName.get(name) ?? 0) + overlap);
+  }
+  return [...byName]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, HELD_SHOWN)
+    .map(([name, ms]) => ({ name, ms }));
+}
+
 /** The longest tasks (on any thread) that overlap the page's `[from, to]`, longest first: how long, where and what. */
 function busyIn(tasks, from, to, toPage, names) {
   return tasks
@@ -998,8 +1027,13 @@ export function underOf(under, phases) {
  * (`lobbyRateOf`) and its frames held up `listedMs` or longer in that time (`lobbyStallsOf`). `sourceOf` names the
  * page's functions where its JS was sampled.
  */
-export function analyzeBoot(record, events, mark, sourceOf = () => null, listedMs = LOBBY_LISTED_MS) {
+export function analyzeBoot(record, events, mark, sourceOf = () => null, listedMs = LOBBY_LISTED_MS, held = []) {
   const traced = onPage(record, events, mark, sourceOf);
+  const { tasks, toPage, names } = traced;
+  const heldWork = held.map(({ from, to }) => ({
+    gpu: gpuMainIn(tasks, from, to, toPage, names),
+    dawn: dawnThrough(traced.dawn, from, to),
+  }));
   const end = record.frames.length ? record.frames[record.frames.length - 1].at : record.start;
   const steps = record.phases.map((phase, index) => {
     const to = record.phases[index + 1]?.at ?? end;
@@ -1013,6 +1047,7 @@ export function analyzeBoot(record, events, mark, sourceOf = () => null, listedM
     lobby: refresh === null ? null : lobbyRateOf(record.frames, revealedAt, lobbyEnd, refresh, traced),
     listedMs,
     lobbyStalls: lobbyStallsOf(record, traced, revealedAt, lobbyEnd, listedMs),
+    heldWork,
     loading: loadingFramesOf(record, traced, record.phases[0]?.at ?? null, revealedAt, listedMs),
     lobbyBuilt: builtInMainOf(traced.dawn, revealedAt, lobbyEnd),
     runStalls: runStallsOf(record, traced, startedAt, end, listedMs),

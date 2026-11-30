@@ -562,7 +562,17 @@ function screenLines(screen) {
   const head = `  the screen's frames on it (the compositor's): ${screen.count}, ${screen.over} gaps over a frame `
     + `at 144 a second, the longest ${Math.round(screen.longest)} ms; still ${screen.heldMs} ms or more: `
     + `${screen.held.length} times`;
-  return screen.held.length ? [head, `    ${held}`] : [head];
+  const each = screen.held.filter((gap) => gap.work).map(heldLine);
+  return screen.held.length ? [head, `    ${held}`, ...each] : [head];
+}
+
+/** A still frame of the screen with what the GPU process's main thread ran through it, and Dawn's work there. */
+function heldLine(gap) {
+  const gpu = gap.work.gpu.map((work) => `${work.name} ${Math.round(work.ms)}`).join(', ') || 'nothing traced';
+  const onMain = (gap.work.dawn ?? []).filter((work) => work.name.endsWith('CrGpuMain')).slice(0, 3);
+  const dawnKind = (work) => `${work.count} ${work.name.replace(/ on .*/, '')} ${Math.round(work.ms)}`;
+  const dawn = onMain.length ? `; Dawn there: ${onMain.map(dawnKind).join(', ')}` : '';
+  return `    ${Math.round(gap.ms)} ms at ${bootSeconds(gap.at)}: the GPU process's main thread ran ${gpu}${dawn}`;
 }
 
 /** The lobby's frames held up from its reveal to Start (`analyze.mjs` `lobbyStallsOf`), each as a stall is listed,

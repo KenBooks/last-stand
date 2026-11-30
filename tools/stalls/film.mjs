@@ -86,6 +86,8 @@ export function screenGapsOf(frames, from, to) {
   const over = gaps.filter((gap) => gap.ms > SCREEN_FRAME_MS * 1.5);
   const longest = gaps.reduce((most, gap) => Math.max(most, gap.ms), 0);
   const held = gaps.filter((gap) => gap.ms >= SCREEN_HELD_MS).map((gap) => ({ at: gap.at - from, ms: gap.ms }));
+  // (each still frame on the page's clock too, for what ran through it: `analyzeBoot`'s `held`)
+  held.forEach((gap) => { gap.window = { from: gap.at + from - gap.ms, to: gap.at + from }; });
   return { count: times.length, over: over.length, longest, held, heldMs: SCREEN_HELD_MS };
 }
 

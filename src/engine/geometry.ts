@@ -4,6 +4,7 @@ import {
   Attribute, Geometry, InstancedMesh, Mat4, Skeleton, SkinnedMesh,
 } from './api/index.ts';
 import type { Core } from './core';
+import { HANDED } from './pipelinesAside';
 
 /** (its attributes as handed over too: a geometry given others in their place, a hero's piece at another detail,
  *  has their versions begin again, and drew with the buffers it had: the ranger's boots without their shafts) */
@@ -73,9 +74,11 @@ export class Geometries {
     const joints = !skinIndex ? EMPTY_SHORTS
       : skinIndex.array instanceof Uint16Array ? skinIndex.array : Uint16Array.from(skinIndex.array);
     const indices = !index ? EMPTY_INDICES : index.array instanceof Uint32Array ? index.array : Uint32Array.from(index.array);
-    const id = core.engine.add_mesh(
-      floatsOf(position), floatsOf(attributes.normal), floatsOf(attributes.uv),
-      floatsOf(color), color?.itemSize ?? 3, indices, joints, floatsOf(attributes.skinWeight));
+    const arrays = [floatsOf(position), floatsOf(attributes.normal), floatsOf(attributes.uv), floatsOf(color),
+      indices, joints, floatsOf(attributes.skinWeight)] as const;
+    const id = core.engine.add_mesh(arrays[0], arrays[1], arrays[2], arrays[3], color?.itemSize ?? 3, arrays[4],
+      arrays[5], arrays[6]);
+    for (const array of arrays) HANDED.bytes += array.byteLength;
     this.geometries.set(geometry, { id, version, position, index, draws, indexVersion: index?.version ?? 0 });
     core.held.meshes++;
     core.stats.newMeshes++;

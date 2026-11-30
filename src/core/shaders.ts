@@ -97,7 +97,7 @@ const PIPELINES_WAIT_MOST = 15000;
  * takes each mesh as it's first shown (src/engine).
  */
 export async function warmUp(_renderer: unknown, _scene: World, _camera: Camera, _target: unknown, how: WarmUp = {}): Promise<WarmedUp> {
-  AHEAD.prepare?.([...(how.drawn ?? []), ...(how.objects ?? []), ...(how.swap ? [how.swap.show] : [])]);
+  await AHEAD.handOver?.([...(how.drawn ?? []), ...(how.objects ?? []), ...(how.swap ? [how.swap.show] : [])]);
   await pipelinesReady(PIPELINES_WAIT_MOST);
   // (left as a warm-up leaves it: what it shows to draw, hidden again)
   how.hide?.();

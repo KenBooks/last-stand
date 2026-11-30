@@ -675,7 +675,7 @@ const photos = new Map<PhotoName, Photo>();
 async function decode(url: string, margin: number): Promise<Photo> {
   const bitmap = await createImageBitmap(await (await fetch(url)).blob());
   const size = bitmap.width - 2 * margin;
-  const context = new OffscreenCanvas(size, size).getContext('2d')!;
+  const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true })!;
   context.drawImage(bitmap, -margin, -margin);
   bitmap.close(); // (a closed bitmap's width reads 0)
   return { size, rgba: context.getImageData(0, 0, size, size).data };

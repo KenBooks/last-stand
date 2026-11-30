@@ -10,7 +10,7 @@
 // pinning programs, nothing compiles mid-fight. Compiling a program took ANGLE a third of a second on a first visit,
 // and a third of the boot's are the fight's alone (`lab programs`).
 import { painted } from '../world/arena';
-import { AHEAD } from '../engine/pipelinesAside';
+import { AHEAD, handOverPaced } from '../engine/pipelinesAside';
 import { isLazyFoe, loadFoe } from '../entities/bosses';
 import { lampsLetGo } from './village';
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
@@ -176,6 +176,7 @@ export async function sceneAhead(): Promise<void> {
     else if (!handed.has(object)) {
       handed.add(object);
       AHEAD.prepare([object]);
+      await handOverPaced();
     }
     if (performance.now() - from < AHEAD_SLICE_MS) continue;
     await nextTask();
@@ -236,7 +237,7 @@ export async function compileTheLobby(): Promise<void> {
   compileOutline([]);
   // (the hero, the effects and the samples handed to the engine now, none waited for: the lobby's warm-up, after
   // the page is laid out and the dummies stand, finds most of their pipelines made)
-  if (sceneAheadOn) AHEAD.prepare?.(extra);
+  if (sceneAheadOn) await AHEAD.handOver?.(extra);
   await sceneAhead();
   // (and the fight's begun, a return's: `fightAhead`)
   // (the other heroes' skills and the foes' shots first: quick to make, and most of the fight's pipelines)
@@ -444,7 +445,7 @@ async function buildAhead(parts: Part[], handOver = false): Promise<void> {
     if (!handOver) continue;
     // (handed to the engine in a task of its own, as its warm-up would hand it: `warmUp` in core/shaders.ts)
     await nextTask();
-    AHEAD.prepare?.([...built.drawn, ...built.objects, ...(built.swap ? [built.swap.show] : [])]);
+    await AHEAD.handOver?.([...built.drawn, ...built.objects, ...(built.swap ? [built.swap.show] : [])]);
   }
 }
 
