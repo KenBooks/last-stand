@@ -46,6 +46,11 @@ export const PIPELINES = {
   /** a harness's: pipelines asked for from now on stay unready until `releaseHeld` (`lab rustcheck`: a frame
    *  drawn with pipelines still compiling, as a busy GPU's process leaves one) */
   hold: false,
+  /** a harness's: pipelines asked for from now on are made there and then (`createRenderPipeline`), still counted
+   *  as made and as late, so no frame leaves a draw out for one compiling (`lab village`: with 8 sessions on one GPU
+   *  the pipelines a check's frames asked for came a varying number of frames late, and checks that passed alone
+   *  read a lamp flickering, a fog warmer, the grass undrawn) */
+  atOnce: false,
   /** a warm-up behind the lobby is on (`behindTheLobby` in core/shaders.ts): what it asks for is the boot's, made
    *  ahead of the thing it's for, so not counted as first asked for in play */
   behind: false,
@@ -195,7 +200,7 @@ class StandIn {
   asked: PipelineAsked;
   /** what it is, for a report of what the lobby was shown without */
   readonly what: string;
-  constructor(device: Device, descriptor: Descriptor) {
+  constructor(device: Device, descriptor: Descriptor, makeNow: (descriptor: Descriptor) => object) {
     this.asked = { kind: kindOf(descriptor), at: performance.now(), drawn: false, what: described(descriptor),
       descriptor };
     this.what = `${this.asked.kind} ${descriptor.vertex?.module?.label ?? ''}`.trim();
@@ -212,6 +217,12 @@ class StandIn {
     if (inPlay()) {
       PIPELINES.late++;
       LATE_PIPELINES.push(`a ${this.asked.kind} pipeline: ${this.asked.what}`);
+    }
+    if (PIPELINES.atOnce && !PIPELINES.hold) {
+      this.real = makeNow(descriptor);
+      compiling.delete(this);
+      PIPELINES.compiling--;
+      return;
     }
     // (after the first pipeline of its fragment stage, which answers it from what it kept: `compileOnce.ts`)
     afterItsFirst(descriptor.fragment, () => device.createRenderPipelineAsync(descriptor)).then((real) => {
@@ -285,10 +296,11 @@ export function asideOn(device: object): void {
   const made = device as Device;
   asked ??= made;
   const make = made.createRenderPipeline;
-  // (a scene pipeline asked for again, the same to the last field, is the one made: `pipelinesKept.ts`)
+  // (a scene pipeline asked for again, the same to the last field, is the one made: )
   made.createRenderPipeline = (descriptor: Descriptor): object => {
     if (!ASIDE.has(descriptor.label ?? '')) return make.call(made, descriptor);
-    const pipeline = keptPipeline(made, descriptor, () => new StandIn(made, descriptor));
+    const pipeline = keptPipeline(made, descriptor,
+      () => new StandIn(made, descriptor, (now) => make.call(made, now)));
     if (pipeline instanceof StandIn && !caught?.includes(pipeline)) caught?.push(pipeline);
     return pipeline;
   };

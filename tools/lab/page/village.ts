@@ -166,8 +166,23 @@ async function checkedOrThrown(name: string, check: () => Checked | Promise<Chec
 /** The browser's own clock (ms): the page's stands still within a lab frame. */
 const realNow = (): number => window.__labClock.realNow();
 
-/** The village checked as a player walks it. */
+/**
+ * The village checked as a player walks it, each pipeline made as it's asked for (`PIPELINES.atOnce`): compiled
+ * aside, its draws left out a varying number of frames, with the suite's 8 sessions on one GPU checks that passed
+ * alone failed in it (a lamp flickering, the fog warmer, the grass undrawn), and a check's lines followed the load.
+ */
 export async function village(lab: Lab, options: VillageOptions): Promise<Report> {
+  const atOnce = PIPELINES.atOnce;
+  PIPELINES.atOnce = true;
+  try {
+    return await villageChecked(lab, options);
+  } finally {
+    PIPELINES.atOnce = atOnce;
+  }
+}
+
+/** The village's checks run, as `village` asks. */
+async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report> {
   await toVillage(lab);
   const all: Record<string, () => Checked | Promise<Checked>> = {
     objectsUsable: () => objectsUsable(lab, options.canary),

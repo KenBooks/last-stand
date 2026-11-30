@@ -2,7 +2,7 @@
 // nothing hides the player. Only the main pass: shadow maps render with their own depth
 // material, so shadows stay whole.
 import {
-  AddEquation, Attribute, CustomBlending, InstancedMesh, LookMaterial, Mat4, Material, Mesh, Node,
+  AddEquation, Attribute, Color, CustomBlending, InstancedMesh, LookMaterial, Mat4, Material, Mesh, Node,
   OneMinusSrcAlphaFactor, Side, SrcAlphaFactor, Uniform, UnlitMaterial, Vec2, Vec3, Vec4, ZeroFactor,
 } from '../engine/api/index.ts';
 import { HALL, TERRACE } from '../data/village';
@@ -543,6 +543,32 @@ export function hideHallColumns(hidden: boolean): void {
   for (const material of thinningWhole.get('hallColumn') ?? []) material.visible = !hidden;
   // (their depth with them: a portico's column keeps all of it, and left, its depth stood where none was drawn)
   for (const twin of wholeDepths.get('hallColumn') ?? []) (twin.material as Material).visible = !hidden;
+}
+
+/** the hall's columns' glow as it was before a harness lit them (`glowHallColumns`) */
+const columnGlows = new Map<Material, { colour: number; strength: number }>();
+
+/**
+ * For a harness (tools/lab): the hall's columns lit magenta, or back. A column is told apart in a frame by its
+ * pixels changing with it: hidden instead (`hideHallColumns`), the house's rule read the floor behind it, and the
+ * wall or roof over it opened, a change counted as the column seen where none of it was.
+ */
+export function glowHallColumns(lit: boolean): void {
+  for (const material of thinningWhole.get('hallColumn') ?? []) {
+    const glowing = material as Material & { emissive?: Color; emissiveIntensity?: number };
+    if (!glowing.emissive) continue;
+    if (lit && !columnGlows.has(material)) {
+      columnGlows.set(material, { colour: glowing.emissive.getHex(), strength: glowing.emissiveIntensity ?? 1 });
+      glowing.emissive.setRGB(1, 0, 1);
+      glowing.emissiveIntensity = 4;
+    } else if (!lit) {
+      const was = columnGlows.get(material);
+      if (!was) continue;
+      glowing.emissive.setHex(was.colour);
+      glowing.emissiveIntensity = was.strength;
+      columnGlows.delete(material);
+    }
+  }
 }
 
 /** The hall's room told to what thins whole of its walls, and its door's jambs (x, z, x, z). */

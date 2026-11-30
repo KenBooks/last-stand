@@ -23,7 +23,7 @@ import { heroesStanding } from '../../../src/game/hall';
 import { isWarm } from '../../../src/game/warm';
 import { CAMERA } from '../../../src/data/balance';
 import { setZoom } from '../../../src/core/renderer';
-import { doorFadeShare, hideHallColumns, wholeShare } from '../../../src/core/seeThrough';
+import { doorFadeShare, glowHallColumns, hideHallColumns, wholeShare } from '../../../src/core/seeThrough';
 import { holdDoorWedgeOff, seenShareAt } from '../../../src/core/sight';
 import { groundHeight } from '../../../src/world/ground';
 import { walkLength } from '../../../src/world/walkPath';
@@ -232,9 +232,13 @@ function shaftsShown(lab: Lab, hidden: boolean): { shown: number; read: number; 
   if (hidden) hideHallColumns(true);
   const canvas = drawFrame(lab);
   const asItIs = canvas.pixels.slice();
-  hideHallColumns(true);
-  const without = drawFrame(lab).pixels;
-  hideHallColumns(false);
+  // (told apart by their glow, not hidden: hidden, the house's rule read the floor past them and opened the wall or
+  // roof over them, which counted as a column shown where none was)
+  glowHallColumns(true);
+  drawFrame(lab);
+  const lit = drawFrame(lab).pixels;
+  glowHallColumns(false);
+  if (hidden) hideHallColumns(false);
   let shown = 0;
   let read = 0;
   const missed: string[] = [];
@@ -246,7 +250,7 @@ function shaftsShown(lab: Lab, hidden: boolean): { shown: number; read: number; 
         if (pixel === null || !seenOverFront(point)) continue;
         read++;
         let differs = 0;
-        for (let part = 0; part < 3; part++) differs += Math.abs(asItIs[pixel + part] - without[pixel + part]);
+        for (let part = 0; part < 3; part++) differs += Math.abs(asItIs[pixel + part] - lit[pixel + part]);
         if (differs / 3 > SHAFT_SHOWS) shown++;
         else missed.push(`${side > 0 ? 'east' : 'west'} ${z} ${up}`);
       }
