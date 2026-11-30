@@ -37,10 +37,16 @@ verylow`: every picture drawn 9.3 s after G, each page's own within 47 ms of it,
   opens it in the lobby on a still clock and allows 100 ms). An entry's click keeps the list and moves its mark
   (`render(false)`, `markEntry`): the list made again each time made, followed and painted every row and picture
   again. The page is scrolled into view by the kit (`reveal`), never the page's `scrollIntoView`, which moved
-  nothing drawn and restyled the whole page. Left (2026-11-30, 2560x1440): every page's first frame after the click
-  is 8 to 12 ms (the new page's sheets followed 2 to 5 ms, the engine's frame about 3), a hero page's markup 30 to
-  60 ms, and the atlas packed again every few pages (7 over the walk), a frame of 30 to 40 ms, 94% of it the
-  browser's `copyExternalImageToTexture` of the texts painted again (`overlay/AGENTS.md`).
+  nothing drawn and restyled the whole page. The page's `scrollTop` is set before its new markup goes in: set after,
+  it laid the whole new page out in the click (a hero's 30 to 50 ms). The kit draws a picture from the one made
+  (`portraitMade` in `guidePaint.ts`), with no canvas in the page: each `.gd-pic` copied its 320 px picture into a
+  fresh canvas of the page's, 230 ms of `drawImage` over the walk, the warrior's click 60 ms. A hero page's click is
+  now 8 to 12 ms, a foe's 1 to 9. Ruled out on the way: the markup (the walk's last line: the warrior's page made in
+  1.3 ms, parsed in 3.4 and put in the page in 4.1, warm) and parsing it in a `template` apart from the page (the
+  same once the two above were gone). Left (2026-11-30, 2560x1440): a page's first frames are 8 to 25 ms, the new
+  page's sheets followed 2 to 9 ms and its texts painted 1 to 21, the frame drawn over the kept scene 1 to 2
+  (`core/AGENTS.md`'s `stillFrame.ts`); repacks moved on the GPU cost no frame of their own now
+  (`overlay/AGENTS.md`).
 - No flowchart of a run's loop (Bank or Continue) and no boss seen from above: both were taken out from play; the loop is told in words on Tips' first page.
 
 - **The guide is drawn by the engine** (#973: `guideSheet.ts`, `guidePageSheet.ts`, `guideHeroSheet.ts`, its paints

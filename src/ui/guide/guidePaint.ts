@@ -7,6 +7,7 @@ import { FRAME, alpha } from '../kit/theme';
 import type { Painted } from '../kit/sheet';
 import { reducedMotion, spinTurn } from '../kit/motion';
 import { runsOnTheClock } from '../kit/sheetDirty';
+import { portraitMade, type Who } from './portraits';
 
 /** the spinner's side, a share of its box's (`--spin`), and its ring's width (px) */
 const SPIN = { mini: 0.4, portrait: 0.28 };
@@ -40,10 +41,10 @@ function glow(c: CanvasRenderingContext2D, w: number, h: number, y: number, inne
   c.fillRect(0, 0, w, h);
 }
 
-/** A foe's or hero's picture (`.gd-pic`): its glow, its canvas once drawn, the spinner while it waits; round for the
- *  list's (`.gd-mini`, cut by its panel's corners), square for a page's. */
+/** A foe's or hero's picture (`.gd-pic`): its glow, the picture made of it (`portraitMade`: copied into a canvas of
+ *  the page's first, each a fresh 320 px canvas, a hero's page's click was 30 to 70 ms of `drawImage`), the spinner
+ *  while it waits; round for the list's (`.gd-mini`, cut by its panel's corners), square for a page's. */
 export function portrait(element: Element, w: number, h: number): Painted {
-  const canvas = element.querySelector('canvas');
   const waiting = element.classList.contains('waiting');
   const none = element.classList.contains('none');
   const mini = element.classList.contains('gd-mini');
@@ -61,7 +62,8 @@ export function portrait(element: Element, w: number, h: number): Painted {
         c.fillRect(0, 0, w, h);
         glow(c, w, h, 0.45, 'rgba(160,124,70,.28)', 'rgba(160,124,70,0)', 0.72);
       }
-      if (!waiting && !none && canvas?.width) c.drawImage(canvas, 0, 0, w, h);
+      const made = waiting || none ? null : portraitMade(who as Who);
+      if (made) c.drawImage(made, 0, 0, w, h);
       if (waiting) spinner(c, w, h, mini ? SPIN.mini : SPIN.portrait, mini ? 2 : 3, turn);
     },
   };

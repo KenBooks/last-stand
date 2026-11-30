@@ -23,6 +23,7 @@ import { perfClock } from '../../../src/ui/perfHud';
 import { lastFrameParts } from '../../../src/perf/frameParts';
 import { repackHeld, repackLine, type RepackHeld } from './guideRepack';
 import { overHeld, overLine, type OverHeld } from './guideOver';
+import { markupLine, pagesMarkup } from './guideMarkup';
 
 /** Options of `lab guidewalk`. */
 export interface GuideWalkOptions {
@@ -47,6 +48,8 @@ const PICTURES_MS = 30000;
 const STALL_MS = 10;
 /** the sections, in the order a player meets them */
 const SECTIONS = ['foes', 'bosses', 'heroes', 'tips'];
+/** the pages whose markup costs the most, listed */
+const MARKUP_LISTED = 4;
 /** the slowest pages listed */
 const LISTED = 8;
 
@@ -242,7 +245,9 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
     const moved = atlasRepacks.moved - movedBefore;
     const held = await repackHeld(lab, canary === 'moved' ? MOVED_OFF : 0);
     const over = await overHeld(lab, canary === 'over');
-    return reportOf(pages, picturesMs, canary, moved, held, over);
+    const markup = markupLine(pagesMarkup(), MARKUP_LISTED);
+    const report = reportOf(pages, picturesMs, canary, moved, held, over);
+    return { ...report, text: `${report.text}\n${markup}` };
   } finally {
     clicks.stop();
     perfClock.now = clock;

@@ -9,7 +9,7 @@ import { sfx } from '../../core/audio';
 import { foePage, foes, type Foe } from './foes';
 import { heroPage, missingNotes } from './heroes';
 import { TIPS_PAGES } from './tips';
-import { drawPortrait, holdPortraitsAFrame, hurryPortrait, hurryPortraits, portrait, portraitMade, startPortraits, type Who } from './portraits';
+import { holdPortraitsAFrame, hurryPortrait, hurryPortraits, portrait, portraitMade, startPortraits, type Who } from './portraits';
 import { pic } from './parts';
 import { reveal, scrollToTop } from '../kit/drawn';
 
@@ -74,8 +74,8 @@ function fillPortraits(): void {
     const id = place.dataset.foe as Who;
     const fill = (made: HTMLCanvasElement | null): void => {
       place.classList.remove('waiting');
-      if (made) drawPortrait(place.querySelector('canvas')!, made);
-      else place.classList.add('none');
+      // (the kit draws the picture itself, from the one made: `guidePaint.ts`)
+      if (!made) place.classList.add('none');
     };
     // (one made already drawn now, before the page is painted: no spinner shown for it)
     const made = portraitMade(id);
@@ -102,8 +102,10 @@ function render(navToo = true): void {
   else markEntry();
   const e = list.find((x) => x.id === entry);
   const page = $('#guide .gd-page');
-  page.innerHTML = e ? e.page() : '';
+  // (scrolled to its top while the page it leaves is laid out: set after the new page went in, it made the browser
+  // restyle and lay out all of it in the click, a hero's 30 to 50 ms, `lab guidewalk`)
   page.scrollTop = 0;
+  page.innerHTML = e ? e.page() : '';
   // (where the kit draws it too: its panel kept the last page's scroll)
   scrollToTop(page);
   // (the list's pictures first, the page's own before them)

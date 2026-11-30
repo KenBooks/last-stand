@@ -82,7 +82,6 @@ const ENTRIES: Sheet = [
       radius: MINI.wide / 2 },
     text: () => ({ face: 'display', weight: 900, size: NARROW() ? 14 : 18, color: accent(),
       line: (mini() - 2) / (NARROW() ? 14 : 18), align: 'center' }) },
-  { at: '.gd-pic canvas', box: { display: 'none' } },
 ];
 
 /** The page's box, scrolling. */
