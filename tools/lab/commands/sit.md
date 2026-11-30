@@ -19,7 +19,7 @@ options every command takes) for its size.
 `sit`: an idle hero's sit on a log, a stone or the floor by a fire (`page/sit.ts`; `entities/sitting.ts`, `models/sit.ts`,
 `world/seats.ts`), read from what's drawn. On each seat (`--seats`: the forest's `log`, its lowest `stone`, the
 crypt's fallen `column`, the floor by the forest's `fire` and the crypt's `brazier`, and in the village's lobby a
-`bench` round its campfire and the floor by the `campfire`, and in its houses the tavern's `stool` and
+`bench` round its campfire (its fire itself is never sat on: left to Play together, #902), and in its houses the tavern's `stool` and
 its `tavernbench` and the library's `armchair` (sat facing its way alone, `Seat.faces`), each room gone into as its door
 takes him in (`intoRoom`), the run set up and left for it each case and the hero put off each seat
 there, `showPlace` and `standAt` (nearer than 3 m where a room has no clear floor that far off); the set-up's `--gear`,

@@ -4,7 +4,7 @@ import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab sit`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'an idle hero\'s sit on every seat (logs, stones, columns, by fires, the village\'s bench and campfire, '
+  summary: 'an idle hero\'s sit on every seat (logs, stones, columns, by fires, the village\'s bench, '
     + 'the tavern\'s stools and bench, the library\'s armchair): E on the seat pointed at, walked to, sat on its top, '
     + 'every joint within its range, up first when asked to act; --poses a sheet from round him (in full in '
     + '`commands/sit.md`)',
@@ -15,7 +15,7 @@ export default {
     seats: {
       kind: 'list',
       usage: 'a,b',
-      help: 'the seats tried: log, stone, column, fire, brazier, the village\'s bench and campfire, and in its '
+      help: 'the seats tried: log, stone, column, fire, brazier, the village\'s bench, and in its '
         + 'houses the tavern\'s stool and tavernbench and the library\'s armchair (all by default)',
     },
     poses: {
