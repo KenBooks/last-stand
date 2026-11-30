@@ -23,7 +23,8 @@ import { heroesStanding } from '../../../src/game/hall';
 import { isWarm } from '../../../src/game/warm';
 import { CAMERA } from '../../../src/data/balance';
 import { setZoom } from '../../../src/core/renderer';
-import { doorFadeShare, glowHallColumns, hideHallColumns, wholeShare } from '../../../src/core/seeThrough';
+import * as seeThrough from '../../../src/core/seeThrough';
+import { doorFadeShare, hideHallColumns, wholeShare } from '../../../src/core/seeThrough';
 import { holdDoorWedgeOff, seenShareAt } from '../../../src/core/sight';
 import { groundHeight } from '../../../src/world/ground';
 import { walkLength } from '../../../src/world/walkPath';
@@ -232,12 +233,7 @@ function shaftsShown(lab: Lab, hidden: boolean): { shown: number; read: number; 
   if (hidden) hideHallColumns(true);
   const canvas = drawFrame(lab);
   const asItIs = canvas.pixels.slice();
-  // (told apart by their glow, not hidden: hidden, the house's rule read the floor past them and opened the wall or
-  // roof over them, which counted as a column shown where none was)
-  glowHallColumns(true);
-  drawFrame(lab);
-  const lit = drawFrame(lab).pixels;
-  glowHallColumns(false);
+  const lit = changedColumns(lab);
   if (hidden) hideHallColumns(false);
   let shown = 0;
   let read = 0;
@@ -257,6 +253,23 @@ function shaftsShown(lab: Lab, hidden: boolean): { shown: number; read: number; 
     }
   }
   return { shown, read, missed };
+}
+
+/** The game's switch lighting the hall's columns, where the commit has it (an A/B's older side hasn't). */
+const glowColumns = (seeThrough as { glowHallColumns?: (lit: boolean) => void }).glowHallColumns;
+
+/**
+ * The frame with the hall's columns told apart: lit magenta (`glowHallColumns`), or hidden where the commit has no
+ * such switch. Hidden, the house's rule read the floor past them and opened the wall or roof over them, which counted
+ * as a column shown where none was.
+ */
+function changedColumns(lab: Lab): Float32Array {
+  const change = glowColumns ?? ((on: boolean): void => hideHallColumns(on));
+  change(true);
+  drawFrame(lab);
+  const pixels = drawFrame(lab).pixels;
+  change(false);
+  return pixels;
 }
 
 /** In the doorway, the room's columns seen over the wall stay. */
