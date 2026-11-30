@@ -1,0 +1,189 @@
+// The status row over the health bar drawn by the engine (ui/kit; #973): each effect's framed icon, its count in the
+// corner and its time left under it, as `_hud.scss` and `_touch.scss` style `#buffs`. The page's row stays laid out
+// and taking the pointer, painting nothing (`.kit-ghost`): `statusRow.ts` writes it as before, its tooltips open by
+// the mouse's hover, a tap and the Alt cursor on the page's own elements, and the panels here stand at their boxes,
+// read each frame while it shows anything.
+import { Panel, onFrame } from './kit/panel';
+import { svgArt } from './kit/svgArt';
+import { uiScales } from './scale';
+import { input } from '../core/input';
+import type { TextStyle } from './overlay/paint';
+
+/** an icon's side as the stylesheet has it (px of the HUD's layout; on touch, of the touch controls'), and its
+ *  glyph's: the drawn size over it is the scale it's shown at */
+const SIDE = 34;
+const SIDE_TOUCH = 40;
+const GLYPH = 24;
+const GLYPH_TOUCH = 28;
+/** `border-radius: 4px`, the bane's ring (`box-shadow: 0 0 0 1px #5a0c0c`) and its glow inside
+ *  (`inset 0 0 6px rgba(255, 40, 30, .55)`) */
+const RADIUS = 4;
+const BANE_RING = '#5a0c0c';
+const BANE_GLOW = { blur: 6, color: 'rgba(255, 40, 30, .55)' };
+/** the frame's shadow (`.buff`: `0 0 8px rgba(0,0,0,.8)`) */
+const SHADOW = { blur: 8, color: 'rgba(0,0,0,.8)' };
+/** the inside's fill round its centre (`radial-gradient(circle at 50% 45%, mix 22%, #080708 80%)`) */
+const FILL_TO = '#080708';
+const FILL_BASE = [0x15, 0x13, 0x15];
+/** the glyph's shadow (`drop-shadow(0 0 2px #000)`) */
+const GLYPH_SHADOW = 2;
+/** the count's words (`.bc`: 11px bold, three dark shadows) and the time left's (`.bt`: 11px, one) */
+const COUNT: TextStyle = {
+  face: 'body', size: 11, weight: 700, color: '#fff', line: 1,
+  shadows: [{ x: 0, y: 0, blur: 2, color: '#000' }, { x: 0, y: 0, blur: 3, color: '#000' },
+    { x: 0, y: 0, blur: 3, color: '#000' }],
+};
+const LEFT: TextStyle = { face: 'body', size: 11, color: '#fff', shadows: [{ x: 0, y: 0, blur: 3, color: '#000' }] };
+
+/** An effect's panels: its ring (a bane's), its framed box, its glow inside, its glyph, its count and its time left. */
+interface Drawn { ring: Panel; box: Panel; glow: Panel; glyph: Panel; count: Panel; left: Panel }
+
+let root: Panel | null = null;
+const drawn = new Map<HTMLElement, Drawn>();
+
+/** A colour's red, green and blue (`#rgb` or `#rrggbb`). */
+function rgbOf(color: string): number[] {
+  const hex = color.replace('#', '');
+  const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
+  return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16));
+}
+
+/** CSS's `color-mix(in srgb, a share, b)`, as `rgb()`. */
+function mixed(a: number[], share: number, b: number[]): string {
+  const channels = a.map((value, at) => Math.round(value * share + b[at] * (1 - share)));
+  return `rgb(${channels.join(',')})`;
+}
+
+/** An icon's panels, made in the row's root. */
+function make(): Drawn {
+  const parent = root!;
+  const ring = new Panel(parent, { position: 'absolute', border: 1 }, { border: BANE_RING });
+  const box = new Panel(parent, { position: 'absolute', border: 1, alignItems: 'center', justify: 'center' });
+  const glow = new Panel(box, { position: 'absolute', inset: 0 });
+  const glyph = new Panel(box);
+  const count = new Panel(parent, { position: 'absolute' });
+  const left = new Panel(parent, { position: 'absolute' });
+  return { ring, box, glow, glyph, count, left };
+}
+
+/** `panel` stood at `box` (css px) in the row's root, at the HUD's scale. */
+function standAt(panel: Panel, box: DOMRect, sized: boolean): void {
+  const hud = uiScales.hud;
+  const inset: [number, 'auto', 'auto', number] = [box.top / hud, 'auto', 'auto', box.left / hud];
+  panel.style(sized ? { inset, width: box.width / hud, height: box.height / hud } : { inset });
+}
+
+/** A text of the icon's (its count, its time left) drawn where the page lays it out, at the icon's scale. */
+function sayAt(panel: Panel, element: HTMLElement | null, style: TextStyle, scale: number): void {
+  const shown = !!element?.textContent && element.checkVisibility();
+  panel.show(shown);
+  if (!shown) return;
+  standAt(panel, element!.getBoundingClientRect(), false);
+  const size = style.size * scale;
+  const shadows = style.shadows?.map((shadow) => ({ ...shadow, blur: shadow.blur * scale }));
+  panel.say(element!.textContent!, { ...style, size, shadows });
+}
+
+/** Icon `icon` drawn where the page lays it out. */
+function follow(icon: HTMLElement, it: Drawn): void {
+  const touch = input.touchMode;
+  const box = icon.getBoundingClientRect();
+  // (its scale as shown, css px a px of the stylesheet's, over the HUD's that the panels are written at)
+  const shownAt = box.width / (touch ? SIDE_TOUCH : SIDE);
+  const scale = shownAt / uiScales.hud;
+  const color = icon.style.getPropertyValue('--c').trim() || '#fff';
+  const rgb = rgbOf(color);
+  const bane = icon.classList.contains('bane');
+  // (its fade in, `status-in`, read off the page: none under reduced motion)
+  const opacity = icon.getAnimations().length ? Number(getComputedStyle(icon).opacity) : 1;
+  standAt(it.box, box, true);
+  it.box.style({ border: scale });
+  it.box.look({
+    fill: [mixed(rgb, 0.22, FILL_BASE), FILL_TO], radial: { y: 0.45, stop: 0.8 }, border: mixed(rgb, 0.55, [0, 0, 0]),
+    radius: RADIUS * scale, opacity, shadow: { ...SHADOW, blur: SHADOW.blur * scale },
+  });
+  it.ring.show(bane);
+  if (bane) {
+    // (`0 0 0 1px`: a px of the stylesheet's round the box)
+    const hud = uiScales.hud;
+    const out = shownAt;
+    it.ring.style({
+      inset: [(box.top - out) / hud, 'auto', 'auto', (box.left - out) / hud],
+      width: (box.width + out * 2) / hud, height: (box.height + out * 2) / hud, border: scale,
+    });
+    it.ring.look({ radius: (RADIUS + 1) * scale, opacity });
+  }
+  // (inside its border)
+  const inside = 2 * scale;
+  glowInside(it.glow, bane, box.width / uiScales.hud - inside, box.height / uiScales.hud - inside, scale);
+  glyphOf(it.glyph, icon, (touch ? GLYPH_TOUCH : GLYPH) * scale);
+  sayAt(it.count, icon.querySelector<HTMLElement>('.bc'), COUNT, scale);
+  sayAt(it.left, icon.querySelector<HTMLElement>('.bt'), LEFT, scale);
+}
+
+/** A bane's red glow inside its frame, painted over the box's inside (none on another effect). */
+function glowInside(glow: Panel, bane: boolean, w: number, h: number, scale: number): void {
+  glow.show(bane);
+  if (!bane) return;
+  const blur = BANE_GLOW.blur * scale;
+  glow.picture(`status glow ${w.toFixed(1)}x${h.toFixed(1)}`, w, h, (c, pixels) => {
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, w, h);
+    c.clip();
+    // (a wide frame just outside the box, its shadow falling inward: CSS's inset box-shadow)
+    c.shadowColor = BANE_GLOW.color;
+    c.shadowBlur = blur * pixels;
+    c.lineWidth = blur * 2;
+    c.strokeStyle = '#000';
+    c.strokeRect(-blur, -blur, w + blur * 2, h + blur * 2);
+    c.restore();
+  });
+}
+
+/** The effect's glyph, the page's SVG as styled, `side` px square, with its dark shadow. */
+function glyphOf(glyph: Panel, icon: HTMLElement, side: number): void {
+  const svg = icon.querySelector('svg');
+  const { key, image } = svg ? svgArt(svg) : { key: '', image: null };
+  glyph.show(!!image);
+  if (!image) return;
+  glyph.picture(`status ${key} ${side.toFixed(1)}`, side, side, (c, pixels) => {
+    c.shadowColor = '#000';
+    c.shadowBlur = GLYPH_SHADOW * pixels;
+    c.drawImage(image, 0, 0, side, side);
+  });
+}
+
+/** Every icon's panels taken away. */
+function clear(): void {
+  for (const it of drawn.values()) for (const panel of Object.values(it)) panel.remove();
+  drawn.clear();
+}
+
+/** The row brought up to the page's. */
+function followRow(): void {
+  const row = document.getElementById('buffs');
+  const icons = row?.checkVisibility() ? [...row.querySelectorAll<HTMLElement>(':scope > .status')] : [];
+  const showing = icons.filter((icon) => icon.checkVisibility());
+  if (!showing.length) {
+    if (drawn.size) clear();
+    return;
+  }
+  root ??= new Panel(null, { position: 'absolute', inset: 0 });
+  for (const element of [...drawn.keys()]) {
+    if (showing.includes(element)) continue;
+    for (const panel of Object.values(drawn.get(element)!)) panel.remove();
+    drawn.delete(element);
+  }
+  for (const icon of showing) {
+    let it = drawn.get(icon);
+    if (!it) drawn.set(icon, it = make());
+    follow(icon, it);
+  }
+}
+
+/** The status row drawn by the engine from now on, the page's laid out in its place painting nothing. */
+export function drawStatusRow(): void {
+  document.getElementById('buffs')?.classList.toggle('kit-ghost', true);
+  onFrame(followRow);
+}

@@ -31,6 +31,7 @@ import { showTarget } from './targetFrame';
 import { drawWaveBadge } from './waveBadge';
 import { drawBanner } from './bannerPanel';
 import { drawAimMarks } from './aimMarks';
+import { drawStatusRow } from './statusRowPanels';
 import { drawDuelPanels } from './duelPanels';
 import { drawParty } from './partyPanel';
 import { drawDownedPanels } from './downedPanels';
@@ -77,6 +78,7 @@ export function initHud(): void {
   drawWaveBadge();
   drawBanner();
   drawAimMarks();
+  drawStatusRow();
   drawDuelPanels();
   drawParty();
   drawDownedPanels();
