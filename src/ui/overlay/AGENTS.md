@@ -17,9 +17,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   browser's `copyExternalImageToTexture`, a copy 0.1 to 0.2 ms; `atlasRepacks` counts them and why). Tried and
   out: a shelf emptied as its last label goes (the guide's long-lived words pin nearly every shelf: 9 repacks), shelves
   kept apart by the screen or scrolling page a label is in (each pool's own shelves of each height ran the rows out:
-  82), and emptying only the shelves mostly given back (13, and a page's words blank once). What's left: fewer
-  copies a frame (an upload of the painted bytes, `writeTexture`, which Bulwark's `overlay_paint` hasn't got), or an
-  atlas that never fills on the guide.
+  82), and emptying only the shelves mostly given back (13, and a page's words blank once), and the painted bytes
+  uploaded in place of the copy (`getImageData`, premultiplied, Bulwark's `writeTexture`: 476 ms of `sendPainted`
+  over the walk against the copy's 217 to 230, `getImageData` alone 353, as it rasterizes the canvas's pending text
+  and divides its alpha out). What's left: fewer labels painted in a repack, or an atlas that never fills on the
+  guide.
 - **Labels painted in a frame are sent a row at a time** (`atlasRows.ts`, `sendPainted` before the engine's frame):
   each painted at its slot's place on a CPU canvas of its shelf's row (`willReadFrequently`: on the GPU each send
   waited on both), and each run of slots side by side sent in one copy. A label a copy, a guide page's 950 words were
