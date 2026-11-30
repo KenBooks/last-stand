@@ -25,6 +25,10 @@
 // drawn again, 9 to 18 draws more wherever the yard is in view (main's aren't after their first hour: their pieces
 // are left on a layer no camera draws, `leaveAsOne` in bodyAsOne.ts), and the engine culls a still mesh by its own sphere, a seat's or a
 // merge's too (the tavern facing its door 125 draws with a warrior, main 138 with the ranger).
+// The tavern over the shoulder is two readings, whichever level: facing in 249 draws and 253 thousand triangles, or
+// 304 and 336 thousand, facing its door some 140 to 197 and 233 to 317 thousand, as its keeper and his work (his
+// broom, his mugs) stand at the game's time the sweep comes in, which the checks before it in its shard move on.
+// Each takes the larger of the two.
 
 /** draws, triangles, materials switched, programs switched */
 export type Budget = [number, number, number, number];
@@ -72,8 +76,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'high third in the records facing in 12:00': [126, 186293, 0, 0],
   'high third in the records facing its door 0:00': [141, 193067, 0, 0],
   'high third in the records facing its door 12:00': [141, 193175, 0, 0],
-  'high third in the tavern facing in 0:00': [249, 252834, 0, 0],
-  'high third in the tavern facing in 12:00': [249, 252834, 0, 0],
+  'high third in the tavern facing in 0:00': [304, 335710, 0, 0],
+  'high third in the tavern facing in 12:00': [304, 335710, 0, 0],
   'high third in the tavern facing its door 0:00': [139, 232999, 0, 0],
   'high third in the tavern facing its door 12:00': [172, 246127, 0, 0],
   'high third square facing 0 0:00': [222, 1224965, 0, 0],
@@ -164,8 +168,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'verylow third in the records facing its door 12:00': [141, 193175, 0, 0],
   'verylow third in the tavern facing in 0:00': [304, 335710, 0, 0],
   'verylow third in the tavern facing in 12:00': [304, 335710, 0, 0],
-  'verylow third in the tavern facing its door 0:00': [153, 302439, 0, 0],
-  'verylow third in the tavern facing its door 12:00': [170, 307663, 0, 0],
+  'verylow third in the tavern facing its door 0:00': [192, 315495, 0, 0],
+  'verylow third in the tavern facing its door 12:00': [197, 316543, 0, 0],
   'verylow third square facing 0 0:00': [221, 600169, 0, 0],
   'verylow third square facing 0 12:00': [217, 599279, 0, 0],
   'verylow third square facing 135 0:00': [344, 665854, 0, 0],
