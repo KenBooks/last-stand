@@ -921,7 +921,7 @@ const CANARY_CAUGHT = {
  *  caught; with `--pictures`, the wall pictured. */
 export async function hedgeward(lab: Lab, options: HedgewardOptions): Promise<Report> {
   if (!G.player.known.get('hedgeward')) {
-    // (the ranger's since #1056 no more: `HEDGEWARD` in data/classes/ranger.ts, put back in his skills to measure it)
+    // (the ranger's since #1056 no more: `HEDGEWARD` in data/retired.ts, put back in his skills to measure it)
     throw new Error(`lab: hedgeward: the ${G.player.cls.id} has no Hedgeward (off the ranger's skills since #1056)`);
   }
   const outcomes: Outcome[] = [];
