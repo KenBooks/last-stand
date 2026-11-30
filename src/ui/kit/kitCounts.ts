@@ -10,6 +10,17 @@ let sent = 0;
 /** how many panels were taken away */
 let removed = 0;
 
+/** how many times a box laid out was read, or a tree asked to follow on (a box not laid out, a look on the clock) */
+let layoutAsked = 0;
+
+/** A box laid out read, or a tree asked to follow on: what follows its element then reads what may change without
+ *  its markup changing, so it's followed again in a frame that follows only what isn't settled (`sheet.ts`). */
+export const countLayoutRead = (): void => {
+  layoutAsked++;
+};
+/** How many times a box laid out was read so far (`countLayoutRead`). */
+export const layoutReads = (): number => layoutAsked;
+
 /** A change sent the engine. */
 export const countSent = (): void => {
   sent++;

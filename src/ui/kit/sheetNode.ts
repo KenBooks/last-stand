@@ -12,7 +12,8 @@ import type { KeptText } from './keptText';
 import type { NodeFlow } from './sheetFlow';
 import { accent } from '../diagFrame';
 import { uiScales } from '../scale';
-import { BODY, type Enters, type Gathered, type Rule } from './sheetRules';
+import { BODY, type Enters, type Gathered, type Rule, type SheetText } from './sheetRules';
+import type { TextStyle } from '../overlay/paint';
 import { makeBrackets, type Moving } from './sheetParts';
 
 /** A panel standing for one element of the page's. */
@@ -57,6 +58,22 @@ export interface Node {
   /** the coming in it plays (`Rule.enters`) and when it began (the kit's clock, s) */
   entered?: Enters | null;
   enteredAt?: number;
+  /** the count of boxes read as its own follow began (`layoutReads`) */
+  readsFrom?: number;
+  /** whether what it was last followed by may change without its markup changing (a box laid out read, a look on
+   *  the clock, a transition or a coming in under way): followed again in a frame that follows only what isn't
+   *  settled */
+  lively?: boolean;
+  /** whether it and everything in it were followed and none is lively: passed by in such a frame */
+  settled?: boolean;
+  /** what it was last followed with, to follow it again alone */
+  /** told a mutation in it: followed whole the next time it's followed, what's in it too (`SheetTree.changed`) */
+  wholeAgain?: boolean;
+  followedWith?: { around: TextStyle & SheetText; parentKey: string; hitsRound: boolean; round: Node | null };
+  /** what its children were followed with the time before (`kidsWith` as its follow began) */
+  kidsWas?: Node['kidsWith'];
+  /** what its children were last followed with, to reach those that aren't settled */
+  kidsWith?: { text: TextStyle & SheetText; key: string; hits: boolean; steps: boolean; blocks: boolean };
   /** the layout's and the look's fields it was last given, so a field no rule gives now is taken back */
   given: { box: string[]; look: string[] };
   /** the rules that matched it, for the key they matched by */

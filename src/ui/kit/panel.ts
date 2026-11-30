@@ -20,7 +20,8 @@ import { differs, sameStyle } from './panelCompare';
 import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
 export { LAYERS, everyLayer, layer } from './panelLayers';
-import { beginFrame, beginPaints, countRemoved, countSent, mayPaint } from './kitCounts';
+import { beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, mayPaint } from './kitCounts';
+import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
   four, lookFloats, styleFloats, uiContent, uiMake, uiRect, uiRelook, uiRemove, uiRestyle, uiScreen,
@@ -275,7 +276,16 @@ export class Panel {
 
   /** Its box as it will be drawn next (css px), if it's shown. */
   rect(): { x: number; y: number; w: number; h: number } | null {
+    countLayoutRead();
     return uiRect(this.id);
+  }
+
+  /** Its width as it will be drawn next (css px), if it's shown: a layout read only where it moved since it was last
+   *  read (`widthReads.ts`), so what reads a width that stands still settles. */
+  width(): number | null {
+    const width = uiRect(this.id)?.w ?? null;
+    readWidth(this, this.id, width);
+    return width;
   }
 
   /** Whether it can be seen: it and every panel round it shown and with some opacity (`checkVisibility`'s). */
@@ -334,6 +344,7 @@ export class Panel {
   private forget(): void {
     this.removed = true;
     countRemoved();
+    forgetWidth(this);
     for (const child of [...this.children]) child.forget();
     this.text?.label.remove();
     this.parent?.children.delete(this);

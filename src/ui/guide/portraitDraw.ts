@@ -11,6 +11,7 @@ import { PLAIN_GRADE, type Grade } from '../../engine/globals';
 import { particles } from '../../fx/particles';
 import { G } from '../../state';
 import type { Model } from '../../types';
+import { matte, type MatteAsk, type MatteMade } from './portraitMatte';
 
 /** the pictures' size (px): shown at up to half of it, crisp on a screen of 2 pixels a css px */
 export const SIZE = 320;
@@ -110,7 +111,7 @@ function middleSquare(engine: HTMLCanvasElement, width: number, height: number):
     side * scaleY, { resizeWidth: SIZE, resizeHeight: SIZE });
 }
 
-/** A snapshot's pixels, read off a canvas kept on the CPU. */
+/** A snapshot's pixels, read off a canvas kept on the CPU (where there's no worker). */
 function pixelsOf(snapshot: ImageBitmap): ImageData {
   const pic = document.createElement('canvas');
   pic.width = pic.height = SIZE;
@@ -120,36 +121,59 @@ function pixelsOf(snapshot: ImageBitmap): ImageData {
   return c.getImageData(0, 0, SIZE, SIZE);
 }
 
-/** under this share of the backdrop showing through a pixel is solid; over `1 - SOLID`, the backdrop alone */
-const SOLID = 0.03;
-
-/**
- * The picture drawn against black and against white, made one with an alpha of its own: where the two differ the
- * backdrop shows through, by as much as they differ against how far apart the backdrops were drawn (read at a
- * corner, as the grade drew them). A pixel's colour is what's left of it on black with the backdrop taken out.
- */
-function matted(onBlack: ImageBitmap, onWhite: ImageBitmap): HTMLCanvasElement {
+/** The picture matted on the page: what the worker does, where there's none. */
+function mattedHere(onBlack: ImageBitmap, onWhite: ImageBitmap): HTMLCanvasElement {
   const black = pixelsOf(onBlack);
-  const white = pixelsOf(onWhite).data;
-  const dark = black.data;
-  const apart = [0, 1, 2].map((channel) => Math.max(1, white[channel] - dark[channel]));
-  for (let at = 0; at < dark.length; at += 4) {
-    let through = 0;
-    for (let channel = 0; channel < 3; channel++) through += (white[at + channel] - dark[at + channel]) / apart[channel];
-    through = Math.min(1, Math.max(0, through / 3));
-    if (through < SOLID) through = 0;
-    if (through > 1 - SOLID) through = 1;
-    const alpha = 1 - through;
-    for (let channel = 0; channel < 3; channel++) {
-      const left = dark[at + channel] - through * dark[channel];
-      dark[at + channel] = alpha > 0 ? Math.min(255, Math.max(0, left / alpha)) : 0;
-    }
-    dark[at + 3] = Math.round(alpha * 255);
-  }
+  matte(black.data, pixelsOf(onWhite).data);
   const pic = document.createElement('canvas');
   pic.width = pic.height = SIZE;
   pic.getContext('2d')!.putImageData(black, 0, 0);
   return pic;
+}
+
+/** the worker matting the pictures (`portraitMatte.worker.ts`), made as the first is matted; null where it can't be */
+let matter: Worker | null | undefined;
+const waiting = new Map<number, (picture: ImageBitmap | null) => void>();
+let asked = 0;
+
+function matterNow(): Worker | null {
+  if (matter !== undefined) return matter;
+  try {
+    matter = new Worker(new URL('./portraitMatte.worker.ts', import.meta.url), { type: 'module' });
+    matter.onmessage = (event: MessageEvent<MatteMade>) => {
+      waiting.get(event.data.id)?.(event.data.picture);
+      waiting.delete(event.data.id);
+    };
+  } catch {
+    matter = null;
+  }
+  return matter;
+}
+
+/**
+ * The picture drawn against black and against white, made one with an alpha of its own (`matte`), in the worker:
+ * read back and matted on the page, each picture's two reads and its loop were 8 ms of a frame of the guide's
+ * opening. The worker's picture is drawn into a canvas of the page's, which every place showing it draws from.
+ */
+function matted(onBlack: ImageBitmap, onWhite: ImageBitmap): Promise<HTMLCanvasElement> {
+  const worker = matterNow();
+  if (!worker) return Promise.resolve(mattedHere(onBlack, onWhite));
+  const id = ++asked;
+  const ask: MatteAsk = { id, onBlack, onWhite, side: SIZE };
+  return new Promise<HTMLCanvasElement>((resolve, reject) => {
+    waiting.set(id, (picture) => {
+      if (!picture) {
+        reject(new Error('the portrait could not be matted'));
+        return;
+      }
+      const pic = document.createElement('canvas');
+      pic.width = pic.height = SIZE;
+      pic.getContext('2d')!.drawImage(picture, 0, 0);
+      picture.close();
+      resolve(pic);
+    });
+    worker.postMessage(ask, [onBlack, onWhite]);
+  });
 }
 
 /** `m` drawn by the engine against `backdrop` at the frame's `width` by `height`, its middle square snapshot. */
@@ -158,6 +182,10 @@ function drawnAgainst(m: Framed, backdrop: Color, width: number, height: number,
   const engine = engineCanvas();
   if (!engine) return null;
   m.scene.background = backdrop;
+  // (seeing the game camera's layers: the engine writes every mesh's records again when the layers it draws change
+  // (`frameKeyOf` in engine/draws.ts), and with a camera's own each picture's two draws and the frame's after them
+  // wrote the whole village's again, 28 ms of each frame a picture was drawn in)
+  m.camera.layers.mask = G.camera.layers.mask;
   withoutParticles(() => drawRust(m.scene, m.camera, G.time, width, height, G.renderer, grade));
   return middleSquare(engine, width, height);
 }

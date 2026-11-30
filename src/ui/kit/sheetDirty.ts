@@ -12,11 +12,16 @@
 import { uiScales } from '../scale';
 import { accent } from '../diagFrame';
 import { kitFrame } from './panel';
+import { countLayoutRead } from './kitCounts';
 
-/** A tree that can be told to follow again: its page element, and how it's told. */
+/** A tree that can be told to follow again: its page element, and how it's told to follow it whole (`again`) or on
+ *  where it isn't settled (`on`). */
 export interface Followed {
   element: Element;
   again: () => void;
+  on: () => void;
+  /** told what inside it changed (a mutation's target): what's round it followed whole, else `again` */
+  changed?: (target: Node) => void;
 }
 
 const followed = new Set<Followed>();
@@ -36,6 +41,7 @@ let unsettled = false;
  *  on a page's first opening, the guide's tiles' widths made from it sent nothing new, and the tree at rest kept
  *  them 0 px wide. */
 export function readUnlaid(): void {
+  countLayoutRead();
   unsettled = true;
 }
 
@@ -44,6 +50,7 @@ export function readUnlaid(): void {
  *  at rest after the first such frame left Abandon run's fill where its hold began (from play: "hold to Abandon run
  *  button does not animate when held"). */
 export function runsOnTheClock(): void {
+  countLayoutRead();
   unsettled = true;
 }
 
@@ -59,6 +66,13 @@ export function followAll(): void {
   for (const tree of followed) tree.again();
 }
 
+/** Every tree told to follow on where it isn't settled: what waited for a picture or a font is followed again (it
+ *  was lively as it waited), the rest passed by. Followed whole as each of the guide's pictures loaded, every screen's
+ *  sheet, 29 of them, was followed whole every few frames while its page was made. */
+export function followOnAll(): void {
+  for (const tree of followed) tree.on();
+}
+
 /** The trees a mutation of `target` concerns: every one where it's a screen's own element or holds one, else the
  *  one it's inside. */
 function concerned(target: Node): void {
@@ -69,7 +83,9 @@ function concerned(target: Node): void {
     }
   }
   for (const tree of followed) {
-    if (tree.element.contains(target)) tree.again();
+    if (!tree.element.contains(target)) continue;
+    if (tree.changed) tree.changed(target);
+    else tree.again();
   }
 }
 

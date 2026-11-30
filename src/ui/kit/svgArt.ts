@@ -2,7 +2,8 @@
 // The page's `<svg>` is cloned with the paint its stylesheet gives it (fill, stroke, its width and ends, its colour)
 // written on it, and loaded as an image once for each look; the picture paints that image.
 
-import { followAll, readUnlaid } from './sheetDirty';
+import { followOnAll, readUnlaid } from './sheetDirty';
+import { countLayoutRead } from './kitCounts';
 import { kitFrame } from './kitCounts';
 import { fontsLoaded, withFonts } from './inlineFonts';
 
@@ -102,19 +103,19 @@ export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageEleme
   let known = markups.get(svg);
   if (known?.look !== look) {
     // (none drawn till a frame's count has room for it: the frame after, as a picture still loading)
-    if (!mayMakeMarkup()) return { key: '', image: null };
+    if (!mayMakeMarkup()) return unready();
     known = { look, markup: markupOf(svg) };
     markups.set(svg, known);
   }
   // (its text's web fonts inlined: none drawn till they've loaded, its trees following again as they have)
-  const markup = withFonts(known.markup, followAll);
-  if (markup === null) return { key: '', image: null };
+  const markup = withFonts(known.markup, followOnAll);
+  if (markup === null) return unready();
   let image = images.get(markup);
   if (!image) {
     image = new Image();
     // (an image off the page tells the window nothing as it loads: the trees drawing it follow again, or a tree at
     // rest never drew it: the hero selection's arrows and his name stayed blank)
-    image.addEventListener('load', followAll, { once: true });
+    image.addEventListener('load', followOnAll, { once: true });
     const shown = image;
     const loaded: Promise<void> = new Promise<void>((resolve) => {
       shown.addEventListener('load', () => resolve(), { once: true });
@@ -125,7 +126,14 @@ export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageEleme
     images.set(markup, image);
   }
   const ready = image.complete && image.naturalWidth > 0;
+  if (!ready) countLayoutRead();
   return { key: markup, image: ready ? image : null };
+}
+
+/** No picture yet: what draws it is followed again as its tree follows on (`countLayoutRead`: it's lively). */
+function unready(): { key: string; image: null } {
+  countLayoutRead();
+  return { key: '', image: null };
 }
 
 /** Once every picture asked for has loaded (the lab's, before it pictures the screen: a picture loads on the

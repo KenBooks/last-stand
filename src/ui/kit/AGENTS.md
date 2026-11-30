@@ -135,7 +135,13 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   sent the engine anything, till one sends nothing. Ticks and sliders follow every frame. Followed every frame, the
   pause menu cost 6.2 ms of the main thread here standing still; now every state is 0.1 to 0.2 ms
   (`npm run lab -- ui --cost`, its canary a 3 ms tick). A measure that changes the page then reads the kit steps two
-  or three frames first.
+  or three frames first. **Only what isn't settled is followed** (`followSome`): a node is settled once a follow
+  of it read nothing laid out and its children are settled; a mutation follows the node round its target whole (its
+  parent's, for a rule reading siblings) and its rounds on their own (`SheetTree.changed`), the whole tree only where
+  none is found. **A rule reads a width by `Panel.width`** (`widthOf`, `widthReads.ts`), which makes its node lively
+  only as the width moves, and a width that moves after it's read follows its readers again: read by `rect` (counted
+  every time), the guide's hero page's legends and cells stayed lively for good, and each frame of its making
+  followed again all it had made, 52 follows to 433 (`lab ui --states guideKeys --cost`).
 - **A text not seen gives its atlas slot back** (`Panel.refreshTree`, `Label.release`): holding every text's slot,
   shown or not, the atlas was full after the bug report opened twice (the engine's fault banner). **A page faded out
   that comes back keeps its texts** (`keepsTexts` in its look: the pause menu's tabs): never painted while faded, a
@@ -241,10 +247,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   nothing keeps it in. Its collapsed margins are given before the frame's style is sent, so a frame that changes
   nothing sends nothing. Only the guide's page asks for it: the other screens were ported with their margins as
   their flex layout adds them.
-- **A long page is made in steps where its rule says `inSteps`** (`FIRST_A_FRAME` in `sheet.ts`, 50 elements a
-  frame, its top first, beginning the frame after the panel's own first): only where what's above doesn't move as
-  it fills. Over every scrolling panel, the pause menu, centred on its contents, moved for three frames as it
-  filled. **At most 90 texts are painted a frame** (`PAINTS_A_FRAME` in `kitCounts.ts`), the rest the frames
+- **A long page is made in steps where its rule says `inSteps`** (`FIRST_A_FRAME` in `sheet.ts`, at least 8
+  elements a frame and on until 1.5 ms are spent, `STEPS_MS`, 50 at most, its top first, beginning the frame after
+  the panel's own first; under a harness's still clock, 50): only where what's above doesn't move as it fills. 50 a
+  frame were 8 ms of each frame the guide's hero page was made in. Over every scrolling panel, the pause menu,
+  centred on its contents, moved for three frames as it filled. **At most 90 texts are painted a frame** (`PAINTS_A_FRAME` in `kitCounts.ts`), the rest the frames
   after; the lab waits for both before it reads a screen (`lab.madeWhole`, `stillMaking` in `drawn.ts`): read
   mid-build, the pause menu's buttons stood 26 px off where they're drawn.
 - **A sheet's rules are found by an index** (`ruleIndex.ts`): by the last part of each selector (its id, a class,

@@ -7,7 +7,7 @@ import type { Panel } from './kit/panel';
 
 /** A panel's width as laid out, px of its own scale (0 till it is). */
 export const widthOf = (panel: Panel | null): number =>
-  (panel ? (panel.rect()?.w ?? 0) / uiScales[panel.scaled] : 0);
+  (panel ? (panel.width() ?? 0) / uiScales[panel.scaled] : 0);
 
 /** A grid's column (`repeat(n, minmax(0, 1fr))` with `gap` px between): its share of the row's width, a hair under
  *  (a row its items fill exactly wraps its last). */

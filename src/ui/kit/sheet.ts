@@ -15,6 +15,7 @@ import { KeptText } from './keptText';
 import { decorate, dimmed, drawPicture, isField, markNode, stopFields, type Node } from './sheetNode';
 import { RuleIndex } from './ruleIndex';
 import { elementUnder, showHovers } from './sheetHits';
+import { readingAs, readingFor } from './widthReads';
 import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTree } from './sheetDirty';
 import { Panel, kitFrame, kitSent, onFrame, type Scaled } from './panel';
 import { standIn } from './press';
@@ -30,9 +31,10 @@ import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, ty
   type SheetText } from './sheetRules';
 import { animatedNow, entering, gather, step } from './sheetParts';
 import { HOLD_MOST, LAID_AFTER, canHold, emptyHold, heldLook, release, standStill, type Hold } from './sheetHold';
-import { labelsWaiting } from './kitCounts';
-import { now as clock } from './motion';
+import { labelsWaiting, layoutReads } from './kitCounts';
+import { now as clock, reducedMotion } from './motion';
 import { holdLayout, type PanelStyle } from '../../engine/ui';
+import { perfClock } from '../../core/perfClock';
 import type { TextStyle } from '../overlay/paint';
 
 export type { Dyn, Painted, Rule, Sheet, SheetText } from './sheetRules';
@@ -42,6 +44,11 @@ export type { Dyn, Painted, Rule, Sheet, SheetText } from './sheetRules';
  *  held the page 300 ms (`lab guide`, #973); its top, which shows, is made first (80 a frame were 112 to 140 ms
  *  of its opening frame with its entries list made whole; 50, the list in steps too: 67 to 75) */
 const FIRST_A_FRAME = 50;
+/** and of those, made only while the frame has spent less than this on them (ms, by the game's clock), past the
+ *  first `FIRST_LEAST`: 50 a frame were 8 ms of each frame the guide's hero page was made in, with its texts' paints
+ *  and the scene 15 to 25 ms, under 144 a second for the 40 frames it took. Under a harness's still clock, 50. */
+const STEPS_MS = 1.5;
+const FIRST_LEAST = 8;
 
 /** the trees whose first build was left for the frames after (`FIRST_A_FRAME`) */
 const UNFINISHED = new Set<SheetTree>();
@@ -64,6 +71,13 @@ function fieldBox(input: FieldInput, text: TextStyle & SheetText): PanelStyle {
   return { overflow: 'hidden', direction: 'row', alignItems: area ? 'start' : 'center', justify };
 }
 
+/** Whether children followed with `was` are followed with the same as `now` (their text, key, pointer, steps and
+ *  blocks). */
+function sameKids(was: NonNullable<Node['kidsWith']>, now: NonNullable<Node['kidsWith']>): boolean {
+  return was.key === now.key && was.hits === now.hits && was.steps === now.steps && was.blocks === now.blocks
+    && JSON.stringify(was.text) === JSON.stringify(now.text);
+}
+
 /** A screen of the page's drawn by the kit, following its element each frame. */
 export class SheetTree implements Forwarded {
   readonly root: Node;
@@ -76,6 +90,11 @@ export class SheetTree implements Forwarded {
   private readonly inlineMatched = new WeakMap<Element, { key: string; rules: Rule[] }>();
   /** whether it follows its element this frame (`sheetDirty.ts`: told so as what it reads changes) */
   private dirty = true;
+  /** whether it follows its element whole this frame (told so as what it reads changes), else only what isn't settled
+   *  (`followSome`: it follows on alone, after a frame that sent anything) */
+  private whole = true;
+  /** whether this frame follows only what isn't settled (`followSome`) */
+  private some = false;
   private readonly forget: () => void;
   /** its nodes with a box ticked or a slider, followed every frame (code sets `checked` and `value` unannounced) */
   private readonly controlled = new Set<Node>();
@@ -88,6 +107,11 @@ export class SheetTree implements Forwarded {
   /** the nodes inside a panel made in steps followed for the first time this frame, and whether some were left for the
    *  next (`FIRST_A_FRAME`) */
   private firstFollows = 0;
+  /** each element's node (none for a run of words), and how many nodes followed whole the node followed is inside */
+  private readonly nodeOf = new WeakMap<Element, Node>();
+  private wholeDepth = 0;
+  /** when this frame's first follows inside a panel made in steps began (by the game's clock) */
+  private stepsBegan = 0;
   private unfinished = false;
   /** a rewrite held while its new nodes get ready (`sheetHold.ts`): none while nothing is */
   private hold: Hold | null = null;
@@ -108,7 +132,12 @@ export class SheetTree implements Forwarded {
     this.top = new Panel(room, { position: 'absolute', inset: 0 }, {}, scaled);
     standIn(element, this.root.panel);
     this.stop = onFrame(() => this.tick());
-    this.forget = watchTree({ element, again: () => { this.dirty = true; } });
+    this.forget = watchTree({
+      element,
+      again: () => { this.dirty = this.whole = true; },
+      on: () => { this.dirty = true; },
+      changed: (target) => this.changed(target),
+    });
     forwards(this);
   }
 
@@ -125,7 +154,57 @@ export class SheetTree implements Forwarded {
     this.sheet = sheet;
     this.index = new RuleIndex(sheet);
     this.planted += 1;
+    this.dirty = this.whole = true;
+  }
+
+  /** Told a width read for `node` moved: that node followed again next frame (each round it unsettled, so a frame
+   *  following only what isn't settled reaches it), or the whole tree where it was read for none. */
+  private readonly againWhole = (node: object | null): void => {
     this.dirty = true;
+    if (!node) {
+      this.whole = true;
+      return;
+    }
+    const read = node as Node;
+    read.lively = true;
+    for (let at: Node | null | undefined = read; at; at = at.followedWith?.round) at.settled = false;
+  };
+
+  /**
+   * A mutation of `target` inside its element: the node round it (its parent's, so a rule reading its siblings
+   * follows too) followed whole next frame, and every node round that followed again on its own; where none is found
+   * still in the tree, the whole tree. Followed whole for each, the guide's page, 1,200 nodes, was 32 to 35 ms of the
+   * frame each of its pictures was shown in.
+   */
+  private changed(target: globalThis.Node): void {
+    this.dirty = true;
+    if (this.whole) return;
+    const element = target instanceof Element ? target : target.parentElement;
+    let node: Node | undefined;
+    for (let at = element?.parentElement ?? element; at && !node; at = at.parentElement) {
+      node = this.nodeOf.get(at);
+      if (at === this.root.element) break;
+    }
+    if (!node || !this.reaches(node)) {
+      this.whole = true;
+      return;
+    }
+    node.wholeAgain = true;
+    node.lively = true;
+    for (let at: Node | null | undefined = node; at; at = at.followedWith?.round) {
+      at.settled = false;
+      at.lively = true;
+    }
+  }
+
+  /** Whether `node` is still in the tree: its rounds reach the root, each holding the one inside it. */
+  private reaches(node: Node): boolean {
+    let at: Node = node;
+    for (let round = at.followedWith?.round; round; round = at.followedWith?.round) {
+      if (!round.kids.includes(at)) return false;
+      at = round;
+    }
+    return at === this.root;
   }
 
   /** A frame: its element followed where something it reads may have changed, and again the frame after one that
@@ -136,12 +215,18 @@ export class SheetTree implements Forwarded {
       for (const node of this.controlled) node.control!.follow();
       return;
     }
-    this.dirty = false;
+    const whole = this.whole || environmentChanged();
+    this.dirty = this.whole = false;
     this.firstFollows = 0;
     this.unfinished = false;
     const before = kitSent();
     takeUnlaid();
-    holdLayout(() => this.follow(this.root, this.base, aroundKey(this.root.element), false, null));
+    this.some = !whole;
+    // (as the tree a width it reads tells to follow whole as the width moves: `widthReads.ts`)
+    if (whole) readingAs(this.againWhole, () => holdLayout(() => this.follow(this.root, this.base,
+      aroundKey(this.root.element), false, null)));
+    else readingAs(this.againWhole, () => holdLayout(() => this.followSome(this.root)));
+    this.some = false;
     const sent = takeUnlaid() || kitSent() !== before;
     if (this.unfinished || sent) this.dirty = true;
     if (this.unfinished) UNFINISHED.add(this);
@@ -211,6 +296,7 @@ export class SheetTree implements Forwarded {
       moving: null, given: { box: [], look: [] }, matched: null };
     // (each element's box read where it's drawn: the lab's, the tutorial's ring's; a run of words stands for none)
     if (!words) standIn(element, panel);
+    if (!words) this.nodeOf.set(element, node);
     return node;
   }
 
@@ -238,6 +324,31 @@ export class SheetTree implements Forwarded {
   /** `node` brought up to its element's markup and classes, its text from `around` (its parent's), inside `round`. */
   private follow(node: Node, around: TextStyle & SheetText, parentKey: string, hitsRound: boolean,
     round: Node | null): void {
+    node.followedWith = { around, parentKey, hitsRound, round };
+    const reads = layoutReads();
+    node.readsFrom = reads;
+    node.lively = false;
+    node.settled = false;
+    node.kidsWas = node.kidsWith;
+    node.kidsWith = undefined;
+    const outer = readingFor(node);
+    const whole = !!node.wholeAgain;
+    node.wholeAgain = false;
+    if (whole) this.wholeDepth++;
+    try {
+      this.followOwn(node, around, parentKey, hitsRound, round);
+    } finally {
+      readingFor(outer);
+      if (whole) this.wholeDepth--;
+    }
+    // (a node with children read its own before them: `followKidsOf`)
+    if (!node.kidsWith) node.lively ||= layoutReads() !== reads;
+    node.settled = !node.lively && (!node.kidsWith || node.kids.every((kid) => kid.settled));
+  }
+
+  /** `follow`'s own work: its rules gathered and sent, then its words, its picture, its control or its children. */
+  private followOwn(node: Node, around: TextStyle & SheetText, parentKey: string, hitsRound: boolean,
+    round: Node | null): void {
     if (node.words) {
       this.sayWords(node, around, hitsRound);
       return;
@@ -258,7 +369,7 @@ export class SheetTree implements Forwarded {
     // and out, kept the other's stand-in, and the lab read the card's page round it)
     else standIn(element, node.panel);
     style.box.display ??= 'flex';
-    this.move(node, style);
+    node.lively = this.move(node, style);
     if (style.lift) this.lift(node, round, style.box.display !== 'none');
     if (node.hits) style.look.hits = true;
     if (isText(element) && !(style.flex && element.children.length)) fitText(node, style.box);
@@ -287,6 +398,42 @@ export class SheetTree implements Forwarded {
     markNode(node, style.marks);
   }
 
+  /**
+   * Only what isn't settled followed (a frame after one that sent anything, nothing it reads having changed): a node
+   * that's lively or was never followed whole again, the rest passed through to what in them isn't settled. Followed
+   * whole each such frame, a page made in steps (the guide's hero page, 1,900 elements, 50 a frame) followed every
+   * node made so far again each frame, 40 to 50 ms a frame for 38 frames.
+   */
+  private followSome(node: Node): void {
+    if (node.settled) return;
+    const kids = node.kidsWith;
+    const said = node.followedWith;
+    if (node.lively || !kids || !said) {
+      if (said) this.follow(node, said.around, said.parentKey, said.hitsRound, said.round);
+      else this.follow(node, this.base, aroundKey(node.element), false, null);
+      return;
+    }
+    this.stepsDepth += kids.steps ? 1 : 0;
+    this.blocksDepth += kids.blocks ? 1 : 0;
+    try {
+      this.followSomeKids(node, kids);
+    } finally {
+      this.stepsDepth -= kids.steps ? 1 : 0;
+      this.blocksDepth -= kids.blocks ? 1 : 0;
+    }
+    if (node.flow) collapseFlow(node);
+    node.settled = node.kids.every((kid) => kid.settled);
+  }
+
+  /** `node`'s children followed where they aren't settled, those never followed made (`kids`: what they're followed
+   *  with, their parent's text, key and pointer). */
+  private followSomeKids(node: Node, kids: NonNullable<Node['kidsWith']>): void {
+    for (const kid of node.kids) {
+      if (kid.followed) this.followSome(kid);
+      else if (this.firstFollowed(kid)) this.follow(kid, kids.text, kids.key, kids.hits, node);
+    }
+  }
+
   /** Its children followed, made in steps where its rule says so, laid out as blocks where it or a panel round it
    *  says so (their margins collapsed once they're followed). */
   private followKidsOf(node: Node, style: Gathered, key: string): void {
@@ -294,14 +441,22 @@ export class SheetTree implements Forwarded {
     // a frame takes; the guide's first opening held 100 to 160 ms with its page's first steps in it, `lab guide`)
     if (style.inSteps && node.firstAt === kitFrame()) {
       this.unfinished = true;
+      // (its children not followed yet: never settled, or a frame following only what isn't would pass it by)
+      node.lively = true;
       return;
     }
     const steps = style.inSteps ? 1 : 0;
     const blocks = style.blocks ? 1 : 0;
+    node.lively ||= layoutReads() !== node.readsFrom;
+    node.kidsWith = { text: style.text, key, hits: node.hits, steps: !!steps, blocks: !!blocks };
     this.stepsDepth += steps;
     this.blocksDepth += blocks;
     try {
-      this.followKids(node, style.text, key, node.hits);
+      // (a node followed again alone, in a frame that follows only what isn't settled, passes the same to its
+      // children: they're followed on where they aren't settled, not whole, as lively boxes in a table were)
+      const was = node.kidsWas;
+      if (this.some && !this.wholeDepth && was && sameKids(was, node.kidsWith)) this.followSomeKids(node, node.kidsWith);
+      else this.followKids(node, style.text, key, node.hits);
     } finally {
       this.stepsDepth -= steps;
       this.blocksDepth -= blocks;
@@ -320,25 +475,29 @@ export class SheetTree implements Forwarded {
 
   /** Its opacity and shift stepped in their transition, a pulse and its coming in laid over: written into its look
    *  and its layout. */
-  private move(node: Node, style: Gathered): void {
+  private move(node: Node, style: Gathered): boolean {
     const coming = this.comingIn(node, style) ?? this.animated(node, style);
     const opacity = style.look.opacity ?? 1;
-    if (!style.ease && !style.pulse && !node.moving && !style.shift[0] && !style.shift[1] && !coming) return;
+    if (!style.ease && !style.pulse && !node.moving && !style.shift[0] && !style.shift[1] && !coming) return false;
     node.moving ??= { opacity, shift: style.shift, at: 0 };
     const moved = step(node.moving, opacity, style.shift, style.ease, style.pulse);
+    // (still on its way, pulsing or coming in: followed on each frame till it rests)
+    const going = !!coming || (!!style.pulse && !reducedMotion()) || node.moving.opacity !== opacity
+      || node.moving.shift[0] !== style.shift[0] || node.moving.shift[1] !== style.shift[1];
     style.look.opacity = moved.opacity * (coming?.opacity ?? 1);
     const [across, down] = [moved.shift[0] + (coming?.shift[0] ?? 0), moved.shift[1] + (coming?.shift[1] ?? 0)];
-    if (!across && !down) return;
+    if (!across && !down) return going;
     const box: PanelStyle = style.box;
     if (box.position === 'absolute') {
       const inset = Array.isArray(box.inset) && box.inset.length === 4 ? [...box.inset] : null;
       if (inset && typeof inset[0] === 'number') inset[0] += down;
       if (inset && typeof inset[3] === 'number') inset[3] += across;
       if (inset) box.inset = inset as PanelStyle['inset'];
-      return;
+      return going;
     }
     box.position = 'relative';
     box.inset = [down, 'auto', 'auto', across];
+    return going;
   }
 
   /** Where its coming in stands (`Rule.enters`): begun as it takes the rule or shows again, as CSS begins an
@@ -468,13 +627,19 @@ export class SheetTree implements Forwarded {
 
   /** Whether `kid` is followed this frame: one inside a panel made in steps followed for the first time waits for the
    *  next frame past `FIRST_A_FRAME` of them, the page made from its top a few frames' worth at a time. */
+  /** Whether this frame's first follows inside a panel made in steps are done (`FIRST_A_FRAME`, `STEPS_MS`). */
+  private stepsSpent(): boolean {
+    if (this.firstFollows >= FIRST_A_FRAME) return true;
+    return this.firstFollows >= FIRST_LEAST && perfClock.now() - this.stepsBegan > STEPS_MS;
+  }
+
   private firstFollowed(kid: Node): boolean {
     if (kid.followed) return true;
-    if (this.stepsDepth > 0 && this.firstFollows >= FIRST_A_FRAME) {
+    if (this.stepsDepth > 0 && this.stepsSpent()) {
       this.unfinished = true;
       return false;
     }
-    if (this.stepsDepth > 0) this.firstFollows++;
+    if (this.stepsDepth > 0 && !this.firstFollows++) this.stepsBegan = perfClock.now();
     kid.followed = true;
     kid.firstAt = kitFrame();
     return true;

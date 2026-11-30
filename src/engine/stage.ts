@@ -30,6 +30,9 @@ export interface StageCount {
 export class Stage implements StageLink {
   /** the world shown, if any */
   private world: World | null = null;
+  /** the world shown before it, kept whole and hidden while another is drawn (`show`), and its nodes at the top */
+  private parked: World | null = null;
+  private readonly parkedTops = new Set<Node>();
   /** each engine node's game node, by its id */
   private nodes: (Node | null)[] = [];
   private held = 0;
@@ -71,15 +74,49 @@ export class Stage implements StageLink {
   /** The world shown now. */
   get shownWorld(): World | null { return this.world; }
 
-  /** `world` shown from now on: everything under it the engine's, the world shown before let go. */
+  /**
+   * `world` shown from now on: everything under it the engine's. The world shown before is parked, kept the
+   * engine's and hidden at its top, and shown again as it was when it's shown next; one parked before it is let go.
+   * Let go at once, every draw of a scene apart (each of the guide's pictures) gave the village's every node back
+   * and made it again for the frame after: its walk 12 ms and its placing 2.5 of each such frame.
+   */
   show(world: World | null): void {
     if (world === this.world) return;
-    if (this.world) for (const child of [...this.world.children]) this.leave(child);
-    if (this.world) this.world.link = null;
+    const before = this.world;
+    const back = world !== null && world === this.parked;
+    if (back) this.unpark(world);
+    else if (this.parked) this.letGo(this.parked);
+    if (before) this.park(before);
     this.world = world;
-    if (!world) return;
+    if (!world || back) return;
     world.link = this;
     for (const child of world.children) this.enter(child, NONE);
+  }
+
+  /** `world` kept the engine's, hidden at its top (`place` writes its top nodes hidden while it's parked). */
+  private park(world: World): void {
+    this.parked = world;
+    for (const child of world.children) {
+      this.parkedTops.add(child);
+      this.moved(child);
+    }
+  }
+
+  /** The parked `world` shown again as it stands: its top nodes written as they are. */
+  private unpark(world: World): void {
+    this.parked = null;
+    for (const child of this.parkedTops) this.moved(child);
+    this.parkedTops.clear();
+    world.link = this;
+    for (const child of world.children) this.enter(child, NONE);
+  }
+
+  /** A parked `world` let go by the engine whole. */
+  private letGo(world: World): void {
+    for (const child of [...world.children]) this.leave(child);
+    if (world.link === this) world.link = null;
+    this.parked = null;
+    this.parkedTops.clear();
   }
 
   /** The game node of engine node `id`. */
@@ -98,7 +135,10 @@ export class Stage implements StageLink {
 
   entered(node: Node): void {
     const parent = node.parent;
-    this.enter(node, parent && parent !== this.world ? parent.engineId : NONE);
+    // (a node added at the top of a parked world is hidden with it)
+    if (parent && parent === this.parked) this.parkedTops.add(node);
+    const top = parent === this.world || parent === this.parked;
+    this.enter(node, parent && !top ? parent.engineId : NONE);
   }
 
   left(node: Node): void { this.leave(node); }
@@ -106,7 +146,8 @@ export class Stage implements StageLink {
   reparented(node: Node): void {
     const id = node.engineId;
     if (id === NONE) return;
-    const parent = node.parent && node.parent !== this.world ? node.parent.engineId : NONE;
+    const top = node.parent === this.world || node.parent === this.parked;
+    const parent = node.parent && !top ? node.parent.engineId : NONE;
     if (this.parents[id] === parent) return;
     this.parents[id] = parent;
     this.core.engine.set_node_parent(id, parent);
@@ -179,7 +220,7 @@ export class Stage implements StageLink {
       if (id === NONE) continue;
       this.queued[id] = 0;
       writeLocals(node, locals, id * LOCAL);
-      shownBytes[id] = node.visible ? 1 : 0;
+      shownBytes[id] = node.visible && !this.parkedTops.has(node) ? 1 : 0;
     }
     this.written = moves.length;
     moves.length = 0;
@@ -206,10 +247,14 @@ export class Stage implements StageLink {
     }
   }
 
-  /** Whether `node` and all over it up to the world are shown. */
+  /** Whether `node` and all over it up to the world are shown (nothing of a parked world is). */
   seen(node: Node): boolean {
-    for (let at: Node | null = node; at && at !== this.world; at = at.parent) if (!at.visible) return false;
-    return true;
+    let top: Node = node;
+    for (let at: Node | null = node; at && at !== this.world; at = at.parent) {
+      if (!at.visible || this.parkedTops.has(at)) return false;
+      top = at;
+    }
+    return top.parent !== this.parked || !this.parked;
   }
 }
 
