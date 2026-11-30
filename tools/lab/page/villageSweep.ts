@@ -13,6 +13,7 @@ import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
+import * as renderer from '../../../src/core/renderer';
 import { faceCamera, viewMode, type ViewMode } from '../../../src/core/renderer';
 import { COTTAGES, ENTRANCES, HALL, TERRACE, exitPlace, portalPlace } from '../../../src/data/village';
 import { setDoorCull } from '../../../src/world/doorways';
@@ -29,6 +30,12 @@ import { programSwitches } from './programSwitches';
 import { BUDGETS, type Budget } from './villageBudgets';
 import type { LightsChecked } from './villageLights';
 import type { BiomeId } from '../../../src/data/biomes';
+import { RUST } from '../../../src/engine';
+import * as seeThrough from '../../../src/core/seeThrough';
+import { drawnWhole } from './gpuTurns';
+import { ROOMS } from '../../../src/engine/ahead';
+import { drawFrame } from './light';
+import { MUG_COUNT } from '../../../src/data/tavern';
 
 /** the hours read, and the frames given to settle after a move, a turn of the hour or the culls let run again (the
  *  heroes held still are merged a slice a frame) */
@@ -103,13 +110,35 @@ export function stands(): Stand[] {
 const countsOf = (frame: Counted, materials: number, programs: number): Budget =>
   [frame.draws, frame.triangles, materials, programs];
 
-/** The frame drawn now, counted: its draws and triangles, and the materials and programs switched in it. */
-function readFrame(lab: Lab): { frame: Counted; counts: Budget } {
+/** the engine's own counts of a frame said beside a reading over its budget: which of them moves names what drew more
+ *  (the cottages from above read 20 to 60 draws more on the lent 4080 laptop than here, their triangles the same) */
+const ENGINE_COUNTS = ['records', 'objects', 'culled', 'solid', 'casters', 'fieldKept', 'newMeshes', 'arms'] as const;
+
+/** Where the camera stands from the hero (m, x, y and z), in a few words. */
+function cameraFromHim(): string {
+  const from = G.camera.position.clone().sub(G.player.pos);
+  return from.toArray().map((value) => value.toFixed(1)).join(' ');
+}
+
+/** The engine's counts of the frame drawn last, in a line (`ENGINE_COUNTS`). */
+function engineCounts(): string {
+  const stats = RUST.bridge?.stats;
+  if (!stats) return 'no engine';
+  // (what thins, where the tree has it said: an A/B copies this into a commit without it)
+  const thinning = seeThrough.kindsThinning?.().join(' ') ?? 'unsaid';
+  const zoom = renderer.cameraZoom?.().toFixed(2) ?? 'unsaid';
+  return `${ENGINE_COUNTS.map((name) => `${name} ${stats[name]}`).join(', ')}, thinning: ${thinning || 'none'}, `
+    + `zoom ${zoom}, camera ${cameraFromHim()}`;
+}
+
+/** The frame drawn now, counted: its draws and triangles, and the materials and programs switched in it, and the
+ *  engine's other counts of it (`engineCounts`). */
+function readFrame(lab: Lab): { frame: Counted; counts: Budget; engine: string } {
   const materialsBefore = materialSwitches();
   const programsBefore = programSwitches();
   const frame = countedFrame(lab);
   const counts = countsOf(frame, materialSwitches() - materialsBefore, programSwitches() - programsBefore);
-  return { frame, counts };
+  return { frame, counts, engine: engineCounts() };
 }
 
 /** The hero taken into `room` as the door's E takes him (out of the one he's in first), or out to the village. */
@@ -149,7 +178,16 @@ function againstBudget(counts: Budget, budget: Budget | undefined): { over: stri
 
 /** One reading: the frame culled and drawn whole (or, the canary, the budget read whole and the cull leaving out
  *  all it may), counted against its budget. */
-interface Read { key: string; counts: Budget; changed: number; over: string[]; under: string[] }
+interface Read {
+  key: string;
+  counts: Budget;
+  changed: number;
+  over: string[];
+  under: string[];
+  engine: string;
+  /** the frames drawn first while pipelines compiled (`compiledFirst`) */
+  waited: number;
+}
 
 /** One moment's frames: culled twice, then drawn whole. The second culled frame is the one counted: a moment's first
  *  frame does what's owed of the moment before it as well (a shadow map drawn again, a light's uniforms set), which
@@ -168,10 +206,66 @@ function readMoment(lab: Lab, canary: boolean): Moment {
   return { culled, whole, still };
 }
 
+/**
+ * The tavern's keeper and his mugs hidden, and a function that shows them as they were: he works on whether the
+ * tavern is shown or not, his next task by chance, so where he and his mugs stand at a reading followed the checks
+ * before it (the tavern facing its door at Very low read 153 draws alone and 192 after three other checks, 13
+ * thousand triangles apart). What he costs is `lab tavern`'s (`keeperCost.ts`).
+ */
+function keeperHidden(): () => void {
+  const tavern = G.arena.rooms?.tavern?.tavern?.();
+  const keeper = tavern?.keeper();
+  if (!tavern || !keeper) return () => undefined;
+  const parts = [keeper.root, ...Array.from({ length: MUG_COUNT }, (_, id) => tavern.mugMesh(id))];
+  const shown = parts.map((part) => part.visible);
+  for (const part of parts) part.visible = false;
+  return () => parts.forEach((part, index) => {
+    part.visible = shown[index];
+  });
+}
+
+/** the frames drawn at most for the rooms' pipelines to ready (`ROOMS`) */
+const ROOMS_MOST_FRAMES = 1200;
+
+/**
+ * The frame drawn on the browser's time until none of its pipelines is still compiling aside, and how many frames that
+ * took (0: none was). The engine draws a see-through kind as another until its pipelines are made (`SeeKinds`):
+ * on the lent 4080 laptop with other pages loading it, the cottages from above read 20 to 60 draws over their
+ * budgets with the triangles the same (196 at cottage 1, where alone it read 159, as here).
+ */
+async function compiledFirst(lab: Lab): Promise<number> {
+  let draws = 0;
+  const draw = (): void => {
+    draws++;
+    drawFrame(lab);
+  };
+  // (the rooms' covers drawn as from outside them till the engine's walk ahead has asked for the rooms' pipelines
+  // and they've compiled, `ROOMS`: the walk spends the browser's milliseconds a frame, so a loaded PC readied
+  // them later, after the sweep began reading on the lent 4080 laptop with other pages, and not here)
+  for (let frame = 0; frame < ROOMS_MOST_FRAMES && !ROOMS.ready; frame++) {
+    draw();
+    await window.__labClock.realFrame();
+  }
+  if (!ROOMS.ready) throw new Error(`lab: village: sweep: the rooms' pipelines never readied in ${draws} frames`);
+  await drawnWhole(draw);
+  return draws - 1;
+}
+
 /** One hour's reading, once its moment is still: a frame drawn twice the same, culled both times (by night, a lamp's
  *  shadow handed on as he's put on a stand draws a face a frame and fades in, and the first stand at Very low read
  *  0.33% changed between its culled frame and the whole one after it, with no cull to blame). */
 async function readHour(lab: Lab, key: string, canary: boolean): Promise<Read> {
+  const shown = keeperHidden();
+  try {
+    return await readStill(lab, key, canary);
+  } finally {
+    shown();
+  }
+}
+
+/** `readHour`'s reading, the keeper hidden. */
+async function readStill(lab: Lab, key: string, canary: boolean): Promise<Read> {
+  const waited = await compiledFirst(lab);
   let moment = readMoment(lab, canary);
   for (let tries = 1; tries < STILL_TRIES && !moment.still; tries++) {
     await lab.step(SETTLE);
@@ -181,8 +275,9 @@ async function readHour(lab: Lab, key: string, canary: boolean): Promise<Read> {
   // by what it changed)
   if (!moment.still && !canary) throw new Error(`lab: village: sweep: ${key} never stood still`);
   const counts = canary ? moment.whole.counts : moment.culled.counts;
+  const engine = canary ? moment.whole.engine : moment.culled.engine;
   const changed = changedShare(moment.culled.frame.canvas, moment.whole.frame.canvas);
-  return { key, counts, changed, ...againstBudget(counts, BUDGETS[key]) };
+  return { key, counts, changed, engine, waited, ...againstBudget(counts, BUDGETS[key]) };
 }
 
 /** Every stand read in `view` at each hour, at the level drawn now. */
@@ -204,7 +299,8 @@ async function readView(lab: Lab, view: ViewMode, canary: boolean): Promise<Read
 
 /** A reading's line, and its budget's entry as `villageBudgets.ts` has it. */
 const lineOf = (read: Read): string => `${read.key}: ${read.counts.join(', ')} (draws, triangles, materials, programs)`
-  + `, ${(read.changed * 100).toFixed(4)}% of pixels changed by the culls`
+  + `, ${(read.changed * 100).toFixed(4)}% of pixels changed by the culls; ${read.engine}`
+  + (read.waited ? `, ${read.waited} frames drawn first while pipelines compiled` : '')
   + (read.under.length ? `; under budget, lower it: ${read.under.join(', ')}` : '');
 const entryOf = (read: Read): string => `  '${read.key}': [${read.counts.join(', ')}],`;
 /** Readings in the order `npm run check:sorted` holds the budgets to: by their keys, case aside. */
@@ -243,7 +339,7 @@ export async function sweepWithinBudgets(lab: Lab, canary: boolean): Promise<Lig
   const unbudgeted = reads.filter((read) => !BUDGETS[read.key]).map((read) => read.key);
   if (unbudgeted.length) problems.push(`sweep: ${unbudgeted.length} readings have no budget: ${unbudgeted[0]}...`);
   for (const read of reads) {
-    if (read.over.length) problems.push(`sweep: ${read.key} over budget: ${read.over.join(', ')}`);
+    if (read.over.length) problems.push(`sweep: ${read.key} over budget: ${read.over.join(', ')} (${read.engine})`);
     if (read.changed > MOST_CHANGED) {
       problems.push(`sweep: ${read.key}: the culls changed ${(read.changed * 100).toFixed(4)}% of the frame`);
     }

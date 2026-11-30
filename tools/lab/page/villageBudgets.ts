@@ -17,6 +17,10 @@
 // sweep the rooms draw as many or fewer (the tavern 249 facing in at High, main 256), with 1.6 to 3 thousand
 // triangles more (their candles), and the tavern 20 thousand more (253 thousand, main 233: its bottles' labels and
 // moulded glass, its barrels' staves, its stools' legs and stretchers, its counter).
+// Cottage 0 from behind him and the way back from the forest read again on 2026-11-30, their draws alone (their
+// triangles under budget): they read the same at the commit that last read them (#989's merge, 293 and 446 there
+// too), so their budgets were never what the sweep reads; the suite failed them on every PC since. The tavern is read
+// with its keeper and his mugs hidden (`keeperHidden` in villageSweep.ts: where he stood followed the checks before).
 
 /** draws, triangles, materials switched, programs switched */
 export type Budget = [number, number, number, number];
@@ -28,8 +32,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'high third at the way out to the crypt 12:00': [146, 1324865, 0, 0],
   'high third at the way out to the forest 0:00': [162, 1363685, 0, 0],
   'high third at the way out to the forest 12:00': [162, 1364261, 0, 0],
-  'high third before cottage 0 0:00': [279, 1049053, 0, 0],
-  'high third before cottage 0 12:00': [281, 1049629, 0, 0],
+  'high third before cottage 0 0:00': [293, 1049053, 0, 0],
+  'high third before cottage 0 12:00': [296, 1049629, 0, 0],
   'high third before cottage 1 0:00': [180, 939257, 0, 0],
   'high third before cottage 1 12:00': [182, 939833, 0, 0],
   'high third before cottage 2 0:00': [179, 1372949, 0, 0],
@@ -46,8 +50,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'high third before cottage 7 12:00': [199, 1234049, 0, 0],
   'high third come back from the crypt 0:00': [427, 1328478, 0, 0],
   'high third come back from the crypt 12:00': [421, 1329518, 0, 0],
-  'high third come back from the forest 0:00': [422, 1249062, 0, 0],
-  'high third come back from the forest 12:00': [418, 1250102, 0, 0],
+  'high third come back from the forest 0:00': [445, 1249062, 0, 0],
+  'high third come back from the forest 12:00': [446, 1250102, 0, 0],
   'high third in the hall facing out 0:00': [374, 813038, 0, 0],
   'high third in the hall facing out 12:00': [373, 816026, 0, 0],
   'high third in the hall facing the dais 0:00': [334, 421309, 0, 0],
@@ -118,8 +122,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'verylow third at the way out to the crypt 12:00': [144, 580209, 0, 0],
   'verylow third at the way out to the forest 0:00': [159, 599471, 0, 0],
   'verylow third at the way out to the forest 12:00': [159, 600047, 0, 0],
-  'verylow third before cottage 0 0:00': [280, 654257, 0, 0],
-  'verylow third before cottage 0 12:00': [280, 654833, 0, 0],
+  'verylow third before cottage 0 0:00': [294, 654257, 0, 0],
+  'verylow third before cottage 0 12:00': [295, 654833, 0, 0],
   'verylow third before cottage 1 0:00': [178, 492239, 0, 0],
   'verylow third before cottage 1 12:00': [177, 492815, 0, 0],
   'verylow third before cottage 2 0:00': [179, 540759, 0, 0],
@@ -136,8 +140,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'verylow third before cottage 7 12:00': [201, 570861, 0, 0],
   'verylow third come back from the crypt 0:00': [425, 730014, 0, 0],
   'verylow third come back from the crypt 12:00': [417, 731054, 0, 0],
-  'verylow third come back from the forest 0:00': [422, 713776, 0, 0],
-  'verylow third come back from the forest 12:00': [418, 714816, 0, 0],
+  'verylow third come back from the forest 0:00': [445, 713776, 0, 0],
+  'verylow third come back from the forest 12:00': [446, 714816, 0, 0],
   'verylow third in the hall facing out 0:00': [374, 480418, 0, 0],
   'verylow third in the hall facing out 12:00': [372, 483406, 0, 0],
   'verylow third in the hall facing the dais 0:00': [334, 373869, 0, 0],

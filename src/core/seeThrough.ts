@@ -1141,6 +1141,11 @@ function mayThin(kind: keyof typeof kinds): boolean {
   return u.sight === true && (u.sightOn ?? HALL_SIGHT).value !== 0;
 }
 
+/** The kinds that thin by blending and may thin now, which keep what blends from being drawn as solid (a harness's:
+ *  `lab village`'s sweep says them with each reading). */
+export const kindsThinning = (): string[] =>
+  (Object.keys(kinds) as (keyof typeof kinds)[]).filter((kind) => (kinds[kind] as Kind).blended && mayThin(kind));
+
 /** Whether any ghost is counted: the count is drawn only while there are twins and one of their kinds may thin (over
  *  the shoulder on the square none does, and the count's render was 48 draws and a walk of the whole scene for nothing). */
 export function ghostsCounted(): boolean {
