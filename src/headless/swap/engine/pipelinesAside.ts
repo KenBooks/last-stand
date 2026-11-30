@@ -5,7 +5,7 @@ import type * as Real from '../../../engine/pipelinesAside';
 export const AHEAD: typeof Real.AHEAD = { prepare: null, bakeLamps: null, propsRev: 0 };
 export const PIPELINES: typeof Real.PIPELINES = {
   made: 0, compiling: 0, refused: 0, depthRefused: false, notes: [], waitLeft: Infinity, late: 0, unready: 0,
-  hold: false, atOnce: false, behind: false,
+  hold: false, atOnce: false, behind: false, booting: false,
 };
 export const LATE_PIPELINES: typeof Real.LATE_PIPELINES = [];
 export const PIPELINES_ASKED: typeof Real.PIPELINES_ASKED = [];

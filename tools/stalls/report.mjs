@@ -550,7 +550,19 @@ function loadingLines({ loading, listedMs }) {
     ? [`  the loading bar stood still ${Math.round(loading.bar.still)} ms at most, `
       + (loading.bar.back > 0 ? `went back ${loading.bar.back.toFixed(3)} of its length` : 'never went back')]
     : [];
-  return [head, ...bar, ...loading.stalls.flatMap((stall) => stallLines(stall).map((line) => `  ${line}`))];
+  const stalls = loading.stalls.flatMap((stall) => stallLines(stall).map((line) => `  ${line}`));
+  return [head, ...bar, ...screenLines(loading.screen), ...stalls];
+}
+
+/** The loading screen as the compositor drew it (`film.mjs` `screenGapsOf`, `--film-boot`): its frames, the gaps
+ *  over a frame at 144 a second, the longest, and each gap held up long, its end from the first step. */
+function screenLines(screen) {
+  if (!screen) return [];
+  const held = screen.held.map((gap) => `${Math.round(gap.ms)} ms at ${bootSeconds(gap.at)}`).join(', ');
+  const head = `  the screen's frames on it (the compositor's): ${screen.count}, ${screen.over} gaps over a frame `
+    + `at 144 a second, the longest ${Math.round(screen.longest)} ms; still ${screen.heldMs} ms or more: `
+    + `${screen.held.length} times`;
+  return screen.held.length ? [head, `    ${held}`] : [head];
 }
 
 /** The lobby's frames held up from its reveal to Start (`analyze.mjs` `lobbyStallsOf`), each as a stall is listed,

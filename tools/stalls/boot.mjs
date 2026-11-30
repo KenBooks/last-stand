@@ -7,7 +7,7 @@ import { noCapture } from '../lab/node/browser.mjs';
 import { analyzeBoot } from './analyze.mjs';
 import { buildsBySteps, readBuilds, withBuilds } from './builds.mjs';
 import { slowCpu, touchScreen } from './chrome.mjs';
-import { BLINK_FRAMES, filmFrames, filmOf, logoBox, startFilm } from './film.mjs';
+import { BLINK_FRAMES, filmFrames, filmOf, logoBox, screenGapsOf, startFilm } from './film.mjs';
 import {
   bootRecording, changeHero, chooseIfAsked, fightWarm, heroesShown, heroesShownAt, loaded, startIfCold, startRun,
   stopBootRecording,
@@ -196,6 +196,10 @@ async function bootTraced(browser, page, url, visit, options, picture, setRate) 
   if (options.film) {
     const files = { sheet: picture.film, close: picture.flickers, logo: picture.logo };
     const frames = filmFrames(record, shots, options.filmBoot);
+    const firstStep = record.phases[0]?.at ?? null;
+    if (options.filmBoot && findings.loading && firstStep !== null) {
+      findings.loading.screen = screenGapsOf(frames.frames, firstStep, findings.revealedAt);
+    }
     findings.film = await filmOf(browser, page, frames, findings.revealedAt, files, record.blinks, logo);
   }
   await setRate(options.cpuSlowdown);

@@ -178,7 +178,9 @@ The report is printed and written to `tools/stalls/out/report.txt`.
     lobby logo (`out/logo-N.png`): the particles landing and the logo taking over from them, as the player sees it
     (the variants `noLobbyLogo` and `noWind` film each half alone). How the particles' picture at rest stands against
     the logo is measured, pixel by pixel, by the lab's `wind` (`tools/lab/COMMANDS.md`).
-    `--film-boot` films the whole boot, from the page's first frame. `--gpu-memory MB` gives the compositor that much
+    `--film-boot` films the whole boot, from the page's first frame, and says how the compositor drew the loading
+    screen (`screenGapsOf` in `film.mjs`): its frames, the gaps over a frame at 144 a second, and each still 50 ms or
+    more, which is what the player sees (the main thread's frames may be held while the bar still creeps). `--gpu-memory MB` gives the compositor that much
     memory for the page's tiles (Chrome's `--force-gpu-mem-available-mb`; a phone's Chrome has at most 256): past it,
     tiles are dropped and drawn again, and the owner's phone blinked its whole loading screen black on a first visit.
     With a quarter of the phone's (64), main's loading screen, its smoke two SVG filters at the screen's pixels,
