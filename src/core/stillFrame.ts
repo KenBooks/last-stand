@@ -9,11 +9,23 @@ import { takeOverChanged } from '../engine/frameChanged';
 
 /** Whether a still frame may be left as drawn, and one whose UI alone changed drawn over its kept scene (`over`);
  *  `overKeeps`, a harness's canary, leaves that one as drawn too, its change never shown (`lab guidewalk`). */
-export const STILL = { on: true, over: true, overKeeps: false };
+export const STILL = { on: true, over: true, overKeeps: false, profileKeeps: false };
 
 /** For a harness (`lab ui --cost`): the frames left as drawn so far, those drawn over a kept scene, and why the last
  *  frame drawn was drawn. */
 export const stillCount = { kept: 0, over: 0, why: '' };
+
+/** whether every frame is drawn whole, still or not (`drawEveryFrame`) */
+let everyFrame = false;
+
+/** Every frame drawn whole while `on`, still or not: a profile's (`perf/profiler.ts`), which times the frame drawn
+ *  again and again with a part of it switched where nothing of the frame's key changes. Taken from the pause menu, a
+ *  phone's profile left its frames as drawn, nothing reached the GPU and nothing was stamped: its clock was taken to
+ *  have stopped, and the parts timed by drawing and waiting read 3 ms where the GPU took 37 to 42 (AV7M-K08V, the S25
+ *  in the hall). `STILL.profileKeeps` is the lab's canary, leaving them as drawn. */
+export function drawEveryFrame(on: boolean): void {
+  everyFrame = on && !STILL.profileKeeps;
+}
 
 /** the last drawn frame's key (`frameKey` in renderer.ts) */
 let drawnKey = '';
@@ -39,7 +51,7 @@ export type FrameDrawn = 'kept' | 'over' | 'whole';
  */
 export function frameStill(key: string, paused: boolean): FrameDrawn {
   const over = takeOverChanged();
-  const steady = STILL.on && paused && !wanted && !leftOut && key === drawnKey;
+  const steady = STILL.on && !everyFrame && paused && !wanted && !leftOut && key === drawnKey;
   if (steady && !over) {
     stillCount.kept++;
     return 'kept';

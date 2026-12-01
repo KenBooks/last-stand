@@ -8,6 +8,7 @@
 // performance report (`consent.ts` `sendProfile`), where `lab trace` reads it.
 import { G } from '../state';
 import { holdFrames } from '../core/frameLoop';
+import { drawEveryFrame } from '../core/stillFrame';
 import { render } from '../core/renderer';
 import { RUST, rustSwitching } from '../engine';
 import { keepAwake } from './awake';
@@ -43,12 +44,16 @@ export interface PartCost {
   error?: number;
   /** the programs (WebGPU's pipelines) made while it was timed: each was a wait in its first frame */
   compiled?: number;
+  /** why it wasn't measured (none of its rounds timed whole, or switching it threw): listed so, never as a 0 */
+  lost?: string;
 }
 
 /** What the profiler found: the frame as it stands, and each part's cost, the costliest first. */
 export interface Profile {
   /** the frame's median time with everything in it (ms) */
   frame: number;
+  /** the sections that failed whole (the GPU's breakdown, the page's parts), each with why: the rest were measured */
+  failed?: SectionFailed[];
   /** how long the profile took, start to end (s) */
   seconds: number;
   /** the programs compiled while it ran, WebGPU's pipelines made (its parts must keep the scene's: each compiled
@@ -128,6 +133,11 @@ export interface ProfileOptions {
 }
 
 /** Thrown by `profile` when it was cancelled. */
+/** Thrown by a timed frame once the engine's GPU clock has stopped answering: the profile ends there, its parts
+ *  timed so far kept. Timed on by drawing and waiting, the rest read a share of the GPU's time (the S25's hall 3 ms a
+ *  frame where its GPU took 37 to 42, AV7M-K08V) and were listed as costs. */
+class ClockStopped extends Error {}
+
 export class ProfileCancelled extends Error {
   constructor() {
     super('the profile was cancelled');
@@ -247,7 +257,7 @@ const OVERDUE_FRAMES = 6;
  * nothing of the engine's: every part of a profile read 0.0 ms (a phone's, report H37Q-PEYK).
  */
 function engineTiming(draw: () => void, draws: () => number, options: ProfileOptions, counted: () => void,
-  waited: TimedDraw, where: () => string): TimedDraw {
+  where: () => string): TimedDraw {
   const nextFrame = options.nextFrame ?? browserFrame;
   const clock = () => RUST.bridge!.levels.gpuClock();
   // (the frame drawn in each of the browser's frames while a time is waited for, as the game draws it: the clock
@@ -274,8 +284,8 @@ function engineTiming(draw: () => void, draws: () => number, options: ProfileOpt
     else if (wanted) drawnUnlessBehind(draw, options.drawsBetween, options.aheadMost);
   };
   return async () => {
-    // (a clock that stopped answering times nothing more: the rest is drawn and waited for, `waited`)
-    if (ENGINE_FRAMES.stopped) return waited();
+    // (a clock that stopped answering times nothing more: the profile ends, `ClockStopped`)
+    if (ENGINE_FRAMES.stopped) throw new ClockStopped();
     await nextFrame();
     if (options.cancelled?.()) throw new ProfileCancelled();
     // (the canary's two draws each timed and added: its second, drawn while the first's time was on its way, wasn't
@@ -295,8 +305,12 @@ function engineTiming(draw: () => void, draws: () => number, options: ProfileOpt
         ENGINE_FRAMES.lostInRow++;
         ENGINE_FRAMES.lastLost = `at ${where()}: the clock ${now.busy ? 'busy' : 'free'} after ${frames} frames, `
           + `${now.reads} read, the GPU ${framesAhead()} frames behind`;
-        if (ENGINE_FRAMES.lostInRow >= LOST_IN_ROW_MOST) ENGINE_FRAMES.stopped = true;
-        return waited();
+        if (ENGINE_FRAMES.lostInRow >= LOST_IN_ROW_MOST) {
+          ENGINE_FRAMES.stopped = true;
+          throw new ClockStopped();
+        }
+        // (a frame whose time was lost is a sample missing, never one timed another way: `costOf` does without it)
+        return Number.NaN;
       }
       ENGINE_FRAMES.lostInRow = 0;
       took += clock().ms;
@@ -373,7 +387,68 @@ async function costOf(part: ScenePart, timedFrame: TimedDraw, turns: ProfileTurn
     else part.change(true);
   }
   const [with_, without] = [await Promise.all(on), await Promise.all(off)];
-  return { name: part.name, on: average(with_), off: average(without), error: errorOf(with_, without, turns, average) };
+  const kept = timedRounds(with_, without, turns);
+  if (!kept.rounds) return { name: part.name, on: Number.NaN, off: Number.NaN, lost: 'its GPU times lost in every round' };
+  const keptTurns = { ...turns, rounds: kept.rounds };
+  const error = errorOf(kept.on, kept.off, keptTurns, average);
+  return { name: part.name, on: average(kept.on), off: average(kept.off), error };
+}
+
+/** The rounds of a part's frames each of whose frames was timed, with and without: a round with a time lost (the
+ *  engine's clock didn't answer it) is left out whole, so the rest keep their pairs. */
+function timedRounds(on: number[], off: number[], turns: ProfileTurns): { on: number[]; off: number[]; rounds: number } {
+  const kept = { on: [] as number[], off: [] as number[], rounds: 0 };
+  for (let round = 0; round < turns.rounds; round++) {
+    const from = round * turns.frames;
+    const sides = [on.slice(from, from + turns.frames), off.slice(from, from + turns.frames)];
+    if (!sides.every((side) => side.every(Number.isFinite))) continue;
+    kept.on.push(...sides[0]);
+    kept.off.push(...sides[1]);
+    kept.rounds++;
+  }
+  return kept;
+}
+
+/** A section of a profile that failed whole, and why: the profile's other sections are measured all the same. */
+export interface SectionFailed {
+  section: string;
+  why: string;
+}
+
+/** Whether `error` ends more than the part or section it was thrown in: a cancel ends the profile, the GPU's clock
+ *  stopping all it times. */
+function endsMore(error: unknown): boolean {
+  return error instanceof ProfileCancelled || error instanceof ClockStopped;
+}
+
+/** `part`'s cost, or, where measuring it threw, the part listed as not measured with why, every part put back by
+ *  `costOf` meanwhile: one part that throws as it's switched took the whole profile with it. */
+async function partAlone(part: ScenePart, measure: () => Promise<PartCost>): Promise<PartCost> {
+  try {
+    return await measure();
+  } catch (error) {
+    if (endsMore(error)) throw error;
+    return { name: part.name, on: Number.NaN, off: Number.NaN, lost: `it threw: ${(error as Error).message}` };
+  }
+}
+
+/** `measure`d, or `undefined` with the section named in `failed` where it threw: the profile's other sections go
+ *  on. A cancel still ends the profile. */
+async function sectionAlone<T>(section: string, failed: SectionFailed[],
+  measure: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await measure();
+  } catch (error) {
+    if (error instanceof ProfileCancelled) throw error;
+    failed.push({ section, why: error instanceof ClockStopped ? 'the GPU\'s clock stopped' : (error as Error).message });
+    return undefined;
+  }
+}
+
+/** The costliest part first, those not measured last. */
+function byCost(a: PartCost, b: PartCost): number {
+  const costOfPart = (part: PartCost) => (part.lost ? Number.NEGATIVE_INFINITY : part.on - part.off);
+  return costOfPart(b) - costOfPart(a);
 }
 
 /** A part's cost round by round (each round's frames with it less its frames without), and from their spread the
@@ -420,7 +495,7 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   const engineTimed = !!RUST.bridge && RUST.bridge.levels.gpuClock().reads > 0;
   const waitedFrame = timing(draw, options, counted);
   const timedFrame = engineTimed
-    ? engineTiming(once, () => (twice ? 2 : 1), options, counted, waitedFrame, () => progress.part)
+    ? engineTiming(once, () => (twice ? 2 : 1), options, counted, () => progress.part)
     : waitedFrame;
   const now = options.clock ?? (() => performance.now());
   const started = now();
@@ -432,45 +507,64 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   ENGINE_FRAMES.lost = ENGINE_FRAMES.lostInRow = 0;
   ENGINE_FRAMES.lastLost = '';
   holdFrames(true);
+  drawEveryFrame(true);
   // (the screen kept on: a phone left alone through it dims and locks, and its frames stop)
   keepAwake('profile', true);
   try {
     const costs: PartCost[] = [];
-    for (const part of parts) {
-      progress.part = part.name;
-      const before = compiledSoFar();
-      const cost = await costOf(part, timedFrame, turns);
-      costs.push({ ...cost, compiled: compiledSoFar() - before });
+    const frames: number[] = [];
+    // (a clock that stops ends the parts and the whole frame: what's left is listed as not timed, `stoppedAt`)
+    let stoppedAt = '';
+    try {
+      for (const part of parts) {
+        progress.part = part.name;
+        const before = compiledSoFar();
+        const cost = await partAlone(part, () => costOf(part, timedFrame, turns));
+        costs.push({ ...cost, compiled: compiledSoFar() - before });
+      }
+      // (each part is left in, the canary's too: the whole frame read drawn twice)
+      twice = false;
+      progress.part = 'the whole frame';
+      for (let frame = 0; frame < turns.frames * 2; frame++) frames.push(await timedFrame());
+    } catch (error) {
+      if (!(error instanceof ClockStopped)) throw error;
+      stoppedAt = progress.part;
+      twice = false;
+      const left = parts.slice(costs.length).map((part) => part.name);
+      untimed.push(...left.map((name) => ({ name, why: `not timed: the GPU's clock stopped at ${stoppedAt}` })));
     }
-    // (each part is left in, the canary's too: the whole frame read drawn twice)
-    twice = false;
-    progress.part = 'the whole frame';
-    const timed: Took[] = [];
-    for (let frame = 0; frame < turns.frames * 2; frame++) timed.push(await timedFrame());
-    const frames = await Promise.all(timed);
+    // (the frame as it stands: its own timed frames, else those of each part with it in, where none came)
+    const wholeTimes = frames.filter(Number.isFinite);
+    const frame = wholeTimes.length ? medianOf(wholeTimes) : medianOf(costs.filter((cost) => !cost.lost).map((cost) => cost.on));
     progress.part = 'the frame by its parts';
+    // (the GPU's own sections need its clock; the page's, timed by the browser's, are measured whatever it did)
+    const failed: SectionFailed[] = [];
     const byParts = engineTimed && !ENGINE_FRAMES.stopped
-      ? await gpuParts(() => drawnUnlessBehind(once), options.nextFrame ?? browserFrame,
-        () => options.cancelled?.() ?? false)
+      ? await sectionAlone('the frame by its parts', failed, () => gpuParts(() => drawnUnlessBehind(once),
+        options.nextFrame ?? browserFrame, () => options.cancelled?.() ?? false))
       : undefined;
     if (options.cancelled?.()) throw new ProfileCancelled();
-    costs.sort((a, b) => (b.on - b.off) - (a.on - a.off));
+    costs.sort(byCost);
     const shownFrame = shownTiming(draw, options, counted);
-    const shown = pageParts.length ? await shownCosts(pageParts, shownFrame, progress) : undefined;
+    const shown = pageParts.length
+      ? await sectionAlone('the page\'s parts', failed, () => shownCosts(pageParts, shownFrame, progress))
+      : undefined;
     const compiled = compiledSoFar() - programs;
     const seconds = (now() - started) / 1000;
     const compiledAtDraw = pipelinesMade().atDraw - atDraw;
     const renderer = RENDERER_NAME;
-    const found = { frame: medianOf(frames), seconds, compiled, compiledAtDraw, renderer, parts: costs, untimed, shown };
+    const found = { frame: Number.isFinite(frame) ? frame : 0, seconds, compiled, compiledAtDraw, renderer, parts: costs, untimed, shown };
     const idle = engineTimed ? ENGINE_FRAMES.idle / Math.max(ENGINE_FRAMES.waited, 1) : undefined;
     // (timed by the GPU's clock only where it answered to the end: its frames before it stopped are mixed in)
     const clockStopped = engineTimed && ENGINE_FRAMES.stopped;
     const ahead = engineTimed ? ENGINE_FRAMES.ahead : undefined;
     const clockLost = ENGINE_FRAMES.lost ? { frames: ENGINE_FRAMES.lost, last: ENGINE_FRAMES.lastLost } : undefined;
     const gpuTimed = engineTimed && !clockStopped && !clockLost;
-    return { ...found, gpuTimed, clockStopped, clockLost, idle, ahead, byParts };
+    const sections = failed.length ? failed : undefined;
+    return { ...found, gpuTimed, clockStopped, clockLost, idle, ahead, byParts, failed: sections };
   } finally {
     keepAwake('profile', false);
+    drawEveryFrame(false);
     holdFrames(false);
   }
 }
@@ -484,14 +578,14 @@ async function shownCosts(parts: ScenePart[], shownFrame: TimedDraw,
   try {
     for (const part of parts) {
       progress.part = part.name;
-      costs.push(await costOf(part, shownFrame, PAGE_TURNS, meanOf));
+      costs.push(await partAlone(part, () => costOf(part, shownFrame, PAGE_TURNS, meanOf)));
       part.change(false);
     }
     progress.part = 'the frame as shown';
     const frames: number[] = [];
     for (let frame = 0; frame < PAGE_TURNS.settle; frame++) await shownFrame();
     for (let frame = 0; frame < PAGE_TURNS.frames * 2; frame++) frames.push(await shownFrame());
-    costs.sort((a, b) => (b.on - b.off) - (a.on - a.off));
+    costs.sort(byCost);
     return { frame: meanOf(frames), parts: costs };
   } finally {
     for (const part of parts) part.change(true);

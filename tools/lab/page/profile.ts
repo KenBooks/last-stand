@@ -4,15 +4,16 @@
 // its own, the frame drawn twice, which must read at least `CANARY_LEAST` times the frame once. Its result is sent
 // as the Performance tab's Send sends it, to a traces service of the lab's own (`send`), and read back there.
 import { PointLight, Vec3 } from './sceneApi.ts';
-import type { Lab, Pictured, Report } from './lab';
+import { drawEveryFrame as labDrawsEveryFrame, type Lab, type Pictured, type Report } from './lab';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { QualityLevel } from '../../../src/data/quality';
 import type { ViewMode } from '../../../src/core/renderer';
 import * as quality from '../../../src/core/quality';
 import { G } from '../../../src/state';
 import {
-  CANARY_PART, PROFILE_TURNS, ProfileCancelled, profile, profileLines, type Profile, type ProfileOptions,
+  CANARY_PART, PAGE_TURNS, PROFILE_TURNS, ProfileCancelled, profile, profileLines, type Profile, type ProfileOptions,
 } from '../../../src/perf/profiler';
+import type { ScenePart } from '../../../src/perf/sceneParts';
 import { standAt } from './draws';
 import { recorder, type Slow } from '../../../src/perf/recorder';
 import { packTrace, sendTrace } from '../../../src/perf/upload';
@@ -20,6 +21,7 @@ import { clearSpent, SINK, stickAt } from '../../../src/fx/stuckArrows';
 import { groundHeight } from '../../../src/world/ground';
 import { RUST } from '../../../src/engine';
 import { holdFrames } from '../../../src/core/frameLoop';
+import { STILL, stillCount } from '../../../src/core/stillFrame';
 import { watchWakeLock, wakeProblems } from './profileAwake';
 import { waveCome, waveLine, type WaveCome } from './perfWave';
 
@@ -415,8 +417,21 @@ function stopClockAfter(reads: number): () => void {
   };
 }
 
-/** The problems of a profile whose engine clock stops answering: it must end within `STOPPED_FRAMES_MOST` of the
- *  browser's frames, its frames timed, and say the clock stopped. None where the engine times no frames. */
+/** The browser's frames the page's parts take to time, `count` of them (`PAGE_TURNS`, as the profiler deals them). */
+function pageFramesOf(count: number): number {
+  const turns = PAGE_TURNS;
+  return count * (1 + turns.rounds * 2 * (turns.settle + turns.frames)) + turns.settle + turns.frames * 2;
+}
+
+/** A part that changes nothing, for a check's profile to time (`name`d). */
+function idlePart(name: string): ScenePart {
+  return { name, change: () => undefined };
+}
+
+/** The problems of a profile whose engine clock stops answering: what the GPU's clock times must end within
+ *  `STOPPED_FRAMES_MOST` of the browser's frames and say the clock stopped, the part it never reached listed as not
+ *  timed, never as a cost; what the browser's clock times (the page's parts) measured all the same. None where the
+ *  engine times no frames. */
 async function stoppedClockProblems(options: Parameters<typeof profile>[0]): Promise<string[]> {
   if (!RUST.bridge || RUST.bridge.levels.gpuClock().reads === 0) return [];
   const nextFrame = options?.nextFrame ?? (() => new Promise<void>((done) => requestAnimationFrame(() => done())));
@@ -430,21 +445,54 @@ async function stoppedClockProblems(options: Parameters<typeof profile>[0]): Pro
   // 4, the clock's two reads went to the first two and two were lost, and the stop went unsaid once the profile
   // drew nothing between its timed frames while their times weren't overdue)
   const turns = { rounds: 1, frames: 3, settle: 0 };
+  const page = pageCanary(window.__labClock.realNow);
+  const parts = [idlePart('the part the clock stops in'), idlePart(UNREACHED_PART)];
   const restart = stopClockAfter(STOPS_AFTER_READS);
   try {
-    const found = await profile({ ...options, canary: false, parts: [], turns, pageParts: undefined,
-      nextFrame: counting });
+    const found = await profile({ ...options, canary: false, parts, turns, ...page, nextFrame: counting });
     const problems: string[] = [];
-    if (frames > STOPPED_FRAMES_MOST) {
-      problems.push(`a stopped GPU clock held a short profile ${frames} frames (most ${STOPPED_FRAMES_MOST})`);
-    }
+    const most = STOPPED_FRAMES_MOST + pageFramesOf(page.pageParts!.length);
+    if (frames > most) problems.push(`a stopped GPU clock held a short profile ${frames} frames (most ${most})`);
     if (!found.clockStopped) problems.push('a stopped GPU clock went unsaid in the profile');
-    if (!(found.frame > 0)) problems.push('with the GPU clock stopped, nothing was timed');
+    const unreached = found.untimed?.some((part) => part.name === UNREACHED_PART && /clock stopped/.test(part.why));
+    if (!unreached) problems.push('with the GPU clock stopped, the part after it wasn\'t listed as not timed');
+    if (found.parts.some((part) => part.name === UNREACHED_PART)) {
+      problems.push('with the GPU clock stopped, a part it never timed was listed as a cost');
+    }
+    problems.push(...pageCanaryProblems(found).map((problem) => `with the GPU clock stopped, ${problem}`));
     return problems;
   } catch (error) {
     return [`a stopped GPU clock: ${(error as Error).message}`];
   } finally {
     restart();
+  }
+}
+
+/** the part a stopped clock's check never reaches: listed as not timed */
+const UNREACHED_PART = 'the part after the clock stopped';
+/** the part a check's profile throws in as it's switched */
+const THROWING_PART = 'a part that throws as it\'s switched';
+
+/** The problems of a profile with a part that throws as it's switched: that part listed as not measured, with why,
+ *  and the part after it measured all the same (one part's throw ended the profile). */
+async function throwingPartProblems(options: Parameters<typeof profile>[0]): Promise<string[]> {
+  const turns = { rounds: 2, frames: 2, settle: 0 };
+  const throwing: ScenePart = { name: THROWING_PART, change: (on) => {
+    if (!on) throw new Error('planted');
+  } };
+  const after = idlePart('the part after it');
+  try {
+    const found = await profile({ ...options, canary: false, parts: [throwing, after], turns, pageParts: undefined });
+    const problems: string[] = [];
+    const lost = found.parts.find((part) => part.name === THROWING_PART)?.lost ?? '';
+    if (!/planted/.test(lost)) problems.push(`a part that threw wasn't listed as not measured (${lost || 'no why'})`);
+    const measured = found.parts.find((part) => part.name === after.name);
+    if (!measured || measured.lost || !Number.isFinite(measured.on)) {
+      problems.push('after a part that threw, the next part went unmeasured');
+    }
+    return problems;
+  } catch (error) {
+    return [`a part that throws as it's switched ended the profile: ${(error as Error).message}`];
   }
 }
 
@@ -477,6 +525,38 @@ async function tuneProblems(before: Record<string, number>,
   return problems;
 }
 
+/** `run` with the game paused and its still frames left as drawn, as the pause menu's profile runs: both put back. */
+async function pausedAsPlayed<T>(run: () => Promise<T>): Promise<T> {
+  const paused = G.paused;
+  G.paused = true;
+  labDrawsEveryFrame(false);
+  try {
+    return await run();
+  } finally {
+    labDrawsEveryFrame(true);
+    G.paused = paused;
+  }
+}
+
+/** The problems of a profile that left `kept` of its frames as drawn: none may be, or it times nothing. */
+function keptProblems(kept: number): string[] {
+  return kept > 0 ? [`a paused profile left ${kept} frames as drawn: they timed nothing`] : [];
+}
+
+/** The canary of `keptProblems`: a short paused profile whose still frames are left as drawn must leave some. */
+async function keptCanaryProblems(options: Parameters<typeof profile>[0]): Promise<string[]> {
+  const turns = { rounds: 1, frames: 2, settle: 0 };
+  const before = stillCount.kept;
+  STILL.profileKeeps = true;
+  try {
+    await pausedAsPlayed(() => profile({ ...options, canary: false, parts: [], turns, pageParts: undefined }));
+  } finally {
+    STILL.profileKeeps = false;
+  }
+  const caught = keptProblems(stillCount.kept - before).length > 0;
+  return caught ? [] : [`canary: a paused profile's frames left as drawn went unseen (drawn: ${stillCount.why})`];
+}
+
 /** `lab profile`, one place: the frame's parts timed as the pause menu's profiler times them. */
 export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Report> {
   const level = quality.qualityLevel();
@@ -497,8 +577,14 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     const wake = watchWakeLock();
     // (the canary: watched over no profile at all, it must say the screen was never kept on)
     const unwatched = wakeProblems(wake, 'canary').length > 0;
-    const found = await profile(options);
+    // (paused, as the pause menu's Profile this spot is, and its still frames left to the game as a player's are:
+    // a paused game leaves a still frame as drawn, which the lab otherwise draws, `drawEveryFrame` in lab.ts. Left as
+    // drawn, the S25's profile timed nothing and read 3 ms a frame where its GPU took 37 to 42, AV7M-K08V)
+    const keptBefore = stillCount.kept;
+    const found = await pausedAsPlayed(() => profile(options));
     const problems = command.canary ? canaryProblems(found) : [];
+    problems.push(...keptProblems(stillCount.kept - keptBefore));
+    problems.push(...(await keptCanaryProblems(options)));
     problems.push(...wakeProblems(wake, 'the profile'));
     if (command.canary && !unwatched) problems.push('canary: no wake lock asked for went unseen');
     problems.push(...await tuneProblems(tuned, options));
@@ -507,6 +593,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     problems.push(...(await aheadProblems(found, options)));
     problems.push(...(await droppedProblems(options)));
     problems.push(...(await stoppedClockProblems(options)));
+    problems.push(...(await throwingPartProblems(options)));
     problems.push(...pageCanaryProblems(found));
     // (a commit from before WebGPU was profiled names no renderer: an A/B runs this module there too)
     // (the Rust engine's are WebGPU's pipelines too: a part that draws its fields into the depth first makes theirs)
