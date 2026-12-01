@@ -194,6 +194,13 @@ export class SeeKinds {
     return seesIntoRoom(see.roofs);
   }
 
+  /** Whether `see`'s kind is a roof opened whole: over the room he stands in, the camera is in or he sees into,
+   *  its fade in done (the owner's one exception to the houses' rule: "we will thin whole roof no matter what"),
+   *  so none of it is drawn (`TUNE.roofGone`). */
+  roofOpen(see: SeeThrough | undefined): boolean {
+    return TUNE.roofGone > 0 && !!see?.roofs && this.cover(see) && (this.inside.get(see) ?? 0) >= 1;
+  }
+
   /** Whether `see`'s kind is a cover now: a part of a house, with the houses' rule on. */
   cover(see: SeeThrough | undefined): boolean {
     return !!see?.cover && this.coverRule() > 0;
@@ -231,6 +238,8 @@ export class SeeKinds {
   flagsOf(material: Seen): number {
     const see = material.seeThrough as SeeThrough | undefined;
     if (!see) return 0;
+    // (a roof opened whole: kept for its shadow alone, as what's thinned to nothing is)
+    if (material.transparent && this.roofOpen(see)) return SEE_FLAGS.gone;
     const whole = material.depthWrite && material.opacity >= 1 && material.blending === NormalBlending;
     // (a cover left as a smooth ghost: blended by the share the rule leaves, whatever its material says of its own
     // blending; the nearest of a house's layers alone drawn, a column a layer of its own under them: the nearest

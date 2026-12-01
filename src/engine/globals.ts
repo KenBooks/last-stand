@@ -122,6 +122,12 @@ export const TUNE = tunable('rust', {
   /** whether what's thinned to nothing whole (a roof seen from over it, `SeeKinds.gone`) is left out of the
    *  frame's draws, kept for its shadow; off, drawn and every pixel of it dropped, as it was */
   goneWhole: 1,
+  /** whether a roof over the room he stands in (or the camera, or that he sees into), opened whole, is left out of
+   *  the frame's draws, kept for its shadow (`SeeKinds.roofOpen`); off, its layers drawn in two rounds and every
+   *  pixel of them dropped, as it was: the hall from above at Very low as the phone, the layers 11.3 ms of a 21.6
+   *  ms frame on the lent 4080 (`lab rust --village --at=-1.6,-22.3 --level verylow --screen 832x384@9.19
+   *  --parts`), and the S25's GPU 41 ms a frame in the hall against 14 outside */
+  roofGone: 1,
   /** the houses' rule (Bulwark's `cover_kept`, its `lab houses`): from above, a house's wall, roof or gable is
    *  dropped whole where it hides ground he sees, and stands whole everywhere else, by his sight alone, however
    *  many of them lie along the line (0: each thinned by the game's own shares, as it was, a check's canary).
