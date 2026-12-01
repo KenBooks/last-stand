@@ -33,9 +33,8 @@ export function clearFaults(): void {
   notice = line = null;
 }
 
-/** the engine's canvas, a small copy of it to read, and how many checks in a row found it black */
+/** the engine's canvas, and how many checks in a row found it black */
 let drawn: HTMLCanvasElement | null = null;
-let small: CanvasRenderingContext2D | null = null;
 let blacks = 0;
 /** the copy's size, the brightest a black pixel is (of 255), and the black checks in a row that are a fault */
 const SMALL = [16, 9] as const;
@@ -63,16 +62,8 @@ export async function frameChecked(): Promise<void> {
   } catch {
     return;
   }
-  small ??= Object.assign(document.createElement('canvas'), { width: SMALL[0], height: SMALL[1] })
-    .getContext('2d', { willReadFrequently: true });
-  if (!small) {
-    picture.close();
-    return;
-  }
-  small.clearRect(0, 0, SMALL[0], SMALL[1]);
-  small.drawImage(picture, 0, 0);
-  picture.close();
-  const pixels = small.getImageData(0, 0, SMALL[0], SMALL[1]).data;
+  const pixels = await pixelsOf(picture);
+  if (!pixels) return;
   let black = 0;
   for (let at = 0; at < pixels.length; at += 4) {
     if (Math.max(pixels[at], pixels[at + 1], pixels[at + 2]) <= BLACK) black++;
@@ -81,6 +72,61 @@ export async function frameChecked(): Promise<void> {
   const share = `${Math.round(100 * black / (SMALL[0] * SMALL[1]))}%`;
   if (blacks === BLACK_CHECKS) {
     fault('the frame is black', `${share} of ${canvas.width}x${canvas.height}, ${BLACK_CHECKS} checks in a row`);
+  }
+}
+
+/** what of a WebGPU device the read back takes (the engine's device: `watchDevice`) */
+interface Reader {
+  createTexture(descriptor: object): { destroy(): void };
+  createBuffer(descriptor: object): { mapAsync(mode: number): Promise<void>; getMappedRange(): ArrayBuffer; destroy(): void };
+  createCommandEncoder(): { copyTextureToBuffer(from: object, to: object, size: number[]): void; finish(): object };
+  queue: { copyExternalImageToTexture(from: object, to: object, size: number[]): void; submit(buffers: object[]): void };
+}
+/** the engine's device, the first watched (a harness plants faults on a second) */
+let reader: Reader | null = null;
+/** WebGPU's flags the read back uses (`GPUTextureUsage`, `GPUBufferUsage`, `GPUMapMode`) */
+const TEXTURE_USE = { copySrc: 0x01, copyDst: 0x02, attachment: 0x10 };
+const BUFFER_USE = { mapRead: 0x01, copyDst: 0x08 };
+const MAP_READ = 0x01;
+/** a row of the copy's bytes (`bytesPerRow` must be a multiple of 256) */
+const ROW_BYTES = 256;
+
+/**
+ * `picture`'s pixels (it's closed after), or none where they can't be read. Copied on the GPU into a texture of the
+ * engine's device and mapped as the GPU gets to it: drawn onto a canvas read on the CPU, the page waited for the GPU's
+ * process in the frame's task, 42 ms each of the three checks with the CPU 4 times slower, and an `OffscreenCanvas`'s
+ * `convertToBlob` waited as long (`npm run stalls -- --scenario lobby --cpu-slowdown 4 --js`).
+ */
+async function pixelsOf(picture: ImageBitmap): Promise<Uint8Array | null> {
+  const gpu = reader;
+  if (!gpu) {
+    picture.close();
+    return null;
+  }
+  const [width, height] = SMALL;
+  let texture: { destroy(): void } | null = null;
+  let buffer: ReturnType<Reader['createBuffer']> | null = null;
+  try {
+    const usage = TEXTURE_USE.copySrc | TEXTURE_USE.copyDst | TEXTURE_USE.attachment;
+    texture = gpu.createTexture({ size: [width, height], format: 'rgba8unorm', usage });
+    gpu.queue.copyExternalImageToTexture({ source: picture }, { texture }, [width, height]);
+    buffer = gpu.createBuffer({ size: ROW_BYTES * height, usage: BUFFER_USE.mapRead | BUFFER_USE.copyDst });
+    const encoder = gpu.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: ROW_BYTES }, [width, height]);
+    gpu.queue.submit([encoder.finish()]);
+    await buffer.mapAsync(MAP_READ);
+    const rows = new Uint8Array(buffer.getMappedRange());
+    const pixels = new Uint8Array(width * height * 4);
+    for (let row = 0; row < height; row++) {
+      pixels.set(rows.subarray(row * ROW_BYTES, row * ROW_BYTES + width * 4), row * width * 4);
+    }
+    return pixels;
+  } catch {
+    return null;
+  } finally {
+    picture.close();
+    texture?.destroy();
+    buffer?.destroy();
   }
 }
 
@@ -175,6 +221,7 @@ const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArr
 /** The engine's device heard from here on: its errors, its loss, each shader's compile errors. `info` its adapter's. */
 export function watchDevice(gpu: object, info: Info | undefined): void {
   const watched = gpu as Watched;
+  reader ??= gpu as Reader;
   const adapter = info ?? watched.adapterInfo ?? {};
   const limits = LIMITS.map((name) => `${name} ${watched.limits?.[name]}`).join(', ');
   device = `the device: ${adapter.vendor ?? '?'} ${adapter.architecture ?? ''} ${adapter.device ?? ''} `
