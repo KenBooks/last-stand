@@ -14,13 +14,19 @@
 // out at every pixel: the point lights were 5.8 ms of a phone's 25 ms frame by the braziers at Very low (a
 // report from play, QJ5A-BD6Q). The campfire isn't: it dims by the hour on its own, and one strength reads all
 // that's no lamp.
-import * as THREE from 'three';
+//
+// The lamps are baked only while their place is shown: in a battleground the volume was the village's lamps and the
+// battleground's portals, its light hidden by the village's houses. Elsewhere the volume is kept as it stands, read
+// dark, so coming back bakes nothing. A battleground's own lights baked alone saved nothing: at three times wave 36
+// of the crypt at Very low on the lent 3060 (5.2 Mpx) its ten lights went from 0.39 to 0.79 ms of the frame to
+// 0.07 to 0.26, and reading the volume took 0.39 to 0.46.
+import { Mesh, PointLight, Vec3, type Node } from './api/index.ts';
 import { lampList, lampStill, LAMPS_MOST } from '../core/lamps';
 import { perfClock } from '../core/perfClock';
 import type { Core } from './core';
 import { TUNE } from './globals';
 import { shelterBox } from './lights';
-import { shownPointLights } from '../core/webgpu';
+import { shownPlace, shownPointLights } from '../core/webgpu';
 
 /** What a game says of a point light that never moves, for its light to be baked (`light.userData.still`): the
  *  side whose lamps it's read with ('inside': the shelter's, steady with them) or 'apart' (by its own strength,
@@ -28,7 +34,7 @@ import { shownPointLights } from '../core/webgpu';
 export interface StillLight { side: 'inside' | 'apart'; full: number }
 
 /** `light`'s word that it's still, if the game gave one. */
-const stillOf = (light: THREE.PointLight): StillLight | undefined => light.userData.still as StillLight | undefined;
+const stillOf = (light: PointLight): StillLight | undefined => light.userData.still as StillLight | undefined;
 
 /** a baked light's decay as the bake reads it: a lamp of the shelter's side falling as a light that's no lamp
  *  (the engine's bake.wgsl: a code of 4 or more), or its own decay, what's no lamp's */
@@ -48,17 +54,21 @@ const BELOW = 8, ABOVE = 6;
  *  (a phone's frame drew black the day the cache was wired in) */
 const OFF = new URLSearchParams(location.search).get('lightCache') === '0';
 
-const at = new THREE.Vector3();
+const at = new Vec3();
 
 export class LightCache {
-  /** what casts into the lamps' shadows (the game's own choice, as the lamps' maps have) */
-  private casters: THREE.Mesh[] = [];
+  /** what casts into the lamps' shadows (the game's own choice, as the lamps' maps have), and the place they light */
+  private casters: Mesh[] = [];
+  private lampsPlace: Node | undefined;
   /** what the volume was baked of: the lamps' places, reaches and fullest lights */
   private key = '';
   /** the lamps in the volume */
   private baked = new Set<number>();
   /** the scene's own lights in it */
-  private own = new Set<THREE.PointLight>();
+  private own = new Set<PointLight>();
+  /** what a bake under way will hold once it's done (Bulwark's `bake_step`, a step a frame): till then the
+   *  volume is the one before, and its lamps stay the frame's own */
+  private next: { baked: Set<number>; own: Set<PointLight> } | null = null;
   /** the last bake: its cells, a cell's side (m), and what it took on the page (ms) */
   private last = { cells: 0, cell: 0, ms: 0, bakes: 0 };
   /** how bright the volume was last told to be read: out in the open, and under the shelter */
@@ -66,9 +76,10 @@ export class LightCache {
 
   constructor(private core: Core) {}
 
-  /** The lamps' light asked for, hidden by `casters` as they stand. */
-  ask(casters: THREE.Mesh[]): void {
+  /** The lamps' light asked for, hidden by `casters` as they stand, lighting `place`. */
+  ask(casters: Mesh[], place: Node): void {
     this.casters = casters;
+    this.lampsPlace = place;
     this.key = '';
   }
 
@@ -78,12 +89,12 @@ export class LightCache {
   }
 
   /** where each of the scene's own still lights was first met */
-  private places = new WeakMap<THREE.PointLight, THREE.Vector3>();
+  private places = new WeakMap<PointLight, Vec3>();
 
   /** Where a still light of the scene's own is baked: where it was first met, while it stays within `SWAY` of
    *  there. A fire's light sways with its flame, a third of a millimetre a frame, and baked where it is now the
    *  volume was made again every frame (367 bakes over one stand in the hall). */
-  private placeOf(light: THREE.PointLight): THREE.Vector3 {
+  private placeOf(light: PointLight): Vec3 {
     light.getWorldPosition(at);
     const met = this.places.get(light);
     if (met && met.distanceTo(at) < SWAY) return met;
@@ -94,7 +105,7 @@ export class LightCache {
 
   /** How far a light of the scene's own reaches in the frame's loop: its own reach, or `NEAR` once it's in the
    *  volume. */
-  ownReach(light: THREE.PointLight): number {
+  ownReach(light: PointLight): number {
     return this.own.has(light) ? Math.min(light.distance || NEAR, NEAR) : light.distance;
   }
 
@@ -111,10 +122,22 @@ export class LightCache {
    * frame's walk would (the frame's own are written after, over these). Whether the lamps in it changed: their
    * shadows' maps in the frame's loop are to be drawn again, as far as each reaches there now.
    */
-  step(record: (mesh: THREE.Mesh) => void): boolean {
+  step(record: (mesh: Mesh) => void): boolean {
     const core = this.core;
+    // (a bake under way: its next step, and none begun over it. In one submit a return's village kept the GPU
+    // busy 300 to 500 ms, and the loading screen, composited over the frame behind it, stood still as long)
+    if (this.next) {
+      if (core.engine.bake_step()) return false;
+      ({ baked: this.baked, own: this.own } = this.next);
+      this.next = null;
+      return true;
+    }
     const lights: number[] = [], lamps: number[] = [];
-    if (!OFF && TUNE.lightCache > 0 && this.casters.length) {
+    // (the lamps where their place is shown alone: baked in a battleground, with the village's casters, they and its
+    // own lights filled a volume round both, read dark)
+    const place = shownPlace();
+    const lampsHere = place === this.lampsPlace;
+    if (!OFF && TUNE.lightCache > 0 && this.casters.length && lampsHere) {
       for (let lamp = 0; lamp < LAMPS_MOST; lamp++) {
         const still = lampStill(lamp), place = (1 + lamp * 2) * 4;
         if (!still || !(lampList[place + 3] > NEAR)) continue;
@@ -125,7 +148,7 @@ export class LightCache {
       }
     }
     // (the scene's own, with the lamps alone: a place with none has none of this volume's casters either)
-    const own: THREE.PointLight[] = [];
+    const own: PointLight[] = [];
     for (const light of lamps.length && TUNE.cacheOwn > 0 ? shownPointLights() : []) {
       const still = stillOf(light);
       if (!still || !(light.distance > NEAR)) continue;
@@ -135,14 +158,16 @@ export class LightCache {
         still.side === 'inside' ? INSIDE_PLAIN : light.decay);
       own.push(light);
     }
+    // (another place than the lamps' (a battleground, a house's room): the volume kept as it is, read dark)
+    if (!lampsHere && this.lampsPlace) return false;
     const shadowed = TUNE.cacheShadows > 0;
     const key = `${shadowed}:${lights.join(',')}`;
     if (key === this.key) return false;
     this.key = key;
     const before = this.baked.size;
-    this.baked = new Set(lamps);
-    this.own = new Set(own);
     if (!lamps.length) {
+      this.baked = new Set();
+      this.own = new Set();
       core.engine.drop_lights();
       return before > 0;
     }
@@ -171,9 +196,13 @@ export class LightCache {
       NEAR, new Float32Array(shelterBox()));
     core.freshViews();
     core.count = core.boneFloats = 0;
+    this.next = { baked: new Set(lamps), own: new Set(own) };
     this.last = { cells, cell, ms: perfClock.now() - began, bakes: this.last.bakes + 1 };
-    return true;
+    return false;
   }
+
+  /** Whether a bake is under way: its lamps move into the volume as its last step is taken. */
+  baking(): boolean { return this.next !== null; }
 
   /** How bright the volume is read this frame, told to the engine: the street lamps' share of their fullest, and
    *  the hall's torches' (none while a lamp of its kind is out: the village not shown, the day). */
@@ -197,9 +226,9 @@ export class LightCache {
     // flames and dims by the hour, a portal's pulses, and read as one each took on the other's)
     let apart = 0, apartOf = 0;
     const shown = this.own.size ? new Set(shownPointLights()) : null;
-    const now = (light: THREE.PointLight): number => (shown?.has(light) ? light.intensity / stillOf(light)!.full : 0);
+    const now = (light: PointLight): number => (shown?.has(light) ? light.intensity / stillOf(light)!.full : 0);
     const apartLights = [...this.own].filter((light) => stillOf(light)?.side === 'apart');
-    const furthest = apartLights.reduce<THREE.PointLight | null>(
+    const furthest = apartLights.reduce<PointLight | null>(
       (best, light) => (!best || light.distance > best.distance ? light : best), null);
     for (const light of apartLights) {
       if (light === furthest) continue;

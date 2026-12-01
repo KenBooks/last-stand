@@ -66,6 +66,31 @@ export async function startFilm(page, { full = false } = {}) {
   };
 }
 
+/** a frame at 144 a second (ms): a gap between the screen's frames longer is a frame missed */
+const SCREEN_FRAME_MS = 1000 / 144;
+/** a gap between the screen's frames this long or more is listed (ms) */
+const SCREEN_HELD_MS = 50;
+
+/**
+ * The screen's frames over the loading screen, from `from` to `to` on the page's clock (`filmFrames`' frames with
+ * `whole`): how many the compositor drew, the gaps between them over a frame at 144 a second, the longest, and those
+ * of `SCREEN_HELD_MS` or more, each its end and length. The loading bar creeps on the compositor, so it draws a frame
+ * whenever it can: a gap is the screen still as the player sees it, where the main thread's frames (`loadingFramesOf`
+ * in `analyze.mjs`) count a held task even while the bar moved on. Null with under two frames.
+ * @param {{ at: number }[]} frames @param {number} from @param {number} to
+ */
+export function screenGapsOf(frames, from, to) {
+  const times = frames.map((frame) => frame.at).filter((at) => at >= from && at <= to);
+  if (times.length < 2) return null;
+  const gaps = times.slice(1).map((at, index) => ({ at, ms: at - times[index] }));
+  const over = gaps.filter((gap) => gap.ms > SCREEN_FRAME_MS * 1.5);
+  const longest = gaps.reduce((most, gap) => Math.max(most, gap.ms), 0);
+  const held = gaps.filter((gap) => gap.ms >= SCREEN_HELD_MS).map((gap) => ({ at: gap.at - from, ms: gap.ms }));
+  // (each still frame on the page's clock too, for what ran through it: `analyzeBoot`'s `held`)
+  held.forEach((gap) => { gap.window = { from: gap.at + from - gap.ms, to: gap.at + from }; });
+  return { count: times.length, over: over.length, longest, held, heldMs: SCREEN_HELD_MS };
+}
+
 /** The frames of the loading screen's exit among `shots` (`startFilm`'s), on the page's clock (the boot's `record`'s
  *  `origin` on the wall's), in order: each its time (`at`, ms) and its picture (`jpeg`); none where the loading screen
  *  never left. With `whole`, the loading screen's from the page's first frame on (`--film-boot`). And how many were

@@ -9,7 +9,7 @@
 // drawn at 0.52 Mpx.) With `--village`, the lobby's village instead, at an hour (`--hour`): the hero standing on its
 // square, then walking, no skill cast (the owner's report, 2026-10-30: 10 to 13 ms of GPU a frame on an RTX 4070 Ti,
 // the shadows half of it, where the goal is a steady 144 frames a second).
-import * as THREE from 'three';
+import { Camera, Geometry, Maths, Mesh, Node, type Uniform, Vec2, Vec3 } from './sceneApi.ts';
 import type { Frame, Lab, Report } from './lab';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { QualityLevel } from '../../../src/data/quality';
@@ -22,7 +22,7 @@ import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
 import { Player } from '../../../src/entities/player';
 import { heroDetail } from '../../../src/entities/models/armor';
-import { particles } from '../../../src/fx/particles';
+import { particles, type ParticleSpawn } from '../../../src/fx/particles';
 import { lateCompiles, programsCompiledInGame } from '../../../src/core/shaders';
 import { bindKnown, foesAhead, holdFor, pressing, skillNamed } from './cast';
 import { standIn } from './light';
@@ -43,8 +43,15 @@ import { groundHeight } from '../../../src/world/ground';
 import { viewBy } from './villageHallCull';
 import { endFlight, flewFrom, flightLegs, flyTo, takeFlight, whereFlown, type Flown, type Leg } from './perfFly';
 import { PLANTED, plantOverVillage } from './perfFly';
+import { waveCome, waveLine, type WaveCome } from './perfWave';
+import { bodyCensus, censusLines } from './bodyRecords';
+
+/** three's renderer as a tree before #973 has it (an A/B's other commit): its render, which this tree hasn't got */
+type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
 
 export interface PerfOptions {
+  /** partners walking round the hero (`perfPartners.ts`), a party's others: 0 to 3 */
+  partners?: number;
   biome: BiomeId;
   view: renderer.ViewMode;
   /** the way the hero faces and casts, degrees (0 is +z) */
@@ -53,6 +60,8 @@ export interface PerfOptions {
   at?: [number, number];
   /** the way the hero holds his weapons (as rolled when not given) */
   gear?: WeaponStyle;
+  /** `--tune`'s values, set before the set-up (`bodyAsOne.on=0`: each foe drawn piece by piece) */
+  tune?: Record<string, number[]>;
   /** the casts made in the lobby, the run abandoned for it: its camera is lower and nearer than a run's */
   lobby?: boolean;
   /** after the phases, the biggest draws timed on the GPU, drawn and hidden in turns (`perfParts.ts`) */
@@ -64,10 +73,18 @@ export interface PerfOptions {
   after: number;
   /** how many of the biome's commonest foes come at the hero */
   foes: number;
+  /** a wave set off and let fill the arena instead, as the run sends it (`perfWave.ts`) */
+  wave?: number;
   /** the quality level, and the most pixels the scene renders (none: no budget; no quality: as the page has it) */
   quality?: { level: QualityLevel; pixels?: number };
   /** how many times slower the CPU runs (1: as it is) */
   throttle: number;
+  /** each particle spawned this many times (1: as the game spawns them; `particlesTimes.ts`) */
+  particles?: number;
+  /** the engine's fill budget, times the scene's pixels (none: the game's own) */
+  budget?: number;
+  /** with `wave`, each of its foes this many times, as many more let stand (`crowdTimes.ts`) */
+  crowd?: number;
   /** list every frame */
   frames: boolean;
   /** plant a cost the measure must see */
@@ -110,6 +127,9 @@ const CANARY_GPU = 1.3;
  *  held at the GPU's largest and those come or gone between the rounds) */
 const CANARY_WIDER = 2;
 const CANARY_FILL = 2.5;
+/** the frames each canary round lets its pools fill again for, from none: a particle is as wide as when it was born,
+ *  so the planted round began with a second's smoke spawned unwidened, and its fill read 1.27 times */
+const CANARY_REFILL = 60;
 /** the update's stages listed for a phase, the slowest first */
 const STAGES_LISTED = 5;
 /** the village's frames timed standing, and walking (half of them ahead, half to the side) */
@@ -152,10 +172,17 @@ interface Timed {
   changed: { name: string; bytes: number }[];
   triangles: number;
   particles: number;
+  /** the slots the engine's rings moved and drew for them, the dead among them (Bulwark's bands of life) */
+  moved: number;
   /** the pixels the particles cover, every layer, and the scene's pixels (`particleFill.ts`) */
   fill: number;
+  /** the fill had every particle been drawn, and the share drawn to fit the engine's budget */
+  whole: number;
+  kept: number;
   pixels: number;
   foes: number;
+  /** the render's parts by the bridge's clock (ms): the scene placed, the records written, the engine's own */
+  renderParts: { place: number; walk: number; engine: number };
 }
 
 /** A phase's frames, and the GPU's frames that came back over it. */
@@ -163,7 +190,12 @@ interface Phase {
   name: string;
   frames: Timed[];
   gpu: GpuFrame[];
+  /** with `--partners`: their copies' update, a frame's mean (ms), each copy's and all of theirs */
+  partners?: { each: number; all: number; own: number };
 }
+
+/** the partners walking round the hero while a phase is timed (`--partners`), none solo */
+let party: import('./perfPartners').Partners | null = null;
 
 /** A value's median, 90th percentile and most over frames. */
 interface Spread {
@@ -179,7 +211,7 @@ function spreadOf(values: number[]): Spread {
 
 const ms = (value: number) => value.toFixed(1);
 const spreadWords = (spread: Spread) => `${ms(spread.median)} (90th ${ms(spread.p90)}, most ${ms(spread.most)})`;
-const megapixels = (size: THREE.Vector2) => ((size.x * size.y) / 1e6).toFixed(2);
+const megapixels = (size: Vec2) => ((size.x * size.y) / 1e6).toFixed(2);
 const millions = (count: number) => (count >= 1e6 ? `${(count / 1e6).toFixed(2)}M` : `${Math.round(count / 1e3)}k`);
 
 /** Whether this game's perf overlay can be timed by another clock and read frame by frame (a game older than it
@@ -207,27 +239,37 @@ function engineDrawn(): { draws: number; triangles: number } {
   return { draws: stats.draws + stats.shadowDraws, triangles: stats.triangles + stats.shadowTriangles };
 }
 
+/** The last render's parts by the bridge's clock (`Bridge.stats`: placed, walked, the engine's), none without it. */
+function renderPartsNow(): { place: number; walk: number; engine: number } {
+  const stats = RUST.bridge?.stats as { placeMs?: number; walkMs?: number; engineMs?: number } | undefined;
+  return { place: stats?.placeMs ?? 0, walk: stats?.walkMs ?? 0, engine: stats?.engineMs ?? 0 };
+}
+
 /** One frame run and timed by the browser's clock, waited out on the GPU, and what the perf overlay timed of it. */
 async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
   const now = window.__labClock.realNow;
+  // (the scene's buffers read before the frame's clock starts, and the read after it taken off the frame: each walks
+  // the whole scene, and timed with the frame they were a third of it with the CPU slowed 4 times)
+  buffersChanged();
   const start = now();
   const switchesBefore = programSwitches();
   const materialsBefore = materialSwitches();
   const walksBefore = matrixWalks();
   const uploadsBefore = uploadsSoFar();
-  buffersChanged();
   await lab.step(1, input);
+  const readFrom = now();
   const changed = buffersChanged();
+  const readFor = now() - readFrom;
   const uploads = uploadsBetween(uploadsBefore, uploadsSoFar());
   const switches = programSwitches() - switchesBefore;
   const materials = materialSwitches() - materialsBefore;
   const walked = matrixWalks() - walksBefore;
   await waitForGpu();
-  const frame = now() - start;
+  const frame = now() - start - readFor;
   await nextTask();
   const timed = perfHud.lastPerfFrame();
   const drawn = engineDrawn();
-  const { fill, pixels } = particleFill();
+  const { fill, whole, kept, pixels } = particleFill();
   return {
     frame,
     cpu: timed?.cpu ?? 0,
@@ -242,19 +284,25 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
     changed,
     triangles: drawn.triangles,
     particles: particles.glow.count + particles.smoke.count,
+    moved: slotsMoved(),
     fill,
+    whole,
+    kept,
     pixels,
     foes: G.enemies.filter((foe) => foe.alive).length,
+    renderParts: renderPartsNow(),
   };
 }
 
 /** `count` frames timed as a phase, each frame's input from `input`. */
 async function timePhase(lab: Lab, name: string, count: number, input: (f: number) => Frame): Promise<Phase> {
   const phase: Phase = { name, frames: [], gpu: [] };
+  party?.reset();
   for (let f = 0; f < count; f++) {
     phase.frames.push(await timedFrame(lab, () => input(f)));
     phase.gpu.push(...perfHud.takeGpuFrames());
   }
+  if (party) phase.partners = party.spent();
   return phase;
 }
 
@@ -285,8 +333,28 @@ function stagesOf(phase: Phase): [string, Spread][] {
   return stages.sort((a, b) => b[1].median - a[1].median || b[1].most - a[1].most);
 }
 
+/**
+ * What the frame takes beyond the page's work and the GPU's passes, by their medians: the browser's own, as it takes
+ * the page's commands to the GPU (each draw and each buffer written checked and passed on by its GPU process). On
+ * the 4070 Ti at 10 times wave 36 main's was 8 to 17 ms with 2,366 to 3,887 draws and 585 to 665 buffers written,
+ * none with this tree's 929 to 1,032 and 169 to 186: a laptop's 12 fps report left 30 ms of its 83 unaccounted.
+ */
+function browserLine(phase: Phase, gpuWhole: number[]): string {
+  const frame = spreadOf(phase.frames.map((timed) => timed.frame)).median;
+  const page = spreadOf(phase.frames.map((timed) => timed.cpu)).median;
+  const gpu = spreadOf(gpuWhole).median;
+  const rest = frame - page - gpu;
+  const words = rest > 0 ? `${ms(rest)} ms` : 'none (the two overlapped)';
+  return `  the browser's own, the frame less the page's work and the GPU (medians): ${words}`;
+}
+
 /** A phase as lines: its frame, the page's work and the GPU's, what it drew, the GPU by pass and the update by
  *  stage. */
+/** What the partners' copies took of the update, a frame's mean. */
+function partnersLine(spent: { each: number; all: number; own: number }): string {
+  return `  the partners' copies' update: ${ms(spent.all)} a frame, ${ms(spent.each)} each; the hero's own ${ms(spent.own)}`;
+}
+
 function phaseLines(phase: Phase, device?: Device): string[] {
   const of = (pick: (frame: Timed) => number) => spreadOf(phase.frames.map(pick));
   const most = (pick: (frame: Timed) => number) => Math.max(...phase.frames.map(pick));
@@ -294,11 +362,16 @@ function phaseLines(phase: Phase, device?: Device): string[] {
   const gpuWords = gpu.whole.length ? `the GPU ${spreadWords(spreadOf(gpu.whole))}` : 'the GPU untimed';
   const lines = [
     `${phase.name}: ${phase.frames.length} frames, up to ${most((frame) => frame.foes)} foes and `
-      + `${most((frame) => frame.particles)} particles`,
+      + `${most((frame) => frame.particles)} particles (most ${most((frame) => frame.moved)} slots moved)`,
     `  the frame ${spreadWords(of((frame) => frame.frame))} ms, the page's work and the GPU's in turn`,
     `  the page's work ${spreadWords(of((frame) => frame.cpu))}: the update ${ms(of((frame) => frame.update).median)},`
       + ` the render ${ms(of((frame) => frame.render).median)}; ${gpuWords}`,
+    ...(gpu.whole.length ? [browserLine(phase, gpu.whole)] : []),
+    `  the render's parts (medians): the scene placed ${ms(of((frame) => frame.renderParts.place).median)}, `
+      + `its records written ${ms(of((frame) => frame.renderParts.walk).median)}, `
+      + `the engine's own ${ms(of((frame) => frame.renderParts.engine).median)}`,
     ...(device ? [deviceLine(device, gpu.whole)] : []),
+    ...(phase.partners ? [partnersLine(phase.partners)] : []),
     `  draws ${Math.round(of((frame) => frame.draws).median)} (most ${most((frame) => frame.draws)}), programs `
       + `switched ${Math.round(of((frame) => frame.switches).median)} (most ${most((frame) => frame.switches)}), `
       + `materials switched ${Math.round(of((frame) => frame.materials).median)}, `
@@ -312,6 +385,13 @@ function phaseLines(phase: Phase, device?: Device): string[] {
   const times = (value: number) => (value / pixels).toFixed(1);
   lines.push(`  the particles' fill ${millions(fill.median)} pixels a frame (90th ${millions(fill.p90)}, most `
     + `${millions(fill.most)}): ${times(fill.median)} times the scene's (most ${times(fill.most)})`);
+  const kept = of((frame) => frame.kept);
+  if (kept.median < 1 || phase.frames.some((frame) => frame.kept < 1)) {
+    const whole = of((frame) => frame.whole);
+    lines.push(`  past the fill's budget: ${Math.round(kept.median * 100)}% of them drawn (least `
+      + `${Math.round(Math.min(...phase.frames.map((frame) => frame.kept)) * 100)}%), every one drawn would fill `
+      + `${times(whole.median)} times the scene's (most ${times(whole.most)})`);
+  }
   if (gpu.parts.length) {
     const parts = gpu.parts.map(([part, took]) => `${part} ${took.toFixed(2)}`);
     lines.push(`  the GPU by part (median ms): ${parts.join(', ')}`);
@@ -412,9 +492,9 @@ function frameLines(phase: Phase): string[] {
 /** What the screen and the quality draw: the canvas's pixels, the scene's, the level, its budget and the hero's
  *  detail. */
 function screenLine(): string {
-  const canvas = G.renderer.getDrawingBufferSize(new THREE.Vector2());
-  const scene = renderer.sceneSize(new THREE.Vector2());
-  const budget = Number.isFinite(quality.qualityBudget()) ? ` at most ${megapixels(new THREE.Vector2(
+  const canvas = G.renderer.getDrawingBufferSize(new Vec2());
+  const scene = renderer.sceneSize(new Vec2());
+  const budget = Number.isFinite(quality.qualityBudget()) ? ` at most ${megapixels(new Vec2(
     quality.qualityBudget(), 1))} Mpx` : '';
   return `the canvas ${canvas.x}x${canvas.y} (${megapixels(canvas)} Mpx) at ${G.renderer.getPixelRatio()}, the scene `
     + `${scene.x}x${scene.y} (${megapixels(scene)} Mpx) at ${renderer.sceneRatio().toFixed(2)}; quality `
@@ -433,36 +513,55 @@ function plantCost(): () => void {
     }
     update.call(this, dt);
   };
-  const gl = G.renderer;
+  // (three's render drawn twice, where the tree has a renderer of three's: an A/B's older commit)
+  const gl = G.renderer as unknown as ThreesRender;
   const render = gl.render;
-  gl.render = (scene, camera) => {
-    if (scene === G.scene) render.call(gl, scene, camera);
-    render.call(gl, scene, camera);
-  };
+  if (render) {
+    gl.render = (scene, camera) => {
+      if (scene === G.scene) render.call(gl, scene, camera);
+      render.call(gl, scene, camera);
+    };
+  }
+  // (each particle spawned `CANARY_WIDER` times as wide: the engine moves and sizes them on the GPU)
   const pools = [particles.glow, particles.smoke];
-  const updates = pools.map((pool) => pool.update);
+  const spawns = pools.map((pool) => pool.spawn);
   for (const pool of pools) {
-    const own = pool.update.bind(pool);
-    pool.update = (dt: number) => {
-      own(dt);
-      pool.mat.uniforms.uScale.value *= CANARY_WIDER;
+    const own = pool.spawn.bind(pool);
+    pool.spawn = (spawn: ParticleSpawn) => {
+      const size = (spawn.size ?? 0.3) * CANARY_WIDER;
+      own({ ...spawn, size, sizeEnd: (spawn.sizeEnd ?? spawn.size ?? 0.3) * CANARY_WIDER });
     };
   }
   return () => {
     Player.prototype.update = update;
-    gl.render = render;
+    if (render) gl.render = render;
     pools.forEach((pool, i) => {
-      pool.update = updates[i];
+      pool.spawn = spawns[i];
     });
   };
 }
 
+/** The slots the engine's rings moved for both pools (none on an A/B's older side, its pools moved on the page). */
+function slotsMoved(): number {
+  return [particles.glow, particles.smoke].reduce((sum, pool) => sum + (pool.moved ?? 0), 0);
+}
+
+/** The particle pools let go and `CANARY_REFILL` frames stepped, aimed at `aim`: each canary round's particles all
+ *  born in it, alike. */
+async function refilled(lab: Lab, aim: Vec3): Promise<void> {
+  particles.glow.clear();
+  particles.smoke.clear();
+  await lab.step(CANARY_REFILL, () => ({ aim }));
+}
+
 /** The canary: frames as they are, then with the costs planted; its lines, and a problem for a cost unseen. */
-async function canaryRound(lab: Lab, aim: THREE.Vector3): Promise<{ lines: string[]; problems: string[] }> {
+async function canaryRound(lab: Lab, aim: Vec3): Promise<{ lines: string[]; problems: string[] }> {
+  await refilled(lab, aim);
   const plain = await timePhase(lab, 'the canary, as it is', CANARY_FRAMES, () => ({ aim }));
   const unplant = plantCost();
   let planted: Phase;
   try {
+    await refilled(lab, aim);
     planted = await timePhase(lab, 'the canary, planted', CANARY_FRAMES, () => ({ aim }));
   } finally {
     unplant();
@@ -479,7 +578,12 @@ async function canaryRound(lab: Lab, aim: THREE.Vector3): Promise<{ lines: strin
   }
   const fillOf = (phase: Phase) => spreadOf(phase.frames.map((frame) => frame.fill)).median;
   const wider = fillOf(plain) > 0 ? fillOf(planted) / fillOf(plain) : 0;
-  lines.push(`the canary: the particles ${CANARY_WIDER} times as wide, their fill ${wider.toFixed(2)} times its own`);
+  const aliveOf = (phase: Phase) => spreadOf(phase.frames.map((frame) => frame.particles)).median;
+  lines.push(
+    `the canary: the particles ${CANARY_WIDER} times as wide, their fill ${wider.toFixed(2)} times its own`
+      + ` (${millions(fillOf(plain))} of ${aliveOf(plain)} particles, then ${millions(fillOf(planted))}`
+      + ` of ${aliveOf(planted)})`,
+  );
   if (wider < CANARY_FILL) {
     problems.push(`the canary's particles ${CANARY_WIDER} times as wide filled ${wider.toFixed(2)} times as much`);
   }
@@ -492,7 +596,7 @@ async function canaryRound(lab: Lab, aim: THREE.Vector3): Promise<{ lines: strin
 }
 
 /** The casts in turn, each a phase from its press, after a phase standing; with whether each cast. */
-async function castPhases(lab: Lab, options: PerfOptions, aim: THREE.Vector3): Promise<{ phases: Phase[];
+async function castPhases(lab: Lab, options: PerfOptions, aim: Vec3): Promise<{ phases: Phase[];
   uncast: string[]; }> {
   const hero = G.player;
   const frameTime = window.__labClock.frame / 1000;
@@ -533,22 +637,22 @@ async function villagePhases(lab: Lab): Promise<Phase[]> {
 
 /** Whether three has made a geometry's buffers: it listens for its disposal from then on (its `_listeners` are private,
  *  so this is checked to read something: a frame's drawn meshes must have them). */
-function onTheGpu(geometry: THREE.BufferGeometry): boolean {
+function onTheGpu(geometry: Geometry): boolean {
   return Boolean(listenersOf(geometry)?.dispose?.length);
 }
 
 /** Three's listeners on a geometry, as `EventDispatcher` keeps them. */
-function listenersOf(geometry: THREE.BufferGeometry): Record<string, unknown[]> | undefined {
+function listenersOf(geometry: Geometry): Record<string, unknown[]> | undefined {
   return (geometry as unknown as { _listeners?: Record<string, unknown[]> })._listeners;
 }
 
 /** Each geometry in the scene three hasn't made buffers for, by the name of the nearest named thing over it. */
-function notYetOnTheGpu(): Map<THREE.BufferGeometry, string> {
-  const waiting = new Map<THREE.BufferGeometry, string>();
+function notYetOnTheGpu(): Map<Geometry, string> {
+  const waiting = new Map<Geometry, string>();
   G.scene.traverse((object) => {
-    const mesh = object as THREE.Mesh;
+    const mesh = object as Mesh;
     if (!mesh.isMesh || onTheGpu(mesh.geometry)) return;
-    let named: THREE.Object3D | null = mesh;
+    let named: Node | null = mesh;
     while (named && !named.name) named = named.parent;
     waiting.set(mesh.geometry, named?.name ?? mesh.type);
   });
@@ -556,7 +660,7 @@ function notYetOnTheGpu(): Map<THREE.BufferGeometry, string> {
 }
 
 /** What of `waiting` a turn put on the GPU: how many, their vertices, and the names they came under. */
-function cameOnTheGpu(waiting: Map<THREE.BufferGeometry, string>): string {
+function cameOnTheGpu(waiting: Map<Geometry, string>): string {
   const byName = new Map<string, number>();
   let vertices = 0;
   let count = 0;
@@ -729,7 +833,7 @@ async function flyPhases(lab: Lab, canary: boolean): Promise<Flight> {
 /** The hero stood in the hall of heroes turned to its door, the square beyond it in view over his shoulder (from
  *  above its roof is cut away, and all of the village shows). */
 async function lookingOut(lab: Lab): Promise<Phase> {
-  const at = new THREE.Vector3(TERRACE.x, 0, HALL.door - OUT_FROM);
+  const at = new Vec3(TERRACE.x, 0, HALL.door - OUT_FROM);
   at.y = groundHeight(at.x, at.z);
   G.player.walkTo = null;
   // (facing 0 is along +z, out of the door)
@@ -745,7 +849,7 @@ async function lookingOut(lab: Lab): Promise<Phase> {
 async function intoTheHall(lab: Lab): Promise<Phase> {
   const hall = villageObject('hall');
   if (!hall) throw new Error('lab: perf: the village has no hall of heroes');
-  const square = new THREE.Vector3(VILLAGE_SPOT[0], 0, VILLAGE_SPOT[1]);
+  const square = new Vec3(VILLAGE_SPOT[0], 0, VILLAGE_SPOT[1]);
   G.player.place(square, G.player.facing);
   await lab.step(15);
   goTo(hall.stand[0], hall.stand[1]);
@@ -780,19 +884,43 @@ function atQuality(options: PerfOptions): (lab: Lab) => Promise<void> {
   };
 }
 
+/**
+ * The performance report read with the overlay shown, as a player copies it: the overlay keeps the browser's long
+ * frames only while shown, and shown afresh its window starts empty, so the planted task isn't crowded out of the
+ * six longest it lists by the measured frames (with the CPU slowed 4 times, every one of them 120 ms or more).
+ */
+async function reportWithOverlay(canary: boolean): Promise<{ lines: string[]; problems: string[] }> {
+  if (!('observePerfHud' in perfHud)) return reportRead(canary);
+  const wasOn = perfHud.perfHudEnabled();
+  perfHud.observePerfHud(false);
+  perfHud.setPerfHud(false, false);
+  perfHud.setPerfHud(true, false);
+  try {
+    return await reportRead(canary);
+  } finally {
+    perfHud.setPerfHud(wasOn, false);
+    perfHud.observePerfHud(true);
+  }
+}
+
 /** Sets the page up as `options` asks for the measure; returns what puts it back. */
 async function measuring(lab: Lab, options: PerfOptions): Promise<() => Promise<void>> {
   const clock = perfHud.perfClock.now;
   const wasOn = perfHud.perfHudEnabled();
   const drawing = lab.drawing;
   perfHud.perfClock.now = window.__labClock.realNow;
-  perfHud.setPerfHud(true, false);
+  // (its timings taken with the overlay hidden, as a player plays: shown, the kit's drawing of it each frame was a
+  // third of the panels' time a frame, which a commit with the overlay on the page paid otherwise)
+  const observes = 'observePerfHud' in perfHud;
+  if (observes) perfHud.observePerfHud(true);
+  else perfHud.setPerfHud(true, false);
   lab.drawing = true;
   if (options.throttle !== 1) await lab.throttle(options.throttle);
   return async () => {
     if (options.throttle !== 1) await lab.throttle(1);
     lab.drawing = drawing;
-    perfHud.setPerfHud(wasOn, false);
+    if (observes) perfHud.observePerfHud(false);
+    else perfHud.setPerfHud(wasOn, false);
     perfHud.perfClock.now = clock;
   };
 }
@@ -820,15 +948,24 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   G.arena.restoreProps();
   const scenario = { biome: options.biome, view: options.view, facing: options.facing, gear: options.gear };
   if (options.village) await setUpVillage(lab, options);
-  else await standIn(lab, { ...scenario, at: options.at, fresh: Boolean(options.quality) });
+  else await standIn(lab, { ...scenario, at: options.at, fresh: Boolean(options.quality), tune: options.tune });
   const hero = G.player;
   for (const wanted of options.casts) bindKnown(wanted);
   hero.cooldowns.clear();
   if (options.lobby) await toLobby(lab);
   // (from where he stands once there: the lobby puts him on its own spot)
-  const way = THREE.MathUtils.degToRad(options.facing);
-  const aim = hero.pos.clone().add(new THREE.Vector3(Math.sin(way), 0, Math.cos(way)).multiplyScalar(AIM_AHEAD));
-  if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
+  const way = Maths.degToRad(options.facing);
+  const aim = hero.pos.clone().add(new Vec3(Math.sin(way), 0, Math.cos(way)).multiplyScalar(AIM_AHEAD));
+  let come: WaveCome | null = null;
+  const crowd = options.crowd ?? 1;
+  const crowdBack = crowd > 1 ? (await import('./crowdTimes')).moreMayStand(crowd) : () => {};
+  if (!options.lobby && !options.village && options.wave) come = await waveCome(lab, options.wave, crowd);
+  else if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
+  party = options.partners ? (await import('./perfPartners')).addPartners(options.partners) : null;
+  const times = options.particles ?? 1;
+  const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
+  const budget = options.budget;
+  const unbudgeted = budget === undefined ? () => {} : (await import('./particleBudget')).budgeted(budget);
   const restore = await measuring(lab, options);
   const compiled = programsCompiledInGame();
   const lateBefore = lateCompiles.length;
@@ -843,6 +980,11 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     const hour = options.hour === undefined ? '' : ` at ${options.hour}:00`;
     const where = options.village ? `the village${hour}` : options.biome;
     lines.push(`${where}, ${options.lobby ? 'the lobby' : `the ${options.view} view`}, ${cpu}`);
+    if (times > 1) lines.push(`every particle spawned ${times} times (perf --particles)`);
+    if (crowd > 1) lines.push(`the wave's foes ${crowd} times as many, as many more let stand (perf --crowd)`);
+    if (party) lines.push(`${options.partners} partners walking round the hero (perf --partners)`);
+    if (budget !== undefined) lines.push(`the particles' fill held to ${budget} times the scene's (perf --budget)`);
+    if (come) lines.push(waveLine(come), ...censusLines(await bodyCensus(lab)));
     const spun: { phases: Phase[]; lines: string[]; problems?: string[] } | null = options.village && options.spin
       ? await spinPhases(lab, options.facing * Math.PI / 180)
       : options.village && options.fly ? await flyPhases(lab, options.canary)
@@ -862,7 +1004,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     }
     // (read before the parts: their renders back to back filled its window with long frames, and the task it plants
     // to find among them wasn't listed)
-    const read = await reportRead(options.canary);
+    const read = await reportWithOverlay(options.canary);
     lines.push(...read.lines);
     problems.push(...read.problems);
     if (options.parts) {
@@ -882,6 +1024,11 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     }
   } finally {
     await restore();
+    unmultiplied();
+    unbudgeted();
+    crowdBack();
+    party?.remove();
+    party = null;
   }
   const late = programsCompiledInGame() - compiled - partsAsked;
   if (late > 0) problems.push(`${late} shaders compiled as it was timed: ${lateCompiles.slice(lateBefore).join('; ')}`);

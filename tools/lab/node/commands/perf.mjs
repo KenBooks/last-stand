@@ -1,7 +1,7 @@
 // `npm run lab -- perf`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
 import { DEVICES } from '../devices.mjs';
 import { labError } from '../errors.mjs';
-import { playAsDevice, qualityOf, asText, problemsIn } from '../commandKit.mjs';
+import { fixtureFrom, playAsDevice, qualityOf, asText, problemsIn } from '../commandKit.mjs';
 import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab perf`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -56,10 +56,17 @@ export default {
     at: SETUP_OPTIONS.at,
     view: SETUP_OPTIONS.view,
     gear: SETUP_OPTIONS.gear,
+    tune: SETUP_OPTIONS.tune,
     foes: {
       kind: 'number',
       usage: 'n',
       help: 'how many of the biome\'s commonest foes come at him (10 by default; 0: none)',
+    },
+    wave: {
+      kind: 'number',
+      usage: 'n',
+      help: 'wave n set off as the run sends it and let fill the arena before the casts, in place of --foes '
+        + '(its own mix of foes, as many standing as it lets stand)',
     },
     apart: { kind: 'number', usage: 's', help: 'from one press to the next (1 s by default)' },
     after: { kind: 'number', usage: 's', help: 'from the last press to the end (4 s by default)' },
@@ -71,6 +78,30 @@ export default {
         + 'set-up, the hero built at its detail',
     },
     throttle: { kind: 'number', usage: 'n', help: 'the CPU this many times slower (1 by default; 4: a phone\'s)' },
+    particles: {
+      kind: 'number',
+      usage: 'n',
+      help: 'every particle the game spawns spawned n times, each copy a little apart in its place, speed and '
+        + 'size: the fight as dense as a game n times as rich in particles (100: the owner\'s target)',
+    },
+    partners: {
+      kind: 'number',
+      usage: 'k',
+      help: 'k partners (1 to 3, the other classes) walking round the hero, posed and drawn as a co-op game '
+        + 'holds a party\'s others: the report\'s party of four',
+    },
+    crowd: {
+      kind: 'number',
+      usage: 'k',
+      help: 'with --wave, each of the wave\'s foes k times, k times as many let stand at once: the fight as '
+        + 'crowded as a game k times as rich in foes (10, 100: the owner\'s targets)',
+    },
+    budget: {
+      kind: 'number',
+      usage: 'share',
+      help: 'the engine\'s fill budget for the particles, times the scene\'s pixels (0: none): past it a share of '
+        + 'them is drawn, each brighter by the light of those let go',
+    },
     device: {
       kind: 'choice',
       choices: Object.keys(DEVICES),
@@ -92,9 +123,18 @@ export default {
   },
   check(options) {
     if (options.foes !== undefined && !(options.foes >= 0)) throw labError('perf --foes: 0 or more');
+    if (options.wave !== undefined && !(options.wave >= 1)) throw labError('perf --wave: 1 or more');
+    if (options.wave !== undefined && (options.village || options.lobby)) throw labError('perf --wave: in a run');
     if (options.apart !== undefined && !(options.apart > 0)) throw labError('perf --apart: more than 0 s');
     if (options.after !== undefined && !(options.after > 0)) throw labError('perf --after: more than 0 s');
     if (options.throttle !== undefined && !(options.throttle >= 1)) throw labError('perf --throttle: 1 or more');
+    if (options.particles !== undefined && !(options.particles >= 1)) throw labError('perf --particles: 1 or more');
+    if (options.budget !== undefined && !(options.budget >= 0)) throw labError('perf --budget: 0 or more');
+    if (options.crowd !== undefined && !(options.crowd >= 1)) throw labError('perf --crowd: 1 or more');
+    if (options.partners !== undefined && !(options.partners >= 1 && options.partners <= 3)) {
+      throw labError('perf --partners: 1 to 3');
+    }
+    if (options.crowd !== undefined && options.wave === undefined) throw labError('perf --crowd: with --wave');
     if (options.quality !== undefined) qualityOf(options.quality);
     if (options.device) playAsDevice(options);
     if (!options.village && options._.length === 0) throw labError('perf needs its skills (or --village)');
@@ -118,11 +158,17 @@ export default {
       facing: options.facing ?? 0,
       at: options.at,
       gear: options.gear,
+      tune: fixtureFrom(options).tune,
       foes: options.foes === undefined ? 10 : Math.round(options.foes),
+      wave: options.wave === undefined ? undefined : Math.round(options.wave),
       apart: options.apart ?? 1,
       after: options.after ?? 4,
       quality: options.quality === undefined ? undefined : qualityOf(options.quality),
       throttle: options.throttle ?? 1,
+      particles: options.particles === undefined ? 1 : Math.round(options.particles),
+      budget: options.budget,
+      crowd: options.crowd === undefined ? 1 : Math.round(options.crowd),
+      partners: options.partners === undefined ? 0 : Math.round(options.partners),
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
       canary: Boolean(options.canary),

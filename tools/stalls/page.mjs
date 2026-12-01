@@ -165,8 +165,15 @@ export function bootRecording({ mark, stallBlow, stallLobby, blinkExit, blinkFra
     if (plantGpuWait && name === 'Forging the arena') waitOnGpu(plantGpuWait);
   };
   let last = record.start;
+  // (the loading bar's share as drawn, read off its fill's transform while the loading screen shows)
+  const barShare = () => {
+    const fill = document.querySelector('#loading:not(.blowing) .ld-fill');
+    if (!fill) return null;
+    const matrix = getComputedStyle(fill).transform.match(/^matrix\(([^,]+)/);
+    return matrix ? Number(matrix[1]) : null;
+  };
   const tick = (now) => {
-    record.frames.push({ at: now, ms: now - last, tip: false });
+    record.frames.push({ at: now, ms: now - last, tip: false, bar: barShare() });
     last = now;
     if (!record.stopped) requestAnimationFrame(tick);
   };

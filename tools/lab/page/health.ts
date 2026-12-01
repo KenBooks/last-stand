@@ -7,6 +7,7 @@
 // same pixel for pixel; below it the colour drains and the blood spreads further the lower the Health.
 import type { Lab, Pictured, Report } from './lab';
 import { drawFrame, scenarioName, standIn, type Canvas, type LightScenario } from './light';
+import * as renderer from '../../../src/core/renderer';
 import { setLowLife } from '../../../src/core/renderer';
 import { LOW_FROM, lowLifeShown, lowOf } from '../../../src/core/lowLife';
 
@@ -79,6 +80,14 @@ function saturation(pixels: Float32Array, at: number): number | null {
   const top = Math.max(red, green, blue);
   if (top < DARK) return null;
   return (top - Math.min(red, green, blue)) / top;
+}
+
+/** A pixel's colour: its channels' spread (encoded), which a grey pixel has none of. */
+function colourOf(pixels: Float32Array, at: number): number {
+  const red = pixels[at];
+  const green = pixels[at + 1];
+  const blue = pixels[at + 2];
+  return Math.max(red, green, blue) - Math.min(red, green, blue);
 }
 
 /** Whether the pixel at `at` is blood red. */
@@ -171,11 +180,13 @@ class Tally {
       return;
     }
     // (the colour drained judged where no blood lies: the blood is colour of its own)
-    const colour = saturation(seen.pixels, at);
-    const colourBare = saturation(bare.pixels, at);
-    if (colour === null || colourBare === null) return;
-    this.saturated += colour;
-    this.saturatedBare += colourBare;
+    // (and by the colour itself, each pixel's channels' spread, where the frame without the look has any to judge:
+    // summed as saturations, a dark pixel counted as much as a bright one, and its saturation, read from channels
+    // a few 255ths apart, is mostly their rounding. The crypt through the eyes, most of it that dark, read 57.7% of
+    // its colour drained with nothing left, where the look takes nine tenths of every pixel's)
+    if (saturation(bare.pixels, at) === null) return;
+    this.saturated += colourOf(seen.pixels, at);
+    this.saturatedBare += colourOf(bare.pixels, at);
   }
 }
 
@@ -211,13 +222,30 @@ function lookOf(share: number, low: number, moment: Moment): LowLook {
  * it, they agreed and it alone differed.
  */
 function drawMoment(lab: Lab, low: number): Moment {
-  setLowLife(0, 0);
-  const bare = drawFrame(lab);
-  const again = drawFrame(lab);
-  setLowLife(low, low);
-  const seen = drawFrame(lab);
-  setLowLife(0, 0);
-  return { seen, bare, again };
+  // (the scene alone: the UI's panels and the world's labels are drawn on the engine's canvas, over the look. With
+  // them in the frame the blood under the bottom bar and the minimap wasn't counted (11% of the screen where main's
+  // page, its HUD over the canvas, read 14%), the panels' own colours weren't drained, and the health bar's red,
+  // shorter at a lower Health, read as less blood at 10% than at 25%)
+  sceneAlone(true);
+  try {
+    setLowLife(0, 0);
+    const bare = drawFrame(lab);
+    const again = drawFrame(lab);
+    setLowLife(low, low);
+    const seen = drawFrame(lab);
+    setLowLife(0, 0);
+    return { seen, bare, again };
+  } finally {
+    sceneAlone(false);
+  }
+}
+
+/** The world drawn alone, the UI's panels and the world's labels left out of the frame, or both drawn again. Asked
+ *  for where the tree has the switches: an A/B's other commit may not (its HUD is the page's, over the canvas). */
+function sceneAlone(alone: boolean): void {
+  const switches = renderer as { showPanels?: (on: boolean) => void; showOverlays?: (on: boolean) => void };
+  switches.showPanels?.(!alone);
+  switches.showOverlays?.(!alone);
 }
 
 const percent = (share: number): string => `${(share * 100).toFixed(1)}%`;

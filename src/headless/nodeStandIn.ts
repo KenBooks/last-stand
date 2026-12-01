@@ -3,7 +3,7 @@
 // 0.7 MB of code. A builder still makes its looks as the page does: each node it makes is a stand-in that takes any
 // call, chain or field (`uniform(0).setGroup(renderGroup)`, `Fn(...)()`, `vec3(...).mul(...)`), a uniform keeps the
 // value it was made with and any it's given, and a node material is three's plain one of its kind.
-import * as THREE from 'three';
+import { LineMaterial, LitMaterial, PointsMaterial, SpriteMaterial, UnlitMaterial } from '../engine/api/index.ts';
 
 /** a stand-in's own fields, what was set on it or read of it */
 type Fields = Record<PropertyKey, unknown>;
@@ -48,12 +48,12 @@ export const nodeLanguage = new Proxy({ uniform } as Fields, {
 
 /** the node materials the builders make, each three's plain material of its kind */
 const MATERIALS: Fields = {
-  MeshBasicNodeMaterial: THREE.MeshBasicMaterial,
-  MeshStandardNodeMaterial: THREE.MeshStandardMaterial,
-  MeshPhysicalNodeMaterial: THREE.MeshPhysicalMaterial,
-  PointsNodeMaterial: THREE.PointsMaterial,
-  SpriteNodeMaterial: THREE.SpriteMaterial,
-  LineBasicNodeMaterial: THREE.LineBasicMaterial,
+  MeshBasicNodeMaterial: UnlitMaterial,
+  MeshStandardNodeMaterial: LitMaterial,
+  MeshPhysicalNodeMaterial: LitMaterial,
+  PointsNodeMaterial: PointsMaterial,
+  SpriteNodeMaterial: SpriteMaterial,
+  LineBasicNodeMaterial: LineMaterial,
 };
 
 /** three's WebGPU build as the builders read it: its node materials, and a clear error for anything else */

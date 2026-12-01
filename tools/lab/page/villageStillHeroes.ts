@@ -6,7 +6,7 @@
 // same, as the game's camera sees them and from a camera of the check's own before the dais (from the square they're
 // a few hundred pixels). `canary` lays the normals as they were made, not turned as their parts are drawn, which
 // must change the close look.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
@@ -42,7 +42,7 @@ const STANDS: Stand[] = [
 
 /** The hero stood at `stand` over the shoulder, let settle. */
 async function standAt(lab: Lab, stand: Stand): Promise<void> {
-  const at = new THREE.Vector3(stand.x, 0, stand.z);
+  const at = new Vec3(stand.x, 0, stand.z);
   at.y = groundHeight(at.x, at.z);
   G.player.walkTo = null;
   G.player.place(at, stand.facing);
@@ -82,6 +82,23 @@ function closeToDais(): () => void {
   };
 }
 
+/** the most steps the heroes' merge is given to end (`standMerged`) */
+const MERGE_STEPS_MOST = 400;
+
+/** The heroes stood, their merge stepped with no game time passing until a step shows no merged mesh more: the game
+ *  shows one a frame (`stillAsOne.ts`, each new to the engine as it's first drawn), and stood once the frames read
+ *  a merge of one set, 10 draws fewer where it saves 48. */
+function standMerged(): void {
+  let shown = -1;
+  for (let step = 0; step < MERGE_STEPS_MOST; step++) {
+    standHeroes(true, 0, true);
+    const now = mergedMeshes();
+    if (now === shown) return;
+    shown = now;
+  }
+  throw new Error(`the hall's heroes still merging after ${MERGE_STEPS_MOST} steps`);
+}
+
 /** One look's frames: part by part, and merged. */
 interface Look { apart: Counted; merged: Counted }
 
@@ -89,7 +106,10 @@ interface Look { apart: Counted; merged: Counted }
  *  by part, their merge stepped with no game time passing. */
 function drawnBoth(lab: Lab, on: boolean): { seen: Counted; close: Counted } {
   stillAsOne.on = on;
-  standHeroes(true, 0, true);
+  standMerged();
+  // (a frame drawn and let go first: the engine's first frame after the camera came back from the dais isn't its
+  // steady one, and read so 10.5% of the frame changed between two drawn with nothing merged)
+  countedFrame(lab);
   const seen = countedFrame(lab);
   const back = closeToDais();
   try {
@@ -120,7 +140,7 @@ function mergeChanges(lab: Lab, canary: boolean): { saved: number; seen: number;
     stillAsOne.on = false;
     standHeroes(true, 0, true);
     stillAsOne.on = true;
-    standHeroes(true, 0, true);
+    standMerged();
   }
 }
 

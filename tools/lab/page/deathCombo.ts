@@ -7,7 +7,7 @@
 // flown past 6 m up, under the floor, in a prop, posed off its points...). Its canary throws a body straight up.
 // `--awake` leaves the foes up and fighting as it lands (walking in, a slam's crouch, a throw: the lab's foes are
 // otherwise stood dazed, so none was ever killed mid-action), the hero struck by nothing and the aim on their middle.
-import type * as THREE from 'three';
+import type { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import { G } from '../../../src/state';
@@ -35,7 +35,7 @@ function dealtInAll(foes: Enemy[]): number[] {
 }
 
 /** `aim` moved to the middle of the foes still standing (none: left where it is). */
-function aimAtTheStanding(foes: Enemy[], aim: THREE.Vector3): void {
+function aimAtTheStanding(foes: Enemy[], aim: Vec3): void {
   const standing = foes.filter((foe) => foe.alive);
   if (!standing.length) return;
   aim.set(0, 0, 0);

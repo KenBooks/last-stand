@@ -2,7 +2,7 @@
 // together, and a hero raising the partner he pointed at (#1033's review: "should only raise where you're pointing
 // at... it should be possible to move view away from helped partner, while raise key is held"). The host's game
 // rules a raise, so its page logs each downed partner's raise frame by frame, with the helpers raising him there.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { COOP } from '../../../src/data/balance';
 import { setZoom, settleCamera } from '../../../src/core/renderer';
@@ -90,7 +90,7 @@ export function coopHelperHold(lab: Lab, { at, press = true }: { at: [number, nu
   }
   // (pointed as a player points: the mouse over the place from above, the view turned to it in the close views,
   // where the hero aims along the camera)
-  const point = new THREE.Vector3(at[0], 0, at[1]);
+  const point = new Vec3(at[0], 0, at[1]);
   coopHold(lab, { frame: { keys: press ? ['e'] : [], aim: point, sight: point } });
 }
 

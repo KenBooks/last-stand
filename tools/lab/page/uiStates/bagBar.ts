@@ -5,19 +5,25 @@
 // while inventory is open"). The warrior with empty hands and a full Frenzy: the bar must stand clear of the bag's
 // panel, the loadout's own row hidden, the chevron's glow pulsing while the book is shut and still once it's open, the
 // book over the keys and the Frenzy's pips over the book, and a key clicked then a skill clicked must bind it. Its
-// canary turns the column over, the pips under the book, which must be found. Not on touch or a short screen, where
-// the loadout's panel keeps its own row.
+// canary moves the pips down into the book, which must be found. Not on touch or a short screen, where the loadout's
+// panel keeps its own row. Every box is read where it's drawn (`boxOf`, `seenOf`): the engine draws the bar, the
+// book and the bag's panel, the page's kept out of sight.
 import { G } from '../../../../src/state';
 import { FRENZY } from '../../../../src/data/balance';
 import { SKILL_KEYS } from '../../../../src/loot/loadout';
 import { barLayout } from '../../../../src/ui/menus';
 import { showPanels, panelsBack } from '../lobbyPanels';
 import { caught, type Found, type Steps } from '../uiKit';
-import type { Lab } from '../lab';
+import { boxOf as drawnBoxOf, seenOf, type Lab } from '../lab';
+import { plantLayout } from '../kitPlant';
 import type { HeldStyle, SkillKey } from '../../../../src/types';
 
 /** the canary's plant, named in the problem it must cause */
 const PLANT = 'the Frenzy under the book';
+/** how far the canary moves the Frenzy's pips down (css px): into the book under them */
+const PLANT_DOWN = 40;
+/** the canary's plant taken away, while it's planted */
+let unplant: (() => Promise<void>) | null = null;
 /** the key the check binds, and the skill it puts there (Wrath, from Bloodrush's key) */
 const BOUND: SkillKey = '2';
 const BOUND_SKILL = 'wrath';
@@ -30,7 +36,7 @@ const element = (selector: string): HTMLElement => {
   if (!found) throw new Error(`lab: ui: bagBar: no ${selector}`);
   return found;
 };
-const boxOf = (selector: string): DOMRect => element(selector).getBoundingClientRect();
+const boxOf = (selector: string): DOMRect => drawnBoxOf(element(selector));
 
 /** Whether the chevron beckons: its glow (its `::after`) set to pulse, or with reduced motion (as the lab's page has
  *  it) lit and still. Read off its style: the lab's clock runs no CSS animation of the browser's. */
@@ -82,7 +88,7 @@ const STATE: Steps = {
     const hero = G.player;
     kept = { style: hero.weaponStyle, frenzy: hero.frenzy, frenzyAt: hero.frenzyAt, loadout: { ...hero.loadout } };
     lab.wield({ gear: 'bare' });
-    showPanels('inventory');
+    await showPanels(lab, 'inventory');
     hero.frenzy = FRENZY.cap;
     hero.frenzyAt = G.time + 1e4;
     await frames(lab);
@@ -98,14 +104,14 @@ const STATE: Steps = {
       if (kept.style) lab.wield({ gear: kept.style });
     }
     kept = null;
-    element('.bb-above').style.flexDirection = '';
+    await unplant?.();
+    unplant = null;
     panelsBack();
     await frames(lab);
   },
   async check(canary, lab): Promise<Found> {
     if (canary) {
-      element('.bb-above').style.flexDirection = 'column-reverse';
-      await frames(lab);
+      unplant = await plantLayout(lab, element('#frenzy'), { down: PLANT_DOWN });
     }
     const problems: string[] = [];
     const say = (problem: string): number => problems.push(`bagBar: ${problem}${canary ? ` (${PLANT})` : ''}`);
@@ -121,11 +127,11 @@ const STATE: Steps = {
     const into = bar.right - panel.left;
     if (into > 0.5) say(`the bar reaches ${into.toFixed(1)} px into the bag's panel`);
     if (bar.left < -0.5) say(`the bar starts ${(-bar.left).toFixed(1)} px off the window's left`);
-    if (element('#loadout').checkVisibility()) say('the loadout\'s own row still shows beside the bar');
+    if (seenOf(element('#loadout'))) say('the loadout\'s own row still shows beside the bar');
     const frenzy = boxOf('#frenzy');
     const book = boxOf('#lo-book');
     const keys = boxOf('#hotbar');
-    if (!element('#lo-book').checkVisibility()) say('the chevron opened no book');
+    if (!seenOf(element('#lo-book'))) say('the chevron opened no book');
     if (book.bottom > keys.top + 0.5) say('the book lies over the keys');
     const under = frenzy.bottom - book.top;
     if (under > 0.5) say(`the Frenzy's pips lie ${under.toFixed(1)} px into the book`);

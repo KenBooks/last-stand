@@ -59,11 +59,11 @@ function judge(canary: boolean): Found {
 
 const STATE: Steps = {
   order: 25,
-  open() {
+  async open(lab) {
     if (G.player.cls.id !== 'warrior') throw new Error('lab: ui: attrsLive needs --class warrior');
     const hero = G.player;
     kept = { frenzy: hero.frenzy, frenzyAt: hero.frenzyAt, life: hero.life };
-    showPanels('inventory');
+    await showPanels(lab, 'inventory');
     document.querySelector<HTMLElement>('.menu-right .tab[data-tab="attrs"]')!.click();
     hold(FRENZY.cap, true);
   },

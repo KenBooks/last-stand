@@ -1,7 +1,9 @@
 // Where a command's time went (node/profile.mjs): a sampled profile summarized.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { longestStretches, summarize } from '../node/profile.mjs';
+import {
+  calleesOf, callersOf, comparedProfiles, longestStretches, profileWithin, summarize, totalsByFunction,
+} from '../node/profile.mjs';
 
 const frame = (functionName, url, lineNumber) => ({ functionName, url, lineNumber });
 
@@ -75,4 +77,48 @@ test("the longest busy stretches, longest first, each naming the game's function
   const said = within.slice(within.indexOf('the longest busy stretches (20 ms or more)') + 1);
   assert.equal(said.length, 2);
   assert.ok(said.every((line) => line.includes('between frames: warm')));
+});
+
+test("two sides' profiles compared by function, lines left out, the largest difference first", () => {
+  const mine = totalsByFunction(PROFILE);
+  // (bake by its name and file alone: two commits' lines differ)
+  assert.equal(mine.get('bake geometry.ts'), 3);
+  assert.equal(mine.get('run carry.ts'), 5);
+  assert.ok(!mine.has('(root) (native)'));
+  const theirs = new Map([['run carry.ts', 80], ['bake geometry.ts', 3], ['walk bridge.ts', 40]]);
+  const lines = comparedProfiles(['this tree', mine], ['main', theirs]).split('\n');
+  assert.equal(lines[0], 'the profiles compared, this tree against main (total time, with what each called):');
+  assert.match(lines[1], /^\s+-75 ms\s+5 against\s+80 {2}run carry\.ts$/);
+  assert.match(lines[2], /^\s+-40 ms\s+0 against\s+40 {2}walk bridge\.ts$/);
+  // (a difference under 20 ms isn't listed)
+  assert.equal(lines.length, 3);
+});
+
+test('who calls a function, by its time under each, a call of itself passed over', () => {
+  const lines = callersOf(PROFILE, 'bake').split('\n');
+  assert.equal(lines[0], '3 ms in bake, by its callers:');
+  assert.match(lines[1], /^\s+3 ms {2}run carry\.ts:10$/);
+  assert.equal(lines.length, 2);
+});
+
+test('a window of a profile: by its seconds, and from the first sample in a function on', () => {
+  // (samples of 1 ms: run, bake, bake, raycast, run; bake first at the second)
+  const from = profileWithin(PROFILE, { from: 0.002, to: 0.004 });
+  assert.deepEqual(from.samples, [3, 5]);
+  const after = profileWithin(PROFILE, { after: 'raycast' });
+  assert.deepEqual(after.samples, [4, 2]);
+  assert.equal(summarize(after).split('\n')[0], 'profile: 2 ms sampled');
+  // (its canary: a function the profile hasn't got)
+  assert.throws(() => profileWithin(PROFILE, { after: 'nowhere' }), /no sample is in nowhere/);
+});
+
+test('what a function calls, by the time under each, its own time apart', () => {
+  // (run: bake 3 samples, raycast 1, itself 1)
+  const lines = calleesOf(PROFILE, 'run').split('\n');
+  assert.equal(lines[0], '5 ms in run, by what it calls:');
+  assert.match(lines[1], /3 ms {2}bake geometry\.ts:201$/);
+  assert.ok(lines.some((line) => /1 ms {2}\(its own\)$/.test(line)));
+  // (bake calls itself: from its outermost call, nothing but its own time; the canary, a function never called)
+  assert.match(calleesOf(PROFILE, 'bake').split('\n')[1], /3 ms {2}\(its own\)$/);
+  assert.equal(calleesOf(PROFILE, 'nowhere'), '0 ms in nowhere, by what it calls:');
 });

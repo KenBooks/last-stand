@@ -2,6 +2,7 @@
 // (`../uiPause.ts`).
 import { closeProfiling, openProfiling, PROFILING_CANARY, profilingShown } from '../uiPause';
 import { asked, caught } from '../uiKit';
+import { PANE_CANARY, profilingPaneSteady } from '../uiProfilingPane';
 import type { Steps } from '../uiKit';
 
 const STATE: Steps = {
@@ -9,7 +10,11 @@ const STATE: Steps = {
   inRun: true,
   open: () => openProfiling(asked.canary),
   close: closeProfiling,
-  check: profilingShown,
-  canary: caught(PROFILING_CANARY),
+  check: async (canary, lab) => {
+    const shown = profilingShown();
+    const steady = await profilingPaneSteady(lab, canary);
+    return { lines: [...shown.lines, ...steady.lines], problems: [...shown.problems, ...steady.problems] };
+  },
+  canary: caught(PROFILING_CANARY, PANE_CANARY),
 };
 export default STATE;

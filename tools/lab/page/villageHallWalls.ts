@@ -13,7 +13,7 @@
 //
 // `objectsWalkedShort`: a clicked object is walked to by the shortest way into its reach: "when I click on campfire,
 // hero moves in from the left side, it should be the shortest path". `--canary`: the shortest way read as half as long.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { HALL, TERRACE, VILLAGE_OBJECTS, type VillageObject } from '../../../src/data/village';
@@ -23,6 +23,7 @@ import { heroesStanding } from '../../../src/game/hall';
 import { isWarm } from '../../../src/game/warm';
 import { CAMERA } from '../../../src/data/balance';
 import { setZoom } from '../../../src/core/renderer';
+import * as seeThrough from '../../../src/core/seeThrough';
 import { doorFadeShare, hideHallColumns, wholeShare } from '../../../src/core/seeThrough';
 import { holdDoorWedgeOff, seenShareAt } from '../../../src/core/sight';
 import { groundHeight } from '../../../src/world/ground';
@@ -199,7 +200,7 @@ const PORTICO_Z = -13.4;
 const CLEAR_OF_PORTICO = 0.8;
 
 /** Whether the sight from the camera to `point` passes a portico column, on the floor. */
-function passesPortico(point: THREE.Vector3): boolean {
+function passesPortico(point: Vec3): boolean {
   const eye = G.camera.position;
   const along = (PORTICO_Z - eye.z) / (point.z - eye.z);
   if (along <= 0 || along >= 1) return false;
@@ -208,7 +209,7 @@ function passesPortico(point: THREE.Vector3): boolean {
 }
 
 /** Whether the sight from the camera to `point` passes over the hall's front wall, or never meets it. */
-function seenOverFront(point: THREE.Vector3): boolean {
+function seenOverFront(point: Vec3): boolean {
   const eye = G.camera.position;
   if (passesPortico(point)) return false;
   if (eye.z <= HALL.door) return true;
@@ -218,7 +219,7 @@ function seenOverFront(point: THREE.Vector3): boolean {
 }
 
 /** The pixel `point` falls on, or null off the frame. */
-function pixelAt(point: THREE.Vector3, width: number, height: number): number | null {
+function pixelAt(point: Vec3, width: number, height: number): number | null {
   const place = point.clone().project(G.camera);
   const column = Math.floor(((place.x + 1) / 2) * width);
   const row = Math.floor(((place.y + 1) / 2) * height);
@@ -232,27 +233,43 @@ function shaftsShown(lab: Lab, hidden: boolean): { shown: number; read: number; 
   if (hidden) hideHallColumns(true);
   const canvas = drawFrame(lab);
   const asItIs = canvas.pixels.slice();
-  hideHallColumns(true);
-  const without = drawFrame(lab).pixels;
-  hideHallColumns(false);
+  const lit = changedColumns(lab);
+  if (hidden) hideHallColumns(false);
   let shown = 0;
   let read = 0;
   const missed: string[] = [];
   for (const z of HALL.columnZ) {
     for (const side of [-1, 1]) {
       for (const up of SHAFT_UP) {
-        const point = new THREE.Vector3(MIDDLE + side * HALL.columnX, FLOOR + up, z);
+        const point = new Vec3(MIDDLE + side * HALL.columnX, FLOOR + up, z);
         const pixel = pixelAt(point, canvas.width, canvas.height);
         if (pixel === null || !seenOverFront(point)) continue;
         read++;
         let differs = 0;
-        for (let part = 0; part < 3; part++) differs += Math.abs(asItIs[pixel + part] - without[pixel + part]);
+        for (let part = 0; part < 3; part++) differs += Math.abs(asItIs[pixel + part] - lit[pixel + part]);
         if (differs / 3 > SHAFT_SHOWS) shown++;
         else missed.push(`${side > 0 ? 'east' : 'west'} ${z} ${up}`);
       }
     }
   }
   return { shown, read, missed };
+}
+
+/** The game's switch lighting the hall's columns, where the commit has it (an A/B's older side hasn't). */
+const glowColumns = (seeThrough as { glowHallColumns?: (lit: boolean) => void }).glowHallColumns;
+
+/**
+ * The frame with the hall's columns told apart: lit magenta (`glowHallColumns`), or hidden where the commit has no
+ * such switch. Hidden, the house's rule read the floor past them and opened the wall or roof over them, which counted
+ * as a column shown where none was.
+ */
+function changedColumns(lab: Lab): Float32Array {
+  const change = glowColumns ?? ((on: boolean): void => hideHallColumns(on));
+  change(true);
+  drawFrame(lab);
+  const pixels = drawFrame(lab).pixels;
+  change(false);
+  return pixels;
 }
 
 /** In the doorway, the room's columns seen over the wall stay. */
@@ -352,7 +369,7 @@ function shortestInto(object: VillageObject, x: number, z: number, radius: numbe
  *  which answers no page of the lab's): how far he went. */
 async function walkedTo(lab: Lab, object: VillageObject, start: [number, number]): Promise<number> {
   G.player.walkTo = null;
-  G.player.place(new THREE.Vector3(start[0], groundHeight(start[0], start[1]), start[1]), 0);
+  G.player.place(new Vec3(start[0], groundHeight(start[0], start[1]), start[1]), 0);
   await lab.step(3);
   const [spotX, spotZ] = spotToUse(object);
   goTo(spotX, spotZ);

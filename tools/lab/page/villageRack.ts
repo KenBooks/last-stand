@@ -5,8 +5,8 @@
 // it, and its name there walks him back to it; walked off, the menu is put away. Pictured from over the shoulder as he
 // comes to it, with its menu open, and on the map. `canary` sends him to its stand as a place on the map is walked to
 // (`goTo`), which uses nothing: the menu must not open.
-import * as THREE from 'three';
-import type { Lab, Pictured } from './lab';
+import { Vec3 } from './sceneApi.ts';
+import { boxOf, elementUnder, type Lab, type Pictured } from './lab';
 import { G } from '../../../src/state';
 import { RACK, VILLAGE_OBJECTS, type Spot } from '../../../src/data/village';
 import { faceCamera } from '../../../src/core/renderer';
@@ -39,20 +39,22 @@ const before = (out: number, aside = 0): Spot => [
 async function standBefore(lab: Lab, spot: Spot): Promise<void> {
   const facing = Math.atan2(RACK.x - spot[0], RACK.z - spot[1]);
   G.player.walkTo = null;
-  G.player.place(new THREE.Vector3(spot[0], groundHeight(spot[0], spot[1]), spot[1]), facing);
+  G.player.place(new Vec3(spot[0], groundHeight(spot[0], spot[1]), spot[1]), facing);
   faceCamera(facing);
   await lab.step(SETTLE);
 }
 
-/** What's wrong with the menu as shown: past the window, or a choice of it the mouse can't find. */
+/** What's wrong with the menu as shown: past the window, or a choice of it the mouse can't find. Read where the
+ *  engine draws it (`boxOf`, `elementUnder`): read off the page, where it stands out of sight, every choice was
+ *  past the window and none found. */
 function menuProblems(): string[] {
   const problems: string[] = [];
-  const box = card()!.getBoundingClientRect();
+  const box = boxOf(card()!);
   if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) problems.push('rack: its menu reaches past the window');
   for (const row of ['#pvp-ground', '#pvp-size', '#pvp-wins']) {
     for (const button of document.querySelectorAll<HTMLElement>(`${row} button`)) {
-      const at = button.getBoundingClientRect();
-      const found = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+      const at = boxOf(button);
+      const found = elementUnder(at.left + at.width / 2, at.top + at.height / 2);
       if (found !== button) problems.push(`rack: its menu's ${row} "${button.textContent}" isn't found by the mouse`);
     }
     if (!document.querySelector(`${row} button.active`)) problems.push(`rack: its menu's ${row} has nothing chosen`);
@@ -92,7 +94,7 @@ async function sentToTheRack(lab: Lab, canary: boolean, problems: string[], mome
   moments.push(await lab.screen('rack before the yard', []));
   // (and close, from before it and from its side, him stood back out of the frame: its timber and each sword)
   await standBefore(lab, before(9));
-  moments.push(lab.picture('rack close', ['back', 'left'], [], { at: new THREE.Vector3(RACK.x, 0.95, RACK.z), distance: 6.2 }));
+  moments.push(lab.picture('rack close', ['back', 'left'], [], { at: new Vec3(RACK.x, 0.95, RACK.z), distance: 6.2 }));
   await standBefore(lab, before(SENT_FROM, 1.6));
   goUse(rack);
   let frames = 0;
@@ -108,7 +110,7 @@ async function sentToTheRack(lab: Lab, canary: boolean, problems: string[], mome
   }
   // walked off, the menu goes
   const off = before(WALKED_OFF + 2);
-  G.player.walkTo = new THREE.Vector3(off[0], 0, off[1]);
+  G.player.walkTo = new Vec3(off[0], 0, off[1]);
   await lab.until(() => fromRack() > WALKED_OFF || !G.player.walkTo, WALK_FRAMES, 'he never walked off from the rack');
   G.player.walkTo = null;
   await lab.step(SETTLE);

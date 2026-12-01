@@ -1,6 +1,7 @@
 // Enemy entity: movement, status effects, actions, damage, death.
 // Decision-making lives in enemyAI; visuals come from models/.
-import * as THREE from 'three';
+import { Frustum, Mat4, Material, Mesh, Node, SkinnedMesh, Sphere, UnlitMaterial, Vec3 } from '../engine/api/index.ts';
+import * as shapes from '../engine/api/shapes/index.ts';
 import { gaitRate, legLength, type LegIK } from './models/ik';
 import { G } from '../state';
 import { ENEMIES, HERO, SCALING, type EnemyId } from '../data/enemies';
@@ -31,13 +32,17 @@ import { Corpse } from './corpse';
 import { BLINK_FORM, copyBack, duckDepth, duckLooks, EVADE_HOW, formLooks, vanishLooks } from './evade';
 import { flingOf, type Blow, type Fling } from '../combat/fling';
 import { QUALITY } from '../data/quality';
+import { tunable } from '../core/tuning';
 import { CARRY } from '../data/balance';
-import type { DamageType, EnemyDef, Model, XZ } from '../types';
+import type { AnimState, DamageType, EnemyDef, Model, XZ } from '../types';
 import type { Player } from './player';
 
-const _lookFrom = new THREE.Vector3(), _lookAt = new THREE.Vector3();
+const _lookFrom = new Vec3(), _lookAt = new Vec3();
+/** whether a foe's body is posed each frame (1), or held as it stands (0, a boss still posed): what posing costs a
+ *  crowd, read beside it (`lab perf --wave 36 --crowd 10 --tune foePoses.on=0`, Bulwark's docs/limits/foes.md) */
+export const FOE_POSES = tunable('foePoses', { on: 1 });
 // the view's frustum, taken once a frame: an enemy out of it skips the leg IK
-const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
+const _frustum = new Frustum(), _pm = new Mat4(), _sph = new Sphere();
 let _frustumAt = -1;
 /** The view's frustum taken again at its next use, as a run starts (its stamp is the game's clock: `forgetFields`). */
 export function forgetFrustum(): void { _frustumAt = -1; }
@@ -52,16 +57,19 @@ function inView(x: number, y: number, z: number, r: number): boolean {
 }
 import { nearestPlayer } from '../net/role';
 import { LookAt } from './models/ik';
-import { joinCrowd, leaveCrowd } from './models/crowd';
+import { joinCrowd as joinPoseCrowd } from './models/pose/crowd';
+import { writeLookInputs, writePoseInputs } from './models/pose/inputs';
+import type { CrowdBody } from '../engine/crowd';
+import { crowdFar, joinCrowd, leaveCrowd } from './models/crowd';
 import { bossFrame, bossLook, checkPhase, shareHit, telegraphShare, weakLooks } from './bossKit';
 
 /** a co-op guest's copy's own evade and the host's word of it, coming back, come within this (s) */
 const OWN_EVADE_ECHO = 1.5;
 
-const auraGeo = new THREE.RingGeometry(0.7, 1, 48).rotateX(-Math.PI / 2);
+const auraGeo = shapes.ring(0.7, 1, 48).rotateX(-Math.PI / 2);
 /** an encounter's bosses' aura: a soft halo on a flat quad (fx/effects.ts `haloMap`), no ring's hard edges; and the
  *  middle of the ring's band, where the halo's peak is put */
-const haloGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+const haloGeo = shapes.plane(2, 2).rotateX(-Math.PI / 2);
 const AURA_BAND = 0.85;
 
 /** how long a spawned foe takes to rise out of the floor (s), invulnerable and still */
@@ -101,7 +109,7 @@ export interface EnemyOpts {
   hero?: boolean;
   /** harmless projection, including a developer-spawned foe outside a training run */
   training?: boolean;
-  pos: THREE.Vector3;
+  pos: Vec3;
   /** co-op: extra life for a party (host), or the host's own numbers for a guest's copy */
   lifeMult?: number;
   id?: number;
@@ -143,11 +151,11 @@ export class Enemy {
   readonly mass: number;
   readonly score: number;
 
-  readonly pos: THREE.Vector3;
-  readonly vel = new THREE.Vector3();
-  readonly knock = new THREE.Vector3();
+  readonly pos: Vec3;
+  readonly vel = new Vec3();
+  readonly knock = new Vec3();
   /** desired velocity, set by the AI each frame */
-  readonly desired = new THREE.Vector3();
+  readonly desired = new Vec3();
   facing: number;
   targetFacing: number;
   alive = true;
@@ -237,6 +245,9 @@ export class Enemy {
   private seenNear = true;
   /** the time since it was last posed, and its turn to be (Very low's `poseEvery`): every foe's its own */
   private poseOwed = 0;
+  /** its body in the engine's crowd, which poses it (`models/pose/crowd.ts`): none where it's posed in script, and
+   *  not yet asked while undefined */
+  private posedBy: CrowdBody | null | undefined = undefined;
   private poseTurn = poseTurns++;
   readonly height: number;
   /** how far its body reaches, drawn (models/hulls.ts): where the aim looks for it */
@@ -244,9 +255,11 @@ export class Enemy {
   /** how high over its feet what's shown over its head goes (m): over its crown (a boss's stands 1.8 times its
    *  height, and a mark over its height was inside it, hidden by its body) */
   get overHead(): number { return Math.max(this.height, this.reach.crown); }
-  readonly obj = new THREE.Group();
-  aura: THREE.Mesh | null = null;
-  auraMat: THREE.MeshBasicMaterial | null = null;
+  readonly obj = new Node();
+  aura: Mesh | null = null;
+  auraMat: UnlitMaterial | null = null;
+  /** its aura's material is every elite's of its colour (`sharedAura`), never disposed with it */
+  auraShared = false;
   auraColor: number | null = null;
   bar: Label | null = null;
   /** the fill the bar was last painted with (`barStep`) */
@@ -303,12 +316,13 @@ export class Enemy {
     if (hero || this.boss) {
       const c = this.boss ? def.accent ?? 0x9a40ff : pick(HERO.auraColors);
       // (a guard's ring fainter and tighter: the encounter's boss is its main one)
-      this.auraMat = additive(c, this.guard ? 0.9 : 1.6, 0.8);
       // (an encounter's bosses, the warded one and its guards: a soft halo, its peak where the ring's band lies, where
       // the ring's hard edges read as geometry: from Victor on #684, "Too much geometry in effects")
       const halo = this.guard || !!def.bossKit?.ward;
+      this.auraShared = !this.boss && !this.guard && !halo;
+      this.auraMat = this.auraShared ? sharedAura(c) : additive(c, this.guard ? 0.9 : 1.6, 0.8);
       if (halo) this.auraMat.map = haloMap();
-      this.aura = new THREE.Mesh(halo ? haloGeo : auraGeo, this.auraMat);
+      this.aura = new Mesh(halo ? haloGeo : auraGeo, this.auraMat);
       this.aura.userData.reach = halo ? AURA_BAND / HALO_AT : 1;
       this.aura.scale.setScalar(this.radius * (this.guard ? 1.25 : 1.6) * this.aura.userData.reach);
       this.aura.position.y = 0.05;
@@ -682,7 +696,7 @@ export class Enemy {
 
   /** The walk cycle moved on by the frame (setting off from standing, it starts with the first stride: `LegIK.setOff`). */
   private stepPhase(dt: number): void {
-    const legs = this.model.joints?.root.userData.legs as LegIK | undefined;
+    const legs = this.posedBy ?? (this.model.joints?.root.userData.legs as LegIK | undefined);
     this.phase = (legs?.setOff(this.phase) ?? this.phase) + dt * this.gait() * (legs?.cadence ?? 1);
   }
 
@@ -705,6 +719,8 @@ export class Enemy {
     }
     // (thrown, tipped back about its own side as it flies: turned first, then tipped)
     this.model.root.rotation.set(this.tossed ? tipOf(this.tossed) : 0, this.facing, 0, 'YXZ');
+    // (from afar its body drawn from fewer triangles, as a hero's: models/farDetail.ts)
+    crowdFar(this, G.camera.position.distanceTo(this.obj.position));
     // the leg IK only where its feet are seen: in view and (on Low) near the player
     const legs = this.model.joints?.root.userData.legs as LegIK | undefined;
     const q = QUALITY[qualityLevel()];
@@ -718,15 +734,43 @@ export class Enemy {
     // to that one; its place and facing above every frame. Its turn counted from its own, so the foes take turns)
     this.poseOwed += dt;
     if (q.poseEvery > 1 && this.alive && !this.tossed && !this.spawning && !this.seenNear && ++this.poseTurn % q.poseEvery) return;
+    if (!FOE_POSES.on && !this.boss && this.alive) return;
     dt = this.poseOwed;
     this.poseOwed = 0;
-    this.model.animate({
+    const st: AnimState = {
       t, dt, phase: this.phase, move,
       // (from the data, so a co-op guest's copy has it too)
       action: this.action ? { name: this.action.name, t: Math.min(1, this.action.t / this.action.dur), hit: this.hitShare(this.action.name) } : null,
       hit: this.hitT, dead: this.deadT >= 0 ? Math.min(1, this.deadT / 0.8) : -1, boss: bossLook(this),
-    });
+    };
+    const body = this.crowdBody();
+    if (body) {
+      // (its look at its target is its program's last lines: `lookAt` in models/pose/humanoid.ts)
+      const inputs = body.inputs;
+      writePoseInputs(st, inputs);
+      const target = this.model.joints && !this.def.dummy ? this.lookTarget() : null;
+      writeLookInputs(inputs, this.model.root.scale.x, _lookFrom, this.facing, target);
+      body.pose(this.seenNear);
+      this.model.look!(st, body.outputs);
+      return;
+    }
+    this.model.animate(st);
     this.lookAtTarget(dt);
+  }
+
+  /** Its body in the engine's crowd, joined as it's first posed in the engine (none: posed in script). */
+  private crowdBody(): CrowdBody | null {
+    if (this.posedBy !== undefined) return this.posedBy;
+    const joined = joinPoseCrowd(this.model, this.type);
+    if (joined === 'later') return null;
+    this.posedBy = joined;
+    return joined;
+  }
+
+  /** Its body let go by the engine's crowd: posed in script from here (its ragdoll's, its last pose as it stands). */
+  private leavePoseCrowd(): void {
+    this.posedBy?.drop();
+    this.posedBy = null;
   }
 
   /** the head follows its target (the players in the fight, for a co-op guest's copy too) */
@@ -743,11 +787,18 @@ export class Enemy {
     const j = this.model.joints;
     if (!j || this.def.dummy) return;
     const look = this.look ??= new LookAt(j);
+    const target = this.lookTarget();
+    look.update(dt, _lookFrom, this.facing, target);
+  }
+
+  /** Where it looks from (`_lookFrom`, set) and at: its lure where it has one, else its target or the nearest
+   *  player; none while it rises or lies dead. */
+  private lookTarget(): Vec3 | null {
     const p = this.deadT >= 0 || this.spawning ? null : this.target ?? nearestPlayer(this.pos.x, this.pos.z), l = this.lure;
     _lookFrom.set(this.pos.x, this.obj.position.y, this.pos.z);
     if (l && p) _lookAt.set(l.pos.x, groundHeight(l.pos.x, l.pos.z) + 1.5, l.pos.z);
     else if (p) _lookAt.set(p.pos.x, p.obj.position.y + 1.5, p.pos.z);
-    look.update(dt, _lookFrom, this.facing, p ? _lookAt : null);
+    return p ? _lookAt : null;
   }
 
   takeDamage(amount: number, info: DamageInfo = {}): number {
@@ -799,12 +850,19 @@ export class Enemy {
     removeLabel(this.bar);
     this.bar = null;
     const c = this.auraColor ?? 0x7dffd0;
-    const center = new THREE.Vector3(this.pos.x, this.height * 0.5, this.pos.z);
+    const center = new Vec3(this.pos.x, this.height * 0.5, this.pos.z);
     burst(center, { count: this.boss ? 120 : 26, color: c, speed: this.boss ? 9 : 5, up: 3, life: 0.9, size: 0.3 });
     smokePuff(this.pos, { count: this.boss ? 20 : 5, size: this.radius * 1.5, sizeEnd: this.radius * 3 });
     if (this.boss) flash({ color: this.def.accent ?? 0xb070ff, intensity: 80, distance: 20, life: 1.2, pos: center });
     sfx.enemyDie();
     this.fling = fling;
+    this.leavePoseCrowd();
+    // (its ring fades as it lies: a material of its own from here)
+    if (this.auraShared && this.auraMat && this.aura) {
+      this.auraMat = this.auraMat.clone();
+      this.aura.material = this.auraMat;
+      this.auraShared = false;
+    }
     this.corpse = new Corpse(this, fling);
     emit('enemyKilled', this);
   }
@@ -820,6 +878,7 @@ export class Enemy {
 
   dispose(): void {
     leaveCrowd(this);
+    this.leavePoseCrowd();
     this.corpse?.dispose();
     removeLabel(this.bar);
     this.bar = null;
@@ -827,11 +886,26 @@ export class Enemy {
     G.scene.remove(this.obj);
     // model geometry is built per enemy; free it (the aura ring is shared)
     // shared geometry (models/shapes.ts Sculpt) belongs to every enemy of the kind
-    this.obj.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && g !== auraGeo && g !== haloGeo && !g.userData.shared) g.dispose(); });
-    this.obj.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.skeleton.dispose(); (m.material as THREE.Material).dispose(); } });   // (skinned meshes own a copy of their material)
+    this.obj.traverse((o) => { const g = (o as Mesh).geometry; if (g && g !== auraGeo && g !== haloGeo && !g.userData.shared) g.dispose(); });
+    this.obj.traverse((o) => { const m = o as SkinnedMesh; if (m.isSkinnedMesh) { m.skeleton.dispose(); (m.material as Material).dispose(); } });   // (skinned meshes own a copy of their material)
     this.model.dispose();
-    this.auraMat?.dispose();
+    if (!this.auraShared) this.auraMat?.dispose();
   }
+}
+
+/**
+ * An elite's aura ring's material, one a colour for every elite (`Enemy.auraShared`): each pulses to the game's clock
+ * alike, and each its own, the crypt's 32 elites at wave 36 were 32 materials written again every frame. A boss's,
+ * a guard's and a dying elite's are their own (their colour, scale and fade).
+ */
+const sharedAuras = new Map<number, UnlitMaterial>();
+function sharedAura(color: number): UnlitMaterial {
+  let material = sharedAuras.get(color);
+  if (!material) {
+    material = additive(color, 1.6, 0.8);
+    sharedAuras.set(color, material);
+  }
+  return material;
 }
 
 export function updateEnemies(dt: number): void {

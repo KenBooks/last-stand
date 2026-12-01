@@ -11,7 +11,10 @@
 // turns with the camera. The plants reaching over it as the top-down view draws them (`fireClear.ts`). Pictured from
 // beside it at three moments, its own light alone, from above, its flames from round it, and in the game's views
 // with the hero standing before it.
-import * as THREE from 'three';
+import {
+  AdditiveBlending, boundsOf, Box3, Color, Light, Line, LookMaterial, Material, Maths, Mesh, Node, PointLight,
+  Points, Sprite, type Uniform, UnlitMaterial, Vec2, Vec3,
+} from './sceneApi.ts';
 import type { Lab, Pictured, Report, Tile } from './lab';
 import { screenArea } from './lab';
 import { G } from '../../../src/state';
@@ -33,10 +36,11 @@ import {
 import { CANARY_PLANT, plantIn, reachingInto, type Column, type Reaching } from './fireClear';
 import { CANARY_COST_LEAST, canaryCost, flameCost, type FlameCost } from './fireCost';
 import { belowFound, readBelow, type BelowReading } from './fireBelow';
-import { knowsLogs, logsFound, logsUnknown, readOverLogs, type LogsReading } from './fireLogs';
+import { knowsLogs, logsFound, logsUnknownWhile, readOverLogs, type LogsReading } from './fireLogs';
 import { fadeFound, readFade, type FadeFrames } from './fireFade';
 import { seeHoleEnd } from '../../../src/core/seeThrough';
 import { drawLookOf, partAt, readyLook } from './looks';
+import { drawnWhole } from './gpuTurns';
 
 export interface FireOptions {
   biome: BiomeId;
@@ -48,13 +52,15 @@ export interface FireOptions {
   levels?: boolean;
   /** plant the faults the measures must catch: a still flame, one drawn white, a strobe on the screen, none drawn */
   canary: boolean;
+  /** the game's tunables set before the biome is read, by path (`--tune`) */
+  tune?: Record<string, number[]>;
 }
 
 /** A fire of the biome's: its light, where that is, and what it draws of its own light near it. */
 interface Fire {
-  light: THREE.PointLight;
-  at: THREE.Vector3;
-  parts: THREE.Object3D[];
+  light: PointLight;
+  at: Vec3;
+  parts: Node[];
   /** the lowest of its parts (m): the bed it burns on */
   base: number;
 }
@@ -62,7 +68,7 @@ interface Fire {
 /** A camera of the fire's pictures: the side it looks from (from the fire, its length 1), and how far off. */
 interface Shot {
   name: string;
-  from: THREE.Vector3;
+  from: Vec3;
   distance: number;
   /** how far over the fire's base it looks (m) */
   rise: number;
@@ -112,59 +118,59 @@ const PLANT_HEIGHT = 2.5;
 const counted = (count: number, thing: string): string => `${count} ${thing}${count === 1 ? '' : 's'}`;
 
 /** Whether `colour` (linear) is a fire's: red, with little green and less blue. */
-const fireColour = (colour: THREE.Color): boolean =>
+const fireColour = (colour: Color): boolean =>
   colour.r > 0.8 && colour.g < 0.6 * colour.r && colour.b < 0.3 * colour.r;
 
 /** Whether `material` draws its own light: unlit, a shader of the game's own, or added light. */
-function glows(material: THREE.Material): boolean {
-  if (material.blending === THREE.AdditiveBlending) return true;
-  return (material as THREE.ShaderMaterial).isShaderMaterial === true
-    || (material as THREE.MeshBasicMaterial).isMeshBasicMaterial === true;
+function glows(material: Material): boolean {
+  if (material.blending === AdditiveBlending) return true;
+  return (material as LookMaterial).isLookMaterial === true
+    || (material as UnlitMaterial).isUnlitMaterial === true;
 }
 
 /** Whether `object` is drawn with a material that draws its own light. */
-function drawsGlow(object: THREE.Object3D): boolean {
-  const drawn = object as THREE.Mesh;
-  if (!drawn.isMesh && !(object as THREE.Points).isPoints) return false;
+function drawsGlow(object: Node): boolean {
+  const drawn = object as Mesh;
+  if (!drawn.isMesh && !(object as Points).isPoints) return false;
   const materials = Array.isArray(drawn.material) ? drawn.material : [drawn.material];
   return materials.some(glows);
 }
 
 /** The parts of `group` near `at` (across) that draw their own light. */
-function glowsNear(group: THREE.Object3D, at: THREE.Vector3): THREE.Object3D[] {
-  const parts: THREE.Object3D[] = [];
-  const centre = new THREE.Vector3();
+function glowsNear(group: Node, at: Vec3): Node[] {
+  const parts: Node[] = [];
+  const centre = new Vec3();
   group.traverse((object) => {
     if (!drawsGlow(object)) return;
-    new THREE.Box3().setFromObject(object).getCenter(centre);
+    boundsOf(object).getCenter(centre);
     if (Math.hypot(centre.x - at.x, centre.z - at.z) <= FIRE_REACH) parts.push(object);
   });
   return parts;
 }
 
 /** The lowest point of `parts` (m), or `fallback` with none. */
-function lowestOf(parts: THREE.Object3D[], fallback: number): number {
-  const lows = parts.map((part) => new THREE.Box3().setFromObject(part).min.y).filter(Number.isFinite);
+function lowestOf(parts: Node[], fallback: number): number {
+  const lows = parts.map((part) => boundsOf(part).min.y).filter(Number.isFinite);
   return lows.length ? Math.min(...lows) : fallback;
 }
 
 /** The biome's fires, by its warm lights. */
 function firesIn(biome: BiomeId): Fire[] {
   const group = G.arena.groupOf(biome);
-  const lights: THREE.PointLight[] = [];
+  const lights: PointLight[] = [];
   group.traverse((object) => {
-    const light = object as THREE.PointLight;
+    const light = object as PointLight;
     if (light.isPointLight && fireColour(light.color)) lights.push(light);
   });
   return lights.map((light) => {
-    const at = light.getWorldPosition(new THREE.Vector3());
+    const at = light.getWorldPosition(new Vec3());
     const parts = glowsNear(group, at);
     return { light, at, parts, base: lowestOf(parts, at.y - 1) };
   });
 }
 
 /** The way from `fire` to the arena's middle, across (its length 1). */
-const towardMiddle = (fire: Fire): THREE.Vector3 => new THREE.Vector3(-fire.at.x, 0, -fire.at.z).normalize();
+const towardMiddle = (fire: Fire): Vec3 => new Vec3(-fire.at.x, 0, -fire.at.z).normalize();
 
 /** The fire's pictures from beside it (from the arena's side, a little above) and from above. */
 function shotsOf(fire: Fire): { beside: Shot; above: Shot } {
@@ -186,7 +192,7 @@ function aim(fire: Fire, shot: Shot): () => void {
   const camera = G.camera;
   const kept = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov,
     near: camera.near };
-  const centre = new THREE.Vector3(fire.at.x, fire.base + shot.rise, fire.at.z);
+  const centre = new Vec3(fire.at.x, fire.base + shot.rise, fire.at.z);
   camera.position.copy(centre).addScaledVector(shot.from, shot.distance);
   camera.fov = shot.fov ?? FOV;
   camera.near = 0.05;
@@ -195,7 +201,11 @@ function aim(fire: Fire, shot: Shot): () => void {
   camera.updateMatrixWorld();
   // (the props stand whole: their dissolve round the hero is the game views')
   updateSeeThrough(centre.x, centre.y, centre.z, 0, 0);
+  // (the fire alone, no HUD over it: the engine draws the labels and the panels on its own canvas, and read with
+  // them the skill bar and the wave's badge, mirrored, read as the fire turning with the camera, 0.55 alike)
+  worldAlone(true);
   return () => {
+    worldAlone(false);
     camera.position.copy(kept.position);
     camera.quaternion.copy(kept.quaternion);
     camera.fov = kept.fov;
@@ -205,12 +215,30 @@ function aim(fire: Fire, shot: Shot): () => void {
   };
 }
 
+/** The world drawn alone, the labels and the UI's panels left out of the frame, or both drawn again (`showPanels`
+ *  is the renderer's where the tree has it: an A/B's older side has the labels' switch alone). */
+function worldAlone(alone: boolean): void {
+  renderer.showOverlays(!alone);
+  (renderer as { showPanels?: (on: boolean) => void }).showPanels?.(!alone);
+}
+
 /** `fire`'s own light and the glow particles shown or hidden. */
 function showFire(fire: Fire, shown: boolean): void {
   for (const part of [...fire.parts, particles.glow.points]) part.visible = shown;
 }
 
 /** The game drawn now, by its own camera as it is, read back from `area`. */
+/** The game's frame drawn as `drawnNow` draws it, again on the browser's time until no draw is left out of it
+ *  (`drawnWhole`), read back within `area`: read at once, a frame drawn as a close-up first hides a part could leave
+ *  draws out for pipelines still compiling. */
+async function drawnReady(lab: Lab, area: Area): Promise<ImageData> {
+  let image: ImageData | null = null;
+  await drawnWhole(() => {
+    image = drawnNow(lab, area);
+  });
+  return image!;
+}
+
 function drawnNow(lab: Lab, area: Area): ImageData {
   const drawing = lab.drawing;
   lab.drawing = true;
@@ -224,19 +252,21 @@ function drawnNow(lab: Lab, area: Area): ImageData {
 
 /** `fire` from `shot` now, with its own light, without, and without its smoke too (with `none`, without its light in
  *  all three). */
-function readFire(lab: Lab, fire: Fire, shot: Shot, none = false): FireFrame {
+async function readFire(lab: Lab, fire: Fire, shot: Shot, none = false): Promise<FireFrame> {
   const pools = [particles.glow.points, particles.smoke.points].map((pool) => pool.visible);
   const restore = aim(fire, shot);
   try {
     if (none) showFire(fire, false);
     // (the engine's first frame after the camera is aimed isn't its steady one: 77 pixels by the fire's bed read 0.09
     // of white apart from the next, and the fire put out read as lit there; that frame is drawn and let go)
+    // (and each drawn whole: a scene with a part hidden asks for pipelines of its own, and read at once its first
+    // frames left draws out, the flames among them, read as 0 pixels or as turning with the camera)
     drawnNow(lab, closeArea());
-    const shown = drawnNow(lab, closeArea());
+    const shown = await drawnReady(lab, closeArea());
     showFire(fire, false);
-    const hidden = drawnNow(lab, closeArea());
+    const hidden = await drawnReady(lab, closeArea());
     particles.smoke.points.visible = false;
-    const bare = drawnNow(lab, closeArea());
+    const bare = await drawnReady(lab, closeArea());
     return { shown, hidden, bare };
   } finally {
     showFire(fire, true);
@@ -257,28 +287,30 @@ function overLogsShot(fire: Fire): Shot {
 }
 
 /** The meshes of the logs in the fire (the game names them so), near its middle across. */
-function logsIn(group: THREE.Object3D, fire: Fire): THREE.Mesh[] {
-  const logs: THREE.Mesh[] = [];
-  const box = new THREE.Box3();
-  const centre = new THREE.Vector3();
+function logsIn(group: Node, fire: Fire): Mesh[] {
+  const logs: Mesh[] = [];
+  const box = new Box3();
+  const centre = new Vec3();
   group.traverse((object) => {
-    if (!(object as THREE.Mesh).isMesh || !object.name.includes('logs')) return;
-    box.setFromObject(object).getCenter(centre);
-    if (Math.hypot(centre.x - fire.at.x, centre.z - fire.at.z) <= FIRE_REACH / 2) logs.push(object as THREE.Mesh);
+    if (!(object as Mesh).isMesh || !object.name.includes('logs')) return;
+    boundsOf(object, box).getCenter(centre);
+    if (Math.hypot(centre.x - fire.at.x, centre.z - fire.at.z) <= FIRE_REACH / 2) logs.push(object as Mesh);
   });
   return logs;
 }
 
 /** `fire` read from above its logs (its light shown, as the player sees it). */
-async function readFromAbove(lab: Lab, fire: Fire, flames: THREE.Mesh, logs: THREE.Mesh[], canary: boolean):
+async function readFromAbove(lab: Lab, fire: Fire, flames: Mesh, logs: Mesh[], canary: boolean):
   Promise<LogsReading> {
   const restore = aim(fire, overLogsShot(fire));
+  // (the eye's adaptation held, as round the flames: with the flames hidden the frame is darker, and the grade let
+  // brighten it made the logs differ from the flames' frame by itself)
+  renderer.holdAdaptation(true);
   try {
-    // (the parts look's pipelines made first: its picture is drawn and read in one task, `readyLook`)
-    await readyLook('parts', logs);
     const logsDrawn = () => coverOf(lab, logs, closeArea());
-    return readOverLogs({ draw: () => drawnNow(lab, closeArea()), logsDrawn, flames, canary });
+    return await readOverLogs({ draw: () => drawnReady(lab, closeArea()), logsDrawn, flames, canary });
   } finally {
+    renderer.holdAdaptation(false);
     restore();
   }
 }
@@ -288,8 +320,8 @@ async function readFromAbove(lab: Lab, fire: Fire, flames: THREE.Mesh, logs: THR
  *  half-width `reach` either side along the view), so the fire fades not at all, and before, its near side alone (a
  *  partial fade, even, read uneven through the bloom and the grade's curve). Halfway between the box's nearest corner
  *  and the nearest of those points; none if the box stands no nearer than they do from here (seen face-on). */
-function holeEndShort(middle: THREE.Vector3, reach: number): number | null {
-  const camera = G.camera.getWorldPosition(new THREE.Vector3());
+function holeEndShort(middle: Vec3, reach: number): number | null {
+  const camera = G.camera.getWorldPosition(new Vec3());
   const way = middle.clone().sub(camera).setY(0).normalize();
   const nearest = reach * (Math.abs(way.x) + Math.abs(way.z));
   return nearest > reach * 1.1 ? (nearest + reach) / 2 : null;
@@ -297,35 +329,40 @@ function holeEndShort(middle: THREE.Vector3, reach: number): number | null {
 
 /** The point the see-through hole is made round, for the hole's end to stand `short` of the flames' `middle`: on the
  *  line from the camera through their middle. */
-function focusShort(middle: THREE.Vector3, short: number): THREE.Vector3 {
-  const camera = G.camera.getWorldPosition(new THREE.Vector3());
+function focusShort(middle: Vec3, short: number): Vec3 {
+  const camera = G.camera.getWorldPosition(new Vec3());
   const way = middle.clone().sub(camera).normalize();
   return middle.clone().addScaledVector(way, seeHoleEnd() - short);
 }
 
 /** The flames' box's half-width across (m), as their shader has it. */
-const reachOf = (flames: THREE.Mesh): number =>
-  ((flames.material as THREE.ShaderMaterial).uniforms.uBox.value as THREE.Vector3).x;
+const reachOf = (flames: Mesh): number =>
+  ((flames.material as LookMaterial).uniforms.uBox.value as Vec3).x;
+
+/** what the flames' look reads that this measure reads too: their middle at the foot, and their height (m) */
+type FlameUniforms = { uCentre: Uniform<Vec3>; uHeight: Uniform<number> };
 
 /** `fire`'s flames alone from beside them, with the see-through hole's end across them, without the hole, and none
  *  of it drawn (the grade's adaptation held off, as `readFlames` holds it). */
-function fadeFrames(lab: Lab, fire: Fire, flames: THREE.Mesh): FadeFrames | null {
+async function fadeFrames(lab: Lab, fire: Fire, flames: Mesh): Promise<FadeFrames | null> {
   const restore = aim(fire, shotsOf(fire).beside);
   const shown = hideAllBut([flames]);
   renderer.holdAdaptation(true);
   try {
-    const material = flames.material as THREE.ShaderMaterial;
-    const middle = material.uniforms.uCentre.value.clone().setY(
-      material.uniforms.uCentre.value.y + material.uniforms.uHeight.value / 2);
+    const material = flames.material as LookMaterial<FlameUniforms>;
+    const centre = material.uniforms.uCentre.value;
+    const middle = centre.clone().setY(centre.y + material.uniforms.uHeight.value / 2);
     const short = holeEndShort(middle, reachOf(flames));
     if (short === null) return null;
     const focus = focusShort(middle, short);
+    // (each drawn whole: the flames alone are a scene of their own, whose first frames left them out while its
+    // pipelines compiled, and the flames read 0 pixels)
     updateSeeThrough(focus.x, focus.y, focus.z, 1, 0);
-    const faded = drawnNow(lab, closeArea());
+    const faded = await drawnReady(lab, closeArea());
     updateSeeThrough(focus.x, focus.y, focus.z, 0, 0);
-    const unfaded = drawnNow(lab, closeArea());
+    const unfaded = await drawnReady(lab, closeArea());
     flames.visible = false;
-    const empty = drawnNow(lab, closeArea());
+    const empty = await drawnReady(lab, closeArea());
     flames.visible = true;
     return { faded, unfaded, empty };
   } finally {
@@ -335,10 +372,32 @@ function fadeFrames(lab: Lab, fire: Fire, flames: THREE.Mesh): FadeFrames | null
   }
 }
 
+/** What decides whether `flames` are drawn, said where they drew nothing: shown or not up to the scene, their
+ *  material's switch, the centre their shader marches round and where their mesh stands. */
+function stateOf(flames: Mesh): string {
+  const hidden: string[] = [];
+  for (let node: Node | null = flames; node; node = node.parent) {
+    if (!node.visible) hidden.push(node.name || node.type);
+  }
+  const material = flames.material as LookMaterial;
+  const centre = material.uniforms.uCentre?.value as Vec3 | undefined;
+  const at = new Vec3().setFromMatrixPosition(flames.matrixWorld);
+  const hiddenBy = hidden.length ? hidden.join(', ') : 'nothing';
+  const shown = material.visible ? 'shown' : 'hidden';
+  return `hidden by ${hiddenBy}; its material ${shown}; its shader's centre ${pointSaid(centre)}, `
+    + `its mesh at ${pointSaid(at)}`;
+}
+
+/** A point as three numbers to the centimetre, or `none`. */
+function pointSaid(point: Vec3 | undefined): string {
+  if (!point) return 'none';
+  return `${point.x.toFixed(2)}, ${point.y.toFixed(2)}, ${point.z.toFixed(2)}`;
+}
+
 /** The fire's flames' volume: the part its shader marches from the bed's middle (`uCentre`), if it has one. */
-function flamesOf(fire: Fire): THREE.Mesh | undefined {
-  return fire.parts.find((part): part is THREE.Mesh => {
-    const material = (part as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
+function flamesOf(fire: Fire): Mesh | undefined {
+  return fire.parts.find((part): part is Mesh => {
+    const material = (part as Mesh).material as LookMaterial | undefined;
     return !!material?.uniforms?.uCentre;
   });
 }
@@ -347,34 +406,38 @@ function flamesOf(fire: Fire): THREE.Mesh | undefined {
 const BOWL_DEPTH = 0.3;
 
 /** Whether `solids` round the fire's bed hold it in a bowl: one rises past the bed from well under it. */
-function inBowl(solids: THREE.Mesh[], fire: Fire): boolean {
-  const box = new THREE.Box3();
+function inBowl(solids: Mesh[], fire: Fire): boolean {
+  const box = new Box3();
   return solids.some((solid) => {
-    box.setFromObject(solid);
+    boundsOf(solid, box);
     return box.min.y < fire.base - BOWL_DEPTH && box.max.y > fire.base;
   });
 }
 
 /** The solid parts round the fire's bed (its bowl and stand: drawn by no light of their own, no higher than its bed
  *  and a little over, within its reach across). */
-function solidsUnder(group: THREE.Object3D, fire: Fire): THREE.Mesh[] {
-  const solids: THREE.Mesh[] = [];
-  const box = new THREE.Box3();
-  const centre = new THREE.Vector3();
+function solidsUnder(group: Node, fire: Fire): Mesh[] {
+  const solids: Mesh[] = [];
+  const box = new Box3();
+  const centre = new Vec3();
   group.traverse((object) => {
-    if (!(object as THREE.Mesh).isMesh || drawsGlow(object)) return;
-    box.setFromObject(object).getCenter(centre);
+    if (!(object as Mesh).isMesh || drawsGlow(object)) return;
+    boundsOf(object, box).getCenter(centre);
     const near = Math.hypot(centre.x - fire.at.x, centre.z - fire.at.z) <= FIRE_REACH / 2;
-    if (near && box.max.y <= fire.base + 0.4 && box.min.y < fire.base) solids.push(object as THREE.Mesh);
+    if (near && box.max.y <= fire.base + 0.4 && box.min.y < fire.base) solids.push(object as Mesh);
   });
   return solids;
 }
 
-/** Which pixels of `area` `meshes` cover as drawn now (1 where they do), rows from the top. */
-function coverOf(lab: Lab, meshes: THREE.Mesh[], area: Area): Uint8Array {
+/** Which pixels of `area` `meshes` cover as drawn now (1 where they do), rows from the top: the parts look's
+ *  pipelines made first (`readyLook`), for this scene as it stands (a fire's close-ups hide its flames and its glows
+ *  between reads, and each scene asks for pipelines of its own: made once up front, the cover was read with the
+ *  scene's lit pipelines and the particles' still compiling, and `lab fire` stopped there). */
+async function coverOf(lab: Lab, meshes: Mesh[], area: Area): Promise<Uint8Array> {
   const drawing = lab.drawing;
   lab.drawing = true;
   try {
+    await readyLook('parts', meshes);
     const drawn = drawLookOf('parts', meshes, area, () => '');
     const parts = partAt(drawn.image, drawn.shown);
     return Uint8Array.from(parts, (part) => (part >= 0 ? 1 : 0));
@@ -384,15 +447,15 @@ function coverOf(lab: Lab, meshes: THREE.Mesh[], area: Area): Uint8Array {
 }
 
 /** `fire` read from under its bowl (its light shown, as the player sees it). */
-async function readFromBelow(lab: Lab, fire: Fire, flames: THREE.Mesh, solids: THREE.Mesh[], canary: boolean):
+async function readFromBelow(lab: Lab, fire: Fire, flames: Mesh, solids: Mesh[], canary: boolean):
   Promise<BelowReading> {
   const restore = aim(fire, belowShot(fire));
   try {
-    await readyLook('parts', solids);
-    const glows = [...fire.parts.filter((part) => part !== flames && !(part as THREE.Light).isLight),
+
+    const glows = [...fire.parts.filter((part) => part !== flames && !(part as Light).isLight),
       particles.glow.points];
     const solidsDrawn = () => coverOf(lab, solids, closeArea());
-    return readBelow({ draw: () => drawnNow(lab, closeArea()), solidsDrawn, flames, glows, canary });
+    return await readBelow({ draw: () => drawnReady(lab, closeArea()), solidsDrawn, flames, glows, canary });
   } finally {
     restore();
   }
@@ -438,7 +501,7 @@ async function readOver(lab: Lab, fire: Fire, shot: Shot, seconds: number): Prom
   const reading: Reading = { stats: [], changes: [], lights: [], pictured: [] };
   for (let moment = 0; moment < moments; moment++) {
     await lab.step(stepFrames);
-    const frame = readFire(lab, fire, shot);
+    const frame = await readFire(lab, fire, shot);
     const stats = frameStats(frame);
     const before = reading.stats[reading.stats.length - 1];
     if (before) reading.changes.push(changeBetween(before.alone, stats.alone));
@@ -481,7 +544,7 @@ function strobed(lights: number[][]): number[][] {
 /** The metres a pixel spans at `shot`'s distance, at the drawing buffer's pixels. */
 function metresPerPixel(shot: Shot): number {
   const height = renderer.frameRect().height;
-  return 2 * shot.distance * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) / height;
+  return 2 * shot.distance * Math.tan(Maths.degToRad(FOV / 2)) / height;
 }
 
 /** The fire's size from `shot` over the reading (m), the moments' median. */
@@ -541,7 +604,7 @@ function faultsOf(reading: Reading): string[] {
 }
 
 /** The canaries planted on the reading: a still flame, one drawn white, none drawn; a problem each it missed. */
-function readingCanaries(lab: Lab, fire: Fire, shot: Shot, reading: Reading): string[] {
+async function readingCanaries(lab: Lab, fire: Fire, shot: Shot, reading: Reading): Promise<string[]> {
   const missed: string[] = [];
   const first = reading.stats[0];
   const still: Reading = { ...reading, changes: reading.changes.map(() => changeBetween(first.alone, first.alone)) };
@@ -554,20 +617,20 @@ function readingCanaries(lab: Lab, fire: Fire, shot: Shot, reading: Reading): st
   });
   const white: Reading = { ...reading, stats: [frameStats({ ...frame, shown: whiteShown })] };
   if (!faultsOf(white).some((fault) => fault.includes('blown out'))) missed.push('the white flame went unseen');
-  const none: Reading = { ...reading, stats: [frameStats(readFire(lab, fire, shot, true))] };
+  const none: Reading = { ...reading, stats: [frameStats(await readFire(lab, fire, shot, true))] };
   if (!faultsOf(none).some((fault) => fault.includes('drew nothing'))) missed.push('the fire put out went unseen');
   return missed.map((what) => `canary: ${what}`);
 }
 
 /** Whether `object` is drawn: a mesh, points, a line or a sprite. */
-function drawable(object: THREE.Object3D): boolean {
-  return (object as THREE.Mesh).isMesh === true || (object as THREE.Points).isPoints === true
-    || (object as THREE.Line).isLine === true || (object as THREE.Sprite).isSprite === true;
+function drawable(object: Node): boolean {
+  return (object as Mesh).isMesh === true || (object as Points).isPoints === true
+    || (object as Line).isLine === true || (object as Sprite).isSprite === true;
 }
 
 /** The materials `object` is drawn with. */
-function materialsOf(object: THREE.Object3D): THREE.Material[] {
-  const material = (object as THREE.Mesh).material;
+function materialsOf(object: Node): Material[] {
+  const material = (object as Mesh).material;
   if (!material) return [];
   return Array.isArray(material) ? material : [material];
 }
@@ -575,9 +638,9 @@ function materialsOf(object: THREE.Object3D): THREE.Material[] {
 /** Everything the scene draws hidden but `kept`, by its materials (the culled plants show themselves again as they
  *  are packed for each render, `world/culling.ts`: hidden by their meshes, the forest's thicket stood between the fire
  *  and the camera; the lights stay, their count is in every lit program); returns what shows it again. */
-function hideAllBut(kept: THREE.Object3D[]): () => void {
+function hideAllBut(kept: Node[]): () => void {
   const keep = new Set(kept.flatMap(materialsOf));
-  const hidden = new Set<THREE.Material>();
+  const hidden = new Set<Material>();
   G.scene.traverse((object) => {
     if (!drawable(object)) return;
     for (const material of materialsOf(object)) {
@@ -593,7 +656,7 @@ function hideAllBut(kept: THREE.Object3D[]): () => void {
 
 /** The flames' shot from `side` degrees round them from the arena's middle, level with their `height`'s middle. */
 function turnShot(fire: Fire, side: number, height: number): Shot {
-  const from = towardMiddle(fire).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(side));
+  const from = towardMiddle(fire).applyAxisAngle(new Vec3(0, 1, 0), Maths.degToRad(side));
   return { name: `from ${side}°`, from, distance: TURN_DISTANCE, rise: height / 2, fov: TURN_FOV };
 }
 
@@ -602,14 +665,22 @@ function turnShot(fire: Fire, side: number, height: number): Shot {
  *  forest, showed in the difference between them, its edges where the flames' box stood), and the logs taken from
  *  the flames' shader (hidden, they still cut the flames behind them: from behind, the bonfire's flames were 0.42
  *  alike their front's mirror, carved by logs not drawn). */
-function readFlames(lab: Lab, fire: Fire, shot: Shot): FireFrame {
+async function readFlames(lab: Lab, fire: Fire, shot: Shot): Promise<FireFrame> {
   const restore = hideAllBut(fire.parts);
+  // (the particles' pools hidden by their own switch: the engine draws a pool by its points' `visible`, not its
+  // material's, and the forest's motes and the fire's sparks, left in, made its flames 0.55 alike their mirror)
+  const pools = [particles.glow.points, particles.smoke.points];
+  const shown = pools.map((pool) => pool.visible);
+  for (const pool of pools) pool.visible = false;
   const flames = flamesOf(fire);
   renderer.holdAdaptation(true);
   try {
-    return flames ? logsUnknown(flames, () => readFire(lab, fire, shot)) : readFire(lab, fire, shot);
+    return await (flames ? logsUnknownWhile(flames, () => readFire(lab, fire, shot)) : readFire(lab, fire, shot));
   } finally {
     renderer.holdAdaptation(false);
+    pools.forEach((pool, at) => {
+      pool.visible = shown[at];
+    });
     restore();
   }
 }
@@ -624,8 +695,9 @@ interface TurnReading {
 }
 
 /** `fire`'s flames read from round them now, `height` m tall. */
-function readTurning(lab: Lab, fire: Fire, height: number): TurnReading {
-  const frames = TURN_SIDES.map((side) => readFlames(lab, fire, turnShot(fire, side, height)));
+async function readTurning(lab: Lab, fire: Fire, height: number): Promise<TurnReading> {
+  const frames: FireFrame[] = [];
+  for (const side of TURN_SIDES) frames.push(await readFlames(lab, fire, turnShot(fire, side, height)));
   const alone = frames.map((frame) => frameStats(frame).alone);
   const width = frames[0].shown.width;
   const far = TURN_SIDES.indexOf(180);
@@ -667,7 +739,7 @@ function plantsLine(reaching: Reaching[], column: Column): string {
 
 /** The turning's and the plants' canaries: the far side's flames its near side's as they are, and a plant grown in
  *  the fire's middle; a problem each it missed. */
-function roundCanaries(turned: TurnReading, group: THREE.Object3D, column: Column): string[] {
+function roundCanaries(turned: TurnReading, group: Node, column: Column): string[] {
   const missed: string[] = [];
   // (flames too even to tell say nothing of a face shown twice either)
   const sameFace = turningOf(turned.alone[0], turned.alone[0], turned.width);
@@ -717,7 +789,7 @@ function costLine(cost: FlameCost | null, where: string): string {
 
 /** What the flames take of the GPU as the game shows them, over the shoulder with the hero before the fire, drawn and
  *  not in turns. */
-async function gameViewCost(lab: Lab, biome: BiomeId, fire: Fire, at: THREE.Vector2, facing: number):
+async function gameViewCost(lab: Lab, biome: BiomeId, fire: Fire, at: Vec2, facing: number):
   Promise<FlameCost | null> {
   await standIn(lab, { biome, view: 'third', facing, at: [at.x, at.y] });
   const drawing = lab.drawing;
@@ -772,9 +844,9 @@ async function costCanary(lab: Lab, fire: Fire, shot: Shot, cost: FlameCost): Pr
 }
 
 /** The game's views of the fire with the hero before it, each as the player sees it, round the fire. */
-async function viewsOf(lab: Lab, biome: BiomeId, fire: Fire, at: THREE.Vector2, facing: number): Promise<Pictured[]> {
+async function viewsOf(lab: Lab, biome: BiomeId, fire: Fire, at: Vec2, facing: number): Promise<Pictured[]> {
   const corners = [-1, 1].flatMap((side) => [0, 1.8].map((rise) => {
-    const across = new THREE.Vector3(-towardMiddle(fire).z, 0, towardMiddle(fire).x).multiplyScalar(side);
+    const across = new Vec3(-towardMiddle(fire).z, 0, towardMiddle(fire).x).multiplyScalar(side);
     return fire.at.clone().setY(fire.base + rise).add(across);
   }));
   const pictured: Pictured[] = [];
@@ -795,13 +867,14 @@ async function viewsOf(lab: Lab, biome: BiomeId, fire: Fire, at: THREE.Vector2, 
 /** `lab fire` in one biome: its first fire read and pictured; its faults and the canaries missed are problems. */
 export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
   const { biome, seconds, canary } = options;
+  for (const [path, values] of Object.entries(options.tune ?? {})) window.__tune?.(path, values);
   if (G.arena.biome !== biome) G.arena.setBiome(biome);
   const fires = firesIn(biome);
   if (!fires.length) return { text: `${biome}: no fire`, problems: [`${biome}: no warm light, no fire found`] };
   const found = fires[0];
-  const stand = new THREE.Vector2(found.at.x, found.at.z).addScaledVector(
-    new THREE.Vector2(towardMiddle(found).x, towardMiddle(found).z), HERO_OFF);
-  const facing = THREE.MathUtils.radToDeg(Math.atan2(found.at.x - stand.x, found.at.z - stand.y));
+  const stand = new Vec2(found.at.x, found.at.z).addScaledVector(
+    new Vec2(towardMiddle(found).x, towardMiddle(found).z), HERO_OFF);
+  const facing = Maths.radToDeg(Math.atan2(found.at.x - stand.x, found.at.z - stand.y));
   await standIn(lab, { biome, view: 'top', facing, at: [stand.x, stand.y] });
   await lab.step(SETTLE_FRAMES);
   const fire = found;
@@ -821,7 +894,7 @@ export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
     ? await timedFrom(lab, fire, shots.beside, (draw) => flameCost(fire.parts, draw))
     : undefined;
   const fromGame = options.cost ? await gameViewCost(lab, biome, fire, stand, facing) : undefined;
-  const turned = readTurning(lab, fire, size.height);
+  const turned = await readTurning(lab, fire, size.height);
   const lines = [
     `${biome}: ${counted(fires.length, 'fire')}; the first at ${fire.at.x.toFixed(1)}, ${fire.at.z.toFixed(1)}, `
       + `its bed ${fire.base.toFixed(2)} m up, its own light drawn by ${counted(fire.parts.length, 'part')}`,
@@ -841,14 +914,15 @@ export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
   }
   if (plants.length) problems.push(`${biome}: plants reach over the fire: ${reachingText(plants)}`);
   if (canary) {
-    problems.push(...readingCanaries(lab, fire, shots.beside, reading).map((missed) => `${biome}: ${missed}`));
+    const readingMissed = await readingCanaries(lab, fire, shots.beside, reading);
+    problems.push(...readingMissed.map((missed) => `${biome}: ${missed}`));
     if (flashesIn(strobed(lights)) < FLASHES_MOST) problems.push(`${biome}: canary: the strobe went unseen`);
     problems.push(...roundCanaries(turned, group, column).map((missed) => `${biome}: ${missed}`));
     if (cost) {
       problems.push(...(await costCanary(lab, fire, shots.beside, cost)).map((missed) => `${biome}: ${missed}`));
     }
   }
-  const above = readFire(lab, fire, shots.above);
+  const above = await readFire(lab, fire, shots.above);
   const flames = flamesOf(fire);
   const solids = solidsUnder(G.arena.groupOf(G.arena.biome), fire);
   const below = flames && inBowl(solids, fire) ? await readFromBelow(lab, fire, flames, solids, canary) : null;
@@ -857,11 +931,13 @@ export async function fire(lab: Lab, options: FireOptions): Promise<Report> {
     lines.push(found.line);
     problems.push(...found.problems.map((problem) => `${biome}: ${problem}`));
   }
-  const faded = flames ? fadeFrames(lab, fire, flames) : null;
+  const faded = flames ? await fadeFrames(lab, fire, flames) : null;
   if (faded) {
-    const found = fadeFound(readFade(faded, canary), canary);
+    const reading = readFade(faded, canary);
+    const found = fadeFound(reading, canary);
     lines.push(found.line);
     problems.push(...found.problems.map((problem) => `${biome}: ${problem}`));
+    if (flames && reading.flames === 0) problems.push(`${biome}: the flames as they stand: ${stateOf(flames)}`);
   } else if (flames) {
     problems.push(`${biome}: from beside it the flames' box is face-on: no hole's end across its faces alone`);
   }

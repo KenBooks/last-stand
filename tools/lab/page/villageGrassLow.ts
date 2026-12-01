@@ -7,7 +7,7 @@
 // Very low spreads them four times as far (from play, a laptop's integrated GPU at 5 frames a second over the shoulder
 // with a sixteenth of its pixels drawn: the grass was 296k of the frame's 534k triangles) and must shade at most a
 // tenth of High's. Each is pictured. `canary` leaves the blades as close as High's on Low, which must be found.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
@@ -17,14 +17,14 @@ import { qualityLevel, useQuality } from '../../../src/core/quality';
 import { setGrassSpread } from '../../../src/world/meadow';
 import { drawFrame } from './light';
 import { viewBy } from './villageHallCull';
-import { grassShaded } from './grassCount';
+import { countRead, grassShaded } from './grassCount';
 import type { LightsChecked } from './villageLights';
 import { PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 import { plainMade } from './villageBloomLow';
 import { drawnWhole } from './gpuTurns';
 
 /** where he stands and the way he faces: open meadow ahead, the cottages off to the side */
-const STAND = new THREE.Vector3(10, 0, 4);
+const STAND = new Vec3(10, 0, 4);
 const FACING = Math.PI / 2;
 /** the frames given to settle after a switch */
 const SETTLE = 30;
@@ -49,13 +49,14 @@ const percent = (share: number): string => `${(share * 100).toFixed(0)}%`;
  *  set was made (the plain levels' lit shaders are a set of their own, made aside as the level switches: counted from
  *  the switch, they were 66, none of them the grass's). */
 async function drawnAt(lab: Lab, level: Level, canary: boolean): Promise<{ vertices: number; made: string[] }> {
+  const since = countRead();
   useQuality(level);
   if (canary && level !== 'high') setGrassSpread(1);
   await plainMade(lab);
   const before = PIPELINES_ASKED.length;
   await lab.step(SETTLE);
   drawFrame(lab);
-  const { vertices } = await grassShaded(lab);
+  const { vertices } = await grassShaded(lab, since);
   return { vertices, made: PIPELINES_ASKED.slice(before).map((asked) => `${level}: ${asked.kind} ${asked.what}`) };
 }
 

@@ -8,14 +8,15 @@
 // round past the neck's range on one frame, and bends the drawn fist on its forearm, which the measure must catch.
 // `--trace` lists the leg IK frame by frame as the gait's does (`legTrace.ts`), each frame's joints past their ranges
 // after it.
-import * as THREE from 'three';
-import type { Frame, Lab, Pictured } from './lab';
+import { Maths, Node, Quat, SkinnedMesh, Vec3 } from './sceneApi.ts';
+import type { Frame, Lab, Pictured, ViewName } from './lab';
 import {
   breaches, elevationLimit, measureBody, rotationRange, ROM, type BodyAngles, type Breach,
 } from '../../../src/entities/models/anatomy';
 import type { Joints } from '../../../src/entities/models/rig';
 import type { LegIK } from '../../../src/entities/models/ik';
 import type { WeaponStyle } from '../../../src/loot/loadout';
+import type { ViewMode } from '../../../src/core/renderer';
 import type { LowerGrip } from '../../../src/types';
 import { LegTrace, traceSpanOf } from './legTrace';
 import { bindKnown, holdFor, pressing, skillNamed } from './cast';
@@ -40,11 +41,11 @@ import { ArmsPinned, describeStrain, pinnedCanary, type ArmLimits, type Ranges }
  * 60 degrees off its forearm read as within its range (the meshes' mark went with the sculpted hands, and every
  * wrist the lab read after them was the joint's).
  */
-export function drawnHand(hand: THREE.Object3D): THREE.Object3D {
+export function drawnHand(hand: Node): Node {
   const marked = hand.children.find((child) => child.userData.drawnHand);
   if (marked) return marked;
-  const drawn = (child: THREE.Object3D) => (child as THREE.SkinnedMesh).isSkinnedMesh || child.userData.own;
-  const found = hand.children.find((child) => (child as THREE.Group).isGroup && child.children.some(drawn));
+  const drawn = (child: Node) => (child as SkinnedMesh).isSkinnedMesh || child.userData.own;
+  const found = hand.children.find((child) => (child as Node).isNode && child.children.some(drawn));
   if (!found) {
     throw new Error(`lab: no drawn hand on ${hand.name || 'a hand joint'}: its wrist would be read off the joint`);
   }
@@ -118,19 +119,19 @@ export function bodyBreaches(joints: Joints, gripping: readonly Side[] = []): Bo
 
 /** the wrist canary: how far the drawn fist is bent on its forearm each way (degrees), and how near the measure must
  *  read it */
-const WRIST_CANARY = [{ axis: new THREE.Vector3(1, 0, 0), angle: 60, reads: 'flexion' },
-  { axis: new THREE.Vector3(0, 0, -1), angle: 60, reads: 'ulnar' }] as const;
+const WRIST_CANARY = [{ axis: new Vec3(1, 0, 0), angle: 60, reads: 'flexion' },
+  { axis: new Vec3(0, 0, -1), angle: 60, reads: 'ulnar' }] as const;
 const WRIST_CANARY_NEAR = 3;
 
 /** The node the right hand's sculpted surface hangs on, found from the surface (not as `drawnHand` finds it): what a
  *  turn must turn to move the hand as it's drawn. */
-function fistDrawn(hand: THREE.Object3D): THREE.Object3D {
-  let surface: THREE.Object3D | null = null;
+function fistDrawn(hand: Node): Node {
+  let surface: Node | null = null;
   hand.traverse((child) => {
-    if (!surface && (child as THREE.SkinnedMesh).isSkinnedMesh) surface = child;
+    if (!surface && (child as SkinnedMesh).isSkinnedMesh) surface = child;
   });
   if (!surface) throw new Error('lab: the wrist canary found no sculpted hand to bend');
-  return (surface as THREE.Object3D).parent!;
+  return (surface as Node).parent!;
 }
 
 /**
@@ -142,9 +143,9 @@ export function wristCanary(lab: Lab): string[] {
   const fist = fistDrawn(lab.joints.handR);
   const was = fist.quaternion.clone();
   const verdicts = WRIST_CANARY.map(({ axis, angle, reads }) => {
-    const forearm = lab.joints.elbowR.getWorldQuaternion(new THREE.Quaternion());
-    const bent = forearm.multiply(new THREE.Quaternion().setFromAxisAngle(axis, THREE.MathUtils.degToRad(angle)));
-    const parent = fist.parent!.getWorldQuaternion(new THREE.Quaternion());
+    const forearm = lab.joints.elbowR.getWorldQuaternion(new Quat());
+    const bent = forearm.multiply(new Quat().setFromAxisAngle(axis, Maths.degToRad(angle)));
+    const parent = fist.parent!.getWorldQuaternion(new Quat());
     fist.quaternion.copy(parent.invert().multiply(bent));
     const { angles } = bodyBreaches(lab.joints);
     const flexion = angles['wristR.flexion'];
@@ -267,6 +268,14 @@ export interface RangeOptions {
    *  the arena's wall facing out, a two-hander's blow comes down on it */
   at?: [number, number];
   facing?: number;
+  /** the game's view every scenario is set up in (top-down by default): `armik` runs them through the eyes too */
+  view?: ViewMode;
+}
+
+/** The views a moment is pictured in: the game's own as the scenarios run in it (through the eyes the eyes' view,
+ *  which is all a moment there may be pictured in besides the close-ups), and from the front and the left. */
+function shownIn(options: RangeOptions): ViewName[] {
+  return [options.view === 'first' ? 'eyes' : 'third', 'front', 'left'];
 }
 
 /** where every scenario starts: open ground, facing +z */
@@ -421,13 +430,14 @@ async function runScenario(
   const at = options.at ?? START;
   const fixture = { at, facing: options.facing ?? 0, nocked: Boolean(lab.player.cls.quiver), fresh: true };
   if (options.biome && G.arena.biome !== options.biome) G.arena.setBiome(options.biome);
-  await lab.setup({ ...fixture, gear: options.gear, weapon: options.weapon, tune: options.tune });
+  const view = options.view ? { view: options.view } : {};
+  await lab.setup({ ...fixture, ...view, gear: options.gear, weapon: options.weapon, tune: options.tune });
   const run: ScenarioRun = {
     frame: 0, framesPast: 0, grip: freshLetGo(), worstHere: PICTURE_FROM, moment: null, pinnedMoment: null,
     bodyMoment: null, fastest: 0, fastestAt: '',
   };
   const ankles = [lab.joints.ankleL, lab.joints.ankleR];
-  const last = ankles.map((ankle) => ankle.getWorldPosition(new THREE.Vector3()));
+  const last = ankles.map((ankle) => ankle.getWorldPosition(new Vec3()));
   const tip = new TipMoves(scenario.name);
   const flask = new FlaskMoves(scenario.name);
   const floor = new WeaponFloor(scenario.name);
@@ -483,7 +493,7 @@ async function runScenario(
     if (armDepth > (run.armsInDeepest ?? ARM_PICTURED_FROM - PICTURE_STEP) + PICTURE_STEP) {
       run.armsInDeepest = armDepth;
       const parts = inBody.map((arm) => `${arm.limb} ${(arm.depth * 100).toFixed(1)} cm in the ${arm.solid}`);
-      run.armsInMoment = lab.picture(`${scenario.what}, an arm in the body`, ['third', 'front', 'left'], [
+      run.armsInMoment = lab.picture(`${scenario.what}, an arm in the body`, shownIn(options), [
         `frame ${run.frame}${momentIn(lab)}`, parts.join(', '),
       ]);
     }
@@ -496,18 +506,18 @@ async function runScenario(
     }
     if (legWorst && legWorst.depth > (run.legsPictured ?? -PICTURE_STEP) + PICTURE_STEP) {
       run.legsPictured = legWorst.depth;
-      run.legsMoment = lab.picture(`${scenario.what}, an arm in a leg`, ['third', 'front', 'left'], [
+      run.legsMoment = lab.picture(`${scenario.what}, an arm in a leg`, shownIn(options), [
         `frame ${run.frame}${momentIn(lab)}`, describeArmInLeg(legWorst),
       ]);
     }
     const deeper = through.observe(lab, `${run.frame}${momentIn(lab)}`);
-    if (deeper) run.bodyMoment = lab.picture(`${scenario.what}, the weapon in the body`, ['third', 'front', 'left'], [
+    if (deeper) run.bodyMoment = lab.picture(`${scenario.what}, the weapon in the body`, shownIn(options), [
       `frame ${run.frame}${momentIn(lab)}`, `the weapon ${deeper}`,
     ]);
     const worse = pinned.observe(angles, grippingRanges(lab), `${run.frame}${momentIn(lab)}`);
     if (worse) {
       const notes = [`frame ${run.frame}${momentIn(lab)}`, describeStrain(worse)];
-      run.pinnedMoment = lab.picture(`${scenario.what}, pinned`, ['third', 'front', 'left'], notes);
+      run.pinnedMoment = lab.picture(`${scenario.what}, pinned`, shownIn(options), notes);
     }
     tracer?.observe(run.frame);
     const traced = tracer?.frames.at(-1);
@@ -515,10 +525,10 @@ async function runScenario(
     if (found.length && found[0].by > run.worstHere) {
       run.worstHere = found[0].by;
       const notes = [`frame ${run.frame}`, describeBreach(found[0]) + contextOf(lab, angles, found[0].name)];
-      run.moment = lab.picture(`${scenario.what}, worst`, ['third', 'front', 'left'], notes);
+      run.moment = lab.picture(`${scenario.what}, worst`, shownIn(options), notes);
     }
     ankles.forEach((ankle, side) => {
-      const now = ankle.getWorldPosition(new THREE.Vector3());
+      const now = ankle.getWorldPosition(new Vec3());
       const moved = now.distanceTo(last[side]);
       last[side].copy(now);
       if (run.frame === 0 || moved <= run.fastest) return;
@@ -584,7 +594,7 @@ function castPress(lab: Lab, options: RangeOptions): { frame: Frame; frames: num
   const { key, def } = skillNamed(options.skill);
   lab.player.cooldowns.clear();
   const facing = lab.player.facing;
-  const ahead = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+  const ahead = new Vec3(Math.sin(facing), 0, Math.cos(facing));
   const aim = lab.player.pos.clone().addScaledVector(ahead, CAST_AIM);
   const frames = Math.max(1, Math.round(holdFor(def) / (window.__labClock.frame / 1000)));
   return { frame: pressing(key, aim, true), frames };
@@ -744,7 +754,7 @@ async function foeAhead(lab: Lab, scenario: RangeScenario, options: RangeOptions
   if (!options.foe || scenario.name !== 'cast') return null;
   const ahead = options.foeAt ?? FOE_AHEAD;
   const facing = lab.player.facing;
-  const at = lab.player.pos.clone().add(new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing)).multiplyScalar(ahead));
+  const at = lab.player.pos.clone().add(new Vec3(Math.sin(facing), 0, Math.cos(facing)).multiplyScalar(ahead));
   const foe = lab.spawnFoe(options.foe as EnemyId, at);
   await lab.until(() => foe.spawning <= 0, 600, `the ${options.foe} ahead never rose`);
   return new WeaponOnFoe(foe);

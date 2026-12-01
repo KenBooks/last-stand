@@ -1,6 +1,23 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * What one arm remembers from solve to solve.
+ */
+export class ArmMemory {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor();
+    /**
+     * What it remembers (`remembered`): its elbow, girdle, slant and turn about a handle, each after a flag.
+     */
+    read(out: Float64Array): void;
+    /**
+     * Remembering `numbers` again (`recall`), as `read` gives them; its elbow's last swing kept.
+     */
+    write(numbers: Float64Array | number[]): void;
+}
+
 export class Engine {
     private constructor();
     free(): void;
@@ -13,9 +30,18 @@ export class Engine {
     add_material(params: Float32Array | number[], maps: Uint32Array | number[], key: number): number;
     add_mesh(positions: Float32Array | number[], normals: Float32Array | number[], uvs: Float32Array | number[], colors: Float32Array | number[], color_size: number, indices: Uint32Array | number[], joints: Uint16Array | number[], weights: Float32Array | number[]): number;
     /**
+     * A node under `parent` (`u32::MAX`: under nothing), for what moves (nodes.rs): its place, turn and size
+     * written by the page into `node_locals`, ten floats a node by its id, and whether it's shown into `node_shown`.
+     */
+    add_node(parent: number): number;
+    /**
      * A shader of the page's: WGSL for the lit shader's two hooks (lit/*.wgsl). Its id.
      */
     add_shader(hooks: string): number;
+    /**
+     * A skin whose bones follow the nodes `joints`, each bound with its inverse in `inverses`, 16 floats a bone.
+     */
+    add_skin(joints: Uint32Array | number[], inverses: Float32Array | number[]): number;
     /**
      * A map from its RGBA bytes; 0 if they don't fit its size.
      */
@@ -30,6 +56,11 @@ export class Engine {
      */
     add_volume(width: number, height: number, depth: number, cells: Uint8Array | number[]): number;
     /**
+     * The batches whose pipeline was first met in a frame's draw (`Gpu::asked_in_draw`): place, material and
+     * mesh each, flat.
+     */
+    asked_in_draw(): Uint32Array;
+    /**
      * A face of a lamp's shadow drawn (`Engine::bake_lamp_face`).
      */
     bake_lamp_face(layer: number, records: number, bone_floats: number): void;
@@ -39,6 +70,15 @@ export class Engine {
      * its walls' tops. How many cells it's made of.
      */
     bake_lights(bounds: Float32Array | number[], cell: number, lights: Float32Array | number[], casters: number, near: number, shelter: Float32Array | number[]): number;
+    /**
+     * The still lights' bake's next step (`Engine::bake_step`), at the head of a frame, before its records:
+     * whether more is left. The game takes them, so it knows the frame its lights move into the volume.
+     */
+    bake_step(): boolean;
+    /**
+     * Whether the still lights' bake is still under way (`bake_step`).
+     */
+    baking(): boolean;
     /**
      * Where the page writes the skinned meshes' bones, 16 floats each, with room for `floats`.
      */
@@ -58,9 +98,68 @@ export class Engine {
      */
     breakdown_names(): string;
     /**
-     * The engine drawing to `canvas`, at the canvas's own size.
+     * The engine drawing to `canvas`, at the canvas's own size; with `hdr`, the canvas made in extended range where
+     * the browser can make one (`hdr()` says whether it did).
      */
-    static create(canvas: HTMLCanvasElement): Promise<Engine>;
+    static create(canvas: HTMLCanvasElement, hdr: boolean): Promise<Engine>;
+    /**
+     * A body running `program` on `nodes` (its rig's joints, the root first), each as `joints` has it (14 numbers:
+     * place, angles, their order, quaternion, size), its parents in the rig (-1 the root's), its named joints in the
+     * rig's `Named` order, its legs' lengths and whether it walks: its id, or why it can't run.
+     */
+    crowd_add(program: number, nodes: Uint32Array | number[], parents: Int32Array | number[], named: Uint32Array | number[], thigh: number, shin: number, walks: boolean, joints: Float64Array | number[]): number;
+    /**
+     * A crowd begun again, empty, each body reading `inputs` inputs and writing `outputs` outputs.
+     */
+    crowd_begin(inputs: number, outputs: number): void;
+    /**
+     * How fast a body's legs step against its cycle (1 with no legs).
+     */
+    crowd_cadence(body: number): number;
+    /**
+     * A body let go.
+     */
+    crowd_drop(body: number): void;
+    /**
+     * Where the page writes each body's flags, a byte a body (1 posed this frame, 2 its legs on). Adding a body may
+     * move it.
+     */
+    crowd_flags(): number;
+    /**
+     * Where the page writes each body's inputs, the crowd's count a body by its id. Adding a body may move it.
+     */
+    crowd_inputs(): number;
+    /**
+     * Whether a body's walk cycle may set off now: none while its legs walk, or with no legs (`crowd_set_off` would
+     * give its phase back as it is).
+     */
+    crowd_may_set_off(body: number): boolean;
+    /**
+     * Where each body's outputs are, as its last pose wrote them. Adding a body may move it.
+     */
+    crowd_outputs(): number;
+    /**
+     * A pose program from its numbers (three an instruction), checked: its id, or why it's refused.
+     */
+    crowd_program(numbers: Float64Array | number[]): number;
+    /**
+     * A body's walk cycle setting off from standing, its root at `root_world` (16 numbers): the phase it starts at.
+     */
+    crowd_set_off(body: number, phase: number, root_world: Float64Array | number[]): number;
+    /**
+     * A body's feet's shapes (sole, toe, heel, the left then the right).
+     */
+    crowd_shape(body: number, numbers: Float64Array | number[]): void;
+    /**
+     * A record drawn on a node every frame it's seen: `record` as the page writes one, its matrix the node's after
+     * `offset` (16 floats) where `placed`, else `offset` alone; on `skin`'s bones (`u32::MAX`: none); culled by a
+     * sphere `reach` round the node (0: not here).
+     */
+    draw_on_node(node: number, record: Float32Array | number[], offset: Float32Array | number[], placed: boolean, skin: number, reach: number): number;
+    /**
+     * Whether the scene is drawn straight onto the screen now (`Gpu::draws_direct`).
+     */
+    draws_direct(): boolean;
     drop_instances(id: number): void;
     /**
      * A run of kept records let go.
@@ -72,14 +171,34 @@ export class Engine {
     drop_lights(): void;
     drop_material(id: number): void;
     drop_mesh(id: number): void;
+    /**
+     * A node let go.
+     */
+    drop_node(id: number): void;
+    /**
+     * A record drawn on a node let go.
+     */
+    drop_node_drawn(id: number): void;
+    /**
+     * A skin let go.
+     */
+    drop_skin(id: number): void;
     drop_texture(id: number): void;
     /**
      * Where the page writes the frame's globals (`Globals` in common.wgsl).
      */
     globals(): number;
     /**
-     * Whether the next frame leaves the sun's shadow as it was last drawn: the page draws it in turns.
+     * Whether the canvas was made in extended range: a float16 canvas whose values past 1 show brighter than the
+     * screen's white on a display in HDR mode. The grade's HDR numbers (`Pass.hdr`) say what it draws there.
      */
+    hdr(): boolean;
+    /**
+     * Whether the next frame leaves the sun's shadow as it was last drawn: the page draws it in turns.
+     * The frames drawn with none of the nodes' draws, or with them again: for a profile of what a frame costs
+     * with nothing in it (its passes, its particles).
+     */
+    hide_nodes(hidden: boolean): void;
     hold_shadow(held: boolean): void;
     /**
      * Shaders of the page's drawn by one module from now on (joined.rs): their materials made after this draw
@@ -98,9 +217,130 @@ export class Engine {
      */
     kept(): number;
     /**
+     * No outline from the next frame on.
+     */
+    no_outline(): void;
+    /**
+     * Where the page writes each record drawn on a node's glow (`plan::GLOW`: its light times one and this), a float
+     * a record by its id. Drawing a record may move it.
+     */
+    node_drawn_glows(): number;
+    /**
+     * Where the page writes the nodes' numbers, ten floats a node by its id. Adding a node may move it.
+     */
+    node_locals(): number;
+    /**
+     * Where every node's matrix under its parent is, 16 floats a node by its id, as last placed.
+     */
+    node_matrices(): number;
+    /**
+     * Where the page writes each node's own numbers, 8 floats a node by its id, handed to every record drawn on it
+     * (`plan::OWN`). Adding a node may move it.
+     */
+    node_own(): number;
+    /**
+     * Where the page writes whether each node is shown, a byte a node by its id. Adding a node may move it.
+     */
+    node_shown(): number;
+    /**
+     * Where every node's matrix is, 16 floats a node by its id, as last placed. Adding a node may move it.
+     */
+    node_worlds(): number;
+    /**
+     * What the last frame drew of the nodes: their records, their bones' floats, how many were out of view, and
+     * how many nodes are held.
+     */
+    nodes_drawn(): Float32Array;
+    /**
+     * The overlay's atlas made `side` pixels square, cleared, if it isn't so already.
+     */
+    overlay_atlas(side: number): void;
+    /**
+     * The `width` by `height` pixels of a canvas of the page's from `from_x`, `from_y` copied into the atlas at `x`,
+     * `y`, its colours premultiplied by its alpha (as the overlay draws them); false for a source it can't take.
+     * (Read where the page painted them: copied to a canvas's top left first, each run was drawn twice on the CPU.)
+     */
+    overlay_paint(source: any, from_x: number, from_y: number, width: number, height: number, x: number, y: number): boolean;
+    /**
+     * The atlas packed again on the GPU: made anew `side` pixels square, each of `moves` (six numbers a picture: from
+     * x, y, to x, y, width, height) copied over from the old one.
+     */
+    overlay_repack(side: number, moves: Uint32Array | number[]): void;
+    /**
+     * The overlay's rows from the next frame on (`ROW_FLOATS` each: a box of the screen in its pixels, its slot's
+     * corners' uv, its share), over a screen of `width` by `height` pixels; none, nothing laid over it.
+     */
+    overlay_rows(rows: Float32Array | number[], width: number, height: number): void;
+    /**
+     * How many of pool `which`'s particles were alive a frame or two ago (the GPU's count).
+     */
+    particles_alive(which: number): number;
+    /**
+     * The most pixels a frame's particles may cover, a share of the scene's (0: no budget): past it a share of
+     * them is drawn, each brighter by the light of those let go.
+     */
+    particles_budget(share: number): void;
+    /**
+     * Pool `which`'s particles let go (below 0: every pool's).
+     */
+    particles_clear(which: number): void;
+    /**
+     * The pixels the particles covered as of a frame or two ago, every layer: what a phone's GPU pays for them.
+     */
+    particles_fill(): number;
+    /**
+     * The share of the particles drawn to fit the budget (1: all).
+     */
+    particles_kept(): number;
+    /**
+     * Pool `which` (0 blended by its alpha, 1 added) made with room for `capacity` particles in each band of life,
+     * none alive (each band's ring starts small and grows as it needs to, up to that).
+     */
+    particles_make(which: number, capacity: number): void;
+    /**
+     * How many slots pool `which`'s rings move and draw a frame: those alive and the dead among them.
+     */
+    particles_moved(which: number): number;
+    /**
+     * Whether pool `which` is drawn.
+     */
+    particles_show(which: number, shown: boolean): void;
+    /**
+     * `particles` spawned into pool `which`, 20 floats each (`PARTICLE_FLOATS`: where it is and its life; its
+     * velocity and its whole life; its sizes at birth and death, its alpha, its gravity; its first colour and its
+     * drag; its last colour and a float unused).
+     */
+    particles_spawn(which: number, particles: Float32Array | number[]): void;
+    /**
+     * Every particle moved on by `dt` s at the next frame.
+     */
+    particles_step(dt: number): void;
+    /**
+     * Each particle spawned from here on spawned `times` times, a little apart: a harness's, to find how many
+     * the engine holds.
+     */
+    particles_times(times: number): void;
+    /**
+     * The fill the particles would have had every one been drawn, as of a frame or two ago (pixels).
+     */
+    particles_whole_fill(): number;
+    /**
+     * Every node's matrix made now, ahead of the frame, for the page to read back (`node_worlds`).
+     */
+    place_nodes(): void;
+    /**
      * The frame's time read if it has come back, with no frame drawn (`stats` says when it has).
      */
     poll_clock(): void;
+    /**
+     * Every flagged body posed onto its nodes, from its root as the page wrote it: how many were posed.
+     */
+    pose_crowd(): number;
+    /**
+     * The wind's pipelines made now, if they aren't yet: early in a boot, so they've compiled by the time a logo
+     * blows (made as it blew, its first frame would wait for them).
+     */
+    prepare_wind(): void;
     /**
      * A material's pipeline for a kind of mesh made ahead of its first draw.
      */
@@ -119,8 +359,21 @@ export class Engine {
      * a screen cleared to a colour.
      */
     render(records: number, bone_floats: number, red: number, green: number, blue: number): void;
+    /**
+     * The last frame's scene kept and only what's laid over it drawn again (the grade, the outline, the labels,
+     * the panels): for a frame whose world, camera and grade are the last frame's and whose UI changed.
+     */
+    render_over(): void;
     replace_material(id: number, params: Float32Array | number[], maps: Uint32Array | number[], key: number): void;
+    /**
+     * The canvas drawn onto at `width` by `height`, its own pixels: the grade scales the scene up to it, and the
+     * outline, the labels and the panels are drawn at it (`resize_scene` is the scene's size).
+     */
     resize(width: number, height: number): void;
+    /**
+     * The scene drawn at `width` by `height`: a quality level's share of the canvas's pixels, or all of them.
+     */
+    resize_scene(width: number, height: number): void;
     /**
      * The bloom's passes drawn or left out, for a profile of the frame.
      */
@@ -173,6 +426,11 @@ export class Engine {
      */
     set_lights_apart(places: Float32Array | number[]): void;
     /**
+     * The making of the scene's pipelines a game asks for (`Gpu::set_lit_mode`): by the lit shaders made for
+     * the plain levels alone, and straight onto the screen.
+     */
+    set_lit_mode(plain: boolean, direct: boolean): void;
+    /**
      * The grade's look, a game's own over the frame (`Gpu::set_look`).
      */
     set_look(numbers: Float32Array | number[]): void;
@@ -182,6 +440,24 @@ export class Engine {
      * A mesh's vertices written again in place; false if their count changed.
      */
     set_mesh_vertices(id: number, positions: Float32Array | number[], normals: Float32Array | number[], uvs: Float32Array | number[], colors: Float32Array | number[], color_size: number): boolean;
+    /**
+     * A record drawn on a node given other flags.
+     */
+    set_node_drawn_flags(id: number, flags: number): void;
+    /**
+     * A node moved under another.
+     */
+    set_node_parent(id: number, parent: number): void;
+    /**
+     * An outline from the next frame on round the records the page flags `OUTLINED`: in `red`, `green`, `blue`
+     * (as the screen shows them) at `strength`, its line `line` screen pixels wide and its glow reaching `glow`,
+     * drawn within the box `x`, `y`, `width`, `height` (screen pixels from the top left).
+     */
+    set_outline(red: number, green: number, blue: number, strength: number, line: number, glow: number, x: number, y: number, width: number, height: number): void;
+    /**
+     * The scene's maps read plainly, or as they are (`Gpu::set_plain_maps`).
+     */
+    set_plain_maps(on: boolean): void;
     /**
      * The scene drawn by the lit shaders made for the plain levels alone, or not (`Gpu::set_plain_only`).
      */
@@ -199,6 +475,10 @@ export class Engine {
      */
     set_sight_roofs(texels: Uint8Array | number[], side: number): void;
     /**
+     * A skinned mesh in the depth drawn first too, or not (`Gpu::set_skinned_first`).
+     */
+    set_skinned_first(on: boolean): void;
+    /**
      * The frame's particles, 8 floats each (where it is, how wide, its colour): those blended by their alpha,
      * and those added. Kept until set again.
      */
@@ -214,10 +494,153 @@ export class Engine {
      * come back so far, and whether one is on its way (1: a frame drawn now isn't timed); the shadow's
      * triangles, the frames its map was kept, the draws at a share of the pixels, and how many times a point
      * light was left out of a ground cell it reaches; the instances its placed fields kept, and how many they
-     * counted (a few frames late).
+     * counted (a few frames late); the frame's number on the clock (0: not stamped, `take_clock_times`).
      */
     stats(): Float32Array;
+    /**
+     * The frames' times read back since last asked, as pairs of the frame's number on the clock (`stats`' last)
+     * and its time (ms), oldest first: a profile times each frame it draws by its number.
+     */
+    take_clock_times(): Float32Array;
+    /**
+     * A panel's picture `width` by `height` of the UI's pixels (a negative width: none).
+     */
+    ui_content(id: number, width: number, height: number): void;
+    /**
+     * The topmost panel that takes the pointer at `x`, `y` (the UI's pixels), or -1.
+     */
+    ui_hit(x: number, y: number): number;
+    /**
+     * A panel made with the page's id `id` inside `parent` (-1: the screen), before its child `before` (-1: at
+     * its end), laid out by `style` (`ui/style.rs`'s numbers) and painted by `look` (`ui/look.rs`'s).
+     */
+    ui_make(id: number, parent: number, before: number, style: Float32Array | number[], look: Float32Array | number[]): void;
+    /**
+     * A panel's box as last laid out (x, y, width, height in the UI's pixels); empty if it isn't shown.
+     */
+    ui_rect(id: number): Float32Array;
+    ui_relook(id: number, look: Float32Array | number[]): void;
+    /**
+     * A panel taken away, with all inside it.
+     */
+    ui_remove(id: number): void;
+    ui_restyle(id: number, style: Float32Array | number[]): void;
+    /**
+     * How many rows the panels' pass draws.
+     */
+    ui_rows(): number;
+    /**
+     * The panels' screen: `width` by `height` of the UI's pixels, `scale` of the screen's pixels each.
+     */
+    ui_screen(width: number, height: number, scale: number): void;
+    /**
+     * The panels laid out now, if anything changed (the frame does it too): so a box is read as it will be drawn.
+     */
+    ui_update(): void;
+    /**
+     * A field drawn onto `canvas` (laid over the page by the page), its points `places` (two floats each, a place
+     * in the letters' box, 0 to 1 across it), `colors` and `randoms` (four bytes each). The canvas keeps its size.
+     */
+    wind_field(canvas: HTMLCanvasElement, places: Float32Array | number[], colors: Uint8Array | number[], randoms: Uint8Array | number[]): WindField;
 }
+
+/**
+ * One body's leg IK and its rig.
+ */
+export class Legs {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * `bodyPhase` (`side` under 0: between the two).
+     */
+    body_phase(phase: number, side: number): number;
+    cadence(): number;
+    capture_arms(): void;
+    /**
+     * Each foot as the page reads it, `FOOT` numbers: its state (0 planted, 1 swinging, 2 a timed step), where it
+     * stands (x, y, z), its yaw, whether it has a stance's spot and the spot (x, z) and its turn out, where its stride
+     * lands (x, y, z) and how far through it it is; and the lab's reads: dragged, out of reach, where it is in its window,
+     * its pitch and why its last stride left (`LeftFor`'s code).
+     */
+    feet(out: Float64Array): void;
+    hips_turn(): number;
+    hold_arms(weight: number): void;
+    intend(x: number, z: number, faces_way: boolean): void;
+    lean(): number;
+    /**
+     * A body of `parents.len()` joints depth first (-1 the root's), its named joints in `Named`'s order.
+     */
+    constructor(parents: Int32Array | number[], named: Uint32Array | number[], thigh: number, shin: number);
+    pelvis_yaw(): number;
+    /**
+     * The rig put as the page has it: the root's matrix in the world, then each joint's `PUT` numbers.
+     */
+    put(state: Float64Array | number[]): void;
+    /**
+     * The walk cycle as the gait reads it (phase, rate, backing), the pelvis's drop (dropped, wanted) and the frame's
+     * plan (duty, cycle, curve, speed).
+     */
+    reads(out: Float64Array): void;
+    reset(): void;
+    set_off(phase: number): number;
+    /**
+     * Its feet's shapes (sole, toe, heel, the left then the right), as the page reads them at its first update.
+     */
+    shape(numbers: Float64Array | number[]): void;
+    /**
+     * A standing foot's spot (`none`: under its hip).
+     */
+    stance(i: number, none: boolean, x: number, z: number, yaw: number): void;
+    /**
+     * Each joint as the IK left it, `TAKEN` numbers each: which turn it wrote read before both are made fresh.
+     */
+    take(out: Float64Array): void;
+    thigh_forward(side: number): number;
+    /**
+     * `update`, with what the page sets on it directly this frame (`active`, `rooted`); `leg_w` read where `own_legs`.
+     */
+    update(dt: number, phase: number, dead: number, weight: number, lean: number, own_legs: boolean, left: number, right: number, active: boolean, rooted: boolean): void;
+    walking(): boolean;
+}
+
+/**
+ * A field on its canvas: drawn by `draw`, a frame at a time.
+ */
+export class WindField {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * How many points it draws.
+     */
+    count(): number;
+    /**
+     * A frame drawn onto the canvas at its size now: `numbers` the time and where things are (`WIND_FLOATS`), and
+     * `home` whether the target's picture shows under the points.
+     */
+    draw(numbers: Float32Array | number[], home: boolean): void;
+    /**
+     * The target logo's picture (RGBA, `width` by `height`, not premultiplied), landed in from now on.
+     */
+    home(data: Uint8Array | number[], width: number, height: number): void;
+}
+
+/**
+ * An arm solved (`solveArm`): `numbers` its arm, goal and body as the page packs them, `out` its joints and answer.
+ */
+export function arm_solve(memory: ArmMemory, numbers: Float64Array | number[], out: Float64Array): void;
+
+/**
+ * Cloth hung from a waist draped over a body's limbs, in place (cloth.rs): `points` three floats each, `cols` a row
+ * and its first row the waist; `down` and `round` each point's length to the one above and the next round, as cut;
+ * `limbs` eight floats each (an axis's two ends, its radius at each), the hands' `hands` first, then the legs'.
+ */
+export function drape_cloth(points: Float32Array, down: Float32Array | number[], round: Float32Array | number[], limbs: Float64Array | number[], hands: number, cols: number, layer: number, slit: boolean, tucked: boolean, angles: Float32Array | number[], passes: number): void;
+
+/**
+ * The floor's levels and edges (`GROUND_LEVELS`, `GROUND_EDGES`), and the place's relief (`heights` empty: none).
+ */
+export function legs_ground(levels: Float64Array | number[], edges: Float64Array | number[], heights: Float32Array | number[], half: number, cell: number, n: number, dais: boolean): void;
 
 export function start(): void;
 
@@ -225,39 +648,99 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_armmemory_free: (a: number, b: number) => void;
     readonly __wbg_engine_free: (a: number, b: number) => void;
+    readonly __wbg_legs_free: (a: number, b: number) => void;
+    readonly __wbg_windfield_free: (a: number, b: number) => void;
+    readonly arm_solve: (a: number, b: number, c: number, d: number, e: number, f: any) => void;
+    readonly armmemory_new: () => number;
+    readonly armmemory_read: (a: number, b: number, c: number, d: any) => void;
+    readonly armmemory_write: (a: number, b: number, c: number) => void;
+    readonly drape_cloth: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => void;
     readonly engine_add_custom_material: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly engine_add_material: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly engine_add_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
+    readonly engine_add_node: (a: number, b: number) => number;
     readonly engine_add_shader: (a: number, b: number, c: number) => number;
+    readonly engine_add_skin: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly engine_add_texture: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly engine_add_texture_from: (a: number, b: any, c: number, d: number) => number;
     readonly engine_add_volume: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly engine_asked_in_draw: (a: number, b: number) => void;
     readonly engine_bake_lamp_face: (a: number, b: number, c: number, d: number) => void;
     readonly engine_bake_lights: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly engine_bake_step: (a: number) => number;
+    readonly engine_baking: (a: number) => number;
     readonly engine_bones: (a: number, b: number) => number;
     readonly engine_breakdown: (a: number, b: number) => void;
     readonly engine_breakdown_by_shader: (a: number, b: number) => void;
     readonly engine_breakdown_names: (a: number, b: number) => void;
-    readonly engine_create: (a: any) => any;
+    readonly engine_create: (a: any, b: number) => any;
+    readonly engine_crowd_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
+    readonly engine_crowd_begin: (a: number, b: number, c: number) => void;
+    readonly engine_crowd_cadence: (a: number, b: number) => number;
+    readonly engine_crowd_drop: (a: number, b: number) => void;
+    readonly engine_crowd_flags: (a: number) => number;
+    readonly engine_crowd_inputs: (a: number) => number;
+    readonly engine_crowd_may_set_off: (a: number, b: number) => number;
+    readonly engine_crowd_outputs: (a: number) => number;
+    readonly engine_crowd_program: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_crowd_set_off: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly engine_crowd_shape: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_draw_on_node: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly engine_draws_direct: (a: number) => number;
     readonly engine_drop_instances: (a: number, b: number) => void;
     readonly engine_drop_kept: (a: number, b: number, c: number) => void;
     readonly engine_drop_lights: (a: number) => void;
     readonly engine_drop_material: (a: number, b: number) => void;
     readonly engine_drop_mesh: (a: number, b: number) => void;
+    readonly engine_drop_node: (a: number, b: number) => void;
+    readonly engine_drop_node_drawn: (a: number, b: number) => void;
+    readonly engine_drop_skin: (a: number, b: number) => void;
     readonly engine_drop_texture: (a: number, b: number) => void;
     readonly engine_globals: (a: number) => number;
+    readonly engine_hdr: (a: number) => number;
+    readonly engine_hide_nodes: (a: number, b: number) => void;
     readonly engine_hold_shadow: (a: number, b: number) => void;
     readonly engine_join_shaders: (a: number, b: number, c: number) => number;
     readonly engine_keep: (a: number, b: number, c: number) => number;
     readonly engine_kept: (a: number) => number;
+    readonly engine_no_outline: (a: number) => void;
+    readonly engine_node_drawn_glows: (a: number) => number;
+    readonly engine_node_locals: (a: number) => number;
+    readonly engine_node_matrices: (a: number) => number;
+    readonly engine_node_own: (a: number) => number;
+    readonly engine_node_shown: (a: number) => number;
+    readonly engine_node_worlds: (a: number) => number;
+    readonly engine_nodes_drawn: (a: number, b: number) => void;
+    readonly engine_overlay_atlas: (a: number, b: number) => void;
+    readonly engine_overlay_paint: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly engine_overlay_repack: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_overlay_rows: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly engine_particles_alive: (a: number, b: number) => number;
+    readonly engine_particles_budget: (a: number, b: number) => void;
+    readonly engine_particles_clear: (a: number, b: number) => void;
+    readonly engine_particles_fill: (a: number) => number;
+    readonly engine_particles_kept: (a: number) => number;
+    readonly engine_particles_make: (a: number, b: number, c: number) => void;
+    readonly engine_particles_moved: (a: number, b: number) => number;
+    readonly engine_particles_show: (a: number, b: number, c: number) => void;
+    readonly engine_particles_spawn: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_particles_step: (a: number, b: number) => void;
+    readonly engine_particles_times: (a: number, b: number) => void;
+    readonly engine_particles_whole_fill: (a: number) => number;
+    readonly engine_place_nodes: (a: number) => void;
     readonly engine_poll_clock: (a: number) => void;
+    readonly engine_pose_crowd: (a: number) => number;
+    readonly engine_prepare_wind: (a: number) => void;
     readonly engine_ready_material: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ready_material_layers: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_records: (a: number, b: number) => number;
     readonly engine_render: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly engine_render_over: (a: number) => void;
     readonly engine_replace_material: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly engine_resize: (a: number, b: number, c: number) => void;
+    readonly engine_resize_scene: (a: number, b: number, c: number) => void;
     readonly engine_set_bloom: (a: number, b: number) => void;
     readonly engine_set_bloom_share: (a: number, b: number) => void;
     readonly engine_set_breakdown: (a: number, b: number) => void;
@@ -270,25 +753,67 @@ export interface InitOutput {
     readonly engine_set_light_of_its_own: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly engine_set_light_strength: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_lights_apart: (a: number, b: number, c: number) => void;
+    readonly engine_set_lit_mode: (a: number, b: number, c: number) => void;
     readonly engine_set_look: (a: number, b: number, c: number) => void;
     readonly engine_set_material_custom: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_material_params: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_mesh_vertices: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly engine_set_node_drawn_flags: (a: number, b: number, c: number) => void;
+    readonly engine_set_node_parent: (a: number, b: number, c: number) => void;
+    readonly engine_set_outline: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly engine_set_plain_maps: (a: number, b: number) => void;
     readonly engine_set_plain_only: (a: number, b: number) => void;
     readonly engine_set_quality: (a: number, b: number, c: number) => void;
     readonly engine_set_sight: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_set_sight_roofs: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_set_skinned_first: (a: number, b: number) => void;
     readonly engine_set_sprites: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_set_volume: (a: number, b: number, c: number, d: number) => void;
     readonly engine_show_kept: (a: number, b: number, c: number, d: number) => void;
     readonly engine_stats: (a: number, b: number) => void;
+    readonly engine_take_clock_times: (a: number, b: number) => void;
+    readonly engine_ui_content: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ui_hit: (a: number, b: number, c: number) => number;
+    readonly engine_ui_make: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly engine_ui_rect: (a: number, b: number, c: number) => void;
+    readonly engine_ui_relook: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ui_remove: (a: number, b: number) => void;
+    readonly engine_ui_restyle: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ui_rows: (a: number) => number;
+    readonly engine_ui_screen: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ui_update: (a: number) => void;
+    readonly engine_wind_field: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly legs_body_phase: (a: number, b: number, c: number) => number;
+    readonly legs_cadence: (a: number) => number;
+    readonly legs_capture_arms: (a: number) => void;
+    readonly legs_feet: (a: number, b: number, c: number, d: any) => void;
+    readonly legs_ground: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly legs_hips_turn: (a: number) => number;
+    readonly legs_hold_arms: (a: number, b: number) => void;
+    readonly legs_intend: (a: number, b: number, c: number, d: number) => void;
+    readonly legs_lean: (a: number) => number;
+    readonly legs_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly legs_pelvis_yaw: (a: number) => number;
+    readonly legs_put: (a: number, b: number, c: number) => void;
+    readonly legs_reads: (a: number, b: number, c: number, d: any) => void;
+    readonly legs_reset: (a: number) => void;
+    readonly legs_set_off: (a: number, b: number) => number;
+    readonly legs_shape: (a: number, b: number, c: number) => void;
+    readonly legs_stance: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly legs_take: (a: number, b: number, c: number, d: any) => void;
+    readonly legs_thigh_forward: (a: number, b: number) => number;
+    readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly legs_walking: (a: number) => number;
     readonly start: () => void;
-    readonly __wasm_bindgen_func_elem_1801: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1826: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_675: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_675_61: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_675_62: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_677: (a: number, b: number, c: any) => void;
+    readonly windfield_count: (a: number) => number;
+    readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
+    readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly __wasm_bindgen_func_elem_1059: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1059_160: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1059_161: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2187: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2212: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1061: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

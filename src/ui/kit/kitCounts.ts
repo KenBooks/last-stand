@@ -1,0 +1,101 @@
+// What the kit counts as it goes (#973): the changes it sent the engine, the panels taken away, the frames it was
+// brought up to date for and what runs before each, and the texts painted a frame (`PAINTS_A_FRAME`). Read by what
+// keeps a list of panels (`press.ts`), a tree that settles once it sends nothing (`sheet.ts`), and the lab.
+
+import { perfClock } from '../../core/perfClock';
+import { tunable } from '../../core/tuning';
+
+const everyFrame = new Set<() => void>();
+/** the frames the panels were brought up to date for */
+let frames = 0;
+/** how many changes panels have sent the engine (a style, a look, a text or a picture) */
+let sent = 0;
+/** how many panels were taken away */
+let removed = 0;
+
+/** how many times a box laid out was read, or a tree asked to follow on (a box not laid out, a look on the clock) */
+let layoutAsked = 0;
+
+/** A box laid out read, or a tree asked to follow on: what follows its element then reads what may change without
+ *  its markup changing, so it's followed again in a frame that follows only what isn't settled (`sheet.ts`). */
+export const countLayoutRead = (): void => {
+  layoutAsked++;
+};
+/** How many times a box laid out was read so far (`countLayoutRead`). */
+export const layoutReads = (): number => layoutAsked;
+
+/** A change sent the engine. */
+export const countSent = (): void => {
+  sent++;
+};
+/** A panel taken away. */
+export const countRemoved = (): void => {
+  removed++;
+};
+/** How many changes panels have sent the engine so far: a tree that sent none in a frame has settled. */
+export const kitSent = (): number => sent;
+/** How many panels were taken away so far: what keeps a list of them sweeps it only as this moves. */
+export const panelsRemoved = (): number => removed;
+/** Which frame the panels are being brought up to date for: what's read once a frame is keyed by it. */
+export const kitFrame = (): number => frames;
+
+/** `tick` run before each frame's panels are brought up to date (an animation's step), until `stop` is called. */
+export function onFrame(tick: () => void): () => void {
+  everyFrame.add(tick);
+  return () => everyFrame.delete(tick);
+}
+
+/** The ticks run before each frame: what the kit does each frame, for the lab's measure of its cost (`lab ui
+ *  --cost`). */
+export const frameTicks = (): ReadonlySet<() => void> => everyFrame;
+
+/** A new frame begun: its ticks run. */
+export function beginFrame(): void {
+  frames++;
+  for (const tick of everyFrame) tick();
+}
+
+/** the texts painted in a frame at most, the rest in the frames after (a big screen's shown over two or three): a
+ *  guide's page opened painted some 400, 30 to 50 ms of its first frame with their sends (`lab guide`, #973), where
+ *  main's page took 35 ms whole */
+const PAINTS_A_FRAME = 90;
+/** past these ms of a frame's painting no more texts are painted, once `least` are: 90 were 7 to 18 ms of a
+ *  guide page's first frame (`lab guidewalk`). On the page's clock, which a harness stands still within a frame, so
+ *  there the count alone holds them. Held to some texts alone (inside a panel made in steps, a scrolling one, a
+ *  sheet with a page made in steps), to more of them (`least` 30) or to the kit's whole frame (3 to 5 ms), the
+ *  guide's walk lost what it gained: kit/AGENTS.md */
+const PAINTS = tunable('kitPaints', { ms: 1.5, least: 8 });
+let paintsLeft = PAINTS_A_FRAME;
+/** when this frame's painting began, by `perfClock` */
+let paintsBegan = 0;
+/** whether some text waited for a later frame to be painted */
+let paintsWaiting = false;
+
+/** The frame's texts to paint begun: `PAINTS_A_FRAME` of them. */
+export function beginPaints(): void {
+  paintsLeft = PAINTS_A_FRAME;
+  paintsWaiting = false;
+  paintsBegan = perfClock.now();
+}
+
+/** Whether a text may be painted this frame (counted), else it waits for the next. */
+export function mayPaint(): boolean {
+  // (`least` painted a frame whatever the time, so a page still fills on a slow device)
+  const late = PAINTS_A_FRAME - paintsLeft >= PAINTS.least && perfClock.now() - paintsBegan > PAINTS.ms;
+  if (!paintsLeft || late) {
+    paintsWaiting = true;
+    return false;
+  }
+  paintsLeft--;
+  return true;
+}
+
+/** A text painted found no slot of a full atlas (painted after the next frame's repack): it counts as waiting. A guide
+ *  page changed in place repainted its words into a full atlas, and the lab read it made a frame before they were
+ *  drawn (`lab guidewalk`'s blank texts). */
+export function paintMissed(): void {
+  paintsWaiting = true;
+}
+
+/** Whether some text shown is still to be painted (the lab's, before it pictures the screen). */
+export const labelsWaiting = (): boolean => paintsWaiting;

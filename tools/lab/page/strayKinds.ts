@@ -5,7 +5,7 @@
 // side by side: the brute must be left whole and the husk hurt; a Barkhide Hulk's slam lands on a Hulk and a husk
 // likewise; and a Hulk's vine creeps over a husk, which it must leave whole. `--canary` takes the sparing from both
 // kinds (their slams and the lava strike their own), which must be caught.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
@@ -44,7 +44,7 @@ const kindNumber = (kind: EnemyId): number => Object.keys(ENEMIES).indexOf(kind)
 
 /** A foe of `kind` at (`x`, `z`) that stands still and can't be killed, risen. */
 async function standing(lab: Lab, kind: EnemyId, x: number, z: number): Promise<Enemy> {
-  const foe = lab.spawnFoe(kind, new THREE.Vector3(x, 0, z), { wave: 1 });
+  const foe = lab.spawnFoe(kind, new Vec3(x, 0, z), { wave: 1 });
   (foe as { maxLife: number }).maxLife = 1e9;
   foe.life = 1e9;
   await lab.until(() => !foe.spawning, 240, `the ${kind} never rose`);

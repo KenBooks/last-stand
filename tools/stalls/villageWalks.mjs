@@ -50,7 +50,9 @@ export const hasVillage = async (page) => Boolean(await page.$('#vmap'));
 /** The training skipped where it's offered (its tracker's Skip), so the portals open. */
 export async function skipTraining(page) {
   const skip = await page.$('.tr-skip');
-  if (skip && (await skip.isVisible())) await skip.click();
+  // (pressed as an element: the engine draws the tracker over its canvas now, and a click at its box lands on the
+  // canvas, which Playwright waited 30 s for and gave up)
+  if (skip) await skip.evaluate((button) => button.click());
 }
 
 /** The name on the map of what `use` names (`biome`'s portal, where given). */
@@ -132,6 +134,12 @@ const CLICK_MS = 2000;
 async function clickPastReport(page, selector) {
   const clicked = await page.click(selector, { timeout: CLICK_MS }).then(() => true, () => false);
   if (clicked) return false;
+  // (pressed as an element where the engine draws it over its canvas, which takes the pointer at its box)
+  const pressed = await page.$eval(selector, (element) => {
+    element.click();
+    return true;
+  }).catch(() => false);
+  if (pressed) return false;
   if (!(await declineReport(page))) throw new Error(`stalls: walks: ${selector} took no click`);
   await page.click(selector);
   return true;

@@ -1,5 +1,7 @@
 // The lobby's panels (the inventory: equipment, attributes, skills; with the village's chest, the stash), summary,
 // pause and help modals. The village's objects open them (game/village.ts); I opens the inventory anywhere.
+import { shownBox } from './kit/press';
+import { scrollToTop } from './kit/drawn';
 import { dialog } from './dialogs';
 import { G } from '../state';
 import { holdToConfirm, resetHold } from './holdButton';
@@ -406,43 +408,6 @@ export function layOutMenuAhead(): void {
 /** The panels laid out ahead slid away (`away`) or back, so their slide is drawn under the loading screen too. */
 export function slideMenuAhead(away: boolean): void { $('#menu').classList.toggle('stowed', away); }
 
-/** how long the chest's rehearsal lets its panels fade in, frames drawn throughout (ms: their transition's .35 s) */
-const CHEST_FADE_MS = 400;
-
-/**
- * The panels opened as the chest's under the loading screen, as the lobby has them at its entry (the hero's gear in
- * them, a hidden menu shown, the minimap put away as the chest puts it), and faded in, then put back as they were,
- * while the boot sees the loading screen through (`seeThroughLoading` in `loading.ts`), so Chrome draws them onto
- * the screen as the chest's opening will: over it in a faded layer (`.ahead`), their fade was drawn into that
- * layer's pass, and the chest's first opening still built a compositor's program for the screen's own, 0.4 to 0.9 s
- * of a first visit's GPU process (`npm run stalls -- --scenario walks --stops yard,heroes,stash`). Each look is held
- * till Chrome has drawn it (`drawn`: put back after a frame of the page's, behind the boot's compiles on the GPU's
- * process, it was drawn in some boots and not others, and the chest held 0.12 to 0.5 s in most walks).
- */
-export async function rehearseChest(drawn: () => Promise<void>): Promise<void> {
-  const menu = $('#menu');
-  const was = { classes: menu.className, open: menu.dataset.open };
-  const minimap = $('#minimap-wrap');
-  const minimapWas = minimap.classList.contains('hidden');
-  minimap.classList.add('hidden');
-  // (the HUD as the square has it: the boot's practice showed the bar, its shadow a pass of its own)
-  const hud = $('#hud');
-  const practiceWas = hud.classList.contains('practice');
-  hud.classList.remove('practice');
-  menu.classList.remove('hidden', 'ahead');
-  menu.classList.add('stowed');
-  menu.dataset.open = 'chest';
-  await drawn();
-  menu.classList.remove('stowed');
-  await new Promise((done) => setTimeout(done, CHEST_FADE_MS));
-  await drawn();
-  menu.className = was.classes;
-  if (was.open === undefined) delete menu.dataset.open;
-  else menu.dataset.open = was.open;
-  minimap.classList.toggle('hidden', minimapWas);
-  hud.classList.toggle('practice', practiceWas);
-}
-
 export function showMenu(v: boolean): void {
   $('#menu').classList.remove('ahead');
   $('#menu').classList.toggle('hidden', !v);
@@ -571,7 +536,8 @@ export function lobbyViewShift(): { x: number; y: number } {
   if (!onePanel.matches || menu.classList.contains('hidden') || menu.classList.contains('stowed')) return { x: 0, y: 0 };
   const panel = [...menu.querySelectorAll<HTMLElement>('.menu-center, .menu-right')].find((p) => p.offsetParent);
   if (!panel) return { x: 0, y: 0 };
-  const r = panel.getBoundingClientRect();
+  // (as drawn: the kit draws the panels in the page's place, `lobbyPanels.ts`)
+  const r = shownBox(panel);
   return window.innerWidth > window.innerHeight ? { x: r.right / 2, y: 0 } : { x: 0, y: r.bottom / 2 };
 }
 
@@ -583,7 +549,7 @@ function lobbyClearance(): { x: number; y: number } {
   if (menu.classList.contains('hidden') || menu.classList.contains('stowed') || !onePanel.matches) return { x: 0, y: 0 };
   const panel = [...menu.querySelectorAll<HTMLElement>('#lobby-rail, .menu-center, .menu-right')].filter((p) => p.offsetParent).pop();
   if (!panel) return { x: 0, y: 0 };
-  const r = panel.getBoundingClientRect();
+  const r = shownBox(panel);
   return window.innerWidth > window.innerHeight ? { x: r.right, y: 0 } : { x: 0, y: r.bottom };
 }
 
@@ -625,9 +591,12 @@ function partyClearance(): number {
     partyWatched = true;
     partyResized.observe(party);
   }
-  const key = `${innerWidth}x${innerHeight} ${$('#hud').className} ${document.body.className} ${party.childElementCount}`;
+  // (the frames are drawn by the engine, `partyPanel.ts`: their box is the drawn one's, which grows with a state's
+  // line, so it's keyed by it too; reading it lays out the kit's panels alone, not the page)
+  const box = shownBox(party);
+  const key = `${innerWidth}x${innerHeight} ${$('#hud').className} ${document.body.className} ${party.childElementCount}`
+    + ` ${box.height.toFixed(1)}`;
   if (partyRoom?.key === key) return partyRoom.y;
-  const box = party.getBoundingClientRect();
   let y = 0;
   if (party.offsetParent && box.height > 0) {
     const top = parseFloat(getComputedStyle($('#diag')).top) || 0;
@@ -1240,9 +1209,16 @@ function keptPauseTab(): PauseTab {
   return PAUSE_TABS.includes(kept) ? kept : 'controls';
 }
 
-/** A tab chosen by the player: shown, and kept for the next time the menu opens, this visit or the next. */
+/** A tab chosen by the player: shown from its top (the pages share a cell, which scrolls in developer mode: a page
+ *  shown scrolled as far as the last one was stood past its own top rows), and kept for the next time the menu opens,
+ *  this visit or the next. */
 function choosePauseTab(tab: PauseTab): void {
   pauseTab(tab);
+  const pages = document.querySelector<HTMLElement>('#pause .pb-pages');
+  if (pages) {
+    pages.scrollTop = 0;
+    scrollToTop(pages);
+  }
   writeCookie(PAUSE_TAB_COOKIE, tab);
 }
 

@@ -4,18 +4,18 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab crest`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'the village\'s crest blown away: its first blow on the context the boot made at its start (made half way '
-    + 'through the boot, it waited 3.7 s behind the lobby\'s compiles), a blow at High by the wind, one at Very low '
-    + 'faded with no context made; the loading screen\'s exit\'s context made at High alone, and none lost by hand',
-  help: 'the village\'s crest blown away as the lobby shows it (src/ui/crestBlow.ts): its first blow must be on the '
-    + 'context the boot made at its start, a blow at High by the wind, and one at Very low faded, with no context '
-    + 'waiting for it; and the loading screen\'s exit made a context at High, none at Very low, where it fades, '
-    + 'with no context of the wind\'s lost by hand (`loseContext` waits on the GPU\'s process)',
+  summary: 'the village\'s crest blown away by the wind, drawn by the engine (frames counted): its first blow on the '
+    + 'canvas the boot made at its start, blows at High and at Very low, one with reduced motion faded; the loading '
+    + 'screen\'s exit\'s canvas made at High and at Very low',
+  help: 'the village\'s crest blown away as the lobby shows it (src/ui/crestBlow.ts), drawn by the engine on a canvas '
+    + 'of its own (Bulwark\'s wind.rs): its first blow must be on the canvas the boot made at its start, the blows at '
+    + 'High and at Very low by the wind, each drawn by the engine in some frames, and one with reduced motion faded; '
+    + 'and the loading screen\'s exit made its canvas at High and at Very low (it blows at every level)',
   options: {
     canary: {
       kind: 'switch',
-      help: 'the level put at Very low for the High blow, and the exit\'s context made at Very low as main made '
-        + 'it: both must be caught',
+      help: 'the device marked too slow for the wind for the Very low blow and the Very low exit: the blow fades and '
+        + 'no canvas is made, both caught',
     },
     ...COMMON_OPTIONS,
   },

@@ -5,7 +5,7 @@
 import { PIPELINES } from './pipelinesAside';
 import type { Core } from './core';
 import { TUNE, type Grade } from './globals';
-import { PlainSet } from './plainSet';
+import { PlainSet, type Making } from './plainSet';
 import { SightFog } from './sightFog';
 
 export class Levels {
@@ -15,6 +15,8 @@ export class Levels {
   private bloomShare = 1;
   /** the share the engine was last told (the level's, by a dense screen's) */
   private bloomSent = 1;
+  /** whether the engine was last told to read the scene's maps plainly (the barest level's) */
+  private plainMaps = false;
   /** whether the game left the sun's shadow out of the frame last drawn (a harness reads it) */
   shadowHeld = false;
 
@@ -30,12 +32,36 @@ export class Levels {
     core.engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
   }
 
-  /** The GPU's clock asked, with no frame drawn: how many frames' times have come back, whether one is on its
-   *  way, and the last (ms). A profile of the frame waits on it between its frames (perf/profiler.ts). */
-  gpuClock(): { reads: number; busy: boolean; ms: number } {
+  /** Whether the scene is drawn straight onto the screen now (the barest level's making, `plainSet.ts`). */
+  get direct(): boolean { return this.core.engine.draws_direct(); }
+
+  /** Whether the making the scene would be drawn with after `change` (the lit shaders the other way, or the frame
+   *  of light in place of the screen) has drawn a frame in this visit: its pipelines are made. A profile's part that
+   *  switches to one never drawn has every pipeline compiled aside, its draws left out meanwhile. */
+  otherMakingDrawn(change: { plain?: boolean; direct?: boolean }): boolean {
+    const now = this.plain.now;
+    return this.plain.wasDrawn({ plain: change.plain ?? now.plain, direct: change.direct ?? now.direct });
+  }
+
+  /** The making of the lit shaders the scene is drawn with now: the plain levels' own, or the whole ones. */
+  get plainNow(): boolean { return this.plain.now.plain; }
+
+  /** The GPU's clock asked, with no frame drawn: how many frames' times have come back, whether every slot of it
+   *  has one on its way (a frame drawn now isn't timed), the last (ms), and the last frame drawn's number on it (0:
+   *  not stamped). A profile of the frame reads it between its frames (perf/profiler.ts). */
+  gpuClock(): { reads: number; busy: boolean; ms: number; frame: number } {
     this.core.engine.poll_clock();
     const stats = this.core.engine.stats();
-    return { reads: stats[6], busy: stats[7] > 0, ms: stats[5] };
+    return { reads: stats[6], busy: stats[7] > 0, ms: stats[5], frame: stats[14] ?? 0 };
+  }
+
+  /** The frames' times come back since last asked, as [the frame's number on the clock, its time (ms)], oldest
+   *  first: a profile times each frame it draws by its number. */
+  clockTimes(): [number, number][] {
+    const told = this.core.engine.take_clock_times();
+    const times: [number, number][] = [];
+    for (let at = 0; at + 1 < told.length; at += 2) times.push([told[at], told[at + 1]]);
+    return times;
   }
 
   /** The frames broken down by their parts from now on, or drawn as they are (Bulwark gpu/parts.rs): a
@@ -77,9 +103,10 @@ export class Levels {
     this.quality(samples, this.shadowSize);
   }
 
-  /** The plain levels' lit shaders, or the whole ones, told ahead of the frame that would say so (`rustPlain`). */
-  plainAhead(lite: boolean): void {
-    this.plain.ahead(plainWanted(lite));
+  /** The making of the scene's pipelines told ahead of the frame that would say so (`rustPlain`): the plain levels'
+   *  lit shaders or the whole ones, and at the barest level straight onto the screen. */
+  plainAhead(lite: boolean, bare: boolean): void {
+    this.plain.ahead(makingWanted(lite, bare));
   }
 
   /** whether a switch of the lit shaders' making waits on its pipelines (Auto judges none of its frames) */
@@ -103,7 +130,11 @@ export class Levels {
     engine.hold_shadow(this.shadowHeld && TUNE.shadowTurns > 0);
     engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
     engine.set_fields_first(TUNE.fieldsFirst > 0);
-    this.plain.tell(plainWanted(!!grade.lite));
+    engine.set_skinned_first(TUNE.skinnedFirst > 0);
+    this.plain.tell(makingWanted(!!grade.lite, !!grade.bare));
+    // (the barest level's maps read plainly: a material has both bind groups, so the switch makes nothing)
+    const plainMaps = !!grade.bare && TUNE.plainMaps > 0;
+    if (plainMaps !== this.plainMaps) engine.set_plain_maps(this.plainMaps = plainMaps);
     engine.set_fields_placed(TUNE.fieldsPlaced > 0);
     // (on a dense screen, three device pixels or more to a CSS one, the bloom at half its level's share: a glow is
     // a blur, and its first level was 1560 by 720 on a phone, 2.4 ms of its 18 ms frame at Medium, PSHZ-JAWP)
@@ -117,3 +148,9 @@ export class Levels {
 /** whether the scene is drawn by the lit shaders made for the plain levels at a level `lite` or not (2: at every
  *  level, the canary of `lab rustcheck`'s check of them) */
 const plainWanted = (lite: boolean): boolean => TUNE.plainShader > 1 || (lite && TUNE.plainShader > 0);
+
+/** The making of the scene's pipelines at a level `lite` or not, `bare` or not: at the barest level the scene is
+ *  drawn straight onto the screen (`rust.direct`), as far as the engine's frame fits it (its `direct_fits`). */
+const makingWanted = (lite: boolean, bare: boolean): Making => ({
+  plain: plainWanted(lite), direct: bare && TUNE.direct > 0,
+});

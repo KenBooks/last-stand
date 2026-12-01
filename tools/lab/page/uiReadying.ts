@@ -1,5 +1,6 @@
 // The fight's loading bar as `lab ui`'s states find it (`uiStates/readying.ts`, `readyingHeroes.ts`): the bar, how
 // many lines a label of it is laid out on, and whether it lies within the window.
+import { boxOf } from './lab';
 import { boxText } from './uiKit';
 
 /** The fight's loading bar, or null in a tree from before it. */
@@ -15,7 +16,8 @@ export function linesOf(element: HTMLElement): number {
 /** How the fight's loading bar lies: how many lines its `label` is on, and `state`'s problems if the bar reaches past
  *  the window or the label runs onto more than one line. */
 export function barPlaced(bar: HTMLElement, label: HTMLElement, state: string): { rows: number; problems: string[] } {
-  const box = bar.querySelector('.rd-box')!.getBoundingClientRect();
+  // (where the kit draws it: the page's own is out of sight)
+  const box = boxOf(bar.querySelector('.rd-box')!);
   const rows = linesOf(label);
   const problems: string[] = [];
   const inside = box.left >= -0.5 && box.top >= -0.5 && box.right <= innerWidth + 0.5;

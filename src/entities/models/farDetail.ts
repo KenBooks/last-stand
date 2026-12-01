@@ -5,12 +5,50 @@
 // meshoptimizer: no vertex moved, so his colours, normals and skin are as they were), and its own again within
 // `FAR.back`. A swap of geometry: no program, no material. `?farDetail=0` draws every triangle at any distance, for
 // A/B.
-import * as THREE from 'three';
-import { coarseIndex, detailSettled, farIndex, shadowDetailVersion, shadowsWhole, tickDetail } from './shadowDetail';
+import { Attribute, Geometry, InstancedMesh, Material, Mesh, Node } from '../../engine/api/index.ts';
+import { G } from '../../state';
+import {
+  coarseIndex, detailSettled, farFoeIndex, farIndex, shadowDetailVersion, shadowsWhole, tickDetail,
+} from './shadowDetail';
 
 /** how far from the camera he goes coarse, and how near he comes back whole (m): apart, so he never flips on a line.
  *  The close views stand 3 to 5 m off him; the view from above 18 and more. */
 export const FAR = { out: 11, back: 9 };
+
+/**
+ * How a coarse geometry reaches the engine before it's drawn: `prepare` (the engine's `AHEAD.prepare`, set as it
+ * starts; none on a page with no engine), at most `vertices` a frame of every hero's and foe's together, his
+ * shadow's casters of fewer triangles (`casterGeometry`) among them. Made over many frames as the
+ * simplifier gets to each, a dais hero's were found all at once and swapped in together, and the engine met 146 new
+ * meshes in one frame's draw: 80 ms with the CPU 4 times slower (`npm run stalls -- --scenario lobby --cpu-slowdown
+ * 4 --read "window.__slowMeshes()"`). A mesh goes coarse only once its geometry is handed over.
+ */
+export const farHandOver = {
+  prepare: null as ((objects: readonly Node[]) => void) | null,
+  vertices: 40000,
+};
+
+/** the coarse geometries handed over to the engine */
+const handed = new WeakSet<Geometry>();
+
+/** the frame the hand-over's budget was last begun in (the browser's frame time, the game's clock), and what's left
+ *  of it (vertices) */
+let budgetFrame = -1;
+let budgetGame = -1;
+let budgetLeft = 0;
+
+/** What's left of this frame's hand-over budget, begun afresh in a new frame: the browser's (its time is every task's
+ *  of it) or the game's (its clock moved). By the browser's alone, the lab's frames, all stepped in one of its tasks,
+ *  shared one budget: a hero's casters stayed waiting and he cast every triangle (`lab rustcheck`). */
+function frameBudget(): number {
+  const now = typeof document === 'undefined' ? 0 : Number(document.timeline?.currentTime ?? 0);
+  if (now !== budgetFrame || G.time !== budgetGame) {
+    budgetFrame = now;
+    budgetGame = G.time;
+    budgetLeft = farHandOver.vertices;
+  }
+  return budgetLeft;
+}
 
 /** whether heroes go coarse at all (`?farDetail=0`: never; a harness's hold) */
 export const farDetailOn = { on: typeof location === 'undefined' || !/[?&]farDetail=0/.test(location.search) };
@@ -26,9 +64,9 @@ export interface FarDetail {
 }
 
 /** each mesh of a hero's that goes coarse, with its own geometry, whichever it draws now */
-const wholeOf = new WeakMap<THREE.Mesh, THREE.BufferGeometry>();
+const wholeOf = new WeakMap<Mesh, Geometry>();
 /** each geometry's caster of fewer triangles (`coarseIndex`), made once */
-const casterOf = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const casterOf = new WeakMap<Geometry, Geometry>();
 
 /**
  * The geometry a hero's `mesh` casts its shadow from under the Rust engine: its own vertices under the shadow's
@@ -37,25 +75,64 @@ const casterOf = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
  * (`castAsOne.ts`, taken out with three's drawing of the scene), which the engine never ran: there each piece cast
  * every triangle of his, about 140k a hero at High, into the sun's map each frame.
  */
-export function casterGeometry(mesh: THREE.Mesh): THREE.BufferGeometry | null {
+export function casterGeometry(mesh: Mesh): Geometry | null {
   const whole = wholeOf.get(mesh);
-  if (!whole || shadowsWhole() || (mesh.material as THREE.Material).alphaTest > 0) return null;
+  if (!whole || shadowsWhole() || (mesh.material as Material).alphaTest > 0) return null;
   const known = casterOf.get(whole);
-  if (known) return known;
+  if (known && handed.has(known)) return known;
+  if (known) {
+    castersAsked.get(known)?.add(mesh);
+    return null;
+  }
   const index = coarseIndex(whole);
   if (!index) return null;
-  const caster = new THREE.BufferGeometry();
+  const caster = new Geometry();
   for (const name of Object.keys(whole.attributes)) caster.setAttribute(name, whole.attributes[name]);
-  caster.setIndex(new THREE.BufferAttribute(index, 1));
+  caster.setIndex(new Attribute(index, 1));
   caster.boundingSphere = whole.boundingSphere;
   caster.boundingBox = whole.boundingBox;
   caster.userData.shared = true;
   casterOf.set(whole, caster);
-  return caster;
+  // (cast whole till it's handed over: made here in the draw, a hero's were met all at once there, `farHandOver`)
+  castersWaiting.push([mesh, caster]);
+  castersAsked.set(caster, new Set([mesh]));
+  return null;
+}
+
+/** Whether `mesh`'s caster of fewer triangles is handed over (asked with nothing made): what its records are written
+ *  under (`Draws.underOf`), so they're written again as it comes. */
+export function casterHanded(mesh: Mesh): boolean {
+  const whole = wholeOf.get(mesh);
+  const caster = whole && casterOf.get(whole);
+  return !!caster && handed.has(caster);
+}
+
+/** each caster still to be handed over, and the meshes that asked for it: drawn again once it is, as their records
+ *  were written casting every triangle and are written again only as their geometry, material or flags move (a
+ *  hero cast his whole body into the sun's map for good, `lab rustcheck`) */
+const castersAsked = new WeakMap<Geometry, Set<Mesh>>();
+
+/** the casters made and still to be handed over, each with a mesh it casts for */
+const castersWaiting: [Mesh, Geometry][] = [];
+
+/** Some of the casters waiting handed over, `left` vertices at most: what's left of it. */
+function handCastersOver(left: number): number {
+  while (castersWaiting.length && left > 0) {
+    const [mesh, caster] = castersWaiting.shift()!;
+    if (handed.has(caster)) continue;
+    const standIn = new Mesh(caster, mesh.material);
+    standIn.name = `${mesh.name} cast`;
+    farHandOver.prepare?.([standIn]);
+    handed.add(caster);
+    for (const asked of castersAsked.get(caster) ?? []) asked.redraw();
+    castersAsked.delete(caster);
+    left -= caster.attributes.position.count;
+  }
+  return left;
 }
 
 /** each geometry's coarse one, made once: a shared geometry (a head's) is every hero's */
-const coarseOf = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const coarseOf = new WeakMap<Geometry, Geometry>();
 
 /** how many of a hair card's steps along it are drawn as one from afar */
 const RIBBON_RUN = 3;
@@ -70,7 +147,7 @@ const RIBBONS_UNDER = 0.8;
  * warrior's hair is 53k triangles, more than the rest of him from afar. Null where few of its triangles are
  * ribbons'.
  */
-function ribbonIndex(geometry: THREE.BufferGeometry): Uint32Array | null {
+function ribbonIndex(geometry: Geometry): Uint32Array | null {
   const own = geometry.index;
   if (!own) return null;
   const count = own.count;
@@ -99,16 +176,17 @@ function ribbonIndex(geometry: THREE.BufferGeometry): Uint32Array | null {
   return fewer.length <= count * RIBBONS_UNDER ? Uint32Array.from(fewer) : null;
 }
 
-/** `geometry`'s vertices under fewer triangles, or null where it has none to spare; `cards`: cut by a picture. */
-function coarseGeometry(geometry: THREE.BufferGeometry, cards: boolean): THREE.BufferGeometry | null {
+/** `geometry`'s vertices under fewer triangles, or null where it has none to spare; `cards`: cut by a picture;
+ *  `foe`: a foe's body, at its own looser detail. */
+function coarseGeometry(geometry: Geometry, cards: boolean, foe: boolean): Geometry | null {
   const known = coarseOf.get(geometry);
   if (known) return known;
   // (none yet where its index is still being made: asked again once `shadowDetailVersion` has moved on)
-  const index = cards ? ribbonIndex(geometry) : farIndex(geometry);
+  const index = cards ? ribbonIndex(geometry) : foe ? farFoeIndex(geometry) : farIndex(geometry);
   if (!index) return null;
-  const coarse = new THREE.BufferGeometry();
+  const coarse = new Geometry();
   for (const name of Object.keys(geometry.attributes)) coarse.setAttribute(name, geometry.attributes[name]);
-  coarse.setIndex(new THREE.BufferAttribute(index, 1));
+  coarse.setIndex(new Attribute(index, 1));
   coarse.boundingSphere = geometry.boundingSphere;
   coarse.boundingBox = geometry.boundingBox;
   // (named and marked as its own: the lab finds a piece by them, and a hero seen from above, built afresh, drew his
@@ -120,17 +198,20 @@ function coarseGeometry(geometry: THREE.BufferGeometry, cards: boolean): THREE.B
   return coarse;
 }
 
-/** Whether `mesh` can draw from fewer triangles: one material, no morphs. */
-function goesCoarse(mesh: THREE.Mesh): boolean {
-  if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || mesh.morphTargetInfluences?.length) return false;
+/** Whether `mesh` can draw from fewer triangles: one material. */
+function goesCoarse(mesh: Mesh): boolean {
+  if (!mesh.isMesh || (mesh as InstancedMesh).isInstancedMesh) return false;
   if (Array.isArray(mesh.material)) return false;
   return true;
 }
 
-/** `root`'s meshes (a hero's model) drawn coarse from afar. */
-export function farDetail(root: THREE.Object3D): FarDetail {
+/** `root`'s meshes (a hero's model), or the meshes listed (a foe's body drawn as one: `foe`, at its own looser
+ *  detail), drawn coarse from afar. */
+export function farDetail(root: Node | readonly Mesh[], foe = false): FarDetail {
   /** each mesh that goes coarse, with its own geometry and its coarse one */
-  let pairs: [THREE.Mesh, THREE.BufferGeometry, THREE.BufferGeometry][] = [];
+  let pairs: [Mesh, Geometry, Geometry][] = [];
+  /** the pairs whose coarse geometry is still to be handed over, the first first */
+  let waiting: [Mesh, Geometry, Geometry][] = [];
   let found = -1;
   /** whether every mesh's fewer triangles were settled as they were found (`detailSettled`), and whether every
    *  triangle was held whole then: found again at a new `shadowDetailVersion` only if not, or if that's changed */
@@ -139,26 +220,50 @@ export function farDetail(root: THREE.Object3D): FarDetail {
   let far = false;
 
   const show = (coarse: boolean): void => {
-    for (const [mesh, whole, fewer] of pairs) mesh.geometry = coarse ? fewer : whole;
+    for (const [mesh, whole, fewer] of pairs) mesh.geometry = coarse && handed.has(fewer) ? fewer : whole;
     far = coarse;
+  };
+
+  /** Some of the coarse geometries still waiting handed over: whether any was. */
+  const handOver = (): boolean => {
+    const prepare = farHandOver.prepare;
+    let left = handCastersOver(frameBudget()), any = false;
+    while (waiting.length && left > 0) {
+      const [mesh, , fewer] = waiting.shift()!;
+      if (handed.has(fewer)) continue;
+      // (a stand-in drawing it as the mesh would: the engine keys what it's handed by the geometry)
+      const standIn = new Mesh(fewer, mesh.material);
+      standIn.name = `${mesh.name} afar`;
+      prepare?.([standIn]);
+      handed.add(fewer);
+      left -= fewer.attributes.position.count;
+      any = true;
+    }
+    budgetLeft = left;
+    return any;
   };
 
   /** The meshes found again (the simplifier has loaded, a harness's hold): each whole meanwhile. */
   const find = (): void => {
     show(false);
     pairs = [];
+    waiting = [];
     found = shadowDetailVersion();
     settled = true;
     wasWhole = shadowsWhole();
-    root.traverse((object) => {
-      const mesh = object as THREE.Mesh;
+    const visit = (object: Node): void => {
+      const mesh = object as Mesh;
       if (!goesCoarse(mesh)) return;
       wholeOf.set(mesh, mesh.geometry);
-      const cards = (mesh.material as THREE.Material).alphaTest > 0;
-      if (!cards && !detailSettled(mesh.geometry, 'far')) settled = false;
-      const fewer = coarseGeometry(mesh.geometry, cards);
-      if (fewer) pairs.push([mesh, mesh.geometry, fewer]);
-    });
+      const cards = (mesh.material as Material).alphaTest > 0;
+      if (!cards && !detailSettled(mesh.geometry, foe ? 'foe' : 'far')) settled = false;
+      const fewer = coarseGeometry(mesh.geometry, cards, foe);
+      if (!fewer) return;
+      pairs.push([mesh, mesh.geometry, fewer]);
+      if (!handed.has(fewer)) waiting.push([mesh, mesh.geometry, fewer]);
+    };
+    if (Array.isArray(root)) root.forEach(visit);
+    else (root as Node).traverse(visit);
   };
 
   return {
@@ -170,11 +275,14 @@ export function farDetail(root: THREE.Object3D): FarDetail {
       tickDetail();
       if (found !== shadowDetailVersion() && (!settled || wasWhole !== shadowsWhole())) find();
       const coarse = farDetailOn.on && distance > (far ? FAR.back : FAR.out);
-      if (coarse !== far) show(coarse);
+      // (those handed over this frame go coarse with the rest)
+      if (handOver() && coarse) show(true);
+      else if (coarse !== far) show(coarse);
     },
     dispose() {
       show(false);
       pairs = [];
+      waiting = [];
     },
   };
 }

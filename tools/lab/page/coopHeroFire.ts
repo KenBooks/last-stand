@@ -1,7 +1,7 @@
 // `lab coop --scenarios hero-fire`'s page side: a hit of a known size dealt to a partner's stand-in (game/
 // friendlyFire.ts) by this game's own hero, as a skill's `hitEnemy` hands it on (its roll left out, so the size is
 // known), and what the partner's game took of it. Held in the run's countdown, where no foe stands to hurt either hero.
-import * as THREE from 'three';
+import { Node, Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { mine } from '../../../src/game/stats';
 import { BODY_THICK, strikesBody, type Struck } from '../../../src/combat/strikes';
@@ -55,11 +55,11 @@ const SHOT_PAST = 1;
 const SKULL_UP = 0.1;
 
 /** What a level shot meets on the partner's stand-in, aimed at a joint of his drawn body: met at all, on his head. */
-function shotAt(ally: Enemy, joint: THREE.Object3D, up: number): { met: boolean; head: boolean } {
-  const at = joint.getWorldPosition(new THREE.Vector3());
+function shotAt(ally: Enemy, joint: Node, up: number): { met: boolean; head: boolean } {
+  const at = joint.getWorldPosition(new Vec3());
   at.y += up;
-  const from = at.clone().add(new THREE.Vector3(SHOT_FROM, 0, 0));
-  const to = at.clone().add(new THREE.Vector3(-SHOT_PAST, 0, 0));
+  const from = at.clone().add(new Vec3(SHOT_FROM, 0, 0));
+  const to = at.clone().add(new Vec3(-SHOT_PAST, 0, 0));
   const struck: Struck = { head: false };
   const met = strikesBody(ally, from, to, BODY_THICK, struck) >= 0;
   return { met, head: met && struck.head };
@@ -92,7 +92,7 @@ export async function coopHeroFireFramed(lab: Lab, { canary }: { canary: boolean
   const ally = G.enemies.find((foe) => foe.ally && foe.alive);
   if (!ally) return null;
   if (canary) Object.defineProperty(ally, 'ally', { get: () => false, configurable: true });
-  const over = new THREE.Vector3(ally.pos.x, 0, ally.pos.z);
+  const over = new Vec3(ally.pos.x, 0, ally.pos.z);
   await lab.step(1, () => ({ aim: over }));
   if (canary) delete (ally as { ally?: boolean }).ally;
   const box = document.getElementById('target');

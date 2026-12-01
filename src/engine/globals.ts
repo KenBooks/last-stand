@@ -1,6 +1,9 @@
 // The frame's globals as the engine reads them (`Globals` in its common.wgsl): where each part begins, what's tuned
 // by hand, the camera's projection, and the camera, sun, sky, fog and grade written for a frame.
-import * as THREE from 'three';
+import {
+  Color, DirectionalLight, Fog, FogExp2, Mat3, Mat4, OrthoCamera, PerspectiveCamera, Texture, Vec3,
+  WebGPUCoordinateSystem, World,
+} from './api/index.ts';
 import { tunable } from '../core/tuning';
 import { holeNow } from '../core/seeThrough';
 
@@ -16,7 +19,15 @@ export const GLOBALS = {
 /** the sun's shadow map, a side, where the game has no sun to say (`SHADOW_SIZE` in the engine's gpu.rs) */
 const SHADOW_SIZE = 2048;
 /** The sun's shadow map's side as the game's quality level has it (core/quality.ts sets the sun's own). */
-export const shadowSizeOf = (sun: THREE.DirectionalLight | null): number => sun?.shadow.mapSize.x || SHADOW_SIZE;
+export const shadowSizeOf = (sun: DirectionalLight | null): number => sun?.shadow.mapSize.x || SHADOW_SIZE;
+
+/** Whether the frame last written is the barest level's (`Grade.bare`), for what's written apart from the frame's
+ *  globals: the see-through kinds, the draws' flags. */
+export const BARE = { level: false };
+
+/** Whether a house's ghost is smooth, blended as a layer, at the level in use: `rust.houseSmooth`, and at the
+ *  barest level a pattern of pixels (`rust.barePattern`). */
+export const houseSmoothNow = (): boolean => TUNE.houseSmooth > 0 && !(BARE.level && TUNE.barePattern > 0);
 
 /** What's tuned by hand against three's picture (`window.__rust.tune`). */
 export const TUNE = tunable('rust', {
@@ -57,9 +68,19 @@ export const TUNE = tunable('rust', {
   /** a map whose picture has changed its size since it was handed over is handed over again (0: the canary of
    *  `lab rustcheck`'s map painted late) */
   mapsBySize: 1,
+  /** a picture several textures share (a map's clones) handed to the engine once, its copy shared (0: each texture
+   *  copies it, as before: a return's loading screen sent 132 MB of maps twice, `Maps.handed`) */
+  mapsShared: 1,
   /** a material with a look of its own is asked its own maps every frame (0: as it's first met alone, the canary
    *  of `lab rustcheck`'s look whose map is painted late) */
   looksByMaps: 1,
+  /** a look whose volume's version moved is described again (0: the fires' loop never handed over past its first
+   *  frames, the canary of `lab village --only firesStillInFog`) */
+  volumeStamp: 1,
+  /** the engine's canvas at the screen's own pixels, the scene alone at its Resolution's share (0: the canvas at the
+   *  scene's, the labels, the outline and the panels blurred with it: the canary of `lab rustcheck`'s
+   *  `uiAtTheScreensPixels`) */
+  screenCanvas: 1,
   /** what the camera stands inside (the ground, the sky) drawn after the rest of what's opaque (the engine's plan.rs) */
   nearFirst: 1,
   /** at the plain levels (`Grade.lite`: Low and Very low) the scene drawn by lit shaders made for them alone, what
@@ -69,6 +90,32 @@ export const TUNE = tunable('rust', {
   plainShader: 1,
   /** the point lights' shine: 0 leaves it out at every level (a profile's), as the lite levels do (`Grade.lite`) */
   shine: 1,
+  /** at the barest level (`Grade.bare`: Very low) the lit shading bare (Bulwark's `shelter_lit.z` 3: no roughness
+   *  map, nothing mirrored, the sun's light plain, no shine of the baked lamps, nothing taken of the lamps by the
+   *  movers' shadows, no metals): 1.4 ms of an S25's 12.2 ms frame in the yard (V4KT-522B). 0 a profile's part,
+   *  which times it on a device. The village's paving, a metal by its number and lit by what it mirrored, was near
+   *  black by day until the barest level took its metals as none; the square by day and the hall by night are
+   *  within a hair of the plain level's now (`lab rust --village --boot verylow`, with `--tune rust.bareLit=0`) */
+  bareLit: 1,
+  /** at the barest level the scene drawn straight onto the screen (Bulwark's `set_lit_mode`, its direct.wgsl):
+   *  the scene's pass into the canvas's sRGB view, each pixel tone mapped as it's shaded, with no frame of light
+   *  kept and no grade's pass after it (0: into the frame of light, graded after, as the other levels).
+   *  It leaves out what the grade reads the whole frame for: the eye's adaptation to a bright area, the grain, the
+   *  blood round the screen's edges. The S25 drew the hall with every pixel a flat grey in 3.5 ms and with nothing
+   *  drawn in 1.6 (3Y13-3DNP), where 100 frames a second on a throttled phone leaves 4.2 for the whole frame */
+  direct: 1,
+  /** at the barest level the ground's looks bare (looks/meadow.ts, looks/paving.ts: the sward's mask read where
+   *  the pixel is, its edge unragged, the paving's stones unrepeated with no stains; 0: whole, a profile's part).
+   *  Nine and seven lookups a pixel were 8.4 ms of the S25's 16.1 in the training yard (WTSY-GXR3) */
+  bareGround: 1,
+  /** at the barest level the scene's maps read plainly (Bulwark's `set_plain_maps`: the nearest of a map's levels,
+   *  no reads along a slant; 0: as the other levels read them, a profile's part) */
+  plainMaps: 1,
+  /** at the barest level the houses' ghosts aren't layers: a wall or a roof over ground he sees is dropped whole,
+   *  none of it left (a third left as a pattern of pixels was a screen of dark dots over the whole view under a
+   *  roof), and a column is a pattern of its pixels (0: smooth, as layers, as the other levels draw them, a
+   *  profile's part): the layers were 2.6 ms of the S25's 18.4 in the hall (H7ME-H1EV) */
+  barePattern: 1,
   /** how far along its normal a surface is moved before the shadow map is read, world units */
   shadowBias: 0.06,
   /** a look to debug by: 1 how much of the sun reaches each pixel, 2 the normals, 3 a plain colour in place of
@@ -109,6 +156,12 @@ export const TUNE = tunable('rust', {
   /** whether what's thinned to nothing whole (a roof seen from over it, `SeeKinds.gone`) is left out of the
    *  frame's draws, kept for its shadow; off, drawn and every pixel of it dropped, as it was */
   goneWhole: 1,
+  /** whether a roof over the room he stands in (or the camera, or that he sees into), opened whole, is left out of
+   *  the frame's draws, kept for its shadow (`SeeKinds.roofOpen`); off, its layers drawn in two rounds and every
+   *  pixel of them dropped, as it was: the hall from above at Very low as the phone, the layers 11.3 ms of a 21.6
+   *  ms frame on the lent 4080 (`lab rust --village --at=-1.6,-22.3 --level verylow --screen 832x384@9.19
+   *  --parts`), and the S25's GPU 41 ms a frame in the hall against 14 outside */
+  roofGone: 1,
   /** the houses' rule (Bulwark's `cover_kept`, its `lab houses`): from above, a house's wall, roof or gable is
    *  dropped whole where it hides ground he sees, and stands whole everywhere else, by his sight alone, however
    *  many of them lie along the line (0: each thinned by the game's own shares, as it was, a check's canary).
@@ -148,6 +201,9 @@ export const TUNE = tunable('rust', {
   /** a counted draw (the meadow's blades) in the depth drawn first too: shaded once a pixel, placed twice (a
    *  profile's, for the device to say which costs less) */
   fieldsFirst: 0,
+  /** a skinned mesh (a foe, a hero) in the depth drawn first too: shaded once a pixel, whatever lies over it, its
+   *  vertices skinned twice (Bulwark's `set_skinned_first`) */
+  skinnedFirst: 0,
   /** a counted draw's instances (the meadow's blades) placed once a frame by a pass ahead of the draw, only those
    *  kept drawn (Bulwark's gpu/placed.rs; 0: placed at every vertex of every pass, as they were, to compare) */
   fieldsPlaced: 1,
@@ -171,8 +227,8 @@ export const TUNE = tunable('rust', {
   scene: 1,
 });
 
-const scratchMatrix = new THREE.Matrix4(), viewProj = new THREE.Matrix4(), projection = new THREE.Matrix4();
-const v3 = new THREE.Vector3(), target3 = new THREE.Vector3();
+const scratchMatrix = new Mat4(), viewProj = new Mat4(), projection = new Mat4();
+const v3 = new Vec3(), target3 = new Vec3();
 
 /**
  * A camera's projection with clip depth from 0 to 1, whatever convention three keeps its own in: the camera's own
@@ -181,10 +237,10 @@ const v3 = new THREE.Vector3(), target3 = new THREE.Vector3();
  * draws the hall to one side of its panel), and the engine's heroes stood a hero's width off the outline three
  * draws round the one in focus (from play: "bug with outline from before, still there").
  */
-export function projectionOf(camera: THREE.PerspectiveCamera | THREE.OrthographicCamera, out: THREE.Matrix4):
-  THREE.Matrix4 {
+export function projectionOf(camera: PerspectiveCamera | OrthoCamera, out: Mat4):
+  Mat4 {
   out.copy(camera.projectionMatrix);
-  if (camera.coordinateSystem === THREE.WebGPUCoordinateSystem) return out;
+  if (camera.coordinateSystem === WebGPUCoordinateSystem) return out;
   // (z from -w..w to 0..w: half of z and w's rows added)
   const e = out.elements;
   for (let column = 0; column < 4; column++) e[column * 4 + 2] = (e[column * 4 + 2] + e[column * 4 + 3]) / 2;
@@ -204,7 +260,7 @@ export interface Grade {
   samples?: number;
   /** the camera the hero's arms are drawn through while he's seen through his eyes (core/renderer.ts
    *  `drawArms`: narrower than the world's), none while the world's draws them */
-  arms?: THREE.PerspectiveCamera | null;
+  arms?: PerspectiveCamera | null;
   /** whether this frame leaves the sun's shadow as it was last drawn (the game draws it in turns:
    *  core/renderer.ts `sunShadowInTurns`) */
   shadowHeld?: boolean;
@@ -215,13 +271,18 @@ export interface Grade {
    *  the game's own */
   look?: {
     on: boolean; exposure: number; contrast: number; saturation: number;
-    filterLo: THREE.Matrix3; filterHi: THREE.Matrix3; filterMix: number;
+    filterLo: Mat3; filterHi: Mat3; filterMix: number;
     blur: number; focusY: number; focusBand: number; bloom: number;
   };
   /** the blood round the screen's edges at low health (core/bloodEdges.ts): its mask, and how far it has come */
-  edges?: { mask: THREE.Texture | null; reach: number };
+  edges?: { mask: Texture | null; reach: number };
+  /** HDR on a canvas in extended range (core/hdr.ts): the paper white, the peak (shares of the screen's white for
+   *  SDR content) and the knee under which the frame shows as on an SDR screen; none: the SDR frame */
+  hdr?: { paper: number; peak: number; knee: number } | null;
   /** a level of plain lit shading (the game's `plainLit`: Low and Very low) */
   lite?: boolean;
+  /** the barest level (the game's `bareLit`: Very low) */
+  bare?: boolean;
   /** the least a still thing is across to cast the sun's shadow at this level (m: the game's `minCasterRadius`) */
   casterLeast?: number;
 }
@@ -230,7 +291,7 @@ export const PLAIN_GRADE: Grade = { small: 1e4, large: 1e4, cap: 1, vignette: 1.
 /** What of a frame's lights its globals are written from: how many point lights it has, and its sun. */
 export interface Lit {
   points: number;
-  sun: THREE.DirectionalLight | null;
+  sun: DirectionalLight | null;
 }
 
 /**
@@ -238,7 +299,7 @@ export interface Lit {
  * `g` (the lights' own floats and the kinds of see-through are written before it: `lights.ts`, `seeKinds.ts`).
  * Returns the colour the frame is cleared to.
  */
-export function writeGlobals(g: Float32Array, scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number,
+export function writeGlobals(g: Float32Array, scene: World, camera: PerspectiveCamera, time: number,
   lit: Lit, grade: Grade): [number, number, number] {
   viewProj.multiplyMatrices(projectionOf(camera, projection), camera.matrixWorldInverse).toArray(g, GLOBALS.viewProj);
   v3.setFromMatrixPosition(camera.matrixWorld).toArray(g, GLOBALS.camPos);
@@ -280,9 +341,9 @@ export function writeGlobals(g: Float32Array, scene: THREE.Scene, camera: THREE.
       g[GLOBALS.fogColor + 3] = 1;
     }
   }
-  const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null;
-  const background = scene.background as THREE.Color | null;
-  let clear: THREE.Color | null = background?.isColor ? background : null;
+  const fog = scene.fog as (Fog & FogExp2) | null;
+  const background = scene.background as Color | null;
+  let clear: Color | null = background?.isColor ? background : null;
   if (fog) {
     g[GLOBALS.ambient + 3] = fog.isFogExp2 ? 2 : 1;
     g[GLOBALS.hemiSky + 3] = fog.isFogExp2 ? fog.density : fog.near;
@@ -296,7 +357,11 @@ export function writeGlobals(g: Float32Array, scene: THREE.Scene, camera: THREE.
   }
   // (2: a plain level, its point lights' diffuse alone, no surface map read, the sun's shadow in one read, as
   // the game's `plainLit`; 1: the lights' shine alone left out, a profile's)
-  g[GLOBALS.shelter + 6] = grade.lite ? 2 : !TUNE.shine ? 1 : 0;
+  // (3: the barest level, a plain one with less still: Bulwark's lit/main.wgsl `bare`)
+  BARE.level = !!grade.bare;
+  // (and a quarter more for the barest level's ground, which the ground's looks read as the number's fraction)
+  const bareGround = grade.bare && TUNE.bareGround > 0 ? 0.25 : 0;
+  g[GLOBALS.shelter + 6] = grade.lite ? (grade.bare && TUNE.bareLit > 0 ? 3 : 2) + bareGround : !TUNE.shine ? 1 : 0;
   g[GLOBALS.shelter + 7] = TUNE.nearFirst;
   g[GLOBALS.grade] = grade.small; g[GLOBALS.grade + 1] = grade.large; g[GLOBALS.grade + 2] = grade.cap;
   g[GLOBALS.grade + 3] = grade.vignette; g[GLOBALS.grade + 4] = grade.hurt; g[GLOBALS.grade + 5] = grade.low;

@@ -3,15 +3,17 @@
 // carry). The window must stand within the window whatever its size, each slot's row and every button inside its box
 // and the element at its middle, on touch each button a finger's height, and a partner's ask to be friends within the
 // window too, never over the inspect window (it waits while that's up: zoomed with the UI, its place lay over the
-// window's head at 1920x1080). The canary makes the box twice the window's height and shows the ask over it, each of
+// window's head at 1920x1080). The canary moves the box down past the window's foot and shows the ask over it, each of
 // which must be caught.
 import { G } from '../../../src/state';
 import { closeInspect, openInspect } from '../../../src/ui/screens/inspect/inspect';
+import { boxOf, elementUnder } from './lab';
 import type { Lab } from './lab';
+import { plantLayout } from './kitPlant';
 import type { Found } from './uiKit';
 
 export const INSPECT_CANARY = {
-  name: 'the inspect window leaves the window', what: 'the box twice the window\'s height',
+  name: 'the inspect window leaves the window', what: 'the box moved down past the window\'s foot',
 };
 export const ASK_CANARY = { name: 'the ask to be friends lies over the inspect window', what: 'the ask shown over it' };
 /** where a tap lands to put the page in touch mode, as shares of the window, and the frames after it */
@@ -19,6 +21,10 @@ const TAP_AT = { x: 0.5, y: 0.4 };
 const TOUCH_FRAMES = 2;
 /** the least height of a button on touch (css px): a finger's */
 const FINGER_PX = 32;
+/** frames the kit takes to follow a change of the page's */
+const KIT_FRAMES = 3;
+/** the class that shows the ask over the window for the canary (the kit's sheet lets it through) */
+const ASK_SHOWN = 'lab-shown';
 
 /** The window up over this game's own hero, the ask to be friends shown with it; on `touch`, in touch mode. */
 export async function openInspectState(lab: Lab, touch: boolean): Promise<void> {
@@ -55,11 +61,11 @@ function buttonsFit(state: string, touch: boolean, buttons: HTMLElement[]): { pr
   const problems: string[] = [];
   let lowest = Infinity;
   for (const button of buttons) {
-    const r = button.getBoundingClientRect();
+    const r = boxOf(button);
     lowest = Math.min(lowest, r.height);
     const name = button.textContent ?? '';
     if (!within(r)) problems.push(`${state}: the button "${name}" leaves the window`);
-    else if (document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== button) {
+    else if (elementUnder(r.left + r.width / 2, r.top + r.height / 2) !== button) {
       problems.push(`${state}: the button "${name}" isn't the element at its middle`);
     }
     if (touch && r.height < FINGER_PX) problems.push(`${state}: "${name}" is ${r.height.toFixed(0)} css px tall`);
@@ -68,50 +74,59 @@ function buttonsFit(state: string, touch: boolean, buttons: HTMLElement[]): { pr
 }
 
 /** The ask to be friends with the inspect window put away for a moment: within the window, its buttons fitting. */
-function askAlone(state: string, touch: boolean): string[] {
+async function askAlone(lab: Lab, state: string, touch: boolean): Promise<string[]> {
   const window = document.querySelector('#inspect')!;
   window.classList.add('hidden');
-  const ask = document.querySelector('#befriend-ask')!.getBoundingClientRect();
+  await lab.step(KIT_FRAMES);
+  const ask = boxOf(document.querySelector('#befriend-ask')!);
   const problems = within(ask) ? [] : [`${state}: the ask to be friends leaves the window`];
   const buttons = [...document.querySelectorAll<HTMLElement>('#befriend-ask .btn')];
   problems.push(...buttonsFit(state, touch, buttons).problems);
   window.classList.remove('hidden');
+  await lab.step(KIT_FRAMES);
   return problems;
 }
 
 /** What's laid out where: the box within the window, its rows and buttons in it, each at its own middle; the ask to
  *  be friends never over the window (it waits while the window is up), and fitting the window on its own. */
-function laidOut(state: string, touch: boolean): Found {
+async function laidOut(lab: Lab, state: string, touch: boolean): Promise<Found> {
   const problems: string[] = [];
-  const box = document.querySelector('#inspect .modal-box')!.getBoundingClientRect();
+  const box = boxOf(document.querySelector('#inspect .modal-box')!);
   const size = `${box.width.toFixed(0)}x${box.height.toFixed(0)}`;
   if (!within(box)) problems.push(`${state}: ${INSPECT_CANARY.name} (${size})`);
   const rows = [...document.querySelectorAll<HTMLElement>('#inspect .in-slot')];
   for (const row of rows) {
-    if (!within(row.getBoundingClientRect(), box)) problems.push(`${state}: a slot's row leaves the window's box`);
+    if (!within(boxOf(row), box)) problems.push(`${state}: a slot's row leaves the window's box`);
   }
   const fit = buttonsFit(state, touch, [...document.querySelectorAll<HTMLElement>('#inspect .in-buttons .btn')]);
   problems.push(...fit.problems);
-  const ask = document.querySelector('#befriend-ask')!.getBoundingClientRect();
+  const ask = boxOf(document.querySelector('#befriend-ask')!);
   if (overlap(ask, box)) problems.push(`${state}: ${ASK_CANARY.name}`);
-  problems.push(...askAlone(state, touch));
+  problems.push(...(await askAlone(lab, state, touch)));
   const lines = [`  the box ${box.width.toFixed(0)}x${box.height.toFixed(0)} css px at ${box.left.toFixed(0)},`
     + `${box.top.toFixed(0)}, ${rows.length} slots, the lowest button ${fit.lowest.toFixed(0)} css px`];
   return { lines, problems };
 }
 
-/** The state's check, and with `canary` the box made twice the window's height and the ask shown over it, each
- *  checked again. */
-export function inspectShown(state: string, canary: boolean): Found {
+/** The state's check, and with `canary` the box moved down past the window's foot and the ask shown over it,
+ *  each checked again. */
+export async function inspectShown(lab: Lab, state: string, canary: boolean): Promise<Found> {
   const touch = state === 'inspectTouch';
-  const found = laidOut(state, touch);
+  const found = await laidOut(lab, state, touch);
   if (!canary) return found;
   const box = document.querySelector<HTMLElement>('#inspect .modal-box')!;
   const ask = document.querySelector<HTMLElement>('#befriend-ask')!;
-  Object.assign(box.style, { height: `${innerHeight * 2}px`, maxHeight: 'none' });
+  // (shown over the window: let through where the kit draws it, its display and its top where the page does)
+  ask.classList.add(ASK_SHOWN);
   Object.assign(ask.style, { display: 'flex', top: '50%' });
-  const planted = laidOut(state, false);
-  Object.assign(box.style, { height: '', maxHeight: '' });
+  // (moved, not made taller: the modal's rule holds its height to the window every frame)
+  const unplantBox = await plantLayout(lab, box, { down: innerHeight });
+  const askAt = boxOf(ask);
+  const unplantAsk = await plantLayout(lab, ask, { down: Math.max(0, boxOf(box).top - askAt.top + 40) });
+  const planted = await laidOut(lab, state, false);
+  await unplantAsk();
+  await unplantBox();
+  ask.classList.remove(ASK_SHOWN);
   Object.assign(ask.style, { display: '', top: '' });
   return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
 }

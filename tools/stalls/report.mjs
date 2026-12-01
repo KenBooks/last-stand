@@ -529,6 +529,7 @@ export function bootText(measure, { links = false } = {}) {
     ...(findings.under ? underLines(findings.under) : []),
     ...(findings.windFit ? windFitLines(findings.windFit) : []),
     ...(findings.lobby ? lobbyLines(findings.lobby) : []),
+    ...loadingLines(findings),
     ...lobbyStallLines(findings),
     ...lobbyBuiltLines(findings),
     ...runStallLines(findings),
@@ -536,6 +537,49 @@ export function bootText(measure, { links = false } = {}) {
   ];
   if (!findings.clockFound) lines.push('  (the page\'s mark is missing from the trace: no step\'s work)');
   return lines.join('\n');
+}
+
+/** The loading screen's frames (`analyze.mjs` `loadingFramesOf`): how many went over a frame at 144 a second and the
+ *  longest, then those held up `listedMs` or more, each as a stall is listed, its time from the boot's first step. */
+function loadingLines({ loading, listedMs }) {
+  if (!loading) return [];
+  const head = `  the loading screen's frames: ${loading.count}, ${loading.over} over a frame at 144 a second, `
+    + `the longest ${Math.round(loading.longest)} ms; held up ${listedMs} ms or more: ${loading.stalls.length} times`
+    + (loading.stalls.length ? ' (times from the first step)' : '');
+  const bar = loading.bar
+    ? [`  the loading bar stood still ${Math.round(loading.bar.still)} ms at most, `
+      + (loading.bar.back > 0 ? `went back ${loading.bar.back.toFixed(3)} of its length` : 'never went back')]
+    : [];
+  const stalls = loading.stalls.flatMap((stall) => stallLines(stall).map((line) => `  ${line}`));
+  return [head, ...bar, ...screenLines(loading.screen), ...stalls];
+}
+
+/** The loading screen as the compositor drew it (`film.mjs` `screenGapsOf`, `--film-boot`): its frames, the gaps
+ *  over a frame at 144 a second, the longest, and each gap held up long, its end from the first step. */
+function screenLines(screen) {
+  if (!screen) return [];
+  const held = screen.held.map((gap) => `${Math.round(gap.ms)} ms at ${bootSeconds(gap.at)}`).join(', ');
+  const head = `  the screen's frames on it (the compositor's): ${screen.count}, ${screen.over} gaps over a frame `
+    + `at 144 a second, the longest ${Math.round(screen.longest)} ms; still ${screen.heldMs} ms or more: `
+    + `${screen.held.length} times`;
+  const each = screen.held.filter((gap) => gap.work).map(heldLine);
+  return screen.held.length ? [head, `    ${held}`, ...each] : [head];
+}
+
+/** A kind of the GPU thread's work through a still frame: its sum, and its longest run where that's less. */
+function gpuWork(work) {
+  const sum = Math.round(work.ms);
+  const longest = Math.round(work.longest ?? work.ms);
+  return longest < sum ? `${work.name} ${sum} (longest ${longest})` : `${work.name} ${sum}`;
+}
+
+/** A still frame of the screen with what the GPU process's main thread ran through it, and Dawn's work there. */
+function heldLine(gap) {
+  const gpu = gap.work.gpu.map(gpuWork).join(', ') || 'nothing traced';
+  const onMain = (gap.work.dawn ?? []).filter((work) => work.name.endsWith('CrGpuMain')).slice(0, 3);
+  const dawnKind = (work) => `${work.count} ${work.name.replace(/ on .*/, '')} ${Math.round(work.ms)}`;
+  const dawn = onMain.length ? `; Dawn there: ${onMain.map(dawnKind).join(', ')}` : '';
+  return `    ${Math.round(gap.ms)} ms at ${bootSeconds(gap.at)}: the GPU process's main thread ran ${gpu}${dawn}`;
 }
 
 /** The lobby's frames held up from its reveal to Start (`analyze.mjs` `lobbyStallsOf`), each as a stall is listed,

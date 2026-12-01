@@ -1,11 +1,11 @@
 // The game's kinds of see-through as the engine holds them (`SeeKind` in its common.wgsl): what's dissolved where it
 // hides the hero, each kind's numbers written to the frame's globals as the game has them (core/seeThrough.ts).
-import * as THREE from 'three';
+import { Material, NormalBlending, Vec4 } from './api/index.ts';
 import { BLEND_GONE, SIGHT_CONE, coverRuleNow, type SeeThrough } from '../core/seeThrough';
 import { SIGHT, nearDoorAt, seesInAt, seesIntoRoom } from '../core/sight';
 import { HALL, TERRACE } from '../data/village';
 import type { Core } from './core';
-import { GLOBALS, TUNE } from './globals';
+import { GLOBALS, TUNE, houseSmoothNow } from './globals';
 import { ROOMS } from './ahead';
 import { PIPELINES } from './pipelinesAside';
 import { G } from '../state';
@@ -30,7 +30,7 @@ const DOOR_FROM_INSIDE = 0.35;
 export const SEE_FLAGS = { solid: 16, thinned: 64, oneLayer: 256, cover: 512, underLayers: 1024, gone: 1 << 20 } as const;
 
 /** A material as the kinds read it: three's, with the game's see-through on it. */
-type Seen = THREE.Material & { seeThrough?: unknown };
+type Seen = Material & { seeThrough?: unknown };
 
 /** a kind's `k.w` at or under this thins whole wherever it stands (`see_fade`: under -100) */
 const GONE_REACH = -100;
@@ -86,7 +86,7 @@ export class SeeKinds {
       g[at + 8] = reach ? reach.x : 1e5; g[at + 9] = reach ? reach.y : 1e6;
       g[at + 10] = see.doorOn?.value ?? 0;
       // (3 and 4: blended, and the nearest of its layers alone drawn, which keeps the kind's share itself)
-      g[at + 11] = cover ? (TUNE.houseSmooth ? COVER_SMOOTH : COVER) : see.blended ? (see.pale ? 2 : 1) + (this.oneLayer(see) ? 2 : 0) : 0;
+      g[at + 11] = cover ? (houseSmoothNow() ? COVER_SMOOTH : COVER) : see.blended ? (see.pale ? 2 : 1) + (this.oneLayer(see) ? 2 : 0) : 0;
       const room = see.room?.value, door = see.door?.value;
       g[at + 12] = room ? room.x : -1e5; g[at + 13] = room ? room.y : -1e5;
       g[at + 14] = room ? room.z : 1e5; g[at + 15] = room ? room.w : 1e5;
@@ -156,12 +156,14 @@ export class SeeKinds {
    *  see on, whose answer it reads. Off, a cover is thinned as its kind was, by the game's own shares. */
   coverRule(): number {
     if (!TUNE.houseRule || !TUNE.see || TUNE.sightFog <= 0 || SIGHT.uSightOn.value <= 0) return 0;
-    return coverRuleNow() * (1 - TUNE.houseLeft);
+    // (none of it left at the barest level, where a ghost is a pattern of pixels: a roof's third over the whole
+    // view was a screen of dark dots over it, the look turned down from play, "like perforated texture")
+    return coverRuleNow() * (1 - (houseSmoothNow() ? TUNE.houseLeft : 0));
   }
 
   /** How far he stands by the door between `jambs` (x, z, x, z) seeing through it: before it, seeing in
    *  (`seesInAt`), or `inside` its room (0 to 1), seeing out (`nearDoorAt`). */
-  private seesIn(jambs: THREE.Vector4, inside: number, room: readonly [number, number, number, number]): number {
+  private seesIn(jambs: Vec4, inside: number, room: readonly [number, number, number, number]): number {
     const x = (jambs.x + jambs.z) / 2;
     // (not by his rays while he stands in the room itself: there it opens by the lesser share)
     const before = inside > 0 ? seesInAt(x, jambs.y) : seesInAt(x, jambs.y, room);
@@ -192,6 +194,15 @@ export class SeeKinds {
     // levels, either can or cannot see the right side of the hall... if player can see inside the home
     // (anything), we will thin whole roof 100%")
     return seesIntoRoom(see.roofs);
+  }
+
+  /** Whether `see`'s kind is a roof opened whole: over the room he stands in, the camera is in or he sees into,
+   *  its fade in done (the owner's one exception to the houses' rule: "we will thin whole roof no matter what"),
+   *  so none of it is drawn (`TUNE.roofGone`). Not in a frame drawn with nothing thinned (`TUNE.housesWhole`):
+   *  `lab houserule` finds the roof by it, and with the roof left out found none to judge. */
+  roofOpen(see: SeeThrough | undefined): boolean {
+    if (TUNE.roofGone <= 0 || TUNE.housesWhole > 0) return false;
+    return !!see?.roofs && this.cover(see) && (this.inside.get(see) ?? 0) >= 1;
   }
 
   /** Whether `see`'s kind is a cover now: a part of a house, with the houses' rule on. */
@@ -229,21 +240,31 @@ export class SeeKinds {
    * depth, stays blended); one of a thing's layers of which the nearest alone is drawn; gone whole.
    */
   flagsOf(material: Seen): number {
+    const own = this.ownFlags(material);
+    // (a roof opened whole: kept for its shadow alone, as what's thinned to nothing is, its own flags kept: the
+    // engine casts a house's part by them, and with the gone flag alone the hall's roof cast nothing, moonlight
+    // falling in shafts through it onto the floor)
+    const see = material.seeThrough as SeeThrough | undefined;
+    return material.transparent && this.roofOpen(see) ? own | SEE_FLAGS.gone : own;
+  }
+
+  /** `flagsOf` but for a roof opened whole. */
+  private ownFlags(material: Seen): number {
     const see = material.seeThrough as SeeThrough | undefined;
     if (!see) return 0;
-    const whole = material.depthWrite && material.opacity >= 1 && material.blending === THREE.NormalBlending;
+    const whole = material.depthWrite && material.opacity >= 1 && material.blending === NormalBlending;
     // (a cover left as a smooth ghost: blended by the share the rule leaves, whatever its material says of its own
     // blending; the nearest of a house's layers alone drawn, a column a layer of its own under them: the nearest
     // alone drawn, a roof over it left none of it)
     // (not one that is a ghost of its own already, its opacity under 1: a layer's depth is written whatever its
     // alpha, and an unseen sheet of a house's stood nearest, a sign and a roof's verge behind it never shaded)
-    if (this.cover(see) && TUNE.houseSmooth && material.transparent && material.opacity >= 1) {
+    if (this.cover(see) && houseSmoothNow() && material.transparent && material.opacity >= 1) {
       return SEE_FLAGS.thinned | (see.reach ? SEE_FLAGS.underLayers : SEE_FLAGS.oneLayer);
     }
     // (a cover is never blended: drawn with what's opaque and writing its depth, its pixels over ground he sees
     // dropped, whatever its material says of its depth: the hall's roof writes none, and blended whole its three
     // layers were 2.1 ms of a 5.1 ms frame)
-    if (this.cover(see) && material.opacity >= 1 && material.blending === THREE.NormalBlending) {
+    if (this.cover(see) && material.opacity >= 1 && material.blending === NormalBlending) {
       return material.transparent ? SEE_FLAGS.cover : 0;
     }
     const solid = TUNE.solidSee > 0 && material.transparent && whole && this.solid(see);

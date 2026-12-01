@@ -2,7 +2,8 @@
 // that every skill meets him as it meets a foe (they all look through `G.enemies` and strike through `hitEnemy`). He is
 // where the hero's reports have him, drawn by nothing (the hero's own body is what's seen), and takes no damage here:
 // what a skill deals him is told to his own game (`RivalHooks.dealt`), which works the hit out as its screen has it.
-import * as THREE from 'three';
+import { Geometry, Mesh, Node, UnlitMaterial } from '../engine/api/index.ts';
+import * as shapes from '../engine/api/shapes/index.ts';
 import { Enemy, type DamageInfo } from './enemy';
 import type { Player } from './player';
 import { createKit } from '../core/materials';
@@ -52,18 +53,18 @@ const HEAD_UP = 0.13;
 const SHOVE_GAP = 1;
 
 /** the body's one material: never drawn (its mesh is on the layer no camera draws, as a crowd's bodies are) */
-const hullMaterial = new THREE.MeshBasicMaterial();
-const hulls = new Map<number, THREE.BufferGeometry>();
+const hullMaterial = new UnlitMaterial();
+const hulls = new Map<number, Geometry>();
 /** the head's ball, shared by every rival */
-let headBall: THREE.BufferGeometry | null = null;
+let headBall: Geometry | null = null;
 
 /** The trunk a shot, an arrow or the aim meets: a column up to under his head, kept by its height for every rival. */
-function hullOf(height: number): THREE.BufferGeometry {
+function hullOf(height: number): Geometry {
   const key = Math.round(height * 100);
   let g = hulls.get(key);
   if (!g) {
     const trunk = height - HEAD_R * 2;
-    g = new THREE.CylinderGeometry(TRUNK, TRUNK, trunk, 10).translate(0, trunk / 2, 0);
+    g = shapes.cylinder(TRUNK, TRUNK, trunk, 10).translate(0, trunk / 2, 0);
     g.userData.shared = true;
     hulls.set(key, g);
   }
@@ -71,20 +72,20 @@ function hullOf(height: number): THREE.BufferGeometry {
 }
 
 /** The ball his head is to a shot (`Model.head`: what `onHead` in `combat/strikes.ts` reads). */
-function headOf(): THREE.Mesh {
+function headOf(): Mesh {
   if (!headBall) {
-    headBall = new THREE.SphereGeometry(HEAD_R, 10, 8);
+    headBall = shapes.sphere(HEAD_R, 10, 8);
     headBall.userData.shared = true;
   }
-  const head = new THREE.Mesh(headBall, hullMaterial);
+  const head = new Mesh(headBall, hullMaterial);
   head.layers.set(CROWD_LAYER);
   return head;
 }
 
 function standIn(player: Player): { def: EnemyDef; model: Model; reach: { top: number; out: number; crown: number } } {
   const height = player.model.height;
-  const root = new THREE.Group();
-  const hull = new THREE.Mesh(hullOf(height), hullMaterial);
+  const root = new Node();
+  const hull = new Mesh(hullOf(height), hullMaterial);
   hull.layers.set(CROWD_LAYER);
   root.add(hull);
   const head = headOf();

@@ -1,42 +1,62 @@
-// The game's particles handed to the engine as sprites each frame: the pools blended by their alpha (with the dazed
-// foes' stars), then those added.
+// The game's particles handed to the engine each frame: each pool's spawns since the last frame into its ring on the
+// GPU (Bulwark's gpu/particles.rs: 0 blended by their alpha, 1 added), the time they move on by, whether each is
+// drawn; and the dazed foes' stars as sprites of the page's own, with those blended. The engine moves and draws
+// every particle alive: what's sent here is what was born.
 import { particles } from '../fx/particles';
 import { dazedDrawn } from '../fx/dazed';
 import type { Core } from './core';
 
+/** the floats of a sprite of the page's own (where it is, how wide, its colour and alpha) */
+const SPRITE_FLOATS = 8;
+
 export class Sprites {
-  private runs = [new Float32Array(0), new Float32Array(0)];
+  private stars = new Float32Array(0);
+  /** the rings made, by their room (made as the pools are first sent) */
+  private made: number[] = [];
 
   constructor(private core: Core) {}
 
-  /** The particles' pools as the engine's sprites: those blended by their alpha, then those added. */
+  /** The pools' spawns, their time and their visibility sent, and the dazed foes' stars as sprites. */
   send(): void {
+    const engine = this.core.engine;
     const pools = [particles.smoke, particles.glow];
-    // (the dazed foes' stars with those blended: a sprite of a width below 0 is a star)
-    const stars = dazedDrawn();
-    const runs = pools.map((pool, slot) => {
-      // (a pool hidden draws nothing, as three drew it: the game hides an empty one, a harness one it takes out)
-      const count = pool?.points.visible === false ? 0 : pool?.count ?? 0;
-      const extra = slot === 0 ? stars.count : 0;
-      if (this.runs[slot].length < (count + extra) * 8) this.runs[slot] = new Float32Array((count + extra) * 16);
-      const run = this.runs[slot];
-      for (let star = 0; star < extra; star++) {
-        const at = (count + star) * 8;
-        run[at] = stars.pos[star * 3]; run[at + 1] = stars.pos[star * 3 + 1]; run[at + 2] = stars.pos[star * 3 + 2];
-        run[at + 3] = -stars.size[star];
-        run[at + 4] = stars.fill.r; run[at + 5] = stars.fill.g; run[at + 6] = stars.fill.b;
-        run[at + 7] = stars.alpha[star];
+    if (!pools[0] || !pools[1]) return;
+    const dt = pools[1].dt;
+    pools.forEach((pool, ring) => {
+      if (this.made[ring] !== pool.max) {
+        engine.particles_make(ring, pool.max);
+        this.made[ring] = pool.max;
       }
-      for (let i = 0; i < count; i++) {
-        const at = i * 8;
-        run[at] = pool.pos[i * 3]; run[at + 1] = pool.pos[i * 3 + 1]; run[at + 2] = pool.pos[i * 3 + 2];
-        run[at + 3] = pool.size[i];
-        run[at + 4] = pool.col[i * 4]; run[at + 5] = pool.col[i * 4 + 1]; run[at + 6] = pool.col[i * 4 + 2];
-        run[at + 7] = pool.col[i * 4 + 3];
+      if (pool.cleared) {
+        engine.particles_clear(ring);
+        pool.cleared = false;
       }
-      return run.subarray(0, (count + extra) * 8);
+      if (pool.stagedCount > 0) engine.particles_spawn(ring, pool.takeStaged());
+      // (a pool hidden draws nothing: a harness or the profiler hides one by its stand-in)
+      engine.particles_show(ring, pool.points.visible !== false);
+      pool.dt = 0;
     });
-    this.core.engine.set_sprites(runs[0], runs[1]);
+    if (dt > 0) engine.particles_step(dt);
+    pools.forEach((pool, ring) => {
+      pool.alive = engine.particles_alive(ring);
+      pool.moved = engine.particles_moved(ring);
+    });
+    this.sendStars();
     this.core.freshViews();
+  }
+
+  /** The dazed foes' stars as the page's own sprites, with those blended (a width below 0 is a star). */
+  private sendStars(): void {
+    const stars = dazedDrawn();
+    if (this.stars.length < stars.count * SPRITE_FLOATS) this.stars = new Float32Array(stars.count * SPRITE_FLOATS * 2);
+    const run = this.stars;
+    for (let star = 0; star < stars.count; star++) {
+      const at = star * SPRITE_FLOATS;
+      run[at] = stars.pos[star * 3]; run[at + 1] = stars.pos[star * 3 + 1]; run[at + 2] = stars.pos[star * 3 + 2];
+      run[at + 3] = -stars.size[star];
+      run[at + 4] = stars.fill.r; run[at + 5] = stars.fill.g; run[at + 6] = stars.fill.b;
+      run[at + 7] = stars.alpha[star];
+    }
+    this.core.engine.set_sprites(run.subarray(0, stars.count * SPRITE_FLOATS), new Float32Array(0));
   }
 }

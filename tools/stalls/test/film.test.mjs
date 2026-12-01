@@ -2,7 +2,7 @@
 // flickers found among made-up frames, and the canary's blinks matched to them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apart, blinksFound, filmFrames, flickersOf } from '../film.mjs';
+import { apart, blinksFound, filmFrames, flickersOf, screenGapsOf } from '../film.mjs';
 import { REVEALED } from '../analyze.mjs';
 
 /** A frame of four pixels all `grey`. */
@@ -58,4 +58,15 @@ test('the whole boot filmed starts at the page\'s first frame', () => {
   const shots = [300, 600, 2300, 2500].map((at) => ({ wall: record.origin + at, jpeg: String(at) }));
   const { frames } = filmFrames(record, shots, true);
   assert.deepEqual(frames.map(({ at }) => at), [300, 600, 2300]);
+});
+
+test('the loading screen as the compositor drew it: gaps over a frame counted, a long one listed', () => {
+  const steady = Array.from({ length: 10 }, (_, i) => ({ at: 1000 + i * 7 }));
+  const frames = [{ at: 900 }, ...steady, { at: 1163 }, { at: 1170 }, { at: 2000 }];
+  const screen = screenGapsOf(frames, 1000, 1500);
+  assert.equal(screen.count, 12);
+  assert.equal(screen.over, 1);
+  assert.equal(screen.longest, 100);
+  assert.deepEqual(screen.held, [{ at: 163, ms: 100, window: { from: 1063, to: 1163 } }]);
+  assert.equal(screenGapsOf([{ at: 1000 }], 1000, 1500), null);
 });

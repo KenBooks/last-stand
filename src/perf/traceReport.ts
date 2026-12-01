@@ -44,7 +44,40 @@ function meanOver(column: Float64Array | undefined, frames: number[]): number {
 }
 
 /** The update's stages: the columns that aren't the fixed ones or the GPU's parts. */
-const FIXED = new Set(['interval', 'late', 'cpu', 'upd', 'rnd', 'gpu', 'draws', 'tris', 'programs', 'foes', 'particles', 'state']);
+const FIXED = new Set(['interval', 'late', 'cpu', 'upd', 'rnd', 'gpu', 'draws', 'tris', 'programs', 'foes', 'particles', 'state', 'ahead']);
+
+/** a long frame waited, more than ran: its script under this share of it, and its wait before its render over it */
+const WAITED_SHARE = 1 / 3;
+
+/** The frame whose callback ran in the long frame at `at` (ms from the trace's first frame): the first begun at or
+ *  after its start. */
+function frameAt(t: ArrayLike<number>, at: number): number {
+  for (let i = 0; i < t.length; i++) if (t[i] >= at) return i;
+  return t.length - 1;
+}
+
+/**
+ * The long frames that waited more than they ran (their script under `WAITED_SHARE` of them, their wait before their
+ * render over it), in a line, with the GPU's unfinished frames as each began against play's as a rule: a phone's 50
+ * of 57 were so (FKY9-NF0H), and whether the GPU was behind is the question its report couldn't answer.
+ */
+function longFramesWaited(longFrames: readonly (readonly (number | string)[])[], t: ArrayLike<number>,
+  ahead: Float64Array | undefined, play: number[]): string[] {
+  const waited = longFrames.filter(([, dur, before, , , scripts]) =>
+    Number(scripts) < WAITED_SHARE * Number(dur) && Number(before) > WAITED_SHARE * Number(dur));
+  if (!waited.length) return [];
+  const sources = new Map<string, number>();
+  for (const row of longFrames) {
+    const by = String(row[7] || 'no script');
+    sources.set(by, (sources.get(by) ?? 0) + 1);
+  }
+  const bySource = [...sources].sort((a, b) => b[1] - a[1]).map(([by, n]) => `${n} ${by}`).join('; ');
+  const gpu = ahead
+    ? `, the GPU's unfinished frames as each began ${fmt(mean(waited.map(([at]) => ahead[frameAt(t, Number(at))])), 1)} against ${fmt(meanOver(ahead, play), 1)} over play`
+    : '';
+  return [`  ${waited.length} of them waited more than they ran (script under a third, the wait before their render over it)${gpu}`,
+    `  by what ran longest in each: ${bySource}`];
+}
 
 /** Why the trace was sent, in a line: what took long, or what the detector saw (a number it never had, -1, left out). */
 function whyText(r: Record<string, number | string>): string {
@@ -140,6 +173,8 @@ export function traceReport(trace: Trace, code = ''): string[] {
   lines.push(`Draws history ${history((frames) => meanOver(c.draws, frames), 0)}`);
   lines.push(`Late history (ms a frame started after its time) ${history((frames) => meanOver(c.late, frames))}`);
   lines.push(`GPU history (ms a frame, our draws) ${history((frames) => meanOver(c.gpu, frames))}`);
+  // (the frames the GPU had still to finish as each began: perf/gpuAhead.ts; a trace before it has none)
+  if (c.ahead) lines.push(`GPU frames ahead history (the GPU's unfinished frames as one began) ${history((frames) => meanOver(c.ahead, frames))}`);
   // (each part's own, where they came with every frame's time: WebGPU's, `perf/webgpuPasses.ts`)
   for (const part of parts) {
     const column = c[part];
@@ -168,8 +203,10 @@ export function traceReport(trace: Trace, code = ''): string[] {
     lines.push(`  ${fmt(interval[i])} ms at ${sec(t[i])}: ours ${fmt(c.cpu?.[i])} = ${fmt(c.upd?.[i])} + ${fmt(c.rnd?.[i])}, late ${fmt(c.late?.[i])}, GPU ${c.gpu?.[i] >= 0 ? fmt(c.gpu[i]) : '--'} | ${stateText(c.state?.[i] ?? 0)}, ${c.foes?.[i]} foes, ${c.draws?.[i]} draws${top ? ` | ${top}` : ''}`);
   }
   lines.push(`Long frames (50 ms+, the main thread's work in them, ms): ${h.longFrames.length} in the trace`);
+  lines.push(...longFramesWaited(h.longFrames, t, c.ahead, play));
   for (const [at, dur, before, callbacks, layout, scripts, longest, by] of [...h.longFrames].sort((a, b) => b[1] - a[1]).slice(0, 8)) {
-    lines.push(`  ${dur} ms at ${sec(at)}: before its render ${before}, frame callbacks ${callbacks}, style and layout ${layout} | scripts ${scripts}${longest ? `, the longest ${longest}: ${by}` : ''}`);
+    const ahead = c.ahead ? `, GPU frames ahead ${c.ahead[frameAt(t, at)] ?? '--'}` : '';
+    lines.push(`  ${dur} ms at ${sec(at)}: before its render ${before}, frame callbacks ${callbacks}, style and layout ${layout} | scripts ${scripts}${longest ? `, the longest ${longest}: ${by}` : ''}${ahead}`);
   }
   lines.push('Update stages (ms: mean p95 max):');
   for (const k of stages.map((k) => ({ k, v: known(c[k]).sort((a, b) => a - b) })).sort((a, b) => mean(b.v) - mean(a.v))) {

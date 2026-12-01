@@ -3,12 +3,12 @@
 // arms or crown flew on through it, and one aimed past a small foe's shoulder at the boss behind struck the small foe
 // it went by. (A column within its circle as well struck imps where nothing of them is drawn.) What it met tells a
 // headshot from a body's hit (`Struck`, `onHead`).
-import * as THREE from 'three';
+import { Hit, Node, Raycaster, Vec3 } from '../engine/api/index.ts';
 import type { Enemy } from '../entities/enemy';
 import type { HullHit } from '../entities/models/hulls';
 import { castSolid } from '../fx/stuckArrows';
 
-const ray = new THREE.Raycaster(), _dir = new THREE.Vector3();
+const ray = new Raycaster(), _dir = new Vec3();
 
 /** What a shot met of a body, filled in by `strikesBody` as it finds where: whether it was the head. */
 export interface Struck { head: boolean }
@@ -19,10 +19,10 @@ export interface Struck { head: boolean }
  * most. Read off the part, not the height: the Brute's, the Mossback's and the Hulks' heads hang low and forward
  * between their shoulders, under a hump or horns that a share of the height would have taken for one.
  */
-export function onHead(e: Enemy, hit: THREE.Intersection): boolean {
+export function onHead(e: Enemy, hit: Hit): boolean {
   const head = e.model.joints?.head ?? e.model.head;
   if (!head) return false;
-  for (let o: THREE.Object3D | null = (hit as Partial<HullHit>).joint ?? hit.object; o && o !== e.obj; o = o.parent) {
+  for (let o: Node | null = (hit as Partial<HullHit>).joint ?? hit.object; o && o !== e.obj; o = o.parent) {
     if (o === head) return true;
   }
   return false;
@@ -47,7 +47,7 @@ export function entry(ax: number, az: number, dx: number, dz: number, cx: number
  * `lab shots --close`). A ducked foe is met within `around` of what's left of it. `struck` is told what it met: its
  * head or not (a ducked foe's cap is no head).
  */
-export function strikesBody(e: Enemy, a: THREE.Vector3, b: THREE.Vector3, around = 0, struck?: Struck): number {
+export function strikesBody(e: Enemy, a: Vec3, b: Vec3, around = 0, struck?: Struck): number {
   if (struck) struck.head = false;
   const top = e.duckedTop;
   if (top !== null) return strikesDucked(e, top, a, b, around);
@@ -68,7 +68,7 @@ export function strikesBody(e: Enemy, a: THREE.Vector3, b: THREE.Vector3, around
 export const BODY_THICK = 0.05;
 
 /** The body met first along `_dir` from `a` for `length` m, or null. */
-function castAlong(e: Enemy, a: THREE.Vector3, length: number): THREE.Intersection | null {
+function castAlong(e: Enemy, a: Vec3, length: number): Hit | null {
   ray.set(a, _dir);
   ray.far = length;
   return castSolid(e.obj, ray);
@@ -76,7 +76,7 @@ function castAlong(e: Enemy, a: THREE.Vector3, length: number): THREE.Intersecti
 
 /** The body met first by a shot `around` m thick along `_dir` from `a`: its middle's line, then lines that far off it
  *  across (level) and up, the nearest hit of them. */
-function thickHit(e: Enemy, a: THREE.Vector3, length: number, around: number): THREE.Intersection | null {
+function thickHit(e: Enemy, a: Vec3, length: number, around: number): Hit | null {
   let best = castAlong(e, a, length);
   _across.set(-_dir.z, 0, _dir.x);
   if (_across.lengthSq() < 1e-9) _across.set(1, 0, 0);
@@ -91,7 +91,7 @@ function thickHit(e: Enemy, a: THREE.Vector3, length: number, around: number): T
 }
 /** the four lines off a thick shot's middle: across either way, up and down */
 const OFFSETS: [number, number][] = [[0, 1], [0, -1], [1, 1], [1, -1]];
-const _across = new THREE.Vector3(), _up = new THREE.Vector3(), _off = new THREE.Vector3();
+const _across = new Vec3(), _up = new Vec3(), _off = new Vec3();
 
 /**
  * Where along its point's step a shot with its point `point` m ahead of its middle meets `e`'s body (0..1, as
@@ -101,7 +101,7 @@ const _across = new THREE.Vector3(), _up = new THREE.Vector3(), _off = new THREE
  * between two frames' points, was met from inside it, where a ray finds no face: an arrow at a husk 0.75 to 1.15 m
  * off, and at 2.25 m, flew through it, on main too (`lab shots --close`).
  */
-export function strikesWithPoint(e: Enemy, from: THREE.Vector3, to: THREE.Vector3, point: number, around = 0,
+export function strikesWithPoint(e: Enemy, from: Vec3, to: Vec3, point: number, around = 0,
   struck?: Struck): number {
   const step = from.distanceTo(to);
   if (step < 1e-6) return -1;
@@ -110,14 +110,14 @@ export function strikesWithPoint(e: Enemy, from: THREE.Vector3, to: THREE.Vector
   if (share < 0) return -1;
   return Math.max(0, (share * from.distanceTo(_tip) - point) / step);
 }
-const _tip = new THREE.Vector3();
+const _tip = new Vec3();
 
 /**
  * Where along the step from `a` to `b` a shot meets a ducked foe (entities/evade.ts), or -1: within its circle and
  * under `top`, what's left of it over the ground (a cap over its body). Its body is met by the hulls of its skinned
  * limbs, which leave a cap's top out: aimed at a ducked Sporecaller's cap, at its feet, an arrow flew on through it.
  */
-function strikesDucked(e: Enemy, top: number, a: THREE.Vector3, b: THREE.Vector3, around: number): number {
+function strikesDucked(e: Enemy, top: number, a: Vec3, b: Vec3, around: number): number {
   const t = entry(a.x, a.z, b.x - a.x, b.z - a.z, e.pos.x, e.pos.z, e.radius + around);
   if (t < 0) return -1;
   return a.y + (b.y - a.y) * t < top + around ? t : -1;

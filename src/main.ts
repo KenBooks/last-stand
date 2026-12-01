@@ -1,13 +1,14 @@
 // Entry point: boots every system, owns the main loop and the lobby (the village) <-> run flow.
-import * as THREE from 'three';
+import { Vec3 } from './engine/api/index.ts';
+import { FrameClock } from './core/clock';
 import { afterBiome, biomeReady, everyBiomeReady, readyBiome, readyEveryBiome } from './game/biomeReady';
 import { bossReady, everyBossWarm, readyEveryBoss, readyNextBoss } from './game/bossReady';
 import { updateRaising } from './game/revive';
 import { G } from './state';
 import { keepBootPaceHidden } from './core/hiddenBoot';
-import { sceneReady } from './engine/pipelinesAside';
+import { engineDevice, revealDrawn, sceneReady } from './engine/pipelinesAside';
+import { frameSent } from './perf/gpuAhead';
 import { rustSwitching } from './engine';
-import { pipelinesAtOnceFromNow } from './core/webgpu';
 import { initRenderer, updateCamera, render, zoomBy, orbitBy, lookBy, setZoom, setViewShift, setView, faceCamera, viewMode, viewSettled, VIEWS, type ViewMode, eyesInGlide } from './core/renderer';
 import { CAMERA, COOP } from './data/balance';
 import { START_SPOTS, YARD_DUMMIES, YARD_DUMMY_FACING, biomeOfHour, inHall, type VillageObject } from './data/village';
@@ -45,7 +46,7 @@ import { initHud, showHud, layOutHudAhead, slotsAhead, buildHotbar, banner, show
 import { cancelProfile, profiling } from './ui/profileTab';
 import { openGuide, closeGuide, guideOpen, type GuideSection } from './ui/guide/index';
 import { portrait, stepPortraits } from './ui/guide/portraits';
-import { initMenus, layOutMenuAhead, slideMenuAhead, rehearseChest, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
+import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
 import { closeTalk, stepTalk } from './ui/screens/talk/talk';
@@ -109,7 +110,7 @@ import { updateLowLife } from './core/lowLife';
 import { markLoaded, programsCompiledInGame } from './core/shaders';
 import { BIOMES, BIOME_IDS } from './data/biomes';
 import { CLASS_IDS } from './data/classes/index';
-import { loadingStep, loadingDone, loadingFailed, loadingLeft, lobbyLaidOut, prepareExit, seeThroughLoading, stillLoading } from './ui/loading';
+import { loadingStep, loadingDone, loadingFailed, loadingLeft, lobbyLaidOut, prepareExit, seeThroughLoading } from './ui/loading';
 import { preloadTextures } from './core/textures';
 import { tickItemGlow } from './core/materials';
 import { preloadHands } from './entities/models/hands';
@@ -142,7 +143,7 @@ declare const __DEV_TOOLS__: boolean;
 import type { Profile } from './types';
 
 const $ = (s: string): HTMLElement => document.querySelector<HTMLElement>(s)!;
-const timer = new THREE.Timer();
+const timer = new FrameClock();
 let revealed = false;   // loading screen gone: the game may advance
 /** how long the loading screen waits for the fight's warm-up on WebGPU (ms) */
 const FIGHT_UNDER_LOADING = 6000;
@@ -372,7 +373,7 @@ async function boot() {
   // dev-only handle for debugging and automated screenshots (stripped from production builds)
   // (every build: the recorder's trace of now, for a harness to keep; it sends nothing, src/perf/AGENTS.md)
   Object.assign(window, { __traceNow: traceNow });
-  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, THREE, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
+  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
     village: villageReport, seen: seenShareAt } });
   // the developer mode (src/dev): a dev build's, or a PR preview's, never production's (`__DEV_TOOLS__`: vite.config.ts)
   if (import.meta.env.DEV || __DEV_TOOLS__) void loadDevMode();
@@ -413,15 +414,21 @@ async function boot() {
   // screen leaves.)
   if (!firstVisit) want('heroes');
   await loadingStep('Setting the square', 0.78);
-  stillLoading(true);
-  await rehearseChest(drawn);
-  stillLoading(false);
+  // (the chest's opening is no longer rehearsed here: its panels are the engine's now, and its first opening on a
+  // first visit is as smooth without it, its worst frame 14 ms against 21 (`npm run stalls -- --scenario walks
+  // --stops stash`), where the rehearsal held the loading screen still 250 ms with its animations paused)
   layOutMapAhead('done');
   layOutAskAhead(false);
   layOutHelpAhead(false);
   layOutCoopAhead(null);
   seeThroughLoading(false);
   await loadingStep('Lighting the lobby', 0.85);
+  // the lobby renders behind the loading screen (to settle) but only starts moving at the
+  // reveal, so its opening camera zoom is seen. (Placed before the last wait, which draws what it shows: placed
+  // after it, a phone's lobby opened on a view the wait never drew, beige where its ground's pipelines were still
+  // compiling, its houses coming in piece by piece, `REVEAL` in engine/pipelinesAside.ts)
+  openAtOneOfTheStarts();
+  updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   // (one full frame compiles the post-processing passes (bloom, grade...); drawn again until none of the pipelines
   // it draws with is still compiling, so the lobby is never shown with its ground left out: `sceneReady`)
   await sceneReady(render);
@@ -429,15 +436,10 @@ async function boot() {
   // (from here a program not made by a warm-up is a hitch: marked once the fight's were warm, a new build's lobby, its
   // fight cold till Start, had the perf report count every program late, `lab programs --cold`)
   markLoaded();
-  // the lobby renders behind the loading screen (to settle) but only starts moving at the
-  // reveal, so its opening camera zoom is seen
-  openAtOneOfTheStarts();
-  updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   loadingDone(() => {
     revealed = true;
     recorder.revealed(!navigator.serviceWorker?.controller);
     startHeartbeat();
-    pipelinesAtOnceFromNow();
     // the overlays down the left (performance, network, the battle log) once the loading screen is gone (_perf.scss)
     void loadingLeft.then(() => $('#diag').classList.remove('booting'));
     // an invite link: straight into the friend's room (asked for a name tag first if none is kept)
@@ -536,7 +538,7 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
     const dx = rack.at[0] - rack.stand[0], dz = rack.at[1] - rack.stand[1], far = Math.hypot(dx, dz) || 1;
     const aside = (G.player.slot - (COOP.maxPlayers - 1) / 2) * 0.9;
     const facing = Math.atan2(dx, dz);
-    G.player.place(new THREE.Vector3(rack.stand[0] - (dz / far) * aside, 0, rack.stand[1] + (dx / far) * aside), facing);
+    G.player.place(new Vec3(rack.stand[0] - (dz / far) * aside, 0, rack.stand[1] + (dx / far) * aside), facing);
     faceCamera(facing);
   } else if (cameThrough) {
     const exit = G.arena.village.exits[cameThrough];
@@ -558,7 +560,7 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
 /** The training yard's dummies (the lobby's only foes), and the ghost by its gate (built once, with the village). */
 function spawnDummies() {
   clearEnemies();
-  for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new THREE.Vector3(x, 0, z), { facing: YARD_DUMMY_FACING });
+  for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new Vec3(x, 0, z), { facing: YARD_DUMMY_FACING });
   standGhost(G.arena.groupOf('village'));
 }
 
@@ -567,7 +569,7 @@ function spawnDummies() {
  *  dummies stand up in this task, their random numbers drawn as `spawnDummies` draws them. */
 async function spawnDummiesInSteps(): Promise<void> {
   clearEnemies();
-  for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new THREE.Vector3(x, 0, z), { facing: YARD_DUMMY_FACING });
+  for (const [x, z] of YARD_DUMMIES) spawnEnemy('dummy', new Vec3(x, 0, z), { facing: YARD_DUMMY_FACING });
   await standGhostInSteps(G.arena.groupOf('village'), painted);
 }
 
@@ -1050,7 +1052,7 @@ function cloudCameDown(classes: string[], useSlot: (n: number) => void): void {
 const floorUnder = (p: Player): number => p.obj.position.y;
 
 /** The floor under what the camera follows: a hero's, or the ground under a free camera and its lift (its `y`). */
-function focusFloor(focus: { pos: THREE.Vector3; player?: Player | null }): number {
+function focusFloor(focus: { pos: Vec3; player?: Player | null }): number {
   if (focus.player) return floorUnder(focus.player);
   return groundHeight(focus.pos.x, focus.pos.z) + focus.pos.y;
 }
@@ -1059,7 +1061,7 @@ function focusFloor(focus: { pos: THREE.Vector3; player?: Player | null }): numb
 function openAtOneOfTheStarts(): void {
   const start = START_SPOTS[Math.floor(Math.random() * START_SPOTS.length)];
   const [x, z] = start.at;
-  G.player.place(new THREE.Vector3(x, groundHeight(x, z), z), start.facing);
+  G.player.place(new Vec3(x, groundHeight(x, z), z), start.facing);
   faceCamera(start.facing);
 }
 
@@ -1217,7 +1219,7 @@ function nextView() {
 
 /** Where the camera looks: the local player, or once out of a co-op run, the partner watched or the free camera
  *  (`game/spectate.ts`; its keys while nothing is over the game). */
-function cameraFocus(dt: number): { player: Player | null; pos: THREE.Vector3; height: number } {
+function cameraFocus(dt: number): { player: Player | null; pos: Vec3; height: number } {
   const keys = !G.menuOpen && $('#summary').classList.contains('hidden');
   const watch = updateSpectate(dt, keys);
   return watch ?? { player: G.player, pos: G.player.pos, height: G.player.model.height };
@@ -1261,9 +1263,13 @@ function update(dt: number): void {
     completeStep('turn');
   }
   if (input.look.x || input.look.y) lookBy(input.look.x, input.look.y);
+  // (the aim's ray and the camera's input, and co-op's play-out, are stages of their own: counted in the village's, a
+  // run's report read the village at up to 1.6 ms a frame where nothing of it runs)
+  perfLap('input');
 
   // co-op: the partners' reports (and on a guest the host's fight) played out to the moment shown
   playSession(dt);
+  perfLap('session');
   // (the village: what the hero is near and walks to, and whether he may cast there)
   updateVillage(dt);
   updateRooms();
@@ -1487,7 +1493,11 @@ function frame(timestamp: number): void {
   clearOverlays();
   framePart('guide, overlays');
   const t1 = perfClock.now();
-  render();
+  // (its first frames shown watched for a draw left out, which the boot's notes say)
+  if (revealed) revealDrawn(render);
+  else render();
+  // (counted till the GPU says it's done with it: the recorder's frames ahead, perf/gpuAhead.ts)
+  frameSent((engineDevice() as { queue?: Parameters<typeof frameSent>[0] } | null)?.queue);
   framePart('render');
   bugReportAfterRender();
   perfSplit(t1 - t0, perfClock.now() - t1);

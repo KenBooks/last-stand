@@ -1,0 +1,669 @@
+// A screen of the page's drawn by the kit as a typed style sheet (#973: the lobby's and the menus' screens, whose markup
+// is many elements written by the game's code): each rule of the SCSS ported rule for rule, keyed by its own selector
+// (`Rule.at` in `sheetRules.ts`, matched by the page's `Element.matches`, so `.seg button.active` or
+// `#vcard[data-page="pvp"]` mean what they meant), its declarations as the kit's layout, look and text. A `SheetTree`
+// follows an element of the page's, kept out of sight (`.kit-mirror`), each frame: a panel for each element, its text
+// as styled runs, its SVG icons as pictures, and the pointer's events over it told to the page's element drawn there
+// (`forward.ts`). The game's code writes the page's markup and listens to its events as before.
+//
+// What CSS does that a rule says by hand: text's inheritance (`text` passes down the tree, as CSS's font and colour
+// do), an inset ring (`ring`), the ornamented frame's corner brackets (`brackets`), a `:hover` (`hover`), a transition
+// (`ease`, `shift`), a looping animation of the opacity (`pulse`), an animation played as an element comes in
+// (`enters`: CSS's `animation` from an opacity and an offset), a `z-index` over later siblings (`lift`). The
+// cascade is the sheet's order: a later rule wins, so a port lists its rules as the SCSS's specificity orders them.
+import { KeptText } from './keptText';
+import { decorate, dimmed, drawPicture, isField, markNode, stopFields, type Node } from './sheetNode';
+import { RuleIndex } from './ruleIndex';
+import { elementUnder, showHovers } from './sheetHits';
+import { readingAs, readingFor } from './widthReads';
+import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTree } from './sheetDirty';
+import { Panel, kitFrame, kitSent, onFrame, type Scaled } from './panel';
+import { standIn } from './press';
+import { forwards, unforward, type Forwarded } from './forward';
+import { engineCanvas } from '../../engine/index';
+import { RunLine, runsOf, type RunStyle } from './runs';
+import { textField, type FieldInput } from './field';
+import { isSlider, isTicked, slider, tickBox } from './formControls';
+import { isScrolling, scrolls } from './scroll';
+import { collapseFlow, fitText, flowOf } from './sheetFlow';
+import { uiScales } from '../scale';
+import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Rule, type Sheet,
+  type SheetText } from './sheetRules';
+import { animatedNow, entering, gather, step } from './sheetParts';
+import { HOLD_MOST, LAID_AFTER, canHold, emptyHold, heldLook, release, standStill, type Hold } from './sheetHold';
+import { labelsWaiting, layoutReads } from './kitCounts';
+import { now as clock, reducedMotion } from './motion';
+import { holdLayout, type PanelStyle } from '../../engine/ui';
+import { perfClock } from '../../core/perfClock';
+import type { TextStyle } from '../overlay/paint';
+
+export type { Dyn, Painted, Rule, Sheet, SheetText } from './sheetRules';
+
+/** the nodes inside a panel made in steps (`inSteps`) followed for the first time in a frame, the rest left for the frames after:
+ *  a guide's hero page is some 1,900 elements, each 0.1 ms or so to follow the first time, and made in one frame it
+ *  held the page 300 ms (`lab guide`, #973); its top, which shows, is made first (80 a frame were 112 to 140 ms
+ *  of its opening frame with its entries list made whole; 50, the list in steps too: 67 to 75) */
+const FIRST_A_FRAME = 50;
+/** and of those, made only while the frame has spent less than this on them (ms, by the game's clock), past the
+ *  first `FIRST_LEAST`: 50 a frame were 8 ms of each frame the guide's hero page was made in, with its texts' paints
+ *  and the scene 15 to 25 ms, under 144 a second for the 40 frames it took. Under a harness's still clock, 50. */
+const STEPS_MS = 1.5;
+const FIRST_LEAST = 8;
+
+/** the trees whose first build was left for the frames after (`FIRST_A_FRAME`) */
+const UNFINISHED = new Set<SheetTree>();
+/** Whether some tree's first build is still going on (the lab's, before it pictures the screen). */
+export const treesUnfinished = (): boolean => UNFINISHED.size > 0;
+/** the trees holding a rewrite till its new nodes are ready (`sheetHold.ts`) */
+const HOLDING = new Set<SheetTree>();
+/** Whether some tree holds a rewrite (the lab's, before it reads a screen as settled). */
+export const treesHolding = (): boolean => HOLDING.size > 0;
+
+/**
+ * A text field's own layout, a line along a row where its words stand, sent in its box's one style: an element's box
+ * is a column unless its rules say (a column's centring stood the room name's words in the field's middle). Set by a
+ * second style after the box's, each follow sent its box as a column and then as a row, and a tree that sends
+ * anything follows again: every screen with a field (the bug report, the chat, a room's name) followed every frame.
+ */
+function fieldBox(input: FieldInput, text: TextStyle & SheetText): PanelStyle {
+  const area = input instanceof HTMLTextAreaElement;
+  const justify = text.align === 'center' ? 'center' : text.align === 'end' ? 'end' : 'start';
+  return { overflow: 'hidden', direction: 'row', alignItems: area ? 'start' : 'center', justify };
+}
+
+/** Whether children followed with `was` are followed with the same as `now` (their text, key, pointer, steps and
+ *  blocks). */
+function sameKids(was: NonNullable<Node['kidsWith']>, now: NonNullable<Node['kidsWith']>): boolean {
+  return was.key === now.key && was.hits === now.hits && was.steps === now.steps && was.blocks === now.blocks
+    && JSON.stringify(was.text) === JSON.stringify(now.text);
+}
+
+/** A screen of the page's drawn by the kit, following its element each frame. */
+export class SheetTree implements Forwarded {
+  readonly root: Node;
+  /** the panel over the whole screen a lifted node stands in, made after the root's so drawn over it */
+  private readonly top: Panel;
+  private readonly stop: () => void;
+  /** whether a rule reads an inline style (`[style*=...]`): the elements' keys then hold their styles */
+  private readonly styled: boolean;
+  /** the rules each inline element in a line matched, for the key it matched by */
+  private readonly inlineMatched = new WeakMap<Element, { key: string; rules: Rule[] }>();
+  /** whether it follows its element this frame (`sheetDirty.ts`: told so as what it reads changes) */
+  private dirty = true;
+  /** whether it follows its element whole this frame (told so as what it reads changes), else only what isn't settled
+   *  (`followSome`: it follows on alone, after a frame that sent anything) */
+  private whole = true;
+  /** whether this frame follows only what isn't settled (`followSome`) */
+  private some = false;
+  private readonly forget: () => void;
+  /** its nodes with a box ticked or a slider, followed every frame (code sets `checked` and `value` unannounced) */
+  private readonly controlled = new Set<Node>();
+  /** its rules by what their selectors' last parts name: an element tested against those alone */
+  private index: RuleIndex;
+  /** how many times rules were planted or taken out (`plant`): part of every match's key, so each is matched afresh */
+  private planted = 0;
+  /** its rules that keep an element apart from its parent's boxes (`apart`) */
+  private readonly apart: Rule[];
+  /** the nodes inside a panel made in steps followed for the first time this frame, and whether some were left for the
+   *  next (`FIRST_A_FRAME`) */
+  private firstFollows = 0;
+  /** each element's node (none for a run of words), and how many nodes followed whole the node followed is inside */
+  private readonly nodeOf = new WeakMap<Element, Node>();
+  private wholeDepth = 0;
+  /** when this frame's first follows inside a panel made in steps began (by the game's clock) */
+  private stepsBegan = 0;
+  private unfinished = false;
+  /** this frame's first node left for a later frame's steps (`firstFollowed`), none while none was */
+  private firstWaiting: Node | null = null;
+  /** a rewrite held while its new nodes get ready (`sheetHold.ts`): none while nothing is */
+  private hold: Hold | null = null;
+  /** how many panels made in steps (`inSteps`), and laid out as blocks (`blocks`), the node followed is inside */
+  private stepsDepth = 0;
+  private blocksDepth = 0;
+
+  /** `element` (kept out of sight) drawn by `sheet` in a panel inside `parent` (none: on the screen), its px those
+   *  of `scaled`; `base` the text it starts from. */
+  constructor(element: Element, private sheet: Sheet, private readonly scaled: Scaled,
+    parent: Panel | null = null, private readonly base: TextStyle = BODY) {
+    this.styled = sheet.some((rule) => rule.at.includes('[style'));
+    this.index = new RuleIndex(sheet);
+    this.apart = sheet.filter((rule) => rule.apart);
+    const room = parent ?? new Panel(null, { position: 'absolute', inset: 0 }, {}, scaled);
+    this.root = this.make(element, room);
+    // (after the root in its room, so drawn over it)
+    this.top = new Panel(room, { position: 'absolute', inset: 0 }, {}, scaled);
+    standIn(element, this.root.panel);
+    this.stop = onFrame(() => this.tick());
+    this.forget = watchTree({
+      element,
+      again: () => { this.dirty = this.whole = true; },
+      on: () => { this.dirty = true; },
+      changed: (target) => this.changed(target),
+    });
+    forwards(this);
+  }
+
+  /** `rules` laid over its own until the call it returns takes them out: a lab canary's fault, drawn by the engine
+   *  (a style planted on the page reaches nothing it draws). */
+  plant(rules: Sheet): () => void {
+    const own = this.sheet;
+    this.relist([...own, ...rules]);
+    return () => this.relist(own);
+  }
+
+  /** Its rules from now on, every element matched afresh. */
+  private relist(sheet: Sheet): void {
+    this.sheet = sheet;
+    this.index = new RuleIndex(sheet);
+    this.planted += 1;
+    this.dirty = this.whole = true;
+  }
+
+  /** Told a width read for `node` moved: that node followed again next frame (each round it unsettled, so a frame
+   *  following only what isn't settled reaches it), or the whole tree where it was read for none. */
+  private readonly againWhole = (node: object | null): void => {
+    this.dirty = true;
+    if (!node) {
+      this.whole = true;
+      return;
+    }
+    const read = node as Node;
+    read.lively = true;
+    for (let at: Node | null | undefined = read; at; at = at.followedWith?.round) at.settled = false;
+  };
+
+  /**
+   * A mutation of `target` inside its element: the node round it (its parent's, so a rule reading its siblings
+   * follows too) followed whole next frame, and every node round that followed again on its own; where none is found
+   * still in the tree, the whole tree. Followed whole for each, the guide's page, 1,200 nodes, was 32 to 35 ms of the
+   * frame each of its pictures was shown in.
+   */
+  private changed(target: globalThis.Node): void {
+    this.dirty = true;
+    if (this.whole) return;
+    const element = target instanceof Element ? target : target.parentElement;
+    let node: Node | undefined;
+    for (let at = element?.parentElement ?? element; at && !node; at = at.parentElement) {
+      node = this.nodeOf.get(at);
+      if (at === this.root.element) break;
+    }
+    if (!node || !this.reaches(node)) {
+      this.whole = true;
+      return;
+    }
+    node.wholeAgain = true;
+    node.lively = true;
+    for (let at: Node | null | undefined = node; at; at = at.followedWith?.round) {
+      at.settled = false;
+      at.lively = true;
+    }
+  }
+
+  /** Whether `node` is still in the tree: its rounds reach the root, each holding the one inside it. */
+  private reaches(node: Node): boolean {
+    let at: Node = node;
+    for (let round = at.followedWith?.round; round; round = at.followedWith?.round) {
+      if (!round.kids.includes(at)) return false;
+      at = round;
+    }
+    return at === this.root;
+  }
+
+  /** A frame: its element followed where something it reads may have changed, and again the frame after one that
+   *  sent the engine anything (a layout read back, an easing), until one sends nothing; else its controls alone. */
+  private tick(): void {
+    takeMutations();
+    if (!this.dirty && !environmentChanged()) {
+      for (const node of this.controlled) node.control!.follow();
+      return;
+    }
+    const whole = this.whole || environmentChanged();
+    this.dirty = this.whole = false;
+    this.firstFollows = 0;
+    this.unfinished = false;
+    this.firstWaiting = null;
+    const before = kitSent();
+    takeUnlaid();
+    this.some = !whole;
+    // (as the tree a width it reads tells to follow whole as the width moves: `widthReads.ts`)
+    if (whole) readingAs(this.againWhole, () => holdLayout(() => this.follow(this.root, this.base,
+      aroundKey(this.root.element), false, null)));
+    else readingAs(this.againWhole, () => holdLayout(() => this.followSome(this.root)));
+    this.some = false;
+    const sent = takeUnlaid() || kitSent() !== before;
+    if (this.unfinished || sent) this.dirty = true;
+    if (this.unfinished) UNFINISHED.add(this);
+    else UNFINISHED.delete(this);
+    // (ready a frame after its words are painted, their sizes laid out: waiting for a frame that sends nothing, a
+    // screen with anything moving in it, a spinner, was held its whole HOLD_MOST, and a tab showed seconds late. A
+    // page still made in steps is ready once what's made reaches past what's seen: held till it was made whole, a
+    // hero's guide page showed 8 frames after its click, `lab ui --states guideSwitch`)
+    if (this.hold) this.letGo((!this.unfinished || this.seenMade()) && !labelsWaiting());
+    if (this.hold) HOLDING.add(this);
+    else HOLDING.delete(this);
+  }
+
+  /** Whether all of a page made in steps that can be seen is made: the first element still waiting stands past the
+   *  foot of the panel that scrolls it, or of the window (as last laid out: `inSteps` is only where what's above
+   *  doesn't move as it fills). */
+  private seenMade(): boolean {
+    const waiting = this.firstWaiting?.panel.rect();
+    if (!waiting) return false;
+    let foot = innerHeight;
+    for (let round = this.firstWaiting!.panel.parent; round; round = round.parent) {
+      if (!isScrolling(round)) continue;
+      const box = round.rect();
+      if (box) foot = Math.min(foot, box.y + box.h);
+      break;
+    }
+    return waiting.y >= foot;
+  }
+
+  /** The held rewrite let go once its new nodes are ready (`ready`) or it's been held `HOLD_MOST` frames: the panels
+   *  replaced taken away and the new ones shown, in one frame. */
+  private letGo(painted: boolean): void {
+    const hold = this.hold!;
+    hold.frames++;
+    hold.painted = painted ? hold.painted + 1 : 0;
+    if (hold.painted < LAID_AFTER && hold.frames < HOLD_MOST) {
+      this.dirty = true;
+      return;
+    }
+    release(hold);
+    this.hold = null;
+    this.dirty = true;
+  }
+
+  /** The deepest element taking the pointer drawn under (`x`, `y`) css px (the last drawn of those that meet). */
+  elementAt(x: number, y: number): Element | null {
+    return elementUnder(this.root, x, y);
+  }
+
+  /** Each node shown as the pointer stands: over it or what's in it (CSS's `:hover`), pressing it (`:active`). */
+  hovers(over: Element | null, pressed: Element | null): void {
+    if (showHovers(this.root, over, pressed)) this.dirty = true;
+    const canvas = engineCanvas();
+    if (canvas && over && this.root.element.contains(over)) {
+      const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select');
+      canvas.style.cursor = hand ? 'var(--cursor-hand)' : '';
+    }
+  }
+
+  /** The panel standing for the screen's element. */
+  get panel(): Panel {
+    return this.root.panel;
+  }
+
+  /** Taken away, the page's element left as it is. */
+  remove(): void {
+    UNFINISHED.delete(this);
+    HOLDING.delete(this);
+    this.stop();
+    this.forget();
+    this.uncontrol(this.root);
+    stopFields(this.root);
+    unforward(this);
+    this.root.panel.remove();
+    this.top.remove();
+  }
+
+  private make(made: Element | Text, parent: Panel): Node {
+    // (at the tree's scale, whatever its room's: a layer's own is the HUD's, which an upright tablet's lobby's is not)
+    const panel = new Panel(parent, {}, {}, this.scaled);
+    const words = made instanceof Text ? made : null;
+    const element = words ? words.parentElement! : (made as Element);
+    const node: Node = { element, panel, anchor: null, ring: null, outline: null, brackets: null, painted: null, marks: [], line: null,
+      field: null, control: null, words, kept: null, picture: null, kids: [], state: 'none', hits: false, scrolling: false,
+      moving: null, given: { box: [], look: [] }, matched: null };
+    // (each element's box read where it's drawn: the lab's, the tutorial's ring's; a run of words stands for none)
+    if (!words) standIn(element, panel);
+    if (!words) this.nodeOf.set(element, node);
+    return node;
+  }
+
+  /** A run of words beside boxes, in the text round it, its spaces at either end dropped as CSS's are there. */
+  private sayWords(node: Node, around: TextStyle & SheetText, hitsRound: boolean): void {
+    node.hits = hitsRound;
+    node.panel.look({ hits: hitsRound || undefined });
+    node.line ??= new RunLine(node.panel);
+    const text = (node.words!.textContent ?? '').replace(/\s+/g, ' ').trim();
+    node.line.set([{ text, style: around }]);
+    // (no wider than the box round it, wrapping there as a text's line does: Play together's line before its link
+    // ran past its column)
+    node.panel.style({ maxWidth: '100%', minWidth: node.line.least });
+  }
+
+  /** The rules matching `node`'s element, found again only as its key (its and its ancestors') changes. */
+  private rulesOf(node: Node, parentKey: string): Rule[] {
+    const key = `${parentKey}|${this.planted}`;
+    if (node.matched?.key === key) return node.matched.rules;
+    const rules = this.index.matching(node.element);
+    node.matched = { key, rules };
+    return rules;
+  }
+
+  /** `node` brought up to its element's markup and classes, its text from `around` (its parent's), inside `round`. */
+  private follow(node: Node, around: TextStyle & SheetText, parentKey: string, hitsRound: boolean,
+    round: Node | null): void {
+    node.followedWith = { around, parentKey, hitsRound, round };
+    const reads = layoutReads();
+    node.readsFrom = reads;
+    node.lively = false;
+    node.settled = false;
+    node.kidsWas = node.kidsWith;
+    node.kidsWith = undefined;
+    const outer = readingFor(node);
+    const whole = !!node.wholeAgain;
+    node.wholeAgain = false;
+    if (whole) this.wholeDepth++;
+    try {
+      this.followOwn(node, around, parentKey, hitsRound, round);
+    } finally {
+      readingFor(outer);
+      if (whole) this.wholeDepth--;
+    }
+    // (a node with children read its own before them: `followKidsOf`)
+    if (!node.kidsWith) node.lively ||= layoutReads() !== reads;
+    node.settled = !node.lively && (!node.kidsWith || node.kids.every((kid) => kid.settled));
+  }
+
+  /** `follow`'s own work: its rules gathered and sent, then its words, its picture, its control or its children. */
+  private followOwn(node: Node, around: TextStyle & SheetText, parentKey: string, hitsRound: boolean,
+    round: Node | null): void {
+    if (node.words) {
+      this.sayWords(node, around, hitsRound);
+      return;
+    }
+    const element = node.element;
+    const key = `${parentKey}>${ownKey(element, this.styled)}`;
+    const style = gather(this.rulesOf(node, key), element, round?.panel ?? null, node.state, around);
+    node.hits = style.hits ?? hitsRound;
+    if (style.scrolls && node.scrolling !== style.scrolls) {
+      node.scrolling = style.scrolls;
+      scrolls(node.panel, style.scrolls === 'across');
+    }
+    // (said each frame, shown too: a style keeps the fields it isn't given, and a card hidden once stayed hidden)
+    const hidden = (element as HTMLElement).hidden || element.classList.contains('hidden')
+      || (element as HTMLElement).style?.display === 'none';
+    if (hidden) style.box.display = 'none';
+    // (claimed again while it shows: an element moved to another tree and back, as the duel's ask into the rack's card
+    // and out, kept the other's stand-in, and the lab read the card's page round it)
+    else standIn(element, node.panel);
+    style.box.display ??= 'flex';
+    node.lively = this.move(node, style);
+    if (style.lift) this.lift(node, round, style.box.display !== 'none');
+    if (node.hits) style.look.hits = true;
+    if (isText(element) && !(style.flex && element.children.length)) fitText(node, style.box);
+    if (this.blocksDepth > 0 || style.blocks) flowOf(node, style.box, !!style.scrolls);
+    if (isField(element)) Object.assign(style.box, fieldBox(element, style.text));
+    node.panel.style(whole(style.box, node.given.box));
+    // (the look sent is the one recorded: a held look's opacity is taken back as the hold lets go)
+    const held = this.hold?.fresh.has(node) ?? false;
+    if (held) this.hold!.fresh.set(node, style.look);
+    const look = held ? heldLook(style.look) : style.look;
+    node.panel.look(whole(look, node.given.look));
+    node.given = { box: Object.keys(style.box), look: Object.keys(look) };
+    if (style.box.display === 'none') return;
+    decorate(node, style);
+    if (style.picture || element instanceof SVGSVGElement) drawPicture(node, style.picture, style.turn);
+    else if (isField(element)) this.fieldOf(node, element, style.text);
+    else if (isTicked(element) || isSlider(element)) {
+      node.control ??= isTicked(element) ? tickBox(node.panel, element) : slider(node.panel, element);
+      this.controlled.add(node);
+      node.control.follow();
+    }
+    else if (element.tagName === 'PRE') this.sayKept(node, style.text);
+    else if (isText(element) && !(style.flex && element.children.length)) this.sayText(node, style.text, style.after,
+      style.before, style.says);
+    else this.followKidsOf(node, style, key);
+    markNode(node, style.marks);
+  }
+
+  /**
+   * Only what isn't settled followed (a frame after one that sent anything, nothing it reads having changed): a node
+   * that's lively or was never followed whole again, the rest passed through to what in them isn't settled. Followed
+   * whole each such frame, a page made in steps (the guide's hero page, 1,900 elements, 50 a frame) followed every
+   * node made so far again each frame, 40 to 50 ms a frame for 38 frames.
+   */
+  private followSome(node: Node): void {
+    if (node.settled) return;
+    const kids = node.kidsWith;
+    const said = node.followedWith;
+    if (node.lively || !kids || !said) {
+      if (said) this.follow(node, said.around, said.parentKey, said.hitsRound, said.round);
+      else this.follow(node, this.base, aroundKey(node.element), false, null);
+      return;
+    }
+    this.stepsDepth += kids.steps ? 1 : 0;
+    this.blocksDepth += kids.blocks ? 1 : 0;
+    try {
+      this.followSomeKids(node, kids);
+    } finally {
+      this.stepsDepth -= kids.steps ? 1 : 0;
+      this.blocksDepth -= kids.blocks ? 1 : 0;
+    }
+    if (node.flow) collapseFlow(node);
+    node.settled = node.kids.every((kid) => kid.settled);
+  }
+
+  /** `node`'s children followed where they aren't settled, those never followed made (`kids`: what they're followed
+   *  with, their parent's text, key and pointer). */
+  private followSomeKids(node: Node, kids: NonNullable<Node['kidsWith']>): void {
+    for (const kid of node.kids) {
+      if (kid.followed) this.followSome(kid);
+      else if (this.firstFollowed(kid)) this.follow(kid, kids.text, kids.key, kids.hits, node);
+    }
+  }
+
+  /** Its children followed, made in steps where its rule says so, laid out as blocks where it or a panel round it
+   *  says so (their margins collapsed once they're followed). */
+  private followKidsOf(node: Node, style: Gathered, key: string): void {
+    // (a panel made in steps begins the frame after its own first: the screen round it, made that frame, is the most
+    // a frame takes; the guide's first opening held 100 to 160 ms with its page's first steps in it, `lab guide`)
+    if (style.inSteps && node.firstAt === kitFrame()) {
+      this.unfinished = true;
+      // (its children not followed yet: never settled, or a frame following only what isn't would pass it by)
+      node.lively = true;
+      return;
+    }
+    const steps = style.inSteps ? 1 : 0;
+    const blocks = style.blocks ? 1 : 0;
+    node.lively ||= layoutReads() !== node.readsFrom;
+    node.kidsWith = { text: style.text, key, hits: node.hits, steps: !!steps, blocks: !!blocks };
+    this.stepsDepth += steps;
+    this.blocksDepth += blocks;
+    try {
+      // (a node followed again alone, in a frame that follows only what isn't settled, passes the same to its
+      // children: they're followed on where they aren't settled, not whole, as lively boxes in a table were)
+      const was = node.kidsWas;
+      if (this.some && !this.wholeDepth && was && sameKids(was, node.kidsWith)) this.followSomeKids(node, node.kidsWith);
+      else this.followKids(node, style.text, key, node.hits);
+    } finally {
+      this.stepsDepth -= steps;
+      this.blocksDepth -= blocks;
+    }
+    if (node.flow) collapseFlow(node);
+  }
+
+  /** Its text field, made the first time it shows, its words in `text` (its placeholder dimmed) where its rules
+   *  stand them (`text-align`). */
+  private fieldOf(node: Node, input: FieldInput, text: TextStyle & SheetText): void {
+    if (!node.field) {
+      const placeholder = { ...text, color: dimmed(text.color) };
+      node.field = textField(node.panel, input, text, placeholder, true);
+    }
+  }
+
+  /** Its opacity and shift stepped in their transition, a pulse and its coming in laid over: written into its look
+   *  and its layout. */
+  private move(node: Node, style: Gathered): boolean {
+    const coming = this.comingIn(node, style) ?? this.animated(node, style);
+    const opacity = style.look.opacity ?? 1;
+    if (!style.ease && !style.pulse && !node.moving && !style.shift[0] && !style.shift[1] && !coming) return false;
+    node.moving ??= { opacity, shift: style.shift, at: 0 };
+    const moved = step(node.moving, opacity, style.shift, style.ease, style.pulse);
+    // (still on its way, pulsing or coming in: followed on each frame till it rests)
+    const going = !!coming || (!!style.pulse && !reducedMotion()) || node.moving.opacity !== opacity
+      || node.moving.shift[0] !== style.shift[0] || node.moving.shift[1] !== style.shift[1];
+    style.look.opacity = moved.opacity * (coming?.opacity ?? 1);
+    const [across, down] = [moved.shift[0] + (coming?.shift[0] ?? 0), moved.shift[1] + (coming?.shift[1] ?? 0)];
+    if (!across && !down) return going;
+    const box: PanelStyle = style.box;
+    if (box.position === 'absolute') {
+      const inset = Array.isArray(box.inset) && box.inset.length === 4 ? [...box.inset] : null;
+      if (inset && typeof inset[0] === 'number') inset[0] += down;
+      if (inset && typeof inset[3] === 'number') inset[3] += across;
+      if (inset) box.inset = inset as PanelStyle['inset'];
+      return going;
+    }
+    box.position = 'relative';
+    box.inset = [down, 'auto', 'auto', across];
+    return going;
+  }
+
+  /** Where its coming in stands (`Rule.enters`): begun as it takes the rule or shows again, as CSS begins an
+   *  animation; none once it's done. The tree follows on while one plays. */
+  private comingIn(node: Node, style: Gathered): ReturnType<typeof entering> {
+    const enters = style.box.display === 'none' ? undefined : style.enters;
+    if ((enters ?? null) !== (node.entered ?? null)) {
+      node.entered = enters ?? null;
+      node.enteredAt = clock();
+    }
+    if (!node.entered) return null;
+    const coming = entering(node.entered, node.enteredAt ?? 0);
+    if (coming) runsOnTheClock();
+    return coming;
+  }
+
+  /** Where the page's Web Animations have its element (`Rule.animated`), while one runs: the tree follows on
+   *  meanwhile, and once it's done the element stands as its rules say. */
+  private animated(node: Node, style: Gathered): ReturnType<typeof animatedNow> {
+    if (!style.animated || style.box.display === 'none') return null;
+    const now = animatedNow(node.element);
+    if (now) runsOnTheClock();
+    return now;
+  }
+
+  /** A lifted node's anchor: over the whole screen, on its parent's box (css px as this screen's px). */
+  private lift(node: Node, round: Node | null, shown: boolean): void {
+    if (!node.anchor) {
+      node.anchor = new Panel(this.top, { position: 'absolute' });
+      const panel = new Panel(node.anchor, {});
+      node.panel.remove();
+      node.panel = panel;
+      standIn(node.element, panel);
+      node.given = { box: [], look: [] };
+    }
+    const box = round?.panel.rect();
+    const k = uiScales[this.scaled];
+    node.anchor.show(shown && !!box && !!round?.panel.seen);
+    if (!box) return;
+    node.anchor.style({ inset: [box.y / k, 'auto', 'auto', box.x / k], width: box.w / k, height: box.h / k });
+  }
+
+  /** A `pre`'s words as they are, its line breaks kept and its lines wrapped at its width (`white-space: pre-wrap`). */
+  private sayKept(node: Node, text: TextStyle & SheetText): void {
+    const align = text.align === 'center' ? 'center' : text.align === 'end' ? 'right' : 'left';
+    node.kept ??= new KeptText(node.panel);
+    node.kept.set(node.element.textContent ?? '', text, align);
+  }
+
+  /** The rules giving `inline`'s text in `node`'s line, found again only as its key or its line's changes
+   *  (matched every frame, each run's every rule was a tenth of the pause menu's frame). */
+  private inlineRules(inline: Element, node: Node): Rule[] {
+    const key = `${node.matched?.key ?? ''}>${ownKey(inline, this.styled)}`;
+    const kept = this.inlineMatched.get(inline);
+    if (kept?.key === key) return kept.rules;
+    const rules = this.index.candidates(inline).filter((rule) => rule.text && inline.matches(rule.at));
+    this.inlineMatched.set(inline, { key, rules });
+    return rules;
+  }
+
+  /** Its words as styled runs, each inline element in it styled by its rules. */
+  private sayText(node: Node, text: TextStyle & SheetText, after: Rule['after'], before?: Rule['before'],
+    says?: string): void {
+    node.line ??= new RunLine(node.panel);
+    const runs = says !== undefined ? [{ text: says, style: text }] : runsOf(node.element, text, (inline, outer) => {
+      if (inline.classList.contains('hidden') || (inline as HTMLElement).hidden) return null;
+      let style: RunStyle = { ...outer };
+      for (const rule of this.inlineRules(inline, node)) {
+        if (rule.when && !rule.when()) continue;
+        style = { ...style, ...now(rule.text!, inline, node.panel) };
+      }
+      return style;
+    });
+    if (after) runs.push({ text: after.says, style: { ...text, ...after.text } });
+    if (before) runs.unshift({ text: before.says, style: { ...text, ...before.text } });
+    node.line.justify(text.align === 'center' ? 'center' : text.align === 'end' ? 'end' : 'start');
+    node.line.set(runs);
+  }
+
+  /** Its controls and those inside it no longer followed (taken away). */
+  private uncontrol(node: Node): void {
+    this.controlled.delete(node);
+    for (const kid of node.kids) this.uncontrol(kid);
+  }
+
+  /** Its elements' panels, made again where the markup changed. */
+  private followKids(node: Node, text: TextStyle, key: string, hits: boolean): void {
+    // (its elements, and any words of its own beside them, each a box)
+    const elements = [...node.element.childNodes].filter((child): child is Element | Text => child instanceof Text
+      ? !!child.textContent?.trim()
+      : child instanceof Element && !SKIPPED.has(child.tagName.toUpperCase())
+        && !this.apart.some((rule) => child.matches(rule.at)));
+    const same = elements.length === node.kids.length
+      && elements.every((child, at) => (node.kids[at].words ?? node.kids[at].element) === child);
+    if (!same) {
+      // (children shown replaced: held where they stand till the new ones are ready; new ones not shown yet, gone)
+      const held = this.hold;
+      const shown = node.kids.filter((kid) => !held?.fresh.has(kid));
+      const holding = shown.length > 0 && canHold(node);
+      for (const kid of node.kids) {
+        this.uncontrol(kid);
+        stopFields(kid);
+        held?.fresh.delete(kid);
+        if (holding && shown.includes(kid)) continue;
+        kid.panel.remove();
+        kid.anchor?.remove();
+      }
+      const old = holding ? standStill(node, shown, uiScales[this.scaled]) : [];
+      node.kids = elements.map((child) => this.make(child, node.panel));
+      if (holding || held) {
+        this.hold ??= emptyHold();
+        this.hold.old.push(...old);
+        // (hidden as made: one in a panel made in steps waits frames to be followed, and drew its words unmeasured)
+        for (const kid of node.kids) {
+          this.hold.fresh.set(kid, null);
+          kid.panel.look(heldLook({}));
+        }
+      }
+      // (its marks made again after them, to stay over them)
+      for (const mark of node.marks.splice(0)) mark.remove();
+    }
+    for (const kid of node.kids) {
+      if (!this.firstFollowed(kid)) continue;
+      this.follow(kid, text, key, hits, node);
+    }
+  }
+
+  /** Whether `kid` is followed this frame: one inside a panel made in steps followed for the first time waits for the
+   *  next frame past `FIRST_A_FRAME` of them, the page made from its top a few frames' worth at a time. */
+  /** Whether this frame's first follows inside a panel made in steps are done (`FIRST_A_FRAME`, `STEPS_MS`). */
+  private stepsSpent(): boolean {
+    if (this.firstFollows >= FIRST_A_FRAME) return true;
+    return this.firstFollows >= FIRST_LEAST && perfClock.now() - this.stepsBegan > STEPS_MS;
+  }
+
+  private firstFollowed(kid: Node): boolean {
+    if (kid.followed) return true;
+    if (this.stepsDepth > 0 && this.stepsSpent()) {
+      this.unfinished = true;
+      this.firstWaiting ??= kid;
+      return false;
+    }
+    if (this.stepsDepth > 0 && !this.firstFollows++) this.stepsBegan = perfClock.now();
+    kid.followed = true;
+    kid.firstAt = kitFrame();
+    return true;
+  }
+}

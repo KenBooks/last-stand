@@ -5,7 +5,7 @@ import { advancedSetting, qualityLevel, qualitySetting } from '../../../src/core
 import * as renderer from '../../../src/core/renderer';
 import { burst, particles } from '../../../src/fx/particles';
 import { isTouch } from '../../../src/ui/touch';
-import type { Lab, Pictured } from './lab';
+import { boxOf, elementUnder, revealOf, type Lab, type Pictured } from './lab';
 import { openPause } from './uiPause';
 import type { Found } from './uiKit';
 
@@ -32,17 +32,24 @@ function target(selector: string): HTMLElement {
   return node;
 }
 
+/** frames for the UI kit to draw a control scrolled into view */
+const REVEAL_FRAMES = 2;
+
 /** Press the displayed control with the current input method and its real browser hit target. */
 async function press(lab: Lab, node: HTMLElement): Promise<void> {
   if (!isTouch()) {
     await lab.clickOn(node);
     return;
   }
-  node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-  const box = node.getBoundingClientRect();
+  // (laid out by the UI kit first, as the menu may have opened this frame: a box not yet laid out has nothing to
+  // scroll to; then drawn scrolled in its next frames)
+  await lab.step(REVEAL_FRAMES);
+  revealOf(node);
+  await lab.step(REVEAL_FRAMES);
+  const box = boxOf(node);
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
-  if (!node.contains(document.elementFromPoint(x, y))) {
+  if (!node.contains(elementUnder(x, y))) {
     throw new Error(`lab: Advanced graphics control ${node.textContent} cannot be tapped`);
   }
   await lab.tap({ x, y });
@@ -130,13 +137,14 @@ export async function pictureShakeOff(lab: Lab): Promise<Pictured[]> {
 }
 /** Read the outputs affected by Bloom, Lamp shadows and Particles on the live game. */
 function outputs(lab: Lab): string {
-  const previous = particles.glow.count;
+  const previous = particles.glow.stagedCount;
   let spawned: number;
   try {
     burst(lab.player.pos, { count: 8 });
-    spawned = particles.glow.count - previous;
+    spawned = particles.glow.stagedCount - previous;
   } finally {
-    particles.glow.count = previous;
+    // (the burst's staged spawns dropped before the engine is sent them)
+    particles.glow.stagedCount = previous;
   }
   return `bloom ${renderer.bloomDrawn() ? 'on' : 'off'}, lamp shadows ${lampShadowsAllowed() ? 'on' : 'off'}, ${spawned}/8 particles`;
 }

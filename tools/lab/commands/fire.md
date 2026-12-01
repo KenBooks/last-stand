@@ -29,6 +29,15 @@ The rest of the commands are in [`COMMANDS.md`](../COMMANDS.md).
   hid the flames in front ("half of campfire ignores it"): 64% lit from above, 45% since (the flames in front of
   the logs and their bloom over dark bark). Over 55% is a problem. The flames read alone (round them, the logs
   hidden) have the logs taken from the shader too: hidden, they still carved the flames, 0.42 alike their mirror.
+  Under the engine both are read as it draws: the particles' pools hidden by their points' `visible`, which it
+  reads, not their materials' (left in, the forest's motes made its flames 0.55 alike their mirror, 0.73 hidden), and
+  the logs read with the bloom out (with it, the flames' bloom either side of a log over its dark bark read 60.7% of
+  the forest's logs lit; 40.2% without, 73.9% with the logs unknown). Read in one page, the crypt then the
+  forest, the forest's close shots drew nothing, its flames shown, centred, their material on: the engine's
+  (`Use.apart` in `src/engine/draws.ts`). The crypt's reading hides every other material (`hideAllBut`), the
+  forest's flames' among them, unseen, so their polled switch was passed by; a frame's key changed meanwhile wrote
+  every mesh again, the flames hidden; put back, their stamp was what the engine last saw, and they stayed written
+  hidden. Both biomes in one page is the run that catches it. `--tune` sets the game's tunables first.
   And with the see-through hole's end across the flames' box (`page/fireFade.ts`; the hole round the line to the
   hero ends in a plane across the view, short of him): the flames alone with the hole and without, each pixel's
   light kept, in linear light, and the share of them off the median by over 0.2, over 5% a problem. The flames

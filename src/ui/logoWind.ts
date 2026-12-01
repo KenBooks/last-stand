@@ -21,7 +21,13 @@
 // It is heavy (up to 1.5M points while the lobby renders behind), so it scales to the device:
 // phones and low-end machines snapshot the letters at a lower resolution to stay within a much
 // smaller point budget, and a watchdog cuts the exit short (and remembers not to run it again on
-// this device) when it still can't keep up. loading.ts falls back to a plain fade then.
+// this device) when it still can't keep up. loading.ts falls back to a plain fade then. It's drawn by the engine
+// (Bulwark's wind.rs) with its own device, on a canvas laid over the page: no context of its own, so it blows at
+// every quality level, Low and Very low with fewer points.
+
+import { prepareWindOnEngine, windFieldOn } from '../engine';
+import { qualityLevel } from '../core/quality';
+import { fontRule } from './kit/inlineFonts';
 
 const SWEEP = 1.1;                 // s for the wind front to cross the letters, right to left
 export const REVEAL_AT = 1.2;      // s: the loading backdrop starts fading to the lobby
@@ -46,7 +52,8 @@ export function restOf(x: number): { from: number; to: number } {
 /** the letters are wiped this far (fraction of their width) behind the front, where every point there has lifted */
 const WIPE_LAG = TEAR + 0.02;
 const MAX_POINTS = 1_500_000;      // point budget of a capable desktop
-const LOW_POINTS = 120_000;        // ...and of a phone, tablet or low-end machine
+const LOW_POINTS = 120_000;        // ...and of a phone, tablet or low-end machine, or at Low
+const LEAST_POINTS = 60_000;       // ...and at Very low
 /** the watchdog: below this frame rate over the first frames of the wind (their median: a stall among them, the
  *  GPU busy elsewhere a moment, is no slow device), the exit is cut short */
 const SLOW_FRAME_MS = 50, SLOW_SAMPLES = 10;
@@ -73,11 +80,14 @@ function judged(slow: boolean): void {
   } catch { /* ignore */ }
 }
 
-/** How many points the device can move smoothly: touch devices and small or low-memory machines get far fewer. */
+/** How many points the device can move smoothly: touch devices, small or low-memory machines and the low levels get
+ *  far fewer. */
 function pointBudget(): number {
+  const level = qualityLevel();
+  if (level === 'verylow') return LEAST_POINTS;
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-  const low = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4 || mem <= 4;
-  return low ? LOW_POINTS : MAX_POINTS;
+  const small = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4 || mem <= 4;
+  return small || level === 'low' ? LOW_POINTS : MAX_POINTS;
 }
 const PAD_X = 0.12, PAD_Y = 0.22;  // the letters' rim and drop shadow reach this far outside their box
 
@@ -101,8 +111,11 @@ export async function prepareBlow(logo: HTMLElement, target: HTMLElement | null,
   const dst = tMetal?.getBoundingClientRect();
   if (box.width < 10) return null;
   const budget = pointBudget();
-  // the canvas: device pixels, but no more than 2x on a device with a small budget
-  const most = budget < MAX_POINTS ? 2 : 3;
+  // the canvas: device pixels, up to 3x, whatever the budget (a small one coarsens the snapshot's grid alone). At 2x
+  // on a 3x phone the points landed resampled and the logo's picture, of another ratio, couldn't take their place
+  // (`lab wind --boot verylow --screen 844x390@3`: 80% of the logo's pixels apart); drawn by the engine, a point is a
+  // few of the canvas's pixels and the logo's box a fifth of a phone's screen
+  const most = 3;
   const dpr = canvasScale(most);
   // the snapshot grid: device pixels when the budget allows (every point lands exactly on the pixel it
   // copies), else coarser, sized from the letters' area (about 45% of their padded box is lit)
@@ -319,14 +332,12 @@ function showPicture(tMetal: SVGSVGElement, h: HomeTex): boolean {
 /** RGBA pixels as a 2D canvas reads them */
 type Pixels = Uint8ClampedArray<ArrayBuffer>;
 
-/** the font's @font-face rule, fetched once (the lobby logo is snapshotted again when it changes size) */
-let cinzel: Promise<string> | null = null;
-
 /** Render the letters' SVG (with the font embedded, which an SVG image can't load) to RGBA pixels. */
 async function snapshot(metal: SVGSVGElement, view: number[], w: number, h: number): Promise<Pixels | null> {
   const defs = document.querySelector('.svg-defs defs');
   if (!defs) return null;
-  const font = await (cinzel ??= fontFace('Cinzel', 900).catch(() => ''));
+  // (fetched once, shared with the kit's pictures of the logo: kit/inlineFonts.ts)
+  const font = await fontRule('Cinzel', 900);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${view.join(' ')}" preserveAspectRatio="none">`
     + `<style>${font}</style>${new XMLSerializer().serializeToString(defs)}${metal.innerHTML}</svg>`;
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -342,273 +353,79 @@ async function snapshot(metal: SVGSVGElement, view: number[], w: number, h: numb
   } catch { return null; } finally { URL.revokeObjectURL(url); }
 }
 
-/** An @font-face rule with the font file inlined, from the page's Google Fonts stylesheet. */
-async function fontFace(family: string, weight: number): Promise<string> {
-  const link = document.querySelector<HTMLLinkElement>('link[href*="fonts.googleapis.com/css"]');
-  if (!link) return '';
-  const css = await (await fetch(link.href)).text();
-  const block = css.split('@font-face').find((b) => b.includes(`'${family}'`) && b.includes(`font-weight: ${weight}`) && /U\+0000-00FF/.test(b));
-  const src = block?.match(/url\((https:[^)]+)\)/)?.[1];
-  if (!src) return '';
-  const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${btoa(bin)}) format('woff2');}`;
-}
 
-const VERT = /* glsl */`#version 300 es
-in vec2 aPos; in vec4 aCol; in vec4 aRnd;
-uniform float uT, uPx, uDpr;
-uniform sampler2D uHome;   // the lobby logo's snapshot...
-uniform vec4 uHomeAt;      // ...its texel at a point: (CSS px from the logo's corner) * z - xy; w = 1 when there is one
-uniform vec2 uView;
-uniform vec4 uBox;   // letters' left, top, width, height (CSS px, where they are now: aPos is a place in it, 0..1)
-uniform vec4 uDst;   // lobby logo left, top, scale; w = 1 when there is one to gather into
-out vec4 vCol; out float vRound;
-const float SWEEP = ${SWEEP.toFixed(2)}, TEAR = ${TEAR.toFixed(2)}, OVER = ${OVER.toFixed(2)};
-const float GATHER = ${GATHER.toFixed(2)}, SPREAD = ${GATHER_SPREAD.toFixed(2)}, GTIME = ${GATHER_TIME.toFixed(2)};
-const float LAND_SPREAD = ${LAND_SPREAD.toFixed(2)};
+/** the numbers a field's frame hands the engine (Bulwark's wind.wgsl `Wind`): the window, a point's side and the
+ *  canvas's pixels a CSS px; the letters' box; the lobby logo's place; its picture's texel at a place; the time and
+ *  the timings above, which the engine's shader reads from here */
+const WIND_FLOATS = 24;
+const AT = { view: 0, letters: 4, dst: 8, homeAt: 12, time: 16, timings: 17 } as const;
+const TIMINGS = [SWEEP, TEAR, OVER, GATHER, GATHER_SPREAD, GATHER_TIME, LAND_SPREAD];
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-// smooth noise in -1..1
-float fbm(vec2 p) { return (noise(p) * 0.65 + noise(p * 2.3 + 7.1) * 0.35) * 2.0 - 1.0; }
-// the front is torn: how far it lags at height v (0..1)
-float tear(float v) { return TEAR * (0.5 + 0.5 * fbm(vec2(v * 9.0, 2.0))); }
-
-void main() {
-  vec2 n = aPos;   // 0..1 across the letters
-  float rel = max(0.0, (1.0 - n.x + tear(clamp(n.y, 0.0, 1.0))) / OVER * SWEEP - aRnd.x * 0.06);
-  float W = uBox.z;
-  bool gathers = uDst.w > 0.5;
-  // when (and how far) this point flies to its place in the lobby logo, left to right
-  float g0 = GATHER + SPREAD * clamp(n.x, 0.0, 1.0) + LAND_SPREAD * aRnd.x;
-  // eased out: it leaves at the wind's speed and slows as it lands
-  float g = gathers ? 1.0 - pow(1.0 - clamp((uT - g0) / GTIME, 0.0, 1.0), 3.0) : 0.0;
-  // the wind carries it until the gather takes over
-  float age = max(0.0, (gathers ? min(uT, g0) : uT) - rel);
-  // most pixels become fine dust; a few become snowflakes that are lighter and ride the eddies more
-  bool flake = aRnd.w > 0.92;
-  float r = fract(aRnd.w * 13.7);
-  // the gust: its strength varies in bands with height (streaks), plus a little per point
-  float gust = 0.65 + 0.55 * fbm(vec2(n.y * 3.5, 4.2)) + 0.25 * (aRnd.y - 0.5);
-  if (flake) gust *= 0.6;
-  float a2 = age * age;
-  vec2 p = uBox.xy + n * uBox.zw;
-  p.x -= W * (0.16 * age + (gathers ? 0.42 : 0.9) * gust * a2);
-  // eddies: neighbours curl up or down together, drifting with time; the gust also lifts
-  float eddy = fbm(n * vec2(2.2, 3.0) + vec2(age * 0.9, 1.7));
-  p.y += W * (eddy * (flake ? 0.3 : 0.2) * pow(age, 1.5) - 0.1 * a2);
-  // turbulent spread grows the longer a point is airborne
-  vec2 jit = (aRnd.yz - 0.5) * vec2(0.1, 0.16) * W * pow(age, 1.4);
-  p += flake ? jit * 1.6 : jit;
-  if (flake) p.y += W * 0.02 * (sin(aRnd.z * 6.2832 + age * 4.0) - sin(aRnd.z * 6.2832));   // flutter (none at rest)
-
-  // gathering: a curved path (quadratic Bezier) to the same pixel of the lobby logo. The curve
-  // bows the same way for every point (onward with the gust, then curling up into the panel), so
-  // the swarm streams in as one; the noise varies it a little between neighbours.
-  vec2 home = uDst.xy + n * uBox.zw * uDst.z;
-  vec2 d = home - p;
-  vec2 ctrl = (p + home) * 0.5 + vec2(d.y, -d.x) * (0.38 + 0.12 * eddy + 0.1 * (aRnd.z - 0.5));
-  float h = 1.0 - g;
-  if (g > 0.0) p = h * h * p + 2.0 * h * g * ctrl + g * g * home;
-
-  float blown = clamp(age * 5.0, 0.0, 1.0) * (1.0 - g);
-  float a;
-  // airborne dust thins a little; landed, a point is gone into the logo's picture (HOME_FRAG), which shows its pixel
-  if (gathers) a = g >= 1.0 ? 0.0 : mix(1.0, flake ? 1.0 : 0.75, blown);
-  else {
-    float life = flake ? 2.1 + 1.0 * r : 0.8 + 0.9 * r, k = age / life;
-    a = k >= 1.0 ? 0.0 : (flake ? 1.0 - k * k : (1.0 - k) * (1.0 - k));
-  }
-  // not drawn until the wind lifts it: the letters themselves are still there
-  if (age <= 0.0 && g <= 0.0) a = 0.0;
-  // flakes whiten while airborne, like snow
-  vec4 col = aCol;
-  if (uHomeAt.w > 0.5 && g > 0.0) {
-    // landing: into the lobby logo's own colour at that pixel
-    ivec2 size = textureSize(uHome, 0);
-    ivec2 at = clamp(ivec2((home - uDst.xy) * uHomeAt.z - uHomeAt.xy), ivec2(0), size - 1);
-    col = mix(aCol, texelFetch(uHome, at, 0), smoothstep(0.4, 1.0, g));
-  }
-  vec3 c = mix(col.rgb, vec3(0.95, 0.96, 1.0), flake ? 0.6 * blown : 0.0);
-  float alpha = mix(col.a, flake ? max(col.a, 0.9) : col.a, blown);
-  vCol = vec4(c * alpha, alpha) * a;
-  vRound = flake ? blown : 0.0;
-  // one grid pixel at rest; dust stays fine, flakes grow; settled points match the lobby logo's scale
-  float settled = uPx * mix(1.0, max(uDst.z, 0.75), g);
-  gl_PointSize = a > 0.0 ? mix(settled, flake ? uDpr * (2.2 + 1.6 * aRnd.y) : uPx * 1.25, blown) : 0.0;
-  gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, 0.0, 1.0);
-  if (a <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // outside the view: some GPUs draw a 0-size point as 1 pixel
-}`;
-const FRAG = /* glsl */`#version 300 es
-precision mediump float;
-in vec4 vCol; in float vRound; out vec4 o;
-void main() {
-  // flakes are soft discs, pixels stay square
-  float d = length(gl_PointCoord - 0.5);
-  o = vCol * mix(1.0, 1.0 - smoothstep(0.2, 0.5, d), vRound);
-}`;
-
-// the lobby logo's picture, which the points land into: a pixel of it shows as the points of its column land
-// (evenly over LAND_SPREAD), on the canvas's own pixels, so the points' last picture is the snapshot exactly
-const HOME_VERT = /* glsl */`#version 300 es
-uniform sampler2D uHome; uniform vec4 uDst, uHomeAt; uniform vec2 uView;
-const vec2 CORNERS[6] = vec2[6](vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(0, 1), vec2(1, 0), vec2(1, 1));
-void main() {
-  // the snapshot's box: its first texel at the logo's corner less its offset, each 1 / uHomeAt.z CSS px across
-  vec2 p = uDst.xy + (uHomeAt.xy + CORNERS[gl_VertexID] * vec2(textureSize(uHome, 0))) / uHomeAt.z;
-  gl_Position = vec4(p.x / uView.x * 2.0 - 1.0, 1.0 - p.y / uView.y * 2.0, 0.0, 1.0);
-}`;
-const HOME_FRAG = /* glsl */`#version 300 es
-precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uHome; uniform vec4 uDst, uHomeAt, uBox; uniform vec2 uView; uniform float uDpr, uT;
-out vec4 o;
-const float GATHER = ${GATHER.toFixed(2)}, SPREAD = ${GATHER_SPREAD.toFixed(2)}, GTIME = ${GATHER_TIME.toFixed(2)};
-const float LAND_SPREAD = ${LAND_SPREAD.toFixed(2)};
-void main() {
-  // this pixel, CSS px from the window's top left (the canvas is the window's whole device pixels), and its texel
-  vec2 p = vec2(gl_FragCoord.x, uView.y * uDpr - gl_FragCoord.y) / uDpr;
-  ivec2 at = ivec2(floor((p - uDst.xy) * uHomeAt.z - uHomeAt.xy));
-  if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, textureSize(uHome, 0)))) discard;
-  // the share of its column's points landed (as the vertex shader lands them: x across the logo's letters)
-  float x = clamp((p.x - uDst.x) / (uBox.z * uDst.z), 0.0, 1.0);
-  float landed = clamp((uT - GATHER - SPREAD * x - GTIME) / LAND_SPREAD, 0.0, 1.0);
-  vec4 c = texelFetch(uHome, at, 0);
-  o = vec4(c.rgb * c.a, c.a) * landed;
-}`;
-
-/** The field's canvas, its context and its programs (the points', the lobby logo's picture's), and what they're read
- *  for once linked (`readLinked`; null: a link failed). */
-interface Context {
-  canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; prog: WebGLProgram; homeProg: WebGLProgram;
-  linked?: Linked | null;
-}
-/** the context made ahead (`prepareWind`) */
+/** A blow's canvas, laid over the page for the engine to draw its field on (Bulwark's wind.rs), with the engine's
+ *  own device: no context or programs of its own. The WebGL2 field this replaced made a context and linked two
+ *  programs for each blow, and every read of them waited behind the game's compiles on the GPU's process (3.7 to
+ *  7.4 s on a laptop's Radeon and an Adreno 810, traces EP2G-9M10, 4NA2-KWVF; 13 s to let one go, DMDE-1E1R), so
+ *  the loading screen's exit and the crest's blow faded at Low and Very low. */
+interface Context { canvas: HTMLCanvasElement }
+/** the loading screen's exit's canvas, made at the boot's start (`prepareWind`) */
 let ahead: Context | null = null;
-/** the lobby crest's first blow's context, made ahead with it (`prepareWind`) */
+/** the lobby crest's first blow's, made with it (`prepareCrestWind`) */
 let crestAhead: Context | null = null;
-/** A blow's context and its programs, made ahead of it (`windAhead`). */
+/** A blow's canvas, made ahead of it (`windAhead`). */
 export type WindContext = Context;
 
-/** The points' program's attribute and uniform locations, and the picture's uniforms'. */
-type Uniforms = Record<string, WebGLUniformLocation | null>;
-interface Linked { attributes: Record<string, number>; uniforms: Uniforms; home: Uniforms }
-const ATTRIBUTES = ['aPos', 'aCol', 'aRnd'];
-const UNIFORMS = ['uView', 'uBox', 'uDst', 'uPx', 'uDpr', 'uHomeAt', 'uHome', 'uT'];
-const HOME_UNIFORMS = ['uView', 'uBox', 'uDst', 'uDpr', 'uHomeAt', 'uHome', 'uT'];
-/** KHR_parallel_shader_compile's query: whether the link is done (read from a result the browser keeps, no wait) */
-const COMPLETION_STATUS_KHR = 0x91b1;
-/** how often the link is asked after, ms */
-const LINK_POLL_MS = 20;
-/** how long after the field is made the link is first asked after, ms: asked at once, the question itself waited
- *  behind the GPU process's main thread rastering the loading screen's first paint, 0.83 s of a first visit's
- *  "Forging the arena" with the bar standing still (`npm run stalls -- --scenario boot`: 826 to 839 ms, its
- *  budget 500; from play, "desktop still stuck here for a bit"). The exit that reads it is seconds later. */
-const LINK_FIRST_ASK_MS = 2500;
-
-/** The programs' link status and locations: each a round trip to the GPU's process, waiting behind its work. */
-function readLinked(made: Context): Linked | null {
-  const { gl, prog, homeProg } = made;
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS) || !gl.getProgramParameter(homeProg, gl.LINK_STATUS)) return null;
-  const attributes = Object.fromEntries(ATTRIBUTES.map((name) => [name, gl.getAttribLocation(prog, name)]));
-  const locations = (p: WebGLProgram, names: string[]): Uniforms => {
-    return Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(p, name)]));
-  };
-  return { attributes, uniforms: locations(prog, UNIFORMS), home: locations(homeProg, HOME_UNIFORMS) };
-}
-
-/**
- * `made`'s program read as soon as its link is done, early in the boot (asked every `LINK_POLL_MS` where the browser
- * says when, else as the field is made). Read as the field was made, its round trips waited behind the GPU
- * process's main thread building Skia's programs for the lobby's first paint, one after another: 0.57 s on a first
- * visit, the page held up.
- */
-function readWhenLinked(made: Context): void {
-  if (!made.gl.getExtension('KHR_parallel_shader_compile')) return;
-  const ask = (): void => {
-    if (made.linked !== undefined || made.gl.isContextLost()) return;
-    const done = (p: WebGLProgram): boolean => made.gl.getProgramParameter(p, COMPLETION_STATUS_KHR);
-    if (done(made.prog) && done(made.homeProg)) made.linked = readLinked(made);
-    else setTimeout(ask, LINK_POLL_MS);
-  };
-  setTimeout(ask, LINK_FIRST_ASK_MS);
-}
-
-function makeContext(): Context | null {
+/** A canvas for a field, out of sight till its exit runs. */
+function makeContext(): Context {
   const canvas = document.createElement('canvas');
-  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false });
-  if (!gl) return null;
-  const shader = (type: number, src: string): WebGLShader => {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src); gl.compileShader(s);
-    return s;
-  };
-  const program = (vert: string, frag: string): WebGLProgram => {
-    const p = gl.createProgram()!;
-    gl.attachShader(p, shader(gl.VERTEX_SHADER, vert));
-    gl.attachShader(p, shader(gl.FRAGMENT_SHADER, frag));
-    gl.linkProgram(p);
-    return p;
-  };
-  // (their status and locations read once they have linked: `readWhenLinked`. Sent to the GPU's process now: a
-  // context never drawn to the page holds its commands till something waits on them, and on a first visit the
-  // field's ask for its status then waited 0.85 s, the link queued behind the lobby's compiles)
-  const prog = program(VERT, FRAG), homeProg = program(HOME_VERT, HOME_FRAG);
-  gl.flush();
-  const made: Context = { canvas, gl, prog, homeProg };
-  readWhenLinked(made);
-  return made;
+  canvas.setAttribute('aria-hidden', 'true');
+  return { canvas };
 }
 
-/**
- * Makes the field's context and program at the boot's start, while the GPU's process is idle: made as the game's
- * loop started, on a first visit, the context waited a second on it (busy with the game's first draws).
- */
-export function prepareWind(): void { ahead ??= makeContext(); }
+/** The engine's wind pipelines asked for at the boot's start, as it starts (each a pipeline compiled on the GPU's
+ *  process, which never holds the page), and the exit's canvas made. */
+export function prepareWind(): void {
+  prepareWindOnEngine();
+  ahead ??= makeContext();
+}
 
-/**
- * The lobby crest's first blow's context made now too, at the boot's start (ui/crestBlow.ts): made as the crest was
- * found, half way through the boot, the context waited on the GPU's process, busy with the lobby's compiles, in a
- * task of 3.7 s on a CPU slowed four times (`npm run stalls -- --scenario boot --cpu-slowdown 4
- * --js`), as a laptop's AMD Radeon and an Adreno 810 held theirs 3.8 and 7.4 s (traces EP2G-9M10,
- * 4NA2-KWVF).
- */
-export function prepareCrestWind(): void { crestAhead ??= makeContext(); }
+/** The lobby crest's first blow's canvas made at the boot's start too (ui/crestBlow.ts). */
+export function prepareCrestWind(): void {
+  prepareWindOnEngine();
+  crestAhead ??= makeContext();
+}
 
-/** A context of the field's own made ahead of a blow other than the loading screen's (the lobby's crest:
- *  ui/crestBlow.ts), its programs linking meanwhile: made as it blew, on a first visit, its reads waited behind the
- *  fight's compiles after Start (840 ms). The first is the one the boot made (`prepareCrestWind`). */
+/** A canvas of the field's own made ahead of a blow other than the loading screen's (the lobby's crest:
+ *  ui/crestBlow.ts). The first is the one the boot made (`prepareCrestWind`). */
 export function windAhead(): WindContext | null {
   const made = crestAhead ?? makeContext();
   crestAhead = null;
   return made;
 }
 
-/** Whether the loading screen's exit has a context made ahead (`prepareWind`), not yet taken or let go. */
+/** Whether the loading screen's exit has a canvas made ahead (`prepareWind`), not yet taken or let go. */
 export const exitWindAhead = (): boolean => ahead !== null;
 
-/** Whether the crest's context made at the boot is still waiting for its first blow. */
+/** Whether the crest's canvas made at the boot is still waiting for its first blow. */
 export const crestWindAhead = (): boolean => crestAhead !== null;
 
-/** The crest's context made at the boot let go, where its blow is a fade: left to the collector, as `dropWind`'s. */
+/** The crest's canvas made at the boot let go, where its blow is a fade. */
 export function dropCrestWind(): void {
   crestAhead = null;
 }
 
-/** Whether `made`'s programs have linked, so a blow on it waits on nothing (where the browser can't say, at once). */
-export const windLinked = (made: WindContext): boolean =>
-  made.linked !== undefined || !made.gl.getExtension('KHR_parallel_shader_compile');
+/** Whether a blow on `made` waits on nothing: it never does, its pipelines being the engine's (a WebGL2 context's
+ *  programs linked on the GPU's process, and a blow waited for them). */
+export const windLinked = (made: WindContext): boolean => made.canvas !== null;
 
-/** The context made ahead let go, where the exit is a plain fade: left to the collector, never lost by hand. Its
- *  `loseContext` is a round trip to the GPU's process, waiting behind all its work: in the boot's last task (as the
- *  loading screen leaves) it waited on the pipelines still compiling, 13 s on an Adreno 810 (trace DMDE-1E1R). */
+/** The canvas made ahead let go, where the exit is a plain fade. */
 export function dropWind(): void {
   ahead = null;
 }
+
+/** A harness's view of the fields (`lab wind`): how many of the lobby logo's pictures were handed to a field, and
+ *  what's called with a field's canvas as each frame is drawn on it, in that task (a WebGPU canvas is read in the
+ *  task that drew it: after it, the browser has taken the frame). */
+export const WIND_WATCH = { homes: 0, drawn: null as ((canvas: HTMLCanvasElement) => void) | null };
 
 /** Where the lobby logo's letters are (their corner and width, CSS px), on a screen of `px` pixels a CSS px. */
 interface Spot { left: number; top: number; width: number; px: number }
@@ -624,88 +441,50 @@ interface FieldOpts extends Place { cell: number; most: number; home: HomeTex | 
 function createField(pos: Float32Array, col: Uint8Array, rnd: Uint8Array, count: number, o: FieldOpts) {
   const made = o.own ?? ahead ?? makeContext();
   if (!o.own) ahead = null;
-  if (!made) return null;
-  const { canvas, gl, prog, homeProg } = made;
-  Object.assign(canvas.style, { position: 'fixed', left: '0', top: '0', zIndex: '101', pointerEvents: 'none', visibility: 'hidden' });
-  if (made.linked === undefined) made.linked = readLinked(made);
-  const linked = made.linked;
-  if (!linked) return null;
-  // (the picture draws a box of its own, with no attributes)
-  const homeVao = gl.createVertexArray();
-  gl.useProgram(prog);
-  const attr = (name: string, data: ArrayBufferView, size: number, type: number, norm: boolean): void => {
-    const loc = linked.attributes[name];
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, size, type, norm, 0, 0);
-  };
-  gl.bindVertexArray(gl.createVertexArray());
-  attr('aPos', pos, 2, gl.FLOAT, false);
-  attr('aCol', col, 4, gl.UNSIGNED_BYTE, true);
-  attr('aRnd', rnd, 4, gl.UNSIGNED_BYTE, true);
-  const u = (name: string): WebGLUniformLocation | null => linked.uniforms[name];
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  const { canvas } = made;
+  Object.assign(canvas.style, {
+    position: 'fixed', left: '0', top: '0', zIndex: '101', pointerEvents: 'none', visibility: 'hidden',
+  });
+  const field = windFieldOn(canvas, pos.subarray(0, count * 2), col.subarray(0, count * 4),
+    rnd.subarray(0, count * 4));
+  if (!field) return null;
   let h = o.home;
   const upload = (): void => {
-    if (h) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, h.w, h.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, h.data);
-    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    if (!h) return;
+    field.home(new Uint8Array(h.data.buffer, h.data.byteOffset, h.data.length), h.w, h.h);
+    WIND_WATCH.homes++;
   };
   upload();
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.uniform1i(u('uHome'), 0);
-  gl.useProgram(homeProg);
-  gl.uniform1i(linked.home.uHome, 0);
+  const numbers = new Float32Array(WIND_FLOATS);
+  numbers.set(TIMINGS, AT.timings);
   let placed: Place = o, sized = '';
-  /** the canvas fitted to the window, and the uniforms to `placed` (the lobby logo's snapshot read where it is now) */
+  /** the canvas fitted to the window, and the numbers to `placed` (the lobby logo's snapshot read where it is now) */
   const fit = (): void => {
     const dpr = canvasScale(o.most);
     // a whole number of device pixels, shown unscaled: any resampling would soften the letters
     const w = Math.floor(innerWidth * dpr), ht = Math.floor(innerHeight * dpr);
     if (sized !== `${w}x${ht}@${dpr}`) {
       sized = `${w}x${ht}@${dpr}`;
-      canvas.width = w; canvas.height = ht;
+      canvas.width = w;
+      canvas.height = ht;
       Object.assign(canvas.style, { width: `${w / dpr}px`, height: `${ht / dpr}px` });
-      gl.viewport(0, 0, w, ht);
     }
     const { box, dst } = placed;
     const k = h && dst ? h.px * h.width / dst.width : 0;
-    // (the same places for both programs: the points', and the picture's they land into)
-    for (const [p, at] of [[prog, linked.uniforms], [homeProg, linked.home]] as const) {
-      gl.useProgram(p);
-      gl.uniform2f(at.uView, w / dpr, ht / dpr);
-      gl.uniform4f(at.uBox, box.left, box.top, box.width, box.height);
-      gl.uniform4f(at.uDst, dst?.left ?? 0, dst?.top ?? 0, dst ? dst.width / box.width : 1, dst ? 1 : 0);
-      gl.uniform1f(at.uDpr, dpr);
-      gl.uniform4f(at.uHomeAt, h ? h.x * h.px : 0, h ? h.y * h.px : 0, k, h && dst ? 1 : 0);
-    }
     // (a point covers its cell with the letters as large as they are now, in canvas pixels)
-    gl.useProgram(prog);
-    gl.uniform1f(u('uPx'), o.cell * box.width / o.box.width * dpr);
+    numbers.set([w / dpr, ht / dpr, o.cell * box.width / o.box.width * dpr, dpr], AT.view);
+    numbers.set([box.left, box.top, box.width, box.height], AT.letters);
+    numbers.set([dst?.left ?? 0, dst?.top ?? 0, dst ? dst.width / box.width : 1, dst ? 1 : 0], AT.dst);
+    numbers.set([h ? h.x * h.px : 0, h ? h.y * h.px : 0, k, h && dst ? 1 : 0], AT.homeAt);
   };
   fit();
-  const uT = u('uT');
-  const pointsVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject;
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const draw = (t: number): void => {
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    numbers[AT.time] = t;
     // the lobby logo's picture under the points, from the first of them landing
-    if (o.dst && h && t >= GATHER + GATHER_TIME) {
-      gl.useProgram(homeProg);
-      gl.bindVertexArray(homeVao);
-      gl.uniform1f(linked.home.uT, t);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      gl.useProgram(prog);
-      gl.bindVertexArray(pointsVao);
-    }
-    gl.uniform1f(uT, t);
-    gl.drawArrays(gl.POINTS, 0, count);
+    field.draw(numbers, Boolean(o.dst && h && t >= GATHER + GATHER_TIME));
+    WIND_WATCH.drawn?.(canvas);
   };
-  draw(0);   // compile and upload now, not on the first frame of the exit
+  draw(0);   // its buffers written and the canvas configured now, not on the first frame of the exit
   document.body.appendChild(canvas);
   // gathering: settled and handed over; otherwise the last flakes (released at SWEEP) fade by then
   const END = o.dst ? GATHERED : SWEEP + 3.2;
@@ -760,12 +539,13 @@ function createField(pos: Float32Array, col: Uint8Array, rnd: Uint8Array, count:
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      // hide first, tear down a little later: removing a full-screen WebGL canvas and losing its
-      // context in the same frame can flash the whole page in some browsers. Its context goes with the canvas, never
-      // lost by hand: `loseContext` waits for the GPU process, and on WebGPU, busy making the lobby's pipelines, it held
-      // the page up 1.9 s just after the reveal.
+      // hidden first, taken away a little later: a full-window canvas removed in the frame it last drew can flash
+      // the page in some browsers. Its points' buffers go with the field.
       canvas.style.display = 'none';
-      setTimeout(() => canvas.remove(), 500);
+      setTimeout(() => {
+        canvas.remove();
+        field.free();
+      }, 500);
     },
   };
 }

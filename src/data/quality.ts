@@ -14,6 +14,13 @@ const SETTINGS = {
   /** the share of the scene's pixels each way bloom draws at (`setBloomShare` in core/renderer.ts): Low's half,
    *  a quarter of the pixels (an S25 Edge's bloom was 6 ms of an 80 ms frame at full res) */
   // (0: no bloom at all, Very low's)
+  /** the barest level, the engine's (`Grade.bare`, src/engine/globals.ts): its maps read plainly (the nearest of a
+   *  map's levels, no reads along a slant) and the houses' ghosts no layers (a wall or a roof over ground he sees
+   *  dropped whole, a column a pattern of pixels); its lit shading barer still behind a switch a profile times. From
+   *  the owner: "if we have to cut some features on very low, thats what very low is for"; the S25 drew the hall
+   *  at this level in 18.4 ms, 8.6 of it with nothing lit (H7ME-H1EV), where 100 frames a second on a warm phone
+   *  takes 4.2 */
+  bareLit: { high: false, medium: false, low: false, verylow: true },
   bloomShare: { high: 1, medium: 1, low: 0.5, verylow: 0 },
   /** the share of the floor's clutter drawn: grass, ferns, pebbles, rocks, bones (`setClutterShare` in
    *  world/culling.ts) */

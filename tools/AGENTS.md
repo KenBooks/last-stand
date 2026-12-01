@@ -17,7 +17,11 @@ The rules across the game are the [root AGENTS.md](../AGENTS.md); each directory
 - **Every harness is permanent** (the root's Commands): a measure is part of a tool from its first use, never a script in `.tmp`.
 - **A harness runs below normal priority** unless what it measures is the machine's own timing: the lab and facelab lower themselves as they start (`lab/node/priority.mjs`, `lowerPriority`), and what they start inherits it; `stalls` stays at the priority it's started at, since it times the browser's own stalls, and says which as it starts.
 - What a tool writes stays in its own `out/` (ignored by git), never the user's temp folder. Scratch files go in `.tmp` in the repo.
-- The Python tools run through a Node launcher: the icons', the music's and the photos' with the system's Python (`python` on Windows, `python3` elsewhere), their packages in their `requirements.txt`; the face harness's in a venv of its own (`npm run facelab -- --setup`).
+- No tool runs Python (the root's Style; every one was ported in #975), and none is written in it. Their tests:
+  `node --test "tools/<tool>/test/*.test.mjs"` (icons, photos, handref; `*.test.ts` for the music's, its
+  TypeScript run by Node itself), and facelab checks itself with `npm run facelab -- --canary`. The WebP the
+  icons and the photos ship is coded by `webp.mjs` (libwebp at Pillow's `method=6`: made again, a committed
+  file comes out equal byte for byte), never by a canvas.
 - The lab's, the stalls' and the scaffold's Node code have unit tests (`npm run lab:test`, `npm run stalls:test`, `npm run new:test`).
 
 ## Cleaning up
@@ -31,7 +35,8 @@ The rules across the game are the [root AGENTS.md](../AGENTS.md); each directory
   - `tools/music/out/`, `tools/icons/out/`: a few MB;
   - `tools/photos/out/`: the Poly Haven textures it fetched, fetched again by the next `ground` (a few MB each).
 - A profile a browser still holds can't be deleted until that browser is closed: Chrome left running by a run that was killed holds its files for days.
-- **Keep:** `tools/facelab/models/` and `tools/facelab/.venv/` (downloaded by `npm run facelab -- --setup`), and in `.tmp` what the owner handed over or an asset was made from, which can't be made again: `music-pieces/` (the music's source WAVs), `references/` (the pictures the faces were tuned against), `icon-art/` and `ranger-art/` (the icons' originals). The rest of `.tmp` is scratch, but look before deleting it: the owner saves files there to hand them over.
+- **Keep:** `tools/facelab/models/` (downloaded by `npm run facelab -- --setup`; a `tools/facelab/.venv/` left from
+  before #975 can go), and in `.tmp` what the owner handed over or an asset was made from, which can't be made again: `music-pieces/` (the music's source WAVs), `references/` (the pictures the faces were tuned against), `icon-art/` and `ranger-art/` (the icons' originals). The rest of `.tmp` is scratch, but look before deleting it: the owner saves files there to hand them over.
 
 ## Gotchas
 

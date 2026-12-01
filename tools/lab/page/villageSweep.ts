@@ -8,7 +8,7 @@
 // fails here wherever it shows, without a check of its own. `canary` reads the budgets with every cull held off (the
 // hall's inside and outside drawn whole) and the culled frames with the hall leaving out all it may, seen or not:
 // both must fail.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
@@ -35,6 +35,7 @@ import * as seeThrough from '../../../src/core/seeThrough';
 import { drawnWhole } from './gpuTurns';
 import { drawFrame } from './light';
 import { MUG_COUNT } from '../../../src/data/tavern';
+import { byPlace } from './rustCensus';
 
 /** the hours read, and the frames given to settle after a move, a turn of the hour or the culls let run again (the
  *  heroes held still are merged a slice a frame) */
@@ -155,7 +156,7 @@ async function standOn(lab: Lab, stand: Stand): Promise<void> {
   await goInto(lab, stand.room);
   const [x, z] = stand.at;
   G.player.walkTo = null;
-  G.player.place(new THREE.Vector3(x, groundHeight(x, z), z), stand.facing);
+  G.player.place(new Vec3(x, groundHeight(x, z), z), stand.facing);
   faceCamera(stand.facing);
   await lab.step(SETTLE);
 }
@@ -176,7 +177,7 @@ function againstBudget(counts: Budget, budget: Budget | undefined): { over: stri
 }
 
 /** One reading: the frame culled and drawn whole (or, the canary, the budget read whole and the cull leaving out
- *  all it may), counted against its budget. */
+ *  all it may), counted against its budget, and its frame by place where `--census` asks for it. */
 interface Read {
   key: string;
   counts: Budget;
@@ -186,6 +187,7 @@ interface Read {
   engine: string;
   /** the frames drawn first while pipelines compiled (`compiledFirst`) */
   waited: number;
+  census?: string[];
 }
 
 /** One moment's frames: culled twice, then drawn whole. The second culled frame is the one counted: a moment's first
@@ -269,17 +271,23 @@ async function readStill(lab: Lab, key: string, canary: boolean): Promise<Read> 
 }
 
 /** Every stand read in `view` at each hour, at the level drawn now. */
-async function readView(lab: Lab, view: ViewMode, canary: boolean): Promise<Read[]> {
+/** `census`: the stand (its place in `stands()`) whose frame is broken down by place (`byPlace` in rustCensus.ts)
+ *  at the first hour, none if undefined: a reading over budget names its count alone, and the places it draws
+ *  more of are what an A/B of it tells apart (`lab village --only sweepWithinBudgets --census n --ab`). */
+async function readView(lab: Lab, view: ViewMode, canary: boolean, census?: number): Promise<Read[]> {
   const level = qualityLevel();
   await viewBy(lab, view);
   const reads: Read[] = [];
-  for (const stand of stands()) {
+  for (const [index, stand] of stands().entries()) {
     if (view === 'top' && !stand.above) continue;
     await standOn(lab, stand);
     for (const hour of HOURS) {
       holdHour(hour);
       await lab.step(SETTLE);
-      reads.push(await readHour(lab, `${level} ${view} ${stand.name} ${hour}:00`, canary));
+      const read = await readHour(lab, `${level} ${view} ${stand.name} ${hour}:00`, canary);
+      const asked = view === 'third' && hour === HOURS[0] && index === census;
+      if (asked) read.census = byPlace(lab, G.scene);
+      reads.push(read);
     }
   }
   return reads;
@@ -299,7 +307,7 @@ const byKey = (a: Read, b: Read): number => {
 };
 
 /** The village swept: every stand's counts held to its budget, and its culled frame to its frame drawn whole. */
-export async function sweepWithinBudgets(lab: Lab, canary: boolean): Promise<LightsChecked> {
+export async function sweepWithinBudgets(lab: Lab, canary: boolean, census?: number): Promise<LightsChecked> {
   const view = viewMode();
   const booted = qualityLevel();
   const bootDetail = heroDetail();
@@ -312,7 +320,9 @@ export async function sweepWithinBudgets(lab: Lab, canary: boolean): Promise<Lig
       // game builds their pieces in its worker, and the next check's hero built whole in the suite took a frame of
       // 189 to 683 ms against 75; what the village draws is what's read here)
       setHeroDetail(bootDetail);
-      for (const each of ['third', 'top'] as ViewMode[]) reads.push(...await readView(lab, each, canary));
+      for (const each of ['third', 'top'] as ViewMode[]) {
+        reads.push(...await readView(lab, each, canary, level === booted ? census : undefined));
+      }
     }
   } finally {
     await goInto(lab, undefined);
@@ -322,7 +332,7 @@ export async function sweepWithinBudgets(lab: Lab, canary: boolean): Promise<Lig
     holdHour(null);
     await viewBy(lab, view);
   }
-  const lines = [`culls: ${cullNames().join(', ')}`, ...reads.map(lineOf)];
+  const lines = [`culls: ${cullNames().join(', ')}`, ...reads.flatMap((read) => [lineOf(read), ...read.census ?? []])];
   const problems: string[] = [];
   const unbudgeted = reads.filter((read) => !BUDGETS[read.key]).map((read) => read.key);
   if (unbudgeted.length) problems.push(`sweep: ${unbudgeted.length} readings have no budget: ${unbudgeted[0]}...`);

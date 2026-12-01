@@ -3,6 +3,7 @@
 // animation frames and what happened (marks) beside them; once a second `detect.ts` judges the last stretch, and a
 // slow one is kept as a snapshot for the player to be asked about (`consent.ts`). Its calls go through `recorder` so
 // the lab can time them (`lab recorder`: their cost a frame).
+import { framesAhead } from './gpuAhead';
 import { G } from '../state';
 import { isReadying, isWarming } from '../game/warm';
 import { hallOpen } from '../game/hall';
@@ -31,7 +32,7 @@ const MOST_LONG = 200;
 const BOOT_TAIL_MS = 45_000;
 
 /** the frames' fixed columns, each a value a frame */
-const FIXED = ['interval', 'late', 'cpu', 'upd', 'rnd', 'gpu', 'draws', 'tris', 'programs', 'foes', 'particles', 'state'] as const;
+const FIXED = ['interval', 'late', 'cpu', 'upd', 'rnd', 'gpu', 'draws', 'tris', 'programs', 'foes', 'particles', 'state', 'ahead'] as const;
 type Fixed = (typeof FIXED)[number];
 /** An update stage's column, its name kept apart from the fixed columns': the stage `particles` took the particles'
  *  count's column, kind and all, and the report read its time as the count (0.0999 particles, trace Z8GY-RHSN). */
@@ -40,7 +41,7 @@ export const stageColumn = (stage: string): string =>
 /** how each is packed (traceFormat.ts): the interval exact, the frames' times from it; any other time a byte */
 const KINDS: Record<Fixed, Snapshot['kinds'][string]> = {
   interval: 'ms', late: 'lg', cpu: 'lg', upd: 'lg', rnd: 'lg', gpu: 'lg',
-  draws: 'n16', tris: 'n32', programs: 'n16', foes: 'n16', particles: 'n16', state: 'u8',
+  draws: 'n16', tris: 'n32', programs: 'n16', foes: 'n16', particles: 'n16', state: 'u8', ahead: 'u8',
 };
 
 /** Where the game was when it was slow. */
@@ -268,6 +269,8 @@ export const recorder = {
     fixed.interval[head] = interval;
     fixed.late[head] = performance.now() - now;
     fixed.gpu[head] = -1;
+    // (the frames the GPU had still to finish as this one began: `gpuAhead.ts`)
+    fixed.ahead[head] = Math.min(255, framesAhead());
     for (const column of named.values()) column[head] = -1;
     const state = stateBits(now);
     fixed.state[head] = state;

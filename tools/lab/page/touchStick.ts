@@ -8,9 +8,10 @@
 // he nears it (`Player.slowForWall`), and every push past the stick's edge read 6.55 of his 7 m/s.
 import { middleOf } from './lab';
 import type { Fixture, Lab, PagePoint, Report } from './lab';
-import { input } from '../../../src/core/input';
+import { input, overPanels } from '../../../src/core/input';
 import { cameraYaw } from '../../../src/core/renderer';
 import { G } from '../../../src/state';
+import { STICK_WATCH, stickDrawn } from '../../../src/ui/touchPanels';
 
 export interface TouchOptions {
   fixture: Fixture;
@@ -104,19 +105,23 @@ export async function showTouchControls(lab: Lab): Promise<void> {
   await lab.step(1);
 }
 
-/** the places a first tap tries, as shares of the window across and down: the left edge's middle first */
-const FIRST_TAPS: [number, number][] = [[0, 0.5], [0, 0.7], [0, 0.3], [0.5, 0.3]];
+/** the places a first tap tries, as shares of the window across and down: a fifth of the way across first. Not at
+ *  the left edge: a finger's tap is given to the nearest control within its reach, and 6 px beside the developer
+ *  mode's DEV tab it was the tab's, on a phone's screen (`--screen 844x390@3`), the canvas under it or not. */
+const FIRST_TAPS: [number, number][] = [[0.2, 0.5], [0.2, 0.7], [0.2, 0.3], [0.5, 0.3]];
 
 /**
  * A place on the left of the window where the run's canvas itself takes a tap. (At the left edge's middle a dev
- * build has the developer mode's DEV tab: tapped there, the panel opened over the move pad, and every push in
- * `touch`, `touchpad` and `tap` met its rows.)
+ * build has the developer mode's DEV tab: tapped there or just beside it, the panel opened over the move pad, and
+ * every push in `touch`, `touchpad` and `tap` met its rows.)
  */
 function onCanvas(): PagePoint {
   const canvas = G.renderer.domElement;
   for (const [across, down] of FIRST_TAPS) {
     const at = { x: Math.max(MARGIN, across * innerWidth), y: down * innerHeight };
-    if (document.elementFromPoint(at.x, at.y) === canvas) return at;
+    // (and no panel the engine draws there: the DEV tab is drawn on the canvas now, which takes its press, and on a
+    // phone's screen the first tap opened the developer panel over the move pad again)
+    if (document.elementFromPoint(at.x, at.y) === canvas && !overPanels.at(at.x, at.y)) return at;
   }
   throw new Error('lab: touch: no place on the left of the window where the canvas takes a tap');
 }
@@ -140,7 +145,10 @@ async function padStart(lab: Lab): Promise<PagePoint> {
   const start = { x: box.left + MARGIN, y: box.top + box.height / 2 };
   const there = document.elementFromPoint(start.x, start.y);
   if (there !== pad) {
-    const what = there ? `${there.tagName.toLowerCase()}${there.id ? `#${there.id}` : ''}.${there.className}` : 'nothing';
+    const within = there?.closest('[id]');
+    const what = there
+      ? `${there.tagName.toLowerCase()}${there.id ? `#${there.id}` : ''}.${there.className} (in #${within?.id ?? 'no id'})`
+      : 'nothing';
     throw new Error(`lab: touch: the move pad isn't under ${start.x},${start.y}, ${what} is (it shows in touch mode, `
       + 'in a run)');
   }
@@ -171,6 +179,31 @@ async function pushOut(lab: Lab, fixture: Fixture, start: PagePoint, out: number
   await lab.touchUp();
   await lab.step(LIFT_FRAMES);
   return push;
+}
+
+/**
+ * What's left drawn of the stick once the finger has lifted: a problem for each part still there. Its knob is a
+ * panel of its own beside the base, and stayed drawn where the finger let go (from play: "why is joystick ball
+ * visible after I let go off screen").
+ */
+function leftDrawn(): string[] {
+  const drawn = stickDrawn();
+  const parts = [drawn.base ? 'base' : '', drawn.knob ? 'knob' : ''].filter((part) => part !== '');
+  return parts.map((part) => `the move stick's ${part} is still drawn after the finger lifted`);
+}
+
+/** The knob's canary: the knob left drawn as the stick is put away, which `leftDrawn` must catch. */
+async function knobCanary(lab: Lab, fixture: Fixture, start: PagePoint, out: number, problems: string[]) {
+  STICK_WATCH.knobStays = true;
+  try {
+    await pushOut(lab, fixture, start, out, false);
+    const caught = leftDrawn().length > 0;
+    if (!caught) problems.push('the knob\'s canary went unseen: left drawn after the lift, it read as gone');
+    return `canary: ${caught ? 'caught' : 'unseen'} (the knob left drawn after the lift)`;
+  } finally {
+    STICK_WATCH.knobStays = false;
+    await lab.step(LIFT_FRAMES);
+  }
 }
 
 /**
@@ -241,11 +274,13 @@ export async function touchStick(lab: Lab, options: TouchOptions): Promise<Repor
     pushes.push(await pushOut(lab, fixture, start, out, planted));
   }
   const full = lab.player.stats.moveSpeed;
+  const leftOver = leftDrawn();
   const measured = pushes.filter((push) => !push.planted);
   // (the stick's travel: as far out as the knob went)
   const travel = Math.round(Math.max(...measured.map((push) => push.knob)));
   const problems: string[] = [];
   if (measured.every((push) => push.push === 0 && push.knob < 1)) problems.push('the touches never moved the stick');
+  problems.push(...leftOver);
   const lines = [`a finger down at ${start.x},${start.y} on the move pad, slid right; the knob's travel ${travel} px; `
     + `the hero walked in from ${fixture.at?.map((metres) => metres.toFixed(1)).join(', ')}`];
   for (const push of pushes) {
@@ -261,6 +296,8 @@ export async function touchStick(lab: Lab, options: TouchOptions): Promise<Repor
     if (faults.length > 0) lines.push(`canary: caught (${faults[0]})`);
     else problems.push(`the canary went unseen: ${push.out} px out slid back to ${CANARY_BACK} px`);
   }
+  lines.push(leftOver.length === 0 ? 'after each lift: the stick and its knob gone' : `after the lifts: ${leftOver.join('; ')}`);
   if (options.canary) lines.push(await wallCanary(lab, options.fixture, start, outs, problems));
+  if (options.canary) lines.push(await knobCanary(lab, fixture, start, outs[0], problems));
   return { text: lines.join('\n'), problems };
 }

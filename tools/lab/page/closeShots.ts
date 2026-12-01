@@ -3,7 +3,7 @@
 // room (`FOE_SPACE`, each radius its drawn body's), so the nearest a husk stands is under a metre from his middle; an
 // arrow loosed there must still strike it. Found by `lab coop --scenarios server`, where the ranger's shots at a wave
 // standing 1 to 2 m off him landed nothing. `--canary` makes each foe invulnerable, which must be found unhurt.
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
@@ -32,7 +32,7 @@ interface CloseShot { kind: EnemyId; distance: number; took: number }
 /** A foe of `kind` standing `distance` m straight ahead of the hero, risen and held still. */
 async function ahead(lab: Lab, kind: EnemyId, distance: number): Promise<Enemy> {
   const hero = G.player;
-  const foe = lab.spawnFoe(kind, new THREE.Vector3(hero.pos.x + distance, 0, hero.pos.z), { wave: 1 });
+  const foe = lab.spawnFoe(kind, new Vec3(hero.pos.x + distance, 0, hero.pos.z), { wave: 1 });
   (foe as { maxLife: number }).maxLife = LIFE;
   foe.life = LIFE;
   await lab.until(() => foe.spawning <= 0, 240, `the ${kind} never rose`);

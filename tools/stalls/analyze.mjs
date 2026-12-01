@@ -130,6 +130,39 @@ function heldIn(link, tasks) {
 /** A task's thread by name (`GPU Process CrGpuMain`), or its ids when the trace didn't name it. */
 const threadOf = (task, names) => names.get(`${task.pid}:${task.tid}`) ?? `${task.pid}:${task.tid}`;
 
+/** how many kinds of the GPU process's main thread's work a still frame of the screen names */
+const HELD_SHOWN = 4;
+/** the GPU process's tasks that only run others (a task, a deferred request): left out of what a still frame names */
+const GPU_WRAPPERS = new Set(['RunTask', 'ThreadControllerImpl::RunTask', 'Scheduler::RunTask',
+  'GpuChannel::ExecuteDeferredRequest', 'CommandBufferStub::OnAsyncFlush', 'GpuCommandBufferStub::OnAsyncFlush']);
+
+/**
+ * What the GPU process's main thread ran through the page's `[from, to)`, by name, how long of it fell in there,
+ * the most first (a task's own and those it ran inside it alike): the compositor's frames wait on that thread, so
+ * a still frame of the screen is what it was busy with. `HELD_SHOWN` kinds, each with its longest single run
+ * (`longest`): 313 ms of `Queue::Submit` is one submit or 38.
+ */
+function gpuMainIn(tasks, from, to, toPage, names) {
+  const byName = new Map();
+  for (const task of tasks) {
+    if (threadOf(task, names) !== GPU_MAIN) continue;
+    const at = toPage(task.ts);
+    if (at === null) continue;
+    const overlap = Math.min(at + task.dur / 1000, to) - Math.max(at, from);
+    if (overlap <= 0) continue;
+    const name = shortName(task.name);
+    if (GPU_WRAPPERS.has(name)) continue;
+    const sum = byName.get(name) ?? { ms: 0, longest: 0 };
+    sum.ms += overlap;
+    sum.longest = Math.max(sum.longest, overlap);
+    byName.set(name, sum);
+  }
+  return [...byName]
+    .sort((a, b) => b[1].ms - a[1].ms)
+    .slice(0, HELD_SHOWN)
+    .map(([name, { ms, longest }]) => ({ name, ms, longest }));
+}
+
 /** The longest tasks (on any thread) that overlap the page's `[from, to]`, longest first: how long, where and what. */
 function busyIn(tasks, from, to, toPage, names) {
   return tasks
@@ -586,6 +619,47 @@ function lobbyStallsOf(record, traced, revealedAt, end, listedMs) {
     .map((frame) => ({ ...stallOf(frame, record, traced, links), at: (frame.at - revealedAt) / 1000 }));
 }
 
+/** a frame at 144 a second (ms): the loading screen is held to it as the lobby is (from the owner: "loading
+ *  progress butter smooth with no lags... same 144 FPS") */
+const LOADING_FRAME_MS = 1000 / 144;
+
+/** the least change of the bar's share that counts as moving */
+const BAR_MOVED = 0.0005;
+
+/** The loading bar as `frames` read it (`bar`, its share as drawn): the longest it stood still (ms) and the most it
+ *  went back (a share); null where no frame read it. */
+function barOf(frames) {
+  const read = frames.filter((frame) => typeof frame.bar === 'number');
+  if (read.length < 2) return null;
+  let still = 0;
+  let back = 0;
+  let since = read[0].at;
+  for (let index = 1; index < read.length; index++) {
+    const change = read[index].bar - read[index - 1].bar;
+    back = Math.max(back, -change);
+    if (Math.abs(change) >= BAR_MOVED) since = read[index].at;
+    still = Math.max(still, read[index].at - since);
+  }
+  return { still, back };
+}
+
+/**
+ * The loading screen's frames, from the boot's first step (`from`) to the lobby's reveal: how many there were, how
+ * many went over a frame at 144 a second and their longest, and those held up `listedMs` or longer, each with what
+ * was busy through it (`stallOf`), `at` in seconds from the first step.
+ */
+function loadingFramesOf(record, traced, from, revealedAt, listedMs) {
+  if (revealedAt === null || from === null) return null;
+  const links = traced.links.filter((link) => link.at !== null);
+  const frames = record.frames.filter((frame) => frame.at - frame.ms >= from && frame.at <= revealedAt);
+  const over = frames.filter((frame) => frame.ms > LOADING_FRAME_MS);
+  const longest = frames.reduce((most, frame) => Math.max(most, frame.ms), 0);
+  const stalls = frames
+    .filter((frame) => frame.ms >= listedMs)
+    .map((frame) => ({ ...stallOf(frame, record, traced, links), at: (frame.at - from) / 1000 }));
+  return { count: frames.length, over: over.length, longest, stalls, bar: barOf(frames) };
+}
+
 /** The frames held up `listedMs` or longer from Start (`startedAt`) to `end`, its loading bar's and the run's, each
  *  with what was busy through it (`stallOf`), `at` in seconds from Start. */
 function runStallsOf(record, traced, startedAt, end, listedMs) {
@@ -957,8 +1031,13 @@ export function underOf(under, phases) {
  * (`lobbyRateOf`) and its frames held up `listedMs` or longer in that time (`lobbyStallsOf`). `sourceOf` names the
  * page's functions where its JS was sampled.
  */
-export function analyzeBoot(record, events, mark, sourceOf = () => null, listedMs = LOBBY_LISTED_MS) {
+export function analyzeBoot(record, events, mark, sourceOf = () => null, listedMs = LOBBY_LISTED_MS, held = []) {
   const traced = onPage(record, events, mark, sourceOf);
+  const { tasks, toPage, names } = traced;
+  const heldWork = held.map(({ from, to }) => ({
+    gpu: gpuMainIn(tasks, from, to, toPage, names),
+    dawn: dawnThrough(traced.dawn, from, to),
+  }));
   const end = record.frames.length ? record.frames[record.frames.length - 1].at : record.start;
   const steps = record.phases.map((phase, index) => {
     const to = record.phases[index + 1]?.at ?? end;
@@ -972,6 +1051,8 @@ export function analyzeBoot(record, events, mark, sourceOf = () => null, listedM
     lobby: refresh === null ? null : lobbyRateOf(record.frames, revealedAt, lobbyEnd, refresh, traced),
     listedMs,
     lobbyStalls: lobbyStallsOf(record, traced, revealedAt, lobbyEnd, listedMs),
+    heldWork,
+    loading: loadingFramesOf(record, traced, record.phases[0]?.at ?? null, revealedAt, listedMs),
     lobbyBuilt: builtInMainOf(traced.dawn, revealedAt, lobbyEnd),
     runStalls: runStallsOf(record, traced, startedAt, end, listedMs),
     clockFound: traced.stamp !== null,

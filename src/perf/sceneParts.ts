@@ -5,7 +5,7 @@
 // parts are those of the place the player stands in. The lab's `scenecost` (tools/lab/page/sceneCost.ts) keeps its own
 // parts, some changing programs (a light hidden, a shadow or the environment taken off), compiled before it times: an
 // A/B copies the lab's page modules into the other commit's tree, where this module isn't on a commit older than it.
-import * as THREE from 'three';
+import { InstancedMesh, Material, Mesh, Node, Points } from '../engine/api/index.ts';
 import { G } from '../state';
 import { QUALITY } from '../data/quality';
 import { qualityBudget, qualityLevel } from '../core/quality';
@@ -21,11 +21,14 @@ export interface ScenePart {
   restore?: () => void;
   /** why it can't be timed here, where it can't (the report says so in its place) */
   untimed?: string;
+  /** a page's part shown over the world as the paused game leaves it, never drawn again while nothing changes (the
+   *  pause menu): timed so, not over a world drawn every frame */
+  overStill?: boolean;
 }
 
 /** Every object under the scene that `wanted` picks, shown now. */
-export function shownWhere(wanted: (object: THREE.Object3D) => boolean): THREE.Object3D[] {
-  const found: THREE.Object3D[] = [];
+export function shownWhere(wanted: (object: Node) => boolean): Node[] {
+  const found: Node[] = [];
   G.scene.traverseVisible((object) => {
     if (wanted(object)) found.push(object);
   });
@@ -33,7 +36,7 @@ export function shownWhere(wanted: (object: THREE.Object3D) => boolean): THREE.O
 }
 
 /** A part that shows or hides `objects`. */
-export function shownPart(name: string, objects: THREE.Object3D[]): ScenePart {
+export function shownPart(name: string, objects: Node[]): ScenePart {
   return {
     name: `${name} (${objects.length})`,
     change: (on) => {
@@ -43,28 +46,28 @@ export function shownPart(name: string, objects: THREE.Object3D[]): ScenePart {
 }
 
 /** The materials of a mesh, as a list. */
-export function materialsOf(mesh: THREE.Mesh): THREE.Material[] {
+export function materialsOf(mesh: Mesh): Material[] {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 }
 
 /** Whether a mesh draws see-through or cut out (blended, or alpha tested). */
-export function seeThrough(object: THREE.Object3D): boolean {
-  const mesh = object as THREE.Mesh;
+export function seeThrough(object: Node): boolean {
+  const mesh = object as Mesh;
   if (!mesh.isMesh) return false;
   return materialsOf(mesh).some((material) => material.transparent || material.alphaTest > 0);
 }
 
 /** Whether a mesh is cut out (alpha tested: a leaf card, a blade of grass), which a phone's GPU draws slowly: a pixel
  *  it may throw away keeps the GPU from skipping what's hidden behind it. */
-function cutOut(object: THREE.Object3D): boolean {
-  const mesh = object as THREE.Mesh;
+function cutOut(object: Node): boolean {
+  const mesh = object as Mesh;
   return Boolean(mesh.isMesh) && materialsOf(mesh).some((material) => material.alphaTest > 0);
 }
 
 /** Whether a mesh is blended over what's behind it (and not cut out), apart from the fires' flames and the
  *  particles. */
-function blended(object: THREE.Object3D): boolean {
-  const mesh = object as THREE.Mesh;
+function blended(object: Node): boolean {
+  const mesh = object as Mesh;
   if (!mesh.isMesh || cutOut(object) || mesh.userData.fireFlames || mesh.userData.particles) return false;
   return materialsOf(mesh).some((material) => material.transparent);
 }
@@ -79,13 +82,18 @@ function pixelsPart(): ScenePart {
       if (on) setRenderQuality(preset, qualityBudget());
       else setRenderQuality(preset, scenePixels() / 2);
     },
+    // (a scene smaller than the screen can't be drawn straight onto it: the engine goes back to its frame of light,
+    // a making of its pipelines the barest level never made, compiled aside with its draws left out meanwhile)
+    untimed: RUST.bridge?.levels.direct && !RUST.bridge.levels.otherMakingDrawn({ direct: false })
+      ? 'not timed: drawn straight onto the screen, a smaller scene is another set of pipelines never made here'
+      : undefined,
   };
 }
 
 /** the engine's tuned numbers a profile switches */
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
-  | 'plainShader';
+  | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -100,6 +108,19 @@ function tunedPart(name: string, key: EngineSwitch, off: number,
   };
 }
 
+/** Several of the engine's tuned numbers taken out together, each put back to the number it found: what the
+ *  frame costs with all of them gone, where each alone hides what the others still cost (the S25's hall read
+ *  18.7 ms as a plain colour and 26 without the fog of war, of 43.5, and nothing said what both left). */
+function tunedTogether(name: string, switches: [EngineSwitch, number][]): ScenePart {
+  const found = switches.map(([key]) => RUST.tune[key]);
+  const put = (values: number[]): void => switches.forEach(([key], at) => { RUST.tune[key] = values[at]; });
+  return {
+    name,
+    change: (on) => put(on ? found : switches.map(([, off]) => off)),
+    restore: () => put(found),
+  };
+}
+
 /**
  * The Rust engine's own parts (src/engine): three's lights, shadow maps and materials are none of its frame, and
  * switched as three's they changed nothing, every part read 0.0 ms (a phone's profile, report H37Q-PEYK). Each is
@@ -111,10 +132,38 @@ function engineParts(): ScenePart[] {
     tunedPart('the point lights: a brazier, a fire, a portal (the scene\'s own)', 'ownPoints', 0),
     tunedPart('the point lights: the baked lamps\' light near them', 'nearLamps', 0),
     tunedPart('the lamps\' shadows read', 'lampShadows', 0),
+    // (baked into a volume now, one read a pixel under the roof: worked out a pixel from each window's edges it was
+    // most of what read as the point lights' in the S25's hall, 16.3 ms of 43.5, ZAKX-J0VE)
+    tunedPart('the sky through the hall\'s windows', 'openingSky', 0),
+    // (the frame's floor on a device: what's left with nothing lit, seen through or fogged is its passes, its
+    // triangles and its maps, which no cut of the lighting reaches)
+    tunedTogether('everything lit, seen through and fogged (without: every surface a plain colour, whole)',
+      [['debug', 3], ['see', 0], ['sightFog', 0]]),
+    tunedTogether('the same, and the depth drawn first (without: plain colours in one pass)',
+      [['debug', 3], ['see', 0], ['sightFog', 0], ['depthFirst', 0]]),
+    // (and with no shader's work at all: what the triangles and the passes cost alone, under which no cut of a
+    // shader goes. The S25's hall was 8.6 ms as plain colours and 1.6 with nothing drawn, H7ME-H1EV)
+    tunedTogether('every surface\'s shader (without: every pixel a flat grey with nothing read, in one pass)',
+      [['debug', 10], ['depthFirst', 0]]),
+    // (the barest level's cuts, Very low's: each "with" is the level above's way, so each line is what its cut
+    // saves here; nothing at another level)
+    tunedPart('the lit shading as it is (without: bare: no roughness map, nothing mirrored, the sun\'s light '
+      + 'plain, no metals)', 'bareLit', 1, 0),
+    tunedPart('the ground\'s looks whole: the meadow\'s ragged edge, the paving\'s shade and stains (without: '
+      + 'bare, as this level draws them)', 'bareGround', 1, 0),
+    tunedPart('the maps read between two of their levels and along a slant (without: plainly, as this level reads '
+      + 'them)', 'plainMaps', 1, 0),
+    tunedPart('the houses\' ghosts smooth, as layers (without: none left, a column a pattern, as this level draws)',
+      'barePattern', 1, 0),
     tunedPart('the sun\'s shadow: its map drawn and read', 'shadows', 0),
     tunedPart('the lit shading, against a plain colour', 'debug', 3, 0),
     tunedPart('what hides the hero seen through', 'see', 0),
-    tunedPart('the fog over what the hero cannot see', 'sightFog', 0),
+    // (its sight drives the house rule and the layers too: the S25's 12.3 ms in the hall was read as the fog's,
+    // ZAKX-J0VE; its darkening alone is the lit shading's part below)
+    tunedPart('the fog of war, and the house rule and ghosts its sight drives', 'sightFog', 0),
+    // (the layers were 17.4 ms of the S25's 43.5 in the hall, ZAKX-J0VE: what the smooth ghosts cost over the
+    // pattern the device says)
+    tunedPart('the houses\' ghosts smooth, as layers (without: the pattern of dropped pixels)', 'houseSmooth', 0),
     tunedPart('the grass: its blades shaded (without: placed, none shaded)', 'grassShaded', 0),
     tunedPart('the labels\' and the outline\'s canvas cleared by a pass of its own, as it was (without: by their first '
       + 'draw)', 'overCleared', 1, 0),
@@ -132,8 +181,15 @@ function engineParts(): ScenePart[] {
     tunedPart('the normal, roughness and glow maps read', 'debug', 4, 0),
     // (at Low and Very low alone, where the two shaders draw one frame: what the whole shader's untaken
     // branches cost a pixel. An Adreno 810's lit shading was 11.9 ms of its 38.5 ms frame at Very low, 4YT2-QTZW)
-    tunedPart('the lit shader whole (without: the one made for the plain levels alone, as they draw)',
-      'plainShader', 1, 0),
+    // (not timed where the other shaders' making never drew a frame in this visit, a boot at a plain level: its
+    // pipelines are compiled aside with their draws left out meanwhile, and the part read the frame with most of
+    // it missing: 2.4 ms "with it" of a 13.2 ms frame on the S25, 3Y13-3DNP)
+    {
+      ...tunedPart('the lit shader whole (without: the one made for the plain levels alone, as they draw)',
+        'plainShader', 1, 0),
+      untimed: RUST.bridge && !RUST.bridge.levels.otherMakingDrawn({ plain: !RUST.bridge.levels.plainNow })
+        ? 'not timed: the other shaders drew no frame in this visit, their pipelines never made' : undefined,
+    },
     // (the lit shading's own parts, each a look of the engine that leaves one out: Bulwark, lit.wgsl `look`. The
     // S25's lit shading was 7.1 ms of a 13.8 ms frame at Low in the square, 3.4 of it the lights', the sun's shadow
     // and the maps: what the rest is, the device says)
@@ -141,6 +197,7 @@ function engineParts(): ScenePart[] {
     tunedPart('the lit shading: the sun, its light and the reads of its shadow', 'debug', 6, 0),
     tunedPart('the lit shading: the lamps taken by the shadows of what moves', 'debug', 7, 0),
     tunedPart('the lit shading: the fog', 'debug', 8, 0),
+    tunedPart('the lit shading: the fog of war\'s darkening (the house rule kept)', 'debug', 9, 0),
   ];
 }
 
@@ -158,7 +215,7 @@ export function frameParts(): ScenePart[] {
 function shownParts(): ScenePart[] {
   return [
     // (a particle pool: its quads, `fx/particles.ts`)
-    shownPart('the particles', shownWhere((object) => (object as THREE.Points).isPoints || object.userData.particles)),
+    shownPart('the particles', shownWhere((object) => (object as Points).isPoints || object.userData.particles)),
     shownPart('the hero', [G.player.obj]),
     // (the ground's blades and the trees, a million triangles and more of the village's frame at High)
     shownPart('the meadow\'s grass', shownWhere((object) => object.name === 'meadow')),
@@ -169,6 +226,6 @@ function shownParts(): ScenePart[] {
     // (the arrows left standing where they came down, fx/stuckArrows.ts: two instanced meshes, up to a thousand; with
     // none down they stand drawing nothing, and the part holds none of them)
     shownPart('the spent arrows', shownWhere((object) => Boolean(object.userData.spentArrows)
-      && (object as THREE.InstancedMesh).count > 0)),
+      && (object as InstancedMesh).count > 0)),
   ];
 }

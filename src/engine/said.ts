@@ -33,33 +33,101 @@ export function clearFaults(): void {
   notice = line = null;
 }
 
-/** the engine's canvas, a small copy of it to read, and how many checks in a row found it black */
+/** the engine's canvas, and how many checks in a row found it black */
 let drawn: HTMLCanvasElement | null = null;
-let small: CanvasRenderingContext2D | null = null;
 let blacks = 0;
 /** the copy's size, the brightest a black pixel is (of 255), and the black checks in a row that are a fault */
 const SMALL = [16, 9] as const;
 const BLACK = 2;
 const BLACK_CHECKS = 3;
+/** the share of the copy's pixels black for the frame to be: the UI's panels are drawn over it on the same canvas
+ *  (the bottom bar, the minimap, the objectives: under a fifth of a 16 by 9 copy's cells at any size) */
+const BLACK_SHARE = 0.7;
 /** the frames after the load the frame is checked at: three, a second apart at 60 frames a second */
 const CHECKED_AT = [90, 150, 210];
 
 /**
- * The frame just drawn checked for being all black, in the task that drew it (the canvas's picture is gone after
- * it): `BLACK_CHECKS` in a row are a fault. A GPU that refuses the frame says so on some devices and not on
- * others; a black frame is black on all of them. Costs a read back from the GPU, so it's asked a few times alone.
+ * The frame just drawn checked for being black but for the UI's panels over it (`BLACK_SHARE`): `BLACK_CHECKS` in a
+ * row are a fault. A GPU that refuses the frame says so on some devices and not on others; a black frame is black on
+ * all of them. Its picture is taken in the task that drew it (the canvas's is gone after it), shrunk on the browser's
+ * own time and read when it's ready: read back whole and shrunk on the page, each check held the page 190 ms at a
+ * 2880 by 1800 canvas (`lab guide --profile`). Resolves once it's judged.
  */
-export function frameChecked(): void {
+export async function frameChecked(): Promise<void> {
   if (!drawn) return;
-  small ??= Object.assign(document.createElement('canvas'), { width: SMALL[0], height: SMALL[1] })
-    .getContext('2d', { willReadFrequently: true });
-  if (!small) return;
-  small.drawImage(drawn, 0, 0, SMALL[0], SMALL[1]);
-  const pixels = small.getImageData(0, 0, SMALL[0], SMALL[1]).data;
-  let brightest = 0;
-  for (let at = 0; at < pixels.length; at += 4) brightest = Math.max(brightest, pixels[at], pixels[at + 1], pixels[at + 2]);
-  blacks = brightest <= BLACK ? blacks + 1 : 0;
-  if (blacks === BLACK_CHECKS) fault('the frame is black', `every pixel of ${drawn.width}x${drawn.height}, ${BLACK_CHECKS} checks in a row`);
+  const canvas = drawn;
+  let picture: ImageBitmap;
+  try {
+    picture = await createImageBitmap(canvas, { resizeWidth: SMALL[0], resizeHeight: SMALL[1], resizeQuality: 'low' });
+  } catch {
+    return;
+  }
+  const pixels = await pixelsOf(picture);
+  if (!pixels) return;
+  let black = 0;
+  for (let at = 0; at < pixels.length; at += 4) {
+    if (Math.max(pixels[at], pixels[at + 1], pixels[at + 2]) <= BLACK) black++;
+  }
+  blacks = black >= BLACK_SHARE * SMALL[0] * SMALL[1] ? blacks + 1 : 0;
+  const share = `${Math.round(100 * black / (SMALL[0] * SMALL[1]))}%`;
+  if (blacks === BLACK_CHECKS) {
+    fault('the frame is black', `${share} of ${canvas.width}x${canvas.height}, ${BLACK_CHECKS} checks in a row`);
+  }
+}
+
+/** what of a WebGPU device the read back takes (the engine's device: `watchDevice`) */
+interface Reader {
+  createTexture(descriptor: object): { destroy(): void };
+  createBuffer(descriptor: object): { mapAsync(mode: number): Promise<void>; getMappedRange(): ArrayBuffer; destroy(): void };
+  createCommandEncoder(): { copyTextureToBuffer(from: object, to: object, size: number[]): void; finish(): object };
+  queue: { copyExternalImageToTexture(from: object, to: object, size: number[]): void; submit(buffers: object[]): void };
+}
+/** the engine's device, the first watched (a harness plants faults on a second) */
+let reader: Reader | null = null;
+/** WebGPU's flags the read back uses (`GPUTextureUsage`, `GPUBufferUsage`, `GPUMapMode`) */
+const TEXTURE_USE = { copySrc: 0x01, copyDst: 0x02, attachment: 0x10 };
+const BUFFER_USE = { mapRead: 0x01, copyDst: 0x08 };
+const MAP_READ = 0x01;
+/** a row of the copy's bytes (`bytesPerRow` must be a multiple of 256) */
+const ROW_BYTES = 256;
+
+/**
+ * `picture`'s pixels (it's closed after), or none where they can't be read. Copied on the GPU into a texture of the
+ * engine's device and mapped as the GPU gets to it: drawn onto a canvas read on the CPU, the page waited for the GPU's
+ * process in the frame's task, 42 ms each of the three checks with the CPU 4 times slower, and an `OffscreenCanvas`'s
+ * `convertToBlob` waited as long (`npm run stalls -- --scenario lobby --cpu-slowdown 4 --js`).
+ */
+async function pixelsOf(picture: ImageBitmap): Promise<Uint8Array | null> {
+  const gpu = reader;
+  if (!gpu) {
+    picture.close();
+    return null;
+  }
+  const [width, height] = SMALL;
+  let texture: { destroy(): void } | null = null;
+  let buffer: ReturnType<Reader['createBuffer']> | null = null;
+  try {
+    const usage = TEXTURE_USE.copySrc | TEXTURE_USE.copyDst | TEXTURE_USE.attachment;
+    texture = gpu.createTexture({ size: [width, height], format: 'rgba8unorm', usage });
+    gpu.queue.copyExternalImageToTexture({ source: picture }, { texture }, [width, height]);
+    buffer = gpu.createBuffer({ size: ROW_BYTES * height, usage: BUFFER_USE.mapRead | BUFFER_USE.copyDst });
+    const encoder = gpu.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: ROW_BYTES }, [width, height]);
+    gpu.queue.submit([encoder.finish()]);
+    await buffer.mapAsync(MAP_READ);
+    const rows = new Uint8Array(buffer.getMappedRange());
+    const pixels = new Uint8Array(width * height * 4);
+    for (let row = 0; row < height; row++) {
+      pixels.set(rows.subarray(row * ROW_BYTES, row * ROW_BYTES + width * 4), row * width * 4);
+    }
+    return pixels;
+  } catch {
+    return null;
+  } finally {
+    picture.close();
+    texture?.destroy();
+    buffer?.destroy();
+  }
 }
 
 /** whether a harness holds the frame's checks after the load (`holdFrameChecks`) */
@@ -75,7 +143,7 @@ export function holdFrameChecks(held: boolean): void {
 /** The engine's frame on `canvas` checked at its few frames after the load (`frame` counted from it). */
 export function watchFrame(canvas: HTMLCanvasElement, frame: number): void {
   drawn = canvas;
-  if (CHECKED_AT.includes(frame) && !checksHeld) frameChecked();
+  if (CHECKED_AT.includes(frame) && !checksHeld) void frameChecked();
 }
 
 /** A fault of `kind` kept, and the notice shown: `text` what was said of it. */
@@ -153,6 +221,7 @@ const LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArr
 /** The engine's device heard from here on: its errors, its loss, each shader's compile errors. `info` its adapter's. */
 export function watchDevice(gpu: object, info: Info | undefined): void {
   const watched = gpu as Watched;
+  reader ??= gpu as Reader;
   const adapter = info ?? watched.adapterInfo ?? {};
   const limits = LIMITS.map((name) => `${name} ${watched.limits?.[name]}`).join(', ');
   device = `the device: ${adapter.vendor ?? '?'} ${adapter.architecture ?? ''} ${adapter.device ?? ''} `

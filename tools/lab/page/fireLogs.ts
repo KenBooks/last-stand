@@ -5,10 +5,11 @@
 // (`uLogs` in world/fire.ts). Read: where the logs are drawn (their meshes' pixels in the lab's `parts` look), the
 // share whose light the flames change, set against the same with the logs taken from the shader (the canary's
 // drawing, the bug as it was): what lit them through the logs must go, leaving the flames in front of them.
-import * as THREE from 'three';
+import { LookMaterial, Mesh, type Uniform, Vec4 } from './sceneApi.ts';
+import { TUNE } from '../../../src/engine/globals';
 
-/** a pixel counts as lit by the flames past this many levels (of 255) on its brightest channel (their bloom and
- *  the frame's grade move the logs by less: past 8, 85% of them were lit with the logs known and 93% unknown) */
+/** a pixel counts as lit by the flames past this many levels (of 255) on its brightest channel (the frame's grade
+ *  moves the logs by less: past 8, 85% of them were lit with the logs known and 93% unknown) */
 const LIT = 40;
 /** the share of the logs' pixels the flames light through them at most: the flames standing in front of the logs,
  *  and their bloom over dark bark, light some of them (the bonfire from above: 45% with its logs known, 64% unknown) */
@@ -18,12 +19,12 @@ const LOGS_LEAST = 400;
 
 /** What the reading needs of the fire, the camera already set over it. */
 export interface OverLogs {
-  /** the game drawn now, read back */
-  draw: () => ImageData;
+  /** the game drawn now, whole, read back */
+  draw: () => Promise<ImageData>;
   /** which pixels of the drawing the logs cover (1 where they do) */
-  logsDrawn: () => Uint8Array;
+  logsDrawn: () => Promise<Uint8Array>;
   /** the flames' volume (its material's `uLogs` the logs the shader knows) */
-  flames: THREE.Mesh;
+  flames: Mesh;
   canary: boolean;
 }
 
@@ -46,11 +47,11 @@ const LOG_SHADE = [90, 90, 90];
 const LIT_SHADE = [255, 40, 40];
 
 /** The logs the flames' shader knows (a tree before them has none). */
-const logsOf = (flames: THREE.Mesh): { value: THREE.Vector4[] } | undefined =>
-  (flames.material as THREE.ShaderMaterial).uniforms.uLogs;
+const logsOf = (flames: Mesh): Uniform<Vec4[]> | undefined =>
+  (flames.material as LookMaterial).uniforms.uLogs as Uniform<Vec4[]> | undefined;
 
 /** Whether `flames` know any log. */
-export const knowsLogs = (flames: THREE.Mesh): boolean => !!logsOf(flames)?.value.some((end) => end.w > 0);
+export const knowsLogs = (flames: Mesh): boolean => !!logsOf(flames)?.value.some((end) => end.w > 0);
 
 /** Whether pixel `i` (its first channel's index) differs between `a` and `b` by more than `LIT`. */
 function changed(a: ImageData, b: ImageData, i: number): boolean {
@@ -59,23 +60,36 @@ function changed(a: ImageData, b: ImageData, i: number): boolean {
 }
 
 /** `read` with the flames hidden. */
-function withoutFlames<T>(flames: THREE.Mesh, read: () => T): T {
+async function withoutFlames<T>(flames: Mesh, read: () => Promise<T>): Promise<T> {
   flames.visible = false;
   try {
-    return read();
+    return await read();
   } finally {
     flames.visible = true;
   }
 }
 
 /** `read` with the logs taken from the flames' shader (each 0 thick). */
-export function logsUnknown<T>(flames: THREE.Mesh, read: () => T): T {
+export function logsUnknown<T>(flames: Mesh, read: () => T): T {
   const known = logsOf(flames);
   if (!known) return read();
   const kept = known.value;
-  known.value = kept.map(() => new THREE.Vector4());
+  known.value = kept.map(() => new Vec4());
   try {
     return read();
+  } finally {
+    known.value = kept;
+  }
+}
+
+/** `read`, awaited, with the logs taken from the flames' shader (`logsUnknown`'s, for a read that waits). */
+export async function logsUnknownWhile<T>(flames: Mesh, read: () => Promise<T>): Promise<T> {
+  const known = logsOf(flames);
+  if (!known) return read();
+  const kept = known.value;
+  known.value = kept.map(() => new Vec4());
+  try {
+    return await read();
   } finally {
     known.value = kept;
   }
@@ -98,14 +112,32 @@ function litShare(whole: ImageData, bare: ImageData, logs: Uint8Array, found?: I
   return count ? lit / count : 0;
 }
 
-/** The fire over its logs: drawn whole, without its flames, and with its logs unknown to them (as the canary draws
- *  it, as it is). */
-export function readOverLogs(over: OverLogs): LogsReading {
-  const draw = () => (over.canary ? logsUnknown(over.flames, over.draw) : over.draw());
-  const whole = draw();
-  const bare = withoutFlames(over.flames, over.draw);
-  const unknown = logsUnknown(over.flames, over.draw);
-  const logs = over.logsDrawn();
+/** `read`, awaited, with the engine's bloom left out (`TUNE.bloom` 0). The reading is of what's drawn over what,
+ *  and the bloom isn't that: the engine's spread the flames either side of a log over its dark bark, and the
+ *  forest's bonfire read 60.7% of its logs lit with it, 40.2% without (73.9% with the logs unknown to the flames). */
+async function withoutBloom<T>(read: () => Promise<T>): Promise<T> {
+  const bloom = TUNE.bloom;
+  TUNE.bloom = 0;
+  try {
+    return await read();
+  } finally {
+    TUNE.bloom = bloom;
+  }
+}
+
+/** The fire over its logs, with no bloom: drawn whole, without its flames, and with its logs unknown to them (as the
+ *  canary draws it, as it is). */
+export async function readOverLogs(over: OverLogs): Promise<LogsReading> {
+  return withoutBloom(() => readUnbloomed(over));
+}
+
+/** `readOverLogs`' reading, the bloom already out. */
+async function readUnbloomed(over: OverLogs): Promise<LogsReading> {
+  const draw = () => (over.canary ? logsUnknownWhile(over.flames, over.draw) : over.draw());
+  const whole = await draw();
+  const bare = await withoutFlames(over.flames, over.draw);
+  const unknown = await logsUnknownWhile(over.flames, over.draw);
+  const logs = await over.logsDrawn();
   const found = new ImageData(whole.width, whole.height);
   const lit = litShare(whole, bare, logs, found);
   const unknownLit = litShare(unknown, bare, logs);

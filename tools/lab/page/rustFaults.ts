@@ -64,7 +64,7 @@ async function blackFrames(lab: Lab): Promise<void> {
   try {
     for (let check = 0; check < BLACK_CHECKS; check++) {
       await lab.step(1);
-      frameChecked();
+      await frameChecked();
     }
   } finally {
     TUNE.exposure = exposure;
@@ -89,7 +89,7 @@ export async function plantedFaults(lab: Lab): Promise<{ line: string; problems:
   // (a frame as it is isn't black: checked as often as a black one is, it must say nothing)
   for (let check = 0; check < BLACK_CHECKS; check++) {
     await lab.step(1);
-    frameChecked();
+    await frameChecked();
   }
   if (faultsSoFar().length > before.length) problems.push('the frame as it is was called black');
   const device = await watchedDevice();
@@ -131,7 +131,13 @@ export async function plantedFaults(lab: Lab): Promise<{ line: string; problems:
         await device.queue.onSubmittedWorkDone();
       },
     },
-    { name: 'a panic of the engine\'s', heard: 'said: panicked at a planted place', plant: () => console.error('panicked at a planted place') },
+    // (logged as the engine's panic hook logs one, marked as the lab's own: the lab's Node side passes over an error
+    // so marked, `LAB_PLANTED` in node/side.mjs, where unmarked it failed the check it was planted by)
+    {
+      name: 'a panic of the engine\'s',
+      heard: 'said: [lab plant] panicked at a planted place',
+      plant: () => console.error('[lab plant] panicked at a planted place'),
+    },
     { name: 'the frame drawn black', heard: 'the frame is black', plant: () => blackFrames(lab) },
     { name: 'the device lost', heard: 'the device was lost', plant: () => device.destroy() },
   ];
@@ -166,7 +172,7 @@ export async function plantedFaults(lab: Lab): Promise<{ line: string; problems:
   clearFaults();
   for (let check = 0; check < BLACK_CHECKS; check++) {
     await lab.step(1);
-    frameChecked();
+    await frameChecked();
   }
   if (faultsSoFar().length) problems.push(`drawn in one pass after the depth's refusal: ${faultsSoFar().join(' || ').slice(0, 300)}`);
   PIPELINES.depthRefused = false;

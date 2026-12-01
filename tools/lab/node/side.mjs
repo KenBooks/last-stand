@@ -16,6 +16,7 @@ import { isRefusedLine, ProductionGuard } from './production.mjs';
 import { mapsCodeOf } from './mapsCode.mjs';
 import { watchLayers } from './layers.mjs';
 import { probeFiles } from './probeFiles.mjs';
+import { writeHeapSnapshot } from './pageHeap.mjs';
 import { stampOf } from './sideCache.mjs';
 import { decodeMappings, sourceOf } from './sourceMaps.mjs';
 import { readPicturedReport } from './picturedReport.mjs';
@@ -27,6 +28,8 @@ export const CONTEXT_OPTIONS = { viewport: VIEWPORT, deviceScaleFactor: 1 };
 const BOOT_TIMEOUT_MS = Number(process.env.LAB_BOOT_TIMEOUT_MS) || 180_000;
 /** how often a booting page is asked whether the loading screen is gone, ms */
 const BOOT_POLL_MS = 16;
+/** the page's console lines kept, of every kind, for what a boot that failed says it last did */
+const LAST_LINES_KEPT = 6;
 /** how long an expression `evaluate` runs may take to settle, ms: one waiting on a frame of the page's, which the lab's
  *  clock holds, never settled, and every command after it waited on it, `status` too, till the server was stopped */
 const EVALUATE_TIMEOUT_MS = 60_000;
@@ -90,18 +93,19 @@ async function warmAll(mostMs) {
  * lobby shows and waits for it. A first visit has no saved hero (no class cookie): the game boots its default hero and
  * opens on the hero selection screen, its other heroes warmed after the loading screen leaves, and it's cold too.
  * Every page is at the game's plain address, as a player's is: the game has one
- * renderer (the Rust engine, `src/engine`), and no address asks for another.
+ * renderer (the Rust engine, `src/engine`), and no address asks for another; but `hdr`, a page booted at `?hdr=1`,
+ * its canvas made in extended range as the engine starts (src/core/hdr.ts: a canvas is configured once).
  */
-export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false });
+export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false, hdr: false });
 
 /** the cookie that chose the village while it was a beta a player opted into: the game reads none now, and it is set
  *  for an `--ab` side from before the village was the only lobby, whose page boots the village by it */
 const VILLAGE_COOKIE = 'last-stand-beta-village';
 
-/** The boot a command's `options` ask for (`--boot`, `--cold`, `--first`). */
+/** The boot a command's `options` ask for (`--boot`, `--cold`, `--first`, `--hdr`). */
 export function bootOf(options) {
   const first = Boolean(options.first);
-  return { quality: options.boot ?? null, cold: first || Boolean(options.cold), first };
+  return { quality: options.boot ?? null, cold: first || Boolean(options.cold), first, hdr: Boolean(options.hdr) };
 }
 
 /** How `boot` is said after the hero it booted: ` at low@518400`, `, cold`, `, a first visit`, or nothing for the
@@ -109,25 +113,33 @@ export function bootOf(options) {
 export function bootText(boot) {
   const at = boot.quality ? ` at ${boot.quality}` : '';
   const kind = boot.first ? ', a first visit' : boot.cold ? ', cold' : '';
-  return `${at}${kind}`;
+  const hdr = boot.hdr ? ', in HDR' : '';
+  return `${at}${kind}${hdr}`;
 }
 
 /** Whether two boots are the same. */
 function sameBoot(a, b) {
-  return a.quality === b.quality && a.cold === b.cold && Boolean(a.first) === Boolean(b.first);
+  const alike = a.quality === b.quality && a.cold === b.cold;
+  return alike && Boolean(a.first) === Boolean(b.first) && Boolean(a.hdr) === Boolean(b.hdr);
 }
 /** how much of a failed script's answer is said (Vite's message of what wouldn't compile, the start of it) */
 const FAILED_ANSWER_CHARS = 600;
 /** where Vite's answer for a module it couldn't compile says why: a page of its error overlay, the error in it */
 const VITE_ERROR = /const error = (\{.*\})/;
 
+/** what begins an error a probe logs on purpose, as a canary (the self-check's planted panic, page/rustFaults.ts):
+ *  the page's own watch hears it, and it's no error of the page's */
+const LAB_PLANTED = '[lab plant]';
+
 /**
  * Whether a console message is the dev server's own client's: its socket to the server, which the lab never uses (it
  * serves with `hmr: false`, and boots a page afresh for a change). On a machine short of sockets the client failed to
- * connect, and its errors failed jobs whose game had passed (3 of `check`'s 155 jobs, on both sides).
+ * connect, and its errors failed jobs whose game had passed (3 of `check`'s 155 jobs, on both sides). Told by its
+ * text (`[vite] ...`), not its file alone: the client wraps `console.error` to forward the page's console to the
+ * terminal, so every error in the page came from its file, and the engine's refused frames went uncounted.
  */
 function fromDevClient(message) {
-  return message.location().url.includes('/@vite/client');
+  return message.location().url.includes('/@vite/client') && message.text().startsWith('[vite]');
 }
 
 /**
@@ -139,6 +151,8 @@ function fromDevClient(message) {
 function scriptFailure(page) {
   let stop;
   const promise = new Promise((resolve) => {
+    // (a renderer that died closes the page under every wait: said as what it is, not "Target page closed")
+    const crashed = () => resolve('the page crashed: its renderer process died');
     const answered = async (response) => {
       if (response.request().resourceType() !== 'script' || response.status() < 400) return;
       resolve(`${response.url()} answered ${response.status()}:\n${await whyFailed(response)}`);
@@ -148,9 +162,11 @@ function scriptFailure(page) {
     };
     page.on('response', answered);
     page.on('pageerror', thrown);
+    page.on('crash', crashed);
     stop = () => {
       page.off('response', answered);
       page.off('pageerror', thrown);
+      page.off('crash', crashed);
     };
   });
   return { promise, stop };
@@ -219,10 +235,26 @@ const LAYER_WATCHES = new WeakMap();
  */
 async function screenshotOf(page, clip) {
   const devtools = await devtoolsOf(page);
-  const region = clip ? { clip: { ...clip, scale: 1 } } : {};
+  const scale = await pictureScale(page, clip);
+  const whole = scale < 1 ? await page.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: innerHeight })) : null;
+  const shown = clip ?? whole;
+  const region = shown ? { clip: { ...shown, scale } } : {};
   const { data } = await devtools.send('Page.captureScreenshot', { format: 'png', ...region });
   await LAYER_WATCHES.get(page)?.pictured();
   return `data:image/png;base64,${data}`;
+}
+
+/** the most pixels a screen's picture is taken at: an 8K screen's. A laptop's GPU played at 25 times its pixels
+ *  (`--device laptop`, 14400 by 7310) made a picture over the 100 MB a DevTools message may be, and the browser
+ *  closed the page under the command ("Target page, context or browser has been closed") */
+const MOST_PICTURED_PIXELS = 7680 * 4320;
+
+/** The share of the screen's own pixels each way a picture of `clip` (none: the whole screen) is taken at. */
+async function pictureScale(page, clip) {
+  const screen = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio }));
+  const shown = clip ?? screen;
+  const pixels = shown.width * shown.height * screen.ratio * screen.ratio;
+  return Math.min(1, Math.sqrt(MOST_PICTURED_PIXELS / pixels));
 }
 
 /**
@@ -296,6 +328,26 @@ function motionOf(page, reduced) {
 async function throttleOf(page, rate) {
   const devtools = await devtoolsOf(page);
   await devtools.send('Emulation.setCPUThrottlingRate', { rate });
+}
+
+/**
+ * The page's memory after a full garbage collection (two, as one leaves what a finaliser freed): its JavaScript heap
+ * in use and in all (bytes), and the DOM's documents, nodes and event listeners, as DevTools' Memory panel counts
+ * them. Collected by the browser, not the page (which has no `gc` without a flag every command would carry).
+ */
+async function memoryOf(page) {
+  const devtools = await devtoolsOf(page);
+  await devtools.send('HeapProfiler.collectGarbage');
+  await devtools.send('HeapProfiler.collectGarbage');
+  const heap = await devtools.send('Runtime.getHeapUsage');
+  const dom = await devtools.send('Memory.getDOMCounters');
+  return {
+    heapUsed: heap.usedSize,
+    heapTotal: heap.totalSize,
+    documents: dom.documents,
+    nodes: dom.nodes,
+    listeners: dom.jsEventListeners,
+  };
 }
 
 /** The page put on a screen of `screen`'s size (css px) and pixel ratio, as the browser emulates one. */
@@ -687,7 +739,7 @@ export class Side {
    * side's (each after `prefix`), booted as `how` asks: at its `quality`, set as the player's setting.
    */
   async openPageIn(context, heroClass, prefix, how = LAB_BOOT) {
-    const { quality, cold, first } = how;
+    const { quality, cold, first, hdr } = how;
     // (nothing kept from the last boot: the game writes cookies of its own, the skill loadout's among them, and a boot
     // after them ended its set-up a frame apart from the first; storage is cleared as the page starts, browser.mjs)
     await context.clearCookies();
@@ -704,8 +756,17 @@ export class Side {
       window.__labMapsAs = name;
     }, mapsCodeOf(this.root));
     page.on('pageerror', (error) => this.errors.push(`${prefix}${String(error)}`));
+    // (a renderer that died under a command, said as the page's error: its page reloaded and the command said only
+    // "Execution context was destroyed")
+    page.on('crash', () => this.errors.push(`${prefix}the page crashed: its renderer process died`));
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) this.lastLines = [...(this.lastLines ?? []), `(navigated to ${frame.url()})`];
+    });
+    this.lastLines = [];
     page.on('console', (message) => {
+      this.lastLines = [...this.lastLines, message.text().slice(0, 200)].slice(-LAST_LINES_KEPT);
       if (message.type() !== 'error' || fromDevClient(message)) return;
+      if (message.text().startsWith(LAB_PLANTED)) return;
       // (a request the guard refused is said as an ask of production's, which fails the command on its own)
       if (isRefusedLine(message.text(), message.location().url)) return;
       this.errors.push(`${prefix}${message.text()}`);
@@ -725,12 +786,17 @@ export class Side {
     await page.exposeFunction('__labMotion', (reduced) => motionOf(page, reduced));
     // (a probe's `lab.throttle`: the CPU slowed as a low-end device's, for what the page's work costs one)
     await page.exposeFunction('__labThrottle', (rate) => throttleOf(page, rate));
+    // (a probe's `lab.memory`: the page's memory after a garbage collection, which the page can't ask for itself)
+    await page.exposeFunction('__labMemory', () => memoryOf(page));
+    // (a probe's `lab.heapSnapshot`: the page's heap written down, for what a leak keeps)
+    await page.exposeFunction('__labHeapSnapshot', async (name) => writeHeapSnapshot(await devtoolsOf(page), name));
     // (a probe's `lab.showOn`: the window resized as the command runs, as the player's is taken to full screen)
     await page.exposeFunction('__labScreen', (screen) => screenOf(page, screen));
     // (the boot's time for the page's load too: Playwright's own 30 s ran out on the first page after the server
     // started, a cold dev server sending every module on a machine busy with other agents)
     const loading = { timeout: BOOT_TIMEOUT_MS, waitUntil: 'domcontentloaded' };
-    await this.bootBy(page, () => page.goto(this.url, loading), prefix, cold);
+    const address = hdr ? `${this.url}?hdr=1` : this.url;
+    await this.bootBy(page, () => page.goto(address, loading), prefix, cold);
     return page;
   }
 
@@ -741,17 +807,19 @@ export class Side {
    */
   async bootBy(page, load, prefix, cold) {
     const failed = scriptFailure(page);
-    await load();
-    this.bootSteps?.done('the page loaded');
-    // (Chrome raises a page's renderer to normal priority as it shows it: lowered again to the lab's)
-    this.waitingFor = 'the processes of its browser lowered';
-    await lowerProcesses(this.browser);
-    this.waitingFor = 'the loading screen to go';
     // (polled on a timer: by default it polls by animation frame, and the lab's clock holds those once the game shows)
     const polling = { polling: BOOT_POLL_MS, timeout: BOOT_TIMEOUT_MS };
     // (a boot that threw says so on its loading screen, and a script that wouldn't load in its answer: waited for the
     // screen to go alone, either was waited out to the timeout, three minutes)
     try {
+      // (the load within: a page that crashed loading said only "Target page, context or browser has been closed")
+      const loaded = await Promise.race([load().then(() => SHOWN), failed.promise]);
+      if (loaded !== SHOWN) throw labError(`${prefix}the game failed to boot: ${loaded}`);
+      this.bootSteps?.done('the page loaded');
+      // (Chrome raises a page's renderer to normal priority as it shows it: lowered again to the lab's)
+      this.waitingFor = 'the processes of its browser lowered';
+      await lowerProcesses(this.browser);
+      this.waitingFor = 'the loading screen to go';
       const outcome = await Promise.race([
         page.waitForFunction(loadingOutcome, null, polling).then((shown) => shown.jsonValue()),
         failed.promise,
@@ -774,8 +842,9 @@ export class Side {
         return loading?.innerText?.trim().replace(/\s+/g, ' ').slice(0, 600) ?? 'loading screen gone';
       }).catch(() => 'page not responding');
       const errors = this.errors.slice(-4).join(' | ');
+      const lines = (this.lastLines ?? []).join(' | ');
       await page.close().catch(() => undefined);
-      throw labError(`${error.message}; boot stage: ${stage}; page errors: ${errors}`);
+      throw labError(`${error.message}; boot stage: ${stage}; page errors: ${errors}; its last lines: ${lines}`);
     } finally {
       this.waitingFor = null;
       failed.stop();
@@ -789,11 +858,25 @@ export class Side {
 
   /** Calls the page function `fn` (page/commands/<fn>.ts) with the lab and `options`; returns its result. */
   command(fn, options) {
-    return this.withinCommandLimit(fn, this.page.evaluate(async ([fn, options, afresh]) => {
+    const work = this.page.evaluate(async ([fn, options, afresh]) => {
       const command = await import(`/tools/lab/page/commands/${fn}.ts`);
       window.__lab.begin(afresh);
       return command[fn](window.__lab, options);
-    }, [fn, options, this.afresh]));
+    }, [fn, options, this.afresh]);
+    return this.withinCommandLimit(fn, work.catch((error) => this.saidWhereItWent(error)));
+  }
+
+  /**
+   * `error` thrown again, saying where the page went and its last lines and errors where it navigated away under a
+   * command: Playwright says only "Execution context was destroyed", and the profile's page going away after a
+   * change to the engine said nothing of why.
+   */
+  async saidWhereItWent(error) {
+    if (!/Execution context was destroyed|navigation/.test(String(error?.message))) throw error;
+    const address = this.page.isClosed() ? 'closed' : this.page.url();
+    const errors = this.errors.slice(-4).join(' | ');
+    const lines = (this.lastLines ?? []).join(' | ');
+    throw labError(`${error.message}; the page now at ${address}; page errors: ${errors}; its last lines: ${lines}`);
   }
 
   /**
@@ -811,8 +894,12 @@ export class Side {
     try {
       return await Promise.race([work, timedOut]);
     } catch (error) {
-      if (error === late) await this.closePage();
-      throw error;
+      if (error !== late) throw error;
+      // (the page's last lines with it: a command that logs where it stands says where it held, which the time alone
+      // never did)
+      const lines = (this.lastLines ?? []).join(' | ');
+      await this.closePage();
+      throw labError(`${error.message}; its last lines: ${lines}`);
     } finally {
       clearTimeout(timer);
     }

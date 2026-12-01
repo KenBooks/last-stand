@@ -15,6 +15,8 @@ const PARTS_MOST = 32;
 const parts: { name: string; ms: number }[] = [];
 let start = 0;
 let last = 0;
+/** the last whole frame callback's time (ms, `perfClock`'s) */
+let lastTotal = 0;
 /** the programs made so far (`noteSlowFramesWith`), as the frame began */
 let programsAtStart = 0;
 let programsNow: () => number = () => 0;
@@ -31,9 +33,6 @@ export function noteSlowFramesWith(programs: () => number, note: () => string): 
   programsNow = programs;
   underWay = note;
 }
-
-/** The last frame callback's parts, in order (a harness's: tools/lab names a slow frame's by them). */
-export const lastFrameParts = (): readonly { name: string; ms: number }[] => parts;
 
 /** The frame callback begins: its parts timed from here. */
 export function framePartsBegin(): void {
@@ -52,10 +51,17 @@ export function framePart(name: string): void {
   last = now;
 }
 
+/** The last whole frame callback's time (ms, `perfClock`'s): what work spread over frames has left of the next. */
+export const lastFrameMs = (): number => lastTotal;
+
+/** The parts of the last frame callback, each with its time (ms, `perfClock`'s): the lab's per-frame breakdown. */
+export const lastFrameParts = (): readonly { name: string; ms: number }[] => parts;
+
 /** The frame callback ends (what ran since the last part is `the rest`): a slow one marked with its parts. */
 export function framePartsEnd(): void {
   framePart('the rest');
   const total = last - start;
+  lastTotal = total;
   if (total < SLOW_FRAME_MS) return;
   const named = parts.filter((part) => part.ms >= NAMED_MS).map((part) => `${part.name} ${Math.round(part.ms)}`);
   const made = programsNow() - programsAtStart;

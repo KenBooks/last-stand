@@ -3,7 +3,7 @@
 The photos the game's maps take their colours from (`src/core/photos/`): a Poly Haven ground made into a recipe's
 two files, and a photo's edges checked. What a photo must be is in `src/core/photos/AGENTS.md`.
 
-Needs Python with Pillow and numpy (`pip install -r tools/photos/requirements.txt`).
+Runs on Node alone (`@napi-rs/canvas` for the pictures).
 
 ```bash
 npm run photos -- ground leaves_forest_ground forest-leaves   # Poly Haven's texture into forest-leaves(-height).webp
@@ -17,8 +17,9 @@ npm run photos -- seams src/core/photos/cobblestone.webp      # how a stored pho
   says the texture's authors and size in the world, each file's size, and how its edges meet against its steps
   inside, in the original and as the game decodes it. A recipe that takes them, its entry in `PHOTO_FILES` and its
   row in the photos' table are then yours to write; `npm run lab -- maps` checks the map they make tiles.
+  `--into <folder>` writes the two files there instead (`--into tools/photos/out/check` to try one).
 - **`seams picture...`** says how stored photos' edges meet inside their margin: about 1 tiles, a seam steps further.
 
-The sources are small modules: `polyhaven.py` fetches a texture, `webp.py` writes a photo with its margin and decodes
-it as the game does, `seams.py` measures its edges, and `photos.py` is the command line (`photos.mjs` runs it with the
-system's Python).
+The sources are small modules: `polyhaven.mjs` fetches a texture, `png.mjs` reads its 16-bit displacement, `webp.mjs`
+writes a photo with its margin and decodes it as the game does, `seams.mjs` measures its edges, and `photos.mjs` is
+the command line. Their tests: `node --test "tools/photos/test/*.test.mjs"`.

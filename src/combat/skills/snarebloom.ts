@@ -11,7 +11,7 @@
 // own game roots him for the room's friendly fire share of the time, and he takes that share of `ROOTED.taken` more
 // from the foes while it holds (from the owner: "dont forget to root other players in coop too, length proportional
 // to friendly fire %... and increase damage taken from foes as a fraction of 25%").
-import * as THREE from 'three';
+import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { rootEnemy } from '../damage';
 import { addEffect } from '../../fx/effects';
@@ -116,9 +116,9 @@ function spokes(x: number, z: number, radius: number, hold: number): void {
 /** The bloom where a hero's arrow drawn to `power` ended, at (x, z): the look on every game, the roots judged by its
  *  own (the foes', and a partner caught in it told to his game). */
 export function bloom(player: Player, def: Def, x: number, z: number, power: number): void {
-  const y = groundHeight(x, z), at = new THREE.Vector3(x, y, z);
+  const y = groundHeight(x, z), at = new Vec3(x, y, z);
   spokes(x, z, def.radius, snareTime(def, power));
-  burst(new THREE.Vector3(x, y + 0.3, z), { count: 16, color: SAP, speed: 4, life: 0.45, size: 0.14 });
+  burst(new Vec3(x, y + 0.3, z), { count: 16, color: SAP, speed: 4, life: 0.45, size: 0.14 });
   debris(at, { count: 14, speed: 3.2 });
   smokePuff(at, { count: 5, color: 0x2a2418, size: 0.6, sizeEnd: 1.8, speed: 1, life: 0.7 });
   flash({ color: SAP, ...FLASH, pos: { x, y: y + 1.2, z } });

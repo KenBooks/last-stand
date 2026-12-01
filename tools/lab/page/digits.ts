@@ -121,6 +121,8 @@ function setOut(look: Look): { probe: HTMLElement; size: number } {
     fontFamily: look.family, fontWeight: look.weight, fontStyle: look.style, fontSize: `${SIZE}px`,
     lineHeight: '1.6', fontVariantNumeric: look.numeric, fontFeatureSettings: look.features,
   });
+  // (seen whatever hides the body's children: the profiler's `body.profiling` hides every one but its own)
+  probe.style.setProperty('visibility', 'visible', 'important');
   for (const digit of DIGITS) {
     const box = document.createElement('span');
     box.textContent = digit;
@@ -276,10 +278,14 @@ function plantOldStyle(): () => void {
   line.textContent = DIGITS;
   Object.assign(line.style, { position: 'fixed', left: '0', bottom: '0', zIndex: '2147483647', pointerEvents: 'none' });
   document.body.append(line);
-  for (const face of [...document.fonts]) {
-    if (face.featureSettings.includes('lnum')) document.fonts.delete(face);
-  }
-  return () => line.remove();
+  const taken = [...document.fonts].filter((face) => face.featureSettings.includes('lnum'));
+  for (const face of taken) document.fonts.delete(face);
+  // (the fonts put back with the line: left out, every state after it in the page painted its labels without them,
+  // and the choice after a wave drawn by the engine lost a chip)
+  return () => {
+    line.remove();
+    for (const face of taken) document.fonts.add(face);
+  };
 }
 
 /** The digits shown in this state, on the page and over the world, each look and font of them on its line. */

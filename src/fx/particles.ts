@@ -1,173 +1,151 @@
-// CPU-simulated, GPU-rendered point particles. One additive pool (glows, sparks)
-// and one alpha-blended pool (smoke, dust, debris).
-import * as THREE from 'three';
-import { G } from '../state';
+// Point particles, moved and drawn by the engine (Bulwark's gpu/particles.rs): an additive pool (glows, sparks)
+// and an alpha-blended one (smoke, dust, debris). A pool only stages what's spawned; the engine's bridge sends a
+// frame's spawns at once (`engine/sprites.ts`), and the engine keeps every particle on the GPU, moves them all in
+// one compute pass a frame and draws them in one call. The page's cost is the particles born, never those alive:
+// the pools moved every particle here and sent them all again each frame, 400 KB a frame at wave 36 (#973).
+import {
+  AdditiveBlending, Blending, Color, ColorRepresentation, floats, InstancedAttribute, InstancedGeometry, LookMaterial,
+  Material, Mesh, NormalBlending, World,
+} from '../engine/api/index.ts';
 import { nearGlow } from '../core/materials';
-import { pointScale } from '../core/renderer';
 import { dazedField } from './dazed';
-import { particleQuads, type ParticleQuads } from './particleNodes';
-
-const VERT = /* glsl */`
-  attribute float aSize;
-  attribute vec4 aColor;
-  varying vec4 vColor;
-  uniform float uScale;
-  void main(){
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    // fade out near the lens: in first person a burst around the player starts at the camera, a bolt's
-    // trail stacks along the view as it flies at it, and each point there covers much of the screen
-    vColor = vec4(aColor.rgb, aColor.a * smoothstep(0.5, 3.5, -mv.z));
-    gl_PointSize = aSize * uScale / -mv.z;
-    gl_Position = projectionMatrix * mv;
-  }`;
-
-const FRAG = /* glsl */`
-  varying vec4 vColor;
-  uniform float uSoft;
-  void main(){
-    vec2 p = gl_PointCoord - 0.5;
-    float d = length(p) * 2.0;
-    if (d > 1.0) discard;
-    float a = pow(1.0 - d, uSoft);
-    gl_FragColor = vec4(vColor.rgb, vColor.a * a);
-  }`;
+import { particleQuads } from './particleNodes';
 
 /** Options for spawning one particle. Colors are linear RGB and may exceed 1 (HDR). */
 export interface ParticleSpawn {
   x: number; y: number; z: number;
   vx?: number; vy?: number; vz?: number;
   life?: number;
+  /** how much of its life is gone already, s (a harness's: a particle whole at once, past its fade in) */
+  age?: number;
   size?: number; sizeEnd?: number;
-  color: THREE.Color; colorEnd?: THREE.Color;
+  color: Color; colorEnd?: Color;
   alpha?: number;
   gravity?: number;
   drag?: number;
 }
 
+/** The floats a particle is spawned with, as the engine reads them (Bulwark's `PARTICLE_FLOATS`, particles.wgsl's
+ *  `Particle`): where it is and its life left; its velocity and its whole life; its sizes at birth and at death,
+ *  its alpha, its gravity; its colour at birth and its drag; its colour at death and a float unused. */
+export const PARTICLE_FLOATS = 20;
+
+/** how many births a pool remembers (`Pool.born`): what a harness reads of where its particles are */
+const BORN_KEPT = 4096;
+
+/** A pool's spawns staged for the engine, and how many the engine said may be alive. */
 class Pool {
+  /** how many slots each band of life may have on the GPU (the engine keeps a pool in bands, a ring a band, each
+   *  grown as it needs): a particle spawned past them takes its band's oldest's */
   readonly max: number;
-  count = 0;
-  readonly pos: Float32Array<ArrayBuffer>; readonly col: Float32Array<ArrayBuffer>; readonly size: Float32Array<ArrayBuffer>;
-  // simulation state
-  readonly vel: Float32Array; readonly life: Float32Array; readonly maxLife: Float32Array;
-  readonly s0: Float32Array; readonly s1: Float32Array; readonly c0: Float32Array; readonly c1: Float32Array;
-  readonly a0: Float32Array; readonly grav: Float32Array; readonly drag: Float32Array;
-  readonly aPos: THREE.InstancedBufferAttribute; readonly aCol: THREE.InstancedBufferAttribute;
-  readonly aSize: THREE.InstancedBufferAttribute;
-  private readonly attrs: THREE.BufferAttribute[];
-  readonly mat: THREE.ShaderMaterial;
-  readonly points: THREE.Mesh;
-  /** the pool as instanced quads (particleNodes.ts) */
-  private readonly quads: ParticleQuads;
+  /** the frame's spawns, `PARTICLE_FLOATS` each, and how many */
+  private staged: Float32Array;
+  stagedCount = 0;
+  /** how many the engine counted alive a frame or two ago, and the slots it moves and draws a frame (those alive
+   *  and the dead among them: an ember's long life held a ring's window open behind every spark born after it, and
+   *  the engine moved 8,410 slots for 1,185 alive before it kept them in bands) */
+  alive = 0;
+  moved = 0;
+  /** the time to move them on by at the next frame, s */
+  dt = 0;
+  /** asked to let every particle go at the next frame */
+  cleared = false;
+  /** the pool's clock (s), and its last `BORN_KEPT` births: where each was born and when it dies by that clock */
+  private now = 0;
+  private births = new Float32Array(BORN_KEPT * 4);
+  private birthsCount = 0;
+  readonly mat: LookMaterial;
+  /** the pool's stand-in in the scene: its visibility is the pool's (a harness or the profiler hides a pool by it),
+   *  and what reads the scene finds the particles by it (`userData.particles`). The engine draws its ring, not it. */
+  readonly points: Mesh<InstancedGeometry, Material>;
 
-  constructor(max: number, blending: THREE.Blending, soft: number) {
+  constructor(max: number, blending: Blending) {
     this.max = max;
-    this.pos = new Float32Array(max * 3);
-    this.col = new Float32Array(max * 4);
-    this.size = new Float32Array(max);
-    // simulation state
-    this.vel = new Float32Array(max * 3);
-    this.life = new Float32Array(max);
-    this.maxLife = new Float32Array(max);
-    this.s0 = new Float32Array(max);
-    this.s1 = new Float32Array(max);
-    this.c0 = new Float32Array(max * 3);
-    this.c1 = new Float32Array(max * 3);
-    this.a0 = new Float32Array(max);
-    this.grav = new Float32Array(max);
-    this.drag = new Float32Array(max);
-
-    // (an instance's, a quad each)
-    this.aPos = new THREE.InstancedBufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
-    this.aCol = new THREE.InstancedBufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage);
-    this.aSize = new THREE.InstancedBufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage);
-    this.attrs = [this.aPos, this.aCol, this.aSize];
-    this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG,
-      uniforms: { uScale: { value: 400 }, uSoft: { value: soft } },
-      transparent: true, depthWrite: false, blending,
-    });
+    this.staged = new Float32Array(256 * PARTICLE_FLOATS);
+    this.mat = new LookMaterial({ uniforms: {}, transparent: true, depthWrite: false, blending });
     // glowing (additive) particles dim with distance like every effect glow
-    if (blending === THREE.AdditiveBlending) nearGlow(this.mat);
-    this.quads = particleQuads(this.aPos, this.aCol, this.aSize, blending, soft);
-    this.points = this.quads.mesh;
-    // (the profiler's particles: quads, a mesh, src/perf/sceneParts.ts)
+    if (blending === AdditiveBlending) nearGlow(this.mat);
+    const none = (size: number) => new InstancedAttribute(new Float32Array(size), size);
+    this.points = particleQuads({ aCenter: none(3), aColor: none(4), aSize: none(1) }, this.mat);
+    this.points.geometry.setAttribute('position', floats([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
+    // (the profiler's particles: src/perf/sceneParts.ts)
     this.points.userData.particles = true;
     this.points.frustumCulled = false;
-    this.points.renderOrder = blending === THREE.AdditiveBlending ? 20 : 10;
+    this.points.renderOrder = blending === AdditiveBlending ? 20 : 10;
+  }
+
+  /** How many there may be: those alive as of the last frame and those spawned since (the perf overlay's count). */
+  get count(): number {
+    return this.cleared ? this.stagedCount : this.alive + this.stagedCount;
   }
 
   spawn(o: ParticleSpawn): void {
-    let i = this.count;
-    if (i >= this.max) i = Math.floor(Math.random() * this.max); // overwrite a random one
-    else this.count++;
-    const i3 = i * 3;
-    this.pos[i3] = o.x; this.pos[i3 + 1] = o.y; this.pos[i3 + 2] = o.z;
-    this.vel[i3] = o.vx || 0; this.vel[i3 + 1] = o.vy || 0; this.vel[i3 + 2] = o.vz || 0;
-    this.life[i] = this.maxLife[i] = o.life || 1;
-    this.s0[i] = o.size ?? 0.3; this.s1[i] = o.sizeEnd ?? this.s0[i];
+    if (this.stagedCount * PARTICLE_FLOATS >= this.staged.length) {
+      const grown = new Float32Array(this.staged.length * 2);
+      grown.set(this.staged);
+      this.staged = grown;
+    }
+    const f = this.staged, at = this.stagedCount++ * PARTICLE_FLOATS;
+    const whole = o.life || 1;
     const c = o.color, ce = o.colorEnd || c;
-    this.c0[i3] = c.r; this.c0[i3 + 1] = c.g; this.c0[i3 + 2] = c.b;
-    this.c1[i3] = ce.r; this.c1[i3 + 1] = ce.g; this.c1[i3 + 2] = ce.b;
-    this.a0[i] = o.alpha ?? 1;
-    this.grav[i] = o.gravity || 0;
-    this.drag[i] = o.drag || 0;
+    const size = o.size ?? 0.3;
+    f[at] = o.x; f[at + 1] = o.y; f[at + 2] = o.z; f[at + 3] = Math.max(1e-4, whole - (o.age ?? 0));
+    f[at + 4] = o.vx || 0; f[at + 5] = o.vy || 0; f[at + 6] = o.vz || 0; f[at + 7] = whole;
+    f[at + 8] = size; f[at + 9] = o.sizeEnd ?? size; f[at + 10] = o.alpha ?? 1; f[at + 11] = o.gravity || 0;
+    f[at + 12] = c.r; f[at + 13] = c.g; f[at + 14] = c.b; f[at + 15] = o.drag || 0;
+    f[at + 16] = ce.r; f[at + 17] = ce.g; f[at + 18] = ce.b; f[at + 19] = 0;
+    const born = (this.birthsCount++ % BORN_KEPT) * 4;
+    this.births[born] = o.x; this.births[born + 1] = o.y; this.births[born + 2] = o.z;
+    this.births[born + 3] = this.now + f[at + 3];
+  }
+
+  /** Where each particle still alive among the last `BORN_KEPT` born was born (x, y, z each): the engine moves them
+   *  on the GPU, so a harness reads where they came from, not where they are. */
+  born(): number[] {
+    const places: number[] = [];
+    for (let at = 0; at < Math.min(this.birthsCount, BORN_KEPT); at++) {
+      if (this.births[at * 4 + 3] > this.now) places.push(...this.births.subarray(at * 4, at * 4 + 3));
+    }
+    return places;
+  }
+
+  /** The frame's spawns, taken to be sent: none staged after. */
+  takeStaged(): Float32Array {
+    const taken = this.staged.subarray(0, this.stagedCount * PARTICLE_FLOATS);
+    this.stagedCount = 0;
+    return taken;
   }
 
   update(dt: number): void {
-    let i = 0;
-    while (i < this.count) {
-      this.life[i] -= dt;
-      if (this.life[i] <= 0) { this.kill(i); continue; }
-      const i3 = i * 3, i4 = i * 4;
-      const d = Math.max(0, 1 - this.drag[i] * dt);
-      this.vel[i3] *= d; this.vel[i3 + 1] = this.vel[i3 + 1] * d - this.grav[i] * dt; this.vel[i3 + 2] *= d;
-      this.pos[i3] += this.vel[i3] * dt; this.pos[i3 + 1] += this.vel[i3 + 1] * dt; this.pos[i3 + 2] += this.vel[i3 + 2] * dt;
-      if (this.pos[i3 + 1] < 0.02 && this.grav[i] > 0) { this.pos[i3 + 1] = 0.02; this.vel[i3 + 1] *= -0.3; this.vel[i3] *= 0.6; this.vel[i3 + 2] *= 0.6; }
-      const t = 1 - this.life[i] / this.maxLife[i];
-      this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t;
-      this.col[i4] = this.c0[i3] + (this.c1[i3] - this.c0[i3]) * t;
-      this.col[i4 + 1] = this.c0[i3 + 1] + (this.c1[i3 + 1] - this.c0[i3 + 1]) * t;
-      this.col[i4 + 2] = this.c0[i3 + 2] + (this.c1[i3 + 2] - this.c0[i3 + 2]) * t;
-      // fade in quickly, fade out smoothly
-      this.col[i4 + 3] = this.a0[i] * Math.min(1, t * 12) * (1 - t * t);
-      i++;
-    }
-    this.quads.mesh.geometry.instanceCount = this.count;
-    // (not drawn while empty, a draw call of nothing; shown through the boot's warm-up, which runs no update)
-    this.points.visible = this.count > 0;
-    // upload only the live particles, not the whole pool (a zero-length range would upload all of it)
-    if (this.count) for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.count * a.itemSize); a.needsUpdate = true; }
-    this.mat.uniforms.uScale.value = pointScale();
-    this.quads.scale.value = pointScale();
+    this.dt += dt;
+    this.now += dt;
   }
 
-  kill(i: number): void {
-    const j = --this.count;
-    if (i === j) return;
-    const cp3 = (a: Float32Array) => { a[i * 3] = a[j * 3]; a[i * 3 + 1] = a[j * 3 + 1]; a[i * 3 + 2] = a[j * 3 + 2]; };
-    cp3(this.pos); cp3(this.vel); cp3(this.c0); cp3(this.c1);
-    for (const a of [this.life, this.maxLife, this.s0, this.s1, this.a0, this.grav, this.drag]) a[i] = a[j];
+  clear(): void {
+    this.stagedCount = 0;
+    this.cleared = true;
+    this.birthsCount = 0;
   }
 }
 
 export const particles = {
   glow: null as unknown as Pool,
   smoke: null as unknown as Pool,
-  init(scene: THREE.Scene): void {
-    this.glow = new Pool(9000, THREE.AdditiveBlending, 1.6);
-    this.smoke = new Pool(3000, THREE.NormalBlending, 1.2);
+  init(scene: World): void {
+    // (the rings' room on the GPU: 112 bytes a particle, 3.7 MB for the two)
+    this.glow = new Pool(1 << 15, AdditiveBlending);
+    this.smoke = new Pool(1 << 13, NormalBlending);
     this.glow.points.name = 'particles: glow';
     this.smoke.points.name = 'particles: smoke';
     scene.add(this.glow.points, this.smoke.points);
     dazedField.init(scene);
   },
   update(dt: number): void { this.glow.update(dt); this.smoke.update(dt); dazedField.update(); },
-  clear(): void { this.glow.count = 0; this.smoke.count = 0; dazedField.clear(); },
+  clear(): void { this.glow.clear(); this.smoke.clear(); dazedField.clear(); },
 };
 
 /** Color helper: hex (or color) scaled into HDR range. */
-export const col = (hex: THREE.ColorRepresentation, mul = 1): THREE.Color => new THREE.Color(hex).multiplyScalar(mul);
+export const col = (hex: ColorRepresentation, mul = 1): Color => new Color(hex).multiplyScalar(mul);
 
 // Convenience emitters -------------------------------------------------------
 
@@ -180,7 +158,7 @@ export function setParticleShare(share: number): void { particleShare = share; }
 const thinned = (count: number): number => count <= 1 ? count : Math.max(1, Math.round(count * particleShare));
 
 export interface BurstOpts {
-  count?: number; color?: THREE.ColorRepresentation; colorEnd?: THREE.ColorRepresentation | null; intensity?: number;
+  count?: number; color?: ColorRepresentation; colorEnd?: ColorRepresentation | null; intensity?: number;
   speed?: number; up?: number; life?: number; size?: number; sizeEnd?: number; gravity?: number; drag?: number; spread?: number;
 }
 
@@ -197,7 +175,7 @@ export function burst(pos: Vec3Like, { count = 20, color = 0xffffff, colorEnd = 
   }
 }
 
-export interface SmokeOpts { count?: number; color?: THREE.ColorRepresentation; alpha?: number; size?: number; sizeEnd?: number; life?: number; speed?: number; rise?: number }
+export interface SmokeOpts { count?: number; color?: ColorRepresentation; alpha?: number; size?: number; sizeEnd?: number; life?: number; speed?: number; rise?: number }
 
 export function smokePuff(pos: Vec3Like, { count = 8, color = 0x111118, alpha = 0.55, size = 1.4, sizeEnd = 3, life = 1.4, speed = 1.2, rise = 0.8 }: SmokeOpts = {}): void {
   const c = col(color);
@@ -211,7 +189,7 @@ export function smokePuff(pos: Vec3Like, { count = 8, color = 0x111118, alpha = 
   }
 }
 
-export interface DebrisOpts { count?: number; color?: THREE.ColorRepresentation; speed?: number; size?: number; life?: number }
+export interface DebrisOpts { count?: number; color?: ColorRepresentation; speed?: number; size?: number; life?: number }
 
 export function debris(pos: Vec3Like, { count = 10, color = 0x2a2a30, speed = 6, size = 0.18, life = 1.1 }: DebrisOpts = {}): void {
   const c = col(color);

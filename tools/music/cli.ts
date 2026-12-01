@@ -1,0 +1,212 @@
+// The game's music (`src/audio/music/`): where a piece repeats, one period of it made into a seamless loop, and that
+// loop's seam checked as a browser decodes and loops it. Run through `npm run music -- <command>` (README.md).
+import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { basename, dirname, extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { decode, encodeMp3, readWav } from './audio.ts';
+import { findLoops, likenessAlong, type Loop, loopFrom, loopSeconds, SHORTEST, WINDOW } from './loops.ts';
+import { findPeriods } from './period.ts';
+import { clean, even, fadeLevel, levelDb, seams } from './seam.ts';
+import { drawMap } from './similarity.ts';
+import { makeTrack } from './track.ts';
+
+/** where the pictures go */
+const OUT = join(dirname(fileURLToPath(import.meta.url)), 'out');
+/** the MP3s' quality (LAME's VBR, 0 best to 9 smallest: 5 is about 110 kbps) and rate */
+const QUALITY = 5;
+const RATE = 44100;
+/** how far off its loop's end the canary puts the seam (s) */
+const CANARY_OFF = 0.037;
+
+const USAGE = `usage: npm run music -- <command>
+  period <wav>                                     where a piece repeats itself
+  loops <wav> [--shortest s] [--lag s]             where a piece can loop
+  map <wav>                                        the piece's self-similarity pictured: tools/music/out
+  make <wav> <mp3> --from s --to s [--crossfade s] a loop made into an MP3 track, its seam checked
+  levels <mp3>...                                  how loud each track is, and the gain matching the first
+  seam <mp3> --start s --end s [--canary]          an MP3's loop seam as a browser decodes and loops it`;
+
+/** The piece's likeliest periods. */
+function showPeriods(path: string): void {
+  const audio = readWav(path);
+  const channels = audio.channels.length;
+  console.log(`${basename(path)}: ${audio.seconds.toFixed(3)} s at ${audio.rate} Hz, ${channels} channels`);
+  for (const period of findPeriods(audio)) {
+    console.log(`  period ${period.seconds.toFixed(4)} s: frames alike ${period.alike.toFixed(3)}, waveform ` +
+      `${period.waveform.toFixed(4)}, repeating from ${period.repeatsFrom.toFixed(2)} s to ` +
+      `${period.repeatsTo.toFixed(2)} s`);
+  }
+}
+
+/** Where the piece can loop (with `lag`, how alike it sounds that far on from each moment). */
+function showLoops(path: string, shortest: number, lag: number | undefined): void {
+  const audio = readWav(path);
+  if (lag !== undefined) {
+    console.log(`${basename(path)}: how alike it sounds ${lag.toFixed(4)} s on, the ${WINDOW.toFixed(0)} s from ` +
+      'each moment');
+    for (const [second, likeness] of likenessAlong(audio, lag)) {
+      const bar = '#'.repeat(Math.trunc(Math.max(0, likeness - 0.5) * 60));
+      console.log(`  ${second.toFixed(2).padStart(7)} s: ${likeness.toFixed(3)} ${bar}`);
+    }
+    return;
+  }
+  const { beat, loops } = findLoops(audio, 6, shortest);
+  console.log(`${basename(path)}: ${audio.seconds.toFixed(3)} s, ${beat.tempo.toFixed(1)} beats a minute`);
+  for (const loop of loops) {
+    console.log(`  from ${loop.start.toFixed(3)} s to ${loop.end.toFixed(4)} s (${loopSeconds(loop).toFixed(4)} s, ` +
+      `${loop.beats.toFixed(2)} beats): ${likenessLine(loop)}`);
+  }
+}
+
+/** How alike a loop's ends are, as its line ends. */
+function likenessLine(loop: Loop): string {
+  return `alike ${loop.alike.toFixed(3)}, onsets ${loop.onsets.toFixed(3)}, waveform ${loop.waveform.toFixed(3)}`;
+}
+
+/** The MP3's seam after each delay a decoder might add; whether every one is clean. */
+function showSeams(path: string, loopStart: number, loopEnd: number): boolean {
+  const audio = decode(path, RATE);
+  let every = true;
+  for (const seam of seams(audio, loopStart, loopEnd)) {
+    const verdict = clean(seam) ? 'clean' : 'HEARD';
+    every = every && clean(seam);
+    console.log(`  seam after a decoder's ${(seam.delay * 1000).toFixed(0)} ms: the join ` +
+      `${seam.differsDb.toFixed(1)} dB under the music, its largest step ${seam.stepRatio.toFixed(2)} of ` +
+      `straight's: ${verdict}`);
+  }
+  return every;
+}
+
+/** The piece's loop from about `start` to about `end` (s) made into a track, written as an MP3 and its seam checked
+ *  as a browser decodes it. */
+function make(path: string, out: string, start: number, end: number, fade: number): void {
+  const audio = readWav(path);
+  const loop = loopFrom(audio, start, end);
+  console.log(`${basename(path)}: the loop from ${loop.start.toFixed(4)} s to ${loop.end.toFixed(4)} s ` +
+    `(${loopSeconds(loop).toFixed(4)} s, ${loop.beats.toFixed(2)} beats): ${likenessLine(loop)}`);
+  const track = makeTrack(audio, loop.start, loop.end, fade, loop.waveform);
+  mkdirSync(dirname(out), { recursive: true });
+  encodeMp3(track.audio, out, QUALITY, RATE);
+  const size = statSync(out).size / 1024;
+  console.log(`  ${out}: ${track.audio.seconds.toFixed(3)} s, ${size.toFixed(0)} KB; loop it from ` +
+    `${track.loopStart.toFixed(4)} s to ${track.loopEnd.toFixed(4)} s`);
+  const level = fadeLevel(decode(out, RATE), loop.end, fade);
+  console.log(`  the crossfade: ${level.quietest.toFixed(1)} to ${level.loudest.toFixed(1)} dB a quarter second, ` +
+    `the music round it ${level.aroundQuietest.toFixed(1)} to ${level.aroundLoudest.toFixed(1)}: ` +
+    `${even(level) ? 'even' : 'UNEVEN'}`);
+  if (!showSeams(out, track.loopStart, track.loopEnd) || !even(level)) process.exitCode = 1;
+}
+
+/** An MP3's seam checked (with `canary`, put off its loop's end, which the check must hear). */
+function seamCheck(path: string, loopStart: number, loopEnd: number, canary: boolean): void {
+  const off = canary ? CANARY_OFF : 0.0;
+  let every = showSeams(path, loopStart, loopEnd + off);
+  if (canary) {
+    console.log(`  canary, the seam ${(off * 1000).toFixed(0)} ms off: ${every ? 'missed' : 'caught'}`);
+    every = !every;
+  }
+  if (!every) process.exitCode = 1;
+}
+
+/** Each track's loudness (its RMS, dB) and the gain that plays it as loud as the first. */
+function showLevels(paths: string[]): void {
+  const levels = paths.map((path) => levelDb(decode(path, RATE).mono()));
+  paths.forEach((path, index) => {
+    const gain = 10 ** ((levels[0] - levels[index]) / 20);
+    console.log(`  ${basename(path)}: ${levels[index].toFixed(1)} dB; as loud as ${basename(paths[0])} at a gain ` +
+      `of ${gain.toFixed(3)}`);
+  });
+}
+
+/** The piece's self-similarity pictured. */
+function showMap(path: string): void {
+  const stem = basename(path, extname(path)).replace(/^[- ]+|[- ]+$/g, '');
+  const picture = join(OUT, `${stem}-map.png`);
+  drawMap(readWav(path), picture);
+  console.log(`${basename(path)}: its self-similarity in ${picture}`);
+}
+
+/** The command line: a command, its paths and its options. */
+interface CommandLine {
+  command: string;
+  paths: string[];
+  options: Record<string, string | boolean | undefined>;
+}
+
+/** The arguments read, or the usage printed and the process ended. */
+function readCommandLine(args: string[]): CommandLine {
+  try {
+    const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        shortest: { type: 'string' },
+        lag: { type: 'string' },
+        from: { type: 'string' },
+        to: { type: 'string' },
+        crossfade: { type: 'string' },
+        start: { type: 'string' },
+        end: { type: 'string' },
+        canary: { type: 'boolean' },
+        help: { type: 'boolean', short: 'h' },
+      },
+    });
+    if (values.help || positionals.length === 0) usage(values.help ? 0 : 2);
+    return { command: positionals[0], paths: positionals.slice(1), options: values };
+  } catch (error) {
+    console.error((error as Error).message);
+    return usage(2);
+  }
+}
+
+function usage(code: number): never {
+  (code === 0 ? console.log : console.error)(USAGE);
+  process.exit(code);
+}
+
+/** Option `name` as a number of seconds: `fallback` when left out, the usage when required and missing. */
+function seconds(line: CommandLine, name: string, fallback?: number): number {
+  const value = line.options[name];
+  if (value === undefined && fallback !== undefined) return fallback;
+  const number = Number(value);
+  if (typeof value !== 'string' || !Number.isFinite(number)) {
+    console.error(`--${name} needs a number of seconds`);
+    return usage(2);
+  }
+  return number;
+}
+
+/** The paths a command takes (`count` of them), the usage when they aren't given, and the first checked to exist. */
+function pathsOf(line: CommandLine, count: number): string[] {
+  if (line.paths.length !== count) usage(2);
+  if (!existsSync(line.paths[0])) {
+    console.error(`no such file: ${line.paths[0]}`);
+    process.exit(1);
+  }
+  return line.paths;
+}
+
+/** Runs the command `args` (the command line after `npm run music --`) asks for. */
+export function main(args: string[]): void {
+  const line = readCommandLine(args);
+  if (line.command === 'levels') {
+    if (line.paths.length === 0) usage(2);
+    showLevels(line.paths);
+    return;
+  }
+  if (line.command === 'period') showPeriods(pathsOf(line, 1)[0]);
+  else if (line.command === 'loops') {
+    const lag = line.options.lag === undefined ? undefined : seconds(line, 'lag');
+    showLoops(pathsOf(line, 1)[0], seconds(line, 'shortest', SHORTEST), lag);
+  } else if (line.command === 'map') showMap(pathsOf(line, 1)[0]);
+  else if (line.command === 'make') {
+    const [wav, mp3] = pathsOf(line, 2);
+    make(wav, mp3, seconds(line, 'from'), seconds(line, 'to'), seconds(line, 'crossfade', 2.0));
+  } else if (line.command === 'seam') {
+    seamCheck(pathsOf(line, 1)[0], seconds(line, 'start'), seconds(line, 'end'), line.options.canary === true);
+  } else {
+    console.error(`no such command: ${line.command}`);
+    usage(2);
+  }
+}

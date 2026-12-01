@@ -5,10 +5,11 @@
 // near white, or past white where the frame is HDR. An SDR frame is read as an SDR screen shows it (gamma 2.2), an
 // HDR one as the browser shows its extended sRGB (the sRGB curve, past 1 for the highlights).
 //
-// With HDR (`--hdr`), the same moment is drawn again in HDR (core/hdr.ts) and checked against the SDR frame: under the
-// knee every pixel as the SDR screen shows it at the paper white, nothing past the peak, and the canvas shown (the
-// WebGPU one, read back) the frame drawn. A frame needs pixels to judge, so this draws, where the lab's other
-// measures never do.
+// With HDR (`--hdr`, a page booted at `?hdr=1`: the engine's canvas is made in extended range as it starts), the same
+// moment is drawn in SDR and in HDR (core/hdr.ts), the eye's adaptation held and the UI left off (it's SDR content
+// over the grade), and the HDR frame, read back as floats (`extendedPixels.ts`), checked against the SDR one: under
+// the knee every pixel as the SDR screen shows it at the paper white, nothing past the peak, past white where the SDR
+// frame has white, its alpha 1. A frame needs pixels to judge, so this draws, where the lab's other measures never do.
 //
 // At every quality level and Resolution (`--levels`, `--resolutions`), the same moment is drawn again at each, set as
 // the pause menu sets them, and held to the first's light: a level is there to cost less, never to look brighter.
@@ -19,6 +20,7 @@ import { CAMERA } from '../../../src/data/balance';
 import { hdrOutput } from './hdrOutput';
 import { useQuality } from '../../../src/core/quality';
 import { webGpuPixels } from './pixels';
+import { extendedPixels } from './extendedPixels';
 import type { QualityLevel } from '../../../src/data/quality';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { HeldStyle } from '../../../src/types';
@@ -93,15 +95,12 @@ const KNEE_LIGHT = 0.002;
 const KNEE_OFF_MOST = 0.001;
 /** how far past the peak a highlight may be (float16's step) */
 const PEAK_SLACK = 1.01;
-/** how far the canvas shown may be off the frame drawn, encoded (float16's step at the brightest) */
-const SHOWN_SLACK = 0.004;
-/** the bytes a texture row is copied in multiples of (WebGPU), and a float16 RGBA pixel's */
-const ROW_ALIGN = 256;
-const PIXEL_BYTES = 8;
-/** WebGPU's buffer usages and map mode (`GPUBufferUsage`, `GPUMapMode`: TypeScript's DOM types don't define them) */
-const MAP_READ = 0x0001;
-const COPY_DST = 0x0008;
-const MAP_MODE_READ = 0x0001;
+/** how far the canvas's alpha may be off 1, encoded (float16's step at the brightest) */
+const ALPHA_SLACK = 0.004;
+/** the frames drawn to settle before the moment's SDR frame is read (`lab tour`'s) */
+const SETTLE_DRAWS = 3;
+/** the least the brightest highlight must reach past white in HDR (a frame clipped at white reads 1) */
+const PAST_WHITE = 1.05;
 
 /** The canvas's pixels as last drawn, each channel as encoded (1 is white), its size and whether it's HDR. */
 export interface Canvas {
@@ -309,52 +308,26 @@ function againstSdr(sdr: Canvas, hdr: Canvas, paper: number): HdrCheck {
   return { offShare: off / Math.max(1, under), worst, brightest };
 }
 
-/** The HDR output's module (a tree without one has none). */
-type Hdr = NonNullable<Awaited<ReturnType<typeof hdrOutput>>>;
-
-/** The HDR canvas's texture as shown this frame, read back: each channel as encoded, rows from the bottom up as
- *  the WebGL canvas reads (null when HDR is off). */
-async function readShown(hdr: Hdr): Promise<Float32Array | null> {
-  const texture = hdr.shownTexture();
-  const device = hdr.hdrDevice();
-  if (!texture || !device) return null;
-  const { width, height } = texture;
-  const rowBytes = Math.ceil(width * PIXEL_BYTES / ROW_ALIGN) * ROW_ALIGN;
-  const buffer = device.createBuffer({ size: rowBytes * height, usage: COPY_DST | MAP_READ });
-  const encoder = device.createCommandEncoder();
-  encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: rowBytes }, [width, height]);
-  device.queue.submit([encoder.finish()]);
-  await buffer.mapAsync(MAP_MODE_READ);
-  const halves = new Uint16Array(buffer.getMappedRange());
-  const pixels = new Float32Array(width * height * 4);
-  for (let row = 0; row < height; row++) {
-    const from = row * rowBytes / 2;
-    const to = (height - 1 - row) * width * 4;
-    for (let index = 0; index < width * 4; index++) pixels[to + index] = fromHalf(halves[from + index]);
+/** The frame drawn now in HDR, read back as floats (past 1 where it's brighter than white); null where this browser
+ *  reads no half floats. */
+function drawExtended(lab: Lab): Canvas | null {
+  const drawing = lab.drawing;
+  lab.drawing = true;
+  try {
+    renderer.render();
+  } finally {
+    lab.drawing = drawing;
   }
-  buffer.unmap();
-  buffer.destroy();
-  return pixels;
+  const read = extendedPixels();
+  return read && { ...read, hdr: true };
 }
 
-/** A 16-bit float's value. */
-function fromHalf(half: number): number {
-  const exponent = (half >> 10) & 31;
-  const mantissa = half & 1023;
-  const sign = half >> 15 ? -1 : 1;
-  if (exponent === 0) return sign * mantissa / 1024 * 2 ** -14;
-  if (exponent === 31) return mantissa ? NaN : sign * Infinity;
-  return sign * 2 ** (exponent - 15) * (1 + mantissa / 1024);
-}
-
-/** How far the canvas shown is off the frame drawn at most, encoded. */
-function shownOff(drawn: Canvas, shown: Float32Array): number {
-  let most = 0;
-  for (let index = 0; index < shown.length; index++) {
-    if (index % 4 === 3) continue;
-    most = Math.max(most, Math.abs(shown[index] - drawn.pixels[index]));
+/** Whether `canvas` has a pixel at white (its brightest channel 0.98 of it or more). */
+function whiteIn(canvas: Canvas): boolean {
+  for (let at = 0; at < canvas.pixels.length; at += 4) {
+    if (topLight(canvas, at) >= 0.98) return true;
   }
-  return most;
+  return false;
 }
 
 /** How far the canvas shown's alpha is off 1 at most: an opaque frame's, whatever was added to the scene under it.
@@ -510,24 +483,44 @@ function exposureCanary(lab: Lab, name: string, frame: FrameLight, lines: string
   }
 }
 
+/** The SDR frame at this moment, the eye's adaptation held and a few frames drawn first to settle (as `lab tour`
+ *  draws a stand twice): the HDR frame is held to it pixel by pixel. */
+function settledSdr(lab: Lab): Canvas {
+  for (let draw = 0; draw < SETTLE_DRAWS; draw++) drawFrame(lab);
+  return drawFrame(lab);
+}
+
 /**
- * The same moment in HDR at `levels`, against the SDR frame `sdr`: its light, the pixels under the knee off the SDR
- * frame, the brightest, and the canvas shown against the frame drawn. With a canary, drawn again at another paper
- * white, which the check under the knee must catch. HDR is set off again after.
+ * The same moment in HDR at `levels`, against the SDR frame, both drawn with the eye's adaptation held: its light,
+ * the pixels under the knee off the SDR frame, the brightest, past white where the SDR frame has white, and its
+ * alpha. With a canary, drawn again at another paper white, which the check under the knee must catch. HDR is set off
+ * again after, and the adaptation let go.
  */
-async function hdrRound(lab: Lab, name: string, sdr: Canvas, levels: HdrLevels, canary: boolean): Promise<Report> {
+async function hdrRound(lab: Lab, name: string, levels: HdrLevels, canary: boolean): Promise<Report> {
   const output = await hdrOutput();
   if (!output) return { text: '', problems: [`${name}: this tree has no HDR output (src/core/hdr.ts)`] };
   const lines: string[] = [];
   const problems: string[] = [];
+  // (the scene alone: the UI's panels and the world's labels are drawn over the grade as SDR content, by the sRGB
+  // curve at the screen's own white, as the page's UI was over three's HDR canvas, never at the paper white)
+  renderer.holdAdaptation(true);
+  renderer.showPanels(false);
+  renderer.showOverlays(false);
+  const sdr = settledSdr(lab);
+  // (the SDR frame drawn again: how still the moment stands, which the HDR frame's check leans on)
+  const again = againstSdr(sdr, drawFrame(lab), 1);
+  lines.push(`  the SDR frame drawn again: ${percent(again.offShare)} off it under the knee`);
+  if (again.offShare > KNEE_OFF_MOST) {
+    problems.push(`${name}: the SDR frame drawn twice differs (${percent(again.offShare)}): no moment to hold HDR to`);
+  }
   output.setHdrSettings(levels);
   await output.forceHdr(true);
   try {
     if (!output.hdrActive()) {
       return { text: '', problems: [`${name}: HDR never came on (no WebGPU, or no extended range)`] };
     }
-    const hdr = drawFrame(lab);
-    const shown = await readShown(output);
+    const hdr = drawExtended(lab);
+    if (!hdr) return { text: '', problems: [`${name}: this browser reads no half floats off a canvas`] };
     const check = againstSdr(sdr, hdr, levels.paper);
     lines.push(`  HDR at paper ${levels.paper}, peak ${levels.peak}: ${lightLine(lightOf(hdr))}`);
     const worst = check.worst ? ` (worst ${check.worst})` : '';
@@ -539,19 +532,19 @@ async function hdrRound(lab: Lab, name: string, sdr: Canvas, levels: HdrLevels, 
     if (check.brightest > levels.peak * PEAK_SLACK) {
       problems.push(`${name}: HDR goes past its peak (${check.brightest.toFixed(2)})`);
     }
-    const off = shown ? shownOff(hdr, shown) : Infinity;
-    lines.push(`  the canvas shown: ${shown ? `at most ${off.toFixed(4)} off the frame drawn` : 'none read'}`);
-    if (off > SHOWN_SLACK) {
-      problems.push(`${name}: the HDR canvas doesn't show the frame drawn (off by ${off.toFixed(4)})`);
+    // (a frame with white in it shows its highlights past white: read clipped at 1, or drawn SDR, it wouldn't)
+    if (whiteIn(sdr) && check.brightest < PAST_WHITE) {
+      problems.push(`${name}: HDR shows nothing past white (brightest ${check.brightest.toFixed(2)})`);
     }
-    const alphaOff = shown ? shownAlphaOff(shown) : Infinity;
-    lines.push(`  the canvas shown's alpha: ${shown ? `at most ${alphaOff.toFixed(4)} off 1` : 'none read'}`);
-    if (alphaOff > SHOWN_SLACK) {
+    const alphaOff = shownAlphaOff(hdr.pixels);
+    lines.push(`  the canvas's alpha: at most ${alphaOff.toFixed(4)} off 1`);
+    if (alphaOff > ALPHA_SLACK) {
       problems.push(`${name}: the HDR canvas's alpha isn't 1 everywhere (off by ${alphaOff.toFixed(4)})`);
     }
     if (canary) {
       output.setHdrSettings({ paper: levels.paper * CANARY_PAPER });
-      const planted = againstSdr(sdr, drawFrame(lab), levels.paper);
+      const plantedFrame = drawExtended(lab);
+      const planted = plantedFrame ? againstSdr(sdr, plantedFrame, levels.paper) : { offShare: 0 };
       output.setHdrSettings(levels);
       const caught = percent(planted.offShare);
       lines.push(`  canary, at ${CANARY_PAPER} times the paper white: ${caught} off under the knee`);
@@ -561,6 +554,9 @@ async function hdrRound(lab: Lab, name: string, sdr: Canvas, levels: HdrLevels, 
     }
   } finally {
     await output.forceHdr(false);
+    renderer.holdAdaptation(false);
+    renderer.showPanels(true);
+    renderer.showOverlays(true);
   }
   return { text: lines.join('\n'), problems };
 }
@@ -582,7 +578,7 @@ export async function light(lab: Lab, options: LightOptions): Promise<Report> {
   const moments: Pictured[] = [];
   if (options.pictures) moments.push(await lab.screen(name, [lightLine(frame)]));
   if (options.hdr) {
-    const round = await hdrRound(lab, name, sdr, options.hdr, options.canary);
+    const round = await hdrRound(lab, name, options.hdr, options.canary);
     if (round.text) lines.push(round.text);
     problems.push(...round.problems);
   }

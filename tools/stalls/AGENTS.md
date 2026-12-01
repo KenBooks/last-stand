@@ -23,6 +23,36 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md); each direct
 - **What a quality level costs the boot is read with `--variants qualityLow,qualityMedium,qualityHigh`** (the player's setting cookie set before the page's scripts, Auto's left aside; a script, so no `--rounds`: run it four times and take the median, as one boot can be off by 2 s). On the owner's 4070 Ti, idle (2026-11-19, four runs), the boot's own work (to the loop's start) was the same at every level: a return 3.7 to 3.8 s, a first visit 12.0 to 12.4. What differs is the loading screen's exit: "the lobby revealed" comes as Low's plain fade starts but after the logo's blow (1.2 s, and its wait for smooth frames, 0.1 to 0.4 s) above Low, so a return revealed at 3.75 s on Low, 5.00 on Medium and 5.13 on High. On the lent 4080 Chrome composites in software in a Loaner job, the wait for smooth frames reached 1.8 s and the spread was wide (6.1 to 11.0 s on Medium): read levels there against each other only.
 - **A variant is a script and its argument** (`variants.mjs`): `styled` adds a stylesheet, so a cause is A/B'd on production with no build (the glow's loops held still, each alone, on a layer of its own).
 - **Measure what the player did, the way they did it, at their pace** (`--item-ms`: the owner hovers "pretty quickly", 100 ms an item; 250 was gentler): moving between items isn't gliding over them. #269's first preview read 143 frames a second in every glide and 72 in the sweep, which the owner saw (34 in their overlay). A scenario for each way a complaint describes, before calling it fixed.
+- **A boot lists the loading screen's frames and its bar** (`loadingFramesOf` in `analyze.mjs`, `barShare` in
+  `page.mjs`): from the first step to the reveal, the frames over 6.94 ms, the longest and those held 50 ms or more,
+  and how long the bar stood still and whether it went back (`barOf`, read off `.ld-fill`'s transform each frame).
+  The frames are the main thread's: the bar's creep runs on the compositor (`loading.ts` `creepTo`), so a frame held
+  here may still have shown it moving. What the player sees is the compositor's frames, listed under `--film-boot`
+  (`screenGapsOf`): a still one there is the GPU's process's main thread busy (a pipeline made with
+  `createRenderPipeline`, a submit's fence), whatever the page's thread did; `--dawn` names it, each still frame's
+  line saying what that thread ran (`gpuMainIn`, `heldLine` in `report.mjs`). On 2026-11-30 a return's were, in turn:
+  pipelines made at once (gone: compiled aside), uploads in a burst (`DawnCommands`, gone: the hand-over paced), and
+  what's left, Chrome tearing down the page before's context (`GpuChannel::OnDestroyCommandBuffer`), one submit of
+  some 300 ms of GPU work as the lobby is first drawn (`Queue::Submit`, `SignalFence`), and a page task during
+  "Setting the square" (the chest's rehearsal) with the GPU's process idle. A first visit's are Chrome's raster of the
+  page on a cold profile (`DoEndRasterCHROMIUM`, `RendererRasterWorker`, Skia's modules); `cpuCanvas` (every 2D canvas
+  on the CPU) took away its `RendererMainThread` ones and left the rest. Made the game's rule (every 2D canvas
+  asking `willReadFrequently`, set as `main.ts` loaded, tried 2026-11-30 beside the commit before), it cost more
+  than it saved: the five 125 to 300 ms frames went, but a first visit was revealed 2 s later (the page's thread
+  1.7 s more on a CPU, rastering the maps' canvases and copying them up) with two new still frames of 361 and
+  528 ms, and a return 1.7 s later with 8 still frames for 5. Those canvases are the GPU's to raster; a raster
+  that holds the screen is a canvas to make smaller or to draw in a worker, named first. The workers' maps handed to the
+  engine as their bytes (an `ImageData` copied by `copyExternalImageToTexture`, the canvas painted only if asked:
+  tried 2026-11-30, `--url this,ref:HEAD --rounds 2`) changed nothing: a first visit still held its
+  `RendererMainThread` frames (184 to 280 ms), 14 still frames to HEAD's 11, the reveal within the rounds' spread.
+  Those frames are another canvas's raster (the page's own 2D drawing, not the maps' `putImageData`): name it before
+  moving it. On a loaded PC (2026-11-30) a return held 264 of 382 frames over, the longest
+  846 ms; the bar stood still 292 ms at most (from ~2.2 s) and never went back. What's left is the boot's ~30 tasks of
+  50 to 360 ms (the village's steps, the houses' rooms, the hero builds, `initAudio`, the logo's snapshot).
+- **On a lent PC (a Loaner job, `LOANER_JOB` set) Chrome runs without its sandbox and through the job's proxy**
+  (`inALentJob` in `chrome.mjs`): with its sandbox on, the installed Chrome died as it started (exit 0x80000003,
+  nothing on stderr) and never opened its debugging port, so stalls couldn't run there (Loaner 7a5eaac found it;
+  Playwright's launches pass `--no-sandbox` already).
 - **A/B a change against production in rounds, both in one run** (`--url this,https://...` with `--rounds`): each URL's page is set up once and they take turns, so the GPU's other users slow both alike. Measured one after the other, minutes apart, this tree's frames to beat read 121 a second and production's 135, and the A/B said nothing; in turns, 141 and 141. The page waiting its turn is paused in the debugger (`stalls.mjs` `freeze`): the page lifecycle's frozen state (`Page.setWebLifecycleState`) went on drawing its game, 300 to 450 ms of work a second in the other's measure, which the report now names (other pages' renderers, by thread and task).
 - **A boot lists every frame of its lobby held up 50 ms or more** (`lobbyStallsOf` in `analyze.mjs`, from the reveal to Start, with its JS under `--js`): its steps' sums hid them. A first visit's lobby on main held two each boot, 111 to 125 ms (the hall's other heroes built and compiled in one task each) and 56 to 70 ms (the hero chosen: two forced layouts in the lobby's render and its biome's still shadows drawn); none now in nine boots of each visit but one return's 63 ms frame of uniform uploads, not seen again. The
   run is watched past Start too (`runStallsOf`, `startRun` in `page.mjs`: pressed once the fight is warm, 8 s of
@@ -79,4 +109,11 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md); each direct
   if any of its categories is on, and they're the GPU's too), and leaving out the timeline's disabled-by-default
   category made it no faster. What's left to try: the trace read back as a stream at its end, which once was too
   large for Chrome's stream.
+- **A walk timed while the trace records is `--read @path`** (`--before @path` runs it after the trace, its frames
+  untraced): `walks/guideClicks.js` opens the guide by G in the lobby and clicks its foes one every 200 ms for 3 s
+  (from play: "fast clicks in guide still freeze eventually", "5 clicks per second, for 2-3sec"), each phase's frames
+  a second and longest gap said (shut, open still, clicking, after) and the last page checked to be the one clicked,
+  in `out/read-N.json`. On a quiet 4070 Ti (2026-11-30, `--scenario boot --return`): 145 shut, 143 open, 143
+  clicking, the longest gap 14 ms, 5 single frames dropped over 15 clicks. The 50 and 85 a second read before were
+  the PC under another session's load: check the GPU's other users first (below).
 - **A walk through the game is a script of its own** (`walks/`, `--before @path`, with `--cold-return --warm-behind`: the boot presses Start before the walk on a visit not told to stay in the lobby, `--cold-return` the first visit's and `--warm-behind` the return's, and in a run M opens no map): `walks/barClimb.js` reads the fight's loading bar every frame from a portal's Start to the run (whether it ever went back, its largest step and the frame gap it came in, the arena's build measures), from play "the bar should not restart midway": a first visit's Crypt, at the phone's screen, one bar 6.2 s, never back, its one step of 0.29 the crypt's build (one task of 208 ms, which the compositor glides over); on the return it found no map: with `--cold-return` alone the return's boot had pressed Start and the page was in the Crypt's run (read on a dev server, `--url http://localhost:<port>/`, where the walk says the game's own state, `__G`), and it says so now. `walks/portal.js` uses a portal as a player does, on a page whose fight is cold, and says each second's frames and the warm-ups' own measures. The lab's boots warm everything first and its GPU cache answers at once, so its `village --cold --only portalAtNight` reads how many lights cast at a render and never saw the 38 s: a hang in a real first visit is read here. Try the hours too (`?hour=0`): the lamps cast by night alone, and noon took 3 s.

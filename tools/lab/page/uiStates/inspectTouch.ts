@@ -8,7 +8,7 @@ const STATE: Steps = {
   order: 297,
   open: (lab) => openInspectState(lab, true),
   close: closeInspectState,
-  check: (canary) => inspectShown('inspectTouch', canary),
+  check: (canary, lab) => inspectShown(lab, 'inspectTouch', canary),
   canary: caught(INSPECT_CANARY, ASK_CANARY),
 };
 export default STATE;

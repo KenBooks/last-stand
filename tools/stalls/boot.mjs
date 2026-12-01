@@ -4,10 +4,10 @@
 // loading screen reveals the lobby.
 import { writeFileSync } from 'node:fs';
 import { noCapture } from '../lab/node/browser.mjs';
-import { analyzeBoot } from './analyze.mjs';
+import { analyzeBoot, REVEALED } from './analyze.mjs';
 import { buildsBySteps, readBuilds, withBuilds } from './builds.mjs';
 import { slowCpu, touchScreen } from './chrome.mjs';
-import { BLINK_FRAMES, filmFrames, filmOf, logoBox, startFilm } from './film.mjs';
+import { BLINK_FRAMES, filmFrames, filmOf, logoBox, screenGapsOf, startFilm } from './film.mjs';
 import {
   bootRecording, changeHero, chooseIfAsked, fightWarm, heroesShown, heroesShownAt, loaded, startIfCold, startRun,
   stopBootRecording,
@@ -183,7 +183,16 @@ async function bootTraced(browser, page, url, visit, options, picture, setRate) 
   await viewForPicture(page, options.view);
   if (options.before) writeBefore(await page.evaluate(options.before), picture.read);
   await pictureEnd(page, options.cast, picture.end);
-  const findings = analyzeBoot(record, events, MARK, options.sourceOf, options.listed);
+  // (the screen's frames read first, so the still ones are named by what the GPU process's main thread ran)
+  const filmed = options.film ? filmFrames(record, shots, options.filmBoot) : null;
+  const firstStep = record.phases[0]?.at ?? null;
+  const revealed = record.phases.find((phase) => phase.name === REVEALED)?.at ?? null;
+  const screen = options.filmBoot && filmed && firstStep !== null && revealed !== null
+    ? screenGapsOf(filmed.frames, firstStep, revealed)
+    : null;
+  const held = screen?.held.map((gap) => gap.window) ?? [];
+  const findings = analyzeBoot(record, events, MARK, options.sourceOf, options.listed, held);
+  if (screen) screen.held.forEach((gap, index) => { gap.work = findings.heldWork[index]; });
   if (builds) {
     const bySteps = buildsBySteps(builds, findings.steps);
     findings.steps.forEach((step, index) => { step.builds = bySteps[index]; });
@@ -195,7 +204,8 @@ async function bootTraced(browser, page, url, visit, options, picture, setRate) 
   }
   if (options.film) {
     const files = { sheet: picture.film, close: picture.flickers, logo: picture.logo };
-    const frames = filmFrames(record, shots, options.filmBoot);
+    const frames = filmed;
+    if (screen && findings.loading) findings.loading.screen = screen;
     findings.film = await filmOf(browser, page, frames, findings.revealedAt, files, record.blinks, logo);
   }
   await setRate(options.cpuSlowdown);

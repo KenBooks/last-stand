@@ -1,5 +1,5 @@
 // The village's grass counted as it was last drawn: what `lab village`'s checks of it share.
-import type * as THREE from 'three';
+import type { InstancedGeometry, Mesh } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
@@ -23,9 +23,9 @@ const MOST_FRAMES = 60;
 function ringsListed(): { blades: number; points: number }[] {
   const rings: { blades: number; points: number }[] = [];
   G.arena.village!.meadow.traverse((part) => {
-    const mesh = part as THREE.Mesh;
+    const mesh = part as Mesh;
     if (!mesh.isMesh) return;
-    const geometry = mesh.geometry as THREE.InstancedBufferGeometry;
+    const geometry = mesh.geometry as InstancedGeometry;
     rings.push({ blades: geometry.instanceCount, points: geometry.attributes.position.count });
   });
   return rings;
@@ -51,8 +51,14 @@ export interface GrassShaded {
   vertices: number;
 }
 
+/** The engine's count of the blades it kept and placed, as one read back gave it. */
+export interface GrassCount {
+  kept: number;
+  counted: number;
+}
+
 /** The engine's count of the blades it kept and placed, as last read back. */
-function countRead(): { kept: number; counted: number } {
+export function countRead(): GrassCount {
   const stats = RUST.bridge?.stats;
   if (!stats) throw new Error('lab: grass: no engine drawing the frame (RUST.bridge)');
   return { kept: stats.fieldKept, counted: stats.fieldCounted };
@@ -77,13 +83,16 @@ async function drainReads(lab: Lab): Promise<void> {
  *  count for seven frames running, so High over the shoulder read 526434 vertices at the share kept from above,
  *  then 635304 once the switches had passed. Its vertices are those the rings list at the share kept: a ring of more
  *  points a blade kept as often as the others. */
-export async function grassShaded(lab: Lab): Promise<GrassShaded> {
+export async function grassShaded(lab: Lab, since?: GrassCount): Promise<GrassShaded> {
   const drawing = lab.drawing;
   lab.drawing = true;
   await drainReads(lab);
   let read = countRead();
   /** the blades each frame drawn since the reading began listed */
   const lists = new Set<number>();
+  // (with `since`, the count read before a change, held only once one has come back that differs from it: under the
+  // suite's load the count came back later than the steady reads, and High read Very low's 3,594 vertices back)
+  let moved = !since || !sameCount(read, since);
   try {
     let same = 0;
     for (let frame = 0; frame < MOST_FRAMES; frame++) {
@@ -91,11 +100,12 @@ export async function grassShaded(lab: Lab): Promise<GrassShaded> {
       lists.add(bladesListed());
       await window.__labClock.realFrame();
       const now = countRead();
+      moved ||= !sameCount(now, since!);
       const current = lists.has(now.counted);
       const held = current && now.kept === read.kept && now.counted === read.counted;
       same = held ? same + 1 : 0;
       read = now;
-      if (frame + 1 >= COUNT_FRAMES && same >= STEADY_READS) break;
+      if (moved && frame + 1 >= COUNT_FRAMES && same >= STEADY_READS) break;
     }
   } finally {
     lab.drawing = drawing;
@@ -106,4 +116,9 @@ export async function grassShaded(lab: Lab): Promise<GrassShaded> {
   }
   const share = read.counted > 0 ? read.kept / read.counted : 0;
   return { ...read, vertices: Math.round(grassVertices() * share) };
+}
+
+/** Whether two counts are the same. */
+function sameCount(a: GrassCount, b: GrassCount): boolean {
+  return a.kept === b.kept && a.counted === b.counted;
 }

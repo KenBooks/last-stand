@@ -2,11 +2,11 @@
 // choice after a wave, and over it on touch. The prompt must lie inside the window, each button's label on one line
 // and a finger's height on touch, and over none of what the screen shows round it (the choice, the touch HUD's
 // corners, the bars). Its canary moves it down onto the choice, which must be found.
-import type { Lab } from './lab';
+import { boxOf as drawnBox, middleOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import { showDecision } from '../../../src/ui/hud';
 import { askNow, putAway } from '../../../src/perf/consent';
-import { closeDecision, linesOf } from './uiDecision';
+import { closeDecision, linesOf, unfolded } from './uiDecision';
 
 /** What a state found besides its boxes: lines for its report, and its problems. */
 export interface AskFound {
@@ -31,7 +31,8 @@ export const ASK_CANARY = { name: 'lies over', what: 'the prompt moved up onto t
 function boxOf(selector: string): DOMRect | null {
   const element = document.querySelector<HTMLElement>(selector);
   if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-  const box = element.getBoundingClientRect();
+  // (where the engine draws it, for a page's element it draws in its place)
+  const box = drawnBox(element);
   return box.width >= 1 && box.height >= 1 ? box : null;
 }
 
@@ -48,6 +49,7 @@ export async function openPerfAsk(lab: Lab): Promise<void> {
 export async function openPerfAskBreak(lab: Lab): Promise<void> {
   showDecision();
   for (const animation of document.getElementById('decision')!.getAnimations({ subtree: true })) animation.finish();
+  await unfolded(lab);
   await openPerfAsk(lab);
 }
 
@@ -87,6 +89,51 @@ function askFound(state: string): AskFound {
   for (const selector of AROUND) {
     const other = boxOf(selector);
     if (other && overlap(box, other)) problems.push(`${state}: the prompt lies over ${selector}`);
+  }
+  return { lines, problems };
+}
+
+/** a tap that made no click is waited for this long (ms of the browser's), then counted as lost */
+const TAP_LOST_MS = 1500;
+
+/** The page's element under a point, named by its id or class: what a finger there lands on as the page sees it. */
+function nameAt(x: number, y: number): string {
+  const element = document.elementFromPoint(x, y);
+  if (!element) return 'nothing';
+  return element.id ? `#${element.id}` : `${element.tagName.toLowerCase()}.${element.classList[0] ?? ''}`;
+}
+
+/** Whether `tap` ends within `TAP_LOST_MS` (a tap whose click the page never made doesn't). */
+async function tapEnds(tap: Promise<void>): Promise<boolean> {
+  const lost = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), TAP_LOST_MS));
+  return Promise.race([tap.then(() => true, () => false), lost]);
+}
+
+/**
+ * Each of the prompt's buttons tapped by a finger where the engine draws it, its handler swapped for a recorder the
+ * while (so Send sends nothing): every tap must press its button. From play: "on mobile cannot tap on send perf
+ * report... nothing happens, it clicks under it instead": over the touch stick's pad (the screen's left half) the
+ * stick took the finger and walked the hero.
+ */
+export async function promptTapped(lab: Lab, state: string): Promise<AskFound> {
+  const lines: string[] = [];
+  const problems: string[] = [];
+  for (const button of document.querySelectorAll<HTMLElement>('#perf-ask .btn')) {
+    if (!button.checkVisibility()) continue;
+    const label = button.textContent?.trim() || button.className;
+    const own = button.onclick;
+    let pressed = false;
+    button.onclick = () => { pressed = true; };
+    const at = middleOf(button);
+    const under = nameAt(at.x, at.y);
+    try {
+      await tapEnds(lab.tap(at));
+      await lab.step(1);
+    } finally {
+      button.onclick = own;
+    }
+    lines.push(`  tapped "${label}" over ${under}: ${pressed ? 'pressed' : 'not pressed'}`);
+    if (!pressed) problems.push(`${state}: a tap on "${label}" (over ${under}) didn't press it`);
   }
   return { lines, problems };
 }

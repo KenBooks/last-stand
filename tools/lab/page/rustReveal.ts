@@ -7,9 +7,10 @@ import type { Lab } from './lab';
 import { apartShare, percent } from './rustPlain';
 import { type Checked, failed, passed, pixelsIn } from './rustPixels';
 import { RUST } from '../../../src/engine';
-import { PIPELINES, releaseHeld, sceneReady } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, REVEAL, releaseHeld, sceneReady, watchReveal } from '../../../src/engine/pipelinesAside';
 import { render } from '../../../src/core/renderer';
 import { G } from '../../../src/state';
+import { AdditiveBlending, DoubleSide, Mesh, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
 
 /** the frames a switch is given before the frame is pictured */
 const SETTLE_FRAMES = 6;
@@ -74,6 +75,72 @@ export async function sceneWaitsItsPipelines(lab: Lab): Promise<Checked> {
   } finally {
     releaseHeld();
     RUST.tune.depthFirst = depthFirst;
+    G.paused = paused;
+    await lab.step(SETTLE_FRAMES);
+    lab.drawing = drawing;
+  }
+}
+
+/** The first frames shown after the loading screen left, as this page's boot drew them (`REVEAL`). */
+function revealAsBooted(): string {
+  return `${REVEAL.frames} frames watched, ${REVEAL.leftOut} drawn with a draw left out`
+    + (REVEAL.without ? ` (${REVEAL.without})` : '');
+}
+
+/** A box before the hero of a blending, side and depth no other material has together: a pipeline of its own. */
+function boxOfItsOwn(): Mesh {
+  const material = new UnlitMaterial({ color: 0x00ffff, blending: AdditiveBlending, side: DoubleSide, depthWrite: true });
+  const box = new Mesh(shapes.box(0.5, 0.5, 0.5), material);
+  const way = new Vec3(Math.sin(G.player.facing), 0, Math.cos(G.player.facing));
+  box.position.copy(G.player.pos).addScaledVector(way, 2).setY(0.5);
+  return box;
+}
+
+/** The watch on the first frames shown played again with every new pipeline held back and a box drawn that asks
+ *  for one of its own (`boxOfItsOwn`: the switches the wait's check turns had made theirs already): how many of
+ *  its frames it says left a draw out, and what. */
+async function watchCatches(lab: Lab): Promise<{ leftOut: number; without: string }> {
+  const booted = { ...REVEAL };
+  const box = boxOfItsOwn();
+  G.scene.add(box);
+  watchReveal();
+  PIPELINES.hold = true;
+  try {
+    await lab.step(SETTLE_FRAMES);
+    return { leftOut: REVEAL.leftOut, without: REVEAL.without };
+  } finally {
+    releaseHeld();
+    G.scene.remove(box);
+    box.geometry.dispose();
+    (box.material as UnlitMaterial).dispose();
+    await sceneReady(render, Infinity);
+    Object.assign(REVEAL, booted);
+  }
+}
+
+/**
+ * The lobby as the loading screen left it: none of the first frames shown (`REVEAL`, two seconds of them) drew
+ * with a draw left out for a pipeline still compiling. A phone's lobby opened beige, its ground and houses coming in
+ * piece by piece (from play on #975's preview), as the boot's last wait drew the lobby from where the camera stood
+ * under the loading screen and the lobby opened at one of its starts after it. The canary: the watch played again with
+ * new pipelines held back must say it left draws out, and what.
+ */
+export async function revealDrawnWhole(lab: Lab): Promise<Checked> {
+  const drawing = lab.drawing, paused = G.paused;
+  const booted = revealAsBooted(), leftOutBooted = REVEAL.leftOut, watched = REVEAL.frames;
+  lab.drawing = true;
+  G.paused = true;
+  try {
+    const canary = await watchCatches(lab);
+    if (!watched) return failed('the boot watched none of its first frames shown: nothing read');
+    if (!canary.leftOut || !canary.without) {
+      return failed(`the canary: with new pipelines held back the watch said ${canary.leftOut} frames left a `
+        + 'draw out, naming nothing');
+    }
+    if (leftOutBooted) return failed(`the lobby was shown with draws left out: ${booted}`);
+    return passed(`the lobby was shown whole: ${booted}; with new pipelines held back the watch caught `
+      + `${canary.leftOut} frames (${canary.without})`);
+  } finally {
     G.paused = paused;
     await lab.step(SETTLE_FRAMES);
     lab.drawing = drawing;

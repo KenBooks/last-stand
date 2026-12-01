@@ -1,6 +1,7 @@
 // `lab ui`'s `loading` state (`../uiKit.ts` `Steps`): the loading screen, put back over the lobby as the page served
 // it (the boot removes it once the lobby shows), its bar part way and a tip shown, and its GitHub link checked.
 import { caught } from '../uiKit';
+import type { Lab } from '../lab';
 import type { Found, Steps } from '../uiKit';
 import { GITHUB_CANARY, githubFits } from '../uiGithub';
 
@@ -37,9 +38,9 @@ function closeLoading(): void {
   shown = null;
 }
 
-function loadingShown(canary: boolean): Found {
+async function loadingShown(canary: boolean, lab: Lab): Promise<Found> {
   if (!shown) return { lines: ['  no loading screen in this tree'], problems: [] };
-  return githubFits('loading', canary);
+  return githubFits('loading', canary, lab);
 }
 
 const STATE: Steps = {

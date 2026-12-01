@@ -11,6 +11,8 @@ import {
 } from '../perf/profiler';
 import { costKnown, profileLines, shareOf } from '../perf/profileReport';
 import { partRows, type PartRow } from '../perf/gpuParts';
+import { LAYERS, everyLayer } from './kit/panel';
+import { PROFILING_LAYER } from './toastSheet';
 
 /** the scene's parts listed under the button, the page's after them (the report has them all) */
 const PARTS_SHOWN = 3;
@@ -20,12 +22,29 @@ const PARTS_SHOWN = 3;
  *  the whole screen behind it (a phone's lobby fell from 75 frames a second to 35 under it, trace 05C8-3E1V). */
 const PAGE_PARTS = [
   { name: 'on screen: the panels (HUD, lobby, overlays)', change: (on: boolean) => showing('profiling-panels', on) },
-  { name: 'on screen: the pause menu and its blur', change: (on: boolean) => showing('profiling-pause', on) },
+  // (over the world as the paused game leaves it: drawn again under the blur every frame, a phone showed the profile
+  // at 5 frames a second there, timing what play never draws)
+  { name: 'on screen: the pause menu and its blur', change: (on: boolean) => showing('profiling-pause', on),
+    overStill: true },
 ];
 
 /** A page's part shown or hidden while the profiler runs (`body.profiling`, `styles/_perfAsk.scss`). */
 function showing(what: string, on: boolean): void {
   document.body.classList.toggle(what, on);
+  showLayers();
+}
+
+/** The UI kit's layers shown as the page's parts are while the profiler runs: the modals' (the pause menu) with
+ *  the pause menu, every other with the panels; all of them once it's done. */
+function showLayers(): void {
+  const body = document.body.classList;
+  const running = body.contains('profiling');
+  for (const [z, shown] of everyLayer()) {
+    // (the profiler's own card stays, as its page element did)
+    if (z === PROFILING_LAYER) continue;
+    const part = z === LAYERS.modal ? 'profiling-pause' : 'profiling-panels';
+    shown.show(!running || body.contains(part));
+  }
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
@@ -83,6 +102,14 @@ async function send(): Promise<void> {
   button.disabled = false;
 }
 
+/** The pane's line for the part being timed: its name without what it says in brackets at its end (a count, the
+ *  way it's drawn without it), which the result lists in full: whole, the longest ran to three lines. */
+export const paneLine = (part: string): string => `Timing ${part.replace(/ \([^()]*\)$/, '')}`;
+
+/** The pane's line for how far it is: its share and the time left. */
+export const leftLine = (share: number, seconds: number): string =>
+  `${Math.round(share * 100)}%, about ${Math.max(1, Math.ceil(seconds))} s left`;
+
 /** The pane at the top showing how far the profile is: its share, the part timed and the time left. */
 function paneShower(): (progress: ProfileProgress) => void {
   const started = performance.now();
@@ -96,9 +123,9 @@ function paneShower(): (progress: ProfileProgress) => void {
     shownAt = now;
     const share = progress.done / progress.total;
     fill.style.transform = `scaleX(${share})`;
-    part.textContent = `Timing ${progress.part.replace(/ \(\d+\)$/, '')}`;
+    part.textContent = paneLine(progress.part);
     const seconds = ((now - started) / progress.done) * (progress.total - progress.done) / 1000;
-    left.textContent = `${Math.round(share * 100)}%, about ${Math.max(1, Math.ceil(seconds))} s left`;
+    left.textContent = leftLine(share, seconds);
   };
 }
 
@@ -106,6 +133,7 @@ function paneShower(): (progress: ProfileProgress) => void {
 function showRunning(on: boolean): void {
   document.body.classList.toggle('profiling', on);
   if (!on) document.body.classList.remove('profiling-panels', 'profiling-pause');
+  showLayers();
   $('#profiling').classList.toggle('hidden', !on);
   if (!on) return;
   $('#profiling .prof-fill').style.transform = 'scaleX(0)';

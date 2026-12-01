@@ -11,6 +11,7 @@ import type { Lab, Pictured, Report, Screen } from './lab';
 import { realWait } from './lab';
 import * as logoWind from '../../../src/ui/logoWind';
 import { updateCrestBlow } from '../../../src/ui/crestBlow';
+import { fieldReader, sameArea, type Area, type FieldReader } from './windField';
 import { APART, apartOf, differenceOf, laidOver, moveOf, patchOf, pngOf } from './windCompare';
 import type { Apart, Move, Patch } from './windCompare';
 
@@ -44,14 +45,6 @@ const restBefore: Rest = (x) => {
 };
 const restOf: Rest = (logoWind as { restOf?: Rest }).restOf ?? restBefore;
 
-/** An area of the screen, device px from its top left. */
-interface Area {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 /** `lab wind`: the exit run into the lobby logo, its particles at rest against the logo after (the file's header). */
 export async function windHandoff(lab: Lab, options: WindOptions): Promise<Report> {
   const first = screenNow();
@@ -63,8 +56,7 @@ export async function windHandoff(lab: Lab, options: WindOptions): Promise<Repor
   if (!target || (lettersOf(target)?.width ?? 0) < 10) throw new Error('lab: wind: the lobby logo isn\'t laid out');
   const blow = await logoWind.prepareBlow(loading.querySelector<HTMLElement>('.ld-logo')!, target);
   if (!blow) throw new Error('lab: wind: the exit wasn\'t made (prepareBlow made none)');
-  const gl = fieldOf();
-  const uploads = countUploads(gl);
+  const field = fieldReader(() => areaOf(target));
   const rested = new Rested();
   const due = resizesOf(options.resize);
   let over = false;
@@ -75,17 +67,18 @@ export async function windHandoff(lab: Lab, options: WindOptions): Promise<Repor
     if (frames++ >= MOST_FRAMES) throw new Error(`lab: wind: the exit wasn't over after ${MOST_FRAMES} frames`);
     await lab.step(1);
     const t = (performance.now() - start) / 1000;
-    if (!over) rested.read(gl, target, t);
+    if (!over) rested.read(field, target, t);
     if (due.length === 0 || t < due[0].at) continue;
-    const before = { logo: lettersOf(target)?.width, ratio: devicePixelRatio, uploads: uploads.count };
+    const before = { logo: lettersOf(target)?.width, ratio: devicePixelRatio, uploads: field.uploads() };
     await lab.showOn(due.shift()!.screen);
     // (the next frame finds the logo changed and asks for its snapshot again, which comes on the browser's clock)
     await lab.step(1);
     frames++;
     if (lettersOf(target)?.width === before.logo && devicePixelRatio === before.ratio) continue;
     waited++;
-    if (await waitFor(() => uploads.count > before.uploads, SNAPSHOT_WAIT_MS)) taken++;
+    if (await waitFor(() => field.uploads() > before.uploads, SNAPSHOT_WAIT_MS)) taken++;
   }
+  field.stop();
   loading.remove();
   await settled(target);
   const pictures = await pictured(target, options.canary);
@@ -138,26 +131,6 @@ function lettersOf(target: HTMLElement): DOMRect | undefined {
   return target.querySelector('svg:not(.logo-glow)')?.getBoundingClientRect();
 }
 
-/** The exit's canvas's context (the last full-window canvas the exit put on the page). */
-function fieldOf(): WebGL2RenderingContext {
-  const canvases = [...document.querySelectorAll<HTMLCanvasElement>('body > canvas')];
-  const field = canvases.filter((canvas) => canvas.style.zIndex === '101').at(-1);
-  const gl = field?.getContext('webgl2');
-  if (!gl) throw new Error('lab: wind: the exit\'s canvas wasn\'t found');
-  return gl;
-}
-
-/** The lobby logo's snapshots the exit's canvas takes from now on (its texImage2D's calls), counted. */
-function countUploads(gl: WebGL2RenderingContext): { count: number } {
-  const uploads = { count: 0 };
-  const upload = gl.texImage2D as (...values: unknown[]) => void;
-  gl.texImage2D = function (this: WebGL2RenderingContext, ...values: unknown[]) {
-    uploads.count++;
-    return upload.apply(this, values);
-  } as typeof gl.texImage2D;
-  return uploads;
-}
-
 /** When each of `screens` comes (s into the exit): the first early in the gust, the last a moment before the first
  *  points rest, the rest between them. */
 function resizesOf(screens: Screen[]): { at: number; screen: Screen }[] {
@@ -187,16 +160,17 @@ async function settled(target: HTMLElement): Promise<void> {
 function areaOf(target: HTMLElement): Area {
   const box = lettersOf(target)!;
   const ratio = devicePixelRatio;
-  const x = Math.max(0, Math.floor((box.left - box.width * PAD.x) * ratio));
-  const y = Math.max(0, Math.floor((box.top - box.height * PAD.y) * ratio));
-  const right = Math.min(Math.floor(innerWidth * ratio), Math.ceil((box.right + box.width * PAD.x) * ratio));
-  const bottom = Math.min(Math.floor(innerHeight * ratio), Math.ceil((box.bottom + box.height * PAD.y) * ratio));
+  // (whole CSS px where the ratio is whole: the screenshot's clip is in CSS px, and Chrome rounds a fraction of one,
+  // at 3x the patch came back 858x204 for 860x206)
+  const step = Number.isInteger(ratio) ? ratio : 1;
+  const down = (value: number): number => Math.floor(value / step) * step;
+  const up = (value: number): number => Math.ceil(value / step) * step;
+  const x = Math.max(0, down((box.left - box.width * PAD.x) * ratio));
+  const y = Math.max(0, down((box.top - box.height * PAD.y) * ratio));
+  const right = Math.min(down(innerWidth * ratio), up((box.right + box.width * PAD.x) * ratio));
+  const bottom = Math.min(down(innerHeight * ratio), up((box.bottom + box.height * PAD.y) * ratio));
   return { x, y, width: right - x, height: bottom - y };
 }
-
-const sameArea = (a: Area, b: Area): boolean => {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-};
 
 /**
  * The particles' picture as they rest in the lobby logo's place, a column at a time: each the exit's canvas as it was
@@ -211,7 +185,7 @@ class Rested {
   moved = false;
 
   /** The columns resting at `t`, read from the exit's canvas as it was just drawn. */
-  read(gl: WebGL2RenderingContext, target: HTMLElement, t: number): void {
+  read(field: FieldReader, target: HTMLElement, t: number): void {
     const box = lettersOf(target)!;
     const area = areaOf(target);
     const ratio = devicePixelRatio;
@@ -227,7 +201,8 @@ class Rested {
       this.moved = true;
       return;
     }
-    const pixels = canvasPixels(gl, area);
+    const pixels = field.pixels(area);
+    if (!pixels) return;
     const patch = this.patch!;
     for (const column of resting) {
       for (let row = 0; row < area.height; row++) {
@@ -248,19 +223,6 @@ class Rested {
     this.patch = { width: area.width, height: area.height, data: new Uint8ClampedArray(area.width * area.height * 4) };
     this.reads = new Array<number>(area.width).fill(0);
   }
-}
-
-/** The exit's canvas's pixels in `area` as just drawn, rows from the top (its drawing buffer's run from its bottom). */
-function canvasPixels(gl: WebGL2RenderingContext, area: Area): Uint8Array {
-  const rows = new Uint8Array(area.width * area.height * 4);
-  gl.readPixels(area.x, gl.drawingBufferHeight - area.y - area.height, area.width, area.height, gl.RGBA,
-    gl.UNSIGNED_BYTE, rows);
-  const pixels = new Uint8Array(rows.length);
-  const row = area.width * 4;
-  for (let r = 0; r < area.height; r++) {
-    pixels.set(rows.subarray((area.height - 1 - r) * row, (area.height - r) * row), r * row);
-  }
-  return pixels;
 }
 
 /** How the lobby logo shows once the window has changed again after the exit (a tenth smaller each way, which

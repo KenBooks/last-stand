@@ -89,6 +89,44 @@ function stackOf(id, nodes, parentOf, sourceOf, within) {
   return end < 0 ? null : places.slice(0, end);
 }
 
+/** Whether any frame of sample node `id`'s stack is the function `wanted` names (`cast voidLance.ts`). */
+function stackNames(id, nodes, parentOf, wanted) {
+  for (let at = id; at !== undefined; at = parentOf.get(at)) {
+    if (isNamed(placeOf(nodes.get(at).callFrame, () => null), wanted)) return true;
+  }
+  return false;
+}
+
+/**
+ * `profile` with only its samples within a window of its time: from `from` to `to` seconds since it began (either
+ * left out: its start, its end), and with `after` from the first sample in that function on (a phase of a run: `lab
+ * perf`'s cast from its skill's first frame). Each sample keeps its own time, so every list reads the window alone;
+ * a stretch's place is counted from the window's start. Throws where `after` is never in it.
+ */
+export function profileWithin(profile, { from = null, to = null, after = null } = {}) {
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
+  const parentOf = new Map();
+  for (const node of profile.nodes) {
+    for (const child of node.children ?? []) parentOf.set(child, node.id);
+  }
+  const fromMs = from === null ? -Infinity : from * 1000;
+  const toMs = to === null ? Infinity : to * 1000;
+  const samples = [];
+  const timeDeltas = [];
+  let time = 0;
+  let begun = after === null;
+  profile.samples.forEach((id, index) => {
+    const delta = profile.timeDeltas[index] ?? 0;
+    time += delta / 1000;
+    if (!begun) begun = stackNames(id, nodes, parentOf, after);
+    if (!begun || time < fromMs || time >= toMs) return;
+    samples.push(id);
+    timeDeltas.push(delta);
+  });
+  if (!begun) throw new Error(`no sample is in ${after}`);
+  return { ...profile, samples, timeDeltas };
+}
+
 /** the longest stretches said, those at least `STRETCH_MOST_MS` long, and how many of the page's own functions each
  *  names */
 const STRETCHES_SHOWN = 16;
@@ -175,6 +213,124 @@ export function longestStretches(profile, sourceOf = () => null, within = null) 
     .sort((a, b) => b.ms - a.ms)
     .slice(0, STRETCHES_SHOWN);
   return longest.map((stretch) => stretch.line());
+}
+
+/** how many functions the comparison of two sides' profiles lists, and the least difference it names (ms) */
+const COMPARED_SHOWN = 20;
+const COMPARED_LEAST_MS = 20;
+
+/** A function's place without its line (`animate ranger.ts`): two commits' lines differ. */
+const unlined = (place) => place.replace(/:\d+$/, '');
+
+/**
+ * Each function's total time in `profile` (ms, with what it called; each once per sample's stack), by its name and
+ * file without its line, so two commits' profiles can be laid side by side (`comparedProfiles`). With `within`, only
+ * the time in that function.
+ */
+export function totalsByFunction(profile, sourceOf = () => null, within = null) {
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
+  const parentOf = new Map();
+  for (const node of profile.nodes) {
+    for (const child of node.children ?? []) parentOf.set(child, node.id);
+  }
+  const totals = new Map();
+  profile.samples.forEach((id, index) => {
+    const ms = (profile.timeDeltas[index] ?? 0) / 1000;
+    const stack = stackOf(id, nodes, parentOf, sourceOf, within);
+    if (!stack) return;
+    for (const place of new Set(stack.map(unlined))) totals.set(place, (totals.get(place) ?? 0) + ms);
+  });
+  for (const place of IDLE) totals.delete(unlined(place));
+  return totals;
+}
+
+/** the callers said at most */
+const CALLERS_SHOWN = 16;
+
+/**
+ * Who calls `callee` (a function's name, or its name and file), by the time spent in it under each: its own time
+ * and what it called, each sample counted once for the nearest caller that isn't `callee` itself. A function called
+ * from many places (a field's getter) is made cheaper by its busiest caller asking it less.
+ */
+export function callersOf(profile, callee, sourceOf = () => null) {
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
+  const parentOf = new Map();
+  for (const node of profile.nodes) {
+    for (const child of node.children ?? []) parentOf.set(child, node.id);
+  }
+  const byCaller = new Map();
+  let inCallee = 0;
+  profile.samples.forEach((id, index) => {
+    const stack = stackOf(id, nodes, parentOf, sourceOf, null);
+    const at = stack.findIndex((place) => isNamed(place, callee));
+    if (at < 0) return;
+    const ms = (profile.timeDeltas[index] ?? 0) / 1000;
+    inCallee += ms;
+    let caller = at + 1;
+    while (caller < stack.length && isNamed(stack[caller], callee)) caller++;
+    const place = stack[caller] ?? '(none)';
+    byCaller.set(place, (byCaller.get(place) ?? 0) + ms);
+  });
+  const head = `${inCallee.toFixed(0)} ms in ${callee}, by its callers:`;
+  const rows = [...byCaller]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, CALLERS_SHOWN)
+    .map(([place, ms]) => `  ${ms.toFixed(0).padStart(6)} ms  ${place}`);
+  return [head, ...rows].join('\n');
+}
+
+/**
+ * What `caller` calls straight from itself, by the time under each (ms), its own time as `(its own)`: the outermost
+ * call of it in each sample's stack, and the function called from it next (past its calls to itself).
+ */
+export function calleesOf(profile, caller, sourceOf = () => null) {
+  const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
+  const parentOf = new Map();
+  for (const node of profile.nodes) {
+    for (const child of node.children ?? []) parentOf.set(child, node.id);
+  }
+  const byCallee = new Map();
+  let inCaller = 0;
+  profile.samples.forEach((id, index) => {
+    const stack = stackOf(id, nodes, parentOf, sourceOf, null);
+    let at = stack.findLastIndex((place) => isNamed(place, caller));
+    if (at < 0) return;
+    const ms = (profile.timeDeltas[index] ?? 0) / 1000;
+    inCaller += ms;
+    while (at > 0 && isNamed(stack[at - 1], caller)) at--;
+    const place = at > 0 ? stack[at - 1] : '(its own)';
+    byCallee.set(place, (byCallee.get(place) ?? 0) + ms);
+  });
+  const head = `${inCaller.toFixed(0)} ms in ${caller}, by what it calls:`;
+  const rows = [...byCallee]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, CALLERS_SHOWN)
+    .map(([place, ms]) => `  ${ms.toFixed(0).padStart(6)} ms  ${place}`);
+  return [head, ...rows].join('\n');
+}
+
+/** One row of the comparison: a function's time on each side and the difference. */
+function comparedRow(place, mine, theirs) {
+  const difference = mine - theirs;
+  const signed = `${difference >= 0 ? '+' : ''}${difference.toFixed(0)}`.padStart(7);
+  return `  ${signed} ms  ${mine.toFixed(0).padStart(6)} against ${theirs.toFixed(0).padStart(6)}  ${place}`;
+}
+
+/**
+ * The functions whose total time differs most between two sides' profiles (`totalsByFunction`), the first side's
+ * time against the second's: where an A/B's difference in time went, which two lists of each side's busiest leave to
+ * be read off by eye (a function busy on one side alone is in one list).
+ */
+export function comparedProfiles([firstName, first], [secondName, second]) {
+  const places = new Set([...first.keys(), ...second.keys()]);
+  const rows = [...places]
+    .map((place) => ({ place, mine: first.get(place) ?? 0, theirs: second.get(place) ?? 0 }))
+    .filter((row) => Math.abs(row.mine - row.theirs) >= COMPARED_LEAST_MS)
+    .sort((a, b) => Math.abs(b.mine - b.theirs) - Math.abs(a.mine - a.theirs))
+    .slice(0, COMPARED_SHOWN)
+    .map((row) => comparedRow(row.place, row.mine, row.theirs));
+  const head = `the profiles compared, ${firstName} against ${secondName} (total time, with what each called):`;
+  return rows.length ? [head, ...rows].join('\n') : `${head} no function differs by ${COMPARED_LEAST_MS} ms`;
 }
 
 /**

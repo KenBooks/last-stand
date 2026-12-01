@@ -5,7 +5,9 @@
 // what was placed (`vertex_hook`). Placed at every vertex, a blade of nine was placed nine times in every pass
 // that drew it, one dropped as often as one kept: on a phone over the shoulder at Very low the grass was 8.4 ms
 // of a 16.8 ms frame, 1.7 of it its shading (J0RW-1EP5, SSB2-NWEB).
-import * as THREE from 'three';
+import {
+  CanvasTexture, ClampToEdgeWrapping, DataTexture, LinearFilter, NoColorSpace, RGBAFormat, Texture, type DataImage,
+} from '../api/index.ts';
 import type { BladeNumbers, BladeUniforms } from '../../world/meadowNodes';
 import { rustShader, type RustLook, type RustShader } from '../custom';
 import { TUNE } from '../globals';
@@ -14,7 +16,7 @@ import { noiseTable, noiseWgsl } from './noiseTable';
 import { SOLID_RANGE } from '../../world/meadowSolids';
 
 /** each mask with the solids' map in its green, made the first time it's asked for (both are made once, at build) */
-const packed = new WeakMap<THREE.Texture, THREE.DataTexture>();
+const packed = new WeakMap<Texture, DataTexture>();
 
 /**
  * The meadow's softened mask (its red, as the grass reads it) with the lowest solid over each of its texels in its
@@ -22,13 +24,14 @@ const packed = new WeakMap<THREE.Texture, THREE.DataTexture>();
  * lowest, so it holds a blade under anything a finer read would. As big on the GPU as the mask alone (512 x 512, 1 MB),
  * where a map of its own would add one the stages placing a blade can't read.
  */
-function maskWithSolids(mask: THREE.CanvasTexture, solids: THREE.DataTexture): THREE.DataTexture {
+function maskWithSolids(mask: CanvasTexture, solids: DataTexture): DataTexture {
   let made = packed.get(mask);
   if (made) return made;
   const canvas = mask.image as HTMLCanvasElement;
   const side = canvas.width;
   const bytes = new Uint8Array(canvas.getContext('2d')!.getImageData(0, 0, side, side).data);
-  const { data, width } = solids.image as { data: Uint8Array; width: number };
+  const image = solids.image as DataImage;
+  const data = image.data as Uint8Array, width = image.width;
   const ratio = width / side;
   for (let row = 0; row < side; row++) {
     const r0 = Math.floor(row * ratio);
@@ -43,10 +46,10 @@ function maskWithSolids(mask: THREE.CanvasTexture, solids: THREE.DataTexture): T
       bytes[(row * side + col) * 4 + 1] = lowest;
     }
   }
-  made = new THREE.DataTexture(bytes, side, side, THREE.RGBAFormat);
-  made.colorSpace = THREE.NoColorSpace;
-  made.minFilter = made.magFilter = THREE.LinearFilter;
-  made.wrapS = made.wrapT = THREE.ClampToEdgeWrapping;
+  made = new DataTexture(bytes, side, side, RGBAFormat);
+  made.colorSpace = NoColorSpace;
+  made.minFilter = made.magFilter = LinearFilter;
+  made.wrapS = made.wrapT = ClampToEdgeWrapping;
   made.generateMipmaps = false;
   made.needsUpdate = true;
   packed.set(mask, made);
@@ -414,9 +417,21 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   // (the material's colour less the vertices': those shade what's laid over it too)
   let tinted = max(in.color.rgb, vec3f(1e-4));
   let own = (*s).base.rgb / tinted;
-  let patches = blade_noise(xz * 0.15) * 0.6 + blade_noise(xz * 0.9 + 4.0) * 0.4;
+  var patches = blade_noise(xz * 0.15);
+  if (fract(g.shelter_lit.z) < 0.1) { patches = patches * 0.6 + blade_noise(xz * 0.9 + 4.0) * 0.4; }
   let shade = own.g * 0.6 + 0.8;
   let sward = mix(vec3f(0.05, 0.11, 0.025), vec3f(0.11, 0.17, 0.04), patches) * shade;
+  // (the barest level, the level's fraction in shelter_lit.z: the mask read where the pixel is and its edge cut
+  // by one read of the noise, where six made it ragged: three lookups a pixel in all. Nine were half a phone's
+  // frame out in the open at Very low, 8.4 ms of 16.1, WTSY-GXR3. With no noise at its edge the training yard's
+  // worn earth, the mask half way, was plain grass)
+  if (fract(g.shelter_lit.z) > 0.1) {
+    let read = mask_at(xz / (m.c[0].x * 2.0) + 0.5);
+    let edge = 1.0 - abs(read * 2.0 - 1.0);
+    let grass = clamp(read + (meadow_noise(xz * 4.7 + 3.7) - 0.5) * edge * 1.1, 0.0, 1.0);
+    (*s).base = vec4f(mix(own, sward, smoothstep(0.1, 0.7, grass)) * tinted, (*s).base.a);
+    return true;
+  }
   (*s).base = vec4f(mix(own, sward, smoothstep(0.1, 0.7, meadow_at(xz, m.c[0].x))) * tinted, (*s).base.a);
   return true;
 }
@@ -431,7 +446,7 @@ export function bladeLook(u: BladeUniforms, combed: boolean, numbers: BladeNumbe
     // (the mask with the solids' map in its green: the two maps read where a blade is placed, the compute and
     // vertex stages, are this and the ground's noise table, #849; the look's volume is the pixel stage's alone, and
     // read there it stopped the renderer, "Entry point's stage (Compute) is not in the binding visibility")
-    maps: [maskWithSolids(u.uMeadow.value as THREE.CanvasTexture, u.uSolid.value as THREE.DataTexture), noiseTable()],
+    maps: [maskWithSolids(u.uMeadow.value as CanvasTexture, u.uSolid.value as DataTexture), noiseTable()],
     position: 'bv',
     before: true,
     numbers(out) {
@@ -461,6 +476,6 @@ export function bladeLook(u: BladeUniforms, combed: boolean, numbers: BladeNumbe
 }
 
 /** The ground under the meadow: `mask` in the engine's first extra map. */
-export function swardLook(mask: THREE.Texture, half: number): RustLook {
+export function swardLook(mask: Texture, half: number): RustLook {
   return { shader: SWARD, maps: [mask, noiseTable()], numbers(out) { out[0] = half; } };
 }

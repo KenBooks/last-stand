@@ -15,18 +15,20 @@ export function shareOf(part: PartCost): number {
 /** A part's cost as a line: what it takes, its share of the frame, the frame with it and without; on WebGPU, the
  *  pipelines made while it was timed (WebGL's line as it was). */
 function partLine(part: PartCost, onWebGPU = false): string {
+  if (part.lost) return `${part.name}: not measured (${part.lost})`;
   const takes = part.on - part.off;
   const made = onWebGPU && part.compiled ? `, ${part.compiled} pipelines made` : '';
   const known = part.error === undefined ? '' : ` ±${part.error.toFixed(1)}`;
   const faint = costKnown(part) ? '' : ', not told apart from nothing';
+  const cut = part.cut ? `, cut short at ${part.rounds} rounds by the profile's time` : '';
   return `${part.name}: ${takes.toFixed(1)}${known} ms, ${shareOf(part).toFixed(0)}% of its frame `
-    + `(${part.on.toFixed(1)} with it, ${part.off.toFixed(1)} without${made}${faint})`;
+    + `(${part.on.toFixed(1)} with it, ${part.off.toFixed(1)} without${made}${faint}${cut})`;
 }
 
 /** How far the frame's own time moved from part to part, said where it's by over a fifth: the GPU's clock moving
  *  under the profile, each part's share then of the frame it was timed in. */
 function driftLine(parts: PartCost[]): string[] {
-  const frames = parts.map((part) => part.on).filter((on) => on > 0);
+  const frames = parts.map((part) => part.on).filter((on) => on > 0 && Number.isFinite(on));
   if (frames.length < 2) return [];
   const [least, most] = [Math.min(...frames), Math.max(...frames)];
   if (most < least * 1.2) return [];
@@ -42,11 +44,20 @@ export function profileLines(found: Profile): string[] {
   const made = onWebGPU
     ? `${found.compiled} pipelines made (${found.compiledAtDraw ?? 0} at a draw), on ${found.renderer}`
     : `${found.compiled} programs compiled`;
-  const timed = found.gpuTimed ? 'timed by the GPU\'s timestamps' : 'drawn and waited for';
-  const frame = `the frame ${found.frame.toFixed(1)} ms (${fps} fps), each frame ${timed}; `
+  const timed = found.gpuTimed ? 'timed by the GPU\'s timestamps'
+    : found.clockStopped ? 'timed by the GPU\'s timestamps till they stopped coming, where its timing ended'
+      : found.clockLost ? `timed by the GPU's timestamps but ${found.clockLost.frames} drawn and waited for, their `
+        + `times lost (the last ${found.clockLost.last})`
+      : 'drawn and waited for';
+  // (a frame the GPU's clock never timed is said so, never read as 0 ms)
+  const whole = found.frame > 0 ? `the frame ${found.frame.toFixed(1)} ms (${fps} fps)` : 'the frame not measured';
+  const frame = `${whole}, each frame ${timed}; `
     + `profiled in ${found.seconds.toFixed(1)} s, ${made}`
-    + (found.idle === undefined ? '' : `, the GPU kept drawing in ${((1 - found.idle) * 100).toFixed(0)}% of the frames between`);
+    + (found.idle === undefined ? '' : `, the GPU kept drawing in ${((1 - found.idle) * 100).toFixed(0)}% of the frames between`)
+    + (found.ahead === undefined ? '' : ` (at most ${found.ahead} of its frames still to finish)`);
   const lines = [frame];
+  if (found.clockStopped && found.clockLost) lines.push(`the GPU's clock stopped ${found.clockLost.last}`);
+  lines.push(...(found.failed ?? []).map((failed) => `${failed.section}: not measured (${failed.why})`));
   if (found.byParts) lines.push(...gpuPartsLines(found.byParts, found.frame));
   if (found.byParts) lines.push('each part taken out and put back in turns (these overlap, and don\'t add up):');
   lines.push(...driftLine(found.parts), ...found.parts.map((part) => partLine(part, onWebGPU)));

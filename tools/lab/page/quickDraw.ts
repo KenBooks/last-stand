@@ -7,7 +7,7 @@
 // the shot's own damage. The targets are the owner's choice: the first tapped arrow loosed within 0.26 s of the press,
 // a full draw within 0.82 s, a quick arrow at least 0.45 of a full one and tapping at least 0.75 of full draws'
 // damage a second; and every shot loosed must strike (or it measured nothing).
-import * as THREE from 'three';
+import { Vec3 } from './sceneApi.ts';
 import type { Fixture, Frame, Lab, Report } from './lab';
 import type { ViewMode } from '../../../src/core/renderer';
 import type { Enemy } from '../../../src/entities/enemy';
@@ -75,7 +75,7 @@ interface Played {
 }
 
 /** A Hollow Husk risen at `spot`, standing as the training dummy does, every hit on it caught. */
-async function standFoe(lab: Lab, spot: THREE.Vector3, hit: (amount: number) => void): Promise<Enemy> {
+async function standFoe(lab: Lab, spot: Vec3, hit: (amount: number) => void): Promise<Enemy> {
   const foe = lab.spawnFoe('husk', spot);
   Object.assign(foe, { def: { ...foe.def, ai: 'idle', evade: undefined } });
   const takeDamage = foe.takeDamage.bind(foe);
@@ -88,7 +88,7 @@ async function standFoe(lab: Lab, spot: THREE.Vector3, hit: (amount: number) => 
 }
 
 /** The foe kept on its spot and living, and his own critical hits put to nothing. */
-function keep(foe: Enemy, spot: THREE.Vector3): void {
+function keep(foe: Enemy, spot: Vec3): void {
   foe.pos.set(spot.x, foe.pos.y, spot.z);
   foe.life = LIVING;
   foe.cd = 99;
@@ -96,12 +96,12 @@ function keep(foe: Enemy, spot: THREE.Vector3): void {
 }
 
 /** Where the arrows are aimed: low on the foe's body. */
-function aimOn(foe: Enemy): THREE.Vector3 {
+function aimOn(foe: Enemy): Vec3 {
   return foe.pos.clone().setY(foe.obj.position.y + foe.height * AIM_SHARE);
 }
 
 /** The frame's input: the left button held or not, aimed at `point` (the close views' crosshair on it too). */
-function input(held: boolean, point: THREE.Vector3, view: ViewMode): Frame {
+function input(held: boolean, point: Vec3, view: ViewMode): Frame {
   const aimed: Frame = view === 'top' ? { aim: point } : { aim: point, sight: point };
   return held ? { ...aimed, m0: true } : aimed;
 }
@@ -133,7 +133,7 @@ async function playWay(lab: Lab, view: ViewMode, way: Way, plant: Plant | null):
 async function shoot(lab: Lab, view: ViewMode, way: Way, def: SkillDef): Promise<Played> {
   const played: Played = { shots: [], hits: [], hitFrames: [] };
   const hero = G.player;
-  const ahead = new THREE.Vector3(Math.sin(FACING), 0, Math.cos(FACING));
+  const ahead = new Vec3(Math.sin(FACING), 0, Math.cos(FACING));
   const spot = hero.pos.clone().setY(0).addScaledVector(ahead, AHEAD);
   let frame = 0;
   const foe = await standFoe(lab, spot, (amount) => {

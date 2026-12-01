@@ -10,6 +10,11 @@
 import * as aside from '../../../src/engine/pipelinesAside';
 import type { PipelineAsked } from '../../../src/engine/pipelinesAside';
 import { loadingSteps } from '../../../src/ui/loading';
+import { RUST } from '../../../src/engine/index';
+import { G } from '../../../src/state';
+import type { Mesh, Node } from '../../../src/engine/api';
+import { askerOf } from './askers';
+import { heldTheBootCanary } from './pipelinesHeld';
 import type { Lab, Report } from './lab';
 
 /** The census, where the tree keeps one (a tree before it: none, as an A/B's other side may be). */
@@ -38,6 +43,25 @@ function stepAt(at: number): string {
     if (shown.at <= at) step = shown.label;
   }
   return step;
+}
+
+/** Whether a frame under the loading screen waited for `pipeline` (a census without the field: taken as so). */
+function heldTheBoot(pipeline: PipelineAsked): boolean {
+  return (pipeline as { heldTheBoot?: boolean }).heldTheBoot ?? true;
+}
+
+/** When `pipeline` was asked for and whether the boot's frames waited for it, where the census says. */
+function whenAsked(pipeline: PipelineAsked): string {
+  const said = pipeline as { booting?: boolean; heldTheBoot?: boolean };
+  if (said.booting === false) return ' (asked after the boot)';
+  if (said.heldTheBoot === false) return ' (asked in the boot, never waited for)';
+  return '';
+}
+
+/** Who asked for `pipeline`, where the tree's census keeps its stack (a dev build's), as ` asked by ...`. */
+function askedBy(pipeline: PipelineAsked): string {
+  const stack = (pipeline as { stack?: string }).stack;
+  return stack ? `\n    asked by ${askerOf(stack)}` : '';
 }
 
 /** The pipelines asked for, by step and then kind, those of the last step and after under one name. */
@@ -80,6 +104,41 @@ async function lobbyFrames(lab: Lab, frames: number, canary: boolean): Promise<v
   }
 }
 
+/** The scene's path to `node`, its names (or its kind) from the top. */
+function pathOf(node: Node): string {
+  const names: string[] = [];
+  for (let at: Node | null = node; at && at !== G.scene; at = at.parent) names.unshift(at.name || at.type);
+  return names.join(' / ');
+}
+
+/**
+ * The meshes drawn by the batches whose pipeline a frame's draw met first (the engine's note, `askedInDraw`),
+ * each by its path and how many: what to hand over as it's built. None where the tree has no such note (an
+ * A/B's other side).
+ */
+function meshesAskedLate(): string[] {
+  const bridge = RUST.bridge as { askedInDraw?: (scene: Node) => { mesh: Mesh }[] } | null;
+  if (!bridge?.askedInDraw) return [];
+  const counts = new Map<string, number>();
+  for (const { mesh } of bridge.askedInDraw(G.scene)) {
+    const path = pathOf(mesh);
+    counts.set(path, (counts.get(path) ?? 0) + 1);
+  }
+  const lines = [...counts].map(([path, count]) => (count > 1 ? `  ${path} x${count}` : `  ${path}`));
+  return ["drawn by what a frame's draw met first (the engine's note):", ...(lines.length ? lines : ['  none'])];
+}
+
+/** The pipelines the boot made there and then, on the GPU's process's main thread (`MADE_AT_ONCE`, a tree before
+ *  it none). */
+function madeAtOnceLines(): string[] {
+  const made = (aside as { MADE_AT_ONCE?: string[] }).MADE_AT_ONCE;
+  if (!made) return [];
+  const onTheSpot = aside.PIPELINES.notes.filter(([, note]) => note.includes('made on the spot'));
+  return [`made there and then while booting: ${made.length}`, ...made.map((what) => `  ${what}`),
+    `kept ones needed before they were ready, made on the spot: ${onTheSpot.length}`,
+    ...onTheSpot.map(([at, note]) => `  at ${at} ms ${note}`)];
+}
+
 /** `lab pipelines`: what the boot asked for, step by step, and what `frames` of the lobby drew with. */
 export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Promise<Report> {
   const lastStep = loadingSteps[loadingSteps.length - 1];
@@ -95,6 +154,9 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
   // (what the lobby's frames draw with, first asked for in the boot's last step: that step waits for each with
   // nothing else left to do, where one asked for as its thing is built compiles beside the steps between)
   const drawnLate = asked.filter((pipeline) => pipeline.at >= lastStep.at && pipeline.drawn);
+  // (of those, the ones a frame under the loading screen waited for, where the census says (a tree before it:
+  // every one): asked for behind the lobby once it shows, or never set by the boot's frames, none held it)
+  const heldLate = drawnLate.filter(heldTheBoot);
   const lines = [
     `${asked.length} scene pipelines asked for by the end of the boot, ${underLoading.length} of them before its `
       + `last step ("${lastStep.label}"); ${options.canary ? 'no' : options.frames} frames of the lobby drawn`,
@@ -102,7 +164,12 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
     ...stepLines(tallied(asked, lastStep.at)),
     `asked before the last step and never drawn in the lobby: ${unseen.length} of ${underLoading.length}`,
     ...stepLines(tallied(unseen, lastStep.at)),
-    `drawn in the lobby and first asked for in the boot's last step: ${drawnLate.length}`,
+    `drawn in the lobby and first asked for in the boot's last step: ${drawnLate.length}, `
+      + `${heldLate.length} of them waited for by its frames`,
+    `waited for by the boot's frames, whenever asked: ${asked.filter(heldTheBoot).length} of ${asked.length}`,
+    ...drawnLate.map((pipeline) => `  ${pipeline.what}${whenAsked(pipeline)}${askedBy(pipeline)}`),
+    ...(heldLate.length ? meshesAskedLate() : []),
+    ...madeAtOnceLines(),
   ];
   const problems: string[] = [];
   if (options.canary) {
@@ -110,11 +177,14 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
     problems.push(drawn.length === 0
       ? `the canary: none of the ${asked.length} read as drawn, as planted`
       : `the canary missed: ${drawn.length} read as drawn with no frame drawn`);
+    const held = await heldTheBootCanary(lab);
+    lines.push(held.line);
+    if (held.problem) problems.push(held.problem);
   } else if (drawn.length === 0) {
     problems.push('the lobby drew with none of the pipelines asked for: nothing was measured');
   }
-  if (drawnLate.length > 0 && !options.canary) {
-    problems.push(`${drawnLate.length} pipelines the lobby draws with were first asked for in the boot's last `
+  if (heldLate.length > 0 && !options.canary) {
+    problems.push(`${heldLate.length} pipelines the lobby draws with were first asked for in the boot's last `
       + 'step, which waits for them: what draws with them is to be handed to the engine as it is built');
   }
   if (underLoading.length > UNDER_LOADING_MOST) {

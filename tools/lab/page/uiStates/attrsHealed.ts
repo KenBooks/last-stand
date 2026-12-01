@@ -120,14 +120,17 @@ function judge(canary: boolean): Found {
 
 const STATE: Steps = {
   order: 24,
-  open() {
+  async open(lab) {
     const hero = G.player;
-    showPanels('inventory');
+    await showPanels(lab, 'inventory');
     document.querySelector<HTMLElement>('.menu-right .tab[data-tab="attrs"]')!.click();
     const life = hero.life;
     hero.life = hero.stats.maxLife;
     held = { thread: beginThread(), life };
     updateAttributes();
+    // (the tab laid out where the engine draws it first: opened in the click's moment, the row read no box yet and
+    // its card stood in the window's corner)
+    await lab.step(3);
     breakdownOf(ROW);
   },
   close() {

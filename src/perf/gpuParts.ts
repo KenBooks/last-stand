@@ -32,7 +32,8 @@ const medianOf = (values: number[]): number => [...values].sort((a, b) => a - b)
 /**
  * The frame drawn broken down until `FRAMES` of them have been timed: `draw` once in each of the browser's frames
  * (`nextFrame`), the engine breaking down each whose times aren't on their way and drawing the others as they are
- * (the GPU kept drawing meanwhile). Nothing where the engine isn't drawing or the browser gives it no timestamps.
+ * (the GPU kept drawing meanwhile; the profile's `draw` draws nothing while the GPU is behind, so the times come
+ * back). Nothing where the engine isn't drawing or the browser gives it no timestamps.
  */
 export async function gpuParts(draw: () => void, nextFrame: () => Promise<void>,
   cancelled: () => boolean = () => false): Promise<GpuParts | undefined> {

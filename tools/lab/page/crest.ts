@@ -1,18 +1,15 @@
-// `lab crest`: the village's crest blown away as the lobby shows it (src/ui/crestBlow.ts). Its first blow must be on
-// the context the boot made at its start, while the GPU's process was idle (`prepareCrest`): made as the crest was
-// found, half way through the boot, that context waited 3.7 s behind the lobby's compiles on a CPU slowed four times,
-// as a laptop's AMD Radeon held its boot 3.8 s and an Adreno 810 7.4 (traces EP2G-9M10, 4NA2-KWVF). At High each blow
-// is the wind's; at Very low the crest fades, with no context made for it. The loading screen's exit is held to the
-// same (`prepareExit` in loading.ts): a context made at High, none at Very low, where it fades; and a context let go
-// is never lost by hand (`loseContext` waits on the GPU's process: as the lobby showed, an Adreno 810's boot held 13 s
-// behind the pipelines it was compiling, trace DMDE-1E1R). `--canary` puts the level at Very low for the High blow,
-// which must be caught as a fade, and makes the exit's context at Very low, as main made it at every level.
+// `lab crest`: the village's crest blown away as the lobby shows it (src/ui/crestBlow.ts), and the loading screen's
+// exit made ready as the boot makes it (`prepareExit` in loading.ts). Both are drawn by the engine on a canvas of their
+// own (Bulwark's wind.rs, `windFieldOn`): no WebGL2 context, whose making and links waited behind the game's compiles
+// on the GPU's process (3.7 s on a CPU slowed four times, a laptop's Radeon 3.8, an Adreno 810 7.4: traces EP2G-9M10,
+// 4NA2-KWVF), so both blow at every quality level now, Very low too, where they faded. With reduced motion they fade.
+// Each blow by the wind must be drawn by the engine, frame by frame (`WIND_WATCH.drawn`). The first blow is on the
+// canvas the boot made at its start (`prepareCrest`). `--canary` marks the device too slow for the wind before the
+// Very low blow and the Very low exit, which must be caught as a fade and no canvas made.
 //
 // The lab's pages have the wind off (reduced motion, and the device marked slow: `freshStorage` in node/browser.mjs),
-// so its boot faded the crest and made no context for it: the wind is let back on here, the boot's context made and
-// the crest found as the boot does them, and both put back after. A context's link is asked after on the browser's own
-// timers (`readWhenLinked` in logoWind.ts), which the lab's stepped frames leave no time for: each read waits a moment
-// of the browser's clock, as the game's frames leave it.
+// so its boot faded the crest and made no canvas for it: the wind is let back on here, the boot's canvas made and the
+// crest found as the boot does them, and both put back after.
 import * as crestBlow from '../../../src/ui/crestBlow';
 import * as loading from '../../../src/ui/loading';
 import * as logoWind from '../../../src/ui/logoWind';
@@ -32,7 +29,6 @@ interface CrestNow {
   waiting: boolean;
   fromBoot: boolean;
   linked?: boolean;
-  lost?: boolean;
 }
 
 /** The crest's functions a tree from before `crestNow` lacks. */
@@ -41,11 +37,12 @@ interface CrestReads {
   prepareCrest?: () => void;
 }
 
-/** frames the crest is watched for its blow: its 8 s and the blow itself, at the lab's 60 a second */
-const WATCHED_FRAMES = 60 * 12;
+/** frames the crest is watched for its blow: its 8 s and the blow itself (4.3 s), at the lab's 60 a second (at 12 s
+ *  each blow was still running as the next was put back, and its frames were counted as the next one's) */
+const WATCHED_FRAMES = 60 * 14;
 /** frames between reads of whether it has gone */
 const READ_EVERY = 30;
-/** the browser's own ms let pass at each read, for the link's asks on its timers */
+/** the browser's own ms let pass at each read, for what the browser does on its own time */
 const PAUSE_MS = 20;
 /** the key that marks the device too slow for the wind (`SLOW_KEY` in logoWind.ts), and the lab's mark in it */
 const SLOW_KEY = 'last-stand.logo-wind-slow';
@@ -60,45 +57,29 @@ interface ExitReads {
 }
 const exitReads = { ...loading, ...logoWind } as ExitReads;
 
-/** How many contexts were lost by hand since `countLosses` began (each `WEBGL_lose_context`'s `loseContext`). */
-let losses = 0;
-let counting = false;
+/** The engine's field's watch, in a tree whose wind the engine draws. */
+type Watch = { homes: number; drawn: ((canvas: HTMLCanvasElement) => void) | null };
+const watch = (logoWind as { WIND_WATCH?: Watch }).WIND_WATCH;
 
-/** Each context's `loseContext` counted from here on: the extension's prototype, every context's, patched once,
- *  found on a context of the check's own (the page's globals don't hold its interface). */
-function countLosses(): void {
-  if (counting) return;
-  counting = true;
-  const own = document.createElement('canvas').getContext('webgl2')?.getExtension('WEBGL_lose_context');
-  if (!own) throw new Error('the page has no WEBGL_lose_context to count its losses by');
-  const prototype = Object.getPrototypeOf(own) as WEBGL_lose_context;
-  const lose = prototype.loseContext;
-  prototype.loseContext = function (this: WEBGL_lose_context): void {
-    losses++;
-    lose.call(this);
-  };
-}
+/** The frames the engine has drawn a wind's field on since the check began. */
+let drawnFrames = 0;
 
-/** The loading screen's exit's context made as the boot makes it at `level`, then let go as a fade lets it go;
- *  problems where it's made at a level that fades, missing at one that blows, or lost by hand. */
-function exitAt(level: QualitySetting, lines: string[], problems: string[], canary: boolean): void {
+/** The loading screen's exit's canvas made as the boot makes it at `level` (the device marked slow: `slow`), then let
+ *  go; a problem where it isn't made, as it blows at every level (or is made for a device marked slow). */
+function exitAt(level: QualitySetting, lines: string[], problems: string[], slow: boolean): void {
   if (!exitReads.prepareExit || !exitReads.exitWindAhead) {
     lines.push('the exit: a tree before prepareExit');
     return;
   }
   setQuality(level);
-  // (the canary: made at every level, as main made it)
-  if (canary) logoWind.prepareWind();
-  else exitReads.prepareExit();
+  if (slow) localStorage.setItem(SLOW_KEY, LAB_SLOW);
+  exitReads.prepareExit();
+  localStorage.removeItem(SLOW_KEY);
   const made = exitReads.exitWindAhead();
-  const fades = level === 'low' || level === 'verylow';
-  const before = losses;
   logoWind.dropWind();
-  const lost = losses - before;
-  lines.push(`the exit at ${level}: ${made ? 'a context made' : 'no context made'}, ${lost} lost by hand as let go`);
-  if (fades && made) problems.push(`the exit's context made at ${level}, where it fades`);
-  if (!fades && !made) problems.push(`no context made for the exit at ${level}, where it blows`);
-  if (lost > 0) problems.push(`the exit's context lost by hand at ${level} (loseContext waits on the GPU's process)`);
+  const marked = slow ? ', the device marked slow (the canary)' : '';
+  lines.push(`the exit at ${level}${marked}: ${made ? 'its canvas made' : 'no canvas made'}`);
+  if (!made) problems.push(`no canvas made for the exit at ${level}, where it blows`);
 }
 
 /** How the crest stands now, or null in a tree whose crest says nothing of it (main's, before `crestNow`). */
@@ -120,22 +101,46 @@ async function watchBlow(lab: Lab): Promise<CrestNow | null> {
 /** A line saying how the crest stood. */
 function lineOf(name: string, now: CrestNow | null): string {
   if (!now) return `${name}: the crest says nothing of how it stands (a tree before crestNow)`;
-  const how = [now.fromBoot && 'the boot\'s', now.linked && 'linked', now.lost && 'lost'].filter(Boolean);
-  const context = now.waiting ? `a context waiting${how.length ? ` (${how.join(', ')})` : ''}` : 'no context waiting';
-  return `${name}: ${now.state}, its last blow ${now.went ?? 'none yet'}, ${context}`;
+  const how = now.fromBoot ? ' (the boot\'s)' : '';
+  const canvas = now.waiting ? `a canvas waiting${how}` : 'no canvas waiting';
+  return `${name}: ${now.state}, its last blow ${now.went ?? 'none yet'}, ${canvas}`;
 }
 
-/** The crest put back up at `level` (the lobby left and entered again; at the boot, found as it finds it), then
- *  blown; its lines added. */
-async function blowAt(lab: Lab, level: QualitySetting, name: string, lines: string[], boot = false):
-Promise<CrestNow | null> {
-  setQuality(level);
-  if (boot) crestBlow.initCrestBlow();
+/** How a blow should go and how it's set up: at `level`, with reduced motion (`still`) or the device marked slow. */
+interface Blow {
+  level: QualitySetting;
+  name: string;
+  still?: boolean;
+  slow?: boolean;
+  boot?: boolean;
+}
+
+/** The crest put back up as `blow` says (the lobby left and entered again; at the boot, found as it finds it), then
+ *  blown; its lines added, with the frames the engine drew it in. */
+async function blowAs(lab: Lab, blow: Blow, lines: string[]): Promise<{ now: CrestNow | null; frames: number }> {
+  setQuality(blow.level);
+  await lab.reduceMotion(blow.still === true);
+  if (blow.slow) localStorage.setItem(SLOW_KEY, LAB_SLOW);
+  if (blow.boot) crestBlow.initCrestBlow();
   else crestBlow.updateCrestBlow(0, false);
-  lines.push(lineOf(`${name}, put back`, crestNow()));
-  const blown = await watchBlow(lab);
-  lines.push(lineOf(`${name}, blown`, blown));
-  return blown;
+  lines.push(lineOf(`${blow.name}, put back`, crestNow()));
+  const before = drawnFrames;
+  const now = await watchBlow(lab);
+  localStorage.removeItem(SLOW_KEY);
+  await lab.reduceMotion(false);
+  const frames = drawnFrames - before;
+  lines.push(`${lineOf(`${blow.name}, blown`, now)}${watch ? `, drawn by the engine in ${frames} frames` : ''}`);
+  return { now, frames };
+}
+
+/** A blow's problems: gone by `went`, and by the wind drawn by the engine. */
+function judgeBlow(name: string, blown: { now: CrestNow | null; frames: number }, went: 'wind' | 'fade',
+  problems: string[]): void {
+  const { now, frames } = blown;
+  if (now && now.went !== went) problems.push(`the crest blown ${name} went by ${now.went ?? 'nothing'}, not ${went}`);
+  if (watch && went === 'wind' && now?.went === 'wind' && frames === 0) {
+    problems.push(`the crest blown ${name} by the wind drew no frame by the engine`);
+  }
 }
 
 /** The wind let on (`on`) or off as the lab has it. */
@@ -145,33 +150,35 @@ async function windOn(lab: Lab, on: boolean): Promise<void> {
   else localStorage.setItem(SLOW_KEY, LAB_SLOW);
 }
 
-/** `lab crest`: the crest's first blow on the boot's context, a blow at High by the wind, one at Very low faded. */
+/** `lab crest`: the exit's canvas made at every level, the crest's first blow on the boot's canvas, blows at High and
+ *  Very low by the wind, drawn by the engine, one with reduced motion faded. */
 export async function crestBlows(lab: Lab, options: CrestOptions): Promise<Report> {
   const problems: string[] = [];
   const lines: string[] = [`booted at ${qualityLevel()}`];
   const setting = qualitySetting();
-  countLosses();
+  if (watch) watch.drawn = () => { drawnFrames++; };
   await windOn(lab, true);
   try {
     exitAt('high', lines, problems, false);
     exitAt('verylow', lines, problems, options.canary);
-    // (the boot's context made as the boot makes it, at the level it starts at, and the crest found as it finds it)
+    // (the boot's canvas made as the boot makes it, and the crest found as it finds it)
     setQuality('high');
     reads.prepareCrest?.();
-    const high = await blowAt(lab, options.canary ? 'verylow' : 'high', 'at High', lines, true);
-    if (options.canary) lines.push('(the canary: the High blow at Very low)');
-    if (high && high.went !== 'wind') problems.push(`the crest blown at High went by ${high.went ?? 'nothing'}`);
+    const high = await blowAs(lab, { level: 'high', name: 'at High', boot: true }, lines);
+    judgeBlow('at High', high, 'wind', problems);
     const firstTook = lines.find((line) => line.startsWith('at High, put back')) ?? '';
-    if (reads.prepareCrest && !options.canary && !firstTook.includes('the boot\'s')) {
-      problems.push('the first blow\'s context isn\'t the one the boot made at its start (prepareCrest)');
+    if (reads.prepareCrest && !firstTook.includes('the boot\'s')) {
+      problems.push('the first blow\'s canvas isn\'t the one the boot made at its start (prepareCrest)');
     }
-    const again = await blowAt(lab, 'high', 'at High again', lines);
-    if (again && again.went !== 'wind') problems.push(`the crest blown again went by ${again.went ?? 'nothing'}`);
-    const low = await blowAt(lab, 'verylow', 'at Very low', lines);
-    if (low && low.went !== 'fade') problems.push(`the crest blown at Very low went by ${low.went ?? 'nothing'}`);
-    if (low?.waiting) problems.push('a context waits for a blow at Very low, which fades');
-    if (losses > 0) problems.push(`${losses} of the wind's contexts lost by hand (loseContext waits on the GPU)`);
+    const again = await blowAs(lab, { level: 'high', name: 'at High again' }, lines);
+    judgeBlow('again', again, 'wind', problems);
+    const low = await blowAs(lab, { level: 'verylow', name: 'at Very low', slow: options.canary }, lines);
+    if (options.canary) lines.push('(the canary: the device marked slow for the Very low blow)');
+    judgeBlow('at Very low', low, 'wind', problems);
+    const still = await blowAs(lab, { level: 'high', name: 'with reduced motion', still: true }, lines);
+    judgeBlow('with reduced motion', still, 'fade', problems);
   } finally {
+    if (watch) watch.drawn = null;
     setQuality(setting);
     await windOn(lab, false);
   }

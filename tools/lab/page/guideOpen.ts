@@ -22,7 +22,8 @@ import * as portraits from '../../../src/ui/guide/portraits';
 import { toLobby } from './hallMoves';
 import * as behind from '../../../src/game/behind';
 import { perfClock } from '../../../src/ui/perfHud';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, PIPELINES_ASKED, type PipelineAsked } from '../../../src/engine/pipelinesAside';
+import { askerOf } from './askers';
 
 /** Options of `lab guide`. */
 export interface GuideOptions {
@@ -123,7 +124,9 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
   };
   const clock = perfClock.now;
   perfClock.now = realNow;
-  const programs = PIPELINES.made;
+  const askedBefore = PIPELINES_ASKED.length;
+  const callers = watchAskers();
+  const askedLine = (one: PipelineAsked): string => `${one.what}, asked by ${callers.get(one)?.by || 'nothing seen'}`;
 
   try {
     // (the opening: G's frame, and the frames after it, which make what it asked for)
@@ -217,7 +220,13 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
     // (a long task's report comes in a task after it)
     await realWait(50);
     observer.disconnect();
-    const linked = PIPELINES.made - programs;
+    // (what they were, as the engine was asked for them, and who asked: in play, or behind the lobby ahead of their
+    // need, as the engine's walk asks for the rooms' layers, which the game doesn't count as compiled late)
+    const asked = PIPELINES_ASKED.slice(askedBefore);
+    const inPlay = asked.filter((one) => callers.get(one)?.inPlay);
+    const linked = inPlay.length;
+    const linkedWhat = inPlay.map(askedLine).join('; ');
+    const aheadWhat = asked.filter((one) => !callers.get(one)?.inPlay).map(askedLine).join('; ');
 
     // (a long task begun before G was the lobby's own, not the guide's: told apart, not judged)
     const walkFrom = frames[0]?.from ?? 0;
@@ -243,7 +252,8 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
       `places seen waiting for their picture: ${waitingSeen}, ${bare.size ? `without a spinner: ${[...bare].join(', ')}` : 'each with its spinner'}`,
       `the opening's longest frame ${opening.toFixed(1)} ms; the walk's longest moment ${longest.ms.toFixed(1)} ms (${longest.what}), at most ${MOST_MS}`,
       `the longest: ${all.slice(0, LISTED).map((m) => `${m.what} ${m.ms.toFixed(1)} ms`).join('; ')}`,
-      `long tasks of the page's: ${tasks.length}${before.length ? ` (and ${before.length} begun before G, the lobby's own: ${before.map((t) => `${t.ms.toFixed(0)} ms`).join(', ')})` : ''}; programs the game's renderer linked: ${linked}`,
+      `long tasks of the page's: ${tasks.length}${before.length ? ` (and ${before.length} begun before G, the lobby's own: ${before.map((t) => `${t.ms.toFixed(0)} ms`).join(', ')})` : ''}; pipelines first asked for in play: ${linked}${linkedWhat ? ` (${linkedWhat})` : ''}`
+        + `${aheadWhat ? `; asked behind the lobby, ahead of their need (not judged): ${aheadWhat}` : ''}`,
       `the browser's compiles of the pictures, waited for: ${compiles.length ? `${compiles.length}, ${Math.min(...compiles).toFixed(0)} to ${Math.max(...compiles).toFixed(0)} ms, ${compiles.reduce((a, b) => a + b, 0).toFixed(0)} ms in all (the longest: ${slowCompiles})` : 'none'}`,
       `the pictures' renderer made in ${portraits.portraitPieces.find((p) => p.what === 'the renderer made')?.ms.toFixed(1) ?? '(not this walk)'} ms; their slowest pieces: ${slowestPieces.map((p) => `${p.what} ${p.ms.toFixed(1)} ms`).join('; ') || 'none'}`,
       ...lateShown.map((s) => `  ${s.who}, late: ${piecesOf(s.who, s.from)}`),
@@ -260,6 +270,7 @@ export async function guideOpen(lab: Lab, options: GuideOptions): Promise<Report
     const moments = await showEntries(lab, options.show ?? [], problems);
     return { text: lines.join('\n'), problems, moments };
   } finally {
+    stopWatchingAskers();
     perfClock.now = clock;
     observer.disconnect();
     behind.BEHIND.most = most;
@@ -301,4 +312,39 @@ function sectionListing(id: string): HTMLElement | null {
     if (document.querySelector(`#guide [data-ge="${id}"]`)) return button;
   }
   return null;
+}
+
+/** how many of a stack's frames are read for who asked */
+const ASKER_DEPTH = 80;
+
+/** what `PIPELINES_ASKED.push` was before `watchAskers` wrapped it */
+let unwatchedPush: typeof PIPELINES_ASKED.push | null = null;
+
+/** Who asked for a pipeline: the game's functions, and whether it was first asked for in play. */
+interface Asker { by: string; inPlay: boolean }
+
+/** Who asked for each pipeline from now on (the first few of its stack outside the engine), and whether in play: the
+ *  loading screens done with and no warm-up behind the lobby on (`inPlay` in src/engine/pipelinesAside.ts). */
+function watchAskers(): Map<object, Asker> {
+  const callers = new Map<object, Asker>();
+  unwatchedPush = PIPELINES_ASKED.push;
+  const push = unwatchedPush;
+  PIPELINES_ASKED.push = (...asked) => {
+    // (deep enough to get past the engine's own frames: ten, the default, are all the engine's)
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = ASKER_DEPTH;
+    const stack = new Error().stack ?? '';
+    Error.stackTraceLimit = limit;
+    const by = askerOf(stack);
+    const inPlay = PIPELINES.waitLeft === Infinity && !PIPELINES.behind;
+    for (const one of asked) callers.set(one, { by, inPlay });
+    return push.apply(PIPELINES_ASKED, asked);
+  };
+  return callers;
+}
+
+/** `PIPELINES_ASKED.push` as it was. */
+function stopWatchingAskers(): void {
+  if (unwatchedPush) PIPELINES_ASKED.push = unwatchedPush;
+  unwatchedPush = null;
 }

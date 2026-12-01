@@ -1,40 +1,42 @@
-// The pixels the particles cover in a frame (tools/lab): each live particle of the game's two pools as its shader
-// draws it, a quad `aSize * uScale / depth` pixels across (`fx/particleNodes.ts`), counted as its disc, in the
-// scene's target, every layer counted. That is the fill a phone's GPU pays for them, which a desktop's GPU times don't
-// show. The scale is the game's own (`uScale`, as the pool's material has it this frame): sized by the canvas's height
-// while drawn into a scene of fewer pixels, #243's phone's particles were 3 times as wide as meant, 9 times the fill.
-import * as THREE from 'three';
-import { G } from '../../../src/state';
-import { particles } from '../../../src/fx/particles';
+// The pixels the particles cover in a frame (tools/lab): each live particle of the game's two pools as the engine
+// draws it, the part of its disc on the screen seen from the frame's camera, every layer counted. That is the fill
+// a phone's GPU pays for them, which a desktop's GPU times don't show. The engine adds it up on the GPU as it moves
+// them (Bulwark's particles.wgsl, `particles_fill`) and reads it back a frame or two later: the pools hold no
+// particle's place on the page since the engine moves them there (#973). Past the engine's fill budget a share of
+// them is drawn (`particles_kept`), and the fill had every one been drawn is said beside it. Sized by the canvas's
+// height while drawn into a scene of fewer pixels, #243's phone's particles were 3 times as wide as meant, 9 times
+// the fill.
+import { RUST } from '../../../src/engine/index';
 import * as renderer from '../../../src/core/renderer';
 
-type Pool = typeof particles.glow;
-
-const _at = new THREE.Vector3();
-const _onScreen = new THREE.Vector3();
-
-/** The pixels `pool`'s live points cover in a target `height` px high, those whose disc is in view, every layer. */
-function poolFill(pool: Pool, height: number): number {
-  const scale = pool.mat.uniforms.uScale.value as number;
-  const camera = G.camera;
-  let fill = 0;
-  for (let i = 0; i < pool.count; i++) {
-    _at.fromArray(pool.pos, i * 3).applyMatrix4(camera.matrixWorldInverse);
-    const depth = -_at.z;
-    if (depth <= camera.near) continue;
-    const across = (pool.size[i] * scale) / depth;
-    // (in view: its middle within the view, widened by the disc's half, as a share of the view's height)
-    _onScreen.copy(_at).applyMatrix4(camera.projectionMatrix);
-    const reach = across / height;
-    if (Math.abs(_onScreen.x) > 1 + reach * 2 || Math.abs(_onScreen.y) > 1 + reach * 2) continue;
-    fill += Math.PI * (across / 2) ** 2;
-  }
-  return fill;
+/** The engine's calls this reads, where its build has them (an A/B's older side has none of them: 0). */
+interface Fills {
+  particles_fill?: () => number;
+  particles_whole_fill?: () => number;
+  particles_kept?: () => number;
 }
 
-/** The pixels the particles cover this frame, every layer, and the scene's pixels they're drawn into. */
-export function particleFill(): { fill: number; pixels: number } {
+/** What the particles covered as of the frame or two before. */
+export interface ParticleFill {
+  /** the pixels the particles drawn covered, every layer */
+  fill: number;
+  /** the pixels they'd have covered had every one been drawn (the budget let none go: the same) */
+  whole: number;
+  /** the share of them drawn to fit the budget (1: all) */
+  kept: number;
+  /** the scene's pixels */
+  pixels: number;
+}
+
+/** The pixels the particles covered as of the frame or two before, every layer, and the scene's pixels. */
+export function particleFill(): ParticleFill {
   const target = renderer.sceneTarget();
-  const fill = poolFill(particles.glow, target.height) + poolFill(particles.smoke, target.height);
-  return { fill, pixels: target.width * target.height };
+  const engine = RUST.bridge?.handle as Fills | undefined;
+  const fill = engine?.particles_fill?.() ?? 0;
+  return {
+    fill,
+    whole: engine?.particles_whole_fill?.() ?? fill,
+    kept: engine?.particles_kept?.() ?? 1,
+    pixels: target.width * target.height,
+  };
 }
