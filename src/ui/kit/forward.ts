@@ -240,6 +240,7 @@ function listen(): void {
   const before = overPanels.at;
   // (a press over a screen's element taking the pointer is none of the world's)
   overPanels.at = (x, y) => elementAt(x, y) !== null || (before ? before(x, y) : uiHit(x, y) !== null);
+  overPanels.element = (x, y) => elementAt(x, y);
   window.addEventListener('pointermove', (e) => {
     if (!e.isTrusted) return;
     if (drag) {

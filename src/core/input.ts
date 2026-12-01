@@ -276,16 +276,36 @@ const LEFT_ONLY = '#hud, #diag';
 
 /** Whether the engine's canvas has a panel of the UI's that takes the pointer at (`x`, `y`) css px (the UI drawn
  *  by the engine, ui/kit/press.ts sets it): a press there is the panel's, as one on a button of the page's is. */
-export const overPanels = { at: (_x: number, _y: number): boolean => false };
+export const overPanels = {
+  at: (_x: number, _y: number): boolean => false,
+  /** the page's element a panel at that place stands for, if any (ui/kit/forward.ts sets it): a press there is
+   *  judged as one on that element */
+  element: (_x: number, _y: number): Element | null => null,
+};
+
+/** Whether a press of `button` on the page's `element` is the world's: a part of the UI that only shows a tip, or
+ *  for the right button a part that acts on the left alone. */
+function elementsPressIsWorlds(element: Element, button: number): boolean {
+  if (element.closest('input, textarea, select')) return false;
+  return element.closest(button === 2 ? `${TIP_ONLY}, ${LEFT_ONLY}` : TIP_ONLY) !== null;
+}
 
 /** Whether a press of `button` (0 the left, 2 the right) on `target` at `e`'s place is the world's: the game's view
  *  (but a panel on it, which acts on the left alone), a part of the UI that only shows a tip, or for the right button
  *  a part that acts on the left alone. */
 const worldsPress = (target: EventTarget | null, canvas: HTMLElement, button: number, e: MouseEvent): boolean => {
-  if (target === canvas) return button === 2 || pointerLocked() || !overPanels.at(e.clientX, e.clientY);
+  if (target === canvas) {
+    if (pointerLocked()) return true;
+    // (on a panel the engine draws for an element of the page's, as on that element: the lobby's panels take a
+    // right click, which equips and takes off, and with every right press on the canvas the world's each one also
+    // told the hero where skills are cast, from play "when using right click to remove/add, it says can only cast
+    // skills in training yard")
+    const stood = overPanels.element(e.clientX, e.clientY);
+    if (stood) return elementsPressIsWorlds(stood, button);
+    return button === 2 || !overPanels.at(e.clientX, e.clientY);
+  }
   if (!(target instanceof Element)) return false;
-  if (target.closest('input, textarea, select')) return false;
-  return target.closest(button === 2 ? `${TIP_ONLY}, ${LEFT_ONLY}` : TIP_ONLY) !== null;
+  return elementsPressIsWorlds(target, button);
 };
 
 function keyName(e: KeyboardEvent): string {
