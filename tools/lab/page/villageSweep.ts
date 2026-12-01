@@ -33,7 +33,6 @@ import type { BiomeId } from '../../../src/data/biomes';
 import { RUST } from '../../../src/engine';
 import * as seeThrough from '../../../src/core/seeThrough';
 import { drawnWhole } from './gpuTurns';
-import { ROOMS } from '../../../src/engine/ahead';
 import { drawFrame } from './light';
 import { MUG_COUNT } from '../../../src/data/tavern';
 
@@ -224,30 +223,19 @@ function keeperHidden(): () => void {
   });
 }
 
-/** the frames drawn at most for the rooms' pipelines to ready (`ROOMS`) */
-const ROOMS_MOST_FRAMES = 1200;
-
 /**
  * The frame drawn on the browser's time until none of its pipelines is still compiling aside, and how many frames that
- * took (0: none was). The engine draws a see-through kind as another until its pipelines are made (`SeeKinds`):
- * on the lent 4080 laptop with other pages loading it, the cottages from above read 20 to 60 draws over their
- * budgets with the triangles the same (196 at cottage 1, where alone it read 159, as here).
+ * took (0: none was): a draw left out for a pipeline still compiling would read as fewer draws. It waited for the
+ * rooms' pipelines too (`ROOMS.ready`), a guess at the cottages' 20 to 60 draws over budget (the fence's hole was
+ * their cause, `towards` in core/heroHidden.ts): up to 1200 of the browser's frames a reading, and the sweep's shard
+ * went past 12 minutes in `lab check` on the lent 4080 laptop, where alone it took 4.
  */
 async function compiledFirst(lab: Lab): Promise<number> {
   let draws = 0;
-  const draw = (): void => {
+  await drawnWhole(() => {
     draws++;
     drawFrame(lab);
-  };
-  // (the rooms' covers drawn as from outside them till the engine's walk ahead has asked for the rooms' pipelines
-  // and they've compiled, `ROOMS`: the walk spends the browser's milliseconds a frame, so a loaded PC readied
-  // them later, after the sweep began reading on the lent 4080 laptop with other pages, and not here)
-  for (let frame = 0; frame < ROOMS_MOST_FRAMES && !ROOMS.ready; frame++) {
-    draw();
-    await window.__labClock.realFrame();
-  }
-  if (!ROOMS.ready) throw new Error(`lab: village: sweep: the rooms' pipelines never readied in ${draws} frames`);
-  await drawnWhole(draw);
+  });
   return draws - 1;
 }
 
