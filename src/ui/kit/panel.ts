@@ -345,6 +345,13 @@ export class Panel {
     return this.text?.text ?? '';
   }
 
+  /** Its words' own width as written (px of its layout), where it says one line of one style; null otherwise.
+   *  Words are drawn across their panel's box, so a box wider than this stretches them: the lab holds a panel's
+   *  drawn width to it. */
+  get wordsWide(): number | null {
+    return this.text && !this.text.runs && !this.text.wrapped ? this.text.w : null;
+  }
+
   /** Taken away, with every panel inside it. */
   remove(): void {
     // (taken away already, with a panel round it: its id may be another panel's now, which this would take away)

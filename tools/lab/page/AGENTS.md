@@ -234,6 +234,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   the game's, and the game counted it over no UI; it moves the mouse beside Bank first, as a touch state before it
   leaves the game in touch mode, which a mouse's first move only ends. Its canary makes Bank unpressable
   (`POINTER_CANARY`).
+- `uiNet.ts`, `uiStates/net.ts`: the network overlay's words are held to their own widths (`Panel.wordsWide`
+  against the panel's drawn box): the kit draws a panel's words across its box, and its "Server" and "Partners",
+  said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a
+  phone, "boss panes messed up"). No state showed the overlay, so nothing read it. Words that stand in a column go
+  in a panel of their own inside a row. Its canary says a heading the old way.
 - `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone.
 - `uiSkillTips.ts`, `uiStates/skillTips.ts`: a slot the engine draws is reached where nothing of the page lies over
   its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
