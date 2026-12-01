@@ -1,16 +1,17 @@
 // The Bell-Warden's trophy (data/foes/bellwarden.ts, a cabinet trophy): the lesser bell it was, cracked and silenced,
-// set mouth down on an oak plinth as a bell taken down from its tower is kept, its clapper fallen out of it and laid
-// beside it. Its pieces are the guard's own (entities/models/bellWarden.ts: cast bronze gone brown, verdigris on its
-// bands round the sound bow and the shoulder, the broken iron loop on its crown, its clapper's pale glow), at a cabinet
-// piece's size. Everything rests on what's under it: the lip on the plinth, the loop in the crown's boss, the clapper
-// on the plinth's top. Nothing of the guard's own chunk is loaded for it (entities/foes/, the fight's alone).
+// set mouth down in the middle of an oak plinth as a bell taken down from its tower is kept. Its pieces are the
+// guard's own (entities/models/bellWarden.ts: cast bronze gone brown, verdigris on its bands round the sound bow and
+// the shoulder, the broken iron loop on its crown), at a cabinet piece's size. Everything rests on what's under it:
+// the lip on the plinth, the loop in the crown's boss. Its clapper laid beside it, a pale glowing ball on a short
+// shank, read as an odd orb and pushed the bell off its middle (from Kenneth: "odd orb, remove it, center the bell").
+// Nothing of the guard's own chunk is loaded for it (entities/foes/, the fight's alone).
 import { LitMaterial, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { grunge, pbrMaterialMaps } from '../../core/textures';
 import { organic, taperTube } from '../../entities/models/shapes';
 import type { TrophyDef } from '../../data/houses';
 import type { Mats } from '../rooms';
-import { glowOf, part, type TrophyModel } from '../trophyKit';
+import { part, type TrophyModel } from '../trophyKit';
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
 /** the bell's profile bottom to top, the guard's own (faces out): radius against the lip's, height against the bell's */
@@ -43,16 +44,15 @@ export const model: TrophyModel = (g: Node, def: TrophyDef, M: Mats) => {
   const verdigris = new LitMaterial({ color: 0x3f7460, metalness: 0.25, roughness: 0.75, map: maps.map });
   const iron = new LitMaterial({ color: 0x3e3b38, metalness: 0.7, roughness: 0.6 });
   const crack = new LitMaterial({ color: 0x0c0907, roughness: 1 });
-  const glow = glowOf(def.trim, 1.1);
   const top = PLINTH.h;
 
   // the plinth: an oak block with a moulded edge, on the stand
   part(g, shapes.box(PLINTH.w, PLINTH.h, PLINTH.d), M.oak, [0, PLINTH.h / 2, 0]);
   part(g, shapes.box(PLINTH.w + 0.012, 0.008, PLINTH.d + 0.012), M.oak, [0, 0.004, 0]);
 
-  // the bell, mouth down, its lip on the plinth (offset left, its clapper laid at its right)
+  // the bell, mouth down, its lip on the plinth's middle
   const bell = new Node();
-  bell.position.set(-0.06, top, 0);
+  bell.position.set(0, top, 0);
   bell.rotation.y = 0.35;
   g.add(bell);
   const profile = SHAPE.map(([r, h]) => new Vec2(Math.max(1e-4, LIP * r), HIGH * h));
@@ -77,16 +77,4 @@ export const model: TrophyModel = (g: Node, def: TrophyDef, M: Mats) => {
   part(bell, shapes.cylinder(0.022, 0.026, 0.014, 14), bronze, [0, crownY + 0.005, 0]);
   part(bell, shapes.torus(0.026, 0.0065, 6, 16, Math.PI * 1.45), iron,
     [0, crownY + 0.012 + 0.026 * 0.55, 0], [0, 0, 1.025 * Math.PI]);
-
-  // the clapper, fallen out of it and laid on the plinth: its iron shank, the eye it hung by, its ball's pale light
-  const ball = 0.02, shank = 0.006;
-  const clapper = new Node();
-  clapper.position.set(0.12, top, 0.05);
-  clapper.rotation.y = -0.5;
-  g.add(clapper);
-  part(clapper, shapes.sphere(ball, 12, 10), glow, [0.055, ball, 0]).castShadow = false;
-  // (the shank from the ball's side down to its eye, which lies flat on the plinth)
-  const shankGeo = taperTube([V(0.04, ball, 0), V(0, shank + 0.004, 0), V(-0.05, shank, 0)], () => shank, 8, 6);
-  part(clapper, shankGeo, iron);
-  part(clapper, shapes.torus(0.012, 0.004, 5, 12).rotateX(Math.PI / 2), iron, [-0.062, 0.004, 0]);
 };

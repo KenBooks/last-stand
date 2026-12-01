@@ -18,11 +18,13 @@ import { glowOf, moving, part, type TrophyLife, type TrophyModel } from '../trop
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
 /** where the antlers' roots stand on its crown (m, from the shield's middle) */
-const ROOT: [number, number, number] = [0, 0.12, 0.13];
+const ROOT: [number, number, number] = [0, 0.17, 0.18];
+/** how much larger than as modelled its head and neck are (the antlers are fitted on their own) */
+const HEAD = 1.2;
 /** half the gap between the two roots (m) */
 const APART = 0.055;
 /** the room the antlers may grow into beside and above their roots, and out from the shield (m): within its field */
-const REACH = { wide: 0.46, high: 0.32, nearest: 0.03, farthest: 0.36 };
+const REACH = { wide: 0.5, high: 0.4, nearest: 0.03, farthest: 0.4 };
 /** a tine's flame: its tongues' count, width and height (m), and how far they stretch and lean as they waver (a share
  *  of their height, rad) at three rates (rad/s), as a candle's in the rooms: none a steady beat, none a flash */
 const FLAME = { tongues: 3, width: 0.017, tall: [0.05, 0.085] as const, stretch: 0.28, lean: 0.16, waves: [6.3, 11.1, 2.9] };
@@ -31,12 +33,14 @@ const FLAME_TILT = 0.14;
 /** what comes off the antlers (s between, at a random tine): smoke, an ember, a flake of ash */
 const SHED = { smoke: 0.22, ember: 0.3, ash: 0.45 };
 
-/** The pair grown at its roots: the beams forking twice into their tines, a brow tine low over the face. */
+/** The pair grown at its roots as the boss's are: the beams sweeping up and out, forking three times into their
+ *  tines (twice, a pair of thin sticks didn't hold the eye over the head), a brow tine low and forward over the
+ *  face. */
 function growPair(rng: () => number): { pieces: Geometry[]; tips: Vec3[] } {
   const pieces: Geometry[] = [], tips: Vec3[] = [];
   for (const s of [-1, 1]) {
-    branches(rng, V(s * APART, 0, 0), V(s * 0.6, 1, 0.2), 0.36, 0.046, 2, pieces, tips, 0.45, 6);
-    branches(rng, V(s * APART, 0.02, 0.01), V(s * 0.3, 0.4, 1), 0.11, 0.018, 0, pieces, [], 0.5, 5);
+    branches(rng, V(s * APART, 0, 0), V(s * 0.65, 1, 0.15), 0.4, 0.07, 3, pieces, tips, 0.5, 6);
+    branches(rng, V(s * APART, 0.02, 0.01), V(s * 0.5, 0.6, 0.9), 0.15, 0.03, 0, pieces, tips, 0.5, 5);
   }
   return { pieces, tips };
 }
@@ -159,21 +163,32 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
   const core = glowOf(0xffd890, 2);
   const rng = mulberry(61);
 
-  // the neck, cut where it was mounted, its back on the shield, and the head over it turned out to the room
-  part(g, organic(shapes.sphere(1, 16, 12), 0.08, 4, 3), char, [0, -0.1, 0.06], [0.1, 0, 0], [0.12, 0.2, 0.07]);
-  part(g, organic(shapes.sphere(1, 18, 14), 0.06, 4, 5), char, [0, 0.05, 0.14], [-0.2, 0, 0], [0.095, 0.1, 0.11]);
-  // (the long face out and down to its muzzle, a deer's)
-  const face = [V(0, 0.03, 0.17), V(0, -0.05, 0.27), V(0, -0.13, 0.34), V(0, -0.18, 0.37)];
-  part(g, organic(taperTube(face, (t) => 0.072 - t * 0.034, 10, 12), 0.004, 30, 7), char);
-  part(g, organic(shapes.sphere(1, 12, 10), 0.08, 5, 9), coal, [0, -0.19, 0.375], [0.4, 0, 0],
-    [0.04, 0.032, 0.035]);
+  // (the head and neck in a node of their own, grown to the shield's size about its face)
+  const head = new Node();
+  head.scale.setScalar(HEAD);
+  g.add(head);
+  // the neck, cut where it was mounted, its back on the shield, short and thick, rising out to the head
+  part(head, organic(shapes.sphere(1, 16, 12), 0.08, 4, 3), char, [0, -0.08, 0.05], [0.1, 0, 0], [0.11, 0.15, 0.06]);
+  const neck = [V(0, -0.11, 0.03), V(0, -0.04, 0.09), V(0, 0.03, 0.14)];
+  part(head, organic(taperTube(neck, (t) => 0.092 - t * 0.012, 8, 14), 0.005, 25, 4), char);
+  // the head held up and out to the room: a broad deep skull, a short muzzle tapering to its blunt nose (a stag's
+  // head is short and deep; a long thin face read as an anteater's snout, from Kenneth)
+  part(head, organic(shapes.sphere(1, 18, 14), 0.05, 4, 5), char, [0, 0.07, 0.17], [-0.15, 0, 0],
+    [0.098, 0.088, 0.1]);
+  // (the bridge of its nose and its cheeks into the muzzle, deep, down and out a little)
+  const face = [V(0, 0.06, 0.2), V(0, 0.015, 0.265), V(0, -0.03, 0.31)];
+  part(head, organic(taperTube(face, (t) => 0.068 - t * 0.024, 8, 14), 0.004, 30, 7).scale(1, 1.2, 1), char);
+  part(head, organic(shapes.sphere(1, 14, 10), 0.04, 5, 8), char, [0, -0.025, 0.3], [0.6, 0, 0],
+    [0.046, 0.05, 0.05]);
+  part(head, organic(shapes.sphere(1, 12, 10), 0.08, 5, 9), coal, [0, -0.035, 0.342], [0.6, 0, 0],
+    [0.034, 0.028, 0.022]);
   // (its eyes and nostrils coals, as the boss's)
   for (const s of [-1, 1]) {
-    part(g, shapes.sphere(0.019, 10, 8), eye, [s * 0.064, 0.035, 0.215]).castShadow = false;
-    part(g, shapes.sphere(0.007, 6, 5), eye, [s * 0.013, -0.2, 0.402]).castShadow = false;
-    // (its ears, laid back and out)
-    part(g, organic(shapes.sphere(1, 10, 8), 0.1, 5, 11 + s), char, [s * 0.105, 0.11, 0.09],
-      [0.3, s * 0.4, s * -0.7], [0.065, 0.024, 0.032]);
+    part(head, shapes.sphere(0.018, 10, 8), eye, [s * 0.078, 0.08, 0.225]).castShadow = false;
+    part(head, shapes.sphere(0.007, 6, 5), eye, [s * 0.013, -0.045, 0.36]).castShadow = false;
+    // (its ears, out to its sides, a little up and back)
+    part(head, organic(shapes.sphere(1, 10, 8), 0.1, 5, 11 + s), char, [s * 0.125, 0.12, 0.13],
+      [0, s * 0.35, s * 0.35], [0.07, 0.022, 0.034]);
   }
 
   // its antlers, the boss's own grown small, fitted to the shield's room

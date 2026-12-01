@@ -41,8 +41,8 @@ export const FOES: FoeFile = {
         ranger: 'Shoot it from beyond its ring; it is the Cantor\'s ward you are breaking.',
       },
     },
-    // (the lesser bell it was, cracked and kept still, hung on a stand in the cabinet, its grave light gone out
-    // but for the clapper's; world/trophies/bellwarden.ts)
+    // (the lesser bell it was, cracked and kept still, set on a stand in the cabinet, its grave light gone out;
+    // world/trophies/bellwarden.ts)
     trophy: { name: "The Bell-Warden's Bell", plaque: 'Bell-Warden', kind: 'cabinet', place: 'shelf-low-left', colour: 0xa0702e, trim: 0x9dffc4 },
   },
 };
