@@ -340,6 +340,56 @@ async function idleProblems(found: Awaited<ReturnType<typeof profile>>,
   return problems;
 }
 
+/** the engine's clock's reads a stopped clock still answers before it goes quiet, and the most of the browser's frames
+ *  a short profile may then wait through: waited 240 frames twice a frame, as it was, it took 480 or more */
+const STOPS_AFTER_READS = 2;
+const STOPPED_FRAMES_MOST = 200;
+
+/** The engine's GPU clock made to stop answering after a few reads, as a phone's did mid-profile (from play: "it
+ *  froze up completely with time going up, and progress at 0%"): undone by the call it returns. */
+function stopClockAfter(reads: number): () => void {
+  const levels = RUST.bridge!.levels;
+  const real = levels.gpuClock.bind(levels);
+  const quietAt = real().reads + reads;
+  levels.gpuClock = () => {
+    const now = real();
+    return now.reads < quietAt ? now : { reads: quietAt, busy: false, ms: 0 };
+  };
+  return () => {
+    levels.gpuClock = real;
+  };
+}
+
+/** The problems of a profile whose engine clock stops answering: it must end within `STOPPED_FRAMES_MOST` of the
+ *  browser's frames, its frames timed, and say the clock stopped. None where the engine times no frames. */
+async function stoppedClockProblems(options: Parameters<typeof profile>[0]): Promise<string[]> {
+  if (!RUST.bridge || RUST.bridge.levels.gpuClock().reads === 0) return [];
+  const nextFrame = options?.nextFrame ?? (() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+  let frames = 0;
+  const counting = async (): Promise<void> => {
+    frames++;
+    if (frames > STOPPED_FRAMES_MOST * 4) throw new Error('lab: profile: a stopped clock held the profile');
+    await nextFrame();
+  };
+  const turns = { rounds: 1, frames: 2, settle: 0 };
+  const restart = stopClockAfter(STOPS_AFTER_READS);
+  try {
+    const found = await profile({ ...options, canary: false, parts: [], turns, pageParts: undefined,
+      nextFrame: counting });
+    const problems: string[] = [];
+    if (frames > STOPPED_FRAMES_MOST) {
+      problems.push(`a stopped GPU clock held a short profile ${frames} frames (most ${STOPPED_FRAMES_MOST})`);
+    }
+    if (!found.clockStopped) problems.push('a stopped GPU clock went unsaid in the profile');
+    if (!(found.frame > 0)) problems.push('with the GPU clock stopped, nothing was timed');
+    return problems;
+  } catch (error) {
+    return [`a stopped GPU clock: ${(error as Error).message}`];
+  } finally {
+    restart();
+  }
+}
+
 /** The engine's tuned numbers a profile left other than it found them (`before`), as `key a -> b`. */
 function tuneLeft(before: Record<string, number>): string[] {
   const now = RUST.tune as unknown as Record<string, number>;
@@ -396,6 +446,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     problems.push(...await tuneProblems(tuned, options));
     if (!(found.frame > 0)) problems.push('the frame read 0 ms: nothing was timed');
     problems.push(...(await idleProblems(found, options)));
+    problems.push(...(await stoppedClockProblems(options)));
     problems.push(...pageCanaryProblems(found));
     // (a commit from before WebGPU was profiled names no renderer: an A/B runs this module there too)
     // (the Rust engine's are WebGPU's pipelines too: a part that draws its fields into the depth first makes theirs)

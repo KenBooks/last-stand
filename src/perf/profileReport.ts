@@ -42,7 +42,9 @@ export function profileLines(found: Profile): string[] {
   const made = onWebGPU
     ? `${found.compiled} pipelines made (${found.compiledAtDraw ?? 0} at a draw), on ${found.renderer}`
     : `${found.compiled} programs compiled`;
-  const timed = found.gpuTimed ? 'timed by the GPU\'s timestamps' : 'drawn and waited for';
+  const timed = found.gpuTimed ? 'timed by the GPU\'s timestamps'
+    : found.clockStopped ? 'timed by the GPU\'s timestamps till they stopped coming, then drawn and waited for'
+      : 'drawn and waited for';
   const frame = `the frame ${found.frame.toFixed(1)} ms (${fps} fps), each frame ${timed}; `
     + `profiled in ${found.seconds.toFixed(1)} s, ${made}`
     + (found.idle === undefined ? '' : `, the GPU kept drawing in ${((1 - found.idle) * 100).toFixed(0)}% of the frames between`);
