@@ -22,6 +22,10 @@ import: on main's side of an `--ab` they are missing and it reports "not in this
   none of it more than 4 mm under, and the surface level within 1 cm across it (not
   across a curb or a road's edge).
 - the card inside a house: drawn in the library as the hunt starts (`page/questHandIn.ts`).
+- the card never in a run (from play: "Quest should not be visible if not complete in
+  battle"): after the first page, a battleground's run started from the village (the
+  lab's set-up) and the training grounds entered by the ghost's card each hide it, and
+  it's back in the village after (the run's HUD pictured without it).
 - all ten found: not done, the hunt waiting on its hand-in, the card counting 10 of 10 and
   sending him back to Hollis, nothing "complete" on the page and no artifact card.
 - the hand-in at Hollis's table (held there): the reply "I found all ten pages", marked;
@@ -32,6 +36,6 @@ import: on main's side of an `--ab` they are missing and it reports "not in this
 - done: the circlet on its cushion in the house of records, its band at most 6 mm into
   the plush, the cushion on its stand (pictured close up and on the screen); Hollis
   answers otherwise and names it; the hero's pace is x1.02.
-- `--canary` unmarks the quest option, hides the tracker, hides the card indoors, lifts
-  the first page 3 cm, writes "Quest complete." on the card before the hand-in and hides
+- `--canary` unmarks the quest option, hides the tracker, hides the card indoors, forces
+  it on in the run and in the training grounds, lifts the first page 3 cm, writes "Quest complete." on the card before the hand-in and hides
   the circlet in Hollis's hand, each found.

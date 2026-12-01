@@ -17,7 +17,7 @@ import { toVillage } from './village';
 import { stand, useByE, viewAs } from './houses';
 import { holdThroughDoor } from './housesDoor';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
-import { cardIndoors, circletOnItsCushion, handIn, notCompleteYet, type Found } from './questHandIn';
+import { cardIndoors, cardOutOfRuns, circletOnItsCushion, handIn, notCompleteYet, type Found } from './questHandIn';
 
 export interface QuestOptions { canary: boolean }
 
@@ -197,6 +197,8 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     taken = hq.questCount();
     lines.push(`page ${spot.id}: ${taken} of ${hq.spots.length}${spot.room ? ` (in the ${spot.room})` : ''}`);
     if (taken !== hq.spots.indexOf(spot) + 1) problems.push(`quest: the count after the ${spot.id} page is ${taken}`);
+    // (the hunt under way and the hero out of doors: the card in a run, and in the training grounds)
+    if (spot === hq.spots[0]) take(await cardOutOfRuns(lab, options.canary));
   }
   // (every page found: nothing complete yet, the card sending him back to Hollis)
   take(await notCompleteYet(lab, hq, options.canary));

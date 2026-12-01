@@ -1,7 +1,9 @@
 // tools/lab `quest`: the hunt's end as Kenneth's play asked for it (issue #929): the card shown inside a house as out
 // of doors; nothing "complete" once the tenth page is taken, the card sending the hero back to Hollis instead; the
 // hand-in, Hollis holding the circlet out by its band in his right hand as he gives it; the artifact's card saying
-// what it does and where it stands, and only then the hunt done; and the circlet lying on its cushion on its stand.
+// what it does and where it stands, and only then the hunt done; the circlet lying on its cushion on its stand; and
+// the card never in a run, a battleground's or the training grounds' ("Quest should not be visible if not complete in
+// battle"), back as the hero comes home.
 // Each measure carries a canary of its own (`--canary`), its fault planted where the measure reads it.
 import * as THREE from 'three';
 import type { Lab, Pictured } from './lab';
@@ -11,6 +13,8 @@ import { villageObject } from '../../../src/game/village';
 import { enterRoom } from '../../../src/game/rooms';
 import { talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
 import { stand, useByE } from './houses';
+import { toVillage } from './village';
+import { groundHeight } from '../../../src/world/ground';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 
 /** What a step of the end found: lines to report, problems, and moments pictured. */
@@ -52,6 +56,57 @@ export async function cardIndoors(lab: Lab, canary: boolean): Promise<Found> {
   if (canary && shown) out.problems.push('quest: the card hidden indoors went unseen (canary missed)');
   if (canary) wrap.style.display = '';
   out.moments.push(await lab.screen('quest-card-indoors', [`inside the ${G.arena.room}: the hunt's card under the room`]));
+  return out;
+}
+
+/** Whether the card shows in the run under way, a canary forcing it on there: the line, and its problems. */
+function cardInRun(where: string, canary: boolean): { line: string; problems: string[] } {
+  if (canary) quest().classList.remove('hidden');
+  const shown = drawn(quest());
+  const problems: string[] = [];
+  if (shown) problems.push(`quest: the card shown in ${where}${canary ? ' (canary)' : ''}`);
+  else if (canary) problems.push(`quest: the card forced on in ${where} went unseen (canary missed)`);
+  if (canary) quest().classList.add('hidden');
+  return { line: `card in ${where}: ${shown ? 'SHOWN' : 'hidden'}`, problems };
+}
+
+/** The hunt under way, the card in a battleground's run and in the training grounds' (entered by the ghost by the
+ *  yard's gate, as a player enters them): hidden in both, and shown again back in the village. Its canary forces the
+ *  card on in each run. Pictured: the run's HUD without it. */
+export async function cardOutOfRuns(lab: Lab, canary: boolean): Promise<Found> {
+  const out = found();
+  const take = (seen: { line: string; problems: string[] }): void => {
+    out.lines.push(seen.line);
+    out.problems.push(...seen.problems);
+  };
+  // (a battleground's run, as the lab starts one from the village)
+  await lab.setup({ view: 'top' });
+  await lab.step(10);
+  if (G.mode !== 'run' || G.run?.training) out.problems.push('quest: the battleground’s run never started');
+  take(cardInRun(`a run in the ${G.arena.biome}`, canary));
+  out.moments.push(await lab.screen('quest-card-in-a-run', ['a run’s HUD: objectives and spoils, no quest card']));
+  await toVillage(lab);
+  // (the training grounds, by the ghost's card)
+  const ghost = villageObject('ghost');
+  if (!ghost) {
+    out.problems.push('quest: the village has no ghost to enter the training grounds by');
+    return out;
+  }
+  const [x, z] = ghost.stand;
+  G.player.walkTo = null;
+  G.player.place(new THREE.Vector3(x, groundHeight(x, z), z), 0);
+  await lab.step(15);
+  await lab.step(1, () => ({ keys: ['e'] }));
+  await lab.step(15);
+  document.getElementById('btn-start')?.click();
+  await lab.until(() => G.mode === 'run' && Boolean(G.run?.training), 600, 'the training grounds never started');
+  await lab.step(10);
+  take(cardInRun('the training grounds', canary));
+  await toVillage(lab);
+  await lab.step(5);
+  const back = drawn(quest());
+  out.lines.push(`card back in the village: ${back ? 'shown' : 'HIDDEN'}`);
+  if (!back) out.problems.push('quest: the card gone in the village after a run');
   return out;
 }
 
