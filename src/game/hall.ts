@@ -30,6 +30,7 @@ import { HALL, TERRACE } from '../data/village';
 import { StillAsOne, stillAsOne } from '../entities/models/stillAsOne';
 import { registerCull } from '../world/culls';
 import { buildableLook, profileLook, readyLook } from './looks';
+import { AHEAD } from '../engine/pipelinesAside';
 
 /** the way the heroes face (to the camera) */
 const ROW = { facing: 0 };
@@ -525,7 +526,23 @@ function* hallHeroSteps(id: string, profile: Profile, look = buildableLook(id, p
   const at = new Vec3(TERRACE.x + HALL.plinths[i], 0, HALL.plinthZ);
   at.y = groundHeight(at.x, at.z);
   yield* restingSteps(player, at, -HALL.plinths[i] * 0.06);
+  yield* handedOver(player.obj);
   return player;
+}
+
+/** how many of a hero's meshes are handed to the engine a piece (`handedOver`) */
+const HANDED_A_PIECE = 8;
+
+/** `hero`'s meshes handed to the engine ahead of his first frame on the dais, a few a piece: met first in that frame,
+ *  his geometry was made there, 90 to 150 ms of a frame with the CPU 4 times slower (`npm run stalls -- --scenario
+ *  lobby --cpu-slowdown 4 --js`: `geometryId`, `add_mesh`). */
+function* handedOver(hero: Node): Generator<void, void, undefined> {
+  const meshes: Node[] = [];
+  hero.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part); });
+  for (let from = 0; from < meshes.length; from += HANDED_A_PIECE) {
+    yield;
+    AHEAD.prepare?.(meshes.slice(from, from + HANDED_A_PIECE));
+  }
 }
 
 /** the profile each class's hall hero building behind the lobby is built in, for his spare */

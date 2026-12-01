@@ -136,8 +136,17 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
 export const HOTBAR_HEIGHT = SLOT + PAD[0] * 2 + BORDER * 2;
 
 /** The tray's width with `bar`'s slots (px), as the page lays it out: its ring's room in the bottom bar. */
-export function hotbarWidth(bar: Hotbar): number {
-  const n = bar.slots.length;
-  const seps = bar.slots.filter((slot) => slot.page.classList.contains('sep')).length;
+export const hotbarWidth = (bar: Hotbar): number => trayWidth(bar.slots.map((slot) => slot.page));
+
+/** The tray's width with the page's `#hotbar` slots as they stand now (px): what the drawn tray will be once it
+ *  follows them. */
+export function pageHotbarWidth(page: HTMLElement): number {
+  return trayWidth([...page.children].filter((child) => child.classList.contains('slot')));
+}
+
+/** The tray's width with `slots`, the page's slot elements (px). */
+function trayWidth(slots: readonly Element[]): number {
+  const n = slots.length;
+  const seps = slots.filter((slot) => slot.classList.contains('sep')).length;
   return BORDER * 2 + PAD[1] * 2 + n * SLOT + Math.max(0, n - 1) * GAP + seps * SEP;
 }

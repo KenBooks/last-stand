@@ -21,7 +21,7 @@ import { uiScales } from './scale';
 import { ease, easeOut, keyframed, now } from './kit/motion';
 import type { TextStyle } from './overlay/paint';
 import type { Length } from '../engine/ui';
-import { HOTBAR_HEIGHT, followHotbar, hotbarWidth, makeHotbar, type Hotbar } from './hotbarPanel';
+import { HOTBAR_HEIGHT, followHotbar, hotbarWidth, makeHotbar, pageHotbarWidth, type Hotbar } from './hotbarPanel';
 import { FRENZY_BLEED, frenzyKey, frenzyOf, frenzySize, paintFrenzy } from './frenzyPips';
 import { shownOnPage } from './kit/shownOnPage';
 
@@ -318,7 +318,10 @@ const inBag = (): boolean => !!document.getElementById('hud')?.classList.contain
 function barWidth(): number {
   const scale = uiScales.hud || 1;
   if (inBag()) return Math.round(Math.min(BAG_BAR.most, bagRoom() / scale / 2 - BAG_BAR.less));
-  const keys = drawn?.hotbar ? hotbarWidth(drawn.hotbar) : 2 * BAG_BAR.less;
+  // (the page's keys as they stand now: read off the drawn tray, a change of the keys (the yard's practice) remade the
+  // bars once as the tray followed and again the frame after, 10 ms each with the CPU 4 times slower)
+  const page = document.getElementById('hotbar');
+  const keys = page ? pageHotbarWidth(page) : 2 * BAG_BAR.less;
   const room = (innerWidth - 2 * NARROW.edge) / scale;
   return Math.floor(Math.min(DESKTOP.w, (room - keys) / 2));
 }
