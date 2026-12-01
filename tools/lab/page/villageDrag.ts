@@ -16,6 +16,7 @@ import { openPanels, renderMenu } from '../../../src/ui/menus';
 import { LAYERS, layer } from '../../../src/ui/kit/panelLayers';
 import { lastFrameParts } from '../../../src/perf/frameParts';
 import { perfClock } from '../../../src/ui/perfHud';
+import { kitSent, panelsRemoved } from '../../../src/ui/kit/kitCounts';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 import type { Slot } from '../../../src/types';
@@ -40,12 +41,14 @@ function fillStash(): Set<string> {
   return added;
 }
 
-/** the frames timed after a drop, and the most the slowest of them may take (ms): a hitch a player sees. The aim
- *  is a frame of 25 ms; with 54 items held it's 24 to 28 on this PC, 15 to 17 of it the kit making every cell's
- *  panel again as the stash's list of cells changes (`followKids` in ui/kit/sheet.ts: a panel has no place among
- *  its siblings to move to, so a list changed is made anew), which is what's left to cut */
+/** the frames timed after a drop, and the most the slowest of them may take (ms): a hitch a player sees. With 54
+ *  items held it was 24 to 28 on this PC, 13 to 17 of it the kit making every cell's panel again as the stash's list
+ *  of cells changed; with the cells' panels kept (`followKeyed` in ui/kit/sheet.ts) it's 17 to 19 */
 const FRAMES_AFTER = 8;
-const FRAME_MOST_MS = 40;
+const FRAME_MOST_MS = 30;
+/** the most panels a drop may take away and make again: the slots, the attributes and the cells that came or went
+ *  (44 to 59 as it stands; with every cell of the stash made again, 378) */
+const PANELS_MOST = 120;
 /** the least a part of a frame takes to be named (ms) */
 const PART_NAMED_MS = 1;
 
@@ -57,11 +60,37 @@ interface DropTimed {
   drop: number;
   slowest: number;
   parts: string;
+  /** the panels the kit took away for it, and how many times it sent the engine anything (a panel made, a style, a
+   *  look, a picture, a move) */
+  removed: number;
+  sent: number;
+  /** the stash's cells read as drawn, and how many stand before the cell before them */
+  cells: number;
+  outOfOrder: number;
+}
+
+/** The stash's cells as drawn against their order on the page: how many were read, and how many stand before the
+ *  one before them (row by row, left to right). The kit keeps a cell's panel as the list changes and moves it to
+ *  its new place: one left where it was shows an item in another's cell. */
+function cellsInOrder(): { cells: number; outOfOrder: number } {
+  const cells = [...document.querySelectorAll('#stash > .sitem')];
+  let outOfOrder = 0;
+  let last = { x: -Infinity, y: -Infinity };
+  for (const cell of cells) {
+    const at = middleOf(cell);
+    const below = at.y > last.y + 1;
+    const beside = Math.abs(at.y - last.y) <= 1 && at.x > last.x;
+    if (!below && !beside) outOfOrder++;
+    last = at;
+  }
+  return { cells: cells.length, outOfOrder };
 }
 
 /** What a drop took, said in a few words. */
 function timedSaid(timed: DropTimed): string {
-  return `its drop ${timed.drop.toFixed(1)} ms, the slowest frame after ${timed.slowest.toFixed(1)} ms (${timed.parts})`;
+  return `its drop ${timed.drop.toFixed(1)} ms, the slowest frame after ${timed.slowest.toFixed(1)} ms (${timed.parts}); `
+    + `${timed.removed} panels taken away, ${timed.sent} sent to the engine; ${timed.outOfOrder} of the stash's `
+    + `${timed.cells} cells out of their order`;
 }
 
 /** The first slot the hero wears something in. */
@@ -90,9 +119,12 @@ async function dragged(lab: Lab, from: PagePoint, to: PagePoint): Promise<DropTi
   await lab.mouseTo({ x: from.x + PULL, y: from.y });
   await lab.mouseTo({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
   await lab.mouseTo(to);
+  const removedBefore = panelsRemoved();
+  const sentBefore = kitSent();
   const released = realNow();
   await lab.mouseUp(to);
-  const timed: DropTimed = { drop: realNow() - released, slowest: 0, parts: '' };
+  const timed: DropTimed = { drop: realNow() - released, slowest: 0, parts: '', removed: 0, sent: 0, cells: 0,
+    outOfOrder: 0 };
   for (let frame = 0; frame < FRAMES_AFTER; frame++) {
     const began = realNow();
     await lab.step(1);
@@ -105,6 +137,9 @@ async function dragged(lab: Lab, from: PagePoint, to: PagePoint): Promise<DropTi
     // (the browser let go between frames, as a player's game lets it)
     await window.__labClock.realFrame();
   }
+  timed.removed = panelsRemoved() - removedBefore;
+  timed.sent = kitSent() - sentBefore;
+  Object.assign(timed, cellsInOrder());
   return timed;
 }
 
@@ -201,12 +236,23 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
     const lines = [line, `the stash holding ${held} items`, `taken off: ${timedSaid(off)}`, ...(on ? [`put on: ${timedSaid(on)}`] : [])];
     const problems = fine ? [] : [line];
     for (const [what, timed] of [['taken off', off], ['put on', on]] as const) {
-      if (timed && timed.slowest > FRAME_MOST_MS) {
+      if (!timed) continue;
+      if (timed.slowest > FRAME_MOST_MS) {
         problems.push(`an item ${what} by a drag held a frame ${timed.slowest.toFixed(1)} ms (${timed.parts}), `
           + `${FRAME_MOST_MS} at most`);
       }
+      if (timed.removed > PANELS_MOST) {
+        problems.push(`an item ${what} by a drag had ${timed.removed} panels taken away and made again, `
+          + `${PANELS_MOST} at most (the stash's cells kept: \`followKeyed\` in ui/kit/sheet.ts)`);
+      }
+      if (timed.cells < STASH_HELD || timed.outOfOrder > 0) {
+        problems.push(`an item ${what} by a drag left ${timed.outOfOrder} of the stash's ${timed.cells} cells drawn `
+          + 'out of their order');
+      }
     }
-    return { lines, problems, caught: null, moments: [] };
+    // (pictured after both drops: a cell made while the sheet held what was shown must show once it lets go)
+    const after = await lab.screen('the stash after an item taken off and put on', []);
+    return { lines, problems, caught: null, moments: [after] };
   } finally {
     perfClock.now = clock;
     G.profile.stash = G.profile.stash.filter((one) => !filled.has(one.id));

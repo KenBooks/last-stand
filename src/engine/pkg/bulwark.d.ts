@@ -521,6 +521,10 @@ export class Engine {
      */
     ui_make(id: number, parent: number, before: number, style: Float32Array | number[], look: Float32Array | number[]): void;
     /**
+     * A panel moved before its sibling `before` (under 0: to its parent's end).
+     */
+    ui_move(id: number, before: number): void;
+    /**
      * A panel's box as last laid out (x, y, width, height in the UI's pixels); empty if it isn't shown.
      */
     ui_rect(id: number): Float32Array;
@@ -781,6 +785,7 @@ export interface InitOutput {
     readonly engine_ui_content: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ui_hit: (a: number, b: number, c: number) => number;
     readonly engine_ui_make: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly engine_ui_move: (a: number, b: number, c: number) => void;
     readonly engine_ui_rect: (a: number, b: number, c: number) => void;
     readonly engine_ui_relook: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ui_remove: (a: number, b: number) => void;
@@ -814,12 +819,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1064: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1064_161: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1064_162: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2193: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2218: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1066: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1069: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1069_162: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1069_163: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2198: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2223: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1071: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

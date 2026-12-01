@@ -25,7 +25,8 @@ import { beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, mayP
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
-  four, holdLayout, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiRect, uiRelook, uiRemove, uiRestyle,
+  four, holdLayout, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiMove, uiRect, uiRelook, uiRemove,
+  uiRestyle,
   uiScreen,
   type Length, type PanelLook, type PanelStyle,
 } from '../../engine/ui';
@@ -350,6 +351,26 @@ export class Panel {
    *  drawn width to it. */
   get wordsWide(): number | null {
     return this.text && !this.text.runs && !this.text.wrapped ? this.text.w : null;
+  }
+
+  /** Moved among its parent's panels: before `before` (none, or no panel of that parent's: to the end), all inside
+   *  it with it. A list whose order changed keeps its panels so, where they were all made again (sheet.ts's
+   *  `followKeyed`). */
+  moveBefore(before: Panel | null): this {
+    if (this.removed || !this.parent) return this;
+    countSent();
+    const siblings = this.parent.children;
+    siblings.delete(this);
+    if (before && siblings.has(before)) {
+      const order = [...siblings];
+      siblings.clear();
+      for (const one of order) {
+        if (one === before) siblings.add(this);
+        siblings.add(one);
+      }
+    } else siblings.add(this);
+    uiMove(this.id, before && siblings.has(before) ? before.id : null);
+    return this;
   }
 
   /** Taken away, with every panel inside it. */

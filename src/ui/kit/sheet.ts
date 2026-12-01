@@ -71,6 +71,14 @@ function fieldBox(input: FieldInput, text: TextStyle & SheetText): PanelStyle {
   return { overflow: 'hidden', direction: 'row', alignItems: area ? 'start' : 'center', justify };
 }
 
+/** Whether `element`'s children are a keyed list (`data-kit-keyed` on it: the stash's cells): each child's element
+ *  is its own from one writing of the list to the next, so a child still in the list keeps its panel as the list
+ *  changes (`followKeyed`), and a change of one child follows that child alone. The page says so only of a list
+ *  whose rules read no child by its place among the others. */
+function keyedList(element: Element): boolean {
+  return (element as HTMLElement).dataset?.kitKeyed !== undefined;
+}
+
 /** Whether children followed with `was` are followed with the same as `now` (their text, key, pointer, steps and
  *  blocks). */
 function sameKids(was: NonNullable<Node['kidsWith']>, now: NonNullable<Node['kidsWith']>): boolean {
@@ -182,6 +190,17 @@ export class SheetTree implements Forwarded {
     this.dirty = true;
     if (this.whole) return;
     const element = target instanceof Element ? target : target.parentElement;
+    // (a keyed list, or a child of one: followed again itself, the list's other children passed by, `followKeyed`)
+    const inKeyed = element && (keyedList(element) || (element.parentElement && keyedList(element.parentElement)));
+    const own = inKeyed ? this.nodeOf.get(element) : undefined;
+    if (own && this.reaches(own)) {
+      if (!keyedList(element!)) own.wholeAgain = true;
+      for (let at: Node | null | undefined = own; at; at = at.followedWith?.round) {
+        at.settled = false;
+        at.lively = true;
+      }
+      return;
+    }
     let node: Node | undefined;
     for (let at = element?.parentElement ?? element; at && !node; at = at.parentElement) {
       node = this.nodeOf.get(at);
@@ -476,7 +495,8 @@ export class SheetTree implements Forwarded {
       // (a node followed again alone, in a frame that follows only what isn't settled, passes the same to its
       // children: they're followed on where they aren't settled, not whole, as lively boxes in a table were)
       const was = node.kidsWas;
-      if (this.some && !this.wholeDepth && was && sameKids(was, node.kidsWith)) this.followSomeKids(node, node.kidsWith);
+      if (keyedList(node.element)) this.followKeyed(node, style.text, key, node.hits);
+      else if (this.some && !this.wholeDepth && was && sameKids(was, node.kidsWith)) this.followSomeKids(node, node.kidsWith);
       else this.followKids(node, style.text, key, node.hits);
     } finally {
       this.stepsDepth -= steps;
@@ -604,13 +624,69 @@ export class SheetTree implements Forwarded {
     for (const kid of node.kids) this.uncontrol(kid);
   }
 
-  /** Its elements' panels, made again where the markup changed. */
-  private followKids(node: Node, text: TextStyle, key: string, hits: boolean): void {
-    // (its elements, and any words of its own beside them, each a box)
-    const elements = [...node.element.childNodes].filter((child): child is Element | Text => child instanceof Text
+  /** `node`'s elements, and any words of its own beside them, each a box. */
+  private boxesOf(node: Node): (Element | Text)[] {
+    return [...node.element.childNodes].filter((child): child is Element | Text => child instanceof Text
       ? !!child.textContent?.trim()
       : child instanceof Element && !SKIPPED.has(child.tagName.toUpperCase())
         && !this.apart.some((rule) => child.matches(rule.at)));
+  }
+
+  /**
+   * A keyed list's children (`keyedList`): where its list changed, the panel of each element still in it is kept
+   * and moved to its new place, those gone taken away and the new ones made; then, in a frame that follows only
+   * what isn't settled, each child followed where it isn't, the rest passed by. `followKids` makes every panel
+   * again as a list changes (a panel had no place among its siblings to move to), which for the stash's 60 cells
+   * was 13 to 17 ms of the frame after every item put on or taken off (from play: "adding and removing weapons via
+   * right click eventually brings FPS down to around 70, from 144").
+   */
+  private followKeyed(node: Node, text: TextStyle, key: string, hits: boolean): void {
+    const elements = this.boxesOf(node);
+    const same = elements.length === node.kids.length
+      && elements.every((child, at) => (node.kids[at].words ?? node.kids[at].element) === child);
+    if (!same) {
+      const kept = new Map(node.kids.map((kid) => [kid.words ?? kid.element, kid] as const));
+      const next = elements.map((child) => {
+        const had = kept.get(child);
+        if (had) return had;
+        const made = this.make(child, node.panel);
+        // (hidden as made while the sheet holds what's shown, as any new child is: shown with the rest as the hold
+        // lets go. The hold is the sheet's, begun by children replaced anywhere in it: the equipment's slots are
+        // written again with every change of gear, and left to `followKids` while it held, the stash's cells were
+        // all made again in the very frames this is for)
+        if (this.hold) {
+          this.hold.fresh.set(made, null);
+          made.panel.look(heldLook({}));
+        }
+        return made;
+      });
+      for (const kid of node.kids) {
+        if (next.includes(kid)) continue;
+        this.uncontrol(kid);
+        stopFields(kid);
+        kid.panel.remove();
+        kid.anchor?.remove();
+      }
+      // (each panel before the one after it, from the last: the engine draws and lays them out in their order)
+      let after: Panel | null = null;
+      for (let at = next.length - 1; at >= 0; at--) {
+        next[at].panel.moveBefore(after);
+        after = next[at].panel;
+      }
+      // (its marks made again after them, to stay over them)
+      for (const mark of node.marks.splice(0)) mark.remove();
+      node.kids = next;
+    }
+    const passing = this.some && !this.wholeDepth;
+    for (const kid of node.kids) {
+      if (kid.followed && passing) this.followSome(kid);
+      else if (this.firstFollowed(kid)) this.follow(kid, text, key, hits, node);
+    }
+  }
+
+  /** Its elements' panels, made again where the markup changed. */
+  private followKids(node: Node, text: TextStyle, key: string, hits: boolean): void {
+    const elements = this.boxesOf(node);
     const same = elements.length === node.kids.length
       && elements.every((child, at) => (node.kids[at].words ?? node.kids[at].element) === child);
     if (!same) {
