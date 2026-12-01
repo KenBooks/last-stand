@@ -96,7 +96,7 @@ export function setAdvanced<K extends AdvancedKey>(key: K, value: QualityPreset[
   writeCookie(ADVANCED_COOKIE, JSON.stringify(advanced));
   apply(level, budget);
 }
-let frames = 0, time = 0, settle = 0;
+let frames = 0, time = 0, settle = 0, aheadTime = 0;
 /** the window's frame times up to `longestFrame` (s), and their sum: the quick path's median reads them */
 const quick: number[] = [];
 let quickTime = 0;
@@ -104,6 +104,11 @@ let quickTime = 0;
  *  (`noteGpuFrame`): a window under the target with these within the target's frame steps nothing */
 const gpuQuick: number[] = [];
 const gpuWindow: number[] = [];
+/** the frames (s) and the GPU's times (ms) read at this level before the level above is tried (`roomAbove`), and
+ *  the GPU's times over the windows at the bottom (`atBottomNow`) */
+const aheadFrames: number[] = [];
+const gpuAhead: number[] = [];
+const gpuBottom: number[] = [];
 /** the play (s) still to go before the level a step down left is tried again, Infinity: none to try */
 let retryIn = Infinity;
 /** the levels already tried again this visit: each a step down left is tried once */
@@ -189,8 +194,16 @@ function atBottomNow(dt: number): void {
   bottomWindows++;
   bottomBest = Math.max(bottomBest, fps);
   if (fps > best) keepBest(fps);
-  else if (bottomWindows >= BOTTOM_SAYS && bottomBest < autoTarget()) keepBest(bottomBest);
-  if (bottomWindows >= BOTTOM_SAYS) bottomWindows = bottomBest = 0;
+  // (never lowered by frames that are the GPU's own work: a phone's GPU slowed to half its speed shows half the
+  // frames at the bottom, and its best lowered to that, the levels above it held the target at 30 frames a second
+  // and were kept)
+  else if (bottomWindows >= BOTTOM_SAYS && bottomBest < autoTarget() && !gpuBound(gpuBottom, bottomBest)) {
+    keepBest(bottomBest);
+  }
+  if (bottomWindows >= BOTTOM_SAYS) {
+    bottomWindows = bottomBest = 0;
+    gpuBottom.length = 0;
+  }
 }
 
 /** The window started again, both paths. */
@@ -200,6 +213,8 @@ function restart(): void {
   quickTime = 0;
   gpuQuick.length = 0;
   gpuWindow.length = 0;
+  aheadFrames.length = gpuAhead.length = 0;
+  aheadTime = 0;
 }
 
 /** the most GPU frames a window keeps (its last ones) */
@@ -210,6 +225,43 @@ export function noteGpuFrame(ms: number): void {
   if (setting !== 'auto' || !(ms > 0)) return;
   if (gpuQuick.push(ms) > GPU_KEPT) gpuQuick.shift();
   if (gpuWindow.push(ms) > GPU_KEPT) gpuWindow.shift();
+  if (aboveNext && gpuAhead.push(ms) > GPU_KEPT) gpuAhead.shift();
+  if (atBottom() && !trialFrom && gpuBottom.push(ms) > GPU_KEPT) gpuBottom.shift();
+}
+
+/** Whether frames shown `fps` a second are the GPU's own work, by its times in `times` (ms): its middle frame over
+ *  `gpuRoom` of the shown one. None known: no say. */
+function gpuBound(times: number[], fps: number): boolean {
+  if (times.length < AUTO_QUALITY.gpuFrames || !(fps > 0)) return false;
+  return median([...times]) > AUTO_QUALITY.gpuRoom * 1000 / fps;
+}
+
+/** the screen's own frames a second as the game's frames show it (`noteRefresh`), 0: not known */
+let refreshHz = 0;
+
+/** The screen's refresh rate as the frames' intervals show it (perf/recorder.ts reads it each second). */
+export function noteRefresh(hz: number): void {
+  refreshHz = hz > 0 ? hz : 0;
+}
+
+/**
+ * Why the level above isn't tried, or null where it is: read over `roomWindow` at this level, the device shows
+ * fewer frames than its screen's and the GPU's middle frame is over `gpuRoom` of the frame shown, so the frames are
+ * the GPU's work already and a level that asks more of it shows fewer. Tried all the same, a trial is a making of
+ * that level's pipelines and seconds of its frames: a phone settled on Low tried Medium for 16 s at 20 to 37 ms of
+ * GPU a frame, 21 to 34 frames a second, then Low again, then Very low (trace B2ZX-HRG2; from play, "it drops to
+ * 25-30 FPS sometimes"). A device at its screen's own rate is tried whatever its GPU's share: a 4070 Ti's 4 ms of a
+ * 144 Hz frame is as large a share as the phone's, and High holds there. With no GPU times or no screen's rate
+ * known, tried as ever.
+ */
+function roomAbove(): string | null {
+  if (gpuAhead.length < AUTO_QUALITY.gpuFrames || !aheadFrames.length || !(refreshHz > 0)) return null;
+  const shown = median([...aheadFrames]) * 1000;
+  const gpu = median([...gpuAhead]);
+  if (gpu <= AUTO_QUALITY.gpuRoom * shown) return null;
+  if (shown <= 1000 / (refreshHz * AUTO_QUALITY.holdBest)) return null;
+  return `no room above ${level}: the GPU ${gpu.toFixed(1)} ms of a ${shown.toFixed(1)} ms frame, the screen's `
+    + `${(1000 / refreshHz).toFixed(1)}`;
 }
 
 /** Whether the GPU's frames of a window held the target (its middle frame within `gpuShare` of the target's frame):
@@ -446,7 +498,21 @@ export function sampleQuality(dt: number): string | null {
   // (the best the device shows read first: the target every level is held to)
   if (probeFrom) return probing(dt);
   if (!trialFrom && probeDue()) return probe();
-  if (aboveNext) return tryAbove();
+  if (aboveNext) {
+    // (a quick window read at this level first: the level above tried only where the GPU has room, `roomAbove`)
+    aheadFrames.push(dt);
+    aheadTime += dt;
+    // (read no longer where no GPU time has come by then: nothing to judge it by)
+    const unknown = aheadFrames.length >= 2 * AUTO_QUALITY.gpuFrames && !gpuAhead.length;
+    if (unknown || aheadTime >= AUTO_QUALITY.roomWindow) {
+      const none = roomAbove();
+      if (!none) return tryAbove();
+      aboveNext = false;
+      aheadFrames.length = gpuAhead.length = 0;
+      aheadTime = 0;
+      return none;
+    }
+  }
   // (at the bottom: nothing lower to judge; its frame rate is the best there is)
   if (atBottom() && !trialFrom) {
     atBottomNow(dt);

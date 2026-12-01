@@ -141,6 +141,10 @@ export const QUALITY = Object.fromEntries(QUALITY_ORDER.map((level) => [level, {
 export const AUTO_QUALITY = {
   minFps: 50, window: 4, quickWindow: 1, farBelow: 0.5, settle: 2, longestFrame: 1, gpuShare: 0.8, gpuFrames: 8,
   retry: 30,
+  // (the GPU's share of a shown frame past which the frames are the GPU's own work: no level above is tried there
+  // where the device shows fewer frames than its screen's, read over `roomWindow` s at its level first, and a frame
+  // rate under the target there is the device slowed, not its screen showing fewer frames)
+  gpuRoom: 0.5, roomWindow: 1,
   // (the frame rate Auto holds: this share of the best the device shows, which is the lowest level's, read over
   // `probeWindows` quick windows there once every `probeDays` days and whenever Auto is at the bottom; 0 windows:
   // never read, `minFps` the target as it was)

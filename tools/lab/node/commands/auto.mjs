@@ -11,7 +11,9 @@ export default {
     + '3.2 s on a phone just under the target there, and put off for 1, 2, 4, then 8 boots after each miss); the '
     + 'GPU\'s own time a frame (a CPU-bound strong GPU kept on High, a GPU-bound one stepped down, a hitch\'s step '
     + 'tried again); and a strong GPU\'s real boot and lobby walk played from its trace (the owner\'s 4070 Ti, '
-    + 'P307-C0HE), ending on High',
+    + 'P307-C0HE), ending on High; and the GPU\'s room (a phone whose frames are its GPU\'s own work never '
+    + 'tries the level above, nor is its best frame rate lowered while its GPU is slowed; a desktop at its screen\'s '
+    + 'rate climbs to High)',
   help: 'Auto quality\'s walk down from High on a slow device (src/core/quality.ts): Auto set as a player sets it, '
     + 'fed each frame\'s time as a GPU-bound device takes it (in proportion to the scene\'s pixels, at the '
     + 'level\'s cost: an integrated GPU\'s, 5 frames a second at High on a 2864x1536 canvas), each step listed and '

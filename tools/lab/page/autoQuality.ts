@@ -33,6 +33,7 @@ import { STATE } from '../../../src/perf/traceFormat';
 import { scenePixels } from '../../../src/core/renderer';
 import { removeCookie, writeCookie } from '../../../src/core/cookies';
 import { bestCases } from './autoBest';
+import { roomCases } from './autoRoom';
 
 /** Auto's cookie, the level it settled on (`AUTO_COOKIE` in src/core/quality.ts) */
 const AUTO_COOKIE = 'last-stand-quality-auto';
@@ -472,6 +473,7 @@ export function autoQuality(options: AutoOptions): Report {
     const report = stepsAndTrials(options);
     AUTO_QUALITY.probeWindows = read;
     const lines = bestCases(options.canary, report.problems!);
+    lines.push(...roomCases(options.canary, report.problems!));
     return { ...report, text: `${report.text}\n${lines.join('\n')}` };
   } finally {
     AUTO_QUALITY.probeWindows = read;

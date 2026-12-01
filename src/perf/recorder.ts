@@ -8,7 +8,7 @@ import { G } from '../state';
 import { isReadying, isWarming } from '../game/warm';
 import { hallOpen } from '../game/hall';
 import { framesUncapped } from '../core/frameLoop';
-import { autoTrying } from '../core/quality';
+import { autoTrying, noteRefresh } from '../core/quality';
 import { sceneNote } from './sceneNote';
 import { keepBootStall, keepPlayStall, longFrameLabel } from './bootStalls';
 import { keepAwake } from './awake.ts';
@@ -158,6 +158,8 @@ function judgeNow(now: number): void {
   }
   // (uncapped frames come as fast as they're drawn: never the display's rate, core/frameLoop.ts)
   if (!framesUncapped()) refreshMs = refreshOf(second, refreshMs);
+  // (Auto told the screen's rate: a device under it with its GPU full has no room for the level above)
+  noteRefresh(framesUncapped() ? 0 : 1000 / refreshMs);
   const verdict = judge(framesNow(), refreshMs);
   if (verdict.slow) found(scene(), verdict, 0);
 }
