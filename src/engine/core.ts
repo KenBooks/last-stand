@@ -12,6 +12,9 @@ export const MAX_MAP = 2048;
 
 /** What a frame handed over and drew. */
 export interface FrameStats {
+  /** 1 where the counts are a frame's drawn over a still scene (`Bridge.overDrawn`): its draws and the GPU's time
+   *  for it are what's over the scene alone, for a reader that wants whole frames' */
+  still: number;
   records: number;
   draws: number;
   shadowDraws: number;
@@ -61,7 +64,7 @@ export interface FrameStats {
 
 export class Core {
   readonly stats: FrameStats = {
-    records: 0, draws: 0, shadowDraws: 0, shadowTriangles: 0, shadowsKept: 0, lowDraws: 0, lightsLeftOut: 0, fieldKept: 0, fieldCounted: 0, solid: 0, casters: 0, objects: 0, culled: 0, triangles: 0, gpuMs: 0, gpuReads: 0, gpuBusy: 0, arms: 0, placeMs: 0, walkMs: 0,
+    still: 0, records: 0, draws: 0, shadowDraws: 0, shadowTriangles: 0, shadowsKept: 0, lowDraws: 0, lightsLeftOut: 0, fieldKept: 0, fieldCounted: 0, solid: 0, casters: 0, objects: 0, culled: 0, triangles: 0, gpuMs: 0, gpuReads: 0, gpuBusy: 0, arms: 0, placeMs: 0, walkMs: 0,
     engineMs: 0, newMeshes: 0, movedMeshes: 0, newTextures: 0, newMaterials: 0, lampFaces: 0, moverFaces: 0,
   };
   /** what wasn't handed over, by its kind, on the last frame */

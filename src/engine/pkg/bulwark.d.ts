@@ -213,6 +213,11 @@ export class Engine {
      */
     keep(first: number, count: number): number;
     /**
+     * Whether a frame drawn over a still scene (`render_over`) lays a kept picture of it where the scene is drawn
+     * straight onto the screen, on by default; off, each draws the scene again.
+     */
+    keep_over(on: boolean): void;
+    /**
      * How many records the engine keeps.
      */
     kept(): number;
@@ -704,6 +709,7 @@ export interface InitOutput {
     readonly engine_hold_shadow: (a: number, b: number) => void;
     readonly engine_join_shaders: (a: number, b: number, c: number) => number;
     readonly engine_keep: (a: number, b: number, c: number) => number;
+    readonly engine_keep_over: (a: number, b: number) => void;
     readonly engine_kept: (a: number) => number;
     readonly engine_no_outline: (a: number) => void;
     readonly engine_node_drawn_glows: (a: number) => number;
@@ -808,12 +814,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1059: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1059_160: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1059_161: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2187: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2212: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1061: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1064: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1064_161: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1064_162: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2193: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2218: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1066: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

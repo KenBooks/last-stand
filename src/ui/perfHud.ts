@@ -240,6 +240,12 @@ function takeWebGpuTime(): void {
   gpuReadsTaken = stats.gpuReads;
   const ms = stats.gpuMs;
   if (ms <= 0) return;
+  // (a frame drawn over a still scene, a paused game's: shown, and no more. The level Auto picks and a trace's
+  // frames are play's, and a still frame's millisecond would read as a GPU with room to spare)
+  if (stats.still) {
+    if (enabled || observed) gpuTimes.push({ t: frameNow, ms });
+    return;
+  }
   recorder.gpu(ringAt, ms, null);
   noteGpuFrame(ms);
   if (enabled || observed) gpuTimes.push({ t: frameNow, ms });

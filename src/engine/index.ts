@@ -188,7 +188,9 @@ export function rustFrame(width: number, height: number): HTMLCanvasElement | nu
 export function drawRustOver(): void {
   const bridge = RUST.bridge;
   if (!bridge) throw new Error('drawRustOver: the engine has not started');
+  bridge.handle.keep_over(TUNE.keptOver > 0);
   bridge.handle.render_over();
+  bridge.overDrawn();
 }
 
 export function drawRust(scene: World, camera: PerspectiveCamera, time: number, width: number, height: number,

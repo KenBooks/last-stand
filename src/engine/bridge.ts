@@ -250,11 +250,20 @@ export class Bridge {
     const [draws, shadowDraws, objects, culled, triangles, gpuMs, gpuReads, gpuBusy, shadowTriangles, shadowsKept,
       lowDraws, lightsLeftOut, fieldKept, fieldCounted] = core.engine.stats();
     Object.assign(stats, {
-      records: core.count + this.bodies.drawn().records, draws, shadowDraws, objects, culled, triangles, gpuMs,
+      still: 0, records: core.count + this.bodies.drawn().records, draws, shadowDraws, objects, culled, triangles, gpuMs,
       gpuReads, gpuBusy, shadowTriangles, shadowsKept, lowDraws, lightsLeftOut, fieldKept, fieldCounted,
       placeMs: placed - began, walkMs: written - placed, engineMs: drawn - written,
       lampFaces: this.lampShadows.facesNow.still, moverFaces: this.lampShadows.facesNow.movers,
     });
+  }
+
+  /** The engine's own counts taken of a frame it drew over a still scene (`render_over`): the scene's draws in it
+   *  and the GPU's time as its clock comes back. Left untaken, the performance overlay showed the last whole frame's
+   *  GPU time for as long as the game stayed paused (from play: "we have 16ms GPU when pause menu is open"). */
+  overDrawn(): void {
+    const [draws, shadowDraws, , , triangles, gpuMs, gpuReads, gpuBusy, shadowTriangles] = this.core.engine.stats();
+    Object.assign(this.core.stats, { still: 1, draws, shadowDraws, triangles, gpuMs, gpuReads, gpuBusy,
+      shadowTriangles });
   }
 
   /** Every mesh drawn this frame added to `watched` (a harness's). */

@@ -22,7 +22,8 @@ import { G } from '../../../src/state';
 import { perfClock } from '../../../src/ui/perfHud';
 import { lastFrameParts } from '../../../src/perf/frameParts';
 import { repackHeld, repackLine, type RepackHeld } from './guideRepack';
-import { overHeld, overLine, type OverHeld } from './guideOver';
+import { overHeld, overLine, REDRAWN, type OverHeld } from './guideOver';
+import { TUNE } from '../../../src/engine/globals';
 import { markupLine, pagesMarkup } from './guideMarkup';
 import { rapidClicks, rapidLine, rapidProblems, type RapidClicks } from './guideRapid';
 import { plantStaleLook, staleLooks, watchSentLooks } from './sentLooks';
@@ -32,7 +33,7 @@ export interface GuideWalkOptions {
   /** plant a fault the measure must catch: the atlas kept by the game's step alone (`atlas`), the first entry's
    *  click made 10 ms slower (`stall`), a repack painting every label again (`repaint`), or a repack's moves copied
    *  from beside their labels (`moved`), or the frames to be drawn over a kept scene left as drawn (`over`) */
-  canary?: 'atlas' | 'stall' | 'repaint' | 'moved' | 'over' | 'stale';
+  canary?: 'atlas' | 'stall' | 'repaint' | 'moved' | 'over' | 'stale' | 'redrawn';
 }
 
 /** how far right of its label the `moved` canary copies each label from in a repack (px) */
@@ -278,7 +279,12 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
     const rapid = await rapidRounds(lab, clicks);
     if (canary === 'stale') return staleCanary();
     const held = await repackHeld(lab, canary === 'moved' ? MOVED_OFF : 0);
-    const over = await overHeld(lab, canary === 'over');
+    // (the `redrawn` canary: no picture of a still scene kept, each frame over it drawing the scene again)
+    const keptOver = TUNE.keptOver;
+    if (canary === 'redrawn') TUNE.keptOver = 0;
+    const over = await overHeld(lab, canary === 'over').finally(() => {
+      TUNE.keptOver = keptOver;
+    });
     const markup = markupLine(pagesMarkup(), MARKUP_LISTED);
     const report = reportOf(pages, picturesMs, canary, moved, held, over);
     const rapidSaid = rapid.map((round) => rapidLine(round)).join('\n');
@@ -337,6 +343,12 @@ function reportOf(
   if (canary === 'over') {
     return { text: `${text}\ncanary: the frames to be drawn over a kept scene left as drawn`,
       problems: drawnOver.problem ? [] : ['the UI change never drawn was missed'] };
+  }
+  if (canary === 'redrawn') {
+    const caught = drawnOver.problem?.includes(REDRAWN) ?? false;
+    const judged = over.direct ? [] : ['not judged: the scene isn\'t drawn straight onto the screen at this level'];
+    return { text: [`${text}\ncanary: no picture of a still scene kept`, ...judged].join('\n'),
+      problems: caught || !over.direct ? [] : ['the scene drawn again for each frame over it was missed'] };
   }
   if (canary === 'moved') {
     return { text: `${text}\ncanary: each repack's move copied from ${MOVED_OFF} px right of its label`,
