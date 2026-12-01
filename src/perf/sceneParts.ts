@@ -88,7 +88,7 @@ function pixelsPart(): ScenePart {
 /** the engine's tuned numbers a profile switches */
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
-  | 'plainShader' | 'houseSmooth' | 'openingSky';
+  | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -136,6 +136,18 @@ function engineParts(): ScenePart[] {
       [['debug', 3], ['see', 0], ['sightFog', 0]]),
     tunedTogether('the same, and the depth drawn first (without: plain colours in one pass)',
       [['debug', 3], ['see', 0], ['sightFog', 0], ['depthFirst', 0]]),
+    // (and with no shader's work at all: what the triangles and the passes cost alone, under which no cut of a
+    // shader goes. The S25's hall was 8.6 ms as plain colours and 1.6 with nothing drawn, H7ME-H1EV)
+    tunedTogether('every surface\'s shader (without: every pixel a flat grey with nothing read, in one pass)',
+      [['debug', 10], ['depthFirst', 0]]),
+    // (the barest level's cuts, Very low's: each "with" is the level above's way, so each line is what its cut
+    // saves here; nothing at another level)
+    tunedPart('the lit shading as it is (without: bare: no roughness map, nothing mirrored, the sun\'s light '
+      + 'plain, no metals)', 'bareLit', 1, 0),
+    tunedPart('the maps read between two of their levels and along a slant (without: plainly, as this level reads '
+      + 'them)', 'plainMaps', 1, 0),
+    tunedPart('the houses\' ghosts smooth, as layers (without: none left, a column a pattern, as this level draws)',
+      'barePattern', 1, 0),
     tunedPart('the sun\'s shadow: its map drawn and read', 'shadows', 0),
     tunedPart('the lit shading, against a plain colour', 'debug', 3, 0),
     tunedPart('what hides the hero seen through', 'see', 0),

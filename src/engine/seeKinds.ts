@@ -5,7 +5,7 @@ import { BLEND_GONE, SIGHT_CONE, coverRuleNow, type SeeThrough } from '../core/s
 import { SIGHT, nearDoorAt, seesInAt, seesIntoRoom } from '../core/sight';
 import { HALL, TERRACE } from '../data/village';
 import type { Core } from './core';
-import { GLOBALS, TUNE } from './globals';
+import { GLOBALS, TUNE, houseSmoothNow } from './globals';
 import { ROOMS } from './ahead';
 import { PIPELINES } from './pipelinesAside';
 import { G } from '../state';
@@ -86,7 +86,7 @@ export class SeeKinds {
       g[at + 8] = reach ? reach.x : 1e5; g[at + 9] = reach ? reach.y : 1e6;
       g[at + 10] = see.doorOn?.value ?? 0;
       // (3 and 4: blended, and the nearest of its layers alone drawn, which keeps the kind's share itself)
-      g[at + 11] = cover ? (TUNE.houseSmooth ? COVER_SMOOTH : COVER) : see.blended ? (see.pale ? 2 : 1) + (this.oneLayer(see) ? 2 : 0) : 0;
+      g[at + 11] = cover ? (houseSmoothNow() ? COVER_SMOOTH : COVER) : see.blended ? (see.pale ? 2 : 1) + (this.oneLayer(see) ? 2 : 0) : 0;
       const room = see.room?.value, door = see.door?.value;
       g[at + 12] = room ? room.x : -1e5; g[at + 13] = room ? room.y : -1e5;
       g[at + 14] = room ? room.z : 1e5; g[at + 15] = room ? room.w : 1e5;
@@ -156,7 +156,9 @@ export class SeeKinds {
    *  see on, whose answer it reads. Off, a cover is thinned as its kind was, by the game's own shares. */
   coverRule(): number {
     if (!TUNE.houseRule || !TUNE.see || TUNE.sightFog <= 0 || SIGHT.uSightOn.value <= 0) return 0;
-    return coverRuleNow() * (1 - TUNE.houseLeft);
+    // (none of it left at the barest level, where a ghost is a pattern of pixels: a roof's third over the whole
+    // view was a screen of dark dots over it, the look turned down from play, "like perforated texture")
+    return coverRuleNow() * (1 - (houseSmoothNow() ? TUNE.houseLeft : 0));
   }
 
   /** How far he stands by the door between `jambs` (x, z, x, z) seeing through it: before it, seeing in
@@ -256,7 +258,7 @@ export class SeeKinds {
     // alone drawn, a roof over it left none of it)
     // (not one that is a ghost of its own already, its opacity under 1: a layer's depth is written whatever its
     // alpha, and an unseen sheet of a house's stood nearest, a sign and a roof's verge behind it never shaded)
-    if (this.cover(see) && TUNE.houseSmooth && material.transparent && material.opacity >= 1) {
+    if (this.cover(see) && houseSmoothNow() && material.transparent && material.opacity >= 1) {
       return SEE_FLAGS.thinned | (see.reach ? SEE_FLAGS.underLayers : SEE_FLAGS.oneLayer);
     }
     // (a cover is never blended: drawn with what's opaque and writing its depth, its pixels over ground he sees

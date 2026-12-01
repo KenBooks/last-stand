@@ -10,7 +10,7 @@ import {
 } from './api/index.ts';
 import { RECORD, type Core } from './core';
 import { lookOf } from './custom';
-import { TUNE, type Grade } from './globals';
+import { TUNE, houseSmoothNow, type Grade } from './globals';
 import type { Geometries } from './geometry';
 import { watchGeometries, watchMaterials } from './watchRules';
 import type { AnyMaterial, Materials } from './materials';
@@ -632,7 +632,7 @@ export class Draws {
  *  `rust.houseRule`): a material drawn nowhere now isn't asked again (`frame`), so its records kept the old flags. */
 function frameKeyOf(view: View): string {
   const arms = view.arms ? view.arms.layers.mask : -1;
-  const see = `${TUNE.solidSee}|${TUNE.houseRule}|${TUNE.houseSmooth}`;
+  const see = `${TUNE.solidSee}|${TUNE.houseRule}|${houseSmoothNow()}`;
   return `${TUNE.castAll}|${TUNE.lowRes}|${view.grade.casterLeast ?? 0}|${view.camera.layers.mask}|${arms}|${see}`;
 }
 

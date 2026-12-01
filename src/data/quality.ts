@@ -73,6 +73,13 @@ const SETTINGS = {
    *  lookup there), a uniform's branch once the game shows. A quarter of a phone's frame (trace DM4B-R468). WebGL's
    *  lit shading cost that phone 0.8 ms at Medium (EZJ6-YGPE), and is left whole */
   plainLit: { high: false, medium: false, low: true, verylow: true },
+  /** the barest level, the engine's (`Grade.bare`, src/engine/globals.ts): its maps read plainly (the nearest of a
+   *  map's levels, no reads along a slant) and the houses' ghosts no layers (a wall or a roof over ground he sees
+   *  dropped whole, a column a pattern of pixels); its lit shading barer still behind a switch a profile times. From
+   *  the owner: "if we have to cut some features on very low, thats what very low is for"; the S25 drew the hall
+   *  at this level in 18.4 ms, 8.6 of it with nothing lit (H7ME-H1EV), where 100 frames a second on a warm phone
+   *  takes 4.2 */
+  bareLit: { high: false, medium: false, low: false, verylow: true },
   /** whether the tavern's slipware plates are a plain glaze, their trailed designs' map swapped for one of its
    *  ground's colour (`setPlainSlipware` in world/slipware.ts): a map's binding alone, no pipeline */
   plainSlipware: { high: false, medium: false, low: false, verylow: true },

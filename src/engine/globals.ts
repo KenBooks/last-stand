@@ -21,6 +21,14 @@ const SHADOW_SIZE = 2048;
 /** The sun's shadow map's side as the game's quality level has it (core/quality.ts sets the sun's own). */
 export const shadowSizeOf = (sun: DirectionalLight | null): number => sun?.shadow.mapSize.x || SHADOW_SIZE;
 
+/** Whether the frame last written is the barest level's (`Grade.bare`), for what's written apart from the frame's
+ *  globals: the see-through kinds, the draws' flags. */
+export const BARE = { level: false };
+
+/** Whether a house's ghost is smooth, blended as a layer, at the level in use: `rust.houseSmooth`, and at the
+ *  barest level a pattern of pixels (`rust.barePattern`). */
+export const houseSmoothNow = (): boolean => TUNE.houseSmooth > 0 && !(BARE.level && TUNE.barePattern > 0);
+
 /** What's tuned by hand against three's picture (`window.__rust.tune`). */
 export const TUNE = tunable('rust', {
   exposure: 1.05,
@@ -82,6 +90,19 @@ export const TUNE = tunable('rust', {
   plainShader: 1,
   /** the point lights' shine: 0 leaves it out at every level (a profile's), as the lite levels do (`Grade.lite`) */
   shine: 1,
+  /** at the barest level (`Grade.bare`: Very low) the lit shading bare (Bulwark's `shelter_lit.z` 3: no roughness
+   *  map, nothing mirrored, the sun's light plain, no shine of the baked lamps, nothing taken of the lamps by the
+   *  movers' shadows, no metals). Off: a profile's part times it on a device. On, the village's paving, lit mostly
+   *  by the sun's shine on it, was near black by day; its look is to tune before it's a level's */
+  bareLit: 0,
+  /** at the barest level the scene's maps read plainly (Bulwark's `set_plain_maps`: the nearest of a map's levels,
+   *  no reads along a slant; 0: as the other levels read them, a profile's part) */
+  plainMaps: 1,
+  /** at the barest level the houses' ghosts aren't layers: a wall or a roof over ground he sees is dropped whole,
+   *  none of it left (a third left as a pattern of pixels was a screen of dark dots over the whole view under a
+   *  roof), and a column is a pattern of its pixels (0: smooth, as layers, as the other levels draw them, a
+   *  profile's part): the layers were 2.6 ms of the S25's 18.4 in the hall (H7ME-H1EV) */
+  barePattern: 1,
   /** how far along its normal a surface is moved before the shadow map is read, world units */
   shadowBias: 0.06,
   /** a look to debug by: 1 how much of the sun reaches each pixel, 2 the normals, 3 a plain colour in place of
@@ -247,6 +268,8 @@ export interface Grade {
   hdr?: { paper: number; peak: number; knee: number } | null;
   /** a level of plain lit shading (the game's `plainLit`: Low and Very low) */
   lite?: boolean;
+  /** the barest level (the game's `bareLit`: Very low) */
+  bare?: boolean;
   /** the least a still thing is across to cast the sun's shadow at this level (m: the game's `minCasterRadius`) */
   casterLeast?: number;
 }
@@ -321,7 +344,9 @@ export function writeGlobals(g: Float32Array, scene: World, camera: PerspectiveC
   }
   // (2: a plain level, its point lights' diffuse alone, no surface map read, the sun's shadow in one read, as
   // the game's `plainLit`; 1: the lights' shine alone left out, a profile's)
-  g[GLOBALS.shelter + 6] = grade.lite ? 2 : !TUNE.shine ? 1 : 0;
+  // (3: the barest level, a plain one with less still: Bulwark's lit/main.wgsl `bare`)
+  BARE.level = !!grade.bare;
+  g[GLOBALS.shelter + 6] = grade.lite ? (grade.bare && TUNE.bareLit > 0 ? 3 : 2) : !TUNE.shine ? 1 : 0;
   g[GLOBALS.shelter + 7] = TUNE.nearFirst;
   g[GLOBALS.grade] = grade.small; g[GLOBALS.grade + 1] = grade.large; g[GLOBALS.grade + 2] = grade.cap;
   g[GLOBALS.grade + 3] = grade.vignette; g[GLOBALS.grade + 4] = grade.hurt; g[GLOBALS.grade + 5] = grade.low;

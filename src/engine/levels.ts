@@ -15,6 +15,8 @@ export class Levels {
   private bloomShare = 1;
   /** the share the engine was last told (the level's, by a dense screen's) */
   private bloomSent = 1;
+  /** whether the engine was last told to read the scene's maps plainly (the barest level's) */
+  private plainMaps = false;
   /** whether the game left the sun's shadow out of the frame last drawn (a harness reads it) */
   shadowHeld = false;
 
@@ -115,6 +117,9 @@ export class Levels {
     engine.set_fields_first(TUNE.fieldsFirst > 0);
     engine.set_skinned_first(TUNE.skinnedFirst > 0);
     this.plain.tell(plainWanted(!!grade.lite));
+    // (the barest level's maps read plainly: a material has both bind groups, so the switch makes nothing)
+    const plainMaps = !!grade.bare && TUNE.plainMaps > 0;
+    if (plainMaps !== this.plainMaps) engine.set_plain_maps(this.plainMaps = plainMaps);
     engine.set_fields_placed(TUNE.fieldsPlaced > 0);
     // (on a dense screen, three device pixels or more to a CSS one, the bloom at half its level's share: a glow is
     // a blur, and its first level was 1560 by 720 on a phone, 2.4 ms of its 18 ms frame at Medium, PSHZ-JAWP)
