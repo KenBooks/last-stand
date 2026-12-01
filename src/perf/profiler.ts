@@ -122,6 +122,9 @@ export interface ProfileOptions {
    *  more and no limit, as it was, and its GPU falls behind */
   drawsBetween?: number;
   aheadMost?: number;
+  /** a harness's: on the Rust engine, each frame meant to be timed left undrawn, as the S25's engine left one
+   *  untimed as the scene's size changed (DWW8-JGN5): the frames drawn while it waits must be timed in its place */
+  dropTimed?: boolean;
 }
 
 /** Thrown by `profile` when it was cancelled. */
@@ -232,6 +235,10 @@ function drawnUnlessBehind(draw: () => void, times = 1, most = AHEAD_MOST): bool
  *  with time going up, and progress at 0%") */
 const ENGINE_WAIT_FRAMES = 30;
 
+/** the browser's frames after which a frame's time, not come back with the clock free, is taken as never coming, and
+ *  another frame drawn to be timed in its place: a time comes back a frame or two after its frame */
+const OVERDUE_FRAMES = 6;
+
 /**
  * `draw` as a frame of the Rust engine's, timed by the engine's own GPU clock (its timestamps round the whole
  * frame: the shadow's pass, the scene, the passes after it). The engine times one frame at a time, its stamps
@@ -247,15 +254,24 @@ function engineTiming(draw: () => void, draws: () => number, options: ProfileOpt
   // takes a frame at a time and leaves these untimed. Drawn only when timed, the GPU sat idle for the frames
   // between and a phone's clocked down and up under it: the same frame read 36 ms and 10 ms within one profile,
   // a part cost more than the whole frame and a dozen read less than nothing, report 37SH-N7E7)
-  const between = async (): Promise<void> => {
+  // (`overdue`: the reads to wait past, the frame meant to be timed overdue)
+  const between = async (overdue?: number): Promise<void> => {
     await nextFrame();
     if (options.cancelled?.()) throw new ProfileCancelled();
     ENGINE_FRAMES.waited++;
     // (a frame waited through with nothing drawn is idle whether its time has come back or not: counted only while
     // the clock was busy, a GPU whose times come back within a frame read none idle, and the lab's canary of it
     // failed on a desktop's)
+    // (drawn while the clock is busy, and while it's free with the frame meant to be timed overdue and no time come
+    // back: that frame was never stamped, and the next one drawn is. Drawn only while it was busy, a frame the engine
+    // left untimed was waited for in vain: the S25's profile lost its first part so, as the scene's size changed
+    // (DWW8-JGN5: "the clock free after 30 frames, the GPU 0 frames behind"), and timed the rest drawn and waited
+    // for, 3 ms where it showed 41. Drawn free at once, frames no one waited for took the clock, and a profile
+    // took 231 s where it took 41)
+    const now = clock();
+    const wanted = now.busy || (overdue !== undefined && now.reads === overdue);
     if (options.idleBetween) ENGINE_FRAMES.idle++;
-    else if (clock().busy) drawnUnlessBehind(draw, options.drawsBetween, options.aheadMost);
+    else if (wanted) drawnUnlessBehind(draw, options.drawsBetween, options.aheadMost);
   };
   return async () => {
     // (a clock that stopped answering times nothing more: the rest is drawn and waited for, `waited`)
@@ -268,9 +284,11 @@ function engineTiming(draw: () => void, draws: () => number, options: ProfileOpt
     for (let drawn = 0; drawn < draws(); drawn++) {
       for (let frames = 0; frames < ENGINE_WAIT_FRAMES && clock().busy; frames++) await between();
       const before = clock().reads;
-      draw();
+      if (!options.dropTimed) draw();
       let frames = 0;
-      for (; frames < ENGINE_WAIT_FRAMES && clock().reads === before; frames++) await between();
+      for (; frames < ENGINE_WAIT_FRAMES && clock().reads === before; frames++) {
+        await between(frames >= OVERDUE_FRAMES ? before : undefined);
+      }
       if (clock().reads === before) {
         const now = clock();
         ENGINE_FRAMES.lost++;

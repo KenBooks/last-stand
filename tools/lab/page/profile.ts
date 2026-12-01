@@ -376,6 +376,25 @@ async function aheadProblems(found: Awaited<ReturnType<typeof profile>>,
   return problems;
 }
 
+/** The problems of a profile whose frames meant to be timed go undrawn (the S25's engine left one untimed as the
+ *  scene's size changed, and the profile waited for its time in vain, DWW8-JGN5): the frames drawn while it waits
+ *  must be timed in their place, none lost. Its canary: nothing drawn while it waits, every one lost. */
+async function droppedProblems(options: Parameters<typeof profile>[0] & { canary?: boolean }): Promise<string[]> {
+  if (!RUST.bridge || RUST.bridge.levels.gpuClock().reads === 0) return [];
+  const turns = { rounds: 1, frames: 3, settle: 0 };
+  const short = { ...options, canary: false, parts: [], turns, pageParts: undefined, dropTimed: true };
+  const found = await profile(short);
+  const problems: string[] = [];
+  if (found.clockLost || found.clockStopped) {
+    problems.push(`with the timed frames undrawn, ${found.clockLost?.frames ?? 0} frames' times were lost `
+      + `(${found.clockLost?.last ?? 'the clock stopped'})`);
+  }
+  if (!options?.canary) return problems;
+  const idle = await profile({ ...short, idleBetween: true });
+  if (!idle.clockLost) problems.push('canary: timed frames undrawn with nothing drawn between lost none');
+  return problems;
+}
+
 /** the engine's clock's reads a stopped clock still answers before it goes quiet, and the most of the browser's frames
  *  a short profile may then wait through: waited 240 frames twice a frame, as it was, it took 480 or more */
 const STOPS_AFTER_READS = 2;
@@ -407,7 +426,10 @@ async function stoppedClockProblems(options: Parameters<typeof profile>[0]): Pro
     if (frames > STOPPED_FRAMES_MOST * 4) throw new Error('lab: profile: a stopped clock held the profile');
     await nextFrame();
   };
-  const turns = { rounds: 1, frames: 2, settle: 0 };
+  // (the whole frame timed 6 times: its first reads answered, enough after them lost in a row to stop the clock. At
+  // 4, the clock's two reads went to the first two and two were lost, and the stop went unsaid once the profile
+  // drew nothing between its timed frames while their times weren't overdue)
+  const turns = { rounds: 1, frames: 3, settle: 0 };
   const restart = stopClockAfter(STOPS_AFTER_READS);
   try {
     const found = await profile({ ...options, canary: false, parts: [], turns, pageParts: undefined,
@@ -483,6 +505,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     if (!(found.frame > 0)) problems.push('the frame read 0 ms: nothing was timed');
     problems.push(...(await idleProblems(found, options)));
     problems.push(...(await aheadProblems(found, options)));
+    problems.push(...(await droppedProblems(options)));
     problems.push(...(await stoppedClockProblems(options)));
     problems.push(...pageCanaryProblems(found));
     // (a commit from before WebGPU was profiled names no renderer: an A/B runs this module there too)
