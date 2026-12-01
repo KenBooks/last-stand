@@ -6,7 +6,8 @@
 // itself and tied with a ribbon, some sealed in wax, its paper aged unevenly and written faintly. Its lowest point
 // rests on what it lies on (the group's origin is that surface), and three shapes, their two materials' pictures and
 // the glow's are made once and shared by all ten (`lab quest` holds each page to its surface).
-import * as THREE from 'three';
+import { AdditiveBlending, Attribute, boundsOf, type Box3, CanvasTexture, DoubleSide, floats, Geometry, LitMaterial, Material, Maths, Mesh, Node, Raycaster, UnlitMaterial, Vec3 } from '../engine/api/index.ts';
+import * as shapes from '../engine/api/shapes/index.ts';
 import { PARCHMENTS, type ParchmentSpot } from '../data/quests/hollis';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { mulberry } from '../util';
@@ -25,12 +26,12 @@ type Shape = 'sealed' | 'rolled' | 'curled';
 const SHAPES: readonly Shape[] = ['sealed', 'rolled', 'curled'];
 
 /** every page's group, by spot id (outdoors and in rooms alike: refreshed together) */
-const pages = new Map<string, THREE.Group>();
+const pages = new Map<string, Node>();
 
 // --- the paper ------------------------------------------------------------------------------------------------------
 
 /** Old parchment: the rooms' paper ground, blotched and stained, its edges browned, written in faded lines. */
-function paperPicture(): THREE.CanvasTexture {
+function paperPicture(): CanvasTexture {
   const w = 256, h = 192, c = canvasOf(w, h), cx = ctx2d(c), rng = mulberry(929);
   parchment(cx, w, h, 929);
   // (aged unevenly: broad soft blotches, a few darker water stains with rings)
@@ -81,7 +82,7 @@ function paperPicture(): THREE.CanvasTexture {
 }
 
 /** A soft round of light, white at its middle and gone at its rim: the glow on the floor and the shaft's. */
-function softPicture(tall: boolean): THREE.CanvasTexture {
+function softPicture(tall: boolean): CanvasTexture {
   const w = 64, h = tall ? 128 : 64, c = canvasOf(w, h), cx = ctx2d(c);
   const image = cx.createImageData(w, h);
   for (let j = 0; j < h; j++) {
@@ -101,8 +102,8 @@ function softPicture(tall: boolean): THREE.CanvasTexture {
 // --- the shapes -----------------------------------------------------------------------------------------------------
 
 /** A sheet lying in x and z: cockled, its two short ends curled up, one corner turned up more; its lowest point at 0. */
-function curledSheet(corner: number, seed: number): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(SHEET.w, SHEET.d, 10, 8).rotateX(-Math.PI / 2);
+function curledSheet(corner: number, seed: number): Geometry {
+  const g = shapes.plane(SHEET.w, SHEET.d, 10, 8).rotateX(-Math.PI / 2);
   const at = g.attributes.position, rng = mulberry(seed);
   const ripple = [rng() * 6, rng() * 6];
   for (let i = 0; i < at.count; i++) {
@@ -119,7 +120,7 @@ function curledSheet(corner: number, seed: number): THREE.BufferGeometry {
 }
 
 /** A sheet half rolled back on itself: lying flat from one end, the rest wound up in a loose roll over its other end. */
-function rolledSheet(): { sheet: THREE.BufferGeometry; roll: { x: number; r: number } } {
+function rolledSheet(): { sheet: Geometry; roll: { x: number; r: number } } {
   const flat = 0.15, wound = 0.17, r0 = 0.02, along = 6, round = 18, across = 6;
   const positions: number[] = [], uvs: number[] = [], index: number[] = [];
   const length = flat + wound, x0 = -0.11, xEnd = x0 + flat;
@@ -149,16 +150,16 @@ function rolledSheet(): { sheet: THREE.BufferGeometry; roll: { x: number; r: num
       index.push(k, k + 1, k + row, k + 1, k + row + 1, k + row);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const g = new Geometry();
+  g.setAttribute('position', floats(positions, 3));
+  g.setAttribute('uv', floats(uvs, 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return { sheet: grounded(g), roll: { x: xEnd, r: r0 } };
 }
 
 /** `g` moved up or down so its lowest point is at 0. */
-function grounded(g: THREE.BufferGeometry): THREE.BufferGeometry {
+function grounded(g: Geometry): Geometry {
   g.computeBoundingBox();
   g.translate(0, -g.boundingBox!.min.y, 0);
   g.computeVertexNormals();
@@ -166,8 +167,8 @@ function grounded(g: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /** A wax seal: a squat disc, its rim run out unevenly as dripped wax does; its foot at 0. */
-function sealGeometry(): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(0.018, 0.021, 0.005, 14, 1);
+function sealGeometry(): Geometry {
+  const g = shapes.cylinder(0.018, 0.021, 0.005, 14, 1);
   const at = g.attributes.position, rng = mulberry(31);
   const spread = Array.from({ length: 14 }, () => 1 + rng() * 0.3);
   for (let i = 0; i < at.count; i++) {
@@ -181,17 +182,17 @@ function sealGeometry(): THREE.BufferGeometry {
 
 /** The shapes and materials every page shares, made as the first page is. */
 interface Kit {
-  sheets: Record<Shape, THREE.BufferGeometry>;
+  sheets: Record<Shape, Geometry>;
   roll: { x: number; r: number };
-  seal: THREE.BufferGeometry;
-  ribbon: THREE.BufferGeometry;
-  glow: THREE.BufferGeometry;
-  shaft: THREE.BufferGeometry;
-  paper: THREE.Material;
-  wax: THREE.Material;
-  cloth: THREE.Material;
-  floorGlow: THREE.Material;
-  shaftGlow: THREE.Material;
+  seal: Geometry;
+  ribbon: Geometry;
+  glow: Geometry;
+  shaft: Geometry;
+  paper: Material;
+  wax: Material;
+  cloth: Material;
+  floorGlow: Material;
+  shaftGlow: Material;
 }
 let made: Kit | null = null;
 
@@ -199,50 +200,50 @@ function kit(): Kit {
   if (made) return made;
   const rolled = rolledSheet();
   // (the ribbon round the roll's middle, an open band a hair over its paper, across z)
-  const ribbon = new THREE.CylinderGeometry(rolled.roll.r + 0.0015, rolled.roll.r + 0.0015, 0.014, 14, 1, true)
+  const ribbon = shapes.cylinder(rolled.roll.r + 0.0015, rolled.roll.r + 0.0015, 0.014, 14, 1, true)
     .rotateX(Math.PI / 2).translate(rolled.roll.x, rolled.roll.r, 0.02);
-  const shaft = new THREE.PlaneGeometry(0.24, 1.4).translate(0, 0.7, 0);
+  const shaft = shapes.plane(0.24, 1.4).translate(0, 0.7, 0);
   const crossed = shaft.clone().rotateY(Math.PI / 2);
   const paperMap = paperPicture();
   const soft = softPicture(false), tall = softPicture(true);
-  const glowLook = { color: GOLD, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide };
+  const glowLook = { color: GOLD, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide } as const;
   made = {
     sheets: { sealed: curledSheet(1, 7), rolled: rolled.sheet, curled: curledSheet(-1, 11) },
     roll: rolled.roll,
     seal: sealGeometry(),
     ribbon,
-    glow: new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2),
+    glow: shapes.plane(0.9, 0.9).rotateX(-Math.PI / 2),
     shaft: joinPlanes(shaft, crossed),
-    paper: new THREE.MeshStandardMaterial({
-      color: 0xffffff, map: paperMap, roughness: 0.92, side: THREE.DoubleSide,
+    paper: new LitMaterial({
+      color: 0xffffff, map: paperMap, roughness: 0.92, side: DoubleSide,
       emissive: GOLD, emissiveMap: paperMap, emissiveIntensity: 0.12,
     }),
-    wax: new THREE.MeshStandardMaterial({ color: 0x7a1414, roughness: 0.45 }),
-    cloth: new THREE.MeshStandardMaterial({ color: 0x5a1a22, roughness: 0.8, side: THREE.DoubleSide }),
-    floorGlow: new THREE.MeshBasicMaterial({ ...glowLook, map: soft, opacity: 0.22 }),
-    shaftGlow: new THREE.MeshBasicMaterial({ ...glowLook, map: tall, opacity: 0.14 }),
+    wax: new LitMaterial({ color: 0x7a1414, roughness: 0.45 }),
+    cloth: new LitMaterial({ color: 0x5a1a22, roughness: 0.8, side: DoubleSide }),
+    floorGlow: new UnlitMaterial({ ...glowLook, map: soft, opacity: 0.22 }),
+    shaftGlow: new UnlitMaterial({ ...glowLook, map: tall, opacity: 0.14 }),
   };
   return made;
 }
 
 /** two planes as one geometry (the shaft's crossed pair: one draw) */
-function joinPlanes(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
+function joinPlanes(a: Geometry, b: Geometry): Geometry {
+  const g = new Geometry();
   const count = a.attributes.position.count;
   for (const name of ['position', 'normal', 'uv']) {
     const first = a.attributes[name].array as Float32Array, second = b.attributes[name].array as Float32Array;
     const both = new Float32Array(first.length + second.length);
     both.set(first);
     both.set(second, first.length);
-    g.setAttribute(name, new THREE.BufferAttribute(both, a.attributes[name].itemSize));
+    g.setAttribute(name, new Attribute(both, a.attributes[name].itemSize));
   }
   const ia = [...a.index!.array], ib = [...b.index!.array].map((k) => k + count);
   g.setIndex([...ia, ...ib]);
   return g;
 }
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, name: string): THREE.Mesh {
-  const m = new THREE.Mesh(geometry, material);
+function mesh(geometry: Geometry, material: Material, name: string): Mesh {
+  const m = new Mesh(geometry, material);
   m.name = name;
   return m;
 }
@@ -251,7 +252,7 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, name: st
 const SEAL_AT: [number, number] = [0.02, 0.045];
 
 /** the highest point of `g` within `r` of (x, z): what something set down there rests on */
-function topOf(g: THREE.BufferGeometry, [x, z]: [number, number], r: number): number {
+function topOf(g: Geometry, [x, z]: [number, number], r: number): number {
   const at = g.attributes.position;
   let top = 0;
   for (let i = 0; i < at.count; i++) {
@@ -261,8 +262,8 @@ function topOf(g: THREE.BufferGeometry, [x, z]: [number, number], r: number): nu
 }
 
 /** A page of `shape`, its lowest point on the group's origin. */
-function pageMesh(shape: Shape): THREE.Group {
-  const k = kit(), g = new THREE.Group();
+function pageMesh(shape: Shape): Node {
+  const k = kit(), g = new Node();
   const sheet = mesh(k.sheets[shape], k.paper, 'parchment-sheet');
   sheet.position.y = LIFT;
   sheet.receiveShadow = true;
@@ -291,11 +292,11 @@ function pageMesh(shape: Shape): THREE.Group {
 // --- set down ------------------------------------------------------------------------------------------------------
 
 /** Whether `object` is something a page can lie on: a plain solid mesh, not the grass, a tree or a page. */
-function isGround(object: THREE.Object3D): object is THREE.Mesh {
-  const mesh = object as THREE.Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
+function isGround(object: Node): object is Mesh {
+  const mesh = object as Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
   if (!mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh || Array.isArray(mesh.material)) return false;
   if (mesh.userData.grass || mesh.userData.tree || mesh.name.startsWith('parchment')) return false;
-  const material = mesh.material as THREE.Material;
+  const material = mesh.material as Material;
   return !material.transparent && material.depthWrite;
 }
 
@@ -304,28 +305,28 @@ function isGround(object: THREE.Object3D): object is THREE.Mesh {
  *  tops of what it falls on. Its spots are clear of steps and edges (`lab quest` holds what's under each level).
  *  Rays go only at what lies low under a page (a mesh whose box stands no higher than `REACH` over the place's floor
  *  and spans the page): at every mesh of the village, 35 rays took 60 ms. */
-function dropOnto(pageGroups: THREE.Group[], place: THREE.Object3D): void {
+function dropOnto(pageGroups: Node[], place: Node): void {
   place.updateWorldMatrix(true, true);
-  const floor = place.getWorldPosition(new THREE.Vector3()).y;
-  const lows: { mesh: THREE.Mesh; box: THREE.Box3 }[] = [];
+  const floor = place.getWorldPosition(new Vec3()).y;
+  const lows: { mesh: Mesh; box: Box3 }[] = [];
   place.traverse((o) => {
     if (!isGround(o)) return;
-    const box = new THREE.Box3().setFromObject(o);
+    const box = boundsOf(o);
     if (box.max.y <= floor + REACH) lows.push({ mesh: o, box });
   });
-  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+  const ray = new Raycaster(), down = new Vec3(0, -1, 0), from = new Vec3();
   for (const page of pageGroups) {
-    const sheet = page.getObjectByName('parchment-sheet') as THREE.Mesh;
+    const sheet = page.getObjectByName('parchment-sheet') as Mesh;
     sheet.geometry.computeBoundingBox();
     const box = sheet.geometry.boundingBox!;
     page.position.y = 0;
     page.updateWorldMatrix(true, true);
-    const covers = new THREE.Box3().setFromObject(sheet);
+    const covers = boundsOf(sheet);
     const grounds = lows.filter((l) => l.box.min.x <= covers.max.x && l.box.max.x >= covers.min.x
       && l.box.min.z <= covers.max.z && l.box.max.z >= covers.min.z).map((l) => l.mesh);
     let top = -Infinity;
     for (const [u, v] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]]) {
-      from.set(THREE.MathUtils.lerp(box.min.x, box.max.x, u), 0, THREE.MathUtils.lerp(box.min.z, box.max.z, v));
+      from.set(Maths.lerp(box.min.x, box.max.x, u), 0, Maths.lerp(box.min.z, box.max.z, v));
       from.applyMatrix4(sheet.matrixWorld).setY(floor + REACH + 0.01);
       ray.set(from, down);
       const hit = ray.intersectObjects(grounds, false)[0];
@@ -340,7 +341,7 @@ const outdoor = (s: ParchmentSpot): boolean => !s.room;
 const shapeOf = (s: ParchmentSpot): Shape => SHAPES[PARCHMENTS.indexOf(s) % SHAPES.length];
 
 /** the village's pages, into its group (world/village.ts, one line at its build's end) */
-export function buildVillageParchments(scene: THREE.Group): void {
+export function buildVillageParchments(scene: Node): void {
   for (const s of PARCHMENTS.filter(outdoor)) {
     const g = pageMesh(shapeOf(s));
     g.name = `parchment-${s.id}`;
@@ -354,7 +355,7 @@ export function buildVillageParchments(scene: THREE.Group): void {
 }
 
 /** a room's page, into its group (each room's build, one line where it dresses its shelves) */
-export function buildRoomParchment(group: THREE.Group, id: string, x: number, z: number): void {
+export function buildRoomParchment(group: Node, id: string, x: number, z: number): void {
   const s = PARCHMENTS.find((p) => p.id === id);
   if (!s) return;
   const g = pageMesh(shapeOf(s));

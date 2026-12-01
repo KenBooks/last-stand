@@ -5,7 +5,7 @@
 // the card never in a run, a battleground's or the training grounds' ("Quest should not be visible if not complete in
 // battle"), back as the hero comes home.
 // Each measure carries a canary of its own (`--canary`), its fault planted where the measure reads it.
-import * as THREE from 'three';
+import { boundsOf, Mesh, Node, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import type { HollisQuestApi } from '../../../src/game/hollisQuest';
 import { G } from '../../../src/state';
@@ -100,7 +100,7 @@ export async function cardOutOfRuns(lab: Lab, canary: boolean): Promise<Found> {
   }
   const [x, z] = ghost.stand;
   G.player.walkTo = null;
-  G.player.place(new THREE.Vector3(x, groundHeight(x, z), z), 0);
+  G.player.place(new Vec3(x, groundHeight(x, z), z), 0);
   await lab.step(15);
   await lab.step(1, () => ({ keys: ['e'] }));
   await lab.step(15);
@@ -163,18 +163,18 @@ const EYES_DOWN = 0.62;
 
 /** What's wrong with how the circlet lies on Hollis's hands (none when it lies on his palms, level, its front toward
  *  the hero at `hero`), its readings into `lines`. */
-function onHisPalm(gift: THREE.Object3D, folk: THREE.Object3D, hero: THREE.Vector3, lines: string[]): string[] {
-  const hand: THREE.Mesh[] = [];
+function onHisPalm(gift: Node, folk: Node, hero: Vec3, lines: string[]): string[] {
+  const hand: Mesh[] = [];
   for (const name of ['scholar handR', 'scholar handL']) {
-    folk.getObjectByName(name)!.traverse((o) => { if ((o as THREE.Mesh).isMesh) hand.push(o as THREE.Mesh); });
+    folk.getObjectByName(name)!.traverse((o) => { if ((o as Mesh).isMesh) hand.push(o as Mesh); });
   }
   const rest = restOf(gift, hand, () => true);
   gift.updateWorldMatrix(true, false);
-  const axis = new THREE.Vector3(0, 1, 0).transformDirection(gift.matrixWorld);
-  const front = new THREE.Vector3(0, 0, 1).transformDirection(gift.matrixWorld).setY(0).normalize();
-  const middle = gift.getWorldPosition(new THREE.Vector3());
+  const axis = new Vec3(0, 1, 0).transformDirection(gift.matrixWorld);
+  const front = new Vec3(0, 0, 1).transformDirection(gift.matrixWorld).setY(0).normalize();
+  const middle = gift.getWorldPosition(new Vec3());
   const toHero = hero.clone().sub(middle).setY(0).normalize();
-  const tilt = axis.angleTo(new THREE.Vector3(0, 1, 0)), turned = front.angleTo(toHero);
+  const tilt = axis.angleTo(new Vec3(0, 1, 0)), turned = front.angleTo(toHero);
   const deg = (rad: number): string => `${(rad * 180 / Math.PI).toFixed(0)}°`;
   lines.push(`  on his palm: ${rest.lowest === Infinity ? 'nothing of his hand under it' : restLine(rest)}`
     + `; its band ${deg(tilt)} off level, its front ${deg(turned)} off the way to the hero`);
@@ -240,7 +240,7 @@ export async function handIn(lab: Lab, hq: HollisQuestApi, canary: boolean): Pro
     if (under.sunk > 0 || under.lowest < CLEAR_OF_TABLE) {
       out.problems.push(`quest: the circlet in Hollis’s hand reaches into what’s under it (${restLine(under)})`);
     }
-    const at = new THREE.Box3().setFromObject(gift).getCenter(new THREE.Vector3());
+    const at = boundsOf(gift).getCenter(new Vec3());
     out.moments.push(lab.picture('quest-handin-close', ['above', 'left'], ['Hollis holds the circlet out on his palms'],
       { at, distance: 0.8 }));
   }
@@ -289,7 +289,7 @@ export async function circletOnItsCushion(lab: Lab): Promise<Found> {
     out.problems.push('quest: no circlet on its cushion in the house of records once done');
     return out;
   }
-  const cushion = display.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh;
+  const cushion = display.children.find((c) => (c as Mesh).isMesh) as Mesh;
   const circlet = display.getObjectByName('circlet')!;
   const onCushion = restOf(circlet, [cushion], () => true);
   const onStand = restOf(cushion, surfacesOf(G.arena.shownGroup(), display), (mesh) => mesh === cushion);
@@ -298,8 +298,8 @@ export async function circletOnItsCushion(lab: Lab): Promise<Found> {
   out.problems.push(...restProblems('circlet on its cushion', onCushion, { sunk: PLUSH_MOST, level: false }));
   out.problems.push(...restProblems('cushion on its stand', onStand, { sunk: PLUSH_MOST, level: false }));
   // (stood before the cabinet, facing it: the close-up frames the circlet, not the room)
-  const at = circlet.getWorldPosition(new THREE.Vector3());
-  const middle = G.arena.shownGroup().getWorldPosition(new THREE.Vector3());
+  const at = circlet.getWorldPosition(new Vec3());
+  const middle = G.arena.shownGroup().getWorldPosition(new Vec3());
   const toHero = middle.clone().sub(at).setY(0).normalize();
   const [sx, sz] = [at.x + toHero.x * 1.3, at.z + toHero.z * 1.3];
   await stand(lab, [sx, sz], Math.atan2(at.x - sx, at.z - sz));

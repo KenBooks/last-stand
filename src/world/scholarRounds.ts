@@ -50,10 +50,10 @@ export interface RoundsRoom {
    *  colour, and its pages (its chapter mark and lines, the same each time it's opened) */
   openAs(size: Vec3, colour: Color, n: number): void;
   /** where the room's ladder's foot stands: its footprint is among the obstacles (a harness's canary sends him there) */
-  ladder: THREE.Vector3;
-  /** Hollis's circlet, held out by its band in his right hand as he gives it (the hunt's hand-in, issue #929), shown
+  ladder: Vec3;
+  /** Hollis's circlet, held out on his palms as he gives it (the hunt's hand-in, issue #929), shown
    *  only then; in the room's group */
-  gift?: THREE.Object3D;
+  gift?: Node;
 }
 
 /** a book of the shelves' out of its place: its covers' mesh and instance, its pages' mesh and instance, and its place */
@@ -77,7 +77,7 @@ export type Task = 'browse' | 'keep' | 'restock' | 'dust' | 'tidy' | 'globe';
 export interface Rounds {
   /** a frame of his rounds: `heroAt` the local hero's place (world) or null; `talking` while he's talked to; `offer`
    *  while he holds his circlet out to the hero (as he's talked to) */
-  update(dt: number, heroAt: THREE.Vector3 | null, talking: boolean, said: number, offer?: boolean): void;
+  update(dt: number, heroAt: Vec3 | null, talking: boolean, said: number, offer?: boolean): void;
   /** how far his circlet is held out now (0 to 1: a harness reads it) */
   readonly offered: number;
   /** held at his table, reading (a harness's: `lab scholar`, `lab talk`) */
@@ -192,7 +192,7 @@ const CALM_MOST = 12;
 /** where he looks as he walks: ahead along his way (m), and down to (m over the floor) */
 const LOOK_AHEAD = { far: 2.6, high: 1.25 };
 /** where his dusting cloth is in his right hand (its frame: his fingers down -y, his palm facing -z) */
-const CLOTH_IN_HAND = new THREE.Vector3(0, -0.07, -0.022);
+const CLOTH_IN_HAND = new Vec3(0, -0.07, -0.022);
 /** his circlet held out to the hero (the hunt's hand-in) on both palms: his hands this far ahead of his shoulders'
  *  middle and up from it (m: held up to show it, a little over his shoulders' height: at his chest's it was under the
  *  talk's card from the player's eyes, which looks down on him sat at his table), each this
@@ -204,7 +204,7 @@ const OFFER = { ahead: 0.42, up: 0.06, apart: 0.065, reach: 0.6, shows: 0.4, gri
  *  the hero. Hung from his fingers it read as a thin ring round his wrist from the player's view, his hand pointed at
  *  the camera (from play: "can't even see it properly", "He should hold it in his palm, and make sure the front is
  *  visible"); on one palm, 18 cm across on a hand as long, its back lay over his wrist and sleeve. */
-const GIFT_ON_PALM = new THREE.Vector3(0, -0.08, -0.026);
+const GIFT_ON_PALM = new Vec3(0, -0.08, -0.026);
 /** how near the hero may stand to the way ahead of him (m) before he waits for him, how long he waits before he goes
  *  round him (s), how wide a berth he gives him then (m), and how near the end of his way he settles for, when the hero
  *  stands on it (m) */
@@ -1524,12 +1524,12 @@ export function scholarRounds(s: Scholar, room: RoundsRoom): Rounds {
     };
     offerK = Math.min(1, offerK + dt / OFFER.reach);
     s.root.updateWorldMatrix(true, true);
-    const middle = g.worldToLocal(shoulderR.getWorldPosition(new THREE.Vector3()))
-      .lerp(g.worldToLocal(shoulderL.getWorldPosition(new THREE.Vector3())), 0.5);
+    const middle = g.worldToLocal(shoulderR.getWorldPosition(new Vec3()))
+      .lerp(g.worldToLocal(shoulderL.getWorldPosition(new Vec3())), 0.5);
     const f = fwd(), l = left();
-    const at = middle.addScaledVector(f, OFFER.ahead).add(new THREE.Vector3(0, OFFER.up, 0));
+    const at = middle.addScaledVector(f, OFFER.ahead).add(new Vec3(0, OFFER.up, 0));
     // (his palms up and level side by side, his fingers toward the hero: the circlet lies across his open hands)
-    const up = new THREE.Vector3(0, 1, 0);
+    const up = new Vec3(0, 1, 0);
     act.handR = aim(at.clone().addScaledVector(l, -OFFER.apart), up, f);
     act.handL = aim(at.clone().addScaledVector(l, OFFER.apart), up, f);
     act.reachR = Math.max(before.reachR, smooth(offerK));
@@ -1550,11 +1550,11 @@ export function scholarRounds(s: Scholar, room: RoundsRoom): Rounds {
     const onR = handR.localToWorld(GIFT_ON_PALM.clone()), onL = handL.localToWorld(GIFT_ON_PALM.clone());
     const foot = onR.clone().lerp(onL, 0.5).setY(Math.max(onR.y, onL.y));
     // (its band round the world's up, its front along his fingers' way, level)
-    const front = new THREE.Vector3(0, -1, 0).transformDirection(handR.matrixWorld).setY(0).normalize();
-    const up = new THREE.Vector3(0, 1, 0), across = new THREE.Vector3().crossVectors(up, front);
-    const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, front));
+    const front = new Vec3(0, -1, 0).transformDirection(handR.matrixWorld).setY(0).normalize();
+    const up = new Vec3(0, 1, 0), across = new Vec3().crossVectors(up, front);
+    const turn = new Quat().setFromRotationMatrix(new Mat4().makeBasis(across, up, front));
     gift.position.copy(g.worldToLocal(foot));
-    gift.quaternion.copy(g.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn));
+    gift.quaternion.copy(g.getWorldQuaternion(new Quat()).invert().multiply(turn));
   }
 
   const rounds$: Rounds = {

@@ -3,7 +3,7 @@
 // ribbon is dropped onto what's under it, by a ray straight down at the place as drawn (its floors, paving, shelves
 // and tables; never the page itself, its glow, the grass or anything instanced). A page rests when its lowest point
 // is on that surface (`TOUCH_MOST` over it at most) and no point of it is under it (`SUNK_MOST`).
-import * as THREE from 'three';
+import { Material, Mesh, Node, Raycaster, Vec3 } from './sceneApi.ts';
 import { rayChunks } from './rayChunks';
 
 /** how far over its surface a page's lowest point may be and still rest on it (m) */
@@ -30,27 +30,27 @@ export interface Rest {
 }
 
 /** Whether `object` is a surface a page can lie on: a plain mesh shown, drawn solid, not the grass. */
-function isSurface(object: THREE.Object3D): object is THREE.Mesh {
-  const mesh = object as THREE.Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
+function isSurface(object: Node): object is Mesh {
+  const mesh = object as Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
   if (!mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh) return false;
   if (mesh.userData.grass || mesh.userData.tree) return false;
-  const material = mesh.material as THREE.Material;
+  const material = mesh.material as Material;
   if (Array.isArray(mesh.material) || material.transparent || !material.depthWrite) return false;
   return true;
 }
 
 /** Whether `object` and all it hangs from are shown. */
-function shownAll(object: THREE.Object3D): boolean {
-  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+function shownAll(object: Node): boolean {
+  for (let o: Node | null = object; o; o = o.parent) if (!o.visible) return false;
   return true;
 }
 
 /** The surfaces under a page in `place`: its shown solid meshes, the page's own left out, and what's `apart` (the one
  *  holding it). */
-export function surfacesOf(place: THREE.Object3D, page: THREE.Object3D, apart: THREE.Object3D[] = []): THREE.Mesh[] {
-  const own = new Set<THREE.Object3D>();
+export function surfacesOf(place: Node, page: Node, apart: Node[] = []): Mesh[] {
+  const own = new Set<Node>();
   for (const left of [page, ...apart]) left.traverse((o) => own.add(o));
-  const meshes: THREE.Mesh[] = [];
+  const meshes: Mesh[] = [];
   place.traverse((o) => {
     if (!own.has(o) && isSurface(o) && shownAll(o)) meshes.push(o);
   });
@@ -58,40 +58,40 @@ export function surfacesOf(place: THREE.Object3D, page: THREE.Object3D, apart: T
 }
 
 /** Which of a thing's meshes touch things: a page's paper, wax and ribbon (not its glow) */
-export type Touches = (mesh: THREE.Mesh) => boolean;
+export type Touches = (mesh: Mesh) => boolean;
 const pageTouches: Touches = (mesh) => mesh.name !== 'parchment-glow';
 
 /** The points of a thing that touch things (`touches`), in the world. */
-function pagePoints(page: THREE.Object3D, touches: Touches): THREE.Vector3[] {
-  const points: THREE.Vector3[] = [];
+function pagePoints(page: Node, touches: Touches): Vec3[] {
+  const points: Vec3[] = [];
   page.updateWorldMatrix(true, true);
   page.traverse((o) => {
-    const mesh = o as THREE.Mesh;
+    const mesh = o as Mesh;
     if (!mesh.isMesh || !touches(mesh)) return;
     const at = mesh.geometry.attributes.position;
-    for (let i = 0; i < at.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld));
+    for (let i = 0; i < at.count; i++) points.push(new Vec3().fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld));
   });
   return points;
 }
 
 /** a mesh's name, or its nearest named parent's (a ray chunk's is its mesh's) */
-function nameOf(object: THREE.Object3D): string {
-  const mesh = (object.userData.chunkOf as THREE.Object3D | undefined) ?? object;
-  for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (o.name) return o.name;
+function nameOf(object: Node): string {
+  const mesh = (object.userData.chunkOf as Node | undefined) ?? object;
+  for (let o: Node | null = mesh; o; o = o.parent) if (o.name) return o.name;
   return object.type;
 }
 
 /** How `page` lies on `surfaces`: each of its points (those of its meshes that touch things) dropped straight down
  *  onto them. */
-export function restOf(page: THREE.Object3D, surfaces: THREE.Mesh[], touches: Touches = pageTouches): Rest {
+export function restOf(page: Node, surfaces: Mesh[], touches: Touches = pageTouches): Rest {
   const points = pagePoints(page, touches);
   const top = Math.max(...points.map((p) => p.y));
-  const ray = new THREE.Raycaster();
-  const down = new THREE.Vector3(0, -1, 0);
+  const ray = new Raycaster();
+  const down = new Vec3(0, -1, 0);
   const rest: Rest = { lowest: Infinity, sunk: 0, span: 0, sunkInto: '', overNothing: 0 };
   let under = { least: Infinity, most: -Infinity };
   for (const point of points) {
-    ray.set(new THREE.Vector3(point.x, top + RAY_FROM, point.z), down);
+    ray.set(new Vec3(point.x, top + RAY_FROM, point.z), down);
     const hit = ray.intersectObjects(surfaces, false)[0];
     if (!hit) {
       rest.overNothing++;

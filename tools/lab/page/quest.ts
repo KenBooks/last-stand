@@ -5,7 +5,7 @@
 // word once done, the circlet on the records' shelf and +2% pace on the hero.
 // The hunt's own modules are new to this branch: where the hunt has it (branch only) its API rides `G.hollisQuest`;
 // on main's side of an A/B the field is missing, and the measure stays green reporting "not in this tree".
-import * as THREE from 'three';
+import { boundsOf, Vec3 } from './sceneApi.ts';
 import { type Lab, type Pictured, type Report } from './lab';
 import type { HollisQuestApi } from '../../../src/game/hollisQuest';
 import { G } from '../../../src/state';
@@ -172,14 +172,14 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
       problems.push(...(lifted ? wrong.map((p) => `${p} (canary)`) : wrong));
       if (lifted && !wrong.length) problems.push('quest: the lifted page went unseen (canary missed)');
       // (close up, lit, from his side and from over it)
-      const ground = new THREE.Box3().setFromObject(page.getObjectByName('parchment-sheet')!).getCenter(new THREE.Vector3());
+      const ground = boundsOf(page.getObjectByName('parchment-sheet')!).getCenter(new Vec3());
       moments.push(lab.picture(`quest-close-${spot.id}`, ['above', 'plan'], [`the ${spot.id} page close up`],
         { at: ground, distance: 1.1 }));
       if (lifted) page.position.y -= 0.03;
     }
     // (pictured where it lies, before E takes it: after, its hunt hides it)
     moments.push(lab.picture(`quest-page-${spot.id}`, ['third'], [`page at ${spot.hint}: ${taken + 1} of ${hq.spots.length}`],
-      { at: new THREE.Vector3(spot.at[0], 1, spot.at[1]), distance: 2.2 }));
+      { at: new Vec3(spot.at[0], 1, spot.at[1]), distance: 2.2 }));
     if (spot.id === 'notice') {
       // (as the player comes on it from the road beside the board, where the page lay hidden in the grass before)
       const [x, z] = NOTICE_SEEN_FROM;
