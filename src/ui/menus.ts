@@ -808,43 +808,68 @@ export function renderMenu(): void {
   $('#stash-count').textContent = `(${p.stash.length}/${RUN.bagLimit})`;
   renderStashFilter();
   const st = $('#stash');
-  st.innerHTML = '';
   const sorted = sortStash(p.stash);
+  const cells: HTMLElement[] = [];
   for (const it of sorted) {
-    const d = document.createElement('div');
-    const color = rarityOf(it.rarity).color;
+    const d = stashCells.get(it) ?? stashCell(it);
     const eqd = p.equipped[it.slot];
-    d.className = 'sitem' + (newIds.has(it.id) ? ' new' : '') + (!eqd || itemPower(it) > itemPower(eqd) ? ' up' : '')
+    const names = 'sitem' + (newIds.has(it.id) ? ' new' : '') + (!eqd || itemPower(it) > itemPower(eqd) ? ' up' : '')
       + (matchesFilter(it) ? '' : ' filtered');
-    d.style.setProperty('--c', color);
-    d.style.color = color;
-    d.dataset.slot = it.slot;
-    d.innerHTML = itemIconSVG(it) + GLOW;
-    bindSlotFocus(d, it.slot);
-    bindTooltip(d, () => ({ ...itemTooltip(it)(), foot: 'Right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there' }));
-    const equip = () => { newIds.delete(it.id); equipFromStash(p, it.id); hideTooltip(); sfx.click(); changed(); };
-    d.onclick = (e) => {
-      if (longPressClick()) return;
-      if (isTouch()) { openItemSheet(it, true, 'Equip', equip, () => { newIds.delete(it.id); toss(discard(p, it.id)); sfx.salvage(); changed(); }); return; }
-      if (!e.shiftKey) { equip(); return; }
-      newIds.delete(it.id);
-      toss(discard(p, it.id));
-      hideTooltip();
-      sfx.salvage();
-      changed();
-    };
-    d.oncontextmenu = (e) => { e.preventDefault(); if (!isTouch()) equip(); };
-    makeDraggable(d, { from: 'stash', item: it, slot: it.slot });
-    st.appendChild(d);
+    if (d.className !== names) d.className = names;
+    cells.push(d);
   }
-  for (let i = sorted.length; i < RUN.bagLimit; i++) {
-    const d = document.createElement('div');
-    d.className = 'sitem';
-    d.style.cursor = 'var(--cursor)';
-    st.appendChild(d);
-  }
+  for (let i = sorted.length; i < RUN.bagLimit; i++) cells.push(emptyCells[i] ??= emptyCell());
+  // (each left where it stands if it stands there already: a change of gear moves a cell or two)
+  cells.forEach((cell, i) => {
+    if (st.children[i] !== cell) st.insertBefore(cell, st.children[i] ?? null);
+  });
+  while (st.children.length > cells.length) st.lastChild!.remove();
 
   renderLoadoutEditor();
+}
+
+/** each stash item's cell and the empty cells after them, kept from one render to the next: made again on every
+ *  change of gear, all 60 were new elements, and the kit drew their panels and pictures again after them. With 54
+ *  items held, an item taken off was a drop of 21 ms and a frame of 26 after it (from play: "FPS drops to 115 from
+ *  144, when removing the item from character into inventory"; `lab village --only itemsDragged`). An item is its
+ *  own key: taken off and put on, it is the one object in the stash's list or a slot. */
+const stashCells = new WeakMap<Item, HTMLElement>();
+const emptyCells: HTMLElement[] = [];
+
+/** An empty cell of the stash. */
+function emptyCell(): HTMLElement {
+  const d = document.createElement('div');
+  d.className = 'sitem';
+  d.style.cursor = 'var(--cursor)';
+  return d;
+}
+
+/** A stash item's cell: its icon, its tooltip, and what a click, a right-click and a drag of it do. Its class names
+ *  are the render's, which change with what he wears. */
+function stashCell(it: Item): HTMLElement {
+  const d = document.createElement('div');
+  const color = rarityOf(it.rarity).color;
+  d.style.setProperty('--c', color);
+  d.style.color = color;
+  d.dataset.slot = it.slot;
+  d.innerHTML = itemIconSVG(it) + GLOW;
+  bindSlotFocus(d, it.slot);
+  bindTooltip(d, () => ({ ...itemTooltip(it)(), foot: 'Right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there' }));
+  const equip = () => { newIds.delete(it.id); equipFromStash(G.profile, it.id); hideTooltip(); sfx.click(); changed(); };
+  const throwOut = () => { newIds.delete(it.id); toss(discard(G.profile, it.id)); };
+  d.onclick = (e) => {
+    if (longPressClick()) return;
+    if (isTouch()) { openItemSheet(it, true, 'Equip', equip, () => { throwOut(); sfx.salvage(); changed(); }); return; }
+    if (!e.shiftKey) { equip(); return; }
+    throwOut();
+    hideTooltip();
+    sfx.salvage();
+    changed();
+  };
+  d.oncontextmenu = (e) => { e.preventDefault(); if (!isTouch()) equip(); };
+  makeDraggable(d, { from: 'stash', item: it, slot: it.slot });
+  stashCells.set(it, d);
+  return d;
 }
 
 // --- touch: a tapped item opens a sheet with its card and what can be done with it ----
