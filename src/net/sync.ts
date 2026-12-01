@@ -474,6 +474,8 @@ function applySnapshot(s: Snapshot): void {
   Object.assign(r, { wave, timer, waveTime, score, multiplier: mult, kills, remaining, held: held === 1 });
   // the wave starts when the host's countdown runs out (the other turns of the run come as events)
   if (PHASES[phase] === 'fighting' && r.phase === 'countdown') { r.phase = 'fighting'; sfx.waveStart(); emit('waveStarted', r.wave); }
+  // (a run joined under way: its turn as the host has it, whatever it was, as no event of its turns came before)
+  if (G.player.out === 'watching' && PHASES[phase] !== 'over') r.phase = PHASES[phase];
   r.votes = new Set(s.v);
   // (our Continue counted by the host at last, or still on its way: counted here meanwhile, the choice still waiting)
   if (continuing && r.votes.has(G.player.slot)) continueSettled(true);
@@ -541,7 +543,8 @@ function guestLeaves(p: Player, kind: 'banked' | 'dead'): void {
   const r = G.run!;
   // (a duel's watchers are out as a banked player is, and a Bank has no place in it)
   if (r.phase === 'over' || (r.duel && kind === 'banked')) return;
-  if (p.out) { if (!r.duel) push({ k: 'out', s: p.slot, o: p.out }); return; }
+  // (a watcher of a run it joined under way was never in it: nothing to say back, net/watchJoin.ts)
+  if (p.out) { if (!r.duel && p.out !== 'watching') push({ k: 'out', s: p.slot, o: p.out }); return; }
   if (kind === 'banked' && (r.phase !== 'cleared' || !p.active)) {
     netLog(`slot ${p.slot}'s Bank taken in ${r.phase}${p.active ? '' : ` (shown ${p.away ? 'away' : 'down'} here)`}`);
   }

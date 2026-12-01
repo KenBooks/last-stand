@@ -120,6 +120,9 @@ import { coatPanels } from './entities/models/mage';
 import { preloadStump } from './world/stump';
 import { preloadFlames } from './world/fire';
 import { initSync } from './net/sync';
+import { runBegun, type RunWatch } from './net/watchJoin';
+import { serverFightTold } from './net/fightServer';
+import { showInProgress } from './ui/screens/inProgress/inProgress';
 import { initSession, invitedRoom, readyingAfresh, sendInRun, sendReadying, sendLook, sendLobby, sendStart, sendFight, syncAway, updateSession, playSession, partnerInRun, sendDuelStart } from './net/session';
 import { isCoop, isGuest, isHost, fightGuest, fightHost, runsOthersFight, simulates } from './net/role';
 import { updateChat } from './ui/chat';
@@ -337,7 +340,7 @@ async function boot() {
   // an item picked up off the lobby floor goes back in the stash, marked new
   initGround((it) => { if (!addToStash(G.profile, it)) return false; markNew([it]); renderMenu(); return true; });
   initSync();
-  initSession({ startRun: guestStarted, startDuel: whenWarm(['fight'], guestDuel, READYING.fight), hostGone, changed: () => { renderCoop(); renderPvp(); sendLobbyChoice(); } });
+  initSession({ startRun: guestStarted, inProgress: (w) => showInProgress(w, guestWatch), startDuel: whenWarm(['fight'], guestDuel, READYING.fight), hostGone, changed: () => { renderCoop(); renderPvp(); sendLobbyChoice(); } });
   initCoop();
   // (the screens of their own, src/ui/screens/: the trade, Odo's counter, a talk)
   initScreens();
@@ -706,7 +709,7 @@ function guestDuel(setup: DuelSetup, seed: number) {
 
 
 /** A guest's run the host started, its fight warm, waiting for the joining bar to be drawn (`joinWhenShown`). */
-let joinAsked: { biome: BiomeId; wave: number; seed: number; training: boolean; frames: number } | null = null;
+let joinAsked: { biome: BiomeId; wave: number; seed: number; training: boolean; frames: number; watch?: RunWatch } | null = null;
 /** the frames counted from the host's start before a warm guest's run begins in one task, so the joining bar is
  *  drawn and painted in at least one of them (a slow device's start took seconds, and nothing said the host had
  *  started: #561; `lab coop`'s warm start: the bar shown a frame, as its run began) */
@@ -718,6 +721,7 @@ const JOIN_SHOWN_FRAMES = 2;
  * begins once its fight's programs are warm and the bar has been drawn. Till then the host is told how far it is.
  */
 function guestStarted(biome: BiomeId, wave: number, seed: number, training: boolean) {
+  watchAsked = null;   // (a run of its own now: the one it was readying to watch is over)
   readyingAfresh();
   showJoining(true);
   closeHeroSelect();
@@ -732,16 +736,48 @@ const joinWhenWarm = whenWarm(['fight'], (biome: BiomeId, wave: number, seed: nu
   joinAsked = { biome, wave, seed, training, frames: JOIN_SHOWN_FRAMES };
 }, READYING.join);
 
+/** A guest that joined its party's run under way chose to watch it (net/watchJoin.ts, #956): readied as a start is,
+ *  under the joining bar, then begun with its hero out of it. The host waits for none of it. */
+let watchAsked: RunWatch | null = null;
+/** the party's run seen under way since the watch was asked (the host's first report may come after its welcome) */
+let watchSeen = false;
+function guestWatch(w: RunWatch) {
+  watchAsked = w;
+  watchSeen = partnerInRun();
+  showJoining(true);
+  closeHeroSelect();
+  openSaves(false);
+  setVillageMap(false);
+  openCoop(false);
+  hideHelp();
+  afterBiome(w.biome, () => watchWhenWarm(w));
+}
+const watchWhenWarm = whenWarm(['fight'], (w: RunWatch) => {
+  if (watchAsked === w) joinAsked = { ...w, frames: JOIN_SHOWN_FRAMES, watch: w };
+}, READYING.join);
+
 /** Every frame: a guest joining its host's run tells the host how far it is, and begins it once its bar is drawn; a
  *  guest no longer in the room (its host gone, the room left) joins nothing. */
 function joinWhenShown() {
   if (!isJoining()) return;
-  if (!isGuest() || G.mode !== 'menu') { joinAsked = null; showJoining(false); return; }
-  sendReadying(joiningShare());
+  // (a watch whose run ended meanwhile, the party back in the village: nothing to watch)
+  if (watchAsked && partnerInRun()) watchSeen = true;
+  if (!isGuest() || G.mode !== 'menu' || (watchAsked && watchSeen && !partnerInRun())) { joinAsked = null; watchAsked = null; showJoining(false); return; }
+  if (!watchAsked) sendReadying(joiningShare());
   if (!joinAsked || --joinAsked.frames > 0) return;
-  const { biome, wave, seed, training } = joinAsked;
+  const { biome, wave, seed, training, watch } = joinAsked;
   joinAsked = null;
-  guestStart(biome, wave, seed, training);
+  watchAsked = null;
+  if (watch) watchStart(watch);
+  else guestStart(biome, wave, seed, training);
+}
+
+/** The run joined under way, begun watched: the fight's server told as a start tells it, no `inrun` (none waits). */
+function watchStart(w: RunWatch) {
+  serverFightTold(w.fs);
+  G.arena.setBiome(w.biome);
+  beginRun(w.wave, w.seed, w.training, null, true);
+  showJoining(false);
 }
 
 function guestStart(biome: BiomeId, wave: number, seed: number, training: boolean) {
@@ -752,12 +788,13 @@ function guestStart(biome: BiomeId, wave: number, seed: number, training: boolea
   sendInRun();
 }
 
-function beginRun(wave: number, seed: number, training = false, duel: DuelSetup | null = null) {
+function beginRun(wave: number, seed: number, training = false, duel: DuelSetup | null = null, watching = false) {
   // (a way in that didn't ready its battleground, a dev build's wave picked: readied first, game/biomeReady.ts)
   if (!biomeReady(G.arena.biome)) {
-    void readyBiome(G.arena.biome).then(() => { if (G.mode === 'menu') beginRun(wave, seed, training, duel); });
+    void readyBiome(G.arena.biome).then(() => { if (G.mode === 'menu') beginRun(wave, seed, training, duel, watching); });
     return;
   }
+  runBegun(G.arena.biome, seed, training, !!duel);
   endTrades('a run started');   // a trade in the lobby is off, nothing moved (net/trade.ts)
   clearGround();   // what's left on the lobby floor is lost
   fromDuel = !!duel;
@@ -779,7 +816,7 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   syncAway();
   setZoom(1);
   G.arena.restoreProps();
-  startRun(wave, training, duel);
+  startRun(wave, training, duel, watching);
   renderSpoils();
   updateDuelHud();
 }

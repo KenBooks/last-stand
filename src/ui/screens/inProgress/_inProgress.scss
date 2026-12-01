@@ -1,0 +1,15 @@
+// Game in progress (ui/screens/inProgress/inProgress.ts): a joiner's word that the party is in a run, over the village
+// it stands in, with Spectate and Stay in the village. The modals' frame and scale (`--ui`, zoomed); its width held
+// within a phone's window, its two buttons side by side while they fit and one under the other where they don't.
+@use 'theme' as *;
+
+#in-progress .ip-box { width: 500px; max-width: calc(94vw / var(--ui, 1)); gap: 10px; }
+#in-progress .ip-what { font-size: 17px; color: var(--ink); line-height: 1.4; }
+#in-progress .ip-then { font-size: 14px; color: var(--ink-dim); line-height: 1.4; }
+#in-progress .ip-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 4px; }
+#in-progress .ip-buttons .btn { flex: 1 1 170px; max-width: 240px; white-space: nowrap; }
+#in-progress .ip-watch.hidden { display: none; }
+// (a finger's height whatever the UI's scale: the box is zoomed)
+body.touch #in-progress .ip-buttons .btn { min-height: calc(44px / var(--ui, 1)); }
+// (a phone held sideways: the title smaller, so the box stays well inside 390 px)
+@media (max-height: 520px) { #in-progress .ip-box { padding: 14px 18px; gap: 6px; } #in-progress .sm-title { font-size: 24px; } }

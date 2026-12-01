@@ -28,6 +28,7 @@ import { helpersRaise } from './coopHelpers.mjs';
 import { raisedBetweenWaves } from './coopRaised.mjs';
 import { everyoneRestored } from './coopRestore.mjs';
 import { runsEnds } from './coopEnds.mjs';
+import { joinsToWatch } from './coopWatchJoin.mjs';
 import { tradeTogether } from './coopTrade.mjs';
 import { fightOnServer } from './coopServer.mjs';
 import { hitchesCanaryLines } from './coopHitches.mjs';
@@ -843,6 +844,9 @@ export async function runCoop(side, options) {
   if (scenarios?.includes('ends') && (scenarios.length !== 1 || party !== 2)) {
     throw labError('coop: ends runs alone, on a pair (no --party)');
   }
+  if (scenarios?.includes('watch-join') && (scenarios.length !== 1 || party !== 2)) {
+    throw labError('coop: watch-join runs alone, on a pair (no --party)');
+  }
   if (scenarios?.includes('trade') && scenarios.length !== 1) throw labError('coop: trade runs alone, in the lobby');
   if (scenarios?.includes('floor-pick') && (scenarios.length !== 1 || party !== 2)) {
     throw labError('coop: floor-pick runs alone, on a pair, in the lobby');
@@ -1022,6 +1026,17 @@ export async function runCoop(side, options) {
       };
       const ends = { tags: PARTY_TAGS.slice(0, 2), canary, pictures, late };
       problems.push(...await runsEnds(pair, callPage, lines, ends));
+      return { text: lines.join('\n'), problems };
+    }
+    if (scenarios?.length === 1 && scenarios[0] === 'watch-join') {
+      // (a third player joining the run under way and watching it: node/coopWatchJoin.mjs)
+      const late = {
+        tag: PARTY_TAGS[2],
+        open: () => side.openPartner(side.heroClass),
+        opening: { role: 'guest', tag: PARTY_TAGS[2], colour: PARTY_PICKS[2], extra: 0, ping, jitter },
+      };
+      const watch = { tags: PARTY_TAGS.slice(0, 2), canary, pictures, late };
+      problems.push(...await joinsToWatch(pair, callPage, lines, watch));
       return { text: lines.join('\n'), problems };
     }
     for (const name of scenarios ?? Object.keys(about)) {

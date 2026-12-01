@@ -161,3 +161,17 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   own copy found there (`wardAt`), in the village alone. No host rules it: in the village every game runs its own
   world. Set by the session as a ping's way is (`setWardTouchNet`), so the wall never imports the session.
   `npm run lab -- coop --class ranger --scenarios wall-touch` (`--canary`: the touch never told).
+- `watchJoin.ts`: joining a party in the middle of its run (#956, the protocol's part `watch-joined-1`). It went unsaid
+  before: the welcome's `inRun` was read by nobody, and the joiner stood in the village with no word of the others.
+  The host's welcome says the run it's in (`rw`: battleground, wave, the props' seed as its run began, `runBegun`,
+  training, the fight's server; none in a duel or a run over), and the joiner's game shows Game in progress
+  (`ui/screens/inProgress/`) with Spectate. Watching, its game readies the fight under the joining bar as a start does
+  (`guestWatch` in `main.ts`; the host waits for none of it, no `inrun`) and begins that run with its hero out of it
+  from the start (`Player.out` 'watching', `startRun`'s `watching`: no records, no ale, its summary counted read so
+  the run's end takes it back with the others), the camera on the partners as a banked player's (`game/spectate.ts`);
+  the turn of the run is the snapshots' as they come, as it heard none of the turns' events. Its state says it
+  watches (`StateMsg.wt`), and every game counts its hero out as the same report puts him in the run (`partnerWatches`
+  in `onState`): no message of its own, so nothing races the `run` flag. Its Leave goes straight to the village, and
+  it isn't offered the watch again until another join. Not played with the fight on our server (the server's party is
+  told at the start: a watcher isn't in it, and nothing was checked there). `npm run lab -- coop --scenarios
+  watch-join` (`--canary`: its state never saying it watches, `keepWatchUnsaid`).

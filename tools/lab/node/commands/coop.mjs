@@ -39,6 +39,7 @@ export default {
         'server',
         'belt', 'choir',
         'hitches', 'slow',
+        'watch-join',
         'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
       ],
       help: 'the scenarios (all the hero can play by default): walk, foes, shoot, evade (a ranger or a mage), dodge, '
@@ -51,6 +52,9 @@ export default {
         + 'hitches (as walk, each game holding the messages come to it for 150 ms every 2 s, as a long frame does: '
         + 'the play-out must wait no longer for them; its canary the messages handed over unstamped); '
         + 'slow (as walk, the guest drawing a frame a second: its hero as fast and as smooth on the host\'s screen); '
+        + 'watch-join alone: a third player joining the run under way told "Game in progress" in the village, '
+        + 'Spectate tapped and the run watched, the others counting him out of it (its canary his state never '
+        + 'saying he watches); '
         + 'ends alone: the ways a run ends that left a '
         + 'player apart from the party; banks alone (--party 3): every player banking after a wave, in turns and '
         + 'at once, every game back in the lobby by itself; floor-pick alone: the host\'s item on the village\'s floor '

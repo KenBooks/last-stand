@@ -408,7 +408,7 @@ export function updateHud(): void {
     : r.phase === 'countdown' ? `Wave ${r.wave} begins in ${Math.ceil(r.timer)}…`
     : r.phase === 'fighting' ? `Eliminate all enemies (${r.remaining})`
     : r.phase === 'cleared' ? (G.player.active ? (r.training ? 'Leave training or repeat this wave' : 'Bank your spoils or continue') : 'The others decide')
-    : G.player.out === 'banked' ? (r.training ? 'Training complete' : 'Spoils banked') : G.player.out === 'dead' ? 'Fallen' : 'The run is over';
+    : G.player.out === 'watching' ? 'Watching your party' : G.player.out === 'banked' ? (r.training ? 'Training complete' : 'Spoils banked') : G.player.out === 'dead' ? 'Fallen' : 'The run is over';
 
   setText(h('.obj-line .obj-text'), txt);
   ol.classList.toggle('done', r.phase === 'cleared');
@@ -475,7 +475,7 @@ function drawMinimap() {
   for (const draw of minimapHooks) draw(c, S);
   // player arrows: ours in green, co-op partners in blue
   for (const p of [...G.players].reverse()) {
-    if (p.away || p.out === 'banked') continue;
+    if (p.away || p.out === 'banked' || p.out === 'watching') continue;
     c.save();
     c.translate(p.pos.x * S, p.pos.z * S);
     c.rotate(-p.facing + Math.PI);
