@@ -14,6 +14,36 @@ import {
  *  The close views stand 3 to 5 m off him; the view from above 18 and more. */
 export const FAR = { out: 11, back: 9 };
 
+/**
+ * How a coarse geometry reaches the engine before it's drawn: `prepare` (the engine's `AHEAD.prepare`, set as it
+ * starts; none on a page with no engine), at most `vertices` a frame of every hero's and foe's together, his
+ * shadow's casters of fewer triangles (`casterGeometry`) among them. Made over many frames as the
+ * simplifier gets to each, a dais hero's were found all at once and swapped in together, and the engine met 146 new
+ * meshes in one frame's draw: 80 ms with the CPU 4 times slower (`npm run stalls -- --scenario lobby --cpu-slowdown
+ * 4 --read "window.__slowMeshes()"`). A mesh goes coarse only once its geometry is handed over.
+ */
+export const farHandOver = {
+  prepare: null as ((objects: readonly Node[]) => void) | null,
+  vertices: 40000,
+};
+
+/** the coarse geometries handed over to the engine */
+const handed = new WeakSet<Geometry>();
+
+/** the frame the hand-over's budget was last begun in, and what's left of it (vertices) */
+let budgetFrame = -1;
+let budgetLeft = 0;
+
+/** What's left of this frame's hand-over budget, begun afresh in a new frame (its time is every task's of it). */
+function frameBudget(): number {
+  const now = typeof document === 'undefined' ? 0 : Number(document.timeline?.currentTime ?? 0);
+  if (now !== budgetFrame) {
+    budgetFrame = now;
+    budgetLeft = farHandOver.vertices;
+  }
+  return budgetLeft;
+}
+
 /** whether heroes go coarse at all (`?farDetail=0`: never; a harness's hold) */
 export const farDetailOn = { on: typeof location === 'undefined' || !/[?&]farDetail=0/.test(location.search) };
 
@@ -43,7 +73,7 @@ export function casterGeometry(mesh: Mesh): Geometry | null {
   const whole = wholeOf.get(mesh);
   if (!whole || shadowsWhole() || (mesh.material as Material).alphaTest > 0) return null;
   const known = casterOf.get(whole);
-  if (known) return known;
+  if (known) return handed.has(known) ? known : null;
   const index = coarseIndex(whole);
   if (!index) return null;
   const caster = new Geometry();
@@ -53,7 +83,26 @@ export function casterGeometry(mesh: Mesh): Geometry | null {
   caster.boundingBox = whole.boundingBox;
   caster.userData.shared = true;
   casterOf.set(whole, caster);
-  return caster;
+  // (cast whole till it's handed over: made here in the draw, a hero's were met all at once there, `farHandOver`)
+  castersWaiting.push([mesh, caster]);
+  return null;
+}
+
+/** the casters made and still to be handed over, each with a mesh it casts for */
+const castersWaiting: [Mesh, Geometry][] = [];
+
+/** Some of the casters waiting handed over, `left` vertices at most: what's left of it. */
+function handCastersOver(left: number): number {
+  while (castersWaiting.length && left > 0) {
+    const [mesh, caster] = castersWaiting.shift()!;
+    if (handed.has(caster)) continue;
+    const standIn = new Mesh(caster, mesh.material);
+    standIn.name = `${mesh.name} cast`;
+    farHandOver.prepare?.([standIn]);
+    handed.add(caster);
+    left -= caster.attributes.position.count;
+  }
+  return left;
 }
 
 /** each geometry's coarse one, made once: a shared geometry (a head's) is every hero's */
@@ -135,6 +184,8 @@ function goesCoarse(mesh: Mesh): boolean {
 export function farDetail(root: Node | readonly Mesh[], foe = false): FarDetail {
   /** each mesh that goes coarse, with its own geometry and its coarse one */
   let pairs: [Mesh, Geometry, Geometry][] = [];
+  /** the pairs whose coarse geometry is still to be handed over, the first first */
+  let waiting: [Mesh, Geometry, Geometry][] = [];
   let found = -1;
   /** whether every mesh's fewer triangles were settled as they were found (`detailSettled`), and whether every
    *  triangle was held whole then: found again at a new `shadowDetailVersion` only if not, or if that's changed */
@@ -143,14 +194,34 @@ export function farDetail(root: Node | readonly Mesh[], foe = false): FarDetail 
   let far = false;
 
   const show = (coarse: boolean): void => {
-    for (const [mesh, whole, fewer] of pairs) mesh.geometry = coarse ? fewer : whole;
+    for (const [mesh, whole, fewer] of pairs) mesh.geometry = coarse && handed.has(fewer) ? fewer : whole;
     far = coarse;
+  };
+
+  /** Some of the coarse geometries still waiting handed over: whether any was. */
+  const handOver = (): boolean => {
+    const prepare = farHandOver.prepare;
+    let left = handCastersOver(frameBudget()), any = false;
+    while (waiting.length && left > 0) {
+      const [mesh, , fewer] = waiting.shift()!;
+      if (handed.has(fewer)) continue;
+      // (a stand-in drawing it as the mesh would: the engine keys what it's handed by the geometry)
+      const standIn = new Mesh(fewer, mesh.material);
+      standIn.name = `${mesh.name} afar`;
+      prepare?.([standIn]);
+      handed.add(fewer);
+      left -= fewer.attributes.position.count;
+      any = true;
+    }
+    budgetLeft = left;
+    return any;
   };
 
   /** The meshes found again (the simplifier has loaded, a harness's hold): each whole meanwhile. */
   const find = (): void => {
     show(false);
     pairs = [];
+    waiting = [];
     found = shadowDetailVersion();
     settled = true;
     wasWhole = shadowsWhole();
@@ -161,7 +232,9 @@ export function farDetail(root: Node | readonly Mesh[], foe = false): FarDetail 
       const cards = (mesh.material as Material).alphaTest > 0;
       if (!cards && !detailSettled(mesh.geometry, foe ? 'foe' : 'far')) settled = false;
       const fewer = coarseGeometry(mesh.geometry, cards, foe);
-      if (fewer) pairs.push([mesh, mesh.geometry, fewer]);
+      if (!fewer) return;
+      pairs.push([mesh, mesh.geometry, fewer]);
+      if (!handed.has(fewer)) waiting.push([mesh, mesh.geometry, fewer]);
     };
     if (Array.isArray(root)) root.forEach(visit);
     else (root as Node).traverse(visit);
@@ -176,11 +249,14 @@ export function farDetail(root: Node | readonly Mesh[], foe = false): FarDetail 
       tickDetail();
       if (found !== shadowDetailVersion() && (!settled || wasWhole !== shadowsWhole())) find();
       const coarse = farDetailOn.on && distance > (far ? FAR.back : FAR.out);
-      if (coarse !== far) show(coarse);
+      // (those handed over this frame go coarse with the rest)
+      if (handOver() && coarse) show(true);
+      else if (coarse !== far) show(coarse);
     },
     dispose() {
       show(false);
       pairs = [];
+      waiting = [];
     },
   };
 }

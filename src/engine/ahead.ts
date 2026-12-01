@@ -10,8 +10,13 @@ import type { Geometries } from './geometry';
 import type { AnyMaterial, Materials } from './materials';
 import { handOverPaced, PIPELINES } from './pipelinesAside';
 
-/** the frames `walk` rests after a walk of the whole scene before it looks again */
+/** the frames `walk` rests after a walk of the whole scene before it looks again; under the loading screens a few
+ *  alone (`AHEAD_REST_LOADING`): the boot adds to the scene after a walk there, and resting 600 frames the village's
+ *  shadow caster, its chest's hoard and the rooms' casters were first met as the lobby showed, 125k vertices among
+ *  them, frames of 100 to 170 ms with the CPU 4 times slower (`npm run stalls -- --scenario lobby --cpu-slowdown 4
+ *  --read "window.__slowMeshes()"`, `slowMeshes.ts`) */
 const AHEAD_REST = 600;
+const AHEAD_REST_LOADING = 4;
 
 /** Whether `material`'s kind of see-through may be drawn as a layer of which the nearest alone is (`flagsOf` in
  *  seeKinds.ts: a roof's own layers, and a house's part under the houses' rule that isn't a column). */
@@ -62,7 +67,7 @@ export class Ahead {
       this.begunLate ||= shown;
     }
     if (!this.walkFor(budget)) return;
-    this.rest = AHEAD_REST;
+    this.rest = this.late ? AHEAD_REST : AHEAD_REST_LOADING;
     if (this.late) ROOMS.asked = true;
   }
 
@@ -112,7 +117,7 @@ export class Ahead {
     const look = single ? lookOf(single) : undefined;
     const counted = (geometry as InstancedGeometry).isInstancedGeometry;
     if (counted && !look) return;
-    if (!this.geometries.geometryId(geometry, look?.position)) return;
+    if (!this.geometries.geometryId(geometry, look?.position, mesh)) return;
     const skinned = !!(mesh as SkinnedMesh).isSkinnedMesh;
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of materials) {

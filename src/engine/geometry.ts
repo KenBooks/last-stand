@@ -1,10 +1,11 @@
 // The game's geometry handed to the engine: a mesh's vertices (written in place where they only moved), an instanced
 // mesh's set of matrices and tints, and a skinned mesh's bones, written into the frame's own memory.
 import {
-  Attribute, Geometry, InstancedMesh, Mat4, Skeleton, SkinnedMesh,
+  Attribute, Geometry, InstancedMesh, Mat4, Node, Skeleton, SkinnedMesh,
 } from './api/index.ts';
 import type { Core } from './core';
-import { HANDED } from './pipelinesAside';
+import { HANDED, PIPELINES } from './pipelinesAside';
+import { meshTaken, ownerName } from './slowMeshes';
 
 /** (its attributes as handed over too: a geometry given others in their place, a hero's piece at another detail,
  *  has their versions begin again, and drew with the buffers it had: the ranger's boots without their shafts) */
@@ -43,8 +44,9 @@ export class Geometries {
     this.sets = new WeakMap();
   }
 
-  /** A geometry's mesh in the engine, its vertices placed by the attribute `positions`; 0: it has none. */
-  geometryId(geometry: Geometry, positions = 'position'): number {
+  /** A geometry's mesh in the engine, its vertices placed by the attribute `positions`; 0: it has none. `owner`:
+   *  what draws it, to name it by where it's slow (`slowMeshes.ts`). */
+  geometryId(geometry: Geometry, positions = 'position', owner?: Node): number {
     const core = this.core, attributes = geometry.attributes;
     const position = attributes[positions] as Attribute | undefined;
     if (!position) return 0;
@@ -76,8 +78,11 @@ export class Geometries {
     const indices = !index ? EMPTY_INDICES : index.array instanceof Uint32Array ? index.array : Uint32Array.from(index.array);
     const arrays = [floatsOf(position), floatsOf(attributes.normal), floatsOf(attributes.uv), floatsOf(color),
       indices, joints, floatsOf(attributes.skinWeight)] as const;
+    const since = performance.now();
     const id = core.engine.add_mesh(arrays[0], arrays[1], arrays[2], arrays[3], color?.itemSize ?? 3, arrays[4],
       arrays[5], arrays[6]);
+    meshTaken(geometry.name || ownerName(owner), position.count, index?.count ?? 0, performance.now() - since,
+      !Number.isFinite(PIPELINES.waitLeft), !entry ? 'new' : sameShape ? 'version' : 'shape');
     for (const array of arrays) HANDED.bytes += array.byteLength;
     this.geometries.set(geometry, { id, version, position, index, draws, indexVersion: index?.version ?? 0 });
     core.held.meshes++;

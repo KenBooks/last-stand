@@ -402,7 +402,10 @@ export class StillAsOne {
     if (!stillAsOne.on || this.done) return;
     this.steps ??= this.merge();
     const since = perfClock.now();
-    while (perfClock.now() - since < SLICE_MS) {
+    // (one merged mesh shown a frame at most: each is a mesh the engine takes whole in the frame it's first drawn, and
+    // shown in one slice together they were frames of 50 to 80 ms with the CPU 4 times slower, `slowMeshes.ts`)
+    const shown = this.meshes.length;
+    while (perfClock.now() - since < SLICE_MS && this.meshes.length === shown) {
       const step = this.steps.next();
       if (!step.done) continue;
       this.steps = null;

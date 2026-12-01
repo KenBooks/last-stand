@@ -438,7 +438,7 @@ export class Draws {
     for (const material of materials) under.push(this.materialStamp(material));
     const look = Array.isArray(mesh.material) ? undefined : lookOf(mesh.material);
     const range = mesh.geometry.drawRange;
-    under.push(this.geometries.geometryId(mesh.geometry, look?.position), range.start, range.count,
+    under.push(this.geometries.geometryId(mesh.geometry, look?.position, mesh), range.start, range.count,
       mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0, mesh.frustumCulled ? 1 : 0, mesh.layers.mask,
       this.instanced.get(mesh as InstancedMesh) ?? 0, (mesh.geometry as InstancedGeometry).instanceCount ?? 0);
     return under;
@@ -461,7 +461,7 @@ export class Draws {
       if (!look) this.core.skip('instanced geometry');
       return;
     }
-    const geometryId = this.geometries.geometryId(geometry, look?.position);
+    const geometryId = this.geometries.geometryId(geometry, look?.position, mesh);
     if (!geometryId) return;
     const instanced = mesh as InstancedMesh, skinned = mesh as SkinnedMesh;
     if (instanced.isInstancedMesh && instanced.count === 0) return;
@@ -491,7 +491,7 @@ export class Draws {
     // (a hero's piece casts from fewer triangles, a record of its own for the shadow alone: `casterGeometry`)
     const whole = to === Infinity && from === 0 && !raw && !set && role !== 'arms' && mesh.castShadow;
     const caster = whole ? casterGeometry(mesh) : null;
-    const casterId = caster ? this.geometries.geometryId(caster, look?.position) : 0;
+    const casterId = caster ? this.geometries.geometryId(caster, look?.position, mesh) : 0;
     // (unseen, a piece that casts from fewer triangles is in the frame by those alone)
     if (!(role === 'unseen' && casterId)) {
       put(material, from, to === Infinity ? 0 : range.count, geometryId, raw, casterId ? 'none' : 'own');
