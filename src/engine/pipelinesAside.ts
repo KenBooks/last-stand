@@ -9,6 +9,7 @@
 // made as it boots and drawn with at once.
 import type * as THREE from 'three';
 import { afterItsFirst } from './compileOnce';
+import { keptPipeline } from './pipelinesKept';
 import { probeDepthOnly } from './depthProbe';
 import { fault, watchDevice } from './said';
 
@@ -284,8 +285,13 @@ export function asideOn(device: object): void {
   const made = device as Device;
   asked ??= made;
   const make = made.createRenderPipeline;
-  made.createRenderPipeline = (descriptor: Descriptor): object =>
-    (ASIDE.has(descriptor.label ?? '') ? new StandIn(made, descriptor) : make.call(made, descriptor));
+  // (a scene pipeline asked for again, the same to the last field, is the one made: `pipelinesKept.ts`)
+  made.createRenderPipeline = (descriptor: Descriptor): object => {
+    if (!ASIDE.has(descriptor.label ?? '')) return make.call(made, descriptor);
+    const pipeline = keptPipeline(made, descriptor, () => new StandIn(made, descriptor));
+    if (pipeline instanceof StandIn && !caught?.includes(pipeline)) caught?.push(pipeline);
+    return pipeline;
+  };
   // (a compute pipeline is compiled there and then, the GPU's process busy with it: one made in play is said,
   // as a scene pipeline first asked for then is)
   const compute = made.createComputePipeline;
