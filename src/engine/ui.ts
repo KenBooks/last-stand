@@ -223,6 +223,12 @@ export function uiContent(id: number, size: { w: number; h: number } | null): vo
   engine()?.ui_content(id, size ? size.w : -1, size ? size.h : 0);
 }
 
+/** A panel moved among its parent's children: before its sibling `before` (none: to the end). */
+export function uiMove(id: number, before: number | null): void {
+  overChanged(`panel ${id} moved`);
+  engine()?.ui_move(id, before ?? -1);
+}
+
 export function uiRemove(id: number): void {
   overChanged(`panel ${id} taken away`);
   engine()?.ui_remove(id);

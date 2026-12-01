@@ -142,8 +142,11 @@ unfixed; `page/villageFires.ts`; `--canary` throws them off)
 (`itemsDragged`: at the chest, with a real mouse, what he wears dragged to the stash comes off and a stash item
 dragged onto its slot goes on, no picture of a drag left on the screen after either; on main after #975 a drop threw
 in the kit, nothing landed and the picture stayed; `--canary` lets the worn item go on its own slot. The stash holds
-54 items as it's dragged in, and each drop and the slowest frame after it are timed by the browser's clock, 40 ms at
-most: an item taken off was a drop of 21 ms and a frame of 26, the stash's 60 cells all made again)
+54 items as it's dragged in, and each drop and the slowest frame after it are timed by the browser's clock, 30 ms at
+most, with the panels the kit took away for it, 120 at most, and the stash's cells held to their order as drawn: an
+item taken off was a drop of 21 ms and a frame of 26, all 60 cells made again on the page and their 378 panels in the
+kit; with the cells kept on the page and their panels in the kit (`followKeyed` in ui/kit/sheet.ts, the stash a
+keyed list) it's 9 ms and 17 to 19, 44 to 59 panels. Pictured after both drops)
 (`rightClickIsPanels`: a right click on what he wears and on a stash item, at the chest, takes it off and puts one
 on, and the game takes neither as a press on the world: drawn on the game's canvas, every right press on the lobby's
 panels also told the hero where skills are cast; `--canary` presses on the world)

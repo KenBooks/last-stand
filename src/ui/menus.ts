@@ -808,6 +808,8 @@ export function renderMenu(): void {
   $('#stash-count').textContent = `(${p.stash.length}/${RUN.bagLimit})`;
   renderStashFilter();
   const st = $('#stash');
+  // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)
+  if (st.dataset.kitKeyed === undefined) st.dataset.kitKeyed = '';
   const sorted = sortStash(p.stash);
   const cells: HTMLElement[] = [];
   for (const it of sorted) {
