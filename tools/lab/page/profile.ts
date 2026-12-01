@@ -289,8 +289,11 @@ const NEVER = { requestAnimationFrame: () => 0, cancelAnimationFrame: () => unde
  * level's change the sun's shadow map resized left it stuck too, 0% changed (`apply` in core/quality.ts).
  */
 async function redrawnWithoutThreesLoop(lab: Lab, walk: () => Promise<unknown>): Promise<Walked> {
-  const renderer = G.renderer as unknown as { _animation: ThreesLoop };
+  const renderer = G.renderer as unknown as { _animation?: ThreesLoop };
   const loop = renderer._animation;
+  // (under the engine there's no loop of three's to hold: the walk is read as it stands, the game's frames alone
+  // drawing it. Read for one, `lab profile` threw before it timed anything, #975)
+  if (!loop) return walkedAsItStands(lab, walk);
   const context = loop.getContext();
   loop.setContext(NEVER);
   try {
@@ -305,6 +308,15 @@ async function redrawnWithoutThreesLoop(lab: Lab, walk: () => Promise<unknown>):
     loop.setContext(context);
     loop.start();
   }
+}
+
+/** `walk` run, the screen's middle pictured before and after it, and the share of it that changed. */
+async function walkedAsItStands(lab: Lab, walk: () => Promise<unknown>): Promise<Walked> {
+  await lab.step(2);
+  const before = await middleShown();
+  await walk();
+  const after = await middleShown();
+  return { before, after, changed: changedShare(before.pixels, after.pixels) };
 }
 
 /** `lines` sent to the traces service at `base` as the Performance tab's Send sends a profile (`sendProfile` in
