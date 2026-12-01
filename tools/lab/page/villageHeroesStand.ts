@@ -11,6 +11,8 @@ import { G } from '../../../src/state';
 import { Player } from '../../../src/entities/player';
 import * as hall from '../../../src/game/hall';
 import { behindFrame } from '../../../src/game/behind';
+import { perfClock } from '../../../src/core/perfClock';
+import { lastFrameParts } from '../../../src/perf/frameParts';
 import { CLASS_IDS } from '../../../src/data/classes/index';
 import { HALL, TERRACE } from '../../../src/data/village';
 import { groundHeight } from '../../../src/world/ground';
@@ -31,6 +33,11 @@ const CANARY_FRAME = 3;
 function realNow(): number {
   const clock = (window as unknown as { __labClock: { realNow: () => number } }).__labClock;
   return clock.realNow();
+}
+
+/** The last frame's parts of 2 ms or more, as the game timed them. */
+function partsSaid(): string {
+  return lastFrameParts().filter((part) => part.ms >= 2).map((part) => `${part.name} ${part.ms.toFixed(0)}`).join(', ');
 }
 
 /** The hero stood at (x, z). */
@@ -61,16 +68,27 @@ export async function heroesStandInPieces(lab: Lab, canary: boolean): Promise<Li
   let longest = 0;
   let slowest = '';
   let frames = 0;
-  while (hall.heroesStanding().length < wanted && frames < STOOD_WITHIN) {
-    const started = realNow();
-    if (canary && frames === CANARY_FRAME) buildOneWhole();
-    await lab.step(1);
-    const took = realNow() - started;
-    if (took > longest) {
-      longest = took;
-      slowest = behindFrame.slowest;
+  // (the building behind the lobby timed by the browser's clock, as a player's is: by the lab's, standing still in a
+  // frame, every frame built its most pieces, `BEHIND.most`, where a player's stops at `BEHIND.ms`, and no piece was
+  // ever named the slowest)
+  const clock = perfClock.now;
+  perfClock.now = realNow;
+  let slowestParts = '';
+  try {
+    while (hall.heroesStanding().length < wanted && frames < STOOD_WITHIN) {
+      const started = realNow();
+      if (canary && frames === CANARY_FRAME) buildOneWhole();
+      await lab.step(1);
+      const took = realNow() - started;
+      if (took > longest) {
+        longest = took;
+        slowest = behindFrame.slowest;
+        slowestParts = `frame ${frames}: ${partsSaid()}`;
+      }
+      frames++;
     }
-    frames++;
+  } finally {
+    perfClock.now = clock;
   }
   const stood = hall.heroesStanding().length;
   const extra = canary ? 1 : 0;
@@ -85,7 +103,8 @@ export async function heroesStandInPieces(lab: Lab, canary: boolean): Promise<Li
   if (stood < wanted) problems.push(`${line}: they never stood`);
   if (Player.built - built - 2 <= 0) problems.push(`${line}: none was built (the measure's own: they weren't let go)`);
   if (held) {
-    problems.push(`${line}: a frame took ${longest.toFixed(0)} ms (${slowest || 'no piece built behind'}), `
+    const piece = slowest || 'no piece built behind';
+    problems.push(`${line}: a frame took ${longest.toFixed(0)} ms (${piece}; ${slowestParts}), `
       + `a hero whole ${whole.toFixed(0)}`);
   }
   return { lines: [line], problems, caught: null, moments: [] };

@@ -88,13 +88,15 @@ const longFrames: { seen: number; frame: LongFrame }[] = [];
 const bootFrames: LongFrame[] = [];
 let bootLeft = Infinity;
 function watchBootFrames(): void {
-  if (!longFramesSeen()) return;
+  // (the engine told the loading screen has gone in every browser: set only where long frames are timed, a browser
+  // without them, the lab's page among them, walked ahead 30 ms of every frame for good, `TUNE.aheadLoading`)
   void loadingLeft.then(() => {
     bootLeft = performance.now();
     RUST.loaded = true;
     // (the boot's budget of waits for pipelines is the loading screen's: a later bar's waits are each its own)
     RUST.pipelines.waitLeft = Infinity;
   });
+  if (!longFramesSeen()) return;
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) {
       if (e.startTime < bootLeft) bootFrames.push(e as unknown as LongFrame);

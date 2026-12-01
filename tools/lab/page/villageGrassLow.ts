@@ -11,14 +11,15 @@ import * as THREE from 'three';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
-import { faceCamera, type ViewMode } from '../../../src/core/renderer';
+import { faceCamera, setZoom, type ViewMode } from '../../../src/core/renderer';
+import { CAMERA } from '../../../src/data/balance';
 import { qualityLevel, useQuality } from '../../../src/core/quality';
 import { setGrassSpread } from '../../../src/world/meadow';
 import { drawFrame } from './light';
 import { viewBy } from './villageHallCull';
 import { grassShaded } from './grassCount';
 import type { LightsChecked } from './villageLights';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 import { plainMade } from './villageBloomLow';
 import { drawnWhole } from './gpuTurns';
 
@@ -47,15 +48,15 @@ const percent = (share: number): string => `${(share * 100).toFixed(0)}%`;
 /** The frame drawn at `level`: the vertices the grass shaded, and the pipelines compiled for it once the level's own
  *  set was made (the plain levels' lit shaders are a set of their own, made aside as the level switches: counted from
  *  the switch, they were 66, none of them the grass's). */
-async function drawnAt(lab: Lab, level: Level, canary: boolean): Promise<{ vertices: number; made: number }> {
+async function drawnAt(lab: Lab, level: Level, canary: boolean): Promise<{ vertices: number; made: string[] }> {
   useQuality(level);
   if (canary && level !== 'high') setGrassSpread(1);
   await plainMade(lab);
-  const before = PIPELINES.made;
+  const before = PIPELINES_ASKED.length;
   await lab.step(SETTLE);
   drawFrame(lab);
   const { vertices } = await grassShaded(lab);
-  return { vertices, made: PIPELINES.made - before };
+  return { vertices, made: PIPELINES_ASKED.slice(before).map((asked) => `${level}: ${asked.kind} ${asked.what}`) };
 }
 
 /** The grass on Low against High in each view, its vertices counted and pictured. */
@@ -68,6 +69,9 @@ export async function grassOnLow(lab: Lab, canary: boolean): Promise<LightsCheck
   G.player.walkTo = null;
   G.player.place(STAND, FACING);
   faceCamera(FACING);
+  // (at the lobby's zoom: left as a check before it had it, the grass's tiles followed that camera until a level's
+  // switch, and in the suite High read 84582 and 526434 vertices first and 76494 and 635304 back on High)
+  setZoom(CAMERA.lobbyZoom);
   let caught = false;
   try {
     for (const view of VIEWS) {
@@ -94,12 +98,16 @@ export async function grassOnLow(lab: Lab, canary: boolean): Promise<LightsCheck
       }
       const share = low.vertices / high.vertices;
       const veryShare = veryLow.vertices / high.vertices;
-      const made = high.made + low.made + veryLow.made;
+      const madeAll = [...high.made, ...low.made, ...veryLow.made];
+      const made = madeAll.length;
       const shaded = `${low.vertices} vertices on Low (${percent(share)}), ${veryLow.vertices} on Very low `
         + `(${percent(veryShare)}), ${high.vertices} on High`;
       lines.push(`${view}: the grass shades ${shaded}, ${made} programs compiled by the switches`);
       if (!high.vertices) throw new Error(`lab: village: no grass drawn in the ${view} view`);
-      if (made) problems.push(`grassOnLow: ${made} programs compiled switching the level in the ${view} view`);
+      if (made) {
+        problems.push(`grassOnLow: ${made} programs compiled switching the level in the ${view} view: `
+          + madeAll.join('; '));
+      }
       const over = [['High', high.vertices, MOST.high], ['Low', low.vertices, MOST.low],
         ['Very low', veryLow.vertices, MOST.verylow]].filter(([, vertices, most]) => vertices > most);
       if (!over.length) continue;

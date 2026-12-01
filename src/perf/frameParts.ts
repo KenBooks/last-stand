@@ -32,6 +32,9 @@ export function noteSlowFramesWith(programs: () => number, note: () => string): 
   underWay = note;
 }
 
+/** The last frame callback's parts, in order (a harness's: tools/lab names a slow frame's by them). */
+export const lastFrameParts = (): readonly { name: string; ms: number }[] => parts;
+
 /** The frame callback begins: its parts timed from here. */
 export function framePartsBegin(): void {
   start = perfClock.now();

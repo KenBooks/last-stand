@@ -267,27 +267,47 @@ export async function wallsPastHimWhole(lab: Lab, canary: boolean): Promise<Ligh
   return { lines, problems, caught: null, moments };
 }
 
+/** the hall's parts over the portico's columns from above, taken out of every frame a column's ghost is read in: drawn
+ *  whole with nothing thinned, the portico's roof lay over the column and the ghost was held to the roof's sunlit top
+ *  (0.80 of white against the shaded wall's 0.27), so it read 5% shown */
+const OVER_THE_COLUMNS = ['hallRoof', 'hallBeam'] as const;
+
+/** A frame drawn twice and the second read, the sun's map drawn each time: a map kept between turns read a column
+ *  just hidden or put back as it was before. */
+function settledFrame(lab: Lab): Float32Array {
+  drawFrame(lab);
+  return drawFrame(lab).pixels.slice();
+}
+
 /** The share of the way from the frame without the hall's columns to the frame with them whole that the ghost of the
- *  column before him takes, at `point` on its shaft. */
+ *  column before him takes, at `point` on its shaft, the roof over them taken out of all three. */
 function ghostShown(lab: Lab, point: THREE.Vector3): number {
-  const canvas = drawFrame(lab);
-  const ghost = canvas.pixels.slice();
-  hideHallColumns(true);
-  const none = drawFrame(lab).pixels.slice();
-  hideHallColumns(false);
-  const giveBack = nothingThinned();
-  const whole = drawFrame(lab).pixels;
-  giveBack();
-  const pixel = pixelOf(point, canvas.width, canvas.height);
-  if (pixel === null) throw new Error('lab: village: the portico\'s column is out of the frame');
-  let shown = 0;
-  let full = 0;
-  for (let part = 0; part < 3; part++) {
-    shown += Math.abs(ghost[pixel + part] - none[pixel + part]);
-    full += Math.abs(whole[pixel + part] - none[pixel + part]);
+  const putBack = kindsHidden(OVER_THE_COLUMNS);
+  const turns = RUST.tune.shadowTurns;
+  RUST.tune.shadowTurns = 0;
+  try {
+    const ghost = settledFrame(lab);
+    hideHallColumns(true);
+    const none = settledFrame(lab);
+    hideHallColumns(false);
+    const giveBack = nothingThinned();
+    const whole = settledFrame(lab);
+    giveBack();
+    const canvas = drawFrame(lab);
+    const pixel = pixelOf(point, canvas.width, canvas.height);
+    if (pixel === null) throw new Error('lab: village: the portico\'s column is out of the frame');
+    let shown = 0;
+    let full = 0;
+    for (let part = 0; part < 3; part++) {
+      shown += Math.abs(ghost[pixel + part] - none[pixel + part]);
+      full += Math.abs(whole[pixel + part] - none[pixel + part]);
+    }
+    if (full < 0.05) throw new Error('lab: village: the column read isn\'t at the place read');
+    return shown / full;
+  } finally {
+    RUST.tune.shadowTurns = turns;
+    putBack();
   }
-  if (full < 0.05) throw new Error('lab: village: the column read isn\'t at the place read');
-  return shown / full;
 }
 
 /** The fewest of a column's ghost that must show. */
