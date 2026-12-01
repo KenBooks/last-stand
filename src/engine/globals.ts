@@ -104,6 +104,13 @@ export const TUNE = tunable('rust', {
    *  blood round the screen's edges. The S25 drew the hall with every pixel a flat grey in 3.5 ms and with nothing
    *  drawn in 1.6 (3Y13-3DNP), where 100 frames a second on a throttled phone leaves 4.2 for the whole frame */
   direct: 1,
+  /** a frame drawn over a still scene (a paused game's UI changed: `core/stillFrame.ts`) lays a kept picture of
+   *  the scene onto the screen where the scene is drawn straight onto it (Bulwark's gpu/kept.rs), in place of
+   *  drawing the scene again: there's no frame of light to grade again there, and under the pause menu every change
+   *  of the performance overlay's digits drew the whole village, a phone's 12 to 16 ms ("we have 16ms GPU when pause
+   *  menu is open... should be like 1ms right? because frame is frozen"). 0 draws the scene again each time, as it
+   *  was: `lab guidewalk --boot verylow --canary=redrawn` */
+  keptOver: 1,
   /** at the barest level the ground's looks bare (looks/meadow.ts, looks/paving.ts: the sward's mask read where
    *  the pixel is, its edge unragged, the paving's stones unrepeated with no stains; 0: whole, a profile's part).
    *  Nine and seven lookups a pixel were 8.4 ms of the S25's 16.1 in the training yard (WTSY-GXR3) */

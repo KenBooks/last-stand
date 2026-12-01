@@ -19,13 +19,14 @@ export default {
   options: {
     canary: {
       kind: 'choice',
-      choices: ['atlas', 'stall', 'repaint', 'moved', 'over', 'stale'],
-      usage: 'atlas|stall|repaint|moved|over|stale',
+      choices: ['atlas', 'stall', 'repaint', 'moved', 'over', 'stale', 'redrawn'],
+      usage: 'atlas|stall|repaint|moved|over|stale|redrawn',
       help: 'plant a fault the measure must catch: the atlas kept by the game\'s step alone, never while paused '
         + '(atlas), the first entry\'s click held 10 ms (stall), or a repack painting every label again in place of '
         + 'moving them on the GPU (repaint), a repack\'s moves copied from 2 px beside their labels (moved), or the frames to be drawn over a kept '
         + 'scene left as drawn (over), or a text\'s look sent to the engine without its picture once the rapid clicks '
-        + 'are done (stale)',
+        + 'are done (stale), or no picture of a still scene kept where it\'s drawn straight onto the screen, each '
+        + 'frame over it drawing the scene again (redrawn: with --boot verylow)',
     },
     ...SETUP_OPTIONS,
     ...COMMON_OPTIONS,

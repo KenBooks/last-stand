@@ -7,6 +7,7 @@ import { drawnCanvas, webGpuPixels } from './pixels';
 import { render } from '../../../src/core/renderer';
 import { STILL, drawNextFrame, stillCount } from '../../../src/core/stillFrame';
 import { overChanged } from '../../../src/engine/frameChanged';
+import { RUST } from '../../../src/engine';
 
 /** a pixel differs where a channel is more than this many levels of 255 apart */
 const LEVELS = 3;
@@ -24,6 +25,24 @@ export interface OverHeld {
   total: number;
   /** why the last frame before the whole one was drawn as it was */
   why: string;
+  /** a second frame drawn over the scene right after the first: its pixels apart from the frame drawn whole, the
+   *  scene's draws in it, and whether the engine draws the scene straight onto the screen (where the first keeps a
+   *  picture of the scene and the second must lay it down again, drawing none of the scene) */
+  againDiffer: number;
+  againDraws: number;
+  direct: boolean;
+}
+
+/** The engine as the page holds it, where the tree has it so (an A/B's other commit may not). */
+interface EngineHandle {
+  stats?: () => ArrayLike<number>;
+  draws_direct?: () => boolean;
+}
+
+/** The scene's draws in the frame the engine drew last, and whether it draws the scene straight onto the screen. */
+function sceneDrawn(): { draws: number; direct: boolean } {
+  const handle = (RUST.bridge as { handle?: EngineHandle } | null)?.handle;
+  return { draws: handle?.stats?.()[0] ?? -1, direct: handle?.draws_direct?.() ?? false };
 }
 
 /** The frame as the canvas shows it now (read in the task that drew it, where it was drawn). */
@@ -72,12 +91,19 @@ export async function overHeld(lab: Lab, keeps: boolean): Promise<OverHeld> {
     render();
     const over = frameShown();
     const why = stillCount.why;
+    // (and again: straight onto the screen the first keeps a picture of the scene as it draws it, and the next
+    // lays that picture down)
+    overChanged('the lab');
+    render();
+    const again = frameShown();
+    const { draws, direct } = sceneDrawn();
     STILL.overKeeps = false;
     drawNextFrame();
     render();
     const whole = frameShown();
     const total = whole.width * whole.height;
-    return { over: stillCount.over - overBefore, differ: pixelsApart(over, whole), total, why };
+    return { over: stillCount.over - overBefore, differ: pixelsApart(over, whole), total, why,
+      againDiffer: pixelsApart(again, whole), againDraws: draws, direct };
   } finally {
     STILL.overKeeps = false;
     undo();
@@ -85,12 +111,23 @@ export async function overHeld(lab: Lab, keeps: boolean): Promise<OverHeld> {
   }
 }
 
-/** The line it reads as, and its problem where the frame drawn over differs or none was. */
+/** what a frame over a still scene that drew the scene again is called (the `redrawn` canary looks for it) */
+export const REDRAWN = 'the scene was drawn again';
+
+/** The line it reads as, and its problem where a frame drawn over differs, none was, or one drew the scene again
+ *  where a picture of it is kept. */
 export function overLine(held: OverHeld): { line: string; problem: string | null } {
   const share = held.differ / held.total;
+  const againShare = held.againDiffer / held.total;
+  const how = held.direct ? 'the scene drawn straight onto the screen' : 'the scene graded from its frame of light';
   const line = `a still page's UI changed: ${held.over} frames drawn over the kept scene, ${held.differ} pixels`
-    + ` apart from the frame drawn whole (${(share * 100).toFixed(3)}%)`;
+    + ` apart from the frame drawn whole (${(share * 100).toFixed(3)}%); the next one ${held.againDiffer} apart, `
+    + `${held.againDraws} draws of the scene in it (${how})`;
   if (share > MOST_DIFFER) return { line, problem: `a frame drawn over the kept scene differs: ${line}` };
+  if (againShare > MOST_DIFFER) return { line, problem: `a second frame drawn over the kept scene differs: ${line}` };
+  if (held.direct && held.againDraws > 0) {
+    return { line, problem: `${REDRAWN}: ${held.againDraws} draws in a second frame over a still scene (${line})` };
+  }
   if (held.over === 0) return { line, problem: `no frame was drawn over the kept scene as the UI changed (${held.why})` };
   return { line, problem: null };
 }
