@@ -38,7 +38,7 @@ import { flyingFree, toggleFree, watchedPlayer, watchNext } from '../game/specta
 import { signedIn } from '../loot/cloud';
 import * as cloudApi from '../loot/cloudApi';
 import {
-  appearOffline, changeFriends, friendsProblem, friendsView, initFriends, invite, onFriendInvite, onFriends,
+  appearOffline, changeFriends, friendsProblem, friendsView, initFriends, invite, onFriends,
   refreshFriends, setAppearOffline, watchFriends,
 } from '../net/friends';
 
@@ -169,7 +169,6 @@ export function initCoop(): void {
   bindSpectate();
   initFriends();
   onFriends(() => { if (friendsShown()) renderCoop(); });
-  onFriendInvite(showInviteToast);
   renderCoop();
 }
 
@@ -296,7 +295,6 @@ dialog({ open: () => coopOpen(), close: () => openCoop(false) });
 export function openCoop(open: boolean): void {
   $('#coop').classList.toggle('hidden', !open);
   watchFriends(open);
-  if (open) document.getElementById('friend-invite')?.classList.add('hidden');
   if (!open) { watchRooms(false); return; }
   if (session.status === 'off' || session.status === 'failed') void checkServer();
   else renderCoop();
@@ -794,7 +792,7 @@ function agoOf(at: number): string {
 }
 
 /** A friend's room in a line: its map, wave, players, and a lock where it needs a password. */
-function roomLine(room: cloudApi.FriendRoom): string {
+export function roomLine(room: cloudApi.FriendRoom): string {
   const where = room.wave > 1 ? `${biomeLabel(room.map)} · Wave ${room.wave}` : biomeLabel(room.map);
   return `In a room · ${where} · ${room.players}/${room.size}${room.locked ? ' · needs a password' : ''}`;
 }
@@ -979,38 +977,6 @@ function bindFriends(body: HTMLElement): void {
       else if (act === 'invite') inviteFriend(body, id);
     };
   }
-}
-
-/** an invite shown at the top of the lobby: its friend and room, Join and Later */
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-/** How long an invite's toast stays (ms): it waits in the Friends tab after. */
-const TOAST_MS = 20_000;
-
-/** A friend's invite shown at the top of the screen (in the lobby: in a run it waits in the Friends tab). */
-function showInviteToast(invite: cloudApi.FriendInvite): void {
-  // (with Play together open the invite shows in its Friends tab and its badge: a toast lay over the dialog's tabs)
-  if (G.mode !== 'menu' || invite.room.code === session.code || coopOpen()) return;
-  let toast = document.getElementById('friend-invite');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'friend-invite';
-    toast.setAttribute('role', 'alert');
-    document.body.append(toast);
-  }
-  const el = toast;
-  el.innerHTML = `<span class="fi-text"><b>${esc(invite.name)}</b> invites you to play<small>${esc(roomLine(invite.room))}</small></span>
-    <button class="btn primary fi-join">Join</button><button class="btn fi-later">Later</button>`;
-  el.classList.remove('hidden');
-  const hide = (): void => { clearTimeout(toastTimer); el.classList.add('hidden'); };
-  $('.fi-join', el).onclick = () => {
-    sfx.click();
-    hide();
-    void changeFriends(() => cloudApi.dismissInvite(invite.id));
-    joinInvited(invite.room.code);
-  };
-  $('.fi-later', el).onclick = () => { sfx.click(); hide(); };
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hide, TOAST_MS);
 }
 
 /** The lobby's line about the room (hidden solo). */

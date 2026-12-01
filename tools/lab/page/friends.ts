@@ -14,6 +14,7 @@ import { boxOf, middleOf, type Lab } from './lab';
 import { textOverOtherText } from './textOnScreen';
 import { inspectAskShown } from './friendsInspect';
 import { plantInCoop } from './coopPlant';
+import { inviteShown } from '../../../src/ui/screens/invite/invite';
 
 /** `element`'s box where the engine draws it, none where there's no element. */
 const drawnBox = (element: Element | null | undefined): DOMRect | undefined => (element ? boxOf(element) : undefined);
@@ -90,7 +91,7 @@ export function friendsState(): FriendsState {
       acts: [...element.querySelectorAll<HTMLElement>('.coop-friend-act')].map((b) => b.dataset.act ?? ''),
     });
   }
-  const toast = document.getElementById('friend-invite');
+  const toast = inviteShown();
   const view = friendsView();
   return {
     signedIn: signedIn(),
@@ -98,7 +99,7 @@ export function friendsState(): FriendsState {
     badge: Number(text(inDialog('.coop-tab-friends .coop-badge')) || 0),
     rows,
     note: text(inDialog('.coop-friend-note:not(.hidden)')),
-    toast: toast && !toast.classList.contains('hidden') ? text(toast) : '',
+    toast: toast.shown ? toast.text : '',
     service: (view?.friends ?? []).map((f) => ({ name: f.name, online: f.online, room: f.room?.code ?? '', busy: f.busy })),
     invites: (view?.invites ?? []).map((i) => i.name),
     befriendAsk: inspectAskShown(),
@@ -232,7 +233,7 @@ export async function friendsAct(lab: Lab, { name, act }: { name: string; act: s
 
 /** The text drawn over other text in a room's cards, the friends' rows and the invite's banner, as `where` says. */
 export function friendsTextOver(_lab: Lab, { where }: { where: string }): string[] {
-  return ['#coop .coop-card', '#coop .coop-friend', '#friend-invite:not(.hidden)']
+  return ['#coop .coop-card', '#coop .coop-friend', '#invite-toast:not(.hidden)']
     .flatMap((selector) => textOverOtherText(selector, where));
 }
 
@@ -304,9 +305,10 @@ export function friendsClose(): void {
   if (coopOpen()) openCoop(false);
 }
 
-/** The invite's toast's Join pressed. */
+/** The invite's toast accepted by its key, Y, as a player presses it (the toast hears it at the next frame). */
 export async function friendsToastJoin(lab: Lab): Promise<void> {
-  await click(lab, document.querySelector<HTMLElement>('#friend-invite:not(.hidden) .fi-join'), 'the invite\'s Join');
+  if (!inviteShown().shown) throw new Error('lab: friends: no invite shown to accept');
+  await lab.press('KeyY');
 }
 
 /** The create page's "Friends can see and join it" set, as a player ticks it. */
