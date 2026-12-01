@@ -47,7 +47,8 @@ export function profileLines(found: Profile): string[] {
       : 'drawn and waited for';
   const frame = `the frame ${found.frame.toFixed(1)} ms (${fps} fps), each frame ${timed}; `
     + `profiled in ${found.seconds.toFixed(1)} s, ${made}`
-    + (found.idle === undefined ? '' : `, the GPU kept drawing in ${((1 - found.idle) * 100).toFixed(0)}% of the frames between`);
+    + (found.idle === undefined ? '' : `, the GPU kept drawing in ${((1 - found.idle) * 100).toFixed(0)}% of the frames between`)
+    + (found.ahead === undefined ? '' : ` (at most ${found.ahead} of its frames still to finish)`);
   const lines = [frame];
   if (found.byParts) lines.push(...gpuPartsLines(found.byParts, found.frame));
   if (found.byParts) lines.push('each part taken out and put back in turns (these overlap, and don\'t add up):');

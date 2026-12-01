@@ -352,6 +352,30 @@ async function idleProblems(found: Awaited<ReturnType<typeof profile>>,
   return problems;
 }
 
+/** the most frames the GPU may have still to finish as a profile draws one, and the frames the canary draws between
+ *  its timed ones with no limit (a phone's GPU fell behind a frame drawn in each of the browser's: QFA5-YBEH) */
+const AHEAD_MOST = 2;
+const CANARY_DRAWS_BETWEEN = 8;
+
+/** The problems of the GPU falling behind in a profile: too far, or, with the canary, a profile drawing several frames
+ *  between its timed ones with no limit that never did. None where the engine times no frames. */
+async function aheadProblems(found: Awaited<ReturnType<typeof profile>>,
+  options: Parameters<typeof profile>[0] & { canary?: boolean }): Promise<string[]> {
+  if (found.ahead === undefined) return [];
+  const problems: string[] = [];
+  if (found.ahead > AHEAD_MOST) {
+    problems.push(`the GPU ${found.ahead} frames behind in the profile (most ${AHEAD_MOST})`);
+  }
+  if (!options?.canary) return problems;
+  const turns = { rounds: 1, frames: 3, settle: 0 };
+  const behind = await profile({ ...options, canary: false, parts: [], turns, pageParts: undefined,
+    drawsBetween: CANARY_DRAWS_BETWEEN, aheadMost: Infinity });
+  if (!((behind.ahead ?? 0) > AHEAD_MOST)) {
+    problems.push(`canary: ${CANARY_DRAWS_BETWEEN} frames drawn between timed ones read the GPU ${behind.ahead} behind`);
+  }
+  return problems;
+}
+
 /** the engine's clock's reads a stopped clock still answers before it goes quiet, and the most of the browser's frames
  *  a short profile may then wait through: waited 240 frames twice a frame, as it was, it took 480 or more */
 const STOPS_AFTER_READS = 2;
@@ -458,6 +482,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     problems.push(...await tuneProblems(tuned, options));
     if (!(found.frame > 0)) problems.push('the frame read 0 ms: nothing was timed');
     problems.push(...(await idleProblems(found, options)));
+    problems.push(...(await aheadProblems(found, options)));
     problems.push(...(await stoppedClockProblems(options)));
     problems.push(...pageCanaryProblems(found));
     // (a commit from before WebGPU was profiled names no renderer: an A/B runs this module there too)
