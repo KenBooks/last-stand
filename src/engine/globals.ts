@@ -92,9 +92,11 @@ export const TUNE = tunable('rust', {
   shine: 1,
   /** at the barest level (`Grade.bare`: Very low) the lit shading bare (Bulwark's `shelter_lit.z` 3: no roughness
    *  map, nothing mirrored, the sun's light plain, no shine of the baked lamps, nothing taken of the lamps by the
-   *  movers' shadows, no metals). Off: a profile's part times it on a device. On, the village's paving, lit mostly
-   *  by the sun's shine on it, was near black by day; its look is to tune before it's a level's */
-  bareLit: 0,
+   *  movers' shadows, no metals): 1.4 ms of an S25's 12.2 ms frame in the yard (V4KT-522B). 0 a profile's part,
+   *  which times it on a device. The village's paving, a metal by its number and lit by what it mirrored, was near
+   *  black by day until the barest level took its metals as none; the square by day and the hall by night are
+   *  within a hair of the plain level's now (`lab rust --village --boot verylow`, with `--tune rust.bareLit=0`) */
+  bareLit: 1,
   /** at the barest level the scene drawn straight onto the screen (Bulwark's `set_lit_mode`, its direct.wgsl):
    *  the scene's pass into the canvas's sRGB view, each pixel tone mapped as it's shaded, with no frame of light
    *  kept and no grade's pass after it (0: into the frame of light, graded after, as the other levels).
