@@ -12,7 +12,7 @@
 // there instead"), each frame's way-finding (`Player.routeStep`) under `STEER_MOST_MS`. `canary` holds the click's
 // walk (`holdClickWalks` in game/village.ts, the game before the fix) and then the drag's following alone, and both
 // must be found.
-import * as THREE from 'three';
+import { Vec3 } from '../../../src/engine/api/index.ts';
 import type { Lab, PagePoint } from './lab';
 import { G } from '../../../src/state';
 import { viewMode } from '../../../src/core/renderer';
@@ -71,7 +71,7 @@ async function toTopView(lab: Lab): Promise<void> {
 /** The hero stood at (x, z), still, settled. */
 async function standAt(lab: Lab, [x, z]: [number, number]): Promise<void> {
   G.player.walkTo = null;
-  G.player.place(new THREE.Vector3(x, groundHeight(x, z), z), 0);
+  G.player.place(new Vec3(x, groundHeight(x, z), z), 0);
   await lab.step(SETTLE);
 }
 
@@ -84,7 +84,7 @@ async function bagOpen(lab: Lab, open: boolean): Promise<void> {
 }
 
 /** Where `point` of the world is on the page (css px). */
-function onPage(point: THREE.Vector3): PagePoint {
+function onPage(point: Vec3): PagePoint {
   const ndc = point.clone().project(G.camera);
   return { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight };
 }
@@ -97,17 +97,17 @@ function onTheView(at: PagePoint): boolean {
 
 /** The spots `CLICK_OFF` m from him, in the yard or out of it as he stands, that he walks to straight and a click on
  *  the view reaches, in the order of their ways round him. */
-function groundsToClick(): THREE.Vector3[] {
+function groundsToClick(): Vec3[] {
   const hero = G.player;
   const yard = inYard(hero.pos.x, hero.pos.z);
-  const spots: THREE.Vector3[] = [];
+  const spots: Vec3[] = [];
   for (let way = 0; way < WAYS; way++) {
     const round = (way / WAYS) * Math.PI * 2;
     const x = hero.pos.x + Math.sin(round) * CLICK_OFF;
     const z = hero.pos.z + Math.cos(round) * CLICK_OFF;
     if (inYard(x, z) !== yard || !stands(x, z, hero.radius)) continue;
     if (walkLength(hero.pos.x, hero.pos.z, x, z, hero.radius) > CLICK_OFF * STRAIGHT) continue;
-    const spot = new THREE.Vector3(x, groundHeight(x, z), z);
+    const spot = new Vec3(x, groundHeight(x, z), z);
     if (onTheView(onPage(spot))) spots.push(spot);
   }
   if (!spots.length) throw new Error('clickWalk: no open ground round him that a click on the view reaches');
@@ -115,10 +115,10 @@ function groundsToClick(): THREE.Vector3[] {
 }
 
 /** The first spot of `groundsToClick`. */
-const groundToClick = (): THREE.Vector3 => groundsToClick()[0];
+const groundToClick = (): Vec3 => groundsToClick()[0];
 
 /** A drag's two spots: where the button goes down, and one at least `CLICK_OFF` m from it that it's dragged to. */
-function dragSpots(): [THREE.Vector3, THREE.Vector3] {
+function dragSpots(): [Vec3, Vec3] {
   const spots = groundsToClick();
   const to = spots.find((spot) => spot.distanceTo(spots[0]) >= CLICK_OFF);
   if (!to) throw new Error('clickWalk: no two spots round him far enough apart to drag between');
@@ -133,7 +133,7 @@ interface Dragged { fromEnd: number; fromStart: number; turns: number; mostMs: n
  *  walks, then let go: where he ended. */
 async function dragGround(lab: Lab): Promise<Dragged> {
   const [from, to] = dragSpots();
-  const aimAt = new THREE.Vector3();
+  const aimAt = new Vec3();
   const routing = timeCalls(Player.prototype as unknown as Record<string, unknown>, 'routeStep');
   let walk = G.player.walkTo;
   let turns = 0;
@@ -144,7 +144,7 @@ async function dragGround(lab: Lab): Promise<Dragged> {
     walk = G.player.walkTo;
     if (walk) turns++;
   };
-  const flat = (spot: THREE.Vector3): number => Math.hypot(G.player.pos.x - spot.x, G.player.pos.z - spot.z);
+  const flat = (spot: Vec3): number => Math.hypot(G.player.pos.x - spot.x, G.player.pos.z - spot.z);
   try {
     await lab.mouseDown(onPage(from));
     await lab.step(DRAG, (frame) => ({ m0: true, aim: aimAt.lerpVectors(from, to, (frame + 1) / DRAG) }), watch);
@@ -174,7 +174,7 @@ async function dragCase(lab: Lab, lines: string[], problems: string[]): Promise<
 }
 
 /** The ground at `spot` clicked by the mouse's left button, and he let walk: where he ended against it. */
-async function clickGround(lab: Lab, spot: THREE.Vector3): Promise<Clicked> {
+async function clickGround(lab: Lab, spot: Vec3): Promise<Clicked> {
   const said = G.player.unarmedSaid;
   const casts = castsOfLeftButton();
   await lab.click(onPage(spot));

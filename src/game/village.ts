@@ -390,7 +390,7 @@ const STEER = { moved: 0.3, every: 0.1 };
 /** whether the left button is held from a press that walked him (`clickWalks`), and where and when it last aimed */
 let steering = false;
 let steeredAt = -Infinity;
-const steeredTo = new THREE.Vector3();
+const steeredTo = new Vec3();
 
 /** The walk aimed where the pointer meets the ground now. */
 function walkToPointer(): void {
