@@ -169,13 +169,91 @@ async function signUpAll(games, relayUrl, savesUrl) {
   return codes;
 }
 
+/** keys the game takes in the village (walk, the bag, the map, use), typed into the field first: none may reach it */
+const HOTKEYS = 'WASDIME';
+
+/** The friends asked for again, as every 8 s with the tab open, so the dialog is written afresh, and a frame run. */
+async function rendered(game) {
+  await game.call('friendsRefresh');
+  await game.call('roomsStep', { frames: 2 });
+}
+
+/** `game`'s friend code field read after `what`: it must hold `want` (`focused`: and keep the focus). A field emptied
+ *  is the canary's fault. */
+async function fieldHolds(game, found, what, want, focused) {
+  const typing = await game.call('friendsTyping');
+  found.say(`${what}: the field holds "${typing.value}"${typing.focused ? ', focused' : ''}`);
+  found.expect(typing.value === want, `${what}, the friend code field holds "${typing.value}", not "${want}"`, 'typedLost');
+  if (focused) found.expect(typing.focused, `${what}, the friend code field lost the focus`, 'typedLost');
+  return typing;
+}
+
+/**
+ * `game` types `code` into the Friends tab's field with the browser's own keyboard, a player's way (from play: what was
+ * typed there "deletes itself"): the village's keys first, which the game mustn't hear, then half the code, the dialog
+ * written afresh, a click away and back, the dialog written afresh again, the rest typed, and Enter. The field must
+ * keep its text and focus through it all, and empty once the request is sent.
+ */
+async function typeCode(game, code, found, dir) {
+  const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
+  await game.call('friendsClickCode', { select: true });
+  await game.page.keyboard.type(HOTKEYS);
+  const hotkeys = await fieldHolds(game, found, 'the village\'s keys typed', HOTKEYS, true);
+  await game.call('roomsStep', { frames: 3 });
+  const after = await game.call('friendsTyping');
+  const heard = [...hotkeys.keysHeard, ...after.opened];
+  found.say(`the game heard of them: ${heard.join(', ') || 'nothing'}`);
+  found.expect(!heard.length, `keys typed in the friend code field reached the game: ${heard.join(', ')}`);
+  await game.call('friendsClickCode', { select: true });
+  await game.page.keyboard.type(shown.slice(0, 5));
+  await rendered(game);
+  await fieldHolds(game, found, 'half typed and the dialog written afresh', shown.slice(0, 5), true);
+  await game.call('friendsClickAside');
+  await rendered(game);
+  await fieldHolds(game, found, 'clicked away and written afresh', shown.slice(0, 5), false);
+  if (found.canary) {
+    // (the fault seen: taken out, and the field's text put back so the run goes on)
+    await game.call('friendsUnplantTypedLost');
+    await game.call('friendsClickCode', { select: true });
+    await game.page.keyboard.type(shown.slice(0, 5));
+  } else {
+    await game.call('friendsClickCode');
+  }
+  await game.page.keyboard.type(shown.slice(5));
+  await rendered(game);
+  const typed = await fieldHolds(game, found, 'the rest typed and written afresh', shown, true);
+  if (typed.value !== shown) {
+    // (sent as it stands, the request would only be refused: the run stops here, saying what the field lost)
+    throw labError(`friends: ${game.name}'s typed code was lost (${found.problems.join('; ')})`);
+  }
+  await picture(game, dir, '1b-code-typed', found);
+  await game.page.keyboard.press('Enter');
+  const [sent] = await until([game], (state) => state.note.startsWith('Request sent'),
+    `${game.name}'s Enter never sent the request`);
+  await fieldHolds(game, found, 'sent by Enter', '', false);
+  found.say(`sent by Enter: "${sent.note}"`);
+  await picture(game, dir, '1c-request-sent', found);
+}
+
+/** `game` asks by `code` on touch: the field tapped by a finger, the code put in as a phone's keyboard puts it, the
+ *  dialog written afresh, and Send request tapped. */
+async function tapCode(game, code, found) {
+  const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
+  await game.call('friendsTapCode', { text: shown });
+  await rendered(game);
+  await fieldHolds(game, found, 'tapped, typed by a phone\'s keyboard and written afresh', shown, true);
+  await game.call('friendsTapSend');
+  await until([game], (state) => state.note.startsWith('Request sent'), `${game.name}'s tapped Send request sent nothing`);
+  await fieldHolds(game, found, 'sent by a tap', '', false);
+}
+
 /** Ysolde asks Brannoch by his code; he sees it and accepts it; Pell asks too and is accepted. */
 async function befriend(games, codes, found, dir) {
   const [brannoch, ysolde, pell] = games;
   for (const game of games) await game.call('friendsOpenTab');
   await picture(brannoch, dir, '1-friends', found);
   const [askedBefore, askingBefore] = [await brannoch.call('friendsLayout'), await ysolde.call('friendsLayout')];
-  await ysolde.call('friendsAdd', { code: codes.Brannoch });
+  await typeCode(ysolde, codes.Brannoch, found, dir);
   const [asked, asking] = await until([brannoch, ysolde], (b) => rowOf(b, 'Requests', 'Ysolde'),
     'Brannoch never saw Ysolde\'s request');
   found.say(`Ysolde asked by code: Brannoch's tab shows her request (badge ${asked.badge}); her note "${asking.note}"`);
@@ -189,7 +267,7 @@ async function befriend(games, codes, found, dir) {
   await until([brannoch, ysolde], (b, y) => rowOf(b, 'Online', 'Ysolde') && rowOf(y, 'Online', 'Brannoch'),
     'Brannoch and Ysolde never listed each other online');
   found.say('accepted: both list each other, online');
-  await pell.call('friendsAdd', { code: codes.Brannoch });
+  await tapCode(pell, codes.Brannoch, found);
   await until([brannoch], (b) => rowOf(b, 'Requests', PELL), 'Brannoch never saw Pell\'s request');
   await brannoch.call('friendsAct', { name: PELL, act: 'accept' });
   await until([brannoch, pell], (b, p) => rowOf(b, 'Online', PELL) && rowOf(p, 'Online', 'Brannoch'),
@@ -341,6 +419,7 @@ export async function runFriends(side, { canary = false } = {}) {
         await game.call('friendsPlantOverlap');
         await game.call('friendsPlantShifts');
       }
+      await games[1].call('friendsPlantTypedLost');
     }
     found.say(`signed up: ${games.map((g) => g.name).join(', ')}, each with a friend code`);
     await befriend(games, codes, found, dir);
@@ -349,7 +428,7 @@ export async function runFriends(side, { canary = false } = {}) {
     const befriended = await befriendInRoom(games, found, dir);
     await hiddenRoom(games, code, found, dir, befriended);
     if (canary) {
-      for (const fault of ['oneWay', 'hiddenRooms', 'textOverlap', 'columns', 'layoutShift', 'askRefused']) {
+      for (const fault of ['oneWay', 'hiddenRooms', 'textOverlap', 'columns', 'layoutShift', 'askRefused', 'typedLost']) {
         const seen = found.faultsSeen.has(fault);
         found.say(`canary: ${fault} ${seen ? 'caught' : 'went unseen'}`);
         if (!seen) found.problems.push(`friends: the canary's ${fault} went unseen`);

@@ -7,7 +7,10 @@ import { openCoop, coopOpen } from '../../../src/ui/coop';
 import { session } from '../../../src/net/session';
 import { refreshFriends, friendsView } from '../../../src/net/friends';
 import { signUpWithPasskey, signedIn } from '../../../src/loot/cloud';
-import type { Lab } from './lab';
+import { input } from '../../../src/core/input';
+import { villageMapOpen } from '../../../src/ui/villageMap';
+import { helpOpen, menuStowed } from '../../../src/ui/menus';
+import { middleOf, type Lab } from './lab';
 import { textOverOtherText } from './textOverlap';
 import { inspectAskShown } from './friendsInspect';
 
@@ -129,14 +132,91 @@ export async function friendsOpenTab(lab: Lab): Promise<void> {
   if (!inDialog('.coop-tab[data-pane="friends"].on')) throw new Error('lab: friends: the Friends tab never opened');
 }
 
-/** A friend's code typed into the tab's field, and Send request pressed. */
-export async function friendsAdd(lab: Lab, { code }: { code: string }): Promise<void> {
+
+/** The friend code's field as it stands, and whether the game heard any key typed in it. */
+export interface FriendTyping {
+  /** what the field holds ('' with no field) */
+  value: string;
+  /** whether the field has the focus */
+  focused: boolean;
+  /** the game's keys held or pressed since the frame before (`core/input.ts`): typing must leave them none */
+  keysHeard: string[];
+  /** what of the village's own the keys opened: the map (M), the bag (I), How to play */
+  opened: string[];
+}
+
+/** What of the village's own shows now: the map, the bag's panels, How to play. */
+function villageShown(): string[] {
+  const shown: string[] = [];
+  if (villageMapOpen()) shown.push('the map');
+  if (!menuStowed()) shown.push('the bag');
+  if (helpOpen()) shown.push('How to play');
+  return shown;
+}
+
+/** what of the village's own showed as the typing began (`friendsTypingFrom`) */
+let shownBefore: string[] = [];
+
+/** Play together on its Friends tab and its friend code's field clicked, as a player clicks into it (`select`: what
+ *  it holds selected too, so the next typing replaces it), and what of the village's own shows noted. */
+export async function friendsClickCode(lab: Lab, { select = false }: { select?: boolean } = {}): Promise<void> {
   await friendsOpenTab(lab);
   const field = inDialog<HTMLInputElement>('#coop-friend-code');
   await click(lab, field, 'friend code field');
-  field!.select();
-  await lab.type(`${code.slice(0, 4)}-${code.slice(4)}`);
-  await click(lab, inDialog('.coop-friend-add button'), 'Send request');
+  if (select) field!.select();
+  else field!.setSelectionRange(field!.value.length, field!.value.length);
+  shownBefore = villageShown();
+}
+
+/** The friend code's field tapped by a finger and `text` put in it as a phone's keyboard puts it (`lab.type`). */
+export async function friendsTapCode(lab: Lab, { text: typed }: { text: string }): Promise<void> {
+  await friendsOpenTab(lab);
+  const field = inDialog<HTMLInputElement>('#coop-friend-code');
+  if (!field) throw new Error('lab: friends: no friend code field to tap');
+  await lab.tap(middleOf(field));
+  await lab.type(typed);
+}
+
+/** Send request tapped by a finger. */
+export async function friendsTapSend(lab: Lab): Promise<void> {
+  const button = inDialog<HTMLElement>('.coop-friend-add button');
+  if (!button) throw new Error('lab: friends: no Send request to tap');
+  await lab.tap(middleOf(button));
+}
+
+/** Somewhere else in the tab clicked (the label of the player's own code), the field let go as a click away does. */
+export async function friendsClickAside(lab: Lab): Promise<void> {
+  await click(lab, inDialog('.coop-friend-me > span'), 'the own code\'s label');
+}
+
+/** The friend code's field now, and what the game heard of what was typed in it. */
+export function friendsTyping(): FriendTyping {
+  const field = inDialog<HTMLInputElement>('#coop-friend-code');
+  const opened = villageShown().filter((what) => !shownBefore.includes(what));
+  return {
+    value: field?.value ?? '', focused: Boolean(field) && document.activeElement === field,
+    keysHeard: [...new Set([...input.down, ...input.pressed])], opened,
+  };
+}
+
+/** the canary's plant: the friend code's field emptied each time the dialog writes it afresh, as it was written */
+let typedLost: MutationObserver | null = null;
+
+/** The canary's fault: the friend code's field written empty by every render, what's typed lost (as before the fix). */
+export function friendsPlantTypedLost(): void {
+  typedLost = new MutationObserver(() => {
+    const field = inDialog<HTMLInputElement>('#coop-friend-code');
+    if (!field || field.dataset.labSeen) return;
+    field.dataset.labSeen = '1';
+    field.value = '';
+  });
+  typedLost.observe(document.getElementById('coop')!, { childList: true, subtree: true });
+}
+
+/** The canary's fault taken out again, so the run goes on to send the request. */
+export function friendsUnplantTypedLost(): void {
+  typedLost?.disconnect();
+  typedLost = null;
 }
 
 /** The button `act` on `name`'s row pressed (Accept, Join, Invite...). */
