@@ -11,5 +11,19 @@
 #in-progress .ip-watch.hidden { display: none; }
 // (a finger's height whatever the UI's scale: the box is zoomed)
 body.touch #in-progress .ip-buttons .btn { min-height: calc(44px / var(--ui, 1)); }
+// Match in progress · Spectate: a small button under the room's badge while the party's run goes on (placed there by
+// its module, its middle under the badge's), in the village prompts' look; a finger's height on touch, its key hidden.
+#watch-run { position: fixed; top: 64px; left: 50%; translate: -50% 0; z-index: 30; display: flex; align-items: center;
+  gap: 7px; padding: 0 12px; height: ui(30px); white-space: nowrap; font: 700 ui(14px) var(--font-display);
+  letter-spacing: .4px; color: var(--ink); background: rgba(18, 12, 8, .82); border: 1px solid rgba($frame, .7);
+  border-radius: 3px; box-shadow: 0 0 10px rgba(0, 0, 0, .7); cursor: $cursor-hand; }
+#watch-run.hidden { display: none; }
+#watch-run:hover, #watch-run:focus-visible { border-color: var(--accent); background: rgba(40, 28, 16, .9); }
+#watch-run b { color: var(--accent); font-weight: 700; }
+#watch-run .wr-dot { color: var(--ink-dim); }
+#watch-run .k { min-width: ui(18px); padding: 0 ui(4px); font-size: ui(12px); text-align: center; border: 1px solid var(--frame);
+  border-radius: 2px; color: var(--accent); }
+body.touch #watch-run { height: max(44px, #{ui(30px)}); }
+body.touch #watch-run .k { display: none; }
 // (a phone held sideways: the title smaller, so the box stays well inside 390 px)
 @media (max-height: 520px) { #in-progress .ip-box { padding: 14px 18px; gap: 6px; } #in-progress .sm-title { font-size: 24px; } }

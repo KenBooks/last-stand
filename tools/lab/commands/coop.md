@@ -341,14 +341,21 @@ game out of the run behind its back as the guest plays on, which must be caught.
 third player joins the pair in the middle of its run. His popup is judged on his own page moved through 1920x1080,
 1024x700, 1180x820@2, 820x1180@2 and 844x390@3 (`__labScreen`; the last three in touch mode, by a tap on its backdrop):
 its title, the party's wave and battleground, Spectate offered, its box inside the window, each button found at its
-own middle and on touch a finger's height. Spectate is tapped on the phone: his game must begin the run with his hero
-out of it (`out` 'watching'), following a partner with the watching bar up, and the host's and the guest's must count
-him out of it too (his hero unseen, two in the run). Then he leaves to the village and the two leave the run: every
-game back in the village, the popup not shown again. Pictures are taken by the DevTools protocol's own capture
-(`coopScreenPicture`: Playwright's screenshot puts its 1920x1080 viewport back first): `out/coop/watch-join-popup-<screen>.png`
-and `watch-join-spectating-<host|guest|joiner>.png`. The performance report's prompt is off on his page (the screen
+own middle and on touch a finger's height. Stay in the village is tapped on the phone (from Kenneth: he must still be
+able to spectate after it), and the Spectate button under the room's badge (`#watch-run`, `page/coopSpectateButton.ts`)
+is judged there and at 1920x1080 with the mouse (two moves of it, as touch mode ends on a move with movement in it):
+inside the window, found at its own middle, over none of the village's top (the badge, the crest, the minimap, the
+touch buttons), a finger's height on touch, its key said with a mouse. It's pressed by its key, O: his game must begin
+the run with his hero out of it (`out` 'watching'), the button gone, following a partner with the watching bar up, and
+the host's and the guest's must count him out of it too (his hero unseen, two in the run). Then he leaves to the
+village, where the button must be there again as the run goes on; and the two leave the run: every game back in the
+village, the popup not shown again, the button gone with the run. Pictures are taken by the DevTools protocol's own
+capture (`coopScreenPicture`: Playwright's screenshot puts its 1920x1080 viewport back first):
+`out/coop/watch-join-popup-<screen>.png`, `watch-join-button-<screen>.png` and
+`watch-join-spectating-<host|guest|joiner>.png`. The performance report's prompt is off on his page (the screen
 changes read as a slow stretch, and it lay over the watching bar). `--canary` keeps his state from saying he watches
-(`keepWatchUnsaid` in `net/watchJoin.ts`), so the others count him in the run, which must be caught. About 75 s.
+(`keepWatchUnsaid` in `net/watchJoin.ts`), so the others count him in the run, and hides the button on the phone after
+Stay: each must be caught. About 110 s.
 
 `wave` (`spawnsLost: 360`): the host lets wave 4 come for real, its foes rising at the gates and fighting, and the
 lab's link drops every spawn the host reports to the guest for its first 6 s, as a guest whose run started late

@@ -171,7 +171,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   the run's end takes it back with the others), the camera on the partners as a banked player's (`game/spectate.ts`);
   the turn of the run is the snapshots' as they come, as it heard none of the turns' events. Its state says it
   watches (`StateMsg.wt`), and every game counts its hero out as the same report puts him in the run (`partnerWatches`
-  in `onState`): no message of its own, so nothing races the `run` flag. Its Leave goes straight to the village, and
-  it isn't offered the watch again until another join. Not played with the fight on our server (the server's party is
+  in `onState`): no message of its own, so nothing races the `run` flag. Its Leave goes straight to the village; stayed
+  there, or back from watching, the joiner watches the party's run (as last told or seen) by the Spectate button for
+  as long as it lasts (`screens/inProgress/`). Not played with the fight on our server (the server's party is
   told at the start: a watcher isn't in it, and nothing was checked there). `npm run lab -- coop --scenarios
   watch-join` (`--canary`: its state never saying it watches, `keepWatchUnsaid`).

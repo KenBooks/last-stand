@@ -6,11 +6,16 @@
 // - As he's let in, his game shows the popup: its title, the party's wave and battleground, Spectate offered, its box
 //   inside the window and each button found at its middle (on touch a finger's height), on each of the desktops',
 //   tablets' and a phone's screens `src/ui/AGENTS.md` lists, his page moved from one to the next.
-// - Spectate tapped on the phone: his game begins the run with his hero out of it, watching a partner, the watching bar up; the
+// - Stay in the village tapped on the phone: the Spectate button under the room's badge (Match in progress ·
+//   Spectate) judged there and on a desktop, inside the window, over none of the village's top, found at its middle,
+//   a finger's height on touch, its key said with a mouse; then pressed by its key, O.
+// - Watching: his game begins the run with his hero out of it, watching a partner, the watching bar up; the
 //   host's and the guest's count him out of it, his hero unseen, and the two still in it.
-// - He leaves to the village, then the two leave the run: every game back in the village by itself.
+// - He leaves to the village, the button there again as the run goes on; then the two leave the run: every game back
+//   in the village by itself, the button gone with the run.
 //
-// Its canary: the watcher's state never says he watches, so the others count him in the run, which must be caught.
+// Its canaries: the watcher's state never says he watches, so the others count him in the run; and the button kept
+// hidden on the phone after Stay. Each must be caught.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { waitFor } from './coopEnd.mjs';
@@ -29,6 +34,8 @@ const SCREENS = ['host', 'guest', 'joiner'];
 
 /** what every problem with the others' count of the watcher says (the canary must be caught by it) */
 export const WATCH_CANARY = 'counted the watcher in the run';
+/** what the problem of a Spectate button missing after Stay says (its canary must be caught by it) */
+export const BUTTON_CANARY = 'showed no Spectate button';
 
 /** `page` as it shows on its own screen (`--screen` or the popup's), written into `PICTURES` as `file`. */
 async function writePicture(call, page, file) {
@@ -118,11 +125,61 @@ function judgeWatching(seen, watching, tags, lines) {
   return problems;
 }
 
-/** The watcher back to the village, then the two leaving the run: every game in the village by itself. */
+/** The Spectate button judged as it shows on `screen` (its label). Returns the problems. */
+function judgeButton(seen, screen, lines) {
+  if (!seen.shown) {
+    lines.push(`the Spectate button at ${screen}: not shown`);
+    return [`watch-join: at ${screen} ${BUTTON_CANARY} after Stay in the village`];
+  }
+  const by = seen.touch ? 'by touch' : `by the mouse, its key ${seen.keyShown ? 'shown' : 'hidden'}`;
+  lines.push(`the Spectate button at ${screen}: "${seen.text}", ${seen.inside ? 'inside the window' : 'past its edge'}, `
+    + `${seen.pressable ? 'pressable' : 'covered'}, over ${seen.over.join(', ') || 'nothing'}, ${by}`);
+  const problems = [];
+  const at = (what) => `watch-join: at ${screen} the Spectate button ${what}`;
+  if (!seen.inside) problems.push(at('lay past the window\'s edge'));
+  if (!seen.pressable) problems.push(at('was covered at its middle'));
+  if (seen.over.length) problems.push(at(`lay over ${seen.over.join(', ')}`));
+  if (!seen.fingerHigh) problems.push(at('was under a finger\'s height on touch'));
+  if (!seen.touch && !seen.keyShown) problems.push(at('said no key with a mouse'));
+  return problems;
+}
+
+/** The screens the Spectate button is judged and pictured on: the phone the popup ended on, then a desktop. */
+const BUTTON_SCREENS = [
+  { width: 844, height: 390, ratio: 3, touch: true },
+  { width: 1920, height: 1080, ratio: 1, touch: false },
+];
+
+/** The Spectate button judged on each of `BUTTON_SCREENS` after Stay in the village, pictured (`--pictures`); with
+ *  `canary`, kept hidden on the first. Returns the problems; leaves the joiner's page on the desktop. */
+async function buttonOnScreens(pair, call, lines, { joiner, pictures, canary }) {
+  const problems = [];
+  for (const [index, { touch, ...screen }] of BUTTON_SCREENS.entries()) {
+    const label = `${screen.width}x${screen.height}@${screen.ratio}`;
+    await call(joiner, 'coopButtonOn', { screen, touch });
+    await pair.resync();
+    const hidden = canary && index === 0;
+    if (hidden) await call(joiner, 'coopHideSpectateButton', { on: true });
+    await call(joiner, 'coopDrawing', { on: true });
+    await pair.run(2);
+    problems.push(...judgeButton(await call(joiner, 'coopSpectateButton'), label, lines));
+    if (pictures) await writePicture(call, joiner, `watch-join-button-${label}.png`);
+    await call(joiner, 'coopDrawing', { on: false });
+    if (hidden) await call(joiner, 'coopHideSpectateButton', { on: false });
+  }
+  return problems;
+}
+
+/** The watcher back to the village, the button there again as the run goes on; then the two leaving the run: every
+ *  game in the village by itself, the button gone with the run. */
 async function everyoneBack(pair, call, lines, { tags, joiner }) {
   const [host, guest] = pair.pages;
   await call(joiner, 'coopLeaveWatching');
   const left = await waitFor(pair, (states) => states[2].mode === 'menu', STEP_FRAMES);
+  await pair.run(SETTLE_FRAMES);
+  const again = await call(joiner, 'coopSpectateButton');
+  lines.push(`the joiner back in the village as the run goes on: the Spectate button ${again.shown ? 'there again' : 'gone'}`);
+  const problems = again.shown ? [] : ['watch-join: the Spectate button wasn\'t there again after leaving the watch'];
   await call(host, 'coopLeaveRun');
   const fallen = await waitFor(pair, (states) => states[0].summary, STEP_FRAMES);
   if (fallen.met) await call(host, 'coopSummaryDone');
@@ -134,9 +191,11 @@ async function everyoneBack(pair, call, lines, { tags, joiner }) {
   }
   await pair.run(pair.turnFrames);
   const popup = await call(joiner, 'coopInProgress');
+  const after = await call(joiner, 'coopSpectateButton');
   lines.push(`the joiner left watching: ${left.met ? 'back in the village' : 'still in the run'}; `
-    + `then the run left by ${tags.join(' and ')}: ${back.met ? 'every game back in the village' : 'not every game back'}`);
-  const problems = [];
+    + `then the run left by ${tags.join(' and ')}: ${back.met ? 'every game back in the village' : 'not every game back'}, `
+    + `the Spectate button ${after.shown ? 'still up' : 'gone'}`);
+  if (after.shown) problems.push('watch-join: the Spectate button stayed up after the party\'s run was over');
   if (!left.met) problems.push('watch-join: the joiner leaving the run he watched never got back to the village');
   if (!back.met) problems.push('watch-join: not every game went back to the village after the watched run');
   if (popup.shown) problems.push('watch-join: the popup showed again back in the village');
@@ -166,10 +225,16 @@ export async function joinsToWatch(pair, call, lines, { tags, late, canary = fal
   await pair.run(SETTLE_FRAMES);
   const problems = await popupOnEveryScreen(pair, call, lines, { joiner, wave, pictures });
   if (problems.length) return problems;
+  // (Stay in the village tapped on the phone, the Spectate button then judged where it stands, and pressed by its key)
+  await call(joiner, 'coopStay', { touch: true });
+  await pair.run(SETTLE_FRAMES);
+  problems.push(...await buttonOnScreens(pair, call, lines, { joiner, pictures, canary }));
   if (canary) await call(joiner, 'coopWatchUnsaid', { on: true });
-  await call(joiner, 'coopSpectate', { touch: true });
+  await call(joiner, 'coopSpectateKey');
   const watches = await waitFor(pair, (states) => states[2].mode === 'run', STEP_FRAMES);
-  if (!watches.met) return [...problems, 'watch-join: Spectate tapped, and the joiner never entered the run'];
+  if (!watches.met) return [...problems, 'watch-join: the Spectate button\'s key pressed, and the joiner never entered the run'];
+  const gone = await call(joiner, 'coopSpectateButton');
+  if (gone.shown) problems.push('watch-join: the Spectate button stayed up while the joiner watched');
   await pair.run(SETTLE_FRAMES);
   const slot = (await pair.run(1))[2].slot;
   const seen = await Promise.all(pair.pages.map((page) => call(page, 'coopWatchSeen', { slot })));
@@ -179,8 +244,20 @@ export async function joinsToWatch(pair, call, lines, { tags, late, canary = fal
   if (canary) await call(joiner, 'coopWatchUnsaid', { on: false });
   problems.push(...await everyoneBack(pair, call, lines, { tags, joiner }));
   if (!canary) return problems;
-  const caught = problems.some((problem) => problem.includes(WATCH_CANARY));
-  lines.push(`canary: the watcher's state never saying he watches ${caught ? 'caught' : 'missed'}`);
-  const rest = problems.filter((problem) => !problem.includes(WATCH_CANARY));
-  return caught ? rest : [...rest, 'canary missed: the others counting the watcher in the run went unseen'];
+  return plantsCaught(problems, lines, [
+    { name: WATCH_CANARY, what: 'the watcher\'s state never saying he watches' },
+    { name: BUTTON_CANARY, what: 'the Spectate button hidden after Stay in the village' },
+  ]);
+}
+
+/** Each of `planted` looked for in `problems`: a line for each, the problems it explains taken out, and a problem for
+ *  each that went unseen. */
+function plantsCaught(problems, lines, planted) {
+  let rest = problems;
+  for (const { name, what } of planted) {
+    const caught = rest.some((problem) => problem.includes(name));
+    lines.push(`canary: ${what} ${caught ? 'caught' : 'missed'}`);
+    rest = caught ? rest.filter((problem) => !problem.includes(name)) : [...rest, `canary missed: ${what} went unseen`];
+  }
+  return rest;
 }
