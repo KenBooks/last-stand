@@ -6,6 +6,7 @@
 // `FAR.back`. A swap of geometry: no program, no material. `?farDetail=0` draws every triangle at any distance, for
 // A/B.
 import { Attribute, Geometry, InstancedMesh, Material, Mesh, Node } from '../../engine/api/index.ts';
+import { G } from '../../state';
 import {
   coarseIndex, detailSettled, farFoeIndex, farIndex, shadowDetailVersion, shadowsWhole, tickDetail,
 } from './shadowDetail';
@@ -30,15 +31,20 @@ export const farHandOver = {
 /** the coarse geometries handed over to the engine */
 const handed = new WeakSet<Geometry>();
 
-/** the frame the hand-over's budget was last begun in, and what's left of it (vertices) */
+/** the frame the hand-over's budget was last begun in (the browser's frame time, the game's clock), and what's left
+ *  of it (vertices) */
 let budgetFrame = -1;
+let budgetGame = -1;
 let budgetLeft = 0;
 
-/** What's left of this frame's hand-over budget, begun afresh in a new frame (its time is every task's of it). */
+/** What's left of this frame's hand-over budget, begun afresh in a new frame: the browser's (its time is every task's
+ *  of it) or the game's (its clock moved). By the browser's alone, the lab's frames, all stepped in one of its tasks,
+ *  shared one budget: a hero's casters stayed waiting and he cast every triangle (`lab rustcheck`). */
 function frameBudget(): number {
   const now = typeof document === 'undefined' ? 0 : Number(document.timeline?.currentTime ?? 0);
-  if (now !== budgetFrame) {
+  if (now !== budgetFrame || G.time !== budgetGame) {
     budgetFrame = now;
+    budgetGame = G.time;
     budgetLeft = farHandOver.vertices;
   }
   return budgetLeft;
