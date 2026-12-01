@@ -17,9 +17,12 @@ import { toVillage } from './village';
 import { stand, useByE, viewAs } from './houses';
 import { holdThroughDoor } from './housesDoor';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
+import { cardIndoors, circletOnItsCushion, handIn, notCompleteYet, type Found } from './questHandIn';
 
 export interface QuestOptions { canary: boolean }
 
+/** where the notice board's page is pictured from as the player comes on it: the road beside the board (x, z) */
+const NOTICE_SEEN_FROM: [number, number] = [-6.8, -2.6];
 /** the most frames a talk's lines may take to show before its replies are offered */
 const REVEAL_MOST = 600;
 /** the quest's card and count, as the tracker shows them */
@@ -130,6 +133,14 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     else problems.push('quest: the tracker hidden once taken up');
   }
   if (options.canary) (document.querySelector('#quest') as HTMLElement).style.display = '';
+  /** a step of the hunt's end taken into the report */
+  const take = (step: Found): void => {
+    lines.push(...step.lines);
+    problems.push(...step.problems);
+    moments.push(...step.moments);
+  };
+  // (still in the library: the card shown inside a house as out of doors)
+  take(await cardIndoors(lab, options.canary));
 
   // --- every page where it lies, taken by E ---
   let taken = 0;
@@ -146,7 +157,8 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     await lab.step(10);
     const o = villageObject(`parchment-${spot.id}`);
     if (!o) { problems.push(`quest: no village object for the ${spot.id} page`); continue; }
-    await stand(lab, o.stand, 0);
+    // (stood by it facing it, as a player comes up to take it)
+    await stand(lab, o.stand, Math.atan2(o.at[0] - o.stand[0], o.at[1] - o.stand[1]));
     await lab.step(5);
     // (on what it lies on: its lowest point touching, nothing of it sunk; the canary lifts the first page 3 cm)
     const page = G.arena.shownGroup().getObjectByName(`parchment-${spot.id}`);
@@ -155,7 +167,7 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
       const lifted = options.canary && spot === hq.spots[0];
       if (lifted) page.position.y += 0.03;
       const rest = restOf(page, surfacesOf(G.arena.shownGroup(), page));
-      const wrong = restProblems(spot.id, rest);
+      const wrong = restProblems(`${spot.id} page`, rest);
       lines.push(`rests ${spot.id}: ${restLine(rest)}${lifted ? ' (canary: lifted 3 cm)' : ''}`);
       problems.push(...(lifted ? wrong.map((p) => `${p} (canary)`) : wrong));
       if (lifted && !wrong.length) problems.push('quest: the lifted page went unseen (canary missed)');
@@ -168,6 +180,15 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     // (pictured where it lies, before E takes it: after, its hunt hides it)
     moments.push(lab.picture(`quest-page-${spot.id}`, ['third'], [`page at ${spot.hint}: ${taken + 1} of ${hq.spots.length}`],
       { at: new THREE.Vector3(spot.at[0], 1, spot.at[1]), distance: 2.2 }));
+    if (spot.id === 'notice') {
+      // (as the player comes on it from the road beside the board, where the page lay hidden in the grass before)
+      const [x, z] = NOTICE_SEEN_FROM;
+      await stand(lab, [x, z], Math.atan2(o.at[0] - x, o.at[1] - z));
+      await lab.step(10);
+      moments.push(await lab.screen('quest-notice-page', ['the notice board’s page on the bare ground behind it']));
+      await stand(lab, o.stand, Math.atan2(o.at[0] - o.stand[0], o.at[1] - o.stand[1]));
+      await lab.step(5);
+    }
     if (spot.id === 'fountain') {
       moments.push(await lab.screen('quest-tracker-village', ['outdoors: the side-panel count ticking on']));
     }
@@ -177,7 +198,8 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     lines.push(`page ${spot.id}: ${taken} of ${hq.spots.length}${spot.room ? ` (in the ${spot.room})` : ''}`);
     if (taken !== hq.spots.indexOf(spot) + 1) problems.push(`quest: the count after the ${spot.id} page is ${taken}`);
   }
-  if (!hq.questDone()) problems.push(`quest: all pages taken but the hunt is not done (${taken} of 10)`);
+  // (every page found: nothing complete yet, the card sending him back to Hollis)
+  take(await notCompleteYet(lab, hq, options.canary));
 
   // --- progress kept: a reload still knows the pages ---
   {
@@ -187,26 +209,11 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     if (n !== hq.spots.length) problems.push(`quest: storage kept ${n} of 10 pages`);
   }
 
-  // --- done: a different word, the circlet, +2% pace ---
+  // --- the hand-in: Hollis gives the circlet, the artifact's card, and only then done ---
+  take(await handIn(lab, hq, options.canary));
   if (G.arena.room !== 'records') enterRoom('records');
   await lab.step(15);
-  {
-    const circlet = G.arena.shownGroup().getObjectByName('hollis-circlet') ?? undefined;
-    lines.push(`circlet: ${circlet ? 'on its shelf' : 'MISSING from its shelf'}`);
-    if (!circlet) problems.push('quest: no circlet on the records’ shelf once done');
-    else if (!circlet.visible) problems.push('quest: the circlet hidden once the hunt is done');
-    else {
-      // (stood before its shelf, facing it: the close-up frames the circlet, not the room)
-      const at = circlet.getWorldPosition(new THREE.Vector3());
-      const middle = new THREE.Vector3();
-      G.arena.shownGroup().getWorldPosition(middle);
-      const toHero = middle.clone().sub(at).setY(0).normalize();
-      const [sx, sz] = [at.x + toHero.x * 1.3, at.z + toHero.z * 1.3];
-      await stand(lab, [sx, sz], Math.atan2(at.x - sx, at.z - sz));
-      await lab.step(10);
-      moments.push(lab.picture('quest-circlet', ['back'], ['done: Hollis’s Circlet on its shelf'], { at, distance: 0.9 }));
-    }
-  }
+  take(await circletOnItsCushion(lab));
   if (G.arena.room !== 'library') enterRoom('library');
   await lab.step(15);
   {

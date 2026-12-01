@@ -1284,7 +1284,8 @@ function update(dt: number): void {
   // (a tutorial's station shows with the bag or the stash open too: its steps about items are taken there)
   updateTrainingTracker(dt, villageOut, villageActive() && !villageCardOf() && !G.arena.room, !!panelsOpen(), panelsOpen() === 'chest');
   updateQuestTracker(villageOut);
-  updateVillageMinimap(dt, villageOut);
+  // (inside a house the minimap's column stands with its quest card alone: Hollis's hunt shows indoors too, #929)
+  updateVillageMinimap(dt, villageOut, villageActive() && !panelsOpen() && !villageCardOf() && !!G.arena.room);
   updateCrestBlow(dt, revealed && G.mode === 'menu' && G.arena.place === 'village' && !heroSelectOpen(), villageMapOpen());
   // (its own stage: in the player's, a report from the hall of heroes couldn't tell the lamps and the dais's heroes
   // from the hero's own pose)

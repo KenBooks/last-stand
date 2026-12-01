@@ -21,7 +21,7 @@ import { villageUse } from '../../../game/villageUses';
 import { showVillageCard } from '../../villageCard';
 import { openPanels } from '../../menus';
 import { FolkFace } from '../../folkFace';
-import { acceptQuest, questAvailable, questCount, questDone, questNeed, questStarted } from '../../../game/hollisQuest';
+import { acceptQuest, claimReward, questAvailable, questCount, questDone, questFound, questNeed, questStarted } from '../../../game/hollisQuest';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
@@ -82,7 +82,7 @@ export function openTalk(id: string): void {
   context = {
     first: memory.visits === 0, visits: memory.visits, heard: (n) => heard.includes(n),
     cls: G.player.cls, records: G.profile.records,
-    questAvailable: questAvailable(), questStarted: questStarted(), questDone: questDone(),
+    questAvailable: questAvailable(), questStarted: questStarted(), questDone: questDone(), questFound: questFound(),
     questCount: questCount(), questNeed: questNeed(),
   };
   memory.visits++;
@@ -106,6 +106,7 @@ export function closeTalk(): void {
   $('#talk').classList.add('hidden');
   const id = speaker?.id ?? '';
   speaker = null;
+  scholarTalk.offer = false;
   face().show(null);
   context = null;
   memory = null;
@@ -141,6 +142,8 @@ function go(to: string): void {
   const n = speaker.nodes[to];
   if (!n) { closeTalk(); return; }
   node = to;
+  // (Hollis holds the circlet out while he gives it: world/scholarRounds.ts)
+  scholarTalk.offer = speaker.id === 'scholar' && to === OFFERED_AT;
   const before = context.heard(to);
   lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
   replies = n.replies.filter((r) => !r.when || r.when(context!));
@@ -182,6 +185,8 @@ function revealAll(): void {
 }
 
 const LEAVE_MARK = '↩';
+/** the node Hollis gives the circlet at (data/talk.ts): his hand held out with it while it shows */
+const OFFERED_AT = 'questHand';
 
 /** The replies laid out as buttons: each with its number's key, one asked before marked, Leave last. */
 function offer(): void {
@@ -241,10 +246,13 @@ villageUse('talk', {
   shows: () => talkOpen(),
 });
 
-/** What a reply picked does: the tavern's keeper pours the ale asked of him; Hollis's hunt is taken up. */
+/** What a reply picked does: the tavern's keeper pours the ale asked of him; Hollis's hunt is taken up, or its
+ *  reward taken from his hand. */
 function acted(act: TalkAct): void {
   if (act === 'ale' && G.player) G.arena.rooms?.tavern?.serveAle?.(G.player);
   if (act === 'quest') acceptQuest();
+  // (the circlet taken: the hunt done, and the artifact's card told by `questCompleted`, ui/screens/artifact)
+  if (act === 'reward') claimReward();
 }
 
 /** A talk with `id` opened or ended: the one talked to holds the hero in his eye while it's on (the scholar looks up

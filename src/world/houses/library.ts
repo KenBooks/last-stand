@@ -20,6 +20,7 @@ import { blockGeometry, bookShape, printGeometry, type BookShape } from '../../e
 import { SCHOLAR_DESK, SCHOLAR_DOES } from '../../data/houses/library';
 import { HOUSE_OBJECTS } from '../../data/houses';
 import { buildRoomParchment } from '../parchments';
+import { buildCirclet } from '../trophies/circlet';
 import { scholarRounds, type Rounds } from '../scholarRounds';
 import { chairSeat } from '../seats';
 import { joinParts, seatWoods } from '../stool';
@@ -516,8 +517,9 @@ function codex(g: Node, M: Mats, b: Build, x: number, z: number): void {
 }
 
 /** Whether Brother Hollis is talked to now (main.ts sets it as his dialogue opens and closes, ui/talk.ts): he looks up
- *  and holds the hero's eye; and how many of his lines have shown (each a nod as he says it). */
-export const scholarTalk = { talking: false, lines: 0 };
+ *  and holds the hero's eye; how many of his lines have shown (each a nod as he says it); and whether he holds his
+ *  circlet out to the hero (the hunt's hand-in, issue #929: world/scholarRounds.ts `offer`). */
+export const scholarTalk = { talking: false, lines: 0, offer: false };
 
 /** Brother Hollis's reading table (data/houses.ts `SCHOLAR_DESK`, turned to face the room): a chair with a high back
  *  where he sits, the table before it, his book open on it facing him, a candle (its light one of the room's ten, the
@@ -752,9 +754,10 @@ export function build(group: Node): Room {
   let scholar: Scholar | undefined, rounds: Rounds | undefined;
   const hero = new Vec3();
   b.updaters.push((dt) => {
-    if (!scholar || !rounds) return;
+    // (his circlet shown by his rounds alone: shown for a warm-up's draw before he's seated, hidden again here)
+    if (!scholar || !rounds) { gift.visible = false; return; }
     const me = G.player;
-    rounds.update(dt, me ? hero.copy(me.pos) : null, scholarTalk.talking, scholarTalk.lines);
+    rounds.update(dt, me ? hero.copy(me.pos) : null, scholarTalk.talking, scholarTalk.lines, scholarTalk.offer);
   });
   // (a book for his hands, its look a shelf's (its map and colour set to the book he takes), and an open one to read
   // standing: both shown in the room's warm-up, so their programs are made with the room's)
@@ -813,13 +816,18 @@ export function build(group: Node): Room {
   };
   // (one lost page among the shelves while the hunt shows it: world/parchments.ts)
   buildRoomParchment(g, 'library', 3.4, -2.2);
+  // (his circlet, held out in his hand as he gives it, the hunt's hand-in: shown only then, by his rounds)
+  const gift = buildCirclet();
+  gift.name = 'library circlet';
+  gift.visible = false;
+  g.add(gift);
   const room = finish(id, b, {
     look: libraryLook(),
     *seatFolk() {
       if (scholar) return;
       scholar = yield* seat.seat();
       const talk = HOUSE_OBJECTS.find((o) => o.id === 'scholar')!;
-      rounds = scholarRounds(scholar, { g, desk: seat.desk, sat: seat.sat, half: [hx, hz], obstacles: b.obstacles, cases: b.obstacles.filter((o) => o.r === CASE_R), shelves: shelfMeshes, stack: seat.stack, chair: seat.chair, held, openHeld, talk, cloth, puff, globe: theGlobe, openAs, ladder: ladderFoot });
+      rounds = scholarRounds(scholar, { g, desk: seat.desk, sat: seat.sat, half: [hx, hz], obstacles: b.obstacles, cases: b.obstacles.filter((o) => o.r === CASE_R), shelves: shelfMeshes, stack: seat.stack, chair: seat.chair, held, openHeld, talk, cloth, puff, globe: theGlobe, openAs, ladder: ladderFoot, gift });
       // (posed once now: its first frame drawn, a warm-up's, is as he reads)
       scholar.update(0, null, false);
     },
@@ -832,6 +840,7 @@ export function build(group: Node): Room {
   room.showAll = () => {
     shell();
     if (scholar) scholar.page.visible = true;
+    gift.visible = true;
     // (and what he holds and wears only while he's up: shown for the warm-up's draw, hidden again by his rounds)
     held.visible = openHeld.visible = cloth.visible = true;
     for (const m of scholar?.parts ?? []) if (/ standing$|^scholar robe/.test(m.name)) m.visible = true;

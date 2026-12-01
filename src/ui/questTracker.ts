@@ -1,29 +1,35 @@
 // Hollis's hunt in the training tracker's place (issue #929): a small card under the
-// village's minimap, in the training's style, lit while the hunt is under way. It stands
-// beside the training's own card, never in its place, so a tutorial station and the hunt
-// read together; finished, it says the circlet waits in the house of records, then goes.
+// village's minimap, in the training's style, lit while the hunt is under way, out of doors
+// and inside the houses alike (hud.ts stands the minimap's column there with this card alone).
+// It stands beside the training's own card, never in its place, so a tutorial station and the
+// hunt read together. All ten found, it says the hunt isn't done: the pages go back to Hollis,
+// its next step lit in gold. Handed in, the artifact's card says the rest (ui/screens/artifact),
+// and this one goes.
 import { on } from '../events';
-import { parchmentShown, questCount, questDone, questNeed, questStarted } from '../game/hollisQuest';
+import { parchmentShown, questCount, questDone, questFound, questNeed, questStarted } from '../game/hollisQuest';
 import { refreshParchments } from '../world/parchments';
 import { refreshCirclet } from '../world/trophies/circlet';
 import { HOLLIS_QUEST } from '../data/quests/hollis';
 
-let root: HTMLElement, title: HTMLElement, count: HTMLElement, hint: HTMLElement, doneLine: HTMLElement;
+let root: HTMLElement, title: HTMLElement, count: HTMLElement, hint: HTMLElement, next: HTMLElement, doneLine: HTMLElement;
 let shown = false;
 
 function render(): void {
   refreshParchments(parchmentShown);
   refreshCirclet(questDone());
-  if (!questStarted()) { setShown(false); return; }
+  // (shown from the hunt's start to its hand-in: done, the artifact's card told it)
+  if (!questStarted() || questDone()) { setShown(false); return; }
   setShown(true);
-  const n = questCount(), need = questNeed();
+  const n = questCount(), need = questNeed(), found = questFound();
   title.textContent = `Quest: ${HOLLIS_QUEST.title}`;
-  count.textContent = questDone() ? `Complete (${need} of ${need})` : `${n} of ${need} parchments`;
-  hint.textContent = questDone()
-    ? `Reward: ${HOLLIS_QUEST.rewardItem} waits in the house of records (${HOLLIS_QUEST.rewardShort}).`
+  count.textContent = `${n} of ${need} parchments`;
+  hint.textContent = found
+    ? 'All found. Bring them home to Brother Hollis for your reward.'
     : 'Find the lost parchments round the village and its houses.';
-  doneLine.textContent = questDone() ? 'Quest complete.' : '';
-  root.classList.toggle('done', questDone());
+  next.textContent = found ? 'Return to Brother Hollis in the library' : '';
+  doneLine.textContent = '';
+  root.classList.toggle('found', found);
+  root.classList.remove('done');
 }
 
 function setShown(on: boolean): void {
@@ -37,18 +43,19 @@ export function initQuestTracker(): void {
   title = root.querySelector<HTMLElement>('.q-title')!;
   count = root.querySelector<HTMLElement>('.q-count')!;
   hint = root.querySelector<HTMLElement>('.q-hint')!;
+  next = root.querySelector<HTMLElement>('.q-next')!;
   doneLine = root.querySelector<HTMLElement>('.q-done')!;
   render();
   on('questChanged', render);
 }
 
-/** its frame: shown in the village while the hunt is under way (the training's own card
- *  stands too: `updateTrainingTracker` owns that one, this one its own) */
-export function updateQuestTracker(visible: boolean): void {
-  // (rooms build on demand: a page built while the hunt runs must still show at once)
+/** its frame: the hunt's pages and the circlet refreshed (rooms build on demand: a page built while the hunt runs must
+ *  still show at once), and the card drawn again as the hunt changes (the card's shown or not with the minimap's
+ *  column, hud.ts `updateVillageMinimap`) */
+export function updateQuestTracker(_visible: boolean): void {
   refreshParchments(parchmentShown);
   refreshCirclet(questDone());
-  const show = visible && questStarted();
+  const show = questStarted() && !questDone();
   if (show === shown) return;
   render();
 }

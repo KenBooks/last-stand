@@ -62,6 +62,7 @@ import { buildCryptWay, buildForestWay, groveTrees } from './villageWays';
 import { FENCE, STANDS_FREE, Wall } from './wall';
 import { buildPlaces } from './places';
 import { buildVillageParchments } from './parchments';
+import { PARCHMENTS } from '../data/quests/hollis';
 import { buildDoor, doorSign } from './door';
 import { buildSignposts, type BuiltArm } from './signposts';
 import { SIGNPOSTS } from '../data/signposts';
@@ -1301,6 +1302,8 @@ function meadowMask(trees: readonly TreeSpot[]): MeadowMask {
   mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE);
   mask.clearCircle(CAMPFIRE[0], CAMPFIRE[1], CAMPFIRE_BARE + 0.6, 0.45);
   mask.clearCircle(NOTICE.x, NOTICE.z, 1.3, 0.4);
+  // (the bare ground behind the board where one of Hollis's lost pages lies, issue #929: no blade through it)
+  for (const spot of PARCHMENTS.filter((s) => s.bare)) mask.clearCircle(spot.at[0], spot.at[1], 0.4, 0);
   // (the rack's foot, and the ground before it trodden by who comes to it)
   mask.clearRect(RACK.x - RACK.half - 0.2, RACK.z - 0.7, RACK.x + RACK.half + 0.2, RACK.z + 0.7, 0.3, RACK.facing);
   mask.clearCircle(RACK.x + Math.sin(RACK.facing) * 1.2, RACK.z + Math.cos(RACK.facing) * 1.2, 1.3, 0.45);

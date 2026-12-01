@@ -10,12 +10,17 @@ export interface ParchmentSpot {
   /** where it lies: the village, or a house's room (its frame, x across, z back(-) to door(+)) */
   room?: RoomId;
   at: [number, number];
+  /** where the hero stands to take it, where the default (0.6 m on toward +z) is in something (the notice board) */
+  stand?: [number, number];
+  /** the grass cleared round it out of doors, so it lies on bare earth (world/village.ts's meadow mask) */
+  bare?: boolean;
 }
 
 /** the ten, in a fixed order (the tracker's count is of these: collected of ten) */
 export const PARCHMENTS: readonly ParchmentSpot[] = [
   { id: 'fountain', hint: 'where the water remembers', at: [2.2, 6.2] },
-  { id: 'notice', hint: 'beside the board that teaches', at: [-7.4, -1.2] },
+  // (behind the board on the bare trodden ground by its lamp: in the grass beside it, it was hidden, from play)
+  { id: 'notice', hint: 'behind the board that teaches', at: [-8.45, -2.55], stand: [-8.65, -3.15], bare: true },
   { id: 'campfire', hint: 'where parties gather', at: [-8.0, 9.2] },
   { id: 'yardgate', hint: 'by the yard where shades spar', at: [6.75, 8.25] },
   { id: 'cryptway', hint: 'on the road to the crypt', at: [16.0, -6.4] },

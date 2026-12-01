@@ -1,7 +1,8 @@
 // Hollis's lost-parchment quest (issue #929): the village's first side quest.
 // Talk to Brother Hollis in the library once any hero has reached wave 10 anywhere:
 // ten parchments lie round the village and its houses' rooms, invisible until the hunt
-// starts. Each game sees its own hero's hunt alone (co-op: nothing is sent, a partner's
+// starts. All ten found, the hunt waits on its hand-in: back to Hollis, who gives the circlet (`claimReward`, his
+// talk's `reward` act), and only then is it done (the circlet on its stand, +2% pace). Each game sees its own hero's hunt alone (co-op: nothing is sent, a partner's
 // copies never move), progress kept in the hero's profile so an unfinished hunt saves.
 import { G } from '../state';
 import { emit } from '../events';
@@ -11,6 +12,7 @@ import { peekProfile, saveProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
 import type { VillageObject } from '../data/village';
 import { villageUse } from './villageUses';
+import { parchmentSounds } from '../core/sounds/parchment';
 
 declare module '../data/village' {
   interface VillageUses { parchment: true }
@@ -22,6 +24,8 @@ declare module '../events' {
     questChanged: [];
     questCompleted: [];
     parchmentTaken: [id: string];
+    /** every page found: the hunt waits on its hand-in to Hollis */
+    questFound: [];
   }
 }
 
@@ -33,6 +37,8 @@ export interface HollisQuestApi {
   questAvailable: () => boolean;
   questStarted: () => boolean;
   questDone: () => boolean;
+  /** every page found, not yet handed in */
+  questFound: () => boolean;
   questCount: () => number;
   questNeed: () => number;
   parchmentShown: (id: string) => boolean;
@@ -77,6 +83,11 @@ export function questAvailable(): boolean {
 export const questStarted = (): boolean => questOf().started;
 export const questDone = (): boolean => questOf().done;
 export const questCount = (): number => questOf().collected.length;
+/** every page found and the circlet not yet given: the hunt waits on Hollis (an old save done at its tenth page reads done) */
+export const questFound = (): boolean => {
+  const q = questOf();
+  return q.started && !q.done && q.collected.length >= PARCHMENTS.length;
+};
 export const questNeed = (): number => PARCHMENTS.length;
 export const questRemaining = (): string[] =>
   PARCHMENTS.map((p) => p.id).filter((id) => !questOf().collected.includes(id));
@@ -121,8 +132,16 @@ export function collectParchment(id: string): boolean {
   if (!q.started || q.done || q.collected.includes(id)) return false;
   if (!PARCHMENTS.some((p) => p.id === id)) return false;
   q.collected.push(id);
-  if (q.collected.length >= PARCHMENTS.length) completeQuest();
-  else save();
+  save();
+  if (q.collected.length >= PARCHMENTS.length) emit('questFound');
+  return true;
+}
+
+/** the circlet taken from Hollis's hand (his talk's `reward` act): the hunt done, every hero's pace up. True when it
+ *  counted (every page found, not given before). */
+export function claimReward(): boolean {
+  if (!questFound()) return false;
+  completeQuest();
   return true;
 }
 
@@ -154,7 +173,7 @@ function completeQuest(): void {
 export function parchmentObjects(): VillageObject[] {
   return PARCHMENTS.map((p) => ({
     id: `parchment-${p.id}`, use: 'parchment', room: p.room, at: [...p.at] as [number, number],
-    reach: 2.2, stand: [p.at[0], p.at[1] + 0.6], label: 1.1, tall: 1.2,
+    reach: 2.2, stand: p.stand ? [...p.stand] as [number, number] : [p.at[0], p.at[1] + 0.6], label: 1.1, tall: 1.2,
     name: 'Lost parchment', verb: 'Take the parchment',
   }));
 }
@@ -164,7 +183,9 @@ villageUse('parchment', {
   use(o) {
     const id = o.id.replace('parchment-', '');
     if (!questStarted() || questDone()) return;
-    if (collectParchment(id)) emit('parchmentTaken', id);
+    if (!collectParchment(id)) return;
+    parchmentSounds.pickup();
+    emit('parchmentTaken', id);
   },
   leave() { /* nothing opens */ },
   shows: () => false,
@@ -177,6 +198,7 @@ villageUse('parchment', {
   questAvailable,
   questStarted,
   questDone,
+  questFound,
   questCount,
   questNeed: questNeed,
   parchmentShown,

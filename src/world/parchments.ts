@@ -282,7 +282,9 @@ function pageMesh(shape: Shape): THREE.Group {
   glow.position.y = 0.004;
   g.add(glow);
   g.add(mesh(k.shaft, k.shaftGlow, 'parchment-glow'));
-  g.traverse((m) => { m.userData.noBake = true; });
+  // (shown and hidden by the hunt: never baked into the still shadows nor merged with what stands still round it, as
+  // a hero mid-hunt boots with it shown and a merge would keep a copy of it there for good)
+  g.traverse((m) => { m.userData.noBake = true; m.userData.noMerge = true; });
   return g;
 }
 

@@ -13,9 +13,10 @@ import {
 } from '../engine/api/index.ts';
 import type { Obstacle } from '../types';
 import type { VillageObject } from '../data/village';
-import { WALK, type HandAim, type Pinch, type Scholar } from '../entities/models/scholar';
+import { WALK, type HandAim, type Pinch, type Scholar, type ScholarAct } from '../entities/models/scholar';
 import { clamp, lerp, mulberry, smooth } from '../util';
 import { SCHOLAR_DOES } from '../data/houses/library';
+import { BAND } from './trophies/circlet';
 
 /** The room as his rounds need it, every place in the room's frame (`g`'s). */
 export interface RoundsRoom {
@@ -50,7 +51,10 @@ export interface RoundsRoom {
    *  colour, and its pages (its chapter mark and lines, the same each time it's opened) */
   openAs(size: Vec3, colour: Color, n: number): void;
   /** where the room's ladder's foot stands: its footprint is among the obstacles (a harness's canary sends him there) */
-  ladder: Vec3;
+  ladder: THREE.Vector3;
+  /** Hollis's circlet, held out by its band in his right hand as he gives it (the hunt's hand-in, issue #929), shown
+   *  only then; in the room's group */
+  gift?: THREE.Object3D;
 }
 
 /** a book of the shelves' out of its place: its covers' mesh and instance, its pages' mesh and instance, and its place */
@@ -72,8 +76,11 @@ export const roundsPlant = {
 export type Task = 'browse' | 'keep' | 'restock' | 'dust' | 'tidy' | 'globe';
 
 export interface Rounds {
-  /** a frame of his rounds: `heroAt` the local hero's place (world) or null; `talking` while he's talked to */
-  update(dt: number, heroAt: Vec3 | null, talking: boolean, said: number): void;
+  /** a frame of his rounds: `heroAt` the local hero's place (world) or null; `talking` while he's talked to; `offer`
+   *  while he holds his circlet out to the hero (as he's talked to) */
+  update(dt: number, heroAt: THREE.Vector3 | null, talking: boolean, said: number, offer?: boolean): void;
+  /** how far his circlet is held out now (0 to 1: a harness reads it) */
+  readonly offered: number;
   /** held at his table, reading (a harness's: `lab scholar`, `lab talk`) */
   hold: boolean;
   /** what he's doing now, in words (a harness reads it) */
@@ -186,7 +193,19 @@ const CALM_MOST = 12;
 /** where he looks as he walks: ahead along his way (m), and down to (m over the floor) */
 const LOOK_AHEAD = { far: 2.6, high: 1.25 };
 /** where his dusting cloth is in his right hand (its frame: his fingers down -y, his palm facing -z) */
-const CLOTH_IN_HAND = new Vec3(0, -0.07, -0.022);
+const CLOTH_IN_HAND = new THREE.Vector3(0, -0.07, -0.022);
+/** his circlet held out to the hero (the hunt's hand-in): his right hand this far ahead of his shoulder, out to his
+ *  right and up from it (m: held up and to his side, it shows past the hero to the player and over the talk's card,
+ *  and hangs clear of his table and book), how long his arm takes to go out (s), how far out it shows in his hand (a
+ *  share), how far his straight fingers close (hardly: held together), and how far they tip up (a share of up to
+ *  ahead: the circlet hung on them settles toward his knuckles, never off their ends) */
+const OFFER = { ahead: 0.36, out: 0.14, up: 0.2, reach: 0.6, shows: 0.4, grip: 0.2, tilt: 0.25 };
+/** where the circlet rests on his right hand as he holds it out (the hand joint's frame: his fingers down -y, his palm
+ *  facing -z): on the backs of his straight fingers past his knuckles, hung over them through its hole, hanging plumb
+ *  below (its band's back on them, its stone at its foot). As he's sat his fingers keep his reading pose's
+ *  straightness whatever his grip, so the circlet hangs on them rather than in a closed hand (closed round it, his
+ *  fingers stood straight through the band). Turned with his hand, it leaned 14 degrees off plumb as his fingers tip. */
+const GIFT_RESTS_ON = new THREE.Vector3(0, -0.13, 0.012);
 /** how near the hero may stand to the way ahead of him (m) before he waits for him, how long he waits before he goes
  *  round him (s), how wide a berth he gives him then (m), and how near the end of his way he settles for, when the hero
  *  stands on it (m) */
@@ -1476,6 +1495,59 @@ export function scholarRounds(s: Scholar, room: RoundsRoom): Rounds {
   let rounds = day();
   let started = false;
 
+  // --- his circlet held out to the hero as he gives it (the hunt's hand-in, issue #929) ---
+  /** how far out his arm is (0 to 1), and his right hand's hold as it was before (put back as he stops) */
+  let offerK = 0;
+  let before: { handR: HandAim | null; reachR: number; pinchR: Pinch | null; flatR: ScholarAct['flatR']; grip: number } | null = null;
+  const shoulderR = s.root.getObjectByName('scholar shoulderR')!;
+  /** His right hand going out with the circlet while `on`, its band pinched, the circlet hanging from it toward the
+   *  hero; let go of, his hand's hold put back at once (its aim's jump blended, `blendAims`) and the circlet gone. */
+  function offering(on: boolean): void {
+    const gift = room.gift;
+    if (!on) {
+      if (before) {
+        act.handR = before.handR; act.reachR = before.reachR; act.pinchR = before.pinchR; act.flatR = before.flatR;
+        act.grip = before.grip;
+        before = null;
+      }
+      offerK = 0;
+      if (gift) gift.visible = false;
+      return;
+    }
+    before ??= { handR: act.handR, reachR: act.reachR, pinchR: act.pinchR ?? null, flatR: act.flatR ?? null, grip: act.grip };
+    offerK = Math.min(1, offerK + dt / OFFER.reach);
+    s.root.updateWorldMatrix(true, true);
+    const shoulder = g.worldToLocal(shoulderR.getWorldPosition(new THREE.Vector3()));
+    const f = fwd(), l = left();
+    const at = shoulder.addScaledVector(f, OFFER.ahead).addScaledVector(l, -OFFER.out).add(new THREE.Vector3(0, OFFER.up, 0));
+    // (his palm down, his fingers toward the hero, tipped up a little: the circlet hangs on them)
+    const fingers = f.clone().add(new THREE.Vector3(0, OFFER.tilt, 0)).normalize();
+    act.handR = aim(at, new THREE.Vector3(0, -1, 0).addScaledVector(f, OFFER.tilt).normalize(), fingers);
+    act.reachR = Math.max(before.reachR, smooth(offerK));
+    act.flatR = null;
+    act.pinchR = null;
+    act.grip = OFFER.grip;
+  }
+  /** the circlet on his right hand where his pose has it (after his pose is made): its band's back on his fingers'
+   *  backs, hanging plumb from there across them, its stone down */
+  function giftInHand(): void {
+    const gift = room.gift;
+    if (!gift) return;
+    gift.visible = offerK >= OFFER.shows;
+    if (!gift.visible) return;
+    handR.updateWorldMatrix(true, false);
+    const on = handR.localToWorld(GIFT_RESTS_ON.clone());
+    // (its axis along his fingers' way, level; its stone straight down; its back up, on his fingers)
+    const along = new THREE.Vector3(0, -1, 0).transformDirection(handR.matrixWorld).setY(0).normalize();
+    const down = new THREE.Vector3(0, -1, 0), across = new THREE.Vector3().crossVectors(along, down);
+    const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, along, down));
+    // (its foot's middle: back from where its band's inner back rests by half its height along its axis and its
+    // radius up)
+    const foot = on.addScaledVector(along, -BAND.high / 2).addScaledVector(down, BAND.r);
+    gift.position.copy(g.worldToLocal(foot));
+    gift.quaternion.copy(g.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn));
+  }
+
   const rounds$: Rounds = {
     hold: false,
     get doing() { return doing; },
@@ -1495,7 +1567,8 @@ export function scholarRounds(s: Scholar, room: RoundsRoom): Rounds {
       const draw = mulberry(seed);
       return Array.from({ length: n }, () => nextTask(draw));
     },
-    update(frameDt, hero, talking, said) {
+    get offered() { return offerK; },
+    update(frameDt, hero, talking, said, offer = false) {
       dt = frameDt;
       heroAt = hero ? g.worldToLocal(hero.clone()) : null;
       if (!started) { started = true; place(); }
@@ -1530,6 +1603,7 @@ export function scholarRounds(s: Scholar, room: RoundsRoom): Rounds {
         if (boardsAt.R !== tick) act.flatR = null;
       }
       tick++;
+      offering(talking && offer);
       blendAims();
       place();
       room.held.visible = shown.held;
@@ -1550,6 +1624,7 @@ export function scholarRounds(s: Scholar, room: RoundsRoom): Rounds {
       }
       s.update(frameDt, hero, talking, said);
       bookInHand();
+      giftInHand();
       // (his cloth in his right hand as his pose has it, under his palm: put where his hand was aimed, it stayed by the
       // spines as his arm fell short of them and as his pose followed, 11 cm off his palm)
       if (shown.cloth) {

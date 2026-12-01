@@ -23,6 +23,8 @@ export interface Rest {
   sunk: number;
   /** how much the surface under it rises and falls across it (m) */
   span: number;
+  /** what its deepest point is sunk into (the mesh's name, or its nearest named parent's) */
+  sunkInto: string;
   /** points with no surface under them at all */
   overNothing: number;
 }
@@ -43,10 +45,11 @@ function shownAll(object: THREE.Object3D): boolean {
   return true;
 }
 
-/** The surfaces under a page in `place`: its shown solid meshes, the page's own left out. */
-export function surfacesOf(place: THREE.Object3D, page: THREE.Object3D): THREE.Mesh[] {
+/** The surfaces under a page in `place`: its shown solid meshes, the page's own left out, and what's `apart` (the one
+ *  holding it). */
+export function surfacesOf(place: THREE.Object3D, page: THREE.Object3D, apart: THREE.Object3D[] = []): THREE.Mesh[] {
   const own = new Set<THREE.Object3D>();
-  page.traverse((o) => own.add(o));
+  for (const left of [page, ...apart]) left.traverse((o) => own.add(o));
   const meshes: THREE.Mesh[] = [];
   place.traverse((o) => {
     if (!own.has(o) && isSurface(o) && shownAll(o)) meshes.push(o);
@@ -54,26 +57,38 @@ export function surfacesOf(place: THREE.Object3D, page: THREE.Object3D): THREE.M
   return rayChunks(meshes);
 }
 
-/** The points of a page that touch things: its paper, wax and ribbon (not its glow), in the world. */
-function pagePoints(page: THREE.Object3D): THREE.Vector3[] {
+/** Which of a thing's meshes touch things: a page's paper, wax and ribbon (not its glow) */
+export type Touches = (mesh: THREE.Mesh) => boolean;
+const pageTouches: Touches = (mesh) => mesh.name !== 'parchment-glow';
+
+/** The points of a thing that touch things (`touches`), in the world. */
+function pagePoints(page: THREE.Object3D, touches: Touches): THREE.Vector3[] {
   const points: THREE.Vector3[] = [];
   page.updateWorldMatrix(true, true);
   page.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || mesh.name === 'parchment-glow') return;
+    if (!mesh.isMesh || !touches(mesh)) return;
     const at = mesh.geometry.attributes.position;
     for (let i = 0; i < at.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld));
   });
   return points;
 }
 
-/** How `page` lies on `surfaces`: each of its points dropped straight down onto them. */
-export function restOf(page: THREE.Object3D, surfaces: THREE.Mesh[]): Rest {
-  const points = pagePoints(page);
+/** a mesh's name, or its nearest named parent's (a ray chunk's is its mesh's) */
+function nameOf(object: THREE.Object3D): string {
+  const mesh = (object.userData.chunkOf as THREE.Object3D | undefined) ?? object;
+  for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (o.name) return o.name;
+  return object.type;
+}
+
+/** How `page` lies on `surfaces`: each of its points (those of its meshes that touch things) dropped straight down
+ *  onto them. */
+export function restOf(page: THREE.Object3D, surfaces: THREE.Mesh[], touches: Touches = pageTouches): Rest {
+  const points = pagePoints(page, touches);
   const top = Math.max(...points.map((p) => p.y));
   const ray = new THREE.Raycaster();
   const down = new THREE.Vector3(0, -1, 0);
-  const rest: Rest = { lowest: Infinity, sunk: 0, span: 0, overNothing: 0 };
+  const rest: Rest = { lowest: Infinity, sunk: 0, span: 0, sunkInto: '', overNothing: 0 };
   let under = { least: Infinity, most: -Infinity };
   for (const point of points) {
     ray.set(new THREE.Vector3(point.x, top + RAY_FROM, point.z), down);
@@ -85,20 +100,28 @@ export function restOf(page: THREE.Object3D, surfaces: THREE.Mesh[]): Rest {
     under = { least: Math.min(under.least, hit.point.y), most: Math.max(under.most, hit.point.y) };
     const gap = point.y - hit.point.y;
     rest.lowest = Math.min(rest.lowest, gap);
-    rest.sunk = Math.max(rest.sunk, -gap);
+    if (-gap > rest.sunk) {
+      rest.sunk = -gap;
+      rest.sunkInto = nameOf(hit.object);
+    }
   }
   rest.span = under.most - under.least;
   return rest;
 }
 
-/** What's wrong with how a page lies, in words (none when it rests). */
-export function restProblems(id: string, rest: Rest): string[] {
+/** How near a thing must lie: how far it may sink into what it lies on (m: a hair for a hard floor, more for a
+ *  cushion's plush), and whether the surface must be level under all of it (not for a cushion over its stand's edge) */
+export interface RestLimits { sunk: number; level: boolean }
+const ON_A_FLOOR: RestLimits = { sunk: SUNK_MOST, level: true };
+
+/** What's wrong with how a thing lies, in words (none when it rests). */
+export function restProblems(id: string, rest: Rest, limits: RestLimits = ON_A_FLOOR): string[] {
   const problems: string[] = [];
   const mm = (m: number): string => `${(m * 1000).toFixed(1)} mm`;
-  if (rest.overNothing > 0) problems.push(`quest: the ${id} page has ${rest.overNothing} points over nothing`);
-  if (rest.lowest > TOUCH_MOST) problems.push(`quest: the ${id} page floats, its lowest point ${mm(rest.lowest)} up`);
-  if (rest.span > SPAN_MOST) problems.push(`quest: the ${id} page lies across an edge, its surface rising ${mm(rest.span)}`);
-  if (rest.sunk > SUNK_MOST) problems.push(`quest: the ${id} page is sunk ${mm(rest.sunk)} into what it lies on`);
+  if (rest.overNothing > 0) problems.push(`quest: the ${id} has ${rest.overNothing} points over nothing`);
+  if (rest.lowest > TOUCH_MOST) problems.push(`quest: the ${id} floats, its lowest point ${mm(rest.lowest)} up`);
+  if (limits.level && rest.span > SPAN_MOST) problems.push(`quest: the ${id} lies across an edge, its surface rising ${mm(rest.span)}`);
+  if (rest.sunk > limits.sunk) problems.push(`quest: the ${id} is sunk ${mm(rest.sunk)} into ${rest.sunkInto}`);
   return problems;
 }
 

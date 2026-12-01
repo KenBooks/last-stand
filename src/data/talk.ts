@@ -24,14 +24,16 @@ export interface TalkContext {
   questAvailable: boolean;
   questStarted: boolean;
   questDone: boolean;
+  /** every page found, the circlet not yet given */
+  questFound: boolean;
   questCount: number;
   questNeed: number;
 }
 /** A line, as it is or as the talk's context has it. */
 export type Said = string | ((c: TalkContext) => string);
 /** What a reply does besides leading on (ui/talk.ts tells main.ts): `ale`, the tavern's keeper pours one;
- *  `quest`, Hollis's hunt is taken up (game/hollisQuest.ts). */
-export type TalkAct = 'ale' | 'quest';
+ *  `quest`, Hollis's hunt is taken up (game/hollisQuest.ts); `reward`, the circlet taken from his hand. */
+export type TalkAct = 'ale' | 'quest' | 'reward';
 /** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, what it
  *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). */
 export interface TalkReply { text: Said; to: string | null; when?: (c: TalkContext) => boolean; act?: TalkAct; quest?: boolean }
@@ -60,7 +62,9 @@ const TOPICS: TalkReply[] = [
   // (once the hero has fought: there's something to say of him)
   { text: 'What do you make of me?', to: 'me', when: (c) => c.records.runs > 0 },
   // (his side quest, once wave 10 stands anywhere: a marked quest option, issue #929)
-  { text: 'A loose page? (Quest)', to: 'quest', when: (c) => c.questAvailable && !c.questDone, quest: true },
+  { text: 'A loose page? (Quest)', to: 'quest', when: (c) => c.questAvailable && !c.questDone && !c.questFound, quest: true },
+  // (every page found: handed in to him, and the circlet given, issue #929)
+  { text: 'I found all ten pages. (Quest)', to: 'questHand', when: (c) => c.questFound, quest: true },
   { text: 'About the circlet. (Quest)', to: 'questDone', when: (c) => c.questDone, quest: true },
   BYE,
 ];
@@ -216,8 +220,15 @@ export const HOLLIS: Speaker = {
       says: ['Then look low and look high, and mind the shelves that bite. Taken up: Hollis’s Lost Parchments (0 of 10).'],
       replies: [MORE, BYE],
     },
+    // (he holds the circlet out to the hero while this shows: world/scholarRounds.ts `offer`, told by ui/talk.ts)
+    questHand: {
+      says: ['All ten? Let me see. Water-stained, boot-printed, and every one of them here. The charters are whole again.',
+        'Then this is yours. The circlet of the first wardens: it has waited in my drawer for feet worth quickening. Take it.'],
+      again: ['The circlet is still yours, whenever you will take it.'],
+      replies: [{ text: 'Take the circlet.', to: null, act: 'reward', quest: true }, { text: 'Not yet.', to: null }],
+    },
     questDone: {
-      says: ['The charters are whole, and the circlet is yours. It waits on its shelf in the house of records, and walks with every hero you will ever be: +2% movement speed, forever.',
+      says: ['The charters are whole, and the circlet is yours. It rests on its cushion in the house of records, and walks with every hero you will ever be: +2% movement speed, forever.',
         'Wear it in good health, and keep it from the masons.'],
       replies: [MORE, BYE],
     },

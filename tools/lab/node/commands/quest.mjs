@@ -8,13 +8,16 @@ export default {
     + 'briefing naming title, objective and reward, the side-panel count ticking to 10 of 10 as each page is taken by E, '
     + 'each page resting on what it lies on, '
     + 'progress kept across a reload, a different word once done, the circlet on the records’ shelf and +2% pace; '
-    + '`--canary` unmarks the quest option, hides the tracker and lifts a page 3 cm, each of which must be found',
+    + 'the card inside a house, nothing complete before the hand-in, Hollis holding the circlet out and the artifact\'s '
+    + 'card, the circlet on its cushion; `--canary` unmarks the quest option, hides the tracker and the card indoors, '
+    + 'lifts a page 3 cm, says complete early and hides the circlet in his hand, each of which must be found',
   help: 'Hollis’s lost-parchment hunt: wave-10 gate, marked quest option, briefing, side-panel count to 10 of 10, '
     + 'saved progress, circlet reward and +2% pace, each parchment resting on its surface and pictured where it lies',
   options: {
     canary: {
       kind: 'switch',
-      help: 'unmark the quest option, hide the tracker and lift a page 3 cm, each of which must be found',
+      help: 'unmark the quest option, hide the tracker and the card indoors, lift a page 3 cm, say complete before '
+        + 'the hand-in and hide the circlet in Hollis\'s hand, each of which must be found',
     },
     ...COMMON_OPTIONS,
   },

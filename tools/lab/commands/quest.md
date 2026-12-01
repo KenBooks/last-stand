@@ -21,7 +21,17 @@ import: on main's side of an `--ab` they are missing and it reports "not in this
   the place's solid meshes under it, its lowest point at most 8 mm over its surface,
   none of it more than 4 mm under, and the surface level within 1 cm across it (not
   across a curb or a road's edge).
-- done: the circlet stands visible on its shelf in the house of records; Hollis
+- the card inside a house: drawn in the library as the hunt starts (`page/questHandIn.ts`).
+- all ten found: not done, the hunt waiting on its hand-in, the card counting 10 of 10 and
+  sending him back to Hollis, nothing "complete" on the page and no artifact card.
+- the hand-in at Hollis's table (held there): the reply "I found all ten pages", marked;
+  his arm out and the circlet on his hand, within 16 cm of his wrist, under it and at
+  least 2 cm clear of his table and book (pictured close up and on the screen); taken, the
+  artifact's card says the circlet, 2%, every hero, the house of records and the quest
+  complete, the hunt done only now and its card gone; Enter puts the card away.
+- done: the circlet on its cushion in the house of records, its band at most 6 mm into
+  the plush, the cushion on its stand (pictured close up and on the screen); Hollis
   answers otherwise and names it; the hero's pace is x1.02.
-- `--canary` unmarks the quest option, hides the tracker and lifts the first page 3 cm,
-  each found.
+- `--canary` unmarks the quest option, hides the tracker, hides the card indoors, lifts
+  the first page 3 cm, writes "Quest complete." on the card before the hand-in and hides
+  the circlet in Hollis's hand, each found.
