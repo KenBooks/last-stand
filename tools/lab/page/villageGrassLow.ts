@@ -69,16 +69,14 @@ export async function grassOnLow(lab: Lab, canary: boolean): Promise<LightsCheck
   G.player.walkTo = null;
   G.player.place(STAND, FACING);
   faceCamera(FACING);
-  // (at the lobby's zoom: left as a check before it had it, the grass's tiles followed that camera until a level's
-  // switch, and in the suite High read 84582 and 526434 vertices first and 76494 and 635304 back on High)
+  // (at the lobby's zoom, whatever a check before it left)
   setZoom(CAMERA.lobbyZoom);
   let caught = false;
   try {
     for (const view of VIEWS) {
       await viewBy(lab, view);
-      // (High drawn whole here first, no pipeline of this place's still compiling: in the suite, come from a check
-      // in the hall with eight sessions loading the GPU, its first reading left out draws still compiling, 84582 and
-      // 526713 vertices against 76494 and 635358 back on High, and 6 pipelines counted to the switches)
+      // (High drawn whole here first, no pipeline of this place's still compiling, so none is counted to the
+      // switches)
       useQuality('high');
       await plainMade(lab);
       await drawnWhole(() => drawFrame(lab));
