@@ -568,3 +568,42 @@ export async function sceneReady(draw: () => void, most = SCENE_WAIT_MOST): Prom
     PIPELINES.notes.push([Math.round(began), `(the lobby's own pipelines waited for ${Math.round(waited)} ms)`]);
   }
 }
+
+/** the frames after the loading screen leaves that are watched for a draw left out (`revealDrawn`): two seconds */
+const REVEAL_WATCHED = 120;
+
+/**
+ * What the first frames after the loading screen left were drawn without (`revealDrawn`): how many were watched,
+ * how many left a draw out for a pipeline still compiling, and what the first such frame was drawn without. A phone's
+ * lobby was shown beige, its ground and houses coming in piece by piece over its first seconds (from play, on #975's
+ * preview: "it was beige or partly beige for the first few seconds"), and no report said so: the boot's wait
+ * (`sceneReady`) had drawn the lobby from where the camera stood under the loading screen, and the lobby opened at
+ * one of its starts after it. `lab rustcheck` holds a boot to none.
+ */
+export const REVEAL = { frames: 0, leftOut: 0, without: '' };
+
+/** The watch on the frames after the reveal begun again (`lab rustcheck`'s canary). */
+export function watchReveal(): void {
+  REVEAL.frames = 0;
+  REVEAL.leftOut = 0;
+  REVEAL.without = '';
+}
+
+/** A frame after the loading screen has left, drawn by `draw`: its first `REVEAL_WATCHED` are watched for a
+ *  draw left out (`REVEAL`), and the boot's notes say what they were drawn without, which a report carries. */
+export function revealDrawn(draw: () => void): void {
+  if (REVEAL.frames >= REVEAL_WATCHED) {
+    draw();
+    return;
+  }
+  PIPELINES.unready = 0;
+  draw();
+  REVEAL.frames++;
+  if (PIPELINES.unready > 0) {
+    REVEAL.leftOut++;
+    if (!REVEAL.without) REVEAL.without = leftOut();
+  }
+  if (REVEAL.frames < REVEAL_WATCHED || !REVEAL.leftOut) return;
+  PIPELINES.notes.push([Math.round(performance.now()), `(the lobby's first ${REVEAL_WATCHED} frames shown: `
+    + `${REVEAL.leftOut} drawn without ${REVEAL.without})`]);
+}

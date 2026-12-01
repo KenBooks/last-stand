@@ -11,7 +11,7 @@ import { houseRuleHolds } from './rustHouseRule';
 import { doorwaysLeaveTheFrame, stillSameFrame } from './rustStill';
 import { brokenDownSameFrame } from './rustPartsCheck';
 import { levelSwitchLeavesNothingOut, plainShaderSameFrame } from './rustPlain';
-import { sceneWaitsItsPipelines } from './rustReveal';
+import { revealDrawnWhole, sceneWaitsItsPipelines } from './rustReveal';
 import { overCanvasCleared } from './rustOver';
 import { labelsByTheEngine } from './rustLabels';
 import { uiAtTheScreensPixels } from './rustScreen';
@@ -336,6 +336,7 @@ export async function rustCheck(lab: Lab, command: RustCheckCommand): Promise<Re
       checks.push(await levelSwitchLeavesNothingOut(lab));
       checks.push(await plainShaderSameFrame(lab));
       checks.push(await sceneWaitsItsPipelines(lab));
+      checks.push(await revealDrawnWhole(lab));
       checks.push(await stillSameFrame(lab));
       checks.push(await brokenDownSameFrame(lab, bridge));
       checks.push(await doorwaysLeaveTheFrame(lab, bridge));

@@ -6,7 +6,7 @@ import { bossReady, everyBossWarm, readyEveryBoss, readyNextBoss } from './game/
 import { updateRaising } from './game/revive';
 import { G } from './state';
 import { keepBootPaceHidden } from './core/hiddenBoot';
-import { sceneReady } from './engine/pipelinesAside';
+import { revealDrawn, sceneReady } from './engine/pipelinesAside';
 import { rustSwitching } from './engine';
 import { initRenderer, updateCamera, render, zoomBy, orbitBy, lookBy, setZoom, setViewShift, setView, faceCamera, viewMode, viewSettled, VIEWS, type ViewMode, eyesInGlide } from './core/renderer';
 import { CAMERA, COOP } from './data/balance';
@@ -422,6 +422,12 @@ async function boot() {
   layOutCoopAhead(null);
   seeThroughLoading(false);
   await loadingStep('Lighting the lobby', 0.85);
+  // the lobby renders behind the loading screen (to settle) but only starts moving at the
+  // reveal, so its opening camera zoom is seen. (Placed before the last wait, which draws what it shows: placed
+  // after it, a phone's lobby opened on a view the wait never drew, beige where its ground's pipelines were still
+  // compiling, its houses coming in piece by piece, `REVEAL` in engine/pipelinesAside.ts)
+  openAtOneOfTheStarts();
+  updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   // (one full frame compiles the post-processing passes (bloom, grade...); drawn again until none of the pipelines
   // it draws with is still compiling, so the lobby is never shown with its ground left out: `sceneReady`)
   await sceneReady(render);
@@ -429,10 +435,6 @@ async function boot() {
   // (from here a program not made by a warm-up is a hitch: marked once the fight's were warm, a new build's lobby, its
   // fight cold till Start, had the perf report count every program late, `lab programs --cold`)
   markLoaded();
-  // the lobby renders behind the loading screen (to settle) but only starts moving at the
-  // reveal, so its opening camera zoom is seen
-  openAtOneOfTheStarts();
-  updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   loadingDone(() => {
     revealed = true;
     recorder.revealed(!navigator.serviceWorker?.controller);
@@ -1490,7 +1492,9 @@ function frame(timestamp: number): void {
   clearOverlays();
   framePart('guide, overlays');
   const t1 = perfClock.now();
-  render();
+  // (its first frames shown watched for a draw left out, which the boot's notes say)
+  if (revealed) revealDrawn(render);
+  else render();
   framePart('render');
   bugReportAfterRender();
   perfSplit(t1 - t0, perfClock.now() - t1);

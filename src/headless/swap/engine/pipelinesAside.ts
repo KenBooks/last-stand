@@ -26,3 +26,6 @@ export const sceneReady: typeof Real.sceneReady = (draw) => {
   draw();
   return Promise.resolve();
 };
+export const REVEAL: typeof Real.REVEAL = { frames: 0, leftOut: 0, without: '' };
+export const watchReveal: typeof Real.watchReveal = () => undefined;
+export const revealDrawn: typeof Real.revealDrawn = (draw) => draw();
