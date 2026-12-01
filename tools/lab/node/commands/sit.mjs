@@ -28,6 +28,12 @@ export default {
       help: 'no pictures: E pressed from 12 ways round every seat of each kind, from near and far, and why he did '
         + 'not sit',
     },
+    reach: {
+      kind: 'switch',
+      help: 'a seat sat on from beside it alone (the library armchair): pointed at from 1.5 m off, no outline, '
+        + 'no prompt and E does nothing; from beside it, outlined with its prompt and E sits him (--canary: its '
+        + 'reach taken away, so every seat has the same 12 m)',
+    },
     frames: { kind: 'switch', help: 'list every frame his skirts jerked as he sat (their first 40)' },
     trace: {
       kind: 'text',
@@ -44,6 +50,7 @@ export default {
       seats: options.seats,
       frames: Boolean(options.frames),
       round: Boolean(options.round),
+      reach: Boolean(options.reach),
       trace: options.trace,
       canary: Boolean(options.canary),
       poses: Boolean(options.poses),

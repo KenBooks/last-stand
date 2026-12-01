@@ -424,10 +424,12 @@ function armchair(g: Node, M: Mats, x: number, z: number, turn: number): Furnitu
 }
 
 /** the armchair's turn, and where on it a body sits: his hips behind its middle, back on the cushion (m: 8 cm ahead
- *  of it, from review, he sat perched on its front edge, his back well off its back), and how near its circle (round
- *  its arms and back) he comes to sit (m: at `SEAT.near` his feet stood 0.7 m out) */
+ *  of it, from review, he sat perched on its front edge, his back well off its back), how near its circle (round
+ *  its arms and back) he comes to sit (m: at `SEAT.near` his feet stood 0.7 m out), and how far from that circle he
+ *  may stand for "E Sit" to show (m, to his middle: his body's radius and a step, so right beside it; from Kenneth,
+ *  it showed with him on the rug 1.5 to 2 m off, `SIT.reach` lets any seat be pointed at from 12 m) */
 const CHAIR_TURN = -Math.PI / 2 - 0.5;
-const CHAIR = { sit: -0.06, near: -0.04 };
+const CHAIR = { sit: -0.06, near: -0.04, reach: 0.8 };
 
 /** A cabinet of pigeonholes against a wall (its frame) at x, each holding a rolled scroll or two. */
 function scrollRack(frame: Node, M: Mats, x: number, rng: () => number): void {
@@ -697,7 +699,7 @@ export function build(group: Node): Room {
   framed(east, M, chart, 0.9, 1.75, 0.8, 1.0);
   const chair = armchair(g, M, hx - 1.9, 0.9, CHAIR_TURN), chairAt = { x: hx - 1.9, z: 0.9, r: 0.58, h: 1.1 };
   b.obstacles.push(chairAt);
-  b.seats.push(chairSeat(chairAt, CHAIR_TURN, CHAIR.sit, CHAIR.near, [chair.top], [{ root: chair.group }]));
+  b.seats.push(chairSeat(chairAt, CHAIR_TURN, CHAIR.sit, CHAIR.near, [chair.top], [{ root: chair.group }], CHAIR.reach));
   // --- the floor: rugs, the Codex, two reading desks, the globe, stacks of books, the chandelier ---
   rug(g, M, 0, -2.4, 3.2, 2.0, ['#4a1414', '#c09a50', '#1e2a40'], 41);
   rug(g, M, 0, 1.2, 3.6, 2.4, ['#1e2a3a', '#b08a40', '#5a1a14'], 43);
