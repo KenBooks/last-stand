@@ -84,8 +84,11 @@ export class Draws {
   /** the engine's table of its drawn records' glows (`glowsView`), and one past the largest record id drawn */
   private glows = new Float32Array(0);
   private drawnMost = 0;
-  /** the skins by skeleton and bind, made once */
+  /** the skins by skeleton and bind, made once, and the meshes drawn on each skeleton's: dropped with its last mesh
+   *  (`remove`). Kept for good, every foe's skeleton was, and through its bones its whole body, 2 MB of the heap a
+   *  wave (`lab memory --snapshots`: `Bridge.draws < Draws.skins`) */
   private skins = new Map<Skeleton, Map<string, number>>();
+  private skinUsers = new Map<Skeleton, Set<Mesh>>();
   private view: View | null = null;
   /** the stage's node of a bone, for a skin: given by the stage */
   nodeOf: (node: Node) => number = (node) => node.engineId;
@@ -132,6 +135,17 @@ export class Draws {
     this.pending.delete(mesh);
     const instanced = mesh as InstancedMesh;
     if (instanced.isInstancedMesh) this.instanced.delete(instanced);
+    const skinned = mesh as SkinnedMesh;
+    if (skinned.isSkinnedMesh && skinned.skeleton) this.leaveSkin(skinned, skinned.skeleton);
+  }
+
+  /** `mesh` drawn on `skeleton`'s skins no more: the skins dropped in the engine and forgotten with the last such. */
+  private leaveSkin(mesh: Mesh, skeleton: Skeleton): void {
+    const users = this.skinUsers.get(skeleton);
+    if (!users?.delete(mesh) || users.size) return;
+    this.skinUsers.delete(skeleton);
+    for (const id of this.skins.get(skeleton)?.values() ?? []) this.core.engine.drop_skin(id);
+    this.skins.delete(skeleton);
   }
 
   /** What `node` draws to be written again at the next frame. */
@@ -147,6 +161,7 @@ export class Draws {
     }
     for (const binds of this.skins.values()) for (const id of binds.values()) this.core.engine.drop_skin(id);
     this.skins.clear();
+    this.skinUsers.clear();
     for (const use of this.materialUse.values()) use.stamp = NaN;
     for (const use of this.geometryUse.values()) use.stamp = NaN;
     this.materialWatch.lookAtAll();
@@ -587,6 +602,9 @@ export class Draws {
     // (by its bones' nodes as they are now too: a body that left the shown world and came back has new ones)
     const joints = skeleton.bones.map((bone) => this.nodeOf(bone));
     const key = `${skeleton.version}|${mesh.bindMatrix.elements.join(',')}|${joints.join(',')}`;
+    let users = this.skinUsers.get(skeleton);
+    if (!users) this.skinUsers.set(skeleton, users = new Set());
+    users.add(mesh);
     let binds = this.skins.get(skeleton);
     const known = binds?.get(key);
     if (known !== undefined) return known;

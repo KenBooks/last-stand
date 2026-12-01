@@ -115,6 +115,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   `wire` look draws the parts filled) and nothing with its colour write off, so the world doesn't hide the
   hero in a look. `haze --class warrior` reads the axe hazing 0.9% of the frame at 270 degrees in the forest, on main
   too, where its missing surface had every case fail on a halo instead: not looked into.
+- `memoryWaves.ts`: memory is read after a garbage collection the browser makes (`Lab.memory`, the DevTools
+  protocol's `HeapProfiler.collectGarbage`: the page has no `gc`), and its heap is the JavaScript heap alone: a typed
+  array's bytes are outside it, so a canary of a 2 MB `Uint8Array` a wave went unseen (it leaks plain objects). What a
+  leak keeps is named by `--snapshots`' way from the root to a sample of each kind: grouped by the first holder alone,
+  a node's holders are its own children's `parent` edges and named nothing (`node/fightHeap.mjs`, `stepsFromRoot`).
 - `music.ts`: the village's lobby plays the hour's battleground's track (`biomeOfHour`): each round holds the hour to its battleground's (`HOUR_OF`), and the lab's own hour had the forest's lobby play the crypt's.
 - `outlineShape.ts`, `outlines.ts`: `lab outlines` holds every kind of outline the game draws (the hall's hero, the
   hero in the village, a foe, a seat by the campfire) to the thing's silhouette, read from frames drawn at one moment

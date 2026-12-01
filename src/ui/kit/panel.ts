@@ -16,6 +16,7 @@ import { contentOf, type Text } from './panelText';
 import type { Run } from './runs';
 import { engineCanvas } from '../../engine/index';
 import { scrolledOut } from './scrolledOut';
+import { holdScrollsIn } from './scroll';
 import { differs, sameStyle } from './panelCompare';
 import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
@@ -46,6 +47,9 @@ let outOfView: Set<Panel> = new Set();
 let nextId = 0;
 /** the ids given back, for the next panel made */
 const freeIds: number[] = [];
+
+/** How many panels are made and not taken away (a harness's: `lab memory` holds it across waves). */
+export const livePanels = (): number => nextId - freeIds.length;
 
 export class Panel {
   readonly id: number;
@@ -85,6 +89,8 @@ export class Panel {
 
   /** Its layout changed: `style`'s fields over those it had (nothing sent where none differs). */
   style(style: PanelStyle): this {
+    // (taken away, its id may be another panel's now, which this would write over: `gone`)
+    if (this.removed) return this;
     if (!differs(this.styleNow, style)) return this;
     countSent();
     const was = this.styleNow;
@@ -102,6 +108,8 @@ export class Panel {
 
   /** Its look changed: `look`'s fields over those it had (nothing sent where none differs). */
   look(look: PanelLook): this {
+    // (taken away, its id may be another panel's now, which this would write over: `gone`)
+    if (this.removed) return this;
     if (!differs(this.lookNow, look)) return this;
     countSent();
     this.lookNow = { ...this.lookNow, ...look };
@@ -120,6 +128,8 @@ export class Panel {
    *  broken at its own width inside its padding, standing as `wrap` says: that width is its parent's to give (a
    *  width, a share of the row, or stretched across a column), as its text asks for none. */
   say(text: string, style: TextStyle, wrap: TextAlign | null = null): this {
+    // (taken away, its id may be another panel's now, which this would write over: `gone`)
+    if (this.removed) return this;
     if (text === '') return this.silence();
     // (by value: a sheet gives a new style each time it follows, and every text was measured and painted again)
     const same = this.text && this.text.text === text && sameStyle(this.text.style, style);
@@ -149,6 +159,8 @@ export class Panel {
    *  shrinks to its widest word where it wraps and `holdsWords` (CSS's max- and min-content), as tall as its lines
    *  at its width. */
   sayRuns(runs: Run[], align: TextAlign, wraps: boolean, holdsWords = true): this {
+    // (taken away, its id may be another panel's now, which this would write over: `gone`)
+    if (this.removed) return this;
     if (!runs.length) return this.silence();
     const key = `${align} ${wraps} ${JSON.stringify(runs)}`;
     if (this.text?.runs && this.text.text === key) return this;
@@ -234,6 +246,8 @@ export class Panel {
   /** It shows a picture `w` by `h` px painted by `paint`, laid out as an image is, and painted again only when
    *  `key` changes (a skill's icon in a state: `key` names both). */
   picture(key: string, w: number, h: number, paint: Paint): this {
+    // (taken away, its id may be another panel's now, which this would write over: `gone`)
+    if (this.removed) return this;
     if (this.text && this.text.style === null && this.text.text === key) return this;
     countSent();
     const label = this.text?.label ?? new Label(0);
@@ -339,7 +353,10 @@ export class Panel {
     uiRemove(this.id);
   }
 
-  /** Whether it was taken away (its id may be another panel's now). */
+  /** Whether it was taken away (its id may be another panel's now): it sends the engine nothing from then on,
+   *  whoever still holds it. A held rewrite of the guide's page (`sheetHold.ts`) kept panels a later rewrite had
+   *  taken away, and letting go wrote their looks over the new page's texts that had their ids: clicked faster
+   *  than frames, a foe's page settled with its words gone for good (`lab guidewalk`'s looks in the engine). */
   get gone(): boolean {
     return this.removed;
   }
@@ -387,11 +404,17 @@ export class Panel {
    *  any is painted, so a page scrolled paints what came into view into the slots of what left it. */
   releaseTree(seenRound: boolean): void {
     const seen = this.seenIn(seenRound);
-    if (!seen && this.text?.label.slot) {
-      this.text.label.release();
-      this.paintedAt = 0;
-    }
+    if (!seen && this.text?.label.slot) this.letSlotGo();
     for (const child of this.children) child.releaseTree(seen);
+  }
+
+  /** Its text's slot of the atlas given back, and its picture taken from its look in the engine: kept there, it
+   *  pointed at a slot another text is painted into next, drawn as that text's words wherever it showed before
+   *  it's painted again (a page scrolled back on a frame whose paints were spent; `lab guidewalk`'s looks). */
+  private letSlotGo(): void {
+    this.text?.label.release();
+    this.paintedAt = 0;
+    uiRelook(this.id, lookFloats(this.fullLook(), this.scale()));
   }
 
   /** The texts seen in it and every panel inside it that hold no slot of the atlas, so draw nothing (`textsUnpainted`). */
@@ -415,10 +438,7 @@ export class Panel {
     const text = this.text;
     let relook = false;
     if (text?.align) this.wrapAgain(k);
-    if (text && !seen && text.label.slot) {
-      text.label.release();
-      this.paintedAt = 0;
-    }
+    if (text && !seen && text.label.slot) this.letSlotGo();
     if (text && seen) {
       const paint = ratio * k;
       const label = text.label;
@@ -493,6 +513,7 @@ function refreshPanels(shown: boolean): void {
   // a frame, 30 to 70 ms; a text whose new height moves another's width is broken again the frame after)
   uiLayout();
   holdLayout(() => {
+    holdScrollsIn();
     for (const panel of roots) panel.refreshTree(ratio, true);
   });
   overFrame.part('render: the panels\' texts painted');

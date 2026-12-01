@@ -6,9 +6,9 @@
 import { accent } from '../diagFrame';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, alpha } from '../kit/theme';
 import { scrolledAcross } from '../kit/scroll';
-import { measure, type TextStyle } from '../overlay/paint';
+import type { TextStyle } from '../overlay/paint';
 import { BODY } from '../kit/sheetRules';
-import { NARROW, SKINNY, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
+import { NARROW, guideMeasure, SKINNY, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
 import { RAISED } from './guidePageSheet';
 import { skillArt } from './guidePaint';
 import type { Panel } from '../kit/panel';
@@ -44,8 +44,8 @@ function cellWidth(cell: Element, round: Panel | null): number {
   return Math.max(0, (innerOf(round) - first) / Math.max(1, count - 1) - 0.01);
 }
 const LABEL: TextStyle = { ...BODY, size: 13, color: INK_DIM };
-const labelsWidth = (table: Element | null): number => Math.max(0,
-  ...[...(table?.querySelectorAll('tbody th') ?? [])].map((th) => measure(th.textContent ?? '', LABEL).w)) + 1;
+const labelsWidth = (table: Element | null): number => Math.max(0, ...[...(table?.querySelectorAll('tbody th') ?? [])]
+  .map((th) => guideMeasure(th.textContent ?? '', LABEL).w)) + 1;
 
 /** A table's skill's picture's side: its cell's width, at most its size. */
 function cellArt(element: Element, round: Panel | null): number {

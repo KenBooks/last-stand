@@ -1,6 +1,7 @@
 // The lobby's panels (the inventory: equipment, attributes, skills; with the village's chest, the stash), summary,
 // pause and help modals. The village's objects open them (game/village.ts); I opens the inventory anywhere.
 import { shownBox } from './kit/press';
+import { scrollToTop } from './kit/drawn';
 import { dialog } from './dialogs';
 import { G } from '../state';
 import { holdToConfirm, resetHold } from './holdButton';
@@ -1208,9 +1209,16 @@ function keptPauseTab(): PauseTab {
   return PAUSE_TABS.includes(kept) ? kept : 'controls';
 }
 
-/** A tab chosen by the player: shown, and kept for the next time the menu opens, this visit or the next. */
+/** A tab chosen by the player: shown from its top (the pages share a cell, which scrolls in developer mode: a page
+ *  shown scrolled as far as the last one was stood past its own top rows), and kept for the next time the menu opens,
+ *  this visit or the next. */
 function choosePauseTab(tab: PauseTab): void {
   pauseTab(tab);
+  const pages = document.querySelector<HTMLElement>('#pause .pb-pages');
+  if (pages) {
+    pages.scrollTop = 0;
+    scrollToTop(pages);
+  }
   writeCookie(PAUSE_TAB_COOKIE, tab);
 }
 

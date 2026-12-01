@@ -7,7 +7,7 @@ import { accent } from '../diagFrame';
 import { measure, type TextStyle } from '../overlay/paint';
 import { DANGER, FRAME, FRAME_DARK, HIGHLIGHT, INK, INK_DIM, WELL, alpha } from '../kit/theme';
 import { BODY, lit } from '../kit/sheetRules';
-import { NARROW, SKINNY, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
+import { NARROW, guideMeasure, SKINNY, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
 import { headRules, portrait } from './guidePaint';
 import type { Panel } from '../kit/panel';
 import type { Sheet } from '../kit/sheet';
@@ -54,7 +54,7 @@ function barFill(element: Element) {
 function columnOf(element: Element, selector: string, style: TextStyle): number {
   const bars = element.closest('.gd-bars');
   const all = bars ? [...bars.querySelectorAll(selector)] : [];
-  return Math.max(0, ...all.map((cell) => measure(cell.textContent ?? '', style).w)) + 1;
+  return Math.max(0, ...all.map((cell) => guideMeasure(cell.textContent ?? '', style).w)) + 1;
 }
 const BAR_LABEL: TextStyle = { ...BODY, size: 12, spacing: 1.5, upper: true, color: INK_DIM };
 const BAR_VALUE: TextStyle = { ...BODY, face: 'display', weight: 700, size: 14, color: INK };
@@ -76,9 +76,9 @@ function columnRange(table: Element): { least: number[]; most: number[] } {
     [...row.children].forEach((cell, at) => {
       const style = cellStyle(cell, index);
       const words = (cell.textContent ?? '').split(/\s+/).filter(Boolean);
-      const longest = Math.max(0, ...words.map((word) => measure(word, style).w));
+      const longest = Math.max(0, ...words.map((word) => guideMeasure(word, style).w));
       least[at] = Math.max(least[at] ?? 0, longest + CELL_GAP + 1);
-      most[at] = Math.max(most[at] ?? 0, measure(cell.textContent ?? '', style).w + CELL_GAP + 1);
+      most[at] = Math.max(most[at] ?? 0, guideMeasure(cell.textContent ?? '', style).w + CELL_GAP + 1);
     });
   });
   return { least, most };

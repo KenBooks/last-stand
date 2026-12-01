@@ -16,6 +16,7 @@ import { isRefusedLine, ProductionGuard } from './production.mjs';
 import { mapsCodeOf } from './mapsCode.mjs';
 import { watchLayers } from './layers.mjs';
 import { probeFiles } from './probeFiles.mjs';
+import { writeHeapSnapshot } from './pageHeap.mjs';
 import { stampOf } from './sideCache.mjs';
 import { decodeMappings, sourceOf } from './sourceMaps.mjs';
 import { readPicturedReport } from './picturedReport.mjs';
@@ -327,6 +328,26 @@ function motionOf(page, reduced) {
 async function throttleOf(page, rate) {
   const devtools = await devtoolsOf(page);
   await devtools.send('Emulation.setCPUThrottlingRate', { rate });
+}
+
+/**
+ * The page's memory after a full garbage collection (two, as one leaves what a finaliser freed): its JavaScript heap
+ * in use and in all (bytes), and the DOM's documents, nodes and event listeners, as DevTools' Memory panel counts
+ * them. Collected by the browser, not the page (which has no `gc` without a flag every command would carry).
+ */
+async function memoryOf(page) {
+  const devtools = await devtoolsOf(page);
+  await devtools.send('HeapProfiler.collectGarbage');
+  await devtools.send('HeapProfiler.collectGarbage');
+  const heap = await devtools.send('Runtime.getHeapUsage');
+  const dom = await devtools.send('Memory.getDOMCounters');
+  return {
+    heapUsed: heap.usedSize,
+    heapTotal: heap.totalSize,
+    documents: dom.documents,
+    nodes: dom.nodes,
+    listeners: dom.jsEventListeners,
+  };
 }
 
 /** The page put on a screen of `screen`'s size (css px) and pixel ratio, as the browser emulates one. */
@@ -759,6 +780,10 @@ export class Side {
     await page.exposeFunction('__labMotion', (reduced) => motionOf(page, reduced));
     // (a probe's `lab.throttle`: the CPU slowed as a low-end device's, for what the page's work costs one)
     await page.exposeFunction('__labThrottle', (rate) => throttleOf(page, rate));
+    // (a probe's `lab.memory`: the page's memory after a garbage collection, which the page can't ask for itself)
+    await page.exposeFunction('__labMemory', () => memoryOf(page));
+    // (a probe's `lab.heapSnapshot`: the page's heap written down, for what a leak keeps)
+    await page.exposeFunction('__labHeapSnapshot', async (name) => writeHeapSnapshot(await devtoolsOf(page), name));
     // (a probe's `lab.showOn`: the window resized as the command runs, as the player's is taken to full screen)
     await page.exposeFunction('__labScreen', (screen) => screenOf(page, screen));
     // (the boot's time for the page's load too: Playwright's own 30 s ran out on the first page after the server

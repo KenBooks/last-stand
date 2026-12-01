@@ -9,7 +9,9 @@ export default {
     + 'frame till its page is made within a 144th of a second, the page made within 6 frames, and no text shown '
     + 'without its slot of the atlas (`--canary=atlas` keeps the atlas in the game\'s step alone, `--canary=stall` '
     + 'holds the first entry\'s click 10 ms, `--canary=repaint` paints every label again at a repack, `--canary=moved` copies each repack\'s labels '
-    + 'from 2 px beside them, `--canary=over` leaves the frames to be drawn over a kept scene as drawn); last, '
+    + 'from 2 px beside them, `--canary=over` leaves the frames to be drawn over a kept scene as drawn, `--canary=stale` '
+    + 'sends a text\'s look without its picture); the foes clicked through fast (one a frame, at a player\'s pace, '
+    + 'several between two frames), each text\'s look in the engine held to the page\'s; last, '
     + 'a still page packed again must leave its frame as it was, and its UI changed must be drawn over the kept '
     + 'scene as the frame drawn whole shows it',
   help: 'the guide opened by G in a run (paused) and every page clicked on the browser\'s clock: a click or a frame '
@@ -17,12 +19,13 @@ export default {
   options: {
     canary: {
       kind: 'choice',
-      choices: ['atlas', 'stall', 'repaint', 'moved', 'over'],
-      usage: 'atlas|stall|repaint|moved|over',
+      choices: ['atlas', 'stall', 'repaint', 'moved', 'over', 'stale'],
+      usage: 'atlas|stall|repaint|moved|over|stale',
       help: 'plant a fault the measure must catch: the atlas kept by the game\'s step alone, never while paused '
         + '(atlas), the first entry\'s click held 10 ms (stall), or a repack painting every label again in place of '
         + 'moving them on the GPU (repaint), a repack\'s moves copied from 2 px beside their labels (moved), or the frames to be drawn over a kept '
-        + 'scene left as drawn (over)',
+        + 'scene left as drawn (over), or a text\'s look sent to the engine without its picture once the rapid clicks '
+        + 'are done (stale)',
     },
     ...SETUP_OPTIONS,
     ...COMMON_OPTIONS,

@@ -24,7 +24,7 @@ import { engineCanvas } from '../../engine/index';
 import { RunLine, runsOf, type RunStyle } from './runs';
 import { textField, type FieldInput } from './field';
 import { isSlider, isTicked, slider, tickBox } from './formControls';
-import { scrolls } from './scroll';
+import { isScrolling, scrolls } from './scroll';
 import { collapseFlow, fitText, flowOf } from './sheetFlow';
 import { uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Rule, type Sheet,
@@ -113,6 +113,8 @@ export class SheetTree implements Forwarded {
   /** when this frame's first follows inside a panel made in steps began (by the game's clock) */
   private stepsBegan = 0;
   private unfinished = false;
+  /** this frame's first node left for a later frame's steps (`firstFollowed`), none while none was */
+  private firstWaiting: Node | null = null;
   /** a rewrite held while its new nodes get ready (`sheetHold.ts`): none while nothing is */
   private hold: Hold | null = null;
   /** how many panels made in steps (`inSteps`), and laid out as blocks (`blocks`), the node followed is inside */
@@ -219,6 +221,7 @@ export class SheetTree implements Forwarded {
     this.dirty = this.whole = false;
     this.firstFollows = 0;
     this.unfinished = false;
+    this.firstWaiting = null;
     const before = kitSent();
     takeUnlaid();
     this.some = !whole;
@@ -232,10 +235,28 @@ export class SheetTree implements Forwarded {
     if (this.unfinished) UNFINISHED.add(this);
     else UNFINISHED.delete(this);
     // (ready a frame after its words are painted, their sizes laid out: waiting for a frame that sends nothing, a
-    // screen with anything moving in it, a spinner, was held its whole HOLD_MOST, and a tab showed seconds late)
-    if (this.hold) this.letGo(!this.unfinished && !labelsWaiting());
+    // screen with anything moving in it, a spinner, was held its whole HOLD_MOST, and a tab showed seconds late. A
+    // page still made in steps is ready once what's made reaches past what's seen: held till it was made whole, a
+    // hero's guide page showed 8 frames after its click, `lab ui --states guideSwitch`)
+    if (this.hold) this.letGo((!this.unfinished || this.seenMade()) && !labelsWaiting());
     if (this.hold) HOLDING.add(this);
     else HOLDING.delete(this);
+  }
+
+  /** Whether all of a page made in steps that can be seen is made: the first element still waiting stands past the
+   *  foot of the panel that scrolls it, or of the window (as last laid out: `inSteps` is only where what's above
+   *  doesn't move as it fills). */
+  private seenMade(): boolean {
+    const waiting = this.firstWaiting?.panel.rect();
+    if (!waiting) return false;
+    let foot = innerHeight;
+    for (let round = this.firstWaiting!.panel.parent; round; round = round.parent) {
+      if (!isScrolling(round)) continue;
+      const box = round.rect();
+      if (box) foot = Math.min(foot, box.y + box.h);
+      break;
+    }
+    return waiting.y >= foot;
   }
 
   /** The held rewrite let go once its new nodes are ready (`ready`) or it's been held `HOLD_MOST` frames: the panels
@@ -637,6 +658,7 @@ export class SheetTree implements Forwarded {
     if (kid.followed) return true;
     if (this.stepsDepth > 0 && this.stepsSpent()) {
       this.unfinished = true;
+      this.firstWaiting ??= kid;
       return false;
     }
     if (this.stepsDepth > 0 && !this.firstFollows++) this.stepsBegan = perfClock.now();

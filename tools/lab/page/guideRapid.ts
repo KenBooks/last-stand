@@ -2,7 +2,8 @@
 // waiting for a page to show (from play: "if I speed click on foes in guide.... without waiting to load... it lags a
 // few seconds for the last one"). Every frame of it is held to 144 a second, and the last entry's page to be made
 // within the frames a page is given after its own click: the pages clicked past are left behind, never made.
-import type { Lab } from './lab';
+import type { Lab, PagePoint } from './lab';
+import { staleLooks } from './sentLooks';
 import { middleOf } from './lab';
 import { stillMaking } from '../../../src/ui/kit/drawn';
 import { portraitMade, type Who } from '../../../src/ui/guide/portraits';
@@ -10,12 +11,29 @@ import { portraitMade, type Who } from '../../../src/ui/guide/portraits';
 /** A frame's time (ms), as `guideWalk.ts` takes it: its step and the layout it left, and its parts over a ms. */
 export interface RapidFrame { stepped: number; laid: number; parts: string }
 
+/** How the clicks come: one a frame through the entries once, or every `everyMs` of the browser's time for
+ *  `forMs`, round the entries again as they run out (a player's pace: from play, 5 a second for 2 to 3 s, "fast
+ *  clicks in guide still freeze eventually", where one a frame through the foes once passed). */
+export interface ClickPace { everyMs: number; forMs: number }
+
+/** Clicks faster than frames: `clicks` of them between two frames, round the entries `rounds` times (a player's
+ *  clicks on a slow frame, or a mouse whose clicks come between two of the game's frames: from play, a page settled
+ *  with its words gone, where one a frame left none so). */
+export interface ClickBurst { clicks: number; rounds: number }
+
 /** What the rapid clicks cost. */
 export interface RapidClicks {
   /** what was clicked through (a section's name, and whether its pictures were made first) */
   name: string;
-  /** the entries clicked, one a frame */
+  /** the clicks made, one a frame or at a pace (`ClickPace`) */
   clicked: number;
+  /** the pace they came at, none for one a frame */
+  pace?: ClickPace;
+  /** several a frame, if so */
+  burst?: ClickBurst;
+  /** the texts on the guide once its last page was made, and those whose look in the engine isn't theirs */
+  texts: number;
+  stale: string[];
   /** each frame from the first click till the last entry's page was made (ms), and its parts */
   frames: number[];
   parts: string[];
@@ -55,9 +73,11 @@ function shownWhole(id: string): boolean {
   return marked === id && Boolean(words) && !stillMaking();
 }
 
-/** The open section's entries on the screen clicked one a frame (`frame` steps and times one), then frames till the
- *  last one's page is made. */
-export async function rapidClicks(lab: Lab, name: string, frame: () => Promise<RapidFrame>): Promise<RapidClicks> {
+/** The open section's entries on the screen clicked one a frame, or at `pace` (`frame` steps and times one), then
+ *  frames till the last one's page is made. */
+export async function rapidClicks(
+  lab: Lab, name: string, frame: () => Promise<RapidFrame>, pace?: ClickPace, burst?: ClickBurst,
+): Promise<RapidClicks> {
   const entries = entriesOnScreen();
   if (entries.length < 2) throw new Error(`lab: guidewalk: ${entries.length} entries on the screen to click through`);
   const points = entries.map((entry) => middleOf(entry));
@@ -68,11 +88,10 @@ export async function rapidClicks(lab: Lab, name: string, frame: () => Promise<R
     frames.push(time.stepped + time.laid);
     parts.push(time.parts);
   };
-  for (const at of points) {
-    await lab.click(at);
-    await timed();
-  }
-  const last = entries[entries.length - 1].dataset.ge!;
+  const clicked = burst
+    ? await clickInBursts(lab, points, burst, timed)
+    : pace ? await clickPaced(lab, points, pace, timed) : await clickEachFrame(lab, points, timed);
+  const last = entries[(clicked - 1) % entries.length].dataset.ge!;
   const lastAt = realNow();
   let madeIn = Infinity;
   for (let after = 1; after <= MOST_FRAMES; after++) {
@@ -86,7 +105,49 @@ export async function rapidClicks(lab: Lab, name: string, frame: () => Promise<R
   // (its own picture, with every frame of the wait for it held to a frame too)
   while (!portraitMade(last as Who) && realNow() - lastAt < PICTURE_MS) await timed();
   const pictureMs = portraitMade(last as Who) ? realNow() - lastAt : Infinity;
-  return { name, clicked: entries.length, frames, parts, madeIn, madeMs, pictureMs };
+  const { texts, stale } = staleLooks('#guide');
+  return { name, clicked, pace, burst, frames, parts, madeIn, madeMs, pictureMs, texts, stale };
+}
+
+/** `points` clicked `burst.clicks` at a time with no frame between, a frame drawn after each such run, round them
+ *  `burst.rounds` times: how many clicks. */
+async function clickInBursts(
+  lab: Lab, points: PagePoint[], burst: ClickBurst, timed: () => Promise<void>,
+): Promise<number> {
+  const total = points.length * burst.rounds;
+  let clicked = 0;
+  while (clicked < total) {
+    for (let run = 0; run < burst.clicks && clicked < total; run++) {
+      await lab.click(points[clicked % points.length]);
+      clicked++;
+    }
+    await timed();
+  }
+  return clicked;
+}
+
+/** `points` clicked one a frame, each frame timed: how many. */
+async function clickEachFrame(lab: Lab, points: PagePoint[], timed: () => Promise<void>): Promise<number> {
+  for (const at of points) {
+    await lab.click(at);
+    await timed();
+  }
+  return points.length;
+}
+
+/** `points` clicked in turn every `pace.everyMs` of the browser's time for `pace.forMs`, round them again as they
+ *  run out, every frame between drawn and timed: how many clicks. */
+async function clickPaced(lab: Lab, points: PagePoint[], pace: ClickPace, timed: () => Promise<void>): Promise<number> {
+  const began = realNow();
+  let clicked = 0;
+  while (realNow() - began < pace.forMs) {
+    if (realNow() - began >= clicked * pace.everyMs) {
+      await lab.click(points[clicked % points.length]);
+      clicked++;
+    }
+    await timed();
+  }
+  return clicked;
 }
 
 /** A time in ms, as a line says it. */
@@ -102,7 +163,15 @@ export function rapidLine(rapid: RapidClicks): string {
   const picture = Number.isFinite(rapid.pictureMs)
     ? `its picture made ${ms(rapid.pictureMs)} after its click`
     : `its picture not made in ${PICTURE_MS / 1000} s`;
-  return `rapid clicks, ${rapid.name}: ${rapid.clicked} entries one a frame; ${made}; ${picture}; slowest frame `
+  const how = rapid.burst
+    ? `${rapid.clicked} clicks, ${rapid.burst.clicks} between two frames`
+    : rapid.pace
+    ? `${rapid.clicked} clicks, one every ${rapid.pace.everyMs} ms for ${rapid.pace.forMs / 1000} s`
+    : `${rapid.clicked} entries one a frame`;
+  const looks = rapid.stale.length
+    ? `${rapid.stale.length} of ${rapid.texts} texts' looks in the engine not theirs (${rapid.stale.join(', ')})`
+    : `every one of ${rapid.texts} texts' looks in the engine theirs`;
+  return `rapid clicks, ${rapid.name}: ${how}; ${made}; ${picture}; ${looks}; slowest frame `
     + `${ms(rapid.frames[slowest])} (frame ${slowest + 1} of ${rapid.frames.length}: ${rapid.parts[slowest]}); `
     + `${over} frames over 6.94 ms`;
 }
@@ -111,5 +180,5 @@ export function rapidLine(rapid: RapidClicks): string {
 export function rapidProblems(rapid: RapidClicks, madeFrames: number): string[] {
   const slow = rapid.frames.some((time) => time > 1000 / 144);
   const late = rapid.madeIn > madeFrames || rapid.pictureMs > PICTURE_WAIT_MS;
-  return slow || late ? [rapidLine(rapid)] : [];
+  return slow || late || rapid.stale.length ? [rapidLine(rapid)] : [];
 }

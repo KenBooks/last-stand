@@ -10,13 +10,14 @@ import { accent } from '../diagFrame';
 import { CARDS } from '../tooltipPanel';
 import { FRAME, HIGHLIGHT, INK, WELL_LIT, alpha } from '../kit/theme';
 import { scrolledAcross } from '../kit/scroll';
-import { NARROW, innerOf } from './guideRoom';
+import { GUIDE_TEXT, NARROW, innerOf } from './guideRoom';
 import { PAGE } from './guidePageSheet';
 import { HERO_PAGE } from './guideHeroSheet';
 import { portrait } from './guidePaint';
 import { headLine } from '../heroesPaint';
 import type { TextStyle } from '../overlay/paint';
 import type { Rule, Sheet, SheetTree } from '../kit/sheet';
+import { textScaled } from '../kit/sheetRules';
 
 /** the list's pictures' side, wide and narrow (`.gd-mini`, `.gd-glyph`) */
 const MINI = { wide: 38, narrow: 28 };
@@ -111,5 +112,8 @@ export const plantInGuide = (rules: Sheet): (() => void) | null => tree?.plant(r
 
 /** The guide drawn by the engine from now on, the page's out of sight. */
 export function drawGuide(): void {
-  tree = drawModal('guide', [...CARDS, ...BOOK, ...ENTRIES, PAGE_BOX, PAGE_PARTS, ...PAGE, ...HERO_PAGE]);
+  const fixedPlaces = (rule: Rule): boolean => rule.at.includes('.gd-compare.keys');
+  const guide = textScaled([...BOOK, ...ENTRIES, PAGE_BOX, PAGE_PARTS, ...PAGE, ...HERO_PAGE], GUIDE_TEXT, fixedPlaces);
+  // (the tooltip cards it shares are as everywhere else)
+  tree = drawModal('guide', [...CARDS, ...guide]);
 }

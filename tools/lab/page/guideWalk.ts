@@ -25,13 +25,14 @@ import { repackHeld, repackLine, type RepackHeld } from './guideRepack';
 import { overHeld, overLine, type OverHeld } from './guideOver';
 import { markupLine, pagesMarkup } from './guideMarkup';
 import { rapidClicks, rapidLine, rapidProblems, type RapidClicks } from './guideRapid';
+import { plantStaleLook, staleLooks, watchSentLooks } from './sentLooks';
 
 /** Options of `lab guidewalk`. */
 export interface GuideWalkOptions {
   /** plant a fault the measure must catch: the atlas kept by the game's step alone (`atlas`), the first entry's
    *  click made 10 ms slower (`stall`), a repack painting every label again (`repaint`), or a repack's moves copied
    *  from beside their labels (`moved`), or the frames to be drawn over a kept scene left as drawn (`over`) */
-  canary?: 'atlas' | 'stall' | 'repaint' | 'moved' | 'over';
+  canary?: 'atlas' | 'stall' | 'repaint' | 'moved' | 'over' | 'stale';
 }
 
 /** how far right of its label the `moved` canary copies each label from in a repack (px) */
@@ -217,6 +218,11 @@ const ms = (time: number): string => `${time.toFixed(1)} ms`;
 /** The page's worst moment (ms): its click or its slowest frame. */
 const worstOf = (page: PageOpened): number => Math.max(page.click, ...page.frames);
 
+/** a player's fast clicks: 5 a second for 3 s (from play: "fast clicks in guide still freeze eventually") */
+const PLAYER_PACE = { everyMs: 200, forMs: 3000 };
+/** clicks faster than frames: three between two, round the foes on the screen twice */
+const BURST = { clicks: 3, rounds: 2 };
+
 /** The foes clicked through one a frame, as a player clicks without waiting for a page: their pictures made, then
  *  forgotten as a first visit has none (from play: "if I speed click on foes in guide.... without waiting to
  *  load... it lags a few seconds for the last one"); the pictures made again after. */
@@ -228,7 +234,17 @@ async function rapidRounds(lab: Lab, clicks: ClickTimer): Promise<RapidClicks[]>
   portraits.forgetPortraits();
   const unmade = await rapidClicks(lab, 'foes, their pictures not made', frame);
   await picturesMade(lab);
-  return [made, unmade];
+  // (and at a player's pace, its pictures not made: 5 clicks a second for 3 s, round the foes on the screen)
+  await openPage(lab, 'foes', '#guide [data-gs="foes"]', clicks);
+  portraits.forgetPortraits();
+  const paced = await rapidClicks(lab, 'foes at a player\'s pace, their pictures not made', frame, PLAYER_PACE);
+  await picturesMade(lab);
+  // (and faster than frames, several clicks between two)
+  await openPage(lab, 'foes', '#guide [data-gs="foes"]', clicks);
+  portraits.forgetPortraits();
+  const burst = await rapidClicks(lab, 'foes faster than frames, their pictures not made', frame, undefined, BURST);
+  await picturesMade(lab);
+  return [made, unmade, paced, burst];
 }
 
 /** `lab guidewalk`'s report. */
@@ -247,6 +263,7 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
   const movedBefore = atlasRepacks.moved;
   const pages: PageOpened[] = [];
   try {
+    watchSentLooks();
     await openByG(lab);
     const picturesMs = await picturesMade(lab);
     for (const section of SECTIONS) {
@@ -259,6 +276,7 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
     }
     const moved = atlasRepacks.moved - movedBefore;
     const rapid = await rapidRounds(lab, clicks);
+    if (canary === 'stale') return staleCanary();
     const held = await repackHeld(lab, canary === 'moved' ? MOVED_OFF : 0);
     const over = await overHeld(lab, canary === 'over');
     const markup = markupLine(pagesMarkup(), MARKUP_LISTED);
@@ -274,6 +292,15 @@ export async function guideWalk(lab: Lab, options: GuideWalkOptions): Promise<Re
     drawEveryFrame(true);
     window.__labClock.flow(false);
   }
+}
+
+/** The `stale` canary: a text's look sent without its picture once the rapid clicks are done, which must be read
+ *  as stale. */
+function staleCanary(): Report {
+  plantStaleLook('#guide');
+  const { texts, stale } = staleLooks('#guide');
+  const text = `canary: a text's look sent without its picture: ${stale.length} of ${texts} read stale`;
+  return { text, problems: stale.length ? [] : ['the look sent without its picture was missed'] };
 }
 
 /** The walk's lines and problems; under a canary, the problem it planted caught or not. */

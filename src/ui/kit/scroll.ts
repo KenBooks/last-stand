@@ -32,6 +32,9 @@ export function scrolls(panel: Panel, sideways = false): void {
   listen();
 }
 
+/** Whether `panel` scrolls (`scrolls`, either way). */
+export const isScrolling = (panel: Panel): boolean => scrolling.has(panel);
+
 /** How far `round` is scrolled across (px of the reference layout): the margin its first child stands left by. */
 export const scrolledAcross = (round: Panel | null): number => (round ? across.get(round) ?? 0 : 0);
 
@@ -56,7 +59,9 @@ function footOf(sides: Sides<Length> | Sides<number> | undefined): number {
 }
 
 /** How far `panel` can be scrolled (px of the reference layout): how far what's inside it reaches past its box, as
- *  CSS's flexbox reaches, each child's margin under it and the panel's own padding at its foot counted. */
+ *  CSS's flexbox reaches, each child's margin under it and the panel's own padding at its foot counted. A child faded
+ *  out reaches nothing: the pause menu's pages share one cell, and counted, the long Controls page (developer mode's
+ *  help) let a short page scroll into blank room. */
 export function scrollRoom(panel: Panel): number {
   const box = panel.rect();
   if (!box) return 0;
@@ -68,7 +73,7 @@ export function scrollRoom(panel: Panel): number {
   let laid = 0;
   for (const child of panel.inside) {
     const at = child.rect();
-    if (!at) continue;
+    if (!at || (child.looked.opacity ?? 1) <= 0) continue;
     const foot = at.y + at.h + scrolled - box.y;
     if (child.styled.position === 'absolute') laid = Math.max(laid, foot);
     else flowing = Math.max(flowing, foot + footOf(child.styled.margin) * k);
@@ -88,6 +93,21 @@ export function scrollTo(panel: Panel, to: number): void {
   }
   const held = Math.min(scrollRoom(panel), Math.max(0, to));
   panel.look({ scroll: held });
+}
+
+/**
+ * Every scrolling panel scrolled past what's inside it now held at its end, as the page holds an element's
+ * `scrollTop` when what's in it shrinks: the pause menu's cell scrolled down its Controls page and switched to a
+ * shorter tab stood scrolled past that page's top rows, blank to the foot, and nothing on the screen said it scrolled
+ * (from play: "it needs a game restart to be fixed"). Read off the frame's layout (`refreshPanels`, under
+ * `holdLayout`); a panel at its top costs nothing.
+ */
+export function holdScrollsIn(): void {
+  for (const panel of scrolling) {
+    if (panel.gone || across.has(panel) || panel.scrolled <= 0 || !panel.seen) continue;
+    const room = scrollRoom(panel);
+    if (panel.scrolled > room) panel.look({ scroll: room });
+  }
 }
 
 /** How far `panel` is scrolled the way it scrolls (px of the reference layout). */

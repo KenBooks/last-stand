@@ -11,8 +11,10 @@ import type { PanelLook } from '../../engine/ui';
 
 /** the most frames a rewrite is held: a page held longer shows as it comes, never late */
 export const HOLD_MOST = 8;
-/** the frames a rewrite is held after its words are painted: the frame they're laid out at their sizes in */
-export const LAID_AFTER = 2;
+/** the frames a rewrite is held once its words are painted: a text is laid out at its size as it's said (13597113e),
+ *  so the frame its last words were painted in is enough. Two, a frame more, and with the paints a frame held to 90,
+ *  a foe's guide page showed 5 frames after its click (`lab ui --states guideSwitch`) */
+export const LAID_AFTER = 1;
 
 /** What a tree holds while a rewrite gets ready: the panels replaced, still drawn, and the nodes made in their place,
  *  each with the look its rules give it (none till it's followed), given back the frame the old ones go; how many
@@ -73,7 +75,10 @@ export function standStill(node: Node, kids: Node[], scale: number): Panel[] {
 /** The hold let go: each new node shown as its rules have it and the panels replaced taken away, in the same frame
  *  (shown at the next follow instead, the frame between drew neither). */
 export function release(hold: Hold): void {
-  for (const [node, look] of hold.fresh) node.panel.look({ opacity: look?.opacity, keepsTexts: look?.keepsTexts });
+  // (a node a later rewrite took away is left: its panel's id is another's now)
+  for (const [node, look] of hold.fresh) {
+    if (!node.panel.gone) node.panel.look({ opacity: look?.opacity, keepsTexts: look?.keepsTexts });
+  }
   for (const panel of hold.old) panel.remove();
 }
 

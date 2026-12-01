@@ -128,7 +128,8 @@ const HELP = {
   before: ['expr', 'this expression run on the page (and awaited) just before its end is pictured: a change made to '
     + 'see what it does, as a material or a pass switched off'],
   read: ['expr', 'this expression read off the page once a visit or a scenario is done (a boot: its fight warm), '
-    + 'written to `out/read-N.json`: something the page keeps of its own'],
+    + 'written to `out/read-N.json`: something the page keeps of its own; from a file with `@path`, as `--before` (a walk '
+    + 'run while the trace still records: its frames are listed)'],
   help: ['', 'this'],
 };
 
@@ -232,7 +233,7 @@ export function readOptions(argv) {
     paints: written.paints === true,
     links: written.links === true,
     before: beforeOf(written.before),
-    read: written.read ?? null,
+    read: beforeOf(written.read),
     coldReturn: written['cold-return'] === true,
     restart: written.restart === true,
     covered: written.covered === true,

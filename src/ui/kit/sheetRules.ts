@@ -116,6 +116,32 @@ export interface Enters {
 /** A screen's style sheet: its rules in the cascade's order. */
 export type Sheet = readonly Rule[];
 
+/** A text's style with its size times `factor` (a style that sets none inherits its parent's, already scaled). */
+const sizedBy = (text: SheetText, factor: number): SheetText =>
+  (text.size === undefined ? text : { ...text, size: text.size * factor });
+
+/** A rule's text, as given or worked out, with its size times `factor`. */
+function dynSizedBy(text: Dyn<SheetText>, factor: number): Dyn<SheetText> {
+  if (typeof text !== 'function') return sizedBy(text, factor);
+  return (element, round) => sizedBy(text(element, round), factor);
+}
+
+/** `sheet` with every text's size times `factor` (its rules', what they put after or before an element, and as it's
+ *  hovered), its boxes as they were: a screen's words made larger alone (the guide's, from play: "lets also increase
+ *  fonts"). A box sized to its words grows with them; one of a fixed size keeps it, and its words are `kept` as the
+ *  stylesheet sizes them (the guide's styles' table: its names in places as wide as their pictures spilled out). */
+export function textScaled(sheet: Sheet, factor: number, kept: (rule: Rule) => boolean = () => false): Sheet {
+  return sheet.map((rule) => {
+    if (kept(rule)) return rule;
+    const scaled: Rule = { ...rule };
+    if (rule.text) scaled.text = dynSizedBy(rule.text, factor);
+    if (rule.after?.text) scaled.after = { ...rule.after, text: sizedBy(rule.after.text, factor) };
+    if (rule.before?.text) scaled.before = { ...rule.before, text: sizedBy(rule.before.text, factor) };
+    if (rule.hover?.text) scaled.hover = { ...rule.hover, text: sizedBy(rule.hover.text, factor) };
+    return scaled;
+  });
+}
+
 /** what CSS lays out inline: an element of these in a text's line is a run of it, not a box of its own */
 export const INLINE = new Set(['SPAN', 'B', 'STRONG', 'EM', 'I', 'SMALL', 'S', 'A', 'KBD', 'CODE', 'BR', 'ABBR',
   'TIME']);

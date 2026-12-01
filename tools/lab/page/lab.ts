@@ -87,6 +87,8 @@ declare global {
     __labMotion?: (reduced: boolean) => Promise<void>;
     /** the page's CPU slowed `rate` times, as the browser emulates a slower device's (`tools/lab/node/side.mjs`) */
     __labThrottle?: (rate: number) => Promise<void>;
+    __labMemory?: () => Promise<PageMemory>;
+    __labHeapSnapshot?: (name: string) => Promise<string>;
     /** the page put on another screen, as the browser emulates one (`tools/lab/node/side.mjs`) */
     __labScreen?: (screen: Screen) => Promise<void>;
   }
@@ -403,6 +405,16 @@ export interface Fixture {
    *  whose keys must go one way in the world; as the boot left it by default, which is the village's opening spot's
    *  and differs by class (the warrior's boot faced it a half turn round: `d` ran -x, `page/straightRun.ts`) */
   yaw?: number;
+}
+
+/** The page's memory after a full garbage collection (`Lab.memory`): the JavaScript heap in use and in all (bytes),
+ *  and the DOM's documents, nodes and event listeners. */
+export interface PageMemory {
+  heapUsed: number;
+  heapTotal: number;
+  documents: number;
+  nodes: number;
+  listeners: number;
 }
 
 /** the armour a hero can be seen wearing (`Gear`'s flags) */
@@ -1273,6 +1285,20 @@ export class Lab {
   async throttle(rate: number): Promise<void> {
     if (!window.__labThrottle) throw new Error('lab: throttle: this page can\'t slow its CPU (opened by an older lab)');
     await window.__labThrottle(rate);
+  }
+
+  /** The page's memory after a full garbage collection, the browser's own (`PageMemory`: its heap, the DOM's
+   *  counters), read through the DevTools protocol: what a leak grows. */
+  async memory(): Promise<PageMemory> {
+    if (!window.__labMemory) throw new Error('lab: memory: this page can\'t read its memory (opened by an older lab)');
+    return window.__labMemory();
+  }
+
+  /** The page's heap written down as a V8 heap snapshot after a garbage collection (`out/memory/<name>.heapsnapshot`,
+   *  `node/pageHeap.mjs`); its file's path, for the command's Node side to read (`node/fightHeap.mjs`). */
+  async heapSnapshot(name: string): Promise<string> {
+    if (!window.__labHeapSnapshot) throw new Error('lab: heapSnapshot: this page can\'t (opened by an older lab)');
+    return window.__labHeapSnapshot(name);
   }
 
   /**

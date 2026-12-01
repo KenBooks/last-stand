@@ -8,12 +8,21 @@ import { drawnFor } from '../kit/press';
 import { readUnlaid } from '../kit/sheetDirty';
 import { widthOf } from '../savesGrid';
 import { four, type Length } from '../../engine/ui';
+import { measure, type TextStyle } from '../overlay/paint';
 import type { Panel } from '../kit/panel';
 
 /** a narrow or short window: the entries in a row over the page (`(max-width: 760px), (max-height: 520px)`) */
 export const NARROW = mediaQuery('(max-width: 760px), (max-height: 520px)');
 /** a window too narrow for things side by side (`(max-width: 520px)`) */
 export const SKINNY = mediaQuery('(max-width: 520px)');
+
+/** the guide's words larger than the stylesheet's sizes, its boxes as they were (from play, of its lists, headers
+ *  and pages: "lets also increase fonts"); `guideSheet.ts` scales its rules' text by it */
+export const GUIDE_TEXT = 1.2;
+/** `text`'s size in `style` as the guide draws it (a column sized to its words: measured at the stylesheet's size,
+ *  the bars' names wrapped, "A / SECOND") */
+export const guideMeasure = (text: string, style: TextStyle): { w: number; h: number } =>
+  measure(text, { ...style, size: (style.size ?? 16) * GUIDE_TEXT });
 
 /** each panel's width when it was last laid out (px of its scale) */
 const known = new WeakMap<Panel, number>();

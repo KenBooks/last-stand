@@ -43,6 +43,8 @@ export class Bridge {
   private core: Core;
   /** The engine's handle, for the calls of the parts kept apart from the bridge (the overlay: engine/overlay.ts). */
   get handle(): Engine { return this.core.engine; }
+  /** The engine's memory's size (bytes): a WebAssembly memory only grows (`lab memory` holds it across waves). */
+  get memoryBytes(): number { return this.core.memory.byteLength; }
   private maps: Maps;
   private seeKinds: SeeKinds;
   private materials: Materials;

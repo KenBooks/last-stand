@@ -828,14 +828,6 @@ export function depthOfWhatStaysWhole(root: Node): void {
   }
 }
 
-/** Whether `kind` may thin any of itself this frame: none of its uniforms asks for any. */
-function mayThin(kind: keyof typeof kinds): boolean {
-  const u = kinds[kind] as Kind;
-  if (u.k.value.z > 0 || u.whole.value > 0) return true;
-  if ((u.doorOn ?? DOOR_SHUT).value !== 0) return true;
-  return u.sight === true && (u.sightOn ?? HALL_SIGHT).value !== 0;
-}
-
 /** The kinds that thin by blending and may thin now (a harness's: `lab village`'s sweep says them with each
  *  reading). */
 export const kindsThinning = (): string[] =>

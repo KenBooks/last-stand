@@ -248,6 +248,68 @@ function writesTold() {
 }
 
 /**
+ * What the page drew on its 2D canvases under the loading screen, by tenth of a second, the canvas's size and the
+ * game's function that drew: the calls, and their pixels where a call names them (a picture drawn or put, a rect
+ * filled). A first visit's still frames held by `RendererMainThread` (Chrome rastering the page's canvas work on
+ * its GPU's process, 184 to 444 ms) are named by the tenths they fall in: the maps' `putImageData` were not them.
+ */
+function canvasesTold() {
+  const context = globalThis.CanvasRenderingContext2D?.prototype;
+  if (!context) return;
+  const sums = new Map();
+  const caller = () => {
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 12;
+    const lines = String(new Error().stack).split('\n').slice(2);
+    Error.stackTraceLimit = limit;
+    const game = lines.find((line) => !/canvasesTold|<anonymous>/.test(line)) ?? lines[0] ?? '';
+    return game.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\/(assets\/)?/, '').slice(0, 80);
+  };
+  const add = (canvas, way, pixels) => {
+    const loading = document.getElementById('loading');
+    if (!loading || loading.classList.contains('done')) return;
+    const size = canvas ? `${canvas.width}x${canvas.height}` : '?';
+    const key = `${Math.floor(performance.now() / 100) / 10} ${size} ${way} ${caller()}`;
+    const sum = sums.get(key) ?? { calls: 0, pixels: 0 };
+    sum.calls++;
+    sum.pixels += pixels;
+    sums.set(key, sum);
+  };
+  const DRAWS = ['fill', 'stroke', 'fillText', 'strokeText', 'clearRect', 'strokeRect', 'clip'];
+  for (const name of DRAWS) {
+    const own = context[name];
+    if (typeof own !== 'function') continue;
+    context[name] = function (...args) {
+      add(this.canvas, name, 0);
+      return own.apply(this, args);
+    };
+  }
+  const fillRect = context.fillRect;
+  context.fillRect = function (x, y, width, height) {
+    add(this.canvas, 'fillRect', Math.abs(width * height) || 0);
+    return fillRect.call(this, x, y, width, height);
+  };
+  const drawImage = context.drawImage;
+  context.drawImage = function (image, ...args) {
+    const drawn = args.length >= 4 ? args[args.length - 2] * args[args.length - 1] : (image?.width ?? 0) * (image?.height ?? 0);
+    add(this.canvas, 'drawImage', Math.abs(drawn) || 0);
+    return drawImage.call(this, image, ...args);
+  };
+  const putImageData = context.putImageData;
+  context.putImageData = function (data, ...args) {
+    add(this.canvas, 'putImageData', (data?.width ?? 0) * (data?.height ?? 0));
+    return putImageData.call(this, data, ...args);
+  };
+  const getImageData = context.getImageData;
+  context.getImageData = function (x, y, width, height, ...rest) {
+    add(this.canvas, 'getImageData', Math.abs(width * height) || 0);
+    return getImageData.call(this, x, y, width, height, ...rest);
+  };
+  const line = ([key, sum]) => `${key}: ${sum.calls} calls${sum.pixels ? `, ${sum.pixels} px` : ''}`;
+  globalThis.__canvasesRead = () => [...sums].map(line);
+}
+
+/**
  * Each submit of the page's to a GPU queue timed on the GPU, from the loading screen to 5 s after it's gone, and the
  * passes in each that took the GPU longest, by their pipelines' labels with their draws and dispatches:
  * `--variants submitsTold --read "window.__submitsRead()"`, and every submit in that time, its passes and draws
@@ -549,6 +611,7 @@ export const VARIANTS = {
   builtAsideTold: { script: builtAsideTold },
   madeUnderLoadingTold: { script: madeUnderLoadingTold },
   writesTold: { script: writesTold },
+  canvasesTold: { script: canvasesTold },
   submitsTold: { script: submitsTold },
   // (its digits this run's own: a second run finds none of the first's in the driver's cache)
   newShaders: { script: newShaders, arg: String(1000 + (Date.now() % 9000)) },
