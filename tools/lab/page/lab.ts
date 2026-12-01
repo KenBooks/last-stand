@@ -29,6 +29,7 @@ import { groundHeight } from '../../../src/world/ground';
 type RunPhaseModule = typeof import('../../../src/world/runPhase');
 import { buildHotbar } from '../../../src/ui/hud';
 import * as culling from '../../../src/world/culling';
+import * as said from '../../../src/engine/said';
 import { loadProfile } from '../../../src/loot/profile';
 import { isReadying, readyingLabel } from '../../../src/game/warm';
 import { pressHeld } from './holdPress';
@@ -539,6 +540,9 @@ export class Lab {
     // commit has no sit)
     (Player as { sitsAtFirst?: boolean }).sitsAtFirst = false;
     (G.player as { sits?: boolean }).sits = false;
+    // (the engine's checks of its frame after the load held: each a read back from the GPU, they fell in a command's
+    // first measure; an older commit has no `holdFrameChecks`)
+    (said as { holdFrameChecks?: (held: boolean) => void }).holdFrameChecks?.(true);
     const gl = G.renderer;
     const draw = gl.render.bind(gl);
     gl.render = (scene, camera) => {

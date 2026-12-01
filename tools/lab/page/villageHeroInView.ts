@@ -27,6 +27,7 @@ import * as world_ from '../../../src/world/village';
 import { CAMERA } from '../../../src/data/balance';
 import { COTTAGE } from '../../../src/world/villagePlan';
 import { wallHit } from '../../../src/world/wall';
+import { RUST } from '../../../src/engine';
 import { drawFrame, type Canvas } from './light';
 import { timeCalls } from './timing';
 import { changedShare, viewBy } from './villageHallCull';
@@ -219,6 +220,12 @@ async function readBehind(lab: Lab, prop: BehindProp, canary: boolean): Promise<
   const seen = shownOf(lab, pixels);
   // (the canary's column gone whole, as it was in play)
   if (canary && prop.leastLeft !== undefined) fadeWhole('hallColumn', 1);
+  // (the hole open and shut each drawn with the sun's map drawn that frame, and one drawn first: kept between turns,
+  // two frames drawn back to back differed by 0.06% with no hole changed, and the stair's cheek, held to 0.05%,
+  // failed in the suite's order)
+  const turns = RUST.tune.shadowTurns;
+  RUST.tune.shadowTurns = 0;
+  drawFrame(lab);
   const open = drawFrame(lab);
   holdPropHole(true);
   // (the hall's columns thin whole, by a share of their own: shut, as the hole is)
@@ -230,6 +237,7 @@ async function readBehind(lab: Lab, prop: BehindProp, canary: boolean): Promise<
     fadeWhole('hallColumn', 1);
     left = columnLeft(open, shut, drawFrame(lab));
   }
+  RUST.tune.shadowTurns = turns;
   holdPropHole(false);
   await lab.step(1);
   const opened = changedShare(open, shut);

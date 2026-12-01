@@ -62,10 +62,20 @@ export function frameChecked(): void {
   if (blacks === BLACK_CHECKS) fault('the frame is black', `every pixel of ${drawn.width}x${drawn.height}, ${BLACK_CHECKS} checks in a row`);
 }
 
+/** whether a harness holds the frame's checks after the load (`holdFrameChecks`) */
+let checksHeld = false;
+
+/** For a harness (tools/lab): the frame's checks after the load held, as each reads the frame back from the GPU:
+ *  on a page booted for a command they fell in its first measure, a frame of 33 ms on the lent 4080 laptop where
+ *  its frames took 2 to 6 (`lab village --only heroesStandInPieces`). `lab rustcheck` checks frames itself. */
+export function holdFrameChecks(held: boolean): void {
+  checksHeld = held;
+}
+
 /** The engine's frame on `canvas` checked at its few frames after the load (`frame` counted from it). */
 export function watchFrame(canvas: HTMLCanvasElement, frame: number): void {
   drawn = canvas;
-  if (CHECKED_AT.includes(frame)) frameChecked();
+  if (CHECKED_AT.includes(frame) && !checksHeld) frameChecked();
 }
 
 /** A fault of `kind` kept, and the notice shown: `text` what was said of it. */
