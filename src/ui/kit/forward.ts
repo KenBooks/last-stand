@@ -148,10 +148,14 @@ function startDrag(source: Element, e: PointerEvent): void {
   drag = { source, data, over: null, accepted: false, ghost };
 }
 
-/** The drag event `type` at `e`'s place, told to `element`; whether the page cancelled it (a drop it takes). */
-function dragEvent(type: string, element: Element, e: PointerEvent, related: Element | null = null): boolean {
+/** The drag event `type` at `e`'s place, told to `element` with the drag's `data`; whether the page cancelled
+ *  it (a drop it takes). The data is handed over, never read from the drag in hand: a drag let go is no longer in
+ *  hand as its drop is told, and read from it the drop threw, nothing was dropped, the drag's end was never told
+ *  and its picture stayed on the screen (from play, on main: "when dragging weapon into off hand it freezes"). */
+function dragEvent(type: string, element: Element, e: PointerEvent, data: DataTransfer,
+  related: Element | null = null): boolean {
   const event = new DragEvent(type, { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY,
-    dataTransfer: drag!.data, relatedTarget: related });
+    dataTransfer: data, relatedTarget: related });
   return !element.dispatchEvent(event);
 }
 
@@ -161,26 +165,30 @@ function moveDrag(e: PointerEvent): void {
   // (its place in px of the touch controls' scale, which it's drawn at)
   const k = uiScales.touch;
   now.ghost.style({ inset: [e.clientY / k - GHOST / 2, 'auto', 'auto', e.clientX / k - GHOST / 2] });
-  dragEvent('drag', now.source, e);
+  dragEvent('drag', now.source, e, now.data);
   const under = elementAt(e.clientX, e.clientY) ?? document.body;
   if (under !== now.over) {
-    if (now.over) dragEvent('dragleave', now.over, e, under);
-    dragEvent('dragenter', under, e, now.over);
+    if (now.over) dragEvent('dragleave', now.over, e, now.data, under);
+    dragEvent('dragenter', under, e, now.data, now.over);
     now.over = under;
   }
-  now.accepted = dragEvent('dragover', under, e);
+  now.accepted = dragEvent('dragover', under, e, now.data);
 }
 
 /** The drag let go at `e`'s place: dropped where the page took it, ended either way. */
 function endDrag(e: PointerEvent): void {
   const now = drag!;
   drag = null;
-  if (now.over && now.accepted) dragEvent('drop', now.over, e);
-  else if (now.over) dragEvent('dragleave', now.over, e);
-  const end = new DragEvent('dragend', { bubbles: true, clientX: e.clientX, clientY: e.clientY,
-    dataTransfer: now.data });
-  now.source.dispatchEvent(end);
-  now.ghost.remove();
+  // (its picture gone and its end told whatever its drop does)
+  try {
+    if (now.over && now.accepted) dragEvent('drop', now.over, e, now.data);
+    else if (now.over) dragEvent('dragleave', now.over, e, now.data);
+  } finally {
+    now.ghost.remove();
+    const end = new DragEvent('dragend', { bubbles: true, clientX: e.clientX, clientY: e.clientY,
+      dataTransfer: now.data });
+    now.source.dispatchEvent(end);
+  }
 }
 
 /** A press let go at `e`'s place: its up told, and a click where it began on the same element (a button's by its

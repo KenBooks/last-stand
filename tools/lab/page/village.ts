@@ -91,6 +91,7 @@ import { doorConeOpens, heroSeenPastHall, noDotsBesideHall } from './villageHall
 import { columnsStayGhosts, portalOverAll, wallsPastHimWhole } from './villageSeenPast';
 import { startSpots, topKeepsHim } from './villageStart';
 import { rackOpensDuel } from './villageRack';
+import { itemsDragged } from './villageDrag';
 import { wornStaysOn } from './villageWorn';
 import { heroFaceNotBlinding } from './villageHeroFace';
 import { cameraBeforeWalls } from './villageCameraWall';
@@ -235,6 +236,7 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     sitFromEyes: async () => (await import('./villageSitEyes')).sitFromEyes(lab, options.canary),
     escClosesHelp: () => escClosesHelp(lab, options.canary),
     wornStaysOn: () => wornStaysOn(lab, options.canary),
+    itemsDragged: () => itemsDragged(lab, options.canary),
     heroFaceNotBlinding: () => heroFaceNotBlinding(lab, options.canary),
     heroBesideFire: () => heroBesideFire(lab, options.canary),
     sightBlacksOut: () => sightBlacksOut(lab, options.canary),
