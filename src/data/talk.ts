@@ -223,13 +223,13 @@ export const HOLLIS: Speaker = {
     // (he holds the circlet out to the hero while this shows: world/scholarRounds.ts `offer`, told by ui/talk.ts)
     questHand: {
       says: ['All ten? Let me see. Water-stained, boot-printed, and every one of them here. The charters are whole again.',
-        'Then this is yours. The circlet of the first wardens: it has waited in my drawer for feet worth quickening. Take it.'],
-      again: ['The circlet is still yours, whenever you will take it.'],
+        'Then this is yours to keep: the circlet of the first wardens, waiting in my drawer for feet worth quickening. It is not for wearing. Set it on its cushion in the house of records, and every hero who lives here will move the lighter for it.'],
+      again: ['The circlet still waits for you to carry it to the house of records.'],
       replies: [{ text: 'Take the circlet.', to: null, act: 'reward', quest: true }, { text: 'Not yet.', to: null }],
     },
     questDone: {
-      says: ['The charters are whole, and the circlet is yours. It rests on its cushion in the house of records, and walks with every hero you will ever be: +2% movement speed, forever.',
-        'Wear it in good health, and keep it from the masons.'],
+      says: ['The charters are whole, and the circlet rests on its cushion in the house of records. No one wears it: it is kept, and its blessing goes with every hero who lives here, +2% movement speed, forever.',
+        'Keep it dusted, and keep it from the masons.'],
       replies: [MORE, BYE],
     },
 
