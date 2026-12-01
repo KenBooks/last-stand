@@ -207,7 +207,10 @@ async function lookPage(lab: Lab, screen: HTMLElement): Promise<Found> {
 
 /** The screen closed and opened again on the hero in focus: the page last chosen still shown. */
 async function pageKept(lab: Lab, screen: HTMLElement, page: string): Promise<Found> {
-  const id = hall.hallHeroes()[hall.hallFocus()].id;
+  const hero = hall.hallHeroes()[hall.hallFocus()];
+  // (said, not thrown: the hall shut by the pages before, its heroes gone)
+  if (!hero) return { lines: [], problems: ['heroes: the hall had no hero in focus after its pages: shut by them'] };
+  const id = hero.id;
   closeHeroSelect();
   openHeroSelect(id);
   await lab.step(PAGE_FRAMES);

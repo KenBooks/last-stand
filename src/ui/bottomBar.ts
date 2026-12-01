@@ -52,8 +52,16 @@ const LABEL: TextStyle = {
   shadows: [{ x: 0, y: 1, blur: 2, color: '#000' }],
 };
 const DESKTOP: BarFit = { w: 300, h: 46, border: 2, radius: 23, text: TEXT, label: true };
-/** a bar's width with the bag open: its room's half less 300, from 110 to 300 (`#hud.bag .bar`) */
-const BAG_BAR = { least: 110, most: 300, less: 300 };
+/** a bar's width with the bag open: its room's half less 300, at most 300 (`#hud.bag .bar`) */
+const BAG_BAR = { most: 300, less: 300 };
+/**
+ * What a narrow window leaves a desktop bar (px of the HUD): each takes half the row the keys leave, its label
+ * shown from `label` wide, its words from `words`, the bar itself from `bare` (below it the bars go and the keys
+ * stay), `edge` kept clear at each side of the window. At 300 each whatever the window, a window 628 css px wide
+ * cut the health's and the energy's words off at its edges (from play on #975's preview: "all UI should be visible,
+ * if some parts cannot be fit... they need to go, but other parts need to remain visible and functional").
+ */
+const NARROW = { label: 220, words: 110, bare: 48, edge: 8 };
 /** the chevron beside the keys with the bag open (`#hud.bag #bb-toggle`): its width, its margin, its corners; its
  *  arrow (px of the art, its path drawn in a box 20 by 12), its slow beckon while the book is shut (its glow's opacity
  *  from 0.1 to 1 and back, 1.8 s a way; still at 0.7 with reduced motion) */
@@ -200,7 +208,7 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
     inner.w, inner.h, paintFill(stops, inner.w, inner.h, 1.8));
   const middle = new Panel(bar, { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' });
   const text = new Panel(middle, {});
-  if (fit.label) {
+  if (fit.label && (touch || w >= NARROW.label)) {
     const label = new Panel(bar, { position: 'absolute', inset: life ? [3, 'auto', 'auto', 22] : [3, 22, 'auto', 'auto'] });
     label.say(life ? 'Health' : 'Energy', LABEL);
   }
@@ -305,11 +313,14 @@ function make(touch: boolean, w = DESKTOP.w): Drawn {
 /** Whether the bottom bar is the bag's key bar now (`#hud.bag`: the bag open on a desktop). */
 const inBag = (): boolean => !!document.getElementById('hud')?.classList.contains('bag');
 
-/** A desktop bar's width now: the whole, or with the bag open its room's half less 300, from 110 to 300. */
+/** A desktop bar's width now (px of the HUD): half the row the keys leave in the window, 300 at most, or with the
+ *  bag open its room's half less 300. Under `NARROW.bare` the bars aren't drawn (`follow`). */
 function barWidth(): number {
-  if (!inBag()) return DESKTOP.w;
-  const half = bagRoom() / (uiScales.hud || 1) / 2 - BAG_BAR.less;
-  return Math.round(Math.max(BAG_BAR.least, Math.min(BAG_BAR.most, half)));
+  const scale = uiScales.hud || 1;
+  if (inBag()) return Math.round(Math.min(BAG_BAR.most, bagRoom() / scale / 2 - BAG_BAR.less));
+  const keys = drawn?.hotbar ? hotbarWidth(drawn.hotbar) : 2 * BAG_BAR.less;
+  const room = (innerWidth - 2 * NARROW.edge) / scale;
+  return Math.floor(Math.min(DESKTOP.w, (room - keys) / 2));
 }
 
 /** The chevron brought up to the page's: shown with the bag open, its arrow down with the book open, its glow
@@ -375,7 +386,9 @@ function followBar(bar: DrawnBar, page: Element | null): void {
     easeTo(bar.lag, shareOf(page.querySelector('.lag')), LAG_WAIT);
     bar.lagClip.style({ width: bar.inner.w * easedNow(bar.lag) });
   }
-  bar.text.say(page.querySelector('.txt')?.textContent ?? '', bar.fit.text);
+  // (none where the bar's too narrow for them: `NARROW.words`)
+  const words = bar.fit.label && bar.fit.w < NARROW.words ? '' : page.querySelector('.txt')?.textContent ?? '';
+  bar.text.say(words, bar.fit.text);
   // (`lowpulse`: its brightness to 1.8 and back, each way eased, as the page's alternating animation)
   const low = page.classList.contains('low');
   const phase = (now() / PULSE) % 2;
@@ -408,7 +421,10 @@ function follow(): void {
   const shows = pageShows(page);
   if (!drawn && !shows) return;
   const touch = input.touchMode;
-  const width = touch ? touchBarWidth() : barWidth();
+  const wanted = touch ? touchBarWidth() : barWidth();
+  // (a bar too narrow to draw is made at the least and left out of the row: the keys keep the middle)
+  const bare = !touch && wanted < NARROW.bare;
+  const width = bare ? NARROW.bare : wanted;
   if (drawn && (drawn.touch !== touch || drawn.life.fit.w !== width)) {
     drawn.root.remove();
     drawn = null;
@@ -432,6 +448,8 @@ function follow(): void {
   }
   followBar(d.life, page.querySelector('.bar.life'));
   followBar(d.energy, page.querySelector('.bar.energy'));
+  d.life.ring.show(!bare);
+  d.energy.ring.show(!bare);
   const bar = document.getElementById('hotbar');
   if (d.hotbar && d.spacer && bar) {
     followHotbar(d.hotbar, bar);

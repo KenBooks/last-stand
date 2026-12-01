@@ -9,14 +9,23 @@
 const UPRIGHT_PHONE = '(orientation: portrait) and (max-width: 600px)';
 const upright = matchMedia(UPRIGHT_PHONE);
 
+/** the widest a phone's screen is across its short side (css px), as the notice's CSS has it */
+const PHONE_SCREEN = 600;
+
+/** Whether the page is on a phone's screen, whatever its window: a desktop window narrowed upright has a desktop's
+ *  screen behind it, and was told to turn its device and couldn't play (from play on #975's preview: "we need to
+ *  support responsive browser size changes on desktop too"). */
+const phoneScreen = (): boolean => Math.min(screen.width, screen.height) <= PHONE_SCREEN;
+
 /** the choice waiting for the phone to turn, if one is */
 let waiting: (() => void) | null = null;
 
-export const uprightPhone = (): boolean => upright.matches;
+export const uprightPhone = (): boolean => upright.matches && phoneScreen();
 
-/** From now on the game asks for the screen sideways: the lobby (or a run) is what's shown. */
+/** From now on the game asks for the screen sideways: the lobby (or a run) is what's shown. A phone's alone: a
+ *  desktop's window is played at any shape. */
 export function landscapeOnly(): void {
-  document.body.classList.add('landscape-only');
+  if (phoneScreen()) document.body.classList.add('landscape-only');
 }
 
 /** Whether a choice is held for the phone to turn. */
@@ -29,7 +38,7 @@ export const landscapeAsked = (): boolean => waiting !== null;
  * Asked again while one waits, the later `go` replaces it.
  */
 export function whenLandscape(go: () => void): void {
-  if (!upright.matches) { go(); return; }
+  if (!uprightPhone()) { go(); return; }
   document.body.classList.add('turn-asked');
   lockLandscape();
   const first = waiting === null;

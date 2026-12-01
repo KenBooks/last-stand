@@ -66,7 +66,9 @@ export const COLOUR_PICKER: Sheet = [
   { at: '#hero-colour-settings .coop-colour', box: { justify: 'start', gap: 6 } },
   // (growing into the rest of its line: as wide as its swatches alone, rounding wrapped Any onto a line of its own)
   { at: '#hero-colour-settings .cc-swatches', box: { justify: 'start', grow: 1 } },
-  { at: '#hero-colour-settings', box: { margin: [0, 0, 8, 0] } },
+  // (the grid's whole width, as `grid-column: 1 / -1` gives it: measured at its one line's width, a narrow window's
+  // wrapped Any was laid under the next setting, which took its clicks: `lab ui --states pauseSettings --screen 628x545@1.25`)
+  { at: '#hero-colour-settings', box: { margin: [0, 0, 8, 0], width: '100%' } },
   {
     at: '.cc-swatch',
     box: () => ({ width: side(), height: side(), minWidth: TOUCH() ? side() : undefined, padding: 0, border: 2 }),
