@@ -594,7 +594,25 @@ async function keptCanaryProblems(options: Parameters<typeof profile>[0]): Promi
   return caught ? [] : [`canary: a paused profile's frames left as drawn went unseen (drawn: ${stillCount.why})`];
 }
 
-/** A profile's progress said in the page's console as each part begins, with its frames so far: a profile held
+/** The problems of a page's part over the paused world (the pause menu, `ScenePart.overStill`): timed over the world
+ *  as the paused game leaves it, never drawn again under it (drawn under its blur every frame, a phone's profile
+ *  showed 5 frames a second there, timing what play never draws). Its canary: the same part not so marked must draw
+ *  every frame. */
+async function overStillProblems(options: Parameters<typeof profile>[0]): Promise<string[]> {
+  const turns = { rounds: 1, frames: 2, settle: 0 };
+  const keptWith = async (overStill: boolean): Promise<number> => {
+    const part: ScenePart = { name: 'a page\'s part over the paused world', change: () => undefined, overStill };
+    const before = stillCount.kept;
+    await pausedAsPlayed(() => profile({ ...options, canary: false, parts: [], turns, pageParts: [part] }));
+    return stillCount.kept - before;
+  };
+  const problems: string[] = [];
+  if (!((await keptWith(true)) > 0)) problems.push('a page\'s part over the paused world drew the world every frame');
+  if ((await keptWith(false)) > 0) problems.push('canary: a page\'s part over a moving world left frames as drawn');
+  return problems;
+}
+
+/** A profile's progress said in the page's console as each part begins and every 100 frames: a profile held
  *  somewhere is then said where by the lab's timeout (`withinCommandLimit` in node/side.mjs). */
 function partSaid(): (progress: ProfileProgress) => void {
   let said = '';
@@ -634,6 +652,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     const problems = command.canary ? canaryProblems(found) : [];
     problems.push(...keptProblems(stillCount.kept - keptBefore));
     problems.push(...(await keptCanaryProblems(options)));
+    problems.push(...(await overStillProblems(options)));
     problems.push(...wakeProblems(wake, 'the profile'));
     if (command.canary && !unwatched) problems.push('canary: no wake lock asked for went unseen');
     problems.push(...await tuneProblems(tuned, options));

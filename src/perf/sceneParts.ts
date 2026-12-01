@@ -21,6 +21,9 @@ export interface ScenePart {
   restore?: () => void;
   /** why it can't be timed here, where it can't (the report says so in its place) */
   untimed?: string;
+  /** a page's part shown over the world as the paused game leaves it, never drawn again while nothing changes (the
+   *  pause menu): timed so, not over a world drawn every frame */
+  overStill?: boolean;
 }
 
 /** Every object under the scene that `wanted` picks, shown now. */

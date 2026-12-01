@@ -678,7 +678,13 @@ async function shownCosts(parts: ScenePart[], shownFrame: TimedDraw,
   try {
     for (const part of parts) {
       progress.part = part.name;
-      costs.push(await partAlone(part, () => costOf(part, shownFrame, PAGE_TURNS, meanOf)));
+      // (a part over the paused world timed over it as play leaves it, not drawn again: `ScenePart.overStill`)
+      drawEveryFrame(!part.overStill);
+      try {
+        costs.push(await partAlone(part, () => costOf(part, shownFrame, PAGE_TURNS, meanOf)));
+      } finally {
+        drawEveryFrame(true);
+      }
       part.change(false);
     }
     progress.part = 'the frame as shown';

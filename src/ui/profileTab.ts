@@ -22,7 +22,10 @@ const PARTS_SHOWN = 3;
  *  the whole screen behind it (a phone's lobby fell from 75 frames a second to 35 under it, trace 05C8-3E1V). */
 const PAGE_PARTS = [
   { name: 'on screen: the panels (HUD, lobby, overlays)', change: (on: boolean) => showing('profiling-panels', on) },
-  { name: 'on screen: the pause menu and its blur', change: (on: boolean) => showing('profiling-pause', on) },
+  // (over the world as the paused game leaves it: drawn again under the blur every frame, a phone showed the profile
+  // at 5 frames a second there, timing what play never draws)
+  { name: 'on screen: the pause menu and its blur', change: (on: boolean) => showing('profiling-pause', on),
+    overStill: true },
 ];
 
 /** A page's part shown or hidden while the profiler runs (`body.profiling`, `styles/_perfAsk.scss`). */
