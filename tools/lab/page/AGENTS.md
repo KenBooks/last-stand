@@ -121,6 +121,17 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   leak keeps is named by `--snapshots`' way from the root to a sample of each kind: grouped by the first holder alone,
   a node's holders are its own children's `parent` edges and named nothing (`node/fightHeap.mjs`, `stepsFromRoot`).
 - `music.ts`: the village's lobby plays the hour's battleground's track (`biomeOfHour`): each round holds the hour to its battleground's (`HOUR_OF`), and the lab's own hour had the forest's lobby play the crypt's.
+- `odoHands.ts`, `odoLedger.ts`: a hand's skin is posed as it's drawn, by dual quaternions (`dualSkinned`, `dqsBlend`'s
+  sum): a `Vec4` sum must start at `(0, 0, 0, 0)`, as its constructor's w is 1, and with the dual part's w off by one
+  every point read 1.6 m off its hand. Each point is checked to lie on its hand (`SKIN_REACH`), which caught it; with it
+  read so, nothing reached the ledger and the read passed. A point is judged by its least way out of the ledger's
+  solids (`ledgerDepth`), not straight down: a fingertip squaring the book's fore-edge, a millimetre inside it, read
+  10 mm into the pages.
+- `odoTouch.ts`: a solid's deepest point is always near its middle once a hand passes through it, so a read of "0.1 cm
+  off its axis" is a hand through the jar, not a point misread: say which thing (a jar's number, held or not, how far
+  off its hold), where each hand is sent and the frame's task. Read so, the jar's faults were four different ones in
+  turn (the shelf's nudge, a jar beside the one taken, the jar's turn swapped as it was taken, the reach a few
+  centimetres short), each found by its line.
 - `outlineShape.ts`, `outlines.ts`: `lab outlines` holds every kind of outline the game draws (the hall's hero, the
   hero in the village, a foe, a seat by the campfire) to the thing's silhouette, read from frames drawn at one moment
   with no outline, the thing shown and hidden: read with the outline drawn, its glow round the line went as the thing

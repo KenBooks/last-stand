@@ -27,3 +27,28 @@ facing) of the pen and the dagger, his shoulder from behind, and the scale and t
 alone.
 
 The frame as the player sees it is reported (its draws and triangles: the screen's render's, shadows' passes among them), so a change to the shop's goods says what it costs, and before and after pictures of the room from its door, the showpieces (`odo-showpiece-sword`, `odo-showpiece-circlet`) and the display table are made with `--ab`. `lab merchant` waits for Odo to reach his desk before picturing him at the trade.
+
+His hands against his ledger (`page/odoLedger.ts`, #1068), at the end of the run or alone with `--ledger` (about a
+minute): with the hero at the counter, each way of waiting at his desk held in turn (`OdoLife.holdWaiting`: resting,
+reading the ledger with his arms at his sides, leaning, thumbs in his belt) and read every frame for 7 s, then a line written with the hero by
+the door, 10 s. Every point of both hands' skin and nails as drawn (blended by dual quaternions, as the hands are
+skinned) must go no more than 2 mm into the ledger's cover or its pages' block (`INTO_LEDGER_MOST`, a point's least way
+out: `ledgerDepth` in `odoLife.ts`); each point is checked to lie on its hand first. Each way is pictured from over the
+counter as the player stands at it and from his side (`odo-ledger-rest`, `-read`, `-lean`, `-write`), the frame a
+hand went deepest past the limit too (`odo-ledger-into`), and the player's view at rest. Its canary reads his hands
+15 mm lower, sunk into the pages where they rest on them, which must be caught; `--canary` on the whole run plants it
+with the feet's.
+
+Every frame he's posed, his hands' skin as drawn (`page/odoHands.ts`) is read against what he handles
+(`page/odoTouch.ts`, from Kenneth's play on #1068): each jar on the crate and the shelf where a wrist is within 40 cm
+(its lathe's profile and stopper), his scale (its base's drums, its post, fork, beam, pointer's plate and chains as
+rods, its pans' dishes and rims) and the gems' bowl (through its inside under its rim); and while he holds the duster,
+its stick against the shelves' boards and brackets (`OdoShop.dust.boards`). Each 2 mm at most (`TOUCH_MOST`), its
+worst frame pictured (`odo-into-jar`, `-scale`, `-bowl`, `-stick`). The weighing is seen twice, a coin and then a gem
+(`OdoLife.weighed` set before each). Its canary reads the jars, the scale and the bowl 15 mm wider and the shelves 5 cm
+out, each of which must be caught. Two more every frame (Kenneth's play on #1068): his head's side tilt off his chest's
+up, 12 degrees at most (`TILT_MOST`), and, while he has held a jar 20 frames, his left hand's digits' pads on its glass
+(each digit's last segment's skin within 3 mm of the jar's surface, `PAD_ON_GLASS`; at most one of the five off it,
+`PADS_OFF_MOST`: the thumb's wrap is the loosest); their canaries roll his head 0.6 rad and straighten his fingers off
+the jar. `--tasks stock,dust,...` runs those tasks alone from the hero by the door, no
+walk-in, glance or ledger (about 20 s a task once `lab:serve` has a page booted).
