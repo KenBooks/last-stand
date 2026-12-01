@@ -10,6 +10,12 @@ export interface LegPart { from: Node; to: Node; r: number }
 
 /** How many times the push is spread over each point's neighbours, and how much of a neighbour's it takes each time. */
 const SPREAD = { passes: 6, share: 0.7 };
+/** how many times each point is pushed off each leg in turn before the push is spread (a tilted leg takes a few
+ *  pushes forward to leave: pushed once, out along the room's way and not the leg's, a point was still inside a thigh
+ *  swung forward walking, Victor's review of #1062, "his legs clip through apron") */
+const PUSH_PASSES = 4;
+/** and how many times again once spread (a pass alone left the skirt 0.8 cm inside a shin, `lab tavern`) */
+const SPREAD_PUSHES = 2;
 
 /** One mesh carried by the cloth: each of its points moved as the mean of its nearest cloth points' moves. */
 interface Rider { mesh: Mesh; rest: Float32Array; near: Int32Array; weight: Float32Array }
@@ -62,24 +68,7 @@ export class LegCloth {
   lay(): void {
     const rest = this.rest, moved = this.moved, points = rest.length / 3;
     moved.fill(0);
-    // --- each point's push out of each leg's capsule, in the hips' frame ---
-    for (const leg of this.legs) {
-      this.hips.worldToLocal(leg.from.getWorldPosition(this.a));
-      this.hips.worldToLocal(leg.to.getWorldPosition(this.b));
-      for (let i = 0; i < points; i++) {
-        this.p.set(rest[i * 3] + moved[i * 3], rest[i * 3 + 1] + moved[i * 3 + 1], rest[i * 3 + 2] + moved[i * 3 + 2]);
-        nearestOnSegment(this.p, this.a, this.b, this.c);
-        const off = this.p.sub(this.c), d = off.length();
-        if (d >= leg.r) continue;
-        // (moved straight forward, off the front of the leg: the leather hangs before the legs, and pushed out all
-        // round them it wrapped each thigh in a tube with a hollow round it)
-        const side = Math.hypot(off.x, off.y);
-        if (side >= leg.r) continue;
-        const ahead = Math.sqrt(leg.r * leg.r - side * side);
-        if (off.z >= ahead) continue;
-        moved[i * 3 + 2] += ahead - off.z;
-      }
-    }
+    this.push(PUSH_PASSES);
     // --- the push spread over each point's neighbours on the grid, never less than its own ---
     const cols = this.cols, rows = points / cols, spread = this.spread;
     for (let pass = 0; pass < SPREAD.passes; pass++) {
@@ -101,6 +90,10 @@ export class LegCloth {
       }
       moved.set(spread);
     }
+    // (and pushed off the legs again once spread: spread forward with its neighbours, a point on the skirt's edge beside a
+    // thigh swung forward was carried into that thigh's side, 4.1 cm, as his knee came up walking, Victor's review of
+    // #1062, `lab tavern`)
+    this.push(SPREAD_PUSHES);
     write(this.cloth, rest, moved);
     // --- the pieces sewn on it carried with it ---
     for (const rider of this.riders) {
@@ -114,6 +107,29 @@ export class LegCloth {
         }
       }
       write(rider.mesh, rider.rest, out);
+    }
+  }
+
+  /** Each point pushed straight forward off each leg's capsule it's inside, in the hips' frame, `passes` times over
+   *  (a tilted leg takes a few pushes forward to leave). */
+  private push(passes: number): void {
+    const rest = this.rest, moved = this.moved, points = rest.length / 3;
+    for (let pass = 0; pass < passes; pass++) for (const leg of this.legs) {
+      this.hips.worldToLocal(leg.from.getWorldPosition(this.a));
+      this.hips.worldToLocal(leg.to.getWorldPosition(this.b));
+      for (let i = 0; i < points; i++) {
+        this.p.set(rest[i * 3] + moved[i * 3], rest[i * 3 + 1] + moved[i * 3 + 1], rest[i * 3 + 2] + moved[i * 3 + 2]);
+        nearestOnSegment(this.p, this.a, this.b, this.c);
+        const off = this.p.sub(this.c), d = off.length();
+        if (d >= leg.r) continue;
+        // (moved straight forward, off the front of the leg: the leather hangs before the legs, and pushed out all
+        // round them it wrapped each thigh in a tube with a hollow round it)
+        const side = Math.hypot(off.x, off.y);
+        if (side >= leg.r) continue;
+        const ahead = Math.sqrt(leg.r * leg.r - side * side);
+        if (off.z >= ahead) continue;
+        moved[i * 3 + 2] += ahead - off.z;
+      }
     }
   }
 }

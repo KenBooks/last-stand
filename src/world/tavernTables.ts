@@ -44,6 +44,18 @@ export function edgeNear(t: TableTop, x: number, z: number): Edge {
   return { x: ex, z: ez, nx: ox / d, nz: oz / d };
 }
 
+/** Each side of `t` at its point nearest (x, z), and the way out from it there (a round top's nearest edge alone): where
+ *  something on the top could be reached from. */
+export function edgesOf(t: TableTop, x: number, z: number): Edge[] {
+  if (t.r !== undefined) return [edgeNear(t, x, z)];
+  const hx = t.hx!, hz = t.hz!;
+  const alongX = t.x + Math.max(-hx, Math.min(hx, x - t.x)), alongZ = t.z + Math.max(-hz, Math.min(hz, z - t.z));
+  return [
+    { x: t.x + hx, z: alongZ, nx: 1, nz: 0 }, { x: t.x - hx, z: alongZ, nx: -1, nz: 0 },
+    { x: alongX, z: t.z + hz, nx: 0, nz: 1 }, { x: alongX, z: t.z - hz, nx: 0, nz: -1 },
+  ];
+}
+
 /** `p` moved out from `t` to `keep` past its edge, if it's nearer (a body's middle kept that far off the top). */
 export function keepOffTop(t: TableTop, p: { x: number; z: number }, keep: number): void {
   if (pastEdge(t, p.x, p.z) >= keep) return;

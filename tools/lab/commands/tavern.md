@@ -142,7 +142,28 @@ is half his own (out and back, so he sets it down at the bar); and the hops' fix
 quarter turn about 0.42 s, a half about 0.68 s, his feet's places turned a little ahead of his hips so they step round under it). `--canary` adds the rag let go
 mid-wipe, E read after the sit, and his free hand on the bar; the canary's wall now drops with him sent out
 before the bar first, and the dark water is judged against 2.5 times the wood (the water reads 3.4, the dark canary 1.6
-to 1.9). `--looks --round6` fails where E on a stool with a mug in hand leaves the mug other than held and undrunk. `--looks --round6` pictures round 6's moments alone
+to 1.9). `--looks --round6` fails where E on a stool with a mug in hand leaves the mug other than held and undrunk.
+
+Round 7 (`page/keeperRound7.ts`): tidying the bottles, his hands at least 8 cm apart across him (crossed, his left
+was to the right of his right) and his free hand no higher over his hips than 15 cm; the bar's call once he's served
+the hero (`counterCalls`): stood at the bar 6 s, he must not come to it, and with the talk opened he must come within
+8 s. `--canary` adds the bottles tidied with both hands crossed, and a served hero at the bar calling him.
+`--looks --round7` pictures a strip of each quiet task (the bottles looked over, the mugs counted, the shelf under the
+back counter checked, the plates studied) and of the bottles tidied, from behind his right shoulder and his left, and
+the bar's call from above; it fails where a quiet task never comes. The clear's line lists his steps with when each
+began, so a slow clear says where its time went.
+
+Victor's review of #1062 (`page/keeperCarry.ts`, `page/carrySeen.ts`, the first part of `--looks --round7`, and the
+carry measure every frame of his day too): a mug left on the long table by its bench, collected and carried to the tub,
+pictured from behind his left shoulder (Victor's angle) and his sides, and in strips from before and beside him as he
+walks; his left hand no further than 75 cm from his body across the floor as it takes a mug from a table (from beyond
+the bench it was some 90 cm, bent right over it); every point of the apron's skirt outside each trouser leg as drawn
+(8 mm of slack); and, walking with a mug, each hand turning back on its way at most 3 times a second in his chest's
+frame (a stride's two turns: shaking, it was 9 to 14). Its nearest point on a leg is `page/segment.ts`'s, unit tested:
+written in place, it read a point 11 cm before his knee as 2 cm from his shin. `--canary` adds the apron left as built
+and his carried hand shaken a centimetre either way. The pick-up's own canary is in the fixture: the long table's mug
+collected again where he stood before (`KEEPER_WAYS7.pickBentOver`), which must read past 75 cm (his day collects no
+mug from behind a bench, so the day's reading can't tell the two). `--looks --round6` pictures round 6's moments alone
 (`page/keeperRound6.ts`): his half turn from rest as a strip of frames from his side, his feet in every frame, beside
 the turn main had before round 5 (`KEEPER_PIVOT.on` 0, `--tune keeperPivot.on=0` for the day), the bar wiped through
 its circles from the hero's side, a stool sat by E with a mug, and walking as he drinks.

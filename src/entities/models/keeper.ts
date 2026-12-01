@@ -81,6 +81,9 @@ const GRASP_QUICK = 0.2, WRIST_GRASP_MOST = 0.35;
 const KIND_EASE = 8, ELBOW_UP_FROM = 0.3, ELBOW_UP_MOST = 0.9;
 /** the most a hand moves in his body's frame in a 60th of a second (m: 1.3 m/s, a quick reach's, the hand's spring's most) */
 const ARM_STEP_MOST = 0.02;
+/** how quickly his arms' walking swing follows the cycle's (1/s: a stride's swing comes through, a frame's waver and a
+ *  few frames held don't) */
+const ARM_SWING_EASE = 10;
 /** how long a thing just taken up takes to come into the fist (s) */
 const SEAT_EASE = 0.2;
 /** the most its move a frame changes from the last frame's (m: a hand speeds up and slows, never snaps) */
@@ -120,6 +123,9 @@ export const KEEPER_ARMS = { offBody: true };
 /** (a switch for `lab tavern --canary`: his walk with no lift and his hips not lowered, legs straight, which its knee
  *  check must catch) */
 export const KEEPER_GAIT = { flat: false, cross: false };
+/** (Victor's review of #1062, `lab tavern --canary`: the apron's skirt left as built over his legs; his carried hand
+ *  shaken a centimetre either way, frame by frame) */
+export const KEEPER_LOOKS7 = { apronStill: false, shake: false };
 const ARM_OFF_BODY = 0.012;
 const ELBOW_TRIES = [0, 0.15, -0.15, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4];
 /** the most an elbow turns about its line in a 60th of a second (rad: an elbow swung a whole try round in a frame
@@ -337,6 +343,8 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
 
   // --- his pose, a frame at a time ---
   let gaze = 0, bend = 0, crouch = 0, placings = 0, replant = true, phase = 0, walkSpeed = 0, hipsDrop = 0;
+  /** each arm's swing as last eased (`easeSwing`) */
+  const swingWas = [0, 1].map(() => ({ qs: new Quat(), qe: new Quat(), seen: false }));
   const movedFrom = new Vec3(), intendV = new Vec3(), intendQ = new Quat();
   const footAt = new Vec3(), legPole = new Vec3(), roomQ = new Quat();
   const footQ = new Quat(), kneeQ = new Quat(), X_AXIS = V(1, 0, 0);
@@ -580,6 +588,10 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // still did, his hand reaching for the broom from that swing)
     j.shoulderL.rotation.z += ARMS_PAST_BELLY;
     j.shoulderR.rotation.z -= ARMS_PAST_BELLY;
+    // (his arms' swing eased from the last frame's: the heroes' walk swings an arm by its thigh as the leg IK last placed
+    // it, and his thighs held still for a few frames then caught up, a hair either way frame to frame, so his free hand
+    // stood still, then stuttered back and forth, Victor's review of #1062: "His left arm is shaking", `lab tavern`)
+    easeSwing(dt);
     // (lowered or raised no faster than his planted legs follow: stood up 11 cm at once as he walked off from the tub,
     // a planted foot fell short of its spot and slipped 10 cm, `lab tavern`)
     const dropWanted = (crouch + knees) * 0.32;
@@ -620,7 +632,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // (the canary's straight legs: his knees locked after the gait has placed them)
     if (KEEPER_GAIT.flat && walkSpeed > 0.3) { j.kneeL.quaternion.identity(); j.kneeR.quaternion.identity(); }
     j.root.updateMatrixWorld(true);
-    apronCloth.lay();
+    if (!KEEPER_LOOKS7.apronStill) apronCloth.lay();
     // --- the body: leaning over his work, the head on what he looks at ---
     j.spine.rotation.x += 0.03 + (bend + lean) * 0.42 + (crouch + knees) * 0.2;
     j.chest.rotation.x += (bend + lean) * 0.18;
@@ -828,6 +840,22 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     was.seen = true;
   }
 
+  /** each arm's swing as the walk cycle sets it, eased from the last frame's (`ARM_SWING_EASE`), its shoulder and its
+   *  elbow: the canary's (`KEEPER_LOOKS7.shake`) left as the cycle sets it */
+  function easeSwing(dt: number): void {
+    const by = 1 - Math.exp(-ARM_SWING_EASE * dt);
+    for (const i of [0, 1] as const) {
+      const [shoulder, elbow] = i ? [j.shoulderR, j.elbowR] : [j.shoulderL, j.elbowL];
+      const was = swingWas[i];
+      if (was.seen && !KEEPER_LOOKS7.shake) {
+        shoulder.quaternion.copy(was.qs.slerp(shoulder.quaternion, by));
+        elbow.quaternion.copy(was.qe.slerp(elbow.quaternion, by));
+      }
+      was.qs.copy(shoulder.quaternion);
+      was.qe.copy(elbow.quaternion);
+      was.seen = true;
+    }
+  }
   /** `h`'s turn this frame (its `vis`) eased from the last, and whatever its hand holds turned by as much about it. */
   function easeWrist(h: Hand, i: number, dt: number): void {
     const want = wristWant.copy(h.vis.quaternion);

@@ -59,6 +59,8 @@ export const PLACES = {
   longTableFar: { x: -3.8, z: 0.02, facing: 0 },
   broom: { x: 4.85, z: 1.2, facing: EAST },
   poker: { x: 1.3, z: -2.85, facing: NORTH },
+  // (round 7: past the bar's end in his own aisle, before the plates' shelf on the back wall, x 3.2 to 4.8, 1.95 up)
+  plates: { x: 4.65, z: -3.35, facing: NORTH },
 } as const satisfies Record<string, Spot>;
 /** where the broom leans against the east wall by the bar's end, and the poker against the hearth (m, its foot) */
 export const BROOM_AT = { x: 5.32, z: 1.3 } as const;
@@ -109,6 +111,9 @@ export const TASK = {
   // (the empty one taken quicker, "faster and natural", Kenneth's round 3: drawn in 1.4 s and lifted in 0.8 before)
   take: 0.7, pour: 1.5, slide: 0.9, collect: 0.55, drawIn: 0.9, wash: 4.4, dry: 1.8, shelve: 0.7,
   wipeBar: 9, wipeTable: 6, sweep: 1.4, stoke: 5, cask: 4, bottles: 6, fetch: 0.8,
+  // (round 7's quiet tasks: the bottles looked over, the clean mugs counted, the counter's shelves checked, the plates
+  // studied)
+  lookBottles: 7, count: 6, checkStock: 6, plates: 7,
 } as const;
 /** a wash's parts (shares of it): the mug lowered into the water by the first, scrubbed inside until the second,
  *  rinsed with two dips until the third, and shaken off over the tub after */
