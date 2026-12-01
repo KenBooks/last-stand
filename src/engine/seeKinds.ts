@@ -196,9 +196,11 @@ export class SeeKinds {
 
   /** Whether `see`'s kind is a roof opened whole: over the room he stands in, the camera is in or he sees into,
    *  its fade in done (the owner's one exception to the houses' rule: "we will thin whole roof no matter what"),
-   *  so none of it is drawn (`TUNE.roofGone`). */
+   *  so none of it is drawn (`TUNE.roofGone`). Not in a frame drawn with nothing thinned (`TUNE.housesWhole`):
+   *  `lab houserule` finds the roof by it, and with the roof left out found none to judge. */
   roofOpen(see: SeeThrough | undefined): boolean {
-    return TUNE.roofGone > 0 && !!see?.roofs && this.cover(see) && (this.inside.get(see) ?? 0) >= 1;
+    if (TUNE.roofGone <= 0 || TUNE.housesWhole > 0) return false;
+    return !!see?.roofs && this.cover(see) && (this.inside.get(see) ?? 0) >= 1;
   }
 
   /** Whether `see`'s kind is a cover now: a part of a house, with the houses' rule on. */
