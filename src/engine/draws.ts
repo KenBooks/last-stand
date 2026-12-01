@@ -16,7 +16,7 @@ import { watchGeometries, watchMaterials } from './watchRules';
 import type { AnyMaterial, Materials } from './materials';
 import { SEE_FLAGS, type SeeKinds } from './seeKinds';
 import { OWN, OWN_FLOATS, OwnNumbers, ownWriterOf } from './ownNumbers';
-import { casterGeometry } from '../entities/models/farDetail';
+import { casterGeometry, casterHanded } from '../entities/models/farDetail';
 
 /** a record's flags (plan.rs) */
 const CASTS_SHADOW = 1, NEVER_CULLED = 2, SHADOW_ONLY = 4, ARMS = 8, SOLID = 16, LOW_RES = 32;
@@ -440,7 +440,10 @@ export class Draws {
     const range = mesh.geometry.drawRange;
     under.push(this.geometries.geometryId(mesh.geometry, look?.position, mesh), range.start, range.count,
       mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0, mesh.frustumCulled ? 1 : 0, mesh.layers.mask,
-      this.instanced.get(mesh as InstancedMesh) ?? 0, (mesh.geometry as InstancedGeometry).instanceCount ?? 0);
+      this.instanced.get(mesh as InstancedMesh) ?? 0, (mesh.geometry as InstancedGeometry).instanceCount ?? 0,
+      // (its caster of fewer triangles handed over: made a few frames after its first records, which cast every
+      // triangle, and left out of these, a hero's were never written again and he cast his whole body for good)
+      casterHanded(mesh) ? 1 : 0);
     return under;
   }
 

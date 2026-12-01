@@ -99,6 +99,14 @@ export function casterGeometry(mesh: Mesh): Geometry | null {
   return null;
 }
 
+/** Whether `mesh`'s caster of fewer triangles is handed over (asked with nothing made): what its records are written
+ *  under (`Draws.underOf`), so they're written again as it comes. */
+export function casterHanded(mesh: Mesh): boolean {
+  const whole = wholeOf.get(mesh);
+  const caster = whole && casterOf.get(whole);
+  return !!caster && handed.has(caster);
+}
+
 /** each caster still to be handed over, and the meshes that asked for it: drawn again once it is, as their records
  *  were written casting every triangle and are written again only as their geometry, material or flags move (a
  *  hero cast his whole body into the sun's map for good, `lab rustcheck`) */
