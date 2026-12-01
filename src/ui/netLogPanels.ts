@@ -51,6 +51,7 @@ function makeNet(column: Panel, page: HTMLElement): Net {
   const acts = new Panel(root, { direction: 'row', gap: 12, margin: [5, 0, 0, 0] });
   const links = [...page.querySelectorAll<HTMLButtonElement>('.nt-acts .link')].map((button) => new Link(acts, button));
   standIn(page, root);
+  shown.net = body;
   return { root, body, said: '', links };
 }
 
@@ -75,8 +76,12 @@ function remakeNet(net: Net, body: HTMLElement): void {
       const list = new Panel(net.body, { direction: 'column', margin: [2, 0, 0, 0] });
       for (const item of block.children) netItem(list, item);
     } else if (block.classList.contains('nt-sec')) {
-      new Panel(net.body, { margin: [6, 0, 0, 0], padding: [5, 0, 0, 0], border: [1, 0, 0, 0] }, { border: RULE })
-        .say(block.textContent ?? '', DIM);
+      // (its words in a panel of their own, the row's room after them: words are drawn across their box, and said
+      // by the rule's panel, as wide as the overlay, "Server" and "Partners" were stretched across it, from play
+      // "boss panes messed up")
+      const section = new Panel(net.body, { direction: 'row', margin: [6, 0, 0, 0], padding: [5, 0, 0, 0],
+        border: [1, 0, 0, 0] }, { border: RULE });
+      new Panel(section).say(block.textContent ?? '', DIM);
     } else {
       const margin = block.classList.contains('nt-sub') ? 5 : 0;
       const base = block.classList.contains('nt-head') ? MONO : DIM;
@@ -203,8 +208,12 @@ function followLines(log: Log, box: HTMLElement): void {
   log.scrolledTo = log.list.scrolled;
 }
 
-/** the log's list as drawn, for the lab (its scroll: the page's list is out of sight and never scrolls) */
-const shown: { log: Panel | null } = { log: null };
+/** the log's list and the net overlay's body as drawn, for the lab (the log's scroll: the page's list is out of
+ *  sight and never scrolls) */
+const shown: { log: Panel | null; net: Panel | null } = { log: null, net: null };
+
+/** The net overlay's body as drawn, for the lab (its words' widths: `lab ui --states net`). */
+export const netBodyShown = (): Panel | null => shown.net;
 
 /** How far the battle log's list is scrolled now (css px), as drawn. */
 export const battleLogScrolled = (): number => (shown.log?.scrolled ?? 0) * uiScales.ui;
