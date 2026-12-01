@@ -29,6 +29,6 @@ export const FOES: FoeFile = {
     },
     // (the Hollow Colossus's head, mounted: its cracked stone, horns and crystal crown, a violet glow left in its eyes;
     // world/trophies/colossus.ts)
-    trophy: { name: "The Hollow Colossus's Head", kind: 'wall', place: 'wall-inner-left', colour: 0x44444e, trim: 0xb070ff },
+    trophy: { name: "The Hollow Colossus's Head", plaque: 'Colossus', kind: 'wall', place: 'wall-inner-left', colour: 0x44444e, trim: 0xb070ff },
   },
 };

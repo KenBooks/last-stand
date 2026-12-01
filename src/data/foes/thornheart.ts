@@ -25,6 +25,6 @@ export const FOES: FoeFile = {
     },
     // (the Elder Thornheart's crown of branching antlers in blossom over its heart in its cage of roots, mounted;
     // world/trophies/thornheart.ts)
-    trophy: { name: "The Elder Thornheart's Crown", kind: 'wall', place: 'wall-inner-right', colour: 0x9a846a, trim: 0xb8ff4a },
+    trophy: { name: "The Elder Thornheart's Crown", plaque: 'Thornheart', kind: 'wall', place: 'wall-inner-right', colour: 0x9a846a, trim: 0xb8ff4a },
   },
 };

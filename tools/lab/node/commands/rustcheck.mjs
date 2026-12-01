@@ -8,7 +8,8 @@ export default {
     + 'player gets (the plain address): the engine drawing and offered alone, every shown object where its '
     + 'position puts it, the shelter of the hall set in the village and gone in a fight, a house walked into, out '
     + 'of and into again with no frame held, three drawing nothing of its own and its own lights lighting '
-    + 'it, a canvas nothing has drawn on taken as a map, every foe of a fight drawn, and each skill on the keys '
+    + 'it, a canvas nothing has drawn on taken as a map, a map written again after it was drawn read as written, '
+    + 'every foe of a fight drawn, and each skill on the keys '
     + 'of the hero held with nothing of it '
     + 'left undrawn (`--class` whose; run it for each)',
   help: 'the Rust engine held to what the first play of its preview found wrong',

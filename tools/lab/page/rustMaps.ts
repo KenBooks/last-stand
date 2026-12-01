@@ -1,8 +1,9 @@
 // `lab rustcheck`'s checks of the maps the game hands the engine: a canvas nothing has drawn on (it stopped the
-// engine for good), and one painted after the engine first met it (the village's ground stayed white).
+// engine for good), one painted after the engine first met it (the village's ground stayed white), and one written
+// again after it was drawn, handed over again under its old id (the house of records' plaques drew black).
 import { CanvasTexture, Mesh, shapes, Texture, UnlitMaterial, Vec3 } from './sceneApi.ts';
-import type { Lab } from './lab';
-import { type Checked, failed, passed } from './rustPixels';
+import { realWait, type Lab } from './lab';
+import { type Checked, failed, passed, pictureIn } from './rustPixels';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
 import type { Bridge } from '../../../src/engine/bridge';
@@ -81,6 +82,126 @@ export async function mapPaintedLate(lab: Lab, bridge: Bridge): Promise<Checked>
     lab.drawing = drawing;
     G.scene.remove(card);
     map.dispose();
+  }
+}
+
+/** a card's colours as written (the first, then again), the canary's, and its side and its distance before the
+ *  camera (m): just past the near plane, so nothing of the place stands between (at 2.5 m, after the house walked
+ *  into and out of, something did, and the card read as the grey behind it) */
+const WRITTEN = { first: '#ff2020', again: '#20ff20', canary: '#2020ff' };
+const CARD = { side: 0.2, ahead: 0.7 };
+/** the readings a card is given to show what it should (each a few frames on, the browser let go between): its
+ *  pipeline may still be compiling aside as it's first met, and drawn it's left out till it's made */
+const READINGS = 12;
+/** how much a colour's channel must lead the others' in the card's picture to read as that colour (of 255) */
+const LEADS = 40;
+
+/** The card's middle on the page (css px), and a square round it a third of its side across. */
+function cardOnPage(card: Mesh): { x: number; y: number; width: number; height: number } {
+  const middle = card.getWorldPosition(new Vec3()).project(G.camera);
+  const edge = card.localToWorld(new Vec3(CARD.side / 6, 0, 0)).project(G.camera);
+  const half = Math.max(2, Math.abs(edge.x - middle.x) * innerWidth / 2);
+  const x = ((middle.x + 1) / 2) * innerWidth, y = ((1 - middle.y) / 2) * innerHeight;
+  const side = Math.round(half * 2);
+  return { x: Math.round(x - half), y: Math.round(y - half), width: side, height: side };
+}
+
+/** Which of red, green and blue leads the card's picture by `LEADS` (or 'none': black, grey, the old colour lost). */
+async function cardReads(lab: Lab, card: Mesh, label: string): Promise<string> {
+  const area = cardOnPage(card);
+  if (area.x < 0 || area.y < 0 || area.x + area.width > innerWidth || area.y + area.height > innerHeight) {
+    return `off the window (${area.x}, ${area.y}, ${area.width} across, the window ${innerWidth} by ${innerHeight})`;
+  }
+  const { data } = await pictureIn(lab, area, label);
+  const sum = [0, 0, 0];
+  for (let at = 0; at < data.length; at += 4) for (let c = 0; c < 3; c++) sum[c] += data[at + c];
+  const mean = sum.map((total) => total / (data.length / 4));
+  const names = ['red', 'green', 'blue'];
+  const most = mean.indexOf(Math.max(...mean));
+  const others = mean.filter((_, c) => c !== most);
+  return mean[most] - Math.max(...others) > LEADS ? names[most] : `none (${mean.map(Math.round).join(', ')})`;
+}
+
+/** What a card shows as its map is first written and then written again after the engine drew it (`again`'s colour),
+ *  each read as the player sees it; with materials kept by map ids alone (`byIds`) from the card's first frame. */
+async function writtenTwice(lab: Lab, again: string, byIds: boolean, label: string): Promise<{
+  first: string; then: string;
+}> {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const map = new CanvasTexture(canvas);
+  const write = (colour: string): void => {
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = colour;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    map.needsUpdate = true;
+  };
+  write(WRITTEN.first);
+  const card = new Mesh(shapes.plane(CARD.side, CARD.side), new UnlitMaterial({ map }));
+  // (set before the camera before every frame: early in a run the camera still eases in, and a card set once was
+  // off the window by the time it was read)
+  const follow = (): void => {
+    G.camera.updateMatrixWorld();
+    const ahead = G.camera.getWorldDirection(new Vec3()).multiplyScalar(CARD.ahead);
+    card.position.copy(G.camera.position).add(ahead);
+    card.quaternion.copy(G.camera.quaternion);
+    card.updateMatrixWorld();
+  };
+  const settled = async (): Promise<void> => {
+    await lab.step(3);
+  };
+  /** What the card reads once it reads `want`, or after `READINGS` readings. */
+  const readUntil = async (want: string, name: string): Promise<string> => {
+    let read = '';
+    for (let reading = 0; reading < READINGS && read !== want; reading++) {
+      await settled();
+      await realWait(0);
+      read = await cardReads(lab, card, name);
+    }
+    return read;
+  };
+  // (the switch set before the card is first met: flipped after, its keys change and the material is met afresh)
+  RUST.tune.mapsAsHanded = byIds ? 0 : 1;
+  G.scene.add(card);
+  lab.beforeFrame.push(follow);
+  try {
+    const first = await readUntil('red', `rustcheck-map-${label}-first`);
+    write(again);
+    const names: Record<string, string> = { [WRITTEN.again]: 'green', [WRITTEN.canary]: 'blue' };
+    return { first, then: await readUntil(names[again], `rustcheck-map-${label}-again`) };
+  } finally {
+    RUST.tune.mapsAsHanded = 1;
+    lab.beforeFrame.splice(lab.beforeFrame.indexOf(follow), 1);
+    G.scene.remove(card);
+    map.dispose();
+  }
+}
+
+/**
+ * A map written again after the engine drew it reads as written: its canvas handed over again, its old map dropped,
+ * and the engine can give the new one the old one's id; a material kept by its maps' ids alone drew with the dropped
+ * one, black (the house of records' brass plaques). The canary keeps a card's material by ids alone
+ * (`rust.mapsAsHanded=0`) from its first frame: written again, it must not read as written.
+ */
+export async function mapWrittenAgain(lab: Lab): Promise<Checked> {
+  const drawing = lab.drawing;
+  lab.drawing = true;
+  try {
+    const held = await writtenTwice(lab, WRITTEN.again, false, 'written');
+    if (held.first !== 'red') {
+      return failed(`a card's map as first written read ${held.first}, not red: the check reads nothing`);
+    }
+    if (held.then !== 'green') {
+      return failed(`a map written again after it was drawn read ${held.then}, not green, as written`);
+    }
+    const canary = await writtenTwice(lab, WRITTEN.canary, true, 'canary');
+    if (canary.then === 'blue') {
+      return failed('the canary: with materials kept by map ids alone, a map written again still read as written');
+    }
+    const canaryRead = `the canary, kept by ids alone: ${canary.then}`;
+    return passed(`a map written again after it was drawn reads as written (${canaryRead})`);
+  } finally {
+    lab.drawing = drawing;
   }
 }
 

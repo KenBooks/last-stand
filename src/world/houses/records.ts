@@ -8,7 +8,9 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, TROPHIES, TROPHY_AT, type RoomId, type TrophyDef, type TrophyKind, type TrophyPlace } from '../../data/houses';
 import { TROPHY_PLACES } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
+import { watchTrophies } from '../../ui/trophyCard';
 import type { EnemyId } from '../../data/enemies';
+import type { Updater } from '../props';
 import {
   banner, begin, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
   framed, hearth, inkedPage, lantern, LANTERN, type Mats, onWall, parchment, type RecordsShown, RIDGE_UNDER, type Room, rug,
@@ -186,7 +188,11 @@ const WALL_AT: Record<(typeof TROPHY_PLACES)['wall'][number], number> = {
   'wall-inner-left': -1.55, 'wall-inner-right': 1.55, 'wall-outer-left': -2.95, 'wall-outer-right': 2.95,
 };
 const WALL_Y = 1.8;
-const WALL_PLATE_Y = WALL_Y - 0.8;
+/** a wall plaque's height, and how far out from the wall its backing board's back and the plaque stand: on the
+ *  wainscot's face (its stiles stand 7 cm out), under its rail (1.05 m up). At 1 m and 3 cm out, plaque and board
+ *  were inside the wainscot's panels, and no plaque was ever seen */
+const WALL_PLATE_Y = 0.88;
+const WALL_PLATE_OUT = { board: 0.07, plate: 0.102 };
 /** how far out from the wall a wall trophy's back is set: on its shield's raised field */
 const WALL_OUT = 0.125;
 /** the trophy cabinet along the east wall: its middle (x in that wall's frame), width, depth and height, its shelves'
@@ -199,6 +205,9 @@ const CABINET_AT: Record<(typeof TROPHY_PLACES)['cabinet'][number], { shelf: key
   'shelf-top-left': { shelf: 'top', side: -1 }, 'shelf-top-right': { shelf: 'top', side: 1 },
   'shelf-low-left': { shelf: 'low', side: -1 }, 'shelf-low-right': { shelf: 'low', side: 1 },
 };
+/** a cabinet plaque's middle under its shelf's top, and how far in from the cabinet's front its face is (m): its
+ *  shelf's front edge is 2 cm in, the brass strip on it 1.4 */
+const CABINET_PLATE = { below: 0.04, in: 0.013 };
 /** a stand's offset from the cabinet's middle (m), its height, and how far out from the wall its middle is */
 const STAND = { apart: 0.42, high: 0.035, out: 0.24 };
 
@@ -206,17 +215,24 @@ const STAND = { apart: 0.42, high: 0.035, out: 0.24 };
 interface Place {
   id: TrophyPlace; kind: TrophyKind; frame: Node; at: Vec3;
   boss?: EnemyId; def?: TrophyDef; trophy?: Node; slain: number;
+  /** its brass plaque, shown under its trophy once its boss is beaten, and the words written on it then */
+  plate: Mesh; label?: string;
 }
 
-/** A row of brass plates drawn on one canvas (each plate its cell of it), so every plate of the row is one draw: each
- *  added to `frame` at its place, and written again all at once. */
-interface Plates { add(frame: Node, x: number, y: number, z: number): number; write(cells: Plate[]): void }
+/** a plaque's finish: a satin brass, its sheen the painted gradient's (polished, 0.6 metal, it had nothing bright
+ *  in the dark room to throw back) */
+const PLAQUE_FINISH = { metalness: 0.3, roughness: 0.5 };
+
+/** A row of brass plates drawn on one canvas (each plate its cell of it, one material): each added to `frame` at its
+ *  place, a mesh of its own kept out of the room's merge, as it's shown and hidden with its trophy, and the row written
+ *  again all at once. */
+interface Plates { add(frame: Node, x: number, y: number, z: number): Mesh; write(cells: Plate[]): void }
 type Plate = { title: string; line: string } | null;
 function plates(M: Mats, cells: number, cellW: number, cellH: number, pw: number, ph: number): Plates {
   const w = writing(M, cellW, cellH * cells, pw, ph);
   const brass = w.mesh.material as LitMaterial;
-  brass.metalness = 0.6;
-  brass.roughness = 0.45;
+  brass.metalness = PLAQUE_FINISH.metalness;
+  brass.roughness = PLAQUE_FINISH.roughness;
   let used = 0;
   return {
     add(frame, x, y, z) {
@@ -227,8 +243,12 @@ function plates(M: Mats, cells: number, cellW: number, cellH: number, pw: number
       const mesh = new Mesh(geo, brass);
       mesh.position.set(x, y, z);
       mesh.receiveShadow = true;
+      mesh.name = `trophy plaque ${cell}`;
       frame.add(mesh);
-      return cell;
+      // (merged within itself, as a trophy is: kept apart alone, the wall's own merge within itself took every plaque
+      // into the wall's mesh, and one hidden or shown changed nothing drawn)
+      keepApart(mesh, true);
+      return mesh;
     },
     write(rows) {
       w.write((cx, cw, ch) => {
@@ -239,7 +259,7 @@ function plates(M: Mats, cells: number, cellW: number, cellH: number, pw: number
   };
 }
 
-/** A plate's words in its cell: the trophy's name and how often its boss fell, its boss still standing, or none. */
+/** A plate's words in its cell: its boss's short name and how often it fell, or none (its plate hidden). */
 function writePlate(cx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, row: Plate): void {
   const g = cx.createLinearGradient(0, y, 0, y + h);
   g.addColorStop(0, '#e6c070'); g.addColorStop(0.5, '#b88a3a'); g.addColorStop(1, '#8a6224');
@@ -279,8 +299,8 @@ function wallMount(back: Node, M: Mats, x: number, field: Geometry, shield: Geom
   const ring = new Mesh(shapes.torus(0.05, 0.009, 6, 16), M.iron);
   ring.position.set(x, WALL_Y + 0.66, 0.03);
   back.add(ring);
-  // (its plate's backing board under its point)
-  box(back, 0.5, 0.15, 0.03, x, WALL_PLATE_Y - 0.075, 0.015, M.timber);
+  // (its plate's backing board under its point, on the wainscot's face)
+  box(back, 0.5, 0.15, 0.03, x, WALL_PLATE_Y - 0.075, WALL_PLATE_OUT.board + 0.015, M.timber);
 }
 
 /** A mount's outline: a heater shield, its top arched, `s` its scale. */
@@ -329,8 +349,11 @@ function trophyCabinet(wall: Node, M: Mats): void {
 
 /** Every trophy place built in the room, each place's mount or stand whether a trophy takes it or not, and the boss's
  *  trophy (`TROPHY_AT`) set on it, hidden until its boss is slain. The plates of each kind are a row of their own. */
-function trophyPlaces(back: Node, east: Node, M: Mats): { places: Place[]; wall: Plates; cabinet: Plates } {
+function trophyPlaces(back: Node, east: Node, M: Mats): {
+  places: Place[]; wall: Plates; cabinet: Plates; lives: Updater[];
+} {
   const places: Place[] = [];
+  const lives: Updater[] = [];
   const shield = shapes.extrude(mountShape(1), { depth: 0.05, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.02, bevelSegments: 2 });
   const field = shapes.extrude(mountShape(0.84), { depth: 0.012, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.008, bevelSegments: 1 });
   const studs = mountShape(0.93).getSpacedPoints(18).slice(0, 18);
@@ -340,8 +363,8 @@ function trophyPlaces(back: Node, east: Node, M: Mats): { places: Place[]; wall:
   for (const id of TROPHY_PLACES.wall) {
     const x = WALL_AT[id];
     wallMount(back, M, x, field, shield, studs);
-    wall.add(back, x, WALL_PLATE_Y, 0.032);
-    places.push({ id, kind: 'wall', frame: back, at: new Vec3(x, WALL_Y, WALL_OUT), slain: -1 });
+    const plate = wall.add(back, x, WALL_PLATE_Y, WALL_PLATE_OUT.plate);
+    places.push({ id, kind: 'wall', frame: back, at: new Vec3(x, WALL_Y, WALL_OUT), slain: -1, plate });
   }
   trophyCabinet(east, M);
   for (const id of TROPHY_PLACES.cabinet) {
@@ -351,8 +374,9 @@ function trophyPlaces(back: Node, east: Node, M: Mats): { places: Place[]; wall:
     drum(east, 0.11, 0.12, STAND.high, x, y, out, M.timber, 18);
     const ring = drum(east, 0.112, 0.112, 0.008, x, y + STAND.high - 0.012, out, M.brass, 18);
     ring.castShadow = false;
-    cabinet.add(east, x, y - 0.035 / 2, CABINET.back + CABINET.d - 0.0185);
-    places.push({ id, kind: 'cabinet', frame: east, at: new Vec3(x, y + STAND.high, out), slain: -1 });
+    // (hung from the shelf's edge, in front of its brass strip: on the edge's middle, the strip crossed its words)
+    const plate = cabinet.add(east, x, y - CABINET_PLATE.below, CABINET.back + CABINET.d - CABINET_PLATE.in);
+    places.push({ id, kind: 'cabinet', frame: east, at: new Vec3(x, y + STAND.high, out), slain: -1, plate });
   }
   for (const place of places) {
     const boss = bossAt.get(place.id);
@@ -361,22 +385,22 @@ function trophyPlaces(back: Node, east: Node, M: Mats): { places: Place[]; wall:
     const trophy = new Node();
     trophy.name = `trophy ${boss}`;
     trophy.position.copy(place.at);
-    (MODELS[`../trophies/${boss}.ts`] ?? PLAIN[def.kind])(trophy, def, M);
+    const life = (MODELS[`../trophies/${boss}.ts`] ?? PLAIN[def.kind])(trophy, def, M);
+    // (what moves on it lives only while it's shown: its boss beaten, the room shown)
+    if (life) lives.push((dt, t) => { if (trophy.visible) life(dt, t); });
     place.frame.add(trophy);
     keepApart(trophy, true);
     Object.assign(place, { boss, def, trophy });
   }
-  return { places, wall, cabinet };
+  return { places, wall, cabinet, lives };
 }
 
-/** A place's plate: its trophy's name and how often its boss fell, its boss still to be beaten, or nothing (no boss
- *  takes the place yet). */
+/** A place's plaque: its boss's short name (`TrophyDef.plaque`) and how often it fell, once beaten; else none, its
+ *  plate hidden with its trophy (from Kenneth: "a label for each beaten boss's trophy... an unbeaten place keeps its
+ *  empty mount and has no label"). */
 function plateOf(place: Place): Plate {
-  if (!place.def) return null;
-  if (place.slain > 0) {
-    return { title: place.def.name, line: `Slain ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
-  }
-  return { title: 'Awaiting a Trophy', line: 'This foe still stands' };
+  if (!place.def || place.slain <= 0) return null;
+  return { title: place.def.plaque, line: `Slain ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
 }
 
 /** The house of records: a records hall. Its trophies on carved shields along the back wall, banners at its ends, and in a
@@ -389,7 +413,8 @@ export function build(group: Node): Room {
   // --- the back wall: trophies, banners, a light over each end of the row; the trophy cabinet on the east wall ---
   const back = onWall(g, id, 'back');
   const east = onWall(g, id, 'east');
-  const { places, wall: wallPlates, cabinet: cabinetPlates } = trophyPlaces(back, east, M);
+  const { places, wall: wallPlates, cabinet: cabinetPlates, lives } = trophyPlaces(back, east, M);
+  b.updaters.push(...lives);
   for (const sx of [-1, 1]) banner(back, M, sx * (hx - 0.55), high - 0.4, sx < 0 ? [0.42, 0.08, 0.06] : [0.08, 0.16, 0.36], rng, 0.72);
   // (on the posts between each side's two shields, lighting both)
   for (const sx of [-1, 1]) lantern(back, M, sx * 2.25, 3.0, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 5 });
@@ -491,20 +516,34 @@ export function build(group: Node): Room {
       place.trophy.visible = slain > 0;
       if (slain !== place.slain) { place.slain = slain; changed = true; }
     }
+    // (every time, as the trophies' own: a warm-up's `showAll` showed every plate)
+    for (const place of places) {
+      place.label = plateOf(place)?.title;
+      place.plate.visible = place.label !== undefined;
+    }
     if (!changed && written) return;
     written = true;
     wallPlates.write(places.filter((p) => p.kind === 'wall').map(plateOf));
     cabinetPlates.write(places.filter((p) => p.kind === 'cabinet').map(plateOf));
   };
+  // (a beaten boss's trophy pointed at, or tapped: a card of what it was, ui/trophyCard.ts)
+  b.updaters.push(watchTrophies(() => places.flatMap((p) => (p.boss && p.trophy?.visible
+    ? [{ boss: p.boss, trophy: p.trophy, slain: p.slain }] : []))));
   let written = false;
   const trophyPlacesShown = (): TrophyPlaceShown[] => places.map((p) => ({
     place: p.id, kind: p.kind, boss: p.boss, shown: p.trophy?.visible ?? false,
     at: p.frame.localToWorld(p.at.clone()), out: new Vec3(0, 0, 1).transformDirection(p.frame.matrixWorld),
-    trophy: p.trophy,
+    trophy: p.trophy, plate: p.plate, label: p.plate.visible ? p.label : undefined,
   }));
   const room = finish(id, b, { showRecords: shown, trophyPlaces: trophyPlacesShown });
   const showAll = room.showAll;
-  room.showAll = () => { showAll(); for (const p of places) if (p.trophy) p.trophy.visible = true; };
+  room.showAll = () => {
+    showAll();
+    for (const p of places) {
+      if (p.trophy) p.trophy.visible = true;
+      p.plate.visible = true;
+    }
+  };
   return room;
 }
 

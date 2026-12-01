@@ -22,6 +22,8 @@ const WHITE = new Color(1, 1, 1);
 
 interface MaterialEntry {
   id: number; params: Float32Array; maps: Uint32Array; key: number; seen: number;
+  /** its maps as each was given (`Maps.handedAs`): an id given again names another picture */
+  handed?: string;
   /** how often its numbers moved, and whether the engine's material is its own by now */
   changes: number; own: boolean;
   /** its own shader's numbers as last sent, and its volume */
@@ -187,10 +189,18 @@ export class Materials {
     return blend | (side << 2) | (material.depthWrite || worn ? 16 : 0);
   }
 
+  /** The scratch maps as each was last given (`Maps.handedAs`). */
+  private handedNow(): string {
+    return Array.from(this.scratchMaps, (id) => this.maps.handedAs(id)).join(',');
+  }
+
   /** The engine's material for the numbers, maps and key in the scratch arrays: one for every material alike. */
   private sharedId(key: number): number {
     const core = this.core;
-    const signature = `${key}|${this.scratchMaps.join(',')}|${this.scratchParams.join(',')}`;
+    // (its maps as each was last given, not their ids alone: a canvas written again after it was first drawn (the
+    // house of records' plaques) is handed over again, its old picture dropped, and the engine can give the new one
+    // the old one's id; by ids the signature matched the material made with the dropped picture, and drew it)
+    const signature = `${key}|${this.handedNow()}|${this.scratchParams.join(',')}`;
     let id = this.shared.get(signature);
     if (id === undefined) {
       id = core.engine.add_material(this.scratchParams, this.scratchMaps, key);
@@ -249,14 +259,19 @@ export class Materials {
     }
     const p = this.scratchParams, maps = this.scratchMaps;
     if (!entry || !entry.id) {
-      entry = { id: this.sharedId(key), params: p.slice(), maps: maps.slice(), key, seen: frame, changes: 0, own: false };
+      entry = {
+        id: this.sharedId(key), params: p.slice(), maps: maps.slice(), key, seen: frame, changes: 0, own: false,
+        handed: this.handedNow(),
+      };
       this.materials.set(material, entry);
       this.keepPlain(material, entry);
       return entry.id;
     }
     entry.seen = frame;
     const kept = entry;
-    const sameMaps = kept.key === key && maps.every((map, slot) => map === kept.maps[slot]);
+    // (by its maps as given: a picture handed over again under its old id is another picture, `Maps.handedAs`)
+    const handed = this.handedNow();
+    const sameMaps = kept.key === key && kept.handed === handed && maps.every((map, slot) => map === kept.maps[slot]);
     if (sameMaps && !p.some((value, index) => value !== kept.params[index])) {
       // (kept as described now: its version moved and it came out the same, and left as it was, `stillPlain` read
       // the old version for good and it was described again every frame, 32 of the crypt's a frame at wave 36)
@@ -279,6 +294,7 @@ export class Materials {
     kept.maps.set(maps);
     kept.params.set(p);
     kept.key = key;
+    kept.handed = handed;
     this.keepPlain(material, kept);
     return kept.id;
   }

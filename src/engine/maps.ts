@@ -30,9 +30,20 @@ export class Maps {
    *  copying them on its main thread and the screen standing still meanwhile */
   private handed = new WeakMap<object, Map<string, Handed>>();
   private cutOuts = new Map<string, number>();
+  /** how many pictures have been handed to the engine, and the count as each id was last given (`handedAs`) */
+  private given = 0;
+  private givenAt = new Map<number, number>();
   private canvas2d: CanvasRenderingContext2D | null = null;
 
   constructor(private core: Core) {}
+
+  /** Map `id` as it was last given: an id the engine gives again once its picture is dropped names another picture,
+   *  and what's kept by its id alone (a shared material's signature, a material's own record: materials.ts) must
+   *  tell the two apart. 0 stays 0. */
+  handedAs(id: number): string {
+    if (!TUNE.mapsAsHanded) return String(id);
+    return id ? `${id}.${this.givenAt.get(id) ?? 0}` : '0';
+  }
 
   /** What's kept of the maps handed over forgotten: the next frame hands each over again. */
   forget(): void {
@@ -109,6 +120,7 @@ export class Maps {
     if (id) {
       core.held.textures++;
       core.stats.newTextures++;
+      this.givenAt.set(id, ++this.given);
       const image = texture.image as { width?: number; height?: number } | null;
       HANDED.bytes += (image?.width ?? 0) * (image?.height ?? 0) * 4;
     }

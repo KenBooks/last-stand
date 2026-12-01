@@ -54,8 +54,8 @@ export const FOES: FoeFile = {
         ranger: 'Lead it into a rock or the wall, then shoot while it is stunned; up close, walk to its flank as its head goes back; as it breathes, walk round it against the sweep or behind a rock.',
       },
     },
-    // (the Stag of Ash's antlers: charred black, an ember's glow at their root)
-    trophy: { name: "The Stag of Ash's Antlers", kind: 'wall', place: 'wall-outer-right', colour: 0x2a211b, trim: 0xff6a20 },
+    // (the Stag of Ash's head: charred, its embers glowing through the cracks, its antlers still burning)
+    trophy: { name: "The Stag of Ash's Head", plaque: 'Stag of Ash', kind: 'wall', place: 'wall-outer-right', colour: 0x2a211b, trim: 0xff6a20 },
   },
 };
 

@@ -2,7 +2,7 @@
 // mounts one. Its pieces are the boss's own head's (entities/models/brute.ts, the Colossus's variant), each at its own
 // place on the head and in its colours, grown 1.65 times: the low skull of pale cracked stone, violet light in its
 // cracks gone dim, the heavy brow over burning eyes, the jaw with its tusks, the ridged horns sweeping out and up, and
-// its crown of violet crystal, dimmed; a stump of its neck into the shield behind it.
+// its crown of violet crystal, dimmed; a short stump of its neck into the shield behind it.
 import { Color, Geometry, LitMaterial, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { grunge, pbrMaterialMaps, cracks } from '../../core/textures';
@@ -14,6 +14,8 @@ const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
 /** how much larger than on the boss's own head its pieces are, and their horns' length (m, in the head's units) */
 const K = 1.65;
 const HORN = 0.3;
+/** how far out from the shield's face its head's middle is (in the head's units): its skull's back a hair off it */
+const NECK = 0.12;
 
 /** A lump of rock: a sphere pushed in and out by noise, then scaled (the boss's own `boulder`). */
 const boulder = (sx: number, sy: number, sz: number, seed: number): Geometry =>
@@ -35,13 +37,15 @@ export const model: TrophyModel = (g: Node, def: TrophyDef) => {
     color: 0x5a3a80, emissive: def.trim, emissiveIntensity: 0.45, roughness: 0.15, flatShading: true,
   });
   const eye = glowOf(0x9a40ff, 1.6);
-  // (the head in the boss's own head's units, its skull's middle at the mount's, its neck's stump against the shield)
+  // (the head in the boss's own head's units, its skull's middle at the mount's, the back of its skull near the
+  // shield: a short stump of its neck between, flaring to the shield, as the boss's head sits low between its
+  // shoulders. Held out on a stump its own length, the neck read far too long, from Kenneth)
   const head = new Node();
   head.scale.setScalar(K);
-  head.position.set(0, -0.07 * K, 0.22 * K);
+  head.position.set(0, -0.07 * K, NECK * K);
   g.add(head);
-  part(head, organic(shapes.cylinder(0.11, 0.13, 0.16, 14, 2).rotateX(Math.PI / 2), 0.012, 9, 3), skin,
-    [0, 0.02, -0.12]);
+  part(head, organic(shapes.cylinder(0.11, 0.14, 0.08, 14, 2).rotateX(Math.PI / 2), 0.012, 9, 3), skin,
+    [0, 0.02, -NECK + 0.04]);
   part(head, boulder(0.15, 0.14, 0.15, 11), skin, [0, 0.07, 0.05]);
   part(head, boulder(0.16, 0.05, 0.08, 12), rock, [0, 0.13, 0.15], [0.3, 0, 0]);
   for (const sx of [-1, 1]) {

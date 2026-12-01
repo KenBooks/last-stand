@@ -6,13 +6,24 @@ import { Geometry, LitMaterial, Material, Mesh, Node } from '../engine/api/index
 import type { TrophyDef } from '../data/houses';
 import type { Mats } from './rooms';
 
+/** A trophy's life a frame (`dt` and `t` in s, the room's clock), while it's shown: what moves on it (a flame's
+ *  tongues, the embers and ash off it). Its moving parts are kept out of the room's merge (`moving`). */
+export type TrophyLife = (dt: number, t: number) => void;
+
 /**
- * A trophy's model built into `g`. A wall trophy is built facing +z, its back on its shield's face at z = 0, its middle
+ * A trophy's model built into `g`, and its life a frame if anything on it moves. A wall trophy is built facing +z, its back on its shield's face at z = 0, its middle
  * at the origin, within about 1.0 m across, 0.9 m high and 0.45 m out from the shield; a cabinet trophy facing +z, its
  * foot at y = 0 on its stand, its middle over the origin, within 0.5 m across, 0.5 m high and 0.34 m deep (its shelf's
  * place). `M` is the room's materials (brass, iron, timber...), for the parts a trophy shares with it.
  */
-export type TrophyModel = (g: Node, def: TrophyDef, M: Mats) => void;
+export type TrophyModel = (g: Node, def: TrophyDef, M: Mats) => TrophyLife | void;
+
+/** `mesh` marked as moving: its points moved each frame, so the room's merge leaves it a mesh of its own
+ *  (`mergeable` in props.ts: merged, a copy of its points would stand frozen in its place). */
+export function moving<T extends Mesh>(mesh: T): T {
+  mesh.userData.moving = true;
+  return mesh;
+}
 
 type P3 = [number, number, number];
 
