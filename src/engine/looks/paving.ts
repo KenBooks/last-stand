@@ -25,6 +25,12 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let dx = dpdx(in.uv);
   let dy = dpdy(in.uv);
   let stone = mix(textureSampleGrad(t_base, samp, in.uv + a, dx, dy), textureSampleGrad(t_base, samp, in.uv + b, dx, dy), between);
+  // (the barest level, the level's fraction in shelter_lit.z: its stones unrepeated still, their broad shade
+  // by the noise that picks them and no stains, three reads where seven)
+  if (fract(g.shelter_lit.z) > 0.1) {
+    (*s).base = vec4f(stone.rgb * m.base.rgb * in.color.rgb * mix(0.8, 1.1, fract(pick)), (*s).base.a);
+    return true;
+  }
   let broad = pave_noise(xz * 0.11) * 0.55 + pave_noise(xz * 0.37 + 4.0) * 0.3 + pave_noise(xz * 1.3 + 9.0) * 0.15;
   let stained = smoothstep(0.55, 0.85, pave_noise(xz * 0.21 + 17.0));
   let shaded = stone.rgb * m.base.rgb * in.color.rgb * mix(0.72, 1.18, broad);

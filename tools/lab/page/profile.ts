@@ -337,9 +337,10 @@ async function sentProfile(lines: string[], base: string): Promise<Report> {
 /** the most of the browser's frames an engine's profile may wait through with nothing drawn, and the least the
  *  canary's must: a GPU left idle between timed frames clocks down, and a phone's same frame read 36 ms and 10 */
 const IDLE_MOST = 0.1;
-// (0.15: the timed frames drawn back to back, nothing drawn while their times come back reads 25% idle, where it
-// read over 30% with each timed frame waited out; a profile that draws reads none)
-const IDLE_CANARY_LEAST = 0.15;
+// (0.12, just over what a profile may read: the timed frames drawn back to back, nothing drawn while their times
+// come back reads 25% idle in the square and 14% in the training yard, whose parts are known in fewer rounds,
+// where it read over 30% with each timed frame waited out; a profile that draws reads none)
+const IDLE_CANARY_LEAST = 0.12;
 
 /** The problems of a profile's idle frames on the Rust engine: too many, or, with the canary, a profile that draws
  *  nothing between its timed frames (as it did) not read as idle. */

@@ -417,9 +417,21 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   // (the material's colour less the vertices': those shade what's laid over it too)
   let tinted = max(in.color.rgb, vec3f(1e-4));
   let own = (*s).base.rgb / tinted;
-  let patches = blade_noise(xz * 0.15) * 0.6 + blade_noise(xz * 0.9 + 4.0) * 0.4;
+  var patches = blade_noise(xz * 0.15);
+  if (fract(g.shelter_lit.z) < 0.1) { patches = patches * 0.6 + blade_noise(xz * 0.9 + 4.0) * 0.4; }
   let shade = own.g * 0.6 + 0.8;
   let sward = mix(vec3f(0.05, 0.11, 0.025), vec3f(0.11, 0.17, 0.04), patches) * shade;
+  // (the barest level, the level's fraction in shelter_lit.z: the mask read where the pixel is and its edge cut
+  // by one read of the noise, where six made it ragged: three lookups a pixel in all. Nine were half a phone's
+  // frame out in the open at Very low, 8.4 ms of 16.1, WTSY-GXR3. With no noise at its edge the training yard's
+  // worn earth, the mask half way, was plain grass)
+  if (fract(g.shelter_lit.z) > 0.1) {
+    let read = mask_at(xz / (m.c[0].x * 2.0) + 0.5);
+    let edge = 1.0 - abs(read * 2.0 - 1.0);
+    let grass = clamp(read + (meadow_noise(xz * 4.7 + 3.7) - 0.5) * edge * 1.1, 0.0, 1.0);
+    (*s).base = vec4f(mix(own, sward, smoothstep(0.1, 0.7, grass)) * tinted, (*s).base.a);
+    return true;
+  }
   (*s).base = vec4f(mix(own, sward, smoothstep(0.1, 0.7, meadow_at(xz, m.c[0].x))) * tinted, (*s).base.a);
   return true;
 }

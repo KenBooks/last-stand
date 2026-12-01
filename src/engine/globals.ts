@@ -95,6 +95,10 @@ export const TUNE = tunable('rust', {
    *  movers' shadows, no metals). Off: a profile's part times it on a device. On, the village's paving, lit mostly
    *  by the sun's shine on it, was near black by day; its look is to tune before it's a level's */
   bareLit: 0,
+  /** at the barest level the ground's looks bare (looks/meadow.ts, looks/paving.ts: the sward's mask read where
+   *  the pixel is, its edge unragged, the paving's stones unrepeated with no stains; 0: whole, a profile's part).
+   *  Nine and seven lookups a pixel were 8.4 ms of the S25's 16.1 in the training yard (WTSY-GXR3) */
+  bareGround: 1,
   /** at the barest level the scene's maps read plainly (Bulwark's `set_plain_maps`: the nearest of a map's levels,
    *  no reads along a slant; 0: as the other levels read them, a profile's part) */
   plainMaps: 1,
@@ -346,7 +350,9 @@ export function writeGlobals(g: Float32Array, scene: World, camera: PerspectiveC
   // the game's `plainLit`; 1: the lights' shine alone left out, a profile's)
   // (3: the barest level, a plain one with less still: Bulwark's lit/main.wgsl `bare`)
   BARE.level = !!grade.bare;
-  g[GLOBALS.shelter + 6] = grade.lite ? (grade.bare && TUNE.bareLit > 0 ? 3 : 2) : !TUNE.shine ? 1 : 0;
+  // (and a quarter more for the barest level's ground, which the ground's looks read as the number's fraction)
+  const bareGround = grade.bare && TUNE.bareGround > 0 ? 0.25 : 0;
+  g[GLOBALS.shelter + 6] = grade.lite ? (grade.bare && TUNE.bareLit > 0 ? 3 : 2) + bareGround : !TUNE.shine ? 1 : 0;
   g[GLOBALS.shelter + 7] = TUNE.nearFirst;
   g[GLOBALS.grade] = grade.small; g[GLOBALS.grade + 1] = grade.large; g[GLOBALS.grade + 2] = grade.cap;
   g[GLOBALS.grade + 3] = grade.vignette; g[GLOBALS.grade + 4] = grade.hurt; g[GLOBALS.grade + 5] = grade.low;

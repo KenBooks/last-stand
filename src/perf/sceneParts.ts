@@ -88,7 +88,7 @@ function pixelsPart(): ScenePart {
 /** the engine's tuned numbers a profile switches */
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
-  | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern';
+  | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -144,6 +144,8 @@ function engineParts(): ScenePart[] {
     // saves here; nothing at another level)
     tunedPart('the lit shading as it is (without: bare: no roughness map, nothing mirrored, the sun\'s light '
       + 'plain, no metals)', 'bareLit', 1, 0),
+    tunedPart('the ground\'s looks whole: the meadow\'s ragged edge, the paving\'s shade and stains (without: '
+      + 'bare, as this level draws them)', 'bareGround', 1, 0),
     tunedPart('the maps read between two of their levels and along a slant (without: plainly, as this level reads '
       + 'them)', 'plainMaps', 1, 0),
     tunedPart('the houses\' ghosts smooth, as layers (without: none left, a column a pattern, as this level draws)',

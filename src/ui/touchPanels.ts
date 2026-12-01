@@ -79,11 +79,23 @@ function followRound(round: Round): void {
 interface Stick { base: Panel; knob: Panel }
 let stick: Stick | null = null;
 
+/** a harness's: the knob left drawn as the stick is put away (`lab touch --canary`), as it was */
+export const STICK_WATCH = { knobStays: false };
+
+/** Whether the stick's base and its knob are drawn now (a harness's: `lab touch`). */
+export function stickDrawn(): { base: boolean; knob: boolean } {
+  const drawn = (panel: Panel | undefined): boolean => !!panel && panel.seen;
+  return { base: drawn(stick?.base), knob: drawn(stick?.knob) };
+}
+
 function followStick(): void {
   const page = document.getElementById('touch-stick');
   const shown = !!page?.classList.contains('on') && shownOnPage(page);
   stick ??= makeStick();
   stick.base.show(shown);
+  // (its knob with it: a panel of its own beside the base, it stayed drawn where the finger let go, from play
+  // "why is joystick ball visible after I let go off screen")
+  stick.knob.show(shown || STICK_WATCH.knobStays);
   if (!shown) return;
   placeOn(stick.base, page);
   placeOn(stick.knob, page!.querySelector('.knob'));

@@ -11,6 +11,7 @@ import type { Fixture, Lab, PagePoint, Report } from './lab';
 import { input } from '../../../src/core/input';
 import { cameraYaw } from '../../../src/core/renderer';
 import { G } from '../../../src/state';
+import { STICK_WATCH, stickDrawn } from '../../../src/ui/touchPanels';
 
 export interface TouchOptions {
   fixture: Fixture;
@@ -174,6 +175,31 @@ async function pushOut(lab: Lab, fixture: Fixture, start: PagePoint, out: number
 }
 
 /**
+ * What's left drawn of the stick once the finger has lifted: a problem for each part still there. Its knob is a
+ * panel of its own beside the base, and stayed drawn where the finger let go (from play: "why is joystick ball
+ * visible after I let go off screen").
+ */
+function leftDrawn(): string[] {
+  const drawn = stickDrawn();
+  const parts = [drawn.base ? 'base' : '', drawn.knob ? 'knob' : ''].filter((part) => part !== '');
+  return parts.map((part) => `the move stick's ${part} is still drawn after the finger lifted`);
+}
+
+/** The knob's canary: the knob left drawn as the stick is put away, which `leftDrawn` must catch. */
+async function knobCanary(lab: Lab, fixture: Fixture, start: PagePoint, out: number, problems: string[]) {
+  STICK_WATCH.knobStays = true;
+  try {
+    await pushOut(lab, fixture, start, out, false);
+    const caught = leftDrawn().length > 0;
+    if (!caught) problems.push('the knob\'s canary went unseen: left drawn after the lift, it read as gone');
+    return `canary: ${caught ? 'caught' : 'unseen'} (the knob left drawn after the lift)`;
+  } finally {
+    STICK_WATCH.knobStays = false;
+    await lab.step(LIFT_FRAMES);
+  }
+}
+
+/**
  * What's wrong with `push` against the nearer ones before it: the knob off the finger within the stick's travel,
  * slower, or short of full past the stick's edge.
  */
@@ -241,11 +267,13 @@ export async function touchStick(lab: Lab, options: TouchOptions): Promise<Repor
     pushes.push(await pushOut(lab, fixture, start, out, planted));
   }
   const full = lab.player.stats.moveSpeed;
+  const leftOver = leftDrawn();
   const measured = pushes.filter((push) => !push.planted);
   // (the stick's travel: as far out as the knob went)
   const travel = Math.round(Math.max(...measured.map((push) => push.knob)));
   const problems: string[] = [];
   if (measured.every((push) => push.push === 0 && push.knob < 1)) problems.push('the touches never moved the stick');
+  problems.push(...leftOver);
   const lines = [`a finger down at ${start.x},${start.y} on the move pad, slid right; the knob's travel ${travel} px; `
     + `the hero walked in from ${fixture.at?.map((metres) => metres.toFixed(1)).join(', ')}`];
   for (const push of pushes) {
@@ -261,6 +289,8 @@ export async function touchStick(lab: Lab, options: TouchOptions): Promise<Repor
     if (faults.length > 0) lines.push(`canary: caught (${faults[0]})`);
     else problems.push(`the canary went unseen: ${push.out} px out slid back to ${CANARY_BACK} px`);
   }
+  lines.push(leftOver.length === 0 ? 'after each lift: the stick and its knob gone' : `after the lifts: ${leftOver.join('; ')}`);
   if (options.canary) lines.push(await wallCanary(lab, options.fixture, start, outs, problems));
+  if (options.canary) lines.push(await knobCanary(lab, fixture, start, outs[0], problems));
   return { text: lines.join('\n'), problems };
 }
