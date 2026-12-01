@@ -47,6 +47,7 @@ import { buildableLook, readyLook } from '../game/looks';
 
 import { PROTOCOL } from './protocol';
 import { setTavernLink } from './tavernLink';
+import { partnerWatches, readWatch, runToWatch, watchingRun, type RunWatch } from './watchJoin';
 import { stepNow } from '../core/steadySteps';
 export { PROTOCOL };
 /** how often a public room's host sends its card again, besides as it changes (ms: the relay drops one not sent within
@@ -124,6 +125,8 @@ export interface SessionHooks {
   startRun(biome: BiomeId, wave: number, seed: number, training: boolean): void;
   /** the host started a duel: a guest starts its side of it */
   startDuel(setup: DuelSetup, seed: number): void;
+  /** joined a party in a run: its run to watch (none: a duel, or a run that can't be watched) */
+  inProgress(watch: RunWatch | null): void;
   /** the host left, or the room broke up */
   hostGone(): void;
   /** anything the lobby shows changed (status, partner, roster) */
@@ -588,7 +591,7 @@ function onHello(from: string, m: Record<string, unknown>): void {
       t: 'welcome', slot, col: colour, biome: G.arena.biome, wave: session.wave, training: session.training,
       inRun: G.mode === 'run', tz: ownOffset(), rm: roomIndex(),
       kind: session.kind, name: session.roomName, max: session.max, fr: session.friends, ff: heroFire.share,
-      fff: foeFire.share,
+      fff: foeFire.share, rw: runToWatch(),
     };
     send('ctl', welcome, from);
     send('ctl', { t: 'gall', list: groundDrops() }, from);
@@ -679,6 +682,8 @@ function onControl(from: string, m: Record<string, unknown>): void {
         const joinedCode = session.code;
         joinInRoom(hostRoom, G.player.slot, () => session.status === 'joined' && session.code === joinedCode);
         syncAway();
+        // (the party in a run we're not in: said so, with the run to watch: net/watchJoin.ts, #956)
+        if (m.inRun === true) hooks.inProgress(readWatch(m.rw));
       }
       send('hello', hello());   // our slot, to everyone
       // what we threw on the floor before joining is on the host's floor now
@@ -920,6 +925,8 @@ interface StateMsg {
   /** how high he's held up or thrown over the ground (m, `Player.lift`: the Stag of Ash's toss, the Bell-Warden's
    *  ghosts), so his partners' copies of him are up there too; none: on the ground */
   hl?: number;
+  /** 1 while the player watches a run it joined under way (net/watchJoin.ts): out of it on every game */
+  wt?: 1;
 }
 /** A player's actions since its last frame, stamped with its clock (ms). */
 interface ActionsMsg { t: number; a: PlayerAction[] }
@@ -944,7 +951,8 @@ function onState(from: string, m: StateMsg, at: number): void {
   }
   peer.track.add(m.t, { x: m.x, z: m.z, vx: m.vx, vz: m.vz, f: m.f }, m);
   const inRun = m.run === 1;
-  if (inRun !== peer.inRun) { peer.inRun = inRun; syncAway(); hooks.changed(); }
+  const watches = partnerWatches(peer.player, m.wt);
+  if (inRun !== peer.inRun || watches) { peer.inRun = inRun; syncAway(); hooks.changed(); }
 }
 
 function onActions(from: string, m: ActionsMsg, at: number): void {
@@ -1169,7 +1177,7 @@ export function syncAway(): void {
     if (!p) continue;
     // (and in the lobby, one in another of the village's places: a house's room or the village outside it)
     p.away = peer.inRun !== (G.mode === 'run') || (G.mode !== 'run' && peer.room !== roomIndex() && !placesIgnored);
-    p.show(!p.away && p.out !== 'banked' && peer.placed);
+    p.show(!p.away && p.out !== 'banked' && p.out !== 'watching' && peer.placed);
   }
 }
 
@@ -1316,6 +1324,7 @@ export function updateSession(dt: number, raising: number): void {
       ...(p.frenzy ? { fz: p.frenzy } : {}),
       ...(awayToSay() ? { afk: 1 as const } : {}),
       ...(p.lift > 0.01 ? { hl: r2(p.lift) } : {}),
+      ...(watchingRun() ? { wt: 1 as const } : {}),
     } satisfies StateMsg);
   }
   // the fight's events go out every frame, its snapshot at the send rate

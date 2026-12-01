@@ -178,7 +178,8 @@ export interface HitResult { taken: number; blocked: number; broke: boolean; abs
 export interface RemoteState { x: number; z: number; vx: number; vz: number; f: number; ax: number; az: number; sit: SitState }
 
 /** Out of a co-op run for the rest of it: banked, or dead for good. */
-export type PlayerOut = 'banked' | 'dead' | null;
+/** out of the run: banked, fallen, or watching one joined under way (net/watchJoin.ts) */
+export type PlayerOut = 'banked' | 'dead' | 'watching' | null;
 
 /** how fast a light lit only at full draw eases in, as its glint comes, and out (`damp`'s rates: in over a quarter
  *  second, the glint at full draw's first moments was lit less than main's) */

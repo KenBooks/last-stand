@@ -170,7 +170,8 @@ function cleanupWorld(): void {
 
 /** Start at `wave`: banked waves in the arena, reached waves in Training grounds.
  *  A co-op guest starts its side of the host's run the same way, and then follows it. */
-export function startRun(wave = 1, training = false, duel: DuelSetup | null = null): void {
+/** `watching`: a run joined under way, watched from its start (net/watchJoin.ts): no records, no ale, its hero out. */
+export function startRun(wave = 1, training = false, duel: DuelSetup | null = null, watching = false): void {
   cleanupWorld();
   resetMine();
   if (duel) {
@@ -182,8 +183,8 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
     return;
   }
   // (the tavern's ale drunk before it fortifies the local hero for this run, not a training round's, and he's told so)
-  if (!training) aleRunBegins();
-  if (aleBoost.waves > 0 && G.player) schedule(1.2, () => floatText(G.player.pos.x, 2.6, G.player.pos.z, `Ale: +${Math.round(ALE_BOOST.life * 100)}% health for ${aleBoost.waves} waves`, 'info', '#ffd890'));
+  if (!training && !watching) aleRunBegins();
+  if (aleBoost.waves > 0 && G.player && !watching) schedule(1.2, () => floatText(G.player.pos.x, 2.6, G.player.pos.z, `Ale: +${Math.round(ALE_BOOST.life * 100)}% health for ${aleBoost.waves} waves`, 'info', '#ffd890'));
   for (const p of G.players) {
     if (p.local) p.recomputeStats(G.profile.equipped);
     p.reset();
@@ -191,6 +192,10 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
   G.run = blankRun(wave, training);
   // (a run begun on a boss wave: its boss readied over the countdown, its spawn held till then)
   void readyNextBoss(wave);
+  if (watching) {
+    watchFromStart(G.run);
+    return;
+  }
   if (!training) {
     G.profile.records.runs++;
     rememberReached();
@@ -200,6 +205,17 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
   ui.banner(`${training ? 'Training · ' : ''}Wave ${wave}`, training
     ? 'Holographic enemies · No damage, loot or score'
     : bossOfWave(G.arena.biome, wave)?.banner ?? `${biome.title} · Survive the onslaught`);
+}
+
+/** The local hero out of a run joined under way, unseen, watching the others (`game/spectate.ts`); as if his summary
+ *  had been read, so the run's end takes him back to the village with them (`checkRunOver` in main.ts). */
+function watchFromStart(r: RunState): void {
+  G.player.out = 'watching';
+  G.player.show(false);
+  r.summarized = true;
+  r.watched = true;
+  G.arena.setCalm(0);
+  ui.banner(`Spectating · Wave ${r.wave}`, `${BIOMES[G.arena.biome].title} · Your party fights on`);
 }
 
 /** A run at its start. */

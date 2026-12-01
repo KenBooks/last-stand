@@ -662,7 +662,7 @@ export function closeHall(): void {
   // out of the ground back to it, from play "when hero is not picked/cancelled, he rises from ground")
   for (const p of G.players) p.place(p.pos, p.facing);
   G.player.show(true);
-  for (const p of G.players) if (!p.local) p.show(!p.away && p.out !== 'banked');
+  for (const p of G.players) if (!p.local) p.show(!p.away && p.out !== 'banked' && p.out !== 'watching');
   G.player.idle = false;
   stageCamera(null, true);
 }

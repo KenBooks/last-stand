@@ -1339,7 +1339,7 @@ export function updateCoopHud(): void {
     t.frameFill.style.width = `${(share * 100).toFixed(1)}%`;
     // (on the host, a guest still readying the run it started: how far along, from its `rdy` reports)
     const ready = readyingOf(p);
-    const state = ready !== null ? `Readying ${Math.round(ready * 100)}%` : p.away ? 'In the lobby' : p.out === 'banked' ? (G.run?.duel ? 'Watching' : G.run?.training ? 'Left training' : 'Banked') : p.out === 'dead' ? 'Fallen'
+    const state = ready !== null ? `Readying ${Math.round(ready * 100)}%` : p.away ? 'In the lobby' : p.out === 'watching' ? 'Watching' : p.out === 'banked' ? (G.run?.duel ? 'Watching' : G.run?.training ? 'Left training' : 'Banked') : p.out === 'dead' ? 'Fallen'
       : p.downed ? (p.revive > 0 ? 'Being revived…' : `Down · ${Math.ceil(p.bleed)}s`) : '';
     if (t.state.textContent !== state) t.state.textContent = state;
     t.frame.classList.toggle('down', p.downed);
@@ -1435,7 +1435,7 @@ export function partyDecision(): string {
   if (!isCoop() || !G.run) return '';
   const r = G.run;
   const rows = G.players.filter((p) => !p.local && !p.away).map((p) => {
-    const s = p.out === 'banked' ? (r.training ? 'left training' : 'banked and left') : p.out === 'dead' ? 'fell' : r.votes.has(p.slot) ? 'continues' : 'is deciding…';
+    const s = p.out === 'watching' ? 'is watching' : p.out === 'banked' ? (r.training ? 'left training' : 'banked and left') : p.out === 'dead' ? 'fell' : r.votes.has(p.slot) ? 'continues' : 'is deciding…';
     return `${nameOf(p)} (${p.slot === 0 ? 'host, ' : ''}${p.cls.name}) ${s}`;
   });
   return rows.join(' · ');
