@@ -65,6 +65,9 @@ export interface Profile {
   /** whether the Rust engine's GPU clock stopped answering partway (`ENGINE_WAIT_FRAMES`): the frames after it were
    *  drawn and waited for, and its parts' costs mix the two ways */
   clockStopped?: boolean;
+  /** on the Rust engine: the frames whose time the clock never gave back, and how the last was lost (the part, the
+   *  clock's state, the GPU's frames still to finish) */
+  clockLost?: { frames: number; last: string };
   /** on the Rust engine: the share of the browser's frames the profile waited through with no frame drawn in them
    *  (a GPU left idle clocks down, and its times read slow and uneven) */
   idle?: number;
@@ -187,7 +190,12 @@ function timing(draw: Draw, options: ProfileOptions, counted: () => void): Timed
 
 /** the browser's frames an engine's profile waited through, and those of them it drew nothing in; and whether the
  *  engine's clock stopped answering in it (`stopped`: the rest of the profile drawn and waited for) */
-const ENGINE_FRAMES = { waited: 0, idle: 0, stopped: false, ahead: 0 };
+const ENGINE_FRAMES = { waited: 0, idle: 0, stopped: false, ahead: 0, lost: 0, lostInRow: 0, lastLost: '' };
+
+/** the frames in a row whose time may be lost before the clock is taken to have stopped: taken so at the first, a
+ *  phone's profile was drawn and waited for from its first or sixth part on (QFA5-YBEH, 05WE-PT6Y), where that
+ *  way read a quarter of the clock's time, while its clock answered in play before and after */
+const LOST_IN_ROW_MOST = 3;
 
 /**
  * The frames the GPU may have still to finish for the profile to draw another between its timed ones. Drawn in every
@@ -232,7 +240,7 @@ const ENGINE_WAIT_FRAMES = 30;
  * nothing of the engine's: every part of a profile read 0.0 ms (a phone's, report H37Q-PEYK).
  */
 function engineTiming(draw: () => void, draws: () => number, options: ProfileOptions, counted: () => void,
-  waited: TimedDraw): TimedDraw {
+  waited: TimedDraw, where: () => string): TimedDraw {
   const nextFrame = options.nextFrame ?? browserFrame;
   const clock = () => RUST.bridge!.levels.gpuClock();
   // (the frame drawn in each of the browser's frames while a time is waited for, as the game draws it: the clock
@@ -264,9 +272,15 @@ function engineTiming(draw: () => void, draws: () => number, options: ProfileOpt
       let frames = 0;
       for (; frames < ENGINE_WAIT_FRAMES && clock().reads === before; frames++) await between();
       if (clock().reads === before) {
-        ENGINE_FRAMES.stopped = true;
+        const now = clock();
+        ENGINE_FRAMES.lost++;
+        ENGINE_FRAMES.lostInRow++;
+        ENGINE_FRAMES.lastLost = `at ${where()}: the clock ${now.busy ? 'busy' : 'free'} after ${frames} frames, `
+          + `${now.reads} read, the GPU ${framesAhead()} frames behind`;
+        if (ENGINE_FRAMES.lostInRow >= LOST_IN_ROW_MOST) ENGINE_FRAMES.stopped = true;
         return waited();
       }
+      ENGINE_FRAMES.lostInRow = 0;
       took += clock().ms;
     }
     counted();
@@ -388,7 +402,7 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   const engineTimed = !!RUST.bridge && RUST.bridge.levels.gpuClock().reads > 0;
   const waitedFrame = timing(draw, options, counted);
   const timedFrame = engineTimed
-    ? engineTiming(once, () => (twice ? 2 : 1), options, counted, waitedFrame)
+    ? engineTiming(once, () => (twice ? 2 : 1), options, counted, waitedFrame, () => progress.part)
     : waitedFrame;
   const now = options.clock ?? (() => performance.now());
   const started = now();
@@ -397,6 +411,8 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   ENGINE_FRAMES.waited = ENGINE_FRAMES.idle = 0;
   ENGINE_FRAMES.stopped = false;
   ENGINE_FRAMES.ahead = 0;
+  ENGINE_FRAMES.lost = ENGINE_FRAMES.lostInRow = 0;
+  ENGINE_FRAMES.lastLost = '';
   holdFrames(true);
   // (the screen kept on: a phone left alone through it dims and locks, and its frames stop)
   keepAwake('profile', true);
@@ -432,7 +448,9 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
     // (timed by the GPU's clock only where it answered to the end: its frames before it stopped are mixed in)
     const clockStopped = engineTimed && ENGINE_FRAMES.stopped;
     const ahead = engineTimed ? ENGINE_FRAMES.ahead : undefined;
-    return { ...found, gpuTimed: engineTimed && !clockStopped, clockStopped, idle, ahead, byParts };
+    const clockLost = ENGINE_FRAMES.lost ? { frames: ENGINE_FRAMES.lost, last: ENGINE_FRAMES.lastLost } : undefined;
+    const gpuTimed = engineTimed && !clockStopped && !clockLost;
+    return { ...found, gpuTimed, clockStopped, clockLost, idle, ahead, byParts };
   } finally {
     keepAwake('profile', false);
     holdFrames(false);
