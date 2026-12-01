@@ -358,12 +358,20 @@ export async function ePriority(tv: TavernKeeper, run: Stepper, frames: (most: n
   const before = Math.max(drinkShare(), HELD_AT);
   await run(1, () => ({ keys: ['e'], aim: stoolTop() }));
   most = -1;
-  const sat = await frames(600, () => { twoE(); return satWhole(G.player.sitting.pose); }, () => ({ aim: stoolTop() }));
+  // (and the drink never chosen by that E: the mug still held at the lift, undrunk, every frame till he's sat. Read by
+  // its share alone this passed while E chose the drink in play, "it forces to drink the drink first", Kenneth's round
+  // 6: the hero's update reads E before the tavern, and asked to sit, the seat's outline was let go)
+  let picked = '';
+  const stillHeld = () => {
+    if (!picked && tv.mugs.get(id).held !== true) picked = `${tv.mugs.get(id).place.at}, full ${tv.mugs.get(id).full.toFixed(2)}`;
+  };
+  const sat = await frames(600, () => { twoE(); stillHeld(); return satWhole(G.player.sitting.pose); }, () => ({ aim: stoolTop() }));
   // (the most drunk while he went to sit: drunk to its end meanwhile, its share then reads none)
   const drunkSitting = most - before;
   lines.push(`round 5: E on a stool with a mug in hand: ${sat < 0 ? 'NOT sat' : `sat in ${(sat / RATE).toFixed(1)} s`}, the drink ${drunkSitting > 0.05 ? `taken on ${(drunkSitting * 100).toFixed(0)}%` : 'not taken'}`);
   if (sat < 0) problems.push(`round 5: E with the pointer on a stool and a mug in hand never sat him (${whyNotSat()})`);
   if (drunkSitting > 0.05) problems.push(`round 5: E with the pointer on a stool drank his ale too (${(drunkSitting * 100).toFixed(0)}%)`);
+  if (picked) problems.push(`round 6: E with the pointer on a stool chose the drink as he went to sit (the mug then ${picked})`);
   // (sat, the pointer off the seats: E drinks)
   const away = roomOf().localToWorld(new Vec3(BAR_STOOL_X - 2, 0, stoolZ - 1.5));
   await run(10, () => ({ aim: away }));

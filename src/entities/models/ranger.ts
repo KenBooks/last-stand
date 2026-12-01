@@ -1051,7 +1051,9 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
       if (aim > 0.4) { legs.stance(0, 0.07, 0.2, -1.1); legs.stance(1, -0.07, -0.22, -1.45); }
       else { legs.stance(0, 0.13, 0.06, 0.2); legs.stance(1, -0.13, -0.04, -0.3); }
       legs.update(dt, st.phase, st.dead, legW, fp ? 0 : 1); groundFeet(j, 0.07);
-      if (!fp) legs.holdArms();
+      // (the hands' turn in the world let go as a mug of the tavern's ale comes to his lips: held, his body's walk turned
+      // under it and the mug's rim went 1.9 cm off his lip, walking while he drinks, Kenneth's round 6, `lab tavern`)
+      if (!fp) legs.holdArms(1 - (drinking && a?.ale ? drinkOut : 0));
     }
     updateJoints(root);
     if (st.dead >= 0) { root.updateMatrixWorld(true); tunic.update(-j.thighL.rotation.x, -j.thighR.rotation.x, st.move, st.t, dt); bendShoulders(); return; }

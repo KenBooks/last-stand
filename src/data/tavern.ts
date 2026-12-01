@@ -126,6 +126,9 @@ export const SERVED_WITHIN = 1.8;
 /** what the ale gives, drunk to the end (game/aleBoost.ts): his life's most this share more in his next run, for
  *  its first `waves` waves at most; one at a time, never stacked (from Kenneth's round 3) */
 export const ALE_BOOST = { life: 0.05, waves: 5 } as const;
+/** the share of his pace a hero walks at drinking the ale, the mug at his lips ("allow to move while drinking, just
+ *  .5 of normal speed", Kenneth's round 6) */
+export const ALE_DRINK = { pace: 0.5 };
 export const ALE: SkillDef = {
   key: 'q', impl: 'ale', name: 'Ale', desc: 'A mug of the Ember & Oak\'s ale, on the house.', tags: ['consumable'],
   cost: 0, cooldown: 0, castTime: 5, fireAt: 0.01, still: true, ale: true,

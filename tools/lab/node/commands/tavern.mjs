@@ -24,6 +24,11 @@ export default {
       kind: 'switch',
       help: 'with --looks: round 5\'s moments alone as the player sees them; with --canary too, as they were before it',
     },
+    round6: {
+      kind: 'switch',
+      help: 'with --looks: round 6\'s moments alone as the player sees them (the bar wiped, the turn beside the old one, '
+        + 'a stool sat with a mug, walking while drinking)',
+    },
     parts: {
       kind: 'list',
       usage: 'a,b',
@@ -32,13 +37,15 @@ export default {
     },
     ...COMMON_OPTIONS,
   },
-  check({ parts, looks, round5, canary }) {
-    if (parts && (looks || round5)) throw labError('tavern: --parts cannot be combined with --looks or --round5');
+  check({ parts, looks, round5, round6, canary }) {
+    if (parts && (looks || round5 || round6)) throw labError('tavern: --parts cannot be combined with --looks, --round5 or --round6');
     if (parts?.includes('cost') && canary) throw labError('tavern: the cost check has no separate canary');
   },
   each(side, options) {
-    const { canary, looks, round5, parts } = options;
-    return side.command('tavern', { canary: Boolean(canary), looks: Boolean(looks), round5: Boolean(round5), parts });
+    const { canary, looks, round5, round6, parts } = options;
+    return side.command('tavern', {
+      canary: Boolean(canary), looks: Boolean(looks), round5: Boolean(round5), round6: Boolean(round6), parts,
+    });
   },
   // (its moments written: the keeper's tasks, the talk, the steps of a mug's round, the drink and its first person)
   finish(results, options, session) {

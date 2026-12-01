@@ -132,3 +132,15 @@ the bar, a mug collected from inside the table, the mug put back on the counter,
 water dark, and a wall across his way in behind the bar, which must read as stuck and put him back at his stand once
 (his watch's last resort: `KEEPER_STUCK`). `--looks --round5` pictures round 5's moments alone as the player sees them
 (from above, over the shoulder, and close in the room's light); with `--canary` too, as they were before it.
+
+Round 6 (Kenneth's notes after playing it): his rag is read every frame (`page/ragSeen.ts`): spread under his palm or
+in his fist, never nowhere, its bunch never hung down into a top it's held over (it went into the bar once a circle as
+his hand fell behind its goal), and wiping the bar standing his other hand at his side; E on a bar stool with a mug in
+hand must leave the mug held, undrunk, every frame till he's sat (read by the drink's share alone, it passed while E
+drank in play: the hero's update reads E first and lets the seat's outline go); drinking with W held, his fastest pace
+is half his own (out and back, so he sets it down at the bar); and the hops' fixture says how long each pivot took (a
+quarter turn about 0.4 s, a half about 0.7 to 1 s, his feet stepping round under it). `--canary` adds the rag let go
+mid-wipe, E read after the sit, and his free hand on the bar. `--looks --round6` pictures round 6's moments alone
+(`page/keeperRound6.ts`): his half turn from rest as a strip of frames from his side, his feet in every frame, beside
+the turn main had before round 5 (`KEEPER_PIVOT.on` 0, `--tune keeperPivot.on=0` for the day), the bar wiped through
+its circles from the hero's side, a stool sat by E with a mug, and walking as he drinks.

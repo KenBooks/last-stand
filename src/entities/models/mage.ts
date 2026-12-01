@@ -1509,7 +1509,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       legs.stance(0, F[0], F[1], F[2]); legs.stance(1, F[3], F[4], F[5]);
       legs.update(dt, st.phase, st.dead, legW, fp ? 0 : 1);
       groundFeet(j, 0.07);
-      if (!fp) legs.holdArms();
+      // (the hands' turn in the world let go as a mug of the tavern's ale comes to his lips: held, his body's walk turned
+      // under it and the mug's rim went 1.9 cm off his lip, walking while he drinks, Kenneth's round 6, `lab tavern`)
+      if (!fp) legs.holdArms(1 - (a?.ale ? drinkLift : 0));
     }
 
     // the skirts swing with the legs; the panels hanging over them follow the leg on their side
