@@ -73,15 +73,15 @@ export const HOUSE_OBJECTS: readonly VillageObject[] = (() => {
 })();
 
 /**
- * A trophy the house of records shows for a boss beaten, keyed by the boss's enemy id: its name (its brass plate's),
- * where it's shown (`kind`: mounted on a shield on the back wall, or set on a stand in the trophy cabinet), the place it
+ * A trophy the house of records shows for a boss beaten, keyed by the boss's enemy id: its name, the boss's short name its
+ * brass plaque bears under it once beaten (`plaque`: "The Cantor", short enough for a cabinet's plaque), where it's shown (`kind`: mounted on a shield on the back wall, or set on a stand in the trophy cabinet), the place it
  * takes (one of `TROPHY_PLACES`' of its kind, data/houses/records.ts; left out, the first free one), its colour (hex)
  * and a second one. Its model is its own file in world/trophies/ (`<boss id>.ts`, a small mesh of its own: never the
  * boss's lazy chunk, entities/bosses/, which the village never loads); a boss with none there is shown by its kind's
  * plain one in its colours. A boss with no `trophy` in its file in data/foes/ shows nothing; a new boss adds its
  * `trophy` there and its model there, and touches neither the room nor its places.
  */
-export interface TrophyDef { name: string; kind: TrophyKind; place?: TrophyPlace; colour: number; trim: number }
+export interface TrophyDef { name: string; plaque: string; kind: TrophyKind; place?: TrophyPlace; colour: number; trim: number }
 /** where a trophy is shown: mounted on the back wall, or in the trophy cabinet */
 export type TrophyKind = 'wall' | 'cabinet';
 export type TrophyPlace = (typeof TROPHY_PLACES)[TrophyKind][number];

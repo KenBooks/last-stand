@@ -54,6 +54,8 @@ export interface RecordsShown {
 export interface TrophyPlaceShown {
   place: TrophyPlace; kind: TrophyKind; boss?: EnemyId; shown: boolean; at: Vec3; out: Vec3;
   trophy?: Node;
+  /** its brass plaque, and the words on it while it's shown (none while its boss stands: no label) */
+  plate?: Mesh; label?: string;
 }
 
 export interface Room {

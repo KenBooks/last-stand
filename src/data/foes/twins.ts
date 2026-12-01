@@ -40,7 +40,7 @@ export const FOES: FoeFile = {
     },
     // (the Ossuary Twins' two skulls bound by a length of their chain of bone, its gold light still in it, on a cushion in
     // the cabinet: one trophy for the pair, Slab's; world/trophies/twinslab.ts)
-    trophy: { name: "The Ossuary Twins' Skulls", kind: 'cabinet', place: 'shelf-middle-left', colour: 0xd2c6a4, trim: 0xffd890 },
+    trophy: { name: "The Ossuary Twins' Skulls", plaque: 'Ossuary Twins', kind: 'cabinet', place: 'shelf-middle-left', colour: 0xd2c6a4, trim: 0xffd890 },
   },
   twinreliquary: {
     def: {

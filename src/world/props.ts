@@ -635,6 +635,8 @@ export function bakeStaticShadows(group: Node): void {
 function mergeable(mesh: Mesh, kept = false): boolean {
   if (!mesh.isMesh || (mesh as InstancedMesh).isInstancedMesh || (mesh as SkinnedMesh).isSkinnedMesh) return false;
   if (Array.isArray(mesh.material) || (mesh.userData.noMerge && !kept)) return false;
+  // (its points moved each frame: a trophy's live flames, world/trophyKit.ts `moving`)
+  if (mesh.userData.moving) return false;
   // (a mesh with parts of its own stays: merged, it went from the scene and they with it, the library's books' pages)
   if (mesh.children.length) return false;
   if (Object.keys(mesh.geometry.morphAttributes).length) return false;

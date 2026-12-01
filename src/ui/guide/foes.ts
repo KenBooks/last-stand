@@ -134,6 +134,19 @@ function comes(foe: Foe): [string, string] {
   return [`wave ${first}`, `${again}${beside}· ${BIOMES[foe.biome].title}`];
 }
 
+/** Where boss `id` comes, in words, as its page's Comes tile has it: its battleground, its first wave, then how often
+ *  (and the boss it guards); null for one no battleground brings. The house of records' trophy card says it
+ *  (ui/trophyCard.ts). */
+export function bossComesIn(id: EnemyId): string | null {
+  const met = metAt(id);
+  if (!met) return null;
+  const [first, next] = bossWavesOf(met.biome, id);
+  if (!first) return null;
+  const again = next ? `, then every ${next - first} waves` : '';
+  const beside = met.guards ? `, guarding ${ENEMIES[met.guards].name}` : '';
+  return `${BIOMES[met.biome].title}, wave ${first}${again}${beside}`;
+}
+
 /** Its attacks, each with its figures. */
 function attacks(foe: Foe): string[] {
   const d = foe.def, out: string[] = [];

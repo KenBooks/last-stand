@@ -24,6 +24,8 @@ import type { TrophyPlaceShown } from '../../../src/world/rooms';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { countedFrame, viewBy } from './villageHallCull';
 import { toVillage } from './village';
+import { cardsRead, hidePlaque, plaquePictures, plaquesRead } from './trophyLabels';
+import { livesRead } from './trophyLives';
 
 /** Select the display checks or the earned trophy lifecycle, and whether to plant a fault. */
 export interface TrophiesOptions {
@@ -241,6 +243,9 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
     const none = placesRead(read()!, false);
     lines.push('none beaten:', ...none.lines);
     problems.push(...none.problems);
+    const unlabelled = plaquesRead(read()!, false);
+    lines.push(...unlabelled.lines);
+    problems.push(...unlabelled.problems);
   } else lines.push('no trophy places in this tree (main before the cabinet): the room counted and pictured alone');
   const unbeaten = await roomPictures(lab, moments, 'unbeaten');
   // (the cabinet's corner from straight above, where everything stands, and the cabinet whole from before it)
@@ -263,9 +268,28 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
     const all = placesRead(read()!, true);
     lines.push('all beaten:', ...all.lines);
     problems.push(...all.problems);
+    if (options.canary) hidePlaque(read()!);
+    const labelled = plaquesRead(read()!, true);
+    lines.push(...labelled.lines);
+    problems.push(...labelled.problems);
   }
   const beaten = await roomPictures(lab, moments, 'beaten');
-  if (read()) closeUps(lab, read()!, moments, 'beaten');
+  if (read()) {
+    closeUps(lab, read()!, moments, 'beaten');
+    plaquePictures(lab, read()!, moments);
+    // (what moves on the live trophies: the Stag's flames and what they shed, the Rootmother's beat)
+    const lives = await livesRead(lab, read()!, moments, options.canary);
+    lines.push(...lives.lines);
+    problems.push(...lives.problems);
+    // (a trophy on the wall and one in the cabinet pointed at from above, and tapped: each one's card)
+    for (const kind of ['wall', 'cabinet'] as const) {
+      const stand = STANDS[kind];
+      const standThere = () => standIn(lab, stand.at, stand.facing, 'top');
+      const cards = await cardsRead(lab, kind, standThere, moments, options.canary);
+      lines.push(...cards.lines);
+      problems.push(...cards.problems);
+    }
+  }
   const pipelines = PIPELINES.made - made;
   lines.push(`the room from the back wall, over the shoulder: ${unbeaten.draws} draws and ${unbeaten.triangles} `
     + `triangles none beaten, ${beaten.draws} and ${beaten.triangles} all beaten`);
@@ -274,7 +298,14 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
   if (!options.canary) return { text: lines.join('\n'), problems, moments };
   const shown = problems.some((p) => p.includes('shown though unbeaten'));
   const moved = problems.some((p) => p.includes('off its place'));
-  lines.push(`canary: ${shown && moved ? 'caught' : 'missed'} (a trophy shown unbeaten: ${shown ? 'found' : 'unseen'}; `
-    + `one set ${PLANT_OFF * 100} cm off its place: ${moved ? 'found' : 'unseen'})`);
-  return { text: lines.join('\n'), problems: shown && moved ? [] : ['canary: a planted fault went unseen'], moments };
+  const unlabelled = problems.some((p) => p.includes('beaten with no label'));
+  const misnamed = (how: string) => problems.some((p) => p.startsWith(`${how} on `) && p.includes("doesn't name"));
+  const found = (seen: boolean) => (seen ? 'found' : 'unseen');
+  const still = problems.some((p) => p.includes('life never ran'));
+  const caught = shown && moved && unlabelled && misnamed('hover') && misnamed('tap') && still;
+  lines.push(`canary: ${caught ? 'caught' : 'missed'} (a trophy shown unbeaten: ${found(shown)}; `
+    + `one set ${PLANT_OFF * 100} cm off its place: ${found(moved)}; a beaten trophy with no label: `
+    + `${found(unlabelled)}; a card naming another boss on hover: ${found(misnamed('hover'))}, on tap: `
+    + `${found(misnamed('tap'))}; the live trophies held still: ${found(still)})`);
+  return { text: lines.join('\n'), problems: caught ? [] : ['canary: a planted fault went unseen'], moments };
 }

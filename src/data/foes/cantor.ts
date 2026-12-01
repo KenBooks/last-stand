@@ -40,7 +40,7 @@ export const FOES: FoeFile = {
       },
     },
     // (the Ossuary Cantor's long skull, its grave light still in the sockets)
-    trophy: { name: "The Ossuary Cantor's Skull", kind: 'cabinet', place: 'shelf-top-left', colour: 0xcfc4a4, trim: 0x5fe8a8 },
+    trophy: { name: "The Ossuary Cantor's Skull", plaque: 'The Cantor', kind: 'cabinet', place: 'shelf-top-left', colour: 0xcfc4a4, trim: 0x5fe8a8 },
   },
 };
 
