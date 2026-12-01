@@ -7,6 +7,7 @@
 // same pixel for pixel; below it the colour drains and the blood spreads further the lower the Health.
 import type { Lab, Pictured, Report } from './lab';
 import { drawFrame, scenarioName, standIn, type Canvas, type LightScenario } from './light';
+import * as renderer from '../../../src/core/renderer';
 import { setLowLife } from '../../../src/core/renderer';
 import { LOW_FROM, lowLifeShown, lowOf } from '../../../src/core/lowLife';
 
@@ -211,13 +212,30 @@ function lookOf(share: number, low: number, moment: Moment): LowLook {
  * it, they agreed and it alone differed.
  */
 function drawMoment(lab: Lab, low: number): Moment {
-  setLowLife(0, 0);
-  const bare = drawFrame(lab);
-  const again = drawFrame(lab);
-  setLowLife(low, low);
-  const seen = drawFrame(lab);
-  setLowLife(0, 0);
-  return { seen, bare, again };
+  // (the scene alone: the UI's panels and the world's labels are drawn on the engine's canvas, over the look. With
+  // them in the frame the blood under the bottom bar and the minimap wasn't counted (11% of the screen where main's
+  // page, its HUD over the canvas, read 14%), the panels' own colours weren't drained, and the health bar's red,
+  // shorter at a lower Health, read as less blood at 10% than at 25%)
+  sceneAlone(true);
+  try {
+    setLowLife(0, 0);
+    const bare = drawFrame(lab);
+    const again = drawFrame(lab);
+    setLowLife(low, low);
+    const seen = drawFrame(lab);
+    setLowLife(0, 0);
+    return { seen, bare, again };
+  } finally {
+    sceneAlone(false);
+  }
+}
+
+/** The world drawn alone, the UI's panels and the world's labels left out of the frame, or both drawn again. Asked
+ *  for where the tree has the switches: an A/B's other commit may not (its HUD is the page's, over the canvas). */
+function sceneAlone(alone: boolean): void {
+  const switches = renderer as { showPanels?: (on: boolean) => void; showOverlays?: (on: boolean) => void };
+  switches.showPanels?.(!alone);
+  switches.showOverlays?.(!alone);
 }
 
 const percent = (share: number): string => `${(share * 100).toFixed(1)}%`;
