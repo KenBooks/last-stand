@@ -16,6 +16,7 @@ import { enterRoom } from '../../../src/game/rooms';
 import { toVillage } from './village';
 import { stand, useByE, viewAs } from './houses';
 import { holdThroughDoor } from './housesDoor';
+import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 
 export interface QuestOptions { canary: boolean }
 
@@ -147,6 +148,23 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     if (!o) { problems.push(`quest: no village object for the ${spot.id} page`); continue; }
     await stand(lab, o.stand, 0);
     await lab.step(5);
+    // (on what it lies on: its lowest point touching, nothing of it sunk; the canary lifts the first page 3 cm)
+    const page = G.arena.shownGroup().getObjectByName(`parchment-${spot.id}`);
+    if (!page?.visible) problems.push(`quest: the ${spot.id} page is not shown where it lies`);
+    if (page) {
+      const lifted = options.canary && spot === hq.spots[0];
+      if (lifted) page.position.y += 0.03;
+      const rest = restOf(page, surfacesOf(G.arena.shownGroup(), page));
+      const wrong = restProblems(spot.id, rest);
+      lines.push(`rests ${spot.id}: ${restLine(rest)}${lifted ? ' (canary: lifted 3 cm)' : ''}`);
+      problems.push(...(lifted ? wrong.map((p) => `${p} (canary)`) : wrong));
+      if (lifted && !wrong.length) problems.push('quest: the lifted page went unseen (canary missed)');
+      // (close up, lit, from his side and from over it)
+      const ground = new THREE.Box3().setFromObject(page.getObjectByName('parchment-sheet')!).getCenter(new THREE.Vector3());
+      moments.push(lab.picture(`quest-close-${spot.id}`, ['above', 'plan'], [`the ${spot.id} page close up`],
+        { at: ground, distance: 1.1 }));
+      if (lifted) page.position.y -= 0.03;
+    }
     // (pictured where it lies, before E takes it: after, its hunt hides it)
     moments.push(lab.picture(`quest-page-${spot.id}`, ['third'], [`page at ${spot.hint}: ${taken + 1} of ${hq.spots.length}`],
       { at: new THREE.Vector3(spot.at[0], 1, spot.at[1]), distance: 2.2 }));
