@@ -20,8 +20,9 @@ function partLine(part: PartCost, onWebGPU = false): string {
   const made = onWebGPU && part.compiled ? `, ${part.compiled} pipelines made` : '';
   const known = part.error === undefined ? '' : ` ±${part.error.toFixed(1)}`;
   const faint = costKnown(part) ? '' : ', not told apart from nothing';
+  const cut = part.cut ? `, cut short at ${part.rounds} rounds by the profile's time` : '';
   return `${part.name}: ${takes.toFixed(1)}${known} ms, ${shareOf(part).toFixed(0)}% of its frame `
-    + `(${part.on.toFixed(1)} with it, ${part.off.toFixed(1)} without${made}${faint})`;
+    + `(${part.on.toFixed(1)} with it, ${part.off.toFixed(1)} without${made}${faint}${cut})`;
 }
 
 /** How far the frame's own time moved from part to part, said where it's by over a fifth: the GPU's clock moving

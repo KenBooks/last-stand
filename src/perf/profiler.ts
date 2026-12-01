@@ -46,6 +46,10 @@ export interface PartCost {
   compiled?: number;
   /** why it wasn't measured (none of its rounds timed whole, or switching it threw): listed so, never as a 0 */
   lost?: string;
+  /** the rounds it was timed in, whole */
+  rounds?: number;
+  /** its rounds cut short by the profile's time, its cost not yet known as well as `KNOWN` asks */
+  cut?: boolean;
 }
 
 /** What the profiler found: the frame as it stands, and each part's cost, the costliest first. */
@@ -130,6 +134,8 @@ export interface ProfileOptions {
   /** a harness's: on the Rust engine, each frame meant to be timed left undrawn, as the S25's engine left one
    *  untimed as the scene's size changed (DWW8-JGN5): the frames drawn while it waits must be timed in its place */
   dropTimed?: boolean;
+  /** the time the scene's parts may take, all told (ms, by `clock`): `PROFILE_BUDGET_MS` */
+  budgetMs?: number;
 }
 
 /** Thrown by `profile` when it was cancelled. */
@@ -175,8 +181,20 @@ function meanOf(values: number[]): number {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 }
 
-/** A frame's time (ms), or its time to come (the engine's timestamps, read beside the draws after it). */
-type Took = number | Promise<number>;
+/** A frame's time (ms), or its time to come (the engine's timestamps, read beside the draws after it), held in an
+ *  object: returned bare from an async timed draw, the promise was adopted, and the await of each timed frame waited
+ *  for its time, which nothing collected meanwhile (the profile held at its first frame). */
+type Took = number | { later: Promise<number> };
+
+/** A frame's time, come or to come. */
+function timeOf(took: Took): Promise<number> {
+  return typeof took === 'number' ? Promise.resolve(took) : took.later;
+}
+
+/** The times of `took`, once every one has come. */
+function timesOf(took: Took[]): Promise<number[]> {
+  return Promise.all(took.map(timeOf));
+}
 
 /** A frame drawn and timed: waited out on the GPU, or its time by the engine's clock to come. */
 type TimedDraw = () => Promise<Took>;
@@ -239,85 +257,109 @@ function drawnUnlessBehind(draw: () => void, times = 1, most = AHEAD_MOST): bool
   return drawn;
 }
 
-/** the most of the browser's frames a frame's time is waited for from the Rust engine's clock before it's taken to
- *  have stopped answering: a time comes back a few frames after its frame. Waited 240 frames twice a timed frame, a
- *  phone whose clock went quiet mid-profile stood at 0% with "about 3068 s left" (from play: "it froze up completely
- *  with time going up, and progress at 0%") */
+/** the most of the browser's frames a frame's time is waited for from the Rust engine's clock before it's taken as
+ *  lost, and the most a timed frame waits for a slot of the clock or a stamp: a time comes back a few frames after its
+ *  frame. Waited 240 frames twice a timed frame, a phone whose clock went quiet mid-profile stood at 0% with "about
+ *  3068 s left" (from play: "it froze up completely with time going up, and progress at 0%") */
 const ENGINE_WAIT_FRAMES = 30;
 
-/** the browser's frames after which a frame's time, not come back with the clock free, is taken as never coming, and
- *  another frame drawn to be timed in its place: a time comes back a frame or two after its frame */
-const OVERDUE_FRAMES = 6;
+/** A timed draw that can be waited on until every time it has drawn for has come back (`settle`). */
+type SettledDraw = TimedDraw & { settle?: () => Promise<void> };
 
 /**
  * `draw` as a frame of the Rust engine's, timed by the engine's own GPU clock (its timestamps round the whole
- * frame: the shadow's pass, the scene, the passes after it). The engine times one frame at a time, its stamps
- * read back a few of the browser's frames later, and a frame drawn meanwhile isn't timed: so the clock is waited
- * free, the frame drawn, and its time waited for. three's own timestamps, which timed the frames before, read
- * nothing of the engine's: every part of a profile read 0.0 ms (a phone's, report H37Q-PEYK).
+ * frame: the shadow's pass, the scene, the passes after it). The clock is a ring of slots (Bulwark's `Clock`): each
+ * frame drawn while one is free is stamped and numbered, and its time comes back a few of the browser's frames later
+ * by that number, while the frames after it are drawn and stamped. So a timed frame is drawn in each of the browser's
+ * frames the GPU keeps up with, and `settle` waits for the times still to come, drawing on meanwhile so the GPU never
+ * idles. With one slot a frame was timed in one of three or four of the browser's, every timed frame waited out,
+ * and a profile took 4 minutes on the S25 at 25 frames a second (from the owner: "why perf report takes longer if
+ * device has lower FPS... I think its a design issue"). three's own timestamps read nothing of the engine's: every
+ * part of a profile read 0.0 ms (a phone's, report H37Q-PEYK).
  */
 function engineTiming(draw: () => void, draws: () => number, options: ProfileOptions, counted: () => void,
-  where: () => string): TimedDraw {
+  where: () => string): SettledDraw {
   const nextFrame = options.nextFrame ?? browserFrame;
-  const clock = () => RUST.bridge!.levels.gpuClock();
-  // (the frame drawn in each of the browser's frames while a time is waited for, as the game draws it: the clock
-  // takes a frame at a time and leaves these untimed. Drawn only when timed, the GPU sat idle for the frames
-  // between and a phone's clocked down and up under it: the same frame read 36 ms and 10 ms within one profile,
-  // a part cost more than the whole frame and a dozen read less than nothing, report 37SH-N7E7)
-  // (`overdue`: the reads to wait past, the frame meant to be timed overdue)
-  const between = async (overdue?: number): Promise<void> => {
+  const levels = RUST.bridge!.levels;
+  /** the frames whose times are on their way, by their number on the clock, and the browser's frames waited so far */
+  const waiting = new Map<number, { resolve: (ms: number) => void; waited: number }>();
+  /** a frame's time lost (`why`): three in a row, and the clock is taken to have stopped */
+  const lose = (why: string): void => {
+    ENGINE_FRAMES.lost++;
+    ENGINE_FRAMES.lostInRow++;
+    ENGINE_FRAMES.lastLost = `at ${where()}: ${why}, ${levels.gpuClock().reads} read, the GPU ${framesAhead()} frames behind`;
+    if (ENGINE_FRAMES.lostInRow >= LOST_IN_ROW_MOST) ENGINE_FRAMES.stopped = true;
+  };
+  /** the times come back handed to their frames, and those waited for too long taken as lost */
+  const collect = (): void => {
+    for (const [frame, ms] of levels.clockTimes()) {
+      const one = waiting.get(frame);
+      if (!one) continue;
+      waiting.delete(frame);
+      ENGINE_FRAMES.lostInRow = 0;
+      one.resolve(ms);
+    }
+    for (const [frame, one] of waiting) {
+      one.waited++;
+      if (one.waited <= ENGINE_WAIT_FRAMES) continue;
+      waiting.delete(frame);
+      lose(`its time not back after ${ENGINE_WAIT_FRAMES} frames`);
+      one.resolve(Number.NaN);
+    }
+  };
+  /** the browser's next frame, its times collected */
+  const frameWaited = async (): Promise<void> => {
     await nextFrame();
     if (options.cancelled?.()) throw new ProfileCancelled();
     ENGINE_FRAMES.waited++;
-    // (a frame waited through with nothing drawn is idle whether its time has come back or not: counted only while
-    // the clock was busy, a GPU whose times come back within a frame read none idle, and the lab's canary of it
-    // failed on a desktop's)
-    // (drawn while the clock is busy, and while it's free with the frame meant to be timed overdue and no time come
-    // back: that frame was never stamped, and the next one drawn is. Drawn only while it was busy, a frame the engine
-    // left untimed was waited for in vain: the S25's profile lost its first part so, as the scene's size changed
-    // (DWW8-JGN5: "the clock free after 30 frames, the GPU 0 frames behind"), and timed the rest drawn and waited
-    // for, 3 ms where it showed 41. Drawn free at once, frames no one waited for took the clock, and a profile
-    // took 231 s where it took 41)
-    const now = clock();
-    const wanted = now.busy || (overdue !== undefined && now.reads === overdue);
-    if (options.idleBetween) ENGINE_FRAMES.idle++;
-    else if (wanted) drawnUnlessBehind(draw, options.drawsBetween, options.aheadMost);
+    collect();
   };
-  return async () => {
-    // (a clock that stopped answering times nothing more: the profile ends, `ClockStopped`)
-    if (ENGINE_FRAMES.stopped) throw new ClockStopped();
-    await nextFrame();
-    if (options.cancelled?.()) throw new ProfileCancelled();
-    // (the canary's two draws each timed and added: its second, drawn while the first's time was on its way, wasn't
-    // timed at all, and the frame drawn twice read 1.08 times once)
-    let took = 0;
-    for (let drawn = 0; drawn < draws(); drawn++) {
-      for (let frames = 0; frames < ENGINE_WAIT_FRAMES && clock().busy; frames++) await between();
-      const before = clock().reads;
-      if (!options.dropTimed) draw();
-      let frames = 0;
-      for (; frames < ENGINE_WAIT_FRAMES && clock().reads === before; frames++) {
-        await between(frames >= OVERDUE_FRAMES ? before : undefined);
-      }
-      if (clock().reads === before) {
-        const now = clock();
-        ENGINE_FRAMES.lost++;
-        ENGINE_FRAMES.lostInRow++;
-        ENGINE_FRAMES.lastLost = `at ${where()}: the clock ${now.busy ? 'busy' : 'free'} after ${frames} frames, `
-          + `${now.reads} read, the GPU ${framesAhead()} frames behind`;
-        if (ENGINE_FRAMES.lostInRow >= LOST_IN_ROW_MOST) {
-          ENGINE_FRAMES.stopped = true;
-          throw new ClockStopped();
-        }
-        // (a frame whose time was lost is a sample missing, never one timed another way: `costOf` does without it)
-        return Number.NaN;
-      }
-      ENGINE_FRAMES.lostInRow = 0;
-      took += clock().ms;
+  /** `draw`, its number on the clock if it was stamped (0 where it wasn't, or wasn't drawn) */
+  const stampedDraw = (drawn: boolean): number => {
+    const before = levels.gpuClock().frame;
+    if (drawn) draw();
+    const now = levels.gpuClock().frame;
+    return now > 0 && now !== before ? now : 0;
+  };
+  /** one frame of the profile's drawn and stamped, its time to come (NaN where it was lost; held in an object, as a
+   *  promise awaited inside another is waited out) */
+  const timedOnce = async (): Promise<{ time: Promise<number> }> => {
+    for (let tries = 0; tries < ENGINE_WAIT_FRAMES; tries++) {
+      await frameWaited();
+      if (ENGINE_FRAMES.stopped) throw new ClockStopped();
+      // (no slot free, or the GPU behind: a frame drawn now would wait in its queue or go untimed)
+      if (levels.gpuClock().busy || framesAhead() >= AHEAD_MOST) continue;
+      ENGINE_FRAMES.ahead = Math.max(ENGINE_FRAMES.ahead, framesAhead());
+      // (a frame meant to be timed and left unstamped is drawn again in the next: `dropTimed` leaves the first
+      // undrawn, as the S25's engine left one, and `idleBetween` draws none again, as it was, DWW8-JGN5)
+      const drawn = !options.dropTimed || (tries > 0 && !options.idleBetween);
+      const frame = stampedDraw(drawn);
+      if (!frame) continue;
+      return { time: new Promise<number>((resolve) => waiting.set(frame, { resolve, waited: 0 })) };
     }
-    counted();
-    return took;
+    lose(`no frame stamped in ${ENGINE_WAIT_FRAMES} frames`);
+    if (ENGINE_FRAMES.stopped) throw new ClockStopped();
+    return { time: Promise.resolve(Number.NaN) };
   };
+  const timed: SettledDraw = async () => {
+    if (ENGINE_FRAMES.stopped) throw new ClockStopped();
+    // (the canary's two draws each timed and added)
+    const times: Promise<number>[] = [];
+    for (let drawn = 0; drawn < draws(); drawn++) times.push((await timedOnce()).time);
+    counted();
+    return { later: Promise.all(times).then((each) => each.reduce((sum, ms) => sum + ms, 0)) };
+  };
+  // (the times still to come waited for, the frame drawn meanwhile as the game draws it: drawn only when timed, the
+  // GPU sat idle between and a phone's clocked down and up under it, the same frame 36 ms and 10 within one profile,
+  // report 37SH-N7E7; drawn whatever, a phone's GPU, slower than its screen, fell 5 to 8 frames behind, QFA5-YBEH)
+  timed.settle = async () => {
+    while (waiting.size) {
+      await frameWaited();
+      if (options.idleBetween) ENGINE_FRAMES.idle++;
+      else drawnUnlessBehind(draw, options.drawsBetween, options.aheadMost);
+    }
+  };
+  return timed;
 }
 
 /** `draw` as a frame drawn in the browser's next frame, timed by its interval from the frame before, as the browser
@@ -355,7 +397,7 @@ const PIPELINE_LOOK_MS = 30;
  * compiled were timed as the part's saving. Waited by the browser's timers, never the page's clock (the lab's
  * stands still within a frame).
  */
-async function partPipelinesMade(part: ScenePart, timedFrame: TimedDraw): Promise<void> {
+async function partPipelinesMade(part: ScenePart, timedFrame: SettledDraw): Promise<void> {
   part.change(false);
   await timedFrame();
   if (!RUST.bridge) return;
@@ -368,10 +410,12 @@ async function partPipelinesMade(part: ScenePart, timedFrame: TimedDraw): Promis
 
 /** `part`'s cost in turns: settled after each change, then timed (`average`: the median of a draw waited for, the
  *  mean of intervals), left on. */
-async function costOf(part: ScenePart, timedFrame: TimedDraw, turns: ProfileTurns,
-  average: (values: number[]) => number = medianOf): Promise<PartCost> {
+async function costOf(part: ScenePart, timedFrame: SettledDraw, turns: ProfileTurns,
+  average: (values: number[]) => number = medianOf, time?: PartTime): Promise<PartCost> {
   const on: Took[] = [];
   const off: Took[] = [];
+  let rounds = 0;
+  let cut = false;
   try {
     await partPipelinesMade(part, timedFrame);
     for (let round = 0; round < turns.rounds; round++) {
@@ -381,17 +425,67 @@ async function costOf(part: ScenePart, timedFrame: TimedDraw, turns: ProfileTurn
         const times = state ? on : off;
         for (let frame = 0; frame < turns.frames; frame++) times.push(await timedFrame());
       }
+      rounds++;
+      // (timed whole where no time is given: the page's parts, whose intervals step by the display's refresh)
+      if (!time || rounds < ROUNDS_LEAST || rounds === turns.rounds) continue;
+      await timedFrame.settle?.();
+      if (await knownWell(on, off, { ...turns, rounds }, average)) break;
+      if (time.now() >= time.until) {
+        cut = true;
+        break;
+      }
     }
+    await timedFrame.settle?.();
   } finally {
     if (part.restore) part.restore();
     else part.change(true);
   }
-  const [with_, without] = [await Promise.all(on), await Promise.all(off)];
-  const kept = timedRounds(with_, without, turns);
+  const [with_, without] = [await timesOf(on), await timesOf(off)];
+  const kept = timedRounds(with_, without, { ...turns, rounds });
   if (!kept.rounds) return { name: part.name, on: Number.NaN, off: Number.NaN, lost: 'its GPU times lost in every round' };
   const keptTurns = { ...turns, rounds: kept.rounds };
   const error = errorOf(kept.on, kept.off, keptTurns, average);
-  return { name: part.name, on: average(kept.on), off: average(kept.off), error };
+  return { name: part.name, on: average(kept.on), off: average(kept.off), error, rounds: kept.rounds, cut };
+}
+
+/** the rounds a scene's part is timed in at least, before its cost may be taken as known or its time as up */
+const ROUNDS_LEAST = 3;
+
+/** a part's cost is known once its error is under `ms`, or under `share` of the cost: most of a phone's parts read
+ *  "not told apart from nothing" after 6 rounds, each round as long as a costly part's */
+const KNOWN = { ms: 0.15, share: 0.1 };
+
+/** the time the scene's parts may take, all told (ms): split among them as they come, a part past its share timed
+ *  in `ROUNDS_LEAST` rounds. A slow device's profile took its rounds whatever, 4 minutes on the S25 */
+export const PROFILE_BUDGET_MS = 50_000;
+
+/** When a part's rounds are to end (`until`, by `now`). */
+interface PartTime {
+  until: number;
+  now: () => number;
+}
+
+/** Whether a part's cost from its rounds so far is known as well as `KNOWN` asks. */
+async function knownWell(on: Took[], off: Took[], turns: ProfileTurns,
+  average: (values: number[]) => number): Promise<boolean> {
+  const kept = timedRounds(await timesOf(on), await timesOf(off), turns);
+  if (kept.rounds < 2) return false;
+  const apart = roundsApart(kept.on, kept.off, turns.frames, average);
+  const cost = Math.abs(meanOf(apart));
+  // (the mean's standard error, which any spread raises: the median's, the report's `errorOf`, reads 0 for rounds of
+  // 4, 0 and 4 ms, and a part whose rounds read wildly apart was taken as known)
+  const spread = Math.sqrt(apart.reduce((sum, one) => sum + (one - meanOf(apart)) ** 2, 0) / (apart.length - 1));
+  const error = spread / Math.sqrt(apart.length);
+  return error <= KNOWN.ms || error <= KNOWN.share * cost;
+}
+
+/** Each round's cost: its frames with the part less its frames without, `frames` a side a round. */
+function roundsApart(on: number[], off: number[], frames: number, average: (values: number[]) => number): number[] {
+  const apart: number[] = [];
+  for (let from = 0; from + frames <= on.length; from += frames) {
+    apart.push(average(on.slice(from, from + frames)) - average(off.slice(from, from + frames)));
+  }
+  return apart;
 }
 
 /** The rounds of a part's frames each of whose frames was timed, with and without: a round with a time lost (the
@@ -494,7 +588,7 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   // (the Rust engine's frames by its own clock, where the browser gives it one: a first time has come back)
   const engineTimed = !!RUST.bridge && RUST.bridge.levels.gpuClock().reads > 0;
   const waitedFrame = timing(draw, options, counted);
-  const timedFrame = engineTimed
+  const timedFrame: SettledDraw = engineTimed
     ? engineTiming(once, () => (twice ? 2 : 1), options, counted, () => progress.part)
     : waitedFrame;
   const now = options.clock ?? (() => performance.now());
@@ -515,17 +609,23 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
     const frames: number[] = [];
     // (a clock that stops ends the parts and the whole frame: what's left is listed as not timed, `stoppedAt`)
     let stoppedAt = '';
+    // (the scene's parts' time, split among them as they come: a part past its share is cut short)
+    const partsEnd = started + (options.budgetMs ?? PROFILE_BUDGET_MS);
     try {
-      for (const part of parts) {
+      for (const [at, part] of parts.entries()) {
         progress.part = part.name;
         const before = compiledSoFar();
-        const cost = await partAlone(part, () => costOf(part, timedFrame, turns));
+        const until = now() + Math.max(0, partsEnd - now()) / (parts.length - at);
+        const cost = await partAlone(part, () => costOf(part, timedFrame, turns, medianOf, { until, now }));
         costs.push({ ...cost, compiled: compiledSoFar() - before });
       }
       // (each part is left in, the canary's too: the whole frame read drawn twice)
       twice = false;
       progress.part = 'the whole frame';
-      for (let frame = 0; frame < turns.frames * 2; frame++) frames.push(await timedFrame());
+      const whole: Took[] = [];
+      for (let frame = 0; frame < turns.frames * 2; frame++) whole.push(await timedFrame());
+      await timedFrame.settle?.();
+      frames.push(...(await timesOf(whole)));
     } catch (error) {
       if (!(error instanceof ClockStopped)) throw error;
       stoppedAt = progress.part;
@@ -582,11 +682,11 @@ async function shownCosts(parts: ScenePart[], shownFrame: TimedDraw,
       part.change(false);
     }
     progress.part = 'the frame as shown';
-    const frames: number[] = [];
+    const shown: Took[] = [];
     for (let frame = 0; frame < PAGE_TURNS.settle; frame++) await shownFrame();
-    for (let frame = 0; frame < PAGE_TURNS.frames * 2; frame++) frames.push(await shownFrame());
+    for (let frame = 0; frame < PAGE_TURNS.frames * 2; frame++) shown.push(await shownFrame());
     costs.sort(byCost);
-    return { frame: meanOf(frames), parts: costs };
+    return { frame: meanOf(await timesOf(shown)), parts: costs };
   } finally {
     for (const part of parts) part.change(true);
   }

@@ -756,6 +756,12 @@ export class Side {
       window.__labMapsAs = name;
     }, mapsCodeOf(this.root));
     page.on('pageerror', (error) => this.errors.push(`${prefix}${String(error)}`));
+    // (a renderer that died under a command, said as the page's error: its page reloaded and the command said only
+    // "Execution context was destroyed")
+    page.on('crash', () => this.errors.push(`${prefix}the page crashed: its renderer process died`));
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) this.lastLines = [...(this.lastLines ?? []), `(navigated to ${frame.url()})`];
+    });
     this.lastLines = [];
     page.on('console', (message) => {
       this.lastLines = [...this.lastLines, message.text().slice(0, 200)].slice(-LAST_LINES_KEPT);
@@ -852,11 +858,25 @@ export class Side {
 
   /** Calls the page function `fn` (page/commands/<fn>.ts) with the lab and `options`; returns its result. */
   command(fn, options) {
-    return this.withinCommandLimit(fn, this.page.evaluate(async ([fn, options, afresh]) => {
+    const work = this.page.evaluate(async ([fn, options, afresh]) => {
       const command = await import(`/tools/lab/page/commands/${fn}.ts`);
       window.__lab.begin(afresh);
       return command[fn](window.__lab, options);
-    }, [fn, options, this.afresh]));
+    }, [fn, options, this.afresh]);
+    return this.withinCommandLimit(fn, work.catch((error) => this.saidWhereItWent(error)));
+  }
+
+  /**
+   * `error` thrown again, saying where the page went and its last lines and errors where it navigated away under a
+   * command: Playwright says only "Execution context was destroyed", and the profile's page going away after a
+   * change to the engine said nothing of why.
+   */
+  async saidWhereItWent(error) {
+    if (!/Execution context was destroyed|navigation/.test(String(error?.message))) throw error;
+    const address = this.page.isClosed() ? 'closed' : this.page.url();
+    const errors = this.errors.slice(-4).join(' | ');
+    const lines = (this.lastLines ?? []).join(' | ');
+    throw labError(`${error.message}; the page now at ${address}; page errors: ${errors}; its last lines: ${lines}`);
   }
 
   /**
@@ -874,8 +894,12 @@ export class Side {
     try {
       return await Promise.race([work, timedOut]);
     } catch (error) {
-      if (error === late) await this.closePage();
-      throw error;
+      if (error !== late) throw error;
+      // (the page's last lines with it: a command that logs where it stands says where it held, which the time alone
+      // never did)
+      const lines = (this.lastLines ?? []).join(' | ');
+      await this.closePage();
+      throw labError(`${error.message}; its last lines: ${lines}`);
     } finally {
       clearTimeout(timer);
     }

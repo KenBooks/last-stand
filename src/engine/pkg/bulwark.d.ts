@@ -478,9 +478,14 @@ export class Engine {
      * come back so far, and whether one is on its way (1: a frame drawn now isn't timed); the shadow's
      * triangles, the frames its map was kept, the draws at a share of the pixels, and how many times a point
      * light was left out of a ground cell it reaches; the instances its placed fields kept, and how many they
-     * counted (a few frames late).
+     * counted (a few frames late); the frame's number on the clock (0: not stamped, `take_clock_times`).
      */
     stats(): Float32Array;
+    /**
+     * The frames' times read back since last asked, as pairs of the frame's number on the clock (`stats`' last)
+     * and its time (ms), oldest first: a profile times each frame it draws by its number.
+     */
+    take_clock_times(): Float32Array;
     /**
      * A panel's picture `width` by `height` of the UI's pixels (a negative width: none).
      */
@@ -746,6 +751,7 @@ export interface InitOutput {
     readonly engine_set_volume: (a: number, b: number, c: number, d: number) => void;
     readonly engine_show_kept: (a: number, b: number, c: number, d: number) => void;
     readonly engine_stats: (a: number, b: number) => void;
+    readonly engine_take_clock_times: (a: number, b: number) => void;
     readonly engine_ui_content: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ui_hit: (a: number, b: number, c: number) => number;
     readonly engine_ui_make: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
@@ -782,12 +788,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1040: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1040_155: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1040_156: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2168: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2193: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1042: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1050: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1050_156: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1050_157: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2178: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2203: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1052: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

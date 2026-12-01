@@ -30,12 +30,22 @@ export class Levels {
     core.engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
   }
 
-  /** The GPU's clock asked, with no frame drawn: how many frames' times have come back, whether one is on its
-   *  way, and the last (ms). A profile of the frame waits on it between its frames (perf/profiler.ts). */
-  gpuClock(): { reads: number; busy: boolean; ms: number } {
+  /** The GPU's clock asked, with no frame drawn: how many frames' times have come back, whether every slot of it
+   *  has one on its way (a frame drawn now isn't timed), the last (ms), and the last frame drawn's number on it (0:
+   *  not stamped). A profile of the frame reads it between its frames (perf/profiler.ts). */
+  gpuClock(): { reads: number; busy: boolean; ms: number; frame: number } {
     this.core.engine.poll_clock();
     const stats = this.core.engine.stats();
-    return { reads: stats[6], busy: stats[7] > 0, ms: stats[5] };
+    return { reads: stats[6], busy: stats[7] > 0, ms: stats[5], frame: stats[14] ?? 0 };
+  }
+
+  /** The frames' times come back since last asked, as [the frame's number on the clock, its time (ms)], oldest
+   *  first: a profile times each frame it draws by its number. */
+  clockTimes(): [number, number][] {
+    const told = this.core.engine.take_clock_times();
+    const times: [number, number][] = [];
+    for (let at = 0; at + 1 < told.length; at += 2) times.push([told[at], told[at + 1]]);
+    return times;
   }
 
   /** The frames broken down by their parts from now on, or drawn as they are (Bulwark gpu/parts.rs): a

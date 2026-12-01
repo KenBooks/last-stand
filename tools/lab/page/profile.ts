@@ -12,6 +12,7 @@ import * as quality from '../../../src/core/quality';
 import { G } from '../../../src/state';
 import {
   CANARY_PART, PAGE_TURNS, PROFILE_TURNS, ProfileCancelled, profile, profileLines, type Profile, type ProfileOptions,
+  type ProfileProgress,
 } from '../../../src/perf/profiler';
 import type { ScenePart } from '../../../src/perf/sceneParts';
 import { standAt } from './draws';
@@ -336,7 +337,9 @@ async function sentProfile(lines: string[], base: string): Promise<Report> {
 /** the most of the browser's frames an engine's profile may wait through with nothing drawn, and the least the
  *  canary's must: a GPU left idle between timed frames clocks down, and a phone's same frame read 36 ms and 10 */
 const IDLE_MOST = 0.1;
-const IDLE_CANARY_LEAST = 0.3;
+// (0.15: the timed frames drawn back to back, nothing drawn while their times come back reads 25% idle, where it
+// read over 30% with each timed frame waited out; a profile that draws reads none)
+const IDLE_CANARY_LEAST = 0.15;
 
 /** The problems of a profile's idle frames on the Rust engine: too many, or, with the canary, a profile that draws
  *  nothing between its timed frames (as it did) not read as idle. */
@@ -406,14 +409,16 @@ const STOPPED_FRAMES_MOST = 200;
  *  froze up completely with time going up, and progress at 0%"): undone by the call it returns. */
 function stopClockAfter(reads: number): () => void {
   const levels = RUST.bridge!.levels;
-  const real = levels.gpuClock.bind(levels);
-  const quietAt = real().reads + reads;
-  levels.gpuClock = () => {
-    const now = real();
-    return now.reads < quietAt ? now : { reads: quietAt, busy: false, ms: 0 };
+  const real = levels.clockTimes.bind(levels);
+  let left = reads;
+  // (the frames' times handed on till `reads` have been, none after: the engine's slots still free as it reads them)
+  levels.clockTimes = () => {
+    const times = real().slice(0, Math.max(0, left));
+    left -= times.length;
+    return times;
   };
   return () => {
-    levels.gpuClock = real;
+    levels.clockTimes = real;
   };
 }
 
@@ -472,6 +477,38 @@ async function stoppedClockProblems(options: Parameters<typeof profile>[0]): Pro
 const UNREACHED_PART = 'the part after the clock stopped';
 /** the part a check's profile throws in as it's switched */
 const THROWING_PART = 'a part that throws as it\'s switched';
+
+/** A part whose cost is never known well: each time it's switched in, the scene's meshes drawn or not at random, so
+ *  its rounds read apart by the whole scene (the bloom's passes, flipped so, were known within 3 rounds). Put back as
+ *  it found it. */
+function noisyPart(): ScenePart {
+  const found = RUST.tune.scene;
+  return {
+    name: 'a part whose cost is never known',
+    change: (on) => {
+      RUST.tune.scene = on && Math.random() < 0.5 ? 1 - found : found;
+    },
+    restore: () => {
+      RUST.tune.scene = found;
+    },
+  };
+}
+
+/** The problems of the profile's time: a part whose cost is never known, with no time left, must be cut short and
+ *  say so (a slow device's profile took its rounds whatever, 4 minutes on the S25); its canary, the same with all the
+ *  time there is, must never be said cut. */
+async function timeProblems(options: Parameters<typeof profile>[0]): Promise<string[]> {
+  const turns = { rounds: PROFILE_TURNS.rounds, frames: 2, settle: 0 };
+  const short = { ...options, canary: false, turns, pageParts: undefined };
+  const problems: string[] = [];
+  const out = (await profile({ ...short, parts: [noisyPart()], budgetMs: 0 })).parts[0];
+  if (!out?.cut || !((out.rounds ?? turns.rounds) < turns.rounds)) {
+    problems.push(`with no time left, a part never known took ${out?.rounds} rounds, ${out?.cut ? '' : 'not '}said cut`);
+  }
+  const all = (await profile({ ...short, parts: [noisyPart()], budgetMs: Infinity })).parts[0];
+  if (all?.cut) problems.push('canary: with all the time there is, a part was said cut short');
+  return problems;
+}
 
 /** The problems of a profile with a part that throws as it's switched: that part listed as not measured, with why,
  *  and the part after it measured all the same (one part's throw ended the profile). */
@@ -557,6 +594,17 @@ async function keptCanaryProblems(options: Parameters<typeof profile>[0]): Promi
   return caught ? [] : [`canary: a paused profile's frames left as drawn went unseen (drawn: ${stillCount.why})`];
 }
 
+/** A profile's progress said in the page's console as each part begins, with its frames so far: a profile held
+ *  somewhere is then said where by the lab's timeout (`withinCommandLimit` in node/side.mjs). */
+function partSaid(): (progress: ProfileProgress) => void {
+  let said = '';
+  return (progress) => {
+    if (progress.part === said && progress.done % 100 !== 0) return;
+    said = progress.part;
+    console.log(`lab profile: ${progress.done} of ${progress.total} frames, timing ${progress.part}`);
+  };
+}
+
 /** `lab profile`, one place: the frame's parts timed as the pause menu's profiler times them. */
 export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Report> {
   const level = quality.qualityLevel();
@@ -571,7 +619,8 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     const turns = command.rounds ? { ...PROFILE_TURNS, rounds: command.rounds } : PROFILE_TURNS;
     const clock = window.__labClock;
     const page = pageCanary(clock.realNow);
-    const options = { turns, canary: command.canary, clock: clock.realNow, nextFrame: clock.realFrame, ...page };
+    const options = { turns, canary: command.canary, clock: clock.realNow, nextFrame: clock.realFrame, ...page,
+      onProgress: partSaid() };
     const tuned = { ...RUST.tune } as unknown as Record<string, number>;
     // (the screen kept on through it, and let go after: the browser's lock counted)
     const wake = watchWakeLock();
@@ -594,6 +643,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     problems.push(...(await droppedProblems(options)));
     problems.push(...(await stoppedClockProblems(options)));
     problems.push(...(await throwingPartProblems(options)));
+    problems.push(...(await timeProblems(options)));
     problems.push(...pageCanaryProblems(found));
     // (a commit from before WebGPU was profiled names no renderer: an A/B runs this module there too)
     // (the Rust engine's are WebGPU's pipelines too: a part that draws its fields into the depth first makes theirs)
