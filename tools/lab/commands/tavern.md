@@ -139,8 +139,10 @@ his hand fell behind its goal), and wiping the bar standing his other hand at hi
 hand must leave the mug held, undrunk, every frame till he's sat (read by the drink's share alone, it passed while E
 drank in play: the hero's update reads E first and lets the seat's outline go); drinking with W held, his fastest pace
 is half his own (out and back, so he sets it down at the bar); and the hops' fixture says how long each pivot took (a
-quarter turn about 0.4 s, a half about 0.7 to 1 s, his feet stepping round under it). `--canary` adds the rag let go
-mid-wipe, E read after the sit, and his free hand on the bar. `--looks --round6` pictures round 6's moments alone
+quarter turn about 0.42 s, a half about 0.68 s, his feet's places turned a little ahead of his hips so they step round under it). `--canary` adds the rag let go
+mid-wipe, E read after the sit, and his free hand on the bar; the canary's wall now drops with him sent out
+before the bar first, and the dark water is judged against 2.5 times the wood (the water reads 3.4, the dark canary 1.6
+to 1.9). `--looks --round6` fails where E on a stool with a mug in hand leaves the mug other than held and undrunk. `--looks --round6` pictures round 6's moments alone
 (`page/keeperRound6.ts`): his half turn from rest as a strip of frames from his side, his feet in every frame, beside
 the turn main had before round 5 (`KEEPER_PIVOT.on` 0, `--tune keeperPivot.on=0` for the day), the bar wiped through
 its circles from the hero's side, a stool sat by E with a mug, and walking as he drinks.

@@ -86,7 +86,9 @@ export const KEEPER_STEPS = { on: true, setOff: true, shortest: 0.35, edge: 0.5,
  *  0.64), his head turned ahead to where he'll face by `lead` of the turn left, his feet stepped round under him by his
  *  legs as his hips go. `on` 0: the turn main had before round 5, eased round at `TURN_ON_SPOT`, slowed while a foot
  *  lags (`lab tavern --tune keeperPivot.on=0`, for its pictures side by side). */
-export const KEEPER_PIVOT = tunable('keeperPivot', { on: 1, base: 0.17, per: 0.15, lead: 0.6 });
+// (`feetAhead`: how far ahead of his hips his feet's places are turned through a pivot (rad), so his legs step round
+// before his hips leave them behind; under the legs' own turn of a planted foot, 0.5)
+export const KEEPER_PIVOT = tunable('keeperPivot', { on: 1, base: 0.17, per: 0.15, lead: 0.6, feetAhead: 0.45 });
 export const KEEPER_STUCK = { replanAfter: 2, replans: 3, resetAfter: 10, resets: 0, lastReset: '', wall: false };
 /** (switches for `lab tavern --canary`: a mug never taken by standing close, nor by a click, nor lost at the door) */
 export const KEEPER_TAKE = { near: true, click: true, door: true, toCounter: false, bothE: false, sitLate: false };
@@ -141,13 +143,16 @@ const PAD_INSIDE = 0.19;
 const BACK_TOP: Top = { x: (BACK.front + BACK.wall) / 2, z: (BACK.from + BACK.to) / 2, y: BACK.top, hx: (BACK.wall - BACK.front) / 2, hz: (BACK.to - BACK.from) / 2 };
 /** every top his rag may hang over: the bar, the back counter and the tables */
 const TOPS_UNDER: readonly Top[] = [BAR_TOP, BACK_TOP, ...(Object.keys(TABLES) as (keyof typeof TABLES)[]).map(tableTop)];
-/** how far past a top's edge his rag's bunch reaches from his fist (m) */
-const RAG_REACH = 0.06;
+/** how far past a top's edge his rag's bunch reaches from his fist (m), and how far over his fist a top is still one
+ *  it's gathered up from (m) */
+const RAG_REACH = 0.06, RAG_OVER = 0.03;
 /** the highest top under `at` (room) and below it, its height (-Infinity where none is) */
 function topUnder(at: Vec3): number {
   let most = -Infinity;
   for (const top of TOPS_UNDER) {
-    if (top.y >= at.y || top.y <= most) continue;
+    // (and one up to a little over it: tucked at his hip level with the back counter's top, 5 cm over its edge, the
+    // bunch hung its whole length into it, `lab tavern`)
+    if (top.y >= at.y + RAG_OVER || top.y <= most) continue;
     const past = top.r !== undefined ? Math.hypot(at.x - top.x, at.z - top.z) - top.r
       : Math.max(Math.abs(at.x - top.x) - top.hx!, Math.abs(at.z - top.z) - top.hz!);
     if (past < RAG_REACH) most = top.y;
@@ -182,7 +187,8 @@ const PAD_UNDER = 0.022;
  *  how near the top his palm must be for the cloth to spread under it, and to stay spread (m) */
 const RAG_LAY = { high: 0.14, takes: 0.4, lay: 0.045, keep: 0.05, across: 0.18, edge: 0.03 };
 /** how far his rag's bunch hangs below his fist (m), and the least share of it kept gathered up over a top */
-const RAG_HANG = 0.16, RAG_GATHERED = 0.15;
+// (gathered nearly flat into his fist: at 0.15, held a centimetre over the back counter's edge, 91% of it hung into it)
+const RAG_HANG = 0.16, RAG_GATHERED = 0.03;
 /** his rag spread on a top: a cloth twice a hand across, its edges round his fingers from any view, rumpled, one
  *  corner turned over (seeded) */
 function padGeometry(): Geometry {
@@ -500,7 +506,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   /** the top this frame's pose wipes and where its palm goes on it (world), how far his hand has come down to it (0 to
    *  1), and whether the cloth lay spread under it last frame */
   let padWanted: { top: Top; at: Vec3 } | null = null, layShare = 0, padLaid = false;
-  const ragAt = new Vec3();
+  const ragAt = new Vec3(), ragEnd = new Vec3();
   /** why his rag is spread or not this frame, said */
   let ragSaid = '';
   const padHands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
@@ -1531,7 +1537,10 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     // not: tucked at his hip or hanging in his hand, it hung into the back counter as he walked the aisle, `lab tavern`)
     if (keeper) {
       const at = room(keeper.rag.getWorldPosition(ragAt));
-      const top = padWanted ? room(padWanted.at).y - PAD_UNDER - PAD_ON : topUnder(at);
+      // (the top under his fist, or under the bunch's end as it hangs: carried, his fist was beside the back counter
+      // and the bunch hung over it, into it)
+      const end = room(keeper.rag.localToWorld(ragEnd.set(0, -RAG_HANG, 0)));
+      const top = padWanted ? room(padWanted.at).y - PAD_UNDER - PAD_ON : Math.max(topUnder(at), topUnder(end.setY(at.y)));
       keeper.rag.scale.y = KEEPER_WIPES.ragLetGo ? 1 : clamp((at.y - top - 0.01) / RAG_HANG, RAG_GATHERED, 1);
     }
     padWanted = null;
@@ -1704,11 +1713,12 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     footSpots = spots;
     const { down } = feetNow();
     if (!down[0] || !down[1]) footwork.stepped = true;
-    // (or both down and neither lifted a moment on: near enough their places that his legs step neither, his feet are
-    // under him. Waited for on the places alone, a turn from rest stood 0.68 s before it began, "sluggish", Kenneth's
+    // (or both down and neither lifted a moment on, and not bunched: near enough their places that his legs step neither,
+    // his feet are under him; bunched, 7 cm off their places each, his legs stepped neither and a pivot began on them,
+    // his ankles 8.3 cm apart, `lab tavern`. Waited for on the places alone, a turn from rest stood 0.68 s before it began, "sluggish", Kenneth's
     // round 6)
     const done = footwork.t > 0.1 && ((downOn(0, spots[0]) && downOn(1, spots[1]))
-      || (!footwork.stepped && footwork.t > SETTLED_STILL && down[0] && down[1]));
+      || (!footwork.stepped && footwork.t > SETTLED_STILL && down[0] && down[1] && !feetBunched()));
     if (!done && footwork.t < KEEPER_STEPS.settle) return false;
     footTold(`settled${done ? '' : ' (waited out)'}`);
     footwork = null;
@@ -1743,10 +1753,16 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     const u = Math.min(1, pivot.t / pivot.dur), along = u * u * u * (10 - 15 * u + 6 * u * u);
     me.facing = pivot.from + (pivot.to - pivot.from) * along;
     turnV = ((pivot.to - pivot.from) * 30 * u * u * (1 - u) * (1 - u)) / pivot.dur;
+    // (his feet's places turned a little ahead of his hips, so his legs step round as his hips go: given his hips' own
+    // stance, they stepped only once his hips had left them behind, and the pivot waited on them, a half turn 0.95 s
+    // where Kenneth asked 0.6 to 0.7, round 6)
+    const ahead = clamp(angleTo(pivot.to), -KEEPER_PIVOT.feetAhead, KEEPER_PIVOT.feetAhead);
+    if (KEEPER_PIVOT.feetAhead > 0) footSpots = [stanceAt(0, me.facing + ahead), stanceAt(1, me.facing + ahead)];
     pivot.took += dt;
     if (u < 1) return false;
     pivoted = `${Math.abs(pivot.to - pivot.from).toFixed(2)} rad in ${pivot.took.toFixed(2)} s`;
     pivot = null;
+    footSpots = null;
     turnV = 0;
     return true;
   }

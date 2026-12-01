@@ -12,7 +12,9 @@ import { drawFrame } from './light';
 import type { Stepper } from './takeAle';
 
 /** the water at least this many times as bright as the wood round it, and the suds at least this share of it */
-export const WATER_OVER_WOOD_LEAST = 1.6, SUDS_LEAST = 0.05;
+// (the water's least between the dark canary's 1.6 to 1.9 and the water's own 3.4: at 1.6, the canary was caught by 0.01 and
+// went unseen once the wood round it read a shade darker, Bertram's round 6)
+export const WATER_OVER_WOOD_LEAST = 2.5, SUDS_LEAST = 0.05;
 /** how far the keeper must be from the tub for it to be read (m), and how long he's waited for (frames) */
 const KEEPER_AWAY = 0.8, AWAY_IN = 1800;
 /** the water's disc read (a share of the tub's radius), and the ring of wood round it read (shares) */

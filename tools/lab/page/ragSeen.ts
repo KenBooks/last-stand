@@ -11,6 +11,8 @@ import type { Keeper } from '../../../src/entities/models/keeper';
 
 /** the most of the bunch's height that may be inside a top under it (a share): past half, it's gone from sight */
 export const RAG_SUNK_MOST = 0.5;
+/** and only where at least this much of its length is inside the top (m) */
+export const RAG_SUNK_LEAST = 0.03;
 /** wiping the bar standing (or waiting there), the most his left hand may be over his hips (m): hanging, it's about at
  *  them; pressed on the bar, 40 cm over */
 export const FREE_HAND_MOST = 0.15;
@@ -104,8 +106,14 @@ export class RagWatch {
       // (held over the top, hanging down into it: his fist below a top's height beside it is his hand's place by the
       // counter, which the limbs' check reads, not his rag hung out of sight)
       if (pastEdge(top, at.x, at.z) > 0 || fist <= top.top || low >= top.top || high <= low) continue;
+      // (out of sight by its length as well as its share: gathered into his fist level with a top, 71% of a 5 mm sliver
+      // read as hung into it)
+      const hidden = Math.min(top.top, high) - low;
+      if (hidden < RAG_SUNK_LEAST) continue;
       const share = Math.min(1, (top.top - low) / (high - low));
-      this.sunk.see(share, () => `${(share * 100).toFixed(0)}% of it in the ${top.name}'s top, ${doing}`);
+      this.sunk.see(share, () => `${(share * 100).toFixed(0)}% of it in the ${top.name}'s top, its fist `
+        + `${((fist - top.top) * 100).toFixed(1)} cm over it and ${(pastEdge(top, fist === at.y ? at.x : room.worldToLocal(keeper.rag.getWorldPosition(new Vec3())).x, room.worldToLocal(keeper.rag.getWorldPosition(new Vec3())).z) * 100).toFixed(1)} cm past its edge, `
+        + `gathered to ${keeper.rag.scale.y.toFixed(2)}, in his ${keeper.ragTucked ? 'apron' : 'hand'}, ${doing}`);
     }
   }
 

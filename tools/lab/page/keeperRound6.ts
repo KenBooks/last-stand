@@ -138,10 +138,28 @@ async function heroMoments(lab: Lab, tv: TavernKeeper, problems: string[]): Prom
   const held = await give();
   const stool = room.localToWorld(new Vec3(BAR_STOOL_X, 0.72, stoolZ));
   for (let f = 0; f < 40; f++) await lab.step(1, () => ({ aim: stool }));
+  const lit = G.player.sitting.pointed;
   await lab.step(1, () => ({ keys: ['e'], aim: stool }));
-  if (!await until(lab, () => satWhole(G.player.sitting.pose), 600, () => ({ aim: stool }))) problems.push('round 6: E on a stool with a mug never sat him');
-  out.push(await lab.screen('42-sat-with-a-mug', ['E on a bar stool with a mug in hand: sat, the mug still in his hand, undrunk']));
-  out.push(lab.picture('42-sat-with-a-mug-close', ['front', 'left'], ['sat with his mug, close'], { focus: 'chest', distance: 2.2 }));
+  // (the mug read every frame till he's sat: still his, held at the lift, undrunk)
+  let lost = '';
+  const keeps = (): boolean => {
+    const mug = held >= 0 ? tv.mugs.get(held) : undefined;
+    if (!lost && (!mug || mug.place.at !== 'hero' || mug.held !== true || mug.full < 0.99)) {
+      lost = mug ? `${mug.place.at}, ${mug.held ? 'held' : 'not held'}, full ${mug.full.toFixed(2)}` : 'no mug';
+    }
+    return satWhole(G.player.sitting.pose);
+  };
+  const sat = await until(lab, keeps, 600, () => ({ aim: stool }));
+  await lab.step(20, () => ({ aim: stool }));
+  keeps();
+  if (!lit) problems.push('round 6: the stool was never outlined before E');
+  if (!sat) problems.push('round 6: E on a stool with a mug never sat him');
+  if (lost) problems.push(`round 6: E on a stool with a mug: the mug wasn't kept held and undrunk as he sat (${lost})`);
+  const said = lost ? `the mug NOT kept: ${lost}` : 'the mug still in his hand, held, undrunk';
+  out.push(await lab.screen('42-sat-with-a-mug', [`E on a bar stool with a mug in hand: ${sat ? 'sat' : 'NOT sat'}, ${said}`]));
+  // (close on the hand holding it: the drink's hand, his right as the ranger)
+  out.push(lab.picture('42-sat-with-a-mug-close', ['front', 'left'], [`sat with his mug, close on its hand: ${said}`],
+    { focus: 'handR', distance: 1.3 }));
   // (drunk sat down after; then up again)
   G.player.sits = false;
   G.player.sitting.clear();

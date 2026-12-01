@@ -405,6 +405,9 @@ function whyNotSat(): string {
     `a spot to sit from ${spot ? `at ${spot.fx.toFixed(2)}, ${spot.fz.toFixed(2)}` : 'NONE'}`].join(', ');
 }
 
+/** where he's sent before the canary's wall drops, before the bar (room m), and how long he's given to come (frames) */
+const WALL_FROM = { x: BAR.x - BAR.half - 0.6, z: 0.3, facing: Math.PI / 2 }, WALL_FROM_IN = 1800;
+
 /** His day with a hero stood in each of his narrow ways in turn, and his tasks broken into at seeded random frames
  *  (ale asked, a task set): the longest he stood still on a walk, and how often he was put back at his stand. With the
  *  canary's wall across his way in behind the bar, both must show it. */
@@ -425,13 +428,22 @@ export async function stuckRuns(tv: TavernKeeper, run: Stepper, roomOf: () => No
   const walks: string[] = [];
   // (the cask's with the hero by the door, away from the bar: stood by it, he attends him and wipes nothing)
   const tasks = ['smallTable', 'longTable', 'sweep', 'cask', 'stoke', 'wipeBar'];
+  // (with the canary's wall, he's sent out before the bar first and the wall dropped behind him, then set to wipe the
+  // bar, his way in across it: taken from wherever his day left him, he was behind the bar already as it dropped, and
+  // it never stood in his way, Bertram's round 6)
+  if (wall) {
+    tv.hop(WALL_FROM);
+    for (let f = 0; f < WALL_FROM_IN && tv.doing().step !== 'hop wait'; f++) await run(1, () => ({}));
+    if (tv.doing().step !== 'hop wait') problems.push(`round 5: he never came out before the bar for the canary's wall (${tv.doing().job}: ${tv.doing().step})`);
+  }
   KEEPER_STUCK.wall = wall;
   try {
     for (const park of parks) {
       G.player.walkTo = null;
       G.player.place(roomOf().localToWorld(new Vec3(park.at[0], 0, park.at[1])), 0);
-      // (each task in turn, so every one is walked to with a hero in a way: the cask's among them)
-      tv.setTask(tasks[parks.indexOf(park) % tasks.length]);
+      // (each task in turn, so every one is walked to with a hero in a way: the cask's among them; the bar's with the
+      // canary's wall, behind it)
+      tv.setTask(wall ? 'wipeBar' : tasks[parks.indexOf(park) % tasks.length]);
       forget();
       // (no progress on a walk: his way's end come no nearer, whether he stands or walks to and fro)
       let still = 0, best = Infinity, goalWas = '';
