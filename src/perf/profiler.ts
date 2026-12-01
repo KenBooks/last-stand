@@ -398,14 +398,28 @@ const PIPELINE_LOOK_MS = 30;
  * stands still within a frame).
  */
 async function partPipelinesMade(part: ScenePart, timedFrame: SettledDraw): Promise<void> {
-  part.change(false);
-  await timedFrame();
-  if (!RUST.bridge) return;
-  for (let look = 0; look < PIPELINE_LOOKS && (RUST.pipelines.compiling > 0 || rustSwitching()); look++) {
+  // (each side drawn once, with it and then without: a part whose "with it" is the other way of drawing made that
+  // side's pipelines in its first timed turn, the frame read with their draws left out)
+  for (const state of [true, false]) {
+    part.change(state);
+    await timedFrame();
+    if (RUST.bridge && !(await pipelinesSettled(timedFrame))) {
+      const waited = Math.round(PIPELINE_LOOKS * PIPELINE_LOOK_MS / 1000);
+      throw new Error(`its pipelines were still compiling after ${waited} s`);
+    }
+  }
+}
+
+/** Whether the engine has no pipeline compiling and no switch of its pipelines' making under way, waited for up to
+ *  `PIPELINE_LOOKS` looks. */
+async function pipelinesSettled(timedFrame: SettledDraw): Promise<boolean> {
+  const busy = (): boolean => RUST.pipelines.compiling > 0 || rustSwitching();
+  for (let look = 0; look < PIPELINE_LOOKS && busy(); look++) {
     await new Promise((done) => setTimeout(done, PIPELINE_LOOK_MS));
-    // (a switch of the lit shaders' making is made by a frame once its pipelines are: `plainSet.ts`)
+    // (a switch of the pipelines' making is made by a frame once its pipelines are: `plainSet.ts`)
     if (rustSwitching() && RUST.pipelines.compiling === 0) await timedFrame();
   }
+  return !busy();
 }
 
 /** `part`'s cost in turns: settled after each change, then timed (`average`: the median of a draw waited for, the

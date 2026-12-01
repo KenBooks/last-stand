@@ -14,6 +14,7 @@ import type { Core } from './core';
 export interface Making { plain: boolean; direct: boolean }
 
 const same = (one: Making, other: Making): boolean => one.plain === other.plain && one.direct === other.direct;
+const keyOf = (making: Making): string => `${making.plain ? 'plain' : 'whole'} ${making.direct ? 'direct' : 'graded'}`;
 
 export class PlainSet {
   /** the making the scene is drawn with */
@@ -23,6 +24,15 @@ export class PlainSet {
 
   constructor(private readonly core: Core) {}
 
+  /** the makings a frame was told while it was the one drawn: their pipelines are made, a switch to one makes none */
+  private readonly drawnOnce = new Set<string>();
+
+  /** The making the scene is drawn with now. */
+  get now(): Making { return { ...this.drawn }; }
+
+  /** Whether `making` has drawn a frame in this visit: its pipelines are made, and switching to it compiles none. */
+  wasDrawn(making: Making): boolean { return this.drawnOnce.has(keyOf(making)); }
+
   /** whether a switch waits on its pipelines: the frames are still the making's before (Auto judges none of them) */
   get switching(): boolean { return this.pending !== null; }
 
@@ -30,6 +40,7 @@ export class PlainSet {
   tell(want: Making): void {
     if (same(want, this.drawn)) {
       this.pending = null;
+      this.drawnOnce.add(keyOf(want));
       return;
     }
     // (under the loading screens, what it makes is waited for there)

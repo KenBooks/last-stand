@@ -8,7 +8,7 @@
 // he nears it (`Player.slowForWall`), and every push past the stick's edge read 6.55 of his 7 m/s.
 import { middleOf } from './lab';
 import type { Fixture, Lab, PagePoint, Report } from './lab';
-import { input } from '../../../src/core/input';
+import { input, overPanels } from '../../../src/core/input';
 import { cameraYaw } from '../../../src/core/renderer';
 import { G } from '../../../src/state';
 import { STICK_WATCH, stickDrawn } from '../../../src/ui/touchPanels';
@@ -105,19 +105,23 @@ export async function showTouchControls(lab: Lab): Promise<void> {
   await lab.step(1);
 }
 
-/** the places a first tap tries, as shares of the window across and down: the left edge's middle first */
-const FIRST_TAPS: [number, number][] = [[0, 0.5], [0, 0.7], [0, 0.3], [0.5, 0.3]];
+/** the places a first tap tries, as shares of the window across and down: a fifth of the way across first. Not at
+ *  the left edge: a finger's tap is given to the nearest control within its reach, and 6 px beside the developer
+ *  mode's DEV tab it was the tab's, on a phone's screen (`--screen 844x390@3`), the canvas under it or not. */
+const FIRST_TAPS: [number, number][] = [[0.2, 0.5], [0.2, 0.7], [0.2, 0.3], [0.5, 0.3]];
 
 /**
  * A place on the left of the window where the run's canvas itself takes a tap. (At the left edge's middle a dev
- * build has the developer mode's DEV tab: tapped there, the panel opened over the move pad, and every push in
- * `touch`, `touchpad` and `tap` met its rows.)
+ * build has the developer mode's DEV tab: tapped there or just beside it, the panel opened over the move pad, and
+ * every push in `touch`, `touchpad` and `tap` met its rows.)
  */
 function onCanvas(): PagePoint {
   const canvas = G.renderer.domElement;
   for (const [across, down] of FIRST_TAPS) {
     const at = { x: Math.max(MARGIN, across * innerWidth), y: down * innerHeight };
-    if (document.elementFromPoint(at.x, at.y) === canvas) return at;
+    // (and no panel the engine draws there: the DEV tab is drawn on the canvas now, which takes its press, and on a
+    // phone's screen the first tap opened the developer panel over the move pad again)
+    if (document.elementFromPoint(at.x, at.y) === canvas && !overPanels.at(at.x, at.y)) return at;
   }
   throw new Error('lab: touch: no place on the left of the window where the canvas takes a tap');
 }
@@ -141,7 +145,10 @@ async function padStart(lab: Lab): Promise<PagePoint> {
   const start = { x: box.left + MARGIN, y: box.top + box.height / 2 };
   const there = document.elementFromPoint(start.x, start.y);
   if (there !== pad) {
-    const what = there ? `${there.tagName.toLowerCase()}${there.id ? `#${there.id}` : ''}.${there.className}` : 'nothing';
+    const within = there?.closest('[id]');
+    const what = there
+      ? `${there.tagName.toLowerCase()}${there.id ? `#${there.id}` : ''}.${there.className} (in #${within?.id ?? 'no id'})`
+      : 'nothing';
     throw new Error(`lab: touch: the move pad isn't under ${start.x},${start.y}, ${what} is (it shows in touch mode, `
       + 'in a run)');
   }

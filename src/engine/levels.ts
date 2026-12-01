@@ -35,6 +35,17 @@ export class Levels {
   /** Whether the scene is drawn straight onto the screen now (the barest level's making, `plainSet.ts`). */
   get direct(): boolean { return this.core.engine.draws_direct(); }
 
+  /** Whether the making the scene would be drawn with after `change` (the lit shaders the other way, or the frame
+   *  of light in place of the screen) has drawn a frame in this visit: its pipelines are made. A profile's part that
+   *  switches to one never drawn has every pipeline compiled aside, its draws left out meanwhile. */
+  otherMakingDrawn(change: { plain?: boolean; direct?: boolean }): boolean {
+    const now = this.plain.now;
+    return this.plain.wasDrawn({ plain: change.plain ?? now.plain, direct: change.direct ?? now.direct });
+  }
+
+  /** The making of the lit shaders the scene is drawn with now: the plain levels' own, or the whole ones. */
+  get plainNow(): boolean { return this.plain.now.plain; }
+
   /** The GPU's clock asked, with no frame drawn: how many frames' times have come back, whether every slot of it
    *  has one on its way (a frame drawn now isn't timed), the last (ms), and the last frame drawn's number on it (0:
    *  not stamped). A profile of the frame reads it between its frames (perf/profiler.ts). */
