@@ -759,6 +759,10 @@ function joinListed(body: HTMLElement, code: string): void {
 // --- friends (#676, part 2; net/friends.ts) --------------------------------------------------------------------
 /** what the Friends tab last said of a change (a request sent, a code refused), and whether it went wrong */
 let friendNote: { text: string; bad: boolean } = { text: '', bad: false };
+/** the friend's code typed in the Friends tab, kept for its next render: the dialog is written afresh as the friends
+ *  are read again (every 8 s with the tab open) and as rooms and partners change, and the field, written empty each
+ *  time, lost what was typed in it (from play: what's typed "deletes itself"). Cleared once a request is sent. */
+let friendTyped = '';
 /** the friend whose Remove was pressed once, asked to confirm */
 let removing = '';
 /** the friends invited from this room (their Invite says so) */
@@ -851,7 +855,7 @@ function friendsHtml(open: boolean): string {
   const none = !view.friends.length && !incoming.length && !sent.length && !invites.length
     ? '<p class="coop-friends-empty">No friends yet. Give your friend code to a friend, or type theirs above.</p>' : '';
   return `<form class="coop-friend-add">
-      <input id="coop-friend-code" maxlength="12" placeholder="Add a friend by their friend code: e.g. K7QM-2XRA" autocomplete="off" spellcheck="false" aria-label="A friend's code">
+      <input id="coop-friend-code" maxlength="12" value="${esc(friendTyped)}" placeholder="Add a friend by their friend code: e.g. K7QM-2XRA" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" aria-label="A friend's code">
       <button class="btn" type="submit">Send request</button></form>
     <p class="coop-friend-note${friendNote.bad ? ' bad' : ''}${friendNote.text ? '' : ' blank'}" role="status">${esc(friendNote.text) || '&nbsp;'}</p>
     <div class="coop-friend-me"><span>Your friend code</span><b class="coop-friend-code">${esc(codeShown(view.code))}</b>
@@ -921,12 +925,18 @@ function bindFriends(body: HTMLElement): void {
   const signIn = body.querySelector<HTMLElement>('.coop-friends-signin');
   if (signIn) signIn.onclick = () => { sfx.click(); openCoop(false); openSaves(true); };
   const add = body.querySelector<HTMLFormElement>('.coop-friend-add');
+  const codeField = body.querySelector<HTMLInputElement>('#coop-friend-code');
+  if (codeField) codeField.oninput = () => { friendTyped = codeField.value; };
   if (add) add.onsubmit = (e) => {
     e.preventDefault();
-    const typed = $<HTMLInputElement>('#coop-friend-code', body).value.trim();
+    const typed = friendTyped.trim();
     if (!typed) return;
     sfx.click();
-    void changeFriends(() => cloudApi.askFriend(typed)).then((fail) => said(fail, 'Request sent. You are friends once they accept.'));
+    void changeFriends(() => cloudApi.askFriend(typed)).then((fail) => {
+      // (sent, the field is emptied for the next; refused, the code stays to be put right)
+      if (!fail && friendTyped.trim() === typed) friendTyped = '';
+      said(fail, 'Request sent. You are friends once they accept.');
+    });
   };
   const copy = body.querySelector<HTMLElement>('.coop-copy-code');
   if (copy) copy.onclick = () => {

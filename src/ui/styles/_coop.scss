@@ -278,6 +278,8 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 #coop-friend-code {
   flex: 1 1 200px; min-width: 0; padding: 7px 10px; font: 15px var(--font-body); color: var(--ink); background: #0a0909;
   border: 1px solid rgba($frame, .5); border-radius: 3px; user-select: text; letter-spacing: 1px;
+  // (the `font` shorthand set the digits back to the face's old-style: a code's 0 read as a small o)
+  font-variant-numeric: lining-nums;
 }
 .coop-friend-note { margin: -4px 0 0; font-size: 14px; color: $ally-text; &.bad { color: var(--danger); } }
 // (the note's and the badge's room kept while they're empty, so nothing under or beside them moves as they come)
