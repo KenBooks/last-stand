@@ -29,13 +29,15 @@ import: on main's side of an `--ab` they are missing and it reports "not in this
 - all ten found: not done, the hunt waiting on its hand-in, the card counting 10 of 10 and
   sending him back to Hollis, nothing "complete" on the page and no artifact card.
 - the hand-in at Hollis's table (held there): the reply "I found all ten pages", marked;
-  his arm out and the circlet on his hand, within 16 cm of his wrist, under it and at
-  least 2 cm clear of his table and book (pictured close up and on the screen); taken, the
+  his arms out and the circlet lying on both his open palms (its lowest point on his
+  hands, none of it more than 8 mm in), level, its front within 40° of the way to the
+  hero, at least 2 cm clear of his table and book (pictured close up, from above and
+  through the hero's eyes with the talk's card up, as Kenneth's picture was); taken, the
   artifact's card says the circlet, 2%, every hero, the house of records and the quest
   complete, the hunt done only now and its card gone; Enter puts the card away.
 - done: the circlet on its cushion in the house of records, its band at most 6 mm into
   the plush, the cushion on its stand (pictured close up and on the screen); Hollis
   answers otherwise and names it; the hero's pace is x1.02.
 - `--canary` unmarks the quest option, hides the tracker, hides the card indoors, forces
-  it on in the run and in the training grounds, lifts the first page 3 cm, writes "Quest complete." on the card before the hand-in and hides
-  the circlet in Hollis's hand, each found.
+  it on in the run and in the training grounds, lifts the first page 3 cm, writes "Quest complete." on the card before the hand-in and turns
+  the circlet on Hollis's palms half round and lifts it 4 cm off them, each found.

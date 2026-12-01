@@ -12,8 +12,10 @@ import { G } from '../../../src/state';
 import { villageObject } from '../../../src/game/village';
 import { enterRoom } from '../../../src/game/rooms';
 import { talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
-import { stand, useByE } from './houses';
+import { stand, useByE, viewAs } from './houses';
 import { toVillage } from './village';
+import { cameraYaw, lookBy } from '../../../src/core/renderer';
+import { CAMERA } from '../../../src/data/balance';
 import { groundHeight } from '../../../src/world/ground';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 
@@ -23,12 +25,16 @@ export interface Found { lines: string[]; problems: string[]; moments: Pictured[
 /** the most frames a talk's lines may take to show, and Hollis's arm to go out with the circlet */
 const REVEAL_MOST = 600;
 const OFFER_MOST = 180;
-/** how near his right hand the circlet's middle must hang (m: its band pinched, its radius below his palm) */
-const IN_HAND_NEAR = 0.16;
+/** how the circlet must lie on Hollis's palm: its lowest point at most `touch` over his hand under it and nothing of
+ *  it more than `sunk` into it (m: his hand's skin is met as three poses it, a few mm from as drawn), its band's axis
+ *  within `level` of up and its front within `facing` of the way to the hero (rad) */
+const ON_PALM = { touch: 0.015, sunk: 0.008, level: 0.45, facing: 0.7 };
+/** the canary's circlet: turned half round and lifted this far off his palm (m) */
+const CANARY_LIFT = 0.04;
 /** how far a circlet on its cushion may sink into the plush (m) */
 const PLUSH_MOST = 0.006;
-/** how far over what's under it the circlet in Hollis's hand hangs at least (m) */
-const HANGS_CLEAR = 0.02;
+/** how far over his table and book the circlet in Hollis's hand stays at least (m) */
+const CLEAR_OF_TABLE = 0.02;
 
 const found = (): Found => ({ lines: [], problems: [], moments: [] });
 const quest = (): HTMLElement => document.querySelector<HTMLElement>('#quest')!;
@@ -145,9 +151,46 @@ function replyWith(words: string): { index: number; button: HTMLButtonElement | 
   return { index, button: buttons[index] ?? null };
 }
 
+/** The close views' camera turned about the upright to look along `facing` (rad, as the hero's) and tipped down by
+ *  `down` more (rad: Hollis sat at his table is under the talk's card from a level eye). */
+function turnViewTo(facing: number, down: number): void {
+  const yaw = facing - Math.PI;
+  const turn = Math.atan2(Math.sin(yaw - cameraYaw()), Math.cos(yaw - cameraYaw()));
+  lookBy(-turn / CAMERA.lookSpeed, down / CAMERA.lookSpeed);
+}
+/** how far the eyes tip down to Hollis's hands for the picture through them (rad: as far as Kenneth's own picture had them, his head near the top of the screen) */
+const EYES_DOWN = 0.62;
+
+/** What's wrong with how the circlet lies on Hollis's hands (none when it lies on his palms, level, its front toward
+ *  the hero at `hero`), its readings into `lines`. */
+function onHisPalm(gift: THREE.Object3D, folk: THREE.Object3D, hero: THREE.Vector3, lines: string[]): string[] {
+  const hand: THREE.Mesh[] = [];
+  for (const name of ['scholar handR', 'scholar handL']) {
+    folk.getObjectByName(name)!.traverse((o) => { if ((o as THREE.Mesh).isMesh) hand.push(o as THREE.Mesh); });
+  }
+  const rest = restOf(gift, hand, () => true);
+  gift.updateWorldMatrix(true, false);
+  const axis = new THREE.Vector3(0, 1, 0).transformDirection(gift.matrixWorld);
+  const front = new THREE.Vector3(0, 0, 1).transformDirection(gift.matrixWorld).setY(0).normalize();
+  const middle = gift.getWorldPosition(new THREE.Vector3());
+  const toHero = hero.clone().sub(middle).setY(0).normalize();
+  const tilt = axis.angleTo(new THREE.Vector3(0, 1, 0)), turned = front.angleTo(toHero);
+  const deg = (rad: number): string => `${(rad * 180 / Math.PI).toFixed(0)}°`;
+  lines.push(`  on his palm: ${rest.lowest === Infinity ? 'nothing of his hand under it' : restLine(rest)}`
+    + `; its band ${deg(tilt)} off level, its front ${deg(turned)} off the way to the hero`);
+  const wrong: string[] = [];
+  if (rest.lowest === Infinity || rest.lowest > ON_PALM.touch) wrong.push('quest: the circlet isn’t on Hollis’s palm');
+  if (rest.sunk > ON_PALM.sunk) wrong.push(`quest: the circlet is sunk ${(rest.sunk * 1000).toFixed(0)} mm into his hand`);
+  if (tilt > ON_PALM.level) wrong.push(`quest: the circlet on his palm leans ${deg(tilt)} off level`);
+  if (turned > ON_PALM.facing) wrong.push(`quest: the circlet’s front is turned ${deg(turned)} from the hero`);
+  return wrong;
+}
+
 /** The hand-in at Hollis's table: the marked reply, his hand out with the circlet hanging from it, taken, the artifact's
- *  card (what it does, where it stands, the quest complete), and only then the hunt done. Its canary hides the
- *  circlet in his hand. */
+ *  card (what it does, where it stands, the quest complete), and only then the hunt done. The circlet lies on his
+ *  palm, its front toward the hero (from play, hung from his fingers: "can't even see it properly", "He should hold it
+ *  in his palm, and make sure the front is visible"). Its canary turns the circlet half round and lifts it off his
+ *  hand. */
 export async function handIn(lab: Lab, hq: HollisQuestApi, canary: boolean): Promise<Found> {
   const out = found();
   if (G.arena.room !== 'library') enterRoom('library');
@@ -175,31 +218,44 @@ export async function handIn(lab: Lab, hq: HollisQuestApi, canary: boolean): Pro
   for (let i = 0; i < OFFER_MOST && (rounds?.offered ?? 0) < 1; i++) await lab.step(1);
   await lab.step(20);
   const gift = room.group.getObjectByName('library circlet');
-  if (canary && gift) gift.visible = false;
-  out.lines.push(`hand-in: his arm out ${((rounds?.offered ?? 0) * 100).toFixed(0)}%, the circlet ${gift?.visible ? 'in his hand' : 'NOT shown'}`);
-  if (!gift?.visible) out.problems.push(`quest: no circlet in Hollis’s hand as he gives it${canary ? ' (canary)' : ''}`);
+  const folk = room.folk?.()?.root;
+  out.lines.push(`hand-in: his arm out ${((rounds?.offered ?? 0) * 100).toFixed(0)}%, the circlet ${gift?.visible ? 'on his hand' : 'NOT shown'}`);
+  if (!gift?.visible || !folk) out.problems.push('quest: no circlet in Hollis’s hand as he gives it');
   else {
-    if (canary) out.problems.push('quest: the circlet hidden in his hand went unseen (canary missed)');
-    const handR = room.folk?.()?.root.getObjectByName('scholar handR');
-    const at = gift.getWorldPosition(new THREE.Vector3());
-    const middle = new THREE.Box3().setFromObject(gift).getCenter(new THREE.Vector3());
-    const wrist = handR?.getWorldPosition(new THREE.Vector3());
-    const apart = wrist ? middle.distanceTo(wrist) : Infinity;
-    out.lines.push(`  its middle ${(apart * 100).toFixed(1)} cm from his wrist, ${wrist ? ((wrist.y - middle.y) * 100).toFixed(1) : '?'} cm under it`);
-    if (apart > IN_HAND_NEAR) out.problems.push(`quest: the circlet ${(apart * 100).toFixed(0)} cm off Hollis’s hand`);
-    if (wrist && middle.y > wrist.y) out.problems.push('quest: the circlet stands over his hand, not hanging from it');
-    // (hanging free in his hand: nothing of it in his table or on it)
-    const folk = room.folk?.()?.root;
-    const under = restOf(gift, surfacesOf(room.group, gift, folk ? [folk] : []), () => true);
-    out.lines.push(`  under it: ${restLine(under)}${under.sunk > 0 ? `, into ${under.sunkInto}` : ''}`);
-    if (under.sunk > 0 || under.lowest < HANGS_CLEAR) {
+    if (canary) {
+      gift.rotateY(Math.PI);
+      gift.position.y += CANARY_LIFT;
+    }
+    const wrong = onHisPalm(gift, folk, G.player.pos, out.lines);
+    const tagged = canary ? wrong.map((p) => `${p} (canary)`) : wrong;
+    out.problems.push(...tagged);
+    if (canary && wrong.length < 2) out.problems.push('quest: the circlet turned and lifted off his palm went unseen (canary missed)');
+    if (canary) {
+      gift.position.y -= CANARY_LIFT;
+      gift.rotateY(Math.PI);
+    }
+    // (clear of his table and book: nothing of it on them or in them)
+    const under = restOf(gift, surfacesOf(room.group, gift, [folk]), () => true);
+    out.lines.push(`  over his table: ${restLine(under)}${under.sunk > 0 ? `, into ${under.sunkInto}` : ''}`);
+    if (under.sunk > 0 || under.lowest < CLEAR_OF_TABLE) {
       out.problems.push(`quest: the circlet in Hollis’s hand reaches into what’s under it (${restLine(under)})`);
     }
-    out.moments.push(lab.picture('quest-handin-close', ['back', 'left'], ['Hollis holds the circlet out by its band'],
+    const at = new THREE.Box3().setFromObject(gift).getCenter(new THREE.Vector3());
+    out.moments.push(lab.picture('quest-handin-close', ['above', 'left'], ['Hollis holds the circlet out on his palms'],
       { at, distance: 0.8 }));
   }
-  if (canary && gift) gift.visible = true;
-  out.moments.push(await lab.screen('quest-handin', ['the hand-in: Hollis gives the circlet']));
+  // (as the player sees it with the talk's card up: from above, over his shoulder turned to Hollis, and through his
+  // eyes, as Kenneth's own picture was)
+  out.moments.push(await lab.screen('quest-handin', ['the hand-in from above: Hollis gives the circlet']));
+  // (through his eyes turned to Hollis, as Kenneth's own picture was: over his shoulder his body hides Hollis. The
+  // talk holds the mouse's look, so the camera is turned as the lab's set-up turns it)
+  const toHollis = Math.atan2(him.at[0] - G.player.pos.x, him.at[1] - G.player.pos.z);
+  await viewAs(lab, 'first');
+  turnViewTo(toHollis, EYES_DOWN);
+  await lab.step(15);
+  out.moments.push(await lab.screen('quest-handin-eyes', ['the hand-in through his eyes, the talk’s card up']));
+  await viewAs(lab, 'third');
+  await lab.step(5);
   const take = replyWith('Take the circlet');
   if (!take.button) {
     out.problems.push('quest: no reply to take the circlet');
