@@ -156,6 +156,10 @@ export class Engine {
      * sphere `reach` round the node (0: not here).
      */
     draw_on_node(node: number, record: Float32Array | number[], offset: Float32Array | number[], placed: boolean, skin: number, reach: number): number;
+    /**
+     * Whether the scene is drawn straight onto the screen now (`Gpu::draws_direct`).
+     */
+    draws_direct(): boolean;
     drop_instances(id: number): void;
     /**
      * A run of kept records let go.
@@ -422,6 +426,11 @@ export class Engine {
      */
     set_lights_apart(places: Float32Array | number[]): void;
     /**
+     * The making of the scene's pipelines a game asks for (`Gpu::set_lit_mode`): by the lit shaders made for
+     * the plain levels alone, and straight onto the screen.
+     */
+    set_lit_mode(plain: boolean, direct: boolean): void;
+    /**
      * The grade's look, a game's own over the frame (`Gpu::set_look`).
      */
     set_look(numbers: Float32Array | number[]): void;
@@ -679,6 +688,7 @@ export interface InitOutput {
     readonly engine_crowd_set_off: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly engine_crowd_shape: (a: number, b: number, c: number, d: number) => void;
     readonly engine_draw_on_node: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly engine_draws_direct: (a: number) => number;
     readonly engine_drop_instances: (a: number, b: number) => void;
     readonly engine_drop_kept: (a: number, b: number, c: number) => void;
     readonly engine_drop_lights: (a: number) => void;
@@ -743,6 +753,7 @@ export interface InitOutput {
     readonly engine_set_light_of_its_own: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly engine_set_light_strength: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_lights_apart: (a: number, b: number, c: number) => void;
+    readonly engine_set_lit_mode: (a: number, b: number, c: number) => void;
     readonly engine_set_look: (a: number, b: number, c: number) => void;
     readonly engine_set_material_custom: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_material_params: (a: number, b: number, c: number, d: number) => void;
@@ -797,12 +808,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1053: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1053_158: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1053_159: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2181: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2206: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1055: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1059: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1059_160: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1059_161: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2187: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2212: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1061: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

@@ -82,6 +82,11 @@ function pixelsPart(): ScenePart {
       if (on) setRenderQuality(preset, qualityBudget());
       else setRenderQuality(preset, scenePixels() / 2);
     },
+    // (a scene smaller than the screen can't be drawn straight onto it: the engine goes back to its frame of light,
+    // a making of its pipelines the barest level never made, compiled aside with its draws left out meanwhile)
+    untimed: RUST.bridge?.levels.direct
+      ? 'not timed: drawn straight onto the screen, a smaller scene is another set of pipelines never made here'
+      : undefined,
   };
 }
 
@@ -176,8 +181,15 @@ function engineParts(): ScenePart[] {
     tunedPart('the normal, roughness and glow maps read', 'debug', 4, 0),
     // (at Low and Very low alone, where the two shaders draw one frame: what the whole shader's untaken
     // branches cost a pixel. An Adreno 810's lit shading was 11.9 ms of its 38.5 ms frame at Very low, 4YT2-QTZW)
-    tunedPart('the lit shader whole (without: the one made for the plain levels alone, as they draw)',
-      'plainShader', 1, 0),
+    // (not timed straight onto the screen, the barest level's: the whole shaders' making there is a set of
+    // pipelines never made, compiled aside with its draws left out meanwhile, and the part read the frame with most
+    // of it missing: 2.4 ms "with it" of a 13.2 ms frame on the S25, 3Y13-3DNP)
+    {
+      ...tunedPart('the lit shader whole (without: the one made for the plain levels alone, as they draw)',
+        'plainShader', 1, 0),
+      untimed: RUST.bridge?.levels.direct
+        ? 'not timed: drawn straight onto the screen, the other shaders are pipelines never made here' : undefined,
+    },
     // (the lit shading's own parts, each a look of the engine that leaves one out: Bulwark, lit.wgsl `look`. The
     // S25's lit shading was 7.1 ms of a 13.8 ms frame at Low in the square, 3.4 of it the lights', the sun's shadow
     // and the maps: what the rest is, the device says)

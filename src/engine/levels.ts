@@ -5,7 +5,7 @@
 import { PIPELINES } from './pipelinesAside';
 import type { Core } from './core';
 import { TUNE, type Grade } from './globals';
-import { PlainSet } from './plainSet';
+import { PlainSet, type Making } from './plainSet';
 import { SightFog } from './sightFog';
 
 export class Levels {
@@ -31,6 +31,9 @@ export class Levels {
     // (ahead of the warm-ups: a material readied then is given the pipelines of the frame's two passes)
     core.engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
   }
+
+  /** Whether the scene is drawn straight onto the screen now (the barest level's making, `plainSet.ts`). */
+  get direct(): boolean { return this.core.engine.draws_direct(); }
 
   /** The GPU's clock asked, with no frame drawn: how many frames' times have come back, whether every slot of it
    *  has one on its way (a frame drawn now isn't timed), the last (ms), and the last frame drawn's number on it (0:
@@ -89,9 +92,10 @@ export class Levels {
     this.quality(samples, this.shadowSize);
   }
 
-  /** The plain levels' lit shaders, or the whole ones, told ahead of the frame that would say so (`rustPlain`). */
-  plainAhead(lite: boolean): void {
-    this.plain.ahead(plainWanted(lite));
+  /** The making of the scene's pipelines told ahead of the frame that would say so (`rustPlain`): the plain levels'
+   *  lit shaders or the whole ones, and at the barest level straight onto the screen. */
+  plainAhead(lite: boolean, bare: boolean): void {
+    this.plain.ahead(makingWanted(lite, bare));
   }
 
   /** whether a switch of the lit shaders' making waits on its pipelines (Auto judges none of its frames) */
@@ -116,7 +120,7 @@ export class Levels {
     engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
     engine.set_fields_first(TUNE.fieldsFirst > 0);
     engine.set_skinned_first(TUNE.skinnedFirst > 0);
-    this.plain.tell(plainWanted(!!grade.lite));
+    this.plain.tell(makingWanted(!!grade.lite, !!grade.bare));
     // (the barest level's maps read plainly: a material has both bind groups, so the switch makes nothing)
     const plainMaps = !!grade.bare && TUNE.plainMaps > 0;
     if (plainMaps !== this.plainMaps) engine.set_plain_maps(this.plainMaps = plainMaps);
@@ -133,3 +137,9 @@ export class Levels {
 /** whether the scene is drawn by the lit shaders made for the plain levels at a level `lite` or not (2: at every
  *  level, the canary of `lab rustcheck`'s check of them) */
 const plainWanted = (lite: boolean): boolean => TUNE.plainShader > 1 || (lite && TUNE.plainShader > 0);
+
+/** The making of the scene's pipelines at a level `lite` or not, `bare` or not: at the barest level the scene is
+ *  drawn straight onto the screen (`rust.direct`), as far as the engine's frame fits it (its `direct_fits`). */
+const makingWanted = (lite: boolean, bare: boolean): Making => ({
+  plain: plainWanted(lite), direct: bare && TUNE.direct > 0,
+});

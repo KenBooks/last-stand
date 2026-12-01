@@ -478,7 +478,7 @@ let casterLeast = 0;
 export function setRenderQuality(p: QualityPreset, budget = Infinity): void {
   liteLevel = p.plainLit;
   bareLevel = p.bareLit;
-  rustPlain(liteLevel);
+  rustPlain(liteLevel, bareLevel);
   casterLeast = p.minCasterRadius;
   pixelCap = p.pixels;
   pixelBudget = budget;

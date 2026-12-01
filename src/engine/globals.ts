@@ -95,6 +95,13 @@ export const TUNE = tunable('rust', {
    *  movers' shadows, no metals). Off: a profile's part times it on a device. On, the village's paving, lit mostly
    *  by the sun's shine on it, was near black by day; its look is to tune before it's a level's */
   bareLit: 0,
+  /** at the barest level the scene drawn straight onto the screen (Bulwark's `set_lit_mode`, its direct.wgsl):
+   *  the scene's pass into the canvas's sRGB view, each pixel tone mapped as it's shaded, with no frame of light
+   *  kept and no grade's pass after it (0: into the frame of light, graded after, as the other levels).
+   *  It leaves out what the grade reads the whole frame for: the eye's adaptation to a bright area, the grain, the
+   *  blood round the screen's edges. The S25 drew the hall with every pixel a flat grey in 3.5 ms and with nothing
+   *  drawn in 1.6 (3Y13-3DNP), where 100 frames a second on a throttled phone leaves 4.2 for the whole frame */
+  direct: 1,
   /** at the barest level the ground's looks bare (looks/meadow.ts, looks/paving.ts: the sward's mask read where
    *  the pixel is, its edge unragged, the paving's stones unrepeated with no stains; 0: whole, a profile's part).
    *  Nine and seven lookups a pixel were 8.4 ms of the S25's 16.1 in the training yard (WTSY-GXR3) */

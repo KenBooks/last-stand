@@ -77,12 +77,12 @@ let samplesWanted: number | null = null;
 /** Whether the level is a plain one (`plainLit`), told to the engine as the game sets it, ahead of its first frame as
  *  the samples are: a boot at Very low made the whole lit shaders' pipelines at the warm-ups and every one again for
  *  the plain levels' as the lobby showed (`plainSet.ts`). */
-export function rustPlain(lite: boolean): void {
-  liteWanted = lite;
-  RUST.bridge?.levels.plainAhead(lite);
+export function rustPlain(lite: boolean, bare = false): void {
+  liteWanted = { lite, bare };
+  RUST.bridge?.levels.plainAhead(lite, bare);
 }
-/** whether the level the game last asked for is a plain one, for an engine not made yet */
-let liteWanted: boolean | null = null;
+/** whether the level the game last asked for is a plain one, and the barest, for an engine not made yet */
+let liteWanted: { lite: boolean; bare: boolean } | null = null;
 
 /** the engine once made, for what draws on a canvas of its own with its device (the logo's wind) */
 let engineMade: import('./pkg/bulwark').Engine | null = null;
@@ -142,7 +142,7 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     engineMade = engine;
     if (windWanted) engine.prepare_wind();
     if (samplesWanted !== null) bridge.levels.samplesAhead(samplesWanted);
-    if (liteWanted !== null) bridge.levels.plainAhead(liteWanted);
+    if (liteWanted !== null) bridge.levels.plainAhead(liteWanted.lite, liteWanted.bare);
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
     farHandOver.prepare = AHEAD.prepare;
     AHEAD.handOver = (objects) => bridge.ahead.handOver(objects);
