@@ -82,6 +82,14 @@ function saturation(pixels: Float32Array, at: number): number | null {
   return (top - Math.min(red, green, blue)) / top;
 }
 
+/** A pixel's colour: its channels' spread (encoded), which a grey pixel has none of. */
+function colourOf(pixels: Float32Array, at: number): number {
+  const red = pixels[at];
+  const green = pixels[at + 1];
+  const blue = pixels[at + 2];
+  return Math.max(red, green, blue) - Math.min(red, green, blue);
+}
+
 /** Whether the pixel at `at` is blood red. */
 function bloodRed(pixels: Float32Array, at: number): boolean {
   const red = pixels[at];
@@ -172,11 +180,13 @@ class Tally {
       return;
     }
     // (the colour drained judged where no blood lies: the blood is colour of its own)
-    const colour = saturation(seen.pixels, at);
-    const colourBare = saturation(bare.pixels, at);
-    if (colour === null || colourBare === null) return;
-    this.saturated += colour;
-    this.saturatedBare += colourBare;
+    // (and by the colour itself, each pixel's channels' spread, where the frame without the look has any to judge:
+    // summed as saturations, a dark pixel counted as much as a bright one, and its saturation, read from channels
+    // a few 255ths apart, is mostly their rounding. The crypt through the eyes, most of it that dark, read 57.7% of
+    // its colour drained with nothing left, where the look takes nine tenths of every pixel's)
+    if (saturation(bare.pixels, at) === null) return;
+    this.saturated += colourOf(seen.pixels, at);
+    this.saturatedBare += colourOf(bare.pixels, at);
   }
 }
 
