@@ -73,7 +73,11 @@ export function casterGeometry(mesh: Mesh): Geometry | null {
   const whole = wholeOf.get(mesh);
   if (!whole || shadowsWhole() || (mesh.material as Material).alphaTest > 0) return null;
   const known = casterOf.get(whole);
-  if (known) return handed.has(known) ? known : null;
+  if (known && handed.has(known)) return known;
+  if (known) {
+    castersAsked.get(known)?.add(mesh);
+    return null;
+  }
   const index = coarseIndex(whole);
   if (!index) return null;
   const caster = new Geometry();
@@ -85,8 +89,14 @@ export function casterGeometry(mesh: Mesh): Geometry | null {
   casterOf.set(whole, caster);
   // (cast whole till it's handed over: made here in the draw, a hero's were met all at once there, `farHandOver`)
   castersWaiting.push([mesh, caster]);
+  castersAsked.set(caster, new Set([mesh]));
   return null;
 }
+
+/** each caster still to be handed over, and the meshes that asked for it: drawn again once it is, as their records
+ *  were written casting every triangle and are written again only as their geometry, material or flags move (a
+ *  hero cast his whole body into the sun's map for good, `lab rustcheck`) */
+const castersAsked = new WeakMap<Geometry, Set<Mesh>>();
 
 /** the casters made and still to be handed over, each with a mesh it casts for */
 const castersWaiting: [Mesh, Geometry][] = [];
@@ -100,6 +110,8 @@ function handCastersOver(left: number): number {
     standIn.name = `${mesh.name} cast`;
     farHandOver.prepare?.([standIn]);
     handed.add(caster);
+    for (const asked of castersAsked.get(caster) ?? []) asked.redraw();
+    castersAsked.delete(caster);
     left -= caster.attributes.position.count;
   }
   return left;
