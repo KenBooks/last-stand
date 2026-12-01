@@ -191,7 +191,10 @@ export class Engine {
     hdr(): boolean;
     /**
      * Whether the next frame leaves the sun's shadow as it was last drawn: the page draws it in turns.
+     * The frames drawn with none of the nodes' draws, or with them again: for a profile of what a frame costs
+     * with nothing in it (its passes, its particles).
      */
+    hide_nodes(hidden: boolean): void;
     hold_shadow(held: boolean): void;
     /**
      * Shaders of the page's drawn by one module from now on (joined.rs): their materials made after this draw
@@ -683,6 +686,7 @@ export interface InitOutput {
     readonly engine_drop_texture: (a: number, b: number) => void;
     readonly engine_globals: (a: number) => number;
     readonly engine_hdr: (a: number) => number;
+    readonly engine_hide_nodes: (a: number, b: number) => void;
     readonly engine_hold_shadow: (a: number, b: number) => void;
     readonly engine_join_shaders: (a: number, b: number, c: number) => number;
     readonly engine_keep: (a: number, b: number, c: number) => number;
@@ -788,12 +792,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1050: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1050_156: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1050_157: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2178: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2203: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1052: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1051: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1051_157: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1051_158: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2179: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2204: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1053: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

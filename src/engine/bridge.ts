@@ -242,6 +242,9 @@ export class Bridge {
     const written = perfClock.now();
     const records = core.records.subarray(0, core.count * RECORD);
     core.tape?.frame(records, core.bones.subarray(0, core.boneFloats), core.globals, clear);
+    // (none of the scene's nodes with `rust.scene` 0, a profile's: the count of records alone left them all drawn,
+    // the scene the engine's own since #973, and "every mesh of the scene" read 0.0 ms on a phone)
+    core.engine.hide_nodes(TUNE.scene <= 0);
     core.engine.render(TUNE.scene > 0 ? core.count : 0, core.boneFloats, clear[0], clear[1], clear[2]);
     const drawn = perfClock.now();
     const [draws, shadowDraws, objects, culled, triangles, gpuMs, gpuReads, gpuBusy, shadowTriangles, shadowsKept,

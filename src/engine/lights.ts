@@ -33,7 +33,8 @@ export function shelterBox(): [number, number, number, number, number] {
  *  one's middle and the way it faces in. */
 function writeOpenings(g: Float32Array): void {
   const { half, openings } = shelterOpenings();
-  const count = Math.min(openings.length, OPENINGS_MOST);
+  // (none with their sky off: the shader loops over as many as are told, a profile's)
+  const count = TUNE.openingSky > 0 ? Math.min(openings.length, OPENINGS_MOST) : 0;
   g.set([half[0], half[1], count, TUNE.openingSky], GLOBALS.openingsSize);
   for (const [k, opening] of openings.slice(0, count).entries()) {
     g.set([opening.at.x, opening.at.y, opening.at.z, opening.way], GLOBALS.openings + k * 4);

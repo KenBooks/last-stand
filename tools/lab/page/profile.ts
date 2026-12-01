@@ -478,15 +478,17 @@ const UNREACHED_PART = 'the part after the clock stopped';
 /** the part a check's profile throws in as it's switched */
 const THROWING_PART = 'a part that throws as it\'s switched';
 
-/** A part whose cost is never known well: each time it's switched in, the scene's meshes drawn or not at random, so
- *  its rounds read apart by the whole scene (the bloom's passes, flipped so, were known within 3 rounds). Put back as
- *  it found it. */
+/** A part whose cost is never known well: every other time it's switched in, the scene's meshes left out, so its
+ *  rounds read apart by the whole scene (the bloom's passes flipped so were known within 3 rounds, and flipped at
+ *  random, one profile in four flipped none of 3 rounds and read known). Put back as it found it. */
 function noisyPart(): ScenePart {
   const found = RUST.tune.scene;
+  let times = 0;
   return {
     name: 'a part whose cost is never known',
     change: (on) => {
-      RUST.tune.scene = on && Math.random() < 0.5 ? 1 - found : found;
+      if (on) times++;
+      RUST.tune.scene = on && times % 2 === 0 ? 1 - found : found;
     },
     restore: () => {
       RUST.tune.scene = found;

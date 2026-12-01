@@ -88,7 +88,7 @@ function pixelsPart(): ScenePart {
 /** the engine's tuned numbers a profile switches */
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
-  | 'plainShader';
+  | 'plainShader' | 'houseSmooth' | 'openingSky';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -103,6 +103,19 @@ function tunedPart(name: string, key: EngineSwitch, off: number,
   };
 }
 
+/** Several of the engine's tuned numbers taken out together, each put back to the number it found: what the
+ *  frame costs with all of them gone, where each alone hides what the others still cost (the S25's hall read
+ *  18.7 ms as a plain colour and 26 without the fog of war, of 43.5, and nothing said what both left). */
+function tunedTogether(name: string, switches: [EngineSwitch, number][]): ScenePart {
+  const found = switches.map(([key]) => RUST.tune[key]);
+  const put = (values: number[]): void => switches.forEach(([key], at) => { RUST.tune[key] = values[at]; });
+  return {
+    name,
+    change: (on) => put(on ? found : switches.map(([, off]) => off)),
+    restore: () => put(found),
+  };
+}
+
 /**
  * The Rust engine's own parts (src/engine): three's lights, shadow maps and materials are none of its frame, and
  * switched as three's they changed nothing, every part read 0.0 ms (a phone's profile, report H37Q-PEYK). Each is
@@ -114,10 +127,24 @@ function engineParts(): ScenePart[] {
     tunedPart('the point lights: a brazier, a fire, a portal (the scene\'s own)', 'ownPoints', 0),
     tunedPart('the point lights: the baked lamps\' light near them', 'nearLamps', 0),
     tunedPart('the lamps\' shadows read', 'lampShadows', 0),
+    // (baked into a volume now, one read a pixel under the roof: worked out a pixel from each window's edges it was
+    // most of what read as the point lights' in the S25's hall, 16.3 ms of 43.5, ZAKX-J0VE)
+    tunedPart('the sky through the hall\'s windows', 'openingSky', 0),
+    // (the frame's floor on a device: what's left with nothing lit, seen through or fogged is its passes, its
+    // triangles and its maps, which no cut of the lighting reaches)
+    tunedTogether('everything lit, seen through and fogged (without: every surface a plain colour, whole)',
+      [['debug', 3], ['see', 0], ['sightFog', 0]]),
+    tunedTogether('the same, and the depth drawn first (without: plain colours in one pass)',
+      [['debug', 3], ['see', 0], ['sightFog', 0], ['depthFirst', 0]]),
     tunedPart('the sun\'s shadow: its map drawn and read', 'shadows', 0),
     tunedPart('the lit shading, against a plain colour', 'debug', 3, 0),
     tunedPart('what hides the hero seen through', 'see', 0),
-    tunedPart('the fog over what the hero cannot see', 'sightFog', 0),
+    // (its sight drives the house rule and the layers too: the S25's 12.3 ms in the hall was read as the fog's,
+    // ZAKX-J0VE; its darkening alone is the lit shading's part below)
+    tunedPart('the fog of war, and the house rule and ghosts its sight drives', 'sightFog', 0),
+    // (the layers were 17.4 ms of the S25's 43.5 in the hall, ZAKX-J0VE: what the smooth ghosts cost over the
+    // pattern the device says)
+    tunedPart('the houses\' ghosts smooth, as layers (without: the pattern of dropped pixels)', 'houseSmooth', 0),
     tunedPart('the grass: its blades shaded (without: placed, none shaded)', 'grassShaded', 0),
     tunedPart('the labels\' and the outline\'s canvas cleared by a pass of its own, as it was (without: by their first '
       + 'draw)', 'overCleared', 1, 0),
@@ -144,6 +171,7 @@ function engineParts(): ScenePart[] {
     tunedPart('the lit shading: the sun, its light and the reads of its shadow', 'debug', 6, 0),
     tunedPart('the lit shading: the lamps taken by the shadows of what moves', 'debug', 7, 0),
     tunedPart('the lit shading: the fog', 'debug', 8, 0),
+    tunedPart('the lit shading: the fog of war\'s darkening (the house rule kept)', 'debug', 9, 0),
   ];
 }
 
