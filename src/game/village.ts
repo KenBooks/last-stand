@@ -32,7 +32,7 @@ import { LAMP_SOFT } from '../core/lamps';
 import { showStanding, standHeroes } from './hall';
 import { dropNameAt } from './groundItems';
 import { leaveSeatsTo, useWhileSatBy } from '../entities/sitting';
-import { keyTaken, objectsNearBy, objectsPointedBy, pointClaimed } from './keyTakers';
+import { clickTaken, keyTaken, objectsNearBy, objectsPointedBy, pointClaimed } from './keyTakers';
 import type { Seat } from '../world/seats';
 import { isWarm } from './warm';
 import { flash, release, type LightSlot } from '../fx/lights';
@@ -363,6 +363,60 @@ function bindPointer(): void {
 /** The street lamps lit for the hour as it stands, with the game frozen (photo mode's time of day, ui/photo.ts). */
 export function lightLampsNow(dt: number): void { lightLamps(dt); }
 
+let clickWalksHeld = false;
+let steeringHeld = false;
+/** A left click walking him nowhere, as before, or (`drag`) a held one's walk not following the pointer (`lab village
+ *  --only leftClickWalks`'s canaries). */
+export function holdClickWalks(on: boolean, drag = false): void {
+  clickWalksHeld = on && !drag;
+  steeringHeld = on && drag;
+}
+
+/** Whether the left button pressed now walks him to where the pointer meets the ground: from above, outside the yard
+ *  (in it the press casts), the mouse's alone (a finger's tap is left as it was). A press an object, a floor item's
+ *  name or the tavern's mug took never reaches here, nor one on the page's panels. From play: "in village it used to be
+ *  possible to navigate in top down view using left click. now it says cannot cast skills outside of training yard". */
+function clickWalks(): boolean {
+  if (clickWalksHeld || viewMode() !== 'top' || G.player.armed || input.touchMode) return false;
+  return wasPressed('mouse0') && !input.mouse.overUI && !clickTaken();
+}
+
+/** how far the pointer's ground moves (m), and how long since the last (s), before a held button's walk is turned
+ *  there: a way found again every frame of a drag would be a path search a frame */
+const STEER = { moved: 0.3, every: 0.1 };
+/** whether the left button is held from a press that walked him (`clickWalks`), and where and when it last aimed */
+let steering = false;
+let steeredAt = -Infinity;
+const steeredTo = new THREE.Vector3();
+
+/** The walk aimed where the pointer meets the ground now. */
+function walkToPointer(): void {
+  goTo(input.ground.x, input.ground.z);
+  steeredTo.set(input.ground.x, 0, input.ground.z);
+  steeredAt = G.time;
+}
+
+/** A left click on the ground walks him there, and held, its walk follows the pointer as it's dragged (from play:
+ *  "it should be possible to drag to another location while holding LMB... and the character should move there
+ *  instead... so this way I dont need to release LMB to control movement direction"). Let go, a walking key, the
+ *  close views, the yard or the pointer on a panel ends it; he walks on to where it last aimed. */
+function steerByClick(): void {
+  if (clickWalks()) {
+    steering = true;
+    walkToPointer();
+    return;
+  }
+  if (!steering || steeringHeld) return;
+  const p = G.player;
+  if (!input.mouse.left || !p.walkTo || viewMode() !== 'top' || p.armed || input.touchMode) {
+    steering = false;
+    return;
+  }
+  if (input.mouse.overUI || G.time - steeredAt < STEER.every) return;
+  if (Math.hypot(input.ground.x - steeredTo.x, input.ground.z - steeredTo.z) < STEER.moved) return;
+  walkToPointer();
+}
+
 /** The village's frame: what the hero is near and may use, his walk to an object, his casting (the yard alone), the
  *  names over the objects; nothing while the lobby isn't up. */
 export function updateVillage(dt = 0): void {
@@ -396,6 +450,7 @@ export function updateVillage(dt = 0): void {
     syncLabels();
     return;
   }
+  steerByClick();
   if (!p.walkTo) going = null;
   // (none named or used while E is the sit's: sat on the campfire's logs, it offered Play together over him)
   // (nor while E is another's, the tavern's mug the pointer is on: `keyTaken`)

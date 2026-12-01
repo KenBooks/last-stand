@@ -1279,9 +1279,12 @@ export class Player {
   /** A bound key pressed with the bag open outside the village's training yard, where nothing is cast: a note over
    *  him says where skills are (from play: "skills need to still be blocked from use when outside training yard in
    *  the village.... lets show a message for it, if user attempts to cast them in inventory mode"). A click on the
-   *  panels is theirs, not a press. */
+   *  panels is theirs, not a press, and the left button's never says it: from above it walks him (`clickWalks` in
+   *  `game/village.ts`; from play, "in village ... it says cannot cast skills outside of training yard, lets suppress
+   *  that message for LMB"). */
   private unarmedPress(): void {
-    const pressed = SKILL_KEYS.some((key) => wasPressed(key) && !this.heldOffByUI(key) && this.skillAt(key));
+    const pressed = SKILL_KEYS.some((key) =>
+      key !== 'mouse0' && wasPressed(key) && !this.heldOffByUI(key) && this.skillAt(key));
     if (!pressed || G.time - this.lastUnarmed < 1.2) return;
     this.lastUnarmed = G.time;
     this.unarmedSaid++;
