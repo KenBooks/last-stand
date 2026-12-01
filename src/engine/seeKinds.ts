@@ -236,10 +236,18 @@ export class SeeKinds {
    * depth, stays blended); one of a thing's layers of which the nearest alone is drawn; gone whole.
    */
   flagsOf(material: Seen): number {
+    const own = this.ownFlags(material);
+    // (a roof opened whole: kept for its shadow alone, as what's thinned to nothing is, its own flags kept: the
+    // engine casts a house's part by them, and with the gone flag alone the hall's roof cast nothing, moonlight
+    // falling in shafts through it onto the floor)
+    const see = material.seeThrough as SeeThrough | undefined;
+    return material.transparent && this.roofOpen(see) ? own | SEE_FLAGS.gone : own;
+  }
+
+  /** `flagsOf` but for a roof opened whole. */
+  private ownFlags(material: Seen): number {
     const see = material.seeThrough as SeeThrough | undefined;
     if (!see) return 0;
-    // (a roof opened whole: kept for its shadow alone, as what's thinned to nothing is)
-    if (material.transparent && this.roofOpen(see)) return SEE_FLAGS.gone;
     const whole = material.depthWrite && material.opacity >= 1 && material.blending === NormalBlending;
     // (a cover left as a smooth ghost: blended by the share the rule leaves, whatever its material says of its own
     // blending; the nearest of a house's layers alone drawn, a column a layer of its own under them: the nearest
