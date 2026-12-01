@@ -6,7 +6,8 @@ import { bossReady, everyBossWarm, readyEveryBoss, readyNextBoss } from './game/
 import { updateRaising } from './game/revive';
 import { G } from './state';
 import { keepBootPaceHidden } from './core/hiddenBoot';
-import { revealDrawn, sceneReady } from './engine/pipelinesAside';
+import { engineDevice, revealDrawn, sceneReady } from './engine/pipelinesAside';
+import { frameSent } from './perf/gpuAhead';
 import { rustSwitching } from './engine';
 import { initRenderer, updateCamera, render, zoomBy, orbitBy, lookBy, setZoom, setViewShift, setView, faceCamera, viewMode, viewSettled, VIEWS, type ViewMode, eyesInGlide } from './core/renderer';
 import { CAMERA, COOP } from './data/balance';
@@ -1495,6 +1496,8 @@ function frame(timestamp: number): void {
   // (its first frames shown watched for a draw left out, which the boot's notes say)
   if (revealed) revealDrawn(render);
   else render();
+  // (counted till the GPU says it's done with it: the recorder's frames ahead, perf/gpuAhead.ts)
+  frameSent((engineDevice() as { queue?: Parameters<typeof frameSent>[0] } | null)?.queue);
   framePart('render');
   bugReportAfterRender();
   perfSplit(t1 - t0, perfClock.now() - t1);
