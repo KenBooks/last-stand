@@ -74,6 +74,9 @@ export const TUNE = tunable('rust', {
   /** a material with a look of its own is asked its own maps every frame (0: as it's first met alone, the canary
    *  of `lab rustcheck`'s look whose map is painted late) */
   looksByMaps: 1,
+  /** a material kept by its maps as each was last handed out, not by their ids alone (`Maps.handedAs`; 0: by ids, the
+   *  canary of `lab rustcheck`'s map written again) */
+  mapsAsHanded: 1,
   /** a look whose volume's version moved is described again (0: the fires' loop never handed over past its first
    *  frames, the canary of `lab village --only firesStillInFog`) */
   volumeStamp: 1,
