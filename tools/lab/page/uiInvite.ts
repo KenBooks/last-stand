@@ -5,7 +5,9 @@
 // and over none of what stands round it (in a run the wave's badge, the band of the foe's frame under the aim, two
 // partners' frames, the minimap, the touch buttons). What it does is checked too: hidden while the pause menu is up
 // and back after, N declining it (gone, no join), Y in a run saying the join waits for the run's end (a room kept to
-// join then), and left alone, fading once its time is up. Its canary moves it up onto the wave's badge in a run.
+// join then), and left alone, fading once its time is up. In the village it stands under the crest (the village's
+// name, the room's badge shown under it): over the name it hid it while it showed. Its canary moves it up onto the
+// wave's badge in a run, and onto the village's name in the village.
 import { G } from '../../../src/state';
 import { showPause } from '../../../src/ui/menus';
 import type { FriendInvite } from '../../../src/loot/cloudApi';
@@ -16,7 +18,10 @@ import type { Lab } from './lab';
 
 /** what the toast may not lie over (each where it shows) */
 const AROUND = ['#wavebadge', '#target', '#party', '#minimap-wrap', '#spectate', '#bottombar', '#buffs', '#btn-pause',
-  '#btn-full', '#btn-view', '#btn-scores', '#touch-village', '#touch-skills', '#lobby-rail'];
+  '#btn-full', '#btn-view', '#btn-scores', '#touch-village', '#touch-skills', '#lobby-rail', '.menu-crest .logo',
+  '#coop-bar'];
+/** the room's badge as the village shows it in a room (`renderBar` in src/ui/coop.ts): the lab's page plays solo */
+const BADGE = '<span class="cb-room">Room <b>LABRM</b></span><span class="cb-who">With Brannoch, Pell</span>';
 /** the least height of its buttons on touch (css px): a finger's */
 const FINGER_PX = 44;
 /** where a finger taps the world to put the page in touch mode, as shares of the window (clear of every control) */
@@ -35,7 +40,9 @@ const INVITE: FriendInvite = {
 };
 /** frames past its time it's given to have faded */
 const FADE_FRAMES = 60;
-/** the problem its canary must raise */
+/** the problem its canary must raise in the village */
+export const VILLAGE_CANARY: Planted = { name: 'lies over .menu-crest .logo', what: 'the toast moved up onto the village name' };
+/** the problem its canary must raise in a run */
 export const INVITE_CANARY: Planted = { name: 'lies over #wavebadge', what: 'the toast moved up onto the wave\'s badge' };
 
 function boxOf(selector: string): DOMRect | null {
@@ -76,6 +83,12 @@ export async function openInvite(lab: Lab, { touch }: { touch: boolean }): Promi
     const name = target.querySelector('.t-name');
     if (name) name.textContent = 'Hollow Revenant';
   }
+  const badge = document.getElementById('coop-bar');
+  if (!G.run && badge?.classList.contains('hidden')) {
+    badge.innerHTML = BADGE;
+    badge.classList.add('lab-invite-badge');
+    badge.classList.remove('hidden');
+  }
   showInvite(INVITE);
   await lab.step(SHOW_FRAMES);
   settleAnimations();
@@ -86,6 +99,9 @@ export function closeInvite(): void {
   putInviteAway();
   for (const frame of document.querySelectorAll('.lab-invite-party')) frame.remove();
   if (G.run) document.getElementById('target')?.classList.add('hidden');
+  const badge = document.querySelector('#coop-bar.lab-invite-badge');
+  badge?.classList.add('hidden');
+  badge?.classList.remove('lab-invite-badge');
   const toast = document.getElementById('invite-toast');
   toast?.style.removeProperty('top');
 }
@@ -142,12 +158,13 @@ async function pressed(lab: Lab, code: string): Promise<void> {
   await lab.step(SHOW_FRAMES);
 }
 
-/** The toast checked as `state`'s; with the canary, again moved up onto the wave's badge (a run's alone). Then what it
+/** The toast checked as `state`'s; with the canary, again moved up to the screen's top: onto the wave's badge in a run,
+ *  the village's name in the village. Then what it
  *  does: `act` 'decline' (N in the village), 'accept' (Y in a run: the join kept for the run's end) or 'fade' (left
  *  alone past its time). */
 export async function inviteChecked(lab: Lab, state: string, canary: boolean, act: 'decline' | 'accept' | 'fade'): Promise<Found> {
   const found = toastFound(state);
-  if (canary && G.run) {
+  if (canary) {
     const toast = document.getElementById('invite-toast')!;
     const top = toast.style.top;
     toast.style.top = '0px';

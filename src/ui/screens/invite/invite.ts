@@ -8,7 +8,8 @@
 // run's unbanked spoils are thrown away by a press: it's said, and done once the hero is back in the village. Decline
 // (N) tells the service, so the invite leaves the Friends tab too; let fade, it waits there. It waits unseen, its time
 // stood still, while something is over the screen it mustn't lie on (a dialog, the pause menu, the hall of heroes, a
-// loading bar; in a run the wave's banner, the choice after a wave, the down note, the summary), and in a run it stands
+// loading bar; in a run the wave's banner, the choice after a wave, the down note, the summary); in the village it
+// stands under the crest (the village's name, a room's badge), and in a run it stands
 // under the HUD's top (the wave's badge, the band of the foe's frame under the aim, the watching bar) between the
 // party's frames and the minimap's column.
 import { G } from '../../../state';
@@ -39,6 +40,11 @@ const OVER_IT = ['#wavebadge', '#spectate', '#duel-score'];
 const TARGET_BAND = 52;
 /** what stands either side of it at its height: its width kept between them */
 const BESIDE_IT = ['#party', '#minimap-wrap', '#btn-view', '#btn-scores', '#btn-pause', '#btn-full', '#touch-village'];
+/** what stands above it in the village, its top put under the lowest shown: the crest (the village's name, a room's
+ *  badge under it) and a co-op watcher's Spectate button under the badge (#956) */
+const UNDER_IN_VILLAGE = ['.menu-crest', '#watch-run'];
+/** its top with none of those shown (css px) */
+const NO_CREST_TOP = 14;
 /** the least width it keeps on the screen's middle (css px): narrower, it stands in the middle of the gap instead */
 const LEAST_ROOM = 360;
 /** what it waits behind in a run (each shown over the screen's middle or top for a while) */
@@ -94,12 +100,22 @@ function runTop(): number {
   return top + GAP;
 }
 
-/** Its place: its top (in a run under the HUD's top, else the sheet's own), and its middle and width between what
+/** Where its top stands in the village (css px): under the crest, the village's name and a room's badge under it (from
+ *  review: over the crest it hid the name while it showed), and under the Spectate button where one stands there. */
+function villageTop(): number {
+  let top = 0;
+  for (const selector of UNDER_IN_VILLAGE) {
+    const element = visible(selector);
+    if (element) top = Math.max(top, element.getBoundingClientRect().bottom);
+  }
+  return top > 0 ? top + GAP : NO_CREST_TOP;
+}
+
+/** Its place: its top (in a run under the HUD's top, in the village under its crest), and its middle and width between what
  *  stands either side of it at its height. Written only as it changes. */
 function place(box: HTMLElement): void {
   const inRun = G.mode === 'run';
-  if (!inRun) box.style.top = '';
-  const top = inRun ? runTop() : box.offsetTop;
+  const top = inRun ? runTop() : villageTop();
   const bottom = top + box.offsetHeight;
   let left = GAP;
   let right = innerWidth - GAP;
@@ -115,10 +131,10 @@ function place(box: HTMLElement): void {
   const half = Math.min(innerWidth / 2 - left, right - innerWidth / 2);
   const middle = half * 2 >= LEAST_ROOM ? innerWidth / 2 : (left + right) / 2;
   const room = half * 2 >= LEAST_ROOM ? half * 2 : right - left;
-  const at = `${inRun ? Math.round(top) : ''} ${Math.round(middle)} ${Math.round(room)}`;
+  const at = `${Math.round(top)} ${Math.round(middle)} ${Math.round(room)}`;
   if (at === placed) return;
   placed = at;
-  if (inRun) box.style.top = `${Math.round(top)}px`;
+  box.style.top = `${Math.round(top)}px`;
   box.style.left = `${Math.round(middle)}px`;
   box.style.setProperty('--it-room', `${Math.max(0, Math.round(room))}px`);
 }
