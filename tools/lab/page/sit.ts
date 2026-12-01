@@ -62,6 +62,8 @@ export interface SitOptions {
   frames?: boolean;
   /** no pictures: E pressed from all round every seat of each kind (`sitRound.ts`) */
   round?: boolean;
+  /** no pictures but two: a seat with a reach of its own pointed at from afar and from beside it (`sitReach.ts`) */
+  reach?: boolean;
   /** list this carried piece frame by frame */
   trace?: string;
   canary?: boolean;
@@ -336,6 +338,7 @@ export async function sit(lab: Lab, options: SitOptions): Promise<Report> {
   const moments: Pictured[] = [];
   const cases = CASES.filter((c) => !options.seats?.length || options.seats.includes(c.name));
   const fixture = options.fixture ?? {};
+  if (options.reach) return (await import('./sitReach')).sitReach(lab, cases, fixture, !!options.canary);
   if (options.round) return (await import('./sitRound')).sitRound(lab, cases, fixture);
   if (options.canary) return canaryOn(lab, cases[0], fixture, { text, problems, moments });
   for (const each of cases) await trySeat(lab, each, fixture, options, { text, problems, moments });

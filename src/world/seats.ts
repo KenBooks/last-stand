@@ -21,6 +21,10 @@ export interface Seat {
   /** how near its circles a hero comes to sit (m: `SEAT.near` unless given; an armchair's one circle round its arms
    *  and back stood his feet 0.7 m out from its cushion) */
   near?: number;
+  /** how far from its circles he may stand for it to be pointed at, outlined and sat on by E (m, to his middle:
+   *  `SIT.reach` from where the cursor meets it unless given; the library's armchair is sat in from beside it alone,
+   *  from Kenneth: its "E Sit" showed from the rug 1.5 to 2 m off) */
+  reach?: number;
   /** a chair's: the one way a body sat on it faces (a unit vector on the floor), whichever side he comes from */
   faces?: { x: number; z: number };
 }
@@ -72,11 +76,11 @@ export function stoolSeat(x: number, z: number, r: number, meshes: Node[], outli
 }
 
 /** A chair's seat: sat on facing `yaw` alone, its hips `sit` ahead of its circle's middle, a hero coming `near` its
- *  circle to sit. */
+ *  circle to sit, and pointed at from within `reach` of it alone if given (`Seat.reach`). */
 export function chairSeat(o: Obstacle, yaw: number, sit: number, near: number, meshes: Node[],
-  outline: OutlineTarget[]): Seat {
+  outline: OutlineTarget[], reach?: number): Seat {
   const faces = { x: Math.sin(yaw), z: Math.cos(yaw) };
-  return { ax: o.x, az: o.z, bx: o.x, bz: o.z, sit, circles: [o], meshes, outline, near, faces };
+  return { ax: o.x, az: o.z, bx: o.x, bz: o.z, sit, circles: [o], meshes, outline, near, faces, reach };
 }
 
 /** A fire's seat: the floor round it, his feet as near it as a seat's circles let him (from the owner: "it should be
@@ -92,8 +96,8 @@ export interface Pointed { seat: Seat; x: number; y: number; z: number }
 const _pointer = new Raycaster(), _met: Hit[] = [];
 const pointedNow: Pointed = { seat: null as unknown as Seat, x: 0, y: 0, z: 0 };
 
-/** The seat of `seats` that `ray` (the cursor's) meets first, where it meets it within `reach` (m) of `from`, or none.
- *  Read again by the next call. */
+/** The seat of `seats` that `ray` (the cursor's) meets first, where it meets it within `reach` (m) of `from` (and
+ *  `from` within the seat's own `Seat.reach` of its circles, where it has one), or none. Read again by the next call. */
 export function seatPointed(ray: Ray, seats: readonly Seat[], from: Vec3, reach: number): Pointed | null {
   _pointer.ray.copy(ray);
   let nearest = Infinity;
@@ -101,6 +105,7 @@ export function seatPointed(ray: Ray, seats: readonly Seat[], from: Vec3, reach:
     if (!seatStands(seat)) continue;
     const mx = (seat.ax + seat.bx) / 2, mz = (seat.az + seat.bz) / 2;
     if (Math.hypot(mx - from.x, mz - from.z) > reach + Math.hypot(seat.bx - seat.ax, seat.bz - seat.az)) continue;
+    if (seat.reach !== undefined && fromCircles(seat, from.x, from.z) > seat.reach) continue;
     for (const target of seat.outline) {
       _met.length = 0;
       _pointer.intersectObject(target.root, true, _met);
@@ -115,6 +120,11 @@ export function seatPointed(ray: Ray, seats: readonly Seat[], from: Vec3, reach:
     }
   }
   return nearest < Infinity ? pointedNow : null;
+}
+
+/** How far (`x`, `z`) stands from the nearest of a seat's circles (m: under none, inside one). */
+export function fromCircles(seat: Seat, x: number, z: number): number {
+  return Math.min(...seat.circles.map((o) => Math.hypot(x - o.x, z - o.z) - o.r));
 }
 
 /** Where on `seat` a hero coming from `from` sits for a point of it (`x`, `z`: where the cursor met it): there along

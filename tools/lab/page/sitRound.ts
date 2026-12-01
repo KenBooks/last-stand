@@ -13,6 +13,8 @@ const RATE = 60;
 /** the ways round a seat he's set off from, and how far off its middle (m) */
 const WAYS = 12;
 const OFFS = [1.8, 4, 8, 11];
+/** how far inside a seat's own reach he's set off from it (m) */
+const BESIDE_INSIDE = 0.1;
 /** how long he has to have sat by (s), and how often his way there is noted for a start he didn't sit from (frames) */
 const SAT_BY = 15;
 const PATH_EVERY = 30;
@@ -48,7 +50,7 @@ export async function sitRound(lab: Lab, cases: readonly SeatCase[], fixture: Fi
     const tried: Tried[] = [];
     for (const [i, seat] of seats.entries()) {
       for (let way = 0; way < WAYS; way++) {
-        for (const off of OFFS) {
+        for (const off of offsOf(seat)) {
           const result = await tryFrom(lab, c, seat, way, off, fixture);
           if (result) tried.push({ seat: i, way, off, ...result });
         }
@@ -63,6 +65,13 @@ export async function sitRound(lab: Lab, cases: readonly SeatCase[], fixture: Fi
     }
   }
   return { text: text.join('\n'), problems, moments: [] };
+}
+
+/** How far off its middle he's set off for a seat (m): a seat sat on from beside it alone (`Seat.reach`) just
+ *  within its reach. */
+function offsOf(seat: Seat): readonly number[] {
+  if (seat.reach === undefined) return OFFS;
+  return [seat.circles[0].r + seat.reach - BESIDE_INSIDE];
 }
 
 /** The kind of seat: along a line, round a point, or by a fire. */
