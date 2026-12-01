@@ -1,0 +1,44 @@
+// A friend's invite (ui/screens/invite/invite.ts): a toast that slides down from the top of the screen, who invites
+// and to what, Accept and Decline (Y and N), a bar running down the time it stays, then a fade. The outer box is placed
+// by its module in the window's px (its top under the run's HUD, its middle between what stands on either side); the
+// inner one takes the UI's scale (`--ui`, zoomed). Slid and faded by its transform and opacity alone, on a layer of
+// its own; the time's bar by its own transform.
+@use 'theme' as *;
+
+#invite-toast { position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; z-index: 70;
+  translate: -50% 0; transform: translateY(-140%); opacity: 0; will-change: transform, opacity;
+  transition: transform .35s cubic-bezier(.2, .9, .3, 1), opacity .35s ease-out; pointer-events: none; }
+#invite-toast.hidden { display: none; }
+#invite-toast.in { transform: none; opacity: 1; pointer-events: auto; }
+// (waiting unseen behind a dialog, the wave's banner, the choice: its time stood still)
+#invite-toast.held { opacity: 0; pointer-events: none; }
+// (fading after its time: no longer taking a press)
+#invite-toast.leaving { transform: none; opacity: 0; transition: opacity .6s ease-in; pointer-events: none; }
+#invite-toast .it-box { zoom: var(--ui, 1); position: relative; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: center; gap: 8px 12px; padding: 10px 14px 12px; box-sizing: border-box; overflow: hidden;
+  // (the room its module found for it between what stands either side, in the window's px: zoomed, so divided back)
+  width: max-content; max-width: calc(var(--it-room, 96vw) / var(--ui, 1));
+  background: rgba(10, 9, 8, .94); border: 1px solid rgba($frame, .8); border-radius: 4px; box-shadow: 0 6px 24px rgba(0, 0, 0, .6); }
+#invite-toast .it-text { flex: 1 1 200px; min-width: 0; font-size: 15px; color: var(--ink); line-height: 1.3; }
+#invite-toast .it-who b { color: var(--accent); }
+#invite-toast .it-room { display: block; font-size: 13px; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+#invite-toast .it-buttons { display: flex; gap: 8px; flex: none; }
+#invite-toast .it-buttons.hidden { display: none; }
+#invite-toast .btn { display: flex; align-items: center; gap: 7px; padding: 6px 14px; white-space: nowrap; }
+#invite-toast .k { min-width: 18px; padding: 0 4px; font-size: 12px; text-align: center; border: 1px solid var(--frame);
+  border-radius: 2px; color: var(--accent); }
+// (the time it stays, running down along its foot)
+#invite-toast .it-time { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .08); }
+#invite-toast .it-time i { display: block; height: 100%; background: var(--accent); transform-origin: left center;
+  will-change: transform; }
+#invite-toast.in .it-time i { animation: it-time var(--it-ms, 20s) linear forwards; }
+#invite-toast.held .it-time i { animation-play-state: paused; }
+@keyframes it-time { to { transform: scaleX(0); } }
+// (touch: no keys, a finger's height whatever the UI's scale)
+body.touch #invite-toast .k { display: none; }
+body.touch #invite-toast .btn { min-height: calc(44px / var(--ui, 1)); }
+@media (prefers-reduced-motion: reduce) {
+  #invite-toast { transform: none; transition: opacity .35s; }
+  #invite-toast.leaving { transition: opacity .6s; }
+}

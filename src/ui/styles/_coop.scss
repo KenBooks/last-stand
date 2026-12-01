@@ -320,15 +320,6 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 // (one row a friend, Invite on its right: Invite on a line of its own made a tall box, from Victor's review of #700,
 // "make it more compact")
 .coop-invite-friends .coop-friends-head { margin-top: 4px; }
-#friend-invite {
-  position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; translate: -50% 0; z-index: 70; zoom: var(--ui, 1);
-  display: flex; align-items: center; gap: 10px; padding: 10px 14px; max-width: calc(96vw / var(--ui, 1));
-  background: rgba(10,9,8,.94); border: 1px solid rgba($frame, .8); border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.6);
-  &.hidden { display: none; }
-  .fi-text { min-width: 0; font-size: 15px; color: var(--ink); b { color: var(--accent); }
-    small { display: block; font-size: 13px; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
-  .btn { flex: none; padding: 6px 14px; }
-}
 .coop-pass-ask { display: flex; gap: 6px; align-self: center; width: min(420px, 100%); }
 .coop-room-kind { margin: -4px 0 0; color: var(--ink-dim); font-size: 14px; }
 // a small screen (a phone held sideways, an upright one, a narrow window): one page at a time, the hero's a tab of
@@ -363,7 +354,7 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 // (under it a phone zooms the page into the field)
 body.touch {
   .coop-tab, .coop-chip, .coop-room-join, .coop-kind, .coop-size, .coop-foot .btn, .coop-friend-act, .coop-friend-add .btn,
-  .coop-friend-me .btn, #friend-invite .btn { min-height: calc(36px / var(--ui, 1)); }
+  .coop-friend-me .btn { min-height: calc(36px / var(--ui, 1)); }
   #coop-friend-code { font-size: calc(16px / var(--ui, 1)); }
   #coop-search, .coop-field input, .coop-pass-ask input, #coop-room-pass, .coop-foot .coop-join input { font-size: calc(16px / var(--ui, 1)); }
 }
