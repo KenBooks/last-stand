@@ -17,9 +17,9 @@ const LIMB = { rings: 3, round: 3 };
 
 /** a crown's lumps: how many, each ball's detail (an icosahedron's: 0 is 20 faces, 1 is 80) and how lumpy, the cards
  *  round each and their size against the lump's */
-const CROWN = { lumps: 8, detail: 0, lumpy: 0.12, cards: 2, card: 1.3 };
+const CROWN = { lumps: 8, detail: 0, lumpy: 0.12, cards: 5, card: 1.5 };
 /** a lump's size by its leaves' spread about its middle (their root mean square, across and up), and by a card's reach */
-const LUMP = { across: 1.15, up: 1.6, card: 0.3, flattest: 0.6 };
+const LUMP = { across: 1.3, up: 1.6, card: 0.3, flattest: 0.6 };
 /** the rounds the leaves are sorted into lumps (k-means) */
 const SORT_ROUNDS = 8;
 /** how far from the middle of the leaves' picture a lump's face lies, and how far its own middle wanders: the
