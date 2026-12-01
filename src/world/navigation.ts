@@ -247,7 +247,7 @@ const cz = (g: Grid, c: number): number => (Math.floor(c / g.n) + 0.5) * CELL - 
  *  runs at that height (a shot), so obstacles whose top is lower don't block it; `through`: a big foe's way, which the
  *  breakable props don't block. */
 export function lineClear(ax: number, az: number, bx: number, bz: number, radius: number, above = -Infinity,
-  through = false): boolean {
+  through = false, up?: boolean): boolean {
   const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
   // (the line's box first: most circles lie off it, and each foe asks every frame)
   const minX = Math.min(ax, bx) - radius, maxX = Math.max(ax, bx) + radius;
@@ -255,6 +255,8 @@ export function lineClear(ax: number, az: number, bx: number, bz: number, radius
   for (const o of G.arena.obstacles) {
     if (o.x + o.r < minX || o.x - o.r > maxX || o.z + o.r < minZ || o.z - o.r > maxZ) continue;
     if (o.h <= above || (through && o.prop)) continue;
+    // (`up`: on that floor of two alone; every floor's where it isn't said)
+    if (up !== undefined && o.aloft !== undefined && o.aloft !== up) continue;
     const k = len2 > 1e-9 ? Math.min(1, Math.max(0, ((o.x - ax) * dx + (o.z - az) * dz) / len2)) : 0;
     const px = ax + dx * k - o.x, pz = az + dz * k - o.z, r = o.r + radius;
     if (px * px + pz * pz < r * r) return false;
