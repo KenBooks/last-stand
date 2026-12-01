@@ -211,6 +211,7 @@ function standDown(): void {
   }
   standing = [];
   waited.clear();
+  resting.clear();
 }
 
 export const hallOpen = (): boolean => heroes.length > 0;
@@ -281,9 +282,10 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
     // poses, every time the doorway came on screen, took 47 ms of a frame as the view first turned to it)
     const facing = -HALL.plinths[i] * 0.06;
     if (atRest.has(player)) place(player, at, facing);
-    else restOn(player, at, facing);
-    castShadows(player, false);
-    standing.push(player);
+    if (restedToStand(player, at, facing)) {
+      castShadows(player, false);
+      standing.push(player);
+    }
   }
   // (posed in turn, one a frame, each with the time since his last pose: posed every frame, the two heroes on the
   // dais took 3 to 6 ms of each frame's update in the hall, which dropped to 62 to 80 frames a second, from play "still
@@ -348,6 +350,27 @@ function builtToStand(id: string, dt: number): boolean {
     return false;
   }
   awaited = 0;
+  return true;
+}
+
+/** the heroes being stood at rest for the dais, a pose a frame (`restedToStand`) */
+const resting = new Map<Player, Generator<void, void, undefined>>();
+
+/**
+ * Whether hero `p` is at rest to stand on his plinth at `at`: one who isn't (a spare or one the hall's screen had) is
+ * stood there a pose a frame, his plinth empty for those frames. All 11 at once in the frame he was wanted were 45 to
+ * 50 ms of a frame with the CPU 4 times slower, as he neared the dais (`npm run stalls -- --scenario lobby
+ * --cpu-slowdown 4 --js`: `standHeroes`, `standAtRest`).
+ */
+function restedToStand(p: Player, at: Vec3, facing: number): boolean {
+  if (atRest.has(p)) {
+    resting.delete(p);
+    return true;
+  }
+  let steps = resting.get(p);
+  if (!steps) resting.set(p, (steps = restingSteps(p, at, facing)));
+  if (!steps.next().done) return false;
+  resting.delete(p);
   return true;
 }
 
@@ -758,14 +781,7 @@ function standAtRest(p: Player, at: Vec3, facing: number): void {
 let atRest = new WeakSet<Player>();
 const stillSince = new WeakSet<Player>();
 
-/** `standAtRest`, and kept so. */
-function restOn(p: Player, at: Vec3, facing: number): void {
-  standAtRest(p, at, facing);
-  atRest.add(p);
-  stillSince.add(p);
-}
-
-/** `restOn` a pose a piece (models/steps.ts), the same poses in the same order: each is 3 to 5 ms. */
+/** `standAtRest` a pose a piece (models/steps.ts), the same poses in the same order, and kept so: each is 3 to 5 ms. */
 function* restingSteps(p: Player, at: Vec3, facing: number): Generator<void, void, undefined> {
   p.spawn.copy(at);
   p.reset();
