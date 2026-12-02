@@ -3,7 +3,7 @@
 // scrolled near again. A long scrolled page held every text's slot, seen or not: the guide's hero's page filled the
 // atlas (the engine's fault banner, "the label atlas is full") and the words past it were never painted.
 import type { Panel } from './panel';
-import { holdLayout } from '../../engine/ui';
+import { holdLayout, uiRect } from '../../engine/ui';
 
 /** how far past a view a panel keeps its slots, a share of the view's size each way: a wheel's turn or a finger's
  *  flick comes into it painted (a full view each way held three views of the guide's hero's page, and its atlas was
@@ -31,8 +31,8 @@ function within(inner: Box, view: Box): boolean {
 /** The panels in `round` far outside `view` added to `out`: one wholly inside is left whole, one across its edge
  *  looked into. */
 function gather(round: Panel, view: Box, out: Set<Panel>): void {
-  for (const child of round.inside) {
-    const box = child.rect();
+  for (const child of round.childSet) {
+    const box = uiRect(child.id);
     if (!box) continue;
     if (farOutside(box, view)) out.add(child);
     else if (!within(box, view)) gather(child, view, out);
@@ -50,7 +50,7 @@ function gatherOut(panels: Iterable<Panel>): Set<Panel> {
   const out = new Set<Panel>();
   for (const panel of panels) {
     if (panel.styled.overflow !== 'scroll' || !panel.seen) continue;
-    const view = panel.rect();
+    const view = uiRect(panel.id);
     if (view && view.h > 0) gather(panel, view, out);
   }
   return out;

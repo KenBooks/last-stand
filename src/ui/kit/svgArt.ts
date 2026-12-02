@@ -125,7 +125,8 @@ export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageEleme
   let known = markups.get(svg);
   if (known?.look !== look) {
     if (itemIcon || slotLock) {
-      const cacheKey = `${svg.outerHTML}|${opacity ?? ''}|${lockColor ?? ''}`;
+      const rawKey = svg.dataset.kitSvg ?? svg.outerHTML;
+      const cacheKey = `${rawKey}|${opacity ?? ''}|${lockColor ?? ''}`;
       let built = itemMarkups.get(cacheKey);
       if (!built) {
         built = itemIconMarkup(svg, opacity, lockColor);

@@ -63,6 +63,10 @@ export class RuleIndex {
   private known = new Map<string, { rules: Rule[]; cacheable: boolean }>();
   /** matched rules shared across identical ancestor+own keys when no candidate selector is context-sensitive */
   private matched = new Map<string, Rule[]>();
+  /** class names that appear in any non-final compound of any selector (before ` `, `>`, `+`, `~`), plus `'locked'`
+   *  (read by `svgArt.ts` on `.eslot.locked > .item-icon.placeholder`): toggling a class outside this set (such as
+   *  `.sitem.up`) cannot change any descendant's matched rules or SVG art */
+  readonly ancestorClasses = new Set<string>(['locked']);
 
   constructor(private readonly sheet: Sheet) {
     sheet.forEach((rule, index) => this.add(rule, index));
@@ -102,6 +106,11 @@ export class RuleIndex {
   /** `rule`, the sheet's `index`th, filed under what each of its selectors names. */
   private add(rule: Rule, index: number): void {
     for (const selector of topLevel(rule.at, (char) => char === ',')) {
+      const compounds = topLevel(selector.trim(), (char) => char === ' ' || char === '>' || char === '+' || char === '~')
+        .filter((part) => part.trim());
+      for (let i = 0; i < compounds.length - 1; i++) {
+        for (const match of compounds[i].matchAll(/\.([\w-]+)/g)) this.ancestorClasses.add(match[1]);
+      }
       const named = namedBy(selector);
       if (!named) this.file(this.any, index);
       else if ('id' in named) this.file(this.listIn(this.byId, named.id), index);

@@ -349,15 +349,23 @@ function followToggle(toggle: NonNullable<Drawn['toggle']>, bag: boolean): void 
   toggle.glow.look({ opacity: open ? 0 : beckon });
 }
 
+const boundSlots = new WeakSet<Panel>();
+
 /** A slot of the key bar shown as the book binds it: picked, dragged over, or ringed while a drag is under way. */
 function followBinding(bar: Hotbar, bag: boolean): void {
-  const dragging = /\blo-drag-(book|slot)\b/.test(document.body.className);
+  const bc = document.body.classList;
+  const dragging = bag && (bc.contains('lo-drag-book') || bc.contains('lo-drag-slot'));
   for (const slot of bar.slots) {
     const looks = slot.page.classList;
     const lit = bag && (looks.contains('picking') || looks.contains('over'));
-    const mark = lit ? PICKED : bag && dragging ? DROPPABLE : null;
-    slot.root.look({ border: mark?.border ?? '#000' });
-    if (mark) slot.root.look({ shadow: mark.shadow });
+    const mark = lit ? PICKED : dragging ? DROPPABLE : null;
+    if (mark) {
+      boundSlots.add(slot.root);
+      slot.root.look({ border: mark.border, shadow: mark.shadow });
+    } else if (boundSlots.has(slot.root)) {
+      boundSlots.delete(slot.root);
+      slot.root.look({ border: '#000', shadow: undefined });
+    }
   }
 }
 
@@ -404,9 +412,13 @@ function followBar(bar: DrawnBar): void {
   bar.text.say(words, bar.fit.text);
   // (`lowpulse`: its brightness to 1.8 and back, each way eased, as the page's alternating animation)
   const low = page.classList.contains('low');
-  const phase = (now() / PULSE) % 2;
-  const pulse = keyframed([[0, 0], [1, 1]], phase < 1 ? phase : 2 - phase, ease);
-  bar.glow.look({ opacity: low ? pulse : 0 });
+  if (low) {
+    const phase = (now() / PULSE) % 2;
+    const pulse = keyframed([[0, 0], [1, 1]], phase < 1 ? phase : 2 - phase, ease);
+    bar.glow.look({ opacity: pulse });
+  } else {
+    bar.glow.look({ opacity: 0 });
+  }
 }
 
 /** The Frenzy brought up to the page's `#frenzy`: painted again as its stacks change. Its box is the pips' own (where
@@ -419,7 +431,7 @@ function followFrenzy(panel: Panel, art: Panel, page: HTMLElement | null): void 
   const { w, h } = frenzySize(f);
   const bleed = FRENZY_BLEED;
   panel.style({ width: w, height: h });
-  art.picture(frenzyKey(f), w + bleed * 2, h + bleed * 2, (c, scale) => paintFrenzy(c, f, scale));
+  art.picture(frenzyKey(f), w + bleed * 2, h + bleed * 2, (c, scale) => paintFrenzy(c, f, scale), true);
 }
 
 /** Whether the page shows its bottom bar now (the run's, the lobby's practice: not the lobby's, nor watching). */

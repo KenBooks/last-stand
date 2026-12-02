@@ -4,6 +4,7 @@ import type { Label } from '../overlay/layer';
 import type { TextStyle } from '../overlay/paint';
 import type { TextAlign } from './wrap';
 import type { Run } from './runs';
+import type { PooledLabel } from './labelPool';
 
 /** A line of text a panel shows: what it says and how, and how far its line's box reaches past the face's own each
  *  side (px: negative where its line height is shorter, as CSS's half-leading); or a picture (no style), `text` the
@@ -12,6 +13,8 @@ export interface Text {
   text: string;
   style: TextStyle | null;
   label: Label;
+  /** shared pool entry when this text/picture reuses a pooled Label (labelPool.ts) */
+  pool?: PooledLabel;
   w: number;
   h: number;
   reach: number;

@@ -655,11 +655,20 @@ export function renderLobbyOptions(): void { renderStart(); renderWaveOptions();
 /** Write `el.textContent` only when it differs (writing the same string still fires a MutationRecord). */
 const setText = (el: Element, text: string): void => { if (el.textContent !== text) el.textContent = text; };
 
-/** Parse a single SVG markup string into an element. */
+/** Cached parsed `<svg>` templates keyed by raw markup so equipping/unequipping clones a node instead of re-parsing HTML. */
+const svgTemplates = new Map<string, Element>();
+
+/** Parse a single SVG markup string into an element (cloned from a cached template, tagged for `svgArt.ts`). */
 function parseSVG(markup: string): Element {
-  const box = document.createElement('div');
-  box.innerHTML = markup;
-  return box.firstElementChild!;
+  let tpl = svgTemplates.get(markup);
+  if (!tpl) {
+    const box = document.createElement('div');
+    box.innerHTML = markup;
+    tpl = box.firstElementChild!;
+    tpl.setAttribute('data-kit-svg', markup);
+    svgTemplates.set(markup, tpl);
+  }
+  return tpl.cloneNode(true) as Element;
 }
 
 function renderStart(): void {
@@ -728,8 +737,10 @@ let lastRecordsKey = '';
 interface EquipSlot {
   el: HTMLElement;
   icon: Element;
+  placeholder: Element | null;
   lock: Element | null;
   iconKey: string;
+  placeholderKey: string;
   stateKey: string;
   item: Item | undefined;
   locked: boolean;
@@ -744,12 +755,14 @@ function makeEquipSlot(slot: Slot): EquipSlot {
   d.className = 'eslot empty';
   d.dataset.slot = slot;
   d.dataset.kitKeyed = '';
-  d.innerHTML = '<svg class="item-icon"></svg>' + GLOW;
+  d.innerHTML = '<svg class="item-icon hidden"></svg>' + GLOW;
   const state: EquipSlot = {
     el: d,
     icon: d.firstElementChild!,
+    placeholder: null,
     lock: null,
     iconKey: '',
+    placeholderKey: '',
     stateKey: '',
     item: undefined,
     locked: false,
@@ -825,13 +838,18 @@ function renderWaveOptions(): void {
   });
 }
 
+let lastDollsClass = '';
+
 export function renderMenu(recompute = true): void {
   const p = G.profile;
   renderStart();
   renderWaveOptions();
   const cls = CLASSES[p.classId];
   setText($('.lo-title'), cls.book);
-  document.querySelectorAll<HTMLElement>('#equip .doll').forEach((d) => d.classList.toggle('hidden', d.dataset.class !== cls.id));
+  if (lastDollsClass !== cls.id) {
+    lastDollsClass = cls.id;
+    document.querySelectorAll<HTMLElement>('#equip .doll').forEach((d) => d.classList.toggle('hidden', d.dataset.class !== cls.id));
+  }
 
   setText($('#btn-saves'), `Save slot ${saveSlot()}`);
   const r = p.records;
@@ -877,12 +895,26 @@ export function renderMenu(recompute = true): void {
     if (d.getAttribute('aria-label') !== aria) d.setAttribute('aria-label', aria);
     if (it) { if (!d.draggable) d.draggable = true; }
     else if (d.hasAttribute('draggable')) d.removeAttribute('draggable');
-    const iconKey = it ? it.id : `placeholder:${cls.id}:${slot}`;
-    if (iconKey !== entry.iconKey) {
-      entry.iconKey = iconKey;
-      const next = parseSVG(it ? itemIconSVG(it) : slotPlaceholderSVG(slot, cls));
-      entry.icon.replaceWith(next);
-      entry.icon = next;
+    if (it) {
+      if (it.id !== entry.iconKey) {
+        entry.iconKey = it.id;
+        const next = parseSVG(itemIconSVG(it));
+        entry.icon.replaceWith(next);
+        entry.icon = next;
+      }
+      entry.icon.classList.remove('hidden');
+      entry.placeholder?.classList.add('hidden');
+    } else {
+      const placeholderKey = `${cls.id}:${slot}`;
+      if (placeholderKey !== entry.placeholderKey || !entry.placeholder) {
+        entry.placeholderKey = placeholderKey;
+        const next = parseSVG(slotPlaceholderSVG(slot, cls));
+        if (entry.placeholder) entry.placeholder.replaceWith(next);
+        else d.insertBefore(next, entry.icon);
+        entry.placeholder = next;
+      }
+      entry.placeholder.classList.remove('hidden');
+      entry.icon.classList.add('hidden');
     }
     if (locked && !entry.lock) {
       entry.lock = parseSVG(LOCK);
@@ -955,7 +987,9 @@ function stashCell(it: Item): HTMLElement {
   d.style.setProperty('--c', color);
   d.style.color = color;
   d.dataset.slot = it.slot;
-  d.innerHTML = itemIconSVG(it) + GLOW;
+  const iconMarkup = itemIconSVG(it);
+  d.innerHTML = iconMarkup + GLOW;
+  d.firstElementChild?.setAttribute('data-kit-svg', iconMarkup);
   bindSlotFocus(d, it.slot);
   bindTooltip(d, () => ({ ...itemTooltip(it)(), foot: 'Right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there' }));
   const equip = () => { newIds.delete(it.id); equipFromStash(G.profile, it.id); hideTooltip(); sfx.click(); changed(); };
