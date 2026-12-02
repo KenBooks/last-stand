@@ -333,7 +333,7 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     // --- the × in the card's corner: by the mouse, then by a finger (from play: a click on it closed nothing) ---
     for (const by of ['click', 'tap'] as const) {
       await useByE(lab, him, problems);
-      const closed = await pressClose(lab, by, options.canary);
+      const closed = await pressClose(lab, by, options.canary, moments);
       lines.push(closed.line);
       problems.push(...closed.problems);
       if (talkOpen()) await lab.step(1, () => ({ keys: ['escape'] }));
