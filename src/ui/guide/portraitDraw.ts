@@ -11,7 +11,7 @@ import { PLAIN_GRADE, type Grade } from '../../engine/globals';
 import { particles } from '../../fx/particles';
 import { G } from '../../state';
 import type { Model } from '../../types';
-import { matte, type MatteAsk, type MatteMade } from './portraitMatte';
+import { matte, portraitOffset, type MatteAsk, type MatteMade } from './portraitMatte';
 
 /** the pictures' size (px): shown at up to half of it, crisp on a screen of 2 pixels a css px */
 export const SIZE = 320;
@@ -23,6 +23,7 @@ export interface Framed {
   scene: World;
   camera: PerspectiveCamera;
   fov: number;
+  center: boolean;
 }
 
 /** The lights a portrait is drawn by: a warm key from the front right, a cool rim from behind, a dim fill. */
@@ -122,12 +123,13 @@ function pixelsOf(snapshot: ImageBitmap): ImageData {
 }
 
 /** The picture matted on the page: what the worker does, where there's none. */
-function mattedHere(onBlack: ImageBitmap, onWhite: ImageBitmap): HTMLCanvasElement {
+function mattedHere(onBlack: ImageBitmap, onWhite: ImageBitmap, center: boolean): HTMLCanvasElement {
   const black = pixelsOf(onBlack);
   matte(black.data, pixelsOf(onWhite).data);
   const pic = document.createElement('canvas');
   pic.width = pic.height = SIZE;
-  pic.getContext('2d')!.putImageData(black, 0, 0);
+  const [x, y] = center ? portraitOffset(black) : [0, 0];
+  pic.getContext('2d')!.putImageData(black, x, y);
   return pic;
 }
 
@@ -155,11 +157,11 @@ function matterNow(): Worker | null {
  * read back and matted on the page, each picture's two reads and its loop were 8 ms of a frame of the guide's
  * opening. The worker's picture is drawn into a canvas of the page's, which every place showing it draws from.
  */
-function matted(onBlack: ImageBitmap, onWhite: ImageBitmap): Promise<HTMLCanvasElement> {
+function matted(onBlack: ImageBitmap, onWhite: ImageBitmap, center: boolean): Promise<HTMLCanvasElement> {
   const worker = matterNow();
-  if (!worker) return Promise.resolve(mattedHere(onBlack, onWhite));
+  if (!worker) return Promise.resolve(mattedHere(onBlack, onWhite, center));
   const id = ++asked;
-  const ask: MatteAsk = { id, onBlack, onWhite, side: SIZE };
+  const ask: MatteAsk = { id, onBlack, onWhite, side: SIZE, center };
   return new Promise<HTMLCanvasElement>((resolve, reject) => {
     waiting.set(id, (picture) => {
       if (!picture) {
@@ -216,5 +218,5 @@ export function drawnNow(m: Framed, width: number, height: number,
     void Promise.all([onBlack, onWhite]).then((shots) => shots.forEach((shot) => shot?.close()), () => undefined);
     return null;
   }
-  return Promise.all([onBlack, onWhite]).then(([black, white]) => matted(black, white));
+  return Promise.all([onBlack, onWhite]).then(([black, white]) => matted(black, white, m.center));
 }
