@@ -9,7 +9,8 @@ export default {
     + 'line to it; a boss\'s bolts flying over it or wearing it; a melee foe going round it with a way open, and '
     + 'breaking through only when walled in; his arrows breaking it, every arrow wearing it as the cursor finds it '
     + 'from near and far (`played`); a slam wearing it, a Brute walking through it; '
-    + 'standing 30 s on, gone at none of its life, four standing at once; his own arrow over it at a foe beyond '
+    + 'standing 30 s on, gone at none of its life, four standing at once; in the training yard gone after its '
+    + 'time, the arrows loosed there faded (`yard`); his own arrow over it at a foe beyond '
     + '(`--canary`, `--pictures`)',
   help: 'the ranger\'s Hedgeward held and let go as the player does (--class ranger), a case each: raised where it '
     + 'was aimed, square across his line to the aim, its front away from him; a boss\'s bolts fired at him through '
@@ -21,7 +22,8 @@ export default {
   options: {
     canary: {
       kind: 'switch',
-      help: 'plant the faults the checks must catch: the wall\'s top under the bolts, the wall forgotten by the '
+      help: 'plant the faults the checks must catch: the wall standing for good in the training yard, '
+        + 'the wall\'s top under the bolts, the wall forgotten by the '
         + 'foes (its body still standing), its body made a prop\'s, which stops an arrow; and play `played` twice, '
         + 'the wall met as drawn alone and the props met by an arrow\'s middle after its flight',
     },
@@ -35,10 +37,11 @@ export default {
       kind: 'list',
       usage: 'a,b',
       choices: ['debris', 'placed', 'bolts', 'round', 'arrows', 'played', 'walled', 'slammed', 'trampled', 'stays',
-        'arrow', 'reach'],
+        'arrow', 'reach', 'yard'],
       help: 'the cases run (all by default): debris (a wall broken in the training yard: what it leaves, its pieces '
         + 'counted and sized against a stake, the renderer heard), placed, bolts, round, arrows, played, walled, '
-        + 'slammed, trampled, stays, arrow, reach',
+        + 'slammed, trampled, stays, arrow, reach, yard (in the training yard: the wall gone after its time, the '
+        + 'arrows loosed there faded, a volley kept to the yard\'s cap)',
     },
     ...SETUP_OPTIONS,
     ...COMMON_OPTIONS,

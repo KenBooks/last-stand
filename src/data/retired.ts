@@ -7,7 +7,7 @@ import type { SkillDef } from '../types';
  *  saved with it on a key loads Snarebloom there (`ClassDef.replaced`). */
 export const HEDGEWARD: SkillDef = {
   key: '3', impl: 'hedgeward', name: 'Hedgeward',
-  desc: 'Hold to choose where, release to drive a low wall of sharpened stakes and bramble into the ground across your aim, close by and clear of foes and props, facing away from you. It is a breakable prop like any other: foes go round it, striking it only when no way round is left, big foes walk straight through it, and arrows, blows and spells break it. It stands until broken or the party goes on to the next wave.', tags: ['physical'],
+  desc: 'Hold to choose where, release to drive a low wall of sharpened stakes and bramble into the ground across your aim, close by and clear of foes and props, facing away from you. It is a breakable prop like any other: foes go round it, striking it only when no way round is left, big foes walk straight through it, and arrows, blows and spells break it. It stands until broken or the party goes on to the next wave; in the training yard, for 30 seconds.', tags: ['physical'],
   // (waist high and standing until the next wave, from play: "make it shorter, so projectiles go through",
   // "make disappear after each wave", "ranger's vine supposed to be removed when starting a wave (continue) not
   // when ending it"; an ordinary breakable prop, from the owner: "its just another prop, lets not

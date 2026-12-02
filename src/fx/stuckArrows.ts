@@ -3,7 +3,9 @@
 // standing in the ground or a prop, riding a foe's body (on the joint it struck, until the body dissolves or the prop breaks, when they drop), or loose, glancing off stone and
 // tumbling to lie on the floor. Two instanced meshes hold them: the whole arrow within NEAR of the camera, the plain
 // one (`arrowLite`, 18 triangles to its 301) beyond. Only the moving ones (riding, falling, fading) are written each
-// frame. Purely visual: every game keeps its own, from the arrows it sees.
+// frame. Purely visual: every game keeps its own, from the arrows it sees. In the village's training yard no wave is won
+// and they stayed for good (#905, from Kenneth: "arrows should despawn in training grounds as well"): there each fades
+// out `YARD_LIFE` s after it came down, as the oldest past the cap do, and no more than `YARD_MAX` stand.
 import { thinsByBlending } from '../core/seeThrough';
 import {
   DoubleSide, DynamicDrawUsage, Hit, InstancedMesh, LitMaterial, Mat4, Material, Mesh, Node, NormalBlending, Quat,
@@ -28,6 +30,8 @@ import type { Obstacle } from '../types';
 /** how many spent arrows stay; past that the oldest fade out over FADE s (shrinking into their buried point) */
 export const STUCK_MAX = 1000;
 const FADE = 1.1;
+/** in the village: how long a spent arrow stays (s) and how many stand at most, the oldest fading out past it */
+export const YARD_LIFE = 15, YARD_MAX = 60;
 /** room for the ones fading out (a volley past the cap): beyond it the oldest fading one goes at once */
 const HEADROOM = 200;
 /** the whole arrow is drawn within this of the camera (m; the plain one past it, and back past NEAR + 1) */
@@ -65,6 +69,8 @@ interface Spent {
   v?: Vec3; w?: Vec3;
   /** fading out: s since it began (-1: not) */
   fade: number;
+  /** when it came down, by `clock` (s) */
+  born: number;
   /** next rising mote while it dissolves (s into the fade) */
   moteAt: number;
   /** which mesh draws it (0 the plain one, 1 the whole arrow) and its slot there */
@@ -94,6 +100,8 @@ const kit = createKit();
 const spentMat = kit.std({ vertexColors: true, roughness: 0.75, metalness: 0.1, side: DoubleSide });
 /** how long they take to dissolve (s: a foe's body's, corpse.ts `FADE`) */
 const DISSOLVE = 1.1;
+/** the spent arrows' own clock (s), which their ages are read by */
+let clock = 0;
 /** s since they began to dissolve (-1: they aren't), and when the next motes rise off the near ones */
 let dissolving = -1;
 let dissolveMoteAt = 0;
@@ -127,11 +135,12 @@ function start(): void {
 /** whether it's drawn whole (near the camera, with a metre's give either way so it doesn't flicker between the two) */
 const nearCam = (s: Spent, now: 0 | 1): 0 | 1 => (s.p.distanceToSquared(G.camera.position) < (now ? (NEAR + 1) ** 2 : NEAR ** 2) ? 1 : 0);
 
-function add(a: Omit<Spent, 'slot' | 'fade' | 'moteAt' | 'lod'>): Spent {
+function add(a: Omit<Spent, 'slot' | 'fade' | 'moteAt' | 'lod' | 'born'>): Spent {
   if (!meshes) start();
   const s = a as Spent;
   s.fade = -1;
   s.moteAt = -1;
+  s.born = clock;
   // past the cap the oldest start to fade; with no room left even for those, the oldest fading one goes now
   if (order.length >= STUCK_MAX) fadeOut(order[0]);
   if (total() >= STUCK_MAX + HEADROOM) {
@@ -204,7 +213,15 @@ function write(s: Spent): void {
   at.needsUpdate = true;
 }
 
+/** In the village, where no wave is won: the oldest fade out once past their time there or past its cap. */
+function yardFades(): void {
+  if (G.arena.place !== 'village') return;
+  while (order.length && (clock - order[0].born >= YARD_LIFE || order.length > YARD_MAX)) fadeOut(order[0]);
+}
+
 function step(dt: number): boolean {
+  clock += dt;
+  yardFades();
   if (dissolving >= 0) {
     dissolving += dt;
     kit.u.uDissolve.value = Math.min(1, dissolving / DISSOLVE);

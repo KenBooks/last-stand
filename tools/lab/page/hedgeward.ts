@@ -21,6 +21,8 @@
 // - stays: it stands long after it rose, with no time of its own; struck to none it breaks at once; and a hero keeps
 //   as many standing as he raises (a fourth beside three); and a wave cleared takes every one down;
 // - arrow: his own arrow loosed over it at a foe beyond flies on past it;
+// - yard: in the village's training yard, where no wave ends, the wall comes apart after its time and the arrows
+//   loosed there fade (page/hedgewardYard.ts, #905);
 // - reach: aimed past its range it rises at its range; aimed onto a foe it rises before the foe, never on it; with a
 //   prop right before him (nowhere clear) it isn't raised, its outline red, and the press costs nothing.
 // `--canary` plants a fault for the arrow (its body made a tall prop's, which stops a shot), the round (its body taken
@@ -45,6 +47,9 @@ import { pressing, skillNamed, type BoundSkill } from './cast';
 import { readinessOf } from '../../../src/combat/skills/readiness';
 import { cameraAhead } from './onScreen';
 import { debris } from './hedgewardDebris';
+import { yard } from './hedgewardYard';
+import { HEDGEWARD } from '../../../src/data/retired';
+import { SKILL_IMPLS } from '../../../src/combat/skills';
 
 export interface HedgewardOptions {
   fixture: Fixture;
@@ -174,6 +179,7 @@ async function setUp(lab: Lab, fixture: Fixture): Promise<{ way: Vec3; skill: Bo
   for (const at of spots) {
     G.arena.restoreProps();
     await lab.setup({ ...fixture, at });
+    knowHedgeward();
     // (a wall a case before left standing is taken down with its look)
     clearEffects();
     const hero = G.player;
@@ -183,6 +189,15 @@ async function setUp(lab: Lab, fixture: Fixture): Promise<{ way: Vec3; skill: Bo
     if (way) return { way, skill: skillNamed('hedgeward') };
   }
   throw new Error(`lab: hedgeward: no spot of ${spots.length} has a way with room for the wall and the boss`);
+}
+
+/** The ranger given Hedgeward on its key, as data/retired.ts says to give it back to him (a set-up builds him afresh,
+ *  without it): off his skills since #1056, and every case threw. */
+function knowHedgeward(): void {
+  const hero = G.player;
+  if (hero.cls.id !== 'ranger' || hero.known.get('hedgeward')) return;
+  hero.known.set('hedgeward', { def: HEDGEWARD, impl: SKILL_IMPLS.hedgeward });
+  hero.bind(HEDGEWARD.key, 'hedgeward');
 }
 
 /** The wall held at `aim` and let go, as the player does: the wall it raised (throws if none rose). */
@@ -915,20 +930,23 @@ const CANARY_CAUGHT = {
   walled: 'walled: never broke its way in',
   // (its own break taken away: it breaks as a big prop, into more and thicker pieces)
   debris: 'debris: a broken wall left',
+  // (its time in the yard held off: it stands for good, as before #905)
+  yard: 'yard: the wall still stood',
 };
 
 /** `lab hedgeward`: every case, its lines and problems; with `--canary`, the planted faults, each a problem unless
  *  caught; with `--pictures`, the wall pictured. */
 export async function hedgeward(lab: Lab, options: HedgewardOptions): Promise<Report> {
+  knowHedgeward();
   if (!G.player.known.get('hedgeward')) {
-    // (the ranger's since #1056 no more: `HEDGEWARD` in data/retired.ts, put back in his skills to measure it)
-    throw new Error(`lab: hedgeward: the ${G.player.cls.id} has no Hedgeward (off the ranger's skills since #1056)`);
+    throw new Error(`lab: hedgeward: the ${G.player.cls.id} has no Hedgeward (the ranger's, \`--class ranger\`)`);
   }
   const outcomes: Outcome[] = [];
   const canary = options.canary;
   const cases: [string, () => Promise<Outcome>][] = [
     // (first: in the village's training yard, before a case starts a run)
     ['debris', () => debris(lab, { raise: (aim) => raiseAt(lab, skillNamed('hedgeward'), aim), canary })],
+    ['yard', () => yard(lab, { raise: (aim) => raiseAt(lab, skillNamed('hedgeward'), aim), canary })],
     ['placed', () => placed(lab, options)],
     ['bolts', () => bolts(lab, options)],
     ['round', () => round(lab, options, canary)],
