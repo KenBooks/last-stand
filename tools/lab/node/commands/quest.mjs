@@ -1,5 +1,5 @@
 // `npm run lab -- quest`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
-import { picturePairs, asText, problemsIn, textWithMoments } from '../commandKit.mjs';
+import { picturePairs, asText, problemsIn, textWithMoments, textWithPictureFiles } from '../commandKit.mjs';
 import { COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab quest`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -29,12 +29,18 @@ export default {
       help: 'the quest panel alone, at this screen: taken up, laid out, folded and opened again, and out of doors '
         + 'after a page; the rest of the hunt left (every size of screen in turn: --screen)',
     },
+    files: {
+      kind: 'switch',
+      help: 'each picture a PNG of its own at the screen\'s full size, in place of the sheets (close-ups of the '
+        + 'quest panel for a PR: a sheet scales each frame down to half a 1080p screen)',
+    },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
     return side.command('quest', { canary: Boolean(options.canary), card: Boolean(options.card) });
   },
   finish(results, options, session) {
+    if (options.files) return textWithPictureFiles(results, session.outFor('quest'));
     return textWithMoments(results, session.outFor('quest'), session.browser);
   },
   textOf: asText,

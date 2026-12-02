@@ -168,3 +168,21 @@ export function cardSteady(first: Box | null, second: Box | null, between: strin
   if (!same) out.problems.push(`quest: the card changed size ${between}`);
   return out;
 }
+
+/** The card folded by its arrow and pictured as `name`, then opened again by it (out of doors, the minimap above it:
+ *  the pictures a PR shows). Its problem if the arrow left it as it was. */
+export async function pictureFolded(lab: Lab, name: string, note: string): Promise<CardFound> {
+  const out = found();
+  await painted(lab);
+  const at = arrowMiddle();
+  if (!at) return { ...out, problems: ['quest: no arrow drawn to fold the card by'] };
+  await lab.click(at);
+  await painted(lab);
+  if (!folded()) out.problems.push(`quest: the arrow clicked never folded the card (${note})`);
+  out.moments.push(await lab.screen(name, [note]));
+  const back = arrowMiddle();
+  if (back) await lab.click(back);
+  await painted(lab);
+  if (folded()) out.problems.push(`quest: the arrow clicked never opened the card again (${note})`);
+  return out;
+}

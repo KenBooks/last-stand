@@ -19,7 +19,7 @@ import { holdThroughDoor } from './housesDoor';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 import { cardIndoors, cardOutOfRuns, circletOnItsCushion, handIn, notCompleteYet, type Found } from './questHandIn';
 import { cardLine, cardOnScreen, cardProblems } from './questCard';
-import { cardFolds, cardLaidOut, cardOpened, cardSteady } from './questCardLayout';
+import { cardFolds, cardLaidOut, cardOpened, cardSteady, pictureFolded } from './questCardLayout';
 import { questCardDrawn } from '../../../src/ui/questPanel';
 
 export interface QuestOptions {
@@ -218,10 +218,9 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
       await lab.step(5);
       take(cardSteady(openAtFirst, questCardDrawn(), 'from 0 to 1 of 10'));
       take(await cardLaidOut(lab, 'out of doors', false));
-      if (options.card) {
-        moments.push(await lab.screen('quest-card-open', ['out of doors, open: 1 of 10']));
-        return { text: lines.join('\n'), problems, moments };
-      }
+      moments.push(await lab.screen('quest-card-open', ['out of doors, open: 1 of 10']));
+      take(await pictureFolded(lab, 'quest-card-folded-village', 'out of doors, folded by its arrow: 1 of 10'));
+      if (options.card) return { text: lines.join('\n'), problems, moments };
       // (the hunt under way and the hero out of doors: the card in a run, and in the training grounds)
       take(await cardOutOfRuns(lab, options.canary));
     }
