@@ -29,6 +29,7 @@ import { portraitWaited } from './uiTalk';
 import { forgetPortrait, portraitPlant, portraitState } from '../../../src/ui/guide/portraits';
 import { enterRoom } from '../../../src/game/rooms';
 import { faceCanary, faceChecked } from './folkFaces';
+import { portraitsSeen } from './folkPortraitsSeen';
 import { pressClose } from './talkClose';
 
 export interface TalkOptions { canary: boolean }
@@ -357,6 +358,17 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     await lab.step(15);
     faces.push(faceChecked('bertram', 'Bertram'));
     for (const f of faces) { lines.push(f.line); problems.push(...f.problems); }
+    // (their pictures as the cards show them, side by side, each one's colour held to the others')
+    const folkNames = [['scholar', 'Brother Hollis'], ['odo', 'Odo'], ['bertram', 'Bertram']] as const;
+    const seen = await portraitsSeen(lab, folkNames, options.canary ? 'bertram' : null);
+    lines.push(...seen.lines);
+    moments.push(seen.moment);
+    if (!options.canary) problems.push(...seen.problems);
+    else {
+      const caught = seen.problems.some((p) => p.startsWith('Bertram'));
+      lines.push(`canary: Bertram's portrait burnt ${caught ? 'caught' : 'went unseen'}`);
+      if (!caught) problems.push('canary: Bertram\'s burnt portrait went unseen');
+    }
     if (options.canary) {
       for (const [id, name] of [['scholar', 'Brother Hollis'], ['odo', 'Odo'], ['bertram', 'Bertram']] as const) {
         const c = faceCanary(id, name);

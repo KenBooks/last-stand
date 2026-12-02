@@ -204,6 +204,12 @@ export class LightCache {
   /** Whether a bake is under way: its lamps move into the volume as its last step is taken. */
   baking(): boolean { return this.next !== null; }
 
+  /** The volume read as dark this draw (a scene apart: `Bridge.lightsNow`), the next frame's `tell` lighting it again. */
+  dark(): void {
+    this.core.engine.set_light_strength(0, 0, 0);
+    this.core.engine.set_light_of_its_own(0, 0, 0, 0, 0);
+  }
+
   /** How bright the volume is read this frame, told to the engine: the street lamps' share of their fullest, and
    *  the hall's torches' (none while a lamp of its kind is out: the village not shown, the day). */
   tell(): void {

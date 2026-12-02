@@ -197,12 +197,16 @@ export class Bridge {
     this.lampShadows.moved(add, moving ? G.players.map((player) => player.obj) : []);
   }
 
-  /** The frame's lights: the world's shown, the shown place's own (asked of the game), the lamps. */
-  private lightsNow(): void {
+  /** The frame's lights: the world's shown, and in the game's own world the shown place's (asked of the game) and the
+   *  lamps. A scene drawn apart (a portrait, the lab's studio) is lit by its own alone: lit by the place's too, Bertram's
+   *  portrait, staged where he stands in the tavern, took its hearth's and candles' light over the portrait's own,
+   *  his shirt blown white and his face orange (from play: "looks oversaturated or burnt"). */
+  private lightsNow(apart: boolean): void {
     for (const light of this.stage.lights) {
       // (the rig's copies of the shown place's lights are its own: the place's are added after)
       if (!light.userData.rigged && this.stage.seen(light)) this.lit.add(light);
     }
+    if (apart) return;
     for (const light of shownPointLights()) this.lit.add(light);
     this.lit.addLamps();
   }
@@ -233,8 +237,11 @@ export class Bridge {
     // (what the page outlines, its records again beside the frame's for the outline's mask alone)
     if (!core.tape) writeOutlined(core, (mesh) => this.draws.recordNow(mesh, true));
     if (this.watched) this.watch(this.watched);
-    this.lightsNow();
-    this.lightCache.tell();
+    // (the light cache is read by a pixel's place in the world: put out for a scene apart, as the lamps are)
+    const apart = world !== G.scene;
+    this.lightsNow(apart);
+    if (apart) this.lightCache.dark();
+    else this.lightCache.tell();
     this.seeKinds.write();
     const clear = writeGlobals(core.globals, world, camera, time, this.lit, grade);
     this.levels.tell(grade, shadowSizeOf(this.lit.sun));
