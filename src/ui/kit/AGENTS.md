@@ -139,9 +139,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   of it read nothing laid out and its children are settled; a mutation follows the node round its target whole (its
   parent's, for a rule reading siblings) and its rounds on their own (`SheetTree.changed`), the whole tree only where
   none is found. **A rule reads a width by `Panel.width`** (`widthOf`, `widthReads.ts`), which makes its node lively
-  only as the width moves, and a width that moves after it's read follows its readers again: read by `rect` (counted
-  every time), the guide's hero page's legends and cells stayed lively for good, and each frame of its making
-  followed again all it had made, 52 follows to 433 (`lab ui --states guideKeys --cost`).
+  only as the width moves, and a width that moves after it's read (including a panel first laid out, from none to
+  its width) follows its readers again: read by `rect` (counted every time), the guide's hero page's legends and cells
+  stayed lively for good, and each frame of its making followed again all it had made, 52 follows to 433 (`lab ui
+  --states guideKeys --cost`); skipping first-layout wakeups left `#stash`'s 59 cells past #0 settled at 0 px wide on
+  a sideways phone where `.menu-right` starts `display: none`.
 - **The panels are laid out once a frame, before their texts are refreshed** (`refreshPanels`: `uiLayout`, then
   every wrapped text's width read off that layout under `holdLayout`): read fresh, each text broken again laid the
   whole tree out for the next one's read, a dozen layouts of the guide's thousands of panels in a frame. A text whose

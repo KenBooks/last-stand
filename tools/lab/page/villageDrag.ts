@@ -5,7 +5,7 @@
 // drag and drop from the pointer's own events (`src/ui/kit/forward.ts`), and it told a drop with the data of a drag
 // it had already let go: the drop threw, nothing landed and the picture stayed. `canary` lets the worn item go on
 // its own slot, which must be read as still worn.
-import { middleOf } from './lab';
+import { boxOf, middleOf } from './lab';
 import type { Lab, PagePoint } from './lab';
 import { G } from '../../../src/state';
 import { input, overPanels } from '../../../src/core/input';
@@ -55,6 +55,11 @@ const PART_NAMED_MS = 1;
 
 const realNow = (): number => window.__labClock.realNow();
 
+/** the least width and height (css px) a stash cell may be drawn at: read off an unlaid `#stash` (e.g. `.menu-right`
+ *  starting `display: none` on a sideways phone), cells past #0 collapsed to 0 px (2 px with their border) when
+ *  `widthReads.ts` skipped first-layout wakeups */
+const CELL_LEAST_PX = 16;
+
 /** A drop as it was timed: the drop's own work (the page's handlers, in the mouse's release), the slowest of the
  *  frames after it and that frame's parts. */
 interface DropTimed {
@@ -65,33 +70,38 @@ interface DropTimed {
    *  look, a picture, a move) */
   removed: number;
   sent: number;
-  /** the stash's cells read as drawn, and how many stand before the cell before them */
+  /** the stash's cells read as drawn, how many stand before the cell before them, and how many are collapsed */
   cells: number;
   outOfOrder: number;
+  collapsed: number;
 }
 
-/** The stash's cells as drawn against their order on the page: how many were read, and how many stand before the
- *  one before them (row by row, left to right). The kit keeps a cell's panel as the list changes and moves it to
- *  its new place: one left where it was shows an item in another's cell. */
-function cellsInOrder(): { cells: number; outOfOrder: number } {
+/** The stash's cells as drawn against their order on the page: how many were read, how many stand before the
+ *  one before them (row by row, left to right), and how many are drawn narrower or shorter than `CELL_LEAST_PX`. The
+ *  kit keeps a cell's panel as the list changes and moves it to its new place: one left where it was shows an item in
+ *  another's cell, and one settled off an unlaid `#stash` collapses to its border alone. */
+function cellsInOrder(): { cells: number; outOfOrder: number; collapsed: number } {
   const cells = [...document.querySelectorAll('#stash > .sitem')];
   let outOfOrder = 0;
+  let collapsed = 0;
   let last = { x: -Infinity, y: -Infinity };
   for (const cell of cells) {
-    const at = middleOf(cell);
+    const box = boxOf(cell);
+    if (box.width < CELL_LEAST_PX || box.height < CELL_LEAST_PX) collapsed++;
+    const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     const below = at.y > last.y + 1;
     const beside = Math.abs(at.y - last.y) <= 1 && at.x > last.x;
     if (!below && !beside) outOfOrder++;
     last = at;
   }
-  return { cells: cells.length, outOfOrder };
+  return { cells: cells.length, outOfOrder, collapsed };
 }
 
 /** What a drop took, said in a few words. */
 function timedSaid(timed: DropTimed): string {
   return `its drop ${timed.drop.toFixed(1)} ms, the slowest frame after ${timed.slowest.toFixed(1)} ms (${timed.parts}); `
     + `${timed.removed} panels taken away, ${timed.sent} sent to the engine; ${timed.outOfOrder} of the stash's `
-    + `${timed.cells} cells out of their order`;
+    + `${timed.cells} cells out of their order, ${timed.collapsed} collapsed`;
 }
 
 /** The first slot the hero wears something in. */
@@ -248,6 +258,7 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
   const clock = perfClock.now;
   perfClock.now = realNow;
   try {
+    const opened = canary ? null : cellsInOrder();
     const idle = canary ? null : await timeFrames(lab);
     const worn = middleOf(part(slotAt));
     const off = await dragged(lab, worn, canary ? { x: worn.x + PULL, y: worn.y } : middleOf(part('#stash')));
@@ -286,6 +297,10 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
       ...(rcOn ? [`right-click on: ${timedSaid(rcOn)}`] : []),
     ];
     const problems = fine ? [] : [line];
+    if (opened && (opened.cells < STASH_HELD || opened.outOfOrder > 0 || opened.collapsed > 0)) {
+      problems.push(`opening the chest left ${opened.outOfOrder} of the stash's ${opened.cells} cells out of order `
+        + `and ${opened.collapsed} collapsed under ${CELL_LEAST_PX} px`);
+    }
     for (const [what, timed] of [['taken off', off], ['put on', on], ['right-click off', rcOff], ['right-click on', rcOn]] as const) {
       if (!timed) continue;
       if (timed.slowest > FRAME_MOST_MS) {
@@ -299,6 +314,10 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
       if (timed.cells < STASH_HELD || timed.outOfOrder > 0) {
         problems.push(`an item ${what} left ${timed.outOfOrder} of the stash's ${timed.cells} cells drawn `
           + 'out of their order');
+      }
+      if (timed.collapsed > 0) {
+        problems.push(`an item ${what} left ${timed.collapsed} of the stash's ${timed.cells} cells collapsed `
+          + `under ${CELL_LEAST_PX} px`);
       }
     }
     // (pictured after both drops: a cell made while the sheet held what was shown must show once it lets go)

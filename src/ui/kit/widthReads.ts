@@ -63,8 +63,10 @@ export function forgetWidth(panel: object): void {
   reads.delete(panel);
 }
 
-/** Each frame, ahead of the trees: a width read that moved tells each tree which of its nodes read it. A width first
- *  laid out isn't a move: what read it unlaid follows again by itself (`readUnlaid`). */
+/** Each frame, ahead of the trees: a width read that moved (including a panel first laid out, from none to its
+ *  width) tells each tree which of its nodes read it. Skipping a first layout left every sibling past the first that
+ *  read an unlaid panel's width (e.g. `#stash`'s 59 cells on a sideways phone, where `.menu-right` starts `display:
+ *  none`) settled at 0 px wide while only cell #0 followed again. */
 function widthsMoved(): void {
   if (reads.size) holdLayout(movedSince);
 }
@@ -73,9 +75,7 @@ function movedSince(): void {
   for (const read of reads.values()) {
     const width = uiRect(read.id)?.w ?? null;
     if (width === read.width) continue;
-    const laidBefore = !!read.width;
     read.width = width;
-    if (!laidBefore) continue;
     for (const [again, nodes] of read.readers) for (const reader of nodes) again(reader);
     read.readers.clear();
   }
