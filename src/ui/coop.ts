@@ -20,7 +20,7 @@ import { cleanTag, sameTag, savedTag, tagProblem, TAG_MAX } from '../net/nameTag
 import { anchorLabel, removeLabel, onLayout, onScreenOrEdge } from './floaters';
 import { Label, ORDER } from './overlay/layer';
 import { outline, outlinedLook } from './overlay/outline';
-import { ALLY_BAR, ALLY_NAME, AWAY_WORD, barArt, barStep } from './overlay/bars';
+import { ALLY_BAR, ALLY_NAME, AWAY_WORD, createBarParts, updateBarShare, type ComposedBar } from './overlay/bars';
 import { isAway } from '../net/afk';
 import { drawText, measure, OUTLINE, type TextStyle } from './overlay/paint';
 import { renderLobbyOptions } from './menus';
@@ -992,8 +992,8 @@ function renderBar(): void {
 }
 
 // --- name tags over the heroes ----------------------------------------------------------------
-/** A player's name tag over their head (their life under it), and the step of its bar it was last painted at. */
-interface NameTag { label: Label; shown: number }
+/** A player's name tag over their head (their life under it), and the static header key it was built for. */
+interface NameTag { label: Label; key: string; bar: ComposedBar | null }
 const nameTags = new Map<Player, NameTag>();
 
 /**
@@ -1010,12 +1010,12 @@ function nameTagFor(p: Player): NameTag {
   if (t) return t;
   const label = anchorLabel(ORDER.tag, () => (tagShows(p)
     ? { x: p.pos.x, y: p.obj.position.y + p.model.height + 0.45, z: p.pos.z } : null));
-  t = { label, shown: -1 };
+  t = { label, key: '', bar: null };
   nameTags.set(p, t);
   return t;
 }
 
-/** Every frame: each player's name tag in a room, painted again when its name or its bar's step changes. */
+/** Every frame: each player's name tag in a room, static header painted once and fill scaled in place. */
 export function updateNameTags(): void {
   for (const [p, t] of nameTags) {
     if (isCoop() && G.players.includes(p)) continue;
@@ -1027,11 +1027,15 @@ export function updateNameTags(): void {
     const t = nameTagFor(p);
     const share = Math.max(0, p.life / p.stats.maxLife);
     const away = isAway(p);
-    const look = { ...ALLY_BAR, name: nameOf(p), nameStyle: ALLY_NAME, ...(away ? { over: 'Idle', overStyle: AWAY_WORD } : {}) };
-    const step = barStep(look, share) * 2 + (away ? 1 : 0);
-    if (step !== t.shown) {
-      t.shown = step;
-      t.label.show(barArt(look, share));
+    const name = nameOf(p);
+    const key = `${name}|${away ? 1 : 0}`;
+    if (key !== t.key || !t.bar) {
+      t.key = key;
+      const look = { ...ALLY_BAR, name, nameStyle: ALLY_NAME, ...(away ? { over: 'Idle', overStyle: AWAY_WORD } : {}) };
+      t.bar = createBarParts(look, share);
+      t.label.showParts(t.bar.parts);
+    } else {
+      updateBarShare(t.bar, share);
     }
   }
 }

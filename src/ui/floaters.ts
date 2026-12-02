@@ -3,6 +3,7 @@
 import { Color, Maths, PerspectiveCamera, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { Label, ORDER, layoutLabels } from './overlay/layer';
+import { headshotFloatParts, isNumericFloater, numericFloatParts } from './overlay/glyphs';
 import { drawText, measure, roundRect, type Shadow, type TextStyle } from './overlay/paint';
 import { uiScales } from './scale';
 import { groundHeight } from '../world/ground';
@@ -143,7 +144,14 @@ export function floatText(x: number, y: number, z: number, text: string | number
   const col = typeof color === 'number' ? '#' + new Color(color).getHexString() : color;
   const label = new Label(ORDER.float);
   const style = { ...FLOAT_STYLE[kind], color: col };
-  label.show(kind === 'head' ? headshotArt(`${text}!`, style) : textArt(kind === 'crit' ? `${text}!` : String(text), style));
+  const formatted = kind === 'head' || kind === 'crit' ? `${text}!` : String(text);
+  if (isNumericFloater(formatted)) {
+    label.showParts(kind === 'head'
+      ? headshotFloatParts(formatted, style, HEADSHOT_LABEL, CAPS, HEADSHOT_GAP)
+      : numericFloatParts(formatted, style));
+  } else {
+    label.show(kind === 'head' ? headshotArt(formatted, style) : textArt(formatted, style));
+  }
   label.ax = label.ay = 0.5;
   if (floats.length >= MAX_FLOATS) floats.shift()!.label.remove();
   const life = kind === 'head' ? 1.3 : kind === 'crit' ? 1.1 : 0.85;

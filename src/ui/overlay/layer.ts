@@ -27,6 +27,34 @@ export interface LabelArt {
   paint(c: CanvasRenderingContext2D, scale: number): void;
 }
 
+/** One quad drawn from a cached source label's atlas slot inside a composed label (`LabelParts`). */
+export interface LabelQuad {
+  /** Source label holding the painted texture in the atlas (kept `shown = false`). */
+  source: Label;
+  /** Placement inside the composed label's box (px of the art, unscaled). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Sub-rectangle inside `source`'s art box (px of source's art, unscaled); omitted draws all of `source`. */
+  sx?: number;
+  sy?: number;
+  sw?: number;
+  sh?: number;
+}
+
+/** A composed label drawn as several quads from cached atlas slots (`Label.showParts`), avoiding per-frame repaints. */
+export interface LabelParts {
+  w: number;
+  h: number;
+  anchor?: { x: number; y: number };
+  quads: LabelQuad[];
+  /** Source labels owned exclusively by this label, removed automatically when the label is replaced or removed. */
+  owned?: Label[];
+  /** Rebuilds this composition when shared glyph/word strips re-measure after a web font finishes loading. */
+  refresh?: () => LabelParts;
+}
+
 /** Which labels are drawn over which: the floor's names lowest, a co-op ping's pin over the numbers, a downed partner's
  *  marker on top. */
 export const ORDER = { floor: 0, bar: 1, tag: 2, float: 3, ping: 3.5, marker: 4 } as const;
@@ -34,6 +62,7 @@ export const ORDER = { floor: 0, bar: 1, tag: 2, float: 3, ping: 3.5, marker: 4 
 /** A label over the world: placed each frame (`at`), painted when its art changes (`show`). */
 export class Label {
   private art: LabelArt | null = null;
+  private parts: LabelParts | null = null;
   slot: Slot | null = null;
   /** the canvas's pixels per px of its art it was last painted at (0: to paint), and the fonts' load it was painted
    *  with */
@@ -61,25 +90,58 @@ export class Label {
     labels.add(this);
   }
 
+  private dropOwned(): void {
+    const owned = this.parts?.owned;
+    if (!owned) return;
+    for (const child of owned) child.remove();
+  }
+
   /** What it shows from now on: painted again before it's next drawn. */
   show(art: LabelArt): void {
+    this.dropOwned();
+    this.parts = null;
     this.art = art;
+    this.painted = 0;
+  }
+
+  /** Composed quads drawn from cached atlas slots (damage glyphs, health bars), with no dedicated atlas slot. */
+  showParts(parts: LabelParts): void {
+    if (this.parts !== parts) this.dropOwned();
+    if (this.slot) {
+      freeSlot(this.slot);
+      this.slot = null;
+    }
+    this.art = null;
+    this.parts = parts;
     this.painted = 0;
   }
 
   /** Whether it has art to show and the atlas gave it no slot (a full one: it's drawn as nothing till one is). */
   get refused(): boolean {
+    if (this.parts) return this.parts.quads.some((q) => q.source.refused);
     return !!this.art && !this.slot;
   }
 
   get size(): { w: number; h: number } {
+    if (this.parts) return { w: this.parts.w, h: this.parts.h };
     return { w: this.art?.w ?? 0, h: this.art?.h ?? 0 };
   }
 
   /** The point of it placed on its anchor (px of its art from its top left, unscaled). */
   get anchorAt(): { x: number; y: number } {
+    if (this.parts) return this.parts.anchor ?? { x: this.ax * this.parts.w, y: this.ay * this.parts.h };
     const { w, h } = this.size;
     return this.art?.anchor ?? { x: this.ax * w, y: this.ay * h };
+  }
+
+  /** The composed parts if this label draws from cached slots (`layoutLabels`). */
+  get composed(): LabelParts | null {
+    return this.parts;
+  }
+
+  /** Rebuilds composed quads when shared glyph/word strips re-measure after a web font finishes loading. */
+  refreshParts(): void {
+    if (this.parts?.refresh) this.parts = this.parts.refresh();
   }
 
   /** Paints it into its slot at `ratio` canvas pixels per px of its art. */
@@ -113,6 +175,8 @@ export class Label {
 
   /** Takes it off the screen for good, its slot given back. */
   remove(): void {
+    this.dropOwned();
+    this.parts = null;
     labels.delete(this);
     if (this.slot) freeSlot(this.slot);
     this.slot = null;
@@ -122,7 +186,16 @@ export class Label {
 const labels = new Set<Label>();
 /** times the page's fonts finished loading: a label painted before then is painted again in its font */
 let fontLoads = 0;
-if (typeof document !== 'undefined') document.fonts?.addEventListener('loadingdone', () => { fontLoads++; });
+const fontLoadListeners: (() => void)[] = [];
+/** Registers a callback invoked when web fonts finish loading so measured glyph strips can re-measure cleanly. */
+export function onFontLoad(fn: () => void): void { fontLoadListeners.push(fn); }
+if (typeof document !== 'undefined') {
+  document.fonts?.addEventListener('loadingdone', () => {
+    fontLoads++;
+    for (const fn of fontLoadListeners) fn();
+    for (const l of labels) l.refreshParts();
+  });
+}
 
 // --- drawing: a row a label, its box in canvas pixels, its slot's corners in the atlas and its share,
 // handed to the engine, which draws them all in one call over its finished frame (engine/overlay.ts)
@@ -227,6 +300,30 @@ export function repackNow(): void {
 /** whether `layoutLabels` is keeping the atlas now (the canary skips the panels' call alone) */
 let inLayout = false;
 
+/** Ensures `rows` has capacity for at least `count` quads, keeping existing entries. */
+function ensureRows(count: number): void {
+  if (rows.length >= count * OVERLAY_ROW) return;
+  const next = new Float32Array(2 ** Math.ceil(Math.log2(count + 1)) * OVERLAY_ROW);
+  next.set(rows);
+  rows = next;
+}
+
+/** Appends one quad into `rows` at index `n` (no temporary array allocation). */
+function putRow(
+  n: number, x: number, y: number, w: number, h: number, u0: number, v0: number, u1: number, v1: number, alpha: number,
+): void {
+  const off = n * OVERLAY_ROW;
+  rows[off] = x;
+  rows[off + 1] = y;
+  rows[off + 2] = w;
+  rows[off + 3] = h;
+  rows[off + 4] = u0;
+  rows[off + 5] = v0;
+  rows[off + 6] = u1;
+  rows[off + 7] = v1;
+  rows[off + 8] = alpha;
+}
+
 /** Every label where it shows now, painted where it changed, into this frame's draw (after the camera moved). */
 export function layoutLabels(): void {
   const ratio = G.renderer.getPixelRatio();
@@ -235,31 +332,62 @@ export function layoutLabels(): void {
   inLayout = false;
   const side = atlasSide();
   drawn = [...labels].filter((l) => l.shown && l.alpha > 0.002 && l.size.w > 0).sort((a, b) => a.order - b.order);
-  if (rows.length < drawn.length * OVERLAY_ROW) {
-    rows = new Float32Array(2 ** Math.ceil(Math.log2(drawn.length + 1)) * OVERLAY_ROW);
-  }
+  ensureRows(drawn.length);
   let n = 0;
   for (const l of drawn) {
     const k = uiScales[l.sizedBy], paint = ratio * k;
-    if (l.painted !== paint || l.paintedFonts !== fontLoads) l.paint(paint);
-    const slot = l.slot;
-    if (!slot) continue;
     const { w, h } = l.size;
-    // (in canvas pixels; on whole pixels when it's drawn at its size, so each texel falls on one)
-    const pw = Math.ceil(w * paint), ph = Math.ceil(h * paint);
     const a = l.anchorAt;
     let x = l.x * ratio - a.x * l.scale * paint, y = l.y * ratio - a.y * l.scale * paint;
     if (l.scale === 1) {
       x = Math.round(x);
       y = Math.round(y);
     }
+    const composed = l.composed;
+    if (composed) {
+      let any = false;
+      for (const q of composed.quads) {
+        if (q.w <= 0 || q.h <= 0) continue;
+        const src = q.source;
+        if (src.painted !== paint || src.paintedFonts !== fontLoads) src.paint(paint);
+        const slot = src.slot;
+        if (!slot) continue;
+        const srcSize = src.size;
+        const srcPw = Math.ceil(srcSize.w * paint), srcPh = Math.ceil(srcSize.h * paint);
+        const u0 = q.sx !== undefined ? (slot.x + q.sx * paint) / side : slot.x / side;
+        const v0 = q.sy !== undefined ? (slot.y + q.sy * paint) / side : slot.y / side;
+        const u1 = q.sx !== undefined
+          ? (slot.x + Math.min(srcPw, (q.sx + (q.sw ?? srcSize.w)) * paint)) / side
+          : (slot.x + srcPw) / side;
+        const v1 = q.sy !== undefined
+          ? (slot.y + Math.min(srcPh, (q.sy + (q.sh ?? srcSize.h)) * paint)) / side
+          : (slot.y + srcPh) / side;
+        const qw = q.w * l.scale * paint, qh = q.h * l.scale * paint;
+        const qx = x + q.x * l.scale * paint, qy = y + q.y * l.scale * paint;
+        ensureRows(n + 1);
+        putRow(n++, qx, qy, qw, qh, u0, v0, u1, v1, l.alpha);
+        any = true;
+      }
+      if (any) {
+        l.box.x = x / ratio;
+        l.box.y = y / ratio;
+        l.box.w = w * l.scale * k;
+        l.box.h = h * l.scale * k;
+      }
+      continue;
+    }
+    if (l.painted !== paint || l.paintedFonts !== fontLoads) l.paint(paint);
+    const slot = l.slot;
+    if (!slot) continue;
+    // (in canvas pixels; on whole pixels when it's drawn at its size, so each texel falls on one)
+    const pw = Math.ceil(w * paint), ph = Math.ceil(h * paint);
     l.box.x = x / ratio;
     l.box.y = y / ratio;
     l.box.w = w * l.scale * k;
     l.box.h = h * l.scale * k;
-    rows.set([x, y, pw * l.scale, ph * l.scale, slot.x / side, slot.y / side, (slot.x + pw) / side,
-      (slot.y + ph) / side, l.alpha], n * OVERLAY_ROW);
-    n++;
+    ensureRows(n + 1);
+    putRow(n++, x, y, pw * l.scale, ph * l.scale, slot.x / side, slot.y / side, (slot.x + pw) / side,
+      (slot.y + ph) / side, l.alpha);
   }
   filled = n;
 }
