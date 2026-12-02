@@ -80,8 +80,9 @@ export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickB
  *  `KEEPER_GRIP9.back`, his fist seated by its back); `oneWay`, every
  *  walk the shortest way, the same line each time, as before; `arcBack`, his way turned back behind him as he walks
  *  walked round in an arc, as before; `benchMiddles`, a bench
- *  kept off by the one circle round its middle as he stands to take up a mug, as before. */
-export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false, arcBack: false, benchMiddles: false };
+ *  kept off by the one circle round its middle as he stands to take up a mug, as before;
+ *  `braceFist`, his hand braced on a table a fist beside the one reaching for the mug, as before. */
+export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false, arcBack: false, benchMiddles: false, braceFist: false };
 export const KEEPER_WIPE8 = { paper: false, fist: false, small: false, edge: false, blink: false, underCask: false };
 /** Round 8's canaries of his turns and stands (Kenneth's pictures): `settleFirst`, his feet settled under him before he
  *  turns at a walk's end, as before (he stood a second or two first); `shelfAtKegs`, the plates' shelf looked at from
@@ -140,6 +141,16 @@ export const SWEEP_HOLD = { top: [0.36, 1.2, 0.1] as const, draw: 0.05, head: [0
 const WAY_ROUND = { from: 2.5, sides: [1, -1, -1, 1, -1, 1, 1, -1] as const };
 /** collecting a mug from a table, the least his right hand's brace on its edge lies to his right (m) */
 const BRACE_ASIDE = 0.18;
+/** how far out to his right he plants his hand on a table to lean on it (m, from his middle) */
+const BRACE_OUT = 0.36;
+/** how far over a table's top his planted palm's middle is (m: on the bare wood, no towel under it) */
+const BRACE_PALM = 0.01;
+/** the least room between his planted hand and the mug he reaches for (m) */
+const BRACE_FROM_MUG = 0.45;
+/** leaning on a hand, how far he bends by how far from his middle it's planted (m, as `PICK_BEND`: his trunk turns
+ *  0.6 of his bend and lean together, so 1.5 with his lean's most is some 70 degrees, as a man leans across a bench;
+ *  at 0.85 his planted hand hung 6 to 8 cm over the table at the long table's sides) */
+const BRACE_BEND = { from: 0.4, to: 0.9, least: 0.65, most: 1.5 };
 /** his lower hand on the broom's handle: the least it's down from his top hand (m), and the most its grip is from his
  *  right shoulder (m: his arm a little bent short of its whole length, 0.66 to the fist's axis), and how fast its place along
  *  the handle follows (per s). Sent `SWEEP_HOLD.apart` down the handle wherever that was, the handle crossing to his
@@ -388,11 +399,14 @@ const SEAT_STAND = 0.2;
 const STOOL_STAND = 0.4;
 /** how far his ways keep from a bench's footprint (m: his knee's swing past his middle, short of where he stands by
  *  one to collect a mug, `BENCH_STAND`) */
-const BENCH_WALK = 0.3;
+const BENCH_WALK = 0.25;
 /** and off a bench's footprint (m: his feet step in ahead of his middle as he comes to a stand, and his knee swings
  *  out as he turns to walk off; at 0.2, his ankle went 10 cm into the long table's bench, Kenneth's round 9: "he still
- *  goes through the bench to pick up the dirty cup", `lab tavern --parts pickups`) */
-const BENCH_STAND = 0.38;
+ *  goes through the bench to pick up the dirty cup", `lab tavern --parts pickups`; at 0.38 he stood so far back from
+ *  a bench's middle that his hand planted on the table came 11 to 14 cm short of it at his deepest lean, and at 0.27
+ *  his right knee touched the bench, 0.9 cm in, as he turned to walk off from the long table's east side: at 0.285,
+ *  0.9 cm clear through every pickup, his palm 7.7 cm short) */
+const BENCH_STAND = 0.285;
 /** how much wider than its seat his ways keep a stool (m: past it, a stand by a table his ways must reach is cut off) */
 const STOOL_FEET = 0.05;
 /** the least his middle comes to a stool's middle, wherever his steps take him (m: its legs' feet some 0.25 out, his
@@ -1074,21 +1088,39 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     // (from a table, bent as far as the mug's reach asks and no further, his free hand braced on the table's edge where he
     // leans in: bent 0.6 whatever the reach, his free arm hung out limp with its palm turned out, from Victor's review)
     const reach = Math.hypot(p0.x - spot.x, p0.z - spot.z);
-    const bend = onBar || KEEPER_WAYS7.pickBentOver ? (onBar ? 0.2 : 0.6)
-      : lerp(PICK_BEND.least, PICK_BEND.most, smooth(clamp((reach - PICK_BEND.from) / (PICK_BEND.to - PICK_BEND.from), 0, 1)));
     const top = onBar ? null : nearestTop(p0.x, p0.z).top;
     // (his free hand on the table's edge whenever he bends over one: left to hang as his trunk bent, it hung out before
     // his thigh with its palm turned out, Victor's review of #1062)
-    const brace = (): HandGoal | null => {
+    const braceAt = ((): { x: number; z: number; nx: number; nz: number; y: number } | null => {
       if (!top || KEEPER_WAYS7.pickBentOver) return null;
-      // (the table's edge before his right side, a hand in from it, flat on its top)
+      // (the table's edge before his right side, a hand in from it, laid flat on its top, its fingers into the table,
+      // well out to his right of the hand that reaches: a fist a forearm's width beside it, both hands read as going
+      // to the mug together, from review of round 9's pictures; Kenneth: "He can lean on his hand to pick it up")
       const right = { x: -Math.cos(spot.facing), z: Math.sin(spot.facing) };
-      const e = edgeNear(top, spot.x + right.x * 0.25, spot.z + right.z * 0.25);
+      const aside = KEEPER_ROUND9.braceFist ? 0.25 : BRACE_OUT;
+      const e = edgeNear(top, spot.x + right.x * aside, spot.z + right.z * aside);
       const x = e.x - e.nx * 0.08, z = e.z - e.nz * 0.08;
       // (only where it lies out to his right: at a round table its edge nearest his right side came round before his
       // middle, and his right forearm went across his belly to it, 3.3 cm in, `lab tavern`)
       if ((x - spot.x) * right.x + (z - spot.z) * right.z < BRACE_ASIDE) return null;
-      return { at: W(x, top.top + 0.03, z) };
+      // (nor beside the mug: round a round table's edge his planted hand came to 19 cm from the reaching one)
+      if (!KEEPER_ROUND9.braceFist && Math.hypot(x - p0.x, z - p0.z) < BRACE_FROM_MUG) return null;
+      return { x, z, nx: e.nx, nz: e.nz, y: top.top };
+    })();
+    // (bent as far as the mug's reach asks, and, leaning on a hand, as far as that hand's reach asks: over a bench his
+    // trunk bent for the mug alone, his planted hand hung 8 to 33 cm over the table, `lab tavern --parts pickups`;
+    // stood beyond a bench's middle, the edge 0.9 m off, his trunk goes over some 70 degrees, as a man leans across one.
+    // Laid on the bench's seat there instead, his hand hung 28 cm over it, a crouch he never makes)
+    const leanOn = braceAt && !KEEPER_ROUND9.braceFist ? Math.hypot(braceAt.x - spot.x, braceAt.z - spot.z) : 0;
+    const bend = onBar || KEEPER_WAYS7.pickBentOver ? (onBar ? 0.2 : 0.6)
+      : Math.max(lerp(PICK_BEND.least, PICK_BEND.most, smooth(clamp((reach - PICK_BEND.from) / (PICK_BEND.to - PICK_BEND.from), 0, 1))),
+        leanOn ? lerp(BRACE_BEND.least, BRACE_BEND.most, smooth(clamp((leanOn - BRACE_BEND.from) / (BRACE_BEND.to - BRACE_BEND.from), 0, 1))) : 0);
+    const brace = (): HandGoal | null => {
+      if (!braceAt) return null;
+      const { x, z, nx, nz, y } = braceAt;
+      if (KEEPER_ROUND9.braceFist) return { at: W(x, y + 0.03, z) };
+      const palm = W(x, y + BRACE_PALM, z);
+      return { at: palm, flat: W(x - nx, y + BRACE_PALM, z - nz).sub(palm) };
     };
     return [...(onBar ? [] : walkOut(spot)), walkTo(spot), ...(onBar ? drawIn(id, spot) : []), {
       name: 'collect', spot, dur: TASK.collect,

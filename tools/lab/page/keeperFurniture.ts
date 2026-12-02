@@ -147,6 +147,9 @@ export class FurnitureWatch {
 
   /** whether his day must come to the shelf and the cask (the pictures' run sets each task) */
   asked = false;
+  /** whether his run must sweep by the stools: his day does, a part's minute need not (the turn back and the walks:
+   *  run after the turn back, the walks' minute held no sweep, and they failed on it) */
+  sweepAsked = true;
 
   read(keeper: Keeper, room: Node, job: string, step: string, said: string): void {
     // (said with his last few seconds' trail, where he went into something: what took him there)
@@ -239,7 +242,7 @@ export class FurnitureWatch {
     if (!this.found?.barrels.length || !this.found.stools.length) {
       out.push(`round 8: the furniture wasn't found to read him against (${this.found?.barrels.length ?? 0} barrels, ${this.found?.stools.length ?? 0} stools)`);
     }
-    if (!this.sweepFrames) out.push('round 8: he was never read sweeping by the stools');
+    if (this.sweepAsked && !this.sweepFrames) out.push('round 8: he was never read sweeping by the stools');
     if (this.asked && !this.shelfFrames) out.push('round 8: he was never read at the plates\' shelf');
     if (this.asked && !this.caskFrames) out.push('round 8: he was never read wiping the bar by the cask');
     if (this.into.value > INTO_MOST) out.push(`round 8: he went into a barrel or a stool: ${this.into.at}`);

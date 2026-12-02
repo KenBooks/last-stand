@@ -143,8 +143,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   turns on the spot: slowed only to his slowest bend's 0.42 m/s he looped out 0.3 m, and in one course of the day his
   hand jumped 6.2 cm a frame, his broom went 6.6 cm into his thigh and his ankle 5.7 cm into a stool (`lab tavern
   --parts turnback`). A bench is kept off by its footprint as drawn (`rooms.ts`'s `bench` names it and sets
-  `footprint`; `benchFootprints`): his stand for a mug keeps 38 cm off it (`BENCH_STAND`), and his ways 30 cm
-  (`BENCH_WALK`, a box of the way-finding's). Kept off by the one 20 cm circle round its 2 m middle, he stood in its
+  `footprint`; `benchFootprints`): his stand for a mug keeps 28.5 cm off it (`BENCH_STAND`), and his ways 25 cm
+  (`BENCH_WALK`, a box of the way-finding's). Out of easy reach of a mug he leans on his right hand, laid flat on the
+  table's edge out to his right (`BRACE_OUT`), never within 45 cm of the mug (`BRACE_FROM_MUG`: round a round table
+  it came beside the reaching hand, and both read as going to the mug together), bent by how far out it's laid as
+  well as by the mug's reach (`BRACE_BEND`, up to some 70 degrees across a bench's middle). Stood 38 cm off the bench
+  his planted hand came 11 to 14 cm short of the table there; at 27, his knee touched the bench turning to walk off. Kept off by the one 20 cm circle round its 2 m middle, he stood in its
   length to take up a mug, his ankle 20 cm into it, and his way back cut its end (Kenneth's round 9: "he still goes
   through the bench to pick up the dirty cup"). Stepping in to reach a mug, he keeps 33 cm off a stool's seat
   (`STOOL_KEEP`), and his stand 40 cm (`STOOL_STAND`): turned on the spot to walk off from the party table, his

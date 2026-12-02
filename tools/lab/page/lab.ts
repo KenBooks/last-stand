@@ -422,7 +422,7 @@ const ARMOUR = ['helm', 'chest', 'hands'] as const;
 type Armour = (typeof ARMOUR)[number];
 
 /** The pictures the lab can take: the game's own views, or a close-up from round the hero. */
-export const VIEW_NAMES = ['lobby', 'top', 'third', 'eyes', 'front', 'left', 'right', 'back', 'above', 'below', 'plan'] as const;
+export const VIEW_NAMES = ['lobby', 'top', 'third', 'eyes', 'front', 'left', 'right', 'back', 'above', 'below', 'plan', 'leftHigh', 'rightHigh'] as const;
 export type ViewName = (typeof VIEW_NAMES)[number];
 
 /** A moment pictured (`Lab.picture`): its label, its pictures, and notes to read beside them. */
@@ -451,7 +451,13 @@ interface CloseUp {
   rise: number;
   /** straight down from `distance` over what it's framed on, north up the picture, a square, unfogged: a map */
   down?: boolean;
+  /** cropped wider than tall (`WIDE_CROP`), for what lies across the frame beside the body: in the body's tall crop, a
+   *  keeper's feet, the bench and the table's edge from 45 degrees up left only his shirt in it */
+  wide?: boolean;
 }
+
+/** a wide close-up's crop, its width to its height */
+const WIDE_CROP = 1.3;
 
 const CLOSE_UPS: Partial<Record<ViewName, CloseUp>> = {
   front: { turn: 0, rise: 0.25 },
@@ -462,6 +468,10 @@ const CLOSE_UPS: Partial<Record<ViewName, CloseUp>> = {
   // (from below his chin, a little round to his left: as a player beside a seated man sees under a beard)
   below: { turn: 1.1, rise: -2.6 },
   plan: { turn: 0, rise: 0, down: true },
+  // (from his side, 45 degrees down: his feet, what stands before them and what he reaches across in one frame; the
+  // rise as high as the body's distance, `BODY_DISTANCE`)
+  leftHigh: { turn: Math.PI / 2, rise: 4.3, wide: true },
+  rightHigh: { turn: -Math.PI / 2, rise: 4.3, wide: true },
 };
 
 /** a close-up's distance from the whole body, and from a joint it's focused on (m) */
@@ -1480,7 +1490,7 @@ export class Lab {
     camera.updateMatrixWorld();
     // (the props stand whole: their dissolve round the hero is the game views')
     updateSeeThrough(centre.x, centre.y, centre.z, 0, 0);
-    return { centreX: innerWidth / 2, centreY: innerHeight / 2, width: innerHeight * 0.6, height: innerHeight };
+    return { centreX: innerWidth / 2, centreY: innerHeight / 2, width: innerHeight * (closeUp.wide ? WIDE_CROP : 0.6), height: innerHeight };
   }
 
   /** the game's camera straight down onto `centre` from `distance`, north (-z) up the picture; the crop a square */

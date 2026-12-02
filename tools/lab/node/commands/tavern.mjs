@@ -43,19 +43,31 @@ export default {
         + 'as he walks, or a dirty mug taken up at every spot round every table, his body read against every bench and '
         + 'stool (round 9)',
     },
+    scenarios: {
+      kind: 'list',
+      usage: 'a,b',
+      choices: [
+        'smallTable-0', 'smallTable-90', 'smallTable-180', 'smallTable-270',
+        'longTable-west-north', 'longTable-west-middle', 'longTable-west-south',
+        'longTable-east-north', 'longTable-east-middle', 'longTable-east-south', 'longTable-north', 'longTable-south',
+        'partyTable-0', 'partyTable-90', 'partyTable-180', 'partyTable-270',
+      ],
+      help: 'with --parts pickups: only the named spots a mug is left at, while tuning one (every one by default)',
+    },
     ...COMMON_OPTIONS,
   },
-  check({ parts, looks, round5, round6, round7, canary }) {
+  check({ parts, looks, round5, round6, round7, canary, scenarios }) {
+    if (scenarios && !parts?.includes('pickups')) throw labError('tavern: --scenarios names pickups\' spots: give --parts pickups');
     if (parts && (looks || round5 || round6 || round7)) {
       throw labError('tavern: --parts cannot be combined with --looks, --round5, --round6 or --round7');
     }
     if (parts?.includes('cost') && canary) throw labError('tavern: the cost check has no separate canary');
   },
   each(side, options) {
-    const { canary, looks, round5, round6, round7, parts } = options;
+    const { canary, looks, round5, round6, round7, parts, scenarios } = options;
     return side.command('tavern', {
       canary: Boolean(canary), looks: Boolean(looks), round5: Boolean(round5), round6: Boolean(round6),
-      round7: Boolean(round7), parts,
+      round7: Boolean(round7), parts, scenarios,
     });
   },
   // (its moments written: the keeper's tasks, the talk, the steps of a mug's round, the drink and its first person)

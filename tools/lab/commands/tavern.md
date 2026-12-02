@@ -16,10 +16,19 @@ Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups` to run a subset
   table's sides by its benches, its two ends, and four round each round table by its stools. Each is collected,
   washed and shelved before the next. Every frame of each round, his hips, spine, chest, head, shoulders, elbows,
   hands, thighs, knees and ankles (as balls round their joints) are read against every bench (its parts' box in its
-  own frame) and every stool as drawn. A part more than 1 cm into a seat fails it (`INTO_SEAT_MOST`). Each take-up
-  is pictured from his sides, each camera as far off as the room lets it stand (2.4 to 5 m), with whether his right
-  hand is planted on the table. Its canary keeps a bench off his stands and ways by the one circle round its middle
-  again (`KEEPER_ROUND9.benchMiddles`): his ankle went 20 to 21 cm into a bench at all six side spots. About 5 min.
+  own frame) and every stool as drawn. Any part touching a seat fails it (`INTO_SEAT_MOST`, 0: at 1 cm his knee
+  touched the long table's bench 0.9 cm in, and passed). Where his right hand is planted on the table it must lie flat,
+  within 3.5 cm of where it's laid, or 8 cm where that's 0.8 m or more out from his middle (`PLANTED_OFF_MOST`,
+  `PLANTED_OFF_FAR`: beyond a bench's middle his arm comes 6 to 8 cm short at his deepest lean, and reads as leaning
+  on the table from where the player stands), his hands at least 45 cm apart (`HANDS_APART_LEAST`: a fist a forearm's
+  width beside the reaching hand read as both going to the mug together). Each take-up is pictured from above, 45
+  degrees down from whichever side of him has the more room (`leftHigh`, `rightHigh`, 2.4 m off, a wide crop: his
+  feet, the bench and the table's edge in one frame), and from his sides, each camera as far off as the room lets it
+  stand (2.4 to 5 m). Its canary keeps a bench off his stands and ways by the one circle round its middle again
+  (`KEEPER_ROUND9.benchMiddles`: his ankle went 20 to 21 cm into a bench at all six side spots) and braces his hand
+  as a fist a forearm's width beside the reaching one (`braceFist`): both must be caught. `--scenarios` runs only
+  the spots it names (`longTable-east-middle`, `partyTable-90`...: `lab tavern --help`), about 25 s a spot after
+  the boot, for tuning one; the whole is about 4 min.
 - `seated` drinks on a bar stool in all three views, verifies the reached swallows and keeps the hero seated
   through the drink. The mug reaches the lips in the two external views and stays visible at each swallow
   through the eyes. Its canary rests the drinking hand on the thigh. Run both `eyes,seated` for each class.
@@ -39,7 +48,11 @@ Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups` to run a subset
   turned on the spot he goes on 9 cm; walked round in an arc, 21 cm). Its gait, hands and furniture are read every
   frame. Its canary walks the arc again (`KEEPER_ROUND9.arcBack`), as he did when in one course of the day (5 of 12
   runs) his hand jumped 6.2 cm a frame at the pivot by the bar, the broom went 6.6 cm into his thigh and his ankle
-  5.7 cm into a stool. About 5 s.
+  5.7 cm into a stool. About 5 s. Run before `ways`: after it, the hero at the bar had been served there already
+  and never called him back. Neither part asks him to sweep by the stools, as his day does (`sweepAsked` in
+  `page/keeperFurniture.ts`): a part's minute need not hold a sweep. Still open: `ways` fails on his feet striking
+  each other (4 to 5 cm apart) at a pivot by the small table, on 9ef9fc521 too, the gait's crossing at a slow walk's
+  first steps (`src/world/AGENTS.md`).
 
 For a landscape phone viewport, run `npm run lab -- tavern --parts touch --screen 844x390@3`.
 The other layout sizes are `1024x700@1`, `1920x1080@1`, `1180x820@2`, and `820x1180@2`.

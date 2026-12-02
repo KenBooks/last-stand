@@ -70,6 +70,8 @@ export interface TavernOptions {
   canary: boolean;
   looks?: boolean;
   parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups')[];
+  /** with `parts` pickups: the spots it runs, by name (their ids, `MugSpot.id`: the command's choices in node/commands/tavern.mjs; every one by default) */
+  scenarios?: string[];
   /** with `looks`: round 5's moments alone, as the player sees them (with `canary`, as they were before it) */
   round5?: boolean;
   /** with `looks`: round 6's moments alone, as the player sees them (`keeperRound6.ts`) */
@@ -742,18 +744,13 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       problems.push(...touch.problems);
     }
     checkPipelines();
-    if (options.parts.includes('ways')) {
-      // (his walks with a hero in his way, read by the day's watch: in a minute, where the day takes seven)
-      await stand(lab, BY_DOOR, Math.PI / 2);
-      watch.forget();
-      const stuck = await stuckRuns(tv, watched, () => G.arena.rooms!.tavern.group, () => watch.forget(), options.canary);
-      lines.push(...stuck.lines, watch.gait.said(), watch.hands.said(), watch.furniture.said());
-      problems.push(...stuck.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
-    }
+    // (the turn back before the walks with a hero in his way: run after them, the hero put at the bar had been served
+    // there already and never called him back, and he walked on to the hearth)
     if (options.parts.includes('turnback')) {
       // (turned back as he walks, read as in his day, with the day's watch of his gait, hands and the furniture)
       await stand(lab, BY_DOOR, Math.PI / 2);
       watch.forget();
+      watch.furniture.sweepAsked = false;
       if (options.canary) KEEPER_ROUND9.arcBack = true;
       try {
         const { turnBack } = await import('./keeperTurnBack');
@@ -765,25 +762,40 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
         KEEPER_ROUND9.arcBack = false;
       }
     }
+    if (options.parts.includes('ways')) {
+      // (his walks with a hero in his way, read by the day's watch: in a minute, where the day takes seven)
+      await stand(lab, BY_DOOR, Math.PI / 2);
+      watch.forget();
+      watch.furniture.sweepAsked = false;
+      const stuck = await stuckRuns(tv, watched, () => G.arena.rooms!.tavern.group, () => watch.forget(), options.canary);
+      lines.push(...stuck.lines, watch.gait.said(), watch.hands.said(), watch.furniture.said());
+      problems.push(...stuck.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
+    }
     if (options.parts.includes('pickups')) {
       // (a dirty mug at every spot round every table, his body read against every bench and stool; the canary keeps
       // him off a bench by the one circle round its middle again, as he stood in its length, Kenneth's round 9)
       await stand(lab, BY_DOOR, Math.PI / 2);
       watch.forget();
-      if (options.canary) KEEPER_ROUND9.benchMiddles = true;
+      if (options.canary) { KEEPER_ROUND9.benchMiddles = true; KEEPER_ROUND9.braceFist = true; }
       try {
         const { pickups } = await import('./keeperPickups');
-        const picked = await pickups(lab, tv, keeper, () => frames(1).then(() => undefined), () => watch.forget());
+        const picked = await pickups(lab, tv, keeper, () => frames(1).then(() => undefined), () => watch.forget(),
+          options.scenarios);
         lines.push(...picked.lines);
         moments.push(...picked.moments);
         if (options.canary) {
-          const caught = picked.problems.some((problem) => problem.includes('into the bench'));
-          if (caught) lines.push('pickups canary: caught him standing in a bench');
-          problems.push(...picked.problems.filter((problem) => !problem.includes('into the bench')));
-          if (!caught) problems.push('pickups canary: his stand in a bench\'s length went unseen');
+          const planted = (problem: string) => problem.includes('his planted hand') || problem.includes('going to the mug together');
+          const inBench = picked.problems.some((problem) => problem.includes('into the bench'));
+          const fist = picked.problems.some(planted);
+          if (inBench) lines.push('pickups canary: caught him standing in a bench');
+          if (fist) lines.push('pickups canary: caught his braced fist beside the reaching hand');
+          problems.push(...picked.problems.filter((problem) => !problem.includes('into the bench') && !planted(problem)));
+          if (!inBench) problems.push('pickups canary: his stand in a bench\'s length went unseen');
+          if (!fist) problems.push('pickups canary: his braced fist beside the reaching hand went unseen');
         } else problems.push(...picked.problems);
       } finally {
         KEEPER_ROUND9.benchMiddles = false;
+        KEEPER_ROUND9.braceFist = false;
       }
     }
     if (options.parts.includes('boost')) {
