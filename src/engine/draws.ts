@@ -75,7 +75,10 @@ export class Draws {
   private materialWatch = watchMaterials();
   private geometryWatch = watchGeometries();
   private geometryUse = new Map<Geometry, Use>();
-  private instanced = new Map<InstancedMesh, number>();
+  /** each instanced mesh's last engine set id and whether it had instances (`count > 0`): `set_instances` reuses the
+   *  same id when a pool empties to 0 and refills (`groundItems` after a clear or pickup + `frameKey` redraw), so
+   *  tracking `shown` ensures its records are rewritten when `count` moves between 0 and >0 */
+  private instanced = new Map<InstancedMesh, { set: number; shown: boolean }>();
   /** the frame's key every record reads (the casting switches, the views' layers): all written again as it moves */
   private frameKey = '';
   private under: number[] = [];
@@ -228,10 +231,12 @@ export class Draws {
       use.stamp = stamp;
       for (const mesh of use.meshes) this.pending.add(mesh);
     }
-    for (const [mesh, set] of this.instanced) {
+    for (const [mesh, state] of this.instanced) {
       const now = this.geometries.setId(mesh);
-      if (now === set) continue;
-      this.instanced.set(mesh, now);
+      const shown = mesh.count > 0;
+      if (now === state.set && shown === state.shown) continue;
+      state.set = now;
+      state.shown = shown;
       this.pending.add(mesh);
     }
     // (taken out first: a mesh whose node isn't the engine's yet queues itself again for the next frame)
@@ -279,7 +284,7 @@ export class Draws {
     this.list(entry);
     const instanced = mesh as InstancedMesh;
     if (instanced.isInstancedMesh && !this.instanced.has(instanced)) {
-      this.instanced.set(instanced, this.geometries.setId(instanced));
+      this.instanced.set(instanced, { set: this.geometries.setId(instanced), shown: instanced.count > 0 });
     }
     if (this.madeEachFrame(mesh)) {
       if (entry.drawn.length) this.dropRecords(entry);
@@ -440,7 +445,9 @@ export class Draws {
     const range = mesh.geometry.drawRange;
     under.push(this.geometries.geometryId(mesh.geometry, look?.position, mesh), range.start, range.count,
       mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0, mesh.frustumCulled ? 1 : 0, mesh.layers.mask,
-      this.instanced.get(mesh as InstancedMesh) ?? 0, (mesh.geometry as InstancedGeometry).instanceCount ?? 0,
+      this.instanced.get(mesh as InstancedMesh)?.set ?? 0,
+      (mesh as InstancedMesh).isInstancedMesh && (mesh as InstancedMesh).count > 0 ? 1 : 0,
+      (mesh.geometry as InstancedGeometry).instanceCount ?? 0,
       // (its caster of fewer triangles handed over: made a few frames after its first records, which cast every
       // triangle, and left out of these, a hero's were never written again and he cast his whole body for good)
       casterHanded(mesh) ? 1 : 0);
@@ -468,7 +475,7 @@ export class Draws {
     if (!geometryId) return;
     const instanced = mesh as InstancedMesh, skinned = mesh as SkinnedMesh;
     if (instanced.isInstancedMesh && instanced.count === 0) return;
-    const set = instanced.isInstancedMesh ? this.instanced.get(instanced) ?? this.geometries.setId(instanced) : 0;
+    const set = instanced.isInstancedMesh ? this.instanced.get(instanced)?.set ?? this.geometries.setId(instanced) : 0;
     // (a skinned mesh's records made for the frame alone carry its bones as they stand: the outline's mask and the
     // lamps' shadows of movers took the body in its bind pose, the arms held out, with none; kept on its node, its
     // skin is the engine's, `skinOf`)

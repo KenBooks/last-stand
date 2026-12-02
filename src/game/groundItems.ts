@@ -2,7 +2,7 @@
 // picked up again (click its name) or, in co-op, by a partner. Whatever is left there is lost when a run
 // starts. In co-op every game shows every drop, and the host says who got one first (net/session).
 import {
-  Color, DynamicDrawUsage, Euler, Geometry, InstancedMesh, Mat4, mergeGeometries, Node, Plane, Quat, Raycaster,
+  Color, DynamicDrawUsage, Euler, Geometry, InstancedMesh, Mat4, mergeGeometries, Node, Quat, Raycaster,
   UnlitMaterial, Vec2, Vec3,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
@@ -14,6 +14,7 @@ import { ARENA, RUN } from '../data/balance';
 import { CLASSES } from '../data/classes/index';
 import { basesFor, newItemId, rarityOf } from '../loot/items';
 import { groundHeight } from '../world/ground';
+import { resolveWorld } from '../world/collision';
 import { project, floatText, onLayout } from '../ui/floaters';
 import { hideTooltip, itemTooltip, itemTooltipHTML, moveTooltip, showTooltipAt, type TooltipContent } from '../ui/tooltip';
 import { input, overPanels } from '../core/input';
@@ -83,9 +84,25 @@ let picked: (item: Item) => boolean = () => false;
 const TAG = Math.random().toString(36).slice(2, 7);
 let seq = 0;
 
-/** A drop's pieces: the shard, the glow on the floor under it and the soft shaft of light (two crossed cards). */
-type Part = 'shard' | 'glow' | 'beam';
-const PARTS: Part[] = ['shard', 'glow', 'beam'];
+/** A drop's pieces: the shard, the glow on the floor under it, the soft shaft of light (two crossed cards), and the
+ *  landing ring shown while dragging an item onto the floor. */
+type Part = 'shard' | 'glow' | 'beam' | 'ring';
+const PARTS: Part[] = ['shard', 'glow', 'beam', 'ring'];
+/** warm-up samples: `ring` shares `shard`'s material and vertex layout, so no extra pipeline is compiled */
+const SAMPLE_PARTS: Part[] = ['shard', 'glow', 'beam'];
+/** beads tracing the throw arc while dragging an item over the floor */
+const ARC_DOTS = 5;
+
+/** World-space landing preview shown while dragging an item over the open game field. */
+interface DropPreview {
+  item: Item;
+  rawX: number;
+  rawZ: number;
+  x: number;
+  z: number;
+  t: number;
+}
+let preview: DropPreview | null = null;
 
 /**
  * Every drop on the floor is drawn at once, one instanced mesh a piece, each drop coloured by its rarity. As meshes
@@ -94,7 +111,7 @@ const PARTS: Part[] = ['shard', 'glow', 'beam'];
  */
 let looks: { geo: Record<Part, Geometry>; mat: Record<Part, UnlitMaterial> } | null = null;
 let meshes: Record<Part, InstancedMesh> | null = null;
-/** the drops' colours are written again (one came or went) */
+/** the drops' colours are written again (one came or went, or the drag preview changed) */
 let recolour = false;
 
 /** `pick` puts a picked-up item in the stash; false when there's no room. */
@@ -113,11 +130,13 @@ function looksFor() {
     shard: shapes.octahedron(0.09, 0).scale(1, 1.8, 1),
     glow: shapes.plane(1, 1).rotateX(-Math.PI / 2),
     beam: mergeGeometries([card, card.clone().rotateY(Math.PI / 2)])!,
+    ring: shapes.ring(0.34, 0.44, 28).rotateX(-Math.PI / 2),
   };
   const soft = radialDecal('rgba(255,255,255,1)', 'rgba(255,255,255,0)', false);
-  const mat = { shard: additive(0xffffff, 2.2), glow: additive(0xffffff, 1, 0.55), beam: additive(0xffffff, 0.9, 0.5) };
+  const shardMat = additive(0xffffff, 2.2);
+  const mat = { shard: shardMat, glow: additive(0xffffff, 1, 0.55), beam: additive(0xffffff, 0.9, 0.5), ring: shardMat };
   mat.beam.map = mat.glow.map = soft;
-  for (const m of Object.values(mat)) m.forceSinglePass = true;
+  for (const m of [mat.shard, mat.glow, mat.beam]) m.forceSinglePass = true;
   looks = { geo, mat };
   return looks;
 }
@@ -143,7 +162,12 @@ function meshesFor(count: number): Record<Part, InstancedMesh> {
     G.scene.remove(meshes[part]);
     meshes[part].dispose();
   }
-  meshes = { shard: instanced('shard', room), glow: instanced('glow', room), beam: instanced('beam', room) };
+  meshes = {
+    shard: instanced('shard', room),
+    glow: instanced('glow', room),
+    beam: instanced('beam', room),
+    ring: instanced('ring', 1),
+  };
   for (const part of PARTS) G.scene.add(meshes[part]);
   recolour = true;
   return meshes;
@@ -151,42 +175,128 @@ function meshesFor(count: number): Record<Part, InstancedMesh> {
 
 /** Sample meshes for the load-time shader warm-up. */
 export function groundSamples(): Node[] {
-  return PARTS.map((part) => instanced(part, 1));
+  return SAMPLE_PARTS.map((part) => instanced(part, 1));
 }
 
 /** The classes that can use an item (its base is one of theirs). */
 const usersOf = (it: Item) => Object.values(CLASSES).filter((c) => basesFor(it.slot, c).includes(it.base));
 
-/** Throw an item from the local player's stash onto the floor, a couple of metres ahead. */
+const wallFrom = new Vec3(), wallTo = new Vec3();
+const wallHit = { point: new Vec3(), normal: new Vec3(), t: 0, stone: false, name: '' };
+const DROP_CLEAR = 0.35;
+const DROP_RING = 0.75;
+
+/** Keep a throw landing clear of walls between the hero and the target, static obstacles, and arena bounds. */
+function clampDrop(px: number, pz: number, x: number, z: number): { x: number; z: number } {
+  const r = Math.hypot(x, z), max = ARENA.radius - 1;
+  if (r > max) { x *= max / r; z *= max / r; }
+  if (G.arena && !G.arena.hallShown) {
+    wallFrom.set(px, groundHeight(px, pz) + 0.9, pz);
+    wallTo.set(x, groundHeight(x, z) + 0.5, z);
+    if (G.arena.wall.cast(wallFrom, wallTo, wallHit)) {
+      const dist = Math.hypot(x - px, z - pz);
+      const stop = Math.max(0.8, wallHit.t * dist - 0.45);
+      if (dist > 1e-4) {
+        x = px + ((x - px) / dist) * stop;
+        z = pz + ((z - pz) / dist) * stop;
+      }
+    }
+    const pt = { x, z };
+    resolveWorld(pt, DROP_CLEAR);
+    x = pt.x; z = pt.z;
+  }
+  return { x, z };
+}
+
+const dropFree = (x: number, z: number): boolean => ![...drops.values()].some((d) => Math.hypot(d.x - x, d.z - z) < 0.7);
+
+/** Deterministic landing spot for a dragged throw toward `at` (shared by `previewDrop` and `throwItem` so the
+ *  preview ghost marks the exact spot where releasing the mouse lands the item). */
+function dropSpot(at: { x: number; z: number }): { x: number; z: number } {
+  const p = G.player;
+  const dx = at.x - p.pos.x, dz = at.z - p.pos.z, dist = Math.hypot(dx, dz);
+  const f = dist > 1e-4 ? Math.atan2(dx, dz) : p.facing;
+  const reach = Math.min(THROW_MAX, Math.max(1.5, dist));
+  const base = clampDrop(p.pos.x, p.pos.z, p.pos.x + Math.sin(f) * reach, p.pos.z + Math.cos(f) * reach);
+  if (dropFree(base.x, base.z)) return base;
+  for (let i = 0; i < 8; i++) {
+    const a = f + (i * Math.PI) / 4;
+    const cand = clampDrop(p.pos.x, p.pos.z, base.x + Math.sin(a) * DROP_RING, base.z + Math.cos(a) * DROP_RING);
+    if (dropFree(cand.x, cand.z)) return cand;
+  }
+  return base;
+}
+
+/** Throw an item from the local player's stash onto the floor, towards `at` (dragged) or a couple of metres ahead. */
 export function throwItem(item: Item, at?: { x: number; z: number }): void {
   const p = G.player;
-  // towards `at` (where it was dragged to, within a throw), else a few metres ahead
-  let f = p.facing, reach = 2.4;
-  if (at) { f = Math.atan2(at.x - p.pos.x, at.z - p.pos.z); reach = Math.min(THROW_MAX, Math.max(1.5, Math.hypot(at.x - p.pos.x, at.z - p.pos.z))); }
-  const sx = Math.sin(f), sz = Math.cos(f);
-  // a little to either side, clear of the other drops
-  let x = 0, z = 0;
-  for (let i = 0; i < 8; i++) {
-    const ahead = at ? reach + (i ? (Math.random() - 0.5) * 0.8 : 0) : reach + Math.random() * 0.8;
-    const side = at ? (i ? (Math.random() - 0.5) * 0.8 : 0) : (Math.random() - 0.5) * 1.6;
-    x = p.pos.x + sx * ahead + sz * side;
-    z = p.pos.z + sz * ahead - sx * side;
-    const r = Math.hypot(x, z), max = ARENA.radius - 1;
-    if (r > max) { x *= max / r; z *= max / r; }
-    if (![...drops.values()].some((d) => Math.hypot(d.x - x, d.z - z) < 0.7)) break;
+  let spot: { x: number; z: number };
+  if (at) {
+    spot = dropSpot(at);
+  } else {
+    const sx = Math.sin(p.facing), sz = Math.cos(p.facing);
+    spot = clampDrop(p.pos.x, p.pos.z, p.pos.x + sx * 2.4, p.pos.z + sz * 2.4);
+    for (let i = 0; i < 8; i++) {
+      const ahead = 2.4 + Math.random() * 0.8;
+      const side = (Math.random() - 0.5) * 1.6;
+      spot = clampDrop(p.pos.x, p.pos.z, p.pos.x + sx * ahead + sz * side, p.pos.z + sz * ahead - sx * side);
+      if (dropFree(spot.x, spot.z)) break;
+    }
   }
-  const d: GroundDrop = { id: `${TAG}.${seq++}`, item, x, z, fx: p.pos.x, fz: p.pos.z, left: LASTS };
+  const d: GroundDrop = { id: `${TAG}.${seq++}`, item, x: spot.x, z: spot.z, fx: p.pos.x, fz: p.pos.z, left: LASTS };
   addDrop(d);
   net?.dropped(d);
   emit('itemThrown', item);
 }
 
-const ray = new Raycaster(), floorPlane = new Plane(new Vec3(0, 1, 0), 0), ndc = new Vec2(), hit = new Vec3();
-/** The floor under a point of the screen (client px), or null when it points above the horizon. */
+/** Show or clear the world-space drop landing preview ghost while dragging an item over the game field. */
+export function previewDrop(item: Item | null, at?: { x: number; z: number } | null): void {
+  if (!item || !at || !floorShown()) {
+    if (!preview) return;
+    preview = null;
+    recolour = true;
+    drawDrops();
+    return;
+  }
+  const spot = dropSpot(at);
+  const same = preview?.item === item;
+  if (!same) recolour = true;
+  preview = { item, rawX: at.x, rawZ: at.z, x: spot.x, z: spot.z, t: same ? preview!.t : 0 };
+  drawDrops();
+}
+
+/** Current drop preview landing spot (read by lab checks). */
+export const dropPreview = (): { x: number; z: number; rarity: Item['rarity'] } | null => (
+  preview && floorShown() ? { x: preview.x, z: preview.z, rarity: preview.item.rarity } : null
+);
+
+const ray = new Raycaster(), ndc = new Vec2();
+const FLOOR_STEPS = 24;
+/** The floor under a point of the screen (client px), meeting its actual height (the village terrace, stairs,
+ *  dais), or null when it points above the horizon. */
 export function floorAt(cx: number, cy: number): { x: number; z: number } | null {
   ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, G.camera);
-  return ray.ray.intersectPlane(floorPlane, hit) ? { x: hit.x, z: hit.z } : null;
+  const { origin: o, direction: d } = ray.ray;
+  if (d.y >= -1e-4) return null;
+  const tBot = -o.y / d.y;
+  if (tBot <= 0) return null;
+  const top = Math.max(2.5, groundHeight(G.player.pos.x, G.player.pos.z) + 0.5);
+  const tTop = Math.max(0, (top - o.y) / d.y);
+  const hitAt = (t: number): boolean => o.y + d.y * t <= groundHeight(o.x + d.x * t, o.z + d.z * t);
+  if (hitAt(tTop)) return { x: o.x + d.x * tTop, z: o.z + d.z * tTop };
+  let lo = tTop, hi = tBot;
+  for (let i = 1; i <= FLOOR_STEPS; i++) {
+    const t = tTop + ((tBot - tTop) * i) / FLOOR_STEPS;
+    if (hitAt(t)) { hi = t; break; }
+    lo = t;
+  }
+  for (let i = 0; i < 6; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (hitAt(mid)) hi = mid;
+    else lo = mid;
+  }
+  return { x: o.x + d.x * hi, z: o.z + d.z * hi };
 }
 
 /** The canvas's pixels per px of a drop's label (the labels are drawn at the lobby's UI scale): its icon is made for
@@ -344,13 +454,17 @@ export function receiveItem(item: Item): void {
 export const groundDrops = (): GroundDrop[] => [...drops.values()].map((d) => ({ id: d.id, item: d.item, x: d.x, z: d.z, fx: d.fx, fz: d.fz, left: d.left }));
 
 /** Whatever is left on the floor is lost (a run starts, or a guest leaves the host's lobby). */
-export function clearGround(): void { for (const id of [...drops.keys()]) removeDrop(id); }
+export function clearGround(): void {
+  if (preview) { preview = null; recolour = true; }
+  for (const id of [...drops.keys()]) removeDrop(id);
+  drawDrops();
+}
 
 const at = new Vec3(), turn = new Quat(), spin = new Euler(), size = new Vec3();
 const placed = new Mat4(), unturned = new Quat();
 /** a piece not shown yet: drawn as nothing */
 const NONE = new Mat4().makeScale(0, 0, 0);
-const tint = new Color();
+const tint = new Color(), ghostTint = new Color();
 
 /** Puts drop `i`'s piece where it is now (`turn` as `spin`, or not turned without it). */
 function place(mesh: InstancedMesh, i: number, sx: number, sy: number, sz: number, by?: Euler): void {
@@ -379,22 +493,71 @@ function pose(d: Drop, i: number, m: Record<Part, InstancedMesh>): void {
   place(m.shard, i, 1, 1, 1, spin.set(0, t * 1.4, 0));
 }
 
-/** Every drop's pieces where they are now (and in its colour, once one came or went), shown in the lobby only. */
+/** Every drop's pieces where they are now (and in its colour, once one came or went), plus the drag landing preview,
+ *  shown in the lobby only. */
 function drawDrops(): void {
-  if (!meshes && drops.size === 0) return;
-  const m = meshesFor(drops.size);
+  const showPreview = Boolean(preview && floorShown());
+  if (!meshes && drops.size === 0 && !showPreview) return;
+  const m = meshesFor(Math.max(1, drops.size + (showPreview ? 1 + ARC_DOTS : 0)));
   let i = 0;
   for (const d of drops.values()) {
     pose(d, i, m);
-    if (recolour) for (const part of PARTS) m[part].setColorAt(i, tint.set(rarityOf(d.item.rarity).color));
+    if (recolour) {
+      tint.set(rarityOf(d.item.rarity).color);
+      m.shard.setColorAt(i, tint);
+      m.glow.setColorAt(i, tint);
+      m.beam.setColorAt(i, tint);
+    }
     i++;
   }
+  if (showPreview) {
+    const pv = preview!;
+    const y0 = groundHeight(pv.x, pv.z);
+    const p = G.player;
+    const yHand = groundHeight(p.pos.x, p.pos.z) + 1.2;
+    const pulse = 1 + Math.sin(pv.t * 4.2) * 0.06;
+    at.set(pv.x, y0 + 0.05, pv.z);
+    place(m.ring, 0, pulse, 1, pulse);
+    at.set(pv.x, y0 + 0.34 + Math.sin(pv.t * 3.0) * 0.04, pv.z);
+    place(m.shard, i, 0.85, 0.85, 0.85, spin.set(0, pv.t * 1.8, 0));
+    at.set(pv.x, y0 + 0.04, pv.z);
+    place(m.glow, i, 0.9 * pulse, 0.9 * pulse, 0.9 * pulse);
+    at.set(pv.x, y0 + 0.7, pv.z);
+    place(m.beam, i, 0.34, 1.4, 1);
+    const phase = (pv.t * 1.1) % 1;
+    for (let b = 0; b < ARC_DOTS; b++) {
+      const k = (b + phase) / ARC_DOTS;
+      const fade = Math.sin(k * Math.PI);
+      const s = 0.35 * (0.45 + 0.55 * fade);
+      at.set(
+        p.pos.x + (pv.x - p.pos.x) * k,
+        yHand * (1 - k) + y0 * k + 1.6 * k * (1 - k) + 0.18,
+        p.pos.z + (pv.z - p.pos.z) * k,
+      );
+      place(m.shard, i + 1 + b, s, s, s, spin.set(pv.t * 4 + b, pv.t * 3, 0));
+    }
+    if (recolour) {
+      tint.set(rarityOf(pv.item.rarity).color);
+      m.ring.setColorAt(0, ghostTint.copy(tint).multiplyScalar(0.65));
+      m.shard.setColorAt(i, ghostTint.copy(tint).multiplyScalar(0.7));
+      m.glow.setColorAt(i, ghostTint.copy(tint).multiplyScalar(0.65));
+      m.beam.setColorAt(i, ghostTint.copy(tint).multiplyScalar(0.5));
+      ghostTint.copy(tint).multiplyScalar(0.5);
+      for (let b = 0; b < ARC_DOTS; b++) m.shard.setColorAt(i + 1 + b, ghostTint);
+    }
+  }
+  const visible = floorShown();
+  m.shard.count = drops.size + (showPreview ? 1 + ARC_DOTS : 0);
+  m.glow.count = drops.size + (showPreview ? 1 : 0);
+  m.beam.count = drops.size + (showPreview ? 1 : 0);
+  m.ring.count = showPreview ? 1 : 0;
   for (const part of PARTS) {
     const mesh = m[part];
-    mesh.count = drops.size;
-    mesh.visible = floorShown() && drops.size > 0;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (recolour) mesh.instanceColor!.needsUpdate = true;
+    mesh.visible = visible && mesh.count > 0;
+    if (mesh.count > 0) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (recolour) mesh.instanceColor!.needsUpdate = true;
+    }
   }
   recolour = false;
 }
@@ -453,7 +616,7 @@ function pickUp(d: Drop): void {
   if (picked(it)) { sfx.pickup(); emit('itemTaken', it); }
 }
 
-/** Every frame: the drops' motion and labels. */
+/** Every frame: the drops' motion, drag preview animation, and labels. */
 export function updateGround(dt: number): void {
   for (const d of [...drops.values()]) {
     d.t += dt;
@@ -471,6 +634,17 @@ export function updateGround(dt: number): void {
     }
     // the class on show can change (a class or save slot switch in the lobby): another class's drop dimmed
     d.label.alpha = usersOf(d.item).some((c) => c.id === G.player.cls.id) ? 1 : 0.6;
+  }
+  if (preview) {
+    if (!floorShown()) {
+      preview = null;
+      recolour = true;
+    } else {
+      preview.t += dt;
+      const spot = dropSpot({ x: preview.rawX, z: preview.rawZ });
+      preview.x = spot.x;
+      preview.z = spot.z;
+    }
   }
   drawDrops();
 }

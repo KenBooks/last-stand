@@ -12,7 +12,13 @@ import { input, overPanels } from '../../../src/core/input';
 import { makeItem } from '../../../src/loot/items';
 import { equipFromStash } from '../../../src/loot/profile';
 import { CLASSES } from '../../../src/data/classes';
+import { CHEST } from '../../../src/data/village';
+import { faceCamera, saveCamera, settleCamera } from '../../../src/core/renderer';
+import { groundHeight } from '../../../src/world/ground';
+import { project } from '../../../src/ui/floaters';
 import { openPanels, renderMenu } from '../../../src/ui/menus';
+import { clearGround, dropPreview, groundDrops } from '../../../src/game/groundItems';
+import { drawFrame, pixelLight, type Canvas } from './light';
 import { LAYERS, layer } from '../../../src/ui/kit/panelLayers';
 import { lastFrameParts } from '../../../src/perf/frameParts';
 import { perfClock } from '../../../src/ui/perfHud';
@@ -335,5 +341,170 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
       equipFromStash(G.profile, item.id, slot);
     }
     openPanels(null);
+  }
+}
+
+/** Peak luminance gain (after − before) in a CSS-px box around world `(x, y, z)`, proving additive VFX actually drew. */
+function fxGlowAt(before: Canvas, after: Canvas, x: number, y: number, z: number, radiusPx = 42): number {
+  const s = project(x, y, z);
+  if (s.behind) return 0;
+  const cx = Math.round((s.x / innerWidth) * (after.width - 1));
+  // (`Canvas.pixels` reads from the bottom row up)
+  const cy = Math.round((1 - s.y / innerHeight) * (after.height - 1));
+  const rx = Math.max(4, Math.round((radiusPx / innerWidth) * after.width));
+  const ry = Math.max(4, Math.round((radiusPx / innerHeight) * after.height));
+  let peak = 0;
+  for (let row = Math.max(0, cy - ry); row <= Math.min(after.height - 1, cy + ry); row += 2) {
+    for (let col = Math.max(0, cx - rx); col <= Math.min(after.width - 1, cx + rx); col += 2) {
+      const at = (row * after.width + col) * 4;
+      const gain = pixelLight(after, at) - pixelLight(before, at);
+      if (gain > peak) peak = gain;
+    }
+  }
+  return peak;
+}
+
+/** A real-mouse drag from `from` to `to`, waiting two frames for the drop to settle. */
+async function dragDrop(lab: Lab, from: PagePoint, to: PagePoint): Promise<void> {
+  await lab.mouseDown(from);
+  await lab.mouseTo({ x: from.x + PULL, y: from.y });
+  await lab.mouseTo({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+  await lab.mouseTo(to);
+  await lab.mouseUp(to);
+  await lab.step(4);
+}
+
+/**
+ * Stash and equipped items dragged out onto the game field with a real mouse show a world-space landing preview ghost
+ * while held, then arc through the air and land with visible shard/glow/beam FX at the previewed spot — including on
+ * the elevated terrace by the stash chest and on subsequent drops after clearing the floor + switching view (catching
+ * `draws.ts` dropping an `InstancedMesh` whose `count` transitioned 0 → >0). Dropping over a non-accepting part of the
+ * panel keeps the item in the stash and clears the preview. `canary` blocks canvas drops so the check must catch it.
+ */
+export async function itemsDroppedToFloor(lab: Lab, canary: boolean): Promise<LightsChecked> {
+  await viewBy(lab, 'top');
+  clearGround();
+  // (stand by the stash chest on the terrace facing north — the player's actual spot when dragging from stash/chest)
+  const chestX = CHEST.x, chestZ = CHEST.z + 0.9;
+  const savedPos = G.player.pos.clone(), savedFacing = G.player.facing;
+  const restoreCam = saveCamera();
+  G.player.place(savedPos.clone().set(chestX, groundHeight(chestX, chestZ), chestZ), Math.PI);
+  faceCamera(Math.PI);
+  settleCamera(G.player.pos);
+  await lab.step(12);
+  const slot = wornSlot();
+  const worn = G.profile.equipped[slot]!;
+  const cls = CLASSES[G.profile.classId];
+  const stashItem = makeItem({ rarity: 'epic', ilvl: 5, cls });
+  const keepItem = makeItem({ rarity: 'magic', ilvl: 5, cls });
+  G.profile.stash.push(stashItem, keepItem);
+  const blockDrop = (e: Event): void => {
+    if (e.target === G.renderer.domElement) e.stopImmediatePropagation();
+  };
+  if (canary) document.addEventListener('dragover', blockDrop, true);
+  try {
+    openPanels('chest');
+    renderMenu();
+    await lab.step(SETTLE);
+    const floor = { x: innerWidth * 0.42, y: innerHeight * 0.58 };
+    const panelHead = middleOf(part('.stash-head'));
+    // (1) stash item dropped over a non-accepting part of the panel stays in the stash
+    const keepCell = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${keepItem.slot}"][draggable="true"]`);
+    if (!keepCell) throw new Error('lab: village: no stash item to drag onto panel header');
+    const stashBeforePanel = G.profile.stash.length;
+    await dragDrop(lab, middleOf(keepCell), panelHead);
+    const stayedOnPanel = G.profile.stash.length === stashBeforePanel && groundDrops().length === 0
+      && dragPictures() === 0 && !dropPreview();
+    // (2) hold stash item mid-drag over the terrace: preview ghost appears, clears over panel, reappears on floor
+    const cleanChest = drawFrame(lab);
+    const firstCell = document.querySelector<HTMLElement>('#stash .sitem[draggable="true"]');
+    if (!firstCell) throw new Error('lab: village: no stash item to drag onto floor');
+    const stashCountBefore = G.profile.stash.length;
+    G.player.walkTo = null;
+    const fromCell = middleOf(firstCell);
+    await lab.mouseDown(fromCell);
+    await lab.mouseTo({ x: fromCell.x + PULL, y: fromCell.y });
+    await lab.mouseTo(floor);
+    await lab.step(6);
+    const pvHeld = dropPreview();
+    const previewPic = canary ? null : await lab.screen('drop preview ghost held on terrace', []);
+    const previewGain = pvHeld ? fxGlowAt(cleanChest, drawFrame(lab), pvHeld.x, groundHeight(pvHeld.x, pvHeld.z) + 0.34, pvHeld.z) : 0;
+    // moving back over the panel header clears the preview; returning to the floor restores it
+    await lab.mouseTo(panelHead);
+    await lab.step(2);
+    const previewClearedOnPanel = !dropPreview();
+    await lab.mouseTo(floor);
+    await lab.step(2);
+    const pvBeforeDrop = dropPreview();
+    await lab.mouseUp(floor);
+    await lab.step(12);
+    const previewClearedOnDrop = !dropPreview();
+    const stashDropped = G.profile.stash.length === stashCountBefore - 1 && groundDrops().length === 1;
+    const walked = Boolean(G.player.walkTo);
+    const leftAfterStash = dragPictures();
+    if (canary) {
+      const line = `canary (canvas dragover blocked): preview ${pvHeld ? 'shown' : 'absent'}, stash item ${stashDropped ? 'dropped' : 'stayed in stash'}`;
+      return { lines: [line], problems: [], caught: !stashDropped && !pvHeld, moments: [] };
+    }
+    const drop1 = groundDrops()[0];
+    const landedAtPreview = Boolean(pvBeforeDrop && drop1 && Math.hypot(drop1.x - pvBeforeDrop.x, drop1.z - pvBeforeDrop.z) < 0.05);
+    const onTerrace1 = Boolean(drop1 && groundHeight(drop1.x, drop1.z) >= 1.5);
+    const midAirPic = await lab.screen('terrace drop 1 mid-air', []);
+    await lab.step(40);
+    const landed1Gain = drop1 ? fxGlowAt(cleanChest, drawFrame(lab), drop1.x, groundHeight(drop1.x, drop1.z) + 0.34, drop1.z) : 0;
+    const landed1Pic = await lab.screen('terrace drop 1 landed', []);
+    // (3) clear floor (count -> 0) + view switch (frameKey change), then drop worn item in Inventory (I) mode:
+    //     proves shard/glow/beam redraw cleanly after InstancedMesh count 0 -> >0 and stay clear of the hall wall
+    clearGround();
+    openPanels(null);
+    await viewBy(lab, 'third');
+    await viewBy(lab, 'top');
+    faceCamera(Math.PI);
+    settleCamera(G.player.pos);
+    openPanels('inventory');
+    await lab.step(SETTLE);
+    const cleanInv = drawFrame(lab);
+    await dragDrop(lab, middleOf(part(`.eslot[data-slot="${slot}"]`)), { x: innerWidth * 0.48, y: innerHeight * 0.48 });
+    const wornDropped = !G.profile.equipped[slot] && groundDrops().some((d) => d.item.id === worn.id);
+    const leftAfterWorn = dragPictures();
+    await lab.step(45);
+    const drop2 = groundDrops()[0];
+    const landed2Gain = drop2 ? fxGlowAt(cleanInv, drawFrame(lab), drop2.x, groundHeight(drop2.x, drop2.z) + 0.34, drop2.z) : 0;
+    const landed2Pic = await lab.screen('terrace drop 2 after clear+viewSwitch', []);
+    const line = `drag to floor: preview ${pvHeld ? `shown (+${previewGain.toFixed(2)} lum)` : 'missing'} `
+      + `(panel clear ${previewClearedOnPanel ? 'ok' : 'stuck'}, drop clear ${previewClearedOnDrop ? 'ok' : 'stuck'}), `
+      + `stash ${stashDropped ? 'dropped' : 'stayed'} (${landedAtPreview ? 'at preview' : 'drifted'}, `
+      + `${onTerrace1 ? 'terrace' : 'off-terrace'}, +${landed1Gain.toFixed(2)} lum, ${leftAfterStash} ghosts, `
+      + `${walked ? 'walked' : 'no walk'}), worn after clear+viewSwitch ${wornDropped ? 'dropped' : 'stayed'} `
+      + `(+${landed2Gain.toFixed(2)} lum, ${leftAfterWorn} ghosts), over panel header ${stayedOnPanel ? 'kept' : 'dropped'}`;
+    const problems: string[] = [];
+    if (!stayedOnPanel) problems.push('dropping over panel header did not keep item in stash');
+    if (!pvHeld || previewGain < 0.05) problems.push(`drop preview ghost not visible while dragging (+${previewGain.toFixed(3)} lum)`);
+    if (!previewClearedOnPanel || !previewClearedOnDrop) problems.push('drop preview ghost stayed visible after leaving floor or dropping');
+    if (!stashDropped || walked || leftAfterStash > 0) problems.push('stash drag to floor failed or left ghost / started walk');
+    if (!landedAtPreview) problems.push('drop did not land at the previewed location');
+    if (!onTerrace1) problems.push('terrace drop raycast missed the terrace height');
+    if (landed1Gain < 0.08) problems.push(`drop 1 landed FX not visible (+${landed1Gain.toFixed(3)} lum)`);
+    if (!wornDropped || leftAfterWorn > 0) problems.push('worn item drag to floor in I mode failed');
+    if (landed2Gain < 0.04) problems.push(`drop 2 FX missing after clear + view switch (+${landed2Gain.toFixed(3)} lum)`);
+    return {
+      lines: [line],
+      problems,
+      caught: null,
+      moments: [...(previewPic ? [previewPic] : []), midAirPic, landed1Pic, landed2Pic],
+    };
+  } finally {
+    if (canary) document.removeEventListener('dragover', blockDrop, true);
+    clearGround();
+    G.player.walkTo = null;
+    G.player.place(savedPos, savedFacing);
+    restoreCam();
+    G.profile.stash = G.profile.stash.filter((one) => one.id !== stashItem.id && one.id !== keepItem.id);
+    if (!G.profile.equipped[slot]) {
+      G.profile.equipped[slot] = worn;
+      G.player.recomputeStats(G.profile.equipped);
+    }
+    openPanels(null);
+    renderMenu();
   }
 }
