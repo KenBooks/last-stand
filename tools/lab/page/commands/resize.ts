@@ -3,7 +3,11 @@ import type { Lab, Report } from '../lab';
 import type { ResizeOptions } from '../resize';
 
 /** `lab resize`: what the window's change of size costs, as going full screen on a phone changes it. */
-export async function resize(lab: Lab, command: ResizeOptions): Promise<Report> {
+export async function resize(lab: Lab, command: ResizeOptions & { hud?: boolean }): Promise<Report> {
+  if (command.hud) {
+    const { resizeHud } = await import('../resizeHud');
+    return resizeHud(lab);
+  }
   const { resize: measure } = await import('../resize');
   return measure(lab, command);
 }

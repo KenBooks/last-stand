@@ -6,11 +6,16 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: 'what the window\'s change of size costs, as going full screen on a phone changes it (two steps and '
     + 'full, with a screen-sized touch canvas): zero drawing-buffer reallocations into full screen, rotation, pixel '
-    + 'parity, blood mask and photo crop (`--canary` sizes the canvas to the window on every resize)',
+    + 'parity, blood mask and photo crop (`--canary` sizes the canvas to the window on every resize). '
+    + '`--hud` checks that skill icons and labels recover after fullscreen exit and window restore',
   help: 'the window resized into full screen as the S25\'s was (trace 476Y-88D5: its resize handler 247 ms, '
     + '`fitViewport` in src/core/renderer.ts), checking zero drawing-buffer reallocations on touch, pixel parity, '
     + 'blood mask, photo crop and rotation',
   options: {
+    hud: {
+      kind: 'switch',
+      help: 'check the HUD after fullscreen exit and window restore when the atlas needs several frames to repaint',
+    },
     rounds: {
       kind: 'number',
       help: 'times the window goes into full screen (default 5)',
@@ -22,7 +27,7 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('resize', { rounds: Number(options.rounds ?? 5), canary: Boolean(options.canary) });
+    return side.command('resize', { rounds: Number(options.rounds ?? 5), canary: Boolean(options.canary), hud: Boolean(options.hud) });
   },
   textOf: asText,
   problemsOf: problemsIn,

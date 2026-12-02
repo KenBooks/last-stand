@@ -153,6 +153,10 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   again, and the words that found no room were drawn blank (from play: the guide's Loot and rarity table's cells and
   its Items page's lines). `textsUnpainted` lists what's shown with no slot; `lab guidewalk` holds it to none, and
   its `--canary=atlas` keeps the atlas in the step alone.
+- After a fullscreen exit or window restore, the atlas can lose its slots while the panel tree still considers its
+  text and artwork settled. `Panel.refresh` keeps a deferred repaint pending and clears the old UVs until its
+  replacement is ready. Each panel records the slot it sent to the engine, including when another panel repaints
+  a shared label first. Check with `npm run lab -- resize --hud --cold --class warrior`.
 - **The frame's render names the panels' parts** (`overFrame.part`, `perf/frameParts.ts`): their sheets followed,
   their texts painted, the texts sent, so a slow frame's trace mark and `lab guidewalk` say which.
 - **A text not seen gives its atlas slot back** (`Panel.refreshTree`, `Label.release`): holding every text's slot,
