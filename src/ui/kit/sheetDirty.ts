@@ -14,17 +14,21 @@ import { accent } from '../diagFrame';
 import { kitFrame } from './panel';
 import { countLayoutRead } from './kitCounts';
 
+export type ChangeKind = 'class' | 'attr' | 'children';
+
 /** A tree that can be told to follow again: its page element, and how it's told to follow it whole (`again`) or on
  *  where it isn't settled (`on`). */
 export interface Followed {
   element: Element;
   again: () => void;
   on: () => void;
-  /** told what inside it changed (a mutation's target): what's round it followed whole, else `again` */
-  changed?: (target: Node) => void;
+  /** told what inside it changed (a mutation's target, and whether class-only, other attr, or children/text changed) */
+  changed?: (target: Node, kind: ChangeKind) => void;
 }
 
 const followed = new Set<Followed>();
+/** Fast lookup from a tree's root element to its `Followed` entry (O(depth) parent walk in `concerned`). */
+const treeByEl = new Map<Element, Followed>();
 let observer: MutationObserver | null = null;
 /** the frame the mutations were last taken in */
 let takenAt = -1;
@@ -81,10 +85,33 @@ function readByOthers(target: Element): boolean {
 
 /** The trees a mutation of `target` concerns: every tree inside `target` (or every tree when `target` is read by
  *  others), else the tree `target` is inside. */
-function concerned(target: Node): void {
+function concerned(target: Node, kind: ChangeKind = 'children'): void {
   if (target instanceof Element && readByOthers(target)) {
     followAll();
     return;
+  }
+  // (fast O(depth) parent walk for mutations inside a registered tree: avoids O(trees) `.contains()` scans per cell)
+  const el = target instanceof Element ? target : target.parentElement;
+  if (el && el !== document.documentElement && el !== document.body) {
+    let found: Followed | undefined;
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      const tree = treeByEl.get(at);
+      if (tree) {
+        if (at === target) {
+          tree.again();
+          found = tree;
+        } else if (!found) {
+          if (tree.changed) tree.changed(target, kind);
+          else tree.again();
+          found = tree;
+        } else {
+          // (nested tree inside an outer tree: notify outer too)
+          if (tree.changed) tree.changed(target, kind);
+          else tree.again();
+        }
+      }
+    }
+    if (found) return;
   }
   let matched = false;
   for (const tree of followed) {
@@ -96,17 +123,37 @@ function concerned(target: Node): void {
   if (matched) return;
   for (const tree of followed) {
     if (!tree.element.contains(target)) continue;
-    if (tree.changed) tree.changed(target);
+    if (tree.changed) tree.changed(target, kind);
     else tree.again();
   }
+}
+
+const KIND_RANK: Record<ChangeKind, number> = { class: 0, attr: 1, children: 2 };
+const recordKind = (record: MutationRecord): ChangeKind =>
+  (record.type !== 'attributes' ? 'children' : record.attributeName === 'class' ? 'class' : 'attr');
+
+/** Deduplicate `records` by target before dispatching to `concerned()`: multiple attribute/child writes to the same
+ *  element in one render (e.g. 6 attribute updates on `.eslot`) only need to mark its tree dirty once, keeping the
+ *  strongest change kind (`children` > `attr` > `class`). */
+function notifyRecords(records: MutationRecord[]): void {
+  if (records.length <= 1) {
+    for (const record of records) concerned(record.target, recordKind(record));
+    return;
+  }
+  const seen = new Map<Node, ChangeKind>();
+  for (const record of records) {
+    const next = recordKind(record);
+    const prev = seen.get(record.target);
+    if (prev && KIND_RANK[prev] >= KIND_RANK[next]) continue;
+    seen.set(record.target, next);
+  }
+  for (const [target, kind] of seen) concerned(target, kind);
 }
 
 /** The page watched for what makes a tree follow again, once the first tree is made. */
 function watch(): void {
   if (observer || typeof MutationObserver === 'undefined') return;
-  observer = new MutationObserver((records) => {
-    for (const record of records) concerned(record.target);
-  });
+  observer = new MutationObserver(notifyRecords);
   observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
     characterData: true });
   for (const type of ['focusin', 'focusout', 'input', 'change', 'load', 'toggle']) {
@@ -122,7 +169,11 @@ function watch(): void {
 export function watchTree(tree: Followed): () => void {
   watch();
   followed.add(tree);
-  return () => followed.delete(tree);
+  treeByEl.set(tree.element, tree);
+  return () => {
+    followed.delete(tree);
+    if (treeByEl.get(tree.element) === tree) treeByEl.delete(tree.element);
+  };
 }
 
 /** The mutations made since they were last told, told now, once a frame: their records come in a microtask, and a
@@ -130,7 +181,7 @@ export function watchTree(tree: Followed): () => void {
 export function takeMutations(): void {
   if (!observer || takenAt === kitFrame()) return;
   takenAt = kitFrame();
-  for (const record of observer.takeRecords()) concerned(record.target);
+  notifyRecords(observer.takeRecords());
 }
 
 /** Whether the window, the scales or the accent changed since the frame before (every tree follows again then). */

@@ -135,10 +135,16 @@ let drawn: Label[] = [];
 
 /** the most canvas pixels per px of a label's art the atlas was sized for */
 let atlasRatio = 0;
+/** Callbacks run right before an atlas repack or when the atlas is crowded, so caches can free warm idle slots first. */
+const atlasDrains: (() => void)[] = [];
+export function onAtlasDrain(fn: () => void): void { atlasDrains.push(fn); }
+function drainCaches(): void { for (const fn of atlasDrains) fn(); }
+
 /** The atlas emptied for every label to be painted again as it's next shown: at a new ratio (each takes a slot of
  *  another size, and the old sizes' shelves would stay taken: a move to another monitor changes the canvas's
  *  ratio, a resize the UI's scale), or packed again when it's full of slots given back. */
 function restartAtlas(ratio: number): void {
+  drainCaches();
   atlasRepacks.count++;
   const newRatio = ratio !== atlasRatio;
   atlasRepacks.why = newRatio ? 'a new ratio' : crowdedWhy();

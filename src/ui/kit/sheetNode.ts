@@ -74,24 +74,36 @@ export interface Node {
   kidsWas?: Node['kidsWith'];
   /** what its children were last followed with, to reach those that aren't settled */
   kidsWith?: { text: TextStyle & SheetText; key: string; hits: boolean; steps: boolean; blocks: boolean };
+  /** whether this node's own childList changed since its children were last reconciled */
+  kidsDirty?: boolean;
+  /** whether this settled node received only a `class` attribute mutation (eligible for marks-only fast path) */
+  classOnly?: boolean;
   /** the layout's and the look's fields it was last given, so a field no rule gives now is taken back */
   given: { box: string[]; look: string[] };
   /** the rules that matched it, for the key they matched by */
   matched: { key: string; rules: Rule[] } | null;
 }
 
+const lastMarkRef = new WeakMap<Panel, Gathered['marks'][number]>();
+
 /** Its marks, made after what's in it so drawn over it, and shown as its rules give them now. Unused mark panels
  *  stay hidden (`opacity: 0, keepsTexts: true`) rather than being removed and recreated on rapid toggles (such as
  *  `.sitem.up` toggling across stash weapons whenever a weapon is unequipped and re-equipped). */
 export function markNode(node: Node, marks: Gathered['marks']): void {
+  if (!marks.length && !node.marks.length) return;
   while (node.marks.length < marks.length) node.marks.push(new Panel(node.panel, { position: 'absolute' }));
   for (let at = 0; at < node.marks.length; at++) {
     const panel = node.marks[at];
     if (at >= marks.length) {
-      panel.look({ opacity: 0, keepsTexts: true });
+      if (panel.looked.opacity !== 0) panel.look({ opacity: 0, keepsTexts: true });
       continue;
     }
     const mark = marks[at];
+    if (lastMarkRef.get(panel) === mark && !mark.bar) {
+      if (panel.looked.opacity !== 1) panel.look({ opacity: 1, keepsTexts: true });
+      continue;
+    }
+    lastMarkRef.set(panel, mark);
     const side = mark.dot?.side;
     const bar = mark.bar;
     panel.style({ inset: mark.inset, width: side ?? bar?.width, height: side ?? bar?.height });
@@ -172,7 +184,7 @@ export function drawPicture(node: Node, size: [number, number] | undefined, turn
     c.rotate((turn * Math.PI) / 180);
     c.drawImage(image, -w / 2, -h / 2, w, h);
     c.restore();
-  });
+  }, true);
 }
 
 /** Whether `element` is a field typed into: a text input or a text area (not a box ticked, a slider or a button). */

@@ -20,7 +20,7 @@ import { input } from '../core/input';
 import { uiScales } from './scale';
 import { ease, easeOut, keyframed, now } from './kit/motion';
 import type { TextStyle } from './overlay/paint';
-import type { Length } from '../engine/ui';
+import { holdLayout, type Length } from '../engine/ui';
 import { HOTBAR_HEIGHT, followHotbar, hotbarWidth, makeHotbar, pageHotbarWidth, type Hotbar } from './hotbarPanel';
 import { FRENZY_BLEED, frenzyKey, frenzyOf, frenzySize, paintFrenzy } from './frenzyPips';
 import { shownOnPage } from './kit/shownOnPage';
@@ -91,6 +91,10 @@ interface DrawnBar {
   fit: BarFit;
   filled: Eased;
   lag: Eased;
+  pageEl: Element | null;
+  fillEl: HTMLElement | null;
+  lagEl: HTMLElement | null;
+  txtEl: Element | null;
 }
 
 /** The bottom bar drawn, for the desktop or for touch. */
@@ -213,9 +217,14 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
     label.say(life ? 'Health' : 'Energy', LABEL);
   }
   const eased = (time: number, curve: (t: number) => number): Eased => ({ from: 1, to: 1, at: 0, time, curve });
+  const pageEl = document.querySelector(`#bottombar .bar.${life ? 'life' : 'energy'}`);
   return {
     life, inner, ring, well, fillClip, fill, glow, lagClip, text, fit,
     filled: eased(FILL_TIME, (t) => t), lag: eased(LAG_TIME, easeOut),
+    pageEl,
+    fillEl: pageEl?.querySelector<HTMLElement>('.fill') ?? null,
+    lagEl: pageEl?.querySelector<HTMLElement>('.lag') ?? null,
+    txtEl: pageEl?.querySelector('.txt') ?? null,
   };
 }
 
@@ -315,15 +324,15 @@ const inBag = (): boolean => !!document.getElementById('hud')?.classList.contain
 
 /** A desktop bar's width now (px of the HUD): half the row the keys leave in the window, 300 at most, or with the
  *  bag open its room's half less 300. Under `NARROW.bare` the bars aren't drawn (`follow`). */
-function barWidth(): number {
+function barWidth(bag: boolean, room: number): number {
   const scale = uiScales.hud || 1;
-  if (inBag()) return Math.round(Math.min(BAG_BAR.most, bagRoom() / scale / 2 - BAG_BAR.less));
+  if (bag) return Math.round(Math.min(BAG_BAR.most, room / scale / 2 - BAG_BAR.less));
   // (the page's keys as they stand now: read off the drawn tray, a change of the keys (the yard's practice) remade the
   // bars once as the tray followed and again the frame after, 10 ms each with the CPU 4 times slower)
   const page = document.getElementById('hotbar');
   const keys = page ? pageHotbarWidth(page) : 2 * BAG_BAR.less;
-  const room = (innerWidth - 2 * NARROW.edge) / scale;
-  return Math.floor(Math.min(DESKTOP.w, (room - keys) / 2));
+  const avail = (innerWidth - 2 * NARROW.edge) / scale;
+  return Math.floor(Math.min(DESKTOP.w, (avail - keys) / 2));
 }
 
 /** The chevron brought up to the page's: shown with the bag open, its arrow down with the book open, its glow
@@ -340,15 +349,23 @@ function followToggle(toggle: NonNullable<Drawn['toggle']>, bag: boolean): void 
   toggle.glow.look({ opacity: open ? 0 : beckon });
 }
 
+const boundSlots = new WeakSet<Panel>();
+
 /** A slot of the key bar shown as the book binds it: picked, dragged over, or ringed while a drag is under way. */
 function followBinding(bar: Hotbar, bag: boolean): void {
-  const dragging = /\blo-drag-(book|slot)\b/.test(document.body.className);
+  const bc = document.body.classList;
+  const dragging = bag && (bc.contains('lo-drag-book') || bc.contains('lo-drag-slot'));
   for (const slot of bar.slots) {
     const looks = slot.page.classList;
     const lit = bag && (looks.contains('picking') || looks.contains('over'));
-    const mark = lit ? PICKED : bag && dragging ? DROPPABLE : null;
-    slot.root.look({ border: mark?.border ?? '#000' });
-    if (mark) slot.root.look({ shadow: mark.shadow });
+    const mark = lit ? PICKED : dragging ? DROPPABLE : null;
+    if (mark) {
+      boundSlots.add(slot.root);
+      slot.root.look({ border: mark.border, shadow: mark.shadow });
+    } else if (boundSlots.has(slot.root)) {
+      boundSlots.delete(slot.root);
+      slot.root.look({ border: '#000', shadow: undefined });
+    }
   }
 }
 
@@ -381,22 +398,27 @@ function shareOf(element: HTMLElement | null): number {
 }
 
 /** A bar brought up to the page's: its fill's and its damage's widths, its words, low health's pulse. */
-function followBar(bar: DrawnBar, page: Element | null): void {
+function followBar(bar: DrawnBar): void {
+  const page = bar.pageEl;
   if (!page) return;
-  easeTo(bar.filled, shareOf(page.querySelector('.fill')));
+  easeTo(bar.filled, shareOf(bar.fillEl));
   bar.fillClip.style({ width: bar.inner.w * easedNow(bar.filled) });
   if (bar.lagClip) {
-    easeTo(bar.lag, shareOf(page.querySelector('.lag')), LAG_WAIT);
+    easeTo(bar.lag, shareOf(bar.lagEl), LAG_WAIT);
     bar.lagClip.style({ width: bar.inner.w * easedNow(bar.lag) });
   }
   // (none where the bar's too narrow for them: `NARROW.words`)
-  const words = bar.fit.label && bar.fit.w < NARROW.words ? '' : page.querySelector('.txt')?.textContent ?? '';
+  const words = bar.fit.label && bar.fit.w < NARROW.words ? '' : bar.txtEl?.textContent ?? '';
   bar.text.say(words, bar.fit.text);
   // (`lowpulse`: its brightness to 1.8 and back, each way eased, as the page's alternating animation)
   const low = page.classList.contains('low');
-  const phase = (now() / PULSE) % 2;
-  const pulse = keyframed([[0, 0], [1, 1]], phase < 1 ? phase : 2 - phase, ease);
-  bar.glow.look({ opacity: low ? pulse : 0 });
+  if (low) {
+    const phase = (now() / PULSE) % 2;
+    const pulse = keyframed([[0, 0], [1, 1]], phase < 1 ? phase : 2 - phase, ease);
+    bar.glow.look({ opacity: pulse });
+  } else {
+    bar.glow.look({ opacity: 0 });
+  }
 }
 
 /** The Frenzy brought up to the page's `#frenzy`: painted again as its stacks change. Its box is the pips' own (where
@@ -409,7 +431,7 @@ function followFrenzy(panel: Panel, art: Panel, page: HTMLElement | null): void 
   const { w, h } = frenzySize(f);
   const bleed = FRENZY_BLEED;
   panel.style({ width: w, height: h });
-  art.picture(frenzyKey(f), w + bleed * 2, h + bleed * 2, (c, scale) => paintFrenzy(c, f, scale));
+  art.picture(frenzyKey(f), w + bleed * 2, h + bleed * 2, (c, scale) => paintFrenzy(c, f, scale), true);
 }
 
 /** Whether the page shows its bottom bar now (the run's, the lobby's practice: not the lobby's, nor watching). */
@@ -424,7 +446,11 @@ function follow(): void {
   const shows = pageShows(page);
   if (!drawn && !shows) return;
   const touch = input.touchMode;
-  const wanted = touch ? touchBarWidth() : barWidth();
+  const bag = !touch && inBag();
+  // (boxes read as last laid out, like `minimapColumn.ts`: calling `rect()` / `bagRoom()` without `holdLayout` after
+  // `Sheet(menu)` mutated panels triggered a full synchronous Rust Taffy layout in the middle of `beginFrame()`)
+  const room = bag ? holdLayout(bagRoom) : 0;
+  const wanted = touch ? touchBarWidth() : barWidth(bag, room);
   // (a bar too narrow to draw is made at the least and left out of the row: the keys keep the middle)
   const bare = !touch && wanted < NARROW.bare;
   const width = bare ? NARROW.bare : wanted;
@@ -439,18 +465,17 @@ function follow(): void {
     barTopIs(null);
     return;
   }
-  const bag = !touch && inBag();
   if (d.touch) {
     // (beside the top left buttons, 10 px in and 54 px a button there, 12 px down: css px, the bar's own scale aside)
     const k = uiScales.touch || 1;
     d.root.style({ inset: [12 / k, 'auto', 'auto', 10 / k + 54] });
   } else {
     // (with the bag open, in the middle of the room its panel leaves at the window's left)
-    const right = bag ? (innerWidth - bagRoom()) / (uiScales.hud || 1) : 0;
+    const right = bag ? (innerWidth - room) / (uiScales.hud || 1) : 0;
     d.root.style({ inset: ['auto', right, 12, 0] });
   }
-  followBar(d.life, page.querySelector('.bar.life'));
-  followBar(d.energy, page.querySelector('.bar.energy'));
+  followBar(d.life);
+  followBar(d.energy);
   d.life.ring.show(!bare);
   d.energy.ring.show(!bare);
   const bar = document.getElementById('hotbar');
@@ -462,9 +487,10 @@ function follow(): void {
   if (d.toggle) followToggle(d.toggle, bag);
   // (the keys centred over their own room: the chevron after them takes its width less its overlap from the row)
   d.over?.style({ inset: [0, bag ? TOGGLE.width + TOGGLE.margin[3] : 0, 0, 0] });
-  barTopIs(d.touch ? null : d.row.rect()?.y ?? null);
+  const rowY = d.touch ? null : holdLayout(() => d.row.rect()?.y ?? null);
+  barTopIs(rowY);
   // (over the book with it open over the bar: main's `.bb-above` stacks the pips over it)
-  const book = bag ? bagBookHeight() : 0;
+  const book = bag ? holdLayout(bagBookHeight) : 0;
   if (!d.touch) d.frenzyAt.style({ margin: [0, 0, 6 + (book > 0 ? book + 6 : 0), 0] });
   followFrenzy(d.frenzy, d.frenzyArt, document.getElementById('frenzy'));
 }

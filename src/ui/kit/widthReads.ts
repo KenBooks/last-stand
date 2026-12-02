@@ -5,6 +5,7 @@
 // and each frame of its making followed again all it had made so far: 52 follows a frame to 433 by its end, 20 to
 // 30 ms. Told to follow whole instead, its tree did so each frame a new legend was first laid out.
 import { countLayoutRead, onFrame } from './kitCounts';
+import { uiLaidGen } from './panel';
 import { holdLayout, uiRect } from '../../engine/ui';
 
 /** What's told a width it read moved: the node that read it (none: read outside a node, the whole tree). */
@@ -63,12 +64,18 @@ export function forgetWidth(panel: object): void {
   reads.delete(panel);
 }
 
+let lastLaidGen = -1;
+
 /** Each frame, ahead of the trees: a width read that moved (including a panel first laid out, from none to its
  *  width) tells each tree which of its nodes read it. Skipping a first layout left every sibling past the first that
  *  read an unlaid panel's width (e.g. `#stash`'s 59 cells on a sideways phone, where `.menu-right` starts `display:
  *  none`) settled at 0 px wide while only cell #0 followed again. */
 function widthsMoved(): void {
-  if (reads.size) holdLayout(movedSince);
+  if (!reads.size) return;
+  const gen = uiLaidGen();
+  if (gen === lastLaidGen) return;
+  lastLaidGen = gen;
+  holdLayout(movedSince);
 }
 
 function movedSince(): void {

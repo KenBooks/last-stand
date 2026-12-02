@@ -17,6 +17,7 @@ import { LAYERS, layer } from '../../../src/ui/kit/panelLayers';
 import { lastFrameParts } from '../../../src/perf/frameParts';
 import { perfClock } from '../../../src/ui/perfHud';
 import { kitSent, panelsRemoved } from '../../../src/ui/kit/kitCounts';
+import { picturesLoaded } from '../../../src/ui/kit/svgArt';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 import type { Slot } from '../../../src/types';
@@ -254,6 +255,9 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
   openPanels('chest');
   renderMenu();
   await lab.step(SETTLE);
+  // (let the 54 newly-created stash item SVGs finish decoding and painting so the idle chest baseline is truly settled)
+  await picturesLoaded();
+  await lab.step(4);
   // (the frames' parts timed by the browser's clock: the lab's stands still within a frame)
   const clock = perfClock.now;
   perfClock.now = realNow;

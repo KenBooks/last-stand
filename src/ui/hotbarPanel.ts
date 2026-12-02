@@ -5,9 +5,13 @@
 // before (`buildHotbar`, `updateHud`), and each slot here follows its slot there each frame (its classes, its
 // cooldown's `--p`, its words). A slot takes no press (one there is the world's, core/input.ts's TIP_ONLY); the mouse
 // over it is its page slot's, which opens its skill's tooltip (`tips` in kit/press.ts).
+import { G } from '../state';
 import { Panel } from './kit/panel';
+import { warmPooledLabel } from './kit/labelPool';
 import { noStandIn, standIn, tips, untipped } from './kit/press';
 import type { TextStyle } from './overlay/paint';
+import { uiScales } from './scale';
+import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 
 /** the slot's side and its gap after a separator (`.slot`, `.slot.sep`), the tray's gap and padding (`#hotbar`) */
@@ -33,7 +37,7 @@ const KEY: TextStyle = {
   shadows: [{ x: 0, y: 0, blur: 3, color: '#000' }, { x: 0, y: 0, blur: 3, color: '#000' }],
 };
 
-/** A slot drawn: its panels, the page's slot it follows. */
+/** A slot drawn: its panels, the page's slot it follows, and cached DOM refs to avoid 28 `querySelector`s a frame. */
 interface DrawnSlot {
   page: HTMLElement;
   root: Panel;
@@ -41,6 +45,20 @@ interface DrawnSlot {
   cooldown: Panel;
   seconds: Panel;
   key: Panel;
+  cdEl: HTMLElement | null;
+  cdtEl: HTMLElement | null;
+  keyEl: HTMLElement | null;
+  /** cached last-seen DOM state to short-circuit unchanged slots without regex/style/say work */
+  lastIconEl: HTMLElement | null;
+  lastIconClass: string;
+  lastIconBg: string;
+  lastIconText: string;
+  lastIconColor: string;
+  lastArtReady: boolean;
+  lastPageClass: string;
+  lastCdP: string;
+  lastCdt: string;
+  lastKey: string;
 }
 
 /** The skill bar drawn: its ring (its outer panel), its tray, its slots. */
@@ -75,7 +93,22 @@ function makeSlot(tray: Panel, page: HTMLElement): DrawnSlot {
   const seconds = new Panel(middle, {});
   const key = new Panel(root, { position: 'absolute', inset: ['auto', 4, 2, 'auto'] });
   tips(root, page);
-  return { page, root, face, cooldown, seconds, key };
+  return {
+    page, root, face, cooldown, seconds, key,
+    cdEl: page.querySelector<HTMLElement>('.cd'),
+    cdtEl: page.querySelector<HTMLElement>('.cdt'),
+    keyEl: page.querySelector<HTMLElement>('.key'),
+    lastIconEl: null,
+    lastIconClass: '',
+    lastIconBg: '',
+    lastIconText: '',
+    lastIconColor: '',
+    lastArtReady: false,
+    lastPageClass: '',
+    lastCdP: '',
+    lastCdt: '',
+    lastKey: '',
+  };
 }
 
 /** A slot taken away with its page slot. */
@@ -91,15 +124,22 @@ function artOf(icon: HTMLElement | null): string | undefined {
   return /url\(["']?(.*?)["']?\)/.exec(background ?? '')?.[1];
 }
 
+/** Fast lookup of `.icon` inside a slot (placed first by `makeSkillSlot` / `setSlotFace`). */
+function iconOf(page: HTMLElement): HTMLElement | null {
+  const first = page.firstElementChild as HTMLElement | null;
+  if (first?.classList.contains('icon')) return first;
+  return page.querySelector<HTMLElement>('.icon');
+}
+
 /** What the page's slot shows now (a touch skill button's too, `touchPanels.ts`). */
 export function faceOf(page: HTMLElement): SlotFace {
-  const icon = page.querySelector<HTMLElement>('.icon');
+  const icon = iconOf(page);
   const art = artOf(icon);
   const looks = page.classList;
   return {
     art,
     glyph: art ? undefined : icon?.textContent ?? undefined,
-    color: icon?.style.color || undefined,
+    color: art ? undefined : icon?.style.color || undefined,
     nomana: looks.contains('nomana'),
     active: looks.contains('active'),
     busy: looks.contains('busy'),
@@ -108,28 +148,108 @@ export function faceOf(page: HTMLElement): SlotFace {
 
 const NOTHING = (): void => undefined;
 
+let warmKey = '';
+let warmIdx = 0;
+
+/** Pre-warms at most one un-cached skill icon of the current class per frame into `labelPool`, so even the very first
+ *  weapon-style or staff-school switch in the chest hits the atlas with 0 repaints and 0 uploads. */
+function warmOneSkillFace(): void {
+  const player = G.player;
+  const cls = player?.cls;
+  if (!cls || !G.renderer) return;
+  const paintRatio = G.renderer.getPixelRatio() * uiScales.hud;
+  if (paintRatio <= 0) return;
+  const k = `${cls.id}@${paintRatio}`;
+  if (k !== warmKey) {
+    warmKey = k;
+    warmIdx = 0;
+  }
+  const skills = cls.skills;
+  let warmed = 0;
+  while (warmIdx < skills.length && warmed < 2) {
+    const def = skills[warmIdx];
+    const art = skillArt(def);
+    const image = art ? artLoaded(art, NOTHING) : null;
+    if (art && !image) return;
+    warmIdx++;
+    const nomana = player.energy < (def.channel ? def.cost * 0.2 : def.cost);
+    const face: SlotFace = art
+      ? { art, nomana, active: false, busy: false }
+      : { glyph: def.icon.glyph, color: def.icon.color, nomana, active: false, busy: false };
+    const fk = faceKey(face, !!image);
+    const poolKey = `P|hud|${FACE}x${FACE}|${fk}`;
+    if (warmPooledLabel(poolKey, 'hud', { w: FACE, h: FACE, paint: (c, scale) => paintFace(c, face, image, scale) }, paintRatio)) {
+      warmed++;
+    }
+  }
+}
+
 /** A slot brought up to its page slot: its face, its cooldown, its words, its glow as it's cast. */
 function followSlot(slot: DrawnSlot): void {
-  const face = faceOf(slot.page);
-  // (loaded, it's painted at the next frame's follow)
-  const image = face.art ? artLoaded(face.art, NOTHING) : null;
-  slot.face.picture(faceKey(face, !!image), FACE, FACE, (c, scale) => paintFace(c, face, image, scale));
-  slot.root.look({ shadow: face.active ? CAST_GLOW : undefined });
-  const share = parseFloat(slot.page.querySelector<HTMLElement>('.cd')?.style.getPropertyValue('--p') ?? '') || 0;
-  slot.cooldown.look({ sweep: share / 100 });
-  slot.seconds.say(slot.page.querySelector('.cdt')?.textContent ?? '', SECONDS);
-  slot.key.say(slot.page.querySelector('.key')?.textContent ?? '', KEY);
+  const icon = iconOf(slot.page);
+  const iconClass = icon?.className ?? '';
+  const iconBg = icon?.style.backgroundImage ?? '';
+  const iconText = icon?.textContent ?? '';
+  const iconColor = icon?.style.color ?? '';
+  const pageClass = slot.page.className;
+  const cdP = slot.cdEl?.style.getPropertyValue('--p') ?? '';
+  const cdt = slot.cdtEl?.textContent ?? '';
+  const keyText = slot.keyEl?.textContent ?? '';
+  const faceSame = slot.lastArtReady && icon === slot.lastIconEl
+    && iconClass === slot.lastIconClass && iconBg === slot.lastIconBg && iconText === slot.lastIconText
+    && iconColor === slot.lastIconColor && pageClass === slot.lastPageClass;
+  if (!faceSame) {
+    const face = faceOf(slot.page);
+    // (loaded, it's painted at the next frame's follow)
+    const image = face.art ? artLoaded(face.art, NOTHING) : null;
+    slot.face.picture(faceKey(face, !!image), FACE, FACE, (c, scale) => paintFace(c, face, image, scale), true);
+    slot.root.look({ shadow: face.active ? CAST_GLOW : undefined });
+    slot.lastIconEl = icon;
+    slot.lastIconClass = iconClass;
+    slot.lastIconBg = iconBg;
+    slot.lastIconText = iconText;
+    slot.lastIconColor = iconColor;
+    slot.lastPageClass = pageClass;
+    slot.lastArtReady = !face.art || !!image;
+  }
+  if (cdP !== slot.lastCdP) {
+    slot.lastCdP = cdP;
+    const share = parseFloat(cdP) || 0;
+    slot.cooldown.look({ sweep: share / 100 });
+  }
+  if (cdt !== slot.lastCdt) {
+    slot.lastCdt = cdt;
+    slot.seconds.say(cdt, SECONDS);
+  }
+  if (keyText !== slot.lastKey) {
+    slot.lastKey = keyText;
+    slot.key.say(keyText, KEY);
+  }
 }
 
 /** The skill bar brought up to the page's `#hotbar`: its slots made again where the page's were, each followed. */
 export function followHotbar(bar: Hotbar, page: HTMLElement): void {
-  const pages = [...page.children].filter((child): child is HTMLElement => child.classList.contains('slot'));
-  const same = pages.length === bar.slots.length && pages.every((p, i) => bar.slots[i].page === p);
+  const kids = page.children;
+  let count = 0;
+  let same = true;
+  for (let i = 0; i < kids.length; i++) {
+    const child = kids[i] as HTMLElement;
+    if (!child.classList.contains('slot')) continue;
+    if (same && (count >= bar.slots.length || bar.slots[count].page !== child)) same = false;
+    count++;
+  }
+  if (count !== bar.slots.length) same = false;
   if (!same) {
     for (const slot of bar.slots) dropSlot(slot);
-    bar.slots = pages.map((p) => makeSlot(bar.tray, p));
+    const next: DrawnSlot[] = [];
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i] as HTMLElement;
+      if (child.classList.contains('slot')) next.push(makeSlot(bar.tray, child));
+    }
+    bar.slots = next;
   }
   for (const slot of bar.slots) followSlot(slot);
+  warmOneSkillFace();
 }
 
 /** The tray's height (px), as the page lays it out: the bottom bar's row is as tall. */

@@ -14,9 +14,10 @@
 import { KeptText } from './keptText';
 import { decorate, dimmed, drawPicture, isField, markNode, stopFields, type Node } from './sheetNode';
 import { RuleIndex } from './ruleIndex';
+import { sameValue } from './panelCompare';
 import { elementUnder, showHovers } from './sheetHits';
 import { readingAs, readingFor } from './widthReads';
-import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTree } from './sheetDirty';
+import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTree, type ChangeKind } from './sheetDirty';
 import { Panel, kitFrame, kitSent, onFrame, type Scaled } from './panel';
 import { standIn } from './press';
 import { forwards, unforward, type Forwarded } from './forward';
@@ -27,7 +28,7 @@ import { isSlider, isTicked, slider, tickBox } from './formControls';
 import { isScrolling, scrolls } from './scroll';
 import { collapseFlow, fitText, flowOf } from './sheetFlow';
 import { uiScales } from '../scale';
-import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Rule, type Sheet,
+import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Mark, type Rule, type Sheet,
   type SheetText } from './sheetRules';
 import { animatedNow, entering, gather, step } from './sheetParts';
 import { HOLD_MOST, LAID_AFTER, canHold, emptyHold, heldLook, release, standStill, type Hold } from './sheetHold';
@@ -105,7 +106,34 @@ function keyedList(element: Element): boolean {
  *  blocks). */
 function sameKids(was: NonNullable<Node['kidsWith']>, now: NonNullable<Node['kidsWith']>): boolean {
   return was.key === now.key && was.hits === now.hits && was.steps === now.steps && was.blocks === now.blocks
-    && JSON.stringify(was.text) === JSON.stringify(now.text);
+    && sameValue(was.text, now.text);
+}
+
+/** Rule fields other than `at`, `when`, and `marks`: a rule with none of these only affects corner marks. */
+const NON_MARKS_KEYS = new Set(['box', 'look', 'text', 'ring', 'outline', 'brackets', 'paint', 'picture',
+  'hover', 'hits', 'scrolls', 'flex', 'blocks', 'inSteps', 'lift', 'ease', 'shift', 'pulse', 'enters',
+  'animated', 'after', 'before', 'says', 'turn', 'apart']);
+const marksOnlyCache = new WeakMap<Rule, boolean>();
+
+function isMarksOnly(rule: Rule): boolean {
+  let cached = marksOnlyCache.get(rule);
+  if (cached !== undefined) return cached;
+  cached = Boolean(rule.marks) && !Object.keys(rule).some((k) => NON_MARKS_KEYS.has(k));
+  marksOnlyCache.set(rule, cached);
+  return cached;
+}
+
+/** Whether every rule added or removed between `prev` and `next` affects only `marks`. */
+function onlyMarksDiffer(prev: Rule[], next: Rule[]): boolean {
+  for (let i = 0; i < prev.length; i++) {
+    const r = prev[i];
+    if (!next.includes(r) && !isMarksOnly(r)) return false;
+  }
+  for (let i = 0; i < next.length; i++) {
+    const r = next[i];
+    if (!prev.includes(r) && !isMarksOnly(r)) return false;
+  }
+  return true;
 }
 
 /** A screen of the page's drawn by the kit, following its element each frame. */
@@ -132,8 +160,8 @@ export class SheetTree implements Forwarded {
   private index: RuleIndex;
   /** how many times rules were planted or taken out (`plant`): part of every match's key, so each is matched afresh */
   private planted = 0;
-  /** its rules that keep an element apart from its parent's boxes (`apart`) */
-  private readonly apart: Rule[];
+  /** its rules that keep an element apart from its parent's boxes (`apart`), indexed by selector target */
+  private readonly apart: RuleIndex | null;
   /** the nodes inside a panel made in steps followed for the first time this frame, and whether some were left for the
    *  next (`FIRST_A_FRAME`) */
   private firstFollows = 0;
@@ -151,13 +179,18 @@ export class SheetTree implements Forwarded {
   private stepsDepth = 0;
   private blocksDepth = 0;
 
+  /** whether any rule in this sheet uses `:has(` (mutations must then also mark ancestors lively) */
+  private hasHasRule: boolean;
+
   /** `element` (kept out of sight) drawn by `sheet` in a panel inside `parent` (none: on the screen), its px those
    *  of `scaled`; `base` the text it starts from. */
   constructor(element: Element, private sheet: Sheet, private readonly scaled: Scaled,
     parent: Panel | null = null, private readonly base: TextStyle = BODY) {
     this.styled = sheet.some((rule) => rule.at.includes('[style'));
+    this.hasHasRule = sheet.some((rule) => rule.at.includes(':has('));
     this.index = new RuleIndex(sheet);
-    this.apart = sheet.filter((rule) => rule.apart);
+    const apart = sheet.filter((rule) => rule.apart);
+    this.apart = apart.length ? new RuleIndex(apart) : null;
     const room = parent ?? new Panel(null, { position: 'absolute', inset: 0 }, {}, scaled);
     this.root = this.make(element, room);
     // (after the root in its room, so drawn over it)
@@ -168,7 +201,7 @@ export class SheetTree implements Forwarded {
       element,
       again: () => { this.dirty = this.whole = true; },
       on: () => { this.dirty = true; },
-      changed: (target) => this.changed(target),
+      changed: (target, childrenChanged) => this.changed(target, childrenChanged),
     });
     forwards(this);
   }
@@ -184,6 +217,7 @@ export class SheetTree implements Forwarded {
   /** Its rules from now on, every element matched afresh. */
   private relist(sheet: Sheet): void {
     this.sheet = sheet;
+    this.hasHasRule = sheet.some((rule) => rule.at.includes(':has('));
     this.index = new RuleIndex(sheet);
     this.planted += 1;
     this.dirty = this.whole = true;
@@ -208,7 +242,7 @@ export class SheetTree implements Forwarded {
    * still in the tree, the whole tree. Followed whole for each, the guide's page, 1,200 nodes, was 32 to 35 ms of the
    * frame each of its pictures was shown in.
    */
-  private changed(target: globalThis.Node): void {
+  private changed(target: globalThis.Node, kind: ChangeKind = 'children'): void {
     this.dirty = true;
     if (this.whole) return;
     const element = target instanceof Element ? target : target.parentElement;
@@ -216,10 +250,25 @@ export class SheetTree implements Forwarded {
     const inKeyed = element && (keyedList(element) || (element.parentElement && keyedList(element.parentElement)));
     const own = inKeyed ? this.nodeOf.get(element) : undefined;
     if (own && this.reaches(own)) {
-      if (!keyedList(element!)) own.wholeAgain = true;
-      for (let at: Node | null | undefined = own; at; at = at.followedWith?.round) {
+      if (kind === 'children') {
+        own.kidsDirty = true;
+        own.classOnly = false;
+        if (!keyedList(element!)) own.wholeAgain = true;
+      } else if (kind === 'attr') {
+        own.classOnly = false;
+      } else {
+        if (own.settled) own.classOnly = true;
+        if (own.kids.some((k) => k.element instanceof SVGSVGElement
+          && (!k.element.classList.contains('item-icon') || k.element.classList.contains('placeholder')))) {
+          own.wholeAgain = true;
+          own.classOnly = false;
+        }
+      }
+      own.lively = true;
+      own.settled = false;
+      for (let at = own.followedWith?.round; at; at = at.followedWith?.round) {
         at.settled = false;
-        at.lively = true;
+        if (this.hasHasRule) at.lively = true;
       }
       return;
     }
@@ -232,19 +281,23 @@ export class SheetTree implements Forwarded {
       this.whole = true;
       return;
     }
+    if (kind === 'children') node.kidsDirty = true;
+    node.classOnly = false;
     node.wholeAgain = true;
     node.lively = true;
-    for (let at: Node | null | undefined = node; at; at = at.followedWith?.round) {
+    node.settled = false;
+    for (let at = node.followedWith?.round; at; at = at.followedWith?.round) {
       at.settled = false;
-      at.lively = true;
+      if (this.hasHasRule) at.lively = true;
     }
   }
 
-  /** Whether `node` is still in the tree: its rounds reach the root, each holding the one inside it. */
+  /** Whether `node` is still in the tree: neither it nor any round above it was removed, reaching the root. */
   private reaches(node: Node): boolean {
     let at: Node = node;
+    if (at.panel.gone) return false;
     for (let round = at.followedWith?.round; round; round = at.followedWith?.round) {
-      if (!round.kids.includes(at)) return false;
+      if (round.panel.gone) return false;
       at = round;
     }
     return at === this.root;
@@ -378,7 +431,7 @@ export class SheetTree implements Forwarded {
   private rulesOf(node: Node, parentKey: string): Rule[] {
     const key = `${parentKey}|${this.planted}`;
     if (node.matched?.key === key) return node.matched.rules;
-    const rules = this.index.matching(node.element);
+    const rules = this.index.matching(node.element, parentKey);
     node.matched = { key, rules };
     return rules;
   }
@@ -386,7 +439,60 @@ export class SheetTree implements Forwarded {
   /** `node` brought up to its element's markup and classes, its text from `around` (its parent's), inside `round`. */
   private follow(node: Node, around: TextStyle & SheetText, parentKey: string, hitsRound: boolean,
     round: Node | null): void {
+    const prev = node.followedWith;
+    const prevRules = node.matched?.rules;
+    const classOnly = !!node.classOnly;
+    node.classOnly = false;
+    const wasSettled = !!node.settled && !node.lively && !node.wholeAgain;
     node.followedWith = { around, parentKey, hitsRound, round };
+    // (a settled node that received only a `class` mutation — such as `.sitem.up` toggling across 15–20 stash
+    // weapons on a gear swap — updates its marks directly when only marks-only rules changed and no descendant-
+    // relevant ancestor class changed, skipping `gather`, `style`, `look`, `decorate`, and child traversal)
+    if (classOnly && !node.words && !node.kidsDirty && !node.wholeAgain && !this.hold && !this.wholeDepth
+      && prev && prev.round === round && prev.parentKey === parentKey && prev.hitsRound === hitsRound
+      && prevRules && node.panel.styled.display !== 'none' && sameValue(prev.around, around)) {
+      const el = node.element;
+      const hidden = (el as HTMLElement).hidden || el.classList.contains('hidden')
+        || (el as HTMLElement).style?.display === 'none';
+      if (!hidden) {
+        const kidsKey = `${parentKey}>${ownKey(el, this.styled, this.index.ancestorClasses)}`;
+        if (!node.kidsWith || node.kidsWith.key === kidsKey) {
+          const key = `${parentKey}>${ownKey(el, this.styled)}`;
+          const rules = this.rulesOf(node, key);
+          if (onlyMarksDiffer(prevRules, rules)) {
+            const marks: Mark[] = [];
+            for (let i = 0; i < rules.length; i++) {
+              const rule = rules[i];
+              if (rule.when && !rule.when()) continue;
+              if (rule.marks) marks.push(...now(rule.marks, el, round?.panel ?? null));
+            }
+            markNode(node, marks);
+            node.lively = false;
+            node.settled = !node.kidsWith || node.kids.every((kid) => kid.settled);
+            return;
+          }
+        }
+      }
+    }
+    // (a settled child whose parent toggled a class like `.sitem.up` needs no re-gather/re-apply when its own
+    // matched rules, inherited text, and hits didn't change: skip `.slot-glow` (display: none) and non-placeholder
+    // `.item-icon` SVGs, whose width is already watched by `widthReads.ts`)
+    if (wasSettled && !node.words && prev && prev.round === round && prev.hitsRound === hitsRound
+      && prevRules && !this.hold && !this.blocksDepth && sameValue(prev.around, around)) {
+      const el = node.element;
+      const isHiddenStatic = node.panel.styled.display === 'none'
+        && !(el as HTMLElement).hidden && !el.classList.contains('hidden') && (el as HTMLElement).style?.display !== 'none';
+      const isItemIcon = el instanceof SVGSVGElement && el.classList.contains('item-icon')
+        && !el.classList.contains('placeholder');
+      if (isHiddenStatic || isItemIcon) {
+        const key = `${parentKey}>${ownKey(el, this.styled)}`;
+        const rules = this.rulesOf(node, key);
+        if (rules.length === prevRules.length && rules.every((r, i) => r === prevRules[i])
+          && !rules.some((r) => r.when || typeof r.box === 'function' || typeof r.look === 'function')) {
+          return;
+        }
+      }
+    }
     const reads = layoutReads();
     node.readsFrom = reads;
     node.lively = false;
@@ -434,7 +540,8 @@ export class SheetTree implements Forwarded {
     node.lively = this.move(node, style);
     if (style.lift) this.lift(node, round, style.box.display !== 'none');
     if (node.hits) style.look.hits = true;
-    if (isText(element) && !(style.flex && element.children.length)) fitText(node, style.box);
+    const textLine = !(style.flex && element.children.length) && isText(element);
+    if (textLine) fitText(node, style.box);
     if (this.blocksDepth > 0 || style.blocks) flowOf(node, style.box, !!style.scrolls);
     if (isField(element)) Object.assign(style.box, fieldBox(element, style.text));
     node.panel.style(whole(style.box, node.given.box));
@@ -454,9 +561,9 @@ export class SheetTree implements Forwarded {
       node.control.follow();
     }
     else if (element.tagName === 'PRE') this.sayKept(node, style.text);
-    else if (isText(element) && !(style.flex && element.children.length)) this.sayText(node, style.text, style.after,
+    else if (textLine) this.sayText(node, style.text, style.after,
       style.before, style.says);
-    else this.followKidsOf(node, style, key);
+    else this.followKidsOf(node, style, `${parentKey}>${ownKey(element, this.styled, this.index.ancestorClasses)}`);
     markNode(node, style.marks);
   }
 
@@ -517,8 +624,11 @@ export class SheetTree implements Forwarded {
       // (a node followed again alone, in a frame that follows only what isn't settled, passes the same to its
       // children: they're followed on where they aren't settled, not whole, as lively boxes in a table were)
       const was = node.kidsWas;
-      if (keyedList(node.element)) this.followKeyed(node, style.text, key, node.hits);
-      else if (this.some && !this.wholeDepth && was && sameKids(was, node.kidsWith)) this.followSomeKids(node, node.kidsWith);
+      const kidsDirty = !!node.kidsDirty;
+      node.kidsDirty = false;
+      if (!kidsDirty && !this.hold && this.some && !this.wholeDepth && was && sameKids(was, node.kidsWith)) {
+        this.followSomeKids(node, node.kidsWith);
+      } else if (keyedList(node.element)) this.followKeyed(node, style.text, key, node.hits);
       else this.followKids(node, style.text, key, node.hits);
     } finally {
       this.stepsDepth -= steps;
@@ -588,6 +698,12 @@ export class SheetTree implements Forwarded {
 
   /** A lifted node's anchor: over the whole screen, on its parent's box (css px as this screen's px). */
   private lift(node: Node, round: Node | null, shown: boolean): void {
+    // (hidden lifted panels such as `#stash-filter` must not call `round.panel.rect()`, which calls `countLayoutRead()`
+    // and keeps the node and every ancestor up to `#menu` unsettled forever)
+    if (!shown) {
+      node.anchor?.show(false);
+      return;
+    }
     if (!node.anchor) {
       node.anchor = new Panel(this.top, { position: 'absolute' });
       const panel = new Panel(node.anchor, {});
@@ -648,10 +764,16 @@ export class SheetTree implements Forwarded {
 
   /** `node`'s elements, and any words of its own beside them, each a box. */
   private boxesOf(node: Node): (Element | Text)[] {
-    return [...node.element.childNodes].filter((child): child is Element | Text => child instanceof Text
-      ? !!child.textContent?.trim()
-      : child instanceof Element && !SKIPPED.has(child.tagName.toUpperCase())
-        && !this.apart.some((rule) => child.matches(rule.at)));
+    const out: (Element | Text)[] = [];
+    for (let child = node.element.firstChild; child; child = child.nextSibling) {
+      if (child instanceof Text) {
+        if (child.textContent?.trim()) out.push(child);
+      } else if (child instanceof Element && !SKIPPED.has(child.tagName.toUpperCase())) {
+        if (this.apart && this.apart.matching(child).length > 0) continue;
+        out.push(child);
+      }
+    }
+    return out;
   }
 
   /**
@@ -682,8 +804,9 @@ export class SheetTree implements Forwarded {
         }
         return made;
       });
+      const nextSet = new Set(next);
       for (const kid of node.kids) {
-        if (next.includes(kid)) continue;
+        if (nextSet.has(kid)) continue;
         this.uncontrol(kid);
         stopFields(kid);
         kid.panel.remove();

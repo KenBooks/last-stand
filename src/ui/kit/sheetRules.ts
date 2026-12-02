@@ -157,8 +157,14 @@ export function now<T>(value: Dyn<T>, element: Element, round: Panel | null): T 
 
 /** `fields` with each of `before` it hasn't now given back as none (a style keeps the fields it isn't given). */
 export function whole<T extends object>(fields: T, before: string[]): T {
+  let missing = false;
+  for (let i = 0; i < before.length; i++) {
+    if (!(before[i] in fields)) { missing = true; break; }
+  }
+  if (!missing) return fields;
   const out: Record<string, unknown> = { ...(fields as Record<string, unknown>) };
-  for (const key of before) {
+  for (let i = 0; i < before.length; i++) {
+    const key = before[i];
     if (!(key in out)) out[key] = undefined;
   }
   return out as T;
@@ -177,11 +183,19 @@ export function isText(element: Element): boolean {
 }
 
 /** What an element's rules depend on: its own name, classes and attributes, its `style` only where `styled` (a sheet
- *  with rules on it: a placed element's style changes as it moves, matched again at each move). */
-export function ownKey(element: Element, styled = false): string {
+ *  with rules on it: a placed element's style changes as it moves, matched again at each move). When `keepClasses` is
+ *  given (building the ancestor key passed to children), classes outside `keepClasses` are omitted. */
+export function ownKey(element: Element, styled = false, keepClasses?: ReadonlySet<string>): string {
   let key = element.tagName;
   for (const attribute of element.attributes) {
-    if (styled || attribute.name !== 'style') key += ` ${attribute.name}=${attribute.value}`;
+    if (!styled && attribute.name === 'style') continue;
+    if (keepClasses && attribute.name === 'class') {
+      let kept = '';
+      for (const cls of element.classList) if (keepClasses.has(cls)) kept += ` ${cls}`;
+      if (kept) key += ` class=${kept}`;
+      continue;
+    }
+    key += ` ${attribute.name}=${attribute.value}`;
   }
   if ((element as HTMLButtonElement).disabled) key += ' :disabled';
   return key;

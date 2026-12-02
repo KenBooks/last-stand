@@ -5,7 +5,7 @@
 // draws a gold ring in place of the line and shade. Painted again only as one of those changes. It's painted in px
 // of its art (the atlas's context is scaled to the screen already), `scale` for the shadows alone.
 import { fontOf } from './overlay/paint';
-import { artPicture } from './skillArt';
+import { BAKED_ART_PX, artBaked, artPicture } from './skillArt';
 
 /** What a slot's face shows: its skill's art or glyph (none: an empty slot), and its state. */
 export interface SlotFace {
@@ -69,8 +69,44 @@ function roundedPath(c: CanvasRenderingContext2D, x: number, y: number, w: numbe
   c.roundRect(x, y, w, h, r);
 }
 
+/** Cached inset shade + frame border per `(scale, nomana, round)`: the inset uses a `shadowBlur = 12 * scale`
+ *  evenodd blur on a CPU 2D canvas, which cost ~1.5 ms per slot (9 ms across 6 Warrior slots on a style swap). */
+const insetCache = new Map<string, HTMLCanvasElement>();
+
+/** Build (or fetch) the pre-rendered non-active inset shade + 1 px frame border for `(scale, nomana, round)`. */
+function cachedInset(scale: number, nomana: boolean, round: boolean, radius: number): HTMLCanvasElement {
+  const key = `${scale}|${nomana ? 1 : 0}|${round ? 1 : 0}`;
+  const hit = insetCache.get(key);
+  if (hit) return hit;
+  const size = FACE;
+  const px = Math.max(1, Math.ceil(size * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = px;
+  canvas.height = px;
+  const oc = canvas.getContext('2d', { willReadFrequently: true })!;
+  oc.setTransform(scale, 0, 0, scale, 0, 0);
+  roundedPath(oc, 0, 0, size, size, radius);
+  oc.clip();
+  // (the shade: a frame round the box, its blurred shadow falling inside it, the frame itself clipped away)
+  oc.save();
+  oc.shadowColor = SHADE;
+  oc.shadowBlur = SHADE_BLUR * scale;
+  oc.fillStyle = '#000';
+  oc.beginPath();
+  oc.rect(-size, -size, size * 3, size * 3);
+  oc.roundRect(0, 0, size, size, radius);
+  oc.fill('evenodd');
+  oc.restore();
+  oc.lineWidth = 1;
+  oc.strokeStyle = nomana ? NOMANA_LINE : FRAME_LINE;
+  roundedPath(oc, 0.5, 0.5, size - 1, size - 1, radius - 0.5);
+  oc.stroke();
+  insetCache.set(key, canvas);
+  return canvas;
+}
+
 /** The slot's inset shadows over what's painted: the frame's 1 px line (or a cast's 2 px gold ring) and its shade. */
-function paintInset(c: CanvasRenderingContext2D, face: SlotFace, scale: number, radius: number): void {
+function paintInset(c: CanvasRenderingContext2D, face: SlotFace, scale: number, radius: number, round = false): void {
   const size = FACE;
   if (face.active) {
     c.lineWidth = 2;
@@ -79,25 +115,12 @@ function paintInset(c: CanvasRenderingContext2D, face: SlotFace, scale: number, 
     c.stroke();
     return;
   }
-  // (the shade: a frame round the box, its blurred shadow falling inside it, the frame itself clipped away)
-  c.save();
-  c.shadowColor = SHADE;
-  c.shadowBlur = SHADE_BLUR * scale;
-  c.fillStyle = '#000';
-  c.beginPath();
-  c.rect(-size, -size, size * 3, size * 3);
-  c.roundRect(0, 0, size, size, radius);
-  c.fill('evenodd');
-  c.restore();
-  c.lineWidth = 1;
-  c.strokeStyle = face.nomana ? NOMANA_LINE : FRAME_LINE;
-  roundedPath(c, 0.5, 0.5, size - 1, size - 1, radius - 0.5);
-  c.stroke();
+  c.drawImage(cachedInset(scale, face.nomana, round, radius), 0, 0, size, size);
 }
 
 /** The glyph's slot: a shade of its colour round a point 40% down (`radial-gradient(circle at 50% 40%, c40,
  *  #0b0a0c 75%)`), the glyph glowing over it. */
-function paintGlyph(c: CanvasRenderingContext2D, face: SlotFace, scale: number, radius: number): void {
+function paintGlyph(c: CanvasRenderingContext2D, face: SlotFace, scale: number, radius: number, round = false): void {
   const size = FACE;
   const x = size / 2;
   const y = size * 0.4;
@@ -107,7 +130,7 @@ function paintGlyph(c: CanvasRenderingContext2D, face: SlotFace, scale: number, 
   shade.addColorStop(1, '#0b0a0c');
   c.fillStyle = shade;
   c.fillRect(0, 0, size, size);
-  paintInset(c, face, scale, radius);
+  paintInset(c, face, scale, radius, round);
   c.save();
   c.filter = iconFilter(face);
   c.font = fontOf({ face: 'body', size: GLYPH_SIZE, color: face.color ?? '#fff' });
@@ -133,18 +156,23 @@ export function paintFace(c: CanvasRenderingContext2D, face: SlotFace, image: HT
     if (image) {
       c.save();
       c.filter = iconFilter(face);
-      // (centred and covering the slot, as `background: center / cover`)
-      const fit = Math.max(size / image.naturalWidth, size / image.naturalHeight);
-      const w = image.naturalWidth * fit;
-      const h = image.naturalHeight * fit;
-      c.drawImage(image, (size - w) / 2, (size - h) / 2, w, h);
+      const baked = size * scale <= BAKED_ART_PX ? artBaked(face.art) : undefined;
+      if (baked) {
+        c.drawImage(baked, 0, 0, size, size);
+      } else {
+        // (centred and covering the slot, as `background: center / cover`)
+        const fit = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+        const w = image.naturalWidth * fit;
+        const h = image.naturalHeight * fit;
+        c.drawImage(image, (size - w) / 2, (size - h) / 2, w, h);
+      }
       c.restore();
     }
-    paintInset(c, face, scale, radius);
+    paintInset(c, face, scale, radius, round);
   } else if (face.glyph) {
-    paintGlyph(c, face, scale, radius);
+    paintGlyph(c, face, scale, radius, round);
   } else {
-    paintInset(c, face, scale, radius);
+    paintInset(c, face, scale, radius, round);
   }
   c.restore();
 }

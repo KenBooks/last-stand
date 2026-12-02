@@ -25,13 +25,21 @@ export const PANEL = 'rgba(12,11,14,.92)';
 /** `$well-lit`: a sunken field's fill when chosen, top to bottom */
 export const WELL_LIT: [string, string] = ['#2a2218', '#120e0a'];
 
+const mixCache = new Map<string, string>();
+const alphaCache = new Map<string, string>();
+
 /** `colour` (`#rrggbb`) and `base` (`#rrggbb`, at `baseAlpha`) mixed, `share` of the first (CSS's `color-mix(in
  *  srgb, colour share, base)`). */
 export function mix(colour: string, share: number, base: string, baseAlpha = 1): string {
+  const key = `${colour}|${share}|${base}|${baseAlpha}`;
+  let out = mixCache.get(key);
+  if (out) return out;
   const parts = (hex: string): number[] => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
   const [one, two] = [parts(colour.length === 4 ? long(colour) : colour), parts(base)];
   const [r, g, b] = one.map((value, at) => Math.round(value * share + two[at] * (1 - share)));
-  return `rgba(${r},${g},${b},${share + baseAlpha * (1 - share)})`;
+  out = `rgba(${r},${g},${b},${share + baseAlpha * (1 - share)})`;
+  mixCache.set(key, out);
+  return out;
 }
 
 /** `#rgb` as `#rrggbb`. */
@@ -39,6 +47,11 @@ const long = (short: string): string => `#${[...short.slice(1)].map((digit) => d
 
 /** `colour` (`#rrggbb`) at `alpha`, as SCSS's `rgba($colour, alpha)`. */
 export function alpha(colour: string, share: number): string {
+  const key = `${colour}|${share}`;
+  let out = alphaCache.get(key);
+  if (out) return out;
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
-  return `rgba(${r},${g},${b},${share})`;
+  out = `rgba(${r},${g},${b},${share})`;
+  alphaCache.set(key, out);
+  return out;
 }

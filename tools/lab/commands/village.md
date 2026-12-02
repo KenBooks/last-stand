@@ -147,9 +147,13 @@ frame) are timed by the browser's clock, 30 ms at most, with the panels the kit 
 stash's cells held to their order as drawn: an item taken off was a drop of 21 ms and a frame of 26, all 60 cells made
 again on the page and their 378 panels in the kit; with the stash keyed (`followKeyed` in ui/kit/sheet.ts) it was 17 to
 23 ms and 44 to 61 panels; with `#equip`, `#stats`, `#stash-filter` and `#loadout` kept in place, `stashSheet` widths
-settled (`Panel.width`), item icons cached without `getComputedStyle`, `.kit-mirror` contained, and `#tooltip` / empty
-status / party / co-op bar skipping global re-follows and `checkVisibility`, a swap is 10 to 12 ms (matching an idle
-chest frame of 10 to 12 ms), 4 to 9 panels taken away, 34 to 48 sent to the engine. Pictured after both drops)
+settled (`Panel.width`), item icons cached without `getComputedStyle`, `.kit-mirror` contained, `#tooltip` / empty
+status / party / co-op bar skipping global re-follows and `checkVisibility`, pre-baked skill art CPU canvases and
+cached hotbar face panels (`skillArt.ts`, `slotFace.ts`, `hotbarPanel.ts`), held `bottomBar.ts` layout reads, deferred
+hidden loadout/attributes/touch-skills updates, depart-first stash DOM reconciliation, and shared `RuleIndex` matching,
+an idle settled chest frame (`picturesLoaded()`) is 3.9–5.5 ms, steady Ranger/Mage/Warrior swaps are 7.2–8.8 ms
+(`sheets followed` 1.3–2.1 ms), and Warrior's first `twoHanded → bare` transition drops from 20.8–25.3 ms (`texts sent`
+9.6–11.1 ms) to ~14 ms (`texts sent` 1.5–2.0 ms). Pictured after both drops)
 (`rightClickIsPanels`: a right click on what he wears and on a stash item, at the chest, takes it off and puts one
 on, and the game takes neither as a press on the world: drawn on the game's canvas, every right press on the lobby's
 panels also told the hero where skills are cast; `--canary` presses on the world)

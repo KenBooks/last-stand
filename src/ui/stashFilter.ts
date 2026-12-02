@@ -4,7 +4,7 @@
 import { G } from '../state';
 import { STATS, STAT_INCLUDES } from '../data/items';
 import { CLASS_IDS } from '../data/classes/index';
-import { byValue, itemPower } from '../loot/items';
+import { rarityIndex, itemPower } from '../loot/items';
 import { saveKey } from '../loot/saveSlots';
 import { ATTRIBUTE_GROUPS } from './attributes';
 import { sfx } from '../core/audio';
@@ -66,9 +66,15 @@ export const matchesFilter = (it: Item): boolean => (sync(), !active.length) || 
  *  rest; best first otherwise (the sort is stable, so ties keep that order). */
 export function sortStash(items: Item[]): Item[] {
   sync();
-  const sorted = items.slice().sort(byValue);
+  const powers = new Map<Item, number>();
+  const rarities = new Map<Item, number>();
+  for (const it of items) {
+    powers.set(it, itemPower(it));
+    rarities.set(it, rarityIndex(it.rarity));
+  }
+  const sorted = items.slice().sort((a, b) => (rarities.get(b)! - rarities.get(a)!) || (powers.get(b)! - powers.get(a)!));
   if (!active.length) return sorted;
-  const score = active.length === 1 ? (it: Item) => valueFor(it, active[0]) : itemPower;
+  const score = active.length === 1 ? (it: Item) => valueFor(it, active[0]) : (it: Item) => powers.get(it)!;
   const hits = sorted.filter(matchesFilter).sort((a, b) => score(b) - score(a));
   return hits.concat(sorted.filter((it) => !matchesFilter(it)));
 }

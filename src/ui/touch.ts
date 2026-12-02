@@ -80,12 +80,18 @@ let ring: Mesh;
 const _aim = new Vec3();
 const listeners: ((touch: boolean) => void)[] = [];
 
+/** whether `#touch-skills` was skipped on desktop weapon-style swaps and needs rebuilding if touch activates */
+let touchSkillsStale = false;
+
 /** Touch mode on/off (a body class that the stylesheet keys off). */
 function setTouchMode(on: boolean): void {
   if (input.touchMode === on) return;
   input.touchMode = on;
   document.body.classList.toggle('touch', on);
-  if (on) hideTooltip();
+  if (on) {
+    hideTooltip();
+    if (touchSkillsStale) buildTouchSkills();
+  }
   for (const f of listeners) f(on);
 }
 export const isTouch = (): boolean => input.touchMode;
@@ -263,6 +269,11 @@ export function buildTouchSkills(): void {
   presses.clear();
   if (released?.held) input.touch.delete(released.key);
   released = null;
+  if (!input.touchMode && box.childElementCount > 0) {
+    touchSkillsStale = true;
+    return;
+  }
+  touchSkillsStale = false;
   box.innerHTML = '';
   buttons = SKILL_KEYS.map((key) => {
     // (no tooltip: a tap is a cast, and its click opened the skill's card pinned over the buttons, the next tap there

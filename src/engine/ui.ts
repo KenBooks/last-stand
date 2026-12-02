@@ -92,20 +92,51 @@ export function four<T>(sides: Sides<T>): [T, T, T, T] {
   return sides.length === 2 ? [sides[0], sides[1], sides[0], sides[1]] : sides;
 }
 
-/** A length's value and unit, px scaled by `scale`; `fallback`'s where none is given. */
-function lengthOf(length: Length | undefined, scale: number, fallback: Length = 'auto'): [number, number] {
+/** Writes a length's value and unit into `f[at..at+1]`, avoiding temporary 2-element arrays. */
+function putLength(f: Float32Array, at: number, length: Length | undefined, scale: number, fallback: Length = 'auto'): void {
   const given = length ?? fallback;
-  if (given === 'auto') return [0, 0];
-  if (typeof given === 'number') return [given * scale, PX];
-  return [parseFloat(given), PERCENT];
+  if (given === 'auto') { f[at] = 0; f[at + 1] = 0; }
+  else if (typeof given === 'number') { f[at] = given * scale; f[at + 1] = PX; }
+  else { f[at] = parseFloat(given); f[at + 1] = PERCENT; }
+}
+
+/** Writes four-sided lengths into `f[at..at+7]`. */
+function putSides(f: Float32Array, at: number, sides: Sides<Length>, scale: number): void {
+  if (!Array.isArray(sides)) {
+    putLength(f, at, sides, scale);
+    f[at + 2] = f[at]; f[at + 3] = f[at + 1];
+    f[at + 4] = f[at]; f[at + 5] = f[at + 1];
+    f[at + 6] = f[at]; f[at + 7] = f[at + 1];
+  } else if (sides.length === 2) {
+    putLength(f, at, sides[0], scale);
+    putLength(f, at + 2, sides[1], scale);
+    f[at + 4] = f[at]; f[at + 5] = f[at + 1];
+    f[at + 6] = f[at + 2]; f[at + 7] = f[at + 3];
+  } else {
+    putLength(f, at, sides[0], scale);
+    putLength(f, at + 2, sides[1], scale);
+    putLength(f, at + 4, sides[2], scale);
+    putLength(f, at + 6, sides[3], scale);
+  }
+}
+
+/** Writes four-sided numeric values scaled by `scale` into `f[at..at+3]`. */
+function putNumSides(f: Float32Array, at: number, sides: Sides<number>, scale: number): void {
+  if (!Array.isArray(sides)) {
+    const v = sides * scale;
+    f[at] = v; f[at + 1] = v; f[at + 2] = v; f[at + 3] = v;
+  } else if (sides.length === 2) {
+    const a = sides[0] * scale, b = sides[1] * scale;
+    f[at] = a; f[at + 1] = b; f[at + 2] = a; f[at + 3] = b;
+  } else {
+    f[at] = sides[0] * scale; f[at + 1] = sides[1] * scale;
+    f[at + 2] = sides[2] * scale; f[at + 3] = sides[3] * scale;
+  }
 }
 
 /** A layout as Bulwark reads it, every px of the reference layout `scale` of the UI's own. */
 export function styleFloats(s: PanelStyle, scale: number): Float32Array {
   const f = new Float32Array(STYLE_FLOATS).fill(NaN);
-  const put = (at: number, length: Length | undefined, fallback: Length = 'auto') => {
-    f.set(lengthOf(length, scale, fallback), at);
-  };
   f[0] = s.display === 'none' ? 3 : 0;
   f[1] = s.position === 'absolute' ? 1 : 0;
   f[2] = DIRECTION[s.direction ?? 'row'];
@@ -116,21 +147,25 @@ export function styleFloats(s: PanelStyle, scale: number): Float32Array {
   if (s.alignContent) f[7] = SPREAD[s.alignContent];
   f[8] = s.grow ?? 0;
   f[9] = s.shrink ?? 1;
-  put(10, s.basis);
-  put(12, s.width);
-  put(14, s.height);
-  put(16, s.minWidth);
-  put(18, s.minHeight);
-  put(20, s.maxWidth);
-  put(22, s.maxHeight);
-  four(s.margin ?? 0).forEach((side, i) => put(24 + i * 2, side));
-  four(s.padding ?? 0).forEach((side, i) => put(32 + i * 2, side));
-  four(s.border ?? 0).forEach((side, i) => { f[40 + i] = side * scale; });
-  four(s.inset ?? 'auto').forEach((side, i) => put(44 + i * 2, side));
+  putLength(f, 10, s.basis, scale);
+  putLength(f, 12, s.width, scale);
+  putLength(f, 14, s.height, scale);
+  putLength(f, 16, s.minWidth, scale);
+  putLength(f, 18, s.minHeight, scale);
+  putLength(f, 20, s.maxWidth, scale);
+  putLength(f, 22, s.maxHeight, scale);
+  putSides(f, 24, s.margin ?? 0, scale);
+  putSides(f, 32, s.padding ?? 0, scale);
+  putNumSides(f, 40, s.border ?? 0, scale);
+  putSides(f, 44, s.inset ?? 'auto', scale);
   const gap = s.gap ?? 0;
-  const [across, down] = Array.isArray(gap) ? gap : [gap, gap];
-  f[52] = across * scale;
-  f[53] = down * scale;
+  if (Array.isArray(gap)) {
+    f[52] = gap[0] * scale;
+    f[53] = gap[1] * scale;
+  } else {
+    f[52] = gap * scale;
+    f[53] = gap * scale;
+  }
   f[54] = OVERFLOW[s.overflow ?? 'visible'];
   if (s.aspect) f[55] = s.aspect;
   return f;
@@ -139,16 +174,26 @@ export function styleFloats(s: PanelStyle, scale: number): Float32Array {
 /** A look as Bulwark reads it, every px of the reference layout `scale` of the UI's own. */
 export function lookFloats(l: PanelLook, scale: number): Float32Array {
   const f = new Float32Array(LOOK_FLOATS).fill(NaN);
-  const [top, bottom] = Array.isArray(l.fill) ? l.fill : [l.fill, undefined];
-  f.set(rgba(top ?? 'transparent'), 0);
-  if (bottom) f.set(rgba(bottom), 4);
-  f.set(rgba(l.border ?? 'transparent'), 8);
-  f.set(four(l.radius ?? 0).map((r) => r * scale), 12);
+  const top = Array.isArray(l.fill) ? l.fill[0] : l.fill;
+  const bottom = Array.isArray(l.fill) ? l.fill[1] : undefined;
+  const tc = rgba(top ?? 'transparent');
+  f[0] = tc[0]; f[1] = tc[1]; f[2] = tc[2]; f[3] = tc[3];
+  if (bottom) {
+    const bc = rgba(bottom);
+    f[4] = bc[0]; f[5] = bc[1]; f[6] = bc[2]; f[7] = bc[3];
+  }
+  const bdc = rgba(l.border ?? 'transparent');
+  f[8] = bdc[0]; f[9] = bdc[1]; f[10] = bdc[2]; f[11] = bdc[3];
+  putNumSides(f, 12, l.radius ?? 0, scale);
   f[16] = l.opacity ?? 1;
   f[17] = l.hits ? 1 : 0;
   if (l.picture) {
-    f.set(l.picture.uv, 18);
-    if (l.picture.tint) f.set(rgba(l.picture.tint), 22);
+    const uv = l.picture.uv;
+    f[18] = uv[0]; f[19] = uv[1]; f[20] = uv[2]; f[21] = uv[3];
+    if (l.picture.tint) {
+      const tint = rgba(l.picture.tint);
+      f[22] = tint[0]; f[23] = tint[1]; f[24] = tint[2]; f[25] = tint[3];
+    }
     f[33] = (l.picture.bleed ?? 0) * scale;
   }
   if (l.radial) {
@@ -161,7 +206,8 @@ export function lookFloats(l: PanelLook, scale: number): Float32Array {
   if (l.shadow) {
     f[27] = l.shadow.blur * scale;
     f[28] = (l.shadow.y ?? 0) * scale;
-    f.set(rgba(l.shadow.color), 29);
+    const sc = rgba(l.shadow.color);
+    f[29] = sc[0]; f[30] = sc[1]; f[31] = sc[2]; f[32] = sc[3];
   }
   return f;
 }
@@ -242,6 +288,9 @@ export function uiHit(x: number, y: number): number | null {
 
 /** how many holds of the layout are open (`holdLayout`) */
 let layoutHeld = 0;
+
+/** Whether layout reads are currently held to the last laid-out pass (`holdLayout`). */
+export const isLayoutHeld = (): boolean => layoutHeld > 0;
 
 /** `work` done with the layout held: a box read in it is as last laid out, never laid out again for it. A sheet
  *  following its page reads its boxes so (a width a child's share is made from): each read after a change laid the
