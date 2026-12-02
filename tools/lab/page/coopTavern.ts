@@ -53,6 +53,19 @@ export async function coopTavernTake(lab: Lab, { id = -1 }: { id?: number } = {}
   if (tv) await takeMug(lab, tv, id >= 0 ? id : waitingMug(tv));
 }
 
+/** This game's pointer held on mug `id` (the nearest waiting one by default) for a moment, E not pressed: its "E Take"
+ *  prompt shown, for a picture before the take. Whether a mug waited. */
+export async function coopTavernAim(lab: Lab, { id = -1 }: { id?: number } = {}): Promise<boolean> {
+  const tv = G.arena.rooms?.tavern?.tavern?.();
+  const mug = tv && (id >= 0 ? id : waitingMug(tv));
+  if (!tv || mug === undefined || mug < 0) return false;
+  await lab.step(AIM_FRAMES, () => ({ aim: tv.mugAt(mug) }));
+  return true;
+}
+
+/** the frames the pointer is held on a mug before its picture (as `takeMug` settles before E) */
+const AIM_FRAMES = 45;
+
 /** This game's hero leaves the tavern for the village, whatever he holds. */
 export function coopTavernLeave(): void {
   leaveRoom(true);

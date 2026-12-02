@@ -139,8 +139,11 @@ async function putDownShared(pair, callPage, host, guest, seen, until, lines) {
  * take it, never open the partner's card (a guest within 2.2 m of his partner had E taken by Inspect first, and never
  * drank). `--canary`: the card is up already, which keeps the press as the one that closes it, so no mug is taken.
  */
-export async function aleBesidePartner(pair, callPage, lines, { canary }) {
+export async function aleBesidePartner(pair, callPage, lines, { canary, pictures = false }) {
   const [host, guest] = pair.pages;
+  const picture = async (name) => {
+    if (pictures) lines.push(`pictured ${(await pair.picture(`tavern-beside-${name}`)).join(', ')}`);
+  };
   for (const page of pair.pages) await callPage(page, 'coopEnterHouse', { id: 'tavern' });
   await pair.run(STEP);
   await callPage(host, 'coopTavernStand', { side: -0.9 });
@@ -154,6 +157,12 @@ export async function aleBesidePartner(pair, callPage, lines, { canary }) {
     if (!waited) await pair.run(STEP);
   }
   if (!waited) return ['beside his partner: the guest was never served'];
+  if (pictures) {
+    await callPage(guest, 'coopTavernAim');
+    // (its frames stepped on the guest's page alone: the link's clock put back in step)
+    await pair.resync();
+    await picture('take-prompt');
+  }
   await callPage(guest, 'coopTavernTake');
   let held = false;
   for (let f = 0; f <= 120 && !held; f += STEP) {
@@ -162,7 +171,10 @@ export async function aleBesidePartner(pair, callPage, lines, { canary }) {
   }
   const card = await callPage(guest, 'coopTavernInspect', { plant: false });
   if (held) {
+    await picture('ale-in-hand');
     await callPage(guest, 'coopTavernDrink');
+    await pair.run(STEP);
+    await picture('drinking');
     for (let f = 0; f <= SERVED_IN; f += STEP) {
       if ((await callPage(guest, 'coopTavernSeen')).drinking < 0 && f > 0) break;
       await pair.run(STEP);

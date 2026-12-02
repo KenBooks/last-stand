@@ -941,7 +941,7 @@ export async function runCoop(side, options) {
     if (scenarios?.length === 1 && scenarios[0] === 'tavern') {
       // (in the village's tavern, no run: its keeper and mugs, the host's word, node/coopTavern.mjs)
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
-      problems.push(...await aleBesidePartner(pair, callPage, lines, { canary }));
+      problems.push(...await aleBesidePartner(pair, callPage, lines, { canary, pictures }));
       problems.push(...await drinkTogether(pair, callPage, lines, { canary, pictures }));
       return { text: lines.join('\n'), problems };
     }
