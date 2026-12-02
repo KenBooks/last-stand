@@ -6,6 +6,7 @@
 // of the lobby's scale.
 import { Panel, LAYERS, layer, onFrame } from './kit/panel';
 import { SheetTree, type Sheet } from './kit/sheet';
+import { shownOnPage } from './kit/shownOnPage';
 import { INK, INK_DIM } from './kit/theme';
 import { uiScales } from './scale';
 
@@ -38,7 +39,7 @@ export function drawCoopBar(): void {
   let tree: SheetTree | null = null;
   let at = '';
   onFrame(() => {
-    const shown = page.checkVisibility({ visibilityProperty: true });
+    const shown = shownOnPage(page) && page.checkVisibility({ visibilityProperty: true });
     if (!shown) {
       tree?.remove();
       tree = null;

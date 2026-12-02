@@ -8,7 +8,7 @@ import { SHORT_OR_UPRIGHT } from './controlsSheet';
 import { accent } from './diagFrame';
 import { SIDEWAYS, sidewaysRoom } from './lobbySheet';
 import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, WELL_LIT, alpha, mix } from './kit/theme';
-import { uiScales } from './scale';
+import { widthOf } from './savesGrid';
 import type { Panel } from './kit/panel';
 import type { Rule, Sheet } from './kit/sheet';
 import type { PanelLook, PanelStyle } from '../engine/ui';
@@ -37,9 +37,6 @@ const COLUMN = { least: 360, most: 600, doll: EQUIP.w + 18 };
 /** An item's colour, as the page writes it (`--c`), or `fallback`. */
 const colourOf = (element: Element, fallback = '#555'): string =>
   (element as HTMLElement).style.getPropertyValue('--c').trim() || fallback;
-
-/** A panel's width in px of the lobby's scale, as drawn (0 till it's laid out). */
-const widthOf = (panel: Panel | null): number => (panel?.rect()?.w ?? 0) / uiScales.ui;
 
 /** A stash item's side: the stash's width shared out among a row's items (`repeat(5, 1fr)`). */
 function itemSide(stash: Panel | null): number {

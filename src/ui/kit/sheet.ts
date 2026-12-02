@@ -71,6 +71,28 @@ function fieldBox(input: FieldInput, text: TextStyle & SheetText): PanelStyle {
   return { overflow: 'hidden', direction: 'row', alignItems: area ? 'start' : 'center', justify };
 }
 
+/** Indices in `values` forming a longest strictly increasing subsequence: panels at those indices are already in
+ *  relative order and need no `moveBefore` call (inserting or removing one stash item sends 0–1 moves instead of 60). */
+function keepInOrder(values: number[]): Set<number> {
+  const tails: number[] = [];
+  const prev = new Int32Array(values.length).fill(-1);
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v < 0) continue;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (values[tails[mid]] < v) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) prev[i] = tails[lo - 1];
+    tails[lo] = i;
+  }
+  const keep = new Set<number>();
+  for (let at = tails.length ? tails[tails.length - 1] : -1; at >= 0; at = prev[at]) keep.add(at);
+  return keep;
+}
+
 /** Whether `element`'s children are a keyed list (`data-kit-keyed` on it: the stash's cells): each child's element
  *  is its own from one writing of the list to the next, so a child still in the list keeps its panel as the list
  *  changes (`followKeyed`), and a change of one child follows that child alone. The page says so only of a list
@@ -667,14 +689,17 @@ export class SheetTree implements Forwarded {
         kid.panel.remove();
         kid.anchor?.remove();
       }
-      // (each panel before the one after it, from the last: the engine draws and lays them out in their order)
+      // (its marks taken away before ordering, then made again after the children to stay over them)
+      for (const mark of node.marks.splice(0)) mark.remove();
+      // (only panels outside the longest already-ordered run move, from the last: 0–1 engine moves for one item
+      // taken off or put on instead of moving all 60)
+      const order = new Map(node.panel.inside.map((panel, index) => [panel, index] as const));
+      const stay = keepInOrder(next.map((kid) => order.get(kid.panel) ?? -1));
       let after: Panel | null = null;
       for (let at = next.length - 1; at >= 0; at--) {
-        next[at].panel.moveBefore(after);
+        if (!stay.has(at)) next[at].panel.moveBefore(after);
         after = next[at].panel;
       }
-      // (its marks made again after them, to stay over them)
-      for (const mark of node.marks.splice(0)) mark.remove();
       node.kids = next;
     }
     const passing = this.some && !this.wholeDepth;

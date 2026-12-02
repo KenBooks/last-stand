@@ -4,6 +4,7 @@
 // the mouse's hover, a tap and the Alt cursor on the page's own elements, and the panels here stand at their boxes,
 // read each frame while it shows anything.
 import { Panel, onFrame } from './kit/panel';
+import { shownOnPage } from './kit/shownOnPage';
 import { svgArt } from './kit/svgArt';
 import { uiScales } from './scale';
 import { input } from '../core/input';
@@ -191,8 +192,13 @@ function clear(): void {
 /** The row brought up to the page's. */
 function followRow(): void {
   const row = document.getElementById('buffs');
-  const icons = row?.checkVisibility() ? [...row.querySelectorAll<HTMLElement>(':scope > .status')] : [];
-  const showing = icons.filter((icon) => icon.checkVisibility());
+  // (empty most of the time, including the lobby: avoid `checkVisibility()` forcing a style recalc after DOM writes)
+  if (!row || !row.childElementCount) {
+    if (drawn.size) clear();
+    return;
+  }
+  const icons = shownOnPage(row) ? [...row.querySelectorAll<HTMLElement>(':scope > .status')] : [];
+  const showing = icons.filter((icon) => shownOnPage(icon));
   if (!showing.length) {
     if (drawn.size) clear();
     return;

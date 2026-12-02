@@ -68,6 +68,16 @@ function stands(entry: Kept): boolean {
   return Math.floor(kitFrame() / REFRESH_FRAMES) === Math.floor(entry.frame / REFRESH_FRAMES);
 }
 
+/** Whether `element` or any ancestor is plainly hidden by `.hidden` (`display: none !important` in `_base.scss`),
+ *  `[hidden]`, or inline `display: none`: lets `shownOnPage` skip `checkVisibility()`, which forces a Blink style
+ *  recalc after any DOM mutation on the page. */
+function plainlyHidden(element: Element): boolean {
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    if (at.classList.contains('hidden') || (at as HTMLElement).hidden || ownDisplay(at) === 'none') return true;
+  }
+  return false;
+}
+
 /** Whether `element` shows on the page (`checkVisibility()`), kept till what decides it changes. */
 export function shownOnPage(element: Element): boolean {
   let entry = kept.get(element);
@@ -85,7 +95,7 @@ export function shownOnPage(element: Element): boolean {
   }
   entry.changed = false;
   keepDisplays(entry, element);
-  entry.shown = element.checkVisibility();
+  entry.shown = plainlyHidden(element) ? false : element.checkVisibility();
   entry.frame = kitFrame();
   entry.width = innerWidth;
   entry.height = innerHeight;

@@ -358,18 +358,23 @@ export class Panel {
    *  `followKeyed`). */
   moveBefore(before: Panel | null): this {
     if (this.removed || !this.parent) return this;
-    countSent();
     const siblings = this.parent.children;
+    const target = before && siblings.has(before) ? before : null;
+    const order = [...siblings];
+    const cur = order.indexOf(this);
+    const want = target ? order.indexOf(target) : order.length;
+    if (cur >= 0 && (cur === want - 1 || cur === want)) return this;
+    countSent();
     siblings.delete(this);
-    if (before && siblings.has(before)) {
-      const order = [...siblings];
+    if (target) {
       siblings.clear();
       for (const one of order) {
-        if (one === before) siblings.add(this);
+        if (one === this) continue;
+        if (one === target) siblings.add(this);
         siblings.add(one);
       }
     } else siblings.add(this);
-    uiMove(this.id, before && siblings.has(before) ? before.id : null);
+    uiMove(this.id, target ? target.id : null);
     return this;
   }
 

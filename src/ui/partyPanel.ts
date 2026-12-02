@@ -182,7 +182,7 @@ function follow(): void {
   const page = document.getElementById('party');
   if (!page) return;
   const all = cardsOf(page);
-  const shows = shownOnPage(page) && all.length > 0;
+  const shows = all.length > 0 && shownOnPage(page);
   if (!root && !shows) return;
   const touch = input.touchMode;
   const fit = touch && innerHeight <= SHORT_PX ? TIGHT : ROOMY;

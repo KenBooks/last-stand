@@ -73,15 +73,27 @@ export function followOnAll(): void {
   for (const tree of followed) tree.on();
 }
 
-/** The trees a mutation of `target` concerns: every one where it's a screen's own element or holds one, else the
- *  one it's inside. */
+/** Whether a mutation of a screen's root element can affect other screens' rules: modals and `#saves` are read by
+ *  `#pause`, `#readying` and `#befriend-ask`; `#tooltip` moving or hiding concerns no other screen. */
+function readByOthers(target: Element): boolean {
+  return target.classList.contains('modal') || target.id === 'saves';
+}
+
+/** The trees a mutation of `target` concerns: every tree inside `target` (or every tree when `target` is read by
+ *  others), else the tree `target` is inside. */
 function concerned(target: Node): void {
+  if (target instanceof Element && readByOthers(target)) {
+    followAll();
+    return;
+  }
+  let matched = false;
   for (const tree of followed) {
     if (target === tree.element || target.contains(tree.element)) {
-      followAll();
-      return;
+      tree.again();
+      matched = true;
     }
   }
+  if (matched) return;
   for (const tree of followed) {
     if (!tree.element.contains(target)) continue;
     if (tree.changed) tree.changed(target);
@@ -98,7 +110,10 @@ function watch(): void {
   observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
     characterData: true });
   for (const type of ['focusin', 'focusout', 'input', 'change', 'load', 'toggle']) {
-    window.addEventListener(type, followAll, { capture: true, passive: true });
+    window.addEventListener(type, (event) => {
+      if (event.target instanceof Node) concerned(event.target);
+      else followAll();
+    }, { capture: true, passive: true });
   }
   addEventListener('resize', followAll);
 }

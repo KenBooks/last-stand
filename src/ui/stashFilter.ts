@@ -121,11 +121,17 @@ export function initStashFilter(changed: () => void): void {
  *  more rows of chips would push the stash down. */
 const MAX_CHIPS = 3;
 
+/** what the filter chips and panel were last rendered for: skipped on gear swaps when nothing changed */
+let renderedFilterKey = '';
+
 export function renderStashFilter(): void {
   sync();
+  const fit = Math.min(MAX_CHIPS, Math.max(1, Math.floor(chipsWidth / 90)));
+  const key = `${G.player.cls.id}|${active.join(',')}|${fit}`;
+  if (key === renderedFilterKey) return;
+  renderedFilterKey = key;
   const chips = document.getElementById('stash-chips')!;
   chips.innerHTML = '';
-  const fit = Math.min(MAX_CHIPS, Math.max(1, Math.floor(chipsWidth / 90)));
   const shown = active.length > fit ? active.slice(0, fit - 1) : active;
   for (const k of shown) {
     const c = document.createElement('button');
