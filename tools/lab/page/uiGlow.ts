@@ -26,7 +26,7 @@ import * as menus from '../../../src/ui/menus';
 import { panelsBack, showPanels } from './lobbyPanels';
 import { hideTooltip } from '../../../src/ui/tooltip';
 import type { Item, RarityId, Slot } from '../../../src/types';
-import { middleOf, realWait } from './lab';
+import { boxOf, middleOf, realWait } from './lab';
 import type { PagePoint } from './lab';
 import type { Lab, Pictured } from './lab';
 
@@ -144,8 +144,17 @@ export async function glowShown(canary: boolean, lab: Lab): Promise<Found> {
   return { lines: [...glow.lines, ...fade.lines], problems: [...glow.problems, ...fade.problems] };
 }
 
+/** the least width and height (css px) a stash cell may be drawn at (a cell settled off an unlaid `#stash` on a
+ *  sideways phone collapsed to 0 px wide/tall) */
+const CELL_LEAST_PX = 16;
+
 /** The glow's part of `glowShown`. */
 function litShown(canary: boolean): Found {
+  const cells = [...document.querySelectorAll('#stash > .sitem')];
+  const collapsed = cells.filter((cell) => {
+    const box = boxOf(cell);
+    return box.width < CELL_LEAST_PX || box.height < CELL_LEAST_PX;
+  }).length;
   const lit = document.querySelectorAll('#stash .sitem.match').length;
   const planted = canary ? plantCanaries() : [];
   const unmask = canary ? plantMasks() : () => undefined;
@@ -181,6 +190,9 @@ function litShown(canary: boolean): Found {
       + 'frame of the fade: fade a layer alone, or bring it in by its size)');
   }
   if (lit === 0) problems.push(`glow: hovering a ${HOVERED} lit none of the stash's items`);
+  if (collapsed > 0) {
+    problems.push(`glow: ${collapsed} of the stash's ${cells.length} cells collapsed under ${CELL_LEAST_PX} px`);
+  }
   return { lines, problems };
 }
 
