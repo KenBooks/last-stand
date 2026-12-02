@@ -8,10 +8,12 @@ export default {
     + '[`commands/talk.md`](commands/talk.md).',
   help: "a whole conversation with the library's Brother Hollis as a player has it: a first meeting's lines one at a "
     + 'time by the game\'s clock (each its time to read, a nod to each, his face up to the hero), every way to pick '
-    + '(a key, the arrows and Enter, the mouse, a tap, Leave), the talk remembered in the profile across a visit '
+    + '(a key, the arrows and Enter, the mouse, a tap, Leave, the card\'s × clicked and tapped), the talk remembered in the profile across a visit '
     + 'after, the card and replies within the window, and the frame\'s cost with the card up',
   options: {
-    canary: { kind: 'switch', help: 'show every line at once, push Leave off the window and turn each of the folk\'s portraits\' heads off the camera, each of which must be found' },
+    canary: { kind: 'switch', help: 'show every line at once, push Leave off the window, put back the kit\'s old hit order under which the '
+      + 'card\'s × closed nothing, and turn each of the folk\'s portraits\' heads off the camera, each of which must be '
+      + 'found' },
     ...COMMON_OPTIONS,
   },
   each: (side, options) => side.command('talk', { canary: Boolean(options.canary) }),

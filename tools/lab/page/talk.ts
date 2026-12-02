@@ -8,7 +8,8 @@
 // marked asked and answered otherwise, and once the hero has fought he's offered "What do you make of me?", his class
 // and records in the answer. Every state's card and replies must lie within the window, each reply its own at its
 // middle. And the frame's cost with the card up, against without it (the browser's own clock). `--canary` shows every
-// line at once and pushes Leave off the window's foot, each of which must be found.
+// line at once, pushes Leave off the window's foot and puts back the kit's old hit order, under which the card's ×,
+// clicked and tapped (`talkClose.ts`), closed nothing: each must be found.
 import { Vec3 } from './sceneApi.ts';
 import { plantLayout } from './kitPlant';
 import { boxOf, elementUnder, realWait, type Lab, type PagePoint, type Pictured, type Report } from './lab';
@@ -28,6 +29,7 @@ import { portraitWaited } from './uiTalk';
 import { forgetPortrait, portraitPlant, portraitState } from '../../../src/ui/guide/portraits';
 import { enterRoom } from '../../../src/game/rooms';
 import { faceCanary, faceChecked } from './folkFaces';
+import { pressClose } from './talkClose';
 
 export interface TalkOptions { canary: boolean }
 
@@ -328,6 +330,16 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     await lab.step(1, () => ({ keys: ['escape'] }));
     await lab.step(5);
 
+    // --- the × in the card's corner: by the mouse, then by a finger (from play: a click on it closed nothing) ---
+    for (const by of ['click', 'tap'] as const) {
+      await useByE(lab, him, problems);
+      const closed = await pressClose(lab, by, options.canary);
+      lines.push(closed.line);
+      problems.push(...closed.problems);
+      if (talkOpen()) await lab.step(1, () => ({ keys: ['escape'] }));
+      await lab.step(5);
+    }
+
     const compiled = G.renderer.info.programs!.length - programs;
     lines.push(`the game's renderer compiled ${compiled} programs over the talk`);
     if (compiled) problems.push(`talk: the game's renderer compiled ${compiled} programs over the talk (none may be)`);
@@ -354,9 +366,11 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     }
     if (options.canary) {
       const caught = { once: problems.some((p) => p.includes('more than one line in a frame') || p.includes('frames after the one before')),
-        leave: problems.some((p) => p.includes('(canary)') && p.includes('leaves the window')) };
-      lines.push(`canary: every line at once ${caught.once ? 'caught' : 'went unseen'}; Leave off the window ${caught.leave ? 'caught' : 'went unseen'}`);
+        leave: problems.some((p) => p.includes('(canary)') && p.includes('leaves the window')),
+        close: problems.some((p) => p.includes('× clicked left the talk open')) };
+      lines.push(`canary: every line at once ${caught.once ? 'caught' : 'went unseen'}; Leave off the window ${caught.leave ? 'caught' : 'went unseen'}; the ×'s old hit order ${caught.close ? 'caught' : 'went unseen'}`);
       const missed = [...(caught.once ? [] : ['talk: the canary\'s lines at once went unseen']), ...(caught.leave ? [] : ['talk: the canary\'s Leave off the window went unseen']),
+        ...(caught.close ? [] : ['talk: the canary\'s old hit order for the × went unseen']),
         ...problems.filter((p) => p.startsWith('canary: '))];
       return { text: lines.join('\n'), problems: missed, moments };
     }
