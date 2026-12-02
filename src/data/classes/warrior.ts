@@ -110,7 +110,7 @@ const warrior: ClassDef = {
     },
     {
       key: '4', impl: 'unchained', name: 'Unchained',
-      desc: 'Let your fury loose: for 8 seconds your Frenzy doesn\'t decay and can build to 15 stacks. At 15 your Health regenerates three times as fast.',
+      desc: 'Let your fury loose: for 8 seconds your Frenzy won\'t decay over time (skills that spend Frenzy, like Wrath, still consume it) and can build to 15 stacks. At 15 your Health regenerates three times as fast.',
       tags: ['buff'], cost: 30, cooldown: 30, castTime: 0,
       duration: 8,
       needs: 'bare',
