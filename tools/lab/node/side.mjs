@@ -96,30 +96,37 @@ async function warmAll(mostMs) {
  * renderer (the Rust engine, `src/engine`), and no address asks for another; but `hdr`, a page booted at `?hdr=1`,
  * its canvas made in extended range as the engine starts (src/core/hdr.ts: a canvas is configured once).
  */
-export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false, hdr: false });
+export const LAB_BOOT = Object.freeze({ quality: null, resolution: null, cold: false, first: false, hdr: false });
 
 /** the cookie that chose the village while it was a beta a player opted into: the game reads none now, and it is set
  *  for an `--ab` side from before the village was the only lobby, whose page boots the village by it */
 const VILLAGE_COOKIE = 'last-stand-beta-village';
 
-/** The boot a command's `options` ask for (`--boot`, `--cold`, `--first`, `--hdr`). */
+/** The boot a command's `options` ask for. */
 export function bootOf(options) {
   const first = Boolean(options.first);
-  return { quality: options.boot ?? null, cold: first || Boolean(options.cold), first, hdr: Boolean(options.hdr) };
+  return {
+    quality: options.boot ?? null,
+    resolution: options['boot-resolution'] ?? null,
+    cold: first || Boolean(options.cold),
+    first,
+    hdr: Boolean(options.hdr),
+  };
 }
 
 /** How `boot` is said after the hero it booted: ` at low@518400`, `, cold`, `, a first visit`, or nothing for the
  *  lab's own. */
 export function bootText(boot) {
   const at = boot.quality ? ` at ${boot.quality}` : '';
+  const resolution = boot.resolution ? `, ${Number(boot.resolution) * 100}% resolution` : '';
   const kind = boot.first ? ', a first visit' : boot.cold ? ', cold' : '';
   const hdr = boot.hdr ? ', in HDR' : '';
-  return `${at}${kind}${hdr}`;
+  return `${at}${resolution}${kind}${hdr}`;
 }
 
 /** Whether two boots are the same. */
 function sameBoot(a, b) {
-  const alike = a.quality === b.quality && a.cold === b.cold;
+  const alike = a.quality === b.quality && a.cold === b.cold && (a.resolution ?? null) === (b.resolution ?? null);
   return alike && Boolean(a.first) === Boolean(b.first) && Boolean(a.hdr) === Boolean(b.hdr);
 }
 /** how much of a failed script's answer is said (Vite's message of what wouldn't compile, the start of it) */
@@ -739,7 +746,7 @@ export class Side {
    * side's (each after `prefix`), booted as `how` asks: at its `quality`, set as the player's setting.
    */
   async openPageIn(context, heroClass, prefix, how = LAB_BOOT) {
-    const { quality, cold, first, hdr } = how;
+    const { quality, resolution, cold, first, hdr } = how;
     // (nothing kept from the last boot: the game writes cookies of its own, the skill loadout's among them, and a boot
     // after them ended its set-up a frame apart from the first; storage is cleared as the page starts, browser.mjs)
     await context.clearCookies();
@@ -748,7 +755,8 @@ export class Side {
     const settled = quality ? { 'last-stand-quality': quality.split('@')[0] } : {};
     // (a first visit's has no saved hero: the game boots its default one, and opens on the hero selection screen)
     const hero = first ? {} : { 'last-stand-class': heroClass };
-    const cookies = { ...BOOT_COOKIES, [VILLAGE_COOKIE]: '1',...settled, ...hero };
+    const cookies = { ...BOOT_COOKIES, [VILLAGE_COOKIE]: '1', ...settled, ...hero };
+    if (resolution) cookies['last-stand-resolution'] = resolution;
     await context.addCookies(Object.entries(cookies).map(([name, value]) => ({ name, value, url: this.url })));
     const page = await context.newPage();
     // (the maps made once kept in the context's store, under a name for their code: src/core/kept.ts `keepAs`)

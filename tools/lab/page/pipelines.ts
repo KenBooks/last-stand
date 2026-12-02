@@ -10,7 +10,7 @@
 import * as aside from '../../../src/engine/pipelinesAside';
 import type { PipelineAsked } from '../../../src/engine/pipelinesAside';
 import { loadingSteps } from '../../../src/ui/loading';
-import { RUST } from '../../../src/engine/index';
+import { engineCanvas, RUST, rustSceneSize } from '../../../src/engine/index';
 import { G } from '../../../src/state';
 import type { Mesh, Node } from '../../../src/engine/api';
 import { askerOf } from './askers';
@@ -24,6 +24,7 @@ const census = (): PipelineAsked[] | undefined => (aside as { PIPELINES_ASKED?: 
 export interface PipelinesOptions {
   frames: number;
   canary: boolean;
+  bootResolution?: string;
 }
 
 /** How many of a kind were asked for, and how many of those a pass has set since. */
@@ -172,6 +173,21 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
     ...madeAtOnceLines(),
   ];
   const problems: string[] = [];
+  if (options.bootResolution !== undefined) {
+    const canvas = engineCanvas();
+    const scene = rustSceneSize();
+    const resolution = Number(options.bootResolution);
+    const direct = RUST.bridge?.levels.direct;
+    lines.push(`saved resolution ${resolution * 100}%: scene ${scene.width}x${scene.height}, `
+      + `canvas ${canvas?.width}x${canvas?.height}, direct drawing ${direct ? 'on' : 'off'}`);
+    // The canvas and scene are each rounded down from CSS dimensions.
+    if (!canvas || !scene.width || !scene.height
+      || Math.abs(scene.width - canvas.width * resolution) >= 1
+      || Math.abs(scene.height - canvas.height * resolution) >= 1) {
+      problems.push('the scene did not boot at the saved resolution');
+    }
+    if (resolution < 1 && direct) problems.push('the scaled scene drew directly onto the full-size canvas');
+  }
   if (options.canary) {
     lines.push('(the canary: what was drawn forgotten, and no frame stepped)');
     problems.push(drawn.length === 0

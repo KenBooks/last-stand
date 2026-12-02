@@ -9,12 +9,18 @@ const FRAMES = 120;
 export default {
   summary: 'the engine\'s scene pipelines the boot asks for, step by step and by kind (whole, after the depth, '
     + 'depth first, shadow, sprites), against those the lobby\'s frames then draw with: what the loading screen '
-    + 'waits for that nothing draws',
+    + 'waits for that nothing draws. `--boot-resolution` checks startup with a saved resolution',
   help: 'the engine\'s scene pipelines asked for under the loading screen (src/engine/pipelinesAside.ts), each '
     + 'boot step\'s by kind, and how many of them the lobby\'s frames draw with; the loading screen waits for every '
     + 'one (an Adreno 810 waited out its 12 s budget at "Warming the hearth", trace DMDE-1E1R). Run it with --cold '
     + 'and --boot verylow for a phone\'s boot',
   options: {
+    'boot-resolution': {
+      kind: 'choice',
+      choices: ['1', '0.75', '0.5', '0.25'],
+      usage: '1|0.75|0.5|0.25',
+      help: 'the saved resolution used on the first frame. Use with --boot verylow to check scaled startup',
+    },
     frames: {
       kind: 'number',
       help: `frames of the lobby drawn before reading what was drawn with (${FRAMES})`,
@@ -26,7 +32,11 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('pipelines', { frames: options.frames ?? FRAMES, canary: Boolean(options.canary) });
+    return side.command('pipelines', {
+      frames: options.frames ?? FRAMES,
+      canary: Boolean(options.canary),
+      bootResolution: options['boot-resolution'],
+    });
   },
   textOf: asText,
   problemsOf: problemsIn,
