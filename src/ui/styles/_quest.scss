@@ -1,0 +1,29 @@
+// Hollis's hunt (ui/questTracker.ts): the quest's card under the village's minimap, in the
+// training tracker's style beside it, never in its place.
+@use 'theme' as *;
+
+#quest { align-self: flex-end; box-sizing: border-box; width: 250px; margin: 8px 6px 0 0;
+  padding: 8px 10px; background: $well; border: 1px solid rgba($frame, .6); border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .5); }
+#quest.hidden { display: none; }
+#quest .q-title { font: 700 13px/1.3 $font-display; color: #ffc85a; letter-spacing: .02em; }
+#quest .q-count { font: 700 12px/1.4 $font-body; color: var(--ink); margin-top: 2px; }
+#quest .q-hint { font: italic 12px/1.35 $font-body; color: var(--ink-dim); margin-top: 2px; }
+#quest .q-done { font: 600 11px/1.3 $font-body; letter-spacing: .06em; text-transform: uppercase;
+  color: #9fe6a0; margin-top: 4px; }
+#quest .q-done:empty { display: none; }
+#quest.done, #quest.found { border-color: rgba(255, 200, 90, .9); }
+#quest .q-next { font: 700 12px/1.35 $font-body; color: #ffc85a; margin-top: 4px; }
+#quest .q-next::before { content: '\25B8\00a0'; }
+#quest .q-next:empty { display: none; }
+// (inside a house the minimap's column holds the quest's card alone: ui/hud.ts `updateVillageMinimap`)
+#minimap-wrap.indoors > :not(#quest) { display: none; }
+
+/* a short screen (a phone held sideways): no room under the minimap above the skill buttons' arc, so the quest
+   stands beside the minimap with the training, left of it where both show (src/ui/AGENTS.md) */
+@media (max-height: 520px) {
+  #quest { position: absolute; top: calc(42px / var(--hud, 1)); right: 492px; width: 220px; margin: 0; }
+}
+@media (max-height: 340px) {
+  body.touch:not(.unarmed) #quest { right: 548px; }
+}

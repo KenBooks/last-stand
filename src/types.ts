@@ -362,6 +362,8 @@ export interface Profile {
   /** what the village's folk remember of this hero (ui/talk.ts), by who they are: how many times they've talked, and
    *  the nodes of their talk he's heard */
   talk?: Record<string, { visits: number; heard: string[] }>;
+  /** Hollis's lost-parchment hunt (game/hollisQuest.ts): per hero, so an unfinished hunt saves and a party hunts alone */
+  questHollis?: { started: boolean; collected: string[]; done: boolean };
 }
 
 // ---------------------------------------------------------------------------

@@ -497,6 +497,23 @@ function plantCanary(c: BaseAudioContext): void {
   note.start(0);
 }
 
+/** The sounds of the modules in src/core/sounds (a foe's, a skill's, a quest's own), by `<module>.<name>`
+ *  (`parchment.pickup`): each module exports objects of its sounds, read as they load. */
+function moduleSounds(): Record<string, Play> {
+  const modules = import.meta.glob('../../../src/core/sounds/*.ts', { eager: true });
+  const found: Record<string, Play> = {};
+  for (const [path, module] of Object.entries(modules)) {
+    const file = path.split('/').pop()!.replace(/[.]ts$/, '');
+    for (const value of Object.values(module as Record<string, unknown>)) {
+      if (!value || typeof value !== 'object') continue;
+      for (const [name, sound] of Object.entries(value as Record<string, unknown>)) {
+        if (typeof sound === 'function') found[`${file}.${name}`] = sound as Play;
+      }
+    }
+  }
+  return found;
+}
+
 /** A cue played: the first of its sounds the game has, called; or a kept stop called. Returns what it couldn't do. */
 function playCue(cue: Cue, kept: Map<string, Play>): string | null {
   if (cue.stop) {
@@ -505,7 +522,7 @@ function playCue(cue: Cue, kept: Map<string, Play>): string | null {
     stop();
     return null;
   }
-  const sounds = sfx as unknown as Record<string, Play | undefined>;
+  const sounds = { ...moduleSounds(), ...(sfx as unknown as Record<string, Play | undefined>) };
   const name = cue.sound?.find((sound) => sounds[sound]);
   if (!name) return cue.optional ? null : `the game has no ${cue.sound?.join(' or ')}`;
   const result = sounds[name]!(...(cue.args ?? []));

@@ -152,11 +152,21 @@ function minimapOut(shown: boolean): void {
 }
 
 /** The village's frame of the minimap: out while the village takes the hero's input (no panel, map or screen over
- *  it), as in a run, so a player knows it before their first fight. */
-export function updateVillageMinimap(dt: number, visible: boolean): void {
+ *  it), as in a run, so a player knows it before their first fight. Inside a house (`indoors`) its column stands with
+ *  the minimap and the rest of it put away, so a quest's card under it still shows there (ui/questTracker.ts). */
+export function updateVillageMinimap(dt: number, visible: boolean, indoors = false): void {
   if (G.mode === 'run') return;
-  minimapOut(visible);
+  minimapOut(visible || indoors);
+  setIndoors(!visible && indoors);
   if (visible) tickMinimap(dt);
+}
+
+/** whether the minimap's column stands inside a house, its card alone (as last set) */
+let indoorsShown = false;
+function setIndoors(on: boolean): void {
+  if (on === indoorsShown) return;
+  indoorsShown = on;
+  $('#minimap-wrap').classList.toggle('indoors', on);
 }
 
 /** The minimap drawn once under the loading screen: its village is drawn into a canvas of its own the first time,

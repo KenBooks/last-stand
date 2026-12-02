@@ -18,6 +18,7 @@ import { mulberry } from '../../util';
 import { keeperTalk, tavernKeeper } from '../tavernKeeper';
 import { TOP_THINGS } from '../tavernTables';
 import { BAR_STOOL_HIGH, BAR_STOOL_RUNG, BAR_STOOL_X, BAR_STOOLS } from '../../data/tavern';
+import { buildRoomParchment } from '../parchments';
 
 /** Two axes crossed behind a round shield on a wall (its frame, facing +z), centred at (x, y). */
 function crossedAxes(g: Node, M: Mats, x: number, y: number): void {
@@ -190,6 +191,8 @@ export function build(group: Node): Room {
   rug(g, M, 0.2, 2.2, 2.0, 1.4, ['#3a2414', '#a07030', '#5a1a14'], 77);
   // (its keeper behind the bar, his cask, his mugs and his ale: world/tavernKeeper.ts)
   const keep = tavernKeeper(b, () => keeperTalk.talking);
+  // (one lost page behind the bar while the hunt shows it: world/parchments.ts)
+  buildRoomParchment(g, 'tavern', 1.8, -1.4);
   return finish(id, b, {
     *seatFolk() { yield* keep.seatSteps(); },
     keeper: keep.keeper, serveAle: keep.serve, always: keep.always, tavern: () => keep,
