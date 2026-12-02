@@ -19,8 +19,14 @@ import { holdThroughDoor } from './housesDoor';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 import { cardIndoors, cardOutOfRuns, circletOnItsCushion, handIn, notCompleteYet, type Found } from './questHandIn';
 import { cardLine, cardOnScreen, cardProblems } from './questCard';
+import { cardFolds, cardLaidOut, cardOpened, cardSteady } from './questCardLayout';
+import { questCardDrawn } from '../../../src/ui/questPanel';
 
-export interface QuestOptions { canary: boolean }
+export interface QuestOptions {
+  canary: boolean;
+  /** the quest panel alone, at this screen: taken up, laid out, folded and opened, and out of doors after a page */
+  card?: boolean;
+}
 
 /** where the notice board's page is pictured from as the player comes on it: the road beside the board (x, z) */
 const NOTICE_SEEN_FROM: [number, number] = [-6.8, -2.6];
@@ -54,6 +60,7 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
   await viewAs(lab, 'third');
   // (a hunt of its own every run: nothing of an earlier run in this browser's storage)
   delete (G.profile as { questHollis?: unknown }).questHollis;
+  cardOpened();
   Object.assign(G.profile.records, { runs: 0, bestWave: 0, banked: 0, bestReached: {} });
   saveProfile(G.profile);
 
@@ -140,6 +147,10 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     problems.push(...step.problems);
     moments.push(...step.moments);
   };
+  // (the quest panel: every part inside it and inside the screen, folded by its arrow and opened again)
+  const openAtFirst = questCardDrawn();
+  take(await cardLaidOut(lab, 'taken up', options.canary));
+  take(await cardFolds(lab, options.canary));
   // (still in the library: the card shown inside a house as out of doors)
   take(await cardIndoors(lab, options.canary));
 
@@ -202,8 +213,18 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     taken = hq.questCount();
     lines.push(`page ${spot.id}: ${taken} of ${hq.spots.length}${spot.room ? ` (in the ${spot.room})` : ''}`);
     if (taken !== hq.spots.indexOf(spot) + 1) problems.push(`quest: the count after the ${spot.id} page is ${taken}`);
-    // (the hunt under way and the hero out of doors: the card in a run, and in the training grounds)
-    if (spot === hq.spots[0]) take(await cardOutOfRuns(lab, options.canary));
+    if (spot === hq.spots[0]) {
+      // (the count changed, nothing else: the card as large as it was)
+      await lab.step(5);
+      take(cardSteady(openAtFirst, questCardDrawn(), 'from 0 to 1 of 10'));
+      take(await cardLaidOut(lab, 'out of doors', false));
+      if (options.card) {
+        moments.push(await lab.screen('quest-card-open', ['out of doors, open: 1 of 10']));
+        return { text: lines.join('\n'), problems, moments };
+      }
+      // (the hunt under way and the hero out of doors: the card in a run, and in the training grounds)
+      take(await cardOutOfRuns(lab, options.canary));
+    }
   }
   // (every page found: nothing complete yet, the card sending him back to Hollis)
   take(await notCompleteYet(lab, hq, options.canary));

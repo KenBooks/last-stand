@@ -14,9 +14,16 @@ import { refreshCirclet } from '../world/trophies/circlet';
 import { HOLLIS_QUEST } from '../data/quests/hollis';
 import { G } from '../state';
 import { initQuestPanel } from './questPanel';
+import { readCookie, writeCookie } from '../core/cookies';
+
+/** the cookie keeping whether the card is folded to its header (`1`) or open */
+const FOLDED_COOKIE = 'last-stand-quest-folded';
+/** a harness's hold: the arrow does nothing (`lab quest --canary`) */
+export const QUEST_FOLD = { dead: false };
 
 let root: HTMLElement, title: HTMLElement, count: HTMLElement, hint: HTMLElement, next: HTMLElement, doneLine: HTMLElement;
 let shown = false;
+let fold: HTMLButtonElement;
 
 /** whether the card is wanted now: the hunt under way (from its start to its hand-in: done, the artifact's card told
  *  it) and the hero in the village or its houses, where the hunt is, never in a run */
@@ -37,6 +44,8 @@ function render(): void {
   next.textContent = found ? 'Return to Brother Hollis in the library' : '';
   doneLine.textContent = '';
   root.classList.toggle('found', found);
+  // (folded, the header says the quest and its count alone)
+  root.dataset.short = `Quest · ${n}/${need}`;
   root.classList.remove('done');
 }
 
@@ -46,6 +55,17 @@ function setShown(on: boolean): void {
   root.classList.toggle('hidden', !on);
 }
 
+/** Whether the card is folded to its header. */
+export const questFolded = (): boolean => root.classList.contains('folded');
+
+/** The card folded to its header or opened, kept for the next visit when the player chose it (`keep`). */
+function setFolded(folded: boolean, keep: boolean): void {
+  root.classList.toggle('folded', folded);
+  fold.setAttribute('aria-expanded', String(!folded));
+  fold.setAttribute('aria-label', folded ? 'Open the quest' : 'Fold the quest');
+  if (keep) writeCookie(FOLDED_COOKIE, folded ? '1' : '0');
+}
+
 export function initQuestTracker(): void {
   root = document.querySelector<HTMLElement>('#quest')!;
   title = root.querySelector<HTMLElement>('.q-title')!;
@@ -53,6 +73,11 @@ export function initQuestTracker(): void {
   hint = root.querySelector<HTMLElement>('.q-hint')!;
   next = root.querySelector<HTMLElement>('.q-next')!;
   doneLine = root.querySelector<HTMLElement>('.q-done')!;
+  fold = root.querySelector<HTMLButtonElement>('.q-fold')!;
+  setFolded(readCookie(FOLDED_COOKIE) === '1', false);
+  fold.addEventListener('click', () => {
+    if (!QUEST_FOLD.dead) setFolded(!questFolded(), true);
+  });
   // (drawn by the engine: the page's card is out of sight in the minimap's column, ui/questPanel.ts)
   initQuestPanel();
   render();

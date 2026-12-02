@@ -11,20 +11,28 @@ export default {
     + 'the card inside a house and never in a run or the training grounds, nothing complete before the hand-in, Hollis holding the circlet out on his palms and the artifact\'s '
     + 'card, the circlet on its cushion; `--canary` unmarks the quest option, hides the tracker and the card indoors, '
     + 'forces the card on in a run and in the training grounds, '
-    + 'lifts a page 3 cm, says complete early and turns the circlet round and off his palms, each of which must be found',
+    + 'lifts a page 3 cm, says complete early and turns the circlet round and off his palms, each of which must be found; '
+    + 'the quest panel laid out inside the screen, folded by its arrow (a click) and opened (a tap), its fold kept; '
+    + '`--card` checks the panel alone at a screen, in seconds',
   help: 'Hollis’s lost-parchment hunt: wave-10 gate, marked quest option, briefing, side-panel count to 10 of 10, '
     + 'saved progress, circlet reward and +2% pace, each parchment resting on its surface and pictured where it lies',
   options: {
     canary: {
       kind: 'switch',
-      help: 'unmark the quest option, hide the tracker and the card indoors, force the card on in a run and in the '
+      help: 'unmark the quest option, hide the tracker and the card indoors, say a title past the card\'s edge, '
+        + 'have its arrow do nothing, force the card on in a run and in the '
         + 'training grounds, lift a page 3 cm, say complete before '
         + 'the hand-in and turn the circlet round and off Hollis\'s palms, each of which must be found',
+    },
+    card: {
+      kind: 'switch',
+      help: 'the quest panel alone, at this screen: taken up, laid out, folded and opened again, and out of doors '
+        + 'after a page; the rest of the hunt left (every size of screen in turn: --screen)',
     },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('quest', { canary: Boolean(options.canary) });
+    return side.command('quest', { canary: Boolean(options.canary), card: Boolean(options.card) });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('quest'), session.browser);

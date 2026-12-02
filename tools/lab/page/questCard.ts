@@ -29,7 +29,7 @@ export interface CardSeen {
 }
 
 /** Frames stepped until the kit has painted every word waiting, at most `PAINT_MOST`. */
-async function painted(lab: Lab): Promise<void> {
+export async function painted(lab: Lab): Promise<void> {
   let frames = 0;
   do {
     await lab.step(1);
@@ -38,7 +38,7 @@ async function painted(lab: Lab): Promise<void> {
 }
 
 /** Whether `box` lies whole inside the window. */
-const inWindow = (box: { x: number; y: number; w: number; h: number }): boolean =>
+export const inWindow = (box: { x: number; y: number; w: number; h: number }): boolean =>
   box.x >= 0 && box.y >= 0 && box.x + box.w <= innerWidth + 0.5 && box.y + box.h <= innerHeight + 0.5;
 
 /** The card as the frame shows it now. `hideForCanary`: the drawn card hidden for the shown read, which must then
