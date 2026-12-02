@@ -82,6 +82,10 @@ backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the en
 end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
 
 <!-- sorted -->
+- `audioBudget.ts`: budget live effects on the audio clock. Repeated impacts give way first and key cues have
+  more headroom. A sound is admitted as a group before it allocates nodes. Track both sample sources and
+  oscillators through their scheduled releases. The shared reverb rings out while completed voices disconnect
+  their local feedback paths. Check with `npm run lab -- audio-load --cold`.
 - `backgroundTick.ts`: what must go on while the page is hidden (a co-op host's fight, `backgroundStep` in `main.ts`) is ticked by a dedicated worker's timer as well as the page's own (`everyTickEvenHidden`): Chrome runs a hidden page's timers once a second, and once a minute after five minutes hidden, and the host's step caught up 1.5 s a tick, so a host who looked at another window for a while left every foe standing on the guests' screens while each hero still ran (#845; the leading cause, not reproduced: the lab can't hide a page, and the worker's timers keeping their time hidden is what `hiddenBoot.ts` measured on players' boots).
   `lab coop --scenarios hidden-host` simulates the hidden flag and holds both animation frames and the page timer.
   It lets the worker run on real time, waits for a wave and a foe on the host, then checks the guest receives the wave.

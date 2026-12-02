@@ -1,5 +1,6 @@
 // Procedural sound effects with WebAudio (no audio files; the music is `music.ts`), and the volumes the settings set.
 import { readCookie, writeCookie } from './cookies';
+import { AudioBudget, type SoundPriority } from './audioBudget';
 
 /** the game's own context, which the music shares */
 let live: AudioContext | null = null;
@@ -10,6 +11,7 @@ let noiseBuf: AudioBuffer | null = null;
 let crackleBuf: AudioBuffer | null = null;
 let arcBuf: AudioBuffer | null = null;
 let last: Record<string, number> = {};
+const budget = new AudioBudget();
 /** the effects' level at full volume */
 const LEVEL = 0.45;
 
@@ -31,10 +33,14 @@ const VOLUME_EASE = 0.03;
 /** Called at boot (the context starts suspended: opening the audio device is slow, so it happens
  *  behind the loading screen) and on every user gesture (which lets it resume). */
 export function initAudio(): void {
-  if (live) { if (live.state === 'suspended') void live.resume(); return; }
+  if (live) {
+    if (live.state !== 'running' && live.state !== 'closed') void live.resume().catch(() => undefined);
+    return;
+  }
   try {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    live = new Ctor();
+    // Request enough buffering for real-time mixing under load while keeping combat cues responsive.
+    live = new Ctor({ latencyHint: 0.035 });
   } catch { return; }
   const out = live.createGain(); out.connect(live.destination);
   const music = live.createGain(); music.connect(out);
@@ -183,7 +189,9 @@ export function noise({ dur = 0.3, freq = 1200, q = 1, type = 'bandpass', gain =
   if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + dur);
   const g = c.createGain(); env(g, t, attack, gain, dur);
   src.connect(f).connect(g).connect(master!);
-  src.start(t, Math.random()); src.stop(t + dur + attack + 0.05);
+  const until = t + dur + attack + 0.05, offset = Math.random();
+  src.start(t, offset); src.stop(until);
+  if (c === live) budget.add(1, Math.min(until, t + src.buffer!.duration - offset));
 }
 
 interface ToneOpts { freq?: number; to?: number | null; dur?: number; type?: OscillatorType; gain?: number; attack?: number; delay?: number }
@@ -194,7 +202,9 @@ function tone({ freq = 440, to = null, dur = 0.3, type = 'sine', gain = 0.3, att
   if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
   const g = c.createGain(); env(g, t, attack, gain, dur);
   o.connect(g).connect(master!);
-  o.start(t); o.stop(t + dur + attack + 0.05);
+  const until = t + dur + attack + 0.05;
+  o.start(t); o.stop(until);
+  if (c === live) budget.add(1, until);
 }
 
 /** A shared hall the spells ring in: a convolver over a stereo impulse of noise decaying over 2.6 s, darkening as
@@ -247,6 +257,8 @@ export function voice(fadeIn: number, wet: number) {
   const send = c.createGain(); send.gain.value = wet;
   out.connect(send).connect(space());
   const oscs: OscillatorNode[] = [], srcs: AudioBufferSourceNode[] = [];
+  const delays: DelayNode[] = [];
+  let playing: ReturnType<AudioBudget['add']> | undefined;
   const osc = (type: OscillatorType, freq: number, to: AudioNode): OscillatorNode => {
     const o = c.createOscillator(); o.type = type; o.frequency.value = freq; o.connect(to); oscs.push(o); return o;
   };
@@ -290,11 +302,29 @@ export function voice(fadeIn: number, wet: number) {
     const d = c.createDelay(0.05); d.delayTime.value = ms / 1000;
     const fb = c.createGain(); fb.gain.value = feedback;
     input.connect(to); input.connect(d); d.connect(fb).connect(d); d.connect(to);
+    delays.push(d);
     lfo(rate, depthMs / 1000, d.delayTime);
     return input;
   };
-  const start = (): void => { srcs.forEach((s) => s.start(t, Math.random() * 1.2)); oscs.forEach((o) => o.start(t)); };
-  const stopAt = (at: number): void => { srcs.forEach((s) => s.stop(at)); oscs.forEach((o) => o.stop(at)); };
+  const start = (): void => {
+    const first = srcs[0] ?? oscs[0];
+    if (c === live && first) {
+      playing = budget.add(srcs.length + oscs.length, Infinity);
+      // All sources end together. Disconnect local feedback while the shared hall rings out.
+      first.onended = () => {
+        for (const delay of delays) delay.disconnect();
+        out.disconnect();
+        send.disconnect();
+      };
+    }
+    srcs.forEach((s) => s.start(t, Math.random() * 1.2));
+    oscs.forEach((o) => o.start(t));
+  };
+  const stopAt = (at: number): void => {
+    srcs.forEach((s) => s.stop(at));
+    oscs.forEach((o) => o.stop(at));
+    if (playing) playing.until = at;
+  };
   /** fade out over `fade` s, everything stopped just after (the hall rings on); returns when it began */
   const end = (fade: number): number => {
     const n = c.currentTime;
@@ -1981,11 +2011,16 @@ function whenRunning(play: () => void, late: number): void {
   void live.resume().catch(() => undefined);
 }
 
-/** Wrap a sound so it silently does nothing until audio is unlocked. */
-export const guard = <A extends unknown[], R>(fn: (...a: A) => R) => (...a: A): R | undefined => (ctx ? fn(...a) : undefined);
+/** Admit a complete live effect before allocating its graph. Offline renders keep the complete mix. */
+export const guard = <A extends unknown[], R>(fn: (...a: A) => R, priority: SoundPriority = 'effect') =>
+  (...a: A): R | undefined => {
+    const c = ctx;
+    if (!c || (c === live && !budget.allows(c.currentTime, priority))) return;
+    return fn(...a);
+  };
 export const sfx = {
   /** a bow drawn over `dur` s and held (`heavy`: 1 a sheaf or a lancewood shaft): returns its stop() */
-  bowDraw: guard((dur: number, heavy: number) => bowDraw(dur, heavy)),
+  bowDraw: guard((dur: number, heavy: number) => bowDraw(dur, heavy), 'cue'),
   /** a bow come to full draw: the glint on the arrowhead */
   bowReady: guard(() => { drawFull(); }),
   /** `n` arrows taken from the quiver, on the string `delay` s from now */
@@ -2000,49 +2035,49 @@ export const sfx = {
   volley: guard(() => { if (throttle('volley', 60)) return; volleyLoose(); }),
   split: guard((fall: number = 0.45) => { if (throttle('split', 60)) return; rainSplit(fall); }),
   /** an arrow into a foe (`size`: how hard; `through`: a lancewood shaft driven on through it) */
-  arrowHit: guard((size: number = 1, through: boolean = false) => { if (throttle('arrowHit', 45)) return; arrowHit(size, through); }),
+  arrowHit: guard((size: number = 1, through: boolean = false) => { if (throttle('arrowHit', 45)) return; arrowHit(size, through); }, 'detail'),
   /** an arrow come to rest in the ground, in wood or in water */
-  arrowLand: guard((into: ArrowLanding) => { if (throttle('arrowLand', 50)) return; arrowLand(into); }),
+  arrowLand: guard((into: ArrowLanding) => { if (throttle('arrowLand', 50)) return; arrowLand(into); }, 'detail'),
   /** a blow on wood and straw (a foe's thrown thing landing, a blow dodged) */
-  thud: guard(() => { if (throttle('thud', 70)) return; noise({ dur: 0.08, freq: 500, type: 'lowpass', gain: 0.22 }); noise({ dur: 0.05, freq: 2600, q: 2, gain: 0.04 }); }),
+  thud: guard(() => { if (throttle('thud', 70)) return; noise({ dur: 0.08, freq: 500, type: 'lowpass', gain: 0.22 }); noise({ dur: 0.05, freq: 2600, q: 2, gain: 0.04 }); }, 'detail'),
   /** an arrow glancing off stone: its head's tick, a scrape, the shaft clattering down */
-  ricochet: guard(() => { if (throttle('ricochet', 70)) return; arrowGlance(); }),
+  ricochet: guard(() => { if (throttle('ricochet', 70)) return; arrowGlance(); }, 'detail'),
   /** a foe marked as quarry */
   mark: guard(() => { quarrySnap(); }),
   /** a marked foe's kill: the cooldowns come back */
   refresh: guard(() => { quiverBack(); }),
   /** the Strawman raised out of the ground in `rise` s, struck by a foe, and sinking back over `sink` s */
   straw: guard((rise: number = 0.3) => { strawRise(rise); }),
-  strawHit: guard(() => { if (throttle('strawHit', 70)) return; strawHit(); }),
+  strawHit: guard(() => { if (throttle('strawHit', 70)) return; strawHit(); }, 'detail'),
   strawSink: guard((sink: number = 0.45) => { strawSink(sink); }),
   /** the Hedgeward driven up out of the ground, a blow on it, and its breaking */
   hedgeRise: guard(() => hedgeRise()),
-  hedgeHit: guard(() => { if (throttle('hedgeHit', 70)) return; hedgeHit(); }),
+  hedgeHit: guard(() => { if (throttle('hedgeHit', 70)) return; hedgeHit(); }, 'detail'),
   hedgeBreak: guard(() => hedgeBreak()),
   /** Splintering Bolt cast, at every cast (a held button casts again and again) */
   bolt: guard(() => { if (throttle('bolt', 60)) return; boltCast(); }),
   /** a Splintering Bolt bursting on a foe: the bolt itself, splitting (`split`), or one of its splits */
-  boltBurst: guard((split: boolean) => { if (throttle(split ? 'boltBurst' : 'boltSplit', 40)) return; boltBurst(split); }),
-  boltHit: guard(() => { if (throttle('boltHit', 45)) return; noise({ dur: 0.12, freq: 3000, q: 1.5, gain: 0.12 }); }),
+  boltBurst: guard((split: boolean) => { if (throttle(split ? 'boltBurst' : 'boltSplit', 40)) return; boltBurst(split); }, 'detail'),
+  boltHit: guard(() => { if (throttle('boltHit', 45)) return; noise({ dur: 0.12, freq: 3000, q: 1.5, gain: 0.12 }); }, 'detail'),
   // The staffs' own spells (#402)
   cinder: guard(() => { if (throttle('cinder', 120)) return; cinderCast(); }),
   cinderBurst: guard(() => { if (throttle('cinderBurst', 80)) return; cinderBlast(); }),
   /** Stormcall's charge, gathered over `dur` s and held (returns a stop()) */
-  stormCharge: guard((dur: number) => stormGather(dur)),
+  stormCharge: guard((dur: number) => stormGather(dur), 'cue'),
   /** Stormcall let go, and its strike landing (`power` 0..1: how far it was charged) */
   storm: guard((power: number = 1) => { if (throttle('storm', 60)) return; stormLeap(power); }),
   stormStrike: guard((power: number = 1) => { if (throttle('stormStrike', 60)) return; stormLand(power); }),
   /** Lifethread's beam held (returns a stop()) */
-  thread: guard(() => threadHeld()),
+  thread: guard(() => threadHeld(), 'cue'),
   starfallCall: guard(() => { starfallFalling(); }),
   starfallImpact: guard(() => { if (throttle('sfi', 50)) return; starfallStrike(); }),
   /** Void Lance's portal drawn over `dur` s (returns its stop()) */
-  lanceCharge: guard((dur: number) => lanceInhale(dur)),
+  lanceCharge: guard((dur: number) => lanceInhale(dur), 'cue'),
   /** Void Lance bursting out of its portal, then held (returns its stop()) */
-  lance: guard(() => { lanceBurst(); return lanceDrone(); }),
+  lance: guard(() => { lanceBurst(); return lanceDrone(); }, 'cue'),
   nova: guard(() => { novaBurst(); }),
   /** Maelstrom thrown, then spinning for `dur` s (returns its stop(), for a storm cut short) */
-  maelstrom: guard((dur: number) => { maelstromBurst(); return maelstromSpin(dur); }),
+  maelstrom: guard((dur: number) => { maelstromBurst(); return maelstromSpin(dur); }, 'cue'),
   zap: guard(() => { if (throttle('zap', 70)) return; noise({ dur: 0.1, freq: 6000, type: 'highpass', gain: 0.12 }); tone({ freq: 180, to: 60, dur: 0.1, type: 'square', gain: 0.05 }); }),
   /** coming apart into light and crossing: a rush of air rising, and a shimmer rising with it */
   blink: guard(() => { noise({ dur: 0.32, freq: 900, sweep: 4200, q: 1.4, gain: 0.14 }); tone({ freq: 520, to: 1560, dur: 0.22, gain: 0.06 }); tone({ freq: 784, to: 2350, dur: 0.18, type: 'triangle', gain: 0.04, delay: 0.03 }); }),
@@ -2052,21 +2087,21 @@ export const sfx = {
   /** Veilstep: gone, and formed again where he lands `dur` s later (the dodge keeps `blink`) */
   veilstep: guard((dur: number) => { veilstepPass(dur); }),
   potion: guard(() => { noise({ dur: 0.35, freq: 800, sweep: 2500, q: 5, gain: 0.15 }); tone({ freq: 440, to: 880, dur: 0.4, gain: 0.08 }); }),
-  hurt: guard(() => { if (throttle('hurt', 120)) return; noise({ dur: 0.18, freq: 500, type: 'lowpass', gain: 0.35 }); tone({ freq: 160, to: 90, dur: 0.15, type: 'square', gain: 0.05 }); }),
-  enemyDie: guard(() => { if (throttle('die', 40)) return; noise({ dur: 0.35, freq: 700, sweep: 200, q: 1, gain: 0.18 }); }),
+  hurt: guard(() => { if (throttle('hurt', 120)) return; noise({ dur: 0.18, freq: 500, type: 'lowpass', gain: 0.35 }); tone({ freq: 160, to: 90, dur: 0.15, type: 'square', gain: 0.05 }); }, 'cue'),
+  enemyDie: guard(() => { if (throttle('die', 40)) return; noise({ dur: 0.35, freq: 700, sweep: 200, q: 1, gain: 0.18 }); }, 'detail'),
   /** a body landing, `k` how hard (0 to 1) */
-  bodyFall: guard((k: number) => { if (throttle('fall', 60)) return; noise({ dur: 0.14 + k * 0.1, freq: 260, type: 'lowpass', gain: 0.12 + k * 0.22 }); tone({ freq: 75, to: 40, dur: 0.12, gain: 0.05 + k * 0.1 }); }),
+  bodyFall: guard((k: number) => { if (throttle('fall', 60)) return; noise({ dur: 0.14 + k * 0.1, freq: 260, type: 'lowpass', gain: 0.12 + k * 0.22 }); tone({ freq: 75, to: 40, dur: 0.12, gain: 0.05 + k * 0.1 }); }, 'detail'),
   /** a body frozen stiff breaking into shards */
-  shatter: guard(() => { if (throttle('shatter', 50)) return; noise({ dur: 0.35, freq: 5200, sweep: 2400, q: 1.2, gain: 0.16 }); [2350, 3140, 3720].forEach((f, i) => tone({ freq: f, dur: 0.25, gain: 0.025, type: 'triangle', delay: i * 0.03 })); }),
+  shatter: guard(() => { if (throttle('shatter', 50)) return; noise({ dur: 0.35, freq: 5200, sweep: 2400, q: 1.2, gain: 0.16 }); [2350, 3140, 3720].forEach((f, i) => tone({ freq: f, dur: 0.25, gain: 0.025, type: 'triangle', delay: i * 0.03 })); }, 'detail'),
   slam: guard(() => { noise({ dur: 0.8, freq: 120, type: 'lowpass', gain: 0.7 }); tone({ freq: 60, to: 28, dur: 0.6, gain: 0.5 }); }),
   /** a prop breaking: rock and timber giving way */
-  crumble: guard(() => { noise({ dur: 0.55, freq: 700, sweep: 140, type: 'lowpass', q: 1.2, gain: 0.5 }); noise({ dur: 0.2, freq: 2400, q: 2, gain: 0.12 }); tone({ freq: 90, to: 40, dur: 0.4, gain: 0.3 }); }),
+  crumble: guard(() => { noise({ dur: 0.55, freq: 700, sweep: 140, type: 'lowpass', q: 1.2, gain: 0.5 }); noise({ dur: 0.2, freq: 2400, q: 2, gain: 0.12 }); tone({ freq: 90, to: 40, dur: 0.4, gain: 0.3 }); }, 'detail'),
   witchCast: guard(() => { if (throttle('wc', 90)) return; tone({ freq: 300, to: 700, dur: 0.3, type: 'sawtooth', gain: 0.03 }); }),
   loot: guard((r: number) => { const base = [520, 620, 740, 880, 1040, 1170, 1250][r] || 520; tone({ freq: base, dur: 0.35, gain: 0.08 }); if (r >= 3) tone({ freq: base * 1.5, dur: 0.6, gain: 0.07, delay: 0.08 }); if (r >= 4) tone({ freq: base * 2, dur: 0.9, gain: 0.06, delay: 0.16 }); if (r >= 5) tone({ freq: base / 2, dur: 1.4, type: 'triangle', gain: 0.07, delay: 0.24, attack: 0.15 }); if (r >= 6) tone({ freq: base * 3, dur: 1.2, gain: 0.05, delay: 0.36, attack: 0.2 }); }),
   pickup: guard(() => { if (throttle('pickup', 60)) return; tone({ freq: 1200, to: 1600, dur: 0.08, gain: 0.05 }); }),
-  waveStart: guard(() => { tone({ freq: 110, dur: 1.4, type: 'sawtooth', gain: 0.08, attack: 0.2 }); tone({ freq: 165, dur: 1.4, type: 'sawtooth', gain: 0.05, attack: 0.25 }); noise({ dur: 1.0, freq: 200, type: 'lowpass', gain: 0.3, attack: 0.1 }); }),
-  waveClear: guard(() => { [392, 494, 587, 784].forEach((f, i) => tone({ freq: f, dur: 1.0, gain: 0.07, type: 'triangle', delay: i * 0.1 })); }),
-  death: guard(() => { tone({ freq: 220, to: 55, dur: 2.0, type: 'sawtooth', gain: 0.1 }); noise({ dur: 1.5, freq: 300, type: 'lowpass', gain: 0.3 }); }),
+  waveStart: guard(() => { tone({ freq: 110, dur: 1.4, type: 'sawtooth', gain: 0.08, attack: 0.2 }); tone({ freq: 165, dur: 1.4, type: 'sawtooth', gain: 0.05, attack: 0.25 }); noise({ dur: 1.0, freq: 200, type: 'lowpass', gain: 0.3, attack: 0.1 }); }, 'cue'),
+  waveClear: guard(() => { [392, 494, 587, 784].forEach((f, i) => tone({ freq: f, dur: 1.0, gain: 0.07, type: 'triangle', delay: i * 0.1 })); }, 'cue'),
+  death: guard(() => { tone({ freq: 220, to: 55, dur: 2.0, type: 'sawtooth', gain: 0.1 }); noise({ dur: 1.5, freq: 300, type: 'lowpass', gain: 0.3 }); }, 'cue'),
   salvage: guard(() => { noise({ dur: 0.25, freq: 900, sweep: 200, q: 2, gain: 0.25 }); tone({ freq: 300, to: 120, dur: 0.2, type: 'square', gain: 0.04 }); }),
   swing: guard(() => { if (throttle('swing', 70)) return; noise({ dur: 0.2, freq: 900, sweep: 2600, q: 1.4, gain: 0.2, attack: 0.03 }); }),
   clang: guard(() => { if (throttle('clang', 60)) return; noise({ dur: 0.15, freq: 3200, q: 3, gain: 0.14 }); tone({ freq: 1180, to: 900, dur: 0.18, type: 'triangle', gain: 0.04 }); tone({ freq: 220, to: 110, dur: 0.12, type: 'square', gain: 0.04 }); }),
@@ -2076,27 +2111,27 @@ export const sfx = {
   /** Twin Fangs cast: its lunge and its two cuts, `first` s on and `apart` s after */
   fangs: guard((first: number, apart: number) => { fangs(first, apart); }),
   /** a fang biting: the right blade's (0) or the left's (1) */
-  fangBite: guard((i: number) => { fangBite(i); }),
+  fangBite: guard((i: number) => { fangBite(i); }, 'detail'),
   /** Thunder Crescent: the weapon brought down over `lead` s, its strike into the ground, its lightning on a foe */
   crescentSwing: guard((lead: number) => { crescentSwing(lead); }),
   crescent: guard(() => { crescentStrike(); }),
-  crescentArc: guard(() => { if (throttle('crescentArc', 60)) return; crescentArc(); }),
+  crescentArc: guard(() => { if (throttle('crescentArc', 60)) return; crescentArc(); }, 'detail'),
   /** a blow caught on the shield; one too big for it */
   shieldBlock: guard(() => { if (throttle('shieldBlock', 60)) return; shieldBlock(); }),
   guardBreak: guard(() => { guardBreak(); }),
   /** Steel Tempest held, the blades going round `turns` times a second (returns its stop(), which winds it down) */
-  tempest: guard((turns: number, heft: Heft) => tempestSpin(turns, heft)),
-  tempestBite: guard((heft: Heft) => { if (throttle('tempestBite', 170)) return; tempestBite(heft); }),
+  tempest: guard((turns: number, heft: Heft) => tempestSpin(turns, heft), 'cue'),
+  tempestBite: guard((heft: Heft) => { if (throttle('tempestBite', 170)) return; tempestBite(heft); }, 'detail'),
   /** Bull Rush: set off (its brace and run, s), its push-off, a footfall (`side`: +1 the right), a body met, its stop */
   bullRush: guard((brace: number, run: number) => { bullCharge(brace, run); }),
   bullLaunch: guard(() => { bullLaunch(); }),
-  bullStep: guard((side: number) => { bullStep(side); }),
-  bullHit: guard(() => { if (throttle('bullHit', 60)) return; bullHit(); }),
+  bullStep: guard((side: number) => { bullStep(side); }, 'detail'),
+  bullHit: guard(() => { if (throttle('bullHit', 60)) return; bullHit(); }, 'detail'),
   bullLand: guard(() => { bullLand(); }),
   /** stunned at its stop, having rammed a crowd */
   bullDazed: guard(() => { bullDazed(); }),
   /** Power Strike gathered over `dur` s (returns its stop(), for a cast cut short), and landed (`size`: 1, less stopped short) */
-  strikeCharge: guard((dur: number) => strikeGather(dur)),
+  strikeCharge: guard((dur: number) => strikeGather(dur), 'cue'),
   strike: guard((size: number) => { strikeLand(size); }),
   /** Iron Bellow's cry, and a blow taken on its shields */
   bellow: guard(() => { bellow(); }),
@@ -2113,7 +2148,7 @@ export const sfx = {
   /** Wrath's slam: the fists raised and brought down `lead` s on */
   pound: guard((lead: number) => { groundPound(lead); }),
   /** a prop chipped by a blow: timber (`wood`, `shroom`) or stone */
-  chip: guard((kind?: string) => { if (throttle('chip', 60)) return; chip(kind); }),
+  chip: guard((kind?: string) => { if (throttle('chip', 60)) return; chip(kind); }, 'detail'),
   /** Healing Draught drunk */
   draught: guard(() => { draught(); }),
   alePour: guard((long?: number) => { alePour(long); }),
@@ -2124,9 +2159,9 @@ export const sfx = {
   click: guard(() => tone({ freq: 700, dur: 0.05, gain: 0.04, type: 'triangle' })),
   /** a press that cast nothing (#572): a knock for a skill cooling or with nothing to cast at, a fizzle for one short
    *  of energy (the player throttles it by the game's time and plays it for its own hero alone) */
-  denied: guard((why: Denial) => { if (why === 'energy') deniedFizzle(); else deniedKnock(); }),
+  denied: guard((why: Denial) => { if (why === 'energy') deniedFizzle(); else deniedKnock(); }, 'cue'),
   /** a co-op ping (game/ping.ts): two bright notes, rising */
-  ping: guard(() => { if (throttle('ping', 150)) return; tone({ freq: 1320, dur: 0.18, gain: 0.05 }); tone({ freq: 1760, dur: 0.28, gain: 0.045, delay: 0.09 }); }),
+  ping: guard(() => { if (throttle('ping', 150)) return; tone({ freq: 1320, dur: 0.18, gain: 0.05 }); tone({ freq: 1760, dur: 0.28, gain: 0.045, delay: 0.09 }); }, 'cue'),
   /** a partner's chat message (ui/chat.ts): a soft rising pair */
   chat: guard(() => { if (throttle('chat', 250)) return; tone({ freq: 880, dur: 0.09, gain: 0.03, type: 'triangle' }); tone({ freq: 1175, dur: 0.12, gain: 0.025, type: 'triangle', delay: 0.07 }); }),
   spawn: guard(() => { if (throttle('spawn', 150)) return; noise({ dur: 0.6, freq: 250, sweep: 1500, q: 6, gain: 0.12, attack: 0.1 }); }),
