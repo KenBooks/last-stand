@@ -180,9 +180,6 @@ export function rustFrame(width: number, height: number): HTMLCanvasElement | nu
   return out;
 }
 
-/** The frame's scene drawn by the engine at `width` by `height` pixels, graded up onto the canvas at the screen's
- *  own (at the scene's, at a quarter of the pixels the panels and labels were as blurred as the scene). Nothing else
- *  draws it: with no engine (the boot throws where it doesn't start) this throws too. */
 /** The last frame's scene kept and only what's over it drawn again (the grade, the outline, the labels, the
  *  panels): a paused frame whose camera and grade are the last one's and whose UI changed (`core/stillFrame.ts`). */
 export function drawRustOver(): void {
@@ -193,10 +190,9 @@ export function drawRustOver(): void {
   bridge.overDrawn();
 }
 
-export function drawRust(scene: World, camera: PerspectiveCamera, time: number, width: number, height: number,
-  renderer: LookHost, grade?: Grade): void {
-  const bridge = RUST.bridge;
-  if (!bridge || !canvas) throw new Error('drawRust: the engine has not started');
+/** Fit the canvas and scene targets before choosing which pipelines to warm or draw with. */
+export function fitRustTargets(width: number, height: number): void {
+  if (!canvas) return;
   const screen = TUNE.screenCanvas ? screenPixels() : { width, height };
   if (canvas.width !== screen.width || canvas.height !== screen.height) {
     canvas.width = screen.width;
@@ -208,6 +204,14 @@ export function drawRust(scene: World, camera: PerspectiveCamera, time: number, 
     sceneAt.height = height;
     resizeScene?.(width, height);
   }
+}
+
+/** Draw the scene at `width` by `height` pixels and present it on the full-size canvas. */
+export function drawRust(scene: World, camera: PerspectiveCamera, time: number, width: number, height: number,
+  renderer: LookHost, grade?: Grade): void {
+  const bridge = RUST.bridge;
+  if (!bridge || !canvas) throw new Error('drawRust: the engine has not started');
+  fitRustTargets(width, height);
   const began = perfClock.now();
   // (the doorways' cull, which leaves nothing between its two halves: `world/doorways.ts`)
   const shown = TUNE.doorways ? cullForEngine(camera) : null;

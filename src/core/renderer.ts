@@ -8,7 +8,7 @@ import { aimSight } from './sight';
 import { setWholeView, wholeView } from './wholeView';
 import { GameScreen } from './screen';
 import { G } from '../state';
-import { bootRust, drawRust, drawRustOver, rustFrame, rustPlain, rustSamples, RUST } from '../engine';
+import { bootRust, drawRust, drawRustOver, fitRustTargets, rustFrame, rustPlain, rustSamples, RUST } from '../engine';
 import { perfClock } from './perfClock';
 import { sunShadowStill } from '../world/props';
 import type { Wall, WallHit } from '../world/wall';
@@ -478,12 +478,14 @@ let casterLeast = 0;
 export function setRenderQuality(p: QualityPreset, budget = Infinity): void {
   liteLevel = p.plainLit;
   bareLevel = p.bareLit;
-  rustPlain(liteLevel, bareLevel);
   casterLeast = p.minCasterRadius;
   pixelCap = p.pixels;
   pixelBudget = budget;
   // (the canvas keeps the screen's pixels: the scene alone renders fewer)
   if (applySceneRatio()) fitSceneTarget();
+  // Warm the pipelines for the saved resolution before the first frame draws.
+  if (RUST.frames === 0) fitRustTargets(sceneRT.width, sceneRT.height);
+  rustPlain(liteLevel, bareLevel);
   // a render target re-initialises with the new sample count on its next use
   askedSamples = p.msaa;
   fitSamples();
