@@ -98,6 +98,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   palm's middle (`FLAT_PALM`) lands on its goal, as a grip's is. A hand's palm is its own -z (a fist closes round a
   handle there, hands.ts `hold`): taken for +z, the hand lay palm up on the towel. An open hand with no way of its own
   is left to the forearm's turn, and on the bar it stood on its edge, fingers curled down.
+- `keeper.ts`: his lean, his bend and his knees' bend follow their wants on a critically damped spring (`spring`,
+  `LEAN_SPRING`, `BEND_SPRING`), and an arm blends in to its goal from his swing as it was when the goal came
+  (`blendFrom`): eased as a share a frame, their speed was its most the frame a step began and his chest's turn jumped,
+  and blended from a swing still easing back as the reach went forward, his hand sped out and came back 2 cm in a frame
+  (`lab tavern`'s hands: the sharpest change of a hand's speed 5.2 cm a frame, 4.4 now, of 4.5). The arm's cap
+  (`capArmStep`) weighs how far a hand goes, not which way: an arm solved again to a capped wrist flicked its elbow
+  28 degrees, and was taken out.
 - `keeper.ts`: the keeper's arms' walking swing is eased from the last frame's (`easeSwing`, `ARM_SWING_EASE`): the
   heroes' walk swings an arm by its thigh as the leg IK last placed it (`thighForward` in `walkCycle`), and his thighs
   held a few frames then caught up, a hair either way frame to frame, so his free hand stood still and then stuttered

@@ -331,6 +331,7 @@ const CANARIES: readonly [string, string][] = [
   ['a served hero at the bar calling him back', 'a served hero stood at the bar called him'],
   ['his apron left as built over his legs', 'legs went through his apron'],
   ['his carried hand shaken', 'a hand shook walking with a mug'],
+  ['his lean and bend eased as a share a frame', 'a hand\'s speed snapped'],
   ['the cloth under his hand a pale sheet of its own', 'isn\'t his towel'],
   ['his hand a fist wiping the bar', 'his hand wiping the bar was shut'],
   ['his open hand left on its edge wiping the bar', 'his hand wiping the bar wasn\'t flat on it'],
@@ -358,6 +359,7 @@ function plant(on: boolean): void {
   KEEPER_WAYS7.bottlesBothHands = on;
   KEEPER_LOOKS7.apronStill = on;
   KEEPER_LOOKS7.shake = on;
+  KEEPER_LOOKS7.snapLean = on;
   KEEPER_WIPE8.edge = on;
   KEEPER_WIPE8.blink = on;
   KEEPER_WIPE8.underCask = on;

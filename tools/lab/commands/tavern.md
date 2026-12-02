@@ -180,7 +180,10 @@ off his facing to his first turning frame, at most 0.15 s (his feet settled firs
 before the pivot). `--canary` adds the sweep along the stools, the bar wiped under the cask, the shelf from beside the
 kegs, and his feet settled before he turns. `--parts ways` runs his walks with a hero in his way alone, in about a
 minute, read by the day's watch (his gait, his hands, the furniture); a stall says his trail over its last 5 s, and a
-part of him in a barrel or a stool his trail over its last 3. The canary's wall (`page/keeperRound5.ts`) sends him out before the bar
+part of him in a barrel or a stool his trail over its last 3; a hand's sharpest change of speed says the frames round
+it (each hand's place, its wrist's, its elbow's bend, his chest's place and his facing), and a feet reading where he
+stood, how fast his body went and each ankle across and along him. `--canary` adds his lean and bend eased as a share
+a frame. The canary's wall (`page/keeperRound5.ts`) sends him out before the bar
 by its end, clear of the stools, once every mug's cleared and the talk is shut: sent between bar stools 3 and 4, with
 a mug left about or a talk open, he never went, and the wall was caught only where a later walk of his day happened to
 cross it. The ways of taking it begin once he's back at his stand and standing (a frame between two steps passed for

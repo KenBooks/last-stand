@@ -125,8 +125,15 @@ export class GaitWatch {
     // towards his travel, and across a pelvis turned 20 degrees a 50 cm stride read as 17 cm sideways)
     const at = room.worldToLocal(keeper.root.getWorldPosition(this.c));
     const onWalk = /walk|way/.test(tv.doing().step);
-    const travel = onWalk && Math.hypot(at.x - this.rootWas.x, at.z - this.rootWas.z) * 60 > 0.3
-      ? Math.atan2(at.x - this.rootWas.x, at.z - this.rootWas.z) : null;
+    const going = Math.hypot(at.x - this.rootWas.x, at.z - this.rootWas.z) * 60;
+    const travel = onWalk && going > 0.3 ? Math.atan2(at.x - this.rootWas.x, at.z - this.rootWas.z) : null;
+    // (each ankle across and along him, his facing's frame: how his feet stood)
+    const inHim = (v: Vec3) => {
+      const dx = v.x - at.x, dz = v.z - at.z;
+      return `${((dx * Math.cos(yaw) - dz * Math.sin(yaw)) * 100).toFixed(0)},${((dx * Math.sin(yaw) + dz * Math.cos(yaw)) * 100).toFixed(0)}`;
+    };
+    const where = `at ${at.x.toFixed(2)}, ${at.z.toFixed(2)}, his body going ${going.toFixed(2)} m/s, his ankles across,along `
+      + `him (cm) ${inHim(this.a)} and ${inHim(this.b)}`;
     this.rootWas.copy(at);
     const heading = travel ?? pelvisHeading(keeper, room);
     const across = (this.a.x - this.b.x) * Math.cos(heading) - (this.a.z - this.b.z) * Math.sin(heading);
@@ -136,9 +143,9 @@ export class GaitWatch {
     // on a curve the line from one footprint to the next runs a few cm across his way, pictured as an ordinary stride)
     if (bothDown && travel === null) {
       const was = this.across.value;
-      this.across.see(-across, () => `${doing}, his footprints ${(across * 100).toFixed(1)} cm apart across him`);
+      this.across.see(-across, () => `${doing}, his footprints ${(across * 100).toFixed(1)} cm apart across him, ${where}`);
       this.newWorst = this.across.value > was && across < FEET_ACROSS_LEAST;
-      this.near.see(-apart, () => `${doing}, his planted ankles ${(apart * 100).toFixed(1)} cm apart`);
+      this.near.see(-apart, () => `${doing}, his planted ankles ${(apart * 100).toFixed(1)} cm apart, ${where}`);
     }
     // --- his knees at pace ---
     const knees = [bendOf(keeper.joints.kneeL), bendOf(keeper.joints.kneeR)];

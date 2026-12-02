@@ -133,8 +133,11 @@ export const KEEPER_ARMS = { offBody: true };
  *  check must catch) */
 export const KEEPER_GAIT = { flat: false, cross: false };
 /** (Victor's review of #1062, `lab tavern --canary`: the apron's skirt left as built over his legs; his carried hand
- *  shaken a centimetre either way, frame by frame) */
-export const KEEPER_LOOKS7 = { apronStill: false, shake: false };
+ *  shaken a centimetre either way, frame by frame; round 8's, his lean and bend eased as a share a frame, as before) */
+export const KEEPER_LOOKS7 = { apronStill: false, shake: false, snapLean: false };
+/** his bend's and his lean's (and his knees') springs (1/s: critically damped, near the pace the shares eased at) */
+// (`LEAN_SPRING` at 7, his lean came a little behind his reach drawing a mug in, his forearm 2.3 cm into his belly)
+const BEND_SPRING = 9, LEAN_SPRING = 10;
 const ARM_OFF_BODY = 0.012;
 const ELBOW_TRIES = [0, 0.15, -0.15, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4];
 /** the most an elbow turns about its line in a 60th of a second (rad: an elbow swung a whole try round in a frame
@@ -385,6 +388,8 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   const armWas = [0, 1].map(() => ({ qs: new Quat(), qe: new Quat(), hand: new Vec3(), v: new Vec3(), elbow: new Vec3(), bend: 0, seen: false }));
   const armElbow = new Vec3();
   const armHand = new Vec3(), armMove = new Vec3(), armChange = new Vec3(), armAllowed = new Vec3();
+  /** each arm's swing as it was when its goal came, which it blends in from */
+  const blendFrom = [{ qs: new Quat(), qe: new Quat() }, { qs: new Quat(), qe: new Quat() }];
   const armToQs = new Quat(), armToQe = new Quat();
   /** a thing just taken up, where it stood, and how far into its easing into the fist (0 to 1) */
   let seating: { thing: Node; from: Vec3; t: number } | null = null;
@@ -566,6 +571,15 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
 
 
   /** How far he must lean in and bend his knees for his hands to reach their goals from his shoulders as they stand. */
+  /** each sprung value's speed: his bend, his lean, his knees' bend */
+  const springV = [0, 0, 0];
+  /** `x` a frame nearer `to` on a critically damped spring of `rate` (1/s), its speed kept in `springV[i]` */
+  const spring = (i: number, x: number, to: number, rate: number, dt: number): number => {
+    if (KEEPER_LOOKS7.snapLean) return damp(x, to, rate, dt);
+    const v = springV[i];
+    springV[i] = v + (rate * rate * (to - x) - 2 * rate * v) * dt;
+    return x + springV[i] * dt;
+  };
   const reachAsked = (p: KeeperPose): { lean: number; knees: number } => {
     let far = 0, low = 0;
     j.root.updateMatrixWorld(true);
@@ -610,12 +624,15 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     const speed = walkSpeed;
     phase += dt * speed * gaitRate(Math.max(speed, 0.05), legLong) * legs.cadence;
     // (his lean and his crouch eased, never snapped: a step's end drops both at once)
-    bend = damp(bend, p.bend, 5, dt);
+    // (on a critically damped spring, their speed growing from rest: eased as a share a frame, their speed was its most
+    // the frame a step began, his chest's turn jumped with it, and a hand reaching for a mug on the shelf, read in his
+    // chest's frame, came 2 cm back in a frame, `lab tavern`'s hands)
+    bend = spring(0, bend, p.bend, BEND_SPRING, dt);
     crouch = damp(crouch, p.crouch, 4, dt);
     // (leaning in and bending his knees as far as his hands' goals ask, from his hips and not his neck)
     const asked = reachAsked(p);
-    lean = damp(lean, asked.lean, 4, dt);
-    knees = damp(knees, asked.knees, 4, dt);
+    lean = spring(1, lean, asked.lean, LEAN_SPRING, dt);
+    knees = spring(2, knees, asked.knees, LEAN_SPRING, dt);
     // (from their rest height each frame: the pose doesn't put the hips back, and lowered from where they were they
     // sank 14 m in a serve, `lab tavern`)
     j.hips.position.y = hipY;
@@ -697,6 +714,13 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     for (const left of [true, false]) {
       const i = left ? 0 : 1;
       let goal = left ? p.left : p.right;
+      // (blended in from his swing as it was when the goal came, held there: blended from his swing as it went on, his
+      // walk's swing easing back as the reach went forward, his hand sped out and came back 2 cm in a frame, `lab
+      // tavern`'s hands)
+      if (goal && blendOf[i] === 0) {
+        blendFrom[i].qs.copy(left ? j.shoulderL.quaternion : j.shoulderR.quaternion);
+        blendFrom[i].qe.copy(left ? j.elbowL.quaternion : j.elbowR.quaternion);
+      }
       blendOf[i] = clamp(blendOf[i] + (goal ? dt : -dt) / ARM_BLEND, 0, 1);
       weight[i] = smooth(blendOf[i]);
       // (a goal let go: the hand still eases on to where it went, in his chest's frame, as the arm blends back to its
@@ -747,7 +771,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       // (a goal inside him is met where his body lets the hand come: on him, not through him)
       if (KEEPER_ARMS.offBody) pushOutOf(handAt, 0.05);
       kindOff[i].multiplyScalar(Math.exp(-KIND_EASE * dt));
-      swing.qs.copy(shoulder.quaternion); swing.qe.copy(elbow.quaternion);
+      if (KEEPER_LOOKS7.snapLean) { swing.qs.copy(shoulder.quaternion); swing.qe.copy(elbow.quaternion); } else { swing.qs.copy(blendFrom[i].qs); swing.qe.copy(blendFrom[i].qe); }
       reach(left, { ...goal, at: handAt });
       solved[i].qs.copy(shoulder.quaternion);
       solved[i].qe.copy(elbow.quaternion);
