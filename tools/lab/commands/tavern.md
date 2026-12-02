@@ -8,7 +8,7 @@ options every command takes) for its size.
 `src/game/mugs.ts`, `src/game/aleBoost.ts`, `src/entities/models/keeper.ts`,
 `src/entities/models/flask.ts`, `src/combat/skills/ale.ts`), any `--class`.
 
-Use `--parts eyes,seated,touch,cost,boost` to run a subset without the full tavern sequence:
+Use `--parts eyes,seated,touch,cost,boost,ways,turnback` to run a subset without the full tavern sequence:
 
 - `eyes` runs the first-person serving and drink. It must reach each recorded beat, starting at 10% before the
   choice is answered. Its canary hides the mug at 10%, and the later beats must still pass.
@@ -25,6 +25,13 @@ Use `--parts eyes,seated,touch,cost,boost` to run a subset without the full tave
   until it expires. The fixture empties the wave's queue before enemies spawn and lets the production run update
   clear it. Further runs cover early Bank and death with waves remaining, via the summary's Return button.
   Its canary stacks the two ales and verifies the wrong max health arrives through the normal portal.
+- `turnback` (`page/keeperTurnBack.ts`, run in the day too, before the hero at the bar) sends the keeper to the
+  hearth and, once he has walked 3 m at 0.8 m/s or more, puts a hero at the bar with no frame stepped, so his way
+  turns behind him mid-walk: he may go on at most 15 cm along his old heading before he comes back (braked and
+  turned on the spot he goes on 9 cm; walked round in an arc, 21 cm). Its gait, hands and furniture are read every
+  frame. Its canary walks the arc again (`KEEPER_ROUND9.arcBack`), as he did when in one course of the day (5 of 12
+  runs) his hand jumped 6.2 cm a frame at the pivot by the bar, the broom went 6.6 cm into his thigh and his ankle
+  5.7 cm into a stool. About 5 s.
 
 For a landscape phone viewport, run `npm run lab -- tavern --parts touch --screen 844x390@3`.
 The other layout sizes are `1024x700@1`, `1920x1080@1`, `1180x820@2`, and `820x1180@2`.

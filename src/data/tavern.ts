@@ -99,8 +99,9 @@ export const WALK = { speed: 1.05, turn: 2.2, accel: 2.2 } as const;
 // Kenneth's round 4; slowed while a planted foot lags, `feetCaughtUp`)
 export const TURN_ON_SPOT = 2.4;
 /** how far ahead along his way he looks to steer (m), how far from its end he turns to the place's facing as he comes
- *  in (m), and how far off his way's heading it must set off for him to turn on the spot before he walks (rad) */
-export const STEER = { look: 0.42, arrive: 0.35, turnFirst: 1.1 } as const;
+ *  in (m), how far off his way's heading it must set off for him to turn on the spot before he walks, and how far
+ *  behind him his way must turn as he walks for him to stop and turn back on the spot (rad) */
+export const STEER = { look: 0.42, arrive: 0.35, turnFirst: 1.1, back: 1.9 } as const;
 
 /** how near the bar's front a hero comes (m, from the stand before the tap) before he leaves what he's doing and comes
  *  to serve, and how long he lingers there after the hero has gone (s) */

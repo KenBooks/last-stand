@@ -78,8 +78,9 @@ export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickB
 /** Round 9's canaries (Kenneth's notes): `nonstop`, his wipe at the counter going on without a rest, as before;
  *  `lowerFloats`, his lower hand sent a fixed way down the broom's handle, past his reach, as before (with keeper.ts's
  *  `KEEPER_GRIP9.back`, his fist seated by its back); `oneWay`, every
- *  walk the shortest way, the same line each time, as before. */
-export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false };
+ *  walk the shortest way, the same line each time, as before; `arcBack`, his way turned back behind him as he walks
+ *  walked round in an arc, as before. */
+export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false, arcBack: false };
 export const KEEPER_WIPE8 = { paper: false, fist: false, small: false, edge: false, blink: false, underCask: false };
 /** Round 8's canaries of his turns and stands (Kenneth's pictures): `settleFirst`, his feet settled under him before he
  *  turns at a walk's end, as before (he stood a second or two first); `shelfAtKegs`, the plates' shelf looked at from
@@ -1733,7 +1734,12 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     walkSaid = `aim set ${startTurn ? 'none (turning first)' : 'on'}, ${off.toFixed(2)} off his way, setting off ${settingOff}, `
       + `${left.toFixed(2)} m left, vel ${Math.hypot(vel.x, vel.z).toFixed(2)}`;
     const bendSlow = 1 - 0.6 * clamp((off - 0.35) / 0.9, 0, 1);
-    const aim = startTurn ? 0 : Math.min(WALK.speed * bendSlow, Math.sqrt(2 * WALK.accel * left) + 0.12);
+    // (his way turned back behind him as he walks, a task changed or a hero moved past him: he brakes, and once he's
+    // slow `startTurn` turns him on the spot, as a man turns back. Walked round at his slowest bend's pace, he looped
+    // out 0.3 m and more: his ankle into a stool, the broom he carried into his thigh, his hand jumping 6 cm a frame
+    // as his turn caught up, Kenneth's round 9, `lab tavern`'s turn back)
+    const turnBack = !KEEPER_ROUND9.arcBack && off > STEER.back && left > STEER.arrive;
+    const aim = startTurn || turnBack ? 0 : Math.min(WALK.speed * bendSlow, Math.sqrt(2 * WALK.accel * left) + 0.12);
     pace = aim > pace ? Math.min(aim, pace + WALK.accel * dt) : Math.max(aim, pace - WALK.accel * 1.5 * dt);
     const ahead = left < STEER.look ? Math.atan2(end[0] - me.x, end[1] - me.z) : way;
     // (never more than a little off the way he faces: in a tight bend his facing turned slower than his way, he walked

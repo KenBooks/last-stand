@@ -139,7 +139,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   his other walks keep their shortest ways, tuned at the tables' stools. The broom is carried a little further out
   (`BROOM_CARRY`: his thigh met it walking round a table). Collecting from a table, his right hand braces on its edge
   only where that lies out to his right (`BRACE_ASIDE`: at a round table his forearm crossed his belly to it).
-  Canaries: `KEEPER_ROUND9`, and keeper.ts's `KEEPER_GRIP9`. `lab tavern` (`page/barWipe.ts`, `page/keeperRound5.ts`, `page/keeperGait.ts`).
+  His way turned behind him as he walks (`STEER.back`, 1.9 rad: a serve called, his task changed), he brakes and
+  turns on the spot: slowed only to his slowest bend's 0.42 m/s he looped out 0.3 m, and in one course of the day his
+  hand jumped 6.2 cm a frame, his broom went 6.6 cm into his thigh and his ankle 5.7 cm into a stool (`lab tavern
+  --parts turnback`). Canaries: `KEEPER_ROUND9`, and keeper.ts's `KEEPER_GRIP9`. `lab tavern` (`page/barWipe.ts`, `page/keeperRound5.ts`, `page/keeperGait.ts`).
 - `tavernNav.ts`: a straight stretch of his way keeps `PULLED_ROOM` (15 cm) from everything wherever the floor gives it,
   its ends left out (`ENDS_LEFT`), and the cells' path where it doesn't (a narrow way): pulled straight between cells
   that barely saw each other, his way grazed a stool, and his steering cut the corner into its keep-out, which shoved

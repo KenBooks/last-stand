@@ -13,7 +13,7 @@ export default {
     + 'frame, taken empty, set down, collected, washed, dried and shelved, running out of clean mugs and of all of them; '
     + 'his planted feet never sliding, his hands never jumping, his body never in a counter, no mug in the air; the '
     + 'drink through the eyes, the mug in view at every beat; engine pipeline requests on the frames drawn; '
-    + '`--parts eyes,seated,touch,cost,boost,ways` for focused checks; `--canary` plants regressions; '
+    + '`--parts eyes,seated,touch,cost,boost,ways,turnback` for focused checks; `--canary` plants regressions; '
     + 'in co-op `coop --scenarios tavern`; in full in `commands/tavern.md`)',
   help: "the tavern's keeper and his ale: his tasks, the beer poured, slid across and drunk standing still, every mug "
     + 'accounted for every frame, his feet, hands and body against the counters, and the drink through the eyes',
@@ -37,9 +37,10 @@ export default {
     parts: {
       kind: 'list',
       usage: 'a,b',
-      choices: ['eyes', 'seated', 'touch', 'cost', 'boost', 'ways'],
+      choices: ['eyes', 'seated', 'touch', 'cost', 'boost', 'ways', 'turnback'],
       help: 'run only the named checks: first-person or seated drinking, touch buttons, room costs, ale in a run, or '
-        + 'his walks with a hero in his way (his gait, hands and the furniture read as in his day)',
+        + 'his walks with a hero in his way (his gait, hands and the furniture read as in his day), or him called back '
+        + 'as he walks (round 9)',
     },
     ...COMMON_OPTIONS,
   },

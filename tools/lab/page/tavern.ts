@@ -12,6 +12,7 @@
 // none may jump or go from sight but into a hero's hand, and his planted feet must not slide. Frames drawn during the
 // check must request no engine pipelines. `--canary` includes letting the hero walk at full pace while drinking.
 import { Maths, Node, Quat, Vec3 } from './sceneApi.ts';
+import { groundHeight } from '../../../src/world/ground';
 import { boxOf } from './lab';
 import type { Frame, Lab, Pictured, Report, ViewName } from './lab';
 import { G } from '../../../src/state';
@@ -68,7 +69,7 @@ import { boostThroughRun } from './keeperBoostRun';
 export interface TavernOptions {
   canary: boolean;
   looks?: boolean;
-  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways')[];
+  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback')[];
   /** with `looks`: round 5's moments alone, as the player sees them (with `canary`, as they were before it) */
   round5?: boolean;
   /** with `looks`: round 6's moments alone, as the player sees them (`keeperRound6.ts`) */
@@ -344,6 +345,7 @@ const CANARIES: readonly [string, string][] = [
   ['his wipe at the counter without a rest', 'without a rest'],
   ['his lower hand off the broom\'s handle, his fist seated by its back', 'right fist wasn\'t round the handle'],
   ['his ways the same line every time', 'planned round both sides'],
+  ['his turn back walked round in an arc', 'turned back walking in a loop'],
   ['the tub\'s water dark', 'water reads dark from above'],
   ['a wall across his way in', 'he was stuck'], ['a wall across his way in, his last resort', 'put back at his stand'],
 ];
@@ -376,6 +378,7 @@ function plant(on: boolean): void {
   KEEPER_ROUND9.lowerFloats = on;
   KEEPER_GRIP9.back = on;
   KEEPER_ROUND9.oneWay = on;
+  KEEPER_ROUND9.arcBack = on;
   KEEPER_WIPES.broomDip = on;
   SIT_FREE.drink = !on;
   KEEPER_WAYS5.sweepTogether = on;
@@ -683,6 +686,12 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   const him = villageObject('keeper')!;
   const standAtBar = () => stand(lab, him.stand,
     Math.atan2(him.at[0] - him.stand[0], him.at[1] - him.stand[1]));
+  // (put there with no frame stepped, as a measure reading each frame needs: `stand` settles him over frames unread)
+  const putAtBar = (): void => {
+    G.player.walkTo = null;
+    G.player.place(new Vec3(him.stand[0], groundHeight(him.stand[0], him.stand[1]), him.stand[1]),
+      Math.atan2(him.at[0] - him.stand[0], him.at[1] - him.stand[1]));
+  };
   const eyesCase = async (hideMug = false): Promise<void> => {
     await standAtBar();
     watch.forget();
@@ -741,6 +750,21 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       lines.push(...stuck.lines, watch.gait.said(), watch.hands.said(), watch.furniture.said());
       problems.push(...stuck.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
     }
+    if (options.parts.includes('turnback')) {
+      // (turned back as he walks, read as in his day, with the day's watch of his gait, hands and the furniture)
+      await stand(lab, BY_DOOR, Math.PI / 2);
+      watch.forget();
+      if (options.canary) KEEPER_ROUND9.arcBack = true;
+      try {
+        const { turnBack } = await import('./keeperTurnBack');
+        const turned = await turnBack(() => frames(1).then(() => undefined), tv, keeper, putAtBar);
+        await frames(120);
+        lines.push(...turned.lines, watch.gait.said(), watch.hands.said(), watch.furniture.said());
+        problems.push(...turned.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
+      } finally {
+        KEEPER_ROUND9.arcBack = false;
+      }
+    }
     if (options.parts.includes('boost')) {
       const boost = await boostThroughRun(lab, options.canary);
       lines.push(boost.text);
@@ -761,6 +785,12 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
     lines.push(`  ${work}: ${handsOff()}`);
     await picture(`task-${task}`, `the keeper, ${work}`, task === 'stoke' ? 3 : 2.6);
   }
+
+  // --- turned back as he walks: sent to the hearth, called back to the tap (round 9) ---
+  const { turnBack } = await import('./keeperTurnBack');
+  const turned = await turnBack(() => frames(1).then(() => undefined), tv, keeper, putAtBar);
+  lines.push(...turned.lines);
+  problems.push(...turned.problems);
 
   // --- the hero at the bar: he comes to the tap ---
   await standAtBar();

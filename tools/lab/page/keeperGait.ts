@@ -10,7 +10,7 @@ import type { Keeper } from '../../../src/entities/models/keeper';
 import type { TavernKeeper } from '../../../src/world/tavernKeeper';
 import type { Point } from '../../../src/world/tavernNav';
 import type { Seat } from '../../../src/world/seats';
-import { BAR_STOOL_X, BAR_STOOLS, PLACES, TABLES } from '../../../src/data/tavern';
+import { BAR_STOOL_X, BAR_STOOLS, PLACES, STEER, TABLES } from '../../../src/data/tavern';
 
 /** the least his ankles stand apart across his facing (m: a foot across the other is below 0) and the least they
  *  stand apart at all (m: closer, his boots strike) */
@@ -22,6 +22,8 @@ export const FEET_ACROSS_LEAST = 0.02, FEET_LEAST = 0.1;
 export const STANCE_KNEE_LEAST = 7, SWING_KNEE_LEAST = 38;
 /** how fast he walks to count as walking at pace, and as stopped (m/s), and how many frames stopped make a stop */
 const AT_PACE = 0.7, STOPPED = 0.15, STOP_FRAMES = 6;
+/** a stop begun with his way this far behind him is his turn back, not a stop on his way (rad: `STEER.back`) */
+const TURNING_BACK = STEER.back;
 /** a turn this fast counts as turning (rad/s), and a turn one way then the other within this many frames, walking,
  *  is a whole-body turn left and right */
 const TURNING = 1.0, ZIGZAG_WITHIN = 30;
@@ -90,6 +92,8 @@ export class GaitWatch {
   stopAt = '';
   private stoppedFor = 0;
   private wasAtPace = false;
+  /** how far off his way he faced at his last frame at pace (rad) */
+  private offAtPace = 0;
   private walkWas = '';
   /** turns one way then the other walking: the last turn's sign and its frame */
   zigzags = 0;
@@ -165,9 +169,13 @@ export class GaitWatch {
     this.walkWas = walk;
     if (walking) {
       if (speed > AT_PACE) {
-        if (this.stoppedFor >= STOP_FRAMES && this.wasAtPace) { this.stops++; this.stopAt ||= doing; }
+        // (not a stop to turn back: his way turned behind him, he brakes and turns on the spot, round 9)
+        const back = this.offAtPace > TURNING_BACK;
+        if (this.stoppedFor >= STOP_FRAMES && this.wasAtPace && !back) { this.stops++; this.stopAt ||= doing; }
         this.wasAtPace = true;
         this.stoppedFor = 0;
+        const off = tv.doing().asked - tv.doing().facing;
+        this.offAtPace = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
       } else if (speed < STOPPED && this.wasAtPace) this.stoppedFor++;
     }
     // --- whole-body turns one way then the other, walking ---
