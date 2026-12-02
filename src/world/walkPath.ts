@@ -150,8 +150,26 @@ function openNear(g: StandGrid, i: number, j: number): number[] {
 
 /** Whether a body of `radius` at (x, z) steps straight to cell `c`'s middle, nothing standing between. */
 function stepsTo(g: StandGrid, x: number, z: number, c: number, radius: number): boolean {
-  const cx = middleOf(g, c % g.n), cz = middleOf(g, Math.floor(c / g.n));
-  return lineClear(x, z, cx, cz, radius * STEP_BODY, -Infinity, false, g.up);
+  return stepClear(x, z, middleOf(g, c % g.n), middleOf(g, Math.floor(c / g.n)), radius * STEP_BODY, g.up);
+}
+
+/** Whether a body of `body` m at (x, z) steps straight to (tx, tz), nothing standing between but what it already
+ *  stands against and steps away from (the line nearest the thing's middle where it starts). Asked as `lineClear`
+ *  asks, a body stood against a bookcase (a shelf book's stand is nearer it than the grid's margin) stepped nowhere:
+ *  his walk to the library's next book found no way, went straight at it past the hearth, and stood stuck in a gap
+ *  narrower than he is (`lab insights`). */
+function stepClear(x: number, z: number, tx: number, tz: number, body: number, up: boolean): boolean {
+  const dx = tx - x, dz = tz - z, len2 = dx * dx + dz * dz;
+  if (len2 < 1e-9) return true;
+  for (const o of G.arena.obstacles) {
+    // (the other floor's things aren't in his way)
+    if (o.aloft !== undefined && o.aloft !== up) continue;
+    const k = Math.min(1, ((o.x - x) * dx + (o.z - z) * dz) / len2);
+    if (k <= 0) continue;
+    const px = x + dx * k - o.x, pz = z + dz * k - o.z, r = o.r + body;
+    if (px * px + pz * pz < r * r) return false;
+  }
+  return true;
 }
 
 /** The way over open cells from the open cell nearest (x, z) that he steps to straight and that has one to `to`.
