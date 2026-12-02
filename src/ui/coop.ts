@@ -807,17 +807,17 @@ function friendsBadge(): string {
     : ' <span class="coop-badge blank" aria-hidden="true">0</span>';
 }
 
-/** A person's row in the Friends tab: their class's mark, their name, a line under it, and their buttons in two slots
- *  of fixed width, the first (Join, Invite, Accept) and the second (Remove, Decline, Later, Cancel), kept whether a
- *  row has a button there or not, so every list's buttons stand in one column whatever a row holds (from Victor: "all
- *  grid looking UI elements should be aligned well, regardless of content"). */
+/** A person's row in the Friends tab: their class's mark, their name, a line under it, and their buttons in three
+ *  slots of fixed width, the first (Join, Accept), the middle (Invite) and the second (Remove, Decline, Later, Cancel),
+ *  kept whether a row has a button there or not, so every list's buttons stand in one column whatever a row holds
+ *  (from Victor: "all grid looking UI elements should be aligned well, regardless of content"). */
 function personHtml(who: Pick<cloudApi.FriendAsk, 'id' | 'name' | 'cls'>, line: string, first: string, second: string,
-  on = false): string {
+  on = false, mid = ''): string {
   const cls = classOf(who.cls);
   const dot = cls ? ` style="--dot:${cls.accent}"` : '';
   return `<li class="coop-friend"><span class="coop-cls"${dot}>${esc((cls?.name ?? who.name).slice(0, 1))}</span>
     <span class="coop-friend-who"><b>${esc(who.name)}</b><small class="${on ? 'on' : 'off'}">${esc(line)}</small></span>
-    <span class="coop-friend-acts"><span class="coop-act-slot first">${first}</span><span class="coop-act-slot second">${second}</span></span></li>`;
+    <span class="coop-friend-acts"><span class="coop-act-slot first">${first}</span><span class="coop-act-slot mid">${mid}</span><span class="coop-act-slot second">${second}</span></span></li>`;
 }
 
 /** A row's button, acting on the person `id`. */
@@ -827,6 +827,13 @@ const actHtml = (act: string, id: string, label: string, cls = '', off = false):
 /** A section of the Friends tab: its heading with its count, and its rows. */
 const sectionHtml = (title: string, rows: string[]): string => rows.length
   ? `<h3 class="coop-friends-head">${title} · ${rows.length}</h3><ul class="coop-friends-list">${rows.join('')}</ul>` : '';
+
+/** The invites to a party, a box of their own at the top of the Friends tab, edged in gold: in a list like the
+ *  friends', David inviting and David online read as one thing twice (from Kenneth: "Invites should be more obvious,
+ *  more separate from online and offline"). Its rows' buttons stand in the lists' columns below it. */
+const invitesHtml = (rows: string[]): string => rows.length
+  ? `<section class="coop-invites" aria-label="Invites to a party"><h3 class="coop-invites-head">Invited to a party · ${
+    rows.length}</h3><ul class="coop-friends-list">${rows.join('')}</ul></section>` : '';
 
 /** The Friends tab: signed out, why there are none and the way to sign in; signed in, the code to give and the one
  *  to add, the invites, the requests, the friends online (their room and Join, or Invite) and offline. */
@@ -841,16 +848,18 @@ function friendsHtml(open: boolean): string {
     const problem = friendsProblem();
     return `<p class="coop-friends-empty" role="status">${esc(problem || 'Reading your friends…')}</p>`;
   }
-  const invites = view.invites.map((i) => personHtml(i, `Invites you · ${roomLine(i.room)}`,
+  const invites = view.invites.map((i) => personHtml(i, roomLine(i.room),
     actHtml('join-invite', i.id, 'Join', 'primary', !open), actHtml('dismiss', i.id, 'Later'), true));
   const incoming = view.incoming.map((f) => personHtml(f, 'Wants to be friends',
     actHtml('accept', f.id, 'Accept', 'primary'), actHtml('decline', f.id, 'Decline')));
   const online = view.friends.filter((f) => f.online).map((f) => {
     const join = f.room && f.room.code !== session.code ? actHtml('join', f.id, 'Join', 'primary', !open) : '';
-    const asks = !f.room && !f.busy ? actHtml('invite', f.id, invitedFriends.has(f.id) ? 'Invited' : 'Invite', '',
-      !open || invitedFriends.has(f.id)) : '';
+    // (Invite on every friend online who isn't with us and can be asked, in a slot of its own beside Join: from
+    // Kenneth, "option to invite"; a friend in a room is asked too, and comes over if they like)
+    const asks = f.room?.code !== session.code && !f.busy ? actHtml('invite', f.id,
+      invitedFriends.has(f.id) ? 'Invited' : 'Invite', '', !open || invitedFriends.has(f.id)) : '';
     const line = f.room ? roomLine(f.room) : f.busy ? 'In a room friends can\'t join' : 'Online, in no room';
-    return personHtml(f, line, join + asks, removeHtml(f.id), true);
+    return personHtml(f, line, join, removeHtml(f.id), true, asks);
   });
   const offline = view.friends.filter((f) => !f.online).map((f) => personHtml(f, agoOf(f.seen), '', removeHtml(f.id)));
   const sent = view.outgoing.map((f) => personHtml(f, 'Asked to be friends', '', actHtml('remove', f.id, 'Cancel')));
@@ -863,7 +872,7 @@ function friendsHtml(open: boolean): string {
     <div class="coop-friend-me"><span>Your friend code</span><b class="coop-friend-code">${esc(codeShown(view.code))}</b>
       <button class="btn coop-copy-code">Copy</button><button class="link coop-new-code" title="A new code: the old one stops working">New code</button>
       <label class="coop-check"><input type="checkbox" id="coop-offline"${appearOffline() ? ' checked' : ''}> Appear offline</label></div>
-    <div class="coop-friends-sections">${sectionHtml('Invites', invites)}${sectionHtml('Requests', incoming)}${
+    <div class="coop-friends-sections">${invitesHtml(invites)}${sectionHtml('Requests', incoming)}${
       sectionHtml('Online', online)}${sectionHtml('Offline', offline)}${sectionHtml('Sent', sent)}${none}</div>
 `;
 }
@@ -910,6 +919,30 @@ function inviteFriend(body: HTMLElement, id: string): void {
   }
   inviteWhenOpen = id;
   ask(body, 'host', (tag) => host(tag, { kind: 'private', name: '', max: COOP.maxPlayers, password: '', friends: true }));
+}
+
+/** Invites `id` from outside the dialog (a friend come online's toast, `screens/invite/`): into this room, or out of
+ *  one, into a private room for friends opened for them as the name tag kept from last time, the invite sent once it's
+ *  open (with no tag kept, the dialog's Friends tab opened, where Invite asks for one). Resolves to what went wrong
+ *  ('' when nothing did); `'opening'` when a room is being opened for them. */
+export async function inviteFromAfar(id: string): Promise<string> {
+  if (session.status === 'hosting' || session.status === 'joined') {
+    const fail = await invite(id);
+    if (!fail) invitedFriends.add(id);
+    renderCoop();
+    return fail;
+  }
+  if (session.status === 'joining' || pressed) return 'Joining a room: invite them once you are in.';
+  const tag = savedTag();
+  if (tagProblem(tag)) {
+    pane = 'friends';
+    openCoop(true);
+    return 'Choose a name tag, then press Invite.';
+  }
+  inviteWhenOpen = id;
+  pressed = 'host';
+  host(tag, { kind: 'private', name: '', max: COOP.maxPlayers, password: '', friends: true });
+  return 'opening';
 }
 
 /** The room opened for an Invite pressed out of a room: the friend invited now it's open. */

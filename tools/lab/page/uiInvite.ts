@@ -8,16 +8,24 @@
 // join then), and left alone, fading once its time is up. In the village it stands under the crest (the village's
 // name, the room's badge shown under it): over the name it hid it while it showed. Its canary moves it up onto the
 // wave's badge in a run, and onto the village's name in the village.
+//
+// A friend come online is the same toast in a smaller look (from Kenneth: "notification in game if a friend is
+// online, and option to invite"), checked the same way, by its own words: Invite and Not now, N letting it go, Y in a
+// solo run keeping the invite for the run's end, and left alone, fading after its 8 s.
 import { G } from '../../../src/state';
 import { showPause } from '../../../src/ui/menus';
-import type { FriendInvite } from '../../../src/loot/cloudApi';
-import { INVITE_MS, inviteShown, joinWaiting, putInviteAway, showInvite } from '../../../src/ui/screens/invite/invite';
+import type { Friend, FriendInvite } from '../../../src/loot/cloudApi';
+import {
+  INVITE_MS, inviteHeldBy, inviteShown, inviteWaiting, joinWaiting, ONLINE_MS, putInviteAway, showInvite, showOnline,
+} from '../../../src/ui/screens/invite/invite';
 import { settleAnimations, TOUCH_FRAMES, type Found, type Planted } from './uiKit';
 import { linesOf } from './uiDecision';
-import type { Lab } from './lab';
+import { uiScales } from '../../../src/ui/scale';
+import { TARGET_TOP } from '../../../src/ui/targetFrame';
+import { boxOf as drawnBoxOf, type Lab } from './lab';
 
 /** what the toast may not lie over (each where it shows) */
-const AROUND = ['#wavebadge', '#target', '#party', '#minimap-wrap', '#spectate', '#bottombar', '#buffs', '#btn-pause',
+const AROUND = ['#wavebadge', '#party', '#minimap-wrap', '#spectate', '#bottombar', '#buffs', '#btn-pause',
   '#btn-full', '#btn-view', '#btn-scores', '#touch-village', '#touch-skills', '#lobby-rail', '.menu-crest .logo',
   '#coop-bar'];
 /** the room's badge as the village shows it in a room (`renderBar` in src/ui/coop.ts): the lab's page plays solo */
@@ -38,6 +46,13 @@ const INVITE: FriendInvite = {
     locked: false,
   },
 };
+/** a friend come online as the saves service hands one over, with a long name and in no room */
+const FRIEND: Friend = {
+  id: 'lab-friend-online', name: 'Aldwyn Thorncastle', cls: 'warrior', since: 1, online: true, busy: false, seen: 1,
+  room: null,
+};
+/** What the toast shows in a state: a friend's invite, or a friend come online. */
+export type ToastKind = 'invite' | 'online';
 /** frames past its time it's given to have faded */
 const FADE_FRAMES = 60;
 /** the problem its canary must raise in the village */
@@ -45,10 +60,14 @@ export const VILLAGE_CANARY: Planted = { name: 'lies over .menu-crest .logo', wh
 /** the problem its canary must raise in a run */
 export const INVITE_CANARY: Planted = { name: 'lies over #wavebadge', what: 'the toast moved up onto the wave\'s badge' };
 
+/** `selector`'s box where it shows, none where it doesn't: where the engine draws it for a page's element it draws in
+ *  its place (the wave's badge since #973: its page's element, out of sight, was read and never met the toast). */
 function boxOf(selector: string): DOMRect | null {
   const element = document.querySelector<HTMLElement>(selector);
-  if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-  const box = element.getBoundingClientRect();
+  if (!element) return null;
+  const drawn = element.closest('.kit-mirror') !== null;
+  if (!drawn && !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+  const box = drawnBoxOf(element);
   return box.width >= 1 && box.height >= 1 ? box : null;
 }
 
@@ -59,7 +78,8 @@ const frameMs = (): number => window.__labClock.frame;
 
 /** The toast shown, in touch mode where `touch` (a finger's tap on the world first); in a run with two partners'
  *  frames and the foe's frame under the aim shown, so it's judged against everything that stands at the top. */
-export async function openInvite(lab: Lab, { touch }: { touch: boolean }): Promise<void> {
+export async function openInvite(lab: Lab, { touch, kind = 'invite' }: { touch: boolean; kind?: ToastKind }):
+  Promise<void> {
   if (touch && !document.body.classList.contains('touch')) {
     await lab.tap({ x: innerWidth * TAP_AT.x, y: innerHeight * TAP_AT.y });
     await lab.step(TOUCH_FRAMES);
@@ -78,10 +98,9 @@ export async function openInvite(lab: Lab, { touch }: { touch: boolean }): Promi
       frame.innerHTML = `<div class="pf-name">${name}</div><div class="pf-bar"><div class="pf-fill" style="width:70%"></div></div><div class="pf-state"></div>`;
       party.appendChild(frame);
     }
-    const target = document.getElementById('target')!;
-    target.classList.remove('hidden');
-    const name = target.querySelector('.t-name');
-    if (name) name.textContent = 'Hollow Revenant';
+    // (the run's banner ended, as its 2.8 s would have: drawn by the engine since #973, its page's element is hidden by
+    // a timer on the browser's own clock, which the lab's frames outrun, and the toast waited behind it unseen)
+    document.getElementById('banner')?.classList.add('hidden');
   }
   const badge = document.getElementById('coop-bar');
   if (!G.run && badge?.classList.contains('hidden')) {
@@ -89,16 +108,19 @@ export async function openInvite(lab: Lab, { touch }: { touch: boolean }): Promi
     badge.classList.add('lab-invite-badge');
     badge.classList.remove('hidden');
   }
-  showInvite(INVITE);
+  if (kind === 'online') showOnline(FRIEND);
+  else showInvite(INVITE);
   await lab.step(SHOW_FRAMES);
   settleAnimations();
+  // (a frame for the toast to be placed against the HUD as it settled: the run's minimap and party frames fade in by
+  // the browser's clock, which the lab's frames outrun, so they were unseen as it was placed, and it lay over them)
+  await lab.step(1);
 }
 
 /** The toast put away, and the run's frames taken off. */
 export function closeInvite(): void {
   putInviteAway();
   for (const frame of document.querySelectorAll('.lab-invite-party')) frame.remove();
-  if (G.run) document.getElementById('target')?.classList.add('hidden');
   const badge = document.querySelector('#coop-bar.lab-invite-badge');
   badge?.classList.add('hidden');
   badge?.classList.remove('lab-invite-badge');
@@ -110,12 +132,15 @@ export function closeInvite(): void {
 function toastFound(state: string): Found {
   const box = boxOf('#invite-toast .it-box');
   const seen = inviteShown();
-  if (!box || !seen.shown) return { lines: [], problems: [`${state}: the toast isn't shown`] };
+  if (!box || !seen.shown) {
+    const held = inviteHeldBy();
+    return { lines: [], problems: [`${state}: the toast isn't shown${held ? `, held unseen behind ${held}` : ''}`] };
+  }
   const touch = document.body.classList.contains('touch');
   const lines = [`  the toast: "${seen.text}", ${box.width.toFixed(0)}x${box.height.toFixed(0)} px from `
     + `${box.left.toFixed(0)}, ${box.top.toFixed(0)}`];
   const problems: string[] = [];
-  if (!seen.text.includes(INVITE.name)) problems.push(`${state}: the toast doesn't name who invites`);
+  if (!seen.text.includes(INVITE.name)) problems.push(`${state}: the toast doesn't name the friend`);
   if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) {
     problems.push(`${state}: the toast reaches past the window`);
   }
@@ -134,7 +159,29 @@ function toastFound(state: string): Found {
     const other = boxOf(selector);
     if (other && overlap(box, other)) problems.push(`${state}: the toast lies over ${selector}`);
   }
+  if (G.run && overlap(box, targetBand())) problems.push(`${state}: the toast lies over the foe's frame's band`);
   return { lines, problems };
+}
+
+/** a boss's frame under the aim as the engine draws it (px of the HUD's reference layout): as wide as its 520 px bar,
+ *  as tall as a foe's 41 (`lab ui --states target`: 52 css px at 1920x1080) and a boss's larger name and bar */
+const BOSS_FRAME = { width: 520, height: 56 };
+
+/** Where a boss's frame under the aim stands in a run (css px), aimed at or not: the toast keeps clear of it, so it
+ *  never moves as a foe is aimed at. (The frame is the engine's, `src/ui/targetFrame.ts`: the page's `#target` this
+ *  checked against is gone with its move, and the toast's place kept no band for it then.) */
+function targetBand(): DOMRect {
+  const hud = uiScales.hud;
+  const width = BOSS_FRAME.width * hud;
+  return new DOMRect(innerWidth / 2 - width / 2, TARGET_TOP * hud, width, BOSS_FRAME.height * hud);
+}
+
+/** The words on the toast's buttons, keys left out, as "Accept, Decline". */
+function buttonWords(): string {
+  const buttons = [...document.querySelectorAll<HTMLElement>('#invite-toast .it-buttons .btn')];
+  return buttons.map((button) => [...button.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent ?? '').join('').trim()).join(', ');
 }
 
 /** The toast hidden under the pause menu and back after it (its time stood still meanwhile). */
@@ -162,8 +209,16 @@ async function pressed(lab: Lab, code: string): Promise<void> {
  *  the village's name in the village. Then what it
  *  does: `act` 'decline' (N in the village), 'accept' (Y in a run: the join kept for the run's end) or 'fade' (left
  *  alone past its time). */
-export async function inviteChecked(lab: Lab, state: string, canary: boolean, act: 'decline' | 'accept' | 'fade'): Promise<Found> {
+export async function inviteChecked(lab: Lab, state: string, canary: boolean, act: 'decline' | 'accept' | 'fade',
+  kind: ToastKind = 'invite'): Promise<Found> {
   const found = toastFound(state);
+  const words = buttonWords();
+  const meant = kind === 'online' ? 'Invite, Not now' : 'Accept, Decline';
+  const shows = inviteShown().kind;
+  const said = shows === 'online' ? 'a friend come online' : 'an invite';
+  found.lines.push(`  says it's ${said}, its buttons ${words}`);
+  if (shows !== kind) found.problems.push(`${state}: the toast shows ${shows || 'nothing'}, not ${kind}`);
+  if (words !== meant) found.problems.push(`${state}: its buttons say ${words}, not ${meant}`);
   if (canary) {
     const toast = document.getElementById('invite-toast')!;
     const top = toast.style.top;
@@ -180,6 +235,14 @@ export async function inviteChecked(lab: Lab, state: string, canary: boolean, ac
     found.lines.push(`  N: ${after.shown ? 'still shown' : 'declined'}, a join ${joinWaiting() ? 'kept' : 'none'}`);
     if (after.shown) found.problems.push(`${state}: N didn't decline the invite`);
     if (joinWaiting()) found.problems.push(`${state}: N kept a join`);
+  } else if (act === 'accept' && kind === 'online') {
+    await pressed(lab, 'KeyY');
+    const after = inviteShown();
+    const kept = inviteWaiting() === FRIEND.id;
+    found.lines.push(`  Y in a run: "${after.text}", the invite ${kept ? 'kept for the run\'s end' : 'not kept'}`);
+    if (!after.afterRun) found.problems.push(`${state}: Y in a run didn't say the invite waits for the run's end`);
+    if (!kept) found.problems.push(`${state}: Y in a run kept no invite for its end`);
+    if (G.mode !== 'run') found.problems.push(`${state}: Y in a run left the run`);
   } else if (act === 'accept') {
     await pressed(lab, 'KeyY');
     const after = inviteShown();
@@ -189,12 +252,13 @@ export async function inviteChecked(lab: Lab, state: string, canary: boolean, ac
     if (G.mode !== 'run') found.problems.push(`${state}: Y in a run left the run`);
   } else {
     // (its time counted from its first frame shown: what's been stepped since is within the margin)
-    const frames = Math.ceil(INVITE_MS / frameMs());
+    const lasts = kind === 'online' ? ONLINE_MS : INVITE_MS;
+    const frames = Math.ceil(lasts / frameMs());
     await lab.step(frames - FADE_FRAMES);
     const before = inviteShown().shown;
     await lab.step(FADE_FRAMES * 2);
     const after = inviteShown().shown;
-    found.lines.push(`  left alone: ${before ? 'shown' : 'gone'} just before its ${INVITE_MS / 1000} s, `
+    found.lines.push(`  left alone: ${before ? 'shown' : 'gone'} just before its ${lasts / 1000} s, `
       + `${after ? 'still shown' : 'faded'} after`);
     if (!before) found.problems.push(`${state}: the toast went before its time`);
     if (after) found.problems.push(`${state}: the toast stayed past its time`);

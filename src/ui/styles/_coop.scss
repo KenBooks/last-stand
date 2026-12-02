@@ -311,9 +311,21 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 // (each row's buttons in two slots of fixed width, kept empty where a row has none, so every list's buttons stand in
 // one column whatever a row holds, and a word changed on one (Invite, Invited; Remove, Remove?) moves nothing)
 .coop-act-slot { display: flex; flex: none; justify-content: stretch; .btn { width: 100%; } }
-.coop-act-slot.first { width: 76px; }
+.coop-act-slot.first, .coop-act-slot.mid { width: 76px; }
 .coop-act-slot.second { width: 84px; }
-.coop-invite-friends .coop-act-slot.second { display: none; }
+.coop-invite-friends .coop-act-slot:is(.mid, .second) { display: none; }
+// (the invites to a party, a box of their own at the top, edged and lit in gold: a list like the friends' read as the
+// same David twice, from Kenneth: "Invites should be more obvious, more separate from online and offline". Its rows
+// lose their own edge to the box's, so their buttons stand in the lists' columns below to the px)
+.coop-invites {
+  margin: 6px 0 4px; padding: 0 0 4px; border: 1px solid rgba($highlight, .75); border-radius: 4px;
+  background: rgba(70, 50, 14, .35); box-shadow: 0 0 10px rgba($highlight, .3);
+  .coop-friend { border: 0; background: none; }
+}
+.coop-invites-head {
+  margin: 0; padding: 6px 8px 2px; font: 600 12px var(--font-display); letter-spacing: 1.5px; text-transform: uppercase;
+  color: $highlight;
+}
 .coop-friends-empty { color: var(--ink-dim); text-align: center; padding: 20px 8px; }
 .coop-friends-out { margin: auto; max-width: 460px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px;
   p { color: var(--ink-dim); line-height: 1.45; } b { color: var(--ink); } }

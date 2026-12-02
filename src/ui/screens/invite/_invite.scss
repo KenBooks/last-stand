@@ -28,6 +28,13 @@
 #invite-toast .btn { display: flex; align-items: center; gap: 7px; padding: 6px 14px; white-space: nowrap; }
 #invite-toast .k { min-width: 18px; padding: 0 4px; font-size: 12px; text-align: center; border: 1px solid var(--frame);
   border-radius: 2px; color: var(--accent); }
+// (a friend come online: a word in passing, smaller than an invite, the friend's dot in the ally's blue)
+#invite-toast.online .it-box { padding: 6px 12px 8px; gap: 6px 10px; }
+#invite-toast.online .it-text { flex-basis: 160px; font-size: 14px; }
+#invite-toast.online .it-who::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px;
+  border-radius: 50%; background: $ally; vertical-align: 1px; }
+#invite-toast.online .it-room { font-size: 12px; }
+#invite-toast.online .btn { padding: 4px 12px; }
 // (the time it stays, running down along its foot)
 #invite-toast .it-time { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .08); }
 #invite-toast .it-time i { display: block; height: 100%; background: var(--accent); transform-origin: left center;
