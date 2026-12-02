@@ -339,6 +339,8 @@ async function onlineNotice(games, found, dir) {
     + `${online?.boxed ? 'in the box' : 'apart'}`);
   found.expect(row.boxed, 'the invite isn\'t in a box of its own at the top of the Friends tab');
   found.expect(row.acts.join(',') === 'join-invite,dismiss', `the invite's buttons are ${row.acts.join(',')}`);
+  // Join in an Online row's Join column and Later beside it in Invite's, never apart at the row's far end
+  found.expect(row.slots.join(',') === 'first,mid', `the invite's Join and Later stand in ${row.slots.join(' and ')}`);
   found.expect(!online?.boxed, 'a friend under Online stands in the invites\' box');
   await picture(ysolde, dir, '2c-invites-box', found);
   await ysolde.call('friendsAct', { name: 'Brannoch', act: 'dismiss' });

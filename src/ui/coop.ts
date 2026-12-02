@@ -848,8 +848,9 @@ function friendsHtml(open: boolean): string {
     const problem = friendsProblem();
     return `<p class="coop-friends-empty" role="status">${esc(problem || 'Reading your friends…')}</p>`;
   }
+  // Later beside Join (the middle slot, Invite's on an Online row), not the far one, where it stood apart from Join
   const invites = view.invites.map((i) => personHtml(i, roomLine(i.room),
-    actHtml('join-invite', i.id, 'Join', 'primary', !open), actHtml('dismiss', i.id, 'Later'), true));
+    actHtml('join-invite', i.id, 'Join', 'primary', !open), '', true, actHtml('dismiss', i.id, 'Later')));
   const incoming = view.incoming.map((f) => personHtml(f, 'Wants to be friends',
     actHtml('accept', f.id, 'Accept', 'primary'), actHtml('decline', f.id, 'Decline')));
   const online = view.friends.filter((f) => f.online).map((f) => {

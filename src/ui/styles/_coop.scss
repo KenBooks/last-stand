@@ -348,7 +348,7 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
   .coop-pips { display: none; }
   .coop-friend-me .coop-check { margin-left: 0; }
   .coop-friend { padding: 3px 6px; gap: 6px; }
-  .coop-act-slot.first { width: 66px; }
+  .coop-act-slot.first, .coop-act-slot.mid { width: 66px; }
   .coop-act-slot.second { width: 74px; }
 }
 @media (max-height: 520px) {

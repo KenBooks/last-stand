@@ -25,7 +25,15 @@ export interface FriendRow {
   section: string; name: string; line: string; acts: string[];
   /** whether it stands in the invites' box of its own (`.coop-invites`), apart from the friends' lists */
   boxed: boolean;
+  /** the slot each of `acts` stands in, by its column: first, mid or second */
+  slots: string[];
 }
+
+/** The column a row's button stands in: its slot's class past `coop-act-slot`. */
+const slotOf = (button: HTMLElement): string => {
+  const slot = button.closest('.coop-act-slot');
+  return ['first', 'mid', 'second'].find((name) => slot?.classList.contains(name)) ?? '';
+};
 
 /** What a page's Friends tab says, and the session under it. */
 export interface FriendsState {
@@ -91,10 +99,12 @@ export function friendsState(): FriendsState {
       section = text(element).replace(/\s*·.*$/, '');
       continue;
     }
+    const buttons = [...element.querySelectorAll<HTMLElement>('.coop-friend-act')];
     rows.push({
       section, name: text(element.querySelector('.coop-friend-who b')), line: text(element.querySelector('.coop-friend-who small')),
-      acts: [...element.querySelectorAll<HTMLElement>('.coop-friend-act')].map((b) => b.dataset.act ?? ''),
+      acts: buttons.map((b) => b.dataset.act ?? ''),
       boxed: element.closest('.coop-invites') !== null,
+      slots: buttons.map(slotOf),
     });
   }
   const toast = inviteShown();
