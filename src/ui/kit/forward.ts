@@ -166,7 +166,11 @@ function moveDrag(e: PointerEvent): void {
   const k = uiScales.touch;
   now.ghost.style({ inset: [e.clientY / k - GHOST / 2, 'auto', 'auto', e.clientX / k - GHOST / 2] });
   dragEvent('drag', now.source, e, now.data);
-  const under = elementAt(e.clientX, e.clientY) ?? document.body;
+  // (off every kit panel over the game canvas, tell the canvas itself — `menus.ts` drops items onto the floor only when
+  // `dragover`/`drop` targets `G.renderer.domElement`; falling back to `document.body` broke dragging items onto the floor)
+  const under = elementAt(e.clientX, e.clientY)
+    ?? (onCanvas(e) && !overPanels.at(e.clientX, e.clientY) ? engineCanvas() : null)
+    ?? document.body;
   if (under !== now.over) {
     if (now.over) dragEvent('dragleave', now.over, e, now.data, under);
     dragEvent('dragenter', under, e, now.data, now.over);
@@ -175,13 +179,13 @@ function moveDrag(e: PointerEvent): void {
   now.accepted = dragEvent('dragover', under, e, now.data);
 }
 
-/** The drag let go at `e`'s place: dropped where the page took it, ended either way. */
-function endDrag(e: PointerEvent): void {
+/** The drag let go at `e`'s place: dropped where the page took it (unless cancelled), ended either way. */
+function endDrag(e: PointerEvent, commit = true): void {
   const now = drag!;
   drag = null;
   // (its picture gone and its end told whatever its drop does)
   try {
-    if (now.over && now.accepted) dragEvent('drop', now.over, e, now.data);
+    if (commit && now.over && now.accepted) dragEvent('drop', now.over, e, now.data);
     else if (now.over) dragEvent('dragleave', now.over, e, now.data);
   } finally {
     now.ghost.remove();
@@ -296,7 +300,12 @@ function listen(): void {
       endAltRange();
     }
     if (drag) {
+      moveDrag(e);
       endDrag(e);
+      // (clear stale hover from the dragged source without firing a synthetic mouseenter on the drop target)
+      moveOver(null, e);
+      toldAlready(e);
+      clicked = true;
       showHover();
       return;
     }
@@ -308,7 +317,7 @@ function listen(): void {
   }, true);
   window.addEventListener('pointercancel', (e) => {
     if (!e.isTrusted) return;
-    if (drag) endDrag(e);
+    if (drag) endDrag(e, false);
     if (sliding) {
       sliding = false;
       endAltRange();

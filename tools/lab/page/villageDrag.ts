@@ -13,6 +13,7 @@ import { makeItem } from '../../../src/loot/items';
 import { equipFromStash } from '../../../src/loot/profile';
 import { CLASSES } from '../../../src/data/classes';
 import { openPanels, renderMenu } from '../../../src/ui/menus';
+import { clearGround, groundDrops } from '../../../src/game/groundItems';
 import { LAYERS, layer } from '../../../src/ui/kit/panelLayers';
 import { lastFrameParts } from '../../../src/perf/frameParts';
 import { perfClock } from '../../../src/ui/perfHud';
@@ -335,5 +336,83 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
       equipFromStash(G.profile, item.id, slot);
     }
     openPanels(null);
+  }
+}
+
+/** A real-mouse drag from `from` to `to`, waiting two frames for the drop to settle. */
+async function dragDrop(lab: Lab, from: PagePoint, to: PagePoint): Promise<void> {
+  await lab.mouseDown(from);
+  await lab.mouseTo({ x: from.x + PULL, y: from.y });
+  await lab.mouseTo({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+  await lab.mouseTo(to);
+  await lab.mouseUp(to);
+  await lab.step(4);
+}
+
+/**
+ * Stash and equipped items dragged out onto the game field with a real mouse land on the floor (from play: "cannot
+ * drag items out to game to drop them... shift+click still works"): `forward.ts` fell back to `document.body` when
+ * off panels, where `menus.ts` only accepts drops on `G.renderer.domElement`. Dropping over a non-accepting part of
+ * the panel must leave the item in the stash. `canary` blocks canvas drops so the check must catch the failure.
+ */
+export async function itemsDroppedToFloor(lab: Lab, canary: boolean): Promise<LightsChecked> {
+  await viewBy(lab, 'top');
+  clearGround();
+  const slot = wornSlot();
+  const worn = G.profile.equipped[slot]!;
+  const cls = CLASSES[G.profile.classId];
+  const stashItem = makeItem({ rarity: 'magic', ilvl: 5, cls });
+  const keepItem = makeItem({ rarity: 'magic', ilvl: 5, cls });
+  G.profile.stash.push(stashItem, keepItem);
+  const blockDrop = (e: Event): void => {
+    if (e.target === G.renderer.domElement) e.stopImmediatePropagation();
+  };
+  if (canary) document.addEventListener('dragover', blockDrop, true);
+  try {
+    openPanels('chest');
+    renderMenu();
+    await lab.step(SETTLE);
+    const floor = worldPoint();
+    // (1) stash item dropped over a non-accepting part of the panel stays in the stash
+    const keepCell = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${keepItem.slot}"][draggable="true"]`);
+    if (!keepCell) throw new Error('lab: village: no stash item to drag onto panel header');
+    const stashBeforePanel = G.profile.stash.length;
+    await dragDrop(lab, middleOf(keepCell), middleOf(part('.stash-head')));
+    const stayedOnPanel = G.profile.stash.length === stashBeforePanel && groundDrops().length === 0 && dragPictures() === 0;
+    // (2) stash item dragged out onto the game field lands on the floor, no walk started
+    const firstCell = document.querySelector<HTMLElement>('#stash .sitem[draggable="true"]');
+    if (!firstCell) throw new Error('lab: village: no stash item to drag onto floor');
+    const stashCountBefore = G.profile.stash.length;
+    G.player.walkTo = null;
+    await dragDrop(lab, middleOf(firstCell), floor);
+    const stashDropped = G.profile.stash.length === stashCountBefore - 1 && groundDrops().length === 1;
+    const walked = Boolean(G.player.walkTo);
+    const leftAfterStash = dragPictures();
+    if (canary) {
+      const line = `canary (canvas dragover blocked): stash item ${stashDropped ? 'dropped' : 'stayed in stash'}`;
+      return { lines: [line], problems: [], caught: !stashDropped, moments: [] };
+    }
+    // (3) worn item dragged out onto the game field in inventory (I) mode lands on the floor
+    openPanels('inventory');
+    await lab.step(SETTLE);
+    await dragDrop(lab, middleOf(part(`.eslot[data-slot="${slot}"]`)), worldPoint());
+    const wornDropped = !G.profile.equipped[slot] && groundDrops().some((d) => d.item.id === worn.id);
+    const leftAfterWorn = dragPictures();
+    const line = `drag to floor: stash ${stashDropped ? 'dropped' : 'stayed'} (${leftAfterStash} ghosts, `
+      + `${walked ? 'walked' : 'no walk'}), worn in I mode ${wornDropped ? 'dropped' : 'stayed'} `
+      + `(${leftAfterWorn} ghosts), over panel header ${stayedOnPanel ? 'kept' : 'dropped'}`;
+    const fine = stayedOnPanel && stashDropped && !walked && leftAfterStash === 0 && wornDropped && leftAfterWorn === 0;
+    return { lines: [line], problems: fine ? [] : [line], caught: null, moments: [] };
+  } finally {
+    if (canary) document.removeEventListener('dragover', blockDrop, true);
+    clearGround();
+    G.player.walkTo = null;
+    G.profile.stash = G.profile.stash.filter((one) => one.id !== stashItem.id && one.id !== keepItem.id);
+    if (!G.profile.equipped[slot]) {
+      G.profile.equipped[slot] = worn;
+      G.player.recomputeStats(G.profile.equipped);
+    }
+    openPanels(null);
+    renderMenu();
   }
 }

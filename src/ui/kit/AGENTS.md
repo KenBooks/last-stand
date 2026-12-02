@@ -230,6 +230,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   the keeper's mugs): a button the page drew took the press, but a drawn one leaves its target the canvas, and the
   ale's Put down over Bertram opened his talk as it put the mug down (`lab tavern --parts touch`). A page's element
   the screens are drawn over (`seeThrough`: the touch stick's pad) is the canvas's to the lab's `elementUnder` too.
+- **A forwarded drag off all panels over the canvas targets the canvas itself** (`moveDrag` in `forward.ts`):
+  falling back to `document.body` broke dragging stash and worn items out onto the floor, because `menus.ts` only
+  accepts floor `dragover`/`drop` events targeting `G.renderer.domElement` (checked by `lab village --only
+  itemsDroppedToFloor`). Refresh the drag target on `pointerup` before dropping, suppress the trailing canvas click
+  and refresh hover, and cancel without dropping on `pointercancel`.
 - **The tooltip pinned on touch takes the pointer over a drawn modal** (`_base.scss`): a ghost under a modal takes
   none, and the trade's Offer in a pinned tooltip's foot, drawn over the window, took no tap.
 - **A page's grid of areas is wrapped in the markup** (Odo's columns: `.mc-left`, `.mc-right`, `display: contents`

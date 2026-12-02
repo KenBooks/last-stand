@@ -157,6 +157,9 @@ an idle settled chest frame (`picturesLoaded()`) is 3.9–5.5 ms, steady Ranger/
 (`rightClickIsPanels`: a right click on what he wears and on a stash item, at the chest, takes it off and puts one
 on, and the game takes neither as a press on the world: drawn on the game's canvas, every right press on the lobby's
 panels also told the hero where skills are cast; `--canary` presses on the world)
+(`itemsDroppedToFloor`: with a real mouse, a stash item at the chest and a worn item in inventory mode each dragged out
+onto the game field leave the hero's bag/slot and land on the floor with no drag picture left and no walk started, while
+a stash item let go over the panel header stays in the stash; `--canary` blocks canvas drops so the check must catch it)
 (`grassRingsGentle`: the light changed per band in a 0.5 m stride of the rings' middle, at most 12% (1.7%); `--canary`
 thins the far grass as they move) (`hoardShowsStash`: empty none at all, more as it fills; `--canary` reads
 five items as empty); the chest's draws (`chestDrawsFew`: at most 40, its parts of one material one mesh; `--canary` adds
