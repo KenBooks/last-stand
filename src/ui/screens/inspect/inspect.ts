@@ -19,7 +19,7 @@ import {
   answerBefriend, askBefriend, befriendAsking, befriendNote, befriendPhase, onBefriend,
 } from '../../../net/befriend';
 import { sameTag } from '../../../net/nameTag';
-import { offerUseWhen, objectNearAt, takeKeyWhen } from '../../../game/keyTakers';
+import { keyTakenExcept, offerUseWhen, objectNearAt, takeKeyWhen } from '../../../game/keyTakers';
 import { spendPress, wasPressed } from '../../../core/input';
 import { heroSelectOpen } from '../../heroSelect';
 import { bindTooltip, hideTooltip, itemTooltip, itemTooltipHTML } from '../../tooltip';
@@ -72,6 +72,9 @@ const distanceTo = (p: Player): number => Math.hypot(p.pos.x - G.player.pos.x, p
 /** The partner the hero stands by, nearer than the village's object he's near: the one E inspects. */
 function partnerNear(): Player | null {
   if (!mayInspect() || (dialogOpen() && !inspectOpen())) return null;
+  // (E is another's first: the tavern's mug offered to him; beside his partner, Inspect took the press and he never
+  // took his ale)
+  if (!inspectOpen() && keyTakenExcept(inspectTakes)) return null;
   let best: Player | null = null;
   let bestAt = Math.min(REACH, objectNearAt());
   for (const p of partners()) {
@@ -85,7 +88,8 @@ function partnerNear(): Player | null {
   return best;
 }
 
-takeKeyWhen(() => near !== null);
+function inspectTakes(): boolean { return near !== null; }
+takeKeyWhen(inspectTakes);
 offerUseWhen(() => (near && !inspectOpen()
   ? { verb: `Inspect ${nameOf(near)}`, use: () => openInspect(near!) } : null));
 

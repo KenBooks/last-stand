@@ -8,6 +8,7 @@ import { MUG_COUNT } from '../../../src/data/tavern';
 import { leaveRoom } from '../../../src/game/rooms';
 import { choosingAle, pickAle, takeMug, waitingMug } from './takeAle';
 import { drinkChoice } from '../../../src/game/drinkChoice';
+import { closeInspect, inspectOpen, openInspect } from '../../../src/ui/screens/inspect/inspect';
 import type { Lab } from './lab';
 
 /** This game's hero stood at the bar's front, `side` m along it from the keeper's stand, facing it. */
@@ -115,4 +116,13 @@ export function coopTavernSeen(): TavernSeen {
     partnerHolding: tv.mugs.mugs.some((m) => m.place.at === 'hero' && m.place.who !== me && !!m.held),
     doing: `${tv.doing().job}: ${tv.doing().step} at ${tv.keeper()?.root.position.x.toFixed(2)},${tv.keeper()?.root.position.z.toFixed(2)} facing ${tv.keeper()?.root.rotation.y.toFixed(2)}`, myMug: mine?.id ?? -1, partnerDrinking: partners.some((p) => !!p.casting?.skill.def.ale) || partnersInTavern().some((p) => !!p.player.casting?.skill.def.ale),
   };
+}
+
+/** The canary of E taken by Inspect: this game's hero opens his first partner's Inspect card (`plant`), or closes it
+ *  (not), and says whether one is up (an open card keeps E for itself, as the press that closes it). */
+export function coopTavernInspect(_lab: Lab, { plant }: { plant: boolean }): boolean {
+  const partner = G.players.find((p) => !p.local);
+  if (plant && partner) openInspect(partner);
+  if (!plant) closeInspect();
+  return inspectOpen();
 }

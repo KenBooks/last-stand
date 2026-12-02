@@ -9,6 +9,11 @@ export function takeKeyWhen(taker: () => boolean): void {
   takers.push(taker);
 }
 
+/** whether something registered other than `self` takes E this frame (a taker that gives way to the others asks it) */
+export function keyTakenExcept(self: () => boolean): boolean {
+  return takers.some((taker) => taker !== self && taker());
+}
+
 /** whether something registered takes E this frame */
 export function keyTaken(): boolean {
   return takers.some((taker) => taker());

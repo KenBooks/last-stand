@@ -135,6 +135,48 @@ async function putDownShared(pair, callPage, host, guest, seen, until, lines) {
 }
 
 /**
+ * The guest stands by his partner, within the reach of Inspect (E on a partner), and asks for ale: E on the mug must
+ * take it, never open the partner's card (a guest within 2.2 m of his partner had E taken by Inspect first, and never
+ * drank). `--canary`: the card is up already, which keeps the press as the one that closes it, so no mug is taken.
+ */
+export async function aleBesidePartner(pair, callPage, lines, { canary }) {
+  const [host, guest] = pair.pages;
+  for (const page of pair.pages) await callPage(page, 'coopEnterHouse', { id: 'tavern' });
+  await pair.run(STEP);
+  await callPage(host, 'coopTavernStand', { side: -0.9 });
+  await callPage(guest, 'coopTavernStand', { side: 0.9 });
+  await pair.run(STEP * 2);
+  if (canary) await callPage(guest, 'coopTavernInspect', { plant: true });
+  await callPage(guest, 'coopTavernAsk');
+  let waited = false;
+  for (let f = 0; f <= SERVED_IN && !waited; f += STEP) {
+    waited = (await callPage(guest, 'coopTavernSeen')).waiting >= 0;
+    if (!waited) await pair.run(STEP);
+  }
+  if (!waited) return ['beside his partner: the guest was never served'];
+  await callPage(guest, 'coopTavernTake');
+  let held = false;
+  for (let f = 0; f <= 120 && !held; f += STEP) {
+    held = (await callPage(guest, 'coopTavernSeen')).choosing;
+    if (!held) await pair.run(STEP);
+  }
+  const card = await callPage(guest, 'coopTavernInspect', { plant: false });
+  if (held) {
+    await callPage(guest, 'coopTavernDrink');
+    for (let f = 0; f <= SERVED_IN; f += STEP) {
+      if ((await callPage(guest, 'coopTavernSeen')).drinking < 0 && f > 0) break;
+      await pair.run(STEP);
+    }
+  }
+  lines.push(`beside his partner: E on the mug ${held ? 'took it' : 'took no mug'}${card ? ', his partner card up' : ''}`);
+  if (canary) {
+    lines.push(`canary: E taken by an open Inspect card ${held ? 'went unseen' : 'caught'}`);
+    return held ? ['tavern: canary: E taken by Inspect went unseen'] : [];
+  }
+  return held ? [] : ['tavern: the guest beside his partner pressed E on his mug and took none (Inspect took the press)'];
+}
+
+/**
  * Plays it on `pair` (its room open already). Returns the problems found, its lines added to `lines`.
  */
 export async function drinkTogether(pair, callPage, lines, { canary = false, pictures = false }) {

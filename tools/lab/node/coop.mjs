@@ -18,7 +18,7 @@ import { choirTogether } from './coopChoir.mjs';
 import { partnerOnSeat } from './coopSeats.mjs';
 import { partnerThroughWall } from './coopWallTouch.mjs';
 import { heroesStrikeEachOther } from './coopHeroFire.mjs';
-import { drinkTogether, tavernRecovery } from './coopTavern.mjs';
+import { aleBesidePartner, drinkTogether, tavernRecovery } from './coopTavern.mjs';
 import { fightDuel } from './coopDuel.mjs';
 import { fightPartyDuel } from './coopDuelParty.mjs';
 import { everyoneBanks } from './coopBanks.mjs';
@@ -941,6 +941,7 @@ export async function runCoop(side, options) {
     if (scenarios?.length === 1 && scenarios[0] === 'tavern') {
       // (in the village's tavern, no run: its keeper and mugs, the host's word, node/coopTavern.mjs)
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      problems.push(...await aleBesidePartner(pair, callPage, lines, { canary }));
       problems.push(...await drinkTogether(pair, callPage, lines, { canary, pictures }));
       return { text: lines.join('\n'), problems };
     }

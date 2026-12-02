@@ -67,7 +67,7 @@ export {
   coopHeroFireDeal, coopHeroFireFramed, coopHeroFireHead, coopHeroFireHold, coopHeroFireShare, coopHeroFireTaken,
 } from './coopHeroFire';
 export {
-  coopTavernAsk, coopTavernDisconnect, coopTavernDrink, coopTavernLeave, coopTavernLedger, coopTavernMug,
+  coopTavernAsk, coopTavernDisconnect, coopTavernDrink, coopTavernInspect, coopTavernLeave, coopTavernLedger, coopTavernMug,
   coopTavernMute, coopTavernPutDown, coopTavernSeen, coopTavernStand, coopTavernStandAt, coopTavernTake,
 } from './coopTavern';
 export {
