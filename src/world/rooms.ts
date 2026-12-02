@@ -258,15 +258,24 @@ export function candle(g: Node, M: Mats, x: number, y: number, z: number, high =
   return tongue;
 }
 
-/** A wall lantern on the wall at (x, y, z), its arm out along (dx, dz): an iron frame round a glowing pane, its light. */
-export function lantern(g: Node, M: Mats, x: number, y: number, z: number, dx: number, dz: number, lit = LANTERN): void {
-  box(g, Math.abs(dz) > 0 ? 0.08 : 0.04, 0.3, Math.abs(dx) > 0 ? 0.08 : 0.04, x, y - 0.15, z, M.iron).castShadow = false;
-  box(g, Math.abs(dx) * 0.32 + 0.04, 0.04, Math.abs(dz) * 0.32 + 0.04, x + dx * 0.16, y + 0.05, z + dz * 0.16, M.iron).castShadow = false;
+/** A lantern's body and its bracket built by a room of its own (world/shopArms.ts `bracketLantern`, Odo's shop): `wall`
+ *  where its bracket meets the wall, `at` its candle's foot, `out` the way off the wall. */
+export type LanternBody = (g: Node, wall: Vec3, at: Vec3, out: Vec3) => void;
+
+/** A wall lantern on the wall at (x, y, z), its arm out along (dx, dz): an iron frame round a glowing pane, its light;
+ *  `body` builds the lantern and its bracket instead of the kit's frame. */
+export function lantern(g: Node, M: Mats, x: number, y: number, z: number, dx: number, dz: number, lit = LANTERN,
+  body?: LanternBody): void {
   const at = new Vec3(x + dx * 0.32, y - 0.2, z + dz * 0.32);
-  box(g, 0.2, 0.03, 0.2, at.x, at.y - 0.02, at.z, M.iron).castShadow = false;
-  box(g, 0.22, 0.05, 0.22, at.x, at.y + 0.28, at.z, M.iron).castShadow = false;
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    box(g, 0.02, 0.28, 0.02, at.x + sx * 0.09, at.y, at.z + sz * 0.09, M.iron).castShadow = false;
+  if (body) body(g, new Vec3(x, y, z), at, new Vec3(dx, 0, dz));
+  else {
+    box(g, Math.abs(dz) > 0 ? 0.08 : 0.04, 0.3, Math.abs(dx) > 0 ? 0.08 : 0.04, x, y - 0.15, z, M.iron).castShadow = false;
+    box(g, Math.abs(dx) * 0.32 + 0.04, 0.04, Math.abs(dz) * 0.32 + 0.04, x + dx * 0.16, y + 0.05, z + dz * 0.16, M.iron).castShadow = false;
+    box(g, 0.2, 0.03, 0.2, at.x, at.y - 0.02, at.z, M.iron).castShadow = false;
+    box(g, 0.22, 0.05, 0.22, at.x, at.y + 0.28, at.z, M.iron).castShadow = false;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      box(g, 0.02, 0.28, 0.02, at.x + sx * 0.09, at.y, at.z + sz * 0.09, M.iron).castShadow = false;
+    }
   }
   const flame = candle(g, M, at.x, at.y + 0.01, at.z, 0.1);
   const l = new PointLight(lit.color, lit.intensity, lit.reach, 2 + LAMP_SOFT * 0.5);

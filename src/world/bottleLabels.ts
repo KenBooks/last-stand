@@ -21,9 +21,23 @@ const DRAWN = 128;
 /** how many labels it holds */
 export const LABELS = COLUMNS * ROWS;
 
+/** A label as printed: its paper, its ink, the word printed on it and its small print. */
+export interface LabelPrint {
+  paper: string;
+  ink: string;
+  word: string;
+  lines: readonly string[];
+}
+
+/** An atlas's grid of labels: its columns and rows (`labelOn` lays a label's uv into one of its cells). */
+export interface LabelGrid {
+  columns: number;
+  rows: number;
+}
+
 /** each label: its paper, its ink, the word printed on it and its small print (not all on white paper: from play,
  *  "not all labels need to be white", some dark or coloured, printed in gold or cream) */
-const PRINTS: readonly { paper: string; ink: string; word: string; lines: readonly string[] }[] = [
+const PRINTS: readonly LabelPrint[] = [
   { paper: '#e8dcb8', ink: '#5a1a10', word: 'ALE', lines: ['BROWN & STRONG', 'BREWED IN THE VALE'] },
   { paper: '#1c2a4a', ink: '#d8b45a', word: 'MEAD', lines: ['OF WILD HONEY', 'LAID DOWN THREE WINTERS'] },
   { paper: '#efe4c8', ink: '#2a2a20', word: 'RYE', lines: ['TWICE DISTILLED', 'FROM THE HIGH FIELDS'] },
@@ -34,14 +48,16 @@ const PRINTS: readonly { paper: string; ink: string; word: string; lines: readon
   { paper: '#e6d2a8', ink: '#3a2410', word: 'BRANDY', lines: ['FINE OLD', 'OF THE SOUTHERN VINES'] },
 ];
 
-/** One label painted in its cell: paper aged at its edges, a double rule, the word, a device, small print. */
-function paint(context: CanvasRenderingContext2D, k: number, rng: () => number): void {
-  const { paper, ink, word, lines } = PRINTS[k];
-  const x0 = (k % COLUMNS) * CELL, y0 = Math.floor(k / COLUMNS) * CELL;
+/** One label painted in its cell (`cell` across, `columns` to a row): paper aged at its edges, a double rule, the
+ *  word, a device, small print. */
+function paint(context: CanvasRenderingContext2D, print: LabelPrint, k: number, columns: number, cell: number,
+  rng: () => number): void {
+  const { paper, ink, word, lines } = print;
+  const x0 = (k % columns) * cell, y0 = Math.floor(k / columns) * cell;
   context.save();
   context.translate(x0, y0);
   // (laid out in a cell of 128 whatever the cell's size)
-  context.scale(CELL / DRAWN, CELL / DRAWN);
+  context.scale(cell / DRAWN, cell / DRAWN);
   context.fillStyle = paper;
   context.fillRect(0, 0, DRAWN, DRAWN);
   // (aged: darker toward its edges, foxed in spots)
@@ -64,8 +80,8 @@ function paint(context: CanvasRenderingContext2D, k: number, rng: () => number):
   context.fillStyle = ink;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.font = `bold ${word.length > 5 ? 22 : 30}px Georgia, 'Times New Roman', serif`;
-  context.fillText(word, DRAWN / 2, DRAWN * 0.42);
+  context.font = `bold ${word.length > 8 ? 17 : word.length > 5 ? 22 : 30}px Georgia, 'Times New Roman', serif`;
+  context.fillText(word, DRAWN / 2, DRAWN * 0.42, DRAWN * 0.78);
   // (a device over it: a star, a sheaf or a ring)
   context.beginPath();
   if (k % 3 === 0) {
@@ -96,16 +112,21 @@ function paint(context: CanvasRenderingContext2D, k: number, rng: () => number):
   context.restore();
 }
 
-/** The labels' material, one for all of them: the atlas painted once, paper's matte. */
-let made: LitMaterial | null = null;
-export function labelMaterial(): LitMaterial {
-  if (made) return made;
-  const canvas = canvasOf(WIDTH, HEIGHT), context = ctx2d(canvas), rng = mulberry(7343);
-  for (let k = 0; k < LABELS; k++) paint(context, k, rng);
+/** An atlas of `prints`, `grid` of cells `cell` across, painted once with the stream `seed`: its material, paper's
+ *  matte. */
+export function labelAtlas(prints: readonly LabelPrint[], grid: LabelGrid, cell: number, seed: number): LitMaterial {
+  const canvas = canvasOf(grid.columns * cell, grid.rows * cell), context = ctx2d(canvas), rng = mulberry(seed);
+  prints.forEach((print, k) => paint(context, print, k, grid.columns, cell, rng));
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
-  made = new LitMaterial({ map, roughness: 0.85 });
+  return new LitMaterial({ map, roughness: 0.85 });
+}
+
+/** The tavern's labels' material, one for all of them: its atlas painted once. */
+let made: LitMaterial | null = null;
+export function labelMaterial(): LitMaterial {
+  made ??= labelAtlas(PRINTS, { columns: COLUMNS, rows: ROWS }, CELL, 7343);
   return made;
 }
 
@@ -115,36 +136,39 @@ export interface LabelPlace {
   from: number;
   to: number;
   radius?: number;
+  /** the band's radius at its top, where the body narrows under it (a jar's belly); `radius` at its foot */
+  radiusTop?: number;
   arc?: number;
   face?: number;
   wide?: number;
 }
 
-/** a label's uv laid into cell `k` of the atlas, a margin in, from a uv of 0 to 1 */
-function intoCell(geometry: Geometry, k: number): void {
+/** a label's uv laid into cell `k` of an atlas of `grid`, a margin in, from a uv of 0 to 1 */
+function intoCell(geometry: Geometry, k: number, grid: LabelGrid): void {
   const uv = geometry.attributes.uv;
-  const column = k % COLUMNS, row = Math.floor(k / COLUMNS);
+  const column = k % grid.columns, row = Math.floor(k / grid.columns);
   for (let i = 0; i < uv.count; i++) {
-    const u = (column + 0.02 + uv.getX(i) * 0.96) / COLUMNS;
+    const u = (column + 0.02 + uv.getX(i) * 0.96) / grid.columns;
     // (the canvas's rows run down, a texture's v up: three flips the canvas as it uploads it)
-    const v = 1 - (row + 0.02 + (1 - uv.getY(i)) * 0.96) / ROWS;
+    const v = 1 - (row + 0.02 + (1 - uv.getY(i)) * 0.96) / grid.rows;
     uv.setXY(i, u, v);
   }
 }
 
-/** A label of cell `k` as it sits on a bottle whose foot is the origin, facing +z: a band round its body a hair off
- *  the glass, or a card on its flat face. */
-export function labelOn(place: LabelPlace, k: number): Geometry {
+/** A label of cell `k` (of the tavern's atlas, or `grid`) as it sits on a bottle whose foot is the origin, facing
+ *  +z: a band round its body a hair off the glass, or a card on its flat face. */
+export function labelOn(place: LabelPlace, k: number, grid: LabelGrid = { columns: COLUMNS, rows: ROWS }): Geometry {
   const high = place.to - place.from;
   let geometry: Geometry;
   if (place.face !== undefined) {
     geometry = shapes.plane(place.wide ?? 0.04, high).translate(0, place.from + high / 2, place.face + 0.0008);
   } else {
     const radius = (place.radius ?? 0.03) + 0.0008, arc = place.arc ?? 1.4;
+    const radiusTop = place.radiusTop === undefined ? radius : place.radiusTop + 0.0008;
     // (a cylinder's open side, its middle facing +z: three's start from +z at 0, round toward +x)
-    geometry = shapes.cylinder(radius, radius, high, 8, 1, true, -arc / 2, arc)
+    geometry = shapes.cylinder(radiusTop, radius, high, 8, 1, true, -arc / 2, arc)
       .translate(0, place.from + high / 2, 0);
   }
-  intoCell(geometry, k);
+  intoCell(geometry, k, grid);
   return geometry;
 }

@@ -8,7 +8,7 @@
 // floor's planks (`oiledWood`). As every
 // room: 10 point lights, two casting (the hearth and the chandelier).
 import {
-  Color, DoubleSide, Geometry, Line3Curve, LitMaterial, Material, Mesh, Node, Outline, Quat, Vec2, Vec3,
+  Color, DoubleSide, Geometry, Line3Curve, LitMaterial, Material, Maths, Mesh, Node, Outline, Quat, Vec2, Vec3, floats, mergeGeometries,
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
@@ -21,9 +21,15 @@ import { blockGeometry, bookShape, pageHeight, printGeometry } from '../../entit
 import { odoSteps, coinGeometry, odoTrading, ODO_FAR, type Odo } from '../../entities/models/merchant';
 import { gripOf, type OdoShop, type Thing } from '../../entities/models/odoLife';
 import { particles, col } from '../../fx/particles';
-import { rand } from '../../util';
+import { mulberry, rand } from '../../util';
+import { lathe } from '../../entities/models/shapes';
 import { pbrMaterialMaps, wood } from '../../core/textures';
 import { dressWares } from '../merchantWares';
+import { dressJar, jarGeo, waresShelf } from '../shopShelves';
+import {
+  armour, armsMats, armsRack, bracketLantern, hangRecord, helmOnStand, restRecord, settle, shieldOnPegs, strongbox,
+  type ArmsMats, type ShieldLook,
+} from '../shopArms';
 
 /** how much of the lowest left shelf is left bare for Odo to stock (m) */
 const STOCK_GAP = 0.4;
@@ -37,101 +43,36 @@ const oiledWood = (): LitMaterial =>
 /** bright steel for what's for sale (the rooms' iron is dark, for brackets and hoops) */
 const steelMat = (): LitMaterial => new LitMaterial({ color: 0xb8bcc4, metalness: 0.85, roughness: 0.35 });
 
-/** A sword standing on its point at (x, z) in `g`, leaning back `lean`: blade, guard, grip and pommel. */
-function sword(g: Node, M: Mats, steel: Material, x: number, y: number, z: number, lean: number, long = 0.8): void {
-  const s = new Node();
-  s.position.set(x, y, z);
-  s.rotation.x = -lean;
-  g.add(s);
-  const blade = new Mesh(shapes.box(0.045, long, 0.008), steel);
-  blade.position.y = long / 2;
-  blade.castShadow = true;
-  s.add(blade);
-  const tip = new Mesh(shapes.cone(0.023, 0.06, 4).rotateY(Math.PI / 4), steel);
-  tip.scale.z = 0.25;
-  tip.position.y = -0.03;
-  tip.rotation.z = Math.PI;
-  s.add(tip);
-  box(s, 0.18, 0.025, 0.03, 0, long, 0, M.brass);
-  box(s, 0.03, 0.16, 0.03, 0, long + 0.025, 0, M.leather);
-  drum(s, 0.025, 0.025, 0.035, 0, long + 0.185, 0, M.brass, 8);
+/** Round shields hung in a row on the east wall (its frame) over its wainscot, each painted planks under an iron rim
+ *  and a boss, resting on two pegs (shopArms.ts), settled into a group of their own there. The lowest stood with its
+ *  foot behind the wainscot's rail, sunk into the wall (from review). */
+function eastShields(room: Node, frame: Node, M: Mats, A: ArmsMats): void {
+  const hung = new Node();
+  hung.name = 'east shields';
+  frame.add(hung);
+  const looks: [number, number, ShieldLook][] = [
+    [-0.82, 1.78, { r: 0.3, paint: 'halves', colours: [0x6a1e16, 0x1e1a16], brassBoss: true }],
+    [-1.52, 1.82, { r: 0.32, paint: 'stripes', colours: [0x23304e, 0xc8b890] }],
+    [-2.22, 1.76, { r: 0.28, paint: 'quarters', colours: [0x2a4a2a, 0xb89a5a] }],
+  ];
+  looks.forEach(([x, y, look], i) => {
+    const shield = shieldOnPegs(hung, A, M, look, 17 + i, x, y, 0.2 * i);
+    const name = `a shield over the hearth's side (${i + 1})`;
+    hangRecord(room, HOUSES.merchant.half, shield, name, 'east');
+    restRecord(room, shield, `${name} on its pegs`, [M.oak]);
+  });
+  settle(hung);
 }
 
-/** An axe standing on its haft's foot at (x, z), leaning back: the haft and a bearded head. */
-function axe(g: Node, M: Mats, steel: Material, x: number, y: number, z: number, lean: number): void {
-  const a = new Node();
-  a.position.set(x, y, z);
-  a.rotation.x = -lean;
-  g.add(a);
-  drum(a, 0.02, 0.024, 0.95, 0, 0, 0, M.oak, 8);
-  const head = new Outline();
-  head.moveTo(0, -0.05); head.lineTo(0.14, -0.13); head.quadraticCurveTo(0.21, 0, 0.14, 0.11); head.lineTo(0, 0.05);
-  const blade = new Mesh(shapes.extrude(head, { depth: 0.015, bevelEnabled: false }).rotateY(Math.PI / 2), steel);
-  blade.position.set(0, 0.84, 0.01);
-  blade.castShadow = true;
-  a.add(blade);
-}
-
-/** The weapon rack against a wall (its frame, facing +z) at x: a frame of two rails and a foot board with notches,
- *  four swords, two axes and a spear standing in it. */
-function weaponRack(frame: Node, M: Mats, steel: Material, x: number): void {
-  const W = 1.9;
-  box(frame, W, 0.08, 0.36, x, 0, 0.2, M.timber);
-  for (const sx of [-1, 1]) box(frame, 0.08, 1.4, 0.08, x + sx * (W / 2 - 0.04), 0, 0.33, M.timber);
-  for (const y of [0.7, 1.15]) box(frame, W, 0.07, 0.06, x, y, 0.33, M.panel);
-  const lean = 0.12;
-  [-0.7, -0.45, -0.2, 0.05].forEach((dx, i) => sword(frame, M, steel, x + dx, 0.09, 0.26, lean, 0.75 + (i % 2) * 0.12));
-  for (const dx of [0.35, 0.6]) axe(frame, M, steel, x + dx, 0.09, 0.26, lean);
-  const spear = new Node();
-  spear.position.set(x + 0.82, 0.09, 0.26);
-  spear.rotation.x = -lean;
-  frame.add(spear);
-  drum(spear, 0.018, 0.02, 1.9, 0, 0, 0, M.oak, 8);
-  const point = new Mesh(shapes.cone(0.035, 0.22, 4), steel);
-  point.position.y = 2.0;
-  spear.add(point);
-}
-
-/** A round shield hung on a wall (its frame) at (x, y): painted boards, an iron rim and a brass boss. */
-function roundShield(frame: Node, M: Mats, x: number, y: number, paint: number, r = 0.32): void {
-  const face = new Mesh(shapes.cylinder(r, r, 0.04, 28).rotateX(Math.PI / 2),
-    new LitMaterial({ color: paint, roughness: 0.75 }));
-  face.position.set(x, y, 0.04);
-  face.castShadow = true;
-  frame.add(face);
-  const rim = new Mesh(shapes.torus(r, 0.016, 6, 28), M.iron);
-  rim.position.set(x, y, 0.06);
-  frame.add(rim);
-  const boss = new Mesh(shapes.sphere(0.07, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), M.brass);
-  boss.position.set(x, y, 0.06);
-  frame.add(boss);
-}
-
-/** An armour stand at (x, z), turned `turn`: a post on a foot, a cuirass of steel on its shoulders, a helm on top. */
-function armourStand(g: Node, M: Mats, steel: Material, x: number, z: number, turn: number): void {
-  const a = new Node();
+/** An armour stand at (x, z), turned `turn`: a harness of plate on its stand (shopArms.ts), settled into a group of
+ *  its own. */
+function armourStand(g: Node, M: Mats, A: ArmsMats, x: number, z: number, turn: number): void {
+  const a = armour(M, A);
+  a.name = 'armour stand';
   a.position.set(x, 0, z);
   a.rotation.y = turn;
   g.add(a);
-  box(a, 0.5, 0.05, 0.5, 0, 0, 0, M.timber);
-  drum(a, 0.03, 0.035, 1.3, 0, 0.05, 0, M.timber, 8);
-  box(a, 0.5, 0.05, 0.05, 0, 1.25, 0, M.timber);
-  const cuirass = new Mesh(shapes.lathe([[0.16, 0], [0.2, 0.08], [0.22, 0.3], [0.21, 0.45], [0.12, 0.52], [0.06, 0.54]]
-    .map(([r, y]) => new Vec2(r, y)), 18), steel);
-  cuirass.scale.z = 0.7;
-  cuirass.position.y = 0.78;
-  cuirass.castShadow = true;
-  a.add(cuirass);
-  for (const sx of [-1, 1]) {
-    const pauldron = new Mesh(shapes.sphere(0.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), steel);
-    pauldron.position.set(sx * 0.22, 1.24, 0);
-    a.add(pauldron);
-  }
-  const helm = new Mesh(shapes.sphere(0.13, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), steel);
-  helm.position.y = 1.42;
-  helm.castShadow = true;
-  a.add(helm);
-  box(a, 0.03, 0.14, 0.03, 0, 1.36, 0.12, steel);
+  settle(a);
 }
 
 /** A brass balance scale at (x, y, z): a stepped, weighted base on four feet, a post ringed twice under a finial, a
@@ -212,10 +153,6 @@ function scale(g: Node, M: Mats, x: number, y: number, z: number): Vec3 {
   return nearFloor.clone().add(new Vec3(0, 0.003 + 4 * 0.0031, 0));
 }
 
-/** A jar of the shelves' (its foot at its origin, 0.19 tall). */
-const jarGeo = (): Geometry => shapes.lathe([[0, 0], [0.05, 0], [0.065, 0.06], [0.05, 0.14], [0.03, 0.16], [0.035, 0.19], [0, 0.19]]
-  .map(([r, yy]) => new Vec2(r, yy)), 12);
-
 /** A cut gem `r` across its girdle (its table up): a brilliant's crown of facets over a deeper pavilion to a point,
  *  each facet its own face. (Plain octahedra read as flat-shaded dice, from play.) */
 function gemGeometry(r: number): Geometry {
@@ -231,16 +168,6 @@ function gemMaterial(colour: number): LitMaterial {
     color: deep, roughness: 0.04, metalness: 0.25, flatShading: true,
     emissive: deep.clone().multiplyScalar(0.28), envMapIntensity: 2.2,
   });
-}
-
-/** A jar's paper label round its belly and its stopper, on `jar` (its foot at its origin). */
-function dressJar(jar: Node, M: Mats): void {
-  const label = new Mesh(shapes.cylinder(0.0655, 0.066, 0.045, 14, 1, true), M.paper);
-  label.position.y = 0.085;
-  jar.add(label);
-  const stopper = new Mesh(shapes.cylinder(0.03, 0.027, 0.024, 10), M.oak);
-  stopper.position.y = 0.198;
-  jar.add(stopper);
 }
 
 /** A crate of slats on four corner posts at (x, y, z), `w` by `h` by `d`, turned `turn`: three slats a side with gaps
@@ -315,36 +242,6 @@ function ledgerBook(g: Node, M: Mats, x: number, y: number, z: number, turn: num
     .applyAxisAngle(new Vec3(0, 1, 0), turn).add(b.position);
 }
 
-/** A shelf of wares on a wall (its frame) at (x, y): jars, bottles and little boxes along it, `gap` left bare at its
- *  left end (where Odo stocks it). */
-function waresShelf(frame: Node, M: Mats, x: number, y: number, w: number, seed: number, gap = 0): void {
-  box(frame, w, 0.04, 0.3, x, y, 0.15, M.oak);
-  for (const sx of [-1, 1]) box(frame, 0.04, 0.18, 0.24, x + sx * (w / 2 - 0.1), y - 0.18, 0.12, M.timber);
-  const tints = [0x6a2a14, 0x2a5a3a, 0x8a6a2a, 0x3a3a6a, 0xb87a4a];
-  let at = x - w / 2 + 0.12 + gap, k = seed;
-  while (at < x + w / 2 - 0.12) {
-    const kind = k % 3, tint = tints[k % tints.length];
-    k = (k * 7 + 3) % 97;
-    if (kind === 0) {
-      const jar = new Mesh(jarGeo(), new LitMaterial({ color: tint, roughness: 0.6 }));
-      jar.position.set(at + 0.06, y + 0.04, 0.15);
-      jar.castShadow = true;
-      dressJar(jar, M);
-      frame.add(jar);
-      at += 0.16;
-    } else if (kind === 1) {
-      const bottle = new Mesh(shapes.lathe([[0, 0], [0.035, 0], [0.04, 0.12], [0.014, 0.18], [0.012, 0.23], [0, 0.23]]
-        .map(([r, yy]) => new Vec2(r, yy)), 10), new LitMaterial({ color: tint, roughness: 0.15, metalness: 0.2 }));
-      bottle.position.set(at + 0.04, y + 0.04, 0.15);
-      frame.add(bottle);
-      at += 0.11;
-    } else {
-      box(frame, 0.16, 0.12, 0.16, at + 0.08, y + 0.04, 0.15, M.panel).rotation.y = 0.2;
-      at += 0.2;
-    }
-  }
-}
-
 /** The shop's sign over the shelves behind the counter. */
 function shopSign(frame: Node, M: Mats, y: number): void {
   const sign = writing(M, 768, 192, 2.2, 0.55);
@@ -358,7 +255,9 @@ function shopSign(frame: Node, M: Mats, y: number): void {
     cx.fillText("ODO'S WARES", w / 2, h * 0.42, w - 60);
     cx.font = `italic 500 ${Math.round(h * 0.17)}px ${BODY}`;
     cx.fillStyle = '#c8a060';
-    cx.fillText('Fine gear, fairly traded · No coin, gear for gear', w / 2, h * 0.78, w - 60);
+    // (what a village trader paints under his name: what he has. "Fine gear, fairly traded · No coin, gear for gear"
+    // read as a slogan, from play)
+    cx.fillText('Arms, Armour & Oddments', w / 2, h * 0.78, w - 60);
   });
   framed(frame, M, sign, 0, y, 2.2, 0.55);
 }
@@ -380,22 +279,94 @@ const V3 = (x: number, y: number, z: number): Vec3 => new Vec3(x, y, z);
 const yawQ = (a: number): Quat => new Quat().setFromAxisAngle(V3(0, 1, 0), a);
 const LAID = new Quat().setFromAxisAngle(V3(0, 0, 1), -Math.PI / 2);
 
-/** A feather duster: a turned handle (its foot at its origin, along +y), a fan of brown feathers round its top. */
+/** how many feathers a duster's plume has in each ring, from its rim to its middle, how far each ring leans out from
+ *  upright at its foot and bends on out by its tip (rad): a dense dome of them, as a duster's is (fewer, broader and
+ *  drooping, they read as a potted plant's leaves) */
+const PLUME = [
+  { count: 22, lean: 0.72, bend: 0.65 }, { count: 18, lean: 0.48, bend: 0.4 }, { count: 14, lean: 0.26, bend: 0.25 },
+  { count: 8, lean: 0.08, bend: 0.1 },
+];
+
+/** A feather's vane `long` and `wide`, its foot at the origin, up along +y: its edge ragged with barbs, a quill down
+ *  its middle; bent out along +z as it rises (`bend` rad over its length), leant `lean` at its foot. */
+function feather(long: number, wide: number, lean: number, bend: number, rng: () => number): Geometry {
+  // (narrow at its quill's foot, full from a third of the way up, its tip round and soft: a pointed vane read as a
+  // palm's leaf)
+  const outline = new Outline(), steps = 16;
+  const half = (t: number) => wide / 2 * Math.sqrt(Math.max(0, 1 - ((t - 0.58) / 0.6) ** 2)) * (0.75 + 0.25 * rng());
+  outline.moveTo(0, 0);
+  for (let i = 1; i <= steps; i++) outline.lineTo(half(i / steps) * (i % 2 ? 1 : 0.55), (i / steps) * long);
+  outline.lineTo(0, long * 1.03);
+  for (let i = steps; i >= 1; i--) outline.lineTo(-half(i / steps) * (i % 2 ? 0.55 : 1), (i / steps) * long);
+  outline.lineTo(0, 0);
+  const vane = shapes.flat(outline, 1);
+  // (bent along an arc: its own way up turned `lean` at its foot and `bend` more by its tip)
+  const p = vane.attributes.position, curve = bend / long;
+  for (let i = 0; i < p.count; i++) {
+    const along = p.getY(i), angle = lean + curve * along;
+    const y = curve > 0 ? (Math.sin(angle) - Math.sin(lean)) / curve : along * Math.cos(lean);
+    const z = curve > 0 ? (Math.cos(lean) - Math.cos(angle)) / curve : along * Math.sin(lean);
+    p.setXYZ(i, p.getX(i), y, z);
+  }
+  vane.deleteAttribute('uv');
+  vane.computeVertexNormals();
+  return vane;
+}
+
+/**
+ * A feather duster (its foot at its origin, along +y): a turned handle with a knob at its foot, a brass ferrule bound
+ * with cord at its top, and a full plume of soft feathers in three rings round it, the outer ones curling out and over,
+ * each a little its own shade of brown and grey; its feathers one mesh (it's a thing Odo carries, a draw of its own).
+ */
 function duster(M: Mats): Node {
   const d = new Node();
-  drum(d, 0.011, 0.013, 0.3, 0, 0, 0, M.oak, 8).castShadow = false;
-  const plume = new LitMaterial({ color: 0xa8845e, roughness: 0.95, side: DoubleSide });
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * Math.PI * 2, tilt = 0.18 + (k % 3) * 0.06;
-    const shape = new Outline();
-    shape.moveTo(0, 0); shape.quadraticCurveTo(0.03, 0.09, 0.006, 0.22); shape.lineTo(-0.006, 0.22); shape.quadraticCurveTo(-0.03, 0.09, 0, 0);
-    const f = new Mesh(shapes.flat(shape, 6), plume);
-    f.position.set(0, 0.27, 0);
-    f.rotation.set(0, a, 0);
-    f.rotateX(tilt);
-    d.add(f);
+  const handle = lathe([[0.001, 0], [0.014, 0.004], [0.016, 0.018], [0.011, 0.03], [0.0105, 0.22], [0.012, 0.25], [0.012, 0.262]], 10);
+  const mesh = new Mesh(handle, M.oak);
+  mesh.castShadow = false;
+  d.add(mesh);
+  d.add(new Mesh(lathe([[0.0125, 0.255], [0.0145, 0.258], [0.0145, 0.29], [0.013, 0.294]], 12), M.brass));
+  for (const y of [0.262, 0.27, 0.278]) {
+    d.add(new Mesh(shapes.torus(0.0148, 0.0018, 4, 12).rotateX(Math.PI / 2).translate(0, y, 0), M.leather));
   }
+  const rng = mulberry(41), vanes: Geometry[] = [];
+  const shades = [0x9a7a58, 0x7a6a5a, 0xb8946a, 0x6a5444, 0xa89a88].map((c) => new Color(c));
+  PLUME.forEach(({ count, lean, bend }, ring) => {
+    for (let k = 0; k < count; k++) {
+      const turn = (k / count) * Math.PI * 2 + ring * 0.37 + rng() * 0.2;
+      const long = 0.15 + rng() * 0.04 + ring * 0.01;
+      const vane = feather(long, 0.04 + rng() * 0.015, lean + rng() * 0.12, bend, rng);
+      // (each twisted a little about its own length, so the plume reads as soft feathers and not a fan of flat blades)
+      vane.rotateY((rng() - 0.5) * 0.9).rotateY(turn).translate(0, 0.285, 0);
+      const shade = shades[Math.floor(rng() * shades.length)].clone().multiplyScalar(0.85 + rng() * 0.3);
+      const colours = new Float32Array(vane.attributes.position.count * 3);
+      for (let i = 0; i < colours.length; i += 3) colours.set([shade.r, shade.g, shade.b], i);
+      vane.setAttribute('color', floats(colours, 3));
+      vanes.push(vane);
+    }
+  });
+  const plume = new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, side: DoubleSide });
+  d.add(new Mesh(mergeGeometries(vanes), plume));
   return d;
+}
+
+/** The glazed crock the duster stands in at (x, y, z): a turned foot, a full belly, a rolled rim, its glaze dark
+ *  brown and running pale over its shoulder. */
+function crock(g: Node, x: number, y: number, z: number): void {
+  const profile: [number, number][] = [[0.001, 0], [0.038, 0], [0.042, 0.008], [0.04, 0.014], [0.05, 0.045], [0.052, 0.07],
+    [0.046, 0.1], [0.038, 0.115], [0.04, 0.122], [0.044, 0.127], [0.04, 0.132], [0.034, 0.128], [0.034, 0.02], [0.001, 0.02]];
+  const geometry = lathe(profile, 20);
+  const p = geometry.attributes.position, colours = new Float32Array(p.count * 3);
+  const dark = new Color(0x3a2214), pale = new Color(0x8a6a40), colour = new Color();
+  for (let i = 0; i < p.count; i++) {
+    colour.copy(dark).lerp(pale, Maths.smoothstep(p.getY(i), 0.085, 0.115) * 0.7);
+    colours.set([colour.r, colour.g, colour.b], i * 3);
+  }
+  geometry.setAttribute('color', floats(colours, 3));
+  const glaze = new LitMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.3, envMapIntensity: 1.2 });
+  const pot = new Mesh(geometry, glaze);
+  pot.position.set(x, y, z);
+  pot.castShadow = pot.receiveShadow = true;
+  g.add(pot);
 }
 
 /** A dagger (its pommel at its origin, the blade along +y, its flat facing ±x): pommel, wrapped grip, guard, blade. */
@@ -422,7 +393,7 @@ function dagger(M: Mats, steel: Material): Node {
  * the candle in a brass holder, run with drips of wax. All of it still: a few dozen meshes, none moving, on materials
  * the room already has (and the glass's and the velvet's, warmed with the room).
  */
-function displayTable(g: Node, M: Mats, steel: Material, tx: number, tz: number): void {
+function displayTable(g: Node, M: Mats, A: ArmsMats, steel: Material, tx: number, tz: number): void {
   const t = new Node();
   t.position.set(tx, 0, tz);
   g.add(t);
@@ -512,39 +483,15 @@ function displayTable(g: Node, M: Mats, steel: Material, tx: number, tz: number)
     fringe.mesh.rotation.y = sx * Math.PI / 2;
     t.add(fringe.mesh);
   }
-  // --- a helm on its stand: a steel bowl, a rim riveted round it, a nasal and cheek guards, a wooden head under it ---
+  // --- a nasal helm on a carved wooden head on its stand (shopArms.ts `helmOnStand`): a faceted ball with two flat
+  // posts for cheek guards and a bar for a crest, read as "whatever this is" (from play) ---
   {
     const hx = -0.3, at = ON;
-    drum(t, 0.05, 0.06, 0.03, hx, at, 0.02, M.oak, 12);
-    drum(t, 0.018, 0.02, 0.12, hx, at + 0.03, 0.02, M.oak, 8);
-    // (a carved wooden head the helm sits on: under it the bowl's inside showed pale)
-    const head = new Mesh(shapes.sphere(0.088, 14, 10).scale(0.95, 1.1, 1), M.oak);
-    head.position.set(hx, at + 0.15, 0.02);
-    t.add(head);
-    // (forged steel, dull and hammered: its facets catch the light. Smooth and bright, it read as a chrome dome)
-    const forged = new LitMaterial({ color: 0x7c8088, metalness: 0.7, roughness: 0.55, flatShading: true });
-    const bowl = new Mesh(shapes.sphere(0.11, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), forged);
-    bowl.scale.set(1, 1.15, 1.1);
-    bowl.position.set(hx, at + 0.16, 0.02);
-    bowl.castShadow = true;
-    t.add(bowl);
-    const rim = new Mesh(shapes.torus(0.112, 0.008, 6, 28).rotateX(Math.PI / 2), M.brass);
-    rim.scale.set(1, 1, 1.1);
-    rim.position.set(hx, at + 0.17, 0.02);
-    t.add(rim);
-    for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * Math.PI * 2;
-      const rivet = new Mesh(shapes.sphere(0.005, 6, 4), M.brass);
-      rivet.position.set(hx + Math.sin(a) * 0.116, at + 0.172, 0.02 + Math.cos(a) * 0.127);
-      t.add(rivet);
-    }
-    // (the crest down its middle, the nasal in front, the cheek guards either side)
-    box(t, 0.014, 0.02, 0.2, hx, at + 0.26, 0.02, M.brass).scale.y = 1;
-    box(t, 0.02, 0.1, 0.008, hx, at + 0.08, 0.142, forged);
-    for (const sx of [-1, 1]) {
-      const guard = box(t, 0.008, 0.09, 0.07, hx + sx * 0.108, at + 0.08, 0.06, forged);
-      guard.rotation.z = sx * 0.12;
-    }
+    const { stand, helm } = helmOnStand(M, A, new LitMaterial({ color: 0x8a1a16, roughness: 1 }));
+    stand.position.set(hx, at, 0.02);
+    stand.rotation.y = 0.35;
+    t.add(stand);
+    restRecord(g, helm, 'the helm on its wooden head', [M.oak]);
   }
   // --- a glass cloche over an amulet on a cushion, on a turned base ---
   {
@@ -658,7 +605,9 @@ function velvet(colour: number): LitMaterial {
 export function build(group: Node): Room {
   const id: RoomId = 'merchant', b: Build = begin(id, group, 1618), { g, M } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
-  const steel = steelMat();
+  const steel = steelMat(), A = armsMats(M, steel);
+  // (what the room's walls are drawn in: lab shop reads a hung thing against the first of them behind it)
+  g.userData.shell = [M.plaster, M.panel, M.timber];
   // --- the back wall: his shelves of wares under his sign, lanterns over them ---
   const back = onWall(g, id, 'back');
   for (const [y, seed] of [[1.15, 3], [1.6, 11], [2.05, 23]] as const) {
@@ -667,7 +616,9 @@ export function build(group: Node): Room {
     waresShelf(back, M, 1.25, y, 1.7, seed + 5);
   }
   shopSign(back, M, 2.75);
-  for (const sx of [-1, 1]) lantern(back, M, sx * 2.6, 2.6, 0, 0, 1, { ...LANTERN, intensity: 6 });
+  // (each wall lantern on a scrolled bracket, its roof and ring: shopArms.ts)
+  const onBracket = bracketLantern(M);
+  for (const sx of [-1, 1]) lantern(back, M, sx * 2.6, 2.6, 0, 0, 1, { ...LANTERN, intensity: 6 }, onBracket);
   // --- the counter across the back, Odo behind it: his scale, his ledger, a candle, a bowl of gems ---
   const cz = -hz + 1.55, cw = 4.2;
   box(g, cw, 1.0, 0.6, 0, 0, cz, M.panel);
@@ -716,7 +667,7 @@ export function build(group: Node): Room {
   // (the shelf's bare places, on the lowest shelf's left end over the crate's side of the counter)
   const slots = [0, 1].map((n) => V3(-1.25 - 1.7 / 2 + 0.18 + n * 0.16, 1.19, -hz + 0.15));
   // (a duster held as a hand is shaken, its thumb up the handle: its foot 0.1 under his fist)
-  drum(g, 0.05, 0.042, 0.12, 1.95, top, near + 0.18, new LitMaterial({ color: 0x5a3220, roughness: 0.85 }), 12);
+  crock(g, 1.95, top, near + 0.18);
   const dusterGrip = gripOf(V3(0, -0.1, 1), V3(1, 0, 0), V3(0.03, -0.1, 0.05), new Quat());
   const theDuster = thing(g, duster(M), V3(1.95, top + 0.03, near + 0.18), yawQ(0.4), dusterGrip, LAID, 1.3);
   // (a dagger held in his fist, palm down, the blade out from his thumb along his left)
@@ -766,30 +717,32 @@ export function build(group: Node): Room {
   });
   // --- the west wall: the weapon rack, a lantern over it; crates by the front ---
   const west = onWall(g, id, 'west');
-  weaponRack(west, M, steel, 0.2);
-  lantern(west, M, 0.2, 2.45, 0, 0, 1, { ...LANTERN, intensity: 5.5 });
+  armsRack(g, west, M, A, 0.2);
+  lantern(west, M, 0.2, 2.45, 0, 0, 1, { ...LANTERN, intensity: 5.5 }, onBracket);
   for (const z of [-0.9, 0, 0.9]) b.obstacles.push({ x: -hx + 0.3, z, r: 0.35, h: 1.4 });
-  lantern(west, M, -(hz - 0.5), 2.3, 0, 0, 1);
+  lantern(west, M, -(hz - 0.5), 2.3, 0, 0, 1, LANTERN, onBracket);
   // --- the east wall: the hearth, shields over by the back, the armour stand ---
   hearth(g, M, new Vec3(hx, 0, 1.1), -Math.PI / 2, high, b.updaters, b.obstacles);
   const east = onWall(g, id, 'east');
-  roundShield(east, M, -1.1, 1.9, 0x6a1e16);
-  roundShield(east, M, -1.95, 1.75, 0x23304e, 0.28);
-  roundShield(east, M, -1.5, 1.2, 0x2a4a2a, 0.26);
-  lantern(east, M, -1.5, 2.6, 0, 0, 1, { ...LANTERN, intensity: 5 });
-  lantern(east, M, hz - 0.5, 2.3, 0, 0, 1);
-  armourStand(g, M, steel, hx - 0.9, -0.75, -Math.PI / 2 - 0.4);
+  eastShields(g, east, M, A);
+  lantern(east, M, -1.5, 2.6, 0, 0, 1, { ...LANTERN, intensity: 5 }, onBracket);
+  lantern(east, M, hz - 0.5, 2.3, 0, 0, 1, LANTERN, onBracket);
+  armourStand(g, M, A, hx - 0.9, -0.75, -Math.PI / 2 - 0.4);
   b.obstacles.push({ x: hx - 0.9, z: -0.75, r: 0.35, h: 1.6 });
   // --- the floor: a rug, a display table of helms and rings, a strongbox, crates and barrels by the door ---
   rug(g, M, 0, 0.9, 3.0, 2.0, ['#3a1a2a', '#c09a50', '#1e3a2a'], 59);
   const [tx, tz] = [-1.6, 1.4];
-  displayTable(g, M, steel, tx, tz);
+  displayTable(g, M, A, steel, tx, tz);
   // (the shop's goods round its walls and corners, and its two showpieces: merchantWares.ts)
-  dressWares(g, M, steel, V3(-1.75, top, cz), b.obstacles, b.sides[1].group);
+  dressWares(g, M, A, steel, V3(-1.75, top, cz), b.obstacles, b.sides[1].group);
   b.obstacles.push({ x: tx, z: tz, r: 0.52, h: 0.8 });
-  // (a strongbox, iron-bound)
-  box(g, 0.8, 0.45, 0.5, 1.7, 0, 2.0, M.panel).rotation.y = -0.2;
-  box(g, 0.84, 0.06, 0.54, 1.7, 0.45, 2.0, M.iron).rotation.y = -0.2;
+  // (a strongbox of oak boards bound in iron, a padlock on its hasp: shopArms.ts)
+  const chest = strongbox(M, A, 0.8, 0.5, 0.5);
+  chest.name = 'strongbox';
+  chest.position.set(1.7, 0, 2.0);
+  chest.rotation.y = -0.2;
+  g.add(chest);
+  settle(chest);
   b.obstacles.push({ x: 1.7, z: 2.0, r: 0.45, h: 0.5 });
   for (const [x, z, s] of [[-hx + 0.5, hz - 0.6, 0.6], [-hx + 0.5, hz - 1.25, 0.5], [-hx + 0.5, hz - 0.6, 0.45]] as const) {
     crate(g, M, x, z === hz - 0.6 && s < 0.5 ? 0.6 : 0, z, s, s, s, s * 2);

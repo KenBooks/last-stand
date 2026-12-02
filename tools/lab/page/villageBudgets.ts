@@ -16,7 +16,21 @@
 // apart, a draw a candle) and the tavern dressed, its counter, barrels and stools rebuilt (#989): against main's same
 // sweep the rooms draw as many or fewer (the tavern 249 facing in at High, main 256), with 1.6 to 3 thousand
 // triangles more (their candles), and the tavern 20 thousand more (253 thousand, main 233: its bottles' labels and
-// moulded glass, its barrels' staves, its stools' legs and stretchers, its counter).
+// moulded glass, its barrels' staves, its stools' legs and stretchers, its counter). Odo's shop's entries read again
+// with its arms made as the real things are (#992: the warrior's swords and axes, the ranger's bow, planked shields,
+// a quiver of arrows, plate on its stands, `world/shopArms.ts`): against main's same sweep, 6 to 12 draws more and
+// 40 to 48 thousand triangles more (facing in at High 319 and 351 thousand, main 313 and 311; from above 356 and
+// 278, main 346 and 230), `lab shop` saying what each thing costs. Read again with review's fixes (#992: the rack's
+// pegs, the shields' pegs, the scrolls piled, the potions' glass, corks and labels, the helm, the duster): on main of
+// 30 Nov the shop's tree before them read 338, 195 to 199 and 374 draws (main's own moves, past these budgets), and
+// with them 336, 197 to 200 and 372, 7 to 14 thousand triangles more (facing in 357 thousand, from above 285). The
+// shelves behind Odo made again (#992, from play: their bottles' makes, corks, capsules and labels of made-up names,
+// their boxes, their jars labelled, `world/shopShelves.ts`): 324, 204 to 207 and 360 draws (12 fewer facing in: a
+// material a bottle and a jar before, a handful for them all now; 7 more facing the door), 14 to 16 thousand triangles
+// more (facing in 372 thousand, from above 301). The showpiece sword and the table's helm made again (#992: the
+// warrior's sword in gold on pegs, a nasal helm on a carved head): 324, 207 to 209 and 363 draws, up to 4 thousand
+// triangles more (facing in 373 thousand, from above 305). On main of 1 Dec (three.js taken out of the game, #973)
+// the same shop reads 320 to 321, 205 to 208 and 363 to 364 draws, its triangles as they were.
 // Cottage 0 from behind him and the way back from the forest read again on 2026-11-30, their draws alone (their
 // triangles under budget): they read the same at the commit that last read them (#989's merge, 293 and 446 there
 // too), so their budgets were never what the sweep reads; the suite failed them on every PC since. The tavern is read
@@ -68,10 +82,10 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'high third in the library facing in 12:00': [203, 279137, 0, 0],
   'high third in the library facing its door 0:00': [222, 289515, 0, 0],
   'high third in the library facing its door 12:00': [226, 290423, 0, 0],
-  'high third in the merchant facing in 0:00': [328, 308103, 0, 0],
-  'high third in the merchant facing in 12:00': [328, 308103, 0, 0],
-  'high third in the merchant facing its door 0:00': [181, 247049, 0, 0],
-  'high third in the merchant facing its door 12:00': [186, 247913, 0, 0],
+  'high third in the merchant facing in 0:00': [320, 372754, 0, 0],
+  'high third in the merchant facing in 12:00': [320, 372754, 0, 0],
+  'high third in the merchant facing its door 0:00': [205, 322511, 0, 0],
+  'high third in the merchant facing its door 12:00': [207, 323143, 0, 0],
   'high third in the records facing in 0:00': [126, 186293, 0, 0],
   'high third in the records facing in 12:00': [126, 186293, 0, 0],
   'high third in the records facing its door 0:00': [141, 193067, 0, 0],
@@ -118,8 +132,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'high top come back from the forest 12:00': [196, 315327, 0, 0],
   'high top in the library facing in 0:00': [253, 270137, 0, 0],
   'high top in the library facing in 12:00': [253, 270137, 0, 0],
-  'high top in the merchant facing in 0:00': [364, 223289, 0, 0],
-  'high top in the merchant facing in 12:00': [364, 223289, 0, 0],
+  'high top in the merchant facing in 0:00': [363, 305198, 0, 0],
+  'high top in the merchant facing in 12:00': [363, 305198, 0, 0],
   'high top in the records facing in 0:00': [149, 97233, 0, 0],
   'high top in the records facing in 12:00': [149, 97233, 0, 0],
   'high top in the tavern facing in 0:00': [328, 247721, 0, 0],
@@ -158,10 +172,10 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'verylow third in the library facing in 12:00': [203, 279137, 0, 0],
   'verylow third in the library facing its door 0:00': [222, 289515, 0, 0],
   'verylow third in the library facing its door 12:00': [226, 290423, 0, 0],
-  'verylow third in the merchant facing in 0:00': [328, 308103, 0, 0],
-  'verylow third in the merchant facing in 12:00': [328, 308103, 0, 0],
-  'verylow third in the merchant facing its door 0:00': [181, 247049, 0, 0],
-  'verylow third in the merchant facing its door 12:00': [186, 247913, 0, 0],
+  'verylow third in the merchant facing in 0:00': [321, 372754, 0, 0],
+  'verylow third in the merchant facing in 12:00': [321, 372754, 0, 0],
+  'verylow third in the merchant facing its door 0:00': [206, 322511, 0, 0],
+  'verylow third in the merchant facing its door 12:00': [208, 323143, 0, 0],
   'verylow third in the records facing in 0:00': [126, 186293, 0, 0],
   'verylow third in the records facing in 12:00': [126, 186293, 0, 0],
   'verylow third in the records facing its door 0:00': [141, 193067, 0, 0],
@@ -208,8 +222,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'verylow top come back from the forest 12:00': [191, 263504, 0, 0],
   'verylow top in the library facing in 0:00': [253, 270137, 0, 0],
   'verylow top in the library facing in 12:00': [253, 270137, 0, 0],
-  'verylow top in the merchant facing in 0:00': [364, 223289, 0, 0],
-  'verylow top in the merchant facing in 12:00': [364, 223289, 0, 0],
+  'verylow top in the merchant facing in 0:00': [364, 305198, 0, 0],
+  'verylow top in the merchant facing in 12:00': [364, 305198, 0, 0],
   'verylow top in the records facing in 0:00': [149, 97233, 0, 0],
   'verylow top in the records facing in 12:00': [149, 97233, 0, 0],
   'verylow top in the tavern facing in 0:00': [328, 247721, 0, 0],
