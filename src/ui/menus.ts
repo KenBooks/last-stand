@@ -652,21 +652,33 @@ export function markNew(items: Item[]): void { for (const it of items) newIds.ad
  *  waits for it). */
 export function renderLobbyOptions(): void { renderStart(); renderWaveOptions(); }
 
+/** Write `el.textContent` only when it differs (writing the same string still fires a MutationRecord). */
+const setText = (el: Element, text: string): void => { if (el.textContent !== text) el.textContent = text; };
+
+/** Parse a single SVG markup string into an element. */
+function parseSVG(markup: string): Element {
+  const box = document.createElement('div');
+  box.innerHTML = markup;
+  return box.firstElementChild!;
+}
+
 function renderStart(): void {
   // a co-op host waits for a partner still finishing a run; a guest, for the host
   const guest = isGuest(), grounds = trainingSelected();
   const start = $<HTMLButtonElement>('#btn-start');
   const busy = !guest && isHost() && partnerInRun();
-  start.disabled = guest || busy;
+  const disabled = guest || busy;
+  if (start.disabled !== disabled) start.disabled = disabled;
   const host = guest && session.biome ? ` (the host chose ${BIOMES[session.biome].title})` : '';
-  start.textContent = guest ? (partnerInRun() ? 'The host is in a run' : `The host starts the run${host}`)
-    : busy ? 'Your partner is still in a run' : grounds ? 'Enter the Training Grounds' : `Enter ${BIOMES[G.arena.biome].title}`;
-  start.title = grounds ? 'Replay any wave reached. No damage, loot, score or progress.' : '';
+  setText(start, guest ? (partnerInRun() ? 'The host is in a run' : `The host starts the run${host}`)
+    : busy ? 'Your partner is still in a run' : grounds ? 'Enter the Training Grounds' : `Enter ${BIOMES[G.arena.biome].title}`);
+  const title = grounds ? 'Replay any wave reached. No damage, loot, score or progress.' : '';
+  if (start.title !== title) start.title = title;
   // (the ghost's card picks the battleground; a portal's is its own)
   const biome = guest ? session.biome : G.arena.biome;
   document.querySelectorAll<HTMLButtonElement>('#opt-biome button').forEach((b) => {
     b.classList.toggle('active', b.dataset.b === biome);
-    b.disabled = guest;
+    if (b.disabled !== guest) b.disabled = guest;
   });
   // (a first visit's training unfinished: a portal's card warns, offers to skip it, and lets no one in until then; the
   // training grounds stake nothing, so the ghost lets him in)
@@ -708,6 +720,90 @@ function stepWave(d: number): void {
   if (w !== startWave) { startWave = w; renderWaveOptions(); hooks.lobbyChanged(); }
 }
 
+let lastWaveHTML = '';
+let lastRecordsKey = '';
+
+/** Each equipment slot's kept DOM element and its last rendered state: updated in place on a gear swap so unchanged
+ *  slots mutate nothing and `#equip` never triggers a sheet hold or full-tab re-follow. */
+interface EquipSlot {
+  el: HTMLElement;
+  icon: Element;
+  lock: Element | null;
+  iconKey: string;
+  stateKey: string;
+  item: Item | undefined;
+  locked: boolean;
+  main: Item | undefined;
+  swaps: boolean;
+}
+const equipSlots = new Map<Slot, EquipSlot>();
+
+/** Make one equipment slot's element and bind its listeners once; handlers read the live `state`. */
+function makeEquipSlot(slot: Slot): EquipSlot {
+  const d = document.createElement('div');
+  d.className = 'eslot empty';
+  d.dataset.slot = slot;
+  d.dataset.kitKeyed = '';
+  d.innerHTML = '<svg class="item-icon"></svg>' + GLOW;
+  const state: EquipSlot = {
+    el: d,
+    icon: d.firstElementChild!,
+    lock: null,
+    iconKey: '',
+    stateKey: '',
+    item: undefined,
+    locked: false,
+    main: undefined,
+    swaps: false,
+  };
+  const label = SLOT_INFO[slot].label;
+  // a slot takes the items that fit it (a one-handed weapon also fits a dual-wielder's off-hand)
+  const fits = (): boolean => drag?.from === 'stash' && slotsFor(G.profile, drag.item).includes(slot);
+  d.addEventListener('dragover', (e) => { if (fits()) { e.preventDefault(); d.classList.add('over'); } });
+  d.addEventListener('dragleave', () => d.classList.remove('over'));
+  d.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (drag && fits()) { newIds.delete(drag.item.id); equipFromStash(G.profile, drag.item.id, slot); sfx.click(); endDrag(); changed(); }
+  });
+  bindSlotFocus(d, slot);
+  // (taken off at the chest alone, where the stash is: by I a click sent it there from anywhere, from play,
+  // "clicking an item on character in I mode teleports it to stash")
+  const atStash = () => panelsOpen() !== 'inventory';
+  const how = () => (atStash() ? 'Click or drag to the stash to unequip · ' : 'Unequip at the stash · ')
+    + 'drag it onto the floor to throw it there';
+  bindTooltip(d, () => {
+    if (state.locked && state.main) return lockedTooltip(state.main, state.swaps);
+    const it = state.item;
+    if (!it) return { html: `<div class="tt-card empty"><div class="tt-name">${label}</div><div class="tt-type">Empty</div></div>`, color: '#666' };
+    // a weapon in the off-hand: its damage (the implicit) counts for less
+    return { ...itemTooltip(it, false)(), foot: slot === 'offhand' && it.slot === 'weapon'
+      ? `In the off-hand its damage bonus (the implicit) counts at ${OFFHAND_WEAPON * 100}%<br>${how()}` : how() };
+  });
+  const doUnequip = () => {
+    if (!atStash() || !state.item) return;
+    unequip(G.profile, slot);
+    hideTooltip();
+    sfx.click();
+    changed();
+  };
+  d.onclick = () => {
+    const it = state.item;
+    if (!it) return;
+    if (!isTouch()) { doUnequip(); return; }
+    if (longPressClick()) return;
+    openItemSheet(it, false, 'Unequip', atStash() && G.profile.stash.length < RUN.bagLimit ? doUnequip : null, () => { toss(discardEquipped(G.profile, slot)); newIds.delete(it.id); sfx.salvage(); changed(); });
+  };
+  // (a long press is a context menu on Android: on touch it lights the slot's items, and unequips nothing)
+  d.oncontextmenu = (e) => {
+    if (!state.item) return;
+    e.preventDefault();
+    if (!isTouch()) doUnequip();
+  };
+  makeDraggable(d, () => (state.item ? { from: 'equip', item: state.item, slot } : null), false);
+  equipSlots.set(slot, state);
+  return state;
+}
+
 function renderWaveOptions(): void {
   // (a portal is its biome's)
   const s = G.arena.biome, grounds = trainingSelected();
@@ -718,94 +814,89 @@ function renderWaveOptions(): void {
   // a co-op guest plays the host's choice
   const guest = isGuest(), wave = guest ? session.wave : startWave;
   const box = $('#opt-wave');
-  $('.wv-val', box).innerHTML = `Wave ${wave}${wave % WAVES.bossEvery === 0 ? ' <small>Boss</small>' : ''}`;
-  box.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { b.disabled = guest || (Number(b.dataset.d) < 0 ? startWave <= 1 : startWave >= maxWave); });
+  const html = `Wave ${wave}${wave % WAVES.bossEvery === 0 ? ' <small>Boss</small>' : ''}`;
+  if (html !== lastWaveHTML) {
+    lastWaveHTML = html;
+    $('.wv-val', box).innerHTML = html;
+  }
+  box.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+    const dis = guest || (Number(b.dataset.d) < 0 ? startWave <= 1 : startWave >= maxWave);
+    if (b.disabled !== dis) b.disabled = dis;
+  });
 }
 
-export function renderMenu(): void {
+export function renderMenu(recompute = true): void {
   const p = G.profile;
   renderStart();
   renderWaveOptions();
   const cls = CLASSES[p.classId];
-  $('.lo-title').textContent = cls.book;
+  setText($('.lo-title'), cls.book);
   document.querySelectorAll<HTMLElement>('#equip .doll').forEach((d) => d.classList.toggle('hidden', d.dataset.class !== cls.id));
 
-  $('#btn-saves').textContent = `Save slot ${saveSlot()}`;
+  setText($('#btn-saves'), `Save slot ${saveSlot()}`);
   const r = p.records;
-  const rec = (icon: string, value: string | number, label: string) =>
-    `<div class="rec"><span class="rec-icon">${icon}</span><span class="rec-val">${value}</span><span class="rec-label">${label}</span></div>`;
-  $('.records').innerHTML = rec('⚔', r.bestWave, 'Best wave') + rec('✦', r.bestScore.toLocaleString(), 'Best score')
-    + rec('⟳', r.runs, 'Runs') + rec(CONTROL_ICONS.bank, r.banked, 'Items banked');
+  const recordsKey = `${r.bestWave}:${r.bestScore}:${r.runs}:${r.banked}`;
+  if (recordsKey !== lastRecordsKey) {
+    lastRecordsKey = recordsKey;
+    const rec = (icon: string, value: string | number, label: string) =>
+      `<div class="rec"><span class="rec-icon">${icon}</span><span class="rec-val">${value}</span><span class="rec-label">${label}</span></div>`;
+    $('.records').innerHTML = rec('⚔', r.bestWave, 'Best wave') + rec('✦', r.bestScore.toLocaleString(), 'Best score')
+      + rec('⟳', r.runs, 'Runs') + rec(CONTROL_ICONS.bank, r.banked, 'Items banked');
+  }
 
-  // equipment
-  focusSlot(null); // hovered nodes are about to be replaced
+  // equipment (each slot's element kept in place; only the slot(s) whose item or lock changed are updated)
+  focusSlot(null);
   const eq = $('#equip');
-  eq.querySelectorAll('.eslot').forEach((n) => n.remove()); // keep the silhouette svg
+  if (eq.dataset.kitKeyed === undefined) eq.dataset.kitKeyed = '';
+  const main = p.equipped.weapon;
+  const swaps = !cls.excludeSlots?.includes('offhand');
   for (const slot of SLOTS) {
+    let entry = equipSlots.get(slot);
+    if (!entry) entry = makeEquipSlot(slot);
+    if (entry.el.parentElement !== eq) eq.appendChild(entry.el);
     const it = p.equipped[slot];
-    const d = document.createElement('div');
-    d.className = 'eslot' + (it ? '' : ' empty');
-    d.dataset.slot = slot;
-    // a slot takes the items that fit it (a one-handed weapon also fits a dual-wielder's off-hand)
-    const fits = (): boolean => drag?.from === 'stash' && slotsFor(p, drag.item).includes(slot);
-    d.addEventListener('dragover', (e) => { if (fits()) { e.preventDefault(); d.classList.add('over'); } });
-    d.addEventListener('dragleave', () => d.classList.remove('over'));
-    d.addEventListener('drop', (e) => {
-      e.preventDefault();
-      if (drag && fits()) { newIds.delete(drag.item.id); equipFromStash(p, drag.item.id, slot); sfx.click(); endDrag(); changed(); }
-    });
+    // the off-hand of a two-hander: locked, and the tooltip says why
+    const locked = slot === 'offhand' && !it && !!main && isTwoHanded(main, cls);
+    const stateKey = `${cls.id}|${it?.id ?? ''}|${locked ? main!.id : ''}`;
+    entry.item = it;
+    entry.locked = locked;
+    entry.main = main;
+    entry.swaps = swaps;
+    if (stateKey === entry.stateKey) continue;
+    entry.stateKey = stateKey;
+    const d = entry.el;
+    d.classList.toggle('empty', !it);
+    d.classList.toggle('locked', locked);
     const color = it ? rarityOf(it.rarity).color : '#666';
-    d.style.boxShadow = `inset 0 0 0 1px ${it ? color : 'rgba(160,124,70,.5)'}`;
-    d.style.setProperty('--c', color);
+    const shadow = `inset 0 0 0 1px ${it ? color : 'rgba(160,124,70,.5)'}`;
+    if (d.style.boxShadow !== shadow) d.style.boxShadow = shadow;
+    if (d.style.getPropertyValue('--c') !== color) d.style.setProperty('--c', color);
     // an icon only: the slot's name and the item's are in the tooltips
     const label = SLOT_INFO[slot].label;
-    d.innerHTML = (it ? itemIconSVG(it) : slotPlaceholderSVG(slot, cls)) + GLOW;
-    d.setAttribute('aria-label', `${label}: ${it ? it.name : 'empty'}`);
-    bindSlotFocus(d, slot);
-    // the off-hand of a two-hander: locked, and the tooltip says why
-    const main = p.equipped.weapon;
-    const locked = slot === 'offhand' && !it && !!main && isTwoHanded(main, cls);
-    if (locked) {
-      d.classList.add('locked');
-      d.innerHTML += LOCK;
-      d.setAttribute('aria-label', `${label}: locked, both hands are on the ${main!.name}`);
-      const swaps = !cls.excludeSlots?.includes('offhand');
-      bindTooltip(d, () => lockedTooltip(main!, swaps));
-    } else if (!it) bindTooltip(d, () => ({ html: `<div class="tt-card empty"><div class="tt-name">${label}</div><div class="tt-type">Empty</div></div>`, color: '#666' }));
-    else {
-      // a weapon in the off-hand: its damage (the implicit) counts for less
-      // (taken off at the chest alone, where the stash is: by I a click sent it there from anywhere, from play,
-      // "clicking an item on character in I mode teleports it to stash")
-      const atStash = () => panelsOpen() !== 'inventory';
-      const how = () => (atStash() ? 'Click or drag to the stash to unequip · ' : 'Unequip at the stash · ')
-        + 'drag it onto the floor to throw it there';
-      bindTooltip(d, () => ({ ...itemTooltip(it, false)(), foot: slot === 'offhand' && it.slot === 'weapon'
-        ? `In the off-hand its damage bonus (the implicit) counts at ${OFFHAND_WEAPON * 100}%<br>${how()}` : how() }));
-      const doUnequip = () => {
-        if (!atStash()) return;
-        unequip(p, slot);
-        hideTooltip();
-        sfx.click();
-        changed();
-      };
-      d.onclick = () => {
-        if (!isTouch()) { doUnequip(); return; }
-        if (longPressClick()) return;
-        openItemSheet(it, false, 'Unequip', atStash() && p.stash.length < RUN.bagLimit ? doUnequip : null, () => { toss(discardEquipped(p, slot)); newIds.delete(it.id); sfx.salvage(); changed(); });
-      };
-      // (a long press is a context menu on Android: on touch it lights the slot's items, and unequips nothing)
-      d.oncontextmenu = (e) => { e.preventDefault(); if (!isTouch()) doUnequip(); };
-      makeDraggable(d, { from: 'equip', item: it, slot });
+    const aria = locked ? `${label}: locked, both hands are on the ${main!.name}` : `${label}: ${it ? it.name : 'empty'}`;
+    if (d.getAttribute('aria-label') !== aria) d.setAttribute('aria-label', aria);
+    if (it) { if (!d.draggable) d.draggable = true; }
+    else if (d.hasAttribute('draggable')) d.removeAttribute('draggable');
+    const iconKey = it ? it.id : `placeholder:${cls.id}:${slot}`;
+    if (iconKey !== entry.iconKey) {
+      entry.iconKey = iconKey;
+      const next = parseSVG(it ? itemIconSVG(it) : slotPlaceholderSVG(slot, cls));
+      entry.icon.replaceWith(next);
+      entry.icon = next;
     }
-    eq.appendChild(d);
+    if (locked && !entry.lock) {
+      entry.lock = parseSVG(LOCK);
+      d.appendChild(entry.lock);
+    }
+    entry.lock?.classList.toggle('hidden', !locked);
   }
 
   // stats
-  G.player.recomputeStats(p.equipped);
+  if (recompute) G.player.recomputeStats(p.equipped);
   renderAttributes($('#stats'));
 
   // stash (sorted: rarity desc, then power; the stat filter moves its matches first)
-  $('#stash-count').textContent = `(${p.stash.length}/${RUN.bagLimit})`;
+  setText($('#stash-count'), `(${p.stash.length}/${RUN.bagLimit})`);
   renderStashFilter();
   const st = $('#stash');
   // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)
@@ -998,17 +1089,19 @@ function bindSlotFocus(el: HTMLElement, slot: Slot): void {
 interface ItemDrag { from: 'stash' | 'equip'; item: Item; slot: Slot }
 let drag: ItemDrag | null = null;
 
-function makeDraggable(el: HTMLElement, payload: ItemDrag): void {
-  el.draggable = true;
+function makeDraggable(el: HTMLElement, payload: ItemDrag | (() => ItemDrag | null), mark = true): void {
+  if (mark) el.draggable = true;
   el.addEventListener('dragstart', (e) => {
     // (a long press on Android starts a drag: on touch it lights the slot's items instead)
     if (isTouch()) { e.preventDefault(); return; }
-    drag = payload;
+    const got = typeof payload === 'function' ? payload() : payload;
+    if (!got) { e.preventDefault(); return; }
+    drag = got;
     hideTooltip();
     focusSlot(null);
     e.dataTransfer!.effectAllowed = 'move';
-    e.dataTransfer!.setData('text/plain', payload.item.id);
-    if (payload.from === 'stash') document.querySelector(`.eslot[data-slot="${payload.item.slot}"]`)?.classList.add('droppable');
+    e.dataTransfer!.setData('text/plain', got.item.id);
+    if (got.from === 'stash') document.querySelector(`.eslot[data-slot="${got.item.slot}"]`)?.classList.add('droppable');
     else $('#stash').classList.add('droppable');
   });
   el.addEventListener('dragend', endDrag);
@@ -1031,7 +1124,7 @@ function syncDiscard(): void {
 
 function changed(): void {
   hooks.profileChanged();
-  renderMenu();
+  renderMenu(false);
 }
 
 export function showSummary({ training, outcome, wave, score, kills, bag, lost = [], replaced = [], note, watch }: RunSummary): void {

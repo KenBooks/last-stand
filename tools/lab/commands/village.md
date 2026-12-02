@@ -142,11 +142,14 @@ unfixed; `page/villageFires.ts`; `--canary` throws them off)
 (`itemsDragged`: at the chest, with a real mouse, what he wears dragged to the stash comes off and a stash item
 dragged onto its slot goes on, no picture of a drag left on the screen after either; on main after #975 a drop threw
 in the kit, nothing landed and the picture stayed; `--canary` lets the worn item go on its own slot. The stash holds
-54 items as it's dragged in, and each drop and the slowest frame after it are timed by the browser's clock, 30 ms at
-most, with the panels the kit took away for it, 120 at most, and the stash's cells held to their order as drawn: an
-item taken off was a drop of 21 ms and a frame of 26, all 60 cells made again on the page and their 378 panels in the
-kit; with the cells kept on the page and their panels in the kit (`followKeyed` in ui/kit/sheet.ts, the stash a
-keyed list) it's 9 ms and 17 to 19, 44 to 59 panels. Pictured after both drops)
+54 items as it's dragged and right-clicked in, and each swap and the slowest frame after it (beside an idle chest
+frame) are timed by the browser's clock, 30 ms at most, with the panels the kit took away for it, 30 at most, and the
+stash's cells held to their order as drawn: an item taken off was a drop of 21 ms and a frame of 26, all 60 cells made
+again on the page and their 378 panels in the kit; with the stash keyed (`followKeyed` in ui/kit/sheet.ts) it was 17 to
+23 ms and 44 to 61 panels; with `#equip`, `#stats`, `#stash-filter` and `#loadout` kept in place, `stashSheet` widths
+settled (`Panel.width`), item icons cached without `getComputedStyle`, `.kit-mirror` contained, and `#tooltip` / empty
+status / party / co-op bar skipping global re-follows and `checkVisibility`, a swap is 10 to 12 ms (matching an idle
+chest frame of 10 to 12 ms), 4 to 9 panels taken away, 34 to 48 sent to the engine. Pictured after both drops)
 (`rightClickIsPanels`: a right click on what he wears and on a stash item, at the chest, takes it off and puts one
 on, and the game takes neither as a press on the world: drawn on the game's canvas, every right press on the lobby's
 panels also told the hero where skills are cast; `--canary` presses on the world)

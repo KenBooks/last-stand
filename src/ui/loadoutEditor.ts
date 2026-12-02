@@ -178,54 +178,72 @@ export function markHotbar(): void {
   slots.forEach((el, i) => {
     const key = SKILL_KEYS[i];
     el.classList.toggle('picking', editing && key === picked);
-    el.draggable = editing && !!G.player.skillAt(key);
+    const drag = editing && !!G.player.skillAt(key);
+    if (el.draggable !== drag) el.draggable = drag;
   });
 }
+
+/** last rendered signature of the spellbook and key bar: skipped when a gear swap changes neither */
+let bookRendered = '';
+let barRendered = '';
 
 export function renderLoadoutEditor(): void {
   const p = G.player;
   placeBook();
   // the bindings shown belong to the weapon style held (each style keeps its own)
   const style = p.weaponStyle;
-  document.querySelector('#lo-book .lo-style-name')!.textContent = style ? `${style === 'bare' && !p.cls.schools ? 'Empty hands' : STYLE_NAME[style]} ·` : '';
+  const styleText = style ? `${style === 'bare' && !p.cls.schools ? 'Empty hands' : STYLE_NAME[style]} ·` : '';
+  const styleEl = document.querySelector('#lo-book .lo-style-name')!;
+  if (styleEl.textContent !== styleText) styleEl.textContent = styleText;
+
+  const bookDefs = usableFirst([...p.known.values()].map((known) => known.def), p.gear);
+  const bookKey = `${p.cls.id}|${style ?? ''}|${bookDefs.map((d) => `${d.impl}:${p.usable(d) ? 1 : 0}`).join(',')}`;
   const b = book();
-  b.innerHTML = '';
-  for (const def of usableFirst([...p.known.values()].map((known) => known.def), p.gear)) {
-    const el = makeSkillSlot(def);
-    el.classList.toggle('unusable', !p.usable(def));   // not with the gear held (see its tooltip)
-    el.draggable = true;
-    el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'book', id: def.impl }, el));
-    el.addEventListener('dragend', endDrag);
-    // a clicked (or tapped) skill goes onto the picked key (with no key picked, a tap shows its tooltip)
-    el.addEventListener('click', () => {
-      if (!picked) return;
-      p.bind(picked, def.impl);
-      picked = null;
-      hideTooltip();
-      sfx.click();
-      commit();
-    });
-    b.appendChild(el);
+  if (bookKey !== bookRendered || b.childElementCount !== bookDefs.length) {
+    bookRendered = bookKey;
+    b.innerHTML = '';
+    for (const def of bookDefs) {
+      const el = makeSkillSlot(def);
+      el.classList.toggle('unusable', !p.usable(def));   // not with the gear held (see its tooltip)
+      el.draggable = true;
+      el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'book', id: def.impl }, el));
+      el.addEventListener('dragend', endDrag);
+      // a clicked (or tapped) skill goes onto the picked key (with no key picked, a tap shows its tooltip)
+      el.addEventListener('click', () => {
+        if (!picked) return;
+        p.bind(picked, def.impl);
+        picked = null;
+        hideTooltip();
+        sfx.click();
+        commit();
+      });
+      b.appendChild(el);
+    }
   }
 
+  const barSkills = SKILL_KEYS.map((key) => p.skillAt(key));
+  const barKey = `${p.cls.id}|${style ?? ''}|${picked ?? ''}|${barSkills.map((s) => s?.def.impl ?? '').join(',')}`;
   const k = bar();
-  k.innerHTML = '';
-  for (const key of SKILL_KEYS) {
-    const skill = p.skillAt(key);
-    const el = makeSkillSlot(skill?.def ?? null, key);
-    if (key === 'q') el.classList.add('sep');
-    el.classList.toggle('picking', key === picked);
-    el.addEventListener('click', () => clickKey(key));
-    if (skill) {
-      el.draggable = true;
-      el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'slot', key }, el));
-      el.addEventListener('dragend', endDrag);
-      el.addEventListener('contextmenu', (e) => { e.preventDefault(); clearKey(key); });
-    }
-    el.addEventListener('dragover', (e) => { if (drag) { e.preventDefault(); el.classList.add('over'); } });
-    el.addEventListener('dragleave', () => el.classList.remove('over'));
-    el.addEventListener('drop', (e) => { e.preventDefault(); dropOnKey(key); endDrag(); commit(); });
-    k.appendChild(el);
+  if (barKey !== barRendered || k.childElementCount !== SKILL_KEYS.length) {
+    barRendered = barKey;
+    k.innerHTML = '';
+    SKILL_KEYS.forEach((key, i) => {
+      const skill = barSkills[i];
+      const el = makeSkillSlot(skill?.def ?? null, key);
+      if (key === 'q') el.classList.add('sep');
+      el.classList.toggle('picking', key === picked);
+      el.addEventListener('click', () => clickKey(key));
+      if (skill) {
+        el.draggable = true;
+        el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'slot', key }, el));
+        el.addEventListener('dragend', endDrag);
+        el.addEventListener('contextmenu', (e) => { e.preventDefault(); clearKey(key); });
+      }
+      el.addEventListener('dragover', (e) => { if (drag) { e.preventDefault(); el.classList.add('over'); } });
+      el.addEventListener('dragleave', () => el.classList.remove('over'));
+      el.addEventListener('drop', (e) => { e.preventDefault(); dropOnKey(key); endDrag(); commit(); });
+      k.appendChild(el);
+    });
   }
   markHotbar();
 }

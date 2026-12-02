@@ -15,7 +15,11 @@ const TYPE = ['font-size', 'font-weight', 'font-family'] as const;
 const images = new Map<string, HTMLImageElement>();
 /** the pictures still loading */
 const loading = new Set<Promise<void>>();
-const markups = new WeakMap<SVGSVGElement, { look: string; markup: string }>();
+const markups = new WeakMap<SVGSVGElement, { look: string; markup: string; inlined?: string }>();
+/** standalone markups for `.item-icon` SVGs (both full-colour icons and `.placeholder` silhouettes), keyed by raw SVG
+ *  markup and placeholder opacity: their paint is inline attributes + shared `<defs>`, so they need no
+ *  `getComputedStyle` (which forced a Blink style recalc right after `renderMenu` mutated the DOM) */
+const itemMarkups = new Map<string, string>();
 
 /** the icons' markups made in a frame at most, the rest in the frames after: each reads every shape's computed
  *  style, and a guide's page opened made its icons' all at once, 20 ms of its first frame (`lab guide`, over its
@@ -95,21 +99,49 @@ function withBorrowedDefs(clone: SVGSVGElement): void {
   if (borrowed.childElementCount) clone.prepend(borrowed);
 }
 
+/** Standalone markup for a self-styled `.item-icon` SVG (inline attributes + shared `<defs>`, optional opacity for a
+ *  slot placeholder): avoids `getComputedStyle` on every shape. */
+function itemIconMarkup(svg: SVGSVGElement, opacity: string | null): string {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  if (opacity) clone.setAttribute('opacity', opacity);
+  withBorrowedDefs(clone);
+  return clone.outerHTML;
+}
+
 /** `svg` drawn as the page draws it, once its image has loaded (null till then: ask again the next frame); and a
  *  key that changes as its look does. */
 export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageElement | null } {
+  const itemIcon = svg.classList.contains('item-icon');
+  const placeholder = itemIcon && svg.classList.contains('placeholder');
+  const opacity = placeholder ? (svg.parentElement?.classList.contains('locked') ? '0.08' : '0.16') : null;
   // (its styles read again only as its button's classes or the page's change: a class's colour, a state)
-  const look = `${svg.parentElement?.className ?? ''}|${document.body.className}`;
+  const look = itemIcon ? `item-icon|${opacity ?? ''}` : `${svg.parentElement?.className ?? ''}|${document.body.className}`;
   let known = markups.get(svg);
   if (known?.look !== look) {
-    // (none drawn till a frame's count has room for it: the frame after, as a picture still loading)
-    if (!mayMakeMarkup()) return unready();
-    known = { look, markup: markupOf(svg) };
+    if (itemIcon) {
+      const cacheKey = `${svg.outerHTML}|${opacity ?? ''}`;
+      let built = itemMarkups.get(cacheKey);
+      if (!built) {
+        if (!mayMakeMarkup()) return unready();
+        built = itemIconMarkup(svg, opacity);
+        itemMarkups.set(cacheKey, built);
+      }
+      known = { look, markup: built };
+    } else {
+      // (none drawn till a frame's count has room for it: the frame after, as a picture still loading)
+      if (!mayMakeMarkup()) return unready();
+      known = { look, markup: markupOf(svg) };
+    }
     markups.set(svg, known);
   }
   // (its text's web fonts inlined: none drawn till they've loaded, its trees following again as they have)
-  const markup = withFonts(known.markup, followOnAll);
-  if (markup === null) return unready();
+  let markup: string | null = known.inlined ?? null;
+  if (markup === null) {
+    markup = withFonts(known.markup, followOnAll);
+    if (markup === null) return unready();
+    known.inlined = markup;
+  }
   let image = images.get(markup);
   if (!image) {
     image = new Image();

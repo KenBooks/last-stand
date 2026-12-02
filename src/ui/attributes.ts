@@ -246,9 +246,21 @@ function formatBase(def: AttributeDef, v: number): string {
   return def.percentOfBase ? v.toFixed(1) : def.fmt(v);
 }
 
+/** what each attributes container was last built for: same class keeps its rows and updates only values that changed */
+const builtAttrs = new WeakMap<HTMLElement, { classId: string; player: Player; profile: Profile }>();
+
 /** Render the attributes list into `el` and bind the breakdown tooltips: the lobby's hero's, or `player`'s in the gear
  *  `profile` wears (the hall of heroes'). */
 export function renderAttributes(el: HTMLElement, player = G.player, profile = G.profile): void {
+  const prev = builtAttrs.get(el);
+  if (prev && prev.classId === player.cls.id && el.childElementCount > 0) {
+    prev.player = player;
+    prev.profile = profile;
+    refreshRows(el, player);
+    return;
+  }
+  const state = { classId: player.cls.id, player, profile };
+  builtAttrs.set(el, state);
   const s = player.stats, unused = player.cls.excludeStats ?? [];
   // stats the class can never roll are left out
   el.innerHTML = ATTRIBUTE_GROUPS.map(([title, defs], gi) =>
@@ -258,7 +270,7 @@ export function renderAttributes(el: HTMLElement, player = G.player, profile = G
       + `<b>${d.fmt(s[d.value])}</b></div>`)).join('')).join('');
   el.querySelectorAll<HTMLElement>('[data-attr]').forEach((row) => {
     const [gi, di] = row.dataset.attr!.split(':').map(Number);
-    bindTooltip(row, () => breakdown(ATTRIBUTE_GROUPS[gi][1][di], player, profile));
+    bindTooltip(row, () => breakdown(ATTRIBUTE_GROUPS[gi][1][di], state.player, state.profile));
   });
   refreshRows(el, player);
 }

@@ -46,9 +46,10 @@ function fillStash(): Set<string> {
  *  of cells changed; with the cells' panels kept (`followKeyed` in ui/kit/sheet.ts) it's 17 to 19 */
 const FRAMES_AFTER = 8;
 const FRAME_MOST_MS = 30;
-/** the most panels a drop may take away and make again: the slots, the attributes and the cells that came or went
- *  (44 to 59 as it stands; with every cell of the stash made again, 378) */
-const PANELS_MOST = 120;
+/** the most panels a swap may take away and make again: only the item moving in or out of the stash and the changed
+ *  equipment slot's icon (5 to 9 as it stands; with `#equip` and `.sitem.up` marks rebuilt, 44 to 61; with the whole
+ *  stash rebuilt, 378) */
+const PANELS_MOST = 30;
 /** the least a part of a frame takes to be named (ms) */
 const PART_NAMED_MS = 1;
 
@@ -112,6 +113,29 @@ function dragPictures(): number {
   return layer(LAYERS.drag).inside.length;
 }
 
+/** Time `FRAMES_AFTER` frames after an action (or idle), returning the slowest frame and its named parts, plus the
+ *  median frame time. */
+async function timeFrames(lab: Lab): Promise<{ median: number; slowest: number; parts: string }> {
+  const times: number[] = [];
+  let slowest = 0;
+  let parts = '';
+  for (let frame = 0; frame < FRAMES_AFTER; frame++) {
+    const began = realNow();
+    await lab.step(1);
+    const took = realNow() - began;
+    times.push(took);
+    if (took > slowest) {
+      const named = lastFrameParts().filter((part) => part.ms >= PART_NAMED_MS);
+      slowest = took;
+      parts = `frame ${frame + 1}: ${named.map((part) => `${part.name} ${part.ms.toFixed(1)}`).join(', ')}`;
+    }
+    // (the browser let go between frames, as a player's game lets it)
+    await window.__labClock.realFrame();
+  }
+  times.sort((a, b) => a - b);
+  return { median: times[Math.floor(times.length / 2)], slowest, parts };
+}
+
 /** The mouse pressed on `from`, pulled off its press and moved to `to`, and let go there, as a player drags; the
  *  drop and the frames after it timed by the browser's clock. */
 async function dragged(lab: Lab, from: PagePoint, to: PagePoint): Promise<DropTimed> {
@@ -123,24 +147,36 @@ async function dragged(lab: Lab, from: PagePoint, to: PagePoint): Promise<DropTi
   const sentBefore = kitSent();
   const released = realNow();
   await lab.mouseUp(to);
-  const timed: DropTimed = { drop: realNow() - released, slowest: 0, parts: '', removed: 0, sent: 0, cells: 0,
-    outOfOrder: 0 };
-  for (let frame = 0; frame < FRAMES_AFTER; frame++) {
-    const began = realNow();
-    await lab.step(1);
-    const took = realNow() - began;
-    if (took > timed.slowest) {
-      const named = lastFrameParts().filter((part) => part.ms >= PART_NAMED_MS);
-      timed.slowest = took;
-      timed.parts = `frame ${frame + 1}: ${named.map((part) => `${part.name} ${part.ms.toFixed(1)}`).join(', ')}`;
-    }
-    // (the browser let go between frames, as a player's game lets it)
-    await window.__labClock.realFrame();
-  }
-  timed.removed = panelsRemoved() - removedBefore;
-  timed.sent = kitSent() - sentBefore;
-  Object.assign(timed, cellsInOrder());
-  return timed;
+  const drop = realNow() - released;
+  const frames = await timeFrames(lab);
+  return {
+    drop,
+    slowest: frames.slowest,
+    parts: frames.parts,
+    removed: panelsRemoved() - removedBefore,
+    sent: kitSent() - sentBefore,
+    ...cellsInOrder(),
+  };
+}
+
+/** A real right-click at `at` (steady-state equip/unequip), timed like `dragged`. */
+async function rightClicked(lab: Lab, at: PagePoint): Promise<DropTimed> {
+  await lab.mouseTo(at);
+  const removedBefore = panelsRemoved();
+  const sentBefore = kitSent();
+  const began = realNow();
+  await lab.mouseDown(at, 'right');
+  await lab.mouseUp(at, 'right');
+  const drop = realNow() - began;
+  const frames = await timeFrames(lab);
+  return {
+    drop,
+    slowest: frames.slowest,
+    parts: frames.parts,
+    removed: panelsRemoved() - removedBefore,
+    sent: kitSent() - sentBefore,
+    ...cellsInOrder(),
+  };
 }
 
 /** A real right press at `at`, held and let go: whether the game took it as a press on the world (the button down
@@ -212,6 +248,7 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
   const clock = perfClock.now;
   perfClock.now = realNow;
   try {
+    const idle = canary ? null : await timeFrames(lab);
     const worn = middleOf(part(slotAt));
     const off = await dragged(lab, worn, canary ? { x: worn.x + PULL, y: worn.y } : middleOf(part('#stash')));
     const cameOff = !G.profile.equipped[slot];
@@ -226,27 +263,41 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
     let on: DropTimed | null = null;
     if (back) {
       on = await dragged(lab, middleOf(back), middleOf(part(slotAt)));
-      wentOn = Boolean(G.profile.equipped[slot]) && G.profile.stash.length === held - 1;
+      const nowWorn = G.profile.equipped[slot];
+      // (a two-hander dragged onto a shield-bearer puts the shield back into the stash, keeping stash.length equal)
+      wentOn = Boolean(nowWorn) && !G.profile.stash.some((one) => one.id === nowWorn!.id);
     }
     const leftAfterOn = dragPictures();
+    // (steady-state right-click off and on: the exact action from play that dropped 144 Hz to 70–115 fps)
+    const rcOff = G.profile.equipped[slot] ? await rightClicked(lab, middleOf(part(slotAt))) : null;
+    const rcBack = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${slot}"][draggable="true"]`);
+    const rcOn = rcBack ? await rightClicked(lab, middleOf(rcBack)) : null;
     const line = `the worn ${slot} dragged to the stash: ${cameOff ? 'came off' : 'still worn'}, `
       + `${leftAfterOff} of the drag's pictures left; a stash ${slot} dragged onto its slot: `
       + `${wentOn ? 'went on' : back ? 'stayed in the stash' : 'none in the stash to drag'}, ${leftAfterOn} left`;
     const fine = cameOff && wentOn && leftAfterOff === 0 && leftAfterOn === 0;
-    const lines = [line, `the stash holding ${held} items`, `taken off: ${timedSaid(off)}`, ...(on ? [`put on: ${timedSaid(on)}`] : [])];
+    const lines = [
+      line,
+      `the stash holding ${held} items`,
+      ...(idle ? [`idle chest frame: median ${idle.median.toFixed(1)} ms, slowest ${idle.slowest.toFixed(1)} ms (${idle.parts})`] : []),
+      `taken off: ${timedSaid(off)}`,
+      ...(on ? [`put on: ${timedSaid(on)}`] : []),
+      ...(rcOff ? [`right-click off: ${timedSaid(rcOff)}`] : []),
+      ...(rcOn ? [`right-click on: ${timedSaid(rcOn)}`] : []),
+    ];
     const problems = fine ? [] : [line];
-    for (const [what, timed] of [['taken off', off], ['put on', on]] as const) {
+    for (const [what, timed] of [['taken off', off], ['put on', on], ['right-click off', rcOff], ['right-click on', rcOn]] as const) {
       if (!timed) continue;
       if (timed.slowest > FRAME_MOST_MS) {
-        problems.push(`an item ${what} by a drag held a frame ${timed.slowest.toFixed(1)} ms (${timed.parts}), `
+        problems.push(`an item ${what} held a frame ${timed.slowest.toFixed(1)} ms (${timed.parts}), `
           + `${FRAME_MOST_MS} at most`);
       }
       if (timed.removed > PANELS_MOST) {
-        problems.push(`an item ${what} by a drag had ${timed.removed} panels taken away and made again, `
-          + `${PANELS_MOST} at most (the stash's cells kept: \`followKeyed\` in ui/kit/sheet.ts)`);
+        problems.push(`an item ${what} had ${timed.removed} panels taken away and made again, `
+          + `${PANELS_MOST} at most (the stash's cells and equipment slots kept in place)`);
       }
       if (timed.cells < STASH_HELD || timed.outOfOrder > 0) {
-        problems.push(`an item ${what} by a drag left ${timed.outOfOrder} of the stash's ${timed.cells} cells drawn `
+        problems.push(`an item ${what} left ${timed.outOfOrder} of the stash's ${timed.cells} cells drawn `
           + 'out of their order');
       }
     }

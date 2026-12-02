@@ -199,20 +199,75 @@ export function slotsAhead(busy: boolean): void {
   }
 }
 
-/** Build the in-run hotbar from the player's current loadout, unless it shows it already (the lobby's practice
- *  built it again on every press of Space, every slot laid out and its icon painted afresh). */
+/** Whether two skill definitions show the same hotbar icon (a weapon-style switch makes fresh `SkillDef` objects via
+ *  `forStyle` even for unchanged skills: only the tooltip's numbers differ). */
+function sameSkillFace(a: SkillDef | null, b: SkillDef | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.impl === b.impl && a.icon.color === b.icon.color && a.icon.glyph === b.icon.glyph
+    && skillArt(a) === skillArt(b);
+}
+
+/** Update a kept hotbar slot's icon and classes in place so `hotbarPanel.ts` keeps all 42 hotbar panels instead of
+ *  destroying and repainting every slot on a weapon-style swap. */
+function setSlotFace(el: HTMLElement, def: SkillDef | null): void {
+  el.classList.toggle('empty', !def);
+  const oldIcon = el.querySelector<HTMLElement>('.icon');
+  if (!def) {
+    delete el.dataset.impl;
+    el.classList.remove('art');
+    el.style.background = '';
+    oldIcon?.remove();
+    return;
+  }
+  el.dataset.impl = def.impl;
+  const c = def.icon.color, art = skillArt(def);
+  el.classList.toggle('art', !!art);
+  el.style.background = art ? '' : `radial-gradient(circle at 50% 40%, ${c}40, #0b0a0c 75%)`;
+  const icon = oldIcon ?? document.createElement('span');
+  icon.className = art ? 'icon art' : 'icon';
+  if (art) {
+    icon.style.color = '';
+    icon.style.backgroundImage = `url('${art}')`;
+    icon.textContent = '';
+  } else {
+    icon.style.backgroundImage = '';
+    icon.style.color = c;
+    icon.textContent = def.icon.glyph;
+  }
+  if (!oldIcon) el.prepend(icon);
+}
+
+/** Build the in-run hotbar from the player's current loadout, updating kept slot elements in place so weapon-style
+ *  swaps never destroy and repaint all 7 hotbar slots. */
 export function buildHotbar(player: Player): void {
-  const shown = (slot: HotbarSlot) => slot.def === (player.skillAt(slot.key)?.def ?? null);
-  if (builtFor === player && slots.every(shown)) return;
-  builtFor = player;
   const bar = $('#hotbar');
+  const kept = slots.length === SKILL_KEYS.length && slots.every((s) => s.el.parentElement === bar);
+  if (kept) {
+    let anyDef = false;
+    for (const slot of slots) {
+      const def = player.skillAt(slot.key)?.def ?? null;
+      if (slot.def === def) continue;
+      anyDef = true;
+      const prev = slot.def;
+      slot.def = def;
+      if (!sameSkillFace(prev, def)) setSlotFace(slot.el, def);
+    }
+    if (builtFor === player && !anyDef) return;
+    builtFor = player;
+    buildTouchSkills();
+    return;
+  }
+  builtFor = player;
   bar.innerHTML = '';
   slots = SKILL_KEYS.map((key) => {
     const def = player.skillAt(key)?.def ?? null;
-    const el = makeSkillSlot(def, key);
+    const el = makeSkillSlot(def, key, 'none');
     if (key === 'q') el.classList.add('sep');
+    const entry: HotbarSlot = { key, el, cd: $('.cd', el), cdt: $('.cdt', el), def };
+    bindTooltip(el, () => (entry.def ? skillTooltip(entry.def, true)() : null));
     bar.appendChild(el);
-    return { key, el, cd: $('.cd', el), cdt: $('.cdt', el), def };
+    return entry;
   });
   // Circular (touch -> hud -> touch) but only used at runtime, which is safe.
   buildTouchSkills();

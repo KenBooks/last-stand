@@ -7,6 +7,7 @@
 // eased by the page: a transition, an animation). While the crest blows, its letters are swept by a clip-path the
 // kit can't draw, so for those seconds the page draws them itself.
 import { Panel, LAYERS, layer, onFrame } from './kit/panel';
+import { shownOnPage } from './kit/shownOnPage';
 import { svgArt } from './kit/svgArt';
 import { crestNow } from './crestBlow';
 import { uiScales } from './scale';
@@ -145,15 +146,52 @@ export function drawCrest(): void {
   const room = new Panel(layer(LAYERS.lobby), { position: 'absolute', inset: 0 }, {}, 'ui');
   const picture = new Panel(room, { position: 'absolute' }, {}, 'ui');
   picture.show(false);
+  const menu = document.getElementById('menu');
+  const heroes = document.getElementById('heroes');
   let placed = '';
+  let wasBlowing: boolean | null = null;
+  // (steady-state cache: avoids `getComputedStyle` / `checkVisibility` / `getBoundingClientRect` forcing a Blink
+  // style recalc & layout on frames where `#menu` mutated for an inventory swap; kept live while a fade or glow-in
+  // transition can be running)
+  let steadyKey = '';
+  let liveFrames = 0;
   onFrame(() => {
-    const blowing = crestNow().state === 'blowing';
-    ghosts(art, !blowing);
+    const state = crestNow().state;
+    const blowing = state === 'blowing';
+    if (blowing !== wasBlowing) {
+      ghosts(art, !blowing);
+      wasBlowing = blowing;
+      steadyKey = '';
+    }
+    if (blowing || state === 'gone' || !shownOnPage(art)) {
+      picture.show(false);
+      steadyKey = '';
+      return;
+    }
+    const canvas = art.querySelector('canvas');
+    if (canvas) {
+      // (a gathered canvas may be replaced by a glow-in animation when removed: keep live for a moment after)
+      liveFrames = 90;
+    }
+    const key = `${state}|${innerWidth}x${innerHeight}@${devicePixelRatio}|${uiScales.ui}|${crest!.className}|`
+      + `${menu?.className ?? ''}|${heroes?.className ?? ''}|${document.body.className}|`
+      + `${letters.metal.style.visibility}|${art.style.opacity}`;
+    if (key !== steadyKey) {
+      steadyKey = '';
+      // (a `.blown` transition runs 1.2 s; any class change may start one)
+      if (crest!.classList.contains('blown')) liveFrames = Math.max(liveFrames, 120);
+    } else if (!canvas && liveFrames <= 0) {
+      return;
+    }
+    if (liveFrames > 0) liveFrames--;
     const opacity = Number(getComputedStyle(art).opacity);
-    const hidden = blowing || opacity < 0.01 || !art.checkVisibility({ visibilityProperty: true });
+    const hidden = opacity < 0.01 || !art.checkVisibility({ visibilityProperty: true });
     const shown = hidden ? null : shownOf(art, letters);
     picture.show(!!shown);
-    if (!shown) return;
+    if (!shown) {
+      if (hidden) steadyKey = key;
+      return;
+    }
     const zoom = uiScales.ui;
     const { box } = shown;
     const at = `${box.left},${box.top},${box.width},${box.height},${zoom},${opacity.toFixed(3)}`;
@@ -164,5 +202,6 @@ export function drawCrest(): void {
       placed = at;
     }
     picture.picture(shown.key, box.width / zoom, box.height / zoom, shown.paint);
+    if (!canvas && !crest!.classList.contains('blown')) steadyKey = key;
   });
 }

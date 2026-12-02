@@ -80,19 +80,25 @@ export interface Node {
   matched: { key: string; rules: Rule[] } | null;
 }
 
-/** Its marks, made after what's in it so drawn over it, and shown as its rules give them now. */
+/** Its marks, made after what's in it so drawn over it, and shown as its rules give them now. Unused mark panels
+ *  stay hidden (`opacity: 0, keepsTexts: true`) rather than being removed and recreated on rapid toggles (such as
+ *  `.sitem.up` toggling across stash weapons whenever a weapon is unequipped and re-equipped). */
 export function markNode(node: Node, marks: Gathered['marks']): void {
-  while (node.marks.length > marks.length) node.marks.pop()!.remove();
   while (node.marks.length < marks.length) node.marks.push(new Panel(node.panel, { position: 'absolute' }));
-  marks.forEach((mark, at) => {
+  for (let at = 0; at < node.marks.length; at++) {
     const panel = node.marks[at];
+    if (at >= marks.length) {
+      panel.look({ opacity: 0, keepsTexts: true });
+      continue;
+    }
+    const mark = marks[at];
     const side = mark.dot?.side;
     const bar = mark.bar;
     panel.style({ inset: mark.inset, width: side ?? bar?.width, height: side ?? bar?.height });
     const barFill = typeof bar?.fill === 'function' ? bar.fill(node.element) : bar?.fill;
-    panel.look({ fill: mark.dot?.fill ?? barFill, radius: side ? side / 2 : undefined });
+    panel.look({ fill: mark.dot?.fill ?? barFill, radius: side ? side / 2 : undefined, opacity: 1, keepsTexts: true });
     panel.say(mark.says ?? '', { ...BODY, ...mark.text });
-  });
+  }
 }
 
 /** The box a painted picture goes across, inside its border (px of its own): its rule's width, and its height or as
