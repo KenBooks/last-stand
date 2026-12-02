@@ -1,6 +1,6 @@
 // The guide's portraits matted off the page (`portraitMatte.ts`): the two snapshots read back, matted and handed
 // back as one picture, the page's frame never waiting on a read.
-import { matte, type MatteAsk, type MatteMade } from './portraitMatte';
+import { matte, portraitOffset, type MatteAsk, type MatteMade } from './portraitMatte';
 
 /** `snapshot`'s pixels, read off a canvas of the worker's own. */
 function pixelsOf(snapshot: ImageBitmap, side: number): ImageData {
@@ -12,14 +12,15 @@ function pixelsOf(snapshot: ImageBitmap, side: number): ImageData {
 }
 
 self.onmessage = (event: MessageEvent<MatteAsk>) => {
-  const { id, onBlack, onWhite, side } = event.data;
+  const { id, onBlack, onWhite, side, center } = event.data;
   let picture: ImageBitmap | null = null;
   try {
     const dark = pixelsOf(onBlack, side);
     const light = pixelsOf(onWhite, side);
     matte(dark.data, light.data);
     const canvas = new OffscreenCanvas(side, side);
-    canvas.getContext('2d')!.putImageData(dark, 0, 0);
+    const [x, y] = center ? portraitOffset(dark) : [0, 0];
+    canvas.getContext('2d')!.putImageData(dark, x, y);
     picture = canvas.transferToImageBitmap();
   } catch {
     picture = null;

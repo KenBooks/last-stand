@@ -19,7 +19,7 @@
 import type { Mesh, Node, PerspectiveCamera, World } from '../../engine/api/index.ts';
 import { AHEAD } from '../../engine/pipelinesAside';
 import { frameRect, sceneApart } from '../../core/renderer';
-import { drawnNow, SIZE, staged } from './portraitDraw';
+import { drawnNow, SIZE, staged, type Framed } from './portraitDraw';
 import { PLAIN_GRADE, type Grade } from '../../engine/globals';
 import { CACHE, keep, kept } from './portraitStore';
 import { foeLoaded, loadFoe } from '../../entities/bosses';
@@ -264,13 +264,9 @@ function settle(id: Who, pic: HTMLCanvasElement | null): void {
 }
 
 /** A picture being made: its model staged in a scene of its own, framed for a square picture. */
-interface Making {
+interface Making extends Framed {
   id: Who;
   root: Node;
-  scene: World;
-  camera: PerspectiveCamera;
-  /** the camera's field of view for a square picture (deg): widened for a frame taller than it's wide */
-  fov: number;
   /** the frames it was drawn with a pipeline still compiling, its draws left out */
   tries: number;
   /** drawn, its snapshots on their way to be matted */
@@ -373,7 +369,7 @@ function* stagedSteps(next: Who): Generator<void, Making, undefined> {
     ({ scene, camera } = piece(`${next}: staged and framed`, () => staged(model)));
   }
   yield* handedOver(next, root);
-  return { id: next, root, scene, camera, fov: camera.fov, tries: 0 };
+  return { id: next, root, scene, camera, fov: camera.fov, center: !isFolk(next), tries: 0 };
 }
 
 /** `root`'s meshes handed to the engine ahead of the picture's draw (their geometry, materials and pipelines), a
