@@ -6,7 +6,7 @@
 // the atlas is emptied), laid out by its text's box, its shadows reaching past it as CSS's do.
 import { G } from '../../state';
 import { uiScales } from '../scale';
-import { atlasSide } from '../overlay/atlas';
+import { atlasSide, type Slot } from '../overlay/atlas';
 import { Label, atlasRepacks, keepAtlas } from '../overlay/layer';
 import { drawText, measure, shadowReach, type TextStyle } from '../overlay/paint';
 import { acquireLabel, drainIdleLabels, markPoolHidden, markPoolSeen, releaseLabel, textStyleKey } from './labelPool';
@@ -67,8 +67,8 @@ export class Panel {
   /** the scale and canvas ratio its numbers were last written at, and its text painted at */
   private writtenAt = 0;
   private paintedAt = 0;
-  /** its text's moves by a repack its look was last written at (`Label.moves`) */
-  private lookedAtMove = 0;
+  /** The atlas slot last sent in this panel's look. A pooled label can be repainted by another panel. */
+  private boundSlot: Slot | null = null;
   private removed = false;
   /** whether this panel currently holds a `seenRefs` increment on `this.text.pool` */
   private poolSeen = false;
@@ -415,6 +415,7 @@ export class Panel {
     const led = this.text.lead !== 0;
     this.dropTextLabel();
     this.setTextEntry(null);
+    this.boundSlot = null;
     uiContent(this.id, null);
     if (led) uiRestyle(this.id, this.styleFloats());
     uiRelook(this.id, lookFloats(this.fullLook(), this.scale()));
@@ -573,7 +574,7 @@ export class Panel {
   /** Its look with its text's picture in it. */
   private fullLook(): PanelLook {
     const slot = this.text?.label.slot;
-    if (!this.text || !slot || !this.paintedAt) return this.lookNow;
+    if (!this.text || !slot || slot !== this.boundSlot || !this.paintedAt) return this.lookNow;
     const side = atlasSide();
     const pw = Math.ceil(this.text.label.size.w * this.paintedAt);
     const ph = Math.ceil(this.text.label.size.h * this.paintedAt);
@@ -602,7 +603,7 @@ export class Panel {
     const seen = this.seenIn(seenRound);
     if (!seen && !this.wasSeen) return;
     this.wasSeen = seen;
-    if (!seen && this.text && (this.paintedAt !== 0 || this.poolSeen || (!this.text.pool && this.text.label.slot))) {
+    if (!seen && this.text && (this.boundSlot || this.poolSeen || (!this.text.pool && this.text.label.slot))) {
       this.letSlotGo();
     }
     for (const child of this.children) child.releaseTree(seen);
@@ -620,12 +621,11 @@ export class Panel {
     } else {
       this.text?.label.release();
     }
-    if (this.paintedAt !== 0) {
-      this.paintedAt = 0;
-      if (this.text) this.setUnpainted(true);
+    this.paintedAt = 0;
+    if (this.text) this.setUnpainted(true);
+    if (this.boundSlot) {
+      this.boundSlot = null;
       uiRelook(this.id, lookFloats(this.fullLook(), this.scale()));
-    } else if (this.text) {
-      this.setUnpainted(true);
     }
   }
 
@@ -634,7 +634,7 @@ export class Panel {
     if (this.subtreeTexts === 0) return;
     const seen = this.seenIn(seenRound);
     if (!seen) return;
-    if (this.text && !this.text.label.slot && this.text.w > 0) out.push(this.text.text);
+    if (this.text && (this.unpainted || !this.text.label.slot) && this.text.w > 0) out.push(this.text.text);
     for (const child of this.children) child.unpaintedTree(seen, out);
   }
 
@@ -652,7 +652,7 @@ export class Panel {
     if (this.text?.align && (mayWrap || this.text.wrapped === null)) this.wrapAgain(k);
     const text = this.text;
     let relook = false;
-    if (text && !seen && (this.paintedAt !== 0 || this.poolSeen || (!text.pool && text.label.slot))) this.letSlotGo();
+    if (text && !seen && (this.boundSlot || this.poolSeen || (!text.pool && text.label.slot))) this.letSlotGo();
     if (text && seen) {
       if (text.pool && !this.poolSeen) {
         markPoolSeen(text.pool);
@@ -660,30 +660,25 @@ export class Panel {
       }
       const paint = ratio * k;
       const label = text.label;
-      if (label.painted === paint && label.slot) {
-        if (this.paintedAt !== paint || this.lookedAtMove !== label.moves) {
-          this.paintedAt = paint;
-          this.lookedAtMove = label.moves;
-          this.setUnpainted(false);
-          uiContent(this.id, contentOf(text, k));
-          relook = true;
-        } else if (this.unpainted) {
-          this.setUnpainted(false);
-        }
-      } else if (mayPaint()) {
+      if ((!label.slot || label.painted !== paint) && mayPaint()) {
         label.paint(paint);
         if (label.refused) {
           // (free any warm idle slots and retry once before declaring the atlas full)
           drainIdleLabels();
           label.paint(paint);
         }
-        if (label.painted === paint) {
-          this.paintedAt = paint;
-          this.lookedAtMove = label.moves;
-          this.setUnpainted(false);
-          uiContent(this.id, contentOf(text, k));
-          relook = true;
-        } else if (label.refused) paintMissed();
+        if (label.refused) paintMissed();
+      }
+      // A repack can displace a settled picture after this frame's paints are spent. Keep it queued
+      // for the next frame and stop the engine from sampling the slot's new contents.
+      const slot = label.painted === paint ? label.slot : null;
+      const paintedAt = slot ? paint : 0;
+      this.setUnpainted(!slot);
+      if (this.boundSlot !== slot || this.paintedAt !== paintedAt) {
+        this.boundSlot = slot;
+        this.paintedAt = paintedAt;
+        if (slot) uiContent(this.id, contentOf(text, k));
+        relook = true;
       }
     }
     if (this.writtenAt !== k) {
