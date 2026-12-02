@@ -29,7 +29,7 @@ import { gaitRate, legLength, LegIK } from './ik';
 import { stripRig } from './shapes';
 import { buildNeck, handSkin, headSteps, type Head, type HeadSpec } from './head';
 import { built } from './steps';
-import { buildHand, bare, hold, poseHand, seatHeld, type Hand } from './hands';
+import { buildHand, bare, fistAxisLocal, hold, poseHand, seatHeld, type Hand } from './hands';
 import { cord, oval, rowsSurface, sleeve } from './merchant';
 import { foot as bootFoot, sole as bootSole } from './boot';
 import { LegCloth } from './legCloth';
@@ -62,6 +62,8 @@ const ARMS_PAST_BELLY = 0.06;
 /** how long an arm takes to come to its goal from his walk's swing, or go back to it (s), eased in and out: eased
  *  by a rate, its first frame back from the tap's handle was its fastest, 17.6 cm (`lab tavern`) */
 const ARM_BLEND = 0.4;
+/** the handle a fist is read round where it holds nothing said (m: the broom's, a mug's handle about it) */
+const HANDLE_R = 0.016;
 /** a hand follows its goal as a hand does, on a spring that never overshoots: how long it lags (s) and its most speed
  *  (m/s). Copied when near and eased when far, a goal moving past the line between flicked the hand from one to the
  *  other ("Hand glitching when wiping table": 87 cm in a frame, `lab tavern`) */
@@ -135,6 +137,9 @@ export const KEEPER_GAIT = { flat: false, cross: false };
 /** (Victor's review of #1062, `lab tavern --canary`: the apron's skirt left as built over his legs; his carried hand
  *  shaken a centimetre either way, frame by frame; round 8's, his lean and bend eased as a share a frame, as before) */
 export const KEEPER_LOOKS7 = { apronStill: false, shake: false, snapLean: false };
+/** (`lab tavern --canary`, round 9: a fist round a handle seated by a point on its back, as before, the handle beside
+ *  it; planted with tavernKeeper.ts's `KEEPER_ROUND9.lowerFloats`) */
+export const KEEPER_GRIP9 = { back: false };
 /** his bend's and his lean's (and his knees') springs (1/s: critically damped, near the pace the shares eased at) */
 // (`LEAN_SPRING` at 7, his lean came a little behind his reach drawing a mug in, his forearm 2.3 cm into his belly)
 const BEND_SPRING = 9, LEAN_SPRING = 10;
@@ -537,7 +542,9 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       } else if (g.grip) {
         hold(h, dir, g.r ?? 0.015);
         h.vis.updateWorldMatrix(true, false);
-        h.vis.localToWorld(at.set(0, -0.085, 0.03));
+        // (the fist's own axis, the handle through its palm: the point taken on its back, 0.03 m out of +z where the palm
+        // is -z, put the back of his lower hand on the broom's handle and the fist beside it, Kenneth's round 9)
+        h.vis.localToWorld(KEEPER_GRIP9.back ? at.set(0, -0.085, 0.03) : fistAxisLocal(h, g.r ?? 0.015, at));
       } else if (g.flat) {
         poseHand(h, FLAT_HAND.curl, FLAT_HAND.spread, 0, 0, 0);
         layFlat(h, g.flat);
@@ -762,7 +769,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       // to. Eased in the room's, a hand chased its goal 6 cm a frame as he walked, `lab tavern`)
       j.root.updateMatrixWorld(true);
       if (!easedSet[i]) {
-        j.chest.worldToLocal(handOf(left).vis.localToWorld(eased[i].set(0, -0.085, 0.03)));
+        j.chest.worldToLocal(handOf(left).vis.localToWorld(fistAxisLocal(handOf(left), HANDLE_R, eased[i])));
         easeV[i].set(0, 0, 0);
         easedSet[i] = true;
       }
@@ -973,6 +980,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
         // towel it pressed, `lab tavern`)
         // (eased from the one to the other as the hand changes its hold, as the hand itself is: switched in a frame,
         // the point read jumped 6 cm)
+        // (a point on the back of his fist, as every measure of his hands has read it: the fist's own axis is `fistAxisLocal`)
         h.vis.localToWorld(out[i].set(0, -0.085, 0.03).lerp(FLAT_PALM, flatShare[i]));
       }
     },

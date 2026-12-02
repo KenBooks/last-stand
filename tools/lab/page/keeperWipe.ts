@@ -14,6 +14,8 @@ import { BarWipeWatch } from './barWipe';
 /** how long he's given to begin wiping, how long he's watched at it before the pictures, the strip's frames: one every
  *  `EVERY`, `MOST` of them (frames) */
 const WIPE_IN = 3000, SETTLE = 120, EVERY = 9, MOST = 14;
+/** the most frames waited for a spell of wiping to come on in full after a rest */
+const SPELL_IN = 1200;
 /** where the hero stands: before the bar, across it from where the keeper wipes (m off the bar's front) */
 const OFF_BAR = 0.55;
 /** how far the strip's frames are taken from his hand, and the picture of him whole from his chest (m) */
@@ -55,19 +57,30 @@ async function wipedAtTheBar(lab: Lab, tv: TavernKeeper, keeper: Keeper, room: N
   await viewAs(lab, 'top');
   for (let f = 0; f < SETTLE; f++) {
     await lab.step(1);
-    watch.read(keeper, room, tv.doing().step, `${tv.doing().job}: ${tv.doing().step}, the rag ${tv.doing().rag}`);
+    watch.read(keeper, room, tv.doing().step, `${tv.doing().job}: ${tv.doing().step}, the rag ${tv.doing().rag}`, tv.doing().wiping);
   }
   moments.push(await lab.screen('60-wipe-bar-top', ['wiping the bar as the hero waits at it, the screen from above']));
   moments.push({ label: '60-wipe-bar-front', tiles: wholeOf(lab, keeper),
     notes: ['from the bar\'s front, where the hero stands (Kenneth\'s clip)'] });
+  // (the strip begun as a wipe comes on in full: he wipes in spells, resting between, round 9)
+  let rested = false, waited = 0;
+  // (at the wait itself: between one wait and the next a frame of no step reads 1, and the strip began mid-rest)
+  for (let f = 0; f < SPELL_IN && !(rested && tv.doing().step === 'attend' && tv.doing().wiping === 1); f++) {
+    await lab.step(1);
+    watch.read(keeper, room, tv.doing().step, `${tv.doing().job}: ${tv.doing().step}, the rag ${tv.doing().rag}`, tv.doing().wiping);
+    rested ||= tv.doing().wiping < 1;
+    waited++;
+  }
   const tiles: Tile[] = [], above: Tile[] = [];
+  const shares: number[] = [];
   for (let f = 0; tiles.length < MOST && f < EVERY * MOST * 2; f++) {
     await lab.step(1);
-    watch.read(keeper, room, tv.doing().step, `${tv.doing().job}: ${tv.doing().step}, the rag ${tv.doing().rag}`);
+    watch.read(keeper, room, tv.doing().step, `${tv.doing().job}: ${tv.doing().step}, the rag ${tv.doing().rag}`, tv.doing().wiping);
     if (tv.doing().job !== 'attend') {
       lines.push(`round 8: he left the bar ${(f / 60).toFixed(2)} s into the strip, for ${tv.doing().job}: ${tv.doing().step} (${tv.doing().where})`);
       break;
     }
+    shares.push(tv.doing().wiping);
     if (f % EVERY) continue;
     tiles.push(...frameOf(lab, keeper, `${(f / 60).toFixed(2)} s`, 'front'));
     above.push(...frameOf(lab, keeper, `${(f / 60).toFixed(2)} s`, 'plan'));
@@ -76,6 +89,7 @@ async function wipedAtTheBar(lab: Lab, tv: TavernKeeper, keeper: Keeper, room: N
     + `the bar, a frame every ${(EVERY / 60).toFixed(2)} s`] });
   // (seen level with the bar the towel is edge on: its stripes and the hand's lie on it read from over it)
   moments.push({ label: '62-wipe-bar-above', tiles: above, notes: ['the same frames from straight over his hand'] });
+  lines.push(`round 9: the strip begun ${(waited / 60).toFixed(2)} s after the first picture, his wipe in it ${Math.min(...shares).toFixed(2)} to ${Math.max(...shares).toFixed(2)} of a stroke (${tv.doing().job}: ${tv.doing().step})`);
   lines.push(watch.said());
   problems.push(...watch.problems());
   return { lines, problems, moments };

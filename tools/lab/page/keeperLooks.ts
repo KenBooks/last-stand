@@ -56,6 +56,13 @@ const LOOKS: readonly Look[] = [
   { label: '15-long-table', note: 'wiping the long table from its end, the rag on its top (116, 117)', task: 'longTable', step: 'wipe table', after: 80, views: ['left', 'above', 'front'], y: 0, distance: 2.6, joint: 'chest' },
   { label: '16-broom-carried', note: 'the broom taken up and carried at his side (115)', task: 'sweep', step: 'fetch broom', after: 45, views: ['front', 'left', 'right'], y: 0, distance: 3.0, joint: 'chest' },
   { label: '17-broom-swept', note: 'sweeping, the bristles just touching the floor (round 4, note 2)', task: 'sweep', step: 'sweep', after: 30, views: ['left', 'front'], y: 0, distance: 3.0, joint: 'chest' },
+  // (round 9: both fists round the broom's handle, close, as he sweeps and as he stands holding it: "his upper hand is
+  // a fist beside the handle and his lower hand floats in the air", Kenneth)
+  { label: '64-grip-sweep', note: 'his fists round the broom\'s handle sweeping, close (round 9)', task: 'sweep', step: 'sweep', after: 60, views: ['front', 'left', 'right'], y: 0.95, distance: 1.7 },
+  {
+    label: '65-grip-standing', note: 'his fist round the broom\'s handle carrying it, close (round 9)', task: 'sweep', step: 'walk', after: 25, views: ['front', 'left', 'right'], y: 0.9, distance: 1.9,
+    when: (tv, keeper) => broomInHand(tv, keeper),
+  },
   { label: '11-stripes-bent', note: 'his shirt stripes bent over a table, from behind (102, 22)', task: 'smallTable', step: 'wipe table', after: 70, views: ['back', 'left'], y: 0, distance: 1.1, joint: 'chest' },
 ];
 

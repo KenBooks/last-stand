@@ -113,7 +113,7 @@ export const SET_DOWN_WITHIN = 1.4;
 export const TASK = {
   // (the empty one taken quicker, "faster and natural", Kenneth's round 3: drawn in 1.4 s and lifted in 0.8 before)
   take: 0.7, pour: 1.5, slide: 0.9, collect: 0.55, drawIn: 0.9, wash: 4.4, dry: 1.8, shelve: 0.7,
-  wipeBar: 9, wipeTable: 6, sweep: 1.4, stoke: 5, cask: 4, bottles: 6, fetch: 0.8,
+  wipeBar: 9, wipeTable: 9, sweep: 1.4, stoke: 5, cask: 4, bottles: 6, fetch: 0.8,
   // (round 7's quiet tasks: the bottles looked over, the clean mugs counted, the counter's shelves checked, the plates
   // studied)
   lookBottles: 7, count: 6, checkStock: 6, plates: 7,

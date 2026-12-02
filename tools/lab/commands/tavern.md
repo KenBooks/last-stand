@@ -190,6 +190,20 @@ cross it. The ways of taking it begin once he's back at his stand and standing (
 it, and he was still out by the bar's end as the mug was asked for). Wiping the cask, his free hand is read once it has
 come from the hold before (0.7 s), as the standing wipe's is.
 
+Kenneth's round 9 (every frame of his day): waiting at the bar, his wipe without a rest at most 10 s, and once he's
+waited there 20 s, a rest at least, and his spells' clock (`attendSpell`) read whole over two minutes to the same
+bounds, whatever his day keeps him at the bar (the canary's other plants kept him there 2 s) (`page/barWipe.ts`, its
+strokes and travel read while he wipes in full alone);
+sweeping, each fist's own axis (`fistAxisLocal`) at most 4 cm off the broom's handle, and carrying it, his fist's
+(`page/keeperRound5.ts`: the lower hand sent past his reach was 10 cm and more off it; its hands' spacing along the
+handle is read at those axes too); of his ways between his places 2.5 m or more apart, at least 30% planned round
+both sides of the straight line, each going 15 cm off it on its own side, every way (the shortest, round its left
+and round its right) clear of the stools and tables by `PLANNED_CLEAR` (`page/keeperGait.ts`). `--canary` adds his
+wipe at the counter without a rest, his lower hand sent a fixed way down the handle and seated by its fist's back (`KEEPER_GRIP9`: round 5's fists
+together, planted with it, keep the lower hand within reach), and every walk the same line. The
+looks (`--looks`) picture his fists round the handle sweeping and carrying it, close (`64-grip-sweep`,
+`65-grip-standing`).
+
 Victor's review of #1062 (`page/keeperCarry.ts`, `page/carrySeen.ts`, the second part of `--looks --round7`, and the
 carry measure every frame of his day too): a mug left on the long table by its bench, collected and carried to the tub,
 pictured from behind his left shoulder (Victor's angle) and his sides, and in strips from before and beside him as he

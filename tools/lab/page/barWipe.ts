@@ -6,13 +6,15 @@
 // has come from the hold before.
 import { Mesh, Node, Quat, Vec3 } from './sceneApi.ts';
 import type { Keeper } from '../../../src/entities/models/keeper';
+import { attendSpell } from '../../../src/world/tavernKeeper';
 import { RAG_SHOWN_LEAST } from './ragSeen';
 
 /** wiping the bar: his middle finger's joints curled at most this much together (rad: a fist's some 4, an open hand
  *  pressed flat's under 0.5; its tip's reach from his wrist told them apart by a centimetre, and the fist's canary went
  *  unseen), the spread cloth at least this thick (m: a sheet read as paper), and his hand at least this far along a
- *  second on the average (m/s) */
-export const CURL_MOST = 1.2, CLOTH_THICK_LEAST = 0.01, TRAVEL_LEAST = 0.3;
+ *  second on the average (m/s: his strokes waiting at the bar slowed to 3 s, Kenneth's round 9, 25 cm a second; the
+ *  canary's circles a hand's width round are told by their span, `SPAN_LEAST`) */
+export const CURL_MOST = 1.2, CLOTH_THICK_LEAST = 0.01, TRAVEL_LEAST = 0.2;
 /** wiping, the least his hand goes along the bar and back in a stroke's time (m, over `SPAN_FRAMES`: circles a hand's
  *  width round went some 22 cm), read in each such stretch of a wipe */
 export const SPAN_LEAST = 0.3, SPAN_FRAMES = 150;
@@ -28,6 +30,12 @@ const BAR_WIPES = new Set(['wipe bar', 'attend']);
 const HOLD_BLEND = 0.7, RATE = 60;
 /** how many frames the towel lies spread under his hand before its fingers are read (a fifth of a second) */
 const SPREAD_SETTLED = 12;
+/** waiting at the bar, the longest he may wipe without a rest (s: the keeper's longest spell is 8), and how long he
+ *  must have waited there before none at all is a fault (from play: "he wipes nonstop while standing at the counter") */
+export const WIPE_SPELL_MOST = 10, ATTEND_FOR_A_REST = 20;
+/** his spells' clock read whole over this long (s), whatever his day keeps him at the bar: the canary's other plants
+ *  kept him there 2 s, and his wipe without a rest went unseen */
+const SPELLS_READ = 120;
 
 /** The worst of something, and where. */
 class Worst {
@@ -70,16 +78,28 @@ export class BarWipeWatch {
   /** frames at it with the towel not spread under his hand, and what he was doing at the last */
   bare = 0;
   bareAt = '';
+  /** waiting at the bar: how long he's been there in all, his longest wipe without a rest and the one going on (s),
+   *  and the rests he took */
+  private attendTime = 0;
+  private wipeRun = 0;
+  longestWipe = 0;
+  rests = 0;
+  private restingWas = false;
 
-  read(keeper: Keeper, room: Node, step: string, doing: string): void {
+  /** `share`: how much of a stroke he wipes now, waiting at the bar (`TavernKeeper.doing`: 0 resting) */
+  read(keeper: Keeper, room: Node, step: string, doing: string, share = 1): void {
+    const resting = share < 1;
     // (wiping it, or waiting at it for a hero: the clip was of the second, the hero stood at the bar)
     // (a frame between one step and the next, no step, is passed over: each wait at the bar is a step of 1.5 s, and the
     // gap began his hold again every time)
     if (!step) return;
+    // (past that frame: read in it, each wait's 1.5 s was a wipe of its own, and a rest across two of them two rests)
+    this.readSpells(step, share);
     const wiping = BAR_WIPES.has(step);
     this.stepFor = wiping && step === this.stepWas ? this.stepFor + 1 / RATE : 0;
     this.stepWas = step;
-    this.readStroke(keeper, room, wiping && this.stepFor > HOLD_BLEND, doing);
+    // (his strokes read while he wipes in full alone: resting, his hand lies still on the towel)
+    this.readStroke(keeper, room, wiping && !resting && this.stepFor > HOLD_BLEND, doing);
     const pad = room.getObjectByName('keeper rag flat') as Mesh | undefined;
     const spread = !!pad && pad.scale.x > 0.5;
     // (or its bunch seen in his fist: carried over the cask as he wipes past it, `roundCask`)
@@ -114,7 +134,7 @@ export class BarWipeWatch {
     // (his hand's way, in the room)
     keeper.hands(this.hands);
     const at = room.worldToLocal(this.hands[1].clone());
-    if (this.seen) {
+    if (this.seen && !resting) {
       this.travelled += at.distanceTo(this.was);
       this.time += 1 / RATE;
     }
@@ -140,6 +160,17 @@ export class BarWipeWatch {
     this.alongs.length = 0;
   }
 
+  /** his spells at the bar: each wipe's length and the rests between, read only while he waits there */
+  private readSpells(step: string, wiping: number): void {
+    const attending = step === 'attend';
+    const resting = attending && wiping === 0;
+    if (attending) this.attendTime += 1 / RATE;
+    if (resting && !this.restingWas) this.rests++;
+    this.restingWas = resting;
+    this.wipeRun = attending && !resting ? this.wipeRun + 1 / RATE : 0;
+    this.longestWipe = Math.max(this.longestWipe, this.wipeRun);
+  }
+
   /** his hand's way along the bar a second on the average (m/s) */
   private travel(): number {
     return this.time > 0 ? this.travelled / this.time : 0;
@@ -156,6 +187,16 @@ export class BarWipeWatch {
     if (-this.palmUp.value < PALM_DOWN_LEAST) out.push(`round 8: his hand wiping the bar wasn't flat on it: ${this.palmUp.at}`);
     if (this.shut.value > CURL_MOST) out.push(`round 8: his hand wiping the bar was shut: ${this.shut.at}`);
     if (this.narrow.value !== -Infinity && -this.narrow.value < SPAN_LEAST) out.push(`round 8: his hand wiping the bar went barely moving, ${this.narrow.at}`);
+    if (this.longestWipe > WIPE_SPELL_MOST) {
+      out.push(`round 9: waiting at the bar he wiped ${this.longestWipe.toFixed(1)} s without a rest (at most ${WIPE_SPELL_MOST})`);
+    }
+    const clock = spellsRead();
+    if (clock.longest > WIPE_SPELL_MOST || !clock.rests) {
+      out.push(`round 9: his clock at the bar: over ${SPELLS_READ} s he wiped ${clock.longest.toFixed(1)} s without a rest, ${clock.rests} rests`);
+    }
+    if (this.attendTime > ATTEND_FOR_A_REST && !this.rests) {
+      out.push(`round 9: waiting at the bar ${this.attendTime.toFixed(0)} s he never stopped wiping`);
+    }
     if (this.travel() < TRAVEL_LEAST) out.push(`round 8: his hand wiping the bar went ${(this.travel() * 100).toFixed(0)} cm a second, barely moving`);
     return out;
   }
@@ -165,6 +206,26 @@ export class BarWipeWatch {
     const span = this.narrow.value === -Infinity ? '-' : this.narrow.at;
     return `round 8: wiping the bar (${this.frames} frames, the towel spread; ${this.bare} not: ${this.bareAt || '-'}): the cloth ${this.towel ? 'his towel' : 'NOT his towel'}, `
       + `${(this.thick * 1000).toFixed(0)} mm thick; at most ${open} ; ${this.palmUp.at || 'his palm -'}; the narrowest stroke ${span}; his hand `
-      + `${(this.travel() * 100).toFixed(0)} cm a second along the bar on the average`;
+      + `${(this.travel() * 100).toFixed(0)} cm a second along the bar on the average; waiting there ${this.attendTime.toFixed(0)} s, `
+      + `${this.rests} rests, his longest wipe ${this.longestWipe.toFixed(1)} s`;
   }
+}
+
+/** his spells' clock (`attendSpell`) stepped a frame at a time over `SPELLS_READ`: his longest wipe without a rest
+ *  (s) and how many rests */
+function spellsRead(): { longest: number; rests: number } {
+  let longest = 0, going = 0, rests = 0, resting = false;
+  for (let f = 0; f < SPELLS_READ * RATE; f++) {
+    const at = attendSpell(f / RATE);
+    if (at.resting > 0) {
+      if (!resting) rests++;
+      resting = true;
+      going = 0;
+      continue;
+    }
+    resting = false;
+    going += 1 / RATE;
+    longest = Math.max(longest, going);
+  }
+  return { longest, rests };
 }

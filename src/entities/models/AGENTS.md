@@ -110,6 +110,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   held a few frames then caught up, a hair either way frame to frame, so his free hand stood still and then stuttered
   back and forth, 9 to 14 times a second walking (Victor's review of #1062: "His left arm is shaking"; `lab tavern`'s
   carry measure, `page/carrySeen.ts`: none now). The heroes' walk is left as it is.
+- `keeper.ts`: a fist round a handle it doesn't carry (`HandGoal.grip`, `on`: the broom's lower hand, the tap's
+  handle) is seated by the fist's own axis (`fistAxisLocal` in `hands.ts`, where `seatHeld` seats a held thing), on its
+  palm's side, -z. It was seated by `(0, -0.085, 0.03)`, a point on the back of the fist, and the handle ran beside his
+  lower fist (Kenneth's round 9: "his upper hand is a fist beside the handle and his lower hand floats in the air"). His
+  `hands()` still read that back point, as every measure of his hands was set on it; `lab tavern`'s broom grip reads
+  each fist's axis.
 - `legCloth.ts`: the apron is pushed off the legs again after its push is spread (`push(1)`): spread forward with its
   neighbours, a point on the skirt's edge beside a thigh swung forward was carried into that thigh's side, 4.1 cm, as
   his knee came up walking (Victor's review of #1062: "his legs clip through apron"). Before the spread it's pushed a

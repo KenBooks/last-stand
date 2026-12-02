@@ -14,6 +14,7 @@ import { seatSpotAt } from '../../../src/world/seats';
 import { edgeNear, pastEdge, TABLE_TOPS, type TableTop } from '../../../src/world/tavernTables';
 import { KEEPER_STUCK, type TavernKeeper } from '../../../src/world/tavernKeeper';
 import type { Keeper } from '../../../src/entities/models/keeper';
+import { fistAxisLocal } from '../../../src/entities/models/hands';
 import { drinkChoice } from '../../../src/game/drinkChoice';
 import { mulberry } from '../../../src/util';
 import type { Frame } from './lab';
@@ -27,6 +28,14 @@ export const SWEEP_APART_LEAST = 0.33, SWEEP_TILT_LEAST = 20, SWEEP_ACROSS_LEAST
 export const SWEEP_APART_MOST_CLOSE = 0.2;
 /** the carry: the handle within this of upright (degrees), his other hand at least this far off it (m) */
 export const CARRY_TILT_MOST = 25, CARRY_OTHER_OFF = 0.1;
+/** round 9: the most a fist round the broom's handle may be off its line (m: the fist's grip point against the
+ *  handle's middle), each hand sweeping and his carrying hand carried (from play: "his upper hand is a fist beside the
+ *  handle and his lower hand floats in the air") */
+// (3.5 cm at a stroke's end, the handle swung past his lower hand's reach a moment, its fingers still round it in the
+// pictures; sent down the handle past his reach, as before, 10 cm and more)
+export const BROOM_GRIP_OFF_MOST = 0.04;
+/** the broom's handle's radius as his fists close round it (m: tavernKeeper.ts `sweepHold`) */
+const BROOM_HANDLE_R = 0.016;
 /** the flat rag spread under his palm: his grip within this of its middle across (m) and over it (m) */
 export const PAD_UNDER_HAND = 0.08, PAD_HAND_OVER = 0.06;
 /** waiting at the bar, the least share of the frames his rag lies spread under his palm (after his hand's first
@@ -64,6 +73,8 @@ class Worst {
 /** What every frame of his day must keep (round 5). */
 export class Round5Watch {
   private readonly hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
+  /** each fist's own axis, where a handle runs through it (`fistAxisLocal`) */
+  private readonly fists: [Vec3, Vec3] = [new Vec3(), new Vec3()];
   private readonly v = new Vec3();
   readonly apart = new Worst();
   private readonly aparts: number[] = [];
@@ -71,6 +82,9 @@ export class Round5Watch {
   readonly narrow = new Worst();
   readonly carryTilt = new Worst();
   readonly carryOther = new Worst();
+  /** each fist's grip point off the handle's line, sweeping (left, right) and carrying (left) */
+  readonly sweepGrip: [Worst, Worst] = [new Worst(), new Worst()];
+  readonly carryGrip = new Worst();
   readonly padOff = new Worst();
   readonly caskHand = new Worst();
   sweepFrames = 0;
@@ -92,6 +106,7 @@ export class Round5Watch {
   read(tv: TavernKeeper, keeper: Keeper, room: Node, doing: string): void {
     const step = tv.doing().step;
     keeper.hands(this.hands);
+    for (const [i, hand] of keeper.handBones.entries()) hand.vis.localToWorld(fistAxisLocal(hand, BROOM_HANDLE_R, this.fists[i]));
     this.readBroom(tv, keeper, room, step, doing);
     this.readRag(keeper, room, doing);
     // (once his free hand has come from the hold before, as the standing wipe's is read: a hand eases from one hold
@@ -125,10 +140,15 @@ export class Round5Watch {
       // (apart along the handle, as a sweeper's hands are told apart: his grips' own points sit at different places
       // on a fist turned palm down and up)
       const along = (hand: Vec3) => this.v.subVectors(hand, top).dot(down);
-      const apart = Math.abs(along(this.hands[1]) - along(this.hands[0]));
+      // (read at each fist's own axis, round 9: at a point on each fist's back, as before, a fist turned over moved it)
+      const apart = Math.abs(along(this.fists[1]) - along(this.fists[0]));
       this.apart.see(-apart, () => `his hands ${(apart * 100).toFixed(0)} cm apart along the handle, ${doing}`);
       this.aparts.push(apart);
       this.flat.see(-tilt, () => `its handle ${tilt.toFixed(0)}° from upright, ${doing}`);
+      for (const [i, worst] of this.sweepGrip.entries()) {
+        const off = offHandle(top, down, this.fists[i]);
+        worst.see(off, () => `his ${i ? 'right' : 'left'} fist ${(off * 100).toFixed(1)} cm off the handle, ${doing}`);
+      }
       const head = top.clone().addScaledVector(down, 1.3);
       const across = Math.abs(keeper.root.worldToLocal(top.clone()).x - keeper.root.worldToLocal(head).x);
       this.narrow.see(-across, () => `his top hand and its head ${(across * 100).toFixed(0)} cm apart across him, ${doing}`);
@@ -137,6 +157,8 @@ export class Round5Watch {
     if (this.sinceSweep < BLEND || this.carriedFor < BLEND) return;
     this.carriedFrames++;
     this.carryTilt.see(tilt, () => `its handle ${tilt.toFixed(0)}° from upright, ${doing}`);
+    const held = offHandle(top, down, this.fists[0]);
+    this.carryGrip.see(held, () => `his left fist ${(held * 100).toFixed(1)} cm off the handle, ${doing}`);
     // (his other hand, the right: off the handle)
     const line = new Line3(top, top.clone().addScaledVector(down, 1.4));
     const off = line.closestPointToPoint(this.hands[1], true, this.v).distanceTo(this.hands[1]);
@@ -187,6 +209,10 @@ export class Round5Watch {
     if (!this.carriedFrames) out.push('round 5: his broom was never read carried');
     if (this.carryTilt.value > CARRY_TILT_MOST) out.push(`round 5: his broom was carried tipped: ${this.carryTilt.at}`);
     if (-this.carryOther.value < CARRY_OTHER_OFF) out.push(`round 5: his broom was carried in both hands: ${this.carryOther.at}`);
+    for (const [i, worst] of this.sweepGrip.entries()) {
+      if (worst.value > BROOM_GRIP_OFF_MOST) out.push(`round 9: sweeping, his ${i ? 'right' : 'left'} fist wasn't round the handle: ${worst.at}`);
+    }
+    if (this.carryGrip.value > BROOM_GRIP_OFF_MOST) out.push(`round 9: carrying, his fist wasn't round the handle: ${this.carryGrip.at}`);
     if (this.sweptEarly) out.push(`round 5: his broom was carried in the sweep's hold before his first stroke (${this.sweptEarly} frames)`);
     if (!this.padFrames) out.push('round 5: his rag was never read spread');
     if (this.padOff.value > 1) out.push(`round 5: his rag lay spread with his hand not on it: ${this.padOff.at}`);
@@ -207,8 +233,11 @@ export class Round5Watch {
 
   said(): string {
     const cm = (w: Worst) => (w.value === -Infinity ? '-' : `${(-w.value * 100).toFixed(0)} cm`);
+    const off = (w: Worst) => (w.value === -Infinity ? '-' : `${(w.value * 100).toFixed(1)} cm`);
+    const grips = `round 9: his fists off the broom's handle at most: sweeping ${off(this.sweepGrip[0])} (left), `
+      + `${off(this.sweepGrip[1])} (right); carrying ${off(this.carryGrip)}; `;
     const seen = this.attendFrames ? `${(this.attendSpread / this.attendFrames * 100).toFixed(0)}%` : '-';
-    return `round 5: sweeping (${this.sweepFrames} frames) his hands ${(this.apartMedian() * 100).toFixed(0)} cm apart along the handle at the median, at least ${cm(this.apart)}, its handle at least `
+    return grips + `round 5: sweeping (${this.sweepFrames} frames) his hands ${(this.apartMedian() * 100).toFixed(0)} cm apart along the handle at the median, at least ${cm(this.apart)}, its handle at least `
       + `${this.flat.value === -Infinity ? '-' : (-this.flat.value).toFixed(0)}° from upright, across him at least ${cm(this.narrow)}; `
       + `carried (${this.carriedFrames} frames) at most ${this.carryTilt.value === -Infinity ? '-' : this.carryTilt.value.toFixed(0)}° `
       + `from upright, his other hand at least ${cm(this.carryOther)} off it, ${this.sweptEarly} frames in the sweep's hold `
@@ -217,6 +246,12 @@ export class Round5Watch {
       + `his free hand at most ${this.caskHand.value === -Infinity ? '-' : (this.caskHand.value * 100).toFixed(0)} cm over his hips; `
       + `waiting at the bar his rag spread ${seen} of the frames`;
   }
+}
+
+/** How far `point` is from the handle's line through `top` along `down` (m). */
+function offHandle(top: Vec3, down: Vec3, point: Vec3): number {
+  const from = point.clone().sub(top);
+  return from.addScaledVector(down, -from.dot(down)).length();
 }
 
 /** What a fixture gives `lab tavern`. */

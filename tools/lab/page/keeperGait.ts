@@ -28,6 +28,10 @@ const TURNING = 1.0, ZIGZAG_WITHIN = 30;
 /** how near any stool's or table's edge the middle of his body may come walking (m: his hips' half-width less a
  *  brush), and a planned way's middle */
 export const WALKED_CLEAR = 0.13, PLANNED_CLEAR = 0.2;
+/** round 9: of his ways this long or longer (m, straight: tavernKeeper.ts `WAY_ROUND.from`), the least share planned
+ *  round one side of what stands between and round the other, each its middle this far off the straight line on its
+ *  own side at the most (m) (from play: "vary his route, sometimes clockwise and sometimes counter-clockwise") */
+export const ROUND_FROM = 2.5, ROUND_BOTH_LEAST = 0.3, ROUND_OFF = 0.15;
 /** the places a way is planned between: his places about the room */
 const STARTS: readonly (keyof typeof PLACES)[] = ['tap', 'hearth', 'smallTable', 'longTable', 'broom', 'poker'];
 
@@ -220,32 +224,53 @@ export class GaitWatch {
  *  stool's or a table's edge (sampled every 5 cm). */
 export function plannedWays(tv: TavernKeeper, seats: readonly Seat[]): { lines: string[]; problems: string[] } {
   const circles = furniture(seats), lines: string[] = [], problems: string[] = [];
-  let worst = Infinity, worstAt = '', ways = 0;
+  let worst = Infinity, worstAt = '', ways = 0, long = 0, both = 0;
   for (const from of STARTS) {
     for (const to of STARTS) {
       if (from === to) continue;
-      const a: Point = [PLACES[from].x, PLACES[from].z], way = tv.way(a, [PLACES[to].x, PLACES[to].z]);
-      if (!way.length) { problems.push(`no way planned from ${from} to ${to}`); continue; }
-      ways++;
-      let prev = a;
-      for (const p of way) {
-        const d = Math.hypot(p[0] - prev[0], p[1] - prev[1]), n = Math.max(1, Math.ceil(d / 0.05));
-        for (let k = 0; k <= n; k++) {
-          const x = prev[0] + (p[0] - prev[0]) * k / n, z = prev[1] + (p[1] - prev[1]) * k / n;
-          // (his own places' ends left out: he stands at a table to wipe it)
-          if (Math.hypot(x - a[0], z - a[1]) < 0.3 || Math.hypot(x - PLACES[to].x, z - PLACES[to].z) < 0.3) continue;
-          for (const c of circles) {
-            const clear = Math.hypot(x - c.x, z - c.z) - c.r;
-            if (clear < worst) { worst = clear; worstAt = `${from} to ${to}, ${c.name} at ${x.toFixed(2)}, ${z.toFixed(2)}`; }
+      const a: Point = [PLACES[from].x, PLACES[from].z], b: Point = [PLACES[to].x, PLACES[to].z];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= ROUND_FROM) {
+        long++;
+        if (roundsBoth(a, tv.way(a, b, 1), tv.way(a, b, -1), b)) both++;
+      }
+      for (const side of [0, 1, -1]) {
+        const way = tv.way(a, b, side);
+        if (!way.length) { problems.push(`no way planned from ${from} to ${to}${side ? ` round its ${side > 0 ? 'left' : 'right'}` : ''}`); continue; }
+        ways++;
+        let prev = a;
+        for (const p of way) {
+          const d = Math.hypot(p[0] - prev[0], p[1] - prev[1]), n = Math.max(1, Math.ceil(d / 0.05));
+          for (let k = 0; k <= n; k++) {
+            const x = prev[0] + (p[0] - prev[0]) * k / n, z = prev[1] + (p[1] - prev[1]) * k / n;
+            // (his own places' ends left out: he stands at a table to wipe it)
+            if (Math.hypot(x - a[0], z - a[1]) < 0.3 || Math.hypot(x - PLACES[to].x, z - PLACES[to].z) < 0.3) continue;
+            for (const c of circles) {
+              const clear = Math.hypot(x - c.x, z - c.z) - c.r;
+              if (clear < worst) { worst = clear; worstAt = `${from} to ${to}${side ? ` round its ${side > 0 ? 'left' : 'right'}` : ''}, ${c.name} at ${x.toFixed(2)}, ${z.toFixed(2)}`; }
+            }
           }
+          prev = p;
         }
-        prev = p;
       }
     }
   }
-  lines.push(`his ways planned: ${ways} of ${STARTS.length * (STARTS.length - 1)}, their middles at least ${worst.toFixed(2)} m from a stool's or table's edge (${worstAt})`);
+  const share = long ? both / long : 0;
+  lines.push(`his ways planned: ${ways} of ${STARTS.length * (STARTS.length - 1) * 3} (each the shortest, round its left and `
+    + `round its right), their middles at least ${worst.toFixed(2)} m from a stool's or table's edge (${worstAt}); round 9: `
+    + `${both} of the ${long} ways of ${ROUND_FROM} m or more planned round both sides`);
   if (worst < PLANNED_CLEAR) problems.push(`a way planned passes ${worst.toFixed(2)} m from ${worstAt} (at least ${PLANNED_CLEAR})`);
+  if (share < ROUND_BOTH_LEAST) problems.push(`round 9: only ${both} of his ${long} long ways planned round both sides (at least ${(ROUND_BOTH_LEAST * 100).toFixed(0)}%)`);
   return { lines, problems };
+}
+
+/** whether two ways from `a` to `b` go round opposite sides of the straight line: each one's furthest point off it
+ *  on its own side at least `ROUND_OFF` */
+function roundsBoth(a: Point, left: readonly Point[], right: readonly Point[], b: Point): boolean {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  // (a point's signed distance off the line: + its left as he faces along it, the side `TavernNav.path` calls 1)
+  const off = (p: Point) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / length;
+  const most = (way: readonly Point[], sign: number) => Math.max(0, ...way.map((p) => off(p) * sign));
+  return most(left, 1) >= ROUND_OFF && most(right, -1) >= ROUND_OFF;
 }
 
 /** the stools (the room's seats and the bar's) and the tables, as circles */

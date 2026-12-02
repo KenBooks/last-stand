@@ -75,6 +75,11 @@ export const KEEPER_WAYS6 = { leftOnBar: false };
 export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickBentOver: false };
 /** (Kenneth's clip of round 7, `lab tavern --canary`: the cloth under his hand a pale flat sheet of its own, his hand a
  *  fist on it, his circles a hand's width) */
+/** Round 9's canaries (Kenneth's notes): `nonstop`, his wipe at the counter going on without a rest, as before;
+ *  `lowerFloats`, his lower hand sent a fixed way down the broom's handle, past his reach, as before (with keeper.ts's
+ *  `KEEPER_GRIP9.back`, his fist seated by its back); `oneWay`, every
+ *  walk the shortest way, the same line each time, as before. */
+export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false };
 export const KEEPER_WIPE8 = { paper: false, fist: false, small: false, edge: false, blink: false, underCask: false };
 /** Round 8's canaries of his turns and stands (Kenneth's pictures): `settleFirst`, his feet settled under him before he
  *  turns at a walk's end, as before (he stood a second or two first); `shelfAtKegs`, the plates' shelf looked at from
@@ -116,7 +121,9 @@ const BROOM_REACH = 1.41, BROOM_TOUCH = 0.002;
 // (his fist high enough that the broom hangs straight: tipped out from a lower fist, its handle's top tipped in at his
 // head, `lab tavern`)
 // (out past his thigh, its foot tipped a little further out: straight down by his side, his stride's thigh met it)
-const BROOM_CARRY = { at: [0.36, -0.34, 0.1] as const, dir: [0.2, -1, 0.04] as const, along: 0.68 };
+// (a little further out and less ahead: walked round a table with it, his left thigh met it, 6 cm, Kenneth's round 9; at
+// 0.42 out, the broom crossed that thigh as he took it from his side into his sweeping hands)
+const BROOM_CARRY = { at: [0.39, -0.34, 0.06] as const, dir: [0.2, -1, 0.04] as const, along: 0.68 };
 /** the broom as he sweeps with it: his top hand's place (m ahead of him, up, to his left), how far it's drawn across
  *  against the stroke, where the head sweeps from (ahead, to his left: below 0 his right) and how far across it swings
  *  either way, how far down the handle his lower hand is from his top one, and how far down from its end his top hand
@@ -124,6 +131,19 @@ const BROOM_CARRY = { at: [0.36, -0.34, 0.1] as const, dir: [0.2, -1, 0.04] as c
 // (his top hand a little further out, the handle's end clear of his chest as he draws it across: at 0.3 it went 2.6 cm
 // into it; his lower hand further down, his arm short of where it was sent: sent 42 cm down, it held 28, `lab tavern`)
 export const SWEEP_HOLD = { top: [0.36, 1.2, 0.1] as const, draw: 0.05, head: [0.78, -0.3] as const, across: 0.24, apart: 0.5, grip: 0.06 };
+/** a walk with his broom this long or longer (m, straight there) is sent round one side of what stands between, or the other, in
+ *  turn round `sides` (`TavernNav.path`'s side: 1 the left of his way there, -1 its right): planned the shortest
+ *  way every time, he walked the same line past the same stools every time (from play: "vary his route, sometimes
+ *  clockwise and sometimes counter-clockwise") */
+const WAY_ROUND = { from: 2.5, sides: [1, -1, -1, 1, -1, 1, 1, -1] as const };
+/** collecting a mug from a table, the least his right hand's brace on its edge lies to his right (m) */
+const BRACE_ASIDE = 0.18;
+/** his lower hand on the broom's handle: the least it's down from his top hand (m), and the most its grip is from his
+ *  right shoulder (m: his arm a little bent short of its whole length, 0.66 to the fist's axis), and how fast its place along
+ *  the handle follows (per s). Sent `SWEEP_HOLD.apart` down the handle wherever that was, the handle crossing to his
+ *  left below his reach, his arm hung straight at his side and his fist 25 to 30 cm off the handle (from play: "his
+ *  lower hand floats in the air") */
+const LOWER_GRIP = { least: 0.39, reach: 0.62, ease: 6 };
 /** how far over the floor a carried broom's lowest point is kept (m) */
 const BROOM_CLEAR = 0.04;
 /** how fast his fist slides along the broom's handle (m/s) */
@@ -133,7 +153,9 @@ const BROOM_READY = 0.7;
 /** a lab's hop's wait at its end (s) */
 const HOP_WAIT = 1;
 /** how far he bends to the broom sweeping, and how much his knees give (keeper.ts `KeeperPose`) */
-const SWEEP_BEND = 0.4, SWEEP_CROUCH = 0.12;
+// (crouched lower, his right shoulder near enough the handle for his lower hand round it: at 0.12 it hung 3 to 4 cm
+// short, Kenneth's round 9)
+const SWEEP_BEND = 0.4, SWEEP_CROUCH = 0.2;
 /** how far down its handle he takes the leaning broom (m: higher than he carries it, then let slide; reached for lower
  *  on it, his forearm crossed his belly) */
 const BROOM_TAKEN_AT = 0.5;
@@ -399,7 +421,8 @@ const WIPE_BACK = 0.03;
 const WIPE_SIDE = -0.14;
 /** his bar wipe's strokes: how far along the bar either way (m), how far out and in as each turns (m), and how long a
  *  stroke there and back takes (s) */
-const WIPE_STROKE = { along: 0.2, out: 0.05, period: 1.8 };
+// (slower stood at the counter: at 1.8 s a stroke, "slow the wipe strokes", Kenneth's round 9)
+const WIPE_STROKE = { along: 0.2, out: 0.05, period: 2.6 };
 /** the cask lying across the bar at his left as he pours (room m): its drum's radius and length, how far either side
  *  of its middle his towel's middle keeps along the bar (its radius, the towel's half length turned a little, a margin),
  *  and how high over the bar his hand carries the towel over it */
@@ -434,7 +457,31 @@ export const KEEPER_CASK = {
 // (well onto the bar, his towel's middle where it may lie, `PAD_INSIDE` in from the bar's edge: at 0.44 and 0.54 his
 // hand went over the towel's room on his side of it, and the towel lay spread two frames in five, `lab tavern --looks
 // --round7`)
-const ATTEND_STROKE = { ahead: 0.64, along: 0.2, out: 0.04, period: 2.2 };
+// (slower stood at the counter: at 2.2 s a stroke, "slow the wipe strokes", Kenneth's round 9)
+const ATTEND_STROKE = { ahead: 0.64, along: 0.2, out: 0.04, period: 3.0 };
+/** waiting at the bar, his wiping in spells (s): a wipe, a rest, a wipe... in turn round this list, and how long his
+ *  strokes take to come and to go at a spell's ends (from play: "he wipes nonstop while standing at the counter. He
+ *  should wipe for a while, then stop: stand, look round, rest a hand on the counter, then maybe wipe again") */
+const ATTEND_SPELLS = [6.5, 4, 5, 6, 8, 3.5], ATTEND_EASE = 0.8;
+/** where his wiping at the bar is at `at` on his clock: how much of a stroke he wipes (0 to 1, eased at a spell's
+ *  ends) and, resting, how long he's rested (s; 0 wiping) */
+export function attendSpell(at: number): { wiping: number; resting: number } {
+  if (KEEPER_ROUND9.nonstop) return { wiping: 1, resting: 0 };
+  const whole = ATTEND_SPELLS.reduce((sum, s) => sum + s, 0);
+  let into = at % whole;
+  for (const [i, length] of ATTEND_SPELLS.entries()) {
+    if (into >= length) {
+      into -= length;
+      continue;
+    }
+    if (i % 2) return { wiping: 0, resting: into };
+    const eased = Math.min(1, Math.min(into, length - into) / ATTEND_EASE);
+    return { wiping: eased * eased * (3 - 2 * eased), resting: 0 };
+  }
+  return { wiping: 1, resting: 0 };
+}
+/** resting at the bar, how far round the room he looks either way (m beside him, 3.2 m ahead) and how fast (rad/s) */
+const REST_LOOK = { side: 1.8, ahead: 3.2, rate: 0.7 };
 /** how near the tap he stands to be there still, waiting on (m) */
 const AT_TAP = 0.05;
 /** how far his flat palm's middle is from the rag's place, 2.6 cm over the top (m: on the towel's heap; at 1.2 cm over
@@ -505,7 +552,7 @@ export interface TavernKeeper {
   /** whether mug `id` is on its way down from a hero's hand to the top he set it on (the lab's mugs in the air) */
   settles(id: number): boolean;
   /** what he's doing (the lab: its step's name, and the job's) */
-  doing(): { job: string; step: string; jumped: string; where: string; offered: string; broom: string; sweepPosed: boolean; walking: boolean; speed: number; goal: [number, number] | null; wayLeft: number; downSaid: string; foot: string; pivoted: string; rag: string; facing: number; asked: number };
+  doing(): { job: string; step: string; wiping: number; jumped: string; where: string; offered: string; broom: string; sweepPosed: boolean; walking: boolean; speed: number; goal: [number, number] | null; wayLeft: number; downSaid: string; foot: string; pivoted: string; rag: string; facing: number; asked: number };
   /** what his body was last asked (the lab reads his hands against it) */
   body(): KeeperPose;
   /** where a mug is drawn now (world), and its mesh, for the lab */
@@ -518,8 +565,9 @@ export interface TavernKeeper {
   /** a hop for the lab's footwork fixture: walked to `spot` (room m) and turned to its facing, then a moment's wait
    *  there (`hop wait`), his day going on after it */
   hop(spot: Spot): void;
-  /** the way he'd walk from `from` to `to` (room m: the lab's paths against the furniture) */
-  way(from: Point, to: Point): Point[];
+  /** the way he'd walk from `from` to `to` (room m: the lab's paths against the furniture), sent round `side` of
+   *  what stands between (`TavernNav.path`) */
+  way(from: Point, to: Point, side?: number): Point[];
   /** the host's game tells its guests nothing more (the lab's canary: a guest's mug must then never reach it) */
   mute(): void;
 }
@@ -687,20 +735,43 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   // broom across him to its head on the floor before his right foot, the stroke from his arms swinging the head across
   // and his top hand drawn the other way a little: held with both fists a hand apart before his belly, one elbow out,
   // "That's not how you hold a broom during brooming", Kenneth's round 5)
-  const sweepHold = (swing: number): Pick<KeeperPose, 'left' | 'right'> => {
+  /** `ready`: taking it up from his side, how far on (0 to 1; under 0 sweeping) */
+  const sweepHold = (swing: number, dt = 1 / 60, ready = -1): Pick<KeeperPose, 'left' | 'right'> => {
     const [topAhead, topHigh, topAside] = SWEEP_HOLD.top, [headAhead, headAside] = SWEEP_HOLD.head;
     const together = KEEPER_WAYS5.sweepTogether;
     sweepPosed = true;
     const grip = together ? ahead(0.45, 1.12, 0.16) : ahead(topAhead, topHigh, topAside - SWEEP_HOLD.draw * swing);
     const head = together ? ahead(0.85, 0, 0.26 * swing) : ahead(headAhead, 0, headAside + SWEEP_HOLD.across * swing);
     const fist = holding === 'broom' ? broom.getWorldPosition(new Vec3()) : grip;
+    // (taken up from his side, its head first aimed straight ahead of his fist and swung to its place as his fist comes
+    // before him: laid towards its place at once, the handle crossed his left thigh, 2 to 3 cm, `lab tavern`)
+    if (ready >= 0 && !together && !KEEPER_ROUND9.lowerFloats) {
+      const inRoom = g.worldToLocal(fist.clone());
+      const fistSide = (inRoom.x - me.x) * Math.cos(me.facing) - (inRoom.z - me.z) * Math.sin(me.facing);
+      const k = smooth(clamp(ready, 0, 1));
+      head.copy(ahead(headAhead, 0, fistSide + (headAside - fistSide) * k));
+    }
     const dir = broomDown(fist, head, BROOM_REACH - broomGrip);
     const floor = { reach: BROOM_REACH - broomGrip, level: W(0, 0, 0).y - BROOM_TOUCH - (KEEPER_WIPES.broomDip ? 0.06 : 0), touch: true };
-    const apart = together ? 0.12 : SWEEP_HOLD.apart;
+    const apart = together ? 0.12 : lowerGripAlong(fist, dir, dt);
     return {
       left: { at: grip, held: broom, r: 0.016, dir, floor },
       right: { at: grip.clone().addScaledVector(dir, apart), r: 0.016, on: { thing: broom, along: apart } },
     };
+  };
+  /** where down the handle from his top hand (`top`, the handle's way `dir`) his lower hand holds it: as far down as
+   *  `SWEEP_HOLD.apart` while his right shoulder reaches it, nearer his top hand where it doesn't, eased along */
+  let lowerAlong = SWEEP_HOLD.apart;
+  const lowerGripAlong = (top: Vec3, dir: Vec3, dt: number): number => {
+    if (KEEPER_ROUND9.lowerFloats || !keeper) return SWEEP_HOLD.apart;
+    const shoulder = keeper.joints.shoulderR.getWorldPosition(new Vec3());
+    // (the point down the handle at `LOWER_GRIP.reach` from his shoulder, the furthest of the two: the handle's line
+    // against the sphere of his reach)
+    const from = shoulder.sub(top), mid = from.dot(dir), off2 = from.lengthSq() - mid * mid;
+    const within = LOWER_GRIP.reach * LOWER_GRIP.reach - off2;
+    const want = within > 0 ? Math.min(SWEEP_HOLD.apart, mid + Math.sqrt(within)) : Math.max(LOWER_GRIP.least, mid);
+    lowerAlong += (clamp(want, LOWER_GRIP.least, SWEEP_HOLD.apart) - lowerAlong) * Math.min(1, LOWER_GRIP.ease * dt);
+    return lowerAlong;
   };
   const leanBroom = () => {
     broomGrip = 0;
@@ -718,6 +789,8 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   const meshes = ledger.mugs.map(() => buildMug(kit));
 
   let keeper: Keeper | undefined;
+  /** the side his walk now is sent round (`WAY_ROUND`), and how many walks have been sent round one */
+  let wayRound = 0, walksRound = 0;
   /** his place on the floor (the room's) and his turn, the frame's speed and what his body is asked */
   const me: { x: number; z: number; facing: number; speed: number } = { x: PLACES.tap.x, z: PLACES.tap.z, facing: PLACES.tap.facing, speed: 0 };
   let body: KeeperPose = { speed: 0, bend: 0, crouch: 0, look: null, left: null, right: null };
@@ -740,6 +813,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   let inHand = -1, sliding: { id: number; from: Vec3; to: Vec3; t: number; dur: number; for: string } | null = null;
   /** a mug on the bar drawn in across its top under his hand, where it is now (room m) */
   let drawing: { id: number; x: number; z: number } | null = null;
+  let attendWiping = 1;
   let holding: 'broom' | 'poker' | null = null, attendFor = 0, saidAt = -99, clock = 0;
   /** whether he's swept a stroke since he took up the broom (his walks between strokes keep the sweep's hold) */
   let swept = false;
@@ -965,7 +1039,11 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       // (the table's edge before his right side, a hand in from it, flat on its top)
       const right = { x: -Math.cos(spot.facing), z: Math.sin(spot.facing) };
       const e = edgeNear(top, spot.x + right.x * 0.25, spot.z + right.z * 0.25);
-      return { at: W(e.x - e.nx * 0.08, top.top + 0.03, e.z - e.nz * 0.08) };
+      const x = e.x - e.nx * 0.08, z = e.z - e.nz * 0.08;
+      // (only where it lies out to his right: at a round table its edge nearest his right side came round before his
+      // middle, and his right forearm went across his belly to it, 3.3 cm in, `lab tavern`)
+      if ((x - spot.x) * right.x + (z - spot.z) * right.z < BRACE_ASIDE) return null;
+      return { at: W(x, top.top + 0.03, z) };
     };
     return [...(onBar ? [] : walkOut(spot)), walkTo(spot), ...(onBar ? drawIn(id, spot) : []), {
       name: 'collect', spot, dur: TASK.collect,
@@ -1364,7 +1442,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
         if (i === 0) {
           steps.push({
             name: 'ready broom', spot: from, dur: BROOM_READY,
-            pose: () => ({ bend: SWEEP_BEND, crouch: SWEEP_CROUCH, look: ahead(0.85, 0, 0), ...sweepHold(0) }),
+            pose: (k) => ({ bend: SWEEP_BEND, crouch: SWEEP_CROUCH, look: ahead(0.85, 0, 0), ...sweepHold(0, 1 / 60, k) }),
           });
         }
         steps.push({
@@ -1506,18 +1584,24 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     return {
       name: 'attend', spot: PLACES.tap, dur: 1.5,
       pose: (_k, t) => {
+        const spell = attendSpell(clock);
+        attendWiping = spell.wiping;
         const near = heroes().map((h) => h.player).sort((a, b2) => a.pos.distanceTo(W(me.x, 0, me.z)) - b2.pos.distanceTo(W(me.x, 0, me.z)))[0];
         // (in strokes along the bar before him as he waits, slower than his wiping of it: rounds 3 cm across were all
         // but still from the bar's front where the hero stands, "the hand barely travels", Kenneth's clip of round 7)
         // (on his own clock, not the step's: one wait after another, the strokes go on where they were)
         const stroke = (clock * 2 * Math.PI) / ATTEND_STROKE.period;
+        // (in spells: between them his hand lies still on the towel where the strokes ease to, and he looks round the room)
+        const amp = spell.wiping;
         const rag = KEEPER_WIPE8.small ? ahead(0.44 + 0.03 * Math.sin(t * 3), BAR.top + 0.026, -0.18 + 0.04 * Math.cos(t * 3))
-          : ahead(ATTEND_STROKE.ahead + ATTEND_STROKE.out * Math.sin(2 * stroke), BAR.top + 0.026, -0.16 + ATTEND_STROKE.along * Math.sin(stroke));
+          : ahead(ATTEND_STROKE.ahead + amp * ATTEND_STROKE.out * Math.sin(2 * stroke), BAR.top + 0.026, -0.16 + amp * ATTEND_STROKE.along * Math.sin(stroke));
+        const round = spell.resting > 0 ? ahead(REST_LOOK.ahead, 1.45, REST_LOOK.side * Math.sin(spell.resting * REST_LOOK.rate)) : null;
+        const look = round ?? (near ? near.pos.clone().setY(near.pos.y + 1.55) : null);
         // (his rag laid flat under his palm on the bar, wiping it in slow small rounds as he waits: bunched in his fist on
         // the top, nothing was seen in it, "cant see the thing he is wiping with", Kenneth's round 5)
         // (his other hand at his side as he waits: pressed flat on the bar beside the cask it read stiff, Kenneth's round 6)
         const left = KEEPER_WAYS6.leftOnBar ? { at: ahead(0.4, BAR.top + 0.04, 0.24) } : null;
-        return { bend: 0.15, look: near ? near.pos.clone().setY(near.pos.y + 1.55) : null, right: KEEPER_WAYS5.attendBunched ? ragHold(rag) : wiping(rag, BAR_TOP), left };
+        return { bend: 0.1 + 0.05 * amp, look, right: KEEPER_WAYS5.attendBunched ? ragHold(rag) : wiping(rag, BAR_TOP), left };
       },
     };
   }
@@ -1545,7 +1629,10 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       // (from where he doesn't fit, by a counter he leaned over, his way's first point is the step out to where he does:
       // reached, not passed by)
       steppingOut = !nav().free(me.x, me.z);
-      const way = nav().path([me.x, me.z], [s.spot.x, s.spot.z]);
+      const far = Math.hypot(s.spot.x - me.x, s.spot.z - me.z) >= WAY_ROUND.from;
+      // (his broom carried: his other walks were tuned along their shortest ways, at the tables' stools)
+      wayRound = far && holding === 'broom' && !KEEPER_ROUND9.oneWay ? WAY_ROUND.sides[walksRound++ % WAY_ROUND.sides.length] : 0;
+      const way = nav().path([me.x, me.z], [s.spot.x, s.spot.z], wayRound);
       route = way.length ? way.map((p) => [p[0], p[1]] as [number, number]) : [[s.spot.x, s.spot.z]];
       let at: [number, number] = [me.x, me.z];
       for (const point of route) {
@@ -1724,7 +1811,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   }
   /** His way to `s` planned again from where he stands: round the heroes about (`round`), and stepped aside first. */
   function replan(s: Step, round: boolean, aside = false): void {
-    const way = nav().pathAround([me.x, me.z], [s.spot.x, s.spot.z], round ? heroBodies() : []);
+    const way = nav().pathAround([me.x, me.z], [s.spot.x, s.spot.z], round ? heroBodies() : [], wayRound);
     if (!way.length) return;
     route = way.map((p) => [p[0], p[1]] as [number, number]);
     if (aside) {
@@ -2673,7 +2760,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     guestLeft,
     settles: (id) => settling.has(id),
     doing: () => ({
-      job, step: step?.name ?? '', jumped, offered: `${offered} (${offerSaid})`, sweepPosed, walking: !!step?.walk, speed: me.speed,
+      job, step: step?.name ?? '', wiping: step?.name === 'attend' ? attendWiping : 1, jumped, offered: `${offered} (${offerSaid})`, sweepPosed, walking: !!step?.walk, speed: me.speed,
       goal: step?.walk ? [step.spot.x, step.spot.z] : null, wayLeft: stuck.left, downSaid, foot: footSaidNow(), pivoted, rag: ragSaid, facing: me.facing, asked: askedFacing,
       broom: `held ${broomGrip.toFixed(2)} m down from its top, his fist ${broom.getWorldPosition(new Vec3()).y.toFixed(2)} m up`,
       where: `${footSaid ? `[${footSaid}] ` : ''}${footwork ? `footwork ${footwork.kind} ${footwork.t.toFixed(2)} s, ` : ''}${pivot ? `pivot to ${pivot.to.toFixed(2)} ${pivot.t.toFixed(2)} of ${pivot.dur.toFixed(2)} s, ` : ''}at ${me.x.toFixed(2)}, ${me.z.toFixed(2)} facing ${me.facing.toFixed(2)}, pace ${pace.toFixed(2)}, step to ${step ? `${step.spot.x.toFixed(2)}, ${step.spot.z.toFixed(2)} facing ${step.spot.facing.toFixed(2)}` : '-'}, way ${route.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ')} (at ${routeAt}), plan ${plan.map((p) => p.name).join(' > ') || '-'}, step ${stepT.toFixed(2)} of ${step?.dur?.toFixed(2) ?? '-'} s, asked ${asked.join(',') || '-'}, served ${[...served].join(',') || '-'}, calls him ${callsHim() ? 'yes' : 'no'}${talking() ? ' (a talk)' : ''}, attending ${attendFor.toFixed(1)} s more, ${walkSaid}, stuck ${stuck.still.toFixed(1)} s still ${stuck.lost.toFixed(1)} s lost ${stuck.tries} tries, in hand ${inHand}${inHand >= 0 ? ledger.get(inHand).dirty ? ' dirty' : ' clean' : ''}, left ${ledger.left().map((m) => m.id).join(',') || '-'}`,
@@ -2691,6 +2778,6 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       job = 'hop';
       attendFor = 0;
     },
-    way: (from, to) => (KEEPER_WAYS.planned ? nav().path(from, to) : [to]),
+    way: (from, to, side = 0) => (KEEPER_WAYS.planned ? nav().path(from, to, KEEPER_ROUND9.oneWay ? 0 : side) : [to]),
   };
 }

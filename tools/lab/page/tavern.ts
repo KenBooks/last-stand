@@ -54,8 +54,8 @@ import { TurnWaitWatch } from './keeperTurnWait';
 import { HOUSES } from '../../../src/data/houses';
 import { tubSeen } from './tubSeen';
 import { keeperHops } from './keeperHops';
-import { KEEPER_TAKE, KEEPER_WAYS5, KEEPER_WAYS6, KEEPER_WAYS7, KEEPER_WIPE8, KEEPER_TURN8 } from '../../../src/world/tavernKeeper';
-import { KEEPER_LOOKS7 } from '../../../src/entities/models/keeper';
+import { KEEPER_TAKE, KEEPER_WAYS5, KEEPER_WAYS6, KEEPER_WAYS7, KEEPER_WIPE8, KEEPER_TURN8, KEEPER_ROUND9 } from '../../../src/world/tavernKeeper';
+import { KEEPER_GRIP9, KEEPER_LOOKS7 } from '../../../src/entities/models/keeper';
 import { tavernLink } from '../../../src/net/tavernLink';
 import { solePoints } from './soles';
 import { talkAnswerable } from '../../../src/ui/screens/talk/talk';
@@ -264,7 +264,7 @@ class Watch {
     this.rag.read(keeper, keeper.root.parent!, `${now} (his rag ${this.tv.doing().rag})`, this.tv.doing().step);
     this.round7.read(this.tv, keeper, now);
     this.carry.read(this.tv, keeper, now);
-    this.barWipe.read(keeper, keeper.root.parent!, this.tv.doing().step, now);
+    this.barWipe.read(keeper, keeper.root.parent!, this.tv.doing().step, now, this.tv.doing().wiping);
     this.furniture.read(keeper, keeper.root.parent!, this.tv.doing().job, this.tv.doing().step, `${now} (${this.tv.doing().where})`);
     this.turnWait.read(this.tv, now);
     const planted = keeper.feet(this.feet);
@@ -341,6 +341,9 @@ const CANARIES: readonly [string, string][] = [
   ['the plates\' shelf looked at from beside the kegs', 'stood near a barrel'],
   ['his feet settled before he turns', 'stood before turning'],
   ['his bar wipe in circles a hand\'s width round', 'barely moving'],
+  ['his wipe at the counter without a rest', 'without a rest'],
+  ['his lower hand off the broom\'s handle, his fist seated by its back', 'right fist wasn\'t round the handle'],
+  ['his ways the same line every time', 'planned round both sides'],
   ['the tub\'s water dark', 'water reads dark from above'],
   ['a wall across his way in', 'he was stuck'], ['a wall across his way in, his last resort', 'put back at his stand'],
 ];
@@ -369,6 +372,10 @@ function plant(on: boolean): void {
   KEEPER_WIPE8.fist = on;
   KEEPER_WIPE8.paper = on;
   KEEPER_WIPE8.small = on;
+  KEEPER_ROUND9.nonstop = on;
+  KEEPER_ROUND9.lowerFloats = on;
+  KEEPER_GRIP9.back = on;
+  KEEPER_ROUND9.oneWay = on;
   KEEPER_WIPES.broomDip = on;
   SIT_FREE.drink = !on;
   KEEPER_WAYS5.sweepTogether = on;
