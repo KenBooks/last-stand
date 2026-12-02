@@ -142,7 +142,14 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   His way turned behind him as he walks (`STEER.back`, 1.9 rad: a serve called, his task changed), he brakes and
   turns on the spot: slowed only to his slowest bend's 0.42 m/s he looped out 0.3 m, and in one course of the day his
   hand jumped 6.2 cm a frame, his broom went 6.6 cm into his thigh and his ankle 5.7 cm into a stool (`lab tavern
-  --parts turnback`). Canaries: `KEEPER_ROUND9`, and keeper.ts's `KEEPER_GRIP9`. `lab tavern` (`page/barWipe.ts`, `page/keeperRound5.ts`, `page/keeperGait.ts`).
+  --parts turnback`). A bench is kept off by its footprint as drawn (`rooms.ts`'s `bench` names it and sets
+  `footprint`; `benchFootprints`): his stand for a mug keeps 38 cm off it (`BENCH_STAND`), and his ways 30 cm
+  (`BENCH_WALK`, a box of the way-finding's). Kept off by the one 20 cm circle round its 2 m middle, he stood in its
+  length to take up a mug, his ankle 20 cm into it, and his way back cut its end (Kenneth's round 9: "he still goes
+  through the bench to pick up the dirty cup"). Stepping in to reach a mug, he keeps 33 cm off a stool's seat
+  (`STOOL_KEEP`), and his stand 40 cm (`STOOL_STAND`): turned on the spot to walk off from the party table, his
+  knee went 0.9 cm into one (`lab tavern --parts pickups`). Canaries: `KEEPER_ROUND9`, and keeper.ts's
+  `KEEPER_GRIP9`. `lab tavern` (`page/barWipe.ts`, `page/keeperRound5.ts`, `page/keeperGait.ts`).
 - `tavernNav.ts`: a straight stretch of his way keeps `PULLED_ROOM` (15 cm) from everything wherever the floor gives it,
   its ends left out (`ENDS_LEFT`), and the cells' path where it doesn't (a narrow way): pulled straight between cells
   that barely saw each other, his way grazed a stool, and his steering cut the corner into its keep-out, which shoved

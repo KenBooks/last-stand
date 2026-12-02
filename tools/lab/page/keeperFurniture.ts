@@ -23,7 +23,7 @@ export const CASK_INTO_MOST = 0.005;
 /** a part of his body as a ball round a joint (m), from his head to his ankles */
 type Part = 'hips' | 'spine' | 'chest' | 'head' | 'shoulderL' | 'shoulderR' | 'elbowL' | 'elbowR' | 'handL' | 'handR'
   | 'thighL' | 'thighR' | 'kneeL' | 'kneeR' | 'ankleL' | 'ankleR';
-const PARTS: readonly { joint: Part; r: number }[] = [
+export const PARTS: readonly { joint: Part; r: number }[] = [
   { joint: 'hips', r: 0.14 }, { joint: 'spine', r: 0.13 }, { joint: 'chest', r: 0.14 }, { joint: 'head', r: 0.1 },
   { joint: 'shoulderL', r: 0.07 }, { joint: 'shoulderR', r: 0.07 }, { joint: 'elbowL', r: 0.05 },
   { joint: 'elbowR', r: 0.05 }, { joint: 'handL', r: 0.05 }, { joint: 'handR', r: 0.05 }, { joint: 'thighL', r: 0.09 },
@@ -50,7 +50,7 @@ class Worst {
 /** A drawn barrel: its frame (room), to read a point along its axis. */
 interface Barrel { name: string; toLocal: Mat4 }
 /** A drawn stool: its middle on the floor, its radius round its legs' feet and seat, its top (room m). */
-interface Stool { x: number; z: number; r: number; top: number }
+export interface Stool { x: number; z: number; r: number; top: number }
 /** A box in the room's frame (m). */
 interface Box { name: string; min: Vec3; max: Vec3 }
 
@@ -72,7 +72,7 @@ function outsideBox(p: Vec3, box: Box): number {
 }
 
 /** the room's furniture he's read against, found by name as it's drawn */
-function furnitureOf(room: Node): { barrels: Barrel[]; stools: Stool[] } {
+export function furnitureOf(room: Node): { barrels: Barrel[]; stools: Stool[] } {
   room.updateMatrixWorld(true);
   const barrels: Barrel[] = [], stools: Stool[] = [];
   const toRoom = room.matrixWorld.clone().invert(), box = new Box3();

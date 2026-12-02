@@ -635,6 +635,10 @@ export function bench(g: Node, M: Mats, x: number, z: number, w: number, turn = 
   // seats' woods, `seatWoods` in stool.ts)
   const { seat, frame } = seatWoods(M), end = w / 2 - 0.15;
   const top = box(b, w, 0.06, 0.32, 0, 0.42, 0, seat);
+  // (its footprint in its own frame, x along it: the one circle its room keeps a body off covers its middle alone,
+  // and the tavern's keeper stood in its length to take up a mug, Kenneth's round 9, `lab tavern --parts pickups`)
+  b.name = 'bench';
+  b.userData.footprint = { hx: w / 2, hz: BENCH_HALF_DEEP };
   for (const sx of [-1, 1]) {
     box(b, 0.06, 0.42, 0.28, sx * end, 0, 0, frame);
     box(b, 0.03, 0.05, 0.025, sx * (end + 0.045), 0.12, 0, frame);
@@ -647,6 +651,8 @@ export function bench(g: Node, M: Mats, x: number, z: number, w: number, turn = 
 
 /** how far either way of a tavern bench's middle a body sits along it (m) */
 export const BENCH_SAT = 0.7;
+/** half a bench's depth across its top (m) */
+export const BENCH_HALF_DEEP = 0.16;
 
 /** A stool (`stool.ts`): built there, named here with the kit's other furniture. */
 export { stool } from './stool';

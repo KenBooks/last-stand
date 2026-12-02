@@ -69,7 +69,7 @@ import { boostThroughRun } from './keeperBoostRun';
 export interface TavernOptions {
   canary: boolean;
   looks?: boolean;
-  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback')[];
+  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups')[];
   /** with `looks`: round 5's moments alone, as the player sees them (with `canary`, as they were before it) */
   round5?: boolean;
   /** with `looks`: round 6's moments alone, as the player sees them (`keeperRound6.ts`) */
@@ -763,6 +763,27 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
         problems.push(...turned.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
       } finally {
         KEEPER_ROUND9.arcBack = false;
+      }
+    }
+    if (options.parts.includes('pickups')) {
+      // (a dirty mug at every spot round every table, his body read against every bench and stool; the canary keeps
+      // him off a bench by the one circle round its middle again, as he stood in its length, Kenneth's round 9)
+      await stand(lab, BY_DOOR, Math.PI / 2);
+      watch.forget();
+      if (options.canary) KEEPER_ROUND9.benchMiddles = true;
+      try {
+        const { pickups } = await import('./keeperPickups');
+        const picked = await pickups(lab, tv, keeper, () => frames(1).then(() => undefined), () => watch.forget());
+        lines.push(...picked.lines);
+        moments.push(...picked.moments);
+        if (options.canary) {
+          const caught = picked.problems.some((problem) => problem.includes('into the bench'));
+          if (caught) lines.push('pickups canary: caught him standing in a bench');
+          problems.push(...picked.problems.filter((problem) => !problem.includes('into the bench')));
+          if (!caught) problems.push('pickups canary: his stand in a bench\'s length went unseen');
+        } else problems.push(...picked.problems);
+      } finally {
+        KEEPER_ROUND9.benchMiddles = false;
       }
     }
     if (options.parts.includes('boost')) {

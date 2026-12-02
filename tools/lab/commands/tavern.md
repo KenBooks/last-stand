@@ -8,10 +8,18 @@ options every command takes) for its size.
 `src/game/mugs.ts`, `src/game/aleBoost.ts`, `src/entities/models/keeper.ts`,
 `src/entities/models/flask.ts`, `src/combat/skills/ale.ts`), any `--class`.
 
-Use `--parts eyes,seated,touch,cost,boost,ways,turnback` to run a subset without the full tavern sequence:
+Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups` to run a subset without the full tavern sequence:
 
 - `eyes` runs the first-person serving and drink. It must reach each recorded beat, starting at 10% before the
   choice is answered. Its canary hides the mug at 10%, and the later beats must still pass.
+- `pickups` (`page/keeperPickups.ts`) leaves a dirty mug at 16 spots in turn: three along each of the long
+  table's sides by its benches, its two ends, and four round each round table by its stools. Each is collected,
+  washed and shelved before the next. Every frame of each round, his hips, spine, chest, head, shoulders, elbows,
+  hands, thighs, knees and ankles (as balls round their joints) are read against every bench (its parts' box in its
+  own frame) and every stool as drawn. A part more than 1 cm into a seat fails it (`INTO_SEAT_MOST`). Each take-up
+  is pictured from his sides, each camera as far off as the room lets it stand (2.4 to 5 m), with whether his right
+  hand is planted on the table. Its canary keeps a bench off his stands and ways by the one circle round its middle
+  again (`KEEPER_ROUND9.benchMiddles`): his ankle went 20 to 21 cm into a bench at all six side spots. About 5 min.
 - `seated` drinks on a bar stool in all three views, verifies the reached swallows and keeps the hero seated
   through the drink. The mug reaches the lips in the two external views and stays visible at each swallow
   through the eyes. Its canary rests the drinking hand on the thigh. Run both `eyes,seated` for each class.

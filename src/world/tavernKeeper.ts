@@ -79,8 +79,9 @@ export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickB
  *  `lowerFloats`, his lower hand sent a fixed way down the broom's handle, past his reach, as before (with keeper.ts's
  *  `KEEPER_GRIP9.back`, his fist seated by its back); `oneWay`, every
  *  walk the shortest way, the same line each time, as before; `arcBack`, his way turned back behind him as he walks
- *  walked round in an arc, as before. */
-export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false, arcBack: false };
+ *  walked round in an arc, as before; `benchMiddles`, a bench
+ *  kept off by the one circle round its middle as he stands to take up a mug, as before. */
+export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false, arcBack: false, benchMiddles: false };
 export const KEEPER_WIPE8 = { paper: false, fist: false, small: false, edge: false, blink: false, underCask: false };
 /** Round 8's canaries of his turns and stands (Kenneth's pictures): `settleFirst`, his feet settled under him before he
  *  turns at a walk's end, as before (he stood a second or two first); `shelfAtKegs`, the plates' shelf looked at from
@@ -382,8 +383,16 @@ const SEAT_ROOM = 0.4;
 /** how near a seat he stands to collect a mug from a table (m off its circle: his shins at a bench, past the walk check's
  *  13 cm) */
 const SEAT_STAND = 0.2;
-/** and off a stool's circle (m: its legs splay some 8 cm past its seat, and his knee swings out stepping off) */
-const STOOL_STAND = 0.36;
+/** and off a stool's circle (m: its legs splay some 8 cm past its seat, and his knee swings out stepping off; at 0.36,
+ *  turned on the spot to walk off from the party table, his knee went 1.3 cm into a stool, `lab tavern --parts pickups`) */
+const STOOL_STAND = 0.4;
+/** how far his ways keep from a bench's footprint (m: his knee's swing past his middle, short of where he stands by
+ *  one to collect a mug, `BENCH_STAND`) */
+const BENCH_WALK = 0.3;
+/** and off a bench's footprint (m: his feet step in ahead of his middle as he comes to a stand, and his knee swings
+ *  out as he turns to walk off; at 0.2, his ankle went 10 cm into the long table's bench, Kenneth's round 9: "he still
+ *  goes through the bench to pick up the dirty cup", `lab tavern --parts pickups`) */
+const BENCH_STAND = 0.38;
 /** how much wider than its seat his ways keep a stool (m: past it, a stand by a table his ways must reach is cut off) */
 const STOOL_FEET = 0.05;
 /** the least his middle comes to a stool's middle, wherever his steps take him (m: its legs' feet some 0.25 out, his
@@ -397,6 +406,8 @@ const PICK_BEND = { from: 0.45, to: 0.95, least: 0.2, most: 0.5 };
 /** how far his middle keeps off a stool's or a bench's circle as he leans in to reach a mug (m: by his hips' half width,
  *  he stood 12 cm off the long table's bench and walked off from there, `lab tavern`) */
 const SEAT_KEEP = 0.17;
+/** and off a stool's, stepped in to reach a mug (m) */
+const STOOL_KEEP = 0.33;
 /** the bar's and the back counter's footprints (room m), and how far his middle keeps from each: the bar's top is at
  *  his elbows' height, so his elbows' half width (walking by it at his hips' half width, his elbow brushed its top's
  *  corner, `lab tavern`); the back counter's is under them, so his hips' */
@@ -531,6 +542,39 @@ interface Step {
   /** where his left hand must be for what happens at its middle (a mug taken up or set down): held there, leaning
    *  and stepping in, till it is */
   reachFor?: () => Vec3;
+}
+
+/** A bench's footprint on the floor: its middle, its turn and its half sizes along and across it (room m). */
+interface BenchFootprint { x: number; z: number; yaw: number; hx: number; hz: number }
+
+/** a point (x, z) in a bench's own frame, x along it (as three turns a node about y) */
+function inBench(bench: BenchFootprint, x: number, z: number): { x: number; z: number } {
+  const dx = x - bench.x, dz = z - bench.z, c = Math.cos(bench.yaw), s = Math.sin(bench.yaw);
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
+}
+
+/** how far outside a bench's footprint a point on the floor is (m, less than 0 inside) */
+function outsideBench(bench: BenchFootprint, x: number, z: number): number {
+  const p = inBench(bench, x, z), ox = Math.abs(p.x) - bench.hx, oz = Math.abs(p.z) - bench.hz;
+  return ox > 0 || oz > 0 ? Math.hypot(Math.max(ox, 0), Math.max(oz, 0)) : Math.max(ox, oz);
+}
+
+/** the box round a bench's footprint on the room's axes (room m) */
+function benchBox(bench: BenchFootprint): { x0: number; x1: number; z0: number; z1: number } {
+  const c = Math.abs(Math.cos(bench.yaw)), s = Math.abs(Math.sin(bench.yaw));
+  const ax = bench.hx * c + bench.hz * s, az = bench.hx * s + bench.hz * c;
+  return { x0: bench.x - ax, x1: bench.x + ax, z0: bench.z - az, z1: bench.z + az };
+}
+
+/** `p` moved straight out from a bench's nearest side to `keep` from its footprint, if nearer */
+function offBench(bench: BenchFootprint, p: { x: number; z: number }, keep: number): void {
+  if (outsideBench(bench, p.x, p.z) >= keep) return;
+  const q = inBench(bench, p.x, p.z), hx = bench.hx + keep, hz = bench.hz + keep;
+  // (out across it unless it's past its end: the nearer way out)
+  if (hx - Math.abs(q.x) < hz - Math.abs(q.z)) q.x = Math.sign(q.x || 1) * hx; else q.z = Math.sign(q.z || 1) * hz;
+  const c = Math.cos(bench.yaw), s = Math.sin(bench.yaw);
+  p.x = bench.x + q.x * c + q.z * s;
+  p.z = bench.z - q.x * s + q.z * c;
 }
 
 /** The tavern's keeper as the room holds him. */
@@ -1175,11 +1219,12 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   /** the room as he may walk it: its stools, tables, benches and barrels, the bar and the back counter (made once,
    *  as he first walks: everything in the room is built by then) */
   let navMade: TavernNav | null = null;
-  let navWall = false;
+  let navWall = false, navBenches = false;
   const nav = (): TavernNav => {
     // (made again as the canary's wall comes or goes)
-    if (navMade && navWall === KEEPER_STUCK.wall) return navMade;
+    if (navMade && navWall === KEEPER_STUCK.wall && navBenches === KEEPER_ROUND9.benchMiddles) return navMade;
     navWall = KEEPER_STUCK.wall;
+    navBenches = KEEPER_ROUND9.benchMiddles;
     // (his middle further from the bar than `keepOut` holds it, as his elbows swing walking past its top's edge: 5 cm
     // into it at 0.28; the back counter is under them)
     const boxes: NavBox[] = COUNTERS.map((c, i) => ({ x0: c.x0, x1: c.x1, z0: c.z0, z1: c.z1, keep: i === 0 ? 0.35 : 0.11 }));
@@ -1187,6 +1232,9 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     // pushed back each frame is one he never walks to its end)
     for (const t of TABLE_TOPS) if (t.hx !== undefined) boxes.push({ x0: t.x - t.hx, x1: t.x + t.hx!, z0: t.z - t.hz!, z1: t.z + t.hz!, keep: TABLE_WALK });
     if (KEEPER_STUCK.wall) boxes.push({ ...stuckWall(), keep: HIPS_HALF + 0.03 });
+    // (each bench by its footprint, the box round it as turned: by the one circle round its middle, his way back from
+    // the long table cut a bench's end and his knee went 10 cm into it, Kenneth's round 9, `lab tavern --parts pickups`)
+    for (const bench of benchFootprints()) boxes.push({ ...benchBox(bench), keep: BENCH_WALK });
     const inBox = (o: { x: number; z: number }) => boxes.some((bx) => o.x >= bx.x0 && o.x <= bx.x1 && o.z >= bx.z0 && o.z <= bx.z1);
     const circles = [
       ...b.obstacles.filter((o) => !inBox(o)),
@@ -1239,10 +1287,13 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     const at = { x, z };
     for (const t of TABLE_TOPS) keepOffTop(t, at, BODY_CLEAR);
     // (and off the stools and benches round them: stood at a table's side he leans over the bench, never into it)
+    // (a stool by its legs' splay and his knee's swing as he turns to walk off: stepped in 17 cm, then 27, off its seat for a
+    // mug at the party table, his knee went 0.9 cm into it as he turned, `lab tavern --parts pickups`)
     for (const c of seatCircles()) {
-      const dx = at.x - c.x, dz = at.z - c.z, d = Math.hypot(dx, dz), least = c.r + SEAT_KEEP;
+      const dx = at.x - c.x, dz = at.z - c.z, d = Math.hypot(dx, dz), least = c.r + (c.stool ? STOOL_KEEP : SEAT_KEEP);
       if (d < least && d > 1e-3) { at.x = c.x + dx / d * least; at.z = c.z + dz / d * least; }
     }
+    for (const bench of benchFootprints()) offBench(bench, at, BENCH_STAND);
     return { ...spot, x: at.x, z: at.z };
   };
   /** Where he stands to take up a mug at (x, z) on a table: at the side of its top nearest it, out past its edge, and
@@ -1274,7 +1325,8 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     const room = KEEPER_WAYS7.pickBentOver ? SEAT_ROOM : SEAT_STAND;
     // (a stool's legs splay past its seat: stood its seat's 20 cm off it, he stepped off through its legs, his knee 13 cm
     // into them, Kenneth's round 8, `lab tavern --parts ways`)
-    const clear = (x: number, z: number) => !seatCircles().some((c) => Math.hypot(x - c.x, z - c.z) < c.r + (c.stool ? Math.max(room, STOOL_STAND) : room));
+    const clear = (x: number, z: number) => !seatCircles().some((c) => Math.hypot(x - c.x, z - c.z) < c.r + (c.stool ? Math.max(room, STOOL_STAND) : room))
+      && !benchFootprints().some((bench) => outsideBench(bench, x, z) < Math.max(room, BENCH_STAND));
     for (let out = 0; out <= 0.8; out += 0.05) {
       for (const side of [0, 0.15, -0.15, 0.3, -0.3]) {
         const x = at.x + e.nx * out + left.x * side, z = at.z + e.nz * out + left.z * side;
@@ -1292,6 +1344,16 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     ...b.seats.flatMap((seat) => seat.circles.map((c) => ({ ...c, stool: seat.ax === seat.bx && seat.az === seat.bz }))),
     ...BAR_STOOLS.map((z) => ({ x: BAR_STOOL_X, z, r: 0.17, stool: true })),
   ];
+  /** each bench's footprint as it's drawn (its group's `footprint`, room m): kept off by its length, where its one
+   *  circle covered its middle alone and he stood in its length to take up a mug (Kenneth's round 9: "he still goes
+   *  through the bench to pick up the dirty cup") */
+  let benchesAt: BenchFootprint[] | null = null;
+  const benchFootprints = (): BenchFootprint[] => {
+    if (KEEPER_ROUND9.benchMiddles) return [];
+    return (benchesAt ??= b.seats.flatMap((seat) => seat.outline.map((o) => o.root))
+      .filter((root) => root.userData.footprint)
+      .map((root) => ({ x: root.position.x, z: root.position.z, yaw: root.rotation.y, ...root.userData.footprint as { hx: number; hz: number } })));
+  };
   /** a tool fetched from its corner (his rag tucked away) or put back (his rag taken out again) */
   const toolStep = (tool: 'broom' | 'poker', fetch: boolean): Step => {
     const spot = tool === 'broom' ? PLACES.broom : PLACES.poker, thing = tool === 'broom' ? broom : poker;

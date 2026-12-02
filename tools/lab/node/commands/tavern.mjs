@@ -37,10 +37,11 @@ export default {
     parts: {
       kind: 'list',
       usage: 'a,b',
-      choices: ['eyes', 'seated', 'touch', 'cost', 'boost', 'ways', 'turnback'],
+      choices: ['eyes', 'seated', 'touch', 'cost', 'boost', 'ways', 'turnback', 'pickups'],
       help: 'run only the named checks: first-person or seated drinking, touch buttons, room costs, ale in a run, or '
         + 'his walks with a hero in his way (his gait, hands and the furniture read as in his day), or him called back '
-        + 'as he walks (round 9)',
+        + 'as he walks, or a dirty mug taken up at every spot round every table, his body read against every bench and '
+        + 'stool (round 9)',
     },
     ...COMMON_OPTIONS,
   },
