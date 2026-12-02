@@ -51,7 +51,7 @@ export const CONTROLS: Sheet = [
     ring: accent,
   },
   { at: '.btn.danger', look: { fill: ['#5a1a14', '#260a08'] } },
-  { at: '.btn.big', box: { padding: [18, 24], alignSelf: 'stretch' }, text: { size: 24 } },
+  { at: '.btn.big', box: { padding: [18, 24], alignSelf: 'stretch' }, text: { size: 24, line: 1.2, align: 'center', whole: false } },
   { at: '.btn .k', box: { minWidth: 20, padding: [0, 4], margin: [0, 6, 0, 0], border: 1 },
     look: { border: FRAME, radius: 2 }, text: () => ({ size: 12, color: accent() }) },
   { at: '.link', box: { padding: 4 }, text: { color: INK_DIM, size: 16, underline: true }, hover: { text: { color: INK } } },
