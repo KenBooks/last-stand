@@ -66,6 +66,15 @@ const ARM_BLEND = 0.4;
  *  (m/s). Copied when near and eased when far, a goal moving past the line between flicked the hand from one to the
  *  other ("Hand glitching when wiping table": 87 cm in a frame, `lab tavern`) */
 const HAND_LAG = 0.11, HAND_MOST = 1.3;
+/** a hand laid flat (`HandGoal.flat`): its wrist's first guess back from the palm's middle and over it (m), its fingers'
+ *  curl and spread (together, a little bent, as a hand pressed on a top) */
+const FLAT_HAND = { back: 0.07, over: 0.03, curl: 0.06, spread: 0.02 };
+/** the palm's middle in the hand's own frame (its units, the palm on its -z) */
+const FLAT_PALM = new Vec3(0, -0.05, -0.02);
+/** how long the point `hands` reads takes from a grip's place to a flat palm's and back (s) */
+const FLAT_EASE = 0.2;
+/** a flat hand's back, facing up */
+const BACK_UP = new Vec3(0, 1, 0);
 /** how far from his shoulder a hand reaches without his leaning in (m), how much he leans for each m past it, and the
  *  most; and how far under his hips' height a goal brings his knees down for each m (from play: he folded his neck to
  *  reach low, "that neck bending is too much") */
@@ -150,6 +159,10 @@ export interface HandGoal {
   /** an open hand shaped to take what it reaches for, its fingers in a C (from play: "his hand is flat for a moment")
    *  rather than flat, as a hand pushing or resting is */
   cup?: boolean;
+  /** an open hand laid flat, palm down, its fingers together and pointing this way (world, level): `at` its palm's
+   *  middle, as a hand wiping a top with a cloth under it (left to the forearm's way, an open hand on the bar stood on
+   *  its edge, its fingers curled down onto the cloth, Kenneth's clip of round 7) */
+  flat?: Vec3;
   /** what it holds laid so the point `reach` along it meets the floor at `level` (world y), its way across the floor
    *  `dir`'s, from where the fist is once the arm is placed (a broom swept: laid from where the fist was sent, it rose and
    *  sank 3 to 7 cm as the hand lagged its goal, `lab tavern`) */
@@ -209,6 +222,8 @@ export interface Keeper {
   readonly joints: Joints;
   /** where each hand's grip is in the world, the left's and the right's (the lab reads them against their goals) */
   hands(out: [Vec3, Vec3]): void;
+  /** his hands as posed, the left and the right (the lab reads their fingers: open or shut) */
+  readonly handBones: readonly [Hand, Hand];
   /** his meshes (the lab reads them) */
   readonly parts: Mesh[];
   /** the heroes' leg IK that walks him (the lab reads its feet as `lab feet` reads a hero's) */
@@ -362,6 +377,8 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   /** each arm's last wrist goal (world), the kind of hold it was for (0 open, 1 holding, 2 a grip), and what's left of
    *  the move between two kinds still to ease out */
   const lastWrist = [new Vec3(), new Vec3()], kindWas = [0, 0], wristSeen = [false, false];
+  /** each hand's share of the way from a grip's place to a flat palm's, as `hands` reads it (eased over `FLAT_EASE`) */
+  const flatShare = [0, 0];
   const kindOff = [new Vec3(), new Vec3()], solvedWrist = new Vec3(), armPole = new Vec3();
   const ragDir = new Vec3();
   /** each arm as last shown, and its hand's place in his body's frame (`capArmStep`) */
@@ -382,6 +399,18 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   // to the bar's top took its elbow under it, `lab tavern`)
   const up = V(0, 1, 0);
   const turn = new Quat(), along = new Quat();
+  const flatWay = new Vec3(), flatX = new Vec3(), flatY = new Vec3();
+  const flatBasis = new Mat4(), flatTurn = new Quat();
+  /** A hand turned palm down, its fingers along `way` (world): the hand's own -y down its fingers, -z out of its palm
+   *  (a fist closes round a handle on its -z, hands.ts `hold`; taken for +z, the hand lay palm up on the towel) */
+  const layFlat = (h: Hand, way: Vec3) => {
+    flatY.copy(way).setY(0).normalize().negate();
+    flatX.crossVectors(flatY, BACK_UP);
+    flatBasis.makeBasis(flatX, flatY, BACK_UP);
+    h.vis.parent!.updateWorldMatrix(true, false);
+    h.vis.parent!.getWorldQuaternion(flatTurn).invert();
+    h.vis.quaternion.copy(flatTurn.multiply(turn.setFromRotationMatrix(flatBasis)));
+  };
   const chestLocal = (v: Vec3) => j.chest.worldToLocal(v.clone());
   const handOf = (left: boolean): Hand => (left ? handL : handR);
   /** one arm to its goal: a fist seated round what it holds (solved twice, so the grip lands where it's sent), a fist
@@ -486,7 +515,9 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     wrist.copy(g.at).add(tmp.set(left ? 0.02 : -0.02, 0.06, -0.07).applyQuaternion(turn));
     // (each pass moves the wrist by how far the grip landed off, the hand's turn changing with the arm's: with two the
     // right fist was left 1 to 9 cm off what it held, with four it lands on it)
-    const passes = g.held || g.grip ? 4 : 1;
+    // (laid flat, the wrist a palm's length back from the palm's middle and over it, then moved as for a grip)
+    if (g.flat) wrist.copy(g.at).addScaledVector(flatWay.copy(g.flat).setY(0).normalize(), -FLAT_HAND.back).setY(g.at.y + FLAT_HAND.over);
+    const passes = g.held || g.grip ? 4 : g.flat ? 3 : 1;
     if (KEEPER_ARMS.offBody) keepOffBody(left, wrist, pole);
     const seat = () => {
       if (g.held) {
@@ -502,6 +533,11 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
         hold(h, dir, g.r ?? 0.015);
         h.vis.updateWorldMatrix(true, false);
         h.vis.localToWorld(at.set(0, -0.085, 0.03));
+      } else if (g.flat) {
+        poseHand(h, FLAT_HAND.curl, FLAT_HAND.spread, 0, 0, 0);
+        layFlat(h, g.flat);
+        h.vis.updateWorldMatrix(true, false);
+        h.vis.localToWorld(at.copy(FLAT_PALM));
       } else poseHand(h, g.cup ? 0.5 : 0.18, g.cup ? 0.14 : 0.08, 0, 0, 0);
     };
     for (let pass = 0; pass < passes; pass++) {
@@ -509,13 +545,14 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       j.root.updateMatrixWorld(true);
       solvedWrist.copy(wrist);
       seat();
-      if (g.held || g.grip) wrist.add(tmp.subVectors(g.at, at));
+      if (g.held || g.grip || g.flat) wrist.add(tmp.subVectors(g.at, at));
     }
     // (a hand changing how it holds, a fist round the mug opened to push it: its wrist carried from where it was and
     // eased onto the new hold's, not moved the grip's length in a frame, 17.6 cm, `lab tavern`)
-    const kind = g.held ? 1 : g.grip ? 2 : 0;
+    const kind = g.held ? 1 : g.grip ? 2 : g.flat ? 3 : 0;
     if (kind !== kindWas[i] && wristSeen[i]) kindOff[i].subVectors(lastWrist[i], solvedWrist);
     kindWas[i] = kind;
+    flatShare[i] += clamp((kind === 3 ? 1 : 0) - flatShare[i], -frameDt / FLAT_EASE, frameDt / FLAT_EASE);
     if (kindOff[i].lengthSq() > 1e-8) {
       solvedWrist.add(kindOff[i]);
       reachArm(shoulder, elbow, P.upperL, P.foreL, chestLocal(solvedWrist), pole, 1, 0.08);
@@ -904,10 +941,15 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     get ragTucked() { return ragTucked; },
     placed() { replant = true; easedSet[0] = easedSet[1] = false; weight[0] = weight[1] = blendOf[0] = blendOf[1] = 0; wristSet[0] = wristSet[1] = false; armWas[0].seen = armWas[1].seen = false; },
     get placings() { return placings; },
+    handBones: [handL, handR],
     hands(out) {
       for (const [i, h] of [handL, handR].entries()) {
         h.vis.updateWorldMatrix(true, false);
-        h.vis.localToWorld(out[i].set(0, -0.085, 0.03));
+        // (a hand laid flat, its palm's middle: the grip a fist closes round lies on an open hand's back, 9 cm over the
+        // towel it pressed, `lab tavern`)
+        // (eased from the one to the other as the hand changes its hold, as the hand itself is: switched in a frame,
+        // the point read jumped 6 cm)
+        h.vis.localToWorld(out[i].set(0, -0.085, 0.03).lerp(FLAT_PALM, flatShare[i]));
       }
     },
     feet(out) {

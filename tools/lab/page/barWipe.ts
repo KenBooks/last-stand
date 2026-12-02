@@ -1,0 +1,160 @@
+// What `lab tavern` reads of the keeper wiping the bar standing (Kenneth's clip of round 7, from the bar's front: the
+// cloth under his hand "a flat white rectangle... a sheet of paper, not the red-striped towel", his hand "a clenched
+// fist, on a straight stiff arm", and "in the 4 seconds the hand barely travels"): the cloth spread under his hand his
+// own towel's (its material) and thick as cloth is, his hand open on it (his middle finger's tip well out from his
+// wrist, where a fist's curls back), and his hand's way along the bar each second. Read off what's drawn, once his hand
+// has come from the hold before.
+import { Mesh, Node, Quat, Vec3 } from './sceneApi.ts';
+import type { Keeper } from '../../../src/entities/models/keeper';
+import { RAG_SHOWN_LEAST } from './ragSeen';
+
+/** wiping the bar: his middle finger's joints curled at most this much together (rad: a fist's some 4, an open hand
+ *  pressed flat's under 0.5; its tip's reach from his wrist told them apart by a centimetre, and the fist's canary went
+ *  unseen), the spread cloth at least this thick (m: a sheet read as paper), and his hand at least this far along a
+ *  second on the average (m/s) */
+export const CURL_MOST = 1.2, CLOTH_THICK_LEAST = 0.01, TRAVEL_LEAST = 0.3;
+/** wiping, the least his hand goes along the bar and back in a stroke's time (m, over `SPAN_FRAMES`: circles a hand's
+ *  width round went some 22 cm), read in each such stretch of a wipe */
+export const SPAN_LEAST = 0.3, SPAN_FRAMES = 150;
+/** wiping the bar, his palm facing down at least this much (the cosine of its way off straight down: an open hand left
+ *  to his forearm's way stood on its edge on the towel, 0 or less, and laid with its frame taken backwards lay palm up) */
+export const PALM_DOWN_LEAST = 0.8;
+/** at it, the most frames with the towel not spread under his hand, as a share of those with it (Kenneth's clip: the
+ *  towel let go mid-stroke, the bunch back in his fist) */
+const BARE_MOST = 0.05;
+/** the steps he wipes the bar standing in: wiping it, and waiting at it for a hero */
+const BAR_WIPES = new Set(['wipe bar', 'attend']);
+/** how long a hand takes from one hold to the next (s: keeper.ts `ARM_BLEND`), and the frames a second */
+const HOLD_BLEND = 0.7, RATE = 60;
+
+/** The worst of something, and where. */
+class Worst {
+  value = -Infinity;
+  at = '';
+  see(value: number, at: () => string): void {
+    if (value <= this.value) return;
+    this.value = value;
+    this.at = at();
+  }
+}
+
+/** His bar wipes, read every frame. */
+export class BarWipeWatch {
+  private readonly a = new Vec3();
+  private readonly b = new Vec3();
+  private readonly hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
+  private readonly was = new Vec3();
+  private readonly turn = new Quat();
+  private stepFor = 0;
+  private seen = false;
+  /** frames read with the towel spread under his hand, his hand's least open then, its way and the time it took */
+  frames = 0;
+  readonly shut = new Worst();
+  /** his hand's narrowest span along the bar over a stroke's time (negated), and the stretch being read */
+  readonly narrow = new Worst();
+  private readonly alongs: number[] = [];
+  /** his palm least turned down (the negated cosine: the worst the highest) */
+  readonly palmUp = new Worst();
+  private travelled = 0;
+  private time = 0;
+  /** whether the cloth spread is his towel's, and its thickness (m) */
+  towel = true;
+  thick = Infinity;
+
+  /** the step read last */
+  private stepWas = '';
+  /** frames at it with the towel not spread under his hand, and what he was doing at the last */
+  bare = 0;
+  bareAt = '';
+
+  read(keeper: Keeper, room: Node, step: string, doing: string): void {
+    // (wiping it, or waiting at it for a hero: the clip was of the second, the hero stood at the bar)
+    // (a frame between one step and the next, no step, is passed over: each wait at the bar is a step of 1.5 s, and the
+    // gap began his hold again every time)
+    if (!step) return;
+    const wiping = BAR_WIPES.has(step);
+    this.stepFor = wiping && step === this.stepWas ? this.stepFor + 1 / RATE : 0;
+    this.stepWas = step;
+    this.readStroke(keeper, room, wiping && this.stepFor > HOLD_BLEND, doing);
+    const pad = room.getObjectByName('keeper rag flat') as Mesh | undefined;
+    const spread = !!pad && pad.scale.x > 0.5;
+    // (or its bunch seen in his fist: carried over the cask as he wipes past it, `roundCask`)
+    const inFist = keeper.rag.visible && keeper.rag.scale.y >= RAG_SHOWN_LEAST;
+    if (wiping && this.stepFor > HOLD_BLEND && !spread && !inFist) {
+      this.bare++;
+      this.bareAt = doing;
+    }
+    if (!wiping || this.stepFor <= HOLD_BLEND || !spread) {
+      this.seen = false;
+      return;
+    }
+    this.frames++;
+    // (his own towel's cloth, and thick as cloth)
+    this.towel &&= pad.material === (keeper.rag as Mesh).material;
+    pad.geometry.computeBoundingBox();
+    this.thick = Math.min(this.thick, pad.geometry.boundingBox!.max.y - pad.geometry.boundingBox!.min.y);
+    // (open: his middle finger's joints curled little, as drawn)
+    const hand = keeper.handBones[1];
+    const curl = hand.f[1].j.reduce((sum, joint) => sum + Math.abs(joint.rotation.x), 0);
+    this.shut.see(curl, () => `his middle finger curled ${(curl * 180 / Math.PI).toFixed(0)}° in all, ${doing}`);
+    // (his palm down on it: the hand's own -z, out of its palm, hands.ts `hold`)
+    hand.vis.getWorldQuaternion(this.turn);
+    const down = -this.b.set(0, 0, -1).applyQuaternion(this.turn).y;
+    this.palmUp.see(-down, () => `his palm ${(Math.acos(Math.max(-1, Math.min(1, down))) * 180 / Math.PI).toFixed(0)} degrees off straight down, ${doing}`);
+    // (his hand's way, in the room)
+    keeper.hands(this.hands);
+    const at = room.worldToLocal(this.hands[1].clone());
+    if (this.seen) {
+      this.travelled += at.distanceTo(this.was);
+      this.time += 1 / RATE;
+    }
+    this.was.copy(at);
+    this.seen = true;
+  }
+
+  /** His hand's span along the bar over each stroke's time as he wipes, the towel shown or not (begun again only as a
+   *  wipe ends: begun again at a frame the towel wasn't spread, the canary's blinks left no stretch to read). */
+  private readStroke(keeper: Keeper, room: Node, wiping: boolean, doing: string): void {
+    if (!wiping) {
+      this.alongs.length = 0;
+      return;
+    }
+    keeper.hands(this.hands);
+    // (along the bar from where he stands: wiping it he walks along it, and his walk read as his strokes, 66 cm for
+    // the canary's circles a hand's width round)
+    const hand = room.worldToLocal(this.hands[1].clone()), him = room.worldToLocal(keeper.root.getWorldPosition(this.a));
+    this.alongs.push(hand.z - him.z);
+    if (this.alongs.length < SPAN_FRAMES) return;
+    const span = Math.max(...this.alongs) - Math.min(...this.alongs);
+    this.narrow.see(-span, () => `${(span * 100).toFixed(0)} cm along the bar in ${(SPAN_FRAMES / RATE).toFixed(1)} s, ${doing}`);
+    this.alongs.length = 0;
+  }
+
+  /** his hand's way along the bar a second on the average (m/s) */
+  private travel(): number {
+    return this.time > 0 ? this.travelled / this.time : 0;
+  }
+
+  problems(): string[] {
+    const out: string[] = [];
+    if (!this.frames) return ['round 8: he was never read wiping the bar with his towel spread'];
+    if (this.bare > this.frames * BARE_MOST) {
+      out.push(`round 8: the towel was neither spread under his hand nor seen in it ${this.bare} frames of ${this.bare + this.frames}: ${this.bareAt}`);
+    }
+    if (!this.towel) out.push('round 8: the cloth spread under his hand wiping the bar isn\'t his towel');
+    if (this.thick < CLOTH_THICK_LEAST) out.push(`round 8: the cloth spread under his hand is ${(this.thick * 1000).toFixed(0)} mm thick, a sheet`);
+    if (-this.palmUp.value < PALM_DOWN_LEAST) out.push(`round 8: his hand wiping the bar wasn't flat on it: ${this.palmUp.at}`);
+    if (this.shut.value > CURL_MOST) out.push(`round 8: his hand wiping the bar was shut: ${this.shut.at}`);
+    if (this.narrow.value !== -Infinity && -this.narrow.value < SPAN_LEAST) out.push(`round 8: his hand wiping the bar went barely moving, ${this.narrow.at}`);
+    if (this.travel() < TRAVEL_LEAST) out.push(`round 8: his hand wiping the bar went ${(this.travel() * 100).toFixed(0)} cm a second, barely moving`);
+    return out;
+  }
+
+  said(): string {
+    const open = this.shut.value === -Infinity ? '-' : this.shut.at;
+    const span = this.narrow.value === -Infinity ? '-' : this.narrow.at;
+    return `round 8: wiping the bar (${this.frames} frames, the towel spread; ${this.bare} not: ${this.bareAt || '-'}): the cloth ${this.towel ? 'his towel' : 'NOT his towel'}, `
+      + `${(this.thick * 1000).toFixed(0)} mm thick; at most ${open} ; ${this.palmUp.at || 'his palm -'}; the narrowest stroke ${span}; his hand `
+      + `${(this.travel() * 100).toFixed(0)} cm a second along the bar on the average`;
+  }
+}

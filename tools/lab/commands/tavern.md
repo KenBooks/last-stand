@@ -153,7 +153,39 @@ back counter checked, the plates studied) and of the bottles tidied, from behind
 the bar's call from above; it fails where a quiet task never comes. The clear's line lists his steps with when each
 began, so a slow clear says where its time went.
 
-Victor's review of #1062 (`page/keeperCarry.ts`, `page/carrySeen.ts`, the first part of `--looks --round7`, and the
+Kenneth's clip of round 7, the bar wiped standing as he stood at it (`page/keeperWipe.ts`, `page/barWipe.ts`, the
+first part of `--looks --round7`): the hero stood at the bar before his stand, the talk opened so he comes and wipes it
+as he waits, pictured from the bar's front, in a strip from before him close on his hand, and the same frames from
+straight over it (level with the bar the towel is edge on). Read every frame he's at it, from 0.7 s into each step:
+the cloth spread under his hand is his own towel (its material) and at least 1 cm thick; his palm within some 37
+degrees of straight down (cosine 0.8: an open hand left to his forearm stood on its edge); his hand at least 30 cm a second along the bar on the average (circles a
+hand's width round went some 10); and the towel spread under his hand all but 5% of the frames (shut again each time
+the towel let go, his hand jumped between a palm's place and a fist's, 1.1 m a second, the towel down two frames in
+five); his middle finger curled at most 1.2 rad in all (a fist's some 4: its tip's reach from his wrist told the two
+apart by a centimetre, and the fist's canary went unseen); and his hand at least 30 cm along the bar and back in each
+2.5 s of it (the old circles some 22). `--canary` adds the cloth a pale sheet of its own, his hand a fist, his open
+hand left on its edge, and the old small circles. The rag's watch (`page/ragSeen.ts`) counts the towel gone, wiping,
+where its bunch is gathered to under a third of its length, a scrap in his hand (Kenneth's clip at 0.05 s a frame:
+"the towel despawns for a moment"; read as in his fist, round 6's check passed it), and `--canary` hides the towel two
+frames in each second of a wipe.
+
+Kenneth's round 8 pictures (`page/keeperFurniture.ts`, every frame of his day; pictured by `page/keeperRound8.ts`, the
+part of `--looks --round7` after the bar's): sweeping, his body (balls on his joints, his head to his ankles) and his
+broom's straw at least 30 cm from every stool as drawn (its box: round its legs below its seat, round its seat's edge
+over it); at the plates' shelf, his body at least 25 cm from every barrel by its own profile along its axis
+(`barrelRadiusAt`) and 8 cm from the wall's posts; wiping the bar, no point of his right hand or of his towel (its
+corners spread, its bunch) inside the cask's drum or its stands; and nothing of him ever 2 cm into a barrel or a stool.
+`page/keeperTurnWait.ts`: standing, from the frame the heading he's asked to take (`doing().asked`) is 0.3 rad or more
+off his facing to his first turning frame, at most 0.15 s (his feet settled first, up to 0.7 s, and squared again
+before the pivot). `--canary` adds the sweep along the stools, the bar wiped under the cask, the shelf from beside the
+kegs, and his feet settled before he turns. The canary's wall (`page/keeperRound5.ts`) sends him out before the bar
+by its end, clear of the stools, once every mug's cleared and the talk is shut: sent between bar stools 3 and 4, with
+a mug left about or a talk open, he never went, and the wall was caught only where a later walk of his day happened to
+cross it. The ways of taking it begin once he's back at his stand and standing (a frame between two steps passed for
+it, and he was still out by the bar's end as the mug was asked for). Wiping the cask, his free hand is read once it has
+come from the hold before (0.7 s), as the standing wipe's is.
+
+Victor's review of #1062 (`page/keeperCarry.ts`, `page/carrySeen.ts`, the second part of `--looks --round7`, and the
 carry measure every frame of his day too): a mug left on the long table by its bench, collected and carried to the tub,
 pictured from behind his left shoulder (Victor's angle) and his sides, and in strips from before and beside him as he
 walks; his left hand no further than 75 cm from his body across the floor as it takes a mug from a table (from beyond

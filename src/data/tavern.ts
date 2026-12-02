@@ -74,7 +74,10 @@ export const TABLES = {
   partyTable: { x: -3.2, z: -1.6, top: 0.76, reach: 0.6, r: 0.75 },
 } as const;
 /** the floor he sweeps in front of the bar: the way his broom goes (m), out and back */
-export const SWEEP: readonly [number, number][] = [[2.7, 1.6], [2.7, -1.4], [2.1, -2.3], [1.5, -1.0], [1.6, 1.6]];
+// (clear of the bar stools by 30 cm and more, his body and his broom's head, as he sweeps past them: along them at
+// 2.7, 25 cm from their middles, "the broom and parts of him pass through the bar stools", Kenneth's round 8; at 1.95
+// its head swung to 23 cm from one)
+export const SWEEP: readonly [number, number][] = [[1.75, 1.6], [1.75, -1.4], [1.5, -2.3], [1.1, -1.0], [1.2, 1.6]];
 /** the stools before the bar (their middles' z, all `BAR_STOOL_X` along the room): world/houses/tavern.ts builds them,
  *  his ways keep off them (world/tavernNav.ts) */
 // (back from the bar's front by what a body sat facing it needs, his knees and shins clear of the counter and his feet

@@ -18,6 +18,8 @@ const HEAD_TONE = 0xb88450;
 
 /** the barrel's half height, and its radius from its rim to its belly, by height (m) */
 const HALF = 0.4;
+/** the barrel's half height (m), for what reads a body against it */
+export const BARREL_HALF = HALF;
 const OUTLINE: readonly [number, number][] = [[0.24, -0.4], [0.272, -0.27], [0.295, -0.13], [0.31, 0], [0.295, 0.13],
   [0.272, 0.27], [0.24, 0.4]];
 /** its staves, and the share of each one's turn its board fills (the rest the dark between) */
@@ -30,6 +32,9 @@ const HOOPS = [-0.355, -0.27, -0.13, 0.13, 0.27, 0.355];
 const HOOP_WIDE = 0.028;
 
 /** the barrel's radius at height `y` (its outline's, between its points) */
+export function barrelRadiusAt(y: number): number {
+  return radiusAt(y);
+}
 function radiusAt(y: number): number {
   for (let k = 1; k < OUTLINE.length; k++) {
     const [r0, y0] = OUTLINE[k - 1], [r1, y1] = OUTLINE[k];
@@ -121,6 +126,8 @@ function addMerged(into: Node, parts: Geometry[], material: Material): void {
  *  one a bung and a tap. */
 export function barrel(g: Node, M: Mats, x: number, y: number, z: number, lying = false, turn = 0): void {
   const b = new Node();
+  // (named, its frame's y its axis: `lab tavern` reads the keeper against it)
+  b.name = 'barrel';
   b.position.set(x, y, z);
   b.rotation.set(lying ? Math.PI / 2 : 0, turn, 0);
   if (lying) b.position.y += 0.3;

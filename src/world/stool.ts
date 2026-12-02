@@ -94,6 +94,8 @@ function piece(into: Node, a: Vec3, b: Vec3, r: number, rEnd: number,
 /** A stool at (x, z), its seat's top at `high`; `ring`, a foot ring at that height (a bar stool's). */
 export function stool(g: Node, M: Mats, x: number, z: number, high = 0.5, ring?: number): Furniture {
   const s = new Node();
+  // (named: `lab tavern` reads the keeper and his broom against it)
+  s.name = 'stool';
   g.add(s);
   const { seat: seatWood, frame: legWood } = seatWoods(M);
   const under = high - SEAT;

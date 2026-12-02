@@ -104,9 +104,13 @@ export function build(group: Node): Room {
   oldBottleDraws(rng);
   bottles(east, [1.35, 1.85], -2.25, 0.25, 0.15);
   // (kegs on a rack behind the bar, at its far end)
-  box(g, 0.7, 0.4, 1.5, hx - 0.4, 0, -hz + 1.1, M.timber);
-  for (const z of [-hz + 0.7, -hz + 1.45]) barrel(g, M, hx - 0.4, 0.4, z, true, Math.PI / 2);
-  obstacles.push({ x: hx - 0.4, z: -hz + 1.1, r: 0.6, h: 1.0 });
+  // (a quarter metre further into the corner than first built: drawing in the mug at the back counter's end, the
+  // keeper's hand went 14 cm into the nearer keg, Kenneth's round 8, `lab tavern`)
+  box(g, 0.7, 0.4, 1.5, hx - 0.4, 0, -hz + 0.85, M.timber);
+  for (const z of [-hz + 0.45, -hz + 1.2]) barrel(g, M, hx - 0.4, 0.4, z, true, Math.PI / 2);
+  // (round its barrels' ends and bellies with his arm's swing: at 0.6, walking past its end behind the bar the
+  // keeper's hand went 18 cm into a barrel, Kenneth's round 8, `lab tavern`)
+  obstacles.push({ x: hx - 0.4, z: -hz + 0.85, r: 0.8, h: 1.0 });
   // (lanterns over the bar)
   lantern(east, M, -2.6, 2.6, 0, 0, 1);
   lantern(east, M, 0.6, 2.6, 0, 0, 1);

@@ -33,6 +33,8 @@ export const PAD_UNDER_HAND = 0.08, PAD_HAND_OVER = 0.06;
  *  `ATTEND_LAY` s there) */
 export const ATTEND_SEEN_LEAST = 0.6;
 const ATTEND_LAY = 0.6;
+/** how long a hand takes from one hold to the next (s: keeper.ts `ARM_BLEND`) */
+const CASK_HAND_BLEND = 0.7;
 /** wiping the cask, the most his free hand may be over his hips (m): hanging, it's about at them; on the cask's hoop,
  *  as it was, 40 cm over */
 export const CASK_HAND_MOST = 0.15;
@@ -92,7 +94,10 @@ export class Round5Watch {
     keeper.hands(this.hands);
     this.readBroom(tv, keeper, room, step, doing);
     this.readRag(keeper, room, doing);
-    if (step === 'check cask') this.readCask(keeper, doing);
+    // (once his free hand has come from the hold before, as the standing wipe's is read: a hand eases from one hold
+    // to the next over `CASK_HAND_BLEND`, and his walk's swing read 17 cm over his hips as the step began, round 8)
+    this.caskFor = step === 'check cask' ? this.caskFor + 1 / 60 : 0;
+    if (step === 'check cask' && this.caskFor > CASK_HAND_BLEND) this.readCask(keeper, doing);
     this.readAttend(step, room);
   }
 
@@ -149,6 +154,9 @@ export class Round5Watch {
     const off = Math.max(across / PAD_UNDER_HAND, over / PAD_HAND_OVER);
     this.padOff.see(off, () => `his grip ${(across * 100).toFixed(1)} cm across and ${(over * 100).toFixed(1)} cm over the spread rag's middle, ${doing}`);
   }
+
+  /** how long he's been at the cask (s) */
+  private caskFor = 0;
 
   private readCask(keeper: Keeper, doing: string): void {
     this.caskFrames++;
@@ -406,7 +414,11 @@ function whyNotSat(): string {
 }
 
 /** where he's sent before the canary's wall drops, before the bar (room m), and how long he's given to come (frames) */
-const WALL_FROM = { x: BAR.x - BAR.half - 0.6, z: 0.3, facing: Math.PI / 2 }, WALL_FROM_IN = 1800;
+// (before the bar by its end, clear of the stools: between bar stools 3 and 4 his ways never reached it, and the wall
+// never stood in his way in, round 8)
+/** his jobs with a mug left about */
+const CLEARING = new Set(['clear', 'shelve', 'wash for ale']);
+const WALL_FROM = { x: BAR.x - BAR.half - 1.5, z: BAR.to + 0.6, facing: Math.PI / 2 }, WALL_FROM_IN = 1800;
 
 /** His day with a hero stood in each of his narrow ways in turn, and his tasks broken into at seeded random frames
  *  (ale asked, a task set): the longest he stood still on a walk, and how often he was put back at his stand. With the
@@ -432,9 +444,14 @@ export async function stuckRuns(tv: TavernKeeper, run: Stepper, roomOf: () => No
   // bar, his way in across it: taken from wherever his day left him, he was behind the bar already as it dropped, and
   // it never stood in his way, Bertram's round 6)
   if (wall) {
+    // (a talk with him left open by the E checks before shut first: open, it calls him back to the tap from his hop)
+    document.querySelector<HTMLButtonElement>('#talk:not(.hidden) .tk-close')?.click();
+    // (and every mug cleared first: one left about from the checks before broke his hop off at once, a job of its own,
+    // and he went on to his next task behind the bar, round 8)
+    for (let f = 0; f < WALL_FROM_IN && (tv.mugs.left().length || CLEARING.has(tv.doing().job)); f++) await run(1, () => ({}));
     tv.hop(WALL_FROM);
     for (let f = 0; f < WALL_FROM_IN && tv.doing().step !== 'hop wait'; f++) await run(1, () => ({}));
-    if (tv.doing().step !== 'hop wait') problems.push(`round 5: he never came out before the bar for the canary's wall (${tv.doing().job}: ${tv.doing().step})`);
+    if (tv.doing().step !== 'hop wait') problems.push(`round 5: he never came out before the bar for the canary's wall (${tv.doing().job}: ${tv.doing().step}; ${tv.doing().where})`);
   }
   KEEPER_STUCK.wall = wall;
   try {

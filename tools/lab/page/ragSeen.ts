@@ -18,6 +18,9 @@ export const RAG_SUNK_LEAST = 0.03;
 export const FREE_HAND_MOST = 0.15;
 /** how long a hand takes from one hold to the next (s: keeper.ts `ARM_BLEND`) */
 const HOLD_BLEND = 0.7;
+/** wiping, the least share of its length the bunch in his fist must show to be seen (gathered to a scrap of 3% in an
+ *  open hand, it read as in his fist: "the towel despawns for a moment", Kenneth's clip of round 7) */
+export const RAG_SHOWN_LEAST = 0.3;
 /** the steps that wipe the bar standing */
 const STANDING_WIPES = new Set(['wipe bar', 'attend']);
 
@@ -89,8 +92,10 @@ export class RagWatch {
       this.spread++;
       return;
     }
-    if (!keeper.rag.visible) {
-      if (!this.gone) this.goneAt = doing;
+    const wiping = step.startsWith('wipe') || step === 'attend';
+    const scrap = wiping && keeper.rag.visible && !keeper.ragTucked && keeper.rag.scale.y < RAG_SHOWN_LEAST;
+    if (!keeper.rag.visible || scrap) {
+      if (!this.gone) this.goneAt = `${doing}${scrap ? `, its bunch a scrap gathered to ${keeper.rag.scale.y.toFixed(2)}` : ''}`;
       this.gone++;
       return;
     }
