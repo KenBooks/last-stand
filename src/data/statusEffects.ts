@@ -73,7 +73,7 @@ export const STATUS: Record<StatusId, StatusDef> = {
   },
   unchained: {
     name: 'Unchained', bane: false, color: '#ff6a3a',
-    does: 'Your Frenzy is let loose: it builds past its usual cap while this lasts.',
+    does: 'Your Frenzy is let loose: it won’t decay over time and builds past its usual cap while this lasts (skills like Wrath still spend it).',
     path: 'M9 15l-3 3a3 3 0 0 1-4-4l3-3M15 9l3-3a3 3 0 0 1 4 4l-3 3M8 8l-2-3M16 16l2 3M11 6V3M13 21v-3',
   },
   mending: {
