@@ -63,13 +63,19 @@ async function wipedAtTheBar(lab: Lab, tv: TavernKeeper, keeper: Keeper, room: N
   moments.push({ label: '60-wipe-bar-front', tiles: wholeOf(lab, keeper),
     notes: ['from the bar\'s front, where the hero stands (Kenneth\'s clip)'] });
   // (the strip begun as a wipe comes on in full: he wipes in spells, resting between, round 9)
-  let rested = false, waited = 0;
+  let rested = false, waited = 0, restFor = 0;
   // (at the wait itself: between one wait and the next a frame of no step reads 1, and the strip began mid-rest)
   for (let f = 0; f < SPELL_IN && !(rested && tv.doing().step === 'attend' && tv.doing().wiping === 1); f++) {
     await lab.step(1);
     watch.read(keeper, room, tv.doing().step, `${tv.doing().job}: ${tv.doing().step}, the rag ${tv.doing().rag}`, tv.doing().wiping);
     rested ||= tv.doing().wiping < 1;
     waited++;
+    // (a second into a rest between his spells, pictured once: his hand still on the towel, looking round the room)
+    restFor = tv.doing().step === 'attend' && tv.doing().wiping === 0 ? restFor + 1 : 0;
+    if (restFor === 60 && !moments.some((moment) => moment.label === '60-wipe-bar-rest')) {
+      moments.push({ label: '60-wipe-bar-rest', tiles: wholeOf(lab, keeper),
+        notes: ['resting between his spells of wiping, from the bar\'s front (round 9)'] });
+    }
   }
   const tiles: Tile[] = [], above: Tile[] = [];
   const shares: number[] = [];

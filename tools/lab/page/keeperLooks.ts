@@ -64,6 +64,14 @@ const LOOKS: readonly Look[] = [
     when: (tv, keeper) => broomInHand(tv, keeper),
   },
   { label: '11-stripes-bent', note: 'his shirt stripes bent over a table, from behind (102, 22)', task: 'smallTable', step: 'wipe table', after: 70, views: ['back', 'left'], y: 0, distance: 1.1, joint: 'chest' },
+  {
+    label: '66-grip-sweep-seen', note: 'both hands on the broom sweeping, mid-stroke, at a player\'s distance (round 9)',
+    task: 'sweep', step: 'sweep', after: 60, views: ['front', 'left', 'right'], y: 0.9, distance: 3.2,
+  },
+  {
+    label: '67-grip-carried-seen', note: 'the broom carried, at a player\'s distance (round 9)', task: 'sweep', step: 'walk', after: 25, views: ['front', 'left', 'right'], y: 0.9, distance: 3.2,
+    when: (tv, keeper) => broomInHand(tv, keeper),
+  },
 ];
 
 /** how long a look waits for its moment (frames) */
