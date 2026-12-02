@@ -26,6 +26,7 @@ import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import type { Waiting } from '../../../src/entities/models/odoLife';
 import { INTO_LEDGER_MOST, handsIntoLedger } from './odoLedger';
 import { handSkin, type HandPoint, type Into as IntoLedger } from './odoHands';
+import { freshPosture, judgePosture, readPosture, stoopCaught, type Posture } from './odoPosture';
 import {
   PADS_OFF_MOST, PAD_ON_GLASS, TOUCH_MOST, intoBowl, intoJar, intoScale, padsOnJar, stickIntoShelves,
 } from './odoTouch';
@@ -93,6 +94,8 @@ interface Watch {
   /** the most of his left hand's digits off a jar's glass as he holds one (`PADS_OFF_MOST`), its pads' gaps then, and
    *  the frames he's held one steady (read from `HELD_STEADY` frames on) */
   pads: Deepest & { read: number };
+  /** his spine, neck, eyes and shoulders as he restocks (`odoPosture.ts`) */
+  posture: Posture;
 }
 
 /** the most his head may tilt to the side off his chest's up (degrees: from play, bent over the crate it rolled about
@@ -314,6 +317,7 @@ function watch(lab: Lab, odo: Odo, seen: Watch, canary: boolean): void {
     heldAgainstHands(odo, seen);
     touch(lab, odo, seen, canary);
     headAndPads(odo, seen, canary);
+    readPosture(odo, seen.posture, canary);
     const into = overlaps(shape, 0)[0];
     if (into && into.depth > seen.body.depth + 0.01) {
       const notes = [`his ${into.limb} into his ${into.solid} by ${mm(into.depth)} mm, at ${life.now}`];
@@ -447,7 +451,7 @@ interface Heart {
 }
 const HEARTS: Heart[] = [
   {
-    task: 'stock', at: (o) => o.life.shop.stock.jars[0].held === 'L', wait: 0.1, sides: [LEFT, FRONT],
+    task: 'stock', at: (o) => o.life.shop.stock.jars[0].held === 'L', wait: 0.1, sides: [LEFT, FRONT, OVER_RIGHT],
     notes: 'stocking: a jar taken up from the crate, his hand round its belly',
     closeUps: [{
       label: 'odo-grip-jar', sides: [LEFT, FRONT, OVER_LEFT], framing: { joint: 'odo handL', distance: 0.6 },
@@ -719,6 +723,7 @@ function judge(seen: Watch, compiled: number, lines: string[], problems: string[
       problems.push(`${seen.pads.depth} of his digits off the jar's glass (${seen.pads.at})`);
     }
   }
+  judgePosture(seen.posture, lines, problems);
   if (seen.slip > SLIP) problems.push(`a standing foot slid ${mm(seen.slip)} mm in a frame (${seen.slipAt})`);
   if (seen.reach > REACH) {
     problems.push(`an ankle stood ${mm(seen.reach)} mm off where his day put it (${seen.reachAt})`);
@@ -745,7 +750,7 @@ export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
   const seen: Watch = {
     slip: 0, slipAt: '', reach: 0, reachAt: '', costs: [], counter: none(), body: none(), quill: none(), blade: none(),
     touched: { jar: none(), scale: none(), bowl: none(), stick: none() },
-    tilt: none(), pads: { ...none(), read: 0 },
+    tilt: none(), pads: { ...none(), read: 0 }, posture: freshPosture(),
   };
   watch(lab, odo, seen, options.canary);
   const compiledBefore = programs();
@@ -781,9 +786,9 @@ export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
   const ledgerCaught = await atLedger(lab, odo, report, options.canary);
   const touchCaught = (Object.keys(TOUCHED) as Touched[]).every((what) => seen.touched[what].depth > TOUCH_MOST);
   const headCaught = seen.tilt.depth > TILT_MOST && seen.pads.depth > PADS_OFF_MOST;
-  const caught = slid && ledgerCaught && touchCaught && headCaught;
+  const caught = slid && ledgerCaught && touchCaught && headCaught && stoopCaught(seen.posture);
   const plants = 'his standing feet dragged, his hands sunk, the jars, the scale, the bowl and the shelves read wider, '
-    + 'his head rolled, his fingers straightened off a jar';
+    + 'his head rolled, his fingers straightened off a jar, his old stoop over the crate';
   return canaryJudged(report, options.canary, caught, plants);
 }
 

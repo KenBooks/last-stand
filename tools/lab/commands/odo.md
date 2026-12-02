@@ -50,5 +50,10 @@ out, each of which must be caught. Two more every frame (Kenneth's play on #1068
 up, 12 degrees at most (`TILT_MOST`), and, while he has held a jar 20 frames, his left hand's digits' pads on its glass
 (each digit's last segment's skin within 3 mm of the jar's surface, `PAD_ON_GLASS`; at most one of the five off it,
 `PADS_OFF_MOST`: the thumb's wrap is the loosest); their canaries roll his head 0.6 rad and straighten his fingers off
-the jar. `--tasks stock,dust,...` runs those tasks alone from the hero by the door, no
+the jar. And as he restocks (`odoPosture.ts`; Kenneth's play on #1083, "that neck does not look healthy": he stooped
+deep at the waist, his head hung under his shoulders): his spine's lean off upright, its base to his neck, 35 degrees at
+most; his neck's bend, his head's up off his chest's, 25 at most; reaching for a jar on the crate, his eyes' way off its
+belly, 15 at most, and neither shoulder under the crate's top (`POSTURE_MOST`). Its canary plants his old stoop, his
+spine bent 0.45 rad at its base and his head hung 0.6 on his neck, which must be caught. `--tasks stock,dust,...` runs
+those tasks alone from the hero by the door, no
 walk-in, glance or ledger (about 20 s a task once `lab:serve` has a page booted).

@@ -127,6 +127,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   read so, nothing reached the ledger and the read passed. A point is judged by its least way out of the ledger's
   solids (`ledgerDepth`), not straight down: a fingertip squaring the book's fore-edge, a millimetre inside it, read
   10 mm into the pages.
+- `odoPosture.ts`: his eyes are read on the jar he reaches for alone: the one his left hand is sent to, his hand empty
+  and still where it stood on the crate. Read on any jar near his wrist, the one left on the crate as he carried
+  another past it read his look 112 degrees off, and the look was found 20 degrees short only once that was gone.
 - `odoTouch.ts`: a solid's deepest point is always near its middle once a hand passes through it, so a read of "0.1 cm
   off its axis" is a hand through the jar, not a point misread: say which thing (a jar's number, held or not, how far
   off its hold), where each hand is sent and the frame's task. Read so, the jar's faults were four different ones in

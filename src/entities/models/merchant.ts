@@ -35,6 +35,17 @@ const SKIN_SPACING = 0.004;
 /** how far out from his middle his hands hang at rest (m, his chest's frame): at 0.255 his forearm lay 2.7 cm into his
  *  belly as he stood turned to the crate, from the lab */
 const HANG_OUT = 0.27;
+/** Lowered (`Doing.crouch`), how far forward his hips tip and back they sit over his heels (rad and m a metre lowered):
+ *  a man going down to a crate bends at the knees and the hips, his back near straight over them. Bent at the waist
+ *  alone, he stooped over the crate with his head hung under his shoulders, from play: "that neck does not look
+ *  healthy" */
+const CROUCH = { hinge: 0.8, back: 0.8 };
+/** the most his head tips off his chest down or up (rad, his neck and head together): what's left of a look down is his
+ *  eyes' (from play, his chin was on his chest over the crate, his neck folded) */
+const NECK_MOST = { down: 0.36, up: 0.3 };
+/** the most he looks down (rad off level: at 0.9 the jars on the crate below him were 20 degrees under his look), and
+ *  the most his eyes turn down in their sockets */
+const LOOK_DOWN_MOST = 1.35, EYES_DOWN_MOST = 0.4;
 /** how near his arm's full length its reach eases short (`reachArm`'s `soft`, a share of the arm) */
 const ARM_SOFT = 0.08;
 /** how many times a hand over his ledger is solved again to lie on it, and how near it's clear (m) */
@@ -515,26 +526,39 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     const hipYaw = Math.atan2(Math.sin(feetYaw - w.yaw), Math.cos(feetYaw - w.yaw)) * 0.5;
     // (his hips a little lower as he walks: a stride's feet are further from them than his legs reach standing tall)
     const striding = Math.min(1, w.speed / 0.5) * 0.04;
-    j.body.position.set(w.sway, BODY_Y + w.bob - trunk.crouch - striding, 0);
-    // (the hips dropping a little on the side of the swinging leg, the weight carried over the standing one)
-    j.hips.rotation.set(0, hipYaw, w.sway * 1.6);
+    j.body.position.set(w.sway, BODY_Y + w.bob - trunk.crouch - striding, -trunk.crouch * CROUCH.back);
+    // (the hips dropping a little on the side of the swinging leg, the weight carried over the standing one; tipped
+    // forward as he goes down)
+    j.hips.rotation.set(trunk.crouch * CROUCH.hinge, hipYaw, w.sway * 1.6);
     j.spine.rotation.set(0.04 + trunk.bend * 0.65 + breath * 0.006, trunk.twist * 0.4 - hipYaw, -w.sway * 1.6);
     j.chest.rotation.set(0.02 + trunk.bend * 0.35 - breath * 0.01, trunk.twist * 0.6, 0);
     updateJoints(j.root);
 
     // --- the head on what he looks at: his chest, neck and head share the turn ---
     lookAt.lerp(d.look, k(FOLLOW.gaze * 1.5));
-    j.neck.getWorldPosition(neckAt);
+    // (from between his eyes, as he last stood: from his neck, a jar low before him bent over the crate was 20 degrees
+    // under his look, his eyes 15 cm before his neck)
+    eyes[0].getWorldPosition(neckAt).add(eyes[1].getWorldPosition(tmp)).multiplyScalar(0.5);
     j.root.worldToLocal(neckAt);
     tmp.subVectors(lookAt, neckAt);
-    const yaw = clamp(Math.atan2(tmp.x, tmp.z), -1.9, 1.9), pitch = clamp(Math.atan2(tmp.y, Math.hypot(tmp.x, tmp.z)), -0.9, 0.6);
+    const yaw = clamp(Math.atan2(tmp.x, tmp.z), -1.9, 1.9), pitch = clamp(Math.atan2(tmp.y, Math.hypot(tmp.x, tmp.z)), -LOOK_DOWN_MOST, 0.6);
     lookYaw = damp(lookYaw, yaw, FOLLOW.gaze, dt);
     lookPitch = damp(lookPitch, pitch, FOLLOW.gaze, dt);
     const chestYaw = clamp(lookYaw - trunk.twist, -1.9, 1.9);
     j.chest.rotation.y += chestYaw * 0.22;
-    j.neck.rotation.set(-lookPitch * 0.35 + 0.04, chestYaw * 0.2, 0);
-    j.head.rotation.set(-lookPitch * 0.55 + nodding * 0.32, chestYaw * 0.5, -chestYaw * 0.03);
-    const eyeX = clamp(-lookPitch * 0.3, -0.15, 0.3);
+    // (his head tipped to the look less what his trunk's lean already tips it, and no further than his neck bends
+    // easily, his eyes taking the rest: tipped by the whole look on top of his lean, his head hung under his shoulders
+    // over the crate, from play)
+    j.chest.updateWorldMatrix(true, false);
+    j.root.getWorldQuaternion(qa).invert();
+    tmp.set(0, 1, 0).applyQuaternion(j.chest.getWorldQuaternion(qb)).applyQuaternion(qa);
+    // (his lean along his look: looking aside, his lean forward tips his look none)
+    const lean = Math.atan2(tmp.z, tmp.y) * Math.cos(lookYaw);
+    // (his head takes most of a look down, his eyes the rest; 0.04 his head's tip at rest)
+    const down = -lookPitch, tipped = clamp(down * 0.85 - lean + 0.04, -NECK_MOST.up, NECK_MOST.down);
+    j.neck.rotation.set(tipped * 0.4, chestYaw * 0.2, 0);
+    j.head.rotation.set(tipped * 0.6 + nodding * 0.32, chestYaw * 0.5, -chestYaw * 0.03);
+    const eyeX = clamp(down - lean - tipped + 0.04, -0.15, EYES_DOWN_MOST);
     for (const e of eyes) e.rotation.set(eyeX, 0, 0);
     updateJoints(j.root);
 

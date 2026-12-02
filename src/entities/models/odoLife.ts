@@ -618,6 +618,8 @@ export class OdoLife {
     const here = this.handGuess(jar);
     const released = this.letGoFrom(jar, this.toMe(here), turn);
     this.put(jar, here, this.turnToShop(turn));
+    // (straightened from however he's bent and lowered as he lets go)
+    const bend = d.bend, crouch = d.crouch;
     yield* this.over(0.7, (k) => {
       const e = smooth(k);
       // (out from the jar's side, as his palm faces in to it, and then back toward him: drawn straight back, his fingers
@@ -630,7 +632,7 @@ export class OdoLife {
       // (his fingers opened off its round as his hand comes away: opened at once, his fingertips went into it)
       d.L.round = 1 - out;
       // (straightening from a bend, his right hand still hanging before him till he's up)
-      d.bend = bent * (1 - e);
+      d.bend = bend * (1 - e); d.crouch = crouch * (1 - e);
       if (bent) this.aim(d.R, _p2.copy(HANG_BENT), V(0, -1, 0.15), V(1, 0, 0.1), 0.9 * (1 - e), 0.3);
       this.toMe(at, d.look).y += 0.08;
     });
@@ -676,8 +678,9 @@ export class OdoLife {
         // (round, a jar is taken by its side toward his middle whichever way it stands: reached for by its own turn on
         // the crate, his hand came at it from whichever side that turn gave, round its back and into it, from the lab)
         this.hold(d.L, jar, this.toMe(jar.at.pos, _p), _q.identity(), e);
-        // (his hand open as it comes, and closing round its belly as it gets there)
-        d.L.round = smooth(clamp((e - 0.85) / 0.15, 0, 1));
+        // (his hand open as it comes, and closing round its belly once it's there: his hand comes a centimetre or two
+        // behind where it's sent, and closed as it was sent there, his fingertips went into the jar, from the lab)
+        d.L.round = smooth(clamp((k * (1 + STOCKING.settle) - 1) / STOCKING.settle, 0, 1));
         this.toMe(jar.at.pos, d.look).y += 0.1;
       });
       this.take(jar, 'L');
@@ -1022,6 +1025,8 @@ export class OdoLife {
       const there = this.toMe(on, _p6), turn = this.turnToMe(laid, _q3), e = smooth(clamp(k / until, 0, 1));
       this.hold(arm, held, _p5.copy(heldNow).lerp(there, e), _q4.copy(turnNow).slerp(turn, e));
       d.bend = (isJar ? STOCKING.bend : 0.15) * Math.sin(Math.PI * Math.min(1, k * (isJar ? 0.6 : 1)));
+      // (a jar back on the crate: down to it at the knees, as it was taken)
+      d.crouch = isJar ? STOCKING.crouch * Math.sin(Math.PI * Math.min(1, k * 0.6)) : 0;
       if (isJar) this.aim(d.R, _p4.copy(HANG_BENT), V(0, -1, 0.15), V(1, 0, 0.1), 0.9 * e, 0.3);
       this.toMe(on, d.look);
       if (!isJar && k >= 0.6 && held.held) this.put(held, on, laid);
@@ -1125,7 +1130,7 @@ export class OdoLife {
  *  before he turns away; where he stands to take it (facing it, `from` it toward where he stocks from and it `left`
  *  of him) and to set it on the shelf (its place `aside` to his left and `back` before him); how long his hand rests
  *  on it before he takes it (s) */
-const STOCKING = { twist: 0.05, bend: 0.5, crouch: 0.12, lift: 0.22, aside: 0.14, back: 0.42, from: 0.3, left: 0.2, settle: 0.3 };
+const STOCKING = { twist: 0.05, bend: 0.2, crouch: 0.34, lift: 0.22, aside: 0.14, back: 0.42, from: 0.42, left: 0.1, settle: 0.3 };
 /** his right hand hanging as he bends to the crate (his frame: its wrist), under his shoulder as it comes forward */
 const HANG_BENT = new Vec3(-0.24, 0.86, 0.24);
 /** a jar carried in his left hand (his frame: its foot) */
