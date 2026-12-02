@@ -56,7 +56,7 @@ export function stands(x: number, z: number, radius: number, up = standsAloft())
 function standsHere(x: number, z: number, radius: number, up: boolean): boolean {
   const margin = G.arena.room ? ROOM_MARGIN : MARGIN;
   for (const o of G.arena.obstacles) {
-    if (o.h < 0.3 || (o.aloft !== undefined && o.aloft !== up)) continue;
+    if (o.h < 0.3 || o.moves || (o.aloft !== undefined && o.aloft !== up)) continue;
     if (Math.hypot(x - o.x, z - o.z) < o.r + radius + margin) return false;
   }
   const at = { x, z };
@@ -70,7 +70,7 @@ function standingOf(obstacles: readonly Obstacle[]): string {
   let sum = 0;
   let count = 0;
   for (const o of obstacles) {
-    if (o.h < 0.3) continue;
+    if (o.h < 0.3 || o.moves) continue;
     count++;
     sum += o.x * 3.1 + o.z * 7.7 + o.r * 13.3;
   }
@@ -162,8 +162,8 @@ function stepClear(x: number, z: number, tx: number, tz: number, body: number, u
   const dx = tx - x, dz = tz - z, len2 = dx * dx + dz * dz;
   if (len2 < 1e-9) return true;
   for (const o of G.arena.obstacles) {
-    // (the other floor's things aren't in his way)
-    if (o.aloft !== undefined && o.aloft !== up) continue;
+    // (the other floor's things aren't in his way, nor one that walks off)
+    if (o.moves || (o.aloft !== undefined && o.aloft !== up)) continue;
     const k = Math.min(1, ((o.x - x) * dx + (o.z - z) * dz) / len2);
     if (k <= 0) continue;
     const px = x + dx * k - o.x, pz = z + dz * k - o.z, r = o.r + body;
