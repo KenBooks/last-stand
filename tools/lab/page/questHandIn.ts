@@ -18,6 +18,8 @@ import { cameraYaw, lookBy } from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
 import { groundHeight } from '../../../src/world/ground';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
+import { cardLine, cardOnScreen, cardProblems } from './questCard';
+import { questCardDrawn } from '../../../src/ui/questPanel';
 
 /** What a step of the end found: lines to report, problems, and moments pictured. */
 export interface Found { lines: string[]; problems: string[]; moments: Pictured[] }
@@ -48,27 +50,28 @@ function drawn(element: Element | null): boolean {
   return !!element && element.getBoundingClientRect().width > 0;
 }
 
-/** The hunt's card inside a house (the hero in one, the hunt under way): drawn as out of doors. Its canary hides the
- *  minimap's column there, as main hid it. */
+/** The hunt's card inside a house (the hero in one, the hunt under way): drawn as out of doors, read off the frame.
+ *  Its canary hides the minimap's column there, as main hid it. */
 export async function cardIndoors(lab: Lab, canary: boolean): Promise<Found> {
   const out = found();
   await lab.step(5);
   const wrap = document.querySelector<HTMLElement>('#minimap-wrap')!;
   if (canary) wrap.style.display = 'none';
-  const shown = drawn(quest());
-  out.lines.push(`card in the ${G.arena.room ?? 'village'}: ${shown ? 'shown' : 'HIDDEN'} ("${textOf('#quest .q-count')}")`);
+  const card = await cardOnScreen(lab);
+  out.lines.push(`${cardLine(`in the ${G.arena.room ?? 'village'}`, card)} ("${textOf('#quest .q-count')}")`);
   if (!G.arena.room) out.problems.push('quest: the card indoors read outside a house');
-  if (!shown) out.problems.push(`quest: the card hidden inside a house${canary ? ' (canary)' : ''}`);
-  if (canary && shown) out.problems.push('quest: the card hidden indoors went unseen (canary missed)');
+  out.problems.push(...cardProblems('inside a house', card, canary));
   if (canary) wrap.style.display = '';
   out.moments.push(await lab.screen('quest-card-indoors', [`inside the ${G.arena.room}: the hunt's card under the room`]));
   return out;
 }
 
-/** Whether the card shows in the run under way, a canary forcing it on there: the line, and its problems. */
-function cardInRun(where: string, canary: boolean): { line: string; problems: string[] } {
+/** Whether the card is drawn in the run under way (the kit's card laid out and seen), a canary forcing it on there:
+ *  the line, and its problems. */
+async function cardInRun(lab: Lab, where: string, canary: boolean): Promise<{ line: string; problems: string[] }> {
   if (canary) quest().classList.remove('hidden');
-  const shown = drawn(quest());
+  await lab.step(3);
+  const shown = questCardDrawn() !== null;
   const problems: string[] = [];
   if (shown) problems.push(`quest: the card shown in ${where}${canary ? ' (canary)' : ''}`);
   else if (canary) problems.push(`quest: the card forced on in ${where} went unseen (canary missed)`);
@@ -89,7 +92,7 @@ export async function cardOutOfRuns(lab: Lab, canary: boolean): Promise<Found> {
   await lab.setup({ view: 'top' });
   await lab.step(10);
   if (G.mode !== 'run' || G.run?.training) out.problems.push('quest: the battleground’s run never started');
-  take(cardInRun(`a run in the ${G.arena.biome}`, canary));
+  take(await cardInRun(lab, `a run in the ${G.arena.biome}`, canary));
   out.moments.push(await lab.screen('quest-card-in-a-run', ['a run’s HUD: objectives and spoils, no quest card']));
   await toVillage(lab);
   // (the training grounds, by the ghost's card)
@@ -107,12 +110,12 @@ export async function cardOutOfRuns(lab: Lab, canary: boolean): Promise<Found> {
   document.getElementById('btn-start')?.click();
   await lab.until(() => G.mode === 'run' && Boolean(G.run?.training), 600, 'the training grounds never started');
   await lab.step(10);
-  take(cardInRun('the training grounds', canary));
+  take(await cardInRun(lab, 'the training grounds', canary));
   await toVillage(lab);
   await lab.step(5);
-  const back = drawn(quest());
-  out.lines.push(`card back in the village: ${back ? 'shown' : 'HIDDEN'}`);
-  if (!back) out.problems.push('quest: the card gone in the village after a run');
+  const back = await cardOnScreen(lab);
+  out.lines.push(cardLine('back in the village', back));
+  out.problems.push(...cardProblems('back in the village after a run', back, false));
   return out;
 }
 
@@ -128,7 +131,9 @@ export async function notCompleteYet(lab: Lab, hq: HollisQuestApi, canary: boole
     + ` / "${textOf('#quest .q-next')}"`);
   if (hq.questDone()) out.problems.push('quest: done as the tenth page was taken, before the hand-in');
   if (!hq.questFound()) out.problems.push('quest: every page taken but the hunt doesn’t wait on Hollis');
-  if (!drawn(quest())) out.problems.push('quest: the card gone as the tenth page was taken');
+  const onScreen = await cardOnScreen(lab);
+  out.lines.push(cardLine('with all ten found', onScreen));
+  out.problems.push(...cardProblems('as the tenth page was taken', onScreen, false));
   if (!textOf('#quest .q-count').includes('10 of 10')) out.problems.push('quest: the card doesn’t count 10 of 10');
   if (!textOf('#quest .q-next').includes('Hollis')) out.problems.push('quest: the card doesn’t send him back to Hollis');
   if (/complete/i.test(card) || artifact) {

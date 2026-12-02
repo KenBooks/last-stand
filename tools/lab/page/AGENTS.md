@@ -181,6 +181,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   again came back in 1 ms of 519, the browser's caches keying a shader by its code. Salted alone, every pipeline
   pays its module's whole compile, which the game pays once a module: `costsShared` salts a module once for all its
   pipelines, the reading of what a boot pays (13.6 s where alone read 25.7).
+- `questCard.ts`, `changedPixels.ts`: the hunt's card is read off the engine's frame, the pixels it changes shown against hidden, less what the world changes there between two frames without it (the grass, the fountain, the light adapting after a run: 11 thousand of a 36 thousand box): read off the page (`#quest`'s words and classes), `quest` passed while the page's card stood out of sight and no player saw it. Counted as its gold words alone, a phone's card over the library's lit gold wall read fewer gold pixels than the wall alone. Its canary hides the drawn card for the shown read, in the library and out of doors.
 - `rustFlames.ts`, `rustStill.ts`: a check of the doorways' cull or the flames stands him in the hall turned to its
   door (`inHallLookingOut`, `lab village`'s stand): before its dais, his back to the door, the camera looks out of no
   doorway and into none, and from above no flame is in view, so both read nothing whatever the switch (405,428

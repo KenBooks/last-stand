@@ -13,6 +13,7 @@ import { refreshParchments } from '../world/parchments';
 import { refreshCirclet } from '../world/trophies/circlet';
 import { HOLLIS_QUEST } from '../data/quests/hollis';
 import { G } from '../state';
+import { initQuestPanel } from './questPanel';
 
 let root: HTMLElement, title: HTMLElement, count: HTMLElement, hint: HTMLElement, next: HTMLElement, doneLine: HTMLElement;
 let shown = false;
@@ -52,6 +53,8 @@ export function initQuestTracker(): void {
   hint = root.querySelector<HTMLElement>('.q-hint')!;
   next = root.querySelector<HTMLElement>('.q-next')!;
   doneLine = root.querySelector<HTMLElement>('.q-done')!;
+  // (drawn by the engine: the page's card is out of sight in the minimap's column, ui/questPanel.ts)
+  initQuestPanel();
   render();
   on('questChanged', render);
 }

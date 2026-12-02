@@ -13,6 +13,12 @@ import: on main's side of an `--ab` they are missing and it reports "not in this
   "A loose page is missing? (Quest)" is offered with its `quest` mark; the briefing
   names Hollis's Lost Parchments, all 10 pages, Hollis's Circlet and +2% movement
   speed; taken up, the `#quest` card counts "0 of 10 parchments".
+- the card read where the player sees it (`page/questCard.ts`): the kit's card
+  (`ui/questPanel.ts`) laid out inside the window, and the pixels it changes on the
+  engine's frame, shown against hidden, past what the world moves there between two frames
+  without it: taken up, in the library, out of doors, back from a run and with all ten found.
+  Read off the page's words before, it passed while the page's card stood out of sight
+  (`.kit-mirror`) and no player ever saw it.
 - each page: stood by at its stand and taken by E, seven outdoors and one each in
   the library, the records and the tavern, pictured where it lies and close up (from
   over his shoulder and straight down); the count ticks on, and storage keeps every page.
@@ -38,6 +44,6 @@ import: on main's side of an `--ab` they are missing and it reports "not in this
 - done: the circlet on its cushion in the house of records, its band at most 6 mm into
   the plush, the cushion on its stand (pictured close up and on the screen); Hollis
   answers otherwise and names it; the hero's pace is x1.02.
-- `--canary` unmarks the quest option, hides the tracker, hides the card indoors, forces
+- `--canary` unmarks the quest option, hides the drawn card taken up and out of doors, hides the card indoors, forces
   it on in the run and in the training grounds, lifts the first page 3 cm, writes "Quest complete." on the card before the hand-in and turns
   the circlet on Hollis's palms half round and lifts it 4 cm off them, each found.

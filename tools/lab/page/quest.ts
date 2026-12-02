@@ -18,6 +18,7 @@ import { stand, useByE, viewAs } from './houses';
 import { holdThroughDoor } from './housesDoor';
 import { restLine, restOf, restProblems, surfacesOf } from './questRests';
 import { cardIndoors, cardOutOfRuns, circletOnItsCushion, handIn, notCompleteYet, type Found } from './questHandIn';
+import { cardLine, cardOnScreen, cardProblems } from './questCard';
 
 export interface QuestOptions { canary: boolean }
 
@@ -126,13 +127,13 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
   lines.push(`tracker: ${trackerShown() ? 'shown' : 'HIDDEN'} ("${trackerCount()}")`);
   if (!trackerShown()) problems.push('quest: no side-panel tracker once taken up');
   if (!trackerCount().includes('0 of 10')) problems.push(`quest: the tracker counts "${trackerCount()}", not "0 of 10"`);
-  moments.push(await lab.screen('quest-tracker', ['taken up: the side-panel count at 0 of 10']));
-  if (options.canary) (document.querySelector('#quest') as HTMLElement).style.display = 'none';
-  if (!trackerShown() || getComputedStyle(document.querySelector('#quest')!).display === 'none') {
-    if (options.canary) problems.push('quest: the tracker hidden (canary)');
-    else problems.push('quest: the tracker hidden once taken up');
+  {
+    // (read off the frame: the page's card is out of sight, and read there it passed while no player saw it)
+    const card = await cardOnScreen(lab, options.canary);
+    lines.push(cardLine('taken up', card));
+    problems.push(...cardProblems('once taken up', card, options.canary));
   }
-  if (options.canary) (document.querySelector('#quest') as HTMLElement).style.display = '';
+  moments.push(await lab.screen('quest-tracker', ['taken up: the side-panel count at 0 of 10']));
   /** a step of the hunt's end taken into the report */
   const take = (step: Found): void => {
     lines.push(...step.lines);
@@ -190,6 +191,10 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
       await lab.step(5);
     }
     if (spot.id === 'fountain') {
+      // (its canary here too: out of doors the grass and the fountain move behind it)
+      const card = await cardOnScreen(lab, options.canary);
+      lines.push(cardLine('out of doors', card));
+      problems.push(...cardProblems('out of doors', card, options.canary));
       moments.push(await lab.screen('quest-tracker-village', ['outdoors: the side-panel count ticking on']));
     }
     await useByE(lab, o, problems);
