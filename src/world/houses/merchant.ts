@@ -96,7 +96,7 @@ function scale(g: Node, M: Mats, x: number, y: number, z: number): { coin: Vec3;
   drumPart(0.03, 0.045, 0.02, y + 0.045, 12);
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    const foot = new Mesh(shapes.sphere(0.012, 8, 6), M.brass);
+    const foot = new Mesh(shapes.sphere(0.012, 6, 5), M.brass);
     foot.position.set(x + Math.cos(a) * 0.095, y + 0.004, z + Math.sin(a) * 0.095);
     g.add(foot);
   }
@@ -105,7 +105,7 @@ function scale(g: Node, M: Mats, x: number, y: number, z: number): { coin: Vec3;
   drum(g, 0.011, 0.014, postTop - (y + 0.065), x, y + 0.065, z, M.brass, 10);
   parts.rods.push({ a: v(x, y + 0.065, z), b: v(x, postTop, z), r: 0.014, what: 'its post' });
   for (const ry of [0.13, 0.25]) {
-    const band = new Mesh(shapes.torus(0.015, 0.004, 6, 14).rotateX(Math.PI / 2), M.brass);
+    const band = new Mesh(shapes.torus(0.015, 0.004, 5, 10).rotateX(Math.PI / 2), M.brass);
     band.position.set(x, y + ry, z);
     g.add(band);
   }
@@ -124,11 +124,11 @@ function scale(g: Node, M: Mats, x: number, y: number, z: number): { coin: Vec3;
     const half = new Mesh(sx > 0 ? bar.clone().rotateZ(Math.PI) : bar, M.brass);
     half.position.set(sx * reach / 2, 0, 0);
     beam.add(half);
-    const knob = new Mesh(shapes.sphere(0.008, 10, 8), M.brass);
+    const knob = new Mesh(shapes.sphere(0.008, 6, 5), M.brass);
     knob.position.set(sx * reach, 0, 0);
     beam.add(knob);
   }
-  const pivot = new Mesh(shapes.cylinder(0.012, 0.012, 0.016, 12).rotateX(Math.PI / 2), M.brass);
+  const pivot = new Mesh(shapes.cylinder(0.012, 0.012, 0.016, 10).rotateX(Math.PI / 2), M.brass);
   beam.add(pivot);
   const ends = [-1, 1].map((sx) => v(x + sx * reach * Math.cos(tilt), beamY + sx * reach * Math.sin(tilt), z));
   parts.rods.push({ a: ends[0], b: ends[1], r: 0.009, what: 'its beam' });
@@ -142,11 +142,11 @@ function scale(g: Node, M: Mats, x: number, y: number, z: number): { coin: Vec3;
   // (each pan a shallow dish with a rolled rim, three chains of links from a hook at the beam's end to its rim)
   const pans = new LitMaterial({ color: 0xd0a850, metalness: 0.85, roughness: 0.35, side: DoubleSide });
   const dish = shapes.lathe([[0, 0], [0.045, 0.002], [0.062, 0.012], [0.07, 0.024]]
-    .map(([r, yy]) => new Vec2(r, yy)), 28);
+    .map(([r, yy]) => new Vec2(r, yy)), 20);
   const DROP = 0.19, RIM = 0.07, LIP = 0.024;
   let nearFloor = new Vec3();
   ends.forEach((end, i) => {
-    const hook = new Mesh(shapes.torus(0.007, 0.0018, 5, 10), M.brass);
+    const hook = new Mesh(shapes.torus(0.007, 0.0018, 4, 8), M.brass);
     hook.position.copy(end).add(v(0, -0.012, 0));
     g.add(hook);
     const floor = v(end.x, end.y - DROP, z);
@@ -154,7 +154,7 @@ function scale(g: Node, M: Mats, x: number, y: number, z: number): { coin: Vec3;
     pan.position.copy(floor);
     pan.castShadow = true;
     g.add(pan);
-    const rim = new Mesh(shapes.torus(RIM, 0.003, 6, 32).rotateX(Math.PI / 2), M.brass);
+    const rim = new Mesh(shapes.torus(RIM, 0.003, 5, 20).rotateX(Math.PI / 2), M.brass);
     rim.position.copy(floor).add(v(0, LIP, 0));
     g.add(rim);
     parts.pans.push({ at: floor.clone(), r: RIM + 0.003, h: LIP + 0.003 });
@@ -187,7 +187,7 @@ const SCALE_CHAINS = [Math.PI / 2, Math.PI / 2 + 0.6 * Math.PI, Math.PI / 2 - 0.
 
 /** A chain of oval links from `from` to `to`, each turned a quarter round from the last, as links hang. */
 function chainLinks(from: Vec3, to: Vec3): Geometry[] {
-  const PITCH = 0.008, along = to.clone().sub(from), length = along.length();
+  const PITCH = 0.013, along = to.clone().sub(from), length = along.length();
   const turn = new Quat().setFromUnitVectors(new Vec3(0, 1, 0), along.normalize());
   const links: Geometry[] = [];
   const m = new Mat4(), q = new Quat(), quarter = new Quat();
@@ -196,8 +196,8 @@ function chainLinks(from: Vec3, to: Vec3): Geometry[] {
     q.copy(turn).multiply(quarter);
     const at = from.clone().addScaledVector(along, Math.min(length, (k + 0.5) * PITCH));
     m.compose(at, q, new Vec3(1, 1, 1));
-    // (a link: a torus stood up along the chain and drawn out to an oval)
-    links.push(shapes.torus(0.0034, 0.0009, 3, 6).scale(1, 1.6, 1).applyMatrix4(m));
+    // (a link: a torus stood up along the chain and drawn out to an oval, sized to stay within the shop's budget)
+    links.push(shapes.torus(0.0052, 0.0012, 3, 4).scale(1, 1.55, 1).applyMatrix4(m));
   }
   return links;
 }

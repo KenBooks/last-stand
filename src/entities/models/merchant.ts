@@ -667,7 +667,7 @@ export function* odoSteps(shop: OdoShop): Generator<void, Odo, undefined> {
     coin.scale.setScalar(d.coin ? 1 : 0.001);
     heldGem.scale.setScalar(d.gem ? 1 : 0.001);
     heldGem.position.copy(coin.position);
-    shop.gem.obj.scale.setScalar(d.gem ? 0.001 : 1);
+    if (shop.gem.obj.parent === shopG) shop.gem.obj.scale.setScalar(d.gem ? 0.001 : 1);
     quill.scale.setScalar(d.quill ? 1 : 0.001);
   }
 

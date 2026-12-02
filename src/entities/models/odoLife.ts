@@ -391,6 +391,8 @@ export class OdoLife {
   /** when he goes to a customer who called him (his clock), or -1 */
   private callAt = -1;
   private clock = 0;
+  /** true while `arrive()` fast-forwards his day without `pose()` moving his hands or attached things */
+  private fastForwarding = false;
 
   constructor(readonly shop: OdoShop, seed = 5) {
     this.walker = new Walker(shop.desk);
@@ -467,7 +469,12 @@ export class OdoLife {
     // (some way into what he was doing, run quickly with nobody in the shop)
     const quiet: OdoScene = { customers: [], trading: false, t: 0 };
     const ahead = 4 + this.rng() * 12, frame = 1 / 30;
-    for (let t = 0; t < ahead; t += frame) this.step(frame, quiet);
+    this.fastForwarding = true;
+    try {
+      for (let t = 0; t < ahead; t += frame) this.step(frame, quiet);
+    } finally {
+      this.fastForwarding = false;
+    }
     this.settled = true;
   }
   /** set by `arrive`: the things snap into their places this frame (merchant.ts) */
@@ -614,8 +621,10 @@ export class OdoLife {
   private *letGo(jar: Thing, at: Vec3, turn: Quat, bent = 0): Act {
     const d = this.doing;
     // (left where his hand has it, not where it was sent: his hand comes 3 cm behind where it's sent after a long move,
-    // and a jar left at the spot it was sent to stood short of it, his fingers going on into it)
-    const here = this.handGuess(jar);
+    // and a jar left at the spot it was sent to stood short of it, his fingers going on into it; during `arrive()`
+    // fast-forward or before `pose()` attaches it to a hand, fall back to `at` so stale world positions aren't read)
+    const heldInHand = !this.fastForwarding && !!jar.obj.parent?.name.startsWith('odo hand');
+    const here = heldInHand ? this.handGuess(jar) : at.clone();
     const released = this.letGoFrom(jar, this.toMe(here), turn);
     this.put(jar, here, this.turnToShop(turn));
     // (straightened from however he's bent and lowered as he lets go)
@@ -1021,7 +1030,7 @@ export class OdoLife {
     // (a jar: his hand settled on the spot before it's let go, as it's settled on the jar before it's taken: let go as the
     // hand arrived, it was still coming and went 3 mm on into the jar, from the lab)
     const until = isJar ? 0.7 : 0.6;
-    yield* this.over(isJar ? 0.9 : 0.9, (k) => {
+    yield* this.over(0.9, (k) => {
       const there = this.toMe(on, _p6), turn = this.turnToMe(laid, _q3), e = smooth(clamp(k / until, 0, 1));
       this.hold(arm, held, _p5.copy(heldNow).lerp(there, e), _q4.copy(turnNow).slerp(turn, e));
       d.bend = (isJar ? STOCKING.bend : 0.15) * Math.sin(Math.PI * Math.min(1, k * (isJar ? 0.6 : 1)));

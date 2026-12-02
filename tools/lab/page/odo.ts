@@ -694,7 +694,7 @@ function coinInFingers(odo: Odo, lines: string[], problems: string[]): void {
 }
 
 /** The watch's verdicts: his feet, the programs, his cost (its figure returned for a picture's notes). */
-function judge(seen: Watch, compiled: number, lines: string[], problems: string[]): string {
+function judge(seen: Watch, compiled: number, lines: string[], problems: string[], stocked = true): string {
   const sorted = [...seen.costs].sort((a, b) => a - b);
   const mean = sorted.reduce((sum, cost) => sum + cost, 0) / Math.max(1, sorted.length);
   const p90 = sorted[Math.floor(sorted.length * 0.9)] ?? 0;
@@ -723,7 +723,7 @@ function judge(seen: Watch, compiled: number, lines: string[], problems: string[
       problems.push(`${seen.pads.depth} of his digits off the jar's glass (${seen.pads.at})`);
     }
   }
-  judgePosture(seen.posture, lines, problems);
+  if (stocked) judgePosture(seen.posture, lines, problems);
   if (seen.slip > SLIP) problems.push(`a standing foot slid ${mm(seen.slip)} mm in a frame (${seen.slipAt})`);
   if (seen.reach > REACH) {
     problems.push(`an ankle stood ${mm(seen.reach)} mm off where his day put it (${seen.reachAt})`);
@@ -734,6 +734,7 @@ function judge(seen: Watch, compiled: number, lines: string[], problems: string[
 }
 
 export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
+  heldFor = 0;
   const lines: string[] = [];
   const problems: string[] = [];
   const moments: Pictured[] = [];
@@ -757,7 +758,7 @@ export async function odo(lab: Lab, options: OdoOptions): Promise<Report> {
   if (options.tasks.length) {
     await byTheDoor(lab);
     await eachTask(lab, odo, lines, problems, moments, options.tasks);
-    judge(seen, programs() - compiledBefore, lines, problems);
+    judge(seen, programs() - compiledBefore, lines, problems, options.tasks.includes('stock'));
     for (const kept of Object.values(seen.touched)) if (kept.worst && kept.depth > TOUCH_MOST) moments.push(kept.worst);
     if (seen.bodyAt && seen.body.depth > INTO.body) moments.push(seen.bodyAt);
     return { text: lines.join('\n'), problems, moments };

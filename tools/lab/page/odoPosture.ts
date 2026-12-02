@@ -79,7 +79,7 @@ function eyesOf(odo: Odo): { from: Vec3; way: Vec3 } {
 
 /** His posture read this frame if he's restocking (`canary`: his old stoop planted first, which must be caught). */
 export function readPosture(odo: Odo, posture: Posture, canary: boolean): void {
-  posture.crate ??= odo.life.shop.stock.jars.map((jar) => jar.at.pos.clone());
+  posture.crate ??= odo.life.shop.stock.jars.map((jar) => jar.home.pos.clone());
   if (odo.life.now !== 'stock') return;
   const { spine, neck, chest, head, shoulderL, shoulderR } = odo.joints;
   const bent = odo.life.doing.bend > 0.05;
