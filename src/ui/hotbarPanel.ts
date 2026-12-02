@@ -33,14 +33,25 @@ const KEY: TextStyle = {
   shadows: [{ x: 0, y: 0, blur: 3, color: '#000' }, { x: 0, y: 0, blur: 3, color: '#000' }],
 };
 
-/** A slot drawn: its panels, the page's slot it follows. */
+/** Max cached face panels kept per slot (`opacity: 0, keepsTexts: true`): covers all weapon styles / staff schools
+ *  so style swaps toggle opacity instead of repainting and re-uploading all 6 hotbar skill icons to the atlas. */
+const FACE_CACHE_MOST = 6;
+
+/** A slot drawn: its panels, the page's slot it follows, and cached DOM refs to avoid 28 `querySelector`s a frame. */
 interface DrawnSlot {
   page: HTMLElement;
   root: Panel;
-  face: Panel;
+  facesWrap: Panel;
+  /** kept ready face panels keyed by `faceKey` (active at opacity 1, inactive at opacity 0 with `keepsTexts: true`) */
+  faces: Map<string, Panel>;
+  activeKey: string;
+  activeFace: Panel | null;
   cooldown: Panel;
   seconds: Panel;
   key: Panel;
+  cdEl: HTMLElement | null;
+  cdtEl: HTMLElement | null;
+  keyEl: HTMLElement | null;
 }
 
 /** The skill bar drawn: its ring (its outer panel), its tray, its slots. */
@@ -69,13 +80,18 @@ function makeSlot(tray: Panel, page: HTMLElement): DrawnSlot {
     width: SLOT, height: SLOT, border: 1, overflow: 'hidden', margin: [0, 0, 0, page.classList.contains('sep') ? SEP : 0],
   }, { border: '#000', radius: 3 });
   const inner = { position: 'absolute', inset: 0 } as const;
-  const face = new Panel(root, { ...inner, width: FACE, height: FACE }, { radius: 2 });
+  const facesWrap = new Panel(root, { ...inner, width: FACE, height: FACE });
   const cooldown = new Panel(root, inner, { fill: COOLDOWN, radius: 2, sweep: 0 });
   const middle = new Panel(root, { ...inner, alignItems: 'center', justify: 'center' });
   const seconds = new Panel(middle, {});
   const key = new Panel(root, { position: 'absolute', inset: ['auto', 4, 2, 'auto'] });
   tips(root, page);
-  return { page, root, face, cooldown, seconds, key };
+  return {
+    page, root, facesWrap, faces: new Map(), activeKey: '', activeFace: null, cooldown, seconds, key,
+    cdEl: page.querySelector<HTMLElement>('.cd'),
+    cdtEl: page.querySelector<HTMLElement>('.cdt'),
+    keyEl: page.querySelector<HTMLElement>('.key'),
+  };
 }
 
 /** A slot taken away with its page slot. */
@@ -91,9 +107,16 @@ function artOf(icon: HTMLElement | null): string | undefined {
   return /url\(["']?(.*?)["']?\)/.exec(background ?? '')?.[1];
 }
 
+/** Fast lookup of `.icon` inside a slot (placed first by `makeSkillSlot` / `setSlotFace`). */
+function iconOf(page: HTMLElement): HTMLElement | null {
+  const first = page.firstElementChild as HTMLElement | null;
+  if (first?.classList.contains('icon')) return first;
+  return page.querySelector<HTMLElement>('.icon');
+}
+
 /** What the page's slot shows now (a touch skill button's too, `touchPanels.ts`). */
 export function faceOf(page: HTMLElement): SlotFace {
-  const icon = page.querySelector<HTMLElement>('.icon');
+  const icon = iconOf(page);
   const art = artOf(icon);
   const looks = page.classList;
   return {
@@ -108,17 +131,49 @@ export function faceOf(page: HTMLElement): SlotFace {
 
 const NOTHING = (): void => undefined;
 
+/** Show the face panel for `key`, keeping recently used ready faces hidden (`keepsTexts: true`) so weapon-style
+ *  switches don't repaint and re-upload skill icons on every swap. */
+function showFace(slot: DrawnSlot, key: string, face: SlotFace, image: HTMLImageElement | null): void {
+  if (slot.activeKey === key && slot.activeFace) return;
+  const ready = !face.art || !!image;
+  let panel = slot.faces.get(key);
+  if (panel) {
+    slot.faces.delete(key);
+    slot.faces.set(key, panel);
+  } else {
+    panel = new Panel(slot.facesWrap, { position: 'absolute', inset: 0, width: FACE, height: FACE },
+      { radius: 2, opacity: 1, keepsTexts: true });
+    panel.picture(key, FACE, FACE, (c, scale) => paintFace(c, face, image, scale));
+    if (ready) {
+      slot.faces.set(key, panel);
+      while (slot.faces.size > FACE_CACHE_MOST) {
+        const [oldestKey, oldest] = slot.faces.entries().next().value!;
+        if (oldestKey === key) break;
+        slot.faces.delete(oldestKey);
+        oldest.remove();
+      }
+    }
+  }
+  if (slot.activeFace && slot.activeFace !== panel) {
+    if (slot.faces.has(slot.activeKey)) slot.activeFace.look({ opacity: 0, keepsTexts: true });
+    else slot.activeFace.remove();
+  }
+  panel.look({ opacity: 1, keepsTexts: true });
+  slot.activeKey = key;
+  slot.activeFace = panel;
+}
+
 /** A slot brought up to its page slot: its face, its cooldown, its words, its glow as it's cast. */
 function followSlot(slot: DrawnSlot): void {
   const face = faceOf(slot.page);
   // (loaded, it's painted at the next frame's follow)
   const image = face.art ? artLoaded(face.art, NOTHING) : null;
-  slot.face.picture(faceKey(face, !!image), FACE, FACE, (c, scale) => paintFace(c, face, image, scale));
+  showFace(slot, faceKey(face, !!image), face, image);
   slot.root.look({ shadow: face.active ? CAST_GLOW : undefined });
-  const share = parseFloat(slot.page.querySelector<HTMLElement>('.cd')?.style.getPropertyValue('--p') ?? '') || 0;
+  const share = parseFloat(slot.cdEl?.style.getPropertyValue('--p') ?? '') || 0;
   slot.cooldown.look({ sweep: share / 100 });
-  slot.seconds.say(slot.page.querySelector('.cdt')?.textContent ?? '', SECONDS);
-  slot.key.say(slot.page.querySelector('.key')?.textContent ?? '', KEY);
+  slot.seconds.say(slot.cdtEl?.textContent ?? '', SECONDS);
+  slot.key.say(slot.keyEl?.textContent ?? '', KEY);
 }
 
 /** The skill bar brought up to the page's `#hotbar`: its slots made again where the page's were, each followed. */

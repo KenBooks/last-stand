@@ -101,12 +101,25 @@ function concerned(target: Node): void {
   }
 }
 
+/** Deduplicate `records` by target before dispatching to `concerned()`: multiple attribute/child writes to the same
+ *  element in one render (e.g. 6 attribute updates on `.eslot`) only need to mark its tree dirty once. */
+function notifyRecords(records: MutationRecord[]): void {
+  if (records.length <= 1) {
+    for (const record of records) concerned(record.target);
+    return;
+  }
+  const seen = new Set<Node>();
+  for (const record of records) {
+    if (seen.has(record.target)) continue;
+    seen.add(record.target);
+    concerned(record.target);
+  }
+}
+
 /** The page watched for what makes a tree follow again, once the first tree is made. */
 function watch(): void {
   if (observer || typeof MutationObserver === 'undefined') return;
-  observer = new MutationObserver((records) => {
-    for (const record of records) concerned(record.target);
-  });
+  observer = new MutationObserver(notifyRecords);
   observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
     characterData: true });
   for (const type of ['focusin', 'focusout', 'input', 'change', 'load', 'toggle']) {
@@ -130,7 +143,7 @@ export function watchTree(tree: Followed): () => void {
 export function takeMutations(): void {
   if (!observer || takenAt === kitFrame()) return;
   takenAt = kitFrame();
-  for (const record of observer.takeRecords()) concerned(record.target);
+  notifyRecords(observer.takeRecords());
 }
 
 /** Whether the window, the scales or the accent changed since the frame before (every tree follows again then). */

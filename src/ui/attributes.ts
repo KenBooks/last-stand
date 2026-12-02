@@ -256,6 +256,9 @@ export function renderAttributes(el: HTMLElement, player = G.player, profile = G
   if (prev && prev.classId === player.cls.id && el.childElementCount > 0) {
     prev.player = player;
     prev.profile = profile;
+    // (on the Equipment tab, `#stats` sits inside `.tab-page.off`: skip mutating hidden rows on gear swaps;
+    // `updateAttributes()` refreshes them the moment the Attributes tab opens)
+    if (el.id === 'stats' && el.closest('.tab-page.off')) return;
     refreshRows(el, player);
     return;
   }

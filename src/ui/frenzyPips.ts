@@ -26,16 +26,25 @@ const LABEL: TextStyle = {
 };
 const LABEL_FULL: TextStyle = { ...LABEL, color: '#ff8a5a' };
 
-/** What the page's `#frenzy` shows now. */
+const pipEls = new WeakMap<HTMLElement, HTMLElement[]>();
+const labelSizes: { normal?: { w: number; h: number }; full?: { w: number; h: number } } = {};
+
+/** What the page's `#frenzy` shows now (pip elements cached once so `followFrenzy` runs no `querySelectorAll`). */
 export function frenzyOf(page: HTMLElement): Frenzy {
-  const pips = [...page.querySelectorAll<HTMLElement>('.fz-pips i')].map((pip) => ({
+  const looks = page.classList;
+  if (looks.contains('hidden')) return { shown: false, full: false, unchained: false, pips: [] };
+  let els = pipEls.get(page);
+  if (!els || (els.length > 0 && !els[0].isConnected)) {
+    els = [...page.querySelectorAll<HTMLElement>('.fz-pips i')];
+    pipEls.set(page, els);
+  }
+  const pips = els.map((pip) => ({
     shown: pip.classList.contains('shown'),
     on: pip.classList.contains('on'),
     extra: pip.classList.contains('extra'),
     color: pip.style.getPropertyValue('--c') || '#ff8a40',
   }));
-  const looks = page.classList;
-  return { shown: !looks.contains('hidden'), full: looks.contains('full'), unchained: looks.contains('unchained'), pips };
+  return { shown: true, full: looks.contains('full'), unchained: looks.contains('unchained'), pips };
 }
 
 /** The key it's painted again by. */
@@ -46,8 +55,11 @@ export function frenzyKey(f: Frenzy): string {
 
 /** Its box's size (px), as the page lays it out. */
 export function frenzySize(f: Frenzy): { w: number; h: number } {
-  const label = measure('Frenzy', f.full ? LABEL_FULL : LABEL);
-  const shown = f.pips.filter((p) => p.shown).length;
+  const label = f.full
+    ? (labelSizes.full ??= measure('Frenzy', LABEL_FULL))
+    : (labelSizes.normal ??= measure('Frenzy', LABEL));
+  let shown = 0;
+  for (const p of f.pips) if (p.shown) shown++;
   const pips = shown * PIP[0] + Math.max(0, shown - 1) * PIP_GAP;
   return { w: PAD[1] * 2 + label.w + LABEL_GAP + pips, h: PAD[0] * 2 + Math.max(label.h, PIP[1]) };
 }

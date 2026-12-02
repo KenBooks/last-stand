@@ -6,6 +6,7 @@ import { followOnAll, readUnlaid } from './sheetDirty';
 import { countLayoutRead } from './kitCounts';
 import { kitFrame } from './kitCounts';
 import { fontsLoaded, withFonts } from './inlineFonts';
+import { FRAME, alpha } from './theme';
 
 /** the paint an icon takes from the stylesheet, as written on its clone */
 const PAINT = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity'] as const;
@@ -99,32 +100,35 @@ function withBorrowedDefs(clone: SVGSVGElement): void {
   if (borrowed.childElementCount) clone.prepend(borrowed);
 }
 
-/** Standalone markup for a self-styled `.item-icon` SVG (inline attributes + shared `<defs>`, optional opacity for a
- *  slot placeholder): avoids `getComputedStyle` on every shape. */
-function itemIconMarkup(svg: SVGSVGElement, opacity: string | null): string {
+/** Standalone markup for a self-styled `.item-icon` or `.slot-lock` SVG (inline attributes + shared `<defs>`,
+ *  optional opacity for a slot placeholder or `currentColor` for `.slot-lock`): avoids `getComputedStyle` on every shape. */
+function itemIconMarkup(svg: SVGSVGElement, opacity: string | null, color: string | null = null): string {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   if (opacity) clone.setAttribute('opacity', opacity);
   withBorrowedDefs(clone);
-  return clone.outerHTML;
+  const html = clone.outerHTML;
+  return color ? html.replace(/currentColor/g, color) : html;
 }
 
 /** `svg` drawn as the page draws it, once its image has loaded (null till then: ask again the next frame); and a
  *  key that changes as its look does. */
 export function svgArt(svg: SVGSVGElement): { key: string; image: HTMLImageElement | null } {
   const itemIcon = svg.classList.contains('item-icon');
+  const slotLock = !itemIcon && svg.classList.contains('slot-lock');
   const placeholder = itemIcon && svg.classList.contains('placeholder');
   const opacity = placeholder ? (svg.parentElement?.classList.contains('locked') ? '0.08' : '0.16') : null;
+  const lockColor = slotLock ? alpha(FRAME, 0.75) : null;
   // (its styles read again only as its button's classes or the page's change: a class's colour, a state)
-  const look = itemIcon ? `item-icon|${opacity ?? ''}` : `${svg.parentElement?.className ?? ''}|${document.body.className}`;
+  const look = itemIcon ? `item-icon|${opacity ?? ''}` : slotLock ? 'slot-lock'
+    : `${svg.parentElement?.className ?? ''}|${document.body.className}`;
   let known = markups.get(svg);
   if (known?.look !== look) {
-    if (itemIcon) {
-      const cacheKey = `${svg.outerHTML}|${opacity ?? ''}`;
+    if (itemIcon || slotLock) {
+      const cacheKey = `${svg.outerHTML}|${opacity ?? ''}|${lockColor ?? ''}`;
       let built = itemMarkups.get(cacheKey);
       if (!built) {
-        if (!mayMakeMarkup()) return unready();
-        built = itemIconMarkup(svg, opacity);
+        built = itemIconMarkup(svg, opacity, lockColor);
         itemMarkups.set(cacheKey, built);
       }
       known = { look, markup: built };

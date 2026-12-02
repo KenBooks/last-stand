@@ -60,6 +60,8 @@ export function placeBook(): void {
   if (lo.parentElement === home) return;
   if (home.id === 'loadout') home.prepend(lo);
   else home.appendChild(lo);
+  // (switching from desktop `barLayout` to mobile/short reveals `#loadout-bar` and `#spellbook`: bring them up to date)
+  if (!barLayout()) renderLoadoutEditor();
 }
 
 /** Open the skill book over the key bar, or close it (which drops a picked key). */
@@ -74,7 +76,10 @@ export function openBook(v: boolean): void {
     t.title = v ? 'Close the skill book' : 'Remap keys';
     t.setAttribute('aria-label', t.title);
   }
-  if (!v && picked) { picked = null; renderLoadoutEditor(); }
+  if (v || picked) {
+    if (!v) picked = null;
+    renderLoadoutEditor();
+  }
 }
 
 function startDrag(e: DragEvent, payload: Payload, el: HTMLElement): void {
@@ -190,60 +195,67 @@ let barRendered = '';
 export function renderLoadoutEditor(): void {
   const p = G.player;
   placeBook();
+  const desktopBar = barLayout();
   // the bindings shown belong to the weapon style held (each style keeps its own)
   const style = p.weaponStyle;
-  const styleText = style ? `${style === 'bare' && !p.cls.schools ? 'Empty hands' : STYLE_NAME[style]} ·` : '';
-  const styleEl = document.querySelector('#lo-book .lo-style-name')!;
-  if (styleEl.textContent !== styleText) styleEl.textContent = styleText;
+  // (on desktop `barLayout`, `#lo-book` is hidden until opened and `#loadout-bar` is hidden by `#hud.bag`: skip
+  // rebuilding hidden DOM on weapon-style swaps so `#menu`'s and `bagBook`'s SheetTrees stay settled)
+  if (!desktopBar || open) {
+    const styleText = style ? `${style === 'bare' && !p.cls.schools ? 'Empty hands' : STYLE_NAME[style]} ·` : '';
+    const styleEl = document.querySelector('#lo-book .lo-style-name')!;
+    if (styleEl.textContent !== styleText) styleEl.textContent = styleText;
 
-  const bookDefs = usableFirst([...p.known.values()].map((known) => known.def), p.gear);
-  const bookKey = `${p.cls.id}|${style ?? ''}|${bookDefs.map((d) => `${d.impl}:${p.usable(d) ? 1 : 0}`).join(',')}`;
-  const b = book();
-  if (bookKey !== bookRendered || b.childElementCount !== bookDefs.length) {
-    bookRendered = bookKey;
-    b.innerHTML = '';
-    for (const def of bookDefs) {
-      const el = makeSkillSlot(def);
-      el.classList.toggle('unusable', !p.usable(def));   // not with the gear held (see its tooltip)
-      el.draggable = true;
-      el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'book', id: def.impl }, el));
-      el.addEventListener('dragend', endDrag);
-      // a clicked (or tapped) skill goes onto the picked key (with no key picked, a tap shows its tooltip)
-      el.addEventListener('click', () => {
-        if (!picked) return;
-        p.bind(picked, def.impl);
-        picked = null;
-        hideTooltip();
-        sfx.click();
-        commit();
-      });
-      b.appendChild(el);
+    const bookDefs = usableFirst([...p.known.values()].map((known) => known.def), p.gear);
+    const bookKey = `${p.cls.id}|${style ?? ''}|${bookDefs.map((d) => `${d.impl}:${p.usable(d) ? 1 : 0}`).join(',')}`;
+    const b = book();
+    if (bookKey !== bookRendered || b.childElementCount !== bookDefs.length) {
+      bookRendered = bookKey;
+      b.innerHTML = '';
+      for (const def of bookDefs) {
+        const el = makeSkillSlot(def);
+        el.classList.toggle('unusable', !p.usable(def));   // not with the gear held (see its tooltip)
+        el.draggable = true;
+        el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'book', id: def.impl }, el));
+        el.addEventListener('dragend', endDrag);
+        // a clicked (or tapped) skill goes onto the picked key (with no key picked, a tap shows its tooltip)
+        el.addEventListener('click', () => {
+          if (!picked) return;
+          p.bind(picked, def.impl);
+          picked = null;
+          hideTooltip();
+          sfx.click();
+          commit();
+        });
+        b.appendChild(el);
+      }
     }
   }
 
-  const barSkills = SKILL_KEYS.map((key) => p.skillAt(key));
-  const barKey = `${p.cls.id}|${style ?? ''}|${picked ?? ''}|${barSkills.map((s) => s?.def.impl ?? '').join(',')}`;
-  const k = bar();
-  if (barKey !== barRendered || k.childElementCount !== SKILL_KEYS.length) {
-    barRendered = barKey;
-    k.innerHTML = '';
-    SKILL_KEYS.forEach((key, i) => {
-      const skill = barSkills[i];
-      const el = makeSkillSlot(skill?.def ?? null, key);
-      if (key === 'q') el.classList.add('sep');
-      el.classList.toggle('picking', key === picked);
-      el.addEventListener('click', () => clickKey(key));
-      if (skill) {
-        el.draggable = true;
-        el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'slot', key }, el));
-        el.addEventListener('dragend', endDrag);
-        el.addEventListener('contextmenu', (e) => { e.preventDefault(); clearKey(key); });
-      }
-      el.addEventListener('dragover', (e) => { if (drag) { e.preventDefault(); el.classList.add('over'); } });
-      el.addEventListener('dragleave', () => el.classList.remove('over'));
-      el.addEventListener('drop', (e) => { e.preventDefault(); dropOnKey(key); endDrag(); commit(); });
-      k.appendChild(el);
-    });
+  if (!desktopBar) {
+    const barSkills = SKILL_KEYS.map((key) => p.skillAt(key));
+    const barKey = `${p.cls.id}|${style ?? ''}|${picked ?? ''}|${barSkills.map((s) => s?.def.impl ?? '').join(',')}`;
+    const k = bar();
+    if (barKey !== barRendered || k.childElementCount !== SKILL_KEYS.length) {
+      barRendered = barKey;
+      k.innerHTML = '';
+      SKILL_KEYS.forEach((key, i) => {
+        const skill = barSkills[i];
+        const el = makeSkillSlot(skill?.def ?? null, key);
+        if (key === 'q') el.classList.add('sep');
+        el.classList.toggle('picking', key === picked);
+        el.addEventListener('click', () => clickKey(key));
+        if (skill) {
+          el.draggable = true;
+          el.addEventListener('dragstart', (e) => startDrag(e, { kind: 'slot', key }, el));
+          el.addEventListener('dragend', endDrag);
+          el.addEventListener('contextmenu', (e) => { e.preventDefault(); clearKey(key); });
+        }
+        el.addEventListener('dragover', (e) => { if (drag) { e.preventDefault(); el.classList.add('over'); } });
+        el.addEventListener('dragleave', () => el.classList.remove('over'));
+        el.addEventListener('drop', (e) => { e.preventDefault(); dropOnKey(key); endDrag(); commit(); });
+        k.appendChild(el);
+      });
+    }
   }
   markHotbar();
 }

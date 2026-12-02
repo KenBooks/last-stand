@@ -267,12 +267,17 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   centred on its contents, moved for three frames as it filled. **At most 90 texts are painted a frame** (`PAINTS_A_FRAME` in `kitCounts.ts`), and none past 1.5 ms of it once 8 are (`PAINTS` in `kitCounts.ts`, `--tune kitPaints.ms,least`; on the page's clock, so a harness's still clock leaves the count alone), the rest the frames after: 90 were 7 to 18 ms of a guide page's first frame, and the lent laptop's `lab guidewalk` went from 4 of 36 pages over a 144th of a second to 2 or 3. Tried and out, the lent laptop's walk, exclusive, two rounds each against 2 and 2: held only inside a panel made in steps (4 and 5), inside a scrolling panel (5 and 3), in a sheet with a page made in steps (5 and 5), after 30 texts in place of 8 (5 and 4: a foe list's first frame is some 30 texts, 5 ms), and from the kit's frame's start in place of the paints' (3, 3 and 4 of 36 at 3, 4 and 5 ms): the guide's first frames paint what any of them leaves out. A text that found no slot of a full atlas as it was painted counts as waiting (`paintMissed`, `Label.refused`), so the lab reads its page made only once it's drawn; counted for every paint that didn't take (a text with nothing to paint yet too), it held `lab ui --states coopSwitch` a frame. Run after `guideSwitch`, `coopSwitch` still reads 4 frames: the guide leaves the atlas full and a Create room text is drawn blank a frame till the next frame's repack, which the lab didn't see before; alone it passes; the lab waits for both before it reads a screen (`lab.madeWhole`, `stillMaking` in `drawn.ts`): read
   mid-build, the pause menu's buttons stood 26 px off where they're drawn.
 - **A sheet's rules are found by an index** (`ruleIndex.ts`): by the last part of each selector (its id, a class,
-  its tag), so an element is tested against the rules that could match it alone; the same rules as testing every
-  one over 13,216 elements. A box read while a tree follows its page is as last laid out (`holdLayout` in
-  `engine/ui.ts`): each read after a change laid the whole tree out again, 143 ms of a guide page's first frame.
-  So is the minimap's box as it follows the camera (`minimapColumn.ts`) and the scrolled panels' views each frame
-  (`scrolledOut.ts`): read fresh, each laid out every panel there was in a fight, 234 ms of wave 36's profiled run
-  for the minimap alone, 80 now. The one layout a frame left is `wrapAgain`'s, which needs the frame's widths.
+  its tag), so an element is tested against the rules that could match it alone, and non-positional rule lists are
+  shared across elements with the same ancestor+own key; the same rules as testing every one over 13,216 elements.
+  `sheetDirty.ts` deduplicates mutation targets per batch, `panelCompare.ts` compares fields structurally without
+  `JSON.stringify`, hidden `lift: true` nodes skip `round.panel.rect()` so they stay settled, and settled static-rule
+  hidden / `.item-icon` leaves skip re-gathering when only a parent class like `.sitem.up` toggled without changing
+  their matched rules. A box read while a tree follows its page is as last laid out (`holdLayout` in `engine/ui.ts`):
+  each read after a change laid the whole tree out again, 143 ms of a guide page's first frame. So are the bottom bar's
+  room and row reads (`bottomBar.ts`), the minimap's box as it follows the camera (`minimapColumn.ts`), and the
+  scrolled panels' views each frame (`scrolledOut.ts`): read fresh, each laid out every panel there was in a fight,
+  234 ms of wave 36's profiled run for the minimap alone, 80 now. The one layout a frame left is `wrapAgain`'s, which
+  needs the frame's widths.
 - **A page's box not laid out yet is asked for again** (`readUnlaid`, `takeUnlaid` in `sheetDirty.ts`): a width
   read off a box the engine hasn't laid out is 0, and the tree follows again the next frame (the guide's tiles stood
   0 px wide after a page opened).

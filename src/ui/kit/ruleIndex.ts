@@ -50,6 +50,9 @@ function namedBy(selector: string): Named {
   return tag ? { tag: tag.toUpperCase() } : null;
 }
 
+/** Selectors whose match depends on sibling order, children, or emptiness (not just ancestors + own attributes). */
+const CONTEXT_SENSITIVE = /:first-child|:last-child|:nth-|:only-|:empty|:has\(|\+|~/;
+
 /** A sheet's rules by what their selectors' last parts name. */
 export class RuleIndex {
   private byId = new Map<string, number[]>();
@@ -57,7 +60,9 @@ export class RuleIndex {
   private byTag = new Map<string, number[]>();
   private any: number[] = [];
   /** each kind of element's rules to test (by its tag, id and classes) */
-  private known = new Map<string, Rule[]>();
+  private known = new Map<string, { rules: Rule[]; cacheable: boolean }>();
+  /** matched rules shared across identical ancestor+own keys when no candidate selector is context-sensitive */
+  private matched = new Map<string, Rule[]>();
 
   constructor(private readonly sheet: Sheet) {
     sheet.forEach((rule, index) => this.add(rule, index));
@@ -65,18 +70,33 @@ export class RuleIndex {
 
   /** The rules that may match `element`, in the sheet's order: test each with `matches`. */
   candidates(element: Element): Rule[] {
-    const kind = `${element.tagName}#${element.id}.${element.getAttribute('class') ?? ''}`;
-    let rules = this.known.get(kind);
-    if (!rules) {
-      rules = this.gather(element);
-      this.known.set(kind, rules);
-    }
-    return rules;
+    return this.entry(element).rules;
   }
 
-  /** The rules matching `element`, in the sheet's order. */
-  matching(element: Element): Rule[] {
-    return this.candidates(element).filter((rule) => element.matches(rule.at));
+  private entry(element: Element): { rules: Rule[]; cacheable: boolean } {
+    const kind = `${element.tagName}#${element.id}.${element.getAttribute('class') ?? ''}`;
+    let hit = this.known.get(kind);
+    if (!hit) {
+      const rules = this.gather(element);
+      hit = { rules, cacheable: !rules.some((rule) => CONTEXT_SENSITIVE.test(rule.at)) };
+      this.known.set(kind, hit);
+    }
+    return hit;
+  }
+
+  /** The rules matching `element`, in the sheet's order; shared across identical `key`s when safe. */
+  matching(element: Element, key?: string): Rule[] {
+    const { rules, cacheable } = this.entry(element);
+    if (!rules.length) return rules;
+    if (key && cacheable) {
+      let hit = this.matched.get(key);
+      if (!hit) {
+        hit = rules.filter((rule) => element.matches(rule.at));
+        this.matched.set(key, hit);
+      }
+      return hit;
+    }
+    return rules.filter((rule) => element.matches(rule.at));
   }
 
   /** `rule`, the sheet's `index`th, filed under what each of its selectors names. */
