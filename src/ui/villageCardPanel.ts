@@ -68,6 +68,7 @@ const CARD: Sheet = [
     text: { size: 15, color: CREAM, align: 'center' },
   },
   { at: '#opt-wave .wv-val small', text: () => ({ color: accent() }) },
+  { at: '#btn-start:disabled', look: { opacity: 0.6 }, text: { size: 18 } },
   { at: '.vc-training', flex: true, box: { direction: 'column', gap: 10, alignItems: 'center' } },
   { at: '.vc-training p', text: { size: 14, color: NOTE } },
   // the chronicle's records, two to a row (four on a short screen), each its icon beside its figure and name

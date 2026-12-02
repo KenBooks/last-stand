@@ -3,6 +3,8 @@
 // the chronicle's (the records and the save slots), the duel's menu, the great ledger. Each checked within the window
 // with its page's own control shown; the canary hides that control, caught as none shown.
 import { showVillageCard } from '../../../src/ui/villageCard';
+import { selectTraining } from '../../../src/ui/menus';
+import { drawnFor } from '../../../src/ui/kit/press';
 import { VILLAGE_OBJECTS, type VillageObject, type VillageUse } from '../../../src/data/village';
 import { boxOf, seenOf, type Lab } from './lab';
 import { caught, type Found } from './uiKit';
@@ -32,12 +34,14 @@ function objectFor(page: CardPage): VillageObject {
 
 /** The card opened on `page`. */
 export async function openCard(lab: Lab, page: CardPage): Promise<void> {
+  if (page === 'training' || page === 'portal') selectTraining(page === 'training');
   showVillageCard(objectFor(page));
   await lab.step(SETTLE);
 }
 
 /** The card put away. */
 export function closeCard(): void {
+  selectTraining(false);
   showVillageCard(null);
 }
 
@@ -72,6 +76,22 @@ export async function cardChecked(lab: Lab, page: CardPage, canary: boolean): Pr
   else if (!within(card, window_)) problems.push(`card ${page}: reaches past the window`);
   if (controlBox.width < 1) problems.push(`card ${page}: no ${control.name} shown`);
   else if (!within(controlBox, card)) problems.push(`card ${page}: ${control.name} past the card`);
+  // (every visible `.btn.big` inside the card — e.g. "Enter the Training Grounds" — must keep its own text panel inside
+  // both the button and the card: with `.btn`'s `whole: true` inherited, long labels overflowed past both)
+  for (const button of document.querySelectorAll<HTMLElement>('#vcard .btn.big')) {
+    if (!seenOf(button)) continue;
+    const btnBox = boxOf(button);
+    if (!within(btnBox, card)) problems.push(`card ${page}: button "${button.textContent?.trim()}" past the card`);
+    const panel = drawnFor(button);
+    for (const child of panel?.inside ?? []) {
+      const r = child.rect();
+      if (!r || r.w < 1) continue;
+      const childBox = new DOMRect(r.x, r.y, r.w, r.h);
+      if (!within(childBox, btnBox)) {
+        problems.push(`card ${page}: button "${button.textContent?.trim()}" text (${boxWords(childBox)}) overflows its button (${boxWords(btnBox)})`);
+      }
+    }
+  }
   if (canary) controlElement?.classList.remove('hidden');
   return { lines, problems };
 }
