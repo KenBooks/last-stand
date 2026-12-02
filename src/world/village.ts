@@ -2642,7 +2642,7 @@ function sightOfThePlace(): { walls: SightWall[]; hall: Vec4; roofs: SightRoof[]
 }
 
 /** how far round the campfire no grass grows (m): past its logs' far sides and a sat body's legs off them */
-const CAMPFIRE_BARE = 3.0;
+const CAMPFIRE_BARE = 3.3;
 
 /** the logs round the campfire: where round it (rad), how far out (m), their radius at each end, length and how far
  *  their middle stands up (their top a seat's height: at 0.22 m round, their top at 0.44 was under `SEAT.low`, a step),
@@ -2652,8 +2652,9 @@ const CAMPFIRE_BARE = 3.0;
  *  Ground Instead of Appearing to Float": radii 0.26 to 0.28 on a middle 0.26 up met the ground along one line):
  *  2 cm thicker and 2 cm lower, the thick end 6 cm into the ground and the seat's top where it was, 0.49 m (sunk
  *  alone to 0.46 m, the ranger's bow sat 5.5 cm off in his hand as he rose, `lab sit --seats bench`; under
- *  `SEAT.low`, 0.45, it's a step) */
-const BENCH = { at: [0.4, 2.3, 4.2], out: 2.2, r: [0.28, 0.3], long: 1.7, y: 0.24, sit: 0.12 };
+ *  `SEAT.low`, 0.45, it's a step). 2.5 m out (#931, from play: the hero couldn't walk between a log and the fire):
+ *  at 2.2 the gap between a log's circles and the fire's (1.0 m) was 0.86 m, under a hero's 0.9 (`HERO_RADIUS`) */
+const BENCH = { at: [0.4, 2.3, 4.2], out: 2.5, r: [0.28, 0.3], long: 1.7, y: 0.24, sit: 0.12 };
 
 /** Logs to sit on round the campfire, one draw (an instance each, as the outline of the one pointed at needs it
  *  apart), each a seat along its middle (`world/seats.ts`). */
