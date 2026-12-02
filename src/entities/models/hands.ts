@@ -1287,6 +1287,34 @@ function wrap(f: Digit, cy: number, cz: number, rho: number, sense = 1): void {
   }
 }
 
+/** Something round held across the palm (`wrapRound`): its radius (m) by where along it a digit's root is (the hand's
+ *  own x), its radius `r` (m) where it rests against the palm's middle, `cy` down the hand from the wrist and `gap`
+ *  off the palm's plane (the hand's own units: the palm's heel and mounds stand proud of it). */
+export interface Round { radiusAt: (x: number) => number; r: number; cy: number; gap: number }
+
+/**
+ * Wrap the fingers and the thumb round something round (`round`) lying across the palm (along the hand's x), its side
+ * against the palm: a jar's belly held from its side, the fingers spread along it as their knuckles are and each curled
+ * only as far as its round at its own place along it (a belly narrows above and below its widest), the thumb from the
+ * other side. The hand's turn on its wrist is left at rest. (`roundSeat` says where the round's axis runs.)
+ */
+export function wrapRound(h: Hand, round: Round): void {
+  shut(h, false);
+  if (h.build.fist) shadeShut(h, false);
+  h.vis.position.set(0, 0, 0);
+  h.vis.quaternion.identity();
+  const k = h.vis.scale.x, cz = -(round.r / k + round.gap);
+  const rho = (d: Digit) => round.radiusAt(d.j[0].position.x) / k + d.r;
+  for (const f of h.f) wrap(f, round.cy, cz, rho(f));
+  wrap(h.thumb, round.cy, cz, rho(h.thumb) + THUMB_OVER, -1);
+}
+
+/** Where the axis of what `wrapRound` wraps runs, in the hand joint's frame. */
+export function roundSeat(h: Hand, round: Round, out: Vec3): Vec3 {
+  const k = h.vis.scale.x;
+  return out.set(0, round.cy, -(round.r / k + round.gap)).multiplyScalar(k);
+}
+
 /**
  * The fist's turn for a handle along `d` (normalized): the handle runs across the palm with the thumb
  * towards +d (the blade, the staff's head), and the hand's length keeps to `up` (towards the wrist) as

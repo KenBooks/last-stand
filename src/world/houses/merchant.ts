@@ -8,7 +8,8 @@
 // floor's planks (`oiledWood`). As every
 // room: 10 point lights, two casting (the hearth and the chandelier).
 import {
-  Color, DoubleSide, Geometry, Line3Curve, LitMaterial, Material, Maths, Mesh, Node, Outline, Quat, Vec2, Vec3, floats, mergeGeometries,
+  Box3, Color, DoubleSide, Geometry, LitMaterial, Mat4, Material, Maths, Mesh, Node, Outline, Quat, Vec2, Vec3,
+  floats, mergeGeometries,
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
@@ -19,7 +20,7 @@ import {
 import { G } from '../../state';
 import { blockGeometry, bookShape, pageHeight, printGeometry } from '../../entities/models/book';
 import { odoSteps, coinGeometry, odoTrading, ODO_FAR, type Odo } from '../../entities/models/merchant';
-import { gripOf, type OdoShop, type Thing } from '../../entities/models/odoLife';
+import { gripOf, handTurn, type Ledger, type OdoShop, type ScaleParts, type Thing } from '../../entities/models/odoLife';
 import { particles, col } from '../../fx/particles';
 import { mulberry, rand } from '../../util';
 import { lathe } from '../../entities/models/shapes';
@@ -75,84 +76,137 @@ function armourStand(g: Node, M: Mats, A: ArmsMats, x: number, z: number, turn: 
   settle(a);
 }
 
-/** A brass balance scale at (x, y, z): a stepped, weighted base on four feet, a post ringed twice under a finial, a
- *  beam with ball finials at its ends over a pivot ring, its pointer against a plate, and at each end a dished pan hung
- *  on three cords from a hook, the near one (+x) a little higher with a few coins in it. Returns where a coin lies on
- *  the near pan's floor. (A post, a bar and two sphere caps on sticks read as very plain: from play.) */
-function scale(g: Node, M: Mats, x: number, y: number, z: number): Vec3 {
-  drum(g, 0.1, 0.11, 0.02, x, y, z, M.brass, 18);
-  drum(g, 0.072, 0.09, 0.025, x, y + 0.02, z, M.brass, 18);
-  drum(g, 0.03, 0.045, 0.02, x, y + 0.045, z, M.brass, 12);
+/** A brass balance scale at (x, y, z), as a merchant's stands: a stepped, weighted base on four feet; a turned post
+ *  ringed twice, a fork at its top; the beam on its pivot in the fork, tapering to its ends, its pointer up past a
+ *  plate; and at each end a dished pan with a rolled rim, hung from a hook on three chains of links. The near pan (+x)
+ *  holds a few coins and hangs lower, as the heavier side does. Its chains hang with their open side toward the desk
+ *  (-z): his hand reaches the coins between two of them, never through one. Returns where the top coin lies (on the
+ *  pan's floor, toward the desk) and its parts as the lab and Odo read them. (Cords of a single strand read as thread,
+ *  and a pan hung with a cord toward him had his hand through it: from play, "His hand goes through the scale".) */
+function scale(g: Node, M: Mats, x: number, y: number, z: number): { coin: Vec3; parts: ScaleParts } {
+  const parts: ScaleParts = { drums: [], rods: [], pans: [] };
+  const v = (a: number, b: number, c: number) => new Vec3(a, b, c);
+  const drumPart = (rTop: number, rFoot: number, h: number, at: number, sides: number) => {
+    drum(g, rTop, rFoot, h, x, at, z, M.brass, sides);
+    parts.drums.push({ at: v(x, at, z), r: Math.max(rTop, rFoot), h });
+  };
+  // (the base: three steps, four ball feet under its rim)
+  drumPart(0.1, 0.11, 0.02, y, 18);
+  drumPart(0.072, 0.09, 0.025, y + 0.02, 18);
+  drumPart(0.03, 0.045, 0.02, y + 0.045, 12);
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    const foot = new Mesh(shapes.sphere(0.012, 8, 6), M.brass);
+    const foot = new Mesh(shapes.sphere(0.012, 6, 5), M.brass);
     foot.position.set(x + Math.cos(a) * 0.095, y + 0.004, z + Math.sin(a) * 0.095);
     g.add(foot);
   }
-  drum(g, 0.011, 0.013, 0.3, x, y + 0.065, z, M.brass, 8);
+  // (the post, ringed twice, up to a fork the beam's pivot rests in)
+  const beamY = y + 0.36, postTop = beamY - 0.025;
+  drum(g, 0.011, 0.014, postTop - (y + 0.065), x, y + 0.065, z, M.brass, 10);
+  parts.rods.push({ a: v(x, y + 0.065, z), b: v(x, postTop, z), r: 0.014, what: 'its post' });
   for (const ry of [0.13, 0.25]) {
-    const band = new Mesh(shapes.torus(0.014, 0.004, 6, 14).rotateX(Math.PI / 2), M.brass);
+    const band = new Mesh(shapes.torus(0.015, 0.004, 5, 10).rotateX(Math.PI / 2), M.brass);
     band.position.set(x, y + ry, z);
     g.add(band);
   }
-  const beamY = y + 0.35, tilt = 0.06;
+  for (const sz of [-1, 1]) {
+    box(g, 0.026, 0.05, 0.005, x, postTop - 0.005, z + sz * 0.011, M.brass);
+    parts.rods.push({ a: v(x, postTop, z + sz * 0.011), b: v(x, postTop + 0.045, z + sz * 0.011), r: 0.013, what: 'its fork' });
+  }
+  // (the beam, tilted down to the near pan's side: a bar tapering from the pivot to each end, a knob at each end)
+  const tilt = -0.05, reach = 0.235;
   const beam = new Node();
   beam.position.set(x, beamY, z);
   beam.rotation.z = tilt;
   g.add(beam);
-  box(beam, 0.46, 0.014, 0.012, 0, -0.007, 0, M.brass);
-  box(beam, 0.16, 0.022, 0.008, 0, -0.011, 0, M.brass);
+  const bar = shapes.cylinder(0.004, 0.008, reach, 8).rotateZ(Math.PI / 2);
   for (const sx of [-1, 1]) {
-    const ball = new Mesh(shapes.sphere(0.01, 10, 8), M.brass);
-    ball.position.set(sx * 0.235, 0, 0);
-    beam.add(ball);
+    const half = new Mesh(sx > 0 ? bar.clone().rotateZ(Math.PI) : bar, M.brass);
+    half.position.set(sx * reach / 2, 0, 0);
+    beam.add(half);
+    const knob = new Mesh(shapes.sphere(0.008, 6, 5), M.brass);
+    knob.position.set(sx * reach, 0, 0);
+    beam.add(knob);
   }
-  const pivot = new Mesh(shapes.torus(0.02, 0.004, 6, 16), M.brass);
-  pivot.position.set(x, beamY, z + 0.008);
-  g.add(pivot);
-  const finial = new Mesh(shapes.cone(0.01, 0.035, 8), M.brass);
-  finial.position.set(x, beamY + 0.04, z);
+  const pivot = new Mesh(shapes.cylinder(0.012, 0.012, 0.016, 10).rotateX(Math.PI / 2), M.brass);
+  beam.add(pivot);
+  const ends = [-1, 1].map((sx) => v(x + sx * reach * Math.cos(tilt), beamY + sx * reach * Math.sin(tilt), z));
+  parts.rods.push({ a: ends[0], b: ends[1], r: 0.009, what: 'its beam' });
+  // (its pointer up from the pivot past a plate on the fork, its tip a small cone)
+  box(beam, 0.004, 0.09, 0.003, 0, 0.008, 0.012, M.brass);
+  box(g, 0.06, 0.05, 0.004, x, beamY + 0.035, z + 0.018, M.brass);
+  parts.rods.push({ a: v(x, beamY, z + 0.014), b: v(x, beamY + 0.1, z + 0.014), r: 0.03, what: "its pointer's plate" });
+  const finial = new Mesh(shapes.cone(0.008, 0.025, 8), M.brass);
+  finial.position.set(x, beamY + 0.11, z + 0.018);
   g.add(finial);
-  // (its pointer up from the beam's middle, against a plate on the post)
-  box(g, 0.005, 0.11, 0.004, x, beamY, z + 0.014, M.brass).rotation.z = tilt;
-  box(g, 0.07, 0.06, 0.004, x, beamY + 0.01, z + 0.008, M.brass);
-  // (each pan a shallow dish, its rim rolled, hung on three cords from a hook at the beam's end)
+  // (each pan a shallow dish with a rolled rim, three chains of links from a hook at the beam's end to its rim)
   const pans = new LitMaterial({ color: 0xd0a850, metalness: 0.85, roughness: 0.35, side: DoubleSide });
-  const dish = shapes.lathe([[0, 0], [0.045, 0.002], [0.062, 0.012], [0.069, 0.022]]
-    .map(([r, yy]) => new Vec2(r, yy)), 24);
+  const dish = shapes.lathe([[0, 0], [0.045, 0.002], [0.062, 0.012], [0.07, 0.024]]
+    .map(([r, yy]) => new Vec2(r, yy)), 20);
+  const DROP = 0.19, RIM = 0.07, LIP = 0.024;
   let nearFloor = new Vec3();
-  for (const [sx, drop] of [[-1, 0.2], [1, 0.17]] as const) {
-    const end = new Vec3(x + sx * 0.235 * Math.cos(tilt), beamY + sx * 0.235 * Math.sin(tilt), z);
-    const hook = new Mesh(shapes.torus(0.007, 0.0018, 5, 10), M.brass);
-    hook.position.copy(end).add(new Vec3(0, -0.012, 0));
+  ends.forEach((end, i) => {
+    const hook = new Mesh(shapes.torus(0.007, 0.0018, 4, 8), M.brass);
+    hook.position.copy(end).add(v(0, -0.012, 0));
     g.add(hook);
-    const floor = new Vec3(end.x, end.y - drop, z);
+    const floor = v(end.x, end.y - DROP, z);
     const pan = new Mesh(dish, pans);
     pan.position.copy(floor);
     pan.castShadow = true;
     g.add(pan);
-    const rim = new Mesh(shapes.torus(0.069, 0.0025, 5, 28).rotateX(Math.PI / 2), M.brass);
-    rim.position.copy(floor).add(new Vec3(0, 0.022, 0));
+    const rim = new Mesh(shapes.torus(RIM, 0.003, 5, 20).rotateX(Math.PI / 2), M.brass);
+    rim.position.copy(floor).add(v(0, LIP, 0));
     g.add(rim);
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2 + Math.PI / 6;
-      const from = hook.position.clone().add(new Vec3(0, -0.006, 0));
-      const to = floor.clone().add(new Vec3(Math.cos(a) * 0.066, 0.022, Math.sin(a) * 0.066));
-      const cordMesh = new Mesh(shapes.tube(new Line3Curve(from, to), 1, 0.0013, 4, false), M.brass);
-      g.add(cordMesh);
+    parts.pans.push({ at: floor.clone(), r: RIM + 0.003, h: LIP + 0.003 });
+    const links: Geometry[] = [];
+    for (const a of SCALE_CHAINS) {
+      const from = hook.position.clone().add(v(0, -0.006, 0));
+      const to = floor.clone().add(v(Math.cos(a) * (RIM - 0.004), LIP, Math.sin(a) * (RIM - 0.004)));
+      links.push(...chainLinks(from, to));
+      parts.rods.push({ a: from, b: to, r: 0.004, what: `pan ${i + 1}'s chain` });
     }
-    if (sx > 0) nearFloor = floor;
-  }
-  // (a few struck coins on the near pan's floor, the one he weighs among them)
+    const chains = new Mesh(mergeGeometries(links)!, M.brass);
+    links.forEach((link) => link.dispose());
+    g.add(chains);
+    if (i === 1) nearFloor = floor;
+  });
+  // (a few struck coins on the near pan's floor, toward the desk: the one he weighs on top)
+  const pile = nearFloor.clone().add(v(0, 0, -0.025));
   for (let k = 0; k < 4; k++) {
     const c = new Mesh(coinGeometry(), M.brass);
-    c.position.set(nearFloor.x + Math.sin(k * 2.1) * 0.014, nearFloor.y + 0.003 + k * 0.0031, nearFloor.z + Math.cos(k * 2.1) * 0.014);
+    c.position.set(pile.x + Math.sin(k * 2.1) * 0.008, pile.y + 0.004 + k * 0.0031, pile.z + Math.cos(k * 2.1) * 0.006);
     c.rotation.set(Math.sin(k) * 0.08, k, Math.cos(k) * 0.08);
     g.add(c);
   }
-  return nearFloor.clone().add(new Vec3(0, 0.003 + 4 * 0.0031, 0));
+  return { coin: pile.add(v(0, 0.004 + 4 * 0.0031, 0)), parts };
 }
 
+/** where each pan's three chains meet its rim, round from +x: one away from the desk (+z) and one at each side a little
+ *  toward it, so the open side between those two, 144 degrees, faces him (at 120 his fingers brushed a chain) */
+const SCALE_CHAINS = [Math.PI / 2, Math.PI / 2 + 0.6 * Math.PI, Math.PI / 2 - 0.6 * Math.PI];
+
+/** A chain of oval links from `from` to `to`, each turned a quarter round from the last, as links hang. */
+function chainLinks(from: Vec3, to: Vec3): Geometry[] {
+  const PITCH = 0.013, along = to.clone().sub(from), length = along.length();
+  const turn = new Quat().setFromUnitVectors(new Vec3(0, 1, 0), along.normalize());
+  const links: Geometry[] = [];
+  const m = new Mat4(), q = new Quat(), quarter = new Quat();
+  for (let k = 0; k * PITCH < length; k++) {
+    quarter.setFromAxisAngle(new Vec3(0, 1, 0), (k % 2) * Math.PI / 2);
+    q.copy(turn).multiply(quarter);
+    const at = from.clone().addScaledVector(along, Math.min(length, (k + 0.5) * PITCH));
+    m.compose(at, q, new Vec3(1, 1, 1));
+    // (a link: a torus stood up along the chain and drawn out to an oval, sized to stay within the shop's budget)
+    links.push(shapes.torus(0.0052, 0.0012, 3, 4).scale(1, 1.55, 1).applyMatrix4(m));
+  }
+  return links;
+}
+
+/** How Odo holds a jar round its belly: its widest `belly` over its foot, laid across his palm `cy` down his hand from
+ *  the wrist and `gap` off the palm's plane (the hand's own units: models/hands.ts `wrapRound`, which wraps his fingers
+ *  round it; merchant.ts seats the jar where they wrap). At the handles' gap, 1.1 cm, his palm's heel went 2 cm into
+ *  the jar (the lab). */
+const JAR_HOLD = { belly: 0.06, cy: -0.06, gap: 0.032 };
 /** A cut gem `r` across its girdle (its table up): a brilliant's crown of facets over a deeper pavilion to a point,
  *  each facet its own face. (Plain octahedra read as flat-shaded dice, from play.) */
 function gemGeometry(r: number): Geometry {
@@ -192,8 +246,9 @@ function crate(g: Node, M: Mats, x: number, y: number, z: number, w: number, h: 
 }
 
 /** The ledger: an open book at (x, y, z) turned `turn`, `size` across, its pages written in his hand (dates, wares
- *  in and out, what was given for them, ruled off). Returns the middle of the page on his left, where he writes. */
-function ledgerBook(g: Node, M: Mats, x: number, y: number, z: number, turn: number, size: number): Vec3 {
+ *  in and out, what was given for them, ruled off). Returns the middle of the page on his left, where he writes, and
+ *  the book as it lies (`Ledger`: what his hands rest on, odoLife.ts `ledgerFloor`). */
+function ledgerBook(g: Node, M: Mats, x: number, y: number, z: number, turn: number, size: number): { page: Vec3; book: Ledger } {
   const b = new Node();
   b.position.set(x, y, z);
   b.rotation.y = turn;
@@ -238,8 +293,9 @@ function ledgerBook(g: Node, M: Mats, x: number, y: number, z: number, turn: num
   }
   // (the page on his left: the book is turned to read from behind the counter, so it's the book's -x half)
   b.updateMatrixWorld(true);
-  return new Vec3(-shape.half / 2, COVER + pageHeight(shape, 0.5) + shape.printed, 0)
+  const page = new Vec3(-shape.half / 2, COVER + pageHeight(shape, 0.5) + shape.printed, 0)
     .applyAxisAngle(new Vec3(0, 1, 0), turn).add(b.position);
+  return { page, book: { at: b.position.clone(), turn, size, cover: COVER } };
 }
 
 /** The shop's sign over the shelves behind the counter. */
@@ -610,10 +666,20 @@ export function build(group: Node): Room {
   g.userData.shell = [M.plaster, M.panel, M.timber];
   // --- the back wall: his shelves of wares under his sign, lanterns over them ---
   const back = onWall(g, id, 'back');
+  // (each shelf's board and brackets as Odo's duster must keep clear of them, in the shop's frame: the back wall's
+  // frame stands at its foot, z = -hz, facing in)
+  const boards: Box3[] = [];
   for (const [y, seed] of [[1.15, 3], [1.6, 11], [2.05, 23]] as const) {
     // (the lowest's left end bare: Odo stocks it from his crate)
     waresShelf(back, M, -1.25, y, 1.7, seed, y === 1.15 ? STOCK_GAP : 0);
     waresShelf(back, M, 1.25, y, 1.7, seed + 5);
+    for (const x of [-1.25, 1.25]) {
+      boards.push(new Box3(new Vec3(x - 0.85, y, -hz), new Vec3(x + 0.85, y + 0.04, -hz + 0.3)));
+      for (const sx of [-1, 1]) {
+        const at = x + sx * 0.75;
+        boards.push(new Box3(new Vec3(at - 0.02, y - 0.18, -hz), new Vec3(at + 0.02, y, -hz + 0.24)));
+      }
+    }
   }
   shopSign(back, M, 2.75);
   // (each wall lantern on a scrolled bracket, its roof and ring: shopArms.ts)
@@ -634,19 +700,24 @@ export function build(group: Node): Room {
   for (let x = -cw / 2 + 0.3; x <= cw / 2 - 0.3 + 1e-6; x += 0.6) b.obstacles.push({ x, z: cz, r: 0.38, h: 1.06 });
   // (his scale at his right hand, his ledger at his left, both within his reach)
   const ox = 0.1, oz = -hz + 0.85;
-  const panAt = scale(g, M, ox - 0.55, 1.06, cz - 0.15);
-  const ledgerPage = ledgerBook(g, M, ox + 0.3, 1.06, cz - 0.2, Math.PI - 0.15, 0.4);
+  const weighing = scale(g, M, ox - 0.55, 1.06, cz - 0.15);
+  const ledger = ledgerBook(g, M, ox + 0.3, 1.06, cz - 0.2, Math.PI - 0.15, 0.4);
   drum(g, 0.06, 0.07, 0.02, 1.5, 1.06, cz - 0.1, M.brass, 10);
   candle(g, M, 1.5, 1.08, cz - 0.1, 0.18, CANDLE);
+  // (the bowl of gems beyond the scale's far pan: behind its near pan, his hand reaching into it went under the pan)
+  const [bx, bz] = [ox - 1.05, cz - 0.05];
   const bowl = new Mesh(shapes.sphere(0.1, 14, 6, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), M.oak);
-  bowl.position.set(-0.3, 1.13, cz);
+  bowl.position.set(bx, 1.13, bz);
   g.add(bowl);
-  [0xb070ff, 0x3f9fff, 0x46de5c, 0xf2da55].forEach((c, i) => {
+  // (the first gem the one he takes up to look over: kept apart, as it leaves the bowl while he holds it)
+  const gems = [0xb070ff, 0x3f9fff, 0x46de5c, 0xf2da55].map((c, i) => {
     const gem = new Mesh(gemGeometry(0.018), gemMaterial(c));
-    gem.position.set(-0.3 + (i - 1.5) * 0.034, 1.085 + (i % 2) * 0.006, cz + (i % 2) * 0.03 - 0.012);
+    gem.position.set(bx + (i - 1.5) * 0.034, 1.085 + (i % 2) * 0.006, bz + (i % 2) * 0.03 - 0.012);
     gem.rotation.set(0.5 + i * 0.4, i * 1.3, 0.3 - i * 0.2);
     g.add(gem);
+    return gem;
   });
+  keepApart(gems[0]);
   // --- what Odo handles behind his counter (entities/models/odoLife.ts): jars on a crate to stock the shelf with, a
   // feather duster in a pot at the counter's end, a dagger on the counter to look over ---
   const top = 1.06, near = cz - 0.35;
@@ -654,15 +725,23 @@ export function build(group: Node): Room {
   crate(g, M, kx, 0, kz, 0.56, 0.42, 0.46, 0.05);
   crate(g, M, kx, 0.42, kz, 0.5, 0.38, 0.42, -0.08);
   b.obstacles.push({ x: kx, z: kz, r: 0.36, h: 0.8 });
-  // (a jar held round its belly from the side, his left hand's palm against it and his fingers round its front: its
-  // foot 0.16 under his wrist. Held from above by its neck, his wrist rode high before his shoulder and his forearm
-  // crossed his chest, from the lab)
-  const jarGrip = gripOf(V3(0, -0.3, 1), V3(-1, 0, 0.1), V3(-0.05, -0.16, 0.075), new Quat());
-  const jars = ([[-2.62, -0.08], [-2.44, -0.2], [-2.36, -0.02]] as const).map(([x, dz], i) => {
-    const mesh = new Mesh(jarGeo(), new LitMaterial({ color: [0x2a5a3a, 0x8a6a2a, 0x6a2a14][i], roughness: 0.6 }));
+  // (a jar held round its belly from the side: his left hand's palm against it, its belly's widest before his palm's
+  // middle, his fingers round its front curled only as far as its round. Laid out in his frame, the jar came on the
+  // back of his hand, and nearer it into his palm, from the lab: set in his hand's own frame, `JAR_HOLD`. Held from
+  // above by its neck, his wrist rode high before his shoulder and his forearm crossed his chest, from the lab; with
+  // its foot 0.16 under his wrist, his palm's lower half went into its shoulder, from play: "looks terrible and wrong")
+  // (his fingers level before him, his palm to his right against the jar's side: the jar's axis then runs across his
+  // palm, as `wrapRound` wraps round it; its place in his hand is set as he's built, by his hand's size)
+  const jarHand = handTurn(V3(0, 0, 1), V3(-1, 0, 0), new Quat());
+  const jarGrip = { pos: new Vec3(), turn: jarHand.clone().invert() };
+  // (in the order he takes them, each stepped up to: the third stays on the crate, and none stands on the side of the
+  // one he takes where his hand goes round it. Reached for from one spot, the far one first, his hand went through the
+  // near ones, from play: "fingers through the glass")
+  const jars = ([[-2.68, 0.12], [-2.32, -0.1], [-2.68, -0.17]] as const).map(([x, dz], i) => {
+    const mesh = new Mesh(jarGeo(), new LitMaterial({ color: [0x6a2a14, 0x8a6a2a, 0x2a5a3a][i], roughness: 0.6 }));
     mesh.castShadow = true;
     dressJar(mesh, M);
-    return thing(g, mesh, V3(x, 0.8, kz + dz), new Quat(), jarGrip);
+    return thing(g, mesh, V3(x, 0.8, kz + dz), new Quat(), jarGrip, new Quat(), 0.45);
   });
   // (the shelf's bare places, on the lowest shelf's left end over the crate's side of the counter)
   const slots = [0, 1].map((n) => V3(-1.25 - 1.7 / 2 + 0.18 + n * 0.16, 1.19, -hz + 0.15));
@@ -678,14 +757,20 @@ export function build(group: Node): Room {
     desk: { x: ox, z: oz, yaw: 0 },
     // (the top of the coins on the scale's near pan, as the scale reports it: worked out here, it was the other pan's
     // drop, 3 cm under the pan's floor)
-    pan: panAt,
-    ledger: ledgerPage,
-    stock: { stand: { x: -2.05, z: oz - 0.1, yaw: Math.PI }, jars, slots },
+    pan: weighing.coin,
+    scale: weighing.parts,
+    gem: { obj: gems[0], at: gems[0].position.clone() },
+    bowl: { at: bowl.position.clone(), r: 0.1 },
+    ledger: ledger.page,
+    book: ledger.book,
+    // (where he stocks from, beside the crate: he steps up to each jar from there)
+    stock: { stand: { x: -2.05, z: oz - 0.1, yaw: Math.PI }, jars, slots, hold: JAR_HOLD },
     aisle: -hz + 0.72,
     dust: {
       duster: theDuster, take: { x: 2.02, z: oz, yaw: 0 },
-      spots: [1.85, 1.25, 0.65].map((x) => ({ x, z: -hz + 0.76, yaw: Math.PI })),
-      front: -hz + 0.3, rows: [2.2, 1.75, 1.3],
+      // (both sides' shelves, his right's and then his left's)
+      spots: [1.85, 1.25, 0.65, -0.65, -1.25, -1.85].map((x) => ({ x, z: -hz + 0.76, yaw: Math.PI })),
+      front: -hz + 0.3, rows: [2.2, 1.75, 1.3], boards,
     },
     blade: { dagger: theDagger, stand: { x: 0.92, z: oz, yaw: 0 } },
   };

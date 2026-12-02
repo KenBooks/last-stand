@@ -3,7 +3,7 @@ import type { Lab, Report } from '../lab';
 
 /** Odo's day in his shop: greeting the hero walking in, back to work, each task at its heart, a glance; his feet, arms
  *  and hands, programs and cost. */
-export async function odo(lab: Lab, command: { canary: boolean }): Promise<Report> {
+export async function odo(lab: Lab, command: { canary: boolean; ledger: boolean; tasks: string[] }): Promise<Report> {
   const { odo: measure } = await import('../odo');
   return measure(lab, command);
 }

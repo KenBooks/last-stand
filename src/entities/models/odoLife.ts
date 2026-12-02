@@ -11,8 +11,9 @@
 // it falls too far behind where it should stand, then steps there (so he never slides, and turns on the spot in small
 // steps). Every place is in the shop's frame (`S`: the room's group, his root's parent); what his hands do is in his
 // root's frame, worked out each frame from where he stands.
-import { Mat4, Node, Quat, Vec3 } from '../../engine/api/index.ts';
+import { Box3, Mat4, Node, Quat, Vec3 } from '../../engine/api/index.ts';
 import { clamp, damp, mulberry, smooth } from '../../util';
+import { bookShape, pageHeight, type BookShape } from './book';
 
 /** A place he stands, facing `yaw` (0 faces +z, the shop's door, over his counter). */
 export interface Spot { x: number; z: number; yaw: number }
@@ -38,16 +39,98 @@ export interface OdoShop {
   counter: { top: number; near: number; far: number; front: Vec3 };
   /** where he serves from */
   desk: Spot;
-  /** the scale's near pan, the ledger's middle (where he writes) */
-  pan: Vec3; ledger: Vec3;
+  /** the top coin on the scale's near pan, the ledger's middle (where he writes), and the ledger as it lies */
+  pan: Vec3; ledger: Vec3; book: Ledger;
+  /** the scale's parts (his hand keeps clear of them: the lab reads them) */
+  scale: ScaleParts;
+  /** the gem he takes from the bowl to look over (`obj` lying at `at`), and the bowl (its sphere's middle and radius) */
+  gem: { obj: Node; at: Vec3 };
+  bowl: { at: Vec3; r: number };
   /** the jars on the crate, the shelf's places they go to, and where he stands between them */
-  stock: { stand: Spot; jars: Thing[]; slots: Vec3[] };
+  stock: { stand: Spot; jars: Thing[]; slots: Vec3[]; hold: JarHold };
   /** the line along the middle of the way behind the counter (z) he walks along, clear of the counter and the shelves */
   aisle: number;
   /** the duster in its pot, where he stands to take it, and where he dusts from (the shelves' front, its rows) */
-  dust: { duster: Thing; take: Spot; spots: Spot[]; front: number; rows: number[] };
+  dust: { duster: Thing; take: Spot; spots: Spot[]; front: number; rows: number[]; boards: Box3[] };
   /** the dagger lying on the counter, and where he stands to take it */
   blade: { dagger: Thing; stand: Spot };
+}
+
+/** How he holds a jar round its belly: its widest `belly` over its foot, across his palm `cy` down his hand and `gap`
+ *  off its plane (his hand's own units: models/hands.ts `wrapRound`). */
+export interface JarHold { belly: number; cy: number; gap: number }
+
+/** A balance scale's parts as solids (the shop's frame): its base's drums (each its foot's middle, radius and
+ *  height), its rods (the post, the fork, the beam, the pointer's plate, each chain: a segment and a radius) and its
+ *  pans (each its floor's middle, its rim's radius and the rim's height over the floor). */
+export interface ScaleParts {
+  drums: { at: Vec3; r: number; h: number }[];
+  rods: { a: Vec3; b: Vec3; r: number; what?: string }[];
+  pans: { at: Vec3; r: number; h: number }[];
+}
+
+/** His ledger lying open on the counter (the shop's frame): the middle of its cover's foot, its turn about the up
+ *  (its spine along its own z), how wide it lies open (book.ts `bookShape`'s size) and its cover's thickness. */
+export interface Ledger { at: Vec3; turn: number; size: number; cover: number }
+
+/** the ledger's cover's half width (across its spine) and half depth (along it), as a share of its size */
+const COVER_HALF = { across: 0.52, along: 0.36 };
+/** how far off the ledger's edges a hand is still held over it (m): past them its top falls away as far as the hand
+ *  is off it, so a hand coming onto the pages or going off them rises over the edge, never through it */
+const LEDGER_EDGE = 0.06;
+
+/** What's worked out once of a ledger: its pages' shape, its turn's cosine and sine, and its top's highest. */
+interface LedgerMade { shape: BookShape; c: number; s: number; highest: number }
+const made = new WeakMap<Ledger, LedgerMade>();
+function madeOf(book: Ledger): LedgerMade {
+  let m = made.get(book);
+  if (!m) {
+    const shape = bookShape(book.size);
+    const highest = book.at.y + book.cover + shape.edge + shape.crest + shape.printed;
+    made.set(book, m = { shape, c: Math.cos(book.turn), s: Math.sin(book.turn), highest });
+  }
+  return m;
+}
+
+/** The highest the ledger's top stands (the shop's frame): a point over it is clear of it. */
+export const ledgerHighest = (book: Ledger): number => madeOf(book).highest;
+
+/** (x, z) of the shop's frame in the ledger's own: across its spine and along it */
+function inLedger(book: Ledger, x: number, z: number): { across: number; along: number } {
+  const { c, s } = madeOf(book), dx = x - book.at.x, dz = z - book.at.z;
+  return { across: dx * c - dz * s, along: dx * s + dz * c };
+}
+
+/** The ledger's top at (across, along) of its own frame, on it. */
+function topIn(book: Ledger, across: number, along: number): number {
+  const shape = madeOf(book).shape;
+  const onPages = Math.abs(across) <= shape.half && Math.abs(along) <= shape.depth / 2;
+  const top = onPages ? pageHeight(shape, Math.abs(across) / shape.half) + shape.printed : 0;
+  return book.at.y + book.cover + top;
+}
+
+/** How deep the point `at` of the shop's frame is in the ledger (m; 0 or less outside it): its least way out of its
+ *  cover or of its pages' block, up through their top where they lie (down in the gutter, up to their crest and down
+ *  to the fore-edge, book.ts) or out through an edge. Read straight down alone, a fingertip a millimetre inside a
+ *  fore-edge read as a centimetre into the pages. */
+export function ledgerDepth(book: Ledger, at: Vec3): number {
+  const { across, along } = inLedger(book, at.x, at.z);
+  const shape = madeOf(book).shape, foot = book.at.y, y = at.y;
+  const sideways = (wide: number, deep: number) => Math.min(wide - Math.abs(across), deep - Math.abs(along));
+  const cover = Math.min(foot + book.cover - y, y - foot,
+    sideways(book.size * COVER_HALF.across, book.size * COVER_HALF.along));
+  const pages = Math.min(topIn(book, across, along) - y, y - foot - book.cover, sideways(shape.half, shape.depth / 2));
+  return Math.max(cover, pages);
+}
+
+/** What a hand over (x, z) of the shop's frame must keep over: the ledger's top where it's on it, falling away past
+ *  its edges as far as it's off them (`LEDGER_EDGE`), -Infinity further off. */
+export function ledgerFloor(book: Ledger, x: number, z: number): number {
+  const { across, along } = inLedger(book, x, z);
+  const wide = book.size * COVER_HALF.across, deep = book.size * COVER_HALF.along;
+  const onAcross = clamp(across, -wide, wide), onAlong = clamp(along, -deep, deep);
+  const off = Math.hypot(across - onAcross, along - onAlong);
+  return off > LEDGER_EDGE ? -Infinity : topIn(book, onAcross, onAlong) - off;
 }
 
 /** What an arm does this frame: from its rest (hanging, or on the counter at his desk) to `at` by `w`. */
@@ -58,6 +141,9 @@ export interface ArmGoal {
   curl: number; drum: number;
   /** how far its fingers fan (0.15 as a hand rests) */
   spread: number;
+  /** how far its fingers are wrapped round a jar's belly (0 to 1: merchant.ts `wrapRound`), as it closes on one or
+   *  lets one go (holding one, all the way) */
+  round: number;
 }
 
 /** What his body does this frame, set fresh each frame by the task under way. */
@@ -69,8 +155,9 @@ export interface Doing {
   bend: number; crouch: number; twist: number;
   /** where he looks (his root's frame) */
   look: Vec3;
-  /** a nod (0 to 1, down and back), the coin and the quill held, his right hand in a pinch for the coin */
-  nod: number; coin: boolean; quill: boolean; pinch: boolean;
+  /** a nod (0 to 1, down and back), the coin, the gem and the quill held, his right hand in a pinch for the coin or
+   *  the gem */
+  nod: number; coin: boolean; gem: boolean; quill: boolean; pinch: boolean;
   /** where the duster's feathers brush the shelf, while they do (the shop's frame: it raises the dust) */
   dusting: Vec3 | null;
 }
@@ -81,7 +168,7 @@ export interface OdoScene { customers: readonly Vec3[]; trading: boolean; t: num
 
 export type OdoTask = 'stock' | 'dust' | 'inspect' | 'weigh' | 'write';
 /** the ways he waits at his desk */
-export type Waiting = 'rest' | 'lean' | 'belt' | 'square';
+export type Waiting = 'rest' | 'lean' | 'belt' | 'read';
 const TASKS: readonly OdoTask[] = ['write', 'stock', 'weigh', 'dust', 'inspect'];
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
@@ -294,6 +381,8 @@ export class OdoLife {
   private readonly rng: () => number;
   private lastT = -Infinity;
   private stocked = false;
+  /** how many times he's weighed: a coin, then a gem, in turn (the lab sets it to see each) */
+  weighed = 0;
   private lastTask: OdoTask | null = null;
   private nextGlance = 4;
   private glanceAt = new Vec3();
@@ -302,11 +391,13 @@ export class OdoLife {
   /** when he goes to a customer who called him (his clock), or -1 */
   private callAt = -1;
   private clock = 0;
+  /** true while `arrive()` fast-forwards his day without `pose()` moving his hands or attached things */
+  private fastForwarding = false;
 
   constructor(readonly shop: OdoShop, seed = 5) {
     this.walker = new Walker(shop.desk);
-    const arm = (): ArmGoal => ({ w: 0, at: new Vec3(), turn: new Quat(), curl: 0.15, drum: 0, spread: 0.15 });
-    this.doing = { L: arm(), R: arm(), onCounter: false, bend: 0, crouch: 0, twist: 0, look: V(0, 1.4, 2), nod: 0, coin: false, quill: false, pinch: false, dusting: null };
+    const arm = (): ArmGoal => ({ w: 0, at: new Vec3(), turn: new Quat(), curl: 0.15, drum: 0, spread: 0.15, round: 0 });
+    this.doing = { L: arm(), R: arm(), onCounter: false, bend: 0, crouch: 0, twist: 0, look: V(0, 1.4, 2), nod: 0, coin: false, gem: false, quill: false, pinch: false, dusting: null };
     this.me = { dt: 0, d: this.doing };
     this.rng = mulberry(seed);
   }
@@ -378,7 +469,12 @@ export class OdoLife {
     // (some way into what he was doing, run quickly with nobody in the shop)
     const quiet: OdoScene = { customers: [], trading: false, t: 0 };
     const ahead = 4 + this.rng() * 12, frame = 1 / 30;
-    for (let t = 0; t < ahead; t += frame) this.step(frame, quiet);
+    this.fastForwarding = true;
+    try {
+      for (let t = 0; t < ahead; t += frame) this.step(frame, quiet);
+    } finally {
+      this.fastForwarding = false;
+    }
     this.settled = true;
   }
   /** set by `arrive`: the things snap into their places this frame (merchant.ts) */
@@ -508,50 +604,129 @@ export class OdoLife {
   /** looking ahead as he walks */
   private ahead(): void { this.doing.look.set(0, 1.3, 2.2); }
 
+  /** Where he stands to take `jar` from the crate: facing it, `STOCKING.from` off it toward `stand`, the jar a little
+   *  to his left (his left hand takes it). Reached for from beside the crate, his arm fell 7 cm short of a jar low
+   *  in it, from the lab. */
+  private takeSpot(jar: Thing, stand: Spot): Spot {
+    const away = _p.set(stand.x - jar.at.pos.x, 0, stand.z - jar.at.pos.z).normalize();
+    const yaw = Math.atan2(-away.x, -away.z);
+    // (his left, for his facing: +x when he faces +z)
+    const left = _p2.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    const at = _p3.copy(jar.at.pos).addScaledVector(away, STOCKING.from).addScaledVector(left, -STOCKING.left);
+    return { x: at.x, z: at.z, yaw };
+  }
+
+  /** `jar` set down at `at` (the shop's frame) turned `turn` (his frame), let go, and his hand drawn back toward him off
+   *  it and down to his side. (Let go and dropped to his side in a line, his hand went back through the jar.) */
+  private *letGo(jar: Thing, at: Vec3, turn: Quat, bent = 0): Act {
+    const d = this.doing;
+    // (left where his hand has it, not where it was sent: his hand comes 3 cm behind where it's sent after a long move,
+    // and a jar left at the spot it was sent to stood short of it, his fingers going on into it; during `arrive()`
+    // fast-forward or before `pose()` attaches it to a hand, fall back to `at` so stale world positions aren't read)
+    const heldInHand = !this.fastForwarding && !!jar.obj.parent?.name.startsWith('odo hand');
+    const here = heldInHand ? this.handGuess(jar) : at.clone();
+    const released = this.letGoFrom(jar, this.toMe(here), turn);
+    this.put(jar, here, this.turnToShop(turn));
+    // (straightened from however he's bent and lowered as he lets go)
+    const bend = d.bend, crouch = d.crouch;
+    yield* this.over(0.7, (k) => {
+      const e = smooth(k);
+      // (out from the jar's side, as his palm faces in to it, and then back toward him: drawn straight back, his fingers
+      // round its front dragged through it, from the lab)
+      const out = smooth(Math.min(1, k * 2)), back = smooth(clamp(k * 2 - 0.5, 0, 1));
+      d.L.at.copy(released.at).add(_p.set(LET_GO.out * out, 0.02 * e, -LET_GO.back * back));
+      d.L.turn.copy(released.turn);
+      d.L.w = 1 - smooth(clamp((k - 0.3) / 0.7, 0, 1));
+      d.L.curl = 0.15;
+      // (his fingers opened off its round as his hand comes away: opened at once, his fingertips went into it)
+      d.L.round = 1 - out;
+      // (straightening from a bend, his right hand still hanging before him till he's up)
+      d.bend = bend * (1 - e); d.crouch = crouch * (1 - e);
+      if (bent) this.aim(d.R, _p2.copy(HANG_BENT), V(0, -1, 0.15), V(1, 0, 0.1), 0.9 * (1 - e), 0.3);
+      this.toMe(at, d.look).y += 0.08;
+    });
+  }
+
+  /** Where his left hand is (its wrist and turn, his frame) as it holds `jar` at `pos` turned `turn`, as he holds it now
+   *  (before he lets it go). */
+  private letGoFrom(jar: Thing, pos: Vec3, turn: Quat): { at: Vec3; turn: Quat } {
+    const arm = { ...this.doing.L, at: new Vec3(), turn: new Quat() };
+    this.hold(arm, jar, pos, turn);
+    return { at: arm.at, turn: arm.turn };
+  }
+
   /** a jar carried before him in his left hand, upright */
-  private carryJar(jar: Thing): void {
-    this.hold(this.doing.L, jar, _p.set(0.24, 0.92, 0.38), _q.identity());
+  private carryJar(jar: Thing, turn: Quat): void {
+    this.hold(this.doing.L, jar, _p.copy(JAR_CARRY), turn);
     this.doing.twist = 0;
   }
 
   // --- the tasks ---
 
-  /** Jars from the crate onto the shelf: each taken, carried round and set in its place, set straight; a step back to
-   *  look at the shelf. */
+  /** Jars from the crate onto the shelf: each taken from the crate stood up to it, carried to stand before its place,
+   *  set on it and set straight; a step back to look at the shelf. His hand goes round a jar's belly from the side
+   *  (world/houses/merchant.ts `JAR_HOLD`). (Reached for from one spot between the crate and the shelf, his hand
+   *  stopped short of the jar on the crate, and the jar slid into his palm as he took it; and set on the shelf across
+   *  his body with his left hand, his forearm went into his belly, from the lab and from play: "his grip as he
+   *  approaches looks terrible and wrong".) */
   private *stock(): Act {
     const { stand, jars, slots } = this.shop.stock, d = this.doing;
-    yield* this.walk(stand);
     for (let n = 0; n < 2; n++) {
-      const jar = jars[n], slot = slots[n];
-      // (he turns to the crate at his side, leans and reaches into it)
-      yield* this.over(1.0, (k) => {
-        const e = smooth(k);
-        d.twist = 0.5 * e; d.bend = 0.35 * e; d.crouch = 0.05 * e;
-        this.reachFor(d.L, jar, e);
+      // (the far place first: his hand round a jar's belly is on its side toward the near place, and set second
+      // beside the first, his hand went into the first, from the lab)
+      const jar = jars[n], slot = slots[slots.length - 1 - n];
+      yield* this.walk(this.takeSpot(jar, stand));
+      // (facing it, he bends to it and reaches down, his fingers opening round the jar)
+      // (his hand settled on it before it's taken: taken the moment the reach ended, his hand still on its way, the
+      // jar was held 3 cm nearer his palm than meant and lay in it, from the lab)
+      yield* this.over(1.0 + STOCKING.settle, (k) => {
+        const e = smooth(Math.min(1, k * (1 + STOCKING.settle)));
+        d.twist = STOCKING.twist * e; d.bend = STOCKING.bend * e; d.crouch = STOCKING.crouch * e;
+        // (his right arm hanging from his shoulder as he bends: left at his side, it went into his belly, from the lab)
+        this.aim(d.R, _p2.copy(HANG_BENT), V(0, -1, 0.15), V(1, 0, 0.1), e * 0.9, 0.3);
+        // (round, a jar is taken by its side toward his middle whichever way it stands: reached for by its own turn on
+        // the crate, his hand came at it from whichever side that turn gave, round its back and into it, from the lab)
+        this.hold(d.L, jar, this.toMe(jar.at.pos, _p), _q.identity(), e);
+        // (his hand open as it comes, and closing round its belly once it's there: his hand comes a centimetre or two
+        // behind where it's sent, and closed as it was sent there, his fingertips went into the jar, from the lab)
+        d.L.round = smooth(clamp((k * (1 + STOCKING.settle) - 1) / STOCKING.settle, 0, 1));
         this.toMe(jar.at.pos, d.look).y += 0.1;
-        d.R.w = 0;
       });
       this.take(jar, 'L');
-      // (lifted out, turned to the shelf, set on it)
-      const from = this.toMe(jar.at.pos).add(V(0, 0.02, 0)), to = this.toMe(slot);
-      yield* this.over(1.3, (k) => {
-        const e = smooth(k), up = Math.sin(Math.PI * k) * 0.14;
-        d.twist = 0.5 * (1 - e); d.bend = 0.35 * (1 - e) + 0.12 * e; d.crouch = 0.05 * (1 - e);
-        this.hold(d.L, jar, _p.lerpVectors(from, to, e).add(_p2.set(0, up + 0.012 * (1 - e), 0)), _q.identity());
+      // (carried upright in his frame, as it was reached for: round, it turns about its axis into his hand unseen.
+      // Reached for by its own turn on the crate and carried so, his hand came at it round its back, from the lab)
+      const turn = new Quat();
+      // (lifted straight up out of the crate, and in to carry)
+      const from = this.toMe(jar.at.pos).add(V(0, 0.002, 0));
+      yield* this.over(0.8, (k) => {
+        // (up clear of the jars beside it before he turns away with it: lifted 10 cm and swung in, the heel of his
+        // palm swept across the next jar's top, from the lab)
+        const e = smooth(k), up = smooth(Math.min(1, k * 2.5)) * STOCKING.lift;
+        d.twist = STOCKING.twist * (1 - e); d.bend = STOCKING.bend * (1 - e); d.crouch = STOCKING.crouch * (1 - e);
+        this.aim(d.R, _p4.copy(HANG_BENT), V(0, -1, 0.15), V(1, 0, 0.1), (1 - e) * 0.9, 0.3);
+        const lifted = _p.copy(from).add(_p2.set(0, up, 0));
+        this.hold(d.L, jar, lifted.lerp(_p3.copy(JAR_CARRY), smooth(clamp((k - 0.4) / 0.6, 0, 1))), turn);
         d.look.copy(_p).add(_p2.set(0, 0.05, 0));
-        // (his right hand comes up to steady himself on the shelf's edge)
-        this.aim(d.R, _p3.set(-0.24, 1.2, 0.52), V(0.1, -0.2, 1), V(0, -1, 0.2), 0.6 * e);
       });
-      this.put(jar, slot, this.turnToShop(_q.identity()));
-      // (let go, set it straight with a nudge of his fingers, and back)
-      yield* this.over(0.9, (k) => {
-        const e = 1 - smooth(clamp((k - 0.5) / 0.5, 0, 1));
+      // (to stand before its place, the place at his left hand, and set on it)
+      yield* this.walk({ x: slot.x + STOCKING.aside, z: slot.z + STOCKING.back, yaw: Math.PI }, () => this.carryJar(jar, turn));
+      const to = this.toMe(slot);
+      yield* this.over(1.0, (k) => {
+        const e = smooth(k), up = Math.sin(Math.PI * k) * 0.06;
         d.bend = 0.12 * e;
-        const nudge = Math.sin(Math.PI * clamp(k / 0.5, 0, 1));
-        this.aim(d.L, this.toMe(slot, _p).add(_p2.set(0.02, 0.1 - 0.02 * nudge, -0.07 + 0.015 * nudge)), V(-0.1, -0.5, 1), V(0, -0.6, 0.6), e, 0.3);
-        this.aim(d.R, _p3.set(-0.24, 1.2, 0.52), V(0.1, -0.2, 1), V(0, -1, 0.2), 0.6 * e);
+        this.hold(d.L, jar, _p.lerpVectors(JAR_CARRY, to, e).add(_p2.set(0, up + 0.004 * (1 - e), 0)), turn);
+        d.look.copy(_p).add(_p2.set(0, 0.05, 0));
+      });
+      // (set straight where it stands, still in his hand: turned a little about its axis and back)
+      yield* this.over(0.7, (k) => {
+        const settle = _q2.setFromAxisAngle(Y, JAR_SETTLE * Math.sin(Math.PI * k)).premultiply(turn);
+        this.hold(d.L, jar, _p.copy(to), settle);
         this.toMe(slot, d.look).y += 0.08;
       });
+      // (let go, his hand drawn back toward him off it and down to his side, from where it held it: taken from its
+      // grip after it was let go, his hand jumped round into it. Nudged straight from its front after it was let go,
+      // his wrist came up against his chest and his fingers into the jar, from the lab)
+      yield* this.letGo(jar, slot, turn);
     }
     this.stocked = true;
     // (a step back, a look along the shelf)
@@ -578,10 +753,12 @@ export class OdoLife {
       d.bend = 0.12 * smooth(k);
     });
     this.take(duster, 'R');
-    const carry = () => this.hold(d.R, duster, _p.set(-0.25, 1.08, 0.33), _q.setFromAxisAngle(X, 0.25));
+    // (carried low before his right hip, near upright: carried before his chest leaning out, its stick stood in the
+    // lowest shelf as he turned to it, from the lab)
+    const carry = () => this.hold(d.R, duster, _p.copy(DUSTER_CARRY.at), _q.setFromAxisAngle(X, DUSTER_CARRY.lean));
     yield* this.over(0.5, (k) => {
       const e = smooth(k), from = this.toMe(duster.home.pos);
-      this.hold(d.R, duster, _p.lerpVectors(from.add(V(0, 0.18, 0)), V(-0.25, 1.08, 0.33), e), _q.setFromAxisAngle(X, 0.25 * e));
+      this.hold(d.R, duster, _p.lerpVectors(from.add(V(0, 0.18, 0)), DUSTER_CARRY.at, e), _q.setFromAxisAngle(X, DUSTER_CARRY.lean * e));
     });
     for (const spot of spots) {
       yield* this.walk(spot, carry);
@@ -589,14 +766,18 @@ export class OdoLife {
       for (const [r, high] of rows.entries()) {
         yield* this.over(1.5, (k) => {
           const into = span(k, 0, 1, 0.18), stroke = 0.5 + 0.5 * Math.sin(k * Math.PI * 2 * 2.5);
-          // (his hand out before his right shoulder, the duster up and on into the row's front)
+          // (his hand out before his right shoulder, the duster sloping up to the row: its stick's top held just short
+          // of the shelf's front edge, so only the feathers go in over the wares. Aimed into the row from his hand
+          // under it, the stick crossed the shelf's board, from play)
           const ahead = this.toMe(_p3.set(this.walker.x, high, front), _p3).z;
-          const hand = _p4.set(-0.34 + 0.26 * stroke, clamp(high - 0.36, 0.95, 1.5), Math.min(0.34, ahead - 0.1));
-          const tip = _p3.set(hand.x + 0.03, high, ahead + 0.12);
-          const axis = _p5.subVectors(tip, hand).normalize();
+          const x = -0.34 + 0.26 * stroke;
+          const top = _p3.set(x + 0.03, Math.min(high - DUSTING.under, DUSTING.highest), ahead - DUSTING.short);
+          const axis = _p5.set(0.03, Math.sin(DUSTING.slope), Math.cos(DUSTING.slope)).normalize();
+          const hand = _p4.copy(top).addScaledVector(axis, -DUSTING.stick);
+          const tip = _p6.copy(top).addScaledVector(axis, 0.15);
           // (held along the way from his hand to the feathers: the sweep's pose, eased into from the carry and out)
           this.hold(d.R, duster, hand, _q2.setFromUnitVectors(Y, axis), 1);
-          const sweepAt = _p6.copy(d.R.at), sweepTurn = _q3.copy(d.R.turn);
+          const sweepAt = _p.copy(d.R.at), sweepTurn = _q3.copy(d.R.turn);
           carry();
           d.R.at.lerp(sweepAt, into);
           d.R.turn.slerp(sweepTurn, into);
@@ -685,32 +866,57 @@ export class OdoLife {
     });
   }
 
-  /** A coin pinched off the stack on the scale's pan, lifted to his eye and turned in his fingers to catch the light,
-   *  set back on the pan with his fingertips (at his desk). His hand is placed by where the coin is wanted, from where
-   *  it sits in his pinch (`coinPinch`). */
+  /** A coin pinched off the stack on the scale's pan, or (in turn) a gem from the bowl beside it, lifted to his eye and
+   *  turned in his fingers to catch the light, set back with his fingertips (stood up to the counter by his desk, as
+   *  from his desk the bowl was past his reach). His hand is placed by where the coin or the gem is wanted, from where
+   *  it sits in his pinch (`coinPinch`). The coin lies on the pan's side toward him, between two of its chains, and
+   *  comes out low toward him before it's lifted; the gem comes straight up out of the bowl. (Lifted from the pan's
+   *  middle straight to his eye, his hand went through the scale's chains and beam, from play: "His hand goes
+   *  through the scale several times"; and from play, "Have him pick up gems too, not only coins".) */
   private *weigh(): Act {
-    const { desk, pan } = this.shop, d = this.doing;
-    yield* this.walk(desk);
-    // (palm down over the pan, fingers toward it; at his eye, the hand up on its side, fingers up and in, the coin
-    // between him and the candle's light)
-    const down = handTurn(V(0.15, -0.75, 0.6), V(0, -1, 0.1), new Quat());
+    const { desk, pan, gem } = this.shop, d = this.doing;
+    const isGem = this.weighed++ % 2 === 1, from = isGem ? gem.at : pan;
+    yield* this.walk({ x: clamp(from.x + WEIGHING.aside, -1.9, 1.9), z: desk.z + WEIGHING.closer, yaw: 0 });
+    // (palm down over it, fingers to it; at his eye, the hand up on its side, fingers up and in, the coin between him
+    // and the candle's light)
+    const down = isGem ? handTurn(V(0.1, -0.9, 0.35), V(0, -0.35, -0.9), new Quat())
+      : handTurn(V(0.15, -0.35, 0.9), V(0, -1, -0.3), new Quat());
     const fingersUp = V(0.25, 0.85, 0.35).normalize();
     const up = handTurn(fingersUp, V(0.75, -0.1, -0.65), new Quat());
-    const eye = V(-0.05, 1.5, 0.32), roll = new Quat();
+    const eye = V(-0.05, 1.5, WEIGHING.eye), roll = new Quat();
     yield* this.over(8, (k) => {
-      d.onCounter = true;
-      const reach = span(k, 0, 1, 0.12), lift = span(k, 0.2, 0.86, 0.13);
+      // (his hands' rest by his sides, not on the counter: stood up to the scale or the bowl, a hand at rest on the
+      // counter lay under the pan or in the bowl)
+      d.onCounter = false;
+      // (his hand to just outside it, in to it, up with it, and back the same way: reached for in a line from the
+      // counter, his hand came up through the pan from under it and through the bowl's side)
+      const reach = span(k, 0, 1, 0.1), slide = span(k, 0.1, 0.9, 0.08), lift = span(k, 0.18, 0.82, 0.13);
+      // (and to it from over where he takes it out: brought from his side straight to it, his fingers came up under the
+      // pan's rim)
       const turnIt = 0.55 * Math.sin(clamp((k - 0.36) / 0.38, 0, 1) * Math.PI * 2) * lift;
-      const onPan = this.toMe(pan, _p).add(_p2.set(0, 0.002, 0));
-      const coinAt = _p3.lerpVectors(onPan, eye, lift);
-      coinAt.y += 0.04 * Math.sin(Math.PI * lift) * (1 - lift);
-      d.R.turn.copy(down).slerp(_q.copy(up).premultiply(roll.setFromAxisAngle(fingersUp, turnIt)), lift);
-      d.R.at.copy(this.coinPinch).applyQuaternion(d.R.turn).negate().add(coinAt);
+      const onIt = this.toMe(from, _p).add(_p2.set(0, 0.002, 0));
+      // (out of the pan toward him, low under where its chains close in; out of the bowl, up)
+      const out = _p4.copy(onIt);
+      if (isGem) out.y += WEIGHING.up;
+      else out.add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.out)).add(_p2.set(0, WEIGHING.low, 0));
+      const above = _p5.copy(out).add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.back)).add(_p2.set(0, WEIGHING.over, 0));
+      // (and to over it from before him, clear of it: from his side to over it, then down, his fingers came in under
+      // the pan's rim on his hand's way up and back, from the lab)
+      const clear = _p6.copy(above).add(_p2.set(-onIt.x, 0, -onIt.z).setLength(WEIGHING.clear));
+      const held = lift <= 0 ? alongPath(slide, clear, above, out, onIt, _p3)
+        : lift < WEIGHING.outOf ? _p3.lerpVectors(onIt, out, smooth(lift / WEIGHING.outOf))
+          : _p3.lerpVectors(out, eye, smooth((lift - WEIGHING.outOf) / (1 - WEIGHING.outOf)));
+      // (turned up to his eye once it's out and rising: turned as it came out, his hand hung palm up under the pan)
+      const turning = smooth(clamp((lift - WEIGHING.outOf) / (0.6 - WEIGHING.outOf), 0, 1));
+      d.R.turn.copy(down).slerp(_q.copy(up).premultiply(roll.setFromAxisAngle(fingersUp, turnIt)), turning);
+      d.R.at.copy(this.coinPinch).applyQuaternion(d.R.turn).negate().add(held);
       d.R.w = reach;
       d.pinch = true;
-      d.coin = k > 0.14 && k < 0.9;
-      d.bend = 0.1 * reach * (1 - lift); d.twist = -0.18 * reach * (1 - lift);
-      d.look.copy(coinAt);
+      const holding = lift > 0.02;
+      d.coin = holding && !isGem;
+      d.gem = holding && isGem;
+      d.bend = 0.14 * reach * (1 - lift); d.twist = -0.1 * reach * (1 - lift);
+      d.look.copy(held);
     });
   }
 
@@ -802,27 +1008,40 @@ export class OdoLife {
     // (a jar likewise back on its crate, beside where he stocks: set on the counter's end, it was taken up again from a
     // corner his arm couldn't reach cleanly, his forearm across his belly, from the lab)
     const isDagger = held === this.shop.blade.dagger, isDuster = held === this.shop.dust.duster, home = true;
-    const spot = isDagger ? this.shop.blade.stand : isDuster ? this.shop.dust.take : this.shop.stock.stand;
+    // (a jar stood up to where it goes back on the crate, as it was taken)
+    const spot = isDagger ? this.shop.blade.stand : isDuster ? this.shop.dust.take : this.takeSpot(held, this.shop.stock.stand);
     // (carried there as it's carried: a jar at his left side, the duster up before his right, the dagger at his right
     // side, its blade along before him. Carried as his hand happened to hold it when called, mid-reach, his wrist
     // turned and his forearm went into his belly as he walked; the dagger, held across him, came to his left hand)
-    const heldNow = isDagger ? V(-0.22, 1.02, 0.36) : isDuster ? V(-0.25, 1.08, 0.33) : V(0.24, 0.92, 0.38);
+    const heldNow = isDagger ? V(-0.22, 1.02, 0.36) : isDuster ? DUSTER_CARRY.at.clone() : V(0.24, 0.92, 0.38);
+    // (a jar carried turned as it's held now: turned upright in his frame, his hand went round through it)
     const turnNow = isDagger ? new Quat().setFromUnitVectors(Y, V(0.15, -0.35, 1).normalize())
-      : isDuster ? new Quat().setFromAxisAngle(X, 0.25) : new Quat();
+      : isDuster ? new Quat().setFromAxisAngle(X, DUSTER_CARRY.lean)
+        : new Quat();
     yield* this.walk(spot, () => this.hold(arm, held, heldNow, turnNow));
     const on = home ? held.home.pos.clone() : V(this.walker.x + 0.16 * s, this.shop.counter.top + 0.014, this.shop.counter.near + 0.14);
     // (laid with its length toward the hand that takes it up again: the duster laid with its handle to his left, his
     // right hand reached across his chest to it, from the lab)
     const toward = new Quat().setFromAxisAngle(UP, s < 0 ? Math.PI : 0);
-    const laid = home ? held.home.turn.clone() : this.turnToShop(toward.multiply(held.laid), new Quat());
+    // (a jar set down turned as it's held: turned back to its own turn on the crate, his hand went round through it)
+    const isJar = !isDagger && !isDuster;
+    const laid = isJar ? this.turnToShop(turnNow, new Quat())
+      : home ? held.home.turn.clone() : this.turnToShop(toward.multiply(held.laid), new Quat());
+    // (a jar: his hand settled on the spot before it's let go, as it's settled on the jar before it's taken: let go as the
+    // hand arrived, it was still coming and went 3 mm on into the jar, from the lab)
+    const until = isJar ? 0.7 : 0.6;
     yield* this.over(0.9, (k) => {
-      const there = this.toMe(on, _p6), turn = this.turnToMe(laid, _q3);
-      this.hold(arm, held, _p5.copy(heldNow).lerp(there, smooth(clamp(k / 0.6, 0, 1))), _q4.copy(turnNow).slerp(turn, smooth(clamp(k / 0.6, 0, 1))));
-      d.bend = 0.15 * Math.sin(Math.PI * k);
+      const there = this.toMe(on, _p6), turn = this.turnToMe(laid, _q3), e = smooth(clamp(k / until, 0, 1));
+      this.hold(arm, held, _p5.copy(heldNow).lerp(there, e), _q4.copy(turnNow).slerp(turn, e));
+      d.bend = (isJar ? STOCKING.bend : 0.15) * Math.sin(Math.PI * Math.min(1, k * (isJar ? 0.6 : 1)));
+      // (a jar back on the crate: down to it at the knees, as it was taken)
+      d.crouch = isJar ? STOCKING.crouch * Math.sin(Math.PI * Math.min(1, k * 0.6)) : 0;
+      if (isJar) this.aim(d.R, _p4.copy(HANG_BENT), V(0, -1, 0.15), V(1, 0, 0.1), 0.9 * e, 0.3);
       this.toMe(on, d.look);
-      if (k >= 0.6 && held.held) this.put(held, on, laid);
+      if (!isJar && k >= 0.6 && held.held) this.put(held, on, laid);
       if (!held.held) arm.w = 1 - smooth(clamp((k - 0.6) / 0.4, 0, 1));
     });
+    if (isJar) yield* this.letGo(held, on, turnNow, STOCKING.bend);
   }
 
   /** Serving: what he holds set down on the counter, to his desk, a nod and a wave to the customer, and then attentive
@@ -850,10 +1069,10 @@ export class OdoLife {
     let here = 0;
     for (;;) {
       // (one way of waiting after another, each a few seconds: his hands resting on the counter, leaning on it,
-      // his thumbs in his belt, the ledger squared up; his eyes on the customer, now and then down at the counter.
+      // his thumbs in his belt, reading his ledger; his eyes on the customer, now and then down at the counter.
       // Drumming his fingers read as impatience: from play, "it does not look good")
       const pose = this.rng(), last = 3.5 + this.rng() * 3;
-      const way: Waiting = pose < 0.35 ? 'rest' : pose < 0.6 ? 'lean' : pose < 0.85 ? 'belt' : 'square';
+      const way: Waiting = this.holdWaiting ?? (pose < 0.35 ? 'rest' : pose < 0.6 ? 'lean' : pose < 0.85 ? 'belt' : 'read');
       this.waiting = way;
       for (let t = 0; t < last; t += this.me.dt) {
         here += this.me.dt;
@@ -867,7 +1086,7 @@ export class OdoLife {
   /** a frame of waiting at his desk, `way`, `k` of the way through it */
   private waitAs(way: Waiting, k: number): void {
     const d = this.doing, c = this.nearest(this.scene), counter = this.shop.counter;
-    d.onCounter = way === 'rest' || way === 'square';
+    d.onCounter = way === 'rest';
     if (c) this.toMe(_p.copy(c).setY(1.55), d.look); else d.look.set(0, 1.4, 2);
     // (a look down at the counter now and then, and at the ledger while a trade is open)
     const down = span(k, 0.55, 0.72, 0.05) * (this.scene.trading ? 1 : 0.6);
@@ -886,19 +1105,22 @@ export class OdoLife {
         this.aim(arm, _p4.set(s * 0.14, 1.0, 0.25), V(-0.15 * s, -1, 0.15), V(-0.2 * s, 0, -1), into, 0.35);
       }
       d.bend = -0.02 * into;
-    } else if (way === 'square') {
-      // (the ledger squared up between his hands, nudged once, and let be)
-      const book = this.toMe(this.shop.ledger, _p3);
-      const nudge = Math.sin(Math.PI * clamp((k - 0.25) / 0.3, 0, 1)) * 0.012;
-      for (const [arm, s] of [[d.L, 1], [d.R, -1]] as const) {
-        this.aim(arm, _p4.set(book.x + s * 0.2, counter.top + 0.05, book.z - 0.02 + nudge), V(-0.8 * s, -0.2, 0.5), V(0.5 * s, -0.5, 0), into, 0.25);
-      }
-      d.bend = 0.08 * into;
-      d.look.lerp(book, span(k, 0.1, 0.6, 0.1));
+    } else if (way === 'read') {
+      // (reading over his ledger, his arms at his sides and his head bowed over it, his eyes down the page line by
+      // line. Both hands reached forward onto its pages to square it up, from play: "That just looks too awkward")
+      const page = this.toMe(this.shop.ledger, _p3);
+      const lines = Math.floor(k * 6), along = (k * 6) % 1;
+      page.x += 0.05 - 0.1 * smooth(clamp(along / 0.85, 0, 1));
+      page.z += 0.06 - lines * 0.025;
+      d.bend = 0.16 * into;
+      d.nod = 0.35 * into;
+      d.look.lerp(page, into);
     }
   }
   /** how he's waiting now (the lab reads it) */
   waiting: Waiting = 'rest';
+  /** the lab: the way of waiting held at his desk (null: each picked in turn) */
+  holdWaiting: Waiting | null = null;
 
   /** where a held thing is now and its turn, as its hand last put it (the shop's frame): the pose layer keeps these */
   handGuess(thing: Thing): Vec3 { return thing.obj.parent ? thing.obj.getWorldPosition(new Vec3()).applyMatrix4(_m.copy(this.shopWorld).invert()) : thing.at.pos.clone(); }
@@ -910,10 +1132,45 @@ export class OdoLife {
   shopWorld = new Mat4();
 }
 
+/** How he holds the duster to a row (m, rad): the stick's top `short` of the shelf's front edge and `under` the row's
+ *  middle (no higher than `highest`, which he reaches), the stick sloping up `slope` from level, `stick` from its foot
+ *  to its top (world/houses/merchant.ts `duster`: 0.3 m, its foot 0.1 under his fist) */
+/** Stocking (m, rad): his chest turned, bent and his hips lowered to take a jar from the crate, the jar lifted out
+ *  before he turns away; where he stands to take it (facing it, `from` it toward where he stocks from and it `left`
+ *  of him) and to set it on the shelf (its place `aside` to his left and `back` before him); how long his hand rests
+ *  on it before he takes it (s) */
+const STOCKING = { twist: 0.05, bend: 0.2, crouch: 0.34, lift: 0.22, aside: 0.14, back: 0.42, from: 0.42, left: 0.1, settle: 0.3 };
+/** his right hand hanging as he bends to the crate (his frame: its wrist), under his shoulder as it comes forward */
+const HANG_BENT = new Vec3(-0.24, 0.86, 0.24);
+/** a jar carried in his left hand (his frame: its foot) */
+const JAR_CARRY = new Vec3(0.24, 0.92, 0.38);
+
+/** how far a jar set on the shelf is turned about its axis to set it straight (rad), and how far his hand is drawn
+ *  out from its side (to his left: his left hand's palm faces in to it) and back toward him off it as he lets go (m) */
+const JAR_SETTLE = 0.12;
+const LET_GO = { back: 0.1, out: 0.05 };
+
+const DUSTING = { short: 0.03, under: 0.08, highest: 2.02, slope: 0.75, stick: 0.3 };
+/** the duster carried: its foot before his right hip (his frame), its stick leaning forward from upright (rad) */
+const DUSTER_CARRY = { at: new Vec3(-0.25, 0.98, 0.25), lean: 0.1 };
+
+/** Where he stands to weigh (m): `aside` to his left of what he takes (so it's before his right hand), `closer` to the
+ *  counter than his desk; how far a coin comes out of the pan toward him and how `low` over it (his fingertips, under
+ *  his pinch, over the pan's rim) before it's lifted, and how far `over` that and `back` toward him his hand comes to
+ *  it from (his fingertips reach on past his pinch, over the pan, never under it) and from `clear` before that, a gem `up` out of the bowl, and the share of the lift that brings it out (`outOf`) */
+const WEIGHING = { aside: 0.2, closer: 0.06, out: 0.15, low: 0.06, over: 0.1, back: 0.08, clear: 0.06, eye: 0.32, up: 0.12, outOf: 0.3 };
+
+/** the point `t` (0 to 1) of the way along the path through `points` in turn, each leg an even share, into `out` */
+function alongPath(t: number, ...rest: [...Vec3[], Vec3]): Vec3 {
+  const out = rest[rest.length - 1], points = rest.slice(0, -1);
+  const legs = points.length - 1, at = clamp(t, 0, 1) * legs, leg = Math.min(legs - 1, Math.floor(at));
+  return out.lerpVectors(points[leg], points[leg + 1], at - leg);
+}
+
 /** the doing's defaults each frame: arms at rest, standing straight, looking ahead */
 function resetDoing(d: Doing): void {
-  for (const a of [d.L, d.R]) { a.w = 0; a.curl = 0.15; a.drum = 0; a.spread = 0.15; }
-  d.onCounter = false; d.bend = 0; d.crouch = 0; d.twist = 0; d.nod = 0; d.coin = false; d.quill = false; d.pinch = false; d.dusting = null;
+  for (const a of [d.L, d.R]) { a.w = 0; a.curl = 0.15; a.drum = 0; a.spread = 0.15; a.round = 0; }
+  d.onCounter = false; d.bend = 0; d.crouch = 0; d.twist = 0; d.nod = 0; d.coin = false; d.gem = false; d.quill = false; d.pinch = false; d.dusting = null;
   d.look.set(0, 1.35, 2.2);
 }
 
