@@ -188,6 +188,16 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   His hidden body must cast there too (`castsUnseen`, #893: from #270 it cast nothing by design, his arms' shadow
   alone); its canary leaves it uncast. Close up, fewer triangles differ in up to 3.5% of his shadow's pixels, held
   to a share of it there (`COARSE_SHARE_EYES`).
+- `shop.ts`: a hung thing is read by rays against the room as drawn (`RoomRays`: its meshes cut into chunks, not
+  what the shadow map alone draws): from each of its points nearest the wall, the wall's face behind it (the first of
+  the shell's materials, `userData.shell`, a ray from the room meets: the wainscot's rail stands 7 cm proud of the
+  plaster, and a shield read against the plaster's plane passed while its foot stood behind the rail) and what's
+  behind it toward the wall. A resting thing is read down from points along its undersides onto what holds it (by
+  its material), each ray started 2 mm up inside it and a fraction of a millimetre aside: started on the point, a
+  touch at no distance was left out, and a ray through a corner two triangles share missed both (a pile's scrolls
+  touch corner to corner). Points from its corners alone missed a scroll lying along a shorter one (a cylinder's
+  corners are at its ends), and its lowest points by the floor's cells lost a strap's top on its peg to its runs.
+  The canary moves the records' points (off the wall further than a thing is thick: they're cast from through it).
 - `studio.ts`, `looks.ts`: the studio draws by the engine (`drawRust` with a scene and a camera of its own), its
   tile read off the engine's canvas in the task that drew it; three's `readPixels` it used before has no drawing
   buffer under the engine, and `hood`, `hands`, `weapons`, `turnaround`, `neck`, `herolooks` and `maps --pictures`
