@@ -157,9 +157,13 @@ an idle settled chest frame (`picturesLoaded()`) is 3.9–5.5 ms, steady Ranger/
 (`rightClickIsPanels`: a right click on what he wears and on a stash item, at the chest, takes it off and puts one
 on, and the game takes neither as a press on the world: drawn on the game's canvas, every right press on the lobby's
 panels also told the hero where skills are cast; `--canary` presses on the world)
-(`itemsDroppedToFloor`: with a real mouse, a stash item at the chest and a worn item in inventory mode each dragged out
-onto the game field leave the hero's bag/slot and land on the floor with no drag picture left and no walk started, while
-a stash item let go over the panel header stays in the stash; `--canary` blocks canvas drops so the check must catch it)
+(`itemsDroppedToFloor`: standing by the stash chest on the elevated terrace facing north with a real mouse, holding a
+stash item mid-drag over the game field shows the rarity-tinted world-space drop preview ghost (ring, ghost shard, glow,
+beam, arc beads), clears it over a panel header and on release, and lands the thrown item at the exact previewed terrace
+spot with visible mid-air and landed FX, no drag picture left and no walk started; after clearing the floor and switching
+view (`frameKey` change while `InstancedMesh.count === 0`), dragging a worn item in inventory mode onto the floor still
+renders its shard/glow/beam FX cleanly and stops short of solid walls; dropping over the panel header keeps the item in
+the stash; `--canary` blocks canvas drops so the check must catch both missing preview and failed drop)
 (`grassRingsGentle`: the light changed per band in a 0.5 m stride of the rings' middle, at most 12% (1.7%); `--canary`
 thins the far grass as they move) (`hoardShowsStash`: empty none at all, more as it fills; `--canary` reads
 five items as empty); the chest's draws (`chestDrawsFew`: at most 40, its parts of one material one mesh; `--canary` adds

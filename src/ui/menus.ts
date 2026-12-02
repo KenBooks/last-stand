@@ -15,7 +15,7 @@ import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
 import { equipFromStash, unequip, discard, discardEquipped, resetProfile, slotsFor } from '../loot/profile';
-import { throwItem, floorAt } from '../game/groundItems';
+import { throwItem, floorAt, previewDrop } from '../game/groundItems';
 import { saveSlot } from '../loot/saveSlots';
 import { openSaves } from './saves';
 import { bindTooltip, hideTooltip, itemTooltip } from './tooltip';
@@ -367,9 +367,21 @@ export function initMenus(h: MenuHooks): void {
     e.preventDefault();
     if (drag?.from === 'equip') { unequip(G.profile, drag.slot); sfx.click(); endDrag(); changed(); }
   });
-  // an item dragged out of the panels onto the game field is thrown on the floor
+  // an item dragged out of the panels onto the game field is thrown on the floor (with a landing preview while held)
   const field = (t: EventTarget | null): boolean => t === G.renderer.domElement;
-  document.addEventListener('dragover', (e) => { if (drag && field(e.target)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'move'; } });
+  document.addEventListener('dragover', (e) => {
+    if (!drag) return;
+    if (field(e.target)) {
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = 'move';
+      previewDrop(drag.item, floorAt(e.clientX, e.clientY));
+    } else {
+      previewDrop(null);
+    }
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (drag && field(e.target)) previewDrop(null);
+  });
   document.addEventListener('drop', (e) => {
     if (!drag || !field(e.target)) return;
     e.preventDefault();
@@ -1154,6 +1166,7 @@ function makeDraggable(el: HTMLElement, payload: ItemDrag | (() => ItemDrag | nu
 // Also called from drop handlers: a re-render may remove the dragged node before 'dragend' fires.
 function endDrag(): void {
   drag = null;
+  previewDrop(null);
   syncDiscard();
   document.querySelectorAll('.droppable, .over').forEach((n) => n.classList.remove('droppable', 'over'));
 }
