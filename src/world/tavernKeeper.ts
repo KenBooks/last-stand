@@ -78,8 +78,9 @@ export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickB
 export const KEEPER_WIPE8 = { paper: false, fist: false, small: false, edge: false, blink: false, underCask: false };
 /** Round 8's canaries of his turns and stands (Kenneth's pictures): `settleFirst`, his feet settled under him before he
  *  turns at a walk's end, as before (he stood a second or two first); `shelfAtKegs`, the plates' shelf looked at from
- *  beside the kegs, as before; `sweepByStools`, his sweep along the stools, as before. */
-export const KEEPER_TURN8 = { settleFirst: false, shelfAtKegs: false, sweepByStools: false };
+ *  beside the kegs, as before; `sweepByStools`, his sweep along the stools, as before; `cutCorners`, a point of his way
+ *  passed before the next is in sight, as before. */
+export const KEEPER_TURN8 = { settleFirst: false, shelfAtKegs: false, sweepByStools: false, cutCorners: false };
 export const KEEPER_WAYS5 = { sweepTogether: false, carrySweeping: false, padEarly: false, caskSteady: false, intoTable: false, attendBunched: false, darkWater: false };
 /** His watch on his own walks (round 5, "Got stuck while walking back"): a walk with no progress for `replanAfter` s
  *  is planned again round the heroes about, up to `replans` times, then given up for `resetAfter` s of no progress in
@@ -358,6 +359,13 @@ const SEAT_ROOM = 0.4;
 /** how near a seat he stands to collect a mug from a table (m off its circle: his shins at a bench, past the walk check's
  *  13 cm) */
 const SEAT_STAND = 0.2;
+/** and off a stool's circle (m: its legs splay some 8 cm past its seat, and his knee swings out stepping off) */
+const STOOL_STAND = 0.36;
+/** how much wider than its seat his ways keep a stool (m: past it, a stand by a table his ways must reach is cut off) */
+const STOOL_FEET = 0.05;
+/** the least his middle comes to a stool's middle, wherever his steps take him (m: its legs' feet some 0.25 out, his
+ *  knee 0.19 from his middle as he strides) */
+const STOOL_BODY = 0.45;
 /** collecting from a table: his reach from his spot to the mug (m) at which he bends his least and at which his most,
  *  and the two */
 // (a little bent however near the mug: stood upright over a near one, his forearm folded into his belly to take it,
@@ -395,6 +403,8 @@ const WIPE_STROKE = { along: 0.2, out: 0.05, period: 1.8 };
 /** the cask lying across the bar at his left as he pours (room m): its drum's radius and length, how far either side
  *  of its middle his towel's middle keeps along the bar (its radius, the towel's half length turned a little, a margin),
  *  and how high over the bar his hand carries the towel over it */
+/** how near a point of his way he must be to have passed it, its next not yet in sight (m) */
+const AT_CORNER = 0.12;
 /** how far round a bar stool's middle his ways keep his body off it, past his own width (m: its seat 0.17 round, its
  *  feet splayed to some 0.25) */
 const BAR_STOOL_KEEP = 0.4;
@@ -1103,7 +1113,10 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       ...b.obstacles.filter((o) => !inBox(o)),
       // (the round tables' tops, beside what the room's obstacles have of them)
       ...TABLE_TOPS.filter((t) => t.r !== undefined).map((t) => ({ x: t.x, z: t.z, r: t.r! + TABLE_WALK - 0.26, h: t.top })),
-      ...b.seats.flatMap((seat) => seat.circles),
+      // (a stool's a little wider, its legs splayed past its seat: set off past one as he still turned, his knee went
+      // 9 cm into its legs, Kenneth's round 8; every seat grown so, benches too, his ways to the long and party tables
+      // closed)
+      ...b.seats.flatMap((seat) => seat.circles.map((c) => (seat.ax === seat.bx && seat.az === seat.bz ? { ...c, r: c.r + STOOL_FEET } : c))),
       // (round their splayed feet and a stride's swing: round their seats alone, walking past one his ankle went 16 cm
       // into its legs, Kenneth's round 8, `lab tavern`)
       ...BAR_STOOLS.map((z) => ({ x: BAR_STOOL_X, z, r: BAR_STOOL_KEEP, h: BAR_STOOL_HIGH })),
@@ -1124,6 +1137,16 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     // (each table's top as it's drawn: a circle of its reach round its middle, he stood in the long table's ends)
     // (the canary's walk into a table's top let be)
     if (!KEEPER_WAYS5.intoTable) for (const t of TABLE_TOPS) keepOffTop(t, p, TABLE_KEEP);
+    // (and every stool, round its legs' splayed feet and his knee's swing: his ways keep off them, but set off at a pace
+    // with his heading still coming round, he curved through one, his knee 10 cm into its legs, Kenneth's round 8)
+    if (!KEEPER_TURN8.cutCorners) {
+      for (const c of stoolMiddles()) {
+        const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+        if (d >= STOOL_BODY || d < 1e-6) continue;
+        p.x = c.x + (dx / d) * STOOL_BODY;
+        p.z = c.z + (dz / d) * STOOL_BODY;
+      }
+    }
     if (KEEPER_STUCK.wall) {
       const w = stuckWall();
       if (p.x > w.x0 - HIPS_HALF && p.x < w.x1 + HIPS_HALF && p.z > w.z0 - HIPS_HALF && p.z < w.z1 + HIPS_HALF) p.z = p.z - w.z0 < w.z1 - p.z ? w.z0 - HIPS_HALF : w.z1 + HIPS_HALF;
@@ -1170,7 +1193,9 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     // (a little along the edge either way first, then further out: pushed straight out from a stool beside his spot, he
     // stood by its side 12 cm off it, `lab tavern`)
     const room = KEEPER_WAYS7.pickBentOver ? SEAT_ROOM : SEAT_STAND;
-    const clear = (x: number, z: number) => !seatCircles().some((c) => Math.hypot(x - c.x, z - c.z) < c.r + room);
+    // (a stool's legs splay past its seat: stood its seat's 20 cm off it, he stepped off through its legs, his knee 13 cm
+    // into them, Kenneth's round 8, `lab tavern --parts ways`)
+    const clear = (x: number, z: number) => !seatCircles().some((c) => Math.hypot(x - c.x, z - c.z) < c.r + (c.stool ? Math.max(room, STOOL_STAND) : room));
     for (let out = 0; out <= 0.8; out += 0.05) {
       for (const side of [0, 0.15, -0.15, 0.3, -0.3]) {
         const x = at.x + e.nx * out + left.x * side, z = at.z + e.nz * out + left.z * side;
@@ -1179,10 +1204,14 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     }
     return { x: at.x, z: at.z, facing };
   };
+  /** every stool's middle in the room, the bar's and the tables' (made once: the room's stools don't move) */
+  let stoolsAt: { x: number; z: number }[] | null = null;
+  const stoolMiddles = () => (stoolsAt ??= seatCircles().filter((c) => c.stool).map(({ x, z }) => ({ x, z })));
   /** the stools' and benches' circles about the room, and the bar's stools */
-  const seatCircles = (): { x: number; z: number; r: number }[] => [
-    ...b.seats.flatMap((seat) => seat.circles),
-    ...BAR_STOOLS.map((z) => ({ x: BAR_STOOL_X, z, r: 0.17 })),
+  // (a stool's seat is a point, a bench's runs along it)
+  const seatCircles = (): { x: number; z: number; r: number; stool: boolean }[] => [
+    ...b.seats.flatMap((seat) => seat.circles.map((c) => ({ ...c, stool: seat.ax === seat.bx && seat.az === seat.bz }))),
+    ...BAR_STOOLS.map((z) => ({ x: BAR_STOOL_X, z, r: 0.17, stool: true })),
   ];
   /** a tool fetched from its corner (his rag tucked away) or put back (his rag taken out again) */
   const toolStep = (tool: 'broom' | 'poker', fetch: boolean): Step => {
@@ -1533,8 +1562,17 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
    *  and faces its way. (Walked from point to point, he stopped at each and turned his whole body, "he does a bunch of
    *  these turns where he stops walking and looks left and right and then keep going".) */
   function walkOn(s: Step, dt: number): boolean {
-    // (the points passed: each within reach of the next leg, or behind him along it)
-    while (routeAt < route.length - 1 && Math.hypot(route[routeAt][0] - me.x, route[routeAt][1] - me.z) < (routeAt === 0 && steppingOut ? 0.12 : STEER.look * 0.6)) routeAt++;
+    // (the points passed: each within reach of the next leg, or behind him along it; and only once the next is in
+    // sight: passed 25 cm short of the corner at the aisle's head behind the bar's end, he steered straight down the
+    // aisle across the bar's keep-out and slid along its edge 3.7 s, `lab tavern --parts ways`)
+    // (or once he's at it, whatever he sees from there: in the narrow aisle behind the bar the grid sees nothing from
+    // where its keep-outs meet, and he circled a point he stood on 4 s)
+    const passed = (i: number) => {
+      const near = Math.hypot(route[i][0] - me.x, route[i][1] - me.z);
+      if (near >= (i === 0 && steppingOut ? 0.12 : STEER.look * 0.6)) return false;
+      return KEEPER_TURN8.cutCorners || near < AT_CORNER || nav().sees([me.x, me.z], route[i + 1]);
+    };
+    while (routeAt < route.length - 1 && passed(routeAt)) routeAt++;
     let left = Math.hypot(route[routeAt][0] - me.x, route[routeAt][1] - me.z);
     for (let i = routeAt + 1; i < route.length; i++) left += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]);
     // (the look-ahead drawn in where the line to it would cut a corner through what blocks his way)

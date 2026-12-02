@@ -464,6 +464,8 @@ export async function stuckRuns(tv: TavernKeeper, run: Stepper, roomOf: () => No
       forget();
       // (no progress on a walk: his way's end come no nearer, whether he stands or walks to and fro)
       let still = 0, best = Infinity, goalWas = '';
+      // (where he was each quarter second, said with his longest stall: what he did meanwhile)
+      const trail: string[] = [];
       for (let f = 0; f < (wall ? WALL_PARK : PARK_FOR); f++) {
         // (his work broken into now and then: ale asked, or another task set; not against the canary's wall, where each
         // new walk would start his watch again before it put him back)
@@ -484,7 +486,16 @@ export async function stuckRuns(tv: TavernKeeper, run: Stepper, roomOf: () => No
           const left = d.wayLeft;
           if (left < best - 0.1 || left < 0.1) { best = Math.min(best, left); still = 0; } else still++;
         } else still = 0;
-        if (still > longest) { longest = still; longestAt = `${park.name}: ${d.job}: ${d.step}, ${d.where}`; }
+        if (f % TRAIL_EVERY === 0) {
+          const at = tv.keeper()?.root.position;
+          trail.push(`${(f / RATE).toFixed(2)}s ${d.step || '-'} ${at ? `${at.x.toFixed(2)},${at.z.toFixed(2)}` : '-'} `
+            + `facing ${d.facing.toFixed(2)} left ${d.wayLeft.toFixed(2)}`);
+          if (trail.length > TRAIL_MOST) trail.shift();
+        }
+        if (still > longest) {
+          longest = still;
+          longestAt = `${park.name}: ${d.job}: ${d.step}, ${d.where}; his last ${TRAIL_MOST * TRAIL_EVERY / RATE} s: ${trail.join(' | ')}`;
+        }
       }
     }
   } finally {
@@ -502,6 +513,8 @@ export async function stuckRuns(tv: TavernKeeper, run: Stepper, roomOf: () => No
   return { lines, problems };
 }
 const PARK_FOR = 12 * RATE;
+/** his trail said with a stall: a point every `TRAIL_EVERY` frames, the last `TRAIL_MOST` of them */
+const TRAIL_EVERY = 15, TRAIL_MOST = 20;
 /** with the canary's wall, long enough for his watch to put him back at his stand (`KEEPER_STUCK.resetAfter`) */
 const WALL_PARK = 30 * RATE;
 

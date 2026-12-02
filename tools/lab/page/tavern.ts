@@ -68,7 +68,7 @@ import { boostThroughRun } from './keeperBoostRun';
 export interface TavernOptions {
   canary: boolean;
   looks?: boolean;
-  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost')[];
+  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways')[];
   /** with `looks`: round 5's moments alone, as the player sees them (with `canary`, as they were before it) */
   round5?: boolean;
   /** with `looks`: round 6's moments alone, as the player sees them (`keeperRound6.ts`) */
@@ -252,7 +252,7 @@ class Watch {
       this.feetSeen = false;
       this.hands.forget();
     }
-    this.hands.read(keeper, now, this.tv.body());
+    this.hands.read(keeper, `${now} (${this.tv.doing().where})`, this.tv.body());
     this.body.read(keeper, now);
     this.held.read(this.tv, keeper, now);
     this.limbs.read(keeper, keeper.root.parent!, now);
@@ -265,7 +265,7 @@ class Watch {
     this.round7.read(this.tv, keeper, now);
     this.carry.read(this.tv, keeper, now);
     this.barWipe.read(keeper, keeper.root.parent!, this.tv.doing().step, now);
-    this.furniture.read(keeper, keeper.root.parent!, this.tv.doing().job, this.tv.doing().step, now);
+    this.furniture.read(keeper, keeper.root.parent!, this.tv.doing().job, this.tv.doing().step, `${now} (${this.tv.doing().where})`);
     this.turnWait.read(this.tv, now);
     const planted = keeper.feet(this.feet);
     this.shapes ??= keeper.ankles.map((ankle) => footShape(ankle, keeper.root));
@@ -724,6 +724,14 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       problems.push(...touch.problems);
     }
     checkPipelines();
+    if (options.parts.includes('ways')) {
+      // (his walks with a hero in his way, read by the day's watch: in a minute, where the day takes seven)
+      await stand(lab, BY_DOOR, Math.PI / 2);
+      watch.forget();
+      const stuck = await stuckRuns(tv, watched, () => G.arena.rooms!.tavern.group, () => watch.forget(), options.canary);
+      lines.push(...stuck.lines, watch.gait.said(), watch.hands.said(), watch.furniture.said());
+      problems.push(...stuck.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
+    }
     if (options.parts.includes('boost')) {
       const boost = await boostThroughRun(lab, options.canary);
       lines.push(boost.text);

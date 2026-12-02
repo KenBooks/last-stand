@@ -33,6 +33,8 @@ const PARTS: readonly { joint: Part; r: number }[] = [
 /** the room's posts in its walls (room m: their footprints), as rooms.ts stands them: at each wall's ends and, along a
  *  wall over 8 m, its quarters, 0.2 m wide and 0.12 m out from the wall */
 const POST_WIDE = 0.2, POST_OUT = 0.12;
+/** his trail said with the worst: a point every `TRAIL_EVERY` frames, the last `TRAIL_MOST` of them */
+const TRAIL_EVERY = 15, TRAIL_MOST = 12;
 
 /** The worst of something, and where. */
 class Worst {
@@ -136,6 +138,9 @@ export class FurnitureWatch {
   private readonly at = new Vec3();
   private readonly local = new Vec3();
   private readonly hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
+  /** frames read, and where he was every `TRAIL_EVERY` of them, the last `TRAIL_MOST` */
+  private frame = 0;
+  private readonly trail: string[] = [];
 
   /** the room's half sizes and height, for its posts */
   constructor(private readonly half: readonly [number, number], private readonly high: number) {}
@@ -143,7 +148,15 @@ export class FurnitureWatch {
   /** whether his day must come to the shelf and the cask (the pictures' run sets each task) */
   asked = false;
 
-  read(keeper: Keeper, room: Node, job: string, step: string, doing: string): void {
+  read(keeper: Keeper, room: Node, job: string, step: string, said: string): void {
+    // (said with his last few seconds' trail, where he went into something: what took him there)
+    this.frame++;
+    if (this.frame % TRAIL_EVERY === 0) {
+      const at = keeper.root.position;
+      this.trail.push(`${job}: ${step} ${at.x.toFixed(2)},${at.z.toFixed(2)}`);
+      if (this.trail.length > TRAIL_MOST) this.trail.shift();
+    }
+    const doing = `${said}; his trail: ${this.trail.join(' | ')}`;
     // (found again till the barrels are: the room's still being seated)
     if (!this.found?.barrels.length) this.found = furnitureOf(room);
     if (!this.posts.length) this.posts = postsOf(this.half[0], this.half[1], this.high);

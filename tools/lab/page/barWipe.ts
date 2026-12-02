@@ -26,6 +26,8 @@ const BARE_MOST = 0.05;
 const BAR_WIPES = new Set(['wipe bar', 'attend']);
 /** how long a hand takes from one hold to the next (s: keeper.ts `ARM_BLEND`), and the frames a second */
 const HOLD_BLEND = 0.7, RATE = 60;
+/** how many frames the towel lies spread under his hand before its fingers are read (a fifth of a second) */
+const SPREAD_SETTLED = 12;
 
 /** The worst of something, and where. */
 class Worst {
@@ -63,6 +65,8 @@ export class BarWipeWatch {
 
   /** the step read last */
   private stepWas = '';
+  /** frames the towel's lain spread under his hand without a break */
+  private spreadFor = 0;
   /** frames at it with the towel not spread under his hand, and what he was doing at the last */
   bare = 0;
   bareAt = '';
@@ -85,10 +89,12 @@ export class BarWipeWatch {
       this.bareAt = doing;
     }
     if (!wiping || this.stepFor <= HOLD_BLEND || !spread) {
+      this.spreadFor = 0;
       this.seen = false;
       return;
     }
     this.frames++;
+    this.spreadFor++;
     // (his own towel's cloth, and thick as cloth)
     this.towel &&= pad.material === (keeper.rag as Mesh).material;
     pad.geometry.computeBoundingBox();
@@ -96,7 +102,11 @@ export class BarWipeWatch {
     // (open: his middle finger's joints curled little, as drawn)
     const hand = keeper.handBones[1];
     const curl = hand.f[1].j.reduce((sum, joint) => sum + Math.abs(joint.rotation.x), 0);
-    this.shut.see(curl, () => `his middle finger curled ${(curl * 180 / Math.PI).toFixed(0)}° in all, ${doing}`);
+    // (once it's lain under his hand a moment: closing to carry it over the cask, his hand was read curled the frame the
+    // towel was still drawn spread)
+    if (this.spreadFor >= SPREAD_SETTLED) {
+      this.shut.see(curl, () => `his middle finger curled ${(curl * 180 / Math.PI).toFixed(0)}° in all, ${doing}`);
+    }
     // (his palm down on it: the hand's own -z, out of its palm, hands.ts `hold`)
     hand.vis.getWorldQuaternion(this.turn);
     const down = -this.b.set(0, 0, -1).applyQuaternion(this.turn).y;

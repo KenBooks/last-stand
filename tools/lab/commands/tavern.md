@@ -178,7 +178,9 @@ corners spread, its bunch) inside the cask's drum or its stands; and nothing of 
 `page/keeperTurnWait.ts`: standing, from the frame the heading he's asked to take (`doing().asked`) is 0.3 rad or more
 off his facing to his first turning frame, at most 0.15 s (his feet settled first, up to 0.7 s, and squared again
 before the pivot). `--canary` adds the sweep along the stools, the bar wiped under the cask, the shelf from beside the
-kegs, and his feet settled before he turns. The canary's wall (`page/keeperRound5.ts`) sends him out before the bar
+kegs, and his feet settled before he turns. `--parts ways` runs his walks with a hero in his way alone, in about a
+minute, read by the day's watch (his gait, his hands, the furniture); a stall says his trail over its last 5 s, and a
+part of him in a barrel or a stool his trail over its last 3. The canary's wall (`page/keeperRound5.ts`) sends him out before the bar
 by its end, clear of the stools, once every mug's cleared and the talk is shut: sent between bar stools 3 and 4, with
 a mug left about or a talk open, he never went, and the wall was caught only where a later walk of his day happened to
 cross it. The ways of taking it begin once he's back at his stand and standing (a frame between two steps passed for

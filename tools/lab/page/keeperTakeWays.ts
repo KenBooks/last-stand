@@ -16,7 +16,9 @@ import { choosingAle, mugOnPage, pickAle, takeMug, waitingMug, type Stepper } fr
 import { viewAs } from './houses';
 
 /** the frames a serving, a choice and a walk to a mug may take */
-const SERVED_IN = 900, CHOSEN_IN = 90, WALKED_IN = 420, SETTLED = 90;
+// (`SERVED_IN`: 25 s, his walk round from where the checks before left him and back with a mug: at 15, he was taking it
+// off the shelf as the check gave up, round 8)
+const SERVED_IN = 1500, CHOSEN_IN = 90, WALKED_IN = 420, SETTLED = 90;
 /** how far the hero must have walked carrying it (m) */
 const CARRIED_LEAST = 0.6;
 
