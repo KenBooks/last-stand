@@ -43,7 +43,7 @@ export async function turnBack(step: () => Promise<void>, tv: TavernKeeper, keep
   }
   if (!walking) {
     const doing = tv.doing();
-    return { lines: [], problems: [`round 9: sent to the hearth, he never walked at his pace (${doing.job}: ${doing.step})`] };
+    return { lines: [], problems: [`turn back: sent to the hearth, he never walked at his pace (${doing.job}: ${doing.step})`] };
   }
   const turnedAt = inRoom(keeper), where = `${turnedAt.x.toFixed(2)}, ${turnedAt.z.toFixed(2)}`, heading = tv.doing().facing, pace = tv.doing().speed;
   const ahead = new Vec3(Math.sin(heading), 0, Math.cos(heading));
@@ -58,7 +58,7 @@ export async function turnBack(step: () => Promise<void>, tv: TavernKeeper, keep
   const went = `called back at ${where} walking at ${pace.toFixed(2)} m/s, he went on ${(most * 100).toFixed(0)} cm along his way `
     + `before he came back (${tv.doing().job}: ${tv.doing().step})`;
   const problems: string[] = [];
-  if (!back) problems.push(`round 9: called back walking, he never came back (${went})`);
-  else if (most > TURN_BACK_MOST) problems.push(`round 9: turned back walking in a loop: ${went}, at most ${TURN_BACK_MOST * 100}`);
-  return { lines: [`round 9: ${went}`], problems };
+  if (!back) problems.push(`turn back: called back walking, he never came back (${went})`);
+  else if (most > TURN_BACK_MOST) problems.push(`turn back: turned back walking in a loop: ${went}, at most ${TURN_BACK_MOST * 100}`);
+  return { lines: [`turn back: ${went}`], problems };
 }

@@ -161,14 +161,14 @@ export async function pickups(lab: Lab, tv: TavernKeeper, keeper: Keeper, step: 
   const room = keeper.root.parent!;
   const benches = benchesOf(room), { stools } = furnitureOf(room);
   if (!benches.length || !stools.length) {
-    return { lines, problems: [`round 9: the seats weren't found to read him against (${benches.length} benches, ${stools.length} stools)`], moments };
+    return { lines, problems: [`pickups: the seats weren't found to read him against (${benches.length} benches, ${stools.length} stools)`], moments };
   }
   let worst = -Infinity, worstAt = '', braced = 0;
   const spots = mugSpots().filter((spot) => !only || only.includes(spot.id));
   for (const spot of spots) {
     const where = `the ${spot.top.name} at ${spot.x.toFixed(2)}, ${spot.z.toFixed(2)} (${spot.name})`;
     const id = tv.mugs.mugs.find((m) => m.place.at === 'shelf')?.id;
-    if (id === undefined) { problems.push('round 9: no clean mug on the shelf to leave on a table'); break; }
+    if (id === undefined) { problems.push('pickups: no clean mug on the shelf to leave on a table'); break; }
     tv.mugs.move(id, { at: 'table', x: spot.x, z: spot.z, y: spot.top.top }, { full: 0.03, dirty: true });
     forget();
     const watch = new SeatWatch(benches, stools);
@@ -192,9 +192,9 @@ export async function pickups(lab: Lab, tv: TavernKeeper, keeper: Keeper, step: 
         const out = Math.hypot(laid.x - middle.x, laid.z - middle.z), most = out >= PLANTED_FAR ? PLANTED_OFF_FAR : PLANTED_OFF_MOST;
         hand = `his right hand planted ${right.flat ? 'flat' : 'as a fist'} on the table ${cm(out)} out, ${cm(off)} off `
           + `where it's laid (of ${cm(most)}), ${cm(over)} over it, his hands ${cm(apart)} apart`;
-        if (!right.flat) problems.push(`round 9: leaning on the table at ${where}, his planted hand isn't laid flat`);
-        if (off > most) problems.push(`round 9: leaning on the table at ${where}, his planted hand is ${cm(off)} off where it's laid`);
-        if (apart < HANDS_APART_LEAST) problems.push(`round 9: leaning on the table at ${where}, his hands are ${cm(apart)} apart, going to the mug together`);
+        if (!right.flat) problems.push(`pickups: leaning on the table at ${where}, his planted hand isn't laid flat`);
+        if (off > most) problems.push(`pickups: leaning on the table at ${where}, his planted hand is ${cm(off)} off where it's laid`);
+        if (apart < HANDS_APART_LEAST) problems.push(`pickups: leaning on the table at ${where}, his hands are ${cm(apart)} apart, going to the mug together`);
       } else hand = `no hand planted, his hands ${cm(apart)} apart`;
       moments.push({ label: `pickup-${spot.top.name}-${moments.length + 1}`, tiles: [...fromAbove(lab, keeper), ...fromHisSides(lab, keeper)],
         notes: [`taking up a mug at ${where}, ${hand}`] });
@@ -204,13 +204,13 @@ export async function pickups(lab: Lab, tv: TavernKeeper, keeper: Keeper, step: 
       watch.read(keeper, room, doing());
     }
     const deepest = watch.deepest > 0 ? `${cm(watch.deepest)} into a seat (${watch.at})` : `clear of every seat by ${cm(-watch.deepest)}`;
-    lines.push(`round 9: a mug at ${where}: ${took < 0 ? 'NEVER collected' : `collected in ${(took / 60).toFixed(1)} s, ${hand}`}; his body ${deepest}`);
-    if (took < 0) problems.push(`round 9: a mug at ${where} was never collected (${doing()})`);
-    if (tv.mugs.get(id).place.at !== 'shelf') problems.push(`round 9: the mug from ${where} was never shelved (${doing()})`);
-    if (watch.deepest > INTO_SEAT_MOST) problems.push(`round 9: collecting a mug at ${where}, ${watch.at}`);
+    lines.push(`pickups: a mug at ${where}: ${took < 0 ? 'NEVER collected' : `collected in ${(took / 60).toFixed(1)} s, ${hand}`}; his body ${deepest}`);
+    if (took < 0) problems.push(`pickups: a mug at ${where} was never collected (${doing()})`);
+    if (tv.mugs.get(id).place.at !== 'shelf') problems.push(`pickups: the mug from ${where} was never shelved (${doing()})`);
+    if (watch.deepest > INTO_SEAT_MOST) problems.push(`pickups: collecting a mug at ${where}, ${watch.at}`);
     if (watch.deepest > worst) { worst = watch.deepest; worstAt = `${where}: ${watch.at}`; }
   }
-  lines.push(`round 9: ${spots.length} pickups, his right hand planted at ${braced}; his body at its deepest `
+  lines.push(`pickups: ${spots.length} pickups, his right hand planted at ${braced}; his body at its deepest `
     + `${worst > 0 ? `${cm(worst)} into a seat` : `${cm(-worst)} clear of every seat`} (${worstAt})`);
   return { lines, problems, moments };
 }

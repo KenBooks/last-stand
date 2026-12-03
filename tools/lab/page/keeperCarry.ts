@@ -1,4 +1,4 @@
-// Victor's review of #1062, as the player sees it and measured (`lab tavern --looks --round7`'s first part): a mug
+// Victor's review of #1062, as the player sees it and measured (`lab tavern --looks --moments carry`): a mug
 // left dirty on the long table's side, as a hero's put down by its bench, collected by the keeper ("Lets fix this": he
 // bent right over the table from beyond its bench, his free arm hanging out palm up) and carried to the tub, read every
 // frame by the carry's measure (`carrySeen.ts`: his apron against his legs, his hands' turns back), pictured at the
@@ -7,8 +7,8 @@ import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured, Tile } from './lab';
 import { G } from '../../../src/state';
 import { TABLES } from '../../../src/data/tavern';
-import { KEEPER_WAYS7, type TavernKeeper } from '../../../src/world/tavernKeeper';
-import { PICK_REACH_MOST } from './keeperRound7';
+import { KEEPER_PICKUP, type TavernKeeper } from '../../../src/world/tavernKeeper';
+import { PICK_REACH_MOST } from './keeperPickReach';
 
 /** collecting from a table, his free hand on it: within this over its top (m) */
 export const BRACE_OVER_MOST = 0.08;
@@ -27,19 +27,19 @@ const RATE = 60;
 export interface Carried { lines: string[]; problems: string[]; moments: Pictured[] }
 
 /** The mug collected from the long table and carried off, pictured and measured; then collected again where he stood
- *  before Victor's review (the canary's: `KEEPER_WAYS7.pickBentOver`), which must read too far. */
+ *  before Victor's review (the canary's: `KEEPER_PICKUP.pickBentOver`), which must read too far. */
 export async function carryLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Promise<Carried> {
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   const id = tv.mugs.mugs.find((m) => m.place.at === 'shelf')?.id;
-  if (id === undefined) return { lines, problems: ['round 7: no mug to leave on the long table'], moments };
+  if (id === undefined) return { lines, problems: ['pick reach: no mug to leave on the long table'], moments };
   const { reach, braced } = await collected(lab, tv, keeper, id);
   if (reach < 0) {
-    problems.push(`round 7: he never came to collect the mug from the long table (${tv.doing().job}: ${tv.doing().step})`);
+    problems.push(`pick reach: he never came to collect the mug from the long table (${tv.doing().job}: ${tv.doing().step})`);
     return { lines, problems, moments };
   }
-  lines.push(`round 7: the long table's mug by its bench collected from ${(reach * 100).toFixed(0)} cm away, his free hand ${braced.said}`);
-  if (reach > PICK_REACH_MOST) problems.push(`round 7: he bent over the table collecting a mug: it was ${(reach * 100).toFixed(0)} cm from him`);
-  if (!braced.on) problems.push(`round 7: his free hand hung collecting a mug from a table: ${braced.said}`);
+  lines.push(`pick reach: the long table's mug by its bench collected from ${(reach * 100).toFixed(0)} cm away, his free hand ${braced.said}`);
+  if (reach > PICK_REACH_MOST) problems.push(`pick reach: he bent over the table collecting a mug: it was ${(reach * 100).toFixed(0)} cm from him`);
+  if (!braced.on) problems.push(`pick reach: his free hand hung collecting a mug from a table: ${braced.said}`);
   // (at Victor's angle: from over his left shoulder and above, looking down onto the table; and from his sides)
   moments.push(shot(lab, keeper, '53-collect', ['back', 'left', 'right'], 'collecting the mug from the long table by its bench, '
     + 'from behind him and his sides (Victor\'s picture was from behind his left shoulder)', 'chest', 2.6));
@@ -65,9 +65,9 @@ export async function carryLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Pr
   problems.push(...watch.problems());
   // (the canary: collected from where he stood before, beyond the bench, it must read too far)
   await settleWith(lab, tv, id);
-  KEEPER_WAYS7.pickBentOver = true;
-  const planted = await collected(lab, tv, keeper, id).finally(() => { KEEPER_WAYS7.pickBentOver = false; });
-  lines.push(`round 7 (canary): collected as before, ${(planted.reach * 100).toFixed(0)} cm away, his free hand ${planted.braced.said}`);
+  KEEPER_PICKUP.pickBentOver = true;
+  const planted = await collected(lab, tv, keeper, id).finally(() => { KEEPER_PICKUP.pickBentOver = false; });
+  lines.push(`pick reach (canary): collected as before, ${(planted.reach * 100).toFixed(0)} cm away, his free hand ${planted.braced.said}`);
   if (planted.reach <= PICK_REACH_MOST && planted.braced.on) problems.push(`canary: a mug collected bent over the table, his free hand hanging, went unseen`);
   await settleWith(lab, tv, id);
   return { lines, problems, moments };

@@ -134,12 +134,13 @@ export const KEEPER_ARMS = { offBody: true };
 /** (a switch for `lab tavern --canary`: his walk with no lift and his hips not lowered, legs straight, which its knee
  *  check must catch) */
 export const KEEPER_GAIT = { flat: false, cross: false };
-/** (Victor's review of #1062, `lab tavern --canary`: the apron's skirt left as built over his legs; his carried hand
- *  shaken a centimetre either way, frame by frame; round 8's, his lean and bend eased as a share a frame, as before) */
-export const KEEPER_LOOKS7 = { apronStill: false, shake: false, snapLean: false };
-/** (`lab tavern --canary`, round 9: a fist round a handle seated by a point on its back, as before, the handle beside
- *  it; planted with tavernKeeper.ts's `KEEPER_ROUND9.lowerFloats`) */
-export const KEEPER_GRIP9 = { back: false };
+/** (switches for `lab tavern --canary`, how steady his body is drawn: `apronStill`, the apron's skirt left as built
+ *  over his legs; `shake`, his carried hand shaken a centimetre either way, frame by frame (Victor's review of #1062);
+ *  `snapLean`, his lean and bend eased as a share a frame, as before Kenneth's notes) */
+export const KEEPER_STEADY = { apronStill: false, shake: false, snapLean: false };
+/** (a switch for `lab tavern --canary`: `back`, a fist round a handle seated by a point on its back, the handle beside
+ *  it, as before Kenneth's notes; planted with tavernKeeper.ts's `KEEPER_BROOM.lowerFloats`) */
+export const KEEPER_FIST_SEAT = { back: false };
 /** his bend's and his lean's (and his knees') springs (1/s: critically damped, near the pace the shares eased at) */
 // (`LEAN_SPRING` at 7, his lean came a little behind his reach drawing a mug in, his forearm 2.3 cm into his belly)
 const BEND_SPRING = 9, LEAN_SPRING = 10;
@@ -544,7 +545,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
         h.vis.updateWorldMatrix(true, false);
         // (the fist's own axis, the handle through its palm: the point taken on its back, 0.03 m out of +z where the palm
         // is -z, put the back of his lower hand on the broom's handle and the fist beside it, Kenneth's round 9)
-        h.vis.localToWorld(KEEPER_GRIP9.back ? at.set(0, -0.085, 0.03) : fistAxisLocal(h, g.r ?? 0.015, at));
+        h.vis.localToWorld(KEEPER_FIST_SEAT.back ? at.set(0, -0.085, 0.03) : fistAxisLocal(h, g.r ?? 0.015, at));
       } else if (g.flat) {
         poseHand(h, FLAT_HAND.curl, FLAT_HAND.spread, 0, 0, 0);
         layFlat(h, g.flat);
@@ -582,7 +583,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   const springV = [0, 0, 0];
   /** `x` a frame nearer `to` on a critically damped spring of `rate` (1/s), its speed kept in `springV[i]` */
   const spring = (i: number, x: number, to: number, rate: number, dt: number): number => {
-    if (KEEPER_LOOKS7.snapLean) return damp(x, to, rate, dt);
+    if (KEEPER_STEADY.snapLean) return damp(x, to, rate, dt);
     const v = springV[i];
     springV[i] = v + (rate * rate * (to - x) - 2 * rate * v) * dt;
     return x + springV[i] * dt;
@@ -693,7 +694,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
     // (the canary's straight legs: his knees locked after the gait has placed them)
     if (KEEPER_GAIT.flat && walkSpeed > 0.3) { j.kneeL.quaternion.identity(); j.kneeR.quaternion.identity(); }
     j.root.updateMatrixWorld(true);
-    if (!KEEPER_LOOKS7.apronStill) apronCloth.lay();
+    if (!KEEPER_STEADY.apronStill) apronCloth.lay();
     // --- the body: leaning over his work, the head on what he looks at ---
     j.spine.rotation.x += 0.03 + (bend + lean) * 0.42 + (crouch + knees) * 0.2;
     j.chest.rotation.x += (bend + lean) * 0.18;
@@ -778,7 +779,7 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
       // (a goal inside him is met where his body lets the hand come: on him, not through him)
       if (KEEPER_ARMS.offBody) pushOutOf(handAt, 0.05);
       kindOff[i].multiplyScalar(Math.exp(-KIND_EASE * dt));
-      if (KEEPER_LOOKS7.snapLean) { swing.qs.copy(shoulder.quaternion); swing.qe.copy(elbow.quaternion); } else { swing.qs.copy(blendFrom[i].qs); swing.qe.copy(blendFrom[i].qe); }
+      if (KEEPER_STEADY.snapLean) { swing.qs.copy(shoulder.quaternion); swing.qe.copy(elbow.quaternion); } else { swing.qs.copy(blendFrom[i].qs); swing.qe.copy(blendFrom[i].qe); }
       reach(left, { ...goal, at: handAt });
       solved[i].qs.copy(shoulder.quaternion);
       solved[i].qe.copy(elbow.quaternion);
@@ -909,13 +910,13 @@ export function* keeperSteps(): Generator<void, Keeper, undefined> {
   }
 
   /** each arm's swing as the walk cycle sets it, eased from the last frame's (`ARM_SWING_EASE`), its shoulder and its
-   *  elbow: the canary's (`KEEPER_LOOKS7.shake`) left as the cycle sets it */
+   *  elbow: the canary's (`KEEPER_STEADY.shake`) left as the cycle sets it */
   function easeSwing(dt: number): void {
     const by = 1 - Math.exp(-ARM_SWING_EASE * dt);
     for (const i of [0, 1] as const) {
       const [shoulder, elbow] = i ? [j.shoulderR, j.elbowR] : [j.shoulderL, j.elbowL];
       const was = swingWas[i];
-      if (was.seen && !KEEPER_LOOKS7.shake) {
+      if (was.seen && !KEEPER_STEADY.shake) {
         shoulder.quaternion.copy(was.qs.slerp(shoulder.quaternion, by));
         elbow.quaternion.copy(was.qe.slerp(elbow.quaternion, by));
       }

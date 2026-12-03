@@ -147,10 +147,10 @@ export class CarryWatch {
 
   problems(): string[] {
     const out: string[] = [];
-    if (!this.walkFrames) out.push('round 7: he was never read walking');
-    if (this.apron.value > APRON_INTO_MOST) out.push(`round 7: his legs went through his apron walking: ${this.apron.at}`);
-    if (!this.carryFrames) out.push('round 7: he was never read walking with a mug');
-    if (this.turnsMost.value > HAND_TURNS_MOST) out.push(`round 7: a hand shook walking with a mug: ${this.turnsMost.at}`);
+    if (!this.walkFrames) out.push('carry: he was never read walking');
+    if (this.apron.value > APRON_INTO_MOST) out.push(`carry: his legs went through his apron walking: ${this.apron.at}`);
+    if (!this.carryFrames) out.push('carry: he was never read walking with a mug');
+    if (this.turnsMost.value > HAND_TURNS_MOST) out.push(`carry: a hand shook walking with a mug: ${this.turnsMost.at}`);
     return out;
   }
 
@@ -158,7 +158,7 @@ export class CarryWatch {
     const apron = this.apron.value === -Infinity ? '-' : `${(this.apron.value * 100).toFixed(1)} cm (${this.apron.at})`;
     const turns = this.turnsMost.value === -Infinity ? '-' : `${this.turnsMost.value} (${this.turnsMost.at})`;
     const bare = this.turnsBare.value === -Infinity ? '-' : `${this.turnsBare.value} (${this.turnsBare.at})`;
-    return `round 7: walking (${this.walkFrames} frames) the apron at most ${apron} into a trouser leg; with a mug `
+    return `carry: walking (${this.walkFrames} frames) the apron at most ${apron} into a trouser leg; with a mug `
       + `(${this.carryFrames} frames) a hand turned back at most ${turns} times in a second, with nothing in his hands `
       + `at most ${bare}; that worst second's hand, frame by frame in his chest's frame (cm, @ his body's speed in cm/s): ${this.worstTrace || '-'}`;
   }

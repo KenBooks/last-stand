@@ -1,7 +1,7 @@
-// The keeper wiping the bar as Kenneth filmed it (round 7's clip, `lab tavern --looks --round7`'s first part): the hero
-// stood at the bar facing him, as Kenneth did, so he comes and wipes it as he waits; the screen as the player sees it
-// over the shoulder, and a strip from before him close on his hand and the towel through a few of his strokes, read by
-// `barWipe.ts` meanwhile.
+// The keeper wiping the bar as Kenneth filmed it (his clip, `lab tavern --looks --moments barWipe`; standing, from
+// above, `--moments barWipeAbove`, `wipeStandingLooks`): the hero stood at the bar facing him, as Kenneth did, so he
+// comes and wipes it as he waits; the screen as the player sees it over the shoulder, and a strip from before him close
+// on his hand and the towel through a few of his strokes, read by `barWipe.ts` meanwhile.
 import { Node, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured, Tile } from './lab';
 import { G } from '../../../src/state';
@@ -10,6 +10,7 @@ import { keeperTalk, type TavernKeeper } from '../../../src/world/tavernKeeper';
 import type { Keeper } from '../../../src/entities/models/keeper';
 import { viewAs } from './houses';
 import { BarWipeWatch } from './barWipe';
+import { framesUntil } from './keeperKit';
 
 /** how long he's given to begin wiping, how long he's watched at it before the pictures, the strip's frames: one every
  *  `EVERY`, `MOST` of them (frames) */
@@ -53,7 +54,7 @@ async function wipedAtTheBar(lab: Lab, tv: TavernKeeper, keeper: Keeper, room: N
     await lab.step(1);
     begun = tv.doing().step === 'attend';
   }
-  if (!begun) return { lines, problems: [`round 8: he never came to wipe the bar before the hero (${tv.doing().job}: ${tv.doing().step})`], moments };
+  if (!begun) return { lines, problems: [`bar wipe: he never came to wipe the bar before the hero (${tv.doing().job}: ${tv.doing().step})`], moments };
   await viewAs(lab, 'top');
   for (let f = 0; f < SETTLE; f++) {
     await lab.step(1);
@@ -83,7 +84,7 @@ async function wipedAtTheBar(lab: Lab, tv: TavernKeeper, keeper: Keeper, room: N
     await lab.step(1);
     watch.read(keeper, room, tv.doing().step, `${tv.doing().job}: ${tv.doing().step}, the rag ${tv.doing().rag}`, tv.doing().wiping);
     if (tv.doing().job !== 'attend') {
-      lines.push(`round 8: he left the bar ${(f / 60).toFixed(2)} s into the strip, for ${tv.doing().job}: ${tv.doing().step} (${tv.doing().where})`);
+      lines.push(`bar wipe: he left the bar ${(f / 60).toFixed(2)} s into the strip, for ${tv.doing().job}: ${tv.doing().step} (${tv.doing().where})`);
       break;
     }
     shares.push(tv.doing().wiping);
@@ -95,7 +96,7 @@ async function wipedAtTheBar(lab: Lab, tv: TavernKeeper, keeper: Keeper, room: N
     + `the bar, a frame every ${(EVERY / 60).toFixed(2)} s`] });
   // (seen level with the bar the towel is edge on: its stripes and the hand's lie on it read from over it)
   moments.push({ label: '62-wipe-bar-above', tiles: above, notes: ['the same frames from straight over his hand'] });
-  lines.push(`round 9: the strip begun ${(waited / 60).toFixed(2)} s after the first picture, his wipe in it ${Math.min(...shares).toFixed(2)} to ${Math.max(...shares).toFixed(2)} of a stroke (${tv.doing().job}: ${tv.doing().step})`);
+  lines.push(`bar wipe: the strip begun ${(waited / 60).toFixed(2)} s after the first picture, his wipe in it ${Math.min(...shares).toFixed(2)} to ${Math.max(...shares).toFixed(2)} of a stroke (${tv.doing().job}: ${tv.doing().step})`);
   lines.push(watch.said());
   problems.push(...watch.problems());
   return { lines, problems, moments };
@@ -125,4 +126,39 @@ function fromBefore(lab: Lab, keeper: Keeper, at: Vec3, distance: number,
   lab.model.root.visible = true;
   G.player.facing = facing;
   return tiles;
+}
+
+/** the standing wipe's frames: one every `WIPE_EVERY` frames (a circle is about 2.7 s), `WIPE_MOST` of them */
+const WIPE_EVERY = 20, WIPE_MOST = 8;
+
+/** His bar wiped through several circles, from the hero's side of the bar: the whole screen once, and a strip of
+ *  frames close on his hands. */
+export async function wipeStandingLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper, problems: string[]): Promise<Pictured[]> {
+  tv.setTask('wipeBar');
+  if (!await framesUntil(lab, () => tv.doing().step === 'wipe bar')) {
+    problems.push(`bar wipe: he never wiped the bar (${tv.doing().job}: ${tv.doing().step})`);
+    return [];
+  }
+  // (once his hand has come onto the bar)
+  await lab.step(60);
+  const out: Pictured[] = [await lab.screen('41-wipe-bar-top', ['wiping the bar standing, from above'])];
+  const tiles: Tile[] = [];
+  for (let f = 0; tiles.length < WIPE_MOST && f < WIPE_EVERY * WIPE_MOST * 2; f++) {
+    await lab.step(1);
+    if (tv.doing().step !== 'wipe bar') break;
+    if (f % WIPE_EVERY) continue;
+    // (framed on his wiping hand, a little over the top: framed on his middle, his hand worked at the frame's edge)
+    const hands: [Vec3, Vec3] = [new Vec3(), new Vec3()];
+    keeper.hands(hands);
+    const facing = G.player.facing;
+    G.player.facing = keeper.root.rotation.y;
+    lab.model.root.visible = false;
+    tiles.push(...lab.capture(['front'], { at: hands[1].setY(hands[1].y + 0.08), distance: 1.1 })
+      .map((tile) => ({ ...tile, view: `${(f / 60).toFixed(2)} s` })));
+    lab.model.root.visible = true;
+    G.player.facing = facing;
+  }
+  out.push({ label: '41-wipe-bar', tiles, notes: [`wiping the bar standing, from the hero's side of it: a frame every `
+    + `${(WIPE_EVERY / 60).toFixed(2)} s, his rag on the top under his palm, his other hand at his side`] });
+  return out;
 }

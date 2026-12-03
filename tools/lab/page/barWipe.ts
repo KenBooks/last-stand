@@ -178,33 +178,33 @@ export class BarWipeWatch {
 
   problems(): string[] {
     const out: string[] = [];
-    if (!this.frames) return ['round 8: he was never read wiping the bar with his towel spread'];
+    if (!this.frames) return ['bar wipe: he was never read wiping the bar with his towel spread'];
     if (this.bare > this.frames * BARE_MOST) {
-      out.push(`round 8: the towel was neither spread under his hand nor seen in it ${this.bare} frames of ${this.bare + this.frames}: ${this.bareAt}`);
+      out.push(`bar wipe: the towel was neither spread under his hand nor seen in it ${this.bare} frames of ${this.bare + this.frames}: ${this.bareAt}`);
     }
-    if (!this.towel) out.push('round 8: the cloth spread under his hand wiping the bar isn\'t his towel');
-    if (this.thick < CLOTH_THICK_LEAST) out.push(`round 8: the cloth spread under his hand is ${(this.thick * 1000).toFixed(0)} mm thick, a sheet`);
-    if (-this.palmUp.value < PALM_DOWN_LEAST) out.push(`round 8: his hand wiping the bar wasn't flat on it: ${this.palmUp.at}`);
-    if (this.shut.value > CURL_MOST) out.push(`round 8: his hand wiping the bar was shut: ${this.shut.at}`);
-    if (this.narrow.value !== -Infinity && -this.narrow.value < SPAN_LEAST) out.push(`round 8: his hand wiping the bar went barely moving, ${this.narrow.at}`);
+    if (!this.towel) out.push('bar wipe: the cloth spread under his hand wiping the bar isn\'t his towel');
+    if (this.thick < CLOTH_THICK_LEAST) out.push(`bar wipe: the cloth spread under his hand is ${(this.thick * 1000).toFixed(0)} mm thick, a sheet`);
+    if (-this.palmUp.value < PALM_DOWN_LEAST) out.push(`bar wipe: his hand wiping the bar wasn't flat on it: ${this.palmUp.at}`);
+    if (this.shut.value > CURL_MOST) out.push(`bar wipe: his hand wiping the bar was shut: ${this.shut.at}`);
+    if (this.narrow.value !== -Infinity && -this.narrow.value < SPAN_LEAST) out.push(`bar wipe: his hand wiping the bar went barely moving, ${this.narrow.at}`);
     if (this.longestWipe > WIPE_SPELL_MOST) {
-      out.push(`round 9: waiting at the bar he wiped ${this.longestWipe.toFixed(1)} s without a rest (at most ${WIPE_SPELL_MOST})`);
+      out.push(`bar wipe: waiting at the bar he wiped ${this.longestWipe.toFixed(1)} s without a rest (at most ${WIPE_SPELL_MOST})`);
     }
     const clock = spellsRead();
     if (clock.longest > WIPE_SPELL_MOST || !clock.rests) {
-      out.push(`round 9: his clock at the bar: over ${SPELLS_READ} s he wiped ${clock.longest.toFixed(1)} s without a rest, ${clock.rests} rests`);
+      out.push(`bar wipe: his clock at the bar: over ${SPELLS_READ} s he wiped ${clock.longest.toFixed(1)} s without a rest, ${clock.rests} rests`);
     }
     if (this.attendTime > ATTEND_FOR_A_REST && !this.rests) {
-      out.push(`round 9: waiting at the bar ${this.attendTime.toFixed(0)} s he never stopped wiping`);
+      out.push(`bar wipe: waiting at the bar ${this.attendTime.toFixed(0)} s he never stopped wiping`);
     }
-    if (this.travel() < TRAVEL_LEAST) out.push(`round 8: his hand wiping the bar went ${(this.travel() * 100).toFixed(0)} cm a second, barely moving`);
+    if (this.travel() < TRAVEL_LEAST) out.push(`bar wipe: his hand wiping the bar went ${(this.travel() * 100).toFixed(0)} cm a second, barely moving`);
     return out;
   }
 
   said(): string {
     const open = this.shut.value === -Infinity ? '-' : this.shut.at;
     const span = this.narrow.value === -Infinity ? '-' : this.narrow.at;
-    return `round 8: wiping the bar (${this.frames} frames, the towel spread; ${this.bare} not: ${this.bareAt || '-'}): the cloth ${this.towel ? 'his towel' : 'NOT his towel'}, `
+    return `bar wipe: wiping the bar (${this.frames} frames, the towel spread; ${this.bare} not: ${this.bareAt || '-'}): the cloth ${this.towel ? 'his towel' : 'NOT his towel'}, `
       + `${(this.thick * 1000).toFixed(0)} mm thick; at most ${open} ; ${this.palmUp.at || 'his palm -'}; the narrowest stroke ${span}; his hand `
       + `${(this.travel() * 100).toFixed(0)} cm a second along the bar on the average; waiting there ${this.attendTime.toFixed(0)} s, `
       + `${this.rests} rests, his longest wipe ${this.longestWipe.toFixed(1)} s`;

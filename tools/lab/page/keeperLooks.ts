@@ -10,7 +10,7 @@ import type { TavernKeeper } from '../../../src/world/tavernKeeper';
 import type { Keeper } from '../../../src/entities/models/keeper';
 import { villageObject } from '../../../src/game/village';
 import { BACK, BAR, BAR_STOOL_X, BAR_STOOLS, TUB } from '../../../src/data/tavern';
-import { KEEPER_TAKE, KEEPER_WAYS5 } from '../../../src/world/tavernKeeper';
+import { KEEPER_BROOM, KEEPER_FREE_HAND, KEEPER_PICKUP, KEEPER_RAG, KEEPER_TAKE, KEEPER_WASH } from '../../../src/world/tavernKeeper';
 import { drinkChoice } from '../../../src/game/drinkChoice';
 import { tavernLink } from '../../../src/net/tavernLink';
 import { stand, viewAs } from './houses';
@@ -85,14 +85,14 @@ let turnRate = 0;
 const turning = (tv: TavernKeeper): boolean => tv.keeper() !== undefined && Math.abs(turnRate) > 0.7;
 
 /** The keeper's looks, each from its angles: the moments pictured, and what couldn't be taken. */
-export async function keeperLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper, only5 = false, before = false): Promise<{ moments: Pictured[]; problems: string[] }> {
+export async function keeperLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper, chores = false, before = false): Promise<{ moments: Pictured[]; problems: string[] }> {
   const moments: Pictured[] = [], problems: string[] = [];
   await stand(lab, BY_DOOR, Math.PI / 2);
-  if (only5) {
-    // (round 5's moments alone, as the player sees them; `before`, as they were: the canary's switches put back)
+  if (chores) {
+    // (his chores' moments alone, as the player sees them; `before`, as they were: the canary's switches put back)
     setBefore(before);
     try {
-      for (const seen of SEEN5) await asSeen(lab, tv, keeper, seen, moments, problems);
+      for (const seen of CHORES_SEEN) await asSeen(lab, tv, keeper, seen, moments, problems);
       moments.push(...await heroMoments(lab, tv, problems, before));
     } finally {
       setBefore(false);
@@ -242,8 +242,8 @@ function broomInHand(_tv: TavernKeeper, keeper: Keeper): boolean {
   return !!holder && holder.parent !== keeper.root.parent;
 }
 
-/** round 5's moments of his, each as the player sees it (from above and over the shoulder) */
-const SEEN5: readonly Seen[] = [
+/** his chores' moments, each as the player sees it (from above and over the shoulder) */
+const CHORES_SEEN: readonly Seen[] = [
   // (his footwork on the spot, round 5's last brief: his feet settled under him at a walk's end, a step of his turn on
   // the spot, his hips after his foot, and setting off)
   {
@@ -292,13 +292,13 @@ const SEEN5: readonly Seen[] = [
 
 /** The canary's switches set as they were before round 5 (`before`), or as they are. */
 function setBefore(before: boolean): void {
-  KEEPER_WAYS5.sweepTogether = before;
-  KEEPER_WAYS5.carrySweeping = before;
-  KEEPER_WAYS5.padEarly = before;
-  KEEPER_WAYS5.caskSteady = before;
-  KEEPER_WAYS5.attendBunched = before;
-  KEEPER_WAYS5.intoTable = before;
-  KEEPER_WAYS5.darkWater = before;
+  KEEPER_BROOM.sweepTogether = before;
+  KEEPER_BROOM.carrySweeping = before;
+  KEEPER_RAG.padEarly = before;
+  KEEPER_FREE_HAND.caskSteady = before;
+  KEEPER_RAG.attendBunched = before;
+  KEEPER_PICKUP.intoTable = before;
+  KEEPER_WASH.darkWater = before;
   KEEPER_TAKE.bothE = before;
   KEEPER_TAKE.toCounter = before;
 }

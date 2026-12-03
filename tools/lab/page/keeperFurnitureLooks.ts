@@ -1,4 +1,4 @@
-// Round 8's pictures of the keeper by the furniture Kenneth found him in (`lab tavern --looks --round7`'s last part):
+// Pictures of the keeper by the furniture Kenneth found him in (`lab tavern --looks --moments furniture`, his notes):
 // sweeping past the bar stools, the bar wiped where the cask lies on it, and the plates' shelf looked at clear of the
 // kegs on their rack, each a strip of frames from high behind him (as Kenneth's pictures were taken) and from his side,
 // in the room's light. What they show is read every frame of his day by `keeperFurniture.ts`.
@@ -39,10 +39,10 @@ const MOMENTS: readonly Moment[] = [
 ];
 
 /** What it gives `lab tavern`. */
-export interface Round8Seen { lines: string[]; problems: string[]; moments: Pictured[] }
+export interface FurnitureSeen { lines: string[]; problems: string[]; moments: Pictured[] }
 
 /** Each moment come to and pictured in a strip. */
-export async function round8Looks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Promise<Round8Seen> {
+export async function furnitureLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper): Promise<FurnitureSeen> {
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   // (each moment read every frame as it's come to and pictured, the shelf and the cask asked for)
   const watch = new FurnitureWatch(HOUSES.tavern.half, HOUSES.tavern.high);
@@ -60,7 +60,7 @@ export async function round8Looks(lab: Lab, tv: TavernKeeper, keeper: Keeper): P
       come = tv.doing().step === moment.step && (moment.ready?.(keeper) ?? true);
     }
     if (!come) {
-      problems.push(`round 8: ${moment.label} never came (${tv.doing().job}: ${tv.doing().step})`);
+      problems.push(`furniture: ${moment.label} never came (${tv.doing().job}: ${tv.doing().step})`);
       continue;
     }
     const tiles: Tile[] = [];
@@ -70,7 +70,7 @@ export async function round8Looks(lab: Lab, tv: TavernKeeper, keeper: Keeper): P
       tiles.push(...strip(lab, keeper, moment.views, `${(f / 60).toFixed(1)} s`));
     }
     moments.push({ label: moment.label, tiles, notes: [`${moment.note}, a frame every ${(EVERY / 60).toFixed(1)} s`] });
-    lines.push(`round 8: ${moment.label} pictured (${tiles.length} frames)`);
+    lines.push(`furniture: ${moment.label} pictured (${tiles.length} frames)`);
   }
   lines.push(watch.said());
   problems.push(...watch.problems());

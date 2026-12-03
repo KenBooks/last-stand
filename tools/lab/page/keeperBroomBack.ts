@@ -189,7 +189,7 @@ export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step
   const room = keeper.root.parent!;
   const benches = benchesOf(room), { stools } = furnitureOf(room);
   if (!benches.length || !stools.length) {
-    return { lines, problems: [`round 9: the seats weren't found (${benches.length} benches, ${stools.length} stools)`], moments };
+    return { lines, problems: [`broom back: the seats weren't found (${benches.length} benches, ${stools.length} stools)`], moments };
   }
   const homes = stoolHomes(stools);
   const at = () => `${tv.doing().job}: ${tv.doing().step}`;
@@ -209,26 +209,26 @@ export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step
     }
     for (let f = 0; f < FETCH_IN && tv.doing().step === 'fetch broom'; f++) await step();
     if (!fetched) {
-      problems.push(`round 9: sweep ${n + 1}: he never took the broom up (${at()})`);
+      problems.push(`broom back: sweep ${n + 1}: he never took the broom up (${at()})`);
       break;
     }
     const trip = await round(lab, tv, keeper, step, room, benches, stools, homes);
     if (!trip) {
-      problems.push(`round 9: sweep ${n + 1}: he never came back to put the broom away (${at()})`);
+      problems.push(`broom back: sweep ${n + 1}: he never came back to put the broom away (${at()})`);
       break;
     }
     trips.push(trip);
     const name = `round ${n + 1} (${COLOUR_NAMES[n % COLOUR_NAMES.length]}, ${own ? 'begun on his own' : 'asked'})`;
     const deg = Math.round(Math.abs(trip.turned) * 180 / Math.PI);
-    lines.push(`round 9: ${name}: walking back ${sideOf(trip)} from ${said2(trip.points[trip.backFrom])}, ${turnName(trip.turn)} round it (${deg} degrees)`,
+    lines.push(`broom back: ${name}: walking back ${sideOf(trip)} from ${said2(trip.points[trip.backFrom])}, ${turnName(trip.turn)} round it (${deg} degrees)`,
       `  nearest a seat walking out ${trip.out.at}`, `  sweeping ${trip.sweeping.at}`, `  walking back ${trip.back.at}`,
       `  ${trip.threaded || 'never between a stool and its table or the bar'}; ${trip.shoved || 'never pushed off a stool'}`,
       `  ${watch.said()}`);
     for (const [stretch, nearest] of [['walking out', trip.out], ['sweeping', trip.sweeping], ['walking back', trip.back]] as const) {
-      if (nearest.room < BACK_CLEAR_LEAST) problems.push(`round 9: ${name}, ${stretch}: ${nearest.at} (at least ${cm(BACK_CLEAR_LEAST)})`);
+      if (nearest.room < BACK_CLEAR_LEAST) problems.push(`broom back: ${name}, ${stretch}: ${nearest.at} (at least ${cm(BACK_CLEAR_LEAST)})`);
     }
-    if (trip.threaded) problems.push(`round 9: ${name}: ${trip.threaded}`);
-    if (trip.shoved) problems.push(`round 9: ${name}: ${trip.shoved}`);
+    if (trip.threaded) problems.push(`broom back: ${name}: ${trip.threaded}`);
+    if (trip.shoved) problems.push(`broom back: ${name}: ${trip.shoved}`);
     problems.push(...watch.problems().map((problem) => `${name}: ${problem}`));
     moments.push({ label: `broomback-${n + 1}-back`, tiles: trip.back.seen, notes: [`${name}, walking back ${sideOf(trip)}: ${trip.back.at}`] });
     moments.push({ label: `broomback-${n + 1}-sweeping`, tiles: trip.sweeping.seen, notes: [`${name}, sweeping: ${trip.sweeping.at}`] });
@@ -237,7 +237,7 @@ export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step
   }
   for (let n = 1; n < trips.length; n++) {
     if (trips[n].turn === trips[n - 1].turn) {
-      problems.push(`round 9: walks back ${n} and ${n + 1} with the broom both went ${turnName(trips[n].turn)} round the small table`);
+      problems.push(`broom back: walks back ${n} and ${n + 1} with the broom both went ${turnName(trips[n].turn)} round the small table`);
     }
   }
   // (a plan a pair of rounds, one each way: four drawn in one, each walked back over the others)

@@ -251,23 +251,23 @@ export class FurnitureWatch {
   problems(): string[] {
     const out: string[] = [];
     if (!this.found?.barrels.length || !this.found.stools.length) {
-      out.push(`round 8: the furniture wasn't found to read him against (${this.found?.barrels.length ?? 0} barrels, ${this.found?.stools.length ?? 0} stools)`);
+      out.push(`furniture: the furniture wasn't found to read him against (${this.found?.barrels.length ?? 0} barrels, ${this.found?.stools.length ?? 0} stools)`);
     }
-    if (this.sweepAsked && !this.sweepFrames) out.push('round 8: he was never read sweeping by the stools');
-    if (this.asked && !this.shelfFrames) out.push('round 8: he was never read at the plates\' shelf');
-    if (this.asked && !this.caskFrames) out.push('round 8: he was never read wiping the bar by the cask');
-    if (this.into.value > INTO_MOST) out.push(`round 8: he went into a barrel or a stool: ${this.into.at}`);
-    if (-this.stoolRoom.value < STOOL_CLEAR_LEAST) out.push(`round 8: sweeping, he or his broom came near a stool: ${this.stoolRoom.at}`);
-    if (-this.barrelRoom.value < BARREL_CLEAR_LEAST) out.push(`round 8: at the plates' shelf he stood near a barrel: ${this.barrelRoom.at}`);
-    if (-this.postRoom.value < POST_CLEAR_LEAST) out.push(`round 8: at the plates' shelf he stood by a post: ${this.postRoom.at}`);
-    if (this.inCask.value > CASK_INTO_MOST) out.push(`round 8: wiping the bar, his hand or towel went into the cask: ${this.inCask.at}`);
+    if (this.sweepAsked && !this.sweepFrames) out.push('furniture: he was never read sweeping by the stools');
+    if (this.asked && !this.shelfFrames) out.push('furniture: he was never read at the plates\' shelf');
+    if (this.asked && !this.caskFrames) out.push('furniture: he was never read wiping the bar by the cask');
+    if (this.into.value > INTO_MOST) out.push(`furniture: he went into a barrel or a stool: ${this.into.at}`);
+    if (-this.stoolRoom.value < STOOL_CLEAR_LEAST) out.push(`furniture: sweeping, he or his broom came near a stool: ${this.stoolRoom.at}`);
+    if (-this.barrelRoom.value < BARREL_CLEAR_LEAST) out.push(`furniture: at the plates' shelf he stood near a barrel: ${this.barrelRoom.at}`);
+    if (-this.postRoom.value < POST_CLEAR_LEAST) out.push(`furniture: at the plates' shelf he stood by a post: ${this.postRoom.at}`);
+    if (this.inCask.value > CASK_INTO_MOST) out.push(`furniture: wiping the bar, his hand or towel went into the cask: ${this.inCask.at}`);
     return out;
   }
 
   said(): string {
     const least = (w: Worst) => (w.value === -Infinity ? '-' : `${cm(-w.value)} (${w.at})`);
     const most = (w: Worst) => (w.value === -Infinity ? '-' : `${cm(w.value)} (${w.at})`);
-    return `round 8: sweeping (${this.sweepFrames} frames) the least room to a stool ${least(this.stoolRoom)}; at the `
+    return `furniture: sweeping (${this.sweepFrames} frames) the least room to a stool ${least(this.stoolRoom)}; at the `
       + `plates' shelf (${this.shelfFrames} frames) to a barrel ${least(this.barrelRoom)}, to a post `
       + `${least(this.postRoom)}; wiping the bar (${this.caskFrames} frames) into the cask at most ${most(this.inCask)}; `
       + `into a barrel or a stool at most ${most(this.into)}`;

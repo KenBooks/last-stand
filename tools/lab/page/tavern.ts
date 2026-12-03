@@ -45,9 +45,16 @@ import { aleBoost, ALE_STACKS } from '../../../src/game/aleBoost';
 import { seenBy, throughTheEyes } from './tavernEyes';
 import { armsCamera } from '../../../src/core/renderer';
 import { keeperLooks } from './keeperLooks';
-import { caskWiped, ePriority, putDowns, Round5Watch, stuckRuns, tablePickups } from './keeperRound5';
+import { momentsSeen, type Moment } from './keeperMoments';
+import { caskWiped, ChoreHandsWatch } from './keeperChoreHands';
+import { tablePickups } from './keeperTableCollect';
+import { putDowns } from './heroPutDown';
+import { ePriority } from './heroStoolE';
+import { stuckRuns } from './keeperStuck';
 import { RagWatch } from './ragSeen';
-import { counterCalls, Round7Watch } from './keeperRound7';
+import { QuietTasksWatch } from './keeperQuietTasks';
+import { PickReachWatch } from './keeperPickReach';
+import { barCalls } from './keeperBarCall';
 import { CarryWatch } from './carrySeen';
 import { BarWipeWatch } from './barWipe';
 import { FurnitureWatch } from './keeperFurniture';
@@ -55,8 +62,8 @@ import { TurnWaitWatch } from './keeperTurnWait';
 import { HOUSES } from '../../../src/data/houses';
 import { tubSeen } from './tubSeen';
 import { keeperHops } from './keeperHops';
-import { KEEPER_TAKE, KEEPER_WAYS5, KEEPER_WAYS6, KEEPER_WAYS7, KEEPER_WIPE8, KEEPER_TURN8, KEEPER_ROUND9 } from '../../../src/world/tavernKeeper';
-import { KEEPER_GRIP9, KEEPER_LOOKS7 } from '../../../src/entities/models/keeper';
+import { KEEPER_BAR_WIPE, KEEPER_BROOM, KEEPER_CALLS, KEEPER_FREE_HAND, KEEPER_PICKUP, KEEPER_RAG, KEEPER_ROUTES, KEEPER_TAKE, KEEPER_TURNS } from '../../../src/world/tavernKeeper';
+import { KEEPER_FIST_SEAT, KEEPER_STEADY } from '../../../src/entities/models/keeper';
 import { tavernLink } from '../../../src/net/tavernLink';
 import { solePoints } from './soles';
 import { talkAnswerable } from '../../../src/ui/screens/talk/talk';
@@ -72,12 +79,9 @@ export interface TavernOptions {
   parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups' | 'broomback')[];
   /** with `parts` pickups: the spots it runs, by name (their ids, `MugSpot.id`: the command's choices in node/commands/tavern.mjs; every one by default) */
   scenarios?: string[];
-  /** with `looks`: round 5's moments alone, as the player sees them (with `canary`, as they were before it) */
-  round5?: boolean;
-  /** with `looks`: round 6's moments alone, as the player sees them (`keeperRound6.ts`) */
-  round6?: boolean;
-  /** with `looks`: round 7's moments alone, as the player sees them (`keeperRound7.ts`) */
-  round7?: boolean;
+  /** with `looks`: only these moments, each as the player sees it (`MOMENTS`; `chores` with `canary`, as they were
+   *  before Kenneth's notes) */
+  moments?: Moment[];
 }
 
 /** the frames a stand or a press settles for */
@@ -210,9 +214,10 @@ class Watch {
   readonly gait = new GaitWatch();
   readonly shirt = new ShirtSeams();
   readonly cloth = new ClothAndBroom();
-  readonly round5 = new Round5Watch();
+  readonly choreHands = new ChoreHandsWatch();
   readonly rag = new RagWatch();
-  readonly round7 = new Round7Watch();
+  readonly quietTasks = new QuietTasksWatch();
+  readonly pickReach = new PickReachWatch();
   readonly carry = new CarryWatch();
   readonly barWipe = new BarWipeWatch();
   readonly furniture = new FurnitureWatch(HOUSES.tavern.half, HOUSES.tavern.high);
@@ -263,9 +268,10 @@ class Watch {
     this.gait.read(this.tv, keeper, G.arena.rooms!.tavern.seats, `${now} (${this.tv.doing().foot})`);
     this.shirt.read(keeper, now);
     this.cloth.read(keeper, keeper.root.parent!, this.tv.doing().step, now, this.tv.doing().broom);
-    this.round5.read(this.tv, keeper, keeper.root.parent!, now);
+    this.choreHands.read(this.tv, keeper, keeper.root.parent!, now);
     this.rag.read(keeper, keeper.root.parent!, `${now} (his rag ${this.tv.doing().rag})`, this.tv.doing().step);
-    this.round7.read(this.tv, keeper, now);
+    this.quietTasks.read(this.tv, keeper, now);
+    this.pickReach.read(this.tv, keeper, now);
     this.carry.read(this.tv, keeper, now);
     this.barWipe.read(keeper, keeper.root.parent!, this.tv.doing().step, now, this.tv.doing().wiping);
     this.furniture.read(keeper, keeper.root.parent!, this.tv.doing().job, this.tv.doing().step, `${now} (${this.tv.doing().where})`);
@@ -362,32 +368,32 @@ function plant(on: boolean): void {
   KEEPER_WIPES.offTop = on;
   KEEPER_WIPES.ragLetGo = on;
   KEEPER_TAKE.sitLate = on;
-  KEEPER_WAYS6.leftOnBar = on;
-  KEEPER_WAYS7.bottlesBothHands = on;
-  KEEPER_LOOKS7.apronStill = on;
-  KEEPER_LOOKS7.shake = on;
-  KEEPER_LOOKS7.snapLean = on;
-  KEEPER_WIPE8.edge = on;
-  KEEPER_WIPE8.blink = on;
-  KEEPER_WIPE8.underCask = on;
-  KEEPER_TURN8.sweepByStools = on;
-  KEEPER_TURN8.shelfAtKegs = on;
-  KEEPER_TURN8.settleFirst = on;
-  KEEPER_WIPE8.fist = on;
-  KEEPER_WIPE8.paper = on;
-  KEEPER_WIPE8.small = on;
-  KEEPER_ROUND9.nonstop = on;
-  KEEPER_ROUND9.lowerFloats = on;
-  KEEPER_GRIP9.back = on;
-  KEEPER_ROUND9.oneWay = on;
-  KEEPER_ROUND9.arcBack = on;
+  KEEPER_FREE_HAND.leftOnBar = on;
+  KEEPER_FREE_HAND.bottlesBothHands = on;
+  KEEPER_STEADY.apronStill = on;
+  KEEPER_STEADY.shake = on;
+  KEEPER_STEADY.snapLean = on;
+  KEEPER_BAR_WIPE.edge = on;
+  KEEPER_BAR_WIPE.blink = on;
+  KEEPER_BAR_WIPE.underCask = on;
+  KEEPER_ROUTES.sweepByStools = on;
+  KEEPER_ROUTES.shelfAtKegs = on;
+  KEEPER_TURNS.settleFirst = on;
+  KEEPER_BAR_WIPE.fist = on;
+  KEEPER_BAR_WIPE.paper = on;
+  KEEPER_BAR_WIPE.small = on;
+  KEEPER_BAR_WIPE.nonstop = on;
+  KEEPER_BROOM.lowerFloats = on;
+  KEEPER_FIST_SEAT.back = on;
+  KEEPER_ROUTES.oneWay = on;
+  KEEPER_TURNS.arcBack = on;
   KEEPER_WIPES.broomDip = on;
   SIT_FREE.drink = !on;
-  KEEPER_WAYS5.sweepTogether = on;
-  KEEPER_WAYS5.carrySweeping = on;
-  KEEPER_WAYS5.padEarly = on;
-  KEEPER_WAYS5.caskSteady = on;
-  KEEPER_WAYS5.attendBunched = on;
+  KEEPER_BROOM.sweepTogether = on;
+  KEEPER_BROOM.carrySweeping = on;
+  KEEPER_RAG.padEarly = on;
+  KEEPER_FREE_HAND.caskSteady = on;
+  KEEPER_RAG.attendBunched = on;
 }
 
 export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> {
@@ -401,31 +407,13 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
   const room = G.arena.rooms!.tavern, tv = room.tavern?.(), keeper = tv?.keeper();
   if (!tv || !keeper) return { text: 'no keeper', problems: ['the tavern has no keeper seated'], moments };
-  if (options.looks && options.round7) {
-    const { counterCalls: calls, round7Looks } = await import('./keeperRound7');
-    const { carryLooks } = await import('./keeperCarry');
-    const { wipeLooks } = await import('./keeperWipe');
-    const wiped = await wipeLooks(lab, tv, keeper);
-    const { round8Looks } = await import('./keeperRound8');
-    const seen8 = await round8Looks(lab, tv, keeper);
-    const carried = await carryLooks(lab, tv, keeper);
-    const looks = await round7Looks(lab, tv, keeper);
-    // (the bar's call as the player sees it: the hero served first, then stood at the bar, then the talk opened)
-    tv.serve(G.player);
-    for (let f = 0; f < 1800 && !tv.served().length; f++) await lab.step(1);
-    const counter = await calls(tv, (n, input) => lab.step(n, input).then(() => undefined), lab);
-    const parts = [wiped, seen8, carried, looks, counter];
-    const pictured = parts.reduce((sum, part) => sum + part.moments.length, 0);
-    return { text: [`round 7's looks: ${pictured} pictured`, ...wiped.lines, ...seen8.lines, ...carried.lines, ...counter.lines].join('\n'),
-      problems: parts.flatMap((part) => part.problems), moments: parts.flatMap((part) => part.moments) };
-  }
-  if (options.looks && options.round6) {
-    const { round6Looks } = await import('./keeperRound6');
-    const looks = await round6Looks(lab, tv, keeper);
-    return { text: `round 6's looks: ${looks.moments.length} pictured`, problems: looks.problems, moments: looks.moments };
+  if (options.looks && options.moments?.length) {
+    const seen = await momentsSeen(lab, tv, keeper, options.moments, !!options.canary);
+    return { text: [`looks (${options.moments.join(', ')}): ${seen.moments.length} pictured`, ...seen.lines].join('\n'),
+      problems: seen.problems, moments: seen.moments };
   }
   if (options.looks) {
-    const looks = await keeperLooks(lab, tv, keeper, !!options.round5, !!options.canary);
+    const looks = await keeperLooks(lab, tv, keeper, false, !!options.canary);
     return { text: `looks: ${looks.moments.length} pictured`, problems: looks.problems, moments: looks.moments };
   }
   const watch = new Watch(tv);
@@ -751,7 +739,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       await stand(lab, BY_DOOR, Math.PI / 2);
       watch.forget();
       watch.furniture.sweepAsked = false;
-      if (options.canary) KEEPER_ROUND9.arcBack = true;
+      if (options.canary) KEEPER_TURNS.arcBack = true;
       try {
         const { turnBack } = await import('./keeperTurnBack');
         const turned = await turnBack(() => frames(1).then(() => undefined), tv, keeper, putAtBar);
@@ -759,7 +747,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
         lines.push(...turned.lines, watch.gait.said(), watch.hands.said(), watch.furniture.said());
         problems.push(...turned.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
       } finally {
-        KEEPER_ROUND9.arcBack = false;
+        KEEPER_TURNS.arcBack = false;
       }
     }
     if (options.parts.includes('broomback')) {
@@ -767,7 +755,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       // small table; the canary's the old route: swept down and back past the table's stool, straight home, one way)
       await stand(lab, BY_DOOR, Math.PI / 2);
       watch.forget();
-      if (options.canary) KEEPER_ROUND9.oneWay = true;
+      if (options.canary) KEEPER_ROUTES.oneWay = true;
       try {
         const { broomBack } = await import('./keeperBroomBack');
         // (each round read by the day's watch of the furniture too: sweeping, 30 cm from every stool, round 8; the
@@ -787,7 +775,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
           problems.push(...back.problems.filter((problem) => !caught(problem)));
         } else problems.push(...back.problems);
       } finally {
-        KEEPER_ROUND9.oneWay = false;
+        KEEPER_ROUTES.oneWay = false;
       }
     }
     if (options.parts.includes('ways')) {
@@ -804,7 +792,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       // him off a bench by the one circle round its middle again, as he stood in its length, Kenneth's round 9)
       await stand(lab, BY_DOOR, Math.PI / 2);
       watch.forget();
-      if (options.canary) { KEEPER_ROUND9.benchMiddles = true; KEEPER_ROUND9.braceFist = true; }
+      if (options.canary) { KEEPER_PICKUP.benchMiddles = true; KEEPER_PICKUP.braceFist = true; }
       try {
         const { pickups } = await import('./keeperPickups');
         const picked = await pickups(lab, tv, keeper, () => frames(1).then(() => undefined), () => watch.forget(),
@@ -822,8 +810,8 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
           if (!fist) problems.push('pickups canary: his braced fist beside the reaching hand went unseen');
         } else problems.push(...picked.problems);
       } finally {
-        KEEPER_ROUND9.benchMiddles = false;
-        KEEPER_ROUND9.braceFist = false;
+        KEEPER_PICKUP.benchMiddles = false;
+        KEEPER_PICKUP.braceFist = false;
       }
     }
     if (options.parts.includes('boost')) {
@@ -1033,9 +1021,9 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   for (const m of tv.mugs.mugs) if (m.place.at !== 'keeper') tv.mugs.move(m.id, { at: 'shelf', slot: m.id }, { full: 0, dirty: false });
   await eyesCase();
 
-  // --- round 5: the tub's water from above, a mug left at every table's sides, put down by every top, E with a mug in
-  // hand on a stool, and his day with a hero in his way (`keeperRound5.ts`, `tubSeen.ts`); each canary set for its own
-  // part alone ---
+  // --- the tub's water from above (`tubSeen.ts`), the cask wiped (`keeperChoreHands.ts`), a mug left at every table's
+  // sides (`keeperTableCollect.ts`), put down by every top (`heroPutDown.ts`), E with a mug in hand on a stool
+  // (`heroStoolE.ts`), and his day with a hero in his way (`keeperStuck.ts`); each canary set for its own part alone ---
   {
     const canary = !!options.canary;
     const forget = () => watch.forget();
@@ -1056,15 +1044,15 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
     const hops = await keeperHops(tv, frames, forget);
     lines.push(...hops.lines);
     problems.push(...hops.problems);
-    // (round 7: a served hero at the bar calls him no longer, a talk opened does: `keeperRound7.ts`)
-    KEEPER_WAYS7.servedCalls = canary;
-    const calls = await counterCalls(tv, watched, null).finally(() => { KEEPER_WAYS7.servedCalls = false; });
+    // (a served hero at the bar calls him no longer, a talk opened does: `keeperBarCall.ts`)
+    KEEPER_CALLS.servedCalls = canary;
+    const calls = await barCalls(tv, watched, null).finally(() => { KEEPER_CALLS.servedCalls = false; });
     lines.push(...calls.lines);
     problems.push(...calls.problems);
     await stand(lab, [0.3, 2.9], Math.PI / 2);
     watch.forget();
-    KEEPER_WAYS5.intoTable = canary;
-    const picked = await tablePickups(tv, frames, forget, CLEAR_IN).finally(() => { KEEPER_WAYS5.intoTable = false; });
+    KEEPER_PICKUP.intoTable = canary;
+    const picked = await tablePickups(tv, frames, forget, CLEAR_IN).finally(() => { KEEPER_PICKUP.intoTable = false; });
     lines.push(...picked.lines);
     problems.push(...picked.problems);
     KEEPER_TAKE.toCounter = canary;
@@ -1078,7 +1066,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
     const stuck = await stuckRuns(tv, watched, roomOf, forget, canary);
     lines.push(...stuck.lines);
     problems.push(...stuck.problems);
-    // (the canary's round 5 problems said as lines too: a canary run's problems are only its plants caught or missed)
+    // (the canary's problems of these parts said as lines too: a canary run's problems are only its plants caught or missed)
     if (canary) lines.push(...[tub, cask, picked, down, e, stuck].flatMap((part) => part.problems.map((problem) => `(canary) ${problem}`)));
     // (settled back at his stand before the ways of taking it: put back after the wall, he was still on his way; and
     // a frame between two steps is no stand: taken for one, he was still out by the bar's end as a mug was asked for,
@@ -1098,8 +1086,8 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   // --- what held every frame ---
   lines.push(`every frame: the mugs ${watch.worstSum ? `didn't add up (${watch.worstSum})` : `added up to ${MUG_COUNT}`}, the most a mug moved in a frame ${(watch.worstJump * 100).toFixed(1)} cm (${watch.jumpAt}), ${watch.unseen} mug-frames unseen, the most a planted foot slid ${(watch.worstSlide * 100).toFixed(1)} cm (${watch.slideAt}), the most his body moved in a frame ${(watch.worstStep * 100).toFixed(1)} cm (${watch.stepAt})`);
   if (watch.worstSum) problems.push(`the mugs didn't add up: ${watch.worstSum}`);
-  lines.push(watch.hands.said(), watch.body.said(), watch.held.said(), watch.limbs.said(), watch.gait.said(), watch.shirt.said(), watch.cloth.said(), watch.round5.said(), watch.rag.said(), watch.round7.said(), watch.carry.said(), watch.barWipe.said(), watch.furniture.said(), watch.turnWait.said());
-  problems.push(...watch.hands.problems(), ...watch.body.problems(), ...watch.held.problems(), ...watch.limbs.problems(), ...watch.gait.problems(), ...watch.shirt.problems(), ...watch.cloth.problems(), ...watch.round5.problems(), ...watch.rag.problems(), ...watch.round7.problems(), ...watch.carry.problems(), ...watch.barWipe.problems(), ...watch.furniture.problems(), ...watch.turnWait.problems());
+  lines.push(watch.hands.said(), watch.body.said(), watch.held.said(), watch.limbs.said(), watch.gait.said(), watch.shirt.said(), watch.cloth.said(), watch.choreHands.said(), watch.rag.said(), watch.quietTasks.said(), watch.pickReach.said(), watch.carry.said(), watch.barWipe.said(), watch.furniture.said(), watch.turnWait.said());
+  problems.push(...watch.hands.problems(), ...watch.body.problems(), ...watch.held.problems(), ...watch.limbs.problems(), ...watch.gait.problems(), ...watch.shirt.problems(), ...watch.cloth.problems(), ...watch.choreHands.problems(), ...watch.rag.problems(), ...watch.quietTasks.problems(), ...watch.pickReach.problems(), ...watch.carry.problems(), ...watch.barWipe.problems(), ...watch.furniture.problems(), ...watch.turnWait.problems());
   const ways = plannedWays(tv, room.seats);
   lines.push(...ways.lines);
   problems.push(...ways.problems);

@@ -192,7 +192,7 @@ export class Sitting {
   /** Whether he's been asked to sit and isn't sat yet (E on a seat outlined, `ask`: waiting to set off, on his way, turning
    *  or going down): the seat's outline is let go as he's asked, so what reads E after the hero's update that frame (the
    *  tavern's drink) sees no seat pointed. Taken at once where he's free to sit, the ask is spent that frame and he's on
-   *  his way: read by the ask alone, E drank as he went to sit (Kenneth's round 6, `lab tavern --looks --round6`). */
+   *  his way: read by the ask alone, E drank as he went to sit (Kenneth's round 6, `lab tavern --looks --moments heroDrink`). */
   get asking(): boolean {
     return this.asked > 0 || this.phase === 'walk' || this.phase === 'turn' || this.phase === 'down';
   }

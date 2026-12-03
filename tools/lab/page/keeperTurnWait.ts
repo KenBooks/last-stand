@@ -55,12 +55,12 @@ export class TurnWaitWatch {
   }
 
   problems(): string[] {
-    if (!this.turns) return ['round 8: he was never read turning from standing'];
-    return this.waited.value > TURN_WAIT_MOST ? [`round 8: he stood before turning ${this.waited.at}`] : [];
+    if (!this.turns) return ['turn wait: he was never read turning from standing'];
+    return this.waited.value > TURN_WAIT_MOST ? [`turn wait: he stood before turning ${this.waited.at}`] : [];
   }
 
   said(): string {
-    return `round 8: his turns from standing (${this.turns}): the longest he stood first `
+    return `turn wait: his turns from standing (${this.turns}): the longest he stood first `
       + `${this.waited.value === -Infinity ? '-' : this.waited.at}`;
   }
 }

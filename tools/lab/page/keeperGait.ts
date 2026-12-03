@@ -267,7 +267,7 @@ export function plannedWays(tv: TavernKeeper, seats: readonly Seat[]): { lines: 
     + `round its right), their middles at least ${worst.toFixed(2)} m from a stool's or table's edge (${worstAt}); round 9: `
     + `${both} of the ${long} ways of ${ROUND_FROM} m or more planned round both sides`);
   if (worst < PLANNED_CLEAR) problems.push(`a way planned passes ${worst.toFixed(2)} m from ${worstAt} (at least ${PLANNED_CLEAR})`);
-  if (share < ROUND_BOTH_LEAST) problems.push(`round 9: only ${both} of his ${long} long ways planned round both sides (at least ${(ROUND_BOTH_LEAST * 100).toFixed(0)}%)`);
+  if (share < ROUND_BOTH_LEAST) problems.push(`gait: only ${both} of his ${long} long ways planned round both sides (at least ${(ROUND_BOTH_LEAST * 100).toFixed(0)}%)`);
   return { lines, problems };
 }
 

@@ -115,7 +115,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   plates' shelf off the kegs on their rack (`PLATES_X`), the rack itself a quarter metre into its corner and his aisle
   spots short of it (`BEHIND_BAR_FROM`: his free hand hung into a keg), and his turn at a walk's end to begin at once
   as his body eases the last of the way, his feet settled after it and squared before a pivot for 0.12 s at most
-  (`KEEPER_TURN8`, its canaries). A point of his way counts as passed only once the next is in sight, or he's at it
+  (`KEEPER_TURNS` and `KEEPER_ROUTES`, its canaries). A point of his way counts as passed only once the next is in sight, or he's at it
   (`AT_CORNER`): passed 25 cm short of the corner at the aisle's head behind the bar's end, he steered across the
   bar's keep-out and slid along its edge 3.7 s. Every stool keeps his middle 45 cm off its own wherever his steps take
   him (`keepOut`, `STOOL_BODY`), his ways keep stools 5 cm wider than their seats (`STOOL_FEET`), and he stands 36 cm
@@ -124,7 +124,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   open: his feet 2 to 4 cm crossed and his ankles 5 to 9 cm apart at a slow walk's first steps, the heroes' gait
   (`WALK_TRACK` in models/ik.ts: walked a little wider, the crossing moved to the step after a serve broke his walk,
   5.5 cm), and his left hand's speed changing 5 cm in a frame as he reaches for a mug on the shelf. `lab tavern --looks
-  --round7` (`page/keeperWipe.ts`, `page/barWipe.ts`, `page/keeperFurniture.ts`, `page/keeperTurnWait.ts`).
+  --moments barWipe,furniture` (`page/keeperWipe.ts`, `page/barWipe.ts`, `page/keeperFurniture.ts`, `page/keeperTurnWait.ts`).
 - `tavernKeeper.ts`: Kenneth's round 9. Waiting at the bar he wipes in spells and rests between them, his hand still
   on the towel, looking round the room (`ATTEND_SPELLS` on his own clock, the strokes eased in and out over
   `ATTEND_EASE`; `doing().wiping`): he "wipes nonstop while standing at the counter". Stood at the counter, wiping it
@@ -166,8 +166,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   knee went 2.9 cm into the long table's bench turning to walk off its east side, the shorter way; his stand off a
   bench is 29.5 cm (`BENCH_STAND`: at 28.5 his ankle went 0.8 cm into it leaning in there, his palm 7.4 to 7.8 cm off
   its place now, of 8). `lab tavern --parts broomback` waits for a mug a part before left in his hand to be shelved
-  before it asks its first sweep. Canaries: `KEEPER_ROUND9`, and keeper.ts's
-  `KEEPER_GRIP9`. `lab tavern` (`page/barWipe.ts`, `page/keeperRound5.ts`, `page/keeperGait.ts`).
+  before it asks its first sweep. Canaries: `KEEPER_BAR_WIPE.nonstop`, `KEEPER_BROOM.lowerFloats`, `KEEPER_ROUTES.oneWay`,
+  `KEEPER_TURNS`' `arcBack` and `shortTurn`, `KEEPER_PICKUP`'s `benchMiddles` and `braceFist`, and keeper.ts's
+  `KEEPER_FIST_SEAT`. `lab tavern` (`page/barWipe.ts`, `page/keeperChoreHands.ts`, `page/keeperGait.ts`).
 - `tavernNav.ts`: a straight stretch of his way keeps `PULLED_ROOM` (15 cm) from everything wherever the floor gives it,
   its ends left out (`ENDS_LEFT`), and the cells' path where it doesn't (a narrow way): pulled straight between cells
   that barely saw each other, his way grazed a stool, and his steering cut the corner into its keep-out, which shoved

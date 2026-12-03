@@ -20,19 +20,14 @@ export default {
   options: {
     canary: { kind: 'switch', help: 'the ale made a cast he may walk through, which must be caught' },
     looks: { kind: 'switch', help: 'the keeper pictured from the angles of Kenneth\'s round 3 alone (page/keeperLooks.ts)' },
-    round5: {
-      kind: 'switch',
-      help: 'with --looks: round 5\'s moments alone as the player sees them; with --canary too, as they were before it',
-    },
-    round7: {
-      kind: 'switch',
-      help: 'with --looks: round 7\'s moments alone as the player sees them (the bottles tidied, his quiet tasks, the '
-        + 'bar\'s call once he\'s served the hero and as a talk opens)',
-    },
-    round6: {
-      kind: 'switch',
-      help: 'with --looks: round 6\'s moments alone as the player sees them (the bar wiped, the turn beside the old one, '
-        + 'a stool sat with a mug, walking while drinking)',
+    moments: {
+      kind: 'list',
+      usage: 'a,b',
+      choices: ['chores', 'barWipe', 'furniture', 'carry', 'quiet', 'barCall', 'turn', 'barWipeAbove', 'heroDrink'],
+      help: 'with --looks: only these moments, as the player sees them (page/keeperMoments.ts): his broom, rag, cask and '
+        + 'mugs and the hero\'s put-down (chores; with --canary, as they were before Kenneth\'s notes), the bar wiped '
+        + 'with the hero at it and from above, by the furniture, a mug carried, his quiet tasks, the bar\'s call, his '
+        + 'turn beside the old one, the hero sat with a mug and walking as he drinks',
     },
     parts: {
       kind: 'list',
@@ -41,7 +36,7 @@ export default {
       help: 'run only the named checks: first-person or seated drinking, touch buttons, room costs, ale in a run, or '
         + 'his walks with a hero in his way (his gait, hands and the furniture read as in his day), or him called back '
         + 'as he walks, or a dirty mug taken up at every spot round every table, his body read against every bench and '
-        + 'stool (round 9)',
+        + 'stool',
     },
     scenarios: {
       kind: 'list',
@@ -56,19 +51,15 @@ export default {
     },
     ...COMMON_OPTIONS,
   },
-  check({ parts, looks, round5, round6, round7, canary, scenarios }) {
+  check({ parts, looks, moments, canary, scenarios }) {
     if (scenarios && !parts?.includes('pickups')) throw labError('tavern: --scenarios names pickups\' spots: give --parts pickups');
-    if (parts && (looks || round5 || round6 || round7)) {
-      throw labError('tavern: --parts cannot be combined with --looks, --round5, --round6 or --round7');
-    }
+    if (parts && (looks || moments)) throw labError('tavern: --parts cannot be combined with --looks or --moments');
+    if (moments && !looks) throw labError('tavern: --moments names moments to picture: give --looks');
     if (parts?.includes('cost') && canary) throw labError('tavern: the cost check has no separate canary');
   },
   each(side, options) {
-    const { canary, looks, round5, round6, round7, parts, scenarios } = options;
-    return side.command('tavern', {
-      canary: Boolean(canary), looks: Boolean(looks), round5: Boolean(round5), round6: Boolean(round6),
-      round7: Boolean(round7), parts, scenarios,
-    });
+    const { canary, looks, moments, parts, scenarios } = options;
+    return side.command('tavern', { canary: Boolean(canary), looks: Boolean(looks), moments, parts, scenarios });
   },
   // (its moments written: the keeper's tasks, the talk, the steps of a mug's round, the drink and its first person)
   finish(results, options, session) {
