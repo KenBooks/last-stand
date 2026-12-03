@@ -33,8 +33,30 @@ let panel: HTMLElement, fly: HTMLElement, tab: HTMLButtonElement;
 let shown = '';
 
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2];
-const COUNTS = [1, 5, 20];
+const COUNTS = [1, 5, 20, 100];
+const SPAWN_MAX = 5000;
+/** batches above this count trickle in over a few seconds rather than all in one frame */
+const SPAWN_INSTANT_MOST = 20;
+/** max wall-clock ms spent spawning enemies in any single frame so large batches never freeze */
+const SPAWN_BUDGET_MS = 5;
 const PERF_SIZES: PerfHudSize[] = ['off', 'mini', 'full'];
+
+interface SpawnBatch {
+  type: EnemyId;
+  hero: boolean;
+  training: boolean;
+  wave: number;
+  at: Vec3;
+  total: number;
+  done: number;
+  /** target foes per second (spreads large batches across ~2–5 s) */
+  rate: number;
+  carry: number;
+  spread: number;
+}
+const spawnQueue: SpawnBatch[] = [];
+/** incremented when spawns are cancelled so in-flight async `loadFoe` callbacks drop cleanly */
+let spawnGen = 0;
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => panel.querySelector<T>(sel)!;
 const options = (list: [string, string][]): string => list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
@@ -69,6 +91,8 @@ export function initPanel(h: DevHooks): void {
       <div class="dv-row"><button data-act="kill">Kill all foes</button><button data-act="clear">Clear wave</button></div>
       <div class="dv-row"><select data-in="foe">${options((Object.keys(ENEMIES) as EnemyId[]).filter((id) => !ENEMIES[id].dummy).map((id) => [id, ENEMIES[id].name]))}</select>
         ${COUNTS.map((n) => `<button data-spawn="${n}">+${n}</button>`).join('')}<label><input data-in="champion" type="checkbox"> Elite</label></div>
+      <div class="dv-row"><label>Custom <input data-in="spawnCount" type="number" min="1" max="${SPAWN_MAX}" value="500" inputmode="numeric"></label><button data-act="spawnCustom">Add</button><button data-act="spawnStop" class="hidden">Stop</button></div>
+      <div class="dv-note dv-spawn-note"></div>
     </details>
     <details open><summary>Hero</summary>
       <div class="dv-row"><button data-act="god" class="dv-tog">God mode</button><button data-act="free" class="dv-tog">No costs</button><button data-act="refill">Refill</button></div>
@@ -113,6 +137,12 @@ export function initPanel(h: DevHooks): void {
     const value = Math.max(50, Math.min(100, Number(e.target.value)));
     document.body.style.setProperty('--dev-opacity', String(value / 100));
     $('[data-out=opacity]').textContent = `${value}%`;
+  });
+  panel.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement) || e.target.dataset.in !== 'spawnCount') return;
+    e.preventDefault();
+    e.target.blur();
+    spawnCustom();
   });
   $<HTMLSelectElement>('[data-in=biome]').value = G.arena.biome;
   setFreeCamLabels(true);
@@ -183,12 +213,15 @@ function onClick(e: MouseEvent): void {
       startWave(wave, $<HTMLSelectElement>('[data-in=biome]').value as BiomeId, $<HTMLInputElement>('[data-in=training]').checked);
       break;
     }
-    case 'lobby': hooks.toLobby(); break;
+    case 'lobby': cancelSpawns(); hooks.toLobby(); break;
     case 'kill': killAll(); break;
     case 'clear': clearWave(); break;
+    case 'spawnCustom': spawnCustom(); break;
+    case 'spawnStop': cancelSpawns(); break;
     case 'god': cheats.god = !cheats.god; break;
     case 'free': cheats.free = !cheats.free; break;
     case 'reset':
+      cancelSpawns();
       if (freeCamOn()) flyFree(false, hooks);
       setFrozen(false); time.scale = 1; time.step = 0;
       putPartsBack(); hooks.reset(); break;
@@ -214,6 +247,7 @@ function onChange(e: Event): void {
   const target = e.target as HTMLInputElement;
   if (target.matches('[data-in=biome]')) {
     const biome = target.value as BiomeId;
+    cancelSpawns();
     putPartsBack();
     hooks.whenFightWarm(() => { changeDevBiome(biome); refreshPanel(); });
   }
@@ -225,6 +259,7 @@ function onChange(e: Event): void {
 
 function startWave(wave: number, biome: BiomeId, training: boolean): void {
   // A new wave must run even if free-camera inspection froze the previous scene.
+  cancelSpawns();
   if (freeCamOn()) flyFree(false, hooks);
   setFrozen(false); time.step = 0;
   putPartsBack();
@@ -255,19 +290,95 @@ function renderBases(): void {
   $<HTMLSelectElement>('[data-in=base]').innerHTML = options(basesFor(slot(), classOf()).map((b) => [b, b]));
 }
 
-/** `n` foes of the kind chosen, round the camera's spot (the free camera's, or the hero's), well off him. */
+/** Spawn a single foe of `type` at a random ring position around `at`, kept inside the arena. */
+function spawnOne(type: EnemyId, at: Vec3, spread: number, opts: { wave: number; hero: boolean; training: boolean }): void {
+  const a = Math.random() * Math.PI * 2, r = (spread > 5 ? 8 : 9) + Math.random() * spread;
+  const pos = new Vec3(at.x + Math.sin(a) * r, 0, at.z + Math.cos(a) * r);
+  const out = Math.hypot(pos.x, pos.z), most = ARENA.radius * 0.92;
+  if (out > most) pos.multiplyScalar(most / out);
+  spawnEnemy(type, pos, opts);
+}
+
+/** Update the live progress note and Stop button for paced spawn batches. */
+function refreshSpawnNote(): void {
+  if (!panel) return;
+  const active = spawnQueue.length > 0;
+  $('[data-act=spawnStop]').classList.toggle('hidden', !active);
+  if (!active) {
+    $('.dv-spawn-note').textContent = '';
+    return;
+  }
+  let done = 0, total = 0;
+  for (const batch of spawnQueue) { done += batch.done; total += batch.total; }
+  $('.dv-spawn-note').textContent = `Spawning ${done} / ${total}…`;
+}
+
+/** Cancel any queued or in-flight paced foe spawns. */
+export function cancelSpawns(): void {
+  spawnGen++;
+  if (!spawnQueue.length) return;
+  spawnQueue.length = 0;
+  refreshSpawnNote();
+}
+
+/** Read the custom count box (clamped to `1..SPAWN_MAX`) and spawn that many foes. */
+function spawnCustom(): void {
+  const inputEl = $<HTMLInputElement>('[data-in=spawnCount]');
+  const count = Math.max(1, Math.min(SPAWN_MAX, Math.round(Number(inputEl.value) || 0)));
+  if (!count) return;
+  inputEl.value = String(count);
+  hooks.whenFightWarm(() => spawn(count));
+}
+
+/** `n` foes of the kind chosen, round the camera's spot (the free camera's, or the hero's), well off him. Small counts
+ *  appear at once; batches past `SPAWN_INSTANT_MOST` trickle in over ~2–5 s with a per-frame time cap so adding 100 or
+ *  500 foes never freezes the game. */
 function spawn(n: number): void {
+  const count = Math.max(1, Math.min(SPAWN_MAX, Math.round(n)));
   const type = $<HTMLSelectElement>('[data-in=foe]').value as EnemyId;
   const hero = $<HTMLInputElement>('[data-in=champion]').checked;
   const training = $<HTMLInputElement>('[data-in=training]').checked;
-  const at = freeCamOn() ? lookedAt() : G.player.pos;
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, r = 9 + Math.random() * 5;
-    const pos = new Vec3(at.x + Math.sin(a) * r, 0, at.z + Math.cos(a) * r);
-    const out = Math.hypot(pos.x, pos.z), most = ARENA.radius * 0.92;
-    if (out > most) pos.multiplyScalar(most / out);
-    void loadFoe(type).then(() => spawnEnemy(type, pos, { wave: G.run?.wave ?? 1, hero, training }));
+  const wave = G.run?.wave ?? 1;
+  const at = (freeCamOn() ? lookedAt() : G.player.pos).clone();
+  const spread = count > SPAWN_INSTANT_MOST ? 10 : 5;
+  const gen = spawnGen;
+  void loadFoe(type).then(() => {
+    if (gen !== spawnGen) return;
+    if (count <= SPAWN_INSTANT_MOST) {
+      for (let i = 0; i < count; i++) spawnOne(type, at, spread, { wave, hero, training });
+      return;
+    }
+    const spanS = Math.min(5, Math.max(2, count / 100));
+    spawnQueue.push({ type, hero, training, wave, at, total: count, done: 0, rate: count / spanS, carry: 1, spread });
+    refreshSpawnNote();
+  });
+}
+
+/** Trickle queued large foe batches in across frames without stalling any single frame (`DevApi.frame`). */
+export function stepSpawns(dt: number): void {
+  if (!spawnQueue.length) return;
+  const started = performance.now();
+  const step = Math.min(Math.max(dt, 0), 0.05);
+  let spawned = 0;
+  while (spawnQueue.length) {
+    const batch = spawnQueue[0];
+    batch.carry += batch.rate * step;
+    const due = Math.min(batch.total - batch.done, Math.floor(batch.carry));
+    let made = 0;
+    for (; made < due; made++) {
+      if (spawned > 0 && performance.now() - started >= SPAWN_BUDGET_MS) break;
+      spawnOne(batch.type, batch.at, batch.spread, { wave: batch.wave, hero: batch.hero, training: batch.training });
+      batch.done++;
+      spawned++;
+    }
+    batch.carry -= made;
+    if (batch.done >= batch.total) {
+      spawnQueue.shift();
+    } else {
+      break;
+    }
   }
+  refreshSpawnNote();
 }
 
 /** Where the free camera looks on the floor (or a little ahead of it, looking up). */
@@ -278,6 +389,7 @@ function lookedAt(): Vec3 {
 }
 
 function killAll(): void {
+  cancelSpawns();
   for (const e of G.enemies) if (e.alive && !e.def.dummy) e.takeDamage(e.life + 1, { by: G.player });
 }
 
