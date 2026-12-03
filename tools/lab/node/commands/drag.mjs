@@ -5,6 +5,7 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 /** the scenarios, as the page's measure runs them (page/crowdDrag.ts `DRAG_SCENARIOS`) */
 const SCENARIOS = ['open', 'walk', 'spin', 'bulk', 'energy', 'knock', 'follow', 'blob', 'around', 'bodies', 'stray',
   'cost'];
+const CHOICES = [...SCENARIOS, 'wasm'];
 
 /** `lab drag`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
@@ -20,9 +21,9 @@ export default {
     scenarios: {
       kind: 'list',
       usage: 'a,b',
-      choices: SCENARIOS,
+      choices: CHOICES,
       default: SCENARIOS.join(','),
-      help: `the scenarios: ${SCENARIOS.join(', ')}`,
+      help: `the scenarios: ${CHOICES.join(', ')}`,
     },
     canary: {
       kind: 'switch',

@@ -123,7 +123,7 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     const module = await import('./pkg/bulwark');
     const { default: init, Engine } = module;
     const wasm = await init();
-    rustCallsReady(module);
+    rustCallsReady(module, wasm.memory);
     const loaded = performance.now();
     canvas = document.createElement('canvas');
     canvas.id = 'rust-canvas';

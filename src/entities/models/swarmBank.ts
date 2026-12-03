@@ -18,7 +18,7 @@ import type { LegIK } from './ik';
 import { additive, type KitLooks } from '../../core/materials';
 
 /** Swarm GPU pose-bank LOD toggle (`--tune swarmGpu.on=0` disables; `near` = camera dist; `maxLive` = featured cap). */
-export const SWARM_GPU = tunable('swarmGpu', { on: 1, from: 40, near: 14, maxLive: 24 });
+export const SWARM_GPU = tunable('swarmGpu', { on: 0, from: 40, near: 14, maxLive: 24 });
 
 /** Set of enemy IDs allowed to stay on live CPU `LegIK` this frame (capped at `SWARM_GPU.maxLive` nearest to camera). */
 const featuredLive = new Set<number>();

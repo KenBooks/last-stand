@@ -17,7 +17,7 @@ import type { Obstacle } from '../types';
 import { state as propState, TRAMPLES_FROM } from './destructible';
 
 /** O(1) precomputed flow-field gradient lookup for swarming foes (`--tune flowFast.on=0` disables for A/B). */
-export const FLOW_FAST = tunable('flowFast', { on: 1, from: 40 });
+export const FLOW_FAST = tunable('flowFast', { on: 0, from: 40 });
 
 /** cell size (m), and how often a field follows the player (s) */
 const CELL = 0.5, REFRESH = 0.2;
@@ -79,7 +79,7 @@ export function flowFieldForWasm(): {
   dirX: Float32Array;
   dirZ: Float32Array;
 } | null {
-  if (!grid || fields.size === 0 || grid.obstacles !== G.arena.obstacles || grid.rev !== propState.rev) return null;
+  if (!FLOW_FAST.on || !grid || fields.size === 0 || grid.obstacles !== G.arena.obstacles || grid.rev !== propState.rev) return null;
   for (const [key, f] of fields.entries()) {
     if (f.t <= 0) continue;
     const trample = key >= 100000;
@@ -305,7 +305,15 @@ function getField(g: Grid, r: number, tx: number, tz: number, slot: number): Fie
       if (v < cost[nc]) { cost[nc] = v; push(cost, nc); }
     }
   }
-  // Precompute normalized downhill flow vectors once per field refresh (0.2 s) for O(1) swarm steering.
+  if (FLOW_FAST.on) flowGradient(g, f);
+  f.t = G.time; f.cell = target;
+  return f;
+}
+
+/** Precomputes downhill steering directions for dense-crowd experiments. */
+function flowGradient(g: Grid, f: Field): void {
+  const { n, steps } = g;
+  const { cost } = f;
   const { dirX, dirZ } = f;
   for (let j = 1; j < n - 1; j++) {
     const row = j * n;
@@ -340,8 +348,6 @@ function getField(g: Grid, r: number, tx: number, tz: number, slot: number): Fie
       }
     }
   }
-  f.t = G.time; f.cell = target;
-  return f;
 }
 
 /**

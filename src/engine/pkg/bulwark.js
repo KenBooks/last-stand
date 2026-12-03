@@ -1782,6 +1782,223 @@ export class Legs {
 }
 if (Symbol.dispose) Legs.prototype[Symbol.dispose] = Legs.prototype.free;
 
+export class SwarmSimulation {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SwarmSimulationFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_swarmsimulation_free(ptr, 0);
+    }
+    /**
+     * @param {number} count
+     * @returns {number}
+     */
+    ensure(count) {
+        const ret = wasm.swarmsimulation_ensure(this.__wbg_ptr, count);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} width
+     * @param {number} cell
+     * @param {number} half
+     */
+    ensure_flow(width, cell, half) {
+        wasm.swarmsimulation_ensure_flow(this.__wbg_ptr, width, cell, half);
+    }
+    /**
+     * @param {number} count
+     */
+    ensure_obstacles(count) {
+        wasm.swarmsimulation_ensure_obstacles(this.__wbg_ptr, count);
+    }
+    constructor() {
+        const ret = wasm.swarmsimulation_new();
+        this.__wbg_ptr = ret;
+        SwarmSimulationFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_des_x() {
+        const ret = wasm.swarmsimulation_ptr_des_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_des_z() {
+        const ret = wasm.swarmsimulation_ptr_des_z(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_flags() {
+        const ret = wasm.swarmsimulation_ptr_flags(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_flow_dx() {
+        const ret = wasm.swarmsimulation_ptr_flow_dx(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_flow_dz() {
+        const ret = wasm.swarmsimulation_ptr_flow_dz(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_gait() {
+        const ret = wasm.swarmsimulation_ptr_gait(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_knock_x() {
+        const ret = wasm.swarmsimulation_ptr_knock_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_knock_z() {
+        const ret = wasm.swarmsimulation_ptr_knock_z(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_mass() {
+        const ret = wasm.swarmsimulation_ptr_mass(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_obs_flags() {
+        const ret = wasm.swarmsimulation_ptr_obs_flags(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_obs_r() {
+        const ret = wasm.swarmsimulation_ptr_obs_r(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_obs_x() {
+        const ret = wasm.swarmsimulation_ptr_obs_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_obs_z() {
+        const ret = wasm.swarmsimulation_ptr_obs_z(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_phase() {
+        const ret = wasm.swarmsimulation_ptr_phase(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_pos_x() {
+        const ret = wasm.swarmsimulation_ptr_pos_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_pos_z() {
+        const ret = wasm.swarmsimulation_ptr_pos_z(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_radius() {
+        const ret = wasm.swarmsimulation_ptr_radius(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_speed() {
+        const ret = wasm.swarmsimulation_ptr_speed(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_target_yaw() {
+        const ret = wasm.swarmsimulation_ptr_target_yaw(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_turn_rate() {
+        const ret = wasm.swarmsimulation_ptr_turn_rate(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_vel_x() {
+        const ret = wasm.swarmsimulation_ptr_vel_x(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_vel_z() {
+        const ret = wasm.swarmsimulation_ptr_vel_z(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr_yaw() {
+        const ret = wasm.swarmsimulation_ptr_yaw(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Retake typed views after growing a column or WebAssembly memory.
+     * @param {number} count
+     * @param {number} dt
+     * @param {number} wall_radius
+     * @param {number} wall_sides
+     * @param {number} passes
+     * @param {number} neighbors
+     * @param {number} acceleration
+     * @param {number} knock_decay_rate
+     */
+    step(count, dt, wall_radius, wall_sides, passes, neighbors, acceleration, knock_decay_rate) {
+        wasm.swarmsimulation_step(this.__wbg_ptr, count, dt, wall_radius, wall_sides, passes, neighbors, acceleration, knock_decay_rate);
+    }
+}
+if (Symbol.dispose) SwarmSimulation.prototype[Symbol.dispose] = SwarmSimulation.prototype.free;
+
 /**
  * A field on its canvas: drawn by `draw`, a frame at a time.
  */
@@ -2453,7 +2670,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_2223(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_2264(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -3208,28 +3425,28 @@ function __wbg_get_imports() {
             arg0.writeTexture(arg1, getArrayU8FromWasm0(arg2, arg3), arg4, arg5);
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 112, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2198);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 113, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2239);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 52, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1069);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 53, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1110);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 56, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1071);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 57, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1112);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 52, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1069_162);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 53, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1110_190);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 52, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1069_163);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 53, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1110_191);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -3262,18 +3479,18 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_1071(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_1071(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_1112(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_1112(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2223(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_2223(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_2264(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_2264(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_2198(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2239(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2198(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2239(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -3284,10 +3501,10 @@ function __wasm_bindgen_func_elem_2198(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1069(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1110(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1069(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1110(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -3298,10 +3515,10 @@ function __wasm_bindgen_func_elem_1069(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1069_162(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1110_190(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1069_162(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1110_190(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -3312,10 +3529,10 @@ function __wasm_bindgen_func_elem_1069_162(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1069_163(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1110_191(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1069_163(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1110_191(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -3418,6 +3635,9 @@ const EngineFinalization = (typeof FinalizationRegistry === 'undefined')
 const LegsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_legs_free(ptr, 1));
+const SwarmSimulationFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_swarmsimulation_free(ptr, 1));
 const WindFieldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_windfield_free(ptr, 1));

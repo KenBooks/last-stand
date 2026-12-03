@@ -28,9 +28,13 @@ import { timeCalls } from './timing';
 import { coveredArea, roundOf, type FlatTriangles } from './silhouette';
 import { strayFire } from './strayFire';
 
+const [loadSwarm] = Object.values(import.meta.glob<typeof import('../../../src/entities/swarmWasm')>(
+  '/src/entities/swarmWasm.ts',
+));
+
 /** The scenarios, in the order they run. */
 export const DRAG_SCENARIOS = ['open', 'walk', 'spin', 'bulk', 'energy', 'knock', 'follow', 'blob', 'around',
-  'bodies', 'stray', 'cost'] as const;
+  'bodies', 'stray', 'cost', 'wasm'] as const;
 export type DragScenario = (typeof DRAG_SCENARIOS)[number];
 
 export interface DragOptions {
@@ -418,6 +422,30 @@ async function cost(lab: Lab): Promise<Found> {
   return { lines: [line], problems };
 }
 
+/** Exercises real fight ticks above the Bulwark threshold and checks that foes move. */
+async function wasmCrowd(lab: Lab, canary: boolean): Promise<Found> {
+  const swarm = await loadSwarm?.();
+  if (!swarm) return { lines: ['wasm: engine path unavailable'], problems: ['wasm: no Bulwark swarm tuning'] };
+  const tuning = swarm.SWARM_WASM;
+  await setUp(lab);
+  const foes = await ringOf(lab, 'husk', 64, 7, START[0], START[1]);
+  const saved = tuning.on;
+  const before = foes.map((foe) => foe.pos.clone());
+  let ticks = 0;
+  try {
+    tuning.on = canary ? 0 : 1;
+    await lab.step(24, undefined, () => { if (swarm.wasmSeparatedThisTick()) ticks++; });
+  } finally {
+    tuning.on = saved;
+  }
+  const advanced = foes.filter((foe, index) => foe.pos.distanceTo(before[index]) > 0.1).length;
+  const finite = foes.every((foe) => Number.isFinite(foe.pos.x) && Number.isFinite(foe.pos.z));
+  const problems: string[] = [];
+  if (ticks !== 24) problems.push('wasm: expected 24 Bulwark separation ticks, got ' + ticks);
+  if (!finite || advanced < 32) problems.push('wasm: fewer than 32 foes advanced or a position was not finite');
+  return { lines: ['wasm: ' + ticks + ' Bulwark ticks, ' + advanced + ' of 64 foes moved'], problems };
+}
+
 const RUNS: Record<DragScenario, (lab: Lab, canary: boolean) => Promise<Found>> = {
   open: (lab) => open(lab),
   walk: (lab, canary) => throughCrowd(lab, false, canary),
@@ -431,10 +459,11 @@ const RUNS: Record<DragScenario, (lab: Lab, canary: boolean) => Promise<Found>> 
   bodies: (lab, canary) => bodies(lab, canary),
   stray: (lab, canary) => strayFire(lab, () => setUp(lab), canary),
   cost: (lab) => cost(lab),
+  wasm: wasmCrowd,
 };
 
 /** the scenarios whose problem a canary must raise */
-const CANARIED: DragScenario[] = ['walk', 'spin', 'blob', 'bodies', 'stray'];
+const CANARIED: DragScenario[] = ['walk', 'spin', 'blob', 'bodies', 'stray', 'wasm'];
 
 /** Runs the scenarios asked for, each set up afresh. */
 export async function crowdDrag(lab: Lab, options: DragOptions): Promise<Report> {

@@ -96,6 +96,10 @@ export default {
       help: 'with --wave, each of the wave\'s foes k times, k times as many let stand at once: the fight as '
         + 'crowded as a game k times as rich in foes (10, 100: the owner\'s targets)',
     },
+    swarm: {
+      kind: 'choice', choices: ['hybrid', 'ecs'], usage: 'hybrid|ecs',
+      help: 'opt into experimental swarm AI, rendering and Bulwark physics on this side of a wave comparison',
+    },
     budget: {
       kind: 'number',
       usage: 'share',
@@ -136,6 +140,7 @@ export default {
     }
     if (options.crowd !== undefined && options.wave === undefined) throw labError('perf --crowd: with --wave');
     if (options.quality !== undefined) qualityOf(options.quality);
+    if (options.swarm && options.wave === undefined) throw labError('perf --swarm: with --wave');
     if (options.device) playAsDevice(options);
     if (!options.village && options._.length === 0) throw labError('perf needs its skills (or --village)');
     if (options.spin && !options.village) throw labError('perf --spin: with --village');
@@ -144,6 +149,14 @@ export default {
   },
   each(side, options) {
     const device = options.device ? DEVICES[options.device] : undefined;
+    const tune = fixtureFrom(options).tune;
+    const swarm = side.isRepo && options.swarm ? {
+      'flowFast.on': [1],
+      'swarmAi.on': [1],
+      'swarmGpu.on': [1],
+      'swarmGpu.near': [options.swarm === 'ecs' ? 0 : 14],
+      'swarmWasm.on': [1],
+    } : undefined;
     const command = {
       device: device && {
         name: options.device,
@@ -158,7 +171,7 @@ export default {
       facing: options.facing ?? 0,
       at: options.at,
       gear: options.gear,
-      tune: fixtureFrom(options).tune,
+      tune: { ...swarm, ...tune },
       foes: options.foes === undefined ? 10 : Math.round(options.foes),
       wave: options.wave === undefined ? undefined : Math.round(options.wave),
       apart: options.apart ?? 1,
