@@ -57,7 +57,7 @@ function markOf(url: string): string | undefined {
 }
 
 /** Where `who`'s GitHub picture is fetched from: their profile's, as it is now (GitHub sends it on from there). */
-export const avatarUrl = (who: Contributor): string => `https://github.com/${encodeURIComponent(who.login)}.png?size=112`;
+export const avatarUrl = (who: Contributor): string => `https://github.com/${encodeURIComponent(who.login)}.png?size=144`;
 
 /** `who`'s face: their shield, and their GitHub picture over it once it has come (`fetchAvatars` asks for it). */
 function face(who: Contributor): HTMLElement {

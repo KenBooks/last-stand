@@ -40,14 +40,14 @@ export const CONTRIBUTORS: readonly Contributor[] = [
   {
     login: 'VictorZakharov', name: 'Victor Zakharov', hue: 205,
     role: 'Creator and maintainer', since: 'September 2026',
-    blurb: 'Started Last Stand and leads it: the heroes and their skills, the waves and the choice to bank or go on, '
-      + 'the village, and Bulwark, the engine that draws it all.',
+    blurb: 'Started Last Stand and leads it: heroes and their skills, waves and the choice to bank or go on, '
+      + 'village life, and Bulwark, the engine that draws it all.',
     built: [
       'Classes and their skills',
-      'Balancing: the heroes, the foes and the loot',
-      'The run: its waves, its hidden loot, Bank or Continue',
-      'Bulwark, the Rust engine that draws the game',
-      'The lab, the harness every change is judged by',
+      'Balancing: heroes, foes and loot',
+      'Runs: waves, hidden loot, Bank or Continue',
+      'Bulwark, a Rust engine drawing every frame',
+      'Lab: a harness every change is judged by',
     ],
     links: [
       { label: 'GitHub', url: 'https://github.com/VictorZakharov' },
@@ -57,14 +57,14 @@ export const CONTRIBUTORS: readonly Contributor[] = [
   },
   {
     login: 'KenBooks', name: 'Kenneth Z', hue: 32,
-    role: 'Collaborator: the village, bosses and co-op', since: 'November 2026',
-    blurb: 'Brought the village to life: the houses you walk into and the folk who live in them, a ladder of bosses for '
+    role: 'Collaborator: village, bosses and co-op', since: 'November 2026',
+    blurb: 'Brought the village to life: houses you walk into and folk who live in them, a ladder of bosses for '
       + 'each battleground, and most of what makes playing together work.',
     built: [
-      'Brother Hollis, Odo the merchant and Bertram of the Ember & Oak',
-      'The Rootmother, the Stag of Ash, the Ossuary Cantor and the Ossuary Twins',
+      'Brother Hollis, Odo and Bertram, keeper of Ember & Oak',
+      'Bosses: Rootmother, Stag of Ash, Ossuary Cantor, Ossuary Twins',
       'Rooms, friends, trading, chat and pings',
-      'The tutorial, the in-game guide, photo mode and the skills’ sounds',
+      'Tutorial, in-game guide, photo mode and skill sounds',
     ],
     links: [
       { label: 'GitHub', url: 'https://github.com/KenBooks' },
@@ -74,8 +74,8 @@ export const CONTRIBUTORS: readonly Contributor[] = [
   {
     login: 'ShamanicArts', name: 'Lucas', hue: 268,
     role: 'Contributor: performance', since: 'December 2026',
-    blurb: 'Made the biggest fights run smoothly: swarms of foes drawn and posed on the GPU, a faster grid for how foes '
-      + 'find and keep clear of each other, and combat numbers and health bars that cost next to nothing to draw.',
+    blurb: 'Made the biggest fights run smoothly: swarms of foes drawn and posed on the GPU, a faster grid for foes '
+      + 'finding and keeping clear of each other, and combat numbers and health bars that cost next to nothing to draw.',
     built: [
       'Swarms of foes posed and drawn on the GPU',
       'Foes steering through a crowd on a flat grid',

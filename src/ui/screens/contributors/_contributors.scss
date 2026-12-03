@@ -3,35 +3,35 @@
 // wide screen the cards sit side by side, on a narrow one under each other; on touch each link a finger's height.
 @use 'theme' as *;
 
-.cb-box { width: 1000px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.cb-box { width: 1180px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
 .cb-box .sm-title { margin: 0; }
-.cb-sub { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink-dim); font-style: italic; }
-.cb-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; min-height: 0;
+.cb-sub { margin: 0; font-size: 16px; line-height: 1.4; color: var(--ink-dim); font-style: italic; }
+.cb-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; min-height: 0;
   overflow: auto; overscroll-behavior: contain; text-align: left; }
-.cb-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 8px;
+.cb-card { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 8px;
   border: 1px solid hsl(var(--hue) 45% 45% / .6); background: hsl(var(--hue) 30% 12% / .55); }
-.cb-head { display: flex; align-items: flex-start; gap: 12px; }
-.cb-face { position: relative; flex: none; width: 56px; height: 61px; }
-.cb-badge { width: 54px; height: 61px; }
+.cb-head { display: flex; align-items: flex-start; gap: 14px; }
+.cb-face { position: relative; flex: none; width: 72px; height: 79px; }
+.cb-badge { width: 70px; height: 79px; }
 // their GitHub picture, a round in their colour's rim, over the shield once it has come
-.cb-avatar { position: absolute; left: 0; top: 0; width: 56px; height: 56px; border-radius: 50%; object-fit: cover;
+.cb-avatar { position: absolute; left: 0; top: 0; width: 72px; height: 72px; border-radius: 50%; object-fit: cover;
   border: 2px solid hsl(var(--hue) 55% 62%); box-sizing: border-box; opacity: 0; }
 .cb-face.pictured .cb-avatar { opacity: 1; }
 .cb-face.pictured .cb-badge { visibility: hidden; }
 .cb-badge text { font: 900 22px $font-display; fill: #f1e6c8; }
 .cb-names { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.cb-login { font: 900 20px/1.15 $font-display; color: var(--accent); overflow-wrap: anywhere; }
-.cb-name { font-size: 13px; color: var(--ink); }
-.cb-role { font-size: 12px; line-height: 1.3; color: var(--ink-dim); }
-.cb-blurb { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
-.cb-built { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--ink-dim); }
+.cb-login { font: 900 24px/1.15 $font-display; color: var(--accent); overflow-wrap: anywhere; }
+.cb-name { font-size: 15px; color: var(--ink); }
+.cb-role { font-size: 14px; line-height: 1.3; color: var(--ink-dim); }
+.cb-blurb { margin: 0; font-size: 16px; line-height: 1.45; color: var(--ink); }
+.cb-built { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.45; color: var(--ink-dim); }
 .cb-built li + li { margin-top: 2px; }
 .cb-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: auto; }
 .cb-link { text-decoration: none; min-width: 84px; text-align: center; }
-.cb-mark { min-width: 0; width: 44px; height: 40px; padding: 0; display: inline-flex; align-items: center;
+.cb-mark { min-width: 0; width: 48px; height: 44px; padding: 0; display: inline-flex; align-items: center;
   justify-content: center; }
-.cb-mark svg { width: 20px; height: 20px; fill: currentColor; }
-.cb-foot { margin: 0; font-size: 13px; color: var(--ink-dim); }
+.cb-mark svg { width: 22px; height: 22px; fill: currentColor; }
+.cb-foot { margin: 0; font-size: 15px; color: var(--ink-dim); }
 .cb-foot a { color: var(--accent); }
 .cb-close { align-self: center; min-width: 140px; }
 body.touch .cb-mark { width: calc(44px / var(--ui, 1)); }
