@@ -99,6 +99,15 @@ export const coopServerStrike = async (lab: Lab, strike: { on: boolean }): Promi
 export const coopWantServer = async (lab: Lab, want: { on: boolean }): Promise<void> =>
   (await serverSteps()).coopWantServer(lab, want);
 
+// The swarm steps are opt-in and loaded here so every other co-op scenario works on older commits.
+export const coopSwarmSetUp: typeof import('./coopSwarm').coopSwarmSetUp = async (lab, args) =>
+  (await import('./coopSwarm')).coopSwarmSetUp(lab, args);
+export const coopSwarmRead = async () => (await import('./coopSwarm')).coopSwarmRead();
+export const coopSwarmClear = async () => (await import('./coopSwarm')).coopSwarmClear();
+export const coopSwarmRestore = async () => (await import('./coopSwarm')).coopSwarmRestore();
+export const coopSwarmHit = async (lab: Lab, args: Parameters<typeof import('./coopSwarm').coopSwarmHit>[1]) =>
+  (await import('./coopSwarm')).coopSwarmHit(lab, args);
+
 /** Let the host's worker drive the fight while its animation frames and its page timer are held. */
 export async function coopHiddenHost(lab: Lab, options: { canary: boolean }) {
   const { coopHiddenHost: measure } = await import('./coopHiddenHost');

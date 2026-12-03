@@ -33,6 +33,7 @@ import { tradeTogether } from './coopTrade.mjs';
 import { fightOnServer } from './coopServer.mjs';
 import { hitchesCanaryLines } from './coopHitches.mjs';
 import { slowCanaryLines } from './coopSlow.mjs';
+import { swarmTogether } from './coopSwarm.mjs';
 import * as heroColours from '../../../src/data/heroColours.ts';
 
 const { HERO_COLOURS } = heroColours;
@@ -821,6 +822,8 @@ const SLOW_GUEST_CANARY = 'the host\'s wave came while the guest readied the run
 export async function runCoop(side, options) {
   const { scenarios, ping = DEFAULT_PING, jitter = DEFAULT_JITTER, pictures = false, party = 2, canary } = options;
   const hiddenHost = scenarios?.includes('hidden-host');
+  const swarm = scenarios?.includes('swarm');
+  if (swarm && (scenarios.length !== 1 || party !== 2)) throw labError('coop: swarm runs alone, on a pair');
   const duelDamage = scenarios?.includes('duel-damage');
   if (scenarios?.includes('colours') && scenarios.length !== 1) {
     throw labError('coop: colours runs alone, without combat');
@@ -951,6 +954,18 @@ export async function runCoop(side, options) {
         opening: { role: 'guest', tag: PARTY_TAGS[2], colour: PARTY_PICKS[2], extra: 0, ping, jitter },
       };
       problems.push(...await tavernRecovery(pair, callPage, lines, { code, late, canary }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (swarm) {
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      await callPage(pair.host, 'coopStart');
+      await pair.until((host, guest) => host.mode === 'run' && guest.mode === 'run', START_FRAMES,
+        'the swarm pair never entered the run');
+      try {
+        problems.push(...await swarmTogether(pair, lines, { experimental: side.isRepo, canary, pictures }));
+      } finally {
+        await Promise.all(pair.pages.map((page) => callPage(page, 'coopSwarmRestore')));
+      }
       return { text: lines.join('\n'), problems };
     }
     // The hidden-host canary needs the ordinary startup to reach an unheld countdown, and hero-fire's a countdown no

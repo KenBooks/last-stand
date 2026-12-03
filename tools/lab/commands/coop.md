@@ -6,6 +6,18 @@ delayed link. `--party 3|4` includes the remaining party members; `--canary` del
 host's colour and must detect the duplicate. It finishes by changing colour from Settings during a run. The normal
 combat scenarios keep their existing room checks.
 
+`coop --scenarios swarm` starts a host and guest on the ordinary delayed link and spawns 72 foes through the host's
+spawner, including an elite. With `--ab`, the comparison commit runs the same fight with its default JavaScript path.
+The worktree enables the experimental AI, flow steering, rigless rendering and Bulwark physics on both pages so the
+scenario can check that the host alone uses Bulwark for simulation. Every foe must rise and appear on the guest as a
+copy, at least half must move, and the copies must stay within 3 m of the host at the sample. Both pages must populate
+an elite aura and a body batch. A guest's rigless shot must distinguish body, head and miss. A nonlethal guest hit and
+freeze must reach the host and agree on both pages. Each player then kills one foe and receives exactly one loot item.
+The host then kills the rest together. Both pages must reach Bank or Continue, count every kill once, keep the
+host's kill drops in his bag and receive the wave reward. The worktree must send one host loot notification for
+the mass kill. The fixture forces the drop roll so an item sent to the wrong player always fails. `--canary` drops the guest's
+nonlethal damage packet and must detect the missing damage and freeze. `--pictures` captures both pages of the fight.
+
 `coop --scenarios server` runs alone, on a pair (`node/coopServer.mjs`, `page/coopServer.ts`): a run's fight on our
 server, the room's host keeping the room. The server's build of the fight (`server/fight`, built as it starts) is the
 room's third party, in a worker of its own (`node/coopServer.worker.mjs`, `src/headless/fightPeer.ts`), on the pages'
