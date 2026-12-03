@@ -2,7 +2,8 @@
 // its board world/places/contributors.ts, its window ui/screens/contributors/). From the owner: a board in the village
 // for the game's biggest contributors, "people can read more details and nav to their socials via (E) Inspect".
 //
-// Adding a contributor: an entry below, in its alphabetical place by `login`, once the owner has approved it. Write
+// Adding a contributor: an entry below, after the owner's, in its alphabetical place by `login`, once the owner has
+// approved it. Write
 // only what the person has made public themselves (their GitHub login, the name and the links on their GitHub
 // profile, or a link they gave the owner), and what they built here, as their merged PRs show it. No pictures: each
 // is shown by a badge drawn from their initials and their `hue`. The board's notes and the window both read this
@@ -30,15 +31,32 @@ export interface Contributor {
   blurb: string;
   /** a few things of theirs a player meets in the game */
   built: readonly string[];
-  /** their links, their GitHub profile first */
+  /** their links, their GitHub profile first (a known platform's shown by its mark: ui/screens/contributors) */
   links: readonly ContributorLink[];
 }
 
-/** Every contributor on the board, by login (case aside). */
+/** Every contributor on the board: the owner first, then the rest by login (case aside). */
 export const CONTRIBUTORS: readonly Contributor[] = [
   {
+    login: 'VictorZakharov', name: 'Victor Zakharov', hue: 205,
+    role: 'Creator and maintainer', since: 'September 2026',
+    blurb: 'Started Last Stand and leads it: the heroes and their skills, the waves and the choice to bank or go on, '
+      + 'the village, and Bulwark, the engine that draws it all.',
+    built: [
+      'The mage, the warrior, the ranger and the berserker, and their skills',
+      'The run: its waves, its hidden loot, Bank or Continue',
+      'Bulwark, the Rust engine that draws the game',
+      'The lab, the harness every change is judged by',
+    ],
+    links: [
+      { label: 'GitHub', url: 'https://github.com/VictorZakharov' },
+      { label: 'LinkedIn', url: 'https://www.linkedin.com/in/victor-zak/' },
+      { label: 'X', url: 'https://x.com/victor_vibing' },
+    ],
+  },
+  {
     login: 'KenBooks', name: 'Kenneth Z', hue: 32,
-    role: 'Collaborator: the village, bosses and playing together', since: 'November 2026',
+    role: 'Collaborator: the village, bosses and co-op', since: 'November 2026',
     blurb: 'Brought the village to life: the houses you walk into and the folk who live in them, a ladder of bosses for '
       + 'each battleground, and most of what makes playing together work.',
     built: [
@@ -47,7 +65,10 @@ export const CONTRIBUTORS: readonly Contributor[] = [
       'Rooms, friends, trading, chat and pings',
       'The tutorial, the in-game guide, photo mode and the skills’ sounds',
     ],
-    links: [{ label: 'GitHub', url: 'https://github.com/KenBooks' }],
+    links: [
+      { label: 'GitHub', url: 'https://github.com/KenBooks' },
+      { label: 'LinkedIn', url: 'https://www.linkedin.com/in/kenneth-zaharov-16607032a/' },
+    ],
   },
   {
     login: 'ShamanicArts', name: 'Lucas', hue: 268,
@@ -62,23 +83,6 @@ export const CONTRIBUTORS: readonly Contributor[] = [
     links: [
       { label: 'GitHub', url: 'https://github.com/ShamanicArts' },
       { label: 'X', url: 'https://x.com/shamanic_arts' },
-    ],
-  },
-  {
-    login: 'VictorZakharov', name: 'Victor Zakharov', hue: 205,
-    role: 'Creator and maintainer', since: 'September 2026',
-    blurb: 'Started Last Stand and leads it: the heroes and their skills, the waves and the choice to bank or go on, '
-      + 'the village, and Bulwark, the engine that draws it all.',
-    built: [
-      'The mage, the warrior, the ranger and the berserker, and their skills',
-      'The run: its waves, its hidden loot, Bank or Continue',
-      'Bulwark, the Rust engine that draws the game',
-      'The lab, the harness every change is judged by',
-    ],
-    links: [
-      { label: 'GitHub', url: 'https://github.com/VictorZakharov' },
-      { label: 'Blog', url: 'https://www.neolisk.blog/' },
-      { label: 'X', url: 'https://x.com/victor_vibing' },
     ],
   },
 ];

@@ -10,7 +10,7 @@
   overflow: auto; overscroll-behavior: contain; text-align: left; }
 .cb-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 8px;
   border: 1px solid hsl(var(--hue) 45% 45% / .6); background: hsl(var(--hue) 30% 12% / .55); }
-.cb-head { display: flex; align-items: center; gap: 12px; }
+.cb-head { display: flex; align-items: flex-start; gap: 12px; }
 .cb-badge { flex: none; width: 54px; height: 61px; }
 .cb-badge text { font: 900 22px $font-display; fill: #f1e6c8; }
 .cb-names { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -22,9 +22,13 @@
 .cb-built li + li { margin-top: 2px; }
 .cb-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 .cb-link { text-decoration: none; min-width: 84px; text-align: center; }
+.cb-mark { min-width: 0; width: 44px; height: 40px; padding: 0; display: inline-flex; align-items: center;
+  justify-content: center; }
+.cb-mark svg { width: 20px; height: 20px; fill: currentColor; }
 .cb-foot { margin: 0; font-size: 13px; color: var(--ink-dim); }
 .cb-foot a { color: var(--accent); }
 .cb-close { align-self: center; min-width: 140px; }
+body.touch .cb-mark { width: calc(44px / var(--ui, 1)); }
 body.touch .cb-link, body.touch .cb-close, body.touch .cb-foot a { min-height: calc(44px / var(--ui, 1)); display: inline-flex; align-items: center;
   justify-content: center; }
 @media (max-height: 520px) {

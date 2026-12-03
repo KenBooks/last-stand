@@ -76,7 +76,7 @@ function within(r: DOMRect, round?: DOMRect): boolean {
 function linkProblems(state: string, link: HTMLAnchorElement): string[] {
   const problems: string[] = [];
   const rel = (link.rel || '').split(/\s+/);
-  const name = `${link.textContent} (${link.href})`;
+  const name = `${link.textContent || link.title} (${link.href})`;
   if (link.target !== '_blank') problems.push(`${state}: the link ${name} doesn't open a new tab`);
   if (!rel.includes('noopener') || !rel.includes('noreferrer')) {
     problems.push(`${state}: the link ${name} ${REL_CANARY.name}`);
@@ -93,7 +93,7 @@ function controlsReached(state: string, touch: boolean, box: DOMRect, controls: 
   for (const control of controls) {
     control.scrollIntoView({ block: 'nearest' });
     const r = boxOf(control);
-    const name = control.textContent?.trim() ?? '';
+    const name = control.textContent?.trim() || control.getAttribute('aria-label') || '';
     lowest = Math.min(lowest, r.height);
     if (!within(r, box)) problems.push(`${state}: "${name}" lies outside the box`);
     else if (elementUnder(r.left + r.width / 2, r.top + r.height / 2)?.closest('a, button') !== control) {
