@@ -16,6 +16,7 @@
 import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
+import { RUST } from '../../../src/engine';
 import { HALL, TERRACE, VILLAGE_OBJECTS, type VillageObject } from '../../../src/data/village';
 import { goTo, holdDoorMiddleOff, holdHeroLightOff, spotToUse } from '../../../src/game/village';
 import { holdHour } from '../../../src/game/clock';
@@ -74,8 +75,10 @@ async function fromAboveAsPictured<T>(lab: Lab, read: () => Promise<T>, zoom = O
  *  wings stay solid and doorway sight stays out of the wings beside the door. */
 export async function doorConeFromStair(lab: Lab, canary: boolean): Promise<LightsChecked> {
   return fromAboveAsPictured(lab, async () => {
+    const wholeWas = RUST.tune.housesWhole;
     holdDoorMiddleOff(canary);
     holdDoorWedgeOff(canary);
+    if (canary) RUST.tune.housesWhole = 1;
     const lines: string[] = [];
     let wrong = false;
     let doorCaught = false;
@@ -105,6 +108,7 @@ export async function doorConeFromStair(lab: Lab, canary: boolean): Promise<Ligh
           || aisleSeen < LEAST_STAIR_AISLE || beside > MOST_BESIDE;
       }
     } finally {
+      RUST.tune.housesWhole = wholeWas;
       holdDoorMiddleOff(false);
       holdDoorWedgeOff(false);
     }

@@ -280,11 +280,15 @@ function settledFrame(lab: Lab): Float32Array {
 }
 
 /** The share of the way from the frame without the hall's columns to the frame with them whole that the ghost of the
- *  column before him takes, at `point` on its shaft, the roof over them taken out of all three. */
+ *  column before him takes, at `point` on its shaft, the roof over them taken out of all three (and the sun's shadows
+ *  held off, as in `blendedOverlap.ts`: hiding the column in `none` also lifted its shadow off the wall behind it, so
+ *  the smooth ghost over the shadowed wall read nearly equal to the unshadowed wall). */
 function ghostShown(lab: Lab, point: Vec3): number {
   const putBack = kindsHidden(OVER_THE_COLUMNS);
   const turns = RUST.tune.shadowTurns;
+  const shadows = RUST.tune.shadows;
   RUST.tune.shadowTurns = 0;
+  RUST.tune.shadows = 0;
   try {
     const ghost = settledFrame(lab);
     hideHallColumns(true);
@@ -305,6 +309,7 @@ function ghostShown(lab: Lab, point: Vec3): number {
     if (full < 0.05) throw new Error('lab: village: the column read isn\'t at the place read');
     return shown / full;
   } finally {
+    RUST.tune.shadows = shadows;
     RUST.tune.shadowTurns = turns;
     putBack();
   }
@@ -375,53 +380,76 @@ function columnParts(): { shafts: Mesh[]; depths: Mesh[] } {
 
 /** Stood so that a column's capital lies at the edge of what thins round him, at how many places on its top the frame
  *  changes with the shaft under it taken out (from play, "but this is a defect, right ?": a bite of the shaft's top
- *  stood through the capital's corner). `canary` takes the capital's depth away. */
+ *  stood through the capital's corner). Checked on the pattern cover path (`rust.houseSmooth = 0`, Very low's
+ *  `barePattern` where capitals write depth to occlude their shafts; under smooth `underLayers` blending, the shaft's
+ *  ghost intentionally shows through the capital's middle, `rustColumnOver.ts`). `canary` takes the capital's depth away. */
 async function capitalOverItsShaft(lab: Lab, canary: boolean): Promise<CapitalRead> {
   await standAt(lab, TERRACE.x, CAPITAL_STAND_Z, CAPITAL_STAND_FACING);
   const { shafts } = columnParts();
   const capital = capitalMaterial();
-  if (canary) capital.depthWrite = false;
-  const shot = await lab.screen('a capital at the edge of what thins round him', []);
-  const canvas = drawFrame(lab);
-  const shown = canvas.pixels.slice();
-  for (const shaft of shafts) shaft.visible = false;
-  const without = drawFrame(lab).pixels;
-  for (const shaft of shafts) shaft.visible = true;
-  capital.depthWrite = true;
-  let through = 0;
-  let read = 0;
-  for (let a = -CAPITAL_STEPS; a <= CAPITAL_STEPS; a++) {
-    for (let b = -CAPITAL_STEPS; b <= CAPITAL_STEPS; b++) {
-      const across = (a / CAPITAL_STEPS) * CAPITAL_HALF;
-      const along = (b / CAPITAL_STEPS) * CAPITAL_HALF;
-      const place = new Vec3(TERRACE.x + HALL.columnX + across, CAPITAL_TOP, CAPITAL_Z + along);
-      const pixel = pixelOf(place, canvas.width, canvas.height);
-      if (pixel === null) continue;
-      read++;
-      let apart = 0;
-      for (let part = 0; part < 3; part++) apart += Math.abs(shown[pixel + part] - without[pixel + part]);
-      if (apart / 3 > THROUGH_APART) through++;
+  const smooth = RUST.tune.houseSmooth;
+  const rule = RUST.tune.houseRule;
+  RUST.tune.houseSmooth = 0;
+  try {
+    if (canary) {
+      RUST.tune.houseRule = 0;
+      capital.depthWrite = false;
+      capital.needsUpdate = true;
     }
+    const shot = await lab.screen('a capital at the edge of what thins round him', []);
+    const canvas = drawFrame(lab);
+    const shown = canvas.pixels.slice();
+    for (const shaft of shafts) shaft.visible = false;
+    const without = drawFrame(lab).pixels;
+    for (const shaft of shafts) shaft.visible = true;
+    let through = 0;
+    let read = 0;
+    for (let a = -CAPITAL_STEPS; a <= CAPITAL_STEPS; a++) {
+      for (let b = -CAPITAL_STEPS; b <= CAPITAL_STEPS; b++) {
+        const across = (a / CAPITAL_STEPS) * CAPITAL_HALF;
+        const along = (b / CAPITAL_STEPS) * CAPITAL_HALF;
+        const place = new Vec3(TERRACE.x + HALL.columnX + across, CAPITAL_TOP, CAPITAL_Z + along);
+        const pixel = pixelOf(place, canvas.width, canvas.height);
+        if (pixel === null) continue;
+        read++;
+        let apart = 0;
+        for (let part = 0; part < 3; part++) apart += Math.abs(shown[pixel + part] - without[pixel + part]);
+        if (apart / 3 > THROUGH_APART) through++;
+      }
+    }
+    if (read === 0) throw new Error('lab: village: the capital is out of the frame');
+    return { through, read, shot };
+  } finally {
+    capital.depthWrite = true;
+    capital.needsUpdate = true;
+    RUST.tune.houseRule = rule;
+    RUST.tune.houseSmooth = smooth;
   }
-  if (read === 0) throw new Error('lab: village: the capital is out of the frame');
-  return { through, read, shot };
 }
 
 /** Stood behind a portico's column from above, it shows, ghost or whole, over the wall past it, its capital not left in
  *  the air (from play, "this geometry is messed up"). */
 export async function columnsStayGhosts(lab: Lab, canary: boolean): Promise<LightsChecked> {
   const kept = viewMode();
+  const columnLeft = RUST.tune.columnLeft;
+  const houseLeft = RUST.tune.houseLeft;
   holdHour(12);
   holdColumnsUnderWalls(canary);
   try {
     await viewBy(lab, 'top');
     const columnAt = new Vec3(TERRACE.x + COLUMN_ACROSS, TERRACE.high + COLUMN_READ_UP, COLUMN_Z);
     await standAt(lab, columnAt.x, columnAt.z - BEHIND_COLUMN, Math.PI);
-    // (the fault as it was: the columns' depth gone too, or the depth held the walls back from over them)
+    // (the fault as it was: the column thinned away to nothing instead of staying a visible ghost)
     const { depths } = columnParts();
     const heldVisible = depths.map((mesh) => mesh.visible);
-    if (canary) for (const mesh of depths) mesh.visible = false;
+    if (canary) {
+      for (const mesh of depths) mesh.visible = false;
+      RUST.tune.columnLeft = 0;
+      RUST.tune.houseLeft = 0;
+    }
     const shown = ghostShown(lab, columnAt);
+    RUST.tune.columnLeft = columnLeft;
+    RUST.tune.houseLeft = houseLeft;
     depths.forEach((mesh, at) => {
       mesh.visible = heldVisible[at];
     });
@@ -436,6 +464,8 @@ export async function columnsStayGhosts(lab: Lab, canary: boolean): Promise<Ligh
     const problems = [...(wrong ? [line] : []), ...(capitalWrong ? [capitalLine] : [])];
     return { lines, problems, caught: null, moments: [shot, seen.shot] };
   } finally {
+    RUST.tune.columnLeft = columnLeft;
+    RUST.tune.houseLeft = houseLeft;
     holdColumnsUnderWalls(false);
     holdHour(null);
     faceCamera(0);

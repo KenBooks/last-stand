@@ -4,17 +4,22 @@
 // sixteen times for each. Over the ground round him, the lamps each point is lit by, read from the list as the shaders
 // read it, on each level: Low's mean at most 60% of High's, its shadows' map not read, the switch there and back
 // compiling no program; each pictured from above and over the shoulder. `canary` leaves Low's lamps as High's.
+import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
-import { faceCamera, type ViewMode } from '../../../src/core/renderer';
+import { CAMERA } from '../../../src/data/balance';
+import { faceCamera, setZoom, viewMode, type ViewMode } from '../../../src/core/renderer';
 import { qualityLevel, useQuality } from '../../../src/core/quality';
 import { LAMPS_MOST, lampList, lampShadowsOn, setLampQuality } from '../../../src/core/lamps';
+import { groundHeight } from '../../../src/world/ground';
+import { VILLAGE_SPOT } from './draws';
 import { drawFrame } from './light';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 import { plainMade } from './villageBloomLow';
+import { drawnWhole } from './gpuTurns';
 
 /** the way he faces where the set-up stands him (the square, lamps all round), and the hour */
 const FACING = Math.PI;
@@ -31,7 +36,7 @@ const MOST_OF_HIGH = 0.6;
 const VIEWS: ViewMode[] = ['top', 'third'];
 
 /** A level's lamps read from the list: the mean a point round him is lit by, and whether their shadows are read. */
-interface LampsRead { perPoint: number; shadows: boolean; made: number }
+interface LampsRead { perPoint: number; shadows: boolean; made: string[] }
 
 /** The lamps lighting the ground at (x, z), as the shaders count them: lit, and within their reach. */
 function lampsAt(x: number, z: number): number {
@@ -67,10 +72,10 @@ async function readAt(lab: Lab, level: 'high' | 'low', canary: boolean): Promise
   if (canary && level === 'low') setLampQuality(1, true);
   // (Low's plain lit shaders are a set of their own, made aside as the level switches, none of them the lamps')
   await plainMade(lab);
-  const before = PIPELINES.made;
+  const before = PIPELINES_ASKED.length;
   await lab.step(SETTLE);
   drawFrame(lab);
-  const made = PIPELINES.made - before;
+  const made = PIPELINES_ASKED.slice(before).map((asked) => `${level}: ${asked.kind} ${asked.what}`);
   return { perPoint: lampsPerPoint(), shadows: lampShadowsOn(), made };
 }
 
@@ -80,29 +85,50 @@ export async function lampsOnLow(lab: Lab, canary: boolean): Promise<LightsCheck
   const problems: string[] = [];
   const moments: Pictured[] = [];
   const was = qualityLevel();
+  const kept = viewMode();
   holdHour(MIDNIGHT);
+  G.player.walkTo = null;
+  G.player.place(new Vec3(VILLAGE_SPOT[0], groundHeight(VILLAGE_SPOT[0], VILLAGE_SPOT[1]), VILLAGE_SPOT[1]), FACING);
   faceCamera(FACING);
+  setZoom(CAMERA.lobbyZoom);
   let caught = false;
   try {
+    // Let midnight lighting and the night ghost settle before switching quality levels so a check that left the village
+    // at noon or elsewhere doesn't bring night-only meshes into view mid-switch.
+    await lab.step(SETTLE);
     for (const view of VIEWS) {
       await viewBy(lab, view);
+      // Let the camera finish gliding into `view` before warming High so no new mesh enters the frustum during readAt.
+      await lab.step(SETTLE);
+      // (High drawn whole here first, as `grassOnLow` does, so a pipeline first met at this stand isn't counted to
+      // the High <-> Low switches)
+      useQuality('high');
+      await plainMade(lab);
+      await drawnWhole(() => drawFrame(lab));
       const high = await readAt(lab, 'high', canary);
       if (!canary) moments.push(await lab.screen(`${view}: High, midnight`, []));
       const low = await readAt(lab, 'low', canary);
       if (!canary) moments.push(await lab.screen(`${view}: Low, midnight`, []));
+      const madeAll = [...high.made, ...low.made];
       const shadows = (read: LampsRead): string => (read.shadows ? 'their shadows read' : 'no shadows read');
       lines.push(`${view}: the ground round him lit by ${low.perPoint.toFixed(1)} lamps a point on Low`
         + ` (${shadows(low)}), ${high.perPoint.toFixed(1)} on High (${shadows(high)}),`
-        + ` ${high.made + low.made} programs compiled by the switches`);
+        + ` ${madeAll.length} programs compiled by the switches`);
       if (high.perPoint < 1) throw new Error('lab: village: the lamps light nothing round him at midnight on High');
-      if (high.made + low.made) problems.push(`lampsOnLow: programs compiled switching to Low and back (${view})`);
+      if (madeAll.length) {
+        problems.push(`lampsOnLow: programs compiled switching to Low and back (${view}): ${madeAll.join('; ')}`);
+      }
       const tooMany = low.perPoint > high.perPoint * MOST_OF_HIGH;
       if (canary) caught ||= tooMany || low.shadows;
       else if (tooMany) problems.push(`lampsOnLow: Low lights a point by ${low.perPoint.toFixed(1)} lamps (${view})`);
       else if (low.shadows) problems.push(`lampsOnLow: Low reads the lamps' shadows (${view})`);
     }
   } finally {
+    holdHour(null);
+    faceCamera(0);
+    await viewBy(lab, kept);
     useQuality(was);
+    await plainMade(lab);
   }
   return { lines, problems, caught: canary ? caught : null, moments };
 }

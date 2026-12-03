@@ -152,6 +152,10 @@ export class Bridge {
   }
   /** A harness's: the lamps in the engine's light cache and its last bake (`lightCache.ts`). */
   lightCacheNow(): ReturnType<LightCache['now']> { return this.lightCache.now(); }
+  /** A harness's: whether the light cache has a multi-frame bake under way (`lightCache.ts`). */
+  lightCacheBaking(): boolean { return this.lightCache.baking(); }
+  /** A harness's: whether light-cache bakes finish synchronously on the next draw (`lightCache.ts`). */
+  setLightCacheSync(on: boolean): void { this.lightCache.setSyncBake(on); }
   /** A harness's: how many lamps' shadows are drawn, and how many wait. */
   lampShadowsNow(): ReturnType<LampShadows['now']> { return this.lampShadows.now(); }
   /** A harness's: every lamp's shadow of what stands still asked again, drawn a lamp a frame (a canary's). */

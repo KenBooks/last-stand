@@ -14,9 +14,11 @@
 import { Mesh, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
+import { RUST } from '../../../src/engine';
 import { holdHour } from '../../../src/game/clock';
 import { holdDoorMiddleOff, holdHallWallsNone } from '../../../src/game/village';
-import { faceCamera, viewMode } from '../../../src/core/renderer';
+import { CAMERA } from '../../../src/data/balance';
+import { faceCamera, setZoom, viewMode } from '../../../src/core/renderer';
 import {
   doorFadeShare, holdPropHole, holdPropsThinned, wholeShare,
 } from '../../../src/core/seeThrough';
@@ -61,12 +63,17 @@ const BY_WALL_Z = -19.5;
 const LOOKING_WEST = -Math.PI / 2;
 const MOST_DOTS = 0.002;
 
-/** The hero stood at (x, z), the camera turned to `facing`, let settle. */
+/** The hero stood at (x, z), the camera turned to `facing`, let settle (including `SeeKinds` fades, which ease only on
+ *  drawn frames, capped at 0.1 s per draw over `INSIDE_FADE = 0.4 s`). */
 export async function standFacing(lab: Lab, x: number, z: number, facing: number): Promise<void> {
   G.player.walkTo = null;
   G.player.place(new Vec3(x, groundHeight(x, z), z), facing);
   faceCamera(facing);
   await lab.step(SETTLE);
+  for (let k = 0; k < 5; k++) {
+    await lab.step(6);
+    drawFrame(lab);
+  }
 }
 
 /** A bright mark on the hall's floor at (x, z), to read whether that floor shows. */
@@ -109,12 +116,14 @@ export function shownMarks(lab: Lab, marks: Mesh[]): number {
 export async function fromAboveAtNoon<T>(lab: Lab, read: () => Promise<T>): Promise<T> {
   const kept = viewMode();
   holdHour(HOUR);
+  setZoom(CAMERA.lobbyZoom);
   try {
     await viewBy(lab, 'top');
     return await read();
   } finally {
     holdHour(null);
     faceCamera(0);
+    setZoom(CAMERA.lobbyZoom);
     await viewBy(lab, kept);
   }
 }
@@ -123,8 +132,10 @@ export async function fromAboveAtNoon<T>(lab: Lab, read: () => Promise<T>): Prom
  *  stay solid and doorway sight rays leave the wings beside the door unseen. */
 export async function doorConeOpens(lab: Lab, canary: boolean): Promise<LightsChecked> {
   return fromAboveAtNoon(lab, async () => {
+    const wholeWas = RUST.tune.housesWhole;
     holdDoorMiddleOff(canary);
     holdDoorWedgeOff(canary);
+    if (canary) RUST.tune.housesWhole = 1;
     const inCone = FLOOR_IN.map((inside) => floorMark(TERRACE.x, HALL.inFront - inside));
     try {
       await standFacing(lab, TERRACE.x, HALL.door + AT_DOOR, LOOKING_IN);
@@ -154,6 +165,7 @@ export async function doorConeOpens(lab: Lab, canary: boolean): Promise<LightsCh
       return { lines: [line], problems: wrong ? [line] : [], caught: null, moments };
     } finally {
       for (const mark of inCone) G.scene.remove(mark);
+      RUST.tune.housesWhole = wholeWas;
       holdDoorMiddleOff(false);
       holdDoorWedgeOff(false);
     }

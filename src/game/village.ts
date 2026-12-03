@@ -1172,8 +1172,9 @@ function lampInside(i: number): boolean {
 
 /** how fast a torch's light follows its fire's flicker (a second): followed at once, its lamp changed by 1.2% in a
  *  frame, where a lamp may change 1% (`lab village --only lampsSteady`; from play, "lamps have high frequency
- *  flicker, I dont want that"), and the glow of a flame is slower than its tongues */
-const TORCH_EASE = 8;
+ *  flicker, I dont want that"), and the glow of a flame is slower than its tongues (at 8, a strong puff still stepped
+ *  1.4% in a frame; 5 holds every puff under 1% while still swinging ~25% over 2 s for `hallTorchesBurn`) */
+const TORCH_EASE = 5;
 /** each torch's light now, as a share of it at rest, eased toward its fire's flicker */
 const torchGlow: number[] = [];
 

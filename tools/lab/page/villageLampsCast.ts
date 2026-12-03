@@ -7,6 +7,7 @@
 import { Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
+import { RUST } from '../../../src/engine';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
 import { lampShadowLights } from '../../../src/world/props';
@@ -155,7 +156,11 @@ export async function lampsLitAsTheyCast(lab: Lab, canary: boolean): Promise<Lig
   const dark: string[] = [];
   let read = 0;
   let least = 1;
+  // Finish light-cache bakes synchronously during `putOut` / `relight` so each single-frame read sees the updated
+  // volume instead of the previous bake while `bake_step` is still in flight.
+  RUST.bridge?.setLightCacheSync(true);
   try {
+    if (RUST.bridge?.lightCacheBaking()) drawFrame(lab);
     for (let index = 0; index < lanterns.length; index++) {
       await walkBy(lab, index);
       for (let lamp = 0; lamp < lanterns.length; lamp++) {
@@ -173,6 +178,7 @@ export async function lampsLitAsTheyCast(lab: Lab, canary: boolean): Promise<Lig
     const problems = found && !canary ? [`${line}: a lamp lit no ground round it`] : [];
     return { lines: [line], problems, caught: canary ? found : null, moments: [] };
   } finally {
+    RUST.bridge?.setLightCacheSync(false);
     holdHour(null);
   }
 }
