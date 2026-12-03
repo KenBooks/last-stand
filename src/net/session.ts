@@ -29,7 +29,7 @@ import { setGroundNet, addDrop, removeDrop, receiveItem, groundDrops, clearGroun
 import { setPingNet, clearPings } from '../game/ping';
 import { setWardTouchNet } from './wardTouch';
 import {
-  answerPlace, duelQuit, duelSetup, duelWord, readSetup, setDuelNet, setupNow, takeSetup, wantPlace,
+  answerPlace, duelQuit, duelSetup, duelWord, heldHidden, readSetup, setDuelNet, setupNow, takeSetup, wantPlace,
   type AskRefusal, type DuelPart, type DuelSetup,
 } from '../game/duel';
 import { fireShare, heroFire, setHeroFireNet } from '../game/friendlyFire';
@@ -1198,7 +1198,7 @@ export function syncAway(): void {
     if (!p) continue;
     // (and in the lobby, one in another of the village's places: a house's room or the village outside it)
     p.away = peer.inRun !== (G.mode === 'run') || (G.mode !== 'run' && peer.room !== roomIndex() && !placesIgnored);
-    p.show(!p.away && p.out !== 'banked' && p.out !== 'watching' && peer.placed);
+    p.show(!p.away && p.out !== 'banked' && p.out !== 'watching' && peer.placed && !heldHidden(p));
   }
 }
 

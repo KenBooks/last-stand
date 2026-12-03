@@ -1,8 +1,9 @@
 // A duel on the HUD (game/duel.ts; #406): the score over the round's badge at the top (each side by its fighters'
 // names, the rounds each has, the round's time), and the match's result as it ends, standing until every game goes
-// back to the village. The wave's badge counts the round and the objectives say the duel's turn (ui/hud.ts).
+// back to the village, its seconds counted down on it, Back now taking this player alone back sooner. The wave's badge
+// counts the round and the objectives say the duel's turn (ui/hud.ts).
 import { G } from '../state';
-import { duelOn, fighters, sideName, sideOf, type DuelState } from '../game/duel';
+import { duelOn, fighters, quitDuel, sideName, sideOf, type DuelState } from '../game/duel';
 import { readying } from '../net/role';
 import { cachedId } from './domCache';
 
@@ -25,6 +26,7 @@ export function updateDuelHud(): void {
     if (shown) { shown = ''; cachedId('duel-result')!.classList.add('hidden'); $('.gem-label').textContent = 'Wave'; }
     return;
   }
+  if (d.phase === 'done' && d.winner !== null) countBack(d);
   const left = Math.ceil(d.timer);
   const clock = d.phase === 'fight' ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
   const now = [sideName(d, 0), d.score[0], d.score[1], sideName(d, 1), d.setup.wins, clock, d.round].join('|');
@@ -61,7 +63,38 @@ export function showDuelResult(d: DuelState): void {
   $('#duel-result .dr-title').textContent = mine === null ? 'The duel is over' : mine === d.winner ? 'Victory' : 'Defeat';
   $('#duel-result .dr-who').textContent = `${sideName(d, d.winner)} ${fighters(d, d.winner).length > 1 ? 'take' : 'takes'} the duel`;
   $('#duel-result .dr-score').textContent = `${d.score[0]} : ${d.score[1]}`;
-  $('#duel-result .dr-note').textContent = 'No rewards, nothing lost. Back to the village in a moment.';
+  $('#duel-result .dr-note').textContent = 'No rewards, nothing lost.';
+  backIn = -1;
+  countBack(d);
+  hearBackNow();
+}
+
+/** The whole seconds the result last said were left (-1: none said yet). */
+let backIn = -1;
+/** The canary's hold: the countdown's line left as it was first written (`freezeDuelCountdown`). */
+let frozen = false;
+
+/** The result's countdown to the village, written as its whole second changes: every game counts it from the
+ *  host's word that the match is over, so they agree to within the link's delay. */
+function countBack(d: DuelState): void {
+  const left = Math.max(0, Math.ceil(d.timer));
+  if (left === backIn || (frozen && backIn >= 0)) return;
+  backIn = left;
+  $('#duel-result .dr-back').textContent = `Back to the village in ${left}…`;
+}
+
+/** The lab's canary: the countdown's line stops counting (`true`) or counts again. */
+export function freezeDuelCountdown(on: boolean): void { frozen = on; }
+
+let heard = false;
+
+/** Back now: this player alone goes back to the village ahead of the countdown (heard from the first result on). */
+function hearBackNow(): void {
+  if (heard) return;
+  heard = true;
+  $<HTMLButtonElement>('#duel-result .dr-now').addEventListener('click', () => {
+    if (duelOn()?.phase === 'done') quitDuel();
+  });
 }
 
 export function hideDuelResult(): void { $('#duel-result').classList.add('hidden'); }

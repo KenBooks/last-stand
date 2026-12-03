@@ -7,11 +7,13 @@
 // the first round is called the arena is hidden under the waiting screen; through each round's count no hero is drawn
 // by the party's spawn in the middle, the watcher is drawn nowhere, and the two fighters stand across the map. A match
 // of three rounds is fought to its end, and back at the rack no game counts anyone ready, the host's Begin starts
-// nothing, and the second duel starts once the fighter readies again, its start read as the first's.
+// nothing, and the second duel starts once the fighter readies again, its start read as the first's. The match's end
+// between them, its countdown to the village and Back now, is coopDuelResult.mjs's.
 // `--canary`: the duel begun as before (every hero on the party's spawn by the middle till the first round, the arena
-// shown) and a guest's Ready kept through the duel as before: both must be found.
+// shown), a guest's Ready kept through the duel as before and the result's countdown standing still: all must be found.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { duelCountdown, freezeCountdowns } from './coopDuelResult.mjs';
 import { labError } from './errors.mjs';
 import { OUT } from './paths.mjs';
 
@@ -173,6 +175,7 @@ export async function duelSpawns(pair, callPage, lines, { canary = false, pictur
   if (canary) {
     const had = await Promise.all(pair.pages.map((page) => callPage(page, 'coopDuelOldWays', { spawns: true, ready: true })));
     if (had.includes(false)) throw labError('coop: this tree has no duel canaries');
+    await freezeCountdowns(pair, callPage);
   }
   const ground = await callPage(pair.host, 'coopDuelGround');
   lines.push(`the party's spawn by the middle at ${ground.middle.join(', ')}; gates at `
@@ -197,6 +200,10 @@ export async function duelSpawns(pair, callPage, lines, { canary = false, pictur
   }
   spawnFaults.push(...await readStarts(pair, callPage, lines, 'the later rounds', ground.middle));
   await Promise.all(pair.pages.map((page) => callPage(page, 'coopDuelWatchSpawns', { on: false })));
+
+  // --- the match's end: its countdown on every game, Back now, the rest back at zero ------------------------
+  const picture = pictures ? (name) => pictureAll(pair, callPage, name) : undefined;
+  const countdownFaults = await duelCountdown(pair, callPage, lines, { pictures, picture });
   const back = (host, guest, all) => all.every((state) => state.mode === 'menu' && !state.duel);
   await pair.until(back, BACK_FRAMES * 2, 'the games never came back to the village after the match');
   await pair.run(MENU_FRAMES);
@@ -212,12 +219,14 @@ export async function duelSpawns(pair, callPage, lines, { canary = false, pictur
 
   if (canary) {
     lines.push(`canary: the old spawns ${spawnFaults.length ? 'caught' : 'went unseen'}, the kept Ready `
-      + `${readyFaults.length ? 'caught' : 'went unseen'}`);
+      + `${readyFaults.length ? 'caught' : 'went unseen'}, the countdown standing still `
+      + `${countdownFaults.length ? 'caught' : 'went unseen'}`);
     if (!spawnFaults.length) problems.push('duel-spawns: the canary\'s spawns in the middle went unseen');
     if (!readyFaults.length) problems.push('duel-spawns: the canary\'s Ready kept through the duel went unseen');
+    if (!countdownFaults.length) problems.push('duel-spawns: the canary\'s countdown standing still went unseen');
     return problems;
   }
-  problems.push(...spawnFaults, ...readyFaults);
+  problems.push(...spawnFaults, ...countdownFaults, ...readyFaults);
   if (begun) return problems;
   await callPage(pair.guest, 'coopDuelGo');
   await pair.run(MENU_FRAMES);

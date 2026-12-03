@@ -293,6 +293,10 @@ const held = new Map<Player, Vec3>();
  *  ours is, so his first report there comes within centimetres */
 const AT_GATE = 2.5;
 
+/** Whether the duel holds `p`'s copy hidden till his reports have him at his gate (the session shows a partner as
+ *  his report of his run begun comes, `syncAway`, and drew him for a frame wherever his reports last had him). */
+export function heldHidden(p: Player): boolean { return held.has(p); }
+
 /** A partner's copy shown again once his reports have him at his gate, or the fight begun (`fight`, whatever his
  *  reports say: a hero held back by a slow link is still fought). */
 function showHeld(all = false): void {

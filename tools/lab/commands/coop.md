@@ -437,13 +437,20 @@ third watches. Every frame each game draws from the host's Begin to the first ro
 turn, whether the waiting screen hides the arena, each hero drawn and where): before the first round is called the
 arena must be hidden, and through every round's count no hero drawn within 8 m of the party's spawn by the middle,
 the watcher drawn nowhere, the two sides at least 20 m apart (from play: "everyone spawns in the middle for a couple
-seconds, include spectators"). A match of three rounds is fought, and back at the rack no game may count anyone ready,
+seconds, include spectators"). A match of three rounds is fought, and its end read (`node/coopDuelResult.mjs`,
+`page/coopDuelResult.ts`; from play: "When duel over, should be count down for when its going back to village"): on
+every game the result's card drawn, its line saying the seconds the game counts ("Back to the village in 7…"), from 10,
+the three games' clocks within 0.5 s of each other; the guest's card fitted on the desktops', phones' and tablets'
+screens (the countdown and Back now inside it and clear of the score and each other, Back now 44 px tall on touch);
+the guest taps Back now and is back in the village at once, the other two still counting, and they go back as their
+count reaches zero, not before. Back at the rack no game may count anyone ready,
 the guest's button must say Ready, the host's Begin must be dead and start nothing; then the guest readies and the
 second duel's start is read as the first's (from play: "you need to ready and un ready, should automatically
 unready"). `--canary` begins the duel the old way (every hero on the spawn by the middle, no waiting screen, no
-partner's copy held between rounds) and keeps a guest's Ready through it: both must be found. `--pictures`: each
-game's screen as the last enters the duel, at the first count, and the rack's card after it
-(`out/coop/duel-spawns-*.png`, the watcher's too).
+partner's copy held between rounds), keeps a guest's Ready through it and stands every countdown's line still at its
+first second: all three must be found. `--pictures`: each game's screen as the last enters the duel, at the first
+count, as the result first stands, the guest's result on a phone (`result-touch-guest`), and the rack's card after
+it (`out/coop/duel-spawns-*.png`, the watcher's too).
 
 `duel-damage` runs alone on a pair. It starts a gearless duel and each side sends fixed arcane hits through
 the ordinary duel link. The receiving hero must take half of the small hit (#878) and at most 60% of max health
