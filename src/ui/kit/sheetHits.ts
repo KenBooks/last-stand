@@ -30,14 +30,24 @@ function hitIn(node: Node, x: number, y: number): Element | null {
   const inside = !!box && x >= box.x && y >= box.y && x < box.x + box.w && y < box.y + box.h;
   // (what's in a box may reach past it, unless it's cut there)
   if (!inside && node.panel.styled.overflow && node.panel.styled.overflow !== 'visible') return null;
-  // (the lifted first, drawn over the rest)
-  const order = [...node.kids].sort((a, b) => Number(!!b.anchor) - Number(!!a.anchor) || 0);
+  // (tried from the last: an absolutely placed kid over its in-flow siblings, as CSS paints a positioned box after
+  // them whatever its place in the markup: the talk's ×, before its lines, lost its click to them and closed
+  // nothing; the lifted are tried apart, `elementUnder`)
+  const order = [...node.kids].sort((a, b) => stacked(a) - stacked(b));
   for (let at = order.length - 1; at >= 0; at--) {
     const found = hitIn(order[at], x, y);
     if (found) return found;
   }
   return inside && node.hits ? node.element : null;
 }
+
+/** How the pointer's hits are ordered: `positionedOver` false is the lab's canary, the order before (tree order
+ *  alone, the talk's × losing its click to his lines: `lab talk --canary`). */
+export const HIT_ORDER = { positionedOver: true };
+
+/** Where `node` stands among its siblings for the pointer, the higher over the lower (tree order within each). */
+const stacked = (node: Node): number => node.anchor ? 0
+  : HIT_ORDER.positionedOver && node.panel.styled.position === 'absolute' ? 2 : 1;
 
 /** Each node in `node`'s tree shown as the pointer stands: over it or what's in it (CSS's `:hover`), pressing it
  *  (`:active`); whether any node's state changed. */

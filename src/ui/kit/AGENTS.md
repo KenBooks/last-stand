@@ -173,6 +173,10 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   to Abandon run button does not animate when held"; `lab ui --states pauseAbandon` reads the fill off the screen).
 - **A flex box is a column unless a rule says `direction`**: CSS's row's `align-items: flex-start` (its top) is
   `justify: 'start'` here. Written as `alignItems`, a modal typed into on a phone stood against the window's left edge.
+- **An absolutely placed box is hit before its in-flow siblings** (`stacked` in `sheetHits.ts`), as CSS paints a
+  positioned box over them whatever its place in the markup: tried in markup order alone, the talk's ×, before his
+  lines in `#talk` and placed over them, gave its press to them, and a click on it closed nothing (from play on
+  #1063's preview; `lab talk`, its canary `HIT_ORDER.positionedOver` false).
 - **A lifted box is hit before everything else of its screen** (`lift`, `SheetTree.elementAt`): drawn over the whole
   screen, it was tried among its siblings alone, and a later column's box under it took its press (the bug report's
   picture's tick on a phone).
