@@ -7,6 +7,7 @@
 import { DirectionalLight, Node, PointLight, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
+import { heroCastersOf } from '../../../src/entities/models/heroAsOne';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, topLight, type Canvas } from './light';
@@ -120,14 +121,17 @@ function readOver(lab: Lab, patches: Vec3[], strength: number | null): number[] 
 /** The hero casting no shadow (the canary's fault, and the reading without his): every part of him, or casting
  *  again as he did. */
 function heroCasts(on: boolean, kept: Map<Node, boolean>): void {
-  G.player.obj.traverse((part) => {
+  const toggle = (part: Node): void => {
     if (!on) {
       if (!kept.has(part)) kept.set(part, part.castShadow);
       part.castShadow = false;
     } else if (kept.has(part)) {
       part.castShadow = kept.get(part)!;
     }
-  });
+  };
+  G.player.obj.traverse(toggle);
+  // Merged HeroAsOne shadow casters live under the shared scene holder rather than `G.player.obj`.
+  for (const caster of heroCastersOf(G.player.obj)) toggle(caster);
   if (on) kept.clear();
   engineCastsAll(on);
 }

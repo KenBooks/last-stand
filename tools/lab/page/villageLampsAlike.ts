@@ -8,7 +8,9 @@
 import { PointLight, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
+import { RUST } from '../../../src/engine';
 import * as lamps from '../../../src/core/lamps';
+import { holdAdaptation } from '../../../src/core/renderer';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, topLight, type Canvas } from './light';
@@ -57,9 +59,12 @@ function groundLight(canvas: Canvas, foot: Vec3): number {
   return count ? sum / count : 0;
 }
 
-/** The point lights' shadows held off (each its strength), and a function that gives them back. */
+/** The point lights' shadows held off (each its strength, and the Rust engine's `lampShadows`), and a function that
+ *  gives them back. */
 function shadowsOff(): () => void {
   const kept: [PointLight, number][] = [];
+  const rustShadows = RUST.tune.lampShadows;
+  RUST.tune.lampShadows = 0;
   G.scene.traverse((o) => {
     const light = o as PointLight;
     if (!light.isPointLight || !light.castShadow) return;
@@ -67,6 +72,7 @@ function shadowsOff(): () => void {
     light.shadow.intensity = 0;
   });
   return () => {
+    RUST.tune.lampShadows = rustShadows;
     for (const [light, intensity] of kept) light.shadow.intensity = intensity;
   };
 }
@@ -105,6 +111,7 @@ export async function lampsAlike(lab: Lab, canary: boolean): Promise<LightsCheck
   const index = G.arena.village.lanterns.indexOf(lamp);
   const foot = new Vec3(lamp.x, groundHeight(lamp.x, lamp.z), lamp.z);
   holdHour(0);
+  holdAdaptation(true);
   const moments: Pictured[] = [];
   try {
     if (!(await standOff(lab, lamp.x, lamp.z, FAR))) throw new Error('lab: village: no open ground far off a lamp');
@@ -119,6 +126,7 @@ export async function lampsAlike(lab: Lab, canary: boolean): Promise<LightsCheck
     const problems = unlike && !canary ? [`${line}: the lamp changes as he comes near`] : [];
     return { lines: [line], problems, caught: canary ? unlike : null, moments };
   } finally {
+    holdAdaptation(false);
     holdHour(null);
   }
 }

@@ -1170,19 +1170,23 @@ function lampInside(i: number): boolean {
   return i >= n && i < n + village.hallTorches.length;
 }
 
-/** how fast a torch's light follows its fire's flicker (a second): followed at once, its lamp changed by 1.2% in a
- *  frame, where a lamp may change 1% (`lab village --only lampsSteady`; from play, "lamps have high frequency
- *  flicker, I dont want that"), and the glow of a flame is slower than its tongues (at 8, a strong puff still stepped
- *  1.4% in a frame; 5 holds every puff under 1% while still swinging ~25% over 2 s for `hallTorchesBurn`) */
-const TORCH_EASE = 5;
+/** how fast a torch's light follows its fire's flicker (a second), and its max relative step per second so a sudden
+ *  flame puff never jumps a lamp past `lampsSteady`'s 1%/frame limit while still swinging ~20%+ over 2 s for
+ *  `hallTorchesBurn` (from play, "lamps have high frequency flicker, I dont want that") */
+const TORCH_EASE = 6;
+const TORCH_MAX_RATE = 0.45; // 0.75% per 60 Hz frame
 /** each torch's light now, as a share of it at rest, eased toward its fire's flicker */
 const torchGlow: number[] = [];
 
 /** Each torch's light eased toward its fire's flicker over `dt` (s). */
 function easeTorches(dt: number): void {
   const flickers = G.arena.village.torchFlickers;
+  const maxShare = TORCH_MAX_RATE * Math.max(dt, 1 / 60);
   for (let k = 0; k < flickers.length; k++) {
-    torchGlow[k] = Maths.damp(torchGlow[k] ?? 1, flickers[k].intensity, TORCH_EASE, dt);
+    const prev = torchGlow[k] ?? 1;
+    const damped = Maths.damp(prev, flickers[k].intensity, TORCH_EASE, dt);
+    const maxStep = prev * maxShare;
+    torchGlow[k] = prev + Math.max(-maxStep, Math.min(maxStep, damped - prev));
   }
 }
 
