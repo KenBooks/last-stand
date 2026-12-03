@@ -8,6 +8,7 @@ import { MUG_COUNT } from '../../../src/data/tavern';
 import { leaveRoom } from '../../../src/game/rooms';
 import { choosingAle, pickAle, takeMug, waitingMug } from './takeAle';
 import { drinkChoice } from '../../../src/game/drinkChoice';
+import { closeInspect, inspectOpen, openInspect } from '../../../src/ui/screens/inspect/inspect';
 import type { Lab } from './lab';
 
 /** This game's hero stood at the bar's front, `side` m along it from the keeper's stand, facing it. */
@@ -51,6 +52,19 @@ export async function coopTavernTake(lab: Lab, { id = -1 }: { id?: number } = {}
   const tv = G.arena.rooms?.tavern?.tavern?.();
   if (tv) await takeMug(lab, tv, id >= 0 ? id : waitingMug(tv));
 }
+
+/** This game's pointer held on mug `id` (the nearest waiting one by default) for a moment, E not pressed: its "E Take"
+ *  prompt shown, for a picture before the take. Whether a mug waited. */
+export async function coopTavernAim(lab: Lab, { id = -1 }: { id?: number } = {}): Promise<boolean> {
+  const tv = G.arena.rooms?.tavern?.tavern?.();
+  const mug = tv && (id >= 0 ? id : waitingMug(tv));
+  if (!tv || mug === undefined || mug < 0) return false;
+  await lab.step(AIM_FRAMES, () => ({ aim: tv.mugAt(mug) }));
+  return true;
+}
+
+/** the frames the pointer is held on a mug before its picture (as `takeMug` settles before E) */
+const AIM_FRAMES = 45;
 
 /** This game's hero leaves the tavern for the village, whatever he holds. */
 export function coopTavernLeave(): void {
@@ -115,4 +129,13 @@ export function coopTavernSeen(): TavernSeen {
     partnerHolding: tv.mugs.mugs.some((m) => m.place.at === 'hero' && m.place.who !== me && !!m.held),
     doing: `${tv.doing().job}: ${tv.doing().step} at ${tv.keeper()?.root.position.x.toFixed(2)},${tv.keeper()?.root.position.z.toFixed(2)} facing ${tv.keeper()?.root.rotation.y.toFixed(2)}`, myMug: mine?.id ?? -1, partnerDrinking: partners.some((p) => !!p.casting?.skill.def.ale) || partnersInTavern().some((p) => !!p.player.casting?.skill.def.ale),
   };
+}
+
+/** The canary of E taken by Inspect: this game's hero opens his first partner's Inspect card (`plant`), or closes it
+ *  (not), and says whether one is up (an open card keeps E for itself, as the press that closes it). */
+export function coopTavernInspect(_lab: Lab, { plant }: { plant: boolean }): boolean {
+  const partner = G.players.find((p) => !p.local);
+  if (plant && partner) openInspect(partner);
+  if (!plant) closeInspect();
+  return inspectOpen();
 }
