@@ -115,7 +115,7 @@ body.touch .cc-wheel-open { width: calc(40px / var(--ui, 1)); height: calc(40px 
 body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 // (a short screen keeps the name tag, Open a room, the code and Join in view: the colours come under them, a scroll
 // down in the box, as its row pushed Open a room under the fold of a phone held sideways asked to rename)
-@media (max-height: 520px) { .coop-colour { order: 1; } .coop-netlog, .coop-invite-friends { order: 2; } }
+@media (max-height: 520px) { .coop-colour { order: 1; } .coop-netlog { order: 2; } }
 @media (max-height: 520px) { body.touch #coop .modal-box { width: calc(94vw / var(--ui, 1)); } }
 .coop-wait { color: var(--ink-dim); }
 @media (max-height: 520px) { .coop-body { gap: 6px; } .coop-intro { font-size: 13px; } #coop .sm-title { font-size: 24px; } .coop-code { font-size: 24px; } }
@@ -313,7 +313,7 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 .coop-act-slot { display: flex; flex: none; justify-content: stretch; .btn { width: 100%; } }
 .coop-act-slot.first, .coop-act-slot.mid { width: 76px; }
 .coop-act-slot.second { width: 84px; }
-.coop-invite-friends .coop-act-slot:is(.mid, .second) { display: none; }
+.coop-picker-list .coop-act-slot:is(.mid, .second) { display: none; }
 // (the invites to a party, a box of their own at the top, edged and lit in gold: a list like the friends' read as the
 // same David twice, from Kenneth: "Invites should be more obvious, more separate from online and offline". Its rows
 // lose their own edge to the box's, so their buttons stand in the lists' columns below to the px)
@@ -331,7 +331,6 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
   p { color: var(--ink-dim); line-height: 1.45; } b { color: var(--ink); } }
 // (one row a friend, Invite on its right: Invite on a line of its own made a tall box, from Victor's review of #700,
 // "make it more compact")
-.coop-invite-friends .coop-friends-head { margin-top: 4px; }
 .coop-pass-ask { display: flex; gap: 6px; align-self: center; width: min(420px, 100%); }
 .coop-room-kind { margin: -4px 0 0; color: var(--ink-dim); font-size: 14px; }
 // a small screen (a phone held sideways, an upright one, a narrow window): one page at a time, the hero's a tab of
@@ -438,7 +437,13 @@ body.touch .portrait-none { min-height: calc(40px / var(--ui, 1)); }
    name tag and class, the host marked; the places still open */
 .coop-in-room { grid-template-columns: minmax(0, 1fr) 290px; }
 // (in a room the box is as tall as its party, up to the browser's height: no empty half under four places)
-#coop .modal-box:has(.coop-in-room) { height: auto; }
+#coop .modal-box:has(.coop-in-room:not(.picking)) { height: auto; }
+// (an open place's Invite: the friends to invite in the party's place, the whole width, the box the pages' size)
+.coop-in-room.picking { grid-template-columns: minmax(0, 1fr); }
+.coop-picker-head { display: flex; align-items: center; gap: 12px; flex: none; }
+.coop-picker-title { margin: 0; font: 700 18px var(--font-display); letter-spacing: 1.5px; color: var(--accent); }
+.coop-picker-head .btn { margin-left: auto; }
+.coop-picker-why { margin: 0; font-size: 14px; color: var(--danger); }
 .coop-in-room.joining { grid-template-columns: minmax(0, 1fr); text-align: center; align-content: center; }
 // (the party's width, which its narrow cards' rules below read: the list itself is the grid they're laid on)
 .coop-party { container-type: inline-size; }
@@ -506,13 +511,13 @@ body.touch .portrait-none { min-height: calc(40px / var(--ui, 1)); }
 // (the host's mark and a partner's Trade one family, from Victor on the rows, "little AI slop": the same box, size and
 // type in every row, right against the card's edge, so a row ending in Host and one ending in Trade end alike; the
 // host's a gold outline, a status, the Trade a button, an action)
-.coop-card-mark > .coop-card-host, .coop-card-mark > .coop-trade {
+.coop-card-mark > .coop-card-host, .coop-card-mark > .coop-trade, .coop-card-mark > .coop-card-invite {
   flex: none; box-sizing: border-box; min-width: 78px; height: 28px; padding: 0 12px;
   display: inline-flex; align-items: center; justify-content: center; line-height: 1;
   font-family: var(--font-display); font-size: 13px; font-weight: 700; letter-spacing: 1px; border-radius: 3px;
 }
 .coop-card-host { border: 1px solid rgba($highlight, .6); color: $highlight; background: rgba($highlight, .08); }
-body.touch .coop-card-mark > .coop-card-host { min-height: calc(36px / var(--ui, 1)); }
+body.touch .coop-card-mark > :is(.coop-card-host, .coop-card-invite) { min-height: calc(36px / var(--ui, 1)); }
 .coop-party .coop-link { flex: none; }
 // (an upright tablet or narrow tall window: stack the hero colour/portrait below the party cards so the cards keep
 // full width instead of squeezing beside the 290 px sidebar)
@@ -531,7 +536,7 @@ body.touch .coop-card-mark > .coop-card-host { min-height: calc(36px / var(--ui,
   .coop-card-stats { gap: 8px; }
   .coop-stat { min-width: 44px; b { font-size: 15px; } small { font-size: 9px; } }
   .coop-card-mark { gap: 6px; }
-  .coop-card-mark > .coop-card-host, .coop-card-mark > .coop-trade { min-width: 58px; height: 22px; padding: 0 8px; font-size: 11px; }
+  .coop-card-mark > :is(.coop-card-host, .coop-trade, .coop-card-invite) { min-width: 58px; height: 22px; padding: 0 8px; font-size: 11px; }
   .coop-in-room { grid-template-columns: minmax(0, 1fr) minmax(0, 260px); }
   .coop-party .coop-intro { display: none; }
   .colour-drop .cc-label { font-size: 13px; }

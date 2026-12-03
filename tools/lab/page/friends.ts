@@ -21,7 +21,8 @@ const drawnBox = (element: Element | null | undefined): DOMRect | undefined => (
 
 /** A person's row in the Friends tab (or a room's invite list), as it shows. */
 export interface FriendRow {
-  /** the section it's under: Invited to a party, Requests, Online, Offline, Sent, Invite friends */
+  /** the section it's under: Invited to a party, Requests, Online, Offline, Sent; a room's picker: Online, In this
+   *  room, Offline */
   section: string; name: string; line: string; acts: string[];
   /** whether it stands in the invites' box of its own (`.coop-invites`), apart from the friends' lists */
   boxed: boolean;
@@ -89,7 +90,7 @@ export async function friendsRefresh(): Promise<void> {
   await refreshFriends(true);
 }
 
-/** What the Friends tab and the room's invite list show now. */
+/** What the Friends tab and a room's friends to invite show now. */
 export function friendsState(): FriendsState {
   const rows: FriendRow[] = [];
   let section = '';
@@ -135,7 +136,7 @@ async function click(lab: Lab, element: HTMLElement | null, what: string): Promi
   await lab.clickOn(element);
 }
 
-/** Play together opened on its Friends tab (out of a room; in one, the room's view with its invite list). */
+/** Play together opened on its Friends tab (out of a room; in one, the room's view). */
 export async function friendsOpenTab(lab: Lab): Promise<void> {
   if (!coopOpen()) openCoop(true);
   // (the server checked first: its answer writes the dialog afresh, and a click across it was lost on a phone's screen)
@@ -215,6 +216,52 @@ export async function friendsTapSend(lab: Lab): Promise<void> {
   // put in was drawn a frame later, and the finger found nothing there)
   await lab.step(KIT_LAYOUT_FRAMES);
   await lab.tap(middleOf(button));
+}
+
+/** A room's open places, and how many of them show an Invite where the engine draws it. */
+export function friendsOpenPlaces(): { open: number; invites: number } {
+  const places = [...document.querySelectorAll<HTMLElement>('#coop .coop-card.empty')];
+  const drawn = places.filter((place) => {
+    const invite = place.querySelector('.coop-card-invite');
+    return invite !== null && drawnBox(invite)!.width >= 10;
+  });
+  return { open: places.length, invites: drawn.length };
+}
+
+/** The first open place's Invite clicked, once it's laid out where the engine draws it: whether the room's friends
+ *  to invite show in the party's place. */
+export async function friendsInviteFromPlace(lab: Lab): Promise<{ picking: boolean }> {
+  await lab.step(KIT_LAYOUT_FRAMES);
+  await click(lab, inDialog('.coop-card.empty .coop-card-invite'), 'Invite on an open place');
+  await lab.step(KIT_LAYOUT_FRAMES);
+  return { picking: inDialog('.coop-in-room.picking') !== null };
+}
+
+/** The friends to invite left by Back to the room: whether the room's cards show again. */
+export async function friendsPickerBack(lab: Lab): Promise<{ room: boolean }> {
+  await click(lab, inDialog('#btn-coop-picked'), 'Back to the room');
+  await lab.step(KIT_LAYOUT_FRAMES);
+  return { room: inDialog('.coop-in-room:not(.picking) .coop-list') !== null };
+}
+
+/** the canary's open places' Invite taken out, and how to put it back */
+let noInvite: (() => void) | null = null;
+
+/** The canary's fault: no Invite on a room's open places (as main had none: from play, "No way to access
+ *  friends/invite them when in party right?"); `on` false puts it back. */
+export function friendsPlantNoInvite(_lab: Lab, { on }: { on: boolean }): void {
+  noInvite?.();
+  noInvite = null;
+  if (!on) return;
+  const undo = plantInCoop([{ at: '.coop-card-mark > .coop-card-invite', box: { display: 'none' } }]);
+  if (undo) {
+    noInvite = undo;
+    return;
+  }
+  const style = document.createElement('style');
+  style.textContent = '#coop .coop-card-invite { display: none !important; }';
+  document.head.append(style);
+  noInvite = () => style.remove();
 }
 
 /** Somewhere else in the tab clicked (the label of the player's own code), the field let go as a click away does. */
@@ -305,7 +352,6 @@ export function friendsColumns(_lab: Lab, { where }: { where: string }): string[
     ['the friends\' first buttons', '#coop .coop-friends-sections .coop-act-slot.first', 'left'],
     ['the friends\' Invite buttons', '#coop .coop-friends-sections .coop-act-slot.mid', 'left'],
     ['the friends\' second buttons', '#coop .coop-friends-sections .coop-act-slot.second', 'left'],
-    ['the invite list\'s buttons', '#coop .coop-invite-friends .coop-act-slot.first', 'left'],
     ['the cards\' stats', '#coop .coop-card:not(.empty) .coop-card-stats', 'left'],
     ['the cards\' marks', '#coop .coop-card .coop-card-mark', 'right'],
   ];

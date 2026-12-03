@@ -37,7 +37,8 @@ const fieldSize = (size: number): number => (TOUCH() ? finger(16) : size);
  */
 function boxOf(element: Element): PanelStyle {
   const pages = !!element.querySelector('.coop-main');
-  const room = !!element.querySelector('.coop-in-room');
+  // (a room's friends to invite are a page as the tabs' are: the box their size, the list scrolling in it)
+  const room = !!element.querySelector('.coop-in-room:not(.picking)');
   const box: PanelStyle = { width: pages ? 1000 : 680 };
   if (pages) {
     const tall = SHORT() ? windowShare(0.96).h : Math.min(700, windowShare(0.92).h);
@@ -55,7 +56,7 @@ function bodyOf(element: Element): PanelStyle {
   const gap = SHORTEST() ? 4 : SHORT() ? 6 : 10;
   const body: PanelStyle = { direction: 'column', gap, alignItems: 'center' };
   if (!element.querySelector('.coop-main')) return body;
-  const room = !!element.querySelector('.coop-in-room');
+  const room = !!element.querySelector('.coop-in-room:not(.picking)');
   return { ...body, grow: 1, shrink: 1, basis: room ? 'auto' : 0, minHeight: 0, alignItems: 'stretch',
     gap: SHORT() ? 5 : 8 };
 }
