@@ -280,6 +280,9 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     wallsPastHimWhole: () => wallsPastHimWhole(lab, options.canary),
     portalOverAll: () => portalOverAll(lab, options.canary),
     columnsStayGhosts: () => columnsStayGhosts(lab, options.canary),
+    capitalAfterThinning: async () => (await import('./villageCapitalAfterThinning'))
+      .capitalAfterThinning(lab, options.canary),
+    firesAfterColumn: async () => (await import('./villageFiresAfterColumn')).firesAfterColumn(lab, options.canary),
     hallFacesSteady: () => hallFacesSteady(lab, options.canary),
     startSpots: () => startSpots(lab, options.canary),
     rackOpensDuel: () => unposed(() => rackOpensDuel(lab, options.canary)),

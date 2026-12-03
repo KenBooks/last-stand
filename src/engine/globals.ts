@@ -65,6 +65,10 @@ export const TUNE = tunable('rust', {
   shadowTurns: 1,
   /** what's see-through drawn solid, with what's opaque, while its kind thins nothing (`Materials.solidNow`) */
   solidSee: 1,
+  /** a thinned column blended (a kind with a reach) drawn under the layers in every view, its whole pixels' depth
+   *  written first (Bulwark's `UNDER_LAYERS`; 0: from above alone, a far column's capital over a near shaft after a
+   *  thinning: `lab village --only capitalAfterThinning --canary`) */
+  columnsUnder: 1,
   /** a map whose picture has changed its size since it was handed over is handed over again (0: the canary of
    *  `lab rustcheck`'s map painted late) */
   mapsBySize: 1,

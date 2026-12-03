@@ -170,7 +170,7 @@ function partsLeftOut(stand: Stand): () => void {
 }
 
 /** The pixel `point` falls on, or null off the frame. */
-function pixelOf(point: Vec3, width: number, height: number): number | null {
+export function pixelOf(point: Vec3, width: number, height: number): number | null {
   const place = point.clone().project(G.camera);
   const column = Math.floor(((place.x + 1) / 2) * width);
   const row = Math.floor(((place.y + 1) / 2) * height);
@@ -327,7 +327,7 @@ const COLUMN_READ_UP = 1;
  *  change on it (of 0..1: a level or so of the GPU's rounding); and the corners of the hall's shafts' mesh, which
  * picks it. */
 const CAPITAL_Z = -24.6;
-const CAPITAL_TOP = 7.6;
+export const CAPITAL_TOP = 7.6;
 const GRANITE_COLOUR = 0xc8c4c0;
 const CAPITAL_STAND_Z = -21.7;
 const CAPITAL_STAND_FACING = -1.03;
@@ -342,7 +342,7 @@ const SORT_PADDING = 6;
 const BEHIND_COLUMN = 0.7;
 
 /** What the capital read is drawn in. */
-function capitalMaterial(): Material {
+export function capitalMaterial(): Material {
   const over = new Vec3(TERRACE.x + HALL.columnX, CAPITAL_TOP + 1, CAPITAL_Z);
   const hits = new Raycaster(over, new Vec3(0, -1, 0), 0, 2).intersectObjects(G.scene.children, true);
   // (by its colour: the ceiling's underside lies at its top's height, hidden from above, and a ray meets what's hidden)

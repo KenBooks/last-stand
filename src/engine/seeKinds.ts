@@ -268,7 +268,13 @@ export class SeeKinds {
       return material.transparent ? SEE_FLAGS.cover : 0;
     }
     const solid = TUNE.solidSee > 0 && material.transparent && whole && this.solid(see);
+    // (a column, blended as it thins, under the layers in every view: its whole pixels' depth written before any
+    // of it is shaded, its ghost's not. Sorted by its records alone, a room's columns merged by their parts, a far
+    // column's capital lay over a near one's shaft after he stood behind one: from play, "sometimes column top
+    // foundation shows in the front... after looking at it from behind a column (with thinning)")
+    const under = TUNE.columnsUnder > 0 && see.blended === true && see.reach !== undefined && material.transparent;
     return (see.blended === true ? SEE_FLAGS.thinned : 0) | (solid ? SEE_FLAGS.solid : 0)
+      | (under ? SEE_FLAGS.underLayers : 0)
       | (material.transparent && this.oneLayer(see) ? SEE_FLAGS.oneLayer : 0)
       | (material.transparent && this.gone(see) ? SEE_FLAGS.gone : 0);
   }

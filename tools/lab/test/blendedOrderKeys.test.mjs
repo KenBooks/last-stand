@@ -25,6 +25,14 @@ test('the thinned are drawn first, then the farthest', () => {
   assert.equal(drawnBefore(record('a', 5, 0, 0, 0.1), 1, near, 0, eye), true);
 });
 
+test('of the thinned, what stands under the layers is drawn first, however near', () => {
+  const eye = { x: 0, y: 0, z: 0 };
+  const column = { ...record('column', 1, 0, 0, 0.1), under: true };
+  const wall = record('wall', 5, 0, 0, 0.1);
+  assert.equal(drawnBefore(column, 1, wall, 0, eye), true);
+  assert.equal(drawnBefore(wall, 0, column, 1, eye), false);
+});
+
 test('a tall record and a low one swap turns as the eye rises, and the swap is found', () => {
   const stands = [0.5, 6].map((height) => ({
     eye: { x: 6, y: height, z: 0 },

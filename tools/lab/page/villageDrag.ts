@@ -24,6 +24,7 @@ import { lastFrameParts } from '../../../src/perf/frameParts';
 import { perfClock } from '../../../src/ui/perfHud';
 import { kitSent, panelsRemoved } from '../../../src/ui/kit/kitCounts';
 import { picturesLoaded } from '../../../src/ui/kit/svgArt';
+import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 import type { Slot } from '../../../src/types';
@@ -258,12 +259,14 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
   const item = G.profile.equipped[slot]!;
   const slotAt = `.eslot[data-slot="${slot}"]`;
   const filled = fillStash();
+  const madeBefore = PIPELINES.made;
   openPanels('chest');
   renderMenu();
   await lab.step(SETTLE);
   // (let the 54 newly-created stash item SVGs finish decoding and painting so the idle chest baseline is truly settled)
   await picturesLoaded();
   await lab.step(4);
+  const madeOpening = PIPELINES.made - madeBefore;
   // (the frames' parts timed by the browser's clock: the lab's stands still within a frame)
   const clock = perfClock.now;
   perfClock.now = realNow;
@@ -293,6 +296,7 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
     const rcOff = G.profile.equipped[slot] ? await rightClicked(lab, middleOf(part(slotAt))) : null;
     const rcBack = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${slot}"][draggable="true"]`);
     const rcOn = rcBack ? await rightClicked(lab, middleOf(rcBack)) : null;
+    const madeDragging = PIPELINES.made - madeBefore - madeOpening;
     const line = `the worn ${slot} dragged to the stash: ${cameOff ? 'came off' : 'still worn'}, `
       + `${leftAfterOff} of the drag's pictures left; a stash ${slot} dragged onto its slot: `
       + `${wentOn ? 'went on' : back ? 'stayed in the stash' : 'none in the stash to drag'}, ${leftAfterOn} left`;
@@ -305,6 +309,7 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
       ...(on ? [`put on: ${timedSaid(on)}`] : []),
       ...(rcOff ? [`right-click off: ${timedSaid(rcOff)}`] : []),
       ...(rcOn ? [`right-click on: ${timedSaid(rcOn)}`] : []),
+      `pipelines made: ${madeOpening} opening the chest, ${madeDragging} by the drops`,
     ];
     const problems = fine ? [] : [line];
     if (opened && (opened.cells < STASH_HELD || opened.outOfOrder > 0 || opened.collapsed > 0)) {
