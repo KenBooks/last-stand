@@ -49,18 +49,21 @@ function sideIn(width: number): number {
   return Math.max(0, (room - STASH_GAP * (perRow() - 1)) / perRow() - ROUNDING);
 }
 
-/** A grid of the stores at the chest: its share of the room the two have (`storeSplit.ts`), and a row of its items
- *  at least, its padding round it (the grid as wide as the gear's page, `page`, and its padding past it either side;
- *  on a phone held sideways the doll stands in the page's padding). Its basis is its share of both grids laid out whole, so the two shrink into the room in
- *  their shares and still ask the panel for as much as they did (an upright tablet's panel is as tall as what it
- *  holds: on a basis of 0 it fell from 997 px to 468, the grids under a row each). */
+/** A grid of the stores at the chest: its share of the room the two have (`storeSplit.ts`), and a row of its items at
+ *  least, exactly: its padding over it and a gap under it, the next row's top at its foot (the grid as wide as the
+ *  gear's page, `page`, and its padding past it either side; on a phone held sideways the doll stands in the page's
+ *  padding). Its basis is its share of both grids laid out whole, so the two shrink into the room in their shares and
+ *  still ask the panel for as much as they did (an upright tablet's panel is as tall as what it holds: on a basis of
+ *  0 it fell from 997 px to 468, the grids under a row each). Its padding is out of its basis, as the layout adds it:
+ *  in, each grid was drawn its share plus its padding, and at its least 2 to 8 px of the next row showed. */
 function storeBox(element: Element, page: Panel | null): PanelStyle {
   const share = element.id === 'inventory' ? inventoryShare() : 1 - inventoryShare();
   const side = sideIn(widthOf(page) - (SIDEWAYS() ? COLUMN.doll : 0) + STASH_PAD * 2);
   if (side <= 0) return {};
   const rows = Math.ceil(element.children.length / perRow());
   const whole = rows * side + Math.max(0, rows - 1) * STASH_GAP + STASH_PAD * 2;
-  return { grow: 0, shrink: 1, basis: share * whole * 2, minHeight: STORE_SPLIT.rowKept ? side + STASH_PAD * 2 : 0 };
+  const least = STORE_SPLIT.rowKept ? side + STASH_PAD + STASH_GAP : 0;
+  return { grow: 0, shrink: 1, basis: Math.max(0, share * whole * 2 - STASH_PAD * 2), minHeight: least };
 }
 
 /** The stash's column on a phone held sideways: the room beside the doll, held to its least and most. */
@@ -217,4 +220,7 @@ export const STASH: Sheet = [
   { at: '.menu-right #equip', when: SIDEWAYS, box: { position: 'absolute', inset: [18, 'auto', 'auto', 0] } },
   { at: '.menu-right .stash-head', when: SIDEWAYS, box: { margin: [0, 0, 8, 0] } },
   { at: '.menu-right .store-head', when: SIDEWAYS, box: { margin: [4, 0, 8, 0] } },
+  // (the stash's title thin, its line the divider's: from play, "lets try to minimize the height of stash (black
+  // margins/paddings)")
+  { at: '#menu .vault-head', box: { margin: [2, 0, 2, 0], padding: [0, 0, 2, 0] } },
 ];

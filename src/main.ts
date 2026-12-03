@@ -613,9 +613,23 @@ villageUse('training', cardUse((o) => {
   openPanels(null);
   showVillageCard(o);
 }));
+// (left, the stash alone is put away: the inventory open as he came to the chest stays open, from play: "moving
+// away from stash should only close stash and not the inventory .... if it was open before player accessed the
+// stash")
+let beforeChest: Panels = null;
 villageUse('stash', {
-  use() { clearForUse(); openPanels('chest'); completeStep('stash'); },
-  leave() { if (panelsOpen() === 'chest') openPanels(null); },
+  use() {
+    const before = panelsOpen();
+    if (before !== 'chest') beforeChest = before;
+    clearForUse();
+    openPanels('chest');
+    completeStep('stash');
+  },
+  leave() {
+    const back = beforeChest === 'inventory' ? 'inventory' : null;
+    beforeChest = null;
+    if (panelsOpen() === 'chest') openPanels(back);
+  },
   shows: () => panelsOpen() === 'chest',
 });
 villageUse('heroes', { use() { clearForUse(); askForHeroes(); }, shows: () => heroSelectOpen() });

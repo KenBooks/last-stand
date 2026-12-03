@@ -15,8 +15,10 @@ const COOKIE = 'last-stand-store-split';
 const EVEN = 0.5;
 /** a share's step by an arrow key */
 const KEY_STEP = 0.05;
-/** each grid's padding round its items (px of the lobby's scale: `STASH_PAD` in `stashSheet.ts`) */
+/** each grid's padding round its items and the gap between its rows (px of the lobby's scale: `STASH_PAD`,
+ *  `STASH_GAP` in `stashSheet.ts`) */
 const GRID_PAD = 9;
+const GRID_GAP = 4;
 
 /** whether each grid keeps a row of its items (`lab ui --states storesSplit --canary` lets them go) */
 export const STORE_SPLIT = { rowKept: true };
@@ -49,8 +51,9 @@ function rowHeight(grid: Element): number {
   return item ? boxOf(item).h : 0;
 }
 
-/** A grid's padding, top and foot (css px): outside the room shared, as the layout gives each grid its own. */
-const padding = (): number => GRID_PAD * 2 * uiScales.ui;
+/** What a grid of one row is past the row (css px): its padding over it and a gap under it, so the next row's
+ *  top stands at its foot (with its padding under it, 5 px of the next row showed through). */
+const pastRow = (): number => (GRID_PAD + GRID_GAP) * uiScales.ui;
 
 /** The page's layout given the share (the kit reads it as it lays the grids out). */
 function apply(page: HTMLElement, inventory: HTMLElement, stash: HTMLElement): void {
@@ -60,7 +63,7 @@ function apply(page: HTMLElement, inventory: HTMLElement, stash: HTMLElement): v
   page.style.setProperty('--stash-fr', `${(1 - share) * 2}fr`);
 }
 
-/** The share as `next`, held so each grid shows a row of `least` css px (of the room `room` css px they share), kept. */
+/** The share as `next`, held so each grid is at least `least` css px tall (of the `room` css px both are), kept. */
 function setShare(next: number, room: number, least: number): void {
   const row = STORE_SPLIT.rowKept ? least : 0;
   const most = room > row * 2 ? 1 - row / room : EVEN;
@@ -69,12 +72,13 @@ function setShare(next: number, room: number, least: number): void {
   writeCookie(COOKIE, share.toFixed(3));
 }
 
-/** The room the two grids share as drawn (css px: their heights inside their paddings), the inventory's part of it,
- *  and a row's height, which each keeps at least. */
+/** The room the two grids share as drawn (css px: both heights), the inventory's part of it, and a grid of one
+ *  row's height, which each keeps at least. Each is drawn at its share of the room (the kit shrinks both by
+ *  their bases, which are in their shares), so a share of `least / room` is a grid of exactly one row. */
 function roomOf(inventory: Element, stash: Element): { room: number; least: number; inventoryHeight: number } {
-  const inventoryHeight = boxOf(inventory).h - padding();
-  const least = Math.max(rowHeight(inventory), rowHeight(stash));
-  return { room: inventoryHeight + boxOf(stash).h - padding(), least, inventoryHeight };
+  const inventoryHeight = boxOf(inventory).h;
+  const least = Math.max(rowHeight(inventory), rowHeight(stash)) + pastRow();
+  return { room: inventoryHeight + boxOf(stash).h, least, inventoryHeight };
 }
 
 /** The stash's title made the grip that shares the room between the two grids. */

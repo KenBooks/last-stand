@@ -2,8 +2,10 @@
 // chest (from play: "we should also add resizable divider between stash/inventory... keep minimum of 1 row of item
 // visible from each storage"; `src/ui/storeSplit.ts`). The stash's title is dragged by the mouse to the panel's top
 // and to its foot, and by a finger back half way: each drag must move the room between the two grids its way, and at
-// either end each grid must still show a whole row of its cells. Opened and closed as `stores` (both grids nearly
-// full). Its canary lets the rows go (`STORE_SPLIT.rowKept`), so a drag to the top leaves the inventory under a row.
+// either end the grid let go to its least must show exactly a row of its cells (from play: "need to have minimum of
+// exactly 1 item height, not approximately": 5 px of the next row showed under it), the other at least a row. Opened
+// and closed as `stores` (both grids nearly full). Its canary lets the rows go (`STORE_SPLIT.rowKept`), so a drag to
+// the top leaves the inventory under a row.
 import STORES from './stores';
 import { STORE_SPLIT, inventoryShare, setInventoryShare } from '../../../../src/ui/storeSplit';
 import { uiScales } from '../../../../src/ui/scale';
@@ -12,8 +14,10 @@ import { caught, type Found, type Steps } from '../uiKit';
 
 /** the canary's plant, named in the problem it must cause */
 const PLANT = { name: 'lab-canary-rows-let-go', what: 'the grids\' least row let go' };
-/** a grid's padding, top and foot (px of the lobby's scale: `STASH_PAD` in `src/ui/stashSheet.ts`) */
-const PADDING = 18;
+/** a grid's padding over its first row, and the gap under a row (px of the lobby's scale: `STASH_PAD`,
+ *  `STASH_GAP` in `src/ui/stashSheet.ts`) */
+const PADDING = 9;
+const GAP = 4;
 /** how far a drawn box may stand short of a row (css px): a rounding of the zoomed panel */
 const SLACK = 1.5;
 /** the least a drag must move the inventory's height its way (css px) */
@@ -40,7 +44,11 @@ function heights(): { inventory: number; stash: number; cell: number } {
 
 /** A line of the two grids' heights. */
 const said = (at: string, now: ReturnType<typeof heights>): string => `  storesSplit: ${at}: the inventory `
-  + `${now.inventory.toFixed(0)} px, the stash ${now.stash.toFixed(0)} (cells ${now.cell.toFixed(0)})`;
+  + `${now.inventory.toFixed(1)} px, the stash ${now.stash.toFixed(1)} (cells ${now.cell.toFixed(1)}, a row's `
+  + `grid ${oneRow(now.cell).toFixed(1)})`;
+
+/** One of the two grids. */
+type Store = 'inventory' | 'stash';
 
 /** The grip dragged from its middle to `toY` (css px down the window) by the mouse or a finger, in steps. */
 async function dragGrip(lab: Lab, toY: number, byFinger: boolean): Promise<void> {
@@ -58,14 +66,24 @@ async function dragGrip(lab: Lab, toY: number, byFinger: boolean): Promise<void>
   await lab.step(3);
 }
 
-/** The problems of a grid drawn under a row of its cells inside its padding. */
-function rowProblems(at: string, now: ReturnType<typeof heights>, canary: boolean): string[] {
+/** How tall a grid of exactly one row is (css px): its padding over the row and a gap under it. */
+const oneRow = (cell: number): number => cell + (PADDING + GAP) * uiScales.ui;
+
+/** The problems of a grid drawn under a row of its cells, and of `least`, the grid let go to its least, drawn
+ *  other than exactly a row (more shows the next row's top). */
+function rowProblems(at: string, now: ReturnType<typeof heights>, least: Store, canary: boolean): string[] {
   const problems: string[] = [];
   const mark = canary ? ` (${PLANT.name})` : '';
+  const row = oneRow(now.cell);
   for (const store of ['inventory', 'stash'] as const) {
-    if (now[store] - PADDING * uiScales.ui + SLACK >= now.cell) continue;
-    problems.push(`storesSplit: ${at}: the ${store} ${now[store].toFixed(0)} px tall, under a row of its `
-      + `${now.cell.toFixed(0)} px cells${mark}`);
+    const height = now[store];
+    if (height + SLACK < row) {
+      problems.push(`storesSplit: ${at}: the ${store} ${height.toFixed(1)} px tall, under a row of its `
+        + `cells (${row.toFixed(1)} px)${mark}`);
+    } else if (store === least && height - SLACK > row) {
+      problems.push(`storesSplit: ${at}: the ${store} ${height.toFixed(1)} px tall at its least, not exactly `
+        + `a row of its cells (${row.toFixed(1)} px): the next row shows`);
+    }
   }
   return problems;
 }
@@ -97,7 +115,7 @@ const STATE: Steps = {
       problems.push(`storesSplit: dragged up, the inventory stayed ${up.inventory.toFixed(0)} px `
         + `(${even.inventory.toFixed(0)} before)`);
     }
-    problems.push(...rowProblems('dragged to the top', up, canary));
+    problems.push(...rowProblems('dragged to the top', up, 'inventory', canary));
     // down to the panel's foot by the mouse: the stash to its least
     await dragGrip(lab, panel.bottom - INSIDE, false);
     const down = heights();
@@ -106,7 +124,7 @@ const STATE: Steps = {
       problems.push(`storesSplit: dragged down, the stash stayed ${down.stash.toFixed(0)} px `
         + `(${even.stash.toFixed(0)} before)`);
     }
-    problems.push(...rowProblems('dragged to the foot', down, canary));
+    problems.push(...rowProblems('dragged to the foot', down, 'stash', canary));
     // back up half way by a finger
     const grip = boxOf(element('#menu .vault-head'));
     await dragGrip(lab, grip.top - (down.inventory - up.inventory) / 2, true);

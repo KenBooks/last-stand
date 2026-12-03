@@ -378,8 +378,11 @@ export class SheetTree implements Forwarded {
     if (showHovers(this.root, over, pressed)) this.dirty = true;
     const canvas = engineCanvas();
     if (canvas && over && this.root.element.contains(over)) {
-      const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select, [role="separator"]');
-      canvas.style.cursor = hand ? 'var(--cursor-hand)' : '';
+      // (a divider dragged, the cursor it was given whatever it's over: `ui/storeSplit.ts`)
+      const dragged = this.root.element.querySelector('.dragging[role="separator"]');
+      const resize = over.closest('[role="separator"]') ?? dragged;
+      const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select');
+      canvas.style.cursor = resize ? 'row-resize' : hand ? 'var(--cursor-hand)' : '';
     }
   }
 

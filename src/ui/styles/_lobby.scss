@@ -83,7 +83,7 @@ body.touch .menu-links .link { min-height: calc(28px / var(--ui, 1)); }
 /* at the chest each grid takes its share of the room, the stash's title the grip that shares it (ui/storeSplit.ts):
    a row of items each at least */
 #menu:not([data-open="inventory"]) .store { min-height: 74px; }
-.vault-head { cursor: $cursor-hand; touch-action: none; }
+#menu .vault-head { margin: 2px 0; padding-bottom: 2px; cursor: row-resize; touch-action: none; }
 .store-grip { flex: 1 1 auto; min-width: 24px; height: 3px; border-radius: 2px; background: rgba($frame, .35); }
 .vault-head:hover .store-grip, .vault-head.dragging .store-grip { background: rgba($highlight, .75); }
 /* a row cut by the scroll fades out above the frame instead of running into it: the panel's colour
