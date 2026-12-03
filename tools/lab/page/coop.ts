@@ -46,6 +46,7 @@ export {
   coopDuelAnswer, coopDuelFit, coopDuelGo, coopDuelLosePicks, coopDuelMenu, coopDuelMouseBack, coopDuelParts,
   coopDuelDeal, coopDuelPart, coopDuelPlace, coopDuelRound, coopDuelSetUp, coopDuelTaken,
 } from './coopDuel';
+export { coopDuelGround, coopDuelOldWays, coopDuelReady, coopDuelSpawnFrames, coopDuelWatchSpawns } from './coopDuelSpawns';
 import { joinNow, watchJoin, type JoinState } from './coopJoin';
 export { coopHideJoining, coopJoinAfresh, coopJoinSeen, coopReadyingShare, coopShowJoining } from './coopJoin';
 export {

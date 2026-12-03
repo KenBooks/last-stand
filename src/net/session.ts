@@ -711,6 +711,10 @@ function onControl(from: string, m: Record<string, unknown>): void {
       if (!setup) return;
       const host = session.peers.get(from);
       if (host) host.inRun = true;
+      // (our Ready was for this duel: the next asks it again, as the host's own list does; kept here, the menu after
+      // the duel said this game was ready while the host waited for it, and only Not ready then Ready again got it
+      // started: from play, "you need to ready and un ready, should automatically unready")
+      if (!readyOfOld) duelSetup.ready.clear();
       duelSetup.asks = [];
       hooks.startDuel(setup, m.seed as number);
     } else if (m.t === 'dno' && from === session.hostId) {
@@ -744,7 +748,9 @@ function onControl(from: string, m: Record<string, unknown>): void {
   }
   // host: a guest ready for the duel as set up (or no longer), told to everyone; a guest leaving a duel under way
   if (m.t === 'dready') {
+    // (said for the duel at the rack alone: one said in the duel, or on its way as it began, is for no duel)
     if (!peer) return;
+    if (G.mode !== 'menu' && !readyOfOld) { send('ctl', duelWordNow(), from); return; }
     if (m.on) duelSetup.ready.add(peer.slot); else duelSetup.ready.delete(peer.slot);
     sendDuelSetup(false);
     hooks.changed();
@@ -778,6 +784,19 @@ export function sendDuelSetup(changed = true): void {
   }
   send('ctl', duelWordNow());
 }
+
+/** Back at the rack from a duel: the host says who is ready again (no one, since the duel began), so every game's
+ *  menu agrees on it whatever reached it during the duel. */
+export function duelOverAtRack(): void {
+  if (!readyOfOld) sendDuelSetup(false);
+}
+
+/** whether Ready is kept through a duel as it was before (a harness's canary, `holdStaleReady`) */
+let readyOfOld = false;
+
+/** For a harness (tools/lab `coop --scenarios duel-spawns`' canary): a guest's Ready kept through the duel and
+ *  nothing said of it again, as before: its menu after the duel says it's ready while the host waits for it. */
+export function holdStaleReady(on: boolean): void { readyOfOld = on; }
 
 /** The host's word of the duel as set up: the setup, who is ready, and the asks for a place waiting. */
 const duelWordNow = (): Record<string, unknown> =>
@@ -847,6 +866,8 @@ export function sendDuelStart(setup: DuelSetup, seed: number): void {
   for (const peer of session.peers.values()) peer.inRun = true;
   duelSetup.ready.clear();
   duelSetup.asks = [];
+  // (and told: a guest who missed its own start, in the duel already, hears no one is ready any more)
+  if (!readyOfOld) send('ctl', duelWordNow());
   syncAway();
   syncReadying();
 }

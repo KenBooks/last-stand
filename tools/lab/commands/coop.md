@@ -432,6 +432,19 @@ both; the match's score and winner the same on every game, "Victory", "Defeat" o
 own, no hero of the side that struck down, and every game back in the village with no hero left out
 (`out/coop/duel3-*.png`, `duel4-*.png`: the host's and the guest's screens).
 
+`duel-spawns` runs alone, `--party 3` (`node/coopDuelSpawns.mjs`, `page/coopDuelSpawns.ts`): two fight and the
+third watches. Every frame each game draws from the host's Begin to the first round's fight is read (its round, its
+turn, whether the waiting screen hides the arena, each hero drawn and where): before the first round is called the
+arena must be hidden, and through every round's count no hero drawn within 8 m of the party's spawn by the middle,
+the watcher drawn nowhere, the two sides at least 20 m apart (from play: "everyone spawns in the middle for a couple
+seconds, include spectators"). A match of three rounds is fought, and back at the rack no game may count anyone ready,
+the guest's button must say Ready, the host's Begin must be dead and start nothing; then the guest readies and the
+second duel's start is read as the first's (from play: "you need to ready and un ready, should automatically
+unready"). `--canary` begins the duel the old way (every hero on the spawn by the middle, no waiting screen, no
+partner's copy held between rounds) and keeps a guest's Ready through it: both must be found. `--pictures`: each
+game's screen as the last enters the duel, at the first count, and the rack's card after it
+(`out/coop/duel-spawns-*.png`, the watcher's too).
+
 `duel-damage` runs alone on a pair. It starts a gearless duel and each side sends fixed arcane hits through
 the ordinary duel link. The receiving hero must take half of the small hit (#878) and at most 60% of max health
 from the large one, with resistance applied to both. The applied-damage counter excludes passive regeneration.

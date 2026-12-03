@@ -101,7 +101,7 @@ import {
   compileTheBiome, compileTheLobby, otherHeroesSkillsAhead, queueHeroesBehind, warmLobby, warmTheRest,
 } from './game/warmup';
 import { hurry, isAllWarm, isReadying, isWarming, want, warmingNote, whenWarm } from './game/warm';
-import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showJoining } from './ui/readying';
+import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showDuelWait, showJoining } from './ui/readying';
 import { hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleQuality } from './core/quality';
 /** the heroes' detail at or under which their hands are sculpted coarse (Very low's 0.2) */
 const COARSE_HANDS_UNDER = 0.2;
@@ -126,7 +126,7 @@ import { initSync } from './net/sync';
 import { runBegun, type RunWatch } from './net/watchJoin';
 import { serverFightTold } from './net/fightServer';
 import { showInProgress } from './ui/screens/inProgress/inProgress';
-import { initSession, invitedRoom, readyingAfresh, sendInRun, sendReadying, sendLook, sendLobby, sendStart, sendFight, syncAway, updateSession, playSession, partnerInRun, sendDuelStart } from './net/session';
+import { initSession, invitedRoom, readyingAfresh, sendInRun, sendReadying, sendLook, sendLobby, sendStart, sendFight, syncAway, updateSession, playSession, partnerInRun, sendDuelStart, duelOverAtRack } from './net/session';
 import { isCoop, isGuest, isHost, fightGuest, fightHost, runsOthersFight, simulates } from './net/role';
 import { updateChat } from './ui/chat';
 import { updateHouseMarks } from './ui/houseMarks';
@@ -304,7 +304,7 @@ async function boot() {
   // the hero walked into the yard, 1.2 s of a first visit's GPU process in some walks)
   updateHud();
   initRun({ banner, showDecision, hideDecision, resetDecision, showSummary });
-  initDuel({ banner, name: nameOf, face: faceCamera, result: showDuelResult, back: () => toMenu() });
+  initDuel({ banner, name: nameOf, face: faceCamera, result: showDuelResult, back: () => toMenu(), waiting: showDuelWait });
   // (the lobby shows before the fight's programs are warm: pressed early, what needs them goes ahead once they are)
   initMenus({ start: biomeFirst(whenWarm(['fight'], start, READYING.fight), start), toMenu, resume, abandon, profileChanged, changeHero, summaryDone, lobbyChanged: sendLobbyChoice, panels: panelsChanged, guide: showGuide, photo: openPhoto });
   initPhoto({ back: (toPause) => openPause(toPause) });
@@ -537,6 +537,8 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
   // (back from a duel, by the weapons rack it was set up at, the party side by side before it)
   const rack = fromDuel ? villageObject('rack') : null;
   fromDuel = false;
+  // (the host back at the rack says who is ready again: no one, since the duel began, so every game's menu agrees)
+  if (rack) duelOverAtRack();
   if (rack) {
     const dx = rack.at[0] - rack.stand[0], dz = rack.at[1] - rack.stand[1], far = Math.hypot(dx, dz) || 1;
     const aside = (G.player.slot - (COOP.maxPlayers - 1) / 2) * 0.9;
