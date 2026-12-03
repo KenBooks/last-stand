@@ -120,6 +120,7 @@ function show(c: TooltipContent, at: { clientX: number; clientY: number }): void
   t.innerHTML = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
   t.classList.remove('hidden');
   laidOut = null;
+  beside = false;
   place(at as MouseEvent);
 }
 
@@ -168,13 +169,98 @@ export function showTooltipAt(c: TooltipContent, at: { clientX: number; clientY:
 
 /** Moves a following tooltip to the mouse. */
 export function moveTooltip(at: { clientX: number; clientY: number }): void {
-  if (!pinned) place(at as MouseEvent);
+  if (!pinned && !beside) place(at as MouseEvent);
+}
+
+/** whether the tooltip stands where `showTooltipClear` put it: it stays there, the mouse moving or not */
+let beside = false;
+/** a box on the page (css px) */
+interface PageBox { x: number; y: number; w: number; h: number }
+/** a spot for the card: its place, how much of what it must keep clear of it covers (css px²), how far from `near` */
+interface Spot { x: number; y: number; over: number; away: number }
+
+/** how far the card keeps from what it stands clear of, and from the window's edges (css px) */
+const CLEAR_GAP = 6;
+/** the steps the window is searched by for a clear spot (css px) */
+const SEARCH_STEP = 8;
+
+/** The card laid out side by side or stacked (its comparison under the item), measured: its size (css px). */
+function layOut(t: HTMLElement, stacked: boolean): { w: number; h: number } {
+  const cards = t.querySelector<HTMLElement>('.tt-cards');
+  if (cards) {
+    cards.classList.remove('stack');
+    if (stacked || t.offsetWidth > innerWidth - 16) cards.classList.add('stack');
+  }
+  laidOut = { width: innerWidth, height: innerHeight, w: t.offsetWidth, h: t.offsetHeight };
+  return laidOut;
+}
+
+/** How much of `a` lies on `b` (css px²). */
+function areaOn(a: PageBox, b: PageBox): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/** The places from `from` to `to` by `SEARCH_STEP`, `to` itself among them. */
+function stepsTo(from: number, to: number): number[] {
+  const out: number[] = [];
+  for (let v = from; v < to; v += SEARCH_STEP) out.push(v);
+  out.push(Math.max(from, to));
+  return out;
+}
+
+/** The spot in the window for a card `w` by `h` that covers least of `clear`, the nearest `near` of those. */
+function clearSpot(w: number, h: number, clear: PageBox[], near: { x: number; y: number }): Spot {
+  const grown = clear.map((b) => ({ x: b.x - CLEAR_GAP, y: b.y - CLEAR_GAP, w: b.w + CLEAR_GAP * 2, h: b.h + CLEAR_GAP * 2 }));
+  let best: Spot | null = null;
+  for (const y of stepsTo(CLEAR_GAP, innerHeight - CLEAR_GAP - h)) {
+    for (const x of stepsTo(CLEAR_GAP, innerWidth - CLEAR_GAP - w)) {
+      const card = { x, y, w, h };
+      const over = grown.reduce((sum, b) => sum + areaOn(card, b), 0);
+      const away = Math.hypot(x + w / 2 - near.x, y + h / 2 - near.y);
+      if (!best || over < best.over || (over === best.over && away < best.away)) best = { x, y, over, away };
+    }
+  }
+  return best!;
+}
+
+/** Shows `c` where it covers none of `clear` (css px boxes), the nearest `near` such spot; its comparison stacked
+ *  under the item where only that fits; where nothing fits, the spot covering least of them. Pinned there with `pin`
+ *  (touch), else it stays there as the mouse moves. (The floor's names: a card over a pile's plate and tags hid them,
+ *  from review on #1022, "Should not overlap".) */
+export function showTooltipClear(c: TooltipContent, clear: PageBox[], near: { x: number; y: number }, pin = false): void {
+  const t = el();
+  t.innerHTML = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  t.classList.remove('hidden');
+  const wide = layOut(t, false);
+  let spot = clearSpot(wide.w, wide.h, clear, near);
+  if (spot.over > 0 && t.querySelector('.tt-cards')) {
+    const tall = layOut(t, true);
+    const stacked = clearSpot(tall.w, tall.h, clear, near);
+    if (stacked.over < spot.over) spot = stacked;
+    else layOut(t, false);
+  }
+  const px = (v: number): number => Math.round(v * devicePixelRatio) / devicePixelRatio;
+  t.style.transform = `translate(${px(spot.x)}px, ${px(spot.y)}px)`;
+  beside = true;
+  pinned = pin;
+  t.classList.toggle('pinned', pin);
+}
+
+/** The tooltip's box on the page (css px) while it shows, else null (for the lab). */
+export function tooltipBox(): PageBox | null {
+  const t = el();
+  if (t.classList.contains('hidden')) return null;
+  const r = t.getBoundingClientRect();
+  return r.width > 0 ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
 }
 
 export function hideTooltip(): void {
   el().classList.add('hidden');
   el().classList.remove('pinned');
   pinned = false;
+  beside = false;
 }
 
 export function itemTooltip(item: Item, withCompare = true): () => TooltipContent {
