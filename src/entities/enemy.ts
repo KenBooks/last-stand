@@ -15,7 +15,7 @@ import { carrying, flown, HAND_OFF, placeBefore, throwOf, tipOf, tossOf, type Ca
 import { lures, type Lure } from '../combat/lures';
 import { anchorLabel, removeLabel } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
-import { barArt, barStep, FOE_BAR, FOE_NAME, GUARD_BAR, HERO_FOE_BAR } from '../ui/overlay/bars';
+import { createBarParts, FOE_BAR, FOE_NAME, GUARD_BAR, HERO_FOE_BAR, updateBarShare, type ComposedBar } from '../ui/overlay/bars';
 import { DamageMeter } from '../ui/damageMeter';
 import { inYard } from '../data/village';
 import { burst, debris, smokePuff, col, particles } from '../fx/particles';
@@ -262,8 +262,8 @@ export class Enemy {
   auraShared = false;
   auraColor: number | null = null;
   bar: Label | null = null;
-  /** the fill the bar was last painted with (`barStep`) */
-  private barShown = -1;
+  /** composed bar parts updated in place as life changes (zero canvas repaints) */
+  private barComposed: ComposedBar | null = null;
   /** training dummies meter damage instead of losing life */
   meter: DamageMeter | null = null;
   /** a boss sharing its life with another (`EnemyDef.shares`): what of the pair's life hits on it took (the host's) */
@@ -347,18 +347,21 @@ export class Enemy {
     // "Bells need a health bar", to see from the main boss how close each is to falling)
     this.bar = anchorLabel(ORDER.bar, () => (this.alive && !this.spawning && (this.hero || this.guard || this.life < this.maxLife)
       ? { x: this.pos.x, y: this.obj.position.y + this.height + 0.35, z: this.pos.z } : null), false, !this.guard);
-    this.barShown = -1;
+    this.barComposed = null;
   }
 
-  /** The bar painted again when its fill has moved (a hero foe's gold and wider, with its name over it). */
+  /** The bar's fill updated in place when life changes (static track + scaled fill quad, zero repaints). */
   protected paintBar(): void {
     if (!this.bar) return;
-    const look = this.guard ? { ...GUARD_BAR, name: this.name, nameStyle: FOE_NAME }
-      : this.hero ? { ...HERO_FOE_BAR, name: this.name, nameStyle: FOE_NAME } : FOE_BAR, share = this.life / this.maxLife;
-    const step = barStep(look, share);
-    if (step === this.barShown) return;
-    this.barShown = step;
-    this.bar.show(barArt(look, share));
+    const share = this.life / this.maxLife;
+    if (!this.barComposed) {
+      const look = this.guard ? { ...GUARD_BAR, name: this.name, nameStyle: FOE_NAME }
+        : this.hero ? { ...HERO_FOE_BAR, name: this.name, nameStyle: FOE_NAME } : FOE_BAR;
+      this.barComposed = createBarParts(look, share);
+      this.bar.showParts(this.barComposed.parts);
+      return;
+    }
+    updateBarShare(this.barComposed, share);
   }
 
   // --- actions ---------------------------------------------------------------
@@ -849,6 +852,7 @@ export class Enemy {
 
     removeLabel(this.bar);
     this.bar = null;
+    this.barComposed = null;
     const c = this.auraColor ?? 0x7dffd0;
     const center = new Vec3(this.pos.x, this.height * 0.5, this.pos.z);
     burst(center, { count: this.boss ? 120 : 26, color: c, speed: this.boss ? 9 : 5, up: 3, life: 0.9, size: 0.3 });
@@ -882,6 +886,7 @@ export class Enemy {
     this.corpse?.dispose();
     removeLabel(this.bar);
     this.bar = null;
+    this.barComposed = null;
     this.meter?.dispose();
     G.scene.remove(this.obj);
     // model geometry is built per enemy; free it (the aura ring is shared)

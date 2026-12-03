@@ -2,7 +2,7 @@
 // it) and a partner's blue one with theirs; a thin dark track in a black border, a faint ring round it, the fill a
 // gradient. Painted again when the life it shows changes.
 import { drawText, measure, OUTLINE, ringAround, vertical, type TextStyle } from './paint';
-import type { LabelArt } from './layer';
+import { Label, ORDER, type LabelArt, type LabelParts, type LabelQuad } from './layer';
 
 /** A bar's look: its track's size inside its border (px), the ring round it, its fill's gradient. */
 export interface BarLook {
@@ -67,6 +67,102 @@ export function barArt(look: BarLook, share: number): LabelArt {
 
 /** The share of a bar's fill in whole pixels of its track, so a bar is painted again only when its fill visibly moves. */
 export const barStep = (look: BarLook, share: number): number => Math.round(Math.max(0, Math.min(1, share)) * look.w * 2);
+
+/** A bar composed from a static frame/track slot plus a horizontally-scaled gradient fill quad (zero repaints on HP change). */
+export interface ComposedBar {
+  parts: LabelParts;
+  fillQuad: LabelQuad;
+  trackW: number;
+}
+
+const emptyTracks = new Map<string, Label>();
+const fillSwatches = new Map<string, Label>();
+/** Width (art px) of each cached vertical-gradient fill swatch (sampled from its middle 2 px to avoid edge bleed). */
+const SWATCH_W = 4;
+
+function fillSwatchFor(look: BarLook): Label {
+  const key = `${look.h}|${look.fill[0]}|${look.fill[1]}`;
+  const existing = fillSwatches.get(key);
+  if (existing) return existing;
+  const label = new Label(ORDER.bar);
+  label.shown = false;
+  label.show({
+    w: SWATCH_W,
+    h: look.h,
+    paint(c) {
+      c.fillStyle = vertical(c, 0, look.h, look.fill);
+      c.fillRect(0, 0, SWATCH_W, look.h);
+    },
+  });
+  fillSwatches.set(key, label);
+  return label;
+}
+
+function emptyTrackFor(look: BarLook): Label {
+  const key = `${look.w}|${look.h}|${look.ring}`;
+  const existing = emptyTracks.get(key);
+  if (existing) return existing;
+  const label = new Label(ORDER.bar);
+  label.shown = false;
+  label.show(barArt(look, 0));
+  emptyTracks.set(key, label);
+  return label;
+}
+
+/** Creates a composed health bar whose fill scales via UV quad width (`updateBarShare`) with zero canvas repaints. */
+export function createBarParts(look: BarLook, share: number): ComposedBar {
+  const hasText = (look.name !== undefined && !!look.nameStyle) || (look.over !== undefined && !!look.overStyle);
+  let frame: Label;
+  let owned: Label[] | undefined;
+  let w: number;
+  let h: number;
+  let top: number;
+  if (!hasText) {
+    frame = emptyTrackFor(look);
+    const sz = frame.size;
+    w = sz.w;
+    h = sz.h;
+    top = PAD + 2;
+  } else {
+    const art = barArt(look, 0);
+    frame = new Label(ORDER.bar);
+    frame.shown = false;
+    frame.show(art);
+    owned = [frame];
+    w = art.w;
+    h = art.h;
+    top = (art.anchor?.y ?? h - PAD) - look.h - 1;
+  }
+  const fillX = (w - look.w) / 2;
+  const fillW = Math.max(0, Math.min(1, share)) * look.w;
+  const fillQuad: LabelQuad = {
+    source: fillSwatchFor(look),
+    x: fillX,
+    y: top,
+    w: fillW,
+    h: look.h,
+    sx: 1,
+    sy: 0,
+    sw: SWATCH_W - 2,
+    sh: look.h,
+  };
+  const parts: LabelParts = {
+    w,
+    h,
+    anchor: { x: w / 2, y: top + look.h + 1 },
+    quads: [
+      { source: frame, x: 0, y: 0, w, h },
+      fillQuad,
+    ],
+    owned,
+  };
+  return { parts, fillQuad, trackW: look.w };
+}
+
+/** Updates a composed bar's fill width in place (no allocation, no canvas repaint, no GPU texture upload). */
+export function updateBarShare(bar: ComposedBar, share: number): void {
+  bar.fillQuad.w = Math.max(0, Math.min(1, share)) * bar.trackW;
+}
 
 /** a damaged prop's gauge: the diamond's side and the track's size (px), its gap between them */
 const GAUGE = { diamond: 7, gap: 3, w: 44, h: 6 };
