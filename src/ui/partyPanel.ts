@@ -1,8 +1,9 @@
 // The co-op party's frames drawn by the engine (ui/kit; #973): top left (below the bars on touch), the local
-// player's first, each a card with its portrait (the host's starred), the name and the class in its accent, the life
-// bar and a line saying how it stands (down, banked, readying...); a partner being healed has a breathing green light
-// over the bar and a + over the portrait's corner. They were `#party`'s `.pf`, styled by `_coop.scss`; the page's
-// stay, out of sight (`.kit-mirror`): `coop.ts` writes them as before, and the panels here follow them each frame.
+// player's first, each a card with its portrait (the host's starred), the name and the class in its accent, or in the
+// class's place how it stands (down, banked, watching, readying...), and the life bar; a partner being healed has a
+// breathing green light over the bar and a + over the portrait's corner. They were `#party`'s `.pf`, styled by
+// `_coop.scss`; the page's stay, out of sight (`.kit-mirror`): `coop.ts` writes them as before, and the panels here
+// follow them each frame.
 import { Panel, onFrame, type Scaled } from './kit/panel';
 import { standIn } from './kit/press';
 import { input } from '../core/input';
@@ -22,6 +23,9 @@ const OUTLINE = [
 ];
 const NAME: TextStyle = { face: 'display', size: 13, color: '#cfe6ff' };
 const STATE: TextStyle = { face: 'body', size: 12, color: '#9a8f7c' };
+/** For the lab (`lab ui --states partyStates`): its canary lays the status out as it was, a line of its own under the
+ *  bar stretched across the frame (from play: "Watching" drawn wide, cut off at the frame's foot, the frame grown). */
+export const PARTY_LOOK = { stateUnder: false };
 const STAR: TextStyle = { face: 'body', size: 14, line: 1, color: HIGHLIGHT, shadows: OUTLINE };
 const PLUS: TextStyle = { face: 'display', size: 19, weight: 700, line: 1, color: '#eafff0',
   shadows: [{ x: 0, y: 0, blur: 4, color: '#063' }] };
@@ -54,8 +58,8 @@ interface Card {
 
 /** A card drawn: its panels. */
 interface Drawn {
-  card: Panel; portrait: Panel; star: Panel; content: Panel; name: Panel; cls: Panel; fill: Panel; mend: Panel;
-  state: Panel; plus: Panel;
+  card: Panel; portrait: Panel; star: Panel; content: Panel; heading: Panel; nameBox: Panel; name: Panel; cls: Panel;
+  fill: Panel; mend: Panel; bar: Panel; state: Panel; under: Panel; plus: Panel;
 }
 
 let root: Panel | null = null;
@@ -119,6 +123,9 @@ function cardIn(column: Panel, fit: Fit): Drawn {
   const nameBox = new Panel(heading, { shrink: 1, minWidth: 0, overflow: 'hidden' });
   const name = new Panel(nameBox, { shrink: 0 });
   const cls = new Panel(heading, { shrink: 0 });
+  // (how it stands, in the class's place on the heading's line: a line of its own under the bar grew the frame, and
+  // stretched across the column its words were drawn across it, wide and cut off at the frame's foot)
+  const state = new Panel(heading, { shrink: 0 });
   // (its frame's ring round the bar, laid out as if it weren't there, as CSS's box-shadow was)
   const ring = new Panel(content, { border: 1, margin: [fit.barGap - 1, -1, -1, -1], direction: 'column' }, {
     border: `rgba(${FRAME_RGB},.35)`,
@@ -127,13 +134,13 @@ function cardIn(column: Panel, fit: Fit): Drawn {
     { fill: 'rgba(0,0,0,.8)' });
   const fill = new Panel(bar, { position: 'absolute', inset: [0, 'auto', 0, 0] }, { fill: ['#ff5a4a', '#8a0c10'] });
   const mend = new Panel(bar, { position: 'absolute', inset: 0 });
-  const state = new Panel(content);
+  const under = new Panel(content);
   const plus = new Panel(card, {
     position: 'absolute', inset: [-4, 'auto', 'auto', 32], width: 22, height: 22, alignItems: 'center',
     justify: 'center',
   }).picture('plus disc', 22, 22, paintPlusDisc);
   new Panel(plus).say('+', PLUS);
-  return { card, portrait, star, content, name, cls, fill, mend, state, plus };
+  return { card, portrait, star, content, heading, nameBox, name, cls, fill, mend, bar: ring, state, under, plus };
 }
 
 /** A card brought up to the page's. */
@@ -154,10 +161,19 @@ function followCard(drawn: Drawn, card: Card, fit: Fit): void {
   drawn.star.say('★', STAR);
   const line = fit.line;
   drawn.name.say(card.name, { ...NAME, size: fit.heading, line });
+  const under = PARTY_LOOK.stateUnder;
+  const inHeading = !!card.state && !under;
+  drawn.cls.show(!inHeading);
   drawn.cls.say(card.cls, { ...NAME, size: fit.heading, line, color: card.accent });
   drawn.fill.style({ width: `${Math.round(card.fill * 1000) / 10}%` });
-  drawn.state.show(!!card.state);
-  drawn.state.say(card.state, { ...STATE, size: fit.state });
+  drawn.state.show(inHeading);
+  // (smaller than the heading's, so the name keeps its room; centred on the name's line, as on their baselines the
+  // two faces' line boxes stood apart and the heading grew by 3 or 4 px)
+  drawn.heading.style({ alignItems: inHeading ? 'center' : 'baseline' });
+  const color = card.down ? DANGER : STATE.color;
+  drawn.state.say(inHeading ? card.state : '', { ...STATE, size: fit.state, line, color });
+  drawn.under.show(!!card.state && under);
+  drawn.under.say(under ? card.state : '', { ...STATE, size: fit.state });
   drawn.mend.show(card.healed);
   drawn.plus.show(card.healed);
   if (!card.healed) return;
@@ -216,7 +232,9 @@ type Box = { x: number; y: number; w: number; h: number } | null;
 /** A card as drawn, for the lab (`tools/lab/page/portraits.ts`): its parts' boxes (css px), its borders' widths (top,
  *  right, bottom, left: px of its layout) and colour, its class's colour. */
 export interface CardDrawn {
-  card: Box; content: Box; name: Box; cls: Box; portrait: Box; star: Box;
+  card: Box; content: Box; name: Box; cls: Box; portrait: Box; star: Box; bar: Box; state: Box;
+  /** the name as it shows, cut at its box (a long one runs on under its box's edge) */
+  nameShown: Box;
   border: number[]; borderColour: string; clsColour: string;
 }
 
@@ -229,7 +247,10 @@ export function partyCardsDrawn(): CardDrawn[] {
     const sides = Array.isArray(border) ? border : [border, border, border, border];
     return {
       card: drawn.card.rect(), content: drawn.content.rect(), name: drawn.name.rect(), cls: drawn.cls.rect(),
-      portrait: drawn.portrait.rect(), star: drawn.star.rect(), border: sides,
+      nameShown: drawn.nameBox.rect(),
+      portrait: drawn.portrait.rect(), star: drawn.star.rect(), bar: drawn.bar.rect(),
+      state: PARTY_LOOK.stateUnder ? drawn.under.rect() : drawn.state.rect(),
+      border: sides,
       borderColour: drawn.card.looked.border ?? '', clsColour: all[at].accent,
     };
   });
