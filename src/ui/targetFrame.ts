@@ -15,7 +15,7 @@ const NAME: TextStyle = {
 const BOSS_NAME: TextStyle = { ...NAME, size: 24, color: '#d8b0ff' };
 const SUB: TextStyle = { face: 'body', size: 12, color: INK_DIM, shadows: [{ x: 0, y: 1, blur: 2, color: '#000' }] };
 /** the frame's top, under the wave's badge (px; in a duel under the score and the round's clock) */
-const TOP = 88;
+export const TARGET_TOP = 88;
 const TOP_IN_DUEL = 150;
 /** the ghost's run down after the life lost: a wait, then an ease out over its time (s), as its CSS transition */
 const GHOST_WAIT = 0.1;
@@ -34,7 +34,7 @@ const ghost = { share: 1, from: 1, to: 1, at: -Infinity };
 
 function make(): Frame {
   const root = new Panel(null, {
-    position: 'absolute', inset: [TOP, 0, 'auto', 0], direction: 'column', alignItems: 'center',
+    position: 'absolute', inset: [TARGET_TOP, 0, 'auto', 0], direction: 'column', alignItems: 'center',
   });
   const box = new Panel(root, { direction: 'column', alignItems: 'center', minWidth: 260 });
   const name = new Panel(box, {});
@@ -63,7 +63,7 @@ export function showTarget(target: Target | null, duel: boolean): void {
       ? { border: '#a060ff', shadow: { blur: 14, color: 'rgba(160,96,255,.5)' } }
       : { border: FRAME_DARK, shadow: undefined });
   }
-  f.root.style({ inset: [duel ? TOP_IN_DUEL : TOP, 0, 'auto', 0] });
+  f.root.style({ inset: [duel ? TOP_IN_DUEL : TARGET_TOP, 0, 'auto', 0] });
   f.name.say(target.name, target.boss ? BOSS_NAME : NAME);
   // (an empty line is no line, its margin kept: as the page's empty box)
   f.sub.say(target.sub, SUB);

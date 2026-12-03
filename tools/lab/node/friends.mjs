@@ -6,12 +6,15 @@
 //     his friend until he accepts it from its row; then both list each other. Pell asks Brannoch, accepted.
 //   Brannoch opens a private room, friends allowed: Ysolde's list shows him online in it with Join, which takes her in.
 //   From the room, Brannoch invites Pell: Pell's game shows the invite's toast, whose Join takes him in.
+//   Ysolde appears offline and comes back: Brannoch, in the village, is told by a toast, whose Invite opens a room
+//     for friends and invites her, the invite in her Friends tab's box of its own; she flickers again, unsaid.
 //   All leave; Brannoch opens a private room kept from friends: Ysolde's list shows him in a room with no Join.
 // `--canary` starts the saves service with the faults it must catch: a request counted as a friendship before it's
 // accepted, and a room kept from friends shown to them; and each page lays a room's cards out as they were before
 // Victor's review of #700 (a narrow card's class name run on over the stats' labels), which the text check of each
 // picture must find; and the friends' rows' button slots sized by what they hold and the note's and the badge's room
-// let go, which the columns' check and the shift's must find. Pictures of each step in `out/friends/<screen>/`, each
+// let go, which the columns' check and the shift's must find; and Brannoch's game forgets who it told of as come
+// online, so Ysolde's flicker is told again, which must be found. Pictures of each step in `out/friends/<screen>/`, each
 // checked for text over other text and for the lists' columns.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -249,7 +252,9 @@ async function typeCode(game, code, found, dir) {
  *  dialog written afresh, and Send request tapped. */
 async function tapCode(game, code, found) {
   const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
-  await game.call('friendsTapCode', { text: shown });
+  const tapped = await game.call('friendsTapCode', { text: shown });
+  found.say(`a finger's tap on the friend code field: ${tapped.focused ? 'focused it' : 'left it unfocused'}`);
+  found.expect(tapped.focused, 'a finger\'s tap on the friend code field doesn\'t focus it: a phone types nowhere');
   await rendered(game);
   await fieldHolds(game, found, 'tapped, typed by a phone\'s keyboard and written afresh', shown, true);
   await game.call('friendsTapSend');
@@ -277,6 +282,10 @@ async function befriend(games, codes, found, dir) {
   await until([brannoch, ysolde], (b, y) => rowOf(b, 'Online', 'Ysolde') && rowOf(y, 'Online', 'Brannoch'),
     'Brannoch and Ysolde never listed each other online');
   found.say('accepted: both list each other, online');
+  const [listed] = await until([brannoch], (b) => rowOf(b, 'Online', 'Ysolde'), 'Brannoch\'s list lost Ysolde');
+  const acts = rowOf(listed, 'Online', 'Ysolde').acts;
+  found.say(`Brannoch's row of Ysolde, online in no room: ${acts.join(', ')}`);
+  found.expect(acts.includes('invite'), 'an online friend\'s row has no Invite (from Kenneth: "option to invite")');
   await tapCode(pell, codes.Brannoch, found);
   await until([brannoch], (b) => rowOf(b, 'Requests', PELL), 'Brannoch never saw Pell\'s request');
   await brannoch.call('friendsAct', { name: PELL, act: 'accept' });
@@ -284,6 +293,68 @@ async function befriend(games, codes, found, dir) {
     'Brannoch and Pell never listed each other');
   found.say('Pell asked and was accepted');
   // (Pell and Ysolde become friends in the room, from the inspect window: `befriendInRoom`)
+}
+
+/** the game frames that see a toast's word out after a press (3.5 s) and its fade, at the lab's 60 a second */
+const SAID_FRAMES = 300;
+
+/** Ysolde appears offline and comes back: Brannoch's game hears she went (`went`), then she came (`came`). */
+async function flicker(brannoch, ysolde) {
+  const isOnline = (b) => b.service.find((f) => f.name === 'Ysolde')?.online;
+  await ysolde.call('friendsAppearOffline', { on: true });
+  await until([brannoch], (b) => isOnline(b) === false, 'Brannoch never heard Ysolde went offline');
+  await ysolde.call('friendsAppearOffline', { on: false });
+  return until([brannoch], (b) => isOnline(b) === true, 'Brannoch never heard Ysolde came back online');
+}
+
+/**
+ * A friend come online (from Kenneth: "should have notification in game if a friend is online, and option to
+ * invite"): Ysolde appears offline and comes back, and Brannoch, out in the village, is told by a toast, whose Invite
+ * (Y) opens a room for friends and invites her. Her Friends tab shows the invite in its box of its own at the top,
+ * apart from Brannoch's row under Online ("Invites should be more obvious, more separate from online and offline").
+ * Then she flickers again, and Brannoch must not be told again; the canary forgets who was told of, which must be
+ * caught.
+ */
+async function onlineNotice(games, found, dir) {
+  const [brannoch, ysolde] = games;
+  await brannoch.call('friendsClose');
+  await ysolde.call('friendsAppearOffline', { on: true });
+  await until([brannoch], (b) => b.service.find((f) => f.name === 'Ysolde')?.online === false,
+    'Brannoch never heard Ysolde went offline');
+  const gone = await brannoch.state();
+  found.expect(gone.toastKind === '', `Brannoch was told something as Ysolde went offline: "${gone.toast}"`);
+  await ysolde.call('friendsAppearOffline', { on: false });
+  const [told] = await until([brannoch], (b) => b.toastKind === 'online', 'Brannoch was never told Ysolde came online');
+  found.say(`Ysolde back online: Brannoch's toast "${told.toast}"`);
+  found.expect(/Ysolde is online/.test(told.toast), `the toast doesn't say Ysolde is online: "${told.toast}"`);
+  await picture(brannoch, dir, '2b-online-toast', found);
+  await brannoch.call('friendsToastInvite');
+  const invitedRow = (y) => rowOf(y, 'Invited to a party', 'Brannoch');
+  const [hosting, invited] = await until([brannoch, ysolde], (b, y) => b.session === 'hosting' && invitedRow(y),
+    'Brannoch\'s Invite on the toast never opened a room and invited Ysolde');
+  const row = invitedRow(invited);
+  const online = rowOf(invited, 'Online', 'Brannoch');
+  found.say(`Invite on the toast: Brannoch hosting ${hosting.roomCode}; Ysolde's tab shows his invite `
+    + `${row.boxed ? 'in its box' : 'among the lists'} [${row.acts.join(',')}], his row under Online `
+    + `${online?.boxed ? 'in the box' : 'apart'}`);
+  found.expect(row.boxed, 'the invite isn\'t in a box of its own at the top of the Friends tab');
+  found.expect(row.acts.join(',') === 'join-invite,dismiss', `the invite's buttons are ${row.acts.join(',')}`);
+  // Join in an Online row's Join column and Later beside it in Invite's, never apart at the row's far end
+  found.expect(row.slots.join(',') === 'first,mid', `the invite's Join and Later stand in ${row.slots.join(' and ')}`);
+  found.expect(!online?.boxed, 'a friend under Online stands in the invites\' box');
+  await picture(ysolde, dir, '2c-invites-box', found);
+  await ysolde.call('friendsAct', { name: 'Brannoch', act: 'dismiss' });
+  await brannoch.call('friendsLeaveRoom');
+  await until([brannoch, ysolde], (b, y) => b.session === 'off' && !y.invites.length,
+    'Brannoch\'s room was never left and the invite let go');
+  await brannoch.call('roomsStep', { frames: SAID_FRAMES });
+  if (found.canary) await brannoch.call('friendsForgetOnline');
+  await flicker(brannoch, ysolde);
+  await brannoch.call('roomsStep', { frames: 3 });
+  const again = await brannoch.state();
+  found.say(`Ysolde flickered: Brannoch ${again.toastKind === 'online' ? `told again, "${again.toast}"` : 'told nothing'}`);
+  found.expect(again.toastKind !== 'online', 'a friend who flickers is told of again', 'onlineRepeat');
+  await ysolde.call('friendsOpenTab');
 }
 
 /** Brannoch opens a private room for friends; Ysolde sees it in her list and joins from it. */
@@ -433,12 +504,15 @@ export async function runFriends(side, { canary = false } = {}) {
     }
     found.say(`signed up: ${games.map((g) => g.name).join(', ')}, each with a friend code`);
     await befriend(games, codes, found, dir);
+    await onlineNotice(games, found, dir);
     const code = await joinFromList(games, found, dir);
     await inviteToRoom(games, code, found, dir);
     const befriended = await befriendInRoom(games, found, dir);
     await hiddenRoom(games, code, found, dir, befriended);
     if (canary) {
-      for (const fault of ['oneWay', 'hiddenRooms', 'textOverlap', 'columns', 'layoutShift', 'askRefused', 'typedLost']) {
+      const faults = ['oneWay', 'hiddenRooms', 'textOverlap', 'columns', 'layoutShift', 'askRefused', 'typedLost',
+        'onlineRepeat'];
+      for (const fault of faults) {
         const seen = found.faultsSeen.has(fault);
         found.say(`canary: ${fault} ${seen ? 'caught' : 'went unseen'}`);
         if (!seen) found.problems.push(`friends: the canary's ${fault} went unseen`);

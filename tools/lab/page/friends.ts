@@ -4,8 +4,8 @@
 // request accepted from its row, a friend's room joined from the list, a friend invited from the room and the invite
 // joined from its toast. Every press is the browser's own click or typing; what the tab shows is read off the page.
 import { openCoop, coopOpen } from '../../../src/ui/coop';
-import { session } from '../../../src/net/session';
-import { refreshFriends, friendsView } from '../../../src/net/friends';
+import { leaveRoom, session } from '../../../src/net/session';
+import { forgetToldOnline, refreshFriends, friendsView } from '../../../src/net/friends';
 import { signUpWithPasskey, signedIn } from '../../../src/loot/cloud';
 import { input } from '../../../src/core/input';
 import { villageMapOpen } from '../../../src/ui/villageMap';
@@ -21,9 +21,19 @@ const drawnBox = (element: Element | null | undefined): DOMRect | undefined => (
 
 /** A person's row in the Friends tab (or a room's invite list), as it shows. */
 export interface FriendRow {
-  /** the section it's under: Invites, Requests, Online, Offline, Sent, Invite friends */
+  /** the section it's under: Invited to a party, Requests, Online, Offline, Sent, Invite friends */
   section: string; name: string; line: string; acts: string[];
+  /** whether it stands in the invites' box of its own (`.coop-invites`), apart from the friends' lists */
+  boxed: boolean;
+  /** the slot each of `acts` stands in, by its column: first, mid or second */
+  slots: string[];
 }
+
+/** The column a row's button stands in: its slot's class past `coop-act-slot`. */
+const slotOf = (button: HTMLElement): string => {
+  const slot = button.closest('.coop-act-slot');
+  return ['first', 'mid', 'second'].find((name) => slot?.classList.contains(name)) ?? '';
+};
 
 /** What a page's Friends tab says, and the session under it. */
 export interface FriendsState {
@@ -37,6 +47,8 @@ export interface FriendsState {
   note: string;
   /** the invite's toast as it shows ('' hidden) */
   toast: string;
+  /** what the toast shows: an invite, a friend come online ('' none) */
+  toastKind: string;
   /** the friends as the service last said them, by name: online, and their room's code */
   service: { name: string; online: boolean; room: string; busy: boolean }[];
   /** the invites the service last said are waiting, by who sent them */
@@ -81,14 +93,18 @@ export async function friendsRefresh(): Promise<void> {
 export function friendsState(): FriendsState {
   const rows: FriendRow[] = [];
   let section = '';
-  for (const element of document.querySelectorAll<HTMLElement>('#coop .coop-friends-head, #coop .coop-friend')) {
-    if (element.classList.contains('coop-friends-head')) {
+  const heads = '#coop .coop-friends-head, #coop .coop-invites-head';
+  for (const element of document.querySelectorAll<HTMLElement>(`${heads}, #coop .coop-friend`)) {
+    if (!element.classList.contains('coop-friend')) {
       section = text(element).replace(/\s*·.*$/, '');
       continue;
     }
+    const buttons = [...element.querySelectorAll<HTMLElement>('.coop-friend-act')];
     rows.push({
       section, name: text(element.querySelector('.coop-friend-who b')), line: text(element.querySelector('.coop-friend-who small')),
-      acts: [...element.querySelectorAll<HTMLElement>('.coop-friend-act')].map((b) => b.dataset.act ?? ''),
+      acts: buttons.map((b) => b.dataset.act ?? ''),
+      boxed: element.closest('.coop-invites') !== null,
+      slots: buttons.map(slotOf),
     });
   }
   const toast = inviteShown();
@@ -100,6 +116,7 @@ export function friendsState(): FriendsState {
     rows,
     note: text(inDialog('.coop-friend-note:not(.hidden)')),
     toast: toast.shown ? toast.text : '',
+    toastKind: toast.shown ? toast.kind : '',
     service: (view?.friends ?? []).map((f) => ({ name: f.name, online: f.online, room: f.room?.code ?? '', busy: f.busy })),
     invites: (view?.invites ?? []).map((i) => i.name),
     befriendAsk: inspectAskShown(),
@@ -173,19 +190,30 @@ export async function friendsClickCode(lab: Lab, { select = false }: { select?: 
   shownBefore = villageShown();
 }
 
-/** The friend code's field tapped by a finger and `text` put in it as a phone's keyboard puts it (`lab.type`). */
-export async function friendsTapCode(lab: Lab, { text: typed }: { text: string }): Promise<void> {
+/** The friend code's field tapped by a finger and `text` put in it as a phone's keyboard puts it (`lab.type`);
+ *  whether the tap focused it (where it didn't, the phone's keyboard would type nowhere: it's clicked into instead). */
+export async function friendsTapCode(lab: Lab, { text: typed }: { text: string }): Promise<{ focused: boolean }> {
   await friendsOpenTab(lab);
   const field = inDialog<HTMLInputElement>('#coop-friend-code');
   if (!field) throw new Error('lab: friends: no friend code field to tap');
   await lab.tap(middleOf(field));
+  const focused = document.activeElement === field;
+  // (a tap that left it unfocused is said by the Node side; the field clicked into instead, so the rest goes on)
+  if (!focused) await click(lab, field, 'friend code field');
   await lab.type(typed);
+  return { focused };
 }
+
+/** frames for what the kit draws to be laid out where it's drawn before a finger taps it (as `clickOn`'s) */
+const KIT_LAYOUT_FRAMES = 3;
 
 /** Send request tapped by a finger. */
 export async function friendsTapSend(lab: Lab): Promise<void> {
   const button = inDialog<HTMLElement>('.coop-friend-add button');
   if (!button) throw new Error('lab: friends: no Send request to tap');
+  // (laid out where the engine draws it first, as `clickOn` waits for it: the dialog written afresh as the code was
+  // put in was drawn a frame later, and the finger found nothing there)
+  await lab.step(KIT_LAYOUT_FRAMES);
   await lab.tap(middleOf(button));
 }
 
@@ -265,8 +293,8 @@ export function friendsLayout(): FriendsLayout {
   return { meTop: Math.round(me * 10) / 10, tabs };
 }
 
-/** The columns the Friends tab's rows and a room's cards don't share, said as problems: every row's first and second
- *  buttons' slots at one left edge across all the tab's lists, and every card's stats and mark at one edge. */
+/** The columns the Friends tab's rows and a room's cards don't share, said as problems: every row's first, middle and
+ *  second buttons' slots at one left edge across all the tab's lists and the invites' box, and every card's stats and mark at one edge. */
 export function friendsColumns(_lab: Lab, { where }: { where: string }): string[] {
   const edgesOf = (selector: string, side: 'left' | 'right'): number[] =>
     [...document.querySelectorAll<HTMLElement>(selector)]
@@ -275,6 +303,7 @@ export function friendsColumns(_lab: Lab, { where }: { where: string }): string[
   const apart = (edges: number[]): number => (edges.length ? Math.max(...edges) - Math.min(...edges) : 0);
   const columns: [string, string, 'left' | 'right'][] = [
     ['the friends\' first buttons', '#coop .coop-friends-sections .coop-act-slot.first', 'left'],
+    ['the friends\' Invite buttons', '#coop .coop-friends-sections .coop-act-slot.mid', 'left'],
     ['the friends\' second buttons', '#coop .coop-friends-sections .coop-act-slot.second', 'left'],
     ['the invite list\'s buttons', '#coop .coop-invite-friends .coop-act-slot.first', 'left'],
     ['the cards\' stats', '#coop .coop-card:not(.empty) .coop-card-stats', 'left'],
@@ -290,7 +319,7 @@ export function friendsColumns(_lab: Lab, { where }: { where: string }): string[
  *  and the badge's room let go while they're empty, as they were before Victor's rule. */
 export function friendsPlantShifts(): void {
   const drawn = plantInCoop([
-    { at: '.coop-act-slot.first, .coop-act-slot.second', box: { width: 'auto', minWidth: 0 } },
+    { at: '.coop-act-slot.first, .coop-act-slot.mid, .coop-act-slot.second', box: { width: 'auto', minWidth: 0 } },
     { at: '.coop-friend-note.blank, .coop-badge.blank', box: { display: 'none' } },
   ]);
   if (drawn) return;
@@ -309,6 +338,33 @@ export function friendsClose(): void {
 export async function friendsToastJoin(lab: Lab): Promise<void> {
   if (!inviteShown().shown) throw new Error('lab: friends: no invite shown to accept');
   await lab.press('KeyY');
+}
+
+/** The room left by the session's own call, not Leave room's click: a room opened from the toast with the dialog
+ *  shut, then opened for its Leave room, shut the dialog at the click and stayed open (what's checked here is the
+ *  toast's invite; leaving by the button is `hiddenRoom`'s, and `lab rooms`'). */
+export function friendsLeaveRoom(): void {
+  leaveRoom();
+}
+
+/** A friend come online's toast answered by Invite's key, Y, as a player presses it. */
+export async function friendsToastInvite(lab: Lab): Promise<void> {
+  const toast = inviteShown();
+  if (!toast.shown || toast.kind !== 'online') throw new Error('lab: friends: no friend come online shown to invite');
+  await lab.press('KeyY');
+}
+
+/** The Friends tab's Appear offline ticked (`on`) or not, as a player clicks it. */
+export async function friendsAppearOffline(lab: Lab, { on }: { on: boolean }): Promise<void> {
+  const box = inDialog<HTMLInputElement>('#coop-offline');
+  if (!box) throw new Error('lab: friends: no Appear offline on the Friends tab');
+  if (box.checked !== on) await click(lab, box, 'Appear offline');
+  await refreshFriends(true);
+}
+
+/** The canary's fault: the friends told of as come online forgotten, so one who flickers is told of again. */
+export function friendsForgetOnline(): void {
+  forgetToldOnline();
 }
 
 /** The create page's "Friends can see and join it" set, as a player ticks it. */

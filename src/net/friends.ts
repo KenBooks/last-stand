@@ -27,6 +27,16 @@ const listeners = new Set<() => void>();
 /** the invites already told of (a toast once each) */
 const told = new Set<string>();
 let onInvite: (invite: api.FriendInvite) => void = () => {};
+/** how long a friend told of as come online isn't told of again (ms): one whose link drops and comes back, or who
+ *  comes and goes, is told of once (from Kenneth: no repeats "when someone flickers") */
+const ONLINE_AGAIN_MS = 10 * 60_000;
+/** the friends offline in the last view, and whose view it was (its friend code): null before the first view of an
+ *  account, which tells of none, so the friends already online as one signs in come with no word; a friend just added
+ *  wasn't offline in it, so comes with none either */
+let wasOffline: { code: string; ids: Set<string> } | null = null;
+/** when each friend was last told of as come online (ms) */
+const toldOnline = new Map<string, number>();
+let onOnline: (friend: api.Friend) => void = () => {};
 
 /** The friends as last read (null signed out or before the first answer). */
 export const friendsView = (): api.FriendsView | null => (signedIn() ? view : null);
@@ -48,6 +58,27 @@ export function onFriends(fn: () => void): () => void {
 }
 /** `fn` hears each new invite once (the lobby's toast). */
 export function onFriendInvite(fn: (invite: api.FriendInvite) => void): void { onInvite = fn; }
+/** `fn` hears each friend come online (the lobby's toast): seen offline in the view before and online in this one,
+ *  none while this player appears offline, none in this game's own room, and none told of in the last ten minutes. */
+export function onFriendOnline(fn: (friend: api.Friend) => void): void { onOnline = fn; }
+
+/** The friends told of as come online forgotten (the lab's canary: one who flickers is then told of again). */
+export function forgetToldOnline(): void { toldOnline.clear(); }
+
+/** The friends come online since the view before `next` (none for an account's first view). */
+function cameOnline(next: api.FriendsView, now: number): api.Friend[] {
+  const before = wasOffline?.code === next.code ? wasOffline.ids : null;
+  wasOffline = { code: next.code, ids: new Set(next.friends.filter((f) => !f.online).map((f) => f.id)) };
+  // (a player who appears offline hears of none: the friend would be told nothing of them either)
+  if (!before || appearOffline()) return [];
+  return next.friends.filter((f) => {
+    if (!f.online || !before.has(f.id) || (f.room && f.room.code === session.code)) return false;
+    const last = toldOnline.get(f.id);
+    if (last !== undefined && now - last < ONLINE_AGAIN_MS) return false;
+    toldOnline.set(f.id, now);
+    return true;
+  });
+}
 
 /** The room this game is in as its friends may see it, or null (none, or its host keeps it from friends). */
 export function presenceRoom(): api.Presence['room'] {
@@ -74,6 +105,7 @@ function took(next: api.FriendsView): void {
     told.add(key);
     onInvite(invite);
   }
+  for (const friend of cameOnline(next, Date.now())) onOnline(friend);
   for (const fn of listeners) fn();
 }
 
@@ -81,6 +113,7 @@ function took(next: api.FriendsView): void {
 export function refreshFriends(now = false): Promise<void> {
   if (!signedIn()) {
     view = null;
+    wasOffline = null;
     return Promise.resolve();
   }
   if (asking && !now) return asking;

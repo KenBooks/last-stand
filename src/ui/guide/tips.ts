@@ -154,8 +154,9 @@ export const TIPS_PAGES: Tip[] = [
     html: () => points('', [
       `Up to ${COOP.maxPlayers} heroes play together. Open a room at the campfire (Play together) and share its code.`,
       'A public room is listed for anyone to join; a private one is joined by its code; a password room is listed but needs its password.',
-      'Signed in to cloud saves, Play together\'s Friends tab gives you a friend code to share. Friends see when you are online and in which room, join it from their list, and you can invite them into yours.',
-      'A friend\'s invite slides down from the top of the screen: Accept (Y) or Decline (N), or let it fade and find it later in the Friends tab. Accepted during a run, you join them once your run is over, your spoils safe.',
+      'Signed in to cloud saves, Play together\'s Friends tab gives you a friend code to share. Friends see when you are online and in which room, join it from their list, and you can invite them into yours: Invite stands on every friend online in the list.',
+      'A friend\'s invite slides down from the top of the screen: Accept (Y) or Decline (N), or let it fade and find it later in the Friends tab. Accepted during a run, you join them once your run is over, your spoils safe. Invites stand apart at the top of the Friends tab, edged in gold.',
+      'When a friend comes online, a small note says so for a few seconds, with Invite (Y): it asks them into your room, or opens a room for friends and asks them. Appear offline hides you from your friends, and hides their notes from you.',
       'Joining a party that is already in a run, you wait in the village and come along on its next one. Until then you can spectate the run: follow each partner in turn, or fly the camera free.',
       'Each player keeps their own loot: nothing is shared or stolen.',
       `<b>Friendly fire</b>: your skills hurt your partners too, ${pct(HERO_FIRE.share)} of their damage unless the host set another share (or none) as they opened the room. Mind where you aim. A foe's bolt or slam hurts the foes it meets too, whole unless the host set less.`,
