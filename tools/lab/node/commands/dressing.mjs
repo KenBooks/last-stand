@@ -6,7 +6,8 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: 'what dresses the tavern\'s walls and beams, the hero put straight into the room (no door, no village): '
     + 'its mantel\'s cups, the herbs over the bar, the bar\'s bottles, its lanterns and its shelves against the '
-    + 'wall\'s posts, pictured close up and as the player stands in the room',
+    + 'wall\'s posts, and its table candles in their chambersticks (flat on the table, the taper seated), pictured '
+    + 'close up and as the player stands in the room',
   help: 'the tavern\'s mantel, herbs, bottles, lanterns and shelves: read and pictured',
   options: {
     canary: {

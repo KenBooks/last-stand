@@ -1,8 +1,8 @@
 // `lab dressing`: what dresses the tavern's walls and beams, the hero put straight into the room (no door, no
 // village): its mantel's cups, the herbs hung over the bar, the bar's bottles, its counter, its barrels, its stools,
 // its lanterns, and its shelves against the wall's posts, pictured close up and as the player stands in the room.
-// Read: each shelf's board clear of the wall's posts, what stands on the mantel standing on its top, and the candles'
-// flames moving. `--canary` slides a board onto a post, lifts a thing off the mantel and reads the flames from one
+// Read: each shelf's board clear of the wall's posts, what stands on the mantel standing on its top, the candles'
+// flames moving, and each table candle in its chamberstick (`candleHolders.ts`). `--canary` slides a board onto a post, lifts a thing off the mantel and reads the flames from one
 // frame twice, each of which must be found.
 import { Vec3, Vec3Tuple } from './sceneApi.ts';
 import type { Lab, Pictured, Report } from './lab';
@@ -10,6 +10,7 @@ import { G } from '../../../src/state';
 import { enterRoom } from '../../../src/game/rooms';
 import { stand, viewAs } from './houses';
 import { toVillage } from './village';
+import { heldCandles, pictureHeld, plantHeld, readHeld } from './candleHolders';
 import { boardsIn, flamesNow, mantelIn, onMantel, postsIn, readFlames, readMantel, readPosts } from './dressingReads';
 
 export interface DressingOptions {
@@ -78,6 +79,8 @@ export async function dressing(lab: Lab, options: DressingOptions): Promise<Repo
   G.arena.rooms!.tavern.group.updateMatrixWorld(true);
   const room = G.arena.rooms!.tavern.group;
   const moments = await pictured(lab);
+  moments.push(...await pictureHeld(lab));
+  const held = heldCandles(room);
   const lines: string[] = [];
   const problems: string[] = [];
   const posts = postsIn(room);
@@ -91,6 +94,7 @@ export async function dressing(lab: Lab, options: DressingOptions): Promise<Repo
     readPosts(posts, boards, lines, problems);
     readMantel(mantel, things, lines, problems);
     readFlames(before, after, lines, problems);
+    readHeld(held, lines, problems);
     return { text: lines.join('\n'), problems, moments };
   }
   // (a board moved onto the first post, the first thing lifted, the flames read from one frame twice)
@@ -107,5 +111,6 @@ export async function dressing(lab: Lab, options: DressingOptions): Promise<Repo
   lines.push(`canary: a board on a post ${caught.post ? 'found' : 'unseen'}; a thing lifted ${LIFT * 100} cm off `
     + `the mantel ${caught.mantel ? 'found' : 'unseen'}; the flames read still ${caught.flames ? 'found' : 'unseen'}`);
   if (!caught.post || !caught.mantel || !caught.flames) problems.push('canary: a planted fault went unseen');
+  plantHeld(held, lines, problems);
   return { text: lines.join('\n'), problems, moments };
 }

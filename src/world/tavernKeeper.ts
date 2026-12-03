@@ -2718,7 +2718,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       const x = e.x - e.nx * PUT_DOWN.inset, z = e.z - e.nz * PUT_DOWN.inset;
       if (pastEdge(best, x, z) > -PUT_DOWN.inset * 0.5) continue;
       const clear = ledger.mugs.every((m) => !('x' in m.place) || Math.hypot(m.place.x - x, m.place.z - z) > PUT_DOWN.apart)
-        && TOP_THINGS.every((o) => Math.hypot(o.x - x, o.z - z) > PUT_DOWN.apart);
+        && TOP_THINGS.every((o) => Math.hypot(o.x - x, o.z - z) > (o.room ?? PUT_DOWN.apart));
       if (clear) return { x, z, y: best.top };
     }
     return null;

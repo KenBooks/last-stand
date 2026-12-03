@@ -11,9 +11,10 @@ export interface TableTop { name: string; x: number; z: number; top: number; r?:
 /** A point on a top's edge and the way out from it (room m, the way of unit length). */
 export interface Edge { x: number; z: number; nx: number; nz: number }
 
-/** The candles and tankards standing on the tables' tops (room m, a mug's room round each): the room adds them as it
- *  builds them (world/houses/tavern.ts), and a mug put down keeps off them. */
-export const TOP_THINGS: { x: number; z: number }[] = [];
+/** The candles and tankards standing on the tables' tops (room m, a mug's room round each, or `room` where a thing
+ *  needs more: a candle's chamberstick): the room adds them as it builds them (world/houses/tavern.ts), and a mug put
+ *  down keeps off them. */
+export const TOP_THINGS: { x: number; z: number; room?: number }[] = [];
 
 /** Every table's top. */
 export const TABLE_TOPS: readonly TableTop[] = Object.entries(TABLES).map(([name, t]) => ({ name, ...t }));
