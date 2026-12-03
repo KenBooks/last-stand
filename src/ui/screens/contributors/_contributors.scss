@@ -1,0 +1,33 @@
+// The contributors' window (ui/screens/contributors): a card a contributor in a column that scrolls within the box,
+// each led by their drawn badge in their colour (--hue). The box is zoomed by the UI's scale (`_modals.scss`); on a
+// wide screen the cards sit side by side, on a narrow one under each other; on touch each link a finger's height.
+@use 'theme' as *;
+
+.cb-box { width: 860px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.cb-box .sm-title { margin: 0; }
+.cb-sub { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink-dim); font-style: italic; }
+.cb-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; min-height: 0;
+  overflow: auto; overscroll-behavior: contain; text-align: left; }
+.cb-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 8px;
+  border: 1px solid hsl(var(--hue) 45% 45% / .6); background: hsl(var(--hue) 30% 12% / .55); }
+.cb-head { display: flex; align-items: center; gap: 12px; }
+.cb-badge { flex: none; width: 54px; height: 61px; }
+.cb-badge text { font: 900 22px $font-display; fill: #f1e6c8; }
+.cb-names { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cb-login { font: 900 20px/1.15 $font-display; color: var(--accent); overflow-wrap: anywhere; }
+.cb-name { font-size: 13px; color: var(--ink); }
+.cb-role { font-size: 12px; line-height: 1.3; color: var(--ink-dim); }
+.cb-blurb { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+.cb-built { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--ink-dim); }
+.cb-built li + li { margin-top: 2px; }
+.cb-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.cb-link { text-decoration: none; min-width: 84px; text-align: center; }
+.cb-foot { margin: 0; font-size: 13px; color: var(--ink-dim); }
+.cb-foot a { color: var(--accent); }
+.cb-close { align-self: center; min-width: 140px; }
+body.touch .cb-link, body.touch .cb-close, body.touch .cb-foot a { min-height: calc(44px / var(--ui, 1)); display: inline-flex; align-items: center;
+  justify-content: center; }
+@media (max-height: 520px) {
+  .cb-box { gap: 6px; padding-top: 12px; padding-bottom: 12px; }
+  .cb-sub { display: none; }
+}

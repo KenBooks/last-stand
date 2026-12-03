@@ -1,0 +1,172 @@
+// tools/lab ui `contributors` and `contributorsTouch`: the village's contributors' board (src/data/places/contributors.ts)
+// inspected as a player does it, stood at its stand and E pressed (on touch, the page in touch mode first), its window
+// (src/ui/screens/contributors/) checked at each screen size: within the window, a card for every contributor in
+// data/contributors.ts, each card's links opened in a new tab with rel="noopener noreferrer" to an https address, and
+// every link and the Close button the element at its middle once scrolled to; on touch each a finger's height. Its
+// pictures are the board as the player walks up to it, and the window. Its canaries: the box twice the window's
+// height, and a link's rel taken off, each of which must be found.
+import { Vec3 } from './sceneApi.ts';
+import { BOARD } from '../../../src/data/places/contributors';
+import { CONTRIBUTORS } from '../../../src/data/contributors';
+import { VILLAGE_OBJECTS } from '../../../src/data/village';
+import { contributorsOpen, showContributors } from '../../../src/ui/screens/contributors/contributors';
+import { boxOf, elementUnder } from './lab';
+import type { Lab, Pictured } from './lab';
+import { plantLayout } from './kitPlant';
+import { standAt, standBack } from './uiKit';
+import type { Found, Planted } from './uiKit';
+import { touchMode } from './uiTouch';
+
+/** the canaries' problems, and what each plants */
+export const BOX_CANARY: Planted = {
+  name: 'the contributors\' window leaves the window',
+  what: 'the box twice the window\'s height',
+};
+export const REL_CANARY: Planted = {
+  name: 'opens without rel="noopener noreferrer"',
+  what: 'the first link\'s rel taken off',
+};
+
+/** the least height of a link or a button on touch (css px): a finger's, as `_contributors.scss` sizes them */
+const FINGER_PX = 40;
+/** how far off the board its close-ups are taken (m), the height they look at, and where he stands meanwhile */
+const BOARD_SEEN_FROM = 4;
+const BOARD_SEEN_WIDE = 9;
+const BOARD_MIDDLE = 1.5;
+const HERO_OUT_OF_SHOT = 12;
+/** frames for the window to open after E, and to settle */
+const OPEN_FRAMES = 6;
+/** how far from the board the hero stands for its picture (m), and how high the camera looks over his shoulder */
+const LOOK_BACK = 4.5;
+
+/** the board's object, as the village lists it */
+function boardObject() {
+  const found = VILLAGE_OBJECTS.find((o) => o.id === 'contributors');
+  if (!found) throw new Error('lab: contributors: the village has no contributors\' board');
+  return found;
+}
+
+/** The facing (rad about y) from (x, z) toward the board. */
+const towardBoard = (x: number, z: number): number => Math.atan2(BOARD.x - x, BOARD.z - z);
+
+/** The window opened as a player opens it: stood at the board's stand facing it, E pressed. */
+export async function openContributors(lab: Lab, touch: boolean): Promise<void> {
+  if (touch) await touchMode(lab);
+  const [x, z] = boardObject().stand;
+  await standAt(lab, [x, z], towardBoard(x, z));
+  await lab.step(1, () => ({ keys: ['e'] }));
+  await lab.until(contributorsOpen, OPEN_FRAMES * 5, 'the contributors\' window never opened by E at its stand');
+  await lab.step(OPEN_FRAMES);
+}
+
+/** The window put away, the hero back where he stood. */
+export async function closeContributors(lab: Lab): Promise<void> {
+  showContributors(false);
+  await standBack(lab);
+}
+
+/** Whether `r` lies wholly within `round` (the window, by default), a pixel's slack. */
+function within(r: DOMRect, round?: DOMRect): boolean {
+  const into = round ?? new DOMRect(0, 0, innerWidth, innerHeight);
+  return r.width > 0 && r.left >= into.left - 1 && r.top >= into.top - 1 && r.right <= into.right + 1
+    && r.bottom <= into.bottom + 1;
+}
+
+/** The problems of a link opened from the window: a new tab, no opener, no referrer, an https address. */
+function linkProblems(state: string, link: HTMLAnchorElement): string[] {
+  const problems: string[] = [];
+  const rel = (link.rel || '').split(/\s+/);
+  const name = `${link.textContent} (${link.href})`;
+  if (link.target !== '_blank') problems.push(`${state}: the link ${name} doesn't open a new tab`);
+  if (!rel.includes('noopener') || !rel.includes('noreferrer')) {
+    problems.push(`${state}: the link ${name} ${REL_CANARY.name}`);
+  }
+  if (!link.href.startsWith('https://')) problems.push(`${state}: the link ${name} isn't an https address`);
+  return problems;
+}
+
+/** Each control scrolled into its list's view, then within the box, the element at its middle, and on touch a
+ *  finger's height: the problems, and the lowest's height (css px). */
+function controlsReached(state: string, touch: boolean, box: DOMRect, controls: HTMLElement[]) {
+  const problems: string[] = [];
+  let lowest = Infinity;
+  for (const control of controls) {
+    control.scrollIntoView({ block: 'nearest' });
+    const r = boxOf(control);
+    const name = control.textContent?.trim() ?? '';
+    lowest = Math.min(lowest, r.height);
+    if (!within(r, box)) problems.push(`${state}: "${name}" lies outside the box`);
+    else if (elementUnder(r.left + r.width / 2, r.top + r.height / 2)?.closest('a, button') !== control) {
+      problems.push(`${state}: "${name}" isn't the element at its middle`);
+    }
+    if (touch && r.height < FINGER_PX) problems.push(`${state}: "${name}" is ${r.height.toFixed(0)} css px tall (${FINGER_PX})`);
+  }
+  return { problems, lowest };
+}
+
+/** The window as laid out now: its box, its cards, its links and its Close button. */
+function laidOut(state: string, touch: boolean): Found {
+  const problems: string[] = [];
+  const box = boxOf(document.querySelector('#contributors .cb-box')!);
+  if (!within(box)) {
+    problems.push(`${state}: ${BOX_CANARY.name} (${box.left.toFixed(0)},${box.top.toFixed(0)} to `
+      + `${box.right.toFixed(0)},${box.bottom.toFixed(0)})`);
+  }
+  const cards = [...document.querySelectorAll<HTMLElement>('#contributors .cb-card')];
+  const logins = cards.map((card) => card.querySelector('.cb-login')?.textContent ?? '');
+  for (const who of CONTRIBUTORS) {
+    if (!logins.includes(who.login)) problems.push(`${state}: no card for ${who.login}`);
+  }
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('#contributors a')];
+  for (const link of links) problems.push(...linkProblems(state, link));
+  const close = document.querySelector<HTMLElement>('#contributors .cb-close')!;
+  const reached = controlsReached(state, touch, box, [...links, close]);
+  problems.push(...reached.problems);
+  document.querySelector('#contributors .cb-list')!.scrollTop = 0;
+  const lines = [`  the box ${box.width.toFixed(0)}x${box.height.toFixed(0)} css px at ${box.left.toFixed(0)},`
+    + `${box.top.toFixed(0)}, ${cards.length} cards, ${links.length} links, the lowest control `
+    + `${reached.lowest.toFixed(0)} css px tall`];
+  return { lines, problems };
+}
+
+/** The window checked; with the canary, again with each plant. */
+export async function contributorsShown(state: string, canary: boolean, lab: Lab): Promise<Found> {
+  const touch = state.endsWith('Touch');
+  const found = laidOut(state, touch);
+  if (!canary) return found;
+  const box = document.querySelector<HTMLElement>('#contributors .cb-box')!;
+  const putBack = await plantLayout(lab, box, { height: innerHeight * 2 });
+  const tall = laidOut(state, false);
+  await putBack();
+  const link = document.querySelector<HTMLAnchorElement>('#contributors .cb-link')!;
+  const rel = link.rel;
+  link.rel = '';
+  const bare = laidOut(state, false);
+  link.rel = rel;
+  return { lines: found.lines, problems: [...found.problems, ...tall.problems, ...bare.problems] };
+}
+
+/** The board as the player walks up to it (the window put away), and the window over it. */
+export async function contributorsPictures(lab: Lab): Promise<Pictured[]> {
+  const shots: Pictured[] = [];
+  showContributors(false);
+  const [sx, sz] = boardObject().stand;
+  const away = Math.hypot(sx - BOARD.x, sz - BOARD.z);
+  const x = BOARD.x + ((sx - BOARD.x) / away) * LOOK_BACK, z = BOARD.z + ((sz - BOARD.z) / away) * LOOK_BACK;
+  await standAt(lab, [x, z], towardBoard(x, z));
+  await lab.step(OPEN_FRAMES);
+  shots.push(await lab.screen('contributors-board-top', ['the board from above, its back to the camera']));
+  // (its close-ups with him further back, out of the camera's way: their views turn by his facing, `back` looking
+  // past him at its face)
+  const fx = BOARD.x + ((sx - BOARD.x) / away) * HERO_OUT_OF_SHOT, fz = BOARD.z + ((sz - BOARD.z) / away) * HERO_OUT_OF_SHOT;
+  await standAt(lab, [fx, fz], towardBoard(fx, fz));
+  shots.push(lab.picture('contributors-board', ['plan', 'back'], ['the board from above, north up, and its face'],
+    { at: new Vec3(BOARD.x, BOARD_MIDDLE, BOARD.z), distance: BOARD_SEEN_FROM }));
+  shots.push(lab.picture('contributors-board-wide', ['leftHigh', 'rightHigh'], ['where it stands, beside the crypt road, from behind either side'],
+    { at: new Vec3(BOARD.x, BOARD_MIDDLE, BOARD.z), distance: BOARD_SEEN_WIDE }));
+  await standAt(lab, [sx, sz], towardBoard(sx, sz));
+  showContributors(true);
+  await lab.step(OPEN_FRAMES);
+  shots.push(await lab.screen('contributors-window', ['the window, opened at the board']));
+  return shots;
+}
