@@ -5,6 +5,8 @@
 // he can wear it too), his gear level and best wave, and Trade (net/trade.ts, as the room's list asks it) and Add
 // friend (net/befriend.ts: his game asked, its Accept or Not now said back). E again, Close, Esc or walking off puts
 // it away. What he wears is his look as his game sends it (`lookOf`): nothing new crosses the link for it.
+// A village object in reach keeps E (from play: bunched up at the stash or the duels' rack with the party, E inspected
+// a partner and the object couldn't be used): there a click or a tap on the partner opens it instead.
 import { screen } from '../../screenKit';
 import { dialog, dialogOpen } from '../../dialogs';
 import { G } from '../../../state';
@@ -19,8 +21,13 @@ import {
   answerBefriend, askBefriend, befriendAsking, befriendNote, befriendPhase, onBefriend,
 } from '../../../net/befriend';
 import { sameTag } from '../../../net/nameTag';
-import { keyTakenExcept, offerUseWhen, objectNearAt, takeKeyWhen } from '../../../game/keyTakers';
-import { spendPress, wasPressed } from '../../../core/input';
+import {
+  claimPointWhen, keyTakenExcept, objectNearAt, objectPointed, offerUseWhen, takeClickWhen, takeKeyWhen,
+} from '../../../game/keyTakers';
+import { cylinder, input, overPanels, spendPress, wasPressed } from '../../../core/input';
+import { viewMode } from '../../../core/renderer';
+import { Raycaster, Vec2 } from '../../../engine/api/index.ts';
+import { pointOf } from '../../altCursor';
 import { heroSelectOpen } from '../../heroSelect';
 import { bindTooltip, hideTooltip, itemTooltip, itemTooltipHTML } from '../../tooltip';
 import { itemIconSVG } from '../../itemIcons';
@@ -40,6 +47,8 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt
 /** how near a partner the hero stands to inspect him (m, between their middles), and how far off the window stays */
 const REACH = 2.2;
 const LEAVE = 1.5;
+/** how wide a partner is to a click or a tap on him (m, round his middle) */
+const BODY = 0.45;
 /** how high over the partner's feet the prompt stands, past his name tag (a share of his height, and m over it) */
 const PROMPT_UP = 0.45;
 /** the prompt's look: the village's objects' own (`syncLabels` in `game/village.ts`) */
@@ -56,6 +65,8 @@ let shownId: string | null = null;
 /** the partner near enough to inspect this frame */
 let near: Player | null = null;
 let prompt: Label | null = null;
+/** how far off the partner stood as a click opened the window (m): walking off is going further than that */
+let openedAt = 0;
 
 /** Whether the window is up. */
 export const inspectOpen = (): boolean => idOpen('inspect');
@@ -70,12 +81,19 @@ const mayInspect = (): boolean => mayStay() && !G.player.sitting.takesKey;
 /** How far partner `p` stands from this game's hero (m), on the same floor (a partner in another house is away). */
 const distanceTo = (p: Player): number => Math.hypot(p.pos.x - G.player.pos.x, p.pos.z - G.player.pos.z);
 
-/** The partner the hero stands by, nearer than the village's object he's near: the one E inspects. */
+let partnerFirst = false;
+/** A partner nearer than the object in reach taking E from it, as before (`lab coop --scenarios inspect`'s canary). */
+export function holdPartnerFirst(on: boolean): void { partnerFirst = on; }
+
+/** The partner the hero stands by, with no village object in his reach: the one E inspects. */
 function partnerNear(): Player | null {
   if (!mayInspect() || (dialogOpen() && !inspectOpen())) return null;
   // (E is another's first: the tavern's mug offered to him; beside his partner, Inspect took the press and he never
   // took his ale)
   if (!inspectOpen() && keyTakenExcept(inspectTakes)) return null;
+  // (an object in reach is E's, however near a partner stands: nearer than it, a partner bunched up at the stash took
+  // E and the stash's prompt, and it couldn't be opened; a click or a tap on him inspects him there, `partnerAt`)
+  if (objectNearAt() < Infinity && !partnerFirst) return null;
   let best: Player | null = null;
   let bestAt = Math.min(REACH, objectNearAt());
   for (const p of partners()) {
@@ -96,6 +114,7 @@ offerUseWhen(() => (near && !inspectOpen()
 
 /** The window up on partner `p`. */
 export function openInspect(p: Player): void {
+  openedAt = distanceTo(p);
   shownFor = p;
   shownId = peerIdOf(p);
   $('#inspect').classList.remove('hidden');
@@ -194,6 +213,7 @@ function changed(): void {
 }
 
 function initInspect(): void {
+  bindPartnerClicks();
   onTradeChange(changed);
   onFriends(changed);
   onBefriend(changed);
@@ -253,7 +273,9 @@ function updateInspect(): void {
   if (near) showPrompt();
   const p = followShown();
   // (a partner gone from the room is gone from `G.players`; the lab's `ui` states show one's own hero)
-  if (p && (!mayStay() || !G.players.includes(p) || p.away || distanceTo(p) > REACH + LEAVE)) closeInspect();
+  if (p && (!mayStay() || !G.players.includes(p) || p.away || distanceTo(p) > Math.max(REACH, openedAt) + LEAVE)) {
+    closeInspect();
+  }
   if (!wasPressed('e')) return;
   if (inspectOpen()) {
     spendPress('e');
@@ -262,6 +284,60 @@ function updateInspect(): void {
     spendPress('e');
     openInspect(near);
   }
+}
+
+const ray = new Raycaster(), ndc = new Vec2();
+/** The partner under a point of the page (client px), from above, as the village's objects are clicked (none while E
+ *  couldn't inspect him either). His body is his click's over an object's column behind him: the chest's reaches past
+ *  a partner beside it, and a click on him there opened the stash. */
+function partnerAt(x: number, y: number): Player | null {
+  if (!mayInspect() || dialogOpen() || viewMode() !== 'top' || G.player.armed) return null;
+  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, G.camera);
+  let best: Player | null = null, bestT = Infinity;
+  for (const p of partners()) {
+    if (p.away || !p.alive) continue;
+    const y0 = p.obj.position.y;
+    const t = cylinder(ray.ray, p.pos.x, p.pos.z, BODY, y0, y0 + p.model.height);
+    if (t < bestT) { best = p; bestT = t; }
+  }
+  return best;
+}
+
+/** whether this frame's click was a partner's (his walk's, `clickWalks` in game/village.ts, never) */
+let clickTook = false;
+/** whether the mouse is over a partner, the cursor's hand shown for him */
+let pointedPartner = false;
+
+/** A click or a tap on a partner opens the window, wherever the hero stands (beside an object, E is the object's). */
+function bindPartnerClicks(): void {
+  const canvas = G.renderer.domElement;
+  // (the village's objects hear the press too: a press on him is his, never theirs, game/village.ts `bindPointer`)
+  claimPointWhen((x, y) => !!partnerAt(x, y));
+  takeClickWhen(() => {
+    const took = clickTook;
+    clickTook = false;
+    return took;
+  });
+  window.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.defaultPrevented || e.target !== canvas) return;
+    const at = pointOf(e);
+    if (overPanels.at(at.clientX, at.clientY)) return;
+    const p = partnerAt(at.clientX, at.clientY);
+    if (!p) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clickTook = true;
+    if (shownFor !== p) openInspect(p);
+  }, true);
+  window.addEventListener('mousemove', (e) => {
+    const on = !input.touchMode && e.target === canvas && !overPanels.at(e.clientX, e.clientY)
+      && !!partnerAt(e.clientX, e.clientY);
+    if (on === pointedPartner) return;
+    pointedPartner = on;
+    // (off him onto an object's column, the village's hand stays: it sets it only as its object changes)
+    canvas.style.cursor = on || objectPointed(e.clientX, e.clientY) ? 'var(--cursor-hand)' : '';
+  });
 }
 
 // (a screen of its own, started and stepped each frame by ui/screens.ts)
