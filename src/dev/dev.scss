@@ -14,7 +14,7 @@
   background: rgba($panel, var(--dev-opacity, .95)); border-right: 1px solid rgba($frame, .6); border-bottom: 1px solid rgba($frame, .6);
   overflow-anchor: none;
   font: 15px $font-body; color: $ink; pointer-events: auto; cursor: $cursor;
-  &.hidden { display: none; }
+  &.hidden, .hidden { display: none; }
   details { border-top: 1px solid rgba($frame, .3); padding: 4px 0; }
   summary { font: 700 12px $font-display; letter-spacing: 2px; text-transform: uppercase; color: $accent; cursor: $cursor-hand; padding: 3px 0; }
   button, select, input { font: inherit; color: $ink; background: $well; border: 1px solid rgba($frame, .55); border-radius: 3px; }
@@ -64,6 +64,7 @@
 .dv-styles { display: contents; }
 .dv-gear-pick [data-in=base] { flex: 1; min-width: 65px; width: 0; }
 .dv-gear-note:empty { display: none; }
+.dv-spawn-note:empty { display: none; }
 .dv-fly-speed:empty { display: none; }
 .dv-sub { font-size: 11px; color: $ink-dim; margin-left: auto; }
 .dv-perf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px;

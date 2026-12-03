@@ -6,7 +6,7 @@ import { G } from '../state';
 import { Player } from '../entities/player';
 import { updateFloaters } from '../ui/floaters';
 import { applyFreeCam, freeCamOn, freeCamToHero, setFreeCam } from './freeCam';
-import { initPanel, refreshPanel, toggleFly, togglePanel } from './panel';
+import { initPanel, refreshPanel, stepSpawns, toggleFly, togglePanel } from './panel';
 import { agentDraws, agentFrame, initAgent } from './agent';
 import type { BiomeId } from '../data/biomes';
 import { offerStartsUpTo } from '../ui/menus';
@@ -111,6 +111,7 @@ export function initDev(hooks: DevHooks): DevApi {
         G.player.energy = G.player.stats.maxEnergy;
         G.player.cooldowns.clear();
       }
+      stepSpawns(dt);
       agentFrame(time.frozen ? 0 : dt * time.scale);
       applyFreeCam(dt);
       // Labels must project through the flown camera even while simulation is frozen.

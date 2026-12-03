@@ -253,6 +253,39 @@ export async function devMode(lab: Lab, options: { canary: boolean }): Promise<R
   await action('reset');
   lines.push('manual Training: +1, +5 Elite, projection, damage immunity and ordinary damage control checked');
 
+  // +100 and custom free-entry counts trickle in over multiple frames instead of freezing in one frame, and Stop cancels.
+  element('[data-spawn="100"]');
+  const customInput = element<HTMLInputElement>('[data-in=spawnCount]');
+  const stopBtn = element('[data-act=spawnStop]');
+  const spawnNote = element('.dv-spawn-note');
+  const beforeCustom = new Set(G.enemies);
+  customInput.value = '36';
+  await action('spawnCustom');
+  await realWait(10);
+  await lab.step(2);
+  const earlyCustom = G.enemies.filter((foe) => !beforeCustom.has(foe)).length;
+  check(earlyCustom > 0 && earlyCustom < 36, `custom spawn of 36 was not paced across frames (${earlyCustom} after 2 frames)`);
+  check(!stopBtn.classList.contains('hidden') && /Spawning \d+ \/ 36/.test(spawnNote.textContent ?? ''),
+    `custom paced spawn did not show Stop and progress ("${spawnNote.textContent}")`);
+  for (let i = 0; G.enemies.filter((foe) => !beforeCustom.has(foe)).length < 36 && i < 300; i++) await lab.step(1);
+  const totalCustom = G.enemies.filter((foe) => !beforeCustom.has(foe)).length;
+  check(totalCustom === 36, `custom paced spawn finished at ${totalCustom} of 36`);
+  check(stopBtn.classList.contains('hidden') && !spawnNote.textContent, 'paced spawn did not clear Stop/note when done');
+
+  const before100 = new Set(G.enemies);
+  await click('[data-spawn="100"]');
+  await realWait(10);
+  await lab.step(4);
+  const early100 = G.enemies.filter((foe) => !before100.has(foe)).length;
+  check(early100 > 0 && early100 < 100, `+100 spawn was not paced across frames (${early100} after 4 frames)`);
+  await action('spawnStop');
+  const stoppedAt = G.enemies.filter((foe) => !before100.has(foe)).length;
+  await lab.step(10);
+  check(G.enemies.filter((foe) => !before100.has(foe)).length === stoppedAt && stopBtn.classList.contains('hidden'),
+    '+100 Stop did not halt remaining queued spawns');
+  await action('reset');
+  lines.push(`paced dev spawns: custom 36 (${earlyCustom} after 2 frames → ${totalCustom}), +100 (${early100} after 4 frames, stopped at ${stoppedAt})`);
+
   await click('details:has([data-in=rarity]) > summary');
   await lab.step(60); refreshPanel();
   check(perfHudSize() === 'off' && (perfHudStats()?.fps ?? 0) > 0,
