@@ -32,7 +32,9 @@ import { boxWithUV, mergeStill, staticShadow, type BiomeLook, type Updater } fro
 import { Wall } from './wall';
 import { buildDoor, type Door } from './door';
 import { liveFlames } from './candleFlames';
-import { CANDLE_FLAME, flameGeometry, taperWax, taperWick } from './candleKit';
+import {
+  CANDLE_FLAME, CHAMBERSTICK, chamberstickGeometry, fingerLoopGeometry, flameGeometry, spilledWax, taperWax, taperWick,
+} from './candleKit';
 import type { Relief } from './ground';
 import type { Obstacle } from '../types';
 import { lengthSeat, stoolSeat, type Seat } from './seats';
@@ -160,7 +162,7 @@ const LANTERN_OUT = 0.75;
 export interface Mats {
   floor: LitMaterial; plaster: LitMaterial; timber: LitMaterial;
   panel: LitMaterial; oak: LitMaterial; stone: LitMaterial;
-  hearthStone: LitMaterial; iron: LitMaterial; brass: LitMaterial;
+  hearthStone: LitMaterial; iron: LitMaterial; brass: LitMaterial; pewter: LitMaterial;
   wax: LitMaterial; flame: LitMaterial; tongue: UnlitMaterial;
   glow: UnlitMaterial;
   glass: LitMaterial; paper: LitMaterial; leather: LitMaterial;
@@ -178,6 +180,8 @@ function makeMats(): Mats {
     hearthStone: new LitMaterial({ ...pbrMaterialMaps(flagstone(47, 5), 1, 1), color: 0x807468 }),
     iron: new LitMaterial({ color: 0x222024, metalness: 0.85, roughness: 0.6 }),
     brass: new LitMaterial({ color: 0xc89a4a, metalness: 0.9, roughness: 0.38 }),
+    // (a tavern's chambersticks: a dull grey worn soft, neither the iron's near black nor the brass's shine)
+    pewter: new LitMaterial({ color: 0x8e8b84, metalness: 0.7, roughness: 0.55 }),
     wax: new LitMaterial({ color: 0xf2e6c8, roughness: 0.7 }),
     // (a candle's flame as the chronicle's lectern's is, `candleFlame` in village.ts: a pale core, its programs the
     // torches', in a see-through orange tongue)
@@ -256,6 +260,31 @@ export function candle(g: Node, M: Mats, x: number, y: number, z: number, high =
   tongue.userData.light = l;
   g.add(l);
   return tongue;
+}
+
+/** the chambersticks' body and finger loop, made once for every room */
+const CHAMBERSTICK_BODY = chamberstickGeometry();
+const FINGER_LOOP = fingerLoopGeometry();
+
+/** A candle in a pewter chamberstick standing on a top at (x, y, z) (`CHAMBERSTICK` in candleKit.ts): the stick's dish
+ *  flat on the top, the taper seated in its socket, wax run over the socket's rim into the dish, its finger loop
+ *  turned `turn` (rad, about the vertical, 0 along +x). The candle as `candle` makes it. */
+export function heldCandle(g: Node, M: Mats, x: number, y: number, z: number, high = 0.16, light?: typeof CANDLE,
+  turn = 0): Mesh {
+  const stick = new Node();
+  stick.position.set(x, y, z);
+  g.add(stick);
+  // (small, under its own flame: none casts; the body round, the loop and the wax alone turned, so the body's box is
+  // its own)
+  for (const geometry of [CHAMBERSTICK_BODY, FINGER_LOOP]) {
+    const part = new Mesh(geometry, M.pewter);
+    part.castShadow = false;
+    part.receiveShadow = true;
+    if (geometry === FINGER_LOOP) part.rotation.y = turn;
+    stick.add(part);
+  }
+  spilledWax(stick, M.wax, turn);
+  return candle(g, M, x, y + CHAMBERSTICK.floor, z, high, light);
 }
 
 /** A lantern's body and its bracket built by a room of its own (world/shopArms.ts `bracketLantern`, Odo's shop): `wall`
@@ -635,6 +664,10 @@ export function bench(g: Node, M: Mats, x: number, z: number, w: number, turn = 
   // seats' woods, `seatWoods` in stool.ts)
   const { seat, frame } = seatWoods(M), end = w / 2 - 0.15;
   const top = box(b, w, 0.06, 0.32, 0, 0.42, 0, seat);
+  // (its footprint in its own frame, x along it: the one circle its room keeps a body off covers its middle alone,
+  // and the tavern's keeper stood in its length to take up a mug, Kenneth's round 9, `lab tavern --parts pickups`)
+  b.name = 'bench';
+  b.userData.footprint = { hx: w / 2, hz: BENCH_HALF_DEEP };
   for (const sx of [-1, 1]) {
     box(b, 0.06, 0.42, 0.28, sx * end, 0, 0, frame);
     box(b, 0.03, 0.05, 0.025, sx * (end + 0.045), 0.12, 0, frame);
@@ -647,6 +680,8 @@ export function bench(g: Node, M: Mats, x: number, z: number, w: number, turn = 
 
 /** how far either way of a tavern bench's middle a body sits along it (m) */
 export const BENCH_SAT = 0.7;
+/** half a bench's depth across its top (m) */
+export const BENCH_HALF_DEEP = 0.16;
 
 /** A stool (`stool.ts`): built there, named here with the kit's other furniture. */
 export { stool } from './stool';

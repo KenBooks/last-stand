@@ -777,7 +777,9 @@ export class Side {
       if (message.text().startsWith(LAB_PLANTED)) return;
       // (a request the guard refused is said as an ask of production's, which fails the command on its own)
       if (isRefusedLine(message.text(), message.location().url)) return;
-      this.errors.push(`${prefix}${message.text()}`);
+      // (a resource that failed says which: the browser's line names none)
+      const where = message.text().startsWith('Failed to load resource') ? ` (${message.location().url})` : '';
+      this.errors.push(`${prefix}${message.text()}${where}`);
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     // (a probe's `lab.screen`: the game with the page's UI over it, which the canvas views can't show)

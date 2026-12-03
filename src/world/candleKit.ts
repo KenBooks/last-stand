@@ -79,3 +79,61 @@ export function candleDish(): Geometry {
   return shapes.lathe([[0.001, 0], [0.05, 0], [0.066, 0.016], [0.06, 0.018], [0.046, 0.006], [0.001, 0.006]]
     .map(([r, y]) => new Vec2(r, y)), 28);
 }
+
+/** a table candle's chamberstick, a rough tavern's pewter one (m, from its foot): its dish's widest, its socket's floor
+ *  (where the taper's foot stands), its socket's bore and rim, its finger loop's ring, tube and middle off its axis,
+ *  and how many sides its lathe has */
+export const CHAMBERSTICK = {
+  dish: 0.066, floor: 0.008, bore: 0.0222, rim: 0.0485,
+  loop: { r: 0.013, tube: 0.0028, out: 0.077, up: 0.016 },
+  sides: 20,
+} as const;
+
+/** A chamberstick's body: a dish with a rolled lip on a flat foot, a socket rising from its middle, flared at its rim
+ *  and bored for the taper, its foot at the origin (`CHAMBERSTICK`). */
+export function chamberstickGeometry(): Geometry {
+  const { floor, bore, rim } = CHAMBERSTICK;
+  // (out along its foot, up the dish's outside to its lip, down inside to its floor, up the socket's outside to its
+  // flared rim, and down its bore to the floor the taper stands on)
+  const outline = [
+    [0.001, 0], [0.05, 0], [0.056, 0.002], [0.062, 0.008], [0.066, 0.013], [0.064, 0.0155], [0.059, 0.0125],
+    [0.052, 0.0075], [0.03, 0.0055], [0.026, 0.007], [0.024, 0.012], [0.0245, 0.04], [0.028, 0.045],
+    [0.0285, rim - 0.0005], [0.0235, rim], [bore, 0.044], [bore, floor + 0.001], [0.001, floor],
+  ];
+  return shapes.lathe(outline.map(([r, y]) => new Vec2(r, y)), CHAMBERSTICK.sides);
+}
+
+/** A chamberstick's finger loop at its lip, standing up off the dish's edge out along x, its gap against the lip. */
+export function fingerLoopGeometry(): Geometry {
+  const { r, tube, out, up } = CHAMBERSTICK.loop;
+  // (three quarters of a ring, its gap a quarter turn wide turned to face the dish)
+  const loop = shapes.torus(r, tube, 4, 10, Math.PI * 1.5);
+  loop.rotateZ(-Math.PI * 0.75);
+  loop.translate(out, up, 0);
+  return loop;
+}
+
+/** the wax run over a socket's rim: round it from the loop (rad), and how far out on the dish's floor its pool spreads
+ *  (m) */
+const SPILLS = [[1.9, 0.011], [4.0, 0.008]] as const;
+
+/** Wax run over a chamberstick's socket into its dish, in `group` (its foot at the group's origin): a lump on the rim
+ *  where each run went over, the run down the socket's side, and the pool it made on the dish's floor, round it by
+ *  `turn` (rad, as its loop is turned). */
+export function spilledWax(group: Node, wax: Material, turn = 0): void {
+  for (const [from, pool] of SPILLS) {
+    const a = from - turn;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const lump = new Mesh(shapes.sphere(0.0042, 5, 3), wax);
+    lump.scale.set(1.2, 0.6, 1.2);
+    lump.position.set(c * 0.026, CHAMBERSTICK.rim, s * 0.026);
+    // (down the socket's side from under the flare to the floor of the dish, touching the side all the way)
+    const run = new Mesh(shapes.capsule(0.0027, 0.03, 1, 5), wax);
+    run.position.set(c * 0.027, 0.029, s * 0.027);
+    const puddle = new Mesh(shapes.sphere(1, 8, 3), wax);
+    puddle.scale.set(pool, 0.0024, pool * 0.8);
+    puddle.rotation.y = -a;
+    puddle.position.set(c * (0.026 + pool * 0.6), 0.0056, s * (0.026 + pool * 0.6));
+    group.add(lump, run, puddle);
+  }
+}

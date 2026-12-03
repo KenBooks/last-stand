@@ -11,9 +11,10 @@ export interface TableTop { name: string; x: number; z: number; top: number; r?:
 /** A point on a top's edge and the way out from it (room m, the way of unit length). */
 export interface Edge { x: number; z: number; nx: number; nz: number }
 
-/** The candles and tankards standing on the tables' tops (room m, a mug's room round each): the room adds them as it
- *  builds them (world/houses/tavern.ts), and a mug put down keeps off them. */
-export const TOP_THINGS: { x: number; z: number }[] = [];
+/** The candles and tankards standing on the tables' tops (room m, a mug's room round each, or `room` where a thing
+ *  needs more: a candle's chamberstick): the room adds them as it builds them (world/houses/tavern.ts), and a mug put
+ *  down keeps off them. */
+export const TOP_THINGS: { x: number; z: number; room?: number }[] = [];
 
 /** Every table's top. */
 export const TABLE_TOPS: readonly TableTop[] = Object.entries(TABLES).map(([name, t]) => ({ name, ...t }));
@@ -42,6 +43,18 @@ export function edgeNear(t: TableTop, x: number, z: number): Edge {
   const ex = t.x + Math.max(-hx, Math.min(hx, dx)), ez = t.z + Math.max(-hz, Math.min(hz, dz));
   const ox = x - ex, oz = z - ez, d = Math.hypot(ox, oz) || 1;
   return { x: ex, z: ez, nx: ox / d, nz: oz / d };
+}
+
+/** Each side of `t` at its point nearest (x, z), and the way out from it there (a round top's nearest edge alone): where
+ *  something on the top could be reached from. */
+export function edgesOf(t: TableTop, x: number, z: number): Edge[] {
+  if (t.r !== undefined) return [edgeNear(t, x, z)];
+  const hx = t.hx!, hz = t.hz!;
+  const alongX = t.x + Math.max(-hx, Math.min(hx, x - t.x)), alongZ = t.z + Math.max(-hz, Math.min(hz, z - t.z));
+  return [
+    { x: t.x + hx, z: alongZ, nx: 1, nz: 0 }, { x: t.x - hx, z: alongZ, nx: -1, nz: 0 },
+    { x: alongX, z: t.z + hz, nx: 0, nz: 1 }, { x: alongX, z: t.z - hz, nx: 0, nz: -1 },
+  ];
 }
 
 /** `p` moved out from `t` to `keep` past its edge, if it's nearer (a body's middle kept that far off the top). */

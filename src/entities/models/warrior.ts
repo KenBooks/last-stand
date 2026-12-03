@@ -3653,7 +3653,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       legs.rooted = bare && a?.name === 'punch';
       legs.update(dt, st.phase, st.dead, (1 - legOwn) * legW, fp ? 0 : 1, _legW);
       groundFeet(j, 0.07);
-      if (!fp) legs.holdArms();
+      // (the hands' turn in the world let go as a mug of the tavern's ale comes to his lips: held, his body's walk turned
+      // under it and the mug's rim went 1.9 cm off his lip, walking while he drinks, Kenneth's round 6, `lab tavern`)
+      if (!fp) legs.holdArms(1 - (a?.ale ? drinkLift : 0));
     }
     // through the eyes a two-hander rests in both hands where both are seen (held out on the right, the
     // left hand on the lower grip), and the attacks take it from there

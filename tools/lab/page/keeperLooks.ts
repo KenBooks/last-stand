@@ -10,7 +10,7 @@ import type { TavernKeeper } from '../../../src/world/tavernKeeper';
 import type { Keeper } from '../../../src/entities/models/keeper';
 import { villageObject } from '../../../src/game/village';
 import { BACK, BAR, BAR_STOOL_X, BAR_STOOLS, TUB } from '../../../src/data/tavern';
-import { KEEPER_TAKE, KEEPER_WAYS5 } from '../../../src/world/tavernKeeper';
+import { KEEPER_BROOM, KEEPER_FREE_HAND, KEEPER_PICKUP, KEEPER_RAG, KEEPER_TAKE, KEEPER_WASH } from '../../../src/world/tavernKeeper';
 import { drinkChoice } from '../../../src/game/drinkChoice';
 import { tavernLink } from '../../../src/net/tavernLink';
 import { stand, viewAs } from './houses';
@@ -56,7 +56,22 @@ const LOOKS: readonly Look[] = [
   { label: '15-long-table', note: 'wiping the long table from its end, the rag on its top (116, 117)', task: 'longTable', step: 'wipe table', after: 80, views: ['left', 'above', 'front'], y: 0, distance: 2.6, joint: 'chest' },
   { label: '16-broom-carried', note: 'the broom taken up and carried at his side (115)', task: 'sweep', step: 'fetch broom', after: 45, views: ['front', 'left', 'right'], y: 0, distance: 3.0, joint: 'chest' },
   { label: '17-broom-swept', note: 'sweeping, the bristles just touching the floor (round 4, note 2)', task: 'sweep', step: 'sweep', after: 30, views: ['left', 'front'], y: 0, distance: 3.0, joint: 'chest' },
+  // (round 9: both fists round the broom's handle, close, as he sweeps and as he stands holding it: "his upper hand is
+  // a fist beside the handle and his lower hand floats in the air", Kenneth)
+  { label: '64-grip-sweep', note: 'his fists round the broom\'s handle sweeping, close (round 9)', task: 'sweep', step: 'sweep', after: 60, views: ['front', 'left', 'right'], y: 0.95, distance: 1.7 },
+  {
+    label: '65-grip-standing', note: 'his fist round the broom\'s handle carrying it, close (round 9)', task: 'sweep', step: 'walk', after: 25, views: ['front', 'left', 'right'], y: 0.9, distance: 1.9,
+    when: (tv, keeper) => broomInHand(tv, keeper),
+  },
   { label: '11-stripes-bent', note: 'his shirt stripes bent over a table, from behind (102, 22)', task: 'smallTable', step: 'wipe table', after: 70, views: ['back', 'left'], y: 0, distance: 1.1, joint: 'chest' },
+  {
+    label: '66-grip-sweep-seen', note: 'both hands on the broom sweeping, mid-stroke, at a player\'s distance (round 9)',
+    task: 'sweep', step: 'sweep', after: 60, views: ['front', 'left', 'right'], y: 0.9, distance: 3.2,
+  },
+  {
+    label: '67-grip-carried-seen', note: 'the broom carried, at a player\'s distance (round 9)', task: 'sweep', step: 'walk', after: 25, views: ['front', 'left', 'right'], y: 0.9, distance: 3.2,
+    when: (tv, keeper) => broomInHand(tv, keeper),
+  },
 ];
 
 /** how long a look waits for its moment (frames) */
@@ -70,14 +85,14 @@ let turnRate = 0;
 const turning = (tv: TavernKeeper): boolean => tv.keeper() !== undefined && Math.abs(turnRate) > 0.7;
 
 /** The keeper's looks, each from its angles: the moments pictured, and what couldn't be taken. */
-export async function keeperLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper, only5 = false, before = false): Promise<{ moments: Pictured[]; problems: string[] }> {
+export async function keeperLooks(lab: Lab, tv: TavernKeeper, keeper: Keeper, chores = false, before = false): Promise<{ moments: Pictured[]; problems: string[] }> {
   const moments: Pictured[] = [], problems: string[] = [];
   await stand(lab, BY_DOOR, Math.PI / 2);
-  if (only5) {
-    // (round 5's moments alone, as the player sees them; `before`, as they were: the canary's switches put back)
+  if (chores) {
+    // (his chores' moments alone, as the player sees them; `before`, as they were: the canary's switches put back)
     setBefore(before);
     try {
-      for (const seen of SEEN5) await asSeen(lab, tv, keeper, seen, moments, problems);
+      for (const seen of CHORES_SEEN) await asSeen(lab, tv, keeper, seen, moments, problems);
       moments.push(...await heroMoments(lab, tv, problems, before));
     } finally {
       setBefore(false);
@@ -136,6 +151,8 @@ interface Seen {
   atBar?: boolean;
   /** a close picture of him besides, in the room's light, framed on his chest from his front and sides, the hero hidden */
   closeOn?: boolean;
+  /** the close picture framed on his feet instead, from above, before him and beside him */
+  feetClose?: boolean;
   /** the hero's place off the keeper (m: across his right, ahead of him), facing him */
   from?: [number, number];
   /** the hero's place in the room (its own x, z) and his facing */
@@ -181,8 +198,10 @@ async function asSeen(lab: Lab, tv: TavernKeeper, keeper: Keeper, seen: Seen, mo
     moments.push(await lab.screen(`${seen.label}-${view}`, [`${seen.note}: ${view === 'top' ? 'from above' : 'over the shoulder'}`]));
     if (seen.close && view === 'top') moments.push(closeUp(lab, keeper, seen));
     if (seen.closeOn && view === 'top') {
-      moments.push(shoot(lab, keeper, { label: `${seen.label}-close`, note: `${seen.note}: close`, step: seen.step, after: 0,
-        views: ['front', 'left', 'right'], y: 0, distance: 2.3, joint: 'chest' }));
+      const close: Look = seen.feetClose
+        ? { label: `${seen.label}-close`, note: `${seen.note}: his feet`, step: seen.step, after: 0, views: ['above', 'front', 'left'], y: 0.2, distance: 1.7 }
+        : { label: `${seen.label}-close`, note: `${seen.note}: close`, step: seen.step, after: 0, views: ['front', 'left', 'right'], y: 0, distance: 2.3, joint: 'chest' };
+      moments.push(shoot(lab, keeper, close));
     }
   }
   await viewAs(lab, 'top');
@@ -223,8 +242,23 @@ function broomInHand(_tv: TavernKeeper, keeper: Keeper): boolean {
   return !!holder && holder.parent !== keeper.root.parent;
 }
 
-/** round 5's moments of his, each as the player sees it (from above and over the shoulder) */
-const SEEN5: readonly Seen[] = [
+/** his chores' moments, each as the player sees it (from above and over the shoulder) */
+const CHORES_SEEN: readonly Seen[] = [
+  // (his footwork on the spot, round 5's last brief: his feet settled under him at a walk's end, a step of his turn on
+  // the spot, his hips after his foot, and setting off)
+  {
+    label: '29-stop', note: 'a walk\'s end: his trailing foot stepped up beside the other before he turns',
+    task: 'smallTable', step: 'walk', after: 6, from: [1.3, 1.0], closeOn: true, feetClose: true,
+    when: (tv) => tv.doing().where.includes('footwork settle'),
+  },
+  {
+    label: '30-turn', note: 'turning on the spot: a foot set down turned, his hips coming round after it',
+    step: 'walk', after: 4, from: [1.3, 1.0], closeOn: true, feetClose: true, when: (tv) => / footwork turn hips /.test(tv.doing().where),
+  },
+  {
+    label: '31-start', note: 'setting off, turned first', step: 'walk', after: 12, from: [1.3, 1.0], closeOn: true, feetClose: true,
+    when: (tv) => tv.doing().speed > 0.25 && tv.doing().speed < 0.8,
+  },
   // (the broom last, the carry to his first stroke before the sweep: set after his sweep, a task waited on the broom
   // put back and never came)
   {
@@ -258,13 +292,13 @@ const SEEN5: readonly Seen[] = [
 
 /** The canary's switches set as they were before round 5 (`before`), or as they are. */
 function setBefore(before: boolean): void {
-  KEEPER_WAYS5.sweepTogether = before;
-  KEEPER_WAYS5.carrySweeping = before;
-  KEEPER_WAYS5.padEarly = before;
-  KEEPER_WAYS5.caskSteady = before;
-  KEEPER_WAYS5.attendBunched = before;
-  KEEPER_WAYS5.intoTable = before;
-  KEEPER_WAYS5.darkWater = before;
+  KEEPER_BROOM.sweepTogether = before;
+  KEEPER_BROOM.carrySweeping = before;
+  KEEPER_RAG.padEarly = before;
+  KEEPER_FREE_HAND.caskSteady = before;
+  KEEPER_RAG.attendBunched = before;
+  KEEPER_PICKUP.intoTable = before;
+  KEEPER_WASH.darkWater = before;
   KEEPER_TAKE.bothE = before;
   KEEPER_TAKE.toCounter = before;
 }

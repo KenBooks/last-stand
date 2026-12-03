@@ -1,18 +1,20 @@
 // What `lab tavern` reads of the wash tub's water as the player sees it (Kenneth's round 5: "He also does not remove
 // the lid still, cant see the water"): the frame drawn from above with the hero at the bar's front by the tub and the
 // keeper away from it, the water's mean brightness against the wood round it (the tub's rim and the counter's top), and
-// the share of its surface the suds' pale heaps cover. The dark water it was (`KEEPER_WAYS5.darkWater`, the canary)
+// the share of its surface the suds' pale heaps cover. The dark water it was (`KEEPER_WASH.darkWater`, the canary)
 // read as the tub's lid, and must fail it.
 import { PerspectiveCamera, Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { BACK, BAR, TUB } from '../../../src/data/tavern';
-import { KEEPER_WAYS5, type TavernKeeper } from '../../../src/world/tavernKeeper';
+import { KEEPER_WASH, type TavernKeeper } from '../../../src/world/tavernKeeper';
 import type { Lab, Pictured } from './lab';
 import { drawFrame } from './light';
 import type { Stepper } from './takeAle';
 
 /** the water at least this many times as bright as the wood round it, and the suds at least this share of it */
-export const WATER_OVER_WOOD_LEAST = 1.6, SUDS_LEAST = 0.05;
+// (the water's least between the dark canary's 1.6 to 1.9 and the water's own 3.4: at 1.6, the canary was caught by 0.01 and
+// went unseen once the wood round it read a shade darker, Bertram's round 6)
+export const WATER_OVER_WOOD_LEAST = 2.5, SUDS_LEAST = 0.05;
 /** how far the keeper must be from the tub for it to be read (m), and how long he's waited for (frames) */
 const KEEPER_AWAY = 0.8, AWAY_IN = 1800;
 /** the water's disc read (a share of the tub's radius), and the ring of wood round it read (shares) */
@@ -34,20 +36,20 @@ export async function tubSeen(lab: Lab, tv: TavernKeeper, run: Stepper, dark: bo
   while (waited++ < AWAY_IN && tv.keeper()!.root.getWorldPosition(new Vec3()).setY(tub.y).distanceTo(tub) < KEEPER_AWAY) {
     await run(1, () => ({}));
   }
-  KEEPER_WAYS5.darkWater = dark;
+  KEEPER_WASH.darkWater = dark;
   try {
     await run(3, () => ({}));
     const read = readTub(lab, tub, TUB.r * room.getWorldScale(new Vec3()).x);
     moments.push(await lab.screen('tub-from-above', [`the tub's water from above${dark ? ' (the canary: dark)' : ''}: `
       + `${read.ratio.toFixed(2)} times as bright as the wood round it, suds ${(read.suds * 100).toFixed(0)}% of it`]));
-    lines.push(`round 5: the tub from above${dark ? ' (dark, the canary)' : ''}: its water ${read.ratio.toFixed(2)} times as bright `
+    lines.push(`tub: the tub from above${dark ? ' (dark, the canary)' : ''}: its water ${read.ratio.toFixed(2)} times as bright `
       + `as the wood round it (${read.water.toFixed(3)} against ${read.wood.toFixed(3)}), suds ${(read.suds * 100).toFixed(0)}% `
       + `of it, ${read.count} pixels of water read`);
-    if (read.count < 20) problems.push(`round 5: the tub's water was hardly on the screen (${read.count} pixels)`);
-    if (read.ratio < WATER_OVER_WOOD_LEAST) problems.push(`round 5: the tub's water reads dark from above: ${read.ratio.toFixed(2)} times the wood round it`);
-    if (read.suds < SUDS_LEAST) problems.push(`round 5: the tub's suds hardly seen from above: ${(read.suds * 100).toFixed(0)}% of its water`);
+    if (read.count < 20) problems.push(`tub: the tub's water was hardly on the screen (${read.count} pixels)`);
+    if (read.ratio < WATER_OVER_WOOD_LEAST) problems.push(`tub: the tub's water reads dark from above: ${read.ratio.toFixed(2)} times the wood round it`);
+    if (read.suds < SUDS_LEAST) problems.push(`tub: the tub's suds hardly seen from above: ${(read.suds * 100).toFixed(0)}% of its water`);
   } finally {
-    KEEPER_WAYS5.darkWater = false;
+    KEEPER_WASH.darkWater = false;
   }
   return { lines, problems, moments };
 }

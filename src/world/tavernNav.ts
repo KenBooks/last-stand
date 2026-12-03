@@ -13,6 +13,14 @@ export interface NavBox { x0: number; x1: number; z0: number; z1: number; keep: 
 /** the grid's cell (m), how far his body's middle keeps from a circle that blocks (m), and how much a cell near
  *  something costs over an open one (its cost grows to `near` times within `nearWithin` m) */
 const CELL = 0.1, BODY_R = 0.26, NEAR = { cost: 2.5, within: 0.35 };
+/** how much a step costs on the side of his way he isn't sent round (times: a way asked round one side of what stands
+ *  between, `path`'s `side`), and the room a straight stretch of his way keeps from everything where the floor
+ *  gives it (m): pulled straight between cells that barely see each other, his way grazed a table's stool, and his
+ *  steering, cutting the corner, took him into its keep and he was shoved off it (from play: "he stumbles on a chair
+ *  walking back with the broom"; "vary his route, sometimes clockwise and sometimes counter-clockwise") */
+const SIDE = { cost: 1.8 }, PULLED_ROOM = 0.15;
+/** how far from a straight stretch's ends its room isn't asked (m) */
+const ENDS_LEFT = 0.3;
 
 /** A point on the floor (room m). */
 export type Point = readonly [number, number];
@@ -62,10 +70,12 @@ export class TavernNav {
 
   /** The way from `from` to `to`: the points he walks through after `from`, `to` the last (moved to the nearest place
    *  he fits, if it's somewhere he doesn't); none where there's no way. */
-  path(from: Point, to: Point): Point[] {
+  /** `side`: round which side of the straight line from `from` to `to` he's sent (1 its left as he faces along
+   *  it, -1 its right, 0 either: the way the floor gives), where both ways round are open */
+  path(from: Point, to: Point, side = 0): Point[] {
     const start = this.nearestFree(this.cellOf(from)), goal = this.nearestFree(this.cellOf(to));
     if (start < 0 || goal < 0) return [];
-    const cells = this.search(start, goal);
+    const cells = this.search(start, goal, side);
     if (!cells.length) return [];
     const points: Point[] = cells.map((c) => this.centre(c % this.nx, Math.floor(c / this.nx)));
     // (his own place first and the place asked last, where he fits there; standing where he doesn't fit, by a counter
@@ -75,29 +85,34 @@ export class TavernNav {
     if (startsFree) points[0] = from;
     if (this.free(to[0], to[1])) points[points.length - 1] = to;
     const way = this.pulled(points);
+    // (from the cell he'd end in, the way is its one point: dropped with his own place, no way was left, and he walked
+    // straight at a place he doesn't fit, by the bar's back, never there, `lab tavern`)
+    if (startsFree && way.length === 1) return [points[points.length - 1]];
     return startsFree ? way.slice(1) : way;
   }
 
   /** `path`, keeping off `others` too (circles of their own size, his body's grown on them: the heroes about the room,
    *  where they stand now); the way past them none where they close every way, the way through them then. */
-  pathAround(from: Point, to: Point, others: readonly { x: number; z: number; r: number }[]): Point[] {
-    if (!others.length) return this.path(from, to);
+  pathAround(from: Point, to: Point, others: readonly { x: number; z: number; r: number }[], side = 0): Point[] {
+    if (!others.length) return this.path(from, to, side);
     this.others = others;
     try {
-      const way = this.path(from, to);
+      const way = this.path(from, to, side);
       if (way.length) return way;
     } finally {
       this.others = [];
     }
-    return this.path(from, to);
+    return this.path(from, to, side);
   }
 
-  /** whether the straight line a to b keeps him clear all along it */
-  sees(a: Point, b: Point): boolean {
+  /** whether the straight line a to b keeps him clear all along it (by `room` more, m) */
+  sees(a: Point, b: Point, room = 0): boolean {
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / (CELL * 0.5)));
     for (let k = 0; k <= n; k++) {
-      const t = k / n;
-      if (!this.free(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return false;
+      const t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+      // (its ends left to stand where they stand: a place by a counter has less room than the way to it)
+      const inner = Math.min(t, 1 - t) * d > ENDS_LEFT;
+      if (!this.free(x, z) || (room && inner && this.room(x, z) < room)) return false;
     }
     return true;
   }
@@ -135,10 +150,13 @@ export class TavernNav {
   }
 
   /** A* over the free cells, eight ways, each step's cost raised near what blocks it */
-  private search(start: number, goal: number): number[] {
+  private search(start: number, goal: number, side = 0): number[] {
     const n = this.nx * this.nz, cost = new Float32Array(n).fill(Infinity), came = new Int32Array(n).fill(-1);
     const open = new MinHeap();
     const gx = goal % this.nx, gz = Math.floor(goal / this.nx);
+    const sx = start % this.nx, sz = Math.floor(start / this.nx);
+    // (which side of the line start to goal a cell is on: the cross of the line's way and the cell's from the start)
+    const sideOf = (ix: number, iz: number) => Math.sign((gx - sx) * (iz - sz) - (gz - sz) * (ix - sx));
     const guess = (c: number) => Math.hypot((c % this.nx) - gx, Math.floor(c / this.nx) - gz) * CELL;
     cost[start] = 0;
     open.push(start, guess(start));
@@ -158,7 +176,8 @@ export class TavernNav {
         // (a diagonal only where both cells it passes between are free: never across a corner)
         if (dx && dz && (this.clear[cz * this.nx + ix] <= 0 || this.clear[iz * this.nx + cx] <= 0)) continue;
         const near = 1 + (NEAR.cost - 1) * Math.max(0, 1 - this.clear[next] / NEAR.within);
-        const through = cost[c] + len * CELL * near;
+        const offSide = side && sideOf(ix, iz) === -side ? SIDE.cost : 1;
+        const through = cost[c] + len * CELL * near * offSide;
         if (through >= cost[next]) continue;
         cost[next] = through;
         came[next] = c;
@@ -174,14 +193,18 @@ export class TavernNav {
     return cells.reverse();
   }
 
-  /** the cells' points pulled straight: from each kept point, on to the furthest it sees */
+  /** the cells' points pulled straight: from each kept point, on to the furthest it sees with `PULLED_ROOM` to spare,
+   *  or where none does (a narrow way: the aisle behind the bar), the furthest it sees */
   private pulled(points: Point[]): Point[] {
     const out: Point[] = [points[0]];
     let at = 0;
     while (at < points.length - 1) {
       let next = at + 1;
-      for (let k = points.length - 1; k > at + 1; k--) {
-        if (this.sees(points[at], points[k])) { next = k; break; }
+      for (const room of [PULLED_ROOM, 0]) {
+        for (let k = points.length - 1; k > at + 1; k--) {
+          if (this.sees(points[at], points[k], room)) { next = k; break; }
+        }
+        if (next > at + 1) break;
       }
       out.push(points[next]);
       at = next;

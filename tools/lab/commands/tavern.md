@@ -8,10 +8,46 @@ options every command takes) for its size.
 `src/game/mugs.ts`, `src/game/aleBoost.ts`, `src/entities/models/keeper.ts`,
 `src/entities/models/flask.ts`, `src/combat/skills/ale.ts`), any `--class`.
 
-Use `--parts eyes,seated,touch,cost,boost` to run a subset without the full tavern sequence:
+Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback` to run a subset without the full tavern sequence:
 
+- `broomback` (`page/keeperBroomBack.ts`, about 1 min) sends him to sweep four times running (a sweep he begins
+  on his own after a round is taken as the next) and reads each round with the broom every frame, from taking it up
+  to leaning it in its corner: walking out, sweeping and walking back, the least room between his body or his broom's
+  head and any stool or bench (at least 5 cm); never between a stool and its table, or a bar stool and the bar (a
+  frame's step crossing the line from a stool's middle to its table's, or to the bar's face); never pushed off a stool
+  by his steering (his middle within `STOOL_BODY` of one); and his walk back round the small table the other way
+  from the last, by how far it turns round the table's middle seen from above (at least 0.5 rad; his whole round's
+  loop said nothing, his ways out and back crossing). Kenneth's round 9: "when he walks back with the broom, he
+  stumbles on a chair"; "go round the table". Swept down and back past the small table's stool and walked straight
+  home, his broom's head went 26 to 29 cm into the stool at 0.92, 0.22 on the stroke along it and his left ankle 11
+  to 20 cm on the stroke back, and his walk home threaded between that stool and the bar stools. He sweeps up by the
+  bar stools alone now, his broom's head swung away from the table, and walks back by set points (`ROUND_TABLE` in
+  tavernKeeper.ts, `Step.via`): east of the table (clockwise round it, 78 degrees) one time, round its west side
+  (counter-clockwise, 282 degrees) the next, both coming home along z 1.95 past the bar stools' end. Least room read:
+  walking back 33 to 49 cm, sweeping 40 to 41. Pictured: a plan of the room a pair of rounds, red and blue,
+  arrowheads the way he went, the walk back thicker, the seats outlined; and him at a player's distance passing the
+  seat he came nearest walking back and sweeping. Its canary is the old route (`KEEPER_ROUTES.oneWay`) and must catch
+  both every round going the same way and him in the small table's stool. Each round is read by the day's furniture
+  watch too (sweeping, 30 cm from every stool).
 - `eyes` runs the first-person serving and drink. It must reach each recorded beat, starting at 10% before the
   choice is answered. Its canary hides the mug at 10%, and the later beats must still pass.
+- `pickups` (`page/keeperPickups.ts`) leaves a dirty mug at 16 spots in turn: three along each of the long
+  table's sides by its benches, its two ends, and four round each round table by its stools. Each is collected,
+  washed and shelved before the next. Every frame of each round, his hips, spine, chest, head, shoulders, elbows,
+  hands, thighs, knees and ankles (as balls round their joints) are read against every bench (its parts' box in its
+  own frame) and every stool as drawn. Any part touching a seat fails it (`INTO_SEAT_MOST`, 0: at 1 cm his knee
+  touched the long table's bench 0.9 cm in, and passed). Where his right hand is planted on the table it must lie flat,
+  within 3.5 cm of where it's laid, or 8 cm where that's 0.8 m or more out from his middle (`PLANTED_OFF_MOST`,
+  `PLANTED_OFF_FAR`: beyond a bench's middle his arm comes 6 to 8 cm short at his deepest lean, and reads as leaning
+  on the table from where the player stands), his hands at least 45 cm apart (`HANDS_APART_LEAST`: a fist a forearm's
+  width beside the reaching hand read as both going to the mug together). Each take-up is pictured from above, 45
+  degrees down from whichever side of him has the more room (`leftHigh`, `rightHigh`, 2.4 m off, a wide crop: his
+  feet, the bench and the table's edge in one frame), and from his sides, each camera as far off as the room lets it
+  stand (2.4 to 5 m). Its canary keeps a bench off his stands and ways by the one circle round its middle again
+  (`KEEPER_PICKUP.benchMiddles`: his ankle went 20 to 21 cm into a bench at all six side spots) and braces his hand
+  as a fist a forearm's width beside the reaching one (`braceFist`): both must be caught. `--scenarios` runs only
+  the spots it names (`longTable-east-middle`, `partyTable-90`...: `lab tavern --help`), about 25 s a spot after
+  the boot, for tuning one; the whole is about 4 min.
 - `seated` drinks on a bar stool in all three views, verifies the reached swallows and keeps the hero seated
   through the drink. The mug reaches the lips in the two external views and stays visible at each swallow
   through the eyes. Its canary rests the drinking hand on the thigh. Run both `eyes,seated` for each class.
@@ -25,6 +61,17 @@ Use `--parts eyes,seated,touch,cost,boost` to run a subset without the full tave
   until it expires. The fixture empties the wave's queue before enemies spawn and lets the production run update
   clear it. Further runs cover early Bank and death with waves remaining, via the summary's Return button.
   Its canary stacks the two ales and verifies the wrong max health arrives through the normal portal.
+- `turnback` (`page/keeperTurnBack.ts`, run in the day too, before the hero at the bar) sends the keeper to the
+  hearth and, once he has walked 3 m at 0.8 m/s or more, puts a hero at the bar with no frame stepped, so his way
+  turns behind him mid-walk: he may go on at most 15 cm along his old heading before he comes back (braked and
+  turned on the spot he goes on 9 cm; walked round in an arc, 21 cm). Its gait, hands and furniture are read every
+  frame. Its canary walks the arc again (`KEEPER_TURNS.arcBack`), as he did when in one course of the day (5 of 12
+  runs) his hand jumped 6.2 cm a frame at the pivot by the bar, the broom went 6.6 cm into his thigh and his ankle
+  5.7 cm into a stool. About 5 s. Run before `ways`: after it, the hero at the bar had been served there already
+  and never called him back. Neither part asks him to sweep by the stools, as his day does (`sweepAsked` in
+  `page/keeperFurniture.ts`): a part's minute need not hold a sweep. Still open: `ways` fails on his feet striking
+  each other (4 to 5 cm apart) at a pivot by the small table, on 9ef9fc521 too, the gait's crossing at a slow walk's
+  first steps (`src/world/AGENTS.md`).
 
 For a landscape phone viewport, run `npm run lab -- tavern --parts touch --screen 844x390@3`.
 The other layout sizes are `1024x700@1`, `1920x1080@1`, `1180x820@2`, and `820x1180@2`.
@@ -110,8 +157,9 @@ The mug put back on the bar as the hero leaves the tavern is forgotten by the wa
 above and over the shoulder, and the tub close, him and the hero hidden. Still flaky: his feet at a walk's end
 (crossed by up to 10 cm, ankles under 10 cm apart, a different walk each run).
 
-**Round 5** (`page/keeperRound5.ts`, `page/tubSeen.ts`). Every frame: sweeping, his hands at least 33 cm apart along
-the handle at the median and never under 20, the handle at least 20 degrees from upright and across him (his top hand
+**Round 5** (every frame `page/keeperChoreHands.ts`; the fixtures `page/tubSeen.ts`, `page/keeperTableCollect.ts`,
+`page/heroPutDown.ts`, `page/heroStoolE.ts` and `page/keeperStuck.ts`). Every frame: sweeping, his hands at least
+33 cm apart along the handle at the median and never under 20, the handle at least 20 degrees from upright and across him (his top hand
 and its head 15 cm apart across him), past the hands' blend between holds (0.7 s); carried, the handle within 25
 degrees of upright, his other hand 10 cm off it, never the sweep's hold before his first stroke (the old way); his
 rag spread on a top only with his grip down on it (within 8 cm across and 6 cm over its middle) and never in his fist
@@ -130,5 +178,93 @@ on a walk under 3 s, and never put back at his stand. `--canary` adds a plant fo
 the old sweep, the old carry, the rag spread before his hand was down, his free hand on the cask, his rag bunched at
 the bar, a mug collected from inside the table, the mug put back on the counter, E both sat him and drank, the tub's
 water dark, and a wall across his way in behind the bar, which must read as stuck and put him back at his stand once
-(his watch's last resort: `KEEPER_STUCK`). `--looks --round5` pictures round 5's moments alone as the player sees them
+(his watch's last resort: `KEEPER_STUCK`). `--looks --moments chores` pictures these moments alone as the player sees them
 (from above, over the shoulder, and close in the room's light); with `--canary` too, as they were before it.
+
+Round 6 (Kenneth's notes after playing it): his rag is read every frame (`page/ragSeen.ts`): spread under his palm or
+in his fist, never nowhere, its bunch never hung down into a top it's held over (it went into the bar once a circle as
+his hand fell behind its goal), and wiping the bar standing his other hand at his side; E on a bar stool with a mug in
+hand must leave the mug held, undrunk, every frame till he's sat (read by the drink's share alone, it passed while E
+drank in play: the hero's update reads E first and lets the seat's outline go); drinking with W held, his fastest pace
+is half his own (out and back, so he sets it down at the bar); and the hops' fixture says how long each pivot took (a
+quarter turn about 0.42 s, a half about 0.68 s, his feet's places turned a little ahead of his hips so they step round under it). `--canary` adds the rag let go
+mid-wipe, E read after the sit, and his free hand on the bar; the canary's wall now drops with him sent out
+before the bar first, and the dark water is judged against 2.5 times the wood (the water reads 3.4, the dark canary 1.6
+to 1.9). `--looks --moments heroDrink` fails where E on a stool with a mug in hand leaves the mug other than held and undrunk.
+
+Round 7 (`page/keeperQuietTasks.ts`, `page/keeperBarCall.ts`): tidying the bottles, his hands at least 8 cm apart across him (crossed, his left
+was to the right of his right) and his free hand no higher over his hips than 15 cm; the bar's call once he's served
+the hero (`barCalls`): stood at the bar 6 s, he must not come to it, and with the talk opened he must come within
+8 s. `--canary` adds the bottles tidied with both hands crossed, and a served hero at the bar calling him.
+`--looks --moments quiet` pictures a strip of each quiet task (the bottles looked over, the mugs counted, the shelf under the
+back counter checked, the plates studied) and of the bottles tidied, from behind his right shoulder and his left, and
+`--moments barCall` the bar's call from above; it fails where a quiet task never comes. The clear's line lists his steps with when each
+began, so a slow clear says where its time went.
+
+Kenneth's clip of round 7, the bar wiped standing as he stood at it (`page/keeperWipe.ts`, `page/barWipe.ts`,
+`--looks --moments barWipe`): the hero stood at the bar before his stand, the talk opened so he comes and wipes it
+as he waits, pictured from the bar's front, in a strip from before him close on his hand, and the same frames from
+straight over it (level with the bar the towel is edge on). Read every frame he's at it, from 0.7 s into each step:
+the cloth spread under his hand is his own towel (its material) and at least 1 cm thick; his palm within some 37
+degrees of straight down (cosine 0.8: an open hand left to his forearm stood on its edge); his hand at least 30 cm a second along the bar on the average (circles a
+hand's width round went some 10); and the towel spread under his hand all but 5% of the frames (shut again each time
+the towel let go, his hand jumped between a palm's place and a fist's, 1.1 m a second, the towel down two frames in
+five); his middle finger curled at most 1.2 rad in all (a fist's some 4: its tip's reach from his wrist told the two
+apart by a centimetre, and the fist's canary went unseen); and his hand at least 30 cm along the bar and back in each
+2.5 s of it (the old circles some 22). `--canary` adds the cloth a pale sheet of its own, his hand a fist, his open
+hand left on its edge, and the old small circles. The rag's watch (`page/ragSeen.ts`) counts the towel gone, wiping,
+where its bunch is gathered to under a third of its length, a scrap in his hand (Kenneth's clip at 0.05 s a frame:
+"the towel despawns for a moment"; read as in his fist, round 6's check passed it), and `--canary` hides the towel two
+frames in each second of a wipe.
+
+Kenneth's round 8 pictures (`page/keeperFurniture.ts`, every frame of his day; pictured by `page/keeperFurnitureLooks.ts`,
+`--looks --moments furniture`): sweeping, his body (balls on his joints, his head to his ankles) and his
+broom's straw at least 30 cm from every stool as drawn (its box: round its legs below its seat, round its seat's edge
+over it); at the plates' shelf, his body at least 25 cm from every barrel by its own profile along its axis
+(`barrelRadiusAt`) and 8 cm from the wall's posts; wiping the bar, no point of his right hand or of his towel (its
+corners spread, its bunch) inside the cask's drum or its stands; and nothing of him ever 2 cm into a barrel or a stool.
+`page/keeperTurnWait.ts`: standing, from the frame the heading he's asked to take (`doing().asked`) is 0.3 rad or more
+off his facing to his first turning frame, at most 0.15 s (his feet settled first, up to 0.7 s, and squared again
+before the pivot). `--canary` adds the sweep along the stools, the bar wiped under the cask, the shelf from beside the
+kegs, and his feet settled before he turns. `--parts ways` runs his walks with a hero in his way alone, in about a
+minute, read by the day's watch (his gait, his hands, the furniture); a stall says his trail over its last 5 s, and a
+part of him in a barrel or a stool his trail over its last 3; a hand's sharpest change of speed says the frames round
+it (each hand's place, its wrist's, its elbow's bend, his chest's place and his facing), and a feet reading where he
+stood, how fast his body went and each ankle across and along him. `--canary` adds his lean and bend eased as a share
+a frame. The canary's wall (`page/keeperStuck.ts`) sends him out before the bar
+by its end, clear of the stools, once every mug's cleared and the talk is shut: sent between bar stools 3 and 4, with
+a mug left about or a talk open, he never went, and the wall was caught only where a later walk of his day happened to
+cross it. The ways of taking it begin once he's back at his stand and standing (a frame between two steps passed for
+it, and he was still out by the bar's end as the mug was asked for). Wiping the cask, his free hand is read once it has
+come from the hold before (0.7 s), as the standing wipe's is.
+
+Kenneth's round 9 (every frame of his day): waiting at the bar, his wipe without a rest at most 10 s, and once he's
+waited there 20 s, a rest at least, and his spells' clock (`attendSpell`) read whole over two minutes to the same
+bounds, whatever his day keeps him at the bar (the canary's other plants kept him there 2 s) (`page/barWipe.ts`, its
+strokes and travel read while he wipes in full alone);
+sweeping, each fist's own axis (`fistAxisLocal`) at most 4 cm off the broom's handle, and carrying it, his fist's
+(`page/keeperChoreHands.ts`: the lower hand sent past his reach was 10 cm and more off it; its hands' spacing along the
+handle is read at those axes too); of his ways between his places 2.5 m or more apart, at least 30% planned round
+both sides of the straight line, each going 15 cm off it on its own side, every way (the shortest, round its left
+and round its right) clear of the stools and tables by `PLANNED_CLEAR` (`page/keeperGait.ts`). `--canary` adds his
+wipe at the counter without a rest, his lower hand sent a fixed way down the handle and seated by its fist's back (`KEEPER_FIST_SEAT`: round 5's fists
+together, planted with it, keep the lower hand within reach), and every walk the same line. The
+looks (`--looks`) picture his fists round the handle sweeping and carrying it, close (`64-grip-sweep`,
+`65-grip-standing`).
+
+Victor's review of #1062 (`page/keeperCarry.ts`, `page/carrySeen.ts`, `page/keeperPickReach.ts`, `--looks --moments carry`,
+and the carry measure every frame of his day too): a mug left on the long table by its bench, collected and carried to the tub,
+pictured from behind his left shoulder (Victor's angle) and his sides, and in strips from before and beside him as he
+walks; his left hand no further than 75 cm from his body across the floor as it takes a mug from a table (from beyond
+the bench it was some 90 cm, bent right over it); every point of the apron's skirt outside each trouser leg as drawn
+(8 mm of slack); and, walking with a mug, each hand turning back on its way at most 3 times a second in his chest's
+frame (a stride's two turns: shaking, it was 9 to 14). Its nearest point on a leg is `page/segment.ts`'s, unit tested:
+written in place, it read a point 11 cm before his knee as 2 cm from his shin. `--canary` adds the apron left as built
+and his carried hand shaken a centimetre either way. The pick-up's own canary is in the fixture: the long table's mug
+collected again where he stood before (`KEEPER_PICKUP.pickBentOver`), which must read past 75 cm (his day collects no
+mug from behind a bench, so the day's reading can't tell the two). `--looks --moments turn,barWipeAbove,heroDrink`
+pictures round 6's moments alone (`page/keeperTurnLooks.ts`, `page/keeperWipe.ts`, `page/heroDrinkLooks.ts`): his
+half turn from rest as a strip of frames from his side, his feet in every frame, beside
+the turn main had before round 5 (`KEEPER_PIVOT.on` 0, `--tune keeperPivot.on=0` for the day), the bar wiped through
+its circles from the hero's side, a stool sat by E with a mug, and walking as he drinks. `--looks --moments a,b`
+takes any of the moments together, each run in `page/keeperMoments.ts`'s order (`MOMENTS`).

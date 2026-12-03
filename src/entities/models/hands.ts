@@ -1379,6 +1379,12 @@ function fistAxis(h: Hand, q: Quat, r: number, out: Vec3): Vec3 {
   return out.set(0, GRIP_Y, -(r / k + GRIP_GAP)).multiplyScalar(k).applyQuaternion(q);
 }
 
+/** Where a handle of radius `r` runs through the fist, in the hand's own frame (`h.vis`'s: its palm its -z), as `hold` closes it
+ *  (the point `seatHeld` seats a held thing on). */
+export function fistAxisLocal(h: Hand, r: number, out: Vec3): Vec3 {
+  return out.set(0, GRIP_Y, -(r / h.vis.scale.x + GRIP_GAP));
+}
+
 /**
  * Seat a held thing in the fist: `grip` (a child of the hand's joint, turned so its +Y runs along the
  * handle, its origin where the hand holds it) moves so the handle runs through the palm of the hand on

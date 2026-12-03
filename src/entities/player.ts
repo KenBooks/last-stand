@@ -22,7 +22,7 @@ import { hollisMoveBonus } from '../game/hollisQuest';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { cooldownFor, cooldownLeftFor, costFor, frenzyFull, regenAt } from '../combat/frenzyRules';
-import { ALE } from '../data/tavern';
+import { ALE, ALE_DRINK } from '../data/tavern';
 import { recorder } from '../perf/recorder';
 import { SCHOOLS } from '../data/schools';
 import { SKILL_KEYS, loadLoadout, saveLoadout, defaultLoadout, usableWith, resolveFor, weaponStyle, forStyle, type Loadout } from '../loot/loadout';
@@ -794,9 +794,11 @@ export class Player {
     }
     let speed = this.stats.moveSpeed;
     // (the tavern's ale held while he chooses to drink it or put it down: carried about at a walk, Kenneth's round 4)
-    const carryingAle = !!this.casting?.skill.def.ale && drinkChoice.shown;
-    if (this.casting && !this.casting.skill.def.freeMove && !carryingAle) speed *= this.casting.skill.def.still ? 0 : 0.45;
-    if (carryingAle) speed *= ALE_CARRY_PACE;
+    const drinkingAle = !!this.casting?.skill.def.ale, carryingAle = drinkingAle && drinkChoice.shown;
+    if (this.casting && !this.casting.skill.def.freeMove && !drinkingAle) speed *= this.casting.skill.def.still ? 0 : 0.45;
+    // (and drunk on the move at half his pace, the mug kept at his lips: stood still through it, Kenneth's round 6,
+    // "allow to move while drinking, just .5 of normal speed")
+    if (drinkingAle) speed *= carryingAle ? ALE_CARRY_PACE : ALE_DRINK.pace;
     if (this.channel) speed *= this.channel.skill.def.moveMult ?? 0.4;
     if (this.rooted || this.stunned) speed = 0;
     if (this.chilledUntil > G.time) speed *= PVP.chill;
@@ -1424,7 +1426,9 @@ export class Player {
     if (this.sitting.placed) this.aimHold = 0;
     else if (look !== null && !d) this.facing = look;
     else if (!fighting && this.aimHold > 0) this.faceTowards(this.aim);
-    else if ((!this.casting || this.casting.skill.def.freeMove) && !this.channel && speed > 0.5) {
+    // (the tavern's ale too, walked as he drinks: held to his aim, he walked sideways with the mug at his lips, his hip
+    // 36 degrees out past its range, Kenneth's round 6)
+    else if ((!this.casting || this.casting.skill.def.freeMove || this.casting.skill.def.ale) && !this.channel && speed > 0.5) {
       const eased = angleDamp(this.facing, Math.atan2(this.vel.x, this.vel.z), 14, dt);
       this.facing += Math.max(-TURN_MOST * dt, Math.min(TURN_MOST * dt, eased - this.facing));
       this.facesWay = true;

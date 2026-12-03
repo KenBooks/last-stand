@@ -6,8 +6,8 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, type RoomId } from '../../data/houses';
 import { boards, pbrMaterialMaps, wood } from '../../core/textures';
 import {
-  banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
-  framed, hearth, keepApart, lantern, type Mats, onWall, parchment, RIDGE_UNDER, type Room, rug, sign, stool, stoolSeatOf, table, tankard,
+  banner, barrel, begin, bench, BENCH_SAT, BODY, box, CANDLE, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
+  framed, hearth, heldCandle, keepApart, lantern, type Mats, onWall, parchment, RIDGE_UNDER, type Room, rug, sign, stool, stoolSeatOf, table, tankard,
   writing,
 } from '../rooms';
 import { keepPotteryApart, plateShelf, potteryOn } from '../potShelf';
@@ -52,6 +52,11 @@ function crossedAxes(g: Node, M: Mats, x: number, y: number): void {
 
 /** the height of the tavern's table tops, where its cups and candles stand (m), and how thick their worn top is */
 const TOP = 0.76, WORN = 0.012;
+/** how far a mug put down keeps its middle off a candle in its chamberstick (m: the loop reaches 9 cm out, a mug's
+ *  body 4.5) */
+const HELD_CANDLE_ROOM = 0.16;
+/** where the party table's candle stands from its middle (m) */
+const PARTY_CANDLE = [0.25, -0.5] as const;
 /** the top of the hearth's mantel shelf (m: `hearth` in rooms.ts, its opening's 1.0 high, 0.35 over it, 0.1 thick) */
 const MANTEL_TOP = 1.45;
 
@@ -104,9 +109,13 @@ export function build(group: Node): Room {
   oldBottleDraws(rng);
   bottles(east, [1.35, 1.85], -2.25, 0.25, 0.15);
   // (kegs on a rack behind the bar, at its far end)
-  box(g, 0.7, 0.4, 1.5, hx - 0.4, 0, -hz + 1.1, M.timber);
-  for (const z of [-hz + 0.7, -hz + 1.45]) barrel(g, M, hx - 0.4, 0.4, z, true, Math.PI / 2);
-  obstacles.push({ x: hx - 0.4, z: -hz + 1.1, r: 0.6, h: 1.0 });
+  // (a quarter metre further into the corner than first built: drawing in the mug at the back counter's end, the
+  // keeper's hand went 14 cm into the nearer keg, Kenneth's round 8, `lab tavern`)
+  box(g, 0.7, 0.4, 1.5, hx - 0.4, 0, -hz + 0.85, M.timber);
+  for (const z of [-hz + 0.45, -hz + 1.2]) barrel(g, M, hx - 0.4, 0.4, z, true, Math.PI / 2);
+  // (round its barrels' ends and bellies with his arm's swing: at 0.6, walking past its end behind the bar the
+  // keeper's hand went 18 cm into a barrel, Kenneth's round 8, `lab tavern`)
+  obstacles.push({ x: hx - 0.4, z: -hz + 0.85, r: 0.8, h: 1.0 });
   // (lanterns over the bar)
   lantern(east, M, -2.6, 2.6, 0, 0, 1);
   lantern(east, M, 0.6, 2.6, 0, 0, 1);
@@ -123,12 +132,13 @@ export function build(group: Node): Room {
     const [sx, sz] = [px + Math.cos(a) * 1.05, pz + Math.sin(a) * 1.05];
     b.seats.push(stoolSeatOf(stool(g, T, sx, sz), sx, sz));
   }
-  candle(g, M, px + 0.45, 0.76, pz - 0.3, 0.18, CANDLE);
+  // (off the map, its dish clear of its edge by 4 cm: at 0.45, -0.3 the dish stood 1.6 cm over its edge, half on it)
+  heldCandle(g, M, px + PARTY_CANDLE[0], TOP, pz + PARTY_CANDLE[1], 0.18, CANDLE, 2.4);
   tankard(g, M, px - 0.5, 0.76, pz + 0.2);
   tankard(g, M, px - 0.2, 0.76, pz - 0.5, true);
   // (what stands on the tables, kept off by a mug a hero puts down: world/tavernTables.ts)
   TOP_THINGS.length = 0;
-  TOP_THINGS.push({ x: px + 0.45, z: pz - 0.3 }, { x: px - 0.5, z: pz + 0.2 }, { x: px - 0.2, z: pz - 0.5 });
+  TOP_THINGS.push({ x: px + PARTY_CANDLE[0], z: pz + PARTY_CANDLE[1], room: HELD_CANDLE_ROOM }, { x: px - 0.5, z: pz + 0.2 }, { x: px - 0.2, z: pz - 0.5 });
   // --- a long table with benches, west by the front ---
   const [lx, lz] = [-hx + 1.6, 1.4];
   inn(lx, lz, 0.9, 2.2);
@@ -138,17 +148,17 @@ export function build(group: Node): Room {
     // (along its length, its ends' legs left out)
     b.seats.push(lengthSeat(o.x, o.z, Math.PI / 2, BENCH_SAT, 0.02, [o], [seat.top], [{ root: seat.group }]));
   }
-  candle(g, M, lx, 0.76, lz - 0.2, 0.2, CANDLE);
+  heldCandle(g, M, lx, TOP, lz - 0.2, 0.2, CANDLE, -0.4);
   for (const [dx, dz] of [[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]]) tankard(g, M, lx + dx, 0.76, lz + dz, dz < 0);
-  TOP_THINGS.push({ x: lx, z: lz - 0.2 }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
+  TOP_THINGS.push({ x: lx, z: lz - 0.2, room: HELD_CANDLE_ROOM }, ...[[-0.25, 0.6], [0.2, -0.7], [0.25, 0.3]].map(([dx, dz]) => ({ x: lx + dx, z: lz + dz })));
   // --- a small table in the middle ---
   inn(0.3, -0.2, 0.9, 0.9, true);
   for (const a of [0.6, 2.2, 3.9]) {
     const [sx, sz] = [0.3 + Math.cos(a) * 0.75, -0.2 + Math.sin(a) * 0.75];
     b.seats.push(stoolSeatOf(stool(g, T, sx, sz), sx, sz));
   }
-  candle(g, M, 0.3, 0.76, -0.2, 0.16, CANDLE);
-  TOP_THINGS.push({ x: 0.3, z: -0.2 });
+  heldCandle(g, M, 0.3, TOP, -0.2, 0.16, CANDLE, 1.1);
+  TOP_THINGS.push({ x: 0.3, z: -0.2, room: HELD_CANDLE_ROOM });
   // --- barrels by the door, the party board beside it ---
   barrel(g, M, -hx + 0.5, 0, hz - 0.5);
   barrel(g, M, -hx + 1.15, 0, hz - 0.45);

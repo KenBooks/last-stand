@@ -70,6 +70,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `digits.ts`: the old style's canary takes the lining faces away and puts them back as it ends (`plantOldStyle`):
   deleted for good, every state after it in a run read its digits old style, the choice's chips among them.
 - `draws.ts`: the ghosts' count is a pass of its own (`ghosts`, its camera the scene's on `GHOST_COUNT_LAYER`): counted as the scene's, its 40 to 50 draws read as the scene's own. Its last list names the programs and looks drawn by more than one material (each a draw of its own however alike): what's left to merge, found by it (the village's ghost was 46 draws drawn mesh by mesh).
+- `folkPortraitsSeen.ts`: `lab talk` pictures the folk's portraits side by side as their cards show them and
+  holds each one's saturation and blown share to the others' (its canary burns Bertram's). Bertram's was 25% blown
+  (Hollis's 6.8%) as the engine lit every scene drawn apart by the shown place's point lights, the lamps and the light
+  cache too, and his portrait is staged where he stands in the tavern, among its hearth's and candles' light: at no
+  portrait light at all he still read 14% blown. A scene apart is lit by its own lights alone now
+  (`Bridge.lightsNow`, `LightCache.dark`): 1.3%, Hollis's 0.4%.
 - `gpuPasses.ts`: the frame by its parts is the engine's breakdown (`gpuParts`), the canary the bloom taken out: its
   passes keep a fifth of their time with `TUNE.bloom` 0 (0.17 ms of 0.78 at 2880 by 1800 at 2), so it asks them to
   halve, not to go.

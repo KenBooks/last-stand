@@ -98,6 +98,9 @@ export class HandsSmooth {
   private readonly recent: string[][] = [[], []];
   private jumpTrace = '';
   private traceAfter = [0, 0];
+  /** the frames round its sharpest change of speed, and the frames still to add after it */
+  private snapTrace = '';
+  private snapAfter = [0, 0];
   private readonly now: [Vec3, Vec3] = [new Vec3(), new Vec3()];
   private readonly was: Vec3[] = [];
   private readonly moved: Vec3[] = [];
@@ -131,17 +134,31 @@ export class HandsSmooth {
           this.traceAfter[i] = 3;
         }
         this.step.see(moved.length(), () => `${side} hand, ${doing}`);
-        if (this.moved[i]) this.snap.see(moved.distanceTo(this.moved[i]), () => `${side} hand, ${doing}`);
+        if (this.moved[i]) {
+          const change = moved.distanceTo(this.moved[i]);
+          if (change > this.snap.value) {
+            this.snapTrace = `${side}: ${this.recent[i].join(' ')} | `;
+            this.snapAfter[i] = 3;
+          }
+          this.snap.see(change, () => `${side} hand, ${doing}`);
+        }
         this.moved[i] = moved;
       }
       this.was[i] = at;
       // (each frame of it, said with its worst jump: with a goal or none, where in his chest's frame, its elbow's bend)
       const goal = asked ? (i === 0 ? asked.left : asked.right) : null;
-      this.recent[i].push(`${goal ? 'g' : '-'}(${xyz(at)}) e${elbows[i].toFixed(2)}`);
+      // (its wrist beside it: a wrist still with its grip point moving is the hand turning on it)
+      const chestAt = keeper.root.parent!.worldToLocal(room.getWorldPosition(new Vec3()));
+      this.recent[i].push(`${goal ? 'g' : '-'}(${xyz(at)}) w(${xyz(wrists[i])}) e${elbows[i].toFixed(2)} `
+        + `c(${xyz(chestAt)}) y${keeper.root.rotation.y.toFixed(3)}`);
       if (this.recent[i].length > 8) this.recent[i].shift();
       if (this.traceAfter[i] > 0) {
         this.traceAfter[i]--;
         this.jumpTrace += `${this.recent[i][this.recent[i].length - 1]} `;
+      }
+      if (this.snapAfter[i] > 0) {
+        this.snapAfter[i]--;
+        this.snapTrace += `${this.recent[i][this.recent[i].length - 1]} `;
       }
       if (this.elbowWas.length) {
         const turned = Maths.radToDeg(Math.abs(elbows[i] - this.elbowWas[i]));
@@ -155,7 +172,7 @@ export class HandsSmooth {
     const out: string[] = [];
     const { step, snap, elbow } = this;
     if (step.value > HAND_STEP) out.push(`a hand jumped ${cm(step.value)} in a frame (${step.at})`);
-    if (snap.value > HAND_SNAP) out.push(`a hand's speed snapped by ${cm(snap.value)} a frame (${snap.at})`);
+    if (snap.value > HAND_SNAP) out.push(`a hand's speed snapped by ${cm(snap.value)} a frame (${snap.at}; the frames round it: ${this.snapTrace})`);
     if (elbow.value > ELBOW_STEP) out.push(`an elbow flicked ${elbow.value.toFixed(0)}° in a frame (${elbow.at})`);
     return out;
   }

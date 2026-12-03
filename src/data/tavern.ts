@@ -59,6 +59,8 @@ export const PLACES = {
   longTableFar: { x: -3.8, z: 0.02, facing: 0 },
   broom: { x: 4.85, z: 1.2, facing: EAST },
   poker: { x: 1.3, z: -2.85, facing: NORTH },
+  // (round 7: past the bar's end in his own aisle, before the plates' shelf on the back wall, x 3.2 to 4.8, 1.95 up)
+  plates: { x: 4.65, z: -3.35, facing: NORTH },
 } as const satisfies Record<string, Spot>;
 /** where the broom leans against the east wall by the bar's end, and the poker against the hearth (m, its foot) */
 export const BROOM_AT = { x: 5.32, z: 1.3 } as const;
@@ -72,7 +74,10 @@ export const TABLES = {
   partyTable: { x: -3.2, z: -1.6, top: 0.76, reach: 0.6, r: 0.75 },
 } as const;
 /** the floor he sweeps in front of the bar: the way his broom goes (m), out and back */
-export const SWEEP: readonly [number, number][] = [[2.7, 1.6], [2.7, -1.4], [2.1, -2.3], [1.5, -1.0], [1.6, 1.6]];
+// (clear of the bar stools by 30 cm and more, his body and his broom's head, as he sweeps past them: along them at
+// 2.7, 25 cm from their middles, "the broom and parts of him pass through the bar stools", Kenneth's round 8; at 1.95
+// its head swung to 23 cm from one)
+export const SWEEP: readonly [number, number][] = [[1.75, 1.6], [1.75, -1.4], [1.5, -2.3], [1.1, -1.0], [1.2, 1.6]];
 /** the stools before the bar (their middles' z, all `BAR_STOOL_X` along the room): world/houses/tavern.ts builds them,
  *  his ways keep off them (world/tavernNav.ts) */
 // (back from the bar's front by what a body sat facing it needs, his knees and shins clear of the counter and his feet
@@ -94,8 +99,9 @@ export const WALK = { speed: 1.05, turn: 2.2, accel: 2.2 } as const;
 // Kenneth's round 4; slowed while a planted foot lags, `feetCaughtUp`)
 export const TURN_ON_SPOT = 2.4;
 /** how far ahead along his way he looks to steer (m), how far from its end he turns to the place's facing as he comes
- *  in (m), and how far off his way's heading it must set off for him to turn on the spot before he walks (rad) */
-export const STEER = { look: 0.42, arrive: 0.35, turnFirst: 1.1 } as const;
+ *  in (m), how far off his way's heading it must set off for him to turn on the spot before he walks, and how far
+ *  behind him his way must turn as he walks for him to stop and turn back on the spot (rad) */
+export const STEER = { look: 0.42, arrive: 0.35, turnFirst: 1.1, back: 1.9 } as const;
 
 /** how near the bar's front a hero comes (m, from the stand before the tap) before he leaves what he's doing and comes
  *  to serve, and how long he lingers there after the hero has gone (s) */
@@ -108,7 +114,10 @@ export const SET_DOWN_WITHIN = 1.4;
 export const TASK = {
   // (the empty one taken quicker, "faster and natural", Kenneth's round 3: drawn in 1.4 s and lifted in 0.8 before)
   take: 0.7, pour: 1.5, slide: 0.9, collect: 0.55, drawIn: 0.9, wash: 4.4, dry: 1.8, shelve: 0.7,
-  wipeBar: 9, wipeTable: 6, sweep: 1.4, stoke: 5, cask: 4, bottles: 6, fetch: 0.8,
+  wipeBar: 9, wipeTable: 9, sweep: 1.4, stoke: 5, cask: 4, bottles: 6, fetch: 0.8,
+  // (round 7's quiet tasks: the bottles looked over, the clean mugs counted, the counter's shelves checked, the plates
+  // studied)
+  lookBottles: 7, count: 6, checkStock: 6, plates: 7,
 } as const;
 /** a wash's parts (shares of it): the mug lowered into the water by the first, scrubbed inside until the second,
  *  rinsed with two dips until the third, and shaken off over the tub after */
@@ -126,6 +135,9 @@ export const SERVED_WITHIN = 1.8;
 /** what the ale gives, drunk to the end (game/aleBoost.ts): his life's most this share more in his next run, for
  *  its first `waves` waves at most; one at a time, never stacked (from Kenneth's round 3) */
 export const ALE_BOOST = { life: 0.05, waves: 5 } as const;
+/** the share of his pace a hero walks at drinking the ale, the mug at his lips ("allow to move while drinking, just
+ *  .5 of normal speed", Kenneth's round 6) */
+export const ALE_DRINK = { pace: 0.5 };
 export const ALE: SkillDef = {
   key: 'q', impl: 'ale', name: 'Ale', desc: 'A mug of the Ember & Oak\'s ale, on the house.', tags: ['consumable'],
   cost: 0, cooldown: 0, castTime: 5, fireAt: 0.01, still: true, ale: true,
