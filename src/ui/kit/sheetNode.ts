@@ -44,7 +44,7 @@ export interface Node {
   /** whether it takes the pointer, by its rules or what's round it */
   hits: boolean;
   /** whether it was made to scroll */
-  scrolling: boolean | 'across';
+  scrolling: boolean | 'across' | 'bar';
   /** whether it was ever followed (a scrolling panel's first build goes a few frames' worth at a time) */
   followed?: boolean;
   /** the kit's frame it was first followed in */

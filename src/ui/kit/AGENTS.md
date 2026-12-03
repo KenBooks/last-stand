@@ -125,6 +125,16 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   and a finger's drag on it move that, held within what's inside it, as CSS's flexbox reaches (each child's margin
   under it and the panel's own padding at its foot counted: without the last row's margin it stopped 10 px short).
   A finger that dragged presses nothing as it lifts (`pressDragged`).
+- **A scrolling panel can show a thin bar** (`scrolls: 'bar'` in a rule, `scrollBar(panel)`, `scrollBar.ts`: the
+  inventory's and the stash's grids; from play: "need to know the scroll position of each section (top, bottom
+  etc), only on hover of container, otherwise hide them"): a faint track and a gold thumb at its right edge, the
+  thumb's length the share that shows (18 px at least), its place how far it's scrolled, shown while the mouse is
+  over the panel or a finger drags it, faded out (a look, no layout) otherwise. They're absolute panels inside the
+  scrolling one, placed its scroll lower as the engine draws its inside moved up, and left out of `scrollRoom`
+  (`isBarPart`), or the bar would make room for itself. They follow each frame (`followScrollBars` from
+  `refreshPanels`) and at once as the panel scrolls (`onScrolled`), so the thumb never lags the wheel by a frame.
+  `lab ui --states storesBars` holds each grid's bar hidden off it, shown over it, its thumb at the top and at the
+  foot and its length its share; its canaries leave the thumb still and the bar always shown (`SCROLL_BARS`).
 - **A text field** (`textField(panel, input, style, placeholder)`, `field.ts`): the page's input stays on the page
   out of sight (`.kit-mirror`), holding the focus, the keys, a phone's keyboard and its name for a screen reader; a
   press on the panel focuses it at its end (`Pressable.press`, which a click of an input wouldn't), and each frame

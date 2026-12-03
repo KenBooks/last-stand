@@ -20,6 +20,23 @@ const scrolling = new Set<Panel>();
 /** the panels that scroll across, and how far each is (px of the reference layout) */
 const across = new Map<Panel, number>();
 let listening = false;
+/** the panels a scroll bar is drawn with, left out of what a panel's content reaches (`scrollBar.ts`) */
+const barParts = new WeakSet<Panel>();
+/** what follows a scroll bar's panel as it scrolls (none: none was asked for), or all of them each frame (`null`) */
+let barsFollow: ((panel: Panel | null) => void) | null = null;
+
+/** `part` is a scroll bar's, never what its panel holds: `scrollRoom` leaves it out. */
+export const isBarPart = (part: Panel): void => { barParts.add(part); };
+
+/** `follow` called as a panel scrolls, and each frame with `null` (`followScrollBars`). */
+export function onScrolled(follow: (panel: Panel | null) => void): void {
+  barsFollow = follow;
+}
+
+/** Every scroll bar followed (each frame, its panels laid out: `refreshPanels`). */
+export function followScrollBars(): void {
+  barsFollow?.(null);
+}
 
 /** `panel` scrolls from now on (across, where `sideways`): its overflow set to `scroll`, moved by the wheel and a
  *  finger's drag. Asked again the other way, it scrolls that way from its start. */
@@ -73,7 +90,7 @@ export function scrollRoom(panel: Panel): number {
   let laid = 0;
   for (const child of panel.inside) {
     const at = child.rect();
-    if (!at || (child.looked.opacity ?? 1) <= 0) continue;
+    if (!at || (child.looked.opacity ?? 1) <= 0 || barParts.has(child)) continue;
     const foot = at.y + at.h + scrolled - box.y;
     if (child.styled.position === 'absolute') laid = Math.max(laid, foot);
     else flowing = Math.max(flowing, foot + footOf(child.styled.margin) * k);
@@ -93,6 +110,7 @@ export function scrollTo(panel: Panel, to: number): void {
   }
   const held = Math.min(scrollRoom(panel), Math.max(0, to));
   panel.look({ scroll: held });
+  barsFollow?.(panel);
 }
 
 /**
@@ -184,6 +202,9 @@ function listen(): void {
   window.addEventListener('pointerup', end, true);
   window.addEventListener('pointercancel', end, true);
 }
+
+/** The panel a finger is dragging to scroll it, if one is. */
+export const fingerScrolling = (): Panel | null => (drag?.moved ? drag.panel : null);
 
 /** Whether the last finger's press dragged a scrolling panel: its lift presses nothing (`press.ts`). */
 export const pressDragged = (): boolean => dragged;

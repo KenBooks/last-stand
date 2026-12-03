@@ -26,6 +26,7 @@ import { RunLine, runsOf, type RunStyle } from './runs';
 import { textField, type FieldInput } from './field';
 import { isSlider, isTicked, slider, tickBox } from './formControls';
 import { isScrolling, scrolls } from './scroll';
+import { scrollBar } from './scrollBar';
 import { collapseFlow, fitText, flowOf } from './sheetFlow';
 import { uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Mark, type Rule, type Sheet,
@@ -530,6 +531,7 @@ export class SheetTree implements Forwarded {
     if (style.scrolls && node.scrolling !== style.scrolls) {
       node.scrolling = style.scrolls;
       scrolls(node.panel, style.scrolls === 'across');
+      if (style.scrolls === 'bar') scrollBar(node.panel);
     }
     // (said each frame, shown too: a style keeps the fields it isn't given, and a card hidden once stayed hidden)
     const hidden = (element as HTMLElement).hidden || element.classList.contains('hidden')

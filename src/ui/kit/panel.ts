@@ -17,7 +17,7 @@ import { contentOf, type Text } from './panelText';
 import type { Run } from './runs';
 import { engineCanvas } from '../../engine/index';
 import { scrolledOut } from './scrolledOut';
-import { holdScrollsIn } from './scroll';
+import { followScrollBars, holdScrollsIn } from './scroll';
 import { differs, sameStyle } from './panelCompare';
 import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
@@ -798,6 +798,7 @@ function refreshPanels(shown: boolean): void {
   }
   holdLayout(() => {
     if (layoutRan) holdScrollsIn();
+    followScrollBars();
     for (const panel of roots) panel.refreshTree(ratio, true, scalesChanged, layoutRan, repacked);
   });
   overFrame.part('render: the panels\' texts painted');

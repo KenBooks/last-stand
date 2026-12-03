@@ -172,7 +172,7 @@ export const STASH: Sheet = [
   {
     at: '#menu .store',
     flex: true,
-    scrolls: true,
+    scrolls: 'bar',
     box: { direction: 'row', wrap: true, gap: STASH_GAP, alignContent: 'start', grow: 1, basis: 'auto', minHeight: 0,
       overflow: 'scroll', padding: STASH_PAD, margin: [-STASH_PAD, -STASH_PAD, 4, -STASH_PAD] },
   },
