@@ -6,5 +6,11 @@ import type { VillageOptions } from '../village';
  *  training, its hours. */
 export async function village(lab: Lab, command: VillageOptions): Promise<Report> {
   const { village: villageOf } = await import('../village');
-  return villageOf(lab, command);
+  const was = lab.captureScreens;
+  lab.captureScreens = command.pictures !== false;
+  try {
+    return await villageOf(lab, command);
+  } finally {
+    lab.captureScreens = was;
+  }
 }

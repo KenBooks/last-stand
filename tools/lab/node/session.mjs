@@ -101,7 +101,8 @@ export class LabSession {
    *  the last of its boot's steps done, the command running on a side, or nothing. */
   phase() {
     if (!this.doing) return 'between commands';
-    const { side, command } = this.doing;
+    const { side, command, finishing } = this.doing;
+    if (finishing) return `writing the ${command} report`;
     if (command) {
       const progress = side.commandProgress;
       const detail = progress ? ` (${progress.message}, ${seconds(progress.started)})` : '';
@@ -269,6 +270,7 @@ export class LabSession {
       notes.push(comparedProfiles([mine.name, profileTotalsOf.get(mine)], [theirs.name, profileTotalsOf.get(theirs)]));
     }
     const textOf = handler.textOf ?? String;
+    if (this.doing) this.doing.finishing = true;
     const text = handler.finish
       ? await handler.finish(results, options, this)
       : results.map(([turn, result]) => `${turn.name}\n${textOf(result)}`).join('\n\n');

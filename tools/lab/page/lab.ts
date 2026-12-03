@@ -548,6 +548,8 @@ export class Lab {
   readonly warnings: string[] = [];
   /** draw each frame as the game does (off: only the scene's matrices are updated) */
   drawing = false;
+  /** Whether a report's screen shots are encoded after the scene has settled. */
+  captureScreens = true;
   /**
    * Whether the browser gives the game the frame about to run (none: every frame): where it says no, the page's time
    * goes on with no frame, as on a device whose GPU draws a frame a second, and the game's own tick steps it
@@ -1057,7 +1059,8 @@ export class Lab {
    * ends to reach the page and its layers to fall as they do with none running.
    */
   async screen(label: string, notes: string[] = [], around?: string | Clip): Promise<Pictured> {
-    if (!window.__labScreenshot) throw new Error('lab: screen: this page has no screenshots (opened by an older lab)');
+    const screenshot = this.captureScreens ? window.__labScreenshot : undefined;
+    if (this.captureScreens && !screenshot) throw new Error('lab: screen: this page has no screenshots');
     const clip = around === undefined ? undefined : clipOf(around);
     // (the kit's pictures load on the browser's time: drawn once they have; a text's picture waits for its font
     // first, and is asked for in the frames after it came, so asked again)
@@ -1081,7 +1084,8 @@ export class Lab {
       await window.__labClock.realFrame();
       if (!ran) break;
     }
-    const png = await window.__labScreenshot(clip);
+    if (!screenshot) return { label, tiles: [], notes };
+    const png = await screenshot(clip);
     const size = clip ?? { width: innerWidth, height: innerHeight };
     return { label, tiles: [{ view: 'screen', png, width: size.width, height: size.height }], notes };
   }

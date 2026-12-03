@@ -118,6 +118,8 @@ export interface VillageOptions {
   shard?: string;
   /** each check's time by the browser's clock, in lines after the rest (they differ run to run) */
   times?: boolean;
+  /** whether to keep the report's pictures */
+  pictures?: boolean;
   /** the sweep's stand (its place in its list) whose frame is broken down by place (`byPlace`) */
   census?: number;
 }
@@ -335,7 +337,8 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
   for (const [index, name] of checksHere.entries()) {
     void window.__labProgress?.(`check ${index + 1}/${checksHere.length}: ${name}`);
     const started = realNow();
-    checks.push(await checkedOrThrown(name, all[name]));
+    const checked = await checkedOrThrown(name, all[name]);
+    checks.push(options.pictures === false ? { ...checked, moments: [] } : checked);
     times.push(`  ${name}: ${((realNow() - started) / 1000).toFixed(1)} s`);
   }
   const lines = checks.flatMap((c) => c.lines);

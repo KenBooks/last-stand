@@ -48,6 +48,7 @@ export const CHECK_PLAN = {
 const CHECK_OPTIONS = {
   gait: { frames: true, films: false }, form: { pictures: false }, eyes: { _: ['cleave'], film: false },
   cast: { views: ['first'], biomes: ['crypt', 'forest'], times: [], pictures: false },
+  village: { pictures: false },
   // (every weapon each way on one page: a page for each, the check's ten jobs spent 547 s booting for 3 of stepping)
   swing: { _: ['all'], canary: true },
   rush: { pictures: false },
@@ -250,7 +251,8 @@ export function jobsOf(options, plan = CHECK_PLAN) {
     const heroes = (plan[command] ?? CHECK_NAMED[command] ?? classes).filter((hero) => classes.includes(hero));
     const parts = partsOf(command, options.starts, options.shards);
     for (const heroClass of heroes) {
-      for (const part of parts) jobs.push(jobOf(command, heroClass, base, part));
+      const commandOptions = command === 'village' && options.pictures ? { ...base, pictures: true } : base;
+      for (const part of parts) jobs.push(jobOf(command, heroClass, commandOptions, part));
     }
   }
   if (options.every) jobs.push(...everyJobs([...Object.keys(plan), ...commands]).jobs);
@@ -423,8 +425,10 @@ async function runJob(session, job, started) {
   const result = { job, seconds, ok, text, counts, booting, problems };
   // (a session given up as hung says nothing more: its task's line is the hung one)
   if (session.abandoned) return result;
-  if (!job.part && !isStopping()) {
+  if ((!job.part || job.command === 'village') && !isStopping()) {
     writeFileSync(join(CHECK_DIR, `${job.name}.txt`), text);
+  }
+  if (!job.part && !isStopping()) {
     logLine(started, verdictOf(job, result));
   }
   // (a part said as it ends too, its group's line coming only once all its parts have: a village check's eight

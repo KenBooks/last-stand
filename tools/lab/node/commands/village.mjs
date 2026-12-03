@@ -65,9 +65,9 @@ export default {
     options.only = chosen.all ? undefined : chosen.names.join(',');
   },
   each(side, options) {
-    const { only, shard, census } = options;
+    const { only, shard, census, pictures } = options;
     const times = Boolean(options.times);
-    return side.command('village', { canary: Boolean(options.canary), only, shard, times, census });
+    return side.command('village', { canary: Boolean(options.canary), only, shard, times, census, pictures });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('village'), session.browser);
