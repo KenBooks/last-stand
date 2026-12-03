@@ -50,7 +50,7 @@ export const CONTRIBUTORS: readonly Contributor[] = [
     links: [{ label: 'GitHub', url: 'https://github.com/KenBooks' }],
   },
   {
-    login: 'ShamanicArts', name: 'Lucas Shamanic', hue: 268,
+    login: 'ShamanicArts', name: 'Lucas', hue: 268,
     role: 'Contributor: performance', since: 'December 2026',
     blurb: 'Made the biggest fights run smoothly: swarms of foes drawn and posed on the GPU, a faster grid for how foes '
       + 'find and keep clear of each other, and combat numbers and health bars that cost next to nothing to draw.',
@@ -62,6 +62,23 @@ export const CONTRIBUTORS: readonly Contributor[] = [
     links: [
       { label: 'GitHub', url: 'https://github.com/ShamanicArts' },
       { label: 'X', url: 'https://x.com/shamanic_arts' },
+    ],
+  },
+  {
+    login: 'VictorZakharov', name: 'Victor Zakharov', hue: 205,
+    role: 'Creator and maintainer', since: 'September 2026',
+    blurb: 'Started Last Stand and leads it: the heroes and their skills, the waves and the choice to bank or go on, '
+      + 'the village, and Bulwark, the engine that draws it all.',
+    built: [
+      'The mage, the warrior, the ranger and the berserker, and their skills',
+      'The run: its waves, its hidden loot, Bank or Continue',
+      'Bulwark, the Rust engine that draws the game',
+      'The lab, the harness every change is judged by',
+    ],
+    links: [
+      { label: 'GitHub', url: 'https://github.com/VictorZakharov' },
+      { label: 'Blog', url: 'https://www.neolisk.blog/' },
+      { label: 'X', url: 'https://x.com/victor_vibing' },
     ],
   },
 ];

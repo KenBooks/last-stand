@@ -3,10 +3,10 @@
 // wide screen the cards sit side by side, on a narrow one under each other; on touch each link a finger's height.
 @use 'theme' as *;
 
-.cb-box { width: 860px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.cb-box { width: 1000px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
 .cb-box .sm-title { margin: 0; }
 .cb-sub { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink-dim); font-style: italic; }
-.cb-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; min-height: 0;
+.cb-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; min-height: 0;
   overflow: auto; overscroll-behavior: contain; text-align: left; }
 .cb-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 8px;
   border: 1px solid hsl(var(--hue) 45% 45% / .6); background: hsl(var(--hue) 30% 12% / .55); }

@@ -20,7 +20,7 @@ const FRAME = {
   roofWide: 2.5, roofDeep: 0.72, roofTilt: 0.35, plankHigh: 0.3, plankAt: 2.27,
 };
 /** a note: its width and height (m), the picture's pixels a metre, the room between notes (m) */
-const NOTE = { wide: 0.62, high: 0.8, px: 400, gap: 0.12 };
+const NOTE = { wide: 0.56, high: 0.8, px: 400, gap: 0.1 };
 /** the painted plank's picture: its pixels a metre */
 const PLANK_PX = 300;
 
