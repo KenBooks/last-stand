@@ -1,45 +1,49 @@
 // What `lab tavern --parts broomback` reads of the keeper's rounds with his broom (Kenneth's round 9: "when he walks
 // back with the broom, he stumbles on a chair. When he comes back have him go around the other way, go different ways
-// (counter clockwise and clockwise, not always same)"). He sweeps `TRIPS` times; each round, from the broom taken up
-// to his walk back to its corner, is traced frame by frame: which way round it goes seen from above, and walking (out
-// and back) the least room between his body or his broom and any stool or bench. Each round must go the other way
-// round from the last. Pictured: a plan of the room with each round drawn in a colour of its own, its walk back
-// thicker, and him at a player's distance passing the seat he came nearest walking back.
+// (counter clockwise and clockwise, not always same)"; then "go round the table"). He sweeps `TRIPS` times; each
+// round, from the broom taken up to its corner again, is read every frame: the least room between his body or his
+// broom's head and any stool or bench, his way never between a stool and its table (or the bar), and his middle never
+// pushed off a stool by his steering (`STOOL_BODY`). Each walk back must go round the small table the other way
+// from the last, seen from above. Pictured: a plan of the room a pair of rounds, each its colour, arrowheads the way he went, its walk back
+// thicker, every seat outlined; and him at a player's distance where he came nearest a seat walking back and sweeping.
 import { Mesh, Node, shapes, UnlitMaterial, Vec3, boundsOf, type Material } from './sceneApi.ts';
 import type { Lab, Pictured, Tile } from './lab';
 import type { Keeper } from '../../../src/entities/models/keeper';
-import type { TavernKeeper } from '../../../src/world/tavernKeeper';
+import { STOOL_BODY, type TavernKeeper } from '../../../src/world/tavernKeeper';
 import { G } from '../../../src/state';
-import { PLACES } from '../../../src/data/tavern';
+import { BAR, PLACES, TABLES } from '../../../src/data/tavern';
 import { HOUSES } from '../../../src/data/houses';
 import { furnitureOf, PARTS, type Stool } from './keeperFurniture';
 import { benchesOf, outsideBox, outsideStool, type Bench } from './keeperPickups';
 
 /** the sweeps he's sent to, each a round with the broom */
 const TRIPS = 4;
-/** the least room between him (balls round his joints, `PARTS`) or his broom's head and any seat, walking with the
- *  broom (m) */
+/** the least room between him (balls round his joints, `PARTS`) or his broom's head and any seat, all the round (m) */
 export const BACK_CLEAR_LEAST = 0.05;
+/** his middle this much nearer a stool's middle than `STOOL_BODY` or more reads as pushed off it (m) */
+const SHOVED_WITHIN = 0.005;
+/** a stool this near a round table's middle is that table's (m: they stand 0.75 round it); any other the bar's */
+const AT_TABLE = 1.2;
 /** the frames given him to take the broom up, a round to reach the broom's corner again, and him to put it back */
-const FETCH_IN = 1200, ROUND_IN = 6000, PUT_IN = 600;
-/** the trips' colours in the plan (the first, the second... in turn), and their names */
-// (deep: the frame's grade washed full ones to white)
-const COLOURS = [0xb00c00, 0x0058c0, 0xb00c00, 0x0058c0] as const;
-const COLOUR_NAMES = ['red', 'blue', 'red', 'blue'] as const;
+const FETCH_IN = 1200, ROUND_IN = 7200, PUT_IN = 600;
+/** the trips' colours in the plan, in turn, and their names (deep: the frame's grade washed full ones to white) */
+const COLOURS = [0xb00c00, 0x0058c0] as const;
+const COLOUR_NAMES = ['red', 'blue'] as const;
 /** the seats' outlines in the plan: their colour, and the line's radius (m) */
 const SEAT_COLOUR = 0x9a9a9a, SEAT_LINE = 0.015;
-/** the plan's line: its radius (the walk back's), how high over the floor it's drawn (m), and a mark every this
- *  many frames */
+/** the plan's line: its radius, the walk back's, and how high over the floor it's drawn (m) */
 const LINE_RADIUS = 0.025, BACK_RADIUS = 0.05, LINE_HIGH = 0.05;
 /** an arrowhead along each round every this many frames, its radius and length (m): which way he went */
 const ARROW_EVERY = 45, ARROW_RADIUS = 0.08, ARROW_LONG = 0.24;
 /** the plan's camera: straight down over the room's middle, from as high as shows the whole room with this much
  *  over (times its half size), at the lab's close-up field of view (degrees, `CLOSE_UP_FOV` in lab.ts) */
 const PLAN_MARGIN = 1.04, PLAN_FOV = 30;
-/** the player's view of him passing the nearest seat: from this far, framed at this height (m) */
+/** the player's view of him passing a seat: from this far, framed at this height (m) */
 const SEEN_FROM = 4.5, SEEN_AT = 0.7;
 /** pictured passing the nearest seat once the room to it has grown this much again (m) */
 const PAST_NEAREST = 0.005;
+/** the least his walk back turns round the small table's middle to count as going round it one way (rad) */
+const TURNED_LEAST = 0.5;
 /** a walk's goal this near the broom's corner is his walk back (m) */
 const BROOM_NEAR = 0.3;
 
@@ -50,32 +54,66 @@ export interface RoundWatch { forget(): void; said(): string; problems(): string
 /** What it gives `lab tavern`. */
 export interface BroomBack { lines: string[]; problems: string[]; moments: Pictured[] }
 
-/** A round with the broom: his place frame by frame (room m) and where his walk back begins among them, which way
- *  round it went, walking out its nearest seat, and walking back its nearest seat and when. */
+/** This frame's least room to the seats: how much, what of him and which seat, and the seat's middle (room m). */
+interface RoomNow { room: number; at: string; seat: Vec3 }
+
+/** A stool and what it belongs to: the point its table's middle or the bar's face is at, beside it (room m). */
+interface StoolHome { stool: Stool; home: { x: number; z: number }; name: string }
+
+/** The nearest a stretch of a round came to the seats, pictured once he's past it (a frame on, the room again
+ *  growing). */
+class Nearest {
+  room = Infinity;
+  at = '';
+  readonly seat = new Vec3();
+  seen: Tile[] = [];
+  private pictured = false;
+
+  see(lab: Lab, keeper: Keeper, now: RoomNow): void {
+    if (now.room < this.room) {
+      this.room = now.room;
+      this.at = now.at;
+      this.seat.copy(now.seat);
+      this.pictured = false;
+    } else if (!this.pictured && now.room > this.room + PAST_NEAREST) {
+      this.seen = passing(lab, keeper, this.seat);
+      this.pictured = true;
+    }
+  }
+
+  /** pictured now if it never was (he was nearest at the stretch's end) */
+  finish(lab: Lab, keeper: Keeper): void {
+    if (!this.pictured && this.room < Infinity) this.seen = passing(lab, keeper, this.seat);
+  }
+}
+
+/** A round with the broom, read every frame. */
 interface Trip {
+  /** his place frame by frame (room m), and where his walk back begins among them */
   points: Vec3[];
   backFrom: number;
-  /** 1 clockwise seen from above, -1 counter-clockwise, 0 straight there and back */
+  /** his walk back round the small table: 1 clockwise seen from above, -1 counter-clockwise, and how far (rad) */
   turn: number;
-  /** how far its furthest point is off the straight line from its start to its end (m) */
-  off: number;
-  outNearest: number;
-  outAt: string;
-  nearest: number;
-  nearestAt: string;
-  /** the frame of the nearest walking back (from the walk back's start), and the seat's middle (room m) */
-  nearestFrame: number;
-  seat: Vec3;
+  turned: number;
+  /** the nearest a seat walking out to his first stroke, sweeping, and walking back */
+  out: Nearest;
+  sweeping: Nearest;
+  back: Nearest;
+  /** where his way first went between a stool and what it belongs to, and where he was first pushed off a stool */
+  threaded: string;
+  shoved: string;
 }
 
 const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
 const turnName = (turn: number) => (turn > 0 ? 'clockwise' : turn < 0 ? 'counter-clockwise' : 'straight');
+/** a place on the floor said (room m) */
+const said2 = (p: { x: number; z: number }) => `${p.x.toFixed(2)}, ${p.z.toFixed(2)}`;
 
 /** The least room between him or his broom's head and the seats this frame, which and where. */
-function roomNow(keeper: Keeper, room: Node, benches: Bench[], stools: Stool[]): { room: number; at: string; seat: Vec3 } {
+function roomNow(keeper: Keeper, room: Node, benches: Bench[], stools: Stool[]): RoomNow {
   let least = Infinity, at = '';
   const seat = new Vec3();
-  const point = new Vec3(), local = new Vec3();
+  const local = new Vec3();
   const see = (clear: number, what: string, x: number, z: number, name: string) => {
     if (clear >= least) return;
     least = clear;
@@ -91,39 +129,43 @@ function roomNow(keeper: Keeper, room: Node, benches: Bench[], stools: Stool[]):
     things.push({ what: 'broom\'s head', at: room.worldToLocal(box.getCenter(new Vec3())), r: Math.max(size.x, size.z) / 2 });
   }
   for (const thing of things) {
-    point.copy(thing.at);
-    for (const stool of stools) see(outsideStool(point, stool) - thing.r, thing.what, stool.x, stool.z, 'stool');
+    for (const stool of stools) see(outsideStool(thing.at, stool) - thing.r, thing.what, stool.x, stool.z, 'stool');
     for (const bench of benches) {
       const middle = new Vec3().setFromMatrixPosition(bench.toLocal.clone().invert());
-      see(outsideBox(local.copy(point).applyMatrix4(bench.toLocal), bench.box) - thing.r, thing.what, middle.x, middle.z, 'bench');
+      see(outsideBox(local.copy(thing.at).applyMatrix4(bench.toLocal), bench.box) - thing.r, thing.what, middle.x, middle.z, 'bench');
     }
   }
   return { room: least, at, seat };
 }
 
-/** Which way round a round went: the loop its points make, closed by the straight line from its end to its start,
- *  seen from above (in the room's x and z, seen from over it, a positive area is clockwise), and its furthest point
- *  off that line. */
-function wayRound(points: Vec3[]): { turn: number; off: number } {
-  let area = 0, off = 0;
-  const first = points[0], last = points[points.length - 1];
-  const along = new Vec3(last.x - first.x, 0, last.z - first.z), length = Math.max(along.length(), 1e-6);
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length];
-    area += a.x * b.z - b.x * a.z;
-    off = Math.max(off, Math.abs((a.x - first.x) * along.z - (a.z - first.z) * along.x) / length);
-  }
-  return { turn: off < 0.1 ? 0 : Math.sign(area), off };
+/** Each stool and what it belongs to: the round table it stands by, or the bar's face beside it. */
+function stoolHomes(stools: Stool[]): StoolHome[] {
+  const tables = [TABLES.smallTable, TABLES.partyTable];
+  return stools.map((stool) => {
+    const table = tables.find((t) => Math.hypot(t.x - stool.x, t.z - stool.z) < AT_TABLE);
+    if (table) return { stool, home: { x: table.x, z: table.z }, name: `its table at ${said2(table)}` };
+    return { stool, home: { x: BAR.x - BAR.half, z: stool.z }, name: 'the bar' };
+  });
 }
 
-/** a place on the floor said (room m) */
-const said2 = (p: { x: number; z: number }) => `${p.x.toFixed(2)}, ${p.z.toFixed(2)}`;
+/** whether segment a-b crosses segment c-d (on the floor) */
+function crosses(a: Vec3, b: Vec3, c: { x: number; z: number }, d: { x: number; z: number }): boolean {
+  const side = (p: { x: number; z: number }, q: { x: number; z: number }, r: { x: number; z: number }) =>
+    Math.sign((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
 
-/** his ways planned from `from` to the broom's corner, the shortest and round each side, their points said */
-function plannedWays(tv: TavernKeeper, from: Vec3): string {
-  const said = (side: number) => tv.way([from.x, from.z], [PLACES.broom.x, PLACES.broom.z], side)
-    .map((p) => `(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`).join(' ');
-  return `shortest ${said(0)}; round its left ${said(1)}; round its right ${said(-1)}`;
+/** How far a walk turned round the small table's middle (rad: seen from above, north up, positive clockwise; the
+ *  room's x right and z down the picture). His whole round's loop said nothing: his way out and his way back cross,
+ *  and down the table's east side the round made a figure of eight, its two loops each way. */
+function roundTable(points: Vec3[]): number {
+  const { x, z } = TABLES.smallTable;
+  let turned = 0;
+  for (let i = 1; i < points.length; i++) {
+    const was = Math.atan2(points[i - 1].z - z, points[i - 1].x - x), now = Math.atan2(points[i].z - z, points[i].x - x);
+    turned += Math.atan2(Math.sin(now - was), Math.cos(now - was));
+  }
+  return turned;
 }
 
 /** whether a walk's goal is the broom's corner (his walks between strokes are walks too, a step long) */
@@ -131,17 +173,23 @@ function toBroom(goal: [number, number] | null): boolean {
   return !!goal && Math.hypot(goal[0] - PLACES.broom.x, goal[1] - PLACES.broom.z) < BROOM_NEAR;
 }
 
-/** He sweeps `TRIPS` times, each round traced; `step` steps a frame (the day's, its watch reading it), and `watch`
- *  is the day's furniture watch, said for each round. */
+/** which side of the small table his walk back went (its points west of the table's middle or not) */
+function sideOf(trip: Trip): string {
+  const west = trip.points.slice(trip.backFrom).some((p) => p.x < TABLES.smallTable.x);
+  return west ? 'round the small table\'s west side' : 'down its east side';
+}
+
+/** He sweeps `TRIPS` times, each round read; `step` steps a frame (the day's, its watch reading it), and `watch` is
+ *  the day's furniture watch, said for each round. */
 export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step: () => Promise<void>,
   watch: RoundWatch): Promise<BroomBack> {
-  const lines: string[] = [], problems: string[] = [], trips: Trip[] = [];
+  const lines: string[] = [], problems: string[] = [], trips: Trip[] = [], moments: Pictured[] = [];
   const room = keeper.root.parent!;
   const benches = benchesOf(room), { stools } = furnitureOf(room);
   if (!benches.length || !stools.length) {
-    return { lines, problems: [`round 9: the seats weren't found (${benches.length} benches, ${stools.length} stools)`], moments: [] };
+    return { lines, problems: [`round 9: the seats weren't found (${benches.length} benches, ${stools.length} stools)`], moments };
   }
-  const moments: Pictured[] = [];
+  const homes = stoolHomes(stools);
   const at = () => `${tv.doing().job}: ${tv.doing().step}`;
   for (let n = 0; n < TRIPS; n++) {
     // (after a round he may begin a sweep of his own, his idle tasks among them: taken as the next round, as asked over
@@ -149,7 +197,6 @@ export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step
     const own = tv.doing().job === 'sweep' && (tv.doing().step === 'fetch broom' || toBroom(tv.doing().goal));
     if (!own) tv.setTask('sweep');
     watch.forget();
-    lines.push(`round 9: sweep ${n + 1} ${own ? 'begun on his own' : 'asked'} (${tv.doing().broom})`);
     let fetched = false;
     for (let f = 0; f < FETCH_IN && !fetched; f++) {
       await step();
@@ -160,30 +207,32 @@ export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step
       problems.push(`round 9: sweep ${n + 1}: he never took the broom up (${at()})`);
       break;
     }
-    const trip = await round(lab, tv, keeper, step, room, benches, stools);
+    const trip = await round(lab, tv, keeper, step, room, benches, stools, homes);
     if (!trip) {
       problems.push(`round 9: sweep ${n + 1}: he never came back to put the broom away (${at()})`);
       break;
     }
-    if (n === 0) lines.push(`round 9: his ways planned back from ${said2(trip.points[trip.backFrom])}: ${plannedWays(tv, trip.points[trip.backFrom])}`);
     trips.push(trip);
-    const colour = COLOUR_NAMES[n % COLOUR_NAMES.length];
-    const said = `round ${n + 1} (${colour}): ${turnName(trip.turn)}, walking back from ${said2(trip.points[trip.backFrom])}; `
-      + `nearest a seat walking out ${trip.outAt}; walking back ${trip.nearestAt} (${(trip.nearestFrame / 60).toFixed(1)} s in)`;
-    lines.push(`round 9: ${said}`, `  round ${n + 1}, ${turnName(trip.turn)}: ${watch.said()}`);
-    problems.push(...watch.problems().map((problem) => `round ${n + 1}, ${turnName(trip.turn)}: ${problem}`));
-    moments.push({ label: `broomback-${n + 1}-passing`, tiles: trip.seen, notes: [said] });
-    const swept = `round ${n + 1} (${colour}): sweeping, nearest a seat ${trip.sweptAt}`;
-    lines.push(`round 9: ${swept}`);
-    moments.push({ label: `broomback-${n + 1}-sweeping`, tiles: trip.sweptSeen, notes: [swept] });
-    const least = Math.min(trip.nearest, trip.outNearest);
-    if (least < BACK_CLEAR_LEAST) problems.push(`round 9: round ${n + 1} with the broom came ${cm(least)} from a seat (at least ${cm(BACK_CLEAR_LEAST)})`);
+    const name = `round ${n + 1} (${COLOUR_NAMES[n % COLOUR_NAMES.length]}, ${own ? 'begun on his own' : 'asked'})`;
+    const deg = Math.round(Math.abs(trip.turned) * 180 / Math.PI);
+    lines.push(`round 9: ${name}: walking back ${sideOf(trip)} from ${said2(trip.points[trip.backFrom])}, ${turnName(trip.turn)} round it (${deg} degrees)`,
+      `  nearest a seat walking out ${trip.out.at}`, `  sweeping ${trip.sweeping.at}`, `  walking back ${trip.back.at}`,
+      `  ${trip.threaded || 'never between a stool and its table or the bar'}; ${trip.shoved || 'never pushed off a stool'}`,
+      `  ${watch.said()}`);
+    for (const [stretch, nearest] of [['walking out', trip.out], ['sweeping', trip.sweeping], ['walking back', trip.back]] as const) {
+      if (nearest.room < BACK_CLEAR_LEAST) problems.push(`round 9: ${name}, ${stretch}: ${nearest.at} (at least ${cm(BACK_CLEAR_LEAST)})`);
+    }
+    if (trip.threaded) problems.push(`round 9: ${name}: ${trip.threaded}`);
+    if (trip.shoved) problems.push(`round 9: ${name}: ${trip.shoved}`);
+    problems.push(...watch.problems().map((problem) => `${name}: ${problem}`));
+    moments.push({ label: `broomback-${n + 1}-back`, tiles: trip.back.seen, notes: [`${name}, walking back ${sideOf(trip)}: ${trip.back.at}`] });
+    moments.push({ label: `broomback-${n + 1}-sweeping`, tiles: trip.sweeping.seen, notes: [`${name}, sweeping: ${trip.sweeping.at}`] });
     // (till his next step's begun: his job's name stays the sweep's till then)
     for (let f = 0; f < PUT_IN && ['put back broom', ''].includes(tv.doing().step); f++) await step();
   }
   for (let n = 1; n < trips.length; n++) {
     if (trips[n].turn === trips[n - 1].turn) {
-      problems.push(`round 9: rounds ${n} and ${n + 1} with the broom both went ${turnName(trips[n].turn)}`);
+      problems.push(`round 9: walks back ${n} and ${n + 1} with the broom both went ${turnName(trips[n].turn)} round the small table`);
     }
   }
   // (a plan a pair of rounds, one each way: four drawn in one, each walked back over the others)
@@ -193,89 +242,39 @@ export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step
   return { lines, problems, moments };
 }
 
-/** A round's pictures: him passing the seat he came nearest walking back, and sweeping. */
-interface Pictures { seen: Tile[]; sweptSeen: Tile[]; sweptNearest: number; sweptAt: string }
-
-/** The nearest of a stretch of a round to the seats, pictured once he's past it (a frame on, the room again growing):
- *  `see` each frame. */
-class Nearest {
-  room = Infinity;
-  at = '';
-  frame = 0;
-  readonly seat = new Vec3();
-  seen: Tile[] = [];
-  private pictured = false;
-
-  see(lab: Lab, keeper: Keeper, now: { room: number; at: string; seat: Vec3 }, frame: number): void {
-    if (now.room < this.room) {
-      this.room = now.room;
-      this.at = now.at;
-      this.frame = frame;
-      this.seat.copy(now.seat);
-      this.pictured = false;
-    } else if (!this.pictured && now.room > this.room + PAST_NEAREST) {
-      this.seen = passing(lab, keeper, this.seat);
-      this.pictured = true;
-    }
-  }
-
-  /** pictured now if it never was (he was nearest at the stretch's end) */
-  finish(lab: Lab, keeper: Keeper): void {
-    if (!this.pictured && this.room < Infinity) this.seen = passing(lab, keeper, this.seat);
-  }
-}
-
-/** One round, from the broom taken up till he's at its corner to put it back: traced, his walks read against the
- *  seats, and him pictured passing the seat he came nearest walking back (once he's past it, a frame on); none if he
- *  never came back. */
+/** One round, from the broom taken up till he's at its corner to put it back, read every frame; none if he never
+ *  came back. */
 async function round(lab: Lab, tv: TavernKeeper, keeper: Keeper, step: () => Promise<void>, room: Node,
-  benches: Bench[], stools: Stool[]): Promise<(Trip & Pictures) | null> {
-  const trip = {
-    points: [] as Vec3[], backFrom: -1, turn: 0, off: 0, outNearest: Infinity, outAt: '', nearest: Infinity, nearestAt: '',
-    nearestFrame: 0, seat: new Vec3(), seen: [] as Tile[], sweptSeen: [] as Tile[], sweptNearest: Infinity, sweptAt: '',
+  benches: Bench[], stools: Stool[], homes: StoolHome[]): Promise<Trip | null> {
+  const trip: Trip = {
+    points: [], backFrom: -1, turn: 0, turned: 0, out: new Nearest(), sweeping: new Nearest(), back: new Nearest(), threaded: '', shoved: '',
   };
-  let swept = false, pictured = false;
-  // (sweeping: his strokes and the steps between them, where the round 8 rule keeps him 30 cm from every stool)
-  const sweeping = new Nearest();
+  let swept = false;
   for (let f = 0; f < ROUND_IN && tv.doing().step !== 'put back broom'; f++) {
-    const doing = tv.doing();
-    trip.points.push(keeper.root.position.clone());
+    const doing = tv.doing(), here = keeper.root.position.clone();
+    trip.points.push(here);
     if (doing.step === 'sweep' || doing.step === 'ready broom') swept = true;
-    if (swept && !(doing.step === 'walk' && toBroom(doing.goal))) {
-      const now = roomNow(keeper, room, benches, stools);
-      now.at += ` (at ${said2(keeper.root.position)}, ${doing.step})`;
-      sweeping.see(lab, keeper, now, f);
-    }
-    // (walking out: from the broom's corner to his first stroke; between his strokes his steps are the sweep's)
-    if (doing.step === 'walk' && (!swept || toBroom(doing.goal))) {
-      const now = roomNow(keeper, room, benches, stools);
-      now.at += ` (at ${said2(keeper.root.position)}, walking to ${doing.goal ? said2({ x: doing.goal[0], z: doing.goal[1] }) : '?'})`;
-      const back = swept && toBroom(doing.goal);
-      if (back && trip.backFrom < 0) trip.backFrom = trip.points.length - 1;
-      if (!back && now.room < trip.outNearest) {
-        trip.outNearest = now.room;
-        trip.outAt = now.at;
+    const back = swept && doing.step === 'walk' && toBroom(doing.goal);
+    if (back && trip.backFrom < 0) trip.backFrom = trip.points.length - 1;
+    const now = roomNow(keeper, room, benches, stools);
+    now.at += ` (at ${said2(here)}, ${doing.step})`;
+    (back ? trip.back : swept ? trip.sweeping : trip.out).see(lab, keeper, now);
+    const was = trip.points[trip.points.length - 2];
+    for (const { stool, home, name } of homes) {
+      if (!trip.threaded && was && crosses(was, here, stool, home)) {
+        trip.threaded = `between the stool at ${said2(stool)} and ${name}, at ${said2(here)} (${doing.step})`;
       }
-      if (back && now.room < trip.nearest) {
-        trip.nearest = now.room;
-        trip.nearestAt = now.at;
-        trip.nearestFrame = trip.points.length - 1 - trip.backFrom;
-        trip.seat.copy(now.seat);
-        pictured = false;
-      } else if (back && !pictured && now.room > trip.nearest + PAST_NEAREST) {
-        trip.seen = passing(lab, keeper, trip.seat);
-        pictured = true;
+      const off = Math.hypot(here.x - stool.x, here.z - stool.z);
+      if (!trip.shoved && off < STOOL_BODY + SHOVED_WITHIN) {
+        trip.shoved = `pushed off the stool at ${said2(stool)}, his middle ${cm(off)} from its middle (${doing.step})`;
       }
     }
     await step();
   }
   if (tv.doing().step !== 'put back broom' || trip.backFrom < 0) return null;
-  if (!pictured) trip.seen = passing(lab, keeper, trip.seat);
-  sweeping.finish(lab, keeper);
-  trip.sweptSeen = sweeping.seen;
-  trip.sweptNearest = sweeping.room;
-  trip.sweptAt = sweeping.at;
-  Object.assign(trip, wayRound(trip.points));
+  for (const stretch of [trip.out, trip.sweeping, trip.back]) stretch.finish(lab, keeper);
+  trip.turned = roundTable(trip.points.slice(trip.backFrom));
+  trip.turn = Math.abs(trip.turned) < TURNED_LEAST ? 0 : Math.sign(trip.turned);
   return trip;
 }
 
@@ -328,9 +327,9 @@ function plan(lab: Lab, room: Node, trips: Trip[], from: number, to: number, ben
   try {
     const notes: string[] = [];
     for (let n = from; n < to; n++) {
-      const trip = trips[n];
-      notes.push(`${COLOUR_NAMES[n % COLOUR_NAMES.length]}: round ${n + 1}, ${turnName(trip.turn)}; nearest a seat walking out `
-        + `${cm(trip.outNearest)}, walking back ${cm(trip.nearest)}`);
+      const trip = trips[n], least = Math.min(trip.out.room, trip.sweeping.room, trip.back.room);
+      notes.push(`${COLOUR_NAMES[n % COLOUR_NAMES.length]}: round ${n + 1}, walking back ${sideOf(trip)}, ${turnName(trip.turn)} round it; `
+        + `nearest a seat ${cm(least)} (walking back ${cm(trip.back.room)})`);
     }
     const how = 'north up; from the broom\'s corner (east, by the bar\'s end) out to sweep and back, the walk back thicker; '
       + 'arrowheads point the way he went; stools and benches outlined in grey';

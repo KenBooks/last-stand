@@ -78,7 +78,7 @@ export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickB
 /** Round 9's canaries (Kenneth's notes): `nonstop`, his wipe at the counter going on without a rest, as before;
  *  `lowerFloats`, his lower hand sent a fixed way down the broom's handle, past his reach, as before (with keeper.ts's
  *  `KEEPER_GRIP9.back`, his fist seated by its back); `oneWay`, every
- *  walk the shortest way and every sweep round the floor the same way, the same line each time, as before; `arcBack`, his way turned back behind him as he walks
+ *  walk the shortest way, the floor swept down and back past the small table's stool and walked straight home after, as before; `arcBack`, his way turned back behind him as he walks
  *  walked round in an arc, as before; `benchMiddles`, a bench
  *  kept off by the one circle round its middle as he stands to take up a mug, as before;
  *  `braceFist`, his hand braced on a table a fist beside the one reaching for the mug, as before. */
@@ -138,9 +138,24 @@ export const SWEEP_HOLD = { top: [0.36, 1.2, 0.1] as const, draw: 0.05, head: [0
  *  turn round `sides` (`TavernNav.path`'s side: 1 the left of his way there, -1 its right): planned the shortest
  *  way every time, he walked the same line past the same stools every time (from play: "vary his route, sometimes
  *  clockwise and sometimes counter-clockwise"). It changes a way only where something stands between: his walk back
- *  from sweeping has nothing, and asked round either side it was the same line; his sweeps go round the floor one
- *  way and the other in turn instead (`sweepsDone`) */
+ *  from sweeping has nothing, and asked round either side it was the same line; it goes by set points round the
+ *  small table instead (`ROUND_TABLE`), one side and the other in turn (`sweepsDone`) */
 const WAY_ROUND = { from: 2.5, sides: [1, -1, -1, 1, -1, 1, 1, -1] as const };
+/** his walk back to the broom's corner after sweeping, round the small table and its stools on the outside, one side
+ *  and the other in turn (`sweepsDone`): set points the walk passes (room m). East: down between the table's stool and
+ *  the bar stools, his broom (carried at his left) towards the bar's, 33 cm off their feet. West: round the table's
+ *  far side on a circle 1.85 m round its middle, the broom towards the table, its head some 15 cm outside the stools'
+ *  feet between the points (carried 0.65 m out at most), the party table's stools on his other side. Both come in to
+ *  the bar's end along 1.95, the broom 30 cm and more off the end bar stool's feet (along 1.5 it came 18 cm). Planned the
+ *  shortest way, his last stroke back went down between the table's stool and the bar stools, 20 to 30 cm from its
+ *  middle, and his broom's head went 26 to 29 cm into it, his left ankle 11 to 20 (from play: "he stumbles on the chair
+ *  walking back with the broom"; "go round the table"; `lab tavern --parts broomback`) */
+/** the strokes of `SWEEP` he sweeps (its points: up by the bar stools to its north end) */
+const SWEPT_UP = 3;
+const ROUND_TABLE = {
+  east: [[1.95, 1.95], [3.4, 1.95]],
+  west: [[0.3, -2.05], [-1.01, -1.51], [-1.55, -0.2], [-1.01, 1.11], [0.3, 1.95], [3.4, 1.95]],
+} as const satisfies Record<string, readonly (readonly [number, number])[]>;
 /** collecting a mug from a table, the least his right hand's brace on its edge lies to his right (m) */
 const BRACE_ASIDE = 0.18;
 /** how far out to his right he plants his hand on a table to lean on it (m, from his middle) */
@@ -413,7 +428,7 @@ const BENCH_STAND = 0.285;
 const STOOL_FEET = 0.05;
 /** the least his middle comes to a stool's middle, wherever his steps take him (m: its legs' feet some 0.25 out, his
  *  knee 0.19 from his middle as he strides) */
-const STOOL_BODY = 0.45;
+export const STOOL_BODY = 0.45;
 /** collecting from a table: his reach from his spot to the mug (m) at which he bends his least and at which his most,
  *  and the two */
 // (a little bent however near the mug: stood upright over a near one, his forearm folded into his belly to take it,
@@ -550,6 +565,8 @@ interface Step {
   /** work done walking slowly from `spot` to here (the bar wiped along its length, the floor swept) */
   along?: Spot;
   walk?: boolean;
+  /** a walk's set points (room m), passed in turn on the way to `spot`: each leg planned round everything in the room */
+  via?: readonly (readonly [number, number])[];
   dur: number;
   /** his body over the step, at `k` (0..1) of it and `t` s in */
   pose?: (k: number, t: number) => Partial<KeeperPose>;
@@ -1532,13 +1549,10 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       },
     }],
     sweep: () => {
-      const along = KEEPER_TURN8.sweepByStools ? SWEEP_BY_STOOLS : SWEEP;
-      // (every other sweep round the floor the other way, his round from the broom and back to it clockwise one time
-      // and counter-clockwise the next: the way back from his last stroke to the broom has nothing between, so asked
-      // round either side it was planned the same straight line past the same stool every time, from play: "when he
-      // walks back with the broom ... go different ways (counter clockwise and clockwise, not always same)",
-      // `lab tavern --parts broomback`)
-      const way = sweepsDone % 2 && !KEEPER_ROUND9.oneWay ? [...along].reverse() : along;
+      // (swept up by the bar stools alone, his broom's head swung to his right, away from the small table: swept back
+      // down beside it, his head swung into its stool going down and his ankle went into it coming back up, and he
+      // walks back round the table instead, `ROUND_TABLE`; the canary's the old way, down and back, straight home)
+      const way = KEEPER_TURN8.sweepByStools ? SWEEP_BY_STOOLS : KEEPER_ROUND9.oneWay ? SWEEP : SWEEP.slice(0, SWEPT_UP);
       const steps: Step[] = [walkTo(PLACES.broom), toolStep('broom', true), ...walkOut({ x: way[0][0], z: way[0][1], facing: 0 })];
       for (let i = 0; i + 1 < way.length; i++) {
         const from = { x: way[i][0], z: way[i][1], facing: 0 }, to = { x: way[i + 1][0], z: way[i + 1][1], facing: 0 };
@@ -1562,7 +1576,10 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
           },
         });
       }
-      steps.push(...walkBack(), walkTo(PLACES.broom), toolStep('broom', false));
+      // (round the small table, one side and then the other, his round with the broom clockwise one time and
+      // counter-clockwise the next: "go different ways (counter clockwise and clockwise, not always same)")
+      const round = KEEPER_ROUND9.oneWay ? undefined : ROUND_TABLE[sweepsDone % 2 ? 'west' : 'east'];
+      steps.push(...walkBack(), { ...walkTo(PLACES.broom), via: round }, toolStep('broom', false));
       return steps;
     },
     stoke: () => [...walkOut(PLACES.poker), walkTo(PLACES.poker), toolStep('poker', true), walkTo(PLACES.hearth), {
@@ -1738,9 +1755,11 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       steppingOut = !nav().free(me.x, me.z);
       const far = Math.hypot(s.spot.x - me.x, s.spot.z - me.z) >= WAY_ROUND.from;
       // (his broom carried: his other walks were tuned along their shortest ways, at the tables' stools)
-      wayRound = far && holding === 'broom' && !KEEPER_ROUND9.oneWay ? WAY_ROUND.sides[walksRound++ % WAY_ROUND.sides.length] : 0;
-      const way = nav().path([me.x, me.z], [s.spot.x, s.spot.z], wayRound);
-      route = way.length ? way.map((p) => [p[0], p[1]] as [number, number]) : [[s.spot.x, s.spot.z]];
+      // (a walk through set points goes by them, never biased: `ROUND_TABLE`)
+      wayRound = !s.via && far && holding === 'broom' && !KEEPER_ROUND9.oneWay ? WAY_ROUND.sides[walksRound++ % WAY_ROUND.sides.length] : 0;
+      viaAt = [];
+      const way = wayThrough(s, [], wayRound);
+      route = way.length ? way : [[s.spot.x, s.spot.z]];
       let at: [number, number] = [me.x, me.z];
       for (const point of route) {
         walkLength += Math.hypot(point[0] - at[0], point[1] - at[1]);
@@ -1921,11 +1940,31 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   function heroBodies(): { x: number; z: number; r: number }[] {
     return heroes().map((h) => room(h.player.pos)).map((at) => ({ x: at.x, z: at.z, r: 0.3 }));
   }
+  /** where along his route each of its walk's set points passed so far is (`Step.via`: the route's index of each; -1
+   *  one passed before the route was planned again) */
+  let viaAt: number[] = [];
+  /** His way from where he stands to `s`, through its set points not yet passed (`viaAt` before `routeAt`), each leg
+   *  planned round everything in the room and `others`; where each point is in it kept in `viaAt`. */
+  function wayThrough(s: Step, others: readonly { x: number; z: number; r: number }[], side: number): [number, number][] {
+    const via = s.via ?? [];
+    const passed = viaAt.filter((at) => at < routeAt).length;
+    const way: [number, number][] = [];
+    let at: [number, number] = [me.x, me.z];
+    viaAt = new Array<number>(passed).fill(-1);
+    const goals = [...via.slice(passed), [s.spot.x, s.spot.z] as const];
+    goals.forEach((goal, i) => {
+      const leg = nav().pathAround(at, [goal[0], goal[1]], others, side);
+      for (const p of leg.length ? leg : [goal]) way.push([p[0], p[1]]);
+      at = way[way.length - 1];
+      if (passed + i < via.length) viaAt.push(way.length - 1);
+    });
+    return way;
+  }
   /** His way to `s` planned again from where he stands: round the heroes about (`round`), and stepped aside first. */
   function replan(s: Step, round: boolean, aside = false): void {
-    const way = nav().pathAround([me.x, me.z], [s.spot.x, s.spot.z], round ? heroBodies() : [], wayRound);
+    const way = wayThrough(s, round ? heroBodies() : [], wayRound);
     if (!way.length) return;
-    route = way.map((p) => [p[0], p[1]] as [number, number]);
+    route = way;
     if (aside) {
       const side = me.facing + Math.PI / 2;
       for (const turn of [0, Math.PI]) {

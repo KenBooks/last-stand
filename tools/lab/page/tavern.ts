@@ -763,8 +763,8 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
       }
     }
     if (options.parts.includes('broomback')) {
-      // (his walks back from sweeping, each traced, each the other way round from the last; the canary sends him one
-      // way every time, as before round 9)
+      // (his rounds with the broom, read every frame, each the other way round from the last, his walk back round the
+      // small table; the canary's the old route: swept down and back past the table's stool, straight home, one way)
       await stand(lab, BY_DOOR, Math.PI / 2);
       watch.forget();
       if (options.canary) KEEPER_ROUND9.oneWay = true;
@@ -776,10 +776,15 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
         lines.push(...back.lines);
         moments.push(...back.moments);
         if (options.canary) {
+          // (the old route: every round one way, and him or his broom into the small table's stool)
           const same = (problem: string) => problem.includes('both went');
-          if (back.problems.some(same)) lines.push('broomback canary: caught his walks back going the same way');
-          else problems.push('broomback canary: his walks back the same way went unseen');
-          problems.push(...back.problems.filter((problem) => !same(problem)));
+          const touched = (problem: string) => problem.includes('from the stool at 0.92, 0.22');
+          if (back.problems.some(same)) lines.push('broomback canary: caught his rounds going the same way');
+          else problems.push('broomback canary: his rounds the same way went unseen');
+          if (back.problems.some(touched)) lines.push('broomback canary: caught him in the small table\'s stool');
+          else problems.push('broomback canary: the old route into the small table\'s stool went unseen');
+          const caught = (problem: string) => same(problem) || problem.includes('stool');
+          problems.push(...back.problems.filter((problem) => !caught(problem)));
         } else problems.push(...back.problems);
       } finally {
         KEEPER_ROUND9.oneWay = false;
