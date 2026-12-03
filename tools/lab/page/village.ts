@@ -108,6 +108,7 @@ import { daisOpensCompileNothing } from './villageDaisOpens';
 import { arrowsStickInGround } from './villageArrows';
 import { grassNotThroughProps } from './villageGrassThrough';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { putAway, setTraceConsent, traceConsent } from '../../../src/perf/consent';
 
 export interface VillageOptions {
   canary: boolean;
@@ -173,14 +174,21 @@ const realNow = (): number => window.__labClock.realNow();
  * The village checked as a player walks it, each pipeline made as it's asked for (`PIPELINES.atOnce`): compiled
  * aside, its draws left out a varying number of frames, with the suite's 8 sessions on one GPU checks that passed
  * alone failed in it (a lamp flickering, the fog warmer, the grass undrawn), and a check's lines followed the load.
+ * The slow game's prompt is kept away too (`src/perf/consent.ts`, as `tutorial.ts` keeps it): with the suite's 4
+ * sessions booting at once each boot counted as slow and its prompt came up, and every frame of the checks after it
+ * was drawn with it on, `fogUnderRoofs`, `doorConeOpens` and `doorConeFromStair` failing in the suite alone.
  */
 export async function village(lab: Lab, options: VillageOptions): Promise<Report> {
   const atOnce = PIPELINES.atOnce;
+  const consentWas = traceConsent();
   PIPELINES.atOnce = true;
+  setTraceConsent('off');
+  putAway();
   try {
     return await villageChecked(lab, options);
   } finally {
     PIPELINES.atOnce = atOnce;
+    setTraceConsent(consentWas);
   }
 }
 
