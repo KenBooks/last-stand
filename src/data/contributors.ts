@@ -83,6 +83,7 @@ export const CONTRIBUTORS: readonly Contributor[] = [
     ],
     links: [
       { label: 'GitHub', url: 'https://github.com/ShamanicArts' },
+      { label: 'LinkedIn', url: 'https://www.linkedin.com/in/shamanicarts' },
       { label: 'X', url: 'https://x.com/shamanic_arts' },
     ],
   },
