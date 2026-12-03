@@ -169,8 +169,26 @@ export function initCoop(): void {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) rv.addEventListener(ev, hold(false));
   bindSpectate();
   initFriends();
-  onFriends(() => { if (friendsShown()) renderCoop(); });
+  onFriends(() => { if (friendsShown()) renderFriendsNews(); });
   renderCoop();
+}
+
+/** the friends' news held while a field is typed in that a rewrite would take away, shown as it's let go */
+let newsHeld = false;
+
+/** The friends as they're now told shown: at once, or, where the browser can't keep a field typed in across the
+ *  rewrite (`typingWouldBeLost`), once it's let go (a refresh every 8 s closed a phone's keyboard). */
+function renderFriendsNews(): void {
+  if (!typingWouldBeLost()) {
+    renderCoop();
+    return;
+  }
+  if (newsHeld) return;
+  newsHeld = true;
+  document.activeElement!.addEventListener('focusout', () => {
+    newsHeld = false;
+    if (friendsShown()) renderCoop();
+  }, { once: true });
 }
 
 /** The watching bar's buttons (`game/spectate.ts`), each a key's touch path: the next and previous partner and free
@@ -310,9 +328,80 @@ export function renderCoop(): void {
   // (the dialog's Close lives in its foot: taken out before the body is written afresh, put back in its slot after)
   const close = $('#btn-coop-close');
   body.parentElement!.append(close);
+  const typing = setTypingAside(body);
   renderBody(body);
+  if (typing) putTypingBack(body, typing);
   body.querySelector('.coop-close-slot')?.append(close);
 }
+
+/** Whether this browser moves an element without it leaving the page (`moveBefore`): its focus, its caret and a
+ *  phone keyboard's word in the making kept. */
+const movesKeeping = typeof (Element.prototype as { moveBefore?: unknown }).moveBefore === 'function';
+
+/** Whether the field typed in is kept across the dialog's rewrites (off: `lab friends --canary`'s fault, the field
+ *  rewritten with the dialog as it was before). */
+export const TYPING_KEPT = { on: true };
+
+/** Whether a phone's keyboard (an IME) is making a word in the field that has the focus: its caret isn't set then,
+ *  which would end the word. */
+let composing = false;
+document.addEventListener('compositionstart', () => { composing = true; }, true);
+document.addEventListener('compositionend', () => { composing = false; }, true);
+
+/** A field set aside from the rewrite, and its caret as it was. */
+interface Typing {
+  field: HTMLInputElement;
+  from: number | null;
+  to: number | null;
+}
+
+/** `node` moved before `before` in `parent` without leaving the page (`moveBefore`). */
+const moveKeeping = (parent: Node, node: Element, before: Node | null): void =>
+  (parent as Node & { moveBefore(node: Node, before: Node | null): void }).moveBefore(node, before);
+
+/** The dialog's field being typed in, set aside out of the dialog (out of the rewrite) where it can be moved without
+ *  leaving the page; null where none is, or where it can't. Rewritten with the body, a phone's field was a new
+ *  element at every refresh of the friends (every 8 s with the Friends tab open) and every letter of the rooms'
+ *  search: the old one's blur closed the phone's keyboard and lost the word it was making, and the new one's focus
+ *  given by the page opens none (from play: a friend's code couldn't be typed on a phone). */
+function setTypingAside(body: HTMLElement): Typing | null {
+  const field = document.activeElement;
+  if (!TYPING_KEPT.on || !movesKeeping) return null;
+  if (!(field instanceof HTMLInputElement) || !field.id || !body.contains(field)) return null;
+  // (out of the dialog, at the page's end: beside its body it stood in the box the kit draws, which followed it there)
+  const typing = { field, from: field.selectionStart, to: field.selectionEnd };
+  moveKeeping(document.body, field, null);
+  return typing;
+}
+
+/** The field set aside put in the place of its rewritten self (its attributes taken from it: disabled, a new
+ *  placeholder), still focused, its value and caret its own; let go where the rewrite has no field of its id. */
+function putTypingBack(body: HTMLElement, { field, from, to }: Typing): void {
+  const fresh = body.querySelector<HTMLInputElement>(`#${field.id}`);
+  if (!fresh || fresh.tagName !== field.tagName || fresh.type !== field.type) {
+    field.remove();
+    return;
+  }
+  for (const name of field.getAttributeNames()) if (!fresh.hasAttribute(name)) field.removeAttribute(name);
+  // (`value` is the field's start, not what's in it: what's typed stays)
+  for (const name of fresh.getAttributeNames()) if (name !== 'value') field.setAttribute(name, fresh.getAttribute(name)!);
+  // (what's typed is kept as it is, a phone's word in the making with it; a value the game wrote differently, the
+  // code emptied as its request is sent, is the game's)
+  if (fresh.value !== field.value) field.value = fresh.value;
+  moveKeeping(fresh.parentNode!, field, fresh);
+  fresh.remove();
+  // (moved, a field's caret went to its start, and the next letter typed before the code: put back where it was, but
+  // in a word a phone's keyboard is making, whose caret stays its own)
+  const moved = field.selectionStart !== from || field.selectionEnd !== to;
+  if (!composing && moved && from !== null && to !== null && field.type !== 'search') field.setSelectionRange(from, to);
+}
+
+/** Whether a field of the dialog is being typed in that a rewrite would take away (no `moveBefore` to keep it). */
+export const typingWouldBeLost = (): boolean => {
+  const field = document.activeElement;
+  if (!TYPING_KEPT.on || movesKeeping) return false;
+  return field instanceof HTMLInputElement && Boolean(field.closest('#coop .coop-body'));
+};
 
 /** The dialog's title and, beside it, its tabs or its room (one row: the owner's "more compact... a single line"). */
 const headHtml = (beside: string): string => `<div class="coop-head"><h2 class="coop-title">Play together</h2>${beside}</div>`;

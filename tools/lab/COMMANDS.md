@@ -680,8 +680,11 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   village's keys W A S D I M E first, which the game must not hear nor open anything for, then half the code, the
   dialog written afresh as the friends' 8 s read writes it, a click away, written afresh again, the rest) and sent by
   Enter, the field holding its text and focus throughout and empty once sent (from play: what was typed "deletes
-  itself": the field was written empty with every render), and Pell's on touch (the field tapped, the code put in as
-  a phone's keyboard puts it, written afresh, Send request tapped), the request shown in the
+  itself": the field was written empty with every render), and Pell's on touch (the field tapped once the tab is laid
+  out where the engine draws it, half the code begun as a phone's keyboard begins a word, not yet committed,
+  `lab.compose`, the friends told afresh, the word committed and the rest typed, Send request tapped: through the
+  refresh the field must stay the one typed in, focused, its word still being made, from play: a friend's code
+  couldn't be typed on a phone), the request shown in the
   asked one's tab with the tab's badge and not a friendship till accepted from its row, then both listing each other
   online; a private room opened with "Friends can see and join it", shown in a friend's list with Join, which takes
   them in; a friend invited from the room's invite list, the invite's toast on their game, its Join taking them in; a
@@ -692,8 +695,11 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   drawn over other text in a room's cards, the friends' rows or the invite's banner (`page/textOverlap.ts`, from
   Victor's review of #700); the canary lays the cards out as they were before it (a class name run on over the stats'
   labels), which must be found; and Ysolde's page empties the friend code's field each time the dialog writes it
-  (`friendsPlantTypedLost`, the fault as it was), which the typing must find before the plant is taken out.
-  Pictures `1b-code-typed` and `1c-request-sent` are Ysolde's field typed in and sent.
+  (`friendsPlantTypedLost`, the fault as it was), which the typing must find before the plant is taken out; and
+  Pell's field is written afresh with the dialog through the refresh (`TYPING_KEPT` off, the fault as it was), which
+  must be found (`phoneTypingLost`).
+  Pictures `1b-code-typed` and `1c-request-sent` are Ysolde's field typed in and sent, `1d-code-tapped` Pell's
+  typed by a phone's keyboard through the refresh.
 
 - `practice`: casting in the lobby and in the runs it starts, the hero's every skill on a key with a cooldown of a
   second or more (its effect's own `fire` counted) cast, then cast again as soon as he is free (no cast, channel, aim
