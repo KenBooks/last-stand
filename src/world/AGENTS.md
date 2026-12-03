@@ -136,6 +136,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   broom's head is aimed straight ahead of his fist first and swung to its place as his fist comes before him (`sweepHold`'s
   `ready`): laid towards its place at once, its handle crossed his left thigh. A walk with his broom of 2.5 m or more is sent round one side or
   the other in turn (`WAY_ROUND`, `TavernNav.path`'s `side`): the same line every time, from play, "vary his route";
+  where nothing stands between, asked round either side the planner gives the same line, and his walk back from
+  sweeping has nothing: every other sweep goes round the floor the other way instead (`sweepsDone`, counted as the
+  broom leaves his hand: counted as its put back began, one called off and begun again counted twice), his round
+  with the broom clockwise one time and counter-clockwise the next (`lab tavern --parts broomback`);
   his other walks keep their shortest ways, tuned at the tables' stools. The broom is carried a little further out
   (`BROOM_CARRY`: his thigh met it walking round a table). Collecting from a table, his right hand braces on its edge
   only where that lies out to his right (`BRACE_ASIDE`: at a round table his forearm crossed his belly to it).

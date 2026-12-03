@@ -151,6 +151,17 @@ export class FurnitureWatch {
    *  run after the turn back, the walks' minute held no sweep, and they failed on it) */
   sweepAsked = true;
 
+  /** what's been read forgotten, to read a stretch of his day alone (each of `lab tavern --parts broomback`'s rounds) */
+  forget(): void {
+    for (const worst of [this.stoolRoom, this.into, this.barrelRoom, this.postRoom, this.inCask]) {
+      worst.value = -Infinity;
+      worst.at = '';
+    }
+    this.sweepFrames = 0;
+    this.shelfFrames = 0;
+    this.caskFrames = 0;
+  }
+
   read(keeper: Keeper, room: Node, job: string, step: string, said: string): void {
     // (said with his last few seconds' trail, where he went into something: what took him there)
     this.frame++;

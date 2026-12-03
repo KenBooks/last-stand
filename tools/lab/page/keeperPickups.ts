@@ -45,7 +45,7 @@ const SEEN_NEAREST = 2.4, SEEN_FARTHEST = 5, SEEN_IN = 0.3, SEEN_AT = 0.8;
 export interface Pickups { lines: string[]; problems: string[]; moments: Pictured[] }
 
 /** A drawn bench: the room's frame into its own, and its parts' box there. */
-interface Bench { at: string; toLocal: Mat4; box: Box3 }
+export interface Bench { at: string; toLocal: Mat4; box: Box3 }
 
 /** A spot a mug is left at, on a table: `id` what `--scenarios` names it by. */
 interface MugSpot { top: TableTop; x: number; z: number; name: string; id: string }
@@ -83,7 +83,7 @@ function mugSpots(): MugSpot[] {
 }
 
 /** every bench in the room as it's drawn: its parts' box in its own frame */
-function benchesOf(room: Node): Bench[] {
+export function benchesOf(room: Node): Bench[] {
   room.updateMatrixWorld(true);
   const benches: Bench[] = [];
   room.traverse((o) => {
@@ -102,7 +102,7 @@ function benchesOf(room: Node): Bench[] {
 }
 
 /** How far outside a box a point is (m, less than 0 inside). */
-function outsideBox(p: Vec3, box: Box3): number {
+export function outsideBox(p: Vec3, box: Box3): number {
   const dx = Math.max(box.min.x - p.x, p.x - box.max.x), dy = Math.max(box.min.y - p.y, p.y - box.max.y);
   const dz = Math.max(box.min.z - p.z, p.z - box.max.z);
   if (dx <= 0 && dy <= 0 && dz <= 0) return Math.max(dx, dy, dz);
@@ -110,7 +110,7 @@ function outsideBox(p: Vec3, box: Box3): number {
 }
 
 /** How far outside a stool a point is (m): round its legs below its top, round its seat's edge over it. */
-function outsideStool(p: Vec3, stool: Stool): number {
+export function outsideStool(p: Vec3, stool: Stool): number {
   const across = Math.hypot(p.x - stool.x, p.z - stool.z) - stool.r, over = p.y - stool.top;
   if (over <= 0) return across;
   return across <= 0 ? over : Math.hypot(across, over);

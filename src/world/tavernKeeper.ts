@@ -78,7 +78,7 @@ export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickB
 /** Round 9's canaries (Kenneth's notes): `nonstop`, his wipe at the counter going on without a rest, as before;
  *  `lowerFloats`, his lower hand sent a fixed way down the broom's handle, past his reach, as before (with keeper.ts's
  *  `KEEPER_GRIP9.back`, his fist seated by its back); `oneWay`, every
- *  walk the shortest way, the same line each time, as before; `arcBack`, his way turned back behind him as he walks
+ *  walk the shortest way and every sweep round the floor the same way, the same line each time, as before; `arcBack`, his way turned back behind him as he walks
  *  walked round in an arc, as before; `benchMiddles`, a bench
  *  kept off by the one circle round its middle as he stands to take up a mug, as before;
  *  `braceFist`, his hand braced on a table a fist beside the one reaching for the mug, as before. */
@@ -137,7 +137,9 @@ export const SWEEP_HOLD = { top: [0.36, 1.2, 0.1] as const, draw: 0.05, head: [0
 /** a walk with his broom this long or longer (m, straight there) is sent round one side of what stands between, or the other, in
  *  turn round `sides` (`TavernNav.path`'s side: 1 the left of his way there, -1 its right): planned the shortest
  *  way every time, he walked the same line past the same stools every time (from play: "vary his route, sometimes
- *  clockwise and sometimes counter-clockwise") */
+ *  clockwise and sometimes counter-clockwise"). It changes a way only where something stands between: his walk back
+ *  from sweeping has nothing, and asked round either side it was the same line; his sweeps go round the floor one
+ *  way and the other in turn instead (`sweepsDone`) */
 const WAY_ROUND = { from: 2.5, sides: [1, -1, -1, 1, -1, 1, 1, -1] as const };
 /** collecting a mug from a table, the least his right hand's brace on its edge lies to his right (m) */
 const BRACE_ASIDE = 0.18;
@@ -850,6 +852,10 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   let keeper: Keeper | undefined;
   /** the side his walk now is sent round (`WAY_ROUND`), and how many walks have been sent round one */
   let wayRound = 0, walksRound = 0;
+  /** the sweeps he's finished (his broom put back): every other one goes round the swept floor the other way
+   *  (`sweep`; counted as the broom leaves his hand: counted as its put back began, one called off and begun again
+   *  counted twice, and two rounds running went the same way) */
+  let sweepsDone = 0;
   /** his place on the floor (the room's) and his turn, the frame's speed and what his body is asked */
   const me: { x: number; z: number; facing: number; speed: number } = { x: PLACES.tap.x, z: PLACES.tap.z, facing: PLACES.tap.facing, speed: 0 };
   let body: KeeperPose = { speed: 0, bend: 0, crouch: 0, look: null, left: null, right: null };
@@ -1405,7 +1411,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
           holding = tool;
           if (tool === 'broom') regripBroom(BROOM_TAKEN_AT);
           keeper!.carry(tool === 'broom' ? 'left' : 'right', thing);
-        } else { holding = null; keeper!.drop(thing, g); if (tool === 'broom') leanBroom(); else leanPoker(); }
+        } else { holding = null; keeper!.drop(thing, g); if (tool === 'broom') { leanBroom(); sweepsDone++; } else leanPoker(); }
       }]],
     };
   };
@@ -1526,7 +1532,13 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       },
     }],
     sweep: () => {
-      const way = KEEPER_TURN8.sweepByStools ? SWEEP_BY_STOOLS : SWEEP;
+      const along = KEEPER_TURN8.sweepByStools ? SWEEP_BY_STOOLS : SWEEP;
+      // (every other sweep round the floor the other way, his round from the broom and back to it clockwise one time
+      // and counter-clockwise the next: the way back from his last stroke to the broom has nothing between, so asked
+      // round either side it was planned the same straight line past the same stool every time, from play: "when he
+      // walks back with the broom ... go different ways (counter clockwise and clockwise, not always same)",
+      // `lab tavern --parts broomback`)
+      const way = sweepsDone % 2 && !KEEPER_ROUND9.oneWay ? [...along].reverse() : along;
       const steps: Step[] = [walkTo(PLACES.broom), toolStep('broom', true), ...walkOut({ x: way[0][0], z: way[0][1], facing: 0 })];
       for (let i = 0; i + 1 < way.length; i++) {
         const from = { x: way[i][0], z: way[i][1], facing: 0 }, to = { x: way[i + 1][0], z: way[i + 1][1], facing: 0 };
@@ -2862,7 +2874,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     doing: () => ({
       job, step: step?.name ?? '', wiping: step?.name === 'attend' ? attendWiping : 1, jumped, offered: `${offered} (${offerSaid})`, sweepPosed, walking: !!step?.walk, speed: me.speed,
       goal: step?.walk ? [step.spot.x, step.spot.z] : null, wayLeft: stuck.left, downSaid, foot: footSaidNow(), pivoted, rag: ragSaid, facing: me.facing, asked: askedFacing,
-      broom: `held ${broomGrip.toFixed(2)} m down from its top, his fist ${broom.getWorldPosition(new Vec3()).y.toFixed(2)} m up`,
+      broom: `held ${broomGrip.toFixed(2)} m down from its top, his fist ${broom.getWorldPosition(new Vec3()).y.toFixed(2)} m up, ${sweepsDone} sweeps done`,
       where: `${footSaid ? `[${footSaid}] ` : ''}${footwork ? `footwork ${footwork.kind} ${footwork.t.toFixed(2)} s, ` : ''}${pivot ? `pivot to ${pivot.to.toFixed(2)} ${pivot.t.toFixed(2)} of ${pivot.dur.toFixed(2)} s, ` : ''}at ${me.x.toFixed(2)}, ${me.z.toFixed(2)} facing ${me.facing.toFixed(2)}, pace ${pace.toFixed(2)}, step to ${step ? `${step.spot.x.toFixed(2)}, ${step.spot.z.toFixed(2)} facing ${step.spot.facing.toFixed(2)}` : '-'}, way ${route.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ')} (at ${routeAt}), plan ${plan.map((p) => p.name).join(' > ') || '-'}, step ${stepT.toFixed(2)} of ${step?.dur?.toFixed(2) ?? '-'} s, asked ${asked.join(',') || '-'}, served ${[...served].join(',') || '-'}, calls him ${callsHim() ? 'yes' : 'no'}${talking() ? ' (a talk)' : ''}, attending ${attendFor.toFixed(1)} s more, ${walkSaid}, stuck ${stuck.still.toFixed(1)} s still ${stuck.lost.toFixed(1)} s lost ${stuck.tries} tries, in hand ${inHand}${inHand >= 0 ? ledger.get(inHand).dirty ? ' dirty' : ' clean' : ''}, left ${ledger.left().map((m) => m.id).join(',') || '-'}`,
     }),
     body: () => body,

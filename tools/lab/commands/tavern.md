@@ -8,8 +8,25 @@ options every command takes) for its size.
 `src/game/mugs.ts`, `src/game/aleBoost.ts`, `src/entities/models/keeper.ts`,
 `src/entities/models/flask.ts`, `src/combat/skills/ale.ts`), any `--class`.
 
-Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups` to run a subset without the full tavern sequence:
+Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback` to run a subset without the full tavern sequence:
 
+- `broomback` (`page/keeperBroomBack.ts`, about 1 min) sends him to sweep four times running (a sweep he begins
+  on his own after a round is taken as the next) and traces each round with the broom, from taking it up to his
+  walk back to its corner: which way round it goes seen from above, each round the other way from the last, and
+  walking out and back the least room between his body or his broom's head and any stool or bench (at least 5 cm).
+  Kenneth's round 9: "when he walks back with the broom, he stumbles on a chair. When he comes back have him go
+  around the other way". His walk back from his last stroke has nothing between it and the broom: asked round its
+  left or its right (`WAY_ROUND`) the planner gave the same straight line, its three ways said in a line here, and
+  all four rounds went counter-clockwise. Every other sweep now goes round the floor the other way (`sweepsDone`
+  in tavernKeeper.ts). The last stretch, along the bar stools to the bar's end, is the one way to the broom from
+  there and is the same both ways: the broom's head passes the end stool (2.95, 0.70) by 24 to 27 cm. Pictured: a
+  plan of the room a pair of rounds, red and blue, arrowheads the way he went, the walk back thicker, the seats
+  outlined; and him at a player's distance passing the seat he came nearest walking back. Its canary sends every
+  round the same way (`KEEPER_ROUND9.oneWay`). Each round is read by the day's furniture watch too (sweeping, 30 cm
+  from every stool: the day itself leaves the sweep 1.5 s in, and never read his strokes along the small table),
+  and pictured where he came nearest a seat sweeping. Still open: his stroke line at x 1.1 to 1.2 passes the small
+  table's stool at 0.92, 0.22 by 20 to 30 cm from its middle; going north his broom's head (swung to his right)
+  goes 26 to 29 cm into it, going south his left ankle 11 to 20 cm, as before the rounds were turned.
 - `eyes` runs the first-person serving and drink. It must reach each recorded beat, starting at 10% before the
   choice is answered. Its canary hides the mug at 10%, and the later beats must still pass.
 - `pickups` (`page/keeperPickups.ts`) leaves a dirty mug at 16 spots in turn: three along each of the long

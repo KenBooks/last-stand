@@ -69,7 +69,7 @@ import { boostThroughRun } from './keeperBoostRun';
 export interface TavernOptions {
   canary: boolean;
   looks?: boolean;
-  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups')[];
+  parts?: ('eyes' | 'seated' | 'touch' | 'cost' | 'boost' | 'ways' | 'turnback' | 'pickups' | 'broomback')[];
   /** with `parts` pickups: the spots it runs, by name (their ids, `MugSpot.id`: the command's choices in node/commands/tavern.mjs; every one by default) */
   scenarios?: string[];
   /** with `looks`: round 5's moments alone, as the player sees them (with `canary`, as they were before it) */
@@ -760,6 +760,29 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
         problems.push(...turned.problems, ...watch.gait.problems(), ...watch.hands.problems(), ...watch.furniture.problems());
       } finally {
         KEEPER_ROUND9.arcBack = false;
+      }
+    }
+    if (options.parts.includes('broomback')) {
+      // (his walks back from sweeping, each traced, each the other way round from the last; the canary sends him one
+      // way every time, as before round 9)
+      await stand(lab, BY_DOOR, Math.PI / 2);
+      watch.forget();
+      if (options.canary) KEEPER_ROUND9.oneWay = true;
+      try {
+        const { broomBack } = await import('./keeperBroomBack');
+        // (each round read by the day's watch of the furniture too: sweeping, 30 cm from every stool, round 8; the
+        // day itself leaves the sweep 1.5 s in)
+        const back = await broomBack(lab, tv, keeper, () => frames(1).then(() => undefined), watch.furniture);
+        lines.push(...back.lines);
+        moments.push(...back.moments);
+        if (options.canary) {
+          const same = (problem: string) => problem.includes('both went');
+          if (back.problems.some(same)) lines.push('broomback canary: caught his walks back going the same way');
+          else problems.push('broomback canary: his walks back the same way went unseen');
+          problems.push(...back.problems.filter((problem) => !same(problem)));
+        } else problems.push(...back.problems);
+      } finally {
+        KEEPER_ROUND9.oneWay = false;
       }
     }
     if (options.parts.includes('ways')) {
