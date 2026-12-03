@@ -108,6 +108,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `lab.ts`: `drawn`'s lit pictures (`lab.drawn`, the close-ups `glow` and others read) are read off the engine's canvas in the task that drew them (`shownIn`, `readOpaque`): they were cropped from three's canvas, blank under the engine, and `lab glow` read no glow on any item, every reading of it passing over nothing. A measure that reads pixels names the canvas it reads (`drawnCanvas` in `pixels.ts`), never `G.renderer.domElement` (three's canvas then; the engine's now, three's renderer gone, #973). An element the kit draws in its place (`.kit-mirror`, hidden off
   the page) is read and pressed where the engine draws it (`boxOf`, `middleOf`: `drawnAt` in `ui/kit/press.ts`):
   read off the page, the choice's buttons were 1 px boxes in the window's corner.
+- `lab.ts`: a key held through a picture is put in `lab.keysHeld` (the game's name, `altleft`): every frame then holds it, `screen`'s own too, which hold no keys otherwise. `cursor --parts world` pictured the Alt cursor with Alt let go, the cursor hidden, and held again it came back at the crosshair, so its click landed in the screen's middle.
 - `levelDrawn.ts`, `lightReached.ts`: a quality level set in play isn't drawn at once. The engine draws on with the
   making of the level before (its lit shaders, and the scene graded from a frame of light or drawn straight onto the
   screen) until the new one's pipelines have compiled aside, some 50 of them, on the browser's own time

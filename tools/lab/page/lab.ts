@@ -583,6 +583,9 @@ export class Lab {
   private readonly foes = new Set<Enemy>();
   /** what a command runs before every frame, ahead of the set-up's (co-op: the messages that arrived by then) */
   readonly beforeFrame: (() => void)[] = [];
+  /** keys (the game's names) held through every frame until taken out, a picture's (`screen`) too, as a player holds
+   *  Alt while the game is looked at */
+  readonly keysHeld = new Set<string>();
   /** the fingers on the page, by their id, where each is (css px): every touch sent says where all of them are */
   private readonly fingers = new Map<number, PagePoint>();
   /** each finger's pointer id, as its pointerdown gave it */
@@ -779,7 +782,7 @@ export class Lab {
     if (frame.overUI) input.mouse.overUI = input.mouse.overUIRight = true;
     if (frame.look) renderer.lookBy(frame.look[0], frame.look[1]);
     if (frame.sight) lookToward(frame.sight);
-    const keys = frame.keys ?? [];
+    const keys = [...(frame.keys ?? []), ...this.keysHeld];
     for (const key of [...input.down]) {
       if (!keys.includes(key)) input.down.delete(key);
     }
