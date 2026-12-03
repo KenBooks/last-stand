@@ -5,14 +5,19 @@
 import type * as Bulwark from './pkg/bulwark';
 
 /** The engine's module's free functions, none till it has loaded. */
-export type RustCalls = Pick<typeof Bulwark, 'drape_cloth' | 'Legs' | 'legs_ground' | 'ArmMemory' | 'arm_solve'>;
+export type RustCalls = Pick<typeof Bulwark, 'drape_cloth' | 'Legs' | 'legs_ground' | 'ArmMemory' | 'arm_solve' | 'SwarmSimulation'>;
 
 let calls: RustCalls | null = null;
+let memory: WebAssembly.Memory | null = null;
 
 /** The engine's free functions, once its module has loaded (null before: the boot hasn't reached the engine). */
 export const rustCalls = (): RustCalls | null => calls;
 
 /** The engine's module loaded: its free functions from now on. */
-export function rustCallsReady(module: RustCalls): void {
+export function rustCallsReady(module: RustCalls, wasmMemory?: WebAssembly.Memory): void {
   calls = module;
+  if (wasmMemory) memory = wasmMemory;
 }
+
+/** The shared engine WASM memory, available after initialization. */
+export const rustMemory = (): WebAssembly.Memory | null => memory;

@@ -40,6 +40,7 @@ export default {
         'belt', 'choir',
         'hitches', 'slow',
         'watch-join',
+        'swarm',
         'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
       ],
       help: 'the scenarios (all the hero can play by default): walk, foes, shoot, evade (a ranger or a mage), dodge, '
@@ -72,6 +73,7 @@ export default {
         + 'helpers alone (--party 3): two partners raising a downed one twice as fast as one, and a hero '
         + 'raising the partner he pointed at as he pressed the revive key, his aim turned away as he holds it; '
         + 'hero-fire alone: a hit on a partner in a run, the room\'s share of it taken on his own game, both ways; '
+        + 'swarm alone: a dense wave with host-only Bulwark physics, guest copies, hits, kills and loot; '
         + 'hidden-host alone: a wave started on worker ticks while the host is hidden; '
         + 'tavern-recovery alone: joining with a mug held, then its holder disconnecting; '
         + 'server alone: a run\'s fight on our server (the room\'s third party), the host\'s game its guest; '

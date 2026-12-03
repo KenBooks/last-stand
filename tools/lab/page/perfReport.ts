@@ -27,17 +27,18 @@ function busyFor(ms: number): void {
   }
 }
 
-/** A task of `ms` run by a message to the page, and whether it ran. */
-function plantTask(ms: number): () => boolean {
-  const channel = new MessageChannel();
-  let ran = false;
-  channel.port1.onmessage = () => {
-    ran = true;
-    busyFor(ms);
-    channel.port1.close();
-  };
-  channel.port2.postMessage(null);
-  return () => ran;
+/** Resolves when the planted task has completed. */
+function plantTask(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      busyFor(ms);
+      channel.port1.close();
+      channel.port2.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
 }
 
 /** A real wait of `ms`, by the browser's timers. */
@@ -106,15 +107,14 @@ export async function reportRead(canary: boolean): Promise<{ lines: string[]; pr
   const read = (perfHud as { perfReport?: () => string }).perfReport;
   if (!read) return { lines: ['the performance report: none for a harness to read in this tree'], problems: [] };
   const ms = canary ? CANARY_MS : PLANTED_MS;
-  const ran = plantTask(ms);
-  await waited(HANDED_OVER_MS);
+  await plantTask(ms);
   await window.__labClock.realFrame();
+  await waited(HANDED_OVER_MS);
   const report = read();
   const { lines, problems } = historiesRead(report);
   const boot = bootRead(report);
   lines.push(...boot.lines);
   problems.push(...boot.problems);
-  if (!ran()) problems.push('the report\'s long frames: the planted task never ran');
   const { head, frames } = longFramesOf(report);
   const listed = frames.find((frame) => isPlanted(frame, ms));
   lines.push(`the report's long frames: ${head || 'none'}`);

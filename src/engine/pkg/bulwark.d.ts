@@ -612,6 +612,42 @@ export class Legs {
     walking(): boolean;
 }
 
+export class SwarmSimulation {
+    free(): void;
+    [Symbol.dispose](): void;
+    ensure(count: number): number;
+    ensure_flow(width: number, cell: number, half: number): void;
+    ensure_obstacles(count: number): void;
+    constructor();
+    ptr_des_x(): number;
+    ptr_des_z(): number;
+    ptr_flags(): number;
+    ptr_flow_dx(): number;
+    ptr_flow_dz(): number;
+    ptr_gait(): number;
+    ptr_knock_x(): number;
+    ptr_knock_z(): number;
+    ptr_mass(): number;
+    ptr_obs_flags(): number;
+    ptr_obs_r(): number;
+    ptr_obs_x(): number;
+    ptr_obs_z(): number;
+    ptr_phase(): number;
+    ptr_pos_x(): number;
+    ptr_pos_z(): number;
+    ptr_radius(): number;
+    ptr_speed(): number;
+    ptr_target_yaw(): number;
+    ptr_turn_rate(): number;
+    ptr_vel_x(): number;
+    ptr_vel_z(): number;
+    ptr_yaw(): number;
+    /**
+     * Retake typed views after growing a column or WebAssembly memory.
+     */
+    step(count: number, dt: number, wall_radius: number, wall_sides: number, passes: number, neighbors: number, acceleration: number, knock_decay_rate: number): void;
+}
+
 /**
  * A field on its canvas: drawn by `draw`, a frame at a time.
  */
@@ -660,6 +696,7 @@ export interface InitOutput {
     readonly __wbg_armmemory_free: (a: number, b: number) => void;
     readonly __wbg_engine_free: (a: number, b: number) => void;
     readonly __wbg_legs_free: (a: number, b: number) => void;
+    readonly __wbg_swarmsimulation_free: (a: number, b: number) => void;
     readonly __wbg_windfield_free: (a: number, b: number) => void;
     readonly arm_solve: (a: number, b: number, c: number, d: number, e: number, f: any) => void;
     readonly armmemory_new: () => number;
@@ -816,15 +853,43 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
+    readonly swarmsimulation_ensure: (a: number, b: number) => number;
+    readonly swarmsimulation_ensure_flow: (a: number, b: number, c: number, d: number) => void;
+    readonly swarmsimulation_ensure_obstacles: (a: number, b: number) => void;
+    readonly swarmsimulation_new: () => number;
+    readonly swarmsimulation_ptr_des_x: (a: number) => number;
+    readonly swarmsimulation_ptr_des_z: (a: number) => number;
+    readonly swarmsimulation_ptr_flags: (a: number) => number;
+    readonly swarmsimulation_ptr_flow_dx: (a: number) => number;
+    readonly swarmsimulation_ptr_flow_dz: (a: number) => number;
+    readonly swarmsimulation_ptr_gait: (a: number) => number;
+    readonly swarmsimulation_ptr_knock_x: (a: number) => number;
+    readonly swarmsimulation_ptr_knock_z: (a: number) => number;
+    readonly swarmsimulation_ptr_mass: (a: number) => number;
+    readonly swarmsimulation_ptr_obs_flags: (a: number) => number;
+    readonly swarmsimulation_ptr_obs_r: (a: number) => number;
+    readonly swarmsimulation_ptr_obs_x: (a: number) => number;
+    readonly swarmsimulation_ptr_obs_z: (a: number) => number;
+    readonly swarmsimulation_ptr_phase: (a: number) => number;
+    readonly swarmsimulation_ptr_pos_x: (a: number) => number;
+    readonly swarmsimulation_ptr_pos_z: (a: number) => number;
+    readonly swarmsimulation_ptr_radius: (a: number) => number;
+    readonly swarmsimulation_ptr_speed: (a: number) => number;
+    readonly swarmsimulation_ptr_target_yaw: (a: number) => number;
+    readonly swarmsimulation_ptr_turn_rate: (a: number) => number;
+    readonly swarmsimulation_ptr_vel_x: (a: number) => number;
+    readonly swarmsimulation_ptr_vel_z: (a: number) => number;
+    readonly swarmsimulation_ptr_yaw: (a: number) => number;
+    readonly swarmsimulation_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1069: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1069_162: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1069_163: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2198: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2223: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1071: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1110: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1110_190: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1110_191: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2239: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2264: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1112: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

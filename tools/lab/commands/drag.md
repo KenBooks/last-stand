@@ -19,6 +19,9 @@ there is more foes in the way and if they are bigger". Its measure is `page/crow
 | `stray` | a Rift Witch's bolt at him through a husk in its way, and a brute's slam on a husk, with foes' fire whole, then off (the room's share, `combat/foeFire.ts`); and a frail husk the bolt kills, its body followed 90 frames (from play: "when enemy shooter hit a mob (friendly), they disappeared": solo it falls and lies, thrown 6 m by the fling's most); and the slammers' kinds (`strayKinds.ts`): a brute's slam and its lava's splash on a brute beside a husk, a Hulk's slam on a Hulk beside a husk, a Hulk's vine over a husk | a slam or the lava hurting the slammer's kind, or leaving the husk unhurt, or the vine hurting the husk; whole: the bolt passes the husk unhurt or reaches him, or the slam leaves it unhurt, or the killed husk leaves no body, isn't shown every frame or is thrown past 8 m; off: a husk hurt at all, or the bolt never reaching him |
 | `cost` | 60 foes: their update a frame (`Enemy.prototype.update`) and the pushing apart (`separateEnemies`), by the browser's clock | the pushing apart takes past 0.5 ms (the update is read against main with `--ab`) |
 
+`--scenarios wasm` also checks 24 real fight ticks in Bulwark with 64 husks, and reports how many
+actually moved. Its canary runs the same tick with the Bulwark path disabled.
+
 `--canary` plants a fault in each of five: the drag off (`CROWD_DRAG.per` 0, walk and spin), two husks placed on
 each other (blob), a husk's room twice its body (bodies) and foes' fire left whole where the room says off, and the killed husk's body taken away as it dies and the brute's and the Hulk's sparing of their kind taken (stray). Each line says it was caught, or fails.
 

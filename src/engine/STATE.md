@@ -7,6 +7,10 @@ The state file of the engine's work, begun as an overnight run (2026-11-20). Fir
 - Measure: `npm run lab -- rust [--village --hour 12] [--biome forest --foes 24] [--three]` (pictures in `tools/lab/out/rust`).
 - From the owner (2026-11-20 evening): on this branch only the Rust renderer matters; baselines come from other worktrees.
 
+## Swarm simulation
+
+The optional planar crowd simulation in Bulwark adapts the Rust sidecar by [ShamanicArts in Last Stand PR #17](https://github.com/ShamanicArts/last-stand/pull/17) under the repository MIT license. Bulwark keeps its source and license attribution in its provenance record. The game passes typed columns to the existing engine WASM and keeps its JavaScript simulation as the default pending gameplay and rendering parity.
+
 ## What works
 
 - The village, the forest, the crypt; hero, foes, skinned meshes; top view and first person (roughly).
