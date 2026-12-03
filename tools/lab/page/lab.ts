@@ -72,6 +72,8 @@ declare global {
     __lab?: Lab;
     /** the page pictured by the browser as it shows, within `clip` (`tools/lab/node/side.mjs`), as a PNG data URL */
     __labScreenshot?: (clip?: Clip) => Promise<string>;
+    /** The current check shown in the command line's progress report. */
+    __labProgress?: (message: string) => Promise<void>;
     /** a finger's touch sent by the browser as a touch screen's (`tools/lab/node/side.mjs`) */
     __labTouch?: (type: TouchType, points: Finger[]) => Promise<void>;
     /** the mouse sent by the browser as a mouse's (`tools/lab/node/side.mjs`), at css px (its wheel `deltaY` px) */

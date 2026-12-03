@@ -331,7 +331,9 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
   if (!asked.length) throw new Error(`lab: village: no check called ${options.only}`);
   const checks: Checked[] = [];
   const times: string[] = [];
-  for (const name of inShard(asked, options.shard, villageCost)) {
+  const checksHere = inShard(asked, options.shard, villageCost);
+  for (const [index, name] of checksHere.entries()) {
+    void window.__labProgress?.(`check ${index + 1}/${checksHere.length}: ${name}`);
     const started = realNow();
     checks.push(await checkedOrThrown(name, all[name]));
     times.push(`  ${name}: ${((realNow() - started) / 1000).toFixed(1)} s`);

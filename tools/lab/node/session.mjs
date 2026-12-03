@@ -102,7 +102,11 @@ export class LabSession {
   phase() {
     if (!this.doing) return 'between commands';
     const { side, command } = this.doing;
-    if (command) return `running ${command} on ${side.name}`;
+    if (command) {
+      const progress = side.commandProgress;
+      const detail = progress ? ` (${progress.message}, ${seconds(progress.started)})` : '';
+      return `running ${command} on ${side.name}${detail}`;
+    }
     const last = side.bootSteps?.steps.at(-1)?.name;
     const done = last ? `done: ${last}` : '';
     const waiting = side.waitingFor ? `waiting for ${side.waitingFor}` : '';

@@ -784,6 +784,10 @@ export class Side {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     // (a probe's `lab.screen`: the game with the page's UI over it, which the canvas views can't show)
     await page.exposeFunction('__labScreenshot', (clip) => screenshotOf(page, clip));
+    // A progress message can reach the parent even while a check keeps the page busy.
+    await page.exposeFunction('__labProgress', (message) => {
+      if (page === this.page) this.commandProgress = { message, started: Date.now() };
+    });
     // (a probe's `lab.touch`: a finger on the touch controls, which no scripted input reaches)
     await page.exposeFunction('__labTouch', (type, points) => touchOf(page, type, points));
     // (a probe's `lab.click` and `lab.press`: the browser's own handling of a click and a key, its focus with them)
@@ -868,12 +872,15 @@ export class Side {
 
   /** Calls the page function `fn` (page/commands/<fn>.ts) with the lab and `options`; returns its result. */
   command(fn, options) {
+    this.commandProgress = null;
     const work = this.page.evaluate(async ([fn, options, afresh]) => {
       const command = await import(`/tools/lab/page/commands/${fn}.ts`);
       window.__lab.begin(afresh);
       return command[fn](window.__lab, options);
     }, [fn, options, this.afresh]);
-    return this.withinCommandLimit(fn, work.catch((error) => this.saidWhereItWent(error)));
+    return this.withinCommandLimit(fn, work.catch((error) => this.saidWhereItWent(error))).finally(() => {
+      this.commandProgress = null;
+    });
   }
 
   /**

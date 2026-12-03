@@ -18,6 +18,9 @@ import { OUT, REPO } from './paths.mjs';
 import { LabSession } from './session.mjs';
 import { Side, copyLabPage } from './side.mjs';
 import { readKept, sideKey } from './sideCache.mjs';
+import { checkNames } from './villageSince.mjs';
+import { inShard } from '../page/shards.ts';
+import { villageCost } from '../page/villageCosts.ts';
 
 /** where a check writes: each job's report, its pictures in a folder of its own, and the jobs' last durations */
 export const CHECK_DIR = join(OUT, 'check');
@@ -204,9 +207,11 @@ export function villageParts(shards = VILLAGE_SHARDS) {
   if (!Number.isInteger(shards) || shards < 1 || shards > MOST_SHARDS) {
     throw labError(`check --shards: 1 to ${MOST_SHARDS}, not ${shards}`);
   }
+  const names = checkNames(readFileSync(join(REPO, 'tools/lab/page/village.ts'), 'utf8'));
   return Array.from({ length: shards }, (_, index) => {
     const shard = `${index + 1}/${shards}`;
-    return { part: `${index + 1}of${shards}`, options: { shard, times: true } };
+    const estimatedStep = inShard(names, shard, villageCost).reduce((sum, name) => sum + villageCost(name), 0);
+    return { part: `${index + 1}of${shards}`, options: { shard, times: true }, estimatedStep };
   });
 }
 
@@ -225,7 +230,8 @@ function jobOf(command, heroClass, base, of = null) {
   const name = `${group}-${of.part}`;
   const partOptions = { ...options, ...of.options };
   const page = pageKind(command, partOptions);
-  return { command, heroClass, options: partOptions, name, group, part: of.part, page };
+  return { command, heroClass, options: partOptions, name, group, part: of.part, page,
+    ...(of.estimatedStep === undefined ? {} : { estimatedStep: of.estimatedStep }) };
 }
 
 /** The offsets a split command's scenarios start from, as many as `starts` asks (all there are at most). */
@@ -588,16 +594,13 @@ function timeOf(result, samePage) {
  *  with its projected end. */
 function logPlan(tasks, workers, durations) {
   const plan = planOf(tasks, workers, durations);
-  const clock = (seconds) => {
-    const whole = Math.round(seconds);
-    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-  };
   plan.sessions.forEach((session, index) => {
     console.log(`session ${index + 1}: ${session.tasks} tasks, ${session.boots} boots, done at ${clock(session.end)}`);
   });
   const work = plan.sessions.reduce((sum, session) => sum + session.end, 0);
   const boots = plan.sessions.reduce((sum, session) => sum + session.boots, 0);
   console.log(`projected: ${clock(plan.end)} (${Math.round(work)} s of sessions' time, ${boots} boots of ${plan.boot} s)`);
+  if (plan.estimated) console.log(`uses estimated work for ${plan.estimated} untimed village shard(s)`);
 }
 
 /** Whether `job`'s other side must run (an A/B's, not kept yet or `fresh`), its key as the session keeps it. */
@@ -634,6 +637,11 @@ export async function runCheck(options) {
   const others = tasks.length - jobs.length;
   const against = sha ? `, against ${sha.slice(0, 7)} (its side run for ${others}, kept for the rest)` : '';
   logLine(started, `${jobs.length} jobs in ${workers} sessions${against}`);
+  if (jobs.some((job) => job.command === 'village')) {
+    const plan = planOf(tasks, workers, durations);
+    const source = plan.estimated ? 'using estimates for untimed village shards' : 'from previous runs';
+    logLine(started, `projected finish in ${clock(plan.end)} (${source})`);
+  }
   if (options.every) logLeftOut(started, options);
   const done = [];
   const times = {};
