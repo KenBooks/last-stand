@@ -19,7 +19,7 @@ import { elementUnder, showHovers } from './sheetHits';
 import { readingAs, readingFor } from './widthReads';
 import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTree, type ChangeKind } from './sheetDirty';
 import { Panel, kitFrame, kitSent, onFrame, type Scaled } from './panel';
-import { standIn } from './press';
+import { CURSOR, standIn, wantCursor } from './press';
 import { forwards, unforward, type Forwarded } from './forward';
 import { engineCanvas } from '../../engine/index';
 import { RunLine, runsOf, type RunStyle } from './runs';
@@ -376,13 +376,12 @@ export class SheetTree implements Forwarded {
   /** Each node shown as the pointer stands: over it or what's in it (CSS's `:hover`), pressing it (`:active`). */
   hovers(over: Element | null, pressed: Element | null): void {
     if (showHovers(this.root, over, pressed)) this.dirty = true;
-    const canvas = engineCanvas();
-    if (canvas && over && this.root.element.contains(over)) {
+    if (over && this.root.element.contains(over)) {
       // (a divider dragged, the cursor it was given whatever it's over: `ui/storeSplit.ts`)
       const dragged = this.root.element.querySelector('.dragging[role="separator"]');
       const resize = over.closest('[role="separator"]') ?? dragged;
       const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select');
-      canvas.style.cursor = resize ? 'row-resize' : hand ? 'var(--cursor-hand)' : '';
+      wantCursor(resize ? CURSOR.resize : hand ? CURSOR.hand : '');
     }
   }
 

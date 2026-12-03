@@ -8,6 +8,7 @@
 import { readCookie, writeCookie } from '../core/cookies';
 import { drawnAt } from './kit/press';
 import { uiScales } from './scale';
+import { holdTooltips } from './tooltip';
 
 /** the cookie the share is kept in */
 const COOKIE = 'last-stand-store-split';
@@ -55,22 +56,32 @@ function rowHeight(grid: Element): number {
  *  top stands at its foot (with its padding under it, 5 px of the next row showed through). */
 const pastRow = (): number => (GRID_PAD + GRID_GAP) * uiScales.ui;
 
-/** The page's layout given the share (the kit reads it as it lays the grids out). */
-function apply(page: HTMLElement, inventory: HTMLElement, stash: HTMLElement): void {
+/** The grids told the share (the kit reads it as it lays them out, followed as their style changes). */
+function applyGrids(inventory: HTMLElement, stash: HTMLElement): void {
   inventory.style.flexGrow = String(share * 2);
   stash.style.flexGrow = String((1 - share) * 2);
+}
+
+/** The page's layout given the share: the grids', and a short screen's grid rows. The rows are set on the gear's
+ *  page, whose change the kit follows whole, so a drag sets them only as it ends (`applyGrids` each move). */
+function apply(page: HTMLElement, inventory: HTMLElement, stash: HTMLElement): void {
+  applyGrids(inventory, stash);
   page.style.setProperty('--inv-fr', `${share * 2}fr`);
   page.style.setProperty('--stash-fr', `${(1 - share) * 2}fr`);
 }
 
-/** The share as `next`, held so each grid is at least `least` css px tall (of the `room` css px both are), kept. */
-function setShare(next: number, room: number, least: number): void {
+/** The share as `next`, held so each grid is at least `least` css px tall (of the `room` css px both are), and
+ *  kept in its cookie unless a drag goes on (`kept` false: written as it ends). */
+function setShare(next: number, room: number, least: number, kept = true): void {
   const row = STORE_SPLIT.rowKept ? least : 0;
   const most = room > row * 2 ? 1 - row / room : EVEN;
   const fewest = room > row * 2 ? row / room : EVEN;
   share = held(Math.min(most, Math.max(fewest, next)));
-  writeCookie(COOKIE, share.toFixed(3));
+  if (kept) keep();
 }
+
+/** The share kept in its cookie. */
+const keep = (): void => writeCookie(COOKIE, share.toFixed(3));
 
 /** The room the two grids share as drawn (css px: both heights), the inventory's part of it, and a grid of one
  *  row's height, which each keeps at least. Each is drawn at its share of the room (the kit shrinks both by
@@ -97,19 +108,23 @@ export function initStoreSplit(): void {
     if (room <= 0) return;
     dragging = { pointer: e.pointerId, startY: e.clientY, startHeight: inventoryHeight, room, least };
     grip.classList.add('dragging');
+    holdTooltips(true);
     e.preventDefault();
   });
   // (the browser's own moves and lifts: the kit tells the grip its press, and the window hears the rest)
   window.addEventListener('pointermove', (e) => {
     if (!dragging || !e.isTrusted || e.pointerId !== dragging.pointer) return;
     const height = dragging.startHeight + e.clientY - dragging.startY;
-    setShare(height / dragging.room, dragging.room, dragging.least);
-    show();
+    setShare(height / dragging.room, dragging.room, dragging.least, false);
+    applyGrids(inventory, stash);
   });
   const end = (e: PointerEvent): void => {
     if (!dragging || e.pointerId !== dragging.pointer) return;
     dragging = null;
     grip.classList.remove('dragging');
+    holdTooltips(false);
+    keep();
+    show();
   };
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);

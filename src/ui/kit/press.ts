@@ -64,6 +64,24 @@ function pressableAt(x: number, y: number): Pressable | null {
   return p && !p.mirror.disabled ? p : null;
 }
 
+/** the canvas's cursors: the hand over what takes a click, the double arrow over a divider */
+export const CURSOR = { hand: 'var(--cursor-hand)', resize: 'var(--cursor-resize)' };
+/** the cursor a sheet's hover asks for (`wantCursor`), else the pressables' */
+let wanted = '';
+
+/** The cursor a sheet asks for where the pointer stands (`hovers` in `sheet.ts`). The pressables' own pointer
+ *  handler set the canvas's cursor after the sheet's, and the divider's resize cursor never showed: a resize asked
+ *  for wins over the hand, and either over none. */
+export function wantCursor(cursor: string): void {
+  wanted = cursor;
+  const canvas = engineCanvas();
+  if (canvas) canvas.style.cursor = cursorOver(null);
+}
+
+/** The canvas's cursor with `over` the pressable under the pointer. */
+const cursorOver = (over: Pressable | null): string =>
+  (wanted === CURSOR.resize ? wanted : over ? CURSOR.hand : wanted);
+
 /** Each pressable shown as the pointer stands now: over `over`, pressing `down`. */
 function showAll(over: Pressable | null): void {
   for (const p of pressables.values()) {
@@ -73,7 +91,7 @@ function showAll(over: Pressable | null): void {
     p.shows?.(state);
   }
   const canvas = engineCanvas();
-  if (canvas) canvas.style.cursor = over ? 'var(--cursor-hand)' : '';
+  if (canvas) canvas.style.cursor = cursorOver(over);
 }
 
 /** Whether a pointer event is the engine's canvas's, its place meaning a place on it (not under the mouse's lock):

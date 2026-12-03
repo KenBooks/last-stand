@@ -400,9 +400,10 @@ function bindPicking(): void {
     const d = over(e);
     // (over a name the hero doesn't aim there, as over the page's own)
     if (d) input.mouse.overUI = true;
-    canvas.style.cursor = d ? 'var(--cursor-hand)' : '';
     if (d !== hovered) {
       hovered = d;
+      // (set as it changes alone: cleared on every move, the stash's divider never kept its resize cursor)
+      canvas.style.cursor = d ? 'var(--cursor-hand)' : '';
       if (d) showTooltipAt(cardOf(d), pointOf(e));
       else hideTooltip();
     } else if (d) moveTooltip(pointOf(e));
