@@ -3,18 +3,18 @@
 // at the three lamps nearest the hero alone and drawn as a painted pool elsewhere, each lamp's ground turned from the
 // one to the other as he walked up (from play: "I dont like when lights change from low quality to high quality when
 // I come close, it looks lame"). Only its shadow may come in close by: both are read with the point lights' shadows
-// held off. `canary` puts the lamp out while he's far off,
-// which must be found.
+// held off. `canary` puts the lamp out while he's far off (as `lampsLitAsTheyCast` puts one out, the light cache
+// baked again at once), which must be found.
 import { PointLight, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
-import * as lamps from '../../../src/core/lamps';
 import { holdAdaptation } from '../../../src/core/renderer';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, topLight, type Canvas } from './light';
 import type { LightsChecked } from './villageLights';
+import { lampPutOut } from './villageLampsCast';
 
 /** how far off the hero stands far and near (m), the frames he's given to settle (and a lamp's shadow to fade in) */
 const FAR = 24;
@@ -96,12 +96,17 @@ function readOver(lab: Lab, foot: Vec3): number {
   }
 }
 
-/** Lamp `index` put out in the lamps' list (`core/lamps.ts`, read off the module as a whole: a commit without it
- *  still loads `lab village`); nothing where there's no list. */
-function putOut(index: number): void {
-  const list = (lamps as { lampList?: Float32Array }).lampList;
-  // (each lamp two entries after the shelter: its place, then its light, whose fourth is the side it lights, 0 out)
-  if (list) list[(2 + index * 2) * 4 + 3] = 0;
+/** The ground round the lamp read from over it with lamp `index` put out, then lit again (the canary's): put out in
+ *  the list alone, at the lanterns' index, it changed nothing the engine draws, and the canary went unseen (2.8%). */
+function readPutOut(lab: Lab, index: number, foot: Vec3): number {
+  RUST.bridge?.setLightCacheSync(true);
+  const relight = lampPutOut(index);
+  try {
+    return readOver(lab, foot);
+  } finally {
+    relight();
+    RUST.bridge?.setLightCacheSync(false);
+  }
 }
 
 /** A street lamp's ground at midnight, the hero far off and close by: lit alike. */
@@ -115,8 +120,7 @@ export async function lampsAlike(lab: Lab, canary: boolean): Promise<LightsCheck
   const moments: Pictured[] = [];
   try {
     if (!(await standOff(lab, lamp.x, lamp.z, FAR))) throw new Error('lab: village: no open ground far off a lamp');
-    if (canary) putOut(index);
-    const far = readOver(lab, foot);
+    const far = canary ? readPutOut(lab, index, foot) : readOver(lab, foot);
     if (!(await standOff(lab, lamp.x, lamp.z, NEAR))) throw new Error('lab: village: no open ground by a lamp');
     const near = readOver(lab, foot);
     const apart = Math.abs(near - far) / Math.max(near, far, 1e-3);
