@@ -9,6 +9,7 @@ import { accent } from './diagFrame';
 import { SIDEWAYS, sidewaysRoom } from './lobbySheet';
 import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, WELL_LIT, alpha, mix } from './kit/theme';
 import { widthOf } from './savesGrid';
+import { STORE_SPLIT, inventoryShare } from './storeSplit';
 import type { Panel } from './kit/panel';
 import type { Rule, Sheet } from './kit/sheet';
 import type { PanelLook, PanelStyle } from '../engine/ui';
@@ -39,10 +40,27 @@ const colourOf = (element: Element, fallback = '#555'): string =>
   (element as HTMLElement).style.getPropertyValue('--c').trim() || fallback;
 
 /** A stash item's side: the stash's width shared out among a row's items (`repeat(5, 1fr)`). */
-function itemSide(stash: Panel | null): number {
-  const room = widthOf(stash) - STASH_PAD * 2;
+const itemSide = (stash: Panel | null): number => sideIn(widthOf(stash));
+
+/** An item's side in a grid `width` px wide, its padding in it. */
+function sideIn(width: number): number {
+  const room = width - STASH_PAD * 2;
   // (a hair under the share: a row that fills its width exactly wrapped its last item by a fraction of a px)
   return Math.max(0, (room - STASH_GAP * (perRow() - 1)) / perRow() - ROUNDING);
+}
+
+/** A grid of the stores at the chest: its share of the room the two have (`storeSplit.ts`), and a row of its items
+ *  at least, its padding round it (the grid as wide as the gear's page, `page`, and its padding past it either side;
+ *  on a phone held sideways the doll stands in the page's padding). Its basis is its share of both grids laid out whole, so the two shrink into the room in
+ *  their shares and still ask the panel for as much as they did (an upright tablet's panel is as tall as what it
+ *  holds: on a basis of 0 it fell from 997 px to 468, the grids under a row each). */
+function storeBox(element: Element, page: Panel | null): PanelStyle {
+  const share = element.id === 'inventory' ? inventoryShare() : 1 - inventoryShare();
+  const side = sideIn(widthOf(page) - (SIDEWAYS() ? COLUMN.doll : 0) + STASH_PAD * 2);
+  if (side <= 0) return {};
+  const rows = Math.ceil(element.children.length / perRow());
+  const whole = rows * side + Math.max(0, rows - 1) * STASH_GAP + STASH_PAD * 2;
+  return { grow: 0, shrink: 1, basis: share * whole * 2, minHeight: STORE_SPLIT.rowKept ? side + STASH_PAD * 2 : 0 };
 }
 
 /** The stash's column on a phone held sideways: the room beside the doll, held to its least and most. */
@@ -146,16 +164,19 @@ export const STASH: Sheet = [
   { at: '.sf-opt[aria-pressed="true"]', look: { fill: WELL_LIT, border: HIGHLIGHT }, text: { color: '#f3e1b0' },
     marks: [{ inset: ['50%', 'auto', 'auto', 7], says: '✓', text: { size: 11, color: HIGHLIGHT, line: 0 } }] },
   { at: '.sf-note', box: { basis: '100%' }, text: { size: 12, line: 1.3, color: INK_DIM } },
-  // the stash: five to a row (ten on a short screen), scrolling where they don't all fit
+  // the inventory and the stash: five to a row (ten on a short screen), each scrolling where they don't all fit (at
+  // the chest the two share the room under the doll)
   {
-    at: '#stash',
+    at: '#menu .store',
     flex: true,
     scrolls: true,
     box: { direction: 'row', wrap: true, gap: STASH_GAP, alignContent: 'start', grow: 1, basis: 'auto', minHeight: 0,
       overflow: 'scroll', padding: STASH_PAD, margin: [-STASH_PAD, -STASH_PAD, 4, -STASH_PAD] },
   },
+  // (at the chest, each its share of the room, which the stash's title shares out as it's dragged: `storeSplit.ts`)
+  { at: '#menu:not([data-open="inventory"]) .store', box: storeBox },
   // (`outline: 2px dashed`, 3 px out: drawn inside its padded box here, as the scrolling stash clips what's outside)
-  { at: '#stash.droppable', outline: { color: alpha(HIGHLIGHT, 0.6), width: 2, offset: -2, dash: 6 } },
+  { at: '#menu .store.droppable', outline: { color: alpha(HIGHLIGHT, 0.6), width: 2, offset: -2, dash: 6 } },
   {
     at: '.sitem',
     flex: true,
@@ -180,11 +201,20 @@ export const STASH: Sheet = [
   { at: '#menu.slot-focus .sitem:not(.match)', look: { opacity: 0.28 } },
   { at: '.sitem.focal, #menu.slot-focus .sitem.match', look: { opacity: 1 } },
   ...GLOW,
+  // the stash's title, as the inventory's without the filter, and the grip that shares the room between the two
+  // (a rule along the rest of its row, lit as it's pointed at or dragged)
+  { at: '.store-head', flex: true, box: { direction: 'row', alignItems: 'center', gap: 8 } },
+  { at: '.store-head > span', text: { whole: true } },
+  { at: '.store-grip', flex: true, box: { grow: 1, height: 3, minWidth: 24 },
+    look: { fill: alpha(FRAME, 0.35), radius: 2 } },
+  { at: '.vault-head', hover: { lit: 1.4 } },
+  { at: '.vault-head.dragging .store-grip', look: { fill: alpha(HIGHLIGHT, 0.75) } },
   // the inventory by I: the hero's own, no stash
-  { at: '#menu[data-open="inventory"] :is(.stash-head, #stash)', box: { display: 'none' } },
+  { at: '#menu[data-open="inventory"] :is(.vault-head, #stash)', box: { display: 'none' } },
   // a phone held sideways: the doll beside the stash's column
   { at: '.menu-right .tab-page[data-page="gear"]', when: SIDEWAYS,
     box: () => ({ padding: [0, 0, 0, COLUMN.doll], width: COLUMN.doll + column() }) },
   { at: '.menu-right #equip', when: SIDEWAYS, box: { position: 'absolute', inset: [18, 'auto', 'auto', 0] } },
   { at: '.menu-right .stash-head', when: SIDEWAYS, box: { margin: [0, 0, 8, 0] } },
+  { at: '.menu-right .store-head', when: SIDEWAYS, box: { margin: [4, 0, 8, 0] } },
 ];

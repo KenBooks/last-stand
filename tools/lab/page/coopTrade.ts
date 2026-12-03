@@ -64,7 +64,7 @@ export function coopTradeStock(_lab: Lab, { tag, count, filler = 0 }: { tag: str
   const items = Array.from({ length: count }, (_, i) => named(i));
   const rarities = ['common', 'magic', 'rare', 'epic', 'legendary', 'ascendant', 'ultimate'] as const;
   const more = Array.from({ length: filler }, (_, i) => makeItem({ cls, rarity: rarities[i % rarities.length], ilvl: 5 + i }));
-  G.profile.stash = [...items, ...more];
+  G.profile.inventory = [...items, ...more];
   saveProfile(G.profile);
   // (drawn, as a stash banked into is: what the trade changes is then read against what was drawn before it)
   renderMenu();
@@ -92,7 +92,7 @@ export async function coopTradeAnswer(lab: Lab, { yes, by = 'click' }: { yes: bo
 /** This game puts the items named in its offer (or takes them out), each from the window's stash or offer. */
 export async function coopTradeOffer(lab: Lab, { names, by = 'click' }: { names: string[]; by?: Press }): Promise<void> {
   for (const name of names) {
-    const item = G.profile.stash.find((it) => it.name === name);
+    const item = G.profile.inventory.find((it) => it.name === name);
     if (!item) throw new Error(`lab: no ${name} in this game's stash`);
     await press(lab, required(`#trade [data-id="${item.id}"]`), by);
     // (a finger's tap pins the item's tooltip, whose button picks it: ui/trade.ts)
@@ -148,7 +148,7 @@ export function tradeNow(): TradeNow {
     theirAccept: view?.theirAccept ?? false,
     problem: view?.problem ?? null,
     acceptOff: document.querySelector<HTMLButtonElement>('#trade-accept')?.disabled ?? false,
-    stash: G.profile.stash.map((it) => it.name).filter((name) => NAMED.test(name)).sort(),
+    stash: G.profile.inventory.map((it) => it.name).filter((name) => NAMED.test(name)).sort(),
     locked: lootTrade?.tradeLocked.size ?? 0,
     note: note?.text ?? null,
     done: note?.done ?? false,
@@ -160,10 +160,11 @@ export function tradeNow(): TradeNow {
  *  inventory sorts the stash (read from the page as it is, so a stash changed but never drawn again is found). */
 function stashShown(): string[] {
   const problems: string[] = [];
-  const stash = G.profile.stash;
-  const count = document.querySelector('#stash-count')?.textContent ?? '';
+  const stash = G.profile.inventory;
+  const count = document.querySelector('#inventory-count')?.textContent ?? '';
   if (!count.startsWith(`(${stash.length}/`)) problems.push(`the stash's count says ${count} of ${stash.length} items`);
-  const tiles = [...document.querySelectorAll<HTMLElement>('#stash .sitem')].filter((tile) => tile.innerHTML !== '');
+  const cells = [...document.querySelectorAll<HTMLElement>('#inventory .sitem')];
+  const tiles = cells.filter((tile) => tile.innerHTML !== '');
   if (tiles.length !== stash.length) problems.push(`the stash shows ${tiles.length} items of ${stash.length}`);
   const sorted = sortStash(stash);
   const wrong = sorted.filter((item, index) => tiles[index]?.innerHTML !== iconMarkup(item, tiles[index]));
@@ -203,7 +204,7 @@ function gearShown(): string[] {
 
 /** The canary of the inventory's check: an item put in this game's stash and never drawn, which `shown` must find. */
 export function coopTradeHiddenItem(): void {
-  G.profile.stash.unshift({ ...makeItem({ cls: G.player.cls, rarity: 'epic', ilvl: 9 }), name: 'Lab Unseen' });
+  G.profile.inventory.unshift({ ...makeItem({ cls: G.player.cls, rarity: 'epic', ilvl: 9 }), name: 'Lab Unseen' });
 }
 
 /** The element `selector` names, or the step fails saying it's missing. */

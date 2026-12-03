@@ -59,9 +59,9 @@ export function seedPr499Gear(p: Profile, isNew: boolean): boolean {
   for (const slot of slots) {
     const old = p.equipped[slot];
     p.equipped[slot] = wornItem(slot, cls, slots);
-    if (old && p.stash.length < RUN.bagLimit) p.stash.push(old);
+    if (old && p.inventory.length < RUN.stores.inventory) p.inventory.push(old);
     for (const rarity of STASHED) {
-      if (p.stash.length < RUN.bagLimit) p.stash.push(makeItem({ slot, rarity, ilvl: ILVL, cls }));
+      if (p.inventory.length < RUN.stores.inventory) p.inventory.push(makeItem({ slot, rarity, ilvl: ILVL, cls }));
     }
   }
   noteGiven(p.classId);

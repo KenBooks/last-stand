@@ -53,6 +53,9 @@ jobs:
       - name: Test the lab's own code
         run: npm run lab:test
 
+      - name: Test the inventory and stash rules
+        run: npm run loot:test
+
       - name: Test the scaffold
         run: npm run new:test
 

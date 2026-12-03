@@ -101,7 +101,7 @@ function honestSave(lines: string[], problems: string[]): void {
   const stored = JSON.parse(localStorage.getItem(profileKey(classId))!) as Stored;
   const signed = checkSum(stored);
   const loaded = loadProfile(classId);
-  const gearOf = (p: Profile): string => JSON.stringify([p.equipped, p.stash]);
+  const gearOf = (p: Profile): string => JSON.stringify([p.equipped, p.inventory, p.stash]);
   const same = gearOf(loaded) === gearOf(G.profile);
   lines.push(`honest save: checksum ${signed}, loaded back ${same ? 'unchanged' : 'CHANGED'}`);
   if (signed !== 'ok') problems.push(`an honest save's checksum read ${signed}`);

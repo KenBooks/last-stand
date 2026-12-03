@@ -378,7 +378,7 @@ export class SheetTree implements Forwarded {
     if (showHovers(this.root, over, pressed)) this.dirty = true;
     const canvas = engineCanvas();
     if (canvas && over && this.root.element.contains(over)) {
-      const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select');
+      const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select, [role="separator"]');
       canvas.style.cursor = hand ? 'var(--cursor-hand)' : '';
     }
   }

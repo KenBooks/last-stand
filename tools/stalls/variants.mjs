@@ -595,7 +595,7 @@ export const VARIANTS = {
   overShown: { script: styled, arg: 'canvas[style*="opacity: 0"] { opacity: 1 !important; }' },
   noMapMark: { script: styled, arg: '.vm-you { display: none !important; }' },
   // (and the chest's first opening's raster: the stash's slots, the equipment's)
-  noStashSlots: { script: styled, arg: '#stash .sitem { display: none !important; }' },
+  noStashSlots: { script: styled, arg: '.store .sitem { display: none !important; }' },
   noEquipSlots: { script: styled, arg: '#menu .eslot { display: none !important; }' },
   noLoadout: { script: styled, arg: '#loadout { display: none !important; }' },
   noMenuRight: { script: styled, arg: '#menu .menu-right { display: none !important; }' },
@@ -700,7 +700,7 @@ export const VARIANTS = {
   noFocusFilter: { script: styled, arg: '#menu.slot-focus .sitem { filter: none !important; }' },
   noLitFilter: { script: styled, arg: '#menu.slot-focus .sitem.match { filter: none !important; }' },
   noDimFilter: { script: styled, arg: '#menu.slot-focus .sitem:not(.match) { filter: none !important; }' },
-  noStashMask: { script: styled, arg: '#stash { mask-image: none !important; }' },
+  noStashMask: { script: styled, arg: '.store { mask-image: none !important; }' },
   // (and the arc chasing round the item under the pointer without the mask that keeps it to its border: a mask is a
   // pass of the compositor's own, drawn again each frame the arc turns)
   noArcMask: { script: styled, arg: '.glow-arc { mask: none !important; }' },

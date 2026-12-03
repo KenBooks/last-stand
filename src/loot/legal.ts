@@ -85,11 +85,11 @@ export function ilvlReached(p: Profile): number {
   return Math.max(1, ...waves.map((w) => (Number.isFinite(w) ? w as number : 0))) + LEGAL.ilvlAhead;
 }
 
-/** Cuts every item a profile keeps down to legal: worn, in the stash, the merchant's stock. Strict (its checksum
+/** Cuts every item a profile keeps down to legal: worn, in the inventory or the stash, the merchant's stock. Strict (its checksum
  *  failed): exactly legal, and no item past the hero's best wave; else with `LEGAL.margin`. Returns whether any was cut. */
 export function legalProfile(p: Profile, cls: ClassDef | undefined, strict: boolean): boolean {
   const how: Strictness = strict ? { margin: 1, ilvlMost: ilvlReached(p) } : { margin: LEGAL.margin, ilvlMost: LEGAL.ilvlMost };
-  const items = [...Object.values(p.equipped ?? {}), ...(p.stash ?? []), ...(p.merchant?.stock ?? [])];
+  const items = [...Object.values(p.equipped ?? {}), ...(p.inventory ?? []), ...(p.stash ?? []), ...(p.merchant?.stock ?? [])];
   let cut = false;
   for (const it of items) if (it && legalItem(it, cls, how)) cut = true;
   return cut;

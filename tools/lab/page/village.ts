@@ -246,6 +246,8 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     sitFromEyes: async () => (await import('./villageSitEyes')).sitFromEyes(lab, options.canary),
     escClosesHelp: () => escClosesHelp(lab, options.canary),
     wornStaysOn: () => wornStaysOn(lab, options.canary),
+    stashClosesAway: async () => (await import('./villageStashAway')).stashClosesAway(lab, options.canary),
+    heroKeptThroughSwap: async () => (await import('./villageHeroKept')).heroKeptThroughSwap(lab, options.canary),
     itemsDragged: () => itemsDragged(lab, options.canary),
     itemsDroppedToFloor: () => itemsDroppedToFloor(lab, options.canary),
     rightClickIsPanels: () => rightClickIsPanels(lab, options.canary),

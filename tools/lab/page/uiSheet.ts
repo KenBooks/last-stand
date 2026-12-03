@@ -82,7 +82,7 @@ async function touchGear(lab: Lab): Promise<void> {
 async function restore(lab: Lab): Promise<void> {
   document.getElementById('item-sheet')?.classList.add('hidden');
   hideTooltip();
-  if (keptStash) G.profile.stash = keptStash;
+  if (keptStash) G.profile.inventory = keptStash;
   if (keptWorn) G.profile.equipped[keptWorn.slot] = keptWorn.item;
   keptStash = null;
   keptWorn = null;
@@ -109,14 +109,14 @@ function shield(slot: Slot, rarity: 'common' | 'magic', block: number, amount: n
  */
 export async function openSheetTouch(lab: Lab): Promise<void> {
   const slot: Slot = G.player.cls.excludeSlots?.includes('offhand') ? 'weapon' : 'offhand';
-  keptStash = G.profile.stash;
+  keptStash = G.profile.inventory;
   keptWorn = { slot, item: G.profile.equipped[slot] };
   const tapped = shield(slot, 'magic', 11, 46);
   G.profile.equipped[slot] = shield(slot, 'common', 10, 36);
-  G.profile.stash = [tapped];
+  G.profile.inventory = [tapped];
   menus.renderMenu();
   await touchGear(lab);
-  const item = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${slot}"]`);
+  const item = document.querySelector<HTMLElement>(`#inventory .sitem[data-slot="${slot}"]`);
   if (!item) throw new Error('lab: ui: no stash item to tap');
   const at = middleOf(item);
   await tap(lab, at);
@@ -239,7 +239,7 @@ function undoAfter(undo: () => void, check: () => SheetFound): SheetFound {
 
 /** The stash items that fit `slot`, and how many of them are lit. */
 function litCount(slot: Slot): { fit: number; lit: number } {
-  const fitting = [...document.querySelectorAll<HTMLElement>(`#stash .sitem[data-slot="${slot}"]`)];
+  const fitting = [...document.querySelectorAll<HTMLElement>(`#inventory .sitem[data-slot="${slot}"]`)];
   const focused = document.getElementById('menu')!.classList.contains('slot-focus');
   const lit = focused ? fitting.filter((item) => item.classList.contains('match')).length : 0;
   return { fit: fitting.length, lit };
@@ -273,8 +273,8 @@ function putOut(): void {
  * others, and the light watched for `HELD_MS` after (the canary puts it out as the finger lifts).
  */
 export async function openLitTouch(lab: Lab): Promise<void> {
-  keptStash = G.profile.stash;
-  G.profile.stash = STASH_SLOTS.map((slot) => makeItem({ slot, rarity: 'magic', cls: G.player.cls }));
+  keptStash = G.profile.inventory;
+  G.profile.inventory = STASH_SLOTS.map((slot) => makeItem({ slot, rarity: 'magic', cls: G.player.cls }));
   if (!G.profile.equipped[PRESSED]) {
     keptWorn = { slot: PRESSED, item: undefined };
     G.profile.equipped[PRESSED] = makeItem({ slot: PRESSED, cls: G.player.cls });
@@ -337,7 +337,7 @@ export async function litTouchShown(_canary: boolean, lab: Lab): Promise<SheetFo
   if (!pressed.lit) problems.push('litTouch: the light went out as the finger lifted');
   if (wornOpened) problems.push('litTouch: a long press on the worn weapon opened its card');
   if (!pressed.lit) return { lines, problems };
-  const lit = document.querySelector<HTMLElement>(`#stash .sitem.match[data-slot="${PRESSED}"]`)!;
+  const lit = document.querySelector<HTMLElement>(`#inventory .sitem.match[data-slot="${PRESSED}"]`)!;
   await tap(lab, middleOf(lit));
   const sheet = document.getElementById('item-sheet')!;
   const opened = !sheet.classList.contains('hidden');
@@ -348,14 +348,14 @@ export async function litTouchShown(_canary: boolean, lab: Lab): Promise<SheetFo
   const closed = lightLine('its sheet closed');
   lines.push(closed.line);
   if (!closed.lit) problems.push('litTouch: the light went out as a lit item\'s sheet was used');
-  const empty = document.querySelector<HTMLElement>('#stash .sitem:not([data-slot])');
+  const empty = document.querySelector<HTMLElement>('#inventory .sitem:not([data-slot])');
   if (!empty) throw new Error('lab: ui: no empty stash cell to tap');
   await tap(lab, middleOf(empty));
   await realWait(HELD_MS);
   const after = lightLine('a tap elsewhere');
   lines.push(after.line);
   if (litCount(PRESSED).lit > 0) problems.push('litTouch: the light stayed after a tap elsewhere');
-  const stashed = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${PRESSED}"]`)!;
+  const stashed = document.querySelector<HTMLElement>(`#inventory .sitem[data-slot="${PRESSED}"]`)!;
   const stashOpened = await pressLong(lab, stashed, false, 'a stash weapon pressed long');
   const stashLit = lightLine('a stash weapon pressed long');
   lines.push(stashLit.line, `  its card: ${stashOpened ? 'opened' : 'not opened'}`);

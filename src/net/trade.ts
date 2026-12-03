@@ -1,6 +1,6 @@
 // Trading banked gear between two players of a room, in the lobby (the window is ui/trade.ts, the swap on a profile
 // loot/trade.ts; from play: "create trading b/w players in party"). One asks another, both games open the window,
-// each puts items of its stash in its offer and sees the other's live; both accept, and the swap is made on both
+// each puts items of its inventory in its offer and sees the other's live; both accept, and the swap is made on both
 // games at once, or on neither.
 //
 // The swap is decided once, by the host's game, so the two can't disagree: each trader's accept says exactly what
@@ -9,12 +9,12 @@
 // traders (`trdone`, naming the revisions it matched); each game then makes the swap on its own player's profile
 // alone, as it accepted it. Anything else ends it with nothing moved, said once by the host (`trend`): a cancel, a
 // trader gone from the room, a run or a duel starting. An offer changed after an accept resets both accepts (each
-// game resets its own, and tells the host it no longer accepts). Every item in an accept stays locked in its stash
-// (loot/trade.ts `tradeLocked`) until the host has ruled on the trade, so it can't leave the stash between the accept
+// game resets its own, and tells the host it no longer accepts). Every item in an accept stays locked in its inventory
+// (loot/trade.ts `tradeLocked`) until the host has ruled on the trade, so it can't leave the inventory between the accept
 // and the swap.
 //
 // What a partner's game sends is checked as it comes (`cleanOffer`), and each game checks the swap against its own
-// profile before it lets its player accept (`swapProblem`: the stash's room, gear its class can use).
+// profile before it lets its player accept (`swapProblem`: the inventory's room, gear its class can use).
 import { G } from '../state';
 import { RUN, TRADE } from '../data/balance';
 import { saveProfile } from '../loot/profile';
@@ -44,7 +44,7 @@ export interface TradeNet {
   best(id: string): number;
 }
 
-/** An accept as we sent it: what we give (ids of our stash) and get (their offer's items), for which revisions of
+/** An accept as we sent it: what we give (ids of our inventory) and get (their offer's items), for which revisions of
  *  our offer and theirs, and the profile and save slot it was made on. */
 interface Accept { give: string[]; get: Item[]; giveRev: number; getRev: number; profile: Profile; slot: number }
 
@@ -58,7 +58,7 @@ interface Trade {
   phase: 'asking' | 'asked' | 'open';
   /** when the ask was made or heard (s, the page's clock) */
   at: number;
-  /** our offer: ids of our stash's items, and its revision (each change makes a new one) */
+  /** our offer: ids of our inventory's items, and its revision (each change makes a new one) */
   mine: string[];
   mineRev: number;
   /** their offer as it came, and its revision */
@@ -106,8 +106,8 @@ const rulings = new Map<string, Ruling>();
 export function onTradeChange(fn: () => void): void { listeners.push(fn); }
 function changed(): void { for (const fn of listeners) fn(); }
 
-/** Runs `fn` with the items got whenever a trade is made on the hero in play (the inventory draws his stash again:
- *  drawn only as the trade window changed, it showed the stash as it was before the trade until clicked, #739). */
+/** Runs `fn` with the items got whenever a trade is made on the hero in play (the inventory draws his inventory again:
+ *  drawn only as the trade window changed, it showed the inventory as it was before the trade until clicked, #739). */
 export function onTradeMade(fn: (got: Item[]) => void): void { madeListeners.push(fn); }
 
 /** Sets how messages go out (null: the room is gone, and with it every trade: nothing moves). */
@@ -121,7 +121,7 @@ export function setTradeNet(n: TradeNet | null): void {
 export function tradeView(): TradeView | null {
   if (!trade || !net) return null;
   const p = G.profile;
-  const mine = trade.mine.map((id) => p.stash.find((it) => it.id === id)).filter((it): it is Item => !!it);
+  const mine = trade.mine.map((id) => p.inventory.find((it) => it.id === id)).filter((it): it is Item => !!it);
   return {
     phase: trade.phase, partner: net.partner(trade.with), mine, theirs: trade.theirs,
     accepted: trade.accepted, theirAccept: trade.theirAccept, problem: acceptProblem(),
@@ -163,13 +163,13 @@ export function answerTrade(yes: boolean): void {
   changed();
 }
 
-/** Puts an item of our stash in our offer, or takes it out. */
+/** Puts an item of our inventory in our offer, or takes it out. */
 export function toggleOffer(id: string): void {
   if (!trade || trade.phase !== 'open') return;
   const i = trade.mine.indexOf(id);
   if (i >= 0) trade.mine.splice(i, 1);
   else {
-    const it = G.profile.stash.find((s) => s.id === id);
+    const it = G.profile.inventory.find((s) => s.id === id);
     if (!it || trade.mine.length >= TRADE.most || offerProblem(it, partnerClass())) return;
     trade.mine.push(id);
   }
@@ -373,9 +373,9 @@ function done(id: string, revs: unknown): void {
   const p = same ? G.profile : accept.profile;
   if (!same) netLog(`trade ${id}: the hero changed under it`);
   const added = applySwap(p, accept.give, accept.get);
-  // (more than the stash holds, an item picked off the floor meanwhile: the newest of the trade at our feet)
-  const over = p.stash.length - RUN.bagLimit;
-  if (over > 0) for (const it of p.stash.splice(0, over)) throwItem(it);
+  // (more than the inventory holds, an item picked off the floor meanwhile: the newest of the trade at our feet)
+  const over = p.inventory.length - RUN.stores.inventory;
+  if (over > 0) for (const it of p.inventory.splice(0, over)) throwItem(it);
   saveProfile(p, accept.slot);
   lock();
   const got = added.length, gave = accept.give.length;

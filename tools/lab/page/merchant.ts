@@ -48,7 +48,7 @@ const SOLD: TradedRarity[] = ['rare', 'epic'];
 const element = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
 const tileOf = (box: string, id: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(`#merchant ${box} .mc-item[data-id="${id}"]`);
-const stashIds = (): string[] => G.profile.stash.map((it) => it.id);
+const stashIds = (): string[] => G.profile.inventory.map((it) => it.id);
 const rankOf = (item: Item): number => TRADED.indexOf(item.rarity as TradedRarity);
 
 /** The hero put at (x, z), facing `facing`, and let settle. */
@@ -167,8 +167,8 @@ export async function merchant(lab: Lab, options: MerchantOptions): Promise<Repo
   // (a hero of wave 6, his stash as `stashOf` gives it, no stock yet)
   p.records.bestReached = { crypt: WAVE };
   delete p.merchant;
-  p.stash = stashOf();
-  const legendary = p.stash.find((it) => it.rarity === 'legendary')!;
+  p.inventory = stashOf();
+  const legendary = p.inventory.find((it) => it.rarity === 'legendary')!;
   // (into his shop by its door, to his counter)
   const out = outsideOf('merchant');
   await stand(lab, out.x, out.z, out.facing + Math.PI);
@@ -206,7 +206,7 @@ export async function merchant(lab: Lab, options: MerchantOptions): Promise<Repo
     return { text: lines.join('\n'), problems: [...problems, 'his stock has no two epics'], moments };
   }
   const [epic, other] = epics;
-  const common = p.stash.find((it) => it.rarity === 'common')!;
+  const common = p.inventory.find((it) => it.rarity === 'common')!;
   const needed = Math.ceil(price(epic) / worth(common) - 1e-6);
   lines.push(`his epic (level ${epic.ilvl}) asks ${price(epic).toFixed(2)}: ${needed} commons of level ${WAVE}`);
   if (needed > MOST_PIECES) problems.push(`an epic costs ${needed} commons of its level, over ${MOST_PIECES}`);
@@ -221,7 +221,7 @@ export async function merchant(lab: Lab, options: MerchantOptions): Promise<Repo
   await lab.step(2);
   moments.push(await lab.screen('merchant-step2', ['a ware chosen: step 2, offer gear for it']));
   if (options.canary) document.querySelector('#merchant .mc-give')?.classList.remove('waiting');
-  const commons = p.stash.filter((it) => it.rarity === 'common').map((it) => it.id);
+  const commons = p.inventory.filter((it) => it.rarity === 'common').map((it) => it.id);
   for (const id of commons.slice(0, needed - 1)) await lab.clickOn(tileOf('.mc-stash', id)!);
   await lab.step(2);
   const go = element('#merchant .mc-trade') as HTMLButtonElement;
@@ -248,20 +248,20 @@ export async function merchant(lab: Lab, options: MerchantOptions): Promise<Repo
   const got = stashIds().includes(epic.id);
   const left = stockOf(G.profile).length;
   lines.push(`after the trade: ${gone} of the ${needed} given still in the stash, the epic ${got ? 'in' : 'not in'} it, `
-    + `${left} wares left; the stash ${G.profile.stash.length}`);
+    + `${left} wares left; the stash ${G.profile.inventory.length}`);
   if (gone) problems.push(`${gone} of the commons given are still in the stash`);
   if (!got) problems.push('the epic bought is not in the stash');
   if (left !== stock.length - 1) {
     problems.push(`his stock holds ${left} after the trade, not ${stock.length - 1}`);
   }
   const saved = loadProfile(G.profile.classId);
-  if (!saved.stash.some((it) => it.id === epic.id)) problems.push('the trade was not saved');
+  if (!saved.inventory.some((it) => it.id === epic.id)) problems.push('the trade was not saved');
   // (his other epic: Auto-fill cheapest pays with the best of the lesser pieces, never the epic just bought)
   await lab.clickOn(tileOf('.mc-wares', other.id)!);
   await lab.clickOn(element('#merchant .mc-fill-best'));
   await lab.step(2);
   const picked = [...document.querySelectorAll<HTMLElement>('#merchant .mc-stash .mc-item.picked')]
-    .map((tile) => G.profile.stash.find((it) => it.id === tile.dataset.id)!);
+    .map((tile) => G.profile.inventory.find((it) => it.id === tile.dataset.id)!);
   const fewest = fewestFor(G.profile, other);
   const pickedRarities = picked.map((it) => it.rarity).join(', ');
   lines.push(`Auto-fill cheapest for his other epic (asks ${price(other).toFixed(2)}): `

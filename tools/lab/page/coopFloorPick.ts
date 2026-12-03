@@ -49,7 +49,7 @@ export function coopThrowBeforePartner(): boolean {
 
 /** What this game's floor and stash hold: the drops lying, and the stash's count. */
 export function coopFloorHeld(): { drops: number; stash: number } {
-  return { drops: groundDrops().length, stash: G.profile.stash.length };
+  return { drops: groundDrops().length, stash: G.profile.inventory.length };
 }
 
 /** Where the newest drop's name is on this game's screen, or null where it isn't shown there. */
@@ -109,7 +109,7 @@ async function hopTo(lab: Lab, from: PagePoint, to: PagePoint): Promise<void> {
  */
 export async function coopPickWithAlt(lab: Lab, { view, canary }: { view: 'third' | 'first'; canary: boolean }):
   Promise<{ named: boolean; said?: string }> {
-  if (G.profile.stash.length >= RUN.bagLimit) G.profile.stash.pop();
+  if (G.profile.inventory.length >= RUN.stores.inventory) G.profile.inventory.pop();
   // (Play together, which opened the room, put away as a player does before walking off: a dialog up holds mouse look
   // off, main.ts)
   closeDialogs();

@@ -20,7 +20,7 @@ const profileEntry = (classId: string): string => `last-stand.profile.${classId}
 function playedHero(classId: string, runs: number): Profile {
   const profile = structuredClone(loadProfile(classId));
   const worn = Object.values(profile.equipped).filter((item): item is Item => Boolean(item));
-  profile.stash = worn.map((item, at) => ({ ...structuredClone(item), id: `lab-${classId}-${at}` }));
+  profile.inventory = worn.map((item, at) => ({ ...structuredClone(item), id: `lab-${classId}-${at}` }));
   profile.records = {
     ...profile.records,
     bestWave: 7 + runs,

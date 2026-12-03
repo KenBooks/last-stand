@@ -67,7 +67,7 @@ export function seedPr527Gear(p: Profile, isNew: boolean): boolean {
     const one = weapon(cls, (item) => !isTwoHanded(item, cls));
     if (one) wanted.push(one);
   }
-  for (const item of wanted) if (p.stash.length < RUN.bagLimit) p.stash.push(item);
+  for (const item of wanted) if (p.inventory.length < RUN.stores.inventory) p.inventory.push(item);
   noteGiven(p.classId);
   return true;
 }

@@ -212,7 +212,7 @@ function wakeByHero(on: boolean): void {
   candleLit = awake('chronicle', candleLit, on);
   G.arena.village.setChestNear(chestOpen);
   G.arena.village.setCandleNear(candleLit);
-  G.arena.village.setChestFull(G.profile.stash.length / RUN.bagLimit);
+  G.arena.village.setChestFull(Math.min(1, G.profile.stash.length / RUN.stores.stash));
 }
 
 /** How near a fire's middle an object stands to be the one used at that fire (m). */
@@ -319,6 +319,26 @@ function useNow(o: VillageObject): void {
   G.player.walkTo = null;
   opened = o;
   hooks.use(o);
+}
+
+/** how far he moves from where the chest's panels were first seen before they're judged left behind (m): standing
+ *  still they stay wherever they were shown (the lab shows them where it stands him) */
+const STASH_MOVED = 0.5;
+/** where he stood as the chest's panels were first seen up (x, z), null while they aren't */
+let stashSeenAt: [number, number] | null = null;
+
+/** The stash put away as he moves off the chest, however it was opened (from play, the chest's panels shown with the
+ *  hero across the village: "stash should autoclose when moving away from chest"): a use's own leave is kept only
+ *  while it's `opened`, and the panels shown some other way were never put away. */
+function stashLeftBehind(): void {
+  const chest = villageObject('chest');
+  const shown = !!chest && hooks.shows(chest);
+  const p = G.player.pos;
+  if (!shown) stashSeenAt = null;
+  else stashSeenAt ??= [p.x, p.z];
+  if (!chest || !stashSeenAt || opened === chest || going === chest) return;
+  const moved = Math.hypot(p.x - stashSeenAt[0], p.z - stashSeenAt[1]);
+  if (moved > STASH_MOVED && distanceTo(chest) > chest.reach + LEAVE) hooks.leave(chest);
 }
 
 /** The panel or card `o` opened was put away (closed by its own button, Esc or I). */
@@ -481,6 +501,7 @@ export function updateVillage(dt = 0): void {
     opened = null;
     hooks.leave(left);
   }
+  stashLeftBehind();
   if (!near || !usedByHolding(near)) {
     heldOn = null;
     held = 0;

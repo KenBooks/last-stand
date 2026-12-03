@@ -369,7 +369,7 @@ export function stopBootRecording() {
 /** The boxes (css px) of the items shown in the lobby, each hovered for its tooltip: the hero's equipment slots,
  *  and the stash's items in its view (hovering one lights up those that fit its slot). */
 export function itemBoxes() {
-  const stash = document.getElementById('stash')?.getBoundingClientRect();
+  const stash = document.getElementById('inventory')?.getBoundingClientRect();
   const boxOf = (element) => {
     const box = element.getBoundingClientRect();
     return { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -377,7 +377,8 @@ export function itemBoxes() {
   const shown = (box) => box.width > 0 && box.height > 0;
   const inStash = (box) => stash && box.y >= stash.y && box.y + box.height <= stash.y + stash.height;
   const slots = [...document.querySelectorAll('#equip .eslot')].map(boxOf).filter(shown);
-  const items = [...document.querySelectorAll('#stash .sitem')].map(boxOf).filter((box) => shown(box) && inStash(box));
+  const cells = [...document.querySelectorAll('#inventory .sitem')];
+  const items = cells.map(boxOf).filter((box) => shown(box) && inStash(box));
   return { slots, items };
 }
 

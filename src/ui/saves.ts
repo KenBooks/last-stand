@@ -139,7 +139,7 @@ function heroCard({ cls, p }: Hero, slot: number): HTMLElement {
   const worn = SLOTS.flatMap((s) => { const it = p.equipped[s]; return it ? [it] : []; });
   const levels = worn.map((it) => it.ilvl);
   const avg = levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : 0;
-  const top = Math.max(0, ...levels, ...p.stash.map((it) => it.ilvl));
+  const top = Math.max(0, ...levels, ...p.inventory.map((it) => it.ilvl), ...p.stash.map((it) => it.ilvl));
   const power = worn.reduce((s, it) => s + itemPower(it), 0);
   const stats = computeStats(cls.base, p.equipped);
   // the lobby lets a run start at any wave up to the best one banked there
@@ -159,7 +159,9 @@ function heroCard({ cls, p }: Hero, slot: number): HTMLElement {
     + '<div class="svh-skills"></div>'
     + `<div class="svh-attrs">${ATTRS.map((d) => `<div><span>${d.label}</span><b>${d.fmt(stats[d.value])}</b></div>`).join('')}</div>`
     + `<dl class="svh-rows"><dt>Starting wave</dt><dd>${list(starts)}</dd>`
-      + `<dt>Stash</dt><dd class="svh-stash"><span>${p.stash.length} / ${RUN.bagLimit}</span>${rarityChips(p.stash)}</dd>`
+      + `<dt>Inventory</dt><dd class="svh-stash"><span>${p.inventory.length} / ${RUN.stores.inventory}</span>`
+        + `${rarityChips(p.inventory)}</dd>`
+      + `<dt>Stash</dt><dd class="svh-stash"><span>${p.stash.length} / ${RUN.stores.stash}</span>${rarityChips(p.stash)}</dd>`
       + `<dt>Records</dt><dd>${list([`${count(r.banked, 'item')} banked`, r.kills ? `${count(r.kills, 'foe')} slain` : ''])}</dd></dl>`;
 
   const gear = $('.svh-gear', el);

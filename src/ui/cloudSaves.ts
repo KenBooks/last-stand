@@ -15,7 +15,7 @@ import { sfx } from '../core/audio';
 import { aboveKeyboard } from './aboveKeyboard';
 import { leaveFullScreen, suspendAutoFullScreen } from './autoFullScreen';
 import { fullScreenTrip } from './fullScreenTrip';
-import type { Profile } from '../types';
+import type { Item, Profile } from '../types';
 
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
@@ -418,14 +418,19 @@ function side(title: string, device: string, when: string, p: Profile | null, ba
   const played = p.saved ? `<dt>Last played</dt><dd title="${new Date(p.saved).toLocaleString()}">${ago(p.saved)}</dd>` : '';
   return `<div class="cd-side"><h3>${title}</h3><p class="cd-dev">${escape(device)}<br>${when}</p><dl>${played}`
     + `<dt>Best wave</dt><dd>${p.records.bestWave}</dd><dt>Item power</dt><dd>${power(p).toLocaleString()}</dd>`
-    + `<dt>Stash</dt><dd>${p.stash.length} / ${RUN.bagLimit}</dd><dt>Runs</dt><dd>${p.records.runs}</dd>`
+    + `<dt>Inventory</dt><dd>${carried(p).length} / ${RUN.stores.inventory}</dd>`
+    + `<dt>Stash</dt><dd>${p.stash.length} / ${RUN.stores.stash}</dd><dt>Runs</dt><dd>${p.records.runs}</dd>`
     + `<dt>Since the last sync</dt><dd>${changed}</dd></dl></div>`;
 }
+
+/** A copy's inventory (none in a copy from before the stash was split, which loads its old store as the stash and
+ *  shares it out as it's played: loot/stores.ts). */
+const carried = (p: Profile): Item[] => p.inventory ?? [];
 
 /** How far a copy moved on from the one both came from: runs played, items come and gone. */
 function changesSince(p: Profile, base: Profile | null): string {
   if (!base) return 'all new';
-  const ids = (q: Profile) => new Set([...q.stash, ...Object.values(q.equipped)].flatMap((it) => (it ? [it.id] : [])));
+  const ids = (q: Profile) => new Set([...carried(q), ...q.stash, ...Object.values(q.equipped)].flatMap((it) => (it ? [it.id] : [])));
   const now = ids(p), before = ids(base);
   const gained = [...now].filter((id) => !before.has(id)).length;
   const gone = [...before].filter((id) => !now.has(id)).length;
