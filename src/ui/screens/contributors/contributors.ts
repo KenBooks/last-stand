@@ -1,9 +1,11 @@
 // The contributors' window (`#contributors`): the village's contributors' board inspected (its place
 // data/places/contributors.ts, by E, a click or a tap on it; from the owner: "people can read more details and nav to
-// their socials via (E) Inspect"). A card a contributor (data/contributors.ts): their badge drawn from their initials
-// in their colour (no pictures: everything is drawn), their login and name, what they work on and since when, what
-// they built, and their links, each opened in a new tab. Close, Esc, E again or walking off put it away; it's a
-// dialog (ui/dialogs.ts), so mouse look lets go while it's up. The list scrolls within the box where a screen is short.
+// their socials via (E) Inspect"). A card a contributor (data/contributors.ts): their GitHub picture, their login and
+// name, what they work on and since when, what they built, and their links, each opened in a new tab. The pictures
+// are fetched from GitHub as the window first opens, never before and never kept by the game; till one comes, or
+// where it can't (offline, blocked), their shield shows, drawn from their initials in their colour. Close, Esc, E
+// again or walking off put it away; it's a dialog (ui/dialogs.ts), so mouse look lets go while it's up. The list
+// scrolls within the box where a screen is short.
 import { screen } from '../../screenKit';
 import { dialog } from '../../dialogs';
 import { villageUse } from '../../../game/villageUses';
@@ -54,6 +56,32 @@ function markOf(url: string): string | undefined {
   return MARKS[host === 'twitter.com' ? 'x.com' : host];
 }
 
+/** Where `who`'s GitHub picture is fetched from: their profile's, as it is now (GitHub sends it on from there). */
+export const avatarUrl = (who: Contributor): string => `https://github.com/${encodeURIComponent(who.login)}.png?size=112`;
+
+/** `who`'s face: their shield, and their GitHub picture over it once it has come (`fetchAvatars` asks for it). */
+function face(who: Contributor): HTMLElement {
+  const f = el('div', 'cb-face');
+  f.insertAdjacentHTML('afterbegin', badgeSVG(who));
+  const img = el('img', 'cb-avatar');
+  img.alt = '';
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  img.dataset.src = avatarUrl(who);
+  img.addEventListener('load', () => f.classList.add('pictured'), { once: true });
+  img.addEventListener('error', () => img.remove(), { once: true });
+  f.append(img);
+  return f;
+}
+
+/** The pictures asked for, the first time the window opens. */
+function fetchAvatars(b: HTMLElement): void {
+  for (const img of b.querySelectorAll<HTMLImageElement>('img.cb-avatar[data-src]')) {
+    img.src = img.dataset.src!;
+    delete img.dataset.src;
+  }
+}
+
 /** An element of `tag` with `cls`, its text `text`. */
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -67,7 +95,7 @@ function card(who: Contributor): HTMLElement {
   const c = el('article', 'cb-card');
   c.style.setProperty('--hue', String(who.hue));
   const head = el('header', 'cb-head');
-  head.insertAdjacentHTML('afterbegin', badgeSVG(who));
+  head.append(face(who));
   const names = el('div', 'cb-names');
   names.append(el('div', 'cb-login', who.login));
   if (who.name) names.append(el('div', 'cb-name', who.name));
@@ -98,7 +126,10 @@ export function showContributors(on: boolean): void {
   const b = box();
   if (!b || b.classList.contains('hidden') === !on) return;
   b.classList.toggle('hidden', !on);
-  if (on) b.querySelector<HTMLElement>('.cb-list')!.scrollTop = 0;
+  if (on) {
+    b.querySelector<HTMLElement>('.cb-list')!.scrollTop = 0;
+    fetchAvatars(b);
+  }
   sfx.click();
 }
 

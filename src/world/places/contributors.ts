@@ -20,7 +20,7 @@ const FRAME = {
   roofWide: 2.5, roofDeep: 0.72, roofTilt: 0.35, plankHigh: 0.3, plankAt: 2.27,
 };
 /** a note: its width and height (m), the picture's pixels a metre, the room between notes (m) */
-const NOTE = { wide: 0.56, high: 0.8, px: 400, gap: 0.1 };
+const NOTE = { wide: 0.56, high: 0.8, px: 560, gap: 0.1 };
 /** the painted plank's picture: its pixels a metre */
 const PLANK_PX = 300;
 
@@ -31,6 +31,19 @@ function block(group: Node, w: number, h: number, d: number, x: number, y0: numb
   mesh.castShadow = mesh.receiveShadow = true;
   group.add(mesh);
   return mesh;
+}
+
+/** `login` as the note writes it: two lines where its words (by its capitals) split it, as even as they go
+ *  (VictorZakharov, Victor and Zakharov), else one. A login on one line was too small to read from a slant. */
+function loginLines(login: string): string[] {
+  const words = login.match(/[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])|[^A-Za-z0-9]+/g) ?? [login];
+  if (words.length < 2) return [login];
+  let best = 1;
+  for (let k = 1; k < words.length; k++) {
+    const apart = (cut: number) => Math.abs(words.slice(0, cut).join('').length - words.slice(cut).join('').length);
+    if (apart(k) < apart(best)) best = k;
+  }
+  return [words.slice(0, best).join(''), words.slice(best).join('')];
 }
 
 /** A contributor's note drawn on `c`, `w` by `h` px: old paper, a pin at its top, their badge (a shield in their colour,
@@ -45,7 +58,7 @@ function paintNote(c: CanvasRenderingContext2D, w: number, h: number, who: Contr
   c.lineWidth = w * 0.02;
   c.strokeRect(w * 0.04, w * 0.04, w * 0.92, h - w * 0.08);
   // (the shield: flat across its top, its sides curving to a point)
-  const cx = w / 2, top = h * 0.12, sw = w * 0.56, sh = h * 0.5;
+  const cx = w / 2, top = h * 0.1, sw = w * 0.5, sh = h * 0.44;
   c.beginPath();
   c.moveTo(cx - sw / 2, top);
   c.lineTo(cx + sw / 2, top);
@@ -63,12 +76,22 @@ function paintNote(c: CanvasRenderingContext2D, w: number, h: number, who: Contr
   c.textBaseline = 'middle';
   c.font = `900 ${Math.round(sw * 0.42)}px Georgia, serif`;
   c.fillText(initialsOf(who), cx, top + sh * 0.43);
-  // (their login, shrunk to fit the paper)
-  c.fillStyle = PAINT.ink;
-  let size = Math.round(w * 0.13);
-  c.font = `700 ${size}px Georgia, serif`;
-  while (c.measureText(who.login).width > w * 0.86 && size > 8) c.font = `700 ${--size}px Georgia, serif`;
-  c.fillText(who.login, cx, h * 0.76);
+  // (their login, a line or two, as large as the paper's width lets every line be: heavy strokes, as a slant's
+  // filtering thins a line's width)
+  c.fillStyle = c.strokeStyle = PAINT.ink;
+  const lines = loginLines(who.login);
+  const fontAt = (px: number) => `900 ${px}px Georgia, serif`;
+  let size = Math.round(w * (lines.length > 1 ? 0.2 : 0.17));
+  c.font = fontAt(size);
+  const widest = () => Math.max(...lines.map((line) => c.measureText(line).width));
+  while (widest() > w * 0.84 && size > 8) c.font = fontAt(--size);
+  c.lineWidth = size * 0.06;
+  c.lineJoin = 'round';
+  const first = lines.length > 1 ? h * 0.72 : h * 0.77;
+  lines.forEach((line, i) => {
+    c.fillText(line, cx, first + i * size * 1.05);
+    c.strokeText(line, cx, first + i * size * 1.05);
+  });
   // the pin
   c.fillStyle = '#7a2418';
   c.beginPath();

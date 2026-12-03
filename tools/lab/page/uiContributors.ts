@@ -34,6 +34,8 @@ const BOARD_SEEN_FROM = 4;
 const BOARD_SEEN_WIDE = 9;
 const BOARD_MIDDLE = 1.5;
 const HERO_OUT_OF_SHOT = 12;
+/** how far round from square on its slanted close-ups are taken (rad, either side): as a player walking past sees it */
+const SLANT = 1.15;
 /** frames for the window to open after E, and to settle */
 const OPEN_FRAMES = 6;
 /** how far from the board the hero stands for its picture (m), and how high the camera looks over his shoulder */
@@ -164,6 +166,17 @@ export async function contributorsPictures(lab: Lab): Promise<Pictured[]> {
     { at: new Vec3(BOARD.x, BOARD_MIDDLE, BOARD.z), distance: BOARD_SEEN_FROM }));
   shots.push(lab.picture('contributors-board-wide', ['leftHigh', 'rightHigh'], ['where it stands, beside the crypt road, from behind either side'],
     { at: new Vec3(BOARD.x, BOARD_MIDDLE, BOARD.z), distance: BOARD_SEEN_WIDE }));
+  // (from a slant either side: he stands out that way, the close-up looking past him at the board's face)
+  for (const side of [-1, 1]) {
+    const turn = Math.atan2(sx - BOARD.x, sz - BOARD.z) + side * SLANT;
+    const ox = BOARD.x + Math.sin(turn) * HERO_OUT_OF_SHOT;
+    const oz = BOARD.z + Math.cos(turn) * HERO_OUT_OF_SHOT;
+    await standAt(lab, [ox, oz], towardBoard(ox, oz));
+    const label = side < 0 ? 'contributors-board-slant-left' : 'contributors-board-slant-right';
+    const note = `the board's face from ${Math.round((SLANT * 180) / Math.PI)} degrees round, as one walking past sees it`;
+    shots.push(lab.picture(label, ['back'], [note],
+      { at: new Vec3(BOARD.x, BOARD_MIDDLE, BOARD.z), distance: BOARD_SEEN_FROM }));
+  }
   await standAt(lab, [sx, sz], towardBoard(sx, sz));
   showContributors(true);
   await lab.step(OPEN_FRAMES);

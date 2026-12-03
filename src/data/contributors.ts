@@ -5,9 +5,9 @@
 // Adding a contributor: an entry below, after the owner's, in its alphabetical place by `login`, once the owner has
 // approved it. Write
 // only what the person has made public themselves (their GitHub login, the name and the links on their GitHub
-// profile, or a link they gave the owner), and what they built here, as their merged PRs show it. No pictures: each
-// is shown by a badge drawn from their initials and their `hue`. The board's notes and the window both read this
-// list, so nothing else changes.
+// profile, or a link they gave the owner), and what they built here, as their merged PRs show it. No pictures here: the
+// window fetches their GitHub one by their login as it opens, and the board's notes draw a badge from their initials
+// and their `hue`. The board's notes and the window both read this list, so nothing else changes.
 
 /** A link of a contributor's: what it's called on the window and where it goes (an https address). */
 export interface ContributorLink {
@@ -43,7 +43,8 @@ export const CONTRIBUTORS: readonly Contributor[] = [
     blurb: 'Started Last Stand and leads it: the heroes and their skills, the waves and the choice to bank or go on, '
       + 'the village, and Bulwark, the engine that draws it all.',
     built: [
-      'The mage, the warrior, the ranger and the berserker, and their skills',
+      'Classes and their skills',
+      'Balancing: the heroes, the foes and the loot',
       'The run: its waves, its hidden loot, Bank or Continue',
       'Bulwark, the Rust engine that draws the game',
       'The lab, the harness every change is judged by',
