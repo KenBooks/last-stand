@@ -6,7 +6,7 @@
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { groundHeight } from '../../../src/world/ground';
-import { faceCamera, settleCamera, viewMode } from '../../../src/core/renderer';
+import { faceCamera, settleCamera, viewMode, type ViewMode } from '../../../src/core/renderer';
 import { labelSays, objectNear, villageObject } from '../../../src/game/village';
 import { useOf } from '../../../src/game/villageUses';
 import { objectNearAt, useOffered } from '../../../src/game/keyTakers';
@@ -24,6 +24,12 @@ const SETTLE = 15;
 /** how far a spot away from every object keeps from each one's reach (m), and from any prop (m past its circle) */
 const OBJECTS_CLEAR = 2;
 const PROPS_CLEAR = 1.2;
+/** Kenneth's stand at the stash (his picture of 3 Dec 2026): he at the chest's left, his partner right beside it on
+ *  its right, both in its reach, his partner nearer him than the chest's middle (m: across, and out from its middle
+ *  toward its stand) */
+const CHEST_SIDES = { hero: [-0.55, 1.5], partner: [0.55, 1.3] } as const;
+/** the V presses that go round every view */
+const VIEW_PRESSES = 3;
 
 /** Where the hero and his partner stand: x, z and the way the hero faces. */
 export interface Spots { host: [number, number, number]; guest: [number, number, number] }
@@ -39,6 +45,7 @@ const awayFromObjects = (x: number, z: number): boolean =>
 /** The spots at object `id` (its stand, the hero facing it, the partner beside him), or with `id` 'open' a pair of
  *  spots near the chest out of every object's reach. */
 export function coopInspectSpots(_lab: Lab, { id }: { id: string }): Spots | null {
+  if (id === 'chest-sides') return chestSides();
   if (id === 'open') {
     const chest = villageObject('chest')!;
     for (let ring = 5; ring <= 14; ring++) {
@@ -60,6 +67,33 @@ export function coopInspectSpots(_lab: Lab, { id }: { id: string }): Spots | nul
   // (beside him, square to the way he faces)
   const gx = x + Math.cos(facing) * BESIDE, gz = z - Math.sin(facing) * BESIDE;
   return { host: [x, z, facing], guest: [gx, gz, facing] };
+}
+
+/** Kenneth's stand at the stash (`CHEST_SIDES`), the hero facing the chest, across it as its stand faces it. */
+function chestSides(): Spots {
+  const chest = villageObject('chest')!;
+  const outX = chest.stand[0] - chest.at[0], outZ = chest.stand[1] - chest.at[1];
+  const out = Math.hypot(outX, outZ);
+  const ux = outX / out, uz = outZ / out;
+  const spot = ([across, outward]: readonly number[]): [number, number] =>
+    [chest.at[0] + uz * across + ux * outward, chest.at[1] - ux * across + uz * outward];
+  const [x, z] = spot(CHEST_SIDES.hero);
+  const [gx, gz] = spot(CHEST_SIDES.partner);
+  const facing = Math.atan2(chest.at[0] - x, chest.at[1] - z);
+  return { host: [x, z, facing], guest: [gx, gz, facing] };
+}
+
+/** This game's view cycled to `view` by V, as a player does (main.ts holds the view it was last cycled to), the
+ *  camera behind the hero again: whether it came to it. */
+export async function coopInspectView(lab: Lab, { view }: { view: ViewMode }): Promise<boolean> {
+  for (let press = 0; press < VIEW_PRESSES && viewMode() !== view; press++) {
+    await lab.step(1, () => ({ keys: ['v'] }));
+    await lab.step(2);
+  }
+  faceCamera(G.player.facing);
+  settleCamera(G.player.pos);
+  await lab.step(SETTLE);
+  return viewMode() === view;
 }
 
 /** This game's hero stood at (`x`, `z`) facing `facing`, nothing open, his camera there at once. */

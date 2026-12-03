@@ -85,7 +85,7 @@ export { coopFloorHeld, coopPickWithAlt, coopThrowBeforePartner } from './coopFl
 export { coopChatEnterBetween, coopChatSendTyped, coopChatType } from './coopChatKeys';
 export {
   coopInspectClick, coopInspectHold, coopInspectPress, coopInspectPutAway, coopInspectSeen, coopInspectSpots,
-  coopInspectStand,
+  coopInspectStand, coopInspectView,
 } from './coopInspect';
 export {
   coopForgetRaised, coopHelperAim, coopHelperAt, coopHelperCloseIn, coopHelperHold, coopHelperStand, coopOutlinedDown,
