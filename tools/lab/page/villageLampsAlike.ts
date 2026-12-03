@@ -3,8 +3,10 @@
 // at the three lamps nearest the hero alone and drawn as a painted pool elsewhere, each lamp's ground turned from the
 // one to the other as he walked up (from play: "I dont like when lights change from low quality to high quality when
 // I come close, it looks lame"). Only its shadow may come in close by: both are read with the point lights' shadows
-// held off. `canary` puts the lamp out while he's far off (as `lampsLitAsTheyCast` puts one out, the light cache
-// baked again at once), which must be found.
+// held off, and the fires' lights at their rest (the campfire 6.8 m off lights that ground, and its light swells
+// with its flames by the game's time: read at two moments of its puffs, 153 then 191, the lamp read 7.6% apart after
+// the checks before it in the suite, 1.5% alone). `canary` puts the lamp out while he's far off (as
+// `lampsLitAsTheyCast` puts one out, the light cache baked again at once), which must be found.
 import { PointLight, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
@@ -77,12 +79,29 @@ function shadowsOff(): () => void {
   };
 }
 
-/** The light round a lamp's foot, the frame drawn from over it, its point lights' shadows held off, and the game's
- *  camera given back after. */
+/** The fires' lights held at their strength between puffs (`userData.rest`, which `world/fire.ts` leaves for a
+ *  measure of their light) for a frame drawn now, and a function that gives them back. */
+function firesAtRest(): () => void {
+  const kept: [PointLight, number][] = [];
+  G.scene.traverse((o) => {
+    const light = o as PointLight;
+    const rest = light.userData?.rest;
+    if (!light.isPointLight || typeof rest !== 'number') return;
+    kept.push([light, light.intensity]);
+    light.intensity = rest;
+  });
+  return () => {
+    for (const [light, intensity] of kept) light.intensity = intensity;
+  };
+}
+
+/** The light round a lamp's foot, the frame drawn from over it, its point lights' shadows held off and the fires at
+ *  rest, and the game's camera given back after. */
 function readOver(lab: Lab, foot: Vec3): number {
   const camera = G.camera;
   const kept = { at: camera.position.clone(), turn: camera.quaternion.clone() };
   const shadowsBack = shadowsOff();
+  const firesBack = firesAtRest();
   camera.position.set(foot.x + OVER.aside, foot.y + OVER.high, foot.z + OVER.aside);
   camera.lookAt(foot);
   camera.updateMatrixWorld();
@@ -90,6 +109,7 @@ function readOver(lab: Lab, foot: Vec3): number {
     return groundLight(drawFrame(lab), foot);
   } finally {
     shadowsBack();
+    firesBack();
     camera.position.copy(kept.at);
     camera.quaternion.copy(kept.turn);
     camera.updateMatrixWorld();
