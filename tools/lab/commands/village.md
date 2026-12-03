@@ -8,6 +8,9 @@ options every command takes) for its size.
 `--only names` runs the checks whose names have any of these in them (`--only lampsAlike,hallWalls`; the names are
 the check functions' in `page/village.ts`): the whole takes minutes.
 
+`--only fountainWaterFlows` checks that both the fountain curtains and the jets change as time advances. It reads
+each mesh on its own from a fixed camera and ignores the grade's film grain. `--canary` holds the clock still.
+
 The chest's lid is read off the object drawn (`page/villageChestLid.ts`: from play, "stash chest should open when I
 approach it, and close when I move away"): shut far off and in the hall's door beside it, open at its stand, shut once
 he has walked off; `--canary` keeps him far off where it should be open.

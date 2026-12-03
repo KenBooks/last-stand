@@ -93,7 +93,6 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
   const g = new Node();
   g.name = 'fountain';
   scene.add(g);
-  const time = { value: 0 };
   const { r, rim, high, water, floor } = FOUNTAIN;
   // the basin: an octagonal wall, its coping rolled over at the top; a pilaster and a ball at each corner
   lathe(g, [[r, 0], [r, high - 0.1], [r + 0.08, high - 0.06], [r + 0.08, high], [r - rim - 0.05, high],
@@ -114,10 +113,10 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
   const inside = r - rim;
   const sunlit = { value: 1 };
   skyLight = sunlit;
-  const floorMat = causticFloor(time, sunlit);
+  const floorMat = causticFloor(sunlit);
   flat(g, octagon(inside), floor, floorMat);
   // (one look for the three pools, drawn as one: `asOne` below)
-  const pools = [waterMaterial(time, 0x3d6f78)];
+  const pools = [waterMaterial(0x3d6f78)];
   const surfaces = [flat(g, octagon(inside), water, pools[0])];
   // the pedestal, its four spouts
   lathe(g, [[0.55, floor], [0.42, 0.22], [0.26, 0.34], [0.22, 0.9], [0.3, 1.0], [0.24, 1.08], [0.2, BOWL.foot]], M.stone, 32);
@@ -141,7 +140,7 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
     [0.08, TOP.tip - 0.08], [0.04, TOP.tip - 0.02], [0, TOP.tip]], M.coping, 16);
   // the falling water: curtains over each bowl's rim, the jet from the finial's tip, the spouts' arcs
   const streaks = streakTexture();
-  const curtain = fallingWater(streaks, 8, 0.6), jetMat = fallingWater(streaks, 1, 0.5);
+  const curtain = fallingWater(streaks, 8, 0.6, 1.6), jetMat = fallingWater(streaks, 1, 0.5, -2.4);
   const curtains = [
     shell(g, BOWL.r + 0.04, BOWL.r + 0.38, water, BOWL.water + 0.06, curtain),
     shell(g, TOP.r + 0.03, TOP.r + 0.2, BOWL.water, TOP.water + 0.04, curtain),
@@ -192,11 +191,7 @@ export function buildFountain(scene: Node, M: FountainMats, obstacles: Obstacle[
   obstacles.push({ x: 0, z: 0, r: r + 0.1, h: high, sight: { r: BOWL.r + 0.4, h: TOP.tip }, drawn: [wall] });
   // (the tiers stand taller than the basin stops a body: from play, "fountain should be a valid obstacle for arrows")
   obstacles.push({ x: 0, z: 0, r: BOWL.r + TIERS_PAST, h: TOP.tip, drawn: tiersAsOne });
-  const curtainMap = curtain.alphaMap!, jetMap = jetMat.alphaMap!;
   updaters.push((_dt, t) => {
-    time.value = t;
-    curtainMap.offset.y = (t * 1.6) % 1;
-    jetMap.offset.y = (-t * 2.4) % 1;
     foam.rotation.y = t * 0.15;
     splashes.forEach((s, k) => { s.rotation.y = -t * 0.6 + k; });
   });
@@ -344,13 +339,13 @@ function arc(a: number, m: Material): Mesh {
 /**
  * Water: see-through and tinted, the sky in it, clearer looked down into and more of a mirror at a glancing angle; its
  * normal bent by rings running out from the middle (where the water falls) and two slow crossing swells, all on the
- * game's clock (`time`).
+ * engine's frame clock.
  */
-function waterMaterial(time: { value: number }, colour: number): LitMaterial {
+function waterMaterial(colour: number): LitMaterial {
   const m = new LitMaterial({
     color: colour, roughness: 0.1, metalness: 0.1, transparent: true, depthWrite: false,
   });
-  rustLook(m, waterLook(time, skyLight, { rough: WATER_LIT_ROUGH, shine: WATER_LIT_SHINE }));
+  rustLook(m, waterLook(skyLight, { rough: WATER_LIT_ROUGH, shine: WATER_LIT_SHINE }));
   // (each glint held under the bloom's threshold: the engine holds a material's light to it)
   m.userData.litMost = GLINT_MOST;
   return seeThrough(m, 'prop');
@@ -360,15 +355,15 @@ function waterMaterial(time: { value: number }, colour: number): LitMaterial {
  * The basin's floor: pale stone with the light the water above focuses drifting over it, a web of bright lines that
  * shifts as the ripples do (two warped grids of waves, their troughs' meeting lit), on the game's clock.
  */
-function causticFloor(time: { value: number }, sunlit: { value: number }): LitMaterial {
+function causticFloor(sunlit: { value: number }): LitMaterial {
   const m = new LitMaterial({ color: 0x8f9a92, roughness: 0.85 });
-  rustLook(m, causticsLook(time, sunlit));
+  rustLook(m, causticsLook(sunlit));
   return seeThrough(m, 'propFoot');
 }
 
 /** Falling water: white streaks of a picture, see-through between them, scrolled along a shell (`around` times round),
- *  `opacity` at its whitest. */
-function fallingWater(streaks: Texture, around: number, opacity: number): LitMaterial {
+ *  `opacity` at its whitest, moving at `speed` tiles per second. */
+function fallingWater(streaks: Texture, around: number, opacity: number, speed: number): LitMaterial {
   const map = streaks.clone();
   map.repeat.set(around, 1);
   map.needsUpdate = true;
@@ -376,7 +371,7 @@ function fallingWater(streaks: Texture, around: number, opacity: number): LitMat
     color: 0xdfeef2, emissive: FALLING_GLOW, roughness: 0.85, alphaMap: map, transparent: true, opacity, depthWrite: false,
     side: DoubleSide,
   });
-  rustLook(m, fallingLook(skyLight));
+  rustLook(m, fallingLook(skyLight, speed));
   // (a hero behind the fountain showed through its stone, its water left whole over him)
   return seeThrough(m, 'prop');
 }

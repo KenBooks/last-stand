@@ -282,6 +282,7 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     staffAtNight: () => staffAtNight(lab, options.canary),
     dummyLabelsFade: () => dummyLabelsFade(lab, options.canary),
     fountainStopsArrows: () => fountainStopsArrows(lab, options.canary),
+    fountainWaterFlows: async () => (await import('./villageFountainFlow')).fountainWaterFlows(lab, options.canary),
     cameraBeforeWalls: () => unposed(() => cameraBeforeWalls(lab, options.canary)),
     cameraOutsideHim: async () => (await import('./villageCameraInside')).cameraOutsideHim(lab, options.canary),
     cameraOverFloors: async () => (await import('./villageCameraFloor')).cameraOverFloors(lab, options.canary),

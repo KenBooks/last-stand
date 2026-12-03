@@ -39,7 +39,10 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
 const FALLING: RustShader = rustShader({
   name: 'fountain-falling',
   hooks: /* wgsl */ `
-fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {}
+fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {
+  // Scroll from the frame clock so the material can stay cached.
+  (*v).uv += vec2f(0.0, fract(g.cam_pos.w * m.c[0].y));
+}
 
 fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   (*s).mirror = m.c[0].x;
@@ -76,21 +79,21 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
 interface Lit { rough: number; shine: number }
 
 /** A pool's water, on the engine's frame time (`g.cam_pos.w`), mirroring `sky` of the sky, lit as `lit` says. */
-export const waterLook = (_time: { value: number }, sky: { value: number }, lit: Lit): RustLook => movedByNumbers({
+export const waterLook = (sky: { value: number }, lit: Lit): RustLook => movedByNumbers({
   shader: WATER,
   numbersUsed: 4,
   numbers(out) { out[1] = sky.value; out[2] = lit.rough; out[3] = lit.shine; },
 });
 
-/** The falling water and its foam, mirroring `sky` of the sky. */
-export const fallingLook = (sky: { value: number }): RustLook => movedByNumbers({
+/** The falling water scrolls at `speed` texture repeats per second, mirroring `sky` of the sky. */
+export const fallingLook = (sky: { value: number }, speed: number): RustLook => movedByNumbers({
   shader: FALLING,
-  numbersUsed: 1,
-  numbers(out) { out[0] = sky.value; },
+  numbersUsed: 2,
+  numbers(out) { out[0] = sky.value; out[1] = speed; },
 });
 
 /** The basin's floor under the water: its web of light on `g.cam_pos.w`, by how much of the sky's light there is. */
-export const causticsLook = (_time: { value: number }, light: { value: number }): RustLook => movedByNumbers({
+export const causticsLook = (light: { value: number }): RustLook => movedByNumbers({
   shader: CAUSTICS,
   casts: true,
   numbersUsed: 2,
