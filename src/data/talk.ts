@@ -9,6 +9,7 @@
 // (`Profile.talk`).
 import type { FolkId } from '../ui/guide/folkPortraits';
 import { ALE_BOOST, BREW_IDS, BREWS, KEEPER, type BrewId } from './tavern';
+import { TRIALS_QUEST, TRIALS_WAVE } from './trials';
 
 /** What a talk knows as it's had: whether this is the first meeting, and whether a node was heard (in an earlier talk
  *  or this one). */
@@ -33,15 +34,18 @@ export interface TalkContext {
   curio: { name: string; price: string } | null;
   /** how many of the day's curios still stand on his spots for this hero */
   curiosLeft: number;
+  /** the Trials' quest (game/trialsQuest.ts): offered (wave 15 reached on a battleground), taken up, the chamber found */
+  trialsAvailable: boolean;
+  trialsStarted: boolean;
+  trialsFound: boolean;
 }
 /** A line, as it is or as the talk's context has it. */
 export type Said = string | ((c: TalkContext) => string);
 /** What a reply does besides leading on (ui/talk.ts tells main.ts): `ale`, the tavern's keeper pours one;
- *  `quest`, Hollis's hunt is taken up (game/hollisQuest.ts); `reward`, the circlet taken from his hand;
- *  `challengeReward`, the Marshal's Medallion given for the war table's challenges (his hand-over,
- *  ui/screens/artifact/handOver.ts); `trade`, Odo's trade opened; `curios`, his curios of the day listed; `buyCurio`,
- *  the curio asked about shown to buy (ui/screens/decor). */
-export type TalkAct = BrewId | 'buyCurio' | 'challengeReward' | 'curios' | 'quest' | 'reward' | 'trade';
+ *  `quest`, Hollis's hunt is taken up (game/hollisQuest.ts); `reward`, the circlet taken from his hand; `trade`, Odo's
+ *  trade opened; `curios`, his curios of the day listed; `buyCurio`, the curio asked about shown to buy
+ *  (ui/screens/decor); `trials`, his quest under the ruins taken up (game/trialsQuest.ts). */
+export type TalkAct = BrewId | 'buyCurio' | 'curios' | 'quest' | 'reward' | 'trade' | 'trials';
 /** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, what it
  *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). One with a `note` is a thing to choose
  *  (a beer): its name over what it gives, three to a row. One that's `chat` is a thing to ask about, under the rest. */
@@ -83,11 +87,14 @@ const HOLLIS_REPLIES: TalkReply[] = [
   { text: 'I’ll find them all.', to: null, act: 'quest', quest: true,
     when: (c) => c.questAvailable && !c.questStarted && !c.questFound && !c.questDone },
   { text: 'Take the circlet.', to: null, act: 'reward', quest: true, when: (c) => c.questFound && !c.questDone },
-  { text: 'Take the medallion.', to: null, act: 'challengeReward', quest: true, when: (c) => c.challengeReady },
-  ask('The challenges', 'challenges'),
-  ask('Yourself', 'self'),
-  ask('The village', 'village'),
-  ask('Anything strange?', 'rumour'),
+  ask('Tell me about yourself.', 'self'),
+  ask('Tell me about the village.', 'village'),
+  ask('Heard anything strange?', 'rumour'),
+  // (the way into the Trials, once wave 15 stands on a battleground: from Kenneth's design; `lab trials` picks both)
+  { text: 'The ruins behind the hall?', to: 'trials', quest: true, when: (c) => c.trialsAvailable && !c.trialsStarted },
+  { text: 'I’ll go down and see.', to: 'trialsTake', act: 'trials', quest: true,
+    when: (c) => c.trialsAvailable && !c.trialsStarted },
+  { text: 'About the ruins.', to: 'trialsOn', quest: true, when: (c) => c.trialsStarted },
 ];
 export const HOLLIS: Speaker = {
   id: 'scholar',
@@ -115,22 +122,20 @@ export const HOLLIS: Speaker = {
       says: ['The circlet rests in your homestead: +2% movement speed for every hero, forever.'],
       replies: HOLLIS_REPLIES,
     },
-    // A hero may have cleared several challenges before visiting the library.
-    challengeHand: {
-      says: [(c) => c.challengeCount === c.challengeNeed
-        ? `Every stone is alight! Take the Marshal’s Medallion. Fully charged, it grants every hero +${c.challengeCount}% max energy.`
-        : `You’ve earned the Marshal’s Medallion. Each new challenge lights a stone and grants every hero +1% max energy. Beat all ${c.challengeNeed} to charge it fully.`],
+    // --- the way under the ruins (the Trials' quest) ---
+    trials: {
+      says: [`Quest: ${TRIALS_QUEST.title}. You stood ${TRIALS_WAVE} waves deep: go down the crack in the ruins behind the hall of heroes.`,
+        'The charters call it the way down to the Waking Stone. Its guardians test whoever comes.'],
       replies: HOLLIS_REPLIES,
     },
-    // (asked about: how many are cleared, or the medallion waiting, or given)
-    challenges: {
-      says: [(c) => (c.challengeDone
-        ? c.challengeCount === c.challengeNeed
-          ? `Every stone shines. Your medallion is fully charged, granting all heroes +${c.challengeCount}% max energy.`
-          : `${c.challengeCount} of ${c.challengeNeed} stones shine. That’s +${c.challengeCount}% max energy for every hero. Win each remaining challenge to charge it fully.`
-        : c.challengeReady
-          ? 'Take the medallion. Each different challenge you win adds another stone’s light, until they all shine.'
-          : 'Win a challenge at the war table in your homestead, then come see me. I’ll have the Marshal’s Medallion for you.')],
+    trialsTake: {
+      says: [`Hold fast to the rock as you go: it gives way only to the willing. Taken up: ${TRIALS_QUEST.title}.`],
+      replies: HOLLIS_REPLIES,
+    },
+    trialsOn: {
+      says: [(c) => (c.trialsFound
+        ? 'You found the chamber! Touch the stone, and listen: its guardians stir only when it is ready.'
+        : 'The crack between the ruins, behind the great hall: through it, and down. Mind the dark.')],
       replies: HOLLIS_REPLIES,
     },
     ...answers(HOLLIS_REPLIES, {

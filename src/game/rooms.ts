@@ -23,7 +23,8 @@ import { groundHeight } from '../world/ground';
 import { particles, col } from '../fx/particles';
 import { clearEffects } from '../fx/effects';
 import { clearProjectiles } from '../combat/projectiles';
-import { clearFloaters } from '../ui/floaters';
+import { clearFloaters, floatText } from '../ui/floaters';
+import { emit } from '../events';
 import { rand } from '../util';
 import { chronicleForDisplay, favouriteSkill } from './chronicle';
 import { invitations, visitHome, visitedHome } from './home';
@@ -35,6 +36,17 @@ import { painted } from '../world/arena';
 import { PIPELINES, AHEAD, pipelinesReady } from '../engine/pipelinesAside';
 import type { Board, RecordsShown } from '../world/rooms';
 import type { Profile } from '../types';
+
+/** a room's bus line: the hero came into room `id` (game/trialsQuest.ts: the stone chamber found) */
+declare module '../events' {
+  interface GameEvents { roomEntered: [id: RoomId] }
+}
+
+/** what keeps a room's way in shut, by its owner (`lockRoom`): the line said as it's used, or null when it opens */
+const locks: Partial<Record<RoomId, () => string | null>> = {};
+/** Room `id`'s way in shut while `why` says a line (the stone chamber's crack, until Hollis's quest has begun:
+ *  game/trialsQuest.ts). A co-op guest joined to a host inside is let in all the same (`joinInRoom`). */
+export function lockRoom(id: RoomId, why: () => string | null): void { locks[id] = why; }
 
 /** what's told as the hero goes in or out (main.ts: the panels put away, co-op told) */
 let told: (room: RoomId | null) => void = () => undefined;
@@ -190,8 +202,9 @@ function goIntoRoom(id: RoomId, slot = 0): void {
     medallionOnShow(displayed.includes('medallion'));
   }
   if (rooms.includes('home')) writeHome();
-  // (his zoom reset as he comes into a house, each view's: from above the village's own, held to the room's range)
-  holdZoom({ ...ROOM_ZOOM, boom: ROOM_BOOM });
+  // (his zoom reset as he comes into a house, each view's: from above the village's own, held to the room's range,
+  // a house's own where it has one: the Trials' chamber is wider)
+  holdZoom({ ...(HOUSES[id].zoom ?? ROOM_ZOOM), boom: ROOM_BOOM });
   setZoom(CAMERA.lobbyZoom);
   if (slot > 0) {
     const [ox, oz] = JOIN_SPOTS[(slot - 1) % JOIN_SPOTS.length];
@@ -204,6 +217,7 @@ function goIntoRoom(id: RoomId, slot = 0): void {
   // (the dust of its door, which a doorway hasn't)
   if (!HOUSES[id].within) doorPuff(0, at.z + ENTER_IN - 0.4);
   told(roomHere());
+  emit('roomEntered', id);
 }
 
 /** whether a harness keeps what the village has going as a room is shown, as it was */
@@ -229,8 +243,7 @@ function leaveTheVillageBehind(): void {
   clearFloaters();
 }
 
-/** The hero into house `id`'s room (its programs warmed first, under the loading bar if they aren't yet). */
-export const enterRoom = whenWarm<[RoomId, string?]>(['rooms'], (id, owner = ''): void => {
+const enterWarm = whenWarm(['rooms'], (id: RoomId): void => {
   pendingJoin = null;
   withFolk(id, () => {
     if (owner && (id !== 'records' || !invitations.has(owner) || roomHere() || G.mode !== 'menu')) return;
@@ -239,24 +252,16 @@ export const enterRoom = whenWarm<[RoomId, string?]>(['rooms'], (id, owner = '')
   });
 }, (id: RoomId) => `Opening ${HOUSES[id].name}`);
 
-/** where a party stands at the war table, slot by slot, either side of its middle (m apart) */
-const AT_TABLE_APART = 0.9;
-
-/** The hero back at the Homestead's war table, his partners beside him by slot: a battle begun there and left
- *  (main.ts `enterMenu`; #995, from play: "place war table at house -- Homestead"). */
-export const backToWarTable = whenWarm(['rooms'], (slot: number): void => {
-  withFolk('records', () => {
-    if (G.mode !== 'menu') return;
-    goIntoRoom('records');
-    const o = HOUSE_OBJECTS.find((x) => x.id === 'warTable');
-    if (roomHere() !== 'records' || !o?.stand) return;
-    const facing = Math.atan2(o.at[0] - o.stand[0], o.at[1] - o.stand[1]);
-    const aside = G.players.length > 1 ? (slot - (G.players.length - 1) / 2) * AT_TABLE_APART : 0;
-    const at = { x: o.stand[0] + Math.cos(facing) * aside, z: o.stand[1] - Math.sin(facing) * aside };
-    resolveWorld(at, HERO_RADIUS);
-    placeHero({ ...at, facing });
-  });
-}, () => `Opening ${HOUSES.records.name}`);
+/** The hero into house `id`'s room (its programs warmed first, under the loading bar if they aren't yet); a way in
+ *  still shut (`lockRoom`) says so over him, and nothing opens. */
+export function enterRoom(id: RoomId): void {
+  const shut = locks[id]?.();
+  if (shut) {
+    floatText(G.player.pos.x, 2.6, G.player.pos.z, shut, 'info', '#e8c27a');
+    return;
+  }
+  enterWarm(id);
+}
 
 const enterJoined = whenWarm(['rooms'], (id: RoomId, slot: number, still: () => boolean): void => {
   withFolk(id, () => {

@@ -42,7 +42,7 @@ function markOf(id: RoomId): { label: Label; says: string } {
   if (m) return m;
   const door = houseDoor(id);
   const label = anchorLabel(ORDER.tag, () => (byHouse.has(id) && outside()
-    ? { x: door.x, y: groundHeight(door.x, door.z) + MARK_HIGH * COTTAGES[HOUSES[id].cottage].size, z: door.z } : null), true);
+    ? { x: door.x, y: groundHeight(door.x, door.z) + MARK_HIGH * (COTTAGES[HOUSES[id].cottage ?? -1]?.size ?? 1), z: door.z } : null), true);
   m = { label, says: '' };
   marks.set(id, m);
   return m;
@@ -95,7 +95,7 @@ let handInSaid = '';
 function handInAt(): { x: number; y: number; z: number } | null {
   if (!handIn || !hollisHasGift() || !outside() || villageCardOf()?.use === 'warTable') return null;
   const door = houseDoor('library');
-  return visibleSign(door.x, groundHeight(door.x, door.z), door.z, 3.05 * COTTAGES[HOUSES.library.cottage].size);
+  return { x: door.x, y: groundHeight(door.x, door.z) + MARK_HIGH * COTTAGES[HOUSES.library.cottage!].size, z: door.z };
 }
 
 /** The hand-in marker as drawn, and what it says (`lab quest` holds it shown with all ten found). */

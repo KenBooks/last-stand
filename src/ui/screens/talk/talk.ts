@@ -22,8 +22,7 @@ import { showVillageCard } from '../../villageCard';
 import { openPanels } from '../../menus';
 import { FolkFace } from '../../folkFace';
 import { acceptQuest, claimReward, questAvailable, questCount, questDone, questFound, questNeed, questStarted } from '../../../game/hollisQuest';
-import { challengeRewardDone, challengeRewardReady, challengesCleared, challengesNeed } from '../../../game/challengeReward';
-import { startHandOver } from '../artifact/handOver';
+import { acceptTrials, trialsAvailable, trialsFound, trialsStarted } from '../../../game/trialsQuest';
 import { idOpen } from '../../domCache';
 import { curiosLeft, takeAsked } from '../../../game/decorShop';
 import { DECOR, rarityCount, type DecorId } from '../../../data/decor';
@@ -85,6 +84,7 @@ export function openTalk(id: string): void {
     challengeCount: challengesCleared().length, challengeNeed: challengesNeed(),
     challengeReady: challengeRewardReady(), challengeDone: challengeRewardDone(),
     curio: null, curiosLeft: 0,
+    trialsAvailable: trialsAvailable(), trialsStarted: trialsStarted(), trialsFound: trialsFound(),
   };
   // (Odo: the curio asked about at its stand, if one was, and how many of the day's still stand)
   curioAsked = id === 'shopCounter' ? takeAsked() : null;
@@ -236,6 +236,7 @@ villageUse('talk', {
 function acted(act: TalkAct): void {
   if ((BREW_IDS as readonly string[]).includes(act) && G.player) G.arena.rooms?.tavern?.serveAle?.(G.player, act as BrewId);
   if (act === 'quest') acceptQuest();
+  if (act === 'trials') acceptTrials();
   // (the circlet taken: the hunt done, and the artifact's card told by `questCompleted`, ui/screens/artifact)
   if (act === 'reward') claimReward();
   // (the medallion: his hand-over, a short scene, then its artifact's card: ui/screens/artifact/handOver.ts)

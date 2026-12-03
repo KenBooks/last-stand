@@ -1,105 +1,71 @@
-// The war table's timed modes (#995, steered toward #981's challenges, its "Survival Challenge" first: "survive for as
-// long as possible against continuously spawning enemies... Track record times on a leaderboard"): what each is, how
-// it runs and how its records are kept. Survival: foes never stop coming and grow stronger with the clock, its record
-// the longest stand. Gauntlet: the battleground's first waves back to back, bosses and all, its record the fastest
-// clear. Both are training runs (game/run.ts, `TrainingOpts.trial`): no loot or score, the shades' blows always land,
-// no cheats; a party plays them together, every hero on the clock. game/trials.ts runs them, ui/warTable.ts offers them.
-import type { BiomeId } from './biomes';
-import { isChallenge, type ChallengeId } from './challenges';
+// The Trials (from Kenneth's design, .tmp/trials-plan.md): pure data, no behaviour. Old broken ruins stand in the
+// strip of ground behind the hall of heroes, by its footing, from the first visit, with a natural crack in
+// the rock between them; once a hero has reached wave 15 on a battleground, Brother Hollis asks him to find what lies
+// under them (game/trialsQuest.ts), and only then does the crack let him through, into the stone chamber: a great
+// cavern under the village, a magic stone at its middle (world/houses/trials.ts). Using the stone shows the trial of
+// the class played; the fight itself comes later (part 2), so its Begin says it isn't open yet.
+// x is east, z south, as data/village.ts has it; this file imports nothing, so the village's places and its houses
+// both read it without a loop.
 
-/** A timed mode's id. */
-export type TrialId = 'survival' | 'gauntlet';
-export const TRIAL_IDS: readonly TrialId[] = ['survival', 'gauntlet'];
+/** The ruins behind the hall (the middle of what stands, x and z: in the strip of ground between its back wall and the
+ *  palisade), and the crack in the rock between them, against the palisade: where its mouth is (x, z on the ground) and
+ *  the way it opens (rad about y: 0 faces +z), toward the hall's back wall. */
+export const RUINS = { x: -1.0, z: -36.3 };
+export const CRACK = { x: -1.2, z: -37.0, facing: 0.15 };
+/** how far out of the crack's mouth a hero stands to use it, and comes out of the cave (m) */
+export const CRACK_OUT = 1.5;
 
-export interface TrialDef {
-  name: string;
-  /** a line on its tile */
-  line: string;
-  /** what the record is, said on the board's heading */
-  board: string;
-  /** how it goes, a line each, shown on the card */
-  how: readonly string[];
-  /** Begin's words */
-  begin: string;
-}
+/** The wave a hero must have reached on a battleground (the crypt or the Thornwood) before Hollis asks. */
+export const TRIALS_WAVE = 15;
 
-export const TRIALS: Record<TrialId, TrialDef> = {
-  survival: {
-    name: 'Survival',
-    line: 'Hold out as long as you can',
-    board: 'Longest stands',
-    how: [
-      'Foes never stop coming, and grow stronger every 40 seconds.',
-      'No bosses, no rests between waves.',
-      'A fallen partner can be raised. When nobody stands, the clock stops.',
-    ],
-    begin: 'Begin Survival',
+/** Hollis's quest, as the tracker and his talk name it. */
+export const TRIALS_QUEST = {
+  id: 'trials-under-ruins',
+  title: 'What Lies Beneath',
+  giver: 'Brother Hollis',
+  blurb: 'Something sleeps under the old ruins behind the hall of heroes. Find a way down and see it.',
+  /** the step, while it's to do and once it's done */
+  step: 'Go through the crack in the ruins behind the hall of heroes',
+  stepDone: 'You found the Stone Chamber',
+  /** what's next once the chamber is found (part 2 brings the fight) */
+  next: 'Touch the stone in the chamber: its trial is not yet open',
+} as const;
+
+/** The stone chamber: its name, the light of its stone and what its stone says when used. */
+export const CHAMBER = {
+  name: 'The Stone Chamber',
+  stoneName: 'Waking Stone',
+  stoneVerb: 'Touch the stone',
+  /** the line a used crack says while the quest hasn't begun */
+  locked: 'The rocks don’t budge',
+  /** the stone's veins of light (hex) and how fast their glow comes and goes (cycles a second: under 1.5) */
+  vein: 0x6fd8ff,
+  core: 0x9fffe8,
+  pulse: 0.22,
+} as const;
+
+/** Each class's trial as the stone shows it (part 3 names the skill it earns; for now its name and what waits). */
+export interface TrialOf { title: string; guardian: string; says: string }
+export const TRIALS: Record<string, TrialOf> = {
+  mage: {
+    title: 'The Trial of the Kindled Mind',
+    guardian: 'the Lantern Warden and its sentinels',
+    says: 'The stone hums with the arcane. A mage who outlasts its guardians will carry out a working none of the schools teach.',
   },
-  gauntlet: {
-    name: 'Gauntlet',
-    line: 'Ten waves against the clock',
-    board: 'Fastest clears',
-    how: [
-      'Fight waves 1–10, including bosses.',
-      'The clock pauses between waves.',
-      'Clear wave 10 to set a time. A wipe ends the run.',
-    ],
-    begin: 'Begin the Gauntlet',
+  ranger: {
+    title: 'The Trial of the Patient Eye',
+    guardian: 'the Lantern Warden and its sentinels',
+    says: 'The stone is cold and still as a held breath. A ranger who brings its guardians down will learn a shot no bowyer can teach.',
+  },
+  warrior: {
+    title: 'The Trial of the Unbroken Line',
+    guardian: 'the Lantern Warden and its sentinels',
+    says: 'The stone rings like struck iron. A warrior who stands against its guardians to the last will take up a feat of arms all his own.',
   },
 };
-
-/** How the modes run: survival's level climbs every `every` s; the gauntlet's waves, and the rest before each next. */
-export const TRIAL = { survival: { every: 40 }, gauntlet: { waves: 10 }, between: 2, kept: 5 } as const;
-
-/** A time on a mode's board: how long (s), when it was set (ms since the epoch), who fought beside him (their names),
- *  the wave or level reached and the foes slain. */
-export interface TrialRecord { t: number; at: number; with: string[]; reached: number; kills: number }
-/** A board: a timed mode's, or a challenge's (data/challenges.ts), each kept apart on every battleground. */
-export type BoardId = TrialId | ChallengeId;
-/** Whether `id` names a board. */
-export const isBoard = (id: unknown): id is BoardId => TRIAL_IDS.includes(id as TrialId) || isChallenge(id);
-
-/** A hero's times, by board and battleground (`survival:forest`, `giants:crypt`). */
-export type TrialRecords = Record<string, TrialRecord[]>;
-
-/** The key a board's times on a battleground are kept under. */
-export const trialKey = (mode: BoardId, biome: BiomeId): string => `${mode}:${biome}`;
-
-/** Whether time `a` beats time `b` on board `mode`: survival's longer, the gauntlet's and every challenge's shorter. */
-export const beats = (mode: BoardId, a: number, b: number): boolean => (mode === 'survival' ? a > b : a < b);
-
-/** `m`'s times as a profile holds them, cleaned (anything else dropped): each mode's best `TRIAL.kept`, best first. */
-export function readTrialRecords(m: unknown): TrialRecords {
-  const out: TrialRecords = {};
-  if (!m || typeof m !== 'object') return out;
-  for (const [key, list] of Object.entries(m as Record<string, unknown>)) {
-    const mode = key.split(':')[0];
-    if (!isBoard(mode) || !/^[a-z]+:[a-z]+$/.test(key) || !Array.isArray(list)) continue;
-    const kept = list.flatMap((x): TrialRecord[] => {
-      const r = x as Partial<TrialRecord>;
-      if (typeof r?.t !== 'number' || !Number.isFinite(r.t) || r.t <= 0) return [];
-      return [{
-        t: r.t, at: typeof r.at === 'number' ? r.at : 0,
-        with: Array.isArray(r.with) ? r.with.filter((n): n is string => typeof n === 'string').slice(0, 3).map((n) => n.slice(0, 24)) : [],
-        reached: typeof r.reached === 'number' ? r.reached : 0, kills: typeof r.kills === 'number' ? r.kills : 0,
-      }];
-    });
-    out[key] = bestFirst(mode, kept).slice(0, TRIAL.kept);
-  }
-  return out;
-}
-
-/** `list` sorted best first for mode `mode` (a copy). */
-export const bestFirst = <T extends { t: number }>(mode: BoardId, list: readonly T[]): T[] =>
-  [...list].sort((a, b) => (beats(mode, a.t, b.t) ? -1 : beats(mode, b.t, a.t) ? 1 : 0));
-
-/** `s` seconds as a clock reads them: 4:56, 1:02:10. */
-export function trialClock(s: number): string {
-  const t = Math.max(0, Math.floor(s));
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
-  const two = (n: number): string => String(n).padStart(2, '0');
-  return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
-}
-
-/** Boards rank to the tenth. Show what separated two finishes in the same second. */
-export const recordClock = (s: number): string => `${trialClock(s)}.${Math.round(s * 10) % 10}`;
+/** a class with no trial of its own written yet */
+export const TRIAL_ANY: TrialOf = {
+  title: 'The Trial of the Stone',
+  guardian: 'the Lantern Warden and its sentinels',
+  says: 'The stone waits. Whoever outlasts its guardians earns a power of their own.',
+};
