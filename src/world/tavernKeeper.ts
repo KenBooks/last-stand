@@ -81,8 +81,19 @@ export const KEEPER_WAYS7 = { bottlesBothHands: false, servedCalls: false, pickB
  *  walk the shortest way, the floor swept down and back past the small table's stool and walked straight home after, as before; `arcBack`, his way turned back behind him as he walks
  *  walked round in an arc, as before; `benchMiddles`, a bench
  *  kept off by the one circle round its middle as he stands to take up a mug, as before;
- *  `braceFist`, his hand braced on a table a fist beside the one reaching for the mug, as before. */
-export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false, arcBack: false, benchMiddles: false, braceFist: false };
+ *  `braceFist`, his hand braced on a table a fist beside the one reaching for the mug, as before; `shortTurn`, a half
+ *  turn on the spot always the shorter way round, as before. */
+export const KEEPER_ROUND9 = { nonstop: false, lowerFloats: false, oneWay: false, arcBack: false, benchMiddles: false, braceFist: false, shortTurn: false };
+/** a turn on the spot this near a half turn (rad) goes the way round that keeps his front off the seats round him,
+ *  read `TURN_FRONT` (m) ahead of his middle at `TURN_READS` of the way through it: the shorter way, a half turn
+ *  taking him off from the long table's east side swung his right knee 2.9 cm into the bench behind him (`lab tavern
+ *  --parts touch,pickups`, his facing as the touch part left it; 0.9 cm in an earlier round) */
+const HALF_TURN = 2.6, TURN_FRONT = 0.35, TURN_READS = [0.25, 0.5, 0.75] as const;
+/** a half turn by a seat: how far out from his middle his knees swing as his feet step round (m), the room they're
+ *  given off the seat, and the most he shuffles away from it as he turns (m). Either way round, his knees sweep the
+ *  same circle: stood his 28.5 cm off the long table's bench (`BENCH_STAND`, as near as his braced hand lets him), the
+ *  roomier way still took his left knee 0.3 cm into it, so he eases his middle off it as he goes round */
+const KNEE_SWING = 0.31, KNEE_ROOM = 0.02, SHUFFLE_MOST = 0.06;
 export const KEEPER_WIPE8 = { paper: false, fist: false, small: false, edge: false, blink: false, underCask: false };
 /** Round 8's canaries of his turns and stands (Kenneth's pictures): `settleFirst`, his feet settled under him before he
  *  turns at a walk's end, as before (he stood a second or two first); `shelfAtKegs`, the plates' shelf looked at from
@@ -422,8 +433,10 @@ const BENCH_WALK = 0.25;
  *  goes through the bench to pick up the dirty cup", `lab tavern --parts pickups`; at 0.38 he stood so far back from
  *  a bench's middle that his hand planted on the table came 11 to 14 cm short of it at his deepest lean, and at 0.27
  *  his right knee touched the bench, 0.9 cm in, as he turned to walk off from the long table's east side: at 0.285,
- *  0.9 cm clear through every pickup, his palm 7.7 cm short) */
-const BENCH_STAND = 0.285;
+ *  0.9 cm clear through every pickup, his palm 7.7 cm short; after round 10, his day run on from the touch part,
+ *  his left ankle went 0.8 cm into the long table's bench at its east side's middle as he leaned in for the mug, his
+ *  palm 5.9 cm short there: at 0.295) */
+const BENCH_STAND = 0.295;
 /** how much wider than its seat his ways keep a stool (m: past it, a stand by a table his ways must reach is cut off) */
 const STOOL_FEET = 0.05;
 /** the least his middle comes to a stool's middle, wherever his steps take him (m: its legs' feet some 0.25 out, his
@@ -2296,6 +2309,47 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     footSpots = null;
     return true;
   }
+  /** How far his front stays off the seats round him (m: off a bench's footprint, or a stool's seat) through a turn on
+   *  the spot of `d` (rad) from where he faces. */
+  function frontRoom(d: number): number {
+    let least = Infinity;
+    for (const k of TURN_READS) {
+      const f = me.facing + d * k, x = me.x + Math.sin(f) * TURN_FRONT, z = me.z + Math.cos(f) * TURN_FRONT;
+      for (const bench of benchFootprints()) least = Math.min(least, outsideBench(bench, x, z));
+      for (const seat of seatCircles()) if (seat.stool) least = Math.min(least, Math.hypot(seat.x - x, seat.z - z) - seat.r);
+    }
+    return least;
+  }
+  /** How far his middle eases off the nearest seat over a half turn, to give his swinging knees `KNEE_ROOM` (room m),
+   *  or none where they have it. */
+  function shuffleOff(): { x: number; z: number } | null {
+    let near = Infinity, away = { x: 0, z: 0 };
+    const probe = (x: number, z: number, room: number) => {
+      if (room >= near) return;
+      near = room;
+      const d = Math.hypot(me.x - x, me.z - z) || 1;
+      away = { x: (me.x - x) / d, z: (me.z - z) / d };
+    };
+    for (const bench of benchFootprints()) {
+      // (its nearest point: its footprint's middle moved out to its edge along the way to him)
+      const room = outsideBench(bench, me.x, me.z);
+      const p = inBench(bench, me.x, me.z), c = Math.cos(bench.yaw), sn = Math.sin(bench.yaw);
+      const qx = clamp(p.x, -bench.hx, bench.hx), qz = clamp(p.z, -bench.hz, bench.hz);
+      probe(bench.x + qx * c + qz * sn, bench.z - qx * sn + qz * c, room);
+    }
+    for (const seat of seatCircles()) {
+      if (seat.stool) probe(seat.x, seat.z, Math.hypot(seat.x - me.x, seat.z - me.z) - seat.r);
+    }
+    const short = KNEE_SWING + KNEE_ROOM - near;
+    if (short <= 0) return null;
+    const by = Math.min(short, SHUFFLE_MOST);
+    return { x: away.x * by, z: away.z * by };
+  }
+  /** A near half turn `d` (rad) taken the way round, short or long, that keeps his front further off the seats. */
+  function roomierWay(d: number): number {
+    const other = d - Math.sign(d) * Math.PI * 2;
+    return frontRoom(other) > frontRoom(d) ? other : d;
+  }
   /** A turn on the spot towards `want` as a man turns at his bar: one pivot, its pace gathering and easing off (a
    *  minimum-jerk curve: its speed and its gathering both begin and end at none) over `KEEPER_PIVOT`'s time for its
    *  angle, his legs stepping his feet round under him as his hips go (`LegIK`'s quick steps of a body wheeling round).
@@ -2319,7 +2373,12 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
         if (!squareFeet(dt, KEEPER_TURN8.settleFirst ? KEEPER_STEPS.settle : SQUARE_BEFORE_TURN)) return false;
         squaring = false;
       }
-      pivot = { from: me.facing, to: me.facing + d, t: 0, took: 0, dur: KEEPER_PIVOT.base + KEEPER_PIVOT.per * Math.abs(d) };
+      const half = Math.abs(d) > HALF_TURN && !KEEPER_ROUND9.shortTurn;
+      const turn = half ? roomierWay(d) : d;
+      pivot = {
+        from: me.facing, to: me.facing + turn, t: 0, took: 0, dur: KEEPER_PIVOT.base + KEEPER_PIVOT.per * Math.abs(turn),
+        shuffle: half ? shuffleOff() : null, shuffled: 0,
+      };
       footTold(`pivot to ${want.toFixed(2)} (${d.toFixed(2)} off) in ${pivot.dur.toFixed(2)} s`);
     }
     // (its clock held back while his planted feet stand near crossed under his hips, till his legs step one round:
@@ -2328,6 +2387,11 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     pivot.t += dt * feetKeepUp();
     const u = Math.min(1, pivot.t / pivot.dur), along = u * u * u * (10 - 15 * u + 6 * u * u);
     me.facing = pivot.from + (pivot.to - pivot.from) * along;
+    if (pivot.shuffle) {
+      me.x += pivot.shuffle.x * (along - pivot.shuffled);
+      me.z += pivot.shuffle.z * (along - pivot.shuffled);
+      pivot.shuffled = along;
+    }
     turnV = ((pivot.to - pivot.from) * 30 * u * u * (1 - u) * (1 - u)) / pivot.dur;
     // (his feet's places turned a little ahead of his hips, so his legs step round as his hips go: given his hips' own
     // stance, they stepped only once his hips had left them behind, and the pivot waited on them, a half turn 0.95 s
@@ -2381,7 +2445,11 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     return clamp((side - PIVOT_FEET.held) / (PIVOT_FEET.free - PIVOT_FEET.held), PIVOT_HELD, 1);
   }
   /** his pivot under way: where he turns from and to (rad), how long it's gone and takes (s) */
-  let pivot: { from: number; to: number; t: number; took: number; dur: number } | null = null;
+  let pivot: {
+    from: number; to: number; t: number; took: number; dur: number;
+    /** how far his middle eases over the turn, away from a seat his knees would swing into (room m), and how much of it is done */
+    shuffle: { x: number; z: number } | null; shuffled: number;
+  } | null = null;
   /** where his head looks as he pivots: ahead of his hips by a share of the turn left, at his eyes' height (world) */
   function pivotLook(): Vec3 | null {
     if (!pivot) return null;

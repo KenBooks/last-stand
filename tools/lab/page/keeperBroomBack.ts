@@ -44,6 +44,8 @@ const SEEN_FROM = 4.5, SEEN_AT = 0.7;
 const PAST_NEAREST = 0.005;
 /** the least his walk back turns round the small table's middle to count as going round it one way (rad) */
 const TURNED_LEAST = 0.5;
+/** the frames a mug in his hand is given to be put away before the first round */
+const PUT_AWAY_IN = 3600;
 /** a walk's goal this near the broom's corner is his walk back (m) */
 const BROOM_NEAR = 0.3;
 
@@ -191,6 +193,9 @@ export async function broomBack(lab: Lab, tv: TavernKeeper, keeper: Keeper, step
   }
   const homes = stoolHomes(stools);
   const at = () => `${tv.doing().job}: ${tv.doing().step}`;
+  // (a mug left in his hand by a part before, `pickups`, washed, dried and shelved first: asked over it, the sweep
+  // waited behind it past `FETCH_IN` and read as never taken up)
+  for (let f = 0; f < PUT_AWAY_IN && tv.doing().job === 'clear'; f++) await step();
   for (let n = 0; n < TRIPS; n++) {
     // (after a round he may begin a sweep of his own, his idle tasks among them: taken as the next round, as asked over
     // it, it was called off and the broom put back, and counted a round done)

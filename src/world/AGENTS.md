@@ -160,7 +160,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   length to take up a mug, his ankle 20 cm into it, and his way back cut its end (Kenneth's round 9: "he still goes
   through the bench to pick up the dirty cup"). Stepping in to reach a mug, he keeps 33 cm off a stool's seat
   (`STOOL_KEEP`), and his stand 40 cm (`STOOL_STAND`): turned on the spot to walk off from the party table, his
-  knee went 0.9 cm into one (`lab tavern --parts pickups`). Canaries: `KEEPER_ROUND9`, and keeper.ts's
+  knee went 0.9 cm into one (`lab tavern --parts pickups`). A near half turn on the spot goes the way round that
+  keeps his front off the seats (`HALF_TURN`, `roomierWay`), and by a seat he eases his middle off it as he turns
+  (`shuffleOff`, `KNEE_SWING`): either way round his knees sweep the same circle, and run on from the touch part his
+  knee went 2.9 cm into the long table's bench turning to walk off its east side, the shorter way; his stand off a
+  bench is 29.5 cm (`BENCH_STAND`: at 28.5 his ankle went 0.8 cm into it leaning in there, his palm 7.4 to 7.8 cm off
+  its place now, of 8). `lab tavern --parts broomback` waits for a mug a part before left in his hand to be shelved
+  before it asks its first sweep. Canaries: `KEEPER_ROUND9`, and keeper.ts's
   `KEEPER_GRIP9`. `lab tavern` (`page/barWipe.ts`, `page/keeperRound5.ts`, `page/keeperGait.ts`).
 - `tavernNav.ts`: a straight stretch of his way keeps `PULLED_ROOM` (15 cm) from everything wherever the floor gives it,
   its ends left out (`ENDS_LEFT`), and the cells' path where it doesn't (a narrow way): pulled straight between cells
