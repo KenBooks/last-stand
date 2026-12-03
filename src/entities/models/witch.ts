@@ -1,7 +1,8 @@
 // Rift Witch: a legless floating caster. Layered tattered robes end in a torn hem that trails void
 // wisps; a deep hood hides everything but a horned bone mask with burning eyes; a ragged mantle of
 // bone charms; bell sleeves and long clawed fingers cradling a void orb bound by turning rune rings.
-import { DoubleSide, Mesh, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
+import { DoubleSide, Node, Vec2, Vec3 } from '../../engine/api/index.ts';
+import { syncCrowdUnder } from '../../engine/crowd';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { createKit } from '../../core/materials';
 import { grunge, pbrMaterialMaps, veins } from '../../core/textures';
@@ -11,6 +12,9 @@ import type { AnimState, Model } from '../../types';
 import { particles, col } from '../../fx/particles';
 import { foePose, glowLook, jointsByName } from './pose';
 import * as script from './pose/humanoid';
+import { mulberry } from '../../util';
+
+let wispSeed = 101;
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
 
@@ -144,9 +148,8 @@ export function buildWitch(): Model {
 
   // --- the orb between the hands: a dark glass shell over a burning core, two rune rings turning
   const orbJ = joint(j.chest, 0, 0.0, 0.38);
-  const orbCore = new Mesh(shapes.sphere(0.08, 16, 12), orbMat);
-  orbCore.castShadow = false;
-  orbJ.add(orbCore);
+  const orbCore = joint(orbJ);
+  S.add(shapes.sphere(0.08, 16, 12), orbMat, orbCore);
   S.add(shapes.sphere(0.1, 20, 16), shell, orbJ);
   S.glow(shell);
   const ringA = joint(orbJ), ringB = joint(orbJ);
@@ -193,14 +196,16 @@ export function buildWitch(): Model {
     wisps(st);
   }
 
+  const wispRng = mulberry(wispSeed++);
   /** wisps trailing from the hem */
   function wisps(st: AnimState): void {
     acc += st.dt;
     if (st.dead < 0 && acc > 0.06) {
       acc = 0;
+      syncCrowdUnder(root);
       skirt.getWorldPosition(wp);
       particles.glow.spawn({
-        x: wp.x + (Math.random() - 0.5) * 0.5, y: wp.y - 0.7, z: wp.z + (Math.random() - 0.5) * 0.5,
+        x: wp.x + (wispRng() - 0.5) * 0.5, y: wp.y - 0.7, z: wp.z + (wispRng() - 0.5) * 0.5,
         vy: -0.2, life: 0.8, size: 0.28, sizeEnd: 0.05, color: col(0x8030ff, 1.2), colorEnd: col(0x200040, 0.3), alpha: 0.7,
       });
     }

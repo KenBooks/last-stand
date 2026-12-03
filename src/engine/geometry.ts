@@ -11,6 +11,7 @@ import { meshTaken, ownerName } from './slowMeshes';
  *  has their versions begin again, and drew with the buffers it had: the ranger's boots without their shafts) */
 interface GeometryEntry {
   id: number; version: number; position: unknown; index: unknown; draws: number; indexVersion: number;
+  dispose: () => void;
 }
 interface SetEntry { id: number; version: number; count: number }
 const scratchMatrix = new Mat4();
@@ -35,11 +36,13 @@ export class Geometries {
   private geometries = new WeakMap<Geometry, GeometryEntry>();
   private sets = new WeakMap<InstancedMesh, SetEntry>();
   private skeletonFrames = new WeakMap<Skeleton, { frame: number; binds: { bind: number[]; at: number }[] }>();
+  private forgetGen = 0;
 
   constructor(private core: Core) {}
 
   /** What's kept of the geometry handed over forgotten: the next frame hands each over again. */
   forget(): void {
+    this.forgetGen++;
     this.geometries = new WeakMap();
     this.sets = new WeakMap();
   }
@@ -84,12 +87,26 @@ export class Geometries {
     meshTaken(geometry.name || ownerName(owner), position.count, index?.count ?? 0, performance.now() - since,
       !Number.isFinite(PIPELINES.waitLeft), !entry ? 'new' : sameShape ? 'version' : 'shape');
     for (const array of arrays) HANDED.bytes += array.byteLength;
-    this.geometries.set(geometry, { id, version, position, index, draws, indexVersion: index?.version ?? 0 });
+    const gen = this.forgetGen;
+    const dispose = entry?.dispose ?? geometry.onDispose(() => {
+      if (this.forgetGen !== gen || core.tape) return;
+      const held = this.geometries.get(geometry);
+      if (!held) return;
+      this.geometries.delete(geometry);
+      if (held.id) {
+        core.engine.drop_mesh(held.id);
+        core.held.meshes--;
+      }
+      held.dispose();
+    });
+    this.geometries.set(geometry, { id, version, position, index, draws, indexVersion: index?.version ?? 0, dispose });
     core.held.meshes++;
     core.stats.newMeshes++;
     core.freshViews();
     return id;
   }
+
+  private colourScratch = new Float32Array(0);
 
   /** An instanced mesh's set of matrices and tints in the engine, sent again as their versions or its count move. */
   setId(mesh: InstancedMesh): number {
@@ -99,7 +116,9 @@ export class Geometries {
     if (entry && entry.version === version && entry.count === mesh.count) return entry.id;
     let colours = EMPTY_FLOATS;
     if (tints) {
-      colours = new Float32Array(mesh.count * 4);
+      const need = mesh.count * 4;
+      if (this.colourScratch.length < need) this.colourScratch = new Float32Array(need);
+      colours = this.colourScratch.subarray(0, need);
       for (let i = 0; i < mesh.count; i++) {
         colours[i * 4] = tints.getX(i); colours[i * 4 + 1] = tints.getY(i); colours[i * 4 + 2] = tints.getZ(i);
         colours[i * 4 + 3] = 1;

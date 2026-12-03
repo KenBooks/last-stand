@@ -9,6 +9,7 @@ import { buildModel } from './models/index';
 import { reachOf, readyHulls, type Reach } from './models/hulls';
 import { groundHeight } from '../world/ground';
 import { resolveWorld } from '../world/collision';
+import { beginFoeGridBatch, clearFoeGrid, endFoeGridBatch, trackFoeGridRemove, trackFoeGridStep } from '../world/foeGrid';
 import { trampleProps } from '../world/destructible';
 import { AI, fx, lured } from './enemyAI';
 import { carrying, flown, HAND_OFF, placeBefore, throwOf, tipOf, tossOf, type Carry, type Toss } from './carry';
@@ -41,6 +42,9 @@ const _lookFrom = new Vec3(), _lookAt = new Vec3();
 /** whether a foe's body is posed each frame (1), or held as it stands (0, a boss still posed): what posing costs a
  *  crowd, read beside it (`lab perf --wave 36 --crowd 10 --tune foePoses.on=0`, Bulwark's docs/limits/foes.md) */
 export const FOE_POSES = tunable('foePoses', { on: 1 });
+/** Staggered 30 Hz pose cadence for non-boss foes beyond `near` m when live foe count >= `from` (halves both JS pose
+ *  input/glow work and Rust `pose_crowd()` in dense crowds while keeping positions/rotations at full refresh rate). */
+export const CROWD_POSE_BUDGET = tunable('crowdPoseBudget', { on: 1, from: 60, near: 10, hz: 30 });
 // the view's frustum, taken once a frame: an enemy out of it skips the leg IK
 const _frustum = new Frustum(), _pm = new Mat4(), _sph = new Sphere();
 let _frustumAt = -1;
@@ -249,6 +253,8 @@ export class Enemy {
    *  not yet asked while undefined */
   private posedBy: CrowdBody | null | undefined = undefined;
   private poseTurn = poseTurns++;
+  /** Staggered cadence accumulator for dense-crowd 30 Hz posing (`CROWD_POSE_BUDGET`). */
+  private poseCadence = (this.poseTurn & 1) * (0.5 / 30);
   readonly height: number;
   /** how far its body reaches, drawn (models/hulls.ts): where the aim looks for it */
   readonly reach: Reach;
@@ -699,14 +705,12 @@ export class Enemy {
 
   /** The walk cycle moved on by the frame (setting off from standing, it starts with the first stride: `LegIK.setOff`). */
   private stepPhase(dt: number): void {
+    const speedSq = this.vel.x * this.vel.x + this.vel.z * this.vel.z;
+    if (speedSq < 1e-8) return;
+    const speed = Math.sqrt(speedSq);
     const legs = this.posedBy ?? (this.model.joints?.root.userData.legs as LegIK | undefined);
-    this.phase = (legs?.setOff(this.phase) ?? this.phase) + dt * this.gait() * (legs?.cadence ?? 1);
-  }
-
-  /** how far the walk cycle's phase turns this frame per second: a step per half cycle, its length by the speed and the legs (models/ik.ts), scaled by the enemy's own gait */
-  private gait(): number {
-    const speed = Math.hypot(this.vel.x, this.vel.z);
-    return speed * gaitRate(speed, legLength(this.model)) * (this.def.gait ?? 2.3) / 2.3;
+    const gait = speed * gaitRate(speed, legLength(this.model)) * (this.def.gait ?? 2.3) / 2.3;
+    this.phase = (legs?.setOff(this.phase) ?? this.phase) + dt * gait * (legs?.cadence ?? 1);
   }
 
   animate(dt: number, t: number, move: number): void {
@@ -723,7 +727,8 @@ export class Enemy {
     // (thrown, tipped back about its own side as it flies: turned first, then tipped)
     this.model.root.rotation.set(this.tossed ? tipOf(this.tossed) : 0, this.facing, 0, 'YXZ');
     // (from afar its body drawn from fewer triangles, as a hero's: models/farDetail.ts)
-    crowdFar(this, G.camera.position.distanceTo(this.obj.position));
+    const camDist = G.camera.position.distanceTo(this.obj.position);
+    crowdFar(this, camDist);
     // the leg IK only where its feet are seen: in view and (on Low) near the player
     const legs = this.model.joints?.root.userData.legs as LegIK | undefined;
     const q = QUALITY[qualityLevel()];
@@ -738,6 +743,15 @@ export class Enemy {
     this.poseOwed += dt;
     if (q.poseEvery > 1 && this.alive && !this.tossed && !this.spawning && !this.seenNear && ++this.poseTurn % q.poseEvery) return;
     if (!FOE_POSES.on && !this.boss && this.alive) return;
+    if (CROWD_POSE_BUDGET.on && G.enemies.length >= CROWD_POSE_BUDGET.from && this.alive && !this.boss
+      && !this.tossed && !this.spawning && this.deadT < 0 && camDist > CROWD_POSE_BUDGET.near && this.posedBy) {
+      const step = 1 / CROWD_POSE_BUDGET.hz;
+      this.poseCadence += dt;
+      if (this.poseCadence < step) return;
+      this.poseCadence = Math.min(this.poseCadence - step, step);
+    } else {
+      this.poseCadence = 1 / CROWD_POSE_BUDGET.hz;
+    }
     dt = this.poseOwed;
     this.poseOwed = 0;
     const st: AnimState = {
@@ -915,13 +929,26 @@ function sharedAura(color: number): UnlitMaterial {
 
 export function updateEnemies(dt: number): void {
   const list = G.enemies;
-  for (let i = list.length - 1; i >= 0; i--) {
-    const e = list[i];
-    if (!e.update(dt)) { e.dispose(); list.splice(i, 1); }
+  beginFoeGridBatch(list);
+  try {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i];
+      const ox = e.pos.x, oz = e.pos.z;
+      if (!e.update(dt)) {
+        e.dispose();
+        list.splice(i, 1);
+        trackFoeGridRemove();
+      } else {
+        trackFoeGridStep(ox, oz, e.pos.x, e.pos.z, list);
+      }
+    }
+  } finally {
+    endFoeGridBatch();
   }
 }
 
 export function clearEnemies(): void {
   for (const e of G.enemies) e.dispose();
   G.enemies.length = 0;
+  clearFoeGrid();
 }

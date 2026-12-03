@@ -2,7 +2,8 @@
 // underneath, a gaunt pale face with hollow eyes and mouth tendrils; layered robes threaded with glowing
 // mycelium, shelf fungi growing over the shoulders and back, long knotted fingers, spore sacs on the belt,
 // and a gnarled staff whose roots cage a glowing spore pod (the cast origin).
-import { DoubleSide, Geometry, Mesh, Vec3, type Node } from '../../engine/api/index.ts';
+import { DoubleSide, Geometry, Vec3, type Node } from '../../engine/api/index.ts';
+import { syncCrowdUnder } from '../../engine/crowd';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { createKit } from '../../core/materials';
 import { bark, grunge, pbrMaterialMaps, veins } from '../../core/textures';
@@ -14,6 +15,8 @@ import { Sculpt, lathe, limb, organic, stripRig, taperTube, tatteredSkirt, skipp
 import type { AnimState, Model } from '../../types';
 import { particles, col } from '../../fx/particles';
 import { mulberry } from '../../util';
+
+let sporeSeed = 202;
 
 const V = (x: number, y: number, z: number) => new Vec3(x, y, z);
 const CAP_R = 0.34, CAP_H = 0.22;
@@ -166,9 +169,8 @@ export function buildSporecaller(): Model {
   }
   for (let i = 0; i < 3; i++) S.add(shelfGeo(0.045 - i * 0.008), shelf, staff, [Math.cos(i * 2.2) * 0.03, 0.3 + i * 0.13, Math.sin(i * 2.2) * 0.03], [0, -i * 2.2, 0]);
   const tip = joint(staff, 0, 1.12, 0);
-  const podMesh = new Mesh(shapes.icosahedron(0.07, 3).scale(1, 1.25, 1), pod);
-  podMesh.castShadow = false;
-  tip.add(podMesh);
+  const podMesh = joint(tip);
+  S.add(shapes.icosahedron(0.07, 3).scale(1, 1.25, 1), pod, podMesh);
   S.build();
 
   const root = j.root;
@@ -205,14 +207,16 @@ export function buildSporecaller(): Model {
     sporesFall(st);
   }
 
+  const sporeRng = mulberry(sporeSeed++);
   /** spores drift down from under the cap */
   function sporesFall(st: AnimState): void {
     acc += st.dt;
     if (st.dead < 0 && acc > 0.1) {
       acc = 0;
+      syncCrowdUnder(root);
       j.head.getWorldPosition(wp);
       particles.glow.spawn({
-        x: wp.x + (Math.random() - 0.5) * 0.6, y: wp.y + 0.05, z: wp.z + (Math.random() - 0.5) * 0.6,
+        x: wp.x + (sporeRng() - 0.5) * 0.6, y: wp.y + 0.05, z: wp.z + (sporeRng() - 0.5) * 0.6,
         vy: -0.25, life: 1.2, size: 0.08, sizeEnd: 0.02, color: col(0xc8ff60, 1.2), colorEnd: col(0x204010, 0.3), alpha: 0.8,
       });
     }

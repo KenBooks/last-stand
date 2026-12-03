@@ -15,7 +15,7 @@ import type { Geometries } from './geometry';
 import { watchGeometries, watchMaterials } from './watchRules';
 import type { AnyMaterial, Materials } from './materials';
 import { SEE_FLAGS, type SeeKinds } from './seeKinds';
-import { OWN, OWN_FLOATS, OwnNumbers, ownWriterOf } from './ownNumbers';
+import { OWN, OWN_FLOATS, OwnNumbers, kitOf, writeKit } from './ownNumbers';
 import { casterGeometry, casterHanded } from '../entities/models/farDetail';
 
 /** a record's flags (plan.rs) */
@@ -240,19 +240,28 @@ export class Draws {
       this.pending.add(mesh);
     }
     // (taken out first: a mesh whose node isn't the engine's yet queues itself again for the next frame)
-    const writing = [...this.pending];
-    this.pending.clear();
-    for (const mesh of writing) {
-      const entry = this.entries.get(mesh);
-      if (entry) this.write(entry);
+    if (this.pending.size) {
+      const writing = [...this.pending];
+      this.pending.clear();
+      for (let i = 0; i < writing.length; i++) {
+        const entry = this.entries.get(writing[i]);
+        if (entry) this.write(entry);
+      }
     }
     for (const entry of this.eachFrame) if (seen(entry.mesh)) this.recordInto(entry.mesh, true);
-    for (const material of takeGlows()) {
-      const use = this.materialUse.get(material as AnyMaterial);
-      if (!use) continue;
-      for (const mesh of use.meshes) {
-        const entry = this.entries.get(mesh);
-        if (entry) this.writeGlow(entry);
+    const glowMoved = takeGlows();
+    if (glowMoved.size) {
+      const glows = this.glowsView();
+      for (const material of glowMoved) {
+        const use = this.materialUse.get(material as AnyMaterial);
+        if (!use) continue;
+        const glow = (material as AnyMaterial).glowScale - 1;
+        for (const mesh of use.meshes) {
+          const entry = this.entries.get(mesh);
+          if (!entry || entry.materials.length !== 1 || entry.drawn.length === 0) continue;
+          const drawn = entry.drawn;
+          for (let i = 0; i < drawn.length; i++) glows[drawn[i]] = glow;
+        }
       }
     }
     this.own.write();
@@ -347,11 +356,18 @@ export class Draws {
     if (entry.materials.length === 1 && entry.materials[0].glowScale !== 1) this.writeGlow(entry);
     // (its kit's or its look's own numbers on the node, written each frame: `ownNumbers.ts`)
     for (const material of entry.materials) {
-      const writer = ownWriterOf(material);
-      if (!writer) continue;
-      this.own.hold(node, writer);
-      entry.ownOn = node;
-      break;
+      const kit = kitOf(material);
+      if (kit) {
+        this.own.holdKit(node, kit);
+        entry.ownOn = node;
+        break;
+      }
+      const look = lookOf(material);
+      if (look?.own) {
+        this.own.hold(node, look.own);
+        entry.ownOn = node;
+        break;
+      }
     }
   }
 
@@ -502,8 +518,8 @@ export class Draws {
     const whole = to === Infinity && from === 0 && !raw && !set && role !== 'arms' && mesh.castShadow;
     const caster = whole ? casterGeometry(mesh) : null;
     const casterId = caster ? this.geometries.geometryId(caster, look?.position, mesh) : 0;
-    // (unseen, a piece that casts from fewer triangles is in the frame by those alone)
-    if (!(role === 'unseen' && casterId)) {
+    // (unseen or shadow-only, a piece that casts from fewer triangles is in the frame by those alone)
+    if (!((role === 'unseen' || material.colorWrite === false) && casterId)) {
       put(material, from, to === Infinity ? 0 : range.count, geometryId, raw, casterId ? 'none' : 'own');
     }
     if (casterId) {
@@ -571,9 +587,13 @@ export class Draws {
     r[at + 6] = flags;
     r[at + RAW_INSTANCES] = raw;
     // (kept on a node, the engine writes its node's in their place)
-    const writer = ownWriterOf(material);
-    if (writer) writer(r, at + OWN);
-    else r.fill(0, at + OWN, at + OWN + OWN_FLOATS);
+    const kit = kitOf(material);
+    if (kit) writeKit(kit, r, at + OWN);
+    else {
+      const own = lookOf(material)?.own;
+      if (own) own(r, at + OWN);
+      else r.fill(0, at + OWN, at + OWN + OWN_FLOATS);
+    }
     const skinned = mesh as SkinnedMesh;
     if (skinned.isSkinnedMesh && frame && skinned.bindMode === AttachedBindMode) {
       // (bound where it stands: its world after its world's inverse, as three keeps an attached bind's inverse. By

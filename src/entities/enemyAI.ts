@@ -3,6 +3,7 @@
 // An enemy goes for its target (e.target, the nearest player in the fight). What its attacks look
 // like goes through `fx`, which co-op guests replay: their copies of the enemies don't think.
 import { Vec3 } from '../engine/api/index.ts';
+import { syncCrowdUnder } from '../engine/crowd';
 import { G } from '../state';
 import { DAMAGE_COLORS, FOE_SPACE, FRIENDLY_FIRE, partyScale, STRIKE_MOVING } from '../data/balance';
 import { foeFire, foesFire } from '../combat/foeFire';
@@ -18,6 +19,7 @@ import { addShake } from '../core/renderer';
 import { sfx } from '../core/audio';
 import { rand } from '../util';
 import { navTarget, lineClear, propAcross, steerClear, MARGIN } from '../world/navigation';
+import { hasFoeInLine, nearestBlockingFoe, type BlockingFoeHit } from '../world/foeGrid';
 import { lures, lureAt, type Lure } from '../combat/lures';
 import { hurtProp, hurtPropsNear, PROP_DAMAGE, setPropLife, TRAMPLES_FROM } from '../world/destructible';
 import { wardAt } from '../world/wards';
@@ -34,6 +36,7 @@ import { BOSS_AI, ENEMIES, type EnemyId } from '../data/enemies';
 
 const _dir = new Vec3();
 const _way = { x: 0, z: 0 };
+const _blockHit: BlockingFoeHit = { foe: null, hitR: 0 };
 
 /** Move along (dx, dz), bent round any obstacle ahead within `reach` (by default ~1s of walking). */
 export function seek(e: Enemy, dx: number, dz: number, dist: number, speedMul = 1, reach = e.speed * speedMul): void {
@@ -43,13 +46,6 @@ export function seek(e: Enemy, dx: number, dz: number, dist: number, speedMul = 
   e.desired.set(_way.x * e.speed * speedMul, 0, _way.z * e.speed * speedMul);
 }
 
-/** Whether foe `o` stands in the way of `e` going along `way` at `speed`: a body above the floor that isn't getting
- *  out of it (going that way at under `FOE_SPACE.gives` of the speed: a brute, a foe striking or held up). */
-function holdsUp(e: Enemy, o: Enemy, way: { x: number; z: number }, speed: number): boolean {
-  if (o === e || !o.alive || o.spawning || o.tossed || o.carried || o.buried || o.standIn) return false;
-  return o.vel.x * way.x + o.vel.z * way.z < speed * FOE_SPACE.gives;
-}
-
 /** The heading `way` (unit) of foe `e` turned onto the tangent round the nearest foe within `reach` ahead holding it
  *  up (`FOE_SPACE`), on the side it already passes on, as `steerClear` goes round a prop: a pack's back ones come
  *  round its front ones, and a quick one round a brute, closing on the hero from the sides. */
@@ -57,15 +53,8 @@ function roundFoes(e: Enemy, way: { x: number; z: number }, reach: number, speed
   let ux = way.x, uz = way.z;
   let last: Enemy | null = null;
   for (let pass = 0; pass < 2; pass++) {
-    let hit: Enemy | null = null, hitT = Infinity, hitR = 0;
-    for (const o of G.enemies) {
-      if (o === last) continue;
-      const ox = o.pos.x - e.pos.x, oz = o.pos.z - e.pos.z, R = o.radius + e.radius + FOE_SPACE.margin;
-      const t = ox * ux + oz * uz, side = ox * uz - oz * ux;
-      if (t <= 0 || t - R > reach || Math.abs(side) >= R || t >= hitT || !holdsUp(e, o, way, speed)) continue;
-      hit = o; hitT = t; hitR = R;
-    }
-    if (!hit) break;
+    if (!nearestBlockingFoe(e, ux, uz, way.x, way.z, reach, speed, last, _blockHit)) break;
+    const hit = _blockHit.foe!, hitR = _blockHit.hitR;
     last = hit;
     const ox = hit.pos.x - e.pos.x, oz = hit.pos.z - e.pos.z, d = Math.hypot(ox, oz);
     if (d < 1e-3) break;
@@ -74,6 +63,7 @@ function roundFoes(e: Enemy, way: { x: number; z: number }, reach: number, speed
     const c = Math.cos(a), sn = Math.sin(a), bx = ox / d, bz = oz / d;
     ux = bx * c - bz * sn; uz = bx * sn + bz * c;
   }
+  _blockHit.foe = null;
   way.x = ux; way.z = uz;
 }
 
@@ -124,16 +114,7 @@ function foeInLine(e: Enemy): boolean {
   // (foes' fire off in the room: a shot passes them by)
   if (!foesFire()) return false;
   const p = e.target!.pos, r = (e.def.projectile?.radius ?? 0.3) + FRIENDLY_FIRE.clear;
-  const dx = p.x - e.pos.x, dz = p.z - e.pos.z, len = Math.hypot(dx, dz);
-  if (len < 1e-3) return false;
-  const ux = dx / len, uz = dz / len;
-  for (const o of G.enemies) {
-    if (o === e || !o.alive || o.spawning || o.tossed || o.buried || o.standIn) continue;
-    const ox = o.pos.x - e.pos.x, oz = o.pos.z - e.pos.z, along = ox * ux + oz * uz;
-    if (along <= 0 || along >= len) continue;
-    if (Math.abs(ox * uz - oz * ux) < o.radius + r) return true;
-  }
-  return false;
+  return hasFoeInLine(e, p.x, p.z, r);
 }
 
 /** Whether `target` is a foe (a shot or a slam struck one of its own) and not a hero. */
@@ -343,8 +324,10 @@ function fireBolt(e: Enemy, angleOffset = 0, lead = true): void {
   if (!e.def.projectile) return;
   const p = e.target!;
   const origin = new Vec3();
-  if (e.model.tip) e.model.tip.getWorldPosition(origin);
-  else origin.set(e.pos.x, e.height * 0.6, e.pos.z);
+  if (e.model.tip) {
+    syncCrowdUnder(e.model.root);
+    e.model.tip.getWorldPosition(origin);
+  } else origin.set(e.pos.x, e.height * 0.6, e.pos.z);
   const tx = p.pos.x + (lead ? p.vel.x * 0.35 : 0), tz = p.pos.z + (lead ? p.vel.z * 0.35 : 0);
   fx('bolt', e.id, origin.x, origin.z, Math.atan2(tx - origin.x, tz - origin.z) + angleOffset, e.damage, origin.y);
 }

@@ -7,7 +7,7 @@
 import { G } from '../../state';
 import { uiScales } from '../scale';
 import { atlasSide, type Slot } from '../overlay/atlas';
-import { Label, atlasRepacks, keepAtlas } from '../overlay/layer';
+import { Label, atlasRepacks, keepAtlas, onFontLoad } from '../overlay/layer';
 import { drawText, measure, shadowReach, type TextStyle } from '../overlay/paint';
 import { acquireLabel, drainIdleLabels, markPoolHidden, markPoolSeen, releaseLabel, textStyleKey } from './labelPool';
 import { normalLine } from './lineHeight';
@@ -44,6 +44,13 @@ const runsLayoutCache = new Map<string, { most: number; least: number; reach: nu
 const RUNS_CACHE_MOST = 64;
 
 const panels = new Set<Panel>();
+/** callbacks run each frame right after `keepAtlas()` / `beginPaints()`, before panels refresh or render */
+const afterAtlasListeners = new Set<(ratio: number) => void>();
+/** Runs `fn` each frame after atlas maintenance (`keepAtlas`), returning an unsubscribe handle. */
+export function onAfterAtlas(fn: (ratio: number) => void): () => void {
+  afterAtlasListeners.add(fn);
+  return () => { afterAtlasListeners.delete(fn); };
+}
 /** the panels with no parent (the screens, the layers), kept as they're made and taken away: filtered out of every
  *  panel each frame, they were a walk of thousands */
 const roots = new Set<Panel>();
@@ -689,7 +696,24 @@ export class Panel {
     }
     if (relook) uiRelook(this.id, lookFloats(this.fullLook(), k));
   }
+
+  /** Updates single-line `normalLine` leading once web fonts finish loading so mounted panels do not keep fallback metrics. */
+  refreshLineLead(): void {
+    const text = this.text;
+    if (!text || !text.style || text.align || text.runs || text.style.line) return;
+    const line = normalLine(text.style);
+    const lead = line ? (line - text.h) / 2 : 0;
+    if (text.lead === lead) return;
+    text.lead = lead;
+    layoutGen++;
+    uiRestyle(this.id, this.styleFloats());
+  }
 }
+
+onFontLoad(() => {
+  runsLayoutCache.clear();
+  for (const panel of panels) panel.refreshLineLead();
+});
 
 
 export const panelCount = (): number => panels.size;
@@ -764,6 +788,7 @@ function refreshPanels(shown: boolean): void {
   const repacked = atlasRepacks.count !== lastRepacks;
   lastRepacks = atlasRepacks.count;
   beginPaints();
+  for (const fn of afterAtlasListeners) fn(ratio);
   // (laid out once, every wrapped text's width read off that layout: read fresh, each text broken again laid the
   // whole tree out for the next one's read, and the guide's page, thousands of panels, was laid out a dozen times in
   // a frame, 30 to 70 ms; a text whose new height moves another's width is broken again the frame after)
