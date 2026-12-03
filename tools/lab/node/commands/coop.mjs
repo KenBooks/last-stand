@@ -41,6 +41,7 @@ export default {
         'belt', 'choir',
         'hitches', 'slow',
         'watch-join',
+        'wave-down',
         'swarm',
         'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
       ],
@@ -63,7 +64,9 @@ export default {
         + 'picked up by the guest with Alt\'s cursor over the shoulder and through the eyes; chat-keys alone: the '
         + 'chat opened by an Enter between two frames whose keys a step clears, and a line left typed 12 s still sent '
         + 'by Enter; raised alone: a hero down at the choice after a wave holds the next wave until he is raised and '
-        + 'presses C himself; restore alone: Continue after a wave heals every hero to his whole Health and ends every skill\'s cooldown, each on his own game; '
+        + 'presses C himself; wave-down alone: a hero down with time on his clock as the wave is won gets up, his '
+        + 'bag kept and offered the choice, one whose clock ran out stays fallen, and one down at the choice gets up '
+        + 'as his last partner banks; restore alone: Continue after a wave heals every hero to his whole Health and ends every skill\'s cooldown, each on his own game; '
         + 'houses alone: a partner gone into a village house shown to the host outside '
         + '(a marker over its door, the minimap, the map); seats alone: a log a partner sits on not outlined for the '
         + 'host to sit on, a free one and the log once he\'s up outlined; wall-touch alone (a ranger): the host\'s '

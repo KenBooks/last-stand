@@ -468,9 +468,12 @@ export function updateRun(dt: number): void {
  *  raise twice as fast). (The guests are told each one's clock and
  *  revive in the snapshots.) */
 function updateDowned(dt: number): void {
+  // (down between waves with no partner left standing to raise him, the wave won: he gets up, as at its end)
+  const between = G.run!.phase === 'cleared' && !G.players.some((q) => q.active);
   for (const p of G.players) {
     if (!p.downed || !p.inRun) continue;
     if (p.bleed <= 0) { playerOut(p, 'dead'); continue; }
+    if (between) { upAtWaveEnd(p); continue; }
     const helpers = G.players.filter((q) => raises(q, p)).length;
     if (helpers === 0) p.bleed = Math.max(0, p.bleed - dt);
     p.revive = helpers > 0 ? p.revive + (helpers * dt) / COOP.reviveTime : Math.max(0, p.revive - dt / COOP.reviveTime);
@@ -485,12 +488,28 @@ function updateDowned(dt: number): void {
   }
 }
 
+/**
+ * A hero still down with time on his clock as the wave is won gets up by himself, with what a partner's raise gives
+ * him: the wave's reward is his, his bag kept, and his choice his own. One whose clock ran out stays fallen (from
+ * play: "when wave completed, it should auto revive you if no one revived... if timer is left"; before, every hero
+ * down as the wave ended fell for good and lost his bag).
+ */
+function upAtWaveEnd(p: Player): void {
+  p.raise();
+  floatText(p.pos.x, 2.6, p.pos.z, 'Revived', 'info', '#ffe6a0');
+  runHooks.raised(p);
+  if (p.local) refreshDecision();
+}
+
 function waveCleared(): void {
   const r = G.run!;
   r.phase = 'cleared';
   r.votes.clear();
-  // down as the wave ends: no one comes back for you
-  for (const p of G.players) if (p.downed && p.inRun) playerOut(p, 'dead');
+  // down as the wave ends: up again with time left on his clock, fallen for good without
+  for (const p of G.players) if (p.downed && p.inRun) {
+    if (p.bleed > 0) upAtWaveEnd(p);
+    else playerOut(p, 'dead');
+  }
   // the wave's reward, counted in one by one, for everyone still standing
   const n = r.training ? 0 : LOOT.waveRewards(r.wave);
   for (const p of G.players) {

@@ -332,6 +332,16 @@ healed a quarter of his Health on the host's game alone (a guest's own hero got 
 game's) and left every cooldown running. `--canary` wounds the last guest's hero again once the countdown has
 begun, which must be caught.
 
+`--scenarios wave-down` (alone, a pair's; `node/coopWaveDown.mjs`, `page/coopWaveDown.ts`): a hero down as his
+party wins the wave (from play: "when wave completed, it should auto revive you if no one revived... if timer is
+left"). Three rounds: the guest falls in the next wave's countdown with finds in his bag and the host clears the
+wave, and on both games he must stand, his bag whole, and be offered Continue; he falls again and his clock is run
+out on the host as the wave is won, and he must be fallen on both; in a run of its own he falls at the choice and
+the host banks, and he must stand and be offered the choice. Each run ends by banking: Leave the run, held in the
+pause menu, left the player in the run on 3 Dec 2026 (`raised` and `restore` stop there too). `--canary` plays the
+old rule on the host (every hero down as the wave ends falls for good), which the first round must catch.
+`--pictures` takes the guest's screen down as the wave ends and after it (`out/coop/wave-down-*`). About 25 s.
+
 `--scenarios ends` (alone, a pair's; `node/coopEnds.mjs`, `page/coopEnds.ts`): the ways a run ends that
 left a player apart from the party. The host leaves the run, closes his summary to watch the guest play on, and opens
 the pause menu to leave again: his game runs the guest's fight, so it must still be in the run 4 s later (main offered
