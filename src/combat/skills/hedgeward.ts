@@ -10,7 +10,9 @@
 // them": no rules of its own, no life grown with the wave. As many stand as he raises ("dont see why we need a limit"),
 // every one coming apart where it stands as the party continues (from play: "make disappear after each wave", then
 // "ranger's vine supposed to be removed when starting a wave (continue) not when ending it": it shelters him through
-// the choice; every game hears `waveContinued`).
+// the choice; every game hears `waveContinued`). In the village's training yard no wave ends, and it stood there for
+// good (#905, from Kenneth: "Despawn in Training Grounds After a Certain Amount of Time Instead of Staying
+// Permanently"): there it comes apart as it would at a wave's end after `YARD_LIFE` s, about a fight's wave.
 // Every game raises it where it was let go (the cast's point, `settle`), and its health as the fight's owner deals it
 // is told to every game by where it stands (enemyAI's `ward` fx).
 // In the village, where the others can't cast to break it, a partner walking into it breaks it (`touchedByPartner`,
@@ -69,6 +71,15 @@ const RISE = 0.35, FADE = 0.8, BREAK = 0.45, SLUMP = 0.35;
 const FLASH = 0.3, FLASH_FADE = 5;
 /** the splinters its rubble is drawn in, as a wooden prop's */
 const WOOD = 0x6a5238;
+/** how long it stands in the village's training yard, where no wave ends (s: about as long as a wave's fight) */
+const YARD_LIFE = 30;
+/** the lab's canary (`lab hedgeward --cases yard --canary`): its time in the yard held off, so it stands for good */
+let yardTimeOff = false;
+
+/** The lab's canary: a wall raised in the village stands for good while `off`, as before #905. */
+export function holdYardTime(off: boolean): void {
+  yardTimeOff = off;
+}
 
 /** The wall's place for an aim: its middle on the floor, the way it faces (rad: its front, +z, away from him) and its
  *  ends. */
@@ -294,6 +305,8 @@ function raise(player: Player, def: Def, at: Placement): void {
   const top = floor + def.wall.height;
   const middle = new Vec3((at.ax + at.bx) / 2, floor, (at.az + at.bz) / 2);
   let t = 0, endedAt = -1, broke = false, flash = 0, life = def.wall.life;
+  // (its own time if it has one; in the village, where no wave ends to take it down, the yard's)
+  const lasts = def.duration ?? (G.arena.place === 'village' && !yardTimeOff ? YARD_LIFE : 0);
   // (the prop it is: broken as any prop is, its rubble thrown by `breakProp`, its look then coming apart here; a hit
   // flashes it, as a hit chips a prop)
   const solid = solidOf(wall.root, Math.max(lift(-HEDGE_WIDTH / 2), lift(0), lift(HEDGE_WIDTH / 2)));
@@ -330,7 +343,7 @@ function raise(player: Player, def: Def, at: Placement): void {
   addEffect({
     update(dt) {
       t += dt;
-      if (endedAt < 0 && def.duration && t >= def.duration) end(false);
+      if (endedAt < 0 && lasts && t >= lasts) end(false);
       // (walked into in the village by a partner: broken here, every other game told where it stood)
       if (endedAt < 0 && touchedByPartner(player, ward)) {
         breakProp(prop);
