@@ -378,22 +378,26 @@ export function showDecision(): void {
     // the labels as they were, and the button back if it never is; from the owner: "replace key with spinner while
     // sending", as its key does nothing meanwhile)
     $('.cont', box).classList.toggle('sending', !!r.sending);
+    // (a boss's own wave named by its stake, not its label: "Face wave 55 (Ossuary Twins)" widened the button past
+    // the choice's frame, #1095)
+    const bossNext = bossOfWave(G.arena.biome, next)?.short;
     $('.cont-label', box).textContent = waiting ? 'Waiting for the others…'
-      : r.training ? `Repeat wave ${r.wave}` : bossOfWave(G.arena.biome, next) ? `Face wave ${next} (${bossOfWave(G.arena.biome, next)!.short})` : `Continue to wave ${next}`;
+      : r.training ? `Repeat wave ${r.wave}` : bossNext ? `Face wave ${next}` : `Continue to wave ${next}`;
     $<HTMLButtonElement>('.cont', box).disabled = waiting || !!r.sending;
     const party = partyDecision();
     $('.dc-party', box).textContent = party;
     $('.dc-party', box).classList.toggle('hidden', !party);
     // what each choice stakes, a small line inside its button (training stakes nothing, and its buttons are main's);
-    // co-op: each keeps their own spoils, and a bank takes only yours out of the run. The next boss named once near
-    // (on its own wave the label names it already)
+    // co-op: each keeps their own spoils, and a bank takes only yours out of the run. The next boss named once near,
+    // and on its own wave
     box.classList.toggle('staked', !r.training);
     $('.bank-stake', box).textContent = r.training ? '' : isCoop() ? 'Keep yours · the rest fight on' : 'Keep all you carry · the run ends';
     // (the next boss wave's boss, its rung on the battleground's ladder)
     const boss = Math.ceil(next / WAVES.bossEvery) * WAVES.bossEvery;
     const bossShort = bossOfWave(G.arena.biome, boss)?.short;
     $('.cont-stake', box).textContent = r.training || waiting ? ''
-      : bossShort && boss !== next && boss - r.wave <= BOSS_NEAR ? `${bossShort} at wave ${boss} · better loot` : 'A harder wave · better loot';
+      : bossNext ? `Boss: ${bossNext} · better loot`
+      : bossShort && boss - r.wave <= BOSS_NEAR ? `${bossShort} at wave ${boss} · better loot` : 'A harder wave · better loot';
   };
   refresh();
   refreshDecision = refresh;

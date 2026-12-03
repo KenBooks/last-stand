@@ -14,7 +14,7 @@ import { pressable, standIn, type PressState } from './kit/press';
 import { along, bezier, ease, easeInOut, easeOut, keyframed, now, reducedMotion, spinTurn } from './kit/motion';
 import { uiScales } from './scale';
 import type { PanelLook } from '../engine/ui';
-import type { TextStyle } from './overlay/paint';
+import { measure, type TextStyle } from './overlay/paint';
 
 const INK = '#e6dcc8';
 const INK_DIM = '#9a8f7c';
@@ -43,6 +43,9 @@ const FLARE = { wait: 0.75, time: 1.1, peak: 0.35 };
 const SWEEP = { wait: 0.7, time: 1, width: 0.48, light: 'rgba(240,190,90,.22)' };
 /** Continue's spinner while it's sent (px: `.cont.sending .k::after`; a turn's time, and under reduced motion) */
 const SPINNER = { side: 13, width: 2, turn: 0.9, still: 3 };
+/** a button's padding either side and its key cap's gap (px: `_controls.scss`, `_hud.scss`) */
+const BUTTON_PAD = 18;
+const KEY_GAP = 6;
 
 /** A text style of the page's: its face, size, weight, colour, spacing, line height. */
 function text(face: TextStyle['face'], size: number, color: string, more: Partial<TextStyle> = {}): TextStyle {
@@ -64,6 +67,8 @@ interface Button {
   stake: Panel;
   primary: boolean;
   state: PressState;
+  /** its label's size as drawn (px: 15, or less where its words are fitted to its half) */
+  labelSize: number;
 }
 
 interface Choice {
@@ -95,19 +100,23 @@ const motion = { phase: 'hidden' as 'hidden' | 'opening' | 'closing', at: -Infin
 
 /** A button of the choice's: its frame, its key cap, its label and its stake under it. */
 function button(parent: Panel, primary: boolean): Button {
-  const root = new Panel(parent, { alignItems: 'center', justify: 'center', padding: [10, 18], border: 1 });
+  // (the two share the row in equal halves, whatever their words: a boss's name or a long wave's number widened one
+  // past the frame, #1095; words too long for a half are drawn smaller, `fitted`)
+  const root = new Panel(parent, { alignItems: 'center', justify: 'center', padding: [10, BUTTON_PAD], border: 1,
+    grow: 1, basis: 0, minWidth: 0 });
   const ring = new Panel(root, { position: 'absolute', inset: 0, border: 1 },
     { border: primary ? ACCENT : FRAME, radius: 2 });
-  const key = new Panel(root, { padding: [0, 4], minWidth: 20, margin: [0, 6, 0, 0], border: 1, justify: 'center' },
+  const key = new Panel(root, { padding: [0, 4], minWidth: 20, margin: [0, KEY_GAP, 0, 0], border: 1, justify: 'center',
+    shrink: 0 },
     { border: FRAME, radius: 2 });
   // (its letter centred in it: a cap is at least 20 px wide, and a panel's words are drawn across its box)
   const keyText = new Panel(key, {});
   const spin = new Panel(key, { position: 'absolute', inset: 0, justify: 'center', alignItems: 'center' });
   const spinArt = new Panel(spin, {});
-  const labels = new Panel(root, { direction: 'column', alignItems: 'center' });
+  const labels = new Panel(root, { direction: 'column', alignItems: 'center', minWidth: 0 });
   const label = new Panel(labels, {});
   const stake = new Panel(labels, {});
-  return { root, ring, key, keyText, spin, spinArt, label, stake, primary, state: 'none' };
+  return { root, ring, key, keyText, spin, spinArt, label, stake, primary, state: 'none', labelSize: 15 };
 }
 
 /** A button's look as it shows the pointer, pressable or not: CSS's `filter: brightness()` on its fills. */
@@ -151,7 +160,8 @@ function make(): Choice {
   const partyText = new Panel(party, {});
   const risk = new Panel(inner, { alignItems: 'baseline', margin: [0, 0, 12, 0] });
   const riskParts = [new Panel(risk, {}), new Panel(risk, {}), new Panel(risk, {})];
-  const buttons = new Panel(box, { gap: 12, justify: 'center' });
+  // (as wide as the box, for its buttons' halves of it)
+  const buttons = new Panel(box, { gap: 12, justify: 'center', alignSelf: 'stretch' });
   const bank = button(buttons, false);
   const cont = button(buttons, true);
   const made: Choice = { wrap, clip, box, ring, sweep, details, inner, title, titleText, bag, chips: [], party,
@@ -225,11 +235,34 @@ function followRisk(c: Choice, mirror: HTMLElement, f: Fit): void {
   c.risk.style({ margin: [0, 0, f.short ? 0 : 12, 0] });
 }
 
+/** The room for a button's words (px of the HUD's layout) as it was last laid out: its half of the row less its
+ *  padding, its border and its key cap; none before its first layout. */
+function roomOf(b: Button, keyShown: boolean): number | null {
+  const hud = uiScales.hud || 1;
+  const w = b.root.width();
+  if (!w) return null;
+  const key = keyShown ? (b.key.width() ?? 0) / hud + KEY_GAP : 0;
+  return w / hud - 2 * BUTTON_PAD - 2 - key;
+}
+
+/** `style` for `words` in `room`: as it is where they fit, else smaller till they do, its line as tall as before so
+ *  the button keeps its height. */
+function fitted(words: string, style: TextStyle, room: number | null): TextStyle {
+  if (room === null || !words) return style;
+  const w = measure(words, style).w;
+  if (w <= room) return style;
+  const size = Math.floor(style.size * (room / w) * 10) / 10;
+  const tall = style.line ? style.line * style.size : measure(words, style).h;
+  return { ...style, size, line: tall / size };
+}
+
 /** A button brought up to the page's: its key, label and stake, and how it shows the pointer. */
 function followButton(b: Button, mirror: HTMLButtonElement | null, f: Fit, staked: boolean): void {
   if (!mirror) return;
   const sending = mirror.classList.contains('sending');
-  b.key.show(!f.touch || sending);
+  const keyShown = !f.touch || sending;
+  b.key.show(keyShown);
+  const room = roomOf(b, keyShown);
   const keyStyle = text('display', 12, ACCENT, { weight: 700, spacing: 1 });
   // (sent, the cap keeps its letter's box, unseen, and the spinner turns over it)
   const letter = mirror.querySelector('.k')?.textContent ?? '';
@@ -241,12 +274,15 @@ function followButton(b: Button, mirror: HTMLButtonElement | null, f: Fit, stake
   }
   const label = mirror.querySelector('.bank-label, .cont-label')?.textContent ?? '';
   const color = b.primary ? '#ffe7b0' : INK;
-  b.label.say(label, text('display', 15, color, { weight: 700, spacing: 1, line: staked ? 1.1 : undefined }));
+  const labelStyle = fitted(label, text('display', 15, color, { weight: 700, spacing: 1, line: staked ? 1.1 : undefined }),
+    room);
+  b.label.say(label, labelStyle);
+  b.labelSize = labelStyle.size;
   const stake = mirror.querySelector('.stake')?.textContent ?? '';
   b.stake.show(stake !== '');
-  b.stake.say(stake, text('body', 10.5, INK_DIM, { spacing: 0.3, line: 1.15 }));
+  b.stake.say(stake, fitted(stake, text('body', 10.5, INK_DIM, { spacing: 0.3, line: 1.15 }), room));
   const tall = f.touch ? 32 / uiScales.hud : 0;
-  b.root.style({ padding: [staked ? 6 : 10, 18], minHeight: tall || 'auto' });
+  b.root.style({ padding: [staked ? 6 : 10, BUTTON_PAD], minHeight: tall || 'auto' });
   b.root.look(buttonLook(b, mirror.disabled));
 }
 
@@ -444,7 +480,7 @@ export function drawDecision(): void {
 type Box = { x: number; y: number; w: number; h: number };
 /** A button as drawn: its words and its, its label's, its stake's and its key's boxes (css px). */
 export interface DrawnButton { label: string; stake: string; box: Box | null; labelBox: Box | null;
-  stakeBox: Box | null; keyBox: Box | null }
+  stakeBox: Box | null; keyBox: Box | null; labelSize: number }
 
 /** The choice as drawn, if it's shown (the lab reads it): its box, the room inside it, and each button. */
 export function decisionShown(): { box: Box | null; inner: Box | null; buttons: DrawnButton[] } | null {
@@ -455,7 +491,7 @@ export function decisionShown(): { box: Box | null; inner: Box | null; buttons: 
     inner: c.details.rect(),
     buttons: [c.bank, c.cont].map((b) => ({
       label: b.label.said, stake: b.stake.said, box: b.root.rect(), labelBox: b.label.rect(),
-      stakeBox: b.stake.said ? b.stake.rect() : null, keyBox: b.key.rect(),
+      stakeBox: b.stake.said ? b.stake.rect() : null, keyBox: b.key.rect(), labelSize: b.labelSize,
     })),
   };
 }

@@ -17,7 +17,7 @@ import { uiScales } from '../../../src/ui/scale';
 type Box = { x: number; y: number; w: number; h: number };
 /** A button the engine draws (src/ui/decisionPanel.ts): its words and its parts' boxes. */
 interface DrawnButton { label: string; stake: string; box: Box | null; labelBox: Box | null; stakeBox: Box | null;
-  keyBox: Box | null }
+  keyBox: Box | null; labelSize?: number }
 /** The choice drawn by the engine, where the tree has it (main's is the page's: `--ab`). */
 interface DecisionPanel { decisionShown(): { box: Box | null; inner: Box | null; buttons: DrawnButton[] } | null }
 const PANEL = Object.values(import.meta.glob<DecisionPanel>('../../../src/ui/decisionPanel.ts', { eager: true }))[0];
@@ -27,6 +27,10 @@ const STAKE_STYLE: TextStyle = { face: 'body', size: 10.5, color: '#9a8f7c', spa
 const BUTTON_PAD = 18;
 const KEY_GAP = 6;
 const BUTTON_GAP = 12;
+/** a label's size (px of the HUD's layout), and the least it may be drawn at to fit its half of the row (#1095): one
+ *  drawn smaller is what wrapped on the page */
+const LABEL_SIZE = 15;
+export const LEAST_LABEL_SIZE = 13.5;
 
 /** What the check found: lines for its report, and its problems. */
 export interface DecisionFound {
@@ -111,6 +115,10 @@ function drawnOnOneLine(state: string, drawn: NonNullable<ReturnType<DecisionPan
       const fits = within(part, b.box) && (!room || across(b.box, room));
       lines.push(`  ${text}: ${fits ? 1 : 2} line${fits ? '' : 's'}`);
       if (!fits) problems.push(`${state}: the button "${text}" runs onto 2 lines (past its button or the choice)`);
+    }
+    const size = b.labelSize ?? LABEL_SIZE;
+    if (size < LEAST_LABEL_SIZE) {
+      problems.push(`${state}: the button "${b.label}" runs onto 2 lines (drawn at ${size} px to fit its half)`);
     }
   }
   if (room) {
