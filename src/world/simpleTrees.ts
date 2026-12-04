@@ -167,11 +167,150 @@ function shade(part: Geometry, lumps: Lump[], ways: Vec3[], width: number): void
   part.setAttribute('color', new Attribute(colour, 3));
 }
 
+/** a crown's shadow, a skirt under each lump: a level sheet of `round` triangles fanned round the lump's middle,
+ *  `drop` of its height under it, its edge in rounded lobes: `lobes` of them round it (the fewest and the most),
+ *  `deep` of the edge's reach in and out, over `swells` broader ones `swell` deep; the sheet sloped by up to `tilt`.
+ *  As many triangles as the crown's own, 30 a lump (a ball's 20 and 5 cards of 2). How far out its edge lies is the
+ *  kind's own (`skirtReach`) */
+const CAST = { round: 30, drop: 0.6, lobes: [5, 6], deep: 0.16, swells: [2, 3], swell: 0.1, tilt: 0.12 };
+/** how a crown's shade is weighed, to size its skirts: on a grid `cells` a side, as cast on level ground by a sun
+ *  `slant` off overhead (the tangent of its angle: the Thornwood's sun's) from each of two sides; a grown card's
+ *  leaves a disc of `leaf` of its side from its middle (`paintCluster` in foliage.ts), read at points no further apart
+ *  than a cell (`steps` each way from its middle at most); the skirts' reach, in lumps' widths, found between `least`
+ *  and `most` in `rounds` halvings. Its cost is in the cells and the sides: from four sides on 64 cells it was 6 ms
+ *  a kind, of the 9 a simple crown took without it */
+const WEIGH = { cells: 48, slant: 0.57, leaf: 0.37, steps: 8, least: 0.5, most: 2, rounds: 7 };
+/** the two sides a crown's shade is cast from, square to each other */
+const SIDES = [[1, 0], [0, 1]];
+
+/** A grid over a crown's shade on the ground: its corner, a cell's size, and which cells are in shade. */
+interface Shade { x: number; z: number; cell: number; cells: Uint8Array }
+
+/** How many cells of `shade` a disc at `x`, `z` of `radius` newly puts in shade. */
+function shadeDisc(shade: Shade, x: number, z: number, radius: number): number {
+  const n = WEIGH.cells, at = (v: number, from: number): number => (v - from) / shade.cell;
+  const fromI = Math.max(0, Math.floor(at(x - radius, shade.x))), toI = Math.min(n - 1, Math.floor(at(x + radius, shade.x)));
+  const fromJ = Math.max(0, Math.floor(at(z - radius, shade.z))), toJ = Math.min(n - 1, Math.floor(at(z + radius, shade.z)));
+  let added = 0;
+  for (let i = fromI; i <= toI; i++) {
+    for (let j = fromJ; j <= toJ; j++) {
+      const dx = shade.x + (i + 0.5) * shade.cell - x, dz = shade.z + (j + 0.5) * shade.cell - z;
+      if (dx * dx + dz * dz > radius * radius || shade.cells[i * n + j]) continue;
+      shade.cells[i * n + j] = 1;
+      added++;
+    }
+  }
+  return added;
+}
+
+/**
+ * How far out a crown's skirts reach, in its lumps' widths: as far as shades the ground the grown crown's leaves do.
+ * Each kind's own, as one number for all of them shades a kind too much or too little: at 1.5 the village's small
+ * oak cast 2.3 times its grown leaves' shade and the Thornwood's tall aspen exactly its own. Both shades are weighed
+ * as cast on level ground by a slanted sun, from two sides (a tall crown casts a longer shadow than a flat one of its
+ * width, and lumps at different heights overlap by where the sun stands). On the ground alone: a level sheet has no
+ * height, so on a wall it shades a band as tall as the sheet is deep, less than the crown does.
+ */
+function skirtReach(leaves: Geometry, lumps: Lump[]): number {
+  const p = leaves.attributes.position, cards = Math.floor(p.count / CARD_CORNERS);
+  const corners = [new Vec3(), new Vec3(), new Vec3(), new Vec3()], middle = new Vec3(), along = new Vec3(), across = new Vec3();
+  const widest = Math.max(...lumps.map((lump) => lump.across)) * WEIGH.most * (1 + CAST.deep + CAST.swell);
+  // (a lobed edge's area over a round one's of its reach)
+  const lobed = Math.sqrt(1 + (CAST.deep ** 2 + CAST.swell ** 2) / 2);
+  let grown = 0;
+  const skirts: ((reach: number) => number)[] = [];
+  for (const [sideX, sideZ] of SIDES) {
+    const fallX = (x: number, y: number): number => x - y * WEIGH.slant * sideX;
+    const fallZ = (z: number, y: number): number => z - y * WEIGH.slant * sideZ;
+    let leastX = Infinity, leastZ = Infinity, mostX = -Infinity, mostZ = -Infinity;
+    for (const { at } of lumps) {
+      leastX = Math.min(leastX, fallX(at.x, at.y) - widest); mostX = Math.max(mostX, fallX(at.x, at.y) + widest);
+      leastZ = Math.min(leastZ, fallZ(at.z, at.y) - widest); mostZ = Math.max(mostZ, fallZ(at.z, at.y) + widest);
+    }
+    const cell = Math.max(mostX - leastX, mostZ - leastZ) / WEIGH.cells;
+    const shade: Shade = { x: leastX, z: leastZ, cell, cells: new Uint8Array(WEIGH.cells ** 2) };
+    for (let c = 0; c < cards; c++) {
+      corners.forEach((corner, k) => corner.fromBufferAttribute(p, c * CARD_CORNERS + k));
+      middle.copy(corners[0]).add(corners[1]).add(corners[2]).add(corners[3]).divideScalar(CARD_CORNERS);
+      // (a card's two edges from its first corner: its second, and the nearer of the other two, the further its diagonal)
+      const second = corners[2].distanceToSquared(corners[0]) < corners[3].distanceToSquared(corners[0]) ? corners[2] : corners[3];
+      along.copy(corners[1]).sub(corners[0]).multiplyScalar(WEIGH.leaf);
+      across.copy(second).sub(corners[0]).multiplyScalar(WEIGH.leaf);
+      const steps = Math.min(WEIGH.steps, Math.ceil(Math.max(along.length(), across.length()) / cell));
+      for (let u = -steps; u <= steps; u++) {
+        for (let v = -steps; v <= steps; v++) {
+          if (u * u + v * v > steps * steps) continue;
+          const x = middle.x + (along.x * u + across.x * v) / steps, y = middle.y + (along.y * u + across.y * v) / steps;
+          const z = middle.z + (along.z * u + across.z * v) / steps;
+          const i = Math.floor((fallX(x, y) - shade.x) / cell), j = Math.floor((fallZ(z, y) - shade.z) / cell);
+          if (i < 0 || j < 0 || i >= WEIGH.cells || j >= WEIGH.cells || shade.cells[i * WEIGH.cells + j]) continue;
+          shade.cells[i * WEIGH.cells + j] = 1;
+          grown++;
+        }
+      }
+    }
+    skirts.push((reach) => {
+      shade.cells.fill(0);
+      return lumps.reduce((sum, { at, across: wide, up }) => {
+        const y = at.y - up * CAST.drop;
+        return sum + shadeDisc(shade, fallX(at.x, y), fallZ(at.z, y), wide * reach * lobed);
+      }, 0);
+    });
+  }
+  let least = WEIGH.least, most = WEIGH.most;
+  for (let round = 0; round < WEIGH.rounds; round++) {
+    const reach = (least + most) / 2;
+    if (skirts.reduce((sum, shaded) => sum + shaded(reach), 0) < grown) least = reach; else most = reach;
+  }
+  return (least + most) / 2;
+}
+
+/**
+ * A crown's shadow, its triangles' corners: a level skirt under each of `lumps`, its edge lobed, `reach` of the
+ * lump's width out. A level sheet's
+ * shadow on the ground is its own shape wherever the sun stands, so the skirts' edges are the shadow's: rounded lobes
+ * a grown leaf card's size, the lumps' running into each other as a crown's do. Under the lump's middle a skirt shades
+ * the lump's underside and what is below, and leaves its sunlit sides lit. The shadow's pass draws no picture, so the
+ * simple crown's big cards cast their whole squares: a giant's, ten metres across, lay on the ground as hard
+ * rectangles. (A skirt rising to a peak inside its lump was cut by the sun's view where a giant's crown stands over
+ * it, 40 m up, and cast rings.)
+ */
+function crownShadow(lumps: Lump[], reach: number, rng: () => number): number[] {
+  const corners: number[] = [];
+  const between = ([least, most]: number[]): number => least + Math.floor(rng() * (most - least + 1));
+  for (const { at, across, up } of lumps) {
+    const y = at.y - up * CAST.drop, slopeX = (rng() * 2 - 1) * CAST.tilt, slopeZ = (rng() * 2 - 1) * CAST.tilt;
+    const lobes = between(CAST.lobes), swells = between(CAST.swells), lobeAt = rng() * TAU, swellAt = rng() * TAU;
+    const rim = Array.from({ length: CAST.round }, (_, i) => {
+      const angle = (i / CAST.round) * TAU;
+      const lobed = 1 + CAST.deep * Math.cos(angle * lobes + lobeAt) + CAST.swell * Math.cos(angle * swells + swellAt);
+      const x = Math.cos(angle) * across * reach * lobed, z = Math.sin(angle) * across * reach * lobed;
+      return [at.x + x, y + x * slopeX + z * slopeZ, at.z + z];
+    });
+    rim.forEach((corner, i) => corners.push(at.x, y, at.z, ...corner, ...rim[(i + 1) % rim.length]));
+  }
+  return corners;
+}
+
+/** The shape a crown casts its shadow from (`Geometry.userData.caster`, which the engine's bridge reads: draws.ts):
+ *  `corners`, its triangles' places, the shadow's pass reading no more of a vertex. */
+function casterOf(corners: number[]): Geometry {
+  const caster = new Geometry(), count = corners.length / 3;
+  caster.setAttribute('position', new Attribute(new Float32Array(corners), 3));
+  caster.setAttribute('normal', new Attribute(Float32Array.from({ length: count * 3 }, (_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+  caster.setAttribute('uv', new Attribute(new Float32Array(count * 2), 2));
+  caster.computeBoundingSphere();
+  caster.computeBoundingBox();
+  return caster;
+}
+
 /**
  * A kind's simple crown: a coarse ball for each lump of its leaves, and a few big leaf cards round each. Its normals
  * point out from its lump, tipped up a little (`SOFT`), so a lump is lit as one soft mass (as `canopyGeo`'s in
  * foliage.ts), and its vertices' colour is the crown's own shade (`shade`), which the leaf material reads; each face of
  * a ball takes a patch of its own from the middle of the leaves' picture. The grown leaves where it has none.
+ * It casts its shadow from a shape of its own (`crownShadow`, `casterOf`): a lobed skirt a lump, as wide as shades the
+ * ground the grown leaves do (`skirtReach`).
  */
 export function simpleCrown(kind: TreeKind, seed: number): Geometry {
   const lumps = lumpsOf(kind.leaves);
@@ -226,6 +365,8 @@ export function simpleCrown(kind: TreeKind, seed: number): Geometry {
   const crown = mergeGeometries(parts)!;
   crown.computeBoundingSphere();
   crown.computeBoundingBox();
+  // (the shadow's shape from numbers of its own: the crown as drawn is what it was)
+  crown.userData.caster = casterOf(crownShadow(lumps, skirtReach(kind.leaves, lumps), mulberry(seed * 31 + 5)));
   return crown;
 }
 

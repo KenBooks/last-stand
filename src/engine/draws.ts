@@ -515,8 +515,12 @@ export class Draws {
     const material = mesh.material as AnyMaterial;
     if (!material.visible) return;
     // (a hero's piece casts from fewer triangles, a record of its own for the shadow alone: `casterGeometry`)
-    const whole = to === Infinity && from === 0 && !raw && !set && role !== 'arms' && mesh.castShadow;
-    const caster = whole ? casterGeometry(mesh) : null;
+    const all = to === Infinity && from === 0 && !raw && role !== 'arms' && mesh.castShadow;
+    const whole = all && !set;
+    // (a shape that names what it casts from, `Geometry.userData.caster`, casts from that, every instance of it: a
+    // simple tree's crown, whose big leaf cards would each cast their whole square, world/simpleTrees.ts)
+    const named = all ? geometry.userData.caster as Geometry | undefined : undefined;
+    const caster = named ?? (whole ? casterGeometry(mesh) : null);
     const casterId = caster ? this.geometries.geometryId(caster, look?.position, mesh) : 0;
     // (unseen or shadow-only, a piece that casts from fewer triangles is in the frame by those alone)
     if (!((role === 'unseen' || material.colorWrite === false) && casterId)) {
