@@ -82,6 +82,9 @@ export interface LightOptions {
   /** each setting's level read as booted and reached from each other level too, held to the same light
    *  (`lightReached.ts`) */
   reached?: boolean;
+  /** the trees shown weighed too: each kind's simple crown's shade against its grown leaves' (`crownShade.ts`),
+   *  with its own canaries if asked */
+  shade?: { canary: boolean };
   /** the frame pictured too */
   pictures: boolean;
   /** plant faults the measures must catch: the frame at twice the exposure, and in HDR at another paper white */
@@ -683,6 +686,12 @@ export async function light(lab: Lab, options: LightOptions): Promise<Report> {
   if (options.pictures) moments.push(await lab.screen(name, [lightLine(frame)]));
   if (options.hdr) {
     const round = await hdrRound(lab, name, options.hdr, options.canary);
+    if (round.text) lines.push(round.text);
+    problems.push(...round.problems);
+  }
+  if (options.shade) {
+    const { shadeRound } = await import('./crownShade');
+    const round = shadeRound(name, options.shade.canary);
     if (round.text) lines.push(round.text);
     problems.push(...round.problems);
   }
