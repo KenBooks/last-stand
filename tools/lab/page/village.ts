@@ -283,6 +283,7 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     capitalAfterThinning: async () => (await import('./villageCapitalAfterThinning'))
       .capitalAfterThinning(lab, options.canary),
     firesAfterColumn: async () => (await import('./villageFiresAfterColumn')).firesAfterColumn(lab, options.canary),
+    ghostShowsBehind: async () => (await import('./villageGhostShowsBehind')).ghostShowsBehind(lab, options.canary),
     hallFacesSteady: () => hallFacesSteady(lab, options.canary),
     startSpots: () => startSpots(lab, options.canary),
     rackOpensDuel: () => unposed(() => rackOpensDuel(lab, options.canary)),

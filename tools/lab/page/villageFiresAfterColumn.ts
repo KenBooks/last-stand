@@ -55,7 +55,7 @@ const CANARY_FRAMES = [80, 120];
 
 /** A fire's flame and its box's corners in the world (the flame burns somewhere in the box: its middle may be the
  *  air over a low flame). */
-interface Flame { mesh: Mesh; corners: Vec3[] }
+export interface Flame { mesh: Mesh; corners: Vec3[] }
 
 /** The eight corners of a flame's box, in the world. */
 function cornersOf(mesh: Mesh): Vec3[] {
@@ -72,7 +72,7 @@ function cornersOf(mesh: Mesh): Vec3[] {
 }
 
 /** Every fire's flame shown in the world. */
-function flames(): Flame[] {
+export function flames(): Flame[] {
   const found: Flame[] = [];
   G.scene.traverseVisible((node) => {
     if (!node.userData.fireFlames) return;
@@ -83,7 +83,7 @@ function flames(): Flame[] {
 }
 
 /** The middle of a flame's box. */
-function middleOf(flame: Flame): Vec3 {
+export function middleOf(flame: Flame): Vec3 {
   const sum = new Vec3();
   for (const corner of flame.corners) sum.add(corner);
   return sum.multiplyScalar(1 / flame.corners.length);
@@ -105,10 +105,10 @@ function inPlainSight(flame: Flame): boolean {
 }
 
 /** A box of the canvas's pixels, bottom-up as it reads. */
-interface PixelBox { left: number; right: number; bottom: number; top: number }
+export interface PixelBox { left: number; right: number; bottom: number; top: number }
 
 /** Where `corners` fall on `canvas`, or null unless all of them are in front of the camera and in the frame. */
-function onCanvas(canvas: Canvas, corners: Vec3[]): PixelBox | null {
+export function onCanvas(canvas: Canvas, corners: Vec3[]): PixelBox | null {
   const box = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
   for (const corner of corners) {
     const place = corner.clone().project(G.camera);
