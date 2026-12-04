@@ -150,13 +150,6 @@ export default {
   each(side, options) {
     const device = options.device ? DEVICES[options.device] : undefined;
     const tune = fixtureFrom(options).tune;
-    const swarm = side.isRepo && options.swarm ? {
-      'flowFast.on': [1],
-      'swarmAi.on': [1],
-      'swarmGpu.on': [1],
-      'swarmGpu.near': [options.swarm === 'ecs' ? 0 : 14],
-      'swarmWasm.on': [1],
-    } : undefined;
     const command = {
       device: device && {
         name: options.device,
@@ -171,7 +164,7 @@ export default {
       facing: options.facing ?? 0,
       at: options.at,
       gear: options.gear,
-      tune: { ...swarm, ...tune },
+      tune,
       foes: options.foes === undefined ? 10 : Math.round(options.foes),
       wave: options.wave === undefined ? undefined : Math.round(options.wave),
       apart: options.apart ?? 1,
