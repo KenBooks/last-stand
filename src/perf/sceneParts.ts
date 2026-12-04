@@ -93,7 +93,8 @@ function pixelsPart(): ScenePart {
 /** the engine's tuned numbers a profile switches */
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
-  | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround';
+  | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround'
+  | 'depthKept' | 'overDrawn';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -179,6 +180,11 @@ function engineParts(): ScenePart[] {
     tunedPart('the flames at a quarter of the scene\'s pixels', 'lowRes', 0),
     tunedPart('the scene\'s depth drawn first, what\'s opaque shaded once a pixel', 'depthFirst', 0),
     tunedPart('the normal, roughness and glow maps read', 'debug', 4, 0),
+    // (what the GPU's clock may not see, a pass's end and the passes after the scene's: the frame as the browser
+    // shows it is read with each too, `shownLadder.ts`)
+    tunedPart('the scene\'s depth stored as its pass ends, as it was (without: let go where nothing reads it '
+      + 'after, as the game draws)', 'depthKept', 0, 1),
+    tunedPart('what\'s over the scene: the labels, the outline, the panels, the edges', 'overDrawn', 0),
     // (at Low and Very low alone, where the two shaders draw one frame: what the whole shader's untaken
     // branches cost a pixel. An Adreno 810's lit shading was 11.9 ms of its 38.5 ms frame at Very low, 4YT2-QTZW)
     // (not timed where the other shaders' making never drew a frame in this visit, a boot at a plain level: its

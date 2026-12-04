@@ -2,6 +2,7 @@
 // the frame it was timed in, and how far the frame's own time moved from part to part.
 import { gpuPartsLines } from './gpuParts';
 import type { PartCost, Profile } from './profiler';
+import { ladderLines } from './shownSteps';
 
 /** Whether a part's cost is told apart from nothing: over twice how far it's known. */
 export const costKnown = (part: PartCost): boolean => Math.abs(part.on - part.off) > 2 * (part.error ?? 0);
@@ -62,10 +63,18 @@ export function profileLines(found: Profile): string[] {
   if (found.byParts) lines.push('each part taken out and put back in turns (these overlap, and don\'t add up):');
   lines.push(...driftLine(found.parts), ...found.parts.map((part) => partLine(part, onWebGPU)));
   lines.push(...(found.untimed ?? []).map((part) => `${part.name}: ${part.why}`));
-  if (!found.shown) return lines;
-  const shownFps = found.shown.frame > 0 ? Math.round(1000 / found.shown.frame) : 0;
-  lines.push(`the frame as the browser shows it, frame to frame: ${found.shown.frame.toFixed(1)} ms (${shownFps} fps), `
-    + 'the page\'s parts hidden');
-  lines.push(...found.shown.parts.map((part) => partLine(part)));
+  lines.push(...shownLines(found.shown));
+  if (found.ladder) lines.push(...ladderLines(found.ladder));
   return lines;
+}
+
+/** The frame as the browser shows it and the page's parts in it, as lines (none where it wasn't timed). */
+function shownLines(shown: Profile['shown']): string[] {
+  if (!shown) return [];
+  const shownFps = shown.frame > 0 ? Math.round(1000 / shown.frame) : 0;
+  return [
+    `the frame as the browser shows it, frame to frame: ${shown.frame.toFixed(1)} ms (${shownFps} fps), `
+      + 'the page\'s parts hidden',
+    ...shown.parts.map((part) => partLine(part)),
+  ];
 }
