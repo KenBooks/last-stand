@@ -19,6 +19,7 @@ import * as renderer from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
 import { hdrOutput } from './hdrOutput';
 import { useQuality } from '../../../src/core/quality';
+import { levelDrawn } from './levelDrawn';
 import { webGpuPixels } from './pixels';
 import { drawnWhole } from './gpuTurns';
 import { extendedPixels } from './extendedPixels';
@@ -78,6 +79,9 @@ export interface LightOptions {
   settings?: LevelSetting[];
   /** at each setting, the hero walked this many frames too, each drawn: how its light flickers as the view moves */
   walk?: number;
+  /** each setting's level read as booted and reached from each other level too, held to the same light
+   *  (`lightReached.ts`) */
+  reached?: boolean;
   /** the frame pictured too */
   pictures: boolean;
   /** plant faults the measures must catch: the frame at twice the exposure, and in HDR at another paper white */
@@ -134,7 +138,7 @@ export interface CanvasBox {
 }
 
 /** How bright a frame is, as shares of white. */
-interface FrameLight {
+export interface FrameLight {
   mean: number;
   /** the means of its top, middle and bottom thirds */
   thirds: [number, number, number];
@@ -254,7 +258,7 @@ function percentile(values: Float32Array, share: number): number {
 }
 
 /** How bright `canvas` is. */
-function lightOf(canvas: Canvas): FrameLight {
+export function lightOf(canvas: Canvas): FrameLight {
   const { width, height } = canvas;
   const lights: number[] = [];
   const thirds = [0, 0, 0];
@@ -365,7 +369,7 @@ export function scenarioName(scenario: LightScenario): string {
 const percent = (share: number): string => `${(share * 100).toFixed(1)}%`;
 
 /** A frame's light as a line. */
-function lightLine(light: FrameLight): string {
+export function lightLine(light: FrameLight): string {
   const thirds = light.thirds.map((mean) => mean.toFixed(3)).join(' / ');
   const spread = `p50 ${light.p50.toFixed(3)}, p90 ${light.p90.toFixed(3)}, p99 ${light.p99.toFixed(3)}`;
   const past = light.hdr ? `, past white ${percent(light.pastWhite)}` : '';
@@ -474,10 +478,12 @@ function useQualityWith(level: QualityLevel, swap: LevelSetting['swap']): void {
   }
 }
 
-/** `setting` put to use as the pause menu puts it, the frame settled under it. */
+/** `setting` put to use as the pause menu puts it and drawn by its own making (`levelDrawn.ts`: read before it,
+ *  a level's frame was the level before's making), the frame settled under it and drawn whole. */
 async function settle(lab: Lab, setting: LevelSetting): Promise<void> {
   useQualityWith(setting.level, setting.swap);
   renderer.setResolutionShare(setting.resolution);
+  await levelDrawn(lab);
   await lab.step(SETTLE_FRAMES);
   // (a level whose shading is another making has its pipelines made aside, on the browser's time: drawn before
   // they are, its draws are left out, and High's plain lit shading swapped into Very low read a black frame)
@@ -678,6 +684,12 @@ export async function light(lab: Lab, options: LightOptions): Promise<Report> {
   if (options.hdr) {
     const round = await hdrRound(lab, name, options.hdr, options.canary);
     if (round.text) lines.push(round.text);
+    problems.push(...round.problems);
+  }
+  if (options.reached && options.settings?.length) {
+    const { reachedRound } = await import('./lightReached');
+    const round = await reachedRound(lab, name, options.settings, options.canary);
+    lines.push(round.text);
     problems.push(...round.problems);
   }
   if (options.settings?.length) {
