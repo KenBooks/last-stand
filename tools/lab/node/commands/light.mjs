@@ -46,6 +46,16 @@ function scenariosOf(options) {
   return scenarios;
 }
 
+/** Whether `scenario` stands among trees out of doors, where `--shade` has crowns to weigh. */
+function amongTrees(scenario) {
+  return scenario.village ? !scenario.village.room : scenario.biome === 'forest';
+}
+
+/** The sun a scenario's trees stand under, by name: its biome's, or the village's at its hour. */
+function sunOf(scenario) {
+  return scenario.village ? `the village at ${scenario.village.hour}` : scenario.biome;
+}
+
 /** `lab light`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
   summary: 'the frame\'s light as the player sees it (the hero standing in each biome, view and facing, the frame '
@@ -53,7 +63,8 @@ export default {
     + 'pixels, near white and past it; `--biomes village` the lobby\'s village by day and night, out of doors and '
     + 'in each house\'s room; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, '
     + '`--resolutions` draw each again at every quality level and Resolution, none brighter or darker than the '
-    + 'first, `--reached` each level the same however it was reached; `--at`, `--zoom` by what can be too bright)',
+    + 'first, `--reached` each level the same however it was reached; `--shade` each kind of tree\'s simple '
+    + 'crown\'s shade against its grown leaves\'; `--at`, `--zoom` by what can be too bright)',
   help: 'the frame\'s light as the player sees it: the hero standing in each biome, view and facing, the frame '
     + 'drawn and read back from the canvas, its light as a share of the screen\'s white (mean, by thirds, its '
     + 'brightest pixels, near white and past it): tools/lab/out/light',
@@ -118,6 +129,12 @@ export default {
         + 'too, its frame the same however it was reached: one apart is a problem (--levels verylow alone: reached '
         + 'from high and from low)',
     },
+    shade: {
+      kind: 'switch',
+      help: 'among trees (--biomes forest, or the village out of doors), each kind\'s simple crown\'s shade on level '
+        + 'ground, cast from its skirts, against its grown leaves\' under the place\'s sun: one casting far more or '
+        + 'less is a problem (with --canary: its skirts twice and half as wide)',
+    },
     walk: {
       kind: 'number',
       usage: 'frames',
@@ -135,7 +152,8 @@ export default {
     canary: {
       kind: 'switch',
       help: 'plant faults the measures must catch: the first frame at twice the exposure (and in HDR at 1.2 times '
-        + 'the paper white); with `--levels`, the last at twice and at half the exposure',
+        + 'the paper white); with `--levels`, the last at twice and at half the exposure; with `--shade`, each '
+        + 'crown\'s skirts twice and half as wide',
     },
     tune: SETUP_OPTIONS.tune,
     ...COMMON_OPTIONS,
@@ -147,17 +165,26 @@ export default {
     if (hour !== undefined) throw labError(`light --hours: ${hour} is not an hour (0 to 23)`);
     const share = (options.resolutions ?? []).find((value) => !(Number(value) > 0 && Number(value) <= 1));
     if (share !== undefined) throw labError(`light --resolutions: ${share} is not a share of the screen (0.25 to 1)`);
+    if (options.shade && !scenariosOf(options).some(amongTrees)) {
+      throw labError('light --shade: no scenario stands among trees (--biomes forest, or village out of doors)');
+    }
   },
   async each(side, options) {
     // (a frame at a time, each on its own: its pictures sent back with it)
     const reports = [];
+    // (with --shade, the trees under each sun weighed once: in the first scenario that stands under it)
+    const weighed = new Set();
     for (const scenario of scenariosOf(options)) {
+      const weighs = Boolean(options.shade) && amongTrees(scenario) && !weighed.has(sunOf(scenario));
+      if (weighs) weighed.add(sunOf(scenario));
+      const shade = weighs ? { canary: Boolean(options.canary) } : undefined;
       const canary = Boolean(options.canary) && reports.length === 0;
       const hdr = options.hdr ? { paper: options.paper ?? 1, peak: options.peak ?? 3 } : undefined;
       const settings = lightSettings(options);
       const walk = options.walk ?? 0;
       const reached = Boolean(options.reached);
-      const command = { scenario, pictures: options.pictures !== false, canary, hdr, settings, walk, reached };
+      const pictures = options.pictures !== false;
+      const command = { scenario, pictures, canary, hdr, settings, walk, reached, shade };
       reports.push(await side.command('light', command));
     }
     return {

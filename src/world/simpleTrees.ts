@@ -206,7 +206,7 @@ function shadeDisc(shade: Shade, x: number, z: number, radius: number): number {
 /**
  * How far out a crown's skirts reach, in its lumps' widths: as far as shades the ground the grown crown's leaves do.
  * Each kind's own, as one number for all of them shades a kind too much or too little: at 1.5 the village's small
- * oak cast 2.3 times its grown leaves' shade and the Thornwood's tall aspen exactly its own. Both shades are weighed
+ * oak cast 2.5 times its grown leaves' shade and the Thornwood's tall aspen its own (`lab light --shade`). Both shades are weighed
  * as cast on level ground by a slanted sun, from two sides (a tall crown casts a longer shadow than a flat one of its
  * width, and lumps at different heights overlap by where the sun stands). On the ground alone: a level sheet has no
  * height, so on a wall it shades a band as tall as the sheet is deep, less than the crown does.
