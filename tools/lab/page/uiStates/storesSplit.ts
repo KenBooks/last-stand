@@ -6,10 +6,11 @@
 // end must leave the grid let go exactly a row of its cells (from play: "need to have minimum of exactly 1 item
 // height, not approximately": 5 px of the next row showed under it), the other at least a row; and the mouse over the
 // grip must show the game's resize cursor (from play: "need to change cursor when hovering over draggable/resizable
-// section"). Its canaries let the rows go (`STORE_SPLIT.rowKept`) and leave the resize cursor unshown
+// section"). Its canaries let the rows go (`SPLITS.rowKept`) and leave the resize cursor unshown
 // (`RESIZE_CURSOR.shown`).
 import STORES from './stores';
-import { STORE_SPLIT, inventoryShare, setInventoryShare } from '../../../../src/ui/storeSplit';
+import { inventoryShare, setInventoryShare } from '../../../../src/ui/storeSplit';
+import { SPLITS } from '../../../../src/ui/kit/split';
 import { RESIZE_CURSOR } from '../../../../src/ui/kit/press';
 import { uiScales } from '../../../../src/ui/scale';
 import { boxOf, middleOf, type Lab } from '../lab';
@@ -107,12 +108,12 @@ const STATE: Steps = {
     await lab.step(SETTLE);
   },
   async close(lab) {
-    STORE_SPLIT.rowKept = true;
+    SPLITS.rowKept = true;
     setInventoryShare(shareBefore);
     await STORES.close(lab);
   },
   async check(canary, lab): Promise<Found> {
-    STORE_SPLIT.rowKept = !canary;
+    SPLITS.rowKept = !canary;
     await lab.step(SETTLE);
     const lines: string[] = [];
     const problems: string[] = [];
@@ -124,7 +125,7 @@ const STATE: Steps = {
     const foot = await shared(lab, 1);
     lines.push(said('the stash\'s share none', foot));
     problems.push(...rowProblems('the stash\'s share none', foot, 'stash', canary));
-    STORE_SPLIT.rowKept = true;
+    SPLITS.rowKept = true;
     await shared(lab, 0.5);
     const cursor = await cursorProblems(lab, canary);
     lines.push(...cursor.lines);

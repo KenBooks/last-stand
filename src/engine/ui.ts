@@ -38,7 +38,8 @@ export interface PanelStyle {
   inset?: Sides<Length>;
   /** between items: one for both, or across and down (px) */
   gap?: number | [number, number];
-  overflow?: 'visible' | 'hidden' | 'scroll';
+  /** `scroll`: the engine scrolls it down, `across`: along its row (Bulwark's `ui/scroll.rs`) */
+  overflow?: 'visible' | 'hidden' | 'scroll' | 'across';
   aspect?: number;
 }
 
@@ -66,8 +67,10 @@ export interface PanelLook {
   /** how far round from the top, clockwise, its fill reaches, 0 to 1 (CSS's `conic-gradient(fill p, transparent 0)`:
    *  a cooldown's shade) */
   sweep?: number;
-  /** how far what's inside it is scrolled up (px) */
+  /** how far what's inside it is scrolled up (px), where the engine doesn't scroll it */
   scroll?: number;
+  /** a scroller's bar (`kit/scrollBar.ts`); none: it scrolls without one, the wheel jumping */
+  bar?: BarLook;
   /** its border dashed, each dash this long (px) and its gap as long (CSS's `border-style: dashed`); none: solid */
   dash?: number;
   /** its picture: the overlay's atlas's corners (u, v of the top left, then of the bottom right), a tint, and how far
@@ -78,13 +81,15 @@ export interface PanelLook {
 /** floats a panel's layout and look take (Bulwark's `STYLE_FLOATS`, `LOOK_FLOATS`) */
 export const STYLE_FLOATS = 56;
 export const LOOK_FLOATS = 38;
+/** floats a scroller's bar adds to a look (Bulwark's `SCROLLER_FLOATS`) */
+const SCROLLER_FLOATS = 22;
 
 const PX = 1;
 const PERCENT = 2;
 const ALIGN: Record<Align, number> = { start: 0, end: 1, center: 2, stretch: 3, baseline: 4 };
 const SPREAD: Record<Spread, number> = { start: 0, end: 1, center: 2, between: 3, around: 4, evenly: 5 };
 const DIRECTION = { row: 0, column: 1, 'row-reverse': 2, 'column-reverse': 3 } as const;
-const OVERFLOW = { visible: 0, hidden: 1, scroll: 2 } as const;
+const OVERFLOW = { visible: 0, hidden: 1, scroll: 2, across: 3 } as const;
 
 /** Four sides of `sides`, top first. */
 export function four<T>(sides: Sides<T>): [T, T, T, T] {
@@ -137,6 +142,7 @@ function putNumSides(f: Float32Array, at: number, sides: Sides<number>, scale: n
 /** Reusable scratch buffers for `styleFloats` / `lookFloats` (all callers hand the slice synchronously to WASM). */
 const styleScratch = new Float32Array(STYLE_FLOATS);
 const lookScratch = new Float32Array(LOOK_FLOATS);
+const barredScratch = new Float32Array(LOOK_FLOATS + SCROLLER_FLOATS);
 
 /** A layout as Bulwark reads it, every px of the reference layout `scale` of the UI's own. */
 export function styleFloats(s: PanelStyle, scale: number): Float32Array {
@@ -177,7 +183,8 @@ export function styleFloats(s: PanelStyle, scale: number): Float32Array {
 
 /** A look as Bulwark reads it, every px of the reference layout `scale` of the UI's own. */
 export function lookFloats(l: PanelLook, scale: number): Float32Array {
-  const f = lookScratch.fill(NaN);
+  const f = (l.bar ? barredScratch : lookScratch).fill(NaN);
+  if (l.bar) f.set(barFloats(l.bar, scale), LOOK_FLOATS);
   const top = Array.isArray(l.fill) ? l.fill[0] : l.fill;
   const bottom = Array.isArray(l.fill) ? l.fill[1] : undefined;
   const tc = rgba(top ?? 'transparent');
@@ -346,8 +353,6 @@ export interface BarLook {
 }
 
 const SHOWS = { never: 0, hover: 1, always: 2 } as const;
-/** floats a scroller's look takes (`SCROLLER_FLOATS`) */
-const SCROLLER_FLOATS = 22;
 
 /** `look`'s numbers, its lengths scaled by `scale` (css px a px of the reference layout). */
 function barFloats(look: BarLook, scale: number): Float32Array {
@@ -360,15 +365,22 @@ function barFloats(look: BarLook, scale: number): Float32Array {
   return f;
 }
 
-/** The panel `id` scrolled by the engine, its bar drawn by `look` at `scale` (none: no bar, scrolled alone). */
-export function uiScroller(id: number, look: BarLook | null, scale: number): void {
-  const none: BarLook = { wide: 0, right: 0, ends: 0, least: 0, grab: 0, page: 0.9, shows: 'never', glide: 0,
-    takes: false, track: 'transparent', thumb: 'transparent', hot: 'transparent' };
-  engine()?.ui_scroller(id, barFloats(look ?? none, scale));
-}
+/** A page's event told to the panels (the wheel, a pointer's, the mouse leaving, the window's blur), as the page
+ *  captures it: non-zero where the engine took it (a bar's press, a handle's drag, the wheel over a scroller), which
+ *  it then keeps from the page's own handlers. */
+export const uiInput = (e: Event): number => engine()?.ui_input(e) ?? 0;
 
-/** The panel `id` no longer scrolled by the engine (by its look's `scroll` again). */
-export const uiUnscroller = (id: number): void => engine()?.ui_scroller(id, new Float32Array(0));
+/** Whether a scroller moved or a bar showed, hid or lit since last asked: the frame is drawn again. */
+export const uiTakeChanged = (): boolean => engine()?.ui_take_changed() ?? false;
+
+/** Whether the last finger's press dragged a scroller: its lift presses nothing. */
+export const uiFingerDragged = (): boolean => engine()?.ui_finger_dragged() ?? false;
+
+/** The handle of the split being dragged, if one is. */
+export function uiHeldHandle(): number | null {
+  const id = engine()?.ui_held_handle() ?? -1;
+  return id < 0 ? null : id;
+}
 
 /** A scroller scrolled to `to` css px, gliding there where `glides` and its look does. */
 export function uiScrollTo(id: number, to: number, glides: boolean): void {
@@ -380,39 +392,6 @@ export function uiScrolled(id: number): { at: number; goal: number; room: number
   const read = engine()?.ui_scrolled(id);
   return read && read.length === 3 ? { at: read[0], goal: read[1], room: read[2] } : null;
 }
-
-/** The scrollers moved since last asked: each id with how far it stands (css px). */
-export function uiTakeScrolled(): Float32Array {
-  return engine()?.ui_take_scrolled() ?? new Float32Array(0);
-}
-
-/** Every glide `seconds` further; true if one moved. */
-export const uiStepScrolls = (seconds: number): boolean => engine()?.ui_step_scrolls(seconds) ?? false;
-
-/** The wheel turned `dy` css px over `x`, `y`: true if a scroller there took it. */
-export const uiWheel = (x: number, y: number, dy: number, glides: boolean): boolean =>
-  engine()?.ui_wheel(x, y, dy, glides) ?? false;
-
-/** The innermost scroller shown under `x`, `y` css px, if any. */
-export function uiScrollerAt(x: number, y: number): number | null {
-  const id = engine()?.ui_scroller_at(x, y) ?? -1;
-  return id < 0 ? null : id;
-}
-
-/** what the engine said of a pointer's event (`uiPointer`): it took it, a finger's press became a drag that scrolls */
-export const POINTER_TAKEN = 1;
-export const FINGER_DRAGGED = 2;
-const POINTING = { down: 0, move: 1, up: 2, cancel: 3 } as const;
-
-/** A pointer's event at `x`, `y` css px told to the engine's scrollers and splits: `POINTER_TAKEN`,
- *  `FINGER_DRAGGED`. */
-export function uiPointer(what: keyof typeof POINTING, x: number, y: number, pointer: number, mouse: boolean,
-  button: number): number {
-  return engine()?.ui_pointer(POINTING[what], x, y, pointer, mouse, button) ?? 0;
-}
-
-/** The mouse is off the engine's panels (off the window, or over the page). */
-export const uiMouseGone = (): void => engine()?.ui_mouse_gone();
 
 /** What a press holds: a thumb or a handle (1), a finger scrolling (2), or nothing (0). */
 export const uiHolding = (): number => engine()?.ui_holding() ?? 0;
@@ -426,7 +405,7 @@ export function uiScrollBar(id: number): { x: number; y: number; w: number; h: n
 }
 
 /** The panes `first` and `second` sharing their room by the handle `handle`, one over the other, each keeping
- *  `least` css px, the first `share` of both as it's first made. */
+ *  `least` css px (NaN: its first row, as the engine lays it out), the first `share` of both as it's first made. */
 export function uiSplit(handle: number, first: number, second: number, least: [number, number], share: number): void {
   engine()?.ui_split(handle, first, second, false, least[0], least[1], share);
 }

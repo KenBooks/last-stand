@@ -5,7 +5,6 @@
 // dragged as a window's is and the track pressed beside it paging that way ("scrollbars should be draggable like in
 // a normal window"), the wheel gliding ("it also should be smooth scrolling"). The engine runs all of it (Bulwark's
 // `ui/scroll.rs`, its `lab scrollers`); this is its look alone.
-import { scrollWith } from './scroll';
 import type { BarLook } from '../../engine/ui';
 import type { Panel } from './panel';
 
@@ -31,5 +30,5 @@ export const SCROLL_BARS = { asked: true };
 
 /** `panel`, which scrolls, drawn with a thin bar while the pointer's over it, its wheel gliding. */
 export function scrollBar(panel: Panel): void {
-  scrollWith(panel, SCROLL_BARS.asked ? LOOK : null);
+  panel.look({ bar: SCROLL_BARS.asked ? LOOK : undefined });
 }

@@ -531,6 +531,7 @@ export class SheetTree implements Forwarded {
       scrolls(node.panel, style.scrolls === 'across');
       if (style.scrolls === 'bar') scrollBar(node.panel);
     }
+    if (style.scrolls) style.box.overflow = style.scrolls === 'across' ? 'across' : 'scroll';
     // (said each frame, shown too: a style keeps the fields it isn't given, and a card hidden once stayed hidden)
     const hidden = (element as HTMLElement).hidden || element.classList.contains('hidden')
       || (element as HTMLElement).style?.display === 'none';
