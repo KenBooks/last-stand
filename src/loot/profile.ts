@@ -15,7 +15,8 @@ import { seedPr1076Curios } from './pr1076Curios'; // PR 1076's test curios: to 
 import { seedPr487Staffs } from './pr487Staffs'; // PR 487's test staffs: to remove, unbind these lines only
 import { seedPr1073Insights } from './pr1073Insights'; // PR 1073's test Insights: to remove, unbind these lines only
 import { seedPr1194Quest } from './pr1194Quest'; // PR 1194's quest seed: to remove, unbind these lines only (pr1194Quest.ts says why)
-import { arrangeCells, otherStore, placeBanked, putInCell, splitOldStore, swapCells, type Cells, type StoreId } from './stores';
+import { seedPr1130Trials } from './pr1130Trials'; // PR 1130's test progress: to remove, unbind these lines only
+import { otherStore, placeBanked, splitOldStore, type StoreId } from './stores';
 import { seedPr1025Gear } from './pr1025Gear'; // PR 1025's test gear: to remove, unbind these lines only
 import { seedPr1304Trophies } from './pr1304Trophies'; // PR 1304's test trophies: to remove, unbind these lines only
 import { seedPr1352Homestead } from './pr1352Homestead'; // PR 1352's Homestead seed: to remove, unbind these lines only
@@ -67,14 +68,7 @@ function fresh(classId: string): Profile {
   seedPr1304Trophies(p); // PR 1304's test trophies
   seedPr1302Gear(p, true); // PR 1302's test gear
   seedPr1349Stash(p, true); // PR 1349's test stash
-  seedPr1339Gear(p); // PR 1339's full bag and stash
-  seedPr1352Homestead(p); // PR 1352's Homestead seed
-  seedPr1376Bows(p, true); // PR 1376's test bows
-  seedPr1384Gear(p, true); // PR 1384's wardrobe
-  seedPr1403Drag(p, true); // PR 1403's full bag
-  seedPr1321Curios(p, true); // PR 1321's test curios
-  seedPr1414Curios(p, true); // PR 1414's test curios
-  arrange(p);
+  seedPr1130Trials(p, true); // PR 1130's test progress
   return p;
 }
 
@@ -165,13 +159,7 @@ export function loadProfile(classId: string): Profile {
       if (seedPr1304Trophies(loaded)) saveProfile(loaded); // PR 1304's test trophies
       if (seedPr1302Gear(loaded, false)) saveProfile(loaded); // PR 1302's test gear
       if (seedPr1349Stash(loaded, false)) saveProfile(loaded); // PR 1349's test stash
-      if (seedPr1339Gear(loaded)) saveProfile(loaded); // PR 1339's full bag and stash
-      if (seedPr1352Homestead(loaded)) saveProfile(loaded); // PR 1352's Homestead seed
-      if (seedPr1376Bows(loaded, false)) saveProfile(loaded); // PR 1376's test bows
-      if (seedPr1384Gear(loaded, false)) saveProfile(loaded); // PR 1384's wardrobe
-      if (seedPr1403Drag(loaded, false)) saveProfile(loaded); // PR 1403's full bag
-      if (seedPr1321Curios(loaded, false)) saveProfile(loaded); // PR 1321's test curios
-      if (seedPr1414Curios(loaded, false)) saveProfile(loaded); // PR 1414's test curios
+      if (seedPr1130Trials(loaded, false)) saveProfile(loaded); // PR 1130's test progress
       return loaded;
     }
     if (classId === 'mage' && saveSlot() === 1) {
