@@ -2,9 +2,11 @@
 // pointer locked, so the browser shows no cursor and sends every click to the game's canvas: the HUD's buttons (the
 // battle log's Pause, Copy, Clear) couldn't be pressed. Held Alt stills the view, the lock kept, and the mouse moves
 // this cursor instead; what it does over the page goes to what lies under it, as the browser's own would: hover (the
-// hotbar's tooltips), clicks and the wheel (the log's list scrolled). The world under it takes none of it: a click
-// missing a button doesn't attack.
+// hotbar's tooltips), clicks and the wheel (the log's list scrolled). Over the world it points as the mouse does from
+// above at the village's objects (game/village.ts picks them by `altCursorAt`: named, the cursor lit, a click using it);
+// anything else of the world takes none of it: a click missing a button or an object doesn't attack.
 import { standsForAt } from './kit/press';
+import { objectPointed } from '../game/keyTakers';
 import { input, isDown, pointerLocked } from '../core/input';
 import { altSelectKey, beginAltRange, closeAltSelect, dragAltRange, endAltRange, openAltSelect, outsideAltSelect } from './altForms';
 
@@ -23,6 +25,9 @@ let activating = false;
 
 /** Alt held while the pointer is locked for mouse look: the mouse moves the drawn cursor. */
 export const altCursorOn = (): boolean => !input.touchMode && pointerLocked() && (isDown('altleft') || isDown('altright'));
+
+/** Where the cursor points over the world (css px), or null while it's hidden or over the page. */
+export const altCursorAt = (): { x: number; y: number } | null => (shown && !hovered ? at : null);
 
 /**
  * Where a mouse event points on the page as the player sees it: the drawn cursor's place while Alt holds it, the
@@ -99,8 +104,12 @@ function scroller(from: Element | null): Element | null {
   return null;
 }
 
-/** Called every frame: shown while Alt is held over mouse look, hidden as either ends. */
-export function updateAltCursor(): void { show(altCursorOn()); }
+/** Called every frame: shown while Alt is held over mouse look, hidden as either ends; over the world, lit on a village
+ *  object as the page's hand is from above (the hero walks while the cursor stands, so it's asked every frame). */
+export function updateAltCursor(): void {
+  show(altCursorOn());
+  if (shown && !hovered) el().classList.toggle('lit', objectPointed(at.x, at.y));
+}
 
 export function initAltCursor(gameCanvas: HTMLCanvasElement): void {
   canvas = gameCanvas;

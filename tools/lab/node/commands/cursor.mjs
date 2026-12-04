@@ -10,7 +10,9 @@ export default {
     + 'lines and not zooming, the world not attacked; Alt let go, mouse look again; the lock held and the run going '
     + 'on); then Esc pressed again and again, quickly, held and repeating, as each browser hands it over with the '
     + 'lock held (in a window, full screen with and without Esc locked, the lock\'s answers late): each press '
-    + 'toggling the pause menu once, in a run\'s views and the lobby\'s (`--parts esc`, #554)',
+    + 'toggling the pause menu once, in a run\'s views and the lobby\'s (`--parts esc`, #554); then in Odo\'s shop, '
+    + 'Alt held over his counter naming it and lit, its click walking the hero there and opening the trade, and over '
+    + 'the bare floor naming nothing, its click doing nothing (`--parts world`)',
   help: 'the cursor drawn over mouse look while Alt is held: in each close view the pointer locked as the player\'s '
     + 'click takes it (the lab\'s browser plays the lock, every event of the mouse sent to the game\'s canvas while '
     + 'it\'s held), then Alt held: the mouse moved onto the battle log\'s Pause must leave the view still and draw '
@@ -20,14 +22,18 @@ export default {
     + 'pressed again and again and quickly as each browser hands it over with the lock held (Chrome in a window, '
     + 'in full screen with Esc locked, a browser handing the keydown over too, full screen left without the lock), '
     + 'held and repeating, the lock\'s answers late: each press must toggle the pause menu once, in a run\'s views '
-    + 'and the lobby\'s, and nothing change it in the second after',
+    + 'and the lobby\'s, and nothing change it in the second after. Then in Odo\'s shop (`world`), in each close view: '
+    + 'Alt held, the cursor over his counter must name it and be lit, its click must not attack and must walk the '
+    + 'hero there and open the trade, as a click from above does; over the bare floor it must name nothing, and its '
+    + 'click must not attack, walk him or open anything',
   options: {
     parts: {
       kind: 'list',
       usage: 'a,b',
-      choices: ['alt', 'esc'],
-      default: 'alt,esc',
-      help: 'the parts run: alt (the cursor over mouse look), esc (Esc and the pause menu)',
+      choices: ['alt', 'esc', 'world'],
+      default: 'alt,esc,world',
+      help: 'the parts run: alt (the cursor over mouse look), esc (Esc and the pause menu), world (the cursor on the '
+        + 'village\'s objects, in Odo\'s shop)',
     },
     views: {
       kind: 'list',
@@ -40,7 +46,8 @@ export default {
       kind: 'switch',
       help: 'hold Ctrl instead, a key that frees nothing: the checks must find the view turning with the mouse and '
         + 'the click on Pause landing on the world; and read Esc as before #554: a press must be found toggling the '
-        + 'pause menu twice or not at all',
+        + 'pause menu twice or not at all; and in Odo\'s shop, the counter must be found never named and its click '
+        + 'attacking',
     },
     at: SETUP_OPTIONS.at,
     facing: SETUP_OPTIONS.facing,

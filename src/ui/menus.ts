@@ -156,7 +156,7 @@ function keyboardDiagram(): string {
       + 'between waves (again to stand up)', hold: true },
     shift: { icon: CONTROL_ICONS.ping, cap: 'Ping', tip: 'Ping the party (co-op), the left one: held, the mark follows the cursor onto a foe or the ground; let go, it pings there', hold: true },
     tab: { icon: '☰', cap: 'Scores', tip: "The party's scores and pings", hold: true },
-    alt: { icon: '⇱', cap: 'Cursor', tip: 'A cursor for the HUD over mouse look, the view held still', hold: true },
+    alt: { icon: '⇱', cap: 'Cursor', tip: 'A cursor over mouse look, the view held still: click the HUD with it, or a village object to use it', hold: true },
     g: { icon: CONTROL_ICONS.guide, cap: 'Guide', tip: 'The guide: every foe, boss and hero, and tips' },
     p: { icon: '◉', cap: 'Photo', tip: 'Photo mode: the UI hidden, a free camera and the look set, the shot saved' },
   };

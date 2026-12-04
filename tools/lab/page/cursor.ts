@@ -22,15 +22,17 @@ export interface CursorOptions {
   fixture: Fixture;
   /** the close views measured: over the shoulder, through the eyes */
   views: ViewMode[];
-  /** the parts run: the cursor over mouse look (`alt`), Esc and the pause menu (`esc`, `page/pauseEsc.ts`) */
+  /** the parts run: the cursor over mouse look (`alt`), Esc and the pause menu (`esc`, `page/pauseEsc.ts`), the cursor
+   *  on the village's objects (`world`, `page/cursorWorld.ts`) */
   parts: CursorPart[];
   /** hold Ctrl instead of Alt, a key that frees nothing, and read Esc as before #554: the checks must catch what that
    *  leaves */
   canary: boolean;
 }
 
-/** A part of `lab cursor`. */
-export type CursorPart = 'alt' | 'esc';
+/** A part of `lab cursor`: the cursor over the page (`alt`), Esc and the pause menu (`esc`), the cursor on the
+ *  village's objects in Odo's shop (`world`, `page/cursorWorld.ts`). */
+export type CursorPart = 'alt' | 'esc' | 'world';
 
 type BattleLog = NonNullable<Awaited<ReturnType<typeof battleLog>>>;
 
@@ -227,6 +229,8 @@ async function round(lab: Lab, log: BattleLog, view: ViewMode, held: Held): Prom
   const heldTurn = turnFrom(yaw);
   const overPause = drawnCursor();
   const moments = [await lab.screen(`${view}: ${held.label} held over the log's Pause`, [], clipAround(pause))];
+  // (a picture's frames hold no keys: the game read the key let go, and the click on Pause went to the world)
+  await step();
   await lab.click(pause);
   const pauseAttacked = attacked();
   await step();
@@ -237,6 +241,7 @@ async function round(lab: Lab, log: BattleLog, view: ViewMode, held: Held): Prom
   await step();
   const tooltip = !!document.getElementById('tooltip')?.checkVisibility();
   moments.push(await lab.screen(`${view}: ${held.label} held over the hotbar's slot`, [], clipAround(slot)));
+  await step();
   // (the wheel over the log's lines)
   const lines = shown('#blog .bl-lines');
   const overLines = middleOf(lines);
@@ -416,6 +421,20 @@ export async function cursor(lab: Lab, options: CursorOptions): Promise<Report> 
     lines.push(...esc.lines);
     problems.push(...esc.problems);
     if (options.canary && !esc.problems.length) missed.push('the canary\'s Esc read as before #554 went unseen');
+  }
+  if (options.parts.includes('world')) {
+    // (loaded as it runs: an A/B's older side may have no part of it)
+    const { worldPart } = await import('./cursorWorld');
+    const world = await worldPart(lab, options.views, options.canary ? CTRL : ALT);
+    lines.push(world.text);
+    problems.push(...world.problems);
+    moments.push(...(world.moments ?? []));
+    if (options.canary && !world.problems.some((problem) => problem.includes('not his counter'))) {
+      missed.push("the canary's counter never named with Ctrl held went unseen");
+    }
+    if (options.canary && !world.problems.some((problem) => problem.includes('counter attacked'))) {
+      missed.push("the canary's click on the counter attacking went unseen");
+    }
   }
   lines.push(...problems.map((problem) => `! ${problem}`));
   if (!options.canary) return { text: lines.join('\n'), problems, moments };

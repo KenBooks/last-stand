@@ -20,7 +20,7 @@ import { groundHeight } from '../world/ground';
 import { anchorLabel, promptArt, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
-import { pointOf } from '../ui/altCursor';
+import { altCursorAt, altCursorOn, pointOf } from '../ui/altCursor';
 import { approach, want } from './warm';
 import { stands, walkLength } from '../world/walkPath';
 import { completeStep } from './training';
@@ -254,22 +254,27 @@ function nearest(): VillageObject | null {
   return best;
 }
 
-/** The object whose column a ray from the eye enters first, or null. */
+/** The object whose column a ray from the eye enters first, or null. A column the eye stands in is passed by: in the
+ *  close views the camera stood in the shop's way out's, which every ray met first at no distance, and Alt's cursor
+ *  named the door over Odo's counter. */
 function objectAlong(r: Ray): VillageObject | null {
   let best: VillageObject | null = null, bestT = Infinity;
   for (const o of OBJECTS) {
     if (!here(o)) continue;
     if (o.use === 'parchment' && !parchmentShown(o.id)) continue;
     const y0 = floorAt(o), rad = Math.min(PICK_MOST, o.reach * PICK_SHARE);
-    const t = cylinder(r, o.at[0], o.at[1], rad, y0, y0 + o.tall + 0.3);
+    const y1 = y0 + o.tall + 0.3;
+    if (r.origin.y < y1 && Math.hypot(r.origin.x - o.at[0], r.origin.z - o.at[1]) < rad) continue;
+    const t = cylinder(r, o.at[0], o.at[1], rad, y0, y1);
     if (t < bestT) { best = o; bestT = t; }
   }
   return best;
 }
 
-/** The object under a point of the screen (client px), in the top view, or null. */
+/** The object under a point of the screen (client px), in the top view or under the cursor Alt holds in the close
+ *  views, or null. */
 function objectAt(x: number, y: number): VillageObject | null {
-  if (!hooks.active() || viewMode() !== 'top') return null;
+  if (!hooks.active() || (viewMode() !== 'top' && !altCursorOn())) return null;
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, G.camera);
   return objectAlong(ray.ray);
@@ -327,6 +332,10 @@ export function closedFrom(o?: VillageObject): void { if (!o || opened === o) op
 /** The object the hero can use now (the touch Use button's, E's). */
 export const objectNear = (): VillageObject | null => (hooks?.active() ? near : null);
 
+/** The object the pointer is on (the mouse from above, the cursor Alt holds in the close views), named as it is
+ *  (the lab). */
+export const objectPointedNow = (): VillageObject | null => (hooks?.active() ? pointed : null);
+
 /** The village's object of `id` (the lab, a panel naming where it was opened from). */
 export const villageObject = (id: string): VillageObject | undefined => OBJECTS.find((o) => o.id === id);
 
@@ -355,12 +364,17 @@ function bindPointer(): void {
     canvas.style.cursor = o ? 'var(--cursor-hand)' : '';
   });
   window.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.defaultPrevented) return;
+    // (in the close views, under the cursor Alt holds over the world, as the mouse from above: from play, "holding Alt
+    // should work and possible to click on nearby items"; the cursor's own listener took the press first, cancelled so
+    // the game never hears it, and over the page it's the page's)
+    const alt = viewMode() !== 'top' && altCursorOn();
+    if (e.button !== 0 || (e.defaultPrevented && !alt) || (alt && !altCursorAt())) return;
     // (a thrown item's name over an object is the floor's to take: both hear the press, and the object, used, opened
     // over the name before the press lifted, so the item was never picked up)
     // (nor a tavern mug in front of Bertram. Its listener may already have taken the mug and consumed the press)
     const at = pointOf(e);
-    const o = dropNameAt(at.clientX, at.clientY) || pointClaimed(e.clientX, e.clientY) ? null : over(e);
+    const o = dropNameAt(at.clientX, at.clientY) || pointClaimed(at.clientX, at.clientY) ? null
+      : alt ? objectAt(at.clientX, at.clientY) : over(e);
     if (!o) return;
     e.preventDefault();
     e.stopPropagation();
@@ -485,8 +499,12 @@ export function updateVillage(dt = 0): void {
     heldOn = null;
     held = 0;
   }
-  // (in the close views the pointer is the crosshair's, and picks nothing: the object near is named)
-  if (viewMode() !== 'top') pointed = null;
+  // (in the close views the pointer is the crosshair's, and picks nothing: the object near is named; the cursor Alt
+  // holds over the world picks as the mouse does from above, asked every frame as he walks under it)
+  if (viewMode() !== 'top') {
+    const cursor = altCursorAt();
+    pointed = cursor && !overPanels.at(cursor.x, cursor.y) ? objectAt(cursor.x, cursor.y) : null;
+  }
   // (the other heroes readied as he nears their hall, where the warm-up behind the lobby hasn't yet: behind the
   // lobby still, given up at a held frame, `approach`)
   if (Math.hypot(p.pos.x - TERRACE.x, p.pos.z - HALL.door) < HALL_NEAR) {
