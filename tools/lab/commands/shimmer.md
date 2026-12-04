@@ -40,9 +40,9 @@ whole walk, at most 8 a walk. `--parts` names them instead.
 
 **The engine shows a mesh's `visible` a frame late.** A part hidden and drawn at once is still drawn, so every part
 read the same light as the part before it. Each read draws a frame first and reads the one after (`settledFrame`).
-On the village's square the curbs (`curbs` in `village.ts`) are never drawn again once hidden and shown, by `visible`
-or by layers, so the measure would leave them out of every frame after. It doesn't hide them, and the fault is the
-engine's to find.
+The square's curbs were once kept out of what it hides, taken for never drawn again once hidden and shown: read a
+frame after each switch they come back like every other part (`lab village --only curbsShownAgain` holds them to
+it).
 
 **The canary** stands a dark unlit board 8 m wide 4 m ahead of each walk's middle, of slats with slits 2 mm wide
 between them every 8 cm, and a white panel 25 cm behind. It must be ranked as shimmering. A single slit crossed a
