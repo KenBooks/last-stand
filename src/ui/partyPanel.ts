@@ -22,7 +22,9 @@ const OUTLINE = [
   { x: 1, y: -1, blur: 0, color: '#000' }, { x: -1, y: 1, blur: 0, color: '#000' },
 ];
 const NAME: TextStyle = { face: 'display', size: 13, color: '#cfe6ff' };
-const STATE: TextStyle = { face: 'body', size: 12, color: '#9a8f7c' };
+/** the status, in the heading's face as the name and the class are (in the body's beside them it read as a stray
+ *  font, from play: "lets fix coop card fonts... all states"); its colour says how it stands */
+const STATE: TextStyle = { face: 'display', size: 11, color: '#9a8f7c' };
 /** For the lab (`lab ui --states partyStates`): its canary lays the status out as it was, a line of its own under the
  *  bar stretched across the frame (from play: "Watching" drawn wide, cut off at the frame's foot, the frame grown). */
 export const PARTY_LOOK = { stateUnder: false };
@@ -33,8 +35,8 @@ const PLUS: TextStyle = { face: 'display', size: 19, weight: 700, line: 1, color
  *  its gap over it, the state line's size (a phone held sideways in touch mode: tighter, `_coop.scss`) */
 interface Fit { padding: [number, number, number, number]; portrait: number; heading: number; bar: number;
   barGap: number; state: number; line?: number }
-const ROOMY: Fit = { padding: [5, 8, 6, 8], portrait: 36, heading: 13, bar: 8, barGap: 3, state: 12 };
-const TIGHT: Fit = { padding: [4, 6, 4, 6], portrait: 28, heading: 12, bar: 6, barGap: 2, state: 11, line: 1.1 };
+const ROOMY: Fit = { padding: [5, 8, 6, 8], portrait: 36, heading: 13, bar: 8, barGap: 3, state: 11 };
+const TIGHT: Fit = { padding: [4, 6, 4, 6], portrait: 28, heading: 12, bar: 6, barGap: 2, state: 10, line: 1.1 };
 const SHORT_PX = 520;
 /** the cards' width and the gap between them; where the column stands (px of the HUD's layout, or the touch
  *  controls' on touch: beside the left corner's buttons, below the bars) */
