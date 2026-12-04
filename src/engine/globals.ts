@@ -235,6 +235,11 @@ export const TUNE = tunable('rust', {
   /** the meadow's blades lit plainly below High (their lights' diffuse alone, the sun's shadow read once; 0: lit
    *  as every surface is, to compare) */
   grassPlain: 1,
+  /** the share of its light a near blade keeps below High, drawn whole where High draws a tuft of thin blades
+   *  (`grassTufts` in data/quality.ts): a whole blade hides more of the dark sward under it than a tuft's, and
+   *  the meadow over the shoulder by day was a third brighter than High's at every other level (#1122: a level
+   *  never changes how bright the scene is, `lab light --biomes village --levels high,medium`) */
+  grassUntufted: 0.7,
   /** the meadow's blades shaded (0: placed and none shaded, a profile's: what placing them costs alone) */
   grassShaded: 1,
   /** the scene's meshes drawn (0: none, a profile's: the frame's floor, its target cleared, graded and shown) */

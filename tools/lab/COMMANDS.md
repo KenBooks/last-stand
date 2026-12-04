@@ -82,7 +82,7 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 - `labels`: a world label a full atlas kept out (the atlas filled with name tags until one finds no slot, a few given back, too few to pack it again: the tag drawn within 3 frames)
 - `legal`: gear and hits held to what honest play makes (#1058): every class's honest rolls and a signed save kept as they are; a save typed up to 20000% cut down and named a cheater's, signed or not; forged gear adding up to no more than a full legal set; gear sent past its sender's reach cut to it; each skill's hits under the co-op cap; `--canary` leaves the typed value in the save
 - `legtape`: every leg IK call written down as the hero walks, turns and stops among walking foes (its arguments, the joints before and after, what it gave back), a tape Bulwark's port of the leg IK replays and is held to
-- `light`: the frame's light as the player sees it (the hero standing in each biome, view and facing, the frame drawn and read back from the canvas: its light as a share of the screen's white, by thirds, its brightest pixels, near white and past it; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, `--resolutions` draw each again at every quality level and Resolution, none brighter than the first; `--at`, `--zoom` by what can be too bright)
+- `light`: the frame's light as the player sees it (the hero standing in each biome, view and facing, the frame drawn and read back from the canvas: its light as a share of the screen's white, by thirds, its brightest pixels, near white and past it; `--biomes village` the lobby's village by day and night, out of doors and in each house's room; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, `--resolutions` draw each again at every quality level and Resolution, none brighter or darker than the first; `--at`, `--zoom` by what can be too bright)
 - `live <step>`: a page kept between steps for trying by hand (start, picture in any look with a reference over it, inspect, eval, frames): under a second a picture
 - `lobbystart`: a return's lobby from its reveal, frame by frame, till nothing is left to do behind it: the page reloaded as a player opens the game again, each frame stepped and drawn and timed by the browser's clock (the game's frame, the queue's building, each warm-up's slices after it), over its first 2 s, to 10 s and after; the most work behind the lobby a frame at most 25 ms (`--canary`: each hero built whole behind it)
 - `log`: the battle log held to every hit as it lands (each skill cast at foes, in each way of holding weapons: each hit listed once and in turn, under its skill, on its foe, for what it dealt, of its type, a crit and a kill as they were, the panel showing every line; three foes striking, one shooting and one slamming the hero: each blow under the foe's name and attack, for what it took and what was stopped; each row naming the hero alone on his side; paused, nothing listed)
@@ -363,9 +363,19 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   **At every quality level, on demand** (`--levels high,medium,low,verylow`, `--resolutions 1,0.5,0.25`): the same
   moment drawn again at each level and Resolution, set live as the pause menu sets them, each frame's light held to
   the first's: a mean or a brightest hundredth over 1.12 times it, or 0.2% more of the frame near white, is a problem
-  (a level is there to cost less, never to look brighter), and each is pictured. `--at x,z` stands the hero by what
+  (a level is there to cost less, never to look brighter), and a mean under it by as much (under `first / 1.12`, less
+  0.004 of white for frames near black) is a problem too: a quality level changes no scene's light either way (from
+  the owner: "quality level should not change overall/average scene brightness"). Each is pictured. `--at x,z` stands the hero by what
   can be too bright (`--at=-6.5,3.5 --zoom 0.4`: a standing stone's rune in the forest), `--zoom` zooms the top-down
-  view in. `--canary` draws the last at twice the exposure, which must be found brighter. Run it for a change to what
+  view in. `--canary` draws the last at twice the exposure, which must be found brighter, and at half, which must be
+  found darker. `--biomes village` stands him in the lobby's village, at each of `--hours` (13 and 0: day and
+  midnight), out of doors and in each house's room (`--places outdoors,library,merchant,records,tavern`): on main Very
+  low's tavern was 0.024 of white over the shoulder against High's 0.032, its ceiling under half, and the village's
+  ground by day 0.028 against 0.062 (#1122). `--swap a,b` draws each level after the first again with each of those
+  settings (`data/quality.ts`) taken from the first's, one at a time, which names the setting that makes it differ
+  (`plainLit` the rooms, `rust.bareLit` the ground), and `--tune` (the setting's own numbers) is set in each
+  scenario's set-up, the village's too. Each frame is drawn once its pipelines are made (`drawnWhole`): a level's
+  pipelines made aside left a frame black just after a swap. Run it for a change to what
   a level draws (its shadows, bloom, lights, the Resolution): the forest's stone read within 10% at all twelve. From
   play, a preview whose Low and Very low took no shadows on WebGPU had its fires "blinding" and "other objects also
   too bright", which no check had been asked: the lab's light was measured at the boot's level alone.
