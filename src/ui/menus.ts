@@ -35,7 +35,6 @@ import { netHudEnabled, setNetHud } from './netHud';
 import { battleLogEnabled, setBattleLog } from './battleLog';
 import { advancedSetting, qualitySetting, qualityLevel, resolutionSetting, setAdvanced, setQuality, setResolution } from '../core/quality';
 import { colourPickerHtml, bindColourPicker, refreshColourPickers } from './colourPicker';
-import { framesUncapped, setFramesUncapped } from '../core/frameLoop';
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
 import { eyesPortal, setEyesPortal } from '../core/eyesEffects';
@@ -282,10 +281,6 @@ export function initMenus(h: MenuHooks): void {
     };
   });
   renderResolutionOptions();
-  document.querySelectorAll<HTMLElement>('#opt-vsync button').forEach((b) => {
-    b.onclick = () => { sfx.click(); setFramesUncapped(b.dataset.v === 'off'); renderVsyncOptions(); };
-  });
-  renderVsyncOptions();
   document.querySelectorAll<HTMLElement>('#opt-gear-glow button').forEach((b) => {
     b.onclick = () => { sfx.click(); setGearGlow(b.dataset.g === 'on'); renderGearGlowOptions(); };
   });
@@ -1345,14 +1340,6 @@ function renderTraceOptions(): void {
   document.querySelectorAll<HTMLElement>('#opt-traces button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
   $<HTMLInputElement>('#opt-stats').checked = playStats() === 'on';
 }
-/** The Vsync setting's buttons, the one in effect lit (`?vsync=` may have set it for this visit). */
-function renderVsyncOptions(): void {
-  const on = framesUncapped() ? 'off' : 'on';
-  document.querySelectorAll<HTMLElement>('#opt-vsync button').forEach((b) => {
-    b.classList.toggle('active', b.dataset.v === on);
-  });
-}
-
 /** The Spell circle setting's buttons, the one in effect lit. */
 function renderEyesPortalOptions(): void {
   const on = eyesPortal() ? 'on' : 'off';
