@@ -105,6 +105,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   tooltip reading what it does now (a ramping heal's line changes every frame). `lab ui --class warrior --states
   attrsLive` holds a full Frenzy and the game's own beam on him and reads the row; its canary leaves the Frenzy a stack
   short.
+- `barReading.ts`: the bottom bar's readings ("5739 / 5739") say their most rounded to the nearest, the value
+  rounded up for the health (a sliver left reads 1) and down for the energy, never over the most and the most when
+  full: the health's rounded up over a most rounded to the nearest read "5740 / 5739" at full health (from play),
+  and the energy read 99 / 100 full on a most of 99.6. Unit-tested (`tools/lab/test/barReading.test.mjs`); `lab ui
+  --states barsFull` reads both full on maxima that aren't whole.
 - `chat.ts`: Enter opens the box as the key goes down (a `keydown` listener, while the last frame allowed the chat), not at the next frame's read of the keys, which a slow game's steps between frames cleared; and the quiet that shuts the box never shuts it with a line typed in it (from play: "sometimes cannot send messages on enter in chat"; `lab coop --scenarios chat-keys`).
 - `crestBlow.ts`: the crest's first blow's context is made at the boot's start beside the loading screen's
   (`prepareCrest`, `prepareCrestWind` in `logoWind.ts`), while the GPU's process is idle, and none where the level the
