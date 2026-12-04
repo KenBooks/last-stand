@@ -2,10 +2,10 @@
 // frame says (`updateCoopHud` in `src/ui/coop.ts`): Watching, Banked, Left training, Fallen, In the lobby, Readying,
 // Being revived, Down. From play: the host's own frame said "Watching" in a line under its bar, drawn wide, running
 // past the frame's foot and cut off. Each status must stand inside its frame, on one line, over neither the name nor
-// the bar, and no frame may grow for it: every frame as tall as a plain one of its kind (its border, its portrait),
-// all of one width and lined up at one left edge. Its canary lays the status out as it was (`PARTY_LOOK.stateUnder`),
-// which must be found.
-import { G } from '../../../src/state';
+// the bar, and every frame as tall as every other, whatever it says, whether it's the player's own and whether its
+// picture is there (from the owner: "all coop cards need to be same height"), all of one width and lined up at one
+// left edge. Its canary lays the card out as it was (`PARTY_LOOK.asBefore`), which must be found.
+import { CLASSES } from '../../../src/data/classes';
 import { portraitUrl } from '../../../src/ui/portraitArt';
 import type { Found } from './uiKit';
 import type { Clip, Lab, Pictured } from './lab';
@@ -18,6 +18,10 @@ type Box = { x: number; y: number; w: number; h: number };
 interface CardDrawn {
   card: Box | null;
   name: Box | null;
+  /** the class: its icon over the portrait's corner (its words, on an older commit) */
+  cls?: Box | null;
+  portrait?: Box | null;
+  star?: Box | null;
   bar?: Box | null;
   state?: Box | null;
   nameShown?: Box | null;
@@ -25,7 +29,7 @@ interface CardDrawn {
 /** The party's frames as the commit draws them, and its canary's hold where it has one. */
 interface PartyPanel {
   partyCardsDrawn(): CardDrawn[];
-  PARTY_LOOK?: { stateUnder: boolean };
+  PARTY_LOOK?: { asBefore: boolean };
 }
 const PARTY = Object.values(import.meta.glob<PartyPanel>('../../../src/ui/partyPanel.ts', { eager: true }))[0];
 
@@ -60,7 +64,7 @@ const ROUNDS: Planted[][] = [
     { name: 'Ken Room', cls: 'Mage', state: 'Left training', self: true, portrait: false },
     { name: 'Partner', cls: 'Warrior', state: 'Readying 40%', portrait: true },
     { name: 'Second', cls: 'Ranger', state: 'Being revived…', portrait: false, down: true },
-    { name: 'A long name too', cls: 'Warrior', state: 'Down · 12s', portrait: true, down: true },
+    { name: 'Wilhelmina Grove', cls: 'Warrior', state: 'Down · 12s', portrait: true, down: true },
   ],
 ];
 /** the round left showing while the state is pictured: Kenneth's */
@@ -72,6 +76,8 @@ const LOAD_WAIT_MS = 20;
 const LOAD_TRIES = 50;
 /** the room round the frames in a picture (css px) */
 const PICTURE_PAD = 12;
+/** how far the class icon's corner may stand from the portrait's (css px: it reaches a little past it) */
+const ICON_SLACK = 6;
 /** the most a status's height may be of the name's: a line, never two */
 const ONE_LINE = 1.3;
 /** each class's portrait a frame with one shows */
@@ -90,7 +96,7 @@ function classesOf(planted: Planted): string {
   return classes.join(' ');
 }
 
-/** A frame's portrait as `syncPortrait` writes it (none: hidden). */
+/** A frame's portrait as `syncPortrait` writes it (none: hidden, as before its picture comes). */
 function portraitOf(planted: Planted): string {
   const url = planted.portrait ? portraitUrl(PORTRAITS[planted.cls]) : undefined;
   const host = planted.self ? ' host' : '';
@@ -103,7 +109,9 @@ function portraitOf(planted: Planted): string {
 function frameOf(planted: Planted): HTMLElement {
   const frame = document.createElement('div');
   frame.className = classesOf(planted);
-  frame.style.setProperty('--class-colour', G.player.cls.accent);
+  const classId = planted.cls.toLowerCase();
+  frame.style.setProperty('--class-colour', CLASSES[classId].accent);
+  frame.dataset.cls = classId;
   const life = planted.down ? 20 : 70;
   const heading = `<div class="pf-heading"><span class="pf-name">${planted.name}</span>`
     + `<span class="pf-class">${planted.cls}</span></div>`;
@@ -126,7 +134,7 @@ async function plant(lab: Lab, round: Planted[]): Promise<void> {
 
 /** The status laid out as it was (the canary) or as the commit lays it. */
 function layOutOld(old: boolean): void {
-  if (PARTY?.PARTY_LOOK) PARTY.PARTY_LOOK.stateUnder = old;
+  if (PARTY?.PARTY_LOOK) PARTY.PARTY_LOOK.asBefore = old;
 }
 
 /** The frames planted, as Kenneth's party showed them, in touch mode where asked. */
@@ -158,10 +166,7 @@ function said(box: Box): string {
   return `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.w)}x${Math.round(box.h)}`;
 }
 
-/** A frame's kind, which a plain frame of measures: its border (the player's own) and its portrait. */
-const kindOf = (planted: Planted): string => `${!!planted.self} ${planted.portrait}`;
-
-/** A frame with a status checked against its plain kind's height, the window and the first frame's column. */
+/** A frame checked against the first plain frame's height, the window and the first frame's column. */
 function frameChecked(name: string, card: Box, first: Box, plainHeight: number | undefined): string[] {
   const problems: string[] = [];
   if (!inside(card, { x: 0, y: 0, w: innerWidth, h: innerHeight })) {
@@ -171,9 +176,10 @@ function frameChecked(name: string, card: Box, first: Box, plainHeight: number |
     problems.push(`partyStates ${name}: the frame isn't lined up with the first (x ${Math.round(card.x)}, `
       + `${Math.round(card.w)} wide)`);
   }
-  if (plainHeight === undefined) problems.push(`partyStates ${name}: no plain frame of its kind to measure it by`);
-  else if (card.h > plainHeight + 1) {
-    problems.push(`partyStates ${name}: the frame is taller than a plain one (${Math.round(card.h)} px against `
+  if (plainHeight === undefined) problems.push(`partyStates ${name}: no plain frame to measure it by`);
+  else if (Math.abs(card.h - plainHeight) > 1) {
+    const how = card.h > plainHeight ? 'taller' : 'shorter';
+    problems.push(`partyStates ${name}: the frame is ${how} than a plain one (${Math.round(card.h)} px against `
       + `${Math.round(plainHeight)})`);
   }
   return problems;
@@ -195,8 +201,28 @@ function statusChecked(name: string, drawn: CardDrawn, card: Box): string[] {
   return problems;
 }
 
-/** One round's frames read and checked into `found`; its plain frames' heights kept in `plains`. */
-function roundChecked(round: Planted[], plains: Map<string, number>, found: Found): void {
+/** The name shown whole (a name cut at its box is drawn wider than the box shows it) and the class's icon over the
+ *  portrait's bottom-right corner, clear of the host's star. */
+function namedChecked(name: string, drawn: CardDrawn, self: boolean): string[] {
+  const problems: string[] = [];
+  const shown = drawn.nameShown;
+  if (drawn.name && shown && drawn.name.w > shown.w + 1) {
+    problems.push(`partyStates ${name}: the name is cut (${Math.round(shown.w)} of ${Math.round(drawn.name.w)} px)`);
+  }
+  const icon = drawn.cls;
+  const picture = drawn.portrait;
+  if (!icon || !picture) return [...problems, `partyStates ${name}: no class icon or portrait drawn`];
+  const corner = Math.abs(icon.x + icon.w - (picture.x + picture.w)) < ICON_SLACK
+    && Math.abs(icon.y + icon.h - (picture.y + picture.h)) < ICON_SLACK;
+  if (!corner) problems.push(`partyStates ${name}: the class icon isn't over the portrait's bottom-right corner`);
+  if (self && drawn.star && !apart(icon, drawn.star)) {
+    problems.push(`partyStates ${name}: the class icon lies over the host's star`);
+  }
+  return problems;
+}
+
+/** One round's frames read and checked into `found`; the first plain frame's height kept in `plain`. */
+function roundChecked(round: Planted[], plain: { height?: number }, found: Found, canaryOn: boolean): void {
   const drawn = PARTY!.partyCardsDrawn();
   if (drawn.length !== round.length) {
     found.problems.push(`partyStates: ${drawn.length} frames drawn, not ${round.length}`);
@@ -211,12 +237,10 @@ function roundChecked(round: Planted[], plains: Map<string, number>, found: Foun
     const name = `${planted.name} (${planted.state || 'plain'}${planted.portrait ? ', portrait' : ''})`;
     const state = drawn[at].state;
     found.lines.push(`  ${name}: frame ${said(card)}${state ? `, status ${said(state)}` : ''}`);
-    if (!planted.state) {
-      if (!plains.has(kindOf(planted))) plains.set(kindOf(planted), card.h);
-      return;
-    }
-    found.problems.push(...frameChecked(name, card, first, plains.get(kindOf(planted))));
-    found.problems.push(...statusChecked(name, drawn[at], card));
+    plain.height ??= planted.state ? undefined : card.h;
+    found.problems.push(...frameChecked(name, card, first, plain.height));
+    if (planted.state) found.problems.push(...statusChecked(name, drawn[at], card));
+    if (!canaryOn) found.problems.push(...namedChecked(name, drawn[at], !!planted.self));
   });
 }
 
@@ -225,12 +249,12 @@ async function check(canary: boolean, lab: Lab): Promise<Found> {
   const found: Found = { lines: [], problems: [] };
   if (!PARTY) return { lines: [], problems: ['partyStates: no party panel to read'] };
   if (canary && !PARTY.PARTY_LOOK) found.problems.push('partyStates: no canary hold (PARTY_LOOK) to plant');
-  const plains = new Map<string, number>();
+  const plain: { height?: number } = {};
   for (const round of ROUNDS) {
     await plant(lab, round);
     layOutOld(canary);
     await lab.step(FOLLOW_FRAMES);
-    roundChecked(round, plains, found);
+    roundChecked(round, plain, found, canary);
   }
   layOutOld(false);
   await plant(lab, SHOWN);
