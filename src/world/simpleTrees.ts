@@ -20,6 +20,12 @@ const LIMB = { rings: 3, round: 3 };
 const CROWN = { lumps: 8, detail: 0, lumpy: 0.12, cards: 5, card: 1.5 };
 /** a lump's size by its leaves' spread about its middle (their root mean square, across and up), and by a card's reach */
 const LUMP = { across: 1.3, up: 1.6, card: 0.3, flattest: 0.6 };
+/** a lump's soft normals: out from its middle, steeper up and down (`up`), tipped up by `tip` of its width */
+const SOFT = { up: 1.3, tip: 0.15 };
+/** a crown's own shade, baked into its vertices' colour: the sky's light reaching a point through the lumps' leaves
+ *  (`rays` ways up, each dimmed by `thick` of the way it goes through leaves, a lump's width taking 1/e of it at
+ *  `thick` 1), over the `least` that reaches any leaf from under and around */
+const SHADE = { rays: 24, thick: 1.2, least: 0.4 };
 /** the rounds the leaves are sorted into lumps (k-means) */
 const SORT_ROUNDS = 8;
 /** how far from the middle of the leaves' picture a lump's face lies, and how far its own middle wanders: the
@@ -120,9 +126,51 @@ function lumpsOf(leaves: Geometry): Lump[] {
   return lumps;
 }
 
+/** The ways up the sky's light comes down a crown by: `count` of them, more of them near straight up (as the light
+ *  on a level leaf: by the cosine), the same each time. */
+function waysUp(count: number): Vec3[] {
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  return Array.from({ length: count }, (_, i) => {
+    const up = Math.sqrt((i + 0.5) / count), flat = Math.sqrt(1 - up * up);
+    return new Vec3(Math.cos(i * golden) * flat, up, Math.sin(i * golden) * flat);
+  });
+}
+
+/** How far a ray from `from` along `way` (a unit) goes through `lump`'s ball. */
+function wayThrough(from: Vec3, way: Vec3, { at, across, up }: Lump): number {
+  const ox = (from.x - at.x) / across, oy = (from.y - at.y) / up, oz = (from.z - at.z) / across;
+  const dx = way.x / across, dy = way.y / up, dz = way.z / across;
+  const a = dx * dx + dy * dy + dz * dz, b = ox * dx + oy * dy + oz * dz, c = ox * ox + oy * oy + oz * oz - 1;
+  const inside = b * b - a * c;
+  if (inside <= 0) return 0;
+  const root = Math.sqrt(inside);
+  return Math.max(0, (-b + root) / a) - Math.max(0, (-b - root) / a);
+}
+
+/**
+ * The shade of a crown's own leaves at each vertex of `part`, as its colour (a grey the leaf material multiplies its
+ * picture by): the grown crown's cards shade each other through the sun's map and are lit each by its own facing, and
+ * a lump is one closed ball lit as a soft mass, its underside and the hollows between two lumps as bright as its top.
+ */
+function shade(part: Geometry, lumps: Lump[], ways: Vec3[], width: number): void {
+  const p = part.attributes.position, from = new Vec3();
+  const colour = new Float32Array(p.count * 3);
+  for (let k = 0; k < p.count; k++) {
+    from.fromBufferAttribute(p, k);
+    let seen = 0;
+    for (const way of ways) {
+      const leaves = lumps.reduce((sum, lump) => sum + wayThrough(from, way, lump), 0);
+      seen += Math.exp(-SHADE.thick * leaves / width) / ways.length;
+    }
+    colour.fill(SHADE.least + (1 - SHADE.least) * seen, k * 3, k * 3 + 3);
+  }
+  part.setAttribute('color', new Attribute(colour, 3));
+}
+
 /**
  * A kind's simple crown: a coarse ball for each lump of its leaves, and a few big leaf cards round each. Its normals
- * point out from its lump, tipped up, so a lump is lit as one soft mass (as `canopyGeo`'s in foliage.ts); each face of
+ * point out from its lump, tipped up a little (`SOFT`), so a lump is lit as one soft mass (as `canopyGeo`'s in
+ * foliage.ts), and its vertices' colour is the crown's own shade (`shade`), which the leaf material reads; each face of
  * a ball takes a patch of its own from the middle of the leaves' picture. The grown leaves where it has none.
  */
 export function simpleCrown(kind: TreeKind, seed: number): Geometry {
@@ -134,11 +182,12 @@ export function simpleCrown(kind: TreeKind, seed: number): Geometry {
   const soft = (g: Geometry, { at, across }: Lump): void => {
     const p = g.attributes.position, normal = g.attributes.normal;
     for (let k = 0; k < p.count; k++) {
-      n.set(p.getX(k) - at.x, (p.getY(k) - at.y) * 1.3 + across * 0.3, p.getZ(k) - at.z).normalize();
+      n.set(p.getX(k) - at.x, (p.getY(k) - at.y) * SOFT.up + across * SOFT.tip, p.getZ(k) - at.z).normalize();
       normal.setXYZ(k, n.x, n.y, n.z);
     }
   };
   const turn = new Quat(), roll = new Quat(), ahead = new Vec3(0, 0, 1);
+  const ways = waysUp(SHADE.rays), width = lumps.reduce((sum, lump) => sum + lump.across * 2, 0) / lumps.length;
   lumps.forEach((lump, l) => {
     const ball = lumpy(shapes.icosahedron(1, CROWN.detail), CROWN.lumpy, seed * 13 + l * 7)
       .scale(lump.across, lump.up, lump.across).translate(lump.at.x, lump.at.y, lump.at.z);
@@ -157,6 +206,7 @@ export function simpleCrown(kind: TreeKind, seed: number): Geometry {
       });
     }
     soft(ball, lump);
+    shade(ball, lumps, ways, width);
     parts.push(ball);
     for (let i = 0; i < CROWN.cards; i++) {
       // all round, a little more on top, where the light and the camera are
@@ -169,6 +219,7 @@ export function simpleCrown(kind: TreeKind, seed: number): Geometry {
       card.rotateX((rng() - 0.5) * 0.9).rotateZ((rng() - 0.5) * 0.9);
       card.translate(lump.at.x + out.x * lump.across * 0.75, lump.at.y + out.y * lump.up * 0.75, lump.at.z + out.z * lump.across * 0.75);
       soft(card, lump);
+      shade(card, lumps, ways, width);
       parts.push(card.toNonIndexed());
     }
   });

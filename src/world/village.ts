@@ -2923,7 +2923,7 @@ function treeSpots(rng: () => number): TreeSpot[] {
 function buildTrees(scene: Node, wall: Wall, obstacles: Obstacle[], spots: readonly TreeSpot[]): void {
   const kinds: TreeKind[] = VILLAGE_KINDS.map((k) => growTree(TREE_KINDS[k]));
   const leafMat = asLeaves(seeThrough(new LitMaterial({
-    map: leafClusterTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.8,
+    map: leafClusterTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.8, vertexColors: true,
   }), 'foliage'));
   const mx = new Mat4();
   kinds.forEach((kind, k) => {

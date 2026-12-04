@@ -129,7 +129,10 @@ export const buildForest: BiomeBuilder = (scene) => {
     seeThrough(new LitMaterial({ ...pbrMaterialMaps(bark(), repeat, 1.6), color: 0xd8c8b0 }), 'prop');
   // foliage: leaf cards cut out of painted textures round darker cores; instance colours set each plant's hue
   const clusterTex = leafClusterTexture();
-  const canopyMat = asLeaves(seeThrough(new LitMaterial({ map: clusterTex, alphaTest: 0.5, side: DoubleSide, roughness: 0.8 }), 'foliage'));
+  // (its vertices' colour read: the simple crown's own shade, `shade` in simpleTrees.ts; white where a shape has none)
+  const canopyMat = asLeaves(seeThrough(new LitMaterial({
+    map: clusterTex, alphaTest: 0.5, side: DoubleSide, roughness: 0.8, vertexColors: true,
+  }), 'foliage'));
   // (a plain colour read as a bare green ball under the cards: the moss's relief alone, its colour the instance's)
   const { map: _mossColour, ...mossRelief } = pbrMaterialMaps(moss(5), [8, 4], 1.5);
   const coreMat = seeThrough(new LitMaterial({ ...mossRelief, color: 0x8a9a80, roughness: 0.95 }), 'foliage');
