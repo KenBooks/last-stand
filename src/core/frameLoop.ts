@@ -13,6 +13,12 @@
 // with it. Where the CPU is the slower side no frame waits (its CPU slowed 4 times, none of some 600 a round), and
 // the lag and the frames a second are a fence-less loop's (`?ahead=99`). `?ahead=N` lets frames run N ahead, and
 // `?frameWaits` counts the frames that waited, for a harness (`window.__frameWaits`, read by stalls' `latency`).
+// Synced, a frame the browser offers while the GPU has more than `AHEAD` frames still to do is let go, the next one
+// drawn in its place: a phone's GPU slower than its screen (15 ms a frame at 127 Hz) had 2.5 to 2.8 of the game's
+// frames queued as each began, and a finger's drag waited behind them, 6 ms from the move to its frame rising to 32
+// (from play: "scrolling via tap and drag seems a little sluggish"; trace E9JN-XA28). A frame let go loses none of
+// the GPU's: one is still queued behind the one it's drawing. A fence never answered (a device lost) holds no frame
+// past `FENCE_MOST_MS`.
 import { readCookie, writeCookie } from './cookies';
 
 const COOKIE = 'last-stand-vsync';
@@ -34,10 +40,15 @@ export function setFramesUncapped(on: boolean): void {
 /** A frame's GPU work marked as it's sent: made after a frame's commands, it says whether the GPU is done with them. */
 export type FrameFence = () => () => boolean;
 let fenceOf: FrameFence | null = null;
-/** the frames sent uncapped that the GPU may not be done with yet, the oldest first */
-const inFlight: (() => boolean)[] = [];
-/** how many frames sent an uncapped frame may begin ahead of the GPU's done with (one: the CPU's next frame overlaps
- *  the GPU's last) */
+/** A frame sent: whether the GPU is done with it, and when it was sent (ms). */
+interface Sent {
+  done: () => boolean;
+  at: number;
+}
+/** the frames sent that the GPU may not be done with yet, the oldest first */
+const inFlight: Sent[] = [];
+/** how many frames sent a frame may begin ahead of the GPU's done with (one: the CPU's next frame overlaps the
+ *  GPU's last), uncapped or synced */
 const AHEAD = Number(new URLSearchParams(location.search).get('ahead') ?? 1);
 /** the uncapped frames run and those that waited for the GPU, and how long they waited (ms), for a harness to read
  *  (`?frameWaits`: `window.__frameWaits`, `npm run stalls -- --read`) */
@@ -47,6 +58,29 @@ if (new URLSearchParams(location.search).has('frameWaits')) {
 }
 /** when the frame waiting began (ms), or -1 while none is */
 let waitingSince = -1;
+/** how long a frame sent may hold the next before it's taken as done (ms): a fence never answered holds none */
+const FENCE_MOST_MS = 250;
+
+/** The frames the GPU is done with (or that waited past `FENCE_MOST_MS`) let go; whether more than `AHEAD` are
+ *  left. */
+function gpuBehind(now: number): boolean {
+  while (inFlight.length && (inFlight[0].done() || now - inFlight[0].at > FENCE_MOST_MS)) inFlight.shift();
+  return inFlight.length > AHEAD;
+}
+
+/** A frame that waited for the GPU counted (`?frameWaits`), as it's run or let go. */
+function counted(now: number, waited: boolean): void {
+  if (waited) {
+    if (waitingSince < 0) waitingSince = now;
+    return;
+  }
+  waits.frames++;
+  if (waitingSince >= 0) {
+    waits.waited++;
+    waits.ms += now - waitingSince;
+    waitingSince = -1;
+  }
+}
 
 /** Marks each uncapped frame's GPU work with `fence` (the renderer's), so frames never queue ahead of the GPU. */
 export function setFrameFence(fence: FrameFence): void {
@@ -97,29 +131,45 @@ export function holdFrames(on: boolean): void {
   held = on;
 }
 
+/** whether synced frames are run whatever the GPU has left to do (a harness's fixed clock: `holdFrameFence`) */
+let fenceHeld = false;
+
+/** Runs every synced frame offered while `on`, the GPU behind or not: the lab runs the game's frames on a clock of
+ *  its own, in tasks that never let the GPU's answers in, and a frame let go would be a frame its measures lose. */
+export function holdFrameFence(on: boolean): void {
+  fenceHeld = on;
+  if (on && !uncapped) inFlight.length = 0;
+}
+
+// (a dev build hands it to a harness on the page as `__holdFrameFence`, as framePace.ts its `__holdFramePace`)
+if (typeof window !== 'undefined' && import.meta.env?.DEV) {
+  (window as unknown as { __holdFrameFence: typeof holdFrameFence }).__holdFrameFence = holdFrameFence;
+}
+
 function run(timestamp: number): void {
   next();
   if (held) return;
+  const fenced = !!fenceOf && (uncapped || !fenceHeld);
+  // (synced: the browser's frame let go while the GPU is behind, so the next one reads the input later)
+  if (!uncapped && fenced) {
+    const now = performance.now();
+    const behind = gpuBehind(now);
+    counted(now, behind);
+    if (behind) return;
+  }
   step?.(timestamp);
-  if (uncapped && fenceOf) inFlight.push(fenceOf());
-  else inFlight.length = 0;
+  if (fenced && fenceOf) inFlight.push({ done: fenceOf(), at: performance.now() });
 }
 
 // (uncapped: the frame waits, asking again a message later, while the GPU has more than `AHEAD` frames to do)
 channel.port2.onmessage = () => {
-  while (inFlight.length && inFlight[0]()) inFlight.shift();
   const now = performance.now();
-  if (uncapped && !document.hidden && inFlight.length > AHEAD) {
-    if (waitingSince < 0) waitingSince = now;
+  if (uncapped && !document.hidden && gpuBehind(now)) {
+    counted(now, true);
     channel.port1.postMessage(null);
     return;
   }
-  waits.frames++;
-  if (waitingSince >= 0) {
-    waits.waited++;
-    waits.ms += now - waitingSince;
-    waitingSince = -1;
-  }
+  counted(now, false);
   run(now);
 };
 
