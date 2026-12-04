@@ -129,11 +129,13 @@ export const runHooks = {
   banner(_title: string, _sub: string): void {},
   cleared(): void {},
   nextWave(): void {},
-  loot(_p: Player, _item: Item): void {},
+  /** `reward`: a wave's reward, won as the wave before was cleared, never the spoils of the wave under way */
+  loot(_p: Player, _item: Item, _reward = false): void {},
   out(_p: Player, _kind: 'banked' | 'dead'): void {},
   voted(_p: Player): void {},
   down(_p: Player): void {},
-  raised(_p: Player): void {},
+  /** `waveEnd`: up by himself as the wave was won, what that wave gave him left behind */
+  raised(_p: Player, _waveEnd = false): void {},
   over(): void {},
 };
 
@@ -189,6 +191,7 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
     p.reset();
   }
   G.run = blankRun(wave, training);
+  bagAtWave = 0;
   // (a run begun on a boss wave: its boss readied over the countdown, its spawn held till then)
   void readyNextBoss(wave);
   if (watching) {
@@ -473,7 +476,7 @@ function updateDowned(dt: number): void {
   for (const p of G.players) {
     if (!p.downed || !p.inRun) continue;
     if (p.bleed <= 0) { playerOut(p, 'dead'); continue; }
-    if (between) { upAtWaveEnd(p); continue; }
+    if (between) { upAtWaveEnd(p, false); continue; }
     const helpers = G.players.filter((q) => raises(q, p)).length;
     if (helpers === 0) p.bleed = Math.max(0, p.bleed - dt);
     p.revive = helpers > 0 ? p.revive + (helpers * dt) / COOP.reviveTime : Math.max(0, p.revive - dt / COOP.reviveTime);
@@ -490,34 +493,49 @@ function updateDowned(dt: number): void {
 
 /**
  * A hero still down with time on his clock as the wave is won gets up by himself, with what a partner's raise gives
- * him: the wave's reward is his, his bag kept, and his choice his own. One whose clock ran out stays fallen (from
- * play: "when wave completed, it should auto revive you if no one revived... if timer is left"; before, every hero
- * down as the wave ended fell for good and lost his bag).
+ * him, and his choice his own. One whose clock ran out stays fallen (from play: "when wave completed, it should auto
+ * revive you if no one revived... if timer is left"; before, every hero down as the wave ended fell for good and lost
+ * his bag). `forfeit`: he lay down through the wave's end, so that wave gives him nothing, neither its reward nor what
+ * he found in it before he fell (from review: "Should not be awarded gear for this last wave where they fell"); his
+ * spoils of the waves before are kept. Down between waves with every partner gone, his spoils were won standing.
  */
-function upAtWaveEnd(p: Player): void {
+function upAtWaveEnd(p: Player, forfeit: boolean): void {
   p.raise();
   floatText(p.pos.x, 2.6, p.pos.z, 'Revived', 'info', '#ffe6a0');
-  runHooks.raised(p);
+  runHooks.raised(p, forfeit);
+  if (p.local && forfeit) forfeitWave();
   if (p.local) refreshDecision();
+}
+
+/** the local hero's bag as this wave began (`startNextWave`, `startRun`): what he gained after it is the wave's */
+let bagAtWave = 0;
+
+/** The local hero's finds of this wave left behind, his bag as it was when the wave began (each game its own hero's). */
+export function forfeitWave(): void {
+  const r = G.run;
+  if (!r || r.bag.length <= bagAtWave) return;
+  r.bag.length = bagAtWave;
+  emit('lootGained');
 }
 
 function waveCleared(): void {
   const r = G.run!;
   r.phase = 'cleared';
   r.votes.clear();
-  // down as the wave ends: up again with time left on his clock, fallen for good without
+  // the wave's reward goes to those standing as it's won, never to one who gets up after it
+  const standing = G.players.filter((p) => p.active);
+  // down as the wave ends: up again with time left on his clock, the wave's spoils left behind; fallen for good without
   for (const p of G.players) if (p.downed && p.inRun) {
-    if (p.bleed > 0) upAtWaveEnd(p);
+    if (p.bleed > 0) upAtWaveEnd(p, true);
     else playerOut(p, 'dead');
   }
   // the wave's reward, counted in one by one, for everyone still standing
   const n = r.training ? 0 : LOOT.waveRewards(r.wave);
-  for (const p of G.players) {
-    if (!p.active) continue;
+  for (const p of standing) {
     for (let i = 0; i < n; i++) schedule(0.25 + i * 0.16, () => {
       if (!(G.run === r && p.active)) return;
       const pr499 = pr499WaveReward(i, p.cls, r.wave); // PR 499's test gear
-      giveLoot(p, pr499 ?? rollDrop(p.cls, r.wave, LOOT.waveRewardBonus(r.wave)));
+      giveLoot(p, pr499 ?? rollDrop(p.cls, r.wave, LOOT.waveRewardBonus(r.wave)), true);
     });
   }
   G.arena.setCalm(1);
@@ -571,6 +589,7 @@ function nextWave(): void {
 /** The next wave's countdown here (a guest's on the host's word). */
 export function startNextWave(): void {
   const r = G.run!;
+  bagAtWave = r.bag.length;
   rememberReached();
   // Continue makes the local hero whole, on every game for its own (a player's Health and cooldowns are his own
   // game's: healed on the host alone, a guest's hero got nothing)
@@ -737,9 +756,9 @@ function onEnemyKilled(e: Enemy): void {
 }
 
 /** Loot for a player: into our bag, or sent to a partner's game for theirs. */
-function giveLoot(p: Player, item: Item): void {
-  if (p.local) gainLoot(item);
-  else runHooks.loot(p, item);
+function giveLoot(p: Player, item: Item, reward = false): void {
+  if (p.local) gainLoot(item, reward);
+  else runHooks.loot(p, item, reward);
 }
 
 let lootFxAt = -1;
@@ -750,10 +769,12 @@ let lootUiQueued = false;
  * Loot goes straight into the run's bag, with nothing on the floor. Only its rarity shows (a
  * "+1 Epic" over the player and the HUD's counts) until the run is banked.
  */
-export function gainLoot(item: Item): void {
+export function gainLoot(item: Item, reward = false): void {
   const r = G.run;
   if (!r || r.training || G.player.out) return;
   r.bag.push(item);
+  // (a wave's reward still counting in as the next wave's countdown begins is the wave before's: never left behind)
+  if (reward) bagAtWave++;
   if (lootFxAt !== G.time) {
     lootFxAt = G.time;
     lootFxCount = 0;

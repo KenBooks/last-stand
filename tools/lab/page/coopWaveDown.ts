@@ -1,8 +1,9 @@
 // `lab coop --scenarios wave-down`'s page side (node/coopWaveDown.mjs drives it): a hero down as his party wins the
-// wave gets up by himself while his clock still runs, keeping his bag and his choice; one whose clock ran out stays
-// fallen; and one down between waves gets up as the last partner standing banks (from play: "when wave completed, it
-// should auto revive you if no one revived... if timer is left"). The canary plays the old rule: every hero down as
-// the wave ends falls for good.
+// wave gets up by himself while his clock still runs, with his choice and the bag he began the wave with, that wave's
+// spoils left behind; one whose clock ran out stays fallen; and one down between waves gets up as the last partner
+// standing banks, his bag whole (from play: "when wave completed, it should auto revive you if no one revived... if
+// timer is left"; from review: "Should not be awarded gear for this last wave where they fell"). Its canaries: the
+// old rule, every hero down as the wave ends falling for good, and the risen hero given gear anyway.
 import { G } from '../../../src/state';
 import { bankRun, gainLoot } from '../../../src/game/run';
 import { rollDrop } from '../../../src/loot/items';
@@ -83,7 +84,32 @@ export function coopWaveDownBledOut(): boolean {
   return true;
 }
 
-/** the canary's hook, kept to be taken off */
+/** the gear canary's hook, kept to be taken off */
+let gearAnyway: (() => void) | null = null;
+
+/**
+ * The gear canary, on the game of the hero who falls: the frame he stands again after lying down as the wave was won,
+ * he's given an item, as the wave's reward would have given him (from review: "Should not be awarded gear for this
+ * last wave where they fell").
+ */
+export function coopWaveDownGearAnyway(lab: Lab, { on }: { on: boolean }): void {
+  if (gearAnyway) lab.beforeFrame.splice(lab.beforeFrame.indexOf(gearAnyway), 1);
+  gearAnyway = null;
+  if (!on) return;
+  let wasDown = false;
+  gearAnyway = (): void => {
+    const run = G.run;
+    if (!run) return;
+    if (G.player.downed) wasDown = true;
+    else if (wasDown && run.phase === 'cleared' && G.player.active) {
+      wasDown = false;
+      gainLoot(rollDrop(G.player.cls, run.wave));
+    }
+  };
+  lab.beforeFrame.push(gearAnyway);
+}
+
+/** the old rule canary's hook, kept to be taken off */
 let oldRule: (() => void) | null = null;
 
 /**

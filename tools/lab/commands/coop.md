@@ -334,13 +334,16 @@ begun, which must be caught.
 
 `--scenarios wave-down` (alone, a pair's; `node/coopWaveDown.mjs`, `page/coopWaveDown.ts`): a hero down as his
 party wins the wave (from play: "when wave completed, it should auto revive you if no one revived... if timer is
-left"). Three rounds: the guest falls in the next wave's countdown with finds in his bag and the host clears the
-wave, and on both games he must stand, his bag whole, and be offered Continue; he falls again and his clock is run
-out on the host as the wave is won, and he must be fallen on both; in a run of its own he falls at the choice and
-the host banks, and he must stand and be offered the choice. Each run ends by banking: Leave the run, held in the
-pause menu, left the player in the run on 3 Dec 2026 (`raised` and `restore` stop there too). `--canary` plays the
-old rule on the host (every hero down as the wave ends falls for good), which the first round must catch.
-`--pictures` takes the guest's screen down as the wave ends and after it (`out/coop/wave-down-*`). About 25 s.
+left"; from Victor's review: "Should not be awarded gear for this last wave where they fell"). Four rounds: the guest
+finds a few things in the next wave and falls, and the host clears the wave at once: on both games he must stand and
+be offered Continue, his bag as it was when the wave began (its finds left behind, none of its reward), the host's
+grown by the reward; the host does the same, lying 10 s before the wave is won; the guest falls again and his clock
+is run out on the host as the wave is won, and he must be fallen on both; in a run of its own he falls at the choice
+and the host banks, and he must stand, his bag whole, and be offered the choice. Each run ends by banking: Leave the
+run, held in the pause menu, left the player in the run on 3 Dec 2026 (`raised` and `restore` stop there too).
+`--canary` plays two faults in the first round, each in a run of its own, which it must catch: the old rule on the
+host (every hero down as the wave ends falls for good), and the risen guest given an item as he stands.
+`--pictures` takes the guest's screen down as the wave ends and after it (`out/coop/wave-down-*`). About 60 s.
 
 `--scenarios ends` (alone, a pair's; `node/coopEnds.mjs`, `page/coopEnds.ts`): the ways a run ends that
 left a player apart from the party. The host leaves the run, closes his summary to watch the guest play on, and opens

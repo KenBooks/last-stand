@@ -12,7 +12,8 @@ export interface GameEvents {
   bossCall: [enemy: Enemy, line: string];
   playerDied: [player: Player];
   playerHurt: [amount: number];
-  lootGained: [item: Item];
+  /** an item into the run's bag, or (none) the bag cut back: a wave's spoils left behind (`forfeitWave` in `game/run.ts`) */
+  lootGained: [item?: Item];
   waveCleared: [wave: number];
   /** the party continued: the next wave's countdown begins (`startNextWave` in `game/run.ts`, on every game) */
   waveContinued: [wave: number];

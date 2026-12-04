@@ -18,7 +18,7 @@ import { inObstacle } from '../world/collision';
 import { setDealtSink, DAMAGE_TYPES, type DealtHit } from '../combat/damage';
 import { flingFrom, flingRow } from '../combat/fling';
 import { setPropSink, setPropLife } from '../world/destructible';
-import { runHooks, vote, refreshDecision, playerOut, showCleared, startNextWave, gainLoot, localOut, endRun, bankedAway, type RunPhase } from '../game/run';
+import { runHooks, vote, refreshDecision, playerOut, showCleared, startNextWave, gainLoot, localOut, endRun, bankedAway, forfeitWave, type RunPhase } from '../game/run';
 import { on, emit } from '../events';
 import { sfx } from '../core/audio';
 
@@ -50,10 +50,10 @@ type WorldEvent =
   | { k: 'prop'; i: number; l: number }
   | { k: 'clear' }
   | { k: 'next'; w: number }
-  | { k: 'loot'; s: number; item: Item }
+  | { k: 'loot'; s: number; item: Item; w?: 1 }
   | { k: 'out'; s: number; o: 'banked' | 'dead' }
   | { k: 'down'; s: number }
-  | { k: 'raise'; s: number }
+  | { k: 'raise'; s: number; end?: 1 }
   | { k: 'over' };
 
 /** run: [wave, phase, timer, waveTime, score, multiplier, kills, remaining]; votes: slots that chose
@@ -149,7 +149,7 @@ export function initSync(): void {
   on('enemyKilled', (e) => push({ k: 'die', id: e.id, f: e.fling ? flingRow(e.fling) : undefined }));
   runHooks.cleared = () => push({ k: 'clear' });
   runHooks.nextWave = () => push({ k: 'next', w: G.run!.wave });
-  runHooks.loot = (p, item) => push({ k: 'loot', s: p.slot, item });
+  runHooks.loot = (p, item, reward) => push(reward ? { k: 'loot', s: p.slot, item, w: 1 } : { k: 'loot', s: p.slot, item });
   runHooks.out = (p, o) => {
     push({ k: 'out', s: p.slot, o });
     // (a guest's own leaving, sent by main.ts as it chose: said again until the host's word of it comes)
@@ -165,7 +165,7 @@ export function initSync(): void {
     G.run.sending = 'host';
   };
   runHooks.down = (p) => push({ k: 'down', s: p.slot });
-  runHooks.raised = (p) => push({ k: 'raise', s: p.slot });
+  runHooks.raised = (p, waveEnd) => push(waveEnd ? { k: 'raise', s: p.slot, end: 1 } : { k: 'raise', s: p.slot });
   runHooks.over = () => push({ k: 'over' });
 }
 
@@ -404,7 +404,7 @@ function apply(ev: WorldEvent): void {
       return;
     case 'next': G.run!.wave = ev.w; G.run!.phase = 'countdown'; startNextWave(); return;
     // (the host's loot, cut down to what the wave it dropped at rolls: loot/legal.ts, #1058)
-    case 'loot': if (ev.s === G.player.slot) gainLoot(lootFrom(ev.item)); return;
+    case 'loot': if (ev.s === G.player.slot) gainLoot(lootFrom(ev.item), ev.w === 1); return;
     case 'out': {
       const p = bySlot(ev.s);
       if (!p) return;
@@ -422,7 +422,8 @@ function apply(ev: WorldEvent): void {
       const p = bySlot(ev.s);
       if (!p) return;
       p.raise();
-      creditRaise(p);
+      // (up by himself as the wave was won: nobody raised him, and that wave's spoils are left behind)
+      if (ev.end) { if (p.local) forfeitWave(); } else creditRaise(p);
       // (raised between waves: the choice is his own to make now, as the host's game waits for it)
       if (p.local) refreshDecision();
       return;
