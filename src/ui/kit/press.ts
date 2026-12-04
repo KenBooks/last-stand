@@ -6,7 +6,7 @@
 // A panel that only shows a tip (`tipped`: the skill bar's slots, whose press is the world's, core/input.ts's
 // TIP_ONLY) takes no press: the mouse over it is told to its page element as the mouse's own enter, move and leave,
 // which the tooltip listens to (ui/tooltip.ts `bindTooltip`).
-import { uiHit } from '../../engine/ui';
+import { uiCursor, uiHit } from '../../engine/ui';
 import { engineCanvas } from '../../engine/index';
 import { overPanels } from '../../core/input';
 import { panelsRemoved, type Panel } from './panel';
@@ -66,12 +66,17 @@ function pressableAt(x: number, y: number): Pressable | null {
 
 /** the canvas's cursors: the hand over what takes a click, the double arrow over a divider */
 export const CURSOR = { hand: 'var(--cursor-hand)', resize: 'var(--cursor-resize)' };
+/** the lab's canary (`lab ui --states storesSplit`): the engine's resize cursor not shown */
+export const RESIZE_CURSOR = { shown: true };
 /** the cursor a sheet's hover asks for (`wantCursor`), else the pressables' */
 let wanted = '';
+/** whether the engine asks for a split's resize cursor where the mouse is (`uiCursor`: over a handle or dragging
+ *  one, `storeSplit.ts`) */
+let resizing = false;
 
-/** The cursor a sheet asks for where the pointer stands (`hovers` in `sheet.ts`). The pressables' own pointer
- *  handler set the canvas's cursor after the sheet's, and the divider's resize cursor never showed: a resize asked
- *  for wins over the hand, and either over none. */
+/** The cursor a sheet asks for where the pointer stands (`hovers` in `sheet.ts`): the hand, or none. A split's
+ *  resize cursor, the engine's, wins over either (the pressables' own handler set the canvas's cursor after the
+ *  sheet's, and the divider's resize cursor asked for by the sheet never showed). */
 export function wantCursor(cursor: string): void {
   wanted = cursor;
   const canvas = engineCanvas();
@@ -80,7 +85,7 @@ export function wantCursor(cursor: string): void {
 
 /** The canvas's cursor with `over` the pressable under the pointer. */
 const cursorOver = (over: Pressable | null): string =>
-  (wanted === CURSOR.resize ? wanted : over ? CURSOR.hand : wanted);
+  (resizing && RESIZE_CURSOR.shown ? CURSOR.resize : over ? CURSOR.hand : wanted);
 
 /** Each pressable shown as the pointer stands now: over `over`, pressing `down`. */
 function showAll(over: Pressable | null): void {
@@ -127,6 +132,7 @@ function listen(): void {
   }, true);
   window.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
+    resizing = onCanvas(e) && uiCursor(e.clientX, e.clientY) === 'resize';
     showAll(onCanvas(e) ? pressableAt(e.clientX, e.clientY) : null);
     tipUnder(e);
   }, true);

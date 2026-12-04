@@ -1,33 +1,29 @@
 // `lab ui`'s `storesBars` state (`../uiKit.ts` `Steps`): the thin scroll bars of the inventory and the stash at the
 // chest (from play: "scrollbars need to be visible, thin ones are fine, but need to know the scroll position of each
-// section (top, bottom etc), only on hover of container, otherwise hide them"; `src/ui/kit/scrollBar.ts`). Opened
-// as `storesSplit` (both grids nearly full, half the room each, so both scroll). For each grid: with the mouse off
-// it, its bar is hidden; over it, shown, its thumb at the grid's top scrolled to the top and at its foot scrolled to
-// the end, its length the share of the grid that shows, all of it inside the grid; then the mouse over the other
-// grid hides it. Its canaries leave the thumb at the top whatever the scroll (`SCROLL_BARS.follows`) and show the
-// bar with the mouse off it (`SCROLL_BARS.hides`). Then the stash's bar used as a window's: its thumb dragged, its
-// track pressed, the wheel gliding (`../storesBarDrag.ts`, with canaries of its own).
+// section (top, bottom etc), only on hover of container, otherwise hide them"; `src/ui/kit/scrollBar.ts`). How a bar
+// behaves (its thumb dragged, its track paging, the wheel gliding, a finger's drag) is the engine's, checked once in
+// Bulwark's `lab scrollers`; this holds the game's wiring alone. Opened as `storesSplit` (both grids nearly full,
+// half the room each, so both scroll). For each grid: the engine has a bar for it, as wide as the game's look at
+// the lobby's scale, its track inside the grid and its thumb shorter than its track; hidden with the mouse off the
+// grid and shown over it, as the look asks. Its canary asks for no bar (`SCROLL_BARS.asked`).
 import STORES from './stores';
 import { inventoryShare, setInventoryShare } from '../../../../src/ui/storeSplit';
-import { SCROLL_BARS, barsNow } from '../../../../src/ui/kit/scrollBar';
-import { scrollRoom, scrollTo } from '../../../../src/ui/kit/scroll';
+import { SCROLL_BARS, scrollBar } from '../../../../src/ui/kit/scrollBar';
+import { scrollRoom } from '../../../../src/ui/kit/scroll';
 import { drawnFor } from '../../../../src/ui/kit/press';
+import { uiScrollBar } from '../../../../src/engine/ui';
 import { uiScales } from '../../../../src/ui/scale';
 import { boxOf, type Lab } from '../lab';
 import { caught, type Found, type Steps } from '../uiKit';
-import { GRAB_PLANT, JUMP_PLANT, barUsed } from '../storesBarDrag';
 import type { Panel } from '../../../../src/ui/kit/panel';
 
-/** the canaries' plants, named in the problems they must cause */
-const STILL_PLANT = { name: 'lab-canary-thumb-still', what: 'the thumb left at the top' };
-const SHOWN_PLANT = { name: 'lab-canary-bar-always', what: 'the bar shown off its grid' };
-/** the thumb's gap from the grid's top and foot (`ENDS` in `scrollBar.ts`, px of the reference layout) */
-const ENDS = 3;
-/** the thumb's least length (`LEAST_THUMB`, px of the reference layout) */
-const LEAST_THUMB = 18;
-/** how far a thumb may stand from where it belongs, and its length from its share (css px) */
+/** the canary's plant, named in the problem it must cause */
+const PLANT = { name: 'lab-canary-no-bar', what: 'no scroll bar asked for' };
+/** the bar's width in the game's look (`LOOK.wide` in `scrollBar.ts`, px of the reference layout) */
+const WIDE = 4;
+/** how far the bar's box may stand from where it belongs (css px) */
 const SLACK = 1.5;
-/** frames stepped after a move or a scroll, for the bar to follow and the engine to lay it out */
+/** frames stepped after a move, for the engine to follow */
 const SETTLE = 3;
 
 /** One of the two grids, by its element's id. */
@@ -51,17 +47,6 @@ function panelOf(store: Store): Panel {
   return panel;
 }
 
-/** The grid's bar as the engine laid it out: its thumb's box (css px), whether it shows. */
-function barOf(store: Store): { top: number; bottom: number; left: number; right: number; shown: boolean } {
-  const panel = panelOf(store);
-  const bar = barsNow().find((one) => one.panel === panel);
-  if (!bar) throw new Error(`lab: ui: storesBars: #${store} has no scroll bar`);
-  const box = bar.thumb.rect();
-  if (!box) throw new Error(`lab: ui: storesBars: #${store}'s thumb isn't laid out`);
-  const shown = bar.shown && (bar.thumb.looked.opacity ?? 1) > 0;
-  return { top: box.y, bottom: box.y + box.h, left: box.x, right: box.x + box.w, shown };
-}
-
 /** The mouse put over the middle of `store`'s grid (or off both, `null`), and the frames let follow. */
 async function mouseOver(lab: Lab, store: Store | null): Promise<void> {
   const panel = boxOf(document.querySelector('.menu-right') ?? gridOf('stash'));
@@ -71,82 +56,57 @@ async function mouseOver(lab: Lab, store: Store | null): Promise<void> {
   await lab.step(SETTLE);
 }
 
-/** `store`'s grid scrolled to `to` (px of the reference layout), and the frames let follow. */
-async function scrolled(lab: Lab, store: Store, to: number): Promise<void> {
-  scrollTo(panelOf(store), to);
-  await lab.step(SETTLE);
+/** What's wrong with `store`'s bar as the game wires it, and its line. */
+async function barProblems(lab: Lab, store: Store, canary: boolean): Promise<Found> {
+  const mark = canary ? ` (${PLANT.name})` : '';
+  const panel = panelOf(store);
+  if (scrollRoom(panel) <= 0) {
+    return { lines: [], problems: [`storesBars: #${store} holds no more than it shows: nothing to check`] };
+  }
+  await mouseOver(lab, null);
+  const off = uiScrollBar(panel.id);
+  await mouseOver(lab, store);
+  const over = uiScrollBar(panel.id);
+  if (!off || !over) return { lines: [], problems: [`storesBars: #${store} has no scroll bar${mark}`] };
+  const grid = boxOf(gridOf(store));
+  const wide = WIDE * uiScales[panel.scaled];
+  const lines = [`  storesBars: #${store}: grid ${grid.top.toFixed(1)}-${grid.bottom.toFixed(1)}; track `
+    + `${over.y.toFixed(1)}-${(over.y + over.h).toFixed(1)} at ${over.x.toFixed(1)}, ${over.w.toFixed(1)} wide; `
+    + `thumb ${over.thumbH.toFixed(1)} long; shown off it ${off.shown}, over it ${over.shown}`];
+  const problems: string[] = [];
+  if (Math.abs(over.w - wide) > SLACK) {
+    problems.push(`storesBars: #${store}'s bar is ${over.w.toFixed(1)} wide, the look's ${wide.toFixed(1)}${mark}`);
+  }
+  const inside = over.y >= grid.top - SLACK && over.y + over.h <= grid.bottom + SLACK
+    && over.x >= grid.left && over.x + over.w <= grid.right + SLACK;
+  if (!inside) problems.push(`storesBars: #${store}'s track stands outside the grid`);
+  if (over.thumbH >= over.h) problems.push(`storesBars: #${store}'s thumb is as long as its track`);
+  if (off.shown) problems.push(`storesBars: #${store}'s bar shows with the mouse off it`);
+  if (!over.shown) problems.push(`storesBars: #${store}'s bar is hidden with the mouse over it${mark}`);
+  return { lines, problems };
 }
 
-/** What's wrong with `store`'s bar, and its lines: hidden off it, shown over it, its thumb at each end in turn. */
-async function barProblems(lab: Lab, store: Store, canary: boolean): Promise<Found> {
-  const lines: string[] = [];
-  const problems: string[] = [];
-  const shownMark = canary ? ` (${SHOWN_PLANT.name})` : '';
-  const stillMark = canary ? ` (${STILL_PLANT.name})` : '';
-  const panel = panelOf(store);
-  const room = scrollRoom(panel);
-  if (room <= 0) {
-    problems.push(`storesBars: #${store} holds no more than it shows: nothing scrolls, nothing to check`);
-    return { lines, problems };
-  }
-  await scrolled(lab, store, 0);
-  await mouseOver(lab, null);
-  if (barOf(store).shown) problems.push(`storesBars: #${store}'s bar shows with the mouse off it${shownMark}`);
-  await mouseOver(lab, store);
-  const grid = boxOf(gridOf(store));
-  const ends = ENDS * uiScales[panel.scaled];
-  const atTop = barOf(store);
-  if (!atTop.shown) problems.push(`storesBars: #${store}'s bar is hidden with the mouse over it`);
-  await scrolled(lab, store, room);
-  const atFoot = barOf(store);
-  const length = atTop.bottom - atTop.top;
-  const share = grid.height / (grid.height + room * uiScales[panel.scaled]);
-  const wanted = Math.max(LEAST_THUMB * uiScales[panel.scaled], (grid.height - ends * 2) * share);
-  lines.push(`  storesBars: #${store}: grid ${grid.top.toFixed(1)}-${grid.bottom.toFixed(1)}, room `
-    + `${room.toFixed(0)}; thumb at the top ${atTop.top.toFixed(1)}-${atTop.bottom.toFixed(1)}, at the end `
-    + `${atFoot.top.toFixed(1)}-${atFoot.bottom.toFixed(1)}, ${length.toFixed(1)} long (its share `
-    + `${wanted.toFixed(1)})`);
-  if (Math.abs(atTop.top - (grid.top + ends)) > SLACK) {
-    problems.push(`storesBars: #${store} scrolled to the top: its thumb stands at ${atTop.top.toFixed(1)}, `
-      + `not the grid's top ${(grid.top + ends).toFixed(1)}`);
-  }
-  if (Math.abs(atFoot.bottom - (grid.bottom - ends)) > SLACK) {
-    problems.push(`storesBars: #${store} scrolled to the end: its thumb ends at ${atFoot.bottom.toFixed(1)}, `
-      + `not the grid's foot ${(grid.bottom - ends).toFixed(1)}${stillMark}`);
-  }
-  if (Math.abs(length - wanted) > SLACK) {
-    problems.push(`storesBars: #${store}'s thumb is ${length.toFixed(1)} long, its share ${wanted.toFixed(1)}`);
-  }
-  for (const [at, thumb] of [['the top', atTop], ['the end', atFoot]] as const) {
-    const inside = thumb.top >= grid.top && thumb.bottom <= grid.bottom && thumb.left >= grid.left
-      && thumb.right <= grid.right;
-    if (!inside) problems.push(`storesBars: #${store} at ${at}: its thumb stands outside the grid`);
-  }
-  // (the mouse over the other grid: this one's bar hides)
-  await mouseOver(lab, store === 'inventory' ? 'stash' : 'inventory');
-  if (barOf(store).shown) {
-    problems.push(`storesBars: #${store}'s bar shows with the mouse over the other grid${shownMark}`);
-  }
-  await scrolled(lab, store, 0);
-  return { lines, problems };
+/** Each grid's bar asked for again through the game's own call, or not, as the canary has it. */
+function asked(on: boolean): void {
+  SCROLL_BARS.asked = on;
+  for (const store of STORES_BOTH) scrollBar(panelOf(store));
 }
 
 const STATE: Steps = {
   order: 33,
   async open(lab) {
     shareBefore = inventoryShare();
-    setInventoryShare(0.5);
     await STORES.open(lab);
+    setInventoryShare(0.5);
+    await lab.step(SETTLE);
   },
   async close(lab) {
-    SCROLL_BARS.follows = true;
-    SCROLL_BARS.hides = true;
+    asked(true);
     setInventoryShare(shareBefore);
     await STORES.close(lab);
   },
   async check(canary, lab): Promise<Found> {
-    SCROLL_BARS.follows = !canary;
-    SCROLL_BARS.hides = !canary;
+    asked(!canary);
     const lines: string[] = [];
     const problems: string[] = [];
     for (const store of STORES_BOTH) {
@@ -154,24 +114,16 @@ const STATE: Steps = {
       lines.push(...found.lines);
       problems.push(...found.problems);
     }
-    SCROLL_BARS.follows = true;
-    SCROLL_BARS.hides = true;
-    const used = await barUsed(lab, canary);
-    lines.push(...used.lines);
-    problems.push(...used.problems);
     await mouseOver(lab, null);
+    asked(true);
     return { lines, problems };
   },
   async pictures(lab) {
-    const panel = panelOf('stash');
-    await scrolled(lab, 'stash', scrollRoom(panel) / 2);
     await mouseOver(lab, 'stash');
-    const shot = await lab.screen('stash-bar-hovered', ['the stash scrolled half way, the mouse over it'],
-      '.menu-right');
+    const shot = await lab.screen('stash-bar-hovered', ['the mouse over the stash'], '.menu-right');
     await mouseOver(lab, null);
-    await scrolled(lab, 'stash', 0);
     return [shot];
   },
-  canary: caught(STILL_PLANT, SHOWN_PLANT, GRAB_PLANT, JUMP_PLANT),
+  canary: caught(PLANT),
 };
 export default STATE;

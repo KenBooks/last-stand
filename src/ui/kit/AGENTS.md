@@ -120,31 +120,25 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   broken again as that width changes (read after the layout, in the same frame). Left unwrapped, a line too long
   for its panel is squeezed across it (its words drawn across its box), never spilt past it: `lab kit` counts the
   lines. Its panel takes no padding of its own (put it on the parent): the picture is drawn across the box.
-- **A panel scrolls** (`scrolls(panel)`, `scroll.ts`): its overflow `scroll`, so the engine clips what's inside it
-  to its box and draws it moved up by its look's `scroll`; the mouse's wheel over it (never the world's zoom then)
-  and a finger's drag on it move that, held within what's inside it, as CSS's flexbox reaches (each child's margin
-  under it and the panel's own padding at its foot counted: without the last row's margin it stopped 10 px short).
-  A finger that dragged presses nothing as it lifts (`pressDragged`).
+- **A panel scrolls** (`scrolls(panel)`, `scroll.ts`): its overflow `scroll`, and the engine scrolls it (Bulwark's
+  `ui/scroll.rs`, a scroller a panel): it clips what's inside to its box, holds it within what's inside it as CSS's
+  flexbox reaches (each child's margin under it and the panel's padding at its foot counted: without the last row's
+  margin it stopped 10 px short), and takes the wheel over it (never the world's zoom then) and a finger's drag on it.
+  This module forwards the page's pointer and wheel to the engine (`uiPointer`, `uiWheel`, on the window as it
+  captures, registered as it loads, before `press.ts` and `forward.ts`, so a press the engine takes goes no
+  further) and mirrors where each scroller stands into its panel's look (`scrolledBy`, which sends nothing). Only
+  the browser's own events: the kit's copies forwarded onto the page's element under the pointer (`forward.ts`) are
+  left out, or a move forwarded onto a cell said the mouse had left the canvas and no bar showed. A row scrolled
+  across stays this module's. A finger that dragged presses nothing as it lifts (`pressDragged`).
 - **A scrolling panel can show a thin bar** (`scrolls: 'bar'` in a rule, `scrollBar(panel)`, `scrollBar.ts`: the
   inventory's and the stash's grids; from play: "need to know the scroll position of each section (top, bottom
-  etc), only on hover of container, otherwise hide them"): a faint track and a gold thumb at its right edge, the
-  thumb's length the share that shows (18 px at least), its place how far it's scrolled, shown while the mouse is
-  over the panel or a finger drags it, faded out (a look, no layout) otherwise. They're absolute panels inside the
-  scrolling one, placed its scroll lower as the engine draws its inside moved up, and left out of `scrollRoom`
-  (`isBarPart`), or the bar would make room for itself. They follow each frame (`followScrollBars` from
-  `refreshPanels`) and at once as the panel scrolls (`onScrolled`), so the thumb never lags the wheel by a frame.
-  The thumb is dragged by the mouse as a window's is, and a press on the track beside it glides a page that way
-  (from play: "scrollbars should be draggable like in a normal window"): the bar is caught 3 px wider than drawn
-  (`GRAB`), and its press is its own alone (taken on the window as it captures, registered as `scrollBar.ts` loads,
-  before `press.ts` and `forward.ts`, and stopped there). The wheel glides ("it also should be smooth scrolling":
-  `scrollsSmoothly`, `glideTo`, an ease of 60 ms on the page's clock, `stepGlides` from `followScrollBars`), a
-  turn during a glide adding to where it's going; still under reduced motion, which the lab runs with
-  (`SMOOTH.underReducedMotion` lets the check play it). A drag or a jump (`scrollTo`) ends a glide.
-  `lab ui --states storesBars` holds each grid's bar hidden off it, shown over it, its thumb at the top and at the
-  foot and its length its share, then the stash's thumb dragged to the foot and half way back, a press under it
-  and the wheel part way after a frame and there once glided (`tools/lab/page/storesBarDrag.ts`); its canaries
-  leave the thumb still, the bar always shown, the bar taking no press and the wheel jumping (`SCROLL_BARS`,
-  `SMOOTH`).
+  etc), only on hover of container, otherwise hide them", "scrollbars should be draggable like in a normal window",
+  "it also should be smooth scrolling"): the game gives its look alone (`BarLook`: its width, its gap from the edge
+  and the ends, the thumb's least, how much wider it's caught, a page's share, shown on hover, the wheel's glide, the
+  colours); the engine draws it after the panel's inside and runs it, the thumb dragged, the track paging, the wheel
+  gliding (still under reduced motion), checked once for every panel in Bulwark's `lab scrollers` (its numbers and
+  canary there). `lab ui --states storesBars` holds the game's wiring alone: each grid has a bar of the look's width
+  inside it, hidden off it and shown over it (its canary asks for none, `SCROLL_BARS.asked`).
 - **A text field** (`textField(panel, input, style, placeholder)`, `field.ts`): the page's input stays on the page
   out of sight (`.kit-mirror`), holding the focus, the keys, a phone's keyboard and its name for a screen reader; a
   press on the panel focuses it at its end (`Pressable.press`, which a click of an input wouldn't), and each frame

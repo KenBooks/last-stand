@@ -499,6 +499,14 @@ export class Panel {
     return this.lookNow.scroll ?? 0;
   }
 
+  /** Scrolled by the engine to `at` (px of the reference layout; `kit/scroll.ts`): its look mirrors it, unsent, as
+   *  the engine draws it so already; what's far out of view is looked for again (`scrolledOut`). */
+  scrolledBy(at: number): void {
+    if (this.lookNow.scroll === at) return;
+    this.lookNow = { ...this.lookNow, scroll: at };
+    layoutGen++;
+  }
+
   /** What it says, if anything (the lab reads it). */
   get said(): string {
     return this.text?.text ?? '';

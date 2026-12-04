@@ -1,92 +1,102 @@
 // Panels that scroll (#973: a list or a page longer than its box, as CSS's `overflow: auto` scrolls one). The engine
-// clips what's inside a panel whose overflow is `scroll` to its box and draws it moved up by its look's `scroll`
-// (Bulwark's ui.rs); this moves that by the mouse's wheel over it and a finger's drag on it, never past what's inside
-// it. The wheel over a scrolling panel is never the world's (no zoom), and a finger that drags one is no press.
-// A row longer than its box scrolls across (`scrolls(panel, true)`): the engine scrolls up alone, so what's in it is
-// moved left by its first child's margin, which its sheet's rule gives from `scrolledAcross` (the guide's entries on
-// a narrow screen).
+// runs them (Bulwark's `ui/scroll.rs`): it clips what's inside a scroller to its box, holds its scroll within what
+// it holds as it's laid out, moves it by the wheel (gliding where its look says) and a finger's drag, and draws a
+// thin bar where its look asks for one (`scrollBar.ts`), whose thumb is dragged and whose track pages. The page tells
+// it the pointer's events and the wheel, steps its glides each frame and mirrors how far each stands into its
+// panel's look (`scrolledBy`), which `scrolledOut` reads. The wheel over a scroller is never the world's (no zoom),
+// and a finger that drags one is no press. A row longer than its box scrolls across (`scrolls(panel, true)`): the
+// engine scrolls down alone, so what's in it is moved left by its first child's margin, which its sheet's rule gives
+// from `scrolledAcross` (the guide's entries on a narrow screen); that stays the page's.
 import { engineCanvas } from '../../engine/index';
 import { uiScales } from '../scale';
-import { four, type Length, type Sides } from '../../engine/ui';
+import {
+  FINGER_DRAGGED, POINTER_TAKEN, four, isLayoutHeld, uiHolding, uiLayout, uiMouseGone, uiPointer, uiScrollTo,
+  uiScrolled, uiScroller, uiStepScrolls, uiTakeScrolled, uiUnscroller, uiWheel, type BarLook, type Length,
+} from '../../engine/ui';
+import { holdTooltips } from '../tooltip';
 import { followAll } from './sheetDirty';
 import { reducedMotion } from './motion';
 import type { Panel } from './panel';
 
-/** how far a finger moves before its press is a drag that scrolls (css px) */
+/** how far a finger moves before its press is a drag that scrolls across (css px) */
 const DRAG_PX = 8;
 /** px a line of the wheel's scrolls (a wheel that counts lines, as Firefox's may) */
 const LINE_PX = 40;
-/** how fast a glide closes on where it's going: the time it takes to close all but 1/e of the way (s), and how near
- *  is there (px of the reference layout) */
-const GLIDE_TAU = 0.06;
-const GLIDE_NEAR = 0.5;
-/** the lab's: glides played under reduced motion too (the lab runs with it), or never (its canary) */
-export const SMOOTH = { underReducedMotion: false, off: false };
+/** the longest step a glide takes in a frame (s): a frame after a stall ends it no sooner */
+const LONGEST_STEP = 0.1;
 
 const scrolling = new Set<Panel>();
+/** the panels the engine scrolls, by id, each with its bar's look and the scale it was sent at */
+const engineRun = new Map<number, { panel: Panel; look: BarLook | null; scale: number }>();
 /** the panels that scroll across, and how far each is (px of the reference layout) */
 const across = new Map<Panel, number>();
-let listening = false;
-/** the panels a scroll bar is drawn with, left out of what a panel's content reaches (`scrollBar.ts`) */
-const barParts = new WeakSet<Panel>();
-/** what follows a scroll bar's panel as it scrolls (none: none was asked for), or all of them each frame (`null`) */
-let barsFollow: ((panel: Panel | null) => void) | null = null;
-
-/** the panels whose wheel glides (`scrollsSmoothly`), and where each is gliding to, if it is */
-const smooth = new Set<Panel>();
-const glides = new Map<Panel, number>();
 /** when the glides last stepped (s, the page's clock) */
-let glidedAt = 0;
+let steppedAt = 0;
 
-/** `panel`'s wheel and pages glide where it's going (`glideTo`), as a browser scrolls smoothly, not jump there. */
-export function scrollsSmoothly(panel: Panel): void {
-  smooth.add(panel);
+/** The scale of `panel`'s px of the reference layout (css px each). */
+const scaleOf = (panel: Panel): number => uiScales[panel.scaled];
+
+/** Whether a glide moves now: not under reduced motion. */
+const glidesNow = (): boolean => !reducedMotion();
+
+/** The engine's layout brought up to date, so its rooms are what's inside each now (not inside `holdLayout`). */
+function freshen(): void {
+  if (!isLayoutHeld()) uiLayout();
 }
 
-/** Whether a glide moves now: not under reduced motion (but for the lab's), never with its canary. */
-const glidesNow = (): boolean => !SMOOTH.off && (SMOOTH.underReducedMotion || !reducedMotion());
+/** How far each scroller the engine moved stands, mirrored into its panel's look. */
+function mirror(): void {
+  const moved = uiTakeScrolled();
+  for (let at = 0; at + 1 < moved.length; at += 2) {
+    const run = engineRun.get(moved[at]);
+    if (run && !run.panel.gone) run.panel.scrolledBy(moved[at + 1] / scaleOf(run.panel));
+  }
+}
+
+/** `panel`'s scroller told the engine, with its bar's look, at its scale now. */
+function sendScroller(panel: Panel, look: BarLook | null): void {
+  const scale = scaleOf(panel);
+  engineRun.set(panel.id, { panel, look, scale });
+  uiScroller(panel.id, look, scale);
+}
+
+/** `panel`, which scrolls, drawn with a bar of `look` (`scrollBar.ts`). */
+export function scrollWith(panel: Panel, look: BarLook | null): void {
+  if (!scrolling.has(panel) || across.has(panel)) return;
+  sendScroller(panel, look);
+}
 
 /** `panel` gliding to `to` (px of the reference layout), held within what's inside it; at once where it scrolls
- *  across, doesn't scroll smoothly or motion is reduced. */
+ *  across, its look doesn't glide or motion is reduced. */
 export function glideTo(panel: Panel, to: number): void {
-  if (!smooth.has(panel) || across.has(panel) || !glidesNow()) {
+  if (across.has(panel) || !engineRun.has(panel.id)) {
     scrollTo(panel, to);
     return;
   }
-  const held = Math.min(scrollRoom(panel), Math.max(0, to));
-  if (!glides.size) glidedAt = performance.now() / 1000;
-  glides.set(panel, held);
+  freshen();
+  steppedAt = performance.now() / 1000;
+  uiScrollTo(panel.id, to * scaleOf(panel), glidesNow());
+  mirror();
 }
 
-/** Where `panel` is going: its glide's end, or where it stands. */
-export const scrollGoal = (panel: Panel): number => glides.get(panel) ?? scrolledNow(panel);
-
-/** Each glide a frame further, eased on the page's clock: the way left shrinks by e every `GLIDE_TAU`. */
-function stepGlides(): void {
-  if (!glides.size) return;
-  const now = performance.now() / 1000;
-  const share = 1 - Math.exp(-Math.max(0, now - glidedAt) / GLIDE_TAU);
-  glidedAt = now;
-  for (const [panel, goal] of glides) {
-    const at = panel.scrolled;
-    const next = Math.abs(goal - at) <= GLIDE_NEAR || panel.gone ? goal : at + (goal - at) * share;
-    if (next === goal) glides.delete(panel);
-    setScroll(panel, next);
-  }
+/** Where `panel` is going: its glide's end, or where it stands (px of the reference layout). */
+export function scrollGoal(panel: Panel): number {
+  if (across.has(panel)) return across.get(panel) ?? 0;
+  const read = uiScrolled(panel.id);
+  return read ? read.goal / scaleOf(panel) : panel.scrolled;
 }
 
-/** `part` is a scroll bar's, never what its panel holds: `scrollRoom` leaves it out. */
-export const isBarPart = (part: Panel): void => { barParts.add(part); };
-
-/** `follow` called as a panel scrolls, and each frame with `null` (`followScrollBars`). */
-export function onScrolled(follow: (panel: Panel | null) => void): void {
-  barsFollow = follow;
-}
-
-/** Every scroll bar followed (each frame, its panels laid out: `refreshPanels`). */
+/** Every glide a frame further and every scroller's place mirrored (each frame, its panels laid out:
+ *  `refreshPanels`); a bar whose panel's scale changed sent again. */
 export function followScrollBars(): void {
-  stepGlides();
-  barsFollow?.(null);
+  const now = performance.now() / 1000;
+  uiStepScrolls(Math.min(LONGEST_STEP, Math.max(0, now - steppedAt)));
+  steppedAt = now;
+  mirror();
+  for (const [id, run] of engineRun) {
+    if (run.panel.gone) engineRun.delete(id);
+    else if (run.scale !== scaleOf(run.panel)) sendScroller(run.panel, run.look);
+  }
 }
 
 /** `panel` scrolls from now on (across, where `sideways`): its overflow set to `scroll`, moved by the wheel and a
@@ -94,10 +104,15 @@ export function followScrollBars(): void {
 export function scrolls(panel: Panel, sideways = false): void {
   panel.style({ overflow: 'scroll' });
   scrolling.add(panel);
-  if (sideways) across.set(panel, 0);
-  else if (across.delete(panel)) followAll();
-  if (sideways) panel.look({ scroll: 0 });
-  listen();
+  if (sideways) {
+    across.set(panel, 0);
+    engineRun.delete(panel.id);
+    uiUnscroller(panel.id);
+    panel.look({ scroll: 0 });
+  } else {
+    if (across.delete(panel)) followAll();
+    if (!engineRun.has(panel.id)) sendScroller(panel, null);
+  }
 }
 
 /** Whether `panel` scrolls (`scrolls`, either way). */
@@ -110,7 +125,7 @@ export const scrolledAcross = (round: Panel | null): number => (round ? across.g
 function acrossRoom(panel: Panel): number {
   const box = panel.rect();
   if (!box) return 0;
-  const k = uiScales[panel.scaled];
+  const k = scaleOf(panel);
   const right = Math.max(0, ...panel.inside.map((child) => {
     const at = child.rect();
     return at ? at.x + at.w - box.x : 0;
@@ -120,34 +135,13 @@ function acrossRoom(panel: Panel): number {
   return Math.max(0, (reach - box.w) / k);
 }
 
-/** The foot of four sides (px of the reference layout; a share of the container's counts as none). */
-function footOf(sides: Sides<Length> | Sides<number> | undefined): number {
-  const foot = four<Length>(sides ?? 0)[2];
-  return typeof foot === 'number' ? foot : 0;
-}
-
 /** How far `panel` can be scrolled (px of the reference layout): how far what's inside it reaches past its box, as
- *  CSS's flexbox reaches, each child's margin under it and the panel's own padding at its foot counted. A child faded
- *  out reaches nothing: the pause menu's pages share one cell, and counted, the long Controls page (developer mode's
- *  help) let a short page scroll into blank room. */
+ *  CSS's flexbox reaches (the engine's reading, as last laid out; none for a panel the engine doesn't scroll). */
 export function scrollRoom(panel: Panel): number {
-  const box = panel.rect();
-  if (!box) return 0;
-  const k = uiScales[panel.scaled];
-  const scrolled = panel.scrolled * k;
-  // (what's in its flow reaches its foot's padding past it; what's laid absolutely, its own foot alone, as CSS counts
-  // them: a box's ring and brackets laid across it read as content and it scrolled by its padding)
-  let flowing = 0;
-  let laid = 0;
-  for (const child of panel.inside) {
-    const at = child.rect();
-    if (!at || (child.looked.opacity ?? 1) <= 0 || barParts.has(child)) continue;
-    const foot = at.y + at.h + scrolled - box.y;
-    if (child.styled.position === 'absolute') laid = Math.max(laid, foot);
-    else flowing = Math.max(flowing, foot + footOf(child.styled.margin) * k);
-  }
-  const reach = Math.max(flowing + (footOf(panel.styled.padding) + footOf(panel.styled.border)) * k, laid);
-  return Math.max(0, (reach - box.h) / k);
+  if (across.has(panel)) return acrossRoom(panel);
+  freshen();
+  const read = uiScrolled(panel.id);
+  return read ? read.room / scaleOf(panel) : 0;
 }
 
 /** `panel` scrolled to `to` (px of the reference layout), held within what's inside it. */
@@ -159,38 +153,22 @@ export function scrollTo(panel: Panel, to: number): void {
     followAll();
     return;
   }
-  glides.delete(panel);
-  setScroll(panel, Math.min(scrollRoom(panel), Math.max(0, to)));
+  freshen();
+  uiScrollTo(panel.id, to * scaleOf(panel), false);
+  mirror();
 }
 
-/** `panel`'s scroll set to `to`, its bar after it. */
-function setScroll(panel: Panel, to: number): void {
-  panel.look({ scroll: to });
-  barsFollow?.(panel);
-}
-
-/**
- * Every scrolling panel scrolled past what's inside it now held at its end, as the page holds an element's
- * `scrollTop` when what's in it shrinks: the pause menu's cell scrolled down its Controls page and switched to a
- * shorter tab stood scrolled past that page's top rows, blank to the foot, and nothing on the screen said it scrolled
- * (from play: "it needs a game restart to be fixed"). Read off the frame's layout (`refreshPanels`, under
- * `holdLayout`); a panel at its top costs nothing.
- */
+/** Every scroller held within what's inside it as laid out again: the engine holds them as it lays them out (the
+ *  pause menu's cell scrolled down its Controls page and switched to a shorter tab stood scrolled past that page's
+ *  top rows, blank to the foot: from play, "it needs a game restart to be fixed"); here their places are mirrored. */
 export function holdScrollsIn(): void {
-  for (const panel of scrolling) {
-    if (panel.gone || across.has(panel) || panel.scrolled <= 0 || !panel.seen) continue;
-    const room = scrollRoom(panel);
-    if (panel.scrolled > room) panel.look({ scroll: room });
-  }
+  mirror();
 }
 
-/** How far `panel` is scrolled the way it scrolls (px of the reference layout). */
-const scrolledNow = (panel: Panel): number => across.get(panel) ?? panel.scrolled;
-
-/** The innermost scrolling panel shown under (`x`, `y`) css px, if any. */
-function scrollingAt(x: number, y: number): Panel | null {
+/** The innermost panel shown under (`x`, `y`) css px that scrolls across, if any. */
+function acrossAt(x: number, y: number): Panel | null {
   let found: { panel: Panel; area: number } | null = null;
-  for (const panel of scrolling) {
+  for (const panel of across.keys()) {
     if (panel.gone) {
       scrolling.delete(panel);
       across.delete(panel);
@@ -204,7 +182,7 @@ function scrollingAt(x: number, y: number): Panel | null {
   return found?.panel ?? null;
 }
 
-/** A finger's press on a scrolling panel, as it's dragged. */
+/** A finger's press on a panel that scrolls across, as it's dragged. */
 interface Drag {
   panel: Panel;
   pointer: number;
@@ -219,48 +197,86 @@ let dragged = false;
 /** Whether an event is on the engine's canvas, its place a place on it (not under the mouse's lock). */
 const onCanvas = (e: MouseEvent): boolean => e.target === engineCanvas() && !document.pointerLockElement;
 
-/** The page's wheel and fingers listened to for the scrolling panels, once the first is made. */
-function listen(): void {
-  if (listening) return;
-  listening = true;
-  window.addEventListener('wheel', (e) => {
-    if (!onCanvas(e)) return;
-    const panel = scrollingAt(e.clientX, e.clientY);
-    if (!panel) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const k = uiScales[panel.scaled];
+/** The wheel over a panel that scrolls: across, the page's; else the engine's scroller under it, if any. */
+function wheeled(e: WheelEvent): void {
+  if (!onCanvas(e)) return;
+  const by = (delta: number): number => (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? delta * LINE_PX : delta);
+  const sideways = acrossAt(e.clientX, e.clientY);
+  if (sideways) {
     // (a row scrolled across takes the wheel's either way, as a wheel turned over it means along it)
-    const delta = across.has(panel) && e.deltaX ? e.deltaX : e.deltaY;
-    const by = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? delta * LINE_PX : delta;
-    glideTo(panel, scrollGoal(panel) + by / k);
-  }, { capture: true, passive: false });
-  window.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || !onCanvas(e)) return;
-    const panel = scrollingAt(e.clientX, e.clientY);
-    if (!panel) return;
-    dragged = false;
-    const from = across.has(panel) ? e.clientX : e.clientY;
-    drag = { panel, pointer: e.pointerId, from, fromScroll: scrolledNow(panel), moved: false };
-  }, true);
-  window.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.pointer) return;
-    const moved = (across.has(drag.panel) ? e.clientX : e.clientY) - drag.from;
-    if (!drag.moved && Math.abs(moved) < DRAG_PX) return;
-    drag.moved = true;
-    dragged = true;
-    const k = uiScales[drag.panel.scaled];
-    scrollTo(drag.panel, drag.fromScroll - moved / k);
-  }, true);
-  const end = (e: PointerEvent) => {
-    if (drag && e.pointerId === drag.pointer) drag = null;
-  };
-  window.addEventListener('pointerup', end, true);
-  window.addEventListener('pointercancel', end, true);
+    scrollTo(sideways, scrolledAcross(sideways) + by(e.deltaX || e.deltaY) / scaleOf(sideways));
+  } else {
+    freshen();
+    steppedAt = performance.now() / 1000;
+    if (!uiWheel(e.clientX, e.clientY, by(e.deltaY), glidesNow())) return;
+    mirror();
+  }
+  e.preventDefault();
+  e.stopPropagation();
 }
 
-/** The panel a finger is dragging to scroll it, if one is. */
-export const fingerScrolling = (): Panel | null => (drag?.moved ? drag.panel : null);
+/** A pointer's event told to the engine: a press, move or lift it takes (a bar's, a split's handle's) goes no
+ *  further, a finger's drag that scrolls presses nothing, and the tooltips are held off while a thumb or a handle
+ *  is dragged. */
+function pointed(what: 'down' | 'move' | 'up' | 'cancel', e: PointerEvent): void {
+  const mouse = e.pointerType === 'mouse';
+  const held = uiHolding() !== 0;
+  if (!held && (!onCanvas(e) || (what === 'down' && document.pointerLockElement))) {
+    if (mouse && what === 'move') uiMouseGone();
+    return;
+  }
+  if (what === 'down' && !mouse) dragged = false;
+  const said = uiPointer(what, e.clientX, e.clientY, e.pointerId, mouse, e.button);
+  mirror();
+  if (said & FINGER_DRAGGED) dragged = true;
+  if (said & POINTER_TAKEN) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    holdTooltips(uiHolding() === 1);
+  }
+}
+
+/** A finger's press, move and lift on a panel that scrolls across. */
+function fingerAcross(e: PointerEvent): void {
+  if (e.type === 'pointerdown') {
+    if (e.pointerType === 'mouse' || !onCanvas(e)) return;
+    const panel = acrossAt(e.clientX, e.clientY);
+    if (!panel) return;
+    dragged = false;
+    drag = { panel, pointer: e.pointerId, from: e.clientX, fromScroll: scrolledAcross(panel), moved: false };
+    return;
+  }
+  if (!drag || e.pointerId !== drag.pointer) return;
+  if (e.type !== 'pointermove') {
+    drag = null;
+    return;
+  }
+  const moved = e.clientX - drag.from;
+  if (!drag.moved && Math.abs(moved) < DRAG_PX) return;
+  drag.moved = true;
+  dragged = true;
+  scrollTo(drag.panel, drag.fromScroll - moved / scaleOf(drag.panel));
+}
+
+/** The page's wheel and pointer listened to for the scrolling panels, as this module loads: before the panels'
+ *  presses are (`press.ts`, `forward.ts`), so a press the engine takes (a bar's) goes no further. */
+function listen(): void {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('wheel', wheeled, { capture: true, passive: false });
+  const kinds = { pointerdown: 'down', pointermove: 'move', pointerup: 'up', pointercancel: 'cancel' } as const;
+  for (const [type, what] of Object.entries(kinds)) {
+    window.addEventListener(type, (e) => {
+      // (the kit's own copies of a pointer's events, forwarded to the page's element under it, aren't the pointer's:
+      // read as the mouse's, a move forwarded onto a cell said the mouse had left the canvas, and no bar showed)
+      if (!e.isTrusted) return;
+      fingerAcross(e as PointerEvent);
+      pointed(what, e as PointerEvent);
+    }, true);
+  }
+  document.documentElement.addEventListener('pointerleave', uiMouseGone);
+  window.addEventListener('blur', uiMouseGone);
+}
+listen();
 
 /** Whether the last finger's press dragged a scrolling panel: its lift presses nothing (`press.ts`). */
 export const pressDragged = (): boolean => dragged;

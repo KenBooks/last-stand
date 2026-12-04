@@ -1,14 +1,17 @@
 // The divider between the inventory and the stash at the chest (from play: "we should also add resizable divider
-// between stash/inventory... keep minimum of 1 row of item visible from each storage"): the stash's title is its grip,
-// dragged up or down by the mouse or a finger (or its arrow keys while focused) to share the room under the doll
-// between the two grids. The share is the inventory's of the two grids' heights, kept in a cookie; each grid keeps a
-// row of items at least whatever the share and the screen (the kit's `minHeight` on `#menu .store`, `stashSheet.ts`,
-// which reads the share as each grid's `grow`). The page's own layout takes it as each grid's `flex-grow`, and on a
-// short screen, whose page lays the column out as a grid, as its rows' shares (`--inv-fr`, `--stash-fr`).
+// between stash/inventory... keep minimum of 1 row of item visible from each storage"): the stash's title is the
+// handle of an engine's split (Bulwark's `ui/split.rs`, its `lab scrollers`), which shares the room under the doll
+// between the two grids as it's dragged by the mouse or a finger, each keeping exactly a row of its items, its resize
+// cursor asked for over it (`press.ts`). This tells the engine the three panels and a row's height each frame, moves
+// the share by the arrow keys while the title is focused, and keeps it in a cookie as a drag ends. The page's own
+// layout of a short screen, out of sight, takes it as its grid rows' shares (`--inv-fr`, `--stash-fr`).
 import { readCookie, writeCookie } from '../core/cookies';
-import { drawnAt } from './kit/press';
+import { holdLayout, uiCursor, uiHolding, uiRect, uiSplit, uiSplitBy, uiSplitShare, uiUnsplit } from '../engine/ui';
+import { drawnFor } from './kit/press';
+import { onAfterAtlas } from './kit/panel';
 import { uiScales } from './scale';
 import { holdTooltips } from './tooltip';
+import type { Panel } from './kit/panel';
 
 /** the cookie the share is kept in */
 const COOKIE = 'last-stand-store-split';
@@ -24,128 +27,101 @@ const GRID_GAP = 4;
 /** whether each grid keeps a row of its items (`lab ui --states storesSplit --canary` lets them go) */
 export const STORE_SPLIT = { rowKept: true };
 
-/** A share held within the two grids (each keeps a sliver of the room, its row kept by the layout). */
-const held = (share: number): number => Math.min(0.98, Math.max(0.02, share));
-
 /** The share kept, or the room halved. */
 function kept(): number {
   const value = Number(readCookie(COOKIE));
-  return Number.isFinite(value) && value > 0 && value < 1 ? held(value) : EVEN;
+  return Number.isFinite(value) && value > 0 && value < 1 ? value : EVEN;
 }
 
-let share = kept();
+/** The three panels the split is made of, as drawn now. */
+interface Parts {
+  page: HTMLElement;
+  grip: HTMLElement;
+  handle: Panel;
+  inventory: Panel;
+  stash: Panel;
+}
+
+let parts: { page: HTMLElement; grip: HTMLElement; inventory: HTMLElement; stash: HTMLElement } | null = null;
+/** the handle's panel the split was last made with, and whether it was being dragged */
+let madeWith: number | null = null;
+let dragging = false;
 
 /** The inventory's share of the room the two grids have at the chest (0 to 1), the stash's the rest. */
-export const inventoryShare = (): number => share;
+export const inventoryShare = (): number => (madeWith === null ? null : uiSplitShare(madeWith)) ?? kept();
 
-/** The box (css px) `element` is drawn at: the kit's panel for it, else the page's own box. */
-function boxOf(element: Element): { y: number; h: number } {
-  const drawn = drawnAt(element);
-  if (drawn) return { y: drawn.y, h: drawn.h };
-  const rect = element.getBoundingClientRect();
-  return { y: rect.top, h: rect.height };
+/** The split's panels drawn now, if the chest's are. */
+function drawnParts(): Parts | null {
+  if (!parts) return null;
+  const handle = drawnFor(parts.grip);
+  const inventory = drawnFor(parts.inventory);
+  const stash = drawnFor(parts.stash);
+  return handle && inventory && stash ? { ...parts, handle, inventory, stash } : null;
 }
 
-/** The height (css px) of a row of a grid's items: its first item's. */
-function rowHeight(grid: Element): number {
-  const item = grid.querySelector('.sitem');
-  return item ? boxOf(item).h : 0;
+/** A grid of one row's height (css px): its first item's and, past it, its padding over it and a gap under it, so
+ *  the next row's top stands at its foot (with its padding under it, 5 px of the next row showed through). */
+function rowLeast(grid: Element | null): number {
+  const item = grid?.querySelector('.sitem');
+  const panel = item ? drawnFor(item) : null;
+  const box = panel ? uiRect(panel.id) : null;
+  return box ? box.h + (GRID_PAD + GRID_GAP) * uiScales.ui : 0;
 }
 
-/** What a grid of one row is past the row (css px): its padding over it and a gap under it, so the next row's
- *  top stands at its foot (with its padding under it, 5 px of the next row showed through). */
-const pastRow = (): number => (GRID_PAD + GRID_GAP) * uiScales.ui;
-
-/** The grids told the share (the kit reads it as it lays them out, followed as their style changes). */
-function applyGrids(inventory: HTMLElement, stash: HTMLElement): void {
-  inventory.style.flexGrow = String(share * 2);
-  stash.style.flexGrow = String((1 - share) * 2);
-}
-
-/** The page's layout given the share: the grids', and a short screen's grid rows. The rows are set on the gear's
- *  page, whose change the kit follows whole, so a drag sets them only as it ends (`applyGrids` each move). */
-function apply(page: HTMLElement, inventory: HTMLElement, stash: HTMLElement): void {
-  applyGrids(inventory, stash);
+/** The share told to the page's own layout of a short screen and kept. */
+function keep(page: HTMLElement): void {
+  const share = inventoryShare();
   page.style.setProperty('--inv-fr', `${share * 2}fr`);
   page.style.setProperty('--stash-fr', `${(1 - share) * 2}fr`);
+  writeCookie(COOKIE, share.toFixed(3));
 }
 
-/** The share as `next`, held so each grid is at least `least` css px tall (of the `room` css px both are), and
- *  kept in its cookie unless a drag goes on (`kept` false: written as it ends). */
-function setShare(next: number, room: number, least: number, kept = true): void {
-  const row = STORE_SPLIT.rowKept ? least : 0;
-  const most = room > row * 2 ? 1 - row / room : EVEN;
-  const fewest = room > row * 2 ? row / room : EVEN;
-  share = held(Math.min(most, Math.max(fewest, next)));
-  if (kept) keep();
+/** Each frame: the split told the engine (made again if its handle's panel is new), and a drag's start and end
+ *  heard (the grip lit and the tooltips held off through it; the share kept as it ends). */
+function follow(): void {
+  const drawn = drawnParts();
+  if (!drawn) {
+    if (madeWith !== null) uiUnsplit(madeWith);
+    madeWith = null;
+    return;
+  }
+  holdLayout(() => {
+    const rows = [rowLeast(drawn.page.querySelector('#inventory')), rowLeast(drawn.page.querySelector('#stash'))];
+    const least = STORE_SPLIT.rowKept ? Math.max(...rows) : 0;
+    if (madeWith !== null && madeWith !== drawn.handle.id) uiUnsplit(madeWith);
+    uiSplit(drawn.handle.id, drawn.inventory.id, drawn.stash.id, [least, least], kept());
+    madeWith = drawn.handle.id;
+  });
+  // (a press held and the resize cursor asked for wherever the pointer is: a split's handle is dragged, not a thumb)
+  const now = uiHolding() === 1 && uiCursor(-1, -1) === 'resize';
+  if (now === dragging) return;
+  dragging = now;
+  drawn.grip.classList.toggle('dragging', now);
+  holdTooltips(now);
+  if (!now) keep(drawn.page);
 }
 
-/** The share kept in its cookie. */
-const keep = (): void => writeCookie(COOKIE, share.toFixed(3));
-
-/** The room the two grids share as drawn (css px: both heights), the inventory's part of it, and a grid of one
- *  row's height, which each keeps at least. Each is drawn at its share of the room (the kit shrinks both by
- *  their bases, which are in their shares), so a share of `least / room` is a grid of exactly one row. */
-function roomOf(inventory: Element, stash: Element): { room: number; least: number; inventoryHeight: number } {
-  const inventoryHeight = boxOf(inventory).h;
-  const least = Math.max(rowHeight(inventory), rowHeight(stash)) + pastRow();
-  return { room: inventoryHeight + boxOf(stash).h, least, inventoryHeight };
-}
-
-/** The stash's title made the grip that shares the room between the two grids. */
+/** The stash's title made the handle that shares the room between the two grids. */
 export function initStoreSplit(): void {
   const grip = document.querySelector<HTMLElement>('#menu .vault-head');
   const inventory = document.getElementById('inventory');
   const stash = document.getElementById('stash');
   const page = grip?.closest<HTMLElement>('.tab-page');
   if (!grip || !inventory || !stash || !page) return;
-  const show = (): void => apply(page, inventory, stash);
-  show();
-  let dragging: { pointer: number; startY: number; startHeight: number; room: number; least: number } | null = null;
-  grip.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    const { room, least, inventoryHeight } = roomOf(inventory, stash);
-    if (room <= 0) return;
-    dragging = { pointer: e.pointerId, startY: e.clientY, startHeight: inventoryHeight, room, least };
-    grip.classList.add('dragging');
-    holdTooltips(true);
-    e.preventDefault();
-  });
-  // (the browser's own moves and lifts: the kit tells the grip its press, and the window hears the rest)
-  window.addEventListener('pointermove', (e) => {
-    if (!dragging || !e.isTrusted || e.pointerId !== dragging.pointer) return;
-    const height = dragging.startHeight + e.clientY - dragging.startY;
-    setShare(height / dragging.room, dragging.room, dragging.least, false);
-    applyGrids(inventory, stash);
-  });
-  const end = (e: PointerEvent): void => {
-    if (!dragging || e.pointerId !== dragging.pointer) return;
-    dragging = null;
-    grip.classList.remove('dragging');
-    holdTooltips(false);
-    keep();
-    show();
-  };
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
+  parts = { page, grip, inventory, stash };
+  onAfterAtlas(follow);
   grip.addEventListener('keydown', (e) => {
     const step = e.key === 'ArrowUp' ? -KEY_STEP : e.key === 'ArrowDown' ? KEY_STEP : 0;
-    if (!step) return;
-    const { room, least, inventoryHeight } = roomOf(inventory, stash);
-    if (room <= 0) return;
-    setShare(inventoryHeight / room + step, room, least);
-    show();
+    if (!step || madeWith === null) return;
+    uiSplitBy(madeWith, step);
+    keep(page);
     e.preventDefault();
   });
 }
 
 /** The share set as a lab measure sets it (as a drag would end there), held as a drag holds it. */
 export function setInventoryShare(next: number): void {
-  const inventory = document.getElementById('inventory');
-  const stash = document.getElementById('stash');
-  const page = inventory?.closest<HTMLElement>('.tab-page');
-  if (!inventory || !stash || !page) return;
-  const { room, least } = roomOf(inventory, stash);
-  setShare(next, room, least);
-  apply(page, inventory, stash);
+  if (madeWith === null || !parts) return;
+  uiSplitBy(madeWith, next - inventoryShare());
+  keep(parts.page);
 }

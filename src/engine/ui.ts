@@ -325,3 +325,124 @@ export function uiRect(id: number): { x: number; y: number; w: number; h: number
 
 /** How many rows the panels' pass draws (the lab's count). */
 export const uiRows = (): number => engine()?.ui_rows() ?? 0;
+
+/** A scroller's bar as the engine takes its look (Bulwark's `ui/scroll.rs`, css px): its width, its gap from the
+ *  panel's right edge and from its ends, the thumb's least length, how much wider it's caught, the share of the
+ *  panel a press on its track pages, when it shows, how long a glide takes (s, 0: the wheel jumps), whether it takes
+ *  presses, and its track's, thumb's and lit thumb's colours. */
+export interface BarLook {
+  wide: number;
+  right: number;
+  ends: number;
+  least: number;
+  grab: number;
+  page: number;
+  shows: 'never' | 'hover' | 'always';
+  glide: number;
+  takes: boolean;
+  track: string;
+  thumb: string;
+  hot: string;
+}
+
+const SHOWS = { never: 0, hover: 1, always: 2 } as const;
+/** floats a scroller's look takes (`SCROLLER_FLOATS`) */
+const SCROLLER_FLOATS = 22;
+
+/** `look`'s numbers, its lengths scaled by `scale` (css px a px of the reference layout). */
+function barFloats(look: BarLook, scale: number): Float32Array {
+  const f = new Float32Array(SCROLLER_FLOATS);
+  f.set([look.wide * scale, look.right * scale, look.ends * scale, look.least * scale, look.grab * scale, look.page,
+    SHOWS[look.shows], look.glide, look.takes ? 1 : 0, 0]);
+  f.set(rgba(look.track), 10);
+  f.set(rgba(look.thumb), 14);
+  f.set(rgba(look.hot), 18);
+  return f;
+}
+
+/** The panel `id` scrolled by the engine, its bar drawn by `look` at `scale` (none: no bar, scrolled alone). */
+export function uiScroller(id: number, look: BarLook | null, scale: number): void {
+  const none: BarLook = { wide: 0, right: 0, ends: 0, least: 0, grab: 0, page: 0.9, shows: 'never', glide: 0,
+    takes: false, track: 'transparent', thumb: 'transparent', hot: 'transparent' };
+  engine()?.ui_scroller(id, barFloats(look ?? none, scale));
+}
+
+/** The panel `id` no longer scrolled by the engine (by its look's `scroll` again). */
+export const uiUnscroller = (id: number): void => engine()?.ui_scroller(id, new Float32Array(0));
+
+/** A scroller scrolled to `to` css px, gliding there where `glides` and its look does. */
+export function uiScrollTo(id: number, to: number, glides: boolean): void {
+  engine()?.ui_scroll_to(id, to, glides);
+}
+
+/** How far a scroller stands (`at`), where it's going (`goal`) and how far it can scroll (`room`), css px. */
+export function uiScrolled(id: number): { at: number; goal: number; room: number } | null {
+  const read = engine()?.ui_scrolled(id);
+  return read && read.length === 3 ? { at: read[0], goal: read[1], room: read[2] } : null;
+}
+
+/** The scrollers moved since last asked: each id with how far it stands (css px). */
+export function uiTakeScrolled(): Float32Array {
+  return engine()?.ui_take_scrolled() ?? new Float32Array(0);
+}
+
+/** Every glide `seconds` further; true if one moved. */
+export const uiStepScrolls = (seconds: number): boolean => engine()?.ui_step_scrolls(seconds) ?? false;
+
+/** The wheel turned `dy` css px over `x`, `y`: true if a scroller there took it. */
+export const uiWheel = (x: number, y: number, dy: number, glides: boolean): boolean =>
+  engine()?.ui_wheel(x, y, dy, glides) ?? false;
+
+/** The innermost scroller shown under `x`, `y` css px, if any. */
+export function uiScrollerAt(x: number, y: number): number | null {
+  const id = engine()?.ui_scroller_at(x, y) ?? -1;
+  return id < 0 ? null : id;
+}
+
+/** what the engine said of a pointer's event (`uiPointer`): it took it, a finger's press became a drag that scrolls */
+export const POINTER_TAKEN = 1;
+export const FINGER_DRAGGED = 2;
+const POINTING = { down: 0, move: 1, up: 2, cancel: 3 } as const;
+
+/** A pointer's event at `x`, `y` css px told to the engine's scrollers and splits: `POINTER_TAKEN`,
+ *  `FINGER_DRAGGED`. */
+export function uiPointer(what: keyof typeof POINTING, x: number, y: number, pointer: number, mouse: boolean,
+  button: number): number {
+  return engine()?.ui_pointer(POINTING[what], x, y, pointer, mouse, button) ?? 0;
+}
+
+/** The mouse is off the engine's panels (off the window, or over the page). */
+export const uiMouseGone = (): void => engine()?.ui_mouse_gone();
+
+/** What a press holds: a thumb or a handle (1), a finger scrolling (2), or nothing (0). */
+export const uiHolding = (): number => engine()?.ui_holding() ?? 0;
+
+/** A scroller's bar as last drawn (css px), for a harness: its track and thumb, and whether it shows. */
+export function uiScrollBar(id: number): { x: number; y: number; w: number; h: number; thumbY: number;
+  thumbH: number; shown: boolean; hot: boolean } | null {
+  const b = engine()?.ui_scroll_bar(id);
+  if (!b || b.length !== 8) return null;
+  return { x: b[0], y: b[1], w: b[2], h: b[3], thumbY: b[4], thumbH: b[5], shown: b[6] > 0, hot: b[7] > 0 };
+}
+
+/** The panes `first` and `second` sharing their room by the handle `handle`, one over the other, each keeping
+ *  `least` css px, the first `share` of both as it's first made. */
+export function uiSplit(handle: number, first: number, second: number, least: [number, number], share: number): void {
+  engine()?.ui_split(handle, first, second, false, least[0], least[1], share);
+}
+
+/** The split by `handle` taken away. */
+export const uiUnsplit = (handle: number): void => engine()?.ui_unsplit(handle);
+
+/** A split's share, if it's made. */
+export function uiSplitShare(handle: number): number | null {
+  const share = engine()?.ui_split_share(handle) ?? -1;
+  return share < 0 ? null : share;
+}
+
+/** A split's share moved by `by`, each pane keeping its least. */
+export const uiSplitBy = (handle: number, by: number): void => engine()?.ui_split_by(handle, by);
+
+/** The cursor the panels ask for at `x`, `y` css px: a split's handle's (`resize`), or none. */
+export const uiCursor = (x: number, y: number): 'resize' | null =>
+  ((engine()?.ui_cursor(x, y) ?? 0) ? 'resize' : null);

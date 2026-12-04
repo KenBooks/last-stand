@@ -9,7 +9,6 @@ import { accent } from './diagFrame';
 import { SIDEWAYS, sidewaysRoom } from './lobbySheet';
 import { DANGER, FRAME, HIGHLIGHT, INK, INK_DIM, WELL_LIT, alpha, mix } from './kit/theme';
 import { widthOf } from './savesGrid';
-import { STORE_SPLIT, inventoryShare } from './storeSplit';
 import type { Panel } from './kit/panel';
 import type { Rule, Sheet } from './kit/sheet';
 import type { PanelLook, PanelStyle } from '../engine/ui';
@@ -47,23 +46,6 @@ function sideIn(width: number): number {
   const room = width - STASH_PAD * 2;
   // (a hair under the share: a row that fills its width exactly wrapped its last item by a fraction of a px)
   return Math.max(0, (room - STASH_GAP * (perRow() - 1)) / perRow() - ROUNDING);
-}
-
-/** A grid of the stores at the chest: its share of the room the two have (`storeSplit.ts`), and a row of its items at
- *  least, exactly: its padding over it and a gap under it, the next row's top at its foot (the grid as wide as the
- *  gear's page, `page`, and its padding past it either side; on a phone held sideways the doll stands in the page's
- *  padding). Its basis is its share of both grids laid out whole, so the two shrink into the room in their shares and
- *  still ask the panel for as much as they did (an upright tablet's panel is as tall as what it holds: on a basis of
- *  0 it fell from 997 px to 468, the grids under a row each). Its padding is out of its basis, as the layout adds it:
- *  in, each grid was drawn its share plus its padding, and at its least 2 to 8 px of the next row showed. */
-function storeBox(element: Element, page: Panel | null): PanelStyle {
-  const share = element.id === 'inventory' ? inventoryShare() : 1 - inventoryShare();
-  const side = sideIn(widthOf(page) - (SIDEWAYS() ? COLUMN.doll : 0) + STASH_PAD * 2);
-  if (side <= 0) return {};
-  const rows = Math.ceil(element.children.length / perRow());
-  const whole = rows * side + Math.max(0, rows - 1) * STASH_GAP + STASH_PAD * 2;
-  const least = STORE_SPLIT.rowKept ? side + STASH_PAD + STASH_GAP : 0;
-  return { grow: 0, shrink: 1, basis: Math.max(0, share * whole * 2 - STASH_PAD * 2), minHeight: least };
 }
 
 /** The stash's column on a phone held sideways: the room beside the doll, held to its least and most. */
@@ -176,8 +158,8 @@ export const STASH: Sheet = [
     box: { direction: 'row', wrap: true, gap: STASH_GAP, alignContent: 'start', grow: 1, basis: 'auto', minHeight: 0,
       overflow: 'scroll', padding: STASH_PAD, margin: [-STASH_PAD, -STASH_PAD, 4, -STASH_PAD] },
   },
-  // (at the chest, each its share of the room, which the stash's title shares out as it's dragged: `storeSplit.ts`)
-  { at: '#menu:not([data-open="inventory"]) .store', box: storeBox },
+  // (at the chest, each its share of the room, which the stash's title shares out as it's dragged: the engine's
+  // split, `storeSplit.ts`, over these rules)
   // (`outline: 2px dashed`, 3 px out: drawn inside its padded box here, as the scrolling stash clips what's outside)
   { at: '#menu .store.droppable', outline: { color: alpha(HIGHLIGHT, 0.6), width: 2, offset: -2, dash: 6 } },
   {

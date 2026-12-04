@@ -5,9 +5,9 @@
  * The page's input events told to the lab before the game hears them (`window.__labHeardFirst`, read by
  * `inputHandled` in page/lab.ts): its listeners on the window as it captures, made before any page script runs. The
  * lab's own listener, made as a measure runs, came after the game's, and a game listener that takes a press as its
- * own alone (`stopImmediatePropagation`: the stores' scroll bar, `src/ui/kit/scrollBar.ts`) hid it, every press on
- * the bar failing with "the page never got its pointerdown". Made after `noCapture`, so a press under the lab's
- * pointer lock is heard as the locked element's copy of it, as before.
+ * own alone (`stopImmediatePropagation`: a press the engine's scrollers take, `src/ui/kit/scroll.ts`) hid it,
+ * every press on the bar failing with "the page never got its pointerdown". Made after `noCapture`, so a press
+ * under the lab's pointer lock is heard as the locked element's copy of it, as before.
  */
 export function heardFirst() {
   const TYPES = [
