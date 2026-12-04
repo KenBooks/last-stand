@@ -1361,6 +1361,7 @@ function tagFor(p: Player): Tag {
   frame.className = p.local ? 'pf self' : 'pf';
   frame.setAttribute('aria-label', who(p));
   frame.style.setProperty('--class-colour', p.cls.accent);
+  frame.dataset.cls = p.cls.id;
   frame.innerHTML = `<span class="pf-portrait${p.slot === 0 ? ' host' : ''}"${p.slot === 0 ? ' role="img" aria-label="Host" title="Host"' : ''} hidden></span><div class="pf-content"><div class="pf-heading"><span class="pf-name">${esc(nameOf(p))}</span><span class="pf-class">${esc(p.cls.name)}</span></div><div class="pf-bar"><div class="pf-fill"></div><div class="pf-mend"></div></div><div class="pf-state"></div></div><div class="pf-plus">+</div>`;
   if (p.local) $('#party').prepend(frame);
   else $('#party').appendChild(frame);

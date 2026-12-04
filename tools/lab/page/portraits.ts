@@ -18,6 +18,8 @@ type DrawnBox = { x: number; y: number; w: number; h: number } | null;
 interface CardDrawn {
   card: DrawnBox; content: DrawnBox; name: DrawnBox; cls: DrawnBox; portrait: DrawnBox; star: DrawnBox;
   border: number[]; borderColour: string; clsColour: string;
+  /** the name as it shows, cut at its box (where the commit says it) */
+  nameShown?: DrawnBox;
 }
 const PARTY = Object.values(import.meta.glob<{ partyCardsDrawn(): CardDrawn[] }>('../../../src/ui/partyPanel.ts',
   { eager: true }))[0];
@@ -48,6 +50,32 @@ function drawnCardProblems(drawn: CardDrawn, host: boolean): string[] {
     if (!corner) problems.push('host star was not over the bottom-left corner of the portrait');
   }
   return problems;
+}
+
+/** Whether the commit draws the class as an icon over the portrait's corner (its box ends where the portrait's
+ *  does, give or take what it reaches past it), not as words beside the name. */
+function classIconed(drawn: CardDrawn): boolean {
+  const icon = drawn.cls;
+  const picture = drawn.portrait;
+  if (!icon || !picture) return false;
+  const right = Math.abs(icon.x + icon.w - (picture.x + picture.w));
+  const bottom = Math.abs(icon.y + icon.h - (picture.y + picture.h));
+  return right < 6 && bottom < 6;
+}
+
+/** The card's heading at a screen: the name whole beside the class's icon, or, on a commit with the class in words,
+ *  the name and the class left and right on one line. */
+function headingProblems(drawn: CardDrawn | null, screen: string): string[] {
+  const name = drawn ? asRect(drawn.name) : element('#party .self .pf-name').getBoundingClientRect();
+  const content = drawn ? asRect(drawn.content) : element('#party .self .pf-content').getBoundingClientRect();
+  if (drawn && classIconed(drawn)) {
+    const shown = drawn.nameShown ? asRect(drawn.nameShown) : name;
+    return name.width > shown.width + 1 || name.right > content.right + 0.5
+      ? [`${screen}: the name was cut short`] : [];
+  }
+  const cls = drawn ? asRect(drawn.cls) : element('#party .self .pf-class').getBoundingClientRect();
+  const lined = Math.abs(name.top - cls.top) < 2 && name.right <= cls.left && Math.abs(cls.right - content.right) < 2;
+  return lined ? [] : [`${screen}: name and class were not left/right on one line`];
 }
 
 /** Plant another class's image request and require the resource audit to catch it. */
@@ -167,11 +195,8 @@ export async function portraits(lab: Lab, options: PortraitOptions): Promise<Rep
       await lab.showOn({ width, height, ratio: 1 });
       if (width <= 1180 && width !== 1024) await touchMode(lab);
       const drawn = await ownCardDrawn(lab);
-      const name = drawn ? asRect(drawn.name) : element('#party .self .pf-name').getBoundingClientRect();
-      const cls = drawn ? asRect(drawn.cls) : element('#party .self .pf-class').getBoundingClientRect();
+      problems.push(...headingProblems(drawn, `${width}x${height}`));
       const content = drawn ? asRect(drawn.content) : element('#party .self .pf-content').getBoundingClientRect();
-      check(Math.abs(name.top - cls.top) < 2 && name.right <= cls.left && Math.abs(cls.right - content.right) < 2,
-        `${width}x${height}: name and class were not left/right on one line`);
       const box = drawn ? asRect(drawn.card) : null;
       const overflowed = box ? content.right > box.right + 0.5 : card.scrollWidth > card.clientWidth;
       check(!overflowed, `${width}x${height}: card content overflowed`);

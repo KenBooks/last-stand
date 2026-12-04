@@ -145,6 +145,13 @@ function followScore(): void {
   score.note.say(textOf(page, '.ds-note'), unscaled(NOTE));
 }
 
+/** Where the duel's score ends down the screen (css px), while it shows: the watching bar stands under it. */
+export function duelScoreFoot(): number | null {
+  if (!score?.root.seen) return null;
+  const row = score.root.inside[0].rect();
+  return row ? row.y + row.h : null;
+}
+
 /** The result brought up to the page's. */
 function followResult(): void {
   const page = document.getElementById('duel-result');

@@ -14,6 +14,7 @@ import { holdRevive } from './coop';
 import type { Shadow, TextStyle } from './overlay/paint';
 import { shownOnPage } from './kit/shownOnPage';
 import { cachedId } from './domCache';
+import { duelScoreFoot } from './duelPanels';
 
 const INK = '#e6dcc8';
 const GOLD = '#ffe6a0';
@@ -39,6 +40,11 @@ const KEY_SIDE = 40;
 const PROMPT_BAR: [number, number] = [260, 6];
 /** the watching bar's top, its name's least width, its buttons' least sizes: css px, or px of the HUD where more */
 const WATCH_TOP = 86;
+/** its gap under a duel's score (px of the HUD), where it stands in a duel watched */
+const UNDER_DUEL = 8;
+/** For the lab (`lab ui --states duelWatching`): its canary lays the bar at its old place in a duel, over the score
+ *  (from play: the score's "0 : 0" and its time lay over "Watching David"). */
+export const WATCH_PLACE = { clearsDuel: true };
 const NAME_LEAST = 150;
 const BUTTON_CSS = 40;
 const BUTTON_WIDE = 30;
@@ -213,6 +219,11 @@ function followWatch(): void {
   watch ??= makeWatch(page);
   watch.root.show(shows);
   if (!shows) return;
+  // (in a duel, under its score: the duel's names, points and time fill the top where it stands otherwise. The score
+  // shows from the duel's start, so the bar stands in one place from the moment watching begins)
+  const foot = WATCH_PLACE.clearsDuel ? duelScoreFoot() : null;
+  const top = foot === null ? WATCH_TOP : Math.max(WATCH_TOP, foot / uiScales.hud + UNDER_DUEL);
+  watch.root.style({ inset: [top, 0, 'auto', 0] });
   const box = watch.root.inside[0];
   box.look({ radius: css(4) });
   const icon = Math.max(css(ICON_CSS), ICON_HUD);

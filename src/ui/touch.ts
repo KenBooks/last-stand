@@ -29,6 +29,7 @@ import { fullScreenChosen, leaveFullScreen } from './autoFullScreen';
 import { copyPerfReportAt, perfHudAt } from './perfHud';
 import { dragOverlays, dropOverlays, grabOverlays } from './overlayPlace';
 import { cachedId } from './domCache';
+import { PointerMode, type PointerSeen } from './pointerMode';
 import type { SkillDef, SkillKey } from '../types';
 import type { VillageObject } from '../data/village';
 
@@ -144,8 +145,16 @@ export function initTouch(v: TouchVillage): void {
   $('#touch-village .tv-map').addEventListener('click', () => village.map());
   // start in touch mode on a device whose main pointer is a finger
   setTouchMode(matchMedia('(pointer: coarse)').matches);
-  window.addEventListener('pointerdown', (e) => setTouchMode(e.pointerType !== 'mouse'), true);
-  window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) setTouchMode(false); }, true);
+  // (a finger's press in, the mouse's press or move out; a pen's, or a mouse event echoing a tap, neither: pointerMode.ts)
+  const mode = new PointerMode();
+  const follow = (kind: PointerSeen['kind']) => (e: PointerEvent): void => {
+    const moved = !!(e.movementX || e.movementY);
+    const touch = mode.judge({ type: e.pointerType, kind, x: e.clientX, y: e.clientY, time: e.timeStamp, moved });
+    if (touch !== null) setTouchMode(touch);
+  };
+  window.addEventListener('pointerdown', follow('down'), true);
+  window.addEventListener('pointerup', follow('up'), true);
+  window.addEventListener('pointermove', follow('move'), true);
 
   // move stick: anywhere on the left pad
   const pad = $('#touch-pad'), base = $('#touch-stick'), knob = base.querySelector<HTMLElement>('.knob')!;
