@@ -3,19 +3,23 @@
 // (`heroAsOne.ts`) and every merged slot handed to the engine again. Now a rebuild keeps each slot whose pieces are
 // all as they were. His weapon is taken off and put back on, and he must be drawn then exactly as a merge made whole
 // draws him at the same moment, with most of his slots kept. `canary` keeps a slot by its material alone
-// (`heroAsOne.stale`), so slots of him without his weapon stay as it goes back on: the frames must differ.
+// (`heroAsOne.stale`), so slots of him without his weapon stay as it goes back on: the frames must differ. A gear
+// change waits some frames before it merges him (#1113, `REBUILD_DELAY_FRAMES`), drawing his pieces meanwhile:
+// each change is waited out till he's merged (`untilMerged`), or the swap merged nothing and its canary went unseen.
+// The wait draws frames at one moment, never steps the game: stepped, the world moved on between the frames compared.
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { HERO_AS_ONE } from '../../../src/entities/models/heroAsOne';
 import { drawFrame, type Canvas } from './light';
 import { drawnWhole } from './gpuTurns';
+import * as renderer from '../../../src/core/renderer';
 import { viewBy } from './villageHallCull';
 import { RUST } from '../../../src/engine';
 import type { LightsChecked } from './villageLights';
 import type { Slot } from '../../../src/types';
 
-/** the frames given a gear change to merge him again */
-const SETTLE = 4;
+/** the most frames given a gear change to merge him again (past its rebuild's delay) */
+const MERGED_WITHIN = 60;
 /** how far a channel may differ (of 1) and still be the same pixel: the two frames are drawn at one moment */
 const SAME = 2 / 255;
 /** the most pixels the two frames may differ in */
@@ -61,10 +65,25 @@ async function frameWhole(lab: Lab): Promise<Canvas> {
   return frame!;
 }
 
-/** His gear as `equipped` says, merged again over a few frames. */
+/** Frames drawn at this moment till he's drawn merged again (his merge follows in each draw). */
+function untilMerged(lab: Lab): void {
+  const drawing = lab.drawing;
+  lab.drawing = true;
+  try {
+    for (let frame = 0; frame < MERGED_WITHIN; frame++) {
+      renderer.render();
+      if (G.player.heroAsOne.merged) return;
+    }
+  } finally {
+    lab.drawing = drawing;
+  }
+  throw new Error(`lab: village: the hero wasn't merged again within ${MERGED_WITHIN} frames`);
+}
+
+/** His gear as `equipped` says, merged again. */
 async function wear(lab: Lab, equipped: typeof G.profile.equipped): Promise<void> {
   G.player.recomputeStats(equipped);
-  await lab.step(SETTLE);
+  untilMerged(lab);
 }
 
 /** His weapon off and on again: the frame as kept against the frame merged whole, and the slots kept on its way on. */
@@ -82,16 +101,17 @@ export async function heroKeptThroughSwap(lab: Lab, canary: boolean): Promise<Li
     await wear(lab, equipped);
     await wear(lab, { ...equipped, [slot]: null });
     HERO_AS_ONE.stale = canary ? 1 : 0;
-    G.player.recomputeStats(equipped);
-    // (drawn in the frame that merges him: the rebuild runs in the engine's draw)
+    await wear(lab, equipped);
     const kept = await frameWhole(lab);
     const { kept: slotsKept, made } = hero.lastRebuild;
     HERO_AS_ONE.stale = 0;
     HERO_AS_ONE.keep = 0;
     hero.invalidate();
+    untilMerged(lab);
     const whole = await frameWhole(lab);
     // (merged whole twice: what two merges of the same pieces differ by, nothing kept)
     hero.invalidate();
+    untilMerged(lab);
     const again = await frameWhole(lab);
     const apart = pixelsApart(kept, whole);
     const line = `his ${slot} taken off and put on: ${slotsKept} slots kept, ${made} merged anew; `

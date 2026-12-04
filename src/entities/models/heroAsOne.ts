@@ -541,7 +541,7 @@ export class HeroAsOne {
    *  renders with zero frame stall, then deferring the merged rebuild until edits settle. */
   invalidate(): void {
     if (this.built) {
-      this.clear();
+      this.setAside();
       this.deferFrames = REBUILD_DELAY_FRAMES;
     } else if (this.deferFrames > 0) {
       this.deferFrames = REBUILD_DELAY_FRAMES;
@@ -549,11 +549,17 @@ export class HeroAsOne {
     this.dirty = true;
   }
 
-  /** Restores original hero pieces and removes merged meshes (used for stowing and `StillAsOne`). */
+  /** Whether he's drawn merged now, with no change waiting out its rebuild's delay (read by `lab village`). */
+  get merged(): boolean {
+    return this.built && !this.dirty && this.deferFrames === 0;
+  }
+
+  /** Restores original hero pieces and takes the merged meshes out (used while the inventory or the stash is open,
+   *  for stowing and `StillAsOne`): their slots are kept, so the rebuild as it resumes merges only what changed. */
   pause(): void {
     this.paused = true;
     this.deferFrames = 0;
-    this.clear();
+    this.setAside();
   }
 
   /** Re-enables merging on the next `sync`. */
@@ -697,10 +703,22 @@ export class HeroAsOne {
     this.mergedMats = [];
   }
 
-  private clear(): void {
+  /** The pieces drawn on their own again and the merged meshes taken out of the scene, their slots kept for the next
+   *  rebuild to use again (`invalidate`, `pause`): dropped, a gear swap with the inventory open (#1113) left the
+   *  rebuild nothing to keep, and every slot was merged anew. */
+  private setAside(): void {
     if (!this.built) return;
     castersByRoot.delete(this.obj);
     this.restorePieces();
+    for (const slot of this.slots) slot.mesh.removeFromParent();
+    this.built = false;
+  }
+
+  private clear(): void {
+    if (this.built) {
+      castersByRoot.delete(this.obj);
+      this.restorePieces();
+    }
     for (const slot of this.slots) dropSlot(slot);
     this.slots = [];
     this.far = false;
