@@ -34,6 +34,11 @@ has it. Its lines are the page's (each fill's share, the countdown, the slots sh
 main's; where the engine draws the bar (`src/ui/bottomBar.ts`), each fill as drawn is held to the page's share.
 `--canary` writes a share the drawn bar hasn't followed, which must be found.
 
+`barsFull` (`page/uiBarsFull.ts`): the bottom bar's readings with the hero full on maxima that aren't whole (Health
+5739.4, energy 99.6, `src/ui/barReading.ts`): each must say its most, never more. From play, "5740 / 5739": the
+health rounded its value up and its most to the nearest, and the energy rounded down, reading 99 / 100 full.
+`--canary` writes the health's reading the old way, which must be found.
+
 `invite`, `inviteTouch`, `inviteRun`, `inviteRunTouch` (`page/uiInvite.ts`; from Kenneth: a toast sliding down from the top when someone invites you to their party, who invited you, Accept and Decline by a key or a tap, fading after a while, never over the run's HUD): a friend's invite handed to the toast as the saves service hands one (`showInvite`), over the village and over a run, by the mouse and by touch; in a run with two partners' frames shown, and kept clear of the band a boss's frame under the aim takes (the engine's, `targetFrame.ts`, read where it stands; what's beside it read where the engine draws it, the minimap's column, the wave's badge). The toast must be slid in, inside the window, naming who invites, each button on one line, a finger's 44 css px on touch, its keys (Y, N) said with a mouse alone, and over none of the village's name, the room's badge (shown as a room's), the wave's badge, the foe's frame, the partners' frames, the minimap, the watching bar, the bars, the buffs or the touch buttons; hidden under the pause menu and back after it; then N declines it (gone, no join kept), Y in a run says the join waits for the run's end (the run kept, the room kept to join), and left alone on touch it's there just before its 20 s and faded after. `--canary` moves it up to the screen's top, onto the wave's badge in a run and the village's name in the village, which must be found. `lab friends` plays a real invite through to Y. `online`, `onlineTouch`, `onlineRun`, `onlineRunTouch`: a friend come online in the same toast's smaller look (`showOnline`; from Kenneth, "notification in game if a friend is online, and option to invite"), held to the same, its buttons Invite and Not now: N lets it go, Y in a solo run keeps the invite for the run's end, and left alone on touch it fades after its 8 s; the same canaries.
 
 `sitHint`: the hint to sit, E Sit (`src/ui/sitHint.ts`; from play: "when pointing at object to sit on, we need to display a hint like E Sit"). The mouse is put on the lobby's seat nearest the hero that shows on the screen: the seat outlined at once, the prompt (the village's objects' own, drawn over the world) shown and within the window; then on the floor beside him, and the prompt gone (`uiSitHint.ts`). `--canary` makes the shown prompt clear, which must be caught.
@@ -44,7 +49,7 @@ main's; where the engine draws the bar (`src/ui/bottomBar.ts`), each fill as dra
 
 `ui`: the game's UI as the player sees it, in its states (`--states lobby,tooltip,glow,help,guideKeys,saves,heroes,readying,
 readyingHeroes,clicked,views,behindProps,sitHint,floorDespawn,logLobby,perfAsk,pauseLobby,coop,coopRename,bugReport,skillTipsTouch,sheetTouch,litTouch,coopTouch,autoFull,
-run,barsBusy,waveAfterDuel,scores,perf,perfMini,perfLow,perfGraph,perfParty,decision,perfAskBreak,pause,pauseSettings,pauseAdvancedGraphics,
+run,barsBusy,barsFull,waveAfterDuel,scores,perf,perfMini,perfLow,perfGraph,perfParty,decision,perfAskBreak,pause,pauseSettings,pauseAdvancedGraphics,
 pauseAdvancedGraphicsTouch,pausePerformance,profiling,pauseVolume,pauseTabSwitch,pauseTabKept,pauseAbandon,summary,summarySkip,skillTips,log,logTouch,hudTouch,
 decisionTouch,barsBusyTouch,perfAskTouch,buttonsTouch,buttonsRunTouch,bugReportTouch`, every one by default (the bug report's form,
 `page/uiBugReport.ts`: `bugReport` opens it from the lobby's pause menu by a click on Report a bug and makes a report
