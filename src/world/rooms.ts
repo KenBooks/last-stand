@@ -32,6 +32,7 @@ import { boxWithUV, mergeStill, staticShadow, type BiomeLook, type Updater } fro
 import { Wall } from './wall';
 import { buildDoor, type Door } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
+import { glowingDoor } from './doorGlow';
 import { liveFlames } from './candleFlames';
 import {
   CANDLE_FLAME, CHAMBERSTICK, chamberstickGeometry, fingerLoopGeometry, flameGeometry, spilledWax, taperWax, taperWick,
@@ -437,6 +438,8 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
         wide: DOOR.half * 2, high: DOOR.high, leafZ: -0.12, hinge: 1, face: 'back', style: HOUSES[id].door, frame: true, lining: 0.03, deep: t,
       }, 3 + ROOM_IDS.indexOf(id));
       side.add(door.group);
+      // (one room shows at a time, so its door glows in the rooms' shared look: world/doorGlow.ts)
+      glowingDoor(`${id}Out`, M.doorLeaf, M.doorIron);
     }
     for (const x of w.windows) {
       box(side, WINDOW.half * 2, WINDOW.high - WINDOW.low, 0.03, x, WINDOW.low, -t / 2, M.glass, false).castShadow = false;

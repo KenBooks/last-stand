@@ -19,12 +19,13 @@ import { drawnWhole } from './gpuTurns';
 import { endFlight, flewFrom, flyTo, takeFlight, type Flown } from './perfFly';
 import { standAt } from './draws';
 import { standsOut, type StandsOut } from './thinBright';
+import { holdDoorGlowOff } from '../../../src/game/doorGlow';
 
 /** the hours read: noon, and midnight by the lamps (outside) and the room's own fires (inside) */
 const HOURS = [12, 0];
 /** where a door is looked at from: how far out from its leaf (m), how high the eye (m over the leaf's foot), and how
  *  far round from square on (rad) */
-const LOOKS = [
+export const LOOKS = [
   { name: 'square on', out: 2.6, up: 1.55, aside: 0 },
   { name: 'from aside', out: 2.2, up: 1.45, aside: 0.62 },
   { name: 'close to', out: 1.3, up: 1.25, aside: 0.3 },
@@ -59,7 +60,7 @@ const EVEN_LIGHT = 1.6;
 const HERO_ASIDE = 4.5;
 
 /** One side of a door: where its leaf's middle is, the way out of its face, and how its patch's corners are laid. */
-interface DoorSide {
+export interface DoorSide {
   middle: Vec3;
   out: Vec3;
   corners: Vec3[];
@@ -90,7 +91,7 @@ function sideAt(foot: Vec3, out: Vec3): DoorSide {
 }
 
 /** House `id`'s door from outside its cottage. */
-function outsideOf(id: RoomId): DoorSide {
+export function outsideOf(id: RoomId): DoorSide {
   const door = houseDoor(id);
   const out = new Vec3(Math.sin(door.facing), 0, Math.cos(door.facing));
   const foot = new Vec3(door.x, groundHeight(door.x, door.z) + SILL, door.z);
@@ -98,7 +99,7 @@ function outsideOf(id: RoomId): DoorSide {
 }
 
 /** House `id`'s door from inside its room (its room shown). */
-function insideOf(id: RoomId): DoorSide {
+export function insideOf(id: RoomId): DoorSide {
   const room = G.arena.rooms[id].group;
   room.updateMatrixWorld(true);
   const foot = room.localToWorld(new Vec3(0, 0, HOUSES[id].half[1] - IN_SET));
@@ -176,7 +177,7 @@ function hangSlivers(door: DoorSide): () => void {
 }
 
 /** `door` looked at by `look`: read, and pictured round it. */
-async function lookAt(lab: Lab, door: DoorSide, look: (typeof LOOKS)[number]): Promise<StandsOut> {
+export async function lookAt(lab: Lab, door: DoorSide, look: (typeof LOOKS)[number]): Promise<StandsOut> {
   const flown = viewOf(door, look);
   flyTo(flown);
   await lab.step(SETTLE);
@@ -191,7 +192,7 @@ async function lookAt(lab: Lab, door: DoorSide, look: (typeof LOOKS)[number]): P
 }
 
 /** The corners round the whole door and its frame, for the picture's crop. */
-function wholeDoor(door: DoorSide): Vec3[] {
+export function wholeDoor(door: DoorSide): Vec3[] {
   const along = new Vec3(door.out.z, 0, -door.out.x);
   const foot = door.corners[0].clone().addScaledVector(along, PATCH.half).setY(door.corners[0].y - PATCH.foot - 0.15);
   const reach = 1.0;
@@ -259,6 +260,8 @@ export async function doors(lab: Lab, only: string, canary: boolean, evenly = fa
   const even = new AmbientLight(0xffffff, EVEN_LIGHT);
   even.name = 'lab doors even light';
   if (evenly) G.scene.add(even);
+  // (the doors read as they're made: dark, the glow a hero near one lights held off, read by doorsGlow.ts)
+  holdDoorGlowOff(true);
   try {
     for (const id of ids) {
       heroAside(id, 'outside');
@@ -275,6 +278,7 @@ export async function doors(lab: Lab, only: string, canary: boolean, evenly = fa
     }
   } finally {
     endFlight();
+    holdDoorGlowOff(false);
     G.scene.remove(even);
     holdHour(null);
     if (crest) crest.style.display = crestWas;
