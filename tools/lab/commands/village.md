@@ -141,11 +141,13 @@ at 16 spots) (`cameraOverFloors`, `page/villageCameraFloor.ts`, from play: stood
 spawned over 240 frames within 1.5 m of a fire's flames, each fire's shader told its place; 16 strays and 2 shaders
 unfixed; `page/villageFires.ts`; `--canary` throws them off)
 (`cancelledOnHisFloor`: the hall opened on the terrace and cancelled, his body on its floor every frame back, 100 cm under it and rising before; its canary drops him.) (`hallShownAtOnce`: the hall opened, another hero picked and the hall left with motion on, as under the lab's reduced motion the camera always cut: the camera on its shot within 10 cm a frame after each, the view settled as it's left; its canary picks by a drag's glide. `heroLeftStands`: each hero left in the row at two moments of his showcase, the frames of 120 a foot is up, at most 25, 35 for the warrior before, and the warrior long at rest for a control) (`daisOpensCompileNothing`: the hall opened by E at its dais, as the village's own update hears it, every frame's point lights casting counted and the programs compiled; then in the hall's frame the heroes' shadows cast from fewer triangles (the engine's `casters`) and no mesh the shadow map alone draws shown (from play, "as I enter hall of heroes ... it lags": the trace's one late program the mage's shadow cast as one in its own basic material, in three's shadow pass, which the engine never runs; the check drew three's shadow map, and stopped there under the engine); `--canary` leaves another pooled light casting) (`heroesSeenOnApproach`: on the stair and from before the fountain, 22 m off the door, the heroes standing on the dais with the door in view (from afar held still, no matrix of theirs made each frame, and posed again from the stair), and none with it behind him; `--canary` reads the look away as the look at the door) (`heroesStandOnBothFeet`: each hero chosen away from at moments through his showcase, both ankles at rest on the dais every frame; `--canary` lifts a foot) (`arrowsStickInGround`: an arrow standing in the yard and the meadow with either biome chosen, glancing off the square; `--canary` reads the square as ground)
-(`wornStaysOn`: a worn item clicked by I stays on him, at the chest goes to the stash; `--canary` reads the chest as I)
+(`wornStaysOn`: a worn item clicked comes off into the inventory, by I and at the chest; `--canary` moves it on into the
+stash) (`stashClosesAway`: the chest's panels shown without its use, the stash kept at the chest and put away 4 m past
+its reach, from play: "stash should autoclose when moving away from chest"; `--canary` shows them again off it)
 (`itemsDragged`: at the chest, with a real mouse, what he wears dragged to the stash comes off and a stash item
 dragged onto its slot goes on, no picture of a drag left on the screen after either; on main after #975 a drop threw
-in the kit, nothing landed and the picture stayed; `--canary` lets the worn item go on its own slot. The stash holds
-54 items as it's dragged and right-clicked in, and each swap and the slowest frame after it (beside an idle chest
+in the kit, nothing landed and the picture stayed; `--canary` lets the worn item go on its own slot. The inventory holds
+39 items as it's dragged and right-clicked in, and each swap and the slowest frame after it (beside an idle chest
 frame) are timed by the browser's clock, 30 ms at most, with the panels the kit took away for it, 30 at most, and the
 stash's cells held to their order as drawn: an item taken off was a drop of 21 ms and a frame of 26, all 60 cells made
 again on the page and their 378 panels in the kit; with the stash keyed (`followKeyed` in ui/kit/sheet.ts) it was 17 to
@@ -156,10 +158,16 @@ cached hotbar face panels (`skillArt.ts`, `slotFace.ts`, `hotbarPanel.ts`), held
 hidden loadout/attributes/touch-skills updates, depart-first stash DOM reconciliation, and shared `RuleIndex` matching,
 an idle settled chest frame (`picturesLoaded()`) is 3.9–5.5 ms, steady Ranger/Mage/Warrior swaps are 7.2–8.8 ms
 (`sheets followed` 1.3–2.1 ms), and Warrior's first `twoHanded → bare` transition drops from 20.8–25.3 ms (`texts sent`
-9.6–11.1 ms) to ~14 ms (`texts sent` 1.5–2.0 ms). Pictured after both drops)
-(`rightClickIsPanels`: a right click on what he wears and on a stash item, at the chest, takes it off and puts one
-on, and the game takes neither as a press on the world: drawn on the game's canvas, every right press on the lobby's
-panels also told the hero where skills are cast; `--canary` presses on the world)
+9.6–11.1 ms) to ~14 ms (`texts sent` 1.5–2.0 ms). With his whole body merged again at each swap (`heroAsOne.ts`), the frame
+after a drop was 90 to 110 ms here (December 2026, the engine's draw 80 to 125 of it); with the slots whose
+pieces are all as they were kept, 12 to 27. Pictured after both drops)
+(`heroKeptThroughSwap`: his weapon taken off and put on again, the frame drawn in the rebuild that puts it on held
+to the frame of him merged whole at the same moment, 20 pixels apart at most, and most of his slots kept, not
+merged anew; `--canary` keeps a slot by its material alone, `heroAsOne.stale`, so his weapon stays off as drawn)
+(`rightClickIsPanels`: a right click on what he wears and on an inventory item, at the chest, takes it off into the
+inventory and moves one into the stash (at the chest a right click moves an item between the stores), and the game
+takes neither as a press on the world: drawn on the game's canvas, every right press on the lobby's panels also told
+the hero where skills are cast; `--canary` presses on the world)
 (`itemsDroppedToFloor`: standing by the stash chest on the elevated terrace facing north with a real mouse, holding a
 stash item mid-drag over the game field shows the rarity-tinted world-space drop preview ghost (ring, ghost shard, glow,
 beam, arc beads), clears it over a panel header and on release, and lands the thrown item at the exact previewed terrace

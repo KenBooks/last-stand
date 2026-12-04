@@ -126,17 +126,25 @@ function show(c: TooltipContent, at: { clientX: number; clientY: number }): void
 // With a mouse the tooltip follows hovering. With touch (where the browser's emulated mouse events
 // are ignored) a tap opens it pinned beside the element, and the next tap anywhere closes it.
 let pinned = false;
+/** whether tooltips are held off (a divider dragged: each one shown laid the page out again, `sizeOf`) */
+let held = false;
+
+/** Tooltips held off (`on`, the one shown hidden) or let show again. */
+export function holdTooltips(on: boolean): void {
+  held = on;
+  if (on) hideTooltip();
+}
 document.addEventListener('pointerdown', (e) => {
   if (pinned && !el().contains(e.target as Node)) hideTooltip();
 }, true);
 
 export function bindTooltip(node: HTMLElement, getContent: () => TooltipContent | null): void {
   node.addEventListener('mouseenter', (e) => {
-    if (input.touchMode) return;
+    if (input.touchMode || held) return;
     const c = getContent();
     if (c) show(c, e);
   });
-  node.addEventListener('mousemove', (e) => { if (!input.touchMode && !pinned) place(e); });
+  node.addEventListener('mousemove', (e) => { if (!input.touchMode && !pinned && !held) place(e); });
   node.addEventListener('mouseleave', () => { if (!input.touchMode) hideTooltip(); });
   node.addEventListener('click', () => {
     if (!input.touchMode) return;

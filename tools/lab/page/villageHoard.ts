@@ -20,7 +20,7 @@ const SETTLE = 90;
 const OVER = 2;
 const BEFORE = 0.6;
 /** the stash's sizes read, the first of them empty */
-const SIZES = [0, 1, Math.round(RUN.bagLimit / 2), RUN.bagLimit];
+const SIZES = [0, 1, Math.round(RUN.stores.stash / 2), RUN.stores.stash];
 /** what the canary reads as empty */
 const CANARY_ITEMS = 5;
 

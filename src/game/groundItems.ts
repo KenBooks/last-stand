@@ -13,6 +13,7 @@ import { sfx } from '../core/audio';
 import { ARENA, RUN } from '../data/balance';
 import { CLASSES } from '../data/classes/index';
 import { basesFor, newItemId, rarityOf } from '../loot/items';
+import { takeForFloor } from '../loot/profile';
 import { groundHeight } from '../world/ground';
 import { resolveWorld } from '../world/collision';
 import { project, floatText, onLayout } from '../ui/floaters';
@@ -249,6 +250,10 @@ export function throwItem(item: Item, at?: { x: number; z: number }): void {
   emit('itemThrown', item);
 }
 
+/** Banked items neither store had room for (`bankItems` in loot/profile.ts) thrown about the hero as the lobby is
+ *  entered (main.ts `enterMenu`): the floor's as anything thrown is, for its time (`LASTS`) and till a run starts. */
+export function throwPending(): void { for (const it of takeForFloor()) throwItem(it); }
+
 /** Show or clear the world-space drop landing preview ghost while dragging an item over the game field. */
 export function previewDrop(item: Item | null, at?: { x: number; z: number } | null): void {
   if (!item || !at || !floorShown()) {
@@ -395,9 +400,10 @@ function bindPicking(): void {
     const d = over(e);
     // (over a name the hero doesn't aim there, as over the page's own)
     if (d) input.mouse.overUI = true;
-    canvas.style.cursor = d ? 'var(--cursor-hand)' : '';
     if (d !== hovered) {
       hovered = d;
+      // (set as it changes alone: cleared on every move, the stash's divider never kept its resize cursor)
+      canvas.style.cursor = d ? 'var(--cursor-hand)' : '';
       if (d) showTooltipAt(cardOf(d), pointOf(e));
       else hideTooltip();
     } else if (d) moveTooltip(pointOf(e));
@@ -597,13 +603,13 @@ function placeLabels(): void {
 /** the label a touch tapped last: the next tap on it picks the item up */
 let tapped: string | null = null;
 
-/** The local player picks a drop up: into the stash, if the class can use it and there's room. */
+/** The local player picks a drop up: into the inventory, if the class can use it and there's room. */
 function pickUp(d: Drop): void {
   const p = G.player;
   if (G.mode !== 'menu' || d.t < TOSS || G.time - d.asked < ASK_AGAIN) return;
   const own = usersOf(d.item).some((c) => c.id === p.cls.id);
-  if (!own || G.profile.stash.length >= RUN.bagLimit) {
-    floatText(d.x, 1.6, d.z, own ? 'Stash full' : `Not for a ${p.cls.name}`, 'info', '#ffcf70');
+  if (!own || G.profile.inventory.length >= RUN.stores.inventory) {
+    floatText(d.x, 1.6, d.z, own ? 'Inventory full' : `Not for a ${p.cls.name}`, 'info', '#ffcf70');
     return;
   }
   hideTooltip();

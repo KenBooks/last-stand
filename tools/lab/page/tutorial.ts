@@ -325,8 +325,8 @@ export async function tutorial(lab: Lab, options: TutorialOptions): Promise<Repo
   if (await asked('stash')) await use('chest');
   if (await asked('wear')) {
     const wornBefore = worn();
-    const item = document.querySelector<HTMLElement>(`#stash .sitem[draggable="true"][data-slot="${thrown}"]`)
-      ?? document.querySelector<HTMLElement>('#stash .sitem[draggable="true"]');
+    const item = document.querySelector<HTMLElement>(`#inventory .sitem[draggable="true"][data-slot="${thrown}"]`)
+      ?? document.querySelector<HTMLElement>('#inventory .sitem[draggable="true"]');
     if (!item) throw new Error('lab: tutorial: the stash holds nothing to wear');
     await press(item);
     if (touch) await press(element('#item-sheet .is-a'));

@@ -13,7 +13,7 @@ export const TRADED: readonly TradedRarity[] = ['common', 'magic', 'rare', 'epic
  * commons, a rare a little over 2 magics, an epic about 4.5 rares. A run's gear below epic is worth 65 for every epic it
  * drops at wave 1, 34 on a run to wave 4, 24.5 to wave 6, 18.5 to wave 10 (`npm run lab -- merchant` works it out from
  * the drop rates): an epic asking 25 (its 20 and the cut) is never a faster road to epics than playing where he sells
- * them (`STOCKED_FROM`), and it's 25 commons of its level at most, 6 rares, far under the stash's 60.
+ * them (`STOCKED_FROM`), and it's 25 commons of its level at most, 6 rares, far under the inventory's 40.
  */
 export const RARITY_VALUE: Record<TradedRarity, number> = { common: 1, magic: 2, rare: 4.5, epic: 20 };
 

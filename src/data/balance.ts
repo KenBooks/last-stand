@@ -43,7 +43,7 @@ export const RUN = {
   countdown: 3.5,             // seconds before each wave starts
   healOnContinue: 1.0,        // fraction of max health restored when continuing (every cooldown ends too)
   energyOnContinue: 1.0,      // fraction of max energy restored when continuing
-  bagLimit: 60,               // stash capacity
+  stores: { inventory: 40, stash: 40 }, // what the hero carries (I), and the village chest's stash
   scorePerKill: 10,
   multiplierMax: 5,
   multiplierDecay: 4.5,       // seconds without a kill before the multiplier drops a step

@@ -18,10 +18,11 @@ import { OUT } from './paths.mjs';
 /** where `--pictures` puts the window fitted on each screen */
 const FIT_PICTURES = join(OUT, 'coop');
 
-/** the items each stash is stocked with: the host's three, the guest's two, and the items besides them (a stash as
- *  a player's, for the pictures): the host's 59, full once the first trade has given it one more than it gave */
+/** the items each inventory is stocked with: the host's three, the guest's two, and the items besides them (an
+ *  inventory as a player's, for the pictures): the host's 39, full (40) once the first trade has given it one more than
+ *  it gave */
 const STOCK = { host: 3, guest: 2 };
-const FILLER = { host: 56, guest: 12 };
+const FILLER = { host: 36, guest: 12 };
 /** the most frames a step is given: the link's round trip and the window's word across it */
 const STEP_FRAMES = 300;
 
@@ -117,7 +118,7 @@ export async function tradeTogether(pair, callPage, lines, { canary = false, pic
   await callPage(pair.guest, 'coopTradeOffer', { names: [hostItems[0]], by: 'tap' });
   // (the host's stash full: taking the guest's item with nothing given back must be refused, and say why)
   const full = await waitFor((host) => sameNames(host.theirs, [hostItems[0]]));
-  if (!full || !full[0].acceptOff || !/stash would hold/.test(full[0].problem ?? '')) {
+  if (!full || !full[0].acceptOff || !/inventory would hold/.test(full[0].problem ?? '')) {
     problems.push(`a trade past the host's full stash wasn't refused (Accept ${full?.[0].acceptOff ? 'off' : 'on'}, `
       + `"${full?.[0].problem ?? ''}")`);
   } else lines.push(`the host's stash full: Accept off, "${full[0].problem}"`);

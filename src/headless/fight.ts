@@ -64,7 +64,7 @@ function fightArena(id: BiomeId, built: Biome): Arena {
  *  its own). */
 function unowned(): Profile {
   const records = { bestWave: 0, bestBanked: {}, bestReached: {}, runs: 0, banked: 0, bestScore: 0, kills: 0, time: 0 };
-  const profile: Partial<Profile> = { records, stash: [], equipped: {} };
+  const profile: Partial<Profile> = { records, inventory: [], stash: [], equipped: {} };
   return profile as Profile;
 }
 

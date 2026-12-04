@@ -9,7 +9,6 @@ import { TOUCH } from '../controlsSheet';
 import { accent } from '../diagFrame';
 import { CARDS } from '../tooltipPanel';
 import { FRAME, HIGHLIGHT, INK, WELL_LIT, alpha } from '../kit/theme';
-import { scrolledAcross } from '../kit/scroll';
 import { GUIDE_TEXT, NARROW, innerOf } from './guideRoom';
 import { PAGE } from './guidePageSheet';
 import { HERO_PAGE } from './guideHeroSheet';
@@ -55,9 +54,6 @@ const ENTRIES: Sheet = [
   look: { border: alpha(FRAME, 0.3) } },
   { at: '.gd-entries', when: NARROW, scrolls: 'across', box: { direction: 'row', width: 'auto', alignSelf: 'stretch',
     padding: [0, 0, 4, 0], border: 0 } },
-  // (scrolled across by the first entry's margin: the engine scrolls up alone)
-  { at: '.gd-entries > button:first-of-type', when: NARROW,
-    box: (_element, round) => ({ margin: [0, 0, 0, -scrolledAcross(round)] }) },
   // a group's name and its line fading out after it (`section-head`)
   { at: '.gd-group', box: (_element, round) => ({ width: innerOf(round), margin: [8, 0, 4, 0] }),
     text: () => ({ ...GROUP, color: accent() }), paint: headLine(GROUP) },

@@ -100,8 +100,8 @@ export function initPanel(h: DevHooks): void {
     </details>
     <details><summary>Gear</summary>
       <div class="dv-row"><label>Rarity <select data-in="rarity">${options(RARITIES.map((r) => [r.id, r.name]))}</select></label><span class="dv-styles"></span></div>
-      <div class="dv-row"><button data-act="kit">Wear full kit</button><button data-act="every">Stash every base</button><button data-act="empty">Empty stash</button></div>
-      <div class="dv-row dv-gear-pick"><select data-in="slot"></select><select data-in="base"></select><button data-act="wear">Wear</button><button data-act="stash">To stash</button></div>
+      <div class="dv-row"><button data-act="kit">Wear full kit</button><button data-act="every">Every base to inventory</button><button data-act="empty">Empty inventory and stash</button></div>
+      <div class="dv-row dv-gear-pick"><select data-in="slot"></select><select data-in="base"></select><button data-act="wear">Wear</button><button data-act="stash">To inventory</button></div>
       <div class="dv-note dv-gear-note"></div>
     </details>
     <details open><summary class="dv-perf-head"><span>Performance</span><span class="dv-stats"><strong data-v="fps">—</strong> FPS · <strong data-v="frame">—</strong> ms</span></summary>
@@ -227,10 +227,10 @@ function onClick(e: MouseEvent): void {
       putPartsBack(); hooks.reset(); break;
     case 'refill': refill(); break;
     case 'kit': wearKit(rarity()); gearChanged(); break;
-    case 'every': say(`${stashEveryBase(rarity())} pieces put in the stash`); gearChanged(); break;
+    case 'every': say(`${stashEveryBase(rarity())} pieces put in the inventory`); gearChanged(); break;
     case 'empty': emptyStash(); gearChanged(); break;
     case 'wear': wearNew(slot(), base(), rarity()); gearChanged(); break;
-    case 'stash': say(stashNew(slot(), base(), rarity()) ? 'Put in the stash' : 'The stash is full'); gearChanged(); break;
+    case 'stash': say(stashNew(slot(), base(), rarity()) ? 'Put in the inventory' : 'The inventory is full'); gearChanged(); break;
     case 'profile': void profileSpot(); break;
     case 'parts':
       if (taken.size) putPartsBack(true);

@@ -52,8 +52,9 @@ export interface Rule {
    *  the pointer's events over them are the page's elements' (`forward.ts`), none of the world's */
   hits?: boolean;
   /** what's in it scrolls (`overflow-y: auto`), or scrolls across (`'across'`: `overflow-x: auto`, a row longer
-   *  than its box): the wheel and a finger's drag move it (`scroll.ts`) */
-  scrolls?: boolean | 'across';
+   *  than its box), or with a thin bar while the pointer's over it (`'bar'`: `scrollBar.ts`): the wheel and a
+   *  finger's drag move it (`scroll.ts`) */
+  scrolls?: boolean | 'across' | 'bar';
   /** what's in it is made a few frames' worth at a time the first time, its top first (`FIRST_A_FRAME` in
    *  `sheet.ts`): a long page's thousands of elements, whose first frame held the page. Only where what's above it
    *  doesn't move as it fills: a box centred on its contents (the pause menu) moved for three frames */
@@ -253,7 +254,7 @@ export interface Gathered {
   before?: Rule['before'];
   says?: string;
   hits?: boolean;
-  scrolls: boolean | 'across';
+  scrolls: boolean | 'across' | 'bar';
   inSteps: boolean;
   blocks: boolean;
   ease: number;

@@ -1,189 +1,50 @@
 // Panels that scroll (#973: a list or a page longer than its box, as CSS's `overflow: auto` scrolls one). The engine
-// clips what's inside a panel whose overflow is `scroll` to its box and draws it moved up by its look's `scroll`
-// (Bulwark's ui.rs); this moves that by the mouse's wheel over it and a finger's drag on it, never past what's inside
-// it. The wheel over a scrolling panel is never the world's (no zoom), and a finger that drags one is no press.
-// A row longer than its box scrolls across (`scrolls(panel, true)`): the engine scrolls up alone, so what's in it is
-// moved left by its first child's margin, which its sheet's rule gives from `scrolledAcross` (the guide's entries on
-// a narrow screen).
-import { engineCanvas } from '../../engine/index';
+// runs them whole (Bulwark's `ui/scroll.rs`, its `lab scrollers`): a panel styled `overflow: 'scroll'` scrolls down,
+// `'across'` scrolls along its row; the engine clips it, holds it within what it holds as it's laid out, moves it by
+// the wheel (gliding where its bar's look says: `scrollBar.ts`) and a finger's drag, and draws and drags its bar.
+// This tells it the page's events and asks it where a panel stands.
 import { uiScales } from '../scale';
-import { four, type Length, type Sides } from '../../engine/ui';
-import { followAll } from './sheetDirty';
+import { isLayoutHeld, uiFingerDragged, uiHolding, uiInput, uiLayout, uiScrollTo, uiScrolled } from '../../engine/ui';
+import { holdTooltips } from '../tooltip';
 import type { Panel } from './panel';
 
-/** how far a finger moves before its press is a drag that scrolls (css px) */
-const DRAG_PX = 8;
-/** px a line of the wheel's scrolls (a wheel that counts lines, as Firefox's may) */
-const LINE_PX = 40;
-
-const scrolling = new Set<Panel>();
-/** the panels that scroll across, and how far each is (px of the reference layout) */
-const across = new Map<Panel, number>();
-let listening = false;
-
-/** `panel` scrolls from now on (across, where `sideways`): its overflow set to `scroll`, moved by the wheel and a
- *  finger's drag. Asked again the other way, it scrolls that way from its start. */
+/** `panel` scrolls from now on: down, or across its row where `sideways`. */
 export function scrolls(panel: Panel, sideways = false): void {
-  panel.style({ overflow: 'scroll' });
-  scrolling.add(panel);
-  if (sideways) across.set(panel, 0);
-  else if (across.delete(panel)) followAll();
-  if (sideways) panel.look({ scroll: 0 });
-  listen();
+  panel.style({ overflow: sideways ? 'across' : 'scroll' });
 }
 
 /** Whether `panel` scrolls (`scrolls`, either way). */
-export const isScrolling = (panel: Panel): boolean => scrolling.has(panel);
-
-/** How far `round` is scrolled across (px of the reference layout): the margin its first child stands left by. */
-export const scrolledAcross = (round: Panel | null): number => (round ? across.get(round) ?? 0 : 0);
-
-/** How far `panel` can be scrolled across (px of the reference layout): its row's reach past its box. */
-function acrossRoom(panel: Panel): number {
-  const box = panel.rect();
-  if (!box) return 0;
-  const k = uiScales[panel.scaled];
-  const right = Math.max(0, ...panel.inside.map((child) => {
-    const at = child.rect();
-    return at ? at.x + at.w - box.x : 0;
-  }));
-  const pad = four<Length>(panel.styled.padding ?? 0)[1];
-  const reach = right + ((typeof pad === 'number' ? pad : 0) + scrolledAcross(panel)) * k;
-  return Math.max(0, (reach - box.w) / k);
-}
-
-/** The foot of four sides (px of the reference layout; a share of the container's counts as none). */
-function footOf(sides: Sides<Length> | Sides<number> | undefined): number {
-  const foot = four<Length>(sides ?? 0)[2];
-  return typeof foot === 'number' ? foot : 0;
-}
-
-/** How far `panel` can be scrolled (px of the reference layout): how far what's inside it reaches past its box, as
- *  CSS's flexbox reaches, each child's margin under it and the panel's own padding at its foot counted. A child faded
- *  out reaches nothing: the pause menu's pages share one cell, and counted, the long Controls page (developer mode's
- *  help) let a short page scroll into blank room. */
-export function scrollRoom(panel: Panel): number {
-  const box = panel.rect();
-  if (!box) return 0;
-  const k = uiScales[panel.scaled];
-  const scrolled = panel.scrolled * k;
-  // (what's in its flow reaches its foot's padding past it; what's laid absolutely, its own foot alone, as CSS counts
-  // them: a box's ring and brackets laid across it read as content and it scrolled by its padding)
-  let flowing = 0;
-  let laid = 0;
-  for (const child of panel.inside) {
-    const at = child.rect();
-    if (!at || (child.looked.opacity ?? 1) <= 0) continue;
-    const foot = at.y + at.h + scrolled - box.y;
-    if (child.styled.position === 'absolute') laid = Math.max(laid, foot);
-    else flowing = Math.max(flowing, foot + footOf(child.styled.margin) * k);
-  }
-  const reach = Math.max(flowing + (footOf(panel.styled.padding) + footOf(panel.styled.border)) * k, laid);
-  return Math.max(0, (reach - box.h) / k);
-}
+export const isScrolling = (panel: Panel): boolean =>
+  panel.styled.overflow === 'scroll' || panel.styled.overflow === 'across';
 
 /** `panel` scrolled to `to` (px of the reference layout), held within what's inside it. */
 export function scrollTo(panel: Panel, to: number): void {
-  if (across.has(panel)) {
-    const held = Math.min(acrossRoom(panel), Math.max(0, to));
-    if (held === across.get(panel)) return;
-    across.set(panel, held);
-    followAll();
-    return;
-  }
-  const held = Math.min(scrollRoom(panel), Math.max(0, to));
-  panel.look({ scroll: held });
+  if (!isLayoutHeld()) uiLayout();
+  uiScrollTo(panel.id, to * uiScales[panel.scaled], false);
 }
 
-/**
- * Every scrolling panel scrolled past what's inside it now held at its end, as the page holds an element's
- * `scrollTop` when what's in it shrinks: the pause menu's cell scrolled down its Controls page and switched to a
- * shorter tab stood scrolled past that page's top rows, blank to the foot, and nothing on the screen said it scrolled
- * (from play: "it needs a game restart to be fixed"). Read off the frame's layout (`refreshPanels`, under
- * `holdLayout`); a panel at its top costs nothing.
- */
-export function holdScrollsIn(): void {
-  for (const panel of scrolling) {
-    if (panel.gone || across.has(panel) || panel.scrolled <= 0 || !panel.seen) continue;
-    const room = scrollRoom(panel);
-    if (panel.scrolled > room) panel.look({ scroll: room });
-  }
-}
-
-/** How far `panel` is scrolled the way it scrolls (px of the reference layout). */
-const scrolledNow = (panel: Panel): number => across.get(panel) ?? panel.scrolled;
-
-/** The innermost scrolling panel shown under (`x`, `y`) css px, if any. */
-function scrollingAt(x: number, y: number): Panel | null {
-  let found: { panel: Panel; area: number } | null = null;
-  for (const panel of scrolling) {
-    if (panel.gone) {
-      scrolling.delete(panel);
-      across.delete(panel);
-      continue;
-    }
-    const box = panel.seen ? panel.rect() : null;
-    if (!box || x < box.x || y < box.y || x >= box.x + box.w || y >= box.y + box.h) continue;
-    const area = box.w * box.h;
-    if (!found || area < found.area) found = { panel, area };
-  }
-  return found?.panel ?? null;
-}
-
-/** A finger's press on a scrolling panel, as it's dragged. */
-interface Drag {
-  panel: Panel;
-  pointer: number;
-  from: number;
-  fromScroll: number;
-  moved: boolean;
-}
-let drag: Drag | null = null;
-/** whether the last finger's press dragged a scrolling panel (its lift presses nothing: `press.ts` asks) */
-let dragged = false;
-
-/** Whether an event is on the engine's canvas, its place a place on it (not under the mouse's lock). */
-const onCanvas = (e: MouseEvent): boolean => e.target === engineCanvas() && !document.pointerLockElement;
-
-/** The page's wheel and fingers listened to for the scrolling panels, once the first is made. */
-function listen(): void {
-  if (listening) return;
-  listening = true;
-  window.addEventListener('wheel', (e) => {
-    if (!onCanvas(e)) return;
-    const panel = scrollingAt(e.clientX, e.clientY);
-    if (!panel) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const k = uiScales[panel.scaled];
-    // (a row scrolled across takes the wheel's either way, as a wheel turned over it means along it)
-    const delta = across.has(panel) && e.deltaX ? e.deltaX : e.deltaY;
-    const by = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? delta * LINE_PX : delta;
-    scrollTo(panel, scrolledNow(panel) + by / k);
-  }, { capture: true, passive: false });
-  window.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || !onCanvas(e)) return;
-    const panel = scrollingAt(e.clientX, e.clientY);
-    if (!panel) return;
-    dragged = false;
-    const from = across.has(panel) ? e.clientX : e.clientY;
-    drag = { panel, pointer: e.pointerId, from, fromScroll: scrolledNow(panel), moved: false };
-  }, true);
-  window.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.pointer) return;
-    const moved = (across.has(drag.panel) ? e.clientX : e.clientY) - drag.from;
-    if (!drag.moved && Math.abs(moved) < DRAG_PX) return;
-    drag.moved = true;
-    dragged = true;
-    const k = uiScales[drag.panel.scaled];
-    scrollTo(drag.panel, drag.fromScroll - moved / k);
-  }, true);
-  const end = (e: PointerEvent) => {
-    if (drag && e.pointerId === drag.pointer) drag = null;
-  };
-  window.addEventListener('pointerup', end, true);
-  window.addEventListener('pointercancel', end, true);
+/** How far `panel` can be scrolled (px of the reference layout), as last laid out. */
+export function scrollRoom(panel: Panel): number {
+  if (!isLayoutHeld()) uiLayout();
+  return (uiScrolled(panel.id)?.room ?? 0) / uiScales[panel.scaled];
 }
 
 /** Whether the last finger's press dragged a scrolling panel: its lift presses nothing (`press.ts`). */
-export const pressDragged = (): boolean => dragged;
+export const pressDragged = uiFingerDragged;
+
+/** The page's events told to the engine as this module loads, before the panels' presses (`press.ts`), so what the
+ *  engine takes (a bar's press, a handle's drag, the wheel over a scroller) goes no further; the tooltips are held
+ *  off while a thumb or a handle is dragged. The kit's own forwarded copies aren't the pointer's, and aren't told. */
+function listen(): void {
+  if (typeof window === 'undefined') return;
+  const told = (e: Event): void => {
+    // (a field's blur is captured here too: the window's alone is the mouse gone)
+    if (e.type === 'blur' && e.target !== window) return;
+    if (e.isTrusted && uiInput(e)) holdTooltips(uiHolding() === 1);
+  };
+  for (const type of ['wheel', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'blur']) {
+    window.addEventListener(type, told, { capture: true, passive: false });
+  }
+  document.documentElement.addEventListener('pointerleave', told);
+}
+listen();

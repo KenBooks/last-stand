@@ -59,14 +59,14 @@ function stashItem(profile: Profile, it: Item): HTMLElement {
   return d;
 }
 
-/** `profile`'s equipment round his class's doll into `equip`, and his stash (sorted as the lobby sorts it, no
+/** `profile`'s equipment round his class's doll into `equip`, and his inventory (sorted as the lobby sorts it, no
  *  filter) into `stash`, its count into `count`. */
 export function renderHeroGear(profile: Profile, equip: HTMLElement, stash: HTMLElement, count: HTMLElement): void {
   const doll = dollOf(profile.classId);
   equip.replaceChildren(...(doll ? [doll] : []), ...SLOTS.map((slot) => slotOf(profile, slot)));
-  count.textContent = `(${profile.stash.length}/${RUN.bagLimit})`;
-  const items = profile.stash.slice().sort(byValue).map((it) => stashItem(profile, it));
-  const empty = Array.from({ length: Math.max(0, RUN.bagLimit - items.length) }, () => {
+  count.textContent = `(${profile.inventory.length}/${RUN.stores.inventory})`;
+  const items = profile.inventory.slice().sort(byValue).map((it) => stashItem(profile, it));
+  const empty = Array.from({ length: Math.max(0, RUN.stores.inventory - items.length) }, () => {
     const d = document.createElement('div');
     d.className = 'sitem';
     return d;

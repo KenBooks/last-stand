@@ -5,7 +5,6 @@
 // narrow page), the styles' and the staffs' tables, and the gear's bases. Sizes are px of the lobby's scale.
 import { accent } from '../diagFrame';
 import { FRAME, HIGHLIGHT, INK, INK_DIM, alpha } from '../kit/theme';
-import { scrolledAcross } from '../kit/scroll';
 import type { TextStyle } from '../overlay/paint';
 import { BODY } from '../kit/sheetRules';
 import { NARROW, guideMeasure, SKINNY, autoFill, colourOf, innerOf, pageWidth } from './guideRoom';
@@ -161,7 +160,7 @@ const TABLES: Sheet = [
     look: { fill: 'rgba(0,0,0,.25)', border: alpha(FRAME, 0.35) } },
   { at: '.gd-compare.keys', when: NARROW_PAGE, scrolls: 'across', box: { alignItems: 'start' } },
   { at: '.gd-compare.keys table', when: NARROW_PAGE,
-    box: (_element, round) => ({ margin: [0, 0, 0, -scrolledAcross(round)], shrink: 0 }) },
+    box: { shrink: 0 } },
   { at: '.gd-compare tr', box: { border: [0, 0, 1, 0] }, look: { border: alpha(FRAME, 0.18) }, text: { size: 13 } },
   { at: '.gd-compare thead tr', look: { fill: alpha(FRAME, 0.1), border: alpha(FRAME, 0.5) } },
   { at: '.gd-compare tr.differs', look: { fill: 'rgba(240,200,96,.06)' } },

@@ -1,6 +1,6 @@
 // The village's merchant: what gear is worth to him (data/merchant.ts), his stock kept in the hero's profile (one a class
-// and save slot, as everything of a hero is), restocked every few runs, and a trade: gear from the stash for one piece
-// of his stock, worth at least what he asks. Only banked gear is in the stash, so nothing unbanked is ever traded, and
+// and save slot, as everything of a hero is), restocked every few runs, and a trade: gear from the inventory for one piece
+// of his stock, worth at least what he asks. Only banked gear is in the inventory, so nothing unbanked is ever traded, and
 // nothing above epic is (`TRADED`).
 import { CLASSES } from '../data/classes/index';
 import { SLOTS } from '../data/items';
@@ -60,42 +60,42 @@ export function stockOf(p: Profile): Item[] {
   return p.merchant.stock;
 }
 
-/** What a trade offers: the pieces given (from the stash), their worth against what he asks, and whether it's enough. */
+/** What a trade offers: the pieces given (from the inventory), their worth against what he asks, and whether it's enough. */
 export interface Offer { given: Item[]; worth: number; price: number; enough: boolean }
 
-/** `ids` from the stash offered for his piece `wanted` (what he doesn't take counts for nothing and isn't given). */
+/** `ids` from the inventory offered for his piece `wanted` (what he doesn't take counts for nothing and isn't given). */
 export function offer(p: Profile, wanted: Item, ids: readonly string[]): Offer {
-  const given = p.stash.filter((it) => ids.includes(it.id) && takes(it));
+  const given = p.inventory.filter((it) => ids.includes(it.id) && takes(it));
   const total = given.reduce((sum, it) => sum + worth(it), 0);
   const asked = price(wanted);
   // (a hair under in the floating point still counts: the pieces' worths are rounded as they're shown)
   return { given, worth: total, price: asked, enough: given.length > 0 && total >= asked - 1e-6 };
 }
 
-/** The trade made: the pieces given leave the stash for good (the merchant keeps them), his piece joins it and leaves
- *  his stock; saved. False (nothing changed) when what's given isn't worth what he asks or isn't all in the stash. */
+/** The trade made: the pieces given leave the inventory for good (the merchant keeps them), his piece joins it and leaves
+ *  his stock; saved. False (nothing changed) when what's given isn't worth what he asks or isn't all in the inventory. */
 export function trade(p: Profile, wantedId: string, ids: readonly string[]): boolean {
   const stock = stockOf(p);
   const wanted = stock.find((it) => it.id === wantedId);
   if (!wanted) return false;
   const o = offer(p, wanted, ids);
   if (!o.enough || o.given.length !== new Set(ids).size) return false;
-  p.stash = p.stash.filter((it) => !ids.includes(it.id));
-  p.stash.unshift(wanted);
+  p.inventory = p.inventory.filter((it) => !ids.includes(it.id));
+  p.inventory.unshift(wanted);
   p.merchant!.stock = stock.filter((it) => it !== wanted);
   saveProfile(p);
   return true;
 }
 
 /**
- * The fewest pieces of the stash worth what he asks for `wanted`, little over it: of the pieces of a lower rarity than
+ * The fewest pieces of the inventory worth what he asks for `wanted`, little over it: of the pieces of a lower rarity than
  * his (a player's own epic is never offered for him), the best taken first until they're enough, as few as any can be;
  * then the last one taken swapped for the smallest piece left that's still enough, and any piece dropped that isn't
- * needed, the smallest first. A stash worth too little gives all it has of them. Equipped gear is never in the stash.
+ * needed, the smallest first. An inventory worth too little gives all it has of them. Equipped gear is never in the inventory.
  */
 export function fewestFor(p: Profile, wanted: Item): string[] {
   const rank = (it: Item): number => TRADED.indexOf(it.rarity as TradedRarity);
-  const pieces = p.stash.filter((it) => takes(it) && rank(it) < rank(wanted)).sort((a, b) => worth(b) - worth(a));
+  const pieces = p.inventory.filter((it) => takes(it) && rank(it) < rank(wanted)).sort((a, b) => worth(b) - worth(a));
   const asked = price(wanted) - 1e-6;
   const total = (items: Item[]): number => items.reduce((sum, it) => sum + worth(it), 0);
   const picked: Item[] = [];

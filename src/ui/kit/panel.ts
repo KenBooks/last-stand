@@ -17,7 +17,8 @@ import { contentOf, type Text } from './panelText';
 import type { Run } from './runs';
 import { engineCanvas } from '../../engine/index';
 import { scrolledOut } from './scrolledOut';
-import { holdScrollsIn } from './scroll';
+import { isScrolling } from './scroll';
+import { overChanged } from '../../engine/frameChanged';
 import { differs, sameStyle } from './panelCompare';
 import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
@@ -27,7 +28,7 @@ import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
   four, holdLayout, isLayoutHeld, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiMove, uiRect, uiRelook, uiRemove,
-  uiRestyle,
+  uiRestyle, uiScrolled, uiTakeChanged,
   uiScreen,
   type Length, type PanelLook, type PanelStyle,
 } from '../../engine/ui';
@@ -496,7 +497,8 @@ export class Panel {
 
   /** How far what's inside it is scrolled up (px of the reference layout). */
   get scrolled(): number {
-    return this.lookNow.scroll ?? 0;
+    if (!isScrolling(this)) return this.lookNow.scroll ?? 0;
+    return (uiScrolled(this.id)?.at ?? 0) / this.scale();
   }
 
   /** What it says, if anything (the lab reads it). */
@@ -775,6 +777,12 @@ function refreshPanels(shown: boolean): void {
     lastRatio = ratio;
     lastScales = { hud: uiScales.hud, ui: uiScales.ui, touch: uiScales.touch, panes: uiScales.panes };
   }
+  // (the engine's glides stepped; a scroller moved is looked at again, `scrolledOut`, and the frame drawn)
+  uiLayout();
+  if (uiTakeChanged()) {
+    layoutGen++;
+    overChanged('a panel scrolled');
+  }
   const layoutRan = layoutGen !== lastLayoutGen || screenChanged || scalesChanged;
   const seenChanged = layoutRan || seenGen !== lastSeenGen;
   lastLayoutGen = layoutGen;
@@ -797,7 +805,6 @@ function refreshPanels(shown: boolean): void {
     laidGen++;
   }
   holdLayout(() => {
-    if (layoutRan) holdScrollsIn();
     for (const panel of roots) panel.refreshTree(ratio, true, scalesChanged, layoutRan, repacked);
   });
   overFrame.part('render: the panels\' texts painted');

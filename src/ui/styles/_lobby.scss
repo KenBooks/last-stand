@@ -75,9 +75,17 @@ body.touch .menu-links .link { min-height: calc(28px / var(--ui, 1)); }
 :is(#stats, .hs-stats) b { color: var(--ink); font-weight: 500; }
 /* five to a row, scrolling only when they don't all fit: padded so the edge items' glow (even its
    hidden, enlarged state) stays inside, which neither clips it nor makes it count as overflow */
-#stash { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-content: start;
-  overflow: hidden auto; scrollbar-width: thin; padding: 9px; margin: -9px -9px 4px;
-  anchor-name: --stash; scroll-timeline: --stash block; }
+#menu .store { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-content: start;
+  overflow: hidden auto; scrollbar-width: thin; padding: 9px; margin: -9px -9px 4px; }
+#inventory { anchor-name: --stash; scroll-timeline: --stash block; }
+/* the stash under the inventory at the chest: its title as the inventory's, without the filter (one for both) */
+.store-head { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* at the chest each grid takes its share of the room, the stash's title the grip that shares it (ui/storeSplit.ts):
+   a row of items each at least */
+#menu:not([data-open="inventory"]) .store { min-height: 74px; }
+#menu .vault-head { margin: 2px 0; padding-bottom: 2px; cursor: var(--cursor-resize); touch-action: none; }
+.store-grip { flex: 1 1 auto; min-width: 24px; height: 3px; border-radius: 2px; background: rgba($frame, .35); }
+.vault-head:hover .store-grip, .vault-head.dragging .store-grip { background: rgba($highlight, .75); }
 /* a row cut by the scroll fades out above the frame instead of running into it: the panel's colour
    laid over the stash's last 18px, anchored to it in every layout (and a pixel past it, which the
    stash's clip and the fade round apart at a fraction of a pixel: the row cut showed through as a
@@ -107,9 +115,9 @@ body.touch .menu-links .link { min-height: calc(28px / var(--ui, 1)); }
 .sitem.up::before { content: '▲'; position: absolute; left: 2px; bottom: 0; font-size: 9px; color: #4cff6a; }
 .eslot.droppable { box-shadow: inset 0 0 0 2px var(--highlight), 0 0 14px rgba($highlight, .5) !important; animation: lowpulse .5s infinite alternate; }
 .eslot.over { filter: brightness(1.8); }
-#stash.droppable { outline: 2px dashed rgba($highlight, .6); outline-offset: 3px; }
+#menu .store.droppable { outline: 2px dashed rgba($highlight, .6); outline-offset: 3px; }
 .sitem[draggable="true"], .eslot[draggable="true"] { cursor: $cursor-hand; }
-/* Shift held: stash items show a click throws them on the floor */
+/* Shift held: the stores' items show a click throws them on the floor */
 #menu.discard .sitem[draggable="true"] { cursor: $cursor-hand; }
 #menu.discard .sitem[draggable="true"]:hover { filter: none; box-shadow: inset 0 0 0 2px #ff5a4a, 0 0 12px rgba(255,90,70,.6); }
 #menu.discard .sitem[draggable="true"]:hover > .item-icon { filter: none; }
@@ -156,8 +164,9 @@ body.touch .menu-links .link { min-height: calc(28px / var(--ui, 1)); }
 .sitem.filtered:hover { opacity: .75; filter: grayscale(.4) brightness(1.3); }
 #menu .panel { zoom: var(--ui, 1); }
 
-/* the inventory alone (I) shows the hero's own: his equipment and attributes, his skills; the chest's, the stash too */
-#menu[data-open="inventory"] .stash-head, #menu[data-open="inventory"] #stash { display: none; }
+/* the inventory alone (I) shows the hero's own: his equipment, attributes and skills, and what he carries; the
+   chest's, the stash under it too */
+#menu[data-open="inventory"] .vault-head, #menu[data-open="inventory"] #stash { display: none; }
 
 /* a partner's ask for the local player's place in the duel (ui/pvpMenu.ts; in the rack's card, drawn by the engine,
    ui/villageCardPanel.ts): at the top's middle, under where the

@@ -159,15 +159,20 @@
             <path d="M104 70v14M112 72v14M128 72v14M136 70v14" stroke="#1c1f26" stroke-width="2"/>
           </svg>
         </div>
+        <!-- what the hero carries (I, anywhere), and at the chest the stash under it: ui/menus.ts renderStores -->
         <div class="panel-title stash-head">
-          <span>Stash <span id="stash-count"></span></span>
+          <span>Inventory <span id="inventory-count"></span></span>
           <span id="stash-chips"></span>
-          <button id="stash-filter-btn" title="Filter by stat" aria-label="Filter the stash by stat" aria-expanded="false" aria-controls="stash-filter">
+          <button id="stash-filter-btn" title="Filter by stat" aria-label="Filter the items by stat" aria-expanded="false" aria-controls="stash-filter">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="3.6" stroke-dasharray="3.22 3.22"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>
           </button>
           <div id="stash-filter" class="hidden"></div>
         </div>
-        <div id="stash"></div>
+        <div id="inventory" class="store" data-store="inventory"></div>
+        <!-- the stash's title, the grip that shares the room with the inventory: ui/storeSplit.ts -->
+        <div class="panel-title store-head vault-head" role="separator" aria-orientation="horizontal" tabindex="0"
+          aria-label="Drag to share the room between the inventory and the stash" aria-controls="inventory stash"><span>Stash <span id="stash-count"></span></span><span class="store-grip" aria-hidden="true"></span></div>
+        <div id="stash" class="store" data-store="stash"></div>
       </div>
       <div class="tab-page off" data-page="attrs">
         <div id="stats"></div>

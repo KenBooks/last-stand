@@ -1,5 +1,5 @@
-// Persistent profiles, one per class and save slot: equipment, stash and records (localStorage).
-// Classes share nothing, so each has its own loot and starting waves.
+// Persistent profiles, one per class and save slot: equipment, the inventory and the stash, records (localStorage).
+// Classes share nothing, so each has its own loot and starting waves. The two stores' rules are `stores.ts`.
 import { CLASSES, CLASS_IDS, DEFAULT_CLASS } from '../data/classes/index';
 import { RUN } from '../data/balance';
 import { readCookie, writeCookie, removeCookie } from '../core/cookies';
@@ -12,6 +12,7 @@ import { seedPr423Gear } from './pr423Gear'; // PR 423's test gear: to remove, u
 import { seedPr499Gear } from './pr499Gear'; // PR 499's test gear: to remove, unbind these lines only
 import { seedPr527Gear } from './pr527Gear'; // PR 527's test gear: to remove, unbind these lines only
 import { seedPr487Staffs } from './pr487Staffs'; // PR 487's test staffs: to remove, unbind these lines only
+import { otherStore, placeBanked, splitOldStore, type StoreId } from './stores';
 import type { Item, Profile, Slot } from '../types';
 import { emit } from '../events';
 
@@ -32,6 +33,7 @@ function fresh(classId: string): Profile {
   const p: Profile = {
     classId: cls.id,
     equipped,
+    inventory: [],
     stash: [],
     records: { bestWave: 0, bestBanked: {}, bestReached: {}, runs: 0, banked: 0, bestScore: 0, kills: 0, time: 0 },
   };
@@ -43,13 +45,14 @@ function fresh(classId: string): Profile {
   return p;
 }
 
-/** Its class's starter stash into a profile that hasn't had it, as much as the bag holds; whether it gave any. */
+/** Its class's starter stash into the inventory of a profile that hasn't had it, as much as it holds; whether it gave
+ *  any. */
 function giveStarterStash(p: Profile): boolean {
   const cls = CLASSES[p.classId];
   if (p.starterGiven || !cls?.starterStash) return false;
   for (const g of cls.starterStash) {
-    if (p.stash.length >= RUN.bagLimit) break;
-    p.stash.push(makeItem({ ...g, cls }));
+    if (isFull(p, 'inventory')) break;
+    p.inventory.push(makeItem({ ...g, cls }));
   }
   p.starterGiven = true;
   return true;
@@ -59,14 +62,26 @@ function giveStarterStash(p: Profile): boolean {
 function attune(p: Profile, classId: string): void {
   const first = CLASSES[classId]?.schools?.roll[0];
   if (!first) return;
-  for (const it of [...Object.values(p.equipped), ...p.stash]) if (it?.slot === 'weapon') it.school ??= first;
+  for (const it of [...Object.values(p.equipped), ...p.inventory, ...p.stash]) if (it?.slot === 'weapon') it.school ??= first;
 }
 
-function read(key: string, classId: string): Profile | null {
+/** A save from before the stash was split (its one store, `stash`, of up to 60): its best 40 carried, the rest in
+ *  the stash (`splitOldStore`). Once: the split save has an inventory, which an older build, cached, keeps as it is
+ *  (it saves the whole profile it read), banking into the stash alone. Whether it was split. */
+function splitStores(p: Profile): boolean {
+  if (Array.isArray(p.inventory)) return false;
+  Object.assign(p, splitOldStore(p.stash, byValue, RUN.stores));
+  return true;
+}
+
+/** A stored profile read (null: none, or not a profile); `split` told whether it was an old save just split. */
+function read(key: string, classId: string, split?: { done: boolean }): Profile | null {
   const raw = localStorage.getItem(key);
   if (!raw) return null;
   const p = JSON.parse(raw);
   if (!p || !p.equipped || !Array.isArray(p.stash)) return null;
+  const old = splitStores(p);
+  if (split) split.done = old;
   // (gear over what honest play could roll is cut down: exactly, where the save was edited by hand; #1058)
   legalProfile(p, CLASSES[classId], checkSum(p) === 'bad');
   attune(p, classId);
@@ -77,9 +92,12 @@ function read(key: string, classId: string): Profile | null {
 
 export function loadProfile(classId: string): Profile {
   try {
-    const p = read(KEY(classId), classId);
+    const split = { done: false };
+    const p = read(KEY(classId), classId, split);
     if (p) {
       const loaded = { ...p, classId };
+      // (an old save's one store shared out between the inventory and the stash, kept so: it runs once)
+      if (split.done) saveProfile(loaded);
       // (a profile played before its class had a starter stash gets it now, once)
       if (giveStarterStash(loaded)) saveProfile(loaded);
       if (seedPr423Gear(loaded, false)) saveProfile(loaded); // PR 423's test gear
@@ -149,43 +167,70 @@ export function slotsFor(p: Profile, item: Item): Slot[] {
   return fitsOffhand(item, CLASSES[p.classId]) ? ['weapon', 'offhand'] : [item.slot];
 }
 
-// Move an item from the stash into a slot (swapping out the current one). Without a slot, it goes in
-// its own, except a one-handed weapon fills an empty off-hand next to another one-hander
-export function equipFromStash(p: Profile, itemId: string, to?: Slot): void {
-  const idx = p.stash.findIndex((i) => i.id === itemId);
-  // (an item in an open trade's offer stays in the stash until the trade is over: loot/trade.ts)
-  if (idx < 0 || tradeLocked.has(itemId)) return;
-  const item = p.stash[idx];
+/** Whether a store is full (an over-full stash, an old build's bank, is full too). */
+export const isFull = (p: Profile, store: StoreId): boolean => p[store].length >= RUN.stores[store];
+
+/** The store an item is in (null: neither: worn, or gone). */
+export function storeOf(p: Profile, itemId: string): StoreId | null {
+  if (p.inventory.some((it) => it.id === itemId)) return 'inventory';
+  return p.stash.some((it) => it.id === itemId) ? 'stash' : null;
+}
+
+// Move an item from a store into a slot (swapping out the current one, which takes its place in that store).
+// Without a slot, it goes in its own, except a one-handed weapon fills an empty off-hand next to another one-hander
+export function equipItem(p: Profile, itemId: string, to?: Slot): void {
+  const store = storeOf(p, itemId);
+  // (an item in an open trade's offer stays where it is until the trade is over: loot/trade.ts)
+  if (!store || tradeLocked.has(itemId)) return;
+  const list = p[store];
+  const idx = list.findIndex((i) => i.id === itemId);
+  const item = list[idx];
   const cls = CLASSES[p.classId];
   const main = p.equipped.weapon;
   const slot = to ?? (fitsOffhand(item, cls) && main && !isTwoHanded(main, cls) && !p.equipped.offhand ? 'offhand' : item.slot);
   if (!slotsFor(p, item).includes(slot)) return;
   const prev = p.equipped[slot];
-  // a two-handed weapon and an off-hand don't go together: the other one goes to the stash
+  // a two-handed weapon and an off-hand don't go together: the other one goes to the store the item came from
   const clash = slot === 'weapon' && isTwoHanded(item, cls) ? 'offhand' : slot === 'offhand' && isTwoHanded(main, cls) ? 'weapon' : null;
   const bumped = clash ? p.equipped[clash] : undefined;
-  if (bumped && p.stash.length + (prev ? 1 : 0) > RUN.bagLimit) return;
-  p.stash.splice(idx, 1);
-  if (prev) p.stash.splice(idx, 0, prev);
-  if (bumped) { delete p.equipped[clash!]; p.stash.unshift(bumped); }
+  if (bumped && list.length + (prev ? 1 : 0) > RUN.stores[store]) return;
+  list.splice(idx, 1);
+  if (prev) list.splice(idx, 0, prev);
+  if (bumped) { delete p.equipped[clash!]; list.unshift(bumped); }
   p.equipped[slot] = item;
   saveProfile(p);
   emit('itemEquipped', item);
 }
 
-export function unequip(p: Profile, slot: Slot): void {
+/** A worn item taken off, into the inventory (or the stash, dropped on it at the chest); nothing when that's full. */
+export function unequip(p: Profile, slot: Slot, into: StoreId = 'inventory'): void {
   const it = p.equipped[slot];
-  if (!it || p.stash.length >= RUN.bagLimit) return;
+  if (!it || isFull(p, into)) return;
   delete p.equipped[slot];
-  p.stash.unshift(it);
+  p[into].unshift(it);
   saveProfile(p);
 }
 
-/** Take an item out of the stash (to throw it on the lobby floor). */
+/** An item moved between the inventory and the stash (at the chest), to `to` or else to the other store; whether it
+ *  moved (not when the store it goes to is full, nor while it's in a trade). */
+export function moveItem(p: Profile, itemId: string, to?: StoreId): boolean {
+  const from = storeOf(p, itemId);
+  if (!from || tradeLocked.has(itemId)) return false;
+  const into = to ?? otherStore(from);
+  if (into === from || isFull(p, into)) return false;
+  const it = p[from].find((i) => i.id === itemId)!;
+  p[from] = p[from].filter((i) => i !== it);
+  p[into].unshift(it);
+  saveProfile(p);
+  return true;
+}
+
+/** Take an item out of either store (to throw it on the lobby floor). */
 export function discard(p: Profile, itemId: string): Item | undefined {
-  if (tradeLocked.has(itemId)) return undefined;
-  const it = p.stash.find((i) => i.id === itemId);
-  p.stash = p.stash.filter((i) => i !== it);
+  const store = storeOf(p, itemId);
+  if (!store || tradeLocked.has(itemId)) return undefined;
+  const it = p[store].find((i) => i.id === itemId);
+  p[store] = p[store].filter((i) => i !== it);
   saveProfile(p);
   return it;
 }
@@ -197,24 +242,29 @@ export function discardEquipped(p: Profile, slot: Slot): Item | undefined {
   return it;
 }
 
-/** An item picked up off the lobby floor; false when the stash is full. */
-export function addToStash(p: Profile, item: Item): boolean {
-  if (p.stash.length >= RUN.bagLimit) return false;
-  p.stash.unshift(item);
+/** An item picked up off the lobby floor, into the inventory; false when it's full. */
+export function addToInventory(p: Profile, item: Item): boolean {
+  if (isFull(p, 'inventory')) return false;
+  p.inventory.unshift(item);
   saveProfile(p);
   return true;
 }
 
-// When the stash would overflow, the least valuable items of stash and loot together
-// go, so new loot pushes out weaker stash items and is only discarded when nothing in
-// the stash is weaker (on a tie the stash item stays).
-export function bankItems(p: Profile, items: Item[]): { lost: Item[]; replaced: Item[] } {
-  const keep = new Set([...p.stash, ...items].sort(byValue).slice(0, RUN.bagLimit));
-  const replaced = p.stash.filter((i) => !keep.has(i));
-  const kept = items.filter((i) => keep.has(i)).sort(byValue);
-  p.stash = p.stash.filter((i) => keep.has(i)).concat(kept);
-  p.records.banked += kept.length;
+/** banked items neither store had room for, kept till the lobby floor takes them (`takeForFloor`) */
+const forFloor: Item[] = [];
+
+/** The banked items kept for the lobby floor, handed over once (`throwPending` in game/groundItems.ts). */
+export const takeForFloor = (): Item[] => forFloor.splice(0);
+
+/** A run's spoils banked: into the inventory while it has room, the best first, then the stash (`placeBanked`).
+ *  Nothing is lost: what neither holds (`floor`) is kept for the lobby floor, thrown there as the lobby is entered. */
+export function bankItems(p: Profile, items: Item[]): { toStash: Item[]; floor: Item[] } {
+  const placed = placeBanked(p, items, byValue, RUN.stores);
+  p.inventory = p.inventory.concat(placed.inventory);
+  p.stash = p.stash.concat(placed.stash);
+  forFloor.push(...placed.floor);
+  p.records.banked += items.length;
   saveProfile(p);
   emit('spoilsBanked');
-  return { lost: items.filter((i) => !keep.has(i)), replaced };
+  return { toStash: placed.stash, floor: placed.floor };
 }

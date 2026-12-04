@@ -44,7 +44,7 @@ export function seedPr487Staffs(p: Profile, isNew: boolean): boolean {
   const cls = CLASSES[p.classId];
   if (!cls?.schools) return false;
   for (const school of cls.schools.roll) {
-    if (p.stash.length < RUN.bagLimit) p.stash.push(makeItem({ slot: 'weapon', rarity: RARITY, ilvl: ILVL, cls, school }));
+    if (p.inventory.length < RUN.stores.inventory) p.inventory.push(makeItem({ slot: 'weapon', rarity: RARITY, ilvl: ILVL, cls, school }));
   }
   noteGiven(p.classId);
   return true;

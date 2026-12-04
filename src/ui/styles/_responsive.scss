@@ -25,11 +25,11 @@
   #lo-toggle { display: none; }
   .menu-right { width: auto; }
   /* the stash's width is capped so its six rows fit the height (its items would size the panel to the screen) */
-  .menu-right .tab-page[data-page="gear"] { display: grid; grid-template-columns: auto minmax(360px, 600px); grid-template-rows: auto auto 1fr; column-gap: 18px; }
+  .menu-right .tab-page[data-page="gear"] { display: grid; grid-template-columns: auto minmax(360px, 600px); grid-template-rows: auto minmax(0, var(--inv-fr, 1fr)) auto minmax(0, var(--stash-fr, 1fr)); column-gap: 18px; }
   /* the panel spans the screen: ten to a row, the filter as wide as the stash */
-  #stash { grid-template-columns: repeat(10, 1fr); }
+  #menu .store { grid-template-columns: repeat(10, 1fr); }
   #stash-filter { width: 100%; }
-  .menu-right #equip { grid-row: 1 / 4; align-self: start; margin-top: 18px; }
+  .menu-right #equip { grid-row: 1 / 5; align-self: start; margin-top: 18px; }
   .menu-right .stash-head { margin-top: 0; }
 }
 /* phones held sideways: a small minimap, no objectives or spoils list; the stash's title is at the

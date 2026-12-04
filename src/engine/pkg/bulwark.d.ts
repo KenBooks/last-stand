@@ -530,9 +530,37 @@ export class Engine {
      */
     ui_content(id: number, width: number, height: number): void;
     /**
+     * The cursor the panels ask for at `x`, `y` (the UI's pixels): a split's handle's (1 up and down, 2 left and
+     * right), or none (0).
+     */
+    ui_cursor(x: number, y: number): number;
+    /**
+     * Faults planted for a harness's canary (`ui/scroll.rs`'s `Faults`; 0: none).
+     */
+    ui_faults(faults: number): void;
+    /**
+     * Whether the last finger's press dragged a scroller: its lift presses nothing.
+     */
+    ui_finger_dragged(): boolean;
+    /**
+     * The handle of the split being dragged, or -1.
+     */
+    ui_held_handle(): number;
+    /**
      * The topmost panel that takes the pointer at `x`, `y` (the UI's pixels), or -1.
      */
     ui_hit(x: number, y: number): number;
+    /**
+     * What a press holds: a thumb or a handle (1), a finger scrolling (2), or nothing (0).
+     */
+    ui_holding(): number;
+    /**
+     * A page's event told to the panels: the browser's own pointer events (down, move, up, cancel), the wheel, the
+     * mouse leaving the page and the window's blur, each as the page captures it, before its own handlers. A bar's
+     * press, a handle's drag and the wheel over a scroller are the engine's (taken: no handler of the page's hears
+     * them, `taken::TAKEN`); a finger's drag on a scroller says so (`taken::FINGER_DRAGGED`).
+     */
+    ui_input(event: Event): number;
     /**
      * A panel made with the page's id `id` inside `parent` (-1: the screen), before its child `before` (-1: at
      * its end), laid out by `style` (`ui/style.rs`'s numbers) and painted by `look` (`ui/look.rs`'s).
@@ -561,7 +589,45 @@ export class Engine {
      */
     ui_screen(width: number, height: number, scale: number): void;
     /**
-     * The panels laid out now, if anything changed (the frame does it too): so a box is read as it will be drawn.
+     * A scroller's bar as last painted, for a harness: its track's left, top, width and height, its thumb's top and
+     * length (the UI's pixels), whether it shows and is lit; empty where it has none.
+     */
+    ui_scroll_bar(id: number): Float32Array;
+    /**
+     * A scroller scrolled to `to` (the UI's pixels), held within its room as last laid out, gliding there where
+     * `glides`, its look does and the player didn't ask for reduced motion.
+     */
+    ui_scroll_to(id: number, to: number, glides: boolean): void;
+    /**
+     * How far a scroller stands scrolled, where its glide is going and how far it can scroll (the UI's pixels);
+     * empty where it's none.
+     */
+    ui_scrolled(id: number): Float32Array;
+    /**
+     * The panes `first` and `second` sharing their room by the handle `handle`, one over the other (`across`: side
+     * by side), each keeping `least_first` and `least_second` of it (the UI's pixels), the first `share` of both as
+     * it's first made.
+     */
+    ui_split(handle: number, first: number, second: number, across: boolean, least_first: number, least_second: number, share: number): void;
+    /**
+     * A split's share moved by `by` (a key's step), each pane keeping its least.
+     */
+    ui_split_by(handle: number, by: number): void;
+    /**
+     * A split's share (-1: none is made).
+     */
+    ui_split_share(handle: number): number;
+    /**
+     * Whether a scroller moved or a bar showed, hid or lit since last asked: the page's frame is drawn again.
+     */
+    ui_take_changed(): boolean;
+    /**
+     * The split by `handle` taken away, its panes' own styles given back.
+     */
+    ui_unsplit(handle: number): void;
+    /**
+     * The panels' glides stepped and the panels laid out now, if anything changed (the frame does it too): so a box
+     * is read as it will be drawn.
      */
     ui_update(): void;
     /**
@@ -841,7 +907,13 @@ export interface InitOutput {
     readonly engine_stats: (a: number, b: number) => void;
     readonly engine_take_clock_times: (a: number, b: number) => void;
     readonly engine_ui_content: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ui_cursor: (a: number, b: number, c: number) => number;
+    readonly engine_ui_faults: (a: number, b: number) => void;
+    readonly engine_ui_finger_dragged: (a: number) => number;
+    readonly engine_ui_held_handle: (a: number) => number;
     readonly engine_ui_hit: (a: number, b: number, c: number) => number;
+    readonly engine_ui_holding: (a: number) => number;
+    readonly engine_ui_input: (a: number, b: any) => number;
     readonly engine_ui_make: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly engine_ui_move: (a: number, b: number, c: number) => void;
     readonly engine_ui_rect: (a: number, b: number, c: number) => void;
@@ -850,6 +922,14 @@ export interface InitOutput {
     readonly engine_ui_restyle: (a: number, b: number, c: number, d: number) => void;
     readonly engine_ui_rows: (a: number) => number;
     readonly engine_ui_screen: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ui_scroll_bar: (a: number, b: number, c: number) => void;
+    readonly engine_ui_scroll_to: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ui_scrolled: (a: number, b: number, c: number) => void;
+    readonly engine_ui_split: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly engine_ui_split_by: (a: number, b: number, c: number) => void;
+    readonly engine_ui_split_share: (a: number, b: number) => number;
+    readonly engine_ui_take_changed: (a: number) => number;
+    readonly engine_ui_unsplit: (a: number, b: number) => void;
     readonly engine_ui_update: (a: number) => void;
     readonly engine_wind_field: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly legs_body_phase: (a: number, b: number, c: number) => number;
@@ -905,12 +985,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1116: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1116_193: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1116_194: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2245: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2270: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1118: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1181: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1181_207: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1181_208: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2336: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2361: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1186: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

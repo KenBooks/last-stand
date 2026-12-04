@@ -19,13 +19,14 @@ import { elementUnder, showHovers } from './sheetHits';
 import { readingAs, readingFor } from './widthReads';
 import { environmentChanged, runsOnTheClock, takeMutations, takeUnlaid, watchTree, type ChangeKind } from './sheetDirty';
 import { Panel, kitFrame, kitSent, onFrame, type Scaled } from './panel';
-import { standIn } from './press';
+import { CURSOR, standIn, wantCursor } from './press';
 import { forwards, unforward, type Forwarded } from './forward';
 import { engineCanvas } from '../../engine/index';
 import { RunLine, runsOf, type RunStyle } from './runs';
 import { textField, type FieldInput } from './field';
 import { isSlider, isTicked, slider, tickBox } from './formControls';
 import { isScrolling, scrolls } from './scroll';
+import { scrollBar } from './scrollBar';
 import { collapseFlow, fitText, flowOf } from './sheetFlow';
 import { uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Mark, type Rule, type Sheet,
@@ -376,10 +377,10 @@ export class SheetTree implements Forwarded {
   /** Each node shown as the pointer stands: over it or what's in it (CSS's `:hover`), pressing it (`:active`). */
   hovers(over: Element | null, pressed: Element | null): void {
     if (showHovers(this.root, over, pressed)) this.dirty = true;
-    const canvas = engineCanvas();
-    if (canvas && over && this.root.element.contains(over)) {
+    if (over && this.root.element.contains(over)) {
+      // (a divider's resize cursor is the engine's split's: `press.ts`)
       const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select');
-      canvas.style.cursor = hand ? 'var(--cursor-hand)' : '';
+      wantCursor(hand ? CURSOR.hand : '');
     }
   }
 
@@ -528,7 +529,9 @@ export class SheetTree implements Forwarded {
     if (style.scrolls && node.scrolling !== style.scrolls) {
       node.scrolling = style.scrolls;
       scrolls(node.panel, style.scrolls === 'across');
+      if (style.scrolls === 'bar') scrollBar(node.panel);
     }
+    if (style.scrolls) style.box.overflow = style.scrolls === 'across' ? 'across' : 'scroll';
     // (said each frame, shown too: a style keeps the fields it isn't given, and a card hidden once stayed hidden)
     const hidden = (element as HTMLElement).hidden || element.classList.contains('hidden')
       || (element as HTMLElement).style?.display === 'none';

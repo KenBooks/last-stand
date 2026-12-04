@@ -96,8 +96,8 @@ async function gearPage(lab: Lab, screen: HTMLElement, canary: boolean): Promise
     if (item ? !label.includes(item.name) : !label.includes('empty') && !label.includes('locked')) wrong++;
   }
   if (wrong) problems.push(`heroes: ${wrong} of the equipment's slots aren't the ${hero.id}'s`);
-  if (items.length !== hero.profile.stash.length) {
-    problems.push(`heroes: the stash shows ${items.length} items, the ${hero.id} has ${hero.profile.stash.length}`);
+  if (items.length !== hero.profile.inventory.length) {
+    problems.push(`heroes: the stash shows ${items.length} items, the ${hero.id} has ${hero.profile.inventory.length}`);
   }
   const worn = slots.find((slot) => !slot.classList.contains('empty'));
   if (canary && worn) worn.draggable = true;

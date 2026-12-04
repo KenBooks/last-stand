@@ -35,8 +35,8 @@ import { spawnEnemy } from './entities/spawner';
 import { updateProjectiles, clearProjectiles } from './combat/projectiles';
 import { updateBurns, clearBurns } from './combat/burn';
 import { updateChargeMark } from './ui/chargeMark';
-import { loadProfile, savedClass, saveClass, addToStash, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
-import { initGround, updateGround, clearGround } from './game/groundItems';
+import { loadProfile, savedClass, saveClass, addToInventory, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
+import { initGround, updateGround, clearGround, throwPending } from './game/groundItems';
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, profileLook, readyLook } from './game/looks';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun } from './game/run';
@@ -342,7 +342,7 @@ async function boot() {
   // (the fight's loading bar rastered under the loading screen too, hidden as the lobby is entered: ui/readying.ts)
   layOutReadyingAhead();
   // an item picked up off the lobby floor goes back in the stash, marked new
-  initGround((it) => { if (!addToStash(G.profile, it)) return false; markNew([it]); renderMenu(); return true; });
+  initGround((it) => { if (!addToInventory(G.profile, it)) return false; markNew([it]); renderMenu(); return true; });
   initSync();
   initSession({ startRun: guestStarted, inProgress: (w) => showInProgress(w, guestWatch), startDuel: whenWarm(['fight'], guestDuel, READYING.fight), hostGone, changed: () => { renderCoop(); renderPvp(); sendLobbyChoice(); } });
   initCoop();
@@ -559,6 +559,8 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
   setZoom(CAMERA.lobbyZoom);
   if (!dummiesLater) spawnDummies();
   renderCoop();
+  // (a bank both stores had no room for: on the floor by the hero, where he came out)
+  throwPending();
   buildNextRunAhead();
 }
 
@@ -613,9 +615,23 @@ villageUse('training', cardUse((o) => {
   openPanels(null);
   showVillageCard(o);
 }));
+// (left, the stash alone is put away: the inventory open as he came to the chest stays open, from play: "moving
+// away from stash should only close stash and not the inventory .... if it was open before player accessed the
+// stash")
+let beforeChest: Panels = null;
 villageUse('stash', {
-  use() { clearForUse(); openPanels('chest'); completeStep('stash'); },
-  leave() { if (panelsOpen() === 'chest') openPanels(null); },
+  use() {
+    const before = panelsOpen();
+    if (before !== 'chest') beforeChest = before;
+    clearForUse();
+    openPanels('chest');
+    completeStep('stash');
+  },
+  leave() {
+    const back = beforeChest === 'inventory' ? 'inventory' : null;
+    beforeChest = null;
+    if (panelsOpen() === 'chest') openPanels(back);
+  },
   shows: () => panelsOpen() === 'chest',
 });
 villageUse('heroes', { use() { clearForUse(); askForHeroes(); }, shows: () => heroSelectOpen() });

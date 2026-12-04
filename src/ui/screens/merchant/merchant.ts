@@ -1,6 +1,6 @@
 // Odo's trade (`#merchant`, opened at his counter in his shop: game/rooms.ts, world/houses/merchant.ts), in three steps (from
 // play: "make it more intuitive to follow"): 1, choose one of his wares (its price shown on it); 2, offer gear from the
-// stash for it (each piece's value in the same unit, the stash dimmed with a hint until a ware is chosen); 3, the deal:
+// inventory for it (each piece's value in the same unit, the inventory dimmed with a hint until a ware is chosen); 3, the deal:
 // what you get beside what you give, its value against his price as a filled bar ("Value 18 of 20"), what's missing
 // said in words, and Trade, which says why it's held off. What's given goes to him for good (said under Trade); gear
 // thrown on the lobby's floor is another thing. Every piece has its tooltip, by the mouse and by a tap on touch, which
@@ -27,7 +27,7 @@ import { idOpen } from '../../domCache';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
-/** the piece of his he's asked for, and what of the stash is given for it */
+/** the piece of his he's asked for, and what of the inventory is given for it */
 let wanted: string | null = null;
 const given = new Set<string>();
 /** told as the screen is put away by its own button (the village forgets what it opened) */
@@ -48,7 +48,7 @@ function initMerchant(onClose: () => void): void {
     given.clear();
     for (const id of fewestFor(G.profile, piece)) given.add(id);
     render();
-    // (what it picked shown: the best pieces head the stash, which may be scrolled down past them)
+    // (what it picked shown: the best pieces head the inventory, which may be scrolled down past them)
     $('#merchant .mc-stash').scrollTop = 0;
     scrollToTop($('#merchant .mc-stash'));
   };
@@ -95,7 +95,7 @@ export function showMerchant(on: boolean): void {
 }
 
 /** A piece's tile: its icon in its rarity's colour, its name, and its value as a badge under it (`what`: "Price" on
- *  his wares, "Value" on the stash's: one unit, so the two read against each other). */
+ *  his wares, "Value" on the inventory's: one unit, so the two read against each other). */
 function tile(item: Item, what: string, value: number, picked: boolean, onPick: () => void): HTMLElement {
   const b = document.createElement('button');
   b.className = 'mc-item' + (picked ? ' picked' : '');
@@ -126,16 +126,16 @@ function render(): void {
   const piece = stock.find((it) => it.id === wanted);
   // (his trade's pieces, the best first, so a few rares are at hand before many commons; none above epic)
   const stash = $('#merchant .mc-stash');
-  const tradeable = p.stash.filter(takes).sort((a, b) => worth(b) - worth(a));
+  const tradeable = p.inventory.filter(takes).sort((a, b) => worth(b) - worth(a));
   stash.replaceChildren(...tradeable.map((it) => tile(it, 'Value', worth(it), given.has(it.id), () => {
     if (given.has(it.id)) given.delete(it.id); else given.add(it.id);
     render();
   })));
-  if (!tradeable.length) stash.textContent = 'Nothing in your stash he takes: bank some gear first.';
-  const kept = p.stash.length - tradeable.length;
-  $('#merchant .mc-count').textContent = `${p.stash.length} / ${RUN.bagLimit}`
+  if (!tradeable.length) stash.textContent = 'Nothing in your inventory he takes: bank some gear first.';
+  const kept = p.inventory.length - tradeable.length;
+  $('#merchant .mc-count').textContent = `${p.inventory.length} / ${RUN.stores.inventory}`
     + (kept ? ` · ${kept} legendary or better he won't take` : '');
-  // (the stash waits for a ware to be chosen: dimmed, and says so)
+  // (the inventory waits for a ware to be chosen: dimmed, and says so)
   $('#merchant .mc-give').classList.toggle('waiting', !piece);
   $('#merchant .mc-hint').textContent = piece
     ? `Click gear to offer it for ${piece.name}: its value adds up toward his price.`
@@ -170,7 +170,7 @@ function render(): void {
   says.textContent = `Value ${shown(o.worth)} of ${shown(o.price)}`;
   const extra = o.worth - o.price;
   need.classList.toggle('ok', o.enough);
-  need.textContent = !given.size ? 'Offer gear from your stash, or press Auto-fill cheapest.'
+  need.textContent = !given.size ? 'Offer gear from your inventory, or press Auto-fill cheapest.'
     : !o.enough ? `${shown(o.price - o.worth)} more value needed.`
       : extra >= 0.5 ? `Enough. He keeps the ${shown(extra)} over.` : 'Enough: ready to trade.';
   go.disabled = !o.enough;

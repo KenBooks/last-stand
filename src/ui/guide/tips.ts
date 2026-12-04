@@ -83,12 +83,12 @@ export const TIPS_PAGES: Tip[] = [
   {
     id: 'items', title: 'Items and the lobby floor',
     html: () => points('', [
-      'Open the inventory with I (or the Bag button on touch). Hover an item to compare it with what you wear; right-click (or tap, then Equip) to put it on.',
+      `Open the inventory with I (or the Bag button on touch): what you wear, and the ${RUN.stores.inventory} items you carry. Banked spoils come here first. Hover an item to compare it with what you wear; click (or tap, then Equip) to put it on, and click what you wear to take it off.`,
       'To get rid of an item, <b>drag it out onto the floor</b>, Shift-click it, or tap it and press Drop. It lands on the ground in the lobby.',
       `Changed your mind? Click its name on the floor to pick it up again: the time after its name is how long it has left. <b class="red">Anything left on the floor is gone after ${LASTS / 60} minutes, or once a run starts.</b>`,
-      'An item you wear comes off at the stash, the chest by the hall.',
-      `The stash holds ${RUN.bagLimit} items. Filter it by stat to find what you need.`,
-      'Each hero, and each save slot, keeps its own gear, stash and records.',
+      `The stash, the chest by the hall, keeps ${RUN.stores.stash} more. At the chest your inventory and the stash show together: <b>right-click</b> an item (or drag it across, or tap it, then Move) to move it from one to the other. A bank that fills your inventory puts the rest in the stash, then on the lobby floor.`,
+      'Filter both by stat to find what you need.',
+      'Each hero, and each save slot, keeps its own gear, inventory, stash and records.',
     ]),
   },
   {

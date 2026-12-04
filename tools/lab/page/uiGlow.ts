@@ -30,9 +30,10 @@ import { boxOf, middleOf, realWait } from './lab';
 import type { PagePoint } from './lab';
 import type { Lab, Pictured } from './lab';
 
-/** the stash's items while the glow is pictured: so many (more than its view shows, so a row is cut by its fade),
- *  in turn of these slots and rarities */
-const STASH_ITEMS = 60;
+/** the inventory's items while the glow is pictured: as many as it holds (more than its view shows on most screens,
+ *  so a row is cut by its fade), in turn of these slots and rarities: `RUN.stores.inventory`, written out so an A/B's
+ *  older side, with no `stores`, runs it too */
+const STASH_ITEMS = 40;
 const SLOTS: Slot[] = ['weapon', 'chest', 'head'];
 const RARITIES: RarityId[] = ['common', 'magic', 'rare', 'epic', 'legendary', 'ascendant', 'ultimate'];
 /** the slot whose stash item is hovered */
@@ -70,18 +71,18 @@ let railTurned = false;
  *  which would cover the items pictured. */
 export async function openGlow(lab: Lab): Promise<void> {
   await lab.reduceMotion(false);
-  kept = G.profile.stash;
-  G.profile.stash = Array.from({ length: STASH_ITEMS }, (_, index) => makeItem({
+  kept = G.profile.inventory;
+  G.profile.inventory = Array.from({ length: STASH_ITEMS }, (_, index) => makeItem({
     slot: SLOTS[index % SLOTS.length],
     rarity: RARITIES[index % RARITIES.length],
     cls: G.player.cls,
   }));
   menus.renderMenu();
   await showPanels(lab, 'chest');
-  railTurned = !document.getElementById('stash')?.checkVisibility();
+  railTurned = !document.getElementById('inventory')?.checkVisibility();
   const gearTab = document.querySelector('#lobby-rail [data-lt="gear"]');
   if (railTurned && gearTab) await lab.clickOn(gearTab);
-  const hovered = document.querySelector(`#stash .sitem[data-slot="${HOVERED}"]`);
+  const hovered = document.querySelector(`#inventory .sitem[data-slot="${HOVERED}"]`);
   if (!hovered) throw new Error(`lab: ui glow: no stash item for the ${HOVERED} to hover`);
   // (the mouse itself: a dispatched event lights the items but hovers nothing, and the loops run where it is)
   await hoverAt(lab, middleOf(hovered));
@@ -98,7 +99,7 @@ async function hoverAt(lab: Lab, at: PagePoint): Promise<void> {
 export async function closeGlow(lab: Lab): Promise<void> {
   await lab.mouseTo({ x: innerWidth / 2, y: innerHeight / 2 });
   await realWait(focusDelay() + FOCUS_SPARE_MS);
-  if (kept) G.profile.stash = kept;
+  if (kept) G.profile.inventory = kept;
   kept = null;
   menus.renderMenu();
   if (railTurned) document.querySelector<HTMLElement>('#lobby-rail [data-lt="hero"]')?.click();
@@ -115,7 +116,7 @@ export async function glowPictures(lab: Lab): Promise<Pictured[]> {
       animation.pause();
       animation.currentTime = moment;
     }
-    pictures.push(await lab.screen(`glow at ${moment} ms`, [], '#stash'));
+    pictures.push(await lab.screen(`glow at ${moment} ms`, [], '#inventory'));
   }
   return pictures;
 }
@@ -144,18 +145,18 @@ export async function glowShown(canary: boolean, lab: Lab): Promise<Found> {
   return { lines: [...glow.lines, ...fade.lines], problems: [...glow.problems, ...fade.problems] };
 }
 
-/** the least width and height (css px) a stash cell may be drawn at (a cell settled off an unlaid `#stash` on a
+/** the least width and height (css px) a stash cell may be drawn at (a cell settled off an unlaid `#inventory` on a
  *  sideways phone collapsed to 0 px wide/tall) */
 const CELL_LEAST_PX = 16;
 
 /** The glow's part of `glowShown`. */
 function litShown(canary: boolean): Found {
-  const cells = [...document.querySelectorAll('#stash > .sitem')];
+  const cells = [...document.querySelectorAll('#inventory > .sitem')];
   const collapsed = cells.filter((cell) => {
     const box = boxOf(cell);
     return box.width < CELL_LEAST_PX || box.height < CELL_LEAST_PX;
   }).length;
-  const lit = document.querySelectorAll('#stash .sitem.match').length;
+  const lit = document.querySelectorAll('#inventory .sitem.match').length;
   const planted = canary ? plantCanaries() : [];
   const unmask = canary ? plantMasks() : () => undefined;
   const masked = maskedParts();
@@ -240,15 +241,16 @@ function plantOpacityFade(): () => void {
 }
 
 /**
- * The stash's fade (its tab page's `::after`, laid over its last 18 px) read at the stash's top and at its end, the
+ * The inventory's fade (the grid the hovered items are in, under the doll: the stash's under it at the chest has
+ * none; its tab page's `::after`, laid over its last 18 px) read at the stash's top and at its end, the
  * mouse off the stash meanwhile (an item scrolled under it would take the hover): shown at the top while a row is cut
  * below, hidden at the end and wherever the stash fits; then the hovered item hovered again and the stash back at its
  * top. With `canary`, the fade is held shown.
  */
 async function fadeShown(canary: boolean, lab: Lab): Promise<Found> {
-  const stash = document.getElementById('stash');
+  const stash = document.getElementById('inventory');
   const page = stash?.parentElement;
-  const hovered = document.querySelector('#stash .sitem.focal');
+  const hovered = document.querySelector('#inventory .sitem.focal');
   if (!stash || !page || !hovered) return { lines: ['  the stash\'s fade: no stash or nothing hovered'], problems: [] };
   if (getComputedStyle(page, '::after').content === 'none') {
     const masked = getComputedStyle(stash).maskImage !== 'none';
@@ -306,7 +308,7 @@ function elementName(element: Element): string {
 }
 
 /** the hovered item's glow */
-const hoveredGlow = (): Element | null => document.querySelector('#stash .sitem.focal > .slot-glow');
+const hoveredGlow = (): Element | null => document.querySelector('#inventory .sitem.focal > .slot-glow');
 
 /** Whether `element` is drawn with a mask. */
 function isMasked(element: Element): boolean {
@@ -333,8 +335,8 @@ function maskedAround(): string[] {
 /** The mask canary: a mask on the hovered item's steady glow, named by its class, and one on the stash where it has
  *  none; returns what takes them off. */
 function plantMasks(): () => void {
-  const part = document.querySelector<HTMLElement>('#stash .sitem.focal .glow-steady');
-  const stash = document.querySelector<HTMLElement>('#stash');
+  const part = document.querySelector<HTMLElement>('#inventory .sitem.focal .glow-steady');
+  const stash = document.querySelector<HTMLElement>('#inventory');
   if (!part || !stash) return () => undefined;
   const stashMask = stash.style.maskImage;
   part.classList.add(GLOW_CANARIES.mask.name);
@@ -385,11 +387,11 @@ function countedWords(all: string[]): { words: string; count: number }[] {
  *  item not hovered turned round, as every lit item's loops ran. */
 function plantCanaries(): Animation[] {
   const planted: Animation[] = [];
-  const hovered = document.querySelector('#stash .sitem:hover');
+  const hovered = document.querySelector('#inventory .sitem:hover');
   const shadow = [{ boxShadow: '0 0 0 rgb(255 0 0)' }, { boxShadow: '0 0 12px rgb(255 0 0)' }];
   const { shadow: shadowCanary, spread: spreadCanary } = GLOW_CANARIES;
   if (hovered) planted.push(hovered.animate(shadow, { duration: 1000, iterations: Infinity, id: shadowCanary.name }));
-  const other = document.querySelector('#stash .sitem.match:not(:hover) .slot-glow');
+  const other = document.querySelector('#inventory .sitem.match:not(:hover) .slot-glow');
   const turn = [{ transform: 'none' }, { transform: 'rotate(1turn)' }];
   if (other) planted.push(other.animate(turn, { duration: 1000, iterations: Infinity, id: spreadCanary.name }));
   return planted;

@@ -1460,6 +1460,40 @@ export class Engine {
         wasm.engine_ui_content(this.__wbg_ptr, id, width, height);
     }
     /**
+     * The cursor the panels ask for at `x`, `y` (the UI's pixels): a split's handle's (1 up and down, 2 left and
+     * right), or none (0).
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    ui_cursor(x, y) {
+        const ret = wasm.engine_ui_cursor(this.__wbg_ptr, x, y);
+        return ret >>> 0;
+    }
+    /**
+     * Faults planted for a harness's canary (`ui/scroll.rs`'s `Faults`; 0: none).
+     * @param {number} faults
+     */
+    ui_faults(faults) {
+        wasm.engine_ui_faults(this.__wbg_ptr, faults);
+    }
+    /**
+     * Whether the last finger's press dragged a scroller: its lift presses nothing.
+     * @returns {boolean}
+     */
+    ui_finger_dragged() {
+        const ret = wasm.engine_ui_finger_dragged(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * The handle of the split being dragged, or -1.
+     * @returns {number}
+     */
+    ui_held_handle() {
+        const ret = wasm.engine_ui_held_handle(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * The topmost panel that takes the pointer at `x`, `y` (the UI's pixels), or -1.
      * @param {number} x
      * @param {number} y
@@ -1468,6 +1502,26 @@ export class Engine {
     ui_hit(x, y) {
         const ret = wasm.engine_ui_hit(this.__wbg_ptr, x, y);
         return ret;
+    }
+    /**
+     * What a press holds: a thumb or a handle (1), a finger scrolling (2), or nothing (0).
+     * @returns {number}
+     */
+    ui_holding() {
+        const ret = wasm.engine_ui_holding(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * A page's event told to the panels: the browser's own pointer events (down, move, up, cancel), the wheel, the
+     * mouse leaving the page and the window's blur, each as the page captures it, before its own handlers. A bar's
+     * press, a handle's drag and the wheel over a scroller are the engine's (taken: no handler of the page's hears
+     * them, `taken::TAKEN`); a finger's drag on a scroller says so (`taken::FINGER_DRAGGED`).
+     * @param {Event} event
+     * @returns {number}
+     */
+    ui_input(event) {
+        const ret = wasm.engine_ui_input(this.__wbg_ptr, event);
+        return ret >>> 0;
     }
     /**
      * A panel made with the page's id `id` inside `parent` (-1: the screen), before its child `before` (-1: at
@@ -1566,7 +1620,103 @@ export class Engine {
         wasm.engine_ui_screen(this.__wbg_ptr, width, height, scale);
     }
     /**
-     * The panels laid out now, if anything changed (the frame does it too): so a box is read as it will be drawn.
+     * A scroller's bar as last painted, for a harness: its track's left, top, width and height, its thumb's top and
+     * length (the UI's pixels), whether it shows and is lit; empty where it has none.
+     * @param {number} id
+     * @returns {Float32Array}
+     */
+    ui_scroll_bar(id) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.engine_ui_scroll_bar(retptr, this.__wbg_ptr, id);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayF32FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export3(r0, r1 * 4, 4);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * A scroller scrolled to `to` (the UI's pixels), held within its room as last laid out, gliding there where
+     * `glides`, its look does and the player didn't ask for reduced motion.
+     * @param {number} id
+     * @param {number} to
+     * @param {boolean} glides
+     */
+    ui_scroll_to(id, to, glides) {
+        wasm.engine_ui_scroll_to(this.__wbg_ptr, id, to, glides);
+    }
+    /**
+     * How far a scroller stands scrolled, where its glide is going and how far it can scroll (the UI's pixels);
+     * empty where it's none.
+     * @param {number} id
+     * @returns {Float32Array}
+     */
+    ui_scrolled(id) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.engine_ui_scrolled(retptr, this.__wbg_ptr, id);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayF32FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export3(r0, r1 * 4, 4);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * The panes `first` and `second` sharing their room by the handle `handle`, one over the other (`across`: side
+     * by side), each keeping `least_first` and `least_second` of it (the UI's pixels), the first `share` of both as
+     * it's first made.
+     * @param {number} handle
+     * @param {number} first
+     * @param {number} second
+     * @param {boolean} across
+     * @param {number} least_first
+     * @param {number} least_second
+     * @param {number} share
+     */
+    ui_split(handle, first, second, across, least_first, least_second, share) {
+        wasm.engine_ui_split(this.__wbg_ptr, handle, first, second, across, least_first, least_second, share);
+    }
+    /**
+     * A split's share moved by `by` (a key's step), each pane keeping its least.
+     * @param {number} handle
+     * @param {number} by
+     */
+    ui_split_by(handle, by) {
+        wasm.engine_ui_split_by(this.__wbg_ptr, handle, by);
+    }
+    /**
+     * A split's share (-1: none is made).
+     * @param {number} handle
+     * @returns {number}
+     */
+    ui_split_share(handle) {
+        const ret = wasm.engine_ui_split_share(this.__wbg_ptr, handle);
+        return ret;
+    }
+    /**
+     * Whether a scroller moved or a bar showed, hid or lit since last asked: the page's frame is drawn again.
+     * @returns {boolean}
+     */
+    ui_take_changed() {
+        const ret = wasm.engine_ui_take_changed(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * The split by `handle` taken away, its panes' own styles given back.
+     * @param {number} handle
+     */
+    ui_unsplit(handle) {
+        wasm.engine_ui_unsplit(this.__wbg_ptr, handle);
+    }
+    /**
+     * The panels' glides stepped and the panels laid out now, if anything changed (the frame does it too): so a box
+     * is read as it will be drawn.
      */
     ui_update() {
         wasm.engine_ui_update(this.__wbg_ptr);
@@ -2229,6 +2379,16 @@ function __wbg_get_imports() {
             const ret = arg0 === undefined;
             return ret;
         },
+        __wbg___wbindgen_jsval_eq_38d7bfbe4cc84039: function(arg0, arg1) {
+            const ret = arg0 === arg1;
+            return ret;
+        },
+        __wbg___wbindgen_number_get_934b640d0889af78: function(arg0, arg1) {
+            const obj = arg1;
+            const ret = typeof(obj) === 'number' ? obj : undefined;
+            getDataViewMemory0().setFloat64((arg0 >>> 0) + 8 * 1, isLikeNone(ret) ? 0 : ret, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, !isLikeNone(ret), true);
+        },
         __wbg___wbindgen_string_get_7ce8eee7fd327545: function(arg0, arg1) {
             const obj = arg1;
             const ret = typeof(obj) === 'string' ? obj : undefined;
@@ -2417,6 +2577,10 @@ function __wbg_get_imports() {
             const ret = arg0[arg1 >>> 0];
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
         },
+        __wbg_get_2080c49015e35254: function() { return handleError(function (arg0, arg1) {
+            const ret = Reflect.get(arg0, arg1);
+            return ret;
+        }, arguments); },
         __wbg_gpu_aa311a9494720027: function(arg0) {
             const ret = arg0.gpu;
             return ret;
@@ -2528,6 +2692,14 @@ function __wbg_get_imports() {
         },
         __wbg_mapAsync_84aeaa5780c9b8c7: function(arg0, arg1, arg2, arg3) {
             const ret = arg0.mapAsync(arg1 >>> 0, arg2, arg3);
+            return ret;
+        },
+        __wbg_matchMedia_b53687d22ec43649: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.matchMedia(getStringFromWasm0(arg1, arg2));
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        }, arguments); },
+        __wbg_matches_a47c420646498c64: function(arg0) {
+            const ret = arg0.matches;
             return ret;
         },
         __wbg_maxBindGroupsPlusVertexBuffers_5a483d2af94e57bc: function(arg0) {
@@ -2700,7 +2872,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_2270(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_2361(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -2715,9 +2887,24 @@ function __wbg_get_imports() {
             const ret = new Uint8Array(arg0, arg1 >>> 0, arg2 >>> 0);
             return ret;
         },
+        __wbg_now_043d245551b22f9c: function(arg0) {
+            const ret = arg0.now();
+            return ret;
+        },
         __wbg_onSubmittedWorkDone_f62945abb48d8a84: function(arg0) {
             const ret = arg0.onSubmittedWorkDone();
             return ret;
+        },
+        __wbg_performance_50e6a3f8dc80bbca: function(arg0) {
+            const ret = arg0.performance;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        },
+        __wbg_pointerLockElement_2a03445f48e55859: function(arg0) {
+            const ret = arg0.pointerLockElement;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        },
+        __wbg_preventDefault_cfb06b02e7406899: function(arg0) {
+            arg0.preventDefault();
         },
         __wbg_prototypesetcall_13162965d1fe7aa3: function(arg0, arg1, arg2) {
             Uint8Array.prototype.set.call(getArrayU8FromWasm0(arg0, arg1), arg2);
@@ -3415,8 +3602,15 @@ function __wbg_get_imports() {
             const ret = typeof window === 'undefined' ? undefined : window;
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
         },
+        __wbg_stopImmediatePropagation_25ea563dea9c329f: function(arg0) {
+            arg0.stopImmediatePropagation();
+        },
         __wbg_submit_c4379e221512d3fa: function(arg0, arg1, arg2) {
             arg0.submit(getArrayJsValueViewFromWasm0(arg1, arg2));
+        },
+        __wbg_target_e5cd9c7aa87dd8df: function(arg0) {
+            const ret = arg0.target;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
         },
         __wbg_then_656f253a5dd7d8ea: function(arg0, arg1, arg2) {
             const ret = arg0.then(arg1, arg2);
@@ -3425,6 +3619,13 @@ function __wbg_get_imports() {
         __wbg_then_e3f7f2d365708be8: function(arg0, arg1) {
             const ret = arg0.then(arg1);
             return ret;
+        },
+        __wbg_type_5f9ceabba7ef7a1a: function(arg0, arg1) {
+            const ret = arg1.type;
+            const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
         },
         __wbg_unconfigure_7ca436ff70c0bcc3: function(arg0) {
             arg0.unconfigure();
@@ -3455,28 +3656,28 @@ function __wbg_get_imports() {
             arg0.writeTexture(arg1, getArrayU8FromWasm0(arg2, arg3), arg4, arg5);
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 113, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2245);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 115, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2336);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 53, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1116);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 55, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1181);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 57, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1118);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 59, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1186);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 53, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1116_193);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 55, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1181_207);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 53, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1116_194);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 55, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1181_208);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -3509,18 +3710,18 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_1118(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_1118(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_1186(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_1186(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2270(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_2270(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_2361(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_2361(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_2245(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2336(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2245(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2336(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -3531,10 +3732,10 @@ function __wasm_bindgen_func_elem_2245(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1116(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1181(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1116(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1181(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -3545,10 +3746,10 @@ function __wasm_bindgen_func_elem_1116(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1116_193(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1181_207(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1116_193(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1181_207(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -3559,10 +3760,10 @@ function __wasm_bindgen_func_elem_1116_193(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1116_194(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1181_208(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1116_194(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1181_208(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {

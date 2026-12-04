@@ -10,7 +10,7 @@ import type { Lab, PagePoint } from './lab';
 import { G } from '../../../src/state';
 import { input, overPanels } from '../../../src/core/input';
 import { makeItem } from '../../../src/loot/items';
-import { equipFromStash } from '../../../src/loot/profile';
+import { equipItem } from '../../../src/loot/profile';
 import { CLASSES } from '../../../src/data/classes';
 import { CHEST } from '../../../src/data/village';
 import { faceCamera, saveCamera, settleCamera } from '../../../src/core/renderer';
@@ -34,16 +34,17 @@ const SETTLE = 12;
 /** how far the mouse moves off its press before the drag's way to its target (css px): past the kit's threshold */
 const PULL = 14;
 
-/** how many items the stash holds while it's dragged in: a player's late in a save (54 of 60 in the report) */
-const STASH_HELD = 54;
+/** how many items the inventory holds while it's dragged in: a player's late in a save (54 of 60 in the report,
+ *  when the stash was one store), with a slot free for the worn item taken off (a full inventory takes nothing) */
+const STASH_HELD = 39;
 
 /** The stash filled to `STASH_HELD` with items of the hero's class; the items added, to take out after. */
 function fillStash(): Set<string> {
   const added = new Set<string>();
   const cls = CLASSES[G.profile.classId];
-  while (G.profile.stash.length < STASH_HELD) {
+  while (G.profile.inventory.length < STASH_HELD) {
     const item = makeItem({ rarity: 'magic', ilvl: 5, cls });
-    G.profile.stash.push(item);
+    G.profile.inventory.push(item);
     added.add(item.id);
   }
   return added;
@@ -63,9 +64,9 @@ const PART_NAMED_MS = 1;
 
 const realNow = (): number => window.__labClock.realNow();
 
-/** the least width and height (css px) a stash cell may be drawn at: read off an unlaid `#stash` (e.g. `.menu-right`
- *  starting `display: none` on a sideways phone), cells past #0 collapsed to 0 px (2 px with their border) when
- *  `widthReads.ts` skipped first-layout wakeups */
+/** the least width and height (css px) a stash cell may be drawn at: read off an unlaid `#inventory` (e.g.
+ *  `.menu-right` starting `display: none` on a sideways phone), cells past #0 collapsed to 0 px (2 px with their
+ *  border) when `widthReads.ts` skipped first-layout wakeups */
 const CELL_LEAST_PX = 16;
 
 /** A drop as it was timed: the drop's own work (the page's handlers, in the mouse's release), the slowest of the
@@ -87,9 +88,9 @@ interface DropTimed {
 /** The stash's cells as drawn against their order on the page: how many were read, how many stand before the
  *  one before them (row by row, left to right), and how many are drawn narrower or shorter than `CELL_LEAST_PX`. The
  *  kit keeps a cell's panel as the list changes and moves it to its new place: one left where it was shows an item in
- *  another's cell, and one settled off an unlaid `#stash` collapses to its border alone. */
+ *  another's cell, and one settled off an unlaid `#inventory` collapses to its border alone. */
 function cellsInOrder(): { cells: number; outOfOrder: number; collapsed: number } {
-  const cells = [...document.querySelectorAll('#stash > .sitem')];
+  const cells = [...document.querySelectorAll('#inventory > .sitem')];
   let outOfOrder = 0;
   let collapsed = 0;
   let last = { x: -Infinity, y: -Infinity };
@@ -216,10 +217,11 @@ function worldPoint(): PagePoint {
 }
 
 /**
- * A right click on what the hero wears and on a stash item, at the chest (from play: "when using right click to
+ * A right click on what the hero wears and on an inventory item, at the chest (from play: "when using right click to
  * remove/add, it says can only cast skills in training yard, we need to suppress that here"): each is the panels',
- * taking the item off and putting one on, and the game takes neither as a press on the world, which casts or says
- * where skills are cast. `canary` presses on the world, which must be read as taken.
+ * taking the item off into the inventory and moving it on into the stash (at the chest a right click moves an item
+ * between the two stores), and the game takes neither as a press on the world, which casts or says where skills are
+ * cast. `canary` presses on the world, which must be read as taken.
  */
 export async function rightClickIsPanels(lab: Lab, canary: boolean): Promise<LightsChecked> {
   await viewBy(lab, 'top');
@@ -236,17 +238,19 @@ export async function rightClickIsPanels(lab: Lab, canary: boolean): Promise<Lig
     }
     const offTaken = await rightPressTaken(lab, middleOf(part(slotAt)));
     const cameOff = !G.profile.equipped[slot];
-    const back = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${slot}"][draggable="true"]`);
+    const back = document.querySelector<HTMLElement>(`#inventory .sitem[data-slot="${slot}"][draggable="true"]`);
+    const stashHeld = G.profile.stash.length;
     const onTaken = back ? await rightPressTaken(lab, middleOf(back)) : false;
-    const wentOn = Boolean(G.profile.equipped[slot]);
+    const moved = G.profile.stash.length === stashHeld + 1;
     const said = (taken: boolean): string => (taken ? 'taken by the game as a press on the world' : 'the panels\' alone');
     const line = `a right click on the worn ${slot}: ${cameOff ? 'came off' : 'still worn'}, ${said(offTaken)}; `
-      + `on a stash ${slot}: ${wentOn ? 'went on' : 'stayed in the stash'}, ${said(onTaken)}`;
-    const fine = cameOff && wentOn && !offTaken && !onTaken;
+      + `on an inventory ${slot}: ${moved ? 'moved to the stash' : 'stayed in the inventory'}, ${said(onTaken)}`;
+    const fine = cameOff && moved && !offTaken && !onTaken;
     return { lines: [line], problems: fine ? [] : [line], caught: null, moments: [] };
   } finally {
-    if (G.profile.equipped[slot]?.id !== item.id && G.profile.stash.some((one) => one.id === item.id)) {
-      equipFromStash(G.profile, item.id, slot);
+    const stored = [...G.profile.inventory, ...G.profile.stash].some((one) => one.id === item.id);
+    if (G.profile.equipped[slot]?.id !== item.id && stored) {
+      equipItem(G.profile, item.id, slot);
     }
     openPanels(null);
   }
@@ -274,27 +278,27 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
     const opened = canary ? null : cellsInOrder();
     const idle = canary ? null : await timeFrames(lab);
     const worn = middleOf(part(slotAt));
-    const off = await dragged(lab, worn, canary ? { x: worn.x + PULL, y: worn.y } : middleOf(part('#stash')));
+    const off = await dragged(lab, worn, canary ? { x: worn.x + PULL, y: worn.y } : middleOf(part('#inventory')));
     const cameOff = !G.profile.equipped[slot];
     const leftAfterOff = dragPictures();
     if (canary) {
       const line = `the worn ${slot} let go on its own slot: ${cameOff ? 'came off' : 'still worn'}`;
       return { lines: [line], problems: [], caught: !cameOff, moments: [] };
     }
-    const held = G.profile.stash.length;
-    const back = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${slot}"][draggable="true"]`);
+    const held = G.profile.inventory.length;
+    const back = document.querySelector<HTMLElement>(`#inventory .sitem[data-slot="${slot}"][draggable="true"]`);
     let wentOn = false;
     let on: DropTimed | null = null;
     if (back) {
       on = await dragged(lab, middleOf(back), middleOf(part(slotAt)));
       const nowWorn = G.profile.equipped[slot];
       // (a two-hander dragged onto a shield-bearer puts the shield back into the stash, keeping stash.length equal)
-      wentOn = Boolean(nowWorn) && !G.profile.stash.some((one) => one.id === nowWorn!.id);
+      wentOn = Boolean(nowWorn) && !G.profile.inventory.some((one) => one.id === nowWorn!.id);
     }
     const leftAfterOn = dragPictures();
     // (steady-state right-click off and on: the exact action from play that dropped 144 Hz to 70–115 fps)
     const rcOff = G.profile.equipped[slot] ? await rightClicked(lab, middleOf(part(slotAt))) : null;
-    const rcBack = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${slot}"][draggable="true"]`);
+    const rcBack = document.querySelector<HTMLElement>(`#inventory .sitem[data-slot="${slot}"][draggable="true"]`);
     const rcOn = rcBack ? await rightClicked(lab, middleOf(rcBack)) : null;
     const madeDragging = PIPELINES.made - madeBefore - madeOpening;
     const line = `the worn ${slot} dragged to the stash: ${cameOff ? 'came off' : 'still worn'}, `
@@ -340,10 +344,10 @@ export async function itemsDragged(lab: Lab, canary: boolean): Promise<LightsChe
     return { lines, problems, caught: null, moments: [after] };
   } finally {
     perfClock.now = clock;
-    G.profile.stash = G.profile.stash.filter((one) => !filled.has(one.id));
+    G.profile.inventory = G.profile.inventory.filter((one) => !filled.has(one.id));
     // (the hero as he was: the item he wore back on him, whatever a drag put there)
-    if (G.profile.equipped[slot]?.id !== item.id && G.profile.stash.some((one) => one.id === item.id)) {
-      equipFromStash(G.profile, item.id, slot);
+    if (G.profile.equipped[slot]?.id !== item.id && G.profile.inventory.some((one) => one.id === item.id)) {
+      equipItem(G.profile, item.id, slot);
     }
     openPanels(null);
   }
@@ -402,7 +406,7 @@ export async function itemsDroppedToFloor(lab: Lab, canary: boolean): Promise<Li
   const cls = CLASSES[G.profile.classId];
   const stashItem = makeItem({ rarity: 'epic', ilvl: 5, cls });
   const keepItem = makeItem({ rarity: 'magic', ilvl: 5, cls });
-  G.profile.stash.push(stashItem, keepItem);
+  G.profile.inventory.push(stashItem, keepItem);
   const blockDrop = (e: Event): void => {
     if (e.target === G.renderer.domElement) e.stopImmediatePropagation();
   };
@@ -414,17 +418,18 @@ export async function itemsDroppedToFloor(lab: Lab, canary: boolean): Promise<Li
     const floor = { x: innerWidth * 0.42, y: innerHeight * 0.58 };
     const panelHead = middleOf(part('.stash-head'));
     // (1) stash item dropped over a non-accepting part of the panel stays in the stash
-    const keepCell = document.querySelector<HTMLElement>(`#stash .sitem[data-slot="${keepItem.slot}"][draggable="true"]`);
+    const keepAt = `#inventory .sitem[data-slot="${keepItem.slot}"][draggable="true"]`;
+    const keepCell = document.querySelector<HTMLElement>(keepAt);
     if (!keepCell) throw new Error('lab: village: no stash item to drag onto panel header');
-    const stashBeforePanel = G.profile.stash.length;
+    const stashBeforePanel = G.profile.inventory.length;
     await dragDrop(lab, middleOf(keepCell), panelHead);
-    const stayedOnPanel = G.profile.stash.length === stashBeforePanel && groundDrops().length === 0
+    const stayedOnPanel = G.profile.inventory.length === stashBeforePanel && groundDrops().length === 0
       && dragPictures() === 0 && !dropPreview();
     // (2) hold stash item mid-drag over the terrace: preview ghost appears, clears over panel, reappears on floor
     const cleanChest = drawFrame(lab);
-    const firstCell = document.querySelector<HTMLElement>('#stash .sitem[draggable="true"]');
+    const firstCell = document.querySelector<HTMLElement>('#inventory .sitem[draggable="true"]');
     if (!firstCell) throw new Error('lab: village: no stash item to drag onto floor');
-    const stashCountBefore = G.profile.stash.length;
+    const stashCountBefore = G.profile.inventory.length;
     G.player.walkTo = null;
     const fromCell = middleOf(firstCell);
     await lab.mouseDown(fromCell);
@@ -444,7 +449,7 @@ export async function itemsDroppedToFloor(lab: Lab, canary: boolean): Promise<Li
     await lab.mouseUp(floor);
     await lab.step(12);
     const previewClearedOnDrop = !dropPreview();
-    const stashDropped = G.profile.stash.length === stashCountBefore - 1 && groundDrops().length === 1;
+    const stashDropped = G.profile.inventory.length === stashCountBefore - 1 && groundDrops().length === 1;
     const walked = Boolean(G.player.walkTo);
     const leftAfterStash = dragPictures();
     if (canary) {
@@ -504,7 +509,7 @@ export async function itemsDroppedToFloor(lab: Lab, canary: boolean): Promise<Li
     G.player.walkTo = null;
     G.player.place(savedPos, savedFacing);
     restoreCam();
-    G.profile.stash = G.profile.stash.filter((one) => one.id !== stashItem.id && one.id !== keepItem.id);
+    G.profile.inventory = G.profile.inventory.filter((one) => one.id !== stashItem.id && one.id !== keepItem.id);
     if (!G.profile.equipped[slot]) {
       G.profile.equipped[slot] = worn;
       G.player.recomputeStats(G.profile.equipped);

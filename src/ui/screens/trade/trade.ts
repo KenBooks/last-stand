@@ -1,4 +1,4 @@
-// The trade window between two players of a room (the trade itself is net/trade.ts): each side's offer and our stash
+// The trade window between two players of a room (the trade itself is net/trade.ts): each side's offer and our inventory
 // to fill ours from, every item with its tooltip (a tap pins it on touch, a second tap acts), both accepts, Accept and
 // Cancel. Over it, at the top of the screen, the ask (asked to trade: Trade or Decline; asking: Cancel) and the last
 // word of a trade (done, or off and why). Asked for from the room's list in Play together (ui/coop.ts).
@@ -95,7 +95,7 @@ function renderAsk(v: TradeView | null): void {
   $('#trade-ask-no').textContent = asked ? 'Decline' : 'Cancel';
 }
 
-/** The window: both offers, our stash, the accepts and why Accept can't be pressed. */
+/** The window: both offers, our inventory, the accepts and why Accept can't be pressed. */
 function renderWindow(v: TradeView): void {
   const partner = v.partner ? nameOf(v.partner) : 'Partner';
   const partnerClass = v.partner?.cls.id ?? null;
@@ -113,10 +113,10 @@ function renderWindow(v: TradeView): void {
       foot: mine ? `Offered by ${esc(partner)}` : `A ${esc(G.player.cls.name)} can't use it`, dim: !mine,
     });
   }), TRADE.most);
-  // our stash, best first, less what's in the offer
+  // our inventory, best first, less what's in the offer
   const inOffer = new Set(v.mine.map((it) => it.id));
   const full = v.mine.length >= TRADE.most;
-  const stash = G.profile.stash.filter((it) => !inOffer.has(it.id)).sort(byValue).map((it) => {
+  const stash = G.profile.inventory.filter((it) => !inOffer.has(it.id)).sort(byValue).map((it) => {
     const why = tradeLocked.has(it.id) ? 'Held for the trade until the host has settled it'
       : offerProblem(it, partnerClass) ?? (full ? `An offer holds ${TRADE.most} items at most` : null);
     return cell(it, {
@@ -125,7 +125,7 @@ function renderWindow(v: TradeView): void {
     });
   });
   fill($('#trade-stash'), stash, 0);
-  $('#trade-stash-count').textContent = `${G.profile.stash.length}/${RUN.bagLimit}`;
+  $('#trade-stash-count').textContent = `${G.profile.inventory.length}/${RUN.stores.inventory}`;
   $('#trade-mine-ok').classList.toggle('on', v.accepted);
   $('#trade-their-ok').classList.toggle('on', v.theirAccept);
   $('#trade-mine-ok').textContent = v.accepted ? '✓ You accept' : 'You have not accepted';

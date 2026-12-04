@@ -1,5 +1,5 @@
-// The lobby's panels (the inventory: equipment, attributes, skills; with the village's chest, the stash), summary,
-// pause and help modals. The village's objects open them (game/village.ts); I opens the inventory anywhere.
+// The lobby's panels (the inventory: equipment, attributes, skills and what the hero carries; with the village's chest,
+// the stash under it), summary, pause and help modals. The village's objects open them (game/village.ts); I opens the inventory anywhere.
 import { shownBox } from './kit/press';
 import { scrollToTop } from './kit/drawn';
 import { dialog } from './dialogs';
@@ -14,7 +14,8 @@ import { WAVES } from '../data/waves';
 import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
-import { equipFromStash, unequip, discard, discardEquipped, resetProfile, slotsFor } from '../loot/profile';
+import { equipItem, unequip, discard, discardEquipped, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
+import { otherStore, type StoreId } from '../loot/stores';
 import { throwItem, floorAt, previewDrop } from '../game/groundItems';
 import { saveSlot } from '../loot/saveSlots';
 import { openSaves } from './saves';
@@ -25,6 +26,7 @@ import { skillArt, skillIconHTML } from './skillArt';
 import { renderLoadoutEditor, openBook } from './loadoutEditor';
 import { itemIconSVG, slotPlaceholderSVG } from './itemIcons';
 import { renderAttributes } from './attributes';
+import { initStoreSplit } from './storeSplit';
 import { initStashFilter, renderStashFilter, openStashFilter, sortStash, matchesFilter } from './stashFilter';
 import { setVolumes, sfx, volumeSettings, type Volumes } from '../core/audio';
 import { isTouch } from './touch';
@@ -88,8 +90,8 @@ export interface MenuHooks {
   photo(): void;
 }
 
-/** What the lobby's panels show: the inventory (equipment, attributes and skills), the stash's chest (the inventory
- *  and the stash beside it), or nothing (the hero walks the village). */
+/** What the lobby's panels show: the inventory (equipment, attributes, skills and what he carries), the stash's chest
+ *  (the inventory and the stash under it), or nothing (the hero walks the village). */
 export type Panels = 'inventory' | 'chest' | null;
 
 let hooks: MenuHooks;
@@ -361,13 +363,21 @@ export function initMenus(h: MenuHooks): void {
     };
   });
   initStashFilter(renderMenu);
-  const stash = $('#stash');
-  stash.addEventListener('contextmenu', (e) => e.preventDefault());
-  stash.addEventListener('dragover', (e) => { if (drag?.from === 'equip') e.preventDefault(); });
-  stash.addEventListener('drop', (e) => {
-    e.preventDefault();
-    if (drag?.from === 'equip') { unequip(G.profile, drag.slot); sfx.click(); endDrag(); changed(); }
-  });
+  initStoreSplit();
+  for (const grid of document.querySelectorAll<HTMLElement>('#menu .store')) {
+    const into = grid.dataset.store as StoreId;
+    grid.addEventListener('contextmenu', (e) => e.preventDefault());
+    grid.addEventListener('dragover', (e) => { if (takesDrop(into)) e.preventDefault(); });
+    grid.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (!drag || !takesDrop(into)) return;
+      if (drag.from === 'equip') unequip(G.profile, drag.slot, into);
+      else moveItem(G.profile, drag.item.id, into);
+      sfx.click();
+      endDrag();
+      changed();
+    });
+  }
   // an item dragged out of the panels onto the game field is thrown on the floor (with a landing preview while held)
   const field = (t: EventTarget | null): boolean => t === G.renderer.domElement;
   document.addEventListener('dragover', (e) => {
@@ -389,12 +399,12 @@ export function initMenus(h: MenuHooks): void {
     const { from, item } = drag;
     newIds.delete(item.id);
     // it lands where it was let go (within a throw)
-    toss(from === 'stash' ? discard(G.profile, item.id) : discardEquipped(G.profile, drag.slot), floorAt(e.clientX, e.clientY));
+    toss(from === 'equip' ? discardEquipped(G.profile, drag.slot) : discard(G.profile, item.id), floorAt(e.clientX, e.clientY));
     sfx.salvage();
     endDrag();
     changed();
   });
-  // holding Shift in the sanctuary marks the stash items: Shift-click throws one on the floor
+  // holding Shift in the sanctuary marks the stores' items: Shift-click throws one on the floor
   const setShift = (on: boolean): void => { if (on !== shiftHeld) { shiftHeld = on; syncDiscard(); } };
   window.addEventListener('keydown', (e) => { if (e.key === 'Shift') setShift(true); });
   window.addEventListener('keyup', (e) => { if (e.key === 'Shift') setShift(false); });
@@ -411,7 +421,7 @@ export function initMenus(h: MenuHooks): void {
 export function layOutMenuAhead(): void {
   const menu = $('#menu');
   menu.classList.remove('hidden', 'stowed');
-  // (the chest's, the stash beside the rest: first rastered at the chest, a first visit's held Chrome 1.3 s there;
+  // (the chest's, the stash under the inventory: first rastered at the chest, a first visit's held Chrome 1.3 s there;
   // over the loading screen unseen, as the village's map is, as under it Chrome rasters them and draws nothing, and
   // their slide in was drawn first at the chest, 0.66 s)
   menu.dataset.open = 'chest';
@@ -492,7 +502,7 @@ export function panelsOpen(): Panels {
 }
 
 /** The inventory or the stash's chest shown, or nothing (`open` null: the hero walks the village). The inventory is
- *  the hero's equipment, attributes and skills; the chest's adds the stash beside them. */
+ *  the hero's equipment, attributes, skills and what he carries; the chest's adds the stash under them. */
 export function openPanels(open: Panels): void {
   const menu = $('#menu');
   const was = panelsOpen();
@@ -790,19 +800,19 @@ function makeEquipSlot(slot: Slot): EquipSlot {
   };
   const label = SLOT_INFO[slot].label;
   // a slot takes the items that fit it (a one-handed weapon also fits a dual-wielder's off-hand)
-  const fits = (): boolean => drag?.from === 'stash' && slotsFor(G.profile, drag.item).includes(slot);
+  const fits = (): boolean => !!drag && drag.from !== 'equip' && slotsFor(G.profile, drag.item).includes(slot);
   d.addEventListener('dragover', (e) => { if (fits()) { e.preventDefault(); d.classList.add('over'); } });
   d.addEventListener('dragleave', () => d.classList.remove('over'));
   d.addEventListener('drop', (e) => {
     e.preventDefault();
-    if (drag && fits()) { newIds.delete(drag.item.id); equipFromStash(G.profile, drag.item.id, slot); sfx.click(); endDrag(); changed(); }
+    if (drag && fits()) { newIds.delete(drag.item.id); equipItem(G.profile, drag.item.id, slot); sfx.click(); endDrag(); changed(); }
   });
   bindSlotFocus(d, slot);
-  // (taken off at the chest alone, where the stash is: by I a click sent it there from anywhere, from play,
-  // "clicking an item on character in I mode teleports it to stash")
-  const atStash = () => panelsOpen() !== 'inventory';
-  const how = () => (atStash() ? 'Click or drag to the stash to unequip · ' : 'Unequip at the stash · ')
-    + 'drag it onto the floor to throw it there';
+  // (taken off into the inventory, which shows with it anywhere: before the stash was split, it came off at the chest
+  // alone, as a click by I sent it to a stash out of sight; from play, "clicking an item on character in I mode
+  // teleports it to stash")
+  const how = () => (isFull(G.profile, 'inventory') ? 'Your inventory is full · ' : 'Click or drag to your inventory to unequip · ')
+    + (atChest() ? 'drag it onto the stash to put it there · ' : '') + 'drag it onto the floor to throw it there';
   bindTooltip(d, () => {
     if (state.locked && state.main) return lockedTooltip(state.main, state.swaps);
     const it = state.item;
@@ -812,7 +822,7 @@ function makeEquipSlot(slot: Slot): EquipSlot {
       ? `In the off-hand its damage bonus (the implicit) counts at ${OFFHAND_WEAPON * 100}%<br>${how()}` : how() };
   });
   const doUnequip = () => {
-    if (!atStash() || !state.item) return;
+    if (!state.item || isFull(G.profile, 'inventory')) return;
     unequip(G.profile, slot);
     hideTooltip();
     sfx.click();
@@ -823,7 +833,8 @@ function makeEquipSlot(slot: Slot): EquipSlot {
     if (!it) return;
     if (!isTouch()) { doUnequip(); return; }
     if (longPressClick()) return;
-    openItemSheet(it, false, 'Unequip', atStash() && G.profile.stash.length < RUN.bagLimit ? doUnequip : null, () => { toss(discardEquipped(G.profile, slot)); newIds.delete(it.id); sfx.salvage(); changed(); });
+    openItemSheet(it, false, 'Unequip', isFull(G.profile, 'inventory') ? null : doUnequip,
+      () => { toss(discardEquipped(G.profile, slot)); newIds.delete(it.id); sfx.salvage(); changed(); });
   };
   // (a long press is a context menu on Android: on touch it lights the slot's items, and unequips nothing)
   d.oncontextmenu = (e) => {
@@ -946,18 +957,27 @@ export function renderMenu(recompute = true): void {
   if (recompute) G.player.recomputeStats(p.equipped);
   renderAttributes($('#stats'));
 
-  // stash (sorted: rarity desc, then power; the stat filter moves its matches first)
-  setText($('#stash-count'), `(${p.stash.length}/${RUN.bagLimit})`);
+  // the inventory, and the stash (shown at the chest alone; sorted: rarity desc, then power; the stat filter moves its
+  // matches first)
   renderStashFilter();
-  const st = $('#stash');
-  // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)
-  if (st.dataset.kitKeyed === undefined) st.dataset.kitKeyed = '';
-  const sorted = sortStash(p.stash);
   const eqPower = new Map<Slot, number>();
   for (const slot of SLOTS) {
     const eqd = p.equipped[slot];
     if (eqd) eqPower.set(slot, itemPower(eqd));
   }
+  for (const store of STORES) renderStore(store, eqPower);
+
+  renderLoadoutEditor();
+}
+
+/** A store's grid: its count, its items' cells and the empty cells after them. */
+function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
+  const items = G.profile[store], size = RUN.stores[store];
+  setText($(`#${store}-count`), `(${items.length}/${size})`);
+  const grid = $(`#${store}`);
+  // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)
+  if (grid.dataset.kitKeyed === undefined) grid.dataset.kitKeyed = '';
+  const sorted = sortStash(items);
   const cells: HTMLElement[] = [];
   for (const it of sorted) {
     const d = stashCells.get(it) ?? stashCell(it);
@@ -967,30 +987,42 @@ export function renderMenu(recompute = true): void {
     if (d.className !== names) d.className = names;
     cells.push(d);
   }
-  for (let i = sorted.length; i < RUN.bagLimit; i++) cells.push(emptyCells[i] ??= emptyCell());
-  // (remove departed cells first: otherwise removing cell #0 shifts all 59 remaining cells via `insertBefore`)
+  const empty = (emptyCells[store] ??= []);
+  for (let i = sorted.length; i < size; i++) cells.push(empty[i] ??= emptyCell());
+  // (remove departed cells first: otherwise removing cell #0 shifts all the remaining cells via `insertBefore`)
   const keep = new Set<Element>(cells);
-  for (let i = st.children.length - 1; i >= 0; i--) {
-    const child = st.children[i];
+  for (let i = grid.children.length - 1; i >= 0; i--) {
+    const child = grid.children[i];
     if (!keep.has(child)) child.remove();
   }
   // (each left where it stands if it stands there already: a change of gear moves a cell or two)
   cells.forEach((cell, i) => {
-    if (st.children[i] !== cell) st.insertBefore(cell, st.children[i] ?? null);
+    if (grid.children[i] !== cell) grid.insertBefore(cell, grid.children[i] ?? null);
   });
-
-  renderLoadoutEditor();
 }
 
-/** each stash item's cell and the empty cells after them, kept from one render to the next: made again on every
- *  change of gear, all 60 were new elements, and the kit drew their panels and pictures again after them. With 54
+/** the two stores, in the order they're drawn */
+const STORES: StoreId[] = ['inventory', 'stash'];
+
+/** Whether the stash's chest is open: the stash shows under the inventory, and a right-click moves an item across. */
+const atChest = (): boolean => panelsOpen() === 'chest';
+
+/** Whether the item dragged now may be let go on `store`'s grid: worn gear taken off, or an item of the other store
+ *  (the stash's grid takes drops at the chest alone, where it shows). */
+function takesDrop(store: StoreId): boolean {
+  if (!drag || (store === 'stash' && !atChest()) || isFull(G.profile, store)) return false;
+  return drag.from === 'equip' || drag.from !== store;
+}
+
+/** each store item's cell and each store's empty cells after them, kept from one render to the next: made again on
+ *  every change of gear, all 60 were new elements, and the kit drew their panels and pictures again after them. With 54
  *  items held, an item taken off was a drop of 21 ms and a frame of 26 after it (from play: "FPS drops to 115 from
  *  144, when removing the item from character into inventory"; `lab village --only itemsDragged`). An item is its
  *  own key: taken off and put on, it is the one object in the stash's list or a slot. */
 const stashCells = new WeakMap<Item, HTMLElement>();
-const emptyCells: HTMLElement[] = [];
+const emptyCells: Partial<Record<StoreId, HTMLElement[]>> = {};
 
-/** An empty cell of the stash. */
+/** An empty cell of a store. */
 function emptyCell(): HTMLElement {
   const d = document.createElement('div');
   d.className = 'sitem';
@@ -998,8 +1030,9 @@ function emptyCell(): HTMLElement {
   return d;
 }
 
-/** A stash item's cell: its icon, its tooltip, and what a click, a right-click and a drag of it do. Its class names
- *  are the render's, which change with what he wears. */
+/** A store item's cell: its icon, its tooltip, and what a click, a right-click and a drag of it do (the store it's in
+ *  read as it's used: a cell goes with its item from one store's grid to the other's). Its class names are the
+ *  render's, which change with what he wears. */
 function stashCell(it: Item): HTMLElement {
   const d = document.createElement('div');
   const color = rarityOf(it.rarity).color;
@@ -1010,32 +1043,64 @@ function stashCell(it: Item): HTMLElement {
   d.innerHTML = iconMarkup + GLOW;
   d.firstElementChild?.setAttribute('data-kit-svg', iconMarkup);
   bindSlotFocus(d, it.slot);
-  bindTooltip(d, () => ({ ...itemTooltip(it)(), foot: 'Right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there' }));
-  const equip = () => { newIds.delete(it.id); equipFromStash(G.profile, it.id); hideTooltip(); sfx.click(); changed(); };
+  bindTooltip(d, () => ({ ...itemTooltip(it)(), foot: cellFoot(it) }));
+  const equip = () => { newIds.delete(it.id); equipItem(G.profile, it.id); hideTooltip(); sfx.click(); changed(); };
   const throwOut = () => { newIds.delete(it.id); toss(discard(G.profile, it.id)); };
+  // (at the chest: to the other store, or nothing where it's full; the touch sheet's Move says which)
+  const move = () => {
+    if (!moveItem(G.profile, it.id)) return;
+    newIds.delete(it.id);
+    hideTooltip();
+    sfx.click();
+    changed();
+  };
   d.onclick = (e) => {
     if (longPressClick()) return;
-    if (isTouch()) { openItemSheet(it, true, 'Equip', equip, () => { throwOut(); sfx.salvage(); changed(); }); return; }
+    if (isTouch()) {
+      openItemSheet(it, true, 'Equip', equip, () => { throwOut(); sfx.salvage(); changed(); }, atChest() ? move : undefined);
+      return;
+    }
     if (!e.shiftKey) { equip(); return; }
     throwOut();
     hideTooltip();
     sfx.salvage();
     changed();
   };
-  d.oncontextmenu = (e) => { e.preventDefault(); if (!isTouch()) equip(); };
-  makeDraggable(d, { from: 'stash', item: it, slot: it.slot });
+  d.oncontextmenu = (e) => {
+    e.preventDefault();
+    if (isTouch()) return;
+    if (atChest()) move();
+    else equip();
+  };
+  makeDraggable(d, () => ({ from: storeOf(G.profile, it.id) ?? 'inventory', item: it, slot: it.slot }));
   stashCells.set(it, d);
   return d;
 }
 
+/** What a store item's card says at its foot: what a click, a right-click and a drag do with it where it's shown. */
+function cellFoot(it: Item): string {
+  if (!atChest()) return 'Click, right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there';
+  const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
+  const move = isFull(G.profile, into) ? `your ${into} is full` : `right-click or drag to move it to your ${into}`;
+  return `Click to equip · ${move} · Shift-click, or drag it onto the floor, to throw it there`;
+}
+
 // --- touch: a tapped item opens a sheet with its card and what can be done with it ----
-function openItemSheet(it: Item, compare: boolean, label: string, act: (() => void) | null, dropIt: () => void): void {
+/** `move`: a store item's at the chest, to the other store (its button says which, and is off where that's full). */
+function openItemSheet(it: Item, compare: boolean, label: string, act: (() => void) | null, dropIt: () => void,
+  move?: () => void): void {
   hideTooltip();
   const box = $('#item-sheet');
   const close = () => box.classList.add('hidden');
   $('.is-card', box).innerHTML = itemTooltip(it, compare)().html;
+  const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
+  const shift = $<HTMLButtonElement>('.is-move', box);
+  shift.classList.toggle('hidden', !move);
+  shift.disabled = !!move && isFull(G.profile, into);
+  shift.textContent = shift.disabled ? `To ${into} (full)` : `To ${into}`;
+  shift.onclick = () => { close(); move?.(); };
   const a = $<HTMLButtonElement>('.is-a', box);
-  a.textContent = act ? label : `${label} (stash full)`;
+  a.textContent = act ? label : `${label} (inventory full)`;
   a.className = 'btn primary is-a';
   a.disabled = !act;
   a.onclick = () => { close(); act?.(); };
@@ -1148,8 +1213,9 @@ function bindSlotFocus(el: HTMLElement, slot: Slot): void {
 }
 
 // --- item drag & drop -------------------------------------------------------------
-/** `slot`: where an equipped item came from (a weapon can sit in the off-hand) */
-interface ItemDrag { from: 'stash' | 'equip'; item: Item; slot: Slot }
+/** `from`: the store an item came from, or what he wears; `slot`: where an equipped item came from (a weapon can
+ *  sit in the off-hand) */
+interface ItemDrag { from: StoreId | 'equip'; item: Item; slot: Slot }
 let drag: ItemDrag | null = null;
 
 function makeDraggable(el: HTMLElement, payload: ItemDrag | (() => ItemDrag | null), mark = true): void {
@@ -1164,8 +1230,8 @@ function makeDraggable(el: HTMLElement, payload: ItemDrag | (() => ItemDrag | nu
     focusSlot(null);
     e.dataTransfer!.effectAllowed = 'move';
     e.dataTransfer!.setData('text/plain', got.item.id);
-    if (got.from === 'stash') document.querySelector(`.eslot[data-slot="${got.item.slot}"]`)?.classList.add('droppable');
-    else $('#stash').classList.add('droppable');
+    if (got.from !== 'equip') document.querySelector(`.eslot[data-slot="${got.item.slot}"]`)?.classList.add('droppable');
+    for (const store of STORES) if (takesDrop(store)) $(`#${store}`).classList.add('droppable');
   });
   el.addEventListener('dragend', endDrag);
 }
@@ -1178,7 +1244,7 @@ function endDrag(): void {
   document.querySelectorAll('.droppable, .over').forEach((n) => n.classList.remove('droppable', 'over'));
 }
 
-// --- Shift: a click throws a stash item on the floor ---------------------------------
+// --- Shift: a click throws a store's item on the floor ---------------------------------
 let shiftHeld = false;
 
 function syncDiscard(): void {
@@ -1191,19 +1257,19 @@ function changed(): void {
   renderMenu(false);
 }
 
-export function showSummary({ training, outcome, wave, score, kills, bag, lost = [], replaced = [], note, watch }: RunSummary): void {
+export function showSummary({ training, outcome, wave, score, kills, bag, toStash = [], floor = [], note, watch }: RunSummary): void {
   const box = $('#summary');
   const dead = outcome === 'dead';
-  const gone = new Set(lost.map((it) => it.id));
-  const kept = bag.filter((it) => !gone.has(it.id));
+  const s = (n: number): string => (n === 1 ? '' : 's');
+  const carried = bag.length - toStash.length - floor.length;
   const t = $('.sm-title', box);
   t.textContent = training ? 'Training Complete' : dead ? 'You Have Fallen' : 'Spoils Secured';
   t.classList.toggle('dead', dead);
   $('.sm-sub', box).innerHTML = training ? 'Holographic foes. No loot, score or records earned.' : dead
     ? (bag.length ? `The arena claims your <b class="red">${bag.length}</b> unbanked item${bag.length === 1 ? '' : 's'}, never seen.` : 'You carried nothing out — and lost nothing.')
-    : `${kept.length} item${kept.length === 1 ? '' : 's'} moved to your stash.${
-      replaced.length ? ` Stash full: ${replaced.length} weaker stash item${replaced.length === 1 ? '' : 's'} salvaged to make room.` : ''}${
-      lost.length ? ` <b class="red">${lost.length} discarded — nothing weaker left in the stash.</b>` : ''}`;
+    : `${carried} item${s(carried)} moved to your inventory.${
+      toStash.length ? ` Inventory full: ${toStash.length} put in your stash.` : ''}${
+      floor.length ? ` <b class="red">Both full: ${floor.length} left on the lobby floor. Pick ${floor.length === 1 ? 'it' : 'them'} up before your next run.</b>` : ''}`;
   $('.sm-stats', box).innerHTML = `<div><b>${wave}</b>Wave</div><div><b>${score.toLocaleString()}</b>Score</div><div><b>${kills}</b>Slain</div>`;
   const items = $('.sm-items', box);
   items.className = 'sm-items';
@@ -1222,7 +1288,7 @@ export function showSummary({ training, outcome, wave, score, kills, bag, lost =
     let heard = -Infinity;
     bag.slice().sort(byValue).forEach((it, i) => {
       const c = document.createElement('span');
-      c.className = 'chip reveal' + (gone.has(it.id) ? ' lost' : '');
+      c.className = 'chip reveal';
       c.style.color = rarityOf(it.rarity).color;
       c.dataset.r = it.rarity;
       const at = 0.3 + i * step;
@@ -1238,7 +1304,7 @@ export function showSummary({ training, outcome, wave, score, kills, bag, lost =
     });
     revealing = !still && bag.length > 0;
   }
-  if (!dead) markNew(kept);
+  if (!dead) markNew(bag);
   $('.sm-note', box).textContent = note ?? '';
   // in co-op the others may fight on: the button then watches them, and the lobby follows the run's end
   $('#btn-summary').textContent = watch ? 'Watch the rest of the run' : 'Return to the Sanctuary';

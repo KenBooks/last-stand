@@ -110,7 +110,9 @@ export interface RunState {
 
 export interface RunSummary {
   training?: boolean;
-  outcome: 'dead' | 'banked'; wave: number; score: number; kills: number; bag: Item[]; lost?: Item[]; replaced?: Item[]; note?: string;
+  outcome: 'dead' | 'banked'; wave: number; score: number; kills: number; bag: Item[];
+  /** banked: the items the inventory had no room for, in the stash, and those neither had room for, on the floor */
+  toStash?: Item[]; floor?: Item[]; note?: string;
   /** shown with the run still going on for others (co-op): its button watches them */
   watch?: boolean;
 }
@@ -682,7 +684,7 @@ function finishLocal(kind: 'banked' | 'dead', note?: string): void {
   aleRunEnds();
   const rec = G.profile.records;
   ui.hideDecision();
-  let extra: { lost?: Item[]; replaced?: Item[] } = {};
+  let extra: { toStash?: Item[]; floor?: Item[] } = {};
   if (!r.training && kind === 'banked') {
     // banking unlocks this wave as a start; dying does not
     const best = rec.bestBanked;
@@ -693,7 +695,7 @@ function finishLocal(kind: 'banked' | 'dead', note?: string): void {
     rec.bestScore = Math.max(rec.bestScore, Math.round(r.score));
     // (the waves cleared: a bank comes after its wave is won, a death during it)
     const cleared = r.wave - r.first + (kind === 'banked' ? 1 : 0);
-    recordRunEnd(kind, cleared, G.time - r.started, kind === 'banked' ? r.bag.filter((i) => !extra.lost?.includes(i)) : []);
+    recordRunEnd(kind, cleared, G.time - r.started, kind === 'banked' ? r.bag : []);
     if (!r.tallied) tally(r);
     saveProfile(G.profile);
   }
