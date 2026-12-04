@@ -108,6 +108,20 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `lab.ts`: `drawn`'s lit pictures (`lab.drawn`, the close-ups `glow` and others read) are read off the engine's canvas in the task that drew them (`shownIn`, `readOpaque`): they were cropped from three's canvas, blank under the engine, and `lab glow` read no glow on any item, every reading of it passing over nothing. A measure that reads pixels names the canvas it reads (`drawnCanvas` in `pixels.ts`), never `G.renderer.domElement` (three's canvas then; the engine's now, three's renderer gone, #973). An element the kit draws in its place (`.kit-mirror`, hidden off
   the page) is read and pressed where the engine draws it (`boxOf`, `middleOf`: `drawnAt` in `ui/kit/press.ts`):
   read off the page, the choice's buttons were 1 px boxes in the window's corner.
+- `levelDrawn.ts`, `lightReached.ts`: a quality level set in play isn't drawn at once. The engine draws on with the
+  making of the level before (its lit shaders, and the scene graded from a frame of light or drawn straight onto the
+  screen) until the new one's pipelines have compiled aside, some 50 of them, on the browser's own time
+  (`src/engine/plainSet.ts`), and `lab.step` never lets the browser go: a measure that sets a level and reads a frame
+  a few steps on reads the level before's making. `light` did, and read Very low's canopy by which level stood before
+  and how many views had gone by (the forest through the eyes at 90°, the top third: 0.078 of white after High or
+  Low, 0.055 booted in it; 0.055 each way waited for, 0.062 since #1131), which passed for a state the game leaves
+  behind. `light`'s `settle` waits for the compiles by `drawnWhole` too since #1131, which lets the switch come. A
+  measure that sets a level awaits `levelDrawn` before it reads: the frame drawn again and the browser let go until
+  the engine has switched (`rustSwitching`), the game not stepped meanwhile, so its clock stands where every run has
+  it. `light --reached` holds a level to itself however it was reached; its canary is the level read early. Still
+  setting a level and reading on without it: `sceneCost.ts`, `gpuPasses.ts`, `profile.ts`, `perf.ts`, `glowCost.ts`,
+  `itemGlow.ts`, `fire.ts`, `pottery.ts`, `villageGrassLow.ts`, `villageLampsLow.ts`, `villageSweep.ts`
+  (`villageBloomLow.ts` and `rustPlain.ts` wait by their own).
 - `lobbyStart.ts`, `lobbyFrames.ts`: `lab lobbystart` lets the page's time pass between the frames it steps (`LabClock.flow`) and puts the browser's clock in `perfClock`'s place: the game times the slices it spreads over frames by them (`builtInSlices`, `tickDetail`, a warm-up's compile), and on the lab's clock, standing still, none ever ended, so a hero's whole build, 11 poses of a hall hero and every hero's simplified triangles each read as one task of 60 to 350 ms that a player's browser spreads over frames. What held the page between frames is the message round trips that ran a task (`untilResumed`), not the time a slice waited for a worker. Its ceiling is 25 ms (two warm-up tasks of up to 10 ms can run between two frames); the aim is 12. The heroes' fewer triangles are made in the game's worker under it (`detailOnPage(false)`), and on the page everywhere else in the lab, by the fixed clock (`detailOnPage` in `lab.ts` calls the game's where the tree has it: an A/B copies the lab's page code into main's tree, and a named import of an export main hasn't got stopped the page loading there). `--held` sets `WARM_BEHIND.heldMost` to 0, as a phone's GPU holds the frames behind which the lab's never does.
 - `looks.ts`, `haze.ts`: a look (wire, faces, parts) is drawn by the engine (`drawnByEngine`), its pipelines made
   first on the browser's time (`readyLook`, which a command awaits before picturing in it; a draw left out throws).

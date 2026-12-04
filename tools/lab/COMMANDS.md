@@ -82,7 +82,7 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 - `labels`: a world label a full atlas kept out (the atlas filled with name tags until one finds no slot, a few given back, too few to pack it again: the tag drawn within 3 frames)
 - `legal`: gear and hits held to what honest play makes (#1058): every class's honest rolls and a signed save kept as they are; a save typed up to 20000% cut down and named a cheater's, signed or not; forged gear adding up to no more than a full legal set; gear sent past its sender's reach cut to it; each skill's hits under the co-op cap; `--canary` leaves the typed value in the save
 - `legtape`: every leg IK call written down as the hero walks, turns and stops among walking foes (its arguments, the joints before and after, what it gave back), a tape Bulwark's port of the leg IK replays and is held to
-- `light`: the frame's light as the player sees it (the hero standing in each biome, view and facing, the frame drawn and read back from the canvas: its light as a share of the screen's white, by thirds, its brightest pixels, near white and past it; `--biomes village` the lobby's village by day and night, out of doors and in each house's room; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, `--resolutions` draw each again at every quality level and Resolution, none brighter or darker than the first; `--at`, `--zoom` by what can be too bright)
+- `light`: the frame's light as the player sees it (the hero standing in each biome, view and facing, the frame drawn and read back from the canvas: its light as a share of the screen's white, by thirds, its brightest pixels, near white and past it; `--biomes village` the lobby's village by day and night, out of doors and in each house's room; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, `--resolutions` draw each again at every quality level and Resolution, none brighter or darker than the first, `--reached` each level the same however it was reached; `--at`, `--zoom` by what can be too bright)
 - `live <step>`: a page kept between steps for trying by hand (start, picture in any look with a reference over it, inspect, eval, frames): under a second a picture
 - `lobbystart`: a return's lobby from its reveal, frame by frame, till nothing is left to do behind it: the page reloaded as a player opens the game again, each frame stepped and drawn and timed by the browser's clock (the game's frame, the queue's building, each warm-up's slices after it), over its first 2 s, to 10 s and after; the most work behind the lobby a frame at most 25 ms (`--canary`: each hero built whole behind it)
 - `log`: the battle log held to every hit as it lands (each skill cast at foes, in each way of holding weapons: each hit listed once and in turn, under its skill, on its foe, for what it dealt, of its type, a crit and a kill as they were, the panel showing every line; three foes striking, one shooting and one slamming the hero: each blow under the foe's name and attack, for what it took and what was stopped; each row naming the hero alone on his side; paused, nothing listed)
@@ -387,6 +387,20 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   The canvas is read through a 2D canvas in the same task as the draw (`webGpuPixels` in
   `page/pixels.ts`, SDR only): with `--levels`, it caught WebGPU's Low and Very low a fifth brighter than High in the
   forest, their shadows untaken. Run it with `--boot verylow` too, where a level's pipelines are built plain.
+  `--reached` holds each level's frame to itself however the level was reached (`page/lightReached.ts`): as the page
+  booted in it (`--boot`) and set from each other level (`--levels verylow` alone: from High and from Low), each part
+  of the frame (its mean, each third) within 0.004 of white over what that part is apart from itself in time, read
+  eight times more with nothing changed, all from 300 frames after the set-up (the forest's middle third reads 0.007
+  brighter from some 200 frames on, at any level). A level set in play is drawn on by the making of the level before
+  until its own pipelines have compiled aside (`src/engine/plainSet.ts`), and `light` read its frame 30 frames after
+  setting it: Very low, drawn straight onto the screen, was read by High's graded making, 0.078 of white in the
+  forest's top third through the eyes at 90° after High or after Low, and 0.055 booted in it (or by a full run's
+  seventh view, its pipelines compiled by then). Every level's frame is read by its own making now
+  (`page/levelDrawn.ts`, the switch itself waited for; since #1131 `settle`'s `drawnWhole` waits for the compiles
+  too): 0.055 each way then, 0.062 since #1131 gave Very low the sun's gleam. `--canary` reads each level before its
+  making is switched to too, which must be found apart where one of the two levels is drawn straight onto the screen
+  (Very low's top third 0.02 apart; Low read by High's making reads as Low), and the last reading at twice the
+  exposure.
 - `passes`: what each of the frame's passes takes of the GPU (`page/gpuPasses.ts`, `--device` to play a slow
   device's GPU), as the engine times them within one frame (`src/perf/gpuParts.ts`, Bulwark's `gpu/parts.rs`, the
   profile's "the frame by its parts"): every pass stamped at its start and its end, the scene a pass for each run of

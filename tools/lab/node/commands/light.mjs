@@ -53,7 +53,7 @@ export default {
     + 'pixels, near white and past it; `--biomes village` the lobby\'s village by day and night, out of doors and '
     + 'in each house\'s room; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, '
     + '`--resolutions` draw each again at every quality level and Resolution, none brighter or darker than the '
-    + 'first; `--at`, `--zoom` by what can be too bright)',
+    + 'first, `--reached` each level the same however it was reached; `--at`, `--zoom` by what can be too bright)',
   help: 'the frame\'s light as the player sees it: the hero standing in each biome, view and facing, the frame '
     + 'drawn and read back from the canvas, its light as a share of the screen\'s white (mean, by thirds, its '
     + 'brightest pixels, near white and past it): tools/lab/out/light',
@@ -112,6 +112,12 @@ export default {
       usage: 'a,b',
       help: 'and at these Resolutions, shares of the screen each way, at every level (1,0.5,0.25)',
     },
+    reached: {
+      kind: 'switch',
+      help: 'with --levels, each level read as the page booted in it (--boot) and reached from each other level '
+        + 'too, its frame the same however it was reached: one apart is a problem (--levels verylow alone: reached '
+        + 'from high and from low)',
+    },
     walk: {
       kind: 'number',
       usage: 'frames',
@@ -150,7 +156,8 @@ export default {
       const hdr = options.hdr ? { paper: options.paper ?? 1, peak: options.peak ?? 3 } : undefined;
       const settings = lightSettings(options);
       const walk = options.walk ?? 0;
-      const command = { scenario, pictures: options.pictures !== false, canary, hdr, settings, walk };
+      const reached = Boolean(options.reached);
+      const command = { scenario, pictures: options.pictures !== false, canary, hdr, settings, walk, reached };
       reports.push(await side.command('light', command));
     }
     return {
