@@ -12,7 +12,7 @@ import {
 } from '../core/seeThrough';
 import { G } from '../state';
 import { RUN } from '../data/balance';
-import { CAMPFIRE, VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '../data/village';
+import { VILLAGE_OBJECTS, YARD, inYard as inYardGround, worldToYard, type VillageObject } from '../data/village';
 import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
@@ -453,8 +453,13 @@ export const villageObject = (id: string): VillageObject | undefined => OBJECTS.
 
 export { armedEverywhere } from './yardBounds';
 
-/** (`inYard` is the yard's data's: the foes ask it, with nothing of the village's to load) */
-export { inYard };
+/** Whether a point is in the training yard, and the hero out of doors: a room is shown in the village's place, and the
+ *  stone chamber's cavern spreads over the yard's ground, where its dummies' names showed and every skill could be
+ *  cast (Kenneth's round 9 of #1130). (The yard's own test is its data's: the foes ask it, with nothing of the
+ *  village's to load.) */
+export function inYard(x: number, z: number): boolean {
+  return !G.arena.room && inYardGround(x, z);
+}
 
 /** The hand and labels already on screen when a menu takes the pointer.
  *  A solo pause skips the next update of the world and its labels. */
