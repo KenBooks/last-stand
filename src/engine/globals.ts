@@ -61,6 +61,13 @@ export const TUNE = tunable('rust', {
   lowRes: 1,
   /** the scene's depth drawn ahead of its shading: what's opaque shaded once a pixel (0: in one pass) */
   depthFirst: 1,
+  /** the scene's depth stored as its pass ends even where nothing reads it after, a frame drawn straight onto the
+   *  screen (0: let go there, as the game draws: a GPU that draws by tiles writes none back to memory, 0.7 ms of
+   *  the S25's 11.5 ms frame at Very low, S293-17EC; 1: a profile's part) */
+  depthKept: 0,
+  /** what's over the scene drawn: the edges, the outline, the labels, the panels (0: none, a profile's: each is
+   *  a pass on the screen the GPU's clock doesn't see where the scene's pass ends the frame) */
+  overDrawn: 1,
   /** the sun's shadow kept on the frames the game leaves it out of (0: drawn every frame, a profile's) */
   shadowTurns: 1,
   /** what's see-through drawn solid, with what's opaque, while its kind thins nothing (`Materials.solidNow`) */

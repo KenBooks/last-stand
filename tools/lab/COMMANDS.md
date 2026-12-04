@@ -433,7 +433,11 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   at Low and Very low, the lit shader whole against the plain levels' (72 in the forest) make
   theirs and are left out of it: 94 in the crypt at the phone's pixels, the profile 24 s), and the forest's frame
   read 6.8 to 9 ms, the canary 1.99
-  to 2.1 times. It keeps no copy of the
+  to 2.1 times. Its last section is the frame as shown at several loads against the display's own frames
+  (`page/profileLadder.ts`: each rung timed, none lost, the sizes left as found, no pipeline made by a way that
+  draws the frame as it is, each rung drawn again read by the GPU's clock between two of its drawings, a canary of
+  30 ms of work a frame outside the GPU's clock and one of 20 ms of the page's work between two drawings). It keeps
+  no copy of the
   parts: it runs the game's, so it can't be run `--ab` against a commit from before it.
 - `scenecost`: what each kind of work in the scene pass takes of the GPU (`page/sceneCost.ts`), at a level's
   settings (`--level`, low) and the screen's own pixels, whatever the level's cap: the resolution is never what's

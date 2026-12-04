@@ -15,6 +15,8 @@ import { keepAwake } from './awake';
 import { gpuParts, type GpuParts } from './gpuParts';
 import { gpuDone, pipelinesMade } from '../core/webgpu';
 import { frameParts, type ScenePart } from './sceneParts';
+import { ladderFrames, shownLadder, type ShownWay } from './shownLadder';
+import type { ShownLadder } from './shownSteps';
 import { frameSent, framesAhead } from './gpuAhead';
 import { engineDevice } from '../engine/pipelinesAside';
 
@@ -89,6 +91,9 @@ export interface Profile {
    *  and hidden (`ProfileOptions.pageParts`): what putting the page together costs, which a draw waited for leaves
    *  out */
   shown?: { frame: number; parts: PartCost[] };
+  /** the frame as the browser shows it at several loads, each against the display's own frames and the GPU's clock
+   *  (`ProfileOptions.ladder`, `shownLadder.ts`): what's outside the GPU's clock */
+  ladder?: ShownLadder;
   /** on the Rust engine: the frame's time by its parts, each timed within the one frame (`gpuParts.ts`) */
   byParts?: GpuParts;
 }
@@ -124,6 +129,9 @@ export interface ProfileOptions {
   pageParts?: ScenePart[];
   /** run in each frame a page's part is timed in (the lab's canary: work the interval must see) */
   eachPageFrame?: () => void;
+  /** the ways the frame is shown one after another, each timed by the frame's interval as the browser shows it
+   *  beside the GPU's own time (`shownWays` in `shownLadder.ts`; none: no ladder) */
+  ladder?: ShownWay[];
   /** a harness's canary: on the Rust engine, nothing drawn in the frames a time is waited through, as it was */
   idleBetween?: boolean;
   /** a harness's: on the Rust engine, the frames drawn in each of the browser's frames a time is waited through
@@ -594,7 +602,9 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   if (options.canary) parts.push({ name: CANARY_PART, change: (on) => { twice = on; } });
   const pageParts = options.pageParts ?? [];
   const pageFrames = pageParts.length ? framesOf(pageParts.length, PAGE_TURNS) : 0;
-  const progress: ProfileProgress = { done: 0, total: framesOf(parts.length, turns) + pageFrames, part: '' };
+  const ways = options.ladder ?? [];
+  const total = framesOf(parts.length, turns) + pageFrames + ladderFrames(ways.length);
+  const progress: ProfileProgress = { done: 0, total, part: '' };
   const counted = () => {
     progress.done += 1;
     options.onProgress?.(progress);
@@ -663,11 +673,19 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
     const shown = pageParts.length
       ? await sectionAlone('the page\'s parts', failed, () => shownCosts(pageParts, shownFrame, progress))
       : undefined;
+    const ladder = ways.length
+      ? await sectionAlone('the frame as shown, by how much of it is drawn', failed, () => shownLadder({
+        ways, draw: once, nextFrame: options.nextFrame ?? browserFrame, clock: now, hidden: pageParts,
+        check: () => { if (options.cancelled?.()) throw new ProfileCancelled(); },
+        counted: (way) => { progress.part = way; counted(); },
+        settled: () => pipelinesSettled(async () => { once(); return 0; }),
+      }))
+      : undefined;
     const compiled = compiledSoFar() - programs;
     const seconds = (now() - started) / 1000;
     const compiledAtDraw = pipelinesMade().atDraw - atDraw;
     const renderer = RENDERER_NAME;
-    const found = { frame: Number.isFinite(frame) ? frame : 0, seconds, compiled, compiledAtDraw, renderer, parts: costs, untimed, shown };
+    const found = { frame: Number.isFinite(frame) ? frame : 0, seconds, compiled, compiledAtDraw, renderer, parts: costs, untimed, shown, ladder };
     const idle = engineTimed ? ENGINE_FRAMES.idle / Math.max(ENGINE_FRAMES.waited, 1) : undefined;
     // (timed by the GPU's clock only where it answered to the end: its frames before it stopped are mixed in)
     const clockStopped = engineTimed && ENGINE_FRAMES.stopped;

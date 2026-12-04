@@ -10,6 +10,7 @@ import {
   profile, ProfileCancelled, type PartCost, type Profile, type ProfileProgress,
 } from '../perf/profiler';
 import { costKnown, profileLines, shareOf } from '../perf/profileReport';
+import { shownWays } from '../perf/shownLadder';
 import { partRows, type PartRow } from '../perf/gpuParts';
 import { LAYERS, everyLayer } from './kit/panel';
 import { PROFILING_LAYER } from './toastSheet';
@@ -152,7 +153,8 @@ async function run(): Promise<void> {
   $('.profile-parts').classList.add('hidden');
   showRunning(true);
   try {
-    const result = await profile({ onProgress: paneShower(), cancelled: () => cancelling, pageParts: PAGE_PARTS });
+    const result = await profile({ onProgress: paneShower(), cancelled: () => cancelling, pageParts: PAGE_PARTS,
+      ladder: shownWays() });
     found = profileLines(result);
     const fps = result.frame > 0 ? Math.round(1000 / result.frame) : 0;
     const shown = result.shown ? `, ${result.shown.frame.toFixed(1)} ms as shown` : '';

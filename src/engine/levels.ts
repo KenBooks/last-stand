@@ -55,12 +55,13 @@ export class Levels {
     return { reads: stats[6], busy: stats[7] > 0, ms: stats[5], frame: stats[14] ?? 0 };
   }
 
-  /** The frames' times come back since last asked, as [the frame's number on the clock, its time (ms)], oldest
-   *  first: a profile times each frame it draws by its number. */
-  clockTimes(): [number, number][] {
+  /** The frames' times come back since last asked, as [the frame's number on the clock, its time (ms), when it
+   *  began on the GPU's own clock (ms)], oldest first: a profile times each frame it draws by its number, and
+   *  reads what the GPU spent between two drawn one after the other from where each began (`perf/shownSteps.ts`). */
+  clockTimes(): [frame: number, ms: number, began: number][] {
     const told = this.core.engine.take_clock_times();
-    const times: [number, number][] = [];
-    for (let at = 0; at + 1 < told.length; at += 2) times.push([told[at], told[at + 1]]);
+    const times: [number, number, number][] = [];
+    for (let at = 0; at + 2 < told.length; at += 3) times.push([told[at], told[at + 1], told[at + 2]]);
     return times;
   }
 
@@ -129,6 +130,8 @@ export class Levels {
     this.shadowHeld = !!grade.shadowHeld;
     engine.hold_shadow(this.shadowHeld && TUNE.shadowTurns > 0);
     engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
+    engine.set_depth_kept(TUNE.depthKept > 0);
+    engine.set_over_drawn(TUNE.overDrawn > 0);
     engine.set_fields_first(TUNE.fieldsFirst > 0);
     engine.set_skinned_first(TUNE.skinnedFirst > 0);
     this.plain.tell(makingWanted(!!grade.lite, !!grade.bare));

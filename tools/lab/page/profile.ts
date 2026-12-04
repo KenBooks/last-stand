@@ -24,6 +24,7 @@ import { RUST } from '../../../src/engine';
 import { holdFrames } from '../../../src/core/frameLoop';
 import { STILL, stillCount } from '../../../src/core/stillFrame';
 import { watchWakeLock, wakeProblems } from './profileAwake';
+import { asPlayed, ladderAsk, ladderMade, ladderProblems } from './profileLadder';
 import { waveCome, waveLine, type WaveCome } from './perfWave';
 
 export interface ProfileCommand {
@@ -92,7 +93,7 @@ const SHADING_PART = 'the lit shading\'s ';
  *  to: the frame's parts must keep the scene's. */
 function compiledByFrameParts(found: Profile): number {
   const own = found.parts.filter(makesItsOwn);
-  return found.compiled - own.reduce((sum, part) => sum + (part.compiled ?? 0), 0);
+  return found.compiled - own.reduce((sum, part) => sum + (part.compiled ?? 0), 0) - ladderMade(found);
 }
 
 /** the engine's parts that draw with pipelines of their own, made once by their first frame and waited for before
@@ -651,7 +652,9 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     // a paused game leaves a still frame as drawn, which the lab otherwise draws, `drawEveryFrame` in lab.ts. Left as
     // drawn, the S25's profile timed nothing and read 3 ms a frame where its GPU took 37 to 42, AV7M-K08V)
     const keptBefore = stillCount.kept;
-    const found = await pausedAsPlayed(() => profile(options));
+    // (the frame as shown by how much of it is drawn, in the one profile whose report is read: `profileLadder.ts`)
+    const ladder = ladderAsk(clock.realNow, clock.realFrame);
+    const found = await pausedAsPlayed(() => profile({ ...options, ...ladder.options }));
     const problems = command.canary ? canaryProblems(found) : [];
     problems.push(...keptProblems(stillCount.kept - keptBefore));
     problems.push(...(await keptCanaryProblems(options)));
@@ -667,6 +670,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     problems.push(...(await throwingPartProblems(options)));
     problems.push(...(await timeProblems(options)));
     problems.push(...pageCanaryProblems(found));
+    problems.push(...ladderProblems(found, ladder));
     // (a commit from before WebGPU was profiled names no renderer: an A/B runs this module there too)
     // (the Rust engine's are WebGPU's pipelines too: a part that draws its fields into the depth first makes theirs)
     const onWebGPU = /^WebGPU|Rust engine/.test(found.renderer ?? 'WebGL');
@@ -683,7 +687,7 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     const hour = command.hour === undefined ? '' : ` at ${command.hour}:00`;
     const place = command.village ? `the village${hour}` : command.biome;
     const name = `${place} ${command.view}, ${quality.qualityLevel()}`;
-    const lines = profileLines(found);
+    const lines = profileLines(asPlayed(found));
     const text = [name, ...lines.map((line) => `  ${line}`)];
     if (come) text.splice(1, 0, `  ${waveLine(come)}`);
     if (command.send) {

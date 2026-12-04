@@ -46,8 +46,9 @@ export interface LookHost { getRenderTarget(): { height: number } | null }
 export const rustSceneSize = (): { width: number; height: number } => ({ ...sceneAt });
 export const engineCanvas = (): HTMLCanvasElement | null => canvas;
 
-let resize: ((width: number, height: number) => void) | null = null;
-let resizeScene: ((width: number, height: number) => void) | null = null;
+type Size = { width: number; height: number };
+/** the engine told the canvas's size and the scene's, together */
+let resizeBoth: ((screen: Size, scene: Size) => void) | null = null;
 /** the scene's size the engine was last told */
 const sceneAt = { width: 0, height: 0 };
 
@@ -148,8 +149,7 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     AHEAD.handOver = (objects) => bridge.ahead.handOver(objects);
     AHEAD.bakeLamps = (casters, lamps, place) => bridge.bakeLamps(casters, lamps, place);
     AHEAD.baking = () => engine.baking();
-    resize = (width, height) => engine.resize(width, height);
-    resizeScene = (width, height) => engine.resize_scene(width, height);
+    resizeBoth = (screen, scene) => engine.resize_both(screen.width, screen.height, scene.width, scene.height);
     RUST.boot.wasmMs = loaded - began;
     RUST.boot.deviceMs = performance.now() - loaded;
     (window as unknown as { __rust: typeof RUST }).__rust = RUST;
@@ -194,16 +194,17 @@ export function drawRustOver(): void {
 export function fitRustTargets(width: number, height: number): void {
   if (!canvas) return;
   const screen = TUNE.screenCanvas ? screenPixels() : { width, height };
-  if (canvas.width !== screen.width || canvas.height !== screen.height) {
+  const canvasFits = canvas.width === screen.width && canvas.height === screen.height;
+  if (canvasFits && sceneAt.width === width && sceneAt.height === height) return;
+  if (!canvasFits) {
     canvas.width = screen.width;
     canvas.height = screen.height;
-    resize?.(screen.width, screen.height);
   }
-  if (sceneAt.width !== width || sceneAt.height !== height) {
-    sceneAt.width = width;
-    sceneAt.height = height;
-    resizeScene?.(width, height);
-  }
+  sceneAt.width = width;
+  sceneAt.height = height;
+  // (both in one call: told one after the other, a canvas and a scene that change together stood apart between the
+  // two, and the engine asked for the other way of drawing's pipelines for a size no frame was drawn at)
+  resizeBoth?.(screen, sceneAt);
 }
 
 /** Draw the scene at `width` by `height` pixels and present it on the full-size canvas. */

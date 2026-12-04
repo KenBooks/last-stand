@@ -376,6 +376,12 @@ export class Engine {
      */
     resize(width: number, height: number): void;
     /**
+     * The canvas at `width` by `height` and the scene at `scene_width` by `scene_height`, sized together: the
+     * way of drawing the frame fits is chosen once, after both (`resize` then `resize_scene` chose it between
+     * them too, with one of the two still at its old size).
+     */
+    resize_both(width: number, height: number, scene_width: number, scene_height: number): void;
+    /**
      * The scene drawn at `width` by `height`: a quality level's share of the canvas's pixels, or all of them.
      */
     resize_scene(width: number, height: number): void;
@@ -396,6 +402,11 @@ export class Engine {
      * The scene's depth drawn ahead of its shading, or not (`Gpu::set_depth_first`).
      */
     set_depth_first(on: boolean): void;
+    /**
+     * The scene's depth stored as its last pass ends, or let go where nothing reads it after
+     * (`Gpu::set_depth_kept`).
+     */
+    set_depth_kept(on: boolean): void;
     /**
      * The map of what shows round the screen's edges (`Gpu::set_edges_map`).
      */
@@ -460,6 +471,11 @@ export class Engine {
      */
     set_outline(red: number, green: number, blue: number, strength: number, line: number, glow: number, x: number, y: number, width: number, height: number): void;
     /**
+     * What's over the scene drawn (the edges, the outline, the labels, the panels), or left out
+     * (`Gpu::set_over_drawn`).
+     */
+    set_over_drawn(on: boolean): void;
+    /**
      * The scene's maps read plainly, or as they are (`Gpu::set_plain_maps`).
      */
     set_plain_maps(on: boolean): void;
@@ -503,10 +519,12 @@ export class Engine {
      */
     stats(): Float32Array;
     /**
-     * The frames' times read back since last asked, as pairs of the frame's number on the clock (`stats`' last)
-     * and its time (ms), oldest first: a profile times each frame it draws by its number.
+     * The frames' times read back since last asked, as threes of the frame's number on the clock (`stats`' last),
+     * its time (ms) and when it began on the GPU's own clock (ms), oldest first: a profile times each frame it
+     * draws by its number, and reads what the GPU spent between two drawn one after the other from where each
+     * began.
      */
-    take_clock_times(): Float32Array;
+    take_clock_times(): Float64Array;
     /**
      * A panel's picture `width` by `height` of the UI's pixels (a negative width: none).
      */
@@ -787,11 +805,13 @@ export interface InitOutput {
     readonly engine_render_over: (a: number) => void;
     readonly engine_replace_material: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly engine_resize: (a: number, b: number, c: number) => void;
+    readonly engine_resize_both: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_resize_scene: (a: number, b: number, c: number) => void;
     readonly engine_set_bloom: (a: number, b: number) => void;
     readonly engine_set_bloom_share: (a: number, b: number) => void;
     readonly engine_set_breakdown: (a: number, b: number) => void;
     readonly engine_set_depth_first: (a: number, b: number) => void;
+    readonly engine_set_depth_kept: (a: number, b: number) => void;
     readonly engine_set_edges_map: (a: number, b: number) => void;
     readonly engine_set_fields_first: (a: number, b: number) => void;
     readonly engine_set_fields_placed: (a: number, b: number) => void;
@@ -808,6 +828,7 @@ export interface InitOutput {
     readonly engine_set_node_drawn_flags: (a: number, b: number, c: number) => void;
     readonly engine_set_node_parent: (a: number, b: number, c: number) => void;
     readonly engine_set_outline: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly engine_set_over_drawn: (a: number, b: number) => void;
     readonly engine_set_plain_maps: (a: number, b: number) => void;
     readonly engine_set_plain_only: (a: number, b: number) => void;
     readonly engine_set_quality: (a: number, b: number, c: number) => void;
@@ -884,12 +905,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1111: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1111_190: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1111_191: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2240: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2265: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1113: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1116: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1116_193: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1116_194: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2245: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2270: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1118: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
