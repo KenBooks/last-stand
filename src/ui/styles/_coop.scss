@@ -313,7 +313,6 @@ body.touch .cc-wheel input[type="range"] { height: calc(40px / var(--ui, 1)); }
 .coop-act-slot { display: flex; flex: none; justify-content: stretch; .btn { width: 100%; } }
 .coop-act-slot.first, .coop-act-slot.mid { width: 76px; }
 .coop-act-slot.second { width: 84px; }
-.coop-picker-list .coop-act-slot:is(.mid, .second) { display: none; }
 // (the invites to a party, a box of their own at the top, edged and lit in gold: a list like the friends' read as the
 // same David twice, from Kenneth: "Invites should be more obvious, more separate from online and offline". Its rows
 // lose their own edge to the box's, so their buttons stand in the lists' columns below to the px)
@@ -437,13 +436,19 @@ body.touch .portrait-none { min-height: calc(40px / var(--ui, 1)); }
    name tag and class, the host marked; the places still open */
 .coop-in-room { grid-template-columns: minmax(0, 1fr) 290px; }
 // (in a room the box is as tall as its party, up to the browser's height: no empty half under four places)
-#coop .modal-box:has(.coop-in-room:not(.picking)) { height: auto; }
-// (an open place's Invite: the friends to invite in the party's place, the whole width, the box the pages' size)
-.coop-in-room.picking { grid-template-columns: minmax(0, 1fr); }
-.coop-picker-head { display: flex; align-items: center; gap: 12px; flex: none; }
-.coop-picker-title { margin: 0; font: 700 18px var(--font-display); letter-spacing: 1.5px; color: var(--accent); }
-.coop-picker-head .btn { margin-left: auto; }
-.coop-picker-why { margin: 0; font-size: 14px; color: var(--danger); }
+#coop .modal-box:has(.coop-in-room) { height: auto; }
+// (the room's friends under the colour and the portrait, one click to invite each: from Victor's review of #1117; its
+// list one fixed height whatever it holds, scrolling inside, so nothing moves as friends come and go)
+.coop-room-friends { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.coop-room-friends-title {
+  margin: 0; font: 600 12px var(--font-display); letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink-dim);
+}
+.coop-room-friends .coop-friends-sections { flex: none; height: 188px; }
+.coop-room-friends .coop-friends-head { margin: 4px 0; }
+.coop-room-friends .coop-act-slot:is(.mid, .second) { display: none; }
+.coop-room-friends .coop-friend.away { opacity: .5; }
+.coop-room-friends-none { margin: 0; padding: 6px 2px; font-size: 13px; line-height: 1.4; color: var(--ink-dim); }
+.coop-room-friends-why { margin: 0 0 4px; font-size: 13px; line-height: 1.3; color: var(--danger); }
 .coop-in-room.joining { grid-template-columns: minmax(0, 1fr); text-align: center; align-content: center; }
 // (the party's width, which its narrow cards' rules below read: the list itself is the grid they're laid on)
 .coop-party { container-type: inline-size; }
@@ -511,13 +516,13 @@ body.touch .portrait-none { min-height: calc(40px / var(--ui, 1)); }
 // (the host's mark and a partner's Trade one family, from Victor on the rows, "little AI slop": the same box, size and
 // type in every row, right against the card's edge, so a row ending in Host and one ending in Trade end alike; the
 // host's a gold outline, a status, the Trade a button, an action)
-.coop-card-mark > .coop-card-host, .coop-card-mark > .coop-trade, .coop-card-mark > .coop-card-invite {
+.coop-card-mark > .coop-card-host, .coop-card-mark > .coop-trade {
   flex: none; box-sizing: border-box; min-width: 78px; height: 28px; padding: 0 12px;
   display: inline-flex; align-items: center; justify-content: center; line-height: 1;
   font-family: var(--font-display); font-size: 13px; font-weight: 700; letter-spacing: 1px; border-radius: 3px;
 }
 .coop-card-host { border: 1px solid rgba($highlight, .6); color: $highlight; background: rgba($highlight, .08); }
-body.touch .coop-card-mark > :is(.coop-card-host, .coop-card-invite) { min-height: calc(36px / var(--ui, 1)); }
+body.touch .coop-card-mark > .coop-card-host { min-height: calc(36px / var(--ui, 1)); }
 .coop-party .coop-link { flex: none; }
 // (an upright tablet or narrow tall window: stack the hero colour/portrait below the party cards so the cards keep
 // full width instead of squeezing beside the 290 px sidebar)
@@ -536,8 +541,9 @@ body.touch .coop-card-mark > :is(.coop-card-host, .coop-card-invite) { min-heigh
   .coop-card-stats { gap: 8px; }
   .coop-stat { min-width: 44px; b { font-size: 15px; } small { font-size: 9px; } }
   .coop-card-mark { gap: 6px; }
-  .coop-card-mark > :is(.coop-card-host, .coop-trade, .coop-card-invite) { min-width: 58px; height: 22px; padding: 0 8px; font-size: 11px; }
+  .coop-card-mark > :is(.coop-card-host, .coop-trade) { min-width: 58px; height: 22px; padding: 0 8px; font-size: 11px; }
   .coop-in-room { grid-template-columns: minmax(0, 1fr) minmax(0, 260px); }
+  .coop-room-friends .coop-friends-sections { height: 120px; }
   .coop-party .coop-intro { display: none; }
   .colour-drop .cc-label { font-size: 13px; }
   .colour-drop summary { gap: 6px; }

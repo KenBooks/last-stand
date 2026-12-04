@@ -21,9 +21,13 @@ const drawnBox = (element: Element | null | undefined): DOMRect | undefined => (
 
 /** A person's row in the Friends tab (or a room's invite list), as it shows. */
 export interface FriendRow {
-  /** the section it's under: Invited to a party, Requests, Online, Offline, Sent; a room's picker: Online, In this
+  /** the section it's under: Invited to a party, Requests, Online, Offline, Sent; a room's friends: Online, In this
    *  room, Offline */
   section: string; name: string; line: string; acts: string[];
+  /** what each of `acts` says (Invite, Invited...), and whether it can be pressed */
+  labels: string[]; enabled: boolean[];
+  /** whether it's greyed as away (a room's friends offline) */
+  away: boolean;
   /** whether it stands in the invites' box of its own (`.coop-invites`), apart from the friends' lists */
   boxed: boolean;
   /** the slot each of `acts` stands in, by its column: first, mid or second */
@@ -104,6 +108,9 @@ export function friendsState(): FriendsState {
     rows.push({
       section, name: text(element.querySelector('.coop-friend-who b')), line: text(element.querySelector('.coop-friend-who small')),
       acts: buttons.map((b) => b.dataset.act ?? ''),
+      labels: buttons.map((b) => text(b)),
+      enabled: buttons.map((b) => !(b as HTMLButtonElement).disabled),
+      away: element.classList.contains('away'),
       boxed: element.closest('.coop-invites') !== null,
       slots: buttons.map(slotOf),
     });
@@ -218,50 +225,45 @@ export async function friendsTapSend(lab: Lab): Promise<void> {
   await lab.tap(middleOf(button));
 }
 
-/** A room's open places, and how many of them show an Invite where the engine draws it. */
-export function friendsOpenPlaces(): { open: number; invites: number } {
-  const places = [...document.querySelectorAll<HTMLElement>('#coop .coop-card.empty')];
-  const drawn = places.filter((place) => {
-    const invite = place.querySelector('.coop-card-invite');
-    return invite !== null && drawnBox(invite)!.width >= 10;
-  });
-  return { open: places.length, invites: drawn.length };
+/** A room's friends in the hero's column, as the engine draws them. */
+export interface RoomFriends {
+  /** whether the list stands in the column, drawn (at least 10 px each way) */
+  shown: boolean;
+  /** the list's drawn height (css px), which must not change as its rows do */
+  height: number;
+  /** what it says where it lists none ('' where it lists friends) */
+  none: string;
 }
 
-/** The first open place's Invite clicked, once it's laid out where the engine draws it: whether the room's friends
- *  to invite show in the party's place. */
-export async function friendsInviteFromPlace(lab: Lab): Promise<{ picking: boolean }> {
+/** The room's friends as the engine draws them, once laid out. */
+export async function friendsRoomList(lab: Lab): Promise<RoomFriends> {
   await lab.step(KIT_LAYOUT_FRAMES);
-  await click(lab, inDialog('.coop-card.empty .coop-card-invite'), 'Invite on an open place');
-  await lab.step(KIT_LAYOUT_FRAMES);
-  return { picking: inDialog('.coop-in-room.picking') !== null };
+  const list = drawnBox(inDialog('.coop-in-room .coop-hero .coop-room-friends .coop-friends-sections'));
+  return {
+    shown: list !== undefined && list.width >= 10 && list.height >= 10,
+    height: Math.round(list?.height ?? 0),
+    none: text(inDialog('.coop-room-friends-none')),
+  };
 }
 
-/** The friends to invite left by Back to the room: whether the room's cards show again. */
-export async function friendsPickerBack(lab: Lab): Promise<{ room: boolean }> {
-  await click(lab, inDialog('#btn-coop-picked'), 'Back to the room');
-  await lab.step(KIT_LAYOUT_FRAMES);
-  return { room: inDialog('.coop-in-room:not(.picking) .coop-list') !== null };
-}
+/** the canary's room friends taken out, and how to put them back */
+let noRoomFriends: (() => void) | null = null;
 
-/** the canary's open places' Invite taken out, and how to put it back */
-let noInvite: (() => void) | null = null;
-
-/** The canary's fault: no Invite on a room's open places (as main had none: from play, "No way to access
- *  friends/invite them when in party right?"); `on` false puts it back. */
-export function friendsPlantNoInvite(_lab: Lab, { on }: { on: boolean }): void {
-  noInvite?.();
-  noInvite = null;
+/** The canary's fault: no friends in the room's column (as main had none: from play, "No way to access
+ *  friends/invite them when in party right?"); `on` false puts them back. */
+export function friendsPlantNoRoomFriends(_lab: Lab, { on }: { on: boolean }): void {
+  noRoomFriends?.();
+  noRoomFriends = null;
   if (!on) return;
-  const undo = plantInCoop([{ at: '.coop-card-mark > .coop-card-invite', box: { display: 'none' } }]);
+  const undo = plantInCoop([{ at: '.coop-room-friends', box: { display: 'none' } }]);
   if (undo) {
-    noInvite = undo;
+    noRoomFriends = undo;
     return;
   }
   const style = document.createElement('style');
-  style.textContent = '#coop .coop-card-invite { display: none !important; }';
+  style.textContent = '#coop .coop-room-friends { display: none !important; }';
   document.head.append(style);
-  noInvite = () => style.remove();
+  noRoomFriends = () => style.remove();
 }
 
 /** Somewhere else in the tab clicked (the label of the player's own code), the field let go as a click away does. */

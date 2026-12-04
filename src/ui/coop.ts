@@ -346,11 +346,8 @@ const statHtml = (value: string, name: string, short: string): string => `<span 
  *  host or guest"): the host's mark has its column on every card, empty but for the host's. */
 function partyCardHtml(p: Player | null): string {
   if (!p) {
-    // (Invite on every open place, in the marks' column as Trade is: from play, "No way to access friends/invite them
-    // when in party right?"; the room's own list of friends to invite showed only with one online and free)
-    const invite = session.opening ? '' : '<button class="btn coop-card-invite">Invite</button>';
     return `<li class="coop-card empty"><span class="coop-card-face"></span><span class="coop-card-who"><b>Open place</b>
-      <small>Waiting for a friend to join…</small></span><span class="coop-card-stats"></span><span class="coop-card-mark">${invite}</span></li>`;
+      <small>Waiting for a friend to join…</small></span><span class="coop-card-stats"></span><span class="coop-card-mark"></span></li>`;
   }
   const accent = CLASSES[p.cls.id]?.accent;
   const look = lookOf(p);
@@ -376,11 +373,6 @@ function renderBody(body: HTMLElement): void {
         <p class="coop-wait">Joining room <b class="coop-code">${esc(session.code)}</b>…</p>
         <p class="coop-intro">Finding the host on the co-op server.</p></section></div>
       ${footHtml('<button class="btn" id="btn-coop-leave">Cancel</button>')}`;
-  } else if (picking) {
-    body.innerHTML = `${headHtml(`<div class="coop-room">Room <b class="coop-code">${esc(session.code)}</b></div>`)}
-      <div class="coop-main coop-in-room picking"><section class="coop-pane coop-party">${pickerHtml()}</section></div>
-      ${footHtml('<button class="btn danger" id="btn-coop-leave">Leave room</button>')}`;
-    $('#btn-coop-picked', body).onclick = () => { sfx.click(); picking = false; renderCoop(); };
   } else {
     // (a guest's room as big as its host opened it, its welcome saying so: counted by its players, a guest saw no open
     // place, so no Invite, and a guest may invite as the host does)
@@ -399,7 +391,7 @@ function renderBody(body: HTMLElement): void {
           <p class="coop-intro">${s === 'hosting' ? 'You pick the battleground and start the run; your friends come along.' : 'The host picks the battleground and starts the run.'}
             After each wave everyone decides: bank and leave, or continue together.</p>
         </section>
-        <aside class="coop-pane coop-hero">${colourPickerHtml(true)}${portraitPickerHtml()}</aside>
+        <aside class="coop-pane coop-hero">${colourPickerHtml(true)}${portraitPickerHtml()}${roomFriendsHtml()}</aside>
       </div>
       ${footHtml('<button class="btn danger" id="btn-coop-leave">Leave room</button>')}`;
     const copy = $('#btn-coop-copy', body) as HTMLElement | null;
@@ -413,15 +405,6 @@ function renderBody(body: HTMLElement): void {
   bindReportLinks(body);
   bindFriends(body);
   $('#btn-coop-leave', body).onclick = () => { sfx.click(); leaveRoom(); };
-  body.querySelectorAll<HTMLButtonElement>('.coop-card-invite').forEach((b) => {
-    b.onclick = () => {
-      sfx.click();
-      picking = true;
-      friendNote = { text: '', bad: false };
-      void refreshFriends(true);
-      renderCoop();
-    };
-  });
   body.querySelectorAll<HTMLButtonElement>('.coop-trade').forEach((b) => {
     b.onclick = () => {
       const id = b.dataset.peer!;
@@ -791,8 +774,6 @@ let removing = '';
 const invitedFriends = new Set<string>();
 /** a friend to invite once the room opened for them is open (Invite pressed out of a room) */
 let inviteWhenOpen = '';
-/** whether a room's friends to invite show in its party's place (an open place's Invite pressed) */
-let picking = false;
 
 /** Whether the friends are on the dialog's screen now (the Friends tab, or a room's invite list). */
 const friendsShown = (): boolean => coopOpen()
@@ -910,36 +891,48 @@ function friendAddHtml(view: cloudApi.FriendsView): string {
 const removeHtml = (id: string): string => removing === id
   ? actHtml('remove', id, 'Remove?', 'danger') : actHtml('ask-remove', id, 'Remove', 'quiet');
 
-/** In a room, an open place's Invite pressed: the room's friends to invite from, its own page in the party's place. */
-function pickerHtml(): string {
-  const head = `<div class="coop-picker-head"><h3 class="coop-picker-title">Invite a friend</h3>
-    <button class="btn" id="btn-coop-picked">Back to the room</button></div>`;
-  if (!signedIn()) return head + FRIENDS_OUT;
-  const view = friendsView();
-  if (!view) return `${head}<p class="coop-friends-empty" role="status">${esc(friendsProblem() || 'Reading your friends…')}</p>`;
-  return head + friendAddHtml(view) + pickerListHtml(view);
+/** A room's friends, in the hero's column under the colour and the portrait (from Victor's review of #1117: "I would
+ *  put a list of friends on the right instead, with one click invite for each. No moving between screens"): those
+ *  online to invite (Invite, then Invited), those with us, those away greyed. Its list is one fixed height whatever it
+ *  holds, scrolling inside, so the room never moves as friends come and go. A guest invites as the host does, unless
+ *  the host keeps the room from friends (`invite` in `net/friends.ts`). */
+function roomFriendsHtml(): string {
+  return `<section class="coop-room-friends" aria-label="Friends"><h3 class="coop-room-friends-title">Friends</h3>
+    <div class="coop-friends-sections">${roomFriendsListHtml()}</div></section>`;
 }
 
-/** The friends as a room's picker lists them: those with us, those online to invite (Invite, or why not), those away.
- *  A guest invites as the host does, unless the host keeps the room from friends (`invite` in `net/friends.ts`). */
-function pickerListHtml(view: cloudApi.FriendsView): string {
+/** What a room's list of friends holds: why there's none (signed out, none yet, still reading), or its sections. */
+function roomFriendsListHtml(): string {
+  const none = (words: string): string => `<p class="coop-room-friends-none" role="status">${words}</p>`;
+  if (!signedIn()) {
+    return none('Friends follow your cloud save account: sign in on the save slots screen, then add a friend by'
+      + ' their code in Play together\'s Friends tab.');
+  }
+  const view = friendsView();
+  if (!view) return none(esc(friendsProblem() || 'Reading your friends…'));
+  if (!view.friends.length) {
+    return none('No friends yet. Add one by their friend code in Play together\'s Friends tab, out of a room.');
+  }
   const kept = session.status === 'joined' && !session.friends;
   // (a friend just come in is named by the room's own word too: their own word of it comes within seconds)
   const here = partners().map(nameOf);
   const withUs = (f: cloudApi.Friend): boolean => f.room?.code === session.code || here.some((t) => sameTag(t, f.name));
-  const inRoom = view.friends.filter(withUs).map((f) => personHtml(f, 'In this room', '', '', true));
   const online = view.friends.filter((f) => f.online && !withUs(f)).map((f) => {
-    if (f.busy) return personHtml(f, 'In a room friends can\'t join: can\'t be invited', '', '', true);
+    if (f.busy) return personHtml(f, 'In a room you can\'t invite to', '', '', true);
     const sent = invitedFriends.has(f.id);
-    const asks = actHtml('invite', f.id, sent ? 'Invited' : 'Invite', 'primary', kept || sent || session.opening);
-    return personHtml(f, f.room ? roomLine(f.room) : 'Online, in no room', asks, '', true);
+    const asks = actHtml('invite', f.id, sent ? 'Invited' : 'Invite', sent ? '' : 'primary',
+      kept || sent || session.opening);
+    return personHtml(f, f.room ? 'In another room' : 'Online', asks, '', true);
   });
-  const away = view.friends.filter((f) => !f.online && !withUs(f)).map((f) => personHtml(f, agoOf(f.seen), '', ''));
-  const why = kept ? '<p class="coop-picker-why">The host keeps this room from friends: only the host can invite.</p>' : '';
-  const none = view.friends.length ? ''
-    : '<p class="coop-friends-empty">No friends yet. Give your friend code to a friend, or type theirs above.</p>';
-  return `${why}<div class="coop-friends-sections coop-picker-list">${sectionHtml('Online', online)}${
-    sectionHtml('In this room', inRoom)}${sectionHtml('Offline: invite them once they\'re online', away)}${none}</div>`;
+  const inRoom = view.friends.filter(withUs).map((f) => personHtml(f, 'In this room', '', '', true));
+  const away = view.friends.filter((f) => !f.online && !withUs(f))
+    .map((f) => personHtml(f, agoOf(f.seen), '', '').replace('class="coop-friend"', 'class="coop-friend away"'));
+  // (an invite refused says why where it was pressed: the Friends tab's note isn't on the room's screen)
+  const problem = kept ? 'The host keeps this room from friends: only they can invite.'
+    : friendNote.bad ? esc(friendNote.text) : '';
+  const why = problem ? `<p class="coop-room-friends-why" role="status">${problem}</p>` : '';
+  return `${why}${sectionHtml('Online', online)}${sectionHtml('In this room', inRoom)}${
+    sectionHtml('Offline', away)}`;
 }
 
 /** The friend `id` as the view has them. */
@@ -1006,7 +999,6 @@ function bindFriends(body: HTMLElement): void {
   inviteOnceOpen();
   if (session.status === 'off' || session.status === 'failed') {
     invitedFriends.clear();
-    picking = false;
   }
   const signIn = body.querySelector<HTMLElement>('.coop-friends-signin');
   if (signIn) signIn.onclick = () => { sfx.click(); openCoop(false); openSaves(true); };
