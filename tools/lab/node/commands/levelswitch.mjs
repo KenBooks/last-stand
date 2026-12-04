@@ -16,6 +16,12 @@ export default {
       usage: '1|0.75|0.5|0.25',
       help: 'the saved Resolution the page boots at (the first stop\'s, as a player who saved it)',
     },
+    biome: {
+      kind: 'choice',
+      choices: ['forest', 'crypt'],
+      usage: 'forest|crypt',
+      help: 'switched in a run on that battleground, its first wave\'s foes come, not in the village',
+    },
     canary: {
       kind: 'switch',
       help: 'the engine fits drawing straight onto the screen at once (rust.directAside 0): draws must be left out',
@@ -23,7 +29,11 @@ export default {
     ...COMMON_OPTIONS,
   },
   each(side, options) {
-    return side.command('levelSwitch', { stops: options.stops, canary: Boolean(options.canary) });
+    return side.command('levelSwitch', {
+      stops: options.stops,
+      canary: Boolean(options.canary),
+      biome: options.biome,
+    });
   },
   // (its moments written: the first frames after each switch, beside main's with --ab)
   finish(results, options, session) {
