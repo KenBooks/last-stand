@@ -1,6 +1,6 @@
 // `npm run lab -- levelswitch`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
-import { asText, picturePairs, problemsIn, textWithMoments } from '../commandKit.mjs';
-import { COMMON_OPTIONS } from '../optionKit.mjs';
+import { asText, picturePairs, problemsIn, textWithMoments, tunesFrom } from '../commandKit.mjs';
+import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 
 /** `lab levelswitch`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
@@ -22,6 +22,11 @@ export default {
       usage: 'forest|crypt',
       help: 'switched in a run on that battleground, its first wave\'s foes come, not in the village',
     },
+    timed: {
+      kind: 'switch',
+      help: 'each switch timed by the browser\'s clock too: until it drew whole, and its longest frame',
+    },
+    tune: SETUP_OPTIONS.tune,
     canary: {
       kind: 'switch',
       help: 'the engine fits drawing straight onto the screen at once (rust.directAside 0): draws must be left out',
@@ -33,6 +38,8 @@ export default {
       stops: options.stops,
       canary: Boolean(options.canary),
       biome: options.biome,
+      timed: Boolean(options.timed),
+      tune: options.tune === undefined ? undefined : tunesFrom(options.tune),
     });
   },
   // (its moments written: the first frames after each switch, beside main's with --ab)
