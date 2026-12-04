@@ -397,6 +397,16 @@ async function textOf(page, text) {
   await devtools.send('Input.insertText', { text });
 }
 
+/**
+ * `text` as the word a phone's keyboard (an IME) is making in the page's focused field: shown there, its caret at
+ * its end, not yet committed (`compositionstart`, `compositionupdate`, the field's input events). `textOf` then
+ * commits it, the word given in its place.
+ */
+async function composeOf(page, text) {
+  const devtools = await devtoolsOf(page);
+  await devtools.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+}
+
 /** The DevTools protocol's fields for the key whose code is `code`: a letter's (`KeyW`), or a named key's. */
 function keyFields(code) {
   const letter = /^Key([A-Z])$/.exec(code);
@@ -796,6 +806,8 @@ export class Side {
     await page.exposeFunction('__labKey', (type, key) => keyOf(page, type, key));
     // (a probe's `lab.type`: text put in the focused field as a paste or a phone's keyboard puts it, its input events too)
     await page.exposeFunction('__labText', (text) => textOf(page, text));
+    // (a probe's `lab.compose`: a word a phone's keyboard is still making, shown in the field and not yet committed)
+    await page.exposeFunction('__labCompose', (text) => composeOf(page, text));
     // (a probe's `lab.reduceMotion`: the motion asked for let back on, to measure a decorative animation)
     await page.exposeFunction('__labMotion', (reduced) => motionOf(page, reduced));
     // (a probe's `lab.throttle`: the CPU slowed as a low-end device's, for what the page's work costs one)

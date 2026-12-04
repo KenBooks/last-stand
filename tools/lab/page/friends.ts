@@ -3,7 +3,7 @@
 // page's own passkey (a virtual authenticator the Node side gives the browser), a friend's code typed and sent, a
 // request accepted from its row, a friend's room joined from the list, a friend invited from the room and the invite
 // joined from its toast. Every press is the browser's own click or typing; what the tab shows is read off the page.
-import { openCoop, coopOpen } from '../../../src/ui/coop';
+import { openCoop, coopOpen, TYPING_KEPT } from '../../../src/ui/coop';
 import { leaveRoom, session } from '../../../src/net/session';
 import { forgetToldOnline, refreshFriends, friendsView } from '../../../src/net/friends';
 import { signUpWithPasskey, signedIn } from '../../../src/loot/cloud';
@@ -198,18 +198,84 @@ export async function friendsClickCode(lab: Lab, { select = false }: { select?: 
   shownBefore = villageShown();
 }
 
-/** The friend code's field tapped by a finger and `text` put in it as a phone's keyboard puts it (`lab.type`);
- *  whether the tap focused it (where it didn't, the phone's keyboard would type nowhere: it's clicked into instead). */
-export async function friendsTapCode(lab: Lab, { text: typed }: { text: string }): Promise<{ focused: boolean }> {
+/** The friend code's field a phone's keyboard types in, as `friendsTapCode` found it: what befell it since. */
+interface PhoneTyping {
+  field: HTMLInputElement;
+  /** times it lost the focus (on a phone, its keyboard closing) */
+  focusLost: number;
+  /** whether a word of the keyboard's is still being made in it */
+  composing: boolean;
+}
+
+let phoneTyping: PhoneTyping | null = null;
+
+/** The friend code's field tapped by a finger, once the tab is laid out where the engine draws it, and `word` begun
+ *  in it as a phone's keyboard begins a word, not yet committed (`lab.compose`); whether the tap focused it (where it
+ *  didn't, the phone's keyboard would type nowhere: it's clicked into instead). */
+export async function friendsTapCode(lab: Lab, { word }: { word: string }): Promise<{ focused: boolean }> {
   await friendsOpenTab(lab);
   const field = inDialog<HTMLInputElement>('#coop-friend-code');
   if (!field) throw new Error('lab: friends: no friend code field to tap');
+  // (tapped as the tab opened, the field had no box drawn yet and the finger fell on the screen's middle)
+  await lab.step(KIT_LAYOUT_FRAMES);
   await lab.tap(middleOf(field));
   const focused = document.activeElement === field;
   // (a tap that left it unfocused is said by the Node side; the field clicked into instead, so the rest goes on)
   if (!focused) await click(lab, field, 'friend code field');
-  await lab.type(typed);
+  const watched: PhoneTyping = { field, focusLost: 0, composing: false };
+  field.addEventListener('focusout', () => { watched.focusLost++; });
+  field.addEventListener('compositionstart', () => { watched.composing = true; });
+  field.addEventListener('compositionend', () => { watched.composing = false; });
+  phoneTyping = watched;
+  await lab.compose(word);
   return { focused };
+}
+
+/** What befell the field a phone's keyboard types in since it was tapped: whether it's still the field (not one
+ *  written afresh in its place), still focused, its word still being made, the times it lost the focus, and what
+ *  the dialog's field holds now. */
+export function friendsPhoneTyping(): { same: boolean; focused: boolean; composing: boolean; focusLost: number;
+  value: string; caret: number | null } {
+  if (!phoneTyping) throw new Error('lab: friends: no field tapped to type in');
+  const now = inDialog<HTMLInputElement>('#coop-friend-code');
+  return {
+    same: now === phoneTyping.field, focused: Boolean(now) && document.activeElement === now,
+    composing: phoneTyping.composing, focusLost: phoneTyping.focusLost, value: now?.value ?? '',
+    caret: now?.selectionStart ?? null,
+  };
+}
+
+/** The word a phone's keyboard was making committed as `word`, then `rest` put in after it, as its keyboard does. */
+export async function friendsPhoneCommit(lab: Lab, { word, rest }: { word: string; rest: string }): Promise<void> {
+  await lab.type(word);
+  // (the DevTools protocol's commit leaves the caret at the word's start, a field never written afresh too: a
+  // phone's keyboard leaves it after the word, so it's put there, as the next letters follow it)
+  caretToEnd();
+  await lab.type(rest);
+  // (the rest typed leaves it at the field's start too, where a phone leaves it after the letters)
+  caretToEnd();
+}
+
+/** The friend code's field's caret put at its end, where it's focused. */
+function caretToEnd(): void {
+  const field = inDialog<HTMLInputElement>('#coop-friend-code');
+  if (field && document.activeElement === field) field.setSelectionRange(field.value.length, field.value.length);
+}
+
+/** `text` put in the friend code's field whole, as its input (the canary's run going on: the phone's keyboard's word
+ *  cut off as its field was rewritten leaves the browser's composing astray, and keys typed after it went amiss). */
+export async function friendsPutCode(lab: Lab, { text: code }: { text: string }): Promise<void> {
+  const field = inDialog<HTMLInputElement>('#coop-friend-code');
+  if (!field) throw new Error('lab: friends: no friend code field to put the code in');
+  // (the word left astray ended first: committed as the field let go of the focus, it changed the code sent)
+  await lab.compose('');
+  field.value = code;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** the canary's plant: the field typed in rewritten with the dialog, as it was before (`TYPING_KEPT`) */
+export function friendsPlantRewritten(on: boolean): void {
+  TYPING_KEPT.on = !on;
 }
 
 /** frames for what the kit draws to be laid out where it's drawn before a finger taps it (as `clickOn`'s) */
@@ -424,3 +490,4 @@ export async function friendsRoomTick(lab: Lab, { on }: { on: boolean }): Promis
   if (!box) throw new Error('lab: friends: no "Friends can see and join it" on the create page');
   if (box.checked !== on) await click(lab, box, 'the friends tick');
 }
+
