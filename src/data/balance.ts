@@ -163,8 +163,8 @@ export const PVP = {
   roundTime: 120,
   between: 3.5,
   trade: 0.4,
-  /** how long the match's result stands before every game goes back to the village (s) */
-  result: 6,
+  /** how long the match's result stands, counted down on it, before every game goes back to the village (s) */
+  result: 10,
   /** where a side stands as a round begins: this far in from its gate (m), two of a side this far apart */
   fromGate: 4,
   apart: 2.2,

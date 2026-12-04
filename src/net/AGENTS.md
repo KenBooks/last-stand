@@ -129,6 +129,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   host removes the guest's pending orders and returns their held mug to the top it came from. An ale left mid-drink
   is returned dirty for washing. `lab coop --scenarios tavern-recovery` joins a third page with a full mug held,
   disconnects the holder and has the remaining guest retake that mug.
+- `session.ts`: a duel's Ready is for that duel alone. The host cleared its list as it began one and told no one, and
+  a guest never cleared its own, so back at the rack the guest's button said Not ready while the host waited for it,
+  and only Not ready then Ready again began the next (from play: "you need to ready and un ready, should
+  automatically unready"). Now a guest clears its own at `dstart`, the host says the cleared list with the start and
+  again back at the rack (`duelOverAtRack`), and a `dready` heard during a duel is answered with the host's list, not
+  taken. `lab coop --scenarios duel-spawns --party 3` (`--canary`: the old way, `holdStaleReady`).
 - `sync.ts`: a guest's leaving of the run (Bank, Leave the run) is its own game's, which banks its spoils (or lets
   them go) and watches at once, so the host takes it whenever that guest is still in the run on the host's game
   (`guestLeaves`), whatever it held of him meanwhile, and says it back (`out`) again if it comes again; the guest

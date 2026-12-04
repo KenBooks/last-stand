@@ -17,6 +17,8 @@ export const READYING = {
   coop: 'Readying co-op',
   /** a co-op guest's, from the host's start till its run has begun (its fight's programs warm or not) */
   join: 'Joining the fight',
+  /** a duel begun, its first round waiting for every game in it (game/duel.ts `enterDuel`) */
+  duel: 'Waiting for players',
   /** a boss readied at its wave, as Continue leads into it (game/bossReady.ts) */
   boss: (short: string): string => `Readying ${short}`,
 };
@@ -35,6 +37,7 @@ export const readyingLabels = (): string[] => [
   ...SAVE_SLOTS.map(READYING.slot),
   READYING.coop,
   READYING.join,
+  READYING.duel,
   ...bossShorts().map(READYING.boss),
 ];
 
@@ -47,21 +50,35 @@ let joining = false;
 export const joiningShare = (): number => (isReadying() ? readyingShare() : 1);
 export const isJoining = (): boolean => joining;
 
+/** a duel's first round waiting for every game in it: how many are in (0 to 1), or null (`showDuelWait`) */
+let duelIn: number | null = null;
+
 function paint(): void {
   const bar = el();
-  const on = isReadying() || joining;
+  const on = isReadying() || joining || duelIn !== null;
   bar.classList.toggle('on', on);
+  // (a duel's arena hidden whole till its first round: no one seen where he stood before it, #406's spawns)
+  bar.classList.toggle('duel', duelIn !== null && !joining && !isReadying());
   // (over the hall of heroes, the save slots and the dialogs: a guest's start isn't its own press, and it may be
   // anywhere in its lobby as the host's comes)
   bar.classList.toggle('join', joining);
-  bar.style.setProperty('--p', String(joining ? joiningShare() : readyingShare()));
+  bar.style.setProperty('--p', String(joining ? joiningShare() : isReadying() || duelIn === null ? readyingShare() : duelIn));
   // (a step that holds the page, a biome's build: the fill glides over its guessed time, the compositor drawing it
   // while the page is held, where it stood still and then leapt)
   const glide = readyingGlide();
   if (glide > 0) bar.style.setProperty('--glide', `${Math.round(glide)}ms`);
   else bar.style.removeProperty('--glide');
   // (a class pick said "Readying the fight": the text was the page's own, whatever was waiting)
-  if (on) bar.querySelector('.rd-sub')!.textContent = joining ? READYING.join : readyingLabel();
+  if (on) bar.querySelector('.rd-sub')!.textContent = joining ? READYING.join : isReadying() || duelIn === null ? readyingLabel() : READYING.duel;
+}
+
+/** A duel begun on this game, its first round not yet called (game/duel.ts): the bar over its arena, dark, filled by
+ *  how many of the players are in it, till the host calls the round and everyone stands at his gate (from play:
+ *  "lets just have loading, then spawn in but across the map"). null lets it go. */
+export function showDuelWait(share: number | null): void {
+  if (share === duelIn) return;
+  duelIn = share;
+  paint();
 }
 
 /** A co-op guest's start (main.ts `guestStarted`): the bar shown from the host's start till the guest's run has begun,

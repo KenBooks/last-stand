@@ -29,6 +29,7 @@ export default {
       choices: [
         'walk', 'foes', 'shoot', 'evade', 'dodge', 'down', 'blink', 'staffs', 'rush', 'strike', 'throws', 'wave', 'ping',
         'chat', 'chat-keys', 'afk', 'colours', 'floor-pick', 'ghosts', 'duel', 'duel-damage', 'ends', 'houses', 'seats',
+        'duel-spawns',
         'trade', 'looks', 'wall',
         'wall-touch',
         'banks',
@@ -70,6 +71,9 @@ export default {
         + 'choir alone: the Ossuary Cantor\'s choir\'s '
         + 'ring and rising graves on both screens alike (the ring\'s place and radius by its age, each stone\'s spot), '
         + 'in the crypt; duel-damage alone: fixed hits verify duel damage in both directions; '
+        + 'duel-spawns alone (--party 3): a duel\'s start read every frame (the arena hidden till the first round, no '
+        + 'hero by the middle and the sides across the map through each count, the watcher never drawn), and back '
+        + 'at the rack no one ready, the host\'s Begin dead till the fighter readies again; '
         + 'helpers alone (--party 3): two partners raising a downed one twice as fast as one, and a hero '
         + 'raising the partner he pointed at as he pressed the revive key, his aim turned away as he holds it; '
         + 'hero-fire alone: a hit on a partner in a run, the room\'s share of it taken on his own game, both ways; '

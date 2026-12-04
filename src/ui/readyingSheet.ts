@@ -47,6 +47,8 @@ function paintFill() {
 const READYING: Sheet = [
   { at: '#readying', flex: true, box: () => ({ position: 'absolute', inset: 0, padding: 16 / uiScales.ui,
     alignItems: 'center', justify: 'center' }), look: { fill: 'rgba(0,0,0,.55)' } },
+  // (a duel's arena till its first round, hidden whole: no hero seen where he stood before it, `showDuelWait`)
+  { at: '#readying.duel', look: { fill: '#07080b' } },
   { at: '#readying .rd-box', flex: true, box: { direction: 'column', alignItems: 'center', gap: 10, maxWidth: '100%',
     padding: [16, 24], border: 1 }, look: { fill: PANEL, border: FRAME_DARK,
     shadow: { blur: 30, y: 8, color: 'rgba(0,0,0,.6)' } }, ring: () => 'rgba(160,124,70,.35)' },

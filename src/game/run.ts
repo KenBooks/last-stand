@@ -176,9 +176,8 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
   resetMine();
   if (duel) {
     G.run = { ...blankRun(1, false), duel: newDuel(duel), phase: 'fighting' };
-    // (its heroes as the duel has them, with or without their gear's worth, before they're made whole)
+    // (its heroes as the duel has them, with or without their gear's worth, made whole where its first round has them)
     enterDuel(G.run.duel!);
-    for (const p of G.players) p.reset();
     G.arena.setCalm(0);
     return;
   }

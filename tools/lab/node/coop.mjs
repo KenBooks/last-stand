@@ -21,6 +21,7 @@ import { heroesStrikeEachOther } from './coopHeroFire.mjs';
 import { aleBesidePartner, drinkTogether, tavernRecovery } from './coopTavern.mjs';
 import { fightDuel } from './coopDuel.mjs';
 import { fightPartyDuel } from './coopDuelParty.mjs';
+import { duelSpawns } from './coopDuelSpawns.mjs';
 import { everyoneBanks } from './coopBanks.mjs';
 import { chatKeys } from './coopChatKeys.mjs';
 import { floorPick } from './coopFloorPick.mjs';
@@ -868,7 +869,9 @@ export async function runCoop(side, options) {
   if (raised && (scenarios.length !== 1 || party !== 2)) throw labError('coop: raised runs alone, on a pair');
   const helpers = scenarios?.includes('helpers');
   if (helpers && (scenarios.length !== 1 || party !== 3)) throw labError('coop: helpers runs alone, --party 3');
-  if (canary && party !== 2 && !banks && !restore && !helpers) {
+  const duelSpawned = scenarios?.includes('duel-spawns');
+  if (duelSpawned && (scenarios.length !== 1 || party !== 3)) throw labError('coop: duel-spawns runs alone, --party 3');
+  if (canary && party !== 2 && !banks && !restore && !helpers && !duelSpawned) {
     throw labError('coop: --canary is a pair\'s alone (no --party)');
   }
   if (party < 2 || party > PARTY_MOST) throw labError(`coop: --party is 2 to ${PARTY_MOST}`);
@@ -909,6 +912,12 @@ export async function runCoop(side, options) {
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
       const tags = PARTY_TAGS.slice(0, 2);
       problems.push(...await fightOnServer(pair, callPage, lines, { tags, canary }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (scenarios?.length === 1 && scenarios[0] === 'duel-spawns') {
+      // (a duel's start and its Ready after it, two fighting and one watching: node/coopDuelSpawns.mjs)
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      problems.push(...await duelSpawns(pair, callPage, lines, { canary, pictures }));
       return { text: lines.join('\n'), problems };
     }
     if (duelDamage || scenarios?.[0] === 'duel') {

@@ -205,6 +205,9 @@ export interface DuelUI {
   result(d: DuelState): void;
   /** back to the village */
   back(): void;
+  /** the duel begun on this game but its first round not yet called (a partner still readying it): the screen held
+   *  over the arena, how many are in (0 to 1); null: let go */
+  waiting(share: number | null): void;
 }
 let ui: DuelUI;
 export function initDuel(hooks: DuelUI): void { ui = hooks; }
@@ -255,6 +258,62 @@ function clearFight(): void {
   clearTimers();
 }
 
+/** Every hero where a round has him, on every game: each fighter whole at his side's gate, the watchers out of the
+ *  arena. A partner's copy is hidden until his own reports have him at his gate (`held`): till then the timeline
+ *  plays where he stood before (the middle of the fight, or the village while his game still readied the duel), and
+ *  he was seen standing among the others there (from play: "everyone spawns in the middle for a couple seconds"). */
+function standAll(d: DuelState): void {
+  held.clear();
+  for (const side of [0, 1] as const) {
+    const list = fighters(d, side);
+    list.forEach((p, i) => {
+      const { at, facing } = standAt(side, i, list.length);
+      p.reset();
+      p.place(at, facing);
+      Object.assign(p.remote, { x: at.x, z: at.z, vx: 0, vz: 0, f: facing });
+      if (p.local) ui.face(facing);
+      else if (!spawnsOfOld) {
+        held.set(p, at);
+        p.show(false);
+      }
+    });
+  }
+  for (const p of G.players) {
+    if (sideOf(p, d) !== null) continue;
+    p.reset();
+    p.out = 'banked';
+    p.show(false);
+  }
+  G.player.truce = true;
+}
+
+/** the partners' copies hidden as a round is called, each with the gate his own game puts him at */
+const held = new Map<Player, Vec3>();
+/** how near his gate a partner's reports must have him to be shown (m): his gate's spot is his own game's work as
+ *  ours is, so his first report there comes within centimetres */
+const AT_GATE = 2.5;
+
+/** Whether the duel holds `p`'s copy hidden till his reports have him at his gate (the session shows a partner as
+ *  his report of his run begun comes, `syncAway`, and drew him for a frame wherever his reports last had him). */
+export function heldHidden(p: Player): boolean { return held.has(p); }
+
+/** A partner's copy shown again once his reports have him at his gate, or the fight begun (`fight`, whatever his
+ *  reports say: a hero held back by a slow link is still fought). */
+function showHeld(all = false): void {
+  for (const [p, at] of held) {
+    // (kept hidden: a partner's report of his run begun shows him again, `syncAway`)
+    if (!all && G.players.includes(p) && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) > AT_GATE) { p.show(false); continue; }
+    held.delete(p);
+    if (G.players.includes(p) && !p.away) p.show(true);
+  }
+}
+
+/** The players in the duel on this game (theirs begun too: a partner still readying it is away), as a share. */
+function inShare(): number {
+  const waiting = G.players.filter((p) => !p.local && p.away).length + (isGuest() ? 0 : readying.guests.length);
+  return Math.max(0, G.players.length - waiting) / Math.max(1, G.players.length);
+}
+
 /** Round `n` called, on every game: everyone whole again and at their gates, the watchers out of the arena, the
  *  count begun. */
 function round(d: DuelState, n: number, score: [number, number]): void {
@@ -265,23 +324,8 @@ function round(d: DuelState, n: number, score: [number, number]): void {
   d.judgeAt = -1;
   d.drunk = 0;
   clearFight();
-  for (const side of [0, 1] as const) {
-    const list = fighters(d, side);
-    list.forEach((p, i) => {
-      const { at, facing } = standAt(side, i, list.length);
-      p.reset();
-      p.place(at, facing);
-      Object.assign(p.remote, { x: at.x, z: at.z, vx: 0, vz: 0, f: facing });
-      if (p.local) ui.face(facing);
-    });
-  }
-  for (const p of G.players) {
-    if (sideOf(p, d) !== null) continue;
-    p.reset();
-    p.out = 'banked';
-    p.show(false);
-  }
-  G.player.truce = true;
+  standAll(d);
+  ui.waiting(null);
   standRivals(d);
   sfx.waveClear();
   ui.banner(`Round ${n}`, score[0] + score[1] ? `${score[0]} : ${score[1]}` : `First to ${d.setup.wins}`);
@@ -292,6 +336,7 @@ function fight(d: DuelState, n: number): void {
   d.phase = 'fight';
   d.timer = PVP.roundTime;
   G.player.truce = false;
+  showHeld(true);
   sfx.waveStart();
   ui.banner('Fight');
 }
@@ -376,6 +421,8 @@ export function updateDuel(dt: number): void {
   const d = duelOn();
   if (!d) return;
   sendHits(d);
+  if (held.size) showHeld();
+  if (d.round === 0 && !spawnsOfOld) ui.waiting(inShare());
   if (d.phase === 'done') {
     d.timer -= dt;
     if (d.timer <= 0) ui.back();
@@ -412,6 +459,8 @@ export function updateDuel(dt: number): void {
 
 /** The duel is left (the run abandoned): every hero as he was before it. */
 export function leaveDuel(): void {
+  held.clear();
+  ui.waiting(null);
   for (const p of G.players) {
     p.truce = false;
     if (!p.gearless) continue;
@@ -422,16 +471,32 @@ export function leaveDuel(): void {
   taken.clear();
 }
 
-/** The duel begins on this game (the run started with it): gear counted or not, as agreed. */
+/** The duel begins on this game (the run started with it): gear counted or not, as agreed, and every hero where its
+ *  first round will have him, from its first frame (each stood on the party's spawn by the fountain's middle till
+ *  the host called the round, which waits for every guest to have readied it: from play, "everyone spawns in the
+ *  middle for a couple seconds, include spectators"), the screen held over it till that round is called. */
 export function enterDuel(d: DuelState): void {
   for (const p of G.players) {
     p.gearless = !d.setup.gear;
     p.recomputeStats(p.equipped);
   }
-  G.player.truce = true;
+  if (spawnsOfOld) {
+    for (const p of G.players) p.reset();
+    G.player.truce = true;
+  } else {
+    standAll(d);
+    ui.waiting(inShare());
+  }
   outgoing.clear();
   taken.clear();
 }
+
+/** whether the duel begins as it did before its spawns were held (a harness's canary, `holdOldSpawns`) */
+let spawnsOfOld = false;
+
+/** For a harness (tools/lab `coop --scenarios duel-spawns`' canary): the duel begun as it was before, every hero on
+ *  the party's spawn by the middle till the host calls the first round, the arena shown meanwhile. */
+export function holdOldSpawns(on: boolean): void { spawnsOfOld = on; }
 
 // --- rivals and hits -------------------------------------------------------------------------------
 /** The local hero's rivals standing among the foes: one for each fighter of the other side, none for a watcher. */
