@@ -94,6 +94,10 @@ export {
   coopButtonOn, coopHideSpectateButton, coopSpectateButton, coopSpectateKey, coopStay,
 } from './coopSpectateButton';
 export { coopInProgress, coopLeaveWatching, coopPopupOn, coopScreenPicture, coopSpectate, coopWatchSeen, coopWatchUnsaid } from './coopWatchJoin';
+export {
+  coopWaveDownBank, coopWaveDownBledOut, coopWaveDownFall, coopWaveDownFill, coopWaveDownGearAnyway,
+  coopWaveDownOldRule, coopWaveDownSeen,
+} from './coopWaveDown';
 // (the server's steps loaded as they're called: they import game modules an older commit hasn't got, and imported
 // here at once they stopped every scenario loading on main's side of an A/B)
 const serverSteps = (): Promise<typeof import('./coopServer')> => import('./coopServer');

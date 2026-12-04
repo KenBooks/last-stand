@@ -31,6 +31,7 @@ import { everyoneRestored } from './coopRestore.mjs';
 import { runsEnds } from './coopEnds.mjs';
 import { joinsToWatch } from './coopWatchJoin.mjs';
 import { tradeTogether } from './coopTrade.mjs';
+import { downAsTheWaveEnds } from './coopWaveDown.mjs';
 import { fightOnServer } from './coopServer.mjs';
 import { hitchesCanaryLines } from './coopHitches.mjs';
 import { slowCanaryLines } from './coopSlow.mjs';
@@ -867,6 +868,8 @@ export async function runCoop(side, options) {
   if (restore && scenarios.length !== 1) throw labError('coop: restore runs alone');
   const raised = scenarios?.includes('raised');
   if (raised && (scenarios.length !== 1 || party !== 2)) throw labError('coop: raised runs alone, on a pair');
+  const waveDown = scenarios?.includes('wave-down');
+  if (waveDown && (scenarios.length !== 1 || party !== 2)) throw labError('coop: wave-down runs alone, on a pair');
   const helpers = scenarios?.includes('helpers');
   if (helpers && (scenarios.length !== 1 || party !== 3)) throw labError('coop: helpers runs alone, --party 3');
   const duelSpawned = scenarios?.includes('duel-spawns');
@@ -1029,6 +1032,11 @@ export async function runCoop(side, options) {
     if (raised) {
       // (a hero down between waves holds the next wave: node/coopRaised.mjs)
       problems.push(...await raisedBetweenWaves(pair, callPage, lines, { canary }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (waveDown) {
+      // (a hero down as the wave is won gets up while his clock runs: node/coopWaveDown.mjs)
+      problems.push(...await downAsTheWaveEnds(pair, callPage, lines, { canary, pictures }));
       return { text: lines.join('\n'), problems };
     }
     if (helpers) {
