@@ -2,7 +2,7 @@
 // Decouples Enemy simulation state from 80-node OOP scene subtrees, cloned LitMaterials, Skeletons, and bodyAsOne
 // meshes. Spawning 2,000 normal foes creates ZERO Models/Nodes; only the ~24 featured close-up foes (or foes needing
 // an outline/ragdoll/toss) borrow a pre-built rig from the pool in O(1) and return it without ever calling dispose().
-import { Node } from '../../engine/api/index.ts';
+import { type Color, type Mesh, Node, type SkinnedMesh } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { buildModel } from './index';
 import { readyHulls, reachOf, type Reach } from './hulls';
@@ -14,13 +14,28 @@ import type { CrowdBody as EngineCrowdBody } from '../../engine/crowd';
 import type { EnemyId } from '../../data/enemies';
 import type { Model } from '../../types';
 
-const MAX_RIGS_PER_KIND = 40;
+const MAX_RIGS_PER_KIND = 48;
+
+interface RestTransform {
+  readonly node: Node;
+  readonly px: number;
+  readonly py: number;
+  readonly pz: number;
+  readonly qx: number;
+  readonly qy: number;
+  readonly qz: number;
+  readonly qw: number;
+}
 
 export interface PooledRig {
   readonly type: EnemyId;
   readonly model: Model;
   readonly obj: Node;
   readonly baseScale: number;
+  readonly baseEdge: Color;
+  readonly restTransforms: readonly RestTransform[];
+  readonly shadowMeshes: readonly Mesh[];
+  readonly skinnedMeshes: readonly { mesh: SkinnedMesh; culled: boolean }[];
   readonly crowdBody: CrowdBody & { casts: boolean };
   posedBy: EngineCrowdBody | null | undefined;
   inUse: boolean;
@@ -48,6 +63,22 @@ function createRig(type: EnemyId, modelId: string): PooledRig {
   readyHulls(model.root);
   applyShadowDetail(obj);
 
+  const baseEdge = model.kit.u.uEdge.value.clone();
+  const restTransforms: RestTransform[] = [];
+  const shadowMeshes: Mesh[] = [];
+  const skinnedMeshes: { mesh: SkinnedMesh; culled: boolean }[] = [];
+  model.root.traverse((o) => {
+    if (o !== model.root) {
+      restTransforms.push({
+        node: o,
+        px: o.position.x, py: o.position.y, pz: o.position.z,
+        qx: o.quaternion.x, qy: o.quaternion.y, qz: o.quaternion.z, qw: o.quaternion.w,
+      });
+    }
+    if ((o as Mesh).isMesh && o.castShadow) shadowMeshes.push(o as Mesh);
+    if ((o as SkinnedMesh).isSkinnedMesh) skinnedMeshes.push({ mesh: o as SkinnedMesh, culled: o.frustumCulled });
+  });
+
   const crowdBody: CrowdBody & { casts: boolean } = {
     model,
     casts: true,
@@ -59,7 +90,32 @@ function createRig(type: EnemyId, modelId: string): PooledRig {
   obj.visible = false;
   G.scene.add(obj);
 
-  return { type, model, obj, baseScale, crowdBody, posedBy: undefined, inUse: false };
+  return {
+    type, model, obj, baseScale, baseEdge, restTransforms, shadowMeshes, skinnedMeshes,
+    crowdBody, posedBy: undefined, inUse: false,
+  };
+}
+
+function resetRigState(rig: PooledRig): void {
+  const rest = rig.restTransforms;
+  for (let i = 0; i < rest.length; i++) {
+    const r = rest[i];
+    r.node.position.set(r.px, r.py, r.pz);
+    r.node.quaternion.set(r.qx, r.qy, r.qz, r.qw);
+  }
+  for (let i = 0; i < rig.shadowMeshes.length; i++) rig.shadowMeshes[i].castShadow = true;
+  for (let i = 0; i < rig.skinnedMeshes.length; i++) {
+    const s = rig.skinnedMeshes[i];
+    s.mesh.frustumCulled = s.culled;
+  }
+  const legs = rig.model.joints?.root.userData.legs as LegIK | undefined;
+  legs?.reset();
+  const u = rig.model.kit.u;
+  u.uDissolve.value = 0;
+  u.uFrozen.value = 0;
+  u.uChar.value = 0;
+  u.uHit.value = 0;
+  u.uEdge.value.copy(rig.baseEdge);
 }
 
 /** Ensures a foe kind's template metadata & GPU pose bank are baked once (builds 1 reusable pooled rig). */
@@ -123,17 +179,11 @@ export function borrowRig(
   if (rig.obj.parent !== G.scene) G.scene.add(rig.obj);
   rig.inUse = true;
   rig.crowdBody.casts = true;
+  resetRigState(rig);
   rig.model.root.scale.setScalar(rig.baseScale * size);
   rig.obj.position.set(x, y, z);
   rig.model.root.rotation.set(0, facing, 0, 'YXZ');
-  const legs = rig.model.joints?.root.userData.legs as LegIK | undefined;
-  legs?.reset();
   rig.model.animate({ t: 0, dt: 0, phase: 0, move: 0, action: null, hit: 0, dead: -1 });
-  const u = rig.model.kit.u;
-  u.uDissolve.value = 0;
-  u.uFrozen.value = 0;
-  u.uChar.value = 0;
-  u.uHit.value = 0;
   rig.model.root.visible = true;
   rig.obj.visible = true;
   return rig;
@@ -148,13 +198,7 @@ export function releaseRig(rig: PooledRig): void {
   rig.obj.visible = false;
   rig.posedBy?.drop();
   rig.posedBy = undefined;
-  const legs = rig.model.joints?.root.userData.legs as LegIK | undefined;
-  legs?.reset();
-  const u = rig.model.kit.u;
-  u.uDissolve.value = 0;
-  u.uFrozen.value = 0;
-  u.uChar.value = 0;
-  u.uHit.value = 0;
+  resetRigState(rig);
 }
 
 /** Releases every borrowed rig back to idle (keeps pooled rigs warm across waves/runs). */

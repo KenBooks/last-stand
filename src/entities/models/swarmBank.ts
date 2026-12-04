@@ -76,12 +76,14 @@ const WALK_FRAMES = 12;
 const ATTACK_FRAMES = 8;
 const SLAM_FRAMES = 8;
 const THROW_FRAMES = 8;
+const DEAD_FRAMES = 6;
 const IDLE_START = 0;
 const WALK_START = IDLE_START + IDLE_FRAMES;
 const ATTACK_START = WALK_START + WALK_FRAMES;
 const SLAM_START = ATTACK_START + ATTACK_FRAMES;
 const THROW_START = SLAM_START + SLAM_FRAMES;
-const TOTAL_ROWS = THROW_START + THROW_FRAMES;
+const DEAD_START = THROW_START + THROW_FRAMES;
+const TOTAL_ROWS = DEAD_START + DEAD_FRAMES;
 
 interface SwarmKind {
   name: string;
@@ -341,7 +343,7 @@ export function ensureSwarmKind(type: string, body: CrowdBody): boolean {
   const prevLegs = legs ? legs.active : false;
   if (legs) legs.active = false;
 
-  const bakeFrame = (row: number, t: number, phase: number, move: number, actionName: string | null, actionT: number): void => {
+  const bakeFrame = (row: number, t: number, phase: number, move: number, actionName: string | null, actionT: number, dead = -1): void => {
     model.animate({
       t,
       dt: 0.05,
@@ -349,7 +351,7 @@ export function ensureSwarmKind(type: string, body: CrowdBody): boolean {
       move,
       action: actionName ? { name: actionName, t: actionT, hit: 0.5 } : null,
       hit: 0,
-      dead: -1,
+      dead,
       boss: undefined,
     });
     root.updateMatrixWorld(true);
@@ -382,6 +384,10 @@ export function ensureSwarmKind(type: string, body: CrowdBody): boolean {
   for (let i = 0; i < THROW_FRAMES; i++) {
     const frac = i / Math.max(1, THROW_FRAMES - 1);
     bakeFrame(THROW_START + i, frac * 0.9, 0, 0, 'throw', frac);
+  }
+  for (let i = 0; i < DEAD_FRAMES; i++) {
+    const frac = i / Math.max(1, DEAD_FRAMES - 1);
+    bakeFrame(DEAD_START + i, frac * 0.8, 0, 0, null, -1, frac);
   }
 
   model.animate({ t: 0, dt: 0, phase: 0, move: 0, action: null, hit: 0, dead: -1 });
@@ -527,8 +533,8 @@ export function pushSwarmFoe(
 
   let rowA: number, rowB: number, blendW: number;
   if (attackT >= 0 && actionKind > 0) {
-    const start = actionKind === 2 ? SLAM_START : actionKind === 3 ? THROW_START : ATTACK_START;
-    const frames = actionKind === 2 ? SLAM_FRAMES : actionKind === 3 ? THROW_FRAMES : ATTACK_FRAMES;
+    const start = actionKind === 2 ? SLAM_START : actionKind === 3 ? THROW_START : actionKind === 4 ? DEAD_START : ATTACK_START;
+    const frames = actionKind === 2 ? SLAM_FRAMES : actionKind === 3 ? THROW_FRAMES : actionKind === 4 ? DEAD_FRAMES : ATTACK_FRAMES;
     const pos = Math.min(1, Math.max(0, attackT)) * (frames - 1);
     const i0 = Math.floor(pos);
     const i1 = Math.min(frames - 1, i0 + 1);

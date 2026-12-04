@@ -57,9 +57,36 @@ let swarmFrameNum = 0;
 let liveCorpses = 0;
 let deathBurstsThisFrame = 0;
 const MAX_LIVE_CORPSES = 24;
-const SWARM_DISSOLVE_DUR = 0.45;
+/** Ballistic fallback corpse timing — matches `entities/corpse.ts` (`LIE`, `LONGEST`, `FADE`, `SHATTER_*`, `CHAR_IN`). */
+const BALLISTIC_GRAVITY = 15;
+const BALLISTIC_DRAG = 0.12;
+const BALLISTIC_GRIP = 0.8;
+const BALLISTIC_ROLL = 1.5;
+const BALLISTIC_BOUNCE = 0.22;
+const BALLISTIC_FLING_SCALE = 0.78;
+const BALLISTIC_STILL_SPEED = 0.15;
+const BALLISTIC_LIE = 1.0; // STILL_FOR (0.3) + LIE (0.7)
+const BALLISTIC_LONGEST = 5.0;
+const BALLISTIC_FADE = 1.1;
+const BALLISTIC_SHATTER_AT = 3.5;
+const BALLISTIC_SHATTER_LYING = 0.45; // STILL_FOR (0.3) + SHATTER_LYING (0.15)
+const BALLISTIC_SHATTER_LATEST = 1.6;
+const BALLISTIC_SHATTER_FADE = 0.3;
+const BALLISTIC_CHAR_IN = 0.8;
 const MAX_DISPOSE_PER_FRAME = 10;
 const pendingDispose: Enemy[] = [];
+
+interface BallisticCorpse {
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+  still: number;
+  fadeAt: number;
+  fadeDur: number;
+  shattered: boolean;
+  style: Fling['style'];
+}
 function inView(x: number, y: number, z: number, r: number): boolean {
   if (_frustumAt !== G.time) {
     _frustumAt = G.time;
@@ -342,7 +369,8 @@ export class Enemy {
   /** Whether this foe is currently rendered via the GPU pose-banked swarm batch (`swarmBank.ts`). */
   private inSwarm = false;
   private swarmY = 0;
-  private swarmDie = 0;
+  /** Lightweight 1-point ballistic corpse used ONLY for off-screen kills or overflow past `MAX_LIVE_CORPSES`. */
+  private swarmCorpse: BallisticCorpse | null = null;
   private barSuppressed = false;
   readonly height: number;
   /** how far its body reaches, drawn (models/hulls.ts): where the aim looks for it */
@@ -962,9 +990,9 @@ export class Enemy {
     const camDist = Math.hypot(cam.x - this.pos.x, cam.y - curY, cam.z - this.pos.z);
 
     if (this.ecsMode) {
-      const wantsLive = !this.spawning && this.alive && this.deadT < 0 && (
+      const wantsLive = this.corpse !== null || (!this.spawning && this.alive && this.deadT < 0 && (
         G.enemies.length < SWARM_GPU.from || isFeaturedLive(this.id) || !!this.tossed || !!this.goneTo || this.forming > 0 || this.ducked > 0
-      );
+      ));
       if (!wantsLive || !this.ensureRig()) {
         if (this.rig) {
           this.swarmY = this.rig.obj.position.y;
@@ -1138,6 +1166,11 @@ export class Enemy {
 
   /** Its body let go by the engine's crowd: posed in script from here (its ragdoll's, its last pose as it stands). */
   private leavePoseCrowd(): void {
+    if (this.rig) {
+      this.rig.posedBy?.drop();
+      this.rig.posedBy = null;
+      return;
+    }
     if (this.ecsMode) return;
     this.posedBy?.drop();
     this.posedBy = null;
@@ -1211,15 +1244,36 @@ export class Enemy {
     this.alive = false;
     this.life = 0;
     this.deadT = 0;
-    const useSwarmDeath = this.ecsMode || (this.inSwarm && !this.boss && !this.hero && !this.guard
-      && (liveCorpses >= MAX_LIVE_CORPSES || G.enemies.length >= 100));
+    const curY = this.inSwarm || !this.hasRig ? this.swarmY : this.obj.position.y;
+    const seen = inView(this.pos.x, curY + this.height * 0.5, this.pos.z, this.height);
+    // Visible kills ALWAYS get a full 16-point Verlet Corpse ragdoll up to MAX_LIVE_CORPSES (bosses/guards always).
+    // Only off-screen kills (where Verlet physics cannot be seen) or overflow past MAX_LIVE_CORPSES use the
+    // 1-point ballistic corpse, which follows the same fling trajectory and lie/dissolve timing.
+    const wantsBallistic = !this.boss && !this.guard && canSwarmKind(this.type) && (!seen || liveCorpses >= MAX_LIVE_CORPSES);
+    const hadRig = this.rig !== null;
+    const useBallistic = wantsBallistic || (this.ecsMode && !this.ensureRig());
     if (this.ecsMode) {
-      if (this.rig) {
-        this.swarmY = this.rig.obj.position.y;
-        this.dropRig();
+      if (useBallistic) {
+        if (this.rig) {
+          this.swarmY = this.rig.obj.position.y;
+          this.dropRig();
+        }
+        this.inSwarm = true;
+      } else {
+        this.inSwarm = false;
+        if (!hadRig && this.rig) {
+          this.rig.obj.position.set(this.pos.x, this.swarmY, this.pos.z);
+          this.rig.model.root.rotation.set(0, this.facing, 0, 'YXZ');
+          const moveK = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / Math.max(this.speed, 1e-3));
+          this.rig.model.animate({
+            t: G.time, dt: 0, phase: this.phase, move: moveK,
+            action: this.action ? { name: this.action.name, t: Math.min(1, this.action.t / this.action.dur), hit: this.hitShare(this.action.name) } : null,
+            hit: this.hitT, dead: -1,
+          });
+          this.rig.obj.updateMatrixWorld(true);
+        }
       }
-      this.inSwarm = true;
-    } else if (this.inSwarm && !useSwarmDeath) {
+    } else if (this.inSwarm && !useBallistic) {
       this.inSwarm = false;
       this.obj.position.set(this.pos.x, this.swarmY, this.pos.z);
       this.model.root.rotation.set(0, this.facing, 0, 'YXZ');
@@ -1246,10 +1300,28 @@ export class Enemy {
     }
     this.fling = fling;
     this.leavePoseCrowd();
-    if (useSwarmDeath) {
-      // Keep dying swarm foes inside the GPU swarm batch with fast dissolve + sink instead of spawning 100s of CPU ragdolls.
-      this.swarmDie = 0.001;
+    if (useBallistic) {
+      // 1-point ballistic throw matching Ragdoll fling velocity, ground slide, lie duration, and dissolve timing.
+      if (!this.ecsMode) {
+        this.swarmY = this.inSwarm ? this.swarmY : this.obj.position.y;
+        this.inSwarm = true;
+        this.model.root.visible = false;
+        this.obj.visible = false;
+      }
       if (this.aura) this.aura.visible = false;
+      if (fling.style === 'frozen') this.fxFrozen = 1;
+      const turn = Math.max(-7, Math.min(7, (fling.oz * fling.vx - fling.ox * fling.vz) * 0.6));
+      this.swarmCorpse = {
+        vx: (this.vel.x + this.knock.x + fling.vx) * BALLISTIC_FLING_SCALE,
+        vy: Math.max(0, fling.vy * BALLISTIC_FLING_SCALE),
+        vz: (this.vel.z + this.knock.z + fling.vz) * BALLISTIC_FLING_SCALE,
+        spin: turn,
+        still: 0,
+        fadeAt: -1,
+        fadeDur: BALLISTIC_FADE,
+        shattered: false,
+        style: fling.style,
+      };
       emit('enemyKilled', this);
       return;
     }
@@ -1267,13 +1339,69 @@ export class Enemy {
   /** Its body falling, lying and dissolving (entities/corpse.ts); false once it's gone. */
   updateDeath(dt: number): boolean {
     this.deadT += dt;
-    if (this.swarmDie > 0) {
-      this.swarmDie += dt;
-      if (this.swarmDie >= SWARM_DISSOLVE_DUR) return false;
-      this.swarmY -= dt * 1.1;
-      if (inView(this.pos.x, this.swarmY + this.height * 0.5, this.pos.z, this.height)) {
-        const frozen = this.ecsMode ? this.fxFrozen : this.model.kit.u.uFrozen.value;
+    const bc = this.swarmCorpse;
+    if (bc) {
+      const drag = Math.max(0, 1 - BALLISTIC_DRAG * dt);
+      bc.vx *= drag;
+      bc.vz *= drag;
+      bc.vy = bc.vy * drag - BALLISTIC_GRAVITY * dt;
+      this.pos.x += bc.vx * dt;
+      this.pos.z += bc.vz * dt;
+      this.swarmY += bc.vy * dt;
+      if (!G.arena.room) resolveWorld(this.pos, this.radius);
+
+      const g = groundHeight(this.pos.x, this.pos.z);
+      let impact = 0;
+      if (this.swarmY <= g) {
+        this.swarmY = g;
+        if (bc.vy < 0) impact = -bc.vy;
+        if (bc.vy < -0.5) {
+          bc.vy = -bc.vy * BALLISTIC_BOUNCE;
+        } else {
+          bc.vy = 0;
+        }
+        const sp = Math.hypot(bc.vx, bc.vz);
+        if (sp > 1e-4) {
+          const decel = (BALLISTIC_GRAVITY * BALLISTIC_GRIP + sp * BALLISTIC_ROLL) * dt;
+          const keep = Math.max(0, 1 - decel / sp);
+          bc.vx *= keep;
+          bc.vz *= keep;
+        } else {
+          bc.vx = bc.vz = 0;
+        }
+        bc.spin *= Math.max(0, 1 - 6 * dt);
+      }
+      this.facing += bc.spin * dt;
+
+      const onFloor = this.swarmY <= g + 0.02;
+      if (onFloor && Math.hypot(bc.vx, bc.vz) < BALLISTIC_STILL_SPEED && Math.abs(bc.vy) < BALLISTIC_STILL_SPEED) {
+        bc.still += dt;
+      } else {
+        bc.still = 0;
+      }
+
+      if (bc.style === 'burn') {
+        this.fxChar = Math.min(1, this.deadT / BALLISTIC_CHAR_IN);
+      }
+      if (bc.style === 'frozen' && !bc.shattered
+        && (impact >= BALLISTIC_SHATTER_AT || bc.still >= BALLISTIC_SHATTER_LYING || this.deadT >= BALLISTIC_SHATTER_LATEST)) {
+        bc.shattered = true;
+        bc.fadeAt = this.deadT;
+        bc.fadeDur = BALLISTIC_SHATTER_FADE;
+      }
+      if (bc.fadeAt < 0 && (bc.still >= BALLISTIC_LIE || this.deadT >= BALLISTIC_LONGEST)) {
+        bc.fadeAt = this.deadT;
+        bc.fadeDur = BALLISTIC_FADE;
+      }
+
+      const dissolve = bc.fadeAt < 0 ? 0 : Math.min(1, (this.deadT - bc.fadeAt) / bc.fadeDur);
+      if (dissolve >= 1) return false;
+
+      if (inView(this.pos.x, this.swarmY + this.height * 0.5, this.pos.z, Math.max(this.height, this.hero ? this.radius * 1.7 : 0))) {
+        const frozen = bc.style === 'frozen' ? 1 : (this.ecsMode ? this.fxFrozen : this.model.kit.u.uFrozen.value);
         const char = this.ecsMode ? this.fxChar : this.model.kit.u.uChar.value;
+        // Play the model's real baked deathFall animation (`actionKind = 4`) as it lands and lies on the floor.
+        const fallT = Math.min(1, this.deadT / 0.65);
         pushSwarmFoe(
           this.type,
           this.pos.x,
@@ -1283,21 +1411,28 @@ export class Enemy {
           this.unitScale,
           this.phase,
           0,
-          -1,
+          fallT,
           G.time,
-          Math.min(1, this.swarmDie / SWARM_DISSOLVE_DUR),
+          dissolve,
           frozen,
           char,
           0,
+          4,
         );
         if (this.ecsMode && this.hero && this.auraColor !== null) {
-          const fade = Math.max(0, 1 - this.swarmDie / SWARM_DISSOLVE_DUR) * 0.6;
+          const fade = Math.max(0, 0.6 - this.deadT);
           if (fade > 0.01) pushSwarmAura(this.pos.x, this.swarmY, this.pos.z, this.radius, G.time + this.phase, this.auraColor, fade);
         }
       }
       return true;
     }
-    return this.corpse!.update(dt);
+    const keep = this.corpse!.update(dt);
+    if (this.rig) this.rig.crowdBody.casts = !this.corpse!.fading;
+    if (keep && this.ecsMode && this.hero && this.auraColor !== null) {
+      const op = Math.max(0, 0.6 - this.corpse!.t);
+      if (op > 0.01) pushSwarmAura(this.pos.x, this.obj.position.y, this.pos.z, this.radius, G.time + this.phase, this.auraColor, op);
+    }
+    return keep;
   }
 
   /** whether its body casts a shadow (models/crowd.ts): not as it dissolves */
@@ -1309,7 +1444,8 @@ export class Enemy {
     this.bar = null;
     this.barComposed = null;
     if (this.ecsMode) {
-      // Pure data-only ECS foe: O(1) rig return, ZERO scene node/material/skeleton teardown!
+      // Pure data-only ECS foe: detach any active Corpse ragdoll and return pooled rig in O(1).
+      this.corpse?.dispose();
       this.dropRig();
       return;
     }
