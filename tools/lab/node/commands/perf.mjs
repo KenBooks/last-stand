@@ -29,6 +29,12 @@ export default {
       usage: 'crypt|forest',
       help: 'the biome (forest by default)',
     },
+    coming: {
+      kind: 'text',
+      usage: 'foe',
+      help: 'in place of skills: --foes of this one kind (mossback, husk...) risen in a block ahead and walking at '
+        + 'the hero, every one in view, timed as they come (the hero unhurt)',
+    },
     village: {
       kind: 'switch',
       help: 'in the lobby\'s village instead, no skills: the hero standing on its square, then walking (--at, '
@@ -142,7 +148,12 @@ export default {
     if (options.quality !== undefined) qualityOf(options.quality);
     if (options.swarm && options.wave === undefined) throw labError('perf --swarm: with --wave');
     if (options.device) playAsDevice(options);
-    if (!options.village && options._.length === 0) throw labError('perf needs its skills (or --village)');
+    if (options.coming && (options.village || options.lobby || options.wave !== undefined)) {
+      throw labError('perf --coming: in a run, without --wave');
+    }
+    if (options.coming && options._.length) throw labError('perf --coming: no skills');
+    const castless = options.village || options.coming;
+    if (!castless && options._.length === 0) throw labError('perf needs its skills (or --village, --coming)');
     if (options.spin && !options.village) throw labError('perf --spin: with --village');
     if (options.fly && !options.village) throw labError('perf --fly: with --village');
     if (options.fly && options.spin) throw labError('perf --fly: without --spin');
@@ -177,6 +188,7 @@ export default {
       partners: options.partners === undefined ? 0 : Math.round(options.partners),
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
+      coming: options.coming,
       canary: Boolean(options.canary),
       village: Boolean(options.village),
       parts: Boolean(options.parts),
