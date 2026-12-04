@@ -246,6 +246,16 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   touch corner to corner). Points from its corners alone missed a scroll lying along a shorter one (a cylinder's
   corners are at its ends), and its lowest points by the floor's cells lost a strap's top on its peg to its runs.
   The canary moves the records' points (off the wall further than a thing is thick: they're cast from through it).
+- `sparkle.ts`: a highlight is read as what a frame drawn as it is has over the same frame with the glossy materials
+  made rough (their `roughness` set and put back, no pipeline made), the eye's adaptation held for both: summed as
+  the brightest pixels in each bottle's box, the first readings were a candle's flame near the camera and the HUD's
+  "Trade gear" prompt, which the engine draws on its canvas. The clock stands still and the camera alone moves, so
+  nothing but the view changes from a frame to the next. The canary's speck is drawn in the first draw alone: a
+  glowing thing drawn in both cancels out; it's a thing of its own floating before the walk's middle, as planted on a
+  bottle a shelf or the bottle's own box drifting off it in a strafe hid it. Its things are found in
+  `sparkleThings.ts`: a glossy material's merged meshes cut back into their things by their vertices and their
+  triangles (by vertices alone the fountain's water, 300 over two metres, was 104 scraps and never read). Its places
+  and walks are `sparklePlaces.ts`.
 - `studio.ts`, `looks.ts`: the studio draws by the engine (`drawRust` with a scene and a camera of its own), its
   tile read off the engine's canvas in the task that drew it; three's `readPixels` it used before has no drawing
   buffer under the engine, and `hood`, `hands`, `weapons`, `turnaround`, `neck`, `herolooks` and `maps --pictures`
