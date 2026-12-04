@@ -97,11 +97,7 @@ function partName(mesh: Mesh): string {
   return mesh.name || mesh.parent?.name || 'unnamed';
 }
 
-/** the parts never hidden: the square's curbs (`curbs` in village.ts), which the engine never draws again once
- *  hidden and shown, by `visible` or by layers, so every frame read after would lack them */
-const NEVER_HIDDEN = ['curbs'];
-
-/** The meshes shown under `group` (a hidden branch left out), by their parts' names, those never hidden left out. */
+/** The meshes shown under `group` (a hidden branch left out), by their parts' names. */
 function partsOf(group: Node): Part[] {
   const byName = new Map<string, Mesh[]>();
   const visit = (node: Node): void => {
@@ -113,8 +109,7 @@ function partsOf(group: Node): Part[] {
     for (const child of node.children) visit(child);
   };
   visit(group);
-  const hideable = [...byName].filter(([name]) => !NEVER_HIDDEN.includes(name));
-  return hideable.map(([name, meshes]) => partOfMeshes(name, meshes));
+  return [...byName].map(([name, meshes]) => partOfMeshes(name, meshes));
 }
 
 /** The box round `mesh` where it stands: an instanced one's round each of its instances (`boundsOf` takes its
