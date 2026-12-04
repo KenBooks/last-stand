@@ -102,7 +102,7 @@ import {
 } from './game/warmup';
 import { hurry, isAllWarm, isReadying, isWarming, want, warmingNote, whenWarm } from './game/warm';
 import { initReadying, isJoining, joiningShare, layOutReadyingAhead, READYING, settleReadying, showDuelWait, showJoining } from './ui/readying';
-import { hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleQuality } from './core/quality';
+import { autoRunBegins, hdrAllowedAtBoot, heroDetailAtBoot, holdQuality, initQuality, loadingFrame, sampleQuality } from './core/quality';
 /** the heroes' detail at or under which their hands are sculpted coarse (Very low's 0.2) */
 const COARSE_HANDS_UNDER = 0.2;
 import { framesUncapped, runFrames } from './core/frameLoop';
@@ -833,6 +833,9 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   hideTooltip();
   showHud(true);
   buildHotbar(G.player);   // the loadout may have changed in the lobby
+  // (Auto's trial of the level above ended before the fight: a level never switches in one, core/quality.ts)
+  const auto = autoRunBegins();
+  if (auto) recorder.mark(`quality auto: ${auto}`);
   G.mode = 'run';
   G.player.sandbox = false;
   practising = false;
@@ -1486,12 +1489,10 @@ function frame(timestamp: number): void {
       compiled: compiled !== compiledBefore || rustSwitching(),
     });
     compiledBefore = compiled;
-    if (loading) holdQuality();
-    else {
-      // (each of Auto's steps marked in the performance trace: a slow start is Auto walking down from High)
-      const stepped = sampleQuality(rawDt);
-      if (stepped) recorder.mark(`quality auto: ${stepped}`);
-    }
+    // (each of Auto's steps marked in the performance trace: a slow start is Auto walking down from High; a step a
+    // fight held comes at its end, under a loading screen too)
+    const stepped = loading ? holdQuality() : sampleQuality(rawDt);
+    if (stepped) recorder.mark(`quality auto: ${stepped}`);
     // (in a room, a slow frame steps the real time since the last step: core/steadySteps.ts)
     const now = performance.now();
     if (simDt === dt && frameCatchesUp(now, isCoop())) stepTo(now, stepGame);

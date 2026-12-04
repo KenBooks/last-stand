@@ -5,7 +5,11 @@
 // Resolution, and counts, frame by frame, the passes that set a pipeline still compiling (`PIPELINES.unready`: each
 // a draw left out) and the pipelines first asked for in play (`PIPELINES.late`), until nothing is compiling and no
 // switch waits. The page is booted at the first step's level (`--boot`), so the steps after meet a level cold.
+// `--biome` switches in a run on that battleground instead of the village, its first wave's foes come (a contributor's
+// Forest test saw Auto's steps mid-fight ask for some 52 pipelines at once).
 import type { Lab, Pictured, Report } from './lab';
+import { G } from '../../../src/state';
+import type { BiomeId } from '../../../src/data/biomes';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { RUST, rustSwitching } from '../../../src/engine';
 import { type QualityLevel, QUALITY_ORDER } from '../../../src/data/quality';
@@ -24,6 +28,24 @@ export interface LevelSwitchOptions {
   /** drawing straight onto the screen fitted by the engine at once, as before the fix (`rust.directAside` 0): its
    *  frames must leave draws out */
   canary?: boolean;
+  /** switched in a run on this battleground, its first wave's foes come, not in the village */
+  biome?: BiomeId;
+}
+
+/** the most frames a run's step may take (its countdown, its first foes) */
+const RUN_WAIT = 600;
+
+/** A run on `biome` set up and its first wave let come, its foes up: where the stops are switched. */
+async function inAFight(lab: Lab, biome: BiomeId): Promise<string> {
+  if (G.arena.biome !== biome) G.arena.setBiome(biome);
+  await lab.setup({});
+  lab.letWavesCome();
+  const run = G.run!;
+  run.timer = 0;
+  await lab.until(() => run.phase === 'fighting', RUN_WAIT, 'levelswitch: the countdown never ended');
+  const up = (): number => G.enemies.filter((foe) => foe.alive && !foe.ally).length;
+  await lab.until(() => up() > 0, RUN_WAIT, 'levelswitch: no foe of the wave came');
+  return `in a run on ${biome}, wave ${run.wave} fought, ${up()} foes up`;
 }
 
 /** the most frames a switch is given to settle: what it asked for compiled and the switch made */
@@ -99,6 +121,7 @@ export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions):
   lab.drawing = true;
   try {
     if (PIPELINES.waitLeft !== Infinity) return { text: '', problems: ['not in play: the loading screens wait'] };
+    if (options.biome) lines.push(await inAFight(lab, options.biome));
     if (stops[0].level !== qualityLevel()) {
       problems.push(`booted at ${qualityLevel()}, not ${stops[0].level}: boot with --boot ${stops[0].level}`);
     }
