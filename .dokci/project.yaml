@@ -91,7 +91,8 @@ spec:
         requireManualApproval: false
   # Each open PR's preview, built by Dokci from its head (server/game-preview): the game at its own host,
   # https://pr-N.ls.wellscoped.dev/, under the DNS's wildcard *.ls.wellscoped.dev. Dokci reads this policy from main
-  # alone, takes only same-repository PRs by collaborators (no forks, no drafts), and links each ready preview from
+  # alone, takes same-repository PRs by collaborators, drafts too (Dokci ADR 0086), and forks' PRs once the maintainer
+  # approved their head commit's Actions run (or as pushed for trustedAuthors), and links each ready preview from
   # the PR's "Dokci preview" check. feedback.comment also posts a new PR comment for every build: the link and its
   # times when ready, the reason when it failed (Dokci ADR 0068; needs the App's Pull requests: write).
   previews:
