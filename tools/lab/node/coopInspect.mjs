@@ -1,33 +1,58 @@
-// `lab coop --scenarios inspect`: a village object in reach keeps E with a partner bunched up beside the hero
-// (page/coopInspect.ts; from play: "If standing very close to other and an interactable thing, like stash, or duels,
-// inspecting should not work since then you cant even interact with it. But only if everyone is bunched up together
-// and standing near interactable label in party."). In the village with a room open, the host stands at the stash's
-// chest (and either side of it, over the shoulder and from above, as Kenneth's picture had them) and at the duels'
-// weapons rack with the guest beside him, nearer than the object: the name over the
-// object must say its verb (E is its), the touch Use button offer nothing else, and E open the object, not the partner
-// window. Away from every object, E by the guest must open the partner window still; and by the chest, a click on the
-// guest from above. `--canary` gives E to the partner nearer than the object, as before: the stash must be found not
-// opened. `--pictures`: both screens at each stand before E and after it (out/coop/inspect-*.png).
+// `lab coop --scenarios inspect`: with a village object and a partner both in reach, E goes to the one the player aims
+// at (page/coopInspect.ts, src/game/useAim.ts; from the owner's review of #1127: "In top down, mouse pointer wins. In
+// 3rd or 1st person - either the direction of looking, or mouse again, if ALT is held"). In the village with a room
+// open the host stands at the stash's chest as Kenneth's picture had it (he at its left, his partner right beside it on
+// its right, both in reach), and in each view aims at the chest and then at the partner: from above the mouse on it,
+// over the shoulder and through the eyes the view turned until it's under the crosshair, and over the shoulder looking
+// at the chest, Alt's cursor moved onto the partner. Each time the prompt must name what's aimed at (the object's verb
+// over it, or the Use button's "Inspect"), and E open it and nothing else. At the duels' rack, from above, the rack
+// aimed at must keep E. Over the shoulder, with the look turned to where the two are aimed at alike and turned a few px
+// either way each frame, what E goes to must not change. Away from every object, E by the guest must open the partner
+// window still; and by the chest, a click on the guest from above. `--canary` keeps E the object's wherever the aim
+// is, as #1127's first round had it: the partner aimed at from above must be found not inspected; and E traded at any
+// better aim (no margin) must be found changing with the look between. `--pictures`: both screens at each stand before
+// E and after it (out/coop/inspect-*.png).
 
 /** the frames for each game's hero to stand where he's put and his copy to reach the other game */
 const TOLD_FRAMES = 150;
 /** the frames for a canary's hold to reach the prompt over what E uses */
 const SETTLE_FRAMES = 15;
+/** the frames the look is held between the two over the shoulder, where the aim is on both alike, and how far the
+ *  view turns either way each frame (rad: some 7 px) */
+const STEADY = { frames: 40, jitter: 0, turn: 0.005 };
+/** how far off the crosshair a thing turned to may stand and still count as looked at (px across) */
+const CENTRED_MOST = 12;
 /**
- * The stands at an object with the partner bunched up beside, each in a view: `spot` where both stand (an object's
- * stand with the partner beside the hero, or `chest-sides`, Kenneth's picture of 3 Dec 2026: he at the chest's left,
- * Andrey right beside it on its right, over the shoulder), `object` the one E must use there.
+ * The aims at a stand, each in a view: `spot` where both stand (`chest-sides`, Kenneth's picture of 3 Dec 2026: he at
+ * the chest's left, Andrey right beside it on its right; an object's own stand, the partner beside him), `object` the
+ * object there, `on` what's aimed at (the object or the partner), `alt` Alt's cursor moved onto it with the view on the
+ * object.
  */
 const CASES = [
-  { spot: 'chest', object: 'chest', name: 'the stash', view: 'top' },
-  { spot: 'chest-sides', object: 'chest', name: 'the stash, either side of it, over the shoulder', view: 'third' },
-  { spot: 'chest-sides', object: 'chest', name: 'the stash, either side of it, from above', view: 'top' },
-  { spot: 'rack', object: 'rack', name: 'the duels\' rack', view: 'top' },
+  { spot: 'chest-sides', object: 'chest', view: 'top', on: 'object' },
+  { spot: 'chest-sides', object: 'chest', view: 'top', on: 'partner' },
+  { spot: 'chest-sides', object: 'chest', view: 'third', on: 'object' },
+  { spot: 'chest-sides', object: 'chest', view: 'third', on: 'partner' },
+  { spot: 'chest-sides', object: 'chest', view: 'first', on: 'object' },
+  { spot: 'chest-sides', object: 'chest', view: 'first', on: 'partner' },
+  { spot: 'chest-sides', object: 'chest', view: 'third', on: 'partner', alt: true },
+  { spot: 'rack', object: 'rack', view: 'top', on: 'object' },
 ];
-/** the case the canary is planted in: Kenneth's */
+/** the case the canary is planted in: the partner aimed at from above, beside the chest */
 const CANARY_CASE = CASES[1];
 
-/** Both heroes stood at `id`'s spots (an object's, or 'open'), the copies told to each other. Null: no spots. */
+/** A case's name in the report and its pictures' names. */
+function caseName(at, canary) {
+  const how = at.alt ? `${at.view}, Alt's cursor` : at.view === 'top' ? 'top, the pointer' : `${at.view}, the look`;
+  const on = at.on === 'object' ? at.object : 'the partner';
+  return {
+    text: `${at.spot}, ${how} on ${on}${canary ? ' (canary)' : ''}`,
+    file: `inspect-${at.spot}-${at.view}${at.alt ? '-alt' : ''}-on-${at.on}${canary ? '-canary' : ''}`,
+  };
+}
+
+/** Both heroes stood at `id`'s spots (an object's, 'chest-sides' or 'open'), the copies told to each other. Null: no
+ *  spots. */
 async function standAt(pair, callPage, id) {
   const [host, guest] = pair.pages;
   const spots = await callPage(host, 'coopInspectSpots', { id });
@@ -46,30 +71,26 @@ function said(seen) {
 
 /** What E would use before the press, in a few words. */
 function before(seen) {
-  const prompt = seen.object ? `the prompt over ${seen.object} says "${seen.says}"` : 'no object prompted';
+  const prompt = seen.object ? `, the prompt over ${seen.object} says "${seen.says}"` : '';
   const offer = seen.offer ? `, Use offers "${seen.offer}"` : '';
-  return `partner ${seen.partners.join(', ')} m off; ${prompt}${offer}`;
+  const aimAt = seen.aimAt && `${Math.round(seen.aimAt.x)}, ${Math.round(seen.aimAt.y)}`;
+  const aim = aimAt ? `aim at ${aimAt} (the object scored ${seen.objectAim}); ` : '';
+  return `partner ${seen.partners.join(', ')} m off; ${aim}E goes to ${seen.target}${prompt}${offer}`;
 }
 
 /** E pressed on the host where both stand, pictured before and after with `pictures` as `<name>-prompt` and
- *  `<name>-pressed` (`canary`: the partner nearer than the object taking E, as before): what E would use, and what it
- *  opened. */
-async function pressE(pair, callPage, lines, { name, canary = false, pictures }) {
+ *  `<name>-pressed`: what E would use, and what it opened. */
+async function pressE(pair, callPage, lines, { name, pictures }) {
   const host = pair.host;
-  await callPage(host, 'coopInspectHold', { on: canary });
-  try {
-    await pair.run(SETTLE_FRAMES);
-    const seen = await callPage(host, 'coopInspectSeen');
-    if (pictures) lines.push(`pictured ${(await pair.picture(`${name}-prompt`)).join(', ')}`);
-    const after = await callPage(host, 'coopInspectPress');
-    await pair.resync();
-    if (pictures) lines.push(`pictured ${(await pair.picture(`${name}-pressed`)).join(', ')}`);
-    await callPage(host, 'coopInspectPutAway');
-    await pair.resync();
-    return { seen, after };
-  } finally {
-    await callPage(host, 'coopInspectHold', { on: false });
-  }
+  await pair.run(SETTLE_FRAMES);
+  const seen = await callPage(host, 'coopInspectSeen');
+  if (pictures) lines.push(`pictured ${(await pair.picture(`${name}-prompt`)).join(', ')}`);
+  const after = await callPage(host, 'coopInspectPress');
+  await pair.resync();
+  if (pictures) lines.push(`pictured ${(await pair.picture(`${name}-pressed`)).join(', ')}`);
+  await callPage(host, 'coopInspectPutAway');
+  await pair.resync();
+  return { seen, after };
 }
 
 /** The host's view cycled to `view` by V, the pair kept in step: whether it came to it. */
@@ -79,20 +100,72 @@ async function viewOf(pair, callPage, view) {
   return came;
 }
 
-/** At case `at`'s stand, the guest beside the host: what went wrong, its line added to `lines`. */
-async function atObject(pair, callPage, lines, at, { canary = false, pictures }) {
-  if (!await standAt(pair, callPage, at.spot)) return [`inspect: no spots at ${at.name}`];
-  if (!await viewOf(pair, callPage, at.view)) return [`inspect: V never came to the ${at.view} view at ${at.name}`];
-  const name = `inspect-${at.spot}-${at.view}${canary ? '-canary' : ''}`;
-  const { seen, after } = await pressE(pair, callPage, lines, { name, canary, pictures });
-  lines.push(`${at.name}${canary ? ' (canary)' : ''}: ${before(seen)}; ${said(after)}`);
+/** The host's aim put on `on` at `object` (with `alt`, Alt's cursor), the pair kept in step: where it came to rest. */
+async function aimAt(pair, callPage, { object, on, alt = false }) {
+  const aimed = await callPage(pair.host, 'coopInspectAim', { id: object, on, alt });
+  await pair.resync();
+  return aimed;
+}
+
+/** Alt and the lock let go on the host, where an aim held them. */
+async function letGo(pair, callPage) {
+  await callPage(pair.host, 'coopInspectLetGo');
+  await pair.resync();
+}
+
+/** What's wrong with E's target and what E opened, `at` aimed `on` what it was. */
+function judged(at, name, aimed, seen, after) {
   const problems = [];
-  if (!seen.partners.some((far) => far < 1.5)) problems.push(`the guest wasn't beside the host at ${at.name}`);
-  if (seen.object !== at.object) problems.push(`E wasn't ${at.name}'s (${seen.object ?? 'none'})`);
-  if (seen.offer) problems.push(`Use offered "${seen.offer}" at ${at.name}`);
-  if (after.inspect) problems.push(`E at ${at.name} inspected the partner`);
-  if (after.opened !== at.object) problems.push(`E at ${at.name} never opened it`);
+  if (!seen.partners.some((far) => far < 2.2)) problems.push(`the guest wasn't in reach of the host at ${name}`);
+  if (Math.abs(aimed.off) > CENTRED_MOST) problems.push(`the view never came onto it at ${name} (${aimed.off} px off)`);
+  if (at.on === 'object') {
+    if (seen.target !== at.object) problems.push(`E went to ${seen.target} at ${name}`);
+    if (seen.offer) problems.push(`Use offered "${seen.offer}" at ${name}`);
+    if (after.inspect) problems.push(`E at ${name} inspected the partner`);
+    if (after.opened !== at.object) problems.push(`E at ${name} never opened ${at.object}`);
+  } else {
+    if (seen.target !== 'partner') problems.push(`E went to ${seen.target} at ${name}`);
+    if (!seen.offer?.startsWith('Inspect')) problems.push(`Use offered no Inspect at ${name}`);
+    if (!after.inspect) problems.push(`E at ${name} never inspected the partner`);
+    if (after.opened) problems.push(`E at ${name} opened ${after.opened}`);
+  }
   return problems.map((problem) => `inspect: ${problem}`);
+}
+
+/** Case `at`: both stood, the view taken, the aim put on what it names and E pressed. What went wrong, its line added
+ *  to `lines`. */
+async function aimedCase(pair, callPage, lines, at, { canary = false, pictures }) {
+  const name = caseName(at, canary);
+  if (!await standAt(pair, callPage, at.spot)) return [`inspect: no spots at ${name.text}`];
+  if (!await viewOf(pair, callPage, at.view)) return [`inspect: V never came to the ${at.view} view at ${name.text}`];
+  await callPage(pair.host, 'coopInspectHold', { on: canary });
+  try {
+    const aimed = await aimAt(pair, callPage, at);
+    const { seen, after } = await pressE(pair, callPage, lines, { name: name.file, pictures });
+    const looked = at.view !== 'top' && !at.alt;
+    const put = aimed.at ? ` (put at ${aimed.at.x}, ${aimed.at.y})` : '';
+    const off = looked ? ` (${Math.round(aimed.off)} px off the crosshair)` : put;
+    lines.push(`${name.text}${off}: ${before(seen)}; ${said(after)}`);
+    return judged(at, name.text, aimed, seen, after);
+  } finally {
+    if (at.alt) await letGo(pair, callPage);
+    await callPage(pair.host, 'coopInspectHold', { on: false });
+  }
+}
+
+/** Over the shoulder, the look turned between the chest and the partner to where the game's aim is on both alike, then
+ *  a little either way each frame: what E goes to must stay. */
+async function steadyBetween(pair, callPage, lines, { canary = false } = {}) {
+  if (!await standAt(pair, callPage, 'chest-sides')) return ['inspect: no spots for the look between'];
+  if (!await viewOf(pair, callPage, 'third')) return ['inspect: V never came to the third view for the look between'];
+  await aimAt(pair, callPage, { object: 'chest', on: 'between' });
+  const steady = await callPage(pair.host, 'coopInspectSteady', { ...STEADY, loose: canary });
+  await pair.resync();
+  lines.push(`${canary ? '(canary) ' : ''}over the shoulder, the look where the chest and the partner are aimed at `
+    + `alike, turned ${STEADY.turn} rad either way `
+    + `each frame for `
+    + `${STEADY.frames} frames: E went to ${steady.targets.join(', ')}, ${steady.changes} changes`);
+  return steady.changes > 0 ? [`inspect: E's target changed ${steady.changes} times with the look between`] : [];
 }
 
 /** Away from every object, the guest beside: E must inspect him. */
@@ -128,12 +201,17 @@ async function clickedAtObject(pair, callPage, lines, { pictures }) {
  */
 export async function inspectOrUse(pair, callPage, lines, { canary, pictures }) {
   const problems = [];
-  for (const at of CASES) problems.push(...await atObject(pair, callPage, lines, at, { pictures }));
+  for (const at of CASES) problems.push(...await aimedCase(pair, callPage, lines, at, { pictures }));
+  problems.push(...await steadyBetween(pair, callPage, lines));
   problems.push(...await inTheOpen(pair, callPage, lines, { pictures }));
   problems.push(...await clickedAtObject(pair, callPage, lines, { pictures }));
   if (!canary) return problems;
-  const planted = await atObject(pair, callPage, lines, CANARY_CASE, { canary: true, pictures });
+  const planted = await aimedCase(pair, callPage, lines, CANARY_CASE, { canary: true, pictures });
   const caught = planted.length > 0;
-  lines.push(`canary: the partner nearer than the stash taking E ${caught ? 'caught' : 'went unseen'}`);
-  return caught ? problems : [...problems, 'inspect: canary: E taken by the partner at the stash went unseen'];
+  lines.push(`canary: the object keeping E with the pointer on the partner ${caught ? 'caught' : 'went unseen'}`);
+  if (!caught) problems.push('inspect: canary: the object keeping E from the aimed partner went unseen');
+  const flickered = (await steadyBetween(pair, callPage, lines, { canary: true })).length > 0;
+  lines.push(`canary: E traded at any better aim ${flickered ? 'caught' : 'went unseen'}`);
+  if (!flickered) problems.push('inspect: canary: E traded at any better aim went unseen');
+  return problems;
 }

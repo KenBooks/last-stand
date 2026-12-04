@@ -5,8 +5,11 @@
 // he can wear it too), his gear level and best wave, and Trade (net/trade.ts, as the room's list asks it) and Add
 // friend (net/befriend.ts: his game asked, its Accept or Not now said back). E again, Close, Esc or walking off puts
 // it away. What he wears is his look as his game sends it (`lookOf`): nothing new crosses the link for it.
-// A village object in reach keeps E (from play: bunched up at the stash or the duels' rack with the party, E inspected
-// a partner and the object couldn't be used): there a click or a tap on the partner opens it instead.
+// Beside a village object in reach, E goes to whichever of the two the player aims at (game/useAim.ts; from the
+// owner's review of #1127: "Direction of looking or mouse pointer, depending on which view"): from above the pointer,
+// in the close views the crosshair or the cursor Alt holds, on touch the way he faces. Bunched up at the stash or the
+// duels' rack, E had inspected the partner nearer than the object, and it couldn't be used. A click on him from above
+// (or with Alt's cursor) opens it too.
 import { screen } from '../../screenKit';
 import { dialog, dialogOpen } from '../../dialogs';
 import { G } from '../../../state';
@@ -22,12 +25,13 @@ import {
 } from '../../../net/befriend';
 import { sameTag } from '../../../net/nameTag';
 import {
-  claimPointWhen, keyTakenExcept, objectNearAt, objectPointed, offerUseWhen, takeClickWhen, takeKeyWhen,
+  claimPointWhen, keyTakenExcept, objectAimedAt, objectPointed, offerUseWhen, takeClickWhen, takeKeyWhen,
 } from '../../../game/keyTakers';
+import { aimScore, aimTakes, type Upright } from '../../../game/useAim';
 import { cylinder, input, overPanels, spendPress, wasPressed } from '../../../core/input';
 import { viewMode } from '../../../core/renderer';
 import { Raycaster, Vec2 } from '../../../engine/api/index.ts';
-import { pointOf } from '../../altCursor';
+import { altCursorAt, altCursorOn, pointOf } from '../../altCursor';
 import { heroSelectOpen } from '../../heroSelect';
 import { bindTooltip, hideTooltip, itemTooltip, itemTooltipHTML } from '../../tooltip';
 import { itemIconSVG } from '../../itemIcons';
@@ -81,30 +85,46 @@ const mayInspect = (): boolean => mayStay() && !G.player.sitting.takesKey;
 /** How far partner `p` stands from this game's hero (m), on the same floor (a partner in another house is away). */
 const distanceTo = (p: Player): number => Math.hypot(p.pos.x - G.player.pos.x, p.pos.z - G.player.pos.z);
 
-let partnerFirst = false;
-/** A partner nearer than the object in reach taking E from it, as before (`lab coop --scenarios inspect`'s canary). */
-export function holdPartnerFirst(on: boolean): void { partnerFirst = on; }
+let objectsFirst = false;
+/** An object in reach keeping E wherever the aim is, as #1127's first round had it (`lab coop --scenarios inspect`'s
+ *  canary). */
+export function holdObjectsFirst(on: boolean): void { objectsFirst = on; }
 
-/** The partner the hero stands by, with no village object in his reach: the one E inspects. */
+/** Partner `p`'s body as E's aim meets it: round his middle, from his feet to his head. */
+function bodyOf(p: Player): Upright {
+  const y0 = p.obj.position.y;
+  return { x: p.pos.x, z: p.pos.z, y0, y1: y0 + p.model.height, rad: BODY };
+}
+
+/** How much E's aim is on partner `p` now (`aimScore`: lower is more; the lab). */
+export const partnerAimedAt = (p: Player): number => aimScore(bodyOf(p));
+
+/** The partner E inspects: of those within reach, the one the aim is most on, where it's more on him than on the
+ *  village's object in reach. What held E last frame keeps it until the aim is plainly on another (`aimTakes`), so
+ *  the prompt never trades between two side by side. */
 function partnerNear(): Player | null {
   if (!mayInspect() || (dialogOpen() && !inspectOpen())) return null;
   // (E is another's first: the tavern's mug offered to him; beside his partner, Inspect took the press and he never
   // took his ale)
   if (!inspectOpen() && keyTakenExcept(inspectTakes)) return null;
-  // (an object in reach is E's, however near a partner stands: nearer than it, a partner bunched up at the stash took
-  // E and the stash's prompt, and it couldn't be opened; a click or a tap on him inspects him there, `partnerAt`)
-  if (objectNearAt() < Infinity && !partnerFirst) return null;
+  const objectAim = objectAimedAt();
+  if (objectAim < Infinity && objectsFirst) return null;
   let best: Player | null = null;
-  let bestAt = Math.min(REACH, objectNearAt());
+  let bestAim = Infinity;
   for (const p of partners()) {
-    if (p.away || !p.alive) continue;
-    const at = distanceTo(p);
-    if (at < bestAt) {
+    if (p.away || !p.alive || distanceTo(p) >= REACH) continue;
+    const aim = aimScore(bodyOf(p));
+    // (the one holding E keeps it against the others but by a plain margin)
+    const takes = !best
+      || (best === near ? aimTakes(aim, bestAim) : p === near ? !aimTakes(bestAim, aim) : aim < bestAim);
+    if (takes) {
       best = p;
-      bestAt = at;
+      bestAim = aim;
     }
   }
-  return best;
+  if (!best || objectAim === Infinity) return best;
+  const held = near !== null;
+  return (held ? !aimTakes(objectAim, bestAim) : aimTakes(bestAim, objectAim)) ? best : null;
 }
 
 function inspectTakes(): boolean { return near !== null; }
@@ -291,7 +311,7 @@ const ray = new Raycaster(), ndc = new Vec2();
  *  couldn't inspect him either). His body is his click's over an object's column behind him: the chest's reaches past
  *  a partner beside it, and a click on him there opened the stash. */
 function partnerAt(x: number, y: number): Player | null {
-  if (!mayInspect() || dialogOpen() || viewMode() !== 'top' || G.player.armed) return null;
+  if (!mayInspect() || dialogOpen() || (viewMode() !== 'top' && !altCursorOn()) || G.player.armed) return null;
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, G.camera);
   let best: Player | null = null, bestT = Infinity;
@@ -320,7 +340,9 @@ function bindPartnerClicks(): void {
     return took;
   });
   window.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.defaultPrevented || e.target !== canvas) return;
+    // (in the close views under the cursor Alt holds, whose own listener cancels the press: game/village.ts's way)
+    const alt = viewMode() !== 'top' && altCursorOn();
+    if (e.button !== 0 || (alt ? !altCursorAt() : e.defaultPrevented || e.target !== canvas)) return;
     const at = pointOf(e);
     if (overPanels.at(at.clientX, at.clientY)) return;
     const p = partnerAt(at.clientX, at.clientY);
