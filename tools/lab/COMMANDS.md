@@ -408,9 +408,10 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
   round the tree and weighed on one grid (`page/groundShade.ts`): a problem over 1.5 times the grown leaves' shade or
   under 0.75 of it, over the four turns together. It reads the shapes, no frame, so any level says the same
   (`light --shade --biomes forest --views top --pictures=false`, a second after the boot). The forest's kinds read
-  1.05 to 1.32 and the village's 1.02 to 1.40 by day, 0.93 to 1.23 by the moon; with one reach for every kind (the
-  sizing set to 1.5 for a run) the small oak and the young trees read 2.4 to 2.5 and fail it. `--canary` makes each kind's skirts twice as wide
-  (2.2 to 3.4, found over) and half as wide (0.34 to 0.47, found under).
+  0.95 to 1.02 and the village's 0.93 to 1.02 by day, 0.84 to 0.88 by the moon; with one reach for every kind (the
+  sizing set to 1.5 for a run) the small oak and the young trees read 2.4 to 2.5 and fail it, and it found the
+  sizing's own count a third over for them (1.31 to 1.40). `--canary` makes each kind's skirts twice as wide
+  (1.9 to 2.7, found over) and half as wide (0.24 to 0.46, found under).
 - `passes`: what each of the frame's passes takes of the GPU (`page/gpuPasses.ts`, `--device` to play a slow
   device's GPU), as the engine times them within one frame (`src/perf/gpuParts.ts`, Bulwark's `gpu/parts.rs`, the
   profile's "the frame by its parts"): every pass stamped at its start and its end, the scene a pass for each run of

@@ -175,27 +175,31 @@ function shade(part: Geometry, lumps: Lump[], ways: Vec3[], width: number): void
 const CAST = { round: 30, drop: 0.6, lobes: [5, 6], deep: 0.16, swells: [2, 3], swell: 0.1, tilt: 0.12 };
 /** how a crown's shade is weighed, to size its skirts: on a grid `cells` a side, as cast on level ground by a sun
  *  `slant` off overhead (the tangent of its angle: the Thornwood's sun's) from each of two sides; a grown card's
- *  leaves a disc of `leaf` of its side from its middle (`paintCluster` in foliage.ts), read at points no further apart
- *  than a cell (`steps` each way from its middle at most); the skirts' reach, in lumps' widths, found between `least`
- *  and `most` in `rounds` halvings. Its cost is in the cells and the sides: from four sides on 64 cells it was 6 ms
- *  a kind, of the 9 a simple crown took without it */
-const WEIGH = { cells: 48, slant: 0.57, leaf: 0.37, steps: 8, least: 0.5, most: 2, rounds: 7 };
+ *  leaves a disc of `leaf` of its side from its middle (`paintCluster` in foliage.ts), drawn onto the grid as the
+ *  ellipse it casts; the skirts' reach, in lumps' widths, found between `least` and `most` in `rounds` halvings.
+ *  Its cost is in the cells and the sides: from four sides on 64 cells it was 6 ms a kind, of the 9 a simple crown
+ *  took without it */
+const WEIGH = { cells: 48, slant: 0.57, leaf: 0.37, least: 0.5, most: 2, rounds: 7 };
 /** the two sides a crown's shade is cast from, square to each other */
 const SIDES = [[1, 0], [0, 1]];
 
 /** A grid over a crown's shade on the ground: its corner, a cell's size, and which cells are in shade. */
 interface Shade { x: number; z: number; cell: number; cells: Uint8Array }
 
-/** How many cells of `shade` a disc at `x`, `z` of `radius` newly puts in shade. */
-function shadeDisc(shade: Shade, x: number, z: number, radius: number): number {
+/** How many cells of `shade` an ellipse at `x`, `z` newly puts in shade, its half-axes (`ax`, `az`) and (`bx`, `bz`)
+ *  as they lie on the ground: a cell counted by its middle, so one seen edge on shades next to nothing. */
+function shadeEllipse(shade: Shade, x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
   const n = WEIGH.cells, at = (v: number, from: number): number => (v - from) / shade.cell;
-  const fromI = Math.max(0, Math.floor(at(x - radius, shade.x))), toI = Math.min(n - 1, Math.floor(at(x + radius, shade.x)));
-  const fromJ = Math.max(0, Math.floor(at(z - radius, shade.z))), toJ = Math.min(n - 1, Math.floor(at(z + radius, shade.z)));
+  const area = ax * bz - az * bx, reachX = Math.hypot(ax, bx), reachZ = Math.hypot(az, bz);
+  if (Math.abs(area) < 1e-9) return 0;
+  const fromI = Math.max(0, Math.floor(at(x - reachX, shade.x))), toI = Math.min(n - 1, Math.floor(at(x + reachX, shade.x)));
+  const fromJ = Math.max(0, Math.floor(at(z - reachZ, shade.z))), toJ = Math.min(n - 1, Math.floor(at(z + reachZ, shade.z)));
   let added = 0;
   for (let i = fromI; i <= toI; i++) {
     for (let j = fromJ; j <= toJ; j++) {
       const dx = shade.x + (i + 0.5) * shade.cell - x, dz = shade.z + (j + 0.5) * shade.cell - z;
-      if (dx * dx + dz * dz > radius * radius || shade.cells[i * n + j]) continue;
+      const alongA = (dx * bz - dz * bx) / area, alongB = (ax * dz - az * dx) / area;
+      if (alongA * alongA + alongB * alongB > 1 || shade.cells[i * n + j]) continue;
       shade.cells[i * n + j] = 1;
       added++;
     }
@@ -208,7 +212,9 @@ function shadeDisc(shade: Shade, x: number, z: number, radius: number): number {
  * Each kind's own, as one number for all of them shades a kind too much or too little: at 1.5 the village's small
  * oak cast 2.5 times its grown leaves' shade and the Thornwood's tall aspen its own (`lab light --shade`). Both shades are weighed
  * as cast on level ground by a slanted sun, from two sides (a tall crown casts a longer shadow than a flat one of its
- * width, and lumps at different heights overlap by where the sun stands). On the ground alone: a level sheet has no
+ * width, and lumps at different heights overlap by where the sun stands), each shape drawn onto the grid and a cell
+ * counted by its middle, as the check counts them: counted by sample points marking any cell they fell in, a card near
+ * edge on to the sun counted a line of cells, and a small crown's skirts came out a third too wide. On the ground alone: a level sheet has no
  * height, so on a wall it shades a band as tall as the sheet is deep, less than the crown does.
  */
 function skirtReach(leaves: Geometry, lumps: Lump[]): number {
@@ -236,24 +242,16 @@ function skirtReach(leaves: Geometry, lumps: Lump[]): number {
       const second = corners[2].distanceToSquared(corners[0]) < corners[3].distanceToSquared(corners[0]) ? corners[2] : corners[3];
       along.copy(corners[1]).sub(corners[0]).multiplyScalar(WEIGH.leaf);
       across.copy(second).sub(corners[0]).multiplyScalar(WEIGH.leaf);
-      const steps = Math.min(WEIGH.steps, Math.ceil(Math.max(along.length(), across.length()) / cell));
-      for (let u = -steps; u <= steps; u++) {
-        for (let v = -steps; v <= steps; v++) {
-          if (u * u + v * v > steps * steps) continue;
-          const x = middle.x + (along.x * u + across.x * v) / steps, y = middle.y + (along.y * u + across.y * v) / steps;
-          const z = middle.z + (along.z * u + across.z * v) / steps;
-          const i = Math.floor((fallX(x, y) - shade.x) / cell), j = Math.floor((fallZ(z, y) - shade.z) / cell);
-          if (i < 0 || j < 0 || i >= WEIGH.cells || j >= WEIGH.cells || shade.cells[i * WEIGH.cells + j]) continue;
-          shade.cells[i * WEIGH.cells + j] = 1;
-          grown++;
-        }
-      }
+      // (a fall is linear, so a disc's half-axes fall as its middle does: an ellipse on the ground)
+      grown += shadeEllipse(shade, fallX(middle.x, middle.y), fallZ(middle.z, middle.y),
+        fallX(along.x, along.y), fallZ(along.z, along.y), fallX(across.x, across.y), fallZ(across.z, across.y));
     }
     skirts.push((reach) => {
       shade.cells.fill(0);
       return lumps.reduce((sum, { at, across: wide, up }) => {
         const y = at.y - up * CAST.drop;
-        return sum + shadeDisc(shade, fallX(at.x, y), fallZ(at.z, y), wide * reach * lobed);
+        const radius = wide * reach * lobed;
+        return sum + shadeEllipse(shade, fallX(at.x, y), fallZ(at.z, y), radius, 0, 0, radius);
       }, 0);
     });
   }
