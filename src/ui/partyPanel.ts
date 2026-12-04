@@ -1,5 +1,5 @@
 // The co-op party's frames drawn by the engine (ui/kit; #973): top left (below the bars on touch), the local
-// player's first, each a card with its portrait (a drawn bust till it comes), the host's star over its bottom-left
+// player's first, each a card with its portrait (a spinner while a chosen one loads, the class's default if none), the host's star over its bottom-left
 // corner and the class's icon over its bottom-right (the warrior's hammer, the ranger's bow, the mage's staff), the
 // name in full (smaller where a long one wouldn't fit), the life bar and under it a line saying how it stands (down,
 // banked, watching, readying...), kept empty when there's nothing to say, so every card is as tall as every other
@@ -11,10 +11,11 @@ import { Panel, onFrame, type Scaled } from './kit/panel';
 import { standIn } from './kit/press';
 import { input } from '../core/input';
 import { uiScales } from './scale';
-import { now, reducedMotion } from './kit/motion';
+import { now, reducedMotion, spinTurn } from './kit/motion';
 import { measure, type TextStyle } from './overlay/paint';
 import { shownOnPage } from './kit/shownOnPage';
-import { paintBust, paintClassIcon, paintMend, paintPlusDisc } from './partyArt';
+import { classDefault, hasClassDefault, paintBust, paintClassIcon, paintLoading, paintMend, paintPlusDisc }
+  from './partyArt';
 
 const FRAME_RGB = '160,124,70';
 const ALLY_BORDER = 'rgba(106,184,255,.4)';
@@ -63,6 +64,9 @@ const ICON_OUT = 2;
 const iconOf = (fit: Fit): number => Math.round(fit.portrait * ICON_SHARE);
 /** the gap between the portrait and the words */
 const CARD_GAP = 7;
+/** a portrait's spinner while it loads: a turn's time, and under reduced motion (s) */
+const LOADING_TURN = 0.9;
+const LOADING_STILL = 3;
 /** the cards' width and the gap between them; where the column stands (px of the HUD's layout, or the touch
  *  controls' on touch: beside the left corner's buttons, below the bars) */
 const WIDTH = 200;
@@ -178,18 +182,26 @@ function followCard(drawn: Drawn, card: Card, fit: Fit): void {
   const padding = before ? fit.padding : paddingOf(fit, card.self);
   drawn.card.style({ border: card.self ? [0, 0, 0, 3] : 1, padding });
   drawn.card.look({ border, opacity: card.out ? 0.55 : 1 });
-  const image = card.image;
-  const loaded = !!image && image.complete && image.naturalWidth > 0;
+  const chosen = card.image;
+  const ready = !!chosen && chosen.complete && chosen.naturalWidth > 0;
+  // (a portrait the player chose is fetched; the class's default is inlined, so it shows at once)
+  const fetching = !!chosen && !ready && !chosen.classList.contains('outline');
+  const image = ready ? chosen : before || fetching ? null : classDefault(card.classId);
   const side = fit.portrait;
-  // (its box kept while the picture loads, or where there's none, so every card is laid out alike: the page's is
-  // the player's portrait or the class's outline, `syncPortrait`)
-  drawn.portrait.show(!!image || !before);
-  if (loaded) {
+  // (its box kept while the picture loads, so every card is laid out alike: the page's is the player's portrait or
+  // the class's default, `syncPortrait`, written a frame after the card is made, and till then the default's drawn)
+  drawn.portrait.show(!!chosen || !before);
+  if (image) {
     drawn.portrait.picture(`portrait ${image.src.slice(-80)} ${side}`, side, side, (c) => {
       c.drawImage(image, 0, 0, side, side);
     });
-  } else if (!before) drawn.portrait.picture(`portrait bust ${side}`, side, side, paintBust(side));
-  drawn.star.show(card.host && (!!image || !before));
+  } else if (before) {
+    // (as it was: the box empty while the picture loads)
+  } else if (fetching || hasClassDefault(card.classId)) {
+    const turn = spinTurn(LOADING_TURN, LOADING_STILL);
+    drawn.portrait.picture(`portrait loading ${side} ${turn.toFixed(2)}`, side, side, paintLoading(side, turn));
+  } else drawn.portrait.picture(`portrait bust ${side}`, side, side, paintBust(side));
+  drawn.star.show(card.host && (!!chosen || !before));
   drawn.star.say('★', STAR);
   const line = fit.line;
   const named: TextStyle = { ...NAME, size: fit.heading, line };

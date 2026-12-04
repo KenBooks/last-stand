@@ -1,5 +1,7 @@
-// The party cards' drawings (`partyPanel.ts`): the healed card's breathing light, the bust drawn while a portrait
-// loads or where there's none, the class's icon over the portrait's corner and the + over a healed card's portrait.
+// The party cards' drawings (`partyPanel.ts`): the healed card's breathing light, the class's default picture where
+// no portrait is chosen (a plain bust for a class with none painted), a spinner while a portrait loads, the class's
+// icon over the portrait's corner and the + over a healed card's portrait.
+import { classDefaultUrl } from './classOutlines';
 
 /** The card's breathing light: a band across the bar, clear at both ends. */
 export function paintMend(w: number, h: number) {
@@ -13,8 +15,46 @@ export function paintMend(w: number, h: number) {
   };
 }
 
-/** A card's picture while its portrait loads, or where it has none: a head and shoulders in greys on a dark field, as
- *  the class's outline has it (`classOutlines.ts`'s plain bust, drawn at `side` px). */
+/** Each class's default picture as an image, made as a card first needs it (`classOutlines.ts`). */
+const defaults = new Map<string, HTMLImageElement | null>();
+
+/** `classId`'s default picture once it has loaded (it's inlined, so at once), else null. */
+export function classDefault(classId: string): HTMLImageElement | null {
+  if (!defaults.has(classId)) {
+    const url = classDefaultUrl(classId);
+    const image = url ? new Image() : null;
+    if (image && url) image.src = url;
+    defaults.set(classId, image);
+  }
+  const image = defaults.get(classId);
+  return image && image.complete && image.naturalWidth > 0 ? image : null;
+}
+
+/** Whether `classId` has a default picture painted (else the plain bust stands in). */
+export const hasClassDefault = (classId: string): boolean => !!classDefaultUrl(classId);
+
+/** A portrait's box while its picture loads: the dark field, a faint ring and its bright quarter `turn` round. */
+export function paintLoading(side: number, turn: number) {
+  return (c: CanvasRenderingContext2D): void => {
+    c.fillStyle = '#1b1a21';
+    c.fillRect(0, 0, side, side);
+    const middle = side / 2;
+    const width = Math.max(1.5, side / 16);
+    const r = side * 0.22;
+    c.lineWidth = width;
+    c.strokeStyle = 'rgba(255,255,255,.12)';
+    c.beginPath();
+    c.arc(middle, middle, r, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = '#cfe6ff';
+    c.beginPath();
+    c.arc(middle, middle, r, turn - Math.PI * 0.75, turn + Math.PI * 0.25);
+    c.stroke();
+  };
+}
+
+/** A card's picture where its class has no default painted, or till that loads: a head and shoulders in greys on a
+ *  dark field, as `classOutlines.ts`'s plain bust (drawn at `side` px). */
 export function paintBust(side: number) {
   return (c: CanvasRenderingContext2D): void => {
     const unit = side / 36;

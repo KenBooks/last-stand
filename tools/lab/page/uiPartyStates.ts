@@ -6,6 +6,7 @@
 // picture is there (from the owner: "all coop cards need to be same height"), all of one width and lined up at one
 // left edge. Its canary lays the card out as it was (`PARTY_LOOK.asBefore`), which must be found.
 import { CLASSES } from '../../../src/data/classes';
+import { classOutline } from '../../../src/ui/classOutlines';
 import { portraitUrl } from '../../../src/ui/portraitArt';
 import type { Found } from './uiKit';
 import type { Clip, Lab, Pictured } from './lab';
@@ -41,6 +42,10 @@ interface Planted {
   self?: boolean;
   portrait: boolean;
   down?: boolean;
+  /** its portrait not yet written (`syncPortrait` writes it the next frame): the card draws the class's default */
+  unsynced?: boolean;
+  /** its chosen portrait still loading (an image with no picture yet): the card shows a spinner */
+  loading?: boolean;
 }
 
 /** A plain frame (no status) planted. */
@@ -57,8 +62,8 @@ const ROUNDS: Planted[][] = [
   [
     { name: 'Ken Room', cls: 'Mage', state: 'Watching', self: true, portrait: true },
     { name: 'Partner', cls: 'Warrior', state: 'Banked', portrait: false },
-    { name: 'Second', cls: 'Ranger', state: 'Fallen', portrait: true },
-    { name: 'Third', cls: 'Warrior', state: 'In the lobby', portrait: false },
+    { name: 'Second', cls: 'Ranger', state: 'Fallen', portrait: true, loading: true },
+    { name: 'Third', cls: 'Warrior', state: 'In the lobby', portrait: false, unsynced: true },
   ],
   [
     { name: 'Ken Room', cls: 'Mage', state: 'Left training', self: true, portrait: false },
@@ -96,12 +101,15 @@ function classesOf(planted: Planted): string {
   return classes.join(' ');
 }
 
-/** A frame's portrait as `syncPortrait` writes it (none: hidden, as before its picture comes). */
+/** A frame's portrait as `syncPortrait` writes it: the one chosen, else the class's default (hidden and empty before
+ *  it's first written, as `tagFor` makes it). */
 function portraitOf(planted: Planted): string {
-  const url = planted.portrait ? portraitUrl(PORTRAITS[planted.cls]) : undefined;
   const host = planted.self ? ' host' : '';
-  if (!url) return `<span class="pf-portrait${host}" hidden></span>`;
-  const picture = `<img class="party-portrait" src="${url}" width="36" height="36" alt="">`;
+  if (planted.unsynced) return `<span class="pf-portrait${host}" hidden></span>`;
+  if (planted.loading) return `<span class="pf-portrait${host}"><img class="party-portrait" alt=""></span>`;
+  const url = planted.portrait ? portraitUrl(PORTRAITS[planted.cls]) : undefined;
+  const picture = url ? `<img class="party-portrait" src="${url}" width="36" height="36" alt="">`
+    : classOutline(planted.cls.toLowerCase());
   return `<span class="pf-portrait${host}">${picture}</span>`;
 }
 
