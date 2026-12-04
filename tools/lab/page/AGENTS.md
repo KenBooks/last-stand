@@ -236,6 +236,17 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   His hidden body must cast there too (`castsUnseen`, #893: from #270 it cast nothing by design, his arms' shadow
   alone); its canary leaves it uncast. Close up, fewer triangles differ in up to 3.5% of his shadow's pixels, held
   to a share of it there (`COARSE_SHARE_EYES`).
+- `shimmer.ts`, `thinPixels.ts`: a part is read by the frame drawn with it against the frame drawn without it,
+  and **the engine shows a mesh's `visible` a frame late**: hidden and drawn at once, a part is still drawn, and
+  every part read the light of the part before it. Each read draws a frame first and reads the one after
+  (`settledFrame`, the first draw a pixel's box so it costs nothing). The square's curbs (`curbs` in
+  `village.ts`) are never drawn again once hidden and shown, by `visible` or by layers; every other part comes
+  back. A slit is a dip in how far the two frames differ, never coverage: depth of field blurs what is near, and
+  a board 4 m ahead read nothing as covered or not. A part is judged by its worst square of the screen
+  (`TILE`): whole, the palisade's few popping slits among its steady edges flickered 0.04. The canary is a comb
+  of slits as wide as the walk: one slit crossed a square in a few frames and no square read it. A thin pixel counts
+  only on a line of them (`runsOn`): an edge's stair and a notch's point, which every silhouette has, read the
+  palisade's tips as much as its slits once those were backed.
 - `shop.ts`: a hung thing is read by rays against the room as drawn (`RoomRays`: its meshes cut into chunks, not
   what the shadow map alone draws): from each of its points nearest the wall, the wall's face behind it (the first of
   the shell's materials, `userData.shell`, a ray from the room meets: the wainscot's rail stands 7 cm proud of the

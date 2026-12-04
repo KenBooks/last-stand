@@ -2336,31 +2336,111 @@ function looseInHall(root: Node, kept: readonly Node[]): Node[] {
 
 /** the squares the palisade's logs are culled by (m) */
 const PALISADE_CELL = 8;
+/** the backing between two neighbouring logs (m): how far under the shorter one's top it stops at the most, how far
+ *  into the ground it starts, the gap between the two it stops at (3 px from the square, drawn alike in every frame,
+ *  where a slit of 2 cm is a pixel: at 10 cm a run seen from near read as a black slab) and the steps its height is
+ *  found in; and how far its top dips in its middle where a wedge is left open above it, so the wedge ends in a point
+ *  as a gap between two leaning logs does (its top flat, the wedge stopped part way down on a square floor). Of the
+ *  dip, a sixth shows in a gap of 6 cm: the rest is in the logs. */
+const PALISADE_BACKING = { under: 0.05, sunk: 0.1, open: 0.06, step: 0.05, dip: 0.5 };
+
+/** The palisade's backing: a strip from each log's axis to its neighbour's, both ways faced, up to where the gap
+ *  between the two opens to `PALISADE_BACKING.open` (the shorter one's top, where it never does), leaning as the two
+ *  lean, its top dipping to a point in its middle where it stops short. Round logs side by side leave slits between
+ *  them a few centimetres wide, and wedges where two lean apart; from across the square a pixel is some 2 cm there, so
+ *  the bright beyond showed through them where a slit covered a pixel's middle and not where it fell between two,
+ *  popping in and out as the view moved ("thin bright strands by a tree", a pale pole changing its length:
+ *  `lab shimmer`). Its edges run inside the logs, so it shows only through the slits. One mesh, each pair's corners
+ *  where they stand (some 3,000 triangles): a strip instanced to each pair's height can't dip by the same metres. */
+function palisadeBacking(spots: [Vec3, number, number, number][], quats: Quat[], count: number,
+  material: Material): Mesh {
+  const { sunk, under, dip } = PALISADE_BACKING;
+  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], index: number[] = [];
+  const across = new Vec3(), up = new Vec3(), upNext = new Vec3(), out = new Vec3();
+  const corner = new Vec3();
+  for (let i = 0; i < spots.length; i++) {
+    const j = (i + 1) % spots.length;
+    if ((spots[i][3] + 1) % count !== spots[j][3]) continue;
+    const [p, h] = spots[i];
+    const [pNext, hNext] = spots[j];
+    across.subVectors(pNext, p);
+    up.set(0, 1, 0).applyQuaternion(quats[i]);
+    upNext.set(0, 1, 0).applyQuaternion(quats[j]);
+    const most = Math.min(h, hNext) - under;
+    const high = backedUpTo(p, up, pNext, upNext, most);
+    up.add(upNext).normalize();
+    out.crossVectors(across, up).normalize();
+    const middleHigh = high < most ? Math.max(high / 2, high - dip) : high;
+    // its outline: the feet, the tops at the two axes, the top's middle
+    const outline: [number, number][] = [[0, -sunk], [1, -sunk], [1, high], [0.5, middleHigh], [0, high]];
+    for (const facing of [1, -1]) {
+      const first = positions.length / 3;
+      for (const [along, rise] of outline) {
+        corner.set(p.x, 0, p.z).addScaledVector(across, along).addScaledVector(up, rise);
+        positions.push(corner.x, corner.y, corner.z);
+        normals.push(out.x * facing, out.y * facing, out.z * facing);
+        uvs.push(along * across.length(), rise);
+      }
+      for (const [a, b, c] of [[0, 1, 3], [1, 2, 3], [0, 3, 4]]) {
+        index.push(first + a, first + (facing > 0 ? b : c), first + (facing > 0 ? c : b));
+      }
+    }
+  }
+  const strips = new Geometry();
+  strips.setAttribute('position', floats(positions, 3));
+  strips.setAttribute('normal', floats(normals, 3));
+  strips.setAttribute('uv', floats(uvs, 2));
+  strips.setIndex(index);
+  const backing = new Mesh(strips, material);
+  // (kept out of the village's merge: a part of its own, the palisade's, as `lab shimmer` reads it)
+  backing.userData.noMerge = true;
+  return backing;
+}
+
+/** How high two neighbouring logs (each its foot and its axis's way up) are backed: to the height their gap opens to
+ *  `PALISADE_BACKING.open` (a wedge as wide is drawn alike in every frame, and kept open shows the logs apart), or
+ *  to `most` where it never does. */
+function backedUpTo(foot: Vec3, up: Vec3, footNext: Vec3, upNext: Vec3, most: number): number {
+  const { open, step } = PALISADE_BACKING;
+  const axis = new Vec3(), axisNext = new Vec3();
+  for (let high = 0; high < most; high += step) {
+    axis.copy(foot).addScaledVector(up, high);
+    axisNext.copy(footNext).addScaledVector(upNext, high);
+    if (axis.distanceTo(axisNext) - 2 * PALISADE.radius >= open) return high;
+  }
+  return most;
+}
 
 /** The palisade along its winding line: sharpened logs side by side, open at each way out's gap (the wall: walked up
  *  to and flown into). */
 function buildPalisade(scene: Node, wall: Wall, M: Mats, rng: () => number): void {
   const n = Math.ceil(palisadeCurve.getLength() / (PALISADE.radius * 2.05));
-  const spots: [Vec3, number, number][] = [];
-  for (const p of palisadeCurve.getSpacedPoints(n).slice(0, n)) {
+  const spots: [Vec3, number, number, number][] = [];
+  for (const [at, p] of palisadeCurve.getSpacedPoints(n).slice(0, n).entries()) {
     if (fromGap(p.x, p.z) < GAP_HALF) continue;
-    spots.push([p, PALISADE.low + rng() * (PALISADE.high - PALISADE.low), rng()]);
+    spots.push([p, PALISADE.low + rng() * (PALISADE.high - PALISADE.low), rng(), at]);
   }
   const shaft = shapes.cylinder(PALISADE.radius, PALISADE.radius * 1.08, 1, 7).translate(0, 0.5, 0);
   const tip = shapes.cone(PALISADE.radius, 0.55, 7).translate(0, 0.275, 0);
   const logs = new InstancedMesh(shaft, M.palisadeLogs, spots.length);
   const tips = new InstancedMesh(tip, M.palisadeTips, spots.length);
   logs.name = tips.name = FENCE;
-  const m = new Mat4(), q = new Quat(), e = new Euler(), s = new Vec3(), at = new Vec3();
+  const m = new Mat4(), e = new Euler(), s = new Vec3(), at = new Vec3();
+  const quats: Quat[] = [];
   for (const [i, [p, h, k]] of spots.entries()) {
     e.set((k - 0.5) * 0.04, k * TAU, (k - 0.5) * 0.05);
-    q.setFromEuler(e);
+    const q = new Quat().setFromEuler(e);
+    quats.push(q);
     m.compose(at.set(p.x, 0, p.z), q, s.set(1, h, 1));
     logs.setMatrixAt(i, m);
     m.compose(at.set(p.x, h, p.z), q, s.set(1, 1, 1));
     tips.setMatrixAt(i, m);
   }
   wall.add(logs, false);
+  const backing = palisadeBacking(spots, quats, n, M.palisadeLogs);
+  backing.name = FENCE;
+  backing.castShadow = backing.receiveShadow = true;
+  scene.add(backing);
   for (const mesh of [logs, tips]) {
     mesh.castShadow = mesh.receiveShadow = true;
     // (a ring round the village: by its middle, the village's, it drew before the cottages past it)
