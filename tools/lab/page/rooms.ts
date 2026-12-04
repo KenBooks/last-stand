@@ -192,6 +192,9 @@ export async function roomsRetag(lab: Lab, { tag }: { tag: string }): Promise<vo
 /** The room left by its Leave room, and the dialog opened again on its browser. */
 export async function roomsLeave(lab: Lab): Promise<void> {
   roomsOpen();
+  // (the dialog made whole first: opened again in a room, its box grew to its party over a few frames, and a press
+  // at Leave room's first place fell on the backdrop and closed the dialog, the room never left: `lab friends`)
+  await lab.madeWhole();
   await click(lab, '#btn-coop-leave');
 }
 

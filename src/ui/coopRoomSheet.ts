@@ -1,7 +1,7 @@
 // Play together's room as its players are in it, drawn by the engine (ui/kit's sheet; #973), rule for rule from
 // `styles/_coop.scss`: a card a place (the portrait, the colour's dot, the name tag, the class in its accent, the gear's
 // level and the best wave, the host's mark and a partner's Trade), the hero's colour folded into a dropdown, the
-// portrait picker, and the Friends tab with a room's Invite list. The cards' columns line up as the page's subgrid
+// portrait picker, the Friends tab, and a room's friends to invite (under the colour and the portrait). The cards' columns line up as the page's subgrid
 // lines them up: the stats' and the marks' widths are the widest any card needs, given to every card, and the narrow
 // card's rules (the page's container queries) read the party's width as drawn. Sizes are px of the lobby's scale. Not
 // drawn: the cards' fill across (a flat fill of its middle), an empty place's dashed edge (a solid one).
@@ -104,7 +104,7 @@ function statsWidth(list: Element): number {
   return widest;
 }
 
-/** The marks' column (the host's, a Trade), as wide as the card with the most, at least its least width. */
+/** The marks' column (the host's, a Trade, an open place's Invite), as wide as the card with the most, at least its least width. */
 function marksWidth(list: Element): number {
   const [one, gap, least] = SHORT() ? [58, 6, 48] : [78, 8, 64];
   let most = 0;
@@ -203,7 +203,8 @@ const CARDS: Sheet = [
   },
   { at: '.coop-card-host', box: { border: 1 }, look: { fill: alpha(HIGHLIGHT, 0.08), border: alpha(HIGHLIGHT, 0.6) },
     text: { color: HIGHLIGHT } },
-  { at: '.coop-card-mark > .coop-card-host', when: TOUCH, box: () => ({ minHeight: finger(36) }) },
+  { at: '.coop-card-mark > .coop-card-host', when: TOUCH,
+    box: () => ({ minHeight: finger(36) }) },
   // (the trade screen's: a Trade that can't be asked now, dimmed; a finger's height on touch)
   { at: '.coop-trade:disabled', look: { opacity: 0.45 } },
   { at: '.coop-trade', when: TOUCH, box: () => ({ minHeight: finger(36) }) },
@@ -267,7 +268,7 @@ const PORTRAITS: Sheet = [
     text: { size: 14 } },
 ];
 
-/** The Friends tab, and a room's Invite list. */
+/** The Friends tab, and a room's friends to invite. */
 const FRIENDS: Sheet = [
   { at: '.coop-friend-add', flex: true, hits: true, box: { direction: 'row', gap: 8, shrink: 0 } },
   // (a line's height while it's blank: its no-break space is trimmed here, and the line under it moved as a note came)
@@ -287,8 +288,6 @@ const FRIENDS: Sheet = [
     minHeight: 0, overflow: 'scroll' } },
   { at: '.coop-friends-head', box: { margin: [10, 0, 6, 0] }, text: { face: 'display', weight: 600, size: 12,
     spacing: 1.5, upper: true, color: INK_DIM } },
-  { at: '.coop-invite-friends .coop-friends-head', box: { margin: [4, 0, 6, 0] } },
-  { at: '.coop-invite-friends', flex: true, box: { direction: 'column' } },
   { at: '.coop-friends-list', flex: true, box: { direction: 'column', gap: 4, margin: 0, padding: 0 } },
   { at: '.coop-friend', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: SMALL() ? 6 : 8,
     padding: SMALL() ? [3, 6] : [4, 6, 4, 8], border: 1 }),
@@ -306,7 +305,18 @@ const FRIENDS: Sheet = [
   { at: '.coop-act-slot .btn', box: { width: '100%' } },
   { at: '.coop-act-slot.first, .coop-act-slot.mid', box: () => ({ width: SMALL() ? 66 : 76 }) },
   { at: '.coop-act-slot.second', box: () => ({ width: SMALL() ? 74 : 84 }) },
-  { at: '.coop-invite-friends .coop-act-slot:is(.mid, .second)', box: { display: 'none' } },
+  // (a room's friends under the colour and the portrait: its list one fixed height, scrolling inside)
+  { at: '.coop-room-friends', flex: true, box: { direction: 'column', gap: 4, shrink: 0 } },
+  { at: '.coop-room-friends-title', box: { margin: 0 }, text: { face: 'display', weight: 600, size: 12,
+    spacing: 1.5, upper: true, color: INK_DIM } },
+  { at: '.coop-room-friends .coop-friends-sections', box: () => ({ grow: 0, shrink: 0, basis: 'auto',
+    height: SHORT() ? 120 : 188 }) },
+  { at: '.coop-room-friends .coop-friends-head', box: { margin: [4, 0, 4, 0] } },
+  { at: '.coop-room-friends .coop-act-slot:is(.mid, .second)', box: { display: 'none' } },
+  { at: '.coop-room-friends .coop-friend.away', look: { opacity: 0.5 } },
+  { at: '.coop-room-friends-none', box: { margin: 0, padding: [6, 2] }, text: { size: 13, line: 1.4,
+    color: INK_DIM } },
+  { at: '.coop-room-friends-why', box: { margin: [0, 0, 4, 0] }, text: { size: 13, line: 1.3, color: DANGER } },
   { at: '.coop-invites', flex: true, box: { direction: 'column', margin: [6, 0, 4, 0], padding: [0, 0, 4, 0],
     border: 1 }, look: { fill: 'rgba(70,50,14,.35)', border: alpha(HIGHLIGHT, 0.75), radius: 4,
     shadow: { blur: 10, color: alpha(HIGHLIGHT, 0.3) } } },

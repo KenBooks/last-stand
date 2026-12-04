@@ -5,7 +5,8 @@
 //   Ysolde types Brannoch's friend code and sends a request: Brannoch's tab shows it (its badge too) and Ysolde isn't
 //     his friend until he accepts it from its row; then both list each other. Pell asks Brannoch, accepted.
 //   Brannoch opens a private room, friends allowed: Ysolde's list shows him online in it with Join, which takes her in.
-//   From the room, Brannoch invites Pell: Pell's game shows the invite's toast, whose Join takes him in.
+//   In the room, its right column lists Brannoch's friends: Ysolde in this room, Pell online with Invite; one click
+//     invites Pell (Invited after, the list the same height): Pell's game shows the toast, whose Join takes him in.
 //   Ysolde appears offline and comes back: Brannoch, in the village, is told by a toast, whose Invite opens a room
 //     for friends and invites her, the invite in her Friends tab's box of its own; she flickers again, unsaid.
 //   All leave; Brannoch opens a private room kept from friends: Ysolde's list shows him in a room with no Join.
@@ -14,7 +15,8 @@
 // Victor's review of #700 (a narrow card's class name run on over the stats' labels), which the text check of each
 // picture must find; and the friends' rows' button slots sized by what they hold and the note's and the badge's room
 // let go, which the columns' check and the shift's must find; and Brannoch's game forgets who it told of as come
-// online, so Ysolde's flicker is told again, which must be found. Pictures of each step in `out/friends/<screen>/`, each
+// online, so Ysolde's flicker is told again, which must be found; and his room shows no friends in its column, which
+// must be found. Pictures of each step in `out/friends/<screen>/`, each
 // checked for text over other text and for the lists' columns.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -377,15 +379,55 @@ async function joinFromList(games, found, dir) {
   return code;
 }
 
-/** From the room, Brannoch invites Pell; Pell's toast shows it, and its Join takes him in. */
+/** The rows of a room's friends in a line: section/name[labels], a greyed one marked. */
+const roomRowsLine = (state) => state.rows
+  .map((r) => `${r.section}/${r.name}[${r.labels.join(',')}]${r.away ? ' (greyed)' : ''}`).join(' ');
+
+/**
+ * Brannoch's room lists his friends in its right column, under the colour and the portrait (from Victor's review of
+ * #1117: "I would put a list of friends on the right instead, with one click invite for each. No moving between
+ * screens"): Pell online with Invite, Ysolde in this room with none. Its canary takes the list out (`noRoomFriends`).
+ * Returns the list's drawn height.
+ */
+async function roomFriends(brannoch, found, dir) {
+  await brannoch.call('friendsOpenTab');
+  if (found.canary) await brannoch.call('friendsPlantNoRoomFriends', { on: true });
+  await rendered(brannoch);
+  const list = await brannoch.call('friendsRoomList');
+  found.say(`Brannoch's room: its friends ${list.shown ? `drawn in the column, ${list.height} px tall` : 'not drawn'}`);
+  found.expect(list.shown, 'the room shows no friends to invite in its column: no way to invite a friend from the room',
+    'noRoomFriends');
+  if (found.canary) {
+    await brannoch.call('friendsPlantNoRoomFriends', { on: false });
+    await rendered(brannoch);
+  }
+  const [listed] = await until([brannoch], (b) => rowOf(b, 'Online', PELL)?.acts.includes('invite'),
+    'the room\'s friends never offered Pell an Invite');
+  found.say(`the room's friends: ${roomRowsLine(listed)}`);
+  const ysolde = rowOf(listed, 'In this room', 'Ysolde');
+  found.expect(ysolde !== undefined && !ysolde.acts.length,
+    'Ysolde, in the room, isn\'t shown in it, or is offered an Invite');
+  await picture(brannoch, dir, '4a-room-friends', found);
+  return (await brannoch.call('friendsRoomList')).height;
+}
+
+/** From the room, Brannoch invites Pell from the list beside the party with one click: Invite turns to Invited, held,
+ *  the list the same height; Pell's toast shows it, and its Join takes him in. */
 async function inviteToRoom(games, code, found, dir) {
   const [brannoch, , pell] = games;
-  const [inRoom] = await until([brannoch], (b) => rowOf(b, 'Invite friends', PELL), 'the room never offered to invite Pell');
-  found.say(`the room's invite list: ${inRoom.rows.filter((r) => r.section === 'Invite friends').map((r) => r.name).join(', ')}`);
-  await picture(brannoch, dir, '4-room-invite', found);
+  const before = await roomFriends(brannoch, found, dir);
   // (Pell out in the village: with Play together open the invite waits in its Friends tab, not a toast)
   await pell.call('friendsClose');
   await brannoch.call('friendsAct', { name: PELL, act: 'invite' });
+  const [sent] = await until([brannoch], (b) => rowOf(b, 'Online', PELL)?.labels.includes('Invited'),
+    'Brannoch\'s Invite never turned to Invited');
+  const pellRow = rowOf(sent, 'Online', PELL);
+  found.say(`Brannoch's Invite pressed: ${roomRowsLine(sent)}`);
+  found.expect(pellRow.enabled.every((on) => !on), 'Pell\'s Invited can still be pressed');
+  const after = await brannoch.call('friendsRoomList');
+  found.expect(after.height === before, `the room's friends moved as Pell was invited: ${before} px tall, then `
+    + `${after.height}`);
+  await picture(brannoch, dir, '4b-room-invited', found);
   await until([pell], (p) => p.invites.includes('Brannoch'), 'the service never held Brannoch\'s invite for Pell');
   const [invited] = await until([pell], (p) => p.toast !== '', 'Pell\'s game held the invite and never showed it');
   found.say(`Pell's toast: "${invited.toast}"`);
@@ -395,6 +437,9 @@ async function inviteToRoom(games, code, found, dir) {
   await until([brannoch, pell], (b, p) => p.session === 'joined' && p.roomCode === code && b.partners === 2,
     'Pell never joined from the invite');
   found.say('Pell joined from the invite: three in the room');
+  const [joined] = await until([brannoch], (b) => rowOf(b, 'In this room', PELL) !== undefined,
+    'Pell, in the room, never showed in it in Brannoch\'s friends');
+  found.say(`the room's friends after: ${roomRowsLine(joined)}`);
   await picture(brannoch, dir, '6-party', found);
 }
 
@@ -511,7 +556,7 @@ export async function runFriends(side, { canary = false } = {}) {
     await hiddenRoom(games, code, found, dir, befriended);
     if (canary) {
       const faults = ['oneWay', 'hiddenRooms', 'textOverlap', 'columns', 'layoutShift', 'askRefused', 'typedLost',
-        'onlineRepeat'];
+        'onlineRepeat', 'noRoomFriends'];
       for (const fault of faults) {
         const seen = found.faultsSeen.has(fault);
         found.say(`canary: ${fault} ${seen ? 'caught' : 'went unseen'}`);

@@ -21,8 +21,13 @@ const drawnBox = (element: Element | null | undefined): DOMRect | undefined => (
 
 /** A person's row in the Friends tab (or a room's invite list), as it shows. */
 export interface FriendRow {
-  /** the section it's under: Invited to a party, Requests, Online, Offline, Sent, Invite friends */
+  /** the section it's under: Invited to a party, Requests, Online, Offline, Sent; a room's friends: Online, In this
+   *  room, Offline */
   section: string; name: string; line: string; acts: string[];
+  /** what each of `acts` says (Invite, Invited...), and whether it can be pressed */
+  labels: string[]; enabled: boolean[];
+  /** whether it's greyed as away (a room's friends offline) */
+  away: boolean;
   /** whether it stands in the invites' box of its own (`.coop-invites`), apart from the friends' lists */
   boxed: boolean;
   /** the slot each of `acts` stands in, by its column: first, mid or second */
@@ -89,7 +94,7 @@ export async function friendsRefresh(): Promise<void> {
   await refreshFriends(true);
 }
 
-/** What the Friends tab and the room's invite list show now. */
+/** What the Friends tab and a room's friends to invite show now. */
 export function friendsState(): FriendsState {
   const rows: FriendRow[] = [];
   let section = '';
@@ -103,6 +108,9 @@ export function friendsState(): FriendsState {
     rows.push({
       section, name: text(element.querySelector('.coop-friend-who b')), line: text(element.querySelector('.coop-friend-who small')),
       acts: buttons.map((b) => b.dataset.act ?? ''),
+      labels: buttons.map((b) => text(b)),
+      enabled: buttons.map((b) => !(b as HTMLButtonElement).disabled),
+      away: element.classList.contains('away'),
       boxed: element.closest('.coop-invites') !== null,
       slots: buttons.map(slotOf),
     });
@@ -135,7 +143,7 @@ async function click(lab: Lab, element: HTMLElement | null, what: string): Promi
   await lab.clickOn(element);
 }
 
-/** Play together opened on its Friends tab (out of a room; in one, the room's view with its invite list). */
+/** Play together opened on its Friends tab (out of a room; in one, the room's view). */
 export async function friendsOpenTab(lab: Lab): Promise<void> {
   if (!coopOpen()) openCoop(true);
   // (the server checked first: its answer writes the dialog afresh, and a click across it was lost on a phone's screen)
@@ -215,6 +223,47 @@ export async function friendsTapSend(lab: Lab): Promise<void> {
   // put in was drawn a frame later, and the finger found nothing there)
   await lab.step(KIT_LAYOUT_FRAMES);
   await lab.tap(middleOf(button));
+}
+
+/** A room's friends in the hero's column, as the engine draws them. */
+export interface RoomFriends {
+  /** whether the list stands in the column, drawn (at least 10 px each way) */
+  shown: boolean;
+  /** the list's drawn height (css px), which must not change as its rows do */
+  height: number;
+  /** what it says where it lists none ('' where it lists friends) */
+  none: string;
+}
+
+/** The room's friends as the engine draws them, once laid out. */
+export async function friendsRoomList(lab: Lab): Promise<RoomFriends> {
+  await lab.step(KIT_LAYOUT_FRAMES);
+  const list = drawnBox(inDialog('.coop-in-room .coop-hero .coop-room-friends .coop-friends-sections'));
+  return {
+    shown: list !== undefined && list.width >= 10 && list.height >= 10,
+    height: Math.round(list?.height ?? 0),
+    none: text(inDialog('.coop-room-friends-none')),
+  };
+}
+
+/** the canary's room friends taken out, and how to put them back */
+let noRoomFriends: (() => void) | null = null;
+
+/** The canary's fault: no friends in the room's column (as main had none: from play, "No way to access
+ *  friends/invite them when in party right?"); `on` false puts them back. */
+export function friendsPlantNoRoomFriends(_lab: Lab, { on }: { on: boolean }): void {
+  noRoomFriends?.();
+  noRoomFriends = null;
+  if (!on) return;
+  const undo = plantInCoop([{ at: '.coop-room-friends', box: { display: 'none' } }]);
+  if (undo) {
+    noRoomFriends = undo;
+    return;
+  }
+  const style = document.createElement('style');
+  style.textContent = '#coop .coop-room-friends { display: none !important; }';
+  document.head.append(style);
+  noRoomFriends = () => style.remove();
 }
 
 /** Somewhere else in the tab clicked (the label of the player's own code), the field let go as a click away does. */
@@ -305,7 +354,6 @@ export function friendsColumns(_lab: Lab, { where }: { where: string }): string[
     ['the friends\' first buttons', '#coop .coop-friends-sections .coop-act-slot.first', 'left'],
     ['the friends\' Invite buttons', '#coop .coop-friends-sections .coop-act-slot.mid', 'left'],
     ['the friends\' second buttons', '#coop .coop-friends-sections .coop-act-slot.second', 'left'],
-    ['the invite list\'s buttons', '#coop .coop-invite-friends .coop-act-slot.first', 'left'],
     ['the cards\' stats', '#coop .coop-card:not(.empty) .coop-card-stats', 'left'],
     ['the cards\' marks', '#coop .coop-card .coop-card-mark', 'right'],
   ];
