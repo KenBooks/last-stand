@@ -36,7 +36,7 @@ import { updateProjectiles, clearProjectiles } from './combat/projectiles';
 import { updateBurns, clearBurns } from './combat/burn';
 import { updateChargeMark } from './ui/chargeMark';
 import { loadProfile, savedClass, saveClass, addToInventory, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
-import { initGround, updateGround, clearGround, throwPending } from './game/groundItems';
+import { initGround, updateGround, clearGround } from './game/groundItems';
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, profileLook, readyLook } from './game/looks';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun } from './game/run';
@@ -559,8 +559,6 @@ function enterMenu(keepSummary = false, dummiesLater = false) {
   setZoom(CAMERA.lobbyZoom);
   if (!dummiesLater) spawnDummies();
   renderCoop();
-  // (a bank both stores had no room for: on the floor by the hero, where he came out)
-  throwPending();
   buildNextRunAhead();
 }
 
