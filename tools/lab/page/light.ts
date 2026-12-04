@@ -13,18 +13,21 @@
 //
 // At every quality level and Resolution (`--levels`, `--resolutions`), the same moment is drawn again at each, set as
 // the pause menu sets them, and held to the first's light: a level is there to cost less, never to look brighter.
-import type { Lab, Pictured, Report } from './lab';
+import { setTunes, type Lab, type Pictured, type Report } from './lab';
 import { G } from '../../../src/state';
 import * as renderer from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
 import { hdrOutput } from './hdrOutput';
 import { useQuality } from '../../../src/core/quality';
 import { webGpuPixels } from './pixels';
+import { drawnWhole } from './gpuTurns';
 import { extendedPixels } from './extendedPixels';
-import type { QualityLevel } from '../../../src/data/quality';
+import { QUALITY, type QualityLevel } from '../../../src/data/quality';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { HeldStyle } from '../../../src/types';
 import { TUNE } from '../../../src/engine/globals';
+import type { RoomId } from '../../../src/data/houses';
+import { enterRoom, leaveRoom, roomHere } from '../../../src/game/rooms';
 
 /** One of the frames measured: the biome, the view and the way the view looks (degrees, 0 is +z). */
 export interface LightScenario {
@@ -43,6 +46,15 @@ export interface LightScenario {
   zoom?: number;
   /** tunable values set for it, by their paths (`Fixture.tune`) */
   tune?: Record<string, number[]>;
+  /** in the lobby's village instead of the biome: lit for `hour`, on the square or in house `room`'s room */
+  village?: VillageStand;
+}
+
+/** Where in the lobby's village a frame is measured: the hour it's lit for, and the room he stands in (none: the
+ *  square, out of doors). */
+export interface VillageStand {
+  hour: number;
+  room?: RoomId;
 }
 
 /** HDR's levels, as shares of the screen's white for SDR content. */
@@ -55,6 +67,9 @@ export interface HdrLevels {
 export interface LevelSetting {
   level: QualityLevel;
   resolution: number;
+  /** one of the level's settings (`SETTINGS` in data/quality.ts) taken from another level's (`--swap`): which
+   *  setting makes a level differ */
+  swap?: { setting: string; from: QualityLevel };
 }
 
 export interface LightOptions {
@@ -341,7 +356,10 @@ function shownAlphaOff(shown: Float32Array): number {
 
 /** A scenario's name: `forest first 90°`. */
 export function scenarioName(scenario: LightScenario): string {
-  return `${scenario.biome} ${scenario.view} ${scenario.facing}°`;
+  const { village } = scenario;
+  if (!village) return `${scenario.biome} ${scenario.view} ${scenario.facing}°`;
+  const place = village.room ?? 'outdoors';
+  return `village ${village.hour}h ${place} ${scenario.view} ${scenario.facing}°`;
 }
 
 const percent = (share: number): string => `${(share * 100).toFixed(1)}%`;
@@ -365,12 +383,40 @@ export async function lookAlong(lab: Lab, facing: number): Promise<void> {
 
 /** The hero set up standing in `scenario`'s biome and view, looking its way, the frame settled. */
 export async function standIn(lab: Lab, scenario: LightScenario): Promise<void> {
+  if (scenario.village) {
+    await standInVillage(lab, scenario, scenario.village);
+    return;
+  }
   if (G.arena.biome !== scenario.biome) G.arena.setBiome(scenario.biome);
   const facing = scenario.facing * Math.PI / 180;
   const { view, gear, weapon, at, fresh, tune } = scenario;
   await lab.setup({ view, facing, gear, weapon, at, fresh, tune });
   if (scenario.view !== 'top') await lookAlong(lab, facing);
   if (scenario.zoom !== undefined) renderer.setZoom(scenario.zoom);
+  await lab.step(SETTLE_FRAMES);
+}
+
+/** the frames a room is given to open (its folk, the warm-up it waits for) */
+const ROOM_FRAMES = 600;
+
+/**
+ * The hero stood in the lobby's village lit for `stand.hour` (as `lab tour` stands him: `standAt` in draws.ts), on
+ * its square or in a house's room, in `scenario`'s view and looking its way, the frame settled.
+ */
+async function standInVillage(lab: Lab, scenario: LightScenario, stand: VillageStand): Promise<void> {
+  // (imported as it runs: draws.ts imports this module)
+  const { standAt } = await import('./draws');
+  leaveRoom(true);
+  const { view, zoom } = scenario;
+  await standAt(lab, { biome: G.arena.biome, view, village: true, hour: stand.hour, zoom });
+  // (`standAt`'s set-up takes no tunable values: set over it)
+  setTunes(scenario.tune ?? {});
+  if (stand.room) {
+    const room = stand.room;
+    enterRoom(room);
+    await lab.until(() => roomHere() === room, ROOM_FRAMES, `light: the ${room}'s room never opened`);
+  }
+  if (scenario.view !== 'top') await lookAlong(lab, scenario.facing * Math.PI / 180);
   await lab.step(SETTLE_FRAMES);
 }
 
@@ -404,13 +450,38 @@ async function walkFlicker(lab: Lab, frames: number): Promise<Flicker> {
 const share = (of: number): string => `${(of * 100).toFixed(2)}%`;
 
 /** A setting as a line names it. */
-const settingName = (setting: LevelSetting): string => `${setting.level} at ${Math.round(setting.resolution * 100)}%`;
+function settingName(setting: LevelSetting): string {
+  const level = `${setting.level} at ${Math.round(setting.resolution * 100)}%`;
+  if (!setting.swap) return level;
+  return `${level} with ${setting.swap.from}'s ${setting.swap.setting}`;
+}
+
+/** The level's preset with `swap`'s setting taken from another level's, put to use as `useQuality` puts it, and the
+ *  preset given back its own (what the level put to use keeps is read from the preset as it's applied). */
+function useQualityWith(level: QualityLevel, swap: LevelSetting['swap']): void {
+  if (!swap) {
+    useQuality(level);
+    return;
+  }
+  const preset = QUALITY[level] as unknown as Record<string, unknown>;
+  if (!(swap.setting in preset)) throw new Error(`light --swap: no quality setting ${swap.setting}`);
+  const own = preset[swap.setting];
+  preset[swap.setting] = (QUALITY[swap.from] as unknown as Record<string, unknown>)[swap.setting];
+  try {
+    useQuality(level);
+  } finally {
+    preset[swap.setting] = own;
+  }
+}
 
 /** `setting` put to use as the pause menu puts it, the frame settled under it. */
 async function settle(lab: Lab, setting: LevelSetting): Promise<void> {
-  useQuality(setting.level);
+  useQualityWith(setting.level, setting.swap);
   renderer.setResolutionShare(setting.resolution);
   await lab.step(SETTLE_FRAMES);
+  // (a level whose shading is another making has its pipelines made aside, on the browser's time: drawn before
+  // they are, its draws are left out, and High's plain lit shading swapped into Very low read a black frame)
+  await drawnWhole(() => drawFrame(lab));
 }
 
 /** What makes `frame` brighter than `first` allows, in words; none where it's within it. */
@@ -425,9 +496,30 @@ function brighterThan(first: FrameLight, frame: FrameLight): string[] {
   return over;
 }
 
+/** What makes `frame` darker than `first` allows, in words (its mean under the first's by as much as `brighterThan`
+ *  lets it be over); none where it's within it. A level is there to cost less, never to change how bright the scene
+ *  is (from the owner: "quality level should not change overall/average scene brightness"; #1122). */
+function darkerThan(first: FrameLight, frame: FrameLight): string[] {
+  const least = first.mean / LEVEL_BRIGHTER - LEVEL_SLACK;
+  if (frame.mean >= least) return [];
+  return [`mean ${frame.mean.toFixed(3)} against ${first.mean.toFixed(3)}`];
+}
+
+/** The last setting drawn again at `factor` times the exposure: what `judge` found of it, in words. */
+function atExposure(lab: Lab, factor: number, judge: (frame: FrameLight) => string[]): string[] {
+  const exposure = TUNE.exposure;
+  TUNE.exposure = exposure * factor;
+  try {
+    return judge(lightOf(drawFrame(lab)));
+  } finally {
+    TUNE.exposure = exposure;
+  }
+}
+
 /**
- * The same moment at each of `settings`, each frame's light held to the first's: a problem where one is brighter. With
- * a canary, the last drawn again at twice the exposure, which must be found brighter. The first is put back after.
+ * The same moment at each of `settings`, each frame's light held to the first's: a problem where one is brighter or
+ * darker. With a canary, the last drawn again at twice the exposure, which must be found brighter, and at half, which
+ * must be found darker. The first is put back after.
  */
 async function levelsRound(lab: Lab, name: string, settings: LevelSetting[], pictures: boolean, canary: boolean,
   walk = 0, scenario?: LightScenario): Promise<Report> {
@@ -441,9 +533,14 @@ async function levelsRound(lab: Lab, name: string, settings: LevelSetting[], pic
     const frame = lightOf(drawFrame(lab));
     first ??= frame;
     const over = brighterThan(first, frame);
-    lines.push(`  ${settingName(setting)}: ${lightLine(frame)}${over.length ? ' (BRIGHTER)' : ''}`);
+    const under = darkerThan(first, frame);
+    const verdict = `${over.length ? ' (BRIGHTER)' : ''}${under.length ? ' (DARKER)' : ''}`;
+    lines.push(`  ${settingName(setting)}: ${lightLine(frame)}${verdict}`);
     if (over.length) {
       problems.push(`${name}: ${settingName(setting)} is brighter than ${settingName(settings[0])}: ${over.join(', ')}`);
+    }
+    if (under.length) {
+      problems.push(`${name}: ${settingName(setting)} is darker than ${settingName(settings[0])}: ${under.join(', ')}`);
     }
     if (pictures) moments.push(await lab.screen(`${name} ${settingName(setting)}`, [lightLine(frame)]));
     if (walk > 0) {
@@ -460,12 +557,13 @@ async function levelsRound(lab: Lab, name: string, settings: LevelSetting[], pic
     }
   }
   if (canary && first) {
-    const exposure = TUNE.exposure;
-    TUNE.exposure = exposure * CANARY_EXPOSURE;
-    const planted = brighterThan(first, lightOf(drawFrame(lab)));
-    TUNE.exposure = exposure;
-    lines.push(`  canary, the last at ${CANARY_EXPOSURE} times the exposure: ${planted.join(', ') || 'not found brighter'}`);
-    if (!planted.length) problems.push(`${name}: the canary's brighter setting went unseen`);
+    const held = first;
+    const brighter = atExposure(lab, CANARY_EXPOSURE, (frame) => brighterThan(held, frame));
+    lines.push(`  canary, the last at ${CANARY_EXPOSURE} times the exposure: ${brighter.join(', ') || 'not found brighter'}`);
+    if (!brighter.length) problems.push(`${name}: the canary's brighter setting went unseen`);
+    const darker = atExposure(lab, 1 / CANARY_EXPOSURE, (frame) => darkerThan(held, frame));
+    lines.push(`  canary, the last at 1/${CANARY_EXPOSURE} of the exposure: ${darker.join(', ') || 'not found darker'}`);
+    if (!darker.length) problems.push(`${name}: the canary's darker setting went unseen`);
   }
   await settle(lab, settings[0]);
   return { text: lines.join('\n'), problems, moments };
@@ -589,5 +687,6 @@ export async function light(lab: Lab, options: LightOptions): Promise<Report> {
     problems.push(...round.problems);
     moments.push(...round.moments ?? []);
   }
+  if (options.scenario.village) leaveRoom(true);
   return { text: lines.join('\n'), problems, moments };
 }

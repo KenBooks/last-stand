@@ -63,7 +63,7 @@ export interface OneNow { high: number; reach: number; least: number; tuft: numb
 /** where a ring's numbers are in `m.c`, in floats */
 const AT = { origin: 0, focus: 2, eye: 4, cell: 6, wider: 7, band: 8, combed: 12, side: 13, byStrand: 14, strandsBy: 15,
   time: 16, half: 17, widthInCells: 18, grows: 19, strandCut: 20, strandsRise: 21, cuts: 22, unshaded: 23, plain: 24,
-  one: 25, reach: 26, fall: 27, high: 28, least: 29, pixel: 30, tuft: 31, room: 32, solidRange: 33 };
+  one: 25, reach: 26, fall: 27, high: 28, least: 29, pixel: 30, tuft: 31, room: 32, solidRange: 33, untufted: 34 };
 
 /** a tuft's card as `world/meadow.ts` has it (its `TUFT_*`): the bins across it, two blades rooted in each, how far
  *  a half's blades fan out, a blade's half width at its root as a share of the card's, the card's width against a
@@ -397,7 +397,9 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   }
   let shaded = in.c0.rgb * mix(0.3, 1.0, smoothstep(0.0, 0.55, along)) * (1.0 - across * across * 0.3);
   let midrib = vec3f(0.02, 0.03, 0.0) * (1.0 - smoothstep(0.04, 0.16, across)) * smoothstep(0.1, 0.4, along);
-  (*s).base = vec4f(mix(shaded + midrib, vec3f(0.4, 0.36, 0.16), smoothstep(0.85, 1.0, along) * 0.35), 1.0);
+  // (c[8].z: the share of its light a near blade keeps where the level draws it whole in place of a tuft)
+  let tip = mix(shaded + midrib, vec3f(0.4, 0.36, 0.16), smoothstep(0.85, 1.0, along) * 0.35);
+  (*s).base = vec4f(tip * m.c[8].z, 1.0);
   // (the face bent up is the lit one from either side: flipped on the back, every blade's back was dark)
   (*s).normal = normalize(in.normal);
   // (below the level that draws tufts: lit plainly, the engine's Surface.plain)
@@ -468,6 +470,8 @@ export function bladeLook(u: BladeUniforms, combed: boolean, numbers: BladeNumbe
       out[AT.least] = one?.least ?? 0;
       out[AT.pixel] = one?.pixel ?? 0; out[AT.tuft] = one && combed ? one.tuft : 1;
       out[AT.room] = u.uRoom.value; out[AT.solidRange] = SOLID_RANGE;
+      // (the near blades whole where the level draws no tufts: as much of their light as High's tufts show)
+      out[AT.untufted] = plain() ? TUNE.grassUntufted : 1;
     },
     // (the tiles drawn, a pair of floats each: any number of them, where the numbers held 80, so the tiles were
     // 9 to 21 m wide and every blade of one that touched the view was sent to be dropped as it was placed)
