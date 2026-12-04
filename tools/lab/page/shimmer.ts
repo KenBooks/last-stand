@@ -37,6 +37,10 @@ export interface ShimmerOptions {
   walks?: string[];
   /** the parts read in each walk, by their names, in place of those its runs choose */
   parts?: string[];
+  /** a point of the screen (shares of its width from the left and its height from the top) each walk's frames are
+   *  pictured round, zoomed, the same box on every side: one place compared across commits, where the worst part's
+   *  strip is round each side's own worst */
+  close?: [number, number];
 }
 
 /** the middles of the runs of three frames a walk's parts are chosen by, the flicker over them a part needs to be
@@ -55,6 +59,8 @@ const STRIP_FRAMES = 6;
 const STRIP_WIDTH = 160;
 const STRIP_HEIGHT = 100;
 const STRIP_ZOOM = 4;
+/** the first of the frames a close strip pictures (`--close`): those of the screen's middle strip */
+const CLOSE_FIRST = 40;
 /** how many of the parts that shimmer are ranked a line each */
 const RANKED_MOST = 100;
 /** the canary: how far before the walk's middle its board stands (m), the board's width and height, from a slit to
@@ -366,6 +372,22 @@ function worstStrip(read: WalkRead, worst: PartJudged, label: string, note: stri
   return { label, tiles, notes: [note] };
 }
 
+/** The strip round a point of the screen (`ShimmerOptions.close`): the same box frame by frame, on any commit. */
+function closeStrip(read: WalkRead, close: [number, number], label: string, note: string): Pictured {
+  const canvas = read.frames[CLOSE_FIRST];
+  const [across, down] = close;
+  const middleX = across * canvas.width;
+  const middleY = (1 - down) * canvas.height;
+  const left = Math.round(Math.max(0, Math.min(canvas.width - STRIP_WIDTH, middleX - STRIP_WIDTH / 2)));
+  const bottom = Math.round(Math.max(0, Math.min(canvas.height - STRIP_HEIGHT, middleY - STRIP_HEIGHT / 2)));
+  const box = { left, bottom, right: left + STRIP_WIDTH, top: bottom + STRIP_HEIGHT };
+  const tiles: Tile[] = [];
+  for (let frame = CLOSE_FIRST; frame < CLOSE_FIRST + STRIP_FRAMES; frame++) {
+    tiles.push(tileOf(read.frames[frame], box, `frame ${frame}`, STRIP_ZOOM));
+  }
+  return { label, tiles, notes: [note] };
+}
+
 /** A part that shimmered, and where: its place and walk. */
 interface Offender {
   where: string;
@@ -376,6 +398,8 @@ interface Offender {
  *  shimmered, and whether the canary's board was caught. */
 interface WalkResult {
   held: Pictured;
+  /** the strip round `--close`'s point, where one was asked */
+  close: Pictured | null;
   worst: { strip: Pictured; flicker: number } | null;
   offenders: Offender[];
   planted: boolean;
@@ -422,6 +446,10 @@ async function readWalk(lab: Lab, place: Place, walk: Walk, level: QualityLevel,
     }
     const held = heldStripOf(walk, { series: [], frames: read.frames, boxes: [] },
       `shimmer-${place.label}-${walk.label}-${level}-middle`);
+    const close = options.close
+      ? closeStrip(read, options.close, `shimmer-${place.label}-${walk.label}-${level}-close`,
+        `${walk.label}: round ${options.close.map((share) => `${Math.round(share * 100)}%`).join(', ')} of the screen`)
+      : null;
     const worstNote = `${walk.label}: the frames round its worst part's largest change`;
     const worst = bad.length
       ? {
@@ -432,7 +460,7 @@ async function readWalk(lab: Lab, place: Place, walk: Walk, level: QualityLevel,
       : null;
     const offenders = bad.filter((one) => one.one.thing !== board?.part.thing)
       .map((one) => ({ where: label, one: one.one }));
-    return { held, worst, offenders, planted: board !== null, caught };
+    return { held, close, worst, offenders, planted: board !== null, caught };
   } finally {
     holdAdaptation(false);
     board?.planted.removeFromParent();
@@ -480,6 +508,7 @@ export async function shimmer(lab: Lab, options: ShimmerOptions): Promise<Report
         const result = await readWalk(lab, place, walk, level, options, lines, setUpAt);
         // (the screen's middle pictured for the place's first walk, the same on any commit, and its worst part's)
         if (at === 0) moments.push(result.held);
+        if (result.close) moments.push(result.close);
         if (result.worst && (!worst || result.worst.flicker > worst.flicker)) worst = result.worst;
         offenders.push(...result.offenders);
         if (result.planted && !result.caught) missed++;

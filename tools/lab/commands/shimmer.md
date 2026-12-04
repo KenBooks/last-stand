@@ -53,9 +53,14 @@ between them every 8 cm, and a white panel 25 cm behind. It must be ranked as sh
 the wedges where two lean apart, a few centimetres wide 21 m away, where a pixel is some 2 cm. Backed between its
 logs (`palisadeBacking` in `village.ts`), 0.91, 0 blinks, light 1.1, the strands gone. What it still ranks
 there, the palisade among it, is the edge of one thing against another and the leaf cards cut out at half their
-alpha (the wood's Oak and Ash, the village's still parts): the frame's own aliasing, with no multisampling at High
-(WebGPU's 1 or 4 samples: High's 2 are drawn as one), which only the engine's coverage can take away. So the
-command fails on main and with the backing alike: judge a change by its part's line, `--parts`, and its strips.
+alpha (the wood's Oak and Ash, the village's still parts): the frame's own aliasing, which High had no
+multisampling against (WebGPU's 1 or 4 samples: its 2 were drawn as one). With 4 samples and the cut-outs' edges
+covering a share of them (Bulwark's `cut_mask`), the Ash's leaves (1.07 of flicker, 11 blinks) and the Oak's on
+the strafe at 90° (0.74, 10 blinks) no longer shimmer, and 8 parts are ranked where main ranks 9 over the square's two
+eyes strafes. So the command fails on main and still: judge a change by its part's line, `--parts`, and its
+strips.
 
 **Its pictures.** As `lab sparkle`'s: a fixed strip round the screen's middle, and the worst part's six frames round
-its worst square, four times their size.
+its worst square, four times their size. Each side's worst square is its own, so `--close x,y` pictures each walk's
+frames 40 to 45 round one point of the screen as well (shares of its width from the left and its height from the top),
+four times their size, the same box on every side: one place to hold against another commit's.
