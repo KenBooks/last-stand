@@ -308,6 +308,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   phone, "boss panes messed up"). No state showed the overlay, so nothing read it. Words that stand in a column go
   in a panel of their own inside a row. Its canary says a heading the old way.
 - `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone.
+- `uiPerfLow.ts`, `uiStates/perfLow.ts`: the overlay's panels are found by the page's elements they're drawn for
+  (`drawnFor` in `ui/kit/press.ts`), which main has, so `--ab` measures main's overlay too: through an export of
+  `diagPanels.ts` of its own, main's side read "no overlay" and passed. Its rates are frames on the lab's clock's
+  grid (15.625, 80 and 250 ms): at 1000/60 one side read 60 and the other 61. Mini's frame rate is said wrapped, so it
+  has no `wordsWide`: its box is held to its words measured (`measure` in `overlay/paint.ts`).
 - `uiSkillTips.ts`, `uiStates/skillTips.ts`: a slot the engine draws is reached where nothing of the page lies over
   its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
   after a touch state the game stayed in touch mode, the skill bar hidden, and main's side found 0 of 0 skills and

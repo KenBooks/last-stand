@@ -44,7 +44,7 @@ main's; where the engine draws the bar (`src/ui/bottomBar.ts`), each fill as dra
 
 `ui`: the game's UI as the player sees it, in its states (`--states lobby,tooltip,glow,help,guideKeys,saves,heroes,readying,
 readyingHeroes,clicked,views,behindProps,sitHint,floorDespawn,logLobby,perfAsk,pauseLobby,coop,coopRename,bugReport,skillTipsTouch,sheetTouch,litTouch,coopTouch,autoFull,
-run,barsBusy,waveAfterDuel,scores,perf,perfMini,perfGraph,perfParty,decision,perfAskBreak,pause,pauseSettings,pauseAdvancedGraphics,
+run,barsBusy,waveAfterDuel,scores,perf,perfMini,perfLow,perfGraph,perfParty,decision,perfAskBreak,pause,pauseSettings,pauseAdvancedGraphics,
 pauseAdvancedGraphicsTouch,pausePerformance,profiling,pauseVolume,pauseTabSwitch,pauseTabKept,pauseAbandon,summary,summarySkip,skillTips,log,logTouch,hudTouch,
 decisionTouch,barsBusyTouch,perfAskTouch,buttonsTouch,buttonsRunTouch,bugReportTouch`, every one by default (the bug report's form,
 `page/uiBugReport.ts`: `bugReport` opens it from the lobby's pause menu by a click on Report a bug and makes a report
@@ -155,7 +155,12 @@ against the frames it counts (`perfGraph`, `page/uiPerfGraph.ts`: shown
 afresh and read after each of 300 frames on the lab's clock, its frame rate and its graph's scale never over 1.5
 times the frames' own rate; the graph rated its first half second from the first frame's end, and a redraw just
 after a bucket's edge read one frame over a fraction of a millisecond, 2500 fps on a 144 Hz screen; `--canary` runs
-100 frames 1 ms apart, a real rise, which must be read), the Music slider clicked a quarter of the
+100 frames 1 ms apart, a real rise, which must be read), the overlay under 20 frames a second (`perfLow`,
+`page/uiPerfLow.ts`: the lab's frames run at 64, 12.5 and 4 a second, the overlay whole and mini, pictured, and every
+line of one style in it drawn at its own width, mini's frame rate in a box as wide as its words; said to a tenth,
+"12.0" squeezed the head's row past the overlay's width and was drawn narrowed to ×0.84, and mini's box two digits
+wide cut it to "12" (in a real browser at 4 fps, "4.0" crammed into it), from play: "FPS <20 shows in another style"; `--canary` narrows the frame rate's box to half
+its words), the Music slider clicked a quarter of the
 way along with the mouse (`pauseVolume`, #408: the volume landing there, the slider saying it, the setting saved in
 `last-stand-volume` and the music's own gain eased to its square; `--canary` loses the setting before it's read back,
 which must be caught unsaved; every volume put back to full after), the page going full screen on its own (`autoFull`, `page/uiFullScreen.ts`: the browser's answer stood in for, as the lab's refuses full screen; a finger's press asking nothing and its lift asking, refused and asking again at the next gesture, a mouse's click taken and the prompt shown within the window, pictured, gone after 10 s, Back to window clicked keeping `last-stand-auto-full-screen` and the next visit not asking; then Esc in full screen, the browser's full screen and its Keyboard Lock stood in for too: Esc locked, leaving on Esc held opening nothing, leaving on the browser's Esc where it can't be locked opening the pause menu, the page leaving on its own opening nothing; `--canary` loses the cookie first, which must be caught asking again, and drops the browser's Esc, which must be caught opening nothing), the tab chosen kept (`pauseTabKept`: Settings
