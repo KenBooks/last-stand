@@ -65,6 +65,7 @@ import { buildVillageParchments } from './parchments';
 import { PARCHMENTS } from '../data/quests/hollis';
 import { buildDoor, doorSign } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
+import { glowingDoor } from './doorGlow';
 import { buildSignposts, type BuiltArm } from './signposts';
 import { SIGNPOSTS } from '../data/signposts';
 import { HOUSES, ROOM_IDS, type RoomId } from '../data/houses';
@@ -2547,7 +2548,11 @@ const DOOR_STEPS = { rise: 0.25, lower: 0.5, upper: 0.26, wide: [1.5, 1.3] };
  * house name over the door").
  */
 function houseDoor(g: Node, M: Mats, id: RoomId, face: number): void {
-  const door = buildDoor({ frame: M.timber, leaf: M.doorLeaf, iron: M.doorIron }, {
+  // (its leaf and iron its own, so it glows alone as the hero comes near it: world/doorGlow.ts; a copy of the
+  // village's, its maps shared and its program the same, nothing compiles)
+  const leaf = seeThrough(M.doorLeaf.clone(), 'built'), iron = seeThrough(M.doorIron.clone(), 'built');
+  glowingDoor(`${id}Door`, leaf, iron);
+  const door = buildDoor({ frame: M.timber, leaf, iron }, {
     wide: HOUSE_DOOR.wide, high: HOUSE_DOOR.high, leafZ: 0.03, hinge: -1, face: 'front', style: HOUSES[id].door,
     head: HOUSE_DOOR.head,
     frameOut: HOUSE_DOOR.frameOut,
