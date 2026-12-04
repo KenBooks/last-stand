@@ -33,7 +33,8 @@ import { LAMP_SOFT } from '../core/lamps';
 import { showStanding, standHeroes } from './hall';
 import { dropNameAt } from './groundItems';
 import { leaveSeatsTo, useWhileSatBy } from '../entities/sitting';
-import { clickTaken, keyTaken, objectsNearBy, objectsPointedBy, pointClaimed } from './keyTakers';
+import { clickTaken, keyTaken, objectsAimedBy, objectsNearBy, objectsPointedBy, pointClaimed } from './keyTakers';
+import { aimScore, type Upright } from './useAim';
 import type { Seat } from '../world/seats';
 import { isWarm } from './warm';
 import { flash, release, type LightSlot } from '../fx/lights';
@@ -161,6 +162,10 @@ export function initVillage(h: VillageHooks): void {
     const o = hooks.active() ? nearest() : null;
     return o ? distanceTo(o) : Infinity;
   });
+  objectsAimedBy(() => {
+    const o = hooks.active() ? nearest() : null;
+    return o ? aimScore(columnOf(o)) : Infinity;
+  });
   for (const o of OBJECTS) {
     const at = (): { x: number; y: number; z: number } | null => {
       if (!named(o)) return null;
@@ -252,6 +257,12 @@ function nearest(): VillageObject | null {
     if (d < o.reach && d < bestD) { best = o; bestD = d; }
   }
   return best;
+}
+
+/** `o`'s pick column: round its middle, from its floor to over its top. */
+function columnOf(o: VillageObject): Upright {
+  const y0 = floorAt(o);
+  return { x: o.at[0], z: o.at[1], y0, y1: y0 + o.tall + 0.3, rad: Math.min(PICK_MOST, o.reach * PICK_SHARE) };
 }
 
 /** The object whose column a ray from the eye enters first, or null. A column the eye stands in is passed by: in the

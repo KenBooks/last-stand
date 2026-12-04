@@ -26,6 +26,7 @@ import { everyoneBanks } from './coopBanks.mjs';
 import { chatKeys } from './coopChatKeys.mjs';
 import { floorPick } from './coopFloorPick.mjs';
 import { helpersRaise } from './coopHelpers.mjs';
+import { inspectOrUse } from './coopInspect.mjs';
 import { raisedBetweenWaves } from './coopRaised.mjs';
 import { everyoneRestored } from './coopRestore.mjs';
 import { runsEnds } from './coopEnds.mjs';
@@ -836,6 +837,9 @@ export async function runCoop(side, options) {
   }
   if (scenarios?.includes('houses') && scenarios.length !== 1) throw labError('coop: houses runs alone');
   if (scenarios?.includes('seats') && scenarios.length !== 1) throw labError('coop: seats runs alone');
+  if (scenarios?.includes('inspect') && (scenarios.length !== 1 || party !== 2)) {
+    throw labError('coop: inspect runs alone, on a pair, in the lobby');
+  }
   if (scenarios?.includes('wall-touch') && scenarios.length !== 1) throw labError('coop: wall-touch runs alone');
   if (scenarios?.includes('hero-fire') && (scenarios.length !== 1 || party !== 2)) {
     throw labError('coop: hero-fire runs alone, on a pair');
@@ -901,6 +905,12 @@ export async function runCoop(side, options) {
       // (a partner's gear picked off the village's floor with Alt in the close views: node/coopFloorPick.mjs)
       const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
       problems.push(...await floorPick(pair, callPage, lines, { canary }));
+      return { text: lines.join('\n'), problems };
+    }
+    if (scenarios?.length === 1 && scenarios[0] === 'inspect') {
+      // (E at an object with a partner bunched up beside, in the lobby: node/coopInspect.mjs)
+      const { problems } = await openTogether(pair, { ping, jitter }, lines, false);
+      problems.push(...await inspectOrUse(pair, callPage, lines, { canary, pictures }));
       return { text: lines.join('\n'), problems };
     }
     if (scenarios?.length === 1 && scenarios[0] === 'chat-keys') {

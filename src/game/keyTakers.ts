@@ -51,6 +51,17 @@ export function objectsNearBy(near: () => number): void {
 /** how far off the village's object he's near is (m): Bertram nearer than a mug he stands by keeps E his talk's */
 export const objectNearAt = (): number => objectNear();
 
+let objectAim: () => number = () => Infinity;
+
+/** how the village says how much E's aim is on the object he's near (`aimScore` in game/useAim.ts; Infinity: none) */
+export function objectsAimedBy(aim: () => number): void {
+  objectAim = aim;
+}
+
+/** how much E's aim is on the village's object he's near (lower is more; Infinity: none): a partner in reach takes E
+ *  from it only where the aim is more on him (ui/screens/inspect) */
+export const objectAimedAt = (): number => objectAim();
+
 /** how the village says whether one of its objects is at (`x`, `y`) on the page (game/village.ts) */
 export function objectsPointedBy(at: (x: number, y: number) => boolean): void {
   objectThere = at;

@@ -31,6 +31,7 @@ export default {
         'chat', 'chat-keys', 'afk', 'colours', 'floor-pick', 'ghosts', 'duel', 'duel-damage', 'ends', 'houses', 'seats',
         'duel-spawns',
         'trade', 'looks', 'wall',
+        'inspect',
         'wall-touch',
         'banks',
         'helpers',
@@ -61,7 +62,10 @@ export default {
         + 'ends alone: the ways a run ends that left a '
         + 'player apart from the party; banks alone (--party 3): every player banking after a wave, in turns and '
         + 'at once, every game back in the lobby by itself; floor-pick alone: the host\'s item on the village\'s floor '
-        + 'picked up by the guest with Alt\'s cursor over the shoulder and through the eyes; chat-keys alone: the '
+        + 'picked up by the guest with Alt\'s cursor over the shoulder and through the eyes; inspect alone: the guest '
+        + 'beside the host at the stash, E going to what the host aims at (the pointer from above, the look over the '
+        + 'shoulder and through the eyes, Alt\'s cursor), steady with the pointer between, the duels\' rack, away '
+        + 'from them E inspecting him, and a click on him inspecting him by the stash; chat-keys alone: the '
         + 'chat opened by an Enter between two frames whose keys a step clears, and a line left typed 12 s still sent '
         + 'by Enter; raised alone: a hero down at the choice after a wave holds the next wave until he is raised and '
         + 'presses C himself; wave-down alone: a hero down with time on his clock as the wave is won gets up, '

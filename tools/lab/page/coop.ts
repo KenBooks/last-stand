@@ -84,6 +84,10 @@ export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks'
 export { coopFloorHeld, coopPickWithAlt, coopThrowBeforePartner } from './coopFloorPick';
 export { coopChatEnterBetween, coopChatSendTyped, coopChatType } from './coopChatKeys';
 export {
+  coopInspectAim, coopInspectClick, coopInspectHold, coopInspectLetGo, coopInspectPress, coopInspectPutAway,
+  coopInspectSeen, coopInspectSpots, coopInspectStand, coopInspectSteady, coopInspectView,
+} from './coopInspect';
+export {
   coopForgetRaised, coopHelperAim, coopHelperAt, coopHelperCloseIn, coopHelperHold, coopHelperStand, coopOutlinedDown,
   coopRaiseLog, coopRaiseWatch,
 } from './coopHelpers';
