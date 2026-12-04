@@ -108,6 +108,7 @@ import { daisOpensCompileNothing } from './villageDaisOpens';
 import { arrowsStickInGround } from './villageArrows';
 import { grassNotThroughProps } from './villageGrassThrough';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { putAway, setTraceConsent, traceConsent } from '../../../src/perf/consent';
 
 export interface VillageOptions {
   canary: boolean;
@@ -118,6 +119,8 @@ export interface VillageOptions {
   shard?: string;
   /** each check's time by the browser's clock, in lines after the rest (they differ run to run) */
   times?: boolean;
+  /** whether to keep the report's pictures */
+  pictures?: boolean;
   /** the sweep's stand (its place in its list) whose frame is broken down by place (`byPlace`) */
   census?: number;
 }
@@ -171,14 +174,21 @@ const realNow = (): number => window.__labClock.realNow();
  * The village checked as a player walks it, each pipeline made as it's asked for (`PIPELINES.atOnce`): compiled
  * aside, its draws left out a varying number of frames, with the suite's 8 sessions on one GPU checks that passed
  * alone failed in it (a lamp flickering, the fog warmer, the grass undrawn), and a check's lines followed the load.
+ * The slow game's prompt is kept away too (`src/perf/consent.ts`, as `tutorial.ts` keeps it): with the suite's 4
+ * sessions booting at once each boot counted as slow and its prompt came up, and every frame of the checks after it
+ * was drawn with it on, `fogUnderRoofs`, `doorConeOpens` and `doorConeFromStair` failing in the suite alone.
  */
 export async function village(lab: Lab, options: VillageOptions): Promise<Report> {
   const atOnce = PIPELINES.atOnce;
+  const consentWas = traceConsent();
   PIPELINES.atOnce = true;
+  setTraceConsent('off');
+  putAway();
   try {
     return await villageChecked(lab, options);
   } finally {
     PIPELINES.atOnce = atOnce;
+    setTraceConsent(consentWas);
   }
 }
 
@@ -270,6 +280,10 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     wallsPastHimWhole: () => wallsPastHimWhole(lab, options.canary),
     portalOverAll: () => portalOverAll(lab, options.canary),
     columnsStayGhosts: () => columnsStayGhosts(lab, options.canary),
+    capitalAfterThinning: async () => (await import('./villageCapitalAfterThinning'))
+      .capitalAfterThinning(lab, options.canary),
+    firesAfterColumn: async () => (await import('./villageFiresAfterColumn')).firesAfterColumn(lab, options.canary),
+    ghostShowsBehind: async () => (await import('./villageGhostShowsBehind')).ghostShowsBehind(lab, options.canary),
     hallFacesSteady: () => hallFacesSteady(lab, options.canary),
     startSpots: () => startSpots(lab, options.canary),
     rackOpensDuel: () => unposed(() => rackOpensDuel(lab, options.canary)),
@@ -331,9 +345,12 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
   if (!asked.length) throw new Error(`lab: village: no check called ${options.only}`);
   const checks: Checked[] = [];
   const times: string[] = [];
-  for (const name of inShard(asked, options.shard, villageCost)) {
+  const checksHere = inShard(asked, options.shard, villageCost);
+  for (const [index, name] of checksHere.entries()) {
+    void window.__labProgress?.(`check ${index + 1}/${checksHere.length}: ${name}`);
     const started = realNow();
-    checks.push(await checkedOrThrown(name, all[name]));
+    const checked = await checkedOrThrown(name, all[name]);
+    checks.push(options.pictures === false ? { ...checked, moments: [] } : checked);
     times.push(`  ${name}: ${((realNow() - started) / 1000).toFixed(1)} s`);
   }
   const lines = checks.flatMap((c) => c.lines);

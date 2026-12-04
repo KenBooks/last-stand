@@ -139,8 +139,19 @@ export async function sunStepDrawsItsMap(lab: Lab, canary: boolean): Promise<Lig
       holdHour(hour);
       standAt(STOOD);
       await lab.step(SETTLE);
-      // (a frame drawn: the maps hold his shadow where he stands, as a player's do at a step)
+      // (a frame drawn, and any pending lamp shadow maps / light-cache bake from an earlier quality switch drained
+      // before timing the steady beside-frames)
       drawFrame(lab);
+      const drawing = lab.drawing;
+      lab.drawing = true;
+      try {
+        for (let frame = 0; frame < AGAIN_FRAMES * 2
+          && (bridge().lightCacheBaking() || bridge().lampShadowsNow().waiting > 0); frame++) {
+          await lab.step(1);
+        }
+      } finally {
+        lab.drawing = drawing;
+      }
       await busiestFrame(lab, BESIDE_AFTER);
       const besideFrames: Drawn[] = [];
       const beside = await busiestFrame(lab, WATCHED, besideFrames);

@@ -7,6 +7,7 @@
 import { Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
+import { RUST } from '../../../src/engine';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
 import { lampShadowLights } from '../../../src/world/props';
@@ -99,7 +100,7 @@ function entryOf(index: number): number {
  *  cache bakes the street lamps at one strength, its share of their fullest (engine/lightCache.ts `tell`), and a lamp
  *  out in the list alone still lit the ground round its foot from it (1 patch of 8 changed); with no reach it's left
  *  out of the cache, baked again at the next frame's head, and baked again with it as it's lit. */
-function putOut(index: number): () => void {
+export function lampPutOut(index: number): () => void {
   const list = lampList;
   const place = (1 + entryOf(index) * 2) * 4;
   const reach = place + 3;
@@ -124,10 +125,10 @@ function putOut(index: number): () => void {
 /** The share of the light round lamp `index`'s foot it gives: the median over the patches, lit against put out. */
 function givenRound(lab: Lab, index: number, canary: boolean): number {
   const lamp = G.arena.village.lanterns[index];
-  const relight = canary ? putOut(index) : null;
+  const relight = canary ? lampPutOut(index) : null;
   const lit = readRound(lab, lamp);
   relight?.();
-  const relightAgain = putOut(index);
+  const relightAgain = lampPutOut(index);
   const out = readRound(lab, lamp);
   relightAgain();
   const given = lit.map((light, k) => 1 - out[k] / Math.max(light, 1e-3)).sort((a, b) => a - b);
@@ -155,7 +156,11 @@ export async function lampsLitAsTheyCast(lab: Lab, canary: boolean): Promise<Lig
   const dark: string[] = [];
   let read = 0;
   let least = 1;
+  // Finish light-cache bakes synchronously during `lampPutOut` / `relight` so each single-frame read sees the updated
+  // volume instead of the previous bake while `bake_step` is still in flight.
+  RUST.bridge?.setLightCacheSync(true);
   try {
+    if (RUST.bridge?.lightCacheBaking()) drawFrame(lab);
     for (let index = 0; index < lanterns.length; index++) {
       await walkBy(lab, index);
       for (let lamp = 0; lamp < lanterns.length; lamp++) {
@@ -173,6 +178,7 @@ export async function lampsLitAsTheyCast(lab: Lab, canary: boolean): Promise<Lig
     const problems = found && !canary ? [`${line}: a lamp lit no ground round it`] : [];
     return { lines: [line], problems, caught: canary ? found : null, moments: [] };
   } finally {
+    RUST.bridge?.setLightCacheSync(false);
     holdHour(null);
   }
 }

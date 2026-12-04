@@ -7,6 +7,7 @@
 import { DirectionalLight, Node, PointLight, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
+import { heroCastersOf } from '../../../src/entities/models/heroAsOne';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, topLight, type Canvas } from './light';
@@ -32,9 +33,14 @@ const LEAST_DARKER = 0.15;
 const LEAST_BETWEEN = 0.08;
 /** the least share of a patch's light his moon shadow must take, the lamps' shadows held off (the moon's shadow
  *  always there: "moon shadow always there plus 1 or more shadows from lights"): 1.5 m from a lamp its light is most
- *  of the ground's, and his moon shadow took 9% of it on the grass under three, 4% by lamp 8 under the engine (12 to
- *  31% by every other); none takes nothing */
+ *  of the ground's, and his moon shadow took 9% of it on the grass under three; under the engine 6% by lamp 8 and
+ *  12 to 28% by every other (`ALONG_HIS_SHADOW`); none takes nothing */
 const LEAST_MOON = 0.03;
+/** how tall he stands (m), and where along his moon shadow the patches lie (shares of its length): at `OFFS`, 0.6
+ *  to 2.6 m behind him, the moon's high at midnight and his shadow by lamp 8 reached the nearest patch alone, by its
+ *  edge, as his idle pose let it: it read 0 to 8% from run to run, on main too, and failed the suite's shard 1 */
+const HIS_HEIGHT = 1.8;
+const ALONG_HIS_SHADOW = [0.2, 0.4, 0.6, 0.8];
 const SPOTS = 32;
 /** how far inside a road's edge the ground read must lie (m): the meadow's blades over the grass take no lamp's
  *  shadow */
@@ -120,14 +126,17 @@ function readOver(lab: Lab, patches: Vec3[], strength: number | null): number[] 
 /** The hero casting no shadow (the canary's fault, and the reading without his): every part of him, or casting
  *  again as he did. */
 function heroCasts(on: boolean, kept: Map<Node, boolean>): void {
-  G.player.obj.traverse((part) => {
+  const toggle = (part: Node): void => {
     if (!on) {
       if (!kept.has(part)) kept.set(part, part.castShadow);
       part.castShadow = false;
     } else if (kept.has(part)) {
       part.castShadow = kept.get(part)!;
     }
-  });
+  };
+  G.player.obj.traverse(toggle);
+  // Merged HeroAsOne shadow casters live under the shared scene holder rather than `G.player.obj`.
+  for (const caster of heroCastersOf(G.player.obj)) toggle(caster);
   if (on) kept.clear();
   engineCastsAll(on);
 }
@@ -160,12 +169,12 @@ function paved(x: number, z: number): boolean {
   return roadLines.some((road) => toPolyline(x, z, road.line) < road.width / 2 - ON_ROAD);
 }
 
-/** The patches of ground behind a hero at `spot`, away from `lamp`: across a sector of it, near and far. */
-function behind(spot: Vec3, lamp: Vec3): Vec3[] {
+/** The patches of ground behind a hero at `spot`, away from `lamp`: across a sector of it, `offs` m behind. */
+function behind(spot: Vec3, lamp: Vec3, offs: number[] = OFFS): Vec3[] {
   const away = Math.atan2(spot.x - lamp.x, spot.z - lamp.z);
   const patches: Vec3[] = [];
   for (const turn of SECTOR) {
-    for (const off of OFFS) {
+    for (const off of offs) {
       const at = new Vec3(spot.x + Math.sin(away + turn) * off, 0, spot.z + Math.cos(away + turn) * off);
       at.y = groundHeight(at.x, at.z);
       patches.push(at);
@@ -219,11 +228,13 @@ function theMoon(): DirectionalLight {
   return moon;
 }
 
-/** The patches behind a hero at `spot` away from the moon: where its shadow of him falls. */
+/** The patches behind a hero at `spot` away from the moon: along where its shadow of him falls, by its length. */
 function behindFromMoon(spot: Vec3): Vec3[] {
   const moon = theMoon();
-  const toMoon = moon.position.clone().sub(moon.target.position).setY(0).normalize();
-  return behind(spot, spot.clone().add(toMoon));
+  const toMoon = moon.position.clone().sub(moon.target.position);
+  const length = (HIS_HEIGHT * Math.hypot(toMoon.x, toMoon.z)) / Math.max(toMoon.y, 1e-3);
+  const away = toMoon.setY(0).normalize();
+  return behind(spot, spot.clone().add(away), ALONG_HIS_SHADOW.map((share) => share * length));
 }
 
 /** The most of a patch's light his moon shadow takes: what it darkens there while he casts, over the patch's light

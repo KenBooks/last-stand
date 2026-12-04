@@ -17,6 +17,9 @@ export interface Sorted {
   name: string;
   /** whether it's thinned by the game (`THINNED`): drawn before all else that blends, by their farthest point */
   thinned: boolean;
+  /** whether it's thinned and stands under the layers (`UNDER_LAYERS`, a hall column): drawn before the rest of the
+   *  thinned, its whole pixels' depth written ahead of it */
+  under?: boolean;
   /** whether its blending adds light (order makes no difference between two that add) */
   adds: boolean;
   /** its sphere in the world */
@@ -63,11 +66,12 @@ export function farOf(record: Sorted, eye: { x: number; y: number; z: number }):
   return record.thinned ? Math.sqrt(squared) + record.sphere.radius : squared;
 }
 
-/** Whether `a` is drawn before `b` from `eye`: the thinned first, then the farthest first, then as they're met
- *  (`index`). */
+/** Whether `a` is drawn before `b` from `eye`: the thinned first, of those what stands under the layers first, then
+ *  the farthest first, then as they're met (`index`). */
 export function drawnBefore(a: Sorted, aIndex: number, b: Sorted, bIndex: number,
   eye: { x: number; y: number; z: number }): boolean {
   if (a.thinned !== b.thinned) return a.thinned;
+  if (Boolean(a.under) !== Boolean(b.under)) return Boolean(a.under);
   const farA = farOf(a, eye);
   const farB = farOf(b, eye);
   if (farA !== farB) return farA > farB;

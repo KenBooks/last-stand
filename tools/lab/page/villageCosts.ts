@@ -88,6 +88,7 @@ export const VILLAGE_COSTS: Readonly<Record<string, number>> = {
   wallsPastHimWhole: 10,
   portalOverAll: 6,
   columnsStayGhosts: 4,
+  ghostShowsBehind: 30,
   hallFacesSteady: 50,
   startSpots: 4,
   rackOpensDuel: 6,

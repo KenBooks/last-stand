@@ -126,6 +126,8 @@ test('the village\'s checks in shards, a job each, for the ranger alone, and onl
   assert.equal(jobs[0].name, `village-ranger-1of${VILLAGE_SHARDS}`);
   assert.equal(jobs[2].options.shard, `3/${VILLAGE_SHARDS}`);
   assert.ok(jobs.every((job) => job.group === 'village-ranger' && job.heroClass === 'ranger'));
+  assert.ok(jobs.every((job) => job.options.pictures === false));
+  assert.ok(jobsOf({ commands: ['village'], pictures: true }).every((job) => job.options.pictures === true));
   assert.equal(jobsOf({ commands: ['village'], classes: ['mage'] }).length, 0);
 });
 

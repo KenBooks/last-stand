@@ -20,6 +20,12 @@ folder beside it.
 
 ## How it runs
 
+- **Village timing** (`check --commands village`): before a shard has run in this worktree, its estimate adds up the
+  same per-check timings used to assign its checks, plus the browser boot. The run and `--plan` give this estimate
+  up front. After the first completed run they use its measured timings. Progress names the current check in each
+  shard and how long that check has been running. Each completed shard writes its text report immediately.
+  The full suite writes text by default. Use `check --commands village --pictures` for screenshot sheets,
+  or `village --only <checks>` to capture pictures from specific checks.
 - **Sessions side by side** (`--jobs n`, a core in three by default, at most 4: eight at once on the lent 4080 laptop each ran three times as long as alone, from the owner "we should not be running more than 4"), each a browser of its own, all of
   them served by one Vite server for this tree and one for the other commit. A job is one command for one hero, or a
   part of one (a scenario of the gait, the stops, the ranges or the feet, an eyes row or skill, a cast); the parts

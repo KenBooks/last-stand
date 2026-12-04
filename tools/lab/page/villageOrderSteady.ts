@@ -57,8 +57,15 @@ const LEAST_SHARED = 32;
 /** how many flips are named, and how many places with one pictured */
 const NAMED = 12;
 const PICTURES = 3;
-/** a record's flags the engine draws apart from the rest of what blends: a layer, at a share of the pixels */
-const DRAWN_APART = SEE_FLAGS.oneLayer | SEE_FLAGS.underLayers | SEE_FLAGS.gone | SEE_FLAGS.solid | SEE_FLAGS.cover;
+/** a record's flags the engine draws apart from the rest of what blends: a layer, at a share of the pixels (what
+ *  stands under the layers is sorted with the rest, before the thinned, `Sorted.under`, but for what writes its
+ *  depth: `drawnLate`) */
+const DRAWN_APART = SEE_FLAGS.oneLayer | SEE_FLAGS.gone | SEE_FLAGS.solid | SEE_FLAGS.cover;
+
+/** Whether a record under the layers writes its depth, so the engine draws it after all else (`late_from`). */
+function drawnLate(flags: number, material: Material): boolean {
+  return (flags & SEE_FLAGS.underLayers) !== 0 && material.depthWrite;
+}
 
 /** Over the shoulder down the hall's aisle by each pair of columns, at the play report's stand, on the portico; from
  *  above over the hall and the square. */
@@ -202,7 +209,8 @@ function blendedNow(): Sorted[] {
     if ((material as LookMaterial).isLookMaterial && !lookOf(material)) return;
     const flags = flagsOf(bridge, material);
     const blends = material.transparent || material.blending === AdditiveBlending;
-    if (!blends || flags & DRAWN_APART || mesh.userData.lowRes || mesh.userData.fireFlames) return;
+    if (!blends || flags & DRAWN_APART || drawnLate(flags, material)) return;
+    if (mesh.userData.lowRes || mesh.userData.fireFlames) return;
     // (a decal on what's opaque, drawn toward the eye off it: hidden by what stands before it whatever its turn, the
     // mage's forearms' ink on either arm)
     if (material.polygonOffset && material.polygonOffsetUnits < 0) return;
@@ -214,6 +222,7 @@ function blendedNow(): Sorted[] {
     found.push({
       name,
       thinned: (flags & SEE_FLAGS.thinned) !== 0,
+      under: (flags & SEE_FLAGS.thinned) !== 0 && (flags & SEE_FLAGS.underLayers) !== 0,
       adds: material.blending === AdditiveBlending,
       sphere,
       rect: rectOf(mesh, camera, size.x, size.y),
@@ -317,12 +326,17 @@ function plinthsAndShafts(meshes: Mesh[]): [Mesh | undefined, Mesh | undefined] 
   return [blocks[0], meshes.find((mesh) => triangles(mesh) === 576)];
 }
 
-/** The pixels the room's shafts and its plinths share where they first blend down the hall's aisle, the far plinths
- *  seen through the ghost of a near shaft (at the play report's stand main's near plane cut the column away, #948): it
- *  throws where none is found, as the pixel test that keeps a flip would keep none. */
+/** The pixels the room's shafts and its plinths share where they first blend beside a column and down the hall's
+ *  aisle, the far plinths seen through the ghost of a near shaft (at the play report's stand main's near plane cut the
+ *  column away, #948): it throws where none reach `LEAST_SHARED`, as the pixel test that keeps a flip would keep none. Beside a
+ *  column first, which hides him there and is a ghost: with each column's whole pixels' depth written before it's
+ *  shaded (Bulwark's `UNDER_LAYERS`), whole parts share no pixel, and the aisle's 1981 were a plinth over a whole
+ *  shaft. */
 async function pixelTestInAisle(lab: Lab): Promise<{ shared: number; where: string }> {
-  const aisle = places().filter((place) => place.view === 'third' && place.name.startsWith('aisle'));
-  for (const place of aisle) {
+  const third = places().filter((place) => place.view === 'third');
+  const beside = third.filter((place) => place.name.startsWith('beside'));
+  const aisle = third.filter((place) => place.name.startsWith('aisle'));
+  for (const place of [...beside, ...aisle]) {
     await standAt(lab, place);
     for (const move of moves()) {
       await moveTo(lab, place, move, STEP_SETTLE);
@@ -330,12 +344,12 @@ async function pixelTestInAisle(lab: Lab): Promise<{ shared: number; where: stri
       const [plinths, shafts] = plinthsAndShafts(columns.map((record) => meshNamed.get(record.name)!));
       if (!shafts || !plinths) continue;
       const shared = await pixelsShared(lab, shafts, plinths);
-      if (shared > 0) {
+      if (shared >= LEAST_SHARED) {
         return { shared, where: `${place.name}, zoom ${move.zoom}, turned ${move.turn}, down ${move.drop}` };
       }
     }
   }
-  throw new Error('the pixel test found no pixel the room’s shafts and plinths share anywhere down the aisle');
+  throw new Error('the pixel test found no pixel the room’s shafts and plinths share beside a column or down the aisle');
 }
 
 /** The room's shafts given their own sphere again, as merged (the canary): their padding's six vertices taken off a

@@ -849,7 +849,12 @@ export function fadeWhole(kind: FadesWhole, share: number): void {
   wholeAsked.set(kind, share);
   if (wholeView()) share = 0;
   kinds[kind].whole.value = share;
-  const letGo = share >= DEPTH_LET_GO || ((kind === 'hallFront' || kind === 'hallBeam') && HALL_DOOR_ON.value > 0)
+  // (the hall's columns the moment they thin at all: kept till 0.3, a column fading to its ghost over the shoulder wrote
+  // its depth for half a second, and what blends behind it (the far columns in its own merged mesh, the torches'
+  // flames) was gone meanwhile, from play "column disappears briefly, when behind other columns... fire disappears
+  // too"; their whole pixels' depth is the engine's, `UNDER_LAYERS`: `lab village --only ghostShowsBehind`)
+  const letGo = share >= DEPTH_LET_GO || (kind === 'hallColumn' && share > 0)
+    || ((kind === 'hallFront' || kind === 'hallBeam') && HALL_DOOR_ON.value > 0)
     || ((kinds[kind] as Kind).sight === true && ((kinds[kind] as Kind).sightOn ?? HALL_SIGHT).value !== 0);
   for (const material of thinningWhole.get(kind) ?? []) material.depthWrite = !letGo;
   (wholeDepths.get(kind) ?? []).forEach((mesh, at) => {

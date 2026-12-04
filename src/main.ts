@@ -641,6 +641,8 @@ function objectShows(o: VillageObject): boolean {
 function panelsChanged(open: Panels): void {
   G.arena.village.setChest(open === 'chest');
   if (open !== 'chest') closedFrom(villageObject('chest'));
+  if (open) G.player?.heroAsOne.pause();
+  else G.player?.heroAsOne.resume();
 }
 
 /** the next run's seed, its props built ahead in the lobby (`buildNextRunAhead`) */

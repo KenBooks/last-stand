@@ -207,6 +207,7 @@ export async function bloomOnLow(lab: Lab, canary: boolean): Promise<LightsCheck
     bloomOn(true);
     setBloomShare(1);
     useQuality(was);
+    await plainMade(lab);
     holdHour(null);
     await viewBy(lab, 'top');
   }

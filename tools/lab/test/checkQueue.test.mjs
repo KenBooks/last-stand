@@ -2,10 +2,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { jobsOf } from '../node/check.mjs';
-import { CheckQueue, pageOf, taskName, tasksOf } from '../node/checkQueue.mjs';
+import { CheckQueue, pageOf, planOf, taskName, tasksOf } from '../node/checkQueue.mjs';
 
 const names = (tasks) => tasks.map(taskName);
 const jobs = () => jobsOf({ classes: ['warrior', 'mage'], ab: 'abc1234' }, { carry: null, swing: null });
+
+test('an untimed village plan uses the same shard costs as the page and replaces them with measured times', () => {
+  const village = jobsOf({ commands: ['village'], shards: 4 });
+  const estimates = village.map((job) => job.estimatedStep);
+  assert.equal(estimates.length, 4);
+  assert.ok(estimates.every((estimate) => estimate > 10));
+  const cold = planOf(tasksOf(village, () => false, {}), 4, {}, 15);
+  assert.equal(cold.end, Math.max(...estimates) + 15);
+  assert.equal(cold.estimated, 4);
+
+  const measured = Object.fromEntries(village.map((job, index) => [job.name, { step: 45 + index, boot: 20 }]));
+  const warm = planOf(tasksOf(village, () => false, measured), 4, measured);
+  assert.equal(warm.end, 68);
+  assert.equal(warm.estimated, 0);
+});
 
 test('the other sides not kept first, then every job on this tree, each side the longest last time first', () => {
   const durations = { 'carry-warrior': 60, 'swing-warrior': 300, 'carry-mage': 90, 'swing-mage@other': 10 };

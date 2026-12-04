@@ -10,7 +10,8 @@ import { G } from '../../../src/state';
 import { COTTAGES, type Cottage } from '../../../src/data/village';
 import { COTTAGE } from '../../../src/world/villagePlan';
 import { holdHour } from '../../../src/game/clock';
-import { faceCamera, viewMode } from '../../../src/core/renderer';
+import { CAMERA } from '../../../src/data/balance';
+import { faceCamera, setZoom, viewMode } from '../../../src/core/renderer';
 import { SIGHT, holdSightOff, seenShareAt } from '../../../src/core/sight';
 import { holdRoofGhost } from '../../../src/core/seeThrough';
 import { RUST } from '../../../src/engine';
@@ -77,10 +78,16 @@ async function takenPastBack(lab: Lab, c: Cottage): Promise<number> {
 export async function fogUnderRoofs(lab: Lab, canary: boolean): Promise<LightsChecked> {
   const kept = viewMode();
   holdHour(12);
+  setZoom(CAMERA.lobbyZoom);
   // (the canary holds the fog off: the roofs' depth held, as it was, moved nothing the engine draws there, #926)
   holdSightOff(canary);
   try {
     await viewBy(lab, 'top');
+    // Settle `SeeKinds` fades and quality-switch state on drawn frames before measuring roof cover vs fog.
+    for (let k = 0; k < 5; k++) {
+      await lab.step(6);
+      drawFrame(lab);
+    }
     let least = 1;
     const all: number[] = [];
     let shot: Awaited<ReturnType<Lab['screen']>> | null = null;

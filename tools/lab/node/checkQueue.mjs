@@ -36,7 +36,7 @@ export function lastRun(durations, task) {
  * tree; each part as long as its work last took (`durations`), the longest first within its side.
  */
 export function tasksOf(jobs, runsOther, durations) {
-  const cost = (task) => lastRun(durations, task)?.step ?? Infinity;
+  const cost = (task) => lastRun(durations, task)?.step ?? task.job.estimatedStep ?? Infinity;
   const longestFirst = (tasks) => tasks.sort((a, b) => cost(b) - cost(a));
   const others = jobs.filter(runsOther).map((job) => ({ job, side: 'other' }));
   const mine = jobs.map((job) => ({ job, side: 'mine' }));
@@ -114,6 +114,7 @@ export function planOf(tasks, workers, durations, boot = bootSeconds(durations))
   const sessions = Array.from({ length: workers }, () => ({ clock: 0, page: null, tasks: 0, boots: 0, done: false }));
   /** each job's other side's end, by the job's name */
   const othersEnd = new Map();
+  let estimated = 0;
   for (;;) {
     const waiting = sessions.filter((session) => !session.done);
     if (!waiting.length) break;
@@ -125,16 +126,18 @@ export function planOf(tasks, workers, durations, boot = bootSeconds(durations))
     }
     const { task } = next;
     const last = lastRun(durations, task);
+    if (!last && task.job.estimatedStep !== undefined) estimated++;
     // (a job on a page of its own boots every time: commands.mjs `pageKind`)
     const ownPage = task.job.page === null;
     const boots = ownPage || pageOf(task) !== session.page || Boolean(last?.reboots);
     const start = task.side === 'mine' ? Math.max(session.clock, othersEnd.get(task.job.name) ?? 0) : session.clock;
-    session.clock = start + (boots ? boot : 0) + (last?.step ?? UNTIMED);
+    session.clock = start + (boots ? boot : 0) + (last?.step ?? task.job.estimatedStep ?? UNTIMED);
     if (task.side === 'other') othersEnd.set(task.job.name, session.clock);
     session.page = pageOf(task);
     session.tasks++;
     if (boots) session.boots++;
   }
   const end = Math.max(...sessions.map((session) => session.clock));
-  return { sessions: sessions.map(({ clock, tasks: count, boots }) => ({ end: clock, tasks: count, boots })), end, boot };
+  return { sessions: sessions.map(({ clock, tasks: count, boots }) => ({ end: clock, tasks: count, boots })),
+    end, boot, estimated };
 }

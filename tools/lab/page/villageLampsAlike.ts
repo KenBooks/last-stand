@@ -3,16 +3,20 @@
 // at the three lamps nearest the hero alone and drawn as a painted pool elsewhere, each lamp's ground turned from the
 // one to the other as he walked up (from play: "I dont like when lights change from low quality to high quality when
 // I come close, it looks lame"). Only its shadow may come in close by: both are read with the point lights' shadows
-// held off. `canary` puts the lamp out while he's far off,
-// which must be found.
+// held off, and the fires' lights at their rest (the campfire 6.8 m off lights that ground, and its light swells
+// with its flames by the game's time: read at two moments of its puffs, 153 then 191, the lamp read 7.6% apart after
+// the checks before it in the suite, 1.5% alone). `canary` puts the lamp out while he's far off (as
+// `lampsLitAsTheyCast` puts one out, the light cache baked again at once), which must be found.
 import { PointLight, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
-import * as lamps from '../../../src/core/lamps';
+import { RUST } from '../../../src/engine';
+import { holdAdaptation } from '../../../src/core/renderer';
 import { holdHour } from '../../../src/game/clock';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, topLight, type Canvas } from './light';
 import type { LightsChecked } from './villageLights';
+import { lampPutOut } from './villageLampsCast';
 
 /** how far off the hero stands far and near (m), the frames he's given to settle (and a lamp's shadow to fade in) */
 const FAR = 24;
@@ -57,9 +61,12 @@ function groundLight(canvas: Canvas, foot: Vec3): number {
   return count ? sum / count : 0;
 }
 
-/** The point lights' shadows held off (each its strength), and a function that gives them back. */
+/** The point lights' shadows held off (each its strength, and the Rust engine's `lampShadows`), and a function that
+ *  gives them back. */
 function shadowsOff(): () => void {
   const kept: [PointLight, number][] = [];
+  const rustShadows = RUST.tune.lampShadows;
+  RUST.tune.lampShadows = 0;
   G.scene.traverse((o) => {
     const light = o as PointLight;
     if (!light.isPointLight || !light.castShadow) return;
@@ -67,16 +74,34 @@ function shadowsOff(): () => void {
     light.shadow.intensity = 0;
   });
   return () => {
+    RUST.tune.lampShadows = rustShadows;
     for (const [light, intensity] of kept) light.shadow.intensity = intensity;
   };
 }
 
-/** The light round a lamp's foot, the frame drawn from over it, its point lights' shadows held off, and the game's
- *  camera given back after. */
+/** The fires' lights held at their strength between puffs (`userData.rest`, which `world/fire.ts` leaves for a
+ *  measure of their light) for a frame drawn now, and a function that gives them back. */
+function firesAtRest(): () => void {
+  const kept: [PointLight, number][] = [];
+  G.scene.traverse((o) => {
+    const light = o as PointLight;
+    const rest = light.userData?.rest;
+    if (!light.isPointLight || typeof rest !== 'number') return;
+    kept.push([light, light.intensity]);
+    light.intensity = rest;
+  });
+  return () => {
+    for (const [light, intensity] of kept) light.intensity = intensity;
+  };
+}
+
+/** The light round a lamp's foot, the frame drawn from over it, its point lights' shadows held off and the fires at
+ *  rest, and the game's camera given back after. */
 function readOver(lab: Lab, foot: Vec3): number {
   const camera = G.camera;
   const kept = { at: camera.position.clone(), turn: camera.quaternion.clone() };
   const shadowsBack = shadowsOff();
+  const firesBack = firesAtRest();
   camera.position.set(foot.x + OVER.aside, foot.y + OVER.high, foot.z + OVER.aside);
   camera.lookAt(foot);
   camera.updateMatrixWorld();
@@ -84,18 +109,24 @@ function readOver(lab: Lab, foot: Vec3): number {
     return groundLight(drawFrame(lab), foot);
   } finally {
     shadowsBack();
+    firesBack();
     camera.position.copy(kept.at);
     camera.quaternion.copy(kept.turn);
     camera.updateMatrixWorld();
   }
 }
 
-/** Lamp `index` put out in the lamps' list (`core/lamps.ts`, read off the module as a whole: a commit without it
- *  still loads `lab village`); nothing where there's no list. */
-function putOut(index: number): void {
-  const list = (lamps as { lampList?: Float32Array }).lampList;
-  // (each lamp two entries after the shelter: its place, then its light, whose fourth is the side it lights, 0 out)
-  if (list) list[(2 + index * 2) * 4 + 3] = 0;
+/** The ground round the lamp read from over it with lamp `index` put out, then lit again (the canary's): put out in
+ *  the list alone, at the lanterns' index, it changed nothing the engine draws, and the canary went unseen (2.8%). */
+function readPutOut(lab: Lab, index: number, foot: Vec3): number {
+  RUST.bridge?.setLightCacheSync(true);
+  const relight = lampPutOut(index);
+  try {
+    return readOver(lab, foot);
+  } finally {
+    relight();
+    RUST.bridge?.setLightCacheSync(false);
+  }
 }
 
 /** A street lamp's ground at midnight, the hero far off and close by: lit alike. */
@@ -105,11 +136,11 @@ export async function lampsAlike(lab: Lab, canary: boolean): Promise<LightsCheck
   const index = G.arena.village.lanterns.indexOf(lamp);
   const foot = new Vec3(lamp.x, groundHeight(lamp.x, lamp.z), lamp.z);
   holdHour(0);
+  holdAdaptation(true);
   const moments: Pictured[] = [];
   try {
     if (!(await standOff(lab, lamp.x, lamp.z, FAR))) throw new Error('lab: village: no open ground far off a lamp');
-    if (canary) putOut(index);
-    const far = readOver(lab, foot);
+    const far = canary ? readPutOut(lab, index, foot) : readOver(lab, foot);
     if (!(await standOff(lab, lamp.x, lamp.z, NEAR))) throw new Error('lab: village: no open ground by a lamp');
     const near = readOver(lab, foot);
     const apart = Math.abs(near - far) / Math.max(near, far, 1e-3);
@@ -119,6 +150,7 @@ export async function lampsAlike(lab: Lab, canary: boolean): Promise<LightsCheck
     const problems = unlike && !canary ? [`${line}: the lamp changes as he comes near`] : [];
     return { lines: [line], problems, caught: canary ? unlike : null, moments };
   } finally {
+    holdAdaptation(false);
     holdHour(null);
   }
 }

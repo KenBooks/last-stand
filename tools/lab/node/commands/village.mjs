@@ -33,7 +33,7 @@ export default {
     shard: {
       kind: 'text',
       usage: 'k/n',
-      help: 'the k-th of n shards of the checks asked for, every n-th from the k-th (lab check --commands village '
+      help: 'the k-th of n contiguous shards, balanced by estimated check times (lab check --commands village '
         + 'runs them side by side)',
     },
     times: { kind: 'switch', help: 'each check\'s time by the browser\'s clock, in lines after the rest' },
@@ -65,9 +65,9 @@ export default {
     options.only = chosen.all ? undefined : chosen.names.join(',');
   },
   each(side, options) {
-    const { only, shard, census } = options;
+    const { only, shard, census, pictures } = options;
     const times = Boolean(options.times);
-    return side.command('village', { canary: Boolean(options.canary), only, shard, times, census });
+    return side.command('village', { canary: Boolean(options.canary), only, shard, times, census, pictures });
   },
   finish(results, options, session) {
     return textWithMoments(results, session.outFor('village'), session.browser);

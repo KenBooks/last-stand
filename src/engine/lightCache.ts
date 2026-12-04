@@ -69,6 +69,8 @@ export class LightCache {
   /** what a bake under way will hold once it's done (Bulwark's `bake_step`, a step a frame): till then the
    *  volume is the one before, and its lamps stay the frame's own */
   private next: { baked: Set<number>; own: Set<PointLight> } | null = null;
+  /** when true (harness probes that toggle a lamp and read on the next draw), finish `bake_step` synchronously */
+  private syncBake = false;
   /** the last bake: its cells, a cell's side (m), and what it took on the page (ms) */
   private last = { cells: 0, cell: 0, ms: 0, bakes: 0 };
   /** how bright the volume was last told to be read: out in the open, and under the shelter */
@@ -127,7 +129,11 @@ export class LightCache {
     // (a bake under way: its next step, and none begun over it. In one submit a return's village kept the GPU
     // busy 300 to 500 ms, and the loading screen, composited over the frame behind it, stood still as long)
     if (this.next) {
-      if (core.engine.bake_step()) return false;
+      if (this.syncBake) {
+        while (core.engine.bake_step());
+      } else if (core.engine.bake_step()) {
+        return false;
+      }
       ({ baked: this.baked, own: this.own } = this.next);
       this.next = null;
       return true;
@@ -197,6 +203,13 @@ export class LightCache {
     core.freshViews();
     core.count = core.boneFloats = 0;
     this.next = { baked: new Set(lamps), own: new Set(own) };
+    if (this.syncBake) {
+      while (core.engine.bake_step());
+      ({ baked: this.baked, own: this.own } = this.next);
+      this.next = null;
+      this.last = { cells, cell, ms: perfClock.now() - began, bakes: this.last.bakes + 1 };
+      return true;
+    }
     this.last = { cells, cell, ms: perfClock.now() - began, bakes: this.last.bakes + 1 };
     return false;
   }
@@ -209,6 +222,9 @@ export class LightCache {
     this.core.engine.set_light_strength(0, 0, 0);
     this.core.engine.set_light_of_its_own(0, 0, 0, 0, 0);
   }
+
+  /** Sets whether light-cache bakes finish synchronously in `step()` (used by lab probes that toggle a lamp). */
+  setSyncBake(on: boolean): void { this.syncBake = on; }
 
   /** How bright the volume is read this frame, told to the engine: the street lamps' share of their fullest, and
    *  the hall's torches' (none while a lamp of its kind is out: the village not shown, the day). */

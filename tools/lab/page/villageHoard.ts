@@ -5,6 +5,7 @@ import { LitMaterial, Mesh, Node, shapes, Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { RUN } from '../../../src/data/balance';
+import { holdAdaptation } from '../../../src/core/renderer';
 import { groundHeight } from '../../../src/world/ground';
 import { CHEST, TERRACE } from '../../../src/data/village';
 import { villageObject } from '../../../src/game/village';
@@ -37,12 +38,16 @@ function hoardDraws(lab: Lab, stand: readonly [number, number]): number {
   );
   camera.lookAt(CHEST.x, TERRACE.high + 0.4, CHEST.z);
   camera.updateMatrixWorld();
+  holdAdaptation(true);
   try {
+    // (one warm-up frame after cutting the camera over the chest so exposure/buffers settle before comparing)
+    drawFrame(lab);
     const shown = drawFrame(lab);
     pile.visible = false;
     const hidden = drawFrame(lab);
     return changedShare(shown, hidden);
   } finally {
+    holdAdaptation(false);
     pile.visible = true;
     camera.position.copy(kept.at);
     camera.quaternion.copy(kept.turn);

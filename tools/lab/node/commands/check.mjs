@@ -35,7 +35,7 @@ export default {
     shards: {
       kind: 'number',
       usage: 'n',
-      help: 'how many shards the village\'s checks run in (8 by default, at most 24), each about as long as '
+      help: 'how many shards the village\'s checks run in (4 by default, at most 24), each about as long as '
         + 'the others by the checks\' measured times',
     },
     share: {
@@ -63,7 +63,7 @@ export default {
     plan: {
       kind: 'switch',
       help: 'run nothing: the order the sessions would take the jobs in and when each would be done, by what each '
-        + 'took last time (tools/lab/out/check/durations.json)',
+        + 'took last time or the village check estimates for untimed shards',
     },
     like: {
       kind: 'text',
@@ -72,6 +72,7 @@ export default {
         + 'tools/lab/out/check), how each run went aside: fails on any that differs',
     },
     ab: COMMON_OPTIONS.ab,
+    pictures: { kind: 'switch', help: 'save village screenshot sheets as well as the check reports' },
     every: {
       kind: 'switch',
       help: 'every other command that runs on a page too, as its bare command line runs it and once more with each '

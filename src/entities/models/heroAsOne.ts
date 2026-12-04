@@ -55,6 +55,9 @@ interface BuiltSlot {
 const IDENTITY = new Mat4();
 const SHADOW_MARGIN = 8;
 const REACH_SLACK = 1.5;
+/** Frames to stay on the unmerged hero pieces after `invalidate()` (gear/dye/hair swaps) so rapid stash edits never
+ *  trigger a synchronous merged-mesh rebuild and GPU buffer stall on the drop frame (`lab village --only itemsDragged`). */
+const REBUILD_DELAY_FRAMES = 24;
 const scratchPlace = new Mat4();
 const scratchNormal = new Mat3();
 const ownRandom = mulberry(0x4e20a51);
@@ -425,6 +428,7 @@ export class HeroAsOne {
   private mergedMats: Material[] = [];
 
   private dirty = true;
+  private deferFrames = 0;
   private paused = false;
   private detailVersion = -1;
   private detailSettled = false;
@@ -441,14 +445,22 @@ export class HeroAsOne {
     return this.obj.getWorldPosition(scratchHeroPos).distanceTo(camPos);
   }
 
-  /** Marks the merge dirty (e.g. gear, dye, or hair change) so the next `sync` rebuilds cleanly. */
+  /** Marks the merge dirty (e.g. gear, dye, or hair change), immediately restoring original pieces so the change
+   *  renders with zero frame stall, then deferring the merged rebuild until edits settle. */
   invalidate(): void {
+    if (this.built) {
+      this.clear();
+      this.deferFrames = REBUILD_DELAY_FRAMES;
+    } else if (this.deferFrames > 0) {
+      this.deferFrames = REBUILD_DELAY_FRAMES;
+    }
     this.dirty = true;
   }
 
   /** Restores original hero pieces and removes merged meshes (used for stowing and `StillAsOne`). */
   pause(): void {
     this.paused = true;
+    this.deferFrames = 0;
     this.clear();
   }
 
@@ -456,6 +468,7 @@ export class HeroAsOne {
   resume(): void {
     if (!this.paused) return;
     this.paused = false;
+    this.deferFrames = 0;
     this.dirty = true;
   }
 
@@ -463,6 +476,10 @@ export class HeroAsOne {
   sync(distance: number): void {
     if (!HERO_AS_ONE.on || this.paused || !this.obj.parent || !this.obj.visible || isViewModelActive(this.model)) {
       if (this.built) this.clear();
+      return;
+    }
+    if (this.deferFrames > 0) {
+      this.deferFrames--;
       return;
     }
     if (this.dirty || !this.built || this.mergedStateChanged()) {
@@ -778,8 +795,11 @@ export class HeroAsOne {
         });
       }
 
-      const reach = maxReach + REACH_SLACK + SHADOW_MARGIN;
-      for (const slot of builtSlots) slot.mesh.userData.reach = reach;
+      const sceneReach = maxReach + REACH_SLACK;
+      const shadowReach = sceneReach + SHADOW_MARGIN;
+      // Only shadow-casting slots need SHADOW_MARGIN; keeping scene slots tight lets the engine frustum-cull off-screen
+      // heroes (e.g. the Hall dais behind the camera when facing out the door).
+      for (const slot of builtSlots) slot.mesh.userData.reach = slot.mesh.castShadow ? shadowReach : sceneReach;
 
       return { skeleton: skel, slots: builtSlots, ownedMaterials: builtMats, ownedTextures: builtTexs };
     });
