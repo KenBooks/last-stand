@@ -40,6 +40,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   the constants each pipeline gave it for `naga`, `gpuUse` the most of each
   limit the devices have used for `programs --limits` (the engine asks its adapter's own limits, so nothing refuses
   past the defaults here). They key an A/B's kept side too (`labCodeOf` adds what `PAGE_SCRIPTS` reaches).
+- `inputScripts.mjs`: the input's events are heard by the lab before any of the page's own listeners
+  (`heardFirst`, a page script, `window.__labHeardFirst`, which `inputHandled` in `page/lab.ts` waits on): its own
+  listener, made as a measure runs, came after the game's, and the stores' scroll bar, which stops a press it takes
+  (`stopImmediatePropagation`), hid every press on it ("the page never got its pointerdown").
 - `nagaCheck.mjs`: `naga`'s checker (`tools/lab/naga`, Rust) is built by cargo as the command runs, into
   `out/naga/target`: 36 s the first time, a cargo check of a few hundred ms after. A PC with no cargo is told so, never
   passed.

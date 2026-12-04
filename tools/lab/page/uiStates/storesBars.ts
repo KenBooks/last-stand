@@ -5,7 +5,8 @@
 // it, its bar is hidden; over it, shown, its thumb at the grid's top scrolled to the top and at its foot scrolled to
 // the end, its length the share of the grid that shows, all of it inside the grid; then the mouse over the other
 // grid hides it. Its canaries leave the thumb at the top whatever the scroll (`SCROLL_BARS.follows`) and show the
-// bar with the mouse off it (`SCROLL_BARS.hides`).
+// bar with the mouse off it (`SCROLL_BARS.hides`). Then the stash's bar used as a window's: its thumb dragged, its
+// track pressed, the wheel gliding (`../storesBarDrag.ts`, with canaries of its own).
 import STORES from './stores';
 import { inventoryShare, setInventoryShare } from '../../../../src/ui/storeSplit';
 import { SCROLL_BARS, barsNow } from '../../../../src/ui/kit/scrollBar';
@@ -14,6 +15,7 @@ import { drawnFor } from '../../../../src/ui/kit/press';
 import { uiScales } from '../../../../src/ui/scale';
 import { boxOf, type Lab } from '../lab';
 import { caught, type Found, type Steps } from '../uiKit';
+import { GRAB_PLANT, JUMP_PLANT, barUsed } from '../storesBarDrag';
 import type { Panel } from '../../../../src/ui/kit/panel';
 
 /** the canaries' plants, named in the problems they must cause */
@@ -154,6 +156,9 @@ const STATE: Steps = {
     }
     SCROLL_BARS.follows = true;
     SCROLL_BARS.hides = true;
+    const used = await barUsed(lab, canary);
+    lines.push(...used.lines);
+    problems.push(...used.problems);
     await mouseOver(lab, null);
     return { lines, problems };
   },
@@ -167,6 +172,6 @@ const STATE: Steps = {
     await scrolled(lab, 'stash', 0);
     return [shot];
   },
-  canary: caught(STILL_PLANT, SHOWN_PLANT),
+  canary: caught(STILL_PLANT, SHOWN_PLANT, GRAB_PLANT, JUMP_PLANT),
 };
 export default STATE;

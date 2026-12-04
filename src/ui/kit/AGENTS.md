@@ -133,8 +133,18 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   scrolling one, placed its scroll lower as the engine draws its inside moved up, and left out of `scrollRoom`
   (`isBarPart`), or the bar would make room for itself. They follow each frame (`followScrollBars` from
   `refreshPanels`) and at once as the panel scrolls (`onScrolled`), so the thumb never lags the wheel by a frame.
+  The thumb is dragged by the mouse as a window's is, and a press on the track beside it glides a page that way
+  (from play: "scrollbars should be draggable like in a normal window"): the bar is caught 3 px wider than drawn
+  (`GRAB`), and its press is its own alone (taken on the window as it captures, registered as `scrollBar.ts` loads,
+  before `press.ts` and `forward.ts`, and stopped there). The wheel glides ("it also should be smooth scrolling":
+  `scrollsSmoothly`, `glideTo`, an ease of 60 ms on the page's clock, `stepGlides` from `followScrollBars`), a
+  turn during a glide adding to where it's going; still under reduced motion, which the lab runs with
+  (`SMOOTH.underReducedMotion` lets the check play it). A drag or a jump (`scrollTo`) ends a glide.
   `lab ui --states storesBars` holds each grid's bar hidden off it, shown over it, its thumb at the top and at the
-  foot and its length its share; its canaries leave the thumb still and the bar always shown (`SCROLL_BARS`).
+  foot and its length its share, then the stash's thumb dragged to the foot and half way back, a press under it
+  and the wheel part way after a frame and there once glided (`tools/lab/page/storesBarDrag.ts`); its canaries
+  leave the thumb still, the bar always shown, the bar taking no press and the wheel jumping (`SCROLL_BARS`,
+  `SMOOTH`).
 - **A text field** (`textField(panel, input, style, placeholder)`, `field.ts`): the page's input stays on the page
   out of sight (`.kit-mirror`), holding the focus, the keys, a phone's keyboard and its name for a screen reader; a
   press on the panel focuses it at its end (`Pressable.press`, which a click of an input wouldn't), and each frame

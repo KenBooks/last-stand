@@ -79,6 +79,8 @@ declare global {
     /** the mouse sent by the browser as a mouse's (`tools/lab/node/side.mjs`), at css px (its wheel `deltaY` px) */
     __labMouse?: (type: MouseType, x: number, y: number, deltaY?: number, button?: MouseButton, buttons?: number) =>
       Promise<void>;
+    /** the input's events told to the lab before the page's own listeners (`tools/lab/node/inputScripts.mjs`) */
+    __labHeardFirst?: Set<(event: Event) => void>;
     /** the pointer lock the page plays in the lab's browser, while `on` (`tools/lab/node/browser.mjs` `noCapture`) */
     __labLock?: { on: boolean; late: boolean; held: number };
     /** a key sent by the browser as a keyboard's (`tools/lab/node/side.mjs`), by its code */
@@ -241,13 +243,15 @@ function touchHandled(names: string[]): Promise<Event> {
 
 /**
  * Resolves once the page has handled one of an input's events, with it: once the whole dispatch is over (heard
- * first, on the window as it captures, and resolved in the task after it, so every listener has run, whatever one
- * stopped). Rejects after `INPUT_WAIT_MS`.
+ * first, before the page's own listeners where the page script that hears it is there (`__labHeardFirst`), else on
+ * the window as it captures, and resolved in the task after it, so every listener has run, whatever one stopped).
+ * Rejects after `INPUT_WAIT_MS`.
  */
 function inputHandled({ names, ours, what }: InputEvents): Promise<Event> {
+  const first = window.__labHeardFirst;
   return new Promise((resolve, reject) => {
     const heard = (event: Event) => {
-      if (!ours(event)) return;
+      if (!names.includes(event.type) || !ours(event)) return;
       done();
       setTimeout(() => resolve(event), 0);
     };
@@ -257,9 +261,11 @@ function inputHandled({ names, ours, what }: InputEvents): Promise<Event> {
     }, INPUT_WAIT_MS);
     const done = () => {
       clearTimeout(timeout);
-      for (const name of names) window.removeEventListener(name, heard, true);
+      if (first) first.delete(heard);
+      else for (const name of names) window.removeEventListener(name, heard, true);
     };
-    for (const name of names) window.addEventListener(name, heard, true);
+    if (first) first.add(heard);
+    else for (const name of names) window.addEventListener(name, heard, true);
   });
 }
 

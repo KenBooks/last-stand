@@ -9,12 +9,19 @@ import { engineCanvas } from '../../engine/index';
 import { uiScales } from '../scale';
 import { four, type Length, type Sides } from '../../engine/ui';
 import { followAll } from './sheetDirty';
+import { reducedMotion } from './motion';
 import type { Panel } from './panel';
 
 /** how far a finger moves before its press is a drag that scrolls (css px) */
 const DRAG_PX = 8;
 /** px a line of the wheel's scrolls (a wheel that counts lines, as Firefox's may) */
 const LINE_PX = 40;
+/** how fast a glide closes on where it's going: the time it takes to close all but 1/e of the way (s), and how near
+ *  is there (px of the reference layout) */
+const GLIDE_TAU = 0.06;
+const GLIDE_NEAR = 0.5;
+/** the lab's: glides played under reduced motion too (the lab runs with it), or never (its canary) */
+export const SMOOTH = { underReducedMotion: false, off: false };
 
 const scrolling = new Set<Panel>();
 /** the panels that scroll across, and how far each is (px of the reference layout) */
@@ -24,6 +31,49 @@ let listening = false;
 const barParts = new WeakSet<Panel>();
 /** what follows a scroll bar's panel as it scrolls (none: none was asked for), or all of them each frame (`null`) */
 let barsFollow: ((panel: Panel | null) => void) | null = null;
+
+/** the panels whose wheel glides (`scrollsSmoothly`), and where each is gliding to, if it is */
+const smooth = new Set<Panel>();
+const glides = new Map<Panel, number>();
+/** when the glides last stepped (s, the page's clock) */
+let glidedAt = 0;
+
+/** `panel`'s wheel and pages glide where it's going (`glideTo`), as a browser scrolls smoothly, not jump there. */
+export function scrollsSmoothly(panel: Panel): void {
+  smooth.add(panel);
+}
+
+/** Whether a glide moves now: not under reduced motion (but for the lab's), never with its canary. */
+const glidesNow = (): boolean => !SMOOTH.off && (SMOOTH.underReducedMotion || !reducedMotion());
+
+/** `panel` gliding to `to` (px of the reference layout), held within what's inside it; at once where it scrolls
+ *  across, doesn't scroll smoothly or motion is reduced. */
+export function glideTo(panel: Panel, to: number): void {
+  if (!smooth.has(panel) || across.has(panel) || !glidesNow()) {
+    scrollTo(panel, to);
+    return;
+  }
+  const held = Math.min(scrollRoom(panel), Math.max(0, to));
+  if (!glides.size) glidedAt = performance.now() / 1000;
+  glides.set(panel, held);
+}
+
+/** Where `panel` is going: its glide's end, or where it stands. */
+export const scrollGoal = (panel: Panel): number => glides.get(panel) ?? scrolledNow(panel);
+
+/** Each glide a frame further, eased on the page's clock: the way left shrinks by e every `GLIDE_TAU`. */
+function stepGlides(): void {
+  if (!glides.size) return;
+  const now = performance.now() / 1000;
+  const share = 1 - Math.exp(-Math.max(0, now - glidedAt) / GLIDE_TAU);
+  glidedAt = now;
+  for (const [panel, goal] of glides) {
+    const at = panel.scrolled;
+    const next = Math.abs(goal - at) <= GLIDE_NEAR || panel.gone ? goal : at + (goal - at) * share;
+    if (next === goal) glides.delete(panel);
+    setScroll(panel, next);
+  }
+}
 
 /** `part` is a scroll bar's, never what its panel holds: `scrollRoom` leaves it out. */
 export const isBarPart = (part: Panel): void => { barParts.add(part); };
@@ -35,6 +85,7 @@ export function onScrolled(follow: (panel: Panel | null) => void): void {
 
 /** Every scroll bar followed (each frame, its panels laid out: `refreshPanels`). */
 export function followScrollBars(): void {
+  stepGlides();
   barsFollow?.(null);
 }
 
@@ -108,8 +159,13 @@ export function scrollTo(panel: Panel, to: number): void {
     followAll();
     return;
   }
-  const held = Math.min(scrollRoom(panel), Math.max(0, to));
-  panel.look({ scroll: held });
+  glides.delete(panel);
+  setScroll(panel, Math.min(scrollRoom(panel), Math.max(0, to)));
+}
+
+/** `panel`'s scroll set to `to`, its bar after it. */
+function setScroll(panel: Panel, to: number): void {
+  panel.look({ scroll: to });
   barsFollow?.(panel);
 }
 
@@ -177,7 +233,7 @@ function listen(): void {
     // (a row scrolled across takes the wheel's either way, as a wheel turned over it means along it)
     const delta = across.has(panel) && e.deltaX ? e.deltaX : e.deltaY;
     const by = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? delta * LINE_PX : delta;
-    scrollTo(panel, scrolledNow(panel) + by / k);
+    glideTo(panel, scrollGoal(panel) + by / k);
   }, { capture: true, passive: false });
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || !onCanvas(e)) return;
