@@ -69,6 +69,7 @@ import { drawGuide } from './guide/guideSheet';
 import { drawDecision } from './decisionPanel';
 import { drawBottomBar } from './bottomBar';
 import { barReading } from './barReading';
+import { markAutoPickup } from './autoPickupMark';
 export { MINIMAP_METRES } from './minimapHooks';
 
 /** querySelector that asserts the element exists (HUD markup is static). */
@@ -90,6 +91,7 @@ export function initHud(): void {
   drawWaveBadge();
   drawBanner();
   drawAimMarks();
+  markAutoPickup();
   drawStatusRow();
   markWhileShown($('#frenzy'), 'frenzied', $('#hud'));
   drawDuelPanels();

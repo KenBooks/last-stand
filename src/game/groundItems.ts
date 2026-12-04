@@ -1256,7 +1256,8 @@ function takeAll(): void {
 
 /** Autopickup (`floorAuto.ts`, Z): each drop he walks onto taken, once until he walks off it and back. */
 function autoTake(dt: number): void {
-  const on = (autoPickup() || FLOOR_PLANTS.autoAlways) && floorShown() && !!G.player;
+  // (the lobby's alone: between waves a click takes an item, but nothing is taken by walking)
+  const on = (autoPickup() || FLOOR_PLANTS.autoAlways) && G.mode === 'menu' && floorShown() && !!G.player;
   const p = G.player?.pos;
   for (const d of drops.values()) {
     const near = on && !!p && Math.hypot(d.x - p.x, d.z - p.z) <= AUTO_REACH;
