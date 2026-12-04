@@ -64,6 +64,7 @@ import { buildPlaces } from './places';
 import { buildVillageParchments } from './parchments';
 import { PARCHMENTS } from '../data/quests/hollis';
 import { buildDoor, doorSign } from './door';
+import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { buildSignposts, type BuiltArm } from './signposts';
 import { SIGNPOSTS } from '../data/signposts';
 import { HOUSES, ROOM_IDS, type RoomId } from '../data/houses';
@@ -491,16 +492,11 @@ function makeMats(): Mats {
   mats.rackTimber.color.set(0xd8b488);
   mats.rackPlanks = (mats.planks as LitMaterial).clone();
   mats.rackPlanks.color.set(0xf0d4a4);
-  // (the houses' doors, in the planks' own program: an oak darker than the cottages', iron of the same maps dark and
-  // metal, and the dark of a room unlit past it, warm a little. The iron is wrought, not polished: at 0.75 metal and
-  // 0.55 rough its straps' edges, under a pixel deep from the top view, shone as dotted lines across the door, #912)
+  // (the houses' doors in a look of their own, painted wood and hammered iron, to stand out from the walls round
+  // them as things to use: world/doorLook.ts)
   const planksBase = (mats.planks as LitMaterial).clone();
-  mats.doorLeaf = planksBase.clone();
-  mats.doorLeaf.color.set(0x6a4528);
-  mats.doorIron = planksBase.clone();
-  mats.doorIron.color.set(0x2c2a2a);
-  mats.doorIron.metalness = 0.4;
-  mats.doorIron.roughness = 0.9;
+  mats.doorLeaf = doorLeafMaterial();
+  mats.doorIron = doorIronMaterial();
   mats.signFace = (map) => {
     const face = planksBase.clone();
     face.map = map;
@@ -2465,13 +2461,15 @@ const DOOR_STEPS = { rise: 0.25, lower: 0.5, upper: 0.26, wide: [1.5, 1.3] };
 
 /**
  * House `id`'s door in its cottage's face at `face` (z, the cottage's frame): framed in timber on the sill, its leaf
- * of planks strapped in iron swinging out (world/door.ts: nothing compiles, its leaf moved and kept out of the merge),
+ * of grooved boards dressed in its house's style outside (world/door.ts, `House.door`: nothing compiles, merged in the
+ * place's own materials),
  * the dark of the room past it, and its name on a sign over it (from play, "door should look like a door", "show the
  * house name over the door").
  */
 function houseDoor(g: Node, M: Mats, id: RoomId, face: number): void {
   const door = buildDoor({ frame: M.timber, leaf: M.doorLeaf, iron: M.doorIron }, {
-    wide: HOUSE_DOOR.wide, high: HOUSE_DOOR.high, leafZ: 0.03, hinge: -1, faces: 1, head: HOUSE_DOOR.head,
+    wide: HOUSE_DOOR.wide, high: HOUSE_DOOR.high, leafZ: 0.03, hinge: -1, face: 'front', style: HOUSES[id].door,
+    head: HOUSE_DOOR.head,
     frameOut: HOUSE_DOOR.frameOut,
     frame: true,
   }, HOUSES[id].cottage + 11);
