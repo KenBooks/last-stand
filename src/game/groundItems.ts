@@ -12,19 +12,20 @@ import { radialDecal } from '../core/textures';
 import { sfx } from '../core/audio';
 import { ARENA, RUN } from '../data/balance';
 import { CLASSES } from '../data/classes/index';
-import { basesFor, newItemId, rarityOf } from '../loot/items';
+import { basesFor, itemPower, newItemId, rarityIndex, rarityOf } from '../loot/items';
 import { takeForFloor } from '../loot/profile';
 import { groundHeight } from '../world/ground';
 import { resolveWorld } from '../world/collision';
 import { project, floatText, onLayout } from '../ui/floaters';
-import { hideTooltip, itemTooltip, itemTooltipHTML, moveTooltip, showTooltipAt, type TooltipContent } from '../ui/tooltip';
+import { hideTooltip, itemTooltip, itemTooltipHTML, showTooltipAt, showTooltipClear, type TooltipContent } from '../ui/tooltip';
 import { input, overPanels } from '../core/input';
 import { pointOf } from '../ui/altCursor';
+import { readCookie, writeCookie } from '../core/cookies';
 import { itemIconImage } from '../ui/itemIcons';
 import { Label, ORDER, labelAt, type LabelArt } from '../ui/overlay/layer';
-import { drawText, measure, OUTLINE, roundRect, svgImage, type TextStyle } from '../ui/overlay/paint';
+import { drawText, measure, OUTLINE, roundRect, svgImage, type Measured, type TextStyle } from '../ui/overlay/paint';
 import { uiScales } from '../ui/scale';
-import type { Item } from '../types';
+import type { Item, RarityId } from '../types';
 import { hallOpen } from './hall';
 import { emit } from '../events';
 
@@ -63,6 +64,38 @@ export const LASTS = 120;
 /** the lab's canary (`lab ui --states floorDespawn --canary`): the drops' time held, none ever lost */
 let clockHeld = false;
 export function holdFloorClock(held: boolean): void { clockHeld = held; }
+
+/** Ground item tags: shown over each drop, or hidden until hovered (pause menu's Settings, kept in a cookie). */
+const TAGS_COOKIE = 'last-stand-floor-tags';
+const tagsKept = typeof document === 'undefined' ? null : readCookie(TAGS_COOKIE);
+let tagsOn = tagsKept !== 'off';
+export const floorTags = (): boolean => tagsOn;
+export function setFloorTags(on: boolean, persist = true): void {
+  tagsOn = on;
+  if (persist && typeof document !== 'undefined') writeCookie(TAGS_COOKIE, on ? 'on' : 'off');
+}
+
+/** more than this many drops on show at once: one `N items` plate instead, expanded by a click (#997) */
+const COLLAPSE_AT = 5;
+/** an expanded pile folds back up past this far from it (m) */
+const COLLAPSE_AWAY_M = 5;
+/** the pile: collapsed (its plate alone), or expanded whole (`all`: every tag, the plate gone), and the rarities
+ *  opened from its plate while collapsed (their tags over it, the plate kept; from review, "If it was expanded for a
+ *  rarity, then it stays, but no overlap. And possible to open two rarities at the same time") */
+let expanded: null | 'all' = null;
+const opened = new Set<RarityId>();
+/** how near the pointer a drop's spot counts as hovering it when its tag isn't drawn (css px) */
+const HOVER_PX = 30;
+/** each candidate's place on the screen as last laid out (css px), for hovering what isn't drawn */
+const screenAt = new Map<string, { x: number; y: number }>();
+/** the pile's plate (`N items`, its rarities, its best power), and its last paint (repainted as they change) */
+let plateLabel: Label | null = null;
+let plateKey = '';
+/** the plate's clickable rarity counts, each in px of its art from its top left */
+let plateSpans: PlateSpan[] = [];
+/** the lab's canaries (`lab ui --states floorCrowd --canary`): an opened rarity's tags laid with no heed of the plate,
+ *  and a folded pile's unshown items hovered (their cards over the plate), as #1022's earlier rounds had them */
+export const FLOOR_PLANTS = { tagsOnPlate: false, hoverFolded: false };
 
 interface Drop extends GroundDrop {
   /** its name over it, with its icon, in its rarity's colour (pickable: a click, or a tap and another) */
@@ -312,6 +345,14 @@ const iconRatio = (): number => G.renderer.getPixelRatio() * uiScales.ui;
 const CLOCK_STYLE: TextStyle = { face: 'body', size: 11, color: '#b8b0a2', shadows: OUTLINE };
 /** whole seconds as the label shows them: 1:59, 0:07 */
 const clockOf = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+/** the room a label keeps for its time left: the widest it can be, so a tag never changes its width as the seconds go
+ *  (laid beside each other, a tag that grew from 1:59 to 2:00 lay on its neighbour a frame later) */
+let clockRoom = 0;
+function clockWidth(): number {
+  if (clockRoom) return clockRoom;
+  for (let digit = 0; digit <= 9; digit++) clockRoom = Math.max(clockRoom, measure(`${digit}:${digit}${digit}`, CLOCK_STYLE).w);
+  return clockRoom;
+}
 
 /** A drop's label, its icon made for `ratio` canvas pixels per px: its icon and name in its rarity's colour on a dark
  *  plate edged in it. */
@@ -323,7 +364,7 @@ function dropArt(d: Drop, ratio: number): LabelArt {
   const clock = measure(clockOf(d.shownSecond), CLOCK_STYLE);
   const pad = { top: 2, right: 8, bottom: 2, left: 4 };
   const inner = Math.max(icon, name.h);
-  const w = 2 + pad.left + icon + gap + name.w + gap + clock.w + pad.right, h = 2 + pad.top + inner + pad.bottom;
+  const w = 2 + pad.left + icon + gap + name.w + gap + clockWidth() + pad.right, h = 2 + pad.top + inner + pad.bottom;
   const img = svgImage(itemIconImage(d.item, Math.ceil(icon * ratio)), () => d.label.show(dropArt(d, d.ratio)));
   return {
     w, h,
@@ -339,7 +380,9 @@ function dropArt(d: Drop, ratio: number): LabelArt {
       const x = 1 + pad.left, y = 1 + pad.top;
       if (img) c.drawImage(img, x, y + (inner - icon) / 2, icon, icon);
       drawText(c, name, x + icon + gap, y + (inner - name.h) / 2, style, s);
-      drawText(c, clock, x + icon + gap + name.w + gap, y + (inner - clock.h) / 2, CLOCK_STYLE, s);
+      // (to the right of its room: the digits stand still as the seconds go)
+      const cx = x + icon + gap + name.w + gap + clockWidth() - clock.w;
+      drawText(c, clock, cx, y + (inner - clock.h) / 2, CLOCK_STYLE, s);
     },
   };
 }
@@ -368,19 +411,33 @@ function cardOf(d: Drop): TooltipContent {
 }
 
 /** Whether a drop's name is under a point of the page: a press there is the floor's (game/village.ts lets it by). */
-export const dropNameAt = (x: number, y: number): boolean => !!dropAt(x, y);
+export const dropNameAt = (x: number, y: number): boolean => !!dropAt(x, y) || !!plateHit(x, y);
 
-/** The drop whose label is under a point of the page, in the lobby. */
+/** The drop whose label is under a point of the page, in the lobby; else, with the tags off in Settings, the drop
+ *  whose spot is nearest to it, so hovering a shard shows its name and card. A folded pile's items are hovered by
+ *  none of it: the pile opens on a click alone, and a card that came up over it hid its plate (from review on
+ *  #1022, "Should expand on click, not on hover"). */
 function dropAt(x: number, y: number): Drop | null {
   if (G.mode !== 'menu') return null;
   const l = labelAt(x, y);
-  if (!l) return null;
-  for (const d of drops.values()) if (d.label === l) return d;
-  return null;
+  if (l) for (const d of drops.values()) if (d.label === l) return d;
+  if (tagsOn && !FLOOR_PLANTS.hoverFolded) return null;
+  let best: Drop | null = null, near = HOVER_PX * HOVER_PX;
+  for (const [id, s] of screenAt) {
+    const dx = x - s.x, dy = y - s.y, q = dx * dx + dy * dy;
+    if (q > near) continue;
+    const d = drops.get(id);
+    if (!d) continue;
+    best = d;
+    near = q;
+  }
+  return best;
 }
 
 /** the drop the mouse is over (its card shows), and the one a press began on */
 let hovered: Drop | null = null, pressed: Drop | null = null;
+/** whether a mouse press began on the pile's plate (its release there expands or filters it) */
+let pressedPlate = false;
 
 /** The pointer over the floor's names: the mouse's card and cursor, a click to pick one up, a tap to show its card and
  *  another to take it. Their labels are drawn on the canvas, so they take the pointer before the game does (a press
@@ -395,23 +452,53 @@ function bindPicking(): void {
     const at = pointOf(e);
     return overPanels.at(at.clientX, at.clientY) ? null : dropAt(at.clientX, at.clientY);
   };
+  /** whether the hand cursor is ours now, over a name or the plate */
+  let handShown = false;
   window.addEventListener('mousemove', (e) => {
     if (input.touchMode) return;
     const d = over(e);
-    // (over a name the hero doesn't aim there, as over the page's own)
-    if (d) input.mouse.overUI = true;
+    const at = pointOf(e);
+    const onPlate = e.target === canvas && !!plateHit(at.clientX, at.clientY);
+    // (over a name or the plate the hero doesn't aim there, as over the page's own)
+    if (d || onPlate) input.mouse.overUI = true;
+    // (set as it changes alone: cleared on every move, the stash's divider never kept its resize cursor)
+    if (d || onPlate) { if (!handShown) { handShown = true; canvas.style.cursor = 'var(--cursor-hand)'; } }
+    else if (handShown) { handShown = false; canvas.style.cursor = ''; }
     if (d !== hovered) {
       hovered = d;
-      // (set as it changes alone: cleared on every move, the stash's divider never kept its resize cursor)
-      canvas.style.cursor = d ? 'var(--cursor-hand)' : '';
-      if (d) showTooltipAt(cardOf(d), pointOf(e));
+      if (d) showCard(d, pointOf(e), false);
       else hideTooltip();
-    } else if (d) moveTooltip(pointOf(e));
+    }
   });
   window.addEventListener('pointerdown', (e) => {
     // (a pick is the left button's or a finger's: the middle button's drag turns the camera from anywhere, and taken
     // here, a press on a name the camera's drag began on turned nothing)
     if (e.button !== 0) return;
+    // (a press that begins on the pile's plate: its release there expands or filters it, never a pick)
+    // (read where the player sees the pointer, `pointOf`: under mouse look the event's own place is stale)
+    const at = pointOf(e);
+    pressedPlate = e.target === canvas && !!plateHit(at.clientX, at.clientY);
+    // (the press is the plate's alone: heard by the village too, it walked him where it was clicked, and the plate
+    // with him, from one click on a rarity to the next; in the yard it struck)
+    if (pressedPlate && e.pointerType === 'mouse') {
+      e.preventDefault();
+      e.stopPropagation();
+      pressed = null;
+      return;
+    }
+    // (a tap on the pile's plate expands or filters it instead of taking anything)
+    if (e.pointerType !== 'mouse' && e.target === canvas) {
+      const hit = plateHit(at.clientX, at.clientY);
+      if (hit) {
+        e.preventDefault();
+        e.stopPropagation();
+        tapped = null;
+        pressed = null;
+        hideTooltip();
+        applyPlateHit(hit);
+        return;
+      }
+    }
     const d = over(e);
     pressed = d;
     if (!d) return;
@@ -421,18 +508,36 @@ function bindPicking(): void {
     if (e.pointerType === 'mouse') return;
     if (tapped !== d.id) {
       tapped = d.id;
-      showTooltipAt(cardOf(d), { clientX: d.label.box.x + d.label.box.w - 6, clientY: d.label.box.y }, true);
+      showCard(d, { clientX: d.label.box.x + d.label.box.w - 6, clientY: d.label.box.y }, true);
       return;
     }
     tapped = null;
     pickUp(d);
   }, true);
   window.addEventListener('pointerup', (e) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !pressed) return;
-    const d = over(e);
-    if (d === pressed) pickUp(d);
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const was = pressed, wasPlate = pressedPlate;
     pressed = null;
+    pressedPlate = false;
+    // (a click on the pile's plate expands or filters it instead of taking anything)
+    const at = pointOf(e);
+    const hit = wasPlate && e.target === canvas ? plateHit(at.clientX, at.clientY) : null;
+    if (hit) { hideTooltip(); applyPlateHit(hit); return; }
+    if (!was) return;
+    const d = over(e);
+    if (d === was) pickUp(d);
   }, true);
+}
+
+/** A drop's card shown clear of the floor's names and the plate drawn, the nearest its own such spot (from review on
+ *  #1022, "Should not overlap"); `pin`: a tap's, till the next. */
+function showCard(d: Drop, at: { clientX: number; clientY: number }, pin: boolean): void {
+  const own = d.label.shown ? { ...d.label.box } : { x: at.clientX - 4, y: at.clientY - 4, w: 8, h: 8 };
+  const card = cardOf(d);
+  if (FLOOR_PLANTS.hoverFolded) { showTooltipAt(card, at, pin); return; }
+  const clear = [own, ...[...drops.values()].filter((o) => o.label.shown).map((o) => ({ ...o.label.box }))];
+  if (plateLabel?.shown) clear.push({ ...plateLabel.box });
+  showTooltipClear(card, clear, { x: own.x + own.w / 2, y: own.y + own.h / 2 }, pin);
 }
 
 /** Take a drop off the floor (it's gone, or someone took it). Returns it, if it was there. */
@@ -568,36 +673,318 @@ function drawDrops(): void {
   recolour = false;
 }
 
-/** The labels over the drops, stacked upwards where they would overlap (the nearest keep their place); placed with
- *  the other labels, after the camera has moved. */
+/** A crowded pile's plate: `N items · best P +` (a click there expands the pile whole), and the rarities it holds
+ *  with their counts, each a click that opens or closes that rarity's tags (underlined while open). `spans` are
+ *  clickable in px of the plate's art from its left; the counts' line band is `line` (same units). */
+const COUNT_STYLE: TextStyle = { face: 'body', size: 11, color: '#b8b0a2', shadows: OUTLINE };
+const TITLE_STYLE: TextStyle = { face: 'display', size: 13, color: '#e8ddc4', shadows: OUTLINE };
+/** most rarities on one line of the plate: the rest go on the next, so every rarity it holds can be opened (an
+ *  ellipsis past four left common, magic and rare with no count to click) */
+const PLATE_RARITIES = 4;
+/** a rarity's count on the plate, where a click opens it (px of the plate's art from its top left) */
+interface PlateSpan { rarity: RarityId; x: number; y: number; w: number; h: number }
+function plateArt(total: number, entries: { rarity: RarityId; n: number }[], best: number): LabelArt {
+  const title = `${total} items · best ${best} +`;
+  const head = measure(title, TITLE_STYLE);
+  // (each count its own span: the lab clicks one to open that rarity; the dots between are none)
+  type Part = { text: Measured; style: TextStyle; rarity: RarityId | null };
+  const lines: Part[][] = [];
+  entries.forEach(({ rarity, n }, i) => {
+    if (i % PLATE_RARITIES === 0) lines.push([]);
+    const line = lines[lines.length - 1];
+    if (line.length > 0) line.push({ text: measure(' · ', COUNT_STYLE), style: COUNT_STYLE, rarity: null });
+    const style = { ...COUNT_STYLE, color: rarityOf(rarity).color };
+    line.push({ text: measure(`${n} ${rarity}`, style), style, rarity });
+  });
+  const widthOf = (line: Part[]): number => line.reduce((w, p) => w + p.text.w, 0);
+  const lineH = measure('Ag', COUNT_STYLE).h;
+  const pad = { top: 3, right: 10, bottom: 3, left: 10 };
+  const inner = Math.max(head.w, ...lines.map(widthOf));
+  const w = 2 + pad.left + inner + pad.right, h = 2 + pad.top + head.h + 2 + lineH * lines.length + pad.bottom;
+  // (kept for the pointer, in the art's px from the plate's top left: hit-tested against the drawn box)
+  plateSpans = [];
+  const laid: { part: Part; x: number; y: number }[] = [];
+  lines.forEach((line, row) => {
+    let x = 1 + pad.left;
+    const y = 1 + pad.top + head.h + 2 + row * lineH;
+    for (const part of line) {
+      if (part.rarity) plateSpans.push({ rarity: part.rarity, x, y, w: part.text.w, h: lineH });
+      laid.push({ part, x, y });
+      x += part.text.w;
+    }
+  });
+  const tx = 1 + pad.left + (inner - head.w) / 2;
+  return {
+    w, h,
+    paint(c, s) {
+      roundRect(c, 0.5, 0.5, w - 1, h - 1, 3);
+      c.fillStyle = 'rgba(12,11,14,.8)';
+      c.fill();
+      c.globalAlpha = 0.55;
+      c.strokeStyle = '#b8b0a2';
+      c.lineWidth = 1;
+      c.stroke();
+      c.globalAlpha = 1;
+      drawText(c, head, tx, 1 + pad.top, TITLE_STYLE, s);
+      for (const { part, x, y } of laid) {
+        drawText(c, part.text, x, y, part.style, s);
+        // (a rarity opened is underlined: its tags are the ones shown over the plate)
+        if (part.rarity && opened.has(part.rarity)) {
+          c.fillStyle = part.style.color;
+          c.fillRect(x, y + lineH - 1, part.text.w, 1);
+        }
+      }
+    },
+  };
+}
+
+/** What a click on the plate at (x, y, css px) means: its counts open or close that rarity, anywhere else expands
+ *  the pile whole (`toggle`), and nothing off it. */
+export function plateHit(x: number, y: number): 'toggle' | RarityId | null {
+  const el = plateLabel;
+  if (!el || !el.shown) return null;
+  const b = el.box;
+  if (x < b.x || x >= b.x + b.w || y < b.y || y >= b.y + b.h) return null;
+  const u = uiScales.ui, ax = (x - b.x) / u, ay = (y - b.y) / u;
+  for (const s of plateSpans) if (ax >= s.x && ax < s.x + s.w && ay >= s.y && ay < s.y + s.h) return s.rarity;
+  return 'toggle';
+}
+
+/** Each tag drawn: its box and the place of its drop on the page (css px), for the lab. */
+export function floorTagsShown(): { box: Box; at: { x: number; y: number } }[] {
+  const out: { box: Box; at: { x: number; y: number } }[] = [];
+  for (const d of drops.values()) {
+    const at = screenAt.get(d.id);
+    if (d.label.shown && at) out.push({ box: { ...d.label.box }, at: { ...at } });
+  }
+  return out;
+}
+
+/** The plate's box, the foot of its title and its clickable counts (css px) for the lab, or null while it's hidden. */
+export function floorPlate(): { x: number; y: number; w: number; h: number; titleH: number; spans: PlateSpan[] } | null {
+  const el = plateLabel;
+  if (!el || !el.shown) return null;
+  const u = uiScales.ui, b = el.box;
+  const spans = plateSpans.map((s) => ({ rarity: s.rarity, x: b.x + s.x * u, y: b.y + s.y * u, w: s.w * u, h: s.h * u }));
+  const titleH = spans.length ? Math.min(...spans.map((s) => s.y)) - b.y : b.h;
+  return { x: b.x, y: b.y, w: b.w, h: b.h, titleH, spans };
+}
+
+/** A plate click: its counts open or close that rarity's tags, anywhere else on it expands the pile whole (the
+ *  plate goes with it: from review, "When expanded, should hide the button"). */
+function applyPlateHit(hit: 'toggle' | RarityId): void {
+  if (hit === 'toggle') {
+    expanded = 'all';
+    opened.clear();
+  } else if (opened.has(hit)) {
+    opened.delete(hit);
+  } else {
+    opened.add(hit);
+  }
+}
+
+/** The pile folded back up: its plate alone. */
+function collapse(): void {
+  expanded = null;
+  opened.clear();
+}
+
+/** The tags of `shown` laid from the lowest up, each clear of whatever was laid before it (`placed`, the plate among
+ *  them when it shows) and inside the window: moved up past what it would lie on, or where that leaves the window,
+ *  to the nearest free place in a row above or below (a phone held sideways stacked 25 tags up off its screen's
+ *  top). Where the window has no room left, it's moved up as before. Css px boxes, each tag placed where it ends up. */
+function stackTags(shown: { d: Drop; s: { x: number; y: number } }[], placed: Box[], ratio: number): void {
+  const u = uiScales.ui;
+  for (const { d, s } of [...shown].sort((a, b) => b.s.y - a.s.y)) {
+    const el = setDropArt(d, ratio);
+    el.shown = true;
+    // (laid on the page, css px: the art's px at the lobby's scale)
+    const w = el.size.w * u, h = el.size.h * u;
+    // (a drop on the screen keeps its tag whole inside the window: by a narrow window's edge it hung half off it)
+    const onScreen = s.x >= 0 && s.x <= innerWidth && s.y >= 0 && s.y <= innerHeight;
+    const x = onScreen ? Math.max(STACK_EDGE, Math.min(s.x - w / 2, innerWidth - STACK_EDGE - w)) : s.x - w / 2;
+    const at = { x, y: onScreen ? Math.max(STACK_EDGE, s.y - h) : s.y - h, w, h };
+    const gap = Math.max(2 * u, STACK_GAP);
+    const r = clearOf(at, 'up', placed, gap) ?? nearestInRows(at, placed, gap) ?? movedUp(at, placed, gap);
+    placed.push(r);
+    el.x = r.x;
+    el.y = r.y;
+  }
+}
+
+/** a box on the page (css px) */
+interface Box { x: number; y: number; w: number; h: number }
+/** how many times a tag is moved past what it lies on before that way is given up */
+const STACK_TRIES = 40;
+/** the least gap between two tags (css px): at a phone's small scale 2 px of the art were one, and the drawn boxes,
+ *  snapped to the screen's pixels, met */
+const STACK_GAP = 3;
+/** how near the window's edges a tag is laid (css px) */
+const STACK_EDGE = 4;
+/** the ways a tag is moved past what it lies on */
+type StackWay = 'up' | 'right' | 'left' | 'down';
+
+/** What of `placed` `r` lies on or comes nearer than `gap` to, if anything (slid along a row, a tag that only cleared
+ *  the one over it met it edge to edge, and the boxes drawn, snapped to the screen's pixels, overlapped). */
+function lyingOn(r: Box, placed: Box[], gap: number): Box | undefined {
+  const near = gap - 0.5;
+  return placed.find((o) => r.x < o.x + o.w + near && o.x < r.x + r.w + near
+    && r.y < o.y + o.h + near && o.y < r.y + r.h + near);
+}
+
+/** Whether `r` has left the window by `way` (a tag already past an edge where it lies is left there). */
+function leftWindow(r: Box, way: StackWay): boolean {
+  if (way === 'up') return r.y < STACK_EDGE;
+  if (way === 'down') return r.y + r.h > innerHeight - STACK_EDGE;
+  if (way === 'right') return r.x + r.w > innerWidth - STACK_EDGE;
+  return r.x < STACK_EDGE;
+}
+
+/** `at` moved `way` past each of `placed` it lies on, `gap` apart, until it lies on none: null where it leaves the
+ *  window first, or runs out of tries. */
+function clearOf(at: Box, way: StackWay, placed: Box[], gap: number): Box | null {
+  const r = { ...at };
+  for (let i = 0; i < STACK_TRIES; i++) {
+    const hit = lyingOn(r, placed, gap);
+    if (!hit) return r;
+    if (way === 'up') r.y = hit.y - r.h - gap;
+    else if (way === 'down') r.y = hit.y + hit.h + gap;
+    else if (way === 'right') r.x = hit.x + hit.w + gap;
+    else r.x = hit.x - r.w - gap;
+    if (leftWindow(r, way)) return null;
+  }
+  return null;
+}
+
+/** `at` in the nearest place it lies on none of `placed`, inside the window: slid right or left along its own row
+ *  or a row a tag's height above or below it, rows tried outwards until one is further than the best found. */
+function nearestInRows(at: Box, placed: Box[], gap: number): Box | null {
+  let best: Box | null = null;
+  let bestAway = Infinity;
+  const step = at.h + gap;
+  for (let k = 0; k * step < innerHeight && k * step < bestAway; k++) {
+    for (const sign of k === 0 ? [1] : [-1, 1]) {
+      const y = at.y + sign * k * step;
+      if (y < STACK_EDGE || y + at.h > innerHeight - STACK_EDGE) continue;
+      for (const way of ['right', 'left'] as const) {
+        const r = clearOf({ ...at, y }, way, placed, gap);
+        const away = r ? Math.hypot(r.x - at.x, r.y - at.y) : Infinity;
+        if (r && away < bestAway) { best = r; bestAway = away; }
+      }
+    }
+  }
+  return best;
+}
+
+/** `at` moved up past what it lies on, as far as the tries go (where the window has no room left). */
+function movedUp(at: Box, placed: Box[], gap: number): Box {
+  const r = { ...at };
+  for (let i = 0; i < STACK_TRIES; i++) {
+    const hit = lyingOn(r, placed, gap);
+    if (!hit) break;
+    r.y = hit.y - r.h - gap;
+  }
+  return r;
+}
+
+/** The labels over the drops (#997): five or fewer stack where they would overlap, as before; past that a crowded
+ *  pile shows one plate (`N items · best P`, its rarities), expanded by a click alone, never a hover (from review:
+ *  "Should expand on click, not on hover"). A click on a rarity's count opens its tags over the plate, which stays,
+ *  several rarities at once; anywhere else on it shows every tag and hides the plate. A hovered item shows its card,
+ *  never its tag over the plate, and an expanded pile folds back up past 5 m from it. With tags off in Settings, none
+ *  show until hovered. */
 function placeLabels(): void {
-  const placed: { x: number; y: number; w: number; h: number }[] = [];
-  const shown = [...drops.values()].filter((d) => {
+  screenAt.clear();
+  const candidates = [...drops.values()].filter((d) => {
     const on = d.t >= TOSS && floorShown();
     if (!on) d.label.shown = false;
     return on;
   }).map((d) => ({ d, s: project(d.x, groundHeight(d.x, d.z) + 0.5, d.z) })).filter(({ d, s }) => {
     if (s.behind) d.label.shown = false;
+    else screenAt.set(d.id, { x: s.x, y: s.y });
     return !s.behind;
-  }).sort((a, b) => b.s.y - a.s.y);
-  const u = uiScales.ui, ratio = iconRatio();
-  for (const { d, s } of shown) {
-    const el = d.label;
-    el.shown = true;
-    // (its icon made again for the canvas's new pixels: another screen, or the lobby's new scale)
-    if (d.ratio !== ratio) { d.ratio = ratio; el.show(dropArt(d, ratio)); }
-    // (stacked on the page, css px: the art's px at the lobby's scale)
-    const w = el.size.w * u, h = el.size.h * u;
-    const r = { x: s.x - w / 2, y: s.y - h, w, h };
-    for (let i = 0; i < 20; i++) {
-      const hit = placed.find((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
-      if (!hit) break;
-      r.y = hit.y - h - 2 * u;
-    }
-    placed.push(r);
-    el.x = r.x;
-    el.y = r.y;
+  });
+  const ratio = iconRatio();
+  // tags off: the hovered drop alone shows, at its anchor
+  if (!tagsOn) {
+    hidePlate();
+    for (const { d, s } of candidates) showDrop(d, s, d === hovered);
+    return;
   }
+  // five or fewer: every tag, stacked, and no plate
+  if (candidates.length <= COLLAPSE_AT) {
+    collapse();
+    hidePlate();
+    stackTags(candidates, [], ratio);
+    return;
+  }
+  // an expanded pile folds back up walked past 5 m from
+  if (expanded || opened.size) {
+    let cx = 0, cz = 0;
+    for (const { d } of candidates) { cx += d.x; cz += d.z; }
+    const p = G.player?.pos;
+    if (p && Math.hypot(p.x - cx / candidates.length, p.z - cz / candidates.length) > COLLAPSE_AWAY_M) collapse();
+  }
+  const counts = new Map<RarityId, number>();
+  for (const { d } of candidates) counts.set(d.item.rarity, (counts.get(d.item.rarity) ?? 0) + 1);
+  // (a rarity opened that the pile no longer holds is closed)
+  for (const rarity of [...opened]) if (!counts.has(rarity)) opened.delete(rarity);
+  const entries = [...counts].map(([rarity, n]) => ({ rarity, n })).sort((a, b) => rarityIndex(b.rarity) - rarityIndex(a.rarity));
+  const best = candidates.reduce((m, { d }) => Math.max(m, itemPower(d.item)), 0);
+  // expanded whole: every tag, stacked, the plate gone
+  if (expanded === 'all') {
+    hidePlate();
+    stackTags(candidates, [], ratio);
+    return;
+  }
+  // collapsed, its rarities opened or not: the plate where it always stands, and the opened rarities' tags stacked
+  // clear of it (laid first, so a tag that would lie on it goes up past it)
+  const plate = showPlate(candidates, entries, best);
+  const shown = candidates.filter(({ d }) => opened.has(d.item.rarity));
+  for (const { d } of candidates) if (!opened.has(d.item.rarity)) d.label.shown = false;
+  stackTags(shown, plate && !FLOOR_PLANTS.tagsOnPlate ? [plate] : [], ratio);
+}
+
+/** A drop's tag shown (`on`) at its anchor, or hidden. */
+function showDrop(d: Drop, s: { x: number; y: number }, on: boolean): void {
+  const el = d.label;
+  if (!on) { el.shown = false; return; }
+  if (d.ratio !== iconRatio()) { d.ratio = iconRatio(); el.show(dropArt(d, d.ratio)); }
+  const u = uiScales.ui, w = el.size.w * u, h = el.size.h * u;
+  el.shown = true;
+  el.x = s.x - w / 2;
+  el.y = s.y - h;
+}
+
+/** A drop's art brought up to date for the canvas's new pixels (its icon is made for them). */
+function setDropArt(d: Drop, ratio: number): Label {
+  // (its icon made again for the canvas's new pixels: another screen, or the lobby's new scale)
+  if (d.ratio !== ratio) { d.ratio = ratio; d.label.show(dropArt(d, ratio)); }
+  return d.label;
+}
+
+/** The pile's plate hidden, its paint forgotten. */
+function hidePlate(): void {
+  if (!plateLabel) { plateLabel = new Label(ORDER.floor); plateLabel.sizedBy = 'ui'; plateLabel.ax = plateLabel.ay = 0; }
+  plateLabel.shown = false;
+  plateKey = '';
+}
+
+/** The pile's plate shown over its lowest drop, kept on the screen: its box (css px), or null with no pile. It
+ *  stands there whatever rarities are open, so a click on one never moves it. */
+function showPlate(candidates: { d: Drop; s: { x: number; y: number } }[], entries: { rarity: RarityId; n: number }[], best: number): Box | null {
+  if (candidates.length === 0) { hidePlate(); return null; }
+  const open = [...opened].sort().join(',');
+  const u = uiScales.ui, key = `${candidates.length}|${entries.map((e) => `${e.rarity}:${e.n}`).join(',')}|${best}|${open}`;
+  if (!plateLabel) { plateLabel = new Label(ORDER.floor); plateLabel.sizedBy = 'ui'; plateLabel.ax = plateLabel.ay = 0; }
+  if (key !== plateKey) { plateLabel.show(plateArt(candidates.length, entries, best)); plateKey = key; }
+  const el = plateLabel, w = el.size.w * u, h = el.size.h * u;
+  const low = candidates.reduce((a, b) => (b.s.y > a.s.y ? b : a));
+  const margin = 8;
+  el.shown = true;
+  el.x = Math.max(margin, Math.min(window.innerWidth - w - margin, low.s.x - w / 2));
+  el.y = Math.max(margin, Math.min(window.innerHeight - h - margin, low.s.y - h));
+  return { x: el.x, y: el.y, w, h };
 }
 
 /** the label a touch tapped last: the next tap on it picks the item up */
