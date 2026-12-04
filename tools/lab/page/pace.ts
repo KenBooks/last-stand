@@ -18,6 +18,8 @@ declare global {
   interface Window {
     /** the game's pacing held (`holdFramePace`, a dev build's): absent on a commit from before it, as an A/B's main */
     __holdFramePace?: (on: boolean) => void;
+    /** every synced frame run, the GPU behind or not (`holdFrameFence`, a dev build's): absent before it */
+    __holdFrameFence?: (on: boolean) => void;
   }
 }
 

@@ -268,6 +268,12 @@ function holdGamePace(on: boolean): void {
   window.__holdFramePace?.(on);
 }
 
+/** Every frame the lab runs is run, the GPU behind or not (`src/core/frameLoop.ts`'s hook; a tree from before it has
+ *  none, and needs none: its synced frames waited for nothing). */
+function runEveryFrame(): void {
+  window.__holdFrameFence?.(true);
+}
+
 /** the seed each set-up starts the page's random numbers from */
 const SETUP_SEED = 0x2545f491;
 /** the seed each command starts them from */
@@ -668,6 +674,7 @@ export class Lab {
     // what the browser's frames before it left owed, a boot's own few hundredths of a millisecond, was paid back
     // over the lab's frames, a tenth a frame, and the game's clock stood that far apart from boot to boot. The
     // frame's grain, seeded by that clock, then differed in 6 to 14% of a picture's pixels between two boots)
+    runEveryFrame();
     holdGamePace(true);
     this.runGameFrame();
     holdGamePace(false);
