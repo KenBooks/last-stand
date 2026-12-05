@@ -72,6 +72,8 @@ body.touch .mouse-only { display: none; } body.touch .touch-inline { display: in
   align-items: center; justify-content: flex-end; scale: var(--touch, 1); transform-origin: right top;
   pointer-events: none; }
 #touch-village.hidden, #touch-village .hidden { display: none; }
+// (between a run's waves its Bag alone opens the inventory: game/gearBetweenWaves.ts)
+#touch-village.bag-only > :not(.tv-bag) { display: none; }
 // (pause and full screen at the head of its row, beside the minimap, the row two buttons further in: put beside the
 // minimap, it lay over Map)
 body:has(#touch-village:not(.hidden)) #btn-pause { top: 8px; right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px); }

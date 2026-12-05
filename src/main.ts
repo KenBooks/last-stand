@@ -46,6 +46,7 @@ import { initHud, showHud, layOutHudAhead, slotsAhead, buildHotbar, banner, show
 import { cancelProfile, profiling } from './ui/profileTab';
 import { openGuide, closeGuide, guideOpen, type GuideSection } from './ui/guide/index';
 import { portrait, stepPortraits } from './ui/guide/portraits';
+import { gearOpenBetweenWaves, setGearBetweenWaves, toggleGearBetweenWaves, updateGearBetweenWaves } from './game/gearBetweenWaves';
 import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
 import { initVillageCard, showVillageCard, villageCardOf } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
@@ -281,7 +282,10 @@ async function boot() {
   initHud();
   initTouch({
     active: villageActive, near: objectNear, use: goUse, holds: usedByHolding, hold: holdUse, held: holdShare, map: () => { if (!G.arena.room) setVillageMap(!villageMapOpen()); },
-    inventory: () => openPanels(panelsOpen() ? null : 'inventory'),
+    inventory: () => {
+      if (G.mode === 'run') toggleGearBetweenWaves();
+      else openPanels(panelsOpen() ? null : 'inventory');
+    },
   });
   initPerfHud(renderer);
   initTraceConsent();
@@ -1128,6 +1132,14 @@ function restyleHero(asked = false): void {
 function profileChanged() {
   const p = G.player, at = p.pos.clone(), facing = p.facing;
   p.recomputeStats(G.profile.equipped);
+  // (between a run's waves gear changes keep his health's share and his energy: no heal for a swap,
+  // game/gearBetweenWaves.ts; Continue makes him whole as before)
+  if (G.mode === 'run') {
+    p.energy = Math.min(p.energy, p.stats.maxEnergy);
+    buildHotbar(p);
+    sendLook();
+    return;
+  }
   p.reset();
   p.place(at, facing);
   buildHotbar(p);
@@ -1141,6 +1153,8 @@ let view: ViewMode = 'top';
 const crosshair = document.getElementById('crosshair')!, lookHint = document.getElementById('look-hint')!;
 
 function syncView(): void {
+  // (the inventory between waves put away once the choice is gone, before the lock is weighed)
+  updateGearBetweenWaves();
   setView(view);
   input.centerAim = view !== 'top';
   // mouse look holds the pointer through the run, the bank-or-continue choice included (B / C
@@ -1155,7 +1169,9 @@ function syncView(): void {
   // lock held after a run ended in a close view the pointer stayed hidden over it, from play: "After run, the mouse is
   // still locked")
   const summaryUp = idOpen('summary');
-  const look = view !== 'top' && !G.menuOpen && !summaryUp && (inRun || inLobby) && !dev?.wantsCursor();
+  // (and lets go while the inventory is open between waves, its panels pointed at: game/gearBetweenWaves.ts)
+  const look = view !== 'top' && !G.menuOpen && !summaryUp && (inRun || inLobby) && !gearOpenBetweenWaves()
+    && !dev?.wantsCursor();
   // (a finger looks by dragging over the world: no pointer to lock, ui/touch.ts)
   wantPointerLock(look && !input.touchMode);
   crosshair.classList.toggle('hidden', view === 'top');
@@ -1195,6 +1211,10 @@ function handleGlobalKeys() {
   }
   // (the inventory, anywhere in the village: its equipment, attributes and skills; I again puts it away)
   if (G.mode === 'menu' && !G.menuOpen && wasPressed('i')) openPanels(panelsOpen() ? null : 'inventory');
+  // (and between a run's waves, what he owned as the run began: game/gearBetweenWaves.ts)
+  if (G.mode === 'run' && !G.menuOpen && wasPressed('i')) toggleGearBetweenWaves();
+  // (Esc puts it away before it pauses)
+  if (wasPressed('escape') && gearOpenBetweenWaves() && !G.menuOpen) { setGearBetweenWaves(false); return; }
   // (the village's map, M again or Esc folding it away)
   if (G.mode === 'menu' && !G.menuOpen && G.arena.place === 'village' && !G.arena.room && wasPressed('m')) setVillageMap(!villageMapOpen());
   if (villageMapOpen() && wasPressed('escape')) { setVillageMap(false); return; }

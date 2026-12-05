@@ -28,9 +28,32 @@ import type { Item, RarityId } from '../types';
 import { hallOpen } from './hall';
 import { emit } from '../events';
 
+/** A battleground's floor between waves: what's thrown there while the choice after a wave stands (the inventory
+ *  opened then, game/gearBetweenWaves.ts) lies there and is taken back until the choice goes (the next wave's
+ *  countdown, a bank, the run's end), and is lost then (`floorLeft`): never carried into the next wave, the village
+ *  or a store. */
+const betweenWaves = (): boolean => G.mode === 'run' && G.run?.phase === 'cleared' && !G.run.duel;
+
 /** The floor is on show: in the lobby, and not while the hall of heroes stands in its place (a Greataxe thrown there
- *  showed its shaft and name among the heroes). */
-const floorShown = (): boolean => G.mode === 'menu' && !hallOpen();
+ *  showed its shaft and name among the heroes), and on a battleground between waves. */
+const floorShown = (): boolean => (G.mode === 'menu' ? !hallOpen() : betweenWaves());
+
+/** Whether an item may be thrown on the floor now (the panels' throws ask: ui/menus.ts). */
+export const floorOpen = (): boolean => floorShown();
+
+/** which floor the drops lie on: the lobby's, a battleground's between waves, or none (a wave's fight) */
+type FloorAt = 'lobby' | 'wave' | 'none';
+let floorWas: FloorAt = 'lobby';
+
+/** A battleground's floor left (the choice gone: the next wave's countdown, a bank, the run's end), or a wave's fight
+ *  under way: whatever lies there is lost, on every game by its own (each sees the choice go). */
+function floorLeft(): void {
+  const now: FloorAt = G.mode === 'menu' ? 'lobby' : betweenWaves() ? 'wave' : 'none';
+  const left = floorWas === 'wave' && now !== 'wave';
+  floorWas = now;
+  // (a partner's throw heard after the choice went lies nowhere either)
+  if ((left || now === 'none') && drops.size) clearGround();
+}
 
 /** A drop as the games tell each other about it: the item, where it lies and where it was thrown from. */
 export interface GroundDrop {
@@ -413,7 +436,7 @@ export const dropNameAt = (x: number, y: number): boolean => !!dropAt(x, y) || !
  *  none of it: the pile opens on a click alone, and a card that came up over it hid its plate (from review on
  *  #1022, "Should expand on click, not on hover"). */
 function dropAt(x: number, y: number): Drop | null {
-  if (G.mode !== 'menu') return null;
+  if (!floorShown()) return null;
   const l = labelAt(x, y);
   if (l) for (const d of drops.values()) if (d.label === l) return d;
   if (tagsOn && !FLOOR_PLANTS.hoverFolded) return null;
@@ -988,7 +1011,7 @@ let tapped: string | null = null;
 /** The local player picks a drop up: into the inventory, if the class can use it and there's room. */
 function pickUp(d: Drop): void {
   const p = G.player;
-  if (G.mode !== 'menu' || d.t < TOSS || G.time - d.asked < ASK_AGAIN) return;
+  if (!floorShown() || d.t < TOSS || G.time - d.asked < ASK_AGAIN) return;
   const own = usersOf(d.item).some((c) => c.id === p.cls.id);
   if (!own || G.profile.inventory.length >= RUN.stores.inventory) {
     floatText(d.x, 1.6, d.z, own ? 'Inventory full' : `Not for a ${p.cls.name}`, 'info', '#ffcf70');
@@ -1006,6 +1029,7 @@ function pickUp(d: Drop): void {
 
 /** Every frame: the drops' motion, drag preview animation, and labels. */
 export function updateGround(dt: number): void {
+  floorLeft();
   for (const d of [...drops.values()]) {
     d.t += dt;
     // (its time running out, its label painted again as each whole second goes; at none it's lost, on every game by

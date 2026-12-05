@@ -16,7 +16,7 @@ import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON 
 import { SKILL_KEYS } from '../loot/loadout';
 import { equipItem, unequip, discard, discardEquipped, exchangeItems, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
 import { otherStore, type StoreId } from '../loot/stores';
-import { throwItem, floorAt, previewDrop } from '../game/groundItems';
+import { throwItem, floorAt, floorOpen, previewDrop } from '../game/groundItems';
 import { saveSlot } from '../loot/saveSlots';
 import { openSaves } from './saves';
 import { bindTooltip, hideTooltip, itemTooltip } from './tooltip';
@@ -386,7 +386,7 @@ export function initMenus(h: MenuHooks): void {
   const field = (t: EventTarget | null): boolean => t === G.renderer.domElement;
   document.addEventListener('dragover', (e) => {
     if (!drag) return;
-    if (field(e.target)) {
+    if (field(e.target) && throwsAllowed()) {
       e.preventDefault();
       e.dataTransfer!.dropEffect = 'move';
       previewDrop(drag.item, floorAt(e.clientX, e.clientY));
@@ -398,7 +398,7 @@ export function initMenus(h: MenuHooks): void {
     if (drag && field(e.target)) previewDrop(null);
   });
   document.addEventListener('drop', (e) => {
-    if (!drag || !field(e.target)) return;
+    if (!drag || !field(e.target) || !throwsAllowed()) return;
     e.preventDefault();
     const { from, item } = drag;
     newIds.delete(item.id);
@@ -838,7 +838,8 @@ function makeEquipSlot(slot: Slot): EquipSlot {
     if (!isTouch()) { doUnequip(); return; }
     if (longPressClick()) return;
     openItemSheet(it, false, 'Unequip', isFull(G.profile, 'inventory') ? null : doUnequip,
-      () => { toss(discardEquipped(G.profile, slot)); newIds.delete(it.id); sfx.salvage(); changed(); });
+      throwsAllowed() ? () => { toss(discardEquipped(G.profile, slot)); newIds.delete(it.id); sfx.salvage(); changed(); }
+        : null);
   };
   // (a long press is a context menu on Android: on touch it lights the slot's items, and unequips nothing)
   d.oncontextmenu = (e) => {
@@ -1105,10 +1106,12 @@ function stashCell(it: Item): HTMLElement {
     if (longPressClick()) return;
     if (isTouch() && exchangeFrom(it)) return;
     if (isTouch()) {
-      openItemSheet(it, true, 'Equip', equip, () => { throwOut(); sfx.salvage(); changed(); }, atChest() ? move : undefined);
+      const dropIt = throwsAllowed() ? () => { throwOut(); sfx.salvage(); changed(); } : null;
+      openItemSheet(it, true, 'Equip', equip, dropIt, atChest() ? move : undefined);
       return;
     }
     if (!e.shiftKey) { equip(); return; }
+    if (!throwsAllowed()) return;
     throwOut();
     hideTooltip();
     sfx.salvage();
@@ -1127,6 +1130,7 @@ function stashCell(it: Item): HTMLElement {
 
 /** What a store item's card says at its foot: what a click, a right-click and a drag do with it where it's shown. */
 function cellFoot(it: Item): string {
+  if (!throwsAllowed()) return 'Click, right-click or drag to equip';
   if (!atChest()) return 'Click, right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there';
   const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
   const move = isFull(G.profile, into) ? `your ${into} is full: drag it onto an item there to exchange them`
@@ -1136,8 +1140,9 @@ function cellFoot(it: Item): string {
 
 // --- touch: a tapped item opens a sheet with its card and what can be done with it ----
 /** `move`: a store item's at the chest, to the other store (its button says which, and is off where that's full). */
-function openItemSheet(it: Item, compare: boolean, label: string, act: (() => void) | null, dropIt: () => void,
-  move?: () => void): void {
+/** `dropIt`: thrown on the floor, or none where there's no floor to throw it on. */
+function openItemSheet(it: Item, compare: boolean, label: string, act: (() => void) | null,
+  dropIt: (() => void) | null, move?: () => void): void {
   hideTooltip();
   const box = $('#item-sheet');
   const close = () => box.classList.add('hidden');
@@ -1159,7 +1164,9 @@ function openItemSheet(it: Item, compare: boolean, label: string, act: (() => vo
   a.className = 'btn primary is-a';
   a.disabled = !act;
   a.onclick = () => { close(); act?.(); };
-  $('.is-salvage', box).onclick = () => { close(); dropIt(); };
+  const salvage = $('.is-salvage', box);
+  salvage.classList.toggle('hidden', !dropIt);
+  salvage.onclick = () => { close(); dropIt?.(); };
   $('.is-close', box).onclick = () => { sfx.click(); close(); };
   box.onclick = (e) => { if (e.target === box) close(); };
   box.classList.remove('hidden');
@@ -1307,9 +1314,13 @@ function endDrag(): void {
 // --- Shift: a click throws a store's item on the floor ---------------------------------
 let shiftHeld = false;
 
+/** Whether an item given up can be thrown on the floor: wherever the floor is on show, the lobby's and a
+ *  battleground's between waves (game/groundItems.ts `floorOpen`), never in a wave's fight. */
+const throwsAllowed = (): boolean => floorOpen();
+
 function syncDiscard(): void {
   const menu = $('#menu');
-  menu.classList.toggle('discard', shiftHeld && !drag && !menu.classList.contains('hidden') && !menu.classList.contains('stowed'));
+  menu.classList.toggle('discard', shiftHeld && !drag && throwsAllowed() && !menu.classList.contains('hidden') && !menu.classList.contains('stowed'));
 }
 
 function changed(): void {
