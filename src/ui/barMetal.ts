@@ -108,8 +108,9 @@ function paintFrame(c: CanvasRenderingContext2D, w: number, h: number, sprigAt: 
   ring(inner - 1.2, inner, 'rgba(50,26,4,.55)');
   ring(inner, inner + 1.3, '#120b04');
   // (a stud on each cut corner)
-  const k = FRAME.cut / 2;
-  for (const [x, y] of [[k, k], [w - k, k], [w - k, h - k], [k, h - k]]) stud(c, x, y, 3.2);
+  // (on the band, inside the cut: on the cut's own edge half of each stood over the world)
+  const k = FRAME.cut / 2 + 2.6;
+  for (const [x, y] of [[k, k], [w - k, k], [w - k, h - k], [k, h - k]]) stud(c, x, y, 2.6);
   // (the sprig along its top: a lozenge on the band, a leaf lying each way from it)
   const top = 1.2 + FRAME.band / 2;
   for (const dir of [-1, 1]) {
@@ -140,18 +141,20 @@ function strip(w: number, h: number, sprigAt: number, x: number, y: number, sw: 
 /** A strip of the frame: where it lies from the frame's own corner, its size, its key, its paint. */
 export interface FrameStrip { x: number; y: number; w: number; h: number; key: string; paint: Paint }
 
-/** The frame round a tray `w` by `h` as four strips (its top, its foot, its sides between them), each lapping the
- *  next by a pixel so no seam shows between them; its sprig along its top at `sprigAt` from the tray's left. */
+/** The frame round a tray `w` by `h` as four strips (its top, its foot, its sides between them), each side lapping
+ *  the top and the foot by 3 px so no seam shows between them (a picture's end row blends with the empty atlas
+ *  beside it: lapped by one pixel, two such rows lay on each other and a hairline crossed the band); its sprig along its top at `sprigAt` from the tray's left. */
 export function frameStrips(w: number, h: number, sprigAt: number): FrameStrip[] {
   const across = w + FRAME.reach * 2;
   const down = h + FRAME.reach * 2;
   const thick = FRAME.reach + FRAME.edge;
-  const side = down - thick * 2 + 2;
+  const lap = 3;
+  const side = down - thick * 2 + lap * 2;
   const boxes: [string, number, number, number, number][] = [
     ['top', 0, 0, across, thick],
     ['foot', 0, down - thick, across, thick],
-    ['left', 0, thick - 1, thick, side],
-    ['right', across - thick, thick - 1, thick, side],
+    ['left', 0, thick - lap, thick, side],
+    ['right', across - thick, thick - lap, thick, side],
   ];
   return boxes.map(([name, x, y, sw, sh]) => ({
     x, y, w: sw, h: sh, key: `trayFrame-${name}-${w}x${h}${name === 'top' ? `@${sprigAt}` : ''}`,

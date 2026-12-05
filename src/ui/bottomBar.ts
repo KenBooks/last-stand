@@ -20,7 +20,7 @@ import { input } from '../core/input';
 import { uiScales } from './scale';
 import { ease, easeOut, keyframed, now } from './kit/motion';
 import type { TextStyle } from './overlay/paint';
-import { holdLayout, type Length } from '../engine/ui';
+import { holdLayout, type Length, type PanelStyle } from '../engine/ui';
 import {
   HOTBAR_HEIGHT, followHotbar, hotbarWidth, makeHotbar, pageHotbarWidth, type Hotbar,
 } from './hotbarPanel';
@@ -89,12 +89,12 @@ const BAG_BAR = { most: 300, less: 321 };
  */
 const NARROW = { pill: 220, bare: 48, edge: 8 };
 /** the chevron beside the keys with the bag open (`#hud.bag #bb-toggle`): a length of the energy's housing between
- *  the keys and its orb, in the housing's own edge strips (a box with gold borders of its own was a black box
- *  bolted on, its bands brighter than the housing's and a step off them): its width (the frame laps 8 px of it,
- *  and it runs 3 px under the energy's housing: end to end, a dark seam showed between the two); its
+ *  the keys and its orb: the energy's housing itself, run on under it (`makeHousing`; a box with gold borders of
+ *  its own was a black box bolted on, and a length of housing of its own, end to end with the energy's or lapped
+ *  over it, showed a dark hairline where the two pictures met): its width (the frame laps 8 px of it); its
  *  arrow (px of the art, its path drawn in a box 20 by 12), its slow beckon while the book is shut (its glow's opacity
  *  from 0.1 to 1 and back, 1.8 s a way; still at 0.7 with reduced motion) */
-const TOGGLE = { width: 36, lapped: 8, under: 3 };
+const TOGGLE = { width: 36, lapped: 8 };
 const CHEVRON = { w: 16, h: 10, line: 2.6 };
 const BECKON = { period: 1.8, least: 0.1, still: 0.7 };
 /** a slot of the key bar as the book binds it: picked, dragged over, or a drag under way (`#hud.bag #hotbar .slot`) */
@@ -121,6 +121,8 @@ interface DrawnBar {
   /** drawn as its orb alone, the value in it (a narrow window's: `NARROW.pill`), and the value's panel there */
   orbsOnly: boolean;
   value: Panel | null;
+  /** the light at the fill's open end (none on touch), put out on a full bar */
+  edge: Panel | null;
   /** how much of the well its orb hides (px: none on touch), where an empty fill starts */
   tucked: number;
   /** the orb's liquid, cut to the value's level, and the light along its surface (none on touch) */
@@ -220,10 +222,11 @@ function paintWell(w: number, h: number, radii: number[]) {
 
 /** A bar's housing made in its `side`, behind its pill: dark metal from its orb's middle to the skill bar's frame,
  *  a gold band along its top and its foot (`barMetal.ts`), a sprig on the upper over the middle of what shows of a pill
- *  `w` wide (0: an orb alone, a short neck to the frame). Absolute: it takes no room of the row's. */
+ *  `w` wide (0: an orb alone, a short neck to the frame). Absolute: it takes no room of the row's. The energy's
+ *  runs on by the chevron's width: under the chevron with the bag open, under the tray without. */
 function makeHousing(side: Panel, life: boolean, w: number): void {
   const from = WING.out + ORB / 2;
-  const length = (w ? ORB_ROOM + w : ORB + WING.out) - from;
+  const length = (w ? ORB_ROOM + w : ORB + WING.out) - from + (life ? 0 : TOGGLE.width);
   const top = (ORB - HOUSING.tall) / 2;
   const at = (y: number): [Length, Length, Length, Length] => (life ? [y, 'auto', 'auto', from] : [y, from, 'auto', 'auto']);
   new Panel(side, { position: 'absolute', inset: at(top), width: length, height: HOUSING.tall }, {
@@ -286,8 +289,9 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
   const glow = new Panel(fill, { position: 'absolute', inset: 0 }, { ...round, opacity: 0 }).picture('bright',
     inner.w, inner.h, paintFill(stops, inner.w, inner.h, 1.8));
   // (the fill's open end lit, a meniscus of light where it stops, not a hard cut: on the desktop)
+  let openEnd: Panel | null = null;
   if (!touch) {
-    new Panel(fillClip, { position: 'absolute', inset: fromLeft ? [0, 0, 0, 'auto'] : [0, 'auto', 0, 0], width: 2 }, {
+    openEnd = new Panel(fillClip, { position: 'absolute', inset: fromLeft ? [0, 0, 0, 'auto'] : [0, 'auto', 0, 0], width: 2 }, {
       fill: alpha('#fff2dc', 0.75), shadow: { blur: 6, color: alpha(stops[0], 0.9) },
     });
   }
@@ -344,8 +348,8 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
   const eased = (time: number, curve: (t: number) => number): Eased => ({ from: 1, to: 1, at: 0, time, curve });
   const pageEl = document.querySelector(`#bottombar .bar.${life ? 'life' : 'energy'}`);
   return {
-    life, inner, side: touch ? ring : side, ring, well, fillClip, fill, glow, lagClip, orbsOnly, value, tucked, level,
-    surface, text, fit,
+    life, inner, side: touch ? ring : side, ring, well, fillClip, fill, glow, lagClip, orbsOnly, value, edge: openEnd, tucked,
+    level, surface, text, fit,
     filled: eased(FILL_TIME, (t) => t), lag: eased(LAG_TIME, easeOut),
     pageEl,
     fillEl: pageEl?.querySelector<HTMLElement>('.fill') ?? null,
@@ -378,29 +382,26 @@ function paintChevron(color: string, down: boolean) {
 
 /** The chevron made in `row`, standing for the page's `#bb-toggle` (shown with the bag open): over its `room` in the
  *  row after the keys, `right` from the row's right edge (the energy's side's width). Made after the energy's side
- *  and laid over its room: made in the row before it, the energy's housing's shadow fell across it, and its gold
- *  band changed tone half way along. */
+ *  and laid over its room, where that housing runs on under it: made in the row before it, the housing's shadow fell
+ *  across it. */
 function makeToggle(row: Panel, room: Panel, right: number): Drawn['toggle'] {
   const page = document.getElementById('bb-toggle');
   const panel = new Panel(row, {
-    position: 'absolute', inset: [(ORB - HOUSING.tall) / 2, right - TOGGLE.under, 'auto', 'auto'],
-    width: TOGGLE.width + TOGGLE.under, height: HOUSING.tall, alignItems: 'center', justify: 'center',
-    padding: [0, TOGGLE.under, 0, TOGGLE.lapped],
-  }, { fill: METAL });
-  for (const upper of [true, false]) {
-    const y = upper ? -HOUSING.rise : HOUSING.tall + HOUSING.rise - HOUSING.strip;
-    const length = TOGGLE.width + TOGGLE.under;
-    new Panel(panel, { position: 'absolute', inset: [y, 'auto', 'auto', 0], width: length, height: HOUSING.strip })
-      .picture(`housing${upper ? 'T' : 'B'}toggle`, length, HOUSING.strip, paintHousingEdge(length, upper, -1, false), true);
-  }
+    position: 'absolute', inset: [(ORB - HOUSING.tall) / 2, right, 'auto', 'auto'],
+    width: TOGGLE.width, height: HOUSING.tall, alignItems: 'center', justify: 'center',
+    padding: [0, 0, 0, TOGGLE.lapped],
+  });
+  // (between the housing's bands: brighter under the mouse, and the glow that beckons)
   const band = HOUSING.band + 2;
-  const glow = new Panel(panel, { position: 'absolute', inset: [band, TOGGLE.under, band, TOGGLE.lapped] }, {
+  const between: PanelStyle = { position: 'absolute', inset: [band, 0, band, TOGGLE.lapped] };
+  const lit = new Panel(panel, between, { fill: TOGGLE_HOVER, opacity: 0 });
+  const glow = new Panel(panel, between, {
     border: alpha(HIGHLIGHT, 0.5), shadow: { blur: 12, color: alpha(HIGHLIGHT, 0.75) }, opacity: 0,
   });
   const arrow = new Panel(panel, { width: CHEVRON.w, height: CHEVRON.h });
   if (page instanceof HTMLButtonElement) {
     const shows = (state: PressState): void => {
-      panel.look({ fill: state === 'none' ? METAL : METAL_HOVER });
+      lit.look({ opacity: state === 'none' ? 0 : 1 });
     };
     pressable({ panel, mirror: page, shows });
   }
@@ -409,8 +410,8 @@ function makeToggle(row: Panel, room: Panel, right: number): Drawn['toggle'] {
   return { panel, glow, arrow, room, right };
 }
 
-/** the chevron's metal under the mouse: the housing's, brighter (`filter: brightness(1.3)`) */
-const METAL_HOVER: [string, string] = ['#3c322a', '#0f0c0a'];
+/** the light on the chevron's metal under the mouse (`filter: brightness(1.3)`) */
+const TOGGLE_HOVER = 'rgba(255, 226, 180, .09)';
 
 /** The bottom bar made for the desktop or for touch, standing for the page's `#bottombar`; on the desktop its bars
  *  `w` wide (narrowed with the bag open). */
@@ -479,7 +480,7 @@ function followToggle(toggle: NonNullable<Drawn['toggle']>, bag: boolean, bare: 
   toggle.panel.show(bag);
   toggle.room.show(bag);
   // (with the bars left out of the row its room is the row's end)
-  toggle.panel.style({ inset: [(ORB - HOUSING.tall) / 2, bare ? 0 : toggle.right - TOGGLE.under, 'auto', 'auto'] });
+  toggle.panel.style({ inset: [(ORB - HOUSING.tall) / 2, bare ? 0 : toggle.right, 'auto', 'auto'] });
   if (!bag) return;
   const open = !!document.getElementById('hud')?.classList.contains('book-open');
   const color = accent();
@@ -558,6 +559,7 @@ function followBar(bar: DrawnBar): void {
   easeTo(bar.filled, shareOf(bar.fillEl));
   const filled = easedNow(bar.filled);
   bar.fillClip.style({ width: drawnWidth(bar, filled) });
+  bar.edge?.look({ opacity: filled > 0.995 ? 0 : 1 });
   const level = Math.round(ORB_SPHERE * 2 * filled * 2) * 0.5;
   bar.level?.style({ height: level });
   // (the surface's light: the sphere's chord at the liquid's height, none on an empty or a full sphere)

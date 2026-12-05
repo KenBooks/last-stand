@@ -278,6 +278,8 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
       if (child.classList.contains('slot')) next.push(makeSlot(bar.tray, child));
     }
     bar.slots = next;
+    const lead = leadOf(next.map((slot) => slot.page));
+    bar.tray.style({ padding: [PAD[0], PAD[1], PAD[2], PAD[1] + lead] });
   }
   for (const slot of bar.slots) followSlot(slot);
   followFrame(bar);
@@ -314,13 +316,20 @@ export function pageHotbarWidth(page: HTMLElement): number {
   return trayWidth([...page.children].filter((child) => child.classList.contains('slot')));
 }
 
-/** Where the tray's middle ornaments stand, from its left (px): over the slot nearest its middle where a separator
- *  has pushed that slot off it (the potion's, after the keys: the sprig and the jewel at the tray's own middle
- *  stood 5 px beside the fourth slot's key, which read as a mistake), the tray's middle otherwise (an even count
- *  of slots: between two). */
+/** The room kept before the first slot (px): as much as the separators in the tray's later half take (the
+ *  potion's, after the keys), so the middle slot stays at the tray's middle. Without it the frame's sprig and the
+ *  jewel under it were either at the tray's middle, 5 px beside the fourth slot's key (one reviewer's mistake), or
+ *  over that slot, 5 px off the tray's middle (the next one's). */
+function leadOf(slots: readonly Element[]): number {
+  const later = slots.filter((slot, i) => i >= slots.length / 2 && slot.classList.contains('sep'));
+  return later.length * SEP;
+}
+
+/** Where the tray's middle ornaments stand, from its left (px): over the slot nearest its middle where that slot
+ *  is within a separator's width of it, the tray's middle otherwise (an even count of slots: between two). */
 function ornamentAt(slots: readonly Element[]): number {
   const middle = trayWidth(slots) / 2;
-  let x = BORDER + PAD[1];
+  let x = BORDER + PAD[1] + leadOf(slots);
   let nearest = middle;
   let least = SEP;
   for (const slot of slots) {
@@ -336,5 +345,5 @@ function ornamentAt(slots: readonly Element[]): number {
 function trayWidth(slots: readonly Element[]): number {
   const n = slots.length;
   const seps = slots.filter((slot) => slot.classList.contains('sep')).length;
-  return BORDER * 2 + PAD[1] * 2 + n * BEVEL +Math.max(0, n - 1) * GAP + seps * SEP;
+  return BORDER * 2 + PAD[1] * 2 + leadOf(slots) + n * BEVEL + Math.max(0, n - 1) * GAP + seps * SEP;
 }
