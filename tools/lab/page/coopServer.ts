@@ -1,12 +1,17 @@
 // `lab coop --scenarios server`'s page side (node/coopServer.mjs): the host wanting its runs' fights on our server, what
-// a game knows of the server, and its hero striking at the foe nearest him while the server's fight goes on.
+// a game knows of the server, and its hero striking at the foe nearest him while the server's fight goes on; then
+// the guest's hero falls and the host's raises him, the server ruling the raise (#1140).
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { fightRole } from '../../../src/net/role';
 import { fightServer } from '../../../src/net/fightServer';
 import { mine } from '../../../src/game/stats';
 import { coopHold } from './coopEnd';
+import type { Player } from '../../../src/entities/player';
 import type { Lab } from './lab';
+
+/** a hero as a game shows him: standing, down (to be raised) or fallen for good (or out of the run) */
+export type Standing = 'up' | 'down' | 'dead';
 
 /** What a game knows of the fight's server: whether it met one, its part in the fight, the foes it shows. */
 export interface ServerSeen {
@@ -19,7 +24,15 @@ export interface ServerSeen {
   /** the damage this game's hero dealt in the run, as its own game counts it, and his place */
   dealt: number;
   at: [number, number];
+  /** this game's own hero, and its partner as it shows him */
+  self: Standing;
+  partner: Standing;
 }
+
+const standingOf = (player: Player | undefined): Standing => {
+  if (!player || player.alive) return 'up';
+  return player.downed ? 'down' : 'dead';
+};
 
 /** The host wants its runs' fights on the server (`on`), or its own (the canary). */
 export function coopWantServer(_lab: Lab, { on }: { on: boolean }): void {
@@ -36,7 +49,39 @@ export function coopServerSeen(): ServerSeen {
     copies: standing.filter((foe) => foe.net).length,
     dealt: Math.round(mine.dealt),
     at: [Math.round(G.player.pos.x * 10) / 10, Math.round(G.player.pos.z * 10) / 10],
+    self: standingOf(G.player),
+    partner: standingOf(G.players.find((player) => !player.local)),
   };
+}
+
+/** This game's hero falls, as a blow past his life fells him: his game reports it, the server ruling what follows. */
+export function coopServerFall(): void {
+  G.player.die();
+}
+
+/** how near the raiser stands to the one he raises, m (inside the revive's reach) */
+const RAISE_FROM = 1.2;
+
+/** Each frame: the hero kept whole (the server's foes still fight), stood by his downed partner, holding the revive
+ *  key; with none down, he lets it go. */
+function raiseThePartner(): void {
+  G.player.life = G.player.stats.maxLife;
+  const partner = G.players.find((player) => !player.local && player.downed);
+  if (!partner) {
+    coopHold(null as unknown as Lab, { frame: null });
+    return;
+  }
+  const from = partner.pos.clone().add(new Vec3(RAISE_FROM, 0, 0));
+  if (G.player.pos.distanceTo(from) > 0.3) G.player.place(from, -Math.PI / 2);
+  coopHold(null as unknown as Lab, { frame: { keys: ['e'], aim: partner.pos.clone() } });
+}
+
+/** The hero raises his downed partner every frame from now (`on`), or no longer. */
+export function coopServerRaise(lab: Lab, { on }: { on: boolean }): void {
+  const at = lab.beforeFrame.indexOf(raiseThePartner);
+  if (at >= 0) lab.beforeFrame.splice(at, 1);
+  if (on) lab.beforeFrame.push(raiseThePartner);
+  else coopHold(lab, { frame: null });
 }
 
 /** Where the foe standing nearest this game's hero is struck at (a little over half his height up), or null. */

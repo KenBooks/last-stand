@@ -32,12 +32,23 @@ function middleOf(element: Element): { x: number; y: number } {
 /** This game's player leaves the run from the pause menu, Leave the run held through as a player holds it. */
 export async function coopLeaveRun(lab: Lab): Promise<void> {
   showPause(true);
+  // (the kit draws the menu a frame or more after the page shows it, the button where it's drawn: read at once, its
+  // box was none and the press went to the screen's corner, #1140)
+  await lab.madeWhole();
   const button = document.getElementById('btn-abandon')!;
   const at = middleOf(button);
+  const heard: string[] = [];
+  const hear = (event: Event) => heard.push(event.type);
+  for (const type of ['pointerdown', 'pointerup', 'click']) button.addEventListener(type, hear);
   await lab.mouseDown(at);
   await realWait(ABANDON_HOLD_MS + HOLD_SLACK_MS);
   await lab.mouseUp(at);
-  if (!G.player.out) throw new Error('lab: coop: Leave the run held through, the player is still in the run');
+  for (const type of ['pointerdown', 'pointerup', 'click']) button.removeEventListener(type, hear);
+  if (G.player.out) return;
+  const under = document.elementFromPoint(at.x, at.y);
+  throw new Error(`lab: coop: Leave the run held through, the player is still in the run (pressed at `
+    + `${Math.round(at.x)},${Math.round(at.y)} on ${under?.id || under?.tagName}, the button heard `
+    + `${heard.join(', ') || 'nothing'}, the game's mode ${G.mode}, its pause ${G.paused})`);
 }
 
 /** The summary's button clicked as a player clicks it (back to the lobby once the run is over). */
@@ -214,13 +225,14 @@ export async function coopOpenHall(lab: Lab): Promise<void> {
 export async function coopCloseHall(lab: Lab): Promise<string | true> {
   const back = document.querySelector<HTMLElement>('.hs-back');
   if (!back) throw new Error('lab: coop: no Back button to leave the hall by');
-  const box = back.getBoundingClientRect();
-  const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-  if (over && back.contains(over)) {
+  // (the kit draws the hero selection: its Back is pressed where it's drawn, the page's own kept out of sight,
+  // where nothing of the page lies over it)
+  const box = boxOf(back);
+  if (box.width >= 1 && box.height >= 1) {
     await lab.clickOn(back);
     return true;
   }
-  return over ? `${over.tagName.toLowerCase()}#${over.id}.${over.className}` : 'nothing';
+  return 'nothing drawn';
 }
 
 /** What the hall showed of the partners while it was open. */

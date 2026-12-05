@@ -27,7 +27,7 @@ export default {
       kind: 'list',
       usage: 'a,b',
       choices: [
-        'walk', 'foes', 'shoot', 'evade', 'dodge', 'down', 'blink', 'staffs', 'rush', 'strike', 'throws', 'wave', 'ping',
+        'walk', 'foes', 'shoot', 'evade', 'dodge', 'down', 'down-host', 'blink', 'staffs', 'rush', 'strike', 'throws', 'wave', 'ping',
         'chat', 'chat-keys', 'afk', 'colours', 'floor-pick', 'ghosts', 'duel', 'duel-damage', 'ends', 'houses', 'seats',
         'duel-spawns',
         'trade', 'looks', 'wall',
@@ -47,7 +47,7 @@ export default {
         'rootmother', 'rootcage', 'rootburrow', 'stag', 'tavern', 'tavern-recovery', 'hidden-host',
       ],
       help: 'the scenarios (all the hero can play by default): walk, foes, shoot, evade (a ranger or a mage), dodge, '
-        + 'down, blink (a mage), rush and strike (a warrior), throws, rootmother (her branches and vines at the '
+        + 'down, down-host (the host down, the guest raising it), blink (a mage), rush and strike (a warrior), throws, rootmother (her branches and vines at the '
         + 'guest), stag (the Stag of Ash\'s toss of the guest, its antlers shed as stakes and one worn on the '
         + 'host\'s game, the wood its breath sets alight: both screens alike; its canary the guest deaf to the '
         + 'stakes\' life), rootcage (her root cage at the guest, the host breaking a root of it), rootburrow (her burrow '

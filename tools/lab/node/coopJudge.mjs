@@ -305,25 +305,29 @@ function firstWhere(samples, has, from = 0) {
 }
 
 /**
- * A guest brought down and raised: when it went down on its own screen and on the host's, when the host raised it
- * and when its own screen showed it, frames (-1: never).
+ * A hero brought down and raised by his partner (`raiser`'s samples, `downed`'s): when he went down on his own
+ * screen and on the raiser's, when the raiser's screen showed him up and when his own did, frames (-1: never).
  */
-export function judgeDown(host, guest) {
-  const downHere = firstWhere(guest, (sample) => sample.standing.self === 'down');
-  const downThere = firstWhere(host, (sample) => sample.standing.partner === 'down');
-  const raisedThere = downThere < 0 ? -1 : firstWhere(host, (sample) => sample.standing.partner === 'up', downThere);
-  const raisedHere = downHere < 0 ? -1 : firstWhere(guest, (sample) => sample.standing.self === 'up', downHere);
+export function judgeDown(raiser, downed) {
+  const downHere = firstWhere(downed, (sample) => sample.standing.self === 'down');
+  const downThere = firstWhere(raiser, (sample) => sample.standing.partner === 'down');
+  const raisedThere = downThere < 0 ? -1 : firstWhere(raiser, (sample) => sample.standing.partner === 'up', downThere);
+  const raisedHere = downHere < 0 ? -1 : firstWhere(downed, (sample) => sample.standing.self === 'up', downHere);
   return { downHere, downThere, raisedThere, raisedHere };
 }
 
-function describeDown(host, guest, frameMs) {
-  const down = judgeDown(host, guest);
+/** `down` (the guest down, the host raising it) or `down-host` (the host down, the guest raising it) said. */
+function describeDown(raiser, downed, frameMs, who = { raiser: 'host', downed: 'guest' }) {
+  const down = judgeDown(raiser, downed);
   const at = (frame) => (frame < 0 ? 'never' : `at ${((frame * frameMs) / 1000).toFixed(2)} s`);
-  const line = `the guest went down ${at(down.downHere)} on its screen and ${at(down.downThere)} on the host's; ` +
-    `the host raised it ${at(down.raisedThere)}, and its own screen showed it ${at(down.raisedHere)}`;
+  const line = `the ${who.downed} went down ${at(down.downHere)} on its screen and ${at(down.downThere)} on the ` +
+    `${who.raiser}'s; the ${who.raiser} raised it ${at(down.raisedThere)}, and its own screen showed it ` +
+    `${at(down.raisedHere)}`;
   const problems = [];
-  if (down.downHere < 0 || down.downThere < 0) problems.push('the guest never went down on both screens');
-  if (down.raisedThere < 0 || down.raisedHere < 0) problems.push('the guest was never raised on both screens');
+  if (down.downHere < 0 || down.downThere < 0) problems.push(`the ${who.downed} never went down on both screens`);
+  if (down.raisedThere < 0 || down.raisedHere < 0) {
+    problems.push(`the ${who.downed} was never raised on both screens`);
+  }
   return { line, problems };
 }
 
@@ -1228,6 +1232,7 @@ export function judgeScenario({ name, about, host, guest, frameMs }) {
   if (name === 'stag') add(describeStag(host, guest));
   if (name === 'dodge') add(describeBlows(guest, frameMs));
   if (name === 'down') add(describeDown(host, guest, frameMs));
+  if (name === 'down-host') add(describeDown(guest, host, frameMs, { raiser: 'guest', downed: 'host' }));
   if (name === 'blink') add(describeBlinks(host, guest, frameMs));
   if (name === 'staffs') add(describeStaffs(host, guest));
   if (name === 'rush' || name === 'strike') add(describeRush(host, guest));

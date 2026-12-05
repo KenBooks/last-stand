@@ -25,9 +25,10 @@ link as the lab carries it and stepped with them on the lab's clock at 30 Hz (`S
 with no page). The host wants its fight on the server; every game must meet it, the run start there (its countdown
 held till both games say they're in), the host's game be the fight's guest, both games show the server's foes (within
 3, as their reports come a ping late), all of them copies, while both heroes tap shots at the foe nearest them for
-8 s, their hits reach the server, its wave cleared there come to the choice on both, and both banking end the run on
-the server and bring both games back to the lobby. `--canary`: the host never wants the server, so its own game runs
-the fight (no wave on the server), which must be caught.
+8 s, their hits reach the server, the guest's hero falls and the host's raises him, the server ruling the raise
+(down on both games, then up on both: #1140, "Revive in a party not working"), its wave cleared there come to the
+choice on both, and both banking end the run on the server and bring both games back to the lobby. `--canary`: the
+host never wants the server, so its own game runs the fight (no wave on the server), which must be caught.
 
 `coop --scenarios houses` runs alone, in the village with no run (`node/coopHouses.mjs`, `page/coopHouses.ts`): the
 host stands before the tavern's door and the guest goes into the tavern. The host's game must draw the marker over
@@ -189,9 +190,10 @@ host running round in circles, the guest zigzagging; `foes`: foes chasing them; 
 that chases the host; `evade`, played by a hero with a shot (a ranger or a mage): the guest shooting at a Rift
 Witch and a Sporecaller in turn, which may blink or duck out of its shots as its own game judges them; `dodge`: the
 guest running from every other blow as it sees it coming; `down`: a foe bringing
-the guest down and the host raising it; `blink`, played only by a hero with a blink, `--class mage`: the guest
-blinking between two spots as foes close on it; `rush`, played only by a hero with Bull Rush, `--class warrior`:
-the guest charging through three dazed foes once; `strike`, the same but for a Power Strike charged first and the
+the guest down and the host raising it; `down-host`: the same the other way, the host brought down and the guest
+raising it, its revive key reaching the host's game as its state (#1140); `blink`, played only by a hero with a
+blink, `--class mage`: the guest blinking between two spots as foes close on it; `rush`, played only by a hero with
+Bull Rush, `--class warrior`: the guest charging through three dazed foes once; `strike`, the same but for a Power Strike charged first and the
 charge cast over it 0.35 s from its blow; `throws`: a Cinder Brute 15.5 m off and a Barkhide Hulk 11 m off
 throwing at the guest, which stands, walking only while a vine holds it, the host far off: the Brute's first chunk
 lands in the settling, and from there it throws again before it walks into slamming range); `stag`

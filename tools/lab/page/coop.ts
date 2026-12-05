@@ -108,6 +108,9 @@ const serverSteps = (): Promise<typeof import('./coopServer')> => import('./coop
 export const coopServerSeen = async (): Promise<ServerSeen> => (await serverSteps()).coopServerSeen();
 export const coopServerStrike = async (lab: Lab, strike: { on: boolean }): Promise<void> =>
   (await serverSteps()).coopServerStrike(lab, strike);
+export const coopServerFall = async (): Promise<void> => (await serverSteps()).coopServerFall();
+export const coopServerRaise = async (lab: Lab, raise: { on: boolean }): Promise<void> =>
+  (await serverSteps()).coopServerRaise(lab, raise);
 export const coopWantServer = async (lab: Lab, want: { on: boolean }): Promise<void> =>
   (await serverSteps()).coopWantServer(lab, want);
 
@@ -328,6 +331,8 @@ interface Scenario {
   foes: { type: EnemyId; at: XZ; dazed?: boolean }[];
   /** the guest's life as it starts (unhurt by default) */
   guestLife?: number;
+  /** the host's life as it starts (unhurt by default) */
+  hostLife?: number;
   /** a wave the host lets come for real (its foes thinking and fighting) as the scenario starts, instead of the
    *  foes standing where it puts them */
   wave?: number;
@@ -452,10 +457,11 @@ class Dodger {
 
 let dodger = new Dodger();
 
-/** how near the host comes to raise the guest, m (inside the revive's reach) */
+/** how near a hero comes to raise his partner, m (inside the revive's reach) */
 const RAISE_FROM = 1.4;
 
-/** The host in `down`: it stands until it sees the guest down, then goes to it and holds the revive key. */
+/** The raiser in `down` (the host) and `down-host` (the guest): he stands until he sees his partner down, then
+ *  goes to him and holds the revive key. */
 function raiseInput(): Frame {
   const partner = G.players.find((player) => !player.local);
   if (!partner?.downed) {
@@ -712,6 +718,17 @@ const SCENARIOS: Record<string, Scenario> = {
     pictures: [140, 330, 460, 540],
     hostInput: raiseInput,
     guestInput: () => ({}),
+  },
+  'down-host': {
+    about: 'a foe brings the host down across the arena, and the guest comes and raises it: the guest\'s revive key '
+      + 'reaches the host\'s game as the guest\'s state, which counts it',
+    frames: 900,
+    host: [12, 22],
+    guest: [-10, -12],
+    foes: [{ type: 'mossback', at: [12, 20.4] }],
+    hostLife: 1,
+    hostInput: () => ({}),
+    guestInput: raiseInput,
   },
   evade: {
     about: 'the guest shoots at a Rift Witch and a Sporecaller in turn, each of which may blink or duck out of the way',
@@ -1497,6 +1514,7 @@ export async function coopScenario(lab: Lab, { name, canary }: { name: string; c
   if (play.role === 'guest' && play.extra === null && scenario.guestLife !== undefined) {
     G.player.life = scenario.guestLife;
   }
+  if (play.role === 'host' && scenario.hostLife !== undefined) G.player.life = scenario.hostLife;
   // (on both: the host clears its foes without a word to the guest, whose copies of them would stay where they were)
   clearEnemies();
   if (play.role !== 'host') return;
