@@ -790,7 +790,7 @@ export class SwarmKept {
     /**
      * The game's numbers for the step (`swarm::kept::Tuning`): set before the first step.
      */
-    tune(slow: number, ground_rate: number, keep_bias: number, walk_from: number, idle_period: number, grid_half: number, grid_pad: number): void;
+    tune(slow: number, ground_rate: number, keep_bias: number, walk_from: number, idle_period: number, grid_half: number, grid_pad: number, space_share: number, space_most: number, space_damp: number, idle_under: number): void;
 }
 
 export class SwarmSimulation {
@@ -1114,7 +1114,7 @@ export interface InitOutput {
     readonly swarmkept_register_kind: (a: number, b: number) => number;
     readonly swarmkept_set_clip: (a: number, b: number, c: number, d: number) => void;
     readonly swarmkept_step_and_pack: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => number;
-    readonly swarmkept_tune: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly swarmkept_tune: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
     readonly swarmsimulation_ensure: (a: number, b: number) => number;
     readonly swarmsimulation_ensure_flow: (a: number, b: number, c: number, d: number) => void;
     readonly swarmsimulation_ensure_obstacles: (a: number, b: number) => void;

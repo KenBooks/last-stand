@@ -48,6 +48,9 @@ import { bodyCensus, censusLines } from './bodyRecords';
 import type { EnemyId } from '../../../src/data/enemies';
 import { crowdComing, crowdPictures, foesSeen, wholeAndCopy, type Coming, type Seen } from './perfComing';
 import { isSwarmCoreFrameActive, SC_OUT_PACKED } from '../../../src/entities/swarmCoreBridge';
+import { watchSwaps } from './perfSwaps';
+import { watchJitter } from './perfJitter';
+import { filmRoundHero } from './perfFilm';
 
 /** three's renderer as a tree before #973 has it (an A/B's other commit): its render, which this tree hasn't got */
 type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
@@ -60,6 +63,8 @@ export interface PerfOptions {
   /** with `pictures`, the foe nearest the hero drawn whole and the nearest crowd copy, each pictured and its
    *  colour read, and nothing timed (`perf --one-foe`) */
   oneFoe?: boolean;
+  /** with `coming`: frames round the hero pictured after the timed phase */
+  film?: number;
   /** partners walking round the hero (`perfPartners.ts`), a party's others: 0 to 3 */
   partners?: number;
   biome: BiomeId;
@@ -645,6 +650,8 @@ async function comingPhase(lab: Lab, crowd: Coming, kind: EnemyId, lines: string
   const alive: number[] = [];
   const packed: number[] = [];
   let kept = 0;
+  const swaps = watchSwaps(crowd.foes);
+  const jitter = watchJitter(crowd.foes);
   let first: Seen | null = null;
   const phase = await timePhase(lab, `${crowd.foes.length} ${kind}s coming`, COMING_FRAMES, () => {
     const count = foesSeen(crowd.foes);
@@ -652,6 +659,8 @@ async function comingPhase(lab: Lab, crowd: Coming, kind: EnemyId, lines: string
     seen.push(count.seen);
     alive.push(count.alive);
     if (isSwarmCoreFrameActive()) kept++;
+    swaps.frame();
+    jitter.frame();
     packed.push(crowd.foes.filter((foe) => (foe.swarmOutFlags & SC_OUT_PACKED) !== 0).length);
     return {};
   });
@@ -664,6 +673,7 @@ async function comingPhase(lab: Lab, crowd: Coming, kind: EnemyId, lines: string
   const packedMedian = quantile(packed.toSorted((a, b) => a - b), 0.5);
   lines.push(`the kept swarm stepped the crowd in ${kept} of ${seen.length} frames, ${packedMedian} foes packed `
     + 'by it in the median frame');
+  lines.push(...swaps.lines(), ...jitter.lines());
   if (seenMedian < aliveMedian * COMING_SEEN) problems.push(`the crowd was not all in view: ${seenMedian} of ${aliveMedian}`);
   return phase;
 }
@@ -1061,6 +1071,11 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
       lines.push(...phaseLines(phase, options.device), ...(options.frames ? frameLines(phase) : []));
     }
     for (const name of uncast) problems.push(`${name} was pressed and never cast`);
+    if (crowdOf && options.film) {
+      const film = await filmRoundHero(lab, options.film, crowdOf.zoom);
+      moments.push(...film.moments);
+      lines.push(...film.lines);
+    }
     if (phases.length && phases.every((phase) => phase.frames.every((frame) => frame.cpu === 0))) {
       problems.push('the perf overlay timed nothing: its frames read 0 ms');
     }

@@ -2457,9 +2457,13 @@ export class SwarmKept {
      * @param {number} idle_period
      * @param {number} grid_half
      * @param {number} grid_pad
+     * @param {number} space_share
+     * @param {number} space_most
+     * @param {number} space_damp
+     * @param {number} idle_under
      */
-    tune(slow, ground_rate, keep_bias, walk_from, idle_period, grid_half, grid_pad) {
-        wasm.swarmkept_tune(this.__wbg_ptr, slow, ground_rate, keep_bias, walk_from, idle_period, grid_half, grid_pad);
+    tune(slow, ground_rate, keep_bias, walk_from, idle_period, grid_half, grid_pad, space_share, space_most, space_damp, idle_under) {
+        wasm.swarmkept_tune(this.__wbg_ptr, slow, ground_rate, keep_bias, walk_from, idle_period, grid_half, grid_pad, space_share, space_most, space_damp, idle_under);
     }
 }
 if (Symbol.dispose) SwarmKept.prototype[Symbol.dispose] = SwarmKept.prototype.free;

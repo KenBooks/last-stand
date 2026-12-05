@@ -15,6 +15,7 @@ import { riftBolt, riftBoltTick, riftBoltLaunch, riftBoltImpact, riftBoltFizzle 
 import { telegraph, shockwave, decal, groundFlash } from '../fx/effects';
 import { burst, debris, smokePuff } from '../fx/particles';
 import { flash } from '../fx/lights';
+import { tunable } from '../core/tuning';
 import { addShake } from '../core/renderer';
 import { sfx } from '../core/audio';
 import { rand } from '../util';
@@ -35,6 +36,9 @@ import type { Enemy } from './enemy';
 import type { Player } from './player';
 import type { DamageType, EnemyAIKind } from '../types';
 import { BOSS_AI, ENEMIES, type EnemyId } from '../data/enemies';
+
+/** a slam's light: `--tune slamLight.on=0` leaves it out (lab perf --coming --film, its blinks) */
+const SLAM_LIGHT = tunable('slamLight', { on: 1 });
 
 const _dir = new Vec3();
 const _way = { x: 0, z: 0 };
@@ -249,7 +253,7 @@ const CORE_FX = {
       debris(pos, { count: heavySwarm ? 10 : 22, speed: radius * 2 });
       smokePuff(pos, { count: heavySwarm ? 4 : 10, color: 0x1a1612, size: 1.4, sizeEnd: 3.5, speed: radius });
       if (!heavySwarm || _swarmSlamFx <= 1) decal(pos, { type: 'scorch', size: radius * 1.1, life: heavySwarm ? 3 : 8 });
-      flash({ color, intensity: 40, distance: radius * 4, life: 0.35, pos: { x, y: 1.5, z } });
+      if (SLAM_LIGHT.on) flash({ color, intensity: 40, distance: radius * 4, life: 0.35, pos: { x, y: 1.5, z } });
       addShake(boss ? 0.8 : 0.45);
       sfx.slam();
     }

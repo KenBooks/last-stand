@@ -41,6 +41,12 @@ export default {
       help: 'with --coming, the crowd pictured before it walks: the whole screen and close-ups on its nearest and '
         + 'farthest rows, and one foe at the game\'s own zoom at four times its pixels',
     },
+    film: {
+      kind: 'number',
+      usage: 'n',
+      help: 'with --coming, n frames round the hero pictured one after another once the crowd has closed round him, '
+        + 'at the game\'s own zoom (a flicker among the nearest foes, frame to frame)',
+    },
     'one-foe': {
       kind: 'switch',
       help: 'with --pictures, the foe near the hero drawn whole and the nearest crowd copy, at the game\'s own '
@@ -204,6 +210,7 @@ export default {
       coming: options.coming,
       pictures: Boolean(options.pictures),
       oneFoe: Boolean(options['one-foe']),
+      film: options.film === undefined ? undefined : Math.round(options.film),
       canary: Boolean(options.canary),
       village: Boolean(options.village),
       parts: Boolean(options.parts),

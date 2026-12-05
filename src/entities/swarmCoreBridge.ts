@@ -2,6 +2,7 @@
 // frame that moves, spaces, culls and packs them, and each kind's instances read straight from the engine's memory.
 // The game's own numbers (its clips, plinth, slow, the step's tuning) are handed over as `SwarmKept` is made.
 import { ARENA } from '../data/balance';
+import { tunable } from '../core/tuning';
 import { BIOMES } from '../data/biomes';
 import type { Frustum } from '../engine/api/index.ts';
 import { simulates } from '../net/role';
@@ -32,6 +33,8 @@ export const SC_FLAG_PARTICIPATE_SEP = 1 << 13;
 export const SC_OUT_IN_VIEW = 1 << 0;
 export const SC_OUT_FEATURED = 1 << 1;
 export const SC_OUT_PACKED = 1 << 2;
+/** packed playing its walk clip (the pose bank's choice, held until it slows under `swarmWalk.idleUnder`) */
+export const SC_OUT_WALKS = 1 << 3;
 
 const OBS_BROKEN = 1 << 0;
 const OBS_PROP = 1 << 1;
@@ -78,6 +81,21 @@ let activeThisFrame = false;
  *  0.72 of its distance squared; under 0.15 of its pace it idles, its idle 2.5 s; the obstacles' grid 36 m either way,
  *  padded by the largest foe that isn't a boss (1.6 m). */
 const TUNING = [0.6, 12, 0.72, 0.15, 2.5, 36, 1.6] as const;
+/** The crowd's spacing (Bulwark's `Tuning`): the share of a pair's overlap taken away in a pass, the most a foe is
+ *  pushed a second (m), and the share of its speed into its push let go. */
+const SWARM_SPACE = tunable('swarmSpace', { share: 0.3, most: 0, damp: 0.5 });
+/** A packed foe walking plays its walk clip until it slows under this share of its pace (from standing, past 0.15). */
+const SWARM_WALK = tunable('swarmWalk', { idleUnder: 0.05 });
+/** the spacing's tuning the kept swarm was last handed */
+let spaceTuned = '';
+
+/** The kept swarm tuned again if the spacing's tuning changed since. */
+function tuneSpace(): void {
+  const key = `${SWARM_SPACE.share},${SWARM_SPACE.most},${SWARM_SPACE.damp},${SWARM_WALK.idleUnder}`;
+  if (!core || key === spaceTuned) return;
+  core.tune(...TUNING, SWARM_SPACE.share, SWARM_SPACE.most, SWARM_SPACE.damp, SWARM_WALK.idleUnder);
+  spaceTuned = key;
+}
 
 /** Maps persistent slot index -> Enemy reference (maintained O(1) across swap-remove). */
 const slotToEnemy: Enemy[] = [];
@@ -98,12 +116,17 @@ function bootSwarmCore(): void {
   memory = rustMemory();
   if (!calls || !memory) return;
   core = new calls.SwarmKept();
-  core.tune(...TUNING);
+  spaceTuned = '';
+  tuneSpace();
   SWARM_CLIPS.forEach((clip, index) => core!.set_clip(index, clip.start, clip.frames));
 }
 
 /** True when the engine's kept swarm is loaded and eligible for the active run. */
+/** `--tune swarmKept.on=0` steps the crowd as before the kept swarm (Bulwark's `SwarmSimulation`), to compare */
+const SWARM_KEPT = tunable('swarmKept', { on: 1 });
+
 export function isSwarmCoreActive(): boolean {
+  if (!SWARM_KEPT.on) return false;
   if (!core) bootSwarmCore();
   if (!core || !memory) return false;
   if (!G.run || G.run.training || G.arena?.room || !simulates()) return false;
@@ -378,6 +401,7 @@ export function stepAndPackSwarmCore(
   wasmFlowMatchFn: (e: Enemy) => boolean,
 ): SwarmCoreStepResult | null {
   if (!core || !memory || G.arena?.room) return null;
+  tuneSpace();
   syncArenaToCore();
 
   const n = list.length;
