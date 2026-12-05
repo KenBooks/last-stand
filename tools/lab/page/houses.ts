@@ -7,13 +7,14 @@
 // together; the library's Codex opening the in-game guide, put away by Esc; its scholar talked to by E, the talk card
 // within the window, a reply's key leading on to his rumour, Esc ending it; and the door inside by E putting him back
 // before the cottage's door, the village shown again and the room hidden, the
-// yard's dummies still on their spots. Each in another of the views.
+// yard's dummies still on their spots. Each in another of the views. A room within another (the player's living room,
+// behind the records room) is walked into through the other, by the door in its back wall, and out the same way.
 import { boundsOf, Box3, Mesh, Node, Vec3 } from './sceneApi.ts';
 import { boxOf } from './lab';
 import { plantLayout } from './kitPlant';
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
-import { HOUSES, ROOM_IDS, insideOf, outsideOf, type RoomId } from '../../../src/data/houses';
+import { doorHouse, HOUSES, ROOM_IDS, insideOf, outsideOf, roomAt, sceneBounds, type RoomId } from '../../../src/data/houses';
 import { objectNear, villageObject } from '../../../src/game/village';
 import { chronicleOf } from '../../../src/game/chronicle';
 import { writeRecords } from '../../../src/game/rooms';
@@ -21,10 +22,15 @@ import { faceCamera, settleCamera, viewMode, type ViewMode } from '../../../src/
 import { groundHeight } from '../../../src/world/ground';
 import { toVillage } from './village';
 import { holdThroughDoor } from './housesDoor';
+import { throughDoorway } from './housesDoorway';
+import { throughTheWall } from './housesThrough';
+import { ownCutNow, roomGroup } from './roomFrame';
 import { doorFacesSteady } from './housesFaces';
+import { plasterSeams, wallPictures } from './housesPlaster';
 import { ownZoom, zoomGivenBack, zoomInRoom } from './housesZoom';
 import { YARD_DUMMIES, type VillageObject } from '../../../src/data/village';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
+import { RUST } from '../../../src/engine/index';
 import { resolveWorld } from '../../../src/world/collision';
 import type { Enemy } from '../../../src/entities/enemy';
 
@@ -45,15 +51,21 @@ const WALK = 150;
 const PLACED_WITHIN = 0.3;
 /** how far inside its walls' inner faces the hero walked into the back wall must still stand (m) */
 const KEPT_IN = 0.1;
-/** where across each room (x, m) a walk from the door to the back wall meets nothing standing in it */
-const LANES: Record<RoomId, number> = { records: -1.6, tavern: 2.2, library: -1.45, merchant: -3.2 };
+/** where across each room (x, m) a walk from the door to the back wall meets nothing standing in it (Homestead's
+ *  between the round table and the stair, on under the loft's west end to the back wall; the records' far over to the
+ *  west: held into a wall a body slides along it toward its door, and from 1.6 m off the open doorway into the
+ *  Homestead he slid into it and through) */
+const LANES: Record<RoomId, number> = { home: -2.95, records: -3.2, tavern: 2.2, library: -1.45, merchant: -3.2 };
 /** how far from its back wall's face a walk down its lane may stop (m): the library's cases stand out from the wall */
-const BACK_STOP: Record<RoomId, number> = { records: 0.85, tavern: 0.85, library: 1.45, merchant: 0.85 };
+const BACK_STOP: Record<RoomId, number> = { home: 0.85, records: 0.85, tavern: 0.85, library: 1.45, merchant: 0.85 };
 /** how far a yard dummy may stand from its spot after a visit (m): the lobby's foes stand in the village's frame, and
  *  kept in the room's walls as he stood inside, they were shoved into its corner by the fountain and left there */
 const DUMMY_KEPT = 0.05;
 /** each visit: the house and the view it's walked in */
 const VISITS: readonly { id: RoomId; view: ViewMode }[] = [
+  { id: 'home', view: 'top' },
+  // (over the shoulder too: its open doorway pictured from either side, the crest over it, the ledger by it)
+  { id: 'home', view: 'third' },
   { id: 'records', view: 'top' },
   { id: 'tavern', view: 'third' },
   { id: 'records', view: 'first' },
@@ -73,6 +85,23 @@ interface Visit {
 /** the pipelines the engine has made so far (`src/engine/pipelinesAside.ts`): three compiles no program for the scene
  *  under it, and its count of them read 0 whatever was drawn */
 const programs = (): number => PIPELINES.made;
+
+/** What the pipelines asked for since the census held `from` are, with how many of each. */
+function madeSince(from: number): string {
+  const counts = new Map<string, number>();
+  for (const asked of PIPELINES_ASKED.slice(from)) counts.set(asked.what, (counts.get(asked.what) ?? 0) + 1);
+  const named = [...counts].map(([what, count]) => `${count} ${what}`).join('; ') || 'none named';
+  return `${named}; drawn by ${meshesMetFirst()}`;
+}
+
+/** The meshes drawn by the batches whose pipeline a frame's draw met first (the engine's note, as `lab pipelines`
+ *  reads it), by name: what to hand over ahead. */
+function meshesMetFirst(): string {
+  const bridge = RUST.bridge as { askedInDraw?: (scene: Node) => { mesh: Mesh }[] } | null;
+  const meshes = bridge?.askedInDraw?.(G.scene) ?? [];
+  const names = meshes.map(({ mesh }) => `${mesh.parent?.name ?? '?'} / ${mesh.name || 'unnamed'}`);
+  return [...new Set(names)].join(', ') || 'no mesh noted';
+}
 const yardDummies = (): Enemy[] => G.enemies.filter((e) => e.def.dummy);
 
 /** How far each of the yard's dummies stands from its spot (`YARD_DUMMIES`, in the order they were stood). */
@@ -126,6 +155,16 @@ export async function stand(lab: Lab, [x, z]: readonly [number, number], facing:
   await lab.step(SETTLE);
 }
 
+/** The hero put at (x, z) facing `facing`, the camera turned behind him to look his way, and let settle: a picture of
+ *  what's before him (the camera keeps its own turn as he's stood, and the doorway's picture from the living room
+ *  looked into the room, away from it). */
+async function lookingAt(lab: Lab, at: readonly [number, number], facing: number): Promise<void> {
+  await stand(lab, at, facing);
+  faceCamera(facing);
+  settleCamera(G.player.pos);
+  await lab.step(SETTLE);
+}
+
 /** The view switched by V, as the player switches it, until it's `view`. */
 export async function viewAs(lab: Lab, view: ViewMode): Promise<void> {
   for (let presses = 0; viewMode() !== view && presses < 3; presses++) {
@@ -143,14 +182,16 @@ export async function useByE(lab: Lab, o: VillageObject, problems: string[]): Pr
   await lab.step(1, () => ({ keys: ['e'] }));
 }
 
-/** Whether the room's walls keep the camera and the hero inside (m to spare), in the room's frame. */
+/** Whether the walls of room `id`'s house keep the camera and the hero inside (m to spare): its scene's, the two
+ *  rooms of a house of two and the doorway between them. */
 function inside(id: RoomId, at: Vec3, spare: number): boolean {
-  const [hx, hz] = HOUSES[id].half;
-  return Math.abs(at.x) < hx + spare && Math.abs(at.z) < hz + spare && at.y < HOUSES[id].high + spare;
+  const { x0, x1, z0, z1, high } = sceneBounds(id);
+  const within = (v: number, from: number, to: number): boolean => v > from - spare && v < to + spare;
+  return within(at.x, x0, x1) && within(at.z, z0, z1) && at.y < high + spare;
 }
 
 /** Which of the room's walls and its ceiling are cut away now. */
-const cutAway = (id: RoomId): string[] => G.arena.rooms![id].cutNow();
+const cutAway = ownCutNow;
 
 /** The room's cut away walls as the view should have them: from above the front and the ceiling, else none. */
 function cutAwayProblems(id: RoomId, view: ViewMode): string[] {
@@ -162,7 +203,12 @@ function cutAwayProblems(id: RoomId, view: ViewMode): string[] {
     return [...standing, ...wrong.map(() => `${id} from above: the back wall is cut away`)];
   }
   const problems = cut.map((name) => `${id} in ${view}: the ${name} is cut away`);
-  if (!inside(id, G.camera.position, 0.05)) problems.push(`${id} in ${view}: the camera stands outside the room`);
+  // (the camera passes a room's walls in the close views, each a ghost of itself as it stands past it: outside the
+  // room with none a ghost, it looks at a wall's back, or from inside one)
+  const ghosts = G.arena.rooms![id].ghostNow?.() ?? [];
+  if (!inside(id, G.camera.position, 0.05) && !ghosts.length) {
+    problems.push(`${id} in ${view}: the camera stands outside the room, no wall a ghost`);
+  }
   return problems;
 }
 
@@ -315,17 +361,35 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   const lines: string[] = [];
   const problems: string[] = [];
   await viewAs(lab, view);
-  const door = villageObject(`${id}Door`)!;
+  // (a room within another: in at that one's door, then through the door in its back wall)
+  const within = HOUSES[id].within;
+  const door = villageObject(`${doorHouse(id)}Door`)!;
   const out = outsideOf(id);
   await stand(lab, door.stand, out.facing + Math.PI);
   // (from above, a zoom of his own outside, out past a room's: given back as he comes out)
   if (view === 'top') ownZoom();
   const before = programs();
+  const askedBefore = PIPELINES_ASKED.length;
   // (held, as a player holds it: a tap first, which must take him nowhere; pictured mid-hold at each house's first)
   const first = VISITS.findIndex((v) => v.id === id) === VISITS.findIndex((v) => v.id === id && v.view === view);
   const held = await holdThroughDoor(lab, door, moments, first ? `houses-${id}-hold-${view}` : null, canary);
   const tapCaught = held.some((p) => p.includes('a tap of E'));
   if (!canary) problems.push(...held);
+  // (the canary's jump as he crosses the doorway, caught as a step no walk takes: a room within another's alone)
+  let doorwayCaught = !within;
+  if (within) {
+    await lab.until(() => G.arena.room === within, DOOR_FRAMES, `${within}'s door never took him in`);
+    await lab.step(SETTLE);
+    // (walked through its open doorway, no door to hold: pictured from before it first, the room beyond lit)
+    if (view !== 'top') {
+      await lookingAt(lab, [0, roomAt(within) - (HOUSES[within].half[1] - 1.9)], Math.PI);
+      moments.push(await lab.screen(`houses-${id}-doorway-from-${within}-${view}`));
+    }
+    const walked = await throughDoorway(lab, within, id, canary);
+    lines.push(walked.line);
+    problems.push(...walked.problems);
+    doorwayCaught = walked.problems.some((p) => p.includes('in a frame'));
+  }
   await lab.until(() => G.arena.room === id, DOOR_FRAMES, `${id}'s door never took him in`);
   await lab.step(SETTLE, () => {
     if (canary) keepDummiesInWorld();
@@ -333,13 +397,15 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   });
   const into = insideOf(id);
   const placed = Math.hypot(G.player.pos.x - into.x, G.player.pos.z - into.z);
-  if (placed > PLACED_WITHIN) problems.push(`${id}: he came in ${placed.toFixed(2)} m from the door's inside`);
+  // (a room within another's is walked into through its open doorway, where he comes out by it: `throughDoorway`)
+  if (!within && placed > PLACED_WITHIN) problems.push(`${id}: he came in ${placed.toFixed(2)} m from the door's inside`);
   if (villageShown()) problems.push(`${id}: the village is drawn inside the room`);
   if (!roomShown(id)) problems.push(`${id}: the room isn't shown`);
   const seenFoes = G.enemies.filter((e) => e.model.kit.u.uDissolve.value < 1).length;
   if (seenFoes) problems.push(`${id}: ${seenFoes} of the lobby's foes drawn in the room`);
   problems.push(...cutAwayProblems(id, view));
   const compiled = programs() - before;
+  const made = madeSince(askedBefore);
   // (no two faces round its door in one plane, from inside and from above)
   const faces = first ? doorFacesSteady(id, canary) : null;
   if (faces) {
@@ -350,10 +416,16 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   // (its trophies hung again for the bosses beaten: the check showed every part)
   if (id === 'records') writeRecords();
   const caught = canary ? tapCaught && (faces?.places ?? 0) > 0 : undefined;
-  if (compiled && !canary) problems.push(`${id} in ${view}: ${compiled} pipelines made going in`);
+  if (compiled && !canary) problems.push(`${id} in ${view}: ${compiled} pipelines made going in (${made})`);
   lines.push(`${id} in ${view}: in at ${G.player.pos.x.toFixed(2)},${G.player.pos.z.toFixed(2)}; cut away: `
     + `${cutAway(id).join(', ') || 'none'}; pipelines made ${compiled}`);
   moments.push(await lab.screen(`houses-${id}-${view}`));
+  // (the living room through the ghost of the wall between the rooms, the camera in the Hall of Records)
+  if (id === 'home' && view === 'third') {
+    const through = await throughTheWall(lab, moments, view);
+    lines.push(...through.lines);
+    problems.push(...through.problems);
+  }
   if (id === 'tavern' && view === 'third') {
     // (the shelf pottery and the sign's clearance from the ridge, close enough to judge what the player met in #733)
     moments.push(lab.picture('houses-tavern-pottery', ['back'], [], {
@@ -380,14 +452,15 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   await stand(lab, [LANES[id], G.player.pos.z], Math.PI);
   const from = G.player.pos.z;
   await lab.step(WALK, () => ({ keys: ['w'] }));
-  const [, hz] = HOUSES[id].half;
+  // (its back wall's face in its house's scene: the hall of records' is against the living room's front)
+  const back = roomAt(id) - HOUSES[id].half[1];
   const walked = from - G.player.pos.z;
-  const reached = G.player.pos.z < -hz + BACK_STOP[id];
+  const reached = G.player.pos.z < back + BACK_STOP[id];
   if (!reached) problems.push(`${id}: walking at the back wall he stopped ${walked.toFixed(2)} m on, short of it`);
-  if (G.player.pos.z < -hz + KEPT_IN) {
+  if (G.player.pos.z < back + KEPT_IN) {
     problems.push(`${id}: walked through the back wall to z ${G.player.pos.z.toFixed(2)}`);
   }
-  lines.push(`${id}: walked at the back wall to z ${G.player.pos.z.toFixed(2)} (its face at ${-hz})`);
+  lines.push(`${id}: walked at the back wall to z ${G.player.pos.z.toFixed(2)} (its face at ${back})`);
   if (id === 'records') {
     const trophies = trophyProblems(['colossus']);
     lines.push(trophies.line);
@@ -402,12 +475,27 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
     problems.push(...talk.problems);
     talkCaught = talk.caught;
   }
-  // (out by its door inside, held as going in was: pictured mid-hold, its frame and leaf as he sees them)
-  const way = villageObject(`${id}Out`)!;
-  await stand(lab, way.stand, 0);
-  if (view !== 'top') moments.push(await lab.screen(`houses-${id}-door-inside-${view}`));
+  // (out by its door inside, held as going in was: pictured mid-hold, its frame and leaf as he sees them; a room within
+  // another's walked out of through its open doorway, with no door to hold)
   const leaving = programs();
-  problems.push(...await holdThroughDoor(lab, way, moments, first ? `houses-${id}-hold-out-${view}` : null));
+  if (!within) {
+    const way = villageObject(`${id}Out`)!;
+    await stand(lab, way.stand, 0);
+    if (view !== 'top') moments.push(await lab.screen(`houses-${id}-door-inside-${view}`));
+    problems.push(...await holdThroughDoor(lab, way, moments, first ? `houses-${id}-hold-out-${view}` : null));
+  } else {
+    if (view !== 'top') {
+      await lookingAt(lab, [0, roomAt(id) + HOUSES[id].half[1] - 1.9], 0);
+      moments.push(await lab.screen(`houses-${id}-doorway-inside-${view}`));
+    }
+    const walked = await throughDoorway(lab, id, within);
+    lines.push(walked.line);
+    problems.push(...walked.problems);
+    await lab.step(SETTLE);
+    const outer = villageObject(`${within}Out`)!;
+    await stand(lab, outer.stand, 0);
+    problems.push(...await holdThroughDoor(lab, outer, moments, null));
+  }
   await lab.until(() => G.arena.room === null, DOOR_FRAMES, `${id}'s door inside never let him out`);
   if (canary) G.arena.rooms![id].group.visible = true;
   await lab.step(SETTLE);
@@ -427,7 +515,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   return {
     lines,
     problems,
-    caught: plantTalk ? talkCaught === true : canary ? caught === true && leftShown && dummiesMoved && zoomCaught : undefined,
+    caught: plantTalk ? talkCaught === true : canary ? caught === true && leftShown && dummiesMoved && zoomCaught && doorwayCaught : undefined,
   };
 }
 
@@ -471,13 +559,16 @@ function fixturesClear(canary: boolean): { lines: string[]; problems: string[]; 
   const lines: string[] = [];
   const problems: string[] = [];
   let caught = false;
-  for (const [i, id] of ROOM_IDS.entries()) {
-    const room = G.arena.rooms![id].group;
+  // (the canary lifts the first room's chandelier that has one: the living room has none)
+  let toLift = canary;
+  for (const id of ROOM_IDS) {
+    const room = roomGroup(id);
     room.updateMatrixWorld(true);
     const ceiling = room.getObjectByName('ceiling');
     if (!ceiling) throw new Error(`lab: houses: the ${id} has no ceiling named`);
     const fixtures = room.children.filter((child) => child.name === 'chandelier');
-    const lifted = canary && i === 0 ? fixtures[0] : undefined;
+    const lifted = toLift ? fixtures[0] : undefined;
+    if (lifted) toLift = false;
     const beams = partBoxes(ceiling).map((box) => shrunk(box, TOUCH));
     if (!beams.length) throw new Error(`lab: houses: the ${id}'s ceiling has no parts to read`);
     let through = 0;
@@ -556,17 +647,23 @@ export async function houses(lab: Lab, options: HousesOptions): Promise<Report> 
     const plantTalk = options.canary && id === 'library' && view === 'third';
     visits.push(await visit(lab, id, view, options.canary && i === 0, moments, plantTalk));
   }
+  // (every room's front wall over his shoulder, its plaster's seams as the owner saw them, whatever rooms are visited:
+  // a change to the shell shows in each; then every room's walls read)
+  await wallPictures(lab, ROOM_IDS, moments);
   moments.push(await yardPicture(lab));
   const fixtures = fixturesClear(options.canary);
-  const lines = [`houses: ${options.rooms ? options.rooms.join(', ') : ROOM_IDS.join(', ')}`, ...fixtures.lines, ...visits.flatMap((v) => v.lines)];
-  const problems = [...fixtures.problems, ...visits.flatMap((v) => v.problems)];
+  const plaster = plasterSeams(options.canary);
+  const lines = [`houses: ${options.rooms ? options.rooms.join(', ') : ROOM_IDS.join(', ')}`, ...fixtures.lines,
+    ...plaster.lines, ...visits.flatMap((v) => v.lines)];
+  const problems = [...fixtures.problems, ...plaster.problems, ...visits.flatMap((v) => v.problems)];
   if (!options.canary) return { text: lines.join('\n'), problems, moments };
   const talked = visits.find((v, i) => VISITS[i].id === 'library' && VISITS[i].view === 'third');
-  const caught = visits[0].caught === true && talked?.caught === true && fixtures.caught;
+  const caught = visits[0].caught === true && talked?.caught === true && fixtures.caught && plaster.caught;
   lines.push(`canary: ${caught ? 'caught' : 'missed'} (the dummies kept in the room's `
     + 'walls, the room left drawn going out, a tap through a door made a press, a sheet in the door frame, the zoom '
     + `let go in a room: ${visits[0].caught ? 'found' : 'unseen'}; `
     + `the scholar's talk card wider than the window: ${talked?.caught ? 'found' : 'unseen'}; `
-    + `a chandelier lifted, the tavern sign returned and the library boards sunk into their beams and rail: ${fixtures.caught ? 'found' : 'unseen'})`);
+    + `a chandelier lifted, the tavern sign returned and the library boards sunk into their beams and rail: ${fixtures.caught ? 'found' : 'unseen'}; `
+    + `a plaster face slid along its wall and one tinted, in every room: ${plaster.caught ? 'found' : 'unseen'})`);
   return { text: lines.join('\n'), problems: caught ? [] : ['canary: a planted fault went unseen'], moments };
 }

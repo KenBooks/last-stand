@@ -21,6 +21,7 @@ import { anchorLabel, floatText, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
 import { inYard, villageObject } from './village';
+import { doorHouse, HOUSES, sameScene, type RoomId } from '../data/houses';
 import { groundDrops } from './groundItems';
 import { isWarm, want } from './warm';
 
@@ -212,7 +213,20 @@ const MARKER = { yard: { says: 'Training yard', high: 2.8 }, shade: { says: SHAD
 
 /** What the marker over `at` says: the place's name. */
 const markerSays = (at: TutorialPlace): string =>
-  (at === 'yard' || at === 'shade' || at === 'drop' ? MARKER[at].says : villageObject(at)?.name ?? '');
+  (at === 'yard' || at === 'shade' || at === 'drop' ? MARKER[at].says : placeName(at));
+
+/** A village object's name for its marker, with the house it's in while he's outside it ("Stash, in Homestead"). */
+function placeName(at: TutorialPlace): string {
+  const o = villageObject(at);
+  if (!o) return '';
+  if (!o.room || o.room === (G.arena.room ?? null)) return o.name;
+  // (in the other room of the house he's in, by that room's name: "Stash, in the Living Room")
+  const there = sameScene(o.room, G.arena.room);
+  return there ? `${o.name}, in the ${HOUSES[o.room].roomName ?? HOUSES[o.room].name}` : `${o.name}, in ${HOUSES[o.room].name}`;
+}
+
+/** The door that leads toward room `room` from the village: its house's. */
+const doorTo = (room: RoomId): string => `${doorHouse(room)}Door`;
 
 /** Where the marker stands: over the step's place, while the tutorial shows and he isn't there yet. */
 function markerAt(): { x: number; y: number; z: number } | null {
@@ -227,7 +241,10 @@ function markerAt(): { x: number; y: number; z: number } | null {
     return d ? { x: d.x, y: groundHeight(d.x, d.z) + MARKER.drop.high, z: d.z } : null;
   }
   if (at === 'yard') return { x: YARD.x, y: groundHeight(YARD.x, YARD.z) + MARKER.yard.high, z: YARD.z };
-  const o = villageObject(at);
+  // (a place inside a house, the stash's chest in his own: marked at its door while he's outside it, and over it
+  // wherever he is in that house, its rooms one scene)
+  const inside = villageObject(at);
+  const o = inside?.room && !sameScene(inside.room, G.arena.room) ? villageObject(doorTo(inside.room)) : inside;
   if (!o) return null;
   return { x: o.at[0], y: groundHeight(o.at[0], o.at[1]) + Math.min(o.tall, MARKER_MOST) + MARKER_OVER, z: o.at[1] };
 }

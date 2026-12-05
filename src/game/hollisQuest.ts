@@ -11,6 +11,7 @@ import { PARCHMENTS, type ParchmentSpot } from '../data/quests/hollis';
 import { peekProfile, saveProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
 import type { VillageObject } from '../data/village';
+import { placedInScene } from '../data/houses';
 import { villageUse } from './villageUses';
 import { parchmentSounds } from '../core/sounds/parchment';
 
@@ -169,9 +170,9 @@ function completeQuest(): void {
   emit('questCompleted');
 }
 
-/** every parchment as a village object (built by world/parchments.ts, worked here) */
+/** every parchment as a village object (built by world/parchments.ts, worked here), a room's placed in its scene */
 export function parchmentObjects(): VillageObject[] {
-  return PARCHMENTS.map((p) => ({
+  return PARCHMENTS.map((p) => placedInScene({
     id: `parchment-${p.id}`, use: 'parchment', room: p.room, at: [...p.at] as [number, number],
     reach: 2.2, stand: p.stand ? [...p.stand] as [number, number] : [p.at[0], p.at[1] + 0.6], label: 1.1, tall: 1.2,
     name: 'Lost parchment', verb: 'Take the parchment',

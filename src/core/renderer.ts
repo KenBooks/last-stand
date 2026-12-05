@@ -668,6 +668,9 @@ export function stageCamera(shot: Shot | null, cut = false): void {
   stage.shot = shot;
 }
 
+/** Whether a staged shot has the camera (the village keeps the object in use meanwhile: game/village.ts). */
+export const cameraStaged = (): boolean => !!stage.shot;
+
 /** The camera on its staged shot, gliding there. */
 function onStage(cam: PerspectiveCamera, shot: Shot, dt: number): void {
   const k = 1 - Math.exp(-(shot.glide ?? STAGE_GLIDE) * dt);
@@ -783,7 +786,11 @@ function shoulderClear(pivot: Vec3, x: number, z: number): void {
  * a harness stands it behind (`boomStandsBehind`).
  */
 function cameraWall(): CameraWall | null {
-  const wall = boomThrough ? null : G.arena?.wall;
+  // (in a house's room its own alone, the ceilings it stays under: the camera passes the room's walls, each a ghost
+  // as it stands past it, where drawn in by them it came in close behind him at every wall and the doorway, from
+  // Victor's review of #1076: "camera should be see through, not zoom/in constantly.. its annoying")
+  const room = G.arena?.room ? G.arena.rooms[G.arena.room] : null;
+  const wall = boomThrough ? null : room ? room.camera : G.arena?.wall;
   if (!wall) return null;
   cameraWallOf.wall = wall;
   return cameraWallOf;

@@ -32,6 +32,8 @@ import { builtInSlices } from '../entities/models/steps';
 import { buildHeroHall } from './heroHall';
 import { buildRooms } from './houses';
 import { mergeRoom } from './rooms';
+import { scenesOf } from './houseScene';
+import { sceneOf } from '../data/houses';
 import type { RoomId } from '../data/houses';
 import { restoreProps, state as propState } from './destructible';
 import { emit } from '../events';
@@ -204,7 +206,9 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   scene.add(hallGroup);
   // (the village's houses walked into, each a room shown in its place: `showRoom`)
   const rooms = await buildRooms(painted);
-  for (const r of Object.values(rooms)) {
+  // (each house's scene once: a house of two rooms is one, both its rooms' ids)
+  const scenes = scenesOf(rooms);
+  for (const r of scenes) {
     await painted();
     bakeStaticShadows(r.group);
     trimShadowCasters(r.group, shadowCameraFor(moon, r.look));
@@ -214,12 +218,15 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     r.group.updateMatrixWorld(true);
     scene.add(r.group);
   }
-  const roomGroups = Object.values(rooms).map((r) => r.group);
+  const roomGroups = scenes.map((r) => r.group);
   // (on WebGPU their point lights are drawn by one rig: its lit pipelines are keyed by its lights' ids)
   const groups = [...Object.values(places).map((place) => place.group), hallGroup, ...roomGroups];
   rigPointLights(scene, groups);
   /** Whether `groups` have as many point lights each, and as many casting (dev builds: a mismatch says so). */
-  function checkLights(groups: Node[]): void {
+  function checkLights(placed: Node[]): void {
+    // (a house's scene of two rooms counted a room at a time: each is lit as a place is, and the two seen together
+    // light the house's one scene, 20 lights where the engine lights 32, villageBudgets' room stands)
+    const groups = placed.flatMap((g) => (g.userData.rooms as Node[] | undefined) ?? [g]);
     const lights = groups.map((g) => { let n = 0; g.traverse((o) => { if ((o as PointLight).isPointLight) n++; }); return n; });
     if (new Set(lights).size > 1) console.error(`Places must have the same number of point lights (switching recompiles every shader): ${lights}`);
     // (and as many casting: each is written out in every lit program, `loopPointLights`; the village's own two count
@@ -270,7 +277,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   const shownGroup = (): Node => (room ? rooms[room].group : hallShown ? hallGroup : placeOf(shown).group);
   /** Every place's group built, the hall's room and the houses' rooms: what may stand where the player is. */
   const everyPlace = (): Node[] => [
-    ...Object.values(places).map((place) => place!.group), hallGroup, ...Object.values(rooms).map((r) => r.group),
+    ...Object.values(places).map((place) => place!.group), hallGroup, ...scenes.map((r) => r.group),
   ];
   /**
    * What's wrong with what the frame is about to draw where the player stands: every place but the one shown
@@ -353,7 +360,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     /** every place's and room's seats, shown or not (their outlines warmed at load) */
     allSeats(): Seat[] {
       const inPlaces = (Object.values(places) as { b: Biome }[]).flatMap((p) => p.b.seats ?? []);
-      return [...inPlaces, ...Object.values(rooms).flatMap((r) => r.seats)];
+      return [...inPlaces, ...scenes.flatMap((r) => r.seats)];
     },
     /** what an idle hero sits on in place `id`, shown or not */
     seatsOf(id: PlaceId): readonly Seat[] { return places[id]?.b.seats ?? []; },
@@ -412,6 +419,12 @@ export async function buildArena(scene: World, renderer: GameScreen) {
      *  the scene's, its wall and circles what bodies meet. Its lights are as many as a place's, so it compiles nothing. */
     showRoom(id: RoomId | null) {
       if (id === room) return;
+      // (walked from one room of a house into the other: one scene, nothing shown or hidden, the same floor and look)
+      if (id && room && rooms[id] === rooms[room]) {
+        room = id;
+        emit('roomShown', id);
+        return;
+      }
       if (room) rooms[room].group.visible = false;
       room = id;
       if (!id) { show(shown); emit('roomShown', null); return; }
@@ -456,7 +469,7 @@ export async function buildArena(scene: World, renderer: GameScreen) {
       }
       if (import.meta.env.DEV) checkPlaces();
       // (what goes on in the houses whether they're shown or not: the tavern's keeper at his work)
-      for (const r of Object.values(rooms)) r.always?.(dt);
+      for (const r of scenes) r.always?.(dt);
       if (room) rooms[room].update(dt, t);
       else if (hallShown) hall.update(dt, t); else active.update(dt, t);
       if (shown === 'village' && !hallShown && !room) {
@@ -464,7 +477,8 @@ export async function buildArena(scene: World, renderer: GameScreen) {
         setColours(villageLook);
       }
       // (the still shadows of its warmest lights, drawn again when what stands in it changed: shown, broken, rolled)
-      const now = room ?? (hallShown ? 'hall' : shown);
+      // (a house's scene by its own room: walked from one of its rooms into the other, nothing it stands changed)
+      const now = (room && sceneOf(room)) ?? (hallShown ? 'hall' : shown);
       // (and a lamp's, as it takes a casting light: `lampShadow`)
       const lamps = lampShadowsAsked();
       // (and the sun's where it's kept: as it goes round, a redraw every 20 s or so)

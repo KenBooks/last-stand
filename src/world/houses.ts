@@ -1,9 +1,11 @@
 // The houses' rooms, each built by its file in world/houses/ (its `build`, of the rooms' kit in world/rooms.ts; its
 // cottage, size and what's used in it are its file in data/houses/): a new house is a file in each folder, and touches
-// no list. Built once at boot, each into a group of its own, hidden till shown (`Arena.showRoom`).
+// no list. Built once at boot, each into a group of its own, hidden till shown (`Arena.showRoom`); a house of two
+// rooms is one scene of both (houseScene.ts).
 import { Node } from '../engine/api/index.ts';
 import { ROOM_IDS, type RoomId } from '../data/houses';
 import type { Room } from './rooms';
+import { joinHouses } from './houseScene';
 
 /** each house's room's builder, by its file's name (its `RoomId`) */
 const BUILDERS = import.meta.glob<(group: Node) => Room>('./houses/*.ts', { eager: true, import: 'build' });
@@ -15,7 +17,8 @@ function builderOf(id: RoomId): (group: Node) => Room {
   return build;
 }
 
-/** Every house's room built, each into a group of its own (hidden till shown), `pause` awaited before each. */
+/** Every house's room built, each into a group of its own (hidden till shown), `pause` awaited before each; the
+ *  rooms of a house of two one scene, both ids its `Room`. */
 export async function buildRooms(pause: () => Promise<void>): Promise<Record<RoomId, Room>> {
   const rooms = {} as Record<RoomId, Room>;
   for (const id of ROOM_IDS) {
@@ -25,5 +28,5 @@ export async function buildRooms(pause: () => Promise<void>): Promise<Record<Roo
     group.name = `room ${id}`;
     rooms[id] = builderOf(id)(group);
   }
-  return rooms;
+  return joinHouses(rooms);
 }

@@ -14,7 +14,7 @@ export const GLOBALS = {
   seeHall: 352, seeKinds: 360, floats: 1000,
   // (past what the page clears each frame: the lights' grid, the engine's own, and the arms' view)
   cells: 1000, armsView: 1004, lightCache: 1020, takers: 1032, cacheOwn: 1048, sight: 1084, openingsSize: 1100,
-  openings: 1104, all: 1136,
+  openings: 1104, seeMore: 1136, all: 1776,
 };
 /** the sun's shadow map, a side, where the game has no sun to say (`SHADOW_SIZE` in the engine's gpu.rs) */
 const SHADOW_SIZE = 2048;

@@ -1,17 +1,20 @@
 // The village's houses walked into (data/houses.ts, world/rooms.ts): a door used takes the hero into its room, shown in
 // the village's stead (`Arena.showRoom`), and its door inside back out before the cottage's door; the walls the camera
 // stands outside of left out every frame (`Room.cutAway`); the house of records' boards and trophies written from the
-// save slot's heroes' records as he comes in. A run or the hall of heroes taking the lobby from under him takes him out.
+// save slot's heroes' records as he comes in. A house of two rooms is one scene (world/houseScene.ts): the room he's in
+// is the one his side of the wall between them is, nothing shown, moved or loaded as he walks through its doorway. A
+// run or the hall of heroes taking the lobby from under him takes him out.
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
-import { HOUSES, insideOf, outsideOf, ROOM_IDS, TROPHIES, type RoomId } from '../data/houses';
+import { ENTER_IN, HOUSES, insideOf, outsideOf, roomOfScene, roomsOfScene, ROOM_IDS, sameScene, TROPHIES, type RoomId } from '../data/houses';
+import { circletOnShow } from '../world/trophies/circlet';
 import { BIOMES, BIOME_IDS, bossesOf, rungBoss } from '../data/biomes';
 import { CLASSES, CLASS_IDS } from '../data/classes/index';
 import { ENEMIES, type EnemyId } from '../data/enemies';
 import { RARITIES } from '../data/items';
 import { peekProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
-import { faceCamera, holdZoom, settleCamera } from '../core/renderer';
+import { faceCamera, holdZoom, settleCamera, viewMode } from '../core/renderer';
 import { HERO_RADIUS } from '../entities/player';
 import { resolveWorld } from '../world/collision';
 import { groundHeight } from '../world/ground';
@@ -21,6 +24,8 @@ import { clearProjectiles } from '../combat/projectiles';
 import { clearFloaters } from '../ui/floaters';
 import { rand } from '../util';
 import { chronicleOf, favouriteSkill } from './chronicle';
+import { arrangementOf } from '../loot/decor';
+import { showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm } from './warm';
 import { builtInSlices } from '../entities/models/steps';
 import { painted } from '../world/arena';
@@ -111,15 +116,29 @@ export function seatEveryFolk(): Promise<void> {
 /** Whether every house's folk are seated (the lab's boot waits for it with every need). */
 export const everyFolkSeated = (): boolean => ROOM_IDS.every((id) => !G.arena.rooms[id].seatFolk || seated.has(id));
 
-/** Put the hero inside house `id` immediately (`rooms` must already be warm). `slot`: party slot (0 for solo entry). */
+/** Put the hero inside room `id` immediately (`rooms` must already be warm), in by its door from the village (a room
+ *  within another's, by the doorway from that one: a partner joining him there, a harness). `slot`: party slot (0 for
+ *  solo entry). */
 function goIntoRoom(id: RoomId, slot = 0): void {
   if (G.mode !== 'menu' || roomHere() === id) return;
+  const at = insideOf(id);
+  // (already in its house: only stood in that room of it, as the scene stands)
+  if (sameScene(roomHere(), id)) {
+    placeHero(at);
+    G.arena.showRoom(id);
+    return;
+  }
   leaveTheVillageBehind();
   G.arena.showRoom(id);
   showFoes(false);
-  if (id === 'records') writeRecords();
+  // (what each of its rooms shows written as he comes into the house: its rooms are one scene, seen through the doorway)
+  const rooms = roomsOfScene(id);
+  if (rooms.includes('records')) {
+    writeRecords();
+    circletOnShow([...arrangementOf(G.profile).values()].includes('circlet'));
+  }
+  if (rooms.includes('home')) writeHome();
   holdZoom(ROOM_ZOOM);
-  const at = insideOf(id);
   if (slot > 0) {
     const [ox, oz] = JOIN_SPOTS[(slot - 1) % JOIN_SPOTS.length];
     const pos = { x: at.x + ox, z: at.z + oz };
@@ -128,8 +147,9 @@ function goIntoRoom(id: RoomId, slot = 0): void {
     at.z = pos.z;
   }
   placeHero(at);
-  doorPuff(0, HOUSES[id].half[1] - 0.4);
-  told(id);
+  // (the dust of its door, which a doorway hasn't)
+  if (!HOUSES[id].within) doorPuff(0, at.z + ENTER_IN - 0.4);
+  told(roomHere());
 }
 
 /** whether a harness keeps what the village has going as a room is shown, as it was */
@@ -180,7 +200,7 @@ export function joinInRoom(id: RoomId | null, slot: number, still: () => boolean
   pendingJoin = null;
   if (G.mode !== 'menu') return;
   if (id) {
-    if (roomHere() === id) return;
+    if (sameScene(roomHere(), id)) return;
     if (G.arena.hallShown) { pendingJoin = { id, slot, still }; return; }
     enterJoined(id, slot, still);
     return;
@@ -232,14 +252,18 @@ function showFoes(on: boolean): void {
 }
 
 const _eye = new Vec3();
-/** The room's frame: the walls the camera stands outside of left out; out of it if the lobby's gone from under him. */
+/** The room's frame: the walls the camera stands outside of left out; out of it if the lobby's gone from under him;
+ *  the room of a house of two he's in as his side of the wall between them says (one scene: nothing moves). */
 export function updateRooms(): void {
   const id = roomHere();
   if (!id) return;
   if (G.mode !== 'menu') { leaveRoom(true); return; }
+  const now = roomOfScene(id, G.player.pos.z);
+  // (nothing told: it's one place, its panels left as they are; a partner reads his room off his state, StateMsg.rm)
+  if (now !== id) G.arena.showRoom(now);
   // (every frame: the dummies' own update shows them again)
   showFoes(false);
-  G.arena.rooms[id].cutAway(G.camera.getWorldPosition(_eye));
+  G.arena.rooms[now].cutAway(G.camera.getWorldPosition(_eye), viewMode() !== 'top');
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -330,4 +354,9 @@ function slainBy(heroes: { p: Profile }[]): Partial<Record<EnemyId, number>> {
 /** The house of records' boards and trophies written afresh. */
 export function writeRecords(): void {
   G.arena.rooms.records.showRecords?.(recordsShown());
+}
+
+/** The player's house shown as the save slot has it: its curios as arranged (world/homeDecor.ts). */
+export function writeHome(): void {
+  showHomeDecor(arrangementOf(G.profile));
 }

@@ -11,7 +11,8 @@ import { AmbientLight, Mesh, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
 import { screenArea, type Lab, type Pictured } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
-import { HOUSES, ROOM_IDS, houseDoor, type RoomId } from '../../../src/data/houses';
+import { HOUSES, ROOM_IDS, houseDoor, roomWithin, type RoomId } from '../../../src/data/houses';
+import { roomGroup } from './roomFrame';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, pixelLight, type Canvas } from './light';
@@ -100,7 +101,7 @@ export function outsideOf(id: RoomId): DoorSide {
 
 /** House `id`'s door from inside its room (its room shown). */
 export function insideOf(id: RoomId): DoorSide {
-  const room = G.arena.rooms[id].group;
+  const room = roomGroup(id);
   room.updateMatrixWorld(true);
   const foot = room.localToWorld(new Vec3(0, 0, HOUSES[id].half[1] - IN_SET));
   const front = room.localToWorld(new Vec3(0, 0, 0));
@@ -233,7 +234,7 @@ async function readSide(lab: Lab, id: RoomId, side: 'outside' | 'inside', canary
 function heroAside(id: RoomId, side: 'outside' | 'inside'): void {
   if (side === 'inside') {
     const [hx, hz] = HOUSES[id].half;
-    const room = G.arena.rooms[id].group;
+    const room = roomGroup(id);
     const spot = room.localToWorld(new Vec3(hx - 1.2, 0, -hz + 1.2));
     G.player.place(spot, 0);
     return;
@@ -249,7 +250,10 @@ function heroAside(id: RoomId, side: 'outside' | 'inside'): void {
 export async function doors(lab: Lab, only: string, canary: boolean, evenly = false): Promise<DoorsRead> {
   const reads: Read[] = [];
   const moments: Pictured[] = [];
-  const ids = ROOM_IDS.filter((id) => id.includes(only)).slice(0, canary ? 1 : undefined);
+  // (a room within another, the Homestead's living room, has no door of its own: its doorway inside looks into the
+  // other room, whose fires were read as slivers down a leaf)
+  const withDoors = ROOM_IDS.filter((id) => !roomWithin(id));
+  const ids = withDoors.filter((id) => id.includes(only)).slice(0, canary ? 1 : undefined);
   if (!ids.length) throw new Error(`lab: doors: no house's id holds "${only}"`);
   await standAt(lab, { biome: G.arena.biome, view: 'third', village: true, hour: 12 });
   // (the lobby's crest, drawn at the top of the screen, stood over the doors' heads)

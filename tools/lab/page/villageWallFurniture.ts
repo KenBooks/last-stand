@@ -8,6 +8,7 @@
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { HOUSES, ROOM_IDS, type RoomId } from '../../../src/data/houses';
+import { ownCutNow, roomGroup } from './roomFrame';
 
 /** where the camera stands, in a room's own space, outside each wall: past it, and over the room as from above */
 const OUTSIDE = 2;
@@ -27,9 +28,9 @@ function eyeOutside(id: RoomId, side: (typeof SIDES)[number]): Vec3 {
     west: new Vec3(-hx - OUTSIDE, ABOVE, 0),
     east: new Vec3(hx + OUTSIDE, ABOVE, 0),
   }[side];
-  const room = G.arena.rooms![id];
-  room.group.updateMatrixWorld(true);
-  return room.group.localToWorld(local);
+  const room = roomGroup(id);
+  room.updateMatrixWorld(true);
+  return room.localToWorld(local);
 }
 
 /** Every room's wall furniture going with its wall (one shown again after the cut, with `canary`). */
@@ -43,12 +44,12 @@ export function wallFurnitureCut(canary: boolean): Checked {
     const cut: string[] = [];
     for (const side of SIDES) {
       room.cutAway(eyeOutside(id, side));
-      const holder = room.group.getObjectByName(`against the ${side} wall`);
+      const holder = roomGroup(id).getObjectByName(`against the ${side} wall`);
       if (canary && holder && !planted) {
         holder.visible = true;
         planted = true;
       }
-      const wallCut = room.cutNow().includes(side);
+      const wallCut = ownCutNow(id).includes(side);
       if (wallCut) cut.push(side);
       if (holder && holder.visible === wallCut) {
         problems.push(`wall furniture: ${id}'s things against its ${side} wall ${wallCut ? 'shown with it cut' : 'hidden'}`);

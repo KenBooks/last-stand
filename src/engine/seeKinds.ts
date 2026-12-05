@@ -12,7 +12,7 @@ import { G } from '../state';
 
 /** the kinds of see-through the engine holds, the floats of each (`SeeKind` in its common.wgsl), and how far under
  *  the hero's floor is still clear of his hole (`FLOOR_CLEAR` in core/seeThrough.ts) */
-const SEE_KINDS_MOST = 32, SEE_KIND_FLOATS = 20, SEE_FLOOR_CLEAR = 0.12;
+const SEE_KINDS_MOST = 64, SEE_KIND_FLOATS = 20, SEE_FLOOR_CLEAR = 0.12;
 
 /** A record's flags a material's see-through sets (Bulwark's plan.rs: `SOLID`, `THINNED`, `ONE_LAYER`), and one of
  *  the page's own: all of it is thinned to nothing, and it's in the frame for its shadow alone. */
@@ -42,6 +42,12 @@ const COVER_SMOOTH = 6;
 /** How far `see`'s cone of his sight is on (`uSeeSight` in core/seeThrough.ts): its own, or the hall's. */
 const sightOf = (see: SeeThrough): number => (see.sight ? (see.sightOn ?? SIGHT_CONE.on).value : 0);
 
+/** Where kind `slot` is written among the globals, in floats: the first 32 in their place, the rest in a block of
+ *  their own at the globals' end (`see_more` in the engine's common.wgsl). The village's and its houses' rooms'
+ *  kinds were past 32, and the rooms' walls' ghosts, given none, stood whole. */
+const kindAt = (slot: number): number =>
+  (slot < 32 ? GLOBALS.seeKinds + slot * SEE_KIND_FLOATS : GLOBALS.seeMore + (slot - 32) * SEE_KIND_FLOATS);
+
 export class SeeKinds {
   private kinds: SeeThrough[] = [];
 
@@ -53,7 +59,7 @@ export class SeeKinds {
     if (!see || !TUNE.see) return 0;
     let slot = this.kinds.indexOf(see);
     if (slot < 0) {
-      if (this.kinds.length === SEE_KINDS_MOST) { this.core.skip('see-through kind past 32'); return 0; }
+      if (this.kinds.length === SEE_KINDS_MOST) { this.core.skip('see-through kind past 64'); return 0; }
       slot = this.kinds.push(see) - 1;
     }
     return slot + 1;
@@ -76,7 +82,7 @@ export class SeeKinds {
     const passed = Math.min(0.1, Math.max(0, (now - this.wrote) / 1000));
     this.wrote = now;
     for (let slot = 0; slot < this.kinds.length; slot++) {
-      const see = this.kinds[slot], at = GLOBALS.seeKinds + slot * SEE_KIND_FLOATS;
+      const see = this.kinds[slot], at = kindAt(slot);
       const cover = rule > 0 && !!see.cover;
       see.k.value.toArray(g, at);
       // (a cover on a floor of its own hides the ground at that height: the hall on its terrace, seen from the stair)

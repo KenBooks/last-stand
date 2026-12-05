@@ -9,7 +9,7 @@
 import { Light, Maths, Node, PerspectiveCamera, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { ARENA } from '../data/balance';
-import { HOUSES } from '../data/houses';
+import { sceneBounds } from '../data/houses';
 import { isCoop } from '../net/role';
 import { isDown, wasPressed, input } from '../core/input';
 import { frameRect, frameShot, showOverlays, bloomDrawn } from '../core/renderer';
@@ -136,15 +136,15 @@ const hourSettable = (): boolean => G.mode === 'menu' && G.arena.place === 'vill
 const hourOff = (): string | null => (hourSettable() ? null
   : G.arena.room ? 'A house keeps its own light' : 'The battlegrounds keep their own light');
 
-/** `p` kept within the house's room he stands in (the room stands at the origin), `out` m beyond its walls, `up` m
- *  over its ceiling, or within it (`out` negative); nothing done outside a room. */
+/** `p` kept within the house he stands in (its scene, both its rooms: data/houses.ts `sceneBounds`), `out` m beyond
+ *  its walls, `up` m over its ceiling, or within it (`out` negative); nothing done outside a room. */
 function keepInRoom(p: Vec3, out: number, up: number): void {
   const room = G.arena.room;
   if (!room) return;
-  const [hx, hz] = HOUSES[room].half;
-  p.x = Maths.clamp(p.x, -hx - out, hx + out);
-  p.z = Maths.clamp(p.z, -hz - out, hz + out);
-  p.y = Math.min(p.y, HOUSES[room].high + up);
+  const { x0, x1, z0, z1, high } = sceneBounds(room);
+  p.x = Maths.clamp(p.x, x0 - out, x1 + out);
+  p.z = Maths.clamp(p.z, z0 - out, z1 + out);
+  p.y = Math.min(p.y, high + up);
 }
 
 /** The hero's chest, where the camera turns round at first. */
@@ -326,7 +326,7 @@ function placeCamera(): void {
   }
   cam.updateMatrixWorld();
   // (in a house, the walls this camera stands beyond cut away, as the game's own camera has them: game/rooms.ts)
-  if (G.arena.room) G.arena.rooms[G.arena.room].cutAway(cam.position);
+  if (G.arena.room) G.arena.rooms[G.arena.room].cutAway(cam.position, true);
   // (nothing stands thinned between the camera and him: a photo shows the place whole)
   const p = G.player.pos;
   updateSeeThrough(p.x, G.player.obj.position.y + G.player.model.height * 0.6, p.z, 0, 0);
