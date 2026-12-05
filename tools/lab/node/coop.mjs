@@ -25,6 +25,7 @@ import { duelSpawns } from './coopDuelSpawns.mjs';
 import { everyoneBanks } from './coopBanks.mjs';
 import { chatKeys } from './coopChatKeys.mjs';
 import { floorPick } from './coopFloorPick.mjs';
+import { gearBetweenTogether } from './coopGearBetween.mjs';
 import { helpersRaise } from './coopHelpers.mjs';
 import { inspectOrUse } from './coopInspect.mjs';
 import { raisedBetweenWaves } from './coopRaised.mjs';
@@ -878,6 +879,8 @@ export async function runCoop(side, options) {
   if (banks && scenarios.length !== 1) throw labError('coop: banks runs alone');
   const restore = scenarios?.includes('restore');
   if (restore && scenarios.length !== 1) throw labError('coop: restore runs alone');
+  const gearBetween = scenarios?.includes('gear-between');
+  if (gearBetween && (scenarios.length !== 1 || party !== 2)) throw labError('coop: gear-between runs alone, on a pair');
   const raised = scenarios?.includes('raised');
   if (raised && (scenarios.length !== 1 || party !== 2)) throw labError('coop: raised runs alone, on a pair');
   const waveDown = scenarios?.includes('wave-down');
@@ -1045,6 +1048,11 @@ export async function runCoop(side, options) {
       // (the choice after a wave, every player banking: node/coopBanks.mjs)
       const banking = { tags: PARTY_TAGS.slice(0, party), canary, pictures };
       problems.push(...await everyoneBanks(pair, callPage, lines, banking));
+      return { text: lines.join('\n'), problems };
+    }
+    if (gearBetween) {
+      // (gear traded and picked off the floor between waves: node/coopGearBetween.mjs)
+      problems.push(...await gearBetweenTogether(pair, callPage, lines, { canary }));
       return { text: lines.join('\n'), problems };
     }
     if (raised) {

@@ -721,6 +721,16 @@ export class Lab {
   }
 
   /**
+   * The run held at the choice after a wave (`on`), its foes cleared and none coming, until the next set-up; let go
+   * (`on` false), held in its countdown again as a set-up holds it (`lab ui`'s `gearBetween`: the inventory opened
+   * between waves).
+   */
+  holdChoice(on: boolean): void {
+    const hold = on ? (): void => holdTheChoice(this.foes) : (): void => holdTheWave(this.foes);
+    this.keepUp = [hold, this.keepHeroUp];
+  }
+
+  /**
    * The run's waves let come from here on, until the next set-up: its countdown, its spawns and its foes as the game
    * plays them, the hero still kept whole. A measure of a wave sets one off itself (the run's wave and its timer).
    */
@@ -1789,6 +1799,12 @@ function holdTheWave(kept: Set<Enemy>): void {
   run.queue = [];
   run.phase = 'countdown';
   run.timer = Infinity;
+}
+
+/** The run held at the choice after a wave: its foes cleared as the countdown's hold clears them, its phase `cleared`. */
+function holdTheChoice(kept: Set<Enemy>): void {
+  holdTheWave(kept);
+  if (G.run) G.run.phase = 'cleared';
 }
 
 /** Sets the game's tunable values (`Fixture.tune`; src/core/tuning.ts), each by its path: whole lists first, then

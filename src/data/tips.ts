@@ -11,5 +11,6 @@ export const TIPS: string[] = [
   'On a phone or tablet, drag a skill button to aim it and let go to cast. A tap casts at the nearest foe.',
   'Graphics quality adapts on its own. Pick a fixed level in the pause menu (Esc).',
   'After a wave is cleared, B banks your spoils and C continues.',
+  'Between waves, I opens your inventory: change gear, or throw what you carried in onto the floor to make room before you bank. What is left there is gone when the next wave begins.',
   'Bank after a wave and future runs in that battleground can start from it. Dying there does not count.',
 ];

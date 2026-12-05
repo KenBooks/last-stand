@@ -10,6 +10,8 @@
 // in the close views the crosshair or the cursor Alt holds, on touch the way he faces. Bunched up at the stash or the
 // duels' rack, E had inspected the partner nearer than the object, and it couldn't be used. A click on him from above
 // (or with Alt's cursor) opens it too.
+// Between a run's waves E at a partner opens it too, so gear is traded there (from the owner: "should be possible to
+// trade between waves too"; game/gearBetweenWaves.ts), but never with a partner down in the run: E raises him then.
 import { screen } from '../../screenKit';
 import { dialog, dialogOpen } from '../../dialogs';
 import { G } from '../../../state';
@@ -33,6 +35,7 @@ import { viewMode } from '../../../core/renderer';
 import { Raycaster, Vec2 } from '../../../engine/api/index.ts';
 import { altCursorAt, altCursorOn, pointOf } from '../../altCursor';
 import { heroSelectOpen } from '../../heroSelect';
+import { gearOpenable } from '../../../game/gearBetweenWaves';
 import { bindTooltip, hideTooltip, itemTooltip, itemTooltipHTML } from '../../tooltip';
 import { itemIconSVG } from '../../itemIcons';
 import { bestOf, gearLevel, nameOf } from '../../coop';
@@ -76,8 +79,10 @@ let openedAt = 0;
 export const inspectOpen = (): boolean => idOpen('inspect');
 dialog({ open: inspectOpen, close: () => closeInspect() });
 
-/** Whether the window may stay up: the lobby, its hero up and walking it, nothing open over it. */
-const mayStay = (): boolean => G.mode === 'menu' && !G.menuOpen && !heroSelectOpen() && !G.player.sitting.pose;
+/** Whether the window may stay up: the lobby, its hero up and walking it, or a run's choice after a wave with him up
+ *  in it, nothing open over it. */
+const mayStay = (): boolean => (G.mode === 'menu' || gearOpenable()) && !G.menuOpen && !heroSelectOpen()
+  && !G.player.sitting.pose;
 /** Whether E may open it now: as it may stay, and no seat outlined under the cursor taking E (a seat under the cursor
  *  as the window is up leaves it up: the room gathers by the campfire's logs, and it shut as the cursor fell on one) */
 const mayInspect = (): boolean => mayStay() && !G.player.sitting.takesKey;
@@ -104,6 +109,8 @@ export const partnerAimedAt = (p: Player): number => aimScore(bodyOf(p));
  *  the prompt never trades between two side by side. */
 function partnerNear(): Player | null {
   if (!mayInspect() || (dialogOpen() && !inspectOpen())) return null;
+  // (between waves a partner down is raised by E: game/revive.ts)
+  if (G.mode === 'run' && partners().some((p) => p.downed)) return null;
   // (E is another's first: the tavern's mug offered to him; beside his partner, Inspect took the press and he never
   // took his ale)
   if (!inspectOpen() && keyTakenExcept(inspectTakes)) return null;

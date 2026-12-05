@@ -135,13 +135,36 @@ export const tradeNote = (): TradeNote | null => note;
  *  and the save slot stay as they are meanwhile. */
 export const tradeBusy = (): boolean => !!trade || accepts.size > 0;
 
+/** Where this game's hero can trade: the lobby, or a run's choice after a wave while he's up and still in it (from the
+ *  owner: "should be possible to trade between waves too"; game/gearBetweenWaves.ts), or nowhere (a wave's fight). */
+type TradeSpot = 'lobby' | 'wave' | null;
+function spotHere(): TradeSpot {
+  if (G.mode === 'menu') return 'lobby';
+  const run = G.run, p = G.player;
+  if (!run || run.duel || run.phase !== 'cleared') return null;
+  return p.inRun && p.alive && !p.downed ? 'wave' : null;
+}
+
+/** Whether partner `id` stands where this game's hero can trade with him: both in the lobby, or both up and still in
+ *  the run at its choice after a wave (the room's run is one: its phase is the host's, every game's). */
+function partnerAt(id: string, spot: TradeSpot): boolean {
+  const partner = net?.partner(id);
+  if (!net || !partner || !spot) return false;
+  if (spot === 'lobby') return !net.inRun(id);
+  return net.inRun(id) && partner.inRun && partner.alive && !partner.downed;
+}
+
+/** where the last frame's trade could be made: a trade between waves ends as the choice goes (`updateTrade`) */
+let spotWas: TradeSpot = 'lobby';
+
 /** Whether the partner `id` can be asked to trade now (null), or why not. */
 export function askProblem(id: string): string | null {
   if (!net) return 'Not in a room';
-  if (G.mode !== 'menu') return 'Only in the lobby';
+  const spot = spotHere();
+  if (!spot) return 'Only in the lobby or between waves';
   if (trade) return 'Already trading';
   if (!net.partner(id)) return 'Not in the room';
-  if (net.inRun(id)) return 'In a run';
+  if (!partnerAt(id, spot)) return spot === 'lobby' ? 'In a run' : 'Not at the choice';
   return null;
 }
 
@@ -223,8 +246,12 @@ export function endTrades(why: string): void {
   note = { text: `Trade off (${why}): nothing was traded.`, at: now(), done: false };
 }
 
-/** Every frame: an ask unanswered for `TRADE.askFor` is let go. */
+/** Every frame: a trade between waves ended as the choice goes (the next wave's countdown, a bank, a fall), nothing
+ *  moved; an ask unanswered for `TRADE.askFor` is let go. */
 export function updateTrade(): void {
+  const spot = spotHere();
+  if (spotWas === 'wave' && spot !== 'wave') endTrades('the choice after the wave was made');
+  spotWas = spot;
   if (!trade || trade.phase === 'open' || now() - trade.at < TRADE.askFor) return;
   if (trade.phase === 'asking') {
     cancelTrade('asked too long ago');
@@ -330,9 +357,10 @@ function rule(from: string, m: Record<string, unknown>): void {
   r.by.set(from, { with: m.with, give, get, giveRev: m.giveRev, getRev: m.getRev });
   const mine = r.by.get(from)!, theirs = r.by.get(m.with);
   if (!theirs || theirs.with !== from) return;
-  // (both in the lobby, still in the room)
-  const here = (p: string) => (p === net!.self() ? G.mode === 'menu' : !!net!.partner(p) && !net!.inRun(p));
-  if (!here(from) || !here(m.with)) { decide(id, r, null, 'a trader is not in the lobby'); return; }
+  // (both in the lobby, or both at the run's choice after a wave, still in the room)
+  const spot = spotHere() ?? (G.mode === 'run' && G.run?.phase === 'cleared' ? 'wave' : null);
+  const here = (p: string) => (p === net!.self() ? spotHere() === spot : partnerAt(p, spot));
+  if (!spot || !here(from) || !here(m.with)) { decide(id, r, null, 'a trader is not in the lobby or at the choice'); return; }
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   if (mine.giveRev !== theirs.getRev || mine.getRev !== theirs.giveRev) return;
   if (!same(mine.give, theirs.get) || !same(mine.get, theirs.give)) return;

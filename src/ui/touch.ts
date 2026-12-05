@@ -23,6 +23,7 @@ import { SKILL_KEYS } from '../loot/loadout';
 import { cooldownText, makeSkillSlot } from './hud';
 import { holdWithoutMenu } from './longPress';
 import { useOffered } from '../game/keyTakers';
+import { gearOpenable, gearOpenBetweenWaves } from '../game/gearBetweenWaves';
 import { hideTooltip } from './tooltip';
 import { uiScales } from './scale';
 import { fullScreenChosen, leaveFullScreen } from './autoFullScreen';
@@ -117,6 +118,8 @@ export interface TouchVillage {
 let village: TouchVillage;
 /** what the village's row last showed: shown at all, and Use's verb ('' hidden) */
 let villageShown = false, useSays = '';
+/** whether the village's row is a run's between waves: its Bag, and Use when a partner's in reach to inspect */
+let villageBagOnly = false;
 
 export function initTouch(v: TouchVillage): void {
   village = v;
@@ -411,14 +414,18 @@ function giveUp(p: Press): void {
 /** Per frame, before the player updates: the aim point, and whether the controls show at all. */
 /** The village's row shown (`on`), Use naming what it would do, or hidden with nothing near; the page touched only
  *  when either changes. */
-function updateVillageRow(on: boolean): void {
+function updateVillageRow(on: boolean, bagOnly: boolean): void {
   if (!on && !villageShown && !useSays) return;
   if (on !== villageShown) {
     villageShown = on;
     cachedId('touch-village')?.classList.toggle('hidden', !on);
   }
+  if (bagOnly !== villageBagOnly) {
+    villageBagOnly = bagOnly;
+    cachedId('touch-village')?.classList.toggle('between-waves', bagOnly);
+  }
   const offered = on ? useOffered() : null;
-  const near = on && !offered ? village.near() : null;
+  const near = on && !bagOnly && !offered ? village.near() : null;
   const holds = !!near && village.holds(near);
   // (its fill, a layer of its own moved by its transform alone: the hold's share)
   if (holds) $('#touch-village .tv-fill').style.transform = `scaleX(${village.held().toFixed(3)})`;
@@ -445,15 +452,18 @@ let touchShown: boolean | null = null;
 
 export function updateTouch(dt: number): void {
   const menu = cachedId('menu')!;
+  // (between a run's waves the inventory over the field hides them, as the lobby's does: game/gearBetweenWaves.ts)
   const show = input.touchMode && !G.menuOpen && (G.mode === 'run'
-    ? !!G.run && G.player.active
+    ? !!G.run && G.player.active && !gearOpenBetweenWaves()
     : menu.classList.contains('stowed'));
 
   if (show !== touchShown) {
     touchShown = show;
     cachedId('touch')!.classList.toggle('hidden', !show);
   }
-  updateVillageRow(show && G.mode === 'menu' && village.active());
+  // (between a run's waves its Bag, the inventory's way in on touch, and Use when a partner's there to inspect)
+  const between = show && gearOpenable();
+  updateVillageRow(show && (G.mode === 'menu' && village.active() || between), between);
   if (!show && (presses.size || stick || released)) {
     for (const press of presses.values()) giveUp(press);
     presses.clear();
