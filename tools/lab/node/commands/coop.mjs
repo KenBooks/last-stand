@@ -35,6 +35,7 @@ export default {
         'wall-touch',
         'banks',
         'helpers',
+        'gear-between',
         'hero-fire',
         'raised',
         'restore',
@@ -67,7 +68,9 @@ export default {
         + 'shoulder and through the eyes, Alt\'s cursor), steady with the pointer between, the duels\' rack, away '
         + 'from them E inspecting him, and a click on him inspecting him by the stash; chat-keys alone: the '
         + 'chat opened by an Enter between two frames whose keys a step clears, and a line left typed 12 s still sent '
-        + 'by Enter; raised alone: a hero down at the choice after a wave holds the next wave until he is raised and '
+        + 'by Enter; gear-between alone: at the choice after a wave a trade asked by E and Inspect\'s Trade, an item '
+        + 'each way; the host\'s throw picked off the floor by the guest; a throw left lying and a trade left open both '
+        + 'gone at the next wave\'s countdown (its canary a click beside the name); raised alone: a hero down at the choice after a wave holds the next wave until he is raised and '
         + 'presses C himself; wave-down alone: a hero down with time on his clock as the wave is won gets up, '
         + 'offered the choice, his bag as the wave began (none of its spoils, guest late and host early), one whose clock ran out stays fallen, and one down at the choice gets up '
         + 'as his last partner banks; restore alone: Continue after a wave heals every hero to his whole Health and ends every skill\'s cooldown, each on his own game; '

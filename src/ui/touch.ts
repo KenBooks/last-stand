@@ -118,7 +118,7 @@ export interface TouchVillage {
 let village: TouchVillage;
 /** what the village's row last showed: shown at all, and Use's verb ('' hidden) */
 let villageShown = false, useSays = '';
-/** whether the village's row shows its Bag alone (between a run's waves) */
+/** whether the village's row is a run's between waves: its Bag, and Use when a partner's in reach to inspect */
 let villageBagOnly = false;
 
 export function initTouch(v: TouchVillage): void {
@@ -422,9 +422,9 @@ function updateVillageRow(on: boolean, bagOnly: boolean): void {
   }
   if (bagOnly !== villageBagOnly) {
     villageBagOnly = bagOnly;
-    cachedId('touch-village')?.classList.toggle('bag-only', bagOnly);
+    cachedId('touch-village')?.classList.toggle('between-waves', bagOnly);
   }
-  const offered = on && !bagOnly ? useOffered() : null;
+  const offered = on ? useOffered() : null;
   const near = on && !bagOnly && !offered ? village.near() : null;
   const holds = !!near && village.holds(near);
   // (its fill, a layer of its own moved by its transform alone: the hold's share)
@@ -461,7 +461,7 @@ export function updateTouch(dt: number): void {
     touchShown = show;
     cachedId('touch')!.classList.toggle('hidden', !show);
   }
-  // (between a run's waves its Bag alone, the inventory's way in on touch)
+  // (between a run's waves its Bag, the inventory's way in on touch, and Use when a partner's there to inspect)
   const between = show && gearOpenable();
   updateVillageRow(show && (G.mode === 'menu' && village.active() || between), between);
   if (!show && (presses.size || stick || released)) {

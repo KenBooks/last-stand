@@ -84,6 +84,7 @@ export {
 import { togetherNow, type Together } from './coopEnds';
 export { coopBanksSeen, coopContinueShown, coopLateContinue } from './coopBanks';
 export { coopFloorHeld, coopPickWithAlt, coopThrowBeforePartner } from './coopFloorPick';
+export { coopGearSeen, coopInspectTrade, coopPickFromAbove } from './coopGearBetween';
 export { coopChatEnterBetween, coopChatSendTyped, coopChatType } from './coopChatKeys';
 export {
   coopInspectAim, coopInspectClick, coopInspectHold, coopInspectLetGo, coopInspectPress, coopInspectPutAway,

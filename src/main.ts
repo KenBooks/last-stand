@@ -1191,7 +1191,13 @@ function showGuide(section?: GuideSection): void {
 // --- loop ---------------------------------------------------------------------------
 function handleGlobalKeys() {
   // the trade window takes the keys: Esc cancels the trade (ui/trade.ts)
-  if (tradeOpen()) { if (wasPressed('escape')) cancelTrade(); return; }
+  if (tradeOpen()) {
+    if (wasPressed('escape')) cancelTrade();
+    // (between waves the choice's keys are still heard: C over a trade window ends the trade as the wave comes,
+    // game/gearBetweenWaves.ts)
+    else choiceKeys();
+    return;
+  }
   // the bug report's form takes the keys: Esc closes it, back to what it was opened over
   if (bugReportOpen()) { if (wasPressed('escape')) closeBugReport(); return; }
   // (photo mode takes every key while it's open: Esc leaves it)
@@ -1247,11 +1253,14 @@ function handleGlobalKeys() {
     nextView();
     completeStep('view');
   }
-  if (G.mode !== 'run') return;
-  if (!G.menuOpen && G.run?.phase === 'cleared') {
-    if (wasPressed('b')) chooseBank();
-    if (wasPressed('c')) chooseContinue();
-  }
+  choiceKeys();
+}
+
+/** The choice after a wave's keys: B banks, C continues. */
+function choiceKeys(): void {
+  if (G.mode !== 'run' || G.menuOpen || G.run?.phase !== 'cleared') return;
+  if (wasPressed('b')) chooseBank();
+  if (wasPressed('c')) chooseContinue();
 }
 
 /** The next view (V). In the lobby a close view puts the panels away, so the mouse looks at once (the key press lets
