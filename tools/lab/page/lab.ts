@@ -505,6 +505,8 @@ export interface Clip {
   y: number;
   width: number;
   height: number;
+  /** the area pictured this many times its pixels on the screen (a close-up of one small thing; 1 by default) */
+  magnify?: number;
 }
 
 /** A screen: its size (css px) and its pixel ratio, as `--screen` names one. */
@@ -1656,7 +1658,8 @@ function withinWindow(area: Clip, margin = 0): Clip {
   const right = Math.min(innerWidth, Math.ceil(area.x + area.width + margin));
   const bottom = Math.min(innerHeight, Math.ceil(area.y + area.height + margin));
   if (right <= x || bottom <= y) throw new Error('lab: screen: the area is off the window');
-  return { x, y, width: right - x, height: bottom - y };
+  const kept = { x, y, width: right - x, height: bottom - y };
+  return area.magnify ? { ...kept, magnify: area.magnify } : kept;
 }
 
 /**

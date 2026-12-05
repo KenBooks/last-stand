@@ -242,9 +242,10 @@ const LAYER_WATCHES = new WeakMap();
  */
 async function screenshotOf(page, clip) {
   const devtools = await devtoolsOf(page);
-  const scale = await pictureScale(page, clip);
+  const magnify = clip?.magnify ?? 1;
+  const scale = await pictureScale(page, clip) * magnify;
   const whole = scale < 1 ? await page.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: innerHeight })) : null;
-  const shown = clip ?? whole;
+  const shown = clip ? { x: clip.x, y: clip.y, width: clip.width, height: clip.height } : whole;
   const region = shown ? { clip: { ...shown, scale } } : {};
   const { data } = await devtools.send('Page.captureScreenshot', { format: 'png', ...region });
   await LAYER_WATCHES.get(page)?.pictured();
@@ -260,7 +261,8 @@ const MOST_PICTURED_PIXELS = 7680 * 4320;
 async function pictureScale(page, clip) {
   const screen = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio }));
   const shown = clip ?? screen;
-  const pixels = shown.width * shown.height * screen.ratio * screen.ratio;
+  const magnify = clip?.magnify ?? 1;
+  const pixels = shown.width * shown.height * (screen.ratio * magnify) ** 2;
   return Math.min(1, Math.sqrt(MOST_PICTURED_PIXELS / pixels));
 }
 

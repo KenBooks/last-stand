@@ -2,6 +2,7 @@
 import { DEVICES } from '../devices.mjs';
 import { labError } from '../errors.mjs';
 import { fixtureFrom, playAsDevice, qualityOf, asText, problemsIn } from '../commandKit.mjs';
+import { picturePairs, textWithSheetEach } from '../commandKit.mjs';
 import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab perf`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
@@ -34,6 +35,11 @@ export default {
       usage: 'foe',
       help: 'in place of skills: --foes of this one kind (mossback, husk...) risen in a block ahead and walking at '
         + 'the hero, every one in view, timed as they come (the hero unhurt)',
+    },
+    pictures: {
+      kind: 'switch',
+      help: 'with --coming, the crowd pictured before it walks: the whole screen and close-ups on its nearest and '
+        + 'farthest rows, and one foe at the game\'s own zoom at four times its pixels',
     },
     village: {
       kind: 'switch',
@@ -189,6 +195,7 @@ export default {
       frames: Boolean(options.frames),
       lobby: Boolean(options.lobby),
       coming: options.coming,
+      pictures: Boolean(options.pictures),
       canary: Boolean(options.canary),
       village: Boolean(options.village),
       parts: Boolean(options.parts),
@@ -198,6 +205,11 @@ export default {
     };
     return side.command('perf', command);
   },
+  // (`--coming --pictures`: each side's pictures of the crowd, a sheet each, in tools/lab/out/perf)
+  finish(results, _options, session) {
+    return textWithSheetEach(results, session.outFor('perf'), session.browser);
+  },
   textOf: asText,
+  pictures: picturePairs,
   problemsOf: problemsIn,
 };

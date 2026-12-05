@@ -46,7 +46,7 @@ import { PLANTED, plantOverVillage } from './perfFly';
 import { waveCome, waveLine, type WaveCome } from './perfWave';
 import { bodyCensus, censusLines } from './bodyRecords';
 import type { EnemyId } from '../../../src/data/enemies';
-import { crowdComing, foesSeen, type Coming, type Seen } from './perfComing';
+import { crowdComing, crowdPictures, foesSeen, type Coming, type Seen } from './perfComing';
 
 /** three's renderer as a tree before #973 has it (an A/B's other commit): its render, which this tree hasn't got */
 type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
@@ -54,6 +54,8 @@ type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
 export interface PerfOptions {
   /** `--foes` of this one kind risen in a block ahead and walking at the hero, timed as they come (`perfComing.ts`) */
   coming?: EnemyId;
+  /** with `coming`, the crowd pictured before it walks (`crowdPictures`) */
+  pictures?: boolean;
   /** partners walking round the hero (`perfPartners.ts`), a party's others: 0 to 3 */
   partners?: number;
   biome: BiomeId;
@@ -1001,6 +1003,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   let crowdOf: Coming | null = null;
   if (options.coming) crowdOf = await crowdComing(lab, options.coming, options.foes);
   else if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
+  const moments = crowdOf && options.pictures ? await crowdPictures(lab, crowdOf, options.coming!) : [];
   party = options.partners ? (await import('./perfPartners')).addPartners(options.partners) : null;
   const times = options.particles ?? 1;
   const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
@@ -1074,5 +1077,5 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   }
   const late = programsCompiledInGame() - compiled - partsAsked;
   if (late > 0) problems.push(`${late} shaders compiled as it was timed: ${lateCompiles.slice(lateBefore).join('; ')}`);
-  return { text: lines.join('\n'), problems };
+  return { text: lines.join('\n'), problems, moments };
 }

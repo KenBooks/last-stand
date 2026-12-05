@@ -3,7 +3,7 @@
 // we are looking at foes moving towards player, so they're all in the view... use mossback or husks"). The phase
 // times its frames as `perf` times any phase; this module rises the crowd and counts the foes the camera sees.
 import { Vec3 } from './sceneApi.ts';
-import type { Lab } from './lab';
+import type { Clip, Lab, Pictured } from './lab';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { Enemy } from '../../../src/entities/enemy';
 import { ENEMIES } from '../../../src/data/enemies';
@@ -37,7 +37,7 @@ export async function crowdComing(lab: Lab, kind: EnemyId, count: number): Promi
   if (!(kind in ENEMIES)) throw new Error(`perf --coming: no foe called ${kind}`);
   const hero = G.player;
   const room = ENEMIES[kind].radius * ROOM_IN_RADII;
-  const columns = Math.max(1, Math.ceil(Math.sqrt(count * WIDE_TO_DEEP)));
+  const columns = columnsFor(count);
   const ahead = upTheScreen();
   const side = new Vec3(ahead.z, 0, -ahead.x);
   const foes = Array.from({ length: count }, (_, i) => {
@@ -68,6 +68,11 @@ export interface Seen {
   alive: number;
   seen: number;
   past: { left: number; right: number; top: number; bottom: number };
+}
+
+/** How many foes stand in each of the block's rows. */
+function columnsFor(count: number): number {
+  return Math.max(1, Math.ceil(Math.sqrt(count * WIDE_TO_DEEP)));
 }
 
 /** The top view held at the least zoom from the game's own (1) out that sees every foe, raised a step a frame: a
@@ -110,4 +115,82 @@ export function foesSeen(foes: Enemy[]): Seen {
     if (middle.y < -1) past.bottom++;
   }
   return { alive, seen, past };
+}
+
+/** a close-up's size on the screen (css px): a quarter of a 1920x1080 window each way */
+const CLOSE_UP = { width: 480, height: 270 };
+/** one foe's close-up: a box this wide on the screen (css px), pictured this many times its pixels */
+const ONE_FOE = 100;
+const ONE_FOE_MAGNIFY = 4;
+/** where on the screen (-1 to 1 each way) the single foes are looked for, at the game's own zoom: one just up the
+ *  screen from the hero, one near its top, each clear of the HUD (the wave's badge at the top's middle, the
+ *  minimap at its right). Zoomed out for a crowd of thousands, a foe is some 20 px and the canopy hides most. */
+const NEAR_HERO = { x: 0.2, y: 0.3 };
+const UP_THE_SCREEN = { x: -0.35, y: 0.7 };
+
+/** The crowd as the player sees it before it walks: the whole screen, then close-ups on its nearest row's middle and
+ *  its farthest row's, where each detail of a swarm's look is drawn (live rigs near the hero, its tiers further),
+ *  at the zoom the run holds; then one foe near the hero and one up the screen, magnified, at the game's own zoom,
+ *  the zoom the run holds put back after. */
+export async function crowdPictures(lab: Lab, crowd: Coming, kind: EnemyId): Promise<Pictured[]> {
+  const count = crowd.foes.length;
+  const columns = columnsFor(count);
+  const nearMiddle = crowd.foes[Math.min(count - 1, Math.floor(columns / 2))];
+  const lastRow = Math.floor((count - 1) / columns) * columns;
+  const farMiddle = crowd.foes[Math.min(count - 1, lastRow + Math.floor(columns / 2))];
+  const zoom = `the top view's zoom ${crowd.zoom.toFixed(2)}`;
+  const zoomed = [
+    await lab.screen(`${count} ${kind}s`, [zoom]),
+    await lab.screen(`${count} ${kind}s, the nearest row`, [zoom], closeUpAt(nearMiddle)),
+    await lab.screen(`${count} ${kind}s, the farthest row`, [zoom], closeUpAt(farMiddle)),
+  ];
+  holdZoom({ least: 1, most: 1 });
+  await lab.step(1);
+  const own = [`the game's own zoom`, `x${ONE_FOE_MAGNIFY}`];
+  const single = [
+    await lab.screen(`${count} ${kind}s, one near the hero`, own, oneFoe(nearestOnScreen(crowd.foes, NEAR_HERO))),
+    await lab.screen(`${count} ${kind}s, one up the screen`, own, oneFoe(nearestOnScreen(crowd.foes, UP_THE_SCREEN))),
+  ];
+  holdZoom({ least: crowd.zoom, most: crowd.zoom });
+  await lab.step(1);
+  return [...zoomed, ...single];
+}
+
+/** The living foe whose middle the camera shows nearest `spot` (the screen from -1 to 1 each way, up positive). */
+function nearestOnScreen(foes: Enemy[], spot: { x: number; y: number }): Enemy {
+  const middle = new Vec3();
+  let best: Enemy | undefined;
+  let bestApart = Infinity;
+  for (const foe of foes) {
+    if (!foe.alive) continue;
+    middle.set(foe.pos.x, foe.pos.y + foe.height * 0.5, foe.pos.z).project(G.camera);
+    const apart = Math.hypot(middle.x - spot.x, middle.y - spot.y);
+    if (middle.z < 1 && apart < bestApart) {
+      best = foe;
+      bestApart = apart;
+    }
+  }
+  if (!best) throw new Error('perf --pictures: no foe on the screen');
+  return best;
+}
+
+/** A close-up's box on the screen round a foe's middle, kept inside the window. */
+function closeUpAt(foe: Enemy): Clip {
+  return boxRound(foe, CLOSE_UP.width, CLOSE_UP.height);
+}
+
+/** One foe magnified: a small box round its middle as the player sees it, pictured `ONE_FOE_MAGNIFY` times over
+ *  (the frame as drawn, not a camera moved up to it, which would change which detail draws it). */
+function oneFoe(foe: Enemy): Clip {
+  return { ...boxRound(foe, ONE_FOE, ONE_FOE), magnify: ONE_FOE_MAGNIFY };
+}
+
+/** A box `width` by `height` (css px) round a foe's middle on the screen, kept inside the window. */
+function boxRound(foe: Enemy, width: number, height: number): Clip {
+  const middle = new Vec3(foe.pos.x, foe.pos.y + foe.height * 0.5, foe.pos.z).project(G.camera);
+  const x = (middle.x + 1) / 2 * window.innerWidth - width / 2;
+  const y = (1 - middle.y) / 2 * window.innerHeight - height / 2;
+  const left = Math.min(Math.max(0, x), window.innerWidth - width);
+  const top = Math.min(Math.max(0, y), window.innerHeight - height);
+  return { x: left, y: top, width, height };
 }
