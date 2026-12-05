@@ -13,7 +13,7 @@ import type { TextStyle } from './overlay/paint';
 import { uiScales } from './scale';
 import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
-import { paintSlotShade } from './barMetal';
+import { paintSlotShade } from './barFrames';
 import {
   ORB, SLOT_FRAME, TRAY_CREST, TRAY_END, TRAY_INSET, TRAY_JEWEL, TRAY_RUNS, pieceSize, type PieceName,
 } from './barPieces.ts';
@@ -83,8 +83,8 @@ export interface Hotbar {
   tray: Panel;
   slots: DrawnSlot[];
   /** the frame's moulding along the tray's top and its foot between its ends, their pictures (made again as the
-   *  tray's width changes) and the tray's width they were made for (with the canary's plant, `TRAY_ORNAMENTS`); the crest and the jewel, moved over the middle
-   *  slot (`ornamentAt`) */
+   *  tray's width changes) and the tray's width they were made for (with the canary's plant, `TRAY_ORNAMENTS`); the
+   *  crest and the jewel, moved over the middle slot (`ornamentAt`) */
   runs: [Panel, Panel];
   runArt: SculptedPictures;
   framed: number;
@@ -364,7 +364,7 @@ function followFrame(bar: Hotbar): void {
   const top = -TRAY_END.up - BORDER;
   [TRAY_RUNS.upper, TRAY_RUNS.lower].forEach((rows, i) => {
     const run = bar.runs[i];
-    bar.runArt.run(run, 'trayL', true, rows, length, (y, h) => {
+    bar.runArt.run(run, 'trayL', true, rows, { length, start: LAP, end: LAP }, (y, h) => {
       run.style({ inset: [top + y, 'auto', 'auto', from - BORDER], width: length, height: h });
     });
   });

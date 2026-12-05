@@ -1,48 +1,23 @@
-// The bottom bar's pills painted with the canvas (beside `barArt.ts`, its ornaments, and `barMetal.ts`, its frame):
-// the glass over the health's and the energy's fills (their frame is the housing's band, `barMetal.ts`: a gold rim
-// of the pill's own inside it read as two rails a hair apart). Procedural and our own, painted
-// once a size and scale in px of the art, shared by every panel showing them (`picture(..., true)`).
+// The bottom bar's flat shades painted with the canvas, beside its sculpted pieces (`barPieces.ts`): the glass over
+// touch's two pills, and the shade a slot's frame throws on its face. Procedural and our own, painted once a size
+// and scale in px of the art, shared by every panel showing them (`picture(..., true)`).
 
 type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
 
-/** Which end of a pill runs flat into the skill bar's frame (the other is round, under its orb): the health's right
- *  end, the energy's left, or neither (touch: both ends round). */
-export type FlatEnd = 'left' | 'right' | null;
-
-/** A pill's outline `w` by `h` from `x`, `y`, round at its ends but for a `flat` one, which runs `past` further (off
- *  the picture, so no line closes it there). */
-function pill(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, flat: FlatEnd,
-  past: number): void {
-  const r = h / 2;
-  if (flat === 'right') c.roundRect(x, y, w + past, h, [r, 0, 0, r]);
-  else if (flat === 'left') c.roundRect(x - past, y, w + past, h, [0, r, r, 0]);
-  else c.roundRect(x, y, w, h, r);
-}
-
-/** The picture's own box cut out, so a `flat` end's outline run past it paints nothing there. */
-function inBox(c: CanvasRenderingContext2D, w: number, h: number): void {
-  c.beginPath();
-  c.rect(0, 0, w, h);
-  c.clip();
-}
-
-/** The glass over a bar's fill and its well, `w` by `h`: a light band along its upper half and a shade along its
- *  foot, both running to a `flat` end's edge and stopping short of a round one. */
-export function paintGloss(w: number, h: number, flat: FlatEnd): Paint {
+/** The glass over a pill's fill and its well, `w` by `h`: a light band along its upper half and a shade along its
+ *  foot, both stopping short of its round ends. */
+export function paintGloss(w: number, h: number): Paint {
   return (c) => {
-    inBox(c, w, h);
-    // (inside the bar's own round end: its panel cuts its pictures to a box, not to its corners)
+    // (inside the pill's own round ends: its panel cuts its pictures to a box, not to its corners)
     c.beginPath();
-    pill(c, 0, 0, w, h, flat, h);
+    c.roundRect(0, 0, w, h, h / 2);
     c.clip();
     const short = h * 0.25;
-    const from = flat === 'left' ? -h : short;
-    const to = flat === 'right' ? w + h : w - short;
     const band = c.createLinearGradient(0, 0, 0, h * 0.5);
     band.addColorStop(0, 'rgba(255,255,255,.3)');
     band.addColorStop(1, 'rgba(255,255,255,0)');
     c.beginPath();
-    c.roundRect(from, 1.5, to - from, h * 0.42, h * 0.21);
+    c.roundRect(short, 1.5, w - short * 2, h * 0.42, h * 0.21);
     c.fillStyle = band;
     c.fill();
     const foot = c.createLinearGradient(0, h * 0.55, 0, h);
@@ -50,5 +25,22 @@ export function paintGloss(w: number, h: number, flat: FlatEnd): Paint {
     foot.addColorStop(1, 'rgba(0,0,0,.42)');
     c.fillStyle = foot;
     c.fillRect(0, h * 0.55, w, h * 0.45);
+  };
+}
+
+/** A slot's inner shade, `size` square, over its face: its frame's shadow on it, deepest under its upper edge, so
+ *  the face sits in its frame. */
+export function paintSlotShade(size: number): Paint {
+  return (c) => {
+    const edges: [number, number, number, number, number][] = [
+      [0, 0, 0, 9, 0.6], [0, 0, 7, 0, 0.42], [size, 0, size - 7, 0, 0.42], [0, size, 0, size - 6, 0.36],
+    ];
+    for (const [x0, y0, x1, y1, alpha] of edges) {
+      const shade = c.createLinearGradient(x0, y0, x1, y1);
+      shade.addColorStop(0, `rgba(0,0,0,${alpha})`);
+      shade.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = shade;
+      c.fillRect(0, 0, size, size);
+    }
   };
 }

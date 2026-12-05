@@ -38,9 +38,10 @@ export const BAR_TALL = 48;
  *  middle line (46.7 px from the orb's middle), and the bar starts 16 px from that middle (`ORB_OVERLAP` in
  *  `bottomBar.ts`). Counted as 34, a bar's words stood 1.5 px off the middle of what shows of it. */
 export const BAR_TUCKED = 31;
-/** An end of the tray's frame: its box, how far it reaches out past the tray's box (over the bar's rails) and up
- *  past the bar's row; the tray is as tall as the row (`ORB`). */
-export const TRAY_END = { w: 34, h: 110, out: 12, up: 0 };
+/** An end of the tray's frame: its box, how far it reaches out past the tray's box (its side's seat on the ground,
+ *  over the ends of the bar's rails) and up past the bar's row (not at all: on the row's top, its pixel rows are the
+ *  orbs' pieces'); the tray is as tall as the row (`ORB`). */
+export const TRAY_END = { w: 28, h: 110, out: 6, up: 0 };
 /** The frame's rows in an end's piece, from its top: along the tray's top with its shadow on the plate, and along
  *  its foot with its shadow on the ground. The frame between the ends is these rows of an end's last column. */
 export const TRAY_RUNS = { upper: { y: 0, h: 12 }, lower: { y: 93, h: 17 } };

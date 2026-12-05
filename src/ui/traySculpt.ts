@@ -1,8 +1,8 @@
 // The skill tray's frame, sculpted in the family of the orbs' (`barSculpt.ts`): the same twin-bead moulding run
-// round the tray with rounded corners, each bar's two rails run into its side, a slot's own small frame, a pair of
+// round the tray with rounded corners (each bar's two rails run under its side), a slot's own small frame, a pair of
 // leaves lying along its top and a jewel at its foot. Forms alone, in px of the art; `sculpt/light.ts` lights them.
 import { METAL, ORB_FORM, dome, leaf, lozengeJewel } from './barSculpt.ts';
-import { relief, stamp, twinBead, type Relief } from './sculpt/relief.ts';
+import { relief, twinBead, type Relief } from './sculpt/relief.ts';
 import { sweep, Trace } from './sculpt/sweep.ts';
 
 /** The tray's frame (px of the art): how far its moulding's middle lies inside the tray's box, its corners' radius
@@ -13,28 +13,18 @@ const HALF_PI = Math.PI / 2;
 
 /** An end of the tray as a relief `w` by `h` px of the art at `k` samples a px: the tray's box begins at `x0` and
  *  the bar's row at `y0`, the tray `tall`; the frame's moulding comes in along the top from the piece's right edge,
- *  turns down the tray's left side and goes out along its foot, and the bar's two rails come in from the left edge
- *  into that side, dark iron between each and the bar's glass. (The other end is this one mirrored.) */
+ *  turns down the tray's left side and goes out along its foot. The bar's rails are no part of it: they run to the
+ *  tray's box under this side, which lies over their ends (sculpted here too, their shadows were drawn twice where
+ *  the two pictures lay over each other). (The other end is this one mirrored.) */
 export function sculptTrayEnd(w: number, h: number, k: number, x0: number, y0: number, tall: number): Relief {
   const into = relief(w, h, k);
-  const { moulding, rail, bar } = ORB_FORM;
+  const { moulding } = ORB_FORM;
   const { inset, corner } = TRAY_FORM;
   const left = x0 + inset;
   const top = y0 + inset;
   const foot = y0 + tall - inset;
-  const middle = y0 + tall / 2;
-  // (iron from each rail to the bar's glass, up to the tray's side)
-  stamp(into, { x0: 0, y0, x1: left, y1: y0 + tall }, METAL.iron, (_x, y, hit) => {
-    const side = Math.abs(y - middle);
-    hit.d = Math.max(bar - 1.5 - side, side - rail);
-    hit.z = 0.6;
-  });
-  const swept = { material: METAL.gold, half: moulding.half, profile: twinBead(0.42), base: 1.2, thick: moulding.thick };
-  // (the rails, each the way the orb's piece sweeps it: the upper toward the orb, the lower away from it)
-  // (each ends under the side's outer bead: run to its middle, its round end stood up through it as a knob)
-  const meets = left - moulding.half * 0.6;
-  sweep(into, new Trace().to(meets, middle - rail).to(-4, middle - rail).done(), swept);
-  sweep(into, new Trace().to(-4, middle + rail).to(meets, middle + rail).done(), swept);
+  const { half, thick } = moulding;
+  const swept = { material: METAL.gold, half, profile: twinBead(0.42), base: 1.2, thick };
   const frame = new Trace();
   frame.to(w + 4, top);
   frame.to(left + corner, top);

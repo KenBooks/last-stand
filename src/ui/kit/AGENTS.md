@@ -7,7 +7,7 @@ other panels or a line of text (`say`). The engine lays the tree out and draws i
 the world's labels (Bulwark's `ui.rs` and `gpu/panels.rs`, the page's calls in `engine/ui.ts`). Moved onto it so far:
 the run's target frame (`ui/targetFrame.ts`), the wave's badge (`ui/waveBadge.ts`), the choice after a wave
 (`ui/decisionPanel.ts`), the bottom bar (`ui/bottomBar.ts`, `hotbarPanel.ts`, `slotFace.ts`, `frenzyPips.ts`, its ornaments
-`barArt.ts`, `barOrb.ts`, `barFrames.ts` and `barMetal.ts`),
+the sculpted pieces `barPieces.ts` and touch's gloss `barFrames.ts`),
 the minimap's column (`ui/minimapColumn.ts`), the training's tracker (`ui/trainingPanel.ts`), the banner
 (`ui/bannerPanel.ts`), the close views' crosshair, charge ring and look hint (`ui/aimMarks.ts`),
 a duel's score and result (`ui/duelPanels.ts`), the party's frames (`ui/partyPanel.ts`),
@@ -89,6 +89,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 - **Lengths are laid out to fractions of a px** (Bulwark's taffy tree, rounding off): rounded, a 1 px border at a
   HUD's scale of 0.6 lost its top side. **A fill may go round a centre** (`radial`: CSS's `radial-gradient(circle
   at 50% y, a, b stop)`, sized by the box inside its border, as CSS sizes a background): the badge's gem.
+- **A picture is drawn stretched over its panel's box**, as an image with a width and a height is: its pixels are
+  its size rounded up to whole pixels, so in a panel of a size that isn't whole pixels at the HUD's scale (almost
+  any: the scale is a share of the screen) it is squeezed by part of a pixel and blurred, its last rows by half a
+  pixel. Art that must land a pixel a pixel gives its picture and its panel the size of its pixels
+  (`wholeSize` in `ui/barSculptArt.ts`: the bottom bar's metalwork, whose runs are cut from its pieces' rows).
 - **A panel shows a picture painted with the canvas** (`picture(key, w, h, paint)`: a skill's icon in its slot, a
   bar's fill, the Frenzy's pips), painted again only as its key changes, so paint what changes rarely and lay out
   what changes each frame (a fill's width, a cooldown's sweep) as panels. **Paint in px of the art**: the atlas's

@@ -13,7 +13,14 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's
 - **No DOM and no canvas here**: plain typed arrays in, red-green-blue-alpha out, the modules importing each other
   with their `.ts` extension, so `npm run bar-art` (`tools/barart`) runs them in Node and shows a piece beside a
   reference in a second. The game paints the same pixels into a picture once a scale.
-- **Everything procedural, nothing a bitmap**: a piece is numbers in code (`../barSculpt.ts`), made as the page runs.
+- **Everything procedural, nothing a bitmap**: a piece is numbers in code (`../barSculpt.ts`, `../traySculpt.ts`),
+  made as the page runs: in a worker, once a scale (`../barPieces.ts`, `../barSculpt.worker.ts`). How the game
+  lays the pieces, and what went wrong there, is [`docs/agents/ui-bar.md`](../../../docs/agents/ui-bar.md).
+- **A piece for the other side is mirrored as forms** (`mirrored`), then lit: mirrored as a picture, its light
+  comes from the wrong side, and the two ends of one bar disagree.
+- **An ornament that stands on a middle is sculpted on it**, and a test measures it on the forms
+  (`tools/lab/test/barOrnaments.test.mjs`): the jewel at an orb's foot was set 2 px to one side by eye, and the
+  owner saw it.
 - **The owner's eye leads, over a reviewer's**: an adversarial review failed the first sculpted orb on every part
   (its leaves a fan of like blades, its rings of one thickness, its emblem hard-edged), and three rounds answered it
   with small leaves on wandering stems, a stepped moulding, a rimless emblem and softer gold. Shown both, the owner
@@ -31,7 +38,8 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's
   one small hot glint with a bloom, and the ring's shadow across its upper left. The emblem is a picture sunk in the
   liquid (a relief of its own, lit in the liquid's hue from its foot), swollen with the sphere's face and lit through
   by the glow: drawn over the glass in one flat tone it read as a sticker. The liquid, the empty glass and what lies
-  on the glass are three layers, so the game cuts the liquid alone to the value.
+  on the glass are three layers, so the game cuts the liquid alone to the value. A bar's tube is one column
+  (`tubeColumn`, and `emptyTube` for its well: the same glass with nothing in it, dim in its hue), drawn along it.
 - `light.ts`: one key light from the upper left and a little toward the eye, a warm bounce from below, a ramp from
   the metal's shadow to its highlight (the gold: a brown shadow, a warm body, a cream highlight), a tight glint. The key counts cubed, so a face must turn well toward the light to be bright:
   squared, every leaf was cream all over. A hollow darkens by how far it lies under its neighbourhood, a piece's
@@ -42,7 +50,7 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's
 - `relief.ts`: a relief and the forms laid on it (`stamp`: a shape says at each sample how far inside its edge it is
   and how high; the higher takes the sample, so pieces overlap as they would lying on each other): a ring, a plate
   with a bevel (with `table`, a jewel's facets), and the cross-sections a swept piece takes (`round`, `folded`,
-  `twinBead`).
+  `twinBead`); `mirrored` is a relief turned left to right.
 - `sweep.ts`: a cross-section swept along a path (`Trace`: lines, arcs and curves joined, as points under a px
   apart), its width, height and base free to change along it: the moulding round the orb and on along the bar is
   one path, so it flows; a leaf is a `folded` section along its spine, widest a third along. Each sample asks only

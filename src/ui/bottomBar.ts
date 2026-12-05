@@ -8,7 +8,8 @@
 // page's did (`transition`), and low health pulses. With the bag open on a desktop (`#hud.bag`, main's #1041) it's
 // the bag's key bar: it stands in the room the bag's panel leaves, its bars narrowed to leave the keys room, a chevron
 // beside the keys opens the skill book over them (`bagBook.ts`), and its slots take the clicks and drags the loadout's
-// own key bar takes (`loadoutEditor.ts` listens on the page's `#hotbar`; `kit/forward.ts` tells it).
+// own key bar takes (`loadoutEditor.ts` listens on the page's `#hotbar`; `kit/forward.ts` tells it). Its look, the
+// sculpted orbs, rails and tray: `docs/agents/ui-bar.md`.
 import { Panel, onFrame, type Scaled } from './kit/panel';
 import { pressable, standIn, type PressState } from './kit/press';
 import { forwards } from './kit/forward';
@@ -89,18 +90,24 @@ const BAG_BAR = { most: 300, less: 321 };
  * What a narrow window leaves a desktop bar (px of the HUD): each takes half the row the keys leave, its label
  * drawn as its pill and its orb from `pill` wide, as its orb alone under it (the value alone in it: from the
  * owner, "on small screens lets collapse to just orbs, no bars, and current value inside orb, no max"; at 628 css px
- * the pills' words ran under the keys), from `bare` (below it the orbs go too and the keys stay), `edge` kept clear at each side of the window. At 300 each whatever the window, a window 628 css px wide
- * cut the health's and the energy's words off at its edges (from play on #975's preview: "all UI should be visible,
+ * the pills' words ran under the keys), from `bare` (below it the orbs go too and the keys stay), `edge` kept clear
+ * at each side of the window. At 300 each whatever the window, a window 628 css px wide cut the health's and the
+ * energy's words off at its edges (from play on #975's preview: "all UI should be visible,
  * if some parts cannot be fit... they need to go, but other parts need to remain visible and functional").
  */
 const NARROW = { pill: 220, bare: 48, edge: 8 };
-/** the chevron beside the keys with the bag open (`#hud.bag #bb-toggle`): a length of the energy's housing between
- *  the keys and its orb: the energy's housing itself, run on under it (`makeHousing`; a box with gold borders of
- *  its own was a black box bolted on, and a length of housing of its own, end to end with the energy's or lapped
- *  over it, showed a dark hairline where the two pictures met): its width (the frame's end laps 12 px of it); its
+/** the chevron beside the keys with the bag open (`#hud.bag #bb-toggle`): on the energy's own rails, run on under
+ *  it over a dark plate (`makeMetal`; a box with gold borders of its own was a black box bolted on, and a length of
+ *  metalwork of its own, end to end with the energy's or lapped over it, showed a dark hairline where the two
+ *  pictures met): its width (the frame's end laps 6 px of it); its
  *  arrow (px of the art, its path drawn in a box 20 by 12), its slow beckon while the book is shut (its glow's opacity
  *  from 0.1 to 1 and back, 1.8 s a way; still at 0.7 with reduced motion) */
-const TOGGLE = { width: 40, lapped: 12 };
+const TOGGLE = { width: 40, lapped: 6 };
+/** how far the health's rails run under the tray's side */
+const RAIL_UNDER = 2;
+/** where the plate between a neck's rails starts, from its orb's middle: under the ring round the glass, whose outer
+ *  edge is 44 px out (the plate's corners are 40 from the middle there) */
+const NECK_PLATE = 32;
 const CHEVRON = { w: 16, h: 10, line: 2.6 };
 const BECKON = { period: 1.8, least: 0.1, still: 0.7 };
 /** a slot of the key bar as the book binds it: picked, dragged over, or a drag under way (`#hud.bag #hotbar .slot`) */
@@ -238,7 +245,7 @@ const sculpted = new SculptedPictures();
  *  rings, the moulding run out of them as two rails, the drop under the lower), and the rails on along a bar `w`
  *  wide to the skill bar's frame (0: an orb alone, its piece a short neck to the frame). Absolute: it takes no room
  *  of the row's. The energy's rails run on by the chevron's width, over a dark plate: under the chevron with the
- *  bag open, under the tray without. */
+ *  bag open, under the tray without. A neck's rails lie over a plate too, from its orb to the tray. */
 function makeMetal(whole: Panel, side: 'L' | 'R', w: number): Panel {
   const life = side === 'L';
   const at = (x: number, y: number): [Length, Length, Length, Length] =>
@@ -246,19 +253,24 @@ function makeMetal(whole: Panel, side: 'L' | 'R', w: number): Panel {
   const piece: PieceName = `${w ? 'metal' : 'neck'}${side}`;
   const box = pieceSize(piece);
   const end = w ? ORB_ROOM + w : NECK_PIECE.w;
-  if (!life) {
-    new Panel(whole, {
-      position: 'absolute', inset: at(end, (ORB - BAR_TALL) / 2), width: TOGGLE.width, height: BAR_TALL,
-    }, { fill: PLATE });
+  // (a neck's plate starts under its orb's ring: the neck's piece is rails alone, and the ground showed between them)
+  const plateFrom = w ? end : NECK_PIECE.cx + NECK_PLATE;
+  const plateTo = end + (life ? 0 : TOGGLE.width);
+  if (plateTo > plateFrom) {
+    const inset = at(plateFrom, (ORB - BAR_TALL) / 2);
+    new Panel(whole, { position: 'absolute', inset, width: plateTo - plateFrom, height: BAR_TALL }, { fill: PLATE });
   }
   const from = box.w - LAP;
-  const length = end - from + (life ? 0 : TOGGLE.width);
+  // (the health's rails run a little under the tray's side, whose edge is a hair inside the tray's box)
+  const length = end - from + (life ? RAIL_UNDER : TOGGLE.width);
   if (length > 0) {
     for (const upper of [true, false]) {
       const rows = upper ? RAILS.upper : RAILS.lower;
       const rail = new Panel(whole, { position: 'absolute', width: length });
       // (the rails are the bar piece's own, whichever piece stands at the orb)
-      sculpted.run(rail, `metal${side}`, life, rows, length, (y, h) => rail.style({ inset: at(from, y), height: h }));
+      // (its start under the orb's piece; its far end runs under the tray's side, or on under the chevron)
+      const run = { length, start: life ? LAP : 0, end: life ? 0 : LAP };
+      sculpted.run(rail, `metal${side}`, life, rows, run, (y, h) => rail.style({ inset: at(from, y), height: h }));
     }
   }
   const metal = new Panel(whole, { position: 'absolute', inset: at(0, 0), width: box.w, height: box.h });
@@ -277,7 +289,8 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
   const inner = { w: w - border[1] - border[3], h: h - border[0] - border[2] };
   const radii = outer.map((v) => Math.max(0, v - b));
   // (on the desktop a row: the orb's room on the outer side (the orb over the pill's end), the pill)
-  const whole = touch ? parent : new Panel(parent, { position: 'relative', direction: 'row', alignItems: 'center', shrink: 0 });
+  const row = { position: 'relative', direction: 'row', alignItems: 'center', shrink: 0 } as const;
+  const whole = touch ? parent : new Panel(parent, row);
   const orbsOnly = !touch && w < NARROW.pill;
   const orbRoom = (): void => {
     if (!touch) new Panel(whole, { width: orbsOnly ? NECK_PIECE.w : ORB_ROOM, height: ORB, shrink: 0 });
@@ -316,14 +329,15 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
   // (the fill's open end lit, a meniscus of light where it stops, not a hard cut: on the desktop)
   let openEnd: Panel | null = null;
   if (!touch) {
-    openEnd = new Panel(fillClip, { position: 'absolute', inset: fromLeft ? [0, 0, 0, 'auto'] : [0, 'auto', 0, 0], width: 2 }, {
+    const atEnd = fromLeft ? [0, 0, 0, 'auto'] as const : [0, 'auto', 0, 0] as const;
+    openEnd = new Panel(fillClip, { position: 'absolute', inset: [...atEnd], width: 2 }, {
       fill: alpha('#fff2dc', 0.75), shadow: { blur: 6, color: alpha(stops[0], 0.9) },
     });
   }
   // (touch: glass over the fill and the well alike, catching the light along its top; the desktop's tube has its own)
   if (touch) {
     new Panel(bar, { ...full, inset: 0 }).picture(`glossnull${inner.w}x${inner.h}`, inner.w, inner.h,
-      paintGloss(inner.w, inner.h, null), true);
+      paintGloss(inner.w, inner.h), true);
   }
   // (the number over its name, centred in what the orb leaves of the bar)
   // (what the orb's rings hide of the bar's start, along its middle: counted short, some of every fill showed past
@@ -376,7 +390,8 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
   const eased = (time: number, curve: (t: number) => number): Eased => ({ from: 1, to: 1, at: 0, time, curve });
   const pageEl = document.querySelector(`#bottombar .bar.${life ? 'life' : 'energy'}`);
   return {
-    life, side, inner, whole: touch ? ring : whole, ring, well, fillClip, fill, glow, lagClip, orbsOnly, value, edge: openEnd,
+    life, side, inner, whole: touch ? ring : whole, ring, well, fillClip, fill, glow, lagClip, orbsOnly, value,
+    edge: openEnd,
     tucked,
     level, surface, glass, metal, text, fit,
     filled: eased(FILL_TIME, (t) => t), lag: eased(LAG_TIME, easeOut),
@@ -411,7 +426,7 @@ function paintChevron(color: string, down: boolean) {
 
 /** The chevron made in `row`, standing for the page's `#bb-toggle` (shown with the bag open): over its `room` in the
  *  row after the keys, `right` from the row's right edge (the energy's side's width). Made after the energy's side
- *  and laid over its room, where that housing runs on under it: made in the row before it, the housing's shadow fell
+ *  and laid over its room, where the energy's rails run on under it: made in the row before it, their shadow fell
  *  across it. */
 function makeToggle(row: Panel, room: Panel, right: number): Drawn['toggle'] {
   const page = document.getElementById('bb-toggle');
@@ -589,7 +604,9 @@ function followSurface(bar: DrawnBar, level: number): void {
   const chord = shows ? 2 * Math.sqrt(Math.max(0, ORB_SPHERE ** 2 - (ORB_SPHERE - level) ** 2)) : 0;
   const thick = Math.max(3, chord * 0.09);
   bar.surface.style({
-    inset: [ORB_FOOT + ball - level - thick / 2, 'auto', 'auto', ORB / 2 - chord / 2], width: chord, height: shows ? thick : 0,
+    inset: [ORB_FOOT + ball - level - thick / 2, 'auto', 'auto', ORB / 2 - chord / 2],
+    width: chord,
+    height: shows ? thick : 0,
   });
   bar.surface.look({ radius: thick / 2 });
 }
