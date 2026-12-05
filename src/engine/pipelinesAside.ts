@@ -145,7 +145,7 @@ const ASIDE = new Set(['scene', 'shadow', 'sprites']);
  *  loading screen a frame drawn without one is never seen, and the lobby is shown only once its frame sets none
  *  still compiling (`sceneReady`, which ends the boot). Never what's drawn once and kept: a map's levels (`mips`),
  *  the lamps' shadows, the light cache's bake, the logo's wind */
-const ASIDE_BOOTING = new Set(['fs_bright', 'fs_blur', 'fs_sum', 'fs_area', 'fs_grade', 'fs_upscale', 'overlay',
+const ASIDE_BOOTING = new Set(['fs_down_first', 'fs_down', 'fs_up', 'fs_area', 'fs_grade', 'fs_upscale', 'overlay',
   'panels', 'outline edge', 'outline mask', 'low depth', 'low over', 'pyramid']);
 /** the engine's compute pipelines run every frame (Bulwark's particles.rs, cut.rs, placed.rs), compiled aside too
  *  while the boot is on, their dispatches left out till they're ready: made there and then, three of them were
