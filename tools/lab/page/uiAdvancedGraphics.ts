@@ -6,6 +6,7 @@ import * as renderer from '../../../src/core/renderer';
 import { burst, particles } from '../../../src/fx/particles';
 import { isTouch } from '../../../src/ui/touch';
 import { boxOf, elementUnder, revealOf, type Lab, type Pictured } from './lab';
+import { airCellsTold } from './airSwitch';
 import { openPause } from './uiPause';
 import type { Found } from './uiKit';
 
@@ -18,6 +19,7 @@ const CHOICES = {
   simpleTrees: false,
   particles: 0.5,
   lampShadows: false,
+  airCells: 0,
 } as const;
 type Key = keyof typeof CHOICES;
 const KEYS = Object.keys(CHOICES) as Key[];
@@ -146,7 +148,9 @@ function outputs(lab: Lab): string {
     // (the burst's staged spawns dropped before the engine is sent them)
     particles.glow.stagedCount = previous;
   }
-  return `bloom ${renderer.bloomDrawn() ? 'on' : 'off'}, lamp shadows ${lampShadowsAllowed() ? 'on' : 'off'}, ${spawned}/8 particles`;
+  const lamps = lampShadowsAllowed() ? 'on' : 'off';
+  const air = airCellsTold() > 0 ? 'on' : 'off';
+  return `bloom ${renderer.bloomDrawn() ? 'on' : 'off'}, lamp shadows ${lamps}, air ${air}, ${spawned}/8 particles`;
 }
 
 /** Check each choice in the UI and cookie, then verify live overrides outlast a preset change and Auto clears them. */
@@ -156,7 +160,10 @@ export async function checkAdvancedGraphics(lab: Lab, canary: boolean): Promise<
   const previousQuality = qualitySetting();
   const previousCookie = readCookie(COOKIE);
   const previousChoices = new Map(KEYS.map((key) => [key, advancedSetting(key)]));
-  const checkOutputs = (phase: string, expected: string): void => {
+  const checkOutputs = async (phase: string, expected: string): Promise<void> => {
+    // (a frame drawn first: the air's cells reach the engine, and `airCellsTold`, as a frame is drawn, and read
+    // at once the air was the choice before's)
+    await lab.step(1);
     const actual = outputs(lab);
     lines.push(`  ${phase}: ${actual}`);
     if (actual !== expected) problems.push(`${phase}: expected ${expected}, got ${actual}`);
@@ -181,9 +188,9 @@ export async function checkAdvancedGraphics(lab: Lab, canary: boolean): Promise<
       if (!selectionOk(key, String(CHOICES[key]))) problems.push(`${key} selection did not show the clicked choice`);
       if (kept[key] !== CHOICES[key]) problems.push(`${key} did not save the clicked value and type`);
     }
-    checkOutputs('High overridden', 'bloom off, lamp shadows off, 4/8 particles');
+    await checkOutputs('High overridden', 'bloom off, lamp shadows off, air off, 4/8 particles');
     await choosePreset('medium');
-    checkOutputs('Medium overridden', 'bloom off, lamp shadows off, 4/8 particles');
+    await checkOutputs('Medium overridden', 'bloom off, lamp shadows off, air off, 4/8 particles');
 
     for (const key of KEYS) {
       await press(lab, target(`#opt-adv-${key} button[data-v=""]`));
@@ -193,7 +200,7 @@ export async function checkAdvancedGraphics(lab: Lab, canary: boolean): Promise<
     for (const key of KEYS) {
       if (key in cleared) problems.push(`${key} remained in the cookie after Auto`);
     }
-    checkOutputs('Medium restored by Auto', 'bloom on, lamp shadows on, 8/8 particles');
+    await checkOutputs('Medium restored by Auto', 'bloom on, lamp shadows on, air on, 8/8 particles');
     await checkShake(lab, lines, problems);
     lines.push(`  ${KEYS.length} controls checked for selected buttons and typed cookie values`);
   } finally {

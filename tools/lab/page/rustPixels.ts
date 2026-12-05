@@ -74,3 +74,12 @@ export function blocksChanged(one: ImageData, other: ImageData): number {
   const changed = before.filter((light, at) => Math.abs(light - after[at]) > BLOCK_CHANGED).length;
   return changed / Math.max(1, before.length);
 }
+
+/** How far two pictures' blocks' mean light moved, on average (of 255): a thin haze over the whole frame moves every
+ *  block a little, under the step `blocksChanged` counts. */
+export function blocksShift(one: ImageData, other: ImageData): number {
+  const before = blockLight(one);
+  const after = blockLight(other);
+  const moved = before.reduce((sum, light, at) => sum + Math.abs(light - after[at]), 0);
+  return moved / Math.max(1, before.length);
+}

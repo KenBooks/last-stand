@@ -52,6 +52,10 @@
             <div class="seg" id="opt-adv-particles"><button data-v="" title="As the quality level sets it">Auto</button><button data-v="1">All</button><button data-v="0.5">Half</button></div></div>
           <div class="opt-row quality-row"><span title="The shadows the village's street lamps cast">Lamp shadows</span>
             <div class="seg" id="opt-adv-lampShadows"><button data-v="" title="As the quality level sets it">Auto</button><button data-v="true">On</button><button data-v="false">Off</button></div></div>
+          <!-- (On is High's grid, 160 cells across: at Very low it draws the scene into a frame of light to lay the air
+               over, src/engine/air.ts) -->
+          <div class="opt-row quality-row"><span title="The sun's shafts through the trees and the lamps' glow in the air">Volumetric light</span>
+            <div class="seg" id="opt-adv-airCells"><button data-v="" title="As the quality level sets it">Auto</button><button data-v="160">On</button><button data-v="0">Off</button></div></div>
           <div class="opt-row quality-row"><span title="The camera shaking with blows and skills">Screen shake</span>
             <div class="seg" id="opt-shake"><button data-g="on">On</button><button data-g="off">Off</button></div></div>
         </details>

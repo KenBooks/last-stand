@@ -21,6 +21,7 @@ import { frames, THREE_DRAWS_MOST } from './rustFrames';
 import { hallFromAbove, house, lampShadows, lightCache, shelter, sunShadowInTurns } from './rustVillageChecks';
 import { glowGoneInTheFog } from './rustSight';
 import { sunCastsShadows } from './rustSun';
+import { airAsTheLevelAsks } from './rustAir';
 import { bloodAtLowHealth, frameShotHoldsTheFrame, photoLookDrawn } from './rustLook';
 import { grassBandsEdgeToEdge, grassDrawnByItsRings } from './rustGrass';
 import { bodiesAsOne, drawnFor } from './rustAsOne';
@@ -321,6 +322,7 @@ export async function rustCheck(lab: Lab, command: RustCheckCommand): Promise<Re
       checks.push(grassDrawnByItsRings());
       checks.push(await grassPlacedOnce(lab, bridge));
       checks.push(await sunCastsShadows(lab));
+      checks.push(await airAsTheLevelAsks(lab));
       checks.push(await glowGoneInTheFog(lab));
       checks.push(await photoLookDrawn(lab));
       checks.push(await frameShotHoldsTheFrame(lab));

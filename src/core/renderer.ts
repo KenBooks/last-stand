@@ -472,19 +472,24 @@ let liteLevel = false;
 let bareLevel = false;
 /** the level's least caster of the sun's shadow (m, its `minCasterRadius`), for the Rust engine's */
 let casterLeast = 0;
+/** the level's light in the air, its cells across (`airCells`: 0 none), for the Rust engine's */
+let airCells = 0;
 /** Apply the render-cost settings of a quality preset, live, the scene rendering `budget` pixels at most (Auto's).
  *  None of them change shader variants. */
 export function setRenderQuality(p: QualityPreset, budget = Infinity): void {
   liteLevel = p.plainLit;
   bareLevel = p.bareLit;
   casterLeast = p.minCasterRadius;
+  airCells = p.airCells;
   pixelCap = p.pixels;
   pixelBudget = budget;
   // (the canvas keeps the screen's pixels: the scene alone renders fewer)
   if (applySceneRatio()) fitSceneTarget();
   // Warm the pipelines for the saved resolution before the first frame draws.
   if (RUST.frames === 0) fitRustTargets(sceneRT.width, sceneRT.height);
-  rustPlain(liteLevel, bareLevel);
+  // (the barest level's scene straight onto the screen only with no air to lay over a frame of light: the air
+  // chosen on there, Advanced graphics, draws it into one)
+  rustPlain(liteLevel, bareLevel && airCells <= 0);
   // a render target re-initialises with the new sample count on its next use
   askedSamples = p.msaa;
   fitSamples();
@@ -1219,6 +1224,7 @@ export function render(): void {
     lite: liteLevel,
     bare: bareLevel,
     casterLeast,
+    airCells,
     bloomShare,
     shadowHeld: !shadowDrawnLast,
     look: {

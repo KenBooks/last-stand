@@ -68,8 +68,11 @@ let budget = Infinity;
  * flag a uniform or a mesh's visibility reads), so a choice compiles nothing and shows at once. Kept in the cookie
  * `last-stand-advanced`.
  */
-export type AdvancedKey = 'bloomShare' | 'grassSpread' | 'floorPlants' | 'simpleTrees' | 'particles' | 'lampShadows';
-const ADVANCED_KEYS: readonly AdvancedKey[] = ['bloomShare', 'grassSpread', 'floorPlants', 'simpleTrees', 'particles', 'lampShadows'];
+export type AdvancedKey = 'bloomShare' | 'grassSpread' | 'floorPlants' | 'simpleTrees' | 'particles' | 'lampShadows'
+  | 'airCells';
+const ADVANCED_KEYS: readonly AdvancedKey[] = [
+  'bloomShare', 'grassSpread', 'floorPlants', 'simpleTrees', 'particles', 'lampShadows', 'airCells',
+];
 const ADVANCED_COOKIE = 'last-stand-advanced';
 let advanced: Partial<Pick<QualityPreset, AdvancedKey>> = readAdvanced();
 

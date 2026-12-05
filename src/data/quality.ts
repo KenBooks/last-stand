@@ -11,6 +11,10 @@ export type QualitySetting = 'auto' | QualityLevel;
  */
 // sorted
 const SETTINGS = {
+  /** the light in the air's cells across the view (`engine/air.ts`, Bulwark's gpu/volume.rs; 0: none): its cost is
+   *  the grid's, not the screen's pixels. Very low draws its scene straight onto the screen, with no frame of light
+   *  to lay it over */
+  airCells: { high: 160, medium: 128, low: 96, verylow: 0 },
   /** the share of the scene's pixels each way bloom draws at (`setBloomShare` in core/renderer.ts): Low's half,
    *  a quarter of the pixels (an S25 Edge's bloom was 6 ms of an 80 ms frame at full res) */
   // (0: no bloom at all, Very low's)
