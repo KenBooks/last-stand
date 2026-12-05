@@ -1,5 +1,5 @@
 // `lab ui`'s `skillBar` state (`../uiKit.ts` `Steps`): the run's bottom bar in close-up (the skill bar redesign:
-// `src/ui/bottomBar.ts`, `hotbarPanel.ts`, `barArt.ts`, `barFrames.ts`, `barMetal.ts`): the band along the
+// `src/ui/bottomBar.ts`, `hotbarPanel.ts`, `barArt.ts`, `barOrb.ts`, `barFrames.ts`, `barMetal.ts`): the band along the
 // screen's foot where it stands, then its left end, its middle and its right end magnified, so its ornaments (the
 // orbs' laurels and wings, the housings' bands, the frame's sprig and jewel, the slots' bevels) can be judged at
 // a glance where the whole screen's picture shrinks them.

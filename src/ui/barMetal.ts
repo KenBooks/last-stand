@@ -12,7 +12,7 @@ type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
  *  into it, its corners' cut, its gold band's width (px of the HUD) */
 export const FRAME = { reach: 8, edge: 15, cut: 9, band: 5 };
 /** a housing's edge strip: its height, how far its sprig rises over its band, its band's width */
-export const HOUSING = { strip: 16, rise: 4, band: 6, tall: 72 };
+export const HOUSING = { strip: 16, rise: 4, band: 6, tall: 62 };
 
 /** the gold's light, body and shade down a bevel, and the dark metal behind it */
 const BEVEL_GOLD = ['#ffeaa8', '#cf9d4f', '#5e3f18'];
