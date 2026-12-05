@@ -9,7 +9,7 @@ import { buildModel } from './models/index';
 import { reachOf, readyHulls, type Reach } from './models/hulls';
 import { groundHeight } from '../world/ground';
 import { resolveWorld } from '../world/collision';
-import { beginFoeGridBatch, clearFoeGrid, endFoeGridBatch, trackFoeGridRemove, trackFoeGridStep } from '../world/foeGrid';
+import { beginFoeGridBatch, clearFoeGrid, endFoeGridBatch, markFoeGridDirty, trackFoeGridRemove, trackFoeGridStep } from '../world/foeGrid';
 import { TRAMPLES_FROM, trampleProps } from '../world/destructible';
 import { AI, fx, lured } from './enemyAI';
 import { carrying, flown, HAND_OFF, placeBefore, throwOf, tipOf, tossOf, type Carry, type Toss } from './carry';
@@ -316,6 +316,8 @@ export class Enemy {
   swarmFastPath = false;
   /** Per-frame visibility/featured/packed output bitmask written by `SwarmCore`. */
   swarmOutFlags = 0;
+  /** True once removed from `G.enemies` or disposed (O(1) arena membership check for burns/effects). */
+  removed = false;
 
   get swarmScale(): number { return this.unitScale; }
   syncSwarmYFromWasm(y: number): void { this.swarmY = y; }
@@ -631,6 +633,7 @@ export class Enemy {
     }
     this.cancelAction();
     this.pos.set(x, this.pos.y, z);
+    markFoeGridDirty();
     this.vel.set(0, 0, 0);
     this.knock.set(0, 0, 0);
     this.formAgain();
@@ -1452,6 +1455,7 @@ export class Enemy {
   get castsShadow(): boolean { return !this.training && !this.corpse?.fading && !this.goneTo; }
 
   dispose(): void {
+    this.removed = true;
     releaseSwarmCoreSlot(this);
     if (this.corpse) liveCorpses = Math.max(0, liveCorpses - 1);
     removeLabel(this.bar);
@@ -1520,12 +1524,13 @@ export function updateEnemies(dt: number): void {
         const ox = e.pos.x, oz = e.pos.z;
         const res = e.updatePreWasm(dt, true);
         if (res === 'remove') {
+          e.removed = true;
           releaseSwarmCoreSlot(e);
           if (e.pooled) e.dispose();
           else pendingDispose.push(e);
           list[i] = list[list.length - 1];
           list.pop();
-          trackFoeGridRemove();
+          trackFoeGridRemove(e.alive);
         } else if (res === 'wasm') {
           wasmPostList.push(e);
           wasmIntegrateSet.add(e);
@@ -1558,12 +1563,13 @@ export function updateEnemies(dt: number): void {
         const ox = e.pos.x, oz = e.pos.z;
         const res = e.updatePreWasm(dt, false);
         if (res === 'remove') {
+          e.removed = true;
           releaseSwarmCoreSlot(e);
           if (e.pooled) e.dispose();
           else pendingDispose.push(e);
           list[i] = list[list.length - 1];
           list.pop();
-          trackFoeGridRemove();
+          trackFoeGridRemove(e.alive);
         } else if (res === 'wasm') {
           wasmPostList.push(e);
           wasmIntegrateSet.add(e);
@@ -1583,11 +1589,12 @@ export function updateEnemies(dt: number): void {
         const e = list[i];
         const ox = e.pos.x, oz = e.pos.z;
         if (!e.update(dt)) {
+          e.removed = true;
           if (e.pooled) e.dispose();
           else pendingDispose.push(e);
           list[i] = list[list.length - 1];
           list.pop();
-          trackFoeGridRemove();
+          trackFoeGridRemove(e.alive);
         } else {
           trackFoeGridStep(ox, oz, e.pos.x, e.pos.z, list);
         }

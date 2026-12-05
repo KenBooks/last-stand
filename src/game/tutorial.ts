@@ -17,6 +17,7 @@ import { spawnEnemy } from '../entities/spawner';
 import type { Enemy } from '../entities/enemy';
 import type { KnownSkill, Player } from '../entities/player';
 import { groundHeight } from '../world/ground';
+import { markFoeGridDirty } from '../world/foeGrid';
 import { anchorLabel, floatText, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
@@ -168,6 +169,7 @@ function dismissShade(): void {
   if (!e) return;
   G.enemies.splice(G.enemies.indexOf(e), 1);
   e.dispose();
+  markFoeGridDirty();
 }
 
 /** The shade up while the step needs it and the hero is in the yard, the fight's programs warm (a foe drawn before
