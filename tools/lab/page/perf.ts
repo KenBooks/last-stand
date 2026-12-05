@@ -56,6 +56,8 @@ export interface PerfOptions {
   coming?: EnemyId;
   /** with `coming`, the crowd pictured before it walks (`crowdPictures`) */
   pictures?: boolean;
+  /** with `pictures`, one foe near the hero pictured alone, and nothing timed (`perf --one-foe`) */
+  oneFoe?: boolean;
   /** partners walking round the hero (`perfPartners.ts`), a party's others: 0 to 3 */
   partners?: number;
   biome: BiomeId;
@@ -1003,7 +1005,13 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   let crowdOf: Coming | null = null;
   if (options.coming) crowdOf = await crowdComing(lab, options.coming, options.foes);
   else if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
-  const moments = crowdOf && options.pictures ? await crowdPictures(lab, crowdOf, options.coming!) : [];
+  const moments = crowdOf && options.pictures
+    ? await crowdPictures(lab, crowdOf, options.coming!, options.oneFoe)
+    : [];
+  if (crowdOf && options.oneFoe) {
+    crowdOf.back();
+    return { text: `${options.foes} ${options.coming}s in the ${options.biome}, one pictured`, problems: [], moments };
+  }
   party = options.partners ? (await import('./perfPartners')).addPartners(options.partners) : null;
   const times = options.particles ?? 1;
   const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
