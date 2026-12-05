@@ -46,6 +46,18 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 
 <!-- sorted -->
 - `autoWave.ts`: `lab autowave` feeds Auto slow frames through the game's own frame loop (the lab's `clock.frame` at 100 ms) with the GPU's times handed to it three a frame (`noteGpuFrame`), so a window's middle is the slow GPU's whatever the engine's clock adds: with only the engine's own times, the lab's fast GPU held the target (`gpuHeld`) and Auto stepped nothing. The best frame rate is written as today's first, or Auto would read the lowest level before judging anything. It reads `autoHeld` only where the commit has it (`in`), so `--ab` runs main, which fails it as its canary does.
+- `barShow.ts`: `lab barshow` reads the bottom bar's own pixels each frame after something shows it anew (the bag
+  opened, the window gone full screen, both in one frame), each frame held to the one the bar settles on. The
+  bar's pixels are where a frame with the bar shown differs from one with it hidden, both drawn at one moment
+  (`render()`, the game not stepped): stepped between the two, the grass moving behind the bar was counted its, and
+  read 1.6 to 3.6% apart for 33 frames. Only the bar's solid pixels count (changed by 48 of 765 or more), less
+  their rim: its soft shadows and antialiased edges are part the world, which moves as the camera glides to the
+  bag's view, and read 0.6 to 1.1% apart for up to 11 frames, over the 1% limit in one run of three, with the bar
+  the same to the eye. The least a fault reads is 9.6%. The lab's screen is its window, so the screen is said (`BAR_SCREEN`) for the full screen's pieces to
+  be made ahead as a player's are, and the bar's first show needs the hero off the yard (`standOnTheSquare`): in
+  the yard the bar shows already, and the bag opened there painted nothing new. Its clock is a slow device's
+  (`perfClock` 2 ms a read), or a frame's paint budget never runs out. Each canary's plant is on over its own
+  events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept.
 - `behind.ts`, `villageBuiltBehind.ts`: the browser let go every frame of the building, not only frames with no piece built: the guide's pictures, queued behind the heroes, wait a piece a frame for a boss's file to load and for the card's fence, both on the browser's own time, and stepped without a break they spun the 1200 (1500) frames away ("still building", on main too). What's left queued is named (`queuedBehind`), and the guide's slowest pieces said: the mage's picture staged, shrunk and asked to compile in one piece was 31 to 34 ms, now a frame each. `hallBuiltBehind` builds them all again once where a frame's building passed 30 ms, and fails only if that build does too: on the lent laptop held to 86% of its clock with 8 sessions at once, the hall mage's piece 84 took 78 ms once, its other pieces 23 ms at most, where here it's not among the 8 slowest (all under 10 ms): a pause landing in one piece, not its work, which is slow both times.
 - `bossWave.ts`: what the game's own clock brings (a boss's rise, as the wave's first group would reach him) is waited for by the game's time (`stepUntilInGame`, 120 s of it), what the browser's brings (a warm-up's links) by the browser's: waited for by the browser's 60 s, on a shared PC and on the lent laptop with 8 sessions at once the Twins "never came" with nothing readying, and came run alone. Its error says the run as it stands (its phase, the boss's time to come, the foes come, the hero).
 - `budgetSources.ts`, `budgetLines.ts`: `cast`'s canary for the budget's breakdown is a white ball (`lab canary:

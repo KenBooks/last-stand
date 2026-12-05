@@ -187,6 +187,10 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   text and artwork settled. `Panel.refresh` keeps a deferred repaint pending and clears the old UVs until its
   replacement is ready. Each panel records the slot it sent to the engine, including when another panel repaints
   a shared label first. Check with `npm run lab -- resize --hud --cold --class warrior`.
+- **A box read in a tick is the window before's for the frames after the window's size or scale changes**: a
+  panel's styles are written at its new scale as the tree is refreshed, after the frame's ticks and its layout, so
+  what is laid out from another panel's box (`holdLayout`) is a frame or more behind then. The bottom bar's width
+  with the bag open was (`roomNow` in `ui/bottomBar.ts`: made for the old room, drawn a frame, made again).
 - **A frame can be asked to paint every text, however many** (`paintWhole` in `kitCounts.ts`, for the frame
   about to be painted): asked where a whole screen's pictures change at once, by `refreshPanels` when the atlas
   was emptied for a new ratio (`atlasRepacks.emptied`: a window's new size, full screen) and by the bottom bar as

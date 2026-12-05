@@ -68,13 +68,35 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   `sized()`, so `ORB` alone resizes them, and the slots' frame keeps its own (`SLOT_SCULPT`, `SLOT_FRAME` 76, a slot
   every
   `SLOT_PITCH` 69, `SLOT_GAP` 10 between two groups).
-- **Made in a worker, once a scale** (`barSculpt.worker.ts`, kept by `barSculptArt.ts`): some 130 ms for an orb's
+- **Made in a worker, once a scale** (`barSculpt.worker.ts`, kept by `barPieceStore.ts`, painted by
+  `barSculptArt.ts`): some 130 ms for an orb's
   piece at 2 pixels a px, off the main thread. They're asked for as the game loads on a mouse's screen
-  (`prepareBarPieces`); a paint at another scale draws the kept piece stretched and asks for a new one once the scale
-  has stood 200 ms (a window dragged by its edge); a piece not yet made paints nothing. Each panel showing one is
-  painted again as its piece is shown (`SculptedPictures.follow`, each frame: a compare of two keys a picture). The
-  lab waits for them (`waitsFor` in `kit/svgArt.ts`).
-- **The pieces are shown as a set, in one frame** (`showSet` in `barSculptArt.ts`): those come from the worker
+  (`piecesAhead`); a paint at a scale with no set draws another scale's piece stretched and asks for its own once
+  the scale has stood 200 ms (a window dragged by its edge); a piece not yet made paints nothing. Each panel showing
+  one is painted again as the piece it draws changes (`SculptedPictures.follow`, each frame: a compare of two keys a
+  picture). The lab waits for them (`waitsFor` in `kit/svgArt.ts`).
+- **A set is kept for each scale the bar's been drawn at, three at the most, and the full screen's is made ahead**
+  (`barPieceStore.ts`, `barPiecesAhead.ts`): a window that goes full screen and back, or is maximized and
+  restored, paints with pieces made for its pixels in the frame its size changes. With one set, every such change
+  drew the orbs, rails and tubes (a tenth of the bar's pixels) from the other size's pieces, stretched, for 12 to 15
+  frames and then swapped them (from play: "it still visibly redraws on full screen toggle", "full screen toggle
+  definitely needs to be more smooth"). The bar's tick tells the store the scale drawn and the full screen's each
+  frame: foreseen from the screen's size (`scalesFor` in `scale.ts`) until the page has been full screen, the one
+  it had there after (the browser's zoom isn't known: at another zoom than 100% the set foreseen is the wrong one,
+  and the right one is made as the window first gets there). The set made ahead is asked for a piece at a time,
+  after the drawn scale's, and the loading screen doesn't wait for it: a player full screen within half a second of
+  the lobby gets the stretched pieces once. The sets past three go, the one used longest ago first, never the
+  drawn scale's or the one made ahead. A picture's key is its piece's making (`pieceKey`), so a change to a kept
+  set paints from it in the same frame the atlas is emptied.
+- **The bag's room is held through a change of the window** (`roomNow` in `bottomBar.ts`): the bar with the bag
+  open stands in the room the bag's panel leaves, read off the panel's box as last laid out, which for the frames
+  after the window's size or the bag changes is the window before's. The bar was made for that room, drawn a
+  frame 15 px narrower (44% of its pixels elsewhere), and made again: on every change to full screen and back with
+  the bag open, and where a visit's first key was I (the page goes full screen at the first gesture). For three
+  frames after a change the room is the panel's last settled width at the scale it has now.
+- **A bar shown anew paints all its pictures in that frame** (`wasShown` in `bottomBar.ts`, `paintWhole`): out of
+  sight they give their places in the atlas back.
+- **The pieces are shown as a set, in one frame** (`showSet` in `barPieceStore.ts`): those come from the worker
   wait (`coming`) until none is still asked for, then all take their place at once, and the frame that paints them
   paints every picture asked for (`paintWhole`, `kit/kitCounts.ts`). Shown as each came, the bar stood in pieces
   for a second as the lobby first showed and after every change of the window's size, an orb's ring here at the new
@@ -82,7 +104,7 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   than whole"). Until the set comes the old size's pieces stay, all stretched alike. The loading screen waits for
   the first set (`barPiecesReady` after `sceneReady` in `main.ts`, 1.5 s at the most; asked for since `initHud`,
   seconds before, so the wait is none on this PC), and the bar's tick asks for a new size's pieces as the HUD's
-  pixels change, shown or not (`piecesAhead` in `bottomBar.ts`).
+  pixels change, shown or not (`piecesAhead`).
 - **Runs**: a bar's rails past its orb's piece are a moulding that is the same all along, so each is the rows of
   its piece's last column drawn along the length (`SculptedPictures.run`).
   A mirrored piece's column is read 8 px in: its first columns are short of the shadows thrown from past its edge.
@@ -156,12 +178,24 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   runs 23, the slots' frame (one picture, 507 by 76) 39: some 198 thousand (217 with the framed tray and the row at
   104; 165 with a frame a slot, one picture of 76 by 76 for them all), in the label atlas (16 MB at the least):
   1.3 MB of it at a HUD ratio of 1.28 (1920 by 1080), 5.2 MB at 2.56 (4K). The grounds are two plain panels. None new
-  each frame, no new texture and no pipeline (the kit's panels). Kept beside the atlas: each
-  piece's canvas, the same pixels again less the tubes and the runs. Touch draws none of it.
+  each frame, no new texture and no pipeline (the kit's panels). Kept beside the atlas, in the page's memory: each
+  piece's canvas, the same pixels again less the tubes and the runs (by the areas above some 0.7 MB a set at
+  1920 by 1080, 2.6 MB at 4K), a set for the window's scale and one for the full screen's, a third only once the window has had a third
+  size (`SETS_KEPT`); one set before. The second set is the worker's time over again as the game loads, off the
+  main thread. Touch draws none of it.
 - The worker's script is 16 kB of the build.
 
 ## Checking it
 
+- `npm run lab -- barshow` reads the bar's own pixels off the frame, frame by frame, after each thing that shows
+  it anew, each held to the frame it settles on (within 1% of the bar's pixels): the bag opened on the square (the
+  bar's first show on the page) and again, the window gone full screen in the frame the bag opens and back and
+  forth with it open, the bag opened and shut in the yard, and the window gone full screen and back with it shut,
+  cold and again. It starts as a window on a larger screen (`BAR_SCREEN`), on a slow device's clock. Every one is
+  whole from its first frame. `--canary` plants each old way over its own events: a few paints a frame (the first
+  show 73% apart, whole after 5 frames), the bag's room read stale (44% for a frame), one set kept and none made
+  ahead (10% for 12 to 15 frames, every time). It counts what is drawn, where `resize --hud` counts what is
+  painted: a stretched old piece is painted, and that check passed while the owner saw the redraw.
 - `npm run lab -- resize --hud` watches the HUD frame by frame through leaving full screen and coming back: no
   frame with a text or a picture unpainted, the bar's pieces changed in one frame, and made before the lobby first
   showed. `--hud --canary` holds the paints to a few a frame and shows each piece as it comes, as before: 6 frames

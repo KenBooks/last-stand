@@ -71,6 +71,12 @@ export async function openVillageHud(lab: Lab, touch: boolean): Promise<void> {
   await standAt(lab, x, z);
 }
 
+/** The hero stood on the square, off the yard: the village as a player first walks it, no bottom bar shown. */
+export async function standOnTheSquare(lab: Lab): Promise<void> {
+  lab.player.walkTo = null;
+  await standAt(lab, ON_THE_SQUARE.x, ON_THE_SQUARE.z);
+}
+
 /** The hero stood at a point of the ground and the frames for the HUD to follow him run. */
 async function standAt(lab: Lab, x: number, z: number): Promise<void> {
   lab.player.place(new Vec3(x, groundHeight(x, z), z), 0);

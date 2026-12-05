@@ -111,10 +111,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   attrsLive` holds a full Frenzy and the game's own beam on him and reads the row; its canary leaves the Frenzy a stack
   short.
 - `barPieces.ts`, `barSculpt.ts`, `barSculptArt.ts`, `slotSculpt.ts`: the bottom bar's sculpted pieces, their forms,
-  and the game's side of them (made in a worker a scale, kept, painted again as they come). A picture is drawn
+  and the game's side of them (made in a worker a scale, a set kept for each of up to three scales and the full
+  screen's made ahead, `barPieceStore.ts` and `barPiecesAhead.ts`, painted again as they come). A picture is drawn
   stretched over its panel's box, so a piece's panel is as large as its pixels and a moulding's run lies on its
   piece's own pixel rows; every ornament that stands on a middle is held on it (`lab ui --states skillBar`,
-  `tools/lab/test/barOrnaments.test.mjs`). All of it: [`docs/agents/ui-bar.md`](../../docs/agents/ui-bar.md).
+  `tools/lab/test/barOrnaments.test.mjs`), and the bar is whole in the first frame it shows and after every change
+  of the window (`lab barshow`). All of it: [`docs/agents/ui-bar.md`](../../docs/agents/ui-bar.md).
 - `barReading.ts`: the bottom bar's readings ("5739 / 5739") say their most rounded to the nearest, the value
   rounded up for the health (a sliver left reads 1) and down for the energy, never over the most and the most when
   full: the health's rounded up over a most rounded to the nearest read "5740 / 5739" at full health (from play),

@@ -1,11 +1,12 @@
 // `lab resize --hud`: the HUD watched frame by frame through a change of the window's size, as leaving full screen
 // and coming back to it change it. A new size is a new scale of the HUD: the label atlas is emptied and every text
-// and picture painted again, and the bottom bar's sculpted pieces are made again for the new pixels, in a worker.
+// and picture painted again, and the bottom bar's sculpted pieces are made for the new pixels, in a worker, where
+// none are kept for them (a size come back to has its own: `lab barshow` reads what the bar then shows).
 // Both must show whole: no frame with a text or a picture unpainted, and the new pieces all in one frame. Painted a
 // few a frame, the HUD flashed blank in parts; shown as each came, the bar stood in pieces for a second (from play:
 // "when toggling full screen, it flashes", "it shows in pieces, rather than whole").
 import { perfClock } from '../../../src/core/perfClock';
-import { BAR_BOOT, SCULPT_PLANT, sculptedSets } from '../../../src/ui/barSculptArt';
+import { BAR_BOOT, SCULPT_PLANT, sculptedSets } from '../../../src/ui/barPieceStore';
 import { PAINT_PLANT } from '../../../src/ui/kit/kitCounts';
 import { textsUnpainted } from '../../../src/ui/kit/panel';
 import { drawnFor } from '../../../src/ui/kit/press';
@@ -139,7 +140,6 @@ function problemsOf(name: string, watched: Watched): string[] {
       + `the first without ${named})`);
   }
   if (watched.stillMaking) problems.push(`${name}: the bar's pieces were still being made after ${WATCHED_MOST_MS} ms`);
-  if (watched.swaps === 0) problems.push(`${name}: the bar's pieces were not made again, so nothing was measured`);
   if (watched.swaps > 1) {
     problems.push(`${name}: the bar's pieces changed in ${watched.swaps} frames (1: a new size's, as one set)`);
   }

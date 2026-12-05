@@ -33,7 +33,9 @@ import {
   BAR_TALL, BAR_TUCKED, FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_PIECE, ORB_SPHERE, RAILS, SURFACE_TILT, pieceSize,
   sized, type PieceName,
 } from './barPieces.ts';
-import { SculptedPictures, paintTube, prepareBarPieces } from './barSculptArt';
+import { piecesAhead } from './barPiecesAhead';
+import { SculptedPictures, paintTube } from './barSculptArt';
+import { paintWhole } from './kit/kitCounts';
 import { G } from '../state';
 
 const FRAME = '#a07c46';
@@ -661,31 +663,58 @@ function pageShows(page: HTMLElement): boolean {
   return shownOnPage(page);
 }
 
-/** the pixels a px of the HUD the desktop's pieces were last asked for at */
-let piecesAt = 0;
+/** whether the bar was shown as last followed */
+let wasShown = false;
+/** the window the bag's room was last read for (its size and the lobby's scale; none with the bag shut), and how
+ *  many frames more its panel's box is the window before's */
+let roomFor = '';
+let roomStaleFor = 0;
+/** the bag's panel as last read with its layout settled: its width (css px) and the lobby's scale then */
+const panelRead = { width: 0, ui: 0 };
+/** the frames after a change of the window or the bag in which the panel's box is still as laid out before it */
+const ROOM_SETTLES = 3;
 
-/** The desktop's pieces asked for at the HUD's pixels as those change (the window's size, full screen), the bar
- *  shown or not: asked for by the bar's paints alone, a bar hidden through the change (a menu over it) was shown
- *  again with the old size's pieces stretched, the new ones a second behind. */
-function piecesAhead(): void {
-  const ratio = (G.renderer?.getPixelRatio() ?? 0) * (uiScales.hud || 1);
-  if (ratio === piecesAt || input.touchMode) return;
-  piecesAt = ratio;
-  prepareBarPieces(ratio);
+/** The room the bag's panel leaves the bar (css px): the panel's box as last laid out (the next note). In the
+ *  frames after the window's size, the lobby's scale or the bag changes, that box is the window before's, so the
+ *  room is the panel's last settled width at the scale it has now (its width is so many px of the lobby's layout):
+ *  made for the old box's room, the bar was drawn a frame 15 px narrower and made again, 44% of its pixels
+ *  elsewhere, on every change to full screen and back with the bag open and where a visit's first key was I
+ *  (`lab barshow`; its canary reads the stale box, `BAR_ORNAMENTS.roomStale`). */
+function roomNow(): number {
+  const ui = uiScales.ui || 1;
+  const now = `${innerWidth}x${innerHeight}@${ui}`;
+  if (now !== roomFor) roomStaleFor = ROOM_SETTLES;
+  roomFor = now;
+  const read = holdLayout(bagRoom);
+  if (roomStaleFor > 0) {
+    roomStaleFor--;
+    const known = panelRead.width > 0 && !BAR_ORNAMENTS.roomStale;
+    return known ? innerWidth - panelRead.width * ui / panelRead.ui : read;
+  }
+  if (read < innerWidth) {
+    panelRead.width = innerWidth - read;
+    panelRead.ui = ui;
+  }
+  return read;
 }
 
 /** The bottom bar brought up to the page's each frame: made for the desktop or touch, shown as it is. */
 function follow(): void {
   const page = cachedId('bottombar');
   if (!page) return;
-  piecesAhead();
-  const shows = pageShows(page);
-  if (!drawn && !shows) return;
   const touch = input.touchMode;
+  piecesAhead(touch);
+  const shows = pageShows(page);
+  // (a bar shown anew paints all its pictures in this frame: out of sight they gave their places in the atlas
+  // back, and painted a few a frame the bar stood in pieces as it came)
+  if (shows && !wasShown) paintWhole();
+  wasShown = shows;
+  if (!drawn && !shows) return;
   const bag = !touch && inBag();
   // (boxes read as last laid out, like `minimapColumn.ts`: calling `rect()` / `bagRoom()` without `holdLayout` after
   // `Sheet(menu)` mutated panels triggered a full synchronous Rust Taffy layout in the middle of `beginFrame()`)
-  const room = bag ? holdLayout(bagRoom) : 0;
+  if (!bag) roomFor = '';
+  const room = bag ? roomNow() : 0;
   const wanted = touch ? touchBarWidth() : barWidth(bag, room);
   // (a bar too narrow to draw is made at the least and left out of the row: the keys keep the middle)
   const bare = !touch && wanted < NARROW.bare;
@@ -697,7 +726,7 @@ function follow(): void {
   }
   drawn ??= make(touch, width);
   const d = drawn;
-  d.root.show(shows);
+  d.root.show(shows && !BAR_ORNAMENTS.hidden);
   if (!shows) {
     barTopIs(null);
     return;
@@ -762,7 +791,7 @@ export function drawnShares(): { life: number; energy: number } | null {
 export interface Centred { what: string; axis: 'x' | 'y'; at: number; middle: number }
 
 /** The canary's hold: how far off its ring's middle the health's glass is planted (px). */
-export const BAR_ORNAMENTS = { glassOff: 0, slotsBare: false };
+export const BAR_ORNAMENTS = { glassOff: 0, slotsBare: false, hidden: false, roomStale: false };
 
 /** The skill bar's slots, and how many have no ground under their face (the lab's check; none where there's no
  *  skill bar drawn: touch). */
@@ -804,8 +833,7 @@ export function drawBottomBar(): void {
   document.getElementById('bottombar')?.classList.toggle('kit-mirror', true);
   onFrame(follow);
   // (a mouse's screen will show the orbs: their pieces made ahead, as the game loads)
-  piecesAt = (G.renderer?.getPixelRatio() ?? 0) * (uiScales.hud || 1);
-  if (matchMedia('(pointer: fine)').matches) prepareBarPieces(piecesAt);
+  if (matchMedia('(pointer: fine)').matches) piecesAhead(false);
   forwards(BAG_KEYS);
   drawBagBook();
 }
