@@ -25,13 +25,12 @@ export const HOME_CHEST = { x: 0, z: -1.55, facing: 0, stand: [0, -0.6] as [numb
  * west of the stash's nook: its sides (x; the west one the loft's west edge too, it runs east to the east wall and back
  * to the back wall), its foot (z) and how many steps (each `top / steps` up and `(foot - front) / steps` along). The
  * stair is as wide as the doorway into the room (1.5 m, world/rooms.ts `DOORWAY`; at 1.1 m a mage's staff met its
- * rails, from Victor's review of #1076: "stairs need to be wider, same like door"), widened west, the nook under the
- * loft kept, and stands 1.3 m clear of the round table against the west wall: a body walks between them, and the
- * walk planner finds the way, its margin to spare (Victor's review: "this area should be walkable").
+ * rails, from Victor's review of #1076: "stairs need to be wider, same like door"), its east side moved 0.3 m east, and stands 1.6 m clear of the
+ * round table against the west wall: a body walks between them, and the walk planner finds the way, its margin to spare (Victor's review: "this area should be walkable").
  */
 export const LOFT = {
   top: HOME_LOFT.top, front: HOME_LOFT.front, rail: 0.95,
-  stair: { x0: -2.4, x1: -0.9, foot: 1.5, steps: 12 },
+  stair: { x0: -2.1, x1: -0.6, foot: 1.5, steps: 12 },
 };
 
 export const HOUSE: House = {
