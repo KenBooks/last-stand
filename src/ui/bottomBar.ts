@@ -23,7 +23,7 @@ import { ease, easeOut, keyframed, now } from './kit/motion';
 import type { TextStyle } from './overlay/paint';
 import { holdLayout, type Length, type PanelStyle } from '../engine/ui';
 import {
-  HOTBAR_HEIGHT, followHotbar, hotbarWidth, makeHotbar, pageHotbarWidth, type Hotbar,
+  HOTBAR_HEIGHT, followHotbar, groundsShown, hotbarWidth, makeHotbar, pageHotbarWidth, slotsOnGround, type Hotbar,
 } from './hotbarPanel';
 import { FRENZY_BLEED, frenzyKey, frenzyOf, frenzySize, paintFrenzy } from './frenzyPips';
 import { shownOnPage } from './kit/shownOnPage';
@@ -78,10 +78,10 @@ const LABEL: TextStyle = {
 /** the desktop's bar: a glass tube between the rails its orb's moulding runs on as (`barPieces.ts`), with no rim of
  *  its own, and slim beside its orb, which stands well over it */
 const DESKTOP: BarFit = { w: 300, h: BAR_TALL, border: 0, radius: 0, text: { ...TEXT, size: 19 }, label: true };
-/** a bar's width with the bag open: its room's half less 302 (half the keys and the chevron, the
- *  scroll's reach past its orb: at 295 the health's scroll ran 5 px off the window's left edge) and its
+/** a bar's width with the bag open: its room's half less 273 (half the keys and the chevron, the
+ *  scroll's reach past its orb: 7 less, the health's scroll ran 5 px off the window's left edge) and its
  *  orb's, at most 300 (`#hud.bag .bar`) */
-const BAG_BAR = { most: 300, less: 302 };
+const BAG_BAR = { most: 300, less: 273 };
 /**
  * What a narrow window leaves a desktop bar (px of the HUD): each takes half the row the keys leave, its label
  * drawn as its pill and its orb from `pill` wide, as its orb alone under it (the value alone in it: from the
@@ -705,6 +705,7 @@ function follow(): void {
   const bar = cachedId('hotbar');
   if (d.hotbar && d.spacer && bar) {
     followHotbar(d.hotbar, bar);
+    groundsShown(d.hotbar, !BAR_ORNAMENTS.slotsBare);
     followBinding(d.hotbar, bag);
     d.spacer.style({ width: hotbarWidth(d.hotbar) - KEYS_OVER * 2 });
     plantGlass(d);
@@ -747,7 +748,13 @@ export function drawnShares(): { life: number; energy: number } | null {
 export interface Centred { what: string; axis: 'x' | 'y'; at: number; middle: number }
 
 /** The canary's hold: how far off its ring's middle the health's glass is planted (px). */
-export const BAR_ORNAMENTS = { glassOff: 0 };
+export const BAR_ORNAMENTS = { glassOff: 0, slotsBare: false };
+
+/** The skill bar's slots, and how many have no ground under their face (the lab's check; none where there's no
+ *  skill bar drawn: touch). */
+export function barSlotsOnGround(): { slots: number; bare: number } | null {
+  return drawn?.hotbar ? slotsOnGround(drawn.hotbar) : null;
+}
 
 /** The health's glass laid where the canary plants it, as the plant changes (a bar made again starts unplanted). */
 function plantGlass(d: Drawn): void {

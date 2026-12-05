@@ -8,7 +8,7 @@ import {
 } from '../../../src/ui/barSculpt.ts';
 import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
-import { sculptSlotFrame } from '../../../src/ui/slotSculpt.ts';
+import { sculptSlotStrip, stripWide } from '../../../src/ui/slotSculpt.ts';
 
 /** samples a px of the art, and how far off its middle a form may measure (px of the art) */
 const FINE = 4;
@@ -33,6 +33,23 @@ function across(relief, material, from = 0, to = relief.w / relief.k) {
   }
   assert.ok(right > left, `material ${material} is in the relief`);
   return { left: left / relief.k, right: right / relief.k, middle: (left + right) / 2 / relief.k };
+}
+
+/** Where `material` lies in `relief` down it (px of the art), between the columns `from` and `to`: its top, its
+ *  foot and their middle. */
+function down(relief, material, from, to) {
+  let top = Infinity;
+  let foot = -Infinity;
+  for (let y = 0; y < relief.h; y++) {
+    for (let x = Math.floor(from * relief.k); x < Math.ceil(to * relief.k); x++) {
+      const i = y * relief.w + x;
+      if (relief.material[i] !== material || relief.cover[i] < 0.5) continue;
+      top = Math.min(top, y);
+      foot = Math.max(foot, y + 1);
+    }
+  }
+  assert.ok(foot > top, `material ${material} is between the columns ${from} and ${to}`);
+  return { top: top / relief.k, foot: foot / relief.k, middle: (top + foot) / 2 / relief.k };
 }
 
 /** `found`'s middle is at `wanted`, within `NEAR`. */
@@ -66,9 +83,81 @@ test('each emblem is on its glass\'s middle', () => {
   centred(across(sculptTideEmblem(FINE), EMBLEM.raised), mid, 'the energy\'s ring and bolt');
 });
 
-test('a slot\'s frame is even round its slot', () => {
-  const size = 84;
-  centred(across(sculptSlotFrame(size, FINE), METAL.gold), size / 2, 'the slot\'s frame');
+/** how the slots' frame is laid in these tests (px of the art) */
+const STRIP = { pitch: 76, gap: 12, tall: 84 };
+
+/** The stretches of gold and of none along `relief`'s row `y` (px of the art), each with where it starts and how
+ *  long it is. */
+function stretches(relief, y) {
+  const row = Math.floor(y * relief.k) * relief.w;
+  const found = [];
+  for (let x = 0; x < relief.w; x++) {
+    const gold = relief.material[row + x] === METAL.gold && relief.cover[row + x] >= 0.5;
+    const last = found[found.length - 1];
+    if (last && last.gold === gold) last.long += 1 / relief.k;
+    else found.push({ gold, from: x / relief.k, long: 1 / relief.k });
+  }
+  return found;
+}
+
+/** Every length in `lengths` is the first's, within `NEAR`. */
+function alike(lengths, what) {
+  for (const long of lengths) {
+    const off = long - lengths[0];
+    assert.ok(Math.abs(off) <= NEAR, `${what}: one is ${long.toFixed(2)} px, the first ${lengths[0].toFixed(2)}`);
+  }
+}
+
+test('a slot alone has a frame even round it', () => {
+  const frame = sculptSlotStrip([1], STRIP, FINE);
+  centred(across(frame, METAL.gold), STRIP.tall / 2, 'the slot\'s frame');
+});
+
+test('joined slots share one moulding: every opening as wide, a divider as wide as the frame\'s side', () => {
+  const count = 4;
+  const frame = sculptSlotStrip([count], STRIP, FINE);
+  const wide = stripWide([count], STRIP);
+  // (a row a quarter down: clear of the corners' curve)
+  const row = stretches(frame, STRIP.tall / 4);
+  const mouldings = row.filter((stretch) => stretch.gold);
+  const openings = row.filter((stretch) => !stretch.gold && stretch.from > 0 && stretch.from < wide - 1);
+  assert.equal(mouldings.length, count + 1, 'a moulding either end and one between each two slots, no more');
+  assert.equal(openings.length, count, 'an opening a slot');
+  alike(mouldings.map((stretch) => stretch.long), 'the mouldings');
+  alike(openings.map((stretch) => stretch.long), 'the openings');
+});
+
+test('a group apart is tied to the one before by a wire across the gap, on the frame\'s middle', () => {
+  const frame = sculptSlotStrip([2, 1], STRIP, FINE);
+  const gapFrom = STRIP.pitch + STRIP.tall;
+  const wire = down(frame, METAL.gold, gapFrom + 1, gapFrom + STRIP.gap - 1);
+  centred(wire, STRIP.tall / 2, 'the wire');
+  assert.ok(wire.foot - wire.top < STRIP.tall / 4, 'the wire is slim: the gap is open over and under it');
+  // (a quarter down, the gap is clear: the two frames are apart but for the wire)
+  const clear = stretches(frame, STRIP.tall / 4).find((stretch) => !stretch.gold && stretch.from > gapFrom - 1);
+  assert.ok(clear && Math.abs(clear.long - STRIP.gap) <= 1, 'the gap between the two frames is clear off the wire');
+});
+
+/** The heights along `relief`'s row `y` between the columns `from` and `to` (px of the art), a sample each. */
+function heights(relief, y, from, to) {
+  const row = Math.floor(y * relief.k) * relief.w;
+  const first = Math.ceil(from * relief.k);
+  const count = Math.floor(to * relief.k) - first;
+  return Array.from({ length: count }, (_, i) => relief.height[row + first + i] / relief.k);
+}
+
+test('the wire shows on neither frame it ties: each side is the same on the wire\'s row as clear of it', () => {
+  const frame = sculptSlotStrip([2, 1], STRIP, FINE);
+  const gapFrom = STRIP.pitch + STRIP.tall;
+  // (a side's moulding is 8 px in from its frame's edge at the most; the wire runs under its first 1.5)
+  const sides = { before: [gapFrom - 8, gapFrom - 1.5], after: [gapFrom + STRIP.gap + 1.5, gapFrom + STRIP.gap + 8] };
+  for (const [name, [from, to]] of Object.entries(sides)) {
+    const onWire = heights(frame, STRIP.tall / 2, from, to);
+    const clear = heights(frame, STRIP.tall / 4, from, to);
+    const worst = Math.max(...onWire.map((high, i) => Math.abs(high - clear[i])));
+    assert.ok(onWire.length > 8, 'the side is read');
+    assert.ok(worst < 0.01, `the wire stands ${worst.toFixed(2)} px off the side of the frame ${name} it`);
+  }
 });
 
 test('the liquid\'s top is the same either side of its middle, clear at its corners, lit along its near edge', () => {

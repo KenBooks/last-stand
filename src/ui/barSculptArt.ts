@@ -2,7 +2,7 @@
 // canvas at the pixels it was made for, painted into a panel's picture, and made again once the screen's scale has
 // settled on another (a window being dragged to a size paints the pieces it has, stretched, meanwhile). A piece not
 // made yet paints nothing, and its panels are painted again as it comes (`pieceKey` changes).
-import { pieceSize, sculptPiece, type Piece, type PieceName } from './barPieces.ts';
+import { USUAL_SLOTS, pieceSize, sculptPiece, slotsName, type Piece, type PieceName } from './barPieces.ts';
 import type { Panel } from './kit/panel';
 import { BLOOD, TIDE, emptyTube, tubeColumn } from './sculpt/glass.ts';
 import { waitsFor } from './kit/svgArt';
@@ -106,7 +106,7 @@ export function prepareBarPieces(ratio: number): void {
     const kinds = ['metal', 'empty', 'liquid', 'surface', 'shine'] as const;
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
-  want('slot', ratio);
+  want(slotsName(USUAL_SLOTS), ratio);
 }
 
 /** A picture's key for `name` as it stands now: another once it's made, or made again. */

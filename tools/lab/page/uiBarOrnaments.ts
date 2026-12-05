@@ -4,7 +4,11 @@
 // orb's middle: "can you make sure that all decorative elements are centered where they're supposed to be
 // centered ?". The forms' own middles are unit-tested (`../test/barOrnaments.test.mjs`); this holds where the game
 // lays them, at every screen. Its canary lays the health's glass a few px off its ring, which must be found.
-import { BAR_ORNAMENTS, barOrnaments } from '../../../src/ui/bottomBar';
+// And every slot's face has a black ground under the whole of it (`barSlotsOnGround`): the energy's rails run on
+// under the potion's slot, and showed as specks in the hairline between the frame's moulding and the slot's face
+// (from the owner, of that and of the wire's ends on the frames' sides: "few pixels, but visible, need to fix").
+// Its canary hides the grounds, and every slot must be found bare.
+import { BAR_ORNAMENTS, barOrnaments, barSlotsOnGround } from '../../../src/ui/bottomBar';
 import type { Lab } from './lab';
 import { asked } from './uiKit';
 import type { Found, Planted } from './uiKit';
@@ -17,20 +21,23 @@ const SETTLE = 3;
 /** the fewest ornaments a desktop's bar has: two orbs' glass each way */
 const FEWEST = 4;
 
-/** the canary's plant */
+/** the canary's plants */
 export const ORNAMENTS_PLANTED: Planted[] = [
   { name: 'the health\'s glass', what: 'glass laid off its ring\'s middle' },
+  { name: 'no ground under', what: 'slots with no ground under them' },
 ];
 
 /** The bar laid out, the canary's glass off its middle. */
 export async function openOrnaments(lab: Lab): Promise<void> {
   BAR_ORNAMENTS.glassOff = asked.canary ? PLANT_OFF : 0;
+  BAR_ORNAMENTS.slotsBare = asked.canary;
   await lab.step(SETTLE);
 }
 
 /** The glass back on its middle. */
 export async function closeOrnaments(lab: Lab): Promise<void> {
   BAR_ORNAMENTS.glassOff = 0;
+  BAR_ORNAMENTS.slotsBare = false;
   await lab.step(SETTLE);
 }
 
@@ -49,6 +56,12 @@ export function ornamentsCentred(): Found {
     const way = axis === 'x' ? 'across' : 'down';
     lines.push(`  ${what} ${way}: ${off.toFixed(2)} px off its middle`);
     if (Math.abs(off) > NEAR) problems.push(`skillBar: ${what} is ${off.toFixed(2)} px off its middle ${way}`);
+  }
+  const ground = barSlotsOnGround();
+  if (ground) {
+    lines.push(`  the slots: ${ground.slots}, ${ground.bare} with no ground under the whole of its face`);
+    if (ground.bare > 0) problems.push(`skillBar: ${ground.bare} of the slots have no ground under their face`);
+    if (!touch && ground.slots === 0) problems.push('skillBar: no slot is drawn to check its ground');
   }
   return { lines, problems };
 }

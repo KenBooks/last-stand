@@ -1,11 +1,14 @@
 // The skill bar drawn by the engine (ui/kit; #973), in the bottom bar between the health and the energy
-// (`bottomBar.ts`): a row of slots, each in a sculpted frame of its own (no tray round them: from the owner, "remove
-// double border, like skill border and container border, and just have one, skills"), each its skill's face
-// (`slotFace.ts`), its cooldown's shade swept round from the top and the seconds left, its key. It was
-// `#hotbar`'s `.slot`s, styled by `_hud.scss`, in px of the HUD's reference layout. The page's `#hotbar` stays, out of sight (`.kit-mirror`): `hud.ts` builds and writes it as
-// before (`buildHotbar`, `updateHud`), and each slot here follows its slot there each frame (its classes, its
-// cooldown's `--p`, its words). A slot takes no press (one there is the world's, core/input.ts's TIP_ONLY); the mouse
-// over it is its page slot's, which opens its skill's tooltip (`tips` in kit/press.ts).
+// (`bottomBar.ts`): a row of slots in one sculpted frame, a single moulding between each two (no tray round them:
+// from the owner, "remove double border, like skill border and container border, and just have one, skills"; and no
+// frame a slot with a gap between: "join them together, ensure no double border between skills"), the potion's slot
+// apart in a frame of its own, tied to the skills' by a wire ("connect these two with a wire, in same style"), each
+// its skill's face (`slotFace.ts`), its cooldown's shade swept round from the top and the seconds left, its key. It
+// was `#hotbar`'s `.slot`s, styled by `_hud.scss`, in px of the HUD's reference layout. The page's `#hotbar` stays,
+// out of sight (`.kit-mirror`): `hud.ts` builds and writes it as before (`buildHotbar`, `updateHud`), and each
+// slot here follows its slot there each frame (its classes, its cooldown's `--p`, its words). A slot takes no press
+// (one there is the world's, core/input.ts's TIP_ONLY); the mouse over it is its page slot's, which opens its
+// skill's tooltip (`tips` in kit/press.ts).
 import { G } from '../state';
 import { Panel } from './kit/panel';
 import { warmPooledLabel } from './kit/labelPool';
@@ -15,16 +18,23 @@ import { uiScales } from './scale';
 import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
 import { paintSlotShade } from './barFrames';
-import { ORB, SLOT_FRAME } from './barPieces.ts';
+import { ORB, SLOT_FRAME, SLOT_GAP, SLOT_PITCH, slotsName, slotsWide } from './barPieces.ts';
 import { SculptedPictures } from './barSculptArt';
 
-/** the slot's side (its face and a 1 px black border), its gap after a separator (`.slot.sep`), the gap between
- *  two slots' frames */
+/** the slot's side (its face and a 1 px black border), the frame's moulding between two slots and round a group
+ *  of them (`barPieces.ts`'s sculpted frame), and how far a slot after the page's separator (`.slot.sep`: the
+ *  potion's) stands past the gap of a moulding: its group's frame starts a gap after the last one's end */
 const SLOT = 62;
-const SEP = 10;
-const GAP = 4;
-/** a slot's frame round it (`barPieces.ts`'s sculpted one) */
+const MOULDING = SLOT_PITCH - SLOT;
+const APART = SLOT_GAP + MOULDING;
+/** the slots' frame's height */
 const BEVEL = SLOT_FRAME;
+/** the black ground under a group's frame: how far in from the frame's edges it starts (under the moulding's
+ *  middle, clear of the frame's round corners), and its own corners. What lies under the row (the energy's rails,
+ *  run on under the potion's slot for the chevron) showed as specks in the hairline between the moulding's soft
+ *  inner edge and a slot's face, and at a face's round corners. */
+const GROUND = { inset: 3, radius: 3, fill: '#000' };
+if (BEVEL !== SLOT + MOULDING * 2) throw new Error(`a slot of ${SLOT} px doesn't fill its frame of ${BEVEL}`);
 /** the key's tab under a slot, over the bevel's foot by `over` (its letter stood in the slot's corner before), and
  *  how far it hangs under the frame: the row keeps as much over the frames, so they stand on its middle */
 const TAB = { h: 14, w: 22, over: 7 };
@@ -68,35 +78,91 @@ interface DrawnSlot {
   lastKey: string;
 }
 
-/** The skill bar drawn: its row of slots (`tray`, in `root`), the slots, and their frames' pictures. */
+/** The skill bar drawn: its row of slots (`tray`, in `root`), the slots, their one frame, its picture and the
+ *  grounds under it. */
 export interface Hotbar {
   root: Panel;
   tray: Panel;
+  frame: Panel | null;
+  grounds: Panel[];
+  /** the grounds hidden (the lab's canary: `groundsShown`) */
+  bare: boolean;
   slots: DrawnSlot[];
   slotArt: SculptedPictures;
 }
 
-/** The skill bar made in `parent`, standing for the page's `#hotbar`: a row of framed slots and nothing round them. */
+/** The skill bar made in `parent`, standing for the page's `#hotbar`: a row of slots in one frame. */
 export function makeHotbar(parent: Panel): Hotbar {
   const root = new Panel(parent, {});
-  // (as much room over the frames as the keys' tabs hang under them: the frames on the row's middle, the bars')
+  // (as much room over the frame as the keys' tabs hang under it: the frame on the row's middle, the bars'; the
+  // slots a moulding apart and a moulding in from the frame's ends)
   const tray = new Panel(root, {
-    position: 'relative', direction: 'row', alignItems: 'start', gap: GAP, padding: [HANG, 0, 0, 0],
+    position: 'relative', direction: 'row', alignItems: 'start', gap: MOULDING, padding: [HANG, MOULDING, 0, MOULDING],
   });
   const page = document.getElementById('hotbar');
   if (page) standIn(page, tray);
-  return { root, tray, slots: [], slotArt: new SculptedPictures() };
+  return { root, tray, frame: null, grounds: [], bare: false, slots: [], slotArt: new SculptedPictures() };
 }
 
-/** A slot made at the tray's end for the page's slot `page`. */
-function makeSlot(tray: Panel, page: HTMLElement, art: SculptedPictures): DrawnSlot {
-  // (a column: the slot in its gold bevel, its key's tab under it)
-  const cell = new Panel(tray, {
-    direction: 'column', alignItems: 'center', margin: [0, 0, 0, page.classList.contains('sep') ? SEP : 0],
+/** The page's `slots` as groups: how many in each, a new one starting at each separator (`.slot.sep`). */
+function groupsOf(slots: readonly Element[]): number[] {
+  const groups: number[] = [];
+  for (const slot of slots) {
+    if (!groups.length || slot.classList.contains('sep')) groups.push(0);
+    groups[groups.length - 1]++;
+  }
+  return groups;
+}
+
+/** The grounds of `groups` of slots made in `tray`, under their frame: one a group, black. */
+function makeGrounds(tray: Panel, groups: readonly number[]): Panel[] {
+  let left = 0;
+  return groups.map((count) => {
+    const wide = slotsWide([count]);
+    const inset: [number, 'auto', 'auto', number] = [HANG + GROUND.inset, 'auto', 'auto', left + GROUND.inset];
+    const size = { width: wide - GROUND.inset * 2, height: BEVEL - GROUND.inset * 2 };
+    left += wide + SLOT_GAP;
+    return new Panel(tray, { position: 'absolute', inset, ...size }, { fill: GROUND.fill, radius: GROUND.radius });
   });
-  const bevel = new Panel(cell, { width: BEVEL, height: BEVEL, alignItems: 'center', justify: 'center' });
-  // (the frame's picture in a panel of its own, which is as large as its pixels: the bevel keeps the slot's size)
-  art.show(new Panel(bevel, { position: 'absolute', inset: [0, 'auto', 'auto', 0] }), 'slot');
+}
+
+/** The grounds under the frame shown, or hidden (the lab's canary: every slot is bare then). */
+export function groundsShown(bar: Hotbar, shown: boolean): void {
+  if (bar.bare === !shown) return;
+  bar.bare = !shown;
+  for (const ground of bar.grounds) ground.show(shown);
+}
+
+/** How many of the bar's slots there are, and how many have no ground under the whole of their face (the lab's
+ *  check: none may be bare, or what lies under the row shows round its face). */
+export function slotsOnGround(bar: Hotbar): { slots: number; bare: number } {
+  const grounds = bar.bare ? [] : bar.grounds.map((ground) => ground.rect());
+  let bare = 0;
+  for (const slot of bar.slots) {
+    const face = slot.root.rect();
+    const under = face && grounds.some((ground) => {
+      if (!ground) return false;
+      const across = ground.x <= face.x && ground.x + ground.w >= face.x + face.w;
+      return across && ground.y <= face.y && ground.y + ground.h >= face.y + face.h;
+    });
+    if (!under) bare++;
+  }
+  return { slots: bar.slots.length, bare };
+}
+
+/** The frame of `groups` of slots made in `tray`, under them: one picture, as large as its pixels. */
+function makeFrame(tray: Panel, groups: readonly number[], art: SculptedPictures): Panel {
+  const frame = new Panel(tray, { position: 'absolute', inset: [HANG, 'auto', 'auto', 0] });
+  art.show(frame, slotsName(groups));
+  return frame;
+}
+
+/** A slot made at the tray's end for the page's slot `page`; `first`, the row's first (apart from nothing). */
+function makeSlot(tray: Panel, page: HTMLElement, first: boolean): DrawnSlot {
+  // (a column: the slot in its opening of the frame, its key's tab under it)
+  const apart = !first && page.classList.contains('sep');
+  const cell = new Panel(tray, { direction: 'column', alignItems: 'center', margin: [0, 0, 0, apart ? APART : 0] });
+  const bevel = new Panel(cell, { width: SLOT, height: BEVEL, alignItems: 'center', justify: 'center' });
   const root = new Panel(bevel, { width: SLOT, height: SLOT, border: 1, overflow: 'hidden' }, { border: '#000', radius: 3 });
   const inner = { position: 'absolute', inset: 0 } as const;
   const face = new Panel(root, { ...inner, width: FACE, height: FACE }, { radius: 2 });
@@ -259,12 +325,15 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
   if (count !== bar.slots.length) same = false;
   if (!same) {
     for (const slot of bar.slots) dropSlot(slot);
+    bar.frame?.remove();
+    for (const ground of bar.grounds) ground.remove();
     bar.slotArt.clear();
-    const next: DrawnSlot[] = [];
-    for (let i = 0; i < kids.length; i++) {
-      const child = kids[i] as HTMLElement;
-      if (child.classList.contains('slot')) next.push(makeSlot(bar.tray, child, bar.slotArt));
-    }
+    const pages = [...kids].filter((child) => child.classList.contains('slot')) as HTMLElement[];
+    const groups = groupsOf(pages);
+    bar.grounds = makeGrounds(bar.tray, groups);
+    bar.bare = false;
+    bar.frame = count ? makeFrame(bar.tray, groups, bar.slotArt) : null;
+    const next = pages.map((child, i) => makeSlot(bar.tray, child, i === 0));
     bar.slots = next;
   }
   for (const slot of bar.slots) followSlot(slot);
@@ -272,8 +341,8 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
   warmOneSkillFace();
 }
 
-/** The row's height (px): the bottom bar's row's, an orb's box (`ORB`), a slot's frame on its middle with its key's
- *  tab hung under it and as much left over it. */
+/** The row's height (px): the bottom bar's row's, an orb's box (`ORB`), the slots' frame on its middle with the
+ *  keys' tabs hung under it and as much left over it. */
 export const HOTBAR_HEIGHT = BEVEL + HANG * 2;
 if (HOTBAR_HEIGHT !== ORB) throw new Error(`the skill bar is ${HOTBAR_HEIGHT} px tall, the bar's row ${ORB}`);
 
@@ -289,7 +358,5 @@ export function pageHotbarWidth(page: HTMLElement): number {
 
 /** The tray's width with `slots`, the page's slot elements (px). */
 function trayWidth(slots: readonly Element[]): number {
-  const n = slots.length;
-  const seps = slots.filter((slot) => slot.classList.contains('sep')).length;
-  return n * BEVEL + Math.max(0, n - 1) * GAP + seps * SEP;
+  return slots.length ? slotsWide(groupsOf(slots)) : 0;
 }

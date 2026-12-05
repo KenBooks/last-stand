@@ -1,4 +1,4 @@
-// The bottom bar's sculpted pictures, a piece at a time: each orb's metalwork (`barSculpt.ts`) and a skill slot's
+// The bottom bar's sculpted pictures, a piece at a time: each orb's metalwork (`barSculpt.ts`) and the skill slots'
 // frame (`slotSculpt.ts`) lit, and each orb's glass in its layers (`sculpt/glass.ts`), made at the screen's own
 // pixels. Sizes here are px of the HUD, a px of the sculpted art being `SCULPT` of one. No DOM: a worker makes
 // them for the game (`barSculpt.worker.ts`) and `npm run bar-art` in Node (`tools/barart`).
@@ -10,7 +10,7 @@ import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
 } from './sculpt/light.ts';
 import { mirrored, type Relief } from './sculpt/relief.ts';
-import { sculptSlotFrame } from './slotSculpt.ts';
+import { sculptSlotStrip, type StripPlan } from './slotSculpt.ts';
 
 /** An orb's box (px of the HUD): the bar's row is as tall. It was 104 with a framed tray round the slots (from the
  *  owner, of that bar: "it looks good, but its too big", "remove double border... and just have one, skills...
@@ -20,7 +20,7 @@ export const ORB = 90;
 const DRAWN = 104;
 /** `px` of the bar as it was drawn (an orb's box 104), at the size it is now. */
 export const sized = (px: number): number => (px * ORB) / DRAWN;
-/** px of the HUD to a px of the orbs' sculpted art, and to one of a slot's frame (which keeps its size) */
+/** px of the HUD to a px of the orbs' sculpted art, and to one of the slots' frame (which keeps its size) */
 export const SCULPT = sized(0.9);
 const SLOT_SCULPT = 0.9;
 /** samples a pixel of a picture, each way */
@@ -53,16 +53,43 @@ export const BAR_TALL = sized(48);
  *  middle line, and the bar starts short of it (`ORB_OVERLAP` in `bottomBar.ts`). Counted 3 px more, a bar's
  *  words stood 1.5 px off the middle of what shows of it. */
 export const BAR_TUCKED = sized(31);
-/** a slot's frame (square) */
+/** The slots' frame: how tall it is (a slot alone has a square one), from one slot's start to the next's (a
+ *  slot's 62 px and the one moulding, 7 px, between it and its neighbour), and the gap between two groups' frames,
+ *  which a wire crosses (the potion's slot stands apart from the skills': the page's `.slot.sep`). */
 export const SLOT_FRAME = 76;
+export const SLOT_PITCH = 69;
+export const SLOT_GAP = 10;
+/** the groups of slots a bar has but for a change of its keys (six skills, the potion): the frame asked for as the
+ *  game loads */
+export const USUAL_SLOTS: readonly number[] = [6, 1];
 
 /** A side of the bar: the health's (its orb at the left) or the energy's (mirrored). */
 export type Side = 'L' | 'R';
 /** A piece with a side: an orb's metalwork with a bar beside it or alone, and its glass's layers (empty, its liquid
  *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass). */
 export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine';
-/** A piece's name: a sided one's kind and side, or a slot's frame. */
-export type PieceName = `${SidedKind}${Side}` | 'slot';
+/** The frame of a row of slots: how many in each group, joined by dashes (`slots6-1`). */
+export type SlotsName = `slots${string}`;
+/** A piece's name: a sided one's kind and side, or the slots' frame. */
+export type PieceName = `${SidedKind}${Side}` | SlotsName;
+
+/** The name of the frame of `groups` of slots. */
+export const slotsName = (groups: readonly number[]): SlotsName => `slots${groups.join('-')}`;
+
+/** The groups of slots the frame `name` is for, or none where it's a sided piece. */
+function slotsOf(name: PieceName): number[] | null {
+  return name.startsWith('slots') ? name.slice('slots'.length).split('-').map(Number) : null;
+}
+
+/** How wide the frame of `groups` of slots is (px of the HUD). */
+export function slotsWide(groups: readonly number[]): number {
+  const slots = groups.reduce((sum, count) => sum + count, 0);
+  const frames = groups.length;
+  return slots * SLOT_PITCH + frames * (SLOT_FRAME - SLOT_PITCH) + Math.max(0, frames - 1) * SLOT_GAP;
+}
+
+/** The slots' frame's box for `groups` of them (px of the HUD). */
+const slotsBox = (groups: readonly number[]): Size => ({ w: slotsWide(groups), h: SLOT_FRAME });
 
 /** A piece made: its pixels (red, green, blue, alpha; not multiplied), `w` by `h`. */
 export interface Piece {
@@ -129,16 +156,16 @@ function emblem(size: number, side: Side): Uint8ClampedArray {
   return lit(sculptTideEmblem(k), { [EMBLEM.ground]: TEAL_GROUND, [EMBLEM.raised]: TEAL }, SUNK);
 }
 
-/** A sided piece's kind and side, or null for a slot's frame. */
+/** A sided piece's kind and side, or null for the slots' frame. */
 function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
-  if (name === 'slot') return null;
+  if (slotsOf(name) !== null) return null;
   return { kind: name.slice(0, -1) as SidedKind, side: name.slice(-1) as Side };
 }
 
 /** A piece's box (px of the HUD). */
 export function pieceSize(name: PieceName): Size {
   const part = sided(name);
-  if (!part) return { w: SLOT_FRAME, h: SLOT_FRAME };
+  if (!part) return slotsBox(slotsOf(name) ?? [1]);
   if (part.kind === 'metal') return ORB_PIECE;
   if (part.kind === 'neck') return NECK_PIECE;
   if (part.kind === 'surface') return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 * SURFACE_TILT };
@@ -149,8 +176,9 @@ export function pieceSize(name: PieceName): Size {
 export function sculptPiece(name: PieceName, ratio: number): Piece {
   const part = sided(name);
   if (!part) {
-    const box = { w: SLOT_FRAME, h: SLOT_FRAME };
-    return metal(box, ratio, 'L', (w, _h, k) => sculptSlotFrame(w, k), SLOT_SCULPT);
+    const groups = slotsOf(name) ?? [1];
+    const plan = (tall: number): StripPlan => ({ pitch: SLOT_PITCH / SLOT_SCULPT, gap: SLOT_GAP / SLOT_SCULPT, tall });
+    return metal(slotsBox(groups), ratio, 'L', (w, h, k) => sculptSlotStrip(groups, plan(h), k, w), SLOT_SCULPT);
   }
   if (part.kind === 'metal') return orb(ORB_PIECE, ratio, part.side, false);
   if (part.kind === 'neck') return orb(NECK_PIECE, ratio, part.side, true);

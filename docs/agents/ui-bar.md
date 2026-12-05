@@ -1,7 +1,8 @@
 # The bottom bar's look
 
 The run's bottom bar (`src/ui/bottomBar.ts`, its skills' row `hotbarPanel.ts`): the health's orb and bar, the
-skills' slots each in a frame of its own, the energy's bar and orb, one piece of dark iron and gold from end to
+skills' slots joined in one frame (the potion's tied to it by a wire), the energy's bar and orb, one piece of dark
+iron and gold from end to
 end. Read this before changing how it looks or what it's made of. The UI's rules are
 [`src/ui/AGENTS.md`](../../src/ui/AGENTS.md); the sculpting kit's are
 [`src/ui/sculpt/AGENTS.md`](../../src/ui/sculpt/AGENTS.md).
@@ -34,8 +35,18 @@ the painted ones ("style reference only, skill images stay as they were"). Decis
   have one, skills, it should make it not as tall = smaller, adjust orb sizes accordingly": the slots stood in a
   tray framed by the orbs' own moulding, a pair of leaves along its top and a jewel at its foot: a border round the
   slots' borders. The tray's frame, plate, leaves and jewel are gone (their forms are in the history, `traySculpt.ts`
-  at `5ea0e41e5`); each slot keeps its own frame, the row is 90 px of the HUD tall for 104, and the orbs, the rails
-  and the tubes are sized to it.
+  at `5ea0e41e5`); the row is 90 px of the HUD tall for 104, and the orbs, the rails and the tubes are sized to it.
+- "this is great, but join them together, ensure no double border between skills": each slot had a frame of its
+  own, 4 px from the next, so two mouldings stood between every two skills. The skills are in one frame now, a
+  single moulding between each two (`sculptSlotStrip`).
+- "lets connect these two with a wire, in same style": the potion's slot stands apart from the skills' in a frame
+  of its own (the page's `.slot.sep`), and a slimmer length of the same moulding crosses the gap at half height.
+- "wire overflowing to each of its neighbor cells .. few pixels, but visible, need to fix... it should seamlessly
+  connect, not look like a patch", and of the energy's rails at the potion's frame, "also here": the wire's ends
+  were round, on the sides' middle lines, and stood over each side's groove and slim bead; the rails, which run on
+  under the potion's slot for the chevron, showed as specks in the hairline between the moulding and the slot's
+  face. The wire is cut square 1 px under each frame's outer edge, where the side's broad bead stands over it
+  (`sculptWire`), and each group's frame has a black ground under it (`GROUND` in `hotbarPanel.ts`).
 
 Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`), no orbs.
 
@@ -43,14 +54,17 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 
 - **Forms** (px of the art, `barSculpt.ts` and `slotSculpt.ts`): an orb's piece is its fan of leaves, its twin-bead
   moulding round the glass and out along the bar as two rails, the iron they're set in, a jewel at the glass's foot
-  and a drop under the lower rail; a slot's frame is a small moulding of the same family round its slot, its
-  corners rounded. The energy's pieces are the health's mirrored as forms (`mirrored`), then lit: mirrored as
+  and a drop under the lower rail; the slots' frame is a small moulding of the same family round a group of
+  slots, its corners rounded, the same moulding once between each two, and a wire from one group to the next. The
+  energy's pieces are the health's mirrored as forms (`mirrored`), then lit: mirrored as
   pictures, their light came from the upper right.
 - **Pieces** (`barPieces.ts`, no DOM): each form lit and shrunk to a picture at the screen's own pixels, and each
   orb's glass in three layers (`sculpt/glass.ts`: the empty glass, the liquid with its emblem sunk in it, what lies
   on the glass), so the game cuts the liquid alone to the value. `SCULPT` is the px of the HUD to a px of the art.
   The forms were drawn for an orb's box of 104 px of the HUD: every measure of an orb, a rail and a tube goes through
-  `sized()`, so `ORB` alone resizes them, and a slot's frame keeps its own (`SLOT_SCULPT`, `SLOT_FRAME` 76).
+  `sized()`, so `ORB` alone resizes them, and the slots' frame keeps its own (`SLOT_SCULPT`, `SLOT_FRAME` 76, a slot
+  every
+  `SLOT_PITCH` 69, `SLOT_GAP` 10 between two groups).
 - **Made in a worker, once a scale** (`barSculpt.worker.ts`, kept by `barSculptArt.ts`): some 130 ms for an orb's
   piece at 2 pixels a px, off the main thread. They're asked for as the game loads on a mouse's screen
   (`prepareBarPieces`); a paint at another scale draws the kept piece stretched and asks for a new one once the scale
@@ -74,8 +88,8 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   large as its pixels (`wholeSize`), and a run is laid on its piece's own pixel rows (`wholeRows`: its top from the
   piece's a whole count of pixels). The HUD's scale is a share of the screen, almost never whole (1.28 at 1920 by
   1080): check a join at such a scale, never only at 1.
-- **The skills' row is as tall as the bars'** (`HOTBAR_HEIGHT` throws if it isn't `ORB`): a slot's frame on its
-  middle, its key's tab hung 7 px under it and as much kept over it. Pieces that share a moulding share a row grid:
+- **The skills' row is as tall as the bars'** (`HOTBAR_HEIGHT` throws if it isn't `ORB`): the slots' frame on its
+  middle, the keys' tabs hung 7 px under it and as much kept over it. Pieces that share a moulding share a row grid:
   the tray's ends, while it had a frame, stood 2 px above the bars' row, and their rail stubs lay a part of a pixel
   off the bars' rails at most scales.
 - **Two pictures never meet end to end, and never lie on each other for long**: a picture's end row blends with the
@@ -95,11 +109,23 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   moving sets its panel's box, as wide as the glass at that height and `SURFACE_TILT` of that tall, and nothing is
   painted. Its middle is on the level, where the liquid's picture is cut straight: the ellipse's near half covers
   the cut.
-- **A slot's frame is a panel of its own inside the bevel**: sized by its pixels as the bevel itself, the slots grew
-  by part of a pixel each and their row with them.
+- **The slots' frame is one picture under them all** (`slots6-1`: its groups in its name, made for the slots the
+  page has), as large as its pixels, the slots laid over its openings by the layout's own numbers. A picture a slot
+  can't be joined: two frames laid side by side are two mouldings, and laid over each other their rounded corners
+  notch the outline and their soft edges are drawn twice. (A frame a slot, sized by its pixels as its bevel, also
+  grew each slot by part of a pixel and the row with them.)
+- **A black ground lies under each group's frame**, from under its moulding's middle: the frame's inner edge is
+  soft and a slot's face has round corners, so whatever lies under the row shows there (the energy's rails, which
+  run on under the potion's slot). `lab ui`'s `skillBar` holds a ground under the whole of every slot's face, and
+  its canary hides them.
+- **A piece that meets another ends under it, cut square, where the other stands higher**: a swept path's ends are
+  round (`sweep`), and a round end laid on a moulding's middle stands over its groove. The wire is stamped as a
+  straight length with square ends (`sculptWire`), 1 px under each frame's outer edge.
 - **Ornaments stand on their middles**: `tools/lab/test/barOrnaments.test.mjs` measures the forms (an orb's jewel on
-  its orb's middle, mirrored too; each emblem on its glass's; a slot's frame even round it; the liquid's top even
-  either side), and `lab ui --states skillBar` reads where the game lays them (`barOrnaments`: each orb's glass in
+  its orb's middle, mirrored too; each emblem on its glass's; a slot's frame even round it; joined slots' openings
+  each as wide and one moulding between two; the wire on the frame's middle, and on neither frame's side; the
+  liquid's top even either side), and `lab ui --states skillBar` reads where the game lays them (`barOrnaments`: each
+  orb's glass in
   its ring both ways; `--canary` lays the health's glass 4 px off).
 - **The owner's eye leads over a reviewer's** (`src/ui/sculpt/AGENTS.md`).
 
@@ -115,16 +141,17 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   and the ground showed between them, plain beside the chevron's plate.
 - **Pictures, a desktop's bar at 300 px bars** (px of the HUD, squared): the two orbs' pieces 36 thousand, their
   glass's six layers and two tops 25, the tubes' six (a well, a fill and its brighter pulse a side) 75, the rails'
-  runs 23, a slot's frame (one picture for every slot) 6: some 165 thousand (217 with the framed tray and the row at
-  104), in the label atlas (16 MB at the least): 1.1 MB of it at a HUD ratio of 1.28 (1920 by 1080), 4.3 MB at 2.56
-  (4K). None new each frame, no new texture and no pipeline (the kit's panels). Kept beside the atlas: each
+  runs 23, the slots' frame (one picture, 507 by 76) 39: some 198 thousand (217 with the framed tray and the row at
+  104; 165 with a frame a slot, one picture of 76 by 76 for them all), in the label atlas (16 MB at the least):
+  1.3 MB of it at a HUD ratio of 1.28 (1920 by 1080), 5.2 MB at 2.56 (4K). The grounds are two plain panels. None new
+  each frame, no new texture and no pipeline (the kit's panels). Kept beside the atlas: each
   piece's canvas, the same pixels again less the tubes and the runs. Touch draws none of it.
 - The worker's script is 16 kB of the build.
 
 ## Checking it
 
 - `npm run bar-art` (`tools/barart`): a piece in Node in a second, beside a reference, in clay, or the game's own
-  pieces side by side (`pieces=metalL,slot ratio=1.28`).
+  pieces side by side (`pieces=metalL,slots6-1 ratio=1.28`).
 - `npm run lab -- ui --states skillBar` pictures the band along the foot and its ends and middle close up, and holds
   the ornaments on their middles; `run`, `status`, `barsBusy`, `barsFull`, `bagBar --class warrior` and
   `barsBusyTouch` hold its fit at each screen `src/ui/AGENTS.md` lists, with `--screen 628x545@1.25` for the orbs
