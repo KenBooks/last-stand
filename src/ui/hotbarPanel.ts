@@ -13,22 +13,31 @@ import type { TextStyle } from './overlay/paint';
 import { uiScales } from './scale';
 import { skillArt } from './skillArt';
 import { FACE, artLoaded, faceKey, paintFace, type SlotFace } from './slotFace';
-import { BEVEL, KEEL, paintBevel, paintKeel } from './barArt';
-import { FRAME, frameStrips, paintSlotShade } from './barMetal';
+import { paintSlotShade } from './barMetal';
+import {
+  ORB, SLOT_FRAME, TRAY_CREST, TRAY_END, TRAY_INSET, TRAY_JEWEL, TRAY_RUNS, pieceSize, type PieceName,
+} from './barPieces.ts';
+import { SculptedPictures } from './barSculptArt';
 
 /** the slot's side (its face and a 1 px black border), its gap after a separator (`.slot.sep`), the tray's gap and
  *  padding (top, sides, foot) */
 const SLOT = 62;
 const SEP = 10;
 const GAP = 4;
-const PAD: [number, number, number] = [8, 18, 4];
+const PAD: [number, number, number] = [8, 18, 5];
+/** a slot's frame round it (`barPieces.ts`'s sculpted one) */
+const BEVEL = SLOT_FRAME;
 /** the key's tab under a slot, over the bevel's foot by `over` (its letter stood in the slot's corner before) */
 const TAB = { h: 16, w: 22, over: 7 };
 const TAB_FILL: [string, string] = ['#2a221c', '#0d0a08'];
 const TAB_LINE = '#b8894a';
-/** the tray: a dark-metal plate inside the painted frame (`barMetal.ts`), whose band takes its border's room */
+/** the tray: a dark-metal plate inside the sculpted frame (`traySculpt.ts`), whose moulding takes its border's
+ *  room and its corners' radius; how far the frame's runs lap its ends, and how far under the tray's foot the
+ *  jewel's middle hangs */
 const BORDER = 3;
-const RADIUS = 6;
+const RADIUS = 9;
+const LAP = 3;
+const JEWEL_UNDER = 1;
 const TRAY: [string, string] = ['#2c2520', '#0c0a09'];
 const TRAY_SHADOW = { blur: 14, y: 6, color: 'rgba(0,0,0,.8)' };
 /** a cast's glow round its slot (`.slot.active`'s `0 0 12px rgba($highlight, .6)`) */
@@ -73,11 +82,17 @@ export interface Hotbar {
   root: Panel;
   tray: Panel;
   slots: DrawnSlot[];
-  /** the frame's strips round the tray (its top, its foot, its sides), and the tray's width they were painted for */
-  frame: Panel[];
+  /** the frame's moulding along the tray's top and its foot between its ends, their pictures (made again as the
+   *  tray's width changes) and the tray's width they were made for (with the canary's plant, `TRAY_ORNAMENTS`); the crest and the jewel, moved over the middle
+   *  slot (`ornamentAt`) */
+  runs: [Panel, Panel];
+  runArt: SculptedPictures;
   framed: number;
-  /** the jewel's row under the tray, moved with the frame's sprig over the middle slot (`ornamentAt`) */
-  keelAt: Panel;
+  crest: Panel;
+  jewel: Panel;
+  /** the frame's sculpted pictures, and the slots' (made again with them) */
+  art: SculptedPictures;
+  slotArt: SculptedPictures;
 }
 
 /** The skill bar made in `parent`, standing for the page's `#hotbar`. */
@@ -88,28 +103,44 @@ export function makeHotbar(parent: Panel): Hotbar {
     position: 'relative', direction: 'row', alignItems: 'start', gap: GAP,
     padding: [PAD[0], PAD[1], PAD[2], PAD[1]], border: BORDER,
   });
-  // (its plate, inside the frame's cut corners, then the frame's four strips over its edges and under its slots:
-  // painted as the slots are known, `followFrame`)
+  // (its plate, inside the frame's corners, then the frame over its edges and under its slots: its moulding along
+  // the top and the foot, painted as the slots are known (`followFrame`), an end at each side over the bars' rails,
+  // the crest and the jewel)
   new Panel(tray, { position: 'absolute', inset: 0 }, { fill: TRAY, radius: RADIUS });
-  const frame = [0, 1, 2, 3].map(() => new Panel(tray, { position: 'absolute' }));
-  // (the jewel under the tray's foot, centred, taking no room: `barArt.ts`)
-  const keelAt = new Panel(tray, {
-    position: 'absolute', inset: ['auto', 0, -(KEEL.h - KEEL.over) - BORDER, 0], direction: 'row', justify: 'center',
-  });
-  new Panel(keelAt, { width: KEEL.w, height: KEEL.h }).picture('barKeel', KEEL.w, KEEL.h, paintKeel(), true);
+  const art = new SculptedPictures();
+  const runs: [Panel, Panel] = [new Panel(tray, { position: 'absolute' }), new Panel(tray, { position: 'absolute' })];
+  const top = -BORDER - TRAY_END.up;
+  for (const side of ['L', 'R'] as const) {
+    const out = -BORDER - TRAY_END.out;
+    const end = new Panel(tray, {
+      position: 'absolute', inset: side === 'L' ? [top, 'auto', 'auto', out] : [top, out, 'auto', 'auto'],
+      width: TRAY_END.w, height: TRAY_END.h,
+    });
+    art.show(end, `tray${side}`);
+  }
+  const ornament = (piece: PieceName): Panel => {
+    const box = pieceSize(piece);
+    const panel = new Panel(tray, { position: 'absolute', width: box.w, height: box.h });
+    art.show(panel, piece);
+    return panel;
+  };
+  const crest = ornament('crest');
+  const jewel = ornament('jewel');
   const page = document.getElementById('hotbar');
   if (page) standIn(page, tray);
-  return { root, tray, slots: [], frame, framed: 0, keelAt };
+  const pictures = { art, runArt: new SculptedPictures(), slotArt: new SculptedPictures() };
+  return { root, tray, slots: [], runs, framed: 0, crest, jewel, ...pictures };
 }
 
 /** A slot made at the tray's end for the page's slot `page`. */
-function makeSlot(tray: Panel, page: HTMLElement): DrawnSlot {
+function makeSlot(tray: Panel, page: HTMLElement, art: SculptedPictures): DrawnSlot {
   // (a column: the slot in its gold bevel, its key's tab under it)
   const cell = new Panel(tray, {
     direction: 'column', alignItems: 'center', margin: [0, 0, 0, page.classList.contains('sep') ? SEP : 0],
   });
-  const bevel = new Panel(cell, { width: BEVEL, height: BEVEL, alignItems: 'center', justify: 'center' })
-    .picture('slotBevel', BEVEL, BEVEL, paintBevel(), true);
+  const bevel = new Panel(cell, { width: BEVEL, height: BEVEL, alignItems: 'center', justify: 'center' });
+  // (the frame's picture in a panel of its own, which is as large as its pixels: the bevel keeps the slot's size)
+  art.show(new Panel(bevel, { position: 'absolute', inset: [0, 'auto', 'auto', 0] }), 'slot');
   const root = new Panel(bevel, { width: SLOT, height: SLOT, border: 1, overflow: 'hidden' }, { border: '#000', radius: 3 });
   const inner = { position: 'absolute', inset: 0 } as const;
   const face = new Panel(root, { ...inner, width: FACE, height: FACE }, { radius: 2 });
@@ -272,10 +303,11 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
   if (count !== bar.slots.length) same = false;
   if (!same) {
     for (const slot of bar.slots) dropSlot(slot);
+    bar.slotArt.clear();
     const next: DrawnSlot[] = [];
     for (let i = 0; i < kids.length; i++) {
       const child = kids[i] as HTMLElement;
-      if (child.classList.contains('slot')) next.push(makeSlot(bar.tray, child));
+      if (child.classList.contains('slot')) next.push(makeSlot(bar.tray, child, bar.slotArt));
     }
     bar.slots = next;
     const lead = leadOf(next.map((slot) => slot.page));
@@ -283,28 +315,70 @@ export function followHotbar(bar: Hotbar, page: HTMLElement): void {
   }
   for (const slot of bar.slots) followSlot(slot);
   followFrame(bar);
+  bar.art.follow();
+  bar.runArt.follow();
+  bar.slotArt.follow();
   warmOneSkillFace();
 }
 
-/** The frame's strips painted for the tray's width now (again only as its slots change), each laid where it lies
- *  round the tray: from the frame's own corner, `FRAME.reach` out from the tray's box. */
-function followFrame(bar: Hotbar): void {
-  const width = hotbarWidth(bar);
-  if (bar.framed === width) return;
-  bar.framed = width;
-  const out = -BORDER - FRAME.reach;
-  const middle = ornamentAt(bar.slots.map((slot) => slot.page));
-  // (the jewel's row centred on the same place: a row from one side of the tray, as much shorter as it's off)
-  const off = middle * 2 - width;
-  bar.keelAt.style({ inset: ['auto', Math.max(0, -off), -(KEEL.h - KEEL.over) - BORDER, Math.max(0, off)] });
-  frameStrips(width, HOTBAR_HEIGHT, middle).forEach((strip, i) => {
-    bar.frame[i].style({ inset: [out + strip.y, 'auto', 'auto', out + strip.x], width: strip.w, height: strip.h });
-    bar.frame[i].picture(strip.key, strip.w, strip.h, strip.paint, true);
-  });
+/** An ornament and the middle it stands on, both as laid out (css px along `axis`): what the lab's check reads
+ *  (`lab ui --states skillBar`). */
+export interface Centred { what: string; axis: 'x' | 'y'; at: number; middle: number }
+
+/** The canary's hold: how far off the middle slot the tray's crest is planted (px). */
+export const TRAY_ORNAMENTS = { crestOff: 0 };
+
+/** Where the tray's crest and jewel are laid, and the middle of the slot they stand over. */
+export function trayOrnaments(bar: Hotbar): Centred[] {
+  const scale = uiScales[bar.tray.scaled];
+  const tray = bar.tray.rect();
+  const crest = bar.crest.rect();
+  const jewel = bar.jewel.rect();
+  if (!tray || !crest || !jewel) return [];
+  // (the slot nearest the tray's middle: the one `ornamentAt` picks)
+  let middle = tray.x + tray.w / 2;
+  let least = SEP * scale;
+  for (const slot of bar.slots) {
+    const box = slot.root.rect();
+    if (!box) continue;
+    const off = Math.abs(box.x + box.w / 2 - (tray.x + tray.w / 2));
+    if (off < least) [middle, least] = [box.x + box.w / 2, off];
+  }
+  return [
+    { what: "the tray's crest", axis: 'x', at: crest.x + TRAY_CREST.x * scale, middle },
+    { what: "the tray's jewel", axis: 'x', at: jewel.x + TRAY_JEWEL.x * scale, middle },
+  ];
 }
 
-/** The tray's height (px), as the page lays it out: the bottom bar's row is as tall. */
+/** The frame's moulding along the tray's top and foot painted for the tray's width now (again only as its slots
+ *  change), from one end's piece to the other's and lapping both, and the crest and the jewel set over the middle
+ *  slot. Places are from the tray's box's corner, which lies `BORDER` out from where its panels are laid from. */
+function followFrame(bar: Hotbar): void {
+  const width = hotbarWidth(bar);
+  const framed = width + TRAY_ORNAMENTS.crestOff / 1000;
+  if (bar.framed === framed) return;
+  bar.framed = framed;
+  const from = TRAY_END.w - TRAY_END.out - LAP;
+  const length = width - from * 2;
+  bar.runArt.clear();
+  const top = -TRAY_END.up - BORDER;
+  [TRAY_RUNS.upper, TRAY_RUNS.lower].forEach((rows, i) => {
+    const run = bar.runs[i];
+    bar.runArt.run(run, 'trayL', true, rows, length, (y, h) => {
+      run.style({ inset: [top + y, 'auto', 'auto', from - BORDER], width: length, height: h });
+    });
+  });
+  const middle = ornamentAt(bar.slots.map((slot) => slot.page)) - BORDER;
+  const crestAt = middle - TRAY_CREST.x + TRAY_ORNAMENTS.crestOff;
+  bar.crest.style({ inset: [TRAY_INSET - TRAY_CREST.y - BORDER, 'auto', 'auto', crestAt] });
+  const foot = HOTBAR_HEIGHT + JEWEL_UNDER - TRAY_JEWEL.y - BORDER;
+  bar.jewel.style({ inset: [foot, 'auto', 'auto', middle - TRAY_JEWEL.x] });
+}
+
+/** The tray's height (px): the bottom bar's row's, an orb's box (`ORB`), so the frame's ends meet the bars' rails
+ *  row for row. */
 export const HOTBAR_HEIGHT = BEVEL + TAB.h - TAB.over + PAD[0] + PAD[2] + BORDER * 2;
+if (HOTBAR_HEIGHT !== ORB) throw new Error(`the skill tray is ${HOTBAR_HEIGHT} px tall, the bar's row ${ORB}`);
 
 
 /** The tray's width with `bar`'s slots (px), as the page lays it out: its ring's room in the bottom bar. */

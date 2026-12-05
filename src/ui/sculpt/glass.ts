@@ -141,6 +141,20 @@ export function tubeColumn(count: number, hue: GlassHue): Uint8ClampedArray {
   return pixels;
 }
 
+/** A bar's glass with no liquid in it, top to bottom in `count` samples: dark, a breath of its hue along its upper
+ *  half, a lip under each rail. */
+export function emptyTube(count: number, hue: GlassHue): Uint8ClampedArray {
+  const pixels = new Uint8ClampedArray(count * 4);
+  for (let i = 0; i < count; i++) {
+    const v = ((i + 0.5) / count) * 2 - 1;
+    const lip = eased(-0.9, -1, v) + eased(0.94, 1, v);
+    const lift = 0.14 + 0.2 * eased(0.6, -0.9, v);
+    for (let part = 0; part < 3; part++) pixels[i * 4 + part] = (6 + hue.deep[part] * lift) * (1 - lip * 0.75);
+    pixels[i * 4 + 3] = 255;
+  }
+  return pixels;
+}
+
 /** The health's liquid. */
 export const BLOOD: GlassHue = {
   rim: [24, 1, 4], deep: [88, 5, 14], body: [172, 18, 30], sheen: [196, 74, 84], glow: [222, 132, 70],

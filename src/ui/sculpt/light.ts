@@ -252,6 +252,17 @@ export const CRIMSON: Look = {
   shine: 18, gloss: 0.3, glint: [255, 170, 140],
   key: 0.9, bounce: 0.25, room: 0.14,
 };
+/** What is sunk in the energy's liquid: its raised lines, and the dark ground they stand on. */
+export const TEAL: Look = {
+  ramp: [[0, 1, 18, 22], [0.3, 4, 52, 58], [0.6, 12, 108, 116], [0.85, 46, 176, 178], [1, 130, 232, 222]],
+  shine: 18, gloss: 0.3, glint: [170, 255, 240],
+  key: 0.9, bounce: 0.25, room: 0.14,
+};
+export const TEAL_GROUND: Look = {
+  ramp: [[0, 1, 14, 18], [1, 4, 46, 52]],
+  shine: 10, gloss: 0, glint: [0, 0, 0],
+  key: 0.6, bounce: 0.2, room: 0.2,
+};
 export const CRIMSON_GROUND: Look = {
   ramp: [[0, 22, 1, 4], [1, 64, 5, 12]],
   shine: 10, gloss: 0, glint: [0, 0, 0],

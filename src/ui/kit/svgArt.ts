@@ -173,6 +173,13 @@ function unready(): { key: string; image: null } {
   return { key: '', image: null };
 }
 
+/** `made` counts as a picture still loading until it settles: one made off the main thread (the bottom bar's
+ *  sculpted pieces, in a worker), which comes on the browser's time as a loading one does. */
+export function waitsFor(made: Promise<void>): void {
+  const waited: Promise<void> = made.finally(() => loading.delete(waited));
+  loading.add(waited);
+}
+
 /** Once every picture asked for has loaded (the lab's, before it pictures the screen: a picture loads on the
  *  browser's time, which its fixed clock never gives); whether any was still loading. */
 export async function picturesLoaded(): Promise<boolean> {

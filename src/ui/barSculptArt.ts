@@ -1,0 +1,236 @@
+// The bottom bar's sculpted pieces as the game paints them (`barPieces.ts` makes them, in a worker): each kept as a
+// canvas at the pixels it was made for, painted into a panel's picture, and made again once the screen's scale has
+// settled on another (a window being dragged to a size paints the pieces it has, stretched, meanwhile). A piece not
+// made yet paints nothing, and its panels are painted again as it comes (`pieceKey` changes).
+import { pieceSize, sculptPiece, type Piece, type PieceName } from './barPieces.ts';
+import type { Panel } from './kit/panel';
+import { BLOOD, TIDE, emptyTube, tubeColumn } from './sculpt/glass.ts';
+import { waitsFor } from './kit/svgArt';
+
+type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
+
+/** A piece as made: for which pixels a px of the HUD, how many times it's been made. */
+interface Made { ratio: number; canvas: HTMLCanvasElement; version: number }
+
+/** how long a new scale must stand before its pieces are made (ms: a window's edge being dragged) */
+const SETTLE_MS = 200;
+/** how far into a mirrored piece its run's column is read (px of the HUD: past the reach of a thrown shadow) */
+const RAIL_CLEAR = 8;
+
+const made = new Map<PieceName, Made>();
+/** the pixels each piece is wanted at, and those it's being made at now */
+const wanted = new Map<PieceName, number>();
+const making = new Map<PieceName, number>();
+/** what waits for the pieces being made (the lab's wait: a worker answers on the browser's time) */
+let settled: (() => void) | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let worker: Worker | null | undefined;
+
+/** `pixels` as a canvas `w` by `h`. */
+function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const context = canvas.getContext('2d');
+  if (context) {
+    const image = context.createImageData(w, h);
+    image.data.set(pixels);
+    context.putImageData(image, 0, 0);
+  }
+  return canvas;
+}
+
+/** A piece come from its maker: kept, unless the screen has moved on to other pixels since. */
+function take(name: PieceName, ratio: number, piece: Piece): void {
+  making.delete(name);
+  if (wanted.get(name) === ratio) {
+    wanted.delete(name);
+    const version = (made.get(name)?.version ?? 0) + 1;
+    made.set(name, { ratio, canvas: canvasOf(piece.pixels, piece.w, piece.h), version });
+  }
+  ask();
+  if (!wanted.size && !making.size) {
+    settled?.();
+    settled = null;
+  }
+}
+
+/** The worker that makes the pieces, or none where there can't be one (they're made here then, one a task). */
+function maker(): Worker | null {
+  if (worker !== undefined) return worker;
+  try {
+    worker = new Worker(new URL('./barSculpt.worker.ts', import.meta.url), { type: 'module', name: 'bar-sculpt' });
+    worker.onmessage = (e: MessageEvent<Piece & { name: PieceName; ratio: number }>) => {
+      take(e.data.name, e.data.ratio, e.data);
+    };
+    worker.onerror = () => {
+      worker = null;
+      making.clear();
+      ask();
+    };
+  } catch {
+    worker = null;
+  }
+  return worker;
+}
+
+/** Every piece wanted and not being made is asked for. */
+function ask(): void {
+  for (const [name, ratio] of wanted) {
+    if (making.has(name)) continue;
+    making.set(name, ratio);
+    const by = maker();
+    if (by) by.postMessage({ name, ratio });
+    else setTimeout(() => take(name, ratio, sculptPiece(name, ratio)), 0);
+  }
+}
+
+/** `name` is wanted at `ratio` pixels a px of the HUD: asked for at once where there's none of it yet, once the
+ *  scale has stood a moment otherwise. */
+function want(name: PieceName, ratio: number): void {
+  if (made.get(name)?.ratio === ratio || wanted.get(name) === ratio || making.get(name) === ratio) return;
+  if (!settled) waitsFor(new Promise<void>((resolve) => (settled = resolve)));
+  wanted.set(name, ratio);
+  if (timer !== null) clearTimeout(timer);
+  const fresh = [...wanted.keys()].some((piece) => !made.has(piece));
+  timer = setTimeout(() => {
+    timer = null;
+    ask();
+  }, fresh ? 0 : SETTLE_MS);
+}
+
+/** The pieces a desktop's bar shows, asked for ahead at `ratio` pixels a px of the HUD (as the game loads). */
+export function prepareBarPieces(ratio: number): void {
+  if (!(ratio > 0)) return;
+  for (const side of ['L', 'R'] as const) {
+    for (const kind of ['metal', 'empty', 'liquid', 'shine', 'tray'] as const) want(`${kind}${side}`, ratio);
+  }
+  for (const lone of ['slot', 'crest', 'jewel'] as const) want(lone, ratio);
+}
+
+/** A picture's key for `name` as it stands now: another once it's made, or made again. */
+const pieceKey = (name: PieceName): string => `sculpt-${name}@${made.get(name)?.version ?? 0}`;
+
+/** A hair under a pixel: a size in px of the HUD that is `n` pixels less this, times its ratio, rounds up to `n`. */
+const HAIR = 0.01;
+
+/** The piece `name`'s size as a picture (px of the HUD): its box until it's made, then its pixels' own, which are its
+ *  box rounded up to whole pixels. A picture is painted into those pixels and drawn stretched over its panel's box:
+ *  in a panel of the box's size it's squeezed by a part of a pixel in all, which blurs every row some and its last
+ *  rows by half a pixel, and the mouldings' runs, cut from a piece's rows, stepped where they left it. */
+function wholeSize(name: PieceName): { w: number; h: number } {
+  const piece = made.get(name);
+  if (!piece) return pieceSize(name);
+  return { w: (piece.canvas.width - HAIR) / piece.ratio, h: (piece.canvas.height - HAIR) / piece.ratio };
+}
+
+/** A panel's picture made of a piece: which, the key it was last painted under, and how it's painted. */
+interface Shown { piece: PieceName; key: string; show: () => string }
+
+/** The panels showing pictures made of the pieces: each is painted again as its piece is made (`follow`, each
+ *  frame), so a panel made before its piece shows it once it's come, and a new scale's pieces as they're ready. */
+export class SculptedPictures {
+  private readonly shown: Shown[] = [];
+
+  /** `panel` shows the whole of `piece`. With `sized`, the panel and its picture are as large as the piece's pixels
+   *  once it's made (`wholeSize`), so it's drawn a pixel a pixel: for metalwork, whose runs are cut from its rows.
+   *  Without, the panel keeps the size it was given and the picture is drawn into it (an orb's glass, whose layers
+   *  must keep one box). */
+  show(panel: Panel, piece: PieceName, sized = true): void {
+    const show = (): string => {
+      const key = pieceKey(piece);
+      const { w, h } = sized ? wholeSize(piece) : pieceSize(piece);
+      if (sized) panel.style({ width: w, height: h });
+      panel.picture(key, w, h, paintPiece(piece), true);
+      return key;
+    };
+    this.shown.push({ piece, key: show(), show });
+  }
+
+  /** `panel` shows a moulding run `length` long from where `piece` ends (`paintRun`): the piece's `rows`, moved
+   *  onto its own pixel rows once it's made, where `lay` then puts the panel (its top from the piece's, its height).
+   *  A run a part of a pixel off its piece's rows is a step in the moulding where the two meet. */
+  run(
+    panel: Panel, piece: PieceName, last: boolean, rows: Rows, length: number, lay: (y: number, h: number) => void,
+  ): void {
+    const show = (): string => {
+      const ratio = made.get(piece)?.ratio;
+      const whole = ratio ? wholeRows(rows, ratio) : rows;
+      lay(whole.y, whole.h);
+      const key = pieceKey(piece);
+      panel.picture(`${key}run${rows.y}x${length}`, length, whole.h, paintRun(piece, last, whole, length), true);
+      return key;
+    };
+    this.shown.push({ piece, key: show(), show });
+  }
+
+  /** Every picture whose piece was made since it was painted, painted again. */
+  follow(): void {
+    for (const picture of this.shown) {
+      if (pieceKey(picture.piece) !== picture.key) picture.key = picture.show();
+    }
+  }
+
+  /** Its panels are gone. */
+  clear(): void {
+    this.shown.length = 0;
+  }
+}
+
+/** `name` painted across its box (`pieceSize`). */
+function paintPiece(name: PieceName): Paint {
+  return (c, scale) => {
+    want(name, scale);
+    const piece = made.get(name);
+    if (!piece) return;
+    const { w, h } = pieceSize(name);
+    // (at the pixels it was made for it lands a pixel a pixel)
+    const same = piece.ratio === scale;
+    c.drawImage(piece.canvas, 0, 0, same ? piece.canvas.width / scale : w, same ? piece.canvas.height / scale : h);
+  };
+}
+
+/** Rows of a piece: from its top, and how many (px of the HUD). */
+export interface Rows { y: number; h: number }
+
+/** `rows` moved onto the pixel rows of a piece made at `ratio` pixels a px of the HUD. */
+function wholeRows(rows: Rows, ratio: number): Rows {
+  return { y: Math.round(rows.y * ratio) / ratio, h: Math.ceil(rows.h * ratio) / ratio };
+}
+
+/** A moulding run `length` long from where the piece `name` ends: its `rows` of its last column, or of its first
+ *  where the piece is a mirrored one (`last` false), drawn along it. */
+function paintRun(name: PieceName, last: boolean, rows: Rows, length: number): Paint {
+  return (c, scale) => {
+    want(name, scale);
+    const piece = made.get(name);
+    if (!piece) return;
+    // (a mirrored piece's first columns are short of the shadows thrown from past its edge)
+    const column = last ? piece.canvas.width - 1 : Math.ceil(RAIL_CLEAR * piece.ratio);
+    if (piece.ratio !== scale) {
+      // (a piece of another scale, until this one's is made: stretched, smoothed)
+      c.drawImage(piece.canvas, column, rows.y * piece.ratio, 1, rows.h * piece.ratio, 0, 0, length, rows.h);
+      return;
+    }
+    // (the piece's own pixel rows, each copied whole: `wholeRows`)
+    const from = Math.round(rows.y * scale);
+    const count = Math.min(Math.round(rows.h * scale), piece.canvas.height - from);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(piece.canvas, column, from, 1, count, 0, 0, length, count / scale);
+    c.imageSmoothingEnabled = true;
+  };
+}
+
+/** A bar's glass `w` by `h`, full of `side`'s liquid or empty, `bright` times as bright (low health's pulse). */
+export function paintTube(side: 'L' | 'R', w: number, h: number, full: boolean, bright = 1): Paint {
+  return (c, scale) => {
+    const hue = side === 'L' ? BLOOD : TIDE;
+    const count = Math.max(1, Math.round(h * scale));
+    const column = canvasOf(full ? tubeColumn(count, hue) : emptyTube(count, hue), 1, count);
+    c.filter = bright === 1 ? 'none' : `brightness(${bright})`;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(column, 0, 0, 1, count, 0, 0, w, h);
+    c.imageSmoothingEnabled = true;
+    c.filter = 'none';
+  };
+}

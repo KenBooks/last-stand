@@ -5,10 +5,13 @@
 //     level=0..1        how full the orb is
 //     ref=<picture>     a reference to set ours beside: box=x,y,w,h its piece, centre=x,y and glass=r its orb
 //     name=<name>       the pictures' name in tools/barart/out/
+//     pieces=a,b,...    the game's own pieces instead (src/ui/barPieces.ts: metalL, trayL, slot, crest...), each as
+//                       the game paints it at ratio=<pixels a px of the HUD>, side by side and enlarged
 // With a reference, ours is drawn at the reference's size with its orb on the reference's, and a sheet is written:
 // the reference over ours, each enlarged, then the two blended.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { pieceSize, sculptPiece } from '../../src/ui/barPieces.ts';
 import { EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb } from '../../src/ui/barSculpt.ts';
 import { BLOOD, emptySphere, liquidSphere, sphereShine, tubeColumn } from '../../src/ui/sculpt/glass.ts';
 import {
@@ -35,6 +38,8 @@ function options(words) {
     centre: numbers(given.centre ?? '137.5,812'),
     glass: Number(given.glass ?? 56.5),
     name: given.name ?? 'orb',
+    pieces: given.pieces ? given.pieces.split(',') : null,
+    ratio: Number(given.ratio ?? 1),
   };
 }
 
@@ -171,8 +176,39 @@ async function referencePiece(wanted) {
   return piece;
 }
 
+/** The game's pieces `names` at `ratio` pixels a px of the HUD, side by side on the ground, with how long each took. */
+function renderPieces(names, ratio) {
+  const gap = 8;
+  const made = names.map((name) => {
+    const started = performance.now();
+    const piece = sculptPiece(name, ratio);
+    const took = performance.now() - started;
+    const box = pieceSize(name);
+    console.log(`${name}: ${box.w} by ${box.h} px of the HUD, ${piece.w}x${piece.h} pixels, ${took.toFixed(0)} ms`);
+    return piece;
+  });
+  const wide = made.reduce((sum, piece) => sum + piece.w + gap, gap);
+  const tall = Math.max(...made.map((piece) => piece.h)) + gap * 2;
+  const canvas = createCanvas(wide, tall);
+  const context = canvas.getContext('2d');
+  context.fillStyle = GROUND;
+  context.fillRect(0, 0, wide, tall);
+  let x = gap;
+  for (const piece of made) {
+    context.drawImage(canvasOf(piece.pixels, piece.w, piece.h), x, gap);
+    x += piece.w + gap;
+  }
+  return canvas;
+}
+
 const wanted = options(process.argv.slice(2));
 mkdirSync(OUT, { recursive: true });
+if (wanted.pieces) {
+  const sheet = sheetOf([renderPieces(wanted.pieces, wanted.ratio)], false);
+  writeFileSync(new URL(`${wanted.name}.png`, OUT), sheet.toBuffer('image/png'));
+  console.log(`tools/barart/out/${wanted.name}.png`);
+  process.exit(0);
+}
 const [, , w, h] = wanted.box;
 const scale = wanted.glass / ORB_FORM.glass;
 const cx = (wanted.centre[0] - wanted.box[0]) / scale;

@@ -2,7 +2,7 @@
 // the bar as its rails, a bead hugging the glass inside it, dark iron between them, a fan of creased leaves on a
 // stem beyond the orb, a faceted jewel at the glass's foot and a drop under the bar's lower rail. Forms alone,
 // in px of the art from the orb's middle; `sculpt/light.ts` lights them. The shapes and the emblem are our own.
-import { folded, plate, relief, ring, round, stamp, twinBead, type Relief } from './sculpt/relief.ts';
+import { disc, folded, plate, relief, ring, round, stamp, twinBead, type Relief } from './sculpt/relief.ts';
 import { sweep, Trace } from './sculpt/sweep.ts';
 
 /** the materials' keys in the relief */
@@ -29,7 +29,9 @@ function polar(cx: number, cy: number, radius: number, degrees: number): [number
 }
 
 /** A dome `radius` round at (`x`, `y`), standing `thick` over `base`. */
-function dome(into: Relief, material: number, x: number, y: number, radius: number, base: number, thick: number): void {
+export function dome(
+  into: Relief, material: number, x: number, y: number, radius: number, base: number, thick: number,
+): void {
   const box = { x0: x - radius - 1, y0: y - radius - 1, x1: x + radius + 1, y1: y + radius + 1 };
   stamp(into, box, material, (px, py, hit) => {
     const off = Math.hypot(px - x, py - y);
@@ -93,7 +95,7 @@ function iron(into: Relief, cx: number, cy: number, run: number): void {
 /** A leaf from (`x0`, `y0`) to its tip (`x1`, `y1`): its spine bowed `bow` of its length to its left and curled
  *  `curl` of it back the other way at its tip, `wide` at its widest, lying `base` high and lifting toward its tip;
  *  `crease` (-1 to 1) is where across it the fold runs. */
-function leaf(
+export function leaf(
   into: Relief, material: number, x0: number, y0: number, x1: number, y1: number, bow: number, curl: number,
   wide: number, base: number, crease: number,
 ): void {
@@ -149,13 +151,18 @@ function fan(into: Relief, cx: number, cy: number): void {
   });
 }
 
-/** The jewel at the glass's foot: a gold collar round a faceted lozenge. */
+/** A jewel at (`x`, `y`): a gold collar round a faceted lozenge, `size` times the orb's own. */
+export function lozengeJewel(into: Relief, x: number, y: number, size: number): void {
+  const lozenge = (wide: number, tall: number): number[] => [
+    x, y - tall * size, x + wide * size, y, x, y + tall * 1.15 * size, x - wide * size, y,
+  ];
+  plate(into, METAL.gold, lozenge(8.6, 12.4), 2.2 * size, 4.5, 2.2);
+  plate(into, METAL.jewel, lozenge(6, 9.4), 5.2 * size, 6.8, 4.4, 0.82);
+}
+
+/** The jewel at the glass's foot. */
 function jewel(into: Relief, cx: number, cy: number): void {
-  const x = cx - 2;
-  const y = cy + ORB_FORM.glass + 1.5;
-  const lozenge = (wide: number, tall: number): number[] => [x, y - tall, x + wide, y, x, y + tall * 1.15, x - wide, y];
-  plate(into, METAL.gold, lozenge(8.6, 12.4), 2.2, 4.5, 2.2);
-  plate(into, METAL.jewel, lozenge(6, 9.4), 5.2, 6.8, 4.4, 0.82);
+  lozengeJewel(into, cx, cy + ORB_FORM.glass + 1.5, 1);
 }
 
 /** The drop under the lower rail: a shallow gold point hanging from it, its sides hollow curves, a bead along
@@ -178,8 +185,10 @@ function drop(into: Relief, cx: number, cy: number): void {
 }
 
 /** The orb's metalwork as a relief `w` by `h` px of the art at `k` samples a px, the orb's middle at (`cx`, `cy`),
- *  its rails run `run` px out from there. */
-export function sculptOrb(w: number, h: number, k: number, cx: number, cy: number, run: number): Relief {
+ *  its rails run `run` px out from there; `bare`, with no drop under its lower rail (an orb with no bar beside it). */
+export function sculptOrb(
+  w: number, h: number, k: number, cx: number, cy: number, run: number, bare = false,
+): Relief {
   const into = relief(w, h, k);
   const { bead, moulding } = ORB_FORM;
   iron(into, cx, cy, run);
@@ -187,7 +196,7 @@ export function sculptOrb(w: number, h: number, k: number, cx: number, cy: numbe
   sweep(into, mouldingPath(cx, cy, run).done(), {
     material: METAL.gold, half: moulding.half, profile: twinBead(0.42), base: 1.2, thick: moulding.thick,
   });
-  drop(into, cx, cy);
+  if (!bare) drop(into, cx, cy);
   fan(into, cx, cy);
   jewel(into, cx, cy);
   return into;
@@ -223,5 +232,24 @@ export function sculptLifeEmblem(k: number): Relief {
   leaf(into, EMBLEM.raised, mid - 2.5, foot, mid - 12.5, mid - 1, 0.3, -0.3, 9, 1, 0.3);
   leaf(into, EMBLEM.raised, mid + 2.5, foot, mid + 12.5, mid - 1, -0.3, 0.3, 9, 1, -0.3);
   dome(into, EMBLEM.raised, mid, foot + 1.5, 3.4, 1.6, 2.2);
+  return into;
+}
+
+/** the bolt's corners, in shares of its height from its middle */
+const BOLT: readonly (readonly [number, number])[] = [
+  [0.18, -1], [-0.48, 0.12], [-0.02, 0.12], [-0.2, 1], [0.5, -0.16], [0.04, -0.16],
+];
+
+/** The energy's emblem as a relief the size of the orb's glass, sunk in its liquid as the health's is: a ring, and
+ *  in it a bolt. Our own. */
+export function sculptTideEmblem(k: number): Relief {
+  const size = ORB_FORM.glass * 2;
+  const into = relief(size, size, k);
+  const mid = size / 2;
+  disc(into, EMBLEM.ground, mid, mid, 24, 0.6);
+  ring(into, EMBLEM.raised, mid, mid, 24, 1.7, round, 0.8, 1.8);
+  const points: number[] = [];
+  for (const [x, y] of BOLT) points.push(mid + x * 19, mid + y * 19);
+  plate(into, EMBLEM.raised, points, 2.6, 1, 2.6);
   return into;
 }

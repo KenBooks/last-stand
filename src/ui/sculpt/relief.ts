@@ -44,6 +44,28 @@ export function relief(w: number, h: number, k: number): Relief {
   };
 }
 
+/** `from` turned left to right: its forms mirrored, to be lit by the same light as the piece it mirrors (a picture
+ *  mirrored after it's lit has its light from the other side). */
+export function mirrored(from: Relief): Relief {
+  const { w, h, k } = from;
+  const into = relief(0, 0, k);
+  into.w = w;
+  into.h = h;
+  into.height = new Float32Array(w * h);
+  into.cover = new Float32Array(w * h);
+  into.material = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const at = y * w + x;
+      const other = y * w + (w - 1 - x);
+      into.height[at] = from.height[other];
+      into.cover[at] = from.cover[other];
+      into.material[at] = from.material[other];
+    }
+  }
+  return into;
+}
+
 /** A shape laid on the relief inside `box`: where it stands higher than what is there it takes the sample. */
 export function stamp(into: Relief, box: Box, material: number, shape: Shape): void {
   const { k } = into;
