@@ -41,6 +41,11 @@ export default {
       help: 'with --coming, the crowd pictured before it walks: the whole screen and close-ups on its nearest and '
         + 'farthest rows, and one foe at the game\'s own zoom at four times its pixels',
     },
+    'one-foe': {
+      kind: 'switch',
+      help: 'with --pictures, one foe near the hero alone, at the game\'s own zoom, and nothing timed: a look at '
+        + 'each kind of foe in a crowd in seconds',
+    },
     village: {
       kind: 'switch',
       help: 'in the lobby\'s village instead, no skills: the hero standing on its square, then walking (--at, '
@@ -158,6 +163,7 @@ export default {
       throw labError('perf --coming: in a run, without --wave');
     }
     if (options.coming && options._.length) throw labError('perf --coming: no skills');
+    if (options['one-foe'] && !options.pictures) throw labError('perf --one-foe: with --pictures');
     const castless = options.village || options.coming;
     if (!castless && options._.length === 0) throw labError('perf needs its skills (or --village, --coming)');
     if (options.spin && !options.village) throw labError('perf --spin: with --village');
@@ -196,6 +202,7 @@ export default {
       lobby: Boolean(options.lobby),
       coming: options.coming,
       pictures: Boolean(options.pictures),
+      oneFoe: Boolean(options['one-foe']),
       canary: Boolean(options.canary),
       village: Boolean(options.village),
       parts: Boolean(options.parts),

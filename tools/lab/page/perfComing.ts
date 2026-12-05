@@ -119,9 +119,12 @@ export function foesSeen(foes: Enemy[]): Seen {
 
 /** a close-up's size on the screen (css px): a quarter of a 1920x1080 window each way */
 const CLOSE_UP = { width: 480, height: 270 };
-/** one foe's close-up: a box this wide on the screen (css px), pictured this many times its pixels */
-const ONE_FOE = 100;
-const ONE_FOE_MAGNIFY = 4;
+/** one foe's close-up: a box round it this many times its width on the screen, at least and at most this wide
+ *  (css px), pictured this wide whatever its size (a mossback's box is 100 px, pictured 4 times its pixels) */
+const ONE_FOE_ROOM = 2.2;
+const ONE_FOE_LEAST = 100;
+const ONE_FOE_MOST = 320;
+const ONE_FOE_PICTURED = 400;
 /** where on the screen (-1 to 1 each way) the single foes are looked for, at the game's own zoom: one just up the
  *  screen from the hero, one near its top, each clear of the HUD (the wave's badge at the top's middle, the
  *  minimap at its right). Zoomed out for a crowd of thousands, a foe is some 20 px and the canopy hides most. */
@@ -132,7 +135,8 @@ const UP_THE_SCREEN = { x: -0.35, y: 0.7 };
  *  its farthest row's, where each detail of a swarm's look is drawn (live rigs near the hero, its tiers further),
  *  at the zoom the run holds; then one foe near the hero and one up the screen, magnified, at the game's own zoom,
  *  the zoom the run holds put back after. */
-export async function crowdPictures(lab: Lab, crowd: Coming, kind: EnemyId): Promise<Pictured[]> {
+export async function crowdPictures(lab: Lab, crowd: Coming, kind: EnemyId, oneOnly = false): Promise<Pictured[]> {
+  if (oneOnly) return [await oneNearTheHero(lab, crowd, kind)];
   const count = crowd.foes.length;
   const columns = columnsFor(count);
   const nearMiddle = crowd.foes[Math.min(count - 1, Math.floor(columns / 2))];
@@ -146,14 +150,31 @@ export async function crowdPictures(lab: Lab, crowd: Coming, kind: EnemyId): Pro
   ];
   holdZoom({ least: 1, most: 1 });
   await lab.step(1);
-  const own = [`the game's own zoom`, `x${ONE_FOE_MAGNIFY}`];
+  const near = oneFoe(nearestOnScreen(crowd.foes, NEAR_HERO));
+  const up = oneFoe(nearestOnScreen(crowd.foes, UP_THE_SCREEN));
   const single = [
-    await lab.screen(`${count} ${kind}s, one near the hero`, own, oneFoe(nearestOnScreen(crowd.foes, NEAR_HERO))),
-    await lab.screen(`${count} ${kind}s, one up the screen`, own, oneFoe(nearestOnScreen(crowd.foes, UP_THE_SCREEN))),
+    await lab.screen(`${count} ${kind}s, one near the hero`, oneFoeNotes(near), near),
+    await lab.screen(`${count} ${kind}s, one up the screen`, oneFoeNotes(up), up),
   ];
   holdZoom({ least: crowd.zoom, most: crowd.zoom });
   await lab.step(1);
   return [...zoomed, ...single];
+}
+
+/** `perf --one-foe`: one foe near the hero alone, at the game's own zoom, the zoom the run holds put back after. */
+async function oneNearTheHero(lab: Lab, crowd: Coming, kind: EnemyId): Promise<Pictured> {
+  holdZoom({ least: 1, most: 1 });
+  await lab.step(1);
+  const near = oneFoe(nearestOnScreen(crowd.foes, NEAR_HERO));
+  const pictured = await lab.screen(`${crowd.foes.length} ${kind}s, one near the hero`, oneFoeNotes(near), near);
+  holdZoom({ least: crowd.zoom, most: crowd.zoom });
+  await lab.step(1);
+  return pictured;
+}
+
+/** A single foe's picture's notes: the zoom it was taken at, and how many times its pixels it was pictured. */
+function oneFoeNotes(clip: Clip): string[] {
+  return [`the game's own zoom`, `x${(clip.magnify ?? 1).toFixed(1)}`];
 }
 
 /** The living foe whose middle the camera shows nearest `spot` (the screen from -1 to 1 each way, up positive). */
@@ -179,10 +200,21 @@ function closeUpAt(foe: Enemy): Clip {
   return boxRound(foe, CLOSE_UP.width, CLOSE_UP.height);
 }
 
-/** One foe magnified: a small box round its middle as the player sees it, pictured `ONE_FOE_MAGNIFY` times over
- *  (the frame as drawn, not a camera moved up to it, which would change which detail draws it). */
+/** One foe magnified: a box round its middle as the player sees it, sized by its width on the screen and pictured
+ *  `ONE_FOE_PICTURED` px wide (the frame as drawn, not a camera moved up to it, which would change which detail
+ *  draws it): a Cinder Brute's box is wider than a mossback's, each pictured at one size. */
 function oneFoe(foe: Enemy): Clip {
-  return { ...boxRound(foe, ONE_FOE, ONE_FOE), magnify: ONE_FOE_MAGNIFY };
+  const wide = Math.round(Math.min(ONE_FOE_MOST, Math.max(ONE_FOE_LEAST, widthOnScreen(foe) * ONE_FOE_ROOM)));
+  return { ...boxRound(foe, wide, wide), magnify: ONE_FOE_PICTURED / wide };
+}
+
+/** How wide a foe stands on the screen (css px): its body's breadth across the view, at its middle. */
+function widthOnScreen(foe: Enemy): number {
+  const middle = new Vec3(foe.pos.x, foe.pos.y + foe.height * 0.5, foe.pos.z);
+  const across = new Vec3().setFromMatrixColumn(G.camera.matrixWorld, 0).multiplyScalar(foe.radius);
+  const left = middle.clone().sub(across).project(G.camera);
+  const right = middle.clone().add(across).project(G.camera);
+  return Math.hypot(right.x - left.x, right.y - left.y) / 2 * window.innerWidth;
 }
 
 /** A box `width` by `height` (css px) round a foe's middle on the screen, kept inside the window. */
