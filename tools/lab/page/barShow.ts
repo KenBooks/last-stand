@@ -260,11 +260,12 @@ const PLANTS = [
   { what: 'one set of the bar\'s pieces kept, none made ahead', event: 'full screen entered, cold' },
 ];
 
-/** The canary's report: every planted fault must be among the problems found. */
-function canaryReport(lines: string[], problems: string[]): Report {
+/** The canary's report: every planted fault must be among the problems found, each pictured as it was read. */
+function canaryReport(lines: string[], problems: string[], moments: Pictured[]): Report {
   const missed = PLANTS.filter((plant) => !problems.some((problem) => problem.startsWith(plant.event)));
   lines.push(`canaries: ${PLANTS.length - missed.length} of ${PLANTS.length} caught`);
-  return { text: lines.join('\n'), problems: missed.map((plant) => `canary: ${plant.what} went unseen`) };
+  const unseen = missed.map((plant) => `canary: ${plant.what} went unseen`);
+  return { text: lines.join('\n'), problems: unseen, moments };
 }
 
 /** Frames stepped, on the browser's time, until the bar's pieces are made for the scale drawn and for the full
@@ -336,6 +337,6 @@ export async function barShow(lab: Lab, options: BarShowOptions): Promise<Report
   }
   const { lines, timings, problems, moments } = shown;
   lines.push(`each event's longest frame, by the browser's clock (ms; not the same twice): ${timings.join(', ')}`);
-  if (options.canary) return canaryReport(lines, problems);
+  if (options.canary) return canaryReport(lines, problems, moments);
   return { text: lines.join('\n'), problems, moments };
 }
