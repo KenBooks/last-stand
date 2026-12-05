@@ -326,7 +326,7 @@ function placeCamera(): void {
   }
   cam.updateMatrixWorld();
   // (in a house, the walls this camera stands beyond cut away, as the game's own camera has them: game/rooms.ts)
-  if (G.arena.room) G.arena.rooms[G.arena.room].cutAway(cam.position);
+  if (G.arena.room) G.arena.rooms[G.arena.room].cutAway(cam.position, true);
   // (nothing stands thinned between the camera and him: a photo shows the place whole)
   const p = G.player.pos;
   updateSeeThrough(p.x, G.player.obj.position.y + G.player.model.height * 0.6, p.z, 0, 0);

@@ -786,10 +786,11 @@ function shoulderClear(pivot: Vec3, x: number, z: number): void {
  * a harness stands it behind (`boomStandsBehind`).
  */
 function cameraWall(): CameraWall | null {
-  // (none in a house's room: the camera passes its walls and the room cuts away each one it stands past, as from above,
-  // where drawn in by them it came in close behind him at every wall and the doorway, from Victor's review of #1076:
-  // "camera should be see through, not zoom/in constantly.. its annoying")
-  const wall = boomThrough || G.arena?.room ? null : G.arena?.wall;
+  // (in a house's room its own alone, the ceilings it stays under: the camera passes the room's walls, each a ghost
+  // as it stands past it, where drawn in by them it came in close behind him at every wall and the doorway, from
+  // Victor's review of #1076: "camera should be see through, not zoom/in constantly.. its annoying")
+  const room = G.arena?.room ? G.arena.rooms[G.arena.room] : null;
+  const wall = boomThrough ? null : room ? room.camera : G.arena?.wall;
   if (!wall) return null;
   cameraWallOf.wall = wall;
   return cameraWallOf;

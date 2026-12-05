@@ -14,7 +14,7 @@ import { ENEMIES, type EnemyId } from '../data/enemies';
 import { RARITIES } from '../data/items';
 import { peekProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
-import { faceCamera, holdZoom, settleCamera } from '../core/renderer';
+import { faceCamera, holdZoom, settleCamera, viewMode } from '../core/renderer';
 import { HERO_RADIUS } from '../entities/player';
 import { resolveWorld } from '../world/collision';
 import { groundHeight } from '../world/ground';
@@ -263,7 +263,7 @@ export function updateRooms(): void {
   if (now !== id) G.arena.showRoom(now);
   // (every frame: the dummies' own update shows them again)
   showFoes(false);
-  G.arena.rooms[now].cutAway(G.camera.getWorldPosition(_eye));
+  G.arena.rooms[now].cutAway(G.camera.getWorldPosition(_eye), viewMode() !== 'top');
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

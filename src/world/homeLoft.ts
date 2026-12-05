@@ -26,7 +26,7 @@ import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { seeThrough, seeValue, type SeeThrough } from '../core/seeThrough';
 import { showUpper, standAt, standsAloft, type Relief } from './ground';
 import { banner, box, drum, onWall, RIDGE_UNDER, rug, tankard, type Build, type Mats, type WallSide } from './rooms';
-import type { WallUse } from './wall';
+import { Wall, type WallUse } from './wall';
 import { mulberry } from '../util';
 
 /** the relief's grid (m): a 5 cm cell over the room, so a step's edge is sharp under a foot (a tread is 20 cm) */
@@ -484,19 +484,28 @@ function sharedWall(b: Build): void {
   banner(wall, b.M, x, 2.3, [0.16, 0.22, 0.3], mulberry(1078), 0.5);
 }
 
-/** The camera's ceiling up there: a plane in the room's wall alone (drawn nowhere) at the ridge beam's underside, so
+/** how far the camera's ceiling reaches past the room's back and side walls (m): past any boom */
+const CEILING_PAST = 6;
+/** The camera's ceiling up there: a plane in the camera's own wall (drawn nowhere) at the ridge beam's underside, so
  *  the boom over his shoulder in the loft stays under every beam of the ceiling and none crosses between it and him
- *  (from Victor's review, the camera among the beams with his head cut off). */
-function cameraCeiling(b: Build, high: number): void {
+ *  (from Victor's review, the camera among the beams with his head cut off). The camera's alone: it passes the
+ *  room's walls (`Room.camera`). */
+function cameraCeiling(b: Build, high: number): Wall {
   const [hx, hz] = HOUSES.home.half;
-  const mesh = new Mesh(shapes.box(hx * 2, 0.02, hz * 2), b.M.panel);
-  mesh.position.set(0, high - RIDGE_UNDER - 0.01, 0);
+  // (out past its back and sides too: the camera passes the room's walls, and a boom rising out past the back
+  // wall went over the plane's edge into the beams' height, `lab loft`; not past its front, over the Hall of
+  // Records, whose own ceiling is lower)
+  const mesh = new Mesh(shapes.box(hx * 2 + CEILING_PAST * 2, 0.02, hz * 2 + CEILING_PAST), b.M.panel);
+  mesh.position.set(0, high - RIDGE_UNDER - 0.01, -CEILING_PAST / 2);
   const holder = new Node();
   holder.position.copy(b.g.position);
   holder.rotation.copy(b.g.rotation);
   holder.scale.copy(b.g.scale);
   holder.add(mesh);
-  b.wall.add(holder, false);
+  const camera = new Wall('village');
+  camera.add(holder, false);
+  camera.seal();
+  return camera;
 }
 
 /** The eye over the loft while the hero stands under it, said to the floor's picking (`showUpper`: a click then goes to
@@ -533,7 +542,15 @@ function cutFromAbove(b: Build, loft: Node): void {
 /** how long the loft takes to thin as he walks under it, and to come back whole as he leaves (s): thinned at once it
  *  read as a bug (from Victor's review of #1076: "not instantly, that looks like a bug") */
 export const LOFT_FADE = 0.4;
-/** the loft's own kind of see-through: what's built's (`built`), its hole's strength eased by `loftThinned` */
+/** how much of the loft a ghost of it drops where it stands between the eye and him, eased in (a share: the rest of
+ *  it stays, blended). Thinned as what's built is, round him by a hole, the loft went to nothing there, its deck and
+ *  joists cut through in a ring (from Victor's review of #1076: "top being made 100% transparent partially, we should
+ *  not be doing that") */
+export const LOFT_GHOST = 0.65;
+/** how far short of him the ghost comes back whole (m): what of the loft is past him from the eye stays whole */
+const LOFT_GHOST_RAMP = 0.5;
+/** the loft's own kind of see-through: a blended ghost all alike, no hole and no house's rule (`cover`), its share
+ *  eased by `loftThinned` */
 let loftKind: SeeThrough | null = null;
 /** how far the loft is thinned for him (0..1, at an even pace over `LOFT_FADE`; drawn eased at its ends) */
 let loftShare = 0;
@@ -542,15 +559,14 @@ export const loftThinned = (): { share: number; kind: SeeThrough | null } => ({ 
 /** For a harness (tools/lab): the loft thinned at once, as it was (its canary). */
 export const LOFT_FADE_HELD = { atOnce: false };
 
-/** The loft's kind's numbers for this frame: what's built's hole, its strength by how far he's under it, eased. */
+/** The loft's kind's numbers for this frame: its ghost's share by how far he's under it, eased. */
 function easeLoft(dt: number): void {
   if (!loftKind) return;
   const toward = heroUnder() ? 1 : 0;
   const step = LOFT_FADE_HELD.atOnce ? 1 : dt / LOFT_FADE;
   loftShare += Math.max(-step, Math.min(step, toward - loftShare));
   const eased = loftShare * loftShare * (3 - 2 * loftShare);
-  loftKind.k.value.copy(seeValue('built').k.value);
-  loftKind.k.value.z *= eased;
+  loftKind.whole.value = LOFT_GHOST * eased;
 }
 
 /** The loft's materials made its own, each thinned where it stands between the eye and the hero as the village's
@@ -560,7 +576,11 @@ function easeLoft(dt: number): void {
  *  what's built's with its strength eased in and out as he goes under the loft and out (`easeLoft`): inside a room
  *  what's built is always open round him, so the loft thinned the frame he stepped under it. */
 function thinnedForHim(loft: Node, b: Build): void {
-  loftKind = { ...seeValue('built'), k: { value: new Vec4() } };
+  const built = seeValue('built');
+  loftKind = {
+    focus: built.focus, k: { value: new Vec4() }, minY: built.minY, across: built.across,
+    whole: { value: 0 }, ramp: { value: LOFT_GHOST_RAMP }, blended: true,
+  };
   loftShare = 0;
   const kind = loftKind;
   const own = new Map<Material, Material>();
@@ -582,8 +602,8 @@ function thinnedForHim(loft: Node, b: Build): void {
 
 /** The loft built into the room (its group `b.g`, `high` its ceiling's height): what it's made of, its keep-offs and
  *  footprints in the room's wall, the bedroom up there, the nook under it, the walls' framing over it. Returns the
- *  room's floors as relief. */
-export function buildLoft(b: Build, high: number): Relief {
+ *  room's floors as relief, and the ceiling the camera stays under (`cameraCeiling`). */
+export function buildLoft(b: Build, high: number): { relief: Relief; camera: Wall } {
   const { g, M } = b, [hx, hz] = HOUSES.home.half, { top, front } = LOFT, { x0, x1, foot } = LOFT.stair;
   // (what's cut away from above as he goes under it: its floor and all that's on it)
   const loft = new Node();
@@ -686,10 +706,10 @@ export function buildLoft(b: Build, high: number): Relief {
   // --- the walls framed over the loft's height, the camera's ceiling up there, and the loft cut from above as he
   // walks under it ---
   for (const side of ['back', 'front', 'west', 'east'] as const) framing(g, M, side, high);
-  cameraCeiling(b, high);
+  const camera = cameraCeiling(b, high);
   cutFromAbove(b, loft);
   thinnedForHim(loft, b);
   // (the floor he stands on, as his feet are: on the loft's at the stair's middle or over)
   b.updaters.push(() => { if (G.player) standAt(G.player.obj.position.y); });
-  return loftRelief();
+  return { relief: loftRelief(), camera };
 }

@@ -149,8 +149,8 @@ export function build(group: Node): Room {
   // (the round table, the open shelf, the bookcases and two stacks of ledgers, each a spot for the curios)
   dressHomeFurniture(g, west, M, obstacles, rng);
   // (the loft, its stair and the nook under it; the room's floor its relief)
-  const relief = buildLoft(b, high);
-  const room = finish(id, b, { relief });
+  const { relief, camera } = buildLoft(b, high);
+  const room = finish(id, b, { relief, camera });
   dressHomeDecor(room, M); // (the curios on the room's own furniture: world/homeDecor.ts)
   return room;
 }

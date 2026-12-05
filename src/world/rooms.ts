@@ -34,7 +34,7 @@ import { buildDoor, type Door } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { glowingDoor } from './doorGlow';
 import { liveFlames } from './candleFlames';
-import { seeThrough } from '../core/seeThrough';
+import { roomGhosts } from './roomGhosts';
 import {
   CANDLE_FLAME, CHAMBERSTICK, chamberstickGeometry, fingerLoopGeometry, flameGeometry, spilledWax, taperWax, taperWick,
 } from './candleKit';
@@ -74,13 +74,21 @@ export interface Room {
   obstacles: Obstacle[];
   relief: Relief;
   update(dt: number, t: number): void;
-  /** the walls and the ceiling the camera at `eye` stands outside of left out of the frame */
-  cutAway(eye: Vec3): void;
+  /** the walls and the ceiling the camera at `eye` stands outside of: from above left out of the frame, in the
+   *  close views (`close`) a ghost of each (`roomGhosts.ts`) */
+  cutAway(eye: Vec3, close?: boolean): void;
   /** which are cut away now: of 'back', 'front', 'west', 'east' and 'ceiling' (tools/lab `houses`) */
   cutNow(): string[];
+  /** which are a ghost now, or coming to be one, by the same names */
+  ghostNow(): string[];
   /** wall `side` shown or cut away, what stands against it with it (a house's scene, its wall between two rooms:
    *  world/houseScene.ts) */
   showSide(side: WallSide, shown: boolean): void;
+  /** wall `side` shown as a ghost of itself, what stands against it with it, from this frame's `cutAway` on */
+  ghostSide(side: WallSide): void;
+  /** the camera's own wall, where it has one: none in a room, which the camera passes, but for the ceilings it
+   *  stays under (the Homestead's loft, world/homeLoft.ts) */
+  camera?: Wall;
   /** every part shown, the cut away walls and the trophies not yet won among them (a warm-up's draw: a hidden mesh
    *  compiles nothing) */
   showAll(): void;
@@ -917,28 +925,9 @@ export function begin(id: RoomId, group: Node, seed: number): Build {
   return { g: group, M, wall, obstacles: [], updaters: [], rng: mulberry(seed), sides, door, seats: [] };
 }
 
-/** What of a room thins where it hides the hero, as the village's props do (core/seeThrough.ts, `prop`): all its
- *  solid materials but the floor's and its rugs', which lie under the hole's foot anyway. The camera passes a room's
- *  walls (`cameraWall` in core/renderer.ts) and the room cuts away each it stands past; drawn in by them it came in
- *  close behind him at every wall and table, from Victor's review of #1076: "camera should be see through, not
- *  zoom/in constantly.. its annoying", "I mean prop thinning". Marked before the room's merge, which keeps nothing
- *  of a part's own for a kind with no reach. */
-function thinsForHim(b: Build): void {
-  const kept = new Set<Material>([b.M.floor, b.M.rug]);
-  b.g.traverse((object) => {
-    const mesh = object as Mesh;
-    if (!mesh.isMesh) return;
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      if (kept.has(material) || material.transparent || 'seeThrough' in material) continue;
-      seeThrough(material, 'prop');
-    }
-  });
-}
-
 /** A room as built, its walls sealed. */
 export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
   b.wall.seal();
-  thinsForHim(b);
   // (kept out of the room's merge, `mergeRoom`: the walls cut away by the camera, and each seat, outlined and sat on)
   for (const side of b.sides) keepApart(side.group, true);
   // (what stands against each wall, cut away with it: gathered into one group a wall, merged within itself, apart
@@ -963,6 +952,19 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
       for (const light of lights) b.g.attach(light);
     }
   }
+  // (what thins, and how: each wall with what stands against it a ghost as the camera passes it, what stands free
+  // opened round him where it hides him, both blended, `roomGhosts.ts`. The camera passes a room's walls
+  // (`cameraWall` in core/renderer.ts): drawn in by them it came in close behind him at every wall and table, from
+  // Victor's review of #1076, "camera should be see through, not zoom/in constantly.. its annoying". Marked before
+  // the room's merge, which keeps nothing of a part's own for a kind with no reach; the floor and the rugs lie under
+  // the hole's foot anyway)
+  const ghosts = roomGhosts(roomBehind(id) ? 1 : 0, b.sides.length);
+  const kept = new Set<Material>([b.M.floor, b.M.rug]);
+  b.sides.forEach((s, i) => {
+    ghosts.sides[i].take(s.group, kept);
+    for (const object of against[i] ?? []) ghosts.sides[i].take(object, kept);
+  });
+  ghosts.free.take(b.g, kept);
   // (the candles' flames burnt as fires, each hidden with the wall it's on as that's cut away)
   liveFlames(b.g, new Set([...b.sides.map((s) => s.group), ...against.flat()]), b.updaters);
   for (const seat of b.seats) {
@@ -986,17 +988,30 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
   return {
     id, group: b.g, look: ROOM_LOOK, wall: b.wall, obstacles: b.obstacles, seats: b.seats,
     relief: { half: 1, cell: 1, n: 2, heights: new Float32Array(4), dais: false },
-    update(dt, t) { for (const u of b.updaters) u(dt, t); },
-    cutAway(eye) {
+    update(dt, t) {
+      for (const u of b.updaters) u(dt, t);
+      for (const ghost of [...ghosts.sides, ghosts.free]) ghost.ease(dt);
+    },
+    cutAway(eye, close = false) {
       b.sides.forEach((s, i) => {
-        s.group.visible = !s.outside(eye);
+        const past = s.outside(eye);
+        // (from above a dollhouse, the walls before it left out; in the close views never: a ghost of each it's past)
+        s.group.visible = close || !past;
         for (const object of against[i] ?? []) object.visible = s.group.visible;
+        ghosts.sides[i].toward = close && past ? 1 : 0;
       });
     },
     showSide(side, shown) {
       const at = SIDE_NAMES.indexOf(side);
       b.sides[at].group.visible = shown;
       for (const object of against[at] ?? []) object.visible = shown;
+      if (!shown) ghosts.sides[at].toward = 0;
+    },
+    ghostSide(side) {
+      const at = SIDE_NAMES.indexOf(side);
+      b.sides[at].group.visible = true;
+      for (const object of against[at] ?? []) object.visible = true;
+      ghosts.sides[at].toward = 1;
     },
     showAll() {
       for (const s of b.sides) s.group.visible = true;
@@ -1004,6 +1019,7 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
     },
     // (a side a room adds past the shell's by its group's name: Homestead's eaves, world/homeLoft.ts)
     cutNow: () => b.sides.flatMap((s, i) => (s.group.visible ? [] : [SIDE_NAMES[i] ?? s.group.name])),
+    ghostNow: () => b.sides.flatMap((s, i) => (ghosts.sides[i].toward > 0 ? [SIDE_NAMES[i] ?? s.group.name] : [])),
     ...extra,
   };
 }

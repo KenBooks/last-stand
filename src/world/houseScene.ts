@@ -79,16 +79,34 @@ function joinRooms(inner: Room, front: Room): Room {
       front.update(dt, t);
     },
     always: inner.always || front.always ? (dt) => { inner.always?.(dt); front.always?.(dt); } : undefined,
-    cutAway(eye) {
-      inner.cutAway(eye);
-      front.cutAway(frontEye.set(eye.x, eye.y, eye.z - at));
-      // (the walls between them cut away together where the camera and the hero are on either side of them, and only
-      // there: by each room's own rule, the living room's front was taken away before the hero in the hall, and over
-      // his shoulder in the living room, the camera stopped in the doorway, it cut its front about him)
+    cutAway(eye, close = false) {
+      inner.cutAway(eye, close);
+      front.cutAway(frontEye.set(eye.x, eye.y, eye.z - at), close);
+      // (the walls between them together: by each room's own rule, the living room's front was taken away before the
+      // hero in the hall, and over his shoulder in the living room it cut its front about him)
       const apart = eye.z < between !== G.player.pos.z < between;
-      inner.showSide('front', !apart);
-      front.showSide('back', !apart);
+      if (close) {
+        // (a ghost of both where the camera stands past his room's own wall, in it or beyond it: never inside a wall,
+        // its edges and what hangs on it seen edge on, from Victor's review, "I should not be able to see inside the
+        // wall", "it should fade to semi transparent")
+        const inFront = G.player.pos.z > between;
+        const past = inFront ? eye.z < at - HOUSES[front.id].half[1] : eye.z > HOUSES[inner.id].half[1];
+        if (apart || past) {
+          inner.ghostSide('front');
+          front.ghostSide('back');
+        }
+        return;
+      }
+      // (from above: left out where the camera stands over the other room, else solid, the other room seen through the
+      // doorway alone: a ghost of them showed all of it, from Victor's review, "in top view should not see all", "here
+      // wall should actually be solid")
+      if (apart) {
+        inner.showSide('front', false);
+        front.showSide('back', false);
+      }
     },
+    ghostNow: () => [...inner.ghostNow(), ...front.ghostNow().map((side) => `${front.id} ${side}`)],
+    camera: inner.camera ?? front.camera,
     cutNow: () => [...inner.cutNow(), ...front.cutNow().map((side) => `${front.id} ${side}`)],
     showAll() {
       inner.showAll();

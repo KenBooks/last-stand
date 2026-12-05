@@ -28,7 +28,8 @@ import { doorFacesSteady } from './housesFaces';
 import { plasterSeams, wallPictures } from './housesPlaster';
 import { ownZoom, zoomGivenBack, zoomInRoom } from './housesZoom';
 import { YARD_DUMMIES, type VillageObject } from '../../../src/data/village';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
+import { RUST } from '../../../src/engine/index';
 import { resolveWorld } from '../../../src/world/collision';
 import type { Enemy } from '../../../src/entities/enemy';
 
@@ -83,6 +84,23 @@ interface Visit {
 /** the pipelines the engine has made so far (`src/engine/pipelinesAside.ts`): three compiles no program for the scene
  *  under it, and its count of them read 0 whatever was drawn */
 const programs = (): number => PIPELINES.made;
+
+/** What the pipelines asked for since the census held `from` are, with how many of each. */
+function madeSince(from: number): string {
+  const counts = new Map<string, number>();
+  for (const asked of PIPELINES_ASKED.slice(from)) counts.set(asked.what, (counts.get(asked.what) ?? 0) + 1);
+  const named = [...counts].map(([what, count]) => `${count} ${what}`).join('; ') || 'none named';
+  return `${named}; drawn by ${meshesMetFirst()}`;
+}
+
+/** The meshes drawn by the batches whose pipeline a frame's draw met first (the engine's note, as `lab pipelines`
+ *  reads it), by name: what to hand over ahead. */
+function meshesMetFirst(): string {
+  const bridge = RUST.bridge as { askedInDraw?: (scene: Node) => { mesh: Mesh }[] } | null;
+  const meshes = bridge?.askedInDraw?.(G.scene) ?? [];
+  const names = meshes.map(({ mesh }) => `${mesh.parent?.name ?? '?'} / ${mesh.name || 'unnamed'}`);
+  return [...new Set(names)].join(', ') || 'no mesh noted';
+}
 const yardDummies = (): Enemy[] => G.enemies.filter((e) => e.def.dummy);
 
 /** How far each of the yard's dummies stands from its spot (`YARD_DUMMIES`, in the order they were stood). */
@@ -184,7 +202,12 @@ function cutAwayProblems(id: RoomId, view: ViewMode): string[] {
     return [...standing, ...wrong.map(() => `${id} from above: the back wall is cut away`)];
   }
   const problems = cut.map((name) => `${id} in ${view}: the ${name} is cut away`);
-  if (!inside(id, G.camera.position, 0.05)) problems.push(`${id} in ${view}: the camera stands outside the room`);
+  // (the camera passes a room's walls in the close views, each a ghost of itself as it stands past it: outside the
+  // room with none a ghost, it looks at a wall's back, or from inside one)
+  const ghosts = G.arena.rooms![id].ghostNow?.() ?? [];
+  if (!inside(id, G.camera.position, 0.05) && !ghosts.length) {
+    problems.push(`${id} in ${view}: the camera stands outside the room, no wall a ghost`);
+  }
   return problems;
 }
 
@@ -345,6 +368,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   // (from above, a zoom of his own outside, out past a room's: given back as he comes out)
   if (view === 'top') ownZoom();
   const before = programs();
+  const askedBefore = PIPELINES_ASKED.length;
   // (held, as a player holds it: a tap first, which must take him nowhere; pictured mid-hold at each house's first)
   const first = VISITS.findIndex((v) => v.id === id) === VISITS.findIndex((v) => v.id === id && v.view === view);
   const held = await holdThroughDoor(lab, door, moments, first ? `houses-${id}-hold-${view}` : null, canary);
@@ -380,6 +404,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   if (seenFoes) problems.push(`${id}: ${seenFoes} of the lobby's foes drawn in the room`);
   problems.push(...cutAwayProblems(id, view));
   const compiled = programs() - before;
+  const made = madeSince(askedBefore);
   // (no two faces round its door in one plane, from inside and from above)
   const faces = first ? doorFacesSteady(id, canary) : null;
   if (faces) {
@@ -390,7 +415,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   // (its trophies hung again for the bosses beaten: the check showed every part)
   if (id === 'records') writeRecords();
   const caught = canary ? tapCaught && (faces?.places ?? 0) > 0 : undefined;
-  if (compiled && !canary) problems.push(`${id} in ${view}: ${compiled} pipelines made going in`);
+  if (compiled && !canary) problems.push(`${id} in ${view}: ${compiled} pipelines made going in (${made})`);
   lines.push(`${id} in ${view}: in at ${G.player.pos.x.toFixed(2)},${G.player.pos.z.toFixed(2)}; cut away: `
     + `${cutAway(id).join(', ') || 'none'}; pipelines made ${compiled}`);
   moments.push(await lab.screen(`houses-${id}-${view}`));

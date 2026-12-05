@@ -13,6 +13,7 @@ import { faceCamera, lookBy, settleCamera } from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
 import { HOUSES, ROOM_IDS, roomAt, type RoomId } from '../../../src/data/houses';
 import { DOOR_FRAMES, stand, viewAs } from './houses';
+import { ghostOf } from '../../../src/world/roomGhosts';
 
 /** the plaster's material by its name (`makeMats` in `src/world/rooms.ts`) */
 const PLASTER = 'room plaster';
@@ -66,7 +67,8 @@ function facesOf(mesh: Mesh, wall: Node): Face[] {
     faces.push({
       map: planeOf(p, at.map((v) => [uv.getX(v), uv.getY(v)])),
       colour: `${material.color.getHexString()}${own.length ? ` x ${[...new Set(own)].join('/')}` : ''}`,
-      material,
+      // (a wall's ghost's copy counted as what it copies: each wall is a kind of its own, world/roomGhosts.ts)
+      material: ghostOf(material),
     });
   }
   return faces;
