@@ -9,7 +9,7 @@
 // the bag's key bar: it stands in the room the bag's panel leaves, its bars narrowed to leave the keys room, a chevron
 // beside the keys opens the skill book over them (`bagBook.ts`), and its slots take the clicks and drags the loadout's
 // own key bar takes (`loadoutEditor.ts` listens on the page's `#hotbar`; `kit/forward.ts` tells it). Its look, the
-// sculpted orbs, rails and tray: `docs/agents/ui-bar.md`.
+// sculpted orbs, rails and slot frames: `docs/agents/ui-bar.md`.
 import { Panel, onFrame, type Scaled } from './kit/panel';
 import { pressable, standIn, type PressState } from './kit/press';
 import { forwards } from './kit/forward';
@@ -23,7 +23,7 @@ import { ease, easeOut, keyframed, now } from './kit/motion';
 import type { TextStyle } from './overlay/paint';
 import { holdLayout, type Length, type PanelStyle } from '../engine/ui';
 import {
-  HOTBAR_HEIGHT, followHotbar, hotbarWidth, makeHotbar, pageHotbarWidth, trayOrnaments, type Centred, type Hotbar,
+  HOTBAR_HEIGHT, followHotbar, hotbarWidth, makeHotbar, pageHotbarWidth, type Hotbar,
 } from './hotbarPanel';
 import { FRENZY_BLEED, frenzyKey, frenzyOf, frenzySize, paintFrenzy } from './frenzyPips';
 import { shownOnPage } from './kit/shownOnPage';
@@ -31,25 +31,25 @@ import { cachedId } from './domCache';
 import { paintGloss } from './barFrames';
 import {
   BAR_TALL, BAR_TUCKED, FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_PIECE, ORB_SPHERE, RAILS, SURFACE_TILT, pieceSize,
-  type PieceName,
+  sized, type PieceName,
 } from './barPieces.ts';
 import { SculptedPictures, paintTube, prepareBarPieces } from './barSculptArt';
 import { G } from '../state';
 
 const FRAME = '#a07c46';
-/** a bar's gold rim (the frame's gold, as the skill bar's tray) */
+/** a bar's gold rim (the frame's gold, as the skill bar's slots) */
 const FRAME_DARK = '#a57a3c';
 /** a bar's colours: its well, its fill's three stops, the damage taken still shown */
 const WELL: [string, string] = ['#0a0808', '#1a1414'];
 /** how far a desktop bar's start lies under its orb's box (px of the HUD: 16 past the orb's middle) */
-const ORB_OVERLAP = 36;
+const ORB_OVERLAP = sized(36);
 /** the dark iron under the chevron, between the energy's rails run on past its bar */
 const PLATE: [string, string] = ['#1d1815', '#0b0908'];
 /** how far a bar's rails lap their orb's piece (two pictures never meet end to end: `ui/AGENTS.md`) */
 const LAP = 3;
 const LIFE = ['#ff6a52', '#c8161f', '#5a0307'];
 const ENERGY = ['#86f6ec', '#14a39a', '#053c3a'];
-/** the row's foot over the window's (px of the HUD): the jewel under the keys reaches 13 px below it */
+/** the row's foot over the window's (px of the HUD): the orbs' fans reach 14 px below it */
 const BAR_FOOT = 15;
 /** the room an orb and its scroll take beside a desktop bar (px of the HUD: the orb less the pill under it) */
 const ORB_ROOM = ORB - ORB_OVERLAP + FAN_OUT;
@@ -78,10 +78,10 @@ const LABEL: TextStyle = {
 /** the desktop's bar: a glass tube between the rails its orb's moulding runs on as (`barPieces.ts`), with no rim of
  *  its own, and slim beside its orb, which stands well over it */
 const DESKTOP: BarFit = { w: 300, h: BAR_TALL, border: 0, radius: 0, text: { ...TEXT, size: 19 }, label: true };
-/** a bar's width with the bag open: its room's half less 321 (half the keys, the chevron and the tray's rim, the
- *  scroll's reach past its orb: at 306 the health's scroll ran 10 px off the window's left edge) and its
+/** a bar's width with the bag open: its room's half less 302 (half the keys and the chevron, the
+ *  scroll's reach past its orb: at 295 the health's scroll ran 5 px off the window's left edge) and its
  *  orb's, at most 300 (`#hud.bag .bar`) */
-const BAG_BAR = { most: 300, less: 321 };
+const BAG_BAR = { most: 300, less: 302 };
 /**
  * What a narrow window leaves a desktop bar (px of the HUD): each takes half the row the keys leave, its label
  * drawn as its pill and its orb from `pill` wide, as its orb alone under it (the value alone in it: from the
@@ -92,18 +92,19 @@ const BAG_BAR = { most: 300, less: 321 };
  * if some parts cannot be fit... they need to go, but other parts need to remain visible and functional").
  */
 const NARROW = { pill: 220, bare: 48, edge: 8 };
+/** How far the keys' first and last frames lie over the bars' ends (px): a bar's glass and rails run under the
+ *  frame's side, which has no end piece of its own to meet them. */
+const KEYS_OVER = 3;
 /** the chevron beside the keys with the bag open (`#hud.bag #bb-toggle`): on the energy's own rails, run on under
  *  it over a dark plate (`makeMetal`; a box with gold borders of its own was a black box bolted on, and a length of
  *  metalwork of its own, end to end with the energy's or lapped over it, showed a dark hairline where the two
- *  pictures met): its width (the frame's end laps 6 px of it); its
+ *  pictures met): its width (the last key's frame lies over `KEYS_OVER` of it); its
  *  arrow (px of the art, its path drawn in a box 20 by 12), its slow beckon while the book is shut (its glow's opacity
  *  from 0.1 to 1 and back, 1.8 s a way; still at 0.7 with reduced motion) */
-const TOGGLE = { width: 40, lapped: 6 };
-/** how far the health's rails run under the tray's side */
-const RAIL_UNDER = 2;
+const TOGGLE = { width: 40, lapped: KEYS_OVER };
 /** where the plate between a neck's rails starts, from its orb's middle: under the ring round the glass, whose outer
- *  edge is 44 px out (the plate's corners are 40 from the middle there) */
-const NECK_PLATE = 32;
+ *  edge is past its corners there (drawn with an orb's box 104: the edge 44 px out, the corners 40) */
+const NECK_PLATE = sized(32);
 const CHEVRON = { w: 16, h: 10, line: 2.6 };
 const BECKON = { period: 1.8, least: 0.1, still: 0.7 };
 /** a slot of the key bar as the book binds it: picked, dragged over, or a drag under way (`#hud.bag #hotbar .slot`) */
@@ -160,6 +161,8 @@ interface Drawn {
   energy: DrawnBar;
   hotbar: Hotbar | null;
   spacer: Panel | null;
+  /** how far off its ring the health's glass is laid (the lab's canary: `BAR_ORNAMENTS`) */
+  glassOff: number;
   /** the chevron beside the keys with the bag open, and its beckoning glow (none on touch) */
   toggle: { panel: Panel; glow: Panel; arrow: Panel; room: Panel; right: number } | null;
   /** the row of the bars and the keys, and the Frenzy's room over it */
@@ -234,14 +237,14 @@ function paintWell(w: number, h: number, radii: number[]) {
   };
 }
 
-/** the sculpted pictures of the bars drawn now (the tray's are its own: `hotbarPanel.ts`) */
+/** the sculpted pictures of the bars drawn now (the slots' frames are the skill bar's own: `hotbarPanel.ts`) */
 const sculpted = new SculptedPictures();
 
 /** A side's metalwork made in its row `whole`, over its bar and its orb's glass: the orb's piece (its fan, its
  *  rings, the moulding run out of them as two rails, the drop under the lower), and the rails on along a bar `w`
  *  wide to the skill bar's frame (0: an orb alone, its piece a short neck to the frame). Absolute: it takes no room
  *  of the row's. The energy's rails run on by the chevron's width, over a dark plate: under the chevron with the
- *  bag open, under the tray without. A neck's rails lie over a plate too, from its orb to the tray. */
+ *  bag open, under the last key's slot without. A neck's rails lie over a plate too, from its orb to the keys. */
 function makeMetal(whole: Panel, side: 'L' | 'R', w: number): Panel {
   const life = side === 'L';
   const at = (x: number, y: number): [Length, Length, Length, Length] =>
@@ -257,14 +260,14 @@ function makeMetal(whole: Panel, side: 'L' | 'R', w: number): Panel {
     new Panel(whole, { position: 'absolute', inset, width: plateTo - plateFrom, height: BAR_TALL }, { fill: PLATE });
   }
   const from = box.w - LAP;
-  // (the health's rails run a little under the tray's side, whose edge is a hair inside the tray's box)
-  const length = end - from + (life ? RAIL_UNDER : TOGGLE.width);
+  // (the bar's own end is under the keys' first frame already: `KEYS_OVER`)
+  const length = end - from + (life ? 0 : TOGGLE.width);
   if (length > 0) {
     for (const upper of [true, false]) {
       const rows = upper ? RAILS.upper : RAILS.lower;
       const rail = new Panel(whole, { position: 'absolute', width: length });
       // (the rails are the bar piece's own, whichever piece stands at the orb)
-      // (its start under the orb's piece; its far end runs under the tray's side, or on under the chevron)
+      // (its start under the orb's piece; its far end runs under the first key's frame, or on under the chevron)
       const run = { length, start: life ? LAP : 0, end: life ? 0 : LAP, fromEnd: !life };
       sculpted.run(rail, `metal${side}`, life, rows, run, (y, h) => rail.style({ inset: at(from, y), height: h }));
     }
@@ -495,7 +498,7 @@ function make(touch: boolean, w = DESKTOP.w): Drawn {
   if (pips) standIn(pips, frenzy);
   const chevron = document.getElementById('bb-toggle');
   if (chevron && toggle) standIn(chevron, toggle.panel);
-  return { touch, root, life, energy, hotbar, spacer, toggle, row, frenzyAt, frenzy, frenzyArt, over };
+  return { touch, root, life, energy, hotbar, spacer, glassOff: 0, toggle, row, frenzyAt, frenzy, frenzyArt, over };
 }
 
 /** Whether the bottom bar is the bag's key bar now (`#hud.bag`: the bag open on a desktop). */
@@ -509,7 +512,7 @@ function barWidth(bag: boolean, room: number): number {
   // (the page's keys as they stand now: read off the drawn tray, a change of the keys (the yard's practice) remade the
   // bars once as the tray followed and again the frame after, 10 ms each with the CPU 4 times slower)
   const page = document.getElementById('hotbar');
-  const keys = page ? pageHotbarWidth(page) : 2 * BAG_BAR.less;
+  const keys = page ? pageHotbarWidth(page) - KEYS_OVER * 2 : 2 * BAG_BAR.less;
   const avail = (innerWidth - 2 * NARROW.edge) / scale;
   return Math.floor(Math.min(DESKTOP.w, (avail - keys) / 2 - ORB_ROOM));
 }
@@ -703,7 +706,8 @@ function follow(): void {
   if (d.hotbar && d.spacer && bar) {
     followHotbar(d.hotbar, bar);
     followBinding(d.hotbar, bag);
-    d.spacer.style({ width: hotbarWidth(d.hotbar) });
+    d.spacer.style({ width: hotbarWidth(d.hotbar) - KEYS_OVER * 2 });
+    plantGlass(d);
   }
   if (d.toggle) followToggle(d.toggle, bag, bare);
   // (the keys centred over their own room: the chevron after them takes its width less its overlap from the row)
@@ -738,6 +742,20 @@ export function drawnShares(): { life: number; energy: number } | null {
   return { life: share(drawn.life), energy: share(drawn.energy) };
 }
 
+/** An ornament and the middle it stands on, both as laid out (css px along `axis`): what the lab's check reads
+ *  (`lab ui --states skillBar`). */
+export interface Centred { what: string; axis: 'x' | 'y'; at: number; middle: number }
+
+/** The canary's hold: how far off its ring's middle the health's glass is planted (px). */
+export const BAR_ORNAMENTS = { glassOff: 0 };
+
+/** The health's glass laid where the canary plants it, as the plant changes (a bar made again starts unplanted). */
+function plantGlass(d: Drawn): void {
+  if (d.glassOff === BAR_ORNAMENTS.glassOff) return;
+  d.glassOff = BAR_ORNAMENTS.glassOff;
+  d.life.glass?.style({ inset: [ORB_FOOT, 'auto', 'auto', ORB_FOOT + d.glassOff] });
+}
+
 /** Where a bar's glass is laid, and the middle of its metalwork's ring. */
 function orbCentred(bar: DrawnBar): Centred[] {
   const glass = bar.glass?.rect();
@@ -753,13 +771,11 @@ function orbCentred(bar: DrawnBar): Centred[] {
   ];
 }
 
-/** Every ornament of the bar that stands on a middle, as laid out now: the orbs' glass in their rings, the tray's
- *  crest and jewel over its middle slot (the lab's check; their forms' own middles are unit-tested,
- *  `tools/lab/test/barOrnaments.test.mjs`). */
+/** Every ornament of the bar that stands on a middle, as laid out now: the orbs' glass in their rings (the lab's
+ *  check; their forms' own middles are unit-tested, `tools/lab/test/barOrnaments.test.mjs`). */
 export function barOrnaments(): Centred[] {
   if (!drawn) return [];
-  const tray = drawn.hotbar ? trayOrnaments(drawn.hotbar) : [];
-  return [...orbCentred(drawn.life), ...orbCentred(drawn.energy), ...tray];
+  return [...orbCentred(drawn.life), ...orbCentred(drawn.energy)];
 }
 
 /** The bottom bar drawn by the engine from now on, the page's kept out of sight. */

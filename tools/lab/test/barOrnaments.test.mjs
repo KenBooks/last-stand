@@ -1,4 +1,4 @@
-// The bottom bar's sculpted ornaments (src/ui/barSculpt.ts, traySculpt.ts): each one that stands on a middle is
+// The bottom bar's sculpted ornaments (src/ui/barSculpt.ts, slotSculpt.ts): each one that stands on a middle is
 // sculpted on it, measured on the forms themselves (from the owner, of a jewel 2 px left of its orb's middle: "can
 // you make sure that all decorative elements are centered where they're supposed to be centered ?").
 import { test } from 'node:test';
@@ -8,9 +8,7 @@ import {
 } from '../../../src/ui/barSculpt.ts';
 import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
-import {
-  sculptSlotFrame, sculptTrayCrest, sculptTrayJewel,
-} from '../../../src/ui/traySculpt.ts';
+import { sculptSlotFrame } from '../../../src/ui/slotSculpt.ts';
 
 /** samples a px of the art, and how far off its middle a form may measure (px of the art) */
 const FINE = 4;
@@ -66,13 +64,6 @@ test('each emblem is on its glass\'s middle', () => {
   const mid = ORB_FORM.glass;
   centred(across(sculptLifeEmblem(FINE), EMBLEM.raised), mid, 'the health\'s drop');
   centred(across(sculptTideEmblem(FINE), EMBLEM.raised), mid, 'the energy\'s ring and bolt');
-});
-
-test('the tray\'s crest lies evenly either side of its stud, and its jewel on its point', () => {
-  const crest = sculptTrayCrest(72, 20, FINE, 36, 10);
-  centred(across(crest, METAL.jewel), 36, 'the crest\'s stud');
-  centred(across(crest, METAL.gold), 36, 'the crest\'s leaves');
-  centred(across(sculptTrayJewel(20, 24, FINE, 10, 10), METAL.jewel), 10, 'the tray\'s jewel');
 });
 
 test('a slot\'s frame is even round its slot', () => {

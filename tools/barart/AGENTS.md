@@ -5,7 +5,7 @@ The bottom bar's sculpted pieces rendered in Node beside a reference (`README.md
 The rules across the game are the [root AGENTS.md](../../AGENTS.md); the kit it renders is
 [`src/ui/sculpt/AGENTS.md`](../../src/ui/sculpt/AGENTS.md).
 
-- **It runs the game's own modules** (`src/ui/barSculpt.ts`, `traySculpt.ts`, `barPieces.ts`, `src/ui/sculpt/*.ts`), which is why they import each
+- **It runs the game's own modules** (`src/ui/barSculpt.ts`, `slotSculpt.ts`, `barPieces.ts`, `src/ui/sculpt/*.ts`), which is why they import each
   other with their `.ts` extension and touch no DOM: what the tool draws is what the game paints.
 - **Its picture is a mock-up of the piece's place, not the game's frame**: the ground, the reading's font (Georgia)
   and the bar's liquid drawn to the picture's edge are the tool's own. The game's frame is `npm run lab -- ui`.

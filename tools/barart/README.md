@@ -11,7 +11,7 @@ npm run bar-art                                 # the orb piece: tools/barart/ou
 npm run bar-art -- view=clay name=orb-clay      # its forms alone, in grey clay
 npm run bar-art -- level=0.4 name=orb-low       # the orb 40% full
 npm run bar-art -- ref=.tmp/reference.webp      # beside a reference: orb-pair.png and orb-sheet.png too
-npm run bar-art -- pieces=metalL,trayL,slot ratio=1.28 name=pieces   # the game's own pieces, as it paints them
+npm run bar-art -- pieces=metalL,slot ratio=1.28 name=pieces         # the game's own pieces, as it paints them
 ```
 
 - **`ref=<picture>`** sets ours beside a reference: `box=x,y,w,h` is the reference's piece in its picture,
@@ -23,7 +23,7 @@ npm run bar-art -- pieces=metalL,trayL,slot ratio=1.28 name=pieces   # the game'
 - **`level=0..1`** is how full the orb is, cut by a straight line as the game's panel cuts it, the liquid's top
   (the game's own picture of it) laid over the cut.
 - **`pieces=a,b,...`** renders the game's own pieces instead (`src/ui/barPieces.ts`: `metalL`, `metalR`, `neckL`,
-  `emptyL`, `liquidL`, `shineL`, `trayL`, `slot`, `crest`, `jewel`...), each as the game paints it at `ratio=`
+  `emptyL`, `liquidL`, `surfaceL`, `shineL`, `slot`...), each as the game paints it at `ratio=`
   pixels a px of the HUD, side by side and enlarged, with each one's size and how long it took.
 - It prints how long the sculpting and the lighting took, and how many samples: the game pays the same once a scale.
 

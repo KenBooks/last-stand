@@ -13,7 +13,7 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's
 - **No DOM and no canvas here**: plain typed arrays in, red-green-blue-alpha out, the modules importing each other
   with their `.ts` extension, so `npm run bar-art` (`tools/barart`) runs them in Node and shows a piece beside a
   reference in a second. The game paints the same pixels into a picture once a scale.
-- **Everything procedural, nothing a bitmap**: a piece is numbers in code (`../barSculpt.ts`, `../traySculpt.ts`),
+- **Everything procedural, nothing a bitmap**: a piece is numbers in code (`../barSculpt.ts`, `../slotSculpt.ts`),
   made as the page runs: in a worker, once a scale (`../barPieces.ts`, `../barSculpt.worker.ts`). How the game
   lays the pieces, and what went wrong there, is [`docs/agents/ui-bar.md`](../../../docs/agents/ui-bar.md).
 - **A piece for the other side is mirrored as forms** (`mirrored`), then lit: mirrored as a picture, its light

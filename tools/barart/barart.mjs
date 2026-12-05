@@ -5,7 +5,7 @@
 //     level=0..1        how full the orb is
 //     ref=<picture>     a reference to set ours beside: box=x,y,w,h its piece, centre=x,y and glass=r its orb
 //     name=<name>       the pictures' name in tools/barart/out/
-//     pieces=a,b,...    the game's own pieces instead (src/ui/barPieces.ts: metalL, trayL, slot, crest...), each as
+//     pieces=a,b,...    the game's own pieces instead (src/ui/barPieces.ts: metalL, liquidL, slot...), each as
 //                       the game paints it at ratio=<pixels a px of the HUD>, side by side and enlarged
 // With a reference, ours is drawn at the reference's size with its orb on the reference's, and a sheet is written:
 // the reference over ours, each enlarged, then the two blended.

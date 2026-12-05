@@ -1,7 +1,7 @@
-// The bottom bar's sculpted pictures, a piece at a time: each orb's metalwork (`barSculpt.ts`) and the skill tray's
-// (`traySculpt.ts`) lit, and each orb's glass in three layers (`sculpt/glass.ts`), made at the screen's own pixels.
-// Sizes here are px of the HUD, a px of the sculpted art being `SCULPT` of one. No DOM: a worker makes them for the
-// game (`barSculpt.worker.ts`) and `npm run bar-art` in Node (`tools/barart`).
+// The bottom bar's sculpted pictures, a piece at a time: each orb's metalwork (`barSculpt.ts`) and a skill slot's
+// frame (`slotSculpt.ts`) lit, and each orb's glass in its layers (`sculpt/glass.ts`), made at the screen's own
+// pixels. Sizes here are px of the HUD, a px of the sculpted art being `SCULPT` of one. No DOM: a worker makes
+// them for the game (`barSculpt.worker.ts`) and `npm run bar-art` in Node (`tools/barart`).
 import { EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb, sculptTideEmblem } from './barSculpt.ts';
 import {
   BLOOD, TIDE, emptySphere, liquidSphere, liquidSurface, sphereShine, type GlassHue,
@@ -10,61 +10,59 @@ import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
 } from './sculpt/light.ts';
 import { mirrored, type Relief } from './sculpt/relief.ts';
-import { sculptSlotFrame, sculptTrayCrest, sculptTrayEnd, sculptTrayJewel } from './traySculpt.ts';
+import { sculptSlotFrame } from './slotSculpt.ts';
 
-/** px of the HUD to a px of the sculpted art */
-export const SCULPT = 0.9;
+/** An orb's box (px of the HUD): the bar's row is as tall. It was 104 with a framed tray round the slots (from the
+ *  owner, of that bar: "it looks good, but its too big", "remove double border... and just have one, skills...
+ *  adjust orb sizes accordingly"): the slots' own frames are the row now, and the orbs, their rails and the bars'
+ *  glass are sized to it, every measure below drawn at 104 and brought down by `sized`. */
+export const ORB = 90;
+const DRAWN = 104;
+/** `px` of the bar as it was drawn (an orb's box 104), at the size it is now. */
+export const sized = (px: number): number => (px * ORB) / DRAWN;
+/** px of the HUD to a px of the orbs' sculpted art, and to one of a slot's frame (which keeps its size) */
+export const SCULPT = sized(0.9);
+const SLOT_SCULPT = 0.9;
 /** samples a pixel of a picture, each way */
 const FINE = 2;
 
-/** an orb's box (px of the HUD), its glass's radius and the glass's foot over the box's */
-export const ORB = 104;
+/** an orb's glass's radius and the glass's foot over its box's */
 export const ORB_SPHERE = ORB_FORM.glass * SCULPT;
 export const ORB_FOOT = ORB / 2 - ORB_SPHERE;
 /** how tall the liquid's top shows in an orb, of how wide it is there: seen from a little above */
 export const SURFACE_TILT = 0.2;
 /** how far an orb's fan of leaves reaches past its box */
-export const FAN_OUT = 26;
+export const FAN_OUT = sized(26);
 /** how far an orb's piece reaches under its box: the fan's lowest leaves and their shadow */
-const FAN_UNDER = 16;
+const FAN_UNDER = sized(16);
 /** An orb's piece with a bar beside it: its box, the orb's middle (`cx` from its outer end, the health's left;
  *  `cy` from its top). Past the orb its rails run straight to the piece's end, the drop under the lower one whole
  *  inside it. */
-export const ORB_PIECE = { w: 200, h: ORB + FAN_UNDER, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
-/** An orb's piece alone (a narrow window's: no bar, no drop): a short neck of its rails to the skill bar's frame. */
+export const ORB_PIECE = { w: sized(200), h: ORB + FAN_UNDER, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
+/** An orb's piece alone (a narrow window's: no bar, no drop): a short neck of its rails to the first slot's frame. */
 export const NECK_PIECE = { w: FAN_OUT + ORB, h: ORB + FAN_UNDER, cx: FAN_OUT + ORB / 2, cy: ORB / 2 };
 /** The rails' rows in an orb's piece, from its top: the upper with its shadow on the glass under it, the lower with
  *  its shadow on the ground. A bar's rails are these rows of the piece's last column, drawn along it. */
-export const RAILS = { upper: { y: 16, h: 20 }, lower: { y: 70, h: 26 } };
+export const RAILS = {
+  upper: { y: sized(16), h: sized(20) },
+  lower: { y: sized(70), h: sized(26) },
+};
 /** a bar's glass between its rails (its edges a px under the iron) */
-export const BAR_TALL = 48;
+export const BAR_TALL = sized(48);
 /** how much of a bar's start its orb's iron hides, along its middle: the iron reaches a px past the moulding's
- *  middle line (46.7 px from the orb's middle), and the bar starts 16 px from that middle (`ORB_OVERLAP` in
- *  `bottomBar.ts`). Counted as 34, a bar's words stood 1.5 px off the middle of what shows of it. */
-export const BAR_TUCKED = 31;
-/** An end of the tray's frame: its box, how far it reaches out past the tray's box (its side's seat on the ground,
- *  over the ends of the bar's rails) and up past the bar's row (not at all: on the row's top, its pixel rows are the
- *  orbs' pieces'); the tray is as tall as the row (`ORB`). */
-export const TRAY_END = { w: 28, h: 110, out: 6, up: 0 };
-/** The frame's rows in an end's piece, from its top: along the tray's top with its shadow on the plate, and along
- *  its foot with its shadow on the ground. The frame between the ends is these rows of an end's last column. */
-export const TRAY_RUNS = { upper: { y: 0, h: 12 }, lower: { y: 93, h: 17 } };
-/** a slot's frame (square), and the tray's two ornaments: each one's box, and where in it the point it's set by lies
- *  (the crest's on the top moulding's middle line, the jewel's on the foot's) */
+ *  middle line, and the bar starts short of it (`ORB_OVERLAP` in `bottomBar.ts`). Counted 3 px more, a bar's
+ *  words stood 1.5 px off the middle of what shows of it. */
+export const BAR_TUCKED = sized(31);
+/** a slot's frame (square) */
 export const SLOT_FRAME = 76;
-export const TRAY_CREST = { w: 64, h: 18, x: 32, y: 9 };
-export const TRAY_JEWEL = { w: 18, h: 22, x: 9, y: 9 };
-/** how far the frame's moulding's middle line lies inside the tray's box */
-export const TRAY_INSET = 4;
 
 /** A side of the bar: the health's (its orb at the left) or the energy's (mirrored). */
 export type Side = 'L' | 'R';
-/** A piece with a side: an orb's metalwork with a bar beside it or alone, its glass's layers (empty, its liquid
- *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass), and the tray's end on
- *  that side. */
-export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine' | 'tray';
-/** A piece's name: a sided one's kind and side, a slot's frame, the tray's crest or its jewel. */
-export type PieceName = `${SidedKind}${Side}` | 'slot' | 'crest' | 'jewel';
+/** A piece with a side: an orb's metalwork with a bar beside it or alone, and its glass's layers (empty, its liquid
+ *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass). */
+export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine';
+/** A piece's name: a sided one's kind and side, or a slot's frame. */
+export type PieceName = `${SidedKind}${Side}` | 'slot';
 
 /** A piece made: its pixels (red, green, blue, alpha; not multiplied), `w` by `h`. */
 export interface Piece {
@@ -82,11 +80,12 @@ const METAL_LOOKS: Readonly<Record<number, Look>> = {
   [METAL.gold]: GOLD, [METAL.iron]: IRON, [METAL.jewel]: JEWEL,
 };
 
-/** `forms` lit as a picture `box` px of the HUD at `ratio` pixels a px, mirrored for the energy's side. */
-function metal(box: Size, ratio: number, side: Side, forms: Forms): Piece {
+/** `forms` lit as a picture `box` px of the HUD at `ratio` pixels a px, mirrored for the energy's side; `sculpt`
+ *  px of the HUD to a px of its art. */
+function metal(box: Size, ratio: number, side: Side, forms: Forms, sculpt = SCULPT): Piece {
   const w = Math.ceil(box.w * ratio);
   const h = Math.ceil(box.h * ratio);
-  const k = ratio * SCULPT * FINE;
+  const k = ratio * sculpt * FINE;
   // (a relief of exactly the picture's samples: its size in px of the art, a hair under)
   const sculpted = forms((w * FINE - 0.5) / k, (h * FINE - 0.5) / k, k);
   const turned = side === 'L' ? sculpted : mirrored(sculpted);
@@ -130,38 +129,18 @@ function emblem(size: number, side: Side): Uint8ClampedArray {
   return lit(sculptTideEmblem(k), { [EMBLEM.ground]: TEAL_GROUND, [EMBLEM.raised]: TEAL }, SUNK);
 }
 
-/** An end of the tray's frame, for `side`. */
-function trayEnd(ratio: number, side: Side): Piece {
-  const { out, up } = TRAY_END;
-  return metal(TRAY_END, ratio, side, (w, h, k) => sculptTrayEnd(w, h, k, out / SCULPT, up / SCULPT, ORB / SCULPT));
-}
-
-/** What a piece that isn't a sided one is: its box and its forms. */
-const LONE: Record<'slot' | 'crest' | 'jewel', { box: Size; forms: Forms }> = {
-  slot: { box: { w: SLOT_FRAME, h: SLOT_FRAME }, forms: (w, _h, k) => sculptSlotFrame(w, k) },
-  crest: {
-    box: TRAY_CREST,
-    forms: (w, h, k) => sculptTrayCrest(w, h, k, TRAY_CREST.x / SCULPT, TRAY_CREST.y / SCULPT),
-  },
-  jewel: {
-    box: TRAY_JEWEL,
-    forms: (w, h, k) => sculptTrayJewel(w, h, k, TRAY_JEWEL.x / SCULPT, TRAY_JEWEL.y / SCULPT),
-  },
-};
-
-/** A sided piece's kind and side, or null for a lone one. */
+/** A sided piece's kind and side, or null for a slot's frame. */
 function sided(name: PieceName): { kind: SidedKind; side: Side } | null {
-  if (name in LONE) return null;
+  if (name === 'slot') return null;
   return { kind: name.slice(0, -1) as SidedKind, side: name.slice(-1) as Side };
 }
 
 /** A piece's box (px of the HUD). */
 export function pieceSize(name: PieceName): Size {
   const part = sided(name);
-  if (!part) return LONE[name as keyof typeof LONE].box;
+  if (!part) return { w: SLOT_FRAME, h: SLOT_FRAME };
   if (part.kind === 'metal') return ORB_PIECE;
   if (part.kind === 'neck') return NECK_PIECE;
-  if (part.kind === 'tray') return TRAY_END;
   if (part.kind === 'surface') return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 * SURFACE_TILT };
   return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 };
 }
@@ -170,11 +149,10 @@ export function pieceSize(name: PieceName): Size {
 export function sculptPiece(name: PieceName, ratio: number): Piece {
   const part = sided(name);
   if (!part) {
-    const lone = LONE[name as keyof typeof LONE];
-    return metal(lone.box, ratio, 'L', lone.forms);
+    const box = { w: SLOT_FRAME, h: SLOT_FRAME };
+    return metal(box, ratio, 'L', (w, _h, k) => sculptSlotFrame(w, k), SLOT_SCULPT);
   }
   if (part.kind === 'metal') return orb(ORB_PIECE, ratio, part.side, false);
   if (part.kind === 'neck') return orb(NECK_PIECE, ratio, part.side, true);
-  if (part.kind === 'tray') return trayEnd(ratio, part.side);
   return glass(part.kind, ratio, part.side);
 }

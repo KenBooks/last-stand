@@ -1,35 +1,36 @@
 // `lab ui`'s `skillBar` state's measure: every ornament of the bottom bar that stands on a middle is laid on it
-// (`barOrnaments` in `../../../src/ui/bottomBar.ts`: each orb's glass in its metalwork's ring, the tray's crest and
-// jewel over its middle slot). From the owner, of a jewel sculpted 2 px left of its orb's middle: "can you make sure
-// that all decorative elements are centered where they're supposed to be centered ?". The forms' own middles are
-// unit-tested (`../test/barOrnaments.test.mjs`); this holds where the game lays them, at every screen. Its canary
-// lays the tray's crest a few px off its slot, which must be found.
-import { barOrnaments } from '../../../src/ui/bottomBar';
-import { TRAY_ORNAMENTS } from '../../../src/ui/hotbarPanel';
+// (`barOrnaments` in `../../../src/ui/bottomBar.ts`: each orb's glass in its metalwork's ring; the tray had a crest
+// and a jewel over its middle slot, gone with its frame). From the owner, of a jewel sculpted 2 px left of its
+// orb's middle: "can you make sure that all decorative elements are centered where they're supposed to be
+// centered ?". The forms' own middles are unit-tested (`../test/barOrnaments.test.mjs`); this holds where the game
+// lays them, at every screen. Its canary lays the health's glass a few px off its ring, which must be found.
+import { BAR_ORNAMENTS, barOrnaments } from '../../../src/ui/bottomBar';
 import type { Lab } from './lab';
 import { asked } from './uiKit';
 import type { Found, Planted } from './uiKit';
 
-/** how far off its middle an ornament may be laid (css px), and how far the canary lays the crest off (px) */
+/** how far off its middle an ornament may be laid (css px), and how far the canary lays the glass off (px) */
 const NEAR = 0.5;
 const PLANT_OFF = 4;
 /** frames for the bar to be laid out again */
 const SETTLE = 3;
-/** the fewest ornaments a desktop's bar has: two orbs' glass each way, the crest and the jewel */
-const FEWEST = 6;
+/** the fewest ornaments a desktop's bar has: two orbs' glass each way */
+const FEWEST = 4;
 
 /** the canary's plant */
-export const ORNAMENTS_PLANTED: Planted[] = [{ name: 'the tray\'s crest', what: 'crest laid off its slot\'s middle' }];
+export const ORNAMENTS_PLANTED: Planted[] = [
+  { name: 'the health\'s glass', what: 'glass laid off its ring\'s middle' },
+];
 
-/** The bar laid out, the canary's crest off its middle. */
+/** The bar laid out, the canary's glass off its middle. */
 export async function openOrnaments(lab: Lab): Promise<void> {
-  TRAY_ORNAMENTS.crestOff = asked.canary ? PLANT_OFF : 0;
+  BAR_ORNAMENTS.glassOff = asked.canary ? PLANT_OFF : 0;
   await lab.step(SETTLE);
 }
 
-/** The crest back on its middle. */
+/** The glass back on its middle. */
 export async function closeOrnaments(lab: Lab): Promise<void> {
-  TRAY_ORNAMENTS.crestOff = 0;
+  BAR_ORNAMENTS.glassOff = 0;
   await lab.step(SETTLE);
 }
 

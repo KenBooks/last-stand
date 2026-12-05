@@ -103,10 +103,10 @@ function want(name: PieceName, ratio: number): void {
 export function prepareBarPieces(ratio: number): void {
   if (!(ratio > 0)) return;
   for (const side of ['L', 'R'] as const) {
-    const kinds = ['metal', 'empty', 'liquid', 'surface', 'shine', 'tray'] as const;
+    const kinds = ['metal', 'empty', 'liquid', 'surface', 'shine'] as const;
     for (const kind of kinds) want(`${kind}${side}`, ratio);
   }
-  for (const lone of ['slot', 'crest', 'jewel'] as const) want(lone, ratio);
+  want('slot', ratio);
 }
 
 /** A picture's key for `name` as it stands now: another once it's made, or made again. */
