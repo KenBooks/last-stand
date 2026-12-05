@@ -70,6 +70,12 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   is sculpted twice: the tray's ends had stubs of the bars' rails, which lay on the rails' own runs; now the rails
   run to the tray's box, 2 px under its side (`RAIL_UNDER`), and the side's moulding lies over their ends
   (`TRAY_END.out` 6).
+- **A run is a whole count of pixels long** (`wholeLength`): its picture squeezed into a box of less, its far end
+  moved by up to a pixel, which ate the lap there: a hairline down both of the energy's rails at 1920 by 1080 (its
+  lapped end is the far one; the health's, at its start, never showed it). A run laid from its end says so
+  (`Run.fromEnd`), and the part of a pixel it grows by is at its start.
+- **An empty orb is dark glass in its hue, not a black hole** (`emptySphere`): at a quarter of the health a reviewer
+  and the owner's own pictures showed a void with a lone glint.
 - **A slot's frame is a panel of its own inside the bevel**: sized by its pixels as the bevel itself, the slots grew
   by part of a pixel each and the tray with them.
 - **Ornaments stand on their middles**: `tools/lab/test/barOrnaments.test.mjs` measures the forms (an orb's jewel on
@@ -85,7 +91,9 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   at 128 (`#buffs`, `_hud.scss`), and each orb's room is taken from the bars' width (`ORB_ROOM` in `barWidth`; with
   the bag open `BAG_BAR.less`, or the health's fan ran off the window). The fan reaches 26 px past an orb's box and
   its lowest leaves 16 under it (`FAN_OUT`, `FAN_UNDER`).
-- With the bag open the chevron stands on the energy's rails, which run on under it over a dark plate.
+- With the bag open the chevron stands on the energy's rails, which run on under it over a dark plate. An orb alone
+  has that plate between its neck's rails too, from under its ring (`NECK_PLATE`): the neck's piece is rails alone,
+  and the ground showed between them, plain beside the chevron's plate.
 - **Pictures, a desktop's bar at 300 px bars** (px of the HUD, squared): the two orbs' pieces 48 thousand, their
   glass's six layers 31, the tubes' six (a well, a fill and its brighter pulse a side) 86, the rails and the tray's
   runs 37, the tray's ends, a slot's frame (one picture for every slot), the crest and the jewel 15: some 217

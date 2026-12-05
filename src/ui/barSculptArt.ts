@@ -150,15 +150,19 @@ export class SculptedPictures {
   /** `panel` shows a moulding run `length` long from where `piece` ends (`paintRun`): the piece's `rows`, moved
    *  onto its own pixel rows once it's made, where `lay` then puts the panel (its top from the piece's, its height).
    *  A run a part of a pixel off its piece's rows is a step in the moulding where the two meet. `run` says how long
-   *  it is and how much of each end lies under another picture. */
+   *  it is and how much of each end lies under another picture. The panel is made a whole count of pixels wide
+   *  (`wholeLength`): its picture squeezed into less, the far end's lap moved by up to a pixel and left a hairline
+   *  down the energy's rails, whose lapped end is the far one. */
   run(panel: Panel, piece: PieceName, last: boolean, rows: Rows, run: Run, lay: (y: number, h: number) => void): void {
     const show = (): string => {
       const ratio = made.get(piece)?.ratio;
       const whole = ratio ? wholeRows(rows, ratio) : rows;
       lay(whole.y, whole.h);
+      const drawn = ratio ? wholeLength(run.length, ratio) : run.length;
+      panel.style({ width: drawn });
       const key = pieceKey(piece);
       const named = `${key}run${rows.y}x${run.length}l${run.start}r${run.end}`;
-      panel.picture(named, run.length, whole.h, paintRun(piece, last, whole, run), true);
+      panel.picture(named, drawn, whole.h, paintRun(piece, last, whole, run, drawn), true);
       return key;
     };
     this.shown.push({ piece, key: show(), show });
@@ -198,8 +202,15 @@ function wholeRows(rows: Rows, ratio: number): Rows {
   return { y: Math.round(rows.y * ratio) / ratio, h: Math.ceil(rows.h * ratio) / ratio };
 }
 
-/** A run's length, and how much of its start and of its end lies under another picture (px of the HUD). */
-export interface Run { length: number; start: number; end: number }
+/** A run's length, and how much of its start and of its end lies under another picture (px of the HUD). `fromEnd`:
+ *  its panel is laid from its end (the energy's rails, from the right), so the part of a pixel it grows by to be
+ *  whole pixels long is at its start. */
+export interface Run { length: number; start: number; end: number; fromEnd?: boolean }
+
+/** `length` grown to a whole count of pixels at `ratio` (less a hair, as `wholeSize`). */
+function wholeLength(length: number, ratio: number): number {
+  return (Math.ceil(length * ratio) - HAIR) / ratio;
+}
 
 /** how much of a lapped end a run keeps (pixels): the other picture's last half pixel fades (it is sampled against
  *  the atlas's clear gutter). At 1.5 the shadows of both lay on each other over a pixel and a half, a dark tick at
@@ -208,9 +219,11 @@ const LAP_KEPT = 1;
 
 /** A moulding run from where the piece `name` ends: its `rows` of its last column, or of its first where the piece
  *  is a mirrored one (`last` false), drawn along `run`. What of it lies under another picture is left clear but a
- *  sliver at its end: drawn whole there, the shadows of both lay on each other, a dark tick under the moulding. */
-function paintRun(name: PieceName, last: boolean, rows: Rows, run: Run): Paint {
-  const { length } = run;
+ *  sliver at its end: drawn whole there, the shadows of both lay on each other, a dark tick under the moulding.
+ *  It is drawn `drawn` long (the run's length in whole pixels), its ends where the run's own are. */
+function paintRun(name: PieceName, last: boolean, rows: Rows, run: Run, drawn: number): Paint {
+  const length = drawn;
+  const first = run.fromEnd ? drawn - run.length : 0;
   return (c, scale) => {
     want(name, scale);
     const piece = made.get(name);
@@ -229,8 +242,8 @@ function paintRun(name: PieceName, last: boolean, rows: Rows, run: Run): Paint {
     c.drawImage(piece.canvas, column, from, 1, count, 0, 0, length, count / scale);
     c.imageSmoothingEnabled = true;
     const kept = LAP_KEPT / scale;
-    if (run.start > kept) c.clearRect(0, 0, run.start - kept, rows.h + 1);
-    if (run.end > kept) c.clearRect(length - run.end + kept, 0, run.end, rows.h + 1);
+    if (run.start > kept) c.clearRect(0, 0, first + run.start - kept, rows.h + 1);
+    if (run.end > kept) c.clearRect(first + run.length - run.end + kept, 0, run.end + 1, rows.h + 1);
   };
 }
 

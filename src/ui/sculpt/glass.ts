@@ -85,7 +85,7 @@ export function liquidSphere(size: number, hue: GlassHue, emblem?: Uint8ClampedA
 /** An orb's glass with no liquid in it: dark, tinted with its hue toward its middle. */
 export function emptySphere(size: number, hue: GlassHue): Uint8ClampedArray {
   return sphere(size, (u, v, depth, into) => {
-    const lift = 0.16 + 0.4 * depth * depth * eased(-1.2, 0.9, v);
+    const lift = 0.24 + 0.6 * depth * eased(-1.2, 0.9, v);
     for (let part = 0; part < 3; part++) into[part] = clamp01((7 + hue.deep[part] * lift) / 255);
     into[3] = 1;
   });

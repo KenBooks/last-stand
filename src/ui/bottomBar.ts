@@ -269,7 +269,7 @@ function makeMetal(whole: Panel, side: 'L' | 'R', w: number): Panel {
       const rail = new Panel(whole, { position: 'absolute', width: length });
       // (the rails are the bar piece's own, whichever piece stands at the orb)
       // (its start under the orb's piece; its far end runs under the tray's side, or on under the chevron)
-      const run = { length, start: life ? LAP : 0, end: life ? 0 : LAP };
+      const run = { length, start: life ? LAP : 0, end: life ? 0 : LAP, fromEnd: !life };
       sculpted.run(rail, `metal${side}`, life, rows, run, (y, h) => rail.style({ inset: at(from, y), height: h }));
     }
   }
