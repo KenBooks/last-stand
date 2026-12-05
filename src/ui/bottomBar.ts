@@ -27,7 +27,7 @@ import {
 import { FRENZY_BLEED, frenzyKey, frenzyOf, frenzySize, paintFrenzy } from './frenzyPips';
 import { shownOnPage } from './kit/shownOnPage';
 import { cachedId } from './domCache';
-import { ENERGY_ORB, LIFE_ORB, ORB, ORB_FOOT, ORB_OVERLAP, ORB_SPHERE, WING, paintOrb, paintWing,
+import { ENERGY_ORB, LIFE_ORB, ORB, ORB_FOOT, ORB_OVERLAP, ORB_SPHERE, WING, orbLayerSize, paintOrb, paintWing,
   type OrbLayer } from './barArt';
 import { paintGloss, type FlatEnd } from './barFrames';
 import { HOUSING, METAL, paintHousingEdge } from './barMetal';
@@ -309,15 +309,19 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
     new Panel(side, { position: 'absolute', inset: at(0, (ORB - WING.h) / 2), width: WING.w, height: WING.h })
       .picture(`barWing${life ? 'L' : 'R'}`, WING.w, WING.h, paintWing(!life), true);
     const orb = new Panel(side, { position: 'absolute', inset: at(WING.out, 0), width: ORB, height: ORB });
-    const layer = (panel: Panel, name: OrbLayer): Panel => panel.picture(`barOrb${life ? 'L' : 'R'}-${name}`, ORB,
-      ORB, paintOrb(life ? LIFE_ORB : ENERGY_ORB, life, name), true);
-    const whole = (): Panel => new Panel(orb, { position: 'absolute', inset: 0 });
+    const layer = (panel: Panel, name: OrbLayer): Panel => panel.picture(`barOrb${life ? 'L' : 'R'}-${name}`,
+      orbLayerSize(name), orbLayerSize(name), paintOrb(life ? LIFE_ORB : ENERGY_ORB, life, name), true);
+    // (the sphere's layers in the sphere's own box, inside the ring)
+    const ball = ORB_SPHERE * 2;
+    const sphere = (): Panel => new Panel(orb, { position: 'absolute', inset: ORB_FOOT, width: ball, height: ball });
     layer(orb, 'ring');
-    layer(whole(), 'empty');
-    // (the liquid in a panel standing on the orb's foot, as tall as the value leaves it: `followBar`)
-    level = new Panel(orb, { position: 'absolute', inset: ['auto', 0, 0, 0], height: ORB, overflow: 'hidden' });
-    layer(new Panel(level, { position: 'absolute', inset: ['auto', 0, 0, 0], height: ORB }), 'liquid');
-    layer(whole(), orbsOnly ? 'clear' : 'glass');
+    layer(sphere(), 'empty');
+    // (the liquid in a panel standing on the sphere's foot, as tall as the value leaves it: `followBar`)
+    level = new Panel(orb, {
+      position: 'absolute', inset: ['auto', ORB_FOOT, ORB_FOOT, ORB_FOOT], height: ball, overflow: 'hidden',
+    });
+    layer(new Panel(level, { position: 'absolute', inset: ['auto', 0, 0, 0], width: ball, height: ball }), 'liquid');
+    layer(sphere(), orbsOnly ? 'clear' : 'glass');
     if (orbsOnly) {
       const centred = new Panel(orb, { position: 'absolute', inset: 0, alignItems: 'center', justify: 'center' });
       value = new Panel(centred, {});
@@ -524,7 +528,7 @@ function followBar(bar: DrawnBar): void {
   easeTo(bar.filled, shareOf(bar.fillEl));
   const filled = easedNow(bar.filled);
   bar.fillClip.style({ width: drawnWidth(bar, filled) });
-  bar.level?.style({ height: Math.round((ORB_FOOT + ORB_SPHERE * 2 * filled) * 2) * 0.5 });
+  bar.level?.style({ height: Math.round(ORB_SPHERE * 2 * filled * 2) * 0.5 });
   if (bar.lagClip) {
     easeTo(bar.lag, shareOf(bar.lagEl), LAG_WAIT);
     bar.lagClip.style({ width: drawnWidth(bar, easedNow(bar.lag)) });
@@ -627,7 +631,7 @@ export function drawnShares(): { life: number; energy: number } | null {
       const orb = bar.level?.parent?.rect();
       if (!level || !orb) return 0;
       const scale = orb.w / ORB;
-      return Math.max(0, (level.h / scale - ORB_FOOT) / (ORB_SPHERE * 2));
+      return level.h / scale / (ORB_SPHERE * 2);
     }
     const fill = bar.fillClip.rect();
     const whole = bar.well.rect();

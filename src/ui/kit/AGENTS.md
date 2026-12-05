@@ -7,7 +7,7 @@ other panels or a line of text (`say`). The engine lays the tree out and draws i
 the world's labels (Bulwark's `ui.rs` and `gpu/panels.rs`, the page's calls in `engine/ui.ts`). Moved onto it so far:
 the run's target frame (`ui/targetFrame.ts`), the wave's badge (`ui/waveBadge.ts`), the choice after a wave
 (`ui/decisionPanel.ts`), the bottom bar (`ui/bottomBar.ts`, `hotbarPanel.ts`, `slotFace.ts`, `frenzyPips.ts`, its ornaments
-`barArt.ts` and `barFrames.ts`),
+`barArt.ts`, `barFrames.ts` and `barMetal.ts`),
 the minimap's column (`ui/minimapColumn.ts`), the training's tracker (`ui/trainingPanel.ts`), the banner
 (`ui/bannerPanel.ts`), the close views' crosshair, charge ring and look hint (`ui/aimMarks.ts`),
 a duel's score and result (`ui/duelPanels.ts`), the party's frames (`ui/partyPanel.ts`),

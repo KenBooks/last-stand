@@ -175,10 +175,15 @@ export const ORB_FOOT = ORB / 2 - ORB_SPHERE;
  *  emblem, for an orb with its value in it). */
 export type OrbLayer = 'ring' | 'empty' | 'liquid' | 'glass' | 'clear';
 
-/** A layer of an orb, `ORB` square, in `hue` (the health's emblem for `life`, the energy's else). */
+/** A layer's box: the orb's whole (`ORB` square) for its ring, the sphere's alone for the rest, `ORB_FOOT` in
+ *  from the orb's corner (a sphere layer painted the orb's size was two thirds empty atlas). */
+export const orbLayerSize = (layer: OrbLayer): number => (layer === 'ring' ? ORB : ORB_SPHERE * 2);
+
+/** A layer of an orb in `hue` (the health's emblem for `life`, the energy's else), `orbLayerSize` square. */
 export function paintOrb(hue: OrbHue, life: boolean, layer: OrbLayer): Paint {
   return (c, scale) => {
     const m = ORB / 2;
+    if (layer !== 'ring') c.translate(-ORB_FOOT, -ORB_FOOT);
     if (layer === 'ring') paintOrbRing(c, scale);
     else if (layer === 'glass' || layer === 'clear') paintOrbGlass(c, life, layer === 'glass');
     else {
