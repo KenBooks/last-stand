@@ -6,9 +6,10 @@
 //
 // Judged: every game meets the server, the host's game plays the fight as a guest (its part `guest`, the foes it shows
 // copies), the run is the server's (one begun there), each game shows the foes the server has, the heroes' hits reach
-// it and its foes walk to them, the wave's clear comes to the choice on both, and the banks end the run on the server
-// and bring both games back to the lobby. `--canary`: the host never wants the server, so its own game runs the fight,
-// which must be caught.
+// it and its foes walk to them, the guest's hero falls and the host's raises him (the server ruling the raise: from
+// play, "Revive in a party not working", #1140), the wave's clear comes to the choice on both, and the banks end the
+// run on the server and bring both games back to the lobby. `--canary`: the host never wants the server, so its
+// own game runs the fight, which must be caught.
 import { Worker } from 'node:worker_threads';
 import { join } from 'node:path';
 import { buildFight, FIGHT_BUNDLE } from './fightRooms.mjs';
@@ -27,6 +28,10 @@ const STRIKE_FRAMES = 480;
 const FOES_APART = 3;
 /** the frames every game has to meet the server */
 const MEET_FRAMES = 240;
+/** the frames a fallen hero has to be down on both games, and his partner to raise him (2.3 s a raise, a ping each
+ *  way, the server's steps) */
+const DOWN_FRAMES = 240;
+const RAISE_FRAMES = 480;
 
 /**
  * The server as the lab's `Pair` takes it: a party of the link with no page (`labPeer`), its calls those `callPage`
@@ -139,6 +144,26 @@ async function fightTheWave(pair, call, server, lines, tags) {
   return problems;
 }
 
+/** The guest's hero falls and the host's raises him, the server's fight ruling it. Returns the problems. */
+async function raiseOnServer(pair, call, server, lines) {
+  const [host, guest] = pair.pageParties();
+  await call(guest, 'coopServerFall');
+  const bothSee = (want) => (seen) => seen[1].self === want && seen[0].partner === want;
+  const down = await untilServer(pair, call, server, bothSee('down'), DOWN_FRAMES);
+  if (!down.met) {
+    const [hostSeen, guestSeen] = down.seen;
+    return [`server: the guest's fall never showed down on both games (its own ${guestSeen.self}, the host's `
+      + `${hostSeen.partner})`];
+  }
+  await call(host, 'coopServerRaise', { on: true });
+  const raised = await untilServer(pair, call, server, bothSee('up'), RAISE_FRAMES);
+  await call(host, 'coopServerRaise', { on: false });
+  const [hostSeen, guestSeen] = raised.seen;
+  lines.push(`the guest down on both games, the host raising it: ${raised.met ? 'up' : 'still down'} on both `
+    + `(its own ${guestSeen.self}, the host's ${hostSeen.partner})`);
+  return raised.met ? [] : ['server: the host never raised the fallen guest with the fight on the server'];
+}
+
 /** The wave cleared on the server, both players banking, the run over everywhere. Returns the problems. */
 async function bankTogether(pair, call, server, lines) {
   await server.clearWave();
@@ -181,6 +206,7 @@ export async function fightOnServer(pair, call, lines, { tags, canary }) {
     if (!met.met) return ['server: the host\'s game never met the server'];
     const problems = await fightTheWave(pair, call, server, lines, tags);
     if (!problems.some((problem) => problem.includes('never started'))) {
+      if (!canary) problems.push(...await raiseOnServer(pair, call, server, lines));
       problems.push(...await bankTogether(pair, call, server, lines));
     }
     return canary ? canaryLines(problems, lines) : problems;
