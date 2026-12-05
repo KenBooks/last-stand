@@ -17,6 +17,7 @@ import { hurtPropsIn, PROP_DAMAGE, type Prop } from '../../world/destructible';
 import type { InstantSkill, Needs } from './types';
 import type { Enemy } from '../../entities/enemy';
 import { blastCorpses } from '../../entities/corpse';
+import { yardBinds, yardClearance, YARD_FADE } from '../../game/yardBounds';
 
 type Def = Needs<'damage' | 'speed' | 'range' | 'width' | 'color'>;
 const ARC = 1.9;
@@ -80,7 +81,18 @@ const skill: InstantSkill = {
         pos.addScaledVector(dir, def.speed * dt);
         group.position.set(pos.x, groundHeight(pos.x, pos.z) + LOW, pos.z);
         group.updateMatrixWorld(true);
-        const fade = Math.min(1, t / 0.08) * Math.min(1, (life - t) / 0.2);
+        // (the yard's fence holds its wave: it fades within the fade band past it, dealing nothing out there)
+        let yardFade = 1;
+        if (yardBinds()) {
+          const fx0 = pos.x + dir.x * R * 0.8, fz0 = pos.z + dir.z * R * 0.8;
+          const clear = yardClearance(fx0, fz0);
+          if (clear <= -YARD_FADE) {
+            layers[0].mat.uniforms.uFade.value = layers[1].mat.uniforms.uFade.value = 0;
+            return false;
+          }
+          yardFade = clear >= 0 ? 1 : (clear + YARD_FADE) / YARD_FADE;
+        }
+        const fade = Math.min(1, t / 0.08) * Math.min(1, (life - t) / 0.2) * yardFade;
         const flicker = 0.75 + Math.random() * 0.25;
         layers[0].mat.uniforms.uFade.value = fade * 0.16 * flicker;
         layers[1].mat.uniforms.uFade.value = fade * 0.2 * flicker;

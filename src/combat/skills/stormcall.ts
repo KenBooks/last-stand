@@ -15,6 +15,7 @@ import { sfx } from '../../core/audio';
 import { hurtPropsIn, PROP_DAMAGE } from '../../world/destructible';
 import { rand } from '../../util';
 import { addEffect } from '../../fx/effects';
+import { yardAimBlocked } from '../../game/yardBounds';
 import type { InstantSkill, Needs } from './types';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
@@ -52,6 +53,8 @@ const skill: InstantSkill = {
       note: `at full charge (${def.draw} s), least from a tap at the strike's edge`,
     }];
   },
+  // (the yard's fence holds its strike: aimed outside it, nothing casts)
+  canCast: (player, _def, target) => !yardAimBlocked(target.x, target.z),
   charging(player, rawDef, k, dt) {
     const def = rawDef as Def;
     const cast = player.casting;

@@ -17,6 +17,7 @@ import { rubble, BREAKS, type RubbleKind } from '../fx/rubble';
 import { addShake } from '../core/renderer';
 import { sfx } from '../core/audio';
 import { G } from '../state';
+import { yardBinds, yardHarmAt } from '../game/yardBounds';
 import { anchorLabel, removeLabel } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { gaugeArt } from '../ui/overlay/bars';
@@ -157,9 +158,12 @@ export function hurtPropsIn(by: Player, x: number, z: number, radius: number, am
  *  hero's area (`hurtPropsIn`). Where the fight is simulated alone (`hurtProp`). */
 export function hurtPropsNear(x: number, z: number, radius: number, amount: number, seen?: Set<Prop>): void {
   const hit = seen ?? new Set<Prop>();
+  const bound = yardBinds();
   for (const o of [...G.arena.obstacles]) {   // (a copy: breaking one takes its circles out)
     const p = o.prop;
     if (!p || hit.has(p) || Math.hypot(o.x - x, o.z - z) > radius + o.r) continue;
+    // (the yard's fence holds harm: nothing past its fade band wears down from a lobby cast)
+    if (bound && !yardHarmAt(o.x, o.z)) continue;
     hit.add(p);
     hurtProp(o, amount);
   }

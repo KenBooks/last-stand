@@ -19,6 +19,8 @@ import { cutVineAlong } from '../entities/throws';
 import {
   beginFoeGridBatch, endFoeGridBatch, foeGridHasEvaders, foeGridMaxRadius, foeGridMaxReach, queryFoeBox, syncFoeGrid,
 } from '../world/foeGrid';
+import { yardBinds, yardClearance, YARD_FADE } from '../game/yardBounds';
+import { yardClamp } from '../data/village';
 
 const _nearFoes: Enemy[] = [];
 
@@ -222,18 +224,34 @@ export class Projectile {
     const k = Math.min(1, Math.max(0, (d - d0) / (d1 - d0)));
     this.mesh.scale.setScalar(this.size * k * k * (3 - 2 * k));
     this.mesh.visible = k > 0;
+    // (the yard's fence holds flights: past it they fade within the fade band and deal nothing out there)
+    let yardFaded = false, yardGone = false, yardFade = 1;
+    if (!this.hostile && this.by && yardBinds()) {
+      const clear = yardClearance(this.pos.x, this.pos.z);
+      if (clear <= -YARD_FADE) yardGone = true;
+      else if (clear < 0) { yardFaded = true; yardFade = Math.max(0.05, (clear + YARD_FADE) / YARD_FADE); }
+    }
+    if (yardGone) {
+      const [cx, cz] = yardClamp(this.pos.x, this.pos.z, 0);
+      this.pos.x = cx; this.pos.z = cz; this.mesh.position.copy(this.pos);
+      return this.expire();
+    }
+    if (yardFaded) {
+      this.mesh.scale.multiplyScalar(yardFade);
+      this.mesh.visible = yardFade > 0.02 && k > 0;
+    }
     if (this.by) this.foresee(this.by);
-    if (this.level && !this.hostile && this.strikeFoes(_from.set(px, py, pz))) return false;
+    if (!yardFaded && this.level && !this.hostile && this.strikeFoes(_from.set(px, py, pz))) return false;
     // (a hero's arrow low over a vine cuts it: it goes on through it only if it pierces)
-    if (this.level && this.by && cutVineAlong(_from.set(px, py, pz), this.pos) && !this.pierce) return this.kill();
+    if (!yardFaded && this.level && this.by && cutVineAlong(_from.set(px, py, pz), this.pos) && !this.pierce) return this.kill();
     // (by its point, before its own flight can put that point in the ground)
     const tipFirst = this.tip > 0 && !propsLate;
-    if (tipFirst && this.meetsProp(px, py, pz)) return false;
+    if (!yardFaded && tipFirst && this.meetsProp(px, py, pz)) return false;
     this.tick?.(this, dt);
     // (its own flight may end it: an arrow into the ground, past a foe it went through first, which takes it: a
     // Lancewood Shot at a ducked foe's feet went through what was left of it into the ground)
     if (!this.alive) {
-      if (!this.level && !this.hostile) this.strikeFoes(_from.set(px, py, pz));
+      if (!yardFaded && !this.level && !this.hostile) this.strikeFoes(_from.set(px, py, pz));
       return false;
     }
 
@@ -254,7 +272,7 @@ export class Projectile {
 
     // world collision
     if (Math.hypot(this.pos.x, this.pos.z) > this.edge) return this.expire();
-    if (!tipFirst && this.meetsProp(px, py, pz)) return false;
+    if (!yardFaded && !tipFirst && this.meetsProp(px, py, pz)) return false;
 
     // target collision
     if (this.hostile) {
@@ -269,7 +287,7 @@ export class Projectile {
         this.onHit?.(foe, this);
         return this.kill();
       }
-    } else if (!this.level && this.strikeFoes(_from.set(px, py, pz))) return false;
+    } else if (!yardFaded && !this.level && this.strikeFoes(_from.set(px, py, pz))) return false;
     return true;
   }
 

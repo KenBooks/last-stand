@@ -864,7 +864,13 @@ export class Player {
       // (a tap up again within the frame still casts: read only while held, a 60 ms tap was lost at 10 fps)
       if (!isDown(key) && busy) continue;
       this.refused = null;
-      if (skill.impl.channel) { if ((!this.channel || this.channel.skill.def.block) && !this.casting) this.startChannel(skill, key); }
+      if (skill.impl.channel) {
+        if ((!this.channel || this.channel.skill.def.block) && !this.casting) {
+          this.startChannel(skill, key);
+          // (a channel refused at the start is heard as an instant's press is)
+          if (this.refused) this.denied(this.refused);
+        }
+      }
       else if (skill.def.aimed) { if (this.aiming?.key !== key) this.startAim(skill, key); }
       else if (!(skill.def.onPress && this.castThisHold.has(key)) && this.tryCast(skill, key) && skill.def.onPress) {
         // (cast once a press: a key held on is tried every frame until it casts, then no more till it's let go)
@@ -1245,6 +1251,7 @@ export class Player {
     // a broken guard can't be raised again until the shield recovers
     if (this.staggered) return;
     if (!this.sandbox && this.energy < s.def.cost * 0.2) { this.lowEnergy(); this.refused = 'energy'; return; }
+    if (s.impl.canStart && !s.impl.canStart(this, s.def)) { this.noTarget(); this.refused = 'target'; return; }
     if (this.channel) this.stopChannel();
     if (this.local) recorder.mark(`channel ${s.def.impl}`);
     // (the hand its key casts it from, before it starts: its look is made for it)

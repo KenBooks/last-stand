@@ -338,6 +338,7 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     wallFurnitureCut: async () => (await import('./villageWallFurniture')).wallFurnitureCut(options.canary),
     dummiesSquare: async () => (await import('./villageDummiesSquare')).dummiesSquare(lab, options.canary),
     dashKeptInYard: async () => (await import('./villageYardDash')).dashKeptInYard(lab, options.canary),
+    yardContain: async () => (await import('./villageYardContain')).yardContain(lab, options.canary),
     lensZoomOutsideYard: async () => (await import('./villageLens')).lensZoomOutsideYard(lab, options.canary),
     leftClickWalks: async () => (await import('./villageClickWalk')).leftClickWalks(lab, options.canary),
     grassNotThroughProps: () => grassNotThroughProps(lab, options.canary),

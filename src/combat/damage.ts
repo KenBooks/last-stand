@@ -8,6 +8,7 @@ import { dealsDamage } from '../net/role';
 import { countDealt } from '../game/stats';
 import { landed, struck } from './frenzy';
 import { rand } from '../util';
+import { yardBinds, yardHarmAt } from '../game/yardBounds';
 import type { Enemy } from '../entities/enemy';
 import type { HitResult, Player } from '../entities/player';
 import type { DamageType, DerivedStats, SkillDef, XZ } from '../types';
@@ -130,6 +131,8 @@ export function damageNumber(enemy: Enemy, amount: number, crit: boolean, type: 
  *  guest the foe is a copy: the hit shows on it at once (its life, a kill) and goes to the host, which deals it. */
 export function hitEnemy(enemy: Enemy, base: number, opts: HitOpts): number {
   if (!enemy.alive || enemy.invulnerable || !dealsDamage(opts.by)) return 0;
+  // (the yard's fence holds harm: nothing past its fade band takes damage from a lobby cast)
+  if (yardBinds() && !yardHarmAt(enemy.pos.x, enemy.pos.z)) return 0;
   const type: DamageType = opts.type ?? 'arcane';
   const tags = opts.tags ?? [type];
   const by = opts.by;
@@ -163,6 +166,7 @@ export function hitEnemy(enemy: Enemy, base: number, opts: HitOpts): number {
  *  co-op guest shows it on the copy at once and tells the host, whose snapshots show it on every other game. */
 export function dazeEnemy(enemy: Enemy, seconds: number, by: Player): void {
   if (!enemy.alive || !dealsDamage(by)) return;
+  if (yardBinds() && !yardHarmAt(enemy.pos.x, enemy.pos.z)) return;
   enemy.daze(seconds);
   if (!enemy.standIn) dealtSink?.(enemy, { amount: 0, crit: false, type: 'arcane', daze: seconds });
 }
@@ -170,7 +174,9 @@ export function dazeEnemy(enemy: Enemy, seconds: number, by: Player): void {
 /** Root a foe in vines for `seconds` with a player's skill (`Enemy.root`), judged as hits are: only by its own game,
  *  which on a co-op guest roots the copy at once and tells the host, whose snapshots show it on every other game. */
 export function rootEnemy(enemy: Enemy, seconds: number, by: Player): boolean {
-  if (!enemy.alive || !dealsDamage(by) || !enemy.root(seconds)) return false;
+  if (!enemy.alive || !dealsDamage(by)) return false;
+  if (yardBinds() && !yardHarmAt(enemy.pos.x, enemy.pos.z)) return false;
+  if (!enemy.root(seconds)) return false;
   if (!enemy.standIn) dealtSink?.(enemy, { amount: 0, crit: false, type: 'physical', root: seconds });
   return true;
 }
@@ -180,6 +186,7 @@ export function rootEnemy(enemy: Enemy, seconds: number, by: Player): boolean {
  *  game. */
 export function carryEnemy(enemy: Enemy, by: Player, way: XZ, seconds: number): void {
   if (!enemy.alive || !dealsDamage(by)) return;
+  if (yardBinds() && !yardHarmAt(enemy.pos.x, enemy.pos.z)) return;
   enemy.carry(by, way, seconds);
   if (!enemy.standIn) dealtSink?.(enemy, { amount: 0, crit: false, type: 'physical', carry: { seconds, way } });
 }

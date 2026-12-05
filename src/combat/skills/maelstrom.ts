@@ -13,6 +13,8 @@ import { addField } from '../../entities/corpse';
 import { GRAVITY, type Field } from '../../entities/ragdoll';
 import { groundHeight } from '../../world/ground';
 import { swingWay } from '../fling';
+import { yardBinds, yardHarmAt, yardFadeAt } from '../../game/yardBounds';
+import { yardClamp } from '../../data/village';
 
 const FIRE = 0xff8a3c, LASH = 0xffc070;
 /** its light's peak, coming and going with its fade (at full from the first frame, it lit the scene at once), and its
@@ -76,13 +78,21 @@ const skill: InstantSkill = {
         pos.addScaledVector(dir, def.speed * dt);
         const R = G.arena.radius - 1, r = Math.hypot(pos.x, pos.z);
         if (r > R) { pos.x *= R / r; pos.z *= R / r; }
-        storm.update(dt, pos.x, pos.z, Math.max(0.15, grow), fade);
-        light.peak = LIGHT * fade;
-        strength = fade;
+        // (the yard's fence holds its roam: it never leaves the fence, sinking as it reaches it)
+        let yardFade = 1;
+        if (yardBinds()) {
+          const [cx, cz] = yardClamp(pos.x, pos.z, def.radius);
+          pos.x = cx; pos.z = cz;
+          yardFade = yardFadeAt(pos.x, pos.z);
+        }
+        storm.update(dt, pos.x, pos.z, Math.max(0.15, grow), fade * yardFade);
+        light.peak = LIGHT * fade * yardFade;
+        strength = fade * yardFade;
 
         // pull
         for (const e of G.enemies) {
           if (!e.alive || e.boss) continue;
+          if (yardBinds() && !yardHarmAt(e.pos.x, e.pos.z)) continue;
           const dx = pos.x - e.pos.x, dz = pos.z - e.pos.z, d = Math.hypot(dx, dz);
           if (d < def.radius * 1.6 && d > 0.3) {
             e.knock.x += (dx / d) * def.pull * dt * 4 * (1 - (e.def.knockbackResist || 0));

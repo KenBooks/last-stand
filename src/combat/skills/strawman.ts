@@ -15,6 +15,7 @@ import { resolveWorld } from '../../world/collision';
 import { lures, lurable, LURE_SLOT, type Lure } from '../lures';
 import { buildScarecrow, scarecrowOutline } from '../../entities/models/scarecrow';
 import { Readiness } from './readiness';
+import { yardAimBlocked } from '../../game/yardBounds';
 import type { InstantSkill, Needs } from './types';
 import type { Player } from '../../entities/player';
 
@@ -87,7 +88,7 @@ function showStand(player: Player, def: Def, target: Vec3 | null, dt: number): v
   }
   const p = previewFor(), pos = standAt(player, def, target);
   p.body.visible = p.spot.visible = p.reach.visible = true;
-  p.ready.show(player, def, { x: pos.x, y: groundHeight(pos.x, pos.z) + COUNT_Y, z: pos.z }, dt);
+  p.ready.show(player, def, { x: pos.x, y: groundHeight(pos.x, pos.z) + COUNT_Y, z: pos.z }, dt, yardAimBlocked(target.x, target.z));
   for (const [glow, bright] of p.glows) p.ready.tint(glow.color, _straw, bright);
   p.spot.position.set(pos.x, 0, pos.z);
   p.spot.scale.set(SPOT_R, 1, SPOT_R);
@@ -102,6 +103,8 @@ function showStand(player: Player, def: Def, target: Vec3 | null, dt: number): v
 const skill: InstantSkill = {
   anim: 'cast', warm: () => [buildScarecrow().root, new Mesh(scarecrowOutline(), ghostMat()), new Mesh(reachGeo(), additive(STRAW, 1, 0.45))],
   aim: (player, def, target, dt) => showStand(player, def as Def, target, dt),
+  // (the yard's fence holds what stands: aimed outside it, nothing casts, red as any invalid aim)
+  canCast: (player, _def, target) => !yardAimBlocked(target.x, target.z),
   cast(player, rawDef, target) {
     const def = rawDef as Def;
     const pos = standAt(player, def, target);
