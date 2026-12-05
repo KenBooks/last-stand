@@ -487,7 +487,9 @@ export function setRenderQuality(p: QualityPreset, budget = Infinity): void {
   if (applySceneRatio()) fitSceneTarget();
   // Warm the pipelines for the saved resolution before the first frame draws.
   if (RUST.frames === 0) fitRustTargets(sceneRT.width, sceneRT.height);
-  rustPlain(liteLevel, bareLevel);
+  // (the barest level's scene straight onto the screen only with no air to lay over a frame of light: the air
+  // chosen on there, Advanced graphics, draws it into one)
+  rustPlain(liteLevel, bareLevel && airCells <= 0);
   // a render target re-initialises with the new sample count on its next use
   askedSamples = p.msaa;
   fitSamples();

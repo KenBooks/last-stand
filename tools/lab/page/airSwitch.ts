@@ -7,3 +7,6 @@ const found = Object.values(import.meta.glob<AirModule>('../../../src/engine/air
 
 /** The air's switch a measure turns it off and on by: the game's, or none drawn where the commit has no air. */
 export const AIR_SWITCH: { on: number } = found?.AIR ?? { on: 0 };
+
+/** The air's cells across the engine was last told: none where it's off, or where the commit has no air. */
+export const airCellsTold = (): number => found?.AIR_TOLD.cells ?? 0;

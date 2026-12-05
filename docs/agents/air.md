@@ -17,11 +17,19 @@ lamp's light a glow in the mist round it. Read this before changing the air's lo
 - **The game's** (`src/engine/air.ts`): the look, `AIR`, a tunable (`--tune air.thick=0.05`, `air.on=0` leaves it
   out), told the engine each frame by the bridge (`Air.tell`) and only when its numbers change. The air lies low:
   thickest on the ground and halving every `halves` m up, so the camera over the hero looks down through thin air.
-  It takes little of what's behind it (`kept`, the share of its thickness that scatters light without taking any),
-  so it brightens where it's lit and leaves the rest of the frame near what it was. The lamps' share is low
-  (`lamps` 0.2): at 1.5 the night square was an orange fog.
+  It takes from what's behind it as much as it scatters (`kept` 0, the share of its thickness that scatters light
+  without taking any), so it veils the distance without lifting the frame. The lamps' share is low (`lamps` 0.2): at
+  1.5 the night square was an orange fog. The crypt's air is lit by its moon at `crypt` (0.3) of the sun's share
+  (`Air.tell` takes the place shown, `G.arena.place`): its dark is lifted by thin air the forest's day hides.
+- **How bright** (`lab light --biomes forest,crypt,village --places outdoors --views third`, each view's mean light
+  with the air against without it, `--tune air.on=0`): the first look (`kept` 0.6, `thick` 0.025, `sun` 1)
+  only added light, x1.12 to x1.78 (the crypt facing 270° x1.78, the village at 13h facing 0° x1.68), the middle
+  pixel lifted 2 to 4 times (from play: "too bright, it made all scenes brighter", "crypt is mostly playable, but
+  still too bright for the mood"). Now (`kept` 0, `thick` 0.01, `sun` 0.7, `crypt` 0.3): x0.94 to x1.08 in every
+  view, the middle pixel x1.0 to x1.5. `kept` 0 alone left the crypt at x1.56; its share of the sun took it there.
 - **None for a scene apart** (a guide's portrait), and none where the scene is drawn straight onto the screen
-  (Very low, Bulwark's `draws_volume`: no frame of light to lay it over).
+  (Very low, Bulwark's `draws_volume`: no frame of light to lay it over). Bulwark's `set_air` makes its grid the
+  first time it's told, on or off, so a level without it can be given it in play.
 
 ## The levels
 
@@ -31,6 +39,10 @@ lamp's light a glow in the mist round it. Read this before changing the air's lo
 - **Very low goes without it** (from the owner: "Very low goes without"): the one thing a level may be darker than
   High by. `lab light --levels` holds such a level to the first level drawn again without the air ("… without the
   air"); every other level is still held to the first as drawn.
+- **Advanced graphics' Volumetric light** (`#opt-adv-airCells`, `AdvancedKey` `airCells`): Auto as the level says,
+  On 160 cells, Off none. On at Very low draws the scene into a frame of light instead of straight onto the screen
+  (`rustPlain` and `directAsked` go direct only with no air), so the air has one to lie over. `lab ui --states
+  pauseAdvancedGraphics` reads it as "air on" or "air off".
 
 ## Cost
 
@@ -44,8 +56,11 @@ lamp's light a glow in the mist round it. Read this before changing the air's lo
 
 - Bulwark's `cargo run --profile harness --bin lab -- air`: a lit window's shaft in a dark room within its bounds,
   its canaries the sun taken out of the shadow (a haze everywhere) and the window shut (nothing).
-- `lab rustcheck`'s `airAsTheLevelAsks` (`tools/lab/page/rustAir.ts`): at noon in the village the air changes some
-  48% of the frame (two frames alike 0.1%); its canary, the level's cells none, 0.4%.
+- `lab rustcheck`'s `airAsTheLevelAsks` (`tools/lab/page/rustAir.ts`): at noon in the village the air moves the
+  frame's 24 px blocks 1.54 of 255 on average (two frames alike 0.11; the canary, the level's cells none, 0.21), and
+  its mean light x1.004, held under x1.05; the first look, its brightness's canary, reads x1.111 there. A haze this
+  thin moves no block past the step a shadow's check counts (`blocksChanged`: 0.6% of blocks), so it's read as
+  how far the blocks moved (`blocksShift`).
 - What reads a frame by parts taken out leaves the air out with them, as it leaves the lit shading:
   `rustHouseRule.ts` hides the houses to read their cover, and their shadows in the air went with them (the portico
   views read 67 to 73% of the cover left over ground he sees). A page module reaches the switch through
@@ -53,8 +68,9 @@ lamp's light a glow in the mist round it. Read this before changing the air's lo
 
 ## Left
 
-- Low is brighter than High in the forest through the eyes at 0° (`lab light --levels`): the simple trees' leaner
-  shadows (`simpleTrees`, `--swap simpleTrees` names it) let more of the sun into the air.
+- Low was brighter than High in the forest through the eyes at 0° with the first look (`lab light --levels`;
+  not read again since): the simple trees' leaner shadows (`simpleTrees`, `--swap simpleTrees` names it) let more of
+  the sun into the air.
 - The lights of the frame's own loop (a skill's, a foe's pooled light) aren't in the air: only the light cache's
   lamps and the ground's grid of point lights.
 - A phone's cost, unmeasured.

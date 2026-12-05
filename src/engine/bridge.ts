@@ -253,7 +253,7 @@ export class Bridge {
     this.seeKinds.write();
     const clear = writeGlobals(core.globals, world, camera, time, this.lit, grade);
     this.levels.tell(grade, shadowSizeOf(this.lit.sun));
-    this.air.tell(grade.airCells ?? 0, apart);
+    this.air.tell(grade.airCells ?? 0, apart, G.arena.place);
     this.frameLook.tell(grade);
     this.particles.send();
     core.freshViews();

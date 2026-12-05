@@ -191,7 +191,10 @@ export class Levels {
     engine.set_fields_first(TUNE.fieldsFirst > 0);
     engine.set_skinned_first(TUNE.skinnedFirst > 0);
     // (the making switched once the samples are: made aside at the samples before, its pipelines were made twice)
-    const making = makingWanted(!!grade.lite, this.directAsked(!!grade.bare, grade.samples ?? 4));
+    // (straight onto the screen only with no light in the air, which is laid over a frame of light: chosen on at the
+    // barest level, Advanced graphics, it draws into one, that making made aside as any)
+    const direct = this.directAsked(!!grade.bare && !((grade.airCells ?? 0) > 0), grade.samples ?? 4);
+    const making = makingWanted(!!grade.lite, direct);
     if (!this.samplesPending) this.plain.tell(making);
     // (the barest level's maps read plainly: a material has both bind groups, so the switch makes nothing)
     const plainMaps = !!grade.bare && TUNE.plainMaps > 0;

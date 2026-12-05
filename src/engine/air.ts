@@ -3,14 +3,16 @@
 // ground's grid of point lights), summed from the eye outward and laid over the frame of light before the grade.
 // The sun through the trees and between the houses stands in the air as shafts, a lamp's light as a glow in the
 // mist round it. The quality level says the grid's cells across (`airCells` in data/quality.ts: none at Very low,
-// whose scene is drawn straight onto the screen with no frame of light to lay it over).
+// whose scene is drawn straight onto the screen; Advanced graphics' Volumetric light On gives it a frame of light).
 //
 // The air lies low: thickest on the ground and halving every `halves` m up, so the camera over the hero looks down
-// through thin air and sees what lies on the ground's own layer of it. It takes little of what's behind it
-// (`kept`: the share of its thickness that scatters light without taking any), so it brightens where it's lit
-// and leaves the rest of the frame near what it was, as the levels without it show it (from the owner: no level
-// brighter or darker than High).
+// through thin air and sees what lies on the ground's own layer of it. It takes from what's behind it as much as
+// it scatters (`kept` 0: the share of its thickness that scatters light without taking any), so it veils the
+// distance without lifting the frame: the frame's mean light within x0.94 to x1.08 of the frame without it. The
+// first look kept 0.6 and only added light, x1.78 in the crypt and x1.68 in the village by day (from play: "too
+// bright, it made all scenes brighter"); the crypt's moon lights its air at `crypt`'s share of the sun's.
 import type { Core } from './core';
+import type { PlaceId } from '../data/biomes';
 import { tunable } from '../core/tuning';
 
 /** the engine's numbers for the air (`AIR_FLOATS` in Bulwark's gpu/volume.rs) and where each goes */
@@ -24,7 +26,7 @@ const AT = {
 export const AIR = tunable('air', {
   on: 1,
   /** its share of light taken and sent on a metre, on the ground */
-  thick: 0.025,
+  thick: 0.01,
   /** how far up it halves (m) */
   halves: 2.5,
   /** how far off the grid reaches (m): past the top-down view's ground */
@@ -32,13 +34,18 @@ export const AIR = tunable('air', {
   /** how much it throws the sun's light forward (Henyey and Greenstein's g: 0 all ways alike) */
   forward: 0.45,
   /** how much of the sun's light it sends on, and of the lamps' */
-  sun: 1,
+  sun: 0.7,
   lamps: 0.2,
+  /** the crypt's share of that sun: lit dimly by its moon, its dark is lifted by thin air the forest's day hides */
+  crypt: 0.3,
   /** the share of its thickness that sends light on without taking any of what's behind it */
-  kept: 0.6,
+  kept: 0,
   /** the nearest the grid begins (m) */
   near: 0.5,
 });
+
+/** What the engine was last told: the air's cells across, none where it's off (a harness reads it). */
+export const AIR_TOLD = { cells: 0 };
 
 export class Air {
   private readonly numbers = new Float32Array(FLOATS);
@@ -47,8 +54,9 @@ export class Air {
 
   constructor(private readonly core: Core) {}
 
-  /** The air for this frame: `cells` across (the level's: 0 none), none for a scene apart (a guide's portrait). */
-  tell(cells: number, apart: boolean): void {
+  /** The air for this frame in `place`: `cells` across (the level's: 0 none), none for a scene apart (a guide's
+   *  portrait). */
+  tell(cells: number, apart: boolean, place: PlaceId): void {
     const numbers = this.numbers;
     const on = cells > 0 && !apart && AIR.on > 0;
     numbers[AT.on] = on ? 1 : 0;
@@ -57,11 +65,12 @@ export class Air {
     numbers[AT.ground] = 0;
     numbers[AT.far] = AIR.far;
     numbers[AT.forward] = AIR.forward;
-    numbers[AT.sun] = AIR.sun;
+    numbers[AT.sun] = AIR.sun * (place === 'crypt' ? AIR.crypt : 1);
     numbers[AT.lamps] = AIR.lamps;
     numbers[AT.kept] = AIR.kept;
     numbers[AT.cells] = cells;
     numbers[AT.near] = AIR.near;
+    AIR_TOLD.cells = on ? cells : 0;
     if (numbers.every((value, at) => value === this.told[at])) return;
     this.told.set(numbers);
     this.core.engine.set_air(numbers);
