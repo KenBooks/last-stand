@@ -6,7 +6,7 @@ import type { ResizeOptions } from '../resize';
 export async function resize(lab: Lab, command: ResizeOptions & { hud?: boolean }): Promise<Report> {
   if (command.hud) {
     const { resizeHud } = await import('../resizeHud');
-    return resizeHud(lab);
+    return resizeHud(lab, { canary: command.canary });
   }
   const { resize: measure } = await import('../resize');
   return measure(lab, command);

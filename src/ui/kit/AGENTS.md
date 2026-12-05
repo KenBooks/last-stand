@@ -187,6 +187,15 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   text and artwork settled. `Panel.refresh` keeps a deferred repaint pending and clears the old UVs until its
   replacement is ready. Each panel records the slot it sent to the engine, including when another panel repaints
   a shared label first. Check with `npm run lab -- resize --hud --cold --class warrior`.
+- **A frame can be asked to paint every text, however many** (`paintWhole` in `kitCounts.ts`, for the frame
+  about to be painted): asked where a whole screen's pictures change at once, by `refreshPanels` when the atlas
+  was emptied for a new ratio (`atlasRepacks.emptied`: a window's new size, full screen) and by the bottom bar as
+  its pieces are shown. Held to the frame's paints (8 once 1.5 ms are spent), a resized HUD was drawn blank in parts
+  for the frames its paints took (from play: "when toggling full screen, it flashes"): one longer frame now, in a
+  change of size that is the browser's own long frame already. Not for a page being made (the guide's first frames
+  are what the budget is for). `lab resize --hud` holds every frame after a resize whole (its canary,
+  `PAINT_PLANT.budgeted`: 6 frames with up to 50 unpainted); it runs with the performance overlay off, whose
+  readings start afresh at a resize, a dozen texts each waiting a frame under the measure's slow clock.
 - **The frame's render names the panels' parts** (`overFrame.part`, `perf/frameParts.ts`): their sheets followed,
   their texts painted, the texts sent, so a slow frame's trace mark and `lab guidewalk` say which.
 - **A text not seen gives its atlas slot back** (`Panel.refreshTree`, `Label.release`): holding every text's slot,

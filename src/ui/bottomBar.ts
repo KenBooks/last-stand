@@ -661,10 +661,24 @@ function pageShows(page: HTMLElement): boolean {
   return shownOnPage(page);
 }
 
+/** the pixels a px of the HUD the desktop's pieces were last asked for at */
+let piecesAt = 0;
+
+/** The desktop's pieces asked for at the HUD's pixels as those change (the window's size, full screen), the bar
+ *  shown or not: asked for by the bar's paints alone, a bar hidden through the change (a menu over it) was shown
+ *  again with the old size's pieces stretched, the new ones a second behind. */
+function piecesAhead(): void {
+  const ratio = (G.renderer?.getPixelRatio() ?? 0) * (uiScales.hud || 1);
+  if (ratio === piecesAt || input.touchMode) return;
+  piecesAt = ratio;
+  prepareBarPieces(ratio);
+}
+
 /** The bottom bar brought up to the page's each frame: made for the desktop or touch, shown as it is. */
 function follow(): void {
   const page = cachedId('bottombar');
   if (!page) return;
+  piecesAhead();
   const shows = pageShows(page);
   if (!drawn && !shows) return;
   const touch = input.touchMode;
@@ -790,8 +804,8 @@ export function drawBottomBar(): void {
   document.getElementById('bottombar')?.classList.toggle('kit-mirror', true);
   onFrame(follow);
   // (a mouse's screen will show the orbs: their pieces made ahead, as the game loads)
-  const ratio = (G.renderer?.getPixelRatio() ?? 0) * (uiScales.hud || 1);
-  if (matchMedia('(pointer: fine)').matches) prepareBarPieces(ratio);
+  piecesAt = (G.renderer?.getPixelRatio() ?? 0) * (uiScales.hud || 1);
+  if (matchMedia('(pointer: fine)').matches) prepareBarPieces(piecesAt);
   forwards(BAG_KEYS);
   drawBagBook();
 }

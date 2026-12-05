@@ -1,8 +1,12 @@
 // The bottom bar's sculpted pieces as the game paints them (`barPieces.ts` makes them, in a worker): each kept as a
 // canvas at the pixels it was made for, painted into a panel's picture, and made again once the screen's scale has
-// settled on another (a window being dragged to a size paints the pieces it has, stretched, meanwhile). A piece not
-// made yet paints nothing, and its panels are painted again as it comes (`pieceKey` changes).
+// settled on another (a window being dragged to a size, or gone full screen, paints the pieces it has, stretched,
+// meanwhile). A piece not made yet paints nothing. The pieces made are shown as a set, all in one frame, once every
+// one asked for has come (`showSet`; `pieceKey` changes for each): shown as each came, the bar was drawn in pieces
+// for a second as it first showed and after every change of the window's size (from play: "when it first appears,
+// it shows in pieces, rather than whole").
 import { USUAL_SLOTS, pieceSize, sculptPiece, slotsName, type Piece, type PieceName } from './barPieces.ts';
+import { paintWhole } from './kit/kitCounts';
 import type { Panel } from './kit/panel';
 import { BLOOD, TIDE, emptyTube, tubeColumn } from './sculpt/glass.ts';
 import { waitsFor } from './kit/svgArt';
@@ -18,6 +22,14 @@ const SETTLE_MS = 200;
 const RAIL_CLEAR = 8;
 
 const made = new Map<PieceName, Made>();
+/** the pieces come from their maker and not yet shown: the next set */
+const coming = new Map<PieceName, { ratio: number; canvas: HTMLCanvasElement }>();
+/** how many sets have been shown (the lab's: a change of the screen is one) */
+let sets = 0;
+/** what waits for every piece asked for (the loading screen's wait) */
+const waiting: (() => void)[] = [];
+/** A lab canary's: each piece shown as it comes, as before (`lab resize --hud --canary`). */
+export const SCULPT_PLANT = { piecemeal: false };
 /** the pixels each piece is wanted at, and those it's being made at now */
 const wanted = new Map<PieceName, number>();
 const making = new Map<PieceName, number>();
@@ -40,19 +52,57 @@ function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasEl
   return canvas;
 }
 
-/** A piece come from its maker: kept, unless the screen has moved on to other pixels since. */
+/** The pieces come since the last set are shown, each painted again by its panels in the frame after. */
+function showSet(): void {
+  if (!coming.size) return;
+  for (const [name, piece] of coming) {
+    made.set(name, { ...piece, version: (made.get(name)?.version ?? 0) + 1 });
+  }
+  coming.clear();
+  sets++;
+}
+
+/** A piece come from its maker: kept for the next set, unless the screen has moved on to other pixels since. The
+ *  set is shown once nothing more is asked for. */
 function take(name: PieceName, ratio: number, piece: Piece): void {
   making.delete(name);
   if (wanted.get(name) === ratio) {
     wanted.delete(name);
-    const version = (made.get(name)?.version ?? 0) + 1;
-    made.set(name, { ratio, canvas: canvasOf(piece.pixels, piece.w, piece.h), version });
+    coming.set(name, { ratio, canvas: canvasOf(piece.pixels, piece.w, piece.h) });
   }
   ask();
-  if (!wanted.size && !making.size) {
-    settled?.();
-    settled = null;
+  const done = !wanted.size && !making.size;
+  if (done || SCULPT_PLANT.piecemeal) showSet();
+  if (!done) return;
+  settled?.();
+  settled = null;
+  for (const resolve of waiting.splice(0)) resolve();
+}
+
+/** How many sets of pieces have been shown, and whether one is being made (the lab's: `lab resize --hud`). */
+export function sculptedSets(): { sets: number; making: boolean } {
+  return { sets, making: wanted.size > 0 || making.size > 0 };
+}
+
+/** how long the loading screen waits for the bar's pieces at the most (ms): past it a slow device's bar shows a
+ *  little after its lobby, whole all the same, sooner than its load is any longer */
+const READY_MOST_MS = 1500;
+
+/** How the loading screen's wait went (the lab's, `lab resize --hud`): whether it was waited at all, and whether
+ *  a set of pieces was made and none was still to come as the wait ended. */
+export const BAR_BOOT = { waited: false, whole: false };
+
+/** Once every piece asked for is made (`prepareBarPieces`, as the game loads), or `READY_MOST_MS` have gone: the
+ *  loading screen waits for it, so the bar is whole the first time it shows. */
+export async function barPiecesReady(): Promise<void> {
+  if (wanted.size || making.size) {
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+      setTimeout(resolve, READY_MOST_MS);
+    });
   }
+  BAR_BOOT.waited = true;
+  BAR_BOOT.whole = sets > 0 && !wanted.size && !making.size;
 }
 
 /** The worker that makes the pieces, or none where there can't be one (they're made here then, one a task). */
@@ -88,7 +138,8 @@ function ask(): void {
 /** `name` is wanted at `ratio` pixels a px of the HUD: asked for at once where there's none of it yet, once the
  *  scale has stood a moment otherwise. */
 function want(name: PieceName, ratio: number): void {
-  if (made.get(name)?.ratio === ratio || wanted.get(name) === ratio || making.get(name) === ratio) return;
+  if (made.get(name)?.ratio === ratio || coming.get(name)?.ratio === ratio) return;
+  if (wanted.get(name) === ratio || making.get(name) === ratio) return;
   if (!settled) waitsFor(new Promise<void>((resolve) => (settled = resolve)));
   wanted.set(name, ratio);
   if (timer !== null) clearTimeout(timer);
@@ -129,7 +180,9 @@ function wholeSize(name: PieceName): { w: number; h: number } {
 interface Shown { piece: PieceName; key: string; show: () => string }
 
 /** The panels showing pictures made of the pieces: each is painted again as its piece is made (`follow`, each
- *  frame), so a panel made before its piece shows it once it's come, and a new scale's pieces as they're ready. */
+ *  frame), so a panel made before its piece shows it once it's come, and a new scale's pieces as they're ready. A
+ *  frame in which any is painted again paints them all (`paintWhole`): a set's pictures, held to the frame's
+ *  paints, came over two or three frames. */
 export class SculptedPictures {
   private readonly shown: Shown[] = [];
 
@@ -146,6 +199,7 @@ export class SculptedPictures {
       return key;
     };
     this.shown.push({ piece, key: show(), show });
+    paintWhole();
   }
 
   /** `panel` shows a moulding run `length` long from where `piece` ends (`paintRun`): the piece's `rows`, moved
@@ -167,13 +221,18 @@ export class SculptedPictures {
       return key;
     };
     this.shown.push({ piece, key: show(), show });
+    paintWhole();
   }
 
   /** Every picture whose piece was made since it was painted, painted again. */
   follow(): void {
+    let again = false;
     for (const picture of this.shown) {
-      if (pieceKey(picture.piece) !== picture.key) picture.key = picture.show();
+      if (pieceKey(picture.piece) === picture.key) continue;
+      picture.key = picture.show();
+      again = true;
     }
+    if (again) paintWhole();
   }
 
   /** Its panels are gone. */

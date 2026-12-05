@@ -72,8 +72,17 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   piece at 2 pixels a px, off the main thread. They're asked for as the game loads on a mouse's screen
   (`prepareBarPieces`); a paint at another scale draws the kept piece stretched and asks for a new one once the scale
   has stood 200 ms (a window dragged by its edge); a piece not yet made paints nothing. Each panel showing one is
-  painted again as its piece comes (`SculptedPictures.follow`, each frame: a compare of two keys a picture). The lab
-  waits for them (`waitsFor` in `kit/svgArt.ts`).
+  painted again as its piece is shown (`SculptedPictures.follow`, each frame: a compare of two keys a picture). The
+  lab waits for them (`waitsFor` in `kit/svgArt.ts`).
+- **The pieces are shown as a set, in one frame** (`showSet` in `barSculptArt.ts`): those come from the worker
+  wait (`coming`) until none is still asked for, then all take their place at once, and the frame that paints them
+  paints every picture asked for (`paintWhole`, `kit/kitCounts.ts`). Shown as each came, the bar stood in pieces
+  for a second as the lobby first showed and after every change of the window's size, an orb's ring here at the new
+  size and its glass there at the old, stretched (from play: "when it first appears, it shows in pieces, rather
+  than whole"). Until the set comes the old size's pieces stay, all stretched alike. The loading screen waits for
+  the first set (`barPiecesReady` after `sceneReady` in `main.ts`, 1.5 s at the most; asked for since `initHud`,
+  seconds before, so the wait is none on this PC), and the bar's tick asks for a new size's pieces as the HUD's
+  pixels change, shown or not (`piecesAhead` in `bottomBar.ts`).
 - **Runs**: a bar's rails past its orb's piece are a moulding that is the same all along, so each is the rows of
   its piece's last column drawn along the length (`SculptedPictures.run`).
   A mirrored piece's column is read 8 px in: its first columns are short of the shadows thrown from past its edge.
@@ -152,6 +161,11 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 - The worker's script is 16 kB of the build.
 
 ## Checking it
+
+- `npm run lab -- resize --hud` watches the HUD frame by frame through leaving full screen and coming back: no
+  frame with a text or a picture unpainted, the bar's pieces changed in one frame, and made before the lobby first
+  showed. `--hud --canary` holds the paints to a few a frame and shows each piece as it comes, as before: 6 frames
+  with up to 50 texts and pictures unpainted (22 of them the skill bar's), the pieces changed over 4 to 6 frames.
 
 - `npm run bar-art` (`tools/barart`): a piece in Node in a second, beside a reference, in clay, or the game's own
   pieces side by side (`pieces=metalL,slots6-1 ratio=1.28`).

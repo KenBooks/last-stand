@@ -34,6 +34,7 @@ import { updateEnemies, clearEnemies } from './entities/enemy';
 import { spawnEnemy } from './entities/spawner';
 import { updateProjectiles, clearProjectiles } from './combat/projectiles';
 import { updateBurns, clearBurns } from './combat/burn';
+import { barPiecesReady } from './ui/barSculptArt';
 import { updateChargeMark } from './ui/chargeMark';
 import { loadProfile, savedClass, saveClass, addToInventory, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
 import { initGround, updateGround, clearGround } from './game/groundItems';
@@ -441,6 +442,9 @@ async function boot() {
   // (one full frame compiles the post-processing passes (bloom, grade...); drawn again until none of the pipelines
   // it draws with is still compiling, so the lobby is never shown with its ground left out: `sceneReady`)
   await sceneReady(render);
+  // (and the bottom bar's sculpted pieces, made in a worker since the boot began: shown as they came, the bar
+  // stood in pieces for the lobby's first second)
+  await barPiecesReady();
   readyMinimap();
   // (from here a program not made by a warm-up is a hitch: marked once the fight's were warm, a new build's lobby, its
   // fight cold till Start, had the perf report count every program late, `lab programs --cold`)

@@ -71,8 +71,25 @@ let paintsBegan = 0;
 /** whether some text waited for a later frame to be painted */
 let paintsWaiting = false;
 
-/** The frame's texts to paint begun: `PAINTS_A_FRAME` of them. */
+/** whether the frame begun paints every text asked for (`paintWhole`), and whether the next begun is to */
+let wholeNow = false;
+let wholeNext = false;
+/** A lab canary's: a frame asked to paint whole keeps to the frame's paints, as before (`lab resize --hud`). */
+export const PAINT_PLANT = { budgeted: false };
+
+/** The frame about to be painted paints every text asked for, however many: asked where a whole screen's pictures
+ *  change at once (a new ratio's emptied atlas, the bottom bar's pieces made). Held to the frame's paints, such a
+ *  screen was drawn in parts over the frames after, blank where a text still waited (from play: "when toggling
+ *  full screen, it flashes", "it shows in pieces, rather than whole"). One longer frame, where the window changed
+ *  size anyway. */
+export function paintWhole(): void {
+  wholeNext = true;
+}
+
+/** The frame's texts to paint begun: `PAINTS_A_FRAME` of them, or all (`paintWhole`). */
 export function beginPaints(): void {
+  wholeNow = wholeNext && !PAINT_PLANT.budgeted;
+  wholeNext = false;
   paintsLeft = PAINTS_A_FRAME;
   paintsWaiting = false;
   paintsBegan = perfClock.now();
@@ -80,6 +97,7 @@ export function beginPaints(): void {
 
 /** Whether a text may be painted this frame (counted), else it waits for the next. */
 export function mayPaint(): boolean {
+  if (wholeNow) return true;
   // (`least` painted a frame whatever the time, so a page still fills on a slow device)
   const late = PAINTS_A_FRAME - paintsLeft >= PAINTS.least && perfClock.now() - paintsBegan > PAINTS.ms;
   if (!paintsLeft || late) {

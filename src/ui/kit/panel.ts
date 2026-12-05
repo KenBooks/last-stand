@@ -23,7 +23,9 @@ import { differs, sameStyle } from './panelCompare';
 import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
 export { LAYERS, everyLayer, layer } from './panelLayers';
-import { beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, kitFrame, mayPaint, paintMissed } from './kitCounts';
+import {
+  beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, kitFrame, mayPaint, paintMissed, paintWhole,
+} from './kitCounts';
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
@@ -767,6 +769,7 @@ let seenGen = 0;
 let lastLayoutGen = -1;
 let lastSeenGen = -1;
 let lastRepacks = -1;
+let lastEmptied = 0;
 let lastRatio = -1;
 let lastScales = { hud: -1, ui: -1, touch: -1, panes: -1 };
 let lastScreen = '';
@@ -814,6 +817,12 @@ function refreshPanels(shown: boolean): void {
   keepAtlas();
   const repacked = atlasRepacks.count !== lastRepacks;
   lastRepacks = atlasRepacks.count;
+  // (an emptied atlas, a new ratio's, has every text to paint again: all of them in this frame, or the screen is
+  // drawn blank in parts for as many frames as its paints take)
+  if (atlasRepacks.emptied !== lastEmptied) {
+    lastEmptied = atlasRepacks.emptied;
+    paintWhole();
+  }
   beginPaints();
   for (const fn of afterAtlasListeners) fn(ratio);
   // (laid out once, every wrapped text's width read off that layout: read fresh, each text broken again laid the
