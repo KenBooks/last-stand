@@ -6,6 +6,7 @@ The rules across the game are the [root AGENTS.md](../AGENTS.md); each directory
 
 | Tool | What it does |
 | --- | --- |
+| `barart/` | The bottom bar's sculpted pieces rendered in Node, beside a reference picture (`npm run bar-art`) |
 | `lab/` | Pictures and measures of the game as the player sees it, on a fixed clock: the harness every change is judged by (`npm run lab`) |
 | `facelab/` | A hero's face against a reference picture (`npm run facelab`) |
 | `icons/` | The skill icons: side by side, their fit in the round buttons, an original made into one (`npm run icons`) |

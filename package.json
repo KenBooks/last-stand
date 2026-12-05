@@ -24,6 +24,7 @@
     "lab:serve": "node tools/lab/lab.mjs serve",
     "handref": "node tools/handref/run.mjs",
     "fire-bake": "node tools/lab/node/fireBakeSheet.mjs",
+    "bar-art": "node tools/barart/barart.mjs",
     "lab:test": "node --test \"tools/lab/test/*.test.mjs\"",
     "loot:test": "node --test \"src/loot/*.test.ts\"",
     "api:test": "node --test \"src/engine/api/**/*.test.ts\"",
