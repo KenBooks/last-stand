@@ -364,6 +364,12 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
       at: new Vec3(-5.35, 2.3, -1.0), distance: 10,
     }));
   }
+  if (id === 'library' && view === 'third') {
+    // (the name board and banner's feet clear of the wainscot's rail, close enough to judge what the player met in #990)
+    moments.push(lab.picture('houses-library-boards', ['back'], [], {
+      at: new Vec3(0, 1.35, -4.1), distance: 3,
+    }));
+  }
   // (from above, the wheel turned out and in as far as it goes, before any card opens over the room: the zoom kept to the room's)
   const zoomed = view === 'top' ? await zoomInRoom(lab, id, moments, canary) : null;
   if (zoomed) {
@@ -430,6 +436,12 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
 const TOUCH = 0.01;
 /** how far the canary lifts a chandelier (m: its wheel's candles into the beam over it, as they stood before) */
 const LIFTED = 0.25;
+/** the wainscot rail's top up a room's wall (m): the wainscot's 1.05 plus its rail's 0.07 (`shell` in world/rooms.ts) */
+const RAIL_TOP = 1.12;
+/** how far under the ceiling a cross beam's underside is (m: `CROSS_UNDER` in world/rooms.ts) */
+const BEAM_UNDER = 0.26;
+/** how far the canary sinks the library's boards (m: its banner's foot behind the rail, as #990 found them) */
+const SUNK = 0.3;
 
 /** A box shrunk by `by` on every side. */
 const shrunk = (box: Box3, by: number): Box3 =>
@@ -498,7 +510,34 @@ function fixturesClear(canary: boolean): { lines: string[]; problems: string[]; 
     if (canary) signCaught = through > 0;
     else if (through) problems.push(`fixtures: the tavern's sign runs into the ceiling's beams (${through} parts)`);
   } else if (canary) signCaught = false;
-  return { lines, problems, caught: caught && signCaught };
+  // (the library's name board and banner hung between its wainscot's rail and the ceiling's beams: hung too low,
+  // the banner's foot stood behind the rail, #990; absent on a commit before they were named, so an A/B's main side
+  // skips it)
+  const boards = G.arena.rooms.library.group.getObjectByName('library-boards');
+  let boardsCaught = true;
+  if (boards) {
+    boards.updateMatrixWorld(true);
+    const parts = partBoxes(boards);
+    if (!parts.length) throw new Error('lab: houses: the library boards have no parts to read');
+    // (back where #990 found them: the whole row lower, the banner's foot behind the rail)
+    if (canary) for (const part of parts) part.translate(new Vec3(0, -SUNK, 0));
+    const ceiling = G.arena.rooms.library.group.getObjectByName('ceiling')!;
+    const beams = partBoxes(ceiling).map((box) => shrunk(box, TOUCH));
+    const through = parts.filter((part) => beams.some((beam) => beam.intersectsBox(part))).length;
+    // (the wainscot's rail tops out 1.12 m up the wall, the beams' undersides at the room's height less 0.26)
+    const foot = Math.min(...parts.map((part) => part.min.y));
+    const head = Math.max(...parts.map((part) => part.max.y));
+    const under = foot < RAIL_TOP + TOUCH, over = head > HOUSES.library.high - BEAM_UNDER - TOUCH;
+    lines.push(`fixtures: the library's boards ${through} part(s) into the ceiling's beams, foot at ${foot.toFixed(2)} m, head at ${head.toFixed(2)} m`
+      + `${canary ? ' (sunk: the canary)' : ''}`);
+    if (canary) boardsCaught = under;
+    else {
+      if (through) problems.push(`fixtures: the library's boards run into the ceiling's beams (${through} parts)`);
+      if (under) problems.push(`fixtures: the library's boards hang into the wainscot's rail (foot at ${foot.toFixed(2)} m)`);
+      if (over) problems.push(`fixtures: the library's boards run into the ceiling's beams (head at ${head.toFixed(2)} m)`);
+    }
+  } else if (canary) boardsCaught = false;
+  return { lines, problems, caught: caught && signCaught && boardsCaught };
 }
 
 export async function houses(lab: Lab, options: HousesOptions): Promise<Report> {
@@ -528,6 +567,6 @@ export async function houses(lab: Lab, options: HousesOptions): Promise<Report> 
     + 'walls, the room left drawn going out, a tap through a door made a press, a sheet in the door frame, the zoom '
     + `let go in a room: ${visits[0].caught ? 'found' : 'unseen'}; `
     + `the scholar's talk card wider than the window: ${talked?.caught ? 'found' : 'unseen'}; `
-    + `a chandelier lifted and the tavern sign returned into their beams: ${fixtures.caught ? 'found' : 'unseen'})`);
+    + `a chandelier lifted, the tavern sign returned and the library boards sunk into their beams and rail: ${fixtures.caught ? 'found' : 'unseen'})`);
   return { text: lines.join('\n'), problems: caught ? [] : ['canary: a planted fault went unseen'], moments };
 }

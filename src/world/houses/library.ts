@@ -646,7 +646,13 @@ export function build(group: Node): Room {
   // --- the back wall: cases either side of an alcove with the Codex before it, its name over it, sconces ---
   const back = onWall(g, id, 'back');
   for (const [x, w] of [[-4.5, 1.6], [-2.55, 2.0], [2.55, 2.0], [4.5, 1.6]] as const) bookcase(g, M, shelves.back, back, x, w, caseHigh, rng, b.obstacles);
-  nameBoard(back, M, 2.95);
+  // (its name board and banner hung as one, clear of the wainscot rail below and the ceiling's beams above: the
+  // banner's foot stood 25 cm behind the rail, #990)
+  const boards = new Node();
+  boards.name = 'library-boards';
+  keepApart(boards, true);
+  back.add(boards);
+  nameBoard(boards, M, 3.22);
   const banner = writing(M, 256, 384, 1.1, 1.6);
   banner.write((cx, w, h) => {
     parchment(cx, w, h, 61);
@@ -666,7 +672,7 @@ export function build(group: Node): Room {
     cx.textBaseline = 'top';
     ['Read here what the village', 'has learnt of every foe,', 'every boss and every hero.'].forEach((l, i) => cx.fillText(l, w / 2, 240 + i * 26, w - 30));
   });
-  framed(back, M, banner, 0, 1.75, 1.1, 1.6);
+  framed(boards, M, banner, 0, 2.02, 1.1, 1.6);
   for (const sx of [-1, 1]) lantern(back, M, sx * 1.15, 2.55, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 7 });
   // --- the west wall: two cases, the ladder on the first, a scroll rack by the front, a lantern ---
   const west = onWall(g, id, 'west');
