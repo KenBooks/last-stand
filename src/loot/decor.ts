@@ -22,10 +22,32 @@ const known = (id: string): id is DecorId => (DECOR_IDS as readonly string[]).in
 /** The curios hero `p` bought, a copy an entry (a saved id no longer in the data left out). */
 export const decorOf = (p: Profile): DecorId[] => (p.decor ?? []).filter((id): id is DecorId => known(id) && !DECOR[id].special);
 
+/** how long the slot's other heroes as stored are kept between reads (ms) */
+const OTHERS_KEPT_MS = 500;
+
+/** The slot's other heroes as last read, for which slot and hero played, and when (`performance.now`). */
+let othersKept: { slot: number; classId: string; at: number; heroes: Profile[] } | null = null;
+
+/** Every hero of the save slot in play other than `current`'s class, as stored: read again once `OTHERS_KEPT_MS` has
+ *  gone by, or the slot or the hero played changed. Read at every call, each a storage read, a parse and a check of
+ *  every other class's save, the display spots' names and verbs (asked several times a frame by the village's labels)
+ *  took 150 ms a frame of the village's update with a player's real saves (#1076, trace 6N2Q-DGAJ). The others change
+ *  only by a switch of slot or hero, or a cloud restore. */
+function otherHeroes(current: Profile): Profile[] {
+  const slot = saveSlot(), now = performance.now();
+  const kept = othersKept;
+  if (kept && kept.slot === slot && kept.classId === current.classId && now - kept.at < OTHERS_KEPT_MS) {
+    return kept.heroes;
+  }
+  const heroes = CLASS_IDS.filter((id) => id !== current.classId).map((id) => peekProfile(id, slot))
+    .filter((p): p is Profile => !!p);
+  othersKept = { slot, classId: current.classId, at: now, heroes };
+  return heroes;
+}
+
 /** Every hero of the save slot in play: `current` (the hero played, freshest) and every other one as stored. */
 function slotHeroes(current: Profile): Profile[] {
-  const others = CLASS_IDS.filter((id) => id !== current.classId).map((id) => peekProfile(id, saveSlot()));
-  return [current, ...others.filter((p): p is Profile => !!p)];
+  return [current, ...otherHeroes(current)];
 }
 
 /** Every copy of a curio the slot's heroes own: those bought, and Hollis's Circlet once any of them has done his hunt
