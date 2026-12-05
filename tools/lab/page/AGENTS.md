@@ -61,6 +61,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   at its first draw; a canary of a three material of its own (sheen, iridescence) makes no pipeline of its own there,
   the engine's pipelines being set apart by blending, side and depth writing (`describe` in `engine/materials.ts`), so the
   canaries draw a blending none else has.
+- `coopHelpers.ts`: the party's pages aren't in its slots' order (a party of four's third page joined in slot 3):
+  `coopHelperSlot` says each page's, and the node side reads the raise log by slot. `coopHelperShowsDown` holds a
+  fall to every game, the host's word reaching the others a link's delay after his own.
 - `coopJoin.ts`: the guest's joining bar is read on top where the engine draws it (`coverAtMiddle`): its box
   drawn at the screen's middle, no page element seen there, and the topmost panel there that takes the pointer on a
   layer under the bar's (the bar's own take none, so the engine's hit there is what lies under it). Read off the page
@@ -68,6 +71,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   scenario failed its start on "under something", on main too. Its `--canary` lays a panel that takes the pointer
   over the screen on the drag's layer, the bar painted again for it (`coopCoverJoining`): hidden, the other canary's
   bar reads nothing on top.
+- `coopLobby.ts`: a partner's tag is composed of shared glyph slots since #1109 (`Label.composed`): drawn unless
+  one was refused (`refused`), never by a slot of its own, which it hasn't.
 - `coopLobby.ts`: Leave the run is pressed where the kit draws the pause menu's button, once the kit has drawn it
   (`lab.madeWhole`): read at once after `showPause`, its box was none and the hold went to the screen's corner,
   and every co-op scenario stopped there, on main too (#1140). The host's hall's Back is pressed where it's drawn
@@ -83,6 +88,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   partner and holding E at him every frame), each game reading its own hero and its partner as up, down or dead
   (`ServerSeen.self`, `partner`). The server rules the raise (`src/headless/fightPeer.ts` takes the host's
   `raising`); it raised him on both games (#1140 not reproduced there).
+- `coopTouchRevive.ts`: the touch revive's finger is put down and lifted between turns (`coopFrames` awaits
+  `touchReviveTurn` before its frames: a frame's input is synchronous, a finger's events aren't), on the button
+  where the engine draws it (`boxOf`), and the page is put back out of touch mode by two mouse moves once the
+  scenario is over (`touchReviveEnd`), or the scenarios after it would play on touch.
 - `crownShade.ts`, `groundShade.ts`: `lab light --shade` weighs each shown kind of tree's simple crown's shadow (its
   skirts, `Geometry.userData.caster`) against its grown leaves' on level ground, from the two shapes alone: no frame
   is read, so it says the same at any level and costs a second. The shapes are the kind's in its own space
