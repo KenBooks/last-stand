@@ -23,6 +23,7 @@ import { groundHeight } from '../../../src/world/ground';
 import { toVillage } from './village';
 import { holdThroughDoor } from './housesDoor';
 import { throughDoorway } from './housesDoorway';
+import { throughTheWall } from './housesThrough';
 import { ownCutNow, roomGroup } from './roomFrame';
 import { doorFacesSteady } from './housesFaces';
 import { plasterSeams, wallPictures } from './housesPlaster';
@@ -419,6 +420,12 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   lines.push(`${id} in ${view}: in at ${G.player.pos.x.toFixed(2)},${G.player.pos.z.toFixed(2)}; cut away: `
     + `${cutAway(id).join(', ') || 'none'}; pipelines made ${compiled}`);
   moments.push(await lab.screen(`houses-${id}-${view}`));
+  // (the living room through the ghost of the wall between the rooms, the camera in the Hall of Records)
+  if (id === 'home' && view === 'third') {
+    const through = await throughTheWall(lab, moments, view);
+    lines.push(...through.lines);
+    problems.push(...through.problems);
+  }
   if (id === 'tavern' && view === 'third') {
     // (the shelf pottery and the sign's clearance from the ridge, close enough to judge what the player met in #733)
     moments.push(lab.picture('houses-tavern-pottery', ['back'], [], {

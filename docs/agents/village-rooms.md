@@ -10,7 +10,12 @@ under: stopped by its walls, the camera came in close behind him at every wall a
 #1076, "camera should be see through, not zoom/in constantly.. its annoying", "I mean prop thinning". **What it
 passes thins** (`roomGhosts.ts`): in the close views each wall it stands past, with what stands against it, eases to a
 ghost over 0.4 s, 0.65 of it gone and blended (`WALL_GHOST`), and from above it's cut away as a dollhouse's; what stands
-free in the room opens round him where it hides him, blended too. Each wall is a see-through kind of its own and what
+free in the room opens round him where it hides him, blended too. A ghost writes no depth: the engine draws what blends
+the farthest first by each record's sphere, a wall's as wide as the room, and drawn before the furniture past it its
+depth hid it (the living room's hearth through the wall between the rooms, Victor's review, "fireplace gone when looking
+through the wall"). A ceiling the camera stands over is cut away in any view, never a ghost: drawn out over the Hall of
+Records' lower ceiling, its ghost lay dark over the lower half of the screen ("also here a thinning bug"). `lab houses`
+looks through that wall both ways and drawn out over the Hall (`tools/lab/page/housesThrough.ts`). Each wall is a see-through kind of its own and what
 stands free one more, a set a place in a house's scene shared by every house's room there. From Victor's review: "I
 should not be able to see inside the wall", "it should fade to semi transparent", "player should be visible at all
 times", "but no dots on high" (thinned as the village's props are, `prop`, they stood in dots, and the prop kind's

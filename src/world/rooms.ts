@@ -995,10 +995,15 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
     cutAway(eye, close = false) {
       b.sides.forEach((s, i) => {
         const past = s.outside(eye);
-        // (from above a dollhouse, the walls before it left out; in the close views never: a ghost of each it's past)
-        s.group.visible = close || !past;
+        // (from above a dollhouse, the walls before it left out; in the close views never: a ghost of each it's past.
+        // A ceiling the camera is over is left out in any view, as a roof over him is: a ghost of the Hall of Records'
+        // lower ceiling lay dark over the lower half of the screen with the camera drawn out over it, from Victor's
+        // review of #1076, "also here a thinning bug")
+        const ceiling = SIDE_NAMES[i] === 'ceiling';
+        const ghosted = close && past && !ceiling;
+        s.group.visible = !past || ghosted;
         for (const object of against[i] ?? []) object.visible = s.group.visible;
-        ghosts.sides[i].toward = close && past ? 1 : 0;
+        ghosts.sides[i].toward = ghosted ? 1 : 0;
       });
     },
     showSide(side, shown) {

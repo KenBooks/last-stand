@@ -46,6 +46,11 @@ export class RoomGhost {
     const step = dt / GHOST_FADE;
     this.share += Math.max(-step, Math.min(step, this.toward - this.share));
     const eased = this.share * this.share * (3 - 2 * this.share);
+    // (a ghost writes no depth: the engine draws what blends the farthest first by each record's sphere, and a wall's
+    // ghost, its sphere as wide as the room, came before the furniture past it, blended too, which its depth hid: the
+    // living room's hearth and rug were gone through the wall between the rooms, from Victor's review of #1076,
+    // "second room - fireplace gone when looking through the wall"; `lab houses`' look through it)
+    for (const made of this.own.values()) made.depthWrite = eased <= 0;
     if (eased > 0) {
       // (no hole while it's a ghost: one reaching past him would open the far wall round him too)
       this.kind.k.value.set(0, 0, 0, EVERYWHERE);
