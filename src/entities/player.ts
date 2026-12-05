@@ -19,6 +19,7 @@ import { SKILL_IMPLS } from '../combat/skills/index';
 import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { hollisMoveBonus } from '../game/hollisQuest';
+import { yardBinds, yardDashLen } from '../game/yardBounds';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { cooldownFor, cooldownLeftFor, costFor, frenzyFull, regenAt } from '../combat/frenzyRules';
@@ -1131,6 +1132,12 @@ export class Player {
   startDash(dir: Vec3, speed: number, dur: number, { lift = 0, anim = 'charge', hold = 0, through = false, open = false, rips = false, step, pace, chains = false }: DashOpts = {}): void {
     const again = chains && this.dash?.anim === anim;
     if (this.dash?.open && this.dashRunning() && !again) { this.dash.ride = { anim, t: 0, dur: dur + hold }; return; }
+    // (the yard's fence holds dashes too: Bull Rush through the gate carried him out of the training grounds, #1193;
+    // the yard is convex, so an end kept in keeps the whole dash in)
+    if (yardBinds() && speed > 0 && dur > 0) {
+      const n = Math.hypot(dir.x, dir.z) || 1;
+      dur = Math.min(dur, Math.max(yardDashLen(this.pos.x, this.pos.z, dir.x / n, dir.z / n) * n / speed, 1e-3));
+    }
     this.rootedUntil = -1;
     this.dash = { vx: dir.x * speed, vz: dir.z * speed, t: 0, dur, hold, lift, anim, through, open, rips, step, pace };
     this.facing = Math.atan2(dir.x, dir.z);

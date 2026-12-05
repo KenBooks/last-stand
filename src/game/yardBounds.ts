@@ -2,7 +2,7 @@
 // flies across it fades within `YARD_FADE` past it and deals nothing out there. Only in the lobby's village; a run's
 // biomes keep their own arena bound.
 import { G } from '../state';
-import { YARD_FADE, yardClearance } from '../data/village';
+import { YARD, YARD_FADE, yardClearance, worldToYard } from '../data/village';
 
 export { YARD_FADE, yardClearance };
 
@@ -32,4 +32,20 @@ export function yardFadeAt(x: number, z: number): number {
 export function yardHarmAt(x: number, z: number): boolean {
   if (!yardBinds()) return true;
   return yardClearance(x, z) > -YARD_FADE;
+}
+
+/** How far (m) a dash from (x, z) along (`dx`, `dz`) may go before leaving the yard's fence, staying `margin` m
+ *  in from it (0 where it already stands past that). The yard is convex, so the whole dash stays in with its end. */
+export function yardDashLen(x: number, z: number, dx: number, dz: number, margin = 0.2): number {
+  const c = Math.cos(YARD.turn), s = Math.sin(YARD.turn);
+  const ddx = dx * c - dz * s, ddz = dx * s + dz * c;
+  const [lx, lz] = worldToYard(x, z);
+  const minX = -YARD.halfX + margin, maxX = YARD.halfX - margin;
+  const minZ = -YARD.halfZ + margin, maxZ = YARD.halfZ - margin;
+  let t = Infinity;
+  if (ddx > 1e-9) t = Math.min(t, (maxX - lx) / ddx);
+  else if (ddx < -1e-9) t = Math.min(t, (minX - lx) / ddx);
+  if (ddz > 1e-9) t = Math.min(t, (maxZ - lz) / ddz);
+  else if (ddz < -1e-9) t = Math.min(t, (minZ - lz) / ddz);
+  return t < 0 || !isFinite(t) ? Math.max(0, t) : t;
 }

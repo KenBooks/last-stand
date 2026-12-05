@@ -119,6 +119,23 @@ export async function yardContain(lab: Lab, canary: boolean): Promise<Checked> {
     lines.push(`yardContain: the storm clamped with its radius stands ${stayClear.toFixed(2)} m inside the fence`);
     if (stayClear < 3.5) problems.push('yardContain: the clamped storm still reaches past the fence');
 
+    // a dash aimed at the gate ends inside it (Bull Rush carried him out through the gate)
+    const [dx0, dz0] = yardToWorld(YARD.gateAt, -YARD.halfZ + 1);
+    const [ex0, ez0] = yardToWorld(0, 0), [gx0, gz0] = yardToWorld(0, -1);
+    const glen = Math.hypot(gx0 - ex0, gz0 - ez0) || 1;
+    const dashDir = new Vec3((gx0 - ex0) / glen, 0, (gz0 - ez0) / glen);
+    player.place(new Vec3(dx0, groundHeight(dx0, dz0), dz0), Math.atan2(dashDir.x, dashDir.z));
+    await lab.step(5);
+    player.startDash(dashDir, 9, 1, { anim: 'charge', hold: 0.2 });
+    await lab.until(() => !player.dash, 150, 'the gate dash never ended');
+    await lab.step(5);
+    const dashClear = yardClearance(player.pos.x, player.pos.z);
+    lines.push(`yardContain: a dash at the gate ends ${dashClear.toFixed(2)} m inside the fence`);
+    if (dashClear < 0) problems.push(`yardContain: a dash at the gate left the yard (${dashClear.toFixed(2)} m past the fence)`);
+    moments.push(await lab.screen('a dash aimed out of the yard gate', [
+      `it ends ${dashClear.toFixed(2)} m inside the fence`,
+    ]));
+
     if (canary) return { lines, problems: [], caught: problems.length > 0, moments };
     return { lines, problems, caught: null, moments };
   } finally {
