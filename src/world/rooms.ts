@@ -34,6 +34,7 @@ import { buildDoor, type Door } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { glowingDoor } from './doorGlow';
 import { liveFlames } from './candleFlames';
+import { seeThrough } from '../core/seeThrough';
 import {
   CANDLE_FLAME, CHAMBERSTICK, chamberstickGeometry, fingerLoopGeometry, flameGeometry, spilledWax, taperWax, taperWick,
 } from './candleKit';
@@ -916,9 +917,28 @@ export function begin(id: RoomId, group: Node, seed: number): Build {
   return { g: group, M, wall, obstacles: [], updaters: [], rng: mulberry(seed), sides, door, seats: [] };
 }
 
+/** What of a room thins where it hides the hero, as the village's props do (core/seeThrough.ts, `prop`): all its
+ *  solid materials but the floor's and its rugs', which lie under the hole's foot anyway. The camera passes a room's
+ *  walls (`cameraWall` in core/renderer.ts) and the room cuts away each it stands past; drawn in by them it came in
+ *  close behind him at every wall and table, from Victor's review of #1076: "camera should be see through, not
+ *  zoom/in constantly.. its annoying", "I mean prop thinning". Marked before the room's merge, which keeps nothing
+ *  of a part's own for a kind with no reach. */
+function thinsForHim(b: Build): void {
+  const kept = new Set<Material>([b.M.floor, b.M.rug]);
+  b.g.traverse((object) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh) return;
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      if (kept.has(material) || material.transparent || 'seeThrough' in material) continue;
+      seeThrough(material, 'prop');
+    }
+  });
+}
+
 /** A room as built, its walls sealed. */
 export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
   b.wall.seal();
+  thinsForHim(b);
   // (kept out of the room's merge, `mergeRoom`: the walls cut away by the camera, and each seat, outlined and sat on)
   for (const side of b.sides) keepApart(side.group, true);
   // (what stands against each wall, cut away with it: gathered into one group a wall, merged within itself, apart
