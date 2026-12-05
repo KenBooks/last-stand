@@ -14,7 +14,11 @@
 // clockwise, so the camera, in front of the spot facing it, moves the way the arrow points; spots one over another
 // from the top down (from Victor's review of #1076: "left/right should cycle through ALL places in the living room",
 // "and left/right should logically go clockwise or counter clockwise around the room"; before, they stepped through
-// the piece of furniture's spots alone, and ◀ went right on the mantel). The box keeps
+// the piece of furniture's spots alone, and ◀ went right on the mantel), by A and D too, said on the arrows as keys, and
+// each curio owned is numbered on its card, its number's key placing it here at once as its card and Place here would
+// (`placeByKey`; Victor's review of #1076: "for placing curios A and D should scroll left/right respectively", "and
+// should be indicated as key hints", "curios should be labeled with numbers and allow placement with number hotkey").
+// The hero stands still meanwhile (`idle`): unseen, he walked off with A, D and the arrows, which are his walk too. The box keeps
 // its size whatever it shows: the card's lines and the cards' area are kept their height, so nothing moves as curios
 // are chosen or moved (from Victor's review rules: aligned, no layout shift). Leave, Esc or walking off puts it away.
 // It's a panel down the screen's right side (a sheet at an upright phone's foot) with the room seen beside it, and the
@@ -72,8 +76,11 @@ const ROUND: readonly SpotId[] = (() => {
 let spot: SpotId | null = null;
 let from: VillageObject | null = null;
 let chosen: DecorId | null = null;
-/** whether the hero showed as the dialog opened (put back as it closes) */
+/** whether the hero showed as the dialog opened, and stood still (both put back as it closes) */
 let heroShown = true;
+let heroIdle = false;
+/** the keys that place the curios owned, in their cards' order: 1 to 9, then 0 for the tenth */
+const NUMBER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const;
 
 const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -144,8 +151,15 @@ function showCard(here: SpotId, id: DecorId | null): void {
   $('.cs-line', box).textContent = id ? DECOR[id].line : 'Choose one of your curios below to set it out here.';
 }
 
-/** A curio's card in the list: its picture in its rarity's edge, its name, and where it stands now. */
-function card(id: DecorId, here: SpotId, shown: Arrangement, copies: number): HTMLElement {
+/** The curios the slot owns, in their cards' order. */
+const ownedNow = (): DecorId[] => {
+  const copies = slotCopies(G.profile);
+  return DECOR_IDS.filter((id) => copies.has(id));
+};
+
+/** A curio's card in the list: its picture in its rarity's edge, its name, where it stands now, and the key that
+ *  places it (`key`, none past the tenth). */
+function card(id: DecorId, here: SpotId, shown: Arrangement, copies: number, key: string | undefined): HTMLElement {
   const b = document.createElement('button');
   const on = shown.get(here) === id;
   b.className = 'cs-item' + (id === chosen ? ' picked' : '') + (on ? ' here' : '') + (DECOR[id].special ? ' special' : '');
@@ -153,6 +167,13 @@ function card(id: DecorId, here: SpotId, shown: Arrangement, copies: number): HT
   b.dataset.curio = id;
   b.style.setProperty('--rc', curioColour(id, (r) => rarityOf(r).color));
   b.innerHTML = '<span class="cs-ipic"></span><span class="cs-iname"></span><span class="cs-where"></span>';
+  if (key) {
+    const cap = document.createElement('kbd');
+    cap.className = 'cs-key cs-num';
+    cap.textContent = key;
+    b.append(cap);
+    b.title = `Place here (${key})`;
+  }
   picture($('.cs-ipic', b), id);
   $('.cs-iname', b).textContent = DECOR[id].name;
   const out = shownCopies(shown, id);
@@ -212,9 +233,9 @@ function render(clear = true): void {
   const there = shown.get(here) ?? null;
   showCard(here, there);
   $('#curio-spot .cs-count').textContent = `On display ${shown.size} of ${DISPLAY_MOST}`;
-  const owned = DECOR_IDS.filter((id) => copies.has(id));
+  const owned = ownedNow();
   const list = $('#curio-spot .cs-pieces');
-  list.replaceChildren(...owned.map((id) => card(id, here, shown, copies.get(id) ?? 1)));
+  list.replaceChildren(...owned.map((id, k) => card(id, here, shown, copies.get(id) ?? 1, NUMBER_KEYS[k])));
   if (!owned.length) {
     const none = document.createElement('p');
     none.className = 'cs-none';
@@ -253,15 +274,18 @@ function showSpot(at: SpotId | null, o: VillageObject | null = null): void {
   if (!at) {
     if (!was) return;
     markSpots(null);
-    // (back to the hero's view, the room as kept, the hero shown as he was)
+    // (back to the hero's view, the room as kept, the hero shown and let walk as he was)
     stageCamera(null, reduced());
     showHomeDecor(arrangementOf(G.profile));
     G.player.show(heroShown);
+    G.player.idle = heroIdle;
     return;
   }
   if (!was) {
     heroShown = G.player.obj.visible;
+    heroIdle = G.player.idle;
     G.player.show(false);
+    G.player.idle = true;
   }
   render();
   // (the pictures of the curios owned made behind the lobby as it opens)
@@ -302,6 +326,17 @@ function placeChosen(): void {
   $('#curio-spot .cs-said').textContent = done;
 }
 
+/** The curio numbered `key` on its card placed here at once, as choosing it and Place here would (none where it
+ *  stands here already, its only copy). */
+function placeByKey(key: string): void {
+  const id = ownedNow()[NUMBER_KEYS.indexOf(key as (typeof NUMBER_KEYS)[number])];
+  if (!spot || !id) return;
+  const copies = slotCopies(G.profile).get(id) ?? 1;
+  if (standingOn(spot) === id && copies <= 1) return;
+  chosen = id;
+  placeChosen();
+}
+
 /** The curio on the spot put away in storage. */
 function storeHere(): void {
   if (!spot) return;
@@ -339,14 +374,16 @@ function nameSpots(): void {
 }
 nameSpots();
 
-// (Esc puts it away; the arrow keys step through the furniture's spots)
+// (Esc puts it away; A and D or the arrow keys step round the room's spots; a curio's number places it)
 dialog({
   open: curioSpotOpen,
   close: () => showSpot(null),
   keys: () => {
     markSpots(spot);
-    if (wasPressed('arrowleft')) step(-1);
-    else if (wasPressed('arrowright')) step(1);
+    if (wasPressed('a') || wasPressed('arrowleft')) step(-1);
+    else if (wasPressed('d') || wasPressed('arrowright')) step(1);
+    const key = NUMBER_KEYS.find((k) => wasPressed(k));
+    if (key) placeByKey(key);
   },
 });
 // (a display spot used, in the player's house: game/villageUses.ts)

@@ -37,13 +37,20 @@ body.touch .cs-box { padding-top: calc(50px / var(--ui, 1)); }
 }
 body.spot-shown #touch-village { display: none; }
 
-.cs-spot { flex: none; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; gap: 8px;
+.cs-spot { flex: none; display: grid; grid-template-columns: 50px minmax(0, 1fr) 50px; align-items: center; gap: 8px;
   font-size: 12px; text-transform: uppercase; letter-spacing: .08em; text-align: center; color: var(--ink-dim); }
 .cs-spot-name { min-width: 0; }
-.cs-step { width: 32px; height: 28px; padding: 0; font-size: 12px; line-height: 1; color: #ffe7b0;
+.cs-step { width: 50px; height: 28px; padding: 0; display: inline-flex; justify-content: center; align-items: center;
+  gap: 5px; font-size: 12px; line-height: 1; color: #ffe7b0;
   background: rgba(255, 255, 255, .04); border: 1px solid rgba($frame, .35); border-radius: 3px; cursor: $cursor-hand; }
 .cs-step:hover, .cs-step:focus-visible { background: rgba(255, 231, 176, .1); border-color: #ffd27a; }
 .cs-step.off { visibility: hidden; }
+// (a key's cap, on the arrows and on each curio's card: the key that does it; none on touch, which has no keys)
+.cs-key { display: inline-grid; place-items: center; min-width: 15px; height: 16px; padding: 0 3px; box-sizing: border-box;
+  font: 600 10px/1 sans-serif; text-transform: none; letter-spacing: 0; color: #ffe7b0; background: rgba(0, 0, 0, .45);
+  border: 1px solid rgba($frame, .6); border-bottom-width: 2px; border-radius: 3px; }
+.cs-num { position: absolute; top: 2px; left: 2px; z-index: 1; }
+body.touch .cs-key { display: none; }
 body.touch .cs-spot { grid-template-columns: calc(44px / var(--ui, 1)) minmax(0, 1fr) calc(44px / var(--ui, 1)); }
 body.touch .cs-step { width: calc(44px / var(--ui, 1)); height: calc(44px / var(--ui, 1)); }
 .cs-side { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-dim); }
@@ -65,7 +72,7 @@ body.touch .cs-step { width: calc(44px / var(--ui, 1)); height: calc(44px / var(
 .cs-pieces { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   grid-auto-rows: minmax(60px, auto); gap: 6px; align-content: start; overflow-y: auto; overscroll-behavior: contain;
   padding: 1px; }
-.cs-item { display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px;
+.cs-item { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px;
   align-items: center; align-content: center; padding: 4px 6px; min-width: 0; text-align: left; color: var(--ink);
   background: rgba(255, 255, 255, .03); border: 1px solid color-mix(in srgb, var(--rc) 50%, transparent);
   border-radius: 3px; cursor: $cursor-hand; }
