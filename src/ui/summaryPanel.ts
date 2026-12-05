@@ -6,6 +6,7 @@
 // scale.
 import { drawModal } from './modalSheet';
 import { now } from './kit/motion';
+import { runsOnTheClock } from './kit/sheetDirty';
 import { INK, INK_DIM } from './kit/theme';
 import { accent } from './diagFrame';
 import type { Sheet } from './kit/sheet';
@@ -15,11 +16,19 @@ const made = new WeakMap<Element, number>();
 /** a chip's pop's length (s): it's shown from half way through (`reveal .45s`) */
 const POP = 0.45;
 
-/** A revealed chip's opacity: none till its delay has passed, then its own (a lost one's dimmed). */
+/** A lab canary's (`lab ui --states summaryLong`): the chips still to open leave the tree at rest; the box scrolls
+ *  whole, its button under the list. */
+export const summaryPlant = { rests: false, scrollsWhole: false };
+
+/** A revealed chip's opacity: none till its delay has passed, then its own (a lost one's dimmed). One still to open
+ *  says its look runs on the clock, so its tree follows it again next frame: else the tree rested once the box's
+ *  fade was done and no chip opened till something woke it (from play, wave 47 banked with 120 items: "gear does not
+ *  load, loads eventually when you wait for a bit"; `lab ui --states summaryLong`). */
 function revealed(chip: Element): number {
   if (!made.has(chip)) made.set(chip, now());
   const delay = parseFloat((chip as HTMLElement).style.animationDelay) || 0;
   const open = now() - made.get(chip)! >= delay + POP / 2;
+  if (!open && !summaryPlant.rests) runsOnTheClock();
   const own = chip.classList.contains('lost') ? 0.55 : 1;
   return open ? own : 0;
 }
@@ -31,7 +40,10 @@ const SHEET: Sheet = [
   { at: '.sm-stats', flex: true, box: { direction: 'row', justify: 'center', gap: 26 } },
   { at: '.sm-stats div', text: { size: 12, color: INK_DIM, upper: true, spacing: 1, align: 'center' } },
   { at: '.sm-stats b', text: { face: 'display', size: 24, color: INK, upper: false, spacing: 0, block: true } },
-  { at: '.sm-items', flex: true, box: { direction: 'row', wrap: true, gap: 4, justify: 'center' } },
+  // (the items scroll inside the box, the box itself never: its button stays in view under a long bank's list, which
+  // scrolled the whole box and left Return to the Sanctuary below the screen; `lab ui --states summaryLong`)
+  { at: '.sm-items', flex: true, scrolls: true, box: () => ({ direction: 'row', wrap: true, gap: 4, justify: 'center',
+    overflow: 'scroll', ...(summaryPlant.scrollsWhole ? {} : { shrink: 1, minHeight: 0 }) }) },
   {
     at: '.sm-items .chip',
     box: { padding: [2, 7], border: 1 },
