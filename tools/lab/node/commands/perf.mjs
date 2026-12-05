@@ -43,8 +43,9 @@ export default {
     },
     'one-foe': {
       kind: 'switch',
-      help: 'with --pictures, one foe near the hero alone, at the game\'s own zoom, and nothing timed: a look at '
-        + 'each kind of foe in a crowd in seconds',
+      help: 'with --pictures, the foe near the hero drawn whole and the nearest crowd copy, at the game\'s own '
+        + 'zoom, each pictured and its body\'s colour read, and nothing timed: a look at each kind of foe in a '
+        + 'crowd in seconds',
     },
     village: {
       kind: 'switch',

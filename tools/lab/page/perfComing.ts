@@ -10,6 +10,7 @@ import { ENEMIES } from '../../../src/data/enemies';
 import { G } from '../../../src/state';
 import { heroUnhurt } from './crowdTimes';
 import { holdZoom } from '../../../src/core/renderer';
+import { readOpaque } from './pixels';
 
 /** the block's nearest row ahead of the hero (m): close enough that the far rows stay in the top view */
 const NEAREST_ROW = 3.5;
@@ -135,8 +136,7 @@ const UP_THE_SCREEN = { x: -0.35, y: 0.7 };
  *  its farthest row's, where each detail of a swarm's look is drawn (live rigs near the hero, its tiers further),
  *  at the zoom the run holds; then one foe near the hero and one up the screen, magnified, at the game's own zoom,
  *  the zoom the run holds put back after. */
-export async function crowdPictures(lab: Lab, crowd: Coming, kind: EnemyId, oneOnly = false): Promise<Pictured[]> {
-  if (oneOnly) return [await oneNearTheHero(lab, crowd, kind)];
+export async function crowdPictures(lab: Lab, crowd: Coming, kind: EnemyId): Promise<Pictured[]> {
   const count = crowd.foes.length;
   const columns = columnsFor(count);
   const nearMiddle = crowd.foes[Math.min(count - 1, Math.floor(columns / 2))];
@@ -161,15 +161,67 @@ export async function crowdPictures(lab: Lab, crowd: Coming, kind: EnemyId, oneO
   return [...zoomed, ...single];
 }
 
-/** `perf --one-foe`: one foe near the hero alone, at the game's own zoom, the zoom the run holds put back after. */
-async function oneNearTheHero(lab: Lab, crowd: Coming, kind: EnemyId): Promise<Pictured> {
+/** `perf --one-foe`'s two foes: the one nearest the hero's spot that is drawn whole (a live rig, textured) and the
+ *  nearest that is a crowd copy (drawn by the swarm in its palette's flat colours), each with its colour read. */
+export interface WholeAndCopy {
+  moments: Pictured[];
+  lines: string[];
+}
+
+/** the share of a foe's width on the screen read for its colour, a square at its middle: its body, not the ground
+ *  round it */
+const BODY_SHARE = 0.4;
+
+/** `perf --one-foe`: at the game's own zoom, the foe near the hero drawn whole and the nearest crowd copy, each
+ *  pictured and the colour of its body's middle read off the frame (from the owner: "why both on main and this
+ *  branch some brutes are not textured?": the copies' flat colour against the textured model's), the zoom the run
+ *  holds put back after. */
+export async function wholeAndCopy(lab: Lab, crowd: Coming, kind: EnemyId): Promise<WholeAndCopy> {
   holdZoom({ least: 1, most: 1 });
   await lab.step(1);
-  const near = oneFoe(nearestOnScreen(crowd.foes, NEAR_HERO));
-  const pictured = await lab.screen(`${crowd.foes.length} ${kind}s, one near the hero`, oneFoeNotes(near), near);
+  const ways: { name: string; drawnWhole: boolean }[] = [
+    { name: 'drawn whole', drawnWhole: true },
+    { name: 'a crowd copy', drawnWhole: false },
+  ];
+  const found = ways.map((way) => {
+    const foe = nearestOrNone(crowd.foes, NEAR_HERO, (each) => drawnWhole(each) === way.drawnWhole);
+    return { ...way, foe, colour: foe ? bodyColour(foe) : 'none in the crowd' };
+  });
+  const moments: Pictured[] = [];
+  for (const { name, foe, colour } of found) {
+    if (!foe) continue;
+    const box = oneFoe(foe);
+    moments.push(await lab.screen(`${crowd.foes.length} ${kind}s, ${name}`, [...oneFoeNotes(box), colour], box));
+  }
   holdZoom({ least: crowd.zoom, most: crowd.zoom });
   await lab.step(1);
-  return pictured;
+  return { moments, lines: found.map(({ name, colour }) => `${name}: ${colour}`) };
+}
+
+/** Whether a foe is drawn whole, its own rig and textured materials, this frame: not handed to the swarm. The
+ *  game's own state (`Enemy.inSwarm`, private), not its wish: the nearest foes are featured
+ *  (`isFeaturedLive`), and one whose kind's pool of rigs is spent stays in the swarm. */
+function drawnWhole(foe: Enemy): boolean {
+  return !(foe as unknown as { inSwarm: boolean }).inSwarm;
+}
+
+/** The mean colour of a foe's body's middle as the frame shows it (a square `BODY_SHARE` of its width on the
+ *  screen), as sRGB hex and its brightness (0 to 1). Read in the task that drew the frame. */
+function bodyColour(foe: Enemy): string {
+  const side = Math.max(4, Math.round(widthOnScreen(foe) * BODY_SHARE));
+  const box = boxRound(foe, side, side);
+  const image = readOpaque({ left: box.x, top: box.y, width: box.width, height: box.height });
+  const sums = [0, 0, 0];
+  const pixels = image.data.length / 4;
+  for (let at = 0; at < image.data.length; at += 4) {
+    sums[0] += image.data[at];
+    sums[1] += image.data[at + 1];
+    sums[2] += image.data[at + 2];
+  }
+  const mean = sums.map((sum) => Math.round(sum / pixels));
+  const hex = mean.map((part) => part.toString(16).padStart(2, '0')).join('');
+  const bright = (0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2]) / 255;
+  return `#${hex}, brightness ${bright.toFixed(2)}`;
 }
 
 /** A single foe's picture's notes: the zoom it was taken at, and how many times its pixels it was pictured. */
@@ -177,13 +229,18 @@ function oneFoeNotes(clip: Clip): string[] {
   return [`the game's own zoom`, `x${(clip.magnify ?? 1).toFixed(1)}`];
 }
 
-/** The living foe whose middle the camera shows nearest `spot` (the screen from -1 to 1 each way, up positive). */
-function nearestOnScreen(foes: Enemy[], spot: { x: number; y: number }): Enemy {
+/** The living foe whose middle the camera shows nearest `spot` (the screen from -1 to 1 each way, up positive),
+ *  of those `taken` takes. */
+function nearestOnScreen(
+  foes: Enemy[],
+  spot: { x: number; y: number },
+  taken: (foe: Enemy) => boolean = () => true,
+): Enemy {
   const middle = new Vec3();
   let best: Enemy | undefined;
   let bestApart = Infinity;
   for (const foe of foes) {
-    if (!foe.alive) continue;
+    if (!foe.alive || !taken(foe)) continue;
     middle.set(foe.pos.x, foe.pos.y + foe.height * 0.5, foe.pos.z).project(G.camera);
     const apart = Math.hypot(middle.x - spot.x, middle.y - spot.y);
     if (middle.z < 1 && apart < bestApart) {
@@ -193,6 +250,15 @@ function nearestOnScreen(foes: Enemy[], spot: { x: number; y: number }): Enemy {
   }
   if (!best) throw new Error('perf --pictures: no foe on the screen');
   return best;
+}
+
+/** As `nearestOnScreen`, or none where no foe `taken` takes is on the screen. */
+function nearestOrNone(
+  foes: Enemy[],
+  spot: { x: number; y: number },
+  taken: (foe: Enemy) => boolean,
+): Enemy | undefined {
+  return foes.some((foe) => foe.alive && taken(foe)) ? nearestOnScreen(foes, spot, taken) : undefined;
 }
 
 /** A close-up's box on the screen round a foe's middle, kept inside the window. */
