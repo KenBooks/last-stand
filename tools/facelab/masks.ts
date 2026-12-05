@@ -12,7 +12,7 @@ import { plane } from '../../src/engine/api/shapes/index.ts';
 /** how many greys the ramp has, from black to white (light, not sRGB: what an edge's coverage blends in) */
 const RAMP_STEPS = 17;
 /** every flat colour is drawn at this share of its light: under the bloom's threshold (0.9 of white's light, the
- *  engine's post.wgsl `fs_bright`), so nothing of a white mask glows past its edge. Its size and the bloom's are the
+ *  engine's post.wgsl `bright`), so nothing of a white mask glows past its edge. Its size and the bloom's are the
  *  frame's own: drawn with another bloom, the engine makes its targets again at each draw */
 const DRAWN_AT = 0.8;
 /** the share of a palette's cell its swatch covers, and how far round a cell's middle it's read (px) */
