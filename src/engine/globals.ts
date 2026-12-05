@@ -114,8 +114,9 @@ export const TUNE = tunable('rust', {
   /** at the barest level the scene drawn straight onto the screen (Bulwark's `set_lit_mode`, its direct.wgsl):
    *  the scene's pass into the canvas's sRGB view, each pixel tone mapped as it's shaded, with no frame of light
    *  kept and no grade's pass after it (0: into the frame of light, graded after, as the other levels).
-   *  It leaves out what the grade reads the whole frame for: the eye's adaptation to a bright area, the grain, the
-   *  blood round the screen's edges. The S25 drew the hall with every pixel a flat grey in 3.5 ms and with nothing
+   *  It leaves out the grain and the blood round the screen's edges. The eye adapts as the grade's does, to the
+   *  last frame's areas read back from the screen (Bulwark's `measure_shown`, adapt.wgsl): adapted to the sky
+   *  alone, the library and the merchant's room showed twice as bright as High (`lab light --levels`). The S25 drew the hall with every pixel a flat grey in 3.5 ms and with nothing
    *  drawn in 1.6 (3Y13-3DNP), where 100 frames a second on a throttled phone leaves 4.2 for the whole frame */
   direct: 1,
   /** whether the scene is drawn straight onto the screen is the page's to switch, made aside (`plainSet.ts`): the
