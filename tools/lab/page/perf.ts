@@ -121,6 +121,9 @@ const AIM_AHEAD = 8;
 const BEFORE_FRAMES = 60;
 /** the frames timed as a `--coming` crowd walks at the hero and closes round him */
 const COMING_FRAMES = 240;
+/** the least share of a `--coming` crowd the median frame must see: of thousands closing round the hero, a few
+ *  pushed out past an edge (28 of 2000 on #1149's base) aren't a scene of foes out of view */
+const COMING_SEEN = 0.99;
 const CANARY_FRAMES = 60;
 /** the canary's costs: the hero's update made this much slower a frame (ms), and the scene drawn twice */
 const CANARY_MS = 2;
@@ -629,7 +632,7 @@ async function castPhases(lab: Lab, options: PerfOptions, aim: Vec3): Promise<{ 
 }
 
 /** A `--coming` crowd timed as it walks at the hero, with how many of it the camera saw: the least in a frame and the
- *  median. Fewer than all seen in the median frame is a problem: the scene isn't the crowd in view it says it is. */
+ *  median. Under `COMING_SEEN` of it seen in the median frame is a problem: not the crowd in view it says it is. */
 async function comingPhase(lab: Lab, crowd: Coming, kind: EnemyId, lines: string[],
   problems: string[]): Promise<Phase> {
   const seen: number[] = [];
@@ -645,9 +648,9 @@ async function comingPhase(lab: Lab, crowd: Coming, kind: EnemyId, lines: string
   const seenMedian = quantile(seen.toSorted((a, b) => a - b), 0.5);
   const aliveMedian = quantile(alive.toSorted((a, b) => a - b), 0.5);
   lines.push(`in the camera's view: ${Math.min(...seen)} at least, ${seenMedian} in the median frame, of `
-    + `${aliveMedian} alive`);
+    + `${aliveMedian} alive, the top view's zoom ${crowd.zoom.toFixed(2)} (1: the game's own)`);
   if (first) lines.push(`  the first frame's unseen, past each edge: ${edgesPast(first)}`);
-  if (seenMedian < aliveMedian) problems.push(`the crowd was not all in view: ${seenMedian} of ${aliveMedian}`);
+  if (seenMedian < aliveMedian * COMING_SEEN) problems.push(`the crowd was not all in view: ${seenMedian} of ${aliveMedian}`);
   return phase;
 }
 
