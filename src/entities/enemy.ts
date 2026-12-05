@@ -878,9 +878,13 @@ export class Enemy {
     ) {
       const target = (this.target && this.target.active && G.players.length <= 1) ? this.target : this.pickTarget();
       if (target && target.slot === flowSlot) {
-        const minRange = this.def.throws
-          ? Math.max(16.5, this.def.range + target.radius + 2.0)
-          : Math.max(12.0, this.def.range + target.radius + 2.0);
+        const meleeRange = this.def.range + target.radius + 2.0;
+        // Keep 12 m for `melee` AI so normal-wave JS flanking seek stays identical; `slam` AI never flanks
+        // (it purely calls chase() when not slamming/throwing), so cooldown throwers/slammers stay on SwarmCore
+        // down to 8 m and only drop to JS at 16.5 m when a throw cooldown is actually ready (cd <= dt).
+        const minRange = (this.def.throws && this.cd <= dt)
+          ? Math.max(16.5, meleeRange)
+          : (this.def.ai === 'melee' ? Math.max(12.0, meleeRange) : Math.max(8.0, meleeRange));
         const dx = target.pos.x - this.pos.x;
         const dz = target.pos.z - this.pos.z;
         if (dx * dx + dz * dz > minRange * minRange) {
@@ -1532,7 +1536,15 @@ export function updateEnemies(dt: number): void {
   }
   try {
     if (useCore) {
-      const flow = flowFieldForWasm();
+      let sampleR = 0;
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e.alive && e.pooled && !e.boss && !e.guard && (e.def.ai === 'melee' || e.def.ai === 'slam')) {
+          sampleR = e.radius;
+          break;
+        }
+      }
+      const flow = flowFieldForWasm(sampleR);
       const flowSlot = flow ? flow.slot : -1;
       const flowTrample = flow ? flow.trample : false;
       const flowMaxR = flow ? flow.r : -1;
