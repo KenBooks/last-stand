@@ -2,14 +2,14 @@
 // a group of slots, its corners rounded, and the same moulding once between each two slots, so no slot has a border
 // of its own beside its neighbour's (from the owner, of a frame a slot with a gap between: "join them together,
 // ensure no double border between skills"). A group apart from the one before it (the potion's slot) is tied to it
-// by a wire of the same moulding, slimmer, across the gap ("lets connect these two with a wire, in same style"),
-// cut square just under each frame's outer edge, so it runs into the frames' sides and shows on neither ("it should
-// seamlessly connect, not look like a patch").
+// by a wire across the gap: the moulding's broad bead alone, slimmer ("lets connect these two with a wire, in same
+// style"), cut square just under each frame's outer edge, so it runs into the frames' sides and shows on neither
+// ("it should seamlessly connect, not look like a patch").
 // Forms alone, in px of the art; `sculpt/light.ts` lights them. (The slots stood in a tray framed by the orbs' own
 // moulding before, a pair of leaves along its top and a jewel at its foot: a border round the slots' borders, taken
 // out by the owner as too tall, "remove double border... and just have one, skills".)
 import { METAL } from './barSculpt.ts';
-import { relief, stamp, twinBead, type Relief } from './sculpt/relief.ts';
+import { relief, round, stamp, twinBead, type Relief } from './sculpt/relief.ts';
 import { Trace, sweep } from './sculpt/sweep.ts';
 
 const HALF_PI = Math.PI / 2;
@@ -19,11 +19,12 @@ const HALF = 3.6;
 const NEAR = HALF + 0.4;
 const CORNER = 3;
 const MOULDING = { material: METAL.gold, half: HALF, profile: twinBead(0.5), base: 0.8, thick: 3 };
-/** the wire between two groups: the frame's moulding at two thirds of its width, standing lower, and how far each
- *  end runs in under the outer edge of the frame's side it meets, cut square there: the side's broad bead stands
- *  over the wire from there in (ends rounded on the sides' middle lines stood over each side's groove and slim
- *  bead: a patch on the frame, seen from its slot) */
-const WIRE = { ...MOULDING, half: HALF * 0.66, thick: 2.2 };
+/** the wire between two groups: a half-round rod (the moulding's broad bead alone; with the slim bead beside it the
+ *  two ended at different depths in a frame's side, a step at each end), two thirds of the moulding's width and
+ *  standing lower, and how far each end runs in under the outer edge of the frame's side it meets, cut square
+ *  there: the side's broad bead stands over the wire from there in (ends rounded on the sides' middle lines stood
+ *  over each side's groove and slim bead: a patch on the frame, seen from its slot) */
+const WIRE = { ...MOULDING, half: HALF * 0.66, thick: 2.2, profile: round };
 const WIRE_UNDER = 1;
 /** how far in from its box's edge a frame's moulding starts */
 const EDGE = NEAR - HALF;

@@ -40,13 +40,16 @@ the painted ones ("style reference only, skill images stay as they were"). Decis
   own, 4 px from the next, so two mouldings stood between every two skills. The skills are in one frame now, a
   single moulding between each two (`sculptSlotStrip`).
 - "lets connect these two with a wire, in same style": the potion's slot stands apart from the skills' in a frame
-  of its own (the page's `.slot.sep`), and a slimmer length of the same moulding crosses the gap at half height.
+  of its own (the page's `.slot.sep`), and a slim rod of the same gold (the moulding's broad bead alone) crosses the
+  gap at half height.
 - "wire overflowing to each of its neighbor cells .. few pixels, but visible, need to fix... it should seamlessly
   connect, not look like a patch", and of the energy's rails at the potion's frame, "also here": the wire's ends
   were round, on the sides' middle lines, and stood over each side's groove and slim bead; the rails, which run on
   under the potion's slot for the chevron, showed as specks in the hairline between the moulding and the slot's
   face. The wire is cut square 1 px under each frame's outer edge, where the side's broad bead stands over it
-  (`sculptWire`), and each group's frame has a black ground under it (`GROUND` in `hotbarPanel.ts`).
+  (`sculptWire`), and is a half-round rod: as a twin bead its slim bead and its body ended at different depths in a
+  side, a step at each end that a reviewer failed at 4K, and ends swelled to the frame's own moulding read as knobs;
+  and each group's frame has a black ground under it (`GROUND` in `hotbarPanel.ts`).
 
 Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`), no orbs.
 
