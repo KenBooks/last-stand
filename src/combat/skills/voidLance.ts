@@ -17,6 +17,8 @@ import { armsScale, seenFromArms, viewMode } from '../../core/renderer';
 import { eyesPortal } from '../../core/eyesEffects';
 import { rand } from '../../util';
 import { hurtProp, PROP_DAMAGE } from '../../world/destructible';
+import { yardAimBlocked, yardBinds } from '../../game/yardBounds';
+import { yardClearance, YARD_FADE } from '../../data/village';
 import type { Obstacle } from '../../types';
 import type { ChannelSkill, Needs } from './types';
 import type { LightSlot } from '../../fx/lights';
@@ -264,6 +266,8 @@ const skill: ChannelSkill<LanceState> = {
   ],
   channel: true,
   warm: () => [new Mesh(beamGeo, beamMaterial(false)), new Mesh(portalGeo, portalMaterial())],
+  // (the yard's fence holds its start: aimed outside it, nothing starts)
+  canStart: (player) => !yardAimBlocked(player.aim.x, player.aim.z),
   start(player, rawDef) {
     const outerMat = beamMaterial(false), coreMat = beamMaterial(true), portalMat = portalMaterial();
     const outer = new Mesh(beamGeo, outerMat), core = new Mesh(beamGeo, coreMat), portal = new Mesh(portalGeo, portalMat);
@@ -416,8 +420,26 @@ const skill: ChannelSkill<LanceState> = {
     if (blocker && st.firing) hurtProp(blocker, PROP_DAMAGE.beam * dt);
     const edge = G.arena.radius + 1;
     for (let k = 0; k < 20 && Math.hypot(from.x + _dir.x * len, from.z + _dir.z * len) > edge; k++) len *= 0.95;
+    // (the yard's fence holds its reach: it ends within the fade band past the fence, never popping beyond it)
+    let yardFade = 1;
+    if (yardBinds()) {
+      const ex = from.x + _dir.x * len, ez = from.z + _dir.z * len;
+      const clear = yardClearance(ex, ez);
+      if (clear <= -YARD_FADE) {
+        // (back along the beam to the fade band's end)
+        let lo = 0, hi = len;
+        for (let k = 0; k < 20; k++) {
+          const mid = (lo + hi) / 2;
+          if (yardClearance(from.x + _dir.x * mid, from.z + _dir.z * mid) <= -YARD_FADE) hi = mid;
+          else lo = mid;
+        }
+        len = lo;
+      }
+      const endClear = yardClearance(from.x + _dir.x * len, from.z + _dir.z * len);
+      yardFade = endClear >= 0 ? 1 : Math.max(0, (endClear + YARD_FADE) / YARD_FADE);
+    }
 
-    const fadeIn = Math.min(1, ft / 0.12);
+    const fadeIn = Math.min(1, ft / 0.12) * (0.25 + 0.75 * yardFade);
     // it bursts out wide and settles
     // (its width breathes about once a second: at 4.8 times a second, seen along its length in third person, its
     // light in a sixteenth of the screen swung a tenth of white each way, 3 flashes in a second in the forest,

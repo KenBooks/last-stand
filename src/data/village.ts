@@ -98,6 +98,21 @@ export function inYard(x: number, z: number): boolean {
   return Math.abs(across) < YARD.halfX - YARD_IN && Math.abs(along) < YARD.halfZ - YARD_IN;
 }
 
+/** How far past the fence a flight may go before it is gone (m): it fades within this of the fence, never popping. */
+export const YARD_FADE = 0.5;
+/** How far a point stands inside the yard's fence (m, negative outside): the least of its distances to its sides. */
+export function yardClearance(x: number, z: number): number {
+  const [across, along] = worldToYard(x, z);
+  return Math.min(YARD.halfX - Math.abs(across), YARD.halfZ - Math.abs(along));
+}
+/** A point kept inside the yard's fence, `margin` m in from it (the yard's own frame clamped, then laid back). */
+export function yardClamp(x: number, z: number, margin = 0): Spot {
+  const [across, along] = worldToYard(x, z);
+  const cx = Math.max(-YARD.halfX + margin, Math.min(YARD.halfX - margin, across));
+  const cz = Math.max(-YARD.halfZ + margin, Math.min(YARD.halfZ - margin, along));
+  return yardToWorld(cx, cz);
+}
+
 /** The ghost by the yard's gate, outside its fence (a foe of a first wave as the training grounds show one, game/ghost.ts):
  *  where it stands and the way it faces (rad about y: 0 faces +z), out of the yard toward the road that comes to the
  *  gate. Talked to, it opens the training grounds (from play: "lets add a ghost enemy near training place in village

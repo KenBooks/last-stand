@@ -24,6 +24,8 @@ import { groundHeight } from '../../world/arena';
 import { arrowGeometry, ARROW } from '../../entities/models/bow';
 import { clamp, rand, smooth } from '../../util';
 import { arrowBlow, arrowMat, arrowMesh, intoGround, intoProp, intoFoe, intoWater, inWater, fetchSound, reloadSound, FWD, streakGeo, streakMat } from './ranger';
+import { yardAimBlocked, yardBinds } from '../../game/yardBounds';
+import { yardClamp } from '../../data/village';
 import type { Obstacle } from '../../types';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
@@ -170,6 +172,8 @@ const skill: ChannelSkill<RainState> = {
   channel: true, anim: 'bow',
   hits: (def) => [{ per: 'arrow', base: (def as Def).damage, type: 'physical', note: `${(def as Def).missiles} arrows a volley` }],
   warm: () => { const st = new InstancedMesh(streakGeo, streakMat, 1); st.count = 1; return [new Mesh(floorPatch(0.9, 1, 1, 8), additive(LEAF, 1.2, 0.5)), arrowMesh(), st]; },
+  // (the yard's fence holds its area: aimed outside it, nothing starts)
+  canStart: (player) => !yardAimBlocked(player.aim.x, player.aim.z),
   start(player, rawDef) {
     const def = rawDef as Def;
     const q = player.cls.quiver;
@@ -281,6 +285,11 @@ const skill: ChannelSkill<RainState> = {
     if (d > 1e-3) { const k = Math.min(1, FOLLOW * dt / d); s.center.x += dx * k; s.center.z += dz * k; }
     // (its way there kept as far out from him: straight across past him, it went over his head)
     areaAt(player, rawDef as Def, s.center.x, s.center.z, s.center);
+    // (the yard's fence holds its area: what flies out of it fades at the fence, so the area never leaves it)
+    if (yardBinds()) {
+      const [cx, cz] = yardClamp(s.center.x, s.center.z, (rawDef as Def).radius);
+      s.center.x = cx; s.center.z = cz;
+    }
     // volley after volley: (the first arrow from the quiver,) drawn, loosed, the next one taken and nocked
     const sp = pace(player), D = DRAW / sp, A = AFTER / sp;
     s.cyc += dt;

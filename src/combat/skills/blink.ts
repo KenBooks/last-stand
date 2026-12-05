@@ -20,6 +20,7 @@ import { dazeEnemy } from '../damage';
 import { floorPatch, lay } from '../../fx/floorPatch';
 import { rand } from '../../util';
 import { Readiness } from './readiness';
+import { yardAimBlocked } from '../../game/yardBounds';
 import type { InstantSkill, Needs } from './types';
 import type { Player } from '../../entities/player';
 
@@ -122,7 +123,7 @@ function showLanding(player: Player, def: Def, target: Vec3 | null, dt: number):
   const p = previewFor(), at = landAt(player.pos, player.radius, def, target);
   p.ring.visible = p.disc.visible = p.column.visible = true;
   const floor = groundHeight(at.x, at.z);
-  p.ready.show(player, def, { x: at.x, y: floor + COUNT_Y, z: at.z }, dt);
+  p.ready.show(player, def, { x: at.x, y: floor + COUNT_Y, z: at.z }, dt, yardAimBlocked(target.x, target.z));
   p.ring.userData.countdown = p.ready.second || null;
   for (const [glow, bright] of p.glows) p.ready.tint(glow.color, _green, bright);
   for (const [mesh, g] of [[p.ring, p.ringG], [p.disc, p.discG]] as const) {
@@ -200,6 +201,8 @@ const skill: InstantSkill = {
   blinks: true,
   warm: () => [new Mesh(ringGeo(), additive(GREEN, 1.6, 0.85)), new Mesh(column(), columnMat())],
   aim: (player, def, target, dt) => showLanding(player, def as Def, target, dt),
+  // (the yard's fence holds teleports: aimed outside it, nothing casts, red as any invalid aim)
+  canCast: (player, _def, target) => !yardAimBlocked(target.x, target.z),
   cast(player, rawDef, target) {
     const def = rawDef as Def;
     const from = player.pos.clone(), to = landAt(from, player.radius, def, target);

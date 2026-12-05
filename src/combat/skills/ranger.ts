@@ -31,6 +31,7 @@ import { DUMMY_SACK_BOTTOM } from '../../data/foes/dummy';
 import type { Obstacle } from '../../types';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
+import { yardBinds, yardClearance } from '../../game/yardBounds';
 import type { InstantSkill, Needs } from './types';
 
 export const GRAVITY = 9.81;
@@ -224,6 +225,8 @@ function fly(proj: Projectile, dt: number): void {
   _v.copy(proj.vel).normalize();
   proj.mesh.quaternion.setFromUnitVectors(FWD, _v);
   _p.copy(proj.pos).addScaledVector(_v, ARROW / 2);
+  // (the yard's fence holds arrows: past it they dissipate, never sticking outside it)
+  if (yardBinds() && yardClearance(_p.x, _p.z) < 0) { proj.kill(); return; }
   if (_p.y <= groundHeight(_p.x, _p.z)) { intoGround(_p, proj.vel); proj.kill(); return; }
   if (inWater(_p)) { intoWater(_p, proj.vel); proj.kill(); return; }
   _prev.addScaledVector(_v, ARROW / 2);

@@ -22,6 +22,8 @@ import { groundHeight } from '../../world/arena';
 import { hurtPropsIn, PROP_DAMAGE } from '../../world/destructible';
 import { floorPatch, lay } from '../../fx/floorPatch';
 import { Readiness } from './readiness';
+import { yardAimBlocked, yardBinds } from '../../game/yardBounds';
+import { yardClamp } from '../../data/village';
 import type { InstantSkill, Needs } from './types';
 import type { Player } from '../../entities/player';
 
@@ -179,7 +181,7 @@ function showArea(player: Player, def: Def, target: Vec3 | null, dt: number): vo
   }
   const p = previewFor(), at = inArena(target, _at), r = def.radius;
   p.ring.visible = p.disc.visible = true;
-  p.ready.show(player, def, { x: at.x, y: groundHeight(at.x, at.z) + COUNT_Y, z: at.z }, dt);
+  p.ready.show(player, def, { x: at.x, y: groundHeight(at.x, at.z) + COUNT_Y, z: at.z }, dt, yardAimBlocked(target.x, target.z));
   for (const [glow, bright] of p.glows) p.ready.tint(glow.color, _colour, bright);
   for (const [mesh, g] of [[p.ring, p.ringG], [p.disc, p.discG]] as const) {
     mesh.position.set(at.x, 0, at.z);
@@ -197,6 +199,8 @@ const skill: InstantSkill = {
   },
   warm: () => [new Mesh(meteorGeo, getMeteorMat()), new Mesh(streakGeo, streakMaterial()), new Mesh(ringGeo(), additive(COLOR, 1.5, 0.8))],
   aim: (player, def, target, dt) => showArea(player, def as Def, target, dt),
+  // (the yard's fence holds what falls: aimed outside it, nothing casts, red as any invalid aim)
+  canCast: (player, _def, target) => !yardAimBlocked(target.x, target.z),
   cast(player, rawDef, target) {
     const def = rawDef as Def;
     sfx.starfallCall();
@@ -205,6 +209,11 @@ const skill: InstantSkill = {
     for (let i = 0; i < def.shards; i++) {
       const a = Math.random() * Math.PI * 2, r = i === 0 ? 0 : rand(0.6, def.scatter);
       const land = inArena({ x: target.x + Math.cos(a) * r, z: target.z + Math.sin(a) * r }, new Vec3());
+      // (the yard's fence holds what falls: a crystal aimed out with the scatter lands inside it instead)
+      if (yardBinds()) {
+        const [cx, cz] = yardClamp(land.x, land.z, 0);
+        land.x = cx; land.z = cz;
+      }
       land.y = groundHeight(land.x, land.z);
       dropMeteor(player, def, land, i * 0.14, fall);
     }

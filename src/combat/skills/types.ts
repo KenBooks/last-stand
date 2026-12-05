@@ -65,6 +65,8 @@ export interface ChannelSkill<S = unknown> extends SkillBase {
   start(player: Player, def: SkillDef): S;
   tick(player: Player, def: SkillDef, dt: number, state: S): void;
   stop(player: Player, def: SkillDef, state: S): void;
+  /** Whether it may start now (the yard's fence: aimed outside it, nothing starts): refused, costing nothing. */
+  canStart?(player: Player, def: SkillDef): boolean;
   /** fills in the pose's action each frame (a bow's channel: its draw, its loose and where it aims, as a shot's) */
   pose?(player: Player, def: SkillDef, state: S, action: ActionState): void;
   /** its drain's share of its `cost` a second now (Rampage's, growing as it's held); none: all of it */
