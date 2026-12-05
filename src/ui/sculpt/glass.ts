@@ -60,14 +60,10 @@ export function liquidSphere(size: number, hue: GlassHue, emblem?: Uint8ClampedA
     // (the body: deep toward the rim, where the glass turns away and the liquid is seen through more of itself)
     const off = Math.hypot(u, v);
     const facing = 0.3 + 0.7 * depth * depth;
-    const dark = eased(0.5, 1, off);
-    const core = Math.exp(-(u * u + (v - 0.12) * (v - 0.12)) / 0.2);
+    const dark = eased(0.58, 1, off);
     const sheen = eased(0.1, 1.1, -v * 0.85 - u * 0.5) * depth * 0.5;
-    // (the light at its foot: a crescent along the rim there, and a softer pool over it)
-    const fromFoot = Math.atan2(-u, v);
-    const crescent = Math.exp(-((off - 0.76) * (off - 0.76)) / 0.03 - (fromFoot * fromFoot) / 0.55);
-    const pool = 0.6 * Math.exp(-(u - 0.04) * (u - 0.04) * 3 - (v - 0.7) * (v - 0.7) * 9);
-    const glow = Math.max(crescent, pool) * (0.4 + 0.6 * depth);
+    // (the light gathered at its foot)
+    const glow = Math.exp(-(u - 0.04) * (u - 0.04) * 3 - (v - 0.74) * (v - 0.74) * 8.5) * (0.3 + 0.7 * depth);
     // (the emblem swells with the sphere's face, a shade darker than the liquid, lit along its foot by the glow)
     const swell = 1 / (0.8 + 0.2 * depth);
     const ex = Math.round(half + u * swell * half - 0.5);
@@ -76,9 +72,7 @@ export function liquidSphere(size: number, hue: GlassHue, emblem?: Uint8ClampedA
     const from = inside ? (ey * size + ex) * 4 : 0;
     const sunk = inside ? emblem[from + 3] / 255 : 0;
     for (let part = 0; part < 3; part++) {
-      let value = mix(hue.deep[part], hue.body[part], facing);
-      value = mix(value, Math.min(255, hue.body[part] * 1.25 + 12), core * 0.4);
-      value = mix(value, hue.rim[part], dark * 0.95);
+      let value = mix(mix(hue.deep[part], hue.body[part], facing), hue.rim[part], dark * 0.92);
       value = mix(value, hue.sheen[part], sheen * (1 - dark * 0.6));
       if (inside) value = mix(value, emblem[from + part] * (1 - dark * 0.5), sunk * 0.9);
       value += (hue.glow[part] - value * 0.3) * glow * (1 - sunk * 0.3) * 1.2;
@@ -111,8 +105,8 @@ export function sphereShine(size: number, hue: GlassHue): Uint8ClampedArray {
     };
     const band = (radius: number, thin: number): number => Math.exp(-((off - radius) * (off - radius)) / (thin * thin));
     const sheen = 0.2 * band(0.84, 0.05) * along(-2.45, 0.55);
-    const rim = 0.5 * band(0.95, 0.035) * along(0.75, 0.7);
-    const shadow = 0.36 * eased(0.8, 1, off) * along(-2.3, 1.1);
+    const rim = 0.38 * band(0.95, 0.035) * along(0.75, 0.7);
+    const shadow = 0.6 * eased(0.72, 1, off) * along(-2.3, 1.1);
     const white = clamp01(glint + sheen);
     const light = white + rim;
     const alpha = clamp01(light + shadow * (1 - light));
@@ -132,13 +126,13 @@ export function tubeColumn(count: number, hue: GlassHue): Uint8ClampedArray {
   for (let i = 0; i < count; i++) {
     const v = ((i + 0.5) / count) * 2 - 1;
     const lip = eased(-0.9, -1, v) + eased(0.94, 1, v);
-    const streak = Math.exp(-((v + 0.82) * (v + 0.82)) / 0.0012);
+    const streak = Math.exp(-((v + 0.8) * (v + 0.8)) / 0.003);
     const body = eased(0.55, -0.95, v);
     const foot = Math.exp(-((v - 0.84) * (v - 0.84)) / 0.004);
     for (let part = 0; part < 3; part++) {
       let value = mix(hue.rim[part] * 0.5 + hue.deep[part] * 0.5, hue.body[part] * 1.25, body * body);
-      value = mix(value, hue.sheen[part] * 0.5 + 128, streak * 0.9);
-      value += (hue.body[part] * 0.7 + hue.glow[part] * 0.3) * foot * 1.1;
+      value = mix(value, hue.sheen[part] * 1.2, streak * 0.9);
+      value += (hue.body[part] * 0.9 + hue.glow[part] * 0.1) * foot * 0.75;
       value *= 1 - lip * 0.75;
       pixels[i * 4 + part] = value;
     }

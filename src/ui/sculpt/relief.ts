@@ -79,27 +79,13 @@ export function folded(at: number): Profile {
   return (v) => (v < at ? (v + 1) / (at + 1) : (1 - v) / (1 - at));
 }
 
-/** A member of a moulding: from `from` to `to` across it (-1 to 1), `high` (0 to 1), a half-round or `flat`. */
-export interface Member {
-  from: number;
-  to: number;
-  high: number;
-  flat?: boolean;
-}
-
-/** A moulding of several members side by side (a step, a bead, a channel left between two of them...): at each
- *  point across it, the highest member there. */
-export function moulded(members: readonly Member[]): Profile {
+/** A moulding of two half-rounds side by side, a groove between them: a slim one (`slim` of the other's
+ *  height) along its -1 edge and a broad one over the rest. */
+export function twinBead(slim: number): Profile {
   return (v) => {
-    let highest = 0;
-    for (const member of members) {
-      if (v < member.from || v > member.to) continue;
-      const middle = (member.from + member.to) / 2;
-      const half = (member.to - member.from) / 2;
-      const high = member.flat ? member.high : member.high * round((v - middle) / half, 0);
-      highest = Math.max(highest, high);
-    }
-    return highest;
+    const small = slim * round((v + 0.78) / 0.22, 0);
+    const broad = round((v - 0.26) / 0.74, 0);
+    return Math.max(small, broad);
   };
 }
 

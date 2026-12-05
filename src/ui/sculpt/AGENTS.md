@@ -14,6 +14,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's
   with their `.ts` extension, so `npm run bar-art` (`tools/barart`) runs them in Node and shows a piece beside a
   reference in a second. The game paints the same pixels into a picture once a scale.
 - **Everything procedural, nothing a bitmap**: a piece is numbers in code (`../barSculpt.ts`), made as the page runs.
+- **The owner's eye leads, over a reviewer's**: an adversarial review failed the first sculpted orb on every part
+  (its leaves a fan of like blades, its rings of one thickness, its emblem hard-edged), and three rounds answered it
+  with small leaves on wandering stems, a stepped moulding, a rimless emblem and softer gold. Shown both, the owner
+  picked the first: "I like this more than the latest one, more coherent". A piece's parts are few, bold and of one
+  family (one fan, one moulding, one jewel); a review's list of faults is weighed against that before it is followed.
 - Units: a form is given in px of the art; a relief holds `k` samples to a px, and its heights in samples, so a
   slope read off it is true at any scale.
 
@@ -28,8 +33,7 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's
   by the glow: drawn over the glass in one flat tone it read as a sticker. The liquid, the empty glass and what lies
   on the glass are three layers, so the game cuts the liquid alone to the value.
 - `light.ts`: one key light from the upper left and a little toward the eye, a warm bounce from below, a ramp from
-  the metal's shadow to its highlight (the gold's tones sampled off the reference: a brown shadow, a tan body, a
-  cream highlight), a tight glint. The key counts cubed, so a face must turn well toward the light to be bright:
+  the metal's shadow to its highlight (the gold: a brown shadow, a warm body, a cream highlight), a tight glint. The key counts cubed, so a face must turn well toward the light to be bright:
   squared, every leaf was cream all over. A hollow darkens by how far it lies under its neighbourhood, a piece's
   shadow is thrown along the light on what lies lower, and the ground gets that shadow and a dark gathered against
   the piece, which seats it on the world. A sample is lit at the steepest as a slope of `STEEPEST`: a piece's edge

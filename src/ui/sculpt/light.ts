@@ -48,11 +48,11 @@ const unit = (x: number, y: number, z: number): [number, number, number] => {
 export const STUDIO: Lighting = {
   key: unit(-0.42, -0.68, 0.6),
   bounce: unit(0.25, 0.8, 0.45),
-  hollow: 0.9,
+  hollow: 0.55,
   hollowWide: 2.5,
-  thrown: 5,
+  thrown: 7,
   shade: 0.6,
-  groundShade: 0.45,
+  groundShade: 0.55,
   contactWide: 1.6,
   contact: 0.85,
 };
@@ -205,11 +205,11 @@ export function shrunk(pixels: Uint8ClampedArray, w: number, h: number, by: numb
 /** Antique gold, from its shadow to its highlight (the bar's metalwork). */
 export const GOLD: Look = {
   ramp: [
-    [0, 10, 7, 5], [0.1, 39, 22, 13], [0.26, 70, 44, 27], [0.42, 112, 80, 48], [0.58, 160, 120, 76],
-    [0.74, 202, 164, 112], [0.9, 240, 208, 150], [1, 251, 228, 180],
+    [0, 12, 7, 4], [0.1, 36, 19, 10], [0.26, 78, 46, 22], [0.42, 132, 88, 42], [0.58, 174, 124, 66],
+    [0.74, 212, 166, 102], [0.9, 244, 208, 142], [1, 253, 230, 176],
   ],
   shine: 38, gloss: 0.75, glint: [255, 240, 205],
-  key: 0.9, bounce: 0.42, room: 0.24,
+  key: 1.05, bounce: 0.34, room: 0.12,
 };
 
 /** Dark iron, what the gold is set in. */
@@ -221,9 +221,9 @@ export const IRON: Look = {
 
 /** A jewel cut of gold: brighter than the metalwork, each facet its own tone, a hot glint. */
 export const JEWEL: Look = {
-  ramp: [[0, 70, 38, 12], [0.3, 150, 96, 36], [0.6, 214, 160, 70], [0.85, 246, 206, 120], [1, 255, 236, 180]],
-  shine: 22, gloss: 0.8, glint: [255, 248, 220],
-  key: 0.9, bounce: 0.4, room: 0.12,
+  ramp: [[0, 60, 34, 14], [0.3, 150, 100, 44], [0.6, 228, 178, 92], [0.85, 255, 226, 150], [1, 255, 246, 210]],
+  shine: 16, gloss: 1.1, glint: [255, 250, 225],
+  key: 1.05, bounce: 0.4, room: 0.16,
 };
 
 /** Plain clay, for looking at a relief's forms without its colours. */
@@ -248,12 +248,12 @@ export const SUNK: Lighting = {
 
 /** What is sunk in the health's liquid: its raised lines, and the dark ground they stand on. */
 export const CRIMSON: Look = {
-  ramp: [[0, 30, 2, 6], [0.4, 78, 6, 14], [0.75, 128, 14, 22], [1, 178, 40, 36]],
-  shine: 18, gloss: 0.15, glint: [255, 170, 140],
+  ramp: [[0, 26, 1, 5], [0.3, 70, 5, 12], [0.6, 132, 14, 22], [0.85, 198, 46, 42], [1, 240, 118, 84]],
+  shine: 18, gloss: 0.3, glint: [255, 170, 140],
   key: 0.9, bounce: 0.25, room: 0.14,
 };
 export const CRIMSON_GROUND: Look = {
-  ramp: [[0, 18, 1, 4], [1, 52, 4, 10]],
+  ramp: [[0, 22, 1, 4], [1, 64, 5, 12]],
   shine: 10, gloss: 0, glint: [0, 0, 0],
   key: 0.6, bounce: 0.2, room: 0.2,
 };
