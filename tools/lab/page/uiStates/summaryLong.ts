@@ -54,6 +54,9 @@ function plant(on: boolean): void {
   if ('summaryPlant' in summaryPanel) Object.assign(summaryPanel.summaryPlant, { rests: on, scrollsWhole: on });
 }
 
+/** how far over its size the stash went in the player's bank ("your stash holds 269 over its 40") */
+const STASH_OVER = 269;
+
 const STATE: Steps = {
   order: 487,
   inRun: true,
@@ -63,7 +66,9 @@ const STATE: Steps = {
     plant(asked.canary);
     firstAt = lastAt = Infinity;
     const began = performance.now();
-    showSummary({ outcome: 'banked', wave: WAVE, score: 9_390, kills: 127, bag: longBag() });
+    // (both stores full, as the player's were: the subtitle at its longest, its red line over the list)
+    const bag = longBag();
+    showSummary({ outcome: 'banked', wave: WAVE, score: 9_390, kills: 127, bag, toStash: bag, over: STASH_OVER });
     chipCount = document.querySelectorAll('#summary .sm-items .chip').length;
     // (no input at all: the player who waited)
     await lab.until(() => {
