@@ -47,6 +47,7 @@ import { waveCome, waveLine, type WaveCome } from './perfWave';
 import { bodyCensus, censusLines } from './bodyRecords';
 import type { EnemyId } from '../../../src/data/enemies';
 import { crowdComing, crowdPictures, foesSeen, wholeAndCopy, type Coming, type Seen } from './perfComing';
+import { isSwarmCoreFrameActive, SC_OUT_PACKED } from '../../../src/entities/swarmCoreBridge';
 
 /** three's renderer as a tree before #973 has it (an A/B's other commit): its render, which this tree hasn't got */
 type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
@@ -642,12 +643,16 @@ async function comingPhase(lab: Lab, crowd: Coming, kind: EnemyId, lines: string
   problems: string[]): Promise<Phase> {
   const seen: number[] = [];
   const alive: number[] = [];
+  const packed: number[] = [];
+  let kept = 0;
   let first: Seen | null = null;
   const phase = await timePhase(lab, `${crowd.foes.length} ${kind}s coming`, COMING_FRAMES, () => {
     const count = foesSeen(crowd.foes);
     first ??= count;
     seen.push(count.seen);
     alive.push(count.alive);
+    if (isSwarmCoreFrameActive()) kept++;
+    packed.push(crowd.foes.filter((foe) => (foe.swarmOutFlags & SC_OUT_PACKED) !== 0).length);
     return {};
   });
   const seenMedian = quantile(seen.toSorted((a, b) => a - b), 0.5);
@@ -655,6 +660,10 @@ async function comingPhase(lab: Lab, crowd: Coming, kind: EnemyId, lines: string
   lines.push(`in the camera's view: ${Math.min(...seen)} at least, ${seenMedian} in the median frame, of `
     + `${aliveMedian} alive, the top view's zoom ${crowd.zoom.toFixed(2)} (1: the game's own)`);
   if (first) lines.push(`  the first frame's unseen, past each edge: ${edgesPast(first)}`);
+  // which code stepped the crowd: the kept swarm (#1154's SwarmCore, Bulwark's SwarmKept since) or the page's
+  const packedMedian = quantile(packed.toSorted((a, b) => a - b), 0.5);
+  lines.push(`the kept swarm stepped the crowd in ${kept} of ${seen.length} frames, ${packedMedian} foes packed `
+    + 'by it in the median frame');
   if (seenMedian < aliveMedian * COMING_SEEN) problems.push(`the crowd was not all in view: ${seenMedian} of ${aliveMedian}`);
   return phase;
 }
