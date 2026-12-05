@@ -30,6 +30,9 @@ export interface LevelSwitchOptions {
   canary?: boolean;
   /** switched in a run on this battleground, its first wave's foes come, not in the village */
   biome?: BiomeId;
+  /** each switch also timed by the browser's clock: how long its pipelines took aside, its longest frame (these vary
+   *  run to run, so they're said only when asked) */
+  timed?: boolean;
 }
 
 /** the most frames a run's step may take (its countdown, its first foes) */
@@ -67,6 +70,10 @@ interface Switched {
   late: number;
   /** still waiting after `SETTLE_MOST` frames */
   hung: boolean;
+  /** by the browser's clock (ms): from the switch until it drew whole, and its longest frame (the game's step, its
+   *  draw and the wait for the browser's next frame) */
+  realMs: number;
+  longestMs: number;
 }
 
 const nameOf = (stop: Stop): string => `${stop.level}@${Math.round(stop.share * 100)}`;
@@ -84,31 +91,43 @@ const waiting = (): boolean => PIPELINES.compiling > 0 || rustSwitching();
 /** The page put at `stop` and stepped until it draws whole; what each frame left out on the way. */
 async function switchTo(lab: Lab, stop: Stop, pictures: Pictured[] | null): Promise<Switched> {
   const late = PIPELINES.late;
-  const done: Switched = { stop, frames: 0, leftOut: 0, framesLeftOut: 0, late: 0, hung: false };
+  const done: Switched = {
+    stop, frames: 0, leftOut: 0, framesLeftOut: 0, late: 0, hung: false, realMs: 0, longestMs: 0,
+  };
+  const clock = window.__labClock;
+  const began = clock.realNow();
+  let picturesMs = 0;
   if (resolutionSetting() !== stop.share) setResolution(stop.share);
   if (qualityLevel() !== stop.level) setQuality(stop.level);
   let settled = 0;
   while (settled < AFTER_FRAMES && done.frames < SETTLE_MOST) {
     PIPELINES.unready = 0;
-    await window.__labClock.realFrame();
+    const frameBegan = clock.realNow();
+    await clock.realFrame();
     await lab.step(1);
+    done.longestMs = Math.max(done.longestMs, clock.realNow() - frameBegan);
     done.frames++;
     if (PIPELINES.unready > 0) done.framesLeftOut++;
     done.leftOut += PIPELINES.unready;
     if (pictures && PICTURED_FRAMES.includes(done.frames)) {
+      const pictureBegan = clock.realNow();
       pictures.push(await lab.screen(`${nameOf(stop)}: frame ${done.frames} after the switch`,
         [`${PIPELINES.unready} draws left out on it, ${PIPELINES.compiling} pipelines compiling`]));
+      // (the picture's own time left out of the switch's)
+      picturesMs += clock.realNow() - pictureBegan;
     }
     settled = waiting() ? 0 : settled + 1;
   }
   done.hung = waiting();
   done.late = PIPELINES.late - late;
+  done.realMs = clock.realNow() - began - picturesMs;
   return done;
 }
 
-const lineOf = (from: Stop, done: Switched): string => `${nameOf(from)} -> ${nameOf(done.stop)}: `
-  + `${done.leftOut} draws left out over ${done.framesLeftOut} of ${done.frames} frames, ${done.late} pipelines `
-  + 'first asked for in play';
+const lineOf = (from: Stop, done: Switched, timed: boolean): string => `${nameOf(from)} -> `
+  + `${nameOf(done.stop)}: ${done.leftOut} draws left out over ${done.framesLeftOut} of ${done.frames} frames, ${done.late} pipelines `
+  + 'first asked for in play'
+  + (timed ? `; drawn whole after ${Math.round(done.realMs)} ms, its longest frame ${Math.round(done.longestMs)} ms` : '');
 
 export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions): Promise<Report> {
   const stops = (options.stops?.length ? options.stops : ['verylow@25', 'high']).map(stopOf);
@@ -134,7 +153,7 @@ export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions):
     let from = stops[0];
     for (const stop of stops.slice(1)) {
       const done = await switchTo(lab, stop, moments);
-      lines.push(lineOf(from, done));
+      lines.push(lineOf(from, done, Boolean(options.timed)));
       counts[`${nameOf(from)}->${nameOf(stop)} left out`] = done.leftOut;
       if (done.hung) problems.push(`${nameOf(from)} -> ${nameOf(stop)} still waited after ${done.frames} frames`);
       if (done.leftOut > 0 && !options.canary) {
