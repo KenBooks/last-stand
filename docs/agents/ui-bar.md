@@ -183,6 +183,18 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   1920 by 1080, 2.6 MB at 4K), a set for the window's scale and one for the full screen's, a third only once the window has had a third
   size (`SETS_KEPT`); one set before. The second set is the worker's time over again as the game loads, off the
   main thread. Touch draws none of it.
+- **Nothing is read back off a canvas as the bar is painted.** A run's soft rows (`softRows`) are read from the
+  opacity down its piece's two run columns, kept with the piece as the worker's pixels are taken (`Made.edges`,
+  `runColumn` in `barPieceStore.ts`: two columns a piece, a few hundred bytes), and the pieces' canvases are kept in
+  memory (`willReadFrequently`: they are only ever copied into the atlas's rows, which are in memory too). Each run
+  read its column off the piece's canvas (`getImageData`), four reads in the frame a set is first painted, of a
+  canvas the browser keeps on the GPU: each waits for the GPU process, behind whatever it is compiling. The owner's
+  report from a lobby's first seconds (SJ7N-P529) had 132 ms of one frame painting the panels' texts as the bar
+  first showed; on the lent 4080, alone, the two frames that first paint a set went from 35 to 41 ms to 24 to 26
+  (`lab barshow --ab`, a warm boot and a cold one), the others as before (15 to 18 ms a change of the window with
+  the bag open, 27 the first full screen). What is left of such a frame is not the bar's: over a whole run the
+  panels' paints are some 5 ms an event and their rows sent 2, the rest the bag's own opening (the page's layout
+  held, its sheets followed) and the frame's draw. The 132 ms was not reproduced, in the lab or on the 4080.
 - The worker's script is 16 kB of the build.
 
 ## Checking it
@@ -194,7 +206,11 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   cold and again. It starts as a window on a larger screen (`BAR_SCREEN`), on a slow device's clock. Every one is
   whole from its first frame. `--canary` plants each old way over its own events: a few paints a frame (the first
   show 73% apart, whole after 5 frames), the bag's room read stale (44% for a frame), one set kept and none made
-  ahead (10% for 12 to 15 frames, every time). It counts what is drawn, where `resize --hud` counts what is
+  ahead (10% for 12 to 15 frames, every time), a canvas read back each frame. Each event's own frame and the frames
+  after it say what they painted (52 to 56 pictures, 367 to 691 thousand pixels, at a first show or a change of the
+  window; 1 to 8 for the bag in the yard) and the canvases read back, none allowed, then their times by the
+  browser's clock: the counts are the same every run, the times are not (one frame read 45 and 81 ms on the shared
+  PC), so time a change on a lent PC, exclusive. It counts what is drawn, where `resize --hud` counts what is
   painted: a stretched old piece is painted, and that check passed while the owner saw the redraw.
 - `npm run lab -- resize --hud` watches the HUD frame by frame through leaving full screen and coming back: no
   frame with a text or a picture unpainted, the bar's pieces changed in one frame, and made before the lobby first

@@ -10,8 +10,38 @@
 import { sculptPiece, type Piece, type PieceName } from './barPieces.ts';
 import { waitsFor } from './kit/svgArt';
 
-/** A piece as made: for which pixels a px of the HUD, and which making of any piece it is (a picture's key). */
-export interface Made { ratio: number; canvas: HTMLCanvasElement; serial: number }
+/** How opaque each pixel is down the two columns a moulding's run is cut from (`runColumn`). */
+export interface RunEdges { first: Uint8Array; last: Uint8Array }
+
+/** A piece as made: for which pixels a px of the HUD, which making of any piece it is (a picture's key), and its
+ *  run columns' opacity, kept from its pixels as it came: read back off its canvas as a run was painted
+ *  (`getImageData`, some twenty reads), they were 19 to 37 ms of the frame a new set's bar was first painted in. */
+export interface Made { ratio: number; canvas: HTMLCanvasElement; serial: number; edges: RunEdges }
+
+/** how far into a mirrored piece its run's column is read (px of the HUD: past the reach of a thrown shadow) */
+const RAIL_CLEAR = 8;
+
+/** The column of a piece `w` pixels wide, made at `ratio`, that a moulding's run is cut from: its last, or for a
+ *  mirrored piece (`last` false) one clear of its first, which are short of the shadows thrown from past its edge. */
+export function runColumn(w: number, ratio: number, last: boolean): number {
+  return last ? w - 1 : Math.min(w - 1, Math.ceil(RAIL_CLEAR * ratio));
+}
+
+/** The opacity of each row of `piece`'s `column`. */
+function opacityDown(piece: Piece, column: number): Uint8Array {
+  const down = new Uint8Array(piece.h);
+  for (let row = 0; row < piece.h; row++) down[row] = piece.pixels[(row * piece.w + column) * 4 + 3];
+  return down;
+}
+
+/** `piece`, made at `ratio`, as it's kept. */
+function madeOf(piece: Piece, ratio: number): Made {
+  const edges = {
+    first: opacityDown(piece, runColumn(piece.w, ratio, false)),
+    last: opacityDown(piece, runColumn(piece.w, ratio, true)),
+  };
+  return { ratio, canvas: canvasOf(piece.pixels, piece.w, piece.h), serial: ++serial, edges };
+}
 
 /** A piece asked for at some pixels a px of the HUD. */
 interface Job { name: PieceName; ratio: number }
@@ -65,7 +95,9 @@ function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasEl
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const context = canvas.getContext('2d');
+  // (kept in memory, not on the GPU: it is only ever copied into the atlas's rows, which are in memory too, and a
+  // copy out of a canvas on the GPU goes through the GPU's process, behind whatever it is compiling)
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   if (context) {
     const image = context.createImageData(w, h);
     image.data.set(pixels);
@@ -128,7 +160,7 @@ function take(job: Job, piece: Piece): void {
   if (ofUse(job.ratio)) {
     const key = keyOf(job.ratio);
     const next = coming.get(key) ?? new Map<PieceName, Made>();
-    next.set(job.name, { ratio: job.ratio, canvas: canvasOf(piece.pixels, piece.w, piece.h), serial: ++serial });
+    next.set(job.name, madeOf(piece, job.ratio));
     coming.set(key, next);
   }
   ask();

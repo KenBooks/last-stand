@@ -11,16 +11,22 @@
 // page starts as a window on a larger screen (`BAR_SCREEN`: the lab's own screen is its window), as a player's does,
 // so the full screen's pieces are made ahead. Read first with a set of pieces for one scale alone, every change
 // to full screen and back drew a tenth of the bar (its orbs, rails and tubes) from the other size's pieces,
-// stretched, for 13 to 15 frames.
+// stretched, for 13 to 15 frames. Each event's own frame is counted too (`framePaints.ts`): the pictures it
+// paints, and the copies it reads back off a canvas, which must be none (from the owner's report of a visit's
+// first key, 132 ms of painting in its frame: each of the bar's runs read a column of its piece back).
 import { perfClock } from '../../../src/core/perfClock';
 import { render } from '../../../src/core/renderer';
 import { BAR_ORNAMENTS } from '../../../src/ui/bottomBar';
 import { BAR_SCREEN } from '../../../src/ui/barPiecesAhead';
 import { SCULPT_PLANT, sculptedSets } from '../../../src/ui/barPieceStore';
-import { PAINT_PLANT } from '../../../src/ui/kit/kitCounts';
+import { PAINT_PLANT, onFrame } from '../../../src/ui/kit/kitCounts';
 import { openPanels } from '../../../src/ui/menus';
+import {
+  FULL, SETTLE, WINDOW, bagEvents, bagScreenEvents, canaryReport, screenEvents, squareEvents, type BarEvent,
+} from './barShowEvents';
 import { CHANGED_BY } from './changedPixels';
-import { realWait, type Lab, type Pictured, type Report, type Screen, type Tile } from './lab';
+import { addPaints, noPaints, paintsIn, paintsSaid, plantReadBack, type FramePaints } from './framePaints';
+import { realWait, type Lab, type Pictured, type Report, type Tile } from './lab';
 import { canvasOf, readOpaque } from './pixels';
 import { closeVillageHud, openVillageHud, standOnTheSquare } from './uiVillageHud';
 
@@ -29,16 +35,11 @@ export interface BarShowOptions {
   canary: boolean;
 }
 
-// 1920 by 1080 fullscreen and the reported 1920 by 912 window, both at 125% display scaling.
-const FULL: Screen = { width: 1536, height: 864, ratio: 1.25 };
-const WINDOW: Screen = { ...FULL, height: 730 };
 /** the share of the window's height, from its foot, the bar is read in */
 const STRIP = 0.3;
 /** the frames read after an event, and the browser's time between two (ms: a worker's pieces come on it) */
 const WATCHED = 40;
 const FRAME_MS = 16;
-/** the frames stepped for the bar to settle before an event */
-const SETTLE = 6;
 /** the draws at one moment before the mask's two are read: the engine's first after a change isn't its steady one */
 const STEADY_DRAWS = 3;
 /** what the page's clock adds each time it's read (ms): a slow device's, on which a frame's paints run out of
@@ -56,6 +57,8 @@ const MADE_MOST = 400;
 const BAR_BY = 48;
 /** the frames after an event's first that may still be apart: none */
 const REDRAWS_MOST = 0;
+/** the copies an event's frames may read back off a canvas: none */
+const READ_BACKS_MOST = 0;
 
 /** What the frames after an event showed. */
 interface Watched {
@@ -63,8 +66,12 @@ interface Watched {
   apart: number[];
   /** how many frames passed before every frame after was the settled picture (0: the first frame was) */
   settledAfter: number;
-  /** the longest frame, by the browser's clock (ms) */
+  /** the event's own frame and the longest of those after it, by the browser's clock (ms) */
+  changeMs: number;
   longest: number;
+  /** what the event's own frame painted and read back, and the frames after it together */
+  change: FramePaints;
+  after: FramePaints;
   /** how many of the strip's pixels are the bar's */
   barPixels: number;
   /** the first frame, the settled one, and the settled one with the bar's pixels the first had otherwise marked */
@@ -165,11 +172,23 @@ function apartShare(frame: ImageData, settled: ImageData, mask: Uint8Array, barP
 async function watch(lab: Lab, act: () => Promise<void> | void): Promise<Watched> {
   await act();
   const frames: ImageData[] = [];
+  let changeMs = 0;
   let longest = 0;
+  let change = noPaints();
+  const after = noPaints();
   for (let frame = 0; frame < WATCHED; frame++) {
     const began = window.__labClock.realNow();
-    await lab.step(1);
-    longest = Math.max(longest, window.__labClock.realNow() - began);
+    const paints = await paintsIn(async () => {
+      await lab.step(1);
+    });
+    const took = window.__labClock.realNow() - began;
+    if (frame === 0) {
+      changeMs = took;
+      change = paints;
+    } else {
+      longest = Math.max(longest, took);
+      addPaints(after, paints);
+    }
     frames.push(strip());
     await realWait(FRAME_MS);
   }
@@ -186,7 +205,14 @@ async function watch(lab: Lab, act: () => Promise<void> | void): Promise<Watched
     if (apart[frame] > SAME_WITHIN) settledAfter = frame + 1;
   }
   const first = frames[0];
-  return { apart, settledAfter, longest, barPixels, first, settled, marked: markedApart(first, settled, mask) };
+  const marked = markedApart(first, settled, mask);
+  return { apart, settledAfter, changeMs, longest, change, after, barPixels, first, settled, marked };
+}
+
+/** What an event's frames painted, in a line. */
+function paintsLine(name: string, watched: Watched): string {
+  const later = WATCHED - 1;
+  return `${name}: its frame painted ${paintsSaid(watched.change)}; the ${later} after, ${paintsSaid(watched.after)}`;
 }
 
 /** An event's line of the report: when the bar settled, and each frame's share apart until then. */
@@ -194,78 +220,6 @@ function lineOf(name: string, watched: Watched): string {
   const shares = watched.apart.slice(0, watched.settledAfter).map((share) => `${(share * 100).toFixed(1)}%`);
   const until = watched.settledAfter ? `apart from it till then: ${shares.join(' ')}` : 'whole at once';
   return `${name}: the settled picture from frame ${watched.settledAfter + 1} (${until})`;
-}
-
-/** Something that shows the bar anew, and what does it. */
-interface BarEvent { name: string; act: () => Promise<void> | void }
-
-/** The bag opened by I on the square, where it brings the bar: the bar's first show on the page, and again (shut
- *  there the bar is gone, so nothing of it is read). */
-function squareEvents(lab: Lab): BarEvent[] {
-  const again = async (): Promise<void> => {
-    openPanels(null);
-    await lab.step(SETTLE);
-    openPanels('inventory');
-  };
-  return [
-    { name: 'the bar first shown (the bag opened on the square)', act: () => openPanels('inventory') },
-    { name: 'the bar shown again (the bag shut and opened on the square)', act: again },
-  ];
-}
-
-/** The window gone full screen and back with the bag open, where the bar stands in the room the bag's panel
- *  leaves: first in the frame the bag opens (the page goes full screen by itself at a player's first gesture,
- *  `ui/autoFullScreen.ts`: where that is the key I, the bar first shows in the frame the window's size changes). */
-function bagScreenEvents(lab: Lab): BarEvent[] {
-  const withFullScreen = async (): Promise<void> => {
-    openPanels(null);
-    await lab.step(SETTLE);
-    await lab.showOn(FULL);
-    openPanels('inventory');
-  };
-  return [
-    { name: 'the bar shown as the window goes full screen (I a visit\'s first key)', act: withFullScreen },
-    { name: 'full screen left with the bag open', act: () => lab.showOn(WINDOW) },
-    { name: 'full screen entered with the bag open', act: () => lab.showOn(FULL) },
-  ];
-}
-
-/** The bag opened and shut by I in the yard, where the bar shows without it, cold and again. */
-function bagEvents(): BarEvent[] {
-  const bag = (open: boolean) => () => openPanels(open ? 'inventory' : null);
-  return [
-    { name: 'the bag opened in the yard, cold', act: bag(true) },
-    { name: 'the bag shut in the yard, cold', act: bag(false) },
-    { name: 'the bag opened in the yard again', act: bag(true) },
-    { name: 'the bag shut in the yard again', act: bag(false) },
-  ];
-}
-
-/** The window gone full screen and back, cold and again. */
-function screenEvents(lab: Lab): BarEvent[] {
-  const size = (screen: Screen) => () => lab.showOn(screen);
-  return [
-    { name: 'full screen entered, cold', act: size(FULL) },
-    { name: 'full screen left, cold', act: size(WINDOW) },
-    { name: 'full screen entered again', act: size(FULL) },
-    { name: 'full screen left again', act: size(WINDOW) },
-  ];
-}
-
-/** the canary's plants: what each is, and the event that must be read as redrawn under it (planted over its own
- *  events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept) */
-const PLANTS = [
-  { what: 'a few paints a frame', event: 'the bar first shown' },
-  { what: 'the bag\'s room read as the old window left it', event: 'full screen entered with the bag open' },
-  { what: 'one set of the bar\'s pieces kept, none made ahead', event: 'full screen entered, cold' },
-];
-
-/** The canary's report: every planted fault must be among the problems found, each pictured as it was read. */
-function canaryReport(lines: string[], problems: string[], moments: Pictured[]): Report {
-  const missed = PLANTS.filter((plant) => !problems.some((problem) => problem.startsWith(plant.event)));
-  lines.push(`canaries: ${PLANTS.length - missed.length} of ${PLANTS.length} caught`);
-  const unseen = missed.map((plant) => `canary: ${plant.what} went unseen`);
-  return { text: lines.join('\n'), problems: unseen, moments };
 }
 
 /** Frames stepped, on the browser's time, until the bar's pieces are made for the scale drawn and for the full
@@ -280,15 +234,21 @@ async function piecesMade(lab: Lab): Promise<void> {
   throw new Error('lab: barshow: the bar\'s pieces for the window and the full screen were never all made');
 }
 
-/** What a run of events showed: the report's lines, each event's longest frame, the problems and their pictures. */
-interface Shown { lines: string[]; timings: string[]; problems: string[]; moments: Pictured[] }
+/** What a run of events showed: the report's lines, what each event's frames painted, each event's frame times,
+ *  the problems and their pictures. */
+interface Shown { lines: string[]; paints: string[]; timings: string[]; problems: string[]; moments: Pictured[] }
 
 /** `events` played in turn, each watched and judged into `shown`. */
 async function play(lab: Lab, events: BarEvent[], shown: Shown): Promise<void> {
   for (const event of events) {
     const watched = await watch(lab, event.act);
     shown.lines.push(lineOf(event.name, watched));
-    shown.timings.push(`${event.name} ${watched.longest.toFixed(0)}`);
+    shown.paints.push(paintsLine(event.name, watched));
+    shown.timings.push(`${event.name} ${watched.changeMs.toFixed(0)} then ${watched.longest.toFixed(0)}`);
+    const readBacks = watched.change.readBacks + watched.after.readBacks;
+    if (readBacks > READ_BACKS_MOST) {
+      shown.problems.push(`${event.name}: ${readBacks} copies were read back off a canvas as it was painted`);
+    }
     if (watched.settledAfter <= REDRAWS_MOST) continue;
     shown.problems.push(`${event.name}: ${watched.settledAfter} frames were still apart from the settled picture`);
     shown.moments.push(pictured(event.name, watched));
@@ -300,7 +260,8 @@ export async function barShow(lab: Lab, options: BarShowOptions): Promise<Report
   const oldScreen = { width: innerWidth, height: innerHeight, ratio: devicePixelRatio };
   const oldDrawing = lab.drawing;
   const oldClock = perfClock.now;
-  const shown: Shown = { lines: [], timings: [], problems: [], moments: [] };
+  const shown: Shown = { lines: [], paints: [], timings: [], problems: [], moments: [] };
+  let readBackOut: (() => void) | null = null;
   try {
     lab.drawing = true;
     BAR_SCREEN.said = { width: FULL.width, height: FULL.height };
@@ -319,11 +280,15 @@ export async function barShow(lab: Lab, options: BarShowOptions): Promise<Report
     await lab.showOn(WINDOW);
     await openVillageHud(lab, false);
     await lab.step(SETTLE);
+    if (options.canary) readBackOut = plantReadBack(onFrame);
     await play(lab, bagEvents(), shown);
+    readBackOut?.();
+    readBackOut = null;
     SCULPT_PLANT.oneSet = options.canary;
     await lab.step(SETTLE);
     await play(lab, screenEvents(lab), shown);
   } finally {
+    readBackOut?.();
     PAINT_PLANT.budgeted = false;
     SCULPT_PLANT.oneSet = false;
     BAR_SCREEN.said = null;
@@ -335,8 +300,10 @@ export async function barShow(lab: Lab, options: BarShowOptions): Promise<Report
     lab.drawing = oldDrawing;
     await lab.showOn(oldScreen);
   }
-  const { lines, timings, problems, moments } = shown;
-  lines.push(`each event's longest frame, by the browser's clock (ms; not the same twice): ${timings.join(', ')}`);
+  const { lines, paints, timings, problems, moments } = shown;
+  lines.push(...paints);
+  const timed = 'each event\'s own frame, then the longest of those after it, by the browser\'s clock';
+  lines.push(`${timed} (ms; not the same twice): ${timings.join(', ')}`);
   if (options.canary) return canaryReport(lines, problems, moments);
   return { text: lines.join('\n'), problems, moments };
 }

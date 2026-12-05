@@ -5,15 +5,12 @@
 // each of its pieces at once), and a change of the window's size to a scale whose set is kept (full screen and back)
 // paints from that set in the frame the size changes.
 import { USUAL_SLOTS, pieceSize, slotsName, type PieceName } from './barPieces.ts';
-import { SCULPT_PLANT, drawnAt, pieceAt, want, wantPainted } from './barPieceStore';
+import { SCULPT_PLANT, drawnAt, pieceAt, runColumn, want, wantPainted } from './barPieceStore';
 import { paintWhole } from './kit/kitCounts';
 import type { Panel } from './kit/panel';
 import { BLOOD, TIDE, emptyTube, tubeColumn } from './sculpt/glass.ts';
 
 type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
-
-/** how far into a mirrored piece its run's column is read (px of the HUD: past the reach of a thrown shadow) */
-const RAIL_CLEAR = 8;
 
 /** `pixels` as a canvas `w` by `h`. */
 function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
@@ -190,8 +187,7 @@ function paintRun(name: PieceName, last: boolean, rows: Rows, run: Run, drawn: n
     wantPainted(name, scale);
     const piece = pieceAt(name, scale);
     if (!piece) return;
-    // (a mirrored piece's first columns are short of the shadows thrown from past its edge)
-    const column = last ? piece.canvas.width - 1 : Math.ceil(RAIL_CLEAR * piece.ratio);
+    const column = runColumn(piece.canvas.width, piece.ratio, last);
     if (piece.ratio !== scale) {
       // (a piece of another scale, until this one's is made: stretched, smoothed)
       c.drawImage(piece.canvas, column, rows.y * piece.ratio, 1, rows.h * piece.ratio, 0, 0, length, rows.h);
@@ -208,7 +204,7 @@ function paintRun(name: PieceName, last: boolean, rows: Rows, run: Run, drawn: n
     const endsAt = first + run.length - run.end;
     if (run.start > kept) c.clearRect(0, 0, startsAt - kept, rows.h + 1);
     if (run.end > kept) c.clearRect(endsAt + kept, 0, run.end + 1, rows.h + 1);
-    for (const soft of softRows(piece.canvas, column, from, count)) {
+    for (const soft of softRows(last ? piece.edges.last : piece.edges.first, from, count)) {
       const y = soft.from / scale;
       const h = soft.count / scale;
       if (run.start > kept) c.clearRect(startsAt - kept, y, kept, h);
@@ -220,31 +216,14 @@ function paintRun(name: PieceName, last: boolean, rows: Rows, run: Run, drawn: n
 /** a pixel this opaque is solid: drawn twice it's the same */
 const SOLID = 250;
 
-/** the soft rows read of each piece's canvas, by column and rows: a piece's pixels never change once made, and each
- *  read is a copy back out of its canvas, some twenty of them in the frame a window's new size paints the bar in */
-const softRead = new WeakMap<HTMLCanvasElement, Map<string, RowSpan[]>>();
-
-/** The stretches of `count` rows from `from` down `canvas`'s `column` that aren't solid (soft shadows, a moulding's
- *  antialiased edge): drawn twice they darken, so a run keeps none of its lap on them (`LAP_KEPT`). */
-function softRows(canvas: HTMLCanvasElement, column: number, from: number, count: number): RowSpan[] {
-  const read = softRead.get(canvas) ?? new Map<string, RowSpan[]>();
-  softRead.set(canvas, read);
-  const key = `${column}:${from}:${count}`;
-  const known = read.get(key);
-  if (known) return known;
-  const spans = softSpans(canvas, column, from, count);
-  read.set(key, spans);
-  return spans;
-}
-
-/** `softRows`, read off the canvas. */
-function softSpans(canvas: HTMLCanvasElement, column: number, from: number, count: number): RowSpan[] {
-  const pixels = canvas.getContext('2d')?.getImageData(column, from, 1, count).data;
+/** The stretches of `count` rows from `from` down a piece's run column that aren't solid (soft shadows, a
+ *  moulding's antialiased edge), by the column's `opacity` as the piece keeps it (`Made.edges`): drawn twice they
+ *  darken, so a run keeps none of its lap on them (`LAP_KEPT`). */
+function softRows(opacity: Uint8Array, from: number, count: number): RowSpan[] {
   const spans: RowSpan[] = [];
-  if (!pixels) return spans;
   let open: RowSpan | null = null;
   for (let row = 0; row < count; row++) {
-    const soft = pixels[row * 4 + 3] < SOLID;
+    const soft = opacity[from + row] < SOLID;
     if (soft && !open) {
       open = { from: row, count: 0 };
       spans.push(open);

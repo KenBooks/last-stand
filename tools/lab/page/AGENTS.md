@@ -57,7 +57,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   be made ahead as a player's are, and the bar's first show needs the hero off the yard (`standOnTheSquare`): in
   the yard the bar shows already, and the bag opened there painted nothing new. Its clock is a slow device's
   (`perfClock` 2 ms a read), or a frame's paint budget never runs out. Each canary's plant is on over its own
-  events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept.
+  events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept. Its events and
+  its canary's plants are `barShowEvents.ts`.
 - `behind.ts`, `villageBuiltBehind.ts`: the browser let go every frame of the building, not only frames with no piece built: the guide's pictures, queued behind the heroes, wait a piece a frame for a boss's file to load and for the card's fence, both on the browser's own time, and stepped without a break they spun the 1200 (1500) frames away ("still building", on main too). What's left queued is named (`queuedBehind`), and the guide's slowest pieces said: the mage's picture staged, shrunk and asked to compile in one piece was 31 to 34 ms, now a frame each. `hallBuiltBehind` builds them all again once where a frame's building passed 30 ms, and fails only if that build does too: on the lent laptop held to 86% of its clock with 8 sessions at once, the hall mage's piece 84 took 78 ms once, its other pieces 23 ms at most, where here it's not among the 8 slowest (all under 10 ms): a pause landing in one piece, not its work, which is slow both times.
 - `bossWave.ts`: what the game's own clock brings (a boss's rise, as the wave's first group would reach him) is waited for by the game's time (`stepUntilInGame`, 120 s of it), what the browser's brings (a warm-up's links) by the browser's: waited for by the browser's 60 s, on a shared PC and on the lent laptop with 8 sessions at once the Twins "never came" with nothing readying, and came run alone. Its error says the run as it stands (its phase, the boss's time to come, the foes come, the hero).
 - `budgetSources.ts`, `budgetLines.ts`: `cast`'s canary for the budget's breakdown is a white ball (`lab canary:
@@ -127,6 +128,14 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   cache too, and his portrait is staged where he stands in the tavern, among its hearth's and candles' light: at no
   portrait light at all he still read 14% blown. A scene apart is lit by its own lights alone now
   (`Bridge.lightsNow`, `LightCache.dark`): 1.3%, Hollis's 0.4%.
+- `framePaints.ts`: what a frame paints is counted, never timed alone: the pictures painted (`Label.paint`), their
+  pixels and the canvases read back (`getImageData`), each wrapped for the frame's length (`paintsIn`). `barshow`
+  says them for each event's own frame and the frames after it, and allows no read-back. From the owner's report
+  (SJ7N-P529): 132 ms of a frame painting the panels' texts as the bar first showed. The lab's profile named it, a
+  column of each new piece read back to find a run's soft rows, four reads in that frame, each waiting for the GPU
+  process behind whatever it compiles (10 to 17 ms of the frame on the lent 4080, alone; the owner's 132 in a lobby
+  still compiling was not reproduced). The same frame read 45 and 81 ms twice on this shared PC, so the count
+  holds it and the times are said beside, by the browser's clock. Its canary reads a 1 px canvas back in each frame's ticks (`plantReadBack`).
 - `gpuPasses.ts`: the frame by its parts is the engine's breakdown (`gpuParts`), the canary the bloom taken out: its
   passes keep a fifth of their time with `TUNE.bloom` 0 (0.17 ms of 0.78 at 2880 by 1800 at 2), so it asks them to
   halve, not to go.
