@@ -22,9 +22,9 @@ const GOLD = ['#fbe3a0', '#d0a055', '#6e4a1e'];
 export const GOLD_LINE = '#2a1a0a';
 
 /** An orb's colours: its liquid's light, body and depth. */
-interface OrbHue { light: string; body: string; deep: string }
-export const LIFE_ORB: OrbHue = { light: '#ff9a7c', body: '#c4141c', deep: '#2c0204' };
-export const ENERGY_ORB: OrbHue = { light: '#a6fff2', body: '#12a596', deep: '#022a28' };
+interface OrbHue { light: string; body: string; deep: string; dim: string }
+export const LIFE_ORB: OrbHue = { light: '#ff9a7c', body: '#c4141c', deep: '#2c0204', dim: '#571318' };
+export const ENERGY_ORB: OrbHue = { light: '#a6fff2', body: '#12a596', deep: '#022a28', dim: '#0c4f4a' };
 
 /** A gold gradient across `x0,y0`..`x1,y1`. */
 export function gold(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): CanvasGradient {
@@ -123,7 +123,7 @@ function energyEmblem(c: CanvasRenderingContext2D, x: number, y: number, s: numb
 }
 
 /** how far the laurel round an orb reaches past its iron ring (px) */
-const LEAF_REACH = 9;
+export const LEAF_REACH = 9;
 
 /** One gold leaf, its stem at `x`, `y`, pointing at `angle`, `long` long. */
 function leaf(c: CanvasRenderingContext2D, x: number, y: number, angle: number, long: number): void {
@@ -187,11 +187,12 @@ export function paintOrb(hue: OrbHue, life: boolean, layer: OrbLayer): Paint {
     if (layer === 'ring') paintOrbRing(c, scale);
     else if (layer === 'glass' || layer === 'clear') paintOrbGlass(c, life, layer === 'glass');
     else {
-      // (lit off its middle to the top left, deep at its edge; the empty sphere a dark glass of the same hue)
+      // (lit off its middle to the top left, deep at its edge; the empty sphere a dim glass of the same hue: near
+      // black, an orb at 5% read as an empty socket)
       const sphere = c.createRadialGradient(m - 8, m - 10, 2, m, m, ORB_SPHERE);
       const full = layer === 'liquid';
-      sphere.addColorStop(0, full ? hue.light : '#2a2522');
-      sphere.addColorStop(0.45, full ? hue.body : hue.deep);
+      sphere.addColorStop(0, full ? hue.light : hue.dim);
+      sphere.addColorStop(full ? 0.45 : 0.7, full ? hue.body : hue.deep);
       sphere.addColorStop(1, full ? hue.deep : '#050404');
       c.beginPath();
       c.arc(m, m, ORB_SPHERE, 0, Math.PI * 2);

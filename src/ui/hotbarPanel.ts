@@ -76,6 +76,8 @@ export interface Hotbar {
   /** the frame's strips round the tray (its top, its foot, its sides), and the tray's width they were painted for */
   frame: Panel[];
   framed: number;
+  /** the jewel's row under the tray, moved with the frame's sprig over the middle slot (`ornamentAt`) */
+  keelAt: Panel;
 }
 
 /** The skill bar made in `parent`, standing for the page's `#hotbar`. */
@@ -97,7 +99,7 @@ export function makeHotbar(parent: Panel): Hotbar {
   new Panel(keelAt, { width: KEEL.w, height: KEEL.h }).picture('barKeel', KEEL.w, KEEL.h, paintKeel(), true);
   const page = document.getElementById('hotbar');
   if (page) standIn(page, tray);
-  return { root, tray, slots: [], frame, framed: 0 };
+  return { root, tray, slots: [], frame, framed: 0, keelAt };
 }
 
 /** A slot made at the tray's end for the page's slot `page`. */
@@ -289,7 +291,11 @@ function followFrame(bar: Hotbar): void {
   if (bar.framed === width) return;
   bar.framed = width;
   const out = -BORDER - FRAME.reach;
-  frameStrips(width, HOTBAR_HEIGHT).forEach((strip, i) => {
+  const middle = ornamentAt(bar.slots.map((slot) => slot.page));
+  // (the jewel's row centred on the same place: a row from one side of the tray, as much shorter as it's off)
+  const off = middle * 2 - width;
+  bar.keelAt.style({ inset: ['auto', Math.max(0, -off), -(KEEL.h - KEEL.over) - BORDER, Math.max(0, off)] });
+  frameStrips(width, HOTBAR_HEIGHT, middle).forEach((strip, i) => {
     bar.frame[i].style({ inset: [out + strip.y, 'auto', 'auto', out + strip.x], width: strip.w, height: strip.h });
     bar.frame[i].picture(strip.key, strip.w, strip.h, strip.paint, true);
   });
@@ -306,6 +312,24 @@ export const hotbarWidth = (bar: Hotbar): number => trayWidth(bar.slots.map((slo
  *  follows them. */
 export function pageHotbarWidth(page: HTMLElement): number {
   return trayWidth([...page.children].filter((child) => child.classList.contains('slot')));
+}
+
+/** Where the tray's middle ornaments stand, from its left (px): over the slot nearest its middle where a separator
+ *  has pushed that slot off it (the potion's, after the keys: the sprig and the jewel at the tray's own middle
+ *  stood 5 px beside the fourth slot's key, which read as a mistake), the tray's middle otherwise (an even count
+ *  of slots: between two). */
+function ornamentAt(slots: readonly Element[]): number {
+  const middle = trayWidth(slots) / 2;
+  let x = BORDER + PAD[1];
+  let nearest = middle;
+  let least = SEP;
+  for (const slot of slots) {
+    if (slot.classList.contains('sep')) x += SEP;
+    const off = Math.abs(x + BEVEL / 2 - middle);
+    if (off < least) [nearest, least] = [x + BEVEL / 2, off];
+    x += BEVEL + GAP;
+  }
+  return nearest;
 }
 
 /** The tray's width with `slots`, the page's slot elements (px). */

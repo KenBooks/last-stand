@@ -116,4 +116,4 @@ body:is(.lo-drag-book, .lo-drag-slot) #hud.bag #hotbar .slot { box-shadow: inset
    Uses the individual `scale` property so it composes with existing transforms;
    elements centred with translateX(-50%) scale from their left edge (= screen centre).
    The scale leaves an element's offsets from the screen's edges alone: give those as hud() too. */
-#buffs     { scale: var(--hud, 1); transform-origin: left bottom; left: calc(50% - 470px * var(--hud, 1)); bottom: hud(128px); } /* (over the bottom bar's health pill, which stands 98 px up: bottomBar.ts) */
+#buffs     { scale: var(--hud, 1); transform-origin: left bottom; left: calc(50% - 470px * var(--hud, 1)); bottom: hud(128px); } /* (over the health's housing in the bottom bar, whose sprig stands 107 px up: bottomBar.ts) */

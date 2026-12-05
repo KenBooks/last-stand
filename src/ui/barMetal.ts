@@ -1,6 +1,5 @@
 // The bottom bar's metalwork painted with the canvas (beside `barArt.ts`, its ornaments, and `barFrames.ts`, its
-// pills): the skill bar's frame (a bevelled gold band with cut corners, a jewelled clasp at each side where a bar
-// meets it, a low sprig along its top) and the housing that carries each bar from its orb into that frame (a gold
+// pills): the skill bar's frame (a bevelled gold band with cut corners, a low sprig along its top) and the housing that carries each bar from its orb into that frame (a gold
 // band along its top and its foot, dark metal between). Procedural and our own. The frame and the housings are
 // painted as their edges alone, in strips (`strip`): their middles are plain panels, so the label atlas holds a
 // tenth of what the whole frames would take.
@@ -12,17 +11,12 @@ type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
 /** the skill bar's frame: how far its ornaments reach past the tray's box, how far its band and inner shade reach
  *  into it, its corners' cut, its gold band's width (px of the HUD) */
 export const FRAME = { reach: 8, edge: 15, cut: 9, band: 5 };
-/** a clasp at the frame's side, where a bar meets it: half its width and half its height */
-const CLASP = { w: 8, h: 21 };
 /** a housing's edge strip: its height, how far its sprig rises over its band, its band's width */
-export const HOUSING = { strip: 16, rise: 4, band: 4, tall: 72 };
+export const HOUSING = { strip: 16, rise: 4, band: 6, tall: 72 };
 
 /** the gold's light, body and shade down a bevel, and the dark metal behind it */
 const BEVEL_GOLD = ['#ffeaa8', '#cf9d4f', '#5e3f18'];
 export const METAL: [string, string] = ['#2e2620', '#0b0908'];
-/** the clasps' jewels: the health's side and the energy's (light, body, deep) */
-const RUBY = ['#ffb09a', '#c81820', '#3a0206'];
-const TEAL = ['#b8fff4', '#16a898', '#022e2b'];
 
 /** Fine grain over `x`, `y`, `w` by `h`: specks of light and dark, the same every time (`seed`), as cast metal. */
 function grain(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, seed: number): void {
@@ -75,48 +69,10 @@ function leaf(c: CanvasRenderingContext2D, x: number, y: number, angle: number, 
   c.restore();
 }
 
-/** A clasp round `x`, `y`: a gold lozenge with a jewel of `hue` set in it. */
-function clasp(c: CanvasRenderingContext2D, x: number, y: number, hue: string[], scale: number): void {
-  c.save();
-  c.shadowColor = 'rgba(0,0,0,.8)';
-  c.shadowBlur = 4 * scale;
-  c.beginPath();
-  lozenge(c, x, y, CLASP.w, CLASP.h);
-  c.fillStyle = gold(c, x - CLASP.w, y - CLASP.h, x + CLASP.w, y + CLASP.h);
-  c.fill();
-  c.restore();
-  c.lineWidth = 1;
-  c.strokeStyle = GOLD_LINE;
-  c.stroke();
-  // (its upper faces lit, as a bevel)
-  c.beginPath();
-  c.moveTo(x - CLASP.w + 1.6, y);
-  c.lineTo(x, y - CLASP.h + 2.4);
-  c.lineTo(x + CLASP.w - 1.6, y);
-  c.lineWidth = 0.9;
-  c.strokeStyle = 'rgba(255,248,220,.8)';
-  c.stroke();
-  const jewel = c.createLinearGradient(x - 3, y - 9, x + 3, y + 9);
-  jewel.addColorStop(0, hue[0]);
-  jewel.addColorStop(0.45, hue[1]);
-  jewel.addColorStop(1, hue[2]);
-  c.beginPath();
-  lozenge(c, x, y, 3.6, 10);
-  c.fillStyle = jewel;
-  c.fill();
-  c.lineWidth = 0.8;
-  c.strokeStyle = 'rgba(20,6,0,.9)';
-  c.stroke();
-  c.beginPath();
-  c.arc(x - 0.8, y - 3.5, 0.9, 0, Math.PI * 2);
-  c.fillStyle = 'rgba(255,255,255,.85)';
-  c.fill();
-}
-
 /** The skill bar's frame round a tray `w` by `h` (its box at 0, 0; its ornaments reach `FRAME.reach` past it): a
  *  dark line, a gold band bevelled from its lit top to its shaded foot, a dark lip, a faint gold line inside, the
- *  tray's own shade under its upper edge; a stud at each cut corner, a clasp at each side, a sprig along its top. */
-function paintFrame(c: CanvasRenderingContext2D, scale: number, w: number, h: number): void {
+ *  tray's own shade under its upper edge; a stud at each cut corner, a sprig along its top at `sprigAt`. */
+function paintFrame(c: CanvasRenderingContext2D, w: number, h: number, sprigAt: number): void {
   const ring = (from: number, to: number, style: string | CanvasGradient): void => {
     c.beginPath();
     cutBox(c, w, h, from);
@@ -151,37 +107,33 @@ function paintFrame(c: CanvasRenderingContext2D, scale: number, w: number, h: nu
   ring(1.2, 2.2, lit);
   ring(inner - 1.2, inner, 'rgba(50,26,4,.55)');
   ring(inner, inner + 1.3, '#120b04');
-  ring(inner + 3.2, inner + 4.1, 'rgba(250,215,140,.34)');
   // (a stud on each cut corner)
   const k = FRAME.cut / 2;
   for (const [x, y] of [[k, k], [w - k, k], [w - k, h - k], [k, h - k]]) stud(c, x, y, 3.2);
   // (the sprig along its top: a lozenge on the band, a leaf lying each way from it)
   const top = 1.2 + FRAME.band / 2;
   for (const dir of [-1, 1]) {
-    leaf(c, w / 2 + dir * 9, top, dir > 0 ? -0.08 : Math.PI + 0.08, 26, 4.2);
-    leaf(c, w / 2 + dir * 30, top, dir > 0 ? -0.05 : Math.PI + 0.05, 16, 3);
+    leaf(c, sprigAt + dir * 9, top, dir > 0 ? -0.08 : Math.PI + 0.08, 26, 4.2);
+    leaf(c, sprigAt + dir * 30, top, dir > 0 ? -0.05 : Math.PI + 0.05, 16, 3);
   }
   c.beginPath();
-  lozenge(c, w / 2, top, 9, 5.4);
-  c.fillStyle = gold(c, w / 2 - 9, top - 5, w / 2 + 9, top + 5);
+  lozenge(c, sprigAt, top, 9, 5.4);
+  c.fillStyle = gold(c, sprigAt - 9, top - 5, sprigAt + 9, top + 5);
   c.fill();
   c.lineWidth = 0.9;
   c.strokeStyle = GOLD_LINE;
   c.stroke();
-  // (a clasp at each side, where a bar's housing meets the frame: the health's and the energy's jewels)
-  clasp(c, 1.5, h / 2, RUBY, scale);
-  clasp(c, w - 1.5, h / 2, TEAL, scale);
 }
 
 /** A strip of the frame round a tray `w` by `h`: the part of it in the box `sw` by `sh` at `x`, `y` (from the
  *  frame's own corner, `FRAME.reach` out from the tray's), cut to that box so nothing is painted past it. */
-function strip(w: number, h: number, x: number, y: number, sw: number, sh: number): Paint {
-  return (c, scale) => {
+function strip(w: number, h: number, sprigAt: number, x: number, y: number, sw: number, sh: number): Paint {
+  return (c) => {
     c.beginPath();
     c.rect(0, 0, sw, sh);
     c.clip();
     c.translate(FRAME.reach - x, FRAME.reach - y);
-    paintFrame(c, scale, w, h);
+    paintFrame(c, w, h, sprigAt);
   };
 }
 
@@ -189,8 +141,8 @@ function strip(w: number, h: number, x: number, y: number, sw: number, sh: numbe
 export interface FrameStrip { x: number; y: number; w: number; h: number; key: string; paint: Paint }
 
 /** The frame round a tray `w` by `h` as four strips (its top, its foot, its sides between them), each lapping the
- *  next by a pixel so no seam shows between them. */
-export function frameStrips(w: number, h: number): FrameStrip[] {
+ *  next by a pixel so no seam shows between them; its sprig along its top at `sprigAt` from the tray's left. */
+export function frameStrips(w: number, h: number, sprigAt: number): FrameStrip[] {
   const across = w + FRAME.reach * 2;
   const down = h + FRAME.reach * 2;
   const thick = FRAME.reach + FRAME.edge;
@@ -202,12 +154,15 @@ export function frameStrips(w: number, h: number): FrameStrip[] {
     ['right', across - thick, thick - 1, thick, side],
   ];
   return boxes.map(([name, x, y, sw, sh]) => ({
-    x, y, w: sw, h: sh, key: `trayFrame-${name}-${w}x${h}`, paint: strip(w, h, x, y, sw, sh),
+    x, y, w: sw, h: sh, key: `trayFrame-${name}-${w}x${h}${name === 'top' ? `@${sprigAt}` : ''}`,
+    paint: strip(w, h, sprigAt, x, y, sw, sh),
   }));
 }
 
 /** A housing's edge, `length` by `HOUSING.strip`: the upper one (`upper`), its gold band lit, or the lower, shaded;
- *  dark metal inside the band, a faint gold line in it. A sprig stands on the band at `sprigAt` (none if under 0).
+ *  a dark lip inside the band, where the bar's own edge meets it (the band is the bar's rim: thinner, with dark
+ *  metal between it and the bar, the bar read as a strip between two rails). A sprig stands on the band at
+ *  `sprigAt` (none if under 0).
  *  Painted from the orb's end; `mirror` for the energy's, whose orb is at the right. */
 export function paintHousingEdge(length: number, upper: boolean, sprigAt: number, mirror: boolean): Paint {
   return (c) => {
@@ -240,15 +195,13 @@ export function paintHousingEdge(length: number, upper: boolean, sprigAt: number
     }
     c.fillStyle = '#120b04';
     c.fillRect(0, inner, length, 1.2);
-    c.fillStyle = 'rgba(250,215,140,.3)';
-    c.fillRect(0, inner + 3, length, 0.9);
     if (sprigAt < 0) return;
     const y = y0 + 1.2 + HOUSING.band / 2;
-    leaf(c, sprigAt + 7, y, -0.1, 20, 3.6);
-    leaf(c, sprigAt - 7, y, Math.PI + 0.1, 20, 3.6);
+    leaf(c, sprigAt + 8, y, -0.08, 26, 4.2);
+    leaf(c, sprigAt - 8, y, Math.PI + 0.08, 26, 4.2);
     c.beginPath();
-    lozenge(c, sprigAt, y, 7, 4.6);
-    c.fillStyle = gold(c, sprigAt - 7, y - 5, sprigAt + 7, y + 5);
+    lozenge(c, sprigAt, y, 8, 5.4);
+    c.fillStyle = gold(c, sprigAt - 8, y - 5, sprigAt + 8, y + 5);
     c.fill();
     c.lineWidth = 0.9;
     c.strokeStyle = GOLD_LINE;
