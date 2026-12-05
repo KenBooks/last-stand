@@ -14,7 +14,7 @@ import { WAVES } from '../data/waves';
 import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
-import { equipItem, unequip, discard, discardEquipped, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
+import { equipItem, unequip, discard, discardEquipped, exchangeItems, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
 import { otherStore, type StoreId } from '../loot/stores';
 import { throwItem, floorAt, previewDrop } from '../game/groundItems';
 import { saveSlot } from '../loot/saveSlots';
@@ -367,11 +367,15 @@ export function initMenus(h: MenuHooks): void {
   for (const grid of document.querySelectorAll<HTMLElement>('#menu .store')) {
     const into = grid.dataset.store as StoreId;
     grid.addEventListener('contextmenu', (e) => e.preventDefault());
-    grid.addEventListener('dragover', (e) => { if (takesDrop(into)) e.preventDefault(); });
+    grid.addEventListener('dragover', (e) => { if (takesDrop(into, itemUnder(e.target))) e.preventDefault(); });
     grid.addEventListener('drop', (e) => {
       e.preventDefault();
-      if (!drag || !takesDrop(into)) return;
+      const onto = itemUnder(e.target);
+      if (!drag || !takesDrop(into, onto)) return;
       if (drag.from === 'equip') unequip(G.profile, drag.slot, into);
+      else if (onto && isFull(G.profile, into)) {
+        if (STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
+      }
       else moveItem(G.profile, drag.item.id, into);
       sfx.click();
       endDrag();
@@ -973,7 +977,8 @@ export function renderMenu(recompute = true): void {
 /** A store's grid: its count, its items' cells and the empty cells after them. */
 function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
   const items = G.profile[store], size = RUN.stores[store];
-  setText($(`#${store}-count`), `(${items.length}/${size})`);
+  const asked = exchanging && storeOf(G.profile, exchanging.id) === otherStore(store) ? ' · tap to exchange' : '';
+  setText($(`#${store}-count`), `(${items.length}/${size})${asked}`);
   const grid = $(`#${store}`);
   // (its cells keyed for the kit: kept and moved as the list changes, `followKeyed` in ui/kit/sheet.ts)
   if (grid.dataset.kitKeyed === undefined) grid.dataset.kitKeyed = '';
@@ -983,7 +988,7 @@ function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
     const d = stashCells.get(it) ?? stashCell(it);
     const eqp = eqPower.get(it.slot);
     const names = 'sitem' + (newIds.has(it.id) ? ' new' : '') + (eqp === undefined || itemPower(it) > eqp ? ' up' : '')
-      + (matchesFilter(it) ? '' : ' filtered');
+      + (matchesFilter(it) ? '' : ' filtered') + (it === exchanging ? ' exchanging' : '');
     if (d.className !== names) d.className = names;
     cells.push(d);
   }
@@ -1008,10 +1013,51 @@ const STORES: StoreId[] = ['inventory', 'stash'];
 const atChest = (): boolean => panelsOpen() === 'chest';
 
 /** Whether the item dragged now may be let go on `store`'s grid: worn gear taken off, or an item of the other store
- *  (the stash's grid takes drops at the chest alone, where it shows). */
-function takesDrop(store: StoreId): boolean {
-  if (!drag || (store === 'stash' && !atChest()) || isFull(G.profile, store)) return false;
-  return drag.from === 'equip' || drag.from !== store;
+ *  (the stash's grid takes drops at the chest alone, where it shows). A full store takes one only onto an item of its
+ *  own (`onto`, its id; none: anywhere on the grid, as its glow while a drag is held asks), the two exchanged. */
+function takesDrop(store: StoreId, onto?: string | null): boolean {
+  if (!drag || (store === 'stash' && !atChest()) || drag.from === store) return false;
+  if (!isFull(G.profile, store)) return true;
+  return drag.from !== 'equip' && onto !== null;
+}
+
+/** whether an item let go onto an item of the other store exchanges them (`lab ui --states storesExchange --canary`
+ *  turns it off) */
+export const STORE_EXCHANGE = { on: true };
+
+/** On touch, the item the sheet's Exchange picked: the next tap on an item of the other store exchanges the two, a tap
+ *  anywhere else lets it go (a drag's drop onto an item does it with the mouse). */
+let exchanging: Item | null = null;
+
+/** The sheet's Exchange: `it` picked, its cell marked and the other store's title asking for a tap. */
+function pickToExchange(it: Item): void {
+  exchanging = it;
+  sfx.click();
+  renderMenu(false);
+}
+
+/** A tap on `it` while an item is picked: the two exchanged if `it` is in the other store (true: nothing else to
+ *  do), else the pick let go. */
+function exchangeFrom(it: Item): boolean {
+  const picked = exchanging;
+  if (!picked) return false;
+  exchanging = null;
+  const done = STORE_EXCHANGE.on && storeOf(G.profile, picked.id) !== storeOf(G.profile, it.id)
+    && exchangeItems(G.profile, picked.id, it.id);
+  if (done) {
+    newIds.delete(picked.id);
+    sfx.click();
+    changed();
+  } else {
+    renderMenu(false);
+  }
+  return done;
+}
+
+/** The id of the store item whose cell `target` is in, or null (an empty cell, the grid's gaps). */
+function itemUnder(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null;
+  return target.closest<HTMLElement>('.sitem[data-item]')?.dataset.item ?? null;
 }
 
 /** each store item's cell and each store's empty cells after them, kept from one render to the next: made again on
@@ -1039,6 +1085,7 @@ function stashCell(it: Item): HTMLElement {
   d.style.setProperty('--c', color);
   d.style.color = color;
   d.dataset.slot = it.slot;
+  d.dataset.item = it.id;
   const iconMarkup = itemIconSVG(it);
   d.innerHTML = iconMarkup + GLOW;
   d.firstElementChild?.setAttribute('data-kit-svg', iconMarkup);
@@ -1056,6 +1103,7 @@ function stashCell(it: Item): HTMLElement {
   };
   d.onclick = (e) => {
     if (longPressClick()) return;
+    if (isTouch() && exchangeFrom(it)) return;
     if (isTouch()) {
       openItemSheet(it, true, 'Equip', equip, () => { throwOut(); sfx.salvage(); changed(); }, atChest() ? move : undefined);
       return;
@@ -1081,7 +1129,8 @@ function stashCell(it: Item): HTMLElement {
 function cellFoot(it: Item): string {
   if (!atChest()) return 'Click, right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there';
   const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
-  const move = isFull(G.profile, into) ? `your ${into} is full` : `right-click or drag to move it to your ${into}`;
+  const move = isFull(G.profile, into) ? `your ${into} is full: drag it onto an item there to exchange them`
+    : `right-click or drag to move it to your ${into}`;
   return `Click to equip · ${move} · Shift-click, or drag it onto the floor, to throw it there`;
 }
 
@@ -1096,9 +1145,15 @@ function openItemSheet(it: Item, compare: boolean, label: string, act: (() => vo
   const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
   const shift = $<HTMLButtonElement>('.is-move', box);
   shift.classList.toggle('hidden', !move);
-  shift.disabled = !!move && isFull(G.profile, into);
-  shift.textContent = shift.disabled ? `To ${into} (full)` : `To ${into}`;
-  shift.onclick = () => { close(); move?.(); };
+  // (where that's full, the button picks this item to exchange: the next tap on an item there swaps the two)
+  const full = isFull(G.profile, into);
+  shift.disabled = false;
+  shift.textContent = full ? `Exchange with ${into}` : `To ${into}`;
+  shift.onclick = () => {
+    close();
+    if (full) pickToExchange(it);
+    else move?.();
+  };
   const a = $<HTMLButtonElement>('.is-a', box);
   a.textContent = act ? label : `${label} (inventory full)`;
   a.className = 'btn primary is-a';
@@ -1201,6 +1256,11 @@ function longPressClick(): boolean {
 document.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'touch' || !(e.target instanceof Element)) return;
   if (!e.target.closest('.sitem[data-slot], .eslot, #item-sheet')) focusSlot(null);
+  // (the engine's canvas takes the press first, then the kit tells it to the element drawn there: `kit/forward.ts`)
+  if (exchanging && e.target !== G.renderer.domElement && !e.target.closest('.sitem[data-item]')) {
+    exchanging = null;
+    renderMenu(false);
+  }
 }, true);
 
 function bindSlotFocus(el: HTMLElement, slot: Slot): void {

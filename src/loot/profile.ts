@@ -225,6 +225,22 @@ export function moveItem(p: Profile, itemId: string, to?: StoreId): boolean {
   return true;
 }
 
+/** Two items of the two stores exchanged (an item dropped onto one of the other store's at the chest): each takes the
+ *  other's place, so neither store's count changes and a full store takes it (#1144). Whether they were exchanged
+ *  (not two of one store, nor either while it's in a trade). */
+export function exchangeItems(p: Profile, itemId: string, ontoId: string): boolean {
+  const from = storeOf(p, itemId);
+  const into = storeOf(p, ontoId);
+  if (!from || !into || from === into || tradeLocked.has(itemId) || tradeLocked.has(ontoId)) return false;
+  const at = p[from].findIndex((i) => i.id === itemId);
+  const ontoAt = p[into].findIndex((i) => i.id === ontoId);
+  const it = p[from][at];
+  p[from][at] = p[into][ontoAt];
+  p[into][ontoAt] = it;
+  saveProfile(p);
+  return true;
+}
+
 /** Take an item out of either store (to throw it on the lobby floor). */
 export function discard(p: Profile, itemId: string): Item | undefined {
   const store = storeOf(p, itemId);

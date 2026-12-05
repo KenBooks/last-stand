@@ -61,11 +61,21 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   at its first draw; a canary of a three material of its own (sheen, iridescence) makes no pipeline of its own there,
   the engine's pipelines being set apart by blending, side and depth writing (`describe` in `engine/materials.ts`), so the
   canaries draw a blending none else has.
+- `coopLobby.ts`: Leave the run is pressed where the kit draws the pause menu's button, once the kit has drawn it
+  (`lab.madeWhole`): read at once after `showPause`, its box was none and the hold went to the screen's corner,
+  and every co-op scenario stopped there, on main too (#1140). The host's hall's Back is pressed where it's drawn
+  (`boxOf`), the hero selection being the kit's. A hold that leaves the player in the run says where it pressed,
+  what lay there and what the button heard.
 - `coopPlant.ts`, `friends.ts`, `uiCoopRoom.ts`: a canary's fault in Play together is planted in the dialog's
   sheet (`plantInCoop`), stepped three frames and taken out after: the page's styles they planted reached nothing the
   engine draws, and `friends --canary`'s textOverlap, columns and layoutShift and the room's narrowed column went
   unseen. A tree that draws the dialog on the page (an A/B's older side) plants the page's styles still. `friends`
   reads the tabs and the code's line after three frames (`laidOut`): read at once, they "moved" as they were laid out.
+- `coopServer.ts`: with the fight on the server the guest's hero falls (`coopServerFall`, `Player.die`, as a
+  blow past his life fells him) and the host's raises him (`coopServerRaise`: kept whole, stood 1.2 m off the downed
+  partner and holding E at him every frame), each game reading its own hero and its partner as up, down or dead
+  (`ServerSeen.self`, `partner`). The server rules the raise (`src/headless/fightPeer.ts` takes the host's
+  `raising`); it raised him on both games (#1140 not reproduced there).
 - `crownShade.ts`, `groundShade.ts`: `lab light --shade` weighs each shown kind of tree's simple crown's shadow (its
   skirts, `Geometry.userData.caster`) against its grown leaves' on level ground, from the two shapes alone: no frame
   is read, so it says the same at any level and costs a second. The shapes are the kind's in its own space
@@ -315,6 +325,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   the game's, and the game counted it over no UI; it moves the mouse beside Bank first, as a touch state before it
   leaves the game in touch mode, which a mouse's first move only ends. Its canary makes Bank unpressable
   (`POINTER_CANARY`).
+- `uiExchange.ts`, `uiStates/storesExchange.ts`, `storesExchangeTouch.ts`: both stores full, an item of the stash
+  exchanged with one of the inventory (#1144) by a mouse's drag (the kit's forwarded drag and drop) and by touch (the
+  sheet's Exchange, then a tap on the inventory's item), the picked cell marked and the inventory's title asking for
+  the tap inside the panel ("tap an item to exchange" ran past its edge at 1920 by 1080). The tap that puts the page
+  in touch mode lands on the ground, which walks him there: the stash closed as he left the chest mid-exchange, so
+  the state stops that walk. Its canary turns the exchange off (`STORE_EXCHANGE.on`).
 - `uiNet.ts`, `uiStates/net.ts`: the network overlay's words are held to their own widths (`Panel.wordsWide`
   against the panel's drawn box): the kit draws a panel's words across its box, and its "Server" and "Partners",
   said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a

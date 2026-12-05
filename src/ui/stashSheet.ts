@@ -180,6 +180,8 @@ export const STASH: Sheet = [
   } },
   { at: '.sitem.new', marks: [{ inset: [3, 3, 'auto', 'auto'], dot: { side: 6, fill: HIGHLIGHT } }] },
   { at: '.sitem.up', marks: [{ inset: ['auto', 'auto', 0, 2], says: '▲', text: { size: 9, color: '#4cff6a' } }] },
+  // (picked by the touch sheet's Exchange, till an item of the other store is tapped: menus.ts `exchanging`)
+  { at: '.sitem.exchanging', outline: { color: HIGHLIGHT, width: 2, offset: -2, dash: 6 } },
   { at: '.sitem.filtered', look: { opacity: 0.3 } },
   { at: '.sitem.filtered', hover: { look: { opacity: 0.75 } } },
   { at: '#menu.discard .sitem[draggable="true"]', hover: { ring: DANGER } },
