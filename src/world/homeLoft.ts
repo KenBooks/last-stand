@@ -517,6 +517,8 @@ const UNDERSIDE = 0.3;
 const _him = new Vec3();
 /** whether the hero stands under the loft (on the room's floor within its footprint and a hand), set by cutFromAbove */
 let heroUnder = (): boolean => false;
+/** whether the eye stands over the loft's underside with the hero under it: the loft over him goes whole then */
+let eyeOverHim = false;
 function cutFromAbove(b: Build, loft: Node): void {
   const _eye = new Vec3();
   let was = false;
@@ -533,7 +535,8 @@ function cutFromAbove(b: Build, loft: Node): void {
       const cut = heroUnder() && _eye.y > LOFT.top - UNDERSIDE;
       if (cut !== was) showUpper(!cut);
       was = cut;
-      // (never cut away whole: what of it stands between the eye and him thins, `thinnedForHim`)
+      eyeOverHim = cut;
+      // (never cut away at once: it fades out whole and back, `thinnedForHim`)
       return false;
     },
   });
@@ -542,15 +545,17 @@ function cutFromAbove(b: Build, loft: Node): void {
 /** how long the loft takes to thin as he walks under it, and to come back whole as he leaves (s): thinned at once it
  *  read as a bug (from Victor's review of #1076: "not instantly, that looks like a bug") */
 export const LOFT_FADE = 0.4;
-/** how much of the loft a ghost of it drops where it stands between the eye and him, eased in (a share: the rest of
- *  it stays, blended). Thinned as what's built is, round him by a hole, the loft went to nothing there, its deck and
- *  joists cut through in a ring (from Victor's review of #1076: "top being made 100% transparent partially, we should
- *  not be doing that") */
-export const LOFT_GHOST = 0.65;
-/** how far short of him the ghost comes back whole (m): what of the loft is past him from the eye stays whole */
+/** how much of the loft goes from above while he stands under it: all of it, everywhere, eased in and out, as the
+ *  hall of heroes' roof goes while he's inside (from Victor's review of #1076: "2nd floor is not thinning properly, it
+ *  should disappear like we have for hall of heroes' roof"). A ghost of 0.65 where it stood between the eye and him
+ *  laid the loft's rug and bed over the floor's under it; a hole round him cut its deck in a ring ("top being made
+ *  100% transparent partially, we should not be doing that") */
+export const LOFT_GHOST = 1;
+/** a kind's `k.w` thinning all of it wherever it stands (`GONE_REACH` in engine/seeKinds.ts: under -100) */
+const EVERYWHERE = -1000;
 const LOFT_GHOST_RAMP = 0.5;
-/** the loft's own kind of see-through: a blended ghost all alike, no hole and no house's rule (`cover`), its share
- *  eased by `loftThinned` */
+/** the loft's own kind of see-through: blended, all alike, no hole and no house's rule (`cover`), its share eased by
+ *  `loftThinned` */
 let loftKind: SeeThrough | null = null;
 /** how far the loft is thinned for him (0..1, at an even pace over `LOFT_FADE`; drawn eased at its ends) */
 let loftShare = 0;
@@ -562,11 +567,12 @@ export const LOFT_FADE_HELD = { atOnce: false };
 /** The loft's kind's numbers for this frame: its ghost's share by how far he's under it, eased. */
 function easeLoft(dt: number): void {
   if (!loftKind) return;
-  const toward = heroUnder() ? 1 : 0;
+  const toward = heroUnder() && eyeOverHim ? 1 : 0;
   const step = LOFT_FADE_HELD.atOnce ? 1 : dt / LOFT_FADE;
   loftShare += Math.max(-step, Math.min(step, toward - loftShare));
   const eased = loftShare * loftShare * (3 - 2 * loftShare);
   loftKind.whole.value = LOFT_GHOST * eased;
+  loftKind.k.value.w = eased > 0 ? EVERYWHERE : 0;
 }
 
 /** The loft's materials made its own, each thinned where it stands between the eye and the hero as the village's
