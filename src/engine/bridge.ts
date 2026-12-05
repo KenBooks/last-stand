@@ -22,6 +22,7 @@ import { G } from '../state';
 import { syncHeroesAsOne } from '../entities/models/heroAsOne';
 import { lampShadowsAllowed } from '../core/lamps';
 import { LightCache } from './lightCache';
+import { Air } from './air';
 import { GLOBALS, PLAIN_GRADE, TUNE, shadowSizeOf, writeGlobals, type Grade } from './globals';
 import { Levels } from './levels';
 import { FrameLook } from './frameLook';
@@ -53,6 +54,8 @@ export class Bridge {
   private lit: Lights;
   private lampShadows: LampShadows;
   private lightCache: LightCache;
+  /** the light in the air (`air.ts`) */
+  private readonly air: Air;
   /** what the quality level asks of the engine (`levels.ts`) */
   readonly levels: Levels;
   private readonly frameLook: FrameLook;
@@ -88,6 +91,7 @@ export class Bridge {
     this.lit.lampSlot = (lamp) => this.lampShadows.slot(lamp);
     this.lit.lampTaking = () => this.lampShadows.taking;
     this.lightCache = new LightCache(core);
+    this.air = new Air(core);
     this.levels = new Levels(core);
     this.frameLook = new FrameLook(core, this.maps);
     this.ahead = new Ahead(core, this.geometries, this.materials);
@@ -249,6 +253,7 @@ export class Bridge {
     this.seeKinds.write();
     const clear = writeGlobals(core.globals, world, camera, time, this.lit, grade);
     this.levels.tell(grade, shadowSizeOf(this.lit.sun));
+    this.air.tell(grade.airCells ?? 0, apart);
     this.frameLook.tell(grade);
     this.particles.send();
     core.freshViews();

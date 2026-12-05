@@ -13,6 +13,9 @@
 //
 // At every quality level and Resolution (`--levels`, `--resolutions`), the same moment is drawn again at each, set as
 // the pause menu sets them, and held to the first's light: a level is there to cost less, never to look brighter.
+// A level with no light in the air (Very low's: `airCells` 0, src/engine/air.ts) is held to the first drawn again
+// without it: its scene is drawn straight onto the screen, with no frame of light to lay the air over, and the
+// air's light is the one thing it goes without by design (from the owner: "Very low goes without").
 import { setTunes, type Lab, type Pictured, type Report } from './lab';
 import { G } from '../../../src/state';
 import * as renderer from '../../../src/core/renderer';
@@ -27,6 +30,7 @@ import { QUALITY, type QualityLevel } from '../../../src/data/quality';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { HeldStyle } from '../../../src/types';
 import { TUNE } from '../../../src/engine/globals';
+import { AIR_SWITCH as AIR } from './airSwitch';
 import type { RoomId } from '../../../src/data/houses';
 import { enterRoom, leaveRoom, roomHere } from '../../../src/game/rooms';
 
@@ -493,6 +497,25 @@ async function settle(lab: Lab, setting: LevelSetting): Promise<void> {
   await drawnWhole(() => drawFrame(lab));
 }
 
+/** Whether `setting` draws the light in the air (its level's `airCells`, or the level's it's swapped from). */
+function drawsAir(setting: LevelSetting): boolean {
+  const from = setting.swap?.setting === 'airCells' ? setting.swap.from : setting.level;
+  return QUALITY[from].airCells > 0;
+}
+
+/** The frame as it's settled now, drawn again without the light in the air: what a level that goes without it is
+ *  held to. */
+async function withoutAir(lab: Lab): Promise<FrameLight> {
+  const on = AIR.on;
+  AIR.on = 0;
+  try {
+    await lab.step(SETTLE_FRAMES);
+    return lightOf(drawFrame(lab));
+  } finally {
+    AIR.on = on;
+  }
+}
+
 /** What makes `frame` brighter than `first` allows, in words; none where it's within it. */
 function brighterThan(first: FrameLight, frame: FrameLight): string[] {
   const over: string[] = [];
@@ -536,21 +559,28 @@ async function levelsRound(lab: Lab, name: string, settings: LevelSetting[], pic
   const problems: string[] = [];
   const moments: Pictured[] = [];
   let first: FrameLight | undefined;
+  // (the first drawn again without the light in the air, for a level that goes without it)
+  let firstAirless: FrameLight | undefined;
   let firstFlicker: Flicker | undefined;
+  const airless = settings.some((setting) => !drawsAir(setting)) && drawsAir(settings[0]);
   for (const setting of settings) {
     await settle(lab, setting);
     const frame = lightOf(drawFrame(lab));
-    first ??= frame;
-    const over = brighterThan(first, frame);
-    const under = darkerThan(first, frame);
+    if (!first) {
+      first = frame;
+      if (airless) {
+        firstAirless = await withoutAir(lab);
+        lines.push(`  ${settingName(setting)}, the air left out: ${lightLine(firstAirless)}`);
+      }
+    }
+    const held = !drawsAir(setting) && firstAirless ? firstAirless : first;
+    const against = held === first ? settingName(settings[0]) : `${settingName(settings[0])} without the air`;
+    const over = brighterThan(held, frame);
+    const under = darkerThan(held, frame);
     const verdict = `${over.length ? ' (BRIGHTER)' : ''}${under.length ? ' (DARKER)' : ''}`;
     lines.push(`  ${settingName(setting)}: ${lightLine(frame)}${verdict}`);
-    if (over.length) {
-      problems.push(`${name}: ${settingName(setting)} is brighter than ${settingName(settings[0])}: ${over.join(', ')}`);
-    }
-    if (under.length) {
-      problems.push(`${name}: ${settingName(setting)} is darker than ${settingName(settings[0])}: ${under.join(', ')}`);
-    }
+    if (over.length) problems.push(`${name}: ${settingName(setting)} is brighter than ${against}: ${over.join(', ')}`);
+    if (under.length) problems.push(`${name}: ${settingName(setting)} is darker than ${against}: ${under.join(', ')}`);
     if (pictures) moments.push(await lab.screen(`${name} ${settingName(setting)}`, [lightLine(frame)]));
     if (walk > 0) {
       const flicker = await walkFlicker(lab, walk);

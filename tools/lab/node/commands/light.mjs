@@ -63,7 +63,8 @@ export default {
     + 'pixels, near white and past it; `--biomes village` the lobby\'s village by day and night, out of doors and '
     + 'in each house\'s room; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, '
     + '`--resolutions` draw each again at every quality level and Resolution, none brighter or darker than the '
-    + 'first, `--reached` each level the same however it was reached; `--shade` each kind of tree\'s simple '
+    + 'first (a level with no light in the air, Very low, than the first drawn again without it), '
+    + '`--reached` each level the same however it was reached; `--shade` each kind of tree\'s simple '
     + 'crown\'s shade against its grown leaves\'; `--at`, `--zoom` by what can be too bright)',
   help: 'the frame\'s light as the player sees it: the hero standing in each biome, view and facing, the frame '
     + 'drawn and read back from the canvas, its light as a share of the screen\'s white (mean, by thirds, its '

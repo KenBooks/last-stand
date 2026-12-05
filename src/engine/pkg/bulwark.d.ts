@@ -386,6 +386,10 @@ export class Engine {
      */
     resize_scene(width: number, height: number): void;
     /**
+     * The light in the air, as a game states it (`Gpu::set_air`: `AIR_FLOATS` numbers).
+     */
+    set_air(numbers: Float32Array | number[]): void;
+    /**
      * The bloom's passes drawn or left out, for a profile of the frame.
      */
     set_bloom(on: boolean): void;
@@ -971,6 +975,7 @@ export interface InitOutput {
     readonly engine_resize: (a: number, b: number, c: number) => void;
     readonly engine_resize_both: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_resize_scene: (a: number, b: number, c: number) => void;
+    readonly engine_set_air: (a: number, b: number, c: number) => void;
     readonly engine_set_bloom: (a: number, b: number) => void;
     readonly engine_set_bloom_share: (a: number, b: number) => void;
     readonly engine_set_breakdown: (a: number, b: number) => void;
@@ -1146,12 +1151,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1271: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1271_270: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1271_271: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2426: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2451: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1276: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1275: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1275_271: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1275_272: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2430: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2455: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1280: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

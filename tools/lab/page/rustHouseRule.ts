@@ -15,6 +15,7 @@ import { seeValue, type SeeThrough } from '../../../src/core/seeThrough';
 import { DOOR_WHOLE, seenShareAt, seesIntoRoom } from '../../../src/core/sight';
 import { COTTAGES, HALL, TERRACE, inHall } from '../../../src/data/village';
 import { RUST } from '../../../src/engine';
+import { AIR_SWITCH as AIR } from './airSwitch';
 import { ROOMS } from '../../../src/engine/ahead';
 import { G } from '../../../src/state';
 import { groundHeight } from '../../../src/world/ground';
@@ -417,10 +418,14 @@ export async function settledAt(lab: Lab, view: RuleView): Promise<{ done: () =>
   const paused = G.paused;
   const debug = RUST.tune.debug;
   G.paused = true;
+  const air = AIR.on;
   // (a plain colour in the lit shading's place: no shadow of a hidden house missing from the ground)
   RUST.tune.debug = 3;
+  // (and no light in the air: a hidden house's shadow went from it, and read as its cover left over ground he sees)
+  AIR.on = 0;
   const done = async (): Promise<void> => {
     RUST.tune.debug = debug;
+    AIR.on = air;
     G.paused = paused;
     await lab.step(SWITCH_FRAMES);
     lab.drawing = drawing;

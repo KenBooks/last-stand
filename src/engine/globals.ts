@@ -283,6 +283,8 @@ export function projectionOf(camera: PerspectiveCamera | OrthoCamera, out: Mat4)
 
 /** The game's grade as the engine's passes after the scene read it (`fs_grade` in the engine's post.wgsl). */
 export interface Grade {
+  /** the light in the air's cells across the view (the level's `airCells`: 0 none; `air.ts`) */
+  airCells?: number;
   /** the light the small and the large areas adapt to */
   small: number; large: number;
   /** the highlights' room over their knee */

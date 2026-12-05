@@ -11,6 +11,10 @@ The state file of the engine's work, begun as an overnight run (2026-11-20). Fir
 
 The optional planar crowd simulation in Bulwark adapts the Rust sidecar by [ShamanicArts in Last Stand PR #17](https://github.com/ShamanicArts/last-stand/pull/17) under the repository MIT license. Bulwark keeps its source and license attribution in its provenance record. The game passes typed columns to the existing engine WASM and keeps its JavaScript simulation as the default pending gameplay and rendering parity.
 
+## The light in the air
+
+Volumetric light and fog (#1179, Bulwark `gpu/volume.rs`): High 160 cells across, Medium 128, Low 96, none at Very low; 7.4 MB on the GPU, 0.23 ms of the desktop's frame at a phone's screen, a phone unread. `docs/agents/air.md`.
+
 ## What works
 
 - The village, the forest, the crypt; hero, foes, skinned meshes; top view and first person (roughly).
