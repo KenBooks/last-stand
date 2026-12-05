@@ -57,8 +57,6 @@ export function apartShare(one: Uint8ClampedArray, other: Uint8ClampedArray): nu
 
 export const percent = (share: number): string => `${(share * 100).toFixed(2)}%`;
 
-/** the most frames a level switch in play is given to make its shaders' pipelines aside and switch */
-const SWITCH_FRAMES = 600;
 
 /**
  * A level stepped to in play leaves nothing out of a frame: the plain levels' shaders, not made yet, are made aside
@@ -79,15 +77,21 @@ export async function levelSwitchLeavesNothingOut(lab: Lab): Promise<Checked> {
     const made = PIPELINES.made;
     PIPELINES.unready = 0;
     setQuality('verylow');
+    // (the browser's own time to compile them, as `switched` gives it: counted in frames, the switch took 592 of
+    // 600 on a quiet PC, and one more pass of the frame's own put it past)
     let frames = 0;
+    const began = window.__labClock.realNow();
     do {
       await window.__labClock.realFrame();
       await lab.step(1);
       frames++;
-    } while ((waiting() || frames < SETTLE_FRAMES) && frames < SWITCH_FRAMES);
+    } while ((waiting() || frames < SETTLE_FRAMES) && window.__labClock.realNow() - began < COMPILE_MS);
     const leftOut = PIPELINES.unready;
     const asked = PIPELINES.made - made;
-    if (waiting()) return failed(`the switch to Very low still waited on its pipelines after ${frames} frames`);
+    if (waiting()) {
+      return failed(`the switch to Very low still waited on its pipelines after ${frames} frames, `
+        + `${COMPILE_MS / 1000} s (${PIPELINES.compiling} compiling)`);
+    }
     if (asked === 0) return failed('the switch to Very low asked for no pipeline: the plain making was made before');
     if (leftOut > 0) {
       return failed(`stepping High to Very low in play left ${leftOut} draws out while its ${asked} pipelines `
