@@ -1,4 +1,5 @@
-// The books on a room's shelves (the library's, world/houses/library.ts, and the house of records', recordsFurniture.ts):
+// The books on a room's shelves (the library's, world/houses/library.ts, the living room's, world/homeFurniture.ts, and
+// the rooms' kit's bookcases and the house of records' ledgers, world/rooms.ts and world/houses/records.ts):
 // one book's model (boards round a block of pages, a rounded spine the whole height), its spines painted on a few
 // canvases and each book's colour its own, put on a wall's shelving and drawn as an instanced mesh of covers for each
 // spine and one of pages; a shelf of them standing, some leaning on the last, a stack laid flat, a jar.
@@ -100,6 +101,9 @@ export function bookModel(): BookParts {
 /** each spine design's material, made once: the shelves', his table's books' and the book in his hands' */
 const spineMaterials: LitMaterial[] = [];
 export const spineMaterial = (design: number) => (spineMaterials[design] ??= new LitMaterial({ map: textureFromCanvas(spineCanvas(design, 300 + design)), roughness: 0.75 }));
+
+/** a wall's shelving with no books on it yet: a list of them for each spine */
+export const shelvingOf = (): Shelving => Array.from({ length: SPINES }, () => ({ matrices: [], colours: [] }));
 
 /** A wall's books drawn (`bookModel`), into `g`: an instanced mesh of covers for each spine, every book its own matrix
  *  and colour, and one of the wall's every book's pages, uncoloured, each spine's books from its `offset` on. Returns

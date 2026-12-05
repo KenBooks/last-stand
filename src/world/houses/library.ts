@@ -16,7 +16,7 @@ import { particles, col } from '../../fx/particles';
 import { G } from '../../state';
 import { scholarSteps, type Scholar } from '../../entities/models/scholar';
 import { COVER, openBook } from '../openBook';
-import { BOOK_COLOURS, SPINES, bookModel, lieBook, shelfOfBooks, shelve, spineMaterial, type Shelving } from '../books';
+import { BOOK_COLOURS, SPINES, bookModel, lieBook, shelfOfBooks, shelve, shelvingOf, spineMaterial, type Shelving } from '../books';
 import { SCHOLAR_DESK, SCHOLAR_DOES } from '../../data/houses/library';
 import { HOUSE_OBJECTS } from '../../data/houses';
 import { buildRoomParchment } from '../parchments';
@@ -420,7 +420,6 @@ export function build(group: Node): Room {
   M.glass.emissive.setHex(0xffb060);
   M.glass.emissiveIntensity = 0.55;
   // (a wall's books shelved apart from the others', so they go with their wall as the camera cuts it away)
-  const shelvingOf = (): Shelving => Array.from({ length: SPINES }, () => ({ matrices: [], colours: [] }));
   const shelves = { back: shelvingOf(), west: shelvingOf(), east: shelvingOf() };
   const caseHigh = high - 0.35;
   // --- the back wall: cases either side of an alcove with the Codex before it, its name over it, sconces ---
