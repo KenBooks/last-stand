@@ -402,7 +402,7 @@ function trophyPlaces(back: Node, east: Node, M: Mats): {
  *  empty mount and has no label"). */
 function plateOf(place: Place): Plate {
   if (!place.def || place.slain <= 0) return null;
-  return { title: place.def.plaque, line: `Slain ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
+  return { title: place.def.plaque, line: `Defeated ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
 }
 
 /** The house of records: a records hall. Its trophies on carved shields along the back wall, banners at its ends, and in a
