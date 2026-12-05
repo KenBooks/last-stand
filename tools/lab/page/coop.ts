@@ -51,7 +51,9 @@ export {
 } from './coopDuelResult';
 export { coopDuelGround, coopDuelOldWays, coopDuelReady, coopDuelSpawnFrames, coopDuelWatchSpawns } from './coopDuelSpawns';
 import { joinNow, watchJoin, type JoinState } from './coopJoin';
-export { coopHideJoining, coopJoinAfresh, coopJoinSeen, coopReadyingShare, coopShowJoining } from './coopJoin';
+export {
+  coopCoverJoining, coopHideJoining, coopJoinAfresh, coopJoinSeen, coopReadyingShare, coopShowJoining,
+} from './coopJoin';
 export {
   coopCastEveryInLobby, coopCastInLobby, coopCloseHall, coopHallSeen, coopHoldInLobby, coopLeaveRun, coopLobbyBar,
   coopOpenHall, coopPractiseAgain, coopSummaryDone, coopTagsSeen,

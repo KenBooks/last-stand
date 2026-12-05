@@ -61,6 +61,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   at its first draw; a canary of a three material of its own (sheen, iridescence) makes no pipeline of its own there,
   the engine's pipelines being set apart by blending, side and depth writing (`describe` in `engine/materials.ts`), so the
   canaries draw a blending none else has.
+- `coopJoin.ts`: the guest's joining bar is read on top where the engine draws it (`coverAtMiddle`): its box
+  drawn at the screen's middle, no page element seen there, and the topmost panel there that takes the pointer on a
+  layer under the bar's (the bar's own take none, so the engine's hit there is what lies under it). Read off the page
+  (`elementFromPoint`), the middle was the engine's canvas once the bar was drawn by the kit (#973), and every coop
+  scenario failed its start on "under something", on main too. Its `--canary` lays a panel that takes the pointer
+  over the screen on the drag's layer, the bar painted again for it (`coopCoverJoining`): hidden, the other canary's
+  bar reads nothing on top.
 - `coopLobby.ts`: Leave the run is pressed where the kit draws the pause menu's button, once the kit has drawn it
   (`lab.madeWhole`): read at once after `showPause`, its box was none and the hold went to the screen's corner,
   and every co-op scenario stopped there, on main too (#1140). The host's hall's Back is pressed where it's drawn
