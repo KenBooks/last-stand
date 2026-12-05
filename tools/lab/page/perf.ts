@@ -46,7 +46,7 @@ import { PLANTED, plantOverVillage } from './perfFly';
 import { waveCome, waveLine, type WaveCome } from './perfWave';
 import { bodyCensus, censusLines } from './bodyRecords';
 import type { EnemyId } from '../../../src/data/enemies';
-import { crowdComing, crowdPictures, foesSeen, type Coming, type Seen } from './perfComing';
+import { crowdComing, crowdPictures, foesSeen, wholeAndCopy, type Coming, type Seen } from './perfComing';
 
 /** three's renderer as a tree before #973 has it (an A/B's other commit): its render, which this tree hasn't got */
 type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
@@ -56,7 +56,8 @@ export interface PerfOptions {
   coming?: EnemyId;
   /** with `coming`, the crowd pictured before it walks (`crowdPictures`) */
   pictures?: boolean;
-  /** with `pictures`, one foe near the hero pictured alone, and nothing timed (`perf --one-foe`) */
+  /** with `pictures`, the foe nearest the hero drawn whole and the nearest crowd copy, each pictured and its
+   *  colour read, and nothing timed (`perf --one-foe`) */
   oneFoe?: boolean;
   /** partners walking round the hero (`perfPartners.ts`), a party's others: 0 to 3 */
   partners?: number;
@@ -1005,13 +1006,13 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   let crowdOf: Coming | null = null;
   if (options.coming) crowdOf = await crowdComing(lab, options.coming, options.foes);
   else if (!options.lobby && !options.village && options.foes) await foesAhead(lab, options.biome, options.foes);
-  const moments = crowdOf && options.pictures
-    ? await crowdPictures(lab, crowdOf, options.coming!, options.oneFoe)
-    : [];
   if (crowdOf && options.oneFoe) {
+    const each = await wholeAndCopy(lab, crowdOf, options.coming!);
     crowdOf.back();
-    return { text: `${options.foes} ${options.coming}s in the ${options.biome}, one pictured`, problems: [], moments };
+    const title = `${options.foes} ${options.coming}s in the ${options.biome}, one drawn whole and one a crowd copy`;
+    return { text: [title, ...each.lines].join('\n'), problems: [], moments: each.moments };
   }
+  const moments = crowdOf && options.pictures ? await crowdPictures(lab, crowdOf, options.coming!) : [];
   party = options.partners ? (await import('./perfPartners')).addPartners(options.partners) : null;
   const times = options.particles ?? 1;
   const unmultiplied = times > 1 ? (await import('./particlesTimes')).particlesTimes(times) : () => {};
