@@ -81,7 +81,8 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 - **Two pictures never meet end to end, and never lie on each other for long**: a picture's end row blends with the
   empty atlas beside it, so a run laps its piece by 3 px (`LAP`), over the same pixels; and both carry soft
   shadows, which drawn twice are a dark tick under the moulding (plain at 4K). So a run's lapped end is cleared but
-  a pixel (`LAP_KEPT` in `barSculptArt.ts`: 1.5 still ticked, 0.5 left a faint line down the rail), and nothing
+  a pixel (`LAP_KEPT` in `barSculptArt.ts`: 1.5 still ticked, 0.5 left a faint line down the rail), and that
+  pixel only on its solid rows (`softRows`: a shadow's row kept there was a 1 px notch under each rail), and nothing
   is sculpted twice: a bar's rails end under the first skill's frame, whose own moulding lies over their ends, with
   no end piece between (the tray's ends once had stubs of the bars' rails, which lay on the rails' own runs).
 - **A run is a whole count of pixels long** (`wholeLength`): its picture squeezed into a box of less, its far end

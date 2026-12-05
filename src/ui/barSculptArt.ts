@@ -215,8 +215,12 @@ function wholeLength(length: number, ratio: number): number {
 
 /** how much of a lapped end a run keeps (pixels): the other picture's last half pixel fades (it is sampled against
  *  the atlas's clear gutter). At 1.5 the shadows of both lay on each other over a pixel and a half, a dark tick at
- *  4K; at 0.5 the two fades left a faint line down the rail. */
+ *  4K; at 0.5 the two fades left a faint line down the rail. Kept on the solid rows alone (`softRows`): a soft
+ *  shadow's row drawn twice over that pixel was still a 1 px notch under each rail, which a reviewer found at 3x. */
 const LAP_KEPT = 1;
+
+/** Rows of a picture: the first and how many (pixels). */
+interface RowSpan { from: number; count: number }
 
 /** A moulding run from where the piece `name` ends: its `rows` of its last column, or of its first where the piece
  *  is a mirrored one (`last` false), drawn along `run`. What of it lies under another picture is left clear but a
@@ -243,9 +247,39 @@ function paintRun(name: PieceName, last: boolean, rows: Rows, run: Run, drawn: n
     c.drawImage(piece.canvas, column, from, 1, count, 0, 0, length, count / scale);
     c.imageSmoothingEnabled = true;
     const kept = LAP_KEPT / scale;
-    if (run.start > kept) c.clearRect(0, 0, first + run.start - kept, rows.h + 1);
-    if (run.end > kept) c.clearRect(first + run.length - run.end + kept, 0, run.end + 1, rows.h + 1);
+    const startsAt = first + run.start;
+    const endsAt = first + run.length - run.end;
+    if (run.start > kept) c.clearRect(0, 0, startsAt - kept, rows.h + 1);
+    if (run.end > kept) c.clearRect(endsAt + kept, 0, run.end + 1, rows.h + 1);
+    for (const soft of softRows(piece.canvas, column, from, count)) {
+      const y = soft.from / scale;
+      const h = soft.count / scale;
+      if (run.start > kept) c.clearRect(startsAt - kept, y, kept, h);
+      if (run.end > kept) c.clearRect(endsAt, y, kept, h);
+    }
   };
+}
+
+/** a pixel this opaque is solid: drawn twice it's the same */
+const SOLID = 250;
+
+/** The stretches of `count` rows from `from` down `canvas`'s `column` that aren't solid (soft shadows, a moulding's
+ *  antialiased edge): drawn twice they darken, so a run keeps none of its lap on them (`LAP_KEPT`). */
+function softRows(canvas: HTMLCanvasElement, column: number, from: number, count: number): RowSpan[] {
+  const pixels = canvas.getContext('2d')?.getImageData(column, from, 1, count).data;
+  const spans: RowSpan[] = [];
+  if (!pixels) return spans;
+  let open: RowSpan | null = null;
+  for (let row = 0; row < count; row++) {
+    const soft = pixels[row * 4 + 3] < SOLID;
+    if (soft && !open) {
+      open = { from: row, count: 0 };
+      spans.push(open);
+    }
+    if (soft && open) open.count++;
+    if (!soft) open = null;
+  }
+  return spans;
 }
 
 /** A bar's glass `w` by `h`, full of `side`'s liquid or empty, `bright` times as bright (low health's pulse). */
