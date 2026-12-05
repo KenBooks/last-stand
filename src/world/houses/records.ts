@@ -15,7 +15,7 @@ import { COVER, openBook } from '../openBook';
 import type { EnemyId } from '../../data/enemies';
 import type { Updater } from '../props';
 import {
-  banner, begin, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
+  banner, begin, DOORWAY, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
   framed, hearth, inkedPage, lantern, LANTERN, type Mats, onWall, parchment, type RecordsShown, RIDGE_UNDER, type Room, rug,
   stool, stoolSeatOf, table, type TrophyPlaceShown, writing,
 } from '../rooms';
@@ -406,9 +406,12 @@ function plateOf(place: Place): Plate {
   return { title: place.def.plaque, line: `Slain ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
 }
 
-/** the crest's hanging over the back door: its width and height (m, the picture's own shape) and its foot's height,
- *  over the door frame's head (2.35 m, world/rooms.ts `DOOR` and world/door.ts `FRAME`) */
-const CREST = { wide: 0.76, high: 0.52, foot: 2.45 };
+/** the crest's hanging over the doorway: its foot's height over the frame's head and cap (world/rooms.ts `DOORWAY`,
+ *  world/door.ts `FRAME`), its height to a rod clear of the ceiling's plate (3.1 m up), and its width (m, the
+ *  picture's own shape): the doorway made taller for a staff, it's smaller than the 0.76 by 0.52 it was over a door */
+const CREST_FOOT = DOORWAY.high + 0.25;
+const CREST_HIGH = 3.05 - CREST_FOOT;
+const CREST = { wide: (CREST_HIGH * 0.76) / 0.52, high: CREST_HIGH, foot: CREST_FOOT };
 
 /** The house of records: a records hall. Its trophies on carved shields along the back wall, banners at its ends, and in a
  *  cabinet against the east wall;

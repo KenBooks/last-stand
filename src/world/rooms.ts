@@ -157,6 +157,9 @@ export const ROOM_LOOK: BiomeLook = {
 const OUTSIDE = 0.05;
 /** how thick the walls are (m), the wainscot's height, the door's half width and height, the windows' */
 export const WALL_THICK = 0.3, WAINSCOT = 1.05, DOOR = { half: 0.6, high: 2.2 }, WINDOW = { half: 0.45, low: 1.2, high: 2.1 };
+/** the open doorway between a house's two rooms (m): wider and taller than a door, so a mage's staff, held up as he
+ *  walks, passes under its head (at a door's 2.2 its crystal went through the frame, from Victor's review of #1076) */
+export const DOORWAY = { half: 0.75, high: 2.45 };
 
 /** the fires' light: the hearth's (soft close to, as the village's bonfire), a chandelier's, a candle's, a lantern's */
 const HEARTH = { color: 0xff9448, intensity: 40, reach: 12, soft: 6 };
@@ -437,7 +440,10 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     const across = i >= 2, t = WALL_THICK, L = across ? w.length : w.length + t * 2;
     const short = (depth: number): number => (across ? depth : 0);
     // the plaster's body behind, in pieces round the door and windows
-    const holes = [...(w.door ? [{ x: 0, half: DOOR.half, low: 0, high: DOOR.high }] : []),
+    // (between a room and the room within it, an open doorway: wider and taller than a door)
+    const inner = w.door && (i === 0 || (i === 1 && !!HOUSES[id].within));
+    const opening = inner ? DOORWAY : DOOR;
+    const holes = [...(w.door ? [{ x: 0, half: opening.half, low: 0, high: opening.high }] : []),
       ...w.windows].sort((a, b) => a.x - b.x);
     // (each piece's texture mapped from where it stands on the wall, the walls in turn round the room: each piece
     // began its own once, and every edge round the openings showed as a hard band up the wall, from the owner, #1076)
@@ -454,7 +460,7 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     // the wainscot's panels and its rail, broken by the door
     // (stopped under the door's frame, which stands out past them all: ended in it a hand in, the skirting's face lay
     // in one plane with the frame's and flickered)
-    const runs = w.door ? [[-w.length / 2, -DOOR.half - 0.1], [DOOR.half + 0.1, w.length / 2]] : [[-w.length / 2, w.length / 2]];
+    const runs = w.door ? [[-w.length / 2, -opening.half - 0.1], [opening.half + 0.1, w.length / 2]] : [[-w.length / 2, w.length / 2]];
     const run = (a: number, b: number, depth: number, h: number, y: number, z: number, m: Material): void => {
       const from = a + (a <= -w.length / 2 ? short(depth) : 0), to = b - (b >= w.length / 2 ? short(depth) : 0);
       box(side, to - from, h, depth, (from + to) / 2, y, z, m);
@@ -481,13 +487,12 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     // (between a room and the room within it, an open doorway: its frame alone, the other room seen through it, the
     // two one scene (world/houseScene.ts), walked through with no prompt; from Kenneth's review of #1076, "remove door
     // between main living space and first room, have door frame, no door", and Victor's, "no transition")
-    const inner = w.door && (i === 0 || (i === 1 && !!HOUSES[id].within));
     if (inner) {
       side.add(buildDoor(mats, {
-        wide: DOOR.half * 2, high: DOOR.high, leafZ: -0.12, hinge: 1, face: 'back', style: HOUSES[id].door, frame: true, lining: 0.03, deep: t,
+        wide: DOORWAY.half * 2, high: DOORWAY.high, leafZ: -0.12, hinge: 1, face: 'back', style: HOUSES[id].door, frame: true, lining: 0.03, deep: t,
         open: true,
       }, 7 + ROOM_IDS.indexOf(id)).group);
-      if (i === 1) door = { group: new Node(), top: DOOR.high + 0.18 };
+      if (i === 1) door = { group: new Node(), top: DOORWAY.high + 0.18 };
     } else if (w.door && i > 0) {
       door = buildDoor(mats, {
         wide: DOOR.half * 2, high: DOOR.high, leafZ: -0.12, hinge: 1, face: 'back', style: HOUSES[id].door, frame: true, lining: 0.03, deep: t,

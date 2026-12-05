@@ -10,14 +10,14 @@ import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
 import { BETWEEN_ROOMS, HOUSES, roomAt, roomBehind, type RoomId } from '../data/houses';
 import type { Obstacle } from '../types';
-import { DOOR, WALL_THICK, type Room } from './rooms';
+import { DOORWAY, WALL_THICK, type Room } from './rooms';
 import { Wall } from './wall';
 
 /** how high the keep-offs beside the doorway stand (m): over the loft's floor, as a wall's are met at every height */
 const KEEP_HIGH = 3;
 /** how far a keep-off beside the doorway stops short of its middle (m): the doorway's half width, less its frame's
  *  lining (world/door.ts `lining`), so a body walks through what's open of it */
-const OPEN_HALF = DOOR.half - 0.03;
+const OPEN_HALF = DOORWAY.half - 0.03;
 
 if (Math.abs(BETWEEN_ROOMS - WALL_THICK * 2) > 1e-6) {
   throw new Error(`data/houses.ts BETWEEN_ROOMS (${BETWEEN_ROOMS}) must be world/rooms.ts's WALL_THICK twice`);
