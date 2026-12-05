@@ -422,6 +422,14 @@ async function slowGuestStart(pair, canary) {
   const readied = judgeReadying({ host, guest, guestTag, share: READYING_SHARE });
   lines.push(...readied.lines);
   problems.push(...readied.problems);
+  if (canary) {
+    // (the bar under a panel laid over it, read as the hidden bar can't be: shown, it must read as covered)
+    const covered = await callPage(pair.guest, 'coopCoverJoining');
+    await pair.resync();
+    const caught = covered.shown && !covered.onTop;
+    lines.push(`canary: a panel over the joining bar ${caught ? `caught (under ${covered.cover})` : 'went unseen'}`);
+    if (!caught) problems.push('coop: the canary\'s panel over the joining bar went unseen');
+  }
   await callPage(pair.guest, 'coopReady');
   const inRun = (h, g) => h.mode === 'run' && g.mode === 'run';
   await pair.until(inRun, START_FRAMES, 'the guest never joined the run once ready');

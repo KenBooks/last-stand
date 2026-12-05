@@ -11,7 +11,7 @@ export const JOIN_LABEL = 'Joining the fight';
 /** How a game's `JoinState` reads in a report line. */
 function describeBar(join) {
   if (!join.shown) return 'no bar';
-  const top = join.onTop ? 'on top' : 'under something';
+  const top = join.onTop ? 'on top' : `under ${join.cover || 'something'}`;
   return `"${join.label}" ${Math.round(join.share * 100)}%, ${top}`;
 }
 
