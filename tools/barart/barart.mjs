@@ -11,9 +11,11 @@
 // the reference over ours, each enlarged, then the two blended.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { pieceSize, sculptPiece } from '../../src/ui/barPieces.ts';
+import { SURFACE_TILT, pieceSize, sculptPiece } from '../../src/ui/barPieces.ts';
 import { EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb } from '../../src/ui/barSculpt.ts';
-import { BLOOD, emptySphere, liquidSphere, sphereShine, tubeColumn } from '../../src/ui/sculpt/glass.ts';
+import {
+  BLOOD, emptySphere, liquidSphere, liquidSurface, sphereShine, tubeColumn,
+} from '../../src/ui/sculpt/glass.ts';
 import {
   CLAY, CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, lit, shrunk, SUNK,
 } from '../../src/ui/sculpt/light.ts';
@@ -66,25 +68,17 @@ function drawTube(context, scale, cx, cy, width) {
   context.drawImage(column, left, Math.round((cy - ORB_FORM.bar) * scale), width - left, tall);
 }
 
-/** The liquid's surface in an orb `across` wide at (`left`, `top`), `level` full: a thin ellipse of its light as
- *  wide as the glass is at that height. */
+/** The liquid's top in an orb `across` wide at (`left`, `top`), `level` full: the game's own picture of it
+ *  (`liquidSurface`), as wide as the glass is at that height. */
 function drawSurface(context, left, top, across, level) {
   const radius = across / 2;
   const y = top + across * (1 - level);
-  const chord = Math.sqrt(Math.max(0, radius * radius - (y - top - radius) ** 2));
-  const [red, green, blue] = BLOOD.sheen;
-  const fill = context.createRadialGradient(left + radius, y, 0, left + radius, y, chord);
-  fill.addColorStop(0, `rgba(${red + 40}, ${green + 30}, ${blue + 20}, .95)`);
-  fill.addColorStop(1, `rgba(${BLOOD.body.join(',')}, .9)`);
-  context.save();
-  context.beginPath();
-  context.arc(left + radius, top + radius, radius - 0.5, 0, Math.PI * 2);
-  context.clip();
-  context.fillStyle = fill;
-  context.beginPath();
-  context.ellipse(left + radius, y, chord, Math.max(1.5, chord * 0.09), 0, 0, Math.PI * 2);
-  context.fill();
-  context.restore();
+  const chord = 2 * Math.sqrt(Math.max(0, radius * radius - (y - top - radius) ** 2));
+  const thick = chord * SURFACE_TILT;
+  const wide = Math.max(1, Math.round(chord));
+  const tall = Math.max(1, Math.round(thick));
+  const picture = canvasOf(liquidSurface(wide, tall, BLOOD), wide, tall);
+  context.drawImage(picture, left + radius - chord / 2, y - thick / 2, chord, thick);
 }
 
 /** The orb's glass drawn: empty, its liquid up to `level`, and what lies on the glass. */

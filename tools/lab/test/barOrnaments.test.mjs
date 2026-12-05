@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb, sculptTideEmblem,
 } from '../../../src/ui/barSculpt.ts';
+import { BLOOD, liquidSurface } from '../../../src/ui/sculpt/glass.ts';
 import { mirrored } from '../../../src/ui/sculpt/relief.ts';
 import {
   sculptSlotFrame, sculptTrayCrest, sculptTrayJewel,
@@ -77,4 +78,22 @@ test('the tray\'s crest lies evenly either side of its stud, and its jewel on it
 test('a slot\'s frame is even round its slot', () => {
   const size = 84;
   centred(across(sculptSlotFrame(size, FINE), METAL.gold), size / 2, 'the slot\'s frame');
+});
+
+test('the liquid\'s top is the same either side of its middle, clear at its corners, lit along its near edge', () => {
+  const wide = 96;
+  const tall = 20;
+  const pixels = liquidSurface(wide, tall, BLOOD);
+  const at = (x, y, part) => pixels[(y * wide + x) * 4 + part];
+  for (let y = 0; y < tall; y++) {
+    for (let x = 0; x < wide / 2; x++) {
+      for (let part = 0; part < 4; part++) {
+        assert.equal(at(x, y, part), at(wide - 1 - x, y, part), `sample ${x},${y} against its mirror`);
+      }
+    }
+  }
+  assert.equal(at(0, 0, 3), 0, 'its corner is clear');
+  assert.equal(at(wide / 2, tall / 2, 3), 255, 'its middle is whole');
+  // (the lip: a row from its near edge against its middle, in the hue's strongest part)
+  assert.ok(at(wide / 2, tall - 2, 0) > at(wide / 2, tall / 2, 0), 'its near edge is lit over its middle');
 });

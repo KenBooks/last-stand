@@ -20,7 +20,8 @@ npm run bar-art -- pieces=metalL,trayL,slot ratio=1.28 name=pieces   # the game'
   ours, each enlarged three times with its pixels kept square; `<name>-sheet.png` adds the two blended half and
   half, which shows where a form of ours lies off the reference's.
 - **`view=clay`** lights every material as plain grey clay: judge the forms there first, a colour hides a wrong one.
-- **`level=0..1`** is how full the orb is, cut by a straight line as the game's panel cuts it.
+- **`level=0..1`** is how full the orb is, cut by a straight line as the game's panel cuts it, the liquid's top
+  (the game's own picture of it) laid over the cut.
 - **`pieces=a,b,...`** renders the game's own pieces instead (`src/ui/barPieces.ts`: `metalL`, `metalR`, `neckL`,
   `emptyL`, `liquidL`, `shineL`, `trayL`, `slot`, `crest`, `jewel`...), each as the game paints it at `ratio=`
   pixels a px of the HUD, side by side and enlarged, with each one's size and how long it took.

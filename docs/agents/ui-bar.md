@@ -26,6 +26,9 @@ the painted ones ("style reference only, skill images stay as they were"). Decis
   answer a reviewer. Few, bold parts of one family: one fan of creased leaves, one twin-bead moulding, one jewel.
 - "can you make sure that all decorative elements are centered where they're supposed to be centered ?": the jewel
   at an orb's foot was sculpted 2 px left of its middle. Every ornament that stands on a middle is held on it (below).
+- "the level is lame, right ?": the liquid's level in an orb was a flat strip of light laid across the glass. It is
+  the liquid's top seen from a little above now: a shaded ellipse as wide as the glass is at that height
+  (`liquidSurface`, `followSurface`), its far half over the empty glass behind, its near edge lit.
 
 Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`), no orbs and no tray.
 
@@ -76,6 +79,10 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   (`Run.fromEnd`), and the part of a pixel it grows by is at its start.
 - **An empty orb is dark glass in its hue, not a black hole** (`emptySphere`): at a quarter of the health a reviewer
   and the owner's own pictures showed a void with a lone glint.
+- **The liquid's top is one small picture stretched** (a side's `surface` piece, 72 by 14 px of the HUD): the value
+  moving sets its panel's box, as wide as the glass at that height and `SURFACE_TILT` of that tall, and nothing is
+  painted. Its middle is on the level, where the liquid's picture is cut straight: the ellipse's near half covers
+  the cut.
 - **A slot's frame is a panel of its own inside the bevel**: sized by its pixels as the bevel itself, the slots grew
   by part of a pixel each and the tray with them.
 - **Ornaments stand on their middles**: `tools/lab/test/barOrnaments.test.mjs` measures the forms (an orb's jewel on

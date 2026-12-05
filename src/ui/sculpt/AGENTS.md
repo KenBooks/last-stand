@@ -38,7 +38,9 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md); the UI's
   one small hot glint with a bloom, and the ring's shadow across its upper left. The emblem is a picture sunk in the
   liquid (a relief of its own, lit in the liquid's hue from its foot), swollen with the sphere's face and lit through
   by the glow: drawn over the glass in one flat tone it read as a sticker. The liquid, the empty glass and what lies
-  on the glass are three layers, so the game cuts the liquid alone to the value. A bar's tube is one column
+  on the glass are three layers, so the game cuts the liquid alone to the value, and lays its top over the cut
+  (`liquidSurface`: an ellipse seen from a little above, stretched to the glass's width at that height; a flat strip
+  there read as a line laid on the glass). A bar's tube is one column
   (`tubeColumn`, and `emptyTube` for its well: the same glass with nothing in it, dim in its hue), drawn along it.
 - `light.ts`: one key light from the upper left and a little toward the eye, a warm bounce from below, a ramp from
   the metal's shadow to its highlight (the gold: a brown shadow, a warm body, a cream highlight), a tight glint. The key counts cubed, so a face must turn well toward the light to be bright:

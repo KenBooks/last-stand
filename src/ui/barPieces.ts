@@ -3,7 +3,9 @@
 // Sizes here are px of the HUD, a px of the sculpted art being `SCULPT` of one. No DOM: a worker makes them for the
 // game (`barSculpt.worker.ts`) and `npm run bar-art` in Node (`tools/barart`).
 import { EMBLEM, METAL, ORB_FORM, sculptLifeEmblem, sculptOrb, sculptTideEmblem } from './barSculpt.ts';
-import { BLOOD, TIDE, emptySphere, liquidSphere, sphereShine, type GlassHue } from './sculpt/glass.ts';
+import {
+  BLOOD, TIDE, emptySphere, liquidSphere, liquidSurface, sphereShine, type GlassHue,
+} from './sculpt/glass.ts';
 import {
   CRIMSON, CRIMSON_GROUND, GOLD, IRON, JEWEL, SUNK, TEAL, TEAL_GROUND, lit, shrunk, type Look,
 } from './sculpt/light.ts';
@@ -19,6 +21,8 @@ const FINE = 2;
 export const ORB = 104;
 export const ORB_SPHERE = ORB_FORM.glass * SCULPT;
 export const ORB_FOOT = ORB / 2 - ORB_SPHERE;
+/** how tall the liquid's top shows in an orb, of how wide it is there: seen from a little above */
+export const SURFACE_TILT = 0.2;
 /** how far an orb's fan of leaves reaches past its box */
 export const FAN_OUT = 26;
 /** how far an orb's piece reaches under its box: the fan's lowest leaves and their shadow */
@@ -56,8 +60,9 @@ export const TRAY_INSET = 4;
 /** A side of the bar: the health's (its orb at the left) or the energy's (mirrored). */
 export type Side = 'L' | 'R';
 /** A piece with a side: an orb's metalwork with a bar beside it or alone, its glass's layers (empty, its liquid
- *  with the emblem sunk in it, its liquid plain, what lies on the glass), and the tray's end on that side. */
-export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'shine' | 'tray';
+ *  with the emblem sunk in it, its liquid plain, the liquid's top, what lies on the glass), and the tray's end on
+ *  that side. */
+export type SidedKind = 'metal' | 'neck' | 'empty' | 'liquid' | 'plain' | 'surface' | 'shine' | 'tray';
 /** A piece's name: a sided one's kind and side, a slot's frame, the tray's crest or its jewel. */
 export type PieceName = `${SidedKind}${Side}` | 'slot' | 'crest' | 'jewel';
 
@@ -94,8 +99,17 @@ function orb(box: typeof ORB_PIECE, ratio: number, side: Side, bare: boolean): P
   return metal(box, ratio, side, (w, h, k) => sculptOrb(w, h, k, cx, box.cy / SCULPT, w - cx + 4, bare));
 }
 
+/** The top of a side's liquid at its widest, `ratio` pixels a px of the HUD. */
+function surface(ratio: number, side: Side): Piece {
+  const w = Math.ceil(ORB_SPHERE * 2 * ratio);
+  const h = Math.ceil(ORB_SPHERE * 2 * SURFACE_TILT * ratio);
+  const pixels = liquidSurface(w * FINE, h * FINE, side === 'L' ? BLOOD : TIDE);
+  return { w, h, pixels: shrunk(pixels, w * FINE, h * FINE, FINE) };
+}
+
 /** A layer of an orb's glass, `ratio` pixels a px of the HUD. */
 function glass(kind: SidedKind, ratio: number, side: Side): Piece {
+  if (kind === 'surface') return surface(ratio, side);
   const across = Math.ceil(ORB_SPHERE * 2 * ratio);
   const size = across * FINE;
   const hue: GlassHue = side === 'L' ? BLOOD : TIDE;
@@ -148,6 +162,7 @@ export function pieceSize(name: PieceName): Size {
   if (part.kind === 'metal') return ORB_PIECE;
   if (part.kind === 'neck') return NECK_PIECE;
   if (part.kind === 'tray') return TRAY_END;
+  if (part.kind === 'surface') return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 * SURFACE_TILT };
   return { w: ORB_SPHERE * 2, h: ORB_SPHERE * 2 };
 }
 

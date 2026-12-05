@@ -82,6 +82,35 @@ export function liquidSphere(size: number, hue: GlassHue, emblem?: Uint8ClampedA
   });
 }
 
+/** The top of an orb's liquid seen from a little above, `w` by `h` samples: an ellipse of its light, paler toward
+ *  its far edge, deep where it meets the glass at its two ends (which fade into it), a thin bright lip along its
+ *  near edge. Drawn stretched as wide as the glass is at the liquid's height. */
+export function liquidSurface(w: number, h: number, hue: GlassHue): Uint8ClampedArray {
+  const pixels = new Uint8ClampedArray(w * h * 4);
+  const fine = Math.min(w, h) / 2;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = ((x + 0.5) / w) * 2 - 1;
+      const v = ((y + 0.5) / h) * 2 - 1;
+      const off = Math.hypot(u, v);
+      const edge = clamp01((1 - off) * fine + 0.5);
+      if (edge <= 0) continue;
+      const far = eased(0.5, -1, v);
+      const ends = eased(0.5, 1, Math.abs(u));
+      const lip = eased(0.74, 0.96, off) * eased(-0.1, 0.6, v) * (1 - ends);
+      const out = (y * w + x) * 4;
+      for (let part = 0; part < 3; part++) {
+        let value = mix(hue.body[part], hue.sheen[part], 0.1 + 0.45 * far);
+        value = mix(value, hue.deep[part], ends * 0.75);
+        value = mix(value, Math.min(255, hue.sheen[part] + 56), lip * 0.85);
+        pixels[out + part] = value;
+      }
+      pixels[out + 3] = edge * 255;
+    }
+  }
+  return pixels;
+}
+
 /** An orb's glass with no liquid in it: dark, tinted with its hue toward its middle. */
 export function emptySphere(size: number, hue: GlassHue): Uint8ClampedArray {
   return sphere(size, (u, v, depth, into) => {

@@ -30,7 +30,8 @@ import { shownOnPage } from './kit/shownOnPage';
 import { cachedId } from './domCache';
 import { paintGloss } from './barFrames';
 import {
-  BAR_TALL, BAR_TUCKED, FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_PIECE, ORB_SPHERE, RAILS, pieceSize, type PieceName,
+  BAR_TALL, BAR_TUCKED, FAN_OUT, NECK_PIECE, ORB, ORB_FOOT, ORB_PIECE, ORB_SPHERE, RAILS, SURFACE_TILT, pieceSize,
+  type PieceName,
 } from './barPieces.ts';
 import { SculptedPictures, paintTube, prepareBarPieces } from './barSculptArt';
 import { G } from '../state';
@@ -42,11 +43,6 @@ const FRAME_DARK = '#a57a3c';
 const WELL: [string, string] = ['#0a0808', '#1a1414'];
 /** how far a desktop bar's start lies under its orb's box (px of the HUD: 16 past the orb's middle) */
 const ORB_OVERLAP = 36;
-/** the light along the liquid's surface in an orb, top to bottom: the health's and the energy's */
-const SURFACE: Record<'L' | 'R', [string, string]> = {
-  L: ['rgba(236,110,104,.95)', 'rgba(172,18,30,.9)'],
-  R: ['rgba(124,226,224,.95)', 'rgba(14,132,146,.9)'],
-};
 /** the dark iron under the chevron, between the energy's rails run on past its bar */
 const PLATE: [string, string] = ['#1d1815', '#0b0908'];
 /** how far a bar's rails lap their orb's piece (two pictures never meet end to end: `ui/AGENTS.md`) */
@@ -364,7 +360,7 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
       (life ? [top, 'auto', 'auto', left] : [top, left, 'auto', 'auto']);
     const orb = new Panel(whole, { position: 'absolute', inset: at(FAN_OUT, 0), width: ORB, height: ORB });
     const ball = ORB_SPHERE * 2;
-    const layer = (panel: Panel, kind: 'empty' | 'liquid' | 'plain' | 'shine'): void => {
+    const layer = (panel: Panel, kind: 'empty' | 'liquid' | 'plain' | 'surface' | 'shine'): void => {
       const piece: PieceName = `${kind}${side}`;
       sculpted.show(panel, piece, false);
     };
@@ -378,8 +374,9 @@ function makeBar(parent: Panel, life: boolean, fit: BarFit, touch: boolean): Dra
     });
     layer(new Panel(level, { position: 'absolute', inset: ['auto', 0, 0, 0], width: ball, height: ball }),
       orbsOnly ? 'plain' : 'liquid');
-    // (the liquid's surface, as wide as the glass is at that height: `followBar`)
-    surface = new Panel(orb, { position: 'absolute', inset: 0, width: 0, height: 0 }, { fill: SURFACE[side] });
+    // (the liquid's top, its picture stretched as wide as the glass is at that height: `followSurface`)
+    surface = new Panel(orb, { position: 'absolute', inset: 0, width: 0, height: 0 });
+    layer(surface, 'surface');
     layer(sphere(), 'shine');
     metal = makeMetal(whole, side, orbsOnly ? 0 : w);
     if (orbsOnly) {
@@ -595,20 +592,23 @@ function drawnWidth(bar: DrawnBar, share: number): number {
   return Math.round(shown * 2) * 0.5;
 }
 
-/** The liquid's surface in a bar's orb with the liquid `level` high (px): a thin pool of its light as wide as the
- *  glass is at that height, none in an empty or a full orb. */
+/** The liquid's top in a bar's orb with the liquid `level` high (px): seen from a little above, an ellipse as wide
+ *  as the glass is at that height (its picture stretched over it: nothing painted as the value moves), its middle
+ *  on the level, where the liquid's own picture is cut: its near half lies over the liquid, its far half over the
+ *  empty glass behind. None in an empty or a full orb. A flat strip of light there was a line laid on the glass
+ *  (from the owner: "the level is lame, right ?"). */
 function followSurface(bar: DrawnBar, level: number): void {
   if (!bar.surface) return;
   const ball = ORB_SPHERE * 2;
   const shows = level > 0 && level < ball;
   const chord = shows ? 2 * Math.sqrt(Math.max(0, ORB_SPHERE ** 2 - (ORB_SPHERE - level) ** 2)) : 0;
-  const thick = Math.max(3, chord * 0.09);
+  // (never past the glass's foot or its top)
+  const thick = Math.min(chord * SURFACE_TILT, level * 2, (ball - level) * 2);
   bar.surface.style({
     inset: [ORB_FOOT + ball - level - thick / 2, 'auto', 'auto', ORB / 2 - chord / 2],
     width: chord,
     height: shows ? thick : 0,
   });
-  bar.surface.look({ radius: thick / 2 });
 }
 
 /** A bar brought up to the page's: its fill's and its damage's widths, its words, low health's pulse. */
