@@ -1,5 +1,6 @@
-// Sidecar Rust WASM persistent-SoA + zero-copy GPU instance packer bridge (`rust/swarm-core/`).
-// Designed as a self-contained drop-in module that can be folded directly into Bulwark (`SwarmSimulation` v2).
+// The swarm's slots kept in Bulwark between frames (`SwarmKept`, the engine's swarm/kept): columns a foe, one call a
+// frame that moves, spaces, culls and packs them, and each kind's instances read straight from the engine's memory.
+// The game's own numbers (its clips, plinth, slow, the step's tuning) are handed over as `SwarmKept` is made.
 import { ARENA } from '../data/balance';
 import { BIOMES } from '../data/biomes';
 import type { Frustum } from '../engine/api/index.ts';
@@ -10,9 +11,11 @@ import { trackFoeGridStep } from '../world/foeGrid';
 import { GROUND_EDGES, GROUND_LEVELS, reliefNow, reliefStamp } from '../world/ground';
 import { flowFieldForWasm } from '../world/navigation';
 import type { Enemy } from './enemy';
-import initSwarmCore, { SwarmCore } from './swarmCorePkg/swarm_core';
+import type { SwarmKept } from '../engine/pkg/bulwark';
+import { rustCalls, rustMemory } from '../engine/rustCalls';
+import { SWARM_CLIPS } from './models/swarmClips';
 
-// Must match constants in rust/swarm-core/src/lib.rs
+// Must match the flags in Bulwark's swarm/kept/mod.rs
 export const SC_FLAG_MOVES = 1 << 1;
 export const SC_FLAG_STANDS = 1 << 2;
 export const SC_FLAG_FROZEN = 1 << 3;
@@ -59,21 +62,22 @@ interface CoreViews {
   height: Float32Array;
   cullR: Float32Array;
   flags: Uint32Array;
-  fxDissolve: Float32Array;
-  fxFrozen: Float32Array;
-  fxChar: Float32Array;
-  hitT: Float32Array;
-  actionKind: Uint8Array;
-  attackT: Float32Array;
-  frozenAt: Float32Array;
+  looks: Float32Array;
+  clip: Uint8Array;
+  clipT: Float32Array;
+  heldAt: Float32Array;
   outFlags: Uint8Array;
 }
 
-let core: SwarmCore | null = null;
+let core: SwarmKept | null = null;
 let memory: WebAssembly.Memory | null = null;
 let views: CoreViews | null = null;
-let booting = false;
 let activeThisFrame = false;
+
+/** A chilled foe's pace (`Enemy.chill`); a foe's height follows the ground at 12 a second; a featured foe counted at
+ *  0.72 of its distance squared; under 0.15 of its pace it idles, its idle 2.5 s; the obstacles' grid 36 m either way,
+ *  padded by the largest foe that isn't a boss (1.6 m). */
+const TUNING = [0.6, 12, 0.72, 0.15, 2.5, 36, 1.6] as const;
 
 /** Maps persistent slot index -> Enemy reference (maintained O(1) across swap-remove). */
 const slotToEnemy: Enemy[] = [];
@@ -88,23 +92,19 @@ let lastFlowN = 0;
 let lastFlowCell = -1;
 let lastFlowX: Float32Array | null = null;
 
-/** Kicks off asynchronous WASM loading once in browser environments (no-op in headless Node tests). */
-export function bootSwarmCore(): void {
-  if (core || booting || typeof window === 'undefined') return;
-  booting = true;
-  void initSwarmCore()
-    .then((exports) => {
-      memory = exports.memory;
-      core = new SwarmCore();
-    })
-    .catch((err) => {
-      console.warn('[swarm-core] failed to load sidecar WASM, falling back to Bulwark SwarmSimulation:', err);
-    });
+/** The engine's kept swarm, made once its module has loaded, with the game's clips and tuning. */
+function bootSwarmCore(): void {
+  const calls = rustCalls();
+  memory = rustMemory();
+  if (!calls || !memory) return;
+  core = new calls.SwarmKept();
+  core.tune(...TUNING);
+  SWARM_CLIPS.forEach((clip, index) => core!.set_clip(index, clip.start, clip.frames));
 }
 
-/** True when the sidecar Rust persistent-SoA engine is loaded and eligible for the active run. */
+/** True when the engine's kept swarm is loaded and eligible for the active run. */
 export function isSwarmCoreActive(): boolean {
-  if (!core && !booting) bootSwarmCore();
+  if (!core) bootSwarmCore();
   if (!core || !memory) return false;
   if (!G.run || G.run.training || G.arena?.room || !simulates()) return false;
   return true;
@@ -128,11 +128,11 @@ function getViews(): CoreViews {
   views = {
     buf,
     cap,
-    enemyId: new Uint32Array(buf, c.ptr_enemy_id(), cap),
-    kindId: new Uint32Array(buf, c.ptr_kind_id(), cap),
+    enemyId: new Uint32Array(buf, c.ptr_ids(), cap),
+    kindId: new Uint32Array(buf, c.ptr_kind(), cap),
     posX: new Float32Array(buf, c.ptr_pos_x(), cap),
     posZ: new Float32Array(buf, c.ptr_pos_z(), cap),
-    swarmY: new Float32Array(buf, c.ptr_swarm_y(), cap),
+    swarmY: new Float32Array(buf, c.ptr_pos_y(), cap),
     velX: new Float32Array(buf, c.ptr_vel_x(), cap),
     velZ: new Float32Array(buf, c.ptr_vel_z(), cap),
     desX: new Float32Array(buf, c.ptr_des_x(), cap),
@@ -151,14 +151,11 @@ function getViews(): CoreViews {
     height: new Float32Array(buf, c.ptr_height(), cap),
     cullR: new Float32Array(buf, c.ptr_cull_r(), cap),
     flags: new Uint32Array(buf, c.ptr_flags(), cap),
-    fxDissolve: new Float32Array(buf, c.ptr_fx_dissolve(), cap),
-    fxFrozen: new Float32Array(buf, c.ptr_fx_frozen(), cap),
-    fxChar: new Float32Array(buf, c.ptr_fx_char(), cap),
-    hitT: new Float32Array(buf, c.ptr_hit_t(), cap),
-    actionKind: new Uint8Array(buf, c.ptr_action_kind(), cap),
-    attackT: new Float32Array(buf, c.ptr_attack_t(), cap),
-    frozenAt: new Float32Array(buf, c.ptr_frozen_at(), cap),
-    outFlags: new Uint8Array(buf, c.ptr_out_flags(), cap),
+    looks: new Float32Array(buf, c.ptr_looks(), cap * 4),
+    clip: new Uint8Array(buf, c.ptr_clip(), cap),
+    clipT: new Float32Array(buf, c.ptr_clip_t(), cap),
+    heldAt: new Float32Array(buf, c.ptr_held_at(), cap),
+    outFlags: new Uint8Array(buf, c.ptr_out(), cap),
   };
   return views;
 }
@@ -281,7 +278,7 @@ function allocSlotFor(e: Enemy): number {
   v.targetYaw[slot] = e.targetFacing;
   v.phase[slot] = e.phase;
   v.turnRate[slot] = e.def.turn || -9;
-  v.frozenAt[slot] = G.time;
+  v.heldAt[slot] = G.time;
   return slot;
 }
 
@@ -322,8 +319,8 @@ function syncArenaToCore(): void {
         r.dais !== false,
         ARENA.daisHalf,
         ARENA.daisHeight,
-        GROUND_LEVELS[1],
         GROUND_EDGES[1],
+        GROUND_LEVELS[1],
       );
       const buf = memory!.buffer;
       const len = r.n * r.n;
@@ -331,7 +328,7 @@ function syncArenaToCore(): void {
       new Float32Array(buf, c.ptr_relief_slope_x(), len).set(r.slopeX);
       new Float32Array(buf, c.ptr_relief_slope_z(), len).set(r.slopeZ);
     } else {
-      c.configure_relief(0, 0, 1, r?.dais !== false, ARENA.daisHalf, ARENA.daisHeight, GROUND_LEVELS[1], GROUND_EDGES[1]);
+      c.configure_relief(0, 0, 1, r?.dais !== false, ARENA.daisHalf, ARENA.daisHeight, GROUND_EDGES[1], GROUND_LEVELS[1]);
     }
   }
 
@@ -422,12 +419,9 @@ export function stepAndPackSwarmCore(
         | (e.pooled && !e.boss && !e.guard ? SC_FLAG_ELIGIBLE_FEATURED : 0)
         | (e.pooled && !e.hasRig && !e.corpse && e.spawning <= 0 && !e.tossed ? SC_FLAG_PACK_SWARM : 0);
       v.flags[slot] = flags;
-      v.fxDissolve[slot] = 0;
-      v.fxFrozen[slot] = 0;
-      v.fxChar[slot] = 0;
-      v.hitT[slot] = 0;
-      v.actionKind[slot] = 0;
-      v.attackT[slot] = -1;
+      v.looks.fill(0, slot * 4, slot * 4 + 4);
+      v.clip[slot] = 0;
+      v.clipT[slot] = -1;
       continue;
     }
 
@@ -471,7 +465,7 @@ export function stepAndPackSwarmCore(
     }
     if (canPack) {
       f |= SC_FLAG_PACK_SWARM;
-      e.writeSwarmFxToSlot(v.fxDissolve, v.fxFrozen, v.fxChar, v.hitT, v.actionKind, v.attackT, slot);
+      e.writeSwarmFxToSlot(v.looks, v.clip, v.clipT, slot);
     }
     v.flags[slot] = f;
   }
@@ -517,7 +511,7 @@ export function stepAndPackSwarmCore(
       target !== null,
     );
   } catch (err) {
-    console.warn('[swarm-core] runtime trap, falling back to Bulwark SwarmSimulation:', err);
+    console.warn('[swarm-kept] runtime trap, falling back to Bulwark SwarmSimulation:', err);
     clearSwarmCore();
     core = null;
     memory = null;

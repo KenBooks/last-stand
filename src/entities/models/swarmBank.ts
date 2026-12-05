@@ -20,6 +20,10 @@ import {
   isSwarmCoreActive, isSwarmCoreFrameActive, pushSwarmCoreInstance, registerSwarmCoreKind,
   setSwarmCoreKindFarEnabled, swarmCoreFarCount, swarmCoreFarView, swarmCoreMidCount, swarmCoreMidView,
 } from '../swarmCoreBridge';
+import {
+  ATTACK_FRAMES, ATTACK_START, DEAD_FRAMES, DEAD_START, IDLE_FRAMES, IDLE_START, SLAM_FRAMES, SLAM_START, THROW_FRAMES,
+  THROW_START, TOTAL_ROWS, WALK_FRAMES, WALK_START,
+} from './swarmClips';
 
 /** Maximum simultaneous live pooled skeletal rigs for closest visible swarm foes (rest draw via GPU pose bank). */
 export const MAX_LIVE_RIGS = 16;
@@ -123,19 +127,6 @@ export function setFeaturedLiveIds(ids: Uint32Array): void {
   for (let i = 0; i < ids.length; i++) featuredLive.add(ids[i]);
 }
 
-const IDLE_FRAMES = 8;
-const WALK_FRAMES = 12;
-const ATTACK_FRAMES = 8;
-const SLAM_FRAMES = 8;
-const THROW_FRAMES = 8;
-const DEAD_FRAMES = 6;
-const IDLE_START = 0;
-const WALK_START = IDLE_START + IDLE_FRAMES;
-const ATTACK_START = WALK_START + WALK_FRAMES;
-const SLAM_START = ATTACK_START + ATTACK_FRAMES;
-const THROW_START = SLAM_START + SLAM_FRAMES;
-const DEAD_START = THROW_START + THROW_FRAMES;
-const TOTAL_ROWS = DEAD_START + DEAD_FRAMES;
 
 interface RawSwarmVerts {
   pos: Float32Array;

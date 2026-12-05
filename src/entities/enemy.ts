@@ -319,27 +319,20 @@ export class Enemy {
 
   get swarmScale(): number { return this.unitScale; }
   syncSwarmYFromWasm(y: number): void { this.swarmY = y; }
-  writeSwarmFxToSlot(
-    dissolve: Float32Array,
-    frozen: Float32Array,
-    charArr: Float32Array,
-    hitArr: Float32Array,
-    actionArr: Uint8Array,
-    attackTArr: Float32Array,
-    slot: number,
-  ): void {
-    dissolve[slot] = this.fxDissolve;
-    frozen[slot] = this.fxFrozen;
-    charArr[slot] = this.fxChar;
-    hitArr[slot] = this.hitT;
+  /** This foe's looks (dissolve, frozen, char, hit: the swarm look's) and its action's clip into its kept slot. */
+  writeSwarmFxToSlot(looks: Float32Array, clipArr: Uint8Array, clipTArr: Float32Array, slot: number): void {
+    looks[slot * 4] = this.fxDissolve;
+    looks[slot * 4 + 1] = this.fxFrozen;
+    looks[slot * 4 + 2] = this.fxChar;
+    looks[slot * 4 + 3] = this.hitT;
     const a = this.action;
     if (a) {
       const ak = a.name === 'attack' ? 1 : a.name === 'slam' ? 2 : a.name === 'throw' ? 3 : 0;
-      actionArr[slot] = ak;
-      attackTArr[slot] = ak > 0 ? Math.min(1, a.t / Math.max(0.01, a.dur)) : -1;
+      clipArr[slot] = ak;
+      clipTArr[slot] = ak > 0 ? Math.min(1, a.t / Math.max(0.01, a.dur)) : -1;
     } else {
-      actionArr[slot] = 0;
-      attackTArr[slot] = -1;
+      clipArr[slot] = 0;
+      clipTArr[slot] = -1;
     }
   }
 

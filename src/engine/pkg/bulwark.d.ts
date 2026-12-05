@@ -696,6 +696,103 @@ export class Legs {
     walking(): boolean;
 }
 
+export class SwarmKept {
+    free(): void;
+    [Symbol.dispose](): void;
+    alloc_slot(): number;
+    capacity(): number;
+    clear(): void;
+    /**
+     * The ground's grid (`n` a side over `half` either way, its cells `cell`), and a square plinth at its middle if
+     * `plinth`: its top within `top_half` at `top_height`, a step round it within `step_half` at `step_height`.
+     */
+    configure_relief(n: number, half: number, cell: number, plinth: boolean, top_half: number, top_height: number, step_half: number, step_height: number): void;
+    ensure_cap(need: number): number;
+    ensure_flow(n: number, cell: number, half: number): void;
+    ensure_obstacles(n: number): void;
+    featured_count(): number;
+    /**
+     * The slot freed by moving the last into it: the moved slot's id, 0 if it was the last.
+     */
+    free_slot(slot: number): number;
+    is_empty(): boolean;
+    kind_far_count(kind: number): number;
+    kind_far_ptr(kind: number): number;
+    kind_mid_count(kind: number): number;
+    kind_mid_ptr(kind: number): number;
+    kind_reset_counts(): void;
+    kind_set_far_enabled(kind: number, enabled: boolean): void;
+    len(): number;
+    constructor();
+    ptr_clip(): number;
+    ptr_clip_t(): number;
+    ptr_cull_r(): number;
+    ptr_des_x(): number;
+    ptr_des_z(): number;
+    ptr_featured_ids(): number;
+    ptr_flags(): number;
+    ptr_flow_dx(): number;
+    ptr_flow_dz(): number;
+    /**
+     * The camera's six planes, written by the page before a step: normal and constant each.
+     */
+    ptr_frustum(): number;
+    ptr_gait(): number;
+    ptr_height(): number;
+    ptr_held_at(): number;
+    ptr_ids(): number;
+    ptr_kind(): number;
+    ptr_knock_x(): number;
+    ptr_knock_z(): number;
+    /**
+     * Four numbers a slot, the instance's looks.
+     */
+    ptr_looks(): number;
+    ptr_mass(): number;
+    ptr_obs_flags(): number;
+    ptr_obs_r(): number;
+    ptr_obs_x(): number;
+    ptr_obs_z(): number;
+    ptr_out(): number;
+    ptr_phase(): number;
+    ptr_pos_x(): number;
+    ptr_pos_y(): number;
+    ptr_pos_z(): number;
+    ptr_radius(): number;
+    ptr_relief_heights(): number;
+    ptr_relief_slope_x(): number;
+    ptr_relief_slope_z(): number;
+    ptr_scale(): number;
+    ptr_speed(): number;
+    ptr_target_yaw(): number;
+    ptr_turn_rate(): number;
+    ptr_vel_x(): number;
+    ptr_vel_z(): number;
+    ptr_yaw(): number;
+    /**
+     * An instance the page places itself in `kind`'s buffer: place, yaw, scale, its pose rows and their blend, its
+     * four looks, the ground's slope.
+     */
+    push_kind_instance(kind: number, far: boolean, x: number, y: number, z: number, yaw: number, scale: number, row_a: number, row_b: number, blend: number, look0: number, look1: number, look2: number, look3: number, slope_x: number, slope_z: number): void;
+    rebuild_obstacle_grid(): void;
+    /**
+     * A kind whose pose bank takes `bank_floats` at the head of each of its two buffers: its id.
+     */
+    register_kind(bank_floats: number): number;
+    /**
+     * Clip `index`'s rows in every kind's bank: 0 idle, 1 walk, n + 1 the clip a slot's `clip` n plays.
+     */
+    set_clip(index: number, start: number, frames: number): void;
+    /**
+     * One frame: moved, spaced, featured and packed (`swarm::kept::StepArgs`). The most any foe moved on an axis.
+     */
+    step_and_pack(dt: number, time: number, wall_radius: number, wall_sides: number, sep_passes: number, max_neighbors: number, accel: number, knock_decay: number, focus_x: number, focus_z: number, target_live: number, far_start: number, far_end: number, target_x: number, target_z: number, has_target: boolean): number;
+    /**
+     * The game's numbers for the step (`swarm::kept::Tuning`): set before the first step.
+     */
+    tune(slow: number, ground_rate: number, keep_bias: number, walk_from: number, idle_period: number, grid_half: number, grid_pad: number): void;
+}
+
 export class SwarmSimulation {
     free(): void;
     [Symbol.dispose](): void;
@@ -780,6 +877,7 @@ export interface InitOutput {
     readonly __wbg_armmemory_free: (a: number, b: number) => void;
     readonly __wbg_engine_free: (a: number, b: number) => void;
     readonly __wbg_legs_free: (a: number, b: number) => void;
+    readonly __wbg_swarmkept_free: (a: number, b: number) => void;
     readonly __wbg_swarmsimulation_free: (a: number, b: number) => void;
     readonly __wbg_windfield_free: (a: number, b: number) => void;
     readonly arm_solve: (a: number, b: number, c: number, d: number, e: number, f: any) => void;
@@ -954,6 +1052,69 @@ export interface InitOutput {
     readonly legs_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly legs_walking: (a: number) => number;
     readonly start: () => void;
+    readonly swarmkept_alloc_slot: (a: number) => number;
+    readonly swarmkept_capacity: (a: number) => number;
+    readonly swarmkept_clear: (a: number) => void;
+    readonly swarmkept_configure_relief: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly swarmkept_ensure_cap: (a: number, b: number) => number;
+    readonly swarmkept_ensure_flow: (a: number, b: number, c: number, d: number) => void;
+    readonly swarmkept_ensure_obstacles: (a: number, b: number) => void;
+    readonly swarmkept_featured_count: (a: number) => number;
+    readonly swarmkept_free_slot: (a: number, b: number) => number;
+    readonly swarmkept_is_empty: (a: number) => number;
+    readonly swarmkept_kind_far_count: (a: number, b: number) => number;
+    readonly swarmkept_kind_far_ptr: (a: number, b: number) => number;
+    readonly swarmkept_kind_mid_count: (a: number, b: number) => number;
+    readonly swarmkept_kind_mid_ptr: (a: number, b: number) => number;
+    readonly swarmkept_kind_reset_counts: (a: number) => void;
+    readonly swarmkept_kind_set_far_enabled: (a: number, b: number, c: number) => void;
+    readonly swarmkept_len: (a: number) => number;
+    readonly swarmkept_new: () => number;
+    readonly swarmkept_ptr_clip: (a: number) => number;
+    readonly swarmkept_ptr_clip_t: (a: number) => number;
+    readonly swarmkept_ptr_cull_r: (a: number) => number;
+    readonly swarmkept_ptr_des_x: (a: number) => number;
+    readonly swarmkept_ptr_des_z: (a: number) => number;
+    readonly swarmkept_ptr_featured_ids: (a: number) => number;
+    readonly swarmkept_ptr_flags: (a: number) => number;
+    readonly swarmkept_ptr_flow_dx: (a: number) => number;
+    readonly swarmkept_ptr_flow_dz: (a: number) => number;
+    readonly swarmkept_ptr_frustum: (a: number) => number;
+    readonly swarmkept_ptr_gait: (a: number) => number;
+    readonly swarmkept_ptr_height: (a: number) => number;
+    readonly swarmkept_ptr_held_at: (a: number) => number;
+    readonly swarmkept_ptr_ids: (a: number) => number;
+    readonly swarmkept_ptr_kind: (a: number) => number;
+    readonly swarmkept_ptr_knock_x: (a: number) => number;
+    readonly swarmkept_ptr_knock_z: (a: number) => number;
+    readonly swarmkept_ptr_looks: (a: number) => number;
+    readonly swarmkept_ptr_mass: (a: number) => number;
+    readonly swarmkept_ptr_obs_flags: (a: number) => number;
+    readonly swarmkept_ptr_obs_r: (a: number) => number;
+    readonly swarmkept_ptr_obs_x: (a: number) => number;
+    readonly swarmkept_ptr_obs_z: (a: number) => number;
+    readonly swarmkept_ptr_out: (a: number) => number;
+    readonly swarmkept_ptr_phase: (a: number) => number;
+    readonly swarmkept_ptr_pos_x: (a: number) => number;
+    readonly swarmkept_ptr_pos_y: (a: number) => number;
+    readonly swarmkept_ptr_pos_z: (a: number) => number;
+    readonly swarmkept_ptr_radius: (a: number) => number;
+    readonly swarmkept_ptr_relief_heights: (a: number) => number;
+    readonly swarmkept_ptr_relief_slope_x: (a: number) => number;
+    readonly swarmkept_ptr_relief_slope_z: (a: number) => number;
+    readonly swarmkept_ptr_scale: (a: number) => number;
+    readonly swarmkept_ptr_speed: (a: number) => number;
+    readonly swarmkept_ptr_target_yaw: (a: number) => number;
+    readonly swarmkept_ptr_turn_rate: (a: number) => number;
+    readonly swarmkept_ptr_vel_x: (a: number) => number;
+    readonly swarmkept_ptr_vel_z: (a: number) => number;
+    readonly swarmkept_ptr_yaw: (a: number) => number;
+    readonly swarmkept_push_kind_instance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => void;
+    readonly swarmkept_rebuild_obstacle_grid: (a: number) => void;
+    readonly swarmkept_register_kind: (a: number, b: number) => number;
+    readonly swarmkept_set_clip: (a: number, b: number, c: number, d: number) => void;
+    readonly swarmkept_step_and_pack: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => number;
+    readonly swarmkept_tune: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly swarmsimulation_ensure: (a: number, b: number) => number;
     readonly swarmsimulation_ensure_flow: (a: number, b: number, c: number, d: number) => void;
     readonly swarmsimulation_ensure_obstacles: (a: number, b: number) => void;
@@ -985,12 +1146,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1184: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1184_207: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1184_208: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2339: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2364: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1189: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1271: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1271_270: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1271_271: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2426: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2451: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1276: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
