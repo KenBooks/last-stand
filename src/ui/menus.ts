@@ -21,6 +21,7 @@ import { saveSlot } from '../loot/saveSlots';
 import { openSaves } from './saves';
 import { bindTooltip, hideTooltip, itemTooltip } from './tooltip';
 import { rarityChips } from './hud';
+import { bankGroups, grouped, groupTooltip, groupWords } from './bankGroups';
 import { photoAllowed } from './photo';
 import { skillArt, skillIconHTML } from './skillArt';
 import { renderLoadoutEditor, openBook } from './loadoutEditor';
@@ -1355,22 +1356,26 @@ export function showSummary({ training, outcome, wave, score, kills, bag, toStas
     // tap anywhere on the summary opens the rest at once: #734, from play, "after several waves (e.g. 10), the waiting
     // time to see all earned rewards can become quite long"; from the owner, "I would just speed up showing if too
     // many items")
-    const step = Math.min(REVEAL_STEP, REVEAL_MOST / Math.max(1, bag.length));
+    // (a bank past `GROUP_FROM` items (`grouped`) shows a chip a rarity, its card listing what it holds: bankGroups.ts)
+    const chips = grouped(bag.length)
+      ? bankGroups(bag).map((group) => ({ rarity: group.rarity, words: groupWords(group), tip: groupTooltip(group) }))
+      : bag.slice().sort(byValue).map((it) => ({ rarity: it.rarity, words: it.name, tip: itemTooltip(it) }));
+    const step = Math.min(REVEAL_STEP, REVEAL_MOST / Math.max(1, chips.length));
     let heard = -Infinity;
-    bag.slice().sort(byValue).forEach((it, i) => {
+    chips.forEach(({ rarity, words, tip }, i) => {
       const c = document.createElement('span');
       c.className = 'chip reveal';
-      c.style.color = rarityOf(it.rarity).color;
-      c.dataset.r = it.rarity;
+      c.style.color = rarityOf(rarity).color;
+      c.dataset.r = rarity;
       const at = 0.3 + i * step;
       c.style.animationDelay = `${at}s`;
-      c.textContent = it.name;
-      bindTooltip(c, itemTooltip(it));
+      c.textContent = words;
+      bindTooltip(c, tip);
       items.append(c);
       // (a cache's sound no sooner than `SOUND_APART` after the last: forty in a second were one noise)
       if (!still && at - heard >= SOUND_APART) {
         heard = at;
-        revealTimers.push(setTimeout(() => sfx.loot(rarityIndex(it.rarity)), at * 1000));
+        revealTimers.push(setTimeout(() => sfx.loot(rarityIndex(rarity)), at * 1000));
       }
     });
     revealing = !still && bag.length > 0;
