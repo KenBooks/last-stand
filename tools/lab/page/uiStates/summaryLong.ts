@@ -33,6 +33,7 @@ const SCROLLS_WHOLE = { name: 'Return to the Sanctuary', what: 'the box scrolled
 let firstAt = Infinity;
 let lastAt = Infinity;
 let drawnAtEnd = 0;
+/** the summary's chips: an item each, or a group each where the game groups a long bank (`ui/bankGroups.ts`) */
 let chipCount = 0;
 /** the button's box as drawn once the reveal is done (css px) */
 let button = new DOMRect();
@@ -83,17 +84,18 @@ const STATE: Steps = {
   check(): Found {
     const seconds = (at: number): string => (Number.isFinite(at) ? `${at.toFixed(2)} s` : 'never');
     const lines = [
-      `  ${chipCount} items banked at wave ${WAVE}, nothing pressed: the first drawn at ${seconds(firstAt)} (at most `
+      `  ${BAG} items banked at wave ${WAVE} (${chipCount} chips), nothing pressed: the first drawn at `
+        + `${seconds(firstAt)} (at most `
         + `${FIRST_MOST_S}), the last at ${seconds(lastAt)} (at most ${LAST_MOST_S}); ${drawnAtEnd} drawn after `
         + `${WATCHED_S} s`,
       `  Return to the Sanctuary: ${Math.round(button.top)} to ${Math.round(button.bottom)} px of the window's `
         + `${innerHeight}`,
     ];
     const problems: string[] = [];
-    if (chipCount !== BAG) problems.push(`summaryLong: ${chipCount} chips for ${BAG} items`);
+    if (!chipCount) problems.push(`summaryLong: no chips for ${BAG} items`);
     if (!(firstAt <= FIRST_MOST_S)) problems.push(`summaryLong: the first item not drawn till ${seconds(firstAt)}`);
     if (!(lastAt <= LAST_MOST_S)) {
-      problems.push(`summaryLong: ${chipCount - drawnAtEnd} of ${chipCount} items not drawn after ${WATCHED_S} s `
+      problems.push(`summaryLong: ${chipCount - drawnAtEnd} of ${chipCount} chips not drawn after ${WATCHED_S} s `
         + `(the last at ${seconds(lastAt)})`);
     }
     if (button.height <= 0 || button.top < 0 || button.bottom > innerHeight) {
