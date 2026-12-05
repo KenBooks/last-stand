@@ -151,9 +151,11 @@ export function latch(plan: LeafPlan, y: number, z: number, iron: Geometry[], th
   const barZ = z + 0.016;
   iron.push(shapes.cylinder(disc, disc, 0.007, 12).rotateX(Math.PI / 2).translate(pin, y, z + 0.0035));
   iron.push(part(Math.abs(barEnd - pin), 0.04, 0.016, (pin + barEnd) / 2, y, barZ, 0, 0, false));
-  // (its keeper, a hook out of the jamb past the leaf's edge, the bar dropped into it)
-  iron.push(part(0.02, 0.09, 0.05, at(wide + 0.016), y - 0.014, z + 0.025, 0, 0, false));
-  iron.push(part(0.02, 0.022, 0.014, at(wide + 0.016), y + 0.03, barZ + 0.015, 0, 0, false));
+  // (its keeper, a hook out of the jamb past the leaf's edge, the bar dropped into it: its side a millimetre into the
+  // jamb: as wide as 0.02 it lay in the jamb face's plane and flickered, `lab houses`' door faces; a millimetre
+  // proud, its side caught the lamps by night, `lab doors`)
+  iron.push(part(0.018, 0.09, 0.05, at(wide + 0.016), y - 0.014, z + 0.025, 0, 0, false));
+  iron.push(part(0.017, 0.022, 0.014, at(wide + 0.016), y + 0.03, barZ + 0.015, 0, 0, false));
   iron.push(shapes.cylinder(0.011, 0.011, 0.03, 6).rotateX(Math.PI / 2).translate(pin, y, z + 0.015));
   const knob = at(wide - reach * 0.4);
   iron.push(shapes.sphere(0.027, 8, 6).translate(knob, y, barZ + 0.03));
@@ -198,5 +200,7 @@ export function lockBox(plan: LeafPlan, y: number, z: number, iron: Geometry[], 
   for (const side of [-1, 1]) for (const up of [-1, 1]) {
     iron.push(nailHead(x + side * (box.wide / 2 - 0.012), y + up * (box.high / 2 - 0.012), z + box.deep + 0.006, 0.012));
   }
-  iron.push(part(0.02, 0.07, 0.04, at(wide + 0.016), y, z + 0.02, 0, 0, false));
+  // (two millimetres into the jamb, a millimetre past the latch's keeper and shallower, so no side of it lies in
+  // the plane of the jamb's or the other keeper's: `lab houses`' door faces)
+  iron.push(part(0.016, 0.07, 0.037, at(wide + 0.016), y, z + 0.0205, 0, 0, false));
 }
