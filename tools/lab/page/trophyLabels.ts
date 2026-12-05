@@ -162,25 +162,36 @@ function tooltipRead(): { title: string | null; within: boolean } {
   return { title: tooltip.querySelector('.tt-name')?.textContent ?? '', within };
 }
 
-/** What a card opened by `how` shows, against the boss it should name (`name`): a line, and what's wrong. */
-function cardJudged(how: string, boss: string, name: string,
-  opened: { boss: string | null; pinned: boolean; said?: string }): {
+/** What a card opened by `how` shows, against the id it should name (`id`: a boss, or the circlet) and the
+ *  title it should read (`name`): a line, and what's wrong. */
+function cardJudged(how: string, id: string, name: string,
+  opened: { shown: string | null; pinned: boolean; said?: string }): {
   line: string; problems: string[];
 } {
   const { title, within } = tooltipRead();
   const problems: string[] = [];
-  if (opened.boss !== boss) {
+  if (opened.shown !== id) {
     const why = opened.said ? ` (${opened.said})` : '';
-    const card = opened.boss ? `named ${opened.boss}` : 'never opened';
-    problems.push(`${how} on ${boss}'s trophy: its card ${card}${why}`);
+    const card = opened.shown ? `named ${opened.shown}` : 'never opened';
+    problems.push(`${how} on ${id}'s card: its card ${card}${why}`);
   }
   if (title !== name) {
-    problems.push(`${how} on ${boss}'s trophy: the card doesn't name "${name}" (it reads "${title}")`);
+    problems.push(`${how} on ${id}'s card: the card doesn't name "${name}" (it reads "${title}")`);
   }
-  if (title !== null && !within) problems.push(`${how} on ${boss}'s trophy: the card lies past the window's edge`);
-  if (how === 'tap' && !opened.pinned) problems.push(`tap on ${boss}'s trophy: its card wasn't pinned`);
+  if (title !== null && !within) problems.push(`${how} on ${id}'s card: the card lies past the window's edge`);
+  if (how === 'tap' && !opened.pinned) problems.push(`tap on ${id}'s card: it wasn't pinned`);
   const shows = title === null ? 'none' : `"${title}", ${within ? 'within the window' : 'off it'}`;
-  return { line: `${how} on ${boss}'s trophy: card ${shows}${opened.pinned ? ', pinned' : ''}`, problems };
+  return { line: `${how} on ${id}'s card: card ${shows}${opened.pinned ? ', pinned' : ''}`, problems };
+}
+
+/** the card as shown now, by the id it should name (`id`: a boss, or the circlet): main's `trophyCardShown` names a
+ *  boss's card alone and never the circlet's, so the circlet's is read off the tooltip it opened (its title naming
+ *  the artifact). Curio support is untouched: curios are not trophies and are never passed here. */
+function cardShownAs(id: string, name: string): { shown: string | null; pinned: boolean; said: string } {
+  const shown = CARD.trophyCardShown();
+  if (shown.boss) return { shown: shown.boss, pinned: shown.pinned, said: shown.said };
+  const { title } = tooltipRead();
+  return { shown: title === name ? id : null, pinned: shown.pinned, said: shown.said };
 }
 
 /** The cards' check: the trophy of `boss` hovered by the mouse (from above) and tapped by a finger, its card read each
@@ -217,7 +228,7 @@ export async function cardsRead(lab: Lab, kind: TrophyPlaceShown['kind'], stand:
     await lab.mouseTo({ x: at.x + 1, y: at.y + 1 });
     await lab.mouseTo(at);
     await lab.step(CARD_FRAMES, () => ({ aim: on.world }));
-    const hover = cardJudged('hover', boss, name, CARD.trophyCardShown());
+    const hover = cardJudged('hover', boss, name, cardShownAs(boss, name));
     hover.problems = hover.problems.map((p) => `${p} [hovered at ${Math.round(at.x)}, ${Math.round(at.y)}]`);
     lines.push(hover.line);
     problems.push(...hover.problems);
@@ -226,14 +237,14 @@ export async function cardsRead(lab: Lab, kind: TrophyPlaceShown['kind'], stand:
     const floor = G.player.pos.clone();
     await lab.mouseTo({ x: 4, y: innerHeight - 4 });
     await lab.step(CARD_FRAMES, () => ({ aim: floor }));
-    if (CARD.trophyCardShown().boss) problems.push(`hover off ${boss}'s trophy: its card stayed open`);
+    if (cardShownAs(boss, name).shown) problems.push(`hover off ${boss}'s trophy: its card stayed open`);
     // (a finger's tap: the first touch puts the game in touch mode, the tap on the trophy pins its card)
     await lab.tap({ x: innerWidth * FIRST_TOUCH.x, y: innerHeight * FIRST_TOUCH.y });
     await lab.step(CARD_FRAMES);
     const tapAt = pointOn(place.trophy!)?.at ?? at;
     await lab.tap(tapAt);
     await lab.step(CARD_FRAMES);
-    const tap = cardJudged('tap', boss, name, CARD.trophyCardShown());
+    const tap = cardJudged('tap', boss, name, cardShownAs(boss, name));
     lines.push(tap.line);
     problems.push(...tap.problems);
     moments.push(await lab.screen(`trophies-card-tap-${boss}`, [tap.line]));
@@ -243,6 +254,80 @@ export async function cardsRead(lab: Lab, kind: TrophyPlaceShown['kind'], stand:
     await lab.step(CARD_FRAMES);
   } finally {
     def.name = was;
+  }
+  return { lines, problems };
+}
+
+/** the hunt's pages where the tree has them (main before the hunt has none: the circlet's measure is skipped there) */
+type QuestDataModule = {
+  PARCHMENTS: readonly { id: string }[];
+  HOLLIS_QUEST: { rewardItem: string };
+};
+const QUESTDATA = Object.values(import.meta.glob<QuestDataModule>('../../../src/data/quests/hollis.ts', { eager: true }))[0];
+
+/** the hunt's keeping as the profile keeps it */
+interface HuntKept { started: boolean; collected: string[]; done: boolean }
+
+/** the circlet on its cushion in the scene, shown while the hunt is done, else null */
+function circletInScene(): Node | null {
+  let found: Node | null = null;
+  G.scene.traverse((o) => { if (!found && o.name === 'hollis-circlet') found = o; });
+  return found && shownAll(found) ? found : null;
+}
+
+/** The circlet's card: hovered by the mouse (from above) and tapped by a finger with the hunt done, its card read
+ *  each time and pictured as the player sees it. `stand` puts the hero where the cabinet is in view from above. */
+export async function circletCardRead(lab: Lab, stand: () => Promise<void>,
+  moments: Pictured[], canary: boolean): Promise<{ lines: string[]; problems: string[] }> {
+  if (!CARD || !QUESTDATA) return { lines: ['no circlet card in this tree'], problems: [] };
+  const kept = (G.profile as unknown as { questHollis?: HuntKept }).questHollis;
+  const wasQuest = kept ? { started: kept.started, collected: [...kept.collected], done: kept.done } : undefined;
+  const name = QUESTDATA.HOLLIS_QUEST.rewardItem;
+  // (the canary: the circlet's name changed under the card, which must then be found not naming it)
+  if (canary) QUESTDATA.HOLLIS_QUEST.rewardItem = 'Someone Else';
+  (G.profile as unknown as { questHollis?: HuntKept }).questHollis =
+    { started: true, collected: QUESTDATA.PARCHMENTS.map((p) => p.id), done: true };
+  const lines: string[] = [];
+  const problems: string[] = [];
+  try {
+    await stand();
+    await lab.step(VIEW_SETTLES);
+    const trophy = circletInScene();
+    if (!trophy) return { lines, problems: ['with the hunt done, no circlet is shown to point at'] };
+    const on = pointOn(trophy);
+    if (!on) return { lines, problems: ['the circlet is shown but no point on it can be pointed at'] };
+    const at = on.at;
+    // (the mouse's hover)
+    await lab.mouseTo({ x: at.x + 1, y: at.y + 1 });
+    await lab.mouseTo(at);
+    await lab.step(CARD_FRAMES, () => ({ aim: on.world }));
+    const hover = cardJudged('hover', 'circlet', name, cardShownAs('circlet', name));
+    hover.problems = hover.problems.map((p) => `${p} [hovered at ${Math.round(at.x)}, ${Math.round(at.y)}]`);
+    lines.push(hover.line);
+    problems.push(...hover.problems);
+    moments.push(await lab.screen('trophies-card-hover-circlet', [hover.line]));
+    // (the mouse off it, onto the floor before the hero: the card put away)
+    const floor = G.player.pos.clone();
+    await lab.mouseTo({ x: 4, y: innerHeight - 4 });
+    await lab.step(CARD_FRAMES, () => ({ aim: floor }));
+    if (cardShownAs('circlet', name).shown) problems.push("hover off the circlet: its card stayed open");
+    // (a finger's tap: the first touch puts the game in touch mode, the tap on the circlet pins its card)
+    await lab.tap({ x: innerWidth * FIRST_TOUCH.x, y: innerHeight * FIRST_TOUCH.y });
+    await lab.step(CARD_FRAMES);
+    const tapAt = pointOn(trophy)?.at ?? at;
+    await lab.tap(tapAt);
+    await lab.step(CARD_FRAMES);
+    const tap = cardJudged('tap', 'circlet', name, cardShownAs('circlet', name));
+    lines.push(tap.line);
+    problems.push(...tap.problems);
+    moments.push(await lab.screen('trophies-card-tap-circlet', [tap.line]));
+    await lab.tap({ x: innerWidth * FIRST_TOUCH.x, y: innerHeight * FIRST_TOUCH.y });
+    await lab.step(CARD_FRAMES);
+    await lab.mouseTo({ x: 4, y: innerHeight - 4 });
+    await lab.step(CARD_FRAMES);
+  } finally {
+    QUESTDATA.HOLLIS_QUEST.rewardItem = name;
+    (G.profile as unknown as { questHollis?: HuntKept }).questHollis = wasQuest;
   }
   return { lines, problems };
 }
