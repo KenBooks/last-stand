@@ -11,7 +11,7 @@ import { AmbientLight, Mesh, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
 import { screenArea, type Lab, type Pictured } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
-import { HOUSES, ROOM_IDS, houseDoor, type RoomId } from '../../../src/data/houses';
+import { HOUSES, ROOM_IDS, houseDoor, roomWithin, type RoomId } from '../../../src/data/houses';
 import { roomGroup } from './roomFrame';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { groundHeight } from '../../../src/world/ground';
@@ -250,7 +250,10 @@ function heroAside(id: RoomId, side: 'outside' | 'inside'): void {
 export async function doors(lab: Lab, only: string, canary: boolean, evenly = false): Promise<DoorsRead> {
   const reads: Read[] = [];
   const moments: Pictured[] = [];
-  const ids = ROOM_IDS.filter((id) => id.includes(only)).slice(0, canary ? 1 : undefined);
+  // (a room within another, the Homestead's living room, has no door of its own: its doorway inside looks into the
+  // other room, whose fires were read as slivers down a leaf)
+  const withDoors = ROOM_IDS.filter((id) => !roomWithin(id));
+  const ids = withDoors.filter((id) => id.includes(only)).slice(0, canary ? 1 : undefined);
   if (!ids.length) throw new Error(`lab: doors: no house's id holds "${only}"`);
   await standAt(lab, { biome: G.arena.biome, view: 'third', village: true, hour: 12 });
   // (the lobby's crest, drawn at the top of the screen, stood over the doors' heads)

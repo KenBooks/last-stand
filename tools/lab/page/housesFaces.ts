@@ -1,7 +1,7 @@
 // `lab houses`' faces round a room's door: no two shown faces lie in one plane, from inside and from above, which
 // flickered seen from inside (from play: the door's jambs stood half into the wall, their faces in the plaster's).
 // Apart from the door's hold so it reads only what every commit with the houses has (`houses --ab`, a probe on main).
-import { Hit, Mesh, Node, Raycaster, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
+import { Hit, Material, Mesh, Node, Raycaster, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { HOUSES, type RoomId } from '../../../src/data/houses';
 import { roomGroup } from './roomFrame';
@@ -75,6 +75,25 @@ function facing(hit: Hit): Vec3 {
   return hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
 }
 
+/** What a ray met: its chunk's mesh's name and its material's, and which way the face looks. */
+function named(hit: Hit): string {
+  const mesh = (hit.object.userData.chunkOf ?? hit.object) as Mesh;
+  const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  const way = facing(hit).toArray().map((v) => v.toFixed(2)).join(',');
+  const chain: string[] = [];
+  for (let at: Node | null = mesh; at; at = at.parent) if (at.name) chain.push(at.name);
+  const colour = (material as Material & { color?: { getHexString(): string } }).color?.getHexString() ?? '-';
+  return `${chain.join('<') || '(no name)'} in ${material.name || material.type} #${colour} facing ${way}`;
+}
+
+/** The two faces the ray met in one plane, named (`named`). */
+function twoNamed(ray: RoomRay, meshes: Mesh[], frame: Node): string {
+  const from = frame.localToWorld(ray[0].clone());
+  const way = ray[1].clone().transformDirection(frame.matrixWorld);
+  const hits = new Raycaster(from, way, 0, 4).intersectObjects(meshes, false);
+  return `${named(hits[0])} and ${named(hits[1])}`;
+}
+
 /** Where a ray meets two shown faces in one plane, before a solid face hides what's past it (null: nowhere). */
 function inOnePlane(ray: RoomRay, meshes: Mesh[], frame: Node): Vec3 | null {
   const from = frame.localToWorld(ray[0].clone());
@@ -138,11 +157,10 @@ export function doorFacesSteady(id: RoomId, canary: boolean): DoorFaces {
     // them whole tested every triangle of the room each, a task that never ended: `lab houses` hung, the page with it)
     const meshes = rayChunks(whole).filter((chunk) => reachesFront(chunk, group, HOUSES[id].half[1] - RAYS_FROM));
     const rays = raysRoundDoor(id);
-    const places = rays.flatMap((ray) => {
-      const at = inOnePlane(ray, meshes, group);
-      return at && besideToo(ray, meshes, group) ? [at] : [];
-    });
-    const where = places[0] ? `, the first at ${places[0].toArray().map((v) => v.toFixed(3)).join(',')}` : '';
+    const found = rays.filter((ray) => inOnePlane(ray, meshes, group) && besideToo(ray, meshes, group));
+    const places = found.map((ray) => inOnePlane(ray, meshes, group)!);
+    const first = places[0] && group.worldToLocal(places[0].clone()).toArray().map((v) => v.toFixed(3)).join(',');
+    const where = found[0] ? `, the first at ${first}: ${twoNamed(found[0], meshes, group)}` : '';
     return { line: `${id}: of ${rays.length} rays round its door, ${places.length} met two faces in one plane${where}`,
       places: places.length };
   } finally {
