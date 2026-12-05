@@ -11,8 +11,8 @@ import type { Obstacle } from '../types';
 import { MARGIN } from './navigation';
 import { aloftAt, onStorey, standsAloft, upperFloor } from './ground';
 
-/** a cell of the grid (m), and of a small place's (a house's room, the wall no further than `SMALL` m from its
- *  middle): at half a metre a cell, a gap a body passes with the margin to spare (1.4 m between two pieces of furniture)
+/** a cell of the grid (m), and of a small place's (a house's room, or a wall no further than `SMALL` m from its
+ *  middle; the Homestead's two rooms as one scene reach 11.7 m from theirs): at half a metre a cell, a gap a body passes with the margin to spare (1.4 m between two pieces of furniture)
  *  was closed where no cell's middle fell in it, and a click into Homestead's back corner walked him into the table */
 const CELL = 0.5;
 const SMALL = { most: 10, cell: 0.25 };
@@ -81,7 +81,7 @@ function current(g: StandGrid | undefined | null, radius: number, up: boolean): 
 /** A grid for the place shown now, a body of `radius` and its floor `up`, its rows still to make. */
 function newGrid(radius: number, up: boolean): StandGrid {
   const obstacles = G.arena.obstacles;
-  const most = G.arena.wall.most, cell = most < SMALL.most ? SMALL.cell : CELL, n = Math.ceil((2 * most) / cell) + 2;
+  const most = G.arena.wall.most, cell = G.arena.room || most < SMALL.most ? SMALL.cell : CELL, n = Math.ceil((2 * most) / cell) + 2;
   return { obstacles, standing: standingOf(obstacles), radius, cell, up, n, half: (n * cell) / 2, open: new Uint8Array(n * n) };
 }
 

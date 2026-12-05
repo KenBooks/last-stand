@@ -204,6 +204,15 @@ export class Wall {
     });
   }
 
+  /** Every part of `other` (unsealed or not) added to this one, moved by `matrix` (in this one's frame): two rooms of
+   *  one house joined into one scene (world/houseScene.ts), each built as its own room. */
+  take(other: Wall, matrix: Mat4): void {
+    for (const part of other.parts) {
+      const placed = new Mat4().multiplyMatrices(matrix, part.matrix);
+      this.addGeometry(part.geometry, placed, part.stone, part.use, part.hull, part.name, part.aloft, part.passes);
+    }
+  }
+
   /** Its parts sorted into the slices they cross, and what bounds the floor read: once, after the biome is built. */
   seal(): void {
     let nearest = Infinity;

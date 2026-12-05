@@ -23,7 +23,7 @@ import { programsCompiledInGame } from '../../../src/core/shaders';
 import { HIDDEN_LAYER } from '../../../src/core/layers';
 import { holdHour } from '../../../src/game/clock';
 import { START_SPOTS } from '../../../src/data/village';
-import { HOUSES, ROOM_IDS, type RoomId } from '../../../src/data/houses';
+import { HOUSES, ROOM_IDS, sceneBounds, type RoomId } from '../../../src/data/houses';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { hideHelp, showHelp } from '../../../src/ui/menus';
 import { standInVillage } from './readmeShots';
@@ -490,8 +490,8 @@ const ROOM_FRAMES = 30;
 
 /** How far `p` stands beyond room `id`'s walls (m; negative inside them). */
 function beyondWalls(id: RoomId, p: Vec3): number {
-  const [halfX, halfZ] = HOUSES[id].half;
-  return Math.max(Math.abs(p.x) - halfX, Math.abs(p.z) - halfZ);
+  const { x0, x1, z0, z1 } = sceneBounds(id);
+  return Math.max(x0 - p.x, p.x - x1, z0 - p.z, p.z - z1);
 }
 
 /** In house `id`: photo mode opened by P, the time of day greyed out, what it turns round sent far out by the keys and

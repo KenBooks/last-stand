@@ -1,58 +1,80 @@
-// The open doorway between a room and the room within it (the Hall of Records and the Homestead's living room,
-// game/rooms.ts `DOORWAY`): walked through as a player walks, straight at it, with no prompt and no E. Read: that the
-// room beyond is shown within the walk's frames, and where he came out (just past its doorway, never at the room's
-// far door). From Kenneth's review of #1076: "remove door between main living space and first room, have door frame,
-// no door".
+// The open doorway between the two rooms of a house (the Hall of Records and the Homestead's living room, one scene:
+// world/houseScene.ts): walked through as a player walks, straight at it, with no prompt and no E. Read every frame of
+// the walk: no transition (he never moves further in a frame than a walk takes him, the scene is drawn every frame and
+// nothing else is, no pipeline is made), and the room he's in follows his side of the wall between them. From Kenneth's
+// review of #1076, "remove door between main living space and first room, have door frame, no door", and Victor's,
+// "remove room teleport in homestead... just combine the two rooms together into one scene, no transition".
 import { Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
-import { HOUSES, roomBehind, type RoomId } from '../../../src/data/houses';
+import { BETWEEN_ROOMS, HOUSES, roomAt, sameScene, type RoomId } from '../../../src/data/houses';
 import { groundHeight } from '../../../src/world/ground';
 import { routing } from '../../../src/world/walkPath';
+import { PIPELINES } from '../../../src/engine/pipelinesAside';
 
-/** how far before the doorway he starts (m), the frames the walk is given, and how far in past the doorway's wall
- *  he must come out on the other side at most (m) */
-const DOORWAY_WALK = { from: 1.4, frames: 240, outWithin: 1.0 } as const;
+/** how far from the doorway he starts and walks on past it (m), the frames the walk is given, and the most he may move
+ *  in a frame (m: a run is some 7 m a second, at the lab's 60 frames a second 0.12 m; a teleport is metres) */
+const DOORWAY_WALK = { from: 1.4, past: 1.4, frames: 300, stepMost: 0.3 } as const;
 
-/** What a walk through a doorway found: where he came out, and what's wrong. */
+/** What a walk through a doorway found: what was read, and what's wrong. */
 export interface Walked {
   line: string;
   problems: string[];
 }
 
-/** Which way the doorway of room `from` into room `into` lies: +1 its front wall (a room within another), -1 its back. */
-function sideOf(from: RoomId, into: RoomId): 1 | -1 {
-  if (HOUSES[from].within === into) return 1;
-  if (roomBehind(from) === into) return -1;
-  throw new Error(`lab: ${from} has no doorway into ${into}`);
+/** The doorway between rooms `a` and `b` of one house: its middle's z in their scene (the middle of the walls). */
+function doorwayZ(a: RoomId, b: RoomId): number {
+  if (!sameScene(a, b) || a === b) throw new Error(`lab: ${a} and ${b} aren't two rooms of one house`);
+  const inner = roomAt(a) < roomAt(b) ? a : b;
+  return roomAt(inner) + HOUSES[inner].half[1] + BETWEEN_ROOMS / 2;
 }
 
-/** The hero walked from room `from` (shown) straight through its open doorway into `into`. */
-export async function throughDoorway(lab: Lab, from: RoomId, into: RoomId): Promise<Walked> {
-  const side = sideOf(from, into);
-  const hz = HOUSES[from].half[1];
-  const startZ = side * (hz - DOORWAY_WALK.from);
-  const facing = side > 0 ? 0 : Math.PI;
+/** how far the canary moves him in the frame he crosses into the other room (m): a teleport's jump, as a room switched
+ *  by placing him past its wall did */
+const CANARY_JUMP = 1;
+
+/** The hero walked from room `from` straight through the open doorway into `into`, every frame read (`canary`: he's
+ *  jumped on as he crosses, which must be caught). */
+export async function throughDoorway(lab: Lab, from: RoomId, into: RoomId, canary = false): Promise<Walked> {
+  const z = doorwayZ(from, into), way = roomAt(into) > roomAt(from) ? 1 : -1;
+  const startZ = z - way * DOORWAY_WALK.from, endZ = z + way * DOORWAY_WALK.past;
   G.player.walkTo = null;
-  G.player.place(new Vec3(0, groundHeight(0, startZ), startZ), facing);
+  G.player.place(new Vec3(0, groundHeight(0, startZ), startZ), way > 0 ? 0 : Math.PI);
   await lab.step(5);
-  G.player.walkTo = new Vec3(0, 0, side * (hz + 1));
+  const scene = G.arena.rooms[from].group, pipelines = PIPELINES.made;
+  const problems: string[] = [];
+  let last = G.player.pos.clone(), stepMost = 0, frames = 0, crossedAt = NaN, hidden = 0, others = 0;
+  let jumped = !canary;
+  G.player.walkTo = new Vec3(0, 0, endZ);
   routing.on = false;
   try {
-    await lab.until(() => G.arena.room === into, DOORWAY_WALK.frames, `${from}: walking at its doorway never led into ${into}`);
+    await lab.until(() => {
+      frames++;
+      stepMost = Math.max(stepMost, Math.hypot(G.player.pos.x - last.x, G.player.pos.z - last.z));
+      last = G.player.pos.clone();
+      if (!scene.visible) hidden++;
+      if (G.arena.shownGroup() !== scene) others++;
+      if (Number.isNaN(crossedAt) && G.arena.room === into) crossedAt = G.player.pos.z;
+      if (!jumped && G.arena.room === into) {
+        G.player.pos.z += way * CANARY_JUMP;
+        jumped = true;
+      }
+      return way * (G.player.pos.z - endZ) > -0.2;
+    }, DOORWAY_WALK.frames, `${from}: walking through its doorway never reached ${endZ.toFixed(2)} in ${into}`);
   } finally {
     routing.on = true;
     G.player.walkTo = null;
   }
-  await lab.step(10);
-  const at = G.player.pos;
-  const intoHz = HOUSES[into].half[1];
-  const inPast = intoHz - Math.abs(at.z);
-  const problems: string[] = [];
-  if (inPast > DOORWAY_WALK.outWithin) {
-    problems.push(`${from} to ${into}: came out ${inPast.toFixed(2)} m in from the doorway's wall, not by it`);
+  const made = PIPELINES.made - pipelines;
+  if (stepMost > DOORWAY_WALK.stepMost) problems.push(`${from} to ${into}: moved ${stepMost.toFixed(2)} m in a frame`);
+  if (hidden || others) problems.push(`${from} to ${into}: the scene hidden ${hidden} frames, another shown ${others}`);
+  if (made) problems.push(`${from} to ${into}: ${made} pipelines made walking through the doorway`);
+  if (G.arena.room !== into) problems.push(`${from} to ${into}: past the doorway he's in ${G.arena.room}`);
+  else if (way * (crossedAt - z) < -0.05 || way * (crossedAt - z) > 0.3) {
+    problems.push(`${from} to ${into}: in ${into} at z ${crossedAt.toFixed(2)}, the doorway's middle ${z.toFixed(2)}`);
   }
-  const line = `${from} to ${into} through the open doorway: came out at ${at.x.toFixed(2)}, ${at.z.toFixed(2)}, `
-    + `${inPast.toFixed(2)} m in from its wall`;
+  const line = `${from} to ${into} through the open doorway, one scene: ${frames} frames, at most `
+    + `${stepMost.toFixed(3)} m a frame, in ${into} at z ${crossedAt.toFixed(2)} (the doorway's middle `
+    + `${z.toFixed(2)}), ${made} pipelines made`;
   return { line, problems };
 }

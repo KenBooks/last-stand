@@ -12,7 +12,7 @@ import {
 import { G } from '../state';
 import { RUN } from '../data/balance';
 import { VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '../data/village';
-import { HOUSE_OBJECTS } from '../data/houses';
+import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
 import { input, isDown, overPanels, wasPressed, cylinder } from '../core/input';
 import { cameraStaged, setLens, viewMode } from '../core/renderer';
@@ -88,8 +88,9 @@ let hooks: VillageHooks;
 const OBJECTS: readonly VillageObject[] = [...VILLAGE_OBJECTS, ...HOUSE_OBJECTS, ...parchmentObjects()];
 /** the houses' doors, outside and in (lit and glowing as he comes near: game/doorGlow.ts) */
 const DOORS = HOUSE_OBJECTS.filter((o) => o.use === 'enter' || o.use === 'leave');
-/** Whether `o` stands where the hero is: in the room he's in, or in the village with him. */
-const here = (o: VillageObject): boolean => (o.room ?? null) === (G.arena?.room ?? null) && !o.away?.();
+/** Whether `o` stands where the hero is: in the room he's in (or the other room of its house, one scene with it,
+ *  seen through the doorway), or in the village with him. */
+const here = (o: VillageObject): boolean => sameScene(o.room ?? null, G.arena?.room ?? null) && !o.away?.();
 /** the object the hero is near (the one E uses), the pointer's (top view), the one he's walking to use, and the one
  *  whose panel or card is open */
 let near: VillageObject | null = null, pointed: VillageObject | null = null, going: VillageObject | null = null;

@@ -14,7 +14,7 @@ import { boxOf } from './lab';
 import { plantLayout } from './kitPlant';
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
-import { doorHouse, HOUSES, ROOM_IDS, insideOf, outsideOf, type RoomId } from '../../../src/data/houses';
+import { doorHouse, HOUSES, ROOM_IDS, insideOf, outsideOf, roomAt, sceneBounds, type RoomId } from '../../../src/data/houses';
 import { objectNear, villageObject } from '../../../src/game/village';
 import { chronicleOf } from '../../../src/game/chronicle';
 import { writeRecords } from '../../../src/game/rooms';
@@ -23,6 +23,7 @@ import { groundHeight } from '../../../src/world/ground';
 import { toVillage } from './village';
 import { holdThroughDoor } from './housesDoor';
 import { throughDoorway } from './housesDoorway';
+import { ownCutNow, roomGroup } from './roomFrame';
 import { doorFacesSteady } from './housesFaces';
 import { plasterSeams, wallPictures } from './housesPlaster';
 import { ownZoom, zoomGivenBack, zoomInRoom } from './housesZoom';
@@ -135,6 +136,16 @@ export async function stand(lab: Lab, [x, z]: readonly [number, number], facing:
   await lab.step(SETTLE);
 }
 
+/** The hero put at (x, z) facing `facing`, the camera turned behind him to look his way, and let settle: a picture of
+ *  what's before him (the camera keeps its own turn as he's stood, and the doorway's picture from the living room
+ *  looked into the room, away from it). */
+async function lookingAt(lab: Lab, at: readonly [number, number], facing: number): Promise<void> {
+  await stand(lab, at, facing);
+  faceCamera(facing);
+  settleCamera(G.player.pos);
+  await lab.step(SETTLE);
+}
+
 /** The view switched by V, as the player switches it, until it's `view`. */
 export async function viewAs(lab: Lab, view: ViewMode): Promise<void> {
   for (let presses = 0; viewMode() !== view && presses < 3; presses++) {
@@ -152,14 +163,16 @@ export async function useByE(lab: Lab, o: VillageObject, problems: string[]): Pr
   await lab.step(1, () => ({ keys: ['e'] }));
 }
 
-/** Whether the room's walls keep the camera and the hero inside (m to spare), in the room's frame. */
+/** Whether the walls of room `id`'s house keep the camera and the hero inside (m to spare): its scene's, the two
+ *  rooms of a house of two and the doorway between them. */
 function inside(id: RoomId, at: Vec3, spare: number): boolean {
-  const [hx, hz] = HOUSES[id].half;
-  return Math.abs(at.x) < hx + spare && Math.abs(at.z) < hz + spare && at.y < HOUSES[id].high + spare;
+  const { x0, x1, z0, z1, high } = sceneBounds(id);
+  const within = (v: number, from: number, to: number): boolean => v > from - spare && v < to + spare;
+  return within(at.x, x0, x1) && within(at.z, z0, z1) && at.y < high + spare;
 }
 
 /** Which of the room's walls and its ceiling are cut away now. */
-const cutAway = (id: RoomId): string[] => G.arena.rooms![id].cutNow();
+const cutAway = ownCutNow;
 
 /** The room's cut away walls as the view should have them: from above the front and the ceiling, else none. */
 function cutAwayProblems(id: RoomId, view: ViewMode): string[] {
@@ -337,24 +350,27 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   const held = await holdThroughDoor(lab, door, moments, first ? `houses-${id}-hold-${view}` : null, canary);
   const tapCaught = held.some((p) => p.includes('a tap of E'));
   if (!canary) problems.push(...held);
+  // (the canary's jump as he crosses the doorway, caught as a step no walk takes: a room within another's alone)
+  let doorwayCaught = !within;
   if (within) {
     await lab.until(() => G.arena.room === within, DOOR_FRAMES, `${within}'s door never took him in`);
     await lab.step(SETTLE);
     // (walked through its open doorway, no door to hold: pictured from before it first, the room beyond lit)
     if (view !== 'top') {
-      await stand(lab, [0, -(HOUSES[within].half[1] - 1.9)], Math.PI);
+      await lookingAt(lab, [0, roomAt(within) - (HOUSES[within].half[1] - 1.9)], Math.PI);
       moments.push(await lab.screen(`houses-${id}-doorway-from-${within}-${view}`));
     }
-    const walked = await throughDoorway(lab, within, id);
+    const walked = await throughDoorway(lab, within, id, canary);
     lines.push(walked.line);
     problems.push(...walked.problems);
+    doorwayCaught = walked.problems.some((p) => p.includes('in a frame'));
   }
   await lab.until(() => G.arena.room === id, DOOR_FRAMES, `${id}'s door never took him in`);
   await lab.step(SETTLE, () => {
     if (canary) keepDummiesInWorld();
     return {};
   });
-  const into = insideOf(id, within);
+  const into = insideOf(id);
   const placed = Math.hypot(G.player.pos.x - into.x, G.player.pos.z - into.z);
   // (a room within another's is walked into through its open doorway, where he comes out by it: `throughDoorway`)
   if (!within && placed > PLACED_WITHIN) problems.push(`${id}: he came in ${placed.toFixed(2)} m from the door's inside`);
@@ -404,14 +420,15 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   await stand(lab, [LANES[id], G.player.pos.z], Math.PI);
   const from = G.player.pos.z;
   await lab.step(WALK, () => ({ keys: ['w'] }));
-  const [, hz] = HOUSES[id].half;
+  // (its back wall's face in its house's scene: the hall of records' is against the living room's front)
+  const back = roomAt(id) - HOUSES[id].half[1];
   const walked = from - G.player.pos.z;
-  const reached = G.player.pos.z < -hz + BACK_STOP[id];
+  const reached = G.player.pos.z < back + BACK_STOP[id];
   if (!reached) problems.push(`${id}: walking at the back wall he stopped ${walked.toFixed(2)} m on, short of it`);
-  if (G.player.pos.z < -hz + KEPT_IN) {
+  if (G.player.pos.z < back + KEPT_IN) {
     problems.push(`${id}: walked through the back wall to z ${G.player.pos.z.toFixed(2)}`);
   }
-  lines.push(`${id}: walked at the back wall to z ${G.player.pos.z.toFixed(2)} (its face at ${-hz})`);
+  lines.push(`${id}: walked at the back wall to z ${G.player.pos.z.toFixed(2)} (its face at ${back})`);
   if (id === 'records') {
     const trophies = trophyProblems(['colossus']);
     lines.push(trophies.line);
@@ -436,7 +453,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
     problems.push(...await holdThroughDoor(lab, way, moments, first ? `houses-${id}-hold-out-${view}` : null));
   } else {
     if (view !== 'top') {
-      await stand(lab, [0, HOUSES[id].half[1] - 1.9], 0);
+      await lookingAt(lab, [0, roomAt(id) + HOUSES[id].half[1] - 1.9], 0);
       moments.push(await lab.screen(`houses-${id}-doorway-inside-${view}`));
     }
     const walked = await throughDoorway(lab, id, within);
@@ -466,7 +483,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   return {
     lines,
     problems,
-    caught: plantTalk ? talkCaught === true : canary ? caught === true && leftShown && dummiesMoved && zoomCaught : undefined,
+    caught: plantTalk ? talkCaught === true : canary ? caught === true && leftShown && dummiesMoved && zoomCaught && doorwayCaught : undefined,
   };
 }
 
@@ -510,13 +527,16 @@ function fixturesClear(canary: boolean): { lines: string[]; problems: string[]; 
   const lines: string[] = [];
   const problems: string[] = [];
   let caught = false;
-  for (const [i, id] of ROOM_IDS.entries()) {
-    const room = G.arena.rooms![id].group;
+  // (the canary lifts the first room's chandelier that has one: the living room has none)
+  let toLift = canary;
+  for (const id of ROOM_IDS) {
+    const room = roomGroup(id);
     room.updateMatrixWorld(true);
     const ceiling = room.getObjectByName('ceiling');
     if (!ceiling) throw new Error(`lab: houses: the ${id} has no ceiling named`);
     const fixtures = room.children.filter((child) => child.name === 'chandelier');
-    const lifted = canary && i === 0 ? fixtures[0] : undefined;
+    const lifted = toLift ? fixtures[0] : undefined;
+    if (lifted) toLift = false;
     const beams = partBoxes(ceiling).map((box) => shrunk(box, TOUCH));
     if (!beams.length) throw new Error(`lab: houses: the ${id}'s ceiling has no parts to read`);
     let through = 0;

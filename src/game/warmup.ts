@@ -523,9 +523,10 @@ function hallPart(): Part {
   };
 }
 
-/** The village's houses' rooms, each drawn in the village's place with every part of it shown (world/rooms.ts). */
+/** The village's houses' rooms, each drawn in the village's place with every part of it shown (world/rooms.ts): a
+ *  house of two rooms once, its scene (world/houseScene.ts). */
 function roomParts(): Part[] {
-  return Object.values(G.arena.rooms).map((room): Part => ({
+  return [...new Set(Object.values(G.arena.rooms))].map((room): Part => ({
     name: `room ${room.id}`,
     build() {
       room.showAll();

@@ -64,7 +64,10 @@ export interface TrophyPlaceShown {
 
 export interface Room {
   id: RoomId;
+  /** what's shown for it: its own group, or its house's scene's (world/houseScene.ts) */
   group: Node;
+  /** in a house's scene, each of its rooms' own group, in that room's own frame (tools/lab reads a room by it) */
+  own?: Partial<Record<RoomId, Node>>;
   look: BiomeLook;
   wall: Wall;
   obstacles: Obstacle[];
@@ -74,6 +77,9 @@ export interface Room {
   cutAway(eye: Vec3): void;
   /** which are cut away now: of 'back', 'front', 'west', 'east' and 'ceiling' (tools/lab `houses`) */
   cutNow(): string[];
+  /** wall `side` shown or cut away, what stands against it with it (a house's scene, its wall between two rooms:
+   *  world/houseScene.ts) */
+  showSide(side: WallSide, shown: boolean): void;
   /** every part shown, the cut away walls and the trophies not yet won among them (a warm-up's draw: a hidden mesh
    *  compiles nothing) */
   showAll(): void;
@@ -150,7 +156,7 @@ export const ROOM_LOOK: BiomeLook = {
  *  of it over the shoulder, which must see it whole */
 const OUTSIDE = 0.05;
 /** how thick the walls are (m), the wainscot's height, the door's half width and height, the windows' */
-const WALL_THICK = 0.3, WAINSCOT = 1.05, DOOR = { half: 0.6, high: 2.2 }, WINDOW = { half: 0.45, low: 1.2, high: 2.1 };
+export const WALL_THICK = 0.3, WAINSCOT = 1.05, DOOR = { half: 0.6, high: 2.2 }, WINDOW = { half: 0.45, low: 1.2, high: 2.1 };
 
 /** the fires' light: the hearth's (soft close to, as the village's bonfire), a chandelier's, a candle's, a lantern's */
 const HEARTH = { color: 0xff9448, intensity: 40, reach: 12, soft: 6 };
@@ -375,43 +381,6 @@ interface Opening { x: number; half: number; low: number; high: number }
 /** the plaster's texture's tiles a metre of wall (`box`'s, as each piece had it) */
 const PLASTER_TILES = 0.5;
 
-/** what lies past an open doorway (m: how deep, the wall's thickness on; how wide inside its walls; the warm glow on
- *  its end wall, as a lit room's beyond): the rooms are two scenes, one shown at a time, so the other room isn't
- *  there to be seen through it, and a bare hole showed the dark round the room */
-const PASSAGE = { deep: 1.1, glow: 0x5a3a1c };
-/** The materials the passages' end walls glow in, a copy of the plaster with a warm glow (made once a room's materials) */
-const passageGlow = new WeakMap<Mats, LitMaterial>();
-
-/** A short passage past the open doorway in `side` (a wall's group, the room on its +z side, the wall `t` thick): its
- *  floor, plastered sides, a lintel over it and an end wall in a warm glow, as the way into a lit room. */
-function passage(side: Node, M: Mats, t: number): void {
-  const deep = PASSAGE.deep, z = -t - deep / 2, high = DOOR.high + 0.3, wide = DOOR.half * 2;
-  let glow = passageGlow.get(M);
-  if (!glow) {
-    glow = M.plaster.clone();
-    glow.emissive.setHex(PASSAGE.glow);
-    passageGlow.set(M, glow);
-  }
-  box(side, wide + 0.2, 0.04, deep, 0, -0.04, z, M.floor, false);
-  for (const s of [-1, 1]) box(side, 0.1, high, deep, s * (DOOR.half + 0.05), 0, z, M.plaster, false);
-  box(side, wide + 0.2, 0.12, deep, 0, DOOR.high, z, M.timber, false);
-  box(side, wide + 0.2, high, 0.08, 0, 0, -t - deep, glow, false);
-}
-
-/** An unseen sheet across an open doorway in `side`, at the wall's inner face, which the camera stops at as at the
- *  wall and bodies walk through (`beyond`): over his shoulder as he came through, the camera stood out in the passage
- *  behind him, past the room's front (`lab houses`). */
-function doorwaySheet(side: Node): Mesh {
-  const sheet = new Mesh(shapes.box(DOOR.half * 2, DOOR.high, 0.02), new LitMaterial());
-  sheet.name = 'doorway sheet';
-  sheet.position.set(0, DOOR.high / 2, -0.01);
-  sheet.visible = false;
-  // (never merged into the wall's still mesh, where it would be drawn, nor baked into its shadows)
-  sheet.userData.noMerge = sheet.userData.noBake = true;
-  side.add(sheet);
-  return sheet;
-}
-
 /**
  * A piece of a wall's plaster: a box `w` x `h`, the wall's thickness deep, standing on (x, y) of the wall's frame
  * behind its inner face, its texture mapped from where it stands on the wall, `along` m on round the room from its
@@ -507,20 +476,17 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     // the door in its frame, its reveal lined, shut (the night beyond: world/door.ts), and each window's casing, panes
     // and sill. (Its jambs stood half into the wall's thickness, their faces in one plane with the plaster's beside the
     // hole and under its head, which flickered against them seen from inside, from play)
-    // (the front wall's door is the room's own, swung as he goes through; the back wall's into the room behind stands
-    // shut, a door of the same make, the dark of that room past it; each glows as he comes near, in the rooms' shared
-    // look, as one room shows at a time: world/doorGlow.ts)
+    // (the front wall's door is the room's own, which glows as he comes near: world/doorGlow.ts)
     const mats = { frame: M.timber, leaf: M.doorLeaf, iron: M.doorIron };
-    // (between a room and the room within it, an open doorway: its frame alone, a lit passage beyond it, walked through
-    // with no prompt, game/rooms.ts; from Kenneth's review of #1076, "remove door between main living space and first
-    // room, have door frame, no door")
+    // (between a room and the room within it, an open doorway: its frame alone, the other room seen through it, the
+    // two one scene (world/houseScene.ts), walked through with no prompt; from Kenneth's review of #1076, "remove door
+    // between main living space and first room, have door frame, no door", and Victor's, "no transition")
     const inner = w.door && (i === 0 || (i === 1 && !!HOUSES[id].within));
     if (inner) {
       side.add(buildDoor(mats, {
         wide: DOOR.half * 2, high: DOOR.high, leafZ: -0.12, hinge: 1, face: 'back', style: HOUSES[id].door, frame: true, lining: 0.03, deep: t,
         open: true,
       }, 7 + ROOM_IDS.indexOf(id)).group);
-      passage(side, M, t);
       if (i === 1) door = { group: new Node(), top: DOOR.high + 0.18 };
     } else if (w.door && i > 0) {
       door = buildDoor(mats, {
@@ -538,8 +504,9 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
       box(side, WINDOW.half * 2 + 0.3, 0.1, 0.1, x, head, 0.052, M.timber);
       box(side, WINDOW.half * 2 + 0.36, 0.06, 0.2, x, low - 0.07, 0.08, M.timber);
     }
-    wall.add(side, false);
-    if (inner) wall.add(doorwaySheet(side), false, 'beyond');
+    // (a wall between two rooms stops the camera alone: bodies are kept off it beside its doorway by the scene's
+    // keep-offs, and the scene's wall is bounded by its outer walls, reckoned from its middle, houseScene.ts)
+    wall.add(side, false, inner ? 'beyond' : 'wall');
     sides.push({ group: side, outside: w.outside });
   }
   if (!door) throw new Error(`room ${id} has no door`);
@@ -978,13 +945,13 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
     for (const mesh of seat.meshes) keepApart(mesh);
   }
   const [hx, hz] = HOUSES[id].half;
-  // (motes of dust drifting in the firelight)
+  // (motes of dust drifting in the firelight, where the room stands in its house's scene)
   let due = 0;
   b.updaters.push((dt) => {
     due += dt * 4;
     for (; due >= 1; due--) {
       particles.glow.spawn({
-        x: rand(-hx + 0.5, hx - 0.5), y: rand(0.6, 2.6), z: rand(-hz + 0.5, hz - 0.5),
+        x: rand(-hx + 0.5, hx - 0.5), y: rand(0.6, 2.6), z: b.g.position.z + rand(-hz + 0.5, hz - 0.5),
         vx: rand(-0.03, 0.03), vy: rand(-0.01, 0.04), vz: rand(-0.03, 0.03),
         life: rand(4, 7), size: rand(0.008, 0.014), sizeEnd: 0.005,
         color: col(0xffd8a8, 0.45), colorEnd: col(0xffb070, 0.08), gravity: 0, drag: 0.2,
@@ -1000,6 +967,11 @@ export function finish(id: RoomId, b: Build, extra: Partial<Room> = {}): Room {
         s.group.visible = !s.outside(eye);
         for (const object of against[i] ?? []) object.visible = s.group.visible;
       });
+    },
+    showSide(side, shown) {
+      const at = SIDE_NAMES.indexOf(side);
+      b.sides[at].group.visible = shown;
+      for (const object of against[at] ?? []) object.visible = shown;
     },
     showAll() {
       for (const s of b.sides) s.group.visible = true;

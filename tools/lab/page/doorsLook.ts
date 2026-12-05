@@ -12,6 +12,7 @@ import { screenArea, type Lab, type Pictured } from './lab';
 import { G } from '../../../src/state';
 import { holdHour } from '../../../src/game/clock';
 import { HOUSES, ROOM_IDS, houseDoor, type RoomId } from '../../../src/data/houses';
+import { roomGroup } from './roomFrame';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, pixelLight, type Canvas } from './light';
@@ -100,7 +101,7 @@ export function outsideOf(id: RoomId): DoorSide {
 
 /** House `id`'s door from inside its room (its room shown). */
 export function insideOf(id: RoomId): DoorSide {
-  const room = G.arena.rooms[id].group;
+  const room = roomGroup(id);
   room.updateMatrixWorld(true);
   const foot = room.localToWorld(new Vec3(0, 0, HOUSES[id].half[1] - IN_SET));
   const front = room.localToWorld(new Vec3(0, 0, 0));
@@ -233,7 +234,7 @@ async function readSide(lab: Lab, id: RoomId, side: 'outside' | 'inside', canary
 function heroAside(id: RoomId, side: 'outside' | 'inside'): void {
   if (side === 'inside') {
     const [hx, hz] = HOUSES[id].half;
-    const room = G.arena.rooms[id].group;
+    const room = roomGroup(id);
     const spot = room.localToWorld(new Vec3(hx - 1.2, 0, -hz + 1.2));
     G.player.place(spot, 0);
     return;

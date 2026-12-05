@@ -1,10 +1,12 @@
 // The village's houses walked into (data/houses.ts, world/rooms.ts): a door used takes the hero into its room, shown in
 // the village's stead (`Arena.showRoom`), and its door inside back out before the cottage's door; the walls the camera
 // stands outside of left out every frame (`Room.cutAway`); the house of records' boards and trophies written from the
-// save slot's heroes' records as he comes in. A run or the hall of heroes taking the lobby from under him takes him out.
+// save slot's heroes' records as he comes in. A house of two rooms is one scene (world/houseScene.ts): the room he's in
+// is the one his side of the wall between them is, nothing shown, moved or loaded as he walks through its doorway. A
+// run or the hall of heroes taking the lobby from under him takes him out.
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
-import { HOUSES, insideOf, outsideOf, roomBehind, ROOM_IDS, TROPHIES, type RoomId } from '../data/houses';
+import { ENTER_IN, HOUSES, insideOf, outsideOf, roomOfScene, roomsOfScene, ROOM_IDS, sameScene, TROPHIES, type RoomId } from '../data/houses';
 import { circletOnShow } from '../world/trophies/circlet';
 import { BIOMES, BIOME_IDS, bossesOf, rungBoss } from '../data/biomes';
 import { CLASSES, CLASS_IDS } from '../data/classes/index';
@@ -52,12 +54,11 @@ function doorPuff(x: number, z: number): void {
 export const ROOM_ZOOM = { least: 0.24, most: 0.36 };
 
 /** The hero put at `at`, facing `facing`, the camera behind him there at once. */
-function placeHero(at: { x: number; z: number; facing: number }, keepView = false): void {
+function placeHero(at: { x: number; z: number; facing: number }): void {
   const p = G.player;
   p.walkTo = null;
   p.place(new Vec3(at.x, groundHeight(at.x, at.z), at.z), at.facing);
-  // (walked through an open doorway, the view kept as it was: he goes on the way he went)
-  if (!keepView) faceCamera(at.facing);
+  faceCamera(at.facing);
   // (there at once: gliding from the other place, the camera swept through the room's walls)
   settleCamera(p.pos);
 }
@@ -115,29 +116,29 @@ export function seatEveryFolk(): Promise<void> {
 /** Whether every house's folk are seated (the lab's boot waits for it with every need). */
 export const everyFolkSeated = (): boolean => ROOM_IDS.every((id) => !G.arena.rooms[id].seatFolk || seated.has(id));
 
-/** Put the hero inside house `id` immediately (`rooms` must already be warm). `slot`: party slot (0 for solo entry). */
+/** Put the hero inside room `id` immediately (`rooms` must already be warm), in by its door from the village (a room
+ *  within another's, by the doorway from that one: a partner joining him there, a harness). `slot`: party slot (0 for
+ *  solo entry). */
 function goIntoRoom(id: RoomId, slot = 0): void {
   if (G.mode !== 'menu' || roomHere() === id) return;
-  // (come from the room behind it, through the door in its back wall: in by that door)
-  const from = roomHere();
+  const at = insideOf(id);
+  // (already in its house: only stood in that room of it, as the scene stands)
+  if (sameScene(roomHere(), id)) {
+    placeHero(at);
+    G.arena.showRoom(id);
+    return;
+  }
   leaveTheVillageBehind();
   G.arena.showRoom(id);
   showFoes(false);
-  if (id === 'records') {
+  // (what each of its rooms shows written as he comes into the house: its rooms are one scene, seen through the doorway)
+  const rooms = roomsOfScene(id);
+  if (rooms.includes('records')) {
     writeRecords();
     circletOnShow([...arrangementOf(G.profile).values()].includes('circlet'));
   }
-  if (id === 'home') writeHome();
+  if (rooms.includes('home')) writeHome();
   holdZoom(ROOM_ZOOM);
-  const at = insideOf(id, from);
-  const through = passing;
-  passing = null;
-  if (through) {
-    // (walked through the open doorway between the rooms: in just past it, where he stood across it, facing his way)
-    at.x = through.x;
-    at.z = Math.sign(at.z) * (HOUSES[id].half[1] - DOORWAY.inAfter);
-    at.facing = through.facing;
-  }
   if (slot > 0) {
     const [ox, oz] = JOIN_SPOTS[(slot - 1) % JOIN_SPOTS.length];
     const pos = { x: at.x + ox, z: at.z + oz };
@@ -145,9 +146,10 @@ function goIntoRoom(id: RoomId, slot = 0): void {
     at.x = pos.x;
     at.z = pos.z;
   }
-  placeHero(at, !!through);
-  if (!through) doorPuff(0, Math.sign(at.z) * (HOUSES[id].half[1] - 0.4));
-  told(id);
+  placeHero(at);
+  // (the dust of its door, which a doorway hasn't)
+  if (!HOUSES[id].within) doorPuff(0, at.z + ENTER_IN - 0.4);
+  told(roomHere());
 }
 
 /** whether a harness keeps what the village has going as a room is shown, as it was */
@@ -198,7 +200,7 @@ export function joinInRoom(id: RoomId | null, slot: number, still: () => boolean
   pendingJoin = null;
   if (G.mode !== 'menu') return;
   if (id) {
-    if (roomHere() === id) return;
+    if (sameScene(roomHere(), id)) return;
     if (G.arena.hallShown) { pendingJoin = { id, slot, still }; return; }
     enterJoined(id, slot, still);
     return;
@@ -249,41 +251,19 @@ function showFoes(on: boolean): void {
   }
 }
 
-/** The open doorway between a room and the room within it (the Hall of Records and the Homestead's living room: from
- *  Kenneth's review of #1076, "remove door between main living space and first room, have door frame, no door"): how
- *  near its wall's face his middle comes to walk through it (m: a body is kept `HERO_RADIUS` off a wall, nearer only in
- *  the opening), how far across it from its middle he may be (its half width, 0.6 m, less a hand), and how far in from
- *  the wall he comes out on the other side (m). No prompt, no E: the rooms are two scenes, one shown at a time, so he's
- *  in the other as he walks into the opening. */
-const DOORWAY = { near: HERO_RADIUS - 0.05, across: 0.5, inAfter: HERO_RADIUS + 0.2 } as const;
-/** where he stood across the doorway he's walking through, and his way, till the room beyond is shown */
-let passing: { x: number; facing: number } | null = null;
-
-/** The room the hero walks into through an open doorway of room `id`'s, or null. */
-function doorwayInto(id: RoomId): RoomId | null {
-  const p = G.player.pos, hz = HOUSES[id].half[1];
-  if (Math.abs(p.x) > DOORWAY.across) return null;
-  const within = HOUSES[id].within, behind = roomBehind(id);
-  if (within && p.z > hz - DOORWAY.near) return within;
-  if (behind && p.z < -hz + DOORWAY.near) return behind;
-  return null;
-}
-
 const _eye = new Vec3();
 /** The room's frame: the walls the camera stands outside of left out; out of it if the lobby's gone from under him;
- *  into the room beyond as he walks through an open doorway. */
+ *  the room of a house of two he's in as his side of the wall between them says (one scene: nothing moves). */
 export function updateRooms(): void {
   const id = roomHere();
   if (!id) return;
   if (G.mode !== 'menu') { leaveRoom(true); return; }
-  const into = passing ? null : doorwayInto(id);
-  if (into) {
-    passing = { x: G.player.pos.x, facing: G.player.facing };
-    enterRoom(into);
-  }
+  const now = roomOfScene(id, G.player.pos.z);
+  // (nothing told: it's one place, its panels left as they are; a partner reads his room off his state, StateMsg.rm)
+  if (now !== id) G.arena.showRoom(now);
   // (every frame: the dummies' own update shows them again)
   showFoes(false);
-  G.arena.rooms[id].cutAway(G.camera.getWorldPosition(_eye));
+  G.arena.rooms[now].cutAway(G.camera.getWorldPosition(_eye));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

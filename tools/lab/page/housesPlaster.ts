@@ -11,7 +11,7 @@ import { G } from '../../../src/state';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { faceCamera, lookBy, settleCamera } from '../../../src/core/renderer';
 import { CAMERA } from '../../../src/data/balance';
-import { HOUSES, ROOM_IDS, type RoomId } from '../../../src/data/houses';
+import { HOUSES, ROOM_IDS, roomAt, type RoomId } from '../../../src/data/houses';
 import { DOOR_FRAMES, stand, viewAs } from './houses';
 
 /** the plaster's material by its name (`makeMats` in `src/world/rooms.ts`) */
@@ -132,7 +132,7 @@ export async function wallPictures(lab: Lab, ids: readonly RoomId[], moments: Pi
     enterRoom(id);
     await lab.until(() => G.arena.room === id, DOOR_FRAMES, `${id} never opened`);
     const [, hz] = HOUSES[id].half;
-    await stand(lab, [0, hz - WALL_SEEN_FROM], 0);
+    await stand(lab, [0, roomAt(id) + hz - WALL_SEEN_FROM], 0);
     faceCamera(0);
     settleCamera(G.player.pos);
     await lab.step(SETTLE);

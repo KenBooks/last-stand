@@ -21,9 +21,9 @@ export type DoorStyle = 'grilled' | 'panelled' | 'strapped' | 'studded';
 /** A house: the cottage it is (its index in `COTTAGES`), its name, its room's inner half width and depth and height to
  *  its beams (m), and what stands in its room to use (`objects`, in the room's frame, given its half width and depth).
  *  Its door is the cottage's own, the middle of the room's front wall inside, dressed as `door` says; a room
- *  `within` another has none in the village: it's walked into from the other's back wall, where a door of its own
- *  stands, and its front wall's door leads back there (the player's living room, through the house of records: from
- *  Kenneth, "same building, expand it a bit"). */
+ *  `within` another has none in the village: it's walked into from the other's back wall through an open doorway, the
+ *  two rooms one scene (`roomAt`; the player's living room, behind the house of records: from Kenneth, "same building,
+ *  expand it a bit", and from Victor, "combine the two rooms together into one scene, no transition"). */
 export interface House {
   id: RoomId; cottage: number; name: string; half: [number, number]; high: number;
   door: DoorStyle;
@@ -32,10 +32,9 @@ export interface House {
    *  its wall, its middle along it (the wall's frame, faced from inside: x to the right) and its sill's and head's
    *  heights (m) */
   windows?: readonly { side: 'back' | 'west' | 'east'; x: number; low: number; high: number }[];
-  /** the room it's walked into from, through a door in that room's back wall; its own door leads back there */
+  /** the room it's walked into from, through an open doorway in that room's back wall, the two one scene */
   within?: RoomId;
-  /** what its room is called within its house, where the house has more than one (the name on the doors between
-   *  them: "Enter: Living Room", "Enter: Hall of Records") */
+  /** what its room is called within its house, where the house has more than one ("Stash, in the Living Room") */
   roomName?: string;
 }
 
@@ -58,6 +57,52 @@ export const roomBehind = (id: RoomId): RoomId | undefined => ROOM_IDS.find((oth
 /** The house whose door in the village house `id` is reached by: its own, or the one it's within's. */
 export const doorHouse = (id: RoomId): RoomId => HOUSES[id].within ?? id;
 
+/** how far apart two rooms of one house stand, wall face to wall face (m): the two walls between them back to back,
+ *  each world/rooms.ts's `WALL_THICK` */
+export const BETWEEN_ROOMS = 0.6;
+
+/** The room whose frame house `id`'s scene is in: the innermost of its rooms, which stands at the world's middle (the
+ *  Homestead's living room, for its loft's two floors and its stair: the walls and the walk planner are reckoned from
+ *  the middle). A house of one room is its own. */
+export function sceneOf(id: RoomId): RoomId {
+  let room = id;
+  for (let behind = roomBehind(room); behind; behind = roomBehind(room)) room = behind;
+  return room;
+}
+
+/** Whether rooms `a` and `b` (null: the village) are one scene: the same room, or two rooms of one house. */
+export const sameScene = (a: RoomId | null, b: RoomId | null): boolean =>
+  a === b || (!!a && !!b && sceneOf(a) === sceneOf(b));
+
+/** The rooms of room `id`'s scene, the innermost first. */
+export const roomsOfScene = (id: RoomId): RoomId[] => ROOM_IDS.filter((other) => sameScene(other, id))
+  .sort((a, b) => roomAt(a) - roomAt(b));
+
+/** Where room `id`'s middle stands in its scene (z, m; 0 the scene's own room): a room with another behind it stands in
+ *  front of that one, its back wall against that one's front, the two `BETWEEN_ROOMS` apart. */
+export function roomAt(id: RoomId): number {
+  const behind = roomBehind(id);
+  return behind ? roomAt(behind) + HOUSES[behind].half[1] + BETWEEN_ROOMS + HOUSES[id].half[1] : 0;
+}
+
+/** (x, z) of room `id`'s frame in its scene's (the world's while it's shown). */
+export const inScene = (id: RoomId, [x, z]: readonly [number, number]): [number, number] => [x, z + roomAt(id)];
+
+/** The room of room `id`'s scene a body at `z` stands in: the one whose depth it's within, the line between two rooms
+ *  the middle of the walls between them. */
+export function roomOfScene(id: RoomId, z: number): RoomId {
+  const rooms = roomsOfScene(id);
+  return rooms.find((room) => z < roomAt(room) + HOUSES[room].half[1] + BETWEEN_ROOMS / 2) ?? rooms[rooms.length - 1];
+}
+
+/** The floor of room `id`'s scene in its frame (m): its least and most x and z, and its highest ceiling. */
+export function sceneBounds(id: RoomId): { x0: number; x1: number; z0: number; z1: number; high: number } {
+  const rooms = roomsOfScene(id), first = HOUSES[rooms[0]], last = rooms[rooms.length - 1];
+  const hx = Math.max(...rooms.map((room) => HOUSES[room].half[0]));
+  return { x0: -hx, x1: hx, z0: -first.half[1], z1: roomAt(last) + HOUSES[last].half[1],
+    high: Math.max(...rooms.map((room) => HOUSES[room].high)) };
+}
+
 /** Where house `id`'s door is in the village (the middle of its face, on the ground), and the way out of it (rad about y:
  *  0 faces +z): a room within another's is that other's. */
 export function houseDoor(id: RoomId): { x: number; z: number; facing: number } {
@@ -73,11 +118,10 @@ export function outsideOf(id: RoomId): { x: number; z: number; facing: number } 
   return { x: d.x + Math.sin(d.facing) * EXIT_OUT, z: d.z + Math.cos(d.facing) * EXIT_OUT, facing: d.facing };
 }
 
-/** Where a hero coming into room `id` stands, facing in (-z: rad about y, 0 faces +z): in from its front door, or, come
- *  from the room behind it (`from`), in from its back wall's door, facing the front. */
-export function insideOf(id: RoomId, from?: RoomId | null): { x: number; z: number; facing: number } {
-  if (from && roomBehind(id) === from) return { x: 0, z: -HOUSES[id].half[1] + ENTER_IN, facing: 0 };
-  return { x: 0, z: HOUSES[id].half[1] - ENTER_IN, facing: Math.PI };
+/** Where a hero coming into room `id` stands in its house's scene, facing in (-z: rad about y, 0 faces +z): just
+ *  inside its front wall, by its door from the village (a room within another's, by the open doorway from that one). */
+export function insideOf(id: RoomId): { x: number; z: number; facing: number } {
+  return { x: 0, z: roomAt(id) + HOUSES[id].half[1] - ENTER_IN, facing: Math.PI };
 }
 
 /** The objects to use outside the houses (their doors) and in their rooms (`room`: used only in it). */
@@ -91,15 +135,21 @@ export const HOUSE_OBJECTS: readonly VillageObject[] = (() => {
       reach: 2.0, stand: [s.x, s.z], label: 1.75, tall: 2.3, name: HOUSES[id].name, verb: 'Enter',
     };
   });
-  // (a room within another's opens into it through an open doorway, walked through with no object: game/rooms.ts)
+  // (a room within another's opens into it through an open doorway, walked through with no object: one scene)
   const way = (id: RoomId): VillageObject => {
     const z = HOUSES[id].half[1];
     return { id: `${id}Out`, room: id, at: [0, z - 0.2], reach: 1.4, stand: [0, z - 1.0], label: 2.25, tall: 2.2, use: 'leave',
       name: 'Door', verb: 'Leave' };
   };
   const inside = ROOM_IDS.flatMap((id) => (HOUSES[id].objects?.(HOUSES[id].half) ?? []).map((o) => ({ ...o, room: id })));
-  return [...doors, ...ROOM_IDS.filter((id) => !HOUSES[id].within).map(way), ...inside];
+  return [...doors, ...[...ROOM_IDS.filter((id) => !HOUSES[id].within).map(way), ...inside].map(placedInScene)];
 })();
+
+/** A room's object placed in its room's scene (the world's frame while it's shown), from its room's frame. */
+export function placedInScene<T extends Omit<VillageObject, 'room'> & { room?: RoomId }>(o: T): T {
+  if (!o.room || !roomAt(o.room)) return o;
+  return { ...o, at: inScene(o.room, o.at), stand: o.stand && inScene(o.room, o.stand) };
+}
 
 /**
  * A trophy the house of records shows for a boss beaten, keyed by the boss's enemy id: its name, the boss's short name its

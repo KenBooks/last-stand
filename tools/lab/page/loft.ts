@@ -20,6 +20,7 @@ import { G } from '../../../src/state';
 import { enterRoom } from '../../../src/game/rooms';
 import { holdHour } from '../../../src/game/clock';
 import { HOUSES } from '../../../src/data/houses';
+import { ownCutNow } from './roomFrame';
 import { DISPLAY_SPOTS, HOME_TABLE, SPOT_IDS } from '../../../src/data/decor';
 import { LOFT } from '../../../src/data/houses/home';
 import { COTTAGES, type Cottage } from '../../../src/data/village';
@@ -352,7 +353,7 @@ async function cameraRead(lab: Lab): Promise<Read> {
     const eye = G.camera.getWorldPosition(new Vec3());
     const feet = G.player.obj.position;
     const head = feet.clone().setY(feet.y + G.player.model.height - HEAD_UNDER);
-    const wrong = cameraWrong(eye, G.arena.rooms!.home.cutNow(), head, standsAloft());
+    const wrong = cameraWrong(eye, ownCutNow('home'), head, standsAloft());
     read.lines.push(`the camera ${s.name}: at ${m(eye.x)}, ${m(eye.y)}, ${m(eye.z)}${wrong ? `: ${wrong}` : ''}`);
     if (wrong) read.problems.push(`the camera ${s.name}: ${wrong}`);
   }
