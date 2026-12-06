@@ -66,8 +66,16 @@ a skill, a foe or a fire leaves. Read this before laying a new skill's mark, cha
   floor), centre within 0.5 m of where it was laid (0.10 m, 0.41), and none may be left once its life is over.
   With `--ab`, main's side (no marks: `fx/marks.ts` loaded through `import.meta.glob`, none there) pictures its
   mesh decal at the same moment, so the sheet is main's decal beside the mark. `--canary` lays
-  every mark 2 m east, read 1.95 (2.33). Starfall lays a mark a crystal, so its middle and its life are not one
-  mark's: not run. Stood by the crypt's wall, where the set-up stands him by default, the wall cuts the mark as it should and
+  every mark 2 m east, read 1.95 (2.33). A cast that leaves several lying (Starfall a scorch and a frost a
+  crystal, a trail) is judged by their discs' union instead (`page/markFootprint.ts`, unit tested): 15% of it
+  changed at least, and at most 5% of the changed pixels off every disc (0.3 m past each rim); its canary,
+  2 m east, reads Starfall 24% off. Starfall 6 marks over 30 m², 61% changed, 0% off. Every run says how many
+  marks the cast laid and the most lying at once against the level's pool: Bloodrush 6 (`--class warrior
+  --gear bare --skill bloodrush --at 30`: a trail's marks are gone by 140 frames) and Bull Rush 7 (`--at 100`),
+  of Very low's 64 (`--boot verylow`): no skill comes near it. Read while a bright effect still covers the
+  marks, darkening the floor under it changes the bloom round it: Bull Rush at 40 frames, its impact's ring
+  still up, read 23% off its discs. Stood by the crypt's wall, where the set-up stands him by default, the wall
+  cuts the mark as it should and
   its middle read 0.58 m off, away from the wall: the measure stands him in the open.
 - **`npm run lab -- coop --scenarios marks --class mage`** (`node/coopMarks.mjs`, `page/coopMarks.ts`): the guest's
   Nova in the run's countdown, its frost on each game where that game shows him (0.00 m on both); `--canary` lays the
@@ -82,4 +90,12 @@ a skill, a foe or a fire leaves. Read this before laying a new skill's mark, cha
 ## Not done yet
 
 - A mark laid on a slope reaches as far up it as its depth (a box, not a projection along the surface).
-- A phone's cost isn't read: every lit pixel now reads its cell's first index, marks or none.
+- A phone's cost isn't read on a phone: every lit pixel now reads its cell's first index, marks or none. Played
+  as the S25 Edge (`lab perf glacialNova --class mage --device phone --ab=77b7beff6`, the commit before the
+  marks), its GPU read the same with Nova's frost lying (8.1 ms, 90th 9.7 before and 9.3 after) and within the
+  shared PC's noise standing (5.2 against 6.0 ms, 90th 10.4 against 8.5: `perf`'s 60 frames a phase, once a
+  side, read +15% that isn't there); 64 KB a frame fewer written. Timed by the GPU's clock in turns instead
+  (`scenecost --biomes forest --level medium --screen 3823x1764@2 --ab=77b7beff6`, the phone's 27 Mpx, 6 rounds),
+  the scene is no slower: every surface's shader 4.55 ±0.23 ms before and 4.28 ±0.06 after, every mesh 6.87
+  ±0.13 and 5.87 ±0.17. A phone's tiled GPU isn't played by this one: the pause menu's Profile this spot is the
+  reading on the device.
