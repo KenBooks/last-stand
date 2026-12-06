@@ -125,7 +125,8 @@ const isBowShot = (s: KnownSkill): boolean => s.impl.anim === 'bow' && !s.impl.c
 interface CastState { skill: KnownSkill; t: number; dur: number; fireAt: number; fired: boolean; target: Vec3; replay?: boolean; key?: SkillKey; drawT?: number; power?: number;
   /** a bow's shot with no arrow on the string: the seconds taking one from the quiver first (`ClassDef.quiver`), before the draw */
   nockT?: number }
-interface ChannelState { skill: KnownSkill; key: SkillKey; state: unknown; t: number }
+/** `held`: seconds held, by its drain's own count (`t` is the pose's, which a dash leaves standing) */
+interface ChannelState { skill: KnownSkill; key: SkillKey; state: unknown; t: number; held: number }
 /** The hands `held` of a skill's `keys` cast it from: a key a hand, the first the left's, the next the right's and
  *  so on in turn; both once a key of each is held. */
 function handsOf(keys: SkillKey[], held: SkillKey[]): CastHands {
@@ -1090,7 +1091,7 @@ export class Player {
       this.fire(s, new Vec3(a.x, a.y ?? 0, a.z), a.k ?? 1);
     } else if (!this.channel) {
       if (a.h) this.hands = a.h;
-      this.channel = { skill: s, key: a.k, state: (s.impl as ChannelSkill).start(this, s.def), t: 0 };
+      this.channel = { skill: s, key: a.k, state: (s.impl as ChannelSkill).start(this, s.def), t: 0, held: 0 };
     }
   }
 
@@ -1269,7 +1270,7 @@ export class Player {
     // (the hand its key casts it from, before it starts: its look is made for it)
     const keys = this.keysOf(s);
     this.hands = handsOf(keys, [key]);
-    this.channel = { skill: s, key, state: s.impl.start(this, s.def), t: 0 };
+    this.channel = { skill: s, key, state: s.impl.start(this, s.def), t: 0, held: 0 };
     this.queued = null;
     actionSink?.({ t: 'chs', s: s.def.impl, k: key, ...(this.bare ? { h: this.hands } : {}) });
     if (this.local) emit('skillUsed', s.def.impl);
@@ -1403,7 +1404,12 @@ export class Player {
       // (and one that lasts so long at the most drains at least his whole bar over it: Steel Tempest)
       const lasts = ch.skill.def.lasts ? this.stats.maxEnergy / ch.skill.def.lasts : 0;
       const perSecond = Math.max(lasts, own * ((ch.skill.impl as ChannelSkill).drainScale?.(ch.state) ?? 1));
-      const cost = this.sandbox ? 0 : perSecond * dt;
+      // (a channel that opens first drains nothing while it opens, only once it acts: Void Lance's portal, 0.75 s
+      // with no beam out; from play, "the ramp-up (the portal being drawn) drains Energy, and it should not", #1204)
+      const opens = ch.skill.def.opening ?? 0;
+      const acting = Math.max(0, ch.held + dt - Math.max(opens, ch.held));
+      ch.held += dt;
+      const cost = this.sandbox ? 0 : perSecond * acting;
       if (this.energy < cost) { this.lowEnergy(); this.stopChannel(); }
       else {
         this.energy -= cost;

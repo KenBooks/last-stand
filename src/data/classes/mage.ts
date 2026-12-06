@@ -87,7 +87,7 @@ const mage: ClassDef = {
     },
     {
       key: 'mouse2', impl: 'voidLance', name: 'Void Lance',
-      desc: 'Draw a portal in the air, then channel a lance of raw arcana through it, piercing every foe in its line. You move slowly as you hold it, and it drains Energy. With no staff, bind it to two keys: either casts it from one hand, both together from both hands, harder and at a higher cost.',
+      desc: 'Draw a portal in the air, then channel a lance of raw arcana through it, piercing every foe in its line. You move slowly as you hold it, and it drains Energy once the lance is out: drawing the portal costs nothing. With no staff, bind it to two keys: either casts it from one hand, both together from both hands, harder and at a higher cost.',
       tags: ['arcane'], cost: 34, cooldown: 0, castTime: 0, channel: true, opening: 0.75,
       damage: 210, length: 17, width: 0.75, moveMult: 0.35,
       // (with no staff it's cast from either hand, or from both with two of its keys held: half as much damage

@@ -11,7 +11,8 @@ export default {
     + 'every frame, its ramp to ×2 and begun again on a switch, its chain through full healers, +10% each, and a '
     + 'beam carrying another\'s thicker with the count at his aim) and a held skill\'s charge mark at the aim (the cursor filling top-down, the ring round '
     + 'the crosshair in third person; `--class ranger` runs that part alone); `--canary` a tap as strong as a full '
-    + 'charge, and the beam\'s ramp endless and its chain\'s bonus none',
+    + 'charge, the beam\'s ramp endless and its chain\'s bonus none, and Void Lance draining while its portal '
+    + 'opens (none spent there since #1204)',
   help: 'the mage\'s staffs by school: the lightning staff tapped and charged to full at dummies stood out from '
     + 'its strike (a tap the middle alone for its share of a full charge, a full charge out to its reach and no '
     + 'further, each landing once its arc has travelled, the daze by how near the middle and none on an elite), '
