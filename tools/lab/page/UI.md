@@ -97,7 +97,12 @@ place, never at the end.
   (`node/codeStamp.mjs`), so the next command restarts it.
 - `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone. The game's own slow stretch (`recorder.pending()`) puts away a prompt asked for another, so `openPerfAsk`
   lets it go first (`recorder.release()`): after the fight's states the prompt was put away the frame it came. The canary's top is written as `consent.ts` writes it, `calc(Npx / var(--ui, 1))`, the one form `toastSheet.ts`
-  reads, and read a few frames on.
+  reads, and read a few frames on. Its buttons are read where the engine draws them (`buttonRead`): their height,
+  their box inside the prompt's, and their words' boxes inside theirs (`wordsSpill`). Read
+  off the page's out-of-sight copy, every reading was the copy's. A button's words are a line of runs kept whole and
+  centred, so a label too long is neither wrapped nor squeezed: the canary's (Not now, four times over) stood one
+  line, as wide as its words, 1629 px of them in a 525 px button, drawn out past both its sides; only the spill
+  reads it.
 - `uiPerfLow.ts`, `uiStates/perfLow.ts`: the overlay's panels are found by the page's elements they're drawn for
   (`drawnFor` in `ui/kit/press.ts`), which main has, so `--ab` measures main's overlay too: through an export of
   `diagPanels.ts` of its own, main's side read "no overlay" and passed. Its rates are frames on the lab's clock's

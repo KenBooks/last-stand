@@ -4,9 +4,12 @@
 // corners, the bars). Its canary moves it up onto the choice, which must be found: the engine draws it, at the top
 // `perf/consent.ts` writes as `calc(Npx / var(--ui, 1))` (`toastSheet.ts` reads no other form) and a frame later, so
 // the plant is written so and read after the frames that draw it. Read at once as `0px`, the drawn prompt stood under
-// the choice still, and the canary went unseen at every screen.
-import { boxOf as drawnBox, middleOf, type Lab } from './lab';
+// the choice still, and the canary went unseen at every screen. Its buttons are read as drawn too: their labels'
+// lines and heights were read off the page's out-of-sight copy, which the player never sees.
+import { boxOf as drawnBox, kitDrawsItself, middleOf, type Lab } from './lab';
 import { G } from '../../../src/state';
+import { drawnFor } from '../../../src/ui/kit/press';
+import type { Panel } from '../../../src/ui/kit/panel';
 import { showDecision } from '../../../src/ui/hud';
 import { askNow, putAway } from '../../../src/perf/consent';
 import { recorder } from '../../../src/perf/recorder';
@@ -33,6 +36,12 @@ const CANARY_TOP = 'calc(0px / var(--ui, 1))';
 const FOLLOWED = 3;
 /** the problem the canary must raise */
 export const ASK_CANARY = { name: 'lies over', what: 'the prompt moved up onto the choice' };
+/** the label canary's problem: its long label drawn past its button */
+export const LABEL_CANARY = { name: '"the canary\'s long label"', what: 'a label too long for its button' };
+/** the label the canary gives Not now: wider than the prompt on any screen */
+const LONG_LABEL = 'Not now, ask me again some other time '.repeat(4).trim();
+/** how far past its button a label's box may reach (css px): its text shadows' reach and rounding */
+const SPILL_SLACK = 2;
 
 function boxOf(selector: string): DOMRect | null {
   const element = document.querySelector<HTMLElement>(selector);
@@ -77,6 +86,33 @@ export function closePerfAsk(): void {
   if (G.run) closeDecision();
 }
 
+/** A button as the player sees it: where the engine draws it, its box drawn, how far its words reach past it, and
+ *  one line (the kit keeps a button's words whole: `whole` on `.btn`); else the page's own box and lines. */
+function buttonRead(button: HTMLElement): { lines: number; box: DOMRect; spill: number } {
+  const panel = kitDrawsItself(button) ? drawnFor(button) : null;
+  if (!panel) return { lines: linesOf(button), box: button.getBoundingClientRect(), spill: 0 };
+  const box = drawnBox(button);
+  return { lines: 1, box, spill: wordsSpill(panel, box) };
+}
+
+/** How far past `box` (css px) the furthest of `panel`'s texts (it and those inside it) is drawn: a line of runs
+ *  kept whole (a button's words) is centred in its box however long, and a label too long for its button was drawn
+ *  out past both its sides, 1629 px of words in a 525 px button, read as one line and as wide as its words. */
+function wordsSpill(panel: Panel, box: DOMRect): number {
+  const drawn = panel.said ? panel.rect() : null;
+  let most = 0;
+  if (drawn && drawn.w > 0) {
+    const past = [box.left - drawn.x, drawn.x + drawn.w - box.right, box.top - drawn.y, drawn.y + drawn.h - box.bottom];
+    most = Math.max(0, ...past);
+  }
+  for (const inside of panel.inside) most = Math.max(most, wordsSpill(inside, box));
+  return most;
+}
+
+/** whether `inner` lies inside `outer`, to half a px */
+const inside = (inner: DOMRect, outer: DOMRect): boolean => inner.left >= outer.left - 0.5
+  && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+
 /** The prompt's box, buttons and what's round it: lines and problems, as `state`'s. */
 function askFound(state: string): AskFound {
   const box = boxOf('#perf-ask');
@@ -89,10 +125,16 @@ function askFound(state: string): AskFound {
   const touch = document.body.classList.contains('touch');
   for (const button of document.querySelectorAll<HTMLElement>('#perf-ask .pa-buttons .btn')) {
     const label = button.textContent?.trim() ?? '';
-    const height = button.getBoundingClientRect().height;
-    const count = linesOf(button);
-    lines.push(`  ${label}: ${count} line${count === 1 ? '' : 's'}, ${height.toFixed(1)} px tall`);
-    if (count > 1) problems.push(`${state}: the button "${label}" runs onto ${count} lines`);
+    const { lines: count, box: drawn, spill } = buttonRead(button);
+    const height = drawn.height;
+    const fits = spill > SPILL_SLACK ? `its words ${spill.toFixed(0)} px past it` : 'its words inside it';
+    const shownLabel = label === LONG_LABEL ? 'the canary\'s long label' : label;
+    lines.push(`  ${shownLabel}: ${count} line${count === 1 ? '' : 's'}, ${fits}, ${height.toFixed(1)} px tall`);
+    if (count > 1) problems.push(`${state}: the button "${shownLabel}" runs onto ${count} lines`);
+    if (spill > SPILL_SLACK) {
+      problems.push(`${state}: the button "${shownLabel}" has its words drawn ${spill.toFixed(0)} px past its edge`);
+    }
+    if (!inside(drawn, box)) problems.push(`${state}: the button "${shownLabel}" reaches past the prompt`);
     if (touch && height < BUTTON_PX) problems.push(`${state}: "${label}" is ${height.toFixed(1)} px tall (${BUTTON_PX} at least)`);
   }
   if (!document.querySelector('#perf-ask .pa-size')?.textContent?.endsWith('KB')) problems.push(`${state}: no size said`);
@@ -148,7 +190,21 @@ export async function promptTapped(lab: Lab, state: string): Promise<AskFound> {
   return { lines, problems };
 }
 
-/** The prompt checked; with the canary, again moved up onto the choice (the run's states: the lobby has none). */
+/** The prompt checked with Not now saying the canary's long label, which the kit draws as it follows the page. */
+async function longLabelFound(state: string, lab: Lab): Promise<AskFound> {
+  const later = document.querySelector<HTMLElement>('#perf-ask .pa-later');
+  if (!later) return { lines: [], problems: [] };
+  const said = later.textContent;
+  later.textContent = LONG_LABEL;
+  await lab.step(FOLLOWED);
+  const planted = askFound(state);
+  later.textContent = said;
+  await lab.step(FOLLOWED);
+  return planted;
+}
+
+/** The prompt checked; with the canary, again moved up onto the choice, and again with a label too long for its
+ *  button (the run's states: the lobby has none). */
 export async function perfAskShown(state: string, canary: boolean, lab: Lab): Promise<AskFound> {
   const found = askFound(state);
   if (!canary || !G.run) return found;
@@ -159,5 +215,6 @@ export async function perfAskShown(state: string, canary: boolean, lab: Lab): Pr
   const planted = askFound(state);
   box.style.top = top;
   await lab.step(FOLLOWED);
-  return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
+  const long = await longLabelFound(state, lab);
+  return { lines: found.lines, problems: [...found.problems, ...planted.problems, ...long.problems] };
 }
