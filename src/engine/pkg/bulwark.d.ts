@@ -512,6 +512,11 @@ export class Engine {
      */
     set_fields_first(on: boolean): void;
     /**
+     * A field's instance its hook asks to be lit lit once as it's placed, or each of its pixels
+     * (`Gpu::set_fields_lit`).
+     */
+    set_fields_lit(on: boolean): void;
+    /**
      * A field's instances placed by a pass ahead of its draws, or at every vertex (`Gpu::set_fields_placed`).
      */
     set_fields_placed(on: boolean): void;
@@ -1116,6 +1121,7 @@ export interface InitOutput {
     readonly engine_set_edges_map: (a: number, b: number) => void;
     readonly engine_set_effects_quarter: (a: number, b: number) => void;
     readonly engine_set_fields_first: (a: number, b: number) => void;
+    readonly engine_set_fields_lit: (a: number, b: number) => void;
     readonly engine_set_fields_placed: (a: number, b: number) => void;
     readonly engine_set_instances: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly engine_set_kept_flags: (a: number, b: number, c: number) => void;
@@ -1290,8 +1296,8 @@ export interface InitOutput {
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly __wasm_bindgen_func_elem_1339: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1339_295: (a: number, b: number, c: number, d: any) => void;
     readonly __wasm_bindgen_func_elem_1339_296: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1339_297: (a: number, b: number, c: number, d: any) => void;
     readonly __wasm_bindgen_func_elem_2494: (a: number, b: number, c: number, d: any) => void;
     readonly __wasm_bindgen_func_elem_2519: (a: number, b: number, c: any, d: any) => void;
     readonly __wasm_bindgen_func_elem_1344: (a: number, b: number, c: any) => void;

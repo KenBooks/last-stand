@@ -257,6 +257,10 @@ export const TUNE = tunable('rust', {
   /** a counted draw's instances (the meadow's blades) placed once a frame by a pass ahead of the draw, only those
    *  kept drawn (Bulwark's gpu/placed.rs; 0: placed at every vertex of every pass, as they were, to compare) */
   fieldsPlaced: 1,
+  /** a counted draw's instance its look asks to be lit (the meadow's blades below High) lit once as it's placed,
+   *  its pixels by that: the sun's shadow, the lights, the baked light and the fog of war read once a blade
+   *  (Bulwark's `set_fields_lit`; 0: each pixel lit, to compare) */
+  fieldsLit: 1,
   /** three's canvas over the engine's cleared by the first draw of a frame's overlays as its pass begins (0: by
    *  a pass of its own before them, as it was: each draw after it reads the whole canvas back) */
   overCleared: 1,

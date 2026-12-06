@@ -1418,6 +1418,14 @@ export class Engine {
         wasm.engine_set_fields_first(this.__wbg_ptr, on);
     }
     /**
+     * A field's instance its hook asks to be lit lit once as it's placed, or each of its pixels
+     * (`Gpu::set_fields_lit`).
+     * @param {boolean} on
+     */
+    set_fields_lit(on) {
+        wasm.engine_set_fields_lit(this.__wbg_ptr, on);
+    }
+    /**
      * A field's instances placed by a pass ahead of its draws, or at every vertex (`Gpu::set_fields_placed`).
      * @param {boolean} on
      */
@@ -4507,12 +4515,12 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 56, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1339_295);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1339_296);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 56, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1339_296);
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1339_297);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -4581,10 +4589,10 @@ function __wasm_bindgen_func_elem_1339(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1339_295(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1339_296(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1339_295(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1339_296(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4595,10 +4603,10 @@ function __wasm_bindgen_func_elem_1339_295(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1339_296(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1339_297(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1339_296(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1339_297(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {

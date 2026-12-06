@@ -92,7 +92,7 @@ function pixelsPart(): ScenePart {
 
 /** the engine's tuned numbers a profile switches */
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
-  | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
+  | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsLit' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
   | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround'
   | 'depthKept' | 'overDrawn' | 'particlesQuarter' | 'effectsQuarter' | 'solidsUncut' | 'looksApart';
 
@@ -182,6 +182,7 @@ function engineParts(): ScenePart[] {
       + 'draw)', 'overCleared', 1, 0),
     tunedPart('the grass placed at every vertex, as it was (without: each blade placed once, those kept drawn)',
       'fieldsPlaced', 1, 0),
+    tunedPart('the grass lit each pixel, as it was (without: each blade lit once as it\'s placed)', 'fieldsLit', 1, 0),
     tunedPart('the grass left out of the depth drawn first (without: in it, shaded once a pixel, placed twice)', 'fieldsFirst', 1, 0),
     tunedPart('every mesh of the scene (without: the frame cleared, graded and shown, with its particles)', 'scene', 0),
     tunedPart('the bloom\'s passes', 'bloom', 0),

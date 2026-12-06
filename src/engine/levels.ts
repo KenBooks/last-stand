@@ -217,6 +217,7 @@ export class Levels {
     const plainMaps = !!grade.bare && TUNE.plainMaps > 0;
     if (plainMaps !== this.plainMaps) engine.set_plain_maps(this.plainMaps = plainMaps);
     engine.set_fields_placed(TUNE.fieldsPlaced > 0);
+    engine.set_fields_lit(TUNE.fieldsLit > 0);
     // (on a dense screen, three device pixels or more to a CSS one, the bloom at half its level's share: a glow is
     // a blur, and its first level was 1560 by 720 on a phone, 2.4 ms of its 18 ms frame at Medium, PSHZ-JAWP)
     const share = grade.bloomShare ?? 1, dense = window.devicePixelRatio >= 3 ? TUNE.bloomDense : 1;
