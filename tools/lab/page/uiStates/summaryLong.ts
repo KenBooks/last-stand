@@ -5,13 +5,17 @@
 // and no chip waiting on the clock opened until something woke it (a mouse moved). Return to the Sanctuary must be
 // drawn inside the window, the list scrolling inside the box: the whole box scrolled, and with 120 items the button
 // stood below the screen (from the owner: "where is continue button ?"). Its canary plants both (`summaryPlant` in
-// `src/ui/summaryPanel.ts`): the tree at rest, which must leave chips undrawn, and the box scrolling whole.
+// `src/ui/summaryPanel.ts`): the tree at rest, which must leave chips undrawn, and the box scrolling whole, with the
+// bank's items listed one a chip (`groupPlant` in `src/ui/bankGroups.ts`): shown as groups since #1190, a rarity a
+// chip, 120 items are 7 chips, a list too short to push the button anywhere, and the box scrolling whole went
+// unseen at every screen.
 import { G } from '../../../../src/state';
 import { rollDrop } from '../../../../src/loot/items';
 import { hideSummary, showSummary } from '../../../../src/ui/menus';
 import { drawnFor } from '../../../../src/ui/kit/press';
 // (by its namespace: an A/B runs this on main, whose panel has no plant, and a named import stopped it loading)
 import * as summaryPanel from '../../../../src/ui/summaryPanel';
+import * as bankGroups from '../../../../src/ui/bankGroups';
 import { boxOf } from '../lab';
 import { asked, caught } from '../uiKit';
 import type { Found, Steps } from '../uiKit';
@@ -49,9 +53,11 @@ function chipsDrawn(): number {
   return drawn;
 }
 
-/** The canary's plant set, where the tree has it. */
+/** The canary's plant set, where the tree has it: the items listed one a chip, so the list is long enough to push
+ *  the button out of the window if the box scrolls whole. */
 function plant(on: boolean): void {
   if ('summaryPlant' in summaryPanel) Object.assign(summaryPanel.summaryPlant, { rests: on, scrollsWhole: on });
+  if ('groupPlant' in bankGroups) bankGroups.groupPlant.off = on;
 }
 
 /** how far over its size the stash went in the player's bank ("your stash holds 269 over its 40") */

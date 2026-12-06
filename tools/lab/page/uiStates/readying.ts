@@ -1,13 +1,18 @@
 // `lab ui`'s `readying` state (`../uiKit.ts` `Steps`): the fight's loading bar over the lobby.
-import { readyingBar, barPlaced } from '../uiReadying';
+import { readyingBar, barPlaced, READYING_HOLD } from '../uiReadying';
 import { plantsCaught, share } from '../uiKit';
 import type { Found, Steps } from '../uiKit';
+import type { Lab } from '../lab';
+
+/** frames for the kit to lay the bar out again after its label's width changes */
+const LAID_OUT = 3;
 
 /** how far along the fight's loading bar is pictured, a share of its length */
 const READYING_SHARE = 0.4;
 /** how far the bar's fill may be off that, a share of its length */
 const READYING_SLACK = 0.02;
-/** the canary's plant: the label given the width of a letter, so it wraps */
+/** the canary's plant: the label given the width of a letter (px of the lobby's scale), so it wraps */
+const A_LETTER = 14;
 const LETTER_WIDE = { name: 'runs onto', what: 'the label a letter wide' };
 
 /**
@@ -29,17 +34,22 @@ function closeReadying(): void {
 
 /**
  * The fight's loading bar within the window, its label on one line and its fill as far along as painted.
- * `canary`: the label given the width of a letter, so it wraps, which must be found.
+ * `canary`: the label given the width of a letter, so it wraps, which must be found (the engine draws it: given
+ * through the game's hold, `READYING_HOLD`, where the commit has it, and a few frames let it lay out again).
  */
-function readyingShown(canary: boolean): Found {
+async function readyingShown(canary: boolean, lab: Lab): Promise<Found> {
   const bar = readyingBar();
   if (!bar) return { lines: ['  no fight\'s loading bar in this tree'], problems: [] };
   const label = bar.querySelector<HTMLElement>('.rd-sub')!;
   if (canary) label.style.width = '1ch';
+  if (canary && READYING_HOLD) READYING_HOLD.labelWide = A_LETTER;
+  if (canary) await lab.step(LAID_OUT);
   const placed = barPlaced(bar, label, 'readying');
   const track = bar.querySelector('.rd-bar')!.getBoundingClientRect();
   const fill = bar.querySelector('.rd-fill')!.getBoundingClientRect();
   label.style.width = '';
+  if (canary && READYING_HOLD) READYING_HOLD.labelWide = 0;
+  if (canary) await lab.step(LAID_OUT);
   const along = track.width > 0 ? fill.width / track.width : 0;
   const rows = `${placed.rows} line${placed.rows === 1 ? '' : 's'}`;
   const lines = [`  the fight's loading bar: its label on ${rows}, ${share(along, 1)}% along`];

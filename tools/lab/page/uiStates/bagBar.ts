@@ -6,14 +6,15 @@
 // panel, the loadout's own row hidden, the chevron's glow pulsing while the book is shut and still once it's open, the
 // book over the keys and the Frenzy's pips over the book, and a key clicked then a skill clicked must bind it. Its
 // canary moves the pips down into the book, which must be found. Not on touch or a short screen, where the loadout's
-// panel keeps its own row. Every box is read where it's drawn (`boxOf`, `seenOf`): the engine draws the bar, the
-// book and the bag's panel, the page's kept out of sight.
+// panel keeps its own row: the canary is planted, and looked for, only where the bar is the bag's (`barLayout`; looked
+// for at 832x384 too, it went unseen there). Every box is read where it's drawn (`boxOf`, `seenOf`): the engine
+// draws the bar, the book and the bag's panel, the page's kept out of sight.
 import { G } from '../../../../src/state';
 import { FRENZY } from '../../../../src/data/balance';
 import { SKILL_KEYS } from '../../../../src/loot/loadout';
 import { barLayout } from '../../../../src/ui/menus';
 import { showPanels, panelsBack } from '../lobbyPanels';
-import { caught, type Found, type Steps } from '../uiKit';
+import { plantsCaught, type Found, type Steps } from '../uiKit';
 import { boxOf as drawnBoxOf, seenOf, type Lab } from '../lab';
 import { plantLayout } from '../kitPlant';
 import type { HeldStyle, SkillKey } from '../../../../src/types';
@@ -110,7 +111,7 @@ const STATE: Steps = {
     await frames(lab);
   },
   async check(canary, lab): Promise<Found> {
-    if (canary) {
+    if (canary && barLayout()) {
       unplant = await plantLayout(lab, element('#frenzy'), { down: PLANT_DOWN });
     }
     const problems: string[] = [];
@@ -146,6 +147,6 @@ const STATE: Steps = {
     ];
     return { lines, problems };
   },
-  canary: caught({ name: PLANT, what: PLANT }),
+  canary: (found, state) => plantsCaught(found, state, barLayout() ? [{ name: PLANT, what: PLANT }] : []),
 };
 export default STATE;

@@ -1,7 +1,10 @@
 // `lab ui`'s states of the prompt asking to send a performance report (src/perf/consent.ts): over the lobby, over the
 // choice after a wave, and over it on touch. The prompt must lie inside the window, each button's label on one line
 // and a finger's height on touch, and over none of what the screen shows round it (the choice, the touch HUD's
-// corners, the bars). Its canary moves it down onto the choice, which must be found.
+// corners, the bars). Its canary moves it up onto the choice, which must be found: the engine draws it, at the top
+// `perf/consent.ts` writes as `calc(Npx / var(--ui, 1))` (`toastSheet.ts` reads no other form) and a frame later, so
+// the plant is written so and read after the frames that draw it. Read at once as `0px`, the drawn prompt stood under
+// the choice still, and the canary went unseen at every screen.
 import { boxOf as drawnBox, middleOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import { showDecision } from '../../../src/ui/hud';
@@ -25,7 +28,9 @@ const TAP_AT = { x: 0.5, y: 0.4 };
 const TOUCH_FRAMES = 2;
 /** the canary's prompt, moved to the window's top, where the choice stands (moved down to the middle, as it was, took
  *  it away from the choice: under it already on a 1080 screen, it was never planted there) */
-const CANARY_TOP = '0px';
+const CANARY_TOP = 'calc(0px / var(--ui, 1))';
+/** frames for the drawn prompt to follow its page's top */
+const FOLLOWED = 3;
 /** the problem the canary must raise */
 export const ASK_CANARY = { name: 'lies over', what: 'the prompt moved up onto the choice' };
 
@@ -144,12 +149,15 @@ export async function promptTapped(lab: Lab, state: string): Promise<AskFound> {
 }
 
 /** The prompt checked; with the canary, again moved up onto the choice (the run's states: the lobby has none). */
-export function perfAskShown(state: string, canary: boolean): AskFound {
+export async function perfAskShown(state: string, canary: boolean, lab: Lab): Promise<AskFound> {
   const found = askFound(state);
   if (!canary || !G.run) return found;
   const box = document.getElementById('perf-ask')!;
+  const top = box.style.top;
   box.style.top = CANARY_TOP;
+  await lab.step(FOLLOWED);
   const planted = askFound(state);
-  box.style.top = '';
+  box.style.top = top;
+  await lab.step(FOLLOWED);
   return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
 }

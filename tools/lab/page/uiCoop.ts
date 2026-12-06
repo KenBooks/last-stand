@@ -455,7 +455,7 @@ export async function coopShown(state: 'coop' | 'coopRename' | 'coopTouch', cana
   const found = await dialogFound(state, lab);
   const picked = state === 'coopRename' ? null : pickedFound(state, pickMade[state]);
   const typing = state === 'coop' ? seen : null;
-  const tick = state === 'coop' ? await serverTickStill((selector) => onItsPage(selector), canary) : null;
+  const tick = state === 'coop' ? await serverTickStill((selector) => onItsPage(selector), canary, lab) : null;
   const lines = [...found.lines, ...(own?.lines ?? []), ...(picked?.lines ?? []), ...(typing?.lines ?? []),
     ...(tick?.lines ?? [])];
   const problems = [...found.problems, ...(own?.problems ?? []), ...(picked?.problems ?? []),

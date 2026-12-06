@@ -6,6 +6,7 @@
 // eased its `scaleX` (`--glide`, else 0.3 s). Sizes are px of the lobby's scale.
 import { Panel, layer, onFrame } from './kit/panel';
 import { SheetTree, type Sheet } from './kit/sheet';
+import type { SheetText } from './kit/sheetRules';
 import { FRAME_DARK, INK, PANEL } from './kit/theme';
 import { OUTLINE } from './overlay/paint';
 import { uiScales } from './scale';
@@ -15,6 +16,14 @@ const LAYER = 30;
 const JOIN_LAYER = 45;
 /** the fill's glide where the page sets none (`transition: transform .3s ease-out`), s */
 const GLIDE = 0.3;
+
+/** its label's words, as drawn (the lab counts its lines by them: `lab ui --states readying`) */
+export const LABEL_TEXT: SheetText = { face: 'display', weight: 700, size: 14, spacing: 2.8, upper: true,
+  align: 'center', color: INK, shadows: OUTLINE };
+
+/** what a harness holds (`lab ui --states readying --canary`): `labelWide` gives the label that width (px of the
+ *  lobby's scale), so its words wrap; 0 leaves it as wide as its words */
+export const READYING_HOLD = { labelWide: 0 };
 
 /** Whether the bar shows: on, and (but for a guest's join) no save slots or modal over it (`_base.scss`). */
 function shown(page: HTMLElement): boolean {
@@ -52,8 +61,8 @@ const READYING: Sheet = [
   { at: '#readying .rd-box', flex: true, box: { direction: 'column', alignItems: 'center', gap: 10, maxWidth: '100%',
     padding: [16, 24], border: 1 }, look: { fill: PANEL, border: FRAME_DARK,
     shadow: { blur: 30, y: 8, color: 'rgba(0,0,0,.6)' } }, ring: () => 'rgba(160,124,70,.35)' },
-  { at: '#readying .rd-sub', text: { face: 'display', weight: 700, size: 14, spacing: 2.8, upper: true,
-    align: 'center', color: INK, shadows: OUTLINE } },
+  { at: '#readying .rd-sub', text: LABEL_TEXT,
+    box: () => (READYING_HOLD.labelWide ? { width: READYING_HOLD.labelWide } : {}) },
   // (`min(320px, 100vw - 80px)`, its ring a border of the ring's colour)
   { at: '#readying .rd-bar', flex: true, box: () => ({ direction: 'row', width: Math.min(320, (innerWidth - 80)
     / uiScales.ui), height: 6, border: 1, overflow: 'hidden' }),
