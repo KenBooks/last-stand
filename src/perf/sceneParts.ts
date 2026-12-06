@@ -94,7 +94,7 @@ function pixelsPart(): ScenePart {
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
   | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround'
-  | 'depthKept' | 'overDrawn' | 'particlesQuarter' | 'solidsUncut' | 'looksApart';
+  | 'depthKept' | 'overDrawn' | 'particlesQuarter' | 'effectsQuarter' | 'solidsUncut' | 'looksApart';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -199,13 +199,9 @@ function engineParts(): ScenePart[] {
     tunedInstead('the depth drawn first, and what never cuts by pipelines that may (without: no depth drawn first, '
       + 'what never cuts by pipelines that never cut)', [['solidsUncut', 1], ['depthFirst', 0]]),
     // (the S25's world's looks, joined, were 10.2 ms of its 19.7 ms frame, B1MY-40R5)
-    tunedInstead('the world\'s looks by one pipeline of them all, as it is (without: each look\'s own)',
-      [['looksApart', 1]]),
-    // (together: a joined pipeline holds every look's code, a cutting one's among it, so what never cuts is drawn
-    // with no cut at all only by its look's own pipeline)
-    tunedInstead('the depth drawn first, the looks joined, what never cuts by pipelines that may (without: none '
-      + 'drawn first, each look\'s own pipeline, what never cuts by pipelines that never cut)',
-    [['solidsUncut', 1], ['looksApart', 1], ['depthFirst', 0]]),
+    // (each look's own where it was readied before a fight, as the game draws: engine/ahead.ts' `useApart`)
+    tunedInstead('the world\'s looks each by its own pipeline where readied, as it is (without: one pipeline of '
+      + 'them all)', [['looksApart', 0]]),
     tunedPart('the normal, roughness and glow maps read', 'debug', 4, 0),
     // (what the GPU's clock may not see, a pass's end and the passes after the scene's: the frame as the browser
     // shows it is read with each too, `shownLadder.ts`)
@@ -215,6 +211,9 @@ function engineParts(): ScenePart[] {
     // (where the scene is drawn straight onto the screen, on frames with a particle)
     tunedPart('the particles drawn with the scene, as they were (without: at a quarter of the screen\'s pixels, '
       + 'laid onto it, as the game draws)', 'particlesQuarter', 1, 0),
+    // (and the effects, at the barest level: engine/quarter.ts)
+    tunedPart('the effects drawn with the scene, as they were (without: at a quarter of the screen\'s pixels, '
+      + 'with the particles, as the game draws)', 'effectsQuarter', 1, 0),
     // (at Low and Very low alone, where the two shaders draw one frame: what the whole shader's untaken
     // branches cost a pixel. An Adreno 810's lit shading was 11.9 ms of its 38.5 ms frame at Very low, 4YT2-QTZW)
     // (not timed where the other shaders' making never drew a frame in this visit, a boot at a plain level: its

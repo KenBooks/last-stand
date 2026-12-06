@@ -6,6 +6,7 @@ import { perfClock } from '../core/perfClock';
 import type { SeeThrough } from '../core/seeThrough';
 import type { Core } from './core';
 import { lookOf } from './custom';
+import { isEffect } from './quarter';
 import type { Geometries } from './geometry';
 import type { AnyMaterial, Materials } from './materials';
 import { handOverPaced, PIPELINES } from './pipelinesAside';
@@ -44,6 +45,13 @@ export class Ahead {
    *  and whether a walk has begun since they were */
   private late = false;
   private begunLate = false;
+  /** each effect's material met (its id, skinned, counted), by `id|skinned|counted`, till its pipeline at a
+   *  quarter of the pixels is asked for (`readyQuarters`); after, each is asked for as it's met */
+  private quarters = new Map<string, [number, boolean, boolean]>();
+  private quartersAsked = false;
+  /** each material met (its id, skinned, counted, an effect's), by `id|skinned|counted`, till its look's own
+   *  pipelines are asked for (`readyQuarters`); one met after stays drawn by the joined ones */
+  private aparts = new Map<string, [number, boolean, boolean, boolean]>();
 
   constructor(private core: Core, private geometries: Geometries, private materials: Materials) {}
 
@@ -109,6 +117,38 @@ export class Ahead {
     }
   }
 
+  /**
+   * The effects' pipelines at a quarter of the screen's pixels (quarter.ts) asked for: those met so far, and each met
+   * from now on as it's met. Asked as the fight is readied, after the loading screens (game/warmup.ts'
+   * `effectsQuartered`): under them they were more for a phone's boot to wait for, and a skill cast before they're
+   * made is drawn whole. The engine makes them only where the scene is drawn straight onto the screen, else as a
+   * switch to that making meets them.
+   */
+  readyQuarters(): void {
+    this.quartersAsked = true;
+    for (const [id, skinned, counted] of this.quarters.values()) {
+      this.core.engine.ready_material_quarter(id, skinned, counted);
+    }
+    this.quarters.clear();
+    // (and each look's own pipelines, `TUNE.looksApart`: the engine makes them only while it's on)
+    for (const [id, skinned, counted, quarter] of this.aparts.values()) {
+      this.core.engine.ready_material_apart(id, skinned, counted, quarter);
+    }
+    this.aparts.clear();
+  }
+
+  /** The materials asked for apart by `readyQuarters` drawn by their looks' own pipelines from now on: once
+   *  those are compiled, so nothing is left out of a frame. */
+  useApart(): void {
+    this.core.engine.use_apart();
+  }
+
+  /** An effect's material's pipeline at a quarter of the pixels: asked for now, or kept till `readyQuarters`. */
+  private quarterOf(id: number, skinned: boolean, counted: boolean): void {
+    if (this.quartersAsked) this.core.engine.ready_material_quarter(id, skinned, counted);
+    else this.quarters.set(`${id}|${skinned}|${counted}`, [id, skinned, counted]);
+  }
+
   /** A mesh's geometry, materials and pipelines made ready, as `addMesh` would meet them. */
   private prepareMesh(mesh: Mesh): void {
     if (mesh.userData.particles || mesh.name === 'dazed stars') return;
@@ -125,6 +165,11 @@ export class Ahead {
       const id = this.materials.materialId(material as AnyMaterial);
       if (!id) continue;
       this.core.engine.ready_material(id, skinned, counted);
+      if (isEffect(material)) this.quarterOf(id, skinned, counted);
+      // (its look's own pipelines, asked with the quarters; never a layer's, whose layers' pipelines are other)
+      if (!this.quartersAsked && !mayLayer(material) && !standsUnder(material)) {
+        this.aparts.set(`${id}|${skinned}|${counted}`, [id, skinned, counted, isEffect(material)]);
+      }
       // (and its pipelines as a layer of which the nearest alone is drawn, a roof's or a wall's: made at its
       // first draw, they were first asked for in the boot's last step, which waited for them)
       // (and those of the two rounds every layer is drawn in while he stands in a room: once the loading screens

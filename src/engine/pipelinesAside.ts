@@ -22,6 +22,11 @@ export const AHEAD = {
   /** `prepare`'s work in turns: the GPU's queue waited for every `HAND_OVER_MOST` bytes handed over
    *  (`handOverPaced`) */
   handOver: null as ((objects: readonly Node[]) => Promise<void>) | null,
+  /** the effects' pipelines at a quarter of the screen's pixels asked for (`Ahead.readyQuarters`): those met so
+   *  far, and each met from now on as it's met */
+  readyQuarters: null as (() => void) | null,
+  /** the materials asked for apart by `readyQuarters` drawn by their looks' own pipelines (`Ahead.useApart`) */
+  useApart: null as (() => void) | null,
   /** the first `lamps` lamps' shadows drawn of `casters`, which stand still (world/lampAtlas.ts asks, as it asks
    *  three for its atlas; `lampShadows.ts` draws them) */
   bakeLamps: null as ((casters: Mesh[], lamps: number, place: Node) => void) | null,

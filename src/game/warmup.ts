@@ -10,7 +10,7 @@
 // pinning programs, nothing compiles mid-fight. Compiling a program took ANGLE a third of a second on a first visit,
 // and a third of the boot's are the fight's alone (`lab programs`).
 import { painted } from '../world/arena';
-import { AHEAD, handOverPaced } from '../engine/pipelinesAside';
+import { AHEAD, PIPELINES, handOverPaced, pipelinesOf } from '../engine/pipelinesAside';
 import { isLazyFoe, loadFoe } from '../entities/bosses';
 import { lampsLetGo } from './village';
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
@@ -866,7 +866,9 @@ function timedSteps(need: Need): { part: string; wrap: (wait: () => Promise<void
  * lobby held past `WARM_BEHIND.heldMost` meanwhile (or another need given up) gives up every warm-up not yet warm.
  * Then what waited for them goes ahead.
  */
-async function warmNeed(need: Need, parts: Part[], behind: () => Promise<void>): Promise<void> {
+async function warmNeed(
+  need: Need, parts: Part[], behind: () => Promise<void>, last: () => Promise<void> = async () => undefined,
+): Promise<void> {
   if (isWarm(need)) return;
   let hurried = false;
   void wanted(need).then(() => { hurried = true; });
@@ -887,8 +889,30 @@ async function warmNeed(need: Need, parts: Part[], behind: () => Promise<void>):
   // frame 290 to 400 ms, trace FD2V-NB48)
   timed.part = 'hall heroes';
   if (need === 'heroes') await buildHallAhead(timed.wrap(nextFrame), behindSlice);
+  await last();
   warming(need, 1);
   markWarm(need);
+}
+
+/**
+ * The effects' pipelines at a quarter of the screen's pixels (Very low: engine/quarter.ts) asked for once the
+ * loading screens are done with, behind the lobby, and waited for: the fight's warm-up ends with them, so a portal
+ * holds its loading bar till they're made. Never under the loading screens: the boot waits for nothing more.
+ */
+async function effectsQuartered(loaded: Promise<void>): Promise<void> {
+  const ready = AHEAD.readyQuarters;
+  if (!ready) return;
+  await loaded;
+  const wasBehind = PIPELINES.behind;
+  behindTheLobby(true);
+  let done = (): boolean => true;
+  try {
+    done = pipelinesOf(ready);
+  } finally {
+    behindTheLobby(wasBehind);
+  }
+  while (!done()) await nextFrame();
+  AHEAD.useApart?.();
 }
 
 /**
@@ -900,14 +924,23 @@ async function warmNeed(need: Need, parts: Part[], behind: () => Promise<void>):
  * something asks for them. Their programs are the boot's (`inTurn`): from the lobby on, one compiled but by a
  * warm-up is counted as compiled late (main.ts `markLoaded`).
  */
-export function warmTheRest(left: Promise<void>): { fight: Promise<void>; all: Promise<void> } {
+export function warmTheRest(left: Promise<void>): { fight: Promise<void>; built: Promise<void>; all: Promise<void> } {
   const behind = async (): Promise<void> => {
     await Promise.race([left, wanted('fight')]);
   };
-  const fightWarm = warmNeed('fight', theFight(), behind).then(() => {
+  // (the fight built and handed over, what the loading screen waits for: its last step, the effects' pipelines at
+  // a quarter of the pixels, is asked for after it)
+  let builtNow = (): void => undefined;
+  const built = new Promise<void>((done) => { builtNow = done; });
+  const last = async (): Promise<void> => {
+    builtNow();
+    await effectsQuartered(left);
+  };
+  const fightWarm = warmNeed('fight', theFight(), behind, last).then(() => {
     rememberWarmed();
     performance.mark('fight warm');
   });
+  void fightWarm.then(builtNow);
   // (begun under the loading screen, in its long slices: main.ts waits for it there, as long as `FIGHT_UNDER_LOADING`)
   want('fight');
   // (the heroes' behind the fight's: they stand in the hall of heroes, which the hero walks to after)
@@ -920,5 +953,5 @@ export function warmTheRest(left: Promise<void>): { fight: Promise<void>; all: P
   // ahead, src/engine `prepareAhead`. Warmed in its turn behind the fight's and the heroes' builds, a house
   // walked to straight from the hall waited 15 s under its bar, from play "this still took 15sec or so")
   const rooms = Promise.resolve(markWarm('rooms'));
-  return { fight: fightWarm, all: Promise.all([fightWarm, heroes, rooms]).then(() => {}) };
+  return { fight: fightWarm, built, all: Promise.all([fightWarm, heroes, rooms]).then(() => {}) };
 }

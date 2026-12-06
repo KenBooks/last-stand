@@ -10,7 +10,8 @@ import {
 } from './api/index.ts';
 import { RECORD, type Core } from './core';
 import { lookOf } from './custom';
-import { TUNE, houseSmoothNow, type Grade } from './globals';
+import { BARE, TUNE, houseSmoothNow, type Grade } from './globals';
+import { quarteredNow } from './quarter';
 import type { Geometries } from './geometry';
 import { watchGeometries, watchMaterials } from './watchRules';
 import type { AnyMaterial, Materials } from './materials';
@@ -584,6 +585,8 @@ export class Draws {
       | (sees & ~SEE_FLAGS.gone)
       // (what a game marks as costing by its pixels, `userData.lowRes`, and the fires' flames: at a share of them)
       | (TUNE.lowRes && (mesh.userData.lowRes || mesh.userData.fireFlames) ? LOW_RES : 0)
+      // (and at the barest level the effects, with the particles: quarter.ts)
+      | (quarteredNow(material) ? LOW_RES : 0)
       // (a body built from a kit, a hero, a foe or the folk, moves through the marks on the ground: none on it)
       | (kitOf(material) ? NO_MARKS : 0);
     if (flags & SOLID && this.counting) this.solid++;
@@ -668,7 +671,9 @@ export class Draws {
 function frameKeyOf(view: View): string {
   const arms = view.arms ? view.arms.layers.mask : -1;
   const see = `${TUNE.solidSee}|${TUNE.houseRule}|${houseSmoothNow()}`;
-  return `${TUNE.castAll}|${TUNE.lowRes}|${view.grade.casterLeast ?? 0}|${view.camera.layers.mask}|${arms}|${see}`;
+  const quarter = `${TUNE.effectsQuarter}|${BARE.level}`;
+  const caster = view.grade.casterLeast ?? 0;
+  return `${TUNE.castAll}|${TUNE.lowRes}|${caster}|${view.camera.layers.mask}|${arms}|${see}|${quarter}`;
 }
 
 /** each geometry's attributes as a list, kept while its version stands (an attribute set or taken away moves it):

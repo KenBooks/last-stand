@@ -68,8 +68,9 @@ export const TUNE = tunable('rust', {
   solidsUncut: 0,
   /** each of the world's looks drawn by a pipeline of its own code alone (Bulwark's `set_looks_apart`: the joined
    *  module compiled with the look a constant), where one pipeline of all of them sets aside the registers of the
-   *  heaviest at every pixel; 0: the joined pipelines. A profile's part until a phone has timed it */
-  looksApart: 0,
+   *  heaviest at every pixel; 0: the joined pipelines. Only a material whose own pipelines were asked for as the
+   *  fight was readied and are compiled (`Ahead.useApart`): the boot and anything met later keep the joined ones */
+  looksApart: 1,
   /** the scene's depth stored as its pass ends even where nothing reads it after, a frame drawn straight onto the
    *  screen (0: let go there, as the game draws: a GPU that draws by tiles writes none back to memory, 0.7 ms of
    *  the S25's 11.5 ms frame at Very low, S293-17EC; 1: a profile's part) */
@@ -79,6 +80,12 @@ export const TUNE = tunable('rust', {
    *  particles covered the screen once over and more, and the S25 paid 4 ms for a third of it; 0: with the scene,
    *  as they were (a profile's part) */
   particlesQuarter: 1,
+  /** the effects (a skill's glows, rings and bursts: `isEffect` in quarter.ts) drawn with them at the barest level,
+   *  in the same pass at a quarter of the screen's pixels (Bulwark's `set_effects_quarter`): the S25 paid 4.3 ms
+   *  for what blends standing still in the crypt, the effects' looks 2.75 of it; 0: with the scene, whole, as they
+   *  were (a profile's part). Their pipelines there are asked for as the fight is readied, after the loading
+   *  screens; one not made yet is drawn whole */
+  effectsQuarter: 1,
   /** what's over the scene drawn: the edges, the outline, the labels, the panels (0: none, a profile's: each is
    *  a pass on the screen the GPU's clock doesn't see where the scene's pass ends the frame) */
   overDrawn: 1,
