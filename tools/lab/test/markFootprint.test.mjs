@@ -1,7 +1,7 @@
 // The marks' footprint (`page/markFootprint.ts`): the discs' union and the changed spots in it and out of it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { footprintOf, onDiscs, unionArea } from '../page/markFootprint.ts';
+import { coverByLevel, footprintOf, onDiscs, unionArea } from '../page/markFootprint.ts';
 
 test('one disc\'s area is a circle\'s', () => {
   const area = unionArea([{ east: 0, south: 0, radius: 2 }]);
@@ -43,4 +43,22 @@ test('no spots read neither inside nor outside', () => {
   const read = footprintOf([], [{ east: 0, south: 0, radius: 1 }], 0);
   assert.equal(read.inside, 0);
   assert.equal(read.outside, 0);
+});
+
+test('a mark laid on its level alone covers none of the ground off it', () => {
+  const cell = 0.25;
+  const cells = [];
+  const spots = [];
+  for (let east = -2 + cell / 2; east < 2; east += cell) {
+    const off = east > 0;
+    cells.push({ east, south: cell / 2, off });
+    if (!off) spots.push({ east: east + 0.01, south: cell / 2 + 0.01 });
+  }
+  const cover = coverByLevel(spots, cells, cell);
+  assert.equal(cover.on, 1);
+  assert.equal(cover.off, 0);
+  assert.equal(cover.onCells, 8);
+  assert.equal(cover.offCells, 8);
+  const whole = coverByLevel([...spots, ...cells.filter((square) => square.off)], cells, cell);
+  assert.equal(whole.off, 1);
 });

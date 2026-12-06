@@ -22,7 +22,35 @@ export type MarkKind = keyof typeof KINDS;
 const FADE_STEPS = 32;
 /** For a harness (`lab marks`): the marks shown (0: none told, to read a frame without them), and every one laid
  *  this far off along x (m: its canary's mark beside where it landed). */
-export const MARK_TUNE = tunable('marks', { shown: 1, shift: 0 });
+export const MARK_TUNE = tunable('marks', { shown: 1, shift: 0, follow: 1 });
+
+/** How a mark follows the ground under it (`follow` 1; 0: its box at the ground under its middle alone, its
+ *  canary): the floor sampled over its disc `samples` a side at most, `step` m apart at least; its box is stood
+ *  halfway between the lowest and the highest and reaches both, at `full` of its half depth, where the shader still
+ *  lays it whole (it fades from 0.6 to 1 of it), and `most` m up or down at the most. */
+const FOLLOW = { samples: 40, step: 0.2, full: 0.55, most: 3 };
+
+/** The middle (y) and half depth of a mark's box at (x, z), `size` across and `depth` deep on level ground: on a
+ *  root's foot or a step's edge the ground under it falls or rises past its depth, and its far side went unlaid. */
+function boxOver(x: number, z: number, y: number, size: number, depth: number): [number, number] {
+  if (!MARK_TUNE.follow) return [y, depth];
+  const radius = size / 2;
+  const step = Math.max(FOLLOW.step, size / FOLLOW.samples);
+  let low = y;
+  let high = y;
+  for (let east = -radius; east <= radius; east += step) {
+    for (let south = -radius; south <= radius; south += step) {
+      if (east * east + south * south > radius * radius) continue;
+      const ground = groundHeight(x + east, z + south);
+      low = Math.min(low, ground);
+      high = Math.max(high, ground);
+    }
+  }
+  low = Math.max(low, y - FOLLOW.most);
+  high = Math.min(high, y + FOLLOW.most);
+  const reach = (high - low) / 2 / FOLLOW.full;
+  return reach > depth ? [(low + high) / 2, reach] : [y, depth];
+}
 
 export interface MarkOptions {
   kind?: MarkKind;
@@ -104,9 +132,10 @@ export function mark(pos: { x: number; y?: number; z: number }, options: MarkOpt
   const fade = Math.min(options.fade ?? 1.5, life);
   const numbers = new Float32Array(MARK_FLOATS);
   colour.set(options.colour ?? 0x000000);
+  const [middle, reach] = boxOver(pos.x, pos.z, Math.max(pos.y ?? 0, groundHeight(pos.x, pos.z)), size, depth);
   numbers.set([
-    pos.x + MARK_TUNE.shift, Math.max(pos.y ?? 0, groundHeight(pos.x, pos.z)), pos.z, share(pos.x, pos.z, 1) * Math.PI * 2,
-    size / 2, size / 2, depth, KINDS[kind], colour.r, colour.g, colour.b, strength, glow, share(pos.x, pos.z, 2) * 97,
+    pos.x + MARK_TUNE.shift, middle, pos.z, share(pos.x, pos.z, 1) * Math.PI * 2,
+    size / 2, size / 2, reach, KINDS[kind], colour.r, colour.g, colour.b, strength, glow, share(pos.x, pos.z, 2) * 97,
     anyFace ? 1 : 0, 0,
   ]);
   let time = 0;

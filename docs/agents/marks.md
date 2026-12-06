@@ -54,6 +54,14 @@ a skill, a foe or a fire leaves. Read this before laying a new skill's mark, cha
   material and a blended draw of its own (a Bull Rush laid some 25 of them); a mark is neither. A decal's `size` was
   its half-width (`GEO.plane` 2 m across at 1), so a mark is laid at twice it, and its opacity is the mark's share of
   its look's strength.
+- **A mark's box follows the ground under it** (`boxOver` in `fx/marks.ts`, `FOLLOW`): the floor's heights
+  (`groundHeight`: the dais, a relief's roots and ledges) sampled over its disc as it's laid, at most 40 a side and
+  0.2 m apart, and its box stood halfway between the lowest and the highest and deep enough to reach both at 0.55 of
+  its half depth (the shader lays it whole to 0.6 of it, fading to 1), 3 m up or down at most. On level ground it's
+  the 0.6 m box under its middle as before. Laid at its middle's ground alone, a box reached 0.36 m up or down
+  whole and nothing past 0.6, so a mark at a step's foot left a taller step's top bare. No battleground has one yet
+  (the dais rises 0.35 m, the Thornwood's roots 0.4 at most, by the palisade; the yard is level), a new map may.
+  Laying a Nova's mark takes 0.07 ms with it, a trail's 0.005 ms.
 
 ## Checks
 
@@ -76,7 +84,15 @@ a skill, a foe or a fire leaves. Read this before laying a new skill's mark, cha
   marks, darkening the floor under it changes the bloom round it: Bull Rush at 40 frames, its impact's ring
   still up, read 23% off its discs. Stood by the crypt's wall, where the set-up stands him by default, the wall
   cuts the mark as it should and
-  its middle read 0.58 m off, away from the wall: the measure stands him in the open.
+  its middle read 0.58 m off, away from the wall: the measure stands him in the open. `--stand step` lays a step of
+  the lab's own beside him (`page/markStep.ts`: a block 0.8 m high, 3 by 4 m, drawn and in the floor's heights) and
+  judges the share of the ground 0.3 m or more off the mark's middle's level it covers against the level floor's
+  (`coverByLevel` in `page/markFootprint.ts`): at least 70% of the floor's, which is never whole (a ragged shape,
+  pale frost on pale stone: 61%). Nova covers the step's top 100%, main 6%; Power Strike 75%, main 19% (its top 1 m²
+  of the scorch; the floor 67%). Its canary lays each box at its middle's ground alone, as main did (`marks.follow`
+  0): 6%. It pictures the squares it counted (`page/markCoverPicture.ts`: the step's top green where covered, red
+  where bare, the floor blue where covered), so `--ab` sets main's red top beside the branch's green. On the
+  Thornwood's roots no stand could be found to fail: none rises past the box.
 - **`npm run lab -- coop --scenarios marks --class mage`** (`node/coopMarks.mjs`, `page/coopMarks.ts`): the guest's
   Nova in the run's countdown, its frost on each game where that game shows him (0.00 m on both); `--canary` lays the
   host's marks 2 m east (read 2.00).
@@ -89,7 +105,6 @@ a skill, a foe or a fire leaves. Read this before laying a new skill's mark, cha
 
 ## Not done yet
 
-- A mark laid on a slope reaches as far up it as its depth (a box, not a projection along the surface).
 - A phone's cost isn't read on a phone: every lit pixel now reads its cell's first index, marks or none. Played
   as the S25 Edge (`lab perf glacialNova --class mage --device phone --ab=77b7beff6`, the commit before the
   marks), its GPU read the same with Nova's frost lying (8.1 ms, 90th 9.7 before and 9.3 after) and within the

@@ -8,8 +8,9 @@ export default {
     + 'lit shader: `fx/marks.ts`): the ground pictured straight down with the marks and without them at one moment, '
     + 'the pixels they change held to where it was laid (within 0.5 m), then its life let run out and none of it left '
     + '(`--canary`: every mark laid 2 m east, which must be read); a cast that leaves several (Starfall, a trail) '
-    + 'judged by their discs\' union, and every cast\'s count held against the level\'s pool; with `--ab` main\'s '
-    + 'side pictures its old mesh decal at the same moment',
+    + 'judged by their discs\' union, and every cast\'s count held against the level\'s pool; `--stand step` casts '
+    + 'beside a step of the lab\'s own taller than a mark\'s box on level ground, whose top must be covered nearly as '
+    + 'well as the floor; with `--ab` main\'s side pictures its old mesh decal at the same moment',
   help: 'a skill cast from above and its mark read off the frame: its share of the picture, its middle against '
     + 'where it was laid, and nothing left once its life is over',
   options: {
@@ -33,6 +34,13 @@ export default {
       help: 'frames after the press the marks are read and pictured at (140): sooner for a trail, whose marks '
         + 'are gone by then',
     },
+    stand: {
+      kind: 'choice',
+      usage: 'open|step',
+      choices: ['open', 'step'],
+      help: 'where he casts from: the open (the default), or beside a step of the lab\'s own 0.8 m high, past what '
+        + 'a mark\'s box reaches on level ground (`--canary` there: the box at its middle\'s ground alone)',
+    },
     canary: {
       kind: 'switch',
       help: 'every mark laid 2 m east of where it landed: the measure must read it there',
@@ -44,6 +52,7 @@ export default {
       biome: options.biome,
       at: options.at,
       gear: options.gear,
+      stand: options.stand,
       canary: Boolean(options.canary),
     });
   },

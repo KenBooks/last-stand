@@ -53,3 +53,41 @@ export function footprintOf(spots: readonly Spot[], discs: readonly Disc[], marg
   const inside = spots.filter((spot) => onDiscs(spot, discs, margin)).length;
   return { area, inside: inside / spots.length, outside: 1 - inside / spots.length };
 }
+
+/** A square of the ground under a mark (its middle, as `Spot`'s), and whether it lies off the mark's own level. */
+export interface GroundCell extends Spot {
+  off: boolean;
+}
+
+/** How much of the ground under a mark it covers, on its level and off it (a root's top, a step below). */
+export interface LevelCover {
+  /** the squares on its level and off it */
+  onCells: number;
+  offCells: number;
+  /** the share of each holding a changed spot */
+  on: number;
+  off: number;
+}
+
+/** Whether each square (`cell` m across, its middle in `cells`) holds a changed spot. */
+export function cellsCovered(spots: readonly Spot[], cells: readonly Spot[], cell: number): boolean[] {
+  const key = (east: number, south: number): string => `${Math.floor(east / cell)},${Math.floor(south / cell)}`;
+  const changed = new Set(spots.map((spot) => key(spot.east, spot.south)));
+  return cells.map((square) => changed.has(key(square.east, square.south)));
+}
+
+/** The share of the squares (`cell` m across, each its middle in `cells`) on the mark's level and off it that hold
+ *  a changed spot: a mark laid on its level alone covers the one and not the other. */
+export function coverByLevel(spots: readonly Spot[], cells: readonly GroundCell[], cell: number): LevelCover {
+  const covered = cellsCovered(spots, cells, cell);
+  const offCells = cells.filter((square) => square.off).length;
+  const onCells = cells.length - offCells;
+  const offCovered = cells.filter((square, index) => square.off && covered[index]).length;
+  const onCovered = cells.filter((square, index) => !square.off && covered[index]).length;
+  return {
+    onCells,
+    offCells,
+    on: onCells > 0 ? onCovered / onCells : 0,
+    off: offCells > 0 ? offCovered / offCells : 0,
+  };
+}

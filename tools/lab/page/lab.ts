@@ -873,7 +873,9 @@ export class Lab {
     // his spot, comes to rest, so it reaches the measure the same however many frames the start took)
     await this.step(SETTLE_FRAMES);
     if (fixture.nocked) await this.nockAnArrow();
-    if (this.player.pos.distanceTo(spot) > 0.3) throw new Error('lab: the hero moved off his spot during the set-up');
+    // (across the ground alone: placed at 0, he stands up onto what lies there, a root's top)
+    const strayed = Math.hypot(this.player.pos.x - spot.x, this.player.pos.z - spot.z);
+    if (strayed > 0.3) throw new Error('lab: the hero moved off his spot during the set-up');
     return {
       class: this.player.cls.id,
       view: renderer.viewMode(),
