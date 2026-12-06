@@ -4,8 +4,9 @@
 // (`white-space: nowrap`), the label read one line whatever its width, and `readying`'s canary went unseen.
 import * as readyingSheet from '../../../src/ui/readyingSheet';
 import { measure, type TextStyle } from '../../../src/ui/overlay/paint';
+import { wrapText } from '../../../src/ui/kit/wrap';
 import { uiScales } from '../../../src/ui/scale';
-import { boxOf } from './lab';
+import { boxOf, kitDrawsItself } from './lab';
 import { boxText } from './uiKit';
 
 /** The bar's label's words as the engine draws them, where the commit says (an A/B's other side may not: read off
@@ -31,6 +32,27 @@ export function drawnLines(label: HTMLElement): number {
   if (!LABEL || !label.closest('.kit-mirror')) return linesOf(label);
   const line = measure('Ag', LABEL).h * (uiScales.ui || 1);
   return Math.max(1, Math.round(boxOf(label).height / line));
+}
+
+/** the bar's page's padding round its box (`#readying`'s rule in readyingSheet.ts: 16 px of the screen) */
+const PAGE_PADDING = 16;
+
+/**
+ * How many lines the engine would draw `text` on as the bar's label on this screen, laid out as the kit wraps it
+ * (`wrapText`) in the most room its box can take: the window less the page's padding and the box's own padding and
+ * border, read off the box as drawn round its widest part. Null where the commit doesn't say how its words are drawn
+ * or the bar's parts aren't drawn. Each label is laid out so without a frame drawn: `readyingHeroes` runs none
+ * (frames would move the lobby's zoom in every state's picture after it), and the page's copy never wraps.
+ */
+export function linesIfSaid(text: string, bar: HTMLElement, label: HTMLElement): number | null {
+  const box = bar.querySelector('.rd-box');
+  const fill = bar.querySelector('.rd-bar');
+  if (!LABEL || !box || !fill || ![box, fill, label].every(kitDrawsItself)) return null;
+  const scale = uiScales.ui || 1;
+  const widest = Math.max(boxOf(label).width, boxOf(fill).width);
+  const chrome = boxOf(box).width - widest;
+  const room = (innerWidth - 2 * PAGE_PADDING - chrome) / scale;
+  return wrapText(text, LABEL, room, 'center').lines.length;
 }
 
 /** How the fight's loading bar lies: how many lines its `label` is on, and `state`'s problems if the bar reaches past
