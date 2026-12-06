@@ -12,7 +12,9 @@ import { traceReport } from '../../../src/perf/traceReport';
 import { foesAhead } from './cast';
 import { quantile, timeCalls, type Timing } from './timing';
 import { G } from '../../../src/state';
+import { RUST } from '../../../src/engine';
 import { manualRecording } from './manualRecording';
+import { reportNowSent } from './reportNow';
 import { perfClock } from '../../../src/ui/perfHud';
 
 export interface RecorderOptions {
@@ -64,24 +66,31 @@ const SLOW_RENDER_MS = 150;
 const SLOW_FRAME_MARK = 'slow frame callback';
 
 /** One frame stepped with its render made `SLOW_RENDER_MS` slower, timed by the browser's clock (the page's stands
- *  still within a frame), so the frame's parts are marked as a phone's slow frame's are. */
+ *  still within a frame), so the frame's parts are marked as a phone's slow frame's are. The engine's draw of the
+ *  scene is what's slowed (`Bridge.draw`, which the frame's render calls): it was three's `renderer.render`, which
+ *  nothing calls since the engine alone draws (#973), and the frame went unslowed and unmarked. */
 async function slowRenderFrame(lab: Lab): Promise<void> {
-  const renderer = G.renderer as unknown as { render: (...args: unknown[]) => unknown };
-  const render = renderer.render;
+  const bridge = RUST.bridge;
+  if (!bridge) throw new Error('lab: recorder: the engine has no bridge to slow a frame\'s draw in');
+  const draw = bridge.draw;
   const now = perfClock.now;
+  const drawing = lab.drawing;
   let slowed = false;
-  renderer.render = (...args: unknown[]) => {
+  bridge.draw = (...args: Parameters<typeof draw>) => {
     if (!slowed) busyFor(SLOW_RENDER_MS);
     slowed = true;
-    return render.apply(renderer, args);
+    return draw.apply(bridge, args);
   };
   perfClock.now = () => window.__labClock.realNow();
+  lab.drawing = true;
   try {
     await lab.step(1);
   } finally {
-    renderer.render = render;
+    bridge.draw = draw;
     perfClock.now = now;
+    lab.drawing = drawing;
   }
+  if (!slowed) throw new Error('lab: recorder: the frame stepped never drew the scene: nothing was slowed');
 }
 
 /** The render's pass named in a slow frame's mark with the time it held the page (`render: the scene and its shadows
@@ -268,6 +277,9 @@ export async function recorderCost(lab: Lab, options: RecorderOptions): Promise<
   const manual = await manualRecording(lab, options.send, options.canary);
   lines.push(manual.text);
   problems.push(...manual.problems);
+  const asked = await reportNowSent(lab, options.send, options.canary);
+  lines.push(asked.text);
+  problems.push(...asked.problems);
   if (!options.canary) return { text: lines.join('\n'), problems };
   const tailCanary = await bootTail(lab, 0);
   const tailCaught = tailCanary.problems.length > 0;

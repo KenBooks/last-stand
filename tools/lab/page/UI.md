@@ -32,6 +32,13 @@ place, never at the end.
   in a panel of their own inside a row. Its canary says a heading the old way.
 - `uiPause.pauseColourChecked` checks all twelve solo colour swatches plus Any, actual 40 px touch targets, and a real Settings pick being selected/saved/worn. A touch fixture must tap: switching to mouse input changes touch sizing before its press lands. `coopPickColour` drives the live party picker, while its explicit request mode tests a competing request that became occupied in flight.
 - `uiPause.pauseShown` reads the pages' own cell (`.pb-pages`), which is what scrolls: the box round it never does, and read alone it called every tab unscrolled, its canary's row twice the window's height unseen on every tab. Developer mode's help on the Controls page (`.dv-help`, 240 px, dev builds and previews alone) is set aside while it measures: the lab's is a dev build, and with it every tab scrolled here where no player's does. On a phone held sideways the Performance tab with a profile listed scrolled 23 px, on main too: Send the report stands beside Profile this spot now (`ui --states pausePerformance --screen 844x390@3`).
+- `uiPause.ts`, `uiStates/pauseReport.ts`: the Performance tab as it opens (`pauseReport`: Start recording and Send
+  last minute shown, ready and clear of each other; `pausePerformance` is the tab mid-review, where Send last minute
+  is hidden). A button the game gained is read with `?.` where a state hides or shows it by hand, and skipped in
+  `INSIDE` where it isn't there: an A/B copies these modules into the other commit's tree, whose page has none, and
+  `ui --states pausePerformance --ab` stopped on main's side at a null. A state added while the lab's server was up was left out of its `--states`
+  without a word (the server had read the folder as it started): the folder is in the server's stamp now
+  (`node/codeStamp.mjs`), so the next command restarts it.
 - `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone.
 - `uiPerfLow.ts`, `uiStates/perfLow.ts`: the overlay's panels are found by the page's elements they're drawn for
   (`drawnFor` in `ui/kit/press.ts`), which main has, so `--ab` measures main's overlay too: through an export of

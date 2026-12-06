@@ -111,7 +111,11 @@ export function traceOf(slow: Slow): Uint8Array {
   }
   // (a slow boot's, the play after it judged beside it: recorder.ts `bootTail`)
   if (slow.manual) reason.why = 'manual';
-  else if (slow.scene === 'boot') reason.why = 'boot';
+  // (sent at the player's press, slow or not: what the detector saw of the play is kept beside it, `found`)
+  else if (slow.asked) {
+    reason.found = slow.verdict?.slow ? slow.verdict.why : 'nothing slow';
+    reason.why = 'asked';
+  } else if (slow.scene === 'boot') reason.why = 'boot';
   else if (slow.fault) {
     reason.why = 'fault';
     reason.fault = slow.fault.join('\n');

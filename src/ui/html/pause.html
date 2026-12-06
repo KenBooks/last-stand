@@ -118,8 +118,11 @@
             <button class="btn" id="btn-recording">Start recording</button>
             <button class="btn hidden" id="btn-recording-send">Send recording</button>
             <button class="btn hidden" id="btn-recording-discard">Discard</button>
+            <!-- the last minute as it stands, sent slow or not (ui/recordingTab.ts sendNow); last in the row, so
+                 Start recording never moves as it comes and goes -->
+            <button class="btn" id="btn-report-now">Send last minute</button>
           </div>
-          <div class="recording-note" id="recording-note" role="status">Record up to 60 s, then stop and send. Automatic reports pause during capture and review.</div>
+          <div class="recording-note" id="recording-note" role="status">Send last minute: the frames and loading steps the game already keeps, slow or not. Or record up to 60 s, then stop and send; automatic reports pause meanwhile.</div>
         </div>
         <!-- the profiler (perf/profiler.ts): each part of the frame taken out in turns where the hero stands, the
              result sent as a performance report with the player's consent (perf/consent.ts sendProfile) -->

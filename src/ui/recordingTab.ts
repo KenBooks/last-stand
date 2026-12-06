@@ -1,6 +1,6 @@
 // A player-controlled performance capture, independent of automatic slow-game prompts and their session limits.
 import { recorder } from '../perf/recorder';
-import { canSend, gzip, sendTrace, traceOf } from '../perf/upload';
+import { canSend, gzip, packTrace, sendTrace, traceOf } from '../perf/upload';
 import { TRACE_MAX_BYTES } from '../perf/traceFormat';
 import { putAway } from '../perf/consent';
 import { sfx } from '../core/audio';
@@ -21,6 +21,35 @@ function controls(): void {
   send.classList.toggle('hidden', !body);
   send.disabled = busy || !body || body.length > TRACE_MAX_BYTES || !canSend();
   $('btn-recording-discard').classList.toggle('hidden', !recorder.automaticSuppressed() || recording || busy);
+  // (the last minute as it stands: only with no recording under way or waiting to be sent)
+  const now = $<HTMLButtonElement>('btn-report-now');
+  now.classList.toggle('hidden', recording || body !== null || recorder.automaticSuppressed());
+  now.disabled = busy || !canSend();
+}
+
+/** What the tab says with nothing recorded and nothing sent. */
+export const RECORDING_IDLE = 'Send last minute: the frames and loading steps the game already keeps, slow or not. '
+  + 'Or record up to 60 s, then stop and send; automatic reports pause meanwhile.';
+
+/**
+ * The last minute sent as it stands, at the player's press (their consent, as a recording's Send is): the frames
+ * the recorder already keeps and the boot's steps, whether the detector found anything slow or not. Not counted
+ * against the automatic reports' session and day limits; the service's own still apply.
+ */
+async function sendNow(): Promise<void> {
+  if (busy || body || recorder.recordingSince() !== null || !canSend()) return;
+  busy = true;
+  controls();
+  note('Sending the last minute...');
+  let sent: Awaited<ReturnType<typeof sendTrace>>;
+  try {
+    sent = await sendTrace(await packTrace(recorder.askedNow()));
+  } catch {
+    sent = { error: 'the report could not be prepared' };
+  }
+  busy = false;
+  note('code' in sent ? `Report sent. Code: ${sent.code}` : `Could not send (${sent.error}). Try Send last minute again.`);
+  controls();
 }
 
 async function stop(): Promise<void> {
@@ -67,12 +96,13 @@ export function initRecordingTab(): void {
     controls();
   };
   $('btn-recording-send').onclick = () => { sfx.click(); void send(); };
+  $('btn-report-now').onclick = () => { sfx.click(); void sendNow(); };
   $('btn-recording-discard').onclick = () => {
     if (busy) return;
     sfx.click();
     body = null;
     recorder.releaseRecording();
-    note('Record up to 60 s, then stop and send. Automatic reports pause during capture and review.');
+    note(RECORDING_IDLE);
     controls();
   };
   setInterval(tick, 1000);
