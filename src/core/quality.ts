@@ -18,6 +18,7 @@ import { G } from '../state';
 import { QUALITY, QUALITY_ORDER, AUTO_QUALITY, type QualityLevel, type QualityPreset, type QualitySetting } from '../data/quality';
 import { setBloomShare, setRenderQuality, setResolutionShare, setShadowInTurns } from './renderer';
 import { setParticleShare } from '../fx/particles';
+import { setMarksMost } from '../fx/marks';
 import { setFlameSteps } from '../world/fire';
 import { markBodyShadowsDirty } from '../entities/models/bodyAsOne';
 
@@ -474,6 +475,7 @@ function apply(l: QualityLevel, most = Infinity): void {
   // (its map made anew at another size, or its casters another set: drawn again)
   G.arena.sunShadowChanged();
   setParticleShare(p.particles);
+  setMarksMost(p.marks);
   setGearGlowByLevel(p.gearGlow);
   setFlameSteps(p.flameSteps, p.flameLite);
   for (const p of G.players) applyShadowDetail(p.obj);

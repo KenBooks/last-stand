@@ -20,7 +20,8 @@ import { Mesh, Quat, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { ROOTMOTHER } from '../data/foes/rootmother';
 import { ARENA } from '../data/balance';
-import { addEffect, crackDecal, decal, driftGlow } from '../fx/effects';
+import { addEffect, crackDecal, driftGlow } from '../fx/effects';
+import { scorchMark } from '../fx/marks';
 import { debris, smokePuff } from '../fx/particles';
 import { addShake } from '../core/renderer';
 import { rootSounds } from '../core/sounds/rootmother';
@@ -259,7 +260,7 @@ export function burrowAt(id: number, fx0: number, fz0: number, tx: number, tz: n
         rootSounds.roots();
         rootSounds.crack(B.rise);
         addShake(0.45);
-        decal({ x: tx, z: tz }, { size: MOUND.torn * 1.4, life: 6, opacity: 0.55 });
+        scorchMark({ x: tx, z: tz }, { size: MOUND.torn * 2.8, life: 6, opacity: 0.55 });
       }
       if (r >= B.rise && log.roseAt < 0) {
         log.roseAt = G.time;

@@ -383,7 +383,9 @@ export async function sceneCost(lab: Lab, command: SceneCostOptions): Promise<Re
         continue;
       }
       try {
-        const cost = await costInTurns(part.change, draw, turns);
+        const cost = await costInTurns(part.change, draw, turns).catch((error: Error) => {
+          throw new Error(`${part.name}: ${error.message}`);
+        });
         if (!cost) return { text: `${name}: untimed (the engine has no GPU timestamps here)`, problems: [] };
         lines.push(partLine(part, cost));
       } finally {

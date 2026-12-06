@@ -2,7 +2,8 @@
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { hurtPropsIn, PROP_DAMAGE } from '../../world/destructible';
-import { shockwave, groundFlash, decal, iceSpikes } from '../../fx/effects';
+import { shockwave, groundFlash, iceSpikes } from '../../fx/effects';
+import { frostMark } from '../../fx/marks';
 import { particles, col } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { addShake } from '../../core/renderer';
@@ -14,6 +15,7 @@ import { rand } from '../../util';
 import { tunable } from '../../core/tuning';
 
 const ICE = 0x8fd8ff;
+/** the frost its mark leaves on the ground: paler than its light */
 /** Its rings (#214): the ice ring alone (`rings` 1), or with a white one inside it (2, compared in the lab: `--tune
  *  glacialNova.rings=2`). Over the shoulder in the crypt the two held up 3.5 of its 5.2% bright share, past the
  *  budget's 5%; the ice ring alone, 4.1% (two rings half as wide, 4.0%: the owner chose one ring). */
@@ -31,8 +33,8 @@ const skill: InstantSkill = {
     groundFlash(c, { color: ICE, intensity: 0.9, radius: def.radius, life: 0.3 });
     // none through the caster (in first person they'd rise through the camera)
     iceSpikes(c, def.radius * 0.95, 42, 1.2);
-    // rime on the ground, faint: a pale sheet over the whole radius lingers like a patch of fog
-    decal(c, { type: 'frost', size: def.radius * 1.05, life: 4, opacity: 0.35 });
+    // rime on the ground, laid on it by the engine (lit as the ground, stopped at a wall's foot, none on a body)
+    frostMark(c, { size: def.radius * 2.1, life: 4 });
     // above the caster's head: in first person it would sit at the camera and burn what's near white
     flash({ color: ICE, intensity: 30, distance: 10, life: 0.4, pos: { x: c.x, y: 4, z: c.z } });
     addShake(0.3);

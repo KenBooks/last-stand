@@ -70,6 +70,7 @@ import { HITCH_FRAMES, inHitch } from './coopHitches';
 export { coopWallTouchKey, coopWallTouchSeen, coopWallTouchStand, coopWallTouchWalk } from './coopWallTouch';
 export { coopHeroFireAttack, coopHeroFireStyles, coopHeroFireWhole } from './coopHeroFireAttacks';
 export { coopHeroFireRooted, coopHeroFireSnare } from './coopHeroFireVines';
+export { coopMarksReady, coopMarksSeen } from './coopMarks';
 export {
   coopHeroFireDeal, coopHeroFireFramed, coopHeroFireHead, coopHeroFireHold, coopHeroFireShare, coopHeroFireTaken,
 } from './coopHeroFire';

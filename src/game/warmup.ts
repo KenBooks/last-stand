@@ -32,7 +32,7 @@ import { Enemy } from '../entities/enemy';
 import { heroLights } from '../entities/player';
 import { crowdSlots, joinCrowd, leaveCrowd } from '../entities/models/crowd';
 import { swarmWarmMeshes } from '../entities/models/swarmBank';
-import { clearEffects, shockwave, groundFlash, decal, telegraph, lightning, iceSpikes, glyphMarker, lightPillar, crackDecal, crystalBurst } from '../fx/effects';
+import { clearEffects, shockwave, groundFlash, telegraph, lightning, iceSpikes, glyphMarker, lightPillar, crackDecal, crystalBurst } from '../fx/effects';
 import { rubble } from '../fx/rubble';
 import { clearLights } from '../fx/lights';
 import { particles } from '../fx/particles';
@@ -219,8 +219,8 @@ let lobbyExtras: Node[] = [];
 export async function compileTheLobby(): Promise<void> {
   const at = new Vec3(), p = { x: 0, z: 0 };
   const effects: [string, () => unknown][] = [
-    ['shockwave', () => shockwave(p)], ['ground flash', () => groundFlash(p)], ['scorch', () => decal(p)],
-    ['frost', () => decal(p, { type: 'frost' })], ['telegraph', () => telegraph(p, 2, 1)],
+    ['shockwave', () => shockwave(p)], ['ground flash', () => groundFlash(p)],
+    ['telegraph', () => telegraph(p, 2, 1)],
     ['lightning', () => lightning(at, new Vec3(1, 1, 1))], ['ice spikes', () => iceSpikes(p, 2)],
     ['glyph', () => glyphMarker(p)], ['light pillar', () => lightPillar(p)], ['crack', () => crackDecal(p)],
     ['crystals', () => crystalBurst(p)],

@@ -13,7 +13,8 @@ import { hitEnemy } from '../damage';
 import { evades, type Threat } from '../../entities/evade';
 import type { Enemy } from '../../entities/enemy';
 import { blastCorpses } from '../../entities/corpse';
-import { addEffect, shockwave, decal, glyphMarker, lightPillar, crackDecal, crystalBurst } from '../../fx/effects';
+import { addEffect, shockwave, glyphMarker, lightPillar, crackDecal, crystalBurst } from '../../fx/effects';
+import { frostMark, scorchMark } from '../../fx/marks';
 import { burst, particles, col, smokePuff, debris } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { addShake } from '../../core/renderer';
@@ -98,8 +99,8 @@ function impact(player: Player, def: Def, p: Vec3, fall: Fall): void {
   lightPillar(p, { color: CORE, intensity: 1.8, radius: 0.25, height: 7, life: 0.5, sink: 0 });
   shockwave(p, { color: COLOR, intensity: 1.3, from: 0.4, to: def.radius * 1.25, life: 0.35, y: p.y + 0.06 });
   crackDecal(p, { size: def.radius * 0.95, color: COLOR, intensity: 2.2, life: 3.5 });
-  decal(p, { type: 'scorch', size: def.radius * 0.8, life: 7 });
-  decal(p, { type: 'frost', size: def.radius * 1.0, life: 4, opacity: 0.35 });
+  scorchMark(p, { size: def.radius * 1.6, life: 7 });
+  frostMark(p, { size: def.radius * 2, life: 4, opacity: 0.35 });
   crystalBurst(p, {
     count: 7, radius: def.radius * 0.55, color: COLOR, life: 1.0, scale: 1.1,
     onShatter: (c) => burst(c, { count: 8, color: COLOR, colorEnd: 0x1040ff, speed: 3, up: 3, life: 0.5, size: 0.2, gravity: 10 }),

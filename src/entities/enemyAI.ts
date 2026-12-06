@@ -12,7 +12,8 @@ import { hurtPlayer, DAMAGE_TYPES, type Attacker } from '../combat/damage';
 import { spawnProjectile, type Projectile } from '../combat/projectiles';
 import { sporeOrb, sporeOrbTick } from '../fx/sporeOrb';
 import { riftBolt, riftBoltTick, riftBoltLaunch, riftBoltImpact, riftBoltFizzle } from '../fx/riftBolts';
-import { telegraph, shockwave, decal, groundFlash } from '../fx/effects';
+import { telegraph, shockwave, groundFlash } from '../fx/effects';
+import { scorchMark } from '../fx/marks';
 import { burst, debris, smokePuff } from '../fx/particles';
 import { flash } from '../fx/lights';
 import { tunable } from '../core/tuning';
@@ -252,7 +253,7 @@ const CORE_FX = {
       groundFlash(pos, { color, intensity: 2, radius: radius * 1.1, life: 0.4 });
       debris(pos, { count: heavySwarm ? 10 : 22, speed: radius * 2 });
       smokePuff(pos, { count: heavySwarm ? 4 : 10, color: 0x1a1612, size: 1.4, sizeEnd: 3.5, speed: radius });
-      if (!heavySwarm || _swarmSlamFx <= 1) decal(pos, { type: 'scorch', size: radius * 1.1, life: heavySwarm ? 3 : 8 });
+      if (!heavySwarm || _swarmSlamFx <= 1) scorchMark(pos, { size: radius * 2.2, life: heavySwarm ? 3 : 8 });
       if (SLAM_LIGHT.on) flash({ color, intensity: 40, distance: radius * 4, life: 0.35, pos: { x, y: 1.5, z } });
       addShake(boss ? 0.8 : 0.45);
       sfx.slam();

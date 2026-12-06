@@ -8,7 +8,8 @@ import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
 import { evades } from '../../entities/evade';
-import { shockwave, decal } from '../../fx/effects';
+import { shockwave } from '../../fx/effects';
+import { scorchMark } from '../../fx/marks';
 import { particles, col, smokePuff, debris } from '../../fx/particles';
 import { addShake, kickFov, liftView, rollView, tipView } from '../../core/renderer';
 import { sfx } from '../../core/audio';
@@ -154,7 +155,7 @@ const skill: InstantSkill = {
       if ((dust -= G.dt) <= 0) {
         dust = 0.04;
         smokePuff({ x: p.x - dir.x * 0.4, y: 0, z: p.z - dir.z * 0.4 }, { count: 1, color: DUST, alpha: 0.4, size: 0.5, sizeEnd: 1.6, life: 0.7, speed: 0.6 });
-        decal(p, { type: 'scorch', size: 0.6, life: 2, opacity: 0.35 });
+        scorchMark(p, { size: 1.2, life: 2, opacity: 0.35 });
         particles.smoke.spawn({
           x: p.x - dir.x * 0.3 + rand(-0.2, 0.2), y: rand(0.8, 1.5), z: p.z - dir.z * 0.3 + rand(-0.2, 0.2),
           vx: -dir.x * rand(2, 4), vy: rand(0, 0.4), vz: -dir.z * rand(2, 4),

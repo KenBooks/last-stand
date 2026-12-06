@@ -11,7 +11,8 @@ import { G } from '../state';
 import { nearGlow } from '../core/materials';
 import { effectLook, effectShader, num, rgb, FX_PLAIN_VERTEX } from '../engine/effects';
 import { particles, col, burst, smokePuff, debris } from './particles';
-import { shockwave, decal } from './effects';
+import { shockwave } from './effects';
+import { scorchMark } from './marks';
 import { flashFree } from './lights';
 
 const time = { value: 0 };
@@ -216,7 +217,7 @@ export function riftBoltImpact(look: Look, pos: Vec3, color: number, trail: numb
     debris(pos, { count: 8, color: 0x1a1412, speed: 5, size: 0.12 });
     smokePuff(pos, { count: 6, color: trail, alpha: 0.45, size: 0.7, sizeEnd: 2.2, life: 1.1, rise: 0.8 });
     shockwave(ground, { color, intensity: 1.8, from: 0.2, to: 2.2, life: 0.4 });
-    decal(ground, { type: 'scorch', size: 1.4, life: 5 });
+    scorchMark(ground, { size: 2.8, life: 5 });
   }
   flashFree({ color, intensity: 14, distance: 6, life: 0.25, pos: { x: pos.x, y: pos.y, z: pos.z } });
 }

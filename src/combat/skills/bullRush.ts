@@ -12,7 +12,8 @@ import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { carryEnemy, hitEnemy } from '../damage';
 import { evades } from '../../entities/evade';
-import { addEffect, shockwave, groundFlash, crackDecal, decal } from '../../fx/effects';
+import { addEffect, shockwave, groundFlash, crackDecal } from '../../fx/effects';
+import { scorchMark } from '../../fx/marks';
 import { particles, col, smokePuff, debris } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { addShake, kickFov } from '../../core/renderer';
@@ -69,7 +70,7 @@ function footfall(p: Vec3, dir: Vec3, side: number): void {
   smokePuff(f, { count: 3, color: DUST, alpha: 0.5, size: 0.5, sizeEnd: 1.6, speed: 1.6, life: 0.7 });
   debris({ x: f.x, y: 0, z: f.z }, { count: 4, speed: 3 });
   shockwave(f, { color: EMBER, intensity: 0.7, from: 0.1, to: 0.8, life: 0.2 });
-  decal(f, { type: 'scorch', size: 0.6, life: 2.5, opacity: 0.45 });
+  scorchMark(f, { size: 1.2, life: 2.5, opacity: 0.45 });
   sfx.bullStep(side);
 }
 
@@ -146,7 +147,7 @@ const skill: InstantSkill = {
         x: p.x + dir.x * 0.5 + rand(-0.25, 0.25), y: rand(1.1, 1.5), z: p.z + dir.z * 0.5 + rand(-0.25, 0.25), vx: -dir.x * rand(4, 8) + rand(-1, 1), vy: rand(0, 1.5), vz: -dir.z * rand(4, 8) + rand(-1, 1),
         life: rand(0.2, 0.35), size: rand(0.03, 0.05), sizeEnd: 0, color: col(0xffd090, 2), colorEnd: col(0xa03010, 0.2),
       });
-      if ((scrape -= G.dt) <= 0) { scrape = 0.09; decal(p, { type: 'scorch', size: 0.9, life: 2.5, opacity: 0.5 }); }
+      if ((scrape -= G.dt) <= 0) { scrape = 0.09; scorchMark(p, { size: 1.8, life: 2.5, opacity: 0.5 }); }
       for (let i = 0; i < 4; i++) {
         const side = rand(-0.6, 0.6), up = rand(0.3, 1.8);
         particles.glow.spawn({

@@ -68,6 +68,9 @@ const SETTINGS = {
   lampShadows: { high: true, medium: true, low: false, verylow: false },
   /** the share of the thicket's leaf cards drawn (`setLeafShare` in world/culling.ts) */
   leaves: { high: 1, medium: 1, low: 1, verylow: 0.5 },
+  /** the most marks lying on the ground at once (`setMarksMost` in fx/marks.ts), the oldest lifted past it: a count
+   *  alone, the lit shader the same (a pixel reads its cell's 16 at most whatever the count) */
+  marks: { high: 512, medium: 256, low: 128, verylow: 64 },
   /** character parts with a smaller bounding radius don't cast shadows (each caster is a draw call) */
   minCasterRadius: { high: 0.09, medium: 0.11, low: 0.16, verylow: 0.3 },
   /** MSAA samples asked at one pixel per css px (0 = off; `samplesOn` in core/renderer.ts draws 4 where a

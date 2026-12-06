@@ -11,7 +11,8 @@
 import { Mesh, Vec3 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { additive } from '../core/materials';
-import { addEffect, shockwave, decal, crackDecal } from './effects';
+import { addEffect, shockwave, crackDecal } from './effects';
+import { scorchMark } from './marks';
 import { particles, col, smokePuff, debris } from './particles';
 import { rand } from '../util';
 import type { Effect } from '../types';
@@ -99,7 +100,7 @@ export function cinderBlast(at: Vec3, radius: number, color: number, colorEnd: n
   // the rings over the floor, the cracks and the scorch under them
   shockwave(floor, { color, intensity: 2.4, from: 0.3, to: radius, life: 0.32 });
   crackDecal(floor, { size: radius * 1.5, color: colorEnd, intensity: 2.2, life: 2.6 });
-  decal(floor, { type: 'scorch', size: radius * 1.1, life: 7, opacity: 0.75 });
+  scorchMark(floor, { size: radius * 2.2, life: 7, opacity: 0.75 });
   debris(floor, { count: 8, speed: 5, size: 0.12 });
   smokePuff(at, { count: 6, color: 0x241812, alpha: 0.4, size: 1, sizeEnd: 3, life: 1.8, rise: 1.4 });
   // embers thrown up and out, falling back
