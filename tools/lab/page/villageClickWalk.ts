@@ -18,8 +18,9 @@ import { G } from '../../../src/state';
 import { viewMode } from '../../../src/core/renderer';
 import { SKILL_KEYS } from '../../../src/loot/loadout';
 import type { SkillKey } from '../../../src/types';
-import { inYard, yardToWorld } from '../../../src/data/village';
+import { inYard, VILLAGE_OBJECTS, yardToWorld } from '../../../src/data/village';
 import { groundHeight } from '../../../src/world/ground';
+import { overPanels } from '../../../src/core/input';
 import { stands, walkLength } from '../../../src/world/walkPath';
 import * as villageGame from '../../../src/game/village';
 import { on } from '../../../src/events';
@@ -32,6 +33,9 @@ const SQUARE: [number, number] = [0, 4.5];
  *  straight and the click lands on the game's view, not on the bag's panel) */
 const CLICK_OFF = 4;
 const WAYS = 16;
+/** how far a clicked spot keeps from the village's objects out of doors (m): a click on one walks him to it to use it,
+ *  and the training yard made larger put the first open way's spot 0.6 m from the ghost by its gate */
+const OFF_OBJECTS = 2;
 /** a way to the clicked spot no longer than this share of the straight line counts as straight */
 const STRAIGHT = 1.15;
 /** frames he's left to settle, the most he's given to walk there, and how near counts as there (m) */
@@ -50,7 +54,7 @@ interface Checked { lines: string[]; problems: string[]; caught: boolean | null 
 
 /** One click's outcome: how far from where it pointed he ended, the notes of the yard it brought, and the left
  *  button's skill cast meanwhile. */
-interface Clicked { left: number; said: number; cast: number }
+interface Clicked { left: number; said: number; cast: number; how: string }
 
 /** The canary's hold on the click's walk, where the tree has it (an A/B runs this module on main's game, which
  *  hasn't). */
@@ -89,10 +93,18 @@ function onPage(point: Vec3): PagePoint {
   return { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight };
 }
 
-/** Whether a click at `at` lands on the game's view (not on a panel over it). */
+/** Whether a click at `at` lands on the game's view (not on a panel over it: the page's, or one the engine draws on
+ *  its canvas, as the bag's are, which the page's own lookup takes for the canvas). */
 function onTheView(at: PagePoint): boolean {
   const inside = at.x > 0 && at.y > 0 && at.x < innerWidth && at.y < innerHeight;
-  return inside && document.elementFromPoint(at.x, at.y) === G.renderer.domElement;
+  const canvas = inside && document.elementFromPoint(at.x, at.y) === G.renderer.domElement;
+  return canvas && !overPanels.at(at.x, at.y);
+}
+
+/** Whether (x, z) is clear of every object of the village out of doors, by `OFF_OBJECTS`. */
+function clearOfObjects(x: number, z: number): boolean {
+  const outdoors = VILLAGE_OBJECTS.filter((object) => !object.room);
+  return outdoors.every((object) => Math.hypot(object.at[0] - x, object.at[1] - z) >= OFF_OBJECTS);
 }
 
 /** The spots `CLICK_OFF` m from him, in the yard or out of it as he stands, that he walks to straight and a click on
@@ -105,7 +117,7 @@ function groundsToClick(): Vec3[] {
     const round = (way / WAYS) * Math.PI * 2;
     const x = hero.pos.x + Math.sin(round) * CLICK_OFF;
     const z = hero.pos.z + Math.cos(round) * CLICK_OFF;
-    if (inYard(x, z) !== yard || !stands(x, z, hero.radius)) continue;
+    if (inYard(x, z) !== yard || !stands(x, z, hero.radius) || !clearOfObjects(x, z)) continue;
     if (walkLength(hero.pos.x, hero.pos.z, x, z, hero.radius) > CLICK_OFF * STRAIGHT) continue;
     const spot = new Vec3(x, groundHeight(x, z), z);
     if (onTheView(onPage(spot))) spots.push(spot);
@@ -173,16 +185,24 @@ async function dragCase(lab: Lab, lines: string[], problems: string[]): Promise<
   return followed;
 }
 
+/** A place on the ground, as a line says it (m). */
+const placeSaid = (at: Vec3): string => `${at.x.toFixed(1)},${at.z.toFixed(1)}`;
+
 /** The ground at `spot` clicked by the mouse's left button, and he let walk: where he ended against it. */
 async function clickGround(lab: Lab, spot: Vec3): Promise<Clicked> {
   const said = G.player.unarmedSaid;
   const casts = castsOfLeftButton();
+  const from = G.player.pos.clone();
   await lab.click(onPage(spot));
+  const sent = G.player.walkTo?.clone() ?? null;
+  const how = `from ${placeSaid(from)} to ${placeSaid(spot)} in the ${viewMode()} view, `
+    + `sent ${sent ? `to ${placeSaid(sent)}` : 'nowhere'}`;
   const flat = (): number => Math.hypot(G.player.pos.x - spot.x, G.player.pos.z - spot.z);
   for (let frame = 0; frame < WALK_MOST && flat() > ARRIVED; frame++) await lab.step(1, () => ({ aim: spot }));
   await lab.step(SETTLE, () => ({ aim: spot }));
   casts.stop();
-  return { left: flat(), said: G.player.unarmedSaid - said, cast: casts.count() };
+  const ended = `${how}, ended at ${placeSaid(G.player.pos)}`;
+  return { left: flat(), said: G.player.unarmedSaid - said, cast: casts.count(), how: ended };
 }
 
 /** A count of the left button's skill cast from now (`skillUsed`), and its stop. */
@@ -217,11 +237,11 @@ async function clickCase(lab: Lab, open: boolean, lines: string[], problems: str
   await standAt(lab, SQUARE);
   await bagOpen(lab, open);
   const name = open ? 'the bag open' : 'the bag shut';
-  const { left, said, cast } = await clickGround(lab, groundToClick());
+  const { left, said, cast, how } = await clickGround(lab, groundToClick());
   lines.push(`left click on the square's ground, ${name}: ${left.toFixed(2)} m from the spot after, ${said} notes, `
     + `${cast} casts`);
   const walked = left <= ARRIVED;
-  if (!walked) problems.push(`left click, ${name}: walked him nowhere (${left.toFixed(2)} m from the spot)`);
+  if (!walked) problems.push(`left click, ${name}: walked him nowhere (${left.toFixed(2)} m from the spot; ${how})`);
   if (said) problems.push(`left click, ${name}: said skills are cast in the training yard`);
   if (cast) problems.push(`left click, ${name}: cast the left button's skill out of the yard`);
   return walked;

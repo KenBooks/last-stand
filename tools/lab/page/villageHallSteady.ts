@@ -18,7 +18,7 @@ import { seenThroughFromAbove } from '../../../src/core/seeThrough';
 import { holdDoorLineAtOnce, villageReport } from '../../../src/game/village';
 import { aimSight } from '../../../src/core/sight';
 import { COTTAGE, cottageHigh } from '../../../src/world/villagePlan';
-import { hallSills } from '../../../src/world/village';
+import * as villageBuild from '../../../src/world/village';
 import { drawFrame, type Canvas } from './light';
 import { MeshBoxes, rayChunks } from './rayChunks';
 import { viewBy } from './villageHallCull';
@@ -34,6 +34,23 @@ const SAME_PLANE = 0.001;
 const SAME_FACING = 0.999;
 /** how far beside a ray the rays that confirm it are sent (m) */
 const BESIDE = 0.002;
+
+/** the logs' radius (m: `PALISADE.radius` in src/world/village.ts) */
+const LOG_RADIUS = 0.17;
+
+/** The palisade's logs' feet, where the commit builds them from one place (`palisadeLogFeet`: an A/B's other
+ *  commit may not have it, and a named import of what it lacks stops the page loading there), else none. */
+function palisadeFeet(): Vec3[] {
+  const build = villageBuild as { palisadeLogFeet?: () => { foot: Vec3 }[] };
+  return build.palisadeLogFeet?.().map(({ foot }) => foot) ?? [];
+}
+
+/** Whether a point lies inside one of the palisade's logs (within its radius of its foot's upright). The logs are
+ *  instanced, which the rays leave out: two neighbouring backing strips cross on the axis of the log between them,
+ *  hidden in it, and once the palisade's line was moved the check named such a crossing 8 mm off a log's axis. */
+function inPalisadeLog(at: Vec3, feet: readonly Vec3[]): boolean {
+  return feet.some((foot) => Math.hypot(foot.x - at.x, foot.z - at.z) < LOG_RADIUS);
+}
 
 /** how far in from the door he stands (m), the frames he's given, how far the camera moves aside between the frames
  *  (m), how far a channel jumps to count, and the most of the frame that may jump (5% did) */
@@ -304,13 +321,14 @@ export async function hallFacesSteady(lab: Lab, canary: boolean): Promise<Lights
     // (each ray sent at the meshes whose boxes it passes alone: `MeshBoxes`)
     const index = new MeshBoxes(stillMeshes());
     const places: { plane: string; at: Vec3 }[] = [];
+    const logs = palisadeFeet();
     let sent = 0;
     for (const building of buildings()) {
       const rays = raysAt(building);
       sent += rays.length;
       for (const ray of rays) {
         const place = firstInOnePlane(ray, index);
-        if (place && stillTwoBeside(ray, index)) places.push(place);
+        if (place && !inPalisadeLog(place.at, logs) && stillTwoBeside(ray, index)) places.push(place);
       }
     }
     const line = `at the hall and the cottages, of ${sent} rays, ${places.length} met two faces in one plane`
@@ -335,7 +353,7 @@ function sillsInOnePlane(): string[] {
   const down = new Vec3(0, -1, 0);
   const meshes = stillMeshes();
   const places: string[] = [];
-  for (const sill of hallSills()) {
+  for (const sill of villageBuild.hallSills()) {
     for (const across of SILL_ACROSS) {
       for (const along of SILL_ALONG) {
         const from = new Vec3(sill.x + across * sill.deep, sill.y + OVER_SILL, sill.z + along * sill.wide);
@@ -356,7 +374,7 @@ function sillsInOnePlane(): string[] {
  *  `canary` plants a sheet in the first sill's plane. */
 export async function hallSillsSteady(lab: Lab, canary: boolean): Promise<LightsChecked> {
   await viewBy(lab, viewMode());
-  const [sill] = hallSills();
+  const [sill] = villageBuild.hallSills();
   let sheet: Mesh | null = null;
   if (canary) {
     sheet = new Mesh(
@@ -371,7 +389,8 @@ export async function hallSillsSteady(lab: Lab, canary: boolean): Promise<Lights
   try {
     G.scene.updateMatrixWorld(true);
     const places = sillsInOnePlane();
-    const line = `on the hall's ${hallSills().length} window sills, ${places.length} places with a second surface in `
+    const sills = villageBuild.hallSills().length;
+    const line = `on the hall's ${sills} window sills, ${places.length} places with a second surface in `
       + `their plane${places.length ? ` (${places.slice(0, 3).join(' ')})` : ''}`;
     if (canary) return { lines: [line], problems: [], caught: places.length > 0, moments: [] };
     return { lines: [line], problems: places.length ? [`${line}: the sills flicker`] : [], caught: null, moments: [] };
