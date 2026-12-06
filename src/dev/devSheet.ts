@@ -11,6 +11,7 @@ import { ACCENT, FRAME, HIGHLIGHT, INK, INK_DIM, WELL, WELL_LIT, alpha } from '.
 import { Panel } from '../ui/kit/panel';
 import { layer } from '../ui/kit/panelLayers';
 import { SheetTree, type Rule, type Sheet } from '../ui/kit/sheet';
+import { seeThrough } from '../ui/kit/forward';
 import { uiScales } from '../ui/scale';
 import type { PanelStyle } from '../engine/ui';
 
@@ -232,6 +233,9 @@ function drawn(id: string, sheet: Sheet, z: number, way: 'kit-mirror' | 'kit-gho
   const page = document.getElementById(id);
   if (!page) throw new Error(`dev: no #${id} to draw`);
   page.classList.add(way);
+  // (a ghost lies over the engine's canvas, so over every screen the kit draws: a press where one of theirs is drawn
+  // is theirs, as the panel over the fly's layer took its clicks on the page; anywhere else it's the ghost's own)
+  if (way === 'kit-ghost') seeThrough(page);
   new SheetTree(page, sheet, 'ui', new Panel(layer(z), room, {}, 'ui'));
 }
 
