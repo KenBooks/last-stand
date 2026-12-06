@@ -30,7 +30,19 @@ line lists what of the page still paints in each state.
   now is taken back (`whole`), or a card hidden once stayed hidden, as a style keeps the fields it isn't given.
 - **A width is its whole box's, as the page's `box-sizing: border-box`**, and **a row its items fill exactly wraps
   its last by a fraction of a px**: give each item its share a hair under (`ROUNDING` in `stashSheet.ts`; the stash
-  stood four to a row and the ledger's boards two where main's stood five and three).
+  stood four to a row and the ledger's boards two where main's stood five and three). A row sized to its own items
+  (a wrapping row in a column that holds its items at its start) no longer does: the engine lays out in 1/64 px steps,
+  each length held down to one (`stepped` in Bulwark's `ui/style.rs`, as Blink's `LayoutUnit`), so the row's
+  width and its items summed again as it breaks its lines are the same number. Before, they came out a hair apart
+  and the last item wrapped under the rest, the row laid out one line tall: the Performance tab's Send last minute
+  under Start recording, over the note below them, on a phone grown to full screen (`lab ui --states
+  pauseReportTouch --screen 832x384@3.75`), and the pause menu's links at its foot on two lines. Held to the
+  nearest step instead, two halves a hair under their share rounded up past it, and the item sheet's cards stood
+  one over the other (`sheetTouch`). A length given back from a laid-out box goes through `relaidLength`
+  (`engine/ui.ts`), and a border taken off one is the border as laid out (`laidLength`): given back over the scale,
+  a box came a float's error short of its step and fell a whole one, and with a border styled 0.6 (laid out 38/64)
+  so did its inset, so a guide page held through a switch (`standStill` in `sheetHold.ts`) stood a step up and
+  left, its words a shade otherwise for a frame (0.9% of it, `guideSwitch`).
 - **A button's words are kept whole** (`whole` on `.btn` and `.seg button`): left to wrap, a segmented button's
   `1 v 1` stood on three lines where CSS's sized the row to its words.
 - **A page's control laid out by the page and drawn by the kit is a ghost** (`.kit-ghost`, `_base.scss`): laid out

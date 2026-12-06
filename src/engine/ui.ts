@@ -5,6 +5,21 @@
 import { RUST } from './index';
 import { overChanged } from './frameChanged';
 
+/** The steps Bulwark lays a length out in, of its own px (the reference layout's times the UI's scale): 1/64,
+ *  each length held down to one (`stepped` in its `ui/style.rs`, as Blink's `LayoutUnit`). */
+export const LAYOUT_STEPS = 64;
+
+/** `px` of Bulwark's own held down to its steps, as it lays a length out. */
+export const laidLength = (px: number): number => Math.floor(px * LAYOUT_STEPS) / LAYOUT_STEPS;
+
+/** A length Bulwark laid out (`px` of its own, on a step but for a float's error), as the reference layout's px that
+ *  the engine lays out on that same step again: it multiplies a length by the scale and holds it down, so a length
+ *  given back exactly came a float's error short and fell a whole step. Given a quarter step over, it lands on it. */
+export function relaidLength(px: number, scale: number): number {
+  const onStep = Math.round(px * LAYOUT_STEPS) / LAYOUT_STEPS;
+  return (onStep + 1 / (LAYOUT_STEPS * 4)) / scale;
+}
+
 /** A length: px of the UI's reference layout, a percent of the container, or auto. */
 export type Length = number | `${number}%` | 'auto';
 /** Four sides as CSS gives them: one for all, top and bottom then the sides, or top, right, bottom, left. */
