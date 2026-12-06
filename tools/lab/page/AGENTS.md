@@ -37,33 +37,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 
 <!-- sorted -->
 - `autoWave.ts`: `lab autowave` feeds Auto slow frames through the game's own frame loop (the lab's `clock.frame` at 100 ms) with the GPU's times handed to it three a frame (`noteGpuFrame`), so a window's middle is the slow GPU's whatever the engine's clock adds: with only the engine's own times, the lab's fast GPU held the target (`gpuHeld`) and Auto stepped nothing. The best frame rate is written as today's first, or Auto would read the lowest level before judging anything. It reads `autoHeld` only where the commit has it (`in`), so `--ab` runs main, which fails it as its canary does.
-- `barShare.ts`: what the bottom bar adds to the frame it shows in (`lab barshow`'s last line): the bag opened and
-  shut with the bar following and with its tick taken out, in turns, the middle of 9 each. The page's styles are
-  brought up to date inside the time both ways (`stylesSettled`): the first to ask the page whether an element
-  shows after the bag's menu is rewritten pays for its styles (2 to 4 ms), the bar's tick asks in that frame and
-  with it frozen nobody did, so the bar read 3.7 to 4.9 ms dearer in the yard for the page's own work. Found by
-  the profile's frames one by one (who called `checkVisibility` in each), not by its sums. A reading for a quiet
-  machine (the lent 4080, exclusive: -0.2 to 0.5 ms), never a line held: on the shared PC it moved by 1 to 3 ms.
-- `barShow.ts`: `lab barshow` reads the bottom bar's own pixels each frame after something shows it anew (the bag
-  opened, the window gone full screen, both in one frame), each frame held to the one the bar settles on. The
-  bar's pixels are where a frame with the bar shown differs from one with it hidden, both drawn at one moment
-  (`render()`, the game not stepped): stepped between the two, the grass moving behind the bar was counted its, and
-  read 1.6 to 3.6% apart for 33 frames. Only the bar's solid pixels count (changed by 48 of 765 or more), less
-  their rim: its soft shadows and antialiased edges are part the world, which moves as the camera glides to the
-  bag's view, and read 0.6 to 1.1% apart for up to 11 frames, over the 1% limit in one run of three, with the bar
-  the same to the eye. The least a fault reads is 9.6%. The lab's screen is its window, so the screen is said (`BAR_SCREEN`) for the full screen's pieces to
-  be made ahead as a player's are, and the bar's first show needs the hero off the yard (`standOnTheSquare`): in
-  the yard the bar shows already, and the bag opened there painted nothing new. Its clock is a slow device's
-  (`perfClock` 2 ms a read), or a frame's paint budget never runs out. Each canary's plant is on over its own
-  events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept. Its events and
-  its canary's plants are `barShowEvents.ts`.
-- `barWork.ts`: the bar's own work in a frame, counted: the changes its tick sent the engine (`kitSent` round
-  the tick, swapped in its own turn of the kit's ticks) and which of its own pictures were painted (a panel's
-  refresh under the bar's root, `Label.paint` inside it, named by what the panel says). A frame's whole count of
-  pictures couldn't say whose they were: the first show still painted 29 after the bar was made ahead, the other
-  width's pictures and the chevron's among them, found only once they were named. It loads the game's module
-  whole (`import *`), so a commit without the bar's `barTick` and `barRoot` still runs under `--ab`, its work
-  unknown (`barWorkKnown`).
+- `bar*.ts`, `framePaints.ts`: the notes of `lab barshow`'s measures (the bar's pixels, its own work, its share
+  of a frame, what a frame paints), a bullet a module, are [`BAR.md`](BAR.md), moved out of this file as it
+  passed 60k characters again: read it before changing one of them.
 - `behind.ts`, `villageBuiltBehind.ts`: the browser let go every frame of the building, not only frames with no piece built: the guide's pictures, queued behind the heroes, wait a piece a frame for a boss's file to load and for the card's fence, both on the browser's own time, and stepped without a break they spun the 1200 (1500) frames away ("still building", on main too). What's left queued is named (`queuedBehind`), and the guide's slowest pieces said: the mage's picture staged, shrunk and asked to compile in one piece was 31 to 34 ms, now a frame each. `hallBuiltBehind` builds them all again once where a frame's building passed 30 ms, and fails only if that build does too: on the lent laptop held to 86% of its clock with 8 sessions at once, the hall mage's piece 84 took 78 ms once, its other pieces 23 ms at most, where here it's not among the 8 slowest (all under 10 ms): a pause landing in one piece, not its work, which is slow both times.
 - `bossWave.ts`: what the game's own clock brings (a boss's rise, as the wave's first group would reach him) is waited for by the game's time (`stepUntilInGame`, 120 s of it), what the browser's brings (a warm-up's links) by the browser's: waited for by the browser's 60 s, on a shared PC and on the lent laptop with 8 sessions at once the Twins "never came" with nothing readying, and came run alone. Its error says the run as it stands (its phase, the boss's time to come, the foes come, the hero).
 - `budgetSources.ts`, `budgetLines.ts`: `cast`'s canary for the budget's breakdown is a white ball (`lab canary:
@@ -104,14 +80,6 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   cache too, and his portrait is staged where he stands in the tavern, among its hearth's and candles' light: at no
   portrait light at all he still read 14% blown. A scene apart is lit by its own lights alone now
   (`Bridge.lightsNow`, `LightCache.dark`): 1.3%, Hollis's 0.4%.
-- `framePaints.ts`: what a frame paints is counted, never timed alone: the pictures painted (`Label.paint`), their
-  pixels and the canvases read back (`getImageData`), each wrapped for the frame's length (`paintsIn`). `barshow`
-  says them for each event's own frame and the frames after it, and allows no read-back. From the owner's report
-  (SJ7N-P529): 132 ms of a frame painting the panels' texts as the bar first showed. The lab's profile named it, a
-  column of each new piece read back to find a run's soft rows, four reads in that frame, each waiting for the GPU
-  process behind whatever it compiles (10 to 17 ms of the frame on the lent 4080, alone; the owner's 132 in a lobby
-  still compiling was not reproduced). The same frame read 45 and 81 ms twice on this shared PC, so the count
-  holds it and the times are said beside, by the browser's clock. Its canary reads a 1 px canvas back in each frame's ticks (`plantReadBack`).
 - `gpuPasses.ts`: the frame by its parts is the engine's breakdown (`gpuParts`), the canary the bloom taken out: its
   passes keep a fifth of their time with `TUNE.bloom` 0 (0.17 ms of 0.78 at 2880 by 1800 at 2), so it asks them to
   halve, not to go.
