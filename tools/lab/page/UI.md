@@ -1,0 +1,44 @@
+# The UI's checks
+
+What was learned writing the states of `lab ui` and what they share (`page/ui*.ts`, `page/uiStates/`), one bullet a module, moved out of
+[`AGENTS.md`](AGENTS.md) as it passed 60k characters. The rules there hold here: each note in its alphabetical
+place, never at the end.
+
+<!-- sorted -->
+- `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
+  hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
+  page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch
+  state after it read the planted share as the page's, and passed).
+- `uiCloudIdentity` uses explicit account snapshots with the real identity renderer inside Save Slots: Google email/logo, linked methods, passkey/code distinction, legacy Google sessions and hostile email text. Its canary removes the email; service OAuth/session persistence is checked separately in `server/saves/test/google.test.mjs`.
+- `uiCloudIdentity.ts`: the service's health is asked once a visit (`serviceHealth` in `loot/cloudApi.ts`), so the state forgets it before and after its stub answers: a state before it asked the lab's server, and Google's button stayed hidden in a run of every state, alone it passed.
+- `uiDecision.ts`: the choice drawn by the kit is read off its panels (`decisionShown`), its unfolding finished by
+  the kit's clock (`unfolded`: `finishMotion` and three frames; 60 frames stepped moved the scene behind it). The
+  mouse over Bank is read right after `lab.mouseTo`, before any step: `lab.step` writes the lab's own mouse into
+  the game's, and the game counted it over no UI; it moves the mouse beside Bank first, as a touch state before it
+  leaves the game in touch mode, which a mouse's first move only ends. Its canary makes Bank unpressable
+  (`POINTER_CANARY`).
+- `uiExchange.ts`, `uiStates/storesExchange.ts`, `storesExchangeTouch.ts`: both stores full, an item of the stash
+  exchanged with one of the inventory (#1144) by a mouse's drag (the kit's forwarded drag and drop) and by touch (the
+  sheet's Exchange, then a tap on the inventory's item), the picked cell marked and the inventory's title asking for
+  the tap inside the panel ("tap an item to exchange" ran past its edge at 1920 by 1080). The tap that puts the page
+  in touch mode lands on the ground, which walks him there: the stash closed as he left the chest mid-exchange, so
+  the state stops that walk. Its canary turns the exchange off (`STORE_EXCHANGE.on`).
+- `uiFullScreen` also checks the `?keyboardLock=0` comparison with a lock-capable browser spy: no lock call, fullscreen remains available, and browser-owned Escape still opens pause. The lab never engages a real native keyboard hook; passing it cannot rule out a native Chrome input delay.
+- `uiFullScreen` checks both manual fullscreen controls at the activating pointer event and their click. The auto listener must make no request on either control; the control makes exactly one. Keep each touch phase's request count relative to the start of that phase, because earlier manual requests are counted by the same spy.
+- `uiNet.ts`, `uiStates/net.ts`: the network overlay's words are held to their own widths (`Panel.wordsWide`
+  against the panel's drawn box): the kit draws a panel's words across its box, and its "Server" and "Partners",
+  said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a
+  phone, "boss panes messed up"). No state showed the overlay, so nothing read it. Words that stand in a column go
+  in a panel of their own inside a row. Its canary says a heading the old way.
+- `uiPause.pauseColourChecked` checks all twelve solo colour swatches plus Any, actual 40 px touch targets, and a real Settings pick being selected/saved/worn. A touch fixture must tap: switching to mouse input changes touch sizing before its press lands. `coopPickColour` drives the live party picker, while its explicit request mode tests a competing request that became occupied in flight.
+- `uiPause.pauseShown` reads the pages' own cell (`.pb-pages`), which is what scrolls: the box round it never does, and read alone it called every tab unscrolled, its canary's row twice the window's height unseen on every tab. Developer mode's help on the Controls page (`.dv-help`, 240 px, dev builds and previews alone) is set aside while it measures: the lab's is a dev build, and with it every tab scrolled here where no player's does. On a phone held sideways the Performance tab with a profile listed scrolled 23 px, on main too: Send the report stands beside Profile this spot now (`ui --states pausePerformance --screen 844x390@3`).
+- `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone.
+- `uiPerfLow.ts`, `uiStates/perfLow.ts`: the overlay's panels are found by the page's elements they're drawn for
+  (`drawnFor` in `ui/kit/press.ts`), which main has, so `--ab` measures main's overlay too: through an export of
+  `diagPanels.ts` of its own, main's side read "no overlay" and passed. Its rates are frames on the lab's clock's
+  grid (15.625, 80 and 250 ms): at 1000/60 one side read 60 and the other 61. Mini's frame rate is said wrapped, so it
+  has no `wordsWide`: its box is held to its words measured (`measure` in `overlay/paint.ts`).
+- `uiSkillTips.ts`, `uiStates/skillTips.ts`: a slot the engine draws is reached where nothing of the page lies over
+  its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
+  after a touch state the game stayed in touch mode, the skill bar hidden, and main's side found 0 of 0 skills and
+  passed.

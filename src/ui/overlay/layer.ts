@@ -223,6 +223,7 @@ function restartAtlas(ratio: number): void {
   atlasRepacks.why = newRatio ? 'a new ratio' : crowdedWhy();
   atlasRatio = ratio;
   if (!newRatio && !atlasPlant.repaint && moveLabels(ratio)) return;
+  atlasRepacks.emptied++;
   clearAtlas(ratio);
   for (const l of labels) {
     l.slot = null;
@@ -283,9 +284,9 @@ export function keepAtlas(): void {
   if (most !== atlasRatio || atlasCrowded()) restartAtlas(most);
 }
 
-/** How many times the atlas was emptied and every label painted again, and why the last time (a harness's count:
- *  `lab guidewalk`). */
-export const atlasRepacks = { count: 0, why: '', moved: 0 };
+/** How many times the atlas was packed again and why the last time (a harness's count: `lab guidewalk`), how many
+ *  labels were moved, and how many times it was emptied for every label to be painted again (a new ratio's). */
+export const atlasRepacks = { count: 0, why: '', moved: 0, emptied: 0 };
 
 /** A lab canary's: the panels' frame keeps no atlas, as the game's step alone kept it before; a repack paints every
  *  label again, as before the engine moved them; a move copies from this many px right of the label (`lab

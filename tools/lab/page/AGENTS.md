@@ -3,25 +3,16 @@
 - `coplanar.ts`, `decorFaces.ts`: every curio's faces (`lab decor --faces`, 8 s; from play, Kenneth's round 9: "odd 3d render flicker, faces that are flipped the wrong way, overlapping"). A closed part is inside out when its signed volume is negative; a mesh with an open part (a lathe left open, a plane) is read by rays too, its backs shown to a viewer (`backsShown`, only where `hasOpen`: run on closed parts the rays called bun feet, crystals and the dagger's blade inside out, which their volumes showed they weren't). Two faces of different materials within 0.3 mm of one plane, facing the same way and sharing 4e-8 m² or more, flicker as the depth decides between them (`coplanar.ts`, its unit test): the usual fault was a trim slab level with the face under it, fixed by standing it 0.5 to 1 mm proud. Its canaries lay a plate on a box and wind a box inside out.
 - `heropick` changes to Gold only after the alternate playable spare has been prepared, then picks it. Both the first cached switch and same-hero selection must keep that colour; the fixture restores the prior preference afterward. Its canary also removes the chosen dye and must catch that loss, separately from click-through and a missing spare. Exercise unfinished-hero navigation first. If a prebooted page already warmed every alternate, the fixture explicitly holds one hero's readiness at 50% for the guard check, through `chill`/`heroWarming` and a before-frame hook, then restores the previous shares/warm flag/visibility. Report that controlled state honestly: it checks the readiness guard and hidden model, not a cold GPU compile. Never depend on machine speed to provide an unfinished hero.
 
-- `uiPause.pauseShown` reads the pages' own cell (`.pb-pages`), which is what scrolls: the box round it never does, and read alone it called every tab unscrolled, its canary's row twice the window's height unseen on every tab. Developer mode's help on the Controls page (`.dv-help`, 240 px, dev builds and previews alone) is set aside while it measures: the lab's is a dev build, and with it every tab scrolled here where no player's does. On a phone held sideways the Performance tab with a profile listed scrolled 23 px, on main too: Send the report stands beside Profile this spot now (`ui --states pausePerformance --screen 844x390@3`).
-
 - **A measure of what compiles turns drawing on** (`lab.drawing`, off by default: only the scene's matrices are updated) and **lets the browser go between frames while a warm-up runs** (`__labClock.realFrame()` after each `lab.step`): `lab.step` never yields, so a warm-up's tasks and link waits never ran under it, and without draws no program is ever compiled. `bosswave` read "0 programs compiled" as the Twins rose before it drew. Its late-pipeline canary needs a material with a combination of blend, side and depth settings the engine has not drawn. Three.js's `customProgramCacheKey` does not affect the engine's pipelines.
 - **A canary's plant must still reach the measure as the game changes.** `village --only hallWallsSteady --canary` went unseen once the hall's walls were dimmer at midnight (its flips 0.56% of the frame by over 8 levels, 4.05% by over 2: it counts from 2 now, `WALL_JUMP`), and `cursor --canary`'s Ctrl once the game dropped a move under the lock far larger than the last (#318): the held move to Pause goes in hops (`HOP`). A canary run of `village` writes its pictures too.
 
-- `uiPause.pauseColourChecked` checks all twelve solo colour swatches plus Any, actual 40 px touch targets, and a real Settings pick being selected/saved/worn. A touch fixture must tap: switching to mouse input changes touch sizing before its press lands. `coopPickColour` drives the live party picker, while its explicit request mode tests a competing request that became occupied in flight.
-
 - `heropick` must choose an alternate class on the first screen as soon as its readiness allows it, before any lobby background frames. Record `Player.built` immediately around the event, before advancing frames: the old check picked the current class and missed a whole playable-body build inside the first different-hero click. Keep the unfinished-hero guard and click-through checks too.
-
-- `uiFullScreen` also checks the `?keyboardLock=0` comparison with a lock-capable browser spy: no lock call, fullscreen remains available, and browser-owned Escape still opens pause. The lab never engages a real native keyboard hook; passing it cannot rule out a native Chrome input delay.
-- `uiFullScreen` checks both manual fullscreen controls at the activating pointer event and their click. The auto listener must make no request on either control; the control makes exactly one. Keep each touch phase's request count relative to the start of that phase, because earlier manual requests are counted by the same spy.
 
 - `manualRecording.ts` is part of `recorder`: it operates the real Start/Stop/Send controls, captures paused frames and first-frame resolution/key-delay marks, rejects outside marks, forces an upload failure and retries identical bytes, tests touch Start and sending after the automatic client quota, checks time/frame limits, and sends only to the lab's local service. Its fetch wrapper redirects every trace POST and is restored in `finally`; never let a fixture upload to production. `uiPause` shows recording review alongside all profiler results and checks the recording buttons inside the modal. The recorder's zero-tail canary must compare captured time with the required normal wait, not its own injected zero: depending on a missing boundary mark made it pass or fail incidentally after other fixtures advanced the clock.
 
 - `behind` also changes quality while the hall is open, presses Back without choosing, and reopens it. No new head-cache misses may be sculpted on the page; background pieces retain their timing budget. Its canary finishes missing-detail jobs synchronously and must detect those misses. Worker messages use real time, so idle build polling and `hallMoves.openHall` yield real time as well as advancing the parked game clock; exhausting hundreds of simulated frames instantly can falsely report a preparation deadlock.
 
 - `cloud` opens the save slots as the village has them (`cloudAtChronicle` in `cloud.ts`): the Save slot button is on the chronicle's card, so the hero is stood at the chronicle with its card open first. Clicked where the village hides it, `cloud` and `cloud --google` stopped at their first step.
-
-`uiCloudIdentity` uses explicit account snapshots with the real identity renderer inside Save Slots: Google email/logo, linked methods, passkey/code distinction, legacy Google sessions and hostile email text. Its canary removes the email; service OAuth/session persistence is checked separately in `server/saves/test/google.test.mjs`.
 
 The lab inside the game's page: TypeScript, typechecked with the game (`tsconfig.json` includes it) and imported as the game imports its modules, so there's one copy of each. `lab.ts` is the lab a measure is given (the clock, input, set-ups, pictures), `commands/` the functions the session calls by name (a module each: `commands/AGENTS.md`), and each command's measure has a module of its own (`gait.ts`, `spawns.ts`...), with the pieces measures share (`geometry.ts`, `corners.ts`, `screenCells.ts`, `flashes.ts`, `legTrace.ts`...), the pictures' looks (`looks.ts`: wireframe, faces, parts, skeleton) and the drawing buffer read back (`pixels.ts`), and `live`'s steps (`live.ts`).
 
@@ -46,6 +37,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 
 <!-- sorted -->
 - `autoWave.ts`: `lab autowave` feeds Auto slow frames through the game's own frame loop (the lab's `clock.frame` at 100 ms) with the GPU's times handed to it three a frame (`noteGpuFrame`), so a window's middle is the slow GPU's whatever the engine's clock adds: with only the engine's own times, the lab's fast GPU held the target (`gpuHeld`) and Auto stepped nothing. The best frame rate is written as today's first, or Auto would read the lowest level before judging anything. It reads `autoHeld` only where the commit has it (`in`), so `--ab` runs main, which fails it as its canary does.
+- `bar*.ts`, `framePaints.ts`: the notes of `lab barshow`'s measures (the bar's pixels, its own work, its share
+  of a frame, what a frame paints), a bullet a module, are [`BAR.md`](BAR.md), moved out of this file as it
+  passed 60k characters again: read it before changing one of them.
 - `behind.ts`, `villageBuiltBehind.ts`: the browser let go every frame of the building, not only frames with no piece built: the guide's pictures, queued behind the heroes, wait a piece a frame for a boss's file to load and for the card's fence, both on the browser's own time, and stepped without a break they spun the 1200 (1500) frames away ("still building", on main too). What's left queued is named (`queuedBehind`), and the guide's slowest pieces said: the mage's picture staged, shrunk and asked to compile in one piece was 31 to 34 ms, now a frame each. `hallBuiltBehind` builds them all again once where a frame's building passed 30 ms, and fails only if that build does too: on the lent laptop held to 86% of its clock with 8 sessions at once, the hall mage's piece 84 took 78 ms once, its other pieces 23 ms at most, where here it's not among the 8 slowest (all under 10 ms): a pause landing in one piece, not its work, which is slow both times.
 - `bossWave.ts`: what the game's own clock brings (a boss's rise, as the wave's first group would reach him) is waited for by the game's time (`stepUntilInGame`, 120 s of it), what the browser's brings (a warm-up's links) by the browser's: waited for by the browser's 60 s, on a shared PC and on the lent laptop with 8 sessions at once the Twins "never came" with nothing readying, and came run alone. Its error says the run as it stands (its phase, the boss's time to come, the foes come, the hero).
 - `budgetSources.ts`, `budgetLines.ts`: `cast`'s canary for the budget's breakdown is a white ball (`lab canary:
@@ -62,37 +56,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   at its first draw; a canary of a three material of its own (sheen, iridescence) makes no pipeline of its own there,
   the engine's pipelines being set apart by blending, side and depth writing (`describe` in `engine/materials.ts`), so the
   canaries draw a blending none else has.
-- `coopHelpers.ts`: the party's pages aren't in its slots' order (a party of four's third page joined in slot 3):
-  `coopHelperSlot` says each page's, and the node side reads the raise log by slot. `coopHelperShowsDown` holds a
-  fall to every game, the host's word reaching the others a link's delay after his own.
-- `coopJoin.ts`: the guest's joining bar is read on top where the engine draws it (`coverAtMiddle`): its box
-  drawn at the screen's middle, no page element seen there, and the topmost panel there that takes the pointer on a
-  layer under the bar's (the bar's own take none, so the engine's hit there is what lies under it). Read off the page
-  (`elementFromPoint`), the middle was the engine's canvas once the bar was drawn by the kit (#973), and every coop
-  scenario failed its start on "under something", on main too. Its `--canary` lays a panel that takes the pointer
-  over the screen on the drag's layer, the bar painted again for it (`coopCoverJoining`): hidden, the other canary's
-  bar reads nothing on top.
-- `coopLobby.ts`: a partner's tag is composed of shared glyph slots since #1109 (`Label.composed`): drawn unless
-  one was refused (`refused`), never by a slot of its own, which it hasn't.
-- `coopLobby.ts`: Leave the run is pressed where the kit draws the pause menu's button, once the kit has drawn it
-  (`lab.madeWhole`): read at once after `showPause`, its box was none and the hold went to the screen's corner,
-  and every co-op scenario stopped there, on main too (#1140). The host's hall's Back is pressed where it's drawn
-  (`boxOf`), the hero selection being the kit's. A hold that leaves the player in the run says where it pressed,
-  what lay there and what the button heard.
-- `coopPlant.ts`, `friends.ts`, `uiCoopRoom.ts`: a canary's fault in Play together is planted in the dialog's
-  sheet (`plantInCoop`), stepped three frames and taken out after: the page's styles they planted reached nothing the
-  engine draws, and `friends --canary`'s textOverlap, columns and layoutShift and the room's narrowed column went
-  unseen. A tree that draws the dialog on the page (an A/B's older side) plants the page's styles still. `friends`
-  reads the tabs and the code's line after three frames (`laidOut`): read at once, they "moved" as they were laid out.
-- `coopServer.ts`: with the fight on the server the guest's hero falls (`coopServerFall`, `Player.die`, as a
-  blow past his life fells him) and the host's raises him (`coopServerRaise`: kept whole, stood 1.2 m off the downed
-  partner and holding E at him every frame), each game reading its own hero and its partner as up, down or dead
-  (`ServerSeen.self`, `partner`). The server rules the raise (`src/headless/fightPeer.ts` takes the host's
-  `raising`); it raised him on both games (#1140 not reproduced there).
-- `coopTouchRevive.ts`: the touch revive's finger is put down and lifted between turns (`coopFrames` awaits
-  `touchReviveTurn` before its frames: a frame's input is synchronous, a finger's events aren't), on the button
-  where the engine draws it (`boxOf`), and the page is put back out of touch mode by two mouse moves once the
-  scenario is over (`touchReviveEnd`), or the scenarios after it would play on touch.
+- `coop*.ts`: co-op's scenarios' notes, a bullet a module, are [`COOP.md`](COOP.md), moved out of this file as
+  it passed 60k characters: read it before changing one of them.
 - `crownShade.ts`, `groundShade.ts`: `lab light --shade` weighs each shown kind of tree's simple crown's shadow (its
   skirts, `Geometry.userData.caster`) against its grown leaves' on level ground, from the two shapes alone: no frame
   is read, so it says the same at any level and costs a second. The shapes are the kind's in its own space
@@ -143,11 +108,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   top till it was checked where they stand (a field in a column took the column's centring). A dashed border's top
   edge is read lit about half its length. Words spilt past the wrap's block are looked for in the gap beside it alone:
   read to the screen's edge, the minimap's purple marks in its rows counted as 45 pixels spilt.
-- `lab.ts`: the engine's own checks of its frame after the load are held (`holdFrameChecks` in `src/engine/said.ts`): each reads the frame back from the GPU, and on a page booted for a command they fell in its first measure, a frame of 33 ms on the lent 4080 laptop where its frames took 2 to 6, and `heroesStandInPieces` failed alone and on main. `lab rustcheck` checks frames itself.
 - `lab.ts`: `drawn`'s lit pictures (`lab.drawn`, the close-ups `glow` and others read) are read off the engine's canvas in the task that drew them (`shownIn`, `readOpaque`): they were cropped from three's canvas, blank under the engine, and `lab glow` read no glow on any item, every reading of it passing over nothing. A measure that reads pixels names the canvas it reads (`drawnCanvas` in `pixels.ts`), never `G.renderer.domElement` (three's canvas then; the engine's now, three's renderer gone, #973). An element the kit draws in its place (`.kit-mirror`, hidden off
   the page) is read and pressed where the engine draws it (`boxOf`, `middleOf`: `drawnAt` in `ui/kit/press.ts`):
   read off the page, the choice's buttons were 1 px boxes in the window's corner.
 - `lab.ts`: a key held through a picture is put in `lab.keysHeld` (the game's name, `altleft`): every frame then holds it, `screen`'s own too, which hold no keys otherwise. `cursor --parts world` pictured the Alt cursor with Alt let go, the cursor hidden, and held again it came back at the crosshair, so its click landed in the screen's middle.
+- `lab.ts`: the engine's own checks of its frame after the load are held (`holdFrameChecks` in `src/engine/said.ts`): each reads the frame back from the GPU, and on a page booted for a command they fell in its first measure, a frame of 33 ms on the lent 4080 laptop where its frames took 2 to 6, and `heroesStandInPieces` failed alone and on main. `lab rustcheck` checks frames itself.
 - `levelDrawn.ts`, `lightReached.ts`: a quality level set in play isn't drawn at once. The engine draws on with the
   making of the level before (its lit shaders, and the scene graded from a frame of light or drawn straight onto the
   screen) until the new one's pipelines have compiled aside, some 50 of them, on the browser's own time
@@ -208,6 +173,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `pagePaints.ts`: every state of `lab ui` says what the page still paints itself (`page paints: N (...)`), each
   outermost element shown that paints words, a fill, a border, a shadow or a picture outside the kit's
   `.kit-mirror` and `.kit-ghost`: what is left to move onto the engine (#973), main's new UI among it.
+- `perf.ts`, `programSwitches.ts`, `matrixWalks.ts`: each phase counts the programs switched and the objects walked as well as the draws (`gl.useProgram` and three's `updateMatrixWorld` wrapped as the page loads; no switches on WebGPU): a switch sets again every uniform a program reads that its material's don't, and the walk went down every hidden part too. Exact counts, where the page's ms moved by a millisecond or two with the shared PC's load: compare those first, then time on the lent 4080 (`--exclusive`).
 - `perf.ts`, `uploads.ts`: each phase says what a frame sent the GPU: the engine's device's queue's writes
   (`writeBuffer`, `writeTexture`, `copyExternalImageToTexture`: their calls and bytes, the queue's prototype wrapped as
   the first count is asked), and the scene's buffers whose version changed, by object and attribute (each handed to the
@@ -216,7 +182,6 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   in 50 to 60 calls (the particles' pools the most) and a 208 KB texture every other frame. Its draws and triangles
   are the engine's (the scene's and the sun's map's), and what it calls compiled as it was timed is named: the
   village's walk at High asked for two lit pipelines at 1 sample, culling back faces, not looked into.
-- `perf.ts`, `programSwitches.ts`, `matrixWalks.ts`: each phase counts the programs switched and the objects walked as well as the draws (`gl.useProgram` and three's `updateMatrixWorld` wrapped as the page loads; no switches on WebGPU): a switch sets again every uniform a program reads that its material's don't, and the walk went down every hidden part too. Exact counts, where the page's ms moved by a millisecond or two with the shared PC's load: compare those first, then time on the lent 4080 (`--exclusive`).
 - `perfParts.ts`: the ways of drawing timed in turns are the engine's switches (`TUNE.depthFirst`, `nearFirst`,
   `shadows`, `shadowTurns`): three's draw order, a depth pass of three's own and three's shadow map's `autoUpdate`
   reached nothing the engine draws (it reads no `renderOrder`). What the switches ask for themselves (15 pipelines:
@@ -342,37 +307,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `twins.ts`: the compiles' canary is a material of a blending, side and depth none else has together (as `compiles`'s):
   a flat-shaded Phong of its own made no pipeline under the engine, and went uncaught.
 - `twinsBelt.ts`: the Twins' belt skulls (`lab twins --parts belt,bomb,poison,inherit,cost,beltPictures`). A throw's record is held by itself, never by its index in `SKULLS_THROWN`: the log keeps the last 16, and `compiles` waited 300 frames for a bomb whose index had run past its end. A cloud judged through a stun is thrown to land before the blast (`CLOUD_BEFORE`): landed after it, its ticks proved nothing. The floor's pictures in each view set the view up through `lab.setup` (`setView` alone came out top-down), and found a real leak: a bomb's skull and glow stayed lying for good where a set-up cleared the effects on its fuse.
-- `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
-  hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
-  page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch
-  state after it read the planted share as the page's, and passed).
-- `uiCloudIdentity.ts`: the service's health is asked once a visit (`serviceHealth` in `loot/cloudApi.ts`), so the state forgets it before and after its stub answers: a state before it asked the lab's server, and Google's button stayed hidden in a run of every state, alone it passed.
-- `uiDecision.ts`: the choice drawn by the kit is read off its panels (`decisionShown`), its unfolding finished by
-  the kit's clock (`unfolded`: `finishMotion` and three frames; 60 frames stepped moved the scene behind it). The
-  mouse over Bank is read right after `lab.mouseTo`, before any step: `lab.step` writes the lab's own mouse into
-  the game's, and the game counted it over no UI; it moves the mouse beside Bank first, as a touch state before it
-  leaves the game in touch mode, which a mouse's first move only ends. Its canary makes Bank unpressable
-  (`POINTER_CANARY`).
-- `uiExchange.ts`, `uiStates/storesExchange.ts`, `storesExchangeTouch.ts`: both stores full, an item of the stash
-  exchanged with one of the inventory (#1144) by a mouse's drag (the kit's forwarded drag and drop) and by touch (the
-  sheet's Exchange, then a tap on the inventory's item), the picked cell marked and the inventory's title asking for
-  the tap inside the panel ("tap an item to exchange" ran past its edge at 1920 by 1080). The tap that puts the page
-  in touch mode lands on the ground, which walks him there: the stash closed as he left the chest mid-exchange, so
-  the state stops that walk. Its canary turns the exchange off (`STORE_EXCHANGE.on`).
-- `uiNet.ts`, `uiStates/net.ts`: the network overlay's words are held to their own widths (`Panel.wordsWide`
-  against the panel's drawn box): the kit draws a panel's words across its box, and its "Server" and "Partners",
-  said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a
-  phone, "boss panes messed up"). No state showed the overlay, so nothing read it. Words that stand in a column go
-  in a panel of their own inside a row. Its canary says a heading the old way.
-- `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone.
-- `uiPerfLow.ts`, `uiStates/perfLow.ts`: the overlay's panels are found by the page's elements they're drawn for
-  (`drawnFor` in `ui/kit/press.ts`), which main has, so `--ab` measures main's overlay too: through an export of
-  `diagPanels.ts` of its own, main's side read "no overlay" and passed. Its rates are frames on the lab's clock's
-  grid (15.625, 80 and 250 ms): at 1000/60 one side read 60 and the other 61. Mini's frame rate is said wrapped, so it
-  has no `wordsWide`: its box is held to its words measured (`measure` in `overlay/paint.ts`).
-- `uiSkillTips.ts`, `uiStates/skillTips.ts`: a slot the engine draws is reached where nothing of the page lies over
-  its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
-  after a touch state the game stayed in touch mode, the skill bar hidden, and main's side found 0 of 0 skills and
-  passed.
+- `ui*.ts`: the notes of `lab ui`'s states and what they share, a bullet a module, are [`UI.md`](UI.md), moved
+  out of this file as it passed 60k characters: read it before changing one of them.
 - `village*.ts`: the village's checks' notes, a bullet a module, are [`VILLAGE.md`](VILLAGE.md), moved out
   of this file as it neared 60k characters: read it before changing one of those checks.

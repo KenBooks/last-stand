@@ -7,14 +7,16 @@ export default {
   summary: 'what the window\'s change of size costs, as going full screen on a phone changes it (two steps and '
     + 'full, with a screen-sized touch canvas): zero drawing-buffer reallocations into full screen, rotation, pixel '
     + 'parity, blood mask and photo crop (`--canary` sizes the canvas to the window on every resize). '
-    + '`--hud` checks that skill icons and labels recover after fullscreen exit and window restore',
+    + '`--hud` watches the HUD frame by frame through a fullscreen exit and a window restore: no frame with a text '
+    + 'or a picture unpainted, the new pieces of the bottom bar shown in one frame, and made before the lobby first '
+    + 'showed (`--hud --canary` paints a few texts a frame and shows each piece as it comes)',
   help: 'the window resized into full screen as the S25\'s was (trace 476Y-88D5: its resize handler 247 ms, '
     + '`fitViewport` in src/core/renderer.ts), checking zero drawing-buffer reallocations on touch, pixel parity, '
     + 'blood mask, photo crop and rotation',
   options: {
     hud: {
       kind: 'switch',
-      help: 'check the HUD after fullscreen exit and window restore when the atlas needs several frames to repaint',
+      help: 'watch the HUD frame by frame after fullscreen exit and window restore: whole in every frame',
     },
     rounds: {
       kind: 'number',
@@ -22,7 +24,8 @@ export default {
     },
     canary: {
       kind: 'switch',
-      help: 'size the canvas to the window on every resize (before #787), which must be caught',
+      help: 'size the canvas to the window on every resize (before #787), which must be caught; with `--hud`, the '
+        + 'paints held to a few a frame and each piece of the bottom bar shown as it comes',
     },
     ...COMMON_OPTIONS,
   },

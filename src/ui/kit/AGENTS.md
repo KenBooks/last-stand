@@ -6,7 +6,8 @@ kit: a `Panel` is a box in a tree, laid out as CSS's flexbox lays one out (`Pane
 other panels or a line of text (`say`). The engine lays the tree out and draws it in one call over its frame, after
 the world's labels (Bulwark's `ui.rs` and `gpu/panels.rs`, the page's calls in `engine/ui.ts`). Moved onto it so far:
 the run's target frame (`ui/targetFrame.ts`), the wave's badge (`ui/waveBadge.ts`), the choice after a wave
-(`ui/decisionPanel.ts`), the bottom bar (`ui/bottomBar.ts`, `hotbarPanel.ts`, `slotFace.ts`, `frenzyPips.ts`),
+(`ui/decisionPanel.ts`), the bottom bar (`ui/bottomBar.ts`, `hotbarPanel.ts`, `slotFace.ts`, `frenzyPips.ts`, its ornaments
+the sculpted pieces `barPieces.ts` and touch's gloss `barFrames.ts`),
 the minimap's column (`ui/minimapColumn.ts`), the training's tracker (`ui/trainingPanel.ts`), the banner
 (`ui/bannerPanel.ts`), the close views' crosshair, charge ring and look hint (`ui/aimMarks.ts`),
 a duel's score and result (`ui/duelPanels.ts`), the party's frames (`ui/partyPanel.ts`),
@@ -88,6 +89,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 - **Lengths are laid out to fractions of a px** (Bulwark's taffy tree, rounding off): rounded, a 1 px border at a
   HUD's scale of 0.6 lost its top side. **A fill may go round a centre** (`radial`: CSS's `radial-gradient(circle
   at 50% y, a, b stop)`, sized by the box inside its border, as CSS sizes a background): the badge's gem.
+- **A picture is drawn stretched over its panel's box**, as an image with a width and a height is: its pixels are
+  its size rounded up to whole pixels, so in a panel of a size that isn't whole pixels at the HUD's scale (almost
+  any: the scale is a share of the screen) it is squeezed by part of a pixel and blurred, its last rows by half a
+  pixel. Art that must land a pixel a pixel gives its picture and its panel the size of its pixels
+  (`wholeSize` in `ui/barSculptArt.ts`: the bottom bar's metalwork, whose runs are cut from its pieces' rows).
 - **A panel shows a picture painted with the canvas** (`picture(key, w, h, paint)`: a skill's icon in its slot, a
   bar's fill, the Frenzy's pips), painted again only as its key changes, so paint what changes rarely and lay out
   what changes each frame (a fill's width, a cooldown's sweep) as panels. **Paint in px of the art**: the atlas's
@@ -181,6 +187,19 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   text and artwork settled. `Panel.refresh` keeps a deferred repaint pending and clears the old UVs until its
   replacement is ready. Each panel records the slot it sent to the engine, including when another panel repaints
   a shared label first. Check with `npm run lab -- resize --hud --cold --class warrior`.
+- **A box read in a tick is the window before's for the frames after the window's size or scale changes**: a
+  panel's styles are written at its new scale as the tree is refreshed, after the frame's ticks and its layout, so
+  what is laid out from another panel's box (`holdLayout`) is a frame or more behind then. The bottom bar's width
+  with the bag open was (`roomNow` in `ui/bottomBar.ts`: made for the old room, drawn a frame, made again).
+- **A frame can be asked to paint every text, however many** (`paintWhole` in `kitCounts.ts`, for the frame
+  about to be painted): asked where a whole screen's pictures change at once, by `refreshPanels` when the atlas
+  was emptied for a new ratio (`atlasRepacks.emptied`: a window's new size, full screen) and by the bottom bar as
+  its pieces are shown. Held to the frame's paints (8 once 1.5 ms are spent), a resized HUD was drawn blank in parts
+  for the frames its paints took (from play: "when toggling full screen, it flashes"): one longer frame now, in a
+  change of size that is the browser's own long frame already. Not for a page being made (the guide's first frames
+  are what the budget is for). `lab resize --hud` holds every frame after a resize whole (its canary,
+  `PAINT_PLANT.budgeted`: 6 frames with up to 50 unpainted); it runs with the performance overlay off, whose
+  readings start afresh at a resize, a dozen texts each waiting a frame under the measure's slow clock.
 - **The frame's render names the panels' parts** (`overFrame.part`, `perf/frameParts.ts`): their sheets followed,
   their texts painted, the texts sent, so a slow frame's trace mark and `lab guidewalk` say which.
 - **A text not seen gives its atlas slot back** (`Panel.refreshTree`, `Label.release`): holding every text's slot,
@@ -189,7 +208,14 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   tab first shown drew its first frame with its texts unmeasured, wrapped narrow and squeezed, 8 to 15% of its pixels
   apart from the frame after (from play: "when clicking between sections... there is noticeable flicker"; `lab ui
   --states pauseTabSwitch`, read off the engine's canvas the frame it's switched to: `lab.screen` waits for every
-  text, so it never sees this).
+  text, so it never sees this). **A panel not shown can keep its pictures painted** (`Panel.paintedUnshown(true)`,
+  its subtree with it): it stays `display: none`, with no box and no hit, as every reader of `rect()`, `seen` and
+  `drawnAt` expects of a hidden panel, and only its texts and pictures are painted and kept as if it showed, a few a
+  frame within the frame's budget. The bottom bar is made ahead and kept so, so showing it paints nothing
+  (`docs/agents/ui-bar.md`; faded to opacity 0 with `keepsTexts` instead, its boxes stayed laid out and every
+  reader of where it's drawn found a bar that wasn't there). `Panel.waitsPaint` says whether anything seen so in a
+  subtree is still to paint (the unseen aren't counted: `subtreeUnpainted` counts them too). It costs the atlas what
+  the pictures take, shown or not: keep it for what must show whole in a frame.
 - **A painted picture goes across its box as laid out where its rule gives no width** (`paintedBox` in
   `sheetNode.ts`, a button sized by its words): by the rule's width alone, Abandon run's fill as it's held was never
   painted. **A look that runs on the clock says so** (`runsOnTheClock` in `sheetDirty.ts`: the hold's fill, painted

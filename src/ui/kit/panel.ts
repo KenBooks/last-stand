@@ -23,7 +23,9 @@ import { differs, sameStyle } from './panelCompare';
 import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
 export { LAYERS, everyLayer, layer } from './panelLayers';
-import { beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, kitFrame, mayPaint, paintMissed } from './kitCounts';
+import {
+  beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, kitFrame, mayPaint, paintMissed, paintWhole,
+} from './kitCounts';
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
@@ -88,6 +90,8 @@ export class Panel {
   private subtreeTexts = 0;
   private subtreeWrapped = 0;
   private subtreeUnpainted = 0;
+  /** whether its texts and pictures stay painted while it isn't shown (`paintedUnshown`) */
+  private keptUnshown = false;
 
   readonly parent: Panel | null;
 
@@ -638,13 +642,16 @@ export class Panel {
     }
   }
 
-  /** The texts seen in it and every panel inside it that hold no slot of the atlas, so draw nothing (`textsUnpainted`). */
-  unpaintedTree(seenRound: boolean, out: string[]): void {
+  /** The texts seen in it and every panel inside it that hold no slot of the atlas, so draw nothing
+   *  (`textsUnpainted`); with `unshown`, those kept painted out of sight too (`paintedUnshown`: drawn by no frame,
+   *  so no frame is short of them, but still to paint before their panel shows). */
+  unpaintedTree(seenRound: boolean, out: string[], unshown = false): void {
     if (this.subtreeTexts === 0) return;
     const seen = this.seenIn(seenRound);
     if (!seen) return;
+    if (!unshown && this.styleNow.display === 'none') return;
     if (this.text && (this.unpainted || !this.text.label.slot) && this.text.w > 0) out.push(this.text.text);
-    for (const child of this.children) child.unpaintedTree(seen, out);
+    for (const child of this.children) child.unpaintedTree(seen, out, unshown);
   }
 
   /** Whether it's seen, `seenRound` whether what's round it is: shown, with some opacity (or faded but keeping its
@@ -653,7 +660,28 @@ export class Panel {
    *  sections... there is noticeable flicker"; `lab ui --states pauseTabSwitch`). */
   private seenIn(seenRound: boolean): boolean {
     const lit = (this.lookNow.opacity ?? 1) > 0 || !!this.lookNow.keepsTexts;
-    return seenRound && lit && this.styleNow.display !== 'none' && !outOfView.has(this);
+    const shown = this.styleNow.display !== 'none' || this.keptUnshown;
+    return seenRound && lit && shown && !outOfView.has(this);
+  }
+
+  /** Its texts and pictures, and those of every panel inside it, stay painted while it isn't shown (`show(false)`)
+   *  from now on, or no longer: shown again it's whole in its first frame and paints nothing. They keep their
+   *  places in the atlas meanwhile, so it's for what is small and shown again and again (the bottom bar, made ahead
+   *  of its first show: its 46 pictures were painted in the frame it came, `lab barshow`). */
+  paintedUnshown(kept: boolean): this {
+    if (this.keptUnshown === kept) return this;
+    this.keptUnshown = kept;
+    seenGen++;
+    return this;
+  }
+
+  /** Whether a text or a picture of it, or of a panel inside it, that is seen (or kept painted unshown) waits to
+   *  be painted. */
+  get waitsPaint(): boolean {
+    if (this.subtreeUnpainted === 0) return false;
+    const waiting: string[] = [];
+    this.unpaintedTree(true, waiting, true);
+    return waiting.length > 0;
   }
 
   private refresh(ratio: number, seen: boolean, mayWrap: boolean): void {
@@ -767,6 +795,7 @@ let seenGen = 0;
 let lastLayoutGen = -1;
 let lastSeenGen = -1;
 let lastRepacks = -1;
+let lastEmptied = 0;
 let lastRatio = -1;
 let lastScales = { hud: -1, ui: -1, touch: -1, panes: -1 };
 let lastScreen = '';
@@ -814,6 +843,12 @@ function refreshPanels(shown: boolean): void {
   keepAtlas();
   const repacked = atlasRepacks.count !== lastRepacks;
   lastRepacks = atlasRepacks.count;
+  // (an emptied atlas, a new ratio's, has every text to paint again: all of them in this frame, or the screen is
+  // drawn blank in parts for as many frames as its paints take)
+  if (atlasRepacks.emptied !== lastEmptied) {
+    lastEmptied = atlasRepacks.emptied;
+    paintWhole();
+  }
   beginPaints();
   for (const fn of afterAtlasListeners) fn(ratio);
   // (laid out once, every wrapped text's width read off that layout: read fresh, each text broken again laid the
