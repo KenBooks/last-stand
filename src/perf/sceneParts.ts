@@ -199,10 +199,6 @@ function engineParts(): ScenePart[] {
       [['solidsUncut', 1]]),
     tunedInstead('the depth drawn first, and what never cuts by pipelines that may (without: no depth drawn first, '
       + 'what never cuts by pipelines that never cut)', [['solidsUncut', 1], ['depthFirst', 0]]),
-    // (the S25's world's looks, joined, were 10.2 ms of its 19.7 ms frame, B1MY-40R5)
-    // (each look's own where it was readied before a fight, as the game draws: engine/ahead.ts' `useApart`)
-    tunedInstead('the world\'s looks each by its own pipeline where readied, as it is (without: one pipeline of '
-      + 'them all)', [['looksApart', 0]]),
     tunedPart('the normal, roughness and glow maps read', 'debug', 4, 0),
     // (what the GPU's clock may not see, a pass's end and the passes after the scene's: the frame as the browser
     // shows it is read with each too, `shownLadder.ts`)

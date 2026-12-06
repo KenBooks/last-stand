@@ -69,8 +69,10 @@ export const TUNE = tunable('rust', {
   /** each of the world's looks drawn by a pipeline of its own code alone (Bulwark's `set_looks_apart`: the joined
    *  module compiled with the look a constant), where one pipeline of all of them sets aside the registers of the
    *  heaviest at every pixel; 0: the joined pipelines. Only a material whose own pipelines were asked for as the
-   *  fight was readied and are compiled (`Ahead.useApart`): the boot and anything met later keep the joined ones */
-  looksApart: 1,
+   *  fight was readied and are compiled (`Ahead.useApart`): the boot and anything met later keep the joined ones.
+   *  Off: the S25's crypt read them 0.2 ms faster in play (CDH6-53VE) while its portal's bar waited for some 50
+   *  pipelines more, five times as long (from play: "readying the crypt took 5 times more to load now") */
+  looksApart: 0,
   /** the scene's depth stored as its pass ends even where nothing reads it after, a frame drawn straight onto the
    *  screen (0: let go there, as the game draws: a GPU that draws by tiles writes none back to memory, 0.7 ms of
    *  the S25's 11.5 ms frame at Very low, S293-17EC; 1: a profile's part) */
