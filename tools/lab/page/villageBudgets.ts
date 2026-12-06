@@ -43,6 +43,10 @@
 // 304 and 336 thousand, facing its door some 140 to 197 and 233 to 317 thousand, as its keeper and his work (his
 // broom, his mugs) stand at the game's time the sweep comes in, which the checks before it in its shard move on.
 // Each takes the larger of the two.
+// The square facing 45 read again with the training yard half again larger each way (from the owner: "lets make
+// training yard 50% larger on each axis"): it looks across the yard, and its longer fence and ground drew 108
+// thousand triangles more at High (1.365 million, main's same sweep 1.256), 14 thousand at Very low (within its
+// share), the draws fewer.
 
 /** draws, triangles, materials switched, programs switched */
 export type Budget = [number, number, number, number];
@@ -106,8 +110,8 @@ export const BUDGETS: Readonly<Record<string, Budget>> = {
   'high third square facing 270 12:00': [232, 1302225, 0, 0],
   'high third square facing 315 0:00': [228, 1172957, 0, 0],
   'high third square facing 315 12:00': [227, 1175235, 0, 0],
-  'high third square facing 45 0:00': [228, 1263365, 0, 0],
-  'high third square facing 45 12:00': [226, 1265657, 0, 0],
+  'high third square facing 45 0:00': [228, 1364782, 0, 0],
+  'high third square facing 45 12:00': [226, 1367770, 0, 0],
   'high third square facing 90 0:00': [247, 1352897, 0, 0],
   'high third square facing 90 12:00': [245, 1355175, 0, 0],
   'high top before cottage 0 0:00': [204, 278271, 0, 0],

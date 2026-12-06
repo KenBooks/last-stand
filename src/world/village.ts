@@ -126,10 +126,21 @@ const BRAZIERS = { x: 1.65, z: -31.9, glow: 5, flames: 0.5, slabs: 0.6 };
 const PORCH_TORCH = { x: 2.1, up: 2.5, out: 0.6 };
 /** the palisade: its logs' radius, how tall they stand (from, to), and the gates' gap (m either side of a portal) */
 const PALISADE = { radius: 0.17, low: 4.2, high: 5.4 };
-/** the groves in the village: each one's middle and how many trees (scattered round it where nothing's built) */
+
+/** Where each of the palisade's logs stands along its line, its foot (y 0) and its place in the line's count: a log
+ *  each `PALISADE.radius * 2.05` of it, but in the ways out's gaps. */
+export function palisadeLogFeet(): { foot: Vec3; at: number; count: number }[] {
+  const count = Math.ceil(palisadeCurve.getLength() / (PALISADE.radius * 2.05));
+  return palisadeCurve.getSpacedPoints(count).slice(0, count)
+    .map((foot, at) => ({ foot, at, count }))
+    .filter(({ foot }) => fromGap(foot.x, foot.z) >= GAP_HALF);
+}
+/** the groves in the village: each one's middle and how many trees (scattered round it where nothing's built); the
+ *  three behind the training yard stand between its back and the palisade, where it grew over the two that stood
+ *  behind it (from play: "we had trees behind, lets plant some") */
 const GROVES: readonly [number, number, number][] = [
-  [-21.5, -13, 3], [-9.5, -8, 1], [-11, 21, 3], [3.5, 22.5, 2], [24, -3.5, 2], [23.5, 16.5, 2], [-7, -24.5, 2], [6, -24.5, 2],
-  [-25.5, 3, 2], [12.5, -23, 1], [16, 20.5, 1],
+  [-21.5, -13, 3], [-9.5, -8, 1], [-11, 21, 3], [3.0, 26.8, 2], [9.3, 28.7, 2], [24, -3.5, 2], [23.5, 16.5, 2],
+  [-7, -24.5, 2], [6, -24.5, 2], [-25.5, 3, 2], [12.5, -23, 1], [19.4, 25.6, 1],
 ];
 /** the wood round the palisade: how many trees, from how far past it to how far, and how tall (m) */
 const WOOD = { n: 130, near: 2.4, far: 30, low: 9, high: 20 };
@@ -2440,12 +2451,10 @@ function backedUpTo(foot: Vec3, up: Vec3, footNext: Vec3, upNext: Vec3, most: nu
 /** The palisade along its winding line: sharpened logs side by side, open at each way out's gap (the wall: walked up
  *  to and flown into). */
 function buildPalisade(scene: Node, wall: Wall, M: Mats, rng: () => number): void {
-  const n = Math.ceil(palisadeCurve.getLength() / (PALISADE.radius * 2.05));
+  const feet = palisadeLogFeet();
+  const n = feet[0]?.count ?? 0;
   const spots: [Vec3, number, number, number][] = [];
-  for (const [at, p] of palisadeCurve.getSpacedPoints(n).slice(0, n).entries()) {
-    if (fromGap(p.x, p.z) < GAP_HALF) continue;
-    spots.push([p, PALISADE.low + rng() * (PALISADE.high - PALISADE.low), rng(), at]);
-  }
+  for (const { foot, at } of feet) spots.push([foot, PALISADE.low + rng() * (PALISADE.high - PALISADE.low), rng(), at]);
   const shaft = shapes.cylinder(PALISADE.radius, PALISADE.radius * 1.08, 1, 7).translate(0, 0.5, 0);
   const tip = shapes.cone(PALISADE.radius, 0.55, 7).translate(0, 0.275, 0);
   const logs = new InstancedMesh(shaft, M.palisadeLogs, spots.length);

@@ -80,8 +80,9 @@ export const inHall = (x: number, z: number): boolean =>
 
 /** The training yard: a fenced field (its middle, half sides, turned `turn` rad about y), its gate's half width and
  *  where it opens along its north side (x in its own frame: toward the square, so its road comes straight in). Skills
- *  are cast here alone. */
-export const YARD = { x: 9, z: 14.5, halfX: 6.5, halfZ: 5, gate: 1.6, gateAt: -3.4, turn: -0.3 };
+ *  are cast here alone. From play, "lets make training yard 50% larger on each axis": 13 by 10 m before, grown back
+ *  and east from its gate side, which the square holds where it was, the gate and its road with it. */
+export const YARD = { x: 9.69, z: 17.33, halfX: 9.75, halfZ: 7.5, gate: 1.6, gateAt: -4.9, turn: -0.3 };
 
 /** A point of the yard's own frame (x across it, z from its gate side to the back) in the village's. */
 export function yardToWorld(x: number, z: number): Spot {
@@ -132,12 +133,12 @@ export const GHOST = (() => {
  *  (rad about y: 0 faces +z): where a party sets up a duel (from play: "Item you come up to to interact (open menu), is
  *  a weapons rack"). */
 export const RACK = (() => {
-  const [x, z] = yardToWorld(0.6, -YARD.halfZ - 1.0);
+  const [x, z] = yardToWorld(YARD.gateAt + 4, -YARD.halfZ - 1.0);
   return { x, z, facing: YARD.turn + Math.PI, half: 1.2 };
 })();
 
 /** where the yard's dummies stand */
-export const YARD_DUMMIES: readonly Spot[] = [yardToWorld(-3, 1.7), yardToWorld(0, 2.9), yardToWorld(3, 1.7)];
+export const YARD_DUMMIES: readonly Spot[] = [yardToWorld(-4.5, 2.55), yardToWorld(0, 4.35), yardToWorld(4.5, 2.55)];
 /** the way they face (rad about y): square to the yard, toward its gate side, where a hero comes in and stands to
  *  strike them (#754: turned to the village's middle, as a foe faces the arena's, they stood diagonally across it) */
 export const YARD_DUMMY_FACING = YARD.turn + Math.PI;
@@ -145,7 +146,7 @@ export const YARD_DUMMY_FACING = YARD.turn + Math.PI;
 /** The palisade's line round the village, a closed curve through these points (clockwise from the east), and where
  *  its two ways out open in it (the middles of the gaps) and how wide (m). */
 export const PALISADE_LINE: readonly Spot[] = [
-  [29.5, -3], [27, 7], [26, 15], [19, 22.5], [10, 24], [2, 27.5], [-6, 25.5], [-13, 23.5], [-20.5, 19],
+  [29.5, -3], [28.5, 7], [27.5, 15.5], [24, 25.5], [14, 31.5], [2, 32], [-7, 28], [-13, 23.5], [-20.5, 19],
   [-27.5, 8], [-26.5, -1], [-29.5, -9], [-25, -16.5], [-17.5, -21], [-11.5, -28], [-10.5, -36.5], [-1.5, -38.5], [7.5, -36.5], [9.5, -28.5],
   [16.5, -23.5],
   [22, -18], [27, -10],
@@ -196,7 +197,7 @@ export const ROADS: readonly { points: readonly Spot[]; width: number }[] = [
   // (the yard's: out of its gate 1.5 m along its way, then round on a 3 m arc to the square; turned 60 degrees in its
   // last 1.6 m, its inner edge folded back and its curb doubled over into slivers, "lets fix curb near training area")
   { points: [[5.23, 3.52], [5.91, 3.98], [6.58, 4.43], [7.13, 5.01], [7.51, 5.71], [7.7, 6.49],
-    yardToWorld(YARD.gateAt, -6.5), yardToWorld(YARD.gateAt, -5.0)], width: 2.6 },
+    yardToWorld(YARD.gateAt, -YARD.halfZ - 1.5), yardToWorld(YARD.gateAt, -YARD.halfZ)], width: 2.6 },
 ];
 
 /** The cottages: each one's middle, the way its door faces (rad about y: 0 faces +z) and its size (1 a cottage, under
@@ -225,9 +226,10 @@ export const COTTAGES: readonly Cottage[] = [
   { x: -21.6, z: -6.2, facing: 0.62, size: 0.85, path: [[-19.4, -3.4], [-18.2, 1.0], [-17.8, 5.6]] },
   { x: -16.5, z: -15.2, facing: 0.75, size: 0.7 },
   { x: -15.6, z: 15.6, facing: Math.PI - 0.35, size: 0.9, path: [[-14.8, 12.8], [-15.6, 9.8], [-17.0, 7.0]] },
-  { x: -3.8, z: 17.2, facing: Math.PI + 0.42, size: 1, path: [[-2.6, 14.6], [-0.4, 11.0], [2.2, 7.4]] },
+  // (this one and the next but one moved aside for the training yard grown half again, its sides near them)
+  { x: -7.0, z: 19.0, facing: Math.PI + 0.42, size: 1, path: [[-5.2, 15.8], [-2.4, 11.6], [1.4, 7.2]] },
   { x: 19.2, z: 1.4, facing: Math.PI - 0.1, size: 1, path: [[19.0, -1.2], [18.6, -4.0], [18.0, -7.2]] },
-  { x: 21.6, z: 9.6, facing: -2.3, size: 0.8, path: [[22.4, 6.4], [23.4, 1.5], [22.8, -3.6], [22.0, -7.4]] },
+  { x: 23.2, z: 8.4, facing: -2.3, size: 0.8, path: [[22.4, 6.4], [23.4, 1.5], [22.8, -3.6], [22.0, -7.4]] },
   { x: 14.6, z: -17.4, facing: -0.35, size: 0.9, path: [[13.6, -14.6], [15.8, -11.4], [17.6, -7.6]] },
   // (last, so no house's cottage moves: the living room's wing behind the house of records)
   wingBehind(RECORDS_COTTAGE, 0, LIVING_WING.size, LIVING_WING.loft),
