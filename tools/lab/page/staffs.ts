@@ -10,12 +10,13 @@
 //   switch, and its chain through full healers, more for each.
 // - Void Lance with a staff, and with none from its first key (the left hand), its second (the right) and both
 //   together: a strand from every finger of the hands casting it and none from the other's, each hand's damage and
-//   Energy a second a staff's, both hands' half as much again.
+//   Energy a second a staff's, both hands' half as much again, and no Energy at all while its portal opens (#1204).
 // - The charge mark (src/ui/chargeMark.ts), for any class with a drawn skill on the left button (`--class ranger`
 //   runs this part alone): the cursor filling from the bottom up in the top-down view and the ring round the
 //   crosshair in third person, each as far as the charge, neither for a tap, both gone once it's let go.
 // `--canary` makes a tap strike as a full charge does, which the first part must catch, and takes the beam's ramp's
-// most and grace and its chain's bonus away, which its checks must catch.
+// most and grace and its chain's bonus away, which its checks must catch, and has the lance drain from the first
+// frame it's held, as it did before #1204, which the lance's opening must catch.
 import { Vec3 } from './sceneApi.ts';
 import type { Fixture, Frame, Lab, Pictured, Report } from './lab';
 import type { InstantSkill } from '../../../src/combat/skills/types';
@@ -253,6 +254,8 @@ const LANCE_FRAMES = 80;
 const BOTH_HANDS = 1.5;
 /** the frames at a held lance's end its damage and drain are read over */
 const LANCE_READ = 36;
+/** the Energy a lance may spend while its portal opens (none: a frame's rounding) */
+const OPENING_SPENT_MOST = 0.01;
 
 /** The strands feeding the lance now, a finger's each: how many are drawn, and how many start nearer each hand. */
 function strandsShown(lab: Lab): { shown: number; left: number; right: number } {
@@ -286,15 +289,32 @@ const LANCE_CASTS: LanceCast[] = [
   { name: 'no staff, both its keys', gear: 'bare', keys: [0, 1], hands: 'both' },
 ];
 
-/** What a cast of the lance came to: its strands by hand, and its damage and Energy a second once it fires. */
+/** What a cast of the lance came to: its strands by hand, the Energy spent while its portal opened, and its damage
+ *  and Energy a second once it fires. */
 interface LanceRead {
   strands: { shown: number; left: number; right: number };
+  opening: number;
   damage: number;
   drain: number;
 }
 
-async function castLance(lab: Lab, options: StaffsOptions, cast: LanceCast): Promise<LanceRead> {
+/** The canary's plant: the lance's opening taken off its skill, so its drain starts with the first frame held, as
+ *  before #1204; the opening is still read over the opening's frames as the class's data has it. */
+function drainFromTheStart(lab: Lab): () => void {
+  const def = skillOf(lab, 'voidLance');
+  const opening = def.opening;
+  def.opening = 0;
+  return () => {
+    def.opening = opening;
+  };
+}
+
+async function castLance(lab: Lab, options: StaffsOptions, cast: LanceCast, canary = false): Promise<LanceRead> {
   await lab.setup({ ...options.fixture, gear: cast.gear, view: 'top' });
+  // (the frames of the portal's opening, all but its last: held, the lance has spent nothing yet)
+  const openingFrames = Math.floor((skillOf(lab, 'voidLance').opening ?? 0) * 1000 / window.__labClock.frame) - 1;
+  // (planted after the set-up, which makes his skills afresh)
+  const unplant = canary ? drainFromTheStart(lab) : () => {};
   lab.player.stats.crit = 0;
   const aim = ahead(lab, AIM_AHEAD);
   const bound = SKILL_KEYS.filter((key) => lab.player.skillAt(key)?.def.impl === 'voidLance');
@@ -307,7 +327,11 @@ async function castLance(lab: Lab, options: StaffsOptions, cast: LanceCast): Pro
   foe.life = SPARE_LIFE;
   const blows = blowsOn(foe, () => frame);
   const held = () => holdingAll(keys, aim);
-  await lab.step(LANCE_FRAMES, held);
+  const full = lab.player.energy;
+  await lab.step(openingFrames, held);
+  const opening = full - lab.player.energy;
+  await lab.step(LANCE_FRAMES - openingFrames, held);
+  unplant();
   if (!lab.player.channel) throw new Error(`lab: staffs: ${cast.name}: Void Lance was not held`);
   const from = frame = LANCE_FRAMES;
   const energy = lab.player.energy;
@@ -315,7 +339,8 @@ async function castLance(lab: Lab, options: StaffsOptions, cast: LanceCast): Pro
   lab.model.root.updateWorldMatrix(true, true);
   const seconds = LANCE_READ * window.__labClock.frame / 1000;
   const dealt = blows.filter((blow) => blow.frame >= from).reduce((sum, blow) => sum + blow.amount, 0);
-  const read = { strands: strandsShown(lab), damage: dealt / seconds, drain: (energy - lab.player.energy) / seconds };
+  const drain = (energy - lab.player.energy) / seconds;
+  const read = { strands: strandsShown(lab), opening, damage: dealt / seconds, drain };
   await lab.step(10, () => ({ aim }));
   return read;
 }
@@ -330,7 +355,12 @@ async function lance(lab: Lab, options: StaffsOptions): Promise<Found> {
     reads.push(read);
     const { shown, left, right } = read.strands;
     found.lines.push(`  ${cast.name}: ${shown} strands (${left} at the left hand, ${right} at the right), `
+      + `${read.opening.toFixed(1)} Energy spent while it opened, `
       + `${read.damage.toFixed(0)} damage and ${read.drain.toFixed(1)} Energy a second`);
+    if (read.opening > OPENING_SPENT_MOST) {
+      found.problems.push(`${cast.name}: ${read.opening.toFixed(1)} Energy spent while the portal opened, `
+        + 'before any beam was out');
+    }
     const want = { left: cast.hands === 'right' ? 0 : 5, right: cast.hands === 'left' ? 0 : 5 };
     // (both hands are held together: which of them a thumb's strand starts nearer isn't told, only how many)
     const wrong = cast.hands === 'both' ? shown !== 10 : left !== want.left || right !== want.right;
@@ -358,6 +388,17 @@ async function lance(lab: Lab, options: StaffsOptions): Promise<Found> {
   if (Math.abs(dearer - BOTH_HANDS) > 0.03) {
     found.problems.push(`the lance from both hands drained ${dearer.toFixed(2)} of one hand's, not ${BOTH_HANDS}`);
   }
+  return found;
+}
+
+/** The lance's canary: drained from its first frame held, the Energy spent while it opens must be seen. */
+async function lanceCanary(lab: Lab, options: StaffsOptions): Promise<Found> {
+  const found = emptyFound();
+  const read = await castLance(lab, options, LANCE_CASTS[0], true);
+  const caught = read.opening > OPENING_SPENT_MOST;
+  found.lines.push(`  canary, a lance draining from its first frame: ${read.opening.toFixed(1)} Energy spent while it `
+    + `opened, ${caught ? 'caught' : 'missed'}`);
+  if (!caught) found.problems.push('the canary\'s lance draining while it opened went unseen');
   return found;
 }
 
@@ -465,7 +506,10 @@ export async function staffs(lab: Lab, command: StaffsOptions): Promise<Report> 
     const healing = async (): Promise<void> => {
       await lab.setup({ ...options.fixture, gear: 'healing', view: 'top' });
     };
-    if (options.canary) parts.push(['Lifethread, its faults planted', await threadCanary(lab, healing)]);
+    if (options.canary) {
+      parts.push(['Lifethread, its faults planted', await threadCanary(lab, healing)]);
+      parts.push(['Void Lance, draining as it opens', await lanceCanary(lab, options)]);
+    }
     if (!options.canary) {
       parts.push(['the fire staff\'s burn', await burn(lab, options)]);
       parts.push(['Lifethread, the healing beam', await thread(lab, healing)]);
