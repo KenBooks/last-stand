@@ -101,8 +101,16 @@ export async function manualRecording(lab: Lab, server: string, canary: boolean)
     const maxFrames = recorder.recordingMaxFrames, limitMs = recorder.recordingLimitMs;
     try {
       recorder.recordingMaxFrames = 4;
-      await lab.tap(middleOf(button('btn-recording')));
-      if (recorder.recordingSince() === null) throw new Error('lab: manual recording did not start from a touch');
+      // (the frames that draw Start recording again after the send: a tap lands where the engine draws it)
+      await lab.step(3);
+      const at = middleOf(button('btn-recording'));
+      await lab.tap(at);
+      if (recorder.recordingSince() === null) {
+        const now = middleOf(button('btn-recording'));
+        throw new Error('lab: manual recording did not start from a touch at '
+          + `${Math.round(at.x)},${Math.round(at.y)} (the button is drawn at ${Math.round(now.x)},${Math.round(now.y)} now; `
+          + `the tab says: ${note()})`);
+      }
       await lab.step(8);
       const capped = recorder.stopRecording();
       if (capped?.snapshot.frames !== 4 || !recorder.automaticSuppressed()) problems.push('the manual frame cap lost its selected interval');

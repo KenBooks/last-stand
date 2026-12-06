@@ -27,6 +27,17 @@ test('a manual recording is described as an explicit capture, including paused/m
   assert.ok(traceReport(trace).some(line => line.includes('recorded on demand for 12.5 s, including menus and paused frames')));
 });
 
+test('the last minute sent from the pause menu says so, with what the detector had found', () => {
+  const reason = { scene: 'lobby', why: 'asked', found: 'nothing slow', lowFps: 143, meanFps: 144, missed: 0,
+    stalls: 0, longestMs: 12, playMs: 20_000 };
+  const trace = decodeTrace(encodeTrace({ ...HEADER, reason,
+    columns: [{ name: 'interval', kind: 'ms' }, { name: 'state', kind: 'u8' }] }, 2,
+  { interval: [6.94, 6.94], state: [STATE.paused | STATE.menu, STATE.paused | STATE.menu] }));
+  const said = traceReport(trace).find(line => line.startsWith('Sent because:'));
+  assert.match(said, /lobby, the player sent the last minute from the pause menu \(the detector had found nothing slow\)/);
+  assert.match(said, /1% low 143 fps/);
+});
+
 test('HTML fullscreen and keyboard capture are distinct from the legacy display-mode flag', () => {
   const trace = decodeTrace(encodeTrace({ ...HEADER,
     device: { ...HEADER.device, installed: true, fullscreen: false, keyboardLock: 'disabled' },

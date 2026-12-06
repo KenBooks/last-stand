@@ -88,6 +88,9 @@ function whyText(r: Record<string, number | string>): string {
   }
   if (r.why === 'readying') return `a loading bar was up ${sec(Number(r.tookMs))}`;
   if (r.why === 'profile') return 'the player profiled the frame where they stood';
+  if (r.why === 'asked') {
+    return `the player sent the last minute from the pause menu (the detector had found ${r.found}): ${playText(r)}`;
+  }
   if (r.why === 'fault') return 'the renderer\'s self-check found a failure on this device';
   return `${r.why || 'not slow (taken by a harness)'}: ${playText(r)}`;
 }

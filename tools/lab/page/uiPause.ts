@@ -31,7 +31,7 @@ const CANARY_WINDOWS = 2;
 export const PAUSE_CANARY = { name: 'scrolls', what: 'a row twice the window\'s height' };
 /** what must lie inside the box (shown ones: Abandon is hidden in the lobby) */
 const INSIDE = ['#btn-resume', '#btn-abandon', '.pb-title', '.pb-tabs',
-  '#btn-recording', '#btn-recording-send', '#btn-recording-discard'];
+  '#btn-report-now', '#btn-recording', '#btn-recording-send', '#btn-recording-discard'];
 /** a scroll this small (css px) is the box's rounding, not a scroll */
 const ROUNDING_PX = 1;
 
@@ -107,6 +107,8 @@ export function openPauseProfiled(canary: boolean): void {
   document.querySelector('#btn-recording-send')!.classList.remove('hidden');
   document.querySelector('#btn-recording-discard')!.classList.remove('hidden');
   document.querySelector('#btn-recording')!.classList.add('hidden');
+  // (none on a commit from before Send last minute: an A/B's other side)
+  document.querySelector('#btn-report-now')?.classList.add('hidden');
   document.querySelector('#recording-note')!.textContent = '59.9 s recorded, 512.0 KB. Send when ready; automatic reports are paused.';
 }
 
@@ -117,7 +119,12 @@ export function closePauseProfiled(): void {
   document.querySelector('#btn-recording-send')!.classList.add('hidden');
   document.querySelector('#btn-recording-discard')!.classList.add('hidden');
   document.querySelector('#btn-recording')!.classList.remove('hidden');
-  document.querySelector('#recording-note')!.textContent = 'Record up to 60 s, then stop and send. Automatic reports pause during capture and review.';
+  document.querySelector('#btn-report-now')?.classList.remove('hidden');
+  // (the tab's words with nothing recorded, `RECORDING_IDLE` in src/ui/recordingTab.ts: written out, as an A/B's other
+  // commit may not export it)
+  const idle = 'Send last minute: the frames and loading steps the game already keeps, slow or not. '
+    + 'Or record up to 60 s, then stop and send; automatic reports pause meanwhile.';
+  document.querySelector('#recording-note')!.textContent = idle;
   closePause();
 }
 

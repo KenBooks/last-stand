@@ -22,9 +22,29 @@ export function codeFiles() {
   return ['lab.mjs', ...modulesIn('node'), ...modulesIn('node/commands')].sort();
 }
 
-/** A short hash of the lab's Node code as it is on disk now. */
+/** a state module's place in the run, as commands/ui.mjs reads it */
+const ORDER_LINE = /^\s*order:\s*(\d+)/m;
+
+/**
+ * What the Node side reads of the UI's states as it loads (commands/ui.mjs: the folder's modules by name, each one's
+ * `order: n` line), as text. It's part of the stamp: a state added while a server was up was left out of its
+ * `--states` without a word, the command line knowing it and the server not (`ui --states pauseReport,...` ran the
+ * rest alone).
+ */
+function uiStatesRead() {
+  const folder = join(LAB, 'page/uiStates');
+  const names = readdirSync(folder).filter((name) => name.endsWith('.ts')).sort();
+  const placed = names.map((name) => {
+    const order = ORDER_LINE.exec(readFileSync(join(folder, name), 'utf8'));
+    return `${name}:${order ? order[1] : ''}`;
+  });
+  return placed.join(',');
+}
+
+/** A short hash of the lab's Node code as it is on disk now, and of what it reads of the UI's states. */
 export function codeStamp() {
   const hash = createHash('sha1');
+  hash.update(uiStatesRead());
   for (const file of codeFiles()) {
     hash.update(file);
     hash.update(readFileSync(join(LAB, file)));

@@ -61,6 +61,8 @@ export interface Slow {
   fault?: string[];
   /** explicitly started and stopped by the player, independent of automatic slow-game detection */
   manual?: boolean;
+  /** the last minute as it stood, sent at the player's own press with nothing found slow (`askedNow`) */
+  asked?: boolean;
 }
 
 /** The ring's last minute, its times from its first frame (ms). */
@@ -374,6 +376,16 @@ export const recorder = {
   /** A snapshot of now, and the detector's verdict on it, for a harness (`lab recorder`). */
   snapshot: (): Snapshot => takeSnapshot(),
   judged: (): Verdict => judge(framesNow(), refreshMs),
+  /**
+   * The last minute as the ring holds it now, with the detector's verdict on it, to send at the player's own press
+   * (the pause menu's Send last minute, ui/recordingTab.ts) whether anything was found slow or not: the boot's steps
+   * and what the engine noted are in every trace, and a moment the detector has no eye for (a white screen filling
+   * in as a new build's shaders compiled, from play on #1217's preview) could be sent no other way.
+   */
+  askedNow(): Slow {
+    const verdict = judge(framesNow(), refreshMs);
+    return { scene: scene(), verdict, tookMs: 0, at: performance.now(), snapshot: takeSnapshot(), asked: true };
+  },
 };
 
 /** A slow boot's trace taken, the play after its reveal judged beside it. */
