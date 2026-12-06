@@ -22,7 +22,8 @@ import { SCULPT_PLANT, sculptedSets } from '../../../src/ui/barPieceStore';
 import { PAINT_PLANT, onFrame } from '../../../src/ui/kit/kitCounts';
 import { openPanels } from '../../../src/ui/menus';
 import {
-  FULL, SETTLE, WINDOW, bagEvents, bagScreenEvents, canaryReport, screenEvents, squareEvents, type BarEvent,
+  FULL, SETTLE, WINDOW, bagEvents, bagScreenEvents, canaryReport, fullBagEvents, screenEvents, squareEvents,
+  type BarEvent,
 } from './barShowEvents';
 import { barShareSaid } from './barShare';
 import {
@@ -378,12 +379,21 @@ export async function barShow(lab: Lab, options: BarShowOptions): Promise<Report
     BAR_ORNAMENTS.late = options.canary;
     await play(lab, bagEvents(), shown, true);
     BAR_ORNAMENTS.late = false;
-    if (timesShares) shown.shares.push(await barShareSaid(lab, 'in the yard (the bar narrowed by it)'));
+    if (timesShares) shown.shares.push(await barShareSaid(lab, 'in the yard (its bars as wide beside it)'));
     readBackOut?.();
     readBackOut = null;
     SCULPT_PLANT.oneSet = options.canary;
     await lab.step(SETTLE);
     await play(lab, screenEvents(lab), shown);
+    SCULPT_PLANT.oneSet = false;
+    await lab.showOn(FULL);
+    await lab.step(SETTLE);
+    BAR_ORNAMENTS.late = options.canary;
+    await play(lab, fullBagEvents(), shown, true);
+    BAR_ORNAMENTS.late = false;
+    if (timesShares) {
+      shown.shares.push(await barShareSaid(lab, 'in the yard in full screen (the bars narrowed by it)'));
+    }
   } finally {
     readBackOut?.();
     PAINT_PLANT.budgeted = false;

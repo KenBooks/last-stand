@@ -208,7 +208,14 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   tab first shown drew its first frame with its texts unmeasured, wrapped narrow and squeezed, 8 to 15% of its pixels
   apart from the frame after (from play: "when clicking between sections... there is noticeable flicker"; `lab ui
   --states pauseTabSwitch`, read off the engine's canvas the frame it's switched to: `lab.screen` waits for every
-  text, so it never sees this).
+  text, so it never sees this). **A panel not shown can keep its pictures painted** (`Panel.paintedUnshown(true)`,
+  its subtree with it): it stays `display: none`, with no box and no hit, as every reader of `rect()`, `seen` and
+  `drawnAt` expects of a hidden panel, and only its texts and pictures are painted and kept as if it showed, a few a
+  frame within the frame's budget. The bottom bar is made ahead and kept so, so showing it paints nothing
+  (`docs/agents/ui-bar.md`; faded to opacity 0 with `keepsTexts` instead, its boxes stayed laid out and every
+  reader of where it's drawn found a bar that wasn't there). `Panel.waitsPaint` says whether anything seen so in a
+  subtree is still to paint (the unseen aren't counted: `subtreeUnpainted` counts them too). It costs the atlas what
+  the pictures take, shown or not: keep it for what must show whole in a frame.
 - **A painted picture goes across its box as laid out where its rule gives no width** (`paintedBox` in
   `sheetNode.ts`, a button sized by its words): by the rule's width alone, Abandon run's fill as it's held was never
   painted. **A look that runs on the clock says so** (`runsOnTheClock` in `sheetDirty.ts`: the hold's fill, painted

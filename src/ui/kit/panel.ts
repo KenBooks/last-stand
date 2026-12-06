@@ -642,13 +642,16 @@ export class Panel {
     }
   }
 
-  /** The texts seen in it and every panel inside it that hold no slot of the atlas, so draw nothing (`textsUnpainted`). */
-  unpaintedTree(seenRound: boolean, out: string[]): void {
+  /** The texts seen in it and every panel inside it that hold no slot of the atlas, so draw nothing
+   *  (`textsUnpainted`); with `unshown`, those kept painted out of sight too (`paintedUnshown`: drawn by no frame,
+   *  so no frame is short of them, but still to paint before their panel shows). */
+  unpaintedTree(seenRound: boolean, out: string[], unshown = false): void {
     if (this.subtreeTexts === 0) return;
     const seen = this.seenIn(seenRound);
     if (!seen) return;
+    if (!unshown && this.styleNow.display === 'none') return;
     if (this.text && (this.unpainted || !this.text.label.slot) && this.text.w > 0) out.push(this.text.text);
-    for (const child of this.children) child.unpaintedTree(seen, out);
+    for (const child of this.children) child.unpaintedTree(seen, out, unshown);
   }
 
   /** Whether it's seen, `seenRound` whether what's round it is: shown, with some opacity (or faded but keeping its
@@ -677,7 +680,7 @@ export class Panel {
   get waitsPaint(): boolean {
     if (this.subtreeUnpainted === 0) return false;
     const waiting: string[] = [];
-    this.unpaintedTree(true, waiting);
+    this.unpaintedTree(true, waiting, true);
     return waiting.length > 0;
   }
 

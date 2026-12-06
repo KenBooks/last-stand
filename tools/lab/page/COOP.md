@@ -1,0 +1,38 @@
+# Co-op's checks
+
+What was learned writing the page's side of `lab coop`'s scenarios (`page/coop*.ts`), one bullet a module, moved out of
+[`AGENTS.md`](AGENTS.md) as it passed 60k characters. The rules there hold here: each note in its alphabetical
+place, never at the end.
+
+<!-- sorted -->
+- `coopHelpers.ts`: the party's pages aren't in its slots' order (a party of four's third page joined in slot 3):
+  `coopHelperSlot` says each page's, and the node side reads the raise log by slot. `coopHelperShowsDown` holds a
+  fall to every game, the host's word reaching the others a link's delay after his own.
+- `coopJoin.ts`: the guest's joining bar is read on top where the engine draws it (`coverAtMiddle`): its box
+  drawn at the screen's middle, no page element seen there, and the topmost panel there that takes the pointer on a
+  layer under the bar's (the bar's own take none, so the engine's hit there is what lies under it). Read off the page
+  (`elementFromPoint`), the middle was the engine's canvas once the bar was drawn by the kit (#973), and every coop
+  scenario failed its start on "under something", on main too. Its `--canary` lays a panel that takes the pointer
+  over the screen on the drag's layer, the bar painted again for it (`coopCoverJoining`): hidden, the other canary's
+  bar reads nothing on top.
+- `coopLobby.ts`: a partner's tag is composed of shared glyph slots since #1109 (`Label.composed`): drawn unless
+  one was refused (`refused`), never by a slot of its own, which it hasn't.
+- `coopLobby.ts`: Leave the run is pressed where the kit draws the pause menu's button, once the kit has drawn it
+  (`lab.madeWhole`): read at once after `showPause`, its box was none and the hold went to the screen's corner,
+  and every co-op scenario stopped there, on main too (#1140). The host's hall's Back is pressed where it's drawn
+  (`boxOf`), the hero selection being the kit's. A hold that leaves the player in the run says where it pressed,
+  what lay there and what the button heard.
+- `coopPlant.ts`, `friends.ts`, `uiCoopRoom.ts`: a canary's fault in Play together is planted in the dialog's
+  sheet (`plantInCoop`), stepped three frames and taken out after: the page's styles they planted reached nothing the
+  engine draws, and `friends --canary`'s textOverlap, columns and layoutShift and the room's narrowed column went
+  unseen. A tree that draws the dialog on the page (an A/B's older side) plants the page's styles still. `friends`
+  reads the tabs and the code's line after three frames (`laidOut`): read at once, they "moved" as they were laid out.
+- `coopServer.ts`: with the fight on the server the guest's hero falls (`coopServerFall`, `Player.die`, as a
+  blow past his life fells him) and the host's raises him (`coopServerRaise`: kept whole, stood 1.2 m off the downed
+  partner and holding E at him every frame), each game reading its own hero and its partner as up, down or dead
+  (`ServerSeen.self`, `partner`). The server rules the raise (`src/headless/fightPeer.ts` takes the host's
+  `raising`); it raised him on both games (#1140 not reproduced there).
+- `coopTouchRevive.ts`: the touch revive's finger is put down and lifted between turns (`coopFrames` awaits
+  `touchReviveTurn` before its frames: a frame's input is synchronous, a finger's events aren't), on the button
+  where the engine draws it (`boxOf`), and the page is put back out of touch mode by two mouse moves once the
+  scenario is over (`touchReviveEnd`), or the scenarios after it would play on touch.

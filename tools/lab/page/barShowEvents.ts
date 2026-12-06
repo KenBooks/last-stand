@@ -54,6 +54,17 @@ export function bagEvents(): BarEvent[] {
   ];
 }
 
+/** The bag opened and shut by I in the yard in full screen. There the bars stand at two widths, the window's own
+ *  and a narrower one beside the open bag, so the bag changes which are shown; in the reported window (`WINDOW`,
+ *  short and wide) both are 300 px of the HUD, and the yard's events there change no bar. */
+export function fullBagEvents(): BarEvent[] {
+  const bag = (open: boolean) => () => openPanels(open ? 'inventory' : null);
+  return [
+    { name: 'the bag opened in the yard, in full screen (the bars narrowed)', act: bag(true) },
+    { name: 'the bag shut in the yard, in full screen (the bars widened)', act: bag(false) },
+  ];
+}
+
 /** The window gone full screen and back, cold and again. */
 export function screenEvents(lab: Lab): BarEvent[] {
   const size = (screen: Screen) => () => lab.showOn(screen);
@@ -69,8 +80,10 @@ export function screenEvents(lab: Lab): BarEvent[] {
  *  events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept) */
 const PLANTS = [
   { what: 'the bar made as it first shows, a few paints a frame', event: 'the bar first shown', says: 'still apart' },
-  { what: 'the bar made as it first shows', event: 'the bar first shown', says: 'own pictures were painted' },
-  { what: 'the bars kept at one width alone', event: 'the bag opened in the yard, cold', says: 'made, not shown' },
+  // (the first show finds the bar made before the plant; shut, the plant takes it away, and it's made as it shows)
+  { what: 'the bar made only as it shows', event: 'the bar shown again', says: 'made, not shown' },
+  // (the bag's opening finds the narrow bars made before the plant, which then takes the wide ones away)
+  { what: 'the bars kept at one width alone', event: 'the bag shut in the yard, in full', says: 'made, not shown' },
   {
     what: 'the bag\'s room read as the old window left it',
     event: 'full screen entered with the bag open',
