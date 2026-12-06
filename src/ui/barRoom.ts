@@ -17,6 +17,19 @@ const BAG_BAR = { most: 300, less: 273 };
 /** Whether the bottom bar is the bag's key bar now (`#hud.bag`: the bag open on a desktop). */
 export const inBag = (): boolean => !!document.getElementById('hud')?.classList.contains('bag');
 
+/** what a harness holds: `asideOff` leaves the bar in the window's middle with the bag open between waves, as it
+ *  stood under the bag's panel (`lab ui --states gearBetween --canary`) */
+export const BAR_ASIDE = { asideOff: false };
+
+/** Whether the bottom bar stands in the room the bag's panel leaves it: the bag's key bar (`inBag`), or a run's
+ *  own bar with the inventory open between waves (`#hud.bag-beside`, game/gearBetweenWaves.ts), which keeps its
+ *  keys as they are: no chevron, no book. */
+export function besideBag(): boolean {
+  const hud = document.getElementById('hud');
+  if (!hud) return false;
+  return hud.classList.contains('bag') || (hud.classList.contains('bag-beside') && !BAR_ASIDE.asideOff);
+}
+
 /** A desktop bar's width now (px of the HUD): half the row the keys leave in the window, 300 at most, or with the
  *  bag open its room's half less 300. Under `NARROW.bare` the bars aren't drawn (`follow`). */
 export function barWidth(bag: boolean, room: number): number {
