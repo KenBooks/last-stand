@@ -205,10 +205,13 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   frames (`AHEAD_AFTER`: a window dragged to a new size makes the shown bars alone a frame), and a pair's pictures
   are followed every frame, shown or not, so a piece that comes late is painted before it's needed. Before, the bag's
   opening removed the bar and made it again at the other width (over 100 changes sent, 16 to 46 pictures painted
-  in that frame); now the bar's tick sends 1 to 6 changes and none of its pictures is painted (`lab barshow`
-  holds both). On the lent 4080, alone, the frame the bar first shows in went from 26.6 ms to 13.2 (painting 7.3
-  to 0.7, sending 5.3 to 0.9), and against the same frame with the bar frozen the bar adds 0.1 to 0.5 ms (the bag
-  opened and shut, on the square and in the yard); what is left of that frame is the bag's own panel opening. Its
+  in that frame); now the bar's tick sends 1 to 9 changes and none of its pictures is painted (`lab barshow`
+  holds both). On the lent 4080, alone, the frame the bar first shows in went from 25.6 ms to 13.4 (painting 7.0
+  to 0.9, sending 5.0 to 1.0) and the frame the bag opens in where it narrows the bars (the yard, full screen) from
+  20.2 to 8.4, and against the same frame with the bar frozen the bar adds 0.5 ms at most (-0.2 to 0.5 over the bag
+  opened and shut on the square, in the yard, and in the yard in full screen, where the bars change width); what is
+  left of that frame is the bag's own panel opening, the page's styles after it and the frame's own draw (4.2 to
+  5.0 ms a frame there with nothing happening). Its
   cost: a second pair's panels (some 100) and pictures kept (the tubes and runs of the other width, about 100
   thousand px of the HUD squared more in the atlas), nothing drawn of them.
 - **The bar's tick is the first to ask the page whether its bar shows after the bag opens** (`pageShows`,
@@ -231,10 +234,14 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   it anew, each held to the frame it settles on (within 1% of the bar's pixels): the bag opened on the square (the
   bar's first show on the page) and again, the window gone full screen in the frame the bag opens and back and
   forth with it open, the bag opened and shut in the yard, and the window gone full screen and back with it shut,
-  cold and again. It starts as a window on a larger screen (`BAR_SCREEN`), on a slow device's clock. Every one is
+  cold and again, and last the bag opened and shut in the yard in full screen: there the bars' two widths differ
+  (300 and 251 px of the HUD) and the bag changes which pair shows, where in the reported window, short and wide
+  (1536 by 730 at 1.25), both are 300 and the yard's events changed no bar, so the first reading of the pair's
+  switch read nothing switched. It starts as a window on a larger screen (`BAR_SCREEN`), on a slow device's clock. Every one is
   whole from its first frame. `--canary` plants each old way over its own events: a few paints a frame (the first
-  show 73% apart, whole after 5 frames), the bar made only as it shows (its own pictures painted in that frame) and
-  kept at one width alone (the bag's opening makes the other), the bag's room read stale (44% for a frame), one set
+  show 73% apart, whole after 5 frames), the bar made only as it shows (shut and opened again on the square: 215
+  changes sent; the first show finds it made before the plant) and kept at one width alone (the bag shut in full
+  screen makes the wide bars again: 97 changes), the bag's room read stale (44% for a frame), one set
   kept and none made ahead (10% for 12 to 15 frames, every time), a canvas read back each frame. The bar's own work
   in each event's frame is counted apart (`barWork.ts`: the changes its tick sent, which of its pictures were
   painted): where the window keeps its size none may be painted and at most 30 changes sent. Last it says what the

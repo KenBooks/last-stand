@@ -43,7 +43,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   shows after the bag's menu is rewritten pays for its styles (2 to 4 ms), the bar's tick asks in that frame and
   with it frozen nobody did, so the bar read 3.7 to 4.9 ms dearer in the yard for the page's own work. Found by
   the profile's frames one by one (who called `checkVisibility` in each), not by its sums. A reading for a quiet
-  machine (the lent 4080, exclusive: 0.1 to 0.5 ms), never a line held: on the shared PC it moved by 1 to 3 ms.
+  machine (the lent 4080, exclusive: -0.2 to 0.5 ms), never a line held: on the shared PC it moved by 1 to 3 ms.
 - `barShow.ts`: `lab barshow` reads the bottom bar's own pixels each frame after something shows it anew (the bag
   opened, the window gone full screen, both in one frame), each frame held to the one the bar settles on. The
   bar's pixels are where a frame with the bar shown differs from one with it hidden, both drawn at one moment

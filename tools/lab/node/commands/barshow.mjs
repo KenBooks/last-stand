@@ -18,7 +18,9 @@ export default {
     + 'The work of the bar itself in each such frame is counted apart (tools/lab/page/barWork.ts): the changes its '
     + 'tick sent the engine and which of its own pictures were painted; where the window keeps its size (the bag '
     + 'opened or shut) none may be painted and at most 30 changes sent, the bar being made and painted ahead, out '
-    + 'of sight, at both widths it stands at. Last, the same frame timed with the bar following and with it '
+    + 'of sight, at both widths it stands at (the bag opened in the yard in full screen too, where the two '
+    + 'widths differ and the bag changes which bars show; in the reported window, short and wide, they are one '
+    + 'width). Last, the same frame timed with the bar following and with it '
     + 'frozen, in turns, the middle of 9: what the bar adds to it (a reading for a quiet machine, never held)',
   options: {
     canary: {
