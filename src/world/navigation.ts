@@ -15,8 +15,8 @@ import { G } from '../state';
 import type { Obstacle } from '../types';
 import { state as propState, TRAMPLES_FROM } from './destructible';
 
-/** cell size (m), and how often a field follows the player (s) */
-const CELL = 0.5, REFRESH = 0.2;
+/** cell size (m), diagonal step (float32, matching `Float32Array` costs), and how often a field follows the player (s) */
+const CELL = 0.5, DIAG_W = Math.fround(Math.SQRT2 * CELL), REFRESH = 0.2;
 /** the gap kept between a body and an obstacle when planning (m) */
 export const MARGIN = 0.25;
 /** bodies share the field of the smallest size class that holds them (fewer fields to keep fresh) */
@@ -34,8 +34,7 @@ const CLEAR_MOST = 1.25;
  *  `standing`: the obstacles laid into it, each as it was laid. */
 interface Grid {
   obstacles: Obstacle[]; rev: number; n: number; half: number; clear: Float32Array; firm: Float32Array;
-  wallClear: Float32Array; standing: Map<Obstacle, Laid>; steps: Int32Array; weights: Float32Array;
-  sideX: Int32Array; sideZ: Int32Array;
+  wallClear: Float32Array; standing: Map<Obstacle, Laid>; steps: Int32Array;
 }
 
 /** An obstacle's circle as it was laid into the grid, and whether it breaks (a run's roll moves a stump's in place). */
@@ -127,14 +126,12 @@ function getGrid(): Grid {
     const x = (i + 0.5) * CELL - half, z = (j + 0.5) * CELL - half;
     wallClear[j * n + i] = Math.min(CLEAR_MOST, wall.reachAt(x, z) - Math.hypot(x, z));
   }
-  // the 8 neighbours; a diagonal step's two side cells are sideX[k] and sideZ[k] away
+  // the 8 neighbours (used by `flowGradient`'s symmetric fallback)
   const steps = new Int32Array([1, -1, n, -n, n + 1, n - 1, -n + 1, -n - 1]);
-  const sideX = new Int32Array([0, 0, 0, 0, 1, -1, 1, -1]), sideZ = new Int32Array([0, 0, 0, 0, n, n, -n, -n]);
-  const weights = new Float32Array([1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2].map((w) => w * CELL));
   fields.clear();
   const made: Grid = {
     obstacles, rev: propState.rev, n, half, clear: wallClear.slice(), firm: wallClear.slice(), wallClear,
-    standing: new Map(obstacles.map((o) => [o, laidOf(o)])), steps, weights, sideX, sideZ,
+    standing: new Map(obstacles.map((o) => [o, laidOf(o)])), steps,
   };
   for (const laid of made.standing.values()) layWithin(made, laid, 0, n - 1, 0, n - 1);
   return (grid = made);
@@ -151,15 +148,23 @@ function cellsOf(g: Grid, o: Laid): [number, number, number, number] {
 /** `o` laid into the cells it reaches from column `i0` to `i1` and row `j0` to `j1`: each given its clearance from
  *  it where that's less. */
 function layWithin(g: Grid, o: Laid, i0: number, i1: number, j0: number, j1: number): void {
-  const [oi0, oi1, oj0, oj1] = cellsOf(g, o);
   const { n, half, clear, firm } = g;
-  for (let j = Math.max(j0, oj0); j <= Math.min(j1, oj1); j++) {
-    const z = (j + 0.5) * CELL - half;
-    for (let i = Math.max(i0, oi0); i <= Math.min(i1, oi1); i++) {
-      const c = j * n + i;
-      const d = Math.hypot((i + 0.5) * CELL - half - o.x, z - o.z) - o.r;
+  const reach = o.r + CLEAR_MOST;
+  const x0 = Math.max(i0, Math.max(0, Math.floor((o.x - reach + half) / CELL)));
+  const x1 = Math.min(i1, Math.min(n - 1, Math.floor((o.x + reach + half) / CELL)));
+  if (x0 > x1) return;
+  const z0 = Math.max(j0, Math.max(0, Math.floor((o.z - reach + half) / CELL)));
+  const z1 = Math.min(j1, Math.min(n - 1, Math.floor((o.z + reach + half) / CELL)));
+  if (z0 > z1) return;
+  const ox = o.x, oz = o.z, or = o.r, firmWall = !o.breaks;
+  for (let j = z0; j <= z1; j++) {
+    const dz = (j + 0.5) * CELL - half - oz, dz2 = dz * dz, row = j * n;
+    for (let i = x0; i <= x1; i++) {
+      const c = row + i;
+      const dx = (i + 0.5) * CELL - half - ox;
+      const d = Math.sqrt(dx * dx + dz2) - or;
       if (d < clear[c]) clear[c] = d;
-      if (!o.breaks && d < firm[c]) firm[c] = d;
+      if (firmWall && d < firm[c]) firm[c] = d;
     }
   }
 }
@@ -252,30 +257,36 @@ export function lineClear(ax: number, az: number, bx: number, bz: number, radius
   return true;
 }
 
-// a binary min-heap of cells keyed by cost, reused between fields
-let heap = new Int32Array(4096), hsize = 0;
-function push(cost: Float32Array, c: number): void {
-  if (hsize === heap.length) { const h = new Int32Array(hsize * 2); h.set(heap); heap = h; }
-  const v = cost[c];
+// a binary min-heap of (cell, cost) pairs reused between fields: keeping the pushed cost beside each cell preserves
+// the heap invariant when a cell is relaxed again and lets stale pops skip in O(1) without re-expanding all 8 neighbours
+let heap = new Int32Array(4096), heapCost = new Float32Array(4096), hsize = 0, popCost = 0;
+function push(c: number, v: number): void {
+  if (hsize === heap.length) {
+    const nh = new Int32Array(hsize * 2), nc = new Float32Array(hsize * 2);
+    nh.set(heap); nc.set(heapCost);
+    heap = nh; heapCost = nc;
+  }
   let i = hsize++;
   while (i > 0) {
     const p = (i - 1) >> 1;
-    if (cost[heap[p]] <= v) break;
-    heap[i] = heap[p]; i = p;
+    if (heapCost[p] <= v) break;
+    heap[i] = heap[p]; heapCost[i] = heapCost[p]; i = p;
   }
-  heap[i] = c;
+  heap[i] = c; heapCost[i] = v;
 }
-function pop(cost: Float32Array): number {
-  const top = heap[0], last = heap[--hsize], v = cost[last];
+function pop(): number {
+  const top = heap[0];
+  popCost = heapCost[0];
+  const last = heap[--hsize], v = heapCost[hsize];
   let i = 0;
   for (;;) {
-    let m = 2 * i + 1;
+    let m = (i << 1) + 1;
     if (m >= hsize) break;
-    if (m + 1 < hsize && cost[heap[m + 1]] < cost[heap[m]]) m++;
-    if (cost[heap[m]] >= v) break;
-    heap[i] = heap[m]; i = m;
+    if (m + 1 < hsize && heapCost[m + 1] < heapCost[m]) m++;
+    if (heapCost[m] >= v) break;
+    heap[i] = heap[m]; heapCost[i] = heapCost[m]; i = m;
   }
-  heap[i] = last;
+  heap[i] = last; heapCost[i] = v;
   return top;
 }
 
@@ -298,7 +309,7 @@ function getField(g: Grid, r: number, tx: number, tz: number, slot: number): Fie
     };
     fields.set(key, f);
   }
-  const { open, cost } = f, { n, steps, weights, sideX, sideZ } = g;
+  const { open, cost } = f, { n } = g;
   cost.fill(Infinity);
   // seeded from the cells around the player that this body fits in (the player may stand closer
   // to a pillar than a big enemy can), each at its straight distance
@@ -311,18 +322,28 @@ function getField(g: Grid, r: number, tx: number, tz: number, slot: number): Fie
       const d = Math.hypot(cx(g, c) - tx, cz(g, c) - tz);
       if (d > size + 1.5 || !lineClear(cx(g, c), cz(g, c), tx, tz, 0.3, -Infinity, through)) continue;
       cost[c] = d;
-      push(cost, c);
+      push(c, d);
     }
   }
   while (hsize > 0) {
-    const c = pop(cost), base = cost[c];
-    for (let k = 0; k < 8; k++) {
-      const nc = c + steps[k];
-      if (!open[nc]) continue;
-      // diagonals can't cut a blocked corner
-      if (k >= 4 && (!open[c + sideX[k]] || !open[c + sideZ[k]])) continue;
-      const v = base + weights[k];
-      if (v < cost[nc]) { cost[nc] = v; push(cost, nc); }
+    const c = pop(), base = popCost;
+    if (base > cost[c]) continue;
+    const vCard = base + CELL;
+    const cE = c + 1, cW = c - 1, cS = c + n, cN = c - n;
+    const oE = open[cE], oW = open[cW], oS = open[cS], oN = open[cN];
+    if (oE && vCard < cost[cE]) { cost[cE] = vCard; push(cE, vCard); }
+    if (oW && vCard < cost[cW]) { cost[cW] = vCard; push(cW, vCard); }
+    if (oS && vCard < cost[cS]) { cost[cS] = vCard; push(cS, vCard); }
+    if (oN && vCard < cost[cN]) { cost[cN] = vCard; push(cN, vCard); }
+    // diagonals can't cut a blocked corner
+    const vDiag = base + DIAG_W;
+    if (oS) {
+      if (oE) { const nc = cS + 1; if (open[nc] && vDiag < cost[nc]) { cost[nc] = vDiag; push(nc, vDiag); } }
+      if (oW) { const nc = cS - 1; if (open[nc] && vDiag < cost[nc]) { cost[nc] = vDiag; push(nc, vDiag); } }
+    }
+    if (oN) {
+      if (oE) { const nc = cN + 1; if (open[nc] && vDiag < cost[nc]) { cost[nc] = vDiag; push(nc, vDiag); } }
+      if (oW) { const nc = cN - 1; if (open[nc] && vDiag < cost[nc]) { cost[nc] = vDiag; push(nc, vDiag); } }
     }
   }
   flowGradient(g, f);
@@ -333,24 +354,21 @@ function getField(g: Grid, r: number, tx: number, tz: number, slot: number): Fie
 /** Precomputes smooth downhill steering gradients for O(1) flow-field lookups (JS + Bulwark WASM). */
 function flowGradient(g: Grid, f: Field): void {
   const { n, steps } = g;
-  const { cost } = f;
-  const { dirX, dirZ } = f;
+  const { cost, dirX, dirZ } = f;
   for (let j = 1; j < n - 1; j++) {
     const row = j * n;
     for (let i = 1; i < n - 1; i++) {
       const c = row + i;
       const c0 = cost[c];
-      if (!Number.isFinite(c0)) { dirX[c] = 0; dirZ[c] = 0; continue; }
-      const cL = Number.isFinite(cost[c - 1]) ? cost[c - 1] : c0;
-      const cR = Number.isFinite(cost[c + 1]) ? cost[c + 1] : c0;
-      const cU = Number.isFinite(cost[c - n]) ? cost[c - n] : c0;
-      const cD = Number.isFinite(cost[c + n]) ? cost[c + n] : c0;
-      let vx = cL - cR;
-      let vz = cU - cD;
-      const len = Math.hypot(vx, vz);
-      if (len > 1e-5) {
-        dirX[c] = vx / len;
-        dirZ[c] = vz / len;
+      if (!(c0 < 1e30)) { dirX[c] = 0; dirZ[c] = 0; continue; }
+      const rawL = cost[c - 1], rawR = cost[c + 1], rawU = cost[c - n], rawD = cost[c + n];
+      const vx = (rawL < 1e30 ? rawL : c0) - (rawR < 1e30 ? rawR : c0);
+      const vz = (rawU < 1e30 ? rawU : c0) - (rawD < 1e30 ? rawD : c0);
+      const len2 = vx * vx + vz * vz;
+      if (len2 > 1e-10) {
+        const inv = 1 / Math.sqrt(len2);
+        dirX[c] = vx * inv;
+        dirZ[c] = vz * inv;
       } else {
         // Fall back to steepest single open neighbor if symmetric.
         let best = -1, bestCost = c0;
@@ -360,7 +378,7 @@ function flowGradient(g: Grid, f: Field): void {
         }
         if (best >= 0) {
           const dx = cx(g, best) - cx(g, c), dz = cz(g, best) - cz(g, c);
-          const bl = Math.hypot(dx, dz) || 1;
+          const bl = Math.sqrt(dx * dx + dz * dz) || 1;
           dirX[c] = dx / bl; dirZ[c] = dz / bl;
         } else {
           dirX[c] = 0; dirZ[c] = 0;
