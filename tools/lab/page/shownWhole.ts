@@ -1,0 +1,317 @@
+// `lab shownwhole`: what a player does in the village leaves nothing out of a frame. From the owner, at Very low in
+// the yard on a PR's preview: "when I opened the bag... I saw a white screen, then it slowly started populating,
+// the only thing I did is opened the inventory". A draw whose pipeline is still compiling is left out, the sky's
+// pale clear in its place, so each thing a player does there (the bag opened and shut by I, the window gone full
+// screen at that same key as a visit's first gesture makes it, full screen left, the pause menu, the map) is done on
+// a page booted at a level (`--boot verylow`) and its frames counted for draws left out (`PIPELINES.unready`) and
+// pipelines first asked for in play (`PIPELINES.late`), until nothing compiles and no switch waits. The game keeps
+// a watch of its own on every frame it shows after the loading screen (src/engine/leftOutWatch.ts: each stretch of
+// frames with a draw left out a note a report carries), so what the page's boot noted is said first, and the canary
+// is read through it: new pipelines held back as a busy GPU holds them and a box drawn that asks for one of its own
+// must be counted here and noted there, by name, with how long it lasted.
+import type { Lab, Pictured, Report, Screen } from './lab';
+import { PIPELINES, releaseHeld } from '../../../src/engine/pipelinesAside';
+import { LEFT_OUT, type Stretch, WHOLE_ENDS, watchLeftOut } from '../../../src/engine/leftOutWatch';
+import { RUST, rustSwitching } from '../../../src/engine';
+import { G } from '../../../src/state';
+import { qualityLevel, resolutionSetting, setQuality } from '../../../src/core/quality';
+import type { QualityLevel } from '../../../src/data/quality';
+import { isWarm, type Need } from '../../../src/game/warm';
+import { WARM_BEHIND } from '../../../src/game/warmup';
+import { buildingBehind } from '../../../src/game/behind';
+import { perfClock } from '../../../src/ui/perfHud';
+import { boxOfItsOwn } from './rustReveal';
+import { openVillageHud, standOnTheSquare } from './uiVillageHud';
+
+export interface ShownWholeOptions {
+  /** Auto's read of another level played (`probeEvents`): the level gone to and back from the one booted */
+  probe?: QualityLevel;
+  /** the page was opened again as a return (node/asReturn.mjs): the bag is opened in the lobby's first second, the
+   *  fight's, the heroes' and the rooms' warm-ups still running behind it, and watched till they're done */
+  returned?: boolean;
+}
+
+/** a player's window before the page goes full screen (a browser's tab on a 1080p screen) and full screen */
+const WINDOW: Screen = { width: 1910, height: 947, ratio: 1 };
+const FULL: Screen = { width: 1920, height: 1080, ratio: 1 };
+
+/** the frames stepped for the page to settle before an event */
+const SETTLE = 6;
+/** the most frames an event is given to draw whole */
+const SETTLE_MOST = 900;
+/** the frames drawn after nothing compiles, for a frame's own late asks */
+const AFTER_FRAMES = 6;
+/** the most frames of an event pictured: the first ones that leave a draw out */
+const PICTURED_MOST = 2;
+
+/** the frames the canary's pipelines are held back for */
+const HELD_FRAMES = 40;
+
+/** the warm-ups that run behind a return's lobby */
+const BEHIND_NEEDS: Need[] = ['fight', 'heroes', 'rooms'];
+/** the frames of a return's lobby before the bag is opened (half a second) */
+const RETURN_BAG_AT = 30;
+/** the most frames a return's lobby is watched for (60 s of the lab's frames) */
+const RETURN_MOST = 3600;
+
+/** Something a player does, by name. */
+interface Done { name: string; act: () => Promise<void> }
+
+/** What an event's frames left out. */
+interface Watched {
+  name: string;
+  frames: number;
+  leftOut: number;
+  framesLeftOut: number;
+  late: number;
+  hung: boolean;
+}
+
+/** whether the engine still compiles a pipeline asked for, or a switch waits on its own */
+const waiting = (): boolean => PIPELINES.compiling > 0 || rustSwitching();
+
+/** `event` done and the page stepped until it draws whole; what each frame left out on the way. */
+async function watch(
+  lab: Lab,
+  event: Done,
+  pictures: Pictured[],
+  busy: () => boolean = () => false,
+  most = SETTLE_MOST,
+): Promise<Watched> {
+  const late = PIPELINES.late;
+  const seen: Watched = { name: event.name, frames: 0, leftOut: 0, framesLeftOut: 0, late: 0, hung: false };
+  await event.act();
+  let settled = 0;
+  let pictured = 0;
+  while (settled < AFTER_FRAMES && seen.frames < most) {
+    PIPELINES.unready = 0;
+    await window.__labClock.realFrame();
+    await lab.step(1);
+    seen.frames++;
+    const leftOut = PIPELINES.unready;
+    seen.leftOut += leftOut;
+    if (leftOut > 0) seen.framesLeftOut++;
+    if (leftOut > 0 && pictured < PICTURED_MOST) {
+      pictured++;
+      const note = `${leftOut} draws left out on it, ${PIPELINES.compiling} pipelines compiling`;
+      pictures.push(await lab.screen(`${event.name}: frame ${seen.frames} after it`, [note]));
+    }
+    settled = waiting() || busy() ? 0 : settled + 1;
+  }
+  seen.hung = waiting() || busy();
+  seen.late = PIPELINES.late - late;
+  return seen;
+}
+
+/** What a player does with the bag and the window where the hero stands, in turn. */
+function eventsHere(lab: Lab, where: string): Done[] {
+  const key = (code: string) => () => lab.press(code);
+  const fullWithTheBag = async (): Promise<void> => {
+    await lab.showOn(FULL);
+    await lab.press('KeyI');
+  };
+  return [
+    { name: `${where}: the bag opened by I`, act: key('KeyI') },
+    { name: `${where}: the bag shut by I`, act: key('KeyI') },
+    { name: `${where}: the window gone full screen as I opens the bag`, act: fullWithTheBag },
+    { name: `${where}: full screen left with the bag open`, act: () => lab.showOn(WINDOW) },
+    { name: `${where}: the bag shut in the window`, act: key('KeyI') },
+    { name: `${where}: the map opened by M`, act: key('KeyM') },
+    { name: `${where}: the map shut by M`, act: key('KeyM') },
+    { name: `${where}: the pause menu opened by Escape`, act: key('Escape') },
+    { name: `${where}: the pause menu shut by Escape`, act: key('Escape') },
+  ];
+}
+
+/** Whether anything is still warmed or built behind the lobby. */
+const behindBusy = (): boolean => leftBehind().length > 0 || buildingBehind();
+
+/** The needs still to warm behind the lobby: not warm, and not given up there (they wait for what needs them). */
+const leftBehind = (): Need[] => BEHIND_NEEDS.filter((need) => !isWarm(need) && !WARM_BEHIND.givenUp.has(need));
+
+/** the frames between a level's switch and the window's change, each tried: at once, while the switch's pipelines
+ *  compile aside, and well into it */
+const PROBE_GAPS = [0, 1, 3, 12, 40];
+
+/** Auto's read of the lowest level in the village (`probe` in core/quality.ts: a first visit's, and every seventh
+ *  day's) as a player's first key meets it: the level switched to `to` and, `gap` frames on, the window gone full
+ *  screen as I opens the bag. */
+function probeEvents(lab: Lab, from: QualityLevel, to: QualityLevel): Done[] {
+  const events: Done[] = [];
+  for (const gap of PROBE_GAPS) {
+    const act = async (): Promise<void> => {
+      setQuality(to);
+      for (let frame = 0; frame < gap; frame++) {
+        await window.__labClock.realFrame();
+        await lab.step(1);
+      }
+      await lab.showOn(FULL);
+      await lab.press('KeyI');
+    };
+    const back = async (): Promise<void> => {
+      await lab.press('KeyI');
+      setQuality(from);
+      for (let frame = 0; frame < gap; frame++) {
+        await window.__labClock.realFrame();
+        await lab.step(1);
+      }
+      await lab.showOn(WINDOW);
+    };
+    events.push({ name: `${from} to ${to}, full screen and the bag ${gap} frames on`, act });
+    events.push({ name: `${to} back to ${from}, the window ${gap} frames on`, act: back });
+  }
+  return events;
+}
+
+/** What is still to do behind the lobby, in words. */
+function behindSaid(): string {
+  const left = leftBehind();
+  const givenUp = [...WARM_BEHIND.givenUp];
+  return (left.length ? `still to warm behind it: ${left.join(', ')}` : 'nothing left to warm behind it')
+    + (givenUp.length ? `, given up: ${givenUp.join(', ')}` : '')
+    + (buildingBehind() ? ', heroes still building' : '');
+}
+
+/** A return's lobby from its reveal: a few frames, then the bag opened by I and watched till nothing is left to do
+ *  behind the lobby, and shut again. The game's slices behind it are timed by the browser's clock meanwhile (on the
+ *  lab's, standing still within a frame, none ends: page/lobbyStart.ts). */
+async function returnEvents(lab: Lab, pictures: Pictured[]): Promise<Watched[]> {
+  const clock = perfClock.now;
+  perfClock.now = () => window.__labClock.realNow();
+  try {
+    const key = (code: string) => () => lab.press(code);
+    const reveal = await watch(lab, { name: 'the lobby of a return shown', act: async () => {} }, pictures,
+      () => true, RETURN_BAG_AT);
+    reveal.hung = false;
+    const opened = await watch(lab, { name: 'the lobby of a return: the bag opened by I in its first second',
+      act: key('KeyI') }, pictures, behindBusy, RETURN_MOST);
+    const shut = await watch(lab, { name: 'the lobby of a return: the bag shut by I', act: key('KeyI') }, pictures);
+    return [reveal, opened, shut];
+  } finally {
+    perfClock.now = clock;
+  }
+}
+
+/** The game's own watch in a line: the stretches of frames it noted as shown with draws left out. */
+function watchSaid(): string {
+  const notes = LEFT_OUT.stretches.map((stretch) => stretch.note[1]);
+  const more = LEFT_OUT.unnoted ? ` and ${LEFT_OUT.unnoted} more not noted` : '';
+  return notes.length ? `${notes.length} stretches${more}: ${notes.join(' ')}` : 'no frame shown with a draw left out';
+}
+
+/** What the canary's frames left out, as counted here and as the game's own watch noted them. */
+interface Caught { held: Watched; after: Watched; noted: Stretch | undefined; inNotes: boolean }
+
+/**
+ * The canary: every new pipeline held back as a busy GPU holds it (`PIPELINES.hold`) and a box drawn before the hero
+ * that asks for one of its own, for `HELD_FRAMES` frames, then let go and the frames stepped till the game's watch
+ * ends its stretch. The game's watch is begun again for it, and its note taken out of the boot's after.
+ */
+async function canaryCaught(lab: Lab, pictures: Pictured[]): Promise<Caught> {
+  const box = boxOfItsOwn();
+  const notes = PIPELINES.notes.length;
+  const plant = async (): Promise<void> => {
+    watchLeftOut();
+    PIPELINES.hold = true;
+    G.scene.add(box);
+  };
+  const letGo = async (): Promise<void> => releaseHeld();
+  let ended = 0;
+  const stretchOpen = (): boolean => ended++ < WHOLE_ENDS;
+  try {
+    const held = await watch(lab, { name: 'the canary: a pipeline held back', act: plant }, pictures,
+      () => true, HELD_FRAMES);
+    const after = await watch(lab, { name: 'the canary: its pipeline let go', act: letGo }, pictures, stretchOpen);
+    const noted = LEFT_OUT.stretches[0];
+    const inNotes = Boolean(noted) && PIPELINES.notes.includes(noted.note);
+    return { held, after, noted, inNotes };
+  } finally {
+    releaseHeld();
+    G.scene.remove(box);
+    box.geometry.dispose();
+    (box.material as { dispose(): void }).dispose();
+    PIPELINES.notes.length = Math.min(PIPELINES.notes.length, notes);
+    watchLeftOut();
+  }
+}
+
+/** The canary's problems: what it must have left out here and noted in the game's own watch. */
+function canaryProblems(caught: Caught): string[] {
+  const problems: string[] = [];
+  const { held, after, noted } = caught;
+  if (held.leftOut <= 0) problems.push('the canary was missed: its pipeline held back, no frame left a draw out');
+  if (!noted || !caught.inNotes) {
+    problems.push('the canary was missed by the game\'s own watch: no stretch among the notes a report carries');
+    return problems;
+  }
+  if (noted.frames < held.framesLeftOut) {
+    problems.push(`the game's watch counted ${noted.frames} frames of the canary's ${held.framesLeftOut}`);
+  }
+  if (!noted.over) problems.push(`the game's watch never ended the canary's stretch (${after.frames} frames on)`);
+  if (!noted.without) problems.push('the game\'s watch named nothing the canary\'s frames were drawn without');
+  return problems;
+}
+
+const lineOf = (seen: Watched): string => `${seen.name}: ${seen.leftOut} draws left out over ${seen.framesLeftOut} `
+  + `of ${seen.frames} frames, ${seen.late} pipelines first asked for in play`;
+
+export async function measureShownWhole(lab: Lab, options: ShownWholeOptions): Promise<Report> {
+  const problems: string[] = [];
+  const lines: string[] = [];
+  const moments: Pictured[] = [];
+  const counts: Record<string, number> = {};
+  const drawing = lab.drawing;
+  lab.drawing = true;
+  try {
+    if (PIPELINES.waitLeft !== Infinity) return { text: '', problems: ['not in play: the loading screens wait'] };
+    const share = Math.round(resolutionSetting() * 100);
+    lines.push(`at ${qualityLevel()}, Resolution ${share}%, the scene drawn `
+      + (RUST.bridge?.levels.direct ? 'straight onto the screen' : 'into a frame of light'));
+    lines.push(`the game's own watch since the loading screen left: ${watchSaid()}`);
+    if (LEFT_OUT.stretches.length) problems.push(`the page's boot showed frames with draws left out: ${watchSaid()}`);
+    const stands: [string, () => Promise<void>][] = [
+      ['on the square', () => standOnTheSquare(lab)],
+      ['in the yard', () => openVillageHud(lab, false)],
+    ];
+    const judge = (seen: Watched): void => {
+      lines.push(lineOf(seen));
+      counts[`${seen.name}: left out`] = seen.leftOut;
+      if (seen.hung) problems.push(`${seen.name}: still waited after ${seen.frames} frames`);
+      if (seen.leftOut > 0) {
+        problems.push(`${seen.name}: ${seen.leftOut} draws left out over ${seen.framesLeftOut} frames: a frame `
+          + 'was shown with parts of the scene missing');
+      }
+    };
+    if (options.returned) {
+      lines.push(`the lobby of a return at its reveal: ${behindSaid()}`);
+      (await returnEvents(lab, moments)).forEach(judge);
+      lines.push(`after it: ${behindSaid()}`);
+    }
+    if (options.probe) {
+      await lab.showOn(WINDOW);
+      await openVillageHud(lab, false);
+      await lab.step(SETTLE);
+      const from = qualityLevel();
+      for (const event of probeEvents(lab, from, options.probe)) judge(await watch(lab, event, moments));
+      setQuality(from);
+    }
+    for (const [where, stand] of options.returned || options.probe ? [] : stands) {
+      await lab.showOn(WINDOW);
+      await stand();
+      await lab.step(SETTLE);
+      for (const event of eventsHere(lab, where)) {
+        judge(await watch(lab, event, moments));
+      }
+    }
+    if (LEFT_OUT.stretches.length) {
+      lines.push(`the game's own watch over those: ${watchSaid()}`);
+    }
+    const caught = await canaryCaught(lab, []);
+    lines.push(`the canary, a pipeline held back ${HELD_FRAMES} frames: ${caught.held.leftOut} draws left out over `
+      + `${caught.held.framesLeftOut} frames here; the game's watch: ${caught.noted?.note[1] ?? 'nothing noted'}`);
+    problems.push(...canaryProblems(caught));
+  } finally {
+    lab.drawing = drawing;
+  }
+  return { text: lines.join('\n'), problems, moments, counts };
+}

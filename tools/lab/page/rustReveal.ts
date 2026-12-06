@@ -88,7 +88,7 @@ function revealAsBooted(): string {
 }
 
 /** A box before the hero of a blending, side and depth no other material has together: a pipeline of its own. */
-function boxOfItsOwn(): Mesh {
+export function boxOfItsOwn(): Mesh {
   const material = new UnlitMaterial({ color: 0x00ffff, blending: AdditiveBlending, side: DoubleSide, depthWrite: true });
   const box = new Mesh(shapes.box(0.5, 0.5, 0.5), material);
   const way = new Vec3(Math.sin(G.player.facing), 0, Math.cos(G.player.facing));
