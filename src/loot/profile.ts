@@ -16,6 +16,7 @@ import { seedPr487Staffs } from './pr487Staffs'; // PR 487's test staffs: to rem
 import { otherStore, placeBanked, splitOldStore, type StoreId } from './stores';
 import type { Item, Profile, Slot } from '../types';
 import { emit } from '../events';
+import { forgetSaves, keptSave } from './savesKept';
 
 const KEY = (classId: string, slot?: number) => saveKey(`last-stand.profile.${classId}.v1`, slot);
 /** the single profile from before there were classes to choose from: the mage's (in slot 1) */
@@ -126,13 +127,16 @@ export function loadProfile(classId: string): Profile {
 export function saveProfile(p: Profile, slot = saveSlot()): void {
   p.saved = Date.now();
   try { localStorage.setItem(KEY(p.classId, slot), signedProfile(p)); } catch { /* ignore */ }
+  forgetSaves(KEY(p.classId, slot));
   if (slot === 1) cloudTouched();
 }
 
-/** A class's profile in a save slot as stored, without touching it (null: never played there). */
+/** A class's profile in a save slot as stored (null: never played there): read from storage once and kept till it's
+ *  written (`savesKept.ts`), so it costs nothing to ask again. Shared by every asker: change it only to save it. */
 export function peekProfile(classId: string, slot: number): Profile | null {
   try {
-    return read(KEY(classId, slot), classId) ?? (classId === 'mage' && slot === 1 ? read(LEGACY, classId) : null);
+    return keptSave(KEY(classId, slot), () =>
+      read(KEY(classId, slot), classId) ?? (classId === 'mage' && slot === 1 ? read(LEGACY, classId) : null));
   } catch { return null; }
 }
 
@@ -142,6 +146,7 @@ export function eraseProfiles(slot: number): void {
     for (const id of CLASS_IDS) localStorage.removeItem(KEY(id, slot));
     if (slot === 1) localStorage.removeItem(LEGACY);
   } catch { /* storage unavailable */ }
+  forgetSaves();
   removeCookie(saveKey(CLASS_COOKIE, slot));
 }
 

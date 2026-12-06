@@ -298,6 +298,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   `sparkleThings.ts`: a glossy material's merged meshes cut back into their things by their vertices and their
   triangles (by vertices alone the fountain's water, 300 over two metres, was 104 scraps and never read). Its places
   and walks are `sparklePlaces.ts`.
+- `storageReads.ts`: `perf` counts each frame's `localStorage.getItem` calls and their keys (the storage's prototype wrapped once), says them for each phase, and fails a phase that reads storage in more than 2 of its frames: counted, not timed, as the lab's small saves read in 1 ms what a player's took 150 (#1076's curio spots, some 860 reads a frame of three saves; c66d05a18 fails it in every frame of every village phase). Its canary reads a save in each frame's input. The fight and the village read none (the logo's wind once on a walk).
 - `studio.ts`, `looks.ts`: the studio draws by the engine (`drawRust` with a scene and a camera of its own), its
   tile read off the engine's canvas in the task that drew it; three's `readPixels` it used before has no drawing
   buffer under the engine, and `hood`, `hands`, `weapons`, `turnaround`, `neck`, `herolooks` and `maps --pictures`
