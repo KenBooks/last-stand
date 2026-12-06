@@ -19,6 +19,8 @@ import type { Found, Planted } from './uiKit';
 import { boxOf, touchMode } from './uiTouch';
 import { closeStatus, openStatus } from './uiStatus';
 import { rowPlaced, type RowPlace } from './statusRowPlace';
+// (as a namespace: an A/B's other tree may not have the plant, and a named import would stop the module loading)
+import * as chatPanels from '../../../src/ui/chatPanels';
 
 /** how long each timed effect is held on him while pictured (s of the game's time) */
 const HELD_S = 30;
@@ -203,20 +205,25 @@ export const STATUS_CHAT_CANARY: Planted = {
 };
 
 /** The row with every effect on him and the co-op chat's lines shown: no icon on the chat (nor on anything else
- *  `rowPlaced` reads); with the canary, again with the row moved over to where the chat's lines start. */
-export async function statusChatShown(canary: boolean, lab: Lab): Promise<Found> {
+ *  `rowPlaced` reads); with the canary, again with the row moved over to where the chat's lines start and the chat
+ *  no longer kept clear of it (`CHAT_ROW` in ui/chatPanels.ts, where the tree has it): kept clear, the chat
+ *  moved with the row, and the plant went unseen on a phone (832x384). */
+export async function statusChatShown(canary: boolean, lab: Lab, touch = false): Promise<Found> {
   const problems: string[] = [];
   const say = (problem: string): number => problems.push(`statusManyChat: ${problem}`);
   const chat = boxOf('#chat');
   if (!chat) say('the chat isn\'t shown');
-  const place = rowPlaced(false, say);
+  const place = rowPlaced(touch, say);
   const lines = place ? [placeLine(place)] : [];
   if (chat) lines.push(`  the chat: ${Math.round(chat.width)}x${Math.round(chat.height)} at ${Math.round(chat.left)}`);
   if (canary && chat && place) {
     const across = Math.round(chat.left - place.row.left);
     const up = Math.round(chat.bottom - place.row.bottom);
     const onChat = { translate: `${across}px ${up}px` };
-    await plantedRead(lab, false, onChat, say, STATUS_CHAT_CANARY.name);
+    const plant = (chatPanels as { CHAT_ROW?: { keptClear: boolean } }).CHAT_ROW;
+    if (plant) plant.keptClear = false;
+    await plantedRead(lab, touch, onChat, say, STATUS_CHAT_CANARY.name);
+    if (plant) plant.keptClear = true;
   }
   return { lines, problems };
 }

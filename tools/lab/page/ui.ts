@@ -18,6 +18,7 @@ import { digitsShown } from './digits';
 import { pagePaintsLine } from './pagePaints';
 import { kitCost, wholeFrames } from './uiKitCost';
 import { asked, boxText, describe, runSetUp, settleAnimations } from './uiKit';
+import { mouseBack } from './uiTouch';
 import type { Found, Steps } from './uiKit';
 
 /** A state pictured: the name of its module in `uiStates/` (node/commands/ui.mjs lists them in their `order`). */
@@ -199,6 +200,8 @@ export async function ui(lab: Lab, options: UiOptions): Promise<Report> {
   const page = pagePaintsLine();
   const digits = await digitsShown(lab, canary);
   await steps.close(lab);
+  // (the next state given the mouse, as a touch state leaves the page in touch mode)
+  await mouseBack(lab);
   const after = steps.closed?.() ?? { lines: [], problems: [] };
   const lines = [...pictured.lines, ...found.lines, ...after.lines, ...cursors.lines, page, ...digits.lines];
   const problems = [...found.problems, ...after.problems, ...cursors.problems, ...digits.problems];

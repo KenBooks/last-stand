@@ -704,7 +704,10 @@ export class Panel {
           drainIdleLabels();
           label.paint(paint);
         }
-        if (label.refused) paintMissed();
+        if (label.refused) {
+          paintMissed();
+          refusedNow = true;
+        }
       }
       // A repack can displace a settled picture after this frame's paints are spent. Keep it queued
       // for the next frame and stop the engine from sampling the slot's new contents.
@@ -796,6 +799,8 @@ let lastLayoutGen = -1;
 let lastSeenGen = -1;
 let lastRepacks = -1;
 let lastEmptied = 0;
+/** whether a text found no room in the atlas this frame (`refreshPanels` packs it again and paints it then) */
+let refusedNow = false;
 let lastRatio = -1;
 let lastScales = { hud: -1, ui: -1, touch: -1, panes: -1, bar: -1 };
 let lastScreen = '';
@@ -858,12 +863,34 @@ function refreshPanels(shown: boolean): void {
     uiLayout();
     laidGen++;
   }
+  refusedNow = false;
   holdLayout(() => {
     for (const panel of roots) panel.refreshTree(ratio, true, scalesChanged, layoutRan, repacked);
   });
+  if (refusedNow) roomMadeNow(ratio, scalesChanged, layoutRan);
   overFrame.part('render: the panels\' texts painted');
 }
 overFrame.panels = refreshPanels;
+
+/** The atlas packed again in this frame where a text found no room in it, and the panels brought up to date again
+ *  in the new one: left for the next frame's pack, the text was drawn blank for a frame (from `lab ui`'s
+ *  `guideSwitch` after the tips' table filled the atlas: a boss's whole first paragraph, 0.63% of the frame). An
+ *  atlas emptied (too small, grown) has every text to paint again, all of them now. */
+function roomMadeNow(ratio: number, scalesChanged: boolean, layoutRan: boolean): void {
+  keepAtlas();
+  if (atlasRepacks.count === lastRepacks) return;
+  lastRepacks = atlasRepacks.count;
+  if (atlasRepacks.emptied !== lastEmptied) {
+    lastEmptied = atlasRepacks.emptied;
+    paintWhole();
+    beginPaints();
+  }
+  // (what binds a picture of its own to the atlas, the minimap's arrows, binds it again in the new one)
+  for (const fn of afterAtlasListeners) fn(ratio);
+  holdLayout(() => {
+    for (const panel of roots) panel.refreshTree(ratio, true, scalesChanged, layoutRan, true);
+  });
+}
 // (faded out for a draw apart, never taken out of the layout: shown and hidden by `display`, every panel was laid
 // out twice a frame while the guide's portraits were drawn, and every screen's sheet followed its page again, the
 // open guide 57 ms a frame till all were made)

@@ -6,6 +6,7 @@ import { boxOf as drawnBox, middleOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import { showDecision } from '../../../src/ui/hud';
 import { askNow, putAway } from '../../../src/perf/consent';
+import { recorder } from '../../../src/perf/recorder';
 import { closeDecision, linesOf, unfolded } from './uiDecision';
 
 /** What a state found besides its boxes: lines for its report, and its problems. */
@@ -39,8 +40,12 @@ function boxOf(selector: string): DOMRect | null {
 const overlap = (a: DOMRect, b: DOMRect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-/** The prompt shown over the lobby. */
+/** The prompt shown over the lobby: any slow stretch the game found itself let go first, as the game's look at it
+ *  each second puts away a prompt asked for another (the lab's stepped frames read slow: on the lent laptop one was
+ *  found before `perfAsk`, and its prompt was put away under the check, "the prompt isn't shown"). Asked, the
+ *  session asks no more, so none is found after. */
 export async function openPerfAsk(lab: Lab): Promise<void> {
+  recorder.release();
   await askNow();
   await lab.step(1);
 }

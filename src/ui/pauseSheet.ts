@@ -116,6 +116,10 @@ const DEVELOPER: Sheet = [
   { at: '.dv-mode-label', box: { alignSelf: 'center', padding: [3, 16], border: 1 },
     look: () => ({ fill: alpha(hexAccent(), 0.12), border: accent() }),
     text: { face: 'display', weight: 700, size: 14, spacing: 2, upper: true, color: HIGHLIGHT, whole: true } },
+  // (none on a short screen, the build line's DEV MODE and the screen's DEV tab saying it there: its row was what
+  // the Performance tab lacked on a phone before full screen, which scrolled with a recording and a profile shown,
+  // lab ui --states pausePerformanceTouch --screen 751x298@3.75)
+  { at: '.dv-mode-label', when: SHORT, box: { display: 'none' } },
   { at: 'body:has(.dv-help) #pause .build-info', before: { says: 'DEV MODE · ', text: { color: HIGHLIGHT, weight: 700 } } },
   // the pages' cell scrolling (`#pause .pb-pages { overflow-y: auto }`), the box round it held: a cell that scrolls
   // is sized by taffy below its content, so what's in a page has sizes of its own (the keyboard, the mouse)
@@ -208,7 +212,8 @@ const SHEET: Sheet = [
   { at: '.opt-row input', box: { width: 16, height: 16, margin: [3, 3, 3, 4], shrink: 0 } },
   { at: '.pb-opts .opt-row', box: () => ({ justify: 'start', margin: SHORT() ? [1, 0, 5, 0] : [4, 0, 14, 0],
     gap: SHORT() ? 4 : 8 }) },
-  { at: '.pb-opts .quality-row', box: { direction: 'column', alignItems: 'start', gap: 6 } },
+  // (closer on a short screen: a phone's Performance tab before full screen ran a px past its menu)
+  { at: '.pb-opts .quality-row', box: () => ({ direction: 'column', alignItems: 'start', gap: SHORT() ? 4 : 6 }) },
   { at: '.pb-opts .quality-row > span', text: { size: 13, color: INK_DIM } },
   // (a choice at its row's start, as CSS's `inline-flex` stands it: the shared controls centre it, as the card's)
   { at: '.pb-opts .quality-row > .seg', box: { alignSelf: 'start' } },

@@ -13,7 +13,7 @@ import { storeOf } from '../../../src/loot/profile';
 import { panelsOpen, renderMenu, STORE_EXCHANGE } from '../../../src/ui/menus';
 import { hideTooltip } from '../../../src/ui/tooltip';
 import { showPanels, panelsBack } from './lobbyPanels';
-import { boxOf, middleOf, type Lab, type PagePoint } from './lab';
+import { boxOf, middleOf, seenOf, type Lab, type PagePoint } from './lab';
 import { asked, type Found } from './uiKit';
 import type { Item } from '../../../src/types';
 
@@ -63,7 +63,9 @@ export async function openExchange(lab: Lab, touch: boolean): Promise<void> {
     G.player.walkTo = null;
   }
   await showPanels(lab, 'chest');
-  railTurned = !document.getElementById('inventory')?.checkVisibility();
+  // (seen as the kit draws it: the page's own, out of sight, is always "visible")
+  const inventory = document.getElementById('inventory');
+  railTurned = !inventory || !seenOf(inventory);
   const gearTab = document.querySelector<HTMLElement>('#lobby-rail [data-lt="gear"]');
   if (railTurned && gearTab) {
     if (touch) await lab.tap(middleOf(gearTab));

@@ -22,7 +22,7 @@ async function openLogTouch(lab: Lab): Promise<void> {
  * stick's pad reaches up under it).
  */
 function logTouchShown(): Found {
-  const found = logShown();
+  const found = logShown('logTouch');
   if (logListed.lines < 0) return found;
   if (!document.body.classList.contains('touch')) {
     found.problems.push('log on touch: the tap left the page out of touch mode');

@@ -16,8 +16,9 @@ export const INSPECT_CANARY = {
   name: 'the inspect window leaves the window', what: 'the box moved down past the window\'s foot',
 };
 export const ASK_CANARY = { name: 'the ask to be friends lies over the inspect window', what: 'the ask shown over it' };
-/** where a tap lands to put the page in touch mode, as shares of the window, and the frames after it */
-const TAP_AT = { x: 0.5, y: 0.4 };
+/** how far into the window's corner a tap lands to put the page in touch mode (css px: on its padding), and the
+ *  frames after it */
+const CORNER_IN = 6;
 const TOUCH_FRAMES = 2;
 /** the least height of a button on touch (css px): a finger's */
 const FINGER_PX = 32;
@@ -26,13 +27,17 @@ const KIT_FRAMES = 3;
 /** the class that shows the ask over the window for the canary (the kit's sheet lets it through) */
 const ASK_SHOWN = 'lab-shown';
 
-/** The window up over this game's own hero, the ask to be friends shown with it; on `touch`, in touch mode. */
+/** The window up over this game's own hero, the ask to be friends shown with it; on `touch`, in touch mode, put there
+ *  by a tap in the window's corner: a tap on the world walked the hero to the campfire where the co-op states left
+ *  him, and its dialog opened over the window ("the button Close isn't the element at its middle"). */
 export async function openInspectState(lab: Lab, touch: boolean): Promise<void> {
+  openInspect(G.player);
   if (touch && !document.body.classList.contains('touch')) {
-    await lab.tap({ x: innerWidth * TAP_AT.x, y: innerHeight * TAP_AT.y });
+    await lab.step(KIT_FRAMES);
+    const box = boxOf(document.querySelector('#inspect .modal-box')!);
+    await lab.tap({ x: box.left + CORNER_IN, y: box.top + CORNER_IN });
     await lab.step(TOUCH_FRAMES);
   }
-  openInspect(G.player);
   document.querySelector('#befriend-ask-text')!.innerHTML = '<b>LongPartnerTag16</b> asks to be friends';
   document.querySelector('#befriend-ask')!.classList.remove('hidden');
   await lab.step(1);

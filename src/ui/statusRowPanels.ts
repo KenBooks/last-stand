@@ -101,6 +101,36 @@ function sayAt(panel: Panel, element: HTMLElement | null, style: TextStyle, scal
   panel.say(element!.textContent!, { ...style, size, shadows });
 }
 
+/** The row's span as drawn (css px): its icons' and their times left's edges. */
+export interface RowSpan { left: number; top: number; right: number; foot: number }
+/** the span being gathered this frame, and the last frame's whole (null with no effect shown) */
+let gathering: RowSpan | null = null;
+let span: RowSpan | null = null;
+
+/** Where the row stands as last drawn (css px; null with no effect shown): where the co-op chat's lines must keep
+ *  clear of it (`chatPanels.ts`), as both stand in the window's left column where the corner has no room. */
+export const statusRowSpan = (): RowSpan | null => span;
+
+/** `box` and `foot` taken into the span being gathered. */
+function gather(box: Edges, foot: number): void {
+  const right = box.left + box.width;
+  if (!gathering) {
+    gathering = { left: box.left, top: box.top, right, foot };
+    return;
+  }
+  gathering.left = Math.min(gathering.left, box.left);
+  gathering.top = Math.min(gathering.top, box.top);
+  gathering.right = Math.max(gathering.right, right);
+  gathering.foot = Math.max(gathering.foot, foot);
+}
+
+/** The foot of icon `icon` as laid out (css px): its box's, or its time left's under it. */
+function footOf(icon: HTMLElement, box: Edges): number {
+  const left = icon.querySelector<HTMLElement>('.bt');
+  const under = left?.textContent ? left.getBoundingClientRect().bottom : 0;
+  return Math.max(box.top + box.height, under);
+}
+
 /** Icon `icon` drawn where the page lays it out. */
 function follow(icon: HTMLElement, it: Drawn): void {
   const touch = input.touchMode;
@@ -114,6 +144,7 @@ function follow(icon: HTMLElement, it: Drawn): void {
   // (its fade in, `status-in`, read off the page: none under reduced motion)
   const opacity = icon.getAnimations().length ? Number(getComputedStyle(icon).opacity) : 1;
   standAt(it.box, box, true);
+  gather(box, footOf(icon, box));
   it.box.style({ border: scale });
   it.box.look({
     fill: [mixed(rgb, 0.22, FILL_BASE), FILL_TO], radial: { y: 0.45, stop: 0.8 }, border: mixed(rgb, 0.55, [0, 0, 0]),
@@ -187,6 +218,7 @@ function glyphOf(glyph: Panel, icon: HTMLElement): void {
 function clear(): void {
   for (const it of drawn.values()) for (const panel of Object.values(it)) panel.remove();
   drawn.clear();
+  span = null;
 }
 
 /** The row brought up to the page's. */
@@ -204,6 +236,7 @@ function followRow(): void {
     return;
   }
   root ??= new Panel(null, { position: 'absolute', inset: 0 });
+  gathering = null;
   for (const element of [...drawn.keys()]) {
     if (showing.includes(element)) continue;
     for (const panel of Object.values(drawn.get(element)!)) panel.remove();
@@ -214,6 +247,7 @@ function followRow(): void {
     if (!it) drawn.set(icon, it = make());
     follow(icon, it);
   }
+  span = gathering;
 }
 
 /** The status row drawn by the engine from now on, the page's laid out in its place painting nothing. */

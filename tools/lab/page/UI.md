@@ -16,8 +16,17 @@ place, never at the end.
   hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
   page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch
   state after it read the planted share as the page's, and passed).
+- `uiChat.ts`, `uiStates/chat.ts`, `chatOpen.ts`, `chatTouch.ts`: the chat's button is held to its side at the
+  touch controls' scale (`BUTTON_SIDE` times `--touch`, `touchScale`): on a phone (832x384@3.75) touch draws it
+  at 35 px, and the check, held to the desktop's side, failed there. Every problem is led by the state's own
+  name (`chatChecked(state, ...)`), as the three states share the check: one said under another's name was
+  looked for in the wrong state.
 - `uiCloudIdentity` uses explicit account snapshots with the real identity renderer inside Save Slots: Google email/logo, linked methods, passkey/code distinction, legacy Google sessions and hostile email text. Its canary removes the email; service OAuth/session persistence is checked separately in `server/saves/test/google.test.mjs`.
 - `uiCloudIdentity.ts`: the service's health is asked once a visit (`serviceHealth` in `loot/cloudApi.ts`), so the state forgets it before and after its stub answers: a state before it asked the lab's server, and Google's button stayed hidden in a run of every state, alone it passed.
+- `uiCoop.ts`: a state that picks a colour picks one the hero doesn't wear already (`pickFor`, the hero's own
+  colour or his class's native dye counted taken): a warrior's Blue, his own, drew no change and failed
+  `coopTouch`. Touch mode is entered by a tap on the dialog's own corner (`CORNER_IN`), never the world: a tap
+  on the village walked him to the campfire, whose use opened the dialog again offline and asked production.
 - `uiDecision.ts`: the choice drawn by the kit is read off its panels (`decisionShown`), its unfolding finished by
   the kit's clock (`unfolded`: `finishMotion` and three frames; 60 frames stepped moved the scene behind it). The
   mouse over Bank is read right after `lab.mouseTo`, before any step: `lab.step` writes the lab's own mouse into
@@ -32,6 +41,18 @@ place, never at the end.
   the state stops that walk. Its canary turns the exchange off (`STORE_EXCHANGE.on`).
 - `uiFullScreen` also checks the `?keyboardLock=0` comparison with a lock-capable browser spy: no lock call, fullscreen remains available, and browser-owned Escape still opens pause. The lab never engages a real native keyboard hook; passing it cannot rule out a native Chrome input delay.
 - `uiFullScreen` checks both manual fullscreen controls at the activating pointer event and their click. The auto listener must make no request on either control; the control makes exactly one. Keep each touch phase's request count relative to the start of that phase, because earlier manual requests are counted by the same spy.
+- `uiGlow.ts`: the glow's canaries are planted on the focal item (`.focal`), not `:hover`, which the lab's
+  mouse no longer gives once a touch state before it ran; the fade's canary sets its `transition` important,
+  as `.kit-mirror *` takes every transition off, and its loop runs on a child of the glow, cancelled as it's
+  put back. Its store is read seen by `seenOf` (as `uiExchange.ts`'s): a kit panel's element is out of sight
+  and always "visible" to `checkVisibility`.
+- `uiInspect.ts`: Inspect is opened before touch mode is entered, by a tap on its own dialog's corner
+  (`CORNER_IN`): the tap at a fixed point that came first landed on the world after the village states.
+- `uiLog.ts`, `uiStates/log.ts`, `logLobby.ts`, `logTouch.ts`: the log is read once it has settled
+  (`logSettled`: its drawn box unchanged frame to frame, 120 frames at most, else it throws), each element by
+  `seenOf` (its kit panel's element is never hidden to the page), and each problem led by the state's name
+  (`logShown(state)`). On touch the log stands at the left edge's middle, where developer mode's DEV tab stood
+  over it: the tab stands at the left edge's foot on touch (`src/dev/dev.scss`).
 - `uiNet.ts`, `uiStates/net.ts`: the network overlay's words are held to their own widths (`Panel.wordsWide`
   against the panel's drawn box): the kit draws a panel's words across its box, and its "Server" and "Partners",
   said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a
@@ -45,6 +66,9 @@ place, never at the end.
   at a first tap: opened at 832x384 the row's lengths summed the other way and it held. `pauseReportTouch` opens it
   so, a profile sent; its canary plants a rule pulling the note up (`plantInPause`). At 751x298 itself the tab with
   a profile sent scrolls some 32 px, on main too (13.75 px with developer mode's label set aside as well).
+  `pausePerformanceTouch` opens it in touch mode with a profile listed, on the short screens a phone has: the
+  recording's row stands in the first column under the network's, and developer mode's label is hidden there
+  (`SHORT` in `ui/pauseSheet.ts`), so it fits 832x384 and 751x298 without a scroll.
 - `uiPause.pauseColourChecked` checks all twelve solo colour swatches plus Any, actual 40 px touch targets, and a real Settings pick being selected/saved/worn. A touch fixture must tap: switching to mouse input changes touch sizing before its press lands. `coopPickColour` drives the live party picker, while its explicit request mode tests a competing request that became occupied in flight.
 - `uiPause.pauseShown` reads the pages' own cell (`.pb-pages`), which is what scrolls: the box round it never does, and read alone it called every tab unscrolled, its canary's row twice the window's height unseen on every tab. Developer mode's help on the Controls page (`.dv-help`, 240 px, dev builds and previews alone) is set aside while it measures: the lab's is a dev build, and with it every tab scrolled here where no player's does. On a phone held sideways the Performance tab with a profile listed scrolled 23 px, on main too: Send the report stands beside Profile this spot now (`ui --states pausePerformance --screen 844x390@3`).
 - `uiPause.ts`, `uiStates/pauseReport.ts`: the Performance tab as it opens (`pauseReport`: Start recording and Send
@@ -54,12 +78,16 @@ place, never at the end.
   `ui --states pausePerformance --ab` stopped on main's side at a null. A state added while the lab's server was up was left out of its `--states`
   without a word (the server had read the folder as it started): the folder is in the server's stamp now
   (`node/codeStamp.mjs`), so the next command restarts it.
-- `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone.
+- `uiPerfAsk.ts`, `uiStates/decisionTouch.ts`: a canary's plant must land where it's judged: the prompt's moved to the window's top, onto the choice (moved down to the middle it left the choice on a 1080 screen, and went unseen on main), and the choice's padding is planted and judged on a short screen alone. The game's own slow stretch (`recorder.pending()`) puts away a prompt asked for another, so `openPerfAsk`
+  lets it go first (`recorder.release()`): after the fight's states the prompt was put away the frame it came.
 - `uiPerfLow.ts`, `uiStates/perfLow.ts`: the overlay's panels are found by the page's elements they're drawn for
   (`drawnFor` in `ui/kit/press.ts`), which main has, so `--ab` measures main's overlay too: through an export of
   `diagPanels.ts` of its own, main's side read "no overlay" and passed. Its rates are frames on the lab's clock's
   grid (15.625, 80 and 250 ms): at 1000/60 one side read 60 and the other 61. Mini's frame rate is said wrapped, so it
   has no `wordsWide`: its box is held to its words measured (`measure` in `overlay/paint.ts`).
+- `uiSheet.ts`: `touchGear` enters touch mode by a tap on a shown panel's corner (`TAPPED_PANELS`, the stash,
+  the equipment, the rail), never the world, and says what lay under its press when it finds no item there
+  (`elementUnder`, the stash seen, the rail turned): `sheetTouch` stopped in the full run, alone it passed.
 - `uiSkillTips.ts`, `uiStates/skillTips.ts`: a slot the engine draws is reached where nothing of the page lies over
   its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
   after a touch state the game stayed in touch mode, the skill bar hidden, and main's side found 0 of 0 skills and
@@ -77,3 +105,6 @@ place, never at the end.
   canaries (the row moved onto the bars, its lines stacked the other way, the row out of its place: off the bar's
   end, or six across in the corner; touch has the first two). `statusManyChat` shows the co-op chat's lines with
   it, which no icon may lie on (its canary moves the row onto them).
+- `uiTouch.ts`: after each state closes, `ui.ts` gives the mouse back (`mouseBack`: a move that moves, out of
+  touch mode): a touch state left the game in touch mode, and the states after it read the touch layout, the
+  skill bar hidden.

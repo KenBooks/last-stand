@@ -15,8 +15,8 @@ import * as menus from '../../../src/ui/menus';
 import { panelsBack, showPanels } from './lobbyPanels';
 import { hideTooltip } from '../../../src/ui/tooltip';
 import type { Item, Slot } from '../../../src/types';
-import { boxOf, middleOf, realWait } from './lab';
-import type { Lab, Pictured } from './lab';
+import { boxOf, elementUnder, middleOf, realWait, seenOf } from './lab';
+import type { Lab, PagePoint, Pictured } from './lab';
 
 /** What a check found: lines for its report, and its problems. */
 export interface SheetFound {
@@ -24,8 +24,10 @@ export interface SheetFound {
   problems: string[];
 }
 
-/** where a finger taps the world to put the page in touch mode, as shares of the window (clear of the panels) */
-const TAP_AT = { x: 0.62, y: 0.15 };
+/** the lobby's panels a finger taps the corner of to put the page in touch mode, the first drawn of them */
+const TAPPED_PANELS = ['#stash', '#equip', '#lobby-rail'];
+/** how far into a panel's corner the finger taps (css px): on its padding, clear of its buttons */
+const CORNER_IN = 3;
 /** frames run after a tap, for the page to follow it */
 const TAP_FRAMES = 2;
 /** the least height of the sheet's buttons (css px): a finger's */
@@ -65,17 +67,32 @@ async function tap(lab: Lab, at: { x: number; y: number }): Promise<void> {
  * spot, and the tap opened a stash item's sheet, which the item's own tap then closed on its backdrop.
  */
 async function touchGear(lab: Lab): Promise<void> {
-  const world = { x: innerWidth * TAP_AT.x, y: innerHeight * TAP_AT.y };
-  if (!document.body.classList.contains('touch')) await tap(lab, world);
-  if (!document.body.classList.contains('touch')) throw new Error('lab: ui: the tap left the page out of touch mode');
   await showPanels(lab, 'chest');
-  railTurned = !document.getElementById('stash')?.checkVisibility();
+  if (!document.body.classList.contains('touch')) await tap(lab, panelCorner());
+  if (!document.body.classList.contains('touch')) throw new Error('lab: ui: the tap left the page out of touch mode');
+  // (seen as the kit draws it: the page's stash is out of sight and always "visible", so after the states before it
+  // left the rail on the hero, the rail was never turned and the tap fell on the world: "the tap opened no sheet")
+  const stash = document.getElementById('stash');
+  railTurned = !stash || !seenOf(stash);
   const gearTab = document.querySelector<HTMLElement>('#lobby-rail [data-lt="gear"]');
   if (railTurned && gearTab) await tap(lab, middleOf(gearTab));
-  if (!document.getElementById('stash')?.checkVisibility()) throw new Error("lab: ui: the stash isn't shown");
+  if (!stash || !seenOf(stash)) throw new Error("lab: ui: the stash isn't shown");
   if (!document.getElementById('item-sheet')!.classList.contains('hidden')) {
     throw new Error('lab: ui: a sheet was open before the item was tapped');
   }
+}
+
+/** Where a finger taps to put the page in touch mode: a drawn panel's corner. A tap on the world walks the hero, and
+ *  where the states before left him (the co-op ones by the campfire) it took him to the campfire, whose dialog opened
+ *  over the stash: "the tap opened no sheet" in a run of every state. */
+function panelCorner(): PagePoint {
+  for (const selector of TAPPED_PANELS) {
+    const panel = document.querySelector<HTMLElement>(selector);
+    if (!panel || !seenOf(panel)) continue;
+    const box = boxOf(panel);
+    return { x: box.left + CORNER_IN, y: box.top + CORNER_IN };
+  }
+  throw new Error('lab: ui: none of the lobby\'s panels is drawn to tap');
 }
 
 /** The hero's own stash and worn item back, the rail turned back to the hero, the mouse moved (mouse mode again). */
@@ -121,8 +138,12 @@ export async function openSheetTouch(lab: Lab): Promise<void> {
   const at = middleOf(item);
   await tap(lab, at);
   if (document.getElementById('item-sheet')!.classList.contains('hidden')) {
-    const under = named(document.elementFromPoint(at.x, at.y));
-    throw new Error(`lab: ui: the tap opened no sheet (under the finger: ${under})`);
+    const under = named(elementUnder(at.x, at.y));
+    const where = `${at.x.toFixed(0)},${at.y.toFixed(0)}`;
+    const stash = document.getElementById('stash');
+    const how = `the item at ${where}, the stash ${stash && seenOf(stash) ? 'seen' : 'unseen'}, `
+      + `the rail ${railTurned ? 'turned' : 'not turned'}`;
+    throw new Error(`lab: ui: the tap opened no sheet (under the finger: ${under}; ${how})`);
   }
 }
 

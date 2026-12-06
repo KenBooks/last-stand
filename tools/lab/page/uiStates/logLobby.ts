@@ -2,7 +2,7 @@
 // (`../uiLog.ts`).
 import { G } from '../../../../src/state';
 import type { Lab } from '../lab';
-import { closeLog, LOG_FRAMES, logListed, logShown, logStrikes } from '../uiLog';
+import { closeLog, logListed, logSettled, logShown, logStrikes } from '../uiLog';
 import type { Steps } from '../uiKit';
 
 /** the frames a lobby's training dummy has to rise in */
@@ -16,13 +16,13 @@ async function openLogLobby(lab: Lab): Promise<void> {
   const game = await logStrikes(dummy);
   if (!game) return;
   logListed.lines = game.battleLogLines().length;
-  await lab.step(LOG_FRAMES);
+  await logSettled(lab);
 }
 
 const STATE: Steps = {
   order: 130,
   open: openLogLobby,
   close: closeLog,
-  check: logShown,
+  check: () => logShown('logLobby'),
 };
 export default STATE;

@@ -7,6 +7,6 @@ const STATE: Steps = {
   inRun: true,
   open: openLog,
   close: closeLog,
-  check: logShown,
+  check: () => logShown('log'),
 };
 export default STATE;
