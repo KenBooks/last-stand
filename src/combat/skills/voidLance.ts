@@ -24,6 +24,9 @@ import type { ChannelSkill, Needs } from './types';
 import type { LightSlot } from '../../fx/lights';
 import { addField } from '../../entities/corpse';
 import { GRAVITY, type Field } from '../../entities/ragdoll';
+import { queryFoeRay } from '../../world/foeGrid';
+
+const _lanceFoes: Enemy[] = [];
 
 type Def = Needs<'damage' | 'length' | 'width'>;
 
@@ -483,7 +486,9 @@ const skill: ChannelSkill<LanceState> = {
     st.tick += dt;
     if (st.tick >= TICK) {
       st.tick -= TICK;
-      for (const e of G.enemies) {
+      queryFoeRay(from.x, from.z, _dir.x * len, _dir.z * len, w * 0.5, _lanceFoes);
+      for (let i = 0; i < _lanceFoes.length; i++) {
+        const e = _lanceFoes[i];
         if (!e.alive) continue;
         const ex = e.pos.x - from.x, ez = e.pos.z - from.z;
         const proj = ex * _dir.x + ez * _dir.z;
@@ -500,6 +505,7 @@ const skill: ChannelSkill<LanceState> = {
           burst(new Vec3(e.pos.x, 1.1, e.pos.z), { count: 4, color: 0x5dffa8, speed: 3, life: 0.3, size: 0.25 });
         }
       }
+      _lanceFoes.length = 0;
     }
   },
 

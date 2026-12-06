@@ -182,9 +182,15 @@ export function trackFoeGridStep(
   if (d > gridDrift) gridDrift = d;
 }
 
-/** Notify the batch that a dead foe was spliced out of `G.enemies` so mid-tick spawns stay detectable. */
-export function trackFoeGridRemove(): void {
+/** Notify the batch that a foe was spliced out of `G.enemies`; marks dirty if removed alive so queries drop it. */
+export function trackFoeGridRemove(alive = false): void {
   if (gridListLen > 0) gridListLen--;
+  if (alive) gridDirty = true;
+}
+
+/** Force a lazy rebuild before the next spatial query (e.g. after a foe blinks or is spliced out outside updateEnemies). */
+export function markFoeGridDirty(): void {
+  gridDirty = true;
 }
 
 /** Drop cached `Enemy` references when the enemy list is cleared. */
@@ -230,6 +236,8 @@ export function separateFoeGrid(
   const n = list.length;
   if (n < 2) return;
   ensureCapacity(n);
+  // Separation rewrites the shared SoA buffers with only separable foes; any later query must rebuild the full grid.
+  gridDirty = true;
 
   let count = 0;
   let maxR = 0;
@@ -556,12 +564,21 @@ export function queryFoeBox(
     for (let cx = minCx; cx <= maxCx; cx++) {
       for (let i = cellHead[hashCell(cx, cz)]; i !== -1; i = cellNext[i]) {
         if (cellX[i] !== cx || cellZ[i] !== cz) continue;
-        found = insertSorted(scratchIndices, found, i);
+        scratchIndices[found++] = i;
       }
     }
   }
+  if (found > 1) scratchIndices.subarray(0, found).sort();
   for (let k = 0; k < found; k++) out.push(gridFoe[scratchIndices[k]]!);
   return found;
+}
+
+/**
+ * Append every indexed alive foe whose XZ center could lie within `radius + foe.radius` of `(x, z)`
+ * into `out` in deterministic `G.enemies` order (caller still applies exact circle/arc tests).
+ */
+export function queryFoeRadius(x: number, z: number, radius: number, out: Enemy[]): number {
+  return queryFoeBox(x - radius, z - radius, x + radius, z + radius, out);
 }
 
 /**

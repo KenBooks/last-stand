@@ -9,7 +9,7 @@ import { buildModel } from './models/index';
 import { reachOf, readyHulls, type Reach } from './models/hulls';
 import { groundHeight } from '../world/ground';
 import { resolveWorld } from '../world/collision';
-import { beginFoeGridBatch, clearFoeGrid, endFoeGridBatch, trackFoeGridRemove, trackFoeGridStep } from '../world/foeGrid';
+import { beginFoeGridBatch, clearFoeGrid, endFoeGridBatch, markFoeGridDirty, trackFoeGridRemove, trackFoeGridStep } from '../world/foeGrid';
 import { TRAMPLES_FROM, trampleProps } from '../world/destructible';
 import { AI, fx, lured } from './enemyAI';
 import { carrying, flown, HAND_OFF, placeBefore, throwOf, tipOf, tossOf, type Carry, type Toss } from './carry';
@@ -108,6 +108,7 @@ import {
   pushSwarmAura, pushSwarmFoe, selectFeaturedLive, setFeaturedLiveIds, swarmFocusParams,
 } from './models/swarmBank';
 import { isSwarmWasmActive, markWasmSeparated, stepSwarmWasm, wasmFlowMatches } from './swarmWasm';
+import { flowFieldForWasm } from '../world/navigation';
 import {
   clearSwarmCore, isSwarmCoreActive, releaseSwarmCoreSlot, SC_OUT_IN_VIEW, SC_OUT_PACKED,
   setSwarmCoreFrameActive, stepAndPackSwarmCore,
@@ -316,8 +317,15 @@ export class Enemy {
   swarmFastPath = false;
   /** Per-frame visibility/featured/packed output bitmask written by `SwarmCore`. */
   swarmOutFlags = 0;
+  /** Frame stamp matching `swarmFrameNum` when this foe should be integrated by `SwarmCore` (replaces per-frame `Set`). */
+  swarmIntegStamp = 0;
+  /** True when the WASM slot's 6 FX/action fields are already zeroed, avoiding redundant writes on healthy fast-path foes. */
+  swarmFxClean = true;
+  /** True once removed from `G.enemies` or disposed (O(1) arena membership check for burns/effects). */
+  removed = false;
 
   get swarmScale(): number { return this.unitScale; }
+  markInSwarm(): void { this.inSwarm = true; }
   syncSwarmYFromWasm(y: number): void { this.swarmY = y; }
   /** This foe's looks (dissolve, frozen, char, hit: the swarm look's) and its action's clip into its kept slot. */
   writeSwarmFxToSlot(looks: Float32Array, clipArr: Uint8Array, clipTArr: Float32Array, slot: number): void {
@@ -631,6 +639,7 @@ export class Enemy {
     }
     this.cancelAction();
     this.pos.set(x, this.pos.y, z);
+    markFoeGridDirty();
     this.vel.set(0, 0, 0);
     this.knock.set(0, 0, 0);
     this.formAgain();
@@ -843,7 +852,13 @@ export class Enemy {
 
   /** Phase 1 of the Rust WASM SoA tick: timers + AI decisions only (movement/collision/separation runs in WASM).
    *  Returns `'wasm'` if this foe should be finished after the WASM step, `'done'` if already finished, or `'remove'` if dead. */
-  updatePreWasm(dt: number, coreFast = false): 'wasm' | 'done' | 'remove' {
+  updatePreWasm(
+    dt: number,
+    coreFast = false,
+    flowSlot = -1,
+    flowTrample = false,
+    flowMaxR = -1,
+  ): 'wasm' | 'done' | 'remove' {
     const t = G.time;
     this.wasmFlowSteer = false;
     this.swarmFastPath = false;
@@ -854,20 +869,25 @@ export class Enemy {
     // Zero-overhead fast path for healthy distant flow-steered swarming foes: Rust handles flow steering, target yaw,
     // integration, separation, ground-Y damp, frustum culling, and direct GPU instance packing in one pass.
     if (
-      coreFast && this.pooled && !this.rig && !this.action && !this.lure && !this.def.evade
+      coreFast && flowSlot >= 0 && this.pooled && !this.rig && !this.action && !this.lure && !this.def.evade
       && this.hitT === 0 && this.chill === 0 && this.burning === 0 && this.frozen === 0
       && this.dazed === 0 && this.rooted === 0 && this.ducked === 0 && this.forming === 0
       && this.weak === 0 && this.fxFrozen < 0.001 && this.fxChar === 0 && this.fxDissolve === 0
       && (this.def.ai === 'melee' || this.def.ai === 'slam')
+      && (this.radius >= TRAMPLES_FROM) === flowTrample && this.radius <= flowMaxR
     ) {
       const target = (this.target && this.target.active && G.players.length <= 1) ? this.target : this.pickTarget();
-      if (target) {
-        const minRange = this.def.throws
-          ? Math.max(16.5, this.def.range + target.radius + 2.0)
-          : Math.max(12.0, this.def.range + target.radius + 2.0);
+      if (target && target.slot === flowSlot) {
+        const meleeRange = this.def.range + target.radius + 2.0;
+        // Keep 12 m for `melee` AI so normal-wave JS flanking seek stays identical; `slam` AI never flanks
+        // (it purely calls chase() when not slamming/throwing), so cooldown throwers/slammers stay on SwarmCore
+        // down to 8 m and only drop to JS at 16.5 m when a throw cooldown is actually ready (cd <= dt).
+        const minRange = (this.def.throws && this.cd <= dt)
+          ? Math.max(16.5, meleeRange)
+          : (this.def.ai === 'melee' ? Math.max(12.0, meleeRange) : Math.max(8.0, meleeRange));
         const dx = target.pos.x - this.pos.x;
         const dz = target.pos.z - this.pos.z;
-        if (dx * dx + dz * dz > minRange * minRange && wasmFlowMatches(this)) {
+        if (dx * dx + dz * dz > minRange * minRange) {
           this.wasmFlowSteer = true;
           this.swarmFastPath = true;
           this.cd -= dt;
@@ -883,8 +903,8 @@ export class Enemy {
   /** Phase 3 of the Rust WASM SoA tick: animate/pack GPU swarm instance + updateLooks after WASM moved & separated. */
   updatePostWasm(dt: number, coreActive = false): void {
     const t = G.time;
+    const of = this.swarmOutFlags;
     if (coreActive && this.pooled && !this.rig && !this.corpse && this.alive && this.deadT < 0 && this.spawning <= 0 && !this.tossed) {
-      const of = this.swarmOutFlags;
       const packed = (of & SC_OUT_PACKED) !== 0;
       const inFrustum = (of & SC_OUT_IN_VIEW) !== 0;
       if (packed || !inFrustum) {
@@ -902,7 +922,9 @@ export class Enemy {
       }
     }
     const frozen = this.frozen > 0;
-    if (this.radius >= TRAMPLES_FROM && !G.arena.room) trampleProps(this.pos.x, this.pos.z, this.radius);
+    if (this.radius >= TRAMPLES_FROM && !G.arena.room) {
+      trampleProps(this.pos.x, this.pos.z, this.radius);
+    }
     const speedK = Math.hypot(this.vel.x, this.vel.z) / Math.max(this.speed, 1e-3);
     this.animate(frozen && !this.meter ? 0 : dt, frozen ? this.frozenAt : t, Math.min(1, speedK));
     if (!frozen) this.frozenAt = t;
@@ -1452,6 +1474,7 @@ export class Enemy {
   get castsShadow(): boolean { return !this.training && !this.corpse?.fading && !this.goneTo; }
 
   dispose(): void {
+    this.removed = true;
     releaseSwarmCoreSlot(this);
     if (this.corpse) liveCorpses = Math.max(0, liveCorpses - 1);
     removeLabel(this.bar);
@@ -1513,22 +1536,33 @@ export function updateEnemies(dt: number): void {
   }
   try {
     if (useCore) {
-      wasmPostList.length = 0;
-      wasmIntegrateSet.clear();
+      let sampleR = 0;
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e.alive && e.pooled && !e.boss && !e.guard && (e.def.ai === 'melee' || e.def.ai === 'slam')) {
+          sampleR = e.radius;
+          break;
+        }
+      }
+      const flow = flowFieldForWasm(sampleR);
+      const flowSlot = flow ? flow.slot : -1;
+      const flowTrample = flow ? flow.trample : false;
+      const flowMaxR = flow ? flow.r : -1;
+      const stamp = swarmFrameNum;
       for (let i = list.length - 1; i >= 0; i--) {
         const e = list[i];
         const ox = e.pos.x, oz = e.pos.z;
-        const res = e.updatePreWasm(dt, true);
+        const res = e.updatePreWasm(dt, true, flowSlot, flowTrample, flowMaxR);
         if (res === 'remove') {
+          e.removed = true;
           releaseSwarmCoreSlot(e);
           if (e.pooled) e.dispose();
           else pendingDispose.push(e);
           list[i] = list[list.length - 1];
           list.pop();
-          trackFoeGridRemove();
+          trackFoeGridRemove(e.alive);
         } else if (res === 'wasm') {
-          wasmPostList.push(e);
-          wasmIntegrateSet.add(e);
+          e.swarmIntegStamp = stamp;
         } else {
           trackFoeGridStep(ox, oz, e.pos.x, e.pos.z, list);
         }
@@ -1539,17 +1573,20 @@ export function updateEnemies(dt: number): void {
       }
       const { focusX, focusZ, targetLive, farStart, farEnd } = swarmFocusParams(list.length);
       const stepRes = stepAndPackSwarmCore(
-        list, wasmIntegrateSet, dt, _frustum, focusX, focusZ, targetLive, farStart, farEnd, wasmFlowMatches,
+        list, stamp, dt, _frustum, focusX, focusZ, targetLive, farStart, farEnd, wasmFlowMatches,
       );
       if (stepRes) {
         setFeaturedLiveIds(stepRes.featuredIds);
         markWasmSeparated();
+        const post = stepRes.postList;
+        for (let i = 0; i < post.length; i++) {
+          post[i].updatePostWasm(dt, true);
+        }
+      } else {
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].swarmIntegStamp === stamp) list[i].updatePostWasm(dt, false);
+        }
       }
-      for (let i = 0; i < wasmPostList.length; i++) {
-        wasmPostList[i].updatePostWasm(dt, true);
-      }
-      wasmPostList.length = 0;
-      wasmIntegrateSet.clear();
     } else if (isSwarmWasmActive()) {
       wasmPostList.length = 0;
       wasmIntegrateSet.clear();
@@ -1558,12 +1595,13 @@ export function updateEnemies(dt: number): void {
         const ox = e.pos.x, oz = e.pos.z;
         const res = e.updatePreWasm(dt, false);
         if (res === 'remove') {
+          e.removed = true;
           releaseSwarmCoreSlot(e);
           if (e.pooled) e.dispose();
           else pendingDispose.push(e);
           list[i] = list[list.length - 1];
           list.pop();
-          trackFoeGridRemove();
+          trackFoeGridRemove(e.alive);
         } else if (res === 'wasm') {
           wasmPostList.push(e);
           wasmIntegrateSet.add(e);
@@ -1583,11 +1621,12 @@ export function updateEnemies(dt: number): void {
         const e = list[i];
         const ox = e.pos.x, oz = e.pos.z;
         if (!e.update(dt)) {
+          e.removed = true;
           if (e.pooled) e.dispose();
           else pendingDispose.push(e);
           list[i] = list[list.length - 1];
           list.pop();
-          trackFoeGridRemove();
+          trackFoeGridRemove(e.alive);
         } else {
           trackFoeGridStep(ox, oz, e.pos.x, e.pos.z, list);
         }
