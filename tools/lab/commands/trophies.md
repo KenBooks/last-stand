@@ -16,7 +16,8 @@ it, as the lab's frames put the mouse over their aim, `Lab.pointAt`) and then ta
 the move stick's pad puts the game in touch mode, and puts the card away after). Each must open its card naming the
 boss (the card's title alone: its foot names the trophy, which holds the boss's name too), within the window, the
 tap's pinned; the mouse moved off puts the hover's away. Each is pictured as the player sees it. The canary renames
-the boss under the card, which must be found on hover and on tap. Run it at a phone's screen too
+the boss under the card, which must be found on hover and on tap. Hollis's circlet with the hunt done is hovered and
+tapped the same way from the cabinet's stand: its card naming the circlet, its blessing as its stats. Run it at a phone's screen too
 (`--screen 844x390@3`).
 
 **Live trophies** (`page/trophyLives.ts`): with every boss beaten, the Stag of Ash's flames' points must move over 90

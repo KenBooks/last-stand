@@ -8,9 +8,10 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { HOUSES, TROPHIES, TROPHY_AT, type RoomId, type TrophyDef, type TrophyKind, type TrophyPlace } from '../../data/houses';
 import { LEDGER, TROPHY_PLACES } from '../../data/houses/records';
 import { glowOf, part, type TrophyModel } from '../trophyKit';
-import { watchTrophies } from '../../ui/trophyCard';
+import { trophyCardOf, watchTrophies } from '../../ui/trophyCard';
+import { artifactCardOf } from '../../ui/artifactCard';
 import { buildRoomParchment } from '../parchments';
-import { placeCirclet, showCircletForWarmUp } from '../trophies/circlet';
+import { circletPlaced, placeCirclet, showCircletForWarmUp } from '../trophies/circlet';
 import { COVER, openBook } from '../openBook';
 import type { EnemyId } from '../../data/enemies';
 import type { Updater } from '../props';
@@ -552,9 +553,19 @@ export function build(group: Node): Room {
     wallPlates.write(places.filter((p) => p.kind === 'wall').map(plateOf));
     cabinetPlates.write(places.filter((p) => p.kind === 'cabinet').map(plateOf));
   };
-  // (a beaten boss's trophy pointed at, or tapped: a card of what it was, ui/trophyCard.ts)
-  b.updaters.push(watchTrophies(() => places.flatMap((p) => (p.boss && p.trophy?.visible
-    ? [{ boss: p.boss, trophy: p.trophy, slain: p.slain }] : []))));
+  // (a beaten boss's trophy or Hollis's circlet pointed at, or tapped: a card of what it was, ui/trophyCard.ts)
+  b.updaters.push(watchTrophies(() => {
+    const circlet = circletPlaced();
+    return [
+      ...places.flatMap((p) => {
+        if (!p.boss || !p.trophy?.visible) return [];
+        const boss = p.boss, trophy = p.trophy, slain = p.slain;
+        return [{ id: boss, trophy, card: () => trophyCardOf(boss, slain) }];
+      }),
+      // (Hollis's circlet, issue #1188: pointed at, its card as a trophy's)
+      ...(circlet ? [{ id: 'circlet', trophy: circlet, card: () => artifactCardOf() }] : []),
+    ];
+  }));
   let written = false;
   const trophyPlacesShown = (): TrophyPlaceShown[] => places.map((p) => ({
     place: p.id, kind: p.kind, boss: p.boss, shown: p.trophy?.visible ?? false,

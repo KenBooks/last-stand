@@ -351,6 +351,11 @@ export function circletOnShow(out: boolean): void {
   onShow = out;
 }
 
+/** the circlet on its cushion as placed, shown while the hunt is done, else null */
+export function circletPlaced(): Node | null {
+  return placed?.visible ? placed : null;
+}
+
 /** show it only while `shows` (the hunt done: the game passes its own) and it isn't out on a display spot */
 export function refreshCirclet(shows: boolean): void {
   if (placed) placed.visible = shows && !onShow;

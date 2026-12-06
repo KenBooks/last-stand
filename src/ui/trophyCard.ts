@@ -1,11 +1,11 @@
-// A beaten boss's trophy in the house of records, pointed at: a card of what it was (world/houses/records.ts watches its
+// A beaten boss's trophy or Hollis's circlet in the house of records, pointed at: a card of what it was (world/houses/records.ts watches its
 // trophies with it, a frame at a time while the room is shown). The mouse's pointer from above, the crosshair through
 // the eyes and over the shoulder (Alt's cursor there too, `pointOf`), and on touch a tap on the trophy, which pins the
 // card until the next tap, as the floor's items' cards are (game/groundItems.ts). The card is the game's tooltip
 // (ui/tooltip.ts: kept within the window at every size, at the lobby's scale), its words read from the boss's own data:
 // its name and part (data/foes/<boss>.ts, its guide note's `role`), where it comes (the guide's own reading of the
-// battlegrounds, ui/guide/foes.ts `bossComesIn`), the first of its note's lines, and how often it fell. Nothing is
-// written twice; the profile keeps no date a boss first fell, so the card gives none.
+// battlegrounds, ui/guide/foes.ts `bossComesIn`), the first of its note's lines, and how often it fell, or the circlet's
+// own (ui/artifactCard.ts): nothing is written twice; the profile keeps no date a boss first fell, so the card gives none.
 // A curio on display there (world/homeDecor.ts) pointed at, or tapped, the same way shows its name alone, small, in
 // the same tooltip (from play, Kenneth's: "hovering a curio on display shows its name only, small. Nothing else").
 import { Node, Raycaster, Vec2 } from '../engine/api/index.ts';
@@ -22,8 +22,8 @@ import { altCursorOn, pointOf } from './altCursor';
 import { hideTooltip, moveTooltip, showTooltipAt, type TooltipContent } from './tooltip';
 import { inOwnHouseRoom } from '../game/home';
 
-/** A trophy shown on its place: its boss, the trophy as built, and how often its boss fell. */
-export interface TrophyShown { boss: EnemyId; trophy: Node; slain: number }
+/** A trophy or artifact shown in the room, and the card it shows: a boss's trophy (`id` its boss) or the circlet. */
+export interface TrophyShown { id: string; trophy: Node; card: () => TooltipContent }
 
 /** the furthest from the camera a trophy is pointed at (m): from above, where the camera stands furthest off, and
  *  more (at 12 the top view's camera was too far off to point at any) */
@@ -33,10 +33,10 @@ const LEAD_LETTERS = 110;
 /** the class every trophy card's box has, by which the tooltip is told to be this card's (a curio's name's too) */
 const CARD_CLASS = 'trophy-card';
 
-/** What's pointed at: a trophy shown, or a curio on display. */
+/** What's pointed at: a trophy shown (or Hollis's circlet, as a trophy entry) or a curio on display. */
 type Pointed = { trophy: TrophyShown } | { curio: DecorId };
-/** A name for what's pointed at, to tell one from the next: the boss's id, or `curio:` and the curio's. */
-const keyOf = (p: Pointed): string => ('trophy' in p ? p.trophy.boss : `curio:${p.curio}`);
+/** A name for what's pointed at, to tell one from the next: the shown id, or `curio:` and the curio's. */
+const keyOf = (p: Pointed): string => ('trophy' in p ? p.trophy.id : `curio:${p.curio}`);
 
 /** what the card shows now (`keyOf`), whether it's pinned (a tap's), and the trophies the room has shown */
 let showing: string | null = null;
@@ -49,7 +49,6 @@ let said = 'not watched yet';
 let tapSaid = 'no tap yet';
 const ray = new Raycaster();
 const ndc = new Vec2();
-
 /** Text made safe for the card's markup. */
 const plain = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -83,8 +82,8 @@ export function curioNameOf(id: DecorId): TooltipContent {
   return { html: `<div class="tt-card ${CARD_CLASS} curio-name" data-curio="${id}">${plain(DECOR[id].name)}</div>`, color: '' };
 }
 
-/** The card of what's pointed at. */
-const cardOf = (p: Pointed): TooltipContent => ('trophy' in p ? trophyCardOf(p.trophy.boss, p.trophy.slain) : curioNameOf(p.curio));
+/** The card of what's pointed at: the entry's own card, or a curio's name. */
+const cardOf = (p: Pointed): TooltipContent => ('trophy' in p ? p.trophy.card() : curioNameOf(p.curio));
 
 /** Whether `o` is seen: it and every group it's in shown (a bookcase's curio goes with the west wall as the camera
  *  cuts it away, and a ray meets what's hidden too). */
@@ -151,7 +150,7 @@ function pointerNow(): { clientX: number; clientY: number } | null {
  *  longer or moves, and a tap there is a trophy's (as the pad lets a tap on the performance overlay through) */
 const TAP = { ms: 300, near: 12 };
 
-/** The card of the trophy at (`x`, `y`), pinned till the next tap, if a trophy is there. */
+/** The card of the thing at (`x`, `y`), pinned till the next tap, if one is there. */
 function tapAt(x: number, y: number, on: string): boolean {
   const found = pointedAt(x, y);
   const met = found ? keyOf(found) : `no trophy of ${shownNow().length} shown`;
@@ -249,7 +248,7 @@ export function watchCurios(): () => void {
 
 /** The boss whose trophy's card shows now, and whether a tap pinned it (tools/lab `trophies`). */
 export const trophyCardShown = (): { boss: EnemyId | null; pinned: boolean; said: string } => ({
-  boss: cardShown() && showing && !showing.startsWith('curio:') ? showing as EnemyId : null, pinned,
+  boss: cardShown() && showing && !showing.startsWith('curio:') && showing !== 'circlet' ? showing as EnemyId : null, pinned,
   said: input.touchMode ? tapSaid : said,
 });
 

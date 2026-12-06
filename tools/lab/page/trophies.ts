@@ -24,7 +24,7 @@ import type { TrophyPlaceShown } from '../../../src/world/rooms';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { countedFrame, viewBy } from './villageHallCull';
 import { toVillage } from './village';
-import { cardsRead, hidePlaque, plaquePictures, plaquesRead } from './trophyLabels';
+import { cardsRead, circletCardRead, hidePlaque, plaquePictures, plaquesRead } from './trophyLabels';
 import { livesRead } from './trophyLives';
 
 /** Select the display checks or the earned trophy lifecycle, and whether to plant a fault. */
@@ -289,6 +289,11 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
       lines.push(...cards.lines);
       problems.push(...cards.problems);
     }
+    // (Hollis's circlet with the hunt done, pointed at from above: its card as a trophy's)
+    const circletStand = () => standIn(lab, STANDS.cabinet.at, STANDS.cabinet.facing, 'top');
+    const circlet = await circletCardRead(lab, circletStand, moments, options.canary);
+    lines.push(...circlet.lines);
+    problems.push(...circlet.problems);
   }
   const pipelines = PIPELINES.made - made;
   lines.push(`the room from the back wall, over the shoulder: ${unbeaten.draws} draws and ${unbeaten.triangles} `
