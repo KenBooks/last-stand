@@ -26,6 +26,13 @@ const SHUT_LINES = 6;
 /** the touch button's side (css px, at the touch controls' scale of 1) */
 const BUTTON_SIDE = 44;
 
+/** The touch controls' scale (`--touch`, ui/scale.ts): a short phone draws them smaller, the chat button with its
+ *  round neighbours (35 px at 832x384, each of them, which the check read as the chat button's fault alone). */
+function touchScale(): number {
+  const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--touch'));
+  return scale || 1;
+}
+
 /** The page's `selector`. */
 const element = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(selector);
 
@@ -96,8 +103,9 @@ const boxWords = (box: DOMRect): string =>
 const within = (inner: DOMRect, outer: DOMRect): boolean => inner.left >= outer.left - 0.5
   && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
 
-/** The chat within the window, its lines shown (six at most shut), the box and Send in it open, the button on touch. */
-export function chatChecked(open: boolean, touch: boolean): Found {
+/** The chat within the window, its lines shown (six at most shut), the box and Send in it open, the button on touch,
+ *  as `state` shows it (its problems named by it: `chatTouch`'s were said as `chat`'s). */
+export function chatChecked(state: string, open: boolean, touch: boolean): Found {
   const window_ = new DOMRect(0, 0, innerWidth, innerHeight);
   const chat = element('#chat')!;
   const box = boxOf(chat);
@@ -105,21 +113,24 @@ export function chatChecked(open: boolean, touch: boolean): Found {
   const shown = rows.filter((row) => seenOf(row)).length;
   const lines = [`  the chat: ${boxWords(box)}, ${shown} of ${rows.length} lines shown`];
   const problems: string[] = [];
-  if (box.width < 1 || !shown) problems.push('chat: no lines shown');
-  else if (!within(box, window_)) problems.push('chat: reaches past the window');
-  if (!open && shown > SHUT_LINES) problems.push(`chat: ${shown} lines shown shut, past the newest ${SHUT_LINES}`);
+  if (box.width < 1 || !shown) problems.push(`${state}: no lines shown`);
+  else if (!within(box, window_)) problems.push(`${state}: reaches past the window`);
+  if (!open && shown > SHUT_LINES) problems.push(`${state}: ${shown} lines shown shut, past the newest ${SHUT_LINES}`);
   if (open) {
     for (const [name, selector] of [['box', '.chat-input'], ['Send', '.chat-send']] as const) {
       const part = boxOf(chat.querySelector(selector)!);
       lines.push(`  its ${name}: ${boxWords(part)}`);
-      if (part.width < 1) problems.push(`chat: no ${name} shown open`);
-      else if (!within(part, window_)) problems.push(`chat: its ${name} reaches past the window`);
+      if (part.width < 1) problems.push(`${state}: no ${name} shown open`);
+      else if (!within(part, window_)) problems.push(`${state}: its ${name} reaches past the window`);
     }
   }
   if (touch) {
     const button = boxOf(element('#btn-chat')!);
+    const side = BUTTON_SIDE * touchScale();
     lines.push(`  the chat button: ${boxWords(button)}`);
-    if (button.width < BUTTON_SIDE - 1) problems.push(`chat: the chat button is ${button.width.toFixed(0)} px across`);
+    if (button.width < side - 1) {
+      problems.push(`${state}: the chat button is ${button.width.toFixed(0)} px across (${side.toFixed(0)} wanted)`);
+    }
   }
   return { lines, problems };
 }

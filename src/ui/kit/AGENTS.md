@@ -222,7 +222,11 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   labels): kept in the game's step alone, a paused game (the guide over the pause menu) never packed a full atlas
   again, and the words that found no room were drawn blank (from play: the guide's Loot and rarity table's cells and
   its Items page's lines). `textsUnpainted` lists what's shown with no slot; `lab guidewalk` holds it to none, and
-  its `--canary=atlas` keeps the atlas in the step alone.
+  its `--canary=atlas` keeps the atlas in the step alone. **A text refused a slot packs the atlas in the same
+  frame** (`roomMadeNow` in `panel.ts`: the atlas kept again, the after-atlas listeners run and the panels brought up
+  to date in the new one): left to the next frame's pack, a boss's first paragraph was drawn blank for a frame after
+  the tips' table had filled the atlas (`lab ui --states guideTips,guideSwitch --screen 832x384@3.75`, 0.63% of the
+  frame; 0.07% now).
 - After a fullscreen exit or window restore, the atlas can lose its slots while the panel tree still considers its
   text and artwork settled. `Panel.refresh` keeps a deferred repaint pending and clears the old UVs until its
   replacement is ready. Each panel records the slot it sent to the engine, including when another panel repaints

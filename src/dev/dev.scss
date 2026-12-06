@@ -105,6 +105,9 @@
   cursor: $cursor-hand; pointer-events: auto; opacity: .7;
   &:hover { opacity: 1; }
 }
+// (on touch the battle log stands at the left edge's middle, under the bars and the round buttons, and the tab
+// covered its times; the top edge's middle has the village's name and buttons: it stands at the left edge's foot)
+body.touch #dev-tab { top: auto; bottom: 12px; translate: none; }
 
 // the free camera: a layer over the scene (the hero selection screen too) taking the drags and the wheel, under the
 // panel and the modals

@@ -26,7 +26,7 @@ import * as menus from '../../../src/ui/menus';
 import { panelsBack, showPanels } from './lobbyPanels';
 import { hideTooltip } from '../../../src/ui/tooltip';
 import type { Item, RarityId, Slot } from '../../../src/types';
-import { boxOf, middleOf, realWait } from './lab';
+import { boxOf, middleOf, realWait, seenOf } from './lab';
 import type { PagePoint } from './lab';
 import type { Lab, Pictured } from './lab';
 
@@ -79,7 +79,9 @@ export async function openGlow(lab: Lab): Promise<void> {
   }));
   menus.renderMenu();
   await showPanels(lab, 'chest');
-  railTurned = !document.getElementById('inventory')?.checkVisibility();
+  // (seen as the kit draws it: the page's own, out of sight, is always "visible")
+  const inventory = document.getElementById('inventory');
+  railTurned = !inventory || !seenOf(inventory);
   const gearTab = document.querySelector('#lobby-rail [data-lt="gear"]');
   if (railTurned && gearTab) await lab.clickOn(gearTab);
   const hovered = document.querySelector(`#inventory .sitem[data-slot="${HOVERED}"]`);
@@ -233,10 +235,17 @@ function plantOpacityFade(): () => void {
   const glow = hoveredGlow() as HTMLElement | null;
   if (!glow) return () => undefined;
   glow.classList.add(GLOW_CANARIES.opacity.name);
-  glow.style.transition = 'opacity .3s';
+  // (important: the kit's mirrors take every transition off, `.kit-mirror *` in _base.scss)
+  glow.style.setProperty('transition', 'opacity .3s', 'important');
+  // (and a loop in it to fade round: the glow's own loops are the engine's pulses now, none on the page, and the fade
+  // alone went unseen)
+  const inside = glow.firstElementChild ?? glow.appendChild(document.createElement('span'));
+  const turn = [{ transform: 'none' }, { transform: 'rotate(1turn)' }];
+  const loop = inside.animate(turn, { duration: 1000, iterations: Infinity, id: GLOW_CANARIES.opacity.name });
   return () => {
+    loop.cancel();
     glow.classList.remove(GLOW_CANARIES.opacity.name);
-    glow.style.transition = '';
+    glow.style.removeProperty('transition');
   };
 }
 
@@ -359,7 +368,7 @@ function itemOf(animation: Animation): Element | null {
  *  rested on). */
 function onItemNotHovered(animation: Animation): boolean {
   const item = itemOf(animation);
-  return !!item?.matches('.sitem') && !item.matches(':hover');
+  return !!item?.matches('.sitem') && !item.matches('.focal');
 }
 
 /** An animation's name and where it runs, as words. */
@@ -384,14 +393,16 @@ function countedWords(all: string[]): { words: string; count: number }[] {
 }
 
 /** The canaries' loops: a shadow on the hovered item, as a glow that paints every frame has, and the glow of a lit
- *  item not hovered turned round, as every lit item's loops ran. */
+ *  item not hovered turned round, as every lit item's loops ran. The hovered item is the focus's (`.focal`): the kit
+ *  draws the stash, its page's items out of sight under no pointer, and found by `:hover` the shadow was planted on
+ *  nothing and went unseen. */
 function plantCanaries(): Animation[] {
   const planted: Animation[] = [];
-  const hovered = document.querySelector('#inventory .sitem:hover');
+  const hovered = document.querySelector('#inventory .sitem.focal');
   const shadow = [{ boxShadow: '0 0 0 rgb(255 0 0)' }, { boxShadow: '0 0 12px rgb(255 0 0)' }];
   const { shadow: shadowCanary, spread: spreadCanary } = GLOW_CANARIES;
   if (hovered) planted.push(hovered.animate(shadow, { duration: 1000, iterations: Infinity, id: shadowCanary.name }));
-  const other = document.querySelector('#inventory .sitem.match:not(:hover) .slot-glow');
+  const other = document.querySelector('#inventory .sitem.match:not(.focal) .slot-glow');
   const turn = [{ transform: 'none' }, { transform: 'rotate(1turn)' }];
   if (other) planted.push(other.animate(turn, { duration: 1000, iterations: Infinity, id: spreadCanary.name }));
   return planted;

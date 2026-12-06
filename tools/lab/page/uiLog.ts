@@ -1,6 +1,6 @@
 // The battle log's states of `lab ui` (`uiStates/log.ts`, `logLobby.ts`, `logTouch.ts`): hits dealt and taken listed
 // in it, and its panel checked: a row for each line, within the window, over nothing of the HUD.
-import { boxOf, type Lab } from './lab';
+import { boxOf, seenOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import type { DamageType, SkillDef } from '../../../src/types';
 import type { Enemy } from '../../../src/entities/enemy';
@@ -15,6 +15,29 @@ import type { Found } from './uiKit';
 const LOG_STRIKES = 2;
 const LOG_BLOWS = 2;
 export const LOG_FRAMES = 12;
+/** the most frames the panel is given to come to rest where it stands (its glide in) */
+const SETTLE_MOST = 120;
+
+/** The log's panel stepped till it stands still as drawn (`LOG_FRAMES` at least): a panel glides to its place, and
+ *  read after a fixed count of frames, the log after the bank summary's states was read on its way up, its box
+ *  over the DEV tab at 144 px down where its picture showed it at the top. */
+export async function logSettled(lab: Lab): Promise<void> {
+  await lab.step(LOG_FRAMES);
+  const panel = document.getElementById('blog');
+  if (!panel) return;
+  const where = (): string => {
+    const box = boxOf(panel);
+    return [box.x, box.y, box.width, box.height].map((value) => value.toFixed(2)).join(',');
+  };
+  let last = where();
+  for (let frame = 0; frame < SETTLE_MOST; frame++) {
+    await lab.step(1);
+    const now = where();
+    if (now === last) return;
+    last = now;
+  }
+  throw new Error(`lab: ui: the battle log never came to rest (${last})`);
+}
 /** how far apart the tops of the battle log's head's parts may be on one line (css px: a line is ~13) */
 const HEAD_SLACK = 6;
 
@@ -64,7 +87,7 @@ export async function openLog(lab: Lab): Promise<void> {
   logListed.lines = game.battleLogLines().length;
   // (paused from its panel, its head at its widest)
   document.querySelector<HTMLElement>('#blog [data-bl="pause"]')?.click();
-  await lab.step(LOG_FRAMES);
+  await logSettled(lab);
 }
 
 /** The battle log let go of and hidden. */
@@ -81,19 +104,21 @@ function namedUnder(panel: HTMLElement): string[] {
   const covered: string[] = [];
   for (const element of document.querySelectorAll<HTMLElement>('[id]')) {
     if (element.contains(panel) || panel.contains(element)) continue;
-    // (each where it's drawn: the engine's, `.kit-mirror`, or the page's own)
+    // (each where it's drawn and seen there: the engine's, `.kit-mirror`, or the page's own; a kit panel's page
+    // element is always "visible", and the lobby's rail, not drawn, read as under the log after the save slots)
     const rect = boxOf(element);
     if (rect.width < 1 || rect.height < 1 || rect.width * rect.height >= innerWidth * innerHeight / 3) continue;
-    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (!seenOf(element)) continue;
     const across = rect.left < box.right && box.left < rect.right;
     if (across && rect.top < box.bottom && box.top < rect.bottom) covered.push(`#${element.id}`);
   }
   return covered;
 }
 
-/** The battle log's panel: a row for every line it listed, within the window, over nothing of the HUD, and no row
+/** The battle log's panel, as `state` shows it (its problems named by it: `logTouch's were said as `log's): a row
+ *  for every line it listed, within the window, over nothing of the HUD, and no row
  *  wider than the panel. */
-export function logShown(): Found {
+export function logShown(state: string): Found {
   const listed = logListed.lines;
   if (listed < 0) return { lines: ['  no battle log in this tree'], problems: [] };
   const panel = document.getElementById('blog')!;
@@ -102,18 +127,18 @@ export function logShown(): Found {
   const list = panel.querySelector<HTMLElement>('.bl-lines')!;
   const lines = [`  battle log: ${listed} lines listed, ${rows} shown`];
   const problems: string[] = [];
-  if (rows !== listed) problems.push(`log: the panel shows ${rows} lines of the ${listed} listed`);
+  if (rows !== listed) problems.push(`${state}: the panel shows ${rows} lines of the ${listed} listed`);
   const covered = namedUnder(panel);
-  if (covered.length) problems.push(`log: the panel lies over ${covered.join(', ')}`);
+  if (covered.length) problems.push(`${state}: the panel lies over ${covered.join(', ')}`);
   if (box.right > innerWidth + 0.5 || box.bottom > innerHeight + 0.5) {
     const where = boxText({ x: box.x, y: box.y, w: box.width, h: box.height });
-    problems.push(`log: the panel reaches past the window (${where})`);
+    problems.push(`${state}: the panel reaches past the window (${where})`);
   }
   const listBox = boxOf(list);
   const widest = Math.max(listBox.right, ...[...list.querySelectorAll('.bl-line')].map((row) => boxOf(row).right));
   if (widest > listBox.right + 0.5) {
     const wide = (widest - listBox.left).toFixed(0);
-    problems.push(`log: its lines are ${wide} px wide, in a panel ${listBox.width.toFixed(0)} px wide`);
+    problems.push(`${state}: its lines are ${wide} px wide, in a panel ${listBox.width.toFixed(0)} px wide`);
   }
   const head = panel.querySelector<HTMLElement>('.bl-head')!;
   const headBox = boxOf(head);
@@ -122,7 +147,7 @@ export function logShown(): Found {
   const wrapped = Math.max(...tops) - Math.min(...tops) > HEAD_SLACK;
   const past = parts.some((part) => part.right > headBox.right + 0.5);
   if (past || wrapped) {
-    problems.push(`log: its head (${head.textContent?.trim()}) doesn't fit on a line of the panel`);
+    problems.push(`${state}: its head (${head.textContent?.trim()}) doesn't fit on a line of the panel`);
   }
   return { lines, problems };
 }

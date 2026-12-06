@@ -12,7 +12,7 @@ const STATE: Steps = {
   close: closeChat,
   check(canary) {
     if (canary) plantChat();
-    return chatChecked(false, false);
+    return chatChecked('chat', false, false);
   },
   canary: chatCanary,
 };

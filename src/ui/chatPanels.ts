@@ -15,6 +15,7 @@ import { uiScales } from './scale';
 import { input } from '../core/input';
 import { accent } from './diagFrame';
 import { cornerKept } from './statusRowAt';
+import { statusRowSpan, type RowSpan } from './statusRowPanels';
 import type { Shadow, TextStyle } from './overlay/paint';
 
 const NAME_BLUE = '#7cc0ff';
@@ -35,6 +36,8 @@ const GAP = 4;
 const LOG_MOST = 200;
 /** shut, the newest lines alone */
 const SHUT_LINES = 6;
+/** the room kept between the status row and the chat's lines (css px) */
+const ROW_CLEAR = 6;
 /** its fade back in (s) as a line comes; out, `--chat-fade` (CHAT.fade) */
 const BACK = 0.15;
 /** the touch button: its side, its top and left (px of the touch controls; its left css px) */
@@ -107,9 +110,27 @@ function makeChat(page: HTMLElement, touch: boolean): Chat {
   };
 }
 
-/** Its lines brought up to the page's: made as they come, taken away as they go, shut showing the newest alone. */
-function followLines(c: Chat, page: HTMLElement, open: boolean): void {
+/** How many of the newest of `lines` stand in `room` css px tall, by their heights as last drawn (a line not drawn
+ *  yet: as tall as the shortest drawn one), at most `SHUT_LINES`. */
+function linesIn(lines: (RunLine | undefined)[], room: number): number {
+  const heights = lines.map((line) => line?.panel.rect()?.h ?? 0);
+  const least = Math.min(...heights.filter((h) => h > 0), Infinity);
+  let used = 0;
+  let count = 0;
+  for (let at = lines.length - 1; at >= 0 && count < SHUT_LINES; at--) {
+    used += heights[at] || (Number.isFinite(least) ? least : 0);
+    if (used > room) break;
+    count++;
+  }
+  return count;
+}
+
+/** Its lines brought up to the page's: made as they come, taken away as they go, shut showing the newest alone, as
+ *  many as stand in `room` css px (on touch, under the status row: both stand in the window's left column there,
+ *  and a phone's short window had its effects' lines over the chat's, `lab ui --states statusManyChatTouch`). */
+function followLines(c: Chat, page: HTMLElement, open: boolean, room: number): void {
   const rows = [...page.querySelectorAll<HTMLElement>('.chat-log .chat-line')];
+  const shut = linesIn(rows.map((row) => c.lines.get(row)), room);
   for (const [row, line] of c.lines) {
     if (row.isConnected) continue;
     line.panel.remove();
@@ -122,9 +143,9 @@ function followLines(c: Chat, page: HTMLElement, open: boolean): void {
       c.lines.set(row, line);
       standIn(row, line.panel);
     }
-    const shown = open || at >= rows.length - SHUT_LINES;
+    const shown = open || at >= rows.length - shut;
     line.panel.show(shown);
-    const first = at === Math.max(0, open ? 0 : rows.length - SHUT_LINES);
+    const first = at === Math.max(0, open ? 0 : rows.length - shut);
     const last = at === rows.length - 1;
     const scaled: Scaled = c.touch ? 'touch' : 'hud';
     const [edge, side, between] = [hud(3, scaled), hud(7, scaled), hud(1, scaled)];
@@ -146,6 +167,15 @@ function fadeTo(c: Chat, page: HTMLElement, idle: boolean): number {
   const eased = to === 0 ? t * t * t : t;
   c.opacity = c.fade.from + (c.fade.to - c.fade.from) * eased;
   return c.opacity;
+}
+
+/** A lab canary's: the chat placed as if no status row stood in its column, as before (`lab ui --states
+ *  statusManyChat`: kept clear, the chat moved with the row its canary moved onto it). */
+export const CHAT_ROW = { keptClear: true };
+
+/** Whether the status row stands in the chat's column: across the chat's width from its left edge `left` (css px). */
+function rowBeside(row: RowSpan | null, left: number, wide: number): row is RowSpan {
+  return !!row && row.left < left + wide && row.right > left;
 }
 
 function followChat(): void {
@@ -174,11 +204,20 @@ function followChat(): void {
     ? Math.min(MOST_TOUCH, (innerWidth - ROOM_CSS) / k)
     : Math.min(MOST, (innerWidth - clearX - ROOM_CSS - moved) / k);
   const open = page.classList.contains('open');
+  // (where the status row stands in the chat's column, as on a narrow window, the chat keeps clear of it: on touch the
+  // row stacks down from the top, so the chat shows the lines that stand under it; on a desktop it stands over the
+  // bar, so the chat stands over the row. Both overlapped on a phone, 832x384 at 3.75: `lab ui --states
+  // statusManyChat,statusManyChatTouch`)
+  const row = statusRowSpan();
+  const beside = CHAT_ROW.keptClear && rowBeside(row, left * k, most * k);
+  const up = touch ? UP_TOUCH : UP;
+  const over = beside && !touch ? Math.max(up, (innerHeight - row.top + ROW_CLEAR) / k) : up;
   chat.root.style({
-    inset: ['auto', 'auto', touch ? UP_TOUCH : UP, left], maxWidth: most, width: open ? most : 'auto',
+    inset: ['auto', 'auto', over, left], maxWidth: most, width: open ? most : 'auto',
   });
   const wasAtFoot = chat.log.scrolled >= scrollRoom(chat.log) - 1;
-  followLines(chat, page, open);
+  const room = beside && touch ? innerHeight - up * k - row.foot - ROW_CLEAR : Infinity;
+  followLines(chat, page, open, room);
   chat.log.style({ justify: open ? 'start' : 'end', overflow: open ? 'scroll' : 'hidden' });
   chat.log.look({ fill: open ? PANEL : CLEAR, opacity: fadeTo(chat, page, page.classList.contains('idle')),
     hits: open });

@@ -40,18 +40,29 @@ const CONTROLS: [string, string][] = [
 ];
 /** the tag and room the rename state is refused for */
 const TAKEN = { tag: 'Guest', code: 'KQ7RT' };
-/** where a finger taps the world to put the page in touch mode, as shares of the window (clear of every control) */
-const TAP_AT = { x: 0.5, y: 0.4 };
 const TOUCH_FRAMES = 2;
+/** how far into the dialog's box its corner is tapped (css px): on its padding, clear of every control */
+const CORNER_IN = 6;
 /** the colour each state picks: clicked in the dialog, tapped on touch */
-const PICKS = { coop: 'gold', coopTouch: 'blue' } as const;
+const PICKS = { coop: ['gold', 'green'], coopTouch: ['blue', 'teal'] } as const;
+/** each state's pick as made: the first of its `PICKS` the hero isn't wearing already, his own colour counted (the
+ *  warrior, built in Blue, picked Blue, and his cloth read unchanged: `lab ui --class warrior`) */
+const pickMade: Record<keyof typeof PICKS, string> = { coop: PICKS.coop[0], coopTouch: PICKS.coopTouch[0] };
+
+/** `state`'s pick: the first of its colours the hero isn't wearing now. */
+function pickFor(state: keyof typeof PICKS): string {
+  const hero = dyed(G.player);
+  const wearing = hero.colour ?? hero.model.dye?.native;
+  pickMade[state] = PICKS[state].find((id) => id !== wearing) ?? PICKS[state][0];
+  return pickMade[state];
+}
 /** the hero's cloth as drawn before the pick (`Dye.shown`), to see the pick drawn */
 let wornBefore = 0;
 /** where the game keeps the colour picked (net/heroColour.ts: not imported, as an older tree has none) */
 const COLOUR_KEY = 'last-stand.colour.v1';
 
 /** The hero's colour, and his cloth as drawn (none in an older tree). */
-type Dyed = { colour?: string | null; setColour?(colour: string | null): void; model: { dye?: { shown: number } } };
+type Dyed = { colour?: string | null; setColour?(colour: string | null): void; model: { dye?: { shown: number; native?: string } } };
 const dyed = (player: Player): Dyed => player as unknown as Dyed;
 const wornNow = (): number => dyed(G.player).model.dye?.shown ?? 0;
 
@@ -260,7 +271,7 @@ export async function openCoopPicked(lab: Lab): Promise<void> {
   await typeInto(lab, 'coop-code', TYPED.code);
   fieldsKept('the code typed');
   wornBefore = wornNow();
-  await pickSwatch(lab, PICKS.coop, 'click');
+  await pickSwatch(lab, pickFor('coop'), 'click');
   fieldsKept('a colour picked (the dialog rendered again)');
   await renderedTyping(lab, 'coop-code', 'coop', seen.problems);
   fieldsKept('rendered again as the code is typed in');
@@ -293,15 +304,21 @@ export async function openCoopRename(lab: Lab): Promise<void> {
 /** the rename state's tag as it opened: picked to retype, and what rendering it again as it was retyped found */
 let renameOpened: { picked: boolean; problems?: string[] } = { picked: false };
 
-/** The dialog in touch mode (put there by a finger's tap on the world), its name tag field tapped. */
+/**
+ * The dialog in touch mode, its name tag field tapped. The page is put in touch mode by a finger's tap in the
+ * dialog's corner: a tap on the world walks the hero, and where the village stood him (after `perfAsk`, on main
+ * too) the tap fell on the campfire, which opened the village's own dialog (production's server asked) and shut
+ * the lab's as he walked off ("the dialog isn't shown").
+ */
 export async function openCoopTouch(lab: Lab): Promise<void> {
+  await openCoopDialog(lab);
   if (!document.body.classList.contains('touch')) {
-    await lab.tap({ x: innerWidth * TAP_AT.x, y: innerHeight * TAP_AT.y });
+    const box = drawnBox(document.querySelector('#coop .modal-box'))!;
+    await lab.tap({ x: box.left + CORNER_IN, y: box.top + CORNER_IN });
     await lab.step(TOUCH_FRAMES);
   }
-  await openCoopDialog(lab);
   wornBefore = wornNow();
-  await pickSwatch(lab, PICKS.coopTouch, 'tap');
+  await pickSwatch(lab, pickFor('coopTouch'), 'tap');
   const field = (await onItsPage('#coop-tag'))!;
   await lab.tap(await drawnMiddle(lab, field));
   await lab.step(1);
@@ -436,7 +453,7 @@ export async function coopShown(state: 'coop' | 'coopRename' | 'coopTouch', cana
   // (the state's own first: what has the focus, before the dialog's pages are shown in turn to find its controls)
   const own = state === 'coopRename' ? renameFound(state) : state === 'coopTouch' ? touchFound(state) : null;
   const found = await dialogFound(state, lab);
-  const picked = state === 'coopRename' ? null : pickedFound(state, PICKS[state]);
+  const picked = state === 'coopRename' ? null : pickedFound(state, pickMade[state]);
   const typing = state === 'coop' ? seen : null;
   const tick = state === 'coop' ? await serverTickStill((selector) => onItsPage(selector), canary) : null;
   const lines = [...found.lines, ...(own?.lines ?? []), ...(picked?.lines ?? []), ...(typing?.lines ?? []),

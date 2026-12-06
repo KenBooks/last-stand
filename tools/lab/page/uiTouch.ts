@@ -55,6 +55,20 @@ export async function touchMode(lab: Lab): Promise<void> {
   await lab.step(TOUCH_FRAMES);
 }
 
+/** where the mouse is moved to take the page out of touch mode (shares of the window): away from any tap there, so
+ *  the game doesn't take it for a finger's echo (`pointerMode.ts`) */
+const MOUSE_BACK = [{ x: 0.37, y: 0.41 }, { x: 0.39, y: 0.43 }];
+
+/** The page out of touch mode, by the mouse moved as a player's hand goes back to it (if it's in it): a state that
+ *  left it there had every desktop state after it judged as touch (`statusManyChat` read the touch row as a
+ *  desktop's, the chat's button was its touch size). Throws where the page stays in it. */
+export async function mouseBack(lab: Lab): Promise<void> {
+  if (!document.body.classList.contains('touch')) return;
+  for (const at of MOUSE_BACK) await lab.mouseTo({ x: innerWidth * at.x, y: innerHeight * at.y });
+  await lab.step(TOUCH_FRAMES);
+  if (document.body.classList.contains('touch')) throw new Error('lab: ui: the mouse moved left the page in touch mode');
+}
+
 /** `selector`'s element's box, or null when it shows nothing. */
 export function boxOf(selector: string): DOMRect | null {
   const element = document.querySelector<HTMLElement>(selector);
