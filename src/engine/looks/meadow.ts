@@ -207,6 +207,9 @@ fn place_hook(instance: u32, list: u32, p: ptr<function, Placed>) -> bool {
   (*p).a = vec4f(root, height, width);
   (*p).b = vec4f(lean2, h.xy);
   (*p).c = vec4f(h.z, in_band, tuft, patchy);
+  // (lit plainly, below High: lit once, halfway up it, by the pass that places it, its pixels by that, Bulwark's
+  // \`Placed.lit\`; each pixel lit, a phone's grass at Very low was 8.3 ms of a 22.5 ms frame, DK0J-JAR4)
+  if (m.c[6].x > 0.5) { (*p).lit = vec4f(root.x, height * 0.5, root.y, -1.0); }
   return true;
 }
 

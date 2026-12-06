@@ -92,9 +92,9 @@ function pixelsPart(): ScenePart {
 
 /** the engine's tuned numbers a profile switches */
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
-  | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
+  | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsLit' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
   | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround'
-  | 'depthKept' | 'overDrawn';
+  | 'depthKept' | 'firstInScene' | 'overDrawn' | 'particlesQuarter' | 'effectsQuarter' | 'solidsUncut' | 'looksApart';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -118,6 +118,18 @@ function tunedTogether(name: string, switches: [EngineSwitch, number][]): SceneP
   return {
     name,
     change: (on) => put(on ? found : switches.map(([, off]) => off)),
+    restore: () => put(found),
+  };
+}
+
+/** Several of the engine's tuned numbers set together for the part's "without", each put back to the number it
+ *  found: a way of drawing the game doesn't draw yet, so the line is what it would save. */
+function tunedInstead(name: string, switches: [EngineSwitch, number][]): ScenePart {
+  const found = switches.map(([key]) => RUST.tune[key]);
+  const put = (values: number[]): void => switches.forEach(([key], at) => { RUST.tune[key] = values[at]; });
+  return {
+    name,
+    change: (on) => put(on ? found : switches.map(([, instead]) => instead)),
     restore: () => put(found),
   };
 }
@@ -170,6 +182,7 @@ function engineParts(): ScenePart[] {
       + 'draw)', 'overCleared', 1, 0),
     tunedPart('the grass placed at every vertex, as it was (without: each blade placed once, those kept drawn)',
       'fieldsPlaced', 1, 0),
+    tunedPart('the grass lit each pixel, as it was (without: each blade lit once as it\'s placed)', 'fieldsLit', 1, 0),
     tunedPart('the grass left out of the depth drawn first (without: in it, shaded once a pixel, placed twice)', 'fieldsFirst', 1, 0),
     tunedPart('every mesh of the scene (without: the frame cleared, graded and shown, with its particles)', 'scene', 0),
     tunedPart('the bloom\'s passes', 'bloom', 0),
@@ -179,12 +192,27 @@ function engineParts(): ScenePart[] {
     tunedPart('the sun\'s shadow kept on the frames between its turns', 'shadowTurns', 0),
     tunedPart('the flames at a quarter of the scene\'s pixels', 'lowRes', 0),
     tunedPart('the scene\'s depth drawn first, what\'s opaque shaded once a pixel', 'depthFirst', 0),
+    // (a tiled GPU tests the depth after the shading for any pipeline that may cut, and every lit one may: the
+    // S25's depth drawn first was 2.6 ms of its 19.7 ms frame, and taking it out saved 0.3, B1MY-40R5. Each
+    // "without" is a way the game doesn't draw yet: what it would save)
+    tunedInstead('what never cuts drawn by pipelines that may, as it is (without: by pipelines that never cut)',
+      [['solidsUncut', 1]]),
+    tunedInstead('the depth drawn first, and what never cuts by pipelines that may (without: no depth drawn first, '
+      + 'what never cuts by pipelines that never cut)', [['solidsUncut', 1], ['depthFirst', 0]]),
     tunedPart('the normal, roughness and glow maps read', 'debug', 4, 0),
     // (what the GPU's clock may not see, a pass's end and the passes after the scene's: the frame as the browser
     // shows it is read with each too, `shownLadder.ts`)
     tunedPart('the scene\'s depth stored as its pass ends, as it was (without: let go where nothing reads it '
       + 'after, as the game draws)', 'depthKept', 0, 1),
+    tunedPart('the depth drawn first in a pass of its own, as it was (without: at the head of the scene\'s pass, '
+      + 'as the game draws)', 'firstInScene', 1, 0),
     tunedPart('what\'s over the scene: the labels, the outline, the panels, the edges', 'overDrawn', 0),
+    // (where the scene is drawn straight onto the screen, on frames with a particle)
+    tunedPart('the particles drawn with the scene, as they were (without: at a quarter of the screen\'s pixels, '
+      + 'laid onto it, as the game draws)', 'particlesQuarter', 1, 0),
+    // (and the effects, at the barest level: engine/quarter.ts)
+    tunedPart('the effects drawn with the scene, as they were (without: at a quarter of the screen\'s pixels, '
+      + 'with the particles, as the game draws)', 'effectsQuarter', 1, 0),
     // (at Low and Very low alone, where the two shaders draw one frame: what the whole shader's untaken
     // branches cost a pixel. An Adreno 810's lit shading was 11.9 ms of its 38.5 ms frame at Very low, 4YT2-QTZW)
     // (not timed where the other shaders' making never drew a frame in this visit, a boot at a plain level: its

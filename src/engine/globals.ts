@@ -61,10 +61,38 @@ export const TUNE = tunable('rust', {
   lowRes: 1,
   /** the scene's depth drawn ahead of its shading: what's opaque shaded once a pixel (0: in one pass) */
   depthFirst: 1,
+  /** what never leaves a pixel out drawn by pipelines that never cut (Bulwark's `set_solids_uncut`: no
+   *  `sample_mask`, no `discard`; its depth drawn first with no fragment stage), so a GPU that draws by tiles
+   *  keeps its depth test ahead of the shading (Adreno's LRZ); 0: by those that may, as all were. A profile's part
+   *  until a phone has timed it */
+  solidsUncut: 0,
+  /** each of the world's looks drawn by a pipeline of its own code alone (Bulwark's `set_looks_apart`: the joined
+   *  module compiled with the look a constant), where one pipeline of all of them sets aside the registers of the
+   *  heaviest at every pixel; 0: the joined pipelines. Only a material whose own pipelines were asked for as the
+   *  fight was readied and are compiled (`Ahead.useApart`): the boot and anything met later keep the joined ones.
+   *  Off: the S25's crypt read them 0.2 ms faster in play (CDH6-53VE) while its portal's bar waited for some 50
+   *  pipelines more, five times as long (from play: "readying the crypt took 5 times more to load now") */
+  looksApart: 0,
   /** the scene's depth stored as its pass ends even where nothing reads it after, a frame drawn straight onto the
    *  screen (0: let go there, as the game draws: a GPU that draws by tiles writes none back to memory, 0.7 ms of
    *  the S25's 11.5 ms frame at Very low, S293-17EC; 1: a profile's part) */
   depthKept: 0,
+  /** the depth drawn first at the head of the scene's own pass (Bulwark's `set_first_in_scene`): in a pass of its
+   *  own a GPU that draws by tiles stores every tile's depth as it ends and the scene's pass loads it all back, a
+   *  screen of depth each way a frame (the S25's store alone 0.7 ms, S293-17EC); 0: a pass of its own (a
+   *  profile's part) */
+  firstInScene: 1,
+  /** the particles drawn at a quarter of the screen's pixels where the scene is drawn straight onto it (Very low),
+   *  against its depth brought down and laid onto it once (Bulwark's `set_particles_quarter`): a cast's blended
+   *  particles covered the screen once over and more, and the S25 paid 4 ms for a third of it; 0: with the scene,
+   *  as they were (a profile's part) */
+  particlesQuarter: 1,
+  /** the effects (a skill's glows, rings and bursts: `isEffect` in quarter.ts) drawn with them at the barest level,
+   *  in the same pass at a quarter of the screen's pixels (Bulwark's `set_effects_quarter`): the S25 paid 4.3 ms
+   *  for what blends standing still in the crypt, the effects' looks 2.75 of it; 0: with the scene, whole, as they
+   *  were (a profile's part). Their pipelines there are asked for as the fight is readied, after the loading
+   *  screens; one not made yet is drawn whole */
+  effectsQuarter: 1,
   /** what's over the scene drawn: the edges, the outline, the labels, the panels (0: none, a profile's: each is
    *  a pass on the screen the GPU's clock doesn't see where the scene's pass ends the frame) */
   overDrawn: 1,
@@ -236,6 +264,10 @@ export const TUNE = tunable('rust', {
   /** a counted draw's instances (the meadow's blades) placed once a frame by a pass ahead of the draw, only those
    *  kept drawn (Bulwark's gpu/placed.rs; 0: placed at every vertex of every pass, as they were, to compare) */
   fieldsPlaced: 1,
+  /** a counted draw's instance its look asks to be lit (the meadow's blades below High) lit once as it's placed,
+   *  its pixels by that: the sun's shadow, the lights, the baked light and the fog of war read once a blade
+   *  (Bulwark's `set_fields_lit`; 0: each pixel lit, to compare) */
+  fieldsLit: 1,
   /** three's canvas over the engine's cleared by the first draw of a frame's overlays as its pass begins (0: by
    *  a pass of its own before them, as it was: each draw after it reads the whole canvas back) */
   overCleared: 1,

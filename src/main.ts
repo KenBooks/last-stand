@@ -403,7 +403,7 @@ async function boot() {
   await loadingStep(firstVisit ? 'Readying the hall' : 'Warming the hearth', 0.6);
   await warmLobby(firstVisit, loadingStep);
   ghostsWarmed();
-  const { fight: fightWarmed } = warmTheRest(loadingLeft);
+  const { built: fightWarmed } = warmTheRest(loadingLeft);
   if (firstVisit) {
     void loadingLeft.then(() => want('heroes'));
     openHeroSelect(G.player.cls.id, true);

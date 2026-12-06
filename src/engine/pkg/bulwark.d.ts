@@ -424,9 +424,19 @@ export class Engine {
      */
     ready_material(material: number, skinned: boolean, raw: boolean): void;
     /**
+     * A material's pipelines by its look's own code made ahead, used from `use_apart` on
+     * (`Gpu::ready_material_apart`).
+     */
+    ready_material_apart(material: number, skinned: boolean, raw: boolean, quarter: boolean): void;
+    /**
      * A material's pipelines as a layer of which the nearest alone is drawn, made ahead of its first draw.
      */
     ready_material_layers(material: number, skinned: boolean, raw: boolean, apart: boolean): void;
+    /**
+     * A material's pipeline at a quarter of the scene's pixels where it's drawn straight onto the screen, made
+     * ahead of its first draw (`Gpu::ready_material_quarter`).
+     */
+    ready_material_quarter(material: number, skinned: boolean, raw: boolean): void;
     /**
      * Where the page writes the frame's records, with room for `count` of them. Growing it moves this module's
      * memory: the page takes its views of it again after each call.
@@ -493,13 +503,27 @@ export class Engine {
      */
     set_edges_map(texture: number): void;
     /**
+     * What a game marks `LOW_RES` drawn at a quarter of the scene's pixels where it's drawn straight onto the
+     * screen (`Gpu::set_effects_quarter`).
+     */
+    set_effects_quarter(on: boolean): void;
+    /**
      * A counted draw in the depth drawn first too, or not (`Gpu::set_fields_first`).
      */
     set_fields_first(on: boolean): void;
     /**
+     * A field's instance its hook asks to be lit lit once as it's placed, or each of its pixels
+     * (`Gpu::set_fields_lit`).
+     */
+    set_fields_lit(on: boolean): void;
+    /**
      * A field's instances placed by a pass ahead of its draws, or at every vertex (`Gpu::set_fields_placed`).
      */
     set_fields_placed(on: boolean): void;
+    /**
+     * The depth drawn first at the start of the scene's own pass, or in a pass of its own (`Gpu::set_first_in_scene`).
+     */
+    set_first_in_scene(on: boolean): void;
     /**
      * A set of instances: each one's matrix (16 floats) and, if `tints` has them, its colour (4 floats). `id` 0
      * makes a set, another replaces that one's instances. Its id.
@@ -565,6 +589,11 @@ export class Engine {
      * (`Gpu::set_over_drawn`).
      */
     set_over_drawn(on: boolean): void;
+    /**
+     * The particles drawn at a quarter of the scene's pixels where it's drawn straight onto the screen
+     * (`Gpu::set_particles_quarter`).
+     */
+    set_particles_quarter(on: boolean): void;
     /**
      * The scene's maps read plainly, or as they are (`Gpu::set_plain_maps`).
      */
@@ -724,6 +753,10 @@ export class Engine {
      * is read as it will be drawn.
      */
     ui_update(): void;
+    /**
+     * The materials asked for apart drawn by their looks' own pipelines from now on (`Gpu::use_apart`).
+     */
+    use_apart(): void;
     /**
      * A field drawn onto `canvas` (laid over the page by the page), its points `places` (two floats each, a place
      * in the letters' box, 0 to 1 across it), `colors` and `randoms` (four bytes each). The canvas keeps its size.
@@ -1072,7 +1105,9 @@ export interface InitOutput {
     readonly engine_pose_crowd: (a: number) => number;
     readonly engine_prepare_wind: (a: number) => void;
     readonly engine_ready_material: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ready_material_apart: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_ready_material_layers: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly engine_ready_material_quarter: (a: number, b: number, c: number, d: number) => void;
     readonly engine_records: (a: number, b: number) => number;
     readonly engine_render: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly engine_render_over: (a: number) => void;
@@ -1088,8 +1123,11 @@ export interface InitOutput {
     readonly engine_set_depth_first: (a: number, b: number) => void;
     readonly engine_set_depth_kept: (a: number, b: number) => void;
     readonly engine_set_edges_map: (a: number, b: number) => void;
+    readonly engine_set_effects_quarter: (a: number, b: number) => void;
     readonly engine_set_fields_first: (a: number, b: number) => void;
+    readonly engine_set_fields_lit: (a: number, b: number) => void;
     readonly engine_set_fields_placed: (a: number, b: number) => void;
+    readonly engine_set_first_in_scene: (a: number, b: number) => void;
     readonly engine_set_instances: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly engine_set_kept_flags: (a: number, b: number, c: number) => void;
     readonly engine_set_light_of_its_own: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
@@ -1106,6 +1144,7 @@ export interface InitOutput {
     readonly engine_set_node_parent: (a: number, b: number, c: number) => void;
     readonly engine_set_outline: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly engine_set_over_drawn: (a: number, b: number) => void;
+    readonly engine_set_particles_quarter: (a: number, b: number) => void;
     readonly engine_set_plain_maps: (a: number, b: number) => void;
     readonly engine_set_plain_only: (a: number, b: number) => void;
     readonly engine_set_quality: (a: number, b: number, c: number) => void;
@@ -1143,6 +1182,7 @@ export interface InitOutput {
     readonly engine_ui_take_changed: (a: number) => number;
     readonly engine_ui_unsplit: (a: number, b: number) => void;
     readonly engine_ui_update: (a: number) => void;
+    readonly engine_use_apart: (a: number) => void;
     readonly engine_wind_field: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly legs_body_phase: (a: number, b: number, c: number) => number;
     readonly legs_cadence: (a: number) => number;
@@ -1260,12 +1300,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1325: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1325_290: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1325_291: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2480: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2505: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1330: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1343: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1343_297: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1343_298: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2498: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2523: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1348: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

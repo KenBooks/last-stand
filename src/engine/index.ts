@@ -147,6 +147,8 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
     farHandOver.prepare = AHEAD.prepare;
     AHEAD.handOver = (objects) => bridge.ahead.handOver(objects);
+    AHEAD.readyQuarters = () => bridge.ahead.readyQuarters();
+    AHEAD.useApart = () => bridge.ahead.useApart();
     AHEAD.bakeLamps = (casters, lamps, place) => bridge.bakeLamps(casters, lamps, place);
     AHEAD.baking = () => engine.baking();
     resizeBoth = (screen, scene) => engine.resize_both(screen.width, screen.height, scene.width, scene.height);
