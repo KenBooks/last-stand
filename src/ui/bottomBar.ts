@@ -30,11 +30,12 @@ import { piecesAhead } from './barPiecesAhead';
 import { SculptedPictures } from './barSculptArt';
 import { kitFrame, paintWhole } from './kit/kitCounts';
 import {
-  DESKTOP, KEYS_OVER, NARROW, TOGGLE, TOUCH, followBar, makeBar, orbCentred, sideWide, type BarFit, type Centred,
-  type DrawnBar,
+  DESKTOP, KEYS_OVER, NARROW, TOGGLE, TOUCH, followBar, makeBar, orbCentred, sideWide, type BarFit,
+  type Centred, type DrawnBar,
 } from './barMeter';
 import { followToggle, makeToggle, type Toggle } from './barToggle';
 import { barWidth, inBag, roomNow, touchBarWidth } from './barRoom';
+import { statusRowOver } from './statusRowAt';
 import { BAR_ORNAMENTS } from './barPlants';
 
 export { BAR_ORNAMENTS } from './barPlants';
@@ -245,15 +246,16 @@ const BAG_KEYS = {
 
 /** The Frenzy brought up to the page's `#frenzy`: painted again as its stacks change. Its box is the pips' own (where
  *  the lab reads it, `#frenzy` drawn here), its picture reaching past it by its ring and glow in a panel over it:
- *  the box with the bleed read 7.7 px into the book over the bar. */
-function followFrenzy(panel: Panel, art: Panel, page: HTMLElement | null): void {
+ *  the box with the bleed read 7.7 px into the book over the bar. Its width, 0 while it isn't shown. */
+function followFrenzy(panel: Panel, art: Panel, page: HTMLElement | null): number {
   const f = page ? frenzyOf(page) : null;
   panel.show(!!f?.shown);
-  if (!f?.shown) return;
+  if (!f?.shown) return 0;
   const { w, h } = frenzySize(f);
   const bleed = FRENZY_BLEED;
   panel.style({ width: w, height: h });
   art.picture(frenzyKey(f), w + bleed * 2, h + bleed * 2, (c, scale) => paintFrenzy(c, f, scale), true);
+  return w;
 }
 
 /** Whether the page shows its bottom bar now (the run's, the lobby's practice: not the lobby's, nor watching). */
@@ -360,12 +362,17 @@ function follow(): void {
   if (d.toggle) followToggle(d.toggle, bag, bare ? 0 : sideWide(d.energy));
   // (the keys centred over their own room: the chevron after them takes its width less its overlap from the row)
   d.over?.style({ inset: [0, bag ? TOGGLE.width : 0, 0, 0] });
-  const rowY = d.touch || !shows ? null : holdLayout(() => d.row.rect()?.y ?? null);
-  barTopIs(rowY);
+  const rowAt = d.touch || !shows ? null : holdLayout(() => d.row.rect());
+  barTopIs(rowAt?.y ?? null);
   // (over the book with it open over the bar: main's `.bb-above` stacks the pips over it)
   const book = bag ? holdLayout(bagBookHeight) : 0;
   if (!d.touch) d.frenzyAt.style({ margin: [0, 0, 6 + (book > 0 ? book + 6 : 0), 0] });
-  followFrenzy(d.frenzy, d.frenzyArt, cachedId('frenzy'));
+  const pips = followFrenzy(d.frenzy, d.frenzyArt, cachedId('frenzy'));
+  if (!rowAt || !d.hotbar) return;
+  // (the status row over the health's side as it's drawn now: `statusRowAt.ts`)
+  const reach = bare ? 0 : sideWide(d.shown.life) - KEYS_OVER;
+  const frenzyAt = pips > 0 ? (hotbarWidth(d.hotbar) - pips) / 2 : Infinity;
+  statusRowOver(rowAt.x, uiScales.hud || 1, { reach, frenzyAt });
 }
 
 /** How far each bar's fill is drawn now, a share of its well (the lab holds them to the page's), if it's drawn. */
