@@ -3,9 +3,11 @@
 // broken guard, a crowd's drag, a chill, a daze, a ward, Unchained, a heal coming in and the ale: twelve icons, where
 // `status` shows three. The row must stay in the window, in lines of whole icons, and clear of everything the HUD
 // draws round it (the bars and the hotbar where the engine draws them, the Frenzy, the minimap's column, the touch
-// controls), what hinders him in the line nearest the bars, and on a desktop start over the health's side of the
-// bottom bar as it's drawn (a narrow window's orb alone). Its canaries stand the row on the bars, stack its lines the
-// other way and move it off the bar's end.
+// controls, the chat), what hinders him in the line nearest the bars, and on a desktop stand in the window's bottom
+// left corner, two across, where the bar leaves the corner the room (from the owner: "lets try showing status
+// effects in 2 columns in bottom left corner"), else start over the health's side of the bottom bar as it's drawn (a
+// narrow window's orb alone). Its canaries stand the row on the bars, stack its lines the other way and move it out
+// of its place (off the bar's end; six across in the corner). `statusManyChat` has the co-op chat's lines beside it.
 import { G } from '../../../src/state';
 import { heroHolds } from '../../../src/entities/heroHolds';
 import { SKILL_KEYS } from '../../../src/loot/loadout';
@@ -29,7 +31,7 @@ const WANTED = ['vines', 'caged', 'stunned', 'seized', 'guardBroken', 'hemmed', 
 export const MANY_CANARIES: Planted[] = [
   { name: 'the row on the bars', what: 'the row stood on the bars' },
   { name: 'the lines turned over', what: 'the lines of the row stacked the other way' },
-  { name: 'the row off the bar', what: 'the row moved left off the bar\'s end' },
+  { name: 'the row out of its place', what: 'the row moved left off the bar\'s end, or six across in the corner' },
 ];
 /** the touch row's: it stands under its bars at the screen's top by the stylesheet alone, so nothing moves it off */
 export const MANY_TOUCH_CANARIES: Planted[] = MANY_CANARIES.slice(0, 2);
@@ -37,6 +39,10 @@ export const MANY_TOUCH_CANARIES: Planted[] = MANY_CANARIES.slice(0, 2);
 const CANARY_DOWN = 60;
 /** how far the canary moves a desktop's row left (css px): past the bar's left end at every screen */
 const CANARY_LEFT = 200;
+/** how far it moves a corner's row right, a share of the window's width: onto the bar beside it */
+const CANARY_RIGHT = 0.25;
+/** the corner's row as wide as the row over the bar (css px before the HUD's scale): six across */
+const CANARY_WIDE = '240px';
 
 /** the hero's timed effects the state holds on him */
 type Timed = 'stunnedUntil' | 'seizedUntil' | 'guardBroken' | 'chilledUntil' | 'heldUntil' | 'unchainedUntil';
@@ -146,7 +152,9 @@ function shownIds(): string[] {
 function placeLine(place: RowPlace): string {
   const size = `${Math.round(place.row.width)}x${Math.round(place.row.height)}`;
   const at = `${Math.round(place.row.left)},${Math.round(place.row.top)}`;
-  return `  row ${at} ${size}: ${place.icons} icons in ${place.lines} line(s), ${place.side.toFixed(0)} px each`;
+  const where = place.corner ? ', in the corner' : '';
+  const lines = `${place.lines} line(s) of ${place.across} at most`;
+  return `  row ${at} ${size}: ${place.icons} icons in ${lines}, ${place.side.toFixed(0)} px each${where}`;
 }
 
 /** The row read with `style` set on it, each fault said with `tag` after it; the row put back as it was. */
@@ -176,12 +184,39 @@ export async function statusManyShown(canary: boolean, touch: boolean, lab: Lab)
   const pipsWide = pips ? `${Math.round(pips.width)} px wide over the keys` : 'not shown';
   lines.push(`  the Frenzy's pips: ${pipsWide}`);
   if (canary) {
-    const onBars = { translate: `0 ${touch ? -CANARY_DOWN : CANARY_DOWN}px` };
+    const corner = !!place?.corner;
+    const aside = Math.round(innerWidth * CANARY_RIGHT);
+    const onBars = { translate: corner ? `${aside}px 0` : `0 ${touch ? -CANARY_DOWN : CANARY_DOWN}px` };
     await plantedRead(lab, touch, onBars, say, MANY_CANARIES[0].name);
     const turned = { flexWrap: touch ? 'wrap-reverse' : 'wrap' };
     await plantedRead(lab, touch, turned, say, MANY_CANARIES[1].name);
-    const offBar = { translate: `${-CANARY_LEFT}px 0` };
+    const offBar = corner ? { maxWidth: CANARY_WIDE } : { translate: `${-CANARY_LEFT}px 0` };
     if (!touch) await plantedRead(lab, touch, offBar, say, MANY_CANARIES[2].name);
+  }
+  return { lines, problems };
+}
+
+/** `statusManyChat`'s canary's plant */
+export const STATUS_CHAT_CANARY: Planted = {
+  name: 'the row on the chat',
+  what: 'the row moved onto the chat\'s lines',
+};
+
+/** The row with every effect on him and the co-op chat's lines shown: no icon on the chat (nor on anything else
+ *  `rowPlaced` reads); with the canary, again with the row moved over to where the chat's lines start. */
+export async function statusChatShown(canary: boolean, lab: Lab): Promise<Found> {
+  const problems: string[] = [];
+  const say = (problem: string): number => problems.push(`statusManyChat: ${problem}`);
+  const chat = boxOf('#chat');
+  if (!chat) say('the chat isn\'t shown');
+  const place = rowPlaced(false, say);
+  const lines = place ? [placeLine(place)] : [];
+  if (chat) lines.push(`  the chat: ${Math.round(chat.width)}x${Math.round(chat.height)} at ${Math.round(chat.left)}`);
+  if (canary && chat && place) {
+    const across = Math.round(chat.left - place.row.left);
+    const up = Math.round(chat.bottom - place.row.bottom);
+    const onChat = { translate: `${across}px ${up}px` };
+    await plantedRead(lab, false, onChat, say, STATUS_CHAT_CANARY.name);
   }
   return { lines, problems };
 }

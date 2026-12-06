@@ -14,6 +14,7 @@ import { SKILL_KEYS } from '../loot/loadout';
 import { statusWords, type Ways } from './statusWords';
 import { aleBoost } from '../game/aleBoost';
 import type { Player } from '../entities/player';
+import { statusRowFights } from './statusRowAt';
 
 interface Shownel { el: HTMLElement; count: HTMLElement; left: HTMLElement; now: Shown }
 const shown = new Map<StatusId, Shownel>();
@@ -135,6 +136,7 @@ export function statusRowAhead(): void {
 export function updateStatusRow(p: Player, fight: boolean): void {
   row ??= document.getElementById('buffs');
   if (!row) return;
+  statusRowFights(fight);
   const now = fight && p.alive ? statusesOf(heroOf(p), G.time) : [];
   if (!now.length && !shown.size) return;
   const ids = new Set(now.map((s) => s.id));

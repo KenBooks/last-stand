@@ -4,7 +4,8 @@
 // - status, statusTouch: in a run, three of the Barkhide Hulk's vines laid across where he stands (the game's own
 //   `vineAt`, as the Hulk's throw lays them), his ward up and the tavern's ale in him. The row must show each effect
 //   the game has on him and no other, vines first with his count of them (×3) and their time left as his own
-//   `rootedUntil` says, within the window, clear of the bars and the skill bar, above the health bar on a desktop
+//   `rootedUntil` says, within the window, clear of the bars and the skill bar, above the health bar or in the
+//   corner beside the bar on a desktop
 //   (under the bars on touch, where they stand at the top), and the vines' tooltip must open (the mouse's hover, a
 //   tap), its words naming each skill on his bar that frees him and no shot where his bar has none (a mage was
 //   told "an arrow cuts a vine"). It writes the page only as what it shows changes, and its frame's call is timed.
@@ -162,7 +163,11 @@ function placed(touch: boolean, say: (problem: string) => void): string {
   const life = boxOf('.bar.life');
   if (life && overlap(row, life)) say('the row lies over the health bar');
   partsClear(say);
-  if (life && !touch && row.bottom > life.top) say('the row isn\'t above the health bar');
+  // (a desktop's: in the window's corner left of the bar where the bar leaves it the room, `statusRowPlace.ts`)
+  const bar = boxOf('#bottombar');
+  const beside = !!bar && row.right <= bar.left + 0.5;
+  const above = !life || row.bottom <= life.top;
+  if (!touch && !beside && !above) say('the row is neither above the health bar nor in the corner beside the bar');
   const icon = boxOf('#buffs > .status');
   if (touch && icon && icon.width < FINGER_PX) {
     say(`an icon is ${icon.width.toFixed(0)} px, under a finger's ${FINGER_PX}`);

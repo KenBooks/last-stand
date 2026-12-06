@@ -56,6 +56,9 @@ place, never at the end.
   it) with its time left under it; what it must clear is read where the engine draws it (`boxOf`): the bars' own
   boxes and the hotbar's, never `#bottombar`'s, the 90 px row, which is taller than a bar and called every icon over
   a bar on it. The orbs have no element of the page's to read them by: judge the row over an orb by the picture
-  (`--screen 628x545@1.25`). A desktop's row must start over the health's side of the bar as drawn, from the bar's
-  left edge to the keys'; three canaries (the row moved onto the bars, its lines stacked the other way, the row
-  moved off the bar's end; touch has the first two).
+  (`--screen 628x545@1.25`). A desktop's row must stand in the window's bottom left corner, left of the bar's box
+  and two across at most, where the bar's box leaves the corner 94 px of the HUD (the lab's own figure); else start
+  over the health's side of the bar as drawn, from the bar's left edge to the keys' (`--screen 720x545@1`). Three
+  canaries (the row moved onto the bars, its lines stacked the other way, the row out of its place: off the bar's
+  end, or six across in the corner; touch has the first two). `statusManyChat` shows the co-op chat's lines with
+  it, which no icon may lie on (its canary moves the row onto them).
