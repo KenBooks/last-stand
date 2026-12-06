@@ -65,6 +65,12 @@ shown as long on each; the same stones at the same spots. Over a 300 ms link the
 radius over 983 frames, shown 16.38 s and 16.37 s, the six stones 5 mm apart at most. `--canary` has the guest's game
 raise each stone a metre off the spot it's told, which must read as the stones apart (1.001 m).
 
+`coop --scenarios marks` runs alone, on a pair (`node/coopMarks.mjs`, `page/coopMarks.ts`): a skill's mark on the
+ground on both screens (#1176, `docs/agents/marks.md`). The guest casts Glacial Nova (its key held two frames,
+`coopHold`), and each game must lay a frost mark within 0.5 m of where it shows the guest standing: the partner's
+copy replays the cast, so both lay it with no message of its own. It read 0.00 m on both games. `--canary` lays the
+host's marks 2 m east (`MARK_TUNE.shift`), which must read as 2.00 m off.
+
 `coop --scenarios hitches` (`page/coopHitches.ts`, judged by `node/coopHitches.mjs`; run last of the combat
 scenarios by default): a game's long frames, as a busy game has them. A page's socket hands it a message only between
 frames, so on the page each long frame read as a late link: the relay's pings read 56 to 97 ms at wave 44 on a route

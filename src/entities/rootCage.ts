@@ -20,7 +20,8 @@ import { Mesh, Quat, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { ROOTMOTHER } from '../data/foes/rootmother';
 import { hurtPlayer } from '../combat/damage';
-import { addEffect, crackDecal, decal } from '../fx/effects';
+import { addEffect, crackDecal } from '../fx/effects';
+import { scorchMark } from '../fx/marks';
 import { burst, debris, smokePuff } from '../fx/particles';
 import { flash } from '../fx/lights';
 import { addShake } from '../core/renderer';
@@ -309,7 +310,7 @@ export function crushAt(id: number, x: number, z: number, bx: number, bz: number
     debris(at, { count: 6, speed: 5, size: 0.2 });
     smokePuff(at, { count: 2, color: EARTH, alpha: 0.5, size: 1.1, sizeEnd: 2.8, speed: 1.6, life: 1.3 });
   }
-  decal({ x, z }, { size: C.radius * 2.2, life: 6 });
+  scorchMark({ x, z }, { size: C.radius * 4.4, life: 6 });
   // (one light, soft: nothing large flashes faster than about 1.5 times a second)
   flash({ color: AMBER, intensity: 10, distance: 9, life: 0.6, pos: { x, y: 1.2, z } });
   addShake(0.8);

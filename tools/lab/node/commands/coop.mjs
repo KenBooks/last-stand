@@ -38,6 +38,7 @@ export default {
         'helpers',
         'gear-between',
         'hero-fire',
+        'marks',
         'raised',
         'restore',
         'server',
@@ -90,6 +91,8 @@ export default {
         + 'helpers alone (--party 3 or 4): two partners raising a downed one twice as fast as one (three, with '
         + 'four, three times), and a hero '
         + 'raising the partner he pointed at as he pressed the revive key, his aim turned away as he holds it; '
+        + 'marks alone (a mage): the guest\'s Glacial Nova in the run\'s countdown, its frost mark laid on each game '
+        + 'where that game shows him (its canary the host\'s marks laid 2 m east); '
         + 'hero-fire alone: a hit on a partner in a run, the room\'s share of it taken on his own game, both ways; '
         + 'swarm alone: a dense wave with host-only Bulwark physics, guest copies, hits, kills and loot; '
         + 'hidden-host alone: a wave started on worker ticks while the host is hidden; '

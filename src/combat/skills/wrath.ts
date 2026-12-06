@@ -6,7 +6,8 @@
 import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
-import { shockwave, groundFlash, crackDecal, decal } from '../../fx/effects';
+import { shockwave, groundFlash, crackDecal } from '../../fx/effects';
+import { scorchMark } from '../../fx/marks';
 import { particles, col, debris, smokePuff } from '../../fx/particles';
 import { rand } from '../../util';
 import { flash } from '../../fx/lights';
@@ -154,7 +155,7 @@ const skill: InstantSkill = {
     const hot = heatOf(heat);
     shockwave(at, { color: hot, intensity: 2, from: 0.3, to: def.radius, life: 0.4 });
     groundFlash(at, { color: hot, intensity: 1.2, radius: def.radius * 0.7, life: 0.3 });
-    decal(at, { type: 'scorch', size: 2, life: 5 });
+    scorchMark(at, { size: 4, life: 5 });
     smokePuff(at, { count: 10, color: 0x2a241c, size: 1, sizeEnd: 2.8, speed: 3 });
     debris(at, { count: form === 2 ? 26 : 12, speed: form === 2 ? 8 : 5 });
     flash({ color: hot, intensity: form === 2 ? 18 : 9, distance: 7, life: 0.3, pos: { x: at.x, y: 0.5, z: at.z } });

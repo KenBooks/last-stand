@@ -20,6 +20,8 @@ import { casterGeometry, casterHanded } from '../entities/models/farDetail';
 
 /** a record's flags (plan.rs) */
 const CASTS_SHADOW = 1, NEVER_CULLED = 2, SHADOW_ONLY = 4, ARMS = 8, SOLID = 16, LOW_RES = 32;
+/** a record's flag: it takes no marks (`NO_MARKS` in plan.rs, engine/marks.ts) */
+const NO_MARKS = 4096;
 /** where a record says how many instances its mesh draws by itself (`RAW_INSTANCES` in plan.rs) */
 const RAW_INSTANCES = 7;
 /** how a record casts: as its mesh says, not at all (another record casts for it), or in the shadow alone */
@@ -581,7 +583,9 @@ export class Draws {
       | (material.colorWrite === false || cast === 'only' || sees & SEE_FLAGS.gone ? SHADOW_ONLY : 0)
       | (sees & ~SEE_FLAGS.gone)
       // (what a game marks as costing by its pixels, `userData.lowRes`, and the fires' flames: at a share of them)
-      | (TUNE.lowRes && (mesh.userData.lowRes || mesh.userData.fireFlames) ? LOW_RES : 0);
+      | (TUNE.lowRes && (mesh.userData.lowRes || mesh.userData.fireFlames) ? LOW_RES : 0)
+      // (a body built from a kit, a hero, a foe or the folk, moves through the marks on the ground: none on it)
+      | (kitOf(material) ? NO_MARKS : 0);
     if (flags & SOLID && this.counting) this.solid++;
     // (his arms through his eyes: by their own view, never culled by the world's, casting nothing)
     if (role === 'arms' && cast !== 'only') {

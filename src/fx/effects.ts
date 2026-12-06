@@ -1,4 +1,4 @@
-// Transient visual effects (shockwaves, decals, telegraphs, lightning, ice).
+// Transient visual effects (shockwaves, cracks, telegraphs, lightning, ice).
 // Each effect is { update(dt) -> boolean alive, dispose() }.
 import {
   AdditiveBlending, Attribute, CanvasTexture, Color, ColorRepresentation, DoubleSide, Euler, Geometry, InstancedMesh,
@@ -13,6 +13,7 @@ import { canvasOf, ctx2d, radialBand, radialDecal, runeCircle, textureFromCanvas
 import { rand } from '../util';
 import { groundHeight } from '../world/ground';
 import { tunable } from '../core/tuning';
+import { scorchMark } from './marks';
 import type { Effect, XYZ } from '../types';
 
 /** Positions accept any {x, z} with optional y (ground height). */
@@ -23,7 +24,7 @@ const floor = (pos: Pos): number => Math.max(pos.y ?? 0, groundHeight(pos.x, pos
 
 const active: Effect[] = [];
 const GEO = {} as Record<'ring' | 'disc' | 'plane' | 'spike' | 'pillar' | 'crystal', Geometry>;
-const TEX = {} as Record<'scorch' | 'frost' | 'soft' | 'band' | 'rune' | 'cracks' | 'front' | 'halo' | 'rim' | 'outside', Texture>;
+const TEX = {} as Record<'soft' | 'band' | 'rune' | 'cracks' | 'front' | 'halo' | 'rim' | 'outside', Texture>;
 
 export function initEffects(): void {
   initRubble();
@@ -31,8 +32,6 @@ export function initEffects(): void {
   GEO.disc = shapes.circle(1, 48).rotateX(-Math.PI / 2);
   GEO.plane = shapes.plane(2, 2).rotateX(-Math.PI / 2);
   GEO.spike = shapes.cone(0.22, 1.6, 5, 1).translate(0, 0.8, 0);
-  TEX.scorch = radialDecal('rgba(8,6,10,0.85)', 'rgba(8,6,10,0)', true, 5);
-  TEX.frost = radialDecal('rgba(170,225,255,0.55)', 'rgba(170,225,255,0)', true, 9);
   TEX.soft = radialDecal('rgba(255,255,255,1)', 'rgba(255,255,255,0)', false);
   TEX.band = radialBand();
   TEX.rune = runeCircle(3, 512);
@@ -280,21 +279,6 @@ export function soundRing(pos: Pos, { color = 0xd8e4ff, intensity = 1.3, speed =
   });
 }
 
-// Ground decal that fades out (scorch / frost).
-export function decal(pos: Pos, { type = 'scorch' as 'scorch' | 'frost', size = 2.5, life = 6, opacity = 1 } = {}) {
-  const mat = new UnlitMaterial({ map: TEX[type], transparent: true, depthWrite: false, opacity, polygonOffset: true, polygonOffsetFactor: -2 });
-  if (type === 'frost') { mat.blending = AdditiveBlending; mat.color.setScalar(0.8); }
-  const m = new Mesh(GEO.plane, mat);
-  m.name = `${type} decal`;
-  m.position.set(pos.x, floor(pos) + 0.03 + Math.random() * 0.01, pos.z);
-  m.rotation.y = Math.random() * Math.PI * 2;
-  m.scale.setScalar(size);
-  m.renderOrder = 1;
-  const dispose = tracked(m, [mat]);
-  let t = 0;
-  return addEffect({ update(dt: number) { t += dt; mat.opacity = opacity * Math.min(1, (life - t) / 1.5); return t < life; }, dispose });
-}
-
 // Enemy attack telegraph: outline ring + filling disc. Call cancel() to remove early.
 export function telegraph(pos: Pos, radius: number, duration: number, color: ColorRepresentation = 0xff3020): Effect & { cancel(): void; group: Node } {
   const ringMat = additive(color, 1.6, 0.9);
@@ -360,7 +344,7 @@ export function lavaPool(pos: Pos, radius: number, life: number, color: ColorRep
   g.add(glow, core);
   g.position.set(pos.x, floor(pos) + 0.05, pos.z);
   core.position.y = 0.01;
-  decal(pos, { size: radius * 1.5, life: life + 4 });
+  scorchMark(pos, { size: radius * 3, life: life + 4 });
   const dispose = tracked(g, [glowMat, coreMat]);
   let t = 0;
   return placed(addEffect({
@@ -441,26 +425,20 @@ export function fireLine(x0: number, z0: number, x1: number, z1: number, reach: 
   glowMat.map = TEX.soft;
   const coreMat = additive(0xffb050, 1.0);
   coreMat.map = TEX.soft;
-  const scorchMat = new UnlitMaterial({ map: TEX.scorch, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const g = new Node(), length = Math.hypot(x1 - x0, z1 - z0);
   const n = Math.max(1, Math.round(length / FIRE_STEP)), pools: { glow: Mesh; core: Mesh; phase: number; x: number; z: number; y: number }[] = [];
   for (let i = 0; i <= n; i++) {
     const k = i / n, x = x0 + (x1 - x0) * k, z = z0 + (z1 - z0) * k, y = floor({ x, z });
-    const scorch = new Mesh(GEO.plane, scorchMat);
-    scorch.name = 'fire scorch';
-    scorch.position.set(x, y + 0.03, z);
-    scorch.rotation.y = Math.random() * Math.PI * 2;
-    scorch.scale.setScalar(reach * 1.5);
-    scorch.renderOrder = 1;
+    scorchMark({ x, y, z }, { size: reach * 3, life: life + 3, fade: 3 });
     const glow = new Mesh(GEO.plane, glowMat), core = new Mesh(GEO.plane, coreMat);
     glow.name = 'fire glow';
     core.name = 'fire core';
     glow.position.set(x, y + 0.05, z);
     core.position.set(x, y + 0.06, z);
-    g.add(scorch, glow, core);
+    g.add(glow, core);
     pools.push({ glow, core, phase: Math.random() * 6.3, x, z, y });
   }
-  const dispose = tracked(g, [glowMat, coreMat, scorchMat]);
+  const dispose = tracked(g, [glowMat, coreMat]);
   const at = new Vec3();
   let t = 0, flame = 0, smoke = 0;
   return placed(addEffect({
@@ -473,7 +451,6 @@ export function fireLine(x0: number, z0: number, x1: number, z1: number, reach: 
       }
       glowMat.opacity = dying * 0.9;
       coreMat.opacity = dying * dying * 0.85;
-      scorchMat.opacity = Math.min(1, (life + 3 - t) / 3);
       flame += dt;
       smoke += dt;
       if (dying > 0.15 && flame > 0.05) {

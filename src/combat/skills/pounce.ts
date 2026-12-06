@@ -8,7 +8,8 @@ import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { dazeEnemy, hitEnemy } from '../damage';
 import { gainFrenzy } from '../frenzy';
-import { shockwave, crackDecal, decal } from '../../fx/effects';
+import { shockwave, crackDecal } from '../../fx/effects';
+import { scorchMark } from '../../fx/marks';
 import { particles, col, smokePuff, debris } from '../../fx/particles';
 import { rand } from '../../util';
 import { addShake, kickFov, liftView, tipView } from '../../core/renderer';
@@ -73,7 +74,7 @@ function springOff(at: Vec3, dir: Vec3): void {
   shockwave(at, { color: EARTH, intensity: 1, from: 0.15, to: 1.5, life: 0.25 });
   smokePuff({ x: at.x - dir.x * 0.3, y: 0, z: at.z - dir.z * 0.3 }, { count: 7, color: DUST, alpha: 0.5, size: 0.6, sizeEnd: 1.9, speed: 2.2, life: 0.9 });
   debris({ x: at.x, y: 0, z: at.z }, { count: 8, speed: 4.5 });
-  decal(at, { type: 'scorch', size: 0.7, life: 2.5, opacity: 0.35 });
+  scorchMark(at, { size: 1.4, life: 2.5, opacity: 0.35 });
 }
 
 /** His way through the air at `high` m over the floor: streaks of air torn off him and dust carried up after him, so
@@ -99,7 +100,7 @@ function comeDown(at: Vec3, high: number): void {
   crackDecal(at, { size: 1.4 + 1.2 * hard, color: EARTH, intensity: 1.2, life: 2.5 });
   smokePuff(at, { count: 12, color: DUST, alpha: 0.55, size: 0.8, sizeEnd: 2.4, speed: 3.2, life: 1 });
   debris({ x: at.x, y: 0, z: at.z }, { count: Math.round(8 + 10 * hard), speed: 4 + 3 * hard });
-  decal(at, { type: 'scorch', size: 1 + 0.6 * hard, life: 3, opacity: 0.45 });
+  scorchMark(at, { size: 2 + 1.2 * hard, life: 3, opacity: 0.45 });
 }
 
 /** The foe it would leap onto for the aim at `target`: the one the aim is on, else the nearest the aim's point, within

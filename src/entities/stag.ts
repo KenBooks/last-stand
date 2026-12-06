@@ -56,7 +56,8 @@ import { G } from '../state';
 import { STAG } from '../data/foes/stag';
 import { BLOCK } from '../data/balance';
 import { hurtPlayer } from '../combat/damage';
-import { addEffect, decal, fireLine, groundFlash, laneMark, shockwave, telegraph } from '../fx/effects';
+import { addEffect, fireLine, groundFlash, laneMark, shockwave, telegraph } from '../fx/effects';
+import { scorchMark } from '../fx/marks';
 import { burst, col, debris, particles, smokePuff } from '../fx/particles';
 import { flash, flashFree, release, type LightSlot } from '../fx/lights';
 import { addShake } from '../core/renderer';
@@ -822,7 +823,7 @@ export function emberAt(id: number, x: number, z: number, fall: number, damage: 
       burst(at, { count: 22, color: 0xffa040, colorEnd: 0xff3010, speed: 4.5, up: 3, life: 0.6, size: 0.2 });
       smokePuff(at, { count: 3, color: 0x1a1410, alpha: 0.4, size: 0.8, sizeEnd: 2, speed: 1, life: 1.1 });
       groundFlash({ x, z }, { color: EMBER, intensity: 1.4, radius: m.radius * 1.2, life: 0.5 });
-      decal({ x, z }, { size: m.radius * 1.3, life: 5 });
+      scorchMark({ x, z }, { size: m.radius * 2.6, life: 5 });
       sfx.thud();
       const p = G.player;
       if (p.active && Math.hypot(p.pos.x - x, p.pos.z - z) < m.radius + p.radius) {
@@ -998,7 +999,7 @@ export function woodFireAt(id: number, x: number, z: number, damage: number): vo
       done = true;
       release(light);
       BURNING.splice(BURNING.indexOf(me), 1);
-      for (const c of prop.parts) decal({ x: c.x, z: c.z }, { size: c.r * 2.6 + 0.6, life: 12 });
+      for (const c of prop.parts) scorchMark({ x: c.x, z: c.z }, { size: c.r * 5.2 + 1.2, life: 12 });
     },
   };
   BURNING.push(me);

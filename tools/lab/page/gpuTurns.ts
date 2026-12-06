@@ -12,7 +12,7 @@
 // frame is drawn untimed while the clock is busy, so the GPU never idles: left idle between frames a GPU clocks down,
 // and the same frame read 36 ms and 10 ms within one profile on a phone.
 import { RUST } from '../../../src/engine';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, leftOut } from '../../../src/engine/pipelinesAside';
 import { render } from '../../../src/core/renderer';
 import { quantile } from './timing';
 
@@ -64,8 +64,10 @@ function clockOf(): (() => ClockRead) | null {
 /** The browser's next frame, by its own clock (the lab's page clock stands still within a frame). */
 const browserFrame = (): Promise<void> => window.__labClock.realFrame();
 
-/** the most of the browser's frames a side's pipelines are waited for, compiling aside, before its turns */
-const MOST_COMPILING = 600;
+/** the most of the browser's frames a side's pipelines are waited for, compiling aside, before its turns: they
+ *  compile one after another (`compileOnce.ts`), about a second each on the 4070 Ti, and half the scene's pixels asks
+ *  for up to 12 at once, which 600 frames (10 s) held on main alone, and with the marks' lit shader (#1176) didn't */
+const MOST_COMPILING = 1800;
 
 /**
  * The frame drawn in each of the browser's frames until it draws whole: no pipeline it asks for still compiling
@@ -80,7 +82,8 @@ export async function drawnWhole(draw: () => void): Promise<void> {
     if (PIPELINES.unready === 0 && PIPELINES.compiling === 0) return;
     await browserFrame();
   }
-  throw new Error(`lab: gpuTurns: the frame's pipelines still compiling after ${MOST_COMPILING} frames`);
+  const still = `${PIPELINES.compiling} compiling, left out: ${leftOut() || 'none'}`;
+  throw new Error(`lab: gpuTurns: the frame's pipelines still compiling after ${MOST_COMPILING} frames (${still})`);
 }
 
 /** The median of `values`, or 0 with none. */

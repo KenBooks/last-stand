@@ -1,6 +1,7 @@
 // Power Strike: a second and a half of gathering strength around the weapon, then a crushing overhead blow.
 import { Vec3 } from '../../engine/api/index.ts';
-import { addEffect, shockwave, groundFlash, crackDecal, decal } from '../../fx/effects';
+import { addEffect, shockwave, groundFlash, crackDecal } from '../../fx/effects';
+import { scorchMark } from '../../fx/marks';
 import { particles, col, debris, smokePuff } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { addShake } from '../../core/renderer';
@@ -85,7 +86,7 @@ const skill: InstantSkill = {
     shockwave(c, { color: 0xffffff, intensity: 1.2, from: 0.2 * k, to: 2 * k, life: 0.3 });
     groundFlash(c, { color: def.color, intensity: 1.6, radius: 2.4 * k, life: 0.35 });
     crackDecal(c, { size: 3.6 * k, color: 0xffa050, intensity: 1.8, life: 3 });
-    decal(c, { type: 'scorch', size: 2.6 * k, life: 7 });
+    scorchMark(c, { size: 5.2 * k, life: 7 });
     debris(c, { count: 30, speed: 8 });
     smokePuff(c, { count: 12, color: 0x2a241c, size: 1.2, sizeEnd: 3.4, speed: 3 });
     flash({ color: def.color, intensity: 26, distance: 10, life: 0.4, pos: { x: c.x, y: 1.2, z: c.z } });
