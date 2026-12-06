@@ -53,7 +53,7 @@ export function profileLines(found: Profile): string[] {
   // (a frame the GPU's clock never timed is said so, never read as 0 ms)
   const whole = found.frame > 0 ? `the frame ${found.frame.toFixed(1)} ms (${fps} fps)` : 'the frame not measured';
   const frame = `${whole}, each frame ${timed}; `
-    + `profiled in ${found.seconds.toFixed(1)} s, ${made}`
+    + `profiled in ${found.seconds.toFixed(1)} s${tookLine(found.took)}, ${made}`
     + (found.idle === undefined ? '' : `, the GPU kept drawing in ${((1 - found.idle) * 100).toFixed(0)}% of the frames between`)
     + (found.ahead === undefined ? '' : ` (at most ${found.ahead} of its frames still to finish)`);
   const lines = [frame];
@@ -66,6 +66,14 @@ export function profileLines(found: Profile): string[] {
   lines.push(...shownLines(found.shown));
   if (found.ladder) lines.push(...ladderLines(found.ladder));
   return lines;
+}
+
+/** Where a profile's time went, section by section (none from a profile before they were timed apart). */
+function tookLine(took: Profile['took']): string {
+  if (!took) return '';
+  const section = (name: string, seconds: number): string => `${name} ${seconds.toFixed(1)}`;
+  return ` (${section('the parts', took.parts)}, ${section('the breakdown', took.byParts)}, `
+    + `${section('the page\'s parts', took.page)}, ${section('the frame as shown', took.ladder)})`;
 }
 
 /** The frame as the browser shows it and the page's parts in it, as lines (none where it wasn't timed). */

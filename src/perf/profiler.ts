@@ -12,10 +12,10 @@ import { drawEveryFrame } from '../core/stillFrame';
 import { render } from '../core/renderer';
 import { RUST, rustSwitching } from '../engine';
 import { keepAwake } from './awake';
-import { gpuParts, type GpuParts } from './gpuParts';
+import { BREAKDOWN_FRAMES, gpuParts, type GpuParts } from './gpuParts';
 import { gpuDone, pipelinesMade } from '../core/webgpu';
 import { frameParts, type ScenePart } from './sceneParts';
-import { ladderFrames, shownLadder, type ShownWay } from './shownLadder';
+import { ladderFrames, ladderLoad, shownLadder, type ShownWay } from './shownLadder';
 import type { ShownLadder } from './shownSteps';
 import { frameSent, framesAhead } from './gpuAhead';
 import { engineDevice } from '../engine/pipelinesAside';
@@ -62,6 +62,9 @@ export interface Profile {
   failed?: SectionFailed[];
   /** how long the profile took, start to end (s) */
   seconds: number;
+  /** how long each of its sections took (s): the scene's parts with the frame whole, the GPU's breakdown, the page's
+   *  parts and the frame as shown (`PROFILE_BUDGET_MS` holds them all) */
+  took?: SectionsTook;
   /** the programs compiled while it ran, WebGPU's pipelines made (its parts must keep the scene's: each compiled
    *  is a wait) */
   compiled: number;
@@ -101,11 +104,23 @@ export interface Profile {
 /** the turns of a page's part: its frames' intervals step by the display's refresh, so more of them, and averaged */
 export const PAGE_TURNS: ProfileTurns = { rounds: 3, frames: 8, settle: 2 };
 
-/** How far a profile is: the frames drawn, of all it draws, and the part being timed. */
+/** How long each of a profile's sections took (s). */
+export interface SectionsTook {
+  parts: number;
+  byParts: number;
+  page: number;
+  ladder: number;
+}
+
+/** How far a profile is: the frames drawn, of all it is now planned to draw, the part being timed, and the time it
+ *  is planned to take still (ms, by its clock). Planned as it goes: a part ends once its cost is known, mostly after
+ *  `ROUNDS_LEAST` of its 6 rounds, and within its share of the profile's time. Counted at 6 rounds a part, the S25's
+ *  pane said "about 240 s left" of a profile that took 61 (42XE-0770). */
 export interface ProfileProgress {
   done: number;
   total: number;
   part: string;
+  left: number;
 }
 
 /** What a profile is asked: its turns, a canary (the frame drawn twice, as a part), and where it says how far it is. */
@@ -142,7 +157,7 @@ export interface ProfileOptions {
   /** a harness's: on the Rust engine, each frame meant to be timed left undrawn, as the S25's engine left one
    *  untimed as the scene's size changed (DWW8-JGN5): the frames drawn while it waits must be timed in its place */
   dropTimed?: boolean;
-  /** the time the scene's parts may take, all told (ms, by `clock`): `PROFILE_BUDGET_MS` */
+  /** the time the whole profile may take (ms, by `clock`): `PROFILE_BUDGET_MS` */
   budgetMs?: number;
 }
 
@@ -391,7 +406,12 @@ function shownTiming(draw: Draw, options: ProfileOptions, counted: () => void): 
 
 /** The frames a profile draws: each part's turns, then the frame alone. */
 function framesOf(parts: number, turns: ProfileTurns): number {
-  return parts * (1 + turns.rounds * 2 * (turns.settle + turns.frames)) + turns.frames * 2;
+  return parts * partFramesOf(turns.rounds, turns) + turns.frames * 2;
+}
+
+/** The frames a part draws in `rounds` rounds: its pipelines' two, then its turns. */
+function partFramesOf(rounds: number, turns: ProfileTurns): number {
+  return 2 + rounds * 2 * (turns.settle + turns.frames);
 }
 
 /** the most waits of `PIPELINE_LOOK_MS` for a part's own pipelines before it's timed (about 5 s) */
@@ -449,9 +469,9 @@ async function costOf(part: ScenePart, timedFrame: SettledDraw, turns: ProfileTu
       }
       rounds++;
       // (timed whole where no time is given: the page's parts, whose intervals step by the display's refresh)
-      if (!time || rounds < ROUNDS_LEAST || rounds === turns.rounds) continue;
+      if (!time || rounds < ROUNDS_CUT || rounds === turns.rounds) continue;
       await timedFrame.settle?.();
-      if (await knownWell(on, off, { ...turns, rounds }, average)) break;
+      if (rounds >= ROUNDS_LEAST && await knownWell(on, off, { ...turns, rounds }, average)) break;
       if (time.now() >= time.until) {
         cut = true;
         break;
@@ -470,16 +490,26 @@ async function costOf(part: ScenePart, timedFrame: SettledDraw, turns: ProfileTu
   return { name: part.name, on: average(kept.on), off: average(kept.off), error, rounds: kept.rounds, cut };
 }
 
-/** the rounds a scene's part is timed in at least, before its cost may be taken as known or its time as up */
+/** the rounds a scene's part is timed in at least before its cost may be taken as known, and before its time may be
+ *  taken as up (two rounds' difference still gives its `±`). At 3 rounds either way, the S25's 45 parts took 41 s of
+ *  their least alone at its pace (`lab profile`'s phone-paced profile), past a minute with the sections after */
 const ROUNDS_LEAST = 3;
+const ROUNDS_CUT = 2;
 
 /** a part's cost is known once its error is under `ms`, or under `share` of the cost: most of a phone's parts read
  *  "not told apart from nothing" after 6 rounds, each round as long as a costly part's */
 const KNOWN = { ms: 0.15, share: 0.1 };
 
-/** the time the scene's parts may take, all told (ms): split among them as they come, a part past its share timed
- *  in `ROUNDS_LEAST` rounds. A slow device's profile took its rounds whatever, 4 minutes on the S25 */
-export const PROFILE_BUDGET_MS = 50_000;
+/** the time the whole profile may take (ms): the sections after the scene's parts set aside first (their frames at
+ *  the time a frame has taken so far, `afterParts`), the rest split among the parts as they come, a part past its
+ *  share timed in `ROUNDS_LEAST` rounds. A slow device's profile took its rounds whatever, 4 minutes on the S25;
+ *  then 50 s held the parts alone, and the breakdown, the page's parts and the frame as shown (#1153's ladder, 10
+ *  rungs of 40 frames and more) ran on after it: the S25's profiles took 56 to 77 s (42XE-0770, 13ZW-J920). The lab
+ *  holds it on a phone's pace (`lab profile`, `phonePaced`) */
+export const PROFILE_BUDGET_MS = 55_000;
+
+/** a frame's time taken before any has been counted (ms): a phone's at 60 a second */
+const FIRST_FRAME_MS = 1000 / 60;
 
 /** When a part's rounds are to end (`until`, by `now`). */
 interface PartTime {
@@ -603,10 +633,34 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   const pageParts = options.pageParts ?? [];
   const pageFrames = pageParts.length ? framesOf(pageParts.length, PAGE_TURNS) : 0;
   const ways = options.ladder ?? [];
-  const total = framesOf(parts.length, turns) + pageFrames + ladderFrames(ways.length);
-  const progress: ProfileProgress = { done: 0, total, part: '' };
+  // (the frames counted after the scene's parts, and what the sections after them draw, each drawing a frame's
+  // load: the breakdown's frames, a way drawn twice twice)
+  const countedAfter = turns.frames * 2 + pageFrames + ladderFrames(ways);
+  const afterParts = turns.frames * 2 + BREAKDOWN_FRAMES + pageFrames + ladderLoad(ways);
+  const total = framesOf(parts.length, turns) + pageFrames + ladderFrames(ways);
+  const progress: ProfileProgress = { done: 0, total, part: '', left: 0 };
+  const now = options.clock ?? (() => performance.now());
+  const started = now();
+  const budget = options.budgetMs ?? PROFILE_BUDGET_MS;
+  /** the profile's time a counted frame so far (ms): its waits for pipelines and the GPU among it */
+  const frameMs = (): number => (progress.done > 0 ? (now() - started) / progress.done : FIRST_FRAME_MS);
+  /** when the scene's parts are to end: the profile's time less what the sections after them are to take */
+  const partsEnd = (): number => started + budget - afterParts * frameMs();
+  /** the parts still to time, and the rounds those timed so far took */
+  let partsLeft = parts.length;
+  const roundsTaken: number[] = [];
+  /** the frames still to draw planned again: the parts left at the rounds the parts so far took, within the time
+   *  left them, then the sections after them */
+  const plan = (): void => {
+    const rounds = roundsTaken.length ? meanOf(roundsTaken) : ROUNDS_CUT;
+    const partsTime = Math.max(0, partsEnd() - now()) / frameMs();
+    const partsFrames = Math.min(partsLeft * partFramesOf(rounds, turns), Math.max(partsTime, partsLeft * 2));
+    progress.total = Math.max(progress.done, Math.round(progress.done + partsFrames + countedAfter));
+  };
   const counted = () => {
     progress.done += 1;
+    progress.total = Math.max(progress.total, progress.done);
+    progress.left = (progress.total - progress.done) * frameMs();
     options.onProgress?.(progress);
   };
   // (the Rust engine's frames by its own clock, where the browser gives it one: a first time has come back)
@@ -615,8 +669,6 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
   const timedFrame: SettledDraw = engineTimed
     ? engineTiming(once, () => (twice ? 2 : 1), options, counted, () => progress.part)
     : waitedFrame;
-  const now = options.clock ?? (() => performance.now());
-  const started = now();
   const programs = compiledSoFar();
   const atDraw = pipelinesMade().atDraw;
   ENGINE_FRAMES.waited = ENGINE_FRAMES.idle = 0;
@@ -634,14 +686,16 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
     // (a clock that stops ends the parts and the whole frame: what's left is listed as not timed, `stoppedAt`)
     let stoppedAt = '';
     // (the scene's parts' time, split among them as they come: a part past its share is cut short)
-    const partsEnd = started + (options.budgetMs ?? PROFILE_BUDGET_MS);
     try {
       for (const [at, part] of parts.entries()) {
         progress.part = part.name;
         const before = compiledSoFar();
-        const until = now() + Math.max(0, partsEnd - now()) / (parts.length - at);
+        const until = now() + Math.max(0, partsEnd() - now()) / (parts.length - at);
         const cost = await partAlone(part, () => costOf(part, timedFrame, turns, medianOf, { until, now }));
         costs.push({ ...cost, compiled: compiledSoFar() - before });
+        partsLeft--;
+        if (cost.rounds) roundsTaken.push(cost.rounds);
+        plan();
       }
       // (each part is left in, the canary's too: the whole frame read drawn twice)
       twice = false;
@@ -660,6 +714,7 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
     // (the frame as it stands: its own timed frames, else those of each part with it in, where none came)
     const wholeTimes = frames.filter(Number.isFinite);
     const frame = wholeTimes.length ? medianOf(wholeTimes) : medianOf(costs.filter((cost) => !cost.lost).map((cost) => cost.on));
+    const partsDone = now();
     progress.part = 'the frame by its parts';
     // (the GPU's own sections need its clock; the page's, timed by the browser's, are measured whatever it did)
     const failed: SectionFailed[] = [];
@@ -668,11 +723,13 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
         options.nextFrame ?? browserFrame, () => options.cancelled?.() ?? false))
       : undefined;
     if (options.cancelled?.()) throw new ProfileCancelled();
+    const byPartsDone = now();
     costs.sort(byCost);
     const shownFrame = shownTiming(draw, options, counted);
     const shown = pageParts.length
       ? await sectionAlone('the page\'s parts', failed, () => shownCosts(pageParts, shownFrame, progress))
       : undefined;
+    const pageDone = now();
     const ladder = ways.length
       ? await sectionAlone('the frame as shown, by how much of it is drawn', failed, () => shownLadder({
         ways, draw: once, nextFrame: options.nextFrame ?? browserFrame, clock: now, hidden: pageParts,
@@ -682,10 +739,13 @@ export async function profile(options: ProfileOptions = {}): Promise<Profile> {
       }))
       : undefined;
     const compiled = compiledSoFar() - programs;
-    const seconds = (now() - started) / 1000;
+    const ended = now();
+    const seconds = (ended - started) / 1000;
+    const took = { parts: (partsDone - started) / 1000, byParts: (byPartsDone - partsDone) / 1000,
+      page: (pageDone - byPartsDone) / 1000, ladder: (ended - pageDone) / 1000 };
     const compiledAtDraw = pipelinesMade().atDraw - atDraw;
     const renderer = RENDERER_NAME;
-    const found = { frame: Number.isFinite(frame) ? frame : 0, seconds, compiled, compiledAtDraw, renderer, parts: costs, untimed, shown, ladder };
+    const found = { frame: Number.isFinite(frame) ? frame : 0, seconds, took, compiled, compiledAtDraw, renderer, parts: costs, untimed, shown, ladder };
     const idle = engineTimed ? ENGINE_FRAMES.idle / Math.max(ENGINE_FRAMES.waited, 1) : undefined;
     // (timed by the GPU's clock only where it answered to the end: its frames before it stopped are mixed in)
     const clockStopped = engineTimed && ENGINE_FRAMES.stopped;

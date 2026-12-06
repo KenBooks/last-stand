@@ -111,7 +111,8 @@ export const paneLine = (part: string): string => `Timing ${part.replace(/ \([^(
 export const leftLine = (share: number, seconds: number): string =>
   `${Math.round(share * 100)}%, about ${Math.max(1, Math.ceil(seconds))} s left`;
 
-/** The pane at the top showing how far the profile is: its share, the part timed and the time left. */
+/** The pane at the top showing how far the profile is: its share, the part timed and the time left (the profile's
+ *  own plan: from the frames counted at 6 rounds a part, the S25's said "about 240 s left" of 61, 42XE-0770). */
 function paneShower(): (progress: ProfileProgress) => void {
   const started = performance.now();
   const fill = $('#profiling .prof-fill');
@@ -122,11 +123,12 @@ function paneShower(): (progress: ProfileProgress) => void {
     const now = performance.now();
     if (now - shownAt < 100 && progress.done < progress.total) return;
     shownAt = now;
-    const share = progress.done / progress.total;
+    // (by its time: the frames of a slow way of drawing take longer than a part's)
+    const spent = now - started;
+    const share = spent / (spent + progress.left);
     fill.style.transform = `scaleX(${share})`;
     part.textContent = paneLine(progress.part);
-    const seconds = ((now - started) / progress.done) * (progress.total - progress.done) / 1000;
-    left.textContent = leftLine(share, seconds);
+    left.textContent = leftLine(share, progress.left / 1000);
   };
 }
 

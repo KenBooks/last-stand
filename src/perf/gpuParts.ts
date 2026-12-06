@@ -7,6 +7,9 @@ import { RUST } from '../engine';
 
 /** how many frames broken down a reading is the median of, and the most of the browser's frames it waits for them */
 const FRAMES = 24;
+/** the browser's frames the breakdown takes, about: its frames and the waits for their times (the profile sets them
+ *  aside from its time, `PROFILE_BUDGET_MS`) */
+export const BREAKDOWN_FRAMES = FRAMES * 2;
 const MOST_WAITED = 600;
 /** a row under this many ms isn't listed */
 const LISTED_FROM = 0.05;
