@@ -58,7 +58,9 @@ body.touch #btn-full.cant { display: none !important; }
 body.touch #buffs { left: $touch-beside; top: touch(76px); bottom: auto; transform-origin: left top; }
 // (the status row at the touch controls' scale, its icons a finger's to tap at a phone's small HUD scale; under the
 // Frenzy's pips where they show in the bars' column)
-body.touch #buffs { scale: var(--touch, 1); max-width: 6 * 44px; }
+body.touch #buffs { scale: var(--touch, 1); max-width: 6 * 44px; flex-wrap: wrap; }
+// (its lines stack down from the bars: stacked up as over the bottom bar, `wrap-reverse`, a sixth effect moved what
+// hinders him, the row's first icons, a line down and away from the bars; `lab ui --states statusManyTouch`)
 body.touch .buff.status { width: 40px; height: 40px; }
 body.touch .buff.status svg { width: 28px; height: 28px; }
 body.touch #hud:has(#frenzy:not(.hidden)) #buffs { top: touch(100px); }

@@ -14,6 +14,7 @@ import { reducedMotion } from './kit/motion';
 import { uiScales } from './scale';
 import { input } from '../core/input';
 import { accent } from './diagFrame';
+import { cornerKept } from './statusRowAt';
 import type { Shadow, TextStyle } from './overlay/paint';
 
 const NAME_BLUE = '#7cc0ff';
@@ -165,10 +166,13 @@ function followChat(): void {
   const k = uiScales[scaled];
   const clearX = parseFloat(page.style.getPropertyValue('--clear-x')) || 0;
   // (`left: calc(hud(14px) + env(safe-area-inset-left))`, moved by the lobby's clearance, on touch too)
-  const left = (LEFT * uiScales.hud + safeInsets().left + clearX) / k;
+  // (in a fight on a desktop, right of the status row's columns where they stand in the corner: `statusRowAt.ts`)
+  const own = Math.max(LEFT * uiScales.hud, touch ? 0 : cornerKept(uiScales.hud));
+  const moved = own - LEFT * uiScales.hud;
+  const left = (own + safeInsets().left + clearX) / k;
   const most = touch
     ? Math.min(MOST_TOUCH, (innerWidth - ROOM_CSS) / k)
-    : Math.min(MOST, (innerWidth - clearX - ROOM_CSS) / k);
+    : Math.min(MOST, (innerWidth - clearX - ROOM_CSS - moved) / k);
   const open = page.classList.contains('open');
   chat.root.style({
     inset: ['auto', 'auto', touch ? UP_TOUCH : UP, left], maxWidth: most, width: open ? most : 'auto',

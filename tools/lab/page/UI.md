@@ -49,3 +49,16 @@ place, never at the end.
   its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
   after a touch state the game stayed in touch mode, the skill bar hidden, and main's side found 0 of 0 skills and
   passed.
+- `uiStatusMany.ts`, `statusRowPlace.ts`, `uiStates/statusMany.ts`, `statusManyTouch.ts`: the status row with every
+  effect a hero can have at once, twelve where `status` shows three, and the Frenzy's pips at their widest (ten,
+  lit, under Unchained: the lab's armed warrior's bar shows none, so his first key's skill is made a Frenzy builder
+  while the state holds). An icon's box is the page's (the row is a `.kit-ghost`, laid out where the engine draws
+  it) with its time left under it; what it must clear is read where the engine draws it (`boxOf`): the bars' own
+  boxes and the hotbar's, never `#bottombar`'s, the 90 px row, which is taller than a bar and called every icon over
+  a bar on it. The orbs have no element of the page's to read them by: judge the row over an orb by the picture
+  (`--screen 628x545@1.25`). A desktop's row must stand in the window's bottom left corner, left of the bar's box
+  and two across at most, where the bar's box leaves the corner 94 px of the HUD (the lab's own figure); else start
+  over the health's side of the bar as drawn, from the bar's left edge to the keys' (`--screen 720x545@1`). Three
+  canaries (the row moved onto the bars, its lines stacked the other way, the row out of its place: off the bar's
+  end, or six across in the corner; touch has the first two). `statusManyChat` shows the co-op chat's lines with
+  it, which no icon may lie on (its canary moves the row onto them).
