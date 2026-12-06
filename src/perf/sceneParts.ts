@@ -94,7 +94,7 @@ function pixelsPart(): ScenePart {
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsLit' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
   | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround'
-  | 'depthKept' | 'overDrawn' | 'particlesQuarter' | 'effectsQuarter' | 'solidsUncut' | 'looksApart';
+  | 'depthKept' | 'firstInScene' | 'overDrawn' | 'particlesQuarter' | 'effectsQuarter' | 'solidsUncut' | 'looksApart';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -204,6 +204,8 @@ function engineParts(): ScenePart[] {
     // shows it is read with each too, `shownLadder.ts`)
     tunedPart('the scene\'s depth stored as its pass ends, as it was (without: let go where nothing reads it '
       + 'after, as the game draws)', 'depthKept', 0, 1),
+    tunedPart('the depth drawn first in a pass of its own, as it was (without: at the head of the scene\'s pass, '
+      + 'as the game draws)', 'firstInScene', 1, 0),
     tunedPart('what\'s over the scene: the labels, the outline, the panels, the edges', 'overDrawn', 0),
     // (where the scene is drawn straight onto the screen, on frames with a particle)
     tunedPart('the particles drawn with the scene, as they were (without: at a quarter of the screen\'s pixels, '

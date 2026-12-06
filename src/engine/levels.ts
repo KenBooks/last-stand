@@ -42,6 +42,9 @@ export class Levels {
     this.plain = new PlainSet(core);
     // (ahead of the warm-ups: a material readied then is given the pipelines of the frame's two passes)
     core.engine.set_depth_first(TUNE.depthFirst > 0 && !PIPELINES.depthRefused);
+    // (and where it's drawn: told at the first frame, the depth's pipelines made before were made again in the
+    // boot's last step, which waited for them)
+    core.engine.set_first_in_scene(TUNE.firstInScene > 0);
   }
 
   /** Whether the scene is drawn straight onto the screen now (the barest level's making, `plainSet.ts`). */
@@ -200,6 +203,7 @@ export class Levels {
     engine.set_solids_uncut(TUNE.solidsUncut > 0);
     engine.set_looks_apart(TUNE.looksApart > 0);
     engine.set_depth_kept(TUNE.depthKept > 0);
+    engine.set_first_in_scene(TUNE.firstInScene > 0);
     engine.set_particles_quarter(TUNE.particlesQuarter > 0);
     engine.set_effects_quarter(TUNE.effectsQuarter > 0);
     engine.set_over_drawn(TUNE.overDrawn > 0);

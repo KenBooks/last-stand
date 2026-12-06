@@ -521,6 +521,10 @@ export class Engine {
      */
     set_fields_placed(on: boolean): void;
     /**
+     * The depth drawn first at the start of the scene's own pass, or in a pass of its own (`Gpu::set_first_in_scene`).
+     */
+    set_first_in_scene(on: boolean): void;
+    /**
      * A set of instances: each one's matrix (16 floats) and, if `tints` has them, its colour (4 floats). `id` 0
      * makes a set, another replaces that one's instances. Its id.
      */
@@ -1123,6 +1127,7 @@ export interface InitOutput {
     readonly engine_set_fields_first: (a: number, b: number) => void;
     readonly engine_set_fields_lit: (a: number, b: number) => void;
     readonly engine_set_fields_placed: (a: number, b: number) => void;
+    readonly engine_set_first_in_scene: (a: number, b: number) => void;
     readonly engine_set_instances: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly engine_set_kept_flags: (a: number, b: number, c: number) => void;
     readonly engine_set_light_of_its_own: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
@@ -1295,12 +1300,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1339: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1339_296: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1339_297: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2494: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2519: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1344: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1343: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1343_297: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1343_298: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2498: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2523: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1348: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
