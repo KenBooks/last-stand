@@ -109,6 +109,11 @@ export class Engine {
      */
     crowd_add(program: number, nodes: Uint32Array | number[], parents: Int32Array | number[], named: Uint32Array | number[], thigh: number, shin: number, walks: boolean, joints: Float64Array | number[]): number;
     /**
+     * A body the crowd draws itself as `form`, on no nodes: a rig of `parents.len()` joints, the rest as
+     * `crowd_add`'s. Its id, or why it can't run.
+     */
+    crowd_add_drawn(program: number, form: number, parents: Int32Array | number[], named: Uint32Array | number[], thigh: number, shin: number, walks: boolean, joints: Float64Array | number[]): number;
+    /**
      * A crowd begun again, empty, each body reading `inputs` inputs and writing `outputs` outputs.
      */
     crowd_begin(inputs: number, outputs: number): void;
@@ -116,6 +121,11 @@ export class Engine {
      * How fast a body's legs step against its cycle (1 with no legs).
      */
     crowd_cadence(body: number): number;
+    /**
+     * What the last frame drew of the crowd's own bodies: their records, their bones' floats, and how many bodies
+     * were out of view.
+     */
+    crowd_drawn(): Float32Array;
     /**
      * A body let go.
      */
@@ -126,30 +136,86 @@ export class Engine {
      */
     crowd_flags(): number;
     /**
+     * A form of drawn bodies reaching `reach` from their roots, its skinned pieces on `joints`' bones (each a joint
+     * of the rig), bound with `inverses` (16 floats a bone): its id.
+     */
+    crowd_form(reach: number, joints: Uint32Array | number[], inverses: Float32Array | number[]): number;
+    /**
+     * A form cut to its first `pieces` pieces.
+     */
+    crowd_form_cut(form: number, pieces: number): void;
+    /**
+     * Piece `at` of a form set (one past its last: added): its record as the page writes one, its record from afar
+     * (empty: none), the joint it's placed by (below 0: on the form's bones), its matrix after it (16 floats), and
+     * the output its glow follows (below 0: none) with the value its light was made with. False where it can't be.
+     */
+    crowd_form_piece(form: number, at: number, record: Float32Array | number[], far: Float32Array | number[], joint: number, offset: Float32Array | number[], glow: number, made: number): boolean;
+    /**
      * Where the page writes each body's inputs, the crowd's count a body by its id. Adding a body may move it.
      */
     crowd_inputs(): number;
+    /**
+     * A drawn body's joint in the world as it's posed now, 16 numbers column by column (empty: no such joint).
+     */
+    crowd_joint_world(body: number, joint: number): Float64Array;
+    /**
+     * A drawn body's joints as it's posed now, ten floats a joint in its rig's order (the root's its row): where
+     * they are, until the next ask. How many joints (0: no such body) is `crowd_joints_read`.
+     */
+    crowd_joints_of(body: number): number;
+    /**
+     * How many floats the last `crowd_joints_of` gave.
+     */
+    crowd_joints_read(): number;
     /**
      * Whether a body's walk cycle may set off now: none while its legs walk, or with no legs (`crowd_set_off` would
      * give its phase back as it is).
      */
     crowd_may_set_off(body: number): boolean;
     /**
+     * A body on nodes taken off them and drawn by the crowd as `form` again. False where it can't be.
+     */
+    crowd_off_nodes(body: number, form: number): boolean;
+    /**
+     * A drawn body put onto `nodes` (one a joint, in its rig's order), its pose's state kept: posed onto them and
+     * drawn by them from now on. False where it can't be.
+     */
+    crowd_onto_nodes(body: number, nodes: Uint32Array | number[]): boolean;
+    /**
      * Where each body's outputs are, as its last pose wrote them. Adding a body may move it.
      */
     crowd_outputs(): number;
+    /**
+     * Where the page writes each drawn body's own numbers (`plan::OWN_FLOATS` a body by its id), handed to its
+     * every record. Adding a body may move it.
+     */
+    crowd_own(): number;
     /**
      * A pose program from its numbers (three an instruction), checked: its id, or why it's refused.
      */
     crowd_program(numbers: Float64Array | number[]): number;
     /**
+     * Where the page writes each drawn body's root in the world, ten floats a body by its id (its place, its turn
+     * as a quaternion, its size). Adding a body may move it.
+     */
+    crowd_roots(): number;
+    /**
      * A body's walk cycle setting off from standing, its root at `root_world` (16 numbers): the phase it starts at.
      */
     crowd_set_off(body: number, phase: number, root_world: Float64Array | number[]): number;
     /**
+     * A drawn body's walk cycle setting off from standing, its root where its row has it: the phase it starts at.
+     */
+    crowd_set_off_drawn(body: number, phase: number): number;
+    /**
      * A body's feet's shapes (sole, toe, heel, the left then the right).
      */
     crowd_shape(body: number, numbers: Float64Array | number[]): void;
+    /**
+     * Where the page writes each drawn body's shown byte (1 drawn, 2 its casters too, 4 from afar). Adding a body
+     * may move it.
+     */
+    crowd_shown(): number;
     /**
      * What keeps the scene from being drawn straight onto the screen now, a bit each: 1 the screen has no sRGB
      * view, 2 more than one sample a pixel, 4 the scene isn't the screen's size, 8 a photo's look, 16 the grade
@@ -957,16 +1023,30 @@ export interface InitOutput {
     readonly engine_breakdown_names: (a: number, b: number) => void;
     readonly engine_create: (a: any, b: number) => any;
     readonly engine_crowd_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
+    readonly engine_crowd_add_drawn: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly engine_crowd_begin: (a: number, b: number, c: number) => void;
     readonly engine_crowd_cadence: (a: number, b: number) => number;
+    readonly engine_crowd_drawn: (a: number, b: number) => void;
     readonly engine_crowd_drop: (a: number, b: number) => void;
     readonly engine_crowd_flags: (a: number) => number;
+    readonly engine_crowd_form: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly engine_crowd_form_cut: (a: number, b: number, c: number) => void;
+    readonly engine_crowd_form_piece: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly engine_crowd_inputs: (a: number) => number;
+    readonly engine_crowd_joint_world: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_crowd_joints_of: (a: number, b: number) => number;
+    readonly engine_crowd_joints_read: (a: number) => number;
     readonly engine_crowd_may_set_off: (a: number, b: number) => number;
+    readonly engine_crowd_off_nodes: (a: number, b: number, c: number) => number;
+    readonly engine_crowd_onto_nodes: (a: number, b: number, c: number, d: number) => number;
     readonly engine_crowd_outputs: (a: number) => number;
+    readonly engine_crowd_own: (a: number) => number;
     readonly engine_crowd_program: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_crowd_roots: (a: number) => number;
     readonly engine_crowd_set_off: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly engine_crowd_set_off_drawn: (a: number, b: number, c: number) => number;
     readonly engine_crowd_shape: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_crowd_shown: (a: number) => number;
     readonly engine_direct_blocks: (a: number) => number;
     readonly engine_draw_on_node: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
     readonly engine_draws_direct: (a: number) => number;
@@ -1209,12 +1289,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1307: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1307_281: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1307_282: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2462: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2487: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1312: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1339: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1339_295: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1339_296: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2494: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2519: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1344: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
