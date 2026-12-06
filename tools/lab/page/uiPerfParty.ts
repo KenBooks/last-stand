@@ -1,7 +1,10 @@
 // `lab ui`'s `perfParty`: the run's party frames (a co-op run's, two partners' frames made with the game's own markup,
 // ui/coop.ts `tagFor`) with the mini performance overlay shown, as a player with it on meets them (#492: it lay over a
 // partner's frame, both in the top left corner). The overlay must stand clear of every frame and within the window.
-// Its canary pins the overlays back to the corner, which must be caught.
+// Its canary pins the overlays back to the corner, which must be caught: their offset from it (`#diag`'s `--clear-x`
+// and `--clear-y`, which the engine draws them by, `diagPanels.ts`) set to none, which `clearOverlays` in
+// ui/menus.ts leaves be till the clearance it works out changes. A `translate` on the page's out-of-sight `#diag`,
+// the plant before, moved nothing the engine draws, and the canary went unseen at every screen.
 import { boxOf, type Lab } from './lab';
 import * as perfHud from '../../../src/ui/perfHud';
 
@@ -15,6 +18,10 @@ export interface PerfPartyFound {
 export const PERF_PARTY_CANARY = { name: 'over a partner', what: 'the overlays pinned to the corner, over the frames' };
 /** frames run for the overlay to draw (it draws every 250 ms) and the overlays to move clear */
 const DRAW_FRAMES = 40;
+/** the overlays' offset from their corner, by what sets it */
+const OFFSETS = ['--clear-x', '--clear-y'];
+/** the offset the overlays had before the canary pinned them, put back as the state closes */
+let offsetBefore: string[] | null = null;
 /** the partners' frames made, as a party of three's */
 const PARTNERS = [['Partner', 'Warrior'], ['Second', 'Mage']];
 
@@ -39,14 +46,24 @@ export async function openPerfParty(lab: Lab, canary: boolean): Promise<void> {
     party().appendChild(frame);
   }
   perfHud.setPerfHudSize('mini', false);
-  if (canary) diag().style.setProperty('translate', '0px 0px', 'important');
   await lab.step(DRAW_FRAMES);
+  if (canary) pinToCorner();
+  await lab.step(DRAW_FRAMES);
+}
+
+/** The overlays' offset from their corner set to none, as it stood before they were kept clear of the frames. */
+function pinToCorner(): void {
+  const style = diag().style;
+  offsetBefore = OFFSETS.map((name) => style.getPropertyValue(name));
+  for (const name of OFFSETS) style.setProperty(name, '0px');
 }
 
 export function closePerfParty(): void {
   for (const frame of party().querySelectorAll('.lab-party')) frame.remove();
   perfHud.setPerfHudSize('off', false);
-  diag().style.removeProperty('translate');
+  const style = diag().style;
+  offsetBefore?.forEach((value, i) => style.setProperty(OFFSETS[i], value));
+  offsetBefore = null;
 }
 
 /** The overlay against the party's frames: clear of each, within the window. */

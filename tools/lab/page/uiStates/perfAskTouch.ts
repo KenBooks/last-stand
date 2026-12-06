@@ -10,7 +10,7 @@ const STATE: Steps = {
   open: openPerfAskTouch,
   close: closePerfAsk,
   check: async (canary, lab) => {
-    const shown = perfAskShown('perfAskTouch', canary);
+    const shown = await perfAskShown('perfAskTouch', canary, lab);
     const tapped = await promptTapped(lab, 'perfAskTouch');
     return { lines: [...shown.lines, ...tapped.lines], problems: [...shown.problems, ...tapped.problems] };
   },

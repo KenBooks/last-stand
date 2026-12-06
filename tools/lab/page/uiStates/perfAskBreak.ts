@@ -9,7 +9,7 @@ const STATE: Steps = {
   inRun: true,
   open: openPerfAskBreak,
   close: closePerfAsk,
-  check: (canary) => perfAskShown('perfAskBreak', canary),
+  check: (canary, lab) => perfAskShown('perfAskBreak', canary, lab),
   canary: caught(ASK_CANARY),
 };
 export default STATE;

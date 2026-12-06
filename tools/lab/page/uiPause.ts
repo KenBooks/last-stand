@@ -49,8 +49,6 @@ function boxScale(): number {
   return box.getBoundingClientRect().height / box.offsetHeight;
 }
 
-/** The pause menu opened on `tab`; with the canary, a row of its page (or, as Controls has none, of the pages'
- *  shared cell) made twice the window's height, too tall to fit at any zoom. */
 /** the game's own pause's flags before the lab held it (`pauseTheGame`) */
 let before: { menuOpen: boolean; paused: boolean } | null = null;
 
@@ -69,6 +67,11 @@ export function resumeTheGame(): void {
   before = null;
 }
 
+/** The pause menu opened on `tab`; with the canary, a row of its page (or, as Controls has none, the page itself)
+ *  made twice the window's height, too tall to fit at any zoom (drawn so by the engine: `pauseSheet.ts` gives a
+ *  height set inline to what it draws). A row of the Settings page, the plant on Controls before, stood in a page
+ *  the engine leaves out while it's hidden, where the page's pages shared one cell: it moved nothing, and the
+ *  canary went unseen at every screen. */
 export function openPause(tab: PauseTab, canary: boolean): void {
   pauseTheGame();
   showPause(true);
@@ -76,7 +79,7 @@ export function openPause(tab: PauseTab, canary: boolean): void {
   if (!canary) return;
   const page = `#pause [data-pause-page="${tab}"]`;
   const ownRow = document.querySelector<HTMLElement>(`${page} .opt-row`);
-  planted = ownRow ?? document.querySelector<HTMLElement>('#pause .pb-opts .opt-row');
+  planted = ownRow ?? document.querySelector<HTMLElement>(page);
   if (planted) planted.style.minHeight = `${(CANARY_WINDOWS * innerHeight) / boxScale()}px`;
 }
 

@@ -7,6 +7,6 @@ const STATE: Steps = {
   order: 140,
   open: openPerfAsk,
   close: closePerfAsk,
-  check: (canary) => perfAskShown('perfAsk', canary),
+  check: (canary, lab) => perfAskShown('perfAsk', canary, lab),
 };
 export default STATE;

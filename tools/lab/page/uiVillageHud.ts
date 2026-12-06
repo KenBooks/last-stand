@@ -1,7 +1,9 @@
 // tools/lab ui `villageHud` and `villageHudTouch`: the village's minimap and the training's tracker under it, the hero
 // in the training yard, where the touch skills show too: each within the window, the tracker under the minimap on the
 // right, none over another of the corner's controls; on touch the skills hidden with him on the square first (they
-// showed there and did nothing, from play). Its canary makes the tracker as tall as the window.
+// showed there and did nothing, from play). Its canary makes the tracker as tall as the window: the engine draws it,
+// following the page's `#training` a frame later (`trainingPanel.ts`), so it's read after the frames that take the
+// plant up. Read at once, the drawn tracker was still its own height and the canary went unseen at every screen.
 import { Vec3 } from './sceneApi.ts';
 import { yardToWorld } from '../../../src/data/village';
 import { restartTraining, skipTraining } from '../../../src/game/training';
@@ -124,13 +126,18 @@ function partsFound(): TouchFound {
   return { lines, problems };
 }
 
+/** frames for the drawn tracker to follow a height given the page's */
+const FOLLOWED = 3;
+
 /** The parts checked; with the canary, again the tracker as tall as the window, which must be found. */
-export function villageHudShown(canary: boolean): TouchFound {
+export async function villageHudShown(canary: boolean, lab: Lab): Promise<TouchFound> {
   const found = partsFound();
   if (!canary) return found;
   const tracker = document.querySelector<HTMLElement>('#training')!;
   tracker.style.height = `${innerHeight * 2}px`;
+  await lab.step(FOLLOWED);
   const planted = partsFound();
   tracker.style.height = '';
+  await lab.step(FOLLOWED);
   return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
 }
