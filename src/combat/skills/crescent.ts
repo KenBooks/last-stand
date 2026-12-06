@@ -17,7 +17,7 @@ import { hurtPropsIn, PROP_DAMAGE, type Prop } from '../../world/destructible';
 import type { InstantSkill, Needs } from './types';
 import type { Enemy } from '../../entities/enemy';
 import { blastCorpses } from '../../entities/corpse';
-import { yardBinds, yardClearance, YARD_FADE } from '../../game/yardBounds';
+import { yardBinds, yardClearance, yardFadeAt, YARD_FADE } from '../../game/yardBounds';
 import { queryFoeRadius } from '../../world/foeGrid';
 
 const _crescentFoes: Enemy[] = [];
@@ -29,6 +29,8 @@ const TILT = -0.55, LOW = 0.4;
 /** where the blade bites the ground through the eyes (m ahead), where the weapon is placed in the view and not there:
  *  about where it lands seen from outside (models/warrior.ts `holdAtFloor`) */
 const BITE_AHEAD = 2;
+/** its light's strength at its edge */
+const LIGHT = 6;
 
 const _v = new Vec3(), _w = new Vec3();
 /** casts whose swing is already heard */
@@ -67,7 +69,7 @@ const skill: InstantSkill = {
     const pos = player.pos.clone().addScaledVector(dir, 0.6);
     group.position.set(pos.x, groundHeight(pos.x, pos.z) + LOW, pos.z);
     G.scene.add(group);
-    const light = flash({ color: def.color, intensity: 6, distance: 7, life: 1, hold: 99, follow: () => new Vec3(pos.x + dir.x * R, 1.2, pos.z + dir.z * R) });
+    const light = flash({ color: def.color, intensity: LIGHT, distance: 7, life: 1, hold: 99, follow: () => new Vec3(pos.x + dir.x * R, 1.2, pos.z + dir.z * R) });
     const hit = new Set<Enemy>(), struck = new Set<Prop>(), swept = new Set<object>();
     const life = def.range / def.speed;
     let t = 0, crackle = 0, trail = 0;
@@ -94,6 +96,9 @@ const skill: InstantSkill = {
             return false;
           }
           yardFade = clear >= 0 ? 1 : (clear + YARD_FADE) / YARD_FADE;
+          // (its light rides at its edge, ahead of where the wave's fade is judged: faded by its own place, as at full
+          // till the wave was dropped it lit the ground 0.7 to 0.9 m past the fence, `lab yard`)
+          light.peak = LIGHT * yardFadeAt(pos.x + dir.x * R, pos.z + dir.z * R);
         }
         const fade = Math.min(1, t / 0.08) * Math.min(1, (life - t) / 0.2) * yardFade;
         const flicker = 0.75 + Math.random() * 0.25;

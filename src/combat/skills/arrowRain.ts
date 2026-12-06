@@ -26,7 +26,7 @@ import { arrowGeometry, ARROW } from '../../entities/models/bow';
 import { clamp, rand, smooth } from '../../util';
 import { arrowBlow, arrowMat, arrowMesh, intoGround, intoProp, intoFoe, intoWater, inWater, fetchSound, reloadSound, FWD, streakGeo, streakMat } from './ranger';
 import { yardAimBlocked, yardBinds } from '../../game/yardBounds';
-import { yardClamp } from '../../data/village';
+import { yardClamp, yardClearance } from '../../data/village';
 import type { Obstacle } from '../../types';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
@@ -134,6 +134,21 @@ function loose(s: RainState): void {
   sfx.volley();
 }
 
+/** how many spots an arrow's fall tries for one inside the yard's fence before it's laid on the fence */
+const YARD_TRIES = 8;
+/** A spot anywhere in the area round `c` (radius `R`), and in the yard inside its fence: none of its arrows fall
+ *  past it (#1193). */
+function spotIn(c: Vec3, R: number): Vec3 {
+  const to = new Vec3();
+  for (let k = 0; k < YARD_TRIES; k++) {
+    const a = rand(0, Math.PI * 2), d = R * Math.sqrt(Math.random());
+    to.set(c.x + Math.cos(a) * d, 0, c.z + Math.sin(a) * d);
+    if (!yardBinds() || yardClearance(to.x, to.z) >= 0) return to;
+  }
+  const [x, z] = yardClamp(to.x, to.z, 0);
+  return to.set(x, 0, z);
+}
+
 /** It splits into its shower: from the split, each arrow to a spot anywhere in the area as it is now, all of them leaving
  *  within SPREAD. */
 function split(s: RainState, at: Vec3): void {
@@ -143,8 +158,7 @@ function split(s: RainState, at: Vec3): void {
   sfx.split(FALL_TIME + SPREAD / 2);
   const R = s.def.radius, arrows: Falling[] = [];
   for (let i = 0; i < s.def.missiles; i++) {
-    const a = rand(0, Math.PI * 2), d = R * Math.sqrt(Math.random());
-    const to = new Vec3(s.center.x + Math.cos(a) * d, 0, s.center.z + Math.sin(a) * d);
+    const to = spotIn(s.center, R);
     to.y = groundHeight(to.x, to.z);
     const from = at.clone().add(_b.set(rand(-0.15, 0.15), rand(-0.1, 0.1), rand(-0.15, 0.15)));
     arrows.push({ from, to, dir: to.clone().sub(from).normalize(), len: from.distanceTo(to), wait: rand(0, SPREAD), t: -1 });
@@ -291,9 +305,11 @@ const skill: ChannelSkill<RainState> = {
     if (d > 1e-3) { const k = Math.min(1, FOLLOW * dt / d); s.center.x += dx * k; s.center.z += dz * k; }
     // (its way there kept as far out from him: straight across past him, it went over his head)
     areaAt(player, rawDef as Def, s.center.x, s.center.z, s.center);
-    // (the yard's fence holds its area: what flies out of it fades at the fence, so the area never leaves it)
+    // (the yard's fence holds its area's middle: it stands where it was aimed inside the fence, and its arrows fall
+    // inside it alone, `split`. Clamped in by its whole radius, 4.2 m of the yard's 5 m half-depth, every aim came
+    // down on a strip 1.6 m deep across the yard's middle: from play, "arrow rain can only be cast at one spot")
     if (yardBinds()) {
-      const [cx, cz] = yardClamp(s.center.x, s.center.z, (rawDef as Def).radius);
+      const [cx, cz] = yardClamp(s.center.x, s.center.z, 0);
       s.center.x = cx; s.center.z = cz;
     }
     // volley after volley: (the first arrow from the quiver,) drawn, loosed, the next one taken and nocked

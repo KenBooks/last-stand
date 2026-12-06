@@ -67,6 +67,8 @@ const skill: InstantSkill = {
     if (dir.lengthSq() < 0.01) dir.set(Math.sin(player.facing), 0, Math.cos(player.facing));
     dir.normalize();
     const pos = player.pos.clone().addScaledVector(dir, 1.8);
+    // (its straight way in the yard, which the fence's bound lays it onto frame by frame)
+    const way = pos.clone();
     const storm = new Firestorm(def.radius, G.scene);
     const light = flash({ color: FIRE, intensity: 0, distance: 10, life: 1, hold: def.duration, follow: () => new Vec3(pos.x, storm.group.position.y + LIGHT_Y, pos.z) });
     const hush = sfx.maelstrom(def.duration);
@@ -84,10 +86,13 @@ const skill: InstantSkill = {
         pos.addScaledVector(dir, def.speed * dt);
         const R = G.arena.radius - 1, r = Math.hypot(pos.x, pos.z);
         if (r > R) { pos.x *= R / r; pos.z *= R / r; }
-        // (the yard's fence holds its roam: it never leaves the fence, sinking as it reaches it)
+        // (the yard's fence holds its roam: it never leaves the fence, sinking as it reaches it. It stands where its
+        // straight way is laid onto the bound, so it passes where its aim is laid: laid on where it stood, cast within
+        // its radius of the fence it went on beside its line and passed the aim 1.3 to 2.5 m off, `lab yard`)
         let yardFade = 1;
         if (yardBinds()) {
-          const [cx, cz] = yardClamp(pos.x, pos.z, def.radius);
+          way.addScaledVector(dir, def.speed * dt);
+          const [cx, cz] = yardClamp(way.x, way.z, def.radius);
           pos.x = cx; pos.z = cz;
           yardFade = yardFadeAt(pos.x, pos.z);
         }

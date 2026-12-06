@@ -186,6 +186,7 @@ line is At a glance below, made from its module; [`WRITING.md`](WRITING.md) how 
 - `weapons`: each of the hero's weapons alone in a lit studio (face on, edge on, from behind, from three-quarters and its head close up, with its size and its triangles)
 - `wind`: the loading screen's exit as it hands over to the lobby's logo (run on the lab's clock, the window resized as the particles fly with `--resize`: the particles' picture as each column of it rests, read from the exit's canvas, against the logo once the exit is done, at the screen's own pixels: the pixels apart and which way the logo stands from them)
 - `winding`: which way every model's, the library's scholar's and biome's faces point (each mesh split into its parts, each judged by its signed volume: a part wound inside out on a one-sided material shows its inside)
+- `yard`: every skill the hero can cast with his gear, cast in the training yard at each dummy, four empty spots and past its fence: each must land where aimed, strike the dummy aimed at and send nothing past the fence (in full: [`commands/yard.md`](commands/yard.md))
 <!-- end of the list `npm run lab -- docs` makes -->
 
 ## In full
