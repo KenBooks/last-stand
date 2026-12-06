@@ -4,12 +4,14 @@
 // The run is held at its choice after a wave (`Lab.holdChoice`) with a bag of finds, then I (or the touch Bag
 // button) opens it: pictured with the choice beside it at every screen, and read:
 // - the panels open, and no item of the run's bag among them (loot stays hidden until banked);
-// - on a desktop the run's bottom bar whole beside the bag's panel, none of it under it (`gearBarClear.ts`);
+// - on a desktop the run's bottom bar whole beside the bag's panel, none of it under it, its orbs drawn
+//   (`gearBarClear.ts`), and the choice in the middle of that room, glided there (`gearChoiceClear.ts`);
 // - the village's crest not shown over the run (it lay on the choice's title);
 // - the panels put away as the next wave's countdown begins.
 // A swap, a throw and where a thrown item goes after are `lab gearbetween`'s.
 // Canaries: one of the bag's finds put in his inventory before it opens, which must be found shown; and on a
-// desktop the bar left in the window's middle, under the panel; the crest shown again.
+// desktop the bar and the choice left in the window's middle, the bar's orbs left out, and the choice placed with
+// no glide; the crest shown again.
 import { G } from '../../../src/state';
 import { showDecision } from '../../../src/ui/hud';
 import { makeItem } from '../../../src/loot/items';
@@ -20,6 +22,7 @@ import { closeDecision, unfolded } from './uiDecision';
 import { touchMode } from './uiTouch';
 import type { Found } from './uiKit';
 import { barClearOfBag } from './gearBarClear';
+import { choiceGlides } from './gearChoiceClear';
 
 /** the run's bag as the choice holds it: finds that must never show */
 const BAG: RarityId[] = ['legendary', 'rare', 'common'];
@@ -143,6 +146,7 @@ export async function gearBetweenShown(lab: Lab, canary: boolean, desktop = fals
   bagHidden(lines, problems);
   crestHidden(canary, lines, problems);
   if (desktop) await barClearOfBag(lab, canary, lines, problems);
+  if (desktop) await choiceGlides(lab, canary, lines, problems);
   await goneAtCountdown(lab, lines, problems);
   return { lines, problems };
 }

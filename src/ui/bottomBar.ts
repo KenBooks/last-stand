@@ -34,7 +34,7 @@ import {
   type Centred, type DrawnBar,
 } from './barMeter';
 import { followToggle, makeToggle, type Toggle } from './barToggle';
-import { barWidth, besideBag, inBag, roomNow, touchBarWidth } from './barRoom';
+import { BAR_ASIDE, barWidth, besideBag, inBag, roomNow, touchBarWidth } from './barRoom';
 import { statusRowOver } from './statusRowAt';
 import { BAR_ORNAMENTS } from './barPlants';
 
@@ -308,7 +308,7 @@ function follow(): void {
   const beside = !touch && (aside || room > 0) ? barWidth(true, room) : null;
   const wanted = aside && beside !== null ? beside : plain;
   // (a bar too narrow to draw is made at the least and left out of the row: the keys keep the middle)
-  const bare = !touch && wanted < NARROW.bare;
+  const bare = !touch && (wanted < NARROW.bare || BAR_ASIDE.orbsOff);
   const least = (w: number): number => (touch ? w : Math.max(w, NARROW.bare));
   const width = least(wanted);
   const late = BAR_ORNAMENTS.late;
