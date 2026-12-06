@@ -11,16 +11,20 @@ import { accent } from '../diagFrame';
 import type { TextStyle } from '../overlay/paint';
 import { BODY } from './sheetRules';
 import { TOUCH } from '../controlsSheet';
-import { FRAME, FRAME_DARK, HIGHLIGHT, WELL, alpha } from './theme';
+import { draggedSlider } from '../altForms';
+import { FRAME, HIGHLIGHT, WELL, alpha } from './theme';
 
 /** a box's border and fill unticked (Chrome's light scheme), and its tick's colour on a light accent */
 const UNTICKED = { fill: '#ffffff', border: '#767676' };
 const TICK = '#101010';
 /** a slider's track (its height, px) and thumb (its side, px) */
-const TRACK = 6;
+const TRACK = 8;
 const THUMB = 16;
-/** a finger's thumb (its side, px) on touch */
+/** a finger's thumb (its side, px) and core (its side, px) on touch */
 const TOUCH_THUMB = 20;
+const TOUCH_CORE = 8;
+/** the thumb's gold core (its side, px) */
+const CORE = 6;
 
 /** A control drawn for an input: what it shows followed each frame. */
 export interface Control {
@@ -63,8 +67,10 @@ function shareOf(input: HTMLInputElement): number {
   return max > min ? Math.min(1, Math.max(0, (Number(input.value) - min) / (max - min))) : 0;
 }
 
-/** `input`'s slider drawn across `panel`: a dark well's track, the gold fill to its value, a gold thumb with
- *  a dark rim and a glow over it. */
+/** `input`'s slider drawn across `panel`: a dark railed track, the gold fill to its value, and a dark thumb
+ *  with a gold rim and core over it, unmistakable at rest; the thumb glows only while the pointer hovers it or drags
+ *  it (`hovered`, or `altForms.ts`'s drag). The kit forwards the pointer's enter and leave to the page's input as it
+ *  moves over what's drawn for it (`kit/forward.ts`), which these listeners hear. */
 export function slider(panel: Panel, input: HTMLInputElement): Control {
   // (the track across the whole slider; the thumb's travel the track less its side, its middle at
   // either end half a thumb in, and the fill reaching its middle: a half thumb's cap, then a share of the travel)
@@ -76,14 +82,20 @@ export function slider(panel: Panel, input: HTMLInputElement): Control {
   const reach = new Panel(track, { grow: 1, height: '100%', margin: [0, THUMB / 2, 0, THUMB / 2] });
   const filled = new Panel(reach, { height: '100%' });
   const travel = new Panel(panel, { position: 'absolute', inset: [0, THUMB / 2, 0, THUMB / 2] });
-  const thumb = new Panel(travel, { position: 'absolute', width: THUMB, height: THUMB, border: 1 });
+  const thumb = new Panel(travel, { position: 'absolute', width: THUMB, height: THUMB, border: 2 });
+  const core = new Panel(thumb, { position: 'absolute', width: CORE, height: CORE });
   let shown = '';
+  let hovered = false;
+  input.addEventListener('pointerenter', () => { hovered = true; });
+  input.addEventListener('pointerleave', () => { hovered = false; });
   return {
     follow(): void {
       const colour = accent();
       const side = TOUCH() ? TOUCH_THUMB : THUMB;
+      const dot = TOUCH() ? TOUCH_CORE : CORE;
+      const lit = hovered || draggedSlider() === input;
       const share = shareOf(input);
-      const key = `${share} ${colour} ${side}`;
+      const key = `${share} ${colour} ${side} ${lit}`;
       if (key === shown) return;
       shown = key;
       const at = `${Number((share * 100).toFixed(3))}%` as const;
@@ -96,8 +108,11 @@ export function slider(panel: Panel, input: HTMLInputElement): Control {
       cap.style({ width: side / 2 + 1 });
       thumb.style({ width: side, height: side, inset: ['50%', 'auto', 'auto', at],
         margin: [-side / 2, 0, 0, -side / 2] });
-      thumb.look({ fill: [HIGHLIGHT, colour], border: FRAME_DARK, radius: side / 2,
-        shadow: { blur: 8, color: 'rgba(240,200,96,.55)' } });
+      thumb.look({ fill: WELL[1], border: colour, radius: side / 2,
+        shadow: lit ? { blur: 8, color: 'rgba(240,200,96,.55)' } : { blur: 0, color: 'rgba(0,0,0,0)' } });
+      core.style({ width: dot, height: dot, inset: ['50%', 'auto', 'auto', '50%'],
+        margin: [-dot / 2, 0, 0, -dot / 2] });
+      core.look({ fill: colour, radius: dot / 2 });
     },
   };
 }
