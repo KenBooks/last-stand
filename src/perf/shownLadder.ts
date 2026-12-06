@@ -84,8 +84,9 @@ const WHOLE_CANVAS = 'the canvas whole';
 const QUARTER_CANVAS = 'the canvas at a quarter of its pixels';
 
 /** the frames a way is drawn before it's timed (and again once its pipelines are made), the frames it's timed over,
- *  and the most frames waited after them for the GPU's last times */
-export const LADDER_TURNS = { settle: 6, made: 2, frames: 40, tail: 8 };
+ *  and the most frames waited after them for the GPU's last times (40 timed after 6, its 10 rungs were 14 s of a
+ *  phone's minute: `PROFILE_BUDGET_MS`) */
+export const LADDER_TURNS = { settle: 4, made: 2, frames: 30, tail: 8 };
 
 /** What a ladder is measured with: the profile's own draw, frames and clock. */
 export interface LadderOptions {
@@ -106,8 +107,16 @@ export interface LadderOptions {
   hidden?: { change: (on: boolean) => void }[];
 }
 
-/** The frames a ladder of `ways` ways counts (`LadderOptions.counted`). */
-export const ladderFrames = (ways: number): number => ways * LADDER_TURNS.frames;
+/** The frames a ladder of `ways` counts (`LadderOptions.counted`): each way's frames settling and timed. */
+export const ladderFrames = (ways: ShownWay[]): number =>
+  ways.length * (LADDER_TURNS.settle + LADDER_TURNS.made + LADDER_TURNS.frames);
+
+/** What a ladder of `ways` draws, in frames of the profile's own: each way's frames, a way drawn twice in each of
+ *  the browser's frames counted twice (the S25's frame drawn three times took three frames' time), its tail half
+ *  waited. The profile sets it aside from its time before its parts share the rest (`PROFILE_BUDGET_MS`). */
+export const ladderLoad = (ways: ShownWay[]): number => ways.reduce((sum, way) => sum
+  + (way.undrawn ? 1 : way.again?.draws ?? 1)
+  * (LADDER_TURNS.settle + LADDER_TURNS.made + LADDER_TURNS.frames + LADDER_TURNS.tail / 2), 0);
 
 /** One way as timed: its frames' intervals, the GPU's time for one, and each drawing where it's drawn again. */
 interface Timed {
@@ -168,12 +177,19 @@ async function timedInPlace(way: ShownWay, options: LadderOptions): Promise<Time
       sent.push({ shown, sentAt, stamped: stampedNow() });
     }
   };
-  for (let settle = 0; settle < LADDER_TURNS.settle; settle++) await frame();
+  for (let settle = 0; settle < LADDER_TURNS.settle; settle++) {
+    await frame();
+    options.counted(way.name);
+  }
   if (!way.undrawn) {
     if (!(await options.settled())) return lostRung(way.name, 'its pipelines were still compiling');
     // (another way of drawing than the frame's own would be priced: a canvas the engine can't draw straight onto)
     if (RUST.bridge?.levels.direct !== direct) return lostRung(way.name, 'the engine left its way of drawing for it');
-    for (let made = 0; made < LADDER_TURNS.made; made++) await frame();
+  }
+  // (counted drawn or not: the profile's plan counts each way's alike)
+  for (let made = 0; made < LADDER_TURNS.made; made++) {
+    if (!way.undrawn) await frame();
+    options.counted(way.name);
   }
   // (the drawings before these let go, and their times with them: those of these are kept by their numbers)
   sent.length = 0;

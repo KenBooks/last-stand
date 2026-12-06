@@ -26,6 +26,7 @@ import { STILL, stillCount } from '../../../src/core/stillFrame';
 import { watchWakeLock, wakeProblems } from './profileAwake';
 import { asPlayed, ladderAsk, ladderMade, ladderProblems } from './profileLadder';
 import { waveCome, waveLine, type WaveCome } from './perfWave';
+import { budgetFound } from './profileBudget';
 
 export interface ProfileCommand {
   biome: BiomeId;
@@ -671,6 +672,9 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
     problems.push(...(await timeProblems(options)));
     problems.push(...pageCanaryProblems(found));
     problems.push(...ladderProblems(found, ladder));
+    // (the whole profile on a phone's pace, held to about a minute: `profileBudget.ts`)
+    const whole = await budgetFound(options, clock.realNow, clock.realFrame, command.canary, pausedAsPlayed);
+    problems.push(...whole.problems);
     // (a commit from before WebGPU was profiled names no renderer: an A/B runs this module there too)
     // (the Rust engine's are WebGPU's pipelines too: a part that draws its fields into the depth first makes theirs)
     const onWebGPU = /^WebGPU|Rust engine/.test(found.renderer ?? 'WebGL');
@@ -695,6 +699,8 @@ export async function profileHere(lab: Lab, command: ProfileCommand): Promise<Re
       text.push(sent.text);
       problems.push(...sent.problems);
     }
+    // (after the lines sent, which the trace read back must hold as they are)
+    text.push(`  ${whole.line}`);
     return { text: text.join('\n'), problems, moments: cancel.moments };
   } finally {
     lab.drawing = drawing;

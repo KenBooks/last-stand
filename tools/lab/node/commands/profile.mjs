@@ -10,8 +10,9 @@ export default {
     + '`--view`, `--at`, `--level`, `--device`): each part of the frame taken out in '
     + 'turns by the browser\'s clock, as a player\'s device times itself (`--village` stood in the lobby\'s '
     + 'village), the programs it compiled (over 8 fails; '
-    + 'WebGPU\'s pipelines, over 24), a run cancelled midway, and its result sent and read back as `lab trace` '
-    + 'reports it; `--canary` the frame drawn twice',
+    + 'WebGPU\'s pipelines, over 24), a run cancelled midway, its result sent and read back as `lab trace` '
+    + 'reports it, and the whole profile on a phone\'s pace held to a minute, the time left it says as it goes '
+    + 'held to what it takes; `--canary` the frame drawn twice, the parts given no time, the old count of time left',
   help: 'the game\'s own profiler (the pause menu\'s Profile this spot) where the hero stands: each part of the '
     + 'frame taken out and put back in turns (the pixels, the lights, the shadows, what\'s cut out and blended, '
     + 'the particles, the flames, the hero), each frame waited out on the GPU and timed by the browser\'s clock',
