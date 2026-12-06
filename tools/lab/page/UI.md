@@ -41,6 +41,11 @@ place, never at the end.
   the state stops that walk. Its canary turns the exchange off (`STORE_EXCHANGE.on`).
 - `uiFullScreen` also checks the `?keyboardLock=0` comparison with a lock-capable browser spy: no lock call, fullscreen remains available, and browser-owned Escape still opens pause. The lab never engages a real native keyboard hook; passing it cannot rule out a native Chrome input delay.
 - `uiFullScreen` checks both manual fullscreen controls at the activating pointer event and their click. The auto listener must make no request on either control; the control makes exactly one. Keep each touch phase's request count relative to the start of that phase, because earlier manual requests are counted by the same spy.
+- `uiGearBetween.ts`, `uiStates/gearBetween.ts`: the bar and the choice are read against the bag's panel only where
+  the game stands them beside it (`barLayout` in `src/ui/menus.ts`: panels side by side, played with the mouse), and
+  only there are their canaries planted (`gearCanariesCaught`). On a short screen with the mouse (832x384) the panel
+  spans the screen, one at a time, and the bar and the choice stay under it as on touch: read as a desktop's, they
+  lay "under the bag" there on main and on every branch since #1224, and their four canaries went unseen.
 - `uiGlow.ts`: the glow's canaries are planted on the focal item (`.focal`), not `:hover`, which the lab's
   mouse no longer gives once a touch state before it ran; the fade's canary sets its `transition` important,
   as `.kit-mirror *` takes every transition off, and its loop runs on a child of the glow, cancelled as it's

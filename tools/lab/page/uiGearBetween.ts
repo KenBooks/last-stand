@@ -4,26 +4,31 @@
 // The run is held at its choice after a wave (`Lab.holdChoice`) with a bag of finds, then I (or the touch Bag
 // button) opens it: pictured with the choice beside it at every screen, and read:
 // - the panels open, and no item of the run's bag among them (loot stays hidden until banked);
-// - on a desktop the run's bottom bar whole beside the bag's panel, none of it under it, its orbs drawn
-//   (`gearBarClear.ts`), and the choice in the middle of that room, glided there (`gearChoiceClear.ts`);
+// - where the panels stand side by side (a desktop's screen, played with the mouse: `barLayout` in ui/menus.ts) the
+//   run's bottom bar whole beside the bag's panel, none of it under it, its orbs drawn (`gearBarClear.ts`), and
+//   the choice in the middle of that room, glided there (`gearChoiceClear.ts`); on a short screen (a phone held
+//   sideways, with a mouse) the panel spans the screen, one at a time, and the bar and the choice stay under it
+//   as on touch: read there, they lay "under the bag" at 832x384 on main and on every branch since #1224;
 // - the village's crest not shown over the run (it lay on the choice's title);
 // - the panels put away as the next wave's countdown begins.
 // A swap, a throw and where a thrown item goes after are `lab gearbetween`'s.
-// Canaries: one of the bag's finds put in his inventory before it opens, which must be found shown; and on a
-// desktop the bar and the choice left in the window's middle, the bar's orbs left out, and the choice placed with
-// no glide; the crest shown again.
+// Canaries: one of the bag's finds put in his inventory before it opens, which must be found shown; and where the
+// panels stand side by side the bar and the choice left in the window's middle, the bar's orbs left out, and the
+// choice placed with no glide; the crest shown again.
 import { G } from '../../../src/state';
 import { showDecision } from '../../../src/ui/hud';
 import { makeItem } from '../../../src/loot/items';
 import { gearOpenBetweenWaves, setGearBetweenWaves } from '../../../src/game/gearBetweenWaves';
+import { barLayout } from '../../../src/ui/menus';
 import type { Item, RarityId } from '../../../src/types';
 import type { Lab } from './lab';
 import { closeDecision, unfolded } from './uiDecision';
 import { touchMode } from './uiTouch';
-import type { Found } from './uiKit';
-import { barClearOfBag } from './gearBarClear';
-import { barFitsNarrowRow } from './gearBarNarrow';
-import { choiceGlides } from './gearChoiceClear';
+import { plantsCaught } from './uiKit';
+import type { Found, Planted } from './uiKit';
+import { barClearOfBag, GEAR_BAR_CANARY, GEAR_ORBS_CANARY } from './gearBarClear';
+import { barFitsNarrowRow, GEAR_FIT_CANARY } from './gearBarNarrow';
+import { CHOICE_GLIDE_CANARY, choiceGlides } from './gearChoiceClear';
 
 /** the run's bag as the choice holds it: finds that must never show */
 const BAG: RarityId[] = ['legendary', 'rare', 'common'];
@@ -124,8 +129,18 @@ function whyClosed(): string {
     + `in the run ${p.inRun}, alive ${p.alive}, downed ${!!p.downed})`;
 }
 
-/** What the state reads (the module's header), the bar against the bag's panel where `desktop`; with the canary,
- *  a find planted in his inventory first. */
+/** The canaries planted wherever the inventory opens between waves. */
+const EVERYWHERE: Planted[] = [GEAR_CANARY, CREST_CANARY];
+/** those planted only where the bar and the choice stand beside the bag (`barLayout`) */
+const BESIDE: Planted[] = [GEAR_BAR_CANARY, GEAR_ORBS_CANARY, GEAR_FIT_CANARY, CHOICE_GLIDE_CANARY];
+
+/** The state's canaries looked for (`caught`): the bar's and the choice's only where they stand beside the bag. */
+export function gearCanariesCaught(found: Found, state: string): Found {
+  return plantsCaught(found, state, barLayout() ? [...EVERYWHERE, ...BESIDE] : EVERYWHERE);
+}
+
+/** What the state reads (the module's header), the bar against the bag's panel where `desktop` and the panels
+ *  stand side by side (`barLayout`); with the canary, a find planted in his inventory first. */
 export async function gearBetweenShown(lab: Lab, canary: boolean, desktop = false): Promise<Found> {
   const lines: string[] = [];
   const problems: string[] = [];
@@ -146,9 +161,11 @@ export async function gearBetweenShown(lab: Lab, canary: boolean, desktop = fals
   }
   bagHidden(lines, problems);
   crestHidden(canary, lines, problems);
-  if (desktop) await barClearOfBag(lab, canary, lines, problems);
-  if (desktop) await barFitsNarrowRow(lab, canary, lines, problems);
-  if (desktop) await choiceGlides(lab, canary, lines, problems);
+  const asideRead = desktop && barLayout();
+  if (desktop && !asideRead) lines.push('  one panel at a time: the bar and the choice under it, as on touch');
+  if (asideRead) await barClearOfBag(lab, canary, lines, problems);
+  if (asideRead) await barFitsNarrowRow(lab, canary, lines, problems);
+  if (asideRead) await choiceGlides(lab, canary, lines, problems);
   await goneAtCountdown(lab, lines, problems);
   return { lines, problems };
 }

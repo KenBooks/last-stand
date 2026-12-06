@@ -1,10 +1,6 @@
 // `lab ui`'s `gearBetween` state (`../uiKit.ts` `Steps`): the inventory opened by I between a run's waves
 // (`../uiGearBetween.ts`).
-import { closeGearBetween, CREST_CANARY, GEAR_CANARY, gearBetweenShown, openGearBetween } from '../uiGearBetween';
-import { GEAR_BAR_CANARY, GEAR_ORBS_CANARY } from '../gearBarClear';
-import { GEAR_FIT_CANARY } from '../gearBarNarrow';
-import { CHOICE_GLIDE_CANARY } from '../gearChoiceClear';
-import { caught } from '../uiKit';
+import { closeGearBetween, gearBetweenShown, gearCanariesCaught, openGearBetween } from '../uiGearBetween';
 import type { Steps } from '../uiKit';
 
 const STATE: Steps = {
@@ -13,8 +9,6 @@ const STATE: Steps = {
   open: openGearBetween,
   close: closeGearBetween,
   check: (canary, lab) => gearBetweenShown(lab, canary, true),
-  canary: caught(
-    GEAR_CANARY, CREST_CANARY, GEAR_BAR_CANARY, GEAR_ORBS_CANARY, GEAR_FIT_CANARY, CHOICE_GLIDE_CANARY,
-  ),
+  canary: gearCanariesCaught,
 };
 export default STATE;
