@@ -51,6 +51,7 @@ import { isSwarmCoreFrameActive, SC_OUT_PACKED } from '../../../src/entities/swa
 import { watchSwaps } from './perfSwaps';
 import { watchJitter } from './perfJitter';
 import { filmRoundHero } from './perfFilm';
+import { keysRead, readingProblem, storageReadsBetween, storageReadsSoFar, type StorageCount } from './storageReads';
 
 /** three's renderer as a tree before #973 has it (an A/B's other commit): its render, which this tree hasn't got */
 type ThreesRender = { render?: (scene: Node, camera: Camera) => unknown };
@@ -203,6 +204,8 @@ interface Timed {
   foes: number;
   /** the render's parts by the bridge's clock (ms): the scene placed, the records written, the engine's own */
   renderParts: { place: number; walk: number; engine: number };
+  /** what the frame read of the page's storage (`storageReads.ts`) */
+  storage: StorageCount;
 }
 
 /** A phase's frames, and the GPU's frames that came back over it. */
@@ -276,7 +279,9 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
   const materialsBefore = materialSwitches();
   const walksBefore = matrixWalks();
   const uploadsBefore = uploadsSoFar();
+  const storageBefore = storageReadsSoFar();
   await lab.step(1, input);
+  const storage = storageReadsBetween(storageBefore, storageReadsSoFar());
   const readFrom = now();
   const changed = buffersChanged();
   const readFor = now() - readFrom;
@@ -311,6 +316,7 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
     pixels,
     foes: G.enemies.filter((foe) => foe.alive).length,
     renderParts: renderPartsNow(),
+    storage,
   };
 }
 
@@ -368,6 +374,27 @@ function browserLine(phase: Phase, gpuWhole: number[]): string {
   return `  the browser's own, the frame less the page's work and the GPU (medians): ${words}`;
 }
 
+/** What a phase's frames read of the page's storage, as words: how many frames read it, and the keys. */
+function storageWords(phase: Phase): string {
+  const frames = phase.frames.map((frame) => frame.storage);
+  const reading = frames.filter((frame) => frame.reads > 0).length;
+  return reading ? `in ${reading} of ${frames.length} frames (${keysRead(frames)})` : 'none';
+}
+
+/** The storage the canary reads each frame: a hero's save, as the curio spots read every other hero's (#1203). */
+const CANARY_STORAGE_KEY = 'last-stand.profile.mage.v1';
+
+/** The canary's storage reads: a phase with a read planted in each frame's input must fail the check. */
+async function storageCanary(lab: Lab): Promise<{ lines: string[]; problems: string[] }> {
+  const planted = await timePhase(lab, 'the canary, storage read each frame', CANARY_FRAMES, () => {
+    localStorage.getItem(CANARY_STORAGE_KEY);
+    return {};
+  });
+  const caught = readingProblem(planted.name, planted.frames.map((frame) => frame.storage));
+  const lines = [`the canary: storage read each frame, ${caught ? 'caught' : 'unseen'}`];
+  return { lines, problems: caught ? [] : ['the canary\'s storage read each frame went unseen'] };
+}
+
 /** A phase as lines: its frame, the page's work and the GPU's, what it drew, the GPU by pass and the update by
  *  stage. */
 /** What the partners' copies took of the update, a frame's mean. */
@@ -400,6 +427,7 @@ function phaseLines(phase: Phase, device?: Device): string[] {
   ];
   lines.push(`  sent to the GPU a frame (mean): ${uploadsWords(phase)}`);
   lines.push(`  the buffers changed most often: ${changedWords(phase)}`);
+  lines.push(`  storage read: ${storageWords(phase)}`);
   const fill = of((frame) => frame.fill);
   const pixels = phase.frames[0]?.pixels ?? 1;
   const times = (value: number) => (value / pixels).toFixed(1);
@@ -1069,6 +1097,8 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
       : await castPhases(lab, options, aim);
     for (const phase of phases) {
       lines.push(...phaseLines(phase, options.device), ...(options.frames ? frameLines(phase) : []));
+      const reading = readingProblem(phase.name, phase.frames.map((frame) => frame.storage));
+      if (reading) problems.push(reading);
     }
     for (const name of uncast) problems.push(`${name} was pressed and never cast`);
     if (crowdOf && options.film) {
@@ -1096,6 +1126,11 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     }
     if (options.canary && !options.fly) {
       const canary = await canaryRound(lab, aim);
+      lines.push(...canary.lines);
+      problems.push(...canary.problems);
+    }
+    if (options.canary) {
+      const canary = await storageCanary(lab);
       lines.push(...canary.lines);
       problems.push(...canary.problems);
     }

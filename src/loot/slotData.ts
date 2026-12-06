@@ -6,6 +6,7 @@
 import { CLASS_IDS } from '../data/classes/index';
 import { readCookie, writeCookie, removeCookie } from '../core/cookies';
 import { saveKey } from './saveSlots';
+import { forgetSaves } from './savesKept';
 import type { HeldStyle } from '../types';
 
 // (every way a loadout is kept: how the weapons are held, the school of the weapon held or `bare`, loadout.ts)
@@ -57,6 +58,9 @@ function write(entry: Entry, slot: number, value: string | null): void {
     else localStorage.setItem(name, value);
     if (slot === 1 && LEGACY[entry.name]) localStorage.removeItem(LEGACY[entry.name]);
   } catch { /* storage unavailable or full: the slot keeps what it had */ }
+  // (a hero's save written under profile.ts: read again when next asked for)
+  forgetSaves(name);
+  if (slot === 1 && LEGACY[entry.name]) forgetSaves(LEGACY[entry.name]);
 }
 
 /** What a set of entries holds in `slot`. */

@@ -40,10 +40,11 @@ The rest of the commands are in [`COMMANDS.md`](../COMMANDS.md).
   its pixels, 75 fps (its reports: 65 to 83), hot 23, 24 fps (24 to 26, from its 15th s on Low, a cheaper level
   slower: the phone heating, not the game), the tester's laptop (AMD 0x15E7 at 1440x731@2) 25, 24 fps (its GPU 35
   to 47 ms, 24 fps). It's an estimate: a phone's tiled GPU spends its time otherwise than a desktop's, so a scene
-  far from the lobby may read off; set a new device on its own reports (`lab trace`) the same way. A cast pressed and never made, a shader compiled while it was timed, and frames all read 0 ms are
-  problems. `--canary` runs a round with the hero's update made 2 ms slower (it must read at least 0.8 of that) and
+  far from the lobby may read off; set a new device on its own reports (`lab trace`) the same way. A cast pressed and never made, a shader compiled while it was timed, frames all read 0 ms, and a phase that
+  reads the page's storage in more than 2 of its frames (`page/storageReads.ts`, each phase's `storage read` line)
+  are problems. `--canary` runs a round with the hero's update made 2 ms slower (it must read at least 0.8 of that) and
   the scene drawn twice (the scene pass's GPU time must read at least 1.3 times more), and the particles twice as
-  wide (their fill must read at least 2.5 times more). The machine's load drifts: compare an A/B run `--fresh`, both
+  wide (their fill must read at least 2.5 times more), and a phase that reads a save in each frame (it must fail). The machine's load drifts: compare an A/B run `--fresh`, both
   sides then, not one side from the cache and the other now. Then the report as the overlay copies it is read
   (`page/perfReport.ts`): its histories, 30 buckets each (frames a second, our frame's time, how late it started, the
   GPU's for our draws), and its long frames (Chrome's Long Animation Frames API: what the main thread did in each),
