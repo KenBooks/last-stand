@@ -4,7 +4,9 @@
 // at two spots) and the boxes of the minimap and the tracker; out on the square and in the yard, with the bottom bar in
 // the yard alone, and put away with the inventory; the camera turned, each house walked into drawn upright on the
 // canvas, its roof to the top (from play: "lets always orient icons north, house icons I mean"). Its canary reads the
-// arrow half a turn off, sets the tracker over the minimap and reads the houses as turned with the camera.
+// arrow half a turn off, sets the tracker over the minimap (where the engine draws it: `kitPlant.ts`) and reads the
+// houses as turned with the camera, and names each of the three that went unseen.
+import { plantLayout } from './kitPlant';
 import { boxOf, type Lab, type Pictured } from './lab';
 import { drawnCanvas } from './pixels';
 import { G } from '../../../src/state';
@@ -114,12 +116,17 @@ function goldAt(pixels: ImageData, x: number, y: number): boolean {
   return red > 190 && green > 150 && red - blue > 60;
 }
 
-/** Each house walked into whose mark doesn't stand on the canvas turned `tilt` radians (0: upright), by name, with
+/** The houses the minimap marks: each walked into from the village. A room within another's (the living room, behind
+ *  the house of records) has no mark of its own, as the game draws that one's house for both (`drawHouses` in
+ *  ui/villageMinimap.ts): looked for at its own cottage, it was "no gold" on main from the day the house was one. */
+const MARKED = ROOM_IDS.filter((id) => !HOUSES[id].within);
+
+/** Each house marked whose mark doesn't stand on the canvas turned `tilt` radians (0: upright), by name, with
  *  the first of its samples that's wrong, where it is and its colour. */
 function housesTilted(pixels: ImageData, tilt: number): string[] {
   const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
   const tilted: string[] = [];
-  for (const id of ROOM_IDS) {
+  for (const id of MARKED) {
     const cottage = COTTAGES[HOUSES[id].cottage];
     const [x, y] = onCanvas(cottage.x, cottage.z, 0);
     for (const [u, v, gold] of HOUSE_SAMPLES) {
@@ -166,6 +173,27 @@ function trackerBelow(): string[] {
   return problems;
 }
 
+/** The canary's plant of the tracker: stood its own height and the minimap's up from its place, where the engine
+ *  draws it (an inline style on the page's `#training`, out of sight since #973, moved nothing: the canary went
+ *  unseen from then on). Whether the check then says it lies over the minimap; the plant is taken away. */
+async function trackerPlantedOver(lab: Lab): Promise<boolean> {
+  const tracker = document.querySelector<HTMLElement>('#training')!;
+  const up = boxOf(tracker).height + boxOf(document.querySelector('#minimap')!).height;
+  const unplant = await plantLayout(lab, tracker, { down: -up });
+  const over = trackerBelow().some((problem) => problem.includes('over the minimap'));
+  await unplant();
+  return over;
+}
+
+/** The canary's plants that went unseen, each named. */
+function plantsUnseen(seen: { wrongTurn: boolean; wrongPlace: boolean; housesTurned: boolean }): string[] {
+  const unseen: string[] = [];
+  if (!seen.wrongTurn) unseen.push('the arrow read half a turn off');
+  if (!seen.wrongPlace) unseen.push('the tracker stood over the minimap');
+  if (!seen.housesTurned) unseen.push('the houses read as turned with the camera');
+  return unseen;
+}
+
 /** The arrow at the hero, the village drawn and the state's parts out as they should be: its problems. */
 function atSpot(where: string, yardBar: boolean, extra = 0): string[] {
   const problems: string[] = [];
@@ -195,10 +223,7 @@ export async function minimapOut(
   const onSquare = await lab.screen('the tracker over the square, its words over the world', []);
   const squareAt = heroOnCanvas(0).map((v) => v.toFixed(0)).join(', ');
   const wrongTurn = atSpot('on the square', false, Math.PI).some((problem) => problem.includes('no arrow'));
-  const tracker = document.querySelector<HTMLElement>('#training')!;
-  tracker.style.order = '-1';
-  const wrongPlace = trackerBelow().some((problem) => problem.includes('over the minimap'));
-  tracker.style.order = '';
+  const wrongPlace = canary && await trackerPlantedOver(lab);
   turnBy(HOUSE_TURN);
   await lab.step(SHOW_FRAMES);
   const turned = minimapPixels();
@@ -221,9 +246,10 @@ export async function minimapOut(
   restartTraining();
   skipTraining();
   const lines = [`minimap: the hero's arrow at ${squareAt} on the square and ${yardAt} in the yard; `
-    + `the tracker under it; the camera turned, ${ROOM_IDS.length - tilted.length} of ${ROOM_IDS.length} houses `
+    + `the tracker under it; the camera turned, ${MARKED.length - tilted.length} of ${MARKED.length} houses `
     + `upright; ${problems.length} problems`];
   const moments = canary ? [] : [onSquare, housesShot, inYard];
-  const caught = canary ? wrongTurn && wrongPlace && housesTurned : null;
-  return { lines, problems: canary ? [] : problems, caught, moments };
+  const unseen = canary ? plantsUnseen({ wrongTurn, wrongPlace, housesTurned }) : [];
+  if (unseen.length) lines.push(`canary: unseen: ${unseen.join('; ')}`);
+  return { lines, problems: canary ? [] : problems, caught: canary ? unseen.length === 0 : null, moments };
 }
