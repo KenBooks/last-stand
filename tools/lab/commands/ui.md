@@ -56,7 +56,7 @@ health rounded its value up and its most to the nearest, and the energy rounded 
 `ui`: the game's UI as the player sees it, in its states (`--states lobby,tooltip,glow,help,guideKeys,saves,heroes,readying,
 readyingHeroes,clicked,views,behindProps,sitHint,floorDespawn,logLobby,perfAsk,pauseLobby,coop,coopRename,bugReport,skillTipsTouch,sheetTouch,litTouch,coopTouch,autoFull,
 run,barsBusy,barsFull,waveAfterDuel,scores,perf,perfMini,perfLow,perfGraph,perfParty,decision,perfAskBreak,pause,pauseSettings,pauseAdvancedGraphics,
-pauseAdvancedGraphicsTouch,pausePerformance,pauseReport,profiling,pauseVolume,pauseTabSwitch,pauseTabKept,pauseAbandon,summary,summarySkip,skillTips,log,logTouch,hudTouch,
+pauseAdvancedGraphicsTouch,pausePerformance,pauseReport,pauseReportTouch,profiling,pauseVolume,pauseTabSwitch,pauseTabKept,pauseAbandon,summary,summarySkip,skillTips,log,logTouch,hudTouch,
 decisionTouch,barsBusyTouch,perfAskTouch,buttonsTouch,buttonsRunTouch,bugReportTouch`, every one by default (the bug report's form,
 `page/uiBugReport.ts`: `bugReport` opens it from the lobby's pause menu by a click on Report a bug and makes a report
 as a player does, `bugReportTouch` opens it over a run by a tap: the form within the window and not scrolling, every

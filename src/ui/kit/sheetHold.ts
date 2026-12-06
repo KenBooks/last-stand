@@ -7,7 +7,7 @@
 // words painted all the same, `keepsTexts`) until nothing is left to paint or lay out; then one frame swaps them.
 import type { Panel } from './panel';
 import type { Node } from './sheetNode';
-import type { PanelLook } from '../../engine/ui';
+import { laidLength, relaidLength, type PanelLook } from '../../engine/ui';
 
 /** the most frames a rewrite is held: a page held longer shows as it comes, never late */
 export const HOLD_MOST = 8;
@@ -47,11 +47,20 @@ function borderOf(panel: Panel): { top: number; left: number } {
   return { top: 0, left: 0 };
 }
 
+/** The left and top of `panel`'s border as the engine laid it out, px of its own (each held to its steps). */
+function laidBorderOf(panel: Panel, scale: number): { top: number; left: number } {
+  const border = borderOf(panel);
+  return { top: laidLength(border.top * scale), left: laidLength(border.left * scale) };
+}
+
 /** `node`'s children's panels stood still where they're drawn now, out of its layout (each its last box, absolute
- *  in its padding box): returned to be taken away as the hold lets go. One not drawn is taken away now. */
+ *  in its padding box): returned to be taken away as the hold lets go. One not drawn is taken away now. Each is
+ *  given back on the engine's own step: given its border as styled (0.6 laid out as 38/64) and its box over the
+ *  scale, a panel stood a step up and left of where it was drawn, and a guide page held through a switch drew its
+ *  words a shade otherwise for a frame (0.9% of the frame, `lab ui --states guideSwitch`). */
 export function standStill(node: Node, kids: Node[], scale: number): Panel[] {
   const round = node.panel.rect()!;
-  const border = borderOf(node.panel);
+  const border = laidBorderOf(node.panel, scale);
   const kept: Panel[] = [];
   for (const kid of kids) {
     const box = kid.panel.rect();
@@ -62,9 +71,10 @@ export function standStill(node: Node, kids: Node[], scale: number): Panel[] {
     }
     kid.panel.style({
       position: 'absolute',
-      inset: [(box.y - round.y) / scale - border.top, 'auto', 'auto', (box.x - round.x) / scale - border.left],
-      width: box.w / scale,
-      height: box.h / scale,
+      inset: [relaidLength(box.y - round.y - border.top, scale), 'auto', 'auto',
+        relaidLength(box.x - round.x - border.left, scale)],
+      width: relaidLength(box.w, scale),
+      height: relaidLength(box.h, scale),
       margin: 0,
     });
     kept.push(kid.panel);

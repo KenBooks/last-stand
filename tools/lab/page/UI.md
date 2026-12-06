@@ -30,6 +30,14 @@ place, never at the end.
   said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a
   phone, "boss panes messed up"). No state showed the overlay, so nothing read it. Words that stand in a column go
   in a panel of their own inside a row. Its canary says a heading the old way.
+- `uiPartsApart.ts`, `uiStates/pauseReportTouch.ts`: every part of the Performance tab a player reads or presses
+  (a row's name, a button, a choice, a note, a listed line) clear of every other, in every state that shows the tab
+  (`pauseShown`): on the owner's phone (832x384@3.75, touch) the recording note lay over Send last minute and the
+  Profiler's name on its lower edge, while each button stood inside the box and the two apart. It showed only once
+  the menu was opened on the window before full screen (751x298) and the window grown, as the game goes full screen
+  at a first tap: opened at 832x384 the row's lengths summed the other way and it held. `pauseReportTouch` opens it
+  so, a profile sent; its canary plants a rule pulling the note up (`plantInPause`). At 751x298 itself the tab with
+  a profile sent scrolls some 32 px, on main too (13.75 px with developer mode's label set aside as well).
 - `uiPause.pauseColourChecked` checks all twelve solo colour swatches plus Any, actual 40 px touch targets, and a real Settings pick being selected/saved/worn. A touch fixture must tap: switching to mouse input changes touch sizing before its press lands. `coopPickColour` drives the live party picker, while its explicit request mode tests a competing request that became occupied in flight.
 - `uiPause.pauseShown` reads the pages' own cell (`.pb-pages`), which is what scrolls: the box round it never does, and read alone it called every tab unscrolled, its canary's row twice the window's height unseen on every tab. Developer mode's help on the Controls page (`.dv-help`, 240 px, dev builds and previews alone) is set aside while it measures: the lab's is a dev build, and with it every tab scrolled here where no player's does. On a phone held sideways the Performance tab with a profile listed scrolled 23 px, on main too: Send the report stands beside Profile this spot now (`ui --states pausePerformance --screen 844x390@3`).
 - `uiPause.ts`, `uiStates/pauseReport.ts`: the Performance tab as it opens (`pauseReport`: Start recording and Send

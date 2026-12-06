@@ -9,6 +9,7 @@
 // click must be caught abandoning.
 import { boxOf, elementUnder, middleOf, scrollMoreOf, seenOf, type Lab } from './lab';
 import { holdFillRuns } from './uiHoldFill';
+import { partsOverlapping } from './uiPartsApart';
 import { ABANDON_HOLD_MS, PAUSE_TAB_COOKIE, pauseTab, showPause, type PauseTab } from '../../../src/ui/menus';
 import { audioContext, musicOutput, setVolumes } from '../../../src/core/audio';
 import { readCookie, removeCookie, writeCookie } from '../../../src/core/cookies';
@@ -32,6 +33,8 @@ export const PAUSE_CANARY = { name: 'scrolls', what: 'a row twice the window\'s 
 /** what must lie inside the box (shown ones: Abandon is hidden in the lobby) */
 const INSIDE = ['#btn-resume', '#btn-abandon', '.pb-title', '.pb-tabs',
   '#btn-report-now', '#btn-recording', '#btn-recording-send', '#btn-recording-discard'];
+/** the problem a part of the Performance tab lying over another raises (`./uiPartsApart.ts`) */
+export const APART = 'lie over each other';
 /** a scroll this small (css px) is the box's rounding, not a scroll */
 const ROUNDING_PX = 1;
 
@@ -349,6 +352,9 @@ function playersPauseShown(tab: PauseTab): PauseFound {
     const past = at.left < rect.left || at.right > rect.right || at.top < rect.top || at.bottom > rect.bottom;
     if (past) problems.push(`pause, ${tab}: ${selector} reaches past the menu's edge`);
   }
+  // (every part of the Performance tab clear of every other: on a phone its note lay over Send last minute)
+  const overlapping = tab === 'performance' && shown ? partsOverlapping(shown) : [];
+  for (const pair of overlapping) problems.push(`pause, ${tab}: ${pair} (${APART})`);
   const lines = [
     `  ${tab} tab: the menu ${share(rect.height, innerHeight)}% of the window's height, `
       + `${share(rect.width, innerWidth)}% of its width, ${scroll > ROUNDING_PX ? 'scrolling' : 'no scrolling'}`,
