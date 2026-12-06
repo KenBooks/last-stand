@@ -15,7 +15,7 @@ import { floatText } from '../../../src/ui/floaters';
 import * as overlay from '../../../src/ui/overlay/layer';
 import { hdrOutput } from './hdrOutput';
 import { digitsShown } from './digits';
-import { pagePaintsLine } from './pagePaints';
+import { pagePaintCaught, pagePaints } from './pagePaints';
 import { kitCost, wholeFrames } from './uiKitCost';
 import { asked, boxText, describe, runSetUp, settleAnimations } from './uiKit';
 import { mouseBack } from './uiTouch';
@@ -151,10 +151,10 @@ function cursorsShown(canary: boolean): Found {
 }
 
 /**
- * The canaries every state carries looked for: the system's cursor planted on the body (`cursorsShown`) and old-style
- * digits in the page's text and the world's labels (`digitsShown`).
+ * The canaries every state carries looked for: the system's cursor planted on the body (`cursorsShown`), old-style
+ * digits in the page's text and the world's labels (`digitsShown`), and words painted by the page (`pagePaints`).
  */
-function sharedCanaries(state: UiState, cursors: Found, digits: Found): Found {
+function sharedCanaries(state: UiState, cursors: Found, digits: Found, painted: string[]): Found {
   const lines: string[] = [];
   const problems: string[] = [];
   const caught = cursors.problems.some((problem) => problem.includes('body'));
@@ -165,6 +165,9 @@ function sharedCanaries(state: UiState, cursors: Found, digits: Found): Found {
     lines.push(`  canary: old-style digits in ${where} ${jumped ? 'caught' : 'went unseen'}`);
     if (!jumped) problems.push(`${state}: the canary's old-style digits in ${where} went unseen`);
   }
+  const pageCaught = pagePaintCaught(painted);
+  lines.push(`  canary: words painted by the page ${pageCaught ? 'caught' : 'went unseen'}`);
+  if (!pageCaught) problems.push(`${state}: the canary's words painted by the page went unseen`);
   return { lines, problems };
 }
 
@@ -197,17 +200,17 @@ export async function ui(lab: Lab, options: UiOptions): Promise<Report> {
   const found = { lines: [...cost.lines, ...checked.lines], problems: [...cost.problems, ...checked.problems] };
   const extra = (await steps.pictures?.(lab)) ?? [];
   const cursors = cursorsShown(canary);
-  const page = pagePaintsLine();
+  const page = pagePaints(state, canary);
   const digits = await digitsShown(lab, canary);
   await steps.close(lab);
   // (the next state given the mouse, as a touch state leaves the page in touch mode)
   await mouseBack(lab);
   const after = steps.closed?.() ?? { lines: [], problems: [] };
-  const lines = [...pictured.lines, ...found.lines, ...after.lines, ...cursors.lines, page, ...digits.lines];
-  const problems = [...found.problems, ...after.problems, ...cursors.problems, ...digits.problems];
+  const lines = [...pictured.lines, ...found.lines, ...after.lines, ...cursors.lines, page.line, ...digits.lines];
+  const problems = [...found.problems, ...after.problems, ...cursors.problems, ...page.problems, ...digits.problems];
   const moments = [pictured.moment, ...extra, ...digits.moments];
   if (!canary) return { text: lines.join('\n'), problems, moments };
-  const shared = sharedCanaries(state, cursors, digits);
+  const shared = sharedCanaries(state, cursors, digits, page.problems);
   const own = steps.canary?.(found, state) ?? { lines: [], problems: [] };
   lines.push(...shared.lines, ...own.lines);
   return { text: lines.join('\n'), problems: [...shared.problems, ...own.problems], moments };
