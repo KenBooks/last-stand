@@ -283,10 +283,40 @@ function fitOf(where: string, elements: Element[]): string[] {
   return problems;
 }
 
+/** the most frames waited for the save slots screen's boxes to settle before they're judged */
+const SETTLE_MOST = 20;
+
+/** Every box of the save slots screen's bar and the cloud's dialog where it's drawn, as one line of numbers. */
+function drawnBoxesNow(): string {
+  const elements = [...document.querySelectorAll('#saves .sv-cloud *, #cloud-dialog .modal-box *')];
+  return elements.map((element) => placeText(boxOf(element))).join(' ');
+}
+
+/** A box's place and size to a tenth of a px. */
+function placeText(box: DOMRect): string {
+  return [box.left, box.top, box.width, box.height].map((value) => value.toFixed(1)).join(',');
+}
+
+/**
+ * The kit's frames run until the bar's and the dialog's boxes are drawn the same two frames running: the bar is
+ * written again as the sync's state changes, and a box read a fixed three frames after was at times read as the kit
+ * laid it out afresh, the bar's icon, state and actions over each other on a screen whose picture showed them apart
+ * (a different screen each run, none of them the one changed).
+ */
+async function settledFrames(): Promise<void> {
+  await cloudFrames();
+  let before = drawnBoxesNow();
+  for (let frame = 0; frame < SETTLE_MOST; frame++) {
+    await cloudFrames(1);
+    const now = drawnBoxesNow();
+    if (now === before) return;
+    before = now;
+  }
+}
+
 /** The bar and, if open, the dialog held to the window: each part within it and over no other. */
 export async function cloudFit(): Promise<{ lines: string[]; problems: string[] }> {
-  // (the kit's frames first: the bar is written again as the sync's state changes, and its new boxes are drawn then)
-  await cloudFrames();
+  await settledFrames();
   const bar = document.querySelector('#saves .sv-cloud')!;
   const row = [...bar.querySelectorAll('.sc-row > *')];
   const neighbours = BAR_NEIGHBOURS.flatMap((selector) => [...document.querySelectorAll(selector)]);

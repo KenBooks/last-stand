@@ -153,6 +153,15 @@
   .cd-side { padding: 8px; }
   .cd-side dl { font-size: 13px; }
 }
+/* a phone held sideways: the conflict's two sides and its buttons in one window (its title on a line, the rest
+   tighter; drawn by the engine from `cloudSheet.ts`, rule for rule) */
+@media (max-height: 520px) {
+  #cloud-dialog .modal-box { padding: 12px 20px; gap: 6px; }
+  #cloud-dialog .sm-title { font-size: 22px; }
+  .cd-sides { margin: 4px 0 6px; }
+  .cd-side h3 { font-size: 16px; }
+  .cd-side dl { gap: 1px 10px; }
+}
 
 /* short screens (phones held sideways): tighter, and the intro makes way for the panes */
 @media (max-height: 520px) {

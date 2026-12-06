@@ -51,6 +51,7 @@ import { isSwarmCoreFrameActive, SC_OUT_PACKED } from '../../../src/entities/swa
 import { watchSwaps } from './perfSwaps';
 import { watchJitter } from './perfJitter';
 import { filmRoundHero } from './perfFilm';
+import { firstShown, shownMaterials, watchAdds, type ShownMaterials } from './shownMaterials';
 import { keysRead, readingProblem, storageReadsBetween, storageReadsSoFar, type StorageCount } from './storageReads';
 
 /** three's renderer as a tree before #973 has it (an A/B's other commit): its render, which this tree hasn't got */
@@ -206,6 +207,10 @@ interface Timed {
   renderParts: { place: number; walk: number; engine: number };
   /** what the frame read of the page's storage (`storageReads.ts`) */
   storage: StorageCount;
+  /** the pipelines first asked for in the frame, each described (`lateCompiles`) */
+  late: string[];
+  /** where one was: the materials first shown since its phase began (`shownMaterials.ts`), none without one */
+  lateShown: string[];
 }
 
 /** A phase's frames, and the GPU's frames that came back over it. */
@@ -269,7 +274,7 @@ function renderPartsNow(): { place: number; walk: number; engine: number } {
 }
 
 /** One frame run and timed by the browser's clock, waited out on the GPU, and what the perf overlay timed of it. */
-async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
+async function timedFrame(lab: Lab, input: () => Frame, phaseShown: ShownMaterials): Promise<Timed> {
   const now = window.__labClock.realNow;
   // (the scene's buffers read before the frame's clock starts, and the read after it taken off the frame: each walks
   // the whole scene, and timed with the frame they were a third of it with the CPU slowed 4 times)
@@ -280,7 +285,9 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
   const walksBefore = matrixWalks();
   const uploadsBefore = uploadsSoFar();
   const storageBefore = storageReadsSoFar();
+  const lateFrom = lateCompiles.length;
   await lab.step(1, input);
+  const late = lateCompiles.slice(lateFrom);
   const storage = storageReadsBetween(storageBefore, storageReadsSoFar());
   const readFrom = now();
   const changed = buffersChanged();
@@ -317,15 +324,27 @@ async function timedFrame(lab: Lab, input: () => Frame): Promise<Timed> {
     foes: G.enemies.filter((foe) => foe.alive).length,
     renderParts: renderPartsNow(),
     storage,
+    late,
+    // (read after the frame's clock, and only where it asked for one: it walks the whole scene)
+    lateShown: late.length ? firstShown(phaseShown, shownMaterials(G.scene)) : [],
   };
+}
+
+/** Where in `phase` a pipeline was first asked for, a line each: its frame and what it was (none, none). */
+function lateLines(phase: Phase): string[] {
+  return phase.frames.flatMap((frame, index) => [
+    ...frame.late.map((pipeline) => `${phase.name}: frame ${index} asked for a pipeline first: ${pipeline}`),
+    ...frame.lateShown.map((material) => `  first shown since the phase began: ${material}`),
+  ]);
 }
 
 /** `count` frames timed as a phase, each frame's input from `input`. */
 async function timePhase(lab: Lab, name: string, count: number, input: (f: number) => Frame): Promise<Phase> {
   const phase: Phase = { name, frames: [], gpu: [] };
   party?.reset();
+  const shown = shownMaterials(G.scene);
   for (let f = 0; f < count; f++) {
-    phase.frames.push(await timedFrame(lab, () => input(f)));
+    phase.frames.push(await timedFrame(lab, () => input(f), shown));
     phase.gpu.push(...perfHud.takeGpuFrames());
   }
   if (party) phase.partners = party.spent();
@@ -1066,6 +1085,8 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
   const budget = options.budget;
   const unbudgeted = budget === undefined ? () => {} : (await import('./particleBudget')).budgeted(budget);
   const restore = await measuring(lab, options);
+  // (what's added to the scene from here on, said with its stack where it asks for a pipeline first: `lateLines`)
+  const unwatched = watchAdds(G.scene);
   const compiled = programsCompiledInGame();
   const lateBefore = lateCompiles.length;
   /** what the parts' switches ask for themselves (the depth in one pass, other samples): theirs, not play's */
@@ -1099,6 +1120,7 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
       lines.push(...phaseLines(phase, options.device), ...(options.frames ? frameLines(phase) : []));
       const reading = readingProblem(phase.name, phase.frames.map((frame) => frame.storage));
       if (reading) problems.push(reading);
+      lines.push(...lateLines(phase));
     }
     for (const name of uncast) problems.push(`${name} was pressed and never cast`);
     if (crowdOf && options.film) {
@@ -1138,12 +1160,17 @@ async function perfAtQuality(lab: Lab, options: PerfOptions): Promise<Report> {
     await restore();
     unmultiplied();
     unbudgeted();
+    unwatched();
     crowdBack();
     crowdOf?.back();
     party?.remove();
     party = null;
   }
   const late = programsCompiledInGame() - compiled - partsAsked;
-  if (late > 0) problems.push(`${late} shaders compiled as it was timed: ${lateCompiles.slice(lateBefore).join('; ')}`);
+  if (late > 0) {
+    // (a phase's own are said with it, its frame named; the rest came between the phases' frames)
+    const where = lines.some((line) => line.includes('asked for a pipeline first')) ? '' : ', none in a timed frame';
+    problems.push(`${late} shaders compiled as it was timed${where}: ${lateCompiles.slice(lateBefore).join('; ')}`);
+  }
   return { text: lines.join('\n'), problems, moments };
 }

@@ -42,7 +42,10 @@ The rest of the commands are in [`COMMANDS.md`](../COMMANDS.md).
   to 47 ms, 24 fps). It's an estimate: a phone's tiled GPU spends its time otherwise than a desktop's, so a scene
   far from the lobby may read off; set a new device on its own reports (`lab trace`) the same way. A cast pressed and never made, a shader compiled while it was timed, frames all read 0 ms, and a phase that
   reads the page's storage in more than 2 of its frames (`page/storageReads.ts`, each phase's `storage read` line)
-  are problems. `--canary` runs a round with the hero's update made 2 ms slower (it must read at least 0.8 of that) and
+  are problems. A pipeline first asked for in a timed frame is said with its phase and frame, with the materials
+  first shown since the phase began and, for each node under the scene they're on, where it stands and the stack that
+  added it (`page/shownMaterials.ts`): its own description names its shaders and culling alone, never what it's for.
+  `--canary` runs a round with the hero's update made 2 ms slower (it must read at least 0.8 of that) and
   the scene drawn twice (the scene pass's GPU time must read at least 1.3 times more), and the particles twice as
   wide (their fill must read at least 2.5 times more), and a phase that reads a save in each frame (it must fail). The machine's load drifts: compare an A/B run `--fresh`, both
   sides then, not one side from the cache and the other now. Then the report as the overlay copies it is read
