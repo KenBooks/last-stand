@@ -10,6 +10,7 @@
 import type { Mesh, Node } from './api/index.ts';
 import { afterItsFirst } from './compileOnce';
 import { keptPipeline } from './pipelinesKept';
+import { frameShown } from './leftOutWatch';
 import { probeDepthOnly } from './depthProbe';
 import { fault, watchDevice } from './said';
 
@@ -569,7 +570,8 @@ export async function sceneReady(draw: () => void, most = SCENE_WAIT_MOST): Prom
   }
 }
 
-/** the frames after the loading screen leaves that are watched for a draw left out (`revealDrawn`): two seconds */
+/** the frames after the loading screen leaves that are counted for a draw left out (`REVEAL`): two seconds at 60 a
+ *  second, under one at 144; every frame after them is still watched for stretches of them (leftOutWatch.ts) */
 const REVEAL_WATCHED = 120;
 
 /**
@@ -589,21 +591,18 @@ export function watchReveal(): void {
   REVEAL.without = '';
 }
 
-/** A frame after the loading screen has left, drawn by `draw`: its first `REVEAL_WATCHED` are watched for a
- *  draw left out (`REVEAL`), and the boot's notes say what they were drawn without, which a report carries. */
+/** A frame after the loading screen has left, drawn by `draw`: its first `REVEAL_WATCHED` are counted for a
+ *  draw left out (`REVEAL`, which `lab rustcheck` holds a boot to), and every frame after the reveal is watched for
+ *  stretches of them (`frameShown`), each a note among the boot's, which a report carries. */
 export function revealDrawn(draw: () => void): void {
-  if (REVEAL.frames >= REVEAL_WATCHED) {
-    draw();
-    return;
-  }
-  PIPELINES.unready = 0;
+  // (counted as the draw's own, the count left as it stands: a harness sums it over the frames it steps)
+  const before = PIPELINES.unready;
   draw();
+  const unready = PIPELINES.unready - before;
+  frameShown(performance.now(), unready, leftOut, PIPELINES.notes);
+  if (REVEAL.frames >= REVEAL_WATCHED) return;
   REVEAL.frames++;
-  if (PIPELINES.unready > 0) {
-    REVEAL.leftOut++;
-    if (!REVEAL.without) REVEAL.without = leftOut();
-  }
-  if (REVEAL.frames < REVEAL_WATCHED || !REVEAL.leftOut) return;
-  PIPELINES.notes.push([Math.round(performance.now()), `(the lobby's first ${REVEAL_WATCHED} frames shown: `
-    + `${REVEAL.leftOut} drawn without ${REVEAL.without})`]);
+  if (unready <= 0) return;
+  REVEAL.leftOut++;
+  if (!REVEAL.without) REVEAL.without = leftOut();
 }
