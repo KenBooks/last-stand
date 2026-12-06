@@ -260,6 +260,7 @@ export function uiScreen(width: number, height: number, scale: number): void {
 export function uiMake(id: number, parent: number | null, before: number | null, style: Float32Array,
   look: Float32Array): void {
   overChanged(`panel ${id} made`);
+  parentOf.set(id, parent);
   engine()?.ui_make(id, parent ?? -1, before ?? -1, style, look);
 }
 
@@ -288,13 +289,35 @@ export function uiMove(id: number, before: number | null): void {
 
 export function uiRemove(id: number): void {
   overChanged(`panel ${id} taken away`);
+  parentOf.delete(id);
+  shut.delete(id);
   engine()?.ui_remove(id);
+}
+
+/** each panel's parent, and the panels shut to the pointer with all in them (`uiShut`) */
+const parentOf = new Map<number, number | null>();
+const shut = new Set<number>();
+
+/** A panel shut to the pointer, with every panel in it, or opened again: `uiHit` passes them by. The engine still
+ *  holds their hits (a hit is a panel's own there, and shutting a subtree would be a look sent for each panel in
+ *  it), so what lies under a shut panel isn't found in its place: for a panel fading out over the world. */
+export function uiShut(id: number, on: boolean): void {
+  if (on) shut.add(id);
+  else shut.delete(id);
+}
+
+/** Whether panel `id` or a panel round it is shut. */
+function inShut(id: number): boolean {
+  for (let at: number | null | undefined = id; at !== null && at !== undefined; at = parentOf.get(at)) {
+    if (shut.has(at)) return true;
+  }
+  return false;
 }
 
 /** The topmost panel that takes the pointer at `x`, `y` (css px), if any. */
 export function uiHit(x: number, y: number): number | null {
   const id = engine()?.ui_hit(x, y) ?? -1;
-  return id < 0 ? null : id;
+  return id < 0 || (shut.size > 0 && inShut(id)) ? null : id;
 }
 
 /** how many holds of the layout are open (`holdLayout`) */

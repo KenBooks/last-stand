@@ -17,7 +17,13 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   and with a `*` that's the whole page. The ghosts' rule while a kit modal shows restyled 3,000 elements at each of the
   guide's page clicks, 6 to 14 ms of the click (`lab guidewalk`); with all 28 `:has()` rules out it was 0.7. Keep
   such a state as a class on the body, set by code where it changes (`kit-modal`, `kit-screen`: `ui/kitShown.ts`,
-  one observer on the modals' classes). A `:has()` whose subject is one element by its id costs little.
+  one observer on the modals' classes). **A `:has()` anchored on the body costs at every change of the page,
+  whatever follows it**, one element by its id too (`body:has(#inspect:not(.hidden)) #befriend-ask`): with seven
+  such rules any element put in or taken out anywhere, and any `.hidden` toggled, cost 0.6 ms of the page's styles
+  here, and nothing with each a class set by code where its element shows (`ui/shownMark.ts`'s `markWhileShown`:
+  `inspecting`, `bug-reporting`, `village-row`, `#hud.frenzied`; `loaded` as the loading screen leaves). A
+  `:has()` anchored on a panel's own element (`#coop:has(...)`, `.help-cols:has(...)`) is asked only as that
+  element's inside changes, and costs nothing elsewhere (`npm run lab -- bagopen`: each write's styles alone).
 - **Never `inert`, nor an inherited property on `X *`, for a state a class switches often**: the browser keeps
   `inert` in every element's style, so set or taken off it styles the whole subtree again, and a rule on
   everything under a class (`#menu.stowed .panel *`) does the same at each change of the class. The lobby's stowed

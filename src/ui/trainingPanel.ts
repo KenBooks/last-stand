@@ -128,6 +128,8 @@ function rootFor(place: Place, tour: boolean, z: number): Panel {
 /** The tracker built for `place`. */
 function build(place: Place, tour: boolean, z: number): Drawn {
   const root = rootFor(place, tour, z);
+  // (out of the column too, its lines stay painted while the bag hides it: `minimapColumn.ts`)
+  root.paintedUnshown(true);
   // (a text's words are drawn across its box: stretched across the column they stretched with it)
   const title = new Panel(root, { alignSelf: 'start' });
   const steps = new Panel(root, {

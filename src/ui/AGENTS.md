@@ -66,7 +66,7 @@ The PWA's worker and caches are `scripts/AGENTS.md`; the skill icons' pictures `
 - **The tooltip follows the pointer by its transform alone** (`tooltip.ts` `place`, on a layer of its own): its size is measured when it's shown and when the window's size changes. Measured on every move, the comparison's stacked cards were taken apart and stacked again each time, two layouts of them, and placed by `left` and `top` it was laid out and painted again with what lay under it (10 to 16 ms of the browser's work after each move, in the stalls report).
 - **A stowed lobby's panels take nothing** (`lobbyStowed.ts`, called by `openPanels` in `menus.ts`): faded out
   while none is open, they take no pointer (the page's are the kit's mirrors, `.kit-mirror`, and the drawn ones'
-  sheet rule is `hits: false`), no key (a focus that lands in one is given back at once) and no screen reader
+  sheet rule is `shut`, under the tree's switch `stowed`: `kit/AGENTS.md`), no key (a focus that lands in one is given back at once) and no screen reader
   (`aria-hidden`). Enter the Arena, unseen, once started a fight when clicked where it lies (from play: "arena
   fight can be started by clicking on that button while that pane is hidden"). Never by `inert`, nor by a rule on
   everything in them: each styled the 500 elements under them again as the bag opened and shut

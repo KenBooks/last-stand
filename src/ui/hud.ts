@@ -32,6 +32,8 @@ import { drawWaveBadge } from './waveBadge';
 import { drawBanner } from './bannerPanel';
 import { drawAimMarks } from './aimMarks';
 import { drawStatusRow } from './statusRowPanels';
+import { putAway } from './kit/shownOnPage';
+import { markWhileShown } from './shownMark';
 import { drawDuelPanels } from './duelPanels';
 import { drawParty } from './partyPanel';
 import { drawDownedPanels } from './downedPanels';
@@ -83,6 +85,7 @@ export function initHud(): void {
   drawBanner();
   drawAimMarks();
   drawStatusRow();
+  markWhileShown($('#frenzy'), 'frenzied', $('#hud'));
   drawDuelPanels();
   drawParty();
   drawDownedPanels();
@@ -137,18 +140,25 @@ export function showHud(v: boolean, lobby = false, practice = false, bag = false
   $('#hud').classList.toggle('practice', practice);
   // (the bag open where the bottom bar is its skill bar: ui/menus.ts `barInBag`)
   $('#hud').classList.toggle('bag', bag);
+  // (the village off its yard with the bag shut has no bottom bar: its mirror put away for the kit alone, not
+  // hidden by a rule of the page's, which styled its 63 elements again as it went and came: `kit/shownOnPage.ts`)
+  putAway($('#bottombar'), lobby && !practice && !bag);
   // (the target frame is the engine's, not the page's: hidden with the HUD and in the lobby)
   if (!v || lobby) showTarget(null, false);
-  $('.mm-title').textContent = lobby ? 'Wardenhollow' : 'The Last Stand';
+  // (written only as it changes: the same words written again are a new text node, a change of the page's tree)
+  const title = lobby ? 'Wardenhollow' : 'The Last Stand';
+  if (titleShown !== title) $('.mm-title').textContent = titleShown = title;
   if (!lobby) minimapOut(true);
 }
 
 /** whether the minimap is out, as the village last asked */
+/** the minimap's title as last written */
+let titleShown = '';
 let minimapShown = true;
 function minimapOut(shown: boolean): void {
   if (shown === minimapShown) return;
   minimapShown = shown;
-  $('#minimap-wrap').classList.toggle('hidden', !shown);
+  putAway($('#minimap-wrap'), !shown);
 }
 
 /** The village's frame of the minimap: out while the village takes the hero's input (no panel, map or screen over

@@ -97,9 +97,12 @@ export const LOBBY: Sheet = [
   { at: '.menu-crest, #vcard', apart: true },
   { at: '#menu .panel', hits: true, ease: 0.35 },
   { at: '#menu.ahead .panel', hits: false },
-  { at: '#menu.stowed .panel', hits: false, look: { opacity: 0 } },
-  { at: '#menu.stowed .menu-right', shift: [24, 0] },
-  { at: '#menu.stowed #loadout', shift: [0, 24] },
+  // (stowed: a switch of the tree's own element, `under`, and shut at the panel, not `hits: false` handed down to
+  // everything in it: as `#menu.stowed .panel` with `hits: false`, the bag's opening and shutting followed all 92
+  // of the lobby's nodes again for these three panels' fade, `npm run lab -- bagopen`)
+  { at: '#menu .panel', under: 'stowed', shut: true, look: { opacity: 0 } },
+  { at: '#menu .menu-right', under: 'stowed', shift: [24, 0] },
+  { at: '#menu #loadout', under: 'stowed', shift: [0, 24] },
   { at: '.menu-center', flex: true,
     box: { direction: 'column', justify: 'end', alignItems: 'center', minWidth: 0, grow: 1, basis: 0 } },
   // the inventory: the full height against the screen's edge, in the full-screen menus' ornamented frame

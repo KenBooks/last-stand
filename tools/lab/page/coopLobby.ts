@@ -17,6 +17,7 @@ import { SKILL_KEYS } from '../../../src/loot/loadout';
 import type { SkillKey } from '../../../src/types';
 import { ABANDON_HOLD_MS, showPause, toggleMenuStowed } from '../../../src/ui/menus';
 import { heroSelectOpen } from '../../../src/ui/heroSelect';
+import { shownOnPage } from '../../../src/ui/kit/shownOnPage';
 import { askForHeroes } from './uiHeroes';
 import { boxOf, realWait, type Frame, type Lab } from './lab';
 
@@ -262,7 +263,7 @@ export interface LobbyBar {
 
 /** The lobby's practice as this game shows it. */
 export function coopLobbyBar(): LobbyBar {
-  const skills = [...document.querySelectorAll('#hotbar > *')].filter((slot) => slot.checkVisibility()).length;
+  const skills = [...document.querySelectorAll('#hotbar > *')].filter((slot) => shownOnPage(slot)).length;
   return {
     mode: G.mode,
     practising: !G.player.sandbox,

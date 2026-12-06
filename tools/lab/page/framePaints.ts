@@ -8,11 +8,21 @@
 import { Label } from '../../../src/ui/overlay/layer';
 
 /** What was painted: how many pictures, their pixels in the atlas, how many copies were read back off a canvas, and
- *  how long the paints and the painted rows' sends to the GPU took by the browser's clock (ms). */
-export interface FramePaints { pictures: number; pixels: number; readBacks: number; paintMs: number; sendMs: number }
+ *  how long the paints and the painted rows' sends to the GPU took by the browser's clock (ms); each picture's
+ *  size ("300x16", css px), which says what it is where a count alone doesn't. */
+export interface FramePaints {
+  pictures: number;
+  pixels: number;
+  readBacks: number;
+  paintMs: number;
+  sendMs: number;
+  sizes: string[];
+}
 
 /** No paints. */
-export const noPaints = (): FramePaints => ({ pictures: 0, pixels: 0, readBacks: 0, paintMs: 0, sendMs: 0 });
+export const noPaints = (): FramePaints => {
+  return { pictures: 0, pixels: 0, readBacks: 0, paintMs: 0, sendMs: 0, sizes: [] };
+};
 
 const realNow = (): number => window.__labClock.realNow();
 
@@ -23,6 +33,15 @@ export function addPaints(sum: FramePaints, more: FramePaints): void {
   sum.readBacks += more.readBacks;
   sum.paintMs += more.paintMs;
   sum.sendMs += more.sendMs;
+  sum.sizes.push(...more.sizes);
+}
+
+/** `paints`' pictures by their size, the most painted first: "4 of 300x16, 2 of 48x48" ('' for none). */
+export function sizesSaid(paints: FramePaints): string {
+  const counts = new Map<string, number>();
+  for (const size of paints.sizes) counts.set(size, (counts.get(size) ?? 0) + 1);
+  const sorted = [...counts].sort((a, b) => b[1] - a[1]);
+  return sorted.map(([size, count]) => `${count} of ${size}`).join(', ');
 }
 
 /** What `run` painted: `Label.paint`, the 2D canvas's `getImageData` and the GPU queue's copies of a canvas are
@@ -37,6 +56,7 @@ export async function paintsIn(run: () => Promise<void>): Promise<FramePaints> {
     if (w > 0 && h > 0) {
       counted.pictures++;
       counted.pixels += Math.ceil(w * ratio) * Math.ceil(h * ratio);
+      counted.sizes.push(`${Math.round(w)}x${Math.round(h)}`);
     }
     const began = realNow();
     paint.call(this, ratio);

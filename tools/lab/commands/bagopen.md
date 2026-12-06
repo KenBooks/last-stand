@@ -22,29 +22,39 @@ again:
   to date for the first to ask after each write, and which function paid (`page/pageAsks.ts`: `checkVisibility` and
   `getComputedStyle` wrapped, the asker read off the stack);
 - **every element written** in the event, with the attributes written (a `MutationObserver`);
-- **the counts**: the sheets' nodes followed, boxes read, changes sent to the engine, pictures painted and their
-  pixels, the page's styles asked, in the event's frame and in the 8 after it.
+- **each attribute written again by itself**, the page's styles timed after it alone (`page/pageWrites.ts`, the
+  middle of 9 turns): the frame's styles are one sum for all it wrote, and the write to cut is the one that costs
+  (`#hud`'s class 0.3 ms, seven slots' `draggable` nothing). A class's change is said as `(+bag -practice)`;
+- **the counts**: the sheets' nodes followed, boxes read, changes sent to the engine, pictures painted with their
+  pixels and sizes (`7 of 220x39`: the tracker's lines, where the count alone was read as the bar's), the page's
+  styles asked, in the event's frame and in the 8 after it.
 
 ## What it holds
 
 - The page's styles after the writes are at most 0.6 of the yardstick (`STYLES_SHARE`): a share of a restyle read
-  on the same page at the same moment, so the hold is the same on a loaded PC and a lent one. Plain runs read about
-  0.3 of it (0.3 ms of 0.7 on the lent 4080).
-- The counts stay under loose ceilings (`MOST`): 120 nodes followed, 130 changes sent, 24 elements written, 12
-  pictures painted, 14 asks of the page's styles.
+  on the same page at the same moment, so the hold is the same on a loaded PC and a lent one. Plain runs read
+  none of it now (0.0 ms of 0.7 on the lent 4080; 0.3 before the body's `:has()` rules went).
+- The counts stay near what they are (`MOST`): 30 nodes followed (18 as it is), 30 changes sent (11 to 16), 20
+  elements written (13), 2 pictures painted (none), 14 asks of the page's styles.
 
 ## Its canary
 
-`--canary` makes the stowed panels `inert` as the bag shuts and takes it off as it opens, as `openPanels` once did
-(`setPanelsInert`): the styles then read 0.9 to 1.8 of the yardstick, and it must be caught at all four events
-("caught at 4 of 4 events"). The first canary, every tree following whole, went unseen: a whole follow is 118 nodes
-against 92 as it is, under the ceiling.
+`--canary` puts three old ways back (`page/bagOpenCanary.ts`), each of which its own hold must catch:
+
+- the stowed panels made `inert` as the bag shuts and taken off as it opens, as `openPanels` once did
+  (`setPanelsInert`): the styles then read 0.9 to 1.8 of the yardstick, caught at all four events;
+- a class of the page's own written on the lobby's root (`#menu`) that no switch of its sheet reads, as `stowed`
+  was before it became one: the whole tree followed, 74 nodes against 18, caught at all four events (before the
+  switch a whole follow was 118 against 92 as it was, under the ceiling, and no canary of it could be told apart);
+- the minimap's column letting its pictures go while the bag hides it: 10 pictures painted as the bag shuts in the
+  yard, caught there (the square's shut paints one, under the ceiling's two to spare).
 
 ## Reading it
 
 - Its times aren't the same twice (they're the browser's own clock's, `__labClock.realNow`, some 0.1 ms a step), so
   a difference under 0.3 ms is noise, and on a shared PC a quiet frame moved from 4 to 12 ms: time a change on a
-  lent PC, `--exclusive`, and compare the counts and the written elements first, which are exact.
+  lent PC, `--exclusive`, both commits in one job (`--ab=<commit>`: the lent PC's own quiet frame moved 0.3 ms
+  between two days), and compare the counts and the written elements first, which are exact.
 - The lobby's HUD (`#hud.lobby`) has its children but the minimap `display: none`: a probe in that state times
   their restyle as free. The yard's practice shows them.
 - `--profile=eventFrame` says where the event's frame went by the game's functions.

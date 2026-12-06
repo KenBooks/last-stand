@@ -41,6 +41,11 @@ export interface Rule {
   at: string;
   /** whether it applies now (its `@media`'s query: a short screen's), always where none */
   when?: () => boolean;
+  /** applies only while its tree's own element has this class: a switch (`sheetReads.ts`). `#menu.stowed .panel`
+   *  is `at: '#menu .panel', under: 'stowed'` in `#menu`'s tree: toggled, the class follows again only the elements
+   *  a rule under it matched, where a class in a selector has every element under it matched afresh. Only for a
+   *  class of the tree's own element, and one no selector of the sheet reads */
+  under?: string;
   /** drawn apart, by another screen or left on the page: no panel made for it here, nor stood in for it (the lobby's
    *  tree held the card's hidden, and the lab read the card as not shown) */
   apart?: boolean;
@@ -51,6 +56,11 @@ export interface Rule {
   /** it and all in it take the pointer (CSS's `pointer-events: auto` on a box the page's `.kit-mirror` turns off):
    *  the pointer's events over them are the page's elements' (`forward.ts`), none of the world's */
   hits?: boolean;
+  /** it and all in it take no pointer, whatever their own `hits` (HTML's `inert`, for the pointer): asked where
+   *  the pointer is, never handed down, so switching it follows nothing in it again (`hits: false` is handed to
+   *  everything in it, each followed again as it changes). For a panel fading out: at rest its opacity hides it
+   *  from the pointer already */
+  shut?: boolean;
   /** what's in it scrolls (`overflow-y: auto`), or scrolls across (`'across'`: `overflow-x: auto`, a row longer
    *  than its box), or with a thin bar while the pointer's over it (`'bar'`: `scrollBar.ts`): the wheel and a
    *  finger's drag move it (`scroll.ts`) */
@@ -254,6 +264,7 @@ export interface Gathered {
   before?: Rule['before'];
   says?: string;
   hits?: boolean;
+  shut?: boolean;
   scrolls: boolean | 'across' | 'bar';
   inSteps: boolean;
   blocks: boolean;

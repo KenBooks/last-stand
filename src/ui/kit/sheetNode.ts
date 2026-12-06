@@ -43,6 +43,8 @@ export interface Node {
   state: PressState;
   /** whether it takes the pointer, by its rules or what's round it */
   hits: boolean;
+  /** whether it and all in it take no pointer now, whatever their own `hits` (`Rule.shut`) */
+  shut?: boolean;
   /** whether it was made to scroll */
   scrolling: boolean | 'across' | 'bar';
   /** whether it was ever followed (a scrolling panel's first build goes a few frames' worth at a time) */

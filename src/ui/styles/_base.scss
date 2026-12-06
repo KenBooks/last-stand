@@ -89,7 +89,7 @@ body.kit-modal :is(.kit-ghost:not(#tooltip.pinned), #touch),
 body.kit-modal :is(.kit-ghost:not(#tooltip.pinned), #touch) * { pointer-events: none !important; }
 // (the village's crest stays on the page, so over the engine's canvas: none while a screen or a modal the kit draws
 // shows, which on main lay over it; the save slots showed WARDENHOLLOW across their title)
+// (the hero selection screen's parts among them: `kit-screen` is its too, never `body:has(#heroes...)`)
 body.kit-screen .menu-crest { visibility: hidden; }
-body:has(#heroes:not(.hidden) > .kit-mirror) .menu-crest { visibility: hidden; }
 
 /* #loading is styled inline in index.html so it paints before this stylesheet and the bundle load */

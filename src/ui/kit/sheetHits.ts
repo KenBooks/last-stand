@@ -25,7 +25,7 @@ function gatherLifted(node: Node, lifted: Node[]): void {
 
 /** The deepest element taking the pointer under (`x`, `y`) in `node` or what's in it. */
 function hitIn(node: Node, x: number, y: number): Element | null {
-  if (!node.panel.seen || (node.anchor && !node.anchor.seen)) return null;
+  if (node.shut || !node.panel.seen || (node.anchor && !node.anchor.seen)) return null;
   const box = node.panel.rect();
   const inside = !!box && x >= box.x && y >= box.y && x < box.x + box.w && y < box.y + box.h;
   // (what's in a box may reach past it, unless it's cut there)

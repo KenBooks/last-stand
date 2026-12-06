@@ -175,6 +175,33 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   stayed lively for good, and each frame of its making followed again all it had made, 52 follows to 433 (`lab ui
   --states guideKeys --cost`); skipping first-layout wakeups left `#stash`'s 59 cells past #0 settled at 0 px wide on
   a sideways phone where `.menu-right` starts `display: none`.
+- **A state of a whole screen that a few of its panels show is a switch, never a class in a selector**
+  (`Rule.under`, `sheetReads.ts`'s `Switches`): `{ at: '#menu .panel', under: 'stowed', look: { opacity: 0 } }`
+  applies while the tree's own element has the class. A class in a selector is part of the key every element under
+  it is matched by, so toggling it on the tree's own element follows the whole tree again, whichever few a rule
+  under it matches: `#menu.stowed .panel` had 92 of the lobby's nodes followed and some 100 changes sent as the bag
+  opened and shut, for three panels' fade; as a switch, 18 and 11 to 16 (`lab bagopen`, whose canary writes a
+  class of the page's own on `#menu`; `tools/lab/test/sheetReads.test.mjs`). The tree keeps which nodes a rule
+  under each switch matched and wakes those alone; any other class written on its element still follows whole.
+- **A panel that takes no pointer for a while is `shut` at the panel** (`Rule.shut`, `uiShut` in `engine/ui.ts`),
+  never `hits: false`: `hits` is handed down to every panel inside and is part of what their follow compares, so
+  changing it follows and sends them all. `shut` is asked where the pointer is (`hitIn`, `uiHit`: a hit inside a
+  shut panel is none). A panel at opacity 0 takes nothing already (the engine pushes a hit only where something
+  shows): `shut` is for the frames it fades in. `lab practice` clicks the stowed lobby's unseen button.
+- **A write that changes nothing drawn follows nothing** (`sheetDirty.ts`): an attribute written to the value it
+  had is dropped (`attributeOldValue`), and a write of `aria-*` or `title` passes a tree by unless one of its
+  selectors names the attribute (`attributesNamed`, `undrawn`): the stowed lobby's `aria-hidden` followed its
+  panels for nothing.
+- **A mirror can be put away for the kit alone** (`putAway` in `shownOnPage.ts`, the class `kit-away`: the bottom
+  bar off the yard, the minimap's column under the bag): what follows it reads it and all in it as not shown, and
+  the page styles nothing again, where hiding it by `display` styled its 63 (31) elements as it went and came.
+  The page still has it: `checkVisibility` alone passes an element put away. A reader of the bar's or the column's
+  parts asks as the kit asks (`shownOnPage`, `drawnSeen`), the game's and the lab's alike: read by
+  `checkVisibility`, `lab village --only minimapOut` said the bar was out on the square and the minimap showed
+  over the inventory (`villageMinimap.ts`, `tutorial.ts`, `coopLobby.ts` and `digits.ts` ask the kit's way now).
+- **A column hidden and shown often keeps its pictures painted** (`paintedUnshown` on the minimap's column and
+  the tracker): let go while the bag hid them, the minimap and the tracker's lines were ten pictures painted and
+  sent again in the frame the bag shut in the yard, 2 to 3 ms of it.
 - **The panels are laid out once a frame, before their texts are refreshed** (`refreshPanels`: `uiLayout`, then
   every wrapped text's width read off that layout under `holdLayout`): read fresh, each text broken again laid the
   whole tree out for the next one's read, a dozen layouts of the guide's thousands of panels in a frame. A text whose

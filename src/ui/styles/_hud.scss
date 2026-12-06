@@ -7,9 +7,11 @@
 #hud button { pointer-events: auto; }
 /* the village: its minimap alone (the training under it, as a run's objectives lie), and in its practice the run's
    skill bar; nothing else of a run's */
-#hud.lobby:not(.practice):not(.bag) > :not(#minimap-wrap) { display: none; }
-/* (the bag open on a desktop: the run's bottom bar is its skill bar, the village's minimap put away with the bag) */
-#hud.lobby.bag:not(.practice) > :not(#minimap-wrap, #bottombar) { display: none; }
+#hud.lobby:not(.practice) > :not(#minimap-wrap, #bottombar) { display: none; }
+/* (the bottom bar, the bag's skill bar with the bag open on a desktop, and the minimap, put away with the bag, are
+   mirrors the kit draws: shown or not by `kit-away` (ui/hud.ts `showHud`, `minimapOut`), which no rule here reads, so
+   the page styles nothing again as the bag opens and shuts. Hidden by rules on `#hud.bag`, each was styled and laid
+   out again in that frame: docs/agents/ui-bag-open.md) */
 #hud.lobby :is(#banner, #wavebadge, #decision, #party, #down-note, #spectate, #btn-revive, .objectives, #spoils, #duel-score, #duel-result) {
   display: none;
 }
@@ -101,11 +103,10 @@
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba($frame, .45); width: fit-content; max-width: calc(var(--bag-room, 100vw) / var(--hud, 1) - 40px); }
 #hud.bag .bb-book .lo-head { width: 0; min-width: 100%; }
 #hud:not(.bag) .bb-book .lo-book, #hud:not(.book-open) .bb-book .lo-book { display: none; }
-/* the keys as the book's targets: picked, dragged over, and while a drag is under way */
-#hud.bag #hotbar .slot { cursor: $cursor-hand; }
-#hud.bag #hotbar .slot.picking { box-shadow: inset 0 0 0 2px var(--highlight), 0 0 16px rgba($highlight, .7); }
-body:is(.lo-drag-book, .lo-drag-slot) #hud.bag #hotbar .slot { box-shadow: inset 0 0 0 2px rgba($highlight, .55), 0 0 10px rgba($highlight, .25); }
-#hud.bag #hotbar .slot.over { box-shadow: inset 0 0 0 2px var(--highlight), 0 0 16px rgba($highlight, .7) !important; }
+/* (the keys as the book's targets, picked, dragged over and while a drag is under way, are lit by the kit, which
+   draws them: `ui/bottomBar.ts`. The page's keys are its mirrors, out of sight, and the rules that lit them here and
+   gave them the hand's cursor on `#hud.bag` had the browser style the seven keys and all in them again as the bag
+   opened and shut, 0.2 ms of that frame for nothing seen: `npm run lab -- bagopen`, its attributes written again) */
 @media (prefers-reduced-motion: reduce) {
   #hud.bag:not(.book-open) #bb-toggle::after { animation: none; opacity: .7; }
   #bb-toggle svg { transition: none; }

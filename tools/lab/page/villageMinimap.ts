@@ -16,6 +16,7 @@ import { COTTAGES } from '../../../src/data/village';
 import { restartTraining, skipTraining } from '../../../src/game/training';
 import { openPanels } from '../../../src/ui/menus';
 import { minimapDrawn } from '../../../src/ui/minimapColumn';
+import { shownOnPage } from '../../../src/ui/kit/shownOnPage';
 import { villageMinimapScale } from '../../../src/ui/villageMinimap';
 
 /** the minimap's canvas across (px) */
@@ -51,9 +52,10 @@ export interface MinimapChecked {
   moments: Pictured[];
 }
 
-/** Whether the page shows `selector`'s element. */
+/** Whether `selector`'s element shows, as the kit that draws it asks (a mirror the kit put away has a box on the
+ *  page still, which `checkVisibility` alone lets by). */
 function shows(selector: string): boolean {
-  return document.querySelector<HTMLElement>(selector)!.checkVisibility();
+  return shownOnPage(document.querySelector<HTMLElement>(selector)!);
 }
 
 /** The GPU minimap's rendered inner pixels resampled to canonical `WIDTH x WIDTH` coordinates. */
