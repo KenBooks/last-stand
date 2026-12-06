@@ -404,7 +404,7 @@ function trophyPlaces(back: Node, east: Node, M: Mats): {
  *  empty mount and has no label"). */
 function plateOf(place: Place): Plate {
   if (!place.def || place.slain <= 0) return null;
-  return { title: place.def.plaque, line: `Slain ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
+  return { title: place.def.plaque, line: `Defeated ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
 }
 
 /** the crest's hanging over the doorway: its foot's height over the frame's head and cap (world/rooms.ts `DOORWAY`,
