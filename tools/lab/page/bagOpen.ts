@@ -1,0 +1,365 @@
+// `lab bagopen`: what the frame costs in which the bag (the inventory, I) opens or shuts, by its parts. From the
+// owner, of showing a panel: "our goal is not more than 1ms to show this... I dont know how it can be more than
+// that". The bottom bar's own share of that frame is `lab barshow`'s; this is everything else in it: what the game
+// writes to its page (`openPanels`), the page's styles and layout after those writes (which the browser brings up to
+// date in that frame whoever asks first), the panels' sheets followed, their texts painted and sent, and the frame's
+// draw. Each is timed by the browser's clock against a frame in which nothing happens, in turns, the middle of them
+// said: a quiet frame with the bag shut, and one with it open, whose panels are drawn every frame it shows (that
+// share of the opening frame is no cost of the opening).
+//
+// A time isn't the same twice on a shared PC, so two things are held. The page's styles after the event's writes, as
+// a share of what styling the lobby's panels' elements again costs on the same page then (`pageStyles.ts`'s
+// yardstick: under `STYLES_SHARE` of it); the canary makes the stowed panels `inert` as the bag moves, as
+// `openPanels` did, which must read over it. And the counts, as loose ceilings (`MOST`): the page's elements
+// written (a mutation's targets), the sheets' nodes followed, the pictures painted, the changes sent to the engine
+// and the asks of the page's styles in the event's frame. They have no canary: the bag's opening follows 92 of the
+// lobby's 118 nodes as it is, so a whole follow is too near it to tell apart.
+import { perfClock } from '../../../src/core/perfClock';
+import { lastFrameParts } from '../../../src/perf/frameParts';
+import { kitSent, layoutReads } from '../../../src/ui/kit/kitCounts';
+import { SheetTree } from '../../../src/ui/kit/sheet';
+import { openPanels } from '../../../src/ui/menus';
+import { noPaints, paintsIn, type FramePaints } from './framePaints';
+import type { Lab, Report } from './lab';
+import { asksIn, noAsks, paidSaid, type PageAsks } from './pageAsks';
+import { layoutTimed, restyleYardstick, setPanelsInert, stylesTimed } from './pageStyles';
+import { describe } from './uiKit';
+import { closeVillageHud, openVillageHud, standOnTheSquare } from './uiVillageHud';
+
+/** What `lab bagopen` is asked. */
+export interface BagOpenOptions {
+  canary: boolean;
+}
+
+/** the turns of each event, and the frames stepped after each for the panels to settle (counted with it) */
+const TURNS = 9;
+const AFTER = 8;
+/** the frames the panels' fade takes and a few more (0.35 s of the lab's clock), stepped before a quiet frame's read */
+const FADED = 30;
+/** the written elements named in the report, at most */
+const NAMED = 24;
+
+/** The most an event's frame may count (each the same every run, with a few to spare for a hero's bar): the
+ *  sheets' nodes followed, the changes sent to the engine, the page's elements written, the pictures painted and
+ *  how often the page's styles were asked for. A frame's time isn't held: it isn't the same twice on a shared PC. */
+const MOST = { followed: 120, sent: 130, written: 24, pictures: 12, asks: 14 };
+/** the most the page's styles and layout after an event's writes may take, as a share of the yardstick's restyle:
+ *  0.2 to 0.3 as it is, 1.3 and more with the panels made inert */
+const STYLES_SHARE = 0.6;
+
+/** Each count in words. */
+const SAID: Record<keyof typeof MOST, string> = {
+  followed: 'nodes of the sheets followed',
+  sent: 'changes sent to the engine',
+  written: 'elements of the page written',
+  pictures: 'pictures painted',
+  asks: 'asks of the page\'s styles',
+};
+
+const realNow = (): number => window.__labClock.realNow();
+
+/** One turn of an event, or of a quiet frame: its times (ms, the browser's clock) and its counts. */
+interface Turn {
+  /** the game's own writes to its page (`openPanels`) */
+  writeMs: number;
+  /** the page's styles, then its layout, brought up to date after those writes */
+  stylesMs: number;
+  layoutMs: number;
+  /** the frame's callback, by its named parts (`perf/frameParts.ts`) */
+  parts: Map<string, number>;
+  frameMs: number;
+  /** the page's styles and layout again after the frame's own writes to the page */
+  afterMs: number;
+  /** the page's elements written by the event and its frame, each with what of it was written (an attribute's
+   *  name, `children`, `words`) */
+  written: Map<Element, Set<string>>;
+  /** in the event's frame, and in the frames after it: the sheets' nodes followed, the page's boxes the kit read,
+   *  the changes sent to the engine, the pictures painted */
+  frame: Counts;
+  after: Counts;
+}
+
+/** A frame's counts. */
+interface Counts { followed: number; boxesRead: number; sent: number; paints: FramePaints; asked: PageAsks }
+
+const noCounts = (): Counts => ({ followed: 0, boxesRead: 0, sent: 0, paints: noPaints(), asked: noAsks() });
+
+/** The sheets' own follow of a node (`SheetTree.followOwn`, private to it), as the measure wraps it. */
+interface Follows { followOwn: (...asked: unknown[]) => unknown }
+
+/** What `run` cost in the sheets' nodes followed, the page's boxes read, the changes sent and the pictures painted. */
+async function countsIn(run: () => Promise<void>): Promise<Counts> {
+  const counts = noCounts();
+  const trees = SheetTree.prototype as unknown as Follows;
+  const followOwn = trees.followOwn;
+  trees.followOwn = function countedFollow(this: SheetTree, ...asked: unknown[]): unknown {
+    counts.followed++;
+    return followOwn.apply(this, asked);
+  };
+  const sentBefore = kitSent();
+  const readBefore = layoutReads();
+  try {
+    counts.asked = await asksIn(async () => {
+      counts.paints = await paintsIn(run);
+    });
+  } finally {
+    trees.followOwn = followOwn;
+  }
+  counts.sent = kitSent() - sentBefore;
+  counts.boxesRead = layoutReads() - readBefore;
+  return counts;
+}
+
+/** The elements `records` wrote, each with how many records. */
+function writtenIn(records: MutationRecord[]): Map<Element, Set<string>> {
+  const written = new Map<Element, Set<string>>();
+  for (const record of records) {
+    const target = record.target instanceof Element ? record.target : record.target.parentElement;
+    if (!target) continue;
+    const what = written.get(target) ?? new Set<string>();
+    what.add(record.attributeName ?? (record.type === 'childList' ? 'children' : 'words'));
+    written.set(target, what);
+  }
+  return written;
+}
+
+/** The event's own frame (a function of its own, for `--profile=eventFrame`). */
+async function eventFrame(lab: Lab): Promise<void> {
+  await lab.step(1);
+}
+
+/** The frames after it. */
+async function framesAfter(lab: Lab): Promise<void> {
+  await lab.step(AFTER);
+}
+
+/** One turn: `event` run (nothing, for a quiet frame), the frame after it and the `AFTER` frames after that. */
+async function turnOf(lab: Lab, event: (() => void) | null): Promise<Turn> {
+  const records: MutationRecord[] = [];
+  const watch = new MutationObserver((seen) => { records.push(...seen); });
+  watch.observe(document.documentElement, { subtree: true, attributes: true, childList: true, characterData: true });
+  const began = realNow();
+  event?.();
+  const writeMs = realNow() - began;
+  const stylesMs = stylesTimed();
+  const layoutMs = layoutTimed();
+  const frameBegan = realNow();
+  const frame = await countsIn(() => eventFrame(lab));
+  const frameMs = realNow() - frameBegan;
+  const parts = new Map(lastFrameParts().map((part) => [part.name, part.ms]));
+  const afterMs = stylesTimed() + layoutTimed();
+  // (a mutation's records come at a microtask's end: the frame's await above has passed several)
+  records.push(...watch.takeRecords());
+  watch.disconnect();
+  const after = await countsIn(() => framesAfter(lab));
+  return { writeMs, stylesMs, layoutMs, parts, frameMs, afterMs, written: writtenIn(records), frame, after };
+}
+
+/** The middle one of `values`. */
+function middle(values: number[]): number {
+  const sorted = [...values].sort((one, other) => one - other);
+  return sorted[sorted.length >> 1];
+}
+
+/** The middle of each time over `turns`, and of each frame part. */
+function middleOf(turns: Turn[]): Omit<Turn, 'written' | 'frame' | 'after'> {
+  const names = new Set(turns.flatMap((turn) => [...turn.parts.keys()]));
+  const parts = new Map<string, number>();
+  for (const name of names) parts.set(name, middle(turns.map((turn) => turn.parts.get(name) ?? 0)));
+  return {
+    writeMs: middle(turns.map((turn) => turn.writeMs)),
+    stylesMs: middle(turns.map((turn) => turn.stylesMs)),
+    layoutMs: middle(turns.map((turn) => turn.layoutMs)),
+    frameMs: middle(turns.map((turn) => turn.frameMs)),
+    afterMs: middle(turns.map((turn) => turn.afterMs)),
+    parts,
+  };
+}
+
+/** A turn's whole time: the writes, the page brought up to date before and after the frame, the frame. */
+const wholeMs = (turn: Omit<Turn, 'written' | 'frame' | 'after'>): number => {
+  return turn.writeMs + turn.stylesMs + turn.layoutMs + turn.frameMs + turn.afterMs;
+};
+
+const ms = (value: number): string => value.toFixed(1);
+
+/** `counts` in words. */
+function countsSaid(counts: Counts): string {
+  const { followed, boxesRead, sent, paints, asked } = counts;
+  const pixels = Math.round(paints.pixels / 1000);
+  return `${followed} nodes followed, ${boxesRead} boxes read, ${sent} changes sent, `
+    + `${paints.pictures} pictures painted (${pixels} thousand pixels), the page's styles asked ${asked.asks} times`;
+}
+
+/** The elements a turn wrote, each with what of it was written, in words. */
+function writtenSaid(written: Map<Element, Set<string>>): string {
+  const rows = [...written];
+  const named = rows.slice(0, NAMED).map(([element, what]) => `${describe(element)} ${[...what].join('+')}`);
+  const more = rows.length > NAMED ? `, and ${rows.length - NAMED} more` : '';
+  return `${rows.length} elements written (${named.join(', ')}${more})`;
+}
+
+/** An event's lines: its times against the quiet frame's, part by part, and its counts. */
+function eventLines(name: string, turns: Turn[], quiet: Turn[], quietOpen: Turn[]): string[] {
+  const now = middleOf(turns);
+  const still = middleOf(quiet);
+  const over = wholeMs(now) - wholeMs(still);
+  const overOpen = wholeMs(now) - wholeMs(middleOf(quietOpen));
+  const parts = [...now.parts]
+    .map(([part, time]) => ({ part, time, more: time - (still.parts.get(part) ?? 0) }))
+    .filter((row) => Math.abs(row.more) >= 0.05)
+    .sort((one, other) => other.more - one.more)
+    .map((row) => `${row.part} ${ms(row.time)} (${row.more >= 0 ? '+' : ''}${ms(row.more)})`);
+  const last = turns[turns.length - 1];
+  const askMs = middle(turns.map((turn) => turn.frame.asked.askMs));
+  const stillAskMs = middle(quiet.map((turn) => turn.frame.asked.askMs));
+  return [
+    `${name}: ${ms(wholeMs(now))} ms against a quiet frame's ${ms(wholeMs(still))} (${ms(over)} over it, `
+      + `${ms(overOpen)} over one with the bag open): `
+      + `its writes ${ms(now.writeMs)}, the page's styles ${ms(now.stylesMs)} and layout ${ms(now.layoutMs)} after `
+      + `them, the frame ${ms(now.frameMs)} (a quiet one ${ms(still.frameMs)}), the page again after it `
+      + `${ms(now.afterMs)}`,
+    `${name}: the frame's parts over a quiet frame's (ms, not the same twice): ${parts.join(', ') || 'none'}`,
+    `${name}: of the frame, the page's styles as its panels asked for them ${ms(askMs)} ms (a quiet frame's `
+      + `${ms(stillAskMs)}): what the frame itself wrote to the page, brought up to date for the first to ask `
+      + `after each write (in the last turn: ${paidSaid(last.frame.asked)})`,
+    `${name}: ${writtenSaid(last.written)}`,
+    `${name}: in its frame ${countsSaid(last.frame)}; in the ${AFTER} after, ${countsSaid(last.after)}`,
+  ];
+}
+
+/** The canary's plant: called as the bag is opened (`open`) or shut, after `openPanels`. */
+type Plant = (open: boolean) => void;
+
+/** The turns of `event` and of its undoing in turns, the first of each (cold) left out of the middle. */
+async function turnsOf(lab: Lab, open: boolean, plant: Plant | null): Promise<Turn[]> {
+  const turns: Turn[] = [];
+  for (let turn = 0; turn < TURNS; turn++) {
+    openPanels(open ? null : 'inventory');
+    plant?.(!open);
+    await lab.step(AFTER);
+    turns.push(await turnOf(lab, () => {
+      openPanels(open ? 'inventory' : null);
+      plant?.(open);
+    }));
+  }
+  openPanels(null);
+  plant?.(false);
+  await lab.step(AFTER);
+  return turns;
+}
+
+/** The quiet frame's turns. */
+async function quietTurns(lab: Lab): Promise<Turn[]> {
+  const turns: Turn[] = [];
+  for (let turn = 0; turn < TURNS; turn++) turns.push(await turnOf(lab, null));
+  return turns;
+}
+
+/** What of `turn`'s frame counts over the most an event's may, in words. */
+function overMost(name: string, turn: Turn): string[] {
+  const read: Record<keyof typeof MOST, number> = {
+    followed: turn.frame.followed,
+    sent: turn.frame.sent,
+    written: turn.written.size,
+    pictures: turn.frame.paints.pictures,
+    asks: turn.frame.asked.asks,
+  };
+  const kinds = Object.keys(MOST) as (keyof typeof MOST)[];
+  return kinds
+    .filter((kind) => read[kind] > MOST[kind])
+    .map((kind) => `${name}: ${read[kind]} ${SAID[kind]} in its frame, ${MOST[kind]} at most`);
+}
+
+/** The quiet frame's turns with the bag open, its panels faded in; the bag is shut again after. */
+async function quietOpenTurns(lab: Lab): Promise<Turn[]> {
+  openPanels('inventory');
+  await lab.step(FADED);
+  const turns = await quietTurns(lab);
+  openPanels(null);
+  await lab.step(FADED);
+  return turns;
+}
+
+/** A quiet frame with the bag open against one with it shut, part by part: what the open bag costs every frame. */
+function openLine(place: string, quiet: Turn[], quietOpen: Turn[]): string {
+  const shut = middleOf(quiet);
+  const open = middleOf(quietOpen);
+  const parts = [...open.parts]
+    .map(([part, time]) => ({ part, more: time - (shut.parts.get(part) ?? 0) }))
+    .filter((row) => Math.abs(row.more) >= 0.05)
+    .sort((one, other) => other.more - one.more)
+    .map((row) => `${row.part} ${row.more >= 0 ? '+' : ''}${ms(row.more)}`);
+  return `a quiet frame ${place}: ${ms(shut.frameMs)} ms with the bag shut, ${ms(open.frameMs)} with it open `
+    + `(every frame it shows: ${parts.join(', ') || 'no part apart'})`;
+}
+
+/** Whether the page's styles and layout after `turns`' writes took over their share of `yardstick`, in words. */
+function stylesOver(name: string, turns: Turn[], yardstick: number): string[] {
+  const now = middleOf(turns);
+  const took = now.stylesMs + now.layoutMs;
+  if (took <= STYLES_SHARE * yardstick) return [];
+  return [`${name}: the page's styles after its writes took ${ms(took)} ms, ${(took / yardstick).toFixed(2)} of what `
+    + `styling the panels' elements again does (${ms(yardstick)} ms), ${STYLES_SHARE} at most`];
+}
+
+/** A place's lines, and what of its events is over the most. */
+interface PlaceRead { lines: string[]; problems: string[] }
+
+/** The bag opened and shut at one place: its lines, and what of each event's last turn is over the most. */
+async function placeRead(lab: Lab, place: string, plant: Plant | null): Promise<PlaceRead> {
+  const yardstick = restyleYardstick();
+  const quiet = await quietTurns(lab);
+  const quietOpen = await quietOpenTurns(lab);
+  const opened = await turnsOf(lab, true, plant);
+  const shut = await turnsOf(lab, false, plant);
+  const lines = [
+    `${place}, the yardstick: the lobby's panels' elements styled again take ${ms(yardstick)} ms`,
+    openLine(place, quiet, quietOpen),
+    ...eventLines(`the bag opened ${place}`, opened, quiet, quietOpen),
+    ...eventLines(`the bag shut ${place}`, shut, quiet, quietOpen),
+  ];
+  const problems = [
+    ...stylesOver(`the bag opened ${place}`, opened, yardstick),
+    ...stylesOver(`the bag shut ${place}`, shut, yardstick),
+    ...overMost(`the bag opened ${place}`, opened[opened.length - 1]),
+    ...overMost(`the bag shut ${place}`, shut[shut.length - 1]),
+  ];
+  return { lines, problems };
+}
+
+/** The canary's report: the stowed panels made inert as the bag moves must read as the page's styles over their
+ *  share of the yardstick, at each of the four events. */
+function canaryReport(lines: string[], problems: string[]): Report {
+  const caught = problems.filter((problem) => problem.includes('the page\'s styles after its writes'));
+  const text = [...lines, `the canary (the stowed panels made inert): caught at ${caught.length} of 4 events`];
+  const missed = caught.length < 4 ? ['the canary\'s inert panels went unseen'] : [];
+  return { text: text.join('\n'), problems: missed };
+}
+
+/** `lab bagopen`: the bag opened and shut on the square and in the yard, each frame by its parts. */
+export async function bagOpen(lab: Lab, options: BagOpenOptions): Promise<Report> {
+  const oldDrawing = lab.drawing;
+  const oldClock = perfClock.now;
+  const lines: string[] = [`the window ${innerWidth}x${innerHeight}@${devicePixelRatio}`];
+  const problems: string[] = [];
+  const plant: Plant | null = options.canary ? (open) => setPanelsInert(!open) : null;
+  try {
+    lab.drawing = true;
+    perfClock.now = realNow;
+    await standOnTheSquare(lab);
+    const square = await placeRead(lab, 'on the square', plant);
+    await openVillageHud(lab, false);
+    const yard = await placeRead(lab, 'in the yard', plant);
+    lines.push(...square.lines, ...yard.lines);
+    problems.push(...square.problems, ...yard.problems);
+  } finally {
+    perfClock.now = oldClock;
+    openPanels(null);
+    setPanelsInert(false);
+    closeVillageHud();
+    lab.drawing = oldDrawing;
+  }
+  if (options.canary) return canaryReport(lines, problems);
+  return { text: lines.join('\n'), problems };
+}

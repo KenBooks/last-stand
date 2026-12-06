@@ -153,7 +153,8 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   mouse or a finger, each pane held at exactly its first row as laid out (a least of NaN), the resize cursor over
   the handle (`press.ts`); the module names the three elements, moves the share by the arrow keys while the handle is
   focused, marks the handle `.dragging` and holds the tooltips off through a drag, and keeps the share in the cookie
-  as it ends. A second split is that one call (`storeSplit.ts` is the first). `SPLITS.rowKept` is `lab ui --states
+  as it ends (read once and kept by the module: read each frame the panes were drawn, `document.cookie` was a
+  quarter of a millisecond of every such frame, `lab bagopen`). A second split is that one call (`storeSplit.ts` is the first). `SPLITS.rowKept` is `lab ui --states
   storesSplit`'s canary.
 - **A text field** (`textField(panel, input, style, placeholder)`, `field.ts`): the page's input stays on the page
   out of sight (`.kit-mirror`), holding the focus, the keys, a phone's keyboard and its name for a screen reader; a
