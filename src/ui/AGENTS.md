@@ -113,6 +113,14 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   and the energy read 99 / 100 full on a most of 99.6. Unit-tested (`tools/lab/test/barReading.test.mjs`); `lab ui
   --states barsFull` reads both full on maxima that aren't whole.
 - `chat.ts`: Enter opens the box as the key goes down (a `keydown` listener, while the last frame allowed the chat), not at the next frame's read of the keys, which a slow game's steps between frames cleared; and the quiet that shuts the box never shuts it with a line typed in it (from play: "sometimes cannot send messages on enter in chat"; `lab coop --scenarios chat-keys`).
+- `cloudSheet.ts`: the cloud's dialog is drawn by the engine from this sheet, not from `_saves.scss` (the page's
+  copy is out of sight): a fix to its layout goes in both, rule for rule. On a short screen (`SHORT`, ≤ 520 px tall)
+  its title is 22 px on one line and its box, its sides and their lists tighter: at 844x390 a hero changed in two
+  places was 94% of the window, its two lines of title pushing Keep this device's and Keep the cloud's 2 px past the
+  window's foot, scrolled out of the box; now 81%, the buttons in sight (`lab cloud`, `conflict-lost`,
+  `conflict-spare`). `lab cloud` reads the boxes once two frames running draw them alike (`settledFrames`): read a
+  fixed three frames after, the bar's icon, state and actions were at times read over each other as the kit laid
+  them out again, on a screen whose picture had them apart, a different screen each run.
 - `crestBlow.ts`: the crest's first blow's context is made at the boot's start beside the loading screen's
   (`prepareCrest`, `prepareCrestWind` in `logoWind.ts`), while the GPU's process is idle, and none where the level the
   boot starts at fades it (Low and Very low, as the loading screen's exit does). Made as the crest was found, half way

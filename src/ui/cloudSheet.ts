@@ -164,6 +164,13 @@ export const CLOUD_DIALOG: Sheet = [
   { at: '.cd-shown', box: { margin: [6, 0, 12, 0] }, text: { face: 'display', weight: 900, size: 34, spacing: 5,
     color: HIGHLIGHT, align: 'center' } },
   ...typedAbove('cloud-dialog'),
+  // (a phone held sideways: the conflict's two sides and its buttons in one window, its title on a line and the
+  // rest tighter; the box scrolled its buttons out of sight there, and both were 2 px past the window at 844x390)
+  { at: '#cloud-dialog .modal-box', when: SHORT, box: { padding: [12, 20], gap: 6 } },
+  { at: '#cloud-dialog .sm-title', when: SHORT, text: { size: 22 } },
+  { at: '.cd-sides', when: SHORT, box: { margin: [4, 0, 6, 0] } },
+  { at: '.cd-side h3', when: SHORT, text: { size: 16 } },
+  { at: '.cd-side dl', when: SHORT, box: { gap: [10, 1] } },
   { at: '#cloud-dialog.typing .modal-box', box: { padding: [12, 26, 22, 26], gap: 6 } },
   { at: '#cloud-dialog.typing .cd-code', box: { margin: 0 } },
 ];

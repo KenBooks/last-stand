@@ -276,7 +276,12 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
   if (standing.length > want.length || standing.some((p, i) => p.cls.id !== want[i])) {
     standDown();
   }
-  if (standing.length < want.length && builtToStand(want[standing.length], dt)) {
+  // (and warm, as the hall's screen has him, `updateHall`: one stood cold had his pipelines first asked for in the
+  // frame the doorway came on screen, his robe's lining's in play, as he walked from the square before the heroes'
+  // warm-up behind the lobby reached him: `lab perf --village`'s walk, a frame of it in some runs. His plinth stays
+  // empty those frames; near the hall the warm-up is wanted at once, `approach` in game/village.ts)
+  const next = want[standing.length];
+  if (next && heroShare(CLASSES[next].model) >= 1 && builtToStand(next, dt)) {
     const id = want[standing.length], i = CLASS_IDS.indexOf(id);
     const player = heroIn(id, profileOf(id));
     const at = new Vec3(TERRACE.x + HALL.plinths[i], 0, HALL.plinthZ);

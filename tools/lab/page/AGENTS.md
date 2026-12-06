@@ -288,6 +288,14 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   touch corner to corner). Points from its corners alone missed a scroll lying along a shorter one (a cylinder's
   corners are at its ends), and its lowest points by the floor's cells lost a strap's top on its peg to its runs.
   The canary moves the records' points (off the wall further than a thing is thick: they're cast from through it).
+- `shownMaterials.ts`: what asked for a pipeline first in `perf`'s timed frames: the materials on meshes shown (their
+  whole chain visible) at the frame against at its phase's start, and for each node under the scene they're on where
+  it stands and the stack of its `scene.add` (`watchAdds`, from the measure's set-up on). A late pipeline's own
+  description names its shaders, targets, depth, samples and culling, never what it's for: guessed from its `cull
+  front`, the chest lid's lining and Hollis's turning page were each tried, a run apiece, and neither was it. It named
+  the mage stood on the village's dais by `standHeroes` as the hall's doorway came on screen, his robe's lining
+  (BackSide) the one material of his no other draw shared; the frame came in some runs alone, as the heroes' warm-up
+  behind the lobby had or hadn't reached him.
 - `sparkle.ts`: a highlight is read as what a frame drawn as it is has over the same frame with the glossy materials
   made rough (their `roughness` set and put back, no pipeline made), the eye's adaptation held for both: summed as
   the brightest pixels in each bottle's box, the first readings were a candle's flame near the camera and the HUD's
