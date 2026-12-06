@@ -90,6 +90,8 @@ export class Panel {
   private subtreeTexts = 0;
   private subtreeWrapped = 0;
   private subtreeUnpainted = 0;
+  /** whether its texts and pictures stay painted while it isn't shown (`paintedUnshown`) */
+  private keptUnshown = false;
 
   readonly parent: Panel | null;
 
@@ -655,7 +657,28 @@ export class Panel {
    *  sections... there is noticeable flicker"; `lab ui --states pauseTabSwitch`). */
   private seenIn(seenRound: boolean): boolean {
     const lit = (this.lookNow.opacity ?? 1) > 0 || !!this.lookNow.keepsTexts;
-    return seenRound && lit && this.styleNow.display !== 'none' && !outOfView.has(this);
+    const shown = this.styleNow.display !== 'none' || this.keptUnshown;
+    return seenRound && lit && shown && !outOfView.has(this);
+  }
+
+  /** Its texts and pictures, and those of every panel inside it, stay painted while it isn't shown (`show(false)`)
+   *  from now on, or no longer: shown again it's whole in its first frame and paints nothing. They keep their
+   *  places in the atlas meanwhile, so it's for what is small and shown again and again (the bottom bar, made ahead
+   *  of its first show: its 46 pictures were painted in the frame it came, `lab barshow`). */
+  paintedUnshown(kept: boolean): this {
+    if (this.keptUnshown === kept) return this;
+    this.keptUnshown = kept;
+    seenGen++;
+    return this;
+  }
+
+  /** Whether a text or a picture of it, or of a panel inside it, that is seen (or kept painted unshown) waits to
+   *  be painted. */
+  get waitsPaint(): boolean {
+    if (this.subtreeUnpainted === 0) return false;
+    const waiting: string[] = [];
+    this.unpaintedTree(true, waiting);
+    return waiting.length > 0;
   }
 
   private refresh(ratio: number, seen: boolean, mayWrap: boolean): void {

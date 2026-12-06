@@ -80,6 +80,9 @@ interface Shown { piece: PieceName; key: string; show: () => string }
  *  paints, came over two or three frames. */
 export class SculptedPictures {
   private readonly shown: Shown[] = [];
+  /** whether its panels are out of sight, made or kept ahead of their showing: their pictures are then painted under
+   *  the frame's paints like any other, not all in the frame one changes */
+  ahead = false;
 
   /** `panel` shows the whole of `piece`. With `sized`, the panel and its picture are as large as the piece's pixels
    *  once it's made (`wholeSize`), so it's drawn a pixel a pixel: for metalwork, whose runs are cut from its rows.
@@ -94,7 +97,7 @@ export class SculptedPictures {
       return key;
     };
     this.shown.push({ piece, key: show(), show });
-    paintWhole();
+    if (!this.ahead) paintWhole();
   }
 
   /** `panel` shows a moulding run `length` long from where `piece` ends (`paintRun`): the piece's `rows`, moved
@@ -116,7 +119,7 @@ export class SculptedPictures {
       return key;
     };
     this.shown.push({ piece, key: show(), show });
-    paintWhole();
+    if (!this.ahead) paintWhole();
   }
 
   /** Every picture whose piece was made since it was painted, painted again. */
@@ -127,7 +130,7 @@ export class SculptedPictures {
       picture.key = picture.show();
       again = true;
     }
-    if (again) paintWhole();
+    if (again && !this.ahead) paintWhole();
   }
 
   /** Its panels are gone. */

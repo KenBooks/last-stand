@@ -68,7 +68,9 @@ export function screenEvents(lab: Lab): BarEvent[] {
 /** the canary's plants: what each is, and the event that must be read as redrawn under it (planted over its own
  *  events alone: a few paints a frame redraws a change of the screen too, whatever pieces are kept) */
 const PLANTS = [
-  { what: 'a few paints a frame', event: 'the bar first shown', says: 'still apart' },
+  { what: 'the bar made as it first shows, a few paints a frame', event: 'the bar first shown', says: 'still apart' },
+  { what: 'the bar made as it first shows', event: 'the bar first shown', says: 'own pictures were painted' },
+  { what: 'the bars kept at one width alone', event: 'the bag opened in the yard, cold', says: 'made, not shown' },
   {
     what: 'the bag\'s room read as the old window left it',
     event: 'full screen entered with the bag open',
