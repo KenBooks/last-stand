@@ -82,8 +82,11 @@ body:has(#touch-village:not(.hidden)) #btn-full {
 body:has(#touch-village:not(.hidden)) #touch-village {
   right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px + 2 * #{$touch-next}); }
 // (the village's panels open lie over the touch HUD's corner and have a Close of their own: its buttons are hidden
-// till they're put away; under them they took no tap, and beside a tablet's, pause put the panels away instead)
-body.touch:has(#menu:not(.hidden):not(.stowed)) :is(#btn-pause, #btn-full, #btn-view) { display: none !important; }
+// till they're put away; under them they took no tap, and beside a tablet's, pause put the panels away instead.
+// `under-menu` is `ui/lobbyStowed.ts`'s, set in touch mode while the panels show: asked of the page as
+// `body.touch:has(#menu:not(.hidden):not(.stowed))`, the body's style was asked again at every change of the menu's
+// class, with the mouse too)
+#hud.under-menu :is(#btn-pause, #btn-full, #btn-view) { display: none !important; }
 #touch-village button { pointer-events: auto; touch-action: manipulation; height: 48px; min-width: 56px; padding: 0 14px;
   border-radius: 24px; border: 1px solid rgba($accent, .55); background: rgba(8, 7, 9, .78); color: #f3e1b0;
   font: 600 15px var(--font-display); letter-spacing: .04em; cursor: $cursor-hand; }

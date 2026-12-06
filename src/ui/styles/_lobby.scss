@@ -187,10 +187,11 @@ body.touch #duel-ask .btn { min-height: calc(40px / var(--ui, 1)); }
 /* ---------- lobby stowed (no panel open): the panels fade out, the village walkable; the village's card
    stays ---------- */
 #menu .panel { transition: opacity .35s ease, transform .35s ease; }
-#menu.stowed .panel:not(#vcard) { opacity: 0; pointer-events: none; }
-/* (and everything in them: a `.btn` takes the pointer by its own rule, so a button there, unseen, was pressed when
-   clicked where it lies) */
-#menu.stowed .panel:not(#vcard) * { pointer-events: none; }
+/* (no `pointer-events` here: the panels are the kit's mirrors, which take no pointer anywhere in them by
+   `.kit-mirror`'s own rule, stowed or not, and the drawn panels take none by their sheet's `hits: false`. Said
+   again here for everything in a stowed panel, the rule had the browser style all 500 elements under `#menu` again
+   each time the bag opened or shut: `ui/lobbyStowed.ts`, `npm run lab -- bagopen`) */
+#menu.stowed .panel:not(#vcard) { opacity: 0; }
 #menu.stowed .menu-right { transform: translateX(24px); }
 #menu.stowed #loadout { transform: translateY(24px); }
 #btn-start:disabled { cursor: $cursor; filter: grayscale(.6) brightness(.8); font-size: 18px; }

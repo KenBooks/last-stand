@@ -37,6 +37,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 
 <!-- sorted -->
 - `autoWave.ts`: `lab autowave` feeds Auto slow frames through the game's own frame loop (the lab's `clock.frame` at 100 ms) with the GPU's times handed to it three a frame (`noteGpuFrame`), so a window's middle is the slow GPU's whatever the engine's clock adds: with only the engine's own times, the lab's fast GPU held the target (`gpuHeld`) and Auto stepped nothing. The best frame rate is written as today's first, or Auto would read the lowest level before judging anything. It reads `autoHeld` only where the commit has it (`in`), so `--ab` runs main, which fails it as its canary does.
+- `bagOpen.ts`, `pageAsks.ts`, `pageStyles.ts`: `lab bagopen`'s measure (the bag's opening frame by its parts, the
+  page's styles the frame asks for and who paid, the styles after its writes held to a yardstick read on the same
+  page, its canary) is [`commands/bagopen.md`](../commands/bagopen.md): read it before changing one.
 - `bar*.ts`, `framePaints.ts`: the notes of `lab barshow`'s measures (the bar's pixels, its own work, its share
   of a frame, what a frame paints), a bullet a module, are [`BAR.md`](BAR.md), moved out of this file as it
   passed 60k characters again: read it before changing one of them.

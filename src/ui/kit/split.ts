@@ -26,14 +26,20 @@ export function splitPanes(handle: HTMLElement, first: HTMLElement, second: HTML
   onShare?: (share: number) => void): Split {
   let made: number | null = null;
   let dragging = false;
+  // (the cookie read once and kept: asked for every frame the panes are drawn, each read of `document.cookie` was
+  // the browser's own round trip, a quarter of a millisecond of every such frame: `npm run lab -- bagopen`)
+  let kept: number | null = null;
   const keptShare = (): number => {
+    if (kept !== null) return kept;
     const value = Number(readCookie(cookie));
-    return Number.isFinite(value) && value > 0 && value < 1 ? value : 0.5;
+    kept = Number.isFinite(value) && value > 0 && value < 1 ? value : 0.5;
+    return kept;
   };
   const share = (): number => (made === null ? null : uiSplitShare(made)) ?? keptShare();
   const keep = (): void => {
-    writeCookie(cookie, share().toFixed(3));
-    onShare?.(share());
+    kept = share();
+    writeCookie(cookie, kept.toFixed(3));
+    onShare?.(kept);
   };
   onAfterAtlas(() => {
     const [grip, one, two] = [drawnFor(handle), drawnFor(first), drawnFor(second)];

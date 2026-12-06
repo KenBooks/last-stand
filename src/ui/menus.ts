@@ -28,6 +28,7 @@ import { renderLoadoutEditor, openBook } from './loadoutEditor';
 import { itemIconSVG, slotPlaceholderSVG } from './itemIcons';
 import { renderAttributes } from './attributes';
 import { initStoreSplit } from './storeSplit';
+import { lobbyStowed, watchLobbyStowed } from './lobbyStowed';
 import { initStashFilter, renderStashFilter, openStashFilter, sortStash, matchesFilter } from './stashFilter';
 import { setVolumes, sfx, volumeSettings, type Volumes } from '../core/audio';
 import { isTouch } from './touch';
@@ -237,6 +238,7 @@ export const changeHero = whenWarm(['heroes'], () => hooks.changeHero(), READYIN
 
 export function initMenus(h: MenuHooks): void {
   hooks = h;
+  watchLobbyStowed($('#menu'));
   $('#btn-start').onclick = () => { sfx.click(); hooks.start(); };
   $('#btn-summary').onclick = () => { sfx.click(); hooks.summaryDone(); };
   // (a click or a tap anywhere on the summary but its button opens every cache still to open, #734)
@@ -513,12 +515,10 @@ export function openPanels(open: Panels): void {
   const was = panelsOpen();
   menu.classList.toggle('stowed', open === null);
   // (unseen, its panels take no click, key or focus: hidden by opacity alone, a button is still clicked where it
-  // lies, and a focused one pressed by Space or Enter. The village's card shows while they're stowed.)
-  const unseen = open === null;
-  for (const panel of menu.querySelectorAll<HTMLElement>('.panel:not(#lobby-rail):not(#vcard)')) {
-    panel.inert = unseen;
-  }
-  if (open) menu.dataset.open = open;
+  // lies, and a focused one pressed by Space or Enter. The village's card shows while they're stowed. Not by
+  // `inert`, which restyled every element under them: `lobbyStowed.ts`)
+  lobbyStowed(menu, open === null);
+  if (open && menu.dataset.open !== open) menu.dataset.open = open;
   focusSlot(null);
   hideTooltip();
   if (open !== 'chest') openStashFilter(false);
