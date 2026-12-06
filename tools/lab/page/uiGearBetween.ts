@@ -22,6 +22,7 @@ import { closeDecision, unfolded } from './uiDecision';
 import { touchMode } from './uiTouch';
 import type { Found } from './uiKit';
 import { barClearOfBag } from './gearBarClear';
+import { barFitsNarrowRow } from './gearBarNarrow';
 import { choiceGlides } from './gearChoiceClear';
 
 /** the run's bag as the choice holds it: finds that must never show */
@@ -146,6 +147,7 @@ export async function gearBetweenShown(lab: Lab, canary: boolean, desktop = fals
   bagHidden(lines, problems);
   crestHidden(canary, lines, problems);
   if (desktop) await barClearOfBag(lab, canary, lines, problems);
+  if (desktop) await barFitsNarrowRow(lab, canary, lines, problems);
   if (desktop) await choiceGlides(lab, canary, lines, problems);
   await goneAtCountdown(lab, lines, problems);
   return { lines, problems };

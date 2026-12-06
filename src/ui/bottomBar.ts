@@ -17,7 +17,7 @@ import { forwards } from './kit/forward';
 import { HIGHLIGHT, alpha } from './kit/theme';
 import { bagBookHeight, barTopIs, drawBagBook } from './bagBook';
 import { input } from '../core/input';
-import { uiScales } from './scale';
+import { barFitIs, uiScales } from './scale';
 import { holdLayout } from '../engine/ui';
 import {
   HOTBAR_HEIGHT, followHotbar, groundsShown, hotbarWidth, makeHotbar, slotsOnGround, type Hotbar,
@@ -34,7 +34,7 @@ import {
   type Centred, type DrawnBar,
 } from './barMeter';
 import { followToggle, makeToggle, type Toggle } from './barToggle';
-import { BAR_ASIDE, barWidth, besideBag, inBag, roomNow, touchBarWidth } from './barRoom';
+import { BAR_ASIDE, barFit, barWidth, besideBag, inBag, roomNow, touchBarWidth } from './barRoom';
 import { statusRowOver } from './statusRowAt';
 import { BAR_ORNAMENTS } from './barPlants';
 
@@ -157,7 +157,7 @@ function keepPairs(d: Drawn, widths: number[]): void {
 /** The bottom bar made for the desktop or for touch, standing for the page's `#bottombar`; its bars `w` wide (on
  *  the desktop the first of the widths it keeps: `keepPairs`). `ahead`: made out of sight. */
 function make(touch: boolean, w: number, ahead: boolean): Drawn {
-  const scaled: Scaled = touch ? 'touch' : 'hud';
+  const scaled: Scaled = touch ? 'touch' : 'bar';
   const fit = touch ? { ...TOUCH, w } : { ...DESKTOP, w };
   const root = new Panel(null, touch
     ? { position: 'absolute', direction: 'column', alignItems: 'stretch', gap: 4 }
@@ -304,6 +304,9 @@ function follow(): void {
   // (boxes read as last laid out, like `minimapColumn.ts`: calling `rect()` / `bagRoom()` without `holdLayout` after
   // `Sheet(menu)` mutated panels triggered a full synchronous Rust Taffy layout in the middle of `beginFrame()`)
   const room = touch ? 0 : roomNow(aside);
+  // (in a row too narrow for its keys and both orbs the whole bar is drawn smaller, never without them)
+  const fit = touch ? 1 : barFit(aside, room);
+  barFitIs(fit);
   const plain = touch ? touchBarWidth() : barWidth(false, 0);
   const beside = !touch && (aside || room > 0) ? barWidth(true, room) : null;
   const wanted = aside && beside !== null ? beside : plain;
@@ -344,7 +347,7 @@ function follow(): void {
     d.root.style({ inset: [12 / k, 'auto', 'auto', 10 / k + 54] });
   } else {
     // (with the bag open, in the middle of the room its panel leaves at the window's left)
-    const right = aside ? (innerWidth - room) / (uiScales.hud || 1) : 0;
+    const right = aside ? (innerWidth - room) / (uiScales.bar || 1) : 0;
     d.root.style({ inset: ['auto', right, BAR_FOOT, 0] });
     d.lifeAt.show(!bare);
     d.energyAt.show(!bare);
@@ -368,14 +371,16 @@ function follow(): void {
   const rowAt = d.touch || !shows ? null : holdLayout(() => d.row.rect());
   barTopIs(rowAt?.y ?? null);
   // (over the book with it open over the bar: main's `.bb-above` stacks the pips over it)
-  const book = bag ? holdLayout(bagBookHeight) : 0;
+  // (the book's height is the HUD's, the margin the bar's own)
+  const book = bag ? holdLayout(bagBookHeight) / fit : 0;
   if (!d.touch) d.frenzyAt.style({ margin: [0, 0, 6 + (book > 0 ? book + 6 : 0), 0] });
   const pips = followFrenzy(d.frenzy, d.frenzyArt, cachedId('frenzy'));
   if (!rowAt || !d.hotbar) return;
   // (the status row over the health's side as it's drawn now: `statusRowAt.ts`)
-  const reach = bare ? 0 : sideWide(d.shown.life) - KEYS_OVER;
-  const frenzyAt = pips > 0 ? (hotbarWidth(d.hotbar) - pips) / 2 : Infinity;
-  statusRowOver(rowAt.x, uiScales.hud || 1, { reach, frenzyAt });
+  // (in px of the HUD, the row's own: a bar drawn smaller reaches less far and stands less tall)
+  const reach = bare ? 0 : (sideWide(d.shown.life) - KEYS_OVER) * fit;
+  const frenzyAt = pips > 0 ? ((hotbarWidth(d.hotbar) - pips) / 2) * fit : Infinity;
+  statusRowOver(rowAt.x, uiScales.hud || 1, { reach, frenzyAt, fit });
 }
 
 /** How far each bar's fill is drawn now, a share of its well (the lab holds them to the page's), if it's drawn. */

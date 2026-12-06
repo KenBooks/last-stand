@@ -421,7 +421,7 @@ export function orbCentred(bar: DrawnBar): Centred[] {
   const glass = bar.glass?.rect();
   const metal = bar.metal?.rect();
   if (!glass || !metal) return [];
-  const scale = uiScales.hud;
+  const scale = uiScales.bar;
   const whose = bar.life ? "the health's" : "the energy's";
   // (the ring's middle from its piece's outer end: the left of the health's, the right of the energy's mirrored one)
   const across = bar.life ? metal.x + ORB_PIECE.cx * scale : metal.x + metal.w - ORB_PIECE.cx * scale;

@@ -63,3 +63,12 @@ test('over the keys alone the row stands over the Frenzy\'s pips, and at the key
   assert.equal(statusPlace({ room: 0, reach: 0, frenzyAt: PIPS_AT.five }).foot, OVER_KEYS + OVER_FRENZY);
   assert.equal(statusPlace({ room: 0, reach: 0, frenzyAt: Infinity }).foot, OVER_KEYS);
 });
+
+test('over a bar drawn smaller the row keeps its clearance over the keys, not its height over the window', () => {
+  const fit = 0.6;
+  const whole = statusPlace({ room: 0, reach: ORB_SIDE, frenzyAt: Infinity });
+  const small = statusPlace({ room: 0, reach: ORB_SIDE * fit, frenzyAt: Infinity, fit });
+  // (the keys stand 105 px up at the HUD's size, 63 on a bar 0.6 of it: the row 42 px lower, as clear of them)
+  assert.equal(whole.foot - small.foot, 42);
+  assert.equal(statusPlace({ room: 0, reach: ORB_SIDE, frenzyAt: Infinity, fit: 1 }).foot, OVER_KEYS);
+});

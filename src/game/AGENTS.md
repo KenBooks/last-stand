@@ -98,7 +98,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   Esc or their Close; the pointer is let go meanwhile. On a desktop the run's bottom bar stands in the room the
   panels leave it meanwhile (`#hud.bag-beside`, `besideBag` in `ui/barRoom.ts`: its keys as they are, no chevron or
   book; in the window's middle its energy's orb and half its bar lay under the bag's panel; its width half the row
-  its own keys leave in that room, so a 628 px window keeps both orbs), the choice stands in the same room
+  its own keys leave in that room, so a 628 px window keeps both orbs, and in a narrower one the whole bar is drawn smaller for them, `barFit`), the choice stands in the same room
   (`ui/decisionAside.ts`), and the village's crest
   the panels bring is hidden (`body.gear-between .menu-crest`: it lay on the choice's title); `lab ui --states
   gearBetween` holds all three. The run's bag is never among them: it's the run's, not the

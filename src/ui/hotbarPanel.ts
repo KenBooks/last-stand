@@ -241,7 +241,7 @@ function warmOneSkillFace(): void {
   const player = G.player;
   const cls = player?.cls;
   if (!cls || !G.renderer) return;
-  const paintRatio = G.renderer.getPixelRatio() * uiScales.hud;
+  const paintRatio = G.renderer.getPixelRatio() * uiScales.bar;
   if (paintRatio <= 0) return;
   const k = `${cls.id}@${paintRatio}`;
   if (k !== warmKey) {
@@ -261,8 +261,8 @@ function warmOneSkillFace(): void {
       ? { art, nomana, active: false, busy: false }
       : { glyph: def.icon.glyph, color: def.icon.color, nomana, active: false, busy: false };
     const fk = faceKey(face, !!image);
-    const poolKey = `P|hud|${FACE}x${FACE}|${fk}`;
-    if (warmPooledLabel(poolKey, 'hud', { w: FACE, h: FACE, paint: (c, scale) => paintFace(c, face, image, scale) }, paintRatio)) {
+    const poolKey = `P|bar|${FACE}x${FACE}|${fk}`;
+    if (warmPooledLabel(poolKey, 'bar', { w: FACE, h: FACE, paint: (c, scale) => paintFace(c, face, image, scale) }, paintRatio)) {
       warmed++;
     }
   }

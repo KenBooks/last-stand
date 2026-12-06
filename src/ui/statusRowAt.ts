@@ -17,8 +17,10 @@
 export const ROW_WIDE = 6 * 34 + 5 * 6;
 /** the row's foot over the window's, over the health's bar: the bar's upper rail stands 88 px up */
 export const OVER_BAR = 114;
-/** its foot over an orb or the keys, which stand 105 px up: clear of them with an icon's time left under it (14 px) */
+/** its foot over an orb or the keys, which stand 105 px up (`KEYS_STAND`, less on a bar drawn smaller): clear of
+ *  them with an icon's time left under it (14 px) */
 export const OVER_KEYS = 124;
+const KEYS_STAND = 105;
 /** how much higher it stands over the Frenzy's pips, which stand 6 px over the keys, 20 px tall */
 export const OVER_FRENZY = 28;
 /** the room kept between the row's end and the Frenzy's pips beside it */
@@ -36,6 +38,8 @@ export interface BarUnder {
   reach: number;
   /** how far from the keys' left edge the Frenzy's pips begin over them (Infinity: no pips shown) */
   frenzyAt: number;
+  /** how much smaller than the HUD the bar is drawn (`barFit` in ui/barRoom.ts; 1 or none: as the HUD) */
+  fit?: number;
 }
 
 /** Where the row stands: in the corner's two columns or over the bar, how far in from the window's left edge it
@@ -49,7 +53,10 @@ export function statusPlace(bar: BarUnder): StatusPlace {
   if (bar.reach >= ROW_WIDE) return { corner: false, left: bar.room + bar.reach - ROW_WIDE, foot: OVER_BAR };
   const overKeys = ROW_WIDE - bar.reach;
   const underFrenzy = overKeys > bar.frenzyAt - FRENZY_CLEAR;
-  return { corner: false, left: bar.room, foot: OVER_KEYS + (underFrenzy ? OVER_FRENZY : 0) };
+  // (a bar drawn smaller stands less tall: the row keeps its clearance over it, not its height over the window's foot)
+  const fit = bar.fit ?? 1;
+  const foot = KEYS_STAND * fit + (OVER_KEYS - KEYS_STAND) + (underFrenzy ? OVER_FRENZY * fit : 0);
+  return { corner: false, left: bar.room, foot: Math.round(foot) };
 }
 
 /** what the page was last told */

@@ -29,7 +29,7 @@ const ALWAYS = ['#hotbar', '#bottombar'];
 const PANEL = '.menu-right';
 /** how long the bar takes to stand at a new width (frames: its width eases) */
 const BAR_SETTLES = 40;
-/** the least the row reaches past the keys at each end with an orb there (px of the HUD: half an orb's 90) */
+/** the least the row reaches past the keys at each end with an orb there (px of the bar: half an orb's 90) */
 const ORB_LEAST = 45;
 /** the canaries' plants: a problem's words must hold each one's name */
 export const GEAR_BAR_CANARY = { name: 'bar left under the bag', what: 'the bar left in the window\'s middle' };
@@ -37,11 +37,12 @@ export const GEAR_ORBS_CANARY = { name: 'orbs aren\'t drawn', what: 'the bar\'s 
 
 /** Whether the bar's row reaches an orb's room past its keys at each end: the orbs have no element of the page's,
  *  and a row left bare is its keys alone. Null where either isn't drawn. */
-function orbsDrawn(): boolean | null {
+export function orbsDrawn(): boolean | null {
   const row = boxOf('#bottombar');
   const keys = boxOf('#hotbar');
   if (!row || !keys) return null;
-  const least = ORB_LEAST * (uiScales.hud || 1);
+  // (the bar's own scale where the commit has one: an A/B's other side may not)
+  const least = ORB_LEAST * ((uiScales as { bar?: number }).bar || uiScales.hud || 1);
   return keys.left - row.left >= least && row.right - keys.right >= least;
 }
 
