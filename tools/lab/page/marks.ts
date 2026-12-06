@@ -15,7 +15,11 @@ import { G } from '../../../src/state';
 import type { BiomeId } from '../../../src/data/biomes';
 type MarksModule = typeof import('../../../src/fx/marks');
 import { bindKnown, pressing, skillNamed } from './cast';
-import { footprintOf, type Disc, type Spot } from './markFootprint';
+import { cellsCovered, coverByLevel, footprintOf, onDiscs } from './markFootprint';
+import type { Disc, GroundCell, Spot } from './markFootprint';
+import { coverPicture, type PlanScale } from './markCoverPicture';
+import { groundHeight } from '../../../src/world/ground';
+import { layStep, STEP, type LaidStep } from './markStep';
 
 /** The game's pool of marks where the commit has it: an A/B copies this page code into the other commit's tree,
  *  and a module imported by name that the tree hasn't got stops every command loading there. */
@@ -33,7 +37,13 @@ export interface MarksOptions {
   at?: number;
   /** how he holds his weapons, or none (`bare`: the berserker's Bloodrush is cast bare-handed) */
   gear?: HeldStyle;
+  /** where he stands to cast: in the open (the default), or beside a step of the lab's own taller than a mark's
+   *  box reaches on level ground (`step`: `markStep.ts`) */
+  stand?: Stand;
 }
+
+/** Where he stands to cast (`MarksOptions.stand`). */
+export type Stand = 'open' | 'step';
 
 /** The battleground asked for shown, before a set-up stands him in it. */
 function showBiome(biome: BiomeId | undefined): void {
@@ -79,6 +89,17 @@ interface Changed {
   area: number;
   east: number;
   south: number;
+  /** the picture with the marks, kept, and its scale */
+  plan: PlanScale;
+}
+
+/** A copy of a drawn picture's canvas (the lab draws its next picture onto the same one). */
+function kept(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  copy.getContext('2d')!.drawImage(canvas, 0, 0);
+  return copy;
 }
 
 /** The picture with the marks and without them, compared pixel by pixel. */
@@ -105,8 +126,10 @@ function compare(shown: Drawn, hidden: Drawn): Changed {
       spots.push({ east: (x - width / 2) * metresPerPixel, south: (y - height / 2) * metresPerPixel });
     }
   }
-  if (count === 0) return { share: 0, spots, area: 0, east: 0, south: 0 };
+  const plan = { canvas: kept(shown.canvas), metresPerPixel };
+  if (count === 0) return { share: 0, spots, area: 0, east: 0, south: 0, plan };
   return {
+    plan,
     share: count / (width * height),
     spots,
     area: count * metresPerPixel * metresPerPixel,
@@ -156,11 +179,28 @@ function picturedBothWays(lab: Lab, label: string, centre: Vec3, pool: MarksModu
 export async function marks(lab: Lab, options: MarksOptions): Promise<Report> {
   const skill = options.skill ?? 'glacialNova';
   const shift = options.canary ? CANARY_SHIFT : 0;
+  const stand = options.stand ?? 'open';
   showBiome(options.biome);
-  if (!POOL) return decalsAlone(lab, skill, options.at ?? PICTURED_AT, options.gear);
+  const at = OPEN;
+  if (!POOL) return decalsAlone(lab, skill, options.at ?? PICTURED_AT, at, stand, options.gear);
   const { MARKS, MARK_TUNE } = POOL;
-  const tune = { 'marks.shift': [shift], 'marks.shown': [1] };
-  await lab.setup({ view: 'top', at: OPEN, gear: options.gear, tune });
+  // (by the step the canary is the box at the ground under its middle alone, as main laid it)
+  // (set only then: main's marks have no `follow`, and lay as it 0)
+  const followed: Record<string, number[]> = stand === 'step' && options.canary ? { 'marks.follow': [0] } : {};
+  const tune = { 'marks.shift': [stand === 'step' ? 0 : shift], 'marks.shown': [1], ...followed };
+  await lab.setup({ view: 'top', at, gear: options.gear, tune });
+  const step = stand === 'step' ? await layStep(lab, at[0], at[1]) : null;
+  try {
+    return await castAndRead(lab, skill, options, stand, step);
+  } finally {
+    step?.lift();
+  }
+}
+
+/** The skill cast, its marks read where they landed and let run out (the step, if any, laid). */
+async function castAndRead(lab: Lab, skill: string, options: MarksOptions, stand: Stand,
+  step: LaidStep | null): Promise<Report> {
+  const { MARKS, MARK_TUNE } = POOL!;
   bindKnown(skill);
   const { key, def } = skillNamed(skill);
   G.player.cooldowns.clear();
@@ -169,14 +209,16 @@ export async function marks(lab: Lab, options: MarksOptions): Promise<Report> {
   const before = new Set(MARKS.laid);
   const cast = new Set<Laid>();
   const lying = (): Laid[] => MARKS.laid.filter((laid) => cast.has(laid));
-  const at = options.at ?? PICTURED_AT;
-  const counts = await lab.step(at, (frame) => (frame === 0 ? pressing(key, aim, true) : { aim }), () => {
+  const readAt = options.at ?? PICTURED_AT;
+  const counts = await lab.step(readAt, (frame) => (frame === 0 ? pressing(key, aim, true) : { aim }), () => {
     for (const laid of MARKS.laid) if (!before.has(laid)) cast.add(laid);
     return lying().length;
   });
   const now = lying();
-  if (cast.size === 0) throw new Error(`${def.name} laid no mark in ${at} frames`);
-  if (now.length === 0) throw new Error(`${def.name} laid ${cast.size} marks, none lying ${at} frames in: --at sooner`);
+  if (cast.size === 0) throw new Error(`${def.name} laid no mark in ${readAt} frames`);
+  if (now.length === 0) {
+    throw new Error(`${def.name} laid ${cast.size} marks, none lying ${readAt} frames in: --at sooner`);
+  }
   // (where the skill laid them: the canary's shift is the engine's, not the skill's)
   const centre = middleOf(now, MARK_TUNE.shift);
   const read = drawnBothWays(lab, centre, POOL);
@@ -190,14 +232,27 @@ export async function marks(lab: Lab, options: MarksOptions): Promise<Report> {
   const lines = [
     `${def.name}: ${cast.size} ${kinds} marks laid, at most ${most} lying at once (the pool holds ${MARKS.most})`,
   ];
+  if (step) lines.push(stepLine(step));
+  // (by the step the canary is the level's, not the shift's)
+  const canary: Canary = !options.canary ? 'none' : stand === 'step' ? 'level' : 'shift';
   const judged = now.length === 1
-    ? oneMark(def.name, now[0], read, options.canary === true)
-    : manyMarks(def.name, now, centre, read, MARK_TUNE.shift, options.canary === true);
+    ? oneMark(def.name, now[0], read, canary)
+    : manyMarks(def.name, now, centre, read, MARK_TUNE.shift, canary);
   lines.push(...judged.lines, `its life over: ${pct(left.share)} changed`);
   const problems = [...judged.problems];
+  if (stand === 'step') {
+    const levels = levelsCovered(now, centre, read, MARK_TUNE.shift, canary === 'level');
+    lines.push(...levels.lines);
+    problems.push(...levels.problems);
+    moments.push(levels.picture);
+  }
   if (left.share > 0) problems.push(`its life over, the marks still change ${pct(left.share)} of the picture`);
   return { text: lines.join('\n'), problems, moments };
 }
+
+/** The canary planted: none, every mark laid 2 m east (`shift`), or each box at its middle's ground alone
+ *  (`level`, by the step: the mark's middle and footprint are judged by neither). */
+type Canary = 'none' | 'shift' | 'level';
 
 /** A mark as the pool keeps it. */
 type Laid = MarksModule['MARKS']['laid'][number];
@@ -216,14 +271,16 @@ function middleOf(laid: readonly Laid[], shift: number): Vec3 {
 }
 
 /** One mark: drawn over enough of its disc, its middle where it was laid. */
-function oneMark(name: string, laid: Laid, read: Changed, canary: boolean): Judged {
+function oneMark(name: string, laid: Laid, read: Changed, canary: Canary): Judged {
   const off = Math.hypot(read.east, read.south);
   const across = laid.numbers[4] * 2;
   const ofDisc = read.area / (Math.PI * (across / 2) ** 2);
   const problems: string[] = [];
   if (ofDisc < DRAWN_LEAST) problems.push(`the mark changed ${pct(ofDisc)} of its disc: not drawn`);
-  if (!canary && off > OFF_MOST) problems.push(`the mark's middle lies ${off.toFixed(2)} m off where it was laid`);
-  if (canary && read.east < CANARY_READ) {
+  if (canary === 'none' && off > OFF_MOST) {
+    problems.push(`the mark's middle lies ${off.toFixed(2)} m off where it was laid`);
+  }
+  if (canary === 'shift' && read.east < CANARY_READ) {
     problems.push(`canary: the mark laid ${CANARY_SHIFT} m east read ${read.east.toFixed(2)} m east`);
   }
   const lines = [
@@ -232,13 +289,13 @@ function oneMark(name: string, laid: Laid, read: Changed, canary: boolean): Judg
     `its middle ${read.east.toFixed(2)} m east and ${read.south.toFixed(2)} m south of where it was laid`
       + ` (${off.toFixed(2)} m)`,
   ];
-  if (canary) lines.push(`canary: laid ${CANARY_SHIFT} m east, read ${read.east.toFixed(2)} m east`);
+  if (canary === 'shift') lines.push(`canary: laid ${CANARY_SHIFT} m east, read ${read.east.toFixed(2)} m east`);
   return { lines, problems };
 }
 
 /** Many marks (a crystal's each, a trail's): drawn over enough of their discs' union, and none off it. */
 function manyMarks(name: string, laid: readonly Laid[], centre: Vec3, read: Changed, shift: number,
-  canary: boolean): Judged {
+  canary: Canary): Judged {
   const discs: Disc[] = laid.map((each) => ({
     east: each.numbers[0] - shift - centre.x,
     south: each.numbers[2] - centre.z,
@@ -248,10 +305,10 @@ function manyMarks(name: string, laid: readonly Laid[], centre: Vec3, read: Chan
   const ofUnion = footprint.area > 0 ? read.area / footprint.area : 0;
   const problems: string[] = [];
   if (ofUnion < DRAWN_LEAST) problems.push(`the marks changed ${pct(ofUnion)} of their discs: not drawn`);
-  if (!canary && footprint.outside > OFF_DISCS_MOST) {
+  if (canary === 'none' && footprint.outside > OFF_DISCS_MOST) {
     problems.push(`${pct(footprint.outside)} of what the marks change lies off every disc laid`);
   }
-  if (canary && footprint.outside <= OFF_DISCS_MOST) {
+  if (canary === 'shift' && footprint.outside <= OFF_DISCS_MOST) {
     problems.push(`canary: laid ${CANARY_SHIFT} m east, ${pct(footprint.outside)} read off their discs`);
   }
   const lines = [
@@ -259,8 +316,59 @@ function manyMarks(name: string, laid: readonly Laid[], centre: Vec3, read: Chan
       + ` (${pct(read.share)} of the ground pictured from ${DISTANCE} m)`,
     `${pct(footprint.outside)} of what they change lies off their discs (${RIM} m past each)`,
   ];
-  if (canary) lines.push(`canary: laid ${CANARY_SHIFT} m east, ${pct(footprint.outside)} read off their discs`);
+  if (canary === 'shift') {
+    lines.push(`canary: laid ${CANARY_SHIFT} m east, ${pct(footprint.outside)} read off their discs`);
+  }
   return { lines, problems };
+}
+
+/** the squares the ground under the marks is judged in (m) */
+const LEVEL_CELL = 0.25;
+/** how far a square's ground lies from the ground under the marks' middle to be off its level (m) */
+const OFF_LEVEL = 0.3;
+/** the least of the off-level ground that must be judged (m²): a root's top, not a sliver of it */
+const OFF_LEVEL_LEAST = 1;
+/** the least share of its level's cover the ground off it must have: a mark laid on its level alone covers the
+ *  root's top hardly at all */
+const OFF_LEVEL_SHARE = 0.7;
+
+/** The ground under the marks on their middle's level and off it (a root's top) against what they changed: the
+ *  ground off it must be covered nearly as well as the ground on it. */
+function levelsCovered(laid: readonly Laid[], centre: Vec3, read: Changed, shift: number,
+  canary: boolean): Judged & { picture: Pictured } {
+  const discs: Disc[] = laid.map((each) => ({
+    east: each.numbers[0] - shift - centre.x,
+    south: each.numbers[2] - centre.z,
+    radius: each.numbers[4],
+  }));
+  const level = groundHeight(centre.x, centre.z);
+  const cells: GroundCell[] = [];
+  const reach = Math.max(...discs.map((disc) => Math.hypot(disc.east, disc.south) + disc.radius));
+  for (let south = -reach; south < reach; south += LEVEL_CELL) {
+    for (let east = -reach; east < reach; east += LEVEL_CELL) {
+      const middle = { east: east + LEVEL_CELL / 2, south: south + LEVEL_CELL / 2 };
+      // (the discs' rims left out: a ragged shape covers them in part)
+      if (!onDiscs(middle, discs, -RIM)) continue;
+      const ground = groundHeight(centre.x + middle.east, centre.z + middle.south);
+      cells.push({ ...middle, off: Math.abs(ground - level) > OFF_LEVEL });
+    }
+  }
+  const cover = coverByLevel(read.spots, cells, LEVEL_CELL);
+  const offArea = cover.offCells * LEVEL_CELL * LEVEL_CELL;
+  // (judged against the floor's own cover, never 100%: a ragged shape, pale frost on pale stone)
+  const least = cover.on * OFF_LEVEL_SHARE;
+  const covered = `the raised or sunk ground under it (${offArea.toFixed(1)} m², ${OFF_LEVEL} m or more off its`
+    + ` middle's level) ${pct(cover.off)} covered, the level floor ${pct(cover.on)}`;
+  const lines = [`${covered} (at least ${pct(least)} needed: ${OFF_LEVEL_SHARE * 100}% of the floor's)`];
+  const problems: string[] = [];
+  if (offArea < OFF_LEVEL_LEAST) problems.push(`only ${offArea.toFixed(2)} m² of its ground is off its level`);
+  const fails = cover.off < least;
+  if (!canary && fails) problems.push(`the raised or sunk ground ${pct(cover.off)} covered, under ${pct(least)}`);
+  if (canary) lines.push(`canary: each box at its middle's ground alone, the raised ground ${pct(cover.off)} covered`);
+  if (canary && !fails) problems.push('canary: laid at its middle\'s level alone, the raised ground read covered');
+  const eachCovered = cellsCovered(read.spots, cells, LEVEL_CELL);
+  const picture = coverPicture('the ground judged, straight down', read.plan, cells, eachCovered, LEVEL_CELL);
+  return { lines, problems, picture };
 }
 
 /** Where the pictures straight down are centred: the ground under him, on either side of an A/B. */
@@ -268,8 +376,19 @@ const groundUnderHim = (): Vec3 => new Vec3(G.player.pos.x, G.player.pos.y, G.pl
 
 /** The cast on a commit with no marks: pictured as the mark is, at the same moment after the press, so an A/B's
  *  pictures set main's mesh decal beside the mark. Nothing is read: there's no pool to tell its marks by. */
-async function decalsAlone(lab: Lab, skill: string, at: number, gear?: HeldStyle): Promise<Report> {
-  await lab.setup({ view: 'top', at: OPEN, gear });
+async function decalsAlone(lab: Lab, skill: string, at: number, spot: [number, number], stand: Stand,
+  gear?: HeldStyle): Promise<Report> {
+  await lab.setup({ view: 'top', at: spot, gear });
+  const step = stand === 'step' ? await layStep(lab, spot[0], spot[1]) : null;
+  try {
+    return await decalsPictured(lab, skill, at);
+  } finally {
+    step?.lift();
+  }
+}
+
+/** The cast pictured with no pool to read. */
+async function decalsPictured(lab: Lab, skill: string, at: number): Promise<Report> {
   bindKnown(skill);
   const { key, def } = skillNamed(skill);
   G.player.cooldowns.clear();
@@ -281,6 +400,12 @@ async function decalsAlone(lab: Lab, skill: string, at: number, gear?: HeldStyle
   const plan = { at: groundUnderHim(), distance: PLAN_DISTANCE };
   const moments = [lab.picture(label, views), lab.picture(`${label}, straight down`, ['plan'], [], plan)];
   return { text: `${def.name}: this commit lays no marks (its decals pictured alone)`, problems: [], moments };
+}
+
+/** The step he cast beside. */
+function stepLine(step: LaidStep): string {
+  return `beside a step of the lab's own ${STEP.high} m high, its middle at (${step.middle[0].toFixed(1)}, `
+    + `${step.middle[1].toFixed(1)}), ${STEP.wide} by ${STEP.deep} m`;
 }
 
 /** A mark's kind by its number (`KINDS` in fx/marks.ts). */
