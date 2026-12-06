@@ -107,7 +107,10 @@ place, never at the end.
   which the engine draws them by) to none, which `clearOverlays` leaves be till its clearance changes.
 - `uiReadying.ts`, `uiStates/readying.ts`: the label's lines are counted by its drawn height (`drawnLines`), and the
   canary narrows it through the game's hold (`READYING_HOLD` in `readyingSheet.ts`). `readyingHeroes`' check of
-  every label the bar can say still lays them out on the page's copy (`labelsWrapped`), which never wraps.
+  every label the bar can say lays each out as the kit wraps it (`linesIfSaid`: `wrapText` in the room the drawn box
+  can take, the window less the page's padding and the box's chrome as drawn), held to the shown label's drawn lines;
+  laid out on the page's copy, which never wraps, it read one line whatever the width. It draws no frame (the lobby's
+  zoom would move every later state's picture). Its canary adds a label wider than any screen.
 - `uiSheet.ts`: `touchGear` enters touch mode by a tap on a shown panel's corner (`TAPPED_PANELS`, the stash,
   the equipment, the rail), never the world, and says what lay under its press when it finds no item there
   (`elementUnder`, the stash seen, the rail turned): `sheetTouch` stopped in the full run, alone it passed.
