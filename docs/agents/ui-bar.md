@@ -88,6 +88,19 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   the lobby gets the stretched pieces once. The sets past three go, the one used longest ago first, never the
   drawn scale's or the one made ahead. A picture's key is its piece's making (`pieceKey`), so a change to a kept
   set paints from it in the same frame the atlas is emptied.
+- **The bar has a scale of its own** (`uiScales.bar`, `barFitIs` in `scale.ts`; a kit panel's `scaled` `'bar'`): the
+  HUD's, times a fit of less than 1 in a row too narrow for its keys and both orbs (`barFit` in `barRoom.ts`: a
+  window under some 450 css px, 621 with the inventory open between waves, 640 for the lobby's key bar beside the
+  bag; from the owner, of the orbs left out there: "just make the skills bar smaller"). The fit goes in steps of
+  0.05, as each scale is a set of pieces, and under 0.5 the orbs go instead (`NARROW.bare`). What is said of the
+  bar in the HUD's px (`statusRowOver`'s reach, the book's height over it) is turned by the fit. The bag opened
+  between waves in such a window changes the bar's scale, so its pieces are drawn stretched for the moment a new
+  scale's take (`SETTLE_MS` and their making), then its own. `lab ui --states gearBetween` holds the row narrow at
+  every screen (`BAR_ASIDE.rowHeld`; `--canary`: `fitOff`).
+- **Pieces wanted at a scale the bar has left are let go, and whoever waits for every piece is told** (`ask`,
+  `allCome` in `barPieceStore.ts`): a scale left before it had stood its moment had its pieces dropped with none
+  being made, and no piece then came to end the wait for "every piece made" (the lab's, between a state's check
+  and its pictures): `lab ui` hung for good after a narrow row and back.
 - **The bag's room is held through a change of the window** (`roomNow` in `bottomBar.ts`): the bar with the bag
   open stands in the room the bag's panel leaves, read off the panel's box as last laid out, which for the frames
   after the window's size or the bag changes is the window before's. The bar was made for that room, drawn a

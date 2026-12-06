@@ -1,5 +1,6 @@
 // The bottom bar's sculpted pieces asked for ahead of their need (`barPieceStore.ts` keeps them, a set a scale of
-// the HUD): each frame the store is told the pixels a px of the HUD the bar is drawn at, and those it would have
+// the bar, the HUD's but in a row too narrow for it, `uiScales.bar`): each frame the store is told the pixels a px
+// of its own the bar is drawn at, and those it would have
 // with the window gone full screen, so that change paints with its own pieces in its first frame.
 import { G } from '../state';
 import { barDrawnAt } from './barSculptArt';
@@ -26,7 +27,7 @@ export function piecesAhead(touch: boolean): void {
   const pixels = G.renderer?.getPixelRatio() ?? 0;
   const whole = BAR_SCREEN.said ?? screen;
   const foreseen = pixels * scalesFor(whole.width, whole.height).hud;
-  const drawnAt = pixels * ((touch ? uiScales.touch : uiScales.hud) || 1);
+  const drawnAt = pixels * ((touch ? uiScales.touch : uiScales.bar) || 1);
   if (!touch && (document.fullscreenElement || FULL_MODE.matches)) fullSeenAt = drawnAt;
   barDrawnAt(drawnAt, touch ? 0 : fullSeenAt || foreseen, !touch);
 }

@@ -168,6 +168,11 @@ function take(job: Job, piece: Piece): void {
   if (!busyAt(shownAt)) {
     for (const resolve of waiting.splice(0)) resolve();
   }
+  allCome();
+}
+
+/** Whoever waits for every piece asked for goes on, once none is wanted or being made any more. */
+function allCome(): void {
   if (wanted.size || making.size) return;
   settled?.();
   settled = null;
@@ -213,6 +218,9 @@ function ask(): void {
   if (making.size) return;
   const [next] = wanted;
   if (next) send(next[0], next[1]);
+  // (every piece wanted let go, none being made: no piece will come to say so. A scale the bar left before it had
+  // stood its moment, a narrow row's and back, left the lab waiting for its pieces for good)
+  else allCome();
 }
 
 /** A picture of `name` is being painted at `ratio` pixels a px of the HUD: the piece is wanted at it. */

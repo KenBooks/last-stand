@@ -36,7 +36,7 @@ import {
 } from '../../engine/ui';
 
 /** The UI's scale a panel is drawn at. */
-export type Scaled = 'hud' | 'ui' | 'touch' | 'panes';
+export type Scaled = 'hud' | 'ui' | 'touch' | 'panes' | 'bar';
 
 /** How a picture is painted: its top left at the origin, `scale` the canvas's pixels per px of it. */
 export type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
@@ -797,7 +797,7 @@ let lastSeenGen = -1;
 let lastRepacks = -1;
 let lastEmptied = 0;
 let lastRatio = -1;
-let lastScales = { hud: -1, ui: -1, touch: -1, panes: -1 };
+let lastScales = { hud: -1, ui: -1, touch: -1, panes: -1, bar: -1 };
 let lastScreen = '';
 
 /** Every panel brought up to date before the engine's frame (the screen's size and ratio, each text painted), all
@@ -820,10 +820,10 @@ function refreshPanels(shown: boolean): void {
   const screenChanged = screenKey !== lastScreen;
   lastScreen = screenKey;
   const scalesChanged = ratio !== lastRatio || uiScales.hud !== lastScales.hud || uiScales.ui !== lastScales.ui
-    || uiScales.touch !== lastScales.touch || uiScales.panes !== lastScales.panes;
+    || uiScales.touch !== lastScales.touch || uiScales.panes !== lastScales.panes || uiScales.bar !== lastScales.bar;
   if (scalesChanged) {
     lastRatio = ratio;
-    lastScales = { hud: uiScales.hud, ui: uiScales.ui, touch: uiScales.touch, panes: uiScales.panes };
+    lastScales = { ...uiScales };
   }
   // (the engine's glides stepped; a scroller moved is looked at again, `scrolledOut`, and the frame drawn)
   uiLayout();

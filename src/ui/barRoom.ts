@@ -17,17 +17,90 @@ const BAG_BAR = { most: 300, less: 273 };
 /** Whether the bottom bar is the bag's key bar now (`#hud.bag`: the bag open on a desktop). */
 export const inBag = (): boolean => !!document.getElementById('hud')?.classList.contains('bag');
 
-/** A desktop bar's width now (px of the HUD): half the row the keys leave in the window, 300 at most, or with the
- *  bag open its room's half less 300. Under `NARROW.bare` the bars aren't drawn (`follow`). */
-export function barWidth(bag: boolean, room: number): number {
+/** what a harness holds (`lab ui --states gearBetween --canary`): `asideOff` leaves the bar in the window's
+ *  middle with the bag open between waves, as it stood under the bag's panel; `orbsOff` leaves its orbs out;
+ *  `fitOff` draws it at the HUD's scale in a row too narrow for it, as it was, its orbs left out there;
+ *  `rowHeld` has a run's bar fitted to a row that many css px across (0: the window's, or the bag's room) */
+export const BAR_ASIDE = { asideOff: false, orbsOff: false, fitOff: false, rowHeld: 0 };
+
+/** the bar drawn smaller than the HUD where its row is too narrow: the fit's steps (a set of the bar's pieces is
+ *  made a scale, `barPieceStore.ts`: a step a css px of a window's dragged edge would make hundreds), and the
+ *  least it's drawn at, under which its orbs go instead and the keys keep the HUD's size */
+const FIT = { step: 0.05, least: 0.5 };
+
+/** Whether the bottom bar stands in the room the bag's panel leaves it: the bag's key bar (`inBag`), or a run's
+ *  own bar with the inventory open between waves (`#hud.bag-beside`, game/gearBetweenWaves.ts), which keeps its
+ *  keys as they are: no chevron, no book. */
+export function besideBag(): boolean {
+  const hud = document.getElementById('hud');
+  if (!hud) return false;
+  return hud.classList.contains('bag') || (hud.classList.contains('bag-beside') && !BAR_ASIDE.asideOff);
+}
+
+/** Whether the HUD is the lobby's (`#hud.lobby`): the bar beside the bag is then the bag's key bar, a chevron and
+ *  the book's scroll at its keys' end; a run's own keeps its keys as they are. */
+const inLobby = (): boolean => !!document.getElementById('hud')?.classList.contains('lobby');
+
+/** A row `wide` css px across as the bar's widths are worked out in it (px of the HUD): what it has between the
+ *  window's edges' margins, and what the keys take of it. */
+function rowOf(wide: number): { avail: number; keys: number } {
   const scale = uiScales.hud || 1;
-  if (bag) return Math.round(Math.min(BAG_BAR.most, room / scale / 2 - BAG_BAR.less - ORB_ROOM));
   // (the page's keys as they stand now: read off the drawn tray, a change of the keys (the yard's practice) remade the
   // bars once as the tray followed and again the frame after, 10 ms each with the CPU 4 times slower)
   const page = document.getElementById('hotbar');
   const keys = page ? pageHotbarWidth(page) - KEYS_OVER * 2 : 2 * BAG_BAR.less;
-  const avail = (innerWidth - 2 * NARROW.edge) / scale;
+  return { avail: ((BAR_ASIDE.rowHeld || wide) - 2 * NARROW.edge) / scale, keys };
+}
+
+/** How much smaller than the HUD a bar is drawn that has `avail` px of the HUD and takes `orbsAlone` with its
+ *  keys and both orbs (1: as the HUD): the share it has room for, in steps (`FIT`). */
+function fitOf(avail: number, orbsAlone: number): number {
+  if (avail >= orbsAlone || BAR_ASIDE.fitOff) return 1;
+  const fit = Math.floor(avail / orbsAlone / FIT.step) * FIT.step;
+  return fit >= FIT.least ? Math.round(fit * 100) / 100 : 1;
+}
+
+/** How much smaller than the HUD the bar is drawn in a row `wide` css px across (`fitOf`). */
+function rowFit(wide: number): number {
+  const { avail, keys } = rowOf(wide);
+  return fitOf(avail, keys + 2 * (NARROW.bare + ORB_ROOM));
+}
+
+/** How much smaller than the HUD the lobby's key bar is drawn in the room the bag leaves, `room` css px across
+ *  (`fitOf`): its keys, its chevron and both orbs (`BAG_BAR`). */
+function bagFit(room: number): number {
+  return fitOf(room / (uiScales.hud || 1), 2 * (BAG_BAR.less + ORB_ROOM + NARROW.bare));
+}
+
+/** A bar's width in a row `wide` css px across (px of the bar's own): half of what the keys leave there, 300 at
+ *  most; its orbs alone where the bar is drawn smaller for them (`rowFit`). */
+function rowBarWidth(wide: number): number {
+  if (rowFit(wide) < 1) return NARROW.bare;
+  const { avail, keys } = rowOf(wide);
   return Math.floor(Math.min(DESKTOP.w, (avail - keys) / 2 - ORB_ROOM));
+}
+
+/** How much smaller than the HUD a desktop's bar is drawn now (1: as the HUD; `barFitIs` in ui/scale.ts): in a
+ *  run, and in the lobby with the bag shut, the share its keys and both orbs have room for in their row, the
+ *  window's or with the inventory open between waves the room the bag leaves (from the owner, of the orbs left out
+ *  under some 621 css px with the bag open, 450 without: "just make the skills bar smaller"); the lobby's key bar
+ *  beside the bag, the share its keys, its chevron and both orbs have room for there. */
+export function barFit(bag: boolean, room: number): number {
+  if (bag && inLobby()) return bagFit(room);
+  return rowFit(bag ? room : innerWidth);
+}
+
+/** A desktop bar's width now (px of the bar's own, the HUD's but where `barFit` has it smaller): half the row the keys leave in the window, 300 at most; with the
+ *  bag open, the lobby's key bar's (its room's half less 300), or a run's own bar's between waves, half the row its
+ *  keys leave in the room (by the key bar's rule, which keeps room for a chevron it hasn't got, a room 454 css px
+ *  wide left its orbs out with 7 px to spare for them). Under `NARROW.bare` the bars and orbs aren't drawn
+ *  (`follow`). */
+export function barWidth(bag: boolean, room: number): number {
+  if (!bag) return rowBarWidth(innerWidth);
+  if (!inLobby()) return rowBarWidth(room);
+  if (bagFit(room) < 1) return NARROW.bare;
+  const scale = uiScales.hud || 1;
+  return Math.round(Math.min(BAG_BAR.most, room / scale / 2 - BAG_BAR.less - ORB_ROOM));
 }
 
 /** The touch bars' width (px: `--touch-bar`). */
@@ -60,6 +133,17 @@ const SHUT_EVERY = 30;
  *  bars that stand in it are made and painted before they show (`follow`); where it isn't laid out (a fight), the
  *  room is its last width's, 0 while none was ever read. */
 export function roomNow(open: boolean): number {
+  // (asked by the bar and by the choice after a wave in one frame: read once, its settling counted a frame)
+  const frame = kitFrame();
+  if (asked.frame !== frame || asked.open !== open) asked = { frame, open, room: roomRead(open) };
+  return asked.room;
+}
+
+/** the room as last read, the frame it was read in and for the bag open or shut */
+let asked = { frame: -1, open: false, room: 0 };
+
+/** The room read off the panel's box (`roomNow`'s note). */
+function roomRead(open: boolean): number {
   const ui = uiScales.ui || 1;
   const now = `${innerWidth}x${innerHeight}@${ui}`;
   const changed = now !== roomFor || open !== roomOpen;

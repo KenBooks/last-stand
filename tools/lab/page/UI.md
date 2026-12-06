@@ -5,6 +5,13 @@ What was learned writing the states of `lab ui` and what they share (`page/ui*.t
 place, never at the end.
 
 <!-- sorted -->
+- `gearBarNarrow.ts`: the bar in a row too narrow for its keys and both orbs at the HUD's size (`gearBetween`): the
+  lab's screens are mostly wider than that, so the row is held narrow (`BAR_ASIDE.rowHeld`, three quarters of what
+  the keys and both orbs take) and the bar read drawn smaller, both orbs at its keys' ends, inside the row; its
+  canary draws it at the HUD's size there (`fitOff`), where its orbs go. The state hung after it at first, in the
+  game: the bar's pieces wanted at the narrow row's scale were let go as the row was given back, and the wait for
+  every piece never ended (`allCome` in `src/ui/barPieceStore.ts`). A page hung so says nothing: the check's
+  steps were found by beacons to a listener (`navigator.sendBeacon`), which leave the page though it never yields.
 - `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
   hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
   page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch
