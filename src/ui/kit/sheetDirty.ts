@@ -24,6 +24,37 @@ export interface Followed {
   on: () => void;
   /** told what inside it changed (a mutation's target, and whether class-only, other attr, or children/text changed) */
   changed?: (target: Node, kind: ChangeKind) => void;
+  /** whether a write to `attribute` changes nothing it draws (`sheetReads.ts`: said to a screen reader alone and
+   *  named by none of its selectors) */
+  passesBy?: (attribute: string) => boolean;
+}
+
+/** What a batch of mutations changed of one target: its children or words, its class, and its other attributes. */
+interface Change { children: boolean; classes: boolean; attributes: Set<string> | null }
+
+/** a change of anything: an event's (the focus, an input, a load), which names no attribute */
+const ANY: Change = { children: true, classes: false, attributes: null };
+
+/** What `change` is to `tree`, the strongest kind it has, or null where the tree reads none of it (its attributes
+ *  all passed by, `Followed.passesBy`, and nothing else changed). */
+function kindFor(tree: Followed, change: Change): ChangeKind | null {
+  if (change.children) return 'children';
+  const passes = tree.passesBy;
+  const read = change.attributes && (!passes || [...change.attributes].some((name) => !passes(name)));
+  return read ? 'attr' : change.classes ? 'class' : null;
+}
+
+/** `tree` told to follow whole, unless it reads nothing of `change`. */
+function againFor(tree: Followed, change: Change): void {
+  if (kindFor(tree, change)) tree.again();
+}
+
+/** `tree` told `change` of `target` inside it (followed whole where it can't be told), unless it reads none of it. */
+function changedFor(tree: Followed, target: Node, change: Change): void {
+  const kind = kindFor(tree, change);
+  if (!kind) return;
+  if (tree.changed) tree.changed(target, kind);
+  else tree.again();
 }
 
 const followed = new Set<Followed>();
@@ -84,10 +115,12 @@ function readByOthers(target: Element): boolean {
 }
 
 /** The trees a mutation of `target` concerns: every tree inside `target` (or every tree when `target` is read by
- *  others), else the tree `target` is inside. */
-function concerned(target: Node, kind: ChangeKind = 'children'): void {
+ *  others), else the tree `target` is inside. A tree's own element written (its class, an attribute) is told to
+ *  the tree, which knows what of it its rules read (`SheetTree.changed`: a switch follows a few nodes, the rest
+ *  the whole tree). */
+function concerned(target: Node, change: Change = ANY): void {
   if (target instanceof Element && readByOthers(target)) {
-    followAll();
+    for (const tree of followed) againFor(tree, change);
     return;
   }
   // (fast O(depth) parent walk for mutations inside a registered tree: avoids O(trees) `.contains()` scans per cell)
@@ -97,18 +130,10 @@ function concerned(target: Node, kind: ChangeKind = 'children'): void {
     for (let at: Element | null = el; at; at = at.parentElement) {
       const tree = treeByEl.get(at);
       if (tree) {
-        if (at === target) {
-          tree.again();
-          found = tree;
-        } else if (!found) {
-          if (tree.changed) tree.changed(target, kind);
-          else tree.again();
-          found = tree;
-        } else {
-          // (nested tree inside an outer tree: notify outer too)
-          if (tree.changed) tree.changed(target, kind);
-          else tree.again();
-        }
+        // (its own element's children changed: whole; an outer tree round a nested one is told too)
+        if (at === target && change.children) tree.again();
+        else changedFor(tree, target, change);
+        found = tree;
       }
     }
     if (found) return;
@@ -116,38 +141,37 @@ function concerned(target: Node, kind: ChangeKind = 'children'): void {
   let matched = false;
   for (const tree of followed) {
     if (target === tree.element || target.contains(tree.element)) {
-      tree.again();
+      againFor(tree, change);
       matched = true;
     }
   }
   if (matched) return;
   for (const tree of followed) {
-    if (!tree.element.contains(target)) continue;
-    if (tree.changed) tree.changed(target, kind);
-    else tree.again();
+    if (tree.element.contains(target)) changedFor(tree, target, change);
   }
 }
 
-const KIND_RANK: Record<ChangeKind, number> = { class: 0, attr: 1, children: 2 };
-const recordKind = (record: MutationRecord): ChangeKind =>
-  (record.type !== 'attributes' ? 'children' : record.attributeName === 'class' ? 'class' : 'attr');
+/** Whether `record` wrote an attribute the value it had (`dataset.tab` set again as a panel opens, a title said
+ *  again): nothing any rule reads changed, and told all the same, each such write followed its parent's whole
+ *  subtree again. */
+function wroteTheSame(record: MutationRecord): boolean {
+  return record.type === 'attributes'
+    && (record.target as Element).getAttribute(record.attributeName!) === record.oldValue;
+}
 
-/** Deduplicate `records` by target before dispatching to `concerned()`: multiple attribute/child writes to the same
- *  element in one render (e.g. 6 attribute updates on `.eslot`) only need to mark its tree dirty once, keeping the
- *  strongest change kind (`children` > `attr` > `class`). */
+/** `records` told to the trees they concern, once a target: several writes to one element in a render (six
+ *  attributes of an `.eslot`) are one change of it, its children's, its class's and each attribute's together. */
 function notifyRecords(records: MutationRecord[]): void {
-  if (records.length <= 1) {
-    for (const record of records) concerned(record.target, recordKind(record));
-    return;
-  }
-  const seen = new Map<Node, ChangeKind>();
+  const seen = new Map<Node, Change>();
   for (const record of records) {
-    const next = recordKind(record);
-    const prev = seen.get(record.target);
-    if (prev && KIND_RANK[prev] >= KIND_RANK[next]) continue;
-    seen.set(record.target, next);
+    if (wroteTheSame(record)) continue;
+    const change = seen.get(record.target) ?? { children: false, classes: false, attributes: null };
+    if (record.type !== 'attributes') change.children = true;
+    else if (record.attributeName === 'class') change.classes = true;
+    else (change.attributes ??= new Set()).add(record.attributeName!);
+    seen.set(record.target, change);
   }
-  for (const [target, kind] of seen) concerned(target, kind);
+  for (const [target, change] of seen) concerned(target, change);
 }
 
 /** The page watched for what makes a tree follow again, once the first tree is made. */
@@ -155,7 +179,7 @@ function watch(): void {
   if (observer || typeof MutationObserver === 'undefined') return;
   observer = new MutationObserver(notifyRecords);
   observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
-    characterData: true });
+    characterData: true, attributeOldValue: true });
   for (const type of ['focusin', 'focusout', 'input', 'change', 'load', 'toggle']) {
     window.addEventListener(type, (event) => {
       if (event.target instanceof Node) concerned(event.target);

@@ -64,6 +64,8 @@ export function setDrawing(want: boolean): void {
   on = want;
   current = null;
   canvas.classList.toggle('on', on);
+  // (the chat's styles read it on the body, never `body:has(#dev-agent-draw.on)`: ui/shownMark.ts)
+  document.body.classList.toggle('dev-drawing', on);
   repaint();
 }
 

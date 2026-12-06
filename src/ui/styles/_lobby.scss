@@ -185,15 +185,11 @@ body.touch #duel-ask .btn { min-height: calc(40px / var(--ui, 1)); }
 .pb-links { margin: 4px 0 2px; }
 
 /* ---------- lobby stowed (no panel open): the panels fade out, the village walkable; the village's card
-   stays ---------- */
-#menu .panel { transition: opacity .35s ease, transform .35s ease; }
-/* (no `pointer-events` here: the panels are the kit's mirrors, which take no pointer anywhere in them by
-   `.kit-mirror`'s own rule, stowed or not, and the drawn panels take none by their sheet's `hits: false`. Said
-   again here for everything in a stowed panel, the rule had the browser style all 500 elements under `#menu` again
-   each time the bag opened or shut: `ui/lobbyStowed.ts`, `npm run lab -- bagopen`) */
-#menu.stowed .panel:not(#vcard) { opacity: 0; }
-#menu.stowed .menu-right { transform: translateX(24px); }
-#menu.stowed #loadout { transform: translateY(24px); }
+   stays. The fade and the slide are the kit's, on the panels it draws (`ui/lobbySheet.ts`); the page's panels
+   are its mirrors, out of sight and taking no pointer by `.kit-mirror`'s own rules, so no rule of the page's
+   reads `#menu.stowed` for them: each one that did (an opacity, a shift, once `pointer-events` on everything
+   in them) had the browser style the panels again as the bag opened and shut, for nothing seen
+   (`ui/lobbyStowed.ts`, `npm run lab -- bagopen`) ---------- */
 #btn-start:disabled { cursor: $cursor; filter: grayscale(.6) brightness(.8); font-size: 18px; }
 
 @media (prefers-reduced-motion: reduce) { #stash-filter { animation: none; } }

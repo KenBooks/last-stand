@@ -124,5 +124,6 @@ body.touch {
 #bug-report.typing { align-items: flex-start; top: var(--seen-top, 0px); bottom: auto; height: var(--seen, 50vh); padding-top: 6px; }
 #bug-report.typing .modal-box { max-height: calc((var(--seen, 50vh) - 12px) / var(--ui, 1)); }
 // the pause menu it was opened over is put out of sight under it (two boxes one over another read as a muddle), kept
-// as it is to come back to
-body:has(#bug-report:not(.hidden)) #pause { visibility: hidden; }
+// as it is to come back to (`bug-reporting`: the body's while the form shows, `ui/shownMark.ts`; never
+// `body:has(#bug-report:not(.hidden))`)
+body.bug-reporting #pause { visibility: hidden; }

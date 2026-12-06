@@ -31,6 +31,7 @@ import { copyPerfReportAt, perfHudAt } from './perfHud';
 import { dragOverlays, dropOverlays, grabOverlays } from './overlayPlace';
 import { cachedId } from './domCache';
 import { PointerMode, type PointerSeen } from './pointerMode';
+import { markWhileShown } from './shownMark';
 import type { SkillDef, SkillKey } from '../types';
 import type { VillageObject } from '../data/village';
 
@@ -144,6 +145,7 @@ export function initTouch(v: TouchVillage): void {
   });
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) use.addEventListener(end, () => village.hold(false));
   use.addEventListener('contextmenu', (e) => e.preventDefault());
+  markWhileShown($('#touch-village'), 'village-row');
   $('#touch-village .tv-bag').addEventListener('click', () => village.inventory());
   $('#touch-village .tv-map').addEventListener('click', () => village.map());
   // start in touch mode on a device whose main pointer is a finger

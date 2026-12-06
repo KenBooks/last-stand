@@ -5,6 +5,13 @@
 // its own attributes and its ancestors' (a class, a style, `hidden`) and by the window's size (a media query), so the
 // answer is kept until a mutation observer sees one of those attributes change, the window resized, or
 // `REFRESH_FRAMES` frames went by (a rule met another way: a sibling's class, a stylesheet added).
+//
+// A mirror can be put away for the kit alone (`putAway`, the class `kit-away`): no rule of the page's reads the
+// class, so setting it styles nothing again, where hiding a mirror by its `display` styled and laid out everything in
+// it, out of sight as it is: the bottom bar's 63 elements (0.2 to 0.3 ms of the page's styles a time on the owner's
+// PC) and the minimap column's 31 (0.1), in the frame the bag opened or shut in (`docs/agents/ui-bag-open.md`).
+// The page still has a mirror put away: a reader of its parts asks here, never `checkVisibility` alone
+// (`src/ui/kit/AGENTS.md`).
 import { kitFrame } from './kitCounts';
 
 /** the frames an answer is kept at most, whatever changed: every answer is let go on the same frame, a multiple of
@@ -14,6 +21,25 @@ import { kitFrame } from './kitCounts';
 const REFRESH_FRAMES = 60;
 /** the attributes that decide whether an element shows */
 const DECIDING = ['class', 'style', 'hidden'];
+/** the class of a mirror put away for the kit alone (`putAway`) */
+const AWAY = 'kit-away';
+
+/** `mirror` put away for the kit, or back: what follows it (`shownOnPage`) reads it and everything in it as not
+ *  shown, and the page styles nothing again. For a mirror alone (`.kit-mirror`: out of sight, taking no pointer):
+ *  anything else of the page's would stay in sight. Written only as it changes. */
+export function putAway(mirror: Element, away: boolean): void {
+  if (mirror.classList.contains(AWAY) !== away) mirror.classList.toggle(AWAY, away);
+}
+
+/** Whether `element` or anything round it is put away (`putAway`). */
+function isAway(element: Element): boolean {
+  for (let at: Element | null = element; at; at = at.parentElement) if (at.classList.contains(AWAY)) return true;
+  return false;
+}
+
+/** `classes` without the kit's own class. */
+const pageClasses = (classes: string | null): string =>
+  (classes ?? '').split(/\s+/).filter((name) => name && name !== AWAY).sort().join(' ');
 
 interface Kept {
   shown: boolean;
@@ -39,8 +65,12 @@ const ownDisplay = (element: Element): string => (element as HTMLElement).style?
 /** Whether `record` can change whether `entry`'s element shows: any change of a class or `hidden`, a style's only
  *  where its `display` moved from what it was as the element was last asked about. */
 function decides(entry: Kept, record: MutationRecord): boolean {
-  if (record.attributeName !== 'style') return true;
   const element = record.target as Element;
+  // (a class written with the page's own classes as they were: the kit's `kit-away` alone, which no rule reads)
+  if (record.attributeName === 'class') {
+    return pageClasses(record.oldValue) !== pageClasses(element.getAttribute('class'));
+  }
+  if (record.attributeName !== 'style') return true;
   return ownDisplay(element) !== entry.displays.get(element);
 }
 
@@ -56,7 +86,7 @@ function watchOf(element: Element, entry: Kept): MutationObserver {
     if (records.some((record) => decides(entry, record))) entry.changed = true;
   });
   for (let at: Element | null = element; at; at = at.parentElement) {
-    watch.observe(at, { attributes: true, attributeFilter: DECIDING });
+    watch.observe(at, { attributes: true, attributeFilter: DECIDING, attributeOldValue: true });
   }
   return watch;
 }
@@ -78,8 +108,10 @@ function plainlyHidden(element: Element): boolean {
   return false;
 }
 
-/** Whether `element` shows on the page (`checkVisibility()`), kept till what decides it changes. */
+/** Whether `element` shows on the page (`checkVisibility()`), kept till what decides it changes; never while it's
+ *  put away (`putAway`). */
 export function shownOnPage(element: Element): boolean {
+  if (isAway(element)) return false;
   let entry = kept.get(element);
   if (entry && element.isConnected && entry.parent === element.parentElement && stands(entry)) return entry.shown;
   if (!entry || entry.parent !== element.parentElement) {

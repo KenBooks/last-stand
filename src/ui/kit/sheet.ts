@@ -14,6 +14,7 @@
 import { KeptText } from './keptText';
 import { decorate, dimmed, drawPicture, isField, markNode, stopFields, type Node } from './sheetNode';
 import { RuleIndex } from './ruleIndex';
+import { Switches, attributesNamed, undrawn } from './sheetReads';
 import { sameValue } from './panelCompare';
 import { elementUnder, showHovers } from './sheetHits';
 import { readingAs, readingFor } from './widthReads';
@@ -35,7 +36,7 @@ import { animatedNow, entering, gather, step } from './sheetParts';
 import { HOLD_MOST, LAID_AFTER, canHold, emptyHold, heldLook, release, standStill, type Hold } from './sheetHold';
 import { labelsWaiting, layoutReads } from './kitCounts';
 import { now as clock, reducedMotion } from './motion';
-import { holdLayout, type PanelStyle } from '../../engine/ui';
+import { holdLayout, uiShut, type PanelStyle } from '../../engine/ui';
 import { perfClock } from '../../core/perfClock';
 import type { TextStyle } from '../overlay/paint';
 
@@ -112,7 +113,7 @@ function sameKids(was: NonNullable<Node['kidsWith']>, now: NonNullable<Node['kid
 
 /** Rule fields other than `at`, `when`, and `marks`: a rule with none of these only affects corner marks. */
 const NON_MARKS_KEYS = new Set(['box', 'look', 'text', 'ring', 'outline', 'brackets', 'paint', 'picture',
-  'hover', 'hits', 'scrolls', 'flex', 'blocks', 'inSteps', 'lift', 'ease', 'shift', 'pulse', 'enters',
+  'hover', 'hits', 'shut', 'scrolls', 'flex', 'blocks', 'inSteps', 'lift', 'ease', 'shift', 'pulse', 'enters',
   'animated', 'after', 'before', 'says', 'turn', 'apart']);
 const marksOnlyCache = new WeakMap<Rule, boolean>();
 
@@ -182,6 +183,9 @@ export class SheetTree implements Forwarded {
 
   /** whether any rule in this sheet uses `:has(` (mutations must then also mark ancestors lively) */
   private hasHasRule: boolean;
+  /** the classes of its own element its rules read by `under`, and the attributes its selectors name */
+  private readonly switches: Switches;
+  private named: Set<string>;
 
   /** `element` (kept out of sight) drawn by `sheet` in a panel inside `parent` (none: on the screen), its px those
    *  of `scaled`; `base` the text it starts from. */
@@ -189,7 +193,10 @@ export class SheetTree implements Forwarded {
     parent: Panel | null = null, private readonly base: TextStyle = BODY) {
     this.styled = sheet.some((rule) => rule.at.includes('[style'));
     this.hasHasRule = sheet.some((rule) => rule.at.includes(':has('));
-    this.index = new RuleIndex(sheet);
+    this.switches = new Switches(element);
+    this.sheet = this.switches.compiled(sheet);
+    this.named = attributesNamed(sheet);
+    this.index = new RuleIndex(this.sheet);
     const apart = sheet.filter((rule) => rule.apart);
     this.apart = apart.length ? new RuleIndex(apart) : null;
     const room = parent ?? new Panel(null, { position: 'absolute', inset: 0 }, {}, scaled);
@@ -203,6 +210,7 @@ export class SheetTree implements Forwarded {
       again: () => { this.dirty = this.whole = true; },
       on: () => { this.dirty = true; },
       changed: (target, childrenChanged) => this.changed(target, childrenChanged),
+      passesBy: (attribute) => undrawn(attribute, this.named),
     });
     forwards(this);
   }
@@ -217,9 +225,10 @@ export class SheetTree implements Forwarded {
 
   /** Its rules from now on, every element matched afresh. */
   private relist(sheet: Sheet): void {
-    this.sheet = sheet;
+    this.sheet = this.switches.compiled(sheet);
     this.hasHasRule = sheet.some((rule) => rule.at.includes(':has('));
-    this.index = new RuleIndex(sheet);
+    this.named = attributesNamed(sheet);
+    this.index = new RuleIndex(this.sheet);
     this.planted += 1;
     this.dirty = this.whole = true;
   }
@@ -232,9 +241,7 @@ export class SheetTree implements Forwarded {
       this.whole = true;
       return;
     }
-    const read = node as Node;
-    read.lively = true;
-    for (let at: Node | null | undefined = read; at; at = at.followedWith?.round) at.settled = false;
+    this.wake(node as Node);
   };
 
   /**
@@ -244,9 +251,14 @@ export class SheetTree implements Forwarded {
    * frame each of its pictures was shown in.
    */
   private changed(target: globalThis.Node, kind: ChangeKind = 'children'): void {
+    // (a mutation of its own element comes here for its class or an attribute, never its children: `sheetDirty.ts`)
     this.dirty = true;
-    if (this.whole) return;
     const element = target instanceof Element ? target : target.parentElement;
+    if (this.whole && element !== this.root.element) return;
+    if (element === this.root.element) {
+      if (!this.rootSwitched(kind)) this.whole = true;
+      return;
+    }
     // (a keyed list, or a child of one: followed again itself, the list's other children passed by, `followKeyed`)
     const inKeyed = element && (keyedList(element) || (element.parentElement && keyedList(element.parentElement)));
     const own = inKeyed ? this.nodeOf.get(element) : undefined;
@@ -291,6 +303,26 @@ export class SheetTree implements Forwarded {
       at.settled = false;
       if (this.hasHasRule) at.lively = true;
     }
+  }
+
+  /**
+   * Its own element's class changed: where only switches were toggled (`Rule.under`, `sheetReads.ts`), the root and
+   * the nodes under them are followed again and true is returned; false where the tree must follow whole (another
+   * class, which a selector may read, or an attribute).
+   */
+  private rootSwitched(kind: ChangeKind): boolean {
+    const under = this.switches.toggled((node) => this.reaches(node));
+    if (this.whole) return true;
+    if (kind !== 'class' || !under) return false;
+    this.wake(this.root);
+    for (const node of under) this.wake(node);
+    return true;
+  }
+
+  /** `node` followed again next frame, reached through every node round it. */
+  private wake(node: Node): void {
+    node.lively = true;
+    for (let at: Node | null | undefined = node; at; at = at.followedWith?.round) at.settled = false;
   }
 
   /** Whether `node` is still in the tree: neither it nor any round above it was removed, reaching the root. */
@@ -524,8 +556,14 @@ export class SheetTree implements Forwarded {
     }
     const element = node.element;
     const key = `${parentKey}>${ownKey(element, this.styled)}`;
-    const style = gather(this.rulesOf(node, key), element, round?.panel ?? null, node.state, around);
+    const rules = this.rulesOf(node, key);
+    this.switches.matched(node, rules);
+    const style = gather(rules, element, round?.panel ?? null, node.state, around);
     node.hits = style.hits ?? hitsRound;
+    if (!!node.shut !== !!style.shut) {
+      node.shut = !!style.shut;
+      uiShut(node.panel.id, node.shut);
+    }
     if (style.scrolls && node.scrolling !== style.scrolls) {
       node.scrolling = style.scrolls;
       scrolls(node.panel, style.scrolls === 'across');

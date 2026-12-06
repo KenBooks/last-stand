@@ -109,6 +109,10 @@ function build(fit: Fit): Column {
     position: 'absolute', inset: [8 * z, 12 * z, 'auto', 'auto'], width: fit.room * z, direction: 'column',
     alignItems: fit.atEdge ? 'end' : 'center',
   }, {}, 'hud');
+  // (hidden while the bag is open and shown as it shuts, a dozen times a visit: its minimap and the tracker's lines
+  // keep their places in the atlas meanwhile, or the frame the bag shuts in painted and sent them all again, ten
+  // pictures and 2 to 3 ms of it, `lab bagopen`)
+  root.paintedUnshown(true);
   const title = new Panel(root, { margin: [0, 0, 2 * z, 0] });
   // (its dark ring round the bezel laid out as if it weren't there, as CSS's box-shadow was)
   const ringWidth = fit.ring ? 2 * z : 0;

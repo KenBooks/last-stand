@@ -18,6 +18,7 @@ import { copyText } from './clipboard';
 import { drawNextFrame } from '../core/stillFrame';
 import { reportFacts, reportText, type ReportDraft } from './bugReportText';
 import { reportBody, sendReport } from './bugReportSend';
+import { markWhileShown } from './shownMark';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector<T>(`#bug-report ${s}`)!;
 const root = (): HTMLElement => document.getElementById('bug-report')!;
@@ -46,6 +47,7 @@ export const bugReportOpen = (): boolean => !root().classList.contains('hidden')
 /** The form's buttons and fields bound, its kinds laid out; `onClosed` is told each time it closes. */
 export function initBugReport(onClosed: () => void): void {
   closed = onClosed;
+  markWhileShown(root(), 'bug-reporting');
   const kinds = $('.br-kinds');
   for (const k of REPORT_KINDS) {
     const b = document.createElement('button');

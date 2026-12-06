@@ -30,6 +30,7 @@ import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { project } from '../../../src/ui/floaters';
 import { heroSelectOpen } from '../../../src/ui/heroSelect';
 import { barLayout, panelsOpen } from '../../../src/ui/menus';
+import { shownOnPage } from '../../../src/ui/kit/shownOnPage';
 import { untilInRealTime } from './villageWaits';
 import { labelAt } from '../../../src/ui/overlay/layer';
 import { groundHeight } from '../../../src/world/ground';
@@ -83,7 +84,11 @@ const SHOWN = { visibilityProperty: true, opacityProperty: true };
 const REST = (): Frame => ({});
 
 const element = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
-const shows = (selector: string): boolean => !!document.querySelector<HTMLElement>(selector)?.checkVisibility(SHOWN);
+/** Whether `part` shows: as the kit that draws it asks (a mirror it put away has a box on the page still), and
+ *  neither hidden nor faded out by the page's own styles. */
+const partShows = (part: HTMLElement | null): boolean =>
+  !!part && shownOnPage(part) && part.checkVisibility(SHOWN);
+const shows = (selector: string): boolean => partShows(document.querySelector<HTMLElement>(selector));
 const open = (selector: string): boolean => !element(selector).classList.contains('hidden');
 
 /** What each of `selector`'s parts covers (the touch controls' own buttons: their boxes are wider than they show). */
@@ -91,7 +96,7 @@ function boxesOf(selector: string): DOMRect[] {
   if (!shows(selector)) return [];
   const whole = element(selector);
   const parts = selector.startsWith('#touch-') ? [...whole.children] as HTMLElement[] : [whole];
-  return parts.filter((part) => part.checkVisibility(SHOWN)).map((part) => boxOf(part)).filter((box) => box.width >= 1);
+  return parts.filter((part) => partShows(part)).map((part) => boxOf(part)).filter((box) => box.width >= 1);
 }
 
 /** What of the page lies under a point: the element's tag and class, and the nearest part with an id. */
@@ -114,7 +119,7 @@ const overlap = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left 
 function ringProblems(step: string, selector: string): string[] {
   const ring = document.querySelector<HTMLElement>('#tut-ring');
   const target = document.querySelector<HTMLElement>(selector);
-  if (!target?.checkVisibility(SHOWN)) return [`${step}: ${selector}, which the step points at, isn't shown`];
+  if (!target || !partShows(target)) return [`${step}: ${selector}, which the step points at, isn't shown`];
   if (!ring?.classList.contains('on')) {
     const t = boxOf(target);
     return [`${step}: nothing rings ${selector} (it stands at ${t.left.toFixed(0)}, ${t.top.toFixed(0)}, ${t.width.toFixed(0)}x${t.height.toFixed(0)})`];

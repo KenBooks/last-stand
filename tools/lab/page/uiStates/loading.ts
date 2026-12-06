@@ -30,11 +30,14 @@ async function openLoading(): Promise<void> {
     tip.classList.add('on');
   }
   document.body.appendChild(shown);
+  // (as the boot has it while the screen is up: the turn notice's styles read it, src/ui/loading.ts)
+  document.body.classList.remove('loaded');
   document.documentElement.classList.add('fonts-ready');
 }
 
 function closeLoading(): void {
   shown?.remove();
+  document.body.classList.add('loaded');
   shown = null;
 }
 

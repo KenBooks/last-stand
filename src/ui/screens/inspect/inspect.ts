@@ -45,6 +45,7 @@ import { ORDER, type Label } from '../../overlay/layer';
 import { CLASSES } from '../../../data/classes';
 import { sfx } from '../../../core/audio';
 import { idOpen } from '../../domCache';
+import { markWhileShown } from '../../shownMark';
 import type { Player } from '../../../entities/player';
 import type { Item, Slot } from '../../../types';
 
@@ -240,6 +241,7 @@ function changed(): void {
 }
 
 function initInspect(): void {
+  markWhileShown($('#inspect'), 'inspecting');
   bindPartnerClicks();
   onTradeChange(changed);
   onFriends(changed);

@@ -22,6 +22,7 @@ import { columnOf, termsWidth, widthOf } from './savesGrid';
 import { uiScales } from './scale';
 import type { PanelStyle } from '../engine/ui';
 import { easeOut } from './kit/motion';
+import { watchShown } from './kitShown';
 
 /** the screen's layer: over the lobby, under the save slots it opens and the modals (`#heroes`' `z-index: 30`) */
 const SCREEN_LAYER = 30;
@@ -315,6 +316,7 @@ export function drawHeroes(): void {
   const page = document.getElementById('heroes');
   if (!page) return;
   for (const part of page.children) if (!part.classList.contains('hs-choose')) part.classList.toggle('kit-mirror', true);
+  watchShown(page);
   // (a room of the lobby's scale: the layer's own is the HUD's, which an upright tablet's is not)
   const room = new Panel(layer(SCREEN_LAYER), { position: 'absolute', inset: 0 }, {}, 'ui');
   tree = new SheetTree(page, SHEET, 'ui', room);

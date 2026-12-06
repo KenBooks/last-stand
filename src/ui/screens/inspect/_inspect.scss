@@ -51,7 +51,8 @@ body.touch .in-buttons .btn { min-height: calc(44px / var(--ui, 1)); }
 #befriend-ask.hidden { display: none; }
 // (it waits while the inspect window is up: zoomed with the UI, its place lay over the window's head at 1920x1080;
 // the window's own Accept friend answers a partner who asked, `friendButton`)
-body:has(#inspect:not(.hidden)) #befriend-ask { display: none; }
+// (`inspecting`: the body's while the window shows, `ui/shownMark.ts`; never `body:has(#inspect:not(.hidden))`)
+body.inspecting #befriend-ask { display: none; }
 #befriend-ask .btn { padding: 5px 12px; font-size: 13px; }
 body.touch #befriend-ask .btn { min-height: calc(40px / var(--ui, 1)); }
 @media (max-height: 520px) { #befriend-ask { top: 120px; } }

@@ -63,7 +63,8 @@ body.touch #buffs { scale: var(--touch, 1); max-width: 6 * 44px; flex-wrap: wrap
 // hinders him, the row's first icons, a line down and away from the bars; `lab ui --states statusManyTouch`)
 body.touch .buff.status { width: 40px; height: 40px; }
 body.touch .buff.status svg { width: 28px; height: 28px; }
-body.touch #hud:has(#frenzy:not(.hidden)) #buffs { top: touch(100px); }
+// (`frenzied`: the HUD's while the pips show, ui/hud.ts, never `#hud:has(#frenzy:not(.hidden))`: ui/shownMark.ts)
+body.touch #hud.frenzied #buffs { top: touch(100px); }
 
 .mouse-only { display: inline; } .touch-inline { display: none; }
 body.touch .mouse-only { display: none; } body.touch .touch-inline { display: inline; }
@@ -77,11 +78,12 @@ body.touch .mouse-only { display: none; } body.touch .touch-inline { display: in
 // (between a run's waves no Map: its Bag opens the inventory, its Use a partner's Inspect, game/gearBetweenWaves.ts)
 #touch-village.between-waves .tv-map { display: none; }
 // (pause and full screen at the head of its row, beside the minimap, the row two buttons further in: put beside the
-// minimap, it lay over Map)
-body:has(#touch-village:not(.hidden)) #btn-pause { top: 8px; right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px); }
-body:has(#touch-village:not(.hidden)) #btn-full {
+// minimap, it lay over Map; `village-row`: the body's while the row shows, ui/touch.ts, never
+// `body:has(#touch-village:not(.hidden))`: ui/shownMark.ts)
+body.village-row #btn-pause { top: 8px; right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px); }
+body.village-row #btn-full {
   top: 8px; right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px + #{$touch-next}); }
-body:has(#touch-village:not(.hidden)) #touch-village {
+body.village-row #touch-village {
   right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px + 2 * #{$touch-next}); }
 // (the village's panels open lie over the touch HUD's corner and have a Close of their own: its buttons are hidden
 // till they're put away; under them they took no tap, and beside a tablet's, pause put the panels away instead.
