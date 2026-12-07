@@ -26,7 +26,7 @@ import { buildFire } from './fire';
 import { buildRisenGraves } from './risenGraves';
 import { COARSE_CELL, restingLift, skullGeometry, skullsDrawn } from './skull';
 import { asClutter, cullInCells, eachInstance, gridCell } from './culling';
-import type { Obstacle } from '../types';
+import type { Obstacle, PropMark } from '../types';
 import { Wall } from './wall';
 import { fireSeat, lengthSeat, whereSat, type Seat } from './seats';
 import { valueNoise3 } from '../core/patterns';
@@ -248,7 +248,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
       strip.position.set(x + fx * 0.5, ARENA.daisHeight + 2.0, z + fz * 0.5);
       g.add(strip);
     }
-    obstacles.push({ x, z, r: 0.95, h: 6 });
+    obstacles.push({ x, z, r: 0.95, h: 6, mark: { shape: 'obelisk' } });
     breakable.add(obstacles.length - 1, 60, 0x4a4a58, groupLook(g, updaters, updaters.length));
   }
 
@@ -326,7 +326,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     const g = new Node(), u0 = updaters.length;
     scene.add(g);
     buildBeacon(g, x, z, darkStone, iron, beaconFlame, updaters);
-    obstacles.push({ x, z, r: 0.65, h: 2.2 });
+    obstacles.push({ x, z, r: 0.65, h: 2.2, mark: { shape: 'beacon' } });
     breakable.add(obstacles.length - 1, 20, 0x3a3a48, groupLook(g, updaters, u0));
   }
   // on stepped plinths in the middle of two opposite solid (non-gate) wall sides
@@ -336,7 +336,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     g.name = 'brazier';
     scene.add(g);
     buildBrazier(g, x, z, a, iron, graniteMat, updaters);
-    obstacles.push({ x, z, r: 1.45, h: 1.8 });
+    obstacles.push({ x, z, r: 1.45, h: 1.8, mark: { shape: 'brazier' } });
     breakable.add(obstacles.length - 1, 30, 0x3a3a48, groupLook(g, updaters, u0));
     seats.push(fireSeat(obstacles[obstacles.length - 1], [{ root: g }]));
   }
@@ -356,7 +356,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.name = 'column';
     scene.add(mesh);
-    const circle: Obstacle = { x, z, r: 0.85, h: 0 };
+    const circle: Obstacle = { x, z, r: 0.85, h: 0, mark: { shape: 'column' } };
     obstacles.push(circle);
     breakable.add(obstacles.length - 1, COLUMN_HP, 0x8a8478, meshLook(mesh));
     columns.push({ mesh, circle });
@@ -373,14 +373,17 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     const [x, z] = polar(rr, a), yaw = a + rot;
     const shaft = di, n0 = obstacles.length;
     setInstance(drums, di++, x, 0.42, z, 0, yaw, 0, 3.2, 1, 1);
-    for (const u of [-1.1, 0, 1.1]) obstacles.push({ x: x + Math.cos(yaw) * u, z: z - Math.sin(yaw) * u, r: 0.55, h: 0.9 });
+    for (const u of [-1.1, 0, 1.1]) {
+      const mark: PropMark = u === 0 ? { shape: 'shaft', along: -yaw } : { shape: 'part' };
+      obstacles.push({ x: x + Math.cos(yaw) * u, z: z - Math.sin(yaw) * u, r: 0.55, h: 0.9, mark });
+    }
     breakable.add(n0, 14, 0x8a8478, instanceLook(drums, shaft));
     seats.push(lengthSeat(x, z, yaw, 1.2, 0.2, obstacles.slice(n0), [drums], [{ root: drums, instance: shaft }]));
     // a drum broken off the end
     const ex = x + Math.cos(yaw) * 2.4, ez = z - Math.sin(yaw) * 2.4;
     const drumYaw = yaw + r(0.3, 0.9);
     setInstance(drums, di, ex, 0.44, ez, 0, drumYaw, r(-0.1, 0.1), 0.9, 1, 1);
-    obstacles.push({ x: ex, z: ez, r: 0.6, h: 0.9 });
+    obstacles.push({ x: ex, z: ez, r: 0.6, h: 0.9, mark: { shape: 'drum', along: -drumYaw } });
     const end = di++;
     breakable.add(obstacles.length - 1, 7, 0x8a8478, instanceLook(drums, end));
     seats.push(lengthSeat(ex, ez, drumYaw, 0.15, 0.2, obstacles.slice(-1), [drums], [{ root: drums, instance: end }]));
@@ -405,7 +408,10 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     lid.castShadow = lid.receiveShadow = true;
     scene.add(lid);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), n0 = obstacles.length;
-    for (const u of [-0.65, 0.65]) obstacles.push({ x: x + fx * u, z: z + fz * u, r: 0.8, h: 1.25 });
+    for (const u of [-0.65, 0.65]) {
+      const mark: PropMark = u < 0 ? { shape: 'tomb', along: Math.atan2(fz, fx), open: i === 2 } : { shape: 'part' };
+      obstacles.push({ x: x + fx * u, z: z + fz * u, r: 0.8, h: 1.25, mark });
+    }
     breakable.add(n0, 16, 0x8a8478, meshLook(s, lid));
     candleSpots.push([x + fx * 1.55, z + fz * 1.55, 0], [x - fx * 1.55 + fz * 0.4, z - fz * 1.55 - fx * 0.4, 0]);
   });
@@ -422,9 +428,10 @@ export const buildCrypt: BiomeBuilder = (scene) => {
       // mostly upright; the odd one settled and leaning
       const lean = rng() < 0.3 ? r(-0.2, 0.2) : r(-0.04, 0.04);
       let look: ReturnType<typeof instanceLook>;
-      if (k === n - 1 && rng() < 0.4) { setInstance(crosses, ci, gx, 0, gz, lean, yaw + r(-0.08, 0.08), r(-0.05, 0.05), s); look = instanceLook(crosses, ci++); }
+      let shape: PropMark['shape'] = 'grave';
+      if (k === n - 1 && rng() < 0.4) { shape = 'cross'; setInstance(crosses, ci, gx, 0, gz, lean, yaw + r(-0.08, 0.08), r(-0.05, 0.05), s); look = instanceLook(crosses, ci++); }
       else { setInstance(heads, hi, gx, 0, gz, lean, yaw + r(-0.08, 0.08), r(-0.05, 0.05), s); look = instanceLook(heads, hi++); }
-      obstacles.push({ x: gx, z: gz, r: 0.45, h: 1.1 * s });
+      obstacles.push({ x: gx, z: gz, r: 0.45, h: 1.1 * s, mark: { shape, along: Math.atan2(tz, tx), size: s } });
       breakable.add(obstacles.length - 1, 4, 0x8a8478, look);
       // a few candles left at a grave's foot
       if (rng() < 0.25) candleSpots.push([gx - Math.cos(a) * 0.6, gz - Math.sin(a) * 0.6, 0]);
@@ -478,7 +485,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     setInstance(smallTrees, i, x, -0.1, z, 0, turn, 0, s);
     setInstance(feet, i, x, 0, z, 0, turn, 0, small.trunkFoot * s);
     // (round its trunk's foot, measured on the grown bark: `trunkFoot`)
-    obstacles.push({ x, z, r: small.trunkFoot * s + 0.1, h: ht });
+    obstacles.push({ x, z, r: small.trunkFoot * s + 0.1, h: ht, mark: { shape: 'deadTree', along: turn, size: ht * 0.42 } });
     earth[i].set(x, z, EARTH.reach);
     breakable.add(obstacles.length - 1, 10, 0x4a4038, bothLook(instanceLook(smallTrees, i), instanceLook(feet, i)), 'wood');
   });

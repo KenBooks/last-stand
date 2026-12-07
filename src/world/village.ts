@@ -72,6 +72,7 @@ import { HOUSES, ROOM_IDS, type RoomId } from '../data/houses';
 import { solidsOver } from './meadowSolids';
 import { fireRing } from './fireRing';
 import { torchFire } from './torchFire';
+import { seeVillageTrees } from './villageTreesSeen';
 import { candleDish, flameGeometry, taperWax, taperWick } from './candleKit';
 import type { Relief } from './ground';
 import type { Obstacle } from '../types';
@@ -757,6 +758,7 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   scene.add(sky.mesh);
   // (where the trees stand first: the meadow's mask leaves their feet bare)
   const trees = treeSpots(rng);
+  seeVillageTrees(trees);
   const mask = meadowMask(trees);
   const maskTexture = mask.texture();
   const maskUniforms: MaskUniforms = { uMeadow: { value: maskTexture }, uMeadowHalf: { value: mask.half } };

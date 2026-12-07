@@ -1,6 +1,6 @@
 // The run's minimap's battleground, painted as a place rather than outlines (ui/minimapGpu.ts turns it with the camera):
-// its floor in its biome's look (the crypt's flagstones, the Thornwood's moss), what stands on it (the arena's obstacles
-// as they stand: a broken prop leaves the list, a rolled column moves), the dais and its rune, the wall as a rampart
+// its floor in its biome's look (the crypt's flagstones, the Thornwood's moss), what stands on it as it looks from above
+// (minimapProps.ts: a broken prop leaves the list, a rolled column moves), the dais and its rune, the wall as a rampart
 // (the crypt's buttressed octagon, the thicket's ring of bushes) and the gates glowing in their colours. The floor is
 // painted once a biome and size, the rest once a change to the props (`state.rev`), each into a canvas of its own: the
 // backdrop, repainted up to 30 times a second while the camera turns, only draws the last one turned.
@@ -9,7 +9,7 @@ import { BIOMES, type BiomeId } from '../data/biomes';
 import { state as props } from '../world/destructible';
 import { canvasOf, ctx2d } from '../core/textures';
 import { mulberry } from '../util';
-import type { Obstacle } from '../types';
+import { drawProps, ragged, tone } from './minimapProps';
 
 /** the canvas painted at this many pixels a pixel of the minimap, as it's turned (as the village's) */
 const SHARP = 2;
@@ -22,24 +22,12 @@ const RUNE_R = 3.2;
 const DAIS = '#77726a';
 /** gold: the rune and the gates' rims */
 const GOLD = 'rgba(232,192,112,.6)';
-/** what stands on the floor, by what a breakable prop breaks into; what doesn't break, by biome */
-const PROP_FILL: Record<string, string> = {
-  stone: '#9b968c', wood: '#7a5634', sticks: '#8a6a40', shroom: '#c27aa8', ember: '#b0603a',
-};
-const FIRM_FILL: Record<BiomeId, string> = { crypt: '#aca69a', forest: '#5c412a' };
 /** how far out a gate stands past its portal's place (the old minimap's dots) */
 const GATE_OUT = 1.08;
 
 /** The canvases painted: the floor, and the floor with all on it, each with the key it was painted for. */
 const floor = { key: '', canvas: null as HTMLCanvasElement | null };
 const arena = { key: '', canvas: null as HTMLCanvasElement | null };
-
-/** `hex` (#rrggbb) at `k` times its brightness, as css. */
-function tone(hex: string, k: number, alpha = 1): string {
-  const value = parseInt(hex.slice(1), 16);
-  const channel = (shift: number): number => Math.min(255, Math.round(((value >> shift) & 255) * k));
-  return `rgba(${channel(16)},${channel(8)},${channel(0)},${alpha})`;
-}
 
 /** A canvas `px` pixels across, its context in the minimap's own px (`width` of them across), its middle the origin. */
 function blank(px: number, width: number): CanvasRenderingContext2D {
@@ -94,15 +82,39 @@ function moss(c: CanvasRenderingContext2D, colour: string, s: number): void {
   clearing.addColorStop(1, 'rgba(128,110,72,0)');
   c.fillStyle = clearing;
   c.fillRect(-reach * s, -reach * s, reach * 2 * s, reach * 2 * s);
-  const patches = [tone(colour, 0.7), tone(colour, 1.3), '#55652f', '#3d3424', '#2a3a20'];
-  for (let i = 0; i < 420; i++) {
+  // (ragged patches of moss and bare earth, each long one way, then a fine speckle and fallen leaves over them: round
+  // blobs read as spots, not ground)
+  const patches = [tone(colour, 0.72), tone(colour, 1.28), '#55652f', '#3d3424', '#2a3a20'];
+  for (let i = 0; i < 260; i++) {
     const a = rng() * Math.PI * 2;
     const d = Math.sqrt(rng()) * reach;
-    c.globalAlpha = 0.25 + rng() * 0.35;
+    c.globalAlpha = 0.22 + rng() * 0.3;
     c.fillStyle = patches[Math.floor(rng() * patches.length)];
+    c.save();
+    c.translate(Math.cos(a) * d * s, Math.sin(a) * d * s);
+    c.rotate(rng() * Math.PI);
+    c.scale(1, 0.45 + rng() * 0.4);
     c.beginPath();
-    c.arc(Math.cos(a) * d * s, Math.sin(a) * d * s, (0.6 + rng() * 2.4) * s, 0, Math.PI * 2);
+    ragged(c, (1 + rng() * 2.6) * s, 9, rng);
     c.fill();
+    c.restore();
+  }
+  for (let i = 0; i < 2600; i++) {
+    const x = (rng() * 2 - 1) * reach;
+    const z = (rng() * 2 - 1) * reach;
+    c.globalAlpha = 0.18 + rng() * 0.3;
+    c.fillStyle = rng() < 0.5 ? tone(colour, 1.45) : tone(colour, 0.6);
+    c.fillRect(x * s, z * s, 0.35 * s, 0.35 * s);
+  }
+  const litter = ['#7a5a2a', '#8a6a30', '#5d4424'];
+  for (let i = 0; i < 380; i++) {
+    c.globalAlpha = 0.5 + rng() * 0.3;
+    c.fillStyle = litter[Math.floor(rng() * litter.length)];
+    c.save();
+    c.translate((rng() * 2 - 1) * reach * s, (rng() * 2 - 1) * reach * s);
+    c.rotate(rng() * Math.PI);
+    c.fillRect(-0.3 * s, -0.12 * s, 0.6 * s, 0.24 * s);
+    c.restore();
   }
   c.globalAlpha = 1;
 }
@@ -153,25 +165,6 @@ function dais(c: CanvasRenderingContext2D, s: number): void {
     c.lineTo(Math.cos(a) * RUNE_R * s, Math.sin(a) * RUNE_R * s);
   }
   c.stroke();
-}
-
-/** What stands on the floor: every circle outlined dark first and filled after, so a prop of several circles (a log)
- *  reads as one shape. */
-function obstacles(c: CanvasRenderingContext2D, biome: BiomeId, list: readonly Obstacle[], s: number): void {
-  const radius = (o: Obstacle): number => Math.max(0.9, o.r * s);
-  c.fillStyle = 'rgba(8,6,4,.85)';
-  c.beginPath();
-  for (const o of list) {
-    c.moveTo(o.x * s + radius(o) + 0.9, o.z * s);
-    c.arc(o.x * s, o.z * s, radius(o) + 0.9, 0, Math.PI * 2);
-  }
-  c.fill();
-  for (const o of list) {
-    c.fillStyle = o.prop ? PROP_FILL[o.prop.kind] ?? PROP_FILL.stone : FIRM_FILL[biome];
-    c.beginPath();
-    c.arc(o.x * s, o.z * s, radius(o), 0, Math.PI * 2);
-    c.fill();
-  }
 }
 
 /** The crypt's wall: a rampart along the octagon, a buttress at each corner. */
@@ -259,7 +252,7 @@ function paintArena(biome: BiomeId, px: number, width: number, s: number): HTMLC
   const c = blank(px, width);
   c.drawImage(floor.canvas, -width / 2, -width / 2, width, width);
   dais(c, s);
-  obstacles(c, biome, G.arena.obstacles, s);
+  drawProps(c, G.arena.obstacles, s);
   if (look.wall === 'circle') thicket(c, look.rampart, s);
   else rampart(c, look.rampart, s);
   for (const portal of G.arena.portals) gate(c, portal.pos.x * s * GATE_OUT, portal.pos.z * s * GATE_OUT, look.portal);

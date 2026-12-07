@@ -12,6 +12,8 @@ import { uiScales } from './scale';
 import { MINIMAP_METRES, VILLAGE_ARROW } from './minimapHooks';
 import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
 import { drawArenaOnMinimap } from './minimapArena';
+import { state as props } from '../world/destructible';
+import { villageTrees } from '../world/villageTreesSeen';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
 
@@ -67,23 +69,14 @@ function ensureArrowSheet(paintScale: number): Label | null {
   return arrowSheet.slot ? arrowSheet : null;
 }
 
-/** the compass's gold: its ring round the rim and its marks */
+/** the compass's gold: its marks (the sculpted bezel is its ring, `minimapBezel.ts`) */
 const COMPASS = 'rgba(222,182,104,.9)';
 
-/** The compass round the rim, in px of the minimap's 200, turned with the map: a thin gold ring, a gold arrowhead at
- *  north (the world's -z) and a tick at each other quarter. */
+/** The compass round the rim, in px of the minimap's 200, turned with the map: a gold arrowhead at north (the
+ *  world's -z) and a tick at each other quarter. */
 function compass(c: CanvasRenderingContext2D, yaw: number): void {
   const r = REF_W * 0.5;
-  c.strokeStyle = 'rgba(0,0,0,.7)';
-  c.lineWidth = 2.6;
-  c.beginPath();
-  c.arc(0, 0, r - 1.3, 0, Math.PI * 2);
-  c.stroke();
   c.strokeStyle = COMPASS;
-  c.lineWidth = 1;
-  c.beginPath();
-  c.arc(0, 0, r - 1.3, 0, Math.PI * 2);
-  c.stroke();
   c.rotate(yaw);
   c.lineWidth = 1.6;
   c.beginPath();
@@ -121,7 +114,7 @@ function paintStaticBackdrop(inRun: boolean, yaw: number, side: number, rim: num
     const r = side * 0.5;
     const shade = c.createRadialGradient(r, r, Math.max(0, r - rim), r, r, r);
     shade.addColorStop(0, 'rgba(0,0,0,0)');
-    shade.addColorStop(1, 'rgba(0,0,0,.85)');
+    shade.addColorStop(1, 'rgba(0,0,0,.6)');
     c.fillStyle = shade;
     c.fillRect(0, 0, side, side);
 
@@ -244,8 +237,8 @@ export class MinimapGpu {
     const yaw = cameraYaw();
     const yawBin = Math.round(yaw * YAW_QUANT);
     const baseKey = inRun
-      ? `mm-r|${G.arena.biome}|${G.arena.portals.length}|${side.toFixed(2)}`
-      : `mm-v|${side.toFixed(2)}`;
+      ? `mm-r|${G.arena.biome}|${G.arena.portals.length}|${props.rev}|${side.toFixed(2)}`
+      : `mm-v|${villageTrees.length}|${side.toFixed(2)}`;
     const nowMs = performance.now();
     const bgDue = baseKey !== this.lastBgBaseKey
       || (yawBin !== this.lastBgYawBin
