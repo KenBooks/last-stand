@@ -25,7 +25,7 @@ differences with its spread ("not told from nothing" where the spread covers it)
 **As main drew a level** is `--with sceneShare=1`, and `,msaa=0` too at Low and Very low, which asked no samples
 there. The readings are `docs/agents/upscale.md`'s table (an S25's screen and 4K; the village and the Thornwood).
 Very low's other side is then the making drawn straight onto the screen (`rust.direct`), which no level reaches in
-play since its scene is a quarter of the screen's pixels: this is what times one against the other.
+play since its scene is half the screen's pixels each way: this is what times one against the other.
 
 **Two sides that drew the same frame are a problem**: the same scene size, samples and making on both means the
 swap changed nothing the frame draws, and the two times are one frame's noise. `--canary` swaps nothing in, which

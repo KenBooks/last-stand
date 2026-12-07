@@ -10,11 +10,12 @@
 // window, else left for the settled one at its first quick window under the target and put off
 // for a few boots (`bootAuto`, `trialMissed`). No level is switched while a wave is fought: a step decided then waits
 // for the wave's end (`inFight`, `heldNow`), and a level is tried in the village alone. Each level draws its scene at
-// a share of the screen's pixels (`sceneShare` in data/quality.ts: all of them at High, a quarter each way at Very
-// low), so a step down cuts the resolution with the other work. Every level drew the screen's own pixels (from
+// a share of the screen's pixels (`sceneShare` in data/quality.ts: all of them at High, half each way at Low and
+// Very low), so a step down to Low cuts the resolution with the other work. Every level drew the screen's own pixels (from
 // play, "I want to run the game at full phone res, if we need to cut, we need to cut something else, not
 // resolution") until a scaled scene read well enough: "autotoggle 100% on high, 75% on medium, 50% at low, and 25%
-// at very low... this would solve performance problem on phones".
+// at very low... this would solve performance problem on phones" (Very low's quarter then made a half: "25% is too
+// much quality loss").
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { QUALITY, QUALITY_ORDER, AUTO_QUALITY, type QualityLevel, type QualityPreset, type QualitySetting } from '../data/quality';

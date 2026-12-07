@@ -13,23 +13,27 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   and the panels are then drawn at the screen's own pixels. Where the scene is the screen's size there is no such
   step.
 - **The share is the quality level's, and nobody else's** (`sceneShare` in `src/data/quality.ts`: High 100%, Medium
-  75%, Low 50%, Very low 25% of the screen's pixels each way; `setRenderQuality` in `src/core/renderer.ts`). The
+  75%, Low and Very low 50% of the screen's pixels each way; `setRenderQuality` in `src/core/renderer.ts`). The
   pause menu had a Resolution (100% to 25%, the cookie `last-stand-resolution`), which is gone: once a scaled
   scene's lettering read at 25%, from the owner, "lets remove resolution slider 100% to 25% from pause menu set
   tings and autotoggle 100% on high, 75% on medium, 50% at low, and 25% at very low... this would solve performance problem on phones".
+  **Very low was a quarter for a day, and is a half**: from the owner, having seen it, "lets make very low a 50%
+  instead of 25%, 25% is too much quality loss" (a blind review of its pictures had failed it too: crisp lettering
+  inside a face's sawtoothed edge, a signpost's board a blur round a crisp rectangle). What reads 25% below is a
+  harness's share now (`lab upscale` still reads it).
   `setResolutionShare` stays as a harness's call, undone by the next level applied. **No level is drawn straight
   onto the screen in play now** (`rust.direct`, `src/engine/AGENTS.md`): that making needs the scene the screen's
-  size at the barest level, whose scene is a quarter of it; it's kept, and reached by a harness alone. What a
+  size at the barest level, whose scene is half of it; it's kept, and reached by a harness alone. What a
   level's share takes off its frame on the GPU, the level as main drew it against as it's drawn now, in turns
   within one page on the 4070 Ti (`npm run lab -- levelcost --village --hour 12 --boot <level> --screen <screen>
   --with sceneShare=1`, `,msaa=0` too at Low and Very low; `--biome forest --view third` the Thornwood):
 
-  | ms a frame of GPU, main to now | High | Medium, 75% | Low, 50% | Very low, 25% |
-  | --- | --- | --- | --- | --- |
-  | an S25's screen (3120 by 1440), the village | 2.01, the same | 1.45 to 1.08 (1.35 times) | 1.25 to 0.58 (2.14) | 1.35 to 0.35 (3.87) |
-  | the same, the Thornwood | 1.50, the same | 1.30 to 1.09 (1.19) | 2.11 to 1.01 (2.08) | 0.70 to 0.24 (2.94) |
-  | 4K (3840 by 2160), the village | 5.9, the same | 5.53 to 3.79 (1.46) | 1.73 to 0.88 (1.97) | 1.12 to 0.35 (3.22) |
-  | the same, the Thornwood | 3.48, the same | 5.56 to 3.64 (1.53) | 1.64 to 0.91 (1.79) | 1.16 to 0.34 (3.39) |
+  | ms a frame of GPU, main to now | High | Medium, 75% | Low, 50% | Very low, 50% | Very low at 25% (not played) |
+  | --- | --- | --- | --- | --- | --- |
+  | an S25's screen (3120 by 1440), the village | 2.01, the same | 1.45 to 1.08 (1.35 times) | 1.25 to 0.58 (2.14) | 1.45 to 0.77 (1.89) | 1.35 to 0.35 (3.87) |
+  | the same, the Thornwood | 1.50, the same | 1.30 to 1.09 (1.19) | 2.11 to 1.01 (2.08) | 1.25 to 0.56 (2.25) | 0.70 to 0.24 (2.94) |
+  | 4K (3840 by 2160), the village | 5.9, the same | 5.53 to 3.79 (1.46) | 1.73 to 0.88 (1.97) | 1.48 to 0.81 (1.84) | 1.12 to 0.35 (3.22) |
+  | the same, the Thornwood | 3.48, the same | 5.56 to 3.64 (1.53) | 1.64 to 0.91 (1.79) | 1.53 to 0.80 (1.90) | 1.16 to 0.34 (3.39) |
 
   A cell's two numbers were drawn in turns at one held moment, so their ratio holds; a level's against another
   level's were pages minutes apart on a shared GPU whose clock wanders at a millisecond a frame (Low's Thornwood
@@ -122,15 +126,16 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   scene at a quarter of a desktop's pixels each way has a quarter of a pixel per css px, each 16 of the
   screen's: an edge that covers a share of its samples moves by shades where it jumped whole. Before the hall at
   1920 by 1080: Low's 50% read 1.60 filtered and 1.76 as laid at one sample, 0.91 and 1.03 at 4; Very low's 25%
-  2.41 and 2.57, then 1.63 and 1.74. On an S25 (3.75 pixels per css px) Very low's quarter is under one per css
-  px and gets them (780 by 360 at 4 samples); Low, Medium and High there are over 1.8 and get none, as before.
+  2.41 and 2.57, then 1.63 and 1.74 (a harness's share now). On an S25 (3.75 pixels per css px) every level's
+  scene is over 1.8 pixels per css px and gets none, as before (a quarter there, under one, got them: 780 by 360
+  at 4 samples).
   The engine's 4-sample frame draws no pass at a share of the pixels (the flames are drawn in the scene's own).
 - **A blade's pixel is shaded by coordinates held to the blade** (`TUNE.grassHeld`, the blades' `surface_hook`
   in `looks/meadow.ts`): with 4 samples a pixel, a pixel a hair-thin blade covers one sample of is shaded at its
   middle, off the blade, where the blade's coordinates read many widths past its edge and its colour came out
   under none: black dots along every blade seen edge on, wherever blades are drawn whole (below High) at 4
   samples. One pixel each in a scene at every pixel (Medium on a desktop had them on main), 16 of the screen's
-  at Very low's quarter, where the retaken pictures of #1256 showed the meadow strewn with them. `lab upscale`
+  at a quarter (Very low's first share), where the retaken pictures of #1256 showed the meadow strewn with them. `lab upscale`
   counts dark specks among lit pixels over the frame's lower half (`tools/lab/page/darkSpecks.ts`, at most 60 in
   a million): the village over the shoulder at Very low reads 3 at every pixel and 0 at 25%, and 314 and 529
   unheld (`--canary-specks`). **A look's varying read past its triangle is the look's to hold**: the engine's

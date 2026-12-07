@@ -1,7 +1,7 @@
 # `lab upscale`
 
-A scene drawn at fewer pixels than the screen (every level below High: `sceneShare`, Medium 75%, Low 50%, Very
-low 25%) as it's laid onto the screen (`page/upscale.ts`). The engine lays it through a cubic held to the
+A scene drawn at fewer pixels than the screen (every level below High: `sceneShare`, Medium 75%, Low and
+Very low 50%; 25% is read too, a harness's share, Very low's at first) as it's laid onto the screen (`page/upscale.ts`). The engine lays it through a cubic held to the
 texels round each pixel and adds the frame's grain after (`rust.upscale`, `rust.upscaleGrain`, Bulwark's
 `set_upscale`: `docs/agents/upscale.md`), where it was one filtered read a pixel of a frame already grained, which
 blurs the scene by the share it's scaled.
@@ -110,7 +110,7 @@ against the sky is such a pixel too (78 in a million of the whole frame). A laid
 million (`SPECKS_MOST`) over what the same moment drawn at every pixel has, and that frame at most 150
 (`WHOLE_SPECKS_MOST`): by night a lamp-lit tuft's gaps show the unlit ground behind, the scene's own dark pixels
 among lit ones (the village at midnight 78 at every pixel, 58 at 75%, 5 at 25%: held to 60 like a laid frame, it
-failed a frame main draws the same). The village over the shoulder at Very low reads 3 at every pixel and 0 at 25%; the rooms 0 to 8.
+failed a frame main draws the same). The village over the shoulder at Very low reads 3 at every pixel and 0 at 50% and at 25%; the rooms 0 to 8.
 **`--canary-specks`** shades the meadow's blades by their coordinates as they reach a pixel (`rust.grassHeld` 0:
 314 and 529 there), which must be caught: at 4 samples a pixel a blade seen edge on was a row of black dots.
 

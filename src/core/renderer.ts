@@ -349,7 +349,7 @@ let askedSamples = 0;
 let levelShare = 1;
 /**
  * The MSAA samples of a scene of `ratio` pixels per css px (the screen's by the level's share of it: a scene at a
- * quarter of a phone's pixels each way is as coarse as a desktop's): the level's divided by it, to 4 or none, the
+ * share of a phone's pixels each way is as coarse as a laptop's): the level's divided by it, to 4 or none, the
  * counts WebGPU draws (its 1 or 4: a 2 asked of the engine was drawn as one, and High and Medium drew no antialiasing
  * at all). A dense screen's pixels are already as fine as its samples would make an edge, and its samples cost the
  * most: High's 4 at a ratio of 2 is none past it (a laptop's 4K panel at 300% drew 6.1 Mpx with 4 samples a pixel,
@@ -389,7 +389,7 @@ export const scenePixels = (): number =>
  * set by `setRenderQuality`). It was the player's own Resolution in the pause menu, which no level lowered (from
  * play, "I want to run the game at full phone res"), until a scaled scene read well enough to be a level's: "lets
  * remove resolution slider 100% to 25% from pause menu settings and autotoggle 100% on high, 75% on medium, 50% at
- * low, and 25% at very low".
+ * low, and 25% at very low" (Very low's is a half since: "25% is too much quality loss").
  */
 let resolutionShare = 1;
 /** The share of the screen's pixels each way the scene renders: all of them, or as many as `scenePixels` gives. */

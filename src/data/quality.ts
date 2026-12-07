@@ -75,12 +75,12 @@ const SETTINGS = {
   minCasterRadius: { high: 0.09, medium: 0.11, low: 0.16, verylow: 0.3 },
   /** MSAA samples asked at one of the scene's pixels per css px (0 = off; `samplesOn` in core/renderer.ts draws 4
    *  where the scene's own ratio, the screen's by the level's `sceneShare`, leaves 2 or more of them). Low and
-   *  Very low asked none while they drew every pixel of the screen; at a half and a quarter of them each way an
-   *  edge is two and four screen pixels wide, and what is thinner than a scene pixel comes and goes as the view
-   *  moves (from play at 25%: "grass shimmer", "stairs shimmer", "house window frame shimmer too"). With 4
-   *  samples the frame moved a screen pixel is 1.03 of 255 off the one before at Low where it was 1.76, and 1.74
-   *  at Very low where it was 2.57 (`lab upscale --phase`, the hall's terrace): a quarter of the samples the
-   *  level drew at one a screen pixel. A dense phone's Low still draws none (its scene 1.9 pixels per css px) */
+   *  Very low asked none while they drew every pixel of the screen; at half of them each way an edge is two
+   *  screen pixels wide, and what is thinner than a scene pixel comes and goes as the view moves (from play at a
+   *  quarter, Very low's first share: "grass shimmer", "stairs shimmer", "house window frame shimmer too"). With
+   *  4 samples the frame moved a screen pixel is 1.03 of 255 off the one before at a half where it was 1.76
+   *  (`lab upscale --phase`, the hall's terrace): as many samples as the level drew at one a screen pixel. A
+   *  dense phone's Low and Very low still draw none (their scene 1.9 pixels per css px) */
   msaa: { high: 4, medium: 2, low: 2, verylow: 2 },
   /** the share of the particles a burst, a puff of smoke or debris spawns (`setParticleShare` in fx/particles.ts):
    *  each is drawn over what's behind it, so fewer is less of the GPU's fill */
@@ -107,9 +107,10 @@ const SETTINGS = {
    *  (docs/agents/upscale.md): a level's own, where it was the pause menu's Resolution, the player's to set at any
    *  level. From the owner, once a scaled scene read well: "lets remove resolution slider 100% to 25% from pause
    *  menu settings and autotoggle 100% on high, 75% on medium, 50% at low, and 25% at very low... this would
-   *  solve performance problem on phones". The UI, the labels and the outline are drawn at the screen's pixels
-   *  at every level */
-  sceneShare: { high: 1, medium: 0.75, low: 0.5, verylow: 0.25 },
+   *  solve performance problem on phones"; and once Very low had been seen at a quarter: "lets make very low a
+   *  50% instead of 25%, 25% is too much quality loss". The UI, the labels and the outline are drawn at the
+   *  screen's pixels at every level */
+  sceneShare: { high: 1, medium: 0.75, low: 0.5, verylow: 0.5 },
   /** whether the sun's (moon's) shadow is drawn every other frame, whatever the frame rate (`setShadowInTurns` in
    *  core/renderer.ts): its pass draws every caster again */
   shadowInTurns: { high: false, medium: false, low: false, verylow: true },
@@ -133,8 +134,8 @@ export type QualityPreset = { label: string } & {
 };
 
 // (Very low is below Low, for a device that still lags there: from play, "a very low graphics mode, even lower than
-// low... all graphics reduced, effects that use less GPU processing"; its scene a quarter of the screen's pixels
-// each way, `sceneShare`)
+// low... all graphics reduced, effects that use less GPU processing"; its scene half the screen's pixels each
+// way, as Low's, `sceneShare`)
 const LABELS: Record<QualityLevel, string> = { high: 'High', medium: 'Medium', low: 'Low', verylow: 'Very low' };
 
 export const QUALITY_ORDER: QualityLevel[] = ['high', 'medium', 'low', 'verylow'];

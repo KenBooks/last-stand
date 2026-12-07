@@ -3,8 +3,8 @@ import { asText, picturePairs, problemsIn, textWithPictureFiles, tunesFrom } fro
 import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 import { labError } from '../errors.mjs';
 
-/** the shares of the screen's pixels each way the quality levels under High draw the scene at (`sceneShare` in
- *  src/data/quality.ts: Medium's, Low's, Very low's) */
+/** the shares of the screen's pixels each way a scene is read at: the levels' under High (`sceneShare` in
+ *  src/data/quality.ts: Medium's 75%, Low's and Very low's 50%) and a quarter, Very low's at first */
 const SHARES = ['0.75', '0.5', '0.25'];
 
 /** `--close`'s points, two shares of the screen each, or null where they aren't pairs of numbers from 0 to 1. */
