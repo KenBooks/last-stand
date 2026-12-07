@@ -4,6 +4,7 @@
 
 import { perfClock } from '../../core/perfClock';
 import { tunable } from '../../core/tuning';
+import { SCALE_FITS, sizeMoving } from '../scale';
 
 const everyFrame = new Set<() => void>();
 /** the frames the panels were brought up to date for */
@@ -66,6 +67,11 @@ const PAINTS_A_FRAME = 90;
  *  guide's walk lost what it gained: kit/AGENTS.md */
 const PAINTS = tunable('kitPaints', { ms: 1.5, least: 8 });
 let paintsLeft = PAINTS_A_FRAME;
+/** of those, how many painted at another ratio (drawn stretched meanwhile) are painted again at this one a frame:
+ *  apart from the texts with nothing painted, which a window's change of scale would otherwise hold back (a wrapped
+ *  text broken again at its new width) */
+const RESTALES_A_FRAME = 12;
+let restalesLeft = RESTALES_A_FRAME;
 /** when this frame's painting began, by `perfClock` */
 let paintsBegan = 0;
 /** whether some text waited for a later frame to be painted */
@@ -74,7 +80,14 @@ let paintsWaiting = false;
 /** whether the frame begun paints every text asked for (`paintWhole`), and whether the next begun is to */
 let wholeNow = false;
 let wholeNext = false;
-/** A lab canary's: a frame asked to paint whole keeps to the frame's paints, as before (`lab resize --hud`). */
+/** how many frames after the scales are fitted a text with nothing painted is painted at once, whatever the frame's
+ *  paints: a text broken again at its new width is, in that frame or the next (`wrapAgain`) */
+const REFITTED_FRAMES = 3;
+/** the frames left of those, and the fits of the scales seen (`SCALE_FITS`) */
+let refittedFrames = 0;
+let fitsSeen = 0;
+/** A lab canary's: a frame asked to paint whole, and a text with nothing painted after the scales are fitted, keep
+ *  to the frame's paints, as before (`lab resize --hud`). */
 export const PAINT_PLANT = { budgeted: false };
 
 /** The frame about to be painted paints every text asked for, however many: asked where a whole screen's pictures
@@ -89,8 +102,12 @@ export function paintWhole(): void {
 /** The frame's texts to paint begun: `PAINTS_A_FRAME` of them, or all (`paintWhole`). */
 export function beginPaints(): void {
   wholeNow = wholeNext && !PAINT_PLANT.budgeted;
+  refittedFrames = Math.max(0, refittedFrames - 1);
+  if (SCALE_FITS.fitted !== fitsSeen && !PAINT_PLANT.budgeted) refittedFrames = REFITTED_FRAMES;
+  fitsSeen = SCALE_FITS.fitted;
   wholeNext = false;
   paintsLeft = PAINTS_A_FRAME;
+  restalesLeft = RESTALES_A_FRAME;
   paintsWaiting = false;
   paintsBegan = perfClock.now();
 }
@@ -98,12 +115,30 @@ export function beginPaints(): void {
 /** Whether a text may be painted this frame (counted), else it waits for the next. */
 export function mayPaint(): boolean {
   if (wholeNow) return true;
+  // (in the frames after the scales are fitted, a text with nothing painted, one broken again at its new width, is
+  // painted at once: it has no picture to draw stretched meanwhile, and held to the frame's paints it was a hole in
+  // the HUD for a frame after leaving full screen, `lab resize --hud`, #1236)
+  if (refittedFrames > 0) return true;
   // (`least` painted a frame whatever the time, so a page still fills on a slow device)
   const late = PAINTS_A_FRAME - paintsLeft >= PAINTS.least && perfClock.now() - paintsBegan > PAINTS.ms;
   if (!paintsLeft || late) {
     paintsWaiting = true;
     return false;
   }
+  paintsLeft--;
+  return true;
+}
+
+/** Whether a text painted at another ratio, drawn stretched meanwhile, may be painted again at this frame's (counted
+ *  apart, within the frame's time), else it waits for the next. */
+export function mayRestale(): boolean {
+  if (wholeNow) return true;
+  // (drawn stretched while the window's size moves, painted sharp once it stands)
+  if (sizeMoving() || !restalesLeft || !paintsLeft || perfClock.now() - paintsBegan > PAINTS.ms) {
+    paintsWaiting = true;
+    return false;
+  }
+  restalesLeft--;
   paintsLeft--;
   return true;
 }

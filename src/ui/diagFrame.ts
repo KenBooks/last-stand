@@ -22,9 +22,11 @@ export const FRAME_LOOK: PanelLook = {
 
 let accentFor = '';
 let accentNow = '#e2c07e';
-/** The page's accent now (`--accent`: a class sets its own), read again only as the body's classes change. */
+/** The page's accent now (`--accent`: a class sets its own), read again only as the body's classes change. Not as
+ *  the root's style changes: it holds the scales alone (ui/scale.ts), new every frame of a window's drag, and each
+ *  read styled the whole page again in the middle of the kit's frame, 30 ms of a village's on the lent 3060 (#1236). */
 export function accent(): string {
-  const key = document.body.className + (document.documentElement.getAttribute('style') ?? '');
+  const key = document.body.className;
   if (key !== accentFor) {
     accentFor = key;
     accentNow = getComputedStyle(document.body).getPropertyValue('--accent').trim() || accentNow;

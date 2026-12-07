@@ -10,6 +10,17 @@
   phase held 111 ms, against the commit before's 271 and 132. That 111 to 146 ms frame is the war cry's own and comes
   with the row hidden too; not looked into.
 - `--scenario resolution` changes 75/50/25/100% twelve times through the real Performance menu, resumes with Escape after each, and traces GPU storage/release churn plus key event dispatch delay. It is a measure of this workflow, not a synthetic renderer setter. An initial pause-menu Skia compile stall is reported separately from resolution picks; do not call it the reported keyboard-only freeze while the scene animates. Local runs at two render sizes did not reproduce that 5–10 s symptom; use a manual recording from the affected device for its event/frame correlation.
+- `--scenario drag` drags the browser's own window by its edge as the owner did (#1236: "FPS drops to 30 if I resize
+  aggressively", "cut 1/3 of width, then expand back, and do it 10 times in a row"): a new width every 16 ms by CDP's
+  `Browser.setWindowBounds`, to 2/3 of the window and back in 500 ms, ten times (`drag.mjs`), its phases still
+  before, dragging and still after. The lab's `resize --drag` emulates each size inside a window that never changes,
+  so it never meets the browser's own costs of a resize (the page restyled whole, the browser's main thread's 5 to
+  9 ms a frame). On the shared 4070 Ti, loaded, it found a dragged frame's page work of 16.7 ms: `getComputedStyle`
+  for the safe-area insets and the root's scale variables written each size (a whole page restyled each frame),
+  and the bar's sculpting worker making a piece for each scale it passed, 8 to 20 ms of a core a frame, a piece
+  painted on the page as each came. **A worker's thread is named by its script** (`workerScripts` in
+  `analyze.mjs`: the trace calls every worker `DedicatedWorker thread`, so its calls' and its JS samples' scripts):
+  `DedicatedWorker thread barSculpt.worker` found it at once.
 
 The stalls harness (`README.md`): the game played in the installed Chrome on this machine's GPU, traced, for the stalls the lab's Chromium never shows (Chrome on Windows holding its GPU process up while it builds a Skia program the page needs).
 

@@ -7,7 +7,7 @@ Notes on areas too long for their directory's AGENTS.md, each read before changi
 - `src/core/AGENTS.md`'s: `sight.md` (what hides the hero, what he sees, what thins), `quality.md` (the quality levels and Auto), `webgpu.md`, `audio.md` (the sounds and the music's playing), `shaders.md` (compiling programs), `views.md` (the views and the aim).
 - `src/world/AGENTS.md`'s: `curios.md` (Odo's curios: the pieces' models, their rooms, the register's sketches), `village.md`, `village-grass.md`, `village-rooms.md`, `fire.md`, `simple-trees.md`.
 - `src/game/AGENTS.md`'s: `warm-up.md` (the warm-up at boot and after it, the boot's pipelines).
-- `src/ui/AGENTS.md`'s: `ui-bag-open.md` (the bag's opening frame's cost), `ui-bar.md` (the bottom bar's sculpted look), `ui-coop.md`, `ui-loading.md` (the loading screen, the hero selection screen), `ui-menus.md` (the pause menu, its overlays, cloud saves).
+- `src/ui/AGENTS.md`'s: `ui-bag-open.md` (the bag's opening frame's cost), `ui-bar.md` (the bottom bar's sculpted look), `ui-coop.md`, `ui-loading.md` (the loading screen, the hero selection screen), `ui-menus.md` (the pause menu, its overlays, cloud saves), `ui-resize.md` (a window resized: the scales' wait, the engine's targets).
 
 The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 

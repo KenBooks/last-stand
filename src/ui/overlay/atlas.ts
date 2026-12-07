@@ -142,6 +142,9 @@ function sideFor(ratio: number): number {
   return Math.min(MOST_SIDE, Math.max(SIDE_MIN, grown) * roomier);
 }
 
+/** Whether labels painted at `ratio` want a larger atlas than this one (it's grown for them as it's next packed). */
+export const atlasOutgrown = (ratio: number): boolean => sideFor(ratio) > side;
+
 /**
  * Empties the atlas, for labels painted at up to `ratio` canvas pixels per px of their art: every slot is free again,
  * and the atlas is the size for that ratio (made again on its next use when that changed: the labels' material takes

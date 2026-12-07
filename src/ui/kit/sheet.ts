@@ -29,7 +29,7 @@ import { isSlider, isTicked, slider, tickBox } from './formControls';
 import { isScrolling, scrolls } from './scroll';
 import { scrollBar } from './scrollBar';
 import { collapseFlow, fitText, flowOf } from './sheetFlow';
-import { uiScales } from '../scale';
+import { sizeMoving, uiScales } from '../scale';
 import { BODY, SKIPPED, aroundKey, isText, now, ownKey, whole, type Gathered, type Mark, type Rule, type Sheet,
   type SheetText } from './sheetRules';
 import { animatedNow, entering, gather, step } from './sheetParts';
@@ -652,6 +652,13 @@ export class SheetTree implements Forwarded {
     if (style.inSteps && node.firstAt === kitFrame()) {
       this.unfinished = true;
       // (its children not followed yet: never settled, or a frame following only what isn't would pass it by)
+      node.lively = true;
+      return;
+    }
+    // (a shut panel's children wait while the window's size moves, followed whole once it stands: a stowed lobby's
+    // inventory and stash, unseen, sent 90 changes a frame of a village's live resize, #1236)
+    if (node.shut && sizeMoving()) {
+      this.unfinished = true;
       node.lively = true;
       return;
     }

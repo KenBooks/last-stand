@@ -1,7 +1,7 @@
 // The stalls' analysis and report (tools/stalls): a made-up trace and recording, each piece put on the page's clock.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, selfTimes, shortName, underOf } from '../analyze.mjs';
+import { analyze, scriptName, selfTimes, shortName, threadNames, underOf } from '../analyze.mjs';
 import { measureText, roundsText, summaryText } from '../report.mjs';
 
 const MARK = 'stalls:start';
@@ -43,6 +43,30 @@ test('names a C++ function by its type and method', () => {
   assert.equal(shortName(RASTER), 'RasterDecoderImpl::DoRaster');
   assert.equal(shortName('ThreadControllerImpl::RunTask'), 'ThreadControllerImpl::RunTask');
   assert.equal(shortName('void (anonymous namespace)::Run()'), 'Run');
+});
+
+test('names a worker\'s thread by its script, the build\'s hash left off', () => {
+  const worker = { pid: PAGE.pid, tid: 91 };
+  const url = 'http://localhost:4173/assets/barSculpt.worker-Ab12Cd34.js';
+  // (a worker named by its JS samples alone: the module it imports first, its own script among them)
+  const sampled = { pid: PAGE.pid, tid: 92 };
+  const nodes = [
+    { id: 1, callFrame: { url: 'http://localhost:4173/assets/textures-Zx98Yw76.js' } },
+    { id: 2, callFrame: { url: 'http://localhost:4173/assets/pbr.worker-Qq11Rr22.js' } },
+  ];
+  const events = [
+    ...trace(),
+    { ph: 'M', name: 'thread_name', ...worker, args: { name: 'DedicatedWorker thread' } },
+    { ph: 'X', name: 'FunctionCall', ...worker, ts: 1, dur: 1, args: { data: { url } } },
+    { ph: 'M', name: 'thread_name', ...sampled, args: { name: 'DedicatedWorker thread' } },
+    { ph: 'P', name: 'Profile', ...sampled, id: '0x2', args: { data: { startTime: 1 } } },
+    { ph: 'P', name: 'ProfileChunk', pid: sampled.pid, tid: 0, id: '0x2', args: { data: { cpuProfile: { nodes } } } },
+  ];
+  const names = threadNames(events);
+  assert.equal(names.get(`${worker.pid}:${worker.tid}`), 'Renderer DedicatedWorker thread barSculpt.worker');
+  assert.equal(names.get(`${sampled.pid}:${sampled.tid}`), 'Renderer DedicatedWorker thread pbr.worker');
+  assert.equal(names.get(`${PAGE.pid}:${PAGE.tid}`), 'Renderer CrRendererMain');
+  assert.equal(scriptName('/src/ui/barSculpt.worker.ts?worker_file&type=module'), 'barSculpt.worker');
 });
 
 test('puts the trace on the page\'s clock and finds the program built in the stall', () => {

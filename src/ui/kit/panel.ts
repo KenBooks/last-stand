@@ -15,7 +15,7 @@ import { drawWrapped, wrapText, wrappedHeight, type TextAlign } from './wrap';
 import { drawRuns, layRuns, runsReach, runsWidths } from './runLayout';
 import { contentOf, type Text } from './panelText';
 import type { Run } from './runs';
-import { engineCanvas } from '../../engine/index';
+import { canvasWidthNext, engineCanvas } from '../../engine/index';
 import { scrolledOut } from './scrolledOut';
 import { isScrolling } from './scroll';
 import { overChanged } from '../../engine/frameChanged';
@@ -24,7 +24,8 @@ import { overFrame } from '../../core/renderer';
 import { LAYERS, layer, makingScreen, placedBefore, screenNow } from './panelLayers';
 export { LAYERS, everyLayer, layer } from './panelLayers';
 import {
-  beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, kitFrame, mayPaint, paintMissed, paintWhole,
+  beginFrame, beginPaints, countLayoutRead, countRemoved, countSent, kitFrame, mayPaint, mayRestale, paintMissed,
+  paintWhole,
 } from './kitCounts';
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
@@ -84,8 +85,10 @@ export class Panel {
   private poolSeen = false;
   /** whether this panel was seen on the last `releaseTree` pass */
   private wasSeen = false;
-  /** whether this panel currently has a text/picture waiting to be painted or bound */
+  /** whether this panel currently has a text/picture waiting to be painted or bound (painted at another ratio too,
+   *  drawn stretched meanwhile), and whether it draws none (`blank`: nothing painted to draw) */
   private unpainted = false;
+  private blank = false;
   /** counts across this subtree (including `this`), for O(1) skips in `releaseTree` and `refreshTree` */
   private subtreeTexts = 0;
   private subtreeWrapped = 0;
@@ -198,6 +201,7 @@ export class Panel {
     if (hadText !== hasText) this.bumpTexts(hasText ? 1 : -1);
     if (hadWrapped !== hasWrapped) this.bumpWrapped(hasWrapped ? 1 : -1);
     this.paintedAt = 0;
+    this.blank = hasText;
     this.setUnpainted(hasText);
   }
 
@@ -355,6 +359,7 @@ export class Panel {
       text.label.show({ w, h, paint });
     }
     this.paintedAt = 0;
+    this.blank = true;
     this.setUnpainted(true);
     this.sized();
   }
@@ -609,6 +614,23 @@ export class Panel {
     for (const child of this.children) child.refreshTree(ratio, seen, scalesChanged, layoutRan, repacked);
   }
 
+  /** It and every panel inside it written again at the scale it has now, where it was written at another
+   *  (`rescaleAhead`): its layout, its words' box and its look. */
+  rescaleTree(): void {
+    this.rescale();
+    for (const child of this.children) child.rescaleTree();
+  }
+
+  /** It written again at the scale it has now, where it was written at another. */
+  private rescale(): void {
+    const k = this.scale();
+    if (this.removed || this.writtenAt === k) return;
+    this.writtenAt = k;
+    uiRestyle(this.id, this.styleFloats());
+    if (this.text) uiContent(this.id, contentOf(this.text, k));
+    uiRelook(this.id, lookFloats(this.fullLook(), k));
+  }
+
   /** Its texts not seen give their slots back, and those of every panel inside it: done for the whole screen before
    *  any is painted, so a page scrolled paints what came into view into the slots of what left it. */
   releaseTree(seenRound: boolean): void {
@@ -635,6 +657,7 @@ export class Panel {
       this.text?.label.release();
     }
     this.paintedAt = 0;
+    this.blank = !!this.text;
     if (this.text) this.setUnpainted(true);
     if (this.boundSlot) {
       this.boundSlot = null;
@@ -650,7 +673,7 @@ export class Panel {
     const seen = this.seenIn(seenRound);
     if (!seen) return;
     if (!unshown && this.styleNow.display === 'none') return;
-    if (this.text && (this.unpainted || !this.text.label.slot) && this.text.w > 0) out.push(this.text.text);
+    if (this.text && (this.blank || !this.text.label.slot) && this.text.w > 0) out.push(this.text.text);
     for (const child of this.children) child.unpaintedTree(seen, out, unshown);
   }
 
@@ -697,7 +720,11 @@ export class Panel {
       }
       const paint = ratio * k;
       const label = text.label;
-      if ((!label.slot || label.painted !== paint) && mayPaint()) {
+      // (one painted at another ratio is drawn stretched till it's painted again, in its own count of a frame: a
+      // window dragged by its edge is a new ratio every frame, and each was every text of the UI painted, #1236)
+      const stale = !!label.slot && label.painted > 0 && label.painted !== paint;
+      const missing = !label.slot || !label.painted;
+      if ((missing && mayPaint()) || (stale && mayRestale())) {
         label.paint(paint);
         if (label.refused) {
           // (free any warm idle slots and retry once before declaring the atlas full)
@@ -711,9 +738,10 @@ export class Panel {
       }
       // A repack can displace a settled picture after this frame's paints are spent. Keep it queued
       // for the next frame and stop the engine from sampling the slot's new contents.
-      const slot = label.painted === paint ? label.slot : null;
-      const paintedAt = slot ? paint : 0;
-      this.setUnpainted(!slot);
+      const slot = label.painted > 0 ? label.slot : null;
+      const paintedAt = slot ? label.painted : 0;
+      this.blank = !slot;
+      this.setUnpainted(!slot || paintedAt !== paint);
       if (this.boundSlot !== slot || this.paintedAt !== paintedAt) {
         this.boundSlot = slot;
         this.paintedAt = paintedAt;
@@ -781,6 +809,7 @@ export function textsUnpainted(): string[] {
   return out;
 }
 
+
 /** The fields of `next` that differ from `now`'s, named (what a still frame's harness says changed). */
 function fieldsChanged(now: object, next: object): string {
   const was = now as Record<string, unknown>;
@@ -805,27 +834,59 @@ let lastRatio = -1;
 let lastScales = { hud: -1, ui: -1, touch: -1, panes: -1, bar: -1 };
 let lastScreen = '';
 
+/** what a harness holds (`lab resize --drag --canary`), each as before #1236's fix where false: `rescale` writes
+ *  the panels at a new scale ahead of the frame's ticks (`rescaleAhead`), `ratio` lays them out on the canvas's
+ *  width as the frame will draw it (`pixelsWide`) */
+export const RESIZE_AHEAD = { rescale: true, ratio: true };
+
+/** The canvas's pixels across as this frame draws it: it's resized in the frame's draw, after the panels, and read
+ *  off the canvas the panels took the window's ratio as the width before over the window now, so every frame of a
+ *  window dragged by its edge drew the whole UI scaled a few percent and moved for that frame (#1236, from play:
+ *  "skill bar flickers"). */
+function pixelsWide(canvas: HTMLCanvasElement): number {
+  return RESIZE_AHEAD.ratio ? canvasWidthNext() : canvas.width;
+}
+
+/** Whether the scales differ from those the panels were last written at (`refreshPanels`'s `lastScales`). */
+const scalesMoved = (): boolean => uiScales.hud !== lastScales.hud || uiScales.ui !== lastScales.ui
+  || uiScales.touch !== lastScales.touch || uiScales.panes !== lastScales.panes || uiScales.bar !== lastScales.bar;
+
+/** Where the scales changed since the panels were written, every panel written again at its scale now and laid out
+ *  on the window now, before the frame's ticks read a box: a box read after (a sheet's row from its width, a
+ *  wrapped text's width, the bag's room) is then laid out at the scale it's read with. Written in `refreshTree`
+ *  after the ticks, every box read in a frame of a new scale was the scales before's read over the scales now, and
+ *  a window dragged smaller drew the inventory's first row 4 cells wide, its cells 150 to 210 px off, in every frame
+ *  of the drag, larger its title some 20 px off (#1236, from play: "inventory tries to relayout itself in 4
+ *  columns"; `lab resize --drag --bag`). It costs a layout more in the frame, what `refreshTree` wrote is the same. */
+function rescaleAhead(canvas: HTMLCanvasElement): void {
+  if (!RESIZE_AHEAD.rescale || !scalesMoved()) return;
+  uiScreen(innerWidth, innerHeight, pixelsWide(canvas) / Math.max(1, innerWidth));
+  for (const panel of roots) panel.rescaleTree();
+  uiLayout();
+}
+
 /** Every panel brought up to date before the engine's frame (the screen's size and ratio, each text painted), all
  *  of them shown or not. */
 function refreshPanels(shown: boolean): void {
   const canvas = engineCanvas();
   if (!canvas) return;
+  rescaleAhead(canvas);
   // (an animation's step may make the first panel, and the screen's with it)
   overFrame.part('render: before the panels');
   beginFrame();
   overFrame.part('render: the panels\' sheets followed');
   const screen = screenNow();
   if (!screen) return;
-  uiScreen(innerWidth, innerHeight, canvas.width / Math.max(1, innerWidth));
+  const across = pixelsWide(canvas);
+  uiScreen(innerWidth, innerHeight, across / Math.max(1, innerWidth));
   screen.show(shown);
   // (shown again after a draw apart, which faded it out: `hidePanels`)
   screen.look({ opacity: 1 });
   const ratio = G.renderer.getPixelRatio();
-  const screenKey = `${innerWidth}x${innerHeight}@${canvas.width}`;
+  const screenKey = `${innerWidth}x${innerHeight}@${across}`;
   const screenChanged = screenKey !== lastScreen;
   lastScreen = screenKey;
-  const scalesChanged = ratio !== lastRatio || uiScales.hud !== lastScales.hud || uiScales.ui !== lastScales.ui
-    || uiScales.touch !== lastScales.touch || uiScales.panes !== lastScales.panes || uiScales.bar !== lastScales.bar;
+  const scalesChanged = ratio !== lastRatio || scalesMoved();
   if (scalesChanged) {
     lastRatio = ratio;
     lastScales = { ...uiScales };
