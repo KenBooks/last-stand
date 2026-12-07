@@ -45,6 +45,7 @@ import { flash, release, type LightSlot } from '../fx/lights';
 import { glowDoors } from './doorGlow';
 import { lampReachBy, lampsOut, lightLamp, placeLamps, type LampPlace } from '../core/lamps';
 import { bakeLampShadows } from '../world/lampAtlas';
+import { TRIAL } from './trialState';
 
 export interface VillageHooks {
   /** `object` used: its panel, its card or its screen opened */
@@ -458,7 +459,8 @@ export { armedEverywhere } from './yardBounds';
  *  cast (Kenneth's round 9 of #1130). (The yard's own test is its data's: the foes ask it, with nothing of the
  *  village's to load.) */
 export function inYard(x: number, z: number): boolean {
-  return !G.arena.room && inYardGround(x, z);
+  // (and in the stone chamber while its trial is fought: game/trialFight.ts)
+  return TRIAL.on || (!G.arena.room && inYardGround(x, z));
 }
 
 /** The hand and labels already on screen when a menu takes the pointer.
