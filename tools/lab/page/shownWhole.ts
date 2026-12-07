@@ -10,7 +10,7 @@
 // is read through it: new pipelines held back as a busy GPU holds them and a box drawn that asks for one of its own
 // must be counted here and noted there, by name, with how long it lasted.
 import type { Lab, Pictured, Report, Screen } from './lab';
-import { PIPELINES, releaseHeld } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, releaseHeld, type PipelineAsked } from '../../../src/engine/pipelinesAside';
 import { LEFT_OUT, type Stretch, WHOLE_ENDS, watchLeftOut } from '../../../src/engine/leftOutWatch';
 import { RUST, rustSwitching } from '../../../src/engine';
 import { G } from '../../../src/state';
@@ -22,6 +22,8 @@ import { buildingBehind } from '../../../src/game/behind';
 import { perfClock } from '../../../src/ui/perfHud';
 import { boxOfItsOwn } from './rustReveal';
 import { openVillageHud, standOnTheSquare } from './uiVillageHud';
+import { atEachStart, firstPick, onFirstHall, unwaitedFor, watchSet }
+  from './shownWholePick';
 
 export interface ShownWholeOptions {
   /** Auto's read of another level played (`probeEvents`): the level gone to and back from the one booted */
@@ -43,6 +45,9 @@ const SETTLE_MOST = 900;
 const AFTER_FRAMES = 6;
 /** the most frames of an event pictured: the first ones that leave a draw out */
 const PICTURED_MOST = 2;
+/** whether frames that leave a draw out are pictured: not after a first visit's pick, where the page's screenshot
+ *  never came back (`lab.screen` hung there, the hero chosen by the screen's own close) */
+let picturing = true;
 
 /** the frames the canary's pipelines are held back for */
 const HELD_FRAMES = 40;
@@ -91,7 +96,7 @@ async function watch(
     const leftOut = PIPELINES.unready;
     seen.leftOut += leftOut;
     if (leftOut > 0) seen.framesLeftOut++;
-    if (leftOut > 0 && pictured < PICTURED_MOST) {
+    if (leftOut > 0 && picturing && pictured < PICTURED_MOST) {
       pictured++;
       const note = `${leftOut} draws left out on it, ${PIPELINES.compiling} pipelines compiling`;
       pictures.push(await lab.screen(`${event.name}: frame ${seen.frames} after it`, [note]));
@@ -252,6 +257,41 @@ function canaryProblems(caught: Caught): string[] {
   return problems;
 }
 
+/** Where a measure's findings go, and how an event's frames are judged. */
+interface Findings { lines: string[]; problems: string[]; moments: Pictured[]; judge: (seen: Watched) => void }
+
+/** Pipelines in words, each by what it is. */
+const named = (asked: PipelineAsked[]): string => asked.map((pipeline) => pipeline.what).join('; ');
+
+/**
+ * A first visit's hero chosen on the hero selection screen (`shownWholePick.ts`): the pick's frames judged as any
+ * event's, then the village at each of its starts, and what their frames set that the boot never waited for (from
+ * play, K74F-VDJ9: left out for 3.4 s on a busy GPU); the command's canary is read so too (`measureShownWhole`).
+ */
+async function judgeFirstPick(lab: Lab, found: Findings): Promise<void> {
+  const { lines, problems } = found;
+  lines.push(`a first visit's hall at its reveal: ${behindSaid()}`);
+  const set = watchSet();
+  try {
+    found.judge(await watch(lab, firstPick(lab), found.moments));
+  } finally {
+    set.stop();
+  }
+  const shown = { name: 'as the pick left him', set: set.asked.size, late: unwaitedFor(set.asked) };
+  // (the other starts are said, not judged: a boot opens on one, the one its last wait drew, and the others are
+  // reached by a walk, whose pipelines the warm-ups behind the lobby ready)
+  for (const start of [shown, ...await atEachStart(lab)]) {
+    const other = start === shown ? '' : ' (another start than this boot\'s)';
+    lines.push(`the village ${start.name}${other}: ${start.set} scene pipelines set, ${start.late.length} of them `
+      + `never waited for by the boot${start.late.length ? `: ${named(start.late)}` : ''}`);
+  }
+  if (shown.late.length) {
+    problems.push(`a first visit's village ${shown.name}: drawn with ${shown.late.length} pipelines the boot never `
+      + `waited for, left out on a busy GPU till they compile (K74F-VDJ9): ${named(shown.late)}`);
+  }
+  watchLeftOut();
+}
+
 const lineOf = (seen: Watched): string => `${seen.name}: ${seen.leftOut} draws left out over ${seen.framesLeftOut} `
   + `of ${seen.frames} frames, ${seen.late} pipelines first asked for in play`;
 
@@ -282,6 +322,9 @@ export async function measureShownWhole(lab: Lab, options: ShownWholeOptions): P
           + 'was shown with parts of the scene missing');
       }
     };
+    const first = onFirstHall();
+    picturing = !first;
+    if (first) await judgeFirstPick(lab, { lines, problems, moments, judge });
     if (options.returned) {
       lines.push(`the lobby of a return at its reveal: ${behindSaid()}`);
       (await returnEvents(lab, moments)).forEach(judge);
@@ -295,7 +338,7 @@ export async function measureShownWhole(lab: Lab, options: ShownWholeOptions): P
       for (const event of probeEvents(lab, from, options.probe)) judge(await watch(lab, event, moments));
       setQuality(from);
     }
-    for (const [where, stand] of options.returned || options.probe ? [] : stands) {
+    for (const [where, stand] of options.returned || options.probe || first ? [] : stands) {
       await lab.showOn(WINDOW);
       await stand();
       await lab.step(SETTLE);
@@ -306,12 +349,18 @@ export async function measureShownWhole(lab: Lab, options: ShownWholeOptions): P
     if (LEFT_OUT.stretches.length) {
       lines.push(`the game's own watch over those: ${watchSaid()}`);
     }
+    const set = first ? watchSet() : null;
     const caught = await canaryCaught(lab, []);
+    set?.stop();
+    const caughtLate = set ? unwaitedFor(set.asked).length : 0;
+    if (set) lines.push(`the canary's frames set ${caughtLate} pipelines never waited for by the boot (its box's)`);
+    if (set && caughtLate <= 0) problems.push('the canary was missed: its box\'s pipeline, asked late, went unseen');
     lines.push(`the canary, a pipeline held back ${HELD_FRAMES} frames: ${caught.held.leftOut} draws left out over `
       + `${caught.held.framesLeftOut} frames here; the game's watch: ${caught.noted?.note[1] ?? 'nothing noted'}`);
     problems.push(...canaryProblems(caught));
   } finally {
     lab.drawing = drawing;
+    picturing = true;
   }
   return { text: lines.join('\n'), problems, moments, counts };
 }

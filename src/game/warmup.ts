@@ -139,13 +139,14 @@ export async function compileTheBiome(villageFirst = true): Promise<void> {
   G.scene.add(staff, hand);
   // (nothing of the scene is three's to compile ahead; the page let go)
   await nextTask();
-  await sceneAhead();
+  await handSceneOver();
 }
 
-/** Whether the boot hands the scene over as it's built (`sceneAhead`): not a first visit's, which opens on the
- *  hall of heroes with the village hidden behind it. Handed over there, the village was 6 s more of the GPU's
- *  process's work under the loading screen (31.4 s to 37.8 s on a CPU, `npm run stalls -- --scenario boot`), for a
- *  place the first frames don't draw; the engine's own walk hands it over behind the hall, as before. */
+/** Whether the boot hands what the scene gains after its village over as it's built (`sceneAhead`): not a first
+ *  visit's, which opens on the hall of heroes. Its village is handed over all the same (`compileTheBiome`): it's
+ *  what the hero's pick shows, and left to the engine's own walk behind the hall, its pipelines were first asked
+ *  for there, queued behind the other heroes' compiles, and the village shown after the pick was the sky's colour
+ *  for 3.4 s where its ground and walls stood (report K74F-VDJ9, `npm run lab -- shownwhole --first --boot auto`). */
 let sceneAheadOn = true;
 
 /** the meshes `sceneAhead` has handed over: the boot calls it as the scene grows, and each call walks it all */
@@ -165,7 +166,12 @@ const AHEAD_SLICE_MS = 12;
  * hero's (`fightAhead`).
  */
 export async function sceneAhead(): Promise<void> {
-  if (!AHEAD.prepare || !sceneAheadOn) return;
+  if (sceneAheadOn) await handSceneOver();
+}
+
+/** All the scene shows handed to the engine now, whatever boot this is (`sceneAhead`). */
+async function handSceneOver(): Promise<void> {
+  if (!AHEAD.prepare) return;
   const handed = handedAhead;
   const stack: Node[] = [G.scene];
   let from = performance.now();

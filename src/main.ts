@@ -407,12 +407,8 @@ async function boot() {
   await warmLobby(firstVisit, loadingStep);
   ghostsWarmed();
   const { built: fightWarmed } = warmTheRest(loadingLeft);
-  if (firstVisit) {
-    void loadingLeft.then(() => want('heroes'));
-    openHeroSelect(G.player.cls.id, true);
-    showMenu(false);
-    lobbyLaidOut();
-  } else void loadingLeft.then(landscapeOnly);   // (a phone held upright is asked to turn as the village shows)
+  if (firstVisit) void loadingLeft.then(() => want('heroes'));
+  else void loadingLeft.then(landscapeOnly);   // (a phone held upright is asked to turn as the village shows)
   // (on WebGPU the lobby held 66 to 108 frames a second for the 8 s the fight warmed behind it, where under the loading
   // screen, in long slices, it takes a moment on a return; what a first visit hasn't done by then goes on behind)
   await loadingStep('Readying the fight', 0.7);
@@ -444,6 +440,7 @@ async function boot() {
   updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
   // (one full frame compiles the post-processing passes (bloom, grade...); drawn again until none of the pipelines
   // it draws with is still compiling, so the lobby is never shown with its ground left out: `sceneReady`)
+  if (firstVisit) await hallOverTheVillage();
   await sceneReady(render);
   // (and the bottom bar's sculpted pieces, made in a worker since the boot began: shown as they came, the bar
   // stood in pieces for the lobby's first second)
@@ -1092,6 +1089,20 @@ const floorUnder = (p: Player): number => p.obj.position.y;
 function focusFloor(focus: { pos: Vec3; player?: Player | null }): number {
   if (focus.player) return floorUnder(focus.player);
   return groundHeight(focus.pos.x, focus.pos.z) + focus.pos.y;
+}
+
+/**
+ * A first visit's village waited for, then the hall of heroes put up in its place for the boot's last wait: the
+ * village is what the hero's pick shows, and drawn there first its pipelines were asked for in play, behind the other
+ * heroes' warm-up, which a GPU compiles one at a time (`compileOnce`): from play on a new preview, the village shown
+ * with its ground and walls left out for 3.4 s after the pick ("white/blank scene again in village... only happens
+ * on cold startup", report K74F-VDJ9; `npm run lab -- shownwhole --first --boot auto`).
+ */
+async function hallOverTheVillage(): Promise<void> {
+  await sceneReady(render, undefined, false);
+  openHeroSelect(G.player.cls.id, true);
+  showMenu(false);
+  lobbyLaidOut();
 }
 
 /** A game opens at one of the village's places, at random. */

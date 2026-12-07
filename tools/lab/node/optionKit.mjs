@@ -78,10 +78,11 @@ export const COMMON_OPTIONS = {
   class: { kind: 'text', usage: 'name', help: 'the hero (ranger, warrior, mage; the last one used by default)' },
   boot: {
     kind: 'text',
-    usage: 'level[@pixels]',
+    usage: 'level[@pixels]|auto',
     help: 'the page booted as a device that settled on this quality (low@518400: a phone\'s), set as the player\'s '
       + 'setting: the boot\'s '
-      + 'warm-ups run at it, and the hero is built at its detail (High, the lab\'s own, by default)',
+      + 'warm-ups run at it, and the hero is built at its detail (High, the lab\'s own, by default); auto: the '
+      + 'setting Auto with no level settled, as a player who never chose one boots (a first visit\'s starts at Low)',
   },
   cold: {
     kind: 'switch',
