@@ -87,6 +87,10 @@ export const TUNE = tunable('rust', {
    *  particles covered the screen once over and more, and the S25 paid 4 ms for a third of it; 0: with the scene,
    *  as they were (a profile's part) */
   particlesQuarter: 1,
+  /** what's drawn at a quarter of the screen's pixels there laid over the cells of the screen it's drawn in alone
+   *  (Bulwark's `set_low_cells`, on in the engine by default): off, as #1248, which turns it on, is tabled (the S25
+   *  read that PR's whole 15.6 ms a frame against 11.8); 1: laid over the cells alone */
+  lowCells: 0,
   /** the effects (a skill's glows, rings and bursts: `isEffect` in quarter.ts) drawn with them at the barest level,
    *  in the same pass at a quarter of the screen's pixels (Bulwark's `set_effects_quarter`): the S25 paid 4.3 ms
    *  for what blends standing still in the crypt, the effects' looks 2.75 of it; 0: with the scene, whole, as they

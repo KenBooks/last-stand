@@ -205,6 +205,7 @@ export class Levels {
     engine.set_depth_kept(TUNE.depthKept > 0);
     engine.set_first_in_scene(TUNE.firstInScene > 0);
     engine.set_particles_quarter(TUNE.particlesQuarter > 0);
+    engine.set_low_cells(TUNE.lowCells > 0);
     engine.set_effects_quarter(TUNE.effectsQuarter > 0);
     engine.set_over_drawn(TUNE.overDrawn > 0);
     engine.set_fields_first(TUNE.fieldsFirst > 0);

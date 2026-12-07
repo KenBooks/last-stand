@@ -61,13 +61,13 @@ export class PlainSet {
   private makeAside(want: Making): () => boolean {
     const engine = this.core.engine;
     return pipelinesOf(() => {
-      engine.set_lit_mode(want.plain, want.direct);
-      engine.set_lit_mode(this.drawn.plain, this.drawn.direct);
+      engine.set_lit_mode(want.plain, want.direct, false);
+      engine.set_lit_mode(this.drawn.plain, this.drawn.direct, false);
     });
   }
 
   private switchTo(want: Making): void {
-    this.core.engine.set_lit_mode(want.plain, want.direct);
+    this.core.engine.set_lit_mode(want.plain, want.direct, false);
     this.drawn = { ...want };
     this.pending = null;
   }

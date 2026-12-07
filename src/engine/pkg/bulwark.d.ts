@@ -295,6 +295,11 @@ export class Engine {
      */
     kept(): number;
     /**
+     * How many of the screen's cells the particles drawn marked a frame or two ago, then how many there are
+     * (`Gpu::low_cells_marked`).
+     */
+    low_cells_marked(): Uint32Array;
+    /**
      * No outline from the next frame on.
      */
     no_outline(): void;
@@ -438,6 +443,11 @@ export class Engine {
      */
     ready_material_quarter(material: number, skinned: boolean, raw: boolean): void;
     /**
+     * A material's pipeline that draws it again at the screen's pixels (`set_sharp_drawn`) made ahead of its
+     * first draw there, for a mesh that's `skinned` or not: a game asks as it readies what bears lettering.
+     */
+    ready_material_sharp(material: number, skinned: boolean): void;
+    /**
      * Where the page writes the frame's records, with room for `count` of them. Growing it moves this module's
      * memory: the page takes its views of it again after each call.
      */
@@ -550,7 +560,7 @@ export class Engine {
      * The making of the scene's pipelines a game asks for (`Gpu::set_lit_mode`): by the lit shaders made for
      * the plain levels alone, and straight onto the screen.
      */
-    set_lit_mode(plain: boolean, direct: boolean): void;
+    set_lit_mode(plain: boolean, direct: boolean, bare: boolean): void;
     /**
      * The grade's look, a game's own over the frame (`Gpu::set_look`).
      */
@@ -560,6 +570,11 @@ export class Engine {
      * (`Gpu::set_looks_apart`).
      */
     set_looks_apart(on: boolean): void;
+    /**
+     * What's drawn at a quarter of the screen's pixels laid over the cells it's drawn in alone, or over all of the
+     * screen (`Gpu::set_low_cells`).
+     */
+    set_low_cells(on: boolean): void;
     /**
      * The marks laid on the world's surfaces (`Engine::set_marks`: `count` of `marks::FLOATS` numbers each).
      */
@@ -607,6 +622,13 @@ export class Engine {
      */
     set_quality(samples: number, shadow_size: number): void;
     /**
+     * What a game marks as bearing lettering (its records' `SHARP` flag, 8192: a sign's painted face, a label)
+     * drawn again at the screen's pixels where the scene is drawn at a share of them and laid onto the screen
+     * (`Gpu::set_sharp_drawn`): a far sign's letters, a few of the scene's pixels tall, are no laying's to bring
+     * back. Its pipelines are asked for ahead (`ready_material_sharp`).
+     */
+    set_sharp_drawn(on: boolean): void;
+    /**
      * The frame's sight, for the fog over what a watcher doesn't see (`Gpu::set_sight`).
      */
     set_sight(numbers: Float32Array | number[], rays: Uint16Array | number[]): void;
@@ -627,6 +649,18 @@ export class Engine {
      * and those added. Kept until set again.
      */
     set_sprites(blended: Float32Array | number[], added: Float32Array | number[]): void;
+    /**
+     * How a scene drawn at fewer pixels than the screen is laid onto it: through a cubic (`cubic`, its share
+     * of the laying, 0 to 1: five reads a pixel, as sharp as the scene's own pixels) and by one filtered read,
+     * which blurs it, for the rest; the cubic's `pull` (0.5
+     * Catmull-Rom's, more is sharper), whether it's held to the range of the texels round a pixel (`held`, a
+     * read more: no line of overshoot along an edge), and whether the frame's grain is added as it's laid
+     * (`grain_after`: a grain a screen pixel, where the grade's is a scene pixel scaled up with the frame);
+     * and how much finer the scene's maps are read for the scaling (`finer`: at 1 at the level a frame drawn at
+     * every screen pixel reads them, at 0 at the coarser one the scene's own pixels pick); and how far the laid
+     * frame is sharpened by the four pixels round each (`sharp`, 0 to 1: four reads a pixel more, 0 none).
+     */
+    set_upscale(cubic: number, pull: number, held: boolean, grain_after: boolean, finer: number, sharp: number): void;
     set_volume(id: number, cells: Uint8Array | number[]): void;
     /**
      * A run of kept records shown or not, each as its own flags leave it.
@@ -1076,6 +1110,7 @@ export interface InitOutput {
     readonly engine_keep: (a: number, b: number, c: number) => number;
     readonly engine_keep_over: (a: number, b: number) => void;
     readonly engine_kept: (a: number) => number;
+    readonly engine_low_cells_marked: (a: number, b: number) => void;
     readonly engine_no_outline: (a: number) => void;
     readonly engine_node_drawn_glows: (a: number) => number;
     readonly engine_node_locals: (a: number) => number;
@@ -1108,6 +1143,7 @@ export interface InitOutput {
     readonly engine_ready_material_apart: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_ready_material_layers: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_ready_material_quarter: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_ready_material_sharp: (a: number, b: number, c: number) => void;
     readonly engine_records: (a: number, b: number) => number;
     readonly engine_render: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly engine_render_over: (a: number) => void;
@@ -1133,9 +1169,10 @@ export interface InitOutput {
     readonly engine_set_light_of_its_own: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly engine_set_light_strength: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_lights_apart: (a: number, b: number, c: number) => void;
-    readonly engine_set_lit_mode: (a: number, b: number, c: number) => void;
+    readonly engine_set_lit_mode: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_look: (a: number, b: number, c: number) => void;
     readonly engine_set_looks_apart: (a: number, b: number) => void;
+    readonly engine_set_low_cells: (a: number, b: number) => void;
     readonly engine_set_marks: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_material_custom: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_material_params: (a: number, b: number, c: number, d: number) => void;
@@ -1148,11 +1185,13 @@ export interface InitOutput {
     readonly engine_set_plain_maps: (a: number, b: number) => void;
     readonly engine_set_plain_only: (a: number, b: number) => void;
     readonly engine_set_quality: (a: number, b: number, c: number) => void;
+    readonly engine_set_sharp_drawn: (a: number, b: number) => void;
     readonly engine_set_sight: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_set_sight_roofs: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_skinned_first: (a: number, b: number) => void;
     readonly engine_set_solids_uncut: (a: number, b: number) => void;
     readonly engine_set_sprites: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly engine_set_upscale: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly engine_set_volume: (a: number, b: number, c: number, d: number) => void;
     readonly engine_show_kept: (a: number, b: number, c: number, d: number) => void;
     readonly engine_stats: (a: number, b: number) => void;
@@ -1300,12 +1339,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1344: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1344_297: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1344_298: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2499: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2524: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1349: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1367: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1367_302: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1367_303: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2522: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2547: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1372: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
