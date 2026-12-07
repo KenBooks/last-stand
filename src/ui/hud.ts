@@ -582,8 +582,8 @@ export function updateHud(): void {
   const ol = h('.obj-line');
   const txt = r.duel ? duelObjective(r.duel)
     : r.phase === 'countdown' && r.held ? waitingFor(readying.guests)
-    : r.phase === 'countdown' ? `Wave ${r.wave} begins in ${Math.ceil(r.timer)}…`
-    : r.phase === 'fighting' ? `Eliminate all enemies (${r.remaining})`
+    : r.phase === 'countdown' ? `${r.training ? 'Training · ' : ''}Wave ${r.wave} begins in ${Math.ceil(r.timer)}…`
+    : r.phase === 'fighting' ? `${r.training ? 'Training · ' : ''}Eliminate all enemies (${r.remaining})`
     : r.phase === 'cleared' ? (G.player.active ? (r.training ? 'Leave training or repeat this wave' : 'Bank your spoils or continue') : 'The others decide')
     : G.player.out === 'watching' ? 'Watching your party' : G.player.out === 'banked' ? (r.training ? 'Training complete' : 'Spoils banked') : G.player.out === 'dead' ? 'Fallen' : 'The run is over';
 
