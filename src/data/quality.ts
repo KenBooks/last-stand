@@ -101,7 +101,7 @@ const SETTINGS = {
    *  the time between given to that one (`Player.pose`, `Enemy.animate`); the local hero every frame */
   poseEvery: { high: 1, medium: 1, low: 1, verylow: 2 },
   /** the floors' relief: the most steps down each view ray (core/parallax.ts), 0 = flat */
-  relief: { high: 12, medium: 0, low: 0, verylow: 0 },
+  relief: { high: 12, medium: 8, low: 0, verylow: 0 },
   /** the share of the screen's pixels each way the scene is drawn at (`setRenderQuality` in core/renderer.ts), laid
    *  onto the screen through the engine's cubic with its lettering drawn again at the screen's own pixels
    *  (docs/agents/upscale.md): a level's own, where it was the pause menu's Resolution, the player's to set at any
