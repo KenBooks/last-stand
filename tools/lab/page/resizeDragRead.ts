@@ -39,7 +39,7 @@ export interface DragRead {
   still: DragFrame[];
   drag: DragFrame[];
   /** the screen once the last size has stood: texts unpainted, the bar's pieces still being made, the HUD's scale */
-  after: { unpainted: number; making: boolean; scale: number };
+  after: { unpainted: number; making: boolean; scale: number; unfitted?: string | null };
   /** the HUD's scale before the drag, at the size the drag ends on */
   scaleBefore: number;
   /** the sets of the bottom bar's pieces made from the drag's start to its end */
@@ -153,6 +153,9 @@ export function dragProblems(read: DragRead): string[] {
   if ((read.movingStyled ?? 0) > DRAG_LIMITS.movingStyled) {
     problems.push(`${read.place}: the page's scales were written ${read.movingStyled} times while the size moved `
       + `(${DRAG_LIMITS.movingStyled} at the most: written once it stands)`);
+  }
+  if (read.after.unfitted) {
+    problems.push(`${read.place}: ${read.after.unfitted} once the last size stood`);
   }
   if (read.after.unpainted) {
     problems.push(`${read.place}: ${read.after.unpainted} texts were left unpainted once the last size stood`);

@@ -95,7 +95,8 @@ done, the longest):
 The 3060 ran its GPU at 54% of its peak clock through these (Loaner's note: P3, held back). Its village keeps 1 to 3
 frames of 50 to 55 ms in a drag of about 425, around the limit of 2 (`HAND_LIMITS.long`): the GPU's wait each time,
 the page's work under 50 (`--profile`: the longest stretches the render's own wait). Main's GPU wait was its targets
-made again and kept; what's left is the canvas's own size, which no engine change of ours reaches.
+made again and kept; what's left is the browser's own window resized, which no change of ours reaches (A real
+window dragged hard, below: the canvas held at one size took none of it).
 
 ## A real window dragged hard
 
@@ -130,8 +131,13 @@ work 432 ms a second against 587; the 3060 at 77 against 73, every second 71 or 
 
 What a dragged frame still costs most is outside the page: the GPU process's main thread presenting the swap chain
 (`DXGISwapChainImageBacking::Present` 1.9 ms still, 5.0 dragging on the 3060) and taking the page's commands
-(`CommandBufferService:PutChanged` 0.5 and 5.1), the canvas resized at every size. Holding the canvas's size while
-the size moves (a stretched frame till it stands) would take that, an engine change not made. The first drag of a
+(`CommandBufferService:PutChanged` 0.5 and 5.1). It isn't the canvas's own resize: an engine change held the canvas
+at one size while the size moved (grown with room to grow, the frame drawn at the window's size onto a texture of
+its own and copied into the canvas's corner, the canvas fitted once the size had stood 250 ms), and the drag made no
+new canvas size where main made 306, yet a dragged frame's `Present` stayed 5.4 ms against main's 5.5, `PutChanged`
+4.0 against 3.5, and it dragged at 78 frames a second against 80 (the 3060, exclusive, `--url
+this,ref:5a4ab1518`). So it's most likely Chrome's own window resized (its output surface made again at each size:
+inferred, not traced), which a page can't hold; the change was dropped. The first drag of a
 page held one to three frames of 150 to 240 ms on a fresh profile: Dawn building pipelines on its workers and the
 raster's flush (`DoEndRasterCHROMIUM::Flush`), Chrome's own caches cold. A second drag on the same page held none,
 its worst frame 56 ms (`--rounds 2`), so it's the profile's first meeting, which the stalls tool's fresh profile

@@ -47,7 +47,8 @@ another as each came, a real window dragged hard had the worker sculpt the whole
 frame, `npm run stalls -- --scenario drag`; its canary `SCULPT_PLANT.whileMoving`); any of the page's scales
 written while the size moved (`STYLED_MOVING` in `src/ui/scale.ts`: each written restyled the whole page, 4 to 6 ms
 of a real dragged frame; its canary `STYLED_PLANT.everySize`); and once the last size has
-stood 1000 ms, a text left unpainted, the bar's pieces still being made, or the HUD at another scale than before
+stood 1000 ms (and past the scene's own wait on the game's clock, `framesToStand`), the canvas not fitted to the
+window, a text left unpainted, the bar's pieces still being made, or the HUD at another scale than before
 the drag at that size. And the textures the page's WebGPU device made through the drag and never let go
 (`page/texturesMade.ts`: `createTexture` and `GPUTexture.destroy` wrapped), past one size's worth: wgpu's web
 backend never destroys a texture dropped, none was let go, and the drag after a drag waited 80 to 100 ms a frame for
@@ -59,8 +60,10 @@ own drag named it. A line names what the drag made and still held as its last si
 **Each dragged frame is held to its size once it has stood** (`page/resizeFlicker.ts`; from play on #1242's first
 push: "its not even remotely smooth, cause its flickering", "inventory tries to relayout itself in 4 columns", "skill
 bar flickers"). Every third frame of the drag the bottom bar's panels and the lobby's are read as drawn, with the
-bar's pixels; after the drag the window is put on each of those sizes again, 8 frames stepped, and a problem names
-each panel standing more than 1.5 px from where it stands then (`OFF_PX`), and more than 3% of the bar's pixels drawn
+bar's pixels; after the drag the window is put on each of those sizes again, stepped past the scene's own wait for
+the size to stand (`framesToStand` in `page/dragCounts.ts`: 19 frames, `HELD_SCENE.standsMs` and 4 more; stepped 8,
+133 ms, a size "stood" with the scene still held, and a held frame was held to a held frame), the canvas checked
+fitted to the window, and a problem names each panel standing more than 1.5 px from where it stands then (`OFF_PX`), and more than 3% of the bar's pixels drawn
 otherwise (`BAR_APART`: no pixel within 1 px of it in the stood frame within 40 levels, so a picture drawn stretched
 till the size stands, a shade softer, passes), with the bar's panels that differ most. The inventory's first row is
 counted in every frame (5 cells on a desktop). `--bag` drags the village with the inventory open; `--film` keeps a
