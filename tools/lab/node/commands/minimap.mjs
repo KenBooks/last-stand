@@ -4,7 +4,8 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab minimap`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'the minimap pictured close up as the player sees it (the village by day and at midnight, the crypt and '
+  summary: 'the minimap pictured close up as the player sees it (the village and the hall of heroes by day and at '
+    + 'midnight, the crypt and '
     + 'the Thornwood with foes round the hero at its reach), the whole screen at two of them, each checked drawn and '
     + 'inside the window; `--ab` holds each picture to main\'s (`--only crypt` the stands so named); `--shot` the '
     + 'Homestead\'s picture as he walks in, within 3 frames and never from a draw left out',
