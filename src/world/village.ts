@@ -226,6 +226,8 @@ export interface Village extends Biome {
   signArms: readonly BuiltArm[];
   /** the street lamps' lanterns, each lit by the lit shaders' lamps (`core/lamps.ts`; game/village.ts `lightLamps`) */
   lanterns: readonly Vec3[];
+  /** where each street lamp's post stands (x, z), in the order of `lanterns` (the minimap draws them) */
+  lampPosts: readonly (readonly [number, number])[];
   /** the hall of heroes' roof, ceiling and front wall (cut away over the hero inside, but through his eyes, as from
    *  above and over his shoulder they hid the room: game/village.ts) */
   hallCutaway: readonly Node[];
@@ -852,7 +854,9 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
   for (const { light } of stair) lights.push(light);
   // (the stair's lamps lit as the street lamps are, and casting as they do: lit by a point light of their own, dim
   // and never casting, the hero by one cast "no shadows FROM LIGHT, only from moon")
-  const lanterns = [...stair.map(({ lantern }) => lantern), ...stillBuilt(scene, () => buildStreetLamps(scene, M, obstacles))];
+  const lamps = [...stair, ...stillBuilt(scene, () => buildStreetLamps(scene, M, obstacles))];
+  const lanterns = lamps.map(({ lantern }) => lantern);
+  const lampPosts = lamps.map(({ post }) => post);
   yield;
   // (after the lamps, which keep off what stands: placed first, the posts moved lamps every lit check reads)
   const signArms = stillBuilt(scene, () => buildSignposts(scene,
@@ -907,6 +911,7 @@ export function* villageSteps(scene: Node): Generator<void, Village, undefined> 
     exits,
     trees,
     lanterns,
+    lampPosts,
     signArms,
     sight: sightOfThePlace(),
     hallCutaway: hall.cutaway,
@@ -2864,12 +2869,12 @@ function buildNoticeBoard(scene: Node, wall: Wall, M: Mats): void {
 /** A lamp post at (x, z) by the stair: where its lantern is lit (lit by the lit shaders' lamps, as a street lamp),
  *  and a point light there of no strength, one of the village's 10 (a count every lit program is made for). */
 function buildLamp(scene: Node, x: number, z: number, M: Mats,
-  obstacles: Obstacle[]): { light: PointLight; lantern: Vec3 } {
+  obstacles: Obstacle[]): { light: PointLight; lantern: Vec3; post: [number, number] } {
   const lantern = lampPost(scene, x, z, x < 0 ? 0 : Math.PI, M, obstacles);
   const light = new PointLight(LAMPS.color, 0, 1, 2);
   light.position.copy(lantern);
   scene.add(light);
-  return { light, lantern };
+  return { light, lantern, post: [x, z] };
 }
 
 /** The point lights under `scene` that cast shadows. */
@@ -2985,9 +2990,9 @@ const WHITE = new Color(1, 1, 1);
 /**
  * The street lamps along the roads, a post every `STREET.every` m on alternate sides, each its lantern over the road
  * (from play: "its dark so we need lights in the village"), and their lanterns, where the lit shaders' lamps light
- * (`core/lamps.ts`, game/village.ts `lightLamps`).
+ * (`core/lamps.ts`, game/village.ts `lightLamps`), each with where its post stands.
  */
-function buildStreetLamps(scene: Node, M: Mats, obstacles: Obstacle[]): Vec3[] {
+function buildStreetLamps(scene: Node, M: Mats, obstacles: Obstacle[]): { lantern: Vec3; post: [number, number] }[] {
   const spots: { x: number; z: number; turn: number }[] = [];
   // (the stair's lamps, hung by `buildLamp` with their lights, are lamps too)
   const lamps: Spot[] = [-1, 1].map((s) => [TERRACE.x + s * LAMPS.x, LAMPS.z]);
@@ -3035,7 +3040,9 @@ function buildStreetLamps(scene: Node, M: Mats, obstacles: Obstacle[]): Vec3[] {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     place(x, z, a + Math.PI);
   }
-  return spots.map((spot) => lampPost(scene, spot.x, spot.z, spot.turn, M, obstacles));
+  return spots.map((spot) => ({
+    lantern: lampPost(scene, spot.x, spot.z, spot.turn, M, obstacles), post: [spot.x, spot.z],
+  }));
 }
 
 // --- the trees ------------------------------------------------------------------------------------------------------

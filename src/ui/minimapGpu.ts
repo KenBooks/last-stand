@@ -20,7 +20,8 @@ import { forgetRoomShot } from './roomShot';
 import type { RoomId } from '../data/houses';
 import { state as props } from '../world/destructible';
 import { villageTrees } from '../world/villageTreesSeen';
-import { minimapNight, nightLightsKey } from './villageMinimapNight';
+import { minimapNight } from './villageMinimapNight';
+import { lampsKey } from './villageMinimapLamps';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
 
@@ -233,7 +234,7 @@ export class MinimapGpu {
     const baseKey = (inRun
       ? `mm-r|${G.arena.biome}|${G.arena.portals.length}|${props.rev}|${side.toFixed(2)}`
       : room ? `mm-h|${room}|${roomMapKey(room)}|${side.toFixed(2)}`
-      : `mm-v|${villageTrees.length}|${minimapNight()}|${nightLightsKey()}|${side.toFixed(2)}`);
+      : `mm-v|${villageTrees.length}|${minimapNight()}|${lampsKey()}|${side.toFixed(2)}`);
     const margin = zoom > 1 ? MAP_MARGIN * inner : 0;
     const toPanel = inner / REF_W;
     const nowMs = performance.now();

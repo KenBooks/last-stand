@@ -29,12 +29,6 @@ export function minimapNight(): number {
   return Math.round(night * NIGHT_STEPS) / NIGHT_STEPS;
 }
 
-/** What the night's plan is drawn with, to tell when it's out of date: the lamps the village has been built with. */
-export function nightLightsKey(): string {
-  const village = G.arena?.village;
-  return village ? `${village.lanterns.length}` : 'none';
-}
-
 /** The plan drawn on `c` dimmed to the night's, over `cover` m round its middle at `s` px a metre. */
 export function dimForNight(c: CanvasRenderingContext2D, s: number, cover: number): void {
   c.save();
@@ -61,7 +55,8 @@ function pool(c: CanvasRenderingContext2D, s: number, x: number, z: number, ligh
   c.fill();
 }
 
-/** The night's lights over the plan on `c`, `s` px a metre: the street lamps, and the campfire, each added onto the plan. */
+/** The night's lights over the plan on `c`, `s` px a metre: the street lamps and the campfire, each added onto
+ *  the plan. */
 export function lightTheNight(c: CanvasRenderingContext2D, s: number): void {
   c.save();
   c.globalCompositeOperation = 'lighter';

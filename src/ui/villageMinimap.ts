@@ -29,7 +29,8 @@ import { crown, PROP_LOOK } from './minimapProps';
 import { atMostPixels, GATE_MOUTH, gateMark, sharpPixels, sharpWanted, stepped } from './minimapArena';
 import { DETAIL_FROM, fountainDetail, mottleGround, paveInStones, roofCourses } from './villageMinimapDetail';
 import { drawHallInside } from './villageMinimapHall';
-import { dimForNight, lightTheNight, minimapNight, nightLightsKey } from './villageMinimapNight';
+import { dimForNight, lightTheNight, minimapNight } from './villageMinimapNight';
+import { drawStreetLamps, lampsKey } from './villageMinimapLamps';
 import { mulberry } from '../util';
 
 /** the ground outside the palisade and within it: a dark wood, a meadow */
@@ -456,6 +457,7 @@ function drawVillage(c: CanvasRenderingContext2D, drawing: Drawing): void {
   drawCampfire(c, s);
   drawTrees(c, drawing);
   drawBuilt(c, s, detail);
+  drawStreetLamps(c, s);
   dot(c, s, 0, 0, FOUNTAIN.r * s + RIM_WIDTH, STONE);
   dot(c, s, 0, 0, FOUNTAIN.r * s, WATER);
   if (detail) fountainDetail(c, s, FOUNTAIN.r, RIM_WIDTH);
@@ -588,9 +590,9 @@ function drawClose(c: CanvasRenderingContext2D, width: number, s: number, zoom: 
   const z = Math.round(middle.z / step) * step;
   const side = view * CLOSE.views;
   const px = Math.min(CLOSE.most, stepped((wanted * s * side) / width));
-  const key = `${x}|${z}|${side}|${px}|${villageTrees.length}`;
+  const key = `${x}|${z}|${side}|${px}|${villageTrees.length}|${lampsKey()}`;
   const drawnAs = (kept: Kept, dark: boolean) => (): HTMLCanvasElement =>
-    keptAs(kept, dark ? `${key}|${nightLightsKey()}` : key, px, (own) => {
+    keptAs(kept, dark ? `${key}|night` : key, px, (own) => {
       const k = px / (side * s);
       own.scale(k, k);
       own.translate((side / 2 - x) * s, (side / 2 - z) * s);
@@ -613,9 +615,9 @@ export function drawVillageOnMinimap(c: CanvasRenderingContext2D, width: number,
     drawClose(c, width, s, zoom, middle, wanted, night);
   } else {
     const px = sharpPixels(c, width);
-    const key = `${villageTrees.length}|${px}`;
+    const key = `${villageTrees.length}|${lampsKey()}|${px}`;
     const drawnAs = (kept: Kept, dark: boolean) => (): HTMLCanvasElement =>
-      keptAs(kept, dark ? `${key}|${nightLightsKey()}` : key, px, (own) => {
+      keptAs(kept, dark ? `${key}|night` : key, px, (own) => {
         own.scale(px / width, px / width);
         own.translate(width / 2, width / 2);
         drawVillage(own, { s, detail: (px * s) / width >= DETAIL_FROM, near: null, night: dark });
