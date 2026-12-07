@@ -97,7 +97,7 @@ const DEVIATION = 1.4826;
 
 /** How far the median of `values` may be off: its standard error, from their median deviation (a round a stray
  *  load fell on counts for little). */
-function medianError(values: number[]): number {
+export function medianError(values: number[]): number {
   if (values.length < 2) return Infinity;
   const middle = medianOf(values);
   const deviation = medianOf(values.map((value) => Math.abs(value - middle)));

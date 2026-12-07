@@ -103,6 +103,23 @@ over him, a roof in three layers, and a doorway into a room he sees a sector of.
    they lay past its ghost as a pale bar ("this white line doesn't belong there").
 10. **The roof goes whole with the camera over the room too**, he outside it (`under` in `engine/seeKinds.ts`; the
    owner's rule, "if camera OR hero is inside the building, we thin the whole roof").
+11. **A wall of the hall stands over a house built beside it** (Bulwark 873d260, `ground_end` in `cover_kept`;
+   #1199). The roofs' map, which keeps a shut house from opening over its own floor, was read for covers on the
+   ground alone. The hall's side wall is a cover on a raised floor: its line past the terrace's edge ends on the
+   ground, and while he sees into the hall from its portico that end is read again at the terrace's height, short of
+   the ground's. So from over the hall its west wall opened on the meadow before the Homestead's living-room wing
+   (#1076 built it there) though the line itself ended within the wing's walls, ground he doesn't see, and under the
+   wall's ghost the wing showed in pieces, its plaster in slabs and no roof (the nearest of a house's layers alone
+   is drawn): `houserule` read 64% of the cover gone over 31 blocks of a cottage's floor, in that one view. The map
+   is read at the line's end on the ground for a cover on a raised floor too, where the line passes that floor's
+   edge; all 24 views hold. **A wing's footprint in the map reaches on into the cottage it's built onto**
+   (`WING_INTO` in `world/village.ts`, 2 m): the map is halfway up at a footprint's own edge, so where the wing's
+   met its cottage's edge to edge it dipped along the wall they share, and the hall's wall, standing now, was
+   opened in two slivers a pixel high along that line (a blind review of the fix's picture named them). The
+   minimap hides this corner of the frame on a 16:9 screen: picture it wider
+   (`lab rust --village --at "-1.5,-13.6" --turned 180 --zoom 0.5 --hour 13 --screen 2560x1080@1`). `houserule`
+   reads blocks and passed with the slivers there, so it reads the map itself along that wall too
+   (`tools/lab/page/rustWingSeam.ts`: 1.00 of 1 at the least, 0.75 with the footprints edge to edge, its canary).
 
 Held by `npm run lab -- houserule` (its four `the portico case` views, with the terrace, the stair, the hall's
 inside and the cottages) and by `lab rustcheck`, which runs the four with a canary; and in the engine's own lab,

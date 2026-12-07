@@ -94,7 +94,8 @@ function pixelsPart(): ScenePart {
 type EngineSwitch = 'points' | 'ownPoints' | 'nearLamps' | 'lampShadows' | 'bloom' | 'shadows' | 'see' | 'debug' | 'nearFirst' | 'shine' | 'solidSee' | 'shadowTurns' | 'lowRes'
   | 'depthFirst' | 'scene' | 'fieldsFirst' | 'fieldsLit' | 'fieldsPlaced' | 'grassShaded' | 'sightFog' | 'overCleared'
   | 'plainShader' | 'houseSmooth' | 'openingSky' | 'bareLit' | 'plainMaps' | 'barePattern' | 'bareGround'
-  | 'depthKept' | 'firstInScene' | 'overDrawn' | 'particlesQuarter' | 'effectsQuarter' | 'solidsUncut' | 'looksApart';
+  | 'depthKept' | 'firstInScene' | 'overDrawn' | 'particlesQuarter' | 'effectsQuarter' | 'solidsUncut' | 'looksApart'
+  | 'upscale';
 
 /** A part of the Rust engine's frame, switched by one of its tuned numbers (`TUNE` in engine/globals.ts), and put
  *  back to the number it found: a part whose "with" is the old way (`fieldsPlaced`, `overCleared`) left the game
@@ -186,6 +187,8 @@ function engineParts(): ScenePart[] {
     tunedPart('the grass left out of the depth drawn first (without: in it, shaded once a pixel, placed twice)', 'fieldsFirst', 1, 0),
     tunedPart('every mesh of the scene (without: the frame cleared, graded and shown, with its particles)', 'scene', 0),
     tunedPart('the bloom\'s passes', 'bloom', 0),
+    // (five filtered reads and a gather a screen pixel where the scene is drawn at fewer: a phone times it itself)
+    tunedPart('the scene laid onto the screen through a cubic (without: by one filtered read)', 'upscale', 0),
     tunedPart('what the camera stands inside drawn last', 'nearFirst', 0),
     tunedPart('the point lights\' shine (their diffuse light kept)', 'shine', 0),
     tunedPart('what\'s see-through drawn solid while nothing thins it', 'solidSee', 0),

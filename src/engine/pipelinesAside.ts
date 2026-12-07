@@ -141,8 +141,9 @@ export async function handOverPaced(): Promise<void> {
   await engineWorkDone();
 }
 
-/** the labels of the pipelines stood in for (Bulwark's gpu/pipelines.rs) */
-const ASIDE = new Set(['scene', 'shadow', 'sprites']);
+/** the labels of the pipelines stood in for (Bulwark's gpu/pipelines.rs; `sharp`: what bears lettering drawn
+ *  again at the screen's pixels, gpu/sharp.rs) */
+const ASIDE = new Set(['scene', 'shadow', 'sprites', 'sharp']);
 /** the labels of the engine's pipelines that draw every frame and keep nothing (Bulwark's post.rs entries,
  *  overlay.rs, panels.rs, outline.rs, low.rs, pyramid.rs, sight.rs), stood in for too while the boot is on (`PIPELINES.booting`):
  *  made there and then as the engine's first frames asked, on a return they were 22 pipelines and 45 shader stages

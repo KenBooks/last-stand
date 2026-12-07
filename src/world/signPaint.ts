@@ -7,6 +7,7 @@
 import { LitMaterial, Material } from '../engine/api/index.ts';
 import { mulberry } from '../util';
 import { canvasOf, ctx2d } from '../core/textures';
+import { lettered } from '../core/lettered';
 
 /** the paint: the board's ivory at its top and foot, its brush streaks, and the dark its border and letters are
  *  painted in */
@@ -114,5 +115,6 @@ export function underBloom<M extends Material>(m: M): M {
   return m;
 }
 
-/** A painted face: `m` flat and held under the bloom. */
-export const paintedFace = <M extends Material>(m: M): M => underBloom(flatFace(m));
+/** A painted face: `m` flat, held under the bloom, and its lettering drawn at the screen's pixels whatever the
+ *  scene's (core/lettered.ts). */
+export const paintedFace = <M extends Material>(m: M): M => lettered(underBloom(flatFace(m)));

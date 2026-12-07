@@ -18,11 +18,15 @@ import type { AnyMaterial, Materials } from './materials';
 import { SEE_FLAGS, type SeeKinds } from './seeKinds';
 import { OWN, OWN_FLOATS, OwnNumbers, kitOf, writeKit } from './ownNumbers';
 import { casterGeometry, casterHanded } from '../entities/models/farDetail';
+import { isLettered } from '../core/lettered';
 
 /** a record's flags (plan.rs) */
 const CASTS_SHADOW = 1, NEVER_CULLED = 2, SHADOW_ONLY = 4, ARMS = 8, SOLID = 16, LOW_RES = 32;
 /** a record's flag: it takes no marks (`NO_MARKS` in plan.rs, engine/marks.ts) */
 const NO_MARKS = 4096;
+/** a record's flag: it bears lettering, drawn again at the screen's pixels over a scene laid onto a larger screen
+ *  (`SHARP` in plan.rs, Bulwark's gpu/sharp.rs; a material's `userData.lettered`, core/lettered.ts) */
+const SHARP = 8192;
 /** where a record says how many instances its mesh draws by itself (`RAW_INSTANCES` in plan.rs) */
 const RAW_INSTANCES = 7;
 /** how a record casts: as its mesh says, not at all (another record casts for it), or in the shadow alone */
@@ -591,7 +595,9 @@ export class Draws {
       // (and at the barest level the effects, with the particles: quarter.ts)
       | (quarteredNow(material) ? LOW_RES : 0)
       // (a body built from a kit, a hero, a foe or the folk, moves through the marks on the ground: none on it)
-      | (kitOf(material) ? NO_MARKS : 0);
+      | (kitOf(material) ? NO_MARKS : 0)
+      // (what bears lettering: drawn again at the screen's pixels where the scene is at a share of them)
+      | (TUNE.sharpDrawn && isLettered(material) ? SHARP : 0);
     if (flags & SOLID && this.counting) this.solid++;
     // (his arms through his eyes: by their own view, never culled by the world's, casting nothing)
     if (role === 'arms' && cast !== 'only') {
@@ -676,7 +682,8 @@ function frameKeyOf(view: View): string {
   const see = `${TUNE.solidSee}|${TUNE.houseRule}|${houseSmoothNow()}`;
   const quarter = `${TUNE.effectsQuarter}|${BARE.level}`;
   const caster = view.grade.casterLeast ?? 0;
-  return `${TUNE.castAll}|${TUNE.lowRes}|${caster}|${view.camera.layers.mask}|${arms}|${see}|${quarter}`;
+  const switches = `${TUNE.castAll}|${TUNE.lowRes}|${TUNE.sharpDrawn}`;
+  return `${switches}|${caster}|${view.camera.layers.mask}|${arms}|${see}|${quarter}`;
 }
 
 /** each geometry's attributes as a list, kept while its version stands (an attribute set or taken away moves it):

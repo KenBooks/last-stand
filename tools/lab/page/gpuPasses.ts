@@ -11,7 +11,7 @@ import type { Lab, Report } from './lab';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { QualityLevel } from '../../../src/data/quality';
 import type { ViewMode } from '../../../src/core/renderer';
-import { render } from '../../../src/core/renderer';
+import { render, setResolutionShare } from '../../../src/core/renderer';
 import * as quality from '../../../src/core/quality';
 import { G } from '../../../src/state';
 import { RUST } from '../../../src/engine';
@@ -27,7 +27,7 @@ export interface PassesCommand {
   view: ViewMode;
   at?: [number, number];
   level?: QualityLevel;
-  /** the Resolution setting put to use first (`quality.RESOLUTIONS`): the scene at a share of the screen */
+  /** the scene drawn at this share of the screen's pixels each way, whatever the level's own */
   resolution?: number;
   frames?: number;
   /** each part of the lit shading timed in the whole frame too, taken out in turns */
@@ -113,7 +113,7 @@ function hourOf(command: PassesCommand): string {
 export async function gpuPasses(lab: Lab, command: PassesCommand): Promise<Report> {
   for (const [path, values] of Object.entries(command.tune)) window.__tune?.(path, values);
   if (command.level) quality.useQuality(command.level);
-  if (command.resolution !== undefined) quality.setResolution(command.resolution);
+  if (command.resolution !== undefined) setResolutionShare(command.resolution);
   await standAt(lab, command);
   const crowd = command.crowd ?? 1;
   const crowdBack = crowd > 1 ? moreMayStand(crowd) : () => {};

@@ -10,7 +10,7 @@ import { type Checked, failed, passed, pictureIn } from './rustPixels';
 import { Label, ORDER } from '../../../src/ui/overlay/layer';
 import { outline } from '../../../src/ui/overlay/outline';
 import { setResolutionShare } from '../../../src/core/renderer';
-import { resolutionSetting } from '../../../src/core/quality';
+import { shareNow } from './sceneShare';
 import { TUNE } from '../../../src/engine/bridge';
 import { engineCanvas } from '../../../src/engine';
 
@@ -91,7 +91,7 @@ function canvasLine(): string {
  */
 export async function uiAtTheScreensPixels(lab: Lab): Promise<Checked> {
   const drawing = lab.drawing;
-  const share = resolutionSetting();
+  const share = shareNow();
   const screenCanvas = TUNE.screenCanvas;
   lab.drawing = true;
   outline(null);

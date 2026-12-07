@@ -100,12 +100,12 @@ export async function checkSent(result, service) {
   if (manualCode) {
     const manual = await service.readBack(manualCode);
     const marks = manual.header.marks.map(([, label]) => label);
-    if (manual.header.reason.why !== 'manual' || !marks.includes('resolution 50%')
+    if (manual.header.reason.why !== 'manual' || !marks.some(label => label.startsWith('quality '))
       || !marks.some(label => label.startsWith('keyboard delivery delayed 5000 ms'))) {
       problems.push('the manual recording or its diagnostic marks came back changed');
     }
     text = text.replace(manualLine, 'manual recording sent to the traces service: a code')
-      + '\n  manual recording read back from the service: manual reason, resolution and keyboard-delay marks kept';
+      + '\n  manual recording read back from the service: manual reason, quality-level and keyboard-delay marks kept';
   }
   return { ...result, text, problems };
 }

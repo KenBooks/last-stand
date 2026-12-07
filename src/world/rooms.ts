@@ -23,6 +23,7 @@ import type { Odo } from '../entities/models/merchant';
 import type { EnemyId } from '../data/enemies';
 import { ashlar, bannerCloth, boards, ctx2d, canvasOf, flagstone, grunge, pbrMaterialMaps, textureFromCanvas, wood } from '../core/textures';
 import { LAMP_SOFT } from '../core/lamps';
+import { lettered } from '../core/lettered';
 import { particles, col } from '../fx/particles';
 import { mulberry, rand } from '../util';
 import { joinParts, seatWoods, STOOL_R } from './stool';
@@ -610,13 +611,16 @@ export function rug(g: Node, M: Mats, x: number, z: number, w: number, d: number
   g.add(mesh);
 }
 
-/** A surface written on: a canvas `w` by `h` px on a plane `pw` by `ph` m, its material and how to write it. */
+/** A surface written on: a canvas `w` by `h` px on a plane `pw` by `ph` m, its material and how to write it. What's
+ *  written is lettering (a board, a page, a plate, a tag), drawn by the engine at the screen's own pixels whatever the
+ *  scene's (core/lettered.ts); a `picture` is a painting or a cloth with none, drawn as the scene is. */
 export interface Writing { mesh: Mesh; write(draw: (cx: CanvasRenderingContext2D, w: number, h: number) => void): void }
-export function writing(M: Mats, w: number, h: number, pw: number, ph: number): Writing {
+export function writing(M: Mats, w: number, h: number, pw: number, ph: number, picture = false): Writing {
   const c = canvasOf(w, h), texture = textureFromCanvas(c);
   texture.anisotropy = 4;
   const m = M.paper.clone();
   m.map = texture;
+  if (!picture) lettered(m);
   const mesh = new Mesh(shapes.plane(pw, ph), m);
   mesh.receiveShadow = true;
   return {

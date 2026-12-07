@@ -4,6 +4,7 @@ import { recorder } from '../../../src/perf/recorder';
 import { MOST_A_DAY, setTraceConsent, traceConsent } from '../../../src/perf/consent';
 import { decodeTrace, type Trace } from '../../../src/perf/traceFormat';
 import { pauseTab } from '../../../src/ui/menus';
+import { qualityLevel, qualitySetting, setQuality } from '../../../src/core/quality';
 import { G } from '../../../src/state';
 
 const button = (id: string): HTMLButtonElement => document.getElementById(id)! as HTMLButtonElement;
@@ -29,7 +30,7 @@ async function waited(lab: Lab, done: () => boolean, what: string): Promise<void
 
 export async function manualRecording(lab: Lab, server: string, canary: boolean): Promise<Report> {
   const problems: string[] = [], lines: string[] = [];
-  const preference = traceConsent(), fetch = window.fetch;
+  const preference = traceConsent(), fetch = window.fetch, qualityWas = qualitySetting();
   const policyKey = 'last-stand-perf-traces', savedPolicy = localStorage.getItem(policyKey);
   const bodies: Uint8Array[] = [];
   let permitted = false, automaticPosts = 0;
@@ -51,7 +52,8 @@ export async function manualRecording(lab: Lab, server: string, canary: boolean)
     if (recorder.wanted() || !recorder.automaticSuppressed() || recorder.pending()) {
       problems.push('automatic report detection was not suppressed by Start recording');
     }
-    await lab.clickOn(document.querySelector('#opt-resolution [data-r="0.5"]')!);
+    // (the level in use chosen by its own button: the recording's mark of it, and nothing drawn another way)
+    await lab.clickOn(document.querySelector(`#opt-quality [data-q="${qualityLevel()}"]`)!);
     recorder.mark('inside the manual interval');
     const delayed = new KeyboardEvent('keydown', { code: 'KeyJ', key: 'j', bubbles: true });
     Object.defineProperty(delayed, 'timeStamp', { value: performance.now() - 5000 });
@@ -86,15 +88,16 @@ export async function manualRecording(lab: Lab, server: string, canary: boolean)
     if (marks.includes('outside the manual interval') || marks.includes('after the stopped recording')) {
       problems.push('the recording included work outside Start/Stop');
     }
-    if (!marks.includes('resolution 50%') || !marks.some(text => text.startsWith('keyboard delivery delayed 5000 ms'))) {
-      problems.push('resolution or delayed-keyboard timing was lost');
+    const levelMark = marks.some(text => /^quality \w+, the scene at \d+%$/.test(text));
+    if (!levelMark || !marks.some(text => text.startsWith('keyboard delivery delayed 5000 ms'))) {
+      problems.push('the quality level\'s mark or delayed-keyboard timing was lost');
     }
     if (![...trace.columns.state].some(state => state & 4)) problems.push('paused menu frames were not captured');
     if (automaticPosts || recorder.automaticSuppressed() || traceConsent() !== 'always') {
       problems.push('manual sending changed the saved preference or failed to pause/resume automatic reports');
     }
     lines.push(`manual Start/Stop: ${trace.header.frames} frames, ${(bodies[1].length / 1024).toFixed(1)} KB; `
-      + 'paused frames, resolution and delayed-keyboard marks kept; outside frames excluded; failed send retried unchanged',
+      + 'paused frames, quality-level and delayed-keyboard marks kept; outside frames excluded; failed send retried unchanged',
     'automatic reports stayed suppressed through capture/review, then resumed the unchanged preference',
     `manual recording sent to the traces service: ${code}`);
     // Both bounds must stop before the ring can overwrite the selected start, even at uncapped frame rates.
@@ -136,6 +139,7 @@ export async function manualRecording(lab: Lab, server: string, canary: boolean)
     }
   } finally {
     window.fetch = fetch;
+    setQuality(qualityWas);
     setTraceConsent(preference);
     if (savedPolicy === null) localStorage.removeItem(policyKey);
     else localStorage.setItem(policyKey, savedPolicy);

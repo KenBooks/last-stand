@@ -17,7 +17,8 @@
 import { boundsOf, Box3, InstancedMesh, Mat4, Mesh, Node, shapes, UnlitMaterial, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured, Report, Tile } from './lab';
 import { G } from '../../../src/state';
-import { holdAdaptation } from '../../../src/core/renderer';
+import { holdAdaptation, setResolutionShare } from '../../../src/core/renderer';
+import { shareNow } from './sceneShare';
 import type { QualityLevel } from '../../../src/data/quality';
 import { drawFrame, type Canvas, type CanvasBox } from './light';
 import { drawnWhole } from './gpuTurns';
@@ -41,6 +42,11 @@ export interface ShimmerOptions {
    *  pictured round, zoomed, the same box on every side: one place compared across commits, where the worst part's
    *  strip is round each side's own worst */
   close?: [number, number];
+  /** the share of the screen's pixels each way the scene is drawn at (the player's Resolution), laid onto the screen
+   *  as the game lays it: a thin thing's shimmer in a scene scaled up; every pixel by default */
+  resolution?: number;
+  /** the game's tunable values set before the walks, by their paths (a laying against another: `rust.upscale=0`) */
+  tune?: Record<string, number[]>;
 }
 
 /** the middles of the runs of three frames a walk's parts are chosen by, the flicker over them a part needs to be
@@ -492,11 +498,17 @@ export async function shimmer(lab: Lab, options: ShimmerOptions): Promise<Report
   const moments: Pictured[] = [];
   const offenders: Offender[] = [];
   let missed = 0;
+  for (const [path, values] of Object.entries(options.tune ?? {})) window.__tune?.(path, values);
+  const resolution = shareNow();
+  if (options.resolution !== undefined) {
+    lines.push(`the scene at ${options.resolution} of the screen's pixels each way`);
+  }
   for (const place of placesOf(options)) {
     await openPlace(lab, place.scene);
     const setUpAt = G.player.pos.clone();
     for (const level of options.levels ?? ['high']) {
       await atLevel(lab, level);
+      if (options.resolution !== undefined) setResolutionShare(options.resolution);
       let worst: WalkResult['worst'] = null;
       for (const [at, walk] of place.walks.entries()) {
         if (options.walks?.length && !options.walks.includes(walk.label)) continue;
@@ -511,6 +523,7 @@ export async function shimmer(lab: Lab, options: ShimmerOptions): Promise<Report
       if (worst) moments.push(worst.strip);
     }
   }
+  if (options.resolution !== undefined) setResolutionShare(resolution);
   const ranked = rankedLines(offenders);
   lines.push(...ranked.lines);
   if (!options.canary && ranked.count) problems.push(`${ranked.count} parts shimmer as he moves (ranked)`);

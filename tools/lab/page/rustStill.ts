@@ -13,6 +13,8 @@ import { RUST } from '../../../src/engine';
 import type { Bridge } from '../../../src/engine/bridge';
 import { G } from '../../../src/state';
 import { standAt } from './draws';
+import { drawnWhole } from './gpuTurns';
+import { drawFrame } from './light';
 import { doorwayReport } from '../../../src/world/doorways';
 import { inHallLookingOut } from './villageHallCull';
 
@@ -27,6 +29,17 @@ const DOORWAY_SETTLE = 60;
 const STILL_SHARE = 0.0005;
 /** the least share of the frame the still meshes must cover: hidden, that much of it changes (the canary) */
 const HIDDEN_SHARE = 0.01;
+
+/**
+ * The doorways' switch given its frames, and the frame then drawn until it draws whole: a pipeline it asks for is
+ * made aside on the browser's time, which the lab's steps never give. The two pictures read 5.24% of the frame
+ * apart in one run of eight, a run whose pipelines were slow to compile (the PC loaded); never made to happen at
+ * will, so the wait is the lab's rule for a frame read after a stand, not a cause proved (`RUST.md`).
+ */
+async function doorwaysSettled(lab: Lab): Promise<void> {
+  await lab.step(DOORWAY_SETTLE);
+  await drawnWhole(() => drawFrame(lab));
+}
 
 /**
  * Stood in the hall of heroes turned to its door, seen over his shoulder: what its doorway hides (`cullForEngine` in
@@ -45,11 +58,11 @@ export async function doorwaysLeaveTheFrame(lab: Lab, bridge: Bridge): Promise<C
   G.paused = true;
   try {
     RUST.tune.doorways = 1;
-    await lab.step(DOORWAY_SETTLE);
+    await doorwaysSettled(lab);
     const few = bridge.stats.triangles;
     const culled = await pixelsIn(lab, undefined, 'doorways: what the doorway hides left out');
     RUST.tune.doorways = 0;
-    await lab.step(DOORWAY_SETTLE);
+    await doorwaysSettled(lab);
     const all = bridge.stats.triangles;
     const whole = await pixelsIn(lab, undefined, 'doorways: everything walked');
     const apart = apartShare(culled, whole);

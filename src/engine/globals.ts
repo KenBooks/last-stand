@@ -57,6 +57,46 @@ export const TUNE = tunable('rust', {
   bloom: 1,
   /** the bloom's share of its level's on a dense screen (3 device pixels or more to a CSS one; 1: the level's own) */
   bloomDense: 0.5,
+  /** a scene drawn at fewer pixels than the screen laid onto it through a cubic, held to the texels round each pixel
+   *  (Bulwark's `set_upscale`): the cubic's share of the laying for a scene at three quarters of the screen's
+   *  pixels each way and over (0: one filtered read a pixel alone, which blurs it by the share it's scaled) */
+  upscale: 1,
+  /** its share for a scene at half the screen's pixels each way and under, eased to between the two, and never
+   *  over `upscale`: scaled that far, a scene's thin things crawl more as the view moves the sharper they're
+   *  laid (`lab shimmer --resolution 0.5`, `docs/agents/upscale.md`) */
+  upscaleHalf: 0.5,
+  /** the cubic's pull for a scene at three quarters of the screen's pixels each way and over: 0.5 Catmull-Rom's;
+   *  more is sharper (the engine's `lab upscale` comes no nearer past 1) */
+  upscalePull: 1,
+  /** its pull for a scene at half the screen's pixels each way and under, eased to between the two: a scene pixel
+   *  is four of the screen's there, and pulled as hard its leaves and cobbles read as cut out of paper
+   *  (`docs/agents/upscale.md`) */
+  upscalePullHalf: 0.5,
+  /** the frame's grain added as the scene is laid onto a larger screen, a grain a screen pixel as a scene drawn at
+   *  every pixel has (0: by the grade, a grain a scene pixel scaled up with the frame: a lattice under the filtered
+   *  read, a coarse speckle through the cubic) */
+  upscaleGrain: 1,
+  /** the cubic held to the range of the four texels round a pixel (0: an edge's overshoot shows as a line along it) */
+  upscaleHeld: 1,
+  /** how much finer a scaled scene's maps are read, a share of the scaling (Bulwark's `Lay.finer`): at 1 each map
+   *  at the level a frame drawn at every screen pixel reads it, at 0 at the coarser one the scene's own pixels pick
+   *  (0.4 of a level at 75%, a level at 50%: a far sign's lettering blurred before it's laid). Off: a map read
+   *  finer than the scene's pixels step across it is met by one pixel and missed by the next, and the grass, the
+   *  hall's stairs, the stone's edges and the windows' frames crawled as he walked (from play at 25%: "grass
+   *  shimmer", "stairs shimmer", "house window frame shimmer too"; `lab upscale --phase`: a frame moved a screen
+   *  pixel 3.14 of 255 off the one before at 25% with it, 2.02 without, 1.86 by one filtered read). The lettering
+   *  it was for is drawn at the screen's pixels now (`sharpDrawn`) */
+  upscaleFiner: 0,
+  /** how far the laid frame is sharpened by the four pixels round each of the screen's (Bulwark's `Lay.sharp`, 0 to
+   *  1: contrast-adaptive, four reads a pixel more; 0: not at all): contrast the scene has at its own pixels
+   *  brought back, a far sign's greyed letters dark again, never detail it hasn't. For a scene at three quarters of
+   *  the screen's pixels each way and over, eased to none at a half (`docs/agents/upscale.md`) */
+  upscaleSharp: 0,
+  /** what bears lettering (a material marked by core/lettered.ts: a sign's painted face, a label, a page) drawn
+   *  again at the screen's pixels over a scene laid onto a larger screen (Bulwark's `set_sharp_drawn`,
+   *  gpu/sharp.rs; 0: left as the laid frame has it): a far sign's letters are a few of the scene's pixels tall,
+   *  and no laying brings their strokes back (`docs/agents/upscale.md`) */
+  sharpDrawn: 1,
   /** what asks for it drawn at a share of the scene's pixels (0: with the scene, a profile's) */
   lowRes: 1,
   /** the scene's depth drawn ahead of its shading: what's opaque shaded once a pixel (0: in one pass) */
@@ -291,6 +331,12 @@ export const TUNE = tunable('rust', {
    *  the meadow over the shoulder by day was a third brighter than High's at every other level (#1122: a level
    *  never changes how bright the scene is, `lab light --biomes village --levels high,medium`) */
   grassUntufted: 0.7,
+  /** a blade's pixel shaded by coordinates held to the blade (0: as they reach it, `lab upscale
+   *  --canary-specks`): with 4 samples a pixel, a pixel a hair-thin blade covers a sample of is shaded at its
+   *  middle, off the blade, where its coordinates read many widths past its edge and its colour came out
+   *  under none: black dots along every blade seen edge on at Medium, Low and Very low, each 16 of the
+   *  screen's pixels in a scene at a quarter of them (from the retaken pictures of #1256) */
+  grassHeld: 1,
   /** the meadow's blades shaded (0: placed and none shaded, a profile's: what placing them costs alone) */
   grassShaded: 1,
   /** the scene's meshes drawn (0: none, a profile's: the frame's floor, its target cleared, graded and shown) */

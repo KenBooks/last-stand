@@ -573,6 +573,9 @@ export async function houseRule(lab: Lab, only = ''): Promise<[Checked[], Pictur
     checks.push(check);
     moments.push(...pictures);
   }
+  // (and the roofs' map where a wing meets its cottage, read off the map itself: `rustWingSeam.ts`)
+  const { WING_SEAM_NAME, wingSeamHolds } = await import('./rustWingSeam');
+  if (WING_SEAM_NAME.includes(only)) checks.push(await wingSeamHolds(lab));
   return [checks, moments];
 }
 
@@ -618,6 +621,8 @@ export async function houseRuleHolds(lab: Lab): Promise<Checked> {
   broken.push(...(await columnOverHim(lab))[0].problems);
   const { doorwayStays } = await import('./rustDoorway');
   broken.push(...(await doorwayStays(lab))[0].problems);
+  const { wingSeamHolds } = await import('./rustWingSeam');
+  broken.push(...(await wingSeamHolds(lab)).problems);
   if (broken.length) return failed(`a house from above: ${broken.join('; ')}`);
   return passed(`a house from above opens over ground he sees alone: the portico case from four sides, and a cottage (lab houserule: all)`);
 }

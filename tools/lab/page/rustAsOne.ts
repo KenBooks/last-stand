@@ -2,7 +2,9 @@
 // a mesh a material on its own joints, and those meshes holding every vertex where its piece hangs now
 // (`bodyAsOneMatch.ts`). From play, a party at wave 36 sent 2,668 draws on a laptop whose CPU took 25 ms a frame,
 // each foe 31 to 50 pieces walked and written a frame. The canary: two of one body's joints swapped, which must put
-// its vertices metres off.
+// its vertices metres off. A wave's foe has no model of its own since the swarm (#1149): near the camera it borrows
+// a pooled rig, and that rig's body is the one drawn as one (`Enemy.crowdMember`); far off it is an instance of the
+// swarm's draws and has no pieces at all. Asked of the foe itself, every pooled foe read as drawn piece by piece.
 import { Mesh, Node, Skeleton, SkinnedMesh } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import type { Enemy } from '../../../src/entities/enemy';
@@ -33,6 +35,16 @@ export function drawnFor(foe: Enemy, watched: Set<Node>): boolean {
   return drawn;
 }
 
+/** The body `foe` is drawn as: its pooled rig's while it borrows one, itself where its model is its own. */
+function bodyOf(foe: Enemy): CrowdBody {
+  return (foe as { crowdMember?: CrowdBody }).crowdMember ?? foe;
+}
+
+/** Whether `foe` has pieces to draw at all: a model of its own or a pooled rig, not an instance of the swarm's. */
+function hasPieces(foe: Enemy): boolean {
+  return (foe as { hasRig?: boolean }).hasRig !== false;
+}
+
 /** The module drawing bodies as one, or null where this tree has none. */
 async function asOne(): Promise<AsOne | null> {
   const load = Object.values(AS_ONE)[0];
@@ -45,7 +57,7 @@ function farthest(foes: Enemy[], module: AsOne): { most: number; worst: string; 
   let worst = '';
   let vertices = 0;
   for (const foe of foes) {
-    const match = matchBody(foe, module.slotPieces, module.placeUnplaced);
+    const match = matchBody(foe, (each) => module.slotPieces(bodyOf(each)), module.placeUnplaced);
     if (!match) continue;
     vertices += match.vertices;
     if (match.most > most) {
@@ -73,17 +85,20 @@ function withJointsSwapped<T>(foe: Enemy, measure: () => T): T {
   }
 }
 
-/** Every standing foe drawn as one, each vertex where its piece hangs; the canary caught. */
+/** Every standing foe with pieces drawn as one, each vertex where its piece hangs; the canary caught. */
 export async function bodiesAsOne(foes: Enemy[]): Promise<Checked> {
   const module = await asOne();
   if (!module) return passed('no foe drawn as one in this tree');
   const standing = foes.filter((foe) => foe.alive);
-  const apart = standing.filter((foe) => !module.drawnAsOne(foe));
-  if (apart.length) return failed(`${apart.length} of ${standing.length} foes drawn piece by piece (${apart[0].type})`);
-  const { most, worst, vertices } = farthest(standing, module);
-  if (!vertices) return failed('no foe\'s vertices were compared');
-  const planted = withJointsSwapped(standing[0], () => farthest([standing[0]], module).most);
-  const line = `${standing.length} foes drawn as one, ${vertices} vertices: the farthest `
+  const bodied = standing.filter(hasPieces);
+  const swarmed = standing.length - bodied.length;
+  const apart = bodied.filter((foe) => !module.drawnAsOne(bodyOf(foe)));
+  if (apart.length) return failed(`${apart.length} of ${bodied.length} foes drawn piece by piece (${apart[0].type})`);
+  const { most, worst, vertices } = farthest(bodied, module);
+  if (!vertices) return failed(`no foe's vertices were compared (${swarmed} of ${standing.length} drawn by the swarm)`);
+  const planted = withJointsSwapped(bodied[0], () => farthest([bodied[0]], module).most);
+  const bySwarm = swarmed ? ` (${swarmed} more by the swarm)` : '';
+  const line = `${bodied.length} foes drawn as one${bySwarm}, ${vertices} vertices: the farthest `
     + `${(most * 1000).toFixed(3)} mm from its piece (${worst}); two joints swapped ${planted.toFixed(2)} m`;
   if (most > MATCH_MOST) return failed(`${line}: over ${MATCH_MOST * 1000} mm`);
   if (planted < CANARY_LEAST) return failed(`${line}: the canary missed`);

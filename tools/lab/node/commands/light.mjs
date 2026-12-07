@@ -3,21 +3,22 @@ import { labError } from '../errors.mjs';
 import { lightScenarios, picturePairs, asText, problemsIn, textWithPictureFiles, tunesFrom } from '../commandKit.mjs';
 import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 
-/** The quality levels and Resolutions `light` draws each frame at again (`--levels`, `--resolutions`): every level at
- *  every Resolution, the first the one the rest are held to; none where neither is given. */
+/** The quality levels `light` draws each frame at again (`--levels`), each at its own share of the screen's pixels,
+ *  or at every share asked for over it (`--resolutions`); the first is the one the rest are held to; none where
+ *  neither is given. */
 function lightSettings(options) {
   if (!options.levels && !options.resolutions) return [];
   const levels = options.levels ?? ['high'];
-  const resolutions = (options.resolutions ?? ['1']).map(Number);
+  const resolutions = options.resolutions ? options.resolutions.map(Number) : [null];
   const settings = levels.flatMap((level) => resolutions.map((resolution) => ({ level, resolution })));
   return [...settings, ...swappedSettings(levels, options.swap ?? [])];
 }
 
-/** With `--swap`, each level after the first drawn again at full Resolution with each of `names` taken from the
+/** With `--swap`, each level after the first drawn again at its own share with each of `names` taken from the
  *  first's, one at a time: the setting whose swap brings it to the first's light is what makes it differ. */
 function swappedSettings(levels, names) {
   const [from, ...rest] = levels;
-  return rest.flatMap((level) => names.map((setting) => ({ level, resolution: 1, swap: { setting, from } })));
+  return rest.flatMap((level) => names.map((setting) => ({ level, resolution: null, swap: { setting, from } })));
 }
 
 /** the places of the village `light` stands the hero in: out of doors, and each house's room */
@@ -62,8 +63,8 @@ export default {
     + 'drawn and read back from the canvas: its light as a share of the screen\'s white, by thirds, its brightest '
     + 'pixels, near white and past it; `--biomes village` the lobby\'s village by day and night, out of doors and '
     + 'in each house\'s room; `--hdr` draws each again in HDR and checks it against the SDR frame; `--levels`, '
-    + '`--resolutions` draw each again at every quality level and Resolution, none brighter or darker than the '
-    + 'first (a level with no light in the air, Very low, than the first drawn again without it), '
+    + '`--resolutions` draw each again at every quality level (and share of the screen), none brighter or darker '
+    + 'than the first (a level with no light in the air, Very low, than the first drawn again without it), '
     + '`--reached` each level the same however it was reached; `--shade` each kind of tree\'s simple '
     + 'crown\'s shade against its grown leaves\'; `--at`, `--zoom` by what can be too bright)',
   help: 'the frame\'s light as the player sees it: the hero standing in each biome, view and facing, the frame '
@@ -122,7 +123,7 @@ export default {
     resolutions: {
       kind: 'list',
       usage: 'a,b',
-      help: 'and at these Resolutions, shares of the screen each way, at every level (1,0.5,0.25)',
+      help: 'every level at these shares of the screen each way, over its own (1,0.5,0.25)',
     },
     reached: {
       kind: 'switch',

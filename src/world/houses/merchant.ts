@@ -490,7 +490,7 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
   const ON = TOP + 0.057;
   // --- the runner: red wool, a gold border embroidered with a running vine, its ends draped over to a fringe ---
   const RL = 0.92, RW = 0.36, DROP = 0.16;
-  const cloth = writing(M, 512, 192, RL, RW);
+  const cloth = writing(M, 512, 192, RL, RW, true);
   const embroider = (cx: CanvasRenderingContext2D, w: number, h: number) => {
     cx.fillStyle = '#6a1c1c'; cx.fillRect(0, 0, w, h);
     cx.fillStyle = 'rgba(0,0,0,0.12)';
@@ -522,7 +522,7 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
   t.add(cloth.mesh);
   for (const sx of [-1, 1]) {
     // (the drape over each end, curving from the top's edge down, and a fringe of gold threads under it)
-    const drape = writing(M, 192, 96, RW, DROP);
+    const drape = writing(M, 192, 96, RW, DROP, true);
     drape.write((cx, w, h) => {
       cx.fillStyle = '#6a1c1c'; cx.fillRect(0, 0, w, h);
       cx.strokeStyle = '#c99a48'; cx.lineWidth = 4; cx.strokeRect(6, -10, w - 12, h - 2);
@@ -530,7 +530,7 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
     drape.mesh.position.set(sx * (W / 2 + 0.016), ON - 0.003 - DROP / 2, 0);
     drape.mesh.rotation.y = sx * Math.PI / 2;
     t.add(drape.mesh);
-    const fringe = writing(M, 192, 32, RW, 0.045);
+    const fringe = writing(M, 192, 32, RW, 0.045, true);
     fringe.write((cx, w, h) => {
       cx.fillStyle = '#3a1210'; cx.fillRect(0, 0, w, h);
       for (let x = 2; x < w; x += 4) { cx.fillStyle = x % 8 ? '#d8ac58' : '#b08038'; cx.fillRect(x, 0, 2, h - (x % 12 ? 2 : 6)); }
