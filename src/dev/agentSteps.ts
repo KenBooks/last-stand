@@ -14,7 +14,7 @@ import {
 import * as sceneApi from '../engine/api/index.ts';
 import { G } from '../state';
 import { frameApart, frameRect, frameShot, viewMode } from '../core/renderer';
-import { qualityLevel, qualitySetting, resolutionSetting } from '../core/quality';
+import { qualityLevel, qualitySetting, sceneShareNow } from '../core/quality';
 import { perfHudStats } from '../ui/perfHud';
 import { frameParts } from '../perf/sceneParts';
 import { freeCamOn, placeFreeCam, setFreeCam } from './freeCam';
@@ -182,7 +182,7 @@ export function look(): unknown {
     drawn: drawn(),
     time: { frozen: time.frozen, speed: time.scale },
     settings: {
-      quality: { setting: qualitySetting(), level: qualityLevel(), resolution: resolutionSetting() },
+      quality: { setting: qualitySetting(), level: qualityLevel(), resolution: sceneShareNow() },
       screen: { width: innerWidth, height: innerHeight, pixelRatio: devicePixelRatio },
       panel: controls,
     },

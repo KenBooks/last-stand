@@ -3,7 +3,8 @@ import { asText, picturePairs, problemsIn, textWithPictureFiles, tunesFrom } fro
 import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 import { labError } from '../errors.mjs';
 
-/** the shares of the screen's pixels each way the pause menu's Resolution offers under the whole of them */
+/** the shares of the screen's pixels each way the quality levels under High draw the scene at (`sceneShare` in
+ *  src/data/quality.ts: Medium's, Low's, Very low's) */
 const SHARES = ['0.75', '0.5', '0.25'];
 
 /** `--close`'s points, two shares of the screen each, or null where they aren't pairs of numbers from 0 to 1. */
@@ -18,17 +19,18 @@ function closePoints(list) {
 
 /** `lab upscale`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'a scene drawn at a share of the screen\'s pixels (the pause menu\'s Resolution, a level\'s share of a '
-    + 'dense screen) as it\'s laid onto the screen, the game\'s clock held: by one filtered read a pixel and through '
+  summary: 'a scene drawn at a share of the screen\'s pixels (a quality level\'s: Medium 75%, Low 50%, Very low '
+    + '25%) as it\'s laid onto the screen, the game\'s clock held: by one filtered read a pixel and through '
     + 'the engine\'s held cubic, each against the same moment drawn at every pixel: how much of that frame\'s fine '
     + 'detail it keeps and how far its pixels are from it, each pictured from the pixels read (`--close x,y,...` round '
     + 'points too, enlarged); the cubic must keep more than the filtered read and no more than the whole frame has, '
     + 'and change nothing of a scene drawn at every pixel; where lettering shows (a sign, a board, a page: '
     + '`--letters` needs some, `--room <house>` reads a room\'s) its own pixels are read left as laid and drawn again '
     + 'at the screen\'s pixels, which must win back the detail in the frame\'s own light; `--timed` what it takes of '
-    + 'the frame on the GPU, in '
-    + 'turns (in full in `commands/upscale.md`)',
-  help: 'a scene at a Resolution\'s share laid onto the screen, filtered and cubic, against the frame drawn whole',
+    + 'the frame on the GPU, in turns; `--phase` what of each frame changes as the view moves a screen pixel, '
+    + 'its shimmer as he walks, which may not pass the filtered read\'s by much; every frame read is counted for '
+    + 'dark specks among lit pixels of the ground, a pixel shaded wrong (in full in `commands/upscale.md`)',
+  help: 'a scene at a level\'s share laid onto the screen, filtered and cubic, against the frame drawn whole',
   options: {
     biome: {
       kind: 'choice',
@@ -60,13 +62,27 @@ export default {
       kind: 'list',
       usage: 'a,b',
       choices: SHARES,
-      help: 'the shares of the screen\'s pixels each way the scene is drawn at (0.75,0.5 by default)',
+      help: 'the shares of the screen\'s pixels each way the scene is drawn at (all three by default)',
     },
     close: {
       kind: 'list',
       usage: 'x,y,...',
       help: 'picture each frame round these points of the screen too (each its share of the width from the left and '
         + 'of the height from the top): a fence, a sign, leaves against the sky',
+    },
+    phase: {
+      kind: 'switch',
+      help: 'what of each share\'s frame changes as the view moves a screen pixel at a time too (its shimmer as '
+        + 'he walks), in squares of the screen, the worst named and pictured',
+    },
+    'canary-phase': {
+      kind: 'switch',
+      help: 'read that with the maps three times as fine (rust.upscaleFiner 3), which must shimmer more',
+    },
+    'canary-specks': {
+      kind: 'switch',
+      help: 'shade the grass\'s blades by their coordinates as they reach a pixel (rust.grassHeld 0), whose dark '
+        + 'specks must be caught',
     },
     timed: { kind: 'switch', help: 'what the cubic takes of the frame on the GPU too, each way drawn in turns' },
     canary: {
@@ -94,8 +110,11 @@ export default {
       hour: options.hour,
       zoom: options.zoom,
       turned: options.turned,
-      shares: (options.shares ?? ['0.75', '0.5']).map(Number),
+      shares: (options.shares ?? SHARES).map(Number),
       close: options.close === undefined ? [] : closePoints(options.close),
+      phase: Boolean(options.phase),
+      phaseCanary: Boolean(options['canary-phase']),
+      specksCanary: Boolean(options['canary-specks']),
       timed: Boolean(options.timed),
       canary: Boolean(options.canary),
       tune: options.tune === undefined ? {} : tunesFrom(options.tune),

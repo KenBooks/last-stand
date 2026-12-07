@@ -4,18 +4,12 @@ import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 
 /** `lab levelswitch`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'a quality level and Resolution switched in play leave no draw out of any frame (boot at the first stop)',
-  help: 'switches the page from stop to stop in play (a level and a Resolution, as verylow@25) and counts, frame by '
-    + 'frame, the draws left out for a pipeline still compiling and the pipelines first asked for in play, until it '
+  summary: 'a quality level switched in play leaves no draw out of any frame (boot at the first stop)',
+  help: 'switches the page from stop to stop in play (a level, the scene at its share of the screen) and counts, '
+    + 'frame by frame, the draws left out for a pipeline still compiling and the pipelines first asked for in play, until it '
     + 'draws whole; pictures the first frames after each switch. Boot at the first stop\'s level (--boot verylow)',
   options: {
-    stops: { kind: 'list', usage: 'verylow@25,high', help: 'the stops in turn, the first where the page starts' },
-    'boot-resolution': {
-      kind: 'choice',
-      choices: ['1', '0.75', '0.5', '0.25'],
-      usage: '1|0.75|0.5|0.25',
-      help: 'the saved Resolution the page boots at (the first stop\'s, as a player who saved it)',
-    },
+    stops: { kind: 'list', usage: 'verylow,high', help: 'the stops in turn, the first where the page starts' },
     biome: {
       kind: 'choice',
       choices: ['forest', 'crypt'],
@@ -29,7 +23,8 @@ export default {
     tune: SETUP_OPTIONS.tune,
     canary: {
       kind: 'switch',
-      help: 'the engine fits drawing straight onto the screen at once (rust.directAside 0): draws must be left out',
+      help: 'the engine fits drawing straight onto the screen at once (rust.directAside 0): draws must be left out. '
+        + 'On a dense screen alone (--screen 1280x720@3), where a level draws one sample a pixel',
     },
     ...COMMON_OPTIONS,
   },

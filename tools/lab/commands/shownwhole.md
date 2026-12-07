@@ -13,7 +13,7 @@ frame's draws left out (`PIPELINES.unready`) and the pipelines first asked for i
 nothing compiles, no switch waits and six frames more are whole; the first frames that leave any out are pictured.
 Any draw left out is a problem.
 
-- `--boot verylow` (or any level) and `--boot-resolution 0.25`: the page booted as a player who saved them. Run it at
+- `--boot verylow` (or any level): the page booted as a player who saved it, its scene at the level's share. Run it at
   the level of the report: each level has its own making of the scene's pipelines (`lab levelswitch`'s entry).
 - `--screen 1910x947@1`: a browser's tab on a 1080p screen, the report's.
 - `--return`: the page opened again as a return (`node/asReturn.mjs`), the bag opened in its lobby's first second
@@ -42,7 +42,7 @@ every new pipeline held back as a busy GPU holds it (`PIPELINES.hold`) and a box
 one of its own (`boxOfItsOwn` in `page/rustReveal.ts`), 40 frames, then let go. The lab must count its draws left
 out, and the game's watch must have noted the stretch among the notes, naming what it was drawn without, and ended
 it. A first canary, the engine fitting drawing straight onto the screen at once (`rust.directAside` 0), was never
-caught by these events: none changes the Resolution.
+caught by these events: none changes the scene's share.
 
 **What it found: nothing.** At Very low, 1910 by 947: 0 draws left out and 0 pipelines first asked for in play over
 the 18 events; a return's lobby had nothing left to warm and left none out; `--boot low --probe verylow` left none

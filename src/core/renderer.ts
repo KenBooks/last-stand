@@ -342,12 +342,16 @@ export function frameRect(): FrameRect {
 
 /** the most pixels the scene renders: the quality's, and Auto's budget (core/quality.ts) */
 let pixelCap = Infinity;
-/** the MSAA samples the quality level asks for, at one pixel per css px (`samplesOn` divides them by the screen's) */
+/** the MSAA samples the quality level asks for, at one pixel per css px (`samplesOn` divides them by the scene's) */
 let askedSamples = 0;
+/** the level's own share of the screen's pixels each way (`sceneShare` in data/quality.ts): what its samples are
+ *  fitted to, whatever share a harness sets after (a share set for one frame makes no pipeline again) */
+let levelShare = 1;
 /**
- * The MSAA samples on a screen of `ratio` pixels per css px: the level's divided by it, to 4 or none, the counts
- * WebGPU draws (its 1 or 4: a 2 asked of the engine was drawn as one, and High and Medium drew no antialiasing at
- * all). A dense screen's pixels are already as fine as its samples would make an edge, and its samples cost the
+ * The MSAA samples of a scene of `ratio` pixels per css px (the screen's by the level's share of it: a scene at a
+ * quarter of a phone's pixels each way is as coarse as a desktop's): the level's divided by it, to 4 or none, the
+ * counts WebGPU draws (its 1 or 4: a 2 asked of the engine was drawn as one, and High and Medium drew no antialiasing
+ * at all). A dense screen's pixels are already as fine as its samples would make an edge, and its samples cost the
  * most: High's 4 at a ratio of 2 is none past it (a laptop's 4K panel at 300% drew 6.1 Mpx with 4 samples a pixel,
  * its integrated GPU's frame 119 ms, trace 11CW-PY3R).
  */
@@ -356,7 +360,7 @@ function samplesOn(asked: number, ratio: number): number {
 }
 /** Sets the scene's MSAA to the level's samples on this screen: the engine's. */
 function fitSamples(): void {
-  const samples = samplesOn(askedSamples, canvasRatio());
+  const samples = samplesOn(askedSamples, canvasRatio() * levelShare);
   sceneRT.samples = samples;
   rustSamples(samples);
 }
@@ -381,10 +385,11 @@ export function screenPixels(): number {
 export const scenePixels = (): number =>
   Math.min(screenPixels() * resolutionShare * resolutionShare, pixelCap, pixelBudget);
 /**
- * The player's Resolution (the pause menu's, `setResolution` in core/quality.ts): the share of the screen's pixels each
- * way the scene renders, 1 by default. A choice the player makes alone: no quality level and never Auto lowers it
- * (from play, "I want to run the game at full phone res"; and, for a device that still lagged at Very low, "resolution
- * reducing ... 100%, 75, 50 and so on").
+ * The share of the screen's pixels each way the scene renders: the quality level's (`sceneShare` in data/quality.ts,
+ * set by `setRenderQuality`). It was the player's own Resolution in the pause menu, which no level lowered (from
+ * play, "I want to run the game at full phone res"), until a scaled scene read well enough to be a level's: "lets
+ * remove resolution slider 100% to 25% from pause menu settings and autotoggle 100% on high, 75% on medium, 50% at
+ * low, and 25% at very low".
  */
 let resolutionShare = 1;
 /** The share of the screen's pixels each way the scene renders: all of them, or as many as `scenePixels` gives. */
@@ -396,8 +401,8 @@ function sceneShare(): number {
   if (share >= 1) return 1;
   return Math.max(SHARE_STEP, Math.floor(share / SHARE_STEP) * SHARE_STEP);
 }
-/** The scene drawn at `share` of the screen's pixels each way (the player's Resolution), live: the scene's targets sized
- *  again, no shader changed. */
+/** The scene drawn at `share` of the screen's pixels each way, live: the scene's targets sized again, no shader
+ *  changed. A harness's: the game sets it by the quality level alone (`setRenderQuality`), which undoes it. */
 export function setResolutionShare(share: number): void {
   resolutionShare = Math.min(1, Math.max(SHARE_STEP, share));
   if (applySceneRatio()) fitSceneTarget();
@@ -478,9 +483,12 @@ export function setRenderQuality(p: QualityPreset, budget = Infinity): void {
   airCells = p.airCells;
   pixelCap = p.pixels;
   pixelBudget = budget;
+  // (the level's share of the screen's pixels each way: `sceneShare` in data/quality.ts)
+  levelShare = Math.min(1, Math.max(SHARE_STEP, p.sceneShare));
+  resolutionShare = levelShare;
   // (the canvas keeps the screen's pixels: the scene alone renders fewer)
   if (applySceneRatio()) fitSceneTarget();
-  // Warm the pipelines for the saved resolution before the first frame draws.
+  // Warm the pipelines for the level's scene before the first frame draws.
   if (RUST.frames === 0) fitRustTargets(sceneRT.width, sceneRT.height);
   // (the barest level's scene straight onto the screen only with no air to lay over a frame of light: the air
   // chosen on there, Advanced graphics, draws it into one)

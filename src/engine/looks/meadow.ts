@@ -63,7 +63,8 @@ export interface OneNow { high: number; reach: number; least: number; tuft: numb
 /** where a ring's numbers are in `m.c`, in floats */
 const AT = { origin: 0, focus: 2, eye: 4, cell: 6, wider: 7, band: 8, combed: 12, side: 13, byStrand: 14, strandsBy: 15,
   time: 16, half: 17, widthInCells: 18, grows: 19, strandCut: 20, strandsRise: 21, cuts: 22, unshaded: 23, plain: 24,
-  one: 25, reach: 26, fall: 27, high: 28, least: 29, pixel: 30, tuft: 31, room: 32, solidRange: 33, untufted: 34 };
+  one: 25, reach: 26, fall: 27, high: 28, least: 29, pixel: 30, tuft: 31, room: 32, solidRange: 33, untufted: 34,
+  held: 35 };
 
 /** a tuft's card as `world/meadow.ts` has it (its `TUFT_*`): the bins across it, two blades rooted in each, how far
  *  a half's blades fan out, a blade's half width at its root as a share of the card's, the card's width against a
@@ -319,7 +320,10 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
     let solid_here = solid_at(in.world.xz, m.c[4].y);
     if (in.world.y > solid_here - 0.005 || solid_here < m.c[8].x) { return false; }
   }
-  let blade = in.c1.xy;
+  // (held to the blade: with 4 samples a pixel, a pixel a hair-thin blade covers a sample of is shaded at its
+  // middle, off the blade, where its coordinates read many widths past its edge and its colour came out under
+  // none, black dots along every blade seen edge on; a scene at a quarter of the pixels made each 16 of the screen's)
+  let blade = select(in.c1.xy, clamp(in.c1.xy, vec2f(0.0, -1.0), vec2f(1.0, 1.0)), m.c[8].w > 0.5);
   let strands = in.c1.zw;
   let growing = in.c2.xy;
   var along = blade.x;
@@ -475,6 +479,7 @@ export function bladeLook(u: BladeUniforms, combed: boolean, numbers: BladeNumbe
       out[AT.room] = u.uRoom.value; out[AT.solidRange] = SOLID_RANGE;
       // (the near blades whole where the level draws no tufts: as much of their light as High's tufts show)
       out[AT.untufted] = plain() ? TUNE.grassUntufted : 1;
+      out[AT.held] = TUNE.grassHeld > 0 ? 1 : 0;
     },
     // (the tiles drawn, a pair of floats each: any number of them, where the numbers held 80, so the tiles were
     // 9 to 21 m wide and every blade of one that touched the view was sent to be dropped as it was placed)

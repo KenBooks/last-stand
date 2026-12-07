@@ -552,7 +552,8 @@ async function latency(page, ms) {
   return [latencyLine(await page.evaluate(() => window.__latency))];
 }
 
-/** Resolution changes through the real menu, each followed by Escape back to play and another pause.
+/** The scene's resolution changed through the real menu (a quality level, each drawing the scene at its own share
+ * of the screen's pixels), each followed by Escape back to play and another pause.
  * Event delay distinguishes a queued key from a game that deliberately ignores it. */
 async function resolution(page, ms) {
   await page.evaluate(() => {
@@ -569,20 +570,19 @@ async function resolution(page, ms) {
       gl[name] = (...args) => { record.releases++; return call(...args); };
     }
   });
-  const shares = [0.75, 0.5, 0.25, 1];
+  const levels = ['medium', 'low', 'verylow', 'high'];
   for (let pick = 0; pick < 12; pick++) {
     await tap(page, 'Escape');
     await page.waitForFunction(pauseShown, true, { timeout: 15_000 });
-    await page.click('[data-pause-tab="performance"]');
-    const share = shares[pick % shares.length];
-    await page.evaluate(markPhase, `resolution ${share * 100}% visit ${Math.floor(pick / shares.length) + 1}`);
-    await page.click(`#opt-resolution [data-r="${share}"]`);
+    const level = levels[pick % levels.length];
+    await page.evaluate(markPhase, `resolution of ${level} visit ${Math.floor(pick / levels.length) + 1}`);
+    await page.click(`#opt-quality [data-q="${level}"]`);
     await tap(page, 'Escape');
     await page.waitForFunction(pauseShown, false, { timeout: 15_000 });
     await page.waitForTimeout(ms / 12);
   }
   const record = await page.evaluate(() => window.__resolution);
-  return [`12 resolution choices, each resumed with Escape: ${record.allocations} GPU storage calls, `
+  return [`12 quality levels chosen, each resumed with Escape: ${record.allocations} GPU storage calls, `
     + `${record.releases} GPU resource releases; ${record.keys.length} keys, `
     + `worst event dispatch delay ${Math.max(0, ...record.keys).toFixed(1)} ms`];
 }

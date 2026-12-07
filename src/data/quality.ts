@@ -73,9 +73,15 @@ const SETTINGS = {
   marks: { high: 512, medium: 256, low: 128, verylow: 64 },
   /** character parts with a smaller bounding radius don't cast shadows (each caster is a draw call) */
   minCasterRadius: { high: 0.09, medium: 0.11, low: 0.16, verylow: 0.3 },
-  /** MSAA samples asked at one pixel per css px (0 = off; `samplesOn` in core/renderer.ts draws 4 where a
-   *  screen's ratio leaves 2 or more of them) */
-  msaa: { high: 4, medium: 2, low: 0, verylow: 0 },
+  /** MSAA samples asked at one of the scene's pixels per css px (0 = off; `samplesOn` in core/renderer.ts draws 4
+   *  where the scene's own ratio, the screen's by the level's `sceneShare`, leaves 2 or more of them). Low and
+   *  Very low asked none while they drew every pixel of the screen; at a half and a quarter of them each way an
+   *  edge is two and four screen pixels wide, and what is thinner than a scene pixel comes and goes as the view
+   *  moves (from play at 25%: "grass shimmer", "stairs shimmer", "house window frame shimmer too"). With 4
+   *  samples the frame moved a screen pixel is 1.03 of 255 off the one before at Low where it was 1.76, and 1.74
+   *  at Very low where it was 2.57 (`lab upscale --phase`, the hall's terrace): a quarter of the samples the
+   *  level drew at one a screen pixel. A dense phone's Low still draws none (its scene 1.9 pixels per css px) */
+  msaa: { high: 4, medium: 2, low: 2, verylow: 2 },
   /** the share of the particles a burst, a puff of smoke or debris spawns (`setParticleShare` in fx/particles.ts):
    *  each is drawn over what's behind it, so fewer is less of the GPU's fill */
   particles: { high: 1, medium: 1, low: 1, verylow: 0.5 },
@@ -96,6 +102,14 @@ const SETTINGS = {
   poseEvery: { high: 1, medium: 1, low: 1, verylow: 2 },
   /** the floors' relief: the most steps down each view ray (core/parallax.ts), 0 = flat */
   relief: { high: 12, medium: 8, low: 0, verylow: 0 },
+  /** the share of the screen's pixels each way the scene is drawn at (`setRenderQuality` in core/renderer.ts), laid
+   *  onto the screen through the engine's cubic with its lettering drawn again at the screen's own pixels
+   *  (docs/agents/upscale.md): a level's own, where it was the pause menu's Resolution, the player's to set at any
+   *  level. From the owner, once a scaled scene read well: "lets remove resolution slider 100% to 25% from pause
+   *  menu settings and autotoggle 100% on high, 75% on medium, 50% at low, and 25% at very low... this would
+   *  solve performance problem on phones". The UI, the labels and the outline are drawn at the screen's pixels
+   *  at every level */
+  sceneShare: { high: 1, medium: 0.75, low: 0.5, verylow: 0.25 },
   /** whether the sun's (moon's) shadow is drawn every other frame, whatever the frame rate (`setShadowInTurns` in
    *  core/renderer.ts): its pass draws every caster again */
   shadowInTurns: { high: false, medium: false, low: false, verylow: true },
@@ -119,7 +133,8 @@ export type QualityPreset = { label: string } & {
 };
 
 // (Very low is below Low, for a device that still lags there: from play, "a very low graphics mode, even lower than
-// low... all graphics reduced, effects that use less GPU processing"; the screen's pixels kept, as at every level)
+// low... all graphics reduced, effects that use less GPU processing"; its scene a quarter of the screen's pixels
+// each way, `sceneShare`)
 const LABELS: Record<QualityLevel, string> = { high: 'High', medium: 'Medium', low: 'Low', verylow: 'Very low' };
 
 export const QUALITY_ORDER: QualityLevel[] = ['high', 'medium', 'low', 'verylow'];
@@ -132,8 +147,8 @@ export const QUALITY = Object.fromEntries(QUALITY_ORDER.map((level) => [level, {
 
 /**
  * Auto quality: a level down when the average FPS stays below `minFps` for `window` seconds (frames over 250 ms,
- * hitches, left out of it), the screen's own pixels kept at every level (from play, "I want to run the game at full
- * phone res, if we need to cut, we need to cut something else, not resolution"); or to Low at once after
+ * hitches, left out of it), each level's scene at its own share of the screen's pixels (`sceneShare`; every level
+ * drew them all before it, from play: "I want to run the game at full phone res"); or to Low at once after
  * `quickWindow` seconds whose middle frame is under `farBelow` of it (a hitch doesn't move the middle). A frame longer
  * than `longestFrame` s is no measure (a tab switch, a breakpoint). What the hardware holds is measured, never guessed
  * from the device or the OS's scaling. From play, a step at a time, 6 s each, a phone's first visit (Auto starting

@@ -35,7 +35,7 @@ import { isTouch } from './touch';
 import { perfHudSize, setPerfHudSize, type PerfHudSize } from './perfHud';
 import { netHudEnabled, setNetHud } from './netHud';
 import { battleLogEnabled, setBattleLog } from './battleLog';
-import { advancedSetting, qualitySetting, qualityLevel, resolutionSetting, setAdvanced, setQuality, setResolution } from '../core/quality';
+import { advancedSetting, qualitySetting, qualityLevel, sceneShareNow, setAdvanced, setQuality } from '../core/quality';
 import { colourPickerHtml, bindColourPicker, refreshColourPickers } from './colourPicker';
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
@@ -273,17 +273,15 @@ export function initMenus(h: MenuHooks): void {
     renderHourOption();
   };
   document.querySelectorAll<HTMLElement>('#opt-quality button').forEach((b) => {
-    b.onclick = () => { sfx.click(); setQuality(b.dataset.q as QualitySetting); renderQualityOptions(); renderGearGlowOptions(); };
-  });
-  document.querySelectorAll<HTMLElement>('#opt-resolution button').forEach((b) => {
     b.onclick = () => {
       sfx.click();
-      setResolution(Number(b.dataset.r));
-      recorder.mark(`resolution ${Math.round(resolutionSetting() * 100)}%`);
-      renderResolutionOptions();
+      setQuality(b.dataset.q as QualitySetting);
+      // (a recording keeps the level chosen and the share of the screen's pixels its scene is drawn at)
+      recorder.mark(`quality ${qualityLevel()}, the scene at ${Math.round(sceneShareNow() * 100)}%`);
+      renderQualityOptions();
+      renderGearGlowOptions();
     };
   });
-  renderResolutionOptions();
   document.querySelectorAll<HTMLElement>('#opt-gear-glow button').forEach((b) => {
     b.onclick = () => { sfx.click(); setGearGlow(b.dataset.g === 'on'); renderGearGlowOptions(); };
   });
@@ -1461,13 +1459,6 @@ function renderGearGlowOptions(): void {
 function renderPerfOptions(): void {
   const s = perfHudSize();
   document.querySelectorAll<HTMLElement>('#opt-perf button').forEach((b) => b.classList.toggle('active', b.dataset.perf === s));
-}
-
-/** The Resolution row: the share the scene renders at lit. */
-function renderResolutionOptions(): void {
-  const share = resolutionSetting();
-  document.querySelectorAll<HTMLElement>('#opt-resolution button')
-    .forEach((b) => b.classList.toggle('active', Number(b.dataset.r) === share));
 }
 
 function renderQualityOptions(): void {

@@ -9,6 +9,7 @@ import { GLOBALS, TUNE, houseSmoothNow } from './globals';
 import { ROOMS } from './ahead';
 import { PIPELINES } from './pipelinesAside';
 import { G } from '../state';
+import { isLettered } from '../core/lettered';
 
 /** the kinds of see-through the engine holds, the floats of each (`SeeKind` in its common.wgsl), and how far under
  *  the hero's floor is still clear of his hole (`FLOOR_CLEAR` in core/seeThrough.ts) */
@@ -264,7 +265,12 @@ export class SeeKinds {
     // alone drawn, a roof over it left none of it)
     // (not one that is a ghost of its own already, its opacity under 1: a layer's depth is written whatever its
     // alpha, and an unseen sheet of a house's stood nearest, a sign and a roof's verge behind it never shaded)
-    if (this.cover(see) && houseSmoothNow() && material.transparent && material.opacity >= 1) {
+    // (nor one that bears lettering, a door's name board: a layer blends, and what blends is never drawn again at
+    // the screen's pixels over a scaled scene, core/lettered.ts. From above every cottage's name was left as laid,
+    // from play at 25%, "you forgot to enhance house labels". It's a cover drawn with what's opaque, below: whole
+    // where the rule leaves its wall a ghost, dropped where the rule drops it)
+    const layer = material.transparent && material.opacity >= 1 && !isLettered(material);
+    if (this.cover(see) && houseSmoothNow() && layer) {
       return SEE_FLAGS.thinned | (see.reach ? SEE_FLAGS.underLayers : SEE_FLAGS.oneLayer);
     }
     // (a cover is never blended: drawn with what's opaque and writing its depth, its pixels over ground he sees

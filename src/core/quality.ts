@@ -9,14 +9,16 @@
 // once the game is shown, it tries higher levels in turn, each kept once it holds its frame rate for a
 // window, else left for the settled one at its first quick window under the target and put off
 // for a few boots (`bootAuto`, `trialMissed`). No level is switched while a wave is fought: a step decided then waits
-// for the wave's end (`inFight`, `heldNow`), and a level is tried in the village alone. Every level renders the
-// screen's own pixels: what's cut is other work,
-// never the resolution (from play, "I want to run the game at full phone res, if we need
-// to cut, we need to cut something else, not resolution").
+// for the wave's end (`inFight`, `heldNow`), and a level is tried in the village alone. Each level draws its scene at
+// a share of the screen's pixels (`sceneShare` in data/quality.ts: all of them at High, a quarter each way at Very
+// low), so a step down cuts the resolution with the other work. Every level drew the screen's own pixels (from
+// play, "I want to run the game at full phone res, if we need to cut, we need to cut something else, not
+// resolution") until a scaled scene read well enough: "autotoggle 100% on high, 75% on medium, 50% at low, and 25%
+// at very low... this would solve performance problem on phones".
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { QUALITY, QUALITY_ORDER, AUTO_QUALITY, type QualityLevel, type QualityPreset, type QualitySetting } from '../data/quality';
-import { setBloomShare, setRenderQuality, setResolutionShare, setShadowInTurns } from './renderer';
+import { setBloomShare, setRenderQuality, setShadowInTurns } from './renderer';
 import { setParticleShare } from '../fx/particles';
 import { setMarksMost } from '../fx/marks';
 import { setFlameSteps } from '../world/fire';
@@ -339,26 +341,11 @@ export const heroDetailAtBoot = (): number => QUALITY[bootLevel()].heroDetail;
 /** The level the boot starts at, for what's decided before `initQuality` (the crest's blow, ui/crestBlow.ts). */
 export const levelAtBoot = (): QualityLevel => bootLevel();
 
-/** the player's Resolution, a share of the screen's pixels each way (its cookie, and the choices the menu offers) */
-const RESOLUTION_COOKIE = 'last-stand-resolution';
-export const RESOLUTIONS = [1, 0.75, 0.5, 0.25] as const;
-let resolution = 1;
-
-/** The player's Resolution: the share of the screen's pixels each way the scene renders. */
-export const resolutionSetting = (): number => resolution;
-
-/** The scene drawn at `share` of the screen's pixels each way, kept for the next visits: the player's own choice,
- *  apart from the quality level and Auto, which never touch it. */
-export function setResolution(share: number): void {
-  resolution = (RESOLUTIONS as readonly number[]).includes(share) ? share : 1;
-  writeCookie(RESOLUTION_COOKIE, String(resolution));
-  setResolutionShare(resolution);
-}
+/** The share of the screen's pixels each way the scene renders at: the level's own (`sceneShare` in
+ *  data/quality.ts; it was the player's Resolution, a row of the pause menu). */
+export const sceneShareNow = (): number => QUALITY[level].sceneShare;
 
 export function initQuality(): void {
-  const kept = Number(readCookie(RESOLUTION_COOKIE));
-  resolution = (RESOLUTIONS as readonly number[]).includes(kept) ? kept : 1;
-  setResolutionShare(resolution);
   const saved = readCookie(COOKIE);
   setting = saved === 'auto' || isLevel(saved) ? saved : 'auto';
   if (setting === 'auto') bootAuto(readAuto());
@@ -673,8 +660,7 @@ function median(values: number[]): number {
 /** Whether Auto has nothing left to lower: the last level (Very low). */
 const atBottom = (): boolean => level === QUALITY_ORDER[QUALITY_ORDER.length - 1];
 
-/** The level a step down from `l` goes to, the screen's own pixels kept (from play, "cut something else, not
- *  resolution"). */
+/** The level a step down from `l` goes to (its scene at a smaller share of the screen's pixels: `sceneShare`). */
 const below = (l: QualityLevel): QualityLevel => QUALITY_ORDER[QUALITY_ORDER.indexOf(l) + 1];
 
 /** Whether Auto is trying the level above the settled one: its frames are Auto's trial, not the device's pace at its

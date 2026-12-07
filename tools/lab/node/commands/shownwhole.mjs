@@ -14,12 +14,6 @@ export default {
     + 'loading screen left (the stretches of frames shown with draws left out, which a report carries), and ends '
     + 'with its canary: a pipeline held back must be counted and noted. Boot at the level to check (--boot verylow)',
   options: {
-    'boot-resolution': {
-      kind: 'choice',
-      choices: ['1', '0.75', '0.5', '0.25'],
-      usage: '1|0.75|0.5|0.25',
-      help: 'the saved Resolution the page boots at, as a player who saved it',
-    },
     return: {
       kind: 'switch',
       help: 'the page opened again as a return and the bag opened in the first second of its lobby, the warm-ups '

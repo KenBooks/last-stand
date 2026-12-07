@@ -68,10 +68,11 @@ export interface HdrLevels {
   peak: number;
 }
 
-/** A quality level and a Resolution (the share of the screen's pixels each way) a frame is drawn at. */
+/** A quality level a frame is drawn at, and the share of the screen's pixels each way its scene is drawn at. */
 export interface LevelSetting {
   level: QualityLevel;
-  resolution: number;
+  /** a share set over the level's own (`--resolutions`); none: the level's (`sceneShare`, data/quality.ts) */
+  resolution?: number | null;
   /** one of the level's settings (`SETTINGS` in data/quality.ts) taken from another level's (`--swap`): which
    *  setting makes a level differ */
   swap?: { setting: string; from: QualityLevel };
@@ -460,9 +461,16 @@ async function walkFlicker(lab: Lab, frames: number): Promise<Flicker> {
 /** A small share as a line says it. */
 const share = (of: number): string => `${(of * 100).toFixed(2)}%`;
 
+/** The share of the screen's pixels each way `setting` draws the scene at: its own, or its level's (all of them on
+ *  a commit from before the levels carried one). */
+function shareOf(setting: LevelSetting): number {
+  const levels = (QUALITY[setting.level] as { sceneShare?: number }).sceneShare ?? 1;
+  return setting.resolution ?? levels;
+}
+
 /** A setting as a line names it. */
 function settingName(setting: LevelSetting): string {
-  const level = `${setting.level} at ${Math.round(setting.resolution * 100)}%`;
+  const level = `${setting.level} at ${Math.round(shareOf(setting) * 100)}%`;
   if (!setting.swap) return level;
   return `${level} with ${setting.swap.from}'s ${setting.swap.setting}`;
 }
@@ -489,7 +497,8 @@ function useQualityWith(level: QualityLevel, swap: LevelSetting['swap']): void {
  *  a level's frame was the level before's making), the frame settled under it and drawn whole. */
 async function settle(lab: Lab, setting: LevelSetting): Promise<void> {
   useQualityWith(setting.level, setting.swap);
-  renderer.setResolutionShare(setting.resolution);
+  // (after the level, which sets its own share: a share asked for stands over it)
+  if (setting.resolution != null) renderer.setResolutionShare(setting.resolution);
   await levelDrawn(lab);
   await lab.step(SETTLE_FRAMES);
   // (a level whose shading is another making has its pipelines made aside, on the browser's time: drawn before

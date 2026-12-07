@@ -1,13 +1,13 @@
 # `lab upscale`
 
-A scene drawn at fewer pixels than the screen (the pause menu's Resolution, a level's share of a dense phone's
-screen, #1241) as it's laid onto the screen (`page/upscale.ts`). The engine lays it through a cubic held to the
+A scene drawn at fewer pixels than the screen (every level below High: `sceneShare`, Medium 75%, Low 50%, Very
+low 25%) as it's laid onto the screen (`page/upscale.ts`). The engine lays it through a cubic held to the
 texels round each pixel and adds the frame's grain after (`rust.upscale`, `rust.upscaleGrain`, Bulwark's
 `set_upscale`: `docs/agents/upscale.md`), where it was one filtered read a pixel of a frame already grained, which
 blurs the scene by the share it's scaled.
 
 ```bash
-npm run lab -- upscale --village --hour 12 --view third --screen 832x384@3.75   # a phone's screen, at 75% and 50%
+npm run lab -- upscale --village --hour 12 --view third --screen 832x384@3.75   # a phone's screen, at 75%, 50% and 25%
 npm run lab -- upscale --biome forest --view third --close 0.25,0.15,0.5,0.62   # two close-ups a frame too
 npm run lab -- upscale --village --timed                                        # what the cubic takes on the GPU
 npm run lab -- upscale --village --canary                                       # the filtered read as the cubic
@@ -18,14 +18,19 @@ npm run lab -- upscale --village --hour 12 --view third --letters               
 npm run lab -- upscale --village --room library --view third --letters          # a room's boards and pages
 npm run lab -- upscale --village --room merchant --view third --turned 90 --letters  # faced at Odo's shelves
 npm run lab -- upscale --village --view third --canary-letters                  # the lettering left as laid
+npm run lab -- upscale --village --at=-13.0,1.6 --zoom 0.3 --hour 12 --letters  # a cottage's label from above
+npm run lab -- upscale --village --boot verylow --shares 0.25 --view third      # a level as it plays
+npm run lab -- upscale --village --at=-0.6,-5.9 --zoom 0.5 --phase              # its shimmer as the view moves
+npm run lab -- upscale --village --at=-0.6,-5.9 --zoom 0.5 --canary-phase       # the maps three times as fine
+npm run lab -- upscale --village --boot verylow --view third --canary-specks    # the blades shaded past their edges
 ```
 
 **What it does.** The game's clock stands still and the eye's adaptation is held. One moment is drawn at every
-pixel, then at each of `--shares` (0.75 and 0.5 by default) laid as main laid it (`rust.upscale` and
+pixel, then at each of `--shares` (the levels' three by default: 0.75, 0.5, 0.25) laid as main laid it (`rust.upscale` and
 `rust.upscaleGrain` 0: one filtered read, the grain the grade's) and as the game lays it (through the cubic at 75%,
-half the cubic and half the filtered read at 50%: `rust.upscaleHalf`; its maps read finer by the scaling,
-`rust.upscaleFiner`), and a third way, as the game lays it but for its maps, read at the level the scene's own
-pixels pick, each frame read whole off the engine's canvas. For each laid frame, and round each point of
+half the cubic and half the filtered read at 50% and under: `rust.upscaleHalf`), and, where the maps are read
+finer by the scaling (`--tune rust.upscaleFiner=1`; the game leaves it off), a third way with them at the level the
+scene's own pixels pick, each frame read whole off the engine's canvas. For each laid frame, and round each point of
 `--close` (the part its close-up shows: a sign's lettering read where it stands, which the whole frame's sum
 drowns in grass), it says:
 
@@ -35,9 +40,9 @@ drowns in grass), it says:
 
 The cubic must keep at least 1.15 times the detail the filtered read keeps (`KEPT_MORE`; the least read is 1.37
 times), no more than 1.05 of the whole frame's (`KEPT_MOST`: over it, it draws edges the scene hasn't), and lie no
-further than 1.15 times as far from the whole frame as the filtered read (`APART_MOST`). The game's laying must keep more of the detail than the same laying with its maps at the
-scene's own level (`FINER_MORE`, 1.001 times; the least read is 1.002, the crypt at 75%):
-`--tune rust.upscaleFiner=0` fails it. The scene drawn at every
+further than 1.15 times as far from the whole frame as the filtered read (`APART_MOST`). Where the maps are read
+finer, that laying must keep more of the detail than the same laying with its maps at the scene's own level
+(`FINER_MORE`, 1.001 times; the least read is 1.002, the crypt at 75%). The scene drawn at every
 pixel is laid by no one, so the cubic's switch must move it no more than a second draw of the same moment does
 (`WHOLE_MOST`; two draws of a moment are 0.01 of 255 apart, what the engine moves by its own clock). The game's
 clock moved between the frames read is a problem: they'd show two moments.
@@ -49,14 +54,15 @@ waits for the kit's pictures, and the first run compared the hero in two poses, 
 **Read on a phone's screen** (`--screen 832x384@3.75`, the canvas 3120 by 1440, High), the detail kept by the
 filtered read and as the game lays it, and each one's distance from the whole frame of 255:
 
-| | 75% filtered | 75% laid | 50% filtered | 50% laid |
-| --- | --- | --- | --- | --- |
-| the village by day | 59.4%, 9.83 | 82.0%, 10.06 | 42.6%, 12.28 | 56.9%, 12.27 |
-| the village by night | 58.9%, 7.67 | 83.3%, 7.74 | 42.5%, 9.57 | 60.7%, 9.43 |
-| the crypt | 74.9%, 3.03 | 96.3%, 2.45 | 64.9%, 3.69 | 90.1%, 3.16 |
-| the Thornwood | 72.9%, 7.09 | 90.7%, 6.49 | 59.5%, 9.38 | 72.6%, 8.89 |
+| | 75% filtered | 75% laid | 50% filtered | 50% laid | 25% filtered | 25% laid |
+| --- | --- | --- | --- | --- | --- | --- |
+| the village by day | 59.4%, 9.83 | 81.5%, 10.06 | 42.6%, 12.28 | 56.4%, 12.24 | 27.9%, 15.06 | 42.3%, 15.08 |
+| the village by night | 58.9%, 7.67 | 82.9%, 7.73 | 42.5%, 9.57 | 60.4%, 9.40 | 28.4%, 11.70 | 48.1%, 11.53 |
+| the crypt | 74.9%, 3.03 | 96.1%, 2.45 | 64.9%, 3.69 | 89.8%, 3.18 | 56.3%, 4.92 | 85.7%, 4.53 |
+| the Thornwood | 72.9%, 7.09 | 90.1%, 6.49 | 59.5%, 9.38 | 71.6%, 8.92 | 45.2%, 13.68 | 58.4%, 13.46 |
 
-**Round the village's signs** (`--close 0.382,0.235,0.152,0.248`: the far signpost, the shop's sign), at 75%: the
+**Round the village's signs** (`--close 0.382,0.235,0.152,0.248`: the far signpost, the shop's sign; read while the
+maps were read finer, `--tune rust.upscaleFiner=1` now), at 75%: the
 filtered read keeps 64.1% and 63.3% of the whole frame's detail there, the cubic with its maps at the scene's own
 level 85.8% and 90.1%, the game's laying 87.4% and 94.5% (3.39 of 255 from the whole frame round the shop's sign,
 from 3.58); at 50% 65.1% and 80.5% (63.9% and 75.4%).
@@ -79,10 +85,36 @@ a view with no lettering a problem; `--room <house>` stands him in a house's roo
 any share: the merchant's kept 86.2% either way). The line says how many lettered faces are blended in the frame,
 which the engine leaves as laid (a room's copies while a hole or a ghost thins them, `src/world/roomGhosts.ts`:
 counted out as "not drawn again" by the lab's first filter, every room read "0 lettered faces", while the engine
-drew them all). The readings are `docs/agents/upscale.md`'s table: 97.6% to 99.7% drawn again, where the laid
-frame keeps 72% to 85% at 50%. **`--canary-letters`** leaves the lettering as the laid frame has it, which each
+drew them all). The readings are `docs/agents/upscale.md`'s table: 91.5% to 99.9% drawn again at any share, where the
+laid frame keeps 59% to 77% at 50% and 39% to 64% at 25%. **`--canary-letters`** leaves the lettering as the laid frame has it, which each
 share must catch. Its pure part has a unit test (`test/letterPixels.test.mjs`).
 
+**`--phase`: what of a scaled scene changes as the view moves under one of its pixels** (`page/upscalePhase.ts`,
+`page/phaseApart.ts` with its unit test; from play at 25%, the grass, the hall's stairs, a column's foot and a
+window's frame shimmering as he walked). The view is moved a whole number of screen pixels across and down by its
+projection alone (`camera.setViewOffset`: no parallax, the same scene a pixel aside; one move at 75% and 50%, three
+at 25%), the frame drawn then is moved back, and what still differs from the frame before is read as the mean
+light difference, smoothed over 3 by 3, in 48 px squares of the floor, of 255: for the scene at every pixel (its
+floor: grain and what's fixed on the screen, about 1; over 4 nothing was measured), by one filtered read and as the
+game lays it, the worst squares named and pictured. The game's laying must read no more than 1.35 times the
+filtered read's or 0.3 over it (`PHASE_MOST`, `PHASE_SLACK`: where both read under one, a ratio judges a tenth of
+a level). Before the hall (`--village --at=-0.6,-5.9 --zoom 0.5`, High, 1920 by 1080): 0.66 and 0.85 at 75%, 1.20
+and 1.36 at 50%, 1.86 and 2.02 at 25%; with the maps read finer 0.99, 1.89 and 3.14, which is why that's off.
+**`--canary-phase`** reads the maps three times as fine (1.13, 2.33, 3.92), which each share must catch.
+
+**Dark specks** (`page/darkSpecks.ts` with its unit test, `page/upscaleSpecks.ts`): every frame read is counted
+for pixels with no light in them (their brightest channel 12 of 255 or under) whose ring is lit all round (eight
+points a scene pixel and two more away, each 40 or over), over the frame's lower half, the ground before him:
+a dark place is dark all round, a dark line runs on through its ring, and above the ground a leaf in shade
+against the sky is such a pixel too (78 in a million of the whole frame). At most 60 in a million
+(`SPECKS_MOST`). The village over the shoulder at Very low reads 3 at every pixel and 0 at 25%; the rooms 0 to 8.
+**`--canary-specks`** shades the meadow's blades by their coordinates as they reach a pixel (`rust.grassHeld` 0:
+314 and 529 there), which must be caught: at 4 samples a pixel a blade seen edge on was a row of black dots.
+
+**A level as it plays** is `--boot <level> --shares <its share>`: the frame at every pixel is then that level's
+own (its samples, its grass, its lit shading), drawn by the same making as its share (`rust.direct` is held off
+for the measure: at the barest level the engine would draw the whole frame straight onto the screen, another
+making, compiled aside while the frames read were still the scaled one, and Very low read "100% of the detail").
 **The distance holds in the village and falls elsewhere.** A scene drawn at fewer pixels has its thin things a pixel
 aside of the whole frame's (the grass's blades), which a soft laying averages away and a sharp one shows, so the
 detail kept is what's judged and the distance only held from growing. With the grain still the grade's (a grain a

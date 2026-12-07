@@ -18,7 +18,7 @@ import { boundsOf, Box3, InstancedMesh, Mat4, Mesh, Node, shapes, UnlitMaterial,
 import type { Lab, Pictured, Report, Tile } from './lab';
 import { G } from '../../../src/state';
 import { holdAdaptation, setResolutionShare } from '../../../src/core/renderer';
-import { resolutionSetting } from '../../../src/core/quality';
+import { shareNow } from './sceneShare';
 import type { QualityLevel } from '../../../src/data/quality';
 import { drawFrame, type Canvas, type CanvasBox } from './light';
 import { drawnWhole } from './gpuTurns';
@@ -499,7 +499,7 @@ export async function shimmer(lab: Lab, options: ShimmerOptions): Promise<Report
   const offenders: Offender[] = [];
   let missed = 0;
   for (const [path, values] of Object.entries(options.tune ?? {})) window.__tune?.(path, values);
-  const resolution = resolutionSetting();
+  const resolution = shareNow();
   if (options.resolution !== undefined) {
     lines.push(`the scene at ${options.resolution} of the screen's pixels each way`);
   }

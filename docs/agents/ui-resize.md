@@ -23,7 +23,7 @@ feeling, and we definitely want that". So nothing waits: what a new size costs i
   a frame after leaving full screen (`lab resize --hud`).
 - **The scene's targets are held** (`engine/heldScene.ts`): while the size moves, the scene keeps the targets it has
   as long as they hold what's wanted, drawn at their size and laid onto the screen's exact pixels by the grade (as a
-  Resolution under 100% is); grown past, they're made again with 15% to grow on. Once the size has stood 250 ms the
+  level's scene under 100% is); grown past, they're made again with 15% to grow on. Once the size has stood 250 ms the
   scene is fitted exactly, one making. Made at every size, they were 37 textures and 9 M texels, and the GPU waited 30
   to 40 ms a frame for them on the lent laptops. Drawn straight onto the screen (Very low at 100%) there's no grade
   to lay them on: there the scene follows every size, as before.

@@ -29,7 +29,7 @@ npm run stalls -- --scenario sweep --stash 60 --view top --window 1536x695 --sec
 npm run stalls -- --scenario sweep --stash 60 --item-ms 100 --seconds 8 --rounds 3  # the owner's pace, fast
 npm run stalls -- --scenario hover --stash 60 --listed 40   # every frame of 40 ms+ listed with what was busy
 npm run stalls -- --scenario heroes --seconds 20 --listed 50  # the hero screen opened and left three times
-npm run stalls -- --scenario resolution --seconds 12 --js --listed 50  # twelve resolution changes, Escape resumes after each
+npm run stalls -- --scenario resolution --seconds 12 --js --listed 50  # twelve changes of level, each its own resolution; Escape resumes after each
 npm run stalls -- --scenario drag --seconds 14 --js  # the window cut to 2/3 of its width and back, 10 times, fast
 npm run stalls -- --scenario hall --seconds 12 --listed 60 --js --return  # into the hall of heroes, a hero chosen there
 npm run stalls -- --scenario boot --url this,https://last-stand.cc/ --rounds 3  # the boot

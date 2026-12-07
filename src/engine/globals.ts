@@ -80,8 +80,13 @@ export const TUNE = tunable('rust', {
   upscaleHeld: 1,
   /** how much finer a scaled scene's maps are read, a share of the scaling (Bulwark's `Lay.finer`): at 1 each map
    *  at the level a frame drawn at every screen pixel reads it, at 0 at the coarser one the scene's own pixels pick
-   *  (0.4 of a level at 75%, a level at 50%: a far sign's lettering blurred before it's laid) */
-  upscaleFiner: 1,
+   *  (0.4 of a level at 75%, a level at 50%: a far sign's lettering blurred before it's laid). Off: a map read
+   *  finer than the scene's pixels step across it is met by one pixel and missed by the next, and the grass, the
+   *  hall's stairs, the stone's edges and the windows' frames crawled as he walked (from play at 25%: "grass
+   *  shimmer", "stairs shimmer", "house window frame shimmer too"; `lab upscale --phase`: a frame moved a screen
+   *  pixel 3.14 of 255 off the one before at 25% with it, 2.02 without, 1.86 by one filtered read). The lettering
+   *  it was for is drawn at the screen's pixels now (`sharpDrawn`) */
+  upscaleFiner: 0,
   /** how far the laid frame is sharpened by the four pixels round each of the screen's (Bulwark's `Lay.sharp`, 0 to
    *  1: contrast-adaptive, four reads a pixel more; 0: not at all): contrast the scene has at its own pixels
    *  brought back, a far sign's greyed letters dark again, never detail it hasn't. For a scene at three quarters of
@@ -326,6 +331,12 @@ export const TUNE = tunable('rust', {
    *  the meadow over the shoulder by day was a third brighter than High's at every other level (#1122: a level
    *  never changes how bright the scene is, `lab light --biomes village --levels high,medium`) */
   grassUntufted: 0.7,
+  /** a blade's pixel shaded by coordinates held to the blade (0: as they reach it, `lab upscale
+   *  --canary-specks`): with 4 samples a pixel, a pixel a hair-thin blade covers a sample of is shaded at its
+   *  middle, off the blade, where its coordinates read many widths past its edge and its colour came out
+   *  under none: black dots along every blade seen edge on at Medium, Low and Very low, each 16 of the
+   *  screen's pixels in a scene at a quarter of them (from the retaken pictures of #1256) */
+  grassHeld: 1,
   /** the meadow's blades shaded (0: placed and none shaded, a profile's: what placing them costs alone) */
   grassShaded: 1,
   /** the scene's meshes drawn (0: none, a profile's: the frame's floor, its target cleared, graded and shown) */

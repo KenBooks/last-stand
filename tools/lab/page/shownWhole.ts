@@ -14,7 +14,8 @@ import { PIPELINES, releaseHeld, type PipelineAsked } from '../../../src/engine/
 import { LEFT_OUT, type Stretch, WHOLE_ENDS, watchLeftOut } from '../../../src/engine/leftOutWatch';
 import { RUST, rustSwitching } from '../../../src/engine';
 import { G } from '../../../src/state';
-import { qualityLevel, resolutionSetting, setQuality } from '../../../src/core/quality';
+import { qualityLevel, setQuality } from '../../../src/core/quality';
+import { shareNow } from './sceneShare';
 import type { QualityLevel } from '../../../src/data/quality';
 import { isWarm, type Need } from '../../../src/game/warm';
 import { WARM_BEHIND } from '../../../src/game/warmup';
@@ -304,8 +305,8 @@ export async function measureShownWhole(lab: Lab, options: ShownWholeOptions): P
   lab.drawing = true;
   try {
     if (PIPELINES.waitLeft !== Infinity) return { text: '', problems: ['not in play: the loading screens wait'] };
-    const share = Math.round(resolutionSetting() * 100);
-    lines.push(`at ${qualityLevel()}, Resolution ${share}%, the scene drawn `
+    const share = Math.round(shareNow() * 100);
+    lines.push(`at ${qualityLevel()}, its scene at ${share}%, drawn `
       + (RUST.bridge?.levels.direct ? 'straight onto the screen' : 'into a frame of light'));
     lines.push(`the game's own watch since the loading screen left: ${watchSaid()}`);
     if (LEFT_OUT.stretches.length) problems.push(`the page's boot showed frames with draws left out: ${watchSaid()}`);

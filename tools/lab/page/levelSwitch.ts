@@ -1,32 +1,41 @@
-// `lab levelswitch`: a quality level (and a Resolution) switched in play leaves nothing out of a frame. From the
-// owner, at the village: "changing from 25% very low to 100% high gives this view for a few seconds, starting with
-// plain white, then slowly showing things": the switch's pipelines were compiled aside with their draws left out
-// meanwhile, the sky's colour in their place. Each step switches the page from where it stands to a level and a
-// Resolution, and counts, frame by frame, the passes that set a pipeline still compiling (`PIPELINES.unready`: each
-// a draw left out) and the pipelines first asked for in play (`PIPELINES.late`), until nothing is compiling and no
-// switch waits. The page is booted at the first step's level (`--boot`), so the steps after meet a level cold.
-// `--biome` switches in a run on that battleground instead of the village, its first wave's foes come (a contributor's
-// Forest test saw Auto's steps mid-fight ask for some 52 pipelines at once).
+// `lab levelswitch`: a quality level (and its share of the screen's pixels) switched in play leaves nothing out of
+// a frame. From the owner, at the village: "changing from 25% very low to 100% high gives this view for a few
+// seconds, starting with plain white, then slowly showing things": the switch's pipelines were compiled aside with
+// their draws left out meanwhile, the sky's colour in their place. Each step switches the page from where it stands
+// to a level (the scene at its share, `sceneShare` in data/quality.ts: the player's own Resolution is gone), and
+// counts, frame by frame, the passes that set a pipeline still compiling (`PIPELINES.unready`: each a draw left
+// out) and the pipelines first asked for in play (`PIPELINES.late`), until nothing is compiling and no switch waits.
+// The page is booted at the first step's level (`--boot`), so the steps after meet a level cold. `--biome` switches
+// in a run on that battleground instead of the village, its first wave's foes come (a contributor's Forest test saw
+// Auto's steps mid-fight ask for some 52 pipelines at once).
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import type { BiomeId } from '../../../src/data/biomes';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { RUST, rustSwitching } from '../../../src/engine';
-import { type QualityLevel, QUALITY_ORDER } from '../../../src/data/quality';
-import { qualityLevel, resolutionSetting, setQuality, setResolution } from '../../../src/core/quality';
+import { type QualityLevel, QUALITY, QUALITY_ORDER } from '../../../src/data/quality';
+import { qualityLevel, setQuality } from '../../../src/core/quality';
 
-/** A level and a Resolution the page is switched to, as `verylow@25`. */
+/** A level the page is switched to, said with the share of the screen's pixels it draws at, as `verylow@25`. */
 export interface Stop {
   level: QualityLevel;
-  /** the share of the screen's pixels each way, 0.25 to 1 */
-  share: number;
 }
+
+/** Whether the page is on a dense screen (more than a pixel per css px, a phone's), where a level whose scene is the
+ *  screen's size draws one sample a pixel (`samplesOn` in core/renderer.ts): the only screens the engine's drawing
+ *  straight onto the screen can be asked on, so the canary's. */
+const onDenseScreen = (): boolean => window.devicePixelRatio > 1;
+
+/** said where the canary can't be caught: on a screen of one pixel per css px every level draws four samples a pixel,
+ *  and nothing is ever fitted straight onto the screen */
+const CANARY_NEEDS_DENSE = 'the canary needs a dense screen, where a level draws one sample a pixel '
+  + '(--screen 1280x720@3): on this one nothing is drawn straight onto the screen, fitted at once or not';
 
 export interface LevelSwitchOptions {
   /** the stops in turn, the first where the page starts (it was booted at its level) */
   stops?: string[];
   /** drawing straight onto the screen fitted by the engine at once, as before the fix (`rust.directAside` 0): its
-   *  frames must leave draws out */
+   *  frames must leave draws out. On a dense screen alone (`onDenseScreen`) */
   canary?: boolean;
   /** switched in a run on this battleground, its first wave's foes come, not in the village */
   biome?: BiomeId;
@@ -76,13 +85,17 @@ interface Switched {
   longestMs: number;
 }
 
-const nameOf = (stop: Stop): string => `${stop.level}@${Math.round(stop.share * 100)}`;
+/** The share of the screen's pixels each way `level` draws the scene at (all of them on a commit from before the
+ *  levels carried one, as an A/B's other side may be). */
+const shareOf = (level: QualityLevel): number => (QUALITY[level] as { sceneShare?: number }).sceneShare ?? 1;
 
-/** `verylow@25` as a stop; a level alone is at 100%. */
+const nameOf = (stop: Stop): string => `${stop.level}@${Math.round(shareOf(stop.level) * 100)}`;
+
+/** `verylow` as a stop. */
 function stopOf(text: string): Stop {
-  const [level, percent] = text.split('@');
-  if (!(QUALITY_ORDER as readonly string[]).includes(level)) throw new Error(`no level "${level}" (${text})`);
-  return { level: level as QualityLevel, share: percent ? Number(percent) / 100 : 1 };
+  if (text.includes('@')) throw new Error(`a stop is a level alone, its share of the screen the level's (${text})`);
+  if (!(QUALITY_ORDER as readonly string[]).includes(text)) throw new Error(`no level "${text}"`);
+  return { level: text as QualityLevel };
 }
 
 /** whether the engine still compiles a pipeline asked for, or a switch waits on its own */
@@ -97,7 +110,6 @@ async function switchTo(lab: Lab, stop: Stop, pictures: Pictured[] | null): Prom
   const clock = window.__labClock;
   const began = clock.realNow();
   let picturesMs = 0;
-  if (resolutionSetting() !== stop.share) setResolution(stop.share);
   if (qualityLevel() !== stop.level) setQuality(stop.level);
   let settled = 0;
   while (settled < AFTER_FRAMES && done.frames < SETTLE_MOST) {
@@ -130,7 +142,7 @@ const lineOf = (from: Stop, done: Switched, timed: boolean): string => `${nameOf
   + (timed ? `; drawn whole after ${Math.round(done.realMs)} ms, its longest frame ${Math.round(done.longestMs)} ms` : '');
 
 export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions): Promise<Report> {
-  const stops = (options.stops?.length ? options.stops : ['verylow@25', 'high']).map(stopOf);
+  const stops = (options.stops?.length ? options.stops : ['verylow', 'high']).map(stopOf);
   const problems: string[] = [];
   const lines: string[] = [];
   const moments: Pictured[] = [];
@@ -147,12 +159,17 @@ export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions):
     // (planted before the first stop is drawn: the engine is left asking for the barest level's making wherever it
     // stands, as before the fix, and fits it at once where a later stop makes the scene the screen's size)
     if (options.canary) RUST.tune.directAside = 0;
-    // (the first stop is where the page starts: its Resolution set and drawn whole, its own switch not judged)
+    // (the first stop is where the page starts: drawn whole, its own switch not judged)
     const start = await switchTo(lab, stops[0], null);
     lines.push(`started at ${nameOf(stops[0])} (${start.frames} frames to draw whole)`);
     let from = stops[0];
+    // (on a dense screen a picture after a switch never comes: the kit's wait for its pictures, `picturesLoaded`,
+    // doesn't end there, on main neither (VictorZakharov/last-stand#1268), so such a run pictures nothing)
+    const pictured = onDenseScreen() ? null : moments;
+    if (!pictured) lines.push('a dense screen: no frame pictured');
+    if (options.canary && !onDenseScreen()) problems.push(CANARY_NEEDS_DENSE);
     for (const stop of stops.slice(1)) {
-      const done = await switchTo(lab, stop, moments);
+      const done = await switchTo(lab, stop, pictured);
       lines.push(lineOf(from, done, Boolean(options.timed)));
       counts[`${nameOf(from)}->${nameOf(stop)} left out`] = done.leftOut;
       if (done.hung) problems.push(`${nameOf(from)} -> ${nameOf(stop)} still waited after ${done.frames} frames`);

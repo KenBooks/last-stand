@@ -61,7 +61,7 @@ the strafe at 90° (0.74, 10 blinks) no longer shimmer, and 8 parts are ranked w
 eyes strafes. So the command fails on main and still: judge a change by its part's line, `--parts`, and its
 strips.
 
-**A scene at a share of the screen's pixels** (`--resolution 0.75`, the pause menu's Resolution) is read as the game lays it onto the screen, and `--tune` sets the game's values before the walks: `--tune "rust.upscale=0;rust.upscaleGrain=0"` is the laying by one filtered read, to hold the cubic's against (`commands/upscale.md`). A walk at a share fails as the whole frame's does, and by more parts: compare the two layings' lines.
+**A scene at a share of the screen's pixels** (`--resolution 0.75`: a level's share, set by the harness over the level booted) is read as the game lays it onto the screen, and `--tune` sets the game's values before the walks: `--tune "rust.upscale=0;rust.upscaleGrain=0"` is the laying by one filtered read, to hold the cubic's against (`commands/upscale.md`). A walk at a share fails as the whole frame's does, and by more parts: compare the two layings' lines.
 
 **Its pictures.** As `lab sparkle`'s: a fixed strip round the screen's middle, and the worst part's six frames round
 its worst square, four times their size. Each side's worst square is its own, so `--close x,y` pictures each walk's
