@@ -5,8 +5,11 @@
 // It keeps clear of the minimap's column, which stands beside the panel too: moved left of it only where the room's
 // middle would put it on the column (a 628 px window's lay over the minimap).
 // Canaries: the bar's own plant leaves the choice in the window's middle too (`gearBarClear.ts`), read off the
-// room's middle at every size; and the choice placed with no glide (`CHOICE_ASIDE.still`). The lab's pages ask
-// for reduced motion, under which the choice rightly jumps: the glide is read with motion let run.
+// room's middle at every size; and the choice placed with no glide (`CHOICE_ASIDE.still`, and the minimap's column
+// held still with it, `MINIMAP_ASIDE.still`: where the room's middle would put the choice on the column, a 628 px
+// window's, it stands left of the column and moves as the column glides, so held alone it still glided and the
+// canary went unseen there, on main too). The lab's pages ask for reduced motion, under which the choice rightly
+// jumps: the glide is read with motion let run.
 import { decisionShown } from '../../../src/ui/decisionPanel';
 import { setGearBetweenWaves } from '../../../src/game/gearBetweenWaves';
 import type { Lab } from './lab';
@@ -16,6 +19,17 @@ import { boxOf } from './uiTouch';
 /** The game's hold for the glide's canary, where the commit has it (an A/B's other side has no such module). */
 interface Aside { CHOICE_ASIDE: { still: boolean } }
 const ASIDE = Object.values(import.meta.glob<Aside>('../../../src/ui/decisionAside.ts', { eager: true }))[0];
+/** The minimap's column's hold, which the choice follows where it stands left of the column. */
+interface MinimapAside { MINIMAP_ASIDE: { still: boolean } }
+const MINIMAP = Object.values(
+  import.meta.glob<MinimapAside>('../../../src/ui/minimapAside.ts', { eager: true }),
+)[0];
+
+/** The choice's glide held off (`on`) or let run again: its own, and the column's it follows. */
+function holdStill(on: boolean): void {
+  ASIDE.CHOICE_ASIDE.still = on;
+  if (MINIMAP) MINIMAP.MINIMAP_ASIDE.still = on;
+}
 
 /** the bag's panel, as the page has it */
 const PANEL = '.menu-right';
@@ -101,9 +115,9 @@ export async function choiceGlides(lab: Lab, canary: boolean, lines: string[], p
   await lab.reduceMotion(false);
   await glideRead(lab, lines, say, '');
   if (canary) {
-    ASIDE.CHOICE_ASIDE.still = true;
+    holdStill(true);
     await glideRead(lab, null, say, ' (planted)');
-    ASIDE.CHOICE_ASIDE.still = false;
+    holdStill(false);
   }
   await lab.reduceMotion(true);
   await lab.step(SETTLES);
