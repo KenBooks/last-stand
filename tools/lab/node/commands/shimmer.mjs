@@ -1,6 +1,6 @@
 // `npm run lab -- shimmer`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
-import { picturePairs, asText, problemsIn, textWithSheetEach } from '../commandKit.mjs';
-import { COMMON_OPTIONS } from '../optionKit.mjs';
+import { picturePairs, asText, problemsIn, textWithSheetEach, tunesFrom } from '../commandKit.mjs';
+import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 import { labError } from '../errors.mjs';
 
 /** `--close`'s two shares of the screen, or null where they aren't two numbers from 0 to 1. */
@@ -55,17 +55,29 @@ export default {
       help: 'picture each walk\'s frames zoomed round this point of the screen (shares of its width from the left and '
         + 'its height from the top, as an A/B\'s "where" says), the same box on every side',
     },
+    resolution: {
+      kind: 'number',
+      usage: 'share',
+      help: 'the share of the screen\'s pixels each way the scene is drawn at (the pause menu\'s Resolution: 0.75), '
+        + 'laid onto the screen as the game lays it; every pixel by default',
+    },
+    tune: SETUP_OPTIONS.tune,
     ...COMMON_OPTIONS,
   },
   check(options) {
     if (options.close !== undefined && closePoint(options.close) === null) {
       throw labError('shimmer --close: two shares of the screen, 0 to 1 (0.2,0.15)');
     }
+    if (options.resolution !== undefined && !(options.resolution > 0 && options.resolution <= 1)) {
+      throw labError('shimmer --resolution: a share of the screen\'s pixels each way, over 0 and up to 1 (0.75)');
+    }
   },
   each(side, options) {
-    const { canary, levels, places, walks, parts } = options;
+    const { canary, levels, places, walks, parts, resolution } = options;
     const close = options.close === undefined ? undefined : closePoint(options.close);
-    return side.command('shimmer', { canary: Boolean(canary), levels, places, walks, parts, close });
+    const tune = options.tune === undefined ? {} : tunesFrom(options.tune);
+    const read = { canary: Boolean(canary), levels, places, walks, parts, close, resolution, tune };
+    return side.command('shimmer', read);
   },
   // (its moments written a sheet each, each side's apart: each place's strip of the screen's middle, held to the other
   // side's, and its strip round its worst part)

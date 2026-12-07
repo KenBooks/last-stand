@@ -11,6 +11,7 @@ npm run lab -- shimmer --places square-day --walks eyes-strafe-0 # one walk
 npm run lab -- shimmer --parts fence                             # these parts alone, none chosen
 npm run lab -- shimmer --canary                                  # a slit 2 mm wide before each walk, to be caught
 npm run lab -- shimmer --ab                                      # against origin/main
+npm run lab -- shimmer --resolution 0.75                         # the scene at a share of the screen's pixels
 ```
 
 **Its places and walks** are `lab sparkle`'s (`page/sparklePlaces.ts`): the clock stands still, the hero and the
@@ -59,6 +60,8 @@ covering a share of them (Bulwark's `cut_mask`), the Ash's leaves (1.07 of flick
 the strafe at 90° (0.74, 10 blinks) no longer shimmer, and 8 parts are ranked where main ranks 9 over the square's two
 eyes strafes. So the command fails on main and still: judge a change by its part's line, `--parts`, and its
 strips.
+
+**A scene at a share of the screen's pixels** (`--resolution 0.75`, the pause menu's Resolution) is read as the game lays it onto the screen, and `--tune` sets the game's values before the walks: `--tune "rust.upscale=0;rust.upscaleGrain=0"` is the laying by one filtered read, to hold the cubic's against (`commands/upscale.md`). A walk at a share fails as the whole frame's does, and by more parts: compare the two layings' lines.
 
 **Its pictures.** As `lab sparkle`'s: a fixed strip round the screen's middle, and the worst part's six frames round
 its worst square, four times their size. Each side's worst square is its own, so `--close x,y` pictures each walk's
