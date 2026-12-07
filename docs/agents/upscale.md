@@ -54,20 +54,52 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   Catmull-Rom's, at 50% and under): at 50% a scene pixel is four of the screen's, and pulled as hard as at 75% the
   Thornwood's canopy and the crypt's cobbles read as painted, cut out of paper (the first picture review). The
   engine's own lab comes no nearer the whole frame past a pull of 1.
+- **Its maps are read finer by the share it's scaled** (`TUNE.upscaleFiner` 1, Bulwark's `Lay.finer` and
+  `Post::maps_finer`: a level's bias the engine writes into `Globals.cam_right.w`, the lit shader's four map reads
+  by `textureSampleBias`). A map is read at the level its pixels' steps across it pick, and a scene at 75% steps a
+  third further, so every map was read 0.4 of a level coarser than the frame drawn at every pixel reads it, a whole
+  level at 50%: a sign's lettering blurred before it was ever laid (from the owner, of the far signpost at 75%:
+  "the text is not very readable still"). Read finer by exactly the scaling it lies nearest the whole frame: round
+  the shop's sign at 75% it keeps 94.5% of the whole frame's detail, 3.39 of 255 from it (90.1% and 3.58 at the
+  scene's own level); read finer still it drifts off again (3.59 at 1.5 times the scaling, 3.77 at twice).
+  **Never a map whose alpha cuts** (a material with an alpha test, `m.emissive.w`): a leaf card's holes read finer
+  than the scene's pixels step across them are met by one pixel and missed by the next, and the village's canopy
+  was a speckle of sky, the frame 12.05 of 255 from the whole one where it had been 10.06. It crawls a little
+  more as the view moves (the square's strafe by day at 75%, `lab shimmer --places square-day --walks
+  eyes-strafe-0 --resolution 0.75`: 8 parts and 30 blinks against 7 and 23 with `--tune rust.upscaleFiner=0`;
+  the filtered read's 44). `lab upscale` holds it: the laying must keep more of the whole frame's detail than
+  the same laying with its maps at the scene's own level, read beside it.
+- **A far sign's letters are the scene's pixels' to draw, not the laying's**: the village's signpost seen from the
+  street's far end has capitals 5 pixels tall on a phone's screen and under 4 of the scene's at 75%. Read finer
+  they are darker and "YARD" reads; "TAVERN" is never drawn right by any laying, and at 50% neither board reads
+  (the fourth picture review). What would draw them: the lettering drawn at the screen's pixels after the laying,
+  as the labels are, or the frames before this one (below). Not built.
+- **The laid frame can be sharpened, and the game leaves it off** (`TUNE.upscaleSharp` 0, Bulwark's `Lay.sharp`,
+  `sharpened` in `post.wgsl`: contrast-adaptive after FSR 1's second pass, four filtered reads a screen pixel
+  more, a pixel pushed from the four round it by as much as keeps it among the light they span; eased to none
+  at 50% by `easedBy`, none under HDR). It brings back contrast, a greyed stroke dark again, never detail. A
+  quarter (`--tune rust.upscaleSharp=0.25`) keeps 90.4% of the village's detail at 75% (82.0% without), 10.47 of
+  255 from the whole frame (10.06), round the shop's sign 99.5% and 3.49; a half 103.8%, more than the whole
+  frame has, and 11.31; whole 187%. The square's strafe: 35 blinks at a quarter, 41 at a half (30 without). The
+  fourth picture review: a quarter the nearer in its pair with a mild sparkle in the canopy, a half reads the
+  letters best with grain on the roofs and inked edges, and a half at 50% fails (white speckle on the roofs,
+  coarse grain, a cut-out look), which is why it's eased out there. Whether the game turns it on at 75% is the
+  owner's choice, put with pictures in #1256.
 - **What it read** (`npm run lab -- upscale`, `tools/lab/commands/upscale.md`: one moment drawn at every pixel, then
   at each share by each laying; a phone's screen, `--screen 832x384@3.75`, the canvas 3120 by 1440, High). The
   detail kept of the frame drawn at every pixel, by the filtered read and as the game lays it:
 
   | | 75% filtered | 75% laid | 50% filtered | 50% laid |
   | --- | --- | --- | --- | --- |
-  | the village by day | 59.1% | 81.3% | 42.2% | 56.1% |
-  | the village by night | 58.6% | 82.7% | 42.1% | 59.9% |
-  | the crypt | 74.3% | 96.0% | 63.9% | 89.5% |
-  | the Thornwood | 72.8% | 90.0% | 59.2% | 71.5% |
+  | the village by day | 59.4% | 82.0% | 42.6% | 56.9% |
+  | the village by night | 58.9% | 83.3% | 42.5% | 60.7% |
+  | the crypt | 74.9% | 96.3% | 64.9% | 90.1% |
+  | the Thornwood | 72.9% | 90.7% | 59.5% | 72.6% |
 
   Its distance from the whole frame falls in the crypt and the Thornwood (3.03 of 255 to 2.45 at 75%, 7.09 to 6.49)
-  and holds in the village (9.83 to 10.06 at 75%, 12.29 to 12.25 at 50%: its grass's blades lie a pixel aside of
-  the whole frame's at any laying).
+  and holds in the village (9.83 to 10.06 at 75%, 12.28 to 12.27 at 50%: its grass's blades lie a pixel aside of
+  the whole frame's at any laying). With its maps at the scene's own level the laid frames kept 81.4%, 82.9%,
+  96.1% and 90.1% at 75%, and 56.3%, 60.2%, 89.8% and 71.6% at 50%.
 - **Its cost** is five filtered reads and a gather a screen pixel more than the one read: 0.03 ms of a 2.6 ms frame
   on the 4070 Ti at 3120 by 1440 (`lab upscale --timed`, the two layings drawn in turns). A phone's own cost is
   unread: the pause menu's Profile this spot times it there as a part ("the scene laid onto the screen through a
@@ -78,8 +110,10 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   fringe found. What it named at 50% is the scene's own aliasing shown crisp where the filtered read blurred it:
   leaves against the sky as hard-edged shapes with two-pixel steps, studs and stitches as beads bolder than the
   whole frame's, slanted rafters' edges stepped; half the cubic there softens each. A scene at half the pixels each
-  way has a quarter of them: no laying draws what it never had.
-- **Not done**: a sharpening pass over the laid frame (contrast-adaptive, as FSR 1's second pass), which would bring
-  back contrast the scene has at its own pixels and can't add detail; edge-directed laying (FSR 1's first pass,
+  way has a quarter of them: no laying draws what it never had. The fourth (9 sets round the signpost and the
+  shop's sign, the maps read finer and the frame sharpened a quarter and a half, each against the laying without)
+  couldn't tell the finer read from the scene's own level at the size it looked (a hair darker in the letters'
+  strokes, no fault of its own), and judged the sharpening as its bullet above says.
+- **Not done**: a sign's lettering drawn at the screen's pixels, after the laying; edge-directed laying (FSR 1's first pass,
   twelve reads), which would smooth the stepped slants at 50% at twice the reads; and what a scaled scene's crawl
   really wants, the frames before it (temporal anti-aliasing), which the engine has none of.

@@ -47,6 +47,10 @@ const SETTLE_DRAWS = 3;
  *  filtered read's, and the most of the whole frame's it may show (over it, it draws edges the scene hasn't) */
 const KEPT_MORE = 1.15;
 const KEPT_MOST = 1.05;
+/** how much more of the whole frame's detail the laying must keep with its maps read finer than with them read at
+ *  the level the scene's own pixels pick, as a share of the latter (the least read is 1.002, the crypt at
+ *  75%; two draws of one moment differ by a ten-thousandth) */
+const FINER_MORE = 1.001;
 /** how much further from the whole frame than the filtered read's the cubic's pixels may lie, as a share: a scene
  *  drawn at fewer pixels has its thin things (the grass's blades) a pixel aside of the whole frame's, which a soft
  *  laying averages away and a sharp one shows, so the cubic reads 5 to 6% further; a picture laid askew far more */
@@ -61,19 +65,48 @@ const CLOSE_TIMES = 3;
 /** A frame's bytes as the canvas holds them, four a pixel, rows from the top. */
 type Frame = ImageData;
 
-/** What a laid frame reads beside the frame drawn whole. */
-interface Laid {
+/** What a laid frame, or a part of it, reads beside the frame drawn whole. */
+interface Read {
   /** its fine detail as a share of the whole frame's */
   kept: number;
   /** the root of the mean square of their bytes' difference, of 255 */
   apart: number;
 }
 
-/** The scene laid through the cubic, its grain added after as the game has it, or as it was: by one filtered read,
- *  the grade's grain scaled up with the frame. */
+/** What a laid frame reads beside the frame drawn whole: all of it, and round each point of `--close`. */
+interface Laid extends Read {
+  /** the same round each close-up's point, in the points' order: a far sign's lettering, read where it stands */
+  close: Read[];
+}
+
+/** A part of a frame, in its pixels. */
+interface Part {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** how much finer the game reads a scaled scene's maps, as the command began (`--tune` may have set it) */
+let finerAsPlayed = 1;
+
+/** The scene laid through the cubic, its grain added after and its maps read finer as the game has them, or as it
+ *  was: by one filtered read, the grade's grain scaled up with the frame, each map at the level the scene's own
+ *  pixels pick. */
 function layBy(cubic: boolean): void {
   TUNE.upscale = cubic ? 1 : 0;
   TUNE.upscaleGrain = cubic ? 1 : 0;
+  TUNE.upscaleFiner = cubic ? finerAsPlayed : 0;
+}
+
+/** A way a frame is laid for a reading: by one filtered read as it was, as the game lays it, and as the game lays
+ *  it but for its maps, read at the level the scene's own pixels pick. */
+type Laying = 'filtered' | 'game' | 'coarse';
+
+/** The scene laid `how`. */
+function layAs(how: Laying): void {
+  layBy(how !== 'filtered');
+  if (how === 'coarse') TUNE.upscaleFiner = 0;
 }
 
 /** The frame drawn now, the game's clock where it stands, and read back whole. */
@@ -95,12 +128,26 @@ function frameNow(lab: Lab): Frame {
 const lightAt = (data: Uint8ClampedArray, at: number): number =>
   0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2];
 
-/** A frame's fine detail: its light's change from each pixel to the next across and to the next down, summed. */
-function detailOf(frame: Frame): number {
-  const { data, width, height } = frame;
+/** All of a frame as a part. */
+const allOf = (frame: Frame): Part => ({ left: 0, top: 0, width: frame.width, height: frame.height });
+
+/** The part of a frame a close-up shows: `CLOSE_WIDTH` of it across, the frame's own shape, round a point given as
+ *  shares of its width and height and kept inside it. */
+function partRound(frame: Frame, [across, down]: [number, number]): Part {
+  const width = Math.round(frame.width * CLOSE_WIDTH);
+  const height = Math.round(width * frame.height / frame.width);
+  const left = Math.round(Math.min(Math.max(0, frame.width * across - width / 2), frame.width - width));
+  const top = Math.round(Math.min(Math.max(0, frame.height * down - height / 2), frame.height - height));
+  return { left, top, width, height };
+}
+
+/** The fine detail of a part of a frame: its light's change from each pixel to the next across and to the next
+ *  down, summed. */
+function detailOf(frame: Frame, part: Part = allOf(frame)): number {
+  const { data, width } = frame;
   let sum = 0;
-  for (let row = 0; row < height - 1; row++) {
-    for (let column = 0; column < width - 1; column++) {
+  for (let row = part.top; row < part.top + part.height - 1; row++) {
+    for (let column = part.left; column < part.left + part.width - 1; column++) {
       const at = (row * width + column) * 4;
       const light = lightAt(data, at);
       sum += Math.abs(lightAt(data, at + 4) - light) + Math.abs(lightAt(data, at + width * 4) - light);
@@ -109,16 +156,24 @@ function detailOf(frame: Frame): number {
   return sum;
 }
 
-/** The root of the mean square of two frames' bytes' difference, their colour's alone. */
-function apartOf(one: Frame, other: Frame): number {
+/** The root of the mean square of two frames' bytes' difference over a part of them, their colour's alone. */
+function apartOf(one: Frame, other: Frame, part: Part = allOf(one)): number {
   let squares = 0;
-  for (let at = 0; at < one.data.length; at += 4) {
-    for (let channel = 0; channel < 3; channel++) {
-      const by = one.data[at + channel] - other.data[at + channel];
-      squares += by * by;
+  for (let row = part.top; row < part.top + part.height; row++) {
+    for (let column = part.left; column < part.left + part.width; column++) {
+      const at = (row * one.width + column) * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const by = one.data[at + channel] - other.data[at + channel];
+        squares += by * by;
+      }
     }
   }
-  return Math.sqrt(squares / (one.data.length / 4 * 3));
+  return Math.sqrt(squares / (part.width * part.height * 3));
+}
+
+/** What a part of a laid frame reads beside the same part of the frame drawn whole. */
+function readOf(frame: Frame, whole: Frame, part: Part): Read {
+  return { kept: detailOf(frame, part) / detailOf(whole, part), apart: apartOf(frame, whole, part) };
 }
 
 /** What the cubic takes of the frame on the GPU at the share set, the frame drawn each way in turns at the moment
@@ -141,11 +196,8 @@ function costLine(cost: TurnsCost | null): string {
 }
 
 /** `frame` round a point of the screen under `view`, its pixels enlarged `CLOSE_TIMES` as squares. */
-function closeUp(frame: Frame, [across, down]: [number, number], view: string): Tile {
-  const width = Math.round(frame.width * CLOSE_WIDTH);
-  const height = Math.round(width * frame.height / frame.width);
-  const left = Math.round(Math.min(Math.max(0, frame.width * across - width / 2), frame.width - width));
-  const top = Math.round(Math.min(Math.max(0, frame.height * down - height / 2), frame.height - height));
+function closeUp(frame: Frame, point: [number, number], view: string): Tile {
+  const { left, top, width, height } = partRound(frame, point);
   const canvas = document.createElement('canvas');
   canvas.width = width * CLOSE_TIMES;
   canvas.height = height * CLOSE_TIMES;
@@ -169,14 +221,19 @@ function pictured(frame: Frame, label: string, note: string, close: [number, num
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
-/** A laid frame's line of the report. */
-function laidLine(name: string, laid: Laid): string {
-  const kept = `${(laid.kept * 100).toFixed(1)}% of the whole frame's fine detail`;
-  return `    ${name}: ${kept}, ${laid.apart.toFixed(2)} of 255 from it`;
+/** A laid frame's lines of the report: the frame's, and one for each close-up. */
+function laidLines(name: string, laid: Laid): string[] {
+  const told = (read: Read): string => {
+    const kept = `${(read.kept * 100).toFixed(1)}% of the whole frame's fine detail`;
+    return `${kept}, ${read.apart.toFixed(2)} of 255 from it`;
+  };
+  const near = laid.close.map((read, index) => `      round close-up ${index + 1}: ${told(read)}`);
+  return [`    ${name}: ${told(laid)}`, ...near];
 }
 
-/** What keeps the cubic's frame from being sharper than the filtered read's, at a share. */
-function problemsAt(share: number, filtered: Laid, cubic: Laid): string[] {
+/** What keeps the cubic's frame from being sharper than the filtered read's, at a share, and its maps from being
+ *  read finer than the scene's own pixels pick (`coarse`). */
+function problemsAt(share: number, filtered: Laid, cubic: Laid, coarse: Laid): string[] {
   const problems: string[] = [];
   const at = `at ${percent(share)}`;
   const keeps = `${(cubic.kept * 100).toFixed(1)}% of the whole frame's detail`;
@@ -189,6 +246,10 @@ function problemsAt(share: number, filtered: Laid, cubic: Laid): string[] {
     const apart = `${cubic.apart.toFixed(2)} of 255 from the whole frame, the filtered read ${filteredApart}`;
     problems.push(`${at} the cubic's pixels are ${apart}`);
   }
+  if (cubic.kept < coarse.kept * FINER_MORE) {
+    const coarseKeeps = `${(coarse.kept * 100).toFixed(1)}% with its maps at the scene's own level`;
+    problems.push(`${at} the laying keeps ${keeps}, ${coarseKeeps}: its maps are read no finer`);
+  }
   return problems;
 }
 
@@ -200,10 +261,11 @@ export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report
     await lab.step(TURN_FRAMES);
   }
   const kept = { share: resolutionSetting(), upscale: TUNE.upscale, grain: TUNE.upscaleGrain };
+  finerAsPlayed = TUNE.upscaleFiner;
   const lines: string[] = [];
   const problems: string[] = [];
   const moments: Pictured[] = [];
-  const read: { share: number; filtered: Laid; cubic: Laid }[] = [];
+  const read: { share: number; filtered: Laid; cubic: Laid; coarse: Laid }[] = [];
   holdAdaptation(true);
   try {
     setResolutionShare(1);
@@ -224,26 +286,30 @@ export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report
     moments.push(pictured(whole, 'upscale-whole', 'the scene at every pixel', options.close));
     for (const share of options.shares) {
       setResolutionShare(share);
-      const laid = (cubic: boolean, name: string): Laid => {
-        layBy(cubic && !options.canary);
+      const laid = (how: Laying, name: string): Laid => {
+        layAs(how);
         const frame = frameNow(lab);
         const label = `upscale-${Math.round(share * 100)}-${name}`;
         moments.push(pictured(frame, label, `the scene at ${percent(share)} each way, ${name}`, options.close));
-        return { kept: detailOf(frame) / detail, apart: apartOf(frame, whole) };
+        const close = options.close.map((point) => readOf(frame, whole, partRound(whole, point)));
+        return { kept: detailOf(frame) / detail, apart: apartOf(frame, whole), close };
       };
-      read.push({ share, filtered: laid(false, 'filtered'), cubic: laid(true, 'cubic') });
+      const filtered = laid('filtered', 'filtered');
+      const cubic = laid(options.canary ? 'filtered' : 'game', 'cubic');
+      read.push({ share, filtered, cubic, coarse: laid('coarse', 'coarse-maps') });
     }
     if (G.time !== moment) problems.push('the game clock moved between the frames read: they show two moments');
-    for (const { share, filtered, cubic } of read) {
+    for (const { share, filtered, cubic, coarse } of read) {
       lines.push(`  the scene at ${percent(share)} of the screen's pixels each way, laid onto it:`);
-      lines.push(laidLine('by one filtered read', filtered));
+      lines.push(...laidLines('by one filtered read', filtered));
       const laidAs = options.canary ? 'the canary, the filtered read as the cubic' : 'as the game lays it';
-      lines.push(laidLine(laidAs, cubic));
+      lines.push(...laidLines(laidAs, cubic));
+      lines.push(...laidLines('the same, its maps at the level the scene\'s own pixels pick', coarse));
       if (options.timed) {
         setResolutionShare(share);
         lines.push(costLine(await cubicCost(lab)));
       }
-      const found = problemsAt(share, filtered, cubic);
+      const found = problemsAt(share, filtered, cubic, coarse);
       if (!options.canary) problems.push(...found);
       else if (found.length) lines.push(`    canary: caught (${found[0]})`);
       else problems.push(`at ${percent(share)} the canary, the filtered read as the cubic, passed as sharper`);
@@ -252,6 +318,7 @@ export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report
     holdAdaptation(false);
     TUNE.upscale = kept.upscale;
     TUNE.upscaleGrain = kept.grain;
+    TUNE.upscaleFiner = finerAsPlayed;
     setResolutionShare(kept.share);
     await lab.step(2);
   }

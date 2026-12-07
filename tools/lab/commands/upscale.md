@@ -12,13 +12,18 @@ npm run lab -- upscale --biome forest --view third --close 0.25,0.15,0.5,0.62   
 npm run lab -- upscale --village --timed                                        # what the cubic takes on the GPU
 npm run lab -- upscale --village --canary                                       # the filtered read as the cubic
 npm run lab -- upscale --village --tune rust.upscalePull=0.5                    # Catmull-Rom's pull at 75% too
+npm run lab -- upscale --village --hour 12 --close 0.382,0.235,0.152,0.248      # the far signpost and the shop's sign
+npm run lab -- upscale --village --tune rust.upscaleSharp=0.25                  # the laid frame sharpened a quarter
 ```
 
 **What it does.** The game's clock stands still and the eye's adaptation is held. One moment is drawn at every
 pixel, then at each of `--shares` (0.75 and 0.5 by default) laid as main laid it (`rust.upscale` and
 `rust.upscaleGrain` 0: one filtered read, the grain the grade's) and as the game lays it (through the cubic at 75%,
-half the cubic and half the filtered read at 50%: `rust.upscaleHalf`), each frame read whole off the engine's
-canvas. For each laid frame it says:
+half the cubic and half the filtered read at 50%: `rust.upscaleHalf`; its maps read finer by the scaling,
+`rust.upscaleFiner`), and a third way, as the game lays it but for its maps, read at the level the scene's own
+pixels pick, each frame read whole off the engine's canvas. For each laid frame, and round each point of
+`--close` (the part its close-up shows: a sign's lettering read where it stands, which the whole frame's sum
+drowns in grass), it says:
 
 - **how much of the whole frame's fine detail it keeps**: the light's change from each pixel to the next across and
   down, summed, as a share of the same sum over the frame drawn at every pixel;
@@ -26,7 +31,9 @@ canvas. For each laid frame it says:
 
 The cubic must keep at least 1.15 times the detail the filtered read keeps (`KEPT_MORE`; the least read is 1.37
 times), no more than 1.05 of the whole frame's (`KEPT_MOST`: over it, it draws edges the scene hasn't), and lie no
-further than 1.15 times as far from the whole frame as the filtered read (`APART_MOST`). The scene drawn at every
+further than 1.15 times as far from the whole frame as the filtered read (`APART_MOST`). The game's laying must keep more of the detail than the same laying with its maps at the
+scene's own level (`FINER_MORE`, 1.001 times; the least read is 1.002, the crypt at 75%):
+`--tune rust.upscaleFiner=0` fails it. The scene drawn at every
 pixel is laid by no one, so the cubic's switch must move it no more than a second draw of the same moment does
 (`WHOLE_MOST`; two draws of a moment are 0.01 of 255 apart, what the engine moves by its own clock). The game's
 clock moved between the frames read is a problem: they'd show two moments.
@@ -40,10 +47,15 @@ filtered read and as the game lays it, and each one's distance from the whole fr
 
 | | 75% filtered | 75% laid | 50% filtered | 50% laid |
 | --- | --- | --- | --- | --- |
-| the village by day | 59.1%, 9.83 | 81.3%, 10.06 | 42.2%, 12.29 | 56.1%, 12.25 |
-| the village by night | 58.6%, 7.67 | 82.7%, 7.74 | 42.1%, 9.57 | 59.9%, 9.44 |
-| the crypt | 74.3%, 3.03 | 96.0%, 2.45 | 63.9%, 3.70 | 89.5%, 3.18 |
-| the Thornwood | 72.8%, 7.09 | 90.0%, 6.49 | 59.2%, 9.38 | 71.5%, 8.92 |
+| the village by day | 59.4%, 9.83 | 82.0%, 10.06 | 42.6%, 12.28 | 56.9%, 12.27 |
+| the village by night | 58.9%, 7.67 | 83.3%, 7.74 | 42.5%, 9.57 | 60.7%, 9.43 |
+| the crypt | 74.9%, 3.03 | 96.3%, 2.45 | 64.9%, 3.69 | 90.1%, 3.16 |
+| the Thornwood | 72.9%, 7.09 | 90.7%, 6.49 | 59.5%, 9.38 | 72.6%, 8.89 |
+
+**Round the village's signs** (`--close 0.382,0.235,0.152,0.248`: the far signpost, the shop's sign), at 75%: the
+filtered read keeps 64.1% and 63.3% of the whole frame's detail there, the cubic with its maps at the scene's own
+level 85.8% and 90.1%, the game's laying 87.4% and 94.5% (3.39 of 255 from the whole frame round the shop's sign,
+from 3.58); at 50% 65.1% and 80.5% (63.9% and 75.4%).
 
 **The distance holds in the village and falls elsewhere.** A scene drawn at fewer pixels has its thin things a pixel
 aside of the whole frame's (the grass's blades), which a soft laying averages away and a sharp one shows, so the

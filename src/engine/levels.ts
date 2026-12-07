@@ -228,7 +228,10 @@ export class Levels {
     engine.set_skinned_first(TUNE.skinnedFirst > 0);
     const cubic = easedBy(this.share, TUNE.upscale, Math.min(TUNE.upscale, TUNE.upscaleHalf));
     const pull = easedBy(this.share, TUNE.upscalePull, TUNE.upscalePullHalf);
-    engine.set_upscale(cubic, pull, TUNE.upscaleHeld > 0, TUNE.upscaleGrain > 0);
+    // (sharpened at three quarters and over alone, eased to none at a half: there a scene pixel is four of the
+    // screen's, and sharpened at all its roofs speckled and its edges were inked, a picture review's fail)
+    const sharp = TUNE.upscale > 0 ? easedBy(this.share, TUNE.upscaleSharp, 0) : 0;
+    engine.set_upscale(cubic, pull, TUNE.upscaleHeld > 0, TUNE.upscaleGrain > 0, TUNE.upscaleFiner, sharp);
     // (the making switched once the samples are: made aside at the samples before, its pipelines were made twice)
     // (straight onto the screen only with no light in the air, which is laid over a frame of light: chosen on at the
     // barest level, Advanced graphics, it draws into one, that making made aside as any)

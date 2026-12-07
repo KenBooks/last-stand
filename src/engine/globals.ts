@@ -78,6 +78,15 @@ export const TUNE = tunable('rust', {
   upscaleGrain: 1,
   /** the cubic held to the range of the four texels round a pixel (0: an edge's overshoot shows as a line along it) */
   upscaleHeld: 1,
+  /** how much finer a scaled scene's maps are read, a share of the scaling (Bulwark's `Lay.finer`): at 1 each map
+   *  at the level a frame drawn at every screen pixel reads it, at 0 at the coarser one the scene's own pixels pick
+   *  (0.4 of a level at 75%, a level at 50%: a far sign's lettering blurred before it's laid) */
+  upscaleFiner: 1,
+  /** how far the laid frame is sharpened by the four pixels round each of the screen's (Bulwark's `Lay.sharp`, 0 to
+   *  1: contrast-adaptive, four reads a pixel more; 0: not at all): contrast the scene has at its own pixels
+   *  brought back, a far sign's greyed letters dark again, never detail it hasn't. For a scene at three quarters of
+   *  the screen's pixels each way and over, eased to none at a half (`docs/agents/upscale.md`) */
+  upscaleSharp: 0,
   /** what asks for it drawn at a share of the scene's pixels (0: with the scene, a profile's) */
   lowRes: 1,
   /** the scene's depth drawn ahead of its shading: what's opaque shaded once a pixel (0: in one pass) */
