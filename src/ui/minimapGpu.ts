@@ -12,6 +12,9 @@ import { uiScales } from './scale';
 import { MINIMAP_METRES, VILLAGE_ARROW } from './minimapHooks';
 import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
 import { drawArenaOnMinimap } from './minimapArena';
+import { askRoomShot, drawRoomOnMinimap, roomFrame, roomMapKey, roomMapped } from './roomMinimap';
+import { forgetRoomShot } from './roomShot';
+import type { RoomId } from '../data/houses';
 import { state as props } from '../world/destructible';
 import { villageTrees } from '../world/villageTreesSeen';
 import { activeMapPings } from './ping';
@@ -98,9 +101,9 @@ function compass(c: CanvasRenderingContext2D, yaw: number): void {
   c.fill();
 }
 
-/** Paints the static minimap backdrop: the fight's arena or the village plan, the radial rim shade over it and the
- *  compass. */
-function paintStaticBackdrop(inRun: boolean, yaw: number, side: number, rim: number) {
+/** Paints the static minimap backdrop: the fight's arena, the village plan or a house's rooms (`room`), the radial
+ *  rim shade over it and the compass. */
+function paintStaticBackdrop(inRun: boolean, room: RoomId | null, yaw: number, side: number, rim: number) {
   return (c: CanvasRenderingContext2D): void => {
     const k = side / REF_W;
     c.save();
@@ -108,6 +111,7 @@ function paintStaticBackdrop(inRun: boolean, yaw: number, side: number, rim: num
     c.translate(REF_W * 0.5, REF_W * 0.5);
     c.rotate(yaw);
     if (inRun) drawArenaOnMinimap(c, REF_W, REF_W / MINIMAP_METRES);
+    else if (room) drawRoomOnMinimap(c, room, REF_W);
     else drawVillageOnMinimap(c, REF_W);
     c.restore();
 
@@ -208,6 +212,9 @@ export class MinimapGpu {
   private lastBgYawBin = Number.NaN;
   private lastYawSeen = Number.NaN;
   private lastBgAt = -1;
+  /** the world's point at the map's middle (m): the origin but in a house's rooms, whose scene's middle it is */
+  private middleX = 0;
+  private middleZ = 0;
 
   constructor(map: Panel) {
     this.swarmDots = new Panel(map, { position: 'absolute', inset: 0 });
@@ -234,10 +241,15 @@ export class MinimapGpu {
   update(map: Panel, inner: number, side: number, rim: number): void {
     this.visible = true;
     const inRun = G.mode === 'run';
+    const room = !inRun && roomMapped(G.arena.room) ? G.arena.room : null;
+    // (the rooms from above, asked for once he has stood in the house a moment: roomShot.ts)
+    if (room) askRoomShot(room);
+    else forgetRoomShot();
     const yaw = cameraYaw();
     const yawBin = Math.round(yaw * YAW_QUANT);
     const baseKey = inRun
       ? `mm-r|${G.arena.biome}|${G.arena.portals.length}|${props.rev}|${side.toFixed(2)}`
+      : room ? `mm-h|${room}|${roomMapKey(room)}|${side.toFixed(2)}`
       : `mm-v|${villageTrees.length}|${side.toFixed(2)}`;
     const nowMs = performance.now();
     const bgDue = baseKey !== this.lastBgBaseKey
@@ -249,11 +261,14 @@ export class MinimapGpu {
       this.lastBgYawBin = yawBin;
       this.lastBgAt = nowMs;
       this.lastBgKey = `${baseKey}|${yawBin}`;
-      map.picture(this.lastBgKey, side, side, paintStaticBackdrop(inRun, yawBin / YAW_QUANT, side, rim));
+      map.picture(this.lastBgKey, side, side, paintStaticBackdrop(inRun, room, yawBin / YAW_QUANT, side, rim));
     }
 
     const bgYaw = this.lastBgYawBin / YAW_QUANT;
-    const S = inRun ? REF_W / MINIMAP_METRES : villageMinimapScale(REF_W);
+    const frame = room ? roomFrame(room, REF_W) : null;
+    const S = inRun ? REF_W / MINIMAP_METRES : frame ? frame.scale : villageMinimapScale(REF_W);
+    this.middleX = frame ? frame.x : 0;
+    this.middleZ = frame ? frame.z : 0;
     const toPanel = inner / REF_W;
     const half = inner * 0.5;
     const cos = Math.cos(bgYaw);
@@ -273,7 +288,8 @@ export class MinimapGpu {
       this.lastEnemyInner = inner;
       this.syncEnemies(inRun, S, toPanel, half, cos, sin);
     }
-    this.syncMarks(inRun, S, bgYaw, toPanel, half, cos, sin);
+    if (room) this.hideMarks();
+    else this.syncMarks(inRun, S, bgYaw, toPanel, half, cos, sin);
     this.syncPlayers(inRun, S, bgYaw, toPanel, half, cos, sin);
   }
 
@@ -508,6 +524,12 @@ export class MinimapGpu {
     this.markUsed = used;
   }
 
+  /** Puts away the house marks and the pings (a house's rooms show neither). */
+  private hideMarks(): void {
+    for (let i = 0; i < this.markUsed; i++) this.markPool[i].panel.show(false);
+    this.markUsed = 0;
+  }
+
   private syncPlayers(
     inRun: boolean, S: number, yaw: number, toPanel: number, half: number, cos: number, sin: number,
   ): void {
@@ -519,8 +541,8 @@ export class MinimapGpu {
     for (let i = G.players.length - 1; i >= 0; i--) {
       const p = G.players[i];
       if (p.away || p.out === 'banked' || p.out === 'watching') continue;
-      const mx = p.pos.x * S;
-      const mz = p.pos.z * S;
+      const mx = (p.pos.x - this.middleX) * S;
+      const mz = (p.pos.z - this.middleZ) * S;
       const dx = (mx * cos - mz * sin) * toPanel;
       const dy = (mx * sin + mz * cos) * toPanel;
       if (dx * dx + dy * dy > maxR2) continue;

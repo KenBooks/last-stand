@@ -1111,7 +1111,13 @@ function shotTaken(from: HTMLCanvasElement): void {
  * scene... think we have a bug").
  */
 export const frameApart = {
-  take: null as { camera: PerspectiveCamera; taken(canvas: HTMLCanvasElement): void } | null,
+  take: null as {
+    camera: PerspectiveCamera; taken(canvas: HTMLCanvasElement): void;
+    /** run round the draw (what the picture leaves out hidden for it alone, ui/roomShot.ts) */
+    around?(draw: () => void): void;
+    /** the scene alone: the labels, the outline and the panels left off it */
+    sceneAlone?: boolean;
+  } | null,
 };
 /** The scene drawn from the camera of the picture asked for, and handed over; the game's own view set back. */
 function drawApart(width: number, height: number, graded: Parameters<typeof drawRust>[6] & object): void {
@@ -1131,7 +1137,14 @@ function drawApart(width: number, height: number, graded: Parameters<typeof draw
     hdr: null,
   };
   try {
-    drawRust(G.scene, ask.camera, G.time, width, height, gl, plain);
+    if (ask.sceneAlone) {
+      overlayRows(NO_ROWS, 0, width, height);
+      outlineForEngine(null);
+      overFrame.hidePanels();
+    }
+    const draw = (): void => drawRust(G.scene, ask.camera, G.time, width, height, gl, plain);
+    if (ask.around) ask.around(draw);
+    else draw();
     const frame = rustFrame(frameRect().width, frameRect().height);
     if (frame) ask.taken(frame);
   } finally {

@@ -4,6 +4,8 @@
 import { duelObjective } from './duelHud';
 import { G } from '../state';
 import { uiScales } from './scale';
+import { roomMapped } from './roomMinimap';
+import { HOUSES } from '../data/houses';
 import { queryFoeBox } from '../world/foeGrid';
 import { input } from '../core/input';
 import { rarityCounts } from '../loot/items';
@@ -167,11 +169,15 @@ function minimapOut(shown: boolean): void {
 
 /** The village's frame of the minimap: out while the village takes the hero's input (no panel, map or screen over
  *  it), as in a run, so a player knows it before their first fight. Inside a house (`indoors`) its column stands with
- *  the minimap and the rest of it put away, so a quest's card under it still shows there (ui/questTracker.ts). */
+ *  the minimap and the rest of it put away, so a quest's card under it still shows there (ui/questTracker.ts), but in
+ *  the Homestead, whose rooms the minimap shows (ui/roomMinimap.ts), titled with the house's name. */
 export function updateVillageMinimap(_dt: number, visible: boolean, indoors = false): void {
   if (G.mode === 'run') return;
+  const mapped = indoors && roomMapped(G.arena.room);
   minimapOut(visible || indoors);
-  setIndoors(!visible && indoors);
+  setIndoors(!visible && indoors && !mapped);
+  const title = mapped ? HOUSES[G.arena.room!].name : 'Wardenhollow';
+  if (titleShown !== title) $('.mm-title').textContent = titleShown = title;
 }
 
 /** whether the minimap's column stands inside a house, its card alone (as last set) */
