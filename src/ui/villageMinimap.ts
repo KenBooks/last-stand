@@ -14,7 +14,7 @@
 import { HOUSES, ROOM_IDS } from '../data/houses';
 import { BIOME_IDS, BIOMES } from '../data/biomes';
 import {
-  CAMPFIRE, CAMPFIRE_LOGS, COTTAGES, ENTRANCES, GAP_HALF, HALL, PORTICO, TERRACE, VILLAGE_OBJECTS, YARD, YARD_DUMMIES,
+  CAMPFIRE, CAMPFIRE_LOGS, COTTAGES, ENTRANCES, GAP_HALF, HALL, TERRACE, VILLAGE_OBJECTS, YARD, YARD_DUMMIES,
   YARD_DUMMY_FACING, portalPlace, type Spot,
 } from '../data/village';
 import { RING as FIRE_RING } from '../world/fireRing';
@@ -211,8 +211,8 @@ function drawPaving(c: CanvasRenderingContext2D, s: number): void {
 
 /** What's built, each its roof: the hall on its terrace, the cottages, the tomb on its podium. */
 function drawBuilt(c: CanvasRenderingContext2D, s: number, detail: boolean): void {
-  drawHallInside(c, s, detail);
   drawPortico(c, s);
+  drawHallInside(c, s, detail);
   for (const cottage of COTTAGES) {
     const hx = (COTTAGE.w / 2 + COTTAGE.eave) * cottage.size, hz = (COTTAGE.d / 2 + COTTAGE.eave) * cottage.size;
     roof(c, s, [cottage.x, cottage.z], hx, hz, cottage.facing, ROOF.cottage, detail);
@@ -223,31 +223,19 @@ function drawBuilt(c: CanvasRenderingContext2D, s: number, detail: boolean): voi
   roof(c, s, tombMiddle, TOMB.w / 2 + 0.7, (TOMB.back + 0.7 - PODIUM.front) / 2, tombTurn, ROOF.tomb, detail);
 }
 
-/** The hall's portico, open as a plan draws one: its roof's edge, its columns and the door between them, so the chest
- *  and the chronicle's lectern under it stand outside the hall (from play: "there is a dot but its inside the hall of
- *  heroes, but lectern is outside"; its roof drawn over it hid them in the hall). */
+/** The hall's portico, open as a plan draws one: the faint shade of its roof alone (its columns are drawn with the
+ *  hall's), so the chest and the chronicle's lectern under it stand outside the hall (from play: "there is a dot but
+ *  its inside the hall of heroes, but lectern is outside"; its roof drawn over it hid them in the hall). Its roof's
+ *  edge was a dashed line, which nothing on the ground shows (from the owner: "remove them"). */
 function drawPortico(c: CanvasRenderingContext2D, s: number): void {
   const deep = HALL_ROOF.front - HALL.door;
   c.save();
   c.translate(TERRACE.x * s, (HALL.door + deep / 2) * s);
   c.fillStyle = 'rgba(86,96,106,.22)';
   c.fillRect(-HALL_ROOF.half * s, -deep / 2 * s, HALL_ROOF.half * 2 * s, deep * s);
-  c.strokeStyle = ROOF.eave;
-  c.lineWidth = Math.max(0.6, 0.12 * s);
-  c.setLineDash([Math.max(1, 0.5 * s), Math.max(0.8, 0.3 * s)]);
-  c.strokeRect(-HALL_ROOF.half * s, -deep / 2 * s, HALL_ROOF.half * 2 * s, deep * s);
-  c.setLineDash([]);
-  // (the door: a dark gap in the front wall)
-  c.fillStyle = ROOF.eave;
-  c.fillRect(-HALL.doorHalf * s, -deep / 2 * s - Math.max(0.8, 0.3 * s), HALL.doorHalf * 2 * s, Math.max(1.2, 0.45 * s));
+  // (no outline of its roof, which nothing on the ground shows, nor a dark door: the hall is drawn open, its doorway
+  // its floor; its columns are drawn with the hall's, villageMinimapHall.ts)
   c.restore();
-  for (const side of [-1, 1]) {
-    for (const x of PORTICO.x) {
-      const radius = Math.max(0.9, PORTICO.radius * s);
-      dot(c, s, TERRACE.x + side * x, PORTICO.z, radius + Math.max(0.5, 0.08 * s), ROOF.eave);
-      dot(c, s, TERRACE.x + side * x, PORTICO.z, radius, STONE);
-    }
-  }
 }
 
 /** The training yard's ground, in its own frame (`yardToWorld`'s): trodden earth, scuffed where it's seen close. */
@@ -468,10 +456,17 @@ function drawVillage(c: CanvasRenderingContext2D, drawing: Drawing): void {
 }
 
 /** What's used and the portals, each a dot its own size however much closer than the whole village `zoom` draws it
- *  (in the kept picture, zoomed in they grew with it). */
+ *  (in the kept picture, zoomed in they grew with it). The hall's dais is a dot on each plinth a hero stands on, not
+ *  one at its middle (from the owner: "can we show dots for where each hero stands, on minimap ? instead of 1 dot in
+ *  the center"). */
 function drawDots(c: CanvasRenderingContext2D, s: number, zoom: number): void {
   for (const object of VILLAGE_OBJECTS) {
-    if (!object.biome) dot(c, s, object.at[0], object.at[1], USED_DOT / zoom, USED);
+    if (object.biome) continue;
+    if (object.use === 'heroes') {
+      for (const x of HALL.plinths) dot(c, s, TERRACE.x + x, HALL.plinthZ, USED_DOT / zoom, USED);
+      continue;
+    }
+    dot(c, s, object.at[0], object.at[1], USED_DOT / zoom, USED);
   }
   for (const id of BIOME_IDS) drawPortal(c, s, zoom, id);
 }

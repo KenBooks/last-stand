@@ -1,8 +1,8 @@
 // The village's street lamps on its minimap, as they stand (from the owner: "can we have streetlights drawn on
 // minimap ?"): each one's stepped stone plinth, the cap of its iron column, its bracket out to the lantern and the
-// lantern, its glass ringed by its crown's iron, seen from above and lit from the top left as the props are (minimapPropKit.ts). From the village's
-// own lists (world/village.ts `lampPosts`, `lanterns`, in one order), so they follow the lamps as they're built; by
-// night their lanterns burn over them (villageMinimapNight.ts).
+// lantern, its glass ringed by its crown's iron, seen from above and lit from the top left as the props are
+// (minimapPropKit.ts). From the village's own lists (world/village.ts `lampPosts`, `lanterns`, in one order), so
+// they follow the lamps as they're built; by night their lanterns burn over them (villageMinimapNight.ts).
 import { G } from '../state';
 import { PROP_LOOK, dome, lightFor, tone } from './minimapPropKit';
 

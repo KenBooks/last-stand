@@ -2,7 +2,7 @@
 // heroes on minimap should paint inside, assuming no roof"): its walls round it and the door in its front, the flags
 // of its floor, the two rows of columns down its length, the dais across its far end and the plinths on it that the
 // other heroes stand on. Drawn from the hall's own numbers (`HALL` in data/village.ts), as the cottages' roofs are.
-import { HALL, TERRACE } from '../data/village';
+import { HALL, PORTICO, TERRACE } from '../data/village';
 
 /** the hall's look from above: its walls' stone and their dark edge, the floor's flags and the seams between them,
  *  the dais's lighter stone and its step's shade, and the plinths' granite (the columns' own: `COLUMN_LOOK`) */
@@ -28,9 +28,9 @@ const COLUMN_LOOK = {
 const WALL = HALL.half - HALL.inHalf;
 /** a flag of the floor, drawn where the plan is drawn finely (m a side) */
 const FLAG = 1.2;
-/** a column's shaft and the square plinth under it (half sides, m: `ROOM_COLUMNS` in world/village.ts), drawn 1.45 times
- *  as large as they stand, as the props are (minimapProps.ts `DRAWN_LARGER`): at their own size the pale shafts were
- *  specks, the edge round them alone */
+/** a column's shaft and the square plinth under it (half sides, m: `ROOM_COLUMNS` in world/village.ts), drawn 1.45
+ *  times as large as they stand, as the props are (minimapProps.ts `DRAWN_LARGER`): at their own size the pale
+ *  shafts were specks, the edge round them alone */
 const COLUMN_LARGER = 1.45;
 const COLUMN = { shaft: 0.32 * COLUMN_LARGER, plinth: 0.41 * COLUMN_LARGER, edge: 0.05 };
 /** how wide the plan's lines are drawn (m): the floor's seams, the walls' dark edge, the dais's step and the plinths'
@@ -93,7 +93,20 @@ function drawPlinths(c: CanvasRenderingContext2D, s: number): void {
   }
 }
 
-/** The columns down the hall's length, two rows of them: a square plinth and its round shaft on it. */
+/** A column's round shaft `r` m round (x, z), in `look`, its edge round it. */
+function shaft(c: CanvasRenderingContext2D, s: number, x: number, z: number, r: number,
+  look: (typeof COLUMN_LOOK)['day']): void {
+  c.beginPath();
+  c.arc(x * s, z * s, r * s, 0, Math.PI * 2);
+  c.fillStyle = look.shaft;
+  c.fill();
+  c.lineWidth = COLUMN.edge * s;
+  c.strokeStyle = HALL_LOOK.edge;
+  c.stroke();
+}
+
+/** The columns down the hall's length, two rows of them, a square plinth and its round shaft on it, and the
+ *  portico's before its door, shafts alone (the same stone in the scene). */
 function drawColumns(c: CanvasRenderingContext2D, s: number, look: (typeof COLUMN_LOOK)['day']): void {
   const plinth = COLUMN.plinth;
   for (const z of HALL.columnZ) {
@@ -103,14 +116,11 @@ function drawColumns(c: CanvasRenderingContext2D, s: number, look: (typeof COLUM
       area(c, s, x - plinth - COLUMN.edge, z - plinth - COLUMN.edge, x + plinth + COLUMN.edge,
         z + plinth + COLUMN.edge, HALL_LOOK.edge);
       area(c, s, x - plinth, z - plinth, x + plinth, z + plinth, look.foot);
-      c.beginPath();
-      c.arc(x * s, z * s, COLUMN.shaft * s, 0, Math.PI * 2);
-      c.fillStyle = look.shaft;
-      c.fill();
-      c.lineWidth = COLUMN.edge * s;
-      c.strokeStyle = HALL_LOOK.edge;
-      c.stroke();
+      shaft(c, s, x, z, COLUMN.shaft, look);
     }
+  }
+  for (const side of [-1, 1]) {
+    for (const x of PORTICO.x) shaft(c, s, TERRACE.x + side * x, PORTICO.z, PORTICO.radius * COLUMN_LARGER, look);
   }
 }
 
