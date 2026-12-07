@@ -44,6 +44,8 @@ import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerO
 import { updateFloaters } from './ui/floaters';
 import { noteBank } from './ui/choiceLesson';
 import { initHud, showHud, layOutHudAhead, slotsAhead, buildHotbar, banner, showDecision, hideDecision, resetDecision, updateHud, updateVillageMinimap, readyMinimap, renderSpoils } from './ui/hud';
+import { minimapBesideBag } from './ui/minimapColumn';
+import { roomMapped } from './ui/roomMinimap';
 import { cancelProfile, profiling } from './ui/profileTab';
 import { openGuide, closeGuide, guideOpen, type GuideSection } from './ui/guide/index';
 import { portrait, stepPortraits } from './ui/guide/portraits';
@@ -1344,7 +1346,12 @@ function update(dt: number): void {
   updateTrainingTracker(dt, villageOut, villageActive() && !villageCardOf() && (!G.arena.room || inOwnHouseRoom(G.arena.room)), !!panelsOpen(), panelsOpen() === 'chest');
   updateQuestTracker(villageOut);
   // (inside a house the minimap's column stands with its quest card alone: Hollis's hunt shows indoors too, #929)
-  updateVillageMinimap(dt, villageOut, villageActive() && !panelsOpen() && !villageCardOf() && !!G.arena.room);
+  // (with the bag or the stash open on a desktop it stands beside their panel where it has room, ui/minimapAside.ts:
+  // out of doors and in the Homestead, whose rooms it maps)
+  const besideBag = villageActive() && !!panelsOpen() && !villageCardOf() && minimapBesideBag()
+    && (!G.arena.room || roomMapped(G.arena.room));
+  const indoors = villageActive() && !villageCardOf() && !!G.arena.room && (!panelsOpen() || besideBag);
+  updateVillageMinimap(dt, villageOut || (besideBag && !G.arena.room), indoors);
   updateCrestBlow(dt, revealed && G.mode === 'menu' && G.arena.place === 'village' && !heroSelectOpen(), villageMapOpen());
   // (its own stage: in the player's, a report from the hall of heroes couldn't tell the lamps and the dais's heroes
   // from the hero's own pose)

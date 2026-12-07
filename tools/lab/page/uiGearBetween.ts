@@ -6,7 +6,8 @@
 // - the panels open, and no item of the run's bag among them (loot stays hidden until banked);
 // - where the panels stand side by side (a desktop's screen, played with the mouse: `barLayout` in ui/menus.ts) the
 //   run's bottom bar whole beside the bag's panel, none of it under it, its orbs drawn (`gearBarClear.ts`), and
-//   the choice in the middle of that room, glided there (`gearChoiceClear.ts`); on a short screen (a phone held
+//   the choice in the middle of that room, glided there (`gearChoiceClear.ts`), and the minimap beside the panel
+//   where it has room, glided there too (`minimapBesideBag.ts`); on a short screen (a phone held
 //   sideways, with a mouse) the panel spans the screen, one at a time, and the bar and the choice stay under it
 //   as on touch: read there, they lay "under the bag" at 832x384 on main and on every branch since #1224;
 // - the village's crest not shown over the run (it lay on the choice's title);
@@ -14,7 +15,7 @@
 // A swap, a throw and where a thrown item goes after are `lab gearbetween`'s.
 // Canaries: one of the bag's finds put in his inventory before it opens, which must be found shown; and where the
 // panels stand side by side the bar and the choice left in the window's middle, the bar's orbs left out, and the
-// choice placed with no glide; the crest shown again.
+// choice placed with no glide; the minimap left under the panel and placed with no glide; the crest shown again.
 import { G } from '../../../src/state';
 import { showDecision } from '../../../src/ui/hud';
 import { makeItem } from '../../../src/loot/items';
@@ -29,6 +30,9 @@ import type { Found, Planted } from './uiKit';
 import { barClearOfBag, GEAR_BAR_CANARY, GEAR_ORBS_CANARY } from './gearBarClear';
 import { barFitsNarrowRow, GEAR_FIT_CANARY } from './gearBarNarrow';
 import { CHOICE_GLIDE_CANARY, choiceGlides } from './gearChoiceClear';
+import {
+  MINIMAP_BESIDE_CANARY, MINIMAP_GLIDE_CANARY, minimapBesideBag, roomForMinimap, type BagToggle,
+} from './minimapBesideBag';
 
 /** the run's bag as the choice holds it: finds that must never show */
 const BAG: RarityId[] = ['legendary', 'rare', 'common'];
@@ -38,6 +42,17 @@ const SETTLE_FRAMES = 4;
 export const GEAR_CANARY = { name: 'run\'s bag shown', what: 'a find of the run put in his inventory' };
 /** the crest's canary: the village's name shown over the run again */
 export const CREST_CANARY = { name: 'crest shown in the run', what: 'the village\'s crest shown over the run' };
+
+/** The inventory between waves put away and opened again, for the minimap's glide. */
+const GEAR_BAG: BagToggle = {
+  async shut() {
+    setGearBetweenWaves(false);
+  },
+  async open(lab) {
+    setGearBetweenWaves(true);
+    await lab.step(SETTLE_FRAMES);
+  },
+};
 
 /** What the state set and must put back. */
 interface Held {
@@ -134,9 +149,16 @@ const EVERYWHERE: Planted[] = [GEAR_CANARY, CREST_CANARY];
 /** those planted only where the bar and the choice stand beside the bag (`barLayout`) */
 const BESIDE: Planted[] = [GEAR_BAR_CANARY, GEAR_ORBS_CANARY, GEAR_FIT_CANARY, CHOICE_GLIDE_CANARY];
 
-/** The state's canaries looked for (`caught`): the bar's and the choice's only where they stand beside the bag. */
+/** those planted only where the minimap has room beside the bag's panel too */
+const MINIMAP: Planted[] = [MINIMAP_BESIDE_CANARY, MINIMAP_GLIDE_CANARY];
+/** whether the check read the minimap beside the panel */
+let minimapRead = false;
+
+/** The state's canaries looked for (`caught`): the bar's and the choice's only where they stand beside the bag, the
+ *  minimap's where it was read there. */
 export function gearCanariesCaught(found: Found, state: string): Found {
-  return plantsCaught(found, state, barLayout() ? [...EVERYWHERE, ...BESIDE] : EVERYWHERE);
+  const beside = barLayout() ? [...BESIDE, ...(minimapRead ? MINIMAP : [])] : [];
+  return plantsCaught(found, state, [...EVERYWHERE, ...beside]);
 }
 
 /** What the state reads (the module's header), the bar against the bag's panel where `desktop` and the panels
@@ -166,6 +188,8 @@ export async function gearBetweenShown(lab: Lab, canary: boolean, desktop = fals
   if (asideRead) await barClearOfBag(lab, canary, lines, problems);
   if (asideRead) await barFitsNarrowRow(lab, canary, lines, problems);
   if (asideRead) await choiceGlides(lab, canary, lines, problems);
+  minimapRead = !!asideRead && roomForMinimap();
+  if (minimapRead) await minimapBesideBag(lab, GEAR_BAG, canary, 'gearBetween', { lines, problems });
   await goneAtCountdown(lab, lines, problems);
   return { lines, problems };
 }

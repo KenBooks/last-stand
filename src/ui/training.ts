@@ -19,6 +19,7 @@ import { sfx } from '../core/audio';
 import { input } from '../core/input';
 import { KEY_LABEL } from './hud';
 import { shownBox } from './kit/press';
+import { minimapBesideBag } from './minimapColumn';
 import type { SkillKey } from '../types';
 
 /** a key said in words in a step (the mouse's buttons by name: "LMB" meant nothing to a new player) */
@@ -113,9 +114,10 @@ export function updateTrainingTracker(dt: number, visible: boolean, up = visible
     comingSaid = shadeComing();
     render();
   }
-  // (the minimap's column is put away with the bag or the stash open, and on a short screen it stands over the skill
-  // buttons' arc: a station's step is said from the page's own box there, placed by the stylesheet)
-  const floats = touring && bag;
+  // (the minimap's column is put away with the bag or the stash open where it has no room beside their panel, and on
+  // a short screen it stands over the skill buttons' arc: a station's step is said from the page's own box there,
+  // placed by the stylesheet; beside the panel the tracker stays in the column, under the minimap)
+  const floats = touring && bag && !minimapBesideBag();
   if (floats !== afloat) {
     afloat = floats;
     (afloat ? document.body : home).append(root);

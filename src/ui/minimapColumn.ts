@@ -17,6 +17,7 @@ import { uiScales } from './scale';
 import { G } from '../state';
 import { tunable } from '../core/tuning';
 import { BEZEL_BAND, BEZEL_BOX, BEZEL_DISK, BEZEL_OVER, bezelAt } from './minimapBezel';
+import { minimapAside, roomBesideBag } from './minimapAside';
 
 const INK = '#e6dcc8';
 const INK_DIM = '#9a8f7c';
@@ -68,6 +69,9 @@ const SHORT: Fit = {
   drop: { blur: 8, y: 2, color: 'rgba(0,0,0,.6)' }, told: false, atEdge: true,
 };
 
+/** how far the column stands in from the window's top and right edges (px of the HUD's layout, at its zoom) */
+const EDGE = { top: 8, right: 12 };
+
 /** The fit for the screen as it is now. */
 function fitNow(): Fit {
   if (innerHeight <= SHORTER_PX) return { ...SHORT, zoom: 0.85, room: 153 };
@@ -94,6 +98,8 @@ interface Column {
   chips: Panel[];
   /** the panel the training's tracker stands in, under the spoils */
   below: Panel;
+  /** how far in from the window's right edge it stands now (px of the HUD), beside the bag's panel or not */
+  right: number;
 }
 
 let column: Column | null = null;
@@ -112,7 +118,8 @@ export const minimapColumnPanels = (): { root: Panel; below: Panel } | null =>
 function build(fit: Fit): Column {
   const z = fit.zoom;
   const root = new Panel(null, {
-    position: 'absolute', inset: [8 * z, 12 * z, 'auto', 'auto'], width: fit.room * z, direction: 'column',
+    position: 'absolute', inset: [EDGE.top * z, EDGE.right * z, 'auto', 'auto'], width: fit.room * z,
+    direction: 'column',
     alignItems: fit.atEdge ? 'end' : 'center',
   }, {}, 'hud');
   // (hidden while the bag is open and shown as it shuts, a dozen times a visit: its minimap and the tracker's lines
@@ -157,7 +164,27 @@ function build(fit: Fit): Column {
   const below = new Panel(root, { alignSelf: 'stretch', direction: 'column', alignItems: 'end' });
   return {
     fit, root, title, ring, disk, map, cover, gpu, objectives, objText, objBox, spoils, spCount, spList, chips: [], below,
+    right: EDGE.right * z,
   };
+}
+
+/** The column's width with its margin from the window's edge, as the screen fits it now (css px). */
+function widthNow(): number {
+  const fit = fitNow();
+  return (fit.room + EDGE.right) * fit.zoom * (uiScales.hud || 1);
+}
+
+/** Whether the column stands beside the bag's open panel (minimapAside.ts): the bag open on a desktop and room
+ *  for it there. */
+export const minimapBesideBag = (): boolean => roomBesideBag(widthNow());
+
+/** The column placed across the window: at its corner, beside the bag's open panel or gliding between. */
+function placeAcross(c: Column, shown: boolean): void {
+  const z = c.fit.zoom;
+  const right = EDGE.right * z + minimapAside(widthNow(), shown);
+  if (Math.abs(right - c.right) < 0.25) return;
+  c.right = right;
+  c.root.style({ inset: [EDGE.top * z, right, 'auto', 'auto'] });
 }
 
 /** The column's share of its size now (0.85 on the shortest screens, as CSS's `zoom` had it). */
@@ -221,6 +248,7 @@ function follow(): void {
   const z = fit.zoom;
   const shown = shows(page.wrap);
   c.root.show(shown);
+  placeAcross(c, shown);
   if (!shown) {
     c.gpu.hide();
     return;
