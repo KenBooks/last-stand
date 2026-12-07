@@ -12,7 +12,7 @@ import { Label } from './overlay/layer';
 import { atlasReady, atlasSide } from './overlay/atlas';
 import { uiScales } from './scale';
 import { MINIMAP_METRES, VILLAGE_ARROW } from './minimapHooks';
-import { villageMinimapScale } from './villageMinimap';
+import { heroesStandingKey, villageMinimapScale } from './villageMinimap';
 import { askRoomShot, roomFrame, roomMapKey, roomMapped } from './roomMinimap';
 import { paintMap, paintRim, REF_W } from './minimapBackdrop';
 import { glidedAcross, MINIMAP_VIEW, MINIMAP_ZOOM, zoomGliding } from './minimapZoom';
@@ -234,7 +234,7 @@ export class MinimapGpu {
     const baseKey = (inRun
       ? `mm-r|${G.arena.biome}|${G.arena.portals.length}|${props.rev}|${side.toFixed(2)}`
       : room ? `mm-h|${room}|${roomMapKey(room)}|${side.toFixed(2)}`
-      : `mm-v|${villageTrees.length}|${minimapNight()}|${lampsKey()}|${side.toFixed(2)}`);
+      : `mm-v|${villageTrees.length}|${minimapNight()}|${lampsKey()}|${heroesStandingKey()}|${side.toFixed(2)}`);
     const margin = zoom > 1 ? MAP_MARGIN * inner : 0;
     const toPanel = inner / REF_W;
     const nowMs = performance.now();

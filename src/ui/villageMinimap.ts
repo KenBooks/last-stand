@@ -32,6 +32,8 @@ import { drawHallColumnsByNight, drawHallInside } from './villageMinimapHall';
 import { dimForNight, lightTheNight, minimapNight } from './villageMinimapNight';
 import { drawStreetLamps, lampsKey } from './villageMinimapLamps';
 import { mulberry } from '../util';
+import { G } from '../state';
+import { CLASS_IDS } from '../data/classes';
 
 /** the ground outside the palisade and within it: a dark wood, a meadow */
 const WOODS = '#22301b', LAND = '#3f5530';
@@ -455,15 +457,24 @@ function drawVillage(c: CanvasRenderingContext2D, drawing: Drawing): void {
   lightTheNight(c, s);
 }
 
+/** The plinths a hero stands on: each class's but the lobby's own, which he's walking (`standHeroes` in game/hall.ts,
+ *  a plinth a class, in `CLASS_IDS`' order). The class is in the minimap's backdrop's key (`minimapGpu.ts`). */
+export function heroesStandingKey(): string {
+  return G.profile.classId;
+}
+
 /** What's used and the portals, each a dot its own size however much closer than the whole village `zoom` draws it
  *  (in the kept picture, zoomed in they grew with it). The hall's dais is a dot on each plinth a hero stands on, not
- *  one at its middle (from the owner: "can we show dots for where each hero stands, on minimap ? instead of 1 dot in
- *  the center"). */
+ *  one at its middle, and none on the empty one (from the owner: "can we show dots for where each hero stands, on
+ *  minimap ? instead of 1 dot in the center", "dots should only show for actual heroes, empty spot should not be a
+ *  dot"). */
 function drawDots(c: CanvasRenderingContext2D, s: number, zoom: number): void {
   for (const object of VILLAGE_OBJECTS) {
     if (object.biome) continue;
     if (object.use === 'heroes') {
-      for (const x of HALL.plinths) dot(c, s, TERRACE.x + x, HALL.plinthZ, USED_DOT / zoom, USED);
+      HALL.plinths.forEach((x, i) => {
+        if (CLASS_IDS[i] !== G.profile.classId) dot(c, s, TERRACE.x + x, HALL.plinthZ, USED_DOT / zoom, USED);
+      });
       continue;
     }
     dot(c, s, object.at[0], object.at[1], USED_DOT / zoom, USED);
