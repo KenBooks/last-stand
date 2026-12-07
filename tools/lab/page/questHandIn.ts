@@ -6,7 +6,7 @@
 // battle"), back as the hero comes home.
 // Each measure carries a canary of its own (`--canary`), its fault planted where the measure reads it.
 import { boundsOf, Mesh, Node, Vec3 } from './sceneApi.ts';
-import type { Lab, Pictured } from './lab';
+import { seenOf, type Lab, type Pictured } from './lab';
 import type { HollisQuestApi } from '../../../src/game/hollisQuest';
 import { G } from '../../../src/state';
 import { villageObject } from '../../../src/game/village';
@@ -42,12 +42,13 @@ const found = (): Found => ({ lines: [], problems: [], moments: [] });
 const quest = (): HTMLElement => document.querySelector<HTMLElement>('#quest')!;
 const textOf = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
 
-/** Whether `element` is drawn on the page: it and all it's in shown, with a box. */
+/** Whether `element` is shown: it and all it's in shown, and seen where it's drawn (the engine's panel in its place,
+ *  for one the kit draws: the page's copy is out of sight, with a box all the same). */
 function drawn(element: Element | null): boolean {
   for (let e = element; e; e = e.parentElement) {
     if (getComputedStyle(e).display === 'none' || e.classList.contains('hidden')) return false;
   }
-  return !!element && element.getBoundingClientRect().width > 0;
+  return !!element && seenOf(element);
 }
 
 /** The hunt's card inside a house (the hero in one, the hunt under way): drawn as out of doors, read off the frame.
