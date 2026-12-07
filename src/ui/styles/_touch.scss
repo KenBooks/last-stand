@@ -85,6 +85,12 @@ body.village-row #btn-full {
   top: 8px; right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px + #{$touch-next}); }
 body.village-row #touch-village {
   right: calc(var(--minimap-room, 224px) * var(--hud, 1) + 8px + 2 * #{$touch-next}); }
+// (between a run's waves, a column under pause and full screen, its right edge pause's: beside full screen, as the
+// village has it, the choice after a wave lay over Bag on a phone held sideways, and Bag under full screen, the
+// run's minimap room not the village's; `lab ui --states hudApartTouch`)
+body.village-row #touch-village.between-waves {
+  top: calc(18px + #{touch(44px)}); right: calc(#{hud(12px)} + var(--mm-room) * var(--hud, 1) + 8px);
+  flex-direction: column; align-items: flex-end; }
 // (the village's panels open lie over the touch HUD's corner and have a Close of their own: its buttons are hidden
 // till they're put away; under them they took no tap, and beside a tablet's, pause put the panels away instead.
 // `under-menu` is `ui/lobbyStowed.ts`'s, set in touch mode while the panels show: asked of the page as

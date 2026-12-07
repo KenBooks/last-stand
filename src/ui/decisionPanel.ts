@@ -348,18 +348,50 @@ function mix(a: string, b: string, k: number): string {
   return `rgb(${parts.join(',')})`;
 }
 
-/** The touch rules' place and width for the choice, clear of the bars either side (`_touch.scss`). */
-function touchPlace(): { top: number; most: number } {
+/** the touch HUD's buttons along the top right, which the choice keeps clear of where they stand beside it */
+const RIGHT_BUTTONS = ['btn-pause', 'btn-full', 'touch-village'];
+/** the least room the choice takes beside the bars (px of the HUD's layout), else it stands under them */
+const TOUCH_LEAST = 460;
+
+/** A place for the choice: its top, its most width, and the room it's centred in (its insets from the window's left
+ *  and right: px of the HUD's layout). */
+interface Place { top: number; most: number; left: number; right: number }
+
+/** The left edge (css px) of the touch buttons along the top right that reach down beside the choice, whose box
+ *  reached `bottom` (css px) when last drawn; the window's right edge where none does. Their page elements are laid
+ *  out and read each frame already (`touchPanels.ts`), so the read lays nothing out. */
+function rightButtonsFrom(bottom: number): number {
+  let from = innerWidth;
+  for (const id of RIGHT_BUTTONS) {
+    const element = document.getElementById(id);
+    if (!element?.checkVisibility()) continue;
+    const box = element.getBoundingClientRect();
+    if (box.width < 1 || box.top >= bottom) continue;
+    from = Math.min(from, box.left);
+  }
+  return from;
+}
+
+/** The touch rules' place and width for the choice, clear of the bars on its left and of the buttons on its right
+ *  (`_touch.scss`): between them while that leaves it its least, centred there, and under the bars otherwise. Between
+ *  waves the Bag stands under pause and full screen, a column further in than the bars' mirror (on a phone held
+ *  sideways the choice centred on the window lay over it). */
+function touchPlace(c: Choice): Place {
   const css = getComputedStyle(document.documentElement);
   const touch = parseFloat(css.getPropertyValue('--touch')) || 1;
   const hud = uiScales.hud || 1;
   const bar = parseFloat(css.getPropertyValue('--touch-bar')) || 220;
-  const least = 460;
-  const room = innerWidth - 2 * (10 + 54 * touch + (bar + 10) * touch);
-  const most = Math.max(least, room / hud);
-  // (under the bars where the room between them is less than its least: a step, as the page's clamp() makes it)
-  const under = least * hud - room > 0 ? 12 + 60 * touch : 0;
-  return { top: TOP + under / hud, most };
+  const beside = 10 + 54 * touch + (bar + 10) * touch;
+  // (its foot as it would stand at the top, wherever it stands now: read where it stands, under the bars it cleared
+  // the buttons, went back up beside them and lay over them again, frame by frame)
+  const drawn = c.box.rect();
+  const bottom = drawn ? TOP * hud + drawn.h : innerHeight;
+  const right = Math.max(beside, innerWidth - rightButtonsFrom(bottom) + 10 * touch);
+  const room = innerWidth - beside - right;
+  if (room >= TOUCH_LEAST * hud) return { top: TOP, most: room / hud, left: beside / hud, right: right / hud };
+  // (under the bars where the room beside them is less than its least: a step, as the page's clamp() made it)
+  const under = 12 + 60 * touch;
+  return { top: TOP + under / hud, most: Math.max(TOUCH_LEAST, (innerWidth - 2 * beside) / hud), left: 0, right: 0 };
 }
 
 /** A padding the page's choice has set on its own inline (top and bottom, then the sides: px), if any. */
@@ -371,11 +403,11 @@ function paddingSet(mirror: HTMLElement): [number, number] | null {
 /** Each part's layout as the screen's rules have it now (and a width the page's sets on its own inline: the lab's
  *  canary narrows it so). */
 function followFit(c: Choice, mirror: HTMLElement, f: Fit, compact: boolean): void {
-  const place = f.touch ? touchPlace() : { top: TOP, most: Infinity };
+  const place: Place = f.touch ? touchPlace(c) : { top: TOP, most: Infinity, left: 0, right: 0 };
   // (beside the bag's panel with the inventory open between waves, a desktop's: `decisionAside.ts`)
   const wanted = Math.min(f.touch && f.short ? 500 : WIDTH, place.most);
-  const aside = f.touch ? { right: 0, most: Infinity } : choiceAside(wanted);
-  c.wrap.style({ inset: [place.top, aside.right, 'auto', 0] });
+  const aside = f.touch ? { right: place.right, most: Infinity } : choiceAside(wanted);
+  c.wrap.style({ inset: [place.top, aside.right, 'auto', place.left] });
   const set = parseFloat(mirror.style.width);
   const width = Number.isFinite(set) ? set : Math.min(wanted, aside.most);
   const pad: [number, number] = paddingSet(mirror) ?? (f.short ? [8, 14] : [compact ? 10 : 18, 22]);

@@ -65,8 +65,9 @@
 @media (prefers-reduced-motion: reduce) { .buff.status { animation: none; } }
 
 
-// (`--mm-room`: the minimap's width, which the touch HUD's full screen button stands beside, `_touch.scss`)
-#hud { --mm-room: 212px; }
+// (`--mm-room`: the minimap's width, which the touch HUD's full screen button and, between waves, its Bag stand
+// beside, `_touch.scss`)
+#hud, #touch { --mm-room: 212px; }
 /* the minimap's column is drawn by the engine (ui/minimapColumn.ts): its elements out of sight (`.kit-mirror`) */
 
 /* the close views' crosshair, a held skill's charge ring round it and the hint to click to look are drawn by the

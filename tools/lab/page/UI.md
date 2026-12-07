@@ -76,6 +76,13 @@ place, never at the end.
   as `.kit-mirror *` takes every transition off, and its loop runs on a child of the glow, cancelled as it's
   put back. Its store is read seen by `seenOf` (as `uiExchange.ts`'s): a kit panel's element is out of sight
   and always "visible" to `checkVisibility`.
+- `uiHudApart.ts`, `uiStates/hudApart.ts`, `uiStates/hudApartTouch.ts`: the run's HUD at its choice after a wave,
+  the run held there as a wave's clearing leaves it (`lab.holdChoice`: the between-waves Bag shows on touch), the
+  performance overlay open: every part (`PARTS`) clear of every other, a round one read as its circle (the skill
+  buttons' arc: their boxes' corners meet where they don't). A part the kit keeps out of sight counts only where it
+  draws a panel in its own place (`kitDrawsItself`): the training's and the quest's cards read as the minimap's
+  whole column. `decisionTouch` read the choice with the run in its countdown, where the Bag never shows, and missed
+  the owner's phone. The canary widens the choice past the window, its overlaps tagged so a real one can't pass it.
 - `uiInspect.ts`: Inspect is opened before touch mode is entered, by a tap on its own dialog's corner
   (`CORNER_IN`): the tap at a fixed point that came first landed on the world after the village states.
 - `uiKit.ts`: a canary must reach what the engine draws. Ten were unseen at 832x384, nine at 1920x1080 too, each
