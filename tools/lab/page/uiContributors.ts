@@ -10,7 +10,8 @@ import { BOARD } from '../../../src/data/places/contributors';
 import { CONTRIBUTORS } from '../../../src/data/contributors';
 import { VILLAGE_OBJECTS } from '../../../src/data/village';
 import { contributorsOpen, showContributors } from '../../../src/ui/screens/contributors/contributors';
-import { boxOf, elementUnder } from './lab';
+import { boxOf, elementUnder, revealOf } from './lab';
+import { scrollToTop } from '../../../src/ui/kit/drawn';
 import type { Lab, Pictured } from './lab';
 import { plantLayout } from './kitPlant';
 import { standAt, standBack } from './uiKit';
@@ -87,13 +88,17 @@ function linkProblems(state: string, link: HTMLAnchorElement): string[] {
   return problems;
 }
 
-/** Each control scrolled into its list's view, then within the box, the element at its middle, and on touch a
- *  finger's height: the problems, and the lowest's height (css px). */
-function controlsReached(state: string, touch: boolean, box: DOMRect, controls: HTMLElement[]) {
+/** the frames the kit takes to draw a list scrolled */
+const SCROLL_FRAMES = 3;
+
+/** Each control scrolled into its list's view where the engine draws it, then within the box, the element at its
+ *  middle, and on touch a finger's height: the problems, and the lowest's height (css px). */
+async function controlsReached(lab: Lab, state: string, touch: boolean, box: DOMRect, controls: HTMLElement[]) {
   const problems: string[] = [];
   let lowest = Infinity;
   for (const control of controls) {
-    control.scrollIntoView({ block: 'nearest' });
+    revealOf(control);
+    await lab.step(SCROLL_FRAMES);
     const r = boxOf(control);
     const name = control.textContent?.trim() || control.getAttribute('aria-label') || '';
     lowest = Math.min(lowest, r.height);
@@ -107,7 +112,7 @@ function controlsReached(state: string, touch: boolean, box: DOMRect, controls: 
 }
 
 /** The window as laid out now: its box, its cards, its links and its Close button. */
-function laidOut(state: string, touch: boolean): Found {
+async function laidOut(lab: Lab, state: string, touch: boolean): Promise<Found> {
   const problems: string[] = [];
   const box = boxOf(document.querySelector('#contributors .cb-box')!);
   if (!within(box)) {
@@ -122,9 +127,10 @@ function laidOut(state: string, touch: boolean): Found {
   const links = [...document.querySelectorAll<HTMLAnchorElement>('#contributors a')];
   for (const link of links) problems.push(...linkProblems(state, link));
   const close = document.querySelector<HTMLElement>('#contributors .cb-close')!;
-  const reached = controlsReached(state, touch, box, [...links, close]);
+  const reached = await controlsReached(lab, state, touch, box, [...links, close]);
   problems.push(...reached.problems);
-  document.querySelector('#contributors .cb-list')!.scrollTop = 0;
+  scrollToTop(document.querySelector('#contributors .cb-list')!);
+  await lab.step(SCROLL_FRAMES);
   const lines = [`  the box ${box.width.toFixed(0)}x${box.height.toFixed(0)} css px at ${box.left.toFixed(0)},`
     + `${box.top.toFixed(0)}, ${cards.length} cards, ${links.length} links, the lowest control `
     + `${reached.lowest.toFixed(0)} css px tall`];
@@ -134,16 +140,16 @@ function laidOut(state: string, touch: boolean): Found {
 /** The window checked; with the canary, again with each plant. */
 export async function contributorsShown(state: string, canary: boolean, lab: Lab): Promise<Found> {
   const touch = state.endsWith('Touch');
-  const found = laidOut(state, touch);
+  const found = await laidOut(lab, state, touch);
   if (!canary) return found;
   const box = document.querySelector<HTMLElement>('#contributors .cb-box')!;
   const putBack = await plantLayout(lab, box, { height: innerHeight * 2 });
-  const tall = laidOut(state, false);
+  const tall = await laidOut(lab, state, false);
   await putBack();
   const link = document.querySelector<HTMLAnchorElement>('#contributors .cb-link')!;
   const rel = link.rel;
   link.rel = '';
-  const bare = laidOut(state, false);
+  const bare = await laidOut(lab, state, false);
   link.rel = rel;
   return { lines: found.lines, problems: [...found.problems, ...tall.problems, ...bare.problems] };
 }
