@@ -14,6 +14,8 @@ const MOST_SIDE = 8192;
 /** a slot's height rounds up to one of these (px): each shelf of the atlas holds slots of one height (a downed
  *  partner's marker is some 200 px of art, 1000 at an 8K screen's UI scale at 100%) */
 const HEIGHTS = [16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
+/** the tallest label a slot holds (px): one taller is never drawn, so a tall picture is painted at most this tall */
+export const TALLEST_SLOT = HEIGHTS[HEIGHTS.length - 1];
 /** a full atlas is packed again (every label shown painted anew) when this share of it is slots given back, or as
  *  soon as those would hold this many times the label that didn't fit: kept for a quarter alone, the bug report's
  *  words grown a line at a time and its report's lines shown and put away filled shelves of every height with
@@ -65,6 +67,12 @@ let roomier = 1;
 const MOST_ROOMIER = 2;
 /** whether a label didn't fit with nothing given back to pack again: the atlas is grown as it's next emptied */
 let cramped = false;
+/** whether it was packed again and no slot given back since: packing it again frees nothing, so a label that finds no
+ *  room then wants it grown. Each shelf holds one height, and a pack keeps every height's shelves: with the minimap's
+ *  pictures shown (#1255) the village map's four 742 px pictures needed a shelf of 1024 below the 1392 rows packed,
+ *  its live area under `REPACK_LIVE` read it crowded, and it was packed again every frame unchanged, the map never
+ *  drawn (#1257) */
+let packedAsIs = false;
 
 /** The atlas's side, px. */
 export const atlasSide = (): number => side;
@@ -125,9 +133,9 @@ export function takeSlot(w: number, h: number): Slot | null {
 }
 
 /** Whether the atlas is full of slots given back, and so worth packing again. */
-const crowded = (): boolean => (full && (spareArea >= REPACK_SPARE * side * side
+const crowded = (): boolean => !packedAsIs && ((full && (spareArea >= REPACK_SPARE * side * side
   || spareArea >= REPACK_WANTED * wantedArea || placedArea - spareArea <= REPACK_LIVE * side * side))
-  || (side - nextY < NEAR_FULL * side && spareArea >= REPACK_SPARE * side * side);
+  || (side - nextY < NEAR_FULL * side && spareArea >= REPACK_SPARE * side * side));
 
 /** Whether the atlas should be emptied for every label shown to be painted again: full of slots given back, or
  *  too small for what's shown (grown as it's emptied). */
@@ -167,6 +175,7 @@ export function clearAtlas(ratio: number): void {
   full = false;
   wantedArea = 0;
   warned = false;
+  packedAsIs = true;
 }
 
 /** The share of the atlas's rows its shelves take (the perf report's). */
@@ -178,6 +187,7 @@ export function freeSlot(slot: Slot): void {
   if (!list) spare.set(slot.h, (list = []));
   list.push(slot);
   spareArea += slot.w * slot.h;
+  packedAsIs = false;
 }
 
 /** The context a label is painted on, cleared over its slot and held to it, and how far along it the slot starts

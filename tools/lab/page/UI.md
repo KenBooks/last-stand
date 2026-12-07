@@ -144,3 +144,7 @@ place, never at the end.
   skill bar hidden.
 - `uiVillageHud.ts`: the tracker's canary is read a few frames after its height is set: the engine follows the
   page's `#training` a frame later (`trainingPanel.ts`), and read at once it went unseen at every screen.
+- `uiVillageMapSheet.ts`: the map's parchment read off the engine's frame, its share of the sheet's box (the
+  fixed map about 30%, the bare one 3%: the grass under it), read standing (walked with, it's seen through). The
+  check read the names alone and passed while the map opened with no sheet (#1257). Its canary empties the
+  panels' canvases for its read and puts their pictures back.

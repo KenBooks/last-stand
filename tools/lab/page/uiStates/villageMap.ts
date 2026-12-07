@@ -2,6 +2,7 @@
 import {
   closeVillageMap, openVillageMap, VILLAGE_MAP_CANARY, VILLAGE_MAP_WALK_CANARY, villageMapShown,
 } from '../uiVillageMap';
+import { VILLAGE_MAP_SHEET_CANARY } from '../uiVillageMapSheet';
 import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
 
@@ -10,6 +11,6 @@ const STATE: Steps = {
   open: openVillageMap,
   close: closeVillageMap,
   check: villageMapShown,
-  canary: caught(VILLAGE_MAP_CANARY, VILLAGE_MAP_WALK_CANARY),
+  canary: caught(VILLAGE_MAP_CANARY, VILLAGE_MAP_WALK_CANARY, VILLAGE_MAP_SHEET_CANARY),
 };
 export default STATE;

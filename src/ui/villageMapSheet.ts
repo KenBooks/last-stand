@@ -10,6 +10,8 @@ import { Panel, layer } from './kit/panel';
 import { SheetTree, type Painted, type Sheet } from './kit/sheet';
 import { uiScales } from './scale';
 import type { Mark } from './kit/sheetRules';
+import { G } from '../state';
+import { TALLEST_SLOT } from './overlay/atlas';
 
 /** the map's layer among the page's (`z-index: 32`: over the lobby's panels, under the modals) */
 const MAP_LAYER = 32;
@@ -51,6 +53,17 @@ function foldOf(element: Element): { left: number; squeeze: number } {
  *  the atlas blends with its empty neighbours lies under the next panel (each panel's edge was a faint seam) */
 const BLEED = 1;
 
+/** the most canvas pixels tall a panel's picture is painted (a few under the atlas's tallest slot, which a picture is
+ *  rounded up into): at a phone's ratio of 3 a panel was 1029 px and at a 4K screen's 100% 1901, past the tallest
+ *  slot, and never drawn (#1257); painted at this, it's drawn stretched over its box */
+const MOST_TALL = TALLEST_SLOT - 8;
+
+/** How much of a panel's size it's painted at: all of it, or as much as keeps it `MOST_TALL` canvas pixels tall. */
+function paintedShare(h: number): number {
+  const pixels = h * G.renderer.getPixelRatio() * uiScales.ui;
+  return pixels > MOST_TALL ? MOST_TALL / pixels : 1;
+}
+
 /** A panel's picture: its canvas painted at its whole width (`calc(25% + 1px)`) and its edges' bleed, squeezed into
  *  its box. */
 function panelPicture(element: Element): Painted | null {
@@ -58,10 +71,12 @@ function panelPicture(element: Element): Painted | null {
   if (!canvas?.width) return null;
   const [w, h] = [lobbyPx(sheetSize().w / 4 + 1), lobbyPx(sheetSize().h)];
   const index = [...(element.parentElement?.children ?? [])].indexOf(element);
+  const share = paintedShare(h);
   return {
-    key: `vmap panel ${index} ${canvas.width}x${canvas.height}`,
-    size: [w + BLEED * 2, h],
+    key: `vmap panel ${index} ${canvas.width}x${canvas.height} ${share.toFixed(3)}`,
+    size: [(w + BLEED * 2) * share, h * share],
     paint: (c) => {
+      c.scale(share, share);
       c.drawImage(canvas, 0, 0, 1, canvas.height, 0, 0, BLEED, h);
       c.drawImage(canvas, canvas.width - 1, 0, 1, canvas.height, BLEED + w, 0, BLEED, h);
       c.drawImage(canvas, BLEED, 0, w, h);
