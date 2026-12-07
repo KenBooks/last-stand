@@ -28,7 +28,7 @@ import { rustLook } from '../engine/custom';
 import { grassWindLook, mossLook } from '../engine/looks/forest';
 import { valueNoise3 } from '../core/patterns';
 import { tubesRelief } from './ground';
-import type { Obstacle } from '../types';
+import type { Obstacle, PropMark } from '../types';
 import { Wall } from './wall';
 import { buildStumpGeos } from './stump';
 import { runPhase } from './runPhase';
@@ -235,7 +235,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     const ivyM = new Mesh(mergeAll(ivy), ivyMat);
     ivyM.receiveShadow = true;
     g.add(ivyM);
-    obstacles.push({ x, z, r: 0.95, h: 4 });
+    obstacles.push({ x, z, r: 0.95, h: 4, mark: { shape: 'menhir' } });
     breakable.add(obstacles.length - 1, 60, 0x7a8070, groupLook(g, updaters, updaters.length));
   }
 
@@ -339,7 +339,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     const g = new Node(), u0 = updaters.length;
     scene.add(g);
     buildGlowcaps(g, x, z, rng, capMat, stemMat, updaters);
-    obstacles.push({ x, z, r: 0.75, h: 1.7 });
+    obstacles.push({ x, z, r: 0.75, h: 1.7, mark: { shape: 'shroom' } });
     breakable.add(obstacles.length - 1, 9, 0x40b090, groupLook(g, updaters, u0), 'shroom');
   }
   const bonfireBark = barkAt(BARK_REPEATS.bonfire);
@@ -347,7 +347,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     const g = new Node(), u0 = updaters.length;
     scene.add(g);
     buildBonfire(g, x, z, stone, bonfireBark, updaters);
-    obstacles.push({ x, z, r: 0.9, h: 1 });
+    obstacles.push({ x, z, r: 0.9, h: 1, mark: { shape: 'bonfire' } });
     breakable.add(obstacles.length - 1, 12, 0x5a4a38, groupLook(g, updaters, u0), 'ember');
     seats.push(fireSeat(obstacles[obstacles.length - 1], [{ root: g }]));
   }
@@ -372,7 +372,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.name = 'stump';
     scene.add(mesh);
-    const circle: Obstacle = { x, z, r: 0, h: 0 };
+    const circle: Obstacle = { x, z, r: 0, h: 0, mark: { shape: 'stump' } };
     obstacles.push(circle);
     breakable.add(obstacles.length - 1, 6, 0x4a3520, meshLook(mesh), 'wood');
     return { mesh, circle };
@@ -397,7 +397,10 @@ export const buildForest: BiomeBuilder = (scene) => {
       parts.push(m);
     }
     // collision: circles along the log
-    for (const u of [-1.6, 0, 1.6]) obstacles.push({ x: x + Math.cos(yaw) * u, z: z - Math.sin(yaw) * u, r: 0.55, h: 0.9 });
+    for (const u of [-1.6, 0, 1.6]) {
+      const mark: PropMark = u === 0 ? { shape: 'log', along: -yaw } : { shape: 'part' };
+      obstacles.push({ x: x + Math.cos(yaw) * u, z: z - Math.sin(yaw) * u, r: 0.55, h: 0.9, mark });
+    }
     breakable.add(n0, 10, 0x4a3520, meshLook(...parts), 'wood');
     // (sat on along its middle, a little past its top on the side sat on: the fungus and the ends left out)
     seats.push(lengthSeat(x, z, yaw, 1.4, 0.22, obstacles.slice(n0), parts.slice(0, 3), parts.map((root) => ({ root }))));
@@ -409,7 +412,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
     // (turned about the vertical and tilted a little: a rock's foot is flattened to sit on the ground)
     setInstance(boulders, i, x, s * 0.25, z, r(-0.3, 0.3), r(0, TAU), r(-0.3, 0.3), s, s * 0.8, s);
-    obstacles.push({ x, z, r: s * 0.95, h: s * 1.05 });
+    obstacles.push({ x, z, r: s * 0.95, h: s * 1.05, mark: { shape: 'rock', size: s } });
     breakable.add(obstacles.length - 1, 6 + s * 4, 0x6a7060, instanceLook(boulders, i));
     // (a stone of a seat's height, sat on at its rim: a smaller one is a step, a bigger one a ledge)
     const stone = obstacles[obstacles.length - 1];
@@ -572,7 +575,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     sapBark.getMatrixAt(i, _mx); sapLeaves.setMatrixAt(i, _mx);
     sapLeaves.setColorAt(i, plantCol.setRGB(0.1 + sapRng() * 0.06, 0.2 + sapRng() * 0.1, 0.07 + sapRng() * 0.03).multiplyScalar(2.2));
     // (round its trunk's foot, measured on the grown bark: `trunkFoot`)
-    obstacles.push({ x, z, r: young.trunkFoot * ht + 0.1, h: ht });
+    obstacles.push({ x, z, r: young.trunkFoot * ht + 0.1, h: ht, mark: { shape: 'tree', size: ht * 0.42 } });
     // (an arrow goes into the bark; the leaves let it through)
     const bark = instanceLook(sapBark, i), leaves = instanceLook(sapLeaves, i);
     const look = { hide() { bark.hide(); leaves.hide(); }, show() { bark.show(); leaves.show(); }, raycast: bark.raycast, surfaces: bark.surfaces };

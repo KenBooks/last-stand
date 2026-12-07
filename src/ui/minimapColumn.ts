@@ -16,14 +16,16 @@ import { holdLayout } from '../engine/ui';
 import { uiScales } from './scale';
 import { G } from '../state';
 import { tunable } from '../core/tuning';
+import { BEZEL_BAND, BEZEL_BOX, BEZEL_DISK, BEZEL_OVER, bezelAt } from './minimapBezel';
 
 const INK = '#e6dcc8';
 const INK_DIM = '#9a8f7c';
 const HIGHLIGHT = '#f0c860';
 const FRAME = '#a07c46';
-/** the minimap's bezel, its dark ring and its drop (`border: 4px solid`, `box-shadow: 0 0 0 2px #000, ..., 0 6px
- *  14px rgba(0,0,0,.8)`), its well (`background`) and the shade inside its rim (`inset 0 0 20px #000`) */
-const BEZEL = '#6e6a62';
+/** the minimap's bezel under its sculpted one (`minimapBezel.ts`: the bottom bar's gold and iron, shown once its
+ *  worker has made it), its dark ring and its drop (`box-shadow: 0 0 0 2px #000, ..., 0 6px 14px rgba(0,0,0,.8)`),
+ *  its well (`background`) and the shade inside its rim (`inset 0 0 20px #000`) */
+const BEZEL = '#2a2420';
 const WELL = 'rgba(10,10,12,.55)';
 const RIM_SHADE = 20;
 /** the picture painted at the canvas's own pixels (`own` 1) or the disk's (0, to compare) */
@@ -48,6 +50,8 @@ interface Fit {
   bezel: number;
   bezelColour: string;
   ring: boolean;
+  /** the bar's sculpted bezel laid over it (a short screen keeps its thin line, for the map's room) */
+  sculpted: boolean;
   drop: { blur: number; y: number; color: string };
   /** the name and the objectives shown */
   told: boolean;
@@ -56,11 +60,11 @@ interface Fit {
 }
 
 const DESKTOP: Fit = {
-  zoom: 1, room: 212, disk: 200, bezel: 4, bezelColour: BEZEL, ring: true,
+  zoom: 1, room: 212, disk: BEZEL_DISK, bezel: BEZEL_BAND, bezelColour: BEZEL, ring: true, sculpted: true,
   drop: { blur: 14, y: 6, color: 'rgba(0,0,0,.8)' }, told: true, atEdge: false,
 };
 const SHORT: Fit = {
-  zoom: 1, room: 180, disk: 144, bezel: 1, bezelColour: 'rgba(110,106,98,.8)', ring: false,
+  zoom: 1, room: 180, disk: 144, bezel: 1, bezelColour: 'rgba(160,124,70,.85)', ring: false, sculpted: false,
   drop: { blur: 8, y: 2, color: 'rgba(0,0,0,.6)' }, told: false, atEdge: true,
 };
 
@@ -78,6 +82,8 @@ interface Column {
   ring: Panel;
   disk: Panel;
   map: Panel;
+  /** the sculpted bezel over the disk */
+  cover: Panel;
   gpu: MinimapGpu;
   objectives: Panel;
   objText: Panel;
@@ -125,6 +131,11 @@ function build(fit: Fit): Column {
   const inner = (fit.disk - 2 * fit.bezel) * z;
   const map = new Panel(disk, { width: inner, height: inner, overflow: 'hidden' }, { radius: inner / 2 });
   const gpu = new MinimapGpu(map);
+  // (over the disk and a little past it, the jewel and the leaves at its foot standing over its edge)
+  const cover = new Panel(ring, {
+    position: 'absolute', inset: [-BEZEL_OVER * z, 'auto', 'auto', -BEZEL_OVER * z], width: BEZEL_BOX * z,
+    height: BEZEL_BOX * z,
+  });
   const objectives = new Panel(root, {
     alignSelf: 'stretch', margin: [12 * z, 0, 0, 0], padding: [0, 0, 0, 8 * z], direction: 'column',
   });
@@ -145,7 +156,7 @@ function build(fit: Fit): Column {
   });
   const below = new Panel(root, { alignSelf: 'stretch', direction: 'column', alignItems: 'end' });
   return {
-    fit, root, title, ring, disk, map, gpu, objectives, objText, objBox, spoils, spCount, spList, chips: [], below,
+    fit, root, title, ring, disk, map, cover, gpu, objectives, objText, objBox, spoils, spCount, spList, chips: [], below,
   };
 }
 
@@ -178,6 +189,17 @@ function followChips(c: Column): void {
   while (c.chips.length > chips.length) c.chips.pop()!.remove();
   while (c.chips.length < chips.length) c.chips.push(new Panel(c.spList, { shrink: 0 }));
   chips.forEach((chip, at) => c.chips[at].say(chip.text, zoomed({ ...SP_CHIP, color: chip.color }, z)));
+}
+
+/** The sculpted bezel laid over the disk once its worker has made it at the screen's pixels. */
+function followBezel(c: Column): void {
+  const z = c.fit.zoom;
+  const ratio = G.renderer.getPixelRatio() * uiScales.hud * z;
+  const made = c.fit.sculpted ? bezelAt(ratio) : null;
+  c.cover.show(made !== null && shows(page!.canvas));
+  if (!made) return;
+  const side = BEZEL_BOX * z;
+  c.cover.picture(`mm-bezel|${made.width}`, side, side, (g) => g.drawImage(made, 0, 0, side, side));
 }
 
 /** The column brought up to the page's elements: shown as they show, saying what they say. */
@@ -218,6 +240,7 @@ function follow(): void {
     c.gpu.hide();
   }
   c.ring.show(shows(page.canvas));
+  followBezel(c);
   // (on touch a finger held on it pings there, ui/ping.ts: it takes the pointer then, never the world's)
   c.disk.look({ hits: input.touchMode });
   c.objectives.show(fit.told && shows(page.objectives));

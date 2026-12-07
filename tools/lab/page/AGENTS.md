@@ -150,6 +150,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   array's bytes are outside it, so a canary of a 2 MB `Uint8Array` a wave went unseen (it leaks plain objects). What a
   leak keeps is named by `--snapshots`' way from the root to a sample of each kind: grouped by the first holder alone,
   a node's holders are its own children's `parent` edges and named nothing (`node/fightHeap.mjs`, `stepsFromRoot`).
+- `minimapPictures.ts`: `lab minimap`'s pictures: the village by day and at midnight, the crypt and the Thornwood with foes stood round the hero at the minimap's reach. Each is checked drawn (its box found in the frame) and inside the window, then pictured close up round that box; `--canary` puts the minimap's column away, which every stand must catch.
 - `music.ts`: the village's lobby plays the hour's battleground's track (`biomeOfHour`): each round holds the hour to its battleground's (`HOUR_OF`), and the lab's own hour had the forest's lobby play the crypt's.
 - `odoHands.ts`, `odoLedger.ts`: a hand's skin is posed as it's drawn, by dual quaternions (`dualSkinned`, `dqsBlend`'s
   sum): a `Vec4` sum must start at `(0, 0, 0, 0)`, as its constructor's w is 1, and with the dual part's w off by one

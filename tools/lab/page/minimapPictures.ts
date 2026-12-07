@@ -1,0 +1,138 @@
+// `lab minimap`: the minimap pictured close up as the player sees it, at a round of stands (the village by day and
+// by night, the crypt and the Thornwood with foes round the hero at its reach), and the whole screen at one of them
+// for its place in the HUD. From play: "lets uplift the minimap... it's really lacking right now" (#1236's session):
+// what it draws and how it reads is judged on these pictures, held to another commit's by `--ab`. Each stand checks
+// the minimap is drawn and inside the window; `--canary` puts its column away, which every stand must catch.
+import type { Clip, Lab, Pictured } from './lab';
+import { G } from '../../../src/state';
+import { Vec3 } from '../../../src/engine/api';
+import type { Enemy } from '../../../src/entities/enemy';
+import type { BiomeId } from '../../../src/data/biomes';
+import { groundHeight } from '../../../src/world/ground';
+import { MINIMAP_METRES } from '../../../src/ui/minimapHooks';
+import { minimapDrawn } from '../../../src/ui/minimapColumn';
+import { putAway } from '../../../src/ui/kit/shownOnPage';
+import { standAt } from './draws';
+import { foeKind } from './death';
+
+/** the hours the village is lit for: the late afternoon of the owner's pictures, and midnight */
+const DAY = 16;
+const NIGHT = 0;
+/** the frames a stand is given to settle (the camera's glide, the minimap's plan drawn) before it's pictured */
+const SETTLE_FRAMES = 90;
+/** the frames given the foes to rise */
+const RISE_FRAMES = 240;
+/** how far round the minimap's box a close-up reaches (css px), and how many times its pixels it's pictured */
+const MARGIN_PX = 12;
+const MAGNIFY = 2;
+/** the foes stood round the hero in a fight: how many, and the shares of the minimap's half-reach they stand at */
+const FOES = 12;
+const REACHES = [0.25, 0.5, 0.8, 1.1];
+
+/** A stand: its name, how the hero is put there, and whether the whole screen is pictured too. */
+interface Stand {
+  name: string;
+  go: (lab: Lab) => Promise<void>;
+  whole?: boolean;
+}
+
+/** `FOES` foes stood round the hero at the minimap's reaches, dazed (thinking nothing), each a turn apart. */
+async function foesRound(lab: Lab): Promise<void> {
+  const kind = foeKind();
+  const half = MINIMAP_METRES / 2;
+  const foes: Enemy[] = [];
+  for (let index = 0; index < FOES; index++) {
+    const angle = (index / FOES) * Math.PI * 2;
+    const away = half * REACHES[index % REACHES.length];
+    const x = G.player.pos.x + Math.sin(angle) * away;
+    const z = G.player.pos.z + Math.cos(angle) * away;
+    foes.push(lab.spawnFoe(kind, new Vec3(x, groundHeight(x, z), z)));
+  }
+  await lab.until(() => foes.every((foe) => foe.spawning <= 0), RISE_FRAMES, 'the foes never rose');
+  for (const foe of foes) foe.dazed = 1e4;
+}
+
+/** The hero in `biome`'s battleground, seen over his shoulder, the foes round him. */
+const inFight = (biome: BiomeId) => async (lab: Lab): Promise<void> => {
+  await standAt(lab, { biome, view: 'third', village: false });
+  await foesRound(lab);
+};
+
+/** The hero on the village's square at `hour`, seen over his shoulder. */
+const inVillage = (hour: number) => async (lab: Lab): Promise<void> => {
+  await standAt(lab, { biome: G.arena.biome, view: 'third', village: true, hour });
+};
+
+/** Every stand, in order. */
+function stands(): Stand[] {
+  return [
+    { name: 'the village by day', go: inVillage(DAY), whole: true },
+    { name: 'the village at midnight', go: inVillage(NIGHT) },
+    { name: 'the crypt, foes round him', go: inFight('crypt'), whole: true },
+    { name: 'the Thornwood, foes round him', go: inFight('forest') },
+  ];
+}
+
+/** The minimap's box as drawn and a margin round it, pictured `MAGNIFY` times its pixels; none where it isn't. */
+function closeUp(): Clip | null {
+  const drawn = minimapDrawn();
+  if (!drawn) return null;
+  const { box } = drawn;
+  const x = Math.max(0, Math.floor(box.x - MARGIN_PX));
+  const y = Math.max(0, Math.floor(box.y - MARGIN_PX));
+  const width = Math.min(innerWidth - x, Math.ceil(box.w + MARGIN_PX * 2));
+  const height = Math.min(innerHeight - y, Math.ceil(box.h + MARGIN_PX * 2));
+  return { x, y, width, height, magnify: MAGNIFY };
+}
+
+/** Whether the minimap's box lies inside the window, in words if not. */
+function outsideWindow(clip: Clip): string | null {
+  const inside = clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= innerWidth && clip.y + clip.height <= innerHeight;
+  return inside ? null : `the minimap at ${clip.x},${clip.y} ${clip.width}x${clip.height} past the window`;
+}
+
+/** What the stands read: a line each, the problems, the pictures. */
+export interface MinimapRead {
+  lines: string[];
+  problems: string[];
+  moments: Pictured[];
+}
+
+/** One stand walked to, let settle and pictured (with `canary`, its column put away first). */
+async function readStand(lab: Lab, stand: Stand, canary: boolean, read: MinimapRead): Promise<void> {
+  await stand.go(lab);
+  lab.drawing = true;
+  const wrap = document.querySelector('#minimap-wrap');
+  if (canary && wrap) putAway(wrap, true);
+  try {
+    await lab.step(SETTLE_FRAMES);
+    const clip = closeUp();
+    if (!clip) {
+      if (!canary) read.problems.push(`${stand.name}: no minimap drawn`);
+      read.lines.push(`${stand.name}: no minimap drawn`);
+      return;
+    }
+    if (canary) read.problems.push(`${stand.name}: the canary (the minimap's column put away) went unseen`);
+    const outside = outsideWindow(clip);
+    if (outside) read.problems.push(`${stand.name}: ${outside}`);
+    read.lines.push(`${stand.name}: the minimap ${clip.width - MARGIN_PX * 2} css px across at ${clip.x},${clip.y}`);
+    read.moments.push(await lab.screen(`${stand.name}, the minimap`, [], clip));
+    if (stand.whole) read.moments.push(await lab.screen(`${stand.name}, the screen`));
+  } finally {
+    if (wrap) putAway(wrap, false);
+  }
+}
+
+/** The stands whose name holds `only` (every one when empty), each pictured. `canary`: the minimap's column put
+ *  away at each, which each must find undrawn. */
+export async function minimapPictures(lab: Lab, only: string, canary: boolean): Promise<MinimapRead> {
+  const read: MinimapRead = { lines: [], problems: [], moments: [] };
+  for (const stand of stands().filter((each) => each.name.includes(only))) {
+    try {
+      await readStand(lab, stand, canary, read);
+    } catch (error) {
+      throw new Error(`minimap: ${stand.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return read;
+}
