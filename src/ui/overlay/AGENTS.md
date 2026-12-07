@@ -31,6 +31,14 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   side left below the last shelf, with the repack's spare area given back). Packed again only once a slot was
   refused (`full`), the text refused was drawn blank for a frame: Create room's first text after the guide walked
   the atlas to its end. The kit's paint budget counts only a text the atlas refused as missed (`Label.refused`).
+- **A pack that frees nothing grows the atlas** (`packedAsIs` in `atlas.ts`, #1257): a shelf holds one height, and a
+  pack keeps every height's shelves, so a label that finds no room just after one (nothing given back since) won't
+  find it after the next. Its little live area read it crowded all the same, and with the minimap's pictures shown
+  (#1255) the village map's four pictures, a 1024 shelf, were packed for every frame unchanged and never drawn:
+  the map opened as its names alone ("Mini Map in Village Fails to Open"). Now it's grown, as one too small is. A
+  label taller than the tallest slot (`TALLEST_SLOT`, 1024) is never drawn: a tall picture is painted at most that
+  tall and drawn stretched (the map's panels, `villageMapSheet.ts`: 1029 px at a phone's ratio 3, 1901 at a 4K
+  screen at 100%). `lab ui --states villageMap` reads its parchment off the frame.
 - **Labels painted in a frame are sent a row at a time** (`atlasRows.ts`, `sendPainted` before the engine's frame):
   each painted at its slot's place on a CPU canvas of its shelf's row (`willReadFrequently`: on the GPU each send
   waited on both), and each run of slots side by side sent in one copy. A label a copy, a guide page's 950 words were

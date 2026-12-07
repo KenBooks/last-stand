@@ -10,6 +10,7 @@ import { setVillageMap } from '../../../src/ui/villageMap';
 import { boxOf } from './lab';
 import type { Lab } from './lab';
 import type { TouchFound } from './uiTouch';
+import { villageMapSheet, villageMapSheetCanary } from './uiVillageMapSheet';
 
 /** the canary's problem, and what it plants */
 export const VILLAGE_MAP_CANARY = { name: 'lies over', what: 'one name laid on another' };
@@ -148,8 +149,14 @@ async function walkHeldOpaque(lab: Lab): Promise<WalkedWith> {
 export async function villageMapShown(canary: boolean, lab: Lab): Promise<TouchFound> {
   const named = namesFound();
   const walk = walkFound(walkedWith);
-  const found = { lines: [...named.lines, ...walk.lines], problems: [...named.problems, ...walk.problems] };
+  // (read standing, the map opaque: walked with, it's seen through)
+  const sheet = villageMapSheet();
+  const found = {
+    lines: [...sheet.lines, ...named.lines, ...walk.lines],
+    problems: [...sheet.problems, ...named.problems, ...walk.problems],
+  };
   if (!canary) return found;
+  const bare = await villageMapSheetCanary(lab);
   const heldWalk = walkFound(await walkHeldOpaque(lab));
   const [first, second] = names();
   const heldLeft = second.style.left;
@@ -162,5 +169,6 @@ export async function villageMapShown(canary: boolean, lab: Lab): Promise<TouchF
   second.style.left = heldLeft;
   second.style.top = heldTop;
   await lab.step(3);
-  return { lines: found.lines, problems: [...found.problems, ...planted.problems, ...heldWalk.problems] };
+  const problems = [...found.problems, ...bare.problems, ...planted.problems, ...heldWalk.problems];
+  return { lines: found.lines, problems };
 }
