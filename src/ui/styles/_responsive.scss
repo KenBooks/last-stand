@@ -40,7 +40,7 @@
   .menu-links .link, body.touch .menu-links .link { min-height: 0; padding-block: 4px; line-height: normal; }
   #stash-filter { top: calc(100% + 6px); bottom: auto; }
   /* (the minimap's column, drawn by ui/minimapColumn.ts, is narrower: the buttons beside it stand closer) */
-  #hud { --mm-room: 180px; }
+  #hud, #touch { --mm-room: 180px; }
   body { --minimap-room: 160px; }
 }
 /* upright tablets: the panel spans the width, equipment above the stash */
@@ -68,5 +68,5 @@
 /* a phone held sideways with the browser's bars (298 css px tall on an S25 Edge): the minimap's column 0.85 of its size
    (ui/minimapColumn.ts), its spoils' line clear of the skill buttons' arc; the buttons beside it stand closer */
 @media (max-height: 340px) {
-  #hud { --mm-room: 153px; }
+  #hud, #touch { --mm-room: 153px; }
 }

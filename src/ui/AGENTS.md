@@ -161,6 +161,14 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   middle a 628 px window's bag lay over its Continue button. Touch keeps its own place (`touchPlace`). `lab ui
   --states gearBetween` reads it clear of the panel, on the room's middle, and its glide with motion let run (the
   lab's pages ask for reduced motion); `--canary` leaves it in the window's middle and places it with no glide.
+- `decisionPanel.ts`: on touch the choice after a wave stands between the bars and the top right's buttons, centred
+  in the room they leave (`touchPlace`: the buttons that reach down beside it read where they're laid out, its foot
+  taken as it would stand at the top, so going under the bars never brings it back up over them), under the bars
+  where that room is under its least. Between waves the Bag (and Use) stand in a column under pause and full screen,
+  its right edge pause's (`#touch-village.between-waves`, `_touch.scss`, by the run's `--mm-room`, set on `#touch`
+  too): in the village's row beside full screen, on a phone held sideways (the owner's S25 Edge, 832x384@3.75) the
+  choice lay over Bag and full screen over Bag's end, the row placed by the village's minimap room, not the run's.
+  `lab ui --states hudApart,hudApartTouch` holds every part of the run's HUD at its choice clear of every other.
 - `diagPanels.ts`: the performance overlay's frame rate and its unit never shrink (`shrink: 0`), and its timings
   stand in two lines at the head's top right, "15.6 ms" over "P95 80.0" (from the owner). Under 20 frames a second
   the rate is said to a tenth, and in one line beside the timings "12.0" took the row past the overlay's 212 px, so
