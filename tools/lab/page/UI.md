@@ -12,6 +12,12 @@ place, never at the end.
   game: the bar's pieces wanted at the narrow row's scale were let go as the row was given back, and the wait for
   every piece never ended (`allCome` in `src/ui/barPieceStore.ts`). A page hung so says nothing: the check's
   steps were found by beacons to a listener (`navigator.sendBeacon`), which leave the page though it never yields.
+- `minimapBesideBag.ts`, `uiStates/bagMinimap.ts`: the minimap with the bag open on a desktop, in the village
+  (`bagMinimap`) and between waves (`gearBetween`), read where the engine draws it against `.menu-right`: beside
+  the panel, inside the window, and its glide with motion let run, the bag shut and opened by the state's own toggle
+  (`BagToggle`). Where the panel spans the window there's no room and the minimap must be put away. Its canaries
+  (`MINIMAP_ASIDE.under`, `.still`) are looked for only where it was read beside the panel. The choice's read
+  (`gearChoiceClear.ts`) holds it clear of the minimap too, in the room's middle unless moved left of the column.
 - `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
   hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
   page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch

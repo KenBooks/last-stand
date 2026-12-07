@@ -2,12 +2,13 @@
 // From play: "move training checklist to the right below minimap, and yes, we need a minimap in wardenhollow too".
 // It reads what the page shows: the minimap's canvas (the hero's arrow where the hero is, as the camera has it turned,
 // at two spots) and the boxes of the minimap and the tracker; out on the square and in the yard, with the bottom bar in
-// the yard alone, and put away with the inventory; the camera turned, each house walked into drawn upright on the
+// the yard alone, and beside the inventory's panel or put away with it, never over it; the camera turned, each house walked into drawn upright on the
 // canvas, its roof to the top (from play: "lets always orient icons north, house icons I mean"). Its canary reads the
 // arrow half a turn off, sets the tracker over the minimap (where the engine draws it: `kitPlant.ts`) and reads the
 // houses as turned with the camera, and names each of the three that went unseen.
 import { plantLayout } from './kitPlant';
 import { boxOf, type Lab, type Pictured } from './lab';
+import { roomForMinimap } from './minimapBesideBag';
 import { drawnCanvas } from './pixels';
 import { G } from '../../../src/state';
 import { cameraYaw, frameRect, turnBy } from '../../../src/core/renderer';
@@ -56,6 +57,23 @@ export interface MinimapChecked {
  *  page still, which `checkVisibility` alone lets by). */
 function shows(selector: string): boolean {
   return shownOnPage(document.querySelector<HTMLElement>(selector)!);
+}
+
+/** The minimap and the tracker with the inventory open: beside its panel where the minimap has room there
+ *  (src/ui/minimapAside.ts), put away otherwise, never over it; each fault said. */
+function besideInventory(): string[] {
+  const panel = document.querySelector('.menu-right');
+  if (!panel) return ['the inventory\'s panel isn\'t on the page'];
+  const left = boxOf(panel).left;
+  const room = roomForMinimap();
+  const problems: string[] = [];
+  for (const selector of ['#minimap', '#training']) {
+    if (!shows(selector)) continue;
+    const over = Math.round(boxOf(document.querySelector(selector)!).right - left);
+    if (!room) problems.push(`${selector} shows with the inventory, no room beside its panel`);
+    else if (over > 0) problems.push(`${selector} lies ${over} px over the inventory`);
+  }
+  return problems;
 }
 
 /** The GPU minimap's rendered inner pixels resampled to canonical `WIDTH x WIDTH` coordinates. */
@@ -241,7 +259,7 @@ export async function minimapOut(
   const inYard = await lab.screen('the tracker over the yard', []);
   openPanels('inventory');
   await lab.step(SHOW_FRAMES);
-  if (shows('#minimap') || shows('#training')) problems.push('the minimap or the tracker shows over the inventory');
+  problems.push(...besideInventory());
   openPanels(null);
   await lab.step(SHOW_FRAMES);
   if (!shows('#minimap')) problems.push('the minimap stayed away after the inventory');

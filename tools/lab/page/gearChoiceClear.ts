@@ -2,12 +2,15 @@
 // draws it against the bag's panel. In the window's middle a narrow window's bag lay over its Continue button; it
 // stands whole in the middle of the room the panel leaves, as the bottom bar does, and glides there as the
 // inventory opens (src/ui/decisionAside.ts; from the owner: "why not move the popup too", "maybe even animate it").
+// It keeps clear of the minimap's column, which stands beside the panel too: moved left of it only where the room's
+// middle would put it on the column (a 628 px window's lay over the minimap).
 // Canaries: the bar's own plant leaves the choice in the window's middle too (`gearBarClear.ts`), read off the
 // room's middle at every size; and the choice placed with no glide (`CHOICE_ASIDE.still`). The lab's pages ask
 // for reduced motion, under which the choice rightly jumps: the glide is read with motion let run.
 import { decisionShown } from '../../../src/ui/decisionPanel';
 import { setGearBetweenWaves } from '../../../src/game/gearBetweenWaves';
 import type { Lab } from './lab';
+import { minimapBox } from './minimapBesideBag';
 import { boxOf } from './uiTouch';
 
 /** The game's hold for the glide's canary, where the commit has it (an A/B's other side has no such module). */
@@ -18,6 +21,8 @@ const ASIDE = Object.values(import.meta.glob<Aside>('../../../src/ui/decisionAsi
 const PANEL = '.menu-right';
 /** how far the choice's middle may stand off the room's (css px) */
 const OFF_MOST = 2;
+/** the gap the choice keeps from the minimap's column (css px: `CLEAR` in decisionAside.ts) */
+const MINIMAP_CLEAR = 12;
 /** frames for the choice to come to rest (its glide is 0.3 s), and how many into its glide it's read */
 const SETTLES = 40;
 const EARLY = 6;
@@ -42,11 +47,16 @@ export function choiceRead(say: (problem: string) => void, tag: string): string 
     return null;
   }
   const right = box.x + box.w;
-  const off = Math.round(box.x + box.w / 2 - panel.left / 2);
+  const map = minimapBox();
+  const stop = map ? map.x - MINIMAP_CLEAR : Infinity;
+  const aim = Math.min(panel.left / 2, stop - box.w / 2);
+  const off = Math.round(box.x + box.w / 2 - aim);
+  const where = aim < panel.left / 2 - 0.5 ? 'its place left of the minimap' : 'the room\'s middle';
   if (right > panel.left + 0.5) say(`the choice lies ${Math.round(right - panel.left)} px under the bag${tag}`);
+  else if (map && right > map.x + 0.5) say(`the choice lies ${Math.round(right - map.x)} px over the minimap${tag}`);
   else if (box.x < 0) say(`the choice leaves the window${tag}`);
-  else if (Math.abs(off) > OFF_MOST) say(`the choice stands ${off} px off the middle of the bag's room${tag}`);
-  return `  the choice: ${Math.round(box.x)} to ${Math.round(right)} px, ${off} px off the room's middle`;
+  else if (Math.abs(off) > OFF_MOST) say(`the choice stands ${off} px off ${where}${tag}`);
+  return `  the choice: ${Math.round(box.x)} to ${Math.round(right)} px, ${off} px off ${where}`;
 }
 
 /** The inventory put away and opened again: the choice's middle before, `EARLY` frames into its glide and at rest. */
