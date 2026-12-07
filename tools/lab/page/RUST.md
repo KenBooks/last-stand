@@ -29,3 +29,11 @@ in its alphabetical place, never at the end.
   mean tint, over the screen's middle: the engine draws the HUD's panels on its canvas, the grain is coloured pixel
   by pixel, and the grade tints shadows cool and highlights warm after the look, so on the village's square
   saturation 0 kept 0.36 of the colour with the look plainly grey on screen.
+- `rustWingSeam.ts`: the roofs' map where a wing meets its cottage is read off the map itself (`roofsMapAt` in
+  `src/core/sight.ts`), along the wall they share and a step either side: `lab houserule` reads the frame in
+  8 px blocks, and held every view with the hall's wall opened in two slivers a pixel high along that wall
+  (found by a blind review of a picture, #1199's). Its canary paints the wing's footprint edge to edge with its
+  cottage's (`holdRoofsAs`), where the map dips to 0.75, under the 0.79 the engine's rule takes for within
+  walls. It reads the sight module's harness exports through the module, so a commit from before them (an
+  A/B's other side) says it wasn't read; a named import of an export the other commit hasn't got stops the
+  page loading there.
