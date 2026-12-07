@@ -180,9 +180,9 @@ export function portraitAlone(id: Who): Promise<HTMLCanvasElement | null> {
   return new Promise((done) => waiting.set(id, [...(waiting.get(id) ?? []), done]));
 }
 
-/** One picture alone queued (one of the folk's, for his card; a curio's, for the curios menu; a foe's, for its plate): the
- *  guide's are made once the
- *  guide is opened, not because he was talked to or traded with, or a foe was studied. */
+/** One picture alone queued (one of the folk's, for his card; a curio's, for the curios menu; a foe's, for its
+ *  plate): the guide's are made once the guide is opened, not because he was talked to or traded with, or a foe was
+ *  studied. */
 function startAlone(id: Who): void {
   if (made.has(id) || pending.includes(id) || making.some((m) => m.id === id)) return;
   // (the pictures the browser kept read first, once: the curios menu's cards were all made again each visit, some
