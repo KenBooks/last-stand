@@ -203,6 +203,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   time while their pipelines compile: three's render target and `readRenderTargetPixels` had nothing to draw into,
   and `framed` (the eyes' notes of `sheet`, `live`, `fitrest`) threw at its first frame. `framed` is async now.
 - `pipelines.ts`, `pipelinesHeld.ts`, `askers.ts`: a pipeline first asked for in the boot's last step and drawn in the lobby is a problem only where a frame under the loading screen set it still compiling (`PipelineAsked.heldTheBoot`, set by the passes' `setPipeline` while `PIPELINES.booting`): judged by when it was asked alone, it failed on 11 none of which the boot waited for, 10 of them asked behind the lobby once it showed (the walk's rooms' layers) and one by the other heroes' warm-up beside the last step (`want('heroes')` in `main.ts`). Each is named by the game's functions that asked (`askerOf`, off the stack a dev build keeps on the census, `PipelineAsked.stack`: the engine asks inside its own draw and its warm-ups after an `await`, where three frames named nothing; six do), and the engine's own note of a pipeline met first in a frame's draw names its meshes (`askedInDraw`). On a cold boot here no pipeline held the boot's frames (0 of 64), so `--canary` plays the boot over in the lobby with every pipeline held back and a box of a blending of its own drawn: its pipeline must read as held.
+- `pipelinesFolk.ts`, `tutorial.ts`: once every house's folk are seated, `lab pipelines` hands every room to the
+  engine again: any pipeline that asks for anew was left for the engine's walk of the scene to meet in play, a problem.
+  Each is named by the mesh that asked (`PipelineAsked.mesh`, the path a dev build's `Ahead` notes as it makes a
+  mesh ready, `ASKING`): asked inside the frame's walk, its stack names only the walk. Named so, the back of the
+  page Hollis turns was the late pipeline `lab tutorial` met on one walk in two, during the skills step, which
+  `shownMaterials.ts` had guessed and ruled out in `perf`. `lab tutorial` says at each step what compiled since
+  the last, by mesh. `--canary` hangs a hidden mesh of a look of its own in the library after seating.
 - `practice.ts`: a second cast is a fault only if it fires within the first's cooldown (`COOLDOWN_SLACK`), and the
   line says when each fired and the cooldown it found: the key is held through a drawn shot's draw, and a key held on
   past a cooldown's end casts as it ends, as the game means it to. Counted as "cast again at once" whenever it fired,

@@ -15,6 +15,7 @@ import { G } from '../../../src/state';
 import type { Mesh, Node } from '../../../src/engine/api';
 import { askerOf } from './askers';
 import { heldTheBootCanary } from './pipelinesHeld';
+import { folkHandedOver } from './pipelinesFolk';
 import type { Lab, Report } from './lab';
 
 /** The census, where the tree keeps one (a tree before it: none, as an A/B's other side may be). */
@@ -117,7 +118,7 @@ function pathOf(node: Node): string {
  * each by its path and how many: what to hand over as it's built. None where the tree has no such note (an
  * A/B's other side).
  */
-function meshesAskedLate(): string[] {
+export function meshesAskedLate(): string[] {
   const bridge = RUST.bridge as { askedInDraw?: (scene: Node) => { mesh: Mesh }[] } | null;
   if (!bridge?.askedInDraw) return [];
   const counts = new Map<string, number>();
@@ -199,6 +200,9 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
   } else if (drawn.length === 0) {
     problems.push('the lobby drew with none of the pipelines asked for: nothing was measured');
   }
+  const folk = folkHandedOver(options.canary);
+  lines.push(...folk.lines);
+  problems.push(...folk.problems);
   if (heldLate.length > 0 && !options.canary) {
     problems.push(`${heldLate.length} pipelines the lobby draws with were first asked for in the boot's last `
       + 'step, which waits for them: what draws with them is to be handed to the engine as it is built');

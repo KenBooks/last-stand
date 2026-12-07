@@ -29,6 +29,7 @@ import { showHomeDecor } from '../world/homeDecor';
 import { readyingWhile, whenWarm } from './warm';
 import { builtInSlices } from '../entities/models/steps';
 import { painted } from '../world/arena';
+import { AHEAD, pipelinesReady } from '../engine/pipelinesAside';
 import type { Board, RecordsShown } from '../world/rooms';
 import type { Profile } from '../types';
 
@@ -74,6 +75,8 @@ let pendingJoin: { id: RoomId; slot: number; still: () => boolean } | null = nul
 /** the most of a villager's build run in one task before a frame is painted (ms): the bar keeps moving, and a frame
  *  waited for after each costs the build a third of its time at most */
 const FOLK_SLICE_MS = 50;
+/** the longest the bar waits for a villager's pipelines (ms), as a warm-up's wait (core/shaders.ts) */
+const FOLK_PIPELINES_MOST = 15000;
 /** the houses whose folk are seated, and those being seated now */
 const seated = new Set<RoomId>();
 const seating = new Map<RoomId, Promise<void>>();
@@ -84,6 +87,10 @@ const seating = new Map<RoomId, Promise<void>>();
  * and the engine makes a room's pipelines as it's first drawn, so nothing of a villager is needed before: built at
  * the boot, each whole, they were two tasks of 2.7 and 4.1 s of a player's laptop's loading screen, for houses that
  * visit may never open (#838; from the owner: "we dont need to build villagers, they are inside houses").
+ * Seated, the room is handed to the engine and its pipelines waited for under the bar: what a villager shows only
+ * now and then (the back of the page the scholar turns, drawn back-faced) was met first by the
+ * engine's walk of the scene in play, and compiled as the hero walked the village (`lab tutorial`: one program on
+ * one walk in two, the room's warm-up having shown the page only where he was seated before it).
  */
 function folkComing(id: RoomId, bar = true): Promise<void> | null {
   const room = G.arena.rooms[id];
@@ -92,6 +99,8 @@ function folkComing(id: RoomId, bar = true): Promise<void> | null {
   if (!coming) {
     const build = async (): Promise<void> => {
       await builtInSlices(room.seatFolk!(), painted, FOLK_SLICE_MS);
+      await AHEAD.handOver?.([room.group]);
+      await pipelinesReady(FOLK_PIPELINES_MOST);
       seated.add(id);
     };
     coming = (bar ? readyingWhile(`Opening ${HOUSES[id].name}`, build) : build()).finally(() => seating.delete(id));
