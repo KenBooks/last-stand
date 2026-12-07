@@ -1,0 +1,146 @@
+// The Homestead's rooms as the minimap shows them: the scene drawn by the engine from straight above, cut at a
+// man's height over a floor as an architect's plan is (the camera's near plane), so its floors, rugs, furniture and
+// what stands on it show as they are, lit as they are. A plan a floor (from the owner: "we have 2 floors in the living
+// room, we need a 1st floor view and a 2nd floor view"): the ground floor's cut under the loft, its deck, the
+// chandelier and the beams left out, and the loft's cut over its deck. Drawn once the hero has stood in the house a
+// moment (its pipelines ready), a plan a frame, beside a frame of the game's and never in its place (`frameApart` in
+// core/renderer.ts: the player's view doesn't change), the heroes, the particles and the fog left out, and drawn again
+// a moment after a curio is placed or moved (`decorShownRevision`), the pictures before kept till then. Kept till he
+// leaves the house; till the first is taken the minimap draws its plan (roomMinimap.ts).
+import { PerspectiveCamera } from '../engine/api/index.ts';
+import { frameApart } from '../core/renderer';
+import { canvasOf, ctx2d } from '../core/textures';
+import { particles } from '../fx/particles';
+import { G } from '../state';
+import { roomsOfScene, type RoomId } from '../data/houses';
+import { LOFT } from '../data/houses/home';
+import { decorShownRevision } from '../world/homeDecor';
+
+/** how high over the floor the camera stands (m): far enough that the walls' sides hardly show */
+const HIGH = 150;
+/** where each floor's plan is cut (m over the room's floor): the ground floor's under the loft's deck and beams,
+ *  the loft's a man's height over its deck */
+const CUTS = { ground: 2.0, loft: LOFT.top + 2.0 } as const;
+/** how long the house stands as it is before it's drawn (s of the game's time): its pipelines made, a curio's too */
+const SETTLE = 0.6;
+/** how the picture is lifted for the map (a canvas filter): lit by its candles alone, the rooms read near black
+ *  on it */
+const LIFT = 'brightness(2.2) contrast(1.08)';
+/** the largest the picture is kept (px a side) */
+const MOST_PX = 1024;
+
+/** A floor of the house a plan is drawn of. */
+export type Storey = keyof typeof CUTS;
+/** The pictures of a scene's floors, each null till it's taken. */
+export type RoomShots = Record<Storey, HTMLCanvasElement | null>;
+
+/** The ask a frame has been handed. */
+type Ask = NonNullable<typeof frameApart.take>;
+
+/** the pictures taken, which scene they're of, and the curios' arrangement each shows */
+const shots: RoomShots = { ground: null, loft: null };
+const shotShows: Record<Storey, number> = { ground: -1, loft: -1 };
+let shotOf = '';
+/** the ask waiting for a frame, if one is */
+let pending: Ask | null = null;
+/** the curios' arrangement last seen, and when the house last changed (the game's time: he came in, a curio moved) */
+let shownSeen = -1;
+let changedAt = 0;
+/** bumped as a picture comes, so the minimap's backdrop is painted again */
+let revision = 0;
+
+/** How many pictures have come: in the minimap's backdrop's key. */
+export const roomShotRevision = (): number => revision;
+
+/** The floors room `room`'s scene has: the loft's only where the living room is in it. */
+const storeysOf = (room: RoomId): Storey[] => (roomsOfScene(room).includes('home') ? ['ground', 'loft'] : ['ground']);
+
+/** The pictures of room `room`'s scene from above, `half` m from its middle `x`, `z` to each side of their square,
+ *  each null while it isn't taken (asked for here, a floor a frame, once the house has stood as it is a moment). */
+export function roomShot(room: RoomId, x: number, z: number, half: number): RoomShots {
+  const scene = `${roomsOfScene(room).join(',')}|${half.toFixed(3)}`;
+  if (scene !== shotOf) {
+    forgetRoomShot();
+    shotOf = scene;
+    changedAt = G.time;
+  }
+  const shows = decorShownRevision();
+  if (shows !== shownSeen) {
+    shownSeen = shows;
+    changedAt = G.time;
+  }
+  // (an ask another took the frame's place of, or a frame that drew no picture, is asked again)
+  if (pending && frameApart.take !== pending) pending = null;
+  const due = storeysOf(room).find((storey) => shotShows[storey] !== shows);
+  if (!pending && due && G.time - changedAt >= SETTLE) ask(scene, due, shows, x, z, half);
+  return shots;
+}
+
+/** The hero has left the house: its pictures let go, taken afresh as he comes back. */
+export function forgetRoomShot(): void {
+  shots.ground = null;
+  shots.loft = null;
+  shotShows.ground = -1;
+  shotShows.loft = -1;
+  shotOf = '';
+}
+
+/** Asks the next frame for floor `storey` of the scene from above, its middle square `half` m to a side kept. */
+function ask(scene: string, storey: Storey, shows: number, x: number, z: number, half: number): void {
+  const asked: Ask = {
+    camera: cameraOver(x, z, half, CUTS[storey]),
+    around: withoutBodies,
+    sceneAlone: true,
+    taken(frame) {
+      if (pending === asked) pending = null;
+      if (shotOf !== scene) return;
+      shots[storey] = middleSquare(frame);
+      shotShows[storey] = shows;
+      revision++;
+    },
+  };
+  pending = asked;
+  frameApart.take = asked;
+}
+
+/** A camera straight over (`x`, `z`), north up, seeing `half` m round it on the frame's shorter side, what stands
+ *  over `cut` m left out. */
+function cameraOver(x: number, z: number, half: number, cut: number): PerspectiveCamera {
+  const aspect = G.camera.aspect;
+  const tall = half / HIGH / Math.min(1, aspect);
+  const fov = (2 * Math.atan(tall) * 180) / Math.PI;
+  const camera = new PerspectiveCamera(fov, aspect, HIGH - cut, HIGH + 1);
+  camera.layers.mask = G.camera.layers.mask;
+  camera.position.set(x, HIGH, z);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(x, 0, z);
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+/** `draw` run with the heroes and the particles hidden and no fog (seen from far over the house, the fog the
+ *  room is lit for would hide it all): the picture is of the house alone. */
+function withoutBodies(draw: () => void): void {
+  const hidden = [...G.players.map((player) => player.model.root), particles.glow.points, particles.smoke.points];
+  const shown = hidden.map((node) => node.visible);
+  for (const node of hidden) node.visible = false;
+  const fog = G.scene.fog;
+  G.scene.fog = null;
+  try {
+    draw();
+  } finally {
+    G.scene.fog = fog;
+    hidden.forEach((node, k) => (node.visible = shown[k]));
+  }
+}
+
+/** The frame's middle square, at most `MOST_PX` a side, lifted for the map. */
+function middleSquare(frame: HTMLCanvasElement): HTMLCanvasElement {
+  const side = Math.min(frame.width, frame.height);
+  const px = Math.min(MOST_PX, side);
+  const out = canvasOf(px, px);
+  const c = ctx2d(out);
+  c.filter = LIFT;
+  c.drawImage(frame, (frame.width - side) / 2, (frame.height - side) / 2, side, side, 0, 0, px, px);
+  return out;
+}

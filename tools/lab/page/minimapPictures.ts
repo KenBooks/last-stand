@@ -1,8 +1,9 @@
-// `lab minimap`: the minimap pictured close up as the player sees it, at a round of stands (the village by day and
-// by night, the crypt and the Thornwood with foes round the hero at its reach), and the whole screen at one of them
-// for its place in the HUD. From play: "lets uplift the minimap... it's really lacking right now" (#1236's session):
-// what it draws and how it reads is judged on these pictures, held to another commit's by `--ab`. Each stand checks
-// the minimap is drawn and inside the window; `--canary` puts its column away, which every stand must catch.
+// `lab minimap`: the minimap pictured close up as the player sees it, at a round of stands (the village by day and by
+// night, the crypt and the Thornwood with foes round the hero at its reach, the Homestead's two rooms, its living
+// room's stair half climbed and its loft), and the whole screen at some of them for its place in the HUD. From play:
+// "lets uplift the minimap... it's really lacking right now" (#1236's session): what it draws and how it reads is
+// judged on these pictures, held to another commit's by `--ab`. Each stand checks the minimap is drawn and inside the
+// window; `--canary` puts its column away, which every stand must catch.
 import type { Clip, Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { Vec3 } from '../../../src/engine/api';
@@ -14,6 +15,9 @@ import { minimapDrawn } from '../../../src/ui/minimapColumn';
 import { putAway } from '../../../src/ui/kit/shownOnPage';
 import { standAt } from './draws';
 import { foeKind } from './death';
+import { goInto, standAt as standInRoom } from './decorStand';
+import { LOFT } from '../../../src/data/houses/home';
+import type { RoomId } from '../../../src/data/houses';
 
 /** the hours the village is lit for: the late afternoon of the owner's pictures, and midnight */
 const DAY = 16;
@@ -63,6 +67,23 @@ const inVillage = (hour: number) => async (lab: Lab): Promise<void> => {
   await standAt(lab, { biome: G.arena.biome, view: 'third', village: true, hour });
 };
 
+/** The hero in the village at `DAY`, then walked into room `room` of the Homestead (from the owner: "lets add
+ *  minimap to homestead too"), seen over his shoulder. */
+const inHomestead = (room: RoomId) => async (lab: Lab): Promise<void> => {
+  await inVillage(DAY)(lab);
+  await goInto(lab, room);
+};
+
+/** where the hero stands half way up the living room's stair, and on its loft (m, the room's frame) */
+const ON_STAIR = { x: (LOFT.stair.x0 + LOFT.stair.x1) / 2, z: (LOFT.front + LOFT.stair.foot) / 2 };
+const ON_LOFT = { x: 0.6, z: -2.4 };
+
+/** The hero in the Homestead's living room, then stood at `at` on the floor `floor` high. */
+const inLivingRoom = (at: { x: number; z: number }, floor: number) => async (lab: Lab): Promise<void> => {
+  await inHomestead('home')(lab);
+  await standInRoom(lab, at.x, at.z, Math.PI, 'third', floor);
+};
+
 /** Every stand, in order. */
 function stands(): Stand[] {
   return [
@@ -70,6 +91,10 @@ function stands(): Stand[] {
     { name: 'the village at midnight', go: inVillage(NIGHT) },
     { name: 'the crypt, foes round him', go: inFight('crypt'), whole: true },
     { name: 'the Thornwood, foes round him', go: inFight('forest') },
+    { name: 'the Homestead, its hall of records', go: inHomestead('records'), whole: true },
+    { name: 'the Homestead, its living room', go: inHomestead('home') },
+    { name: 'the Homestead, half way up its stair', go: inLivingRoom(ON_STAIR, 0) },
+    { name: 'the Homestead, on its loft', go: inLivingRoom(ON_LOFT, LOFT.top), whole: true },
   ];
 }
 

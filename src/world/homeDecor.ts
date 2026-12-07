@@ -42,6 +42,11 @@ let pieces: HomePiece[] = [];
 let mats: Mats | null = null;
 /** the room's group, and what stands against its west wall (the bookcases), which a piece on a bookcase hangs in */
 let roomGroup: Node | null = null;
+/** how many arrangements have been shown (the minimap's picture of the rooms is drawn again after one,
+ *  ui/roomShot.ts) */
+let shownCount = 0;
+/** How many arrangements of the curios have been shown, previews among them. */
+export const decorShownRevision = (): number => shownCount;
 let westWall: Node | null = null;
 
 /** Each piece as the room has it (the lab reads them). */
@@ -105,6 +110,7 @@ export function showHomeDecor(shown: ReadonlyMap<SpotId, DecorId>, register = tr
     p.shown = !!spot;
     p.piece.visible = p.shown;
   }
+  shownCount++;
   if (register) writeRegister(shown);
   // (Hollis's Circlet out on a spot leaves its cushion in the Hall of Records' cabinet bare)
   circletOnShow([...shown.values()].includes('circlet'));
