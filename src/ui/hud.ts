@@ -3,6 +3,7 @@
 // (bottomBar.ts, waveBadge.ts, decisionPanel.ts).
 import { duelObjective } from './duelHud';
 import { G } from '../state';
+import { uiScales } from './scale';
 import { queryFoeBox } from '../world/foeGrid';
 import { input } from '../core/input';
 import { rarityCounts } from '../loot/items';
@@ -187,6 +188,9 @@ function setIndoors(on: boolean): void {
 export function readyMinimap(): void {
   const c = mmCtx, W = 200;
   c.save();
+  // (at the pixels the minimap will draw it at: the desktop's map 188 of its 200 units across, at the HUD's scale)
+  const pixels = G.renderer.getPixelRatio() * uiScales.hud * (188 / W);
+  c.scale(pixels, pixels);
   c.translate(W / 2, W / 2);
   drawVillageOnMinimap(c, W);
   c.restore();

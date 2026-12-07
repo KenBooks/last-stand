@@ -16,6 +16,7 @@ import { canvasOf, ctx2d } from '../core/textures';
 import { HALL_ROOF } from './villageMap';
 import { villageTrees } from '../world/villageTreesSeen';
 import { crown, PROP_LOOK } from './minimapProps';
+import { sharpPixels } from './minimapArena';
 import { mulberry } from '../util';
 
 /** the ground outside the palisade and within it: a dark wood, a meadow */
@@ -30,8 +31,6 @@ const ROAD = { ink: 'rgb(198,176,128)', share: 0.62 };
 const ROOF = { cottage: '#8c5236', hall: '#56606a', tomb: '#85817a', eave: 'rgba(20,12,6,.85)' };
 /** how far the village's farthest place stays in from the round minimap's edge (px of its 200) */
 const MARGIN = 6;
-/** the village drawn at this many pixels a pixel of the minimap, as it's turned */
-const SHARP = 2;
 /** how wide a way out's road is drawn (m), and the dots of a portal and of what's used (px) */
 const WAY_WIDTH = 3, PORTAL_DOT = 3.5, USED_DOT = 2;
 /** how wide a house walked into is marked (px) */
@@ -258,11 +257,12 @@ function house(c: CanvasRenderingContext2D, size: number, fill: string): void {
 
 /** The village drawn on a minimap `width` px across, turned as the caller has turned `c` round its middle. */
 export function drawVillageOnMinimap(c: CanvasRenderingContext2D, width: number): void {
-  if (!drawn || drawnTrees !== villageTrees.length) {
+  const px = sharpPixels(c, width);
+  if (!drawn || drawnTrees !== villageTrees.length || drawn.width !== px) {
     drawnTrees = villageTrees.length;
-    drawn = canvasOf(width * SHARP, width * SHARP);
+    drawn = canvasOf(px, px);
     const own = ctx2d(drawn);
-    own.scale(SHARP, SHARP);
+    own.scale(px / width, px / width);
     own.translate(width / 2, width / 2);
     drawVillage(own, villageMinimapScale(width));
   }
