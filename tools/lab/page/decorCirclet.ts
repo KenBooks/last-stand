@@ -4,7 +4,8 @@
 // own colour, it's placed on the spot shown, stands there with its glow under it, the panel's border in its colour,
 // its cushion in the Hall of Records left bare, and its +2% pace held in storage and on show alike. Pictured: the
 // list with its card, and the circlet on its spot with the panel. The canary leaves the hunt undone: no card.
-import type { Lab } from './lab';
+import { revealOf, type Lab } from './lab';
+import { drawnFor } from '../../../src/ui/kit/press';
 import { G } from '../../../src/state';
 import { SPECIAL_COLOUR, SPOT_IDS } from '../../../src/data/decor';
 import { hollisMoveBonus } from '../../../src/game/hollisQuest';
@@ -16,6 +17,12 @@ import { SETTLE, type Findings } from './decorStand';
 const CIRCLET_PACE = 0.02;
 
 /** `#rrggbb` as the browser writes a colour (`rgb(r, g, b)`). */
+/** A card's border as it shows: the engine's where it draws the card, else the page's. */
+function ringOf(card: HTMLElement): string {
+  if (!card.closest('.kit-mirror')) return getComputedStyle(card).borderTopColor;
+  return drawnFor(card)?.looked.border ?? 'none drawn';
+}
+
 function asRgb(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
@@ -40,11 +47,12 @@ export async function circletRead(lab: Lab, f: Findings, box: HTMLElement, canar
       f.problems.push('circlet: the hunt done, its card is not in the list');
       return;
     }
-    const ring = getComputedStyle(card).borderTopColor;
-    const own = card.classList.contains('special') && ring === asRgb(SPECIAL_COLOUR);
+    const ring = ringOf(card);
+    const own = card.classList.contains('special')
+      && (ring === asRgb(SPECIAL_COLOUR) || ring.toLowerCase() === SPECIAL_COLOUR.toLowerCase());
     if (!own) f.problems.push(`circlet: its card's ring is ${ring}, not its own colour ${SPECIAL_COLOUR}`);
     const stored = hollisMoveBonus();
-    card.scrollIntoView({ block: 'nearest' });
+    revealOf(card);
     await lab.step(2);
     f.moments.push(await lab.screen('decor-circlet-list', ['the hunt done: the circlet in the list'], '#curio-spot .cs-box'));
     await lab.clickOn(card);

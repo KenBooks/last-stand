@@ -24,6 +24,7 @@ import { homeToWorld, showHomeDecor } from '../../../src/world/homeDecor';
 import { Vec3 } from '../../../src/engine/api/index.ts';
 import { goInto, SETTLE, standAt, type Findings } from './decorStand';
 import { cutIn, SCREENS } from './decorMenuText';
+import { boxOf, elementUnder, revealOf } from './lab';
 import { closedRead, flightCanaries, flightRead, framedRead } from './decorSpotFlight';
 import { clickRead } from './decorSpotClick';
 import { circletRead } from './decorCirclet';
@@ -54,7 +55,7 @@ const arranged = (): string => JSON.stringify([...arrangementOf(G.profile)]);
 function placesOf(): string {
   return ['', '.cs-top', '.cs-pieces', '.cs-said', '.cs-row', '.cs-store', '.cs-place', '.cs-close'].map((sel) => {
     const element = sel ? box().querySelector(sel)! : box();
-    const at = element.getBoundingClientRect();
+    const at = boxOf(element);
     return [at.left, at.top, at.width, at.height].map((v) => Math.round(v / SLACK) * SLACK).join(',');
   }).join(' | ');
 }
@@ -331,13 +332,13 @@ async function movesRead(lab: Lab, f: Findings, ids: DecorId[], canary: boolean)
 function fitProblems(touch: boolean): string[] {
   const out: string[] = [];
   for (const element of [box(), ...box().querySelectorAll<HTMLElement>('.cs-top, .cs-head, .cs-pieces, .cs-said, .btn, .link')]) {
-    const at = element.getBoundingClientRect();
+    const at = boxOf(element);
     if (at.left < -SLACK || at.top < -SLACK || at.right > innerWidth + SLACK || at.bottom > innerHeight + SLACK) {
       out.push(`${element.className.split(' ')[0] || 'its box'} leaves the window`);
     }
   }
   for (const card of box().querySelectorAll<HTMLElement>('.cs-item')) {
-    const at = card.getBoundingClientRect();
+    const at = boxOf(card);
     for (const part of card.querySelectorAll<HTMLElement>('.cs-iname, .cs-where')) {
       const why = cutIn(part, at);
       if (why) out.push(`"${part.textContent}" cut: ${why}`);
@@ -359,18 +360,19 @@ async function screensRead(lab: Lab, f: Findings, ids: DecorId[]): Promise<void>
       // (the page in touch mode first, as a player who tapped Use has it, by a tap on the spot's name, which does
       // nothing: the first finger's press lays the panel out for touch, its band and cards taller, and a card read
       // before it moved from under the finger)
-      const name = box().querySelector<HTMLElement>('.cs-spot-name')!.getBoundingClientRect();
+      const name = boxOf(box().querySelector<HTMLElement>('.cs-spot-name')!);
       await lab.tap({ x: name.left + name.width / 2, y: name.top + name.height / 2 });
       await lab.step(LAID_OUT);
       const card = cardOf(ids[2]);
-      card.scrollIntoView({ block: 'nearest' });
+      revealOf(card);
+      await lab.step(LAID_OUT);
       await window.__labClock.realFrame();
-      const at = card.getBoundingClientRect();
+      const at = boxOf(card);
       await lab.tap({ x: at.left + at.width / 2, y: at.top + at.height / 2 });
       await lab.step(LAID_OUT);
       tapped = cardOf(ids[2]).classList.contains('picked') ? ', a card chosen by a tap' : ', a tap chose nothing';
       // (what the finger met there named, so a miss says what took it)
-      const met = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+      const met = elementUnder(at.left + at.width / 2, at.top + at.height / 2);
       const metSaid = met ? `${met.tagName.toLowerCase()}${met.id ? '#' + met.id : ''}.${[...met.classList].join('.')}` : 'nothing';
       if (!tapped.includes('chosen')) f.problems.push(`the spot's dialog at ${size}: a tap on a card chose nothing (met ${metSaid})`);
     }
@@ -382,7 +384,7 @@ async function screensRead(lab: Lab, f: Findings, ids: DecorId[]): Promise<void>
     if (touch) {
       // (the card let go again, so the next screen starts as this one did)
       const card = cardOf(ids[2]);
-      const at = card.getBoundingClientRect();
+      const at = boxOf(card);
       await lab.tap({ x: at.left + at.width / 2, y: at.top + at.height / 2 });
       await lab.step(LAID_OUT);
     }

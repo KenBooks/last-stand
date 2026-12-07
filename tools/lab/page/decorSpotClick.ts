@@ -3,7 +3,7 @@
 // sight, clear of the panel, is clicked where it stands on the screen, by the mouse's own events, and the dialog must
 // show it after. The canary clicks well wide of it, where no spot is within reach: the dialog must stay put, and the
 // check read as failed.
-import type { Lab, PagePoint } from './lab';
+import { boxOf, elementUnder, type Lab, type PagePoint } from './lab';
 import { G } from '../../../src/state';
 import { DISPLAY_SPOTS, SPOT_IDS, type SpotId } from '../../../src/data/decor';
 import { curioSpotShown, showSpotAt } from '../../../src/ui/screens/curioSpot/curioSpot';
@@ -30,7 +30,8 @@ function spotToClick(panelLeft: number): { spot: SpotId; at: PagePoint } | null 
     const at = onScreen(spot);
     if (!at || at.x < CLICK_CLEAR.edge || at.y < CLICK_CLEAR.edge || at.y > innerHeight - CLICK_CLEAR.edge) continue;
     if (at.x > panelLeft - CLICK_CLEAR.edge) continue;
-    if (!(document.elementFromPoint(at.x, at.y) instanceof HTMLCanvasElement)) continue;
+    // (the room's canvas there, nothing of the UI drawn over it)
+    if (!(elementUnder(at.x, at.y) instanceof HTMLCanvasElement)) continue;
     return { spot, at };
   }
   return null;
@@ -38,7 +39,7 @@ function spotToClick(panelLeft: number): { spot: SpotId; at: PagePoint } | null 
 
 /** A spot clicked in the room with the dialog open: whether the dialog showed it after (`canary`: clicked wide). */
 export async function clickRead(lab: Lab, f: Findings, panel: HTMLElement, canary: boolean): Promise<void> {
-  const target = spotToClick(panel.getBoundingClientRect().left);
+  const target = spotToClick(boxOf(panel).left);
   if (!target) {
     f.problems.push('click a spot: no other spot in sight clear of the panel to click (nothing read)');
     return;

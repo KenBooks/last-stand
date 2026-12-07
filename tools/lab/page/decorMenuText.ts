@@ -9,6 +9,11 @@ import type { Lab, Screen } from './lab';
 import type { Findings } from './decorStand';
 import { menuRoomRead } from './decorMenuRoom';
 import { moreBelowRead, picturesCome } from './decorPictures';
+import { boxOf } from './lab';
+import { wordsSpill } from './uiButtonRead';
+import { drawnFor } from '../../../src/ui/kit/press';
+import { uiScales } from '../../../src/ui/scale';
+import type { Panel } from '../../../src/ui/kit/panel';
 
 /** a screen the menu is read on, and whether it's played by a finger (touch mode, its markers a finger's size) */
 export interface MenuScreen { screen: Screen; touch: boolean }
@@ -34,8 +39,34 @@ const LAID_OUT = 3;
 
 const menu = (): HTMLElement => document.getElementById('curios')!;
 
+/** The widest line of words drawn squeezed into a box narrower than they are, inside `panel` (px of the lobby's
+ *  scale it lacks), or 0: the kit squeezes a line too long for its box, never spills it, so its box alone reads
+ *  nothing wrong. */
+function squeezed(panel: Panel): number {
+  const own = panel.wordsWide;
+  const box = own === null ? null : panel.rect();
+  let most = own !== null && box && box.w > 0 ? Math.max(0, own - box.w / uiScales.ui) : 0;
+  for (const inside of panel.inside) most = Math.max(most, squeezed(inside));
+  return most;
+}
+
+/** Why `part`, drawn by the engine in its place, shows its words cut, or null when they're whole: its words
+ *  drawn past its box or squeezed into it, or its box past its card's. */
+function cutAsDrawn(part: HTMLElement, card: DOMRect): string | null {
+  const panel = drawnFor(part);
+  if (!panel) return 'not drawn';
+  const box = boxOf(part);
+  const spill = wordsSpill(panel, box);
+  if (spill > SLACK) return `words drawn ${spill.toFixed(1)} px past their box`;
+  const lacking = squeezed(panel);
+  if (lacking > SLACK) return `words squeezed into a box ${lacking.toFixed(1)} px short of them`;
+  if (box.top < card.top - SLACK || box.bottom > card.bottom + SLACK) return 'past its card';
+  return null;
+}
+
 /** Why `part` (a card's `.cu-name` or `.cu-where`) shows its words cut, or null when they're whole. */
 export function cutIn(part: HTMLElement, card: DOMRect): string | null {
+  if (part.closest('.kit-mirror')) return cutAsDrawn(part, card);
   const style = getComputedStyle(part);
   const box = part.getBoundingClientRect();
   if (style.textOverflow === 'ellipsis' && style.overflowX !== 'visible') return 'ends in an ellipsis';

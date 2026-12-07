@@ -458,7 +458,8 @@ function spotsNow(not: DecorId): { held: SpotId; empty: SpotId | null; stored: D
   const shown = arrangementOf(G.profile);
   const held = [...shown].find(([, id]) => id !== not)![0];
   const empty = (Object.keys(DISPLAY_SPOTS) as SpotId[]).find((spot) => !shown.has(spot)) ?? null;
-  const stored = DECOR_IDS.filter((id) => ![...shown.values()].includes(id));
+  // (a special curio, Hollis's Circlet, is in the menu only once its hunt is done: never one of these)
+  const stored = DECOR_IDS.filter((id) => !DECOR[id].special && ![...shown.values()].includes(id));
   return { held, empty, stored };
 }
 

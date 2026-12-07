@@ -47,6 +47,8 @@ import { openPanels } from '../../menus';
 import { showVillageCard } from '../../villageCard';
 import { screen } from '../../screenKit';
 import { PLACE } from '../curios/curios';
+import { shownBox } from '../../kit/press';
+import { curioSpotBox, drawCurioSpot } from './curioSpotSheet';
 import type { VillageObject } from '../../../data/village';
 
 declare module '../../../data/village' {
@@ -85,9 +87,10 @@ const NUMBER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] as const;
 const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Where the dialog covers the screen: an upright screen's sheet at the foot, else the panel down the right side (as
- *  `_curioSpot.scss` lays it out). */
+ *  the engine draws it, or as its sheet lays it out before its first frame). */
 function covered(): Covered {
-  const box = $('#curio-spot .cs-box').getBoundingClientRect();
+  const drawn = shownBox($('#curio-spot .cs-box'));
+  const box = drawn.width ? drawn : curioSpotBox();
   const sheet = matchMedia('(orientation: portrait)').matches;
   return sheet
     ? { side: 0, foot: Math.min(0.8, (innerHeight - box.top) / innerHeight) }
@@ -401,6 +404,7 @@ villageUse('curioSpot', {
 
 screen({
   init() {
+    drawCurioSpot();
     $('#curio-spot .cs-place').onclick = placeChosen;
     $('#curio-spot .cs-store').onclick = storeHere;
     $('#curio-spot .cs-x').onclick = () => $<HTMLButtonElement>('#curio-spot .cs-close').click();
