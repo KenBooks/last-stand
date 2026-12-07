@@ -3,15 +3,16 @@
 // the button read where it stands (inside the window, under the room's badge, over none of the village's top, found at
 // its own middle, a finger's height on touch, its key shown with a mouse alone), and pressed by its key as a player
 // presses it. Its canary hides it, which must be found (tools/lab/node/coopWatchJoin.mjs drives and judges it).
-import { middleOf, type Lab, type Screen } from './lab';
+import { boxOf, elementUnder, middleOf, seenOf, type Lab, type Screen } from './lab';
 
 /** the least a touch button's height, css px (a finger's: `src/ui/AGENTS.md`) */
 const FINGER_PX = 44;
 /** what the button may not lie over: the village's crest and the controls along the screen's top */
 const AROUND = ['#coop-bar', '.menu-crest .logo', '#minimap-wrap', '#touch-village', '#btn-pause', '#btn-full',
   '#btn-view', '#btn-scores', '#party', '#in-progress'];
-/** the canary's plant: the button kept from showing */
-const HIDDEN_STYLE = 'lab-spectate-hidden';
+/** the canary's plant: whether the button was hidden as it was planted, put back as it ends (`hidden`, the class
+ *  the engine's sheet reads: a page style reached only the page's copy, out of sight) */
+let hiddenBefore: boolean | null = null;
 
 /** What the button shows and where. */
 export interface SpectateButtonSeen {
@@ -30,11 +31,11 @@ export interface SpectateButtonSeen {
   touch: boolean;
 }
 
-/** The element `selector` names, if it shows. */
+/** The element `selector` names, where it shows (where the engine draws it, for one it draws), if it does. */
 function shownBox(selector: string): DOMRect | null {
   const element = document.querySelector<HTMLElement>(selector);
-  if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-  const box = element.getBoundingClientRect();
+  if (!element || !seenOf(element)) return null;
+  const box = boxOf(element);
   return box.width >= 1 && box.height >= 1 ? box : null;
 }
 
@@ -52,7 +53,7 @@ export function coopSpectateButton(): SpectateButtonSeen {
   if (!box) {
     return { shown: false, text, inside: false, pressable: false, over: [], fingerHigh: false, keyShown: false, touch };
   }
-  const top = document.elementFromPoint(middleOf(button).x, middleOf(button).y);
+  const top = elementUnder(middleOf(button).x, middleOf(button).y);
   return {
     shown: true,
     text,
@@ -94,10 +95,13 @@ export async function coopSpectateKey(lab: Lab): Promise<void> {
 
 /** The canary: the button kept from showing while `on`. */
 export function coopHideSpectateButton(_lab: Lab, { on }: { on: boolean }): void {
-  document.getElementById(HIDDEN_STYLE)?.remove();
-  if (!on) return;
-  const style = document.createElement('style');
-  style.id = HIDDEN_STYLE;
-  style.textContent = '#watch-run { display: none !important; }';
-  document.head.append(style);
+  const button = document.getElementById('watch-run');
+  if (!button) return;
+  if (on && hiddenBefore === null) {
+    hiddenBefore = button.classList.contains('hidden');
+    button.classList.add('hidden');
+  } else if (!on && hiddenBefore !== null) {
+    button.classList.toggle('hidden', hiddenBefore);
+    hiddenBefore = null;
+  }
 }

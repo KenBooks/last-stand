@@ -7,6 +7,8 @@
 // is going"): Match in progress · Spectate, under the room's badge at the top (`#coop-bar`), by a click, a tap or O,
 // for as long as the party's run lasts and he isn't watching it; it does what the popup's Spectate does. Back in the
 // village from watching while the run goes on, it's there again.
+import { drawInProgress } from './inProgressSheet';
+import { shownBox } from '../../kit/press';
 import { G } from '../../../state';
 import { BIOMES } from '../../../data/biomes';
 import { session, partnerInRun } from '../../../net/session';
@@ -82,7 +84,8 @@ function buttonWanted(): boolean {
 /** The button put under the room's badge (or where it would stand), written only as its place changes. */
 function placeButton(at: HTMLElement): void {
   const badge = document.getElementById('coop-bar');
-  const box = badge && !badge.classList.contains('hidden') ? badge.getBoundingClientRect() : null;
+  // (where the badge is drawn: the page's own is out of sight, `coopBarSheet.ts`)
+  const box = badge && !badge.classList.contains('hidden') ? shownBox(badge) : null;
   const top = box && box.height > 0 ? box.bottom + UNDER_BADGE : NO_BADGE_TOP;
   const middle = box && box.width > 0 ? box.left + box.width / 2 : innerWidth / 2;
   const where = `${Math.round(top)} ${Math.round(middle)}`;
@@ -110,6 +113,7 @@ screen({
     box = document.getElementById('in-progress');
     button = document.querySelector<HTMLButtonElement>('#watch-run');
     if (!box || !button) return;
+    drawInProgress();
     box.querySelector<HTMLButtonElement>('.ip-watch')!.addEventListener('click', (e) => {
       e.stopPropagation();
       watch();
