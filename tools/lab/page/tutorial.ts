@@ -124,7 +124,7 @@ function ringProblems(step: string, selector: string): string[] {
     const t = boxOf(target);
     return [`${step}: nothing rings ${selector} (it stands at ${t.left.toFixed(0)}, ${t.top.toFixed(0)}, ${t.width.toFixed(0)}x${t.height.toFixed(0)})`];
   }
-  const r = ring.getBoundingClientRect(), t = boxOf(target);
+  const r = boxOf(ring), t = boxOf(target);
   const middle = { x: t.left + t.width / 2, y: t.top + t.height / 2 };
   const round = r.left <= t.left && r.top <= t.top && r.right >= t.right && r.bottom >= t.bottom
     && middle.x > r.left && middle.x < r.right && middle.y > r.top && middle.y < r.bottom;

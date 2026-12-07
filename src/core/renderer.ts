@@ -1267,7 +1267,8 @@ export function render(): void {
   if (frameApart.take) drawApart(pixels.width, pixels.height, graded);
   if (sceneApart.take) drawSceneApart(pixels.width, pixels.height, graded);
   overFrame.labels(overlaysShown);
-  overFrame.panels(panelsShown && !document.body.classList.contains('photo'));
+  // (photo mode's panel drawn by the engine, the kit's other layers left out by photo mode: its photo's frame none)
+  overFrame.panels(panelsShown && !(frameShot.take && document.body.classList.contains('photo')));
   // (the labels and panels' texts painted this frame, sent to the atlas in a copy a run)
   sendPainted();
   framePart('render: the texts sent');

@@ -29,7 +29,9 @@ import { hideHelp, showHelp } from '../../../src/ui/menus';
 import { standInVillage } from './readmeShots';
 import { standIn } from './light';
 import { boxOf, touchMode } from './uiTouch';
-import { middleOf } from './lab';
+import { boxOf as drawnBox, middleOf } from './lab';
+import { everyLayer } from '../../../src/ui/kit/panel';
+import { PHOTO_LAYER, photoLayersOnly } from '../../../src/ui/photoSheet';
 
 /** the world's overlays' hook: `labels` (the engine draws them), or three's `draw` in a tree before #973 (an A/B's other commit) */
 const OVER = overFrame as unknown as Record<'labels' | 'draw', (...args: unknown[]) => void>;
@@ -93,6 +95,12 @@ function shownElements(): string[] {
   return shown;
 }
 
+/** The kit's layers the engine draws now but photo mode's own (each by its z). */
+function layersShown(): string[] {
+  const shown = everyLayer().filter(([z, panel]) => z !== PHOTO_LAYER && panel.styled.display !== 'none');
+  return shown.map(([z]) => `the kit's layer ${z}`);
+}
+
 /** An element of the page that sets `visibility: visible` itself (as the class card's name and tagline do), planted
  *  under the lobby's panels: it must be hidden too. */
 function overridesHidden(where: string): Found {
@@ -154,13 +162,13 @@ function within(inner: DOMRect, outer: { left: number; top: number; right: numbe
 /** The panel within the window, its head's and foot's buttons within it (its sliders scroll between them), and on an
  *  upright screen under half its height. */
 function panelFits(where: string): Found {
-  const panel = document.querySelector('#photo .ph-panel')!.getBoundingClientRect();
+  const panel = drawnBox(document.querySelector('#photo .ph-panel')!);
   const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const buttons = ['#ph-hide', '#ph-leave', '#ph-reset', '#ph-take'].map((id) => document.querySelector(id)!);
   const problems: string[] = [];
   if (!within(panel, screen)) problems.push(`${where}: the panel reaches past the window`);
   for (const button of buttons) {
-    if (!within(button.getBoundingClientRect(), panel)) problems.push(`${where}: ${button.id} lies outside the panel`);
+    if (!within(drawnBox(button), panel)) problems.push(`${where}: ${button.id} lies outside the panel`);
   }
   const share = panel.height / innerHeight;
   if (innerHeight > innerWidth && share > UPRIGHT_PANEL_MOST) {
@@ -174,9 +182,12 @@ function panelFits(where: string): Found {
 /** The page's UI hidden but for photo mode's panel (with the canary, shown again by `body.photo` taken off). */
 function uiHidden(where: string, canary: boolean): Found {
   if (canary) document.body.classList.remove('photo');
-  const shown = shownElements();
+  if (canary) photoLayersOnly(false);
+  const shown = [...shownElements(), ...layersShown()];
   if (canary) document.body.classList.add('photo');
-  const lines = [`${where}: ${shown.length} of the page's elements shown outside photo mode's panel`];
+  if (canary) photoLayersOnly(true);
+  const lines = [`${where}: ${shown.length} of the page's elements and the kit's layers shown outside photo mode's `
+    + 'panel'];
   const problems = shown.length
     ? [`${where}: ${shown.slice(0, 6).join(', ')}${shown.length > 6 ? '...' : ''} ${PHOTO_CANARIES[0].name}`] : [];
   return { lines, problems };
@@ -219,7 +230,7 @@ async function flownAndTurned(lab: Lab, where: string): Promise<Found> {
   const from = camera.target.clone();
   await lab.step(FLY_FRAMES, () => ({ keys: ['w'] }));
   const flew = camera.target.distanceTo(from);
-  const pad = document.querySelector('#photo .ph-pad')!.getBoundingClientRect();
+  const pad = drawnBox(document.querySelector('#photo .ph-pad')!);
   const start = { x: pad.left + pad.width * 0.3, y: pad.top + pad.height * 0.5 };
   const yaw = photoCamera().yaw;
   await lab.mouseDown(start);

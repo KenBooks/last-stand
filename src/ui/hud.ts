@@ -49,6 +49,8 @@ import { drawTooltip } from './tooltipPanel';
 import { drawItemSheet } from './itemSheetPanel';
 import { drawSummary } from './summaryPanel';
 import { drawToasts } from './toastSheet';
+import { drawCursors } from './cursorSheet';
+import { drawRotate } from './rotateSheet';
 import { drawPause } from './pauseSheet';
 import { drawDialogs } from './dialogsSheet';
 import { drawCoop } from './coopSheet';
@@ -101,6 +103,8 @@ export function initHud(): void {
   // (the tooltip last: over the modals, as its z-index stood it)
   drawSummary();
   drawToasts();
+  drawCursors();
+  drawRotate();
   drawHeroes();
   drawSaves();
   drawPause();

@@ -18,6 +18,7 @@ import { col, particles } from '../../../src/fx/particles';
 import * as menus from '../../../src/ui/menus';
 import { boxOf as drawnBox, realWait, scrollMoreOf, seenOf, type Lab, type Pictured } from './lab';
 import type { Node, Vec3 } from './sceneApi.ts';
+import { buttonRead, SPILL_SLACK } from './uiButtonRead';
 
 /** frames run after Change hero is clicked: the camera's flight in, the hero's showcase over (s at 60 a second) */
 const SETTLE_FRAMES = 300;
@@ -148,18 +149,6 @@ function within(box: DOMRect): boolean {
   return across && box.top >= -SLACK && box.bottom <= innerHeight + SLACK;
 }
 
-/** Whether `element`'s words lie within its padding (they may reach into it, short of its border, unclipped). */
-function wordsFit(element: Element): boolean {
-  const words = document.createRange();
-  words.selectNodeContents(element);
-  const box = words.getBoundingClientRect();
-  const style = getComputedStyle(element);
-  const inner = element.getBoundingClientRect();
-  const left = inner.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
-  const right = inner.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-  return box.left >= left - SLACK && box.right <= right + SLACK;
-}
-
 const percent = (value: number, whole: number): string => (value / whole * 100).toFixed(1);
 
 /** The hero in focus where the screen leaves him room: problems where he isn't. */
@@ -284,10 +273,12 @@ async function choiceOnHero(lab: Lab, screen: HTMLElement, id: string, canary: b
   const choice = screen.querySelector<HTMLElement>('.hs-choose')!;
   if (!hero) return { lines: [], problems: [] };
   // (it's placed by its transform: `left` and `top` only nudged it from there, 60 px, within reach of a tall hero)
+  const placedAt = choice.style.transform;
   if (canary) choice.style.transform = 'translate(60px, 60px)';
+  if (canary) await lab.step(1);
   const at = onScreen(hero);
-  const box = choice.getBoundingClientRect();
-  choice.style.cssText = '';
+  const box = drawnBox(choice);
+  if (canary) choice.style.transform = placedAt;
   const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
   const tall = at.bottom - at.top;
   const problems: string[] = [];
@@ -465,8 +456,9 @@ export async function heroesShown(canary: boolean, lab: Lab): Promise<Found> {
   const scrolls = scrollMoreOf(cardsBox) > 1;
   const choose = screen.querySelector('.hs-choose')!;
   lines.push(`  the card ${scrolls ? 'scrolls in' : 'fits'} the panel; the choice says "${choose.textContent}"`);
-  if (!within(choose.getBoundingClientRect())) problems.push('heroes: the choice reaches past the window');
-  if (!wordsFit(choose)) problems.push("heroes: the choice's words reach its edges");
+  const read = buttonRead(choose as HTMLElement);
+  if (!within(read.box)) problems.push('heroes: the choice reaches past the window');
+  if (read.spill > SPILL_SLACK) problems.push("heroes: the choice's words reach its edges");
   const placed = heroPlaced(id, boxes);
   const onHim = await choiceOnHero(lab, screen, id, canary);
   const hand = await hiddenHandGlows(lab, canary);

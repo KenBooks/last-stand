@@ -64,8 +64,16 @@ export function paintedByPage(): Element[] {
 }
 
 /** what the page may still paint: the loading screen, which shows before the engine has started (its port is a PR of
- *  its own, from the owner: "Leave loading for now") */
+ *  its own, from the owner: "Leave loading for now"), and while it's up the cards that show over it
+ *  (`overLoading` in src/ui/toastSheet.ts) */
 const STILL_THE_PAGES = '#loading';
+const OVER_LOADING = '#update-toast, #full-prompt';
+
+/** Whether the loading screen is up. */
+const loadingUp = (): boolean => {
+  const loading = document.getElementById('loading');
+  return !!loading && loading.checkVisibility();
+};
 /** the canary's element: words on a fill, painted by the page */
 const CANARY_ID = 'page-paint-canary';
 
@@ -97,6 +105,7 @@ export function pagePaints(state: string, canary: boolean): { line: string; prob
   const line = `  page paints: ${found.length}${found.length ? ` (${listed}${more})` : ''}`;
   const problems = painted
     .filter((element) => !element.closest(STILL_THE_PAGES))
+    .filter((element) => !(loadingUp() && element.closest(OVER_LOADING)))
     .map((element) => `${state}: the page paints ${describe(element)}, not the engine`);
   return { line, problems };
 }

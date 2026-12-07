@@ -20,6 +20,7 @@ import { input } from '../core/input';
 import { KEY_LABEL } from './hud';
 import { shownBox } from './kit/press';
 import { minimapBesideBag } from './minimapColumn';
+import { drawRing } from './ringSheet';
 import type { SkillKey } from '../types';
 
 /** a key said in words in a step (the mouse's buttons by name: "LMB" meant nothing to a new player) */
@@ -71,6 +72,7 @@ export function initTrainingTracker(): void {
   ring.setAttribute('aria-hidden', 'true');
   ring.className = 'on';
   document.body.append(ring);
+  drawRing(ring);
   on('tutorialChanged', () => { ringT = 0; });
   render();
   // (shown under the loading screen, so its first raster builds Chrome's Skia programs there: shown first at the

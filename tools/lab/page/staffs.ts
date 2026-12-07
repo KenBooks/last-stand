@@ -19,6 +19,7 @@
 // frame it's held, as it did before #1204, which the lance's opening must catch.
 import { Vec3 } from './sceneApi.ts';
 import type { Fixture, Frame, Lab, Pictured, Report } from './lab';
+import { boxOf } from './lab';
 import type { InstantSkill } from '../../../src/combat/skills/types';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { Player } from '../../../src/entities/player';
@@ -423,7 +424,8 @@ const CURSOR_POINT = { x: 3, y: 2 };
 function readMark(lab: Lab): Mark {
   const cursor = document.getElementById('charge-cursor')!;
   const ring = document.getElementById('charge-ring')!;
-  const box = cursor.getBoundingClientRect();
+  // (where the engine draws it: the page's is out of sight)
+  const box = boxOf(cursor);
   const slid = /translateY\(([\d.]+)%/.exec(cursor.querySelector<HTMLElement>('b')!.style.transform);
   const turned = ['.cr-right > i', '.cr-left > i'].map((half) => {
     const turn = /rotate\(([\d.]+)deg/.exec(ring.querySelector<HTMLElement>(half)!.style.transform);

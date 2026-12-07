@@ -15,12 +15,16 @@ the downed and watching UI (`ui/downedPanels.ts`), the overlays down the left (`
 `netLogPanels.ts`), the chat (`ui/chatPanels.ts`), the touch controls (`ui/touchPanels.ts`) and the village's
 card (`ui/villageCardPanel.ts`), the status row over the health bar (`ui/statusRowPanels.ts`, a ghost of the
 page's row: its tooltips are its elements' own), the inspect window and the ask to be friends
-(`ui/screens/inspect/inspectSheet.ts`), the profiler's card (`ui/toastSheet.ts`), the fight's loading bar
+(`ui/screens/inspect/inspectSheet.ts`), the profiler's card, the update's and the full screen's prompts (`ui/toastSheet.ts`: the two that may show over
+the loading screen are left to the page till it's gone), the curios' menu (`ui/screens/curios/curiosSheet.ts`),
+photo mode's panel (`ui/photoSheet.ts`), a phone's turn notice (`ui/rotateSheet.ts`), the cursors drawn over mouse
+look and a bow's charge (`ui/cursorSheet.ts`), the tutorial's ring (`ui/ringSheet.ts`), the dev mode's drawing for
+an agent (`dev/devSheet.ts`, a ghost), the fight's loading bar
 (`ui/readyingSheet.ts`), the co-op room's bar under the crest (`ui/coopBarSheet.ts`, a ghost) and the village's
 crest (`ui/crestPanel.ts`: its svg kept as ghosts, drawn as a picture with its glow and shadow, the page's own
-while it blows). Left on the page: the loading screen (it shows before the engine), the
-hero's tag in the hall of heroes (moved by its transform) and the dev tab (dev builds alone); `lab ui`'s `page paints`
-line lists what of the page still paints in each state.
+while it blows), the hall of heroes' tag over the hero (`ui/heroesSheet.ts`). Left on the page: the loading screen
+alone (it shows before the engine; from the owner: "we should have no native UI, only engine based by now", "Leave
+loading for now"). `lab ui`'s `page paints` line fails any other element of the page that paints, in every state.
 - **A screen of many elements is a typed style sheet** (`sheet.ts`, `SheetTree`): its SCSS ported rule for rule,
   each rule keyed by its own selector (matched by the page's `Element.matches`, so `:disabled`, `:has()` and
   attributes mean what they meant), the cascade the sheet's order. Text is inherited as CSS inherits it; an element
@@ -28,6 +32,10 @@ line lists what of the page still paints in each state.
   and grid make their children boxes). A grid is ported as wrapping rows, its columns' widths given (the ledger's
   `boardWidth`). The shared controls are `ui/controlsSheet.ts`. Each frame's style is whole: a field no rule gives
   now is taken back (`whole`), or a card hidden once stayed hidden, as a style keeps the fields it isn't given.
+- **A class changed on an element may not reach rules naming it for what's inside**: the curios menu's tabs were
+  `.cu-box.on-spots .cu-col-pieces`, and as `on-spots` changed the columns kept their look (on a phone the room's tab
+  showed the cards still, #1251). Mark the element a rule is for itself (`.cu-col.tab-off`), or check the switch in
+  the lab with the kit's own boxes (`drawnAt`). Why the tree passes it by isn't looked into yet.
 - **A width is its whole box's, as the page's `box-sizing: border-box`**, and **a row its items fill exactly wraps
   its last by a fraction of a px**: give each item its share a hair under (`ROUNDING` in `stashSheet.ts`; the stash
   stood four to a row and the ledger's boards two where main's stood five and three). A row sized to its own items

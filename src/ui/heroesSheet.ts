@@ -3,8 +3,8 @@
 // numbers, Back, and the panel at the right (along the foot on an upright screen): its tabs, the hero's card, his
 // look, his gear and his attributes (the lobby's rules for those: `stashSheet.ts`, `lobbySheet.ts`'s `STATS`). The
 // screen is `heroSelect.ts`'s markup, written and bound there as before; its backdrop takes the pointer's events as
-// the page's did (`kit/forward.ts`: the drag along the row, a hero lit and tapped), and the choice on the hero stays
-// on the page, moved by its transform every frame. Sizes are px of the lobby's scale. Not drawn: the arrows' glow and
+// the page's did (`kit/forward.ts`: the drag along the row, a hero lit and tapped), and the choice on the hero is
+// placed where `heroSelect.ts` moves its page element every frame. Sizes are px of the lobby's scale. Not drawn: the arrows' glow and
 // hover colour, the slot's dotted underline, the own hair's ring dashed (a ring is solid).
 import { CONTROLS, SHORT, TOUCH, mediaQuery } from './controlsSheet';
 import { accent } from './diagFrame';
@@ -16,7 +16,7 @@ import { FRAME, HIGHLIGHT, INK, INK_DIM, alpha } from './kit/theme';
 import { layer, Panel } from './kit/panel';
 import { safeInsets } from './kit/safeArea';
 import { SheetTree, type Sheet } from './kit/sheet';
-import { OUTLINE, type TextStyle } from './overlay/paint';
+import { OUTLINE, measure, type TextStyle } from './overlay/paint';
 import { wrapText, wrappedHeight } from './kit/wrap';
 import { columnOf, termsWidth, widthOf } from './savesGrid';
 import { uiScales } from './scale';
@@ -105,11 +105,51 @@ function shadeOver(): ReturnType<typeof shade> {
   return shade(w, innerHeight / uiScales.ui, across);
 }
 
+/** the choice's box's height, and the room either side of its words for their glow (px) */
+const CHOICE_BOX = { h: 34, side: 12 };
+
+/** The choice's words' size: 22, on a short screen 16 held to 4.5% of the screen's height. */
+const choiceSize = (): number => (SHORT() ? Math.min(16, (innerHeight * 0.045) / uiScales.ui) : 22);
+
+/** The choice's middle where `heroSelect.ts` writes it (`translate(Xpx, Ypx) translate(-50%, -50%)`, css px). */
+function choiceAt(element: Element): [number, number] {
+  const found = /translate\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec((element as HTMLElement).style.transform);
+  return found ? [Number(found[1]) / uiScales.ui, Number(found[2]) / uiScales.ui] : [-999, -999];
+}
+
+/** The choice's words' look: in his colour (`--cc`), glowing in it over the world's outline. */
+function choiceText(choice: Element): TextStyle {
+  const colour = (choice as HTMLElement).style.getPropertyValue('--cc') || accent();
+  return { face: 'display', weight: 700, size: choiceSize(), spacing: 1, color: colour, line: CHOICE_BOX.h / choiceSize(),
+    shadows: [{ x: 0, y: 0, blur: 10, color: alpha(colour, 0.45) }, ...OUTLINE, { x: 0, y: 0, blur: 4, color: '#000' }] };
+}
+
+/** The choice on the hero in focus (`.hs-choose`): a label centred where `heroSelect.ts` places it, as wide as its
+ *  words, taking no pointer, shown as the mouse comes over him, always on touch, a little dimmer while he readies. */
+const CHOICE: Sheet = [
+  {
+    at: '.hs-choose',
+    hits: false,
+    box: (choice) => {
+      const [x, y] = choiceAt(choice);
+      const w = measure(choice.textContent ?? '', choiceText(choice)).w + CHOICE_BOX.side * 2;
+      return { position: 'absolute', inset: [y - CHOICE_BOX.h / 2, 'auto', 'auto', x - w / 2],
+        width: w, height: CHOICE_BOX.h, justify: 'center', alignItems: 'center' };
+    },
+    look: { opacity: 0 },
+    ease: 0.18,
+    text: (choice) => ({ ...choiceText(choice), align: 'center', whole: true }),
+  },
+  { at: '.hs-choose', when: TOUCH, look: { opacity: 0.9 } },
+  { at: '.hs-choose.cold', look: { opacity: 0.85 } },
+  { at: '#heroes.over-hero .hs-choose', look: { opacity: 1 } },
+];
+
 /** The room round the hero: the shade, the title, the arrows, the heroes' names, Back. */
 const ROOM: Sheet = [
   ...CONTROLS,
   { at: '#heroes', box: { position: 'absolute', inset: 0 } },
-  { at: '.hs-choose', apart: true },
+  ...CHOICE,
   // (the room takes no pointer but at its controls, as the page's `pointer-events` had it: the backdrop's beneath)
   { at: '.hs-slot, .hs-arrow, .hs-tabs button, .hs-back', hits: true },
   { at: '.hs-shade', hits: true, box: () => ({ position: 'absolute', inset: [0, 'auto', 'auto', 0],
@@ -309,13 +349,12 @@ const SHEET: Sheet = [...ROOM, ...PANEL, ...STASH, ...STATS, ...CARD, ...LOOK];
 
 let tree: SheetTree | null = null;
 
-/** The hero selection screen drawn by the engine from now on, its page's parts out of sight (the choice on the hero
- *  stays on the page). */
+/** The hero selection screen drawn by the engine from now on, its page's parts out of sight. */
 export function drawHeroes(): void {
   if (tree) return;
   const page = document.getElementById('heroes');
   if (!page) return;
-  for (const part of page.children) if (!part.classList.contains('hs-choose')) part.classList.toggle('kit-mirror', true);
+  for (const part of page.children) part.classList.toggle('kit-mirror', true);
   watchShown(page);
   // (a room of the lobby's scale: the layer's own is the HUD's, which an upright tablet's is not)
   const room = new Panel(layer(SCREEN_LAYER), { position: 'absolute', inset: 0 }, {}, 'ui');

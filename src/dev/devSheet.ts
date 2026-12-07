@@ -1,6 +1,6 @@
 // The developer mode's pieces drawn by the engine (ui/kit's sheet; #973), from `dev.scss` rule for rule: the panel
 // (F8) down the screen's left edge, scrolling within the window; the DEV tab that opens it; the free camera's hint
-// and its touch buttons; the question before an agent is let in and the badge while one is connected. The panel, the
+// and its touch buttons; the question before an agent is let in and the badge while one is connected, the owner's drawing for it. The panel, the
 // tab, the question and the badge stay on the page out of sight (`.kit-mirror`), their buttons pressed where the
 // engine draws them (`kit/forward.ts`: a select's list is the game's own, `altSelectSheet.ts`). The free camera's
 // layer stays laid out on the page, painting nothing (`.kit-ghost`): it takes the drags and the wheel as they come,
@@ -13,13 +13,16 @@ import { layer } from '../ui/kit/panelLayers';
 import { SheetTree, type Rule, type Sheet } from '../ui/kit/sheet';
 import { seeThrough } from '../ui/kit/forward';
 import { uiScales } from '../ui/scale';
+import { paintStrokes } from './agentDraw';
 import type { PanelStyle } from '../engine/ui';
 
-/** the panel's and the tab's layer (`z-index: 44`), the fly's (`32`), the question's and the badge's (`60`, `61`) */
+/** the panel's and the tab's layer (`z-index: 44`), the fly's (`32`), the question's and the badge's (`60`, `61`),
+ *  the owner's drawing for the agent under the badge (`60`) */
 const PANEL_LAYER = 44;
 const FLY_LAYER = 32;
 const ASK_LAYER = 60;
 const BADGE_LAYER = 61;
+const DRAW_LAYER = 60;
 /** the panel's most width (px) */
 const PANEL_WIDTH = 360;
 /** `$panel`'s colour, its alpha the panel's opacity (`--dev-opacity`) */
@@ -227,6 +230,21 @@ function agentButtons(at: string): Rule[] {
   ];
 }
 
+/** The owner's strokes for the agent (`agentDraw.ts`), over the whole window: the canvas lies laid out on the page
+ *  painting nothing, taking the pointer while drawing is on, and its `data-drawn` counts up as a stroke changes. */
+const DRAW_SHEET: Sheet = [
+  { at: '#dev-agent-draw', box: { display: 'none' } },
+  {
+    at: '#dev-agent-draw:not(.hidden)',
+    box: { display: 'flex', position: 'absolute', inset: 0 },
+    paint: (element, w, h) => ({
+      key: `${(element as HTMLElement).dataset.drawn ?? 0} ${w}x${h}`,
+      // (its lines' widths are css px: a px of the lobby's scale is `uiScales.ui` of them)
+      paint: (c) => paintStrokes(c, w, h, 1 / (uiScales.ui || 1)),
+    }),
+  },
+];
+
 /** `id`'s element drawn by `sheet` on layer `z`, kept out of sight on the page (`mirror`) or laid out there painting
  *  nothing (`ghost`). */
 function drawn(id: string, sheet: Sheet, z: number, way: 'kit-mirror' | 'kit-ghost', room: PanelStyle = WHOLE): void {
@@ -252,4 +270,5 @@ export function drawDev(): void {
   drawn('dev-fly', FLY_SHEET, FLY_LAYER, 'kit-ghost');
   drawn('dev-agent-ask', ASK_SHEET, ASK_LAYER, 'kit-mirror');
   drawn('dev-agent-badge', BADGE_SHEET, BADGE_LAYER, 'kit-mirror', TOP_MIDDLE);
+  drawn('dev-agent-draw', DRAW_SHEET, DRAW_LAYER, 'kit-ghost');
 }

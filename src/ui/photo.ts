@@ -21,6 +21,7 @@ import { sortBlendedFrom, updateSeeThrough } from '../core/seeThrough';
 import { heldHour, holdHour, hourNow } from '../game/clock';
 import { lightLampsNow } from '../game/village';
 import { viewArms } from '../entities/viewModel';
+import { drawPhoto, photoLayersOnly } from './photoSheet';
 import { sfx } from '../core/audio';
 
 /** What the game does as photo mode opens and closes (main.ts): the pause menu put away, or opened again. */
@@ -189,6 +190,7 @@ export function enterPhoto(fromPause: boolean): void {
   showOverlays(false);
   document.body.classList.add('photo');
   $('#photo').classList.remove('hidden');
+  photoLayersOnly(true);
   renderPanel();
   applyLook();
 }
@@ -209,6 +211,7 @@ export function leavePhoto(): void {
   pointers.clear();
   document.body.classList.remove('photo');
   $('#photo').classList.add('hidden');
+  photoLayersOnly(false);
   state.kept = null;
   hooks.back(kept.fromPause);
 }
@@ -339,6 +342,8 @@ export function photoFrame(dt: number): void {
   // (a wave begun while it's open, as a co-op partner's count runs out: back to the fight at once)
   if (fighting()) { leavePhoto(); return; }
   G.player.idle = true;
+  // (a layer made while it's open, a toast's, left out too)
+  photoLayersOnly(true);
   flyByKeys(dt);
   if (state.hourChanged && G.paused) relightHour(dt);
   state.hourChanged = false;
@@ -668,6 +673,7 @@ export function takePhoto(): Promise<PhotoSaved> {
 export function initPhoto(photoHooks: PhotoHooks): void {
   hooks = photoHooks;
   buildPanel();
+  drawPhoto();
   const pad = $('#photo .ph-pad');
   pad.addEventListener('pointerdown', onPointerDown);
   pad.addEventListener('pointermove', onPointerMove);

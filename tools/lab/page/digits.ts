@@ -90,7 +90,8 @@ function nameOf(element: Element): string {
 /** Whether `element` shows: an area on the page, seen, and not in a mirror the kit put away (`kit-away`: the
  *  bottom bar off the yard, which keeps its box on the page while nothing of it is drawn). */
 function shown(element: Element): boolean {
-  if (element.closest('.kit-away')) return false;
+  // (a page element the engine draws in its place is out of sight: its words are the kit's, in the kit's faces)
+  if (element.closest('.kit-away, .kit-mirror')) return false;
   const box = element.getBoundingClientRect();
   if (box.width < 1 || box.height < 1) return false;
   return element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
