@@ -100,7 +100,10 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
 - **Pieces wanted at a scale the bar has left are let go, and whoever waits for every piece is told** (`ask`,
   `allCome` in `barPieceStore.ts`): a scale left before it had stood its moment had its pieces dropped with none
   being made, and no piece then came to end the wait for "every piece made" (the lab's, between a state's check
-  and its pictures): `lab ui` hung for good after a narrow row and back.
+  and its pictures): `lab ui` hung for good after a narrow row and back. **While the window's size moves they're
+  asked one at a time** (`ask(false)` from `take`, the scale drawn first; whole once it stands, by `want`'s timer):
+  asked whole as each piece came, a drag queued a set for every scale it passed, and the worker takes its jobs in
+  order and can't cancel one, so the last size's came last (#1236, `docs/agents/ui-resize.md`).
 - **The bag's room is held through a change of the window** (`roomNow` in `bottomBar.ts`): the bar with the bag
   open stands in the room the bag's panel leaves, read off the panel's box as last laid out, which for the frames
   after the window's size or the bag changes is the window before's. The bar was made for that room, drawn a

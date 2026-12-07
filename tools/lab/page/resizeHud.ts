@@ -1,6 +1,7 @@
 // `lab resize --hud`: the HUD watched frame by frame through a change of the window's size, as leaving full screen
-// and coming back to it change it. A new size is a new scale of the HUD: the label atlas is emptied and every text
-// and picture painted again, and the bottom bar's sculpted pieces are made for the new pixels, in a worker, where
+// and coming back to it change it. A new size is a new scale of the HUD: its wrapped texts are broken again at their
+// new widths, with nothing painted till they're painted (the rest drawn stretched till the size stands, then painted
+// again), and the bottom bar's sculpted pieces are made for the new pixels, in a worker, where
 // none are kept for them (a size come back to has its own: `lab barshow` reads what the bar then shows).
 // Both must show whole: no frame with a text or a picture unpainted, and the new pieces all in one frame. Painted a
 // few a frame, the HUD flashed blank in parts; shown as each came, the bar stood in pieces for a second (from play:
@@ -10,7 +11,7 @@ import { BAR_BOOT, SCULPT_PLANT, sculptedSets } from '../../../src/ui/barPieceSt
 import { PAINT_PLANT } from '../../../src/ui/kit/kitCounts';
 import { textsUnpainted } from '../../../src/ui/kit/panel';
 import { drawnFor } from '../../../src/ui/kit/press';
-import { atlasRepacks } from '../../../src/ui/overlay/layer';
+import { uiScales } from '../../../src/ui/scale';
 import { perfHudSize, setPerfHud, setPerfHudSize } from '../../../src/ui/perfHud';
 import { realWait, type Lab, type Report, type Screen } from './lab';
 import { closeVillageHud, openVillageHud } from './uiVillageHud';
@@ -41,8 +42,8 @@ const CHANGES = [
 
 /** What the frames after a change of size showed. */
 interface Watched {
-  /** whether the atlas was emptied: every text and picture to paint again */
-  emptied: boolean;
+  /** whether the HUD's scale changed: its wrapped texts broken again, its pictures painted again */
+  refitted: boolean;
   /** the frames watched */
   frames: number;
   /** the frames drawn with some text or picture unpainted, and the most unpainted in one */
@@ -89,10 +90,10 @@ async function changeSize(lab: Lab, target: Screen, restored: boolean): Promise<
 
 /** The window put on `target` and its frames watched until the HUD has stood whole and still `QUIET_FRAMES`. */
 async function watchChange(lab: Lab, target: Screen, restored: boolean): Promise<Watched> {
-  const emptiedBefore = atlasRepacks.emptied;
+  const hudBefore = uiScales.hud;
   await changeSize(lab, target, restored);
   const watched: Watched = {
-    emptied: false, frames: 0, blank: 0, mostMissing: 0, mostMissingInBar: 0, blankFrames: [], left: [],
+    refitted: false, frames: 0, blank: 0, mostMissing: 0, mostMissingInBar: 0, blankFrames: [], left: [],
     swaps: 0, stillMaking: false,
   };
   const began = window.__labClock.realNow();
@@ -118,7 +119,7 @@ async function watchChange(lab: Lab, target: Screen, restored: boolean): Promise
     quiet = missing || swapped || pieces.making ? 0 : quiet + 1;
     await realWait(FRAME_MS);
   }
-  watched.emptied = atlasRepacks.emptied > emptiedBefore;
+  watched.refitted = uiScales.hud !== hudBefore;
   return watched;
 }
 
@@ -132,7 +133,7 @@ function lineOf(name: string, watched: Watched): string {
 /** What's wrong with what a change showed. */
 function problemsOf(name: string, watched: Watched): string[] {
   const problems: string[] = [];
-  if (!watched.emptied) problems.push(`${name}: the resize emptied no atlas, so nothing was measured`);
+  if (!watched.refitted) problems.push(`${name}: the resize changed no scale of the HUD, so nothing was measured`);
   if (watched.blank) {
     const named = watched.left.map((text) => JSON.stringify(text)).join(', ');
     problems.push(`${name}: ${watched.blank} frames were drawn with something unpainted `

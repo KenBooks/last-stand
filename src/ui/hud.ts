@@ -125,12 +125,15 @@ export function initHud(): void {
 
 /** The room the bag's panel leaves at the window's left (`--bag-room`, css px), where the bottom bar stands with the
  *  bag open (`#hud.bag`): read as the panel's size or the window's changes, never a frame (its width, not where it
- *  stands: it slides in from aside). */
+ *  stands: it slides in from aside). Read by an observer of the panel and the page, after the browser's layout: read
+ *  in the window's `resize`, before it, it laid the whole page out once more each frame of a drag, a tenth of a
+ *  village's live resize on the 3060 (#1236). */
 function fitBagBar(): void {
   const panel = $('.menu-right');
   const fit = () => $('#hud').style.setProperty('--bag-room', `${window.innerWidth - panel.getBoundingClientRect().width}px`);
-  new ResizeObserver(fit).observe(panel);
-  window.addEventListener('resize', fit);
+  const observer = new ResizeObserver(fit);
+  observer.observe(panel);
+  observer.observe(document.documentElement);
 }
 
 /** The HUD shown or not: a run's whole, or the lobby's, its minimap alone and with `practice` the run's bottom bar. */

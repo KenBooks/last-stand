@@ -71,8 +71,51 @@ export function shortName(name) {
   return parts.slice(-2).join('::') || name;
 }
 
-/** Each thread's name by `pid:tid`, from the trace's metadata. */
-function threadNames(events) {
+/** A script's file as a worker's name: its address's last part, its build's hash and its extension left off
+ *  (`.../barSculpt.worker-Ab12Cd.js` → `barSculpt.worker`). */
+export function scriptName(url) {
+  const file = url.split(/[?#]/)[0].split('/').pop() ?? '';
+  const withoutExtension = file.replace(/\.[cm]?[jt]s$/, '');
+  return withoutExtension.replace(/-[\w]{6,}$/, '') || url;
+}
+
+/** The scripts each thread ran by `pid:tid`: the addresses its calls name (`FunctionCall`'s `data.url`) and its JS
+ *  samples' functions' (`ProfileChunk`'s nodes, on the thread its `Profile` started on). */
+function scriptsRun(events) {
+  const urls = new Map();
+  const profileThreads = new Map();
+  const add = (key, url) => {
+    if (!url) return;
+    if (!urls.has(key)) urls.set(key, new Set());
+    urls.get(key).add(url);
+  };
+  for (const event of events) {
+    if (event.name === 'FunctionCall') add(`${event.pid}:${event.tid}`, event.args?.data?.url);
+    if (event.name === 'Profile') profileThreads.set(`${event.pid}:${event.id}`, `${event.pid}:${event.tid}`);
+    if (event.name !== 'ProfileChunk') continue;
+    const thread = profileThreads.get(`${event.pid}:${event.id}`);
+    const nodes = event.args?.data?.cpuProfile?.nodes ?? [];
+    for (const node of nodes) add(thread, node.callFrame?.url);
+  }
+  return urls;
+}
+
+/** Each worker thread's script by `pid:tid`: of the scripts it ran (`scriptsRun`), one named as a worker, else the
+ *  first. The trace names every worker `DedicatedWorker thread` alike, and a drag's 13 ms a frame of one couldn't
+ *  be told apart from the game's other workers (#1236). */
+function workerScripts(events, threads) {
+  const scripts = new Map();
+  for (const [key, urls] of scriptsRun(events)) {
+    if (!threads.get(key)?.startsWith('DedicatedWorker')) continue;
+    const all = [...urls];
+    const own = all.find((url) => /worker/i.test(scriptName(url))) ?? all[0];
+    scripts.set(key, scriptName(own));
+  }
+  return scripts;
+}
+
+/** Each thread's name by `pid:tid`, from the trace's metadata, a worker's with its script's (`workerScripts`). */
+export function threadNames(events) {
   const processes = new Map();
   const threads = new Map();
   for (const event of events) {
@@ -80,10 +123,13 @@ function threadNames(events) {
     if (event.name === 'process_name') processes.set(event.pid, event.args?.name ?? '?');
     if (event.name === 'thread_name') threads.set(`${event.pid}:${event.tid}`, event.args?.name ?? '?');
   }
+  const scripts = workerScripts(events, threads);
   const named = new Map();
   for (const [key, thread] of threads) {
     const pid = Number(key.split(':')[0]);
-    named.set(key, `${processes.get(pid) ?? pid} ${thread}`);
+    const script = scripts.get(key);
+    const own = script ? `${thread} ${script}` : thread;
+    named.set(key, `${processes.get(pid) ?? pid} ${own}`);
   }
   return named;
 }

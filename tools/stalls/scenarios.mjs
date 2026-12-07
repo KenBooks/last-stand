@@ -5,6 +5,7 @@ import {
   runOver, scoresShown,
 } from './page.mjs';
 import { latencyLine, pressInTurn, watchLatency } from './latency.mjs';
+import { drag } from './drag.mjs';
 import { goTo, skipTraining, walks } from './villageWalks.mjs';
 
 /** the keys held in turn while walking round the lobby, and how long each */
@@ -588,5 +589,5 @@ async function resolution(page, ms) {
 
 export const SCENARIOS = {
   fight, lobby, firing, firingPast, status, storm, hover, sweep, heroes, switch: switchHero, pause, choosing, hall,
-  walks, latency, resolution,
+  walks, latency, resolution, drag,
 };

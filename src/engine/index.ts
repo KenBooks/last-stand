@@ -6,6 +6,7 @@ import type { PerspectiveCamera, World } from './api/index.ts';
 import { Bridge, TUNE, type Grade } from './bridge';
 import { perfClock } from '../core/perfClock';
 import { cullForEngine } from '../world/doorways';
+import { sceneHeld } from './heldScene';
 import { farHandOver } from '../entities/models/farDetail';
 import { rustCallsReady } from './rustCalls';
 import { AHEAD, PIPELINES, pipelinesAside } from './pipelinesAside';
@@ -59,6 +60,13 @@ function screenPixels(): { width: number; height: number } {
     width: Math.max(1, Math.floor(window.innerWidth * ratio)),
     height: Math.max(1, Math.floor(window.innerHeight * ratio)),
   };
+}
+
+/** The canvas's width as this frame will draw it (`fitRustTargets`, in the frame's draw), for what's laid out
+ *  before the draw resizes it: the UI's panels (`pixelsWide` in ui/kit/panel.ts, #1236). */
+export function canvasWidthNext(): number {
+  if (!canvas) return 0;
+  return TUNE.screenCanvas ? screenPixels().width : canvas.width;
 }
 
 /**
@@ -198,6 +206,8 @@ export function fitRustTargets(width: number, height: number): void {
   const screen = TUNE.screenCanvas ? screenPixels() : { width, height };
   // (a size that would end drawing straight onto the screen held till the frame of light's making is made aside)
   ({ width, height } = RUST.bridge?.levels.sceneSize({ width, height }, screen, sceneAt) ?? { width, height });
+  // (the scene's targets kept while the window's size moves, #1236)
+  ({ width, height } = sceneHeld({ width, height }, screen, sceneAt, RUST.bridge?.levels.direct ?? false));
   const canvasFits = canvas.width === screen.width && canvas.height === screen.height;
   if (canvasFits && sceneAt.width === width && sceneAt.height === height) return;
   if (!canvasFits) {

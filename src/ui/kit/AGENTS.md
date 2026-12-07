@@ -231,14 +231,22 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   text and artwork settled. `Panel.refresh` keeps a deferred repaint pending and clears the old UVs until its
   replacement is ready. Each panel records the slot it sent to the engine, including when another panel repaints
   a shared label first. Check with `npm run lab -- resize --hud --cold --class warrior`.
-- **A box read in a tick is the window before's for the frames after the window's size or scale changes**: a
-  panel's styles are written at its new scale as the tree is refreshed, after the frame's ticks and its layout, so
-  what is laid out from another panel's box (`holdLayout`) is a frame or more behind then. The bottom bar's width
-  with the bag open was (`roomNow` in `ui/bottomBar.ts`: made for the old room, drawn a frame, made again).
+- **A frame whose scales moved writes the panels at the new scale before its ticks read a box** (`rescaleAhead`,
+  `RESIZE_AHEAD.rescale`): written as the tree was refreshed, after the ticks, a box they read was the scale
+  before's, and what's laid out from it was a frame or more behind (the stash's cells sized from their grid's width
+  drew the inventory's first row 4 wide in half a drag's frames; the bottom bar's width with the bag open). **The UI
+  is laid out at the ratio the frame will draw at** (`pixelsWide`, `RESIZE_AHEAD.ratio`: `canvasWidthNext` in
+  `engine/index.ts`): the panels are refreshed before the frame's draw resizes the canvas, and its width before
+  over the window's new width drew every panel scaled and moved for that frame (the skill bar's flicker in a drag,
+  #1236). `lab resize --drag --bag --canary` plants both (`docs/agents/ui-resize.md`).
 - **A frame can be asked to paint every text, however many** (`paintWhole` in `kitCounts.ts`, for the frame
   about to be painted): asked where a whole screen's pictures change at once, by `refreshPanels` when the atlas
-  was emptied for a new ratio (`atlasRepacks.emptied`: a window's new size, full screen) and by the bottom bar as
-  its pieces are shown. Held to the frame's paints (8 once 1.5 ms are spent), a resized HUD was drawn blank in parts
+  was emptied (`atlasRepacks.emptied`: full of slots given back, or too small) and by the bottom bar as its pieces
+  are shown. A new ratio no longer empties it: a text painted at another is drawn stretched till the window's size
+  stands (`mayRestale`), and one with nothing painted (broken again at its new width) is painted at once in the
+  3 frames after the scales are fitted (`REFITTED_FRAMES`, #1236; `docs/agents/ui-resize.md`). **A shut panel's
+  children wait while the size moves** (`followKidsOf` in `sheet.ts`): unseen, the stowed lobby's inventory and
+  stash sent 90 changes a frame of a drag. Held to the frame's paints (8 once 1.5 ms are spent), a resized HUD was drawn blank in parts
   for the frames its paints took (from play: "when toggling full screen, it flashes"): one longer frame now, in a
   change of size that is the browser's own long frame already. Not for a page being made (the guide's first frames
   are what the budget is for). `lab resize --hud` holds every frame after a resize whole (its canary,

@@ -9,6 +9,7 @@
 // stood in pieces (from play: "when it first appears, it shows in pieces, rather than whole").
 import { sculptPiece, type Piece, type PieceName } from './barPieces.ts';
 import { waitsFor } from './kit/svgArt';
+import { sizeMoving } from './scale';
 
 /** How opaque each pixel is down the two columns a moulding's run is cut from (`runColumn`). */
 export interface RunEdges { first: Uint8Array; last: Uint8Array }
@@ -56,9 +57,14 @@ const SETS_KEPT = 3;
  *  little after its lobby, whole all the same, sooner than its load is any longer */
 const READY_MOST_MS = 1500;
 
-/** The lab's canaries: each piece shown as it comes, and one set kept with none made ahead, both as before
- *  (`lab resize --hud --canary`, `lab barshow --canary`). */
-export const SCULPT_PLANT = { piecemeal: false, oneSet: false };
+/** The lab's canaries: each piece shown as it comes, one set kept with none made ahead, and pieces made while the
+ *  window's size moves, all as before (`lab resize --hud --canary`, `lab barshow --canary`, `lab resize --drag
+ *  --canary`). */
+export const SCULPT_PLANT = { piecemeal: false, oneSet: false, whileMoving: false };
+/** how many pieces were handed to the maker while the window's size moved, before their scale had stood its
+ *  moment (the lab's, `lab resize --drag`): a scale that stood `SETTLE_MS` has its set made, the height alone still
+ *  moving or not */
+export const SCULPTED_MOVING = { count: 0 };
 /** How the loading screen's wait went (the lab's, `lab resize --hud`): whether it was waited at all, and whether
  *  a set of pieces was made and none was still to come as the wait ended. */
 export const BAR_BOOT = { waited: false, whole: false };
@@ -82,6 +88,8 @@ let serial = 0;
 const waiting: (() => void)[] = [];
 let settled: (() => void) | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** whether the wait set asks at once: a piece wanted has none of any scale yet */
+let timerFresh = false;
 let worker: Worker | null | undefined;
 
 /** A scale's key: its pixels a px of the HUD to a ten thousandth (two readings of one scale agree to less). */
@@ -119,8 +127,13 @@ function inUse(key: string): boolean {
 }
 
 /** The set of the scale drawn counts as the last used, and the sets past `SETS_KEPT` are let go, the one used
- *  longest ago first, never one in use; so are the pieces come for a scale the screen has left. */
+ *  longest ago first, never one in use; so are the pieces come for a scale the screen has left, and those wanted
+ *  at one: let go by `ask` alone, which waits while the size moves, a drag's every scale stayed wanted, 11 more
+ *  pieces a frame, each `want` walking them all. */
 function tidy(): void {
+  for (const [old, job] of [...wanted]) {
+    if (!inUse(keyOf(job.ratio))) wanted.delete(old);
+  }
   const key = keyOf(shownAt);
   const set = kept.get(key);
   if (set) {
@@ -163,7 +176,7 @@ function take(job: Job, piece: Piece): void {
     next.set(job.name, madeOf(piece, job.ratio));
     coming.set(key, next);
   }
-  ask();
+  ask(false);
   if (!busyAt(job.ratio) || SCULPT_PLANT.piecemeal) showSet(job.ratio);
   if (!busyAt(shownAt)) {
     for (const resolve of waiting.splice(0)) resolve();
@@ -190,7 +203,7 @@ function maker(): Worker | null {
       worker = null;
       for (const [key, job] of making) wanted.set(key, job);
       making.clear();
-      ask();
+      ask(true);
     };
   } catch {
     worker = null;
@@ -207,20 +220,32 @@ function send(key: string, job: Job): void {
   else setTimeout(() => take(job, sculptPiece(job.name, job.ratio)), 0);
 }
 
-/** The pieces wanted are asked for: every one of the scale drawn at once, and of any other scale one at a time and
- *  only while none of the scale drawn waits (the maker takes them in turn: a set made ahead never holds up the
- *  pieces the screen is waiting for by more than one piece). Those wanted at a scale of no use any more are let go. */
-function ask(): void {
+/** The pieces wanted are asked for: every one of the scale drawn at once where it has `stood` its moment (`want`'s
+ *  wait), else one at a time, the scale drawn's first (the maker takes them in turn: a set made ahead never holds
+ *  up the pieces the screen is waiting for by more than one piece). Those wanted at a scale of no use any more are
+ *  let go. Asked for whole as each piece came, a window's drag handed the maker a set for every scale it passed,
+ *  and the last size's waited behind them past the second after it stood (`lab resize --drag --hand`, #1236). */
+function ask(stood: boolean): void {
   for (const [key, job] of [...wanted]) {
     if (!ofUse(job.ratio)) wanted.delete(key);
-    else if (sameScale(job.ratio, shownAt)) send(key, job);
+    else if (stood && sameScale(job.ratio, shownAt)) send(key, job);
   }
   if (making.size) return;
-  const [next] = wanted;
-  if (next) send(next[0], next[1]);
+  const next = [...wanted].find(([, job]) => sameScale(job.ratio, shownAt)) ?? [...wanted][0];
   // (every piece wanted let go, none being made: no piece will come to say so. A scale the bar left before it had
   // stood its moment, a narrow row's and back, left the lab waiting for its pieces for good)
-  else allCome();
+  if (!next) {
+    allCome();
+    return;
+  }
+  // (none while the window's size moves: `want`'s wait asks for them once it stands. Sent one after another as
+  // each came, a window dragged hard by its edge had the maker sculpt the scale of the moment the whole drag long,
+  // 8 to 20 ms of a core a frame, and each piece painted again on the page as it came, for scales gone a frame
+  // later: #1236, "FPS drops to 30 if I resize aggressively"; `npm run stalls -- --scenario drag`)
+  const moving = !stood && sizeMoving();
+  if (moving && !SCULPT_PLANT.whileMoving) return;
+  if (moving) SCULPTED_MOVING.count++;
+  send(next[0], next[1]);
 }
 
 /** A picture of `name` is being painted at `ratio` pixels a px of the HUD: the piece is wanted at it. */
@@ -240,11 +265,17 @@ export function want(name: PieceName, ratio: number): void {
   if (!settled) waitsFor(new Promise<void>((resolve) => (settled = resolve)));
   wanted.set(key, job);
   if (timer !== null) clearTimeout(timer);
-  const fresh = [...wanted.values()].some((asked) => !pieceAt(asked.name, asked.ratio));
+  // (a piece of no scale at all is asked for at once, and so is the rest with it; told by the one wanted now and
+  // the wait it found: told by every piece wanted, each frame of a drag walked them all, `pieceAt` and `keyOf` some
+  // 0.6 ms of it)
+  timerFresh = timerFresh || !pieceAt(name, ratio);
+  // (the canary's: the maker kept busy the drag long, whether or not a scale stood in it to start its chain)
+  if (SCULPT_PLANT.whileMoving) ask(false);
   timer = setTimeout(() => {
     timer = null;
-    ask();
-  }, fresh ? 0 : SETTLE_MS);
+    timerFresh = false;
+    ask(true);
+  }, timerFresh ? 0 : SETTLE_MS);
 }
 
 /** The bar is drawn at `ratio` pixels a px of the HUD from now on, and the set for `ahead` (the whole screen's,

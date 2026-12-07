@@ -6,11 +6,11 @@
 import { G } from '../../state';
 import { frameRect, overFrame } from '../../core/renderer';
 import { OVERLAY_ROW, overlayRepack, overlayRows } from '../../engine/overlay';
-import { uiScales } from '../scale';
+import { sizeMoving, uiScales } from '../scale';
 import { sendOutline } from './outline';
 import {
-  atlasCrowded, atlasReady, atlasSide, clearAtlas, crowdedWhy, fits, freeSlot, paintAt, sendPainted, takeSlot,
-  uploadSlot, type Slot,
+  atlasCrowded, atlasOutgrown, atlasReady, atlasSide, clearAtlas, crowdedWhy, fits, freeSlot, paintAt, sendPainted,
+  takeSlot, uploadSlot, type Slot,
 } from './atlas';
 
 /**
@@ -213,16 +213,19 @@ const atlasDrains: (() => void)[] = [];
 export function onAtlasDrain(fn: () => void): void { atlasDrains.push(fn); }
 function drainCaches(): void { for (const fn of atlasDrains) fn(); }
 
-/** The atlas emptied for every label to be painted again as it's next shown: at a new ratio (each takes a slot of
- *  another size, and the old sizes' shelves would stay taken: a move to another monitor changes the canvas's
- *  ratio, a resize the UI's scale), or packed again when it's full of slots given back. */
+/** The atlas packed again, every label painted moved on the GPU (`moveLabels`): full of slots given back, or grown
+ *  for a ratio that wants a larger one; emptied for every label to be painted again as it's next shown where the
+ *  engine has no atlas yet (or a canary asks). A label keeps the pixels it was painted at, drawn stretched to the
+ *  ratio it's drawn at now till it's painted again (`Label.drawnFrom`): emptied at every new ratio, a window dragged
+ *  by its edge painted every text of the UI again each frame its scale changed (#1236). */
 function restartAtlas(ratio: number): void {
   drainCaches();
   atlasRepacks.count++;
   const newRatio = ratio !== atlasRatio;
   atlasRepacks.why = newRatio ? 'a new ratio' : crowdedWhy();
   atlasRatio = ratio;
-  if (!newRatio && !atlasPlant.repaint && moveLabels(ratio)) return;
+  const empties = atlasPlant.repaint || (newRatio && atlasPlant.emptyAtRatio);
+  if (!empties && moveLabels(ratio)) return;
   atlasRepacks.emptied++;
   clearAtlas(ratio);
   for (const l of labels) {
@@ -281,17 +284,23 @@ export function keepAtlas(): void {
   if (atlasPlant.notByPanels && !inLayout) return;
   const ratio = G.renderer.getPixelRatio();
   const most = ratio * Math.max(uiScales.hud, uiScales.ui);
-  if (most !== atlasRatio || atlasCrowded()) restartAtlas(most);
+  if (most === atlasRatio && !atlasCrowded()) return;
+  // (a new ratio the atlas holds is only noted: what's painted stays where it is, painted again in its turn)
+  const repacks = atlasRatio === 0 || atlasCrowded() || atlasOutgrown(most) || atlasPlant.emptyAtRatio;
+  if (repacks) restartAtlas(most);
+  else atlasRatio = most;
 }
 
 /** How many times the atlas was packed again and why the last time (a harness's count: `lab guidewalk`), how many
- *  labels were moved, and how many times it was emptied for every label to be painted again (a new ratio's). */
+ *  labels were moved, and how many times it was emptied for every label to be painted again (no engine's atlas to
+ *  move them in yet, or a canary's). */
 export const atlasRepacks = { count: 0, why: '', moved: 0, emptied: 0 };
 
 /** A lab canary's: the panels' frame keeps no atlas, as the game's step alone kept it before; a repack paints every
  *  label again, as before the engine moved them; a move copies from this many px right of the label (`lab
- *  guidewalk`). */
-export const atlasPlant = { notByPanels: false, repaint: false, moveOff: 0 };
+ *  guidewalk`); a new ratio empties the atlas for every label to be painted again, as before #1236 (`lab resize
+ *  --drag --canary`). */
+export const atlasPlant = { notByPanels: false, repaint: false, moveOff: 0, emptyAtRatio: false };
 
 /** The atlas packed again now, as a full one is (a harness's: `lab guidewalk` holds a still page's frame to the one
  *  before). */
@@ -325,9 +334,25 @@ function putRow(
   rows[off + 8] = alpha;
 }
 
+/** how many labels painted at another ratio are painted again at this one a frame (those with nothing painted, or
+ *  painted before the fonts loaded, are painted whatever the count): a window dragged by its edge is a new ratio
+ *  every frame, and every label shown painted again each frame was the drag's work (#1236) */
+const RESTALE_A_FRAME = 8;
+let restaleLeft = RESTALE_A_FRAME;
+
+/** Whether `label` is to be painted at `paint` now: it has nothing painted, or was painted before the fonts
+ *  loaded, or at another ratio and this frame's count of those isn't spent. */
+function repaints(label: Label, paint: number): boolean {
+  if (!label.slot || !label.painted || label.paintedFonts !== fontLoads) return true;
+  if (label.painted === paint) return false;
+  // (drawn stretched while the window's size moves, painted sharp once it stands)
+  return !sizeMoving() && restaleLeft-- > 0;
+}
+
 /** Every label where it shows now, painted where it changed, into this frame's draw (after the camera moved). */
 export function layoutLabels(): void {
   const ratio = G.renderer.getPixelRatio();
+  restaleLeft = RESTALE_A_FRAME;
   inLayout = true;
   keepAtlas();
   inLayout = false;
@@ -350,18 +375,20 @@ export function layoutLabels(): void {
       for (const q of composed.quads) {
         if (q.w <= 0 || q.h <= 0) continue;
         const src = q.source;
-        if (src.painted !== paint || src.paintedFonts !== fontLoads) src.paint(paint);
+        if (repaints(src, paint)) src.paint(paint);
         const slot = src.slot;
-        if (!slot) continue;
+        if (!slot || !src.painted) continue;
+        // (read where it was painted, at its own ratio: drawn stretched to this one till it's painted again)
+        const at = src.painted;
         const srcSize = src.size;
-        const srcPw = Math.ceil(srcSize.w * paint), srcPh = Math.ceil(srcSize.h * paint);
-        const u0 = q.sx !== undefined ? (slot.x + q.sx * paint) / side : slot.x / side;
-        const v0 = q.sy !== undefined ? (slot.y + q.sy * paint) / side : slot.y / side;
+        const srcPw = Math.ceil(srcSize.w * at), srcPh = Math.ceil(srcSize.h * at);
+        const u0 = q.sx !== undefined ? (slot.x + q.sx * at) / side : slot.x / side;
+        const v0 = q.sy !== undefined ? (slot.y + q.sy * at) / side : slot.y / side;
         const u1 = q.sx !== undefined
-          ? (slot.x + Math.min(srcPw, (q.sx + (q.sw ?? srcSize.w)) * paint)) / side
+          ? (slot.x + Math.min(srcPw, (q.sx + (q.sw ?? srcSize.w)) * at)) / side
           : (slot.x + srcPw) / side;
         const v1 = q.sy !== undefined
-          ? (slot.y + Math.min(srcPh, (q.sy + (q.sh ?? srcSize.h)) * paint)) / side
+          ? (slot.y + Math.min(srcPh, (q.sy + (q.sh ?? srcSize.h)) * at)) / side
           : (slot.y + srcPh) / side;
         const qw = q.w * l.scale * paint, qh = q.h * l.scale * paint;
         const qx = x + q.x * l.scale * paint, qy = y + q.y * l.scale * paint;
@@ -377,18 +404,20 @@ export function layoutLabels(): void {
       }
       continue;
     }
-    if (l.painted !== paint || l.paintedFonts !== fontLoads) l.paint(paint);
+    if (repaints(l, paint)) l.paint(paint);
     const slot = l.slot;
-    if (!slot) continue;
-    // (in canvas pixels; on whole pixels when it's drawn at its size, so each texel falls on one)
+    if (!slot || !l.painted) continue;
+    // (in canvas pixels; on whole pixels when it's drawn at its size, so each texel falls on one; read where it was
+    // painted, at its own ratio, drawn stretched to this one till it's painted again)
     const pw = Math.ceil(w * paint), ph = Math.ceil(h * paint);
+    const sw = Math.ceil(w * l.painted), sh = Math.ceil(h * l.painted);
     l.box.x = x / ratio;
     l.box.y = y / ratio;
     l.box.w = w * l.scale * k;
     l.box.h = h * l.scale * k;
     ensureRows(n + 1);
-    putRow(n++, x, y, pw * l.scale, ph * l.scale, slot.x / side, slot.y / side, (slot.x + pw) / side,
-      (slot.y + ph) / side, l.alpha);
+    putRow(n++, x, y, pw * l.scale, ph * l.scale, slot.x / side, slot.y / side, (slot.x + sw) / side,
+      (slot.y + sh) / side, l.alpha);
   }
   filled = n;
 }
