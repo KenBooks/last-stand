@@ -4,14 +4,17 @@
 // its lit art risen in it from its foot as far as the charge. Each is placed where its module writes its transform
 // (css px), its tip there as the browser's is (`margin: -2px 0 0 -3px`), as large as the browser draws it (32 css
 // px, never zoomed). Their art is the page's own (`--cursor-art`, `--cursor-hand-art` in `index.html`).
-import { Panel, layer } from './kit/panel';
+import { LAYERS, Panel, layer } from './kit/panel';
 import { SheetTree, type Painted, type Sheet } from './kit/sheet';
 import { runsOnTheClock } from './kit/sheetDirty';
 import { uiScales } from './scale';
 import type { PanelStyle } from '../engine/ui';
 
-/** the Alt cursor's layer (`z-index: 150`: over every other but the turn notice's) and the charge's (`60`) */
-const ALT_LAYER = 150;
+/** the Alt cursor's layer (over every other but the turn notice's: one over a dragged item's picture, which the page's
+ *  `z-index: 150` shared a number with and stood over as an element; drawn in the drag's own layer, #1251, the
+ *  picture, made after it, was drawn over the cursor, and `lab village --only itemsDragged`, which counts what's left
+ *  in that layer once a drag is over, read "1 of the drag's pictures left" after every drop) and the charge's (`60`) */
+const ALT_LAYER = LAYERS.drag + 1;
 const CHARGE_LAYER = 60;
 /** the art's side and where its tip stands in it (css px) */
 const SIDE = 32;

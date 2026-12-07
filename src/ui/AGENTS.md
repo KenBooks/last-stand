@@ -150,7 +150,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   `#charge-cursor`, a bow's charge) are drawn by the engine, their art read from the page's `--cursor-art` and
   `--cursor-hand-art` as images, placed by the page's transform (its tip 3, 2 px in) at 32 css px; the charge's
   hand risen by its `b`'s `translateY` share, in 32 steps so a charge paints 32 pictures at most. The page's are
-  out of sight (`.kit-mirror`); `lab cursor` and `lab staffs` read where the engine draws them (`boxOf`).
+  out of sight (`.kit-mirror`); `lab cursor` and `lab staffs` read where the engine draws them (`boxOf`). The Alt
+  cursor has a layer of its own over a dragged item's (`ALT_LAYER`, `LAYERS.drag` + 1): in the drag's own layer
+  from #1251, a dragged picture, made after it, was drawn over the cursor, and `lab village` counted the cursor's
+  room as a picture the drag left behind.
 - `decisionAside.ts`: with the inventory open between waves on a desktop the choice after a wave stands in the
   middle of the room the bag's panel leaves, as the bottom bar does (`besideBag`, `roomNow` in `barRoom.ts`), no
   wider than that room, and glides there and back over 0.3 s, at once under reduced motion (from the owner: "if we
