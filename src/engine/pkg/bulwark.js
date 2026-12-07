@@ -969,6 +969,24 @@ export class Engine {
         return ret >>> 0;
     }
     /**
+     * How many of the screen's cells the particles drawn marked a frame or two ago, then how many there are
+     * (`Gpu::low_cells_marked`).
+     * @returns {Uint32Array}
+     */
+    low_cells_marked() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.engine_low_cells_marked(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayU32FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export3(r0, r1 * 4, 4);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
      * No outline from the next frame on.
      */
     no_outline() {
@@ -1262,6 +1280,15 @@ export class Engine {
         wasm.engine_ready_material_quarter(this.__wbg_ptr, material, skinned, raw);
     }
     /**
+     * A material's pipeline that draws it again at the screen's pixels (`set_sharp_drawn`) made ahead of its
+     * first draw there, for a mesh that's `skinned` or not: a game asks as it readies what bears lettering.
+     * @param {number} material
+     * @param {boolean} skinned
+     */
+    ready_material_sharp(material, skinned) {
+        wasm.engine_ready_material_sharp(this.__wbg_ptr, material, skinned);
+    }
+    /**
      * Where the page writes the frame's records, with room for `count` of them. Growing it moves this module's
      * memory: the page takes its views of it again after each call.
      * @param {number} count
@@ -1506,9 +1533,10 @@ export class Engine {
      * the plain levels alone, and straight onto the screen.
      * @param {boolean} plain
      * @param {boolean} direct
+     * @param {boolean} bare
      */
-    set_lit_mode(plain, direct) {
-        wasm.engine_set_lit_mode(this.__wbg_ptr, plain, direct);
+    set_lit_mode(plain, direct, bare) {
+        wasm.engine_set_lit_mode(this.__wbg_ptr, plain, direct, bare);
     }
     /**
      * The grade's look, a game's own over the frame (`Gpu::set_look`).
@@ -1526,6 +1554,14 @@ export class Engine {
      */
     set_looks_apart(on) {
         wasm.engine_set_looks_apart(this.__wbg_ptr, on);
+    }
+    /**
+     * What's drawn at a quarter of the screen's pixels laid over the cells it's drawn in alone, or over all of the
+     * screen (`Gpu::set_low_cells`).
+     * @param {boolean} on
+     */
+    set_low_cells(on) {
+        wasm.engine_set_low_cells(this.__wbg_ptr, on);
     }
     /**
      * The marks laid on the world's surfaces (`Engine::set_marks`: `count` of `marks::FLOATS` numbers each).
@@ -1664,6 +1700,16 @@ export class Engine {
         wasm.engine_set_quality(this.__wbg_ptr, samples, shadow_size);
     }
     /**
+     * What a game marks as bearing lettering (its records' `SHARP` flag, 8192: a sign's painted face, a label)
+     * drawn again at the screen's pixels where the scene is drawn at a share of them and laid onto the screen
+     * (`Gpu::set_sharp_drawn`): a far sign's letters, a few of the scene's pixels tall, are no laying's to bring
+     * back. Its pipelines are asked for ahead (`ready_material_sharp`).
+     * @param {boolean} on
+     */
+    set_sharp_drawn(on) {
+        wasm.engine_set_sharp_drawn(this.__wbg_ptr, on);
+    }
+    /**
      * The frame's sight, for the fog over what a watcher doesn't see (`Gpu::set_sight`).
      * @param {Float32Array | number[]} numbers
      * @param {Uint16Array | number[]} rays
@@ -1726,6 +1772,26 @@ export class Engine {
             throw e;
         }
         wasm.engine_set_sprites(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * How a scene drawn at fewer pixels than the screen is laid onto it: through a cubic (`cubic`, its share
+     * of the laying, 0 to 1: five reads a pixel, as sharp as the scene's own pixels) and by one filtered read,
+     * which blurs it, for the rest; the cubic's `pull` (0.5
+     * Catmull-Rom's, more is sharper), whether it's held to the range of the texels round a pixel (`held`, a
+     * read more: no line of overshoot along an edge), and whether the frame's grain is added as it's laid
+     * (`grain_after`: a grain a screen pixel, where the grade's is a scene pixel scaled up with the frame);
+     * and how much finer the scene's maps are read for the scaling (`finer`: at 1 at the level a frame drawn at
+     * every screen pixel reads them, at 0 at the coarser one the scene's own pixels pick); and how far the laid
+     * frame is sharpened by the four pixels round each (`sharp`, 0 to 1: four reads a pixel more, 0 none).
+     * @param {number} cubic
+     * @param {number} pull
+     * @param {boolean} held
+     * @param {boolean} grain_after
+     * @param {number} finer
+     * @param {number} sharp
+     */
+    set_upscale(cubic, pull, held, grain_after, finer, sharp) {
+        wasm.engine_set_upscale(this.__wbg_ptr, cubic, pull, held, grain_after, finer, sharp);
     }
     /**
      * @param {number} id
@@ -3722,7 +3788,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_2524(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_2547(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -4506,28 +4572,28 @@ function __wbg_get_imports() {
             arg0.writeTexture(arg1, getArrayU8FromWasm0(arg2, arg3), arg4, arg5);
         }, arguments); },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 116, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2499);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 117, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_2522);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 56, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1344);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 57, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1367);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 60, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1349);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 61, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1372);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 56, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1344_297);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 57, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1367_302);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 56, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1344_298);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 57, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1367_303);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0) {
@@ -4560,18 +4626,18 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_1349(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_1349(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_1372(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_1372(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_2524(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_2524(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_2547(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_2547(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_2499(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_2522(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_2499(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_2522(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4582,10 +4648,10 @@ function __wasm_bindgen_func_elem_2499(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1344(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1367(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1344(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1367(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4596,10 +4662,10 @@ function __wasm_bindgen_func_elem_1344(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1344_297(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1367_302(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1344_297(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1367_302(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -4610,10 +4676,10 @@ function __wasm_bindgen_func_elem_1344_297(arg0, arg1, arg2) {
     }
 }
 
-function __wasm_bindgen_func_elem_1344_298(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_1367_303(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_1344_298(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_1367_303(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
