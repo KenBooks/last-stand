@@ -1,10 +1,10 @@
 // The village's minimap by night (from the owner: "minimap needs to account for time of day and show night version
-// of it too... with street lights etc"): the plan dimmed to a moonlit blue, then the light of the street lamps, the
-// hall's torches, the campfire and the cottages' windows laid over it warm, as each lights the village at night. The
+// of it too... with street lights etc"): the plan dimmed to a moonlit blue, then the light of the street lamps and
+// the campfire laid over it warm (not the cottages' windows nor the hall's torches: from the owner, the windows'
+// "look like cars" and the torches "are not that bright"), as each lights the village at night. The
 // plan is kept by day and by night, each a picture of its own (villageMinimap.ts), the night's laid over the day's by
 // how far into the night the hour is, in steps: the map is painted again as a step goes by, never each frame.
-import { CAMPFIRE, COTTAGES } from '../data/village';
-import { COTTAGE } from '../world/villagePlan';
+import { CAMPFIRE } from '../data/village';
 import { G } from '../state';
 
 /** how finely the night's share is followed: the map is painted again once a step goes by (an evening's light
@@ -17,13 +17,8 @@ const MOONLIT = 'rgb(86,98,146)';
  *  middle is (0 to 1), and the flame's own spot (m) */
 const LIGHTS = {
   lamp: { colour: [255, 184, 112], reach: 4.6, strength: 0.62, flame: 0.28 },
-  torch: { colour: [255, 160, 84], reach: 2.4, strength: 0.5, flame: 0.18 },
   fire: { colour: [255, 140, 60], reach: 5.2, strength: 0.7, flame: 0 },
-  window: { colour: [255, 196, 120], reach: 1.7, strength: 0.42, flame: 0 },
 } as const;
-/** how far out a cottage's windows' light is laid, from its walls' middle (m past its eave), and how far apart along
- *  its wall (a share of the wall's length either side of its middle) */
-const WINDOWS = { out: 0.5, along: 0.26 };
 
 /** One kind of light the night's plan shows. */
 type Light = (typeof LIGHTS)[keyof typeof LIGHTS];
@@ -37,7 +32,7 @@ export function minimapNight(): number {
 /** What the night's plan is drawn with, to tell when it's out of date: the lamps the village has been built with. */
 export function nightLightsKey(): string {
   const village = G.arena?.village;
-  return village ? `${village.lanterns.length}|${village.hallTorches.length}` : 'none';
+  return village ? `${village.lanterns.length}` : 'none';
 }
 
 /** The plan drawn on `c` dimmed to the night's, over `cover` m round its middle at `s` px a metre. */
@@ -66,34 +61,12 @@ function pool(c: CanvasRenderingContext2D, s: number, x: number, z: number, ligh
   c.fill();
 }
 
-/** Where a cottage's windows' light falls: before its front wall and behind its back one, two along each. */
-function windowsOf(cottage: (typeof COTTAGES)[number]): [number, number][] {
-  const size = cottage.size;
-  const out = (COTTAGE.d / 2 + COTTAGE.eave + WINDOWS.out) * size;
-  const along = COTTAGE.w * WINDOWS.along * size;
-  const sin = Math.sin(cottage.facing), cos = Math.cos(cottage.facing);
-  const spots: [number, number][] = [];
-  for (const side of [-1, 1]) {
-    for (const across of [-1, 1]) {
-      // (the cottage's own x along its front, its z out of it: turned by its facing)
-      const localX = across * along, localZ = side * out;
-      spots.push([cottage.x + localX * cos + localZ * sin, cottage.z - localX * sin + localZ * cos]);
-    }
-  }
-  return spots;
-}
-
-/** The night's lights over the plan on `c`, `s` px a metre: the street lamps, the hall's torches (its roof isn't
- *  drawn, `villageMinimapHall.ts`), the campfire and the cottages' windows, each added onto the plan. */
+/** The night's lights over the plan on `c`, `s` px a metre: the street lamps, and the campfire, each added onto the plan. */
 export function lightTheNight(c: CanvasRenderingContext2D, s: number): void {
   c.save();
   c.globalCompositeOperation = 'lighter';
-  for (const cottage of COTTAGES) {
-    for (const [x, z] of windowsOf(cottage)) pool(c, s, x, z, LIGHTS.window);
-  }
   pool(c, s, CAMPFIRE[0], CAMPFIRE[1], LIGHTS.fire);
   const village = G.arena?.village;
-  for (const torch of village?.hallTorches ?? []) pool(c, s, torch.x, torch.z, LIGHTS.torch);
   for (const lamp of village?.lanterns ?? []) pool(c, s, lamp.x, lamp.z, LIGHTS.lamp);
   c.restore();
 }
