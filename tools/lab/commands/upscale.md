@@ -106,8 +106,11 @@ and 1.36 at 50%, 1.86 and 2.02 at 25%; with the maps read finer 0.99, 1.89 and 3
 for pixels with no light in them (their brightest channel 12 of 255 or under) whose ring is lit all round (eight
 points a scene pixel and two more away, each 40 or over), over the frame's lower half, the ground before him:
 a dark place is dark all round, a dark line runs on through its ring, and above the ground a leaf in shade
-against the sky is such a pixel too (78 in a million of the whole frame). At most 60 in a million
-(`SPECKS_MOST`). The village over the shoulder at Very low reads 3 at every pixel and 0 at 25%; the rooms 0 to 8.
+against the sky is such a pixel too (78 in a million of the whole frame). A laid frame may have at most 60 in a
+million (`SPECKS_MOST`) over what the same moment drawn at every pixel has, and that frame at most 150
+(`WHOLE_SPECKS_MOST`): by night a lamp-lit tuft's gaps show the unlit ground behind, the scene's own dark pixels
+among lit ones (the village at midnight 78 at every pixel, 58 at 75%, 5 at 25%: held to 60 like a laid frame, it
+failed a frame main draws the same). The village over the shoulder at Very low reads 3 at every pixel and 0 at 25%; the rooms 0 to 8.
 **`--canary-specks`** shades the meadow's blades by their coordinates as they reach a pixel (`rust.grassHeld` 0:
 314 and 529 there), which must be caught: at 4 samples a pixel a blade seen edge on was a row of black dots.
 

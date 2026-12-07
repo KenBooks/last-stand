@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { darkSpecks, reachFor } from '../page/darkSpecks.ts';
+import { specksProblems } from '../page/upscaleSpecks.ts';
 
 /** A grey frame `side` pixels square at `level`, the pixels `dark` lists (column, row) black. */
 function frameOf(side, level, dark = []) {
@@ -43,4 +44,18 @@ test('a ring is read further the smaller the scene\'s share', () => {
   assert.equal(reachFor(1), 3);
   assert.equal(reachFor(0.5), 4);
   assert.equal(reachFor(0.25), 6);
+});
+
+test('a laid frame is held to the frame at every pixel, which has a ceiling of its own', () => {
+  const night = [{ share: 1, inMillion: 78 }, { share: 0.75, inMillion: 58 }, { share: 0.25, inMillion: 5 }];
+  assert.deepEqual(specksProblems(night), []);
+  const speckled = [{ share: 1, inMillion: 3 }, { share: 0.5, inMillion: 40 }, { share: 0.25, inMillion: 529 }];
+  const laid = specksProblems(speckled);
+  assert.equal(laid.length, 1);
+  assert.match(laid[0], /at 25% .* 529 pixels in a million, at most 63/);
+  const everywhere = [{ share: 1, inMillion: 498 }, { share: 0.75, inMillion: 332 }, { share: 0.25, inMillion: 706 }];
+  const both = specksProblems(everywhere);
+  assert.equal(both.length, 2);
+  assert.match(both[0], /at every pixel .* 498 pixels in a million, at most 150/);
+  assert.match(both[1], /at 25% .* 706 pixels in a million, at most 558/);
 });
