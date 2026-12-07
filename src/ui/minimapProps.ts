@@ -5,6 +5,7 @@
 // prop's builder marks one of its circles with its shape (`Obstacle.mark`, types.ts); a prop of several circles
 // marks the others `part`. Its colour is its material's, the same on every battleground (`minimapPropKit.ts`).
 import { mulberry } from '../util';
+import { bareTree } from './minimapBareTree';
 import type { Obstacle, PropMark } from '../types';
 import {
   PROP_LOOK, barrel, bevel, box, carved, crown, disc, dome, faceted, flame, glow, light, lightFor, limb, line,
@@ -247,36 +248,8 @@ const cross: Painter = (c, mark, _o, px) => {
   bevel(c, px, shape, PROP_LOOK.stone, 0.9);
 };
 
-/** A dead tree: its bare limbs tapering from the trunk, forking as they go, lit along their tops. */
-const deadTree: Painter = (c, mark, o, px) => {
-  const rng = seedAt(o);
-  const reach = mark.size ?? 2;
-  const limbs: Path2D[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + rng() * 0.6;
-    const long = reach * (0.6 + rng() * 0.4);
-    const ex = Math.cos(a) * long, ez = Math.sin(a) * long;
-    limbs.push(limb(0, 0, 0.42, ex, ez, 0.06));
-    const fork = a + (rng() < 0.5 ? 0.6 : -0.6);
-    const mx = ex * 0.55, mz = ez * 0.55;
-    limbs.push(limb(mx, mz, 0.18, mx + Math.cos(fork) * long * 0.4, mz + Math.sin(fork) * long * 0.4, 0.04));
-  }
-  c.save();
-  c.shadowColor = PROP_LOOK.shadow;
-  c.shadowBlur = 2;
-  c.shadowOffsetX = 1.4;
-  c.shadowOffsetY = 1.8;
-  c.lineWidth = px * 1.4;
-  c.strokeStyle = PROP_LOOK.ink;
-  for (const path of limbs) c.stroke(path);
-  c.restore();
-  for (const path of limbs) {
-    c.fillStyle = sheen(c, PROP_LOOK.bark, reach, 0, 0, 1.5, 0.8);
-    c.fill(path);
-  }
-  const trunk = round(0.36);
-  solid(c, px, dome(c, PROP_LOOK.bark, 0.36, 0, 0, 1.6, 0.8), trunk);
-};
+/** A dead tree: its bare limbs forking into twigs, its shadow on the ground (`minimapBareTree.ts`). */
+const deadTree: Painter = (c, mark, o, px) => bareTree(c, mark.size ?? 2, px, seedAt(o));
 
 /** The Thornwood's young oaks: their crowns. */
 const tree: Painter = (c, mark, o, px) => crown(c, mark.size ?? 2, px, seedAt(o));
