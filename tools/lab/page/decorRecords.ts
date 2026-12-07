@@ -243,7 +243,7 @@ export function furniturePictured(lab: Lab, f: Findings, state: string, only?: r
  *  reader stands (the curios lectern's data/decor.ts `ARRANGE_AT`, the ledger's data/houses/records.ts) */
 const LECTERNS: Record<string, { at: [number, number, number]; reader: [number, number] }> = {
   'curios lectern': { at: [-3.7, 1.05, 2.0], reader: [-2.6, 2.0] },
-  'great ledger': { at: [LEDGER.x, 1.15, LEDGER.z], reader: [LEDGER.x, LEDGER.z + 1.3] },
+  'great ledger': { at: [LEDGER.x, 1.15, LEDGER.z], reader: [...LEDGER.stand] },
 };
 
 /** Each lectern from a step behind where its reader stands, a little over him, from his eyes and from straight above:

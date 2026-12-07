@@ -148,6 +148,15 @@ function keepDummiesInWorld(): void {
 const villageShown = (): boolean => G.arena.groupOf('village').visible;
 const roomShown = (id: RoomId): boolean => G.arena.rooms![id].group.visible;
 
+/** how far off the opening's middle he walks through it either side too (m): well past where the doorway's frame
+ *  stood (0.75 m), clear of what stands by the walls each side */
+const OFF_MIDDLE = 2.5;
+
+/** where he stands across the living room to picture it looking to the front (x, m): east of the stair, whose east
+ *  side (x -0.6) the camera over his shoulder stood 6 cm beside from the room's middle, looking along it, a dark slab
+ *  up the middle of the picture (on main too) */
+const FROM_BACK_X = 1.2;
+
 /** The hero put at (x, z), facing `facing`, and let settle. */
 export async function stand(lab: Lab, [x, z]: readonly [number, number], facing: number): Promise<void> {
   G.player.walkTo = null;
@@ -385,6 +394,14 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
       await lookingAt(lab, [0, roomAt(within) - (HOUSES[within].half[1] - 1.9)], Math.PI);
       moments.push(await lab.screen(`houses-${id}-doorway-from-${within}-${view}`));
     }
+    // (through it off its middle either side first, where a doorway's frame stood: the opening runs wall to wall; each
+    // walk starts where it's placed, so one held back leaves the next its own)
+    for (const [a, b, x] of [[within, id, OFF_MIDDLE], [id, within, -OFF_MIDDLE]] as const) {
+      const off = await throughDoorway(lab, a, b, false, x);
+      lines.push(off.line);
+      problems.push(...off.problems);
+    }
+    // (and down its middle last, so he stands in the room where every commit has him for what's pictured next)
     const walked = await throughDoorway(lab, within, id, canary);
     lines.push(walked.line);
     problems.push(...walked.problems);
@@ -485,7 +502,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
     problems.push(...await holdThroughDoor(lab, way, moments, first ? `houses-${id}-hold-out-${view}` : null));
   } else {
     if (view !== 'top') {
-      await lookingAt(lab, [0, roomAt(id) + HOUSES[id].half[1] - 1.9], 0);
+      await lookingAt(lab, [FROM_BACK_X, roomAt(id) + HOUSES[id].half[1] - 1.9], 0);
       moments.push(await lab.screen(`houses-${id}-doorway-inside-${view}`));
     }
     const walked = await throughDoorway(lab, id, within);

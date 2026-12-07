@@ -18,7 +18,7 @@ import type { Keeper } from '../entities/models/keeper';
 import type { Player } from '../entities/player';
 import type { Scholar } from '../entities/models/scholar';
 import type { Rounds } from './scholarRounds';
-import { HOUSES, roomBehind, ROOM_IDS, type RoomId, type TrophyKind, type TrophyPlace } from '../data/houses';
+import { HOUSES, roomAt, roomBehind, ROOM_IDS, type RoomId, type TrophyKind, type TrophyPlace } from '../data/houses';
 import type { Odo } from '../entities/models/merchant';
 import type { EnemyId } from '../data/enemies';
 import { ashlar, bannerCloth, boards, ctx2d, canvasOf, flagstone, grunge, pbrMaterialMaps, textureFromCanvas, wood } from '../core/textures';
@@ -168,9 +168,21 @@ export const ROOM_LOOK: BiomeLook = {
 const OUTSIDE = 0.05;
 /** how thick the walls are (m), the wainscot's height, the door's half width and height, the windows' */
 export const WALL_THICK = 0.3, WAINSCOT = 1.05, DOOR = { half: 0.6, high: 2.2 }, WINDOW = { half: 0.45, low: 1.2, high: 2.1 };
-/** the open doorway between a house's two rooms (m): wider and taller than a door, so a mage's staff, held up as he
- *  walks, passes under its head (at a door's 2.2 its crystal went through the frame, from Victor's review of #1076) */
-export const DOORWAY = { half: 0.75, high: 2.45 };
+/** how far under the lower room's ceiling the head of the opening between a house's two rooms is (m): the lower
+ *  room's plate under its ceiling (`shell`'s, 0.2 m), which spans it as its beam. It's the rooms' whole width, the two
+ *  one room (from Kenneth's review of #1076: "should be just 1 room, connected through, no separate doorway"): a
+ *  doorway 1.5 m wide and 2.45 m tall stood there, and before it a door. A lintel at 2.85 m over it stood across the
+ *  middle of the view at the eye's height over the shoulder, and a sill board across the floor where the wall had
+ *  been, both read as two rooms (the manager's review of the pictures); the head at 3.1 m is over the eye. */
+const OPENING_UNDER = 0.2;
+
+/** The opening between room `id` and the room it's one with (`HOUSES.within`, `roomBehind`), in the wall between
+ *  them: its half width (the room's own, wall to wall) and its head's height (m), or none for a room on its own. */
+export function openingOf(id: RoomId): { half: number; high: number } | null {
+  const other = HOUSES[id].within ?? roomBehind(id);
+  if (!other) return null;
+  return { half: HOUSES[id].half[0], high: Math.min(HOUSES[id].high, HOUSES[other].high) - OPENING_UNDER };
+}
 
 /** the fires' light: the hearth's (soft close to, as the village's bonfire), a chandelier's, a candle's, a lantern's */
 const HEARTH = { color: 0xff9448, intensity: 40, reach: 12, soft: 6 };
@@ -419,9 +431,20 @@ function plaster(side: Node, M: Mats, w: number, h: number, x: number, y: number
  *  cut away's), each added to the room's wall. */
 function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node; outside: (e: Vec3) => boolean }[]; door: Door } {
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
-  const floor = new Mesh(shapes.plane(hx * 2 + 0.2, hz * 2 + 0.2).rotateX(-Math.PI / 2), M.floor);
+  // (a room one with another runs its floor on to the middle of the walls between them, its boards laid from the
+  // scene's frame, so the two floors are one: a sill board across the gap read as the wall's line)
+  const opensBack = !!roomBehind(id), opensFront = !!HOUSES[id].within;
+  const past = { back: opensBack ? WALL_THICK : 0.1, front: opensFront ? WALL_THICK : 0.1 };
+  const plane = shapes.plane(hx * 2 + 0.2, hz * 2 + past.back + past.front).rotateX(-Math.PI / 2)
+    .translate(0, 0, (past.front - past.back) / 2);
+  const floor = new Mesh(plane, M.floor);
   const uv = floor.geometry.attributes.uv;
-  for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (hx * 2) * 0.5, uv.getY(k) * (hz * 2) * 0.5);
+  if (opensBack || opensFront) {
+    const position = floor.geometry.attributes.position, at = roomAt(id);
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (position.getX(k) + hx) * 0.5, -(position.getZ(k) + at) * 0.5);
+  } else {
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (hx * 2) * 0.5, uv.getY(k) * (hz * 2) * 0.5);
+  }
   floor.receiveShadow = true;
   g.add(floor);
   const sides: { group: Node; outside: (e: Vec3) => boolean }[] = [];
@@ -451,9 +474,9 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     const across = i >= 2, t = WALL_THICK, L = across ? w.length : w.length + t * 2;
     const short = (depth: number): number => (across ? depth : 0);
     // the plaster's body behind, in pieces round the door and windows
-    // (between a room and the room within it, an open doorway: wider and taller than a door)
+    // (between a room and the room within it, an opening the room's whole width, the two one room: `OPENING`)
     const inner = w.door && (i === 0 || (i === 1 && !!HOUSES[id].within));
-    const opening = inner ? DOORWAY : DOOR;
+    const opening = inner ? openingOf(id)! : DOOR;
     const holes = [...(w.door ? [{ x: 0, half: opening.half, low: 0, high: opening.high }] : []),
       ...w.windows].sort((a, b) => a.x - b.x);
     // (each piece's texture mapped from where it stands on the wall, the walls in turn round the room: each piece
@@ -471,7 +494,8 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     // the wainscot's panels and its rail, broken by the door
     // (stopped under the door's frame, which stands out past them all: ended in it a hand in, the skirting's face lay
     // in one plane with the frame's and flickered)
-    const runs = w.door ? [[-w.length / 2, -opening.half - 0.1], [opening.half + 0.1, w.length / 2]] : [[-w.length / 2, w.length / 2]];
+    // (none across the opening between two rooms, the wall's width)
+    const runs = inner ? [] : w.door ? [[-w.length / 2, -opening.half - 0.1], [opening.half + 0.1, w.length / 2]] : [[-w.length / 2, w.length / 2]];
     const run = (a: number, b: number, depth: number, h: number, y: number, z: number, m: Material): void => {
       const from = a + (a <= -w.length / 2 ? short(depth) : 0), to = b - (b >= w.length / 2 ? short(depth) : 0);
       box(side, to - from, h, depth, (from + to) / 2, y, z, m);
@@ -495,15 +519,12 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
     // hole and under its head, which flickered against them seen from inside, from play)
     // (the front wall's door is the room's own, which glows as he comes near: world/doorGlow.ts)
     const mats = { frame: M.timber, leaf: M.doorLeaf, iron: M.doorIron };
-    // (between a room and the room within it, an open doorway: its frame alone, the other room seen through it, the
-    // two one scene (world/houseScene.ts), walked through with no prompt; from Kenneth's review of #1076, "remove door
-    // between main living space and first room, have door frame, no door", and Victor's, "no transition")
+    // (between a room and the room within it, the opening: nothing over it but the plate and the plaster above it,
+    // the floors run through under it, the other room seen through it whole, the two one scene (world/houseScene.ts),
+    // walked into with no prompt; from Kenneth's review of #1076, "should be just 1 room, connected through, no
+    // separate doorway", and Victor's, "no transition")
     if (inner) {
-      side.add(buildDoor(mats, {
-        wide: DOORWAY.half * 2, high: DOORWAY.high, leafZ: -0.12, hinge: 1, face: 'back', style: HOUSES[id].door, frame: true, lining: 0.03, deep: t,
-        open: true,
-      }, 7 + ROOM_IDS.indexOf(id)).group);
-      if (i === 1) door = { group: new Node(), top: DOORWAY.high + 0.18 };
+      if (i === 1) door = { group: new Node(), top: opening.high + 0.18 };
     } else if (w.door && i > 0) {
       door = buildDoor(mats, {
         wide: DOOR.half * 2, high: DOOR.high, leafZ: -0.12, hinge: 1, face: 'back', style: HOUSES[id].door, frame: true, lining: 0.03, deep: t,
@@ -532,7 +553,10 @@ function shell(g: Node, M: Mats, id: RoomId, wall: Wall): { sides: { group: Node
   g.add(ceiling);
   box(ceiling, hx * 2 + 0.6, 0.08, hz * 2 + 0.6, 0, high, 0, M.panel);
   for (let x = -hx + 0.9; x < hx - 0.5; x += 1.6) box(ceiling, 0.22, 0.26, hz * 2, x, high - 0.26, 0, M.timber);
-  box(ceiling, hx * 2, 0.24, 0.26, 0, high - 0.5, 0, M.timber);
+  // (no ridge beam across a room open at its back to the room behind it: under the Hall of Records' 3.3 m ceiling
+  // it ran across the room at 2.8 to 3.04 m, where the eye stands over the shoulder, and stood edge on across the
+  // middle of the view looking through to the living room, a black band; its chandeliers hang from the planks)
+  if (!roomBehind(id)) box(ceiling, hx * 2, 0.24, 0.26, 0, high - 0.5, 0, M.timber);
   wall.add(ceiling, false);
   sides.push({ group: ceiling, outside: (e) => e.y > high - 0.05 });
   return { sides, door };
