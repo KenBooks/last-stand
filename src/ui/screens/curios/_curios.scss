@@ -184,6 +184,7 @@ $more-band: 18px;
 .cu-marker:hover, .cu-marker:focus-visible { border-color: #ffe7b0; }
 .cu-marker.target:not(.filled) { border-color: rgba($highlight, .9); background: rgba($highlight, .14); }
 .cu-marker.picked { box-shadow: 0 0 0 2px #ffd27a, 0 0 10px rgba(#ffd27a, .7); }
+.cu-marker.viewing:not(.over) { outline: 1px dashed #ffe7b0; outline-offset: 3px; }
 .cu-marker.over { border: 2px solid #ffe7b0; box-shadow: 0 0 0 2px $highlight, 0 0 14px rgba($highlight, .8); }
 #curios.dragging, #curios.dragging * { cursor: $cursor-hand; }
 
@@ -233,6 +234,10 @@ body.touch .cu-confirm-row .btn { min-height: calc(44px / var(--ui, 1)); }
 .cu-peek-name { margin-top: 5px; font-family: var(--font-display); font-size: 15px; font-weight: 700;
   color: var(--c); white-space: nowrap; }
 .cu-peek-where { font-size: 12px; color: #ffe7b0; white-space: nowrap; }
+.cu-peek-key { display: none; margin-top: 3px; font-size: 11px; color: var(--ink-dim); white-space: nowrap; }
+.cu-peek-key kbd { font: inherit; padding: 0 4px; border: 1px solid rgba($frame, .6); border-radius: 3px; color: #ffe7b0; }
+.cu-peek.spot .cu-peek-key { display: block; }
+body.touch .cu-peek-key { display: none !important; }
 .cu-peek.bare .cu-peek-name { margin-top: 0; font-family: inherit; font-weight: 400; font-style: italic; }
 
 // --- touch: the ticks a finger's size (over the card, so nothing moves as touch mode comes) ---

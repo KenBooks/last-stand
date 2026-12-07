@@ -1,7 +1,8 @@
 // Hollis's Circlet as a curio in the spot dialog (data/decor.ts `special`; from Kenneth's review of #1076: "artifact
 // that Hollis gives, could also be placed/arranged how you wish using the curio. Should have unique colour around it,
 // so you know its special and it gives that extra walking speed"): with the hunt done, its card is in the list in its
-// own colour, it's placed on the spot shown, stands there with its glow under it, the panel's border in its colour,
+// own colour, it's placed on the spot shown, stands there bare (no glow under it: Kenneth's "remove the blue
+// orb/circle around it"), the panel's border in its colour,
 // its cushion in the Hall of Records left bare, and its +2% pace held in storage and on show alike. Pictured: the
 // list with its card, and the circlet on its spot with the panel. The canary leaves the hunt undone: no card.
 import { revealOf, type Lab } from './lab';
@@ -64,10 +65,10 @@ export async function circletRead(lab: Lab, f: Findings, box: HTMLElement, canar
     const bordered = document.getElementById('curio-spot')!.classList.contains('special');
     const placed = hollisMoveBonus();
     f.lines.push(`circlet: its card ${own ? 'in its own colour' : 'not in its colour'}; placed on ${spot}: `
-      + `${piece ? 'stands there' : 'not there'}, ${glows ? 'its glow under it' : 'no glow'}, the panel's border `
+      + `${piece ? 'stands there' : 'not there'}, ${glows ? 'a glow under it' : 'no glow'}, the panel's border `
       + `${bordered ? 'in its colour' : 'not'}; pace +${stored * 100}% stored, +${placed * 100}% placed`);
     if (!piece) f.problems.push(`circlet: placed on ${spot}, it doesn't stand there`);
-    if (!glows) f.problems.push('circlet: on its spot with no glow under it');
+    if (glows) f.problems.push('circlet: on its spot with a glow under it, taken out on Kenneth\'s word');
     if (!bordered) f.problems.push('circlet: on the spot shown, the panel\'s border is not in its colour');
     if (stored !== CIRCLET_PACE || placed !== CIRCLET_PACE) {
       f.problems.push(`circlet: its pace is +${stored * 100}% stored and +${placed * 100}% placed, not +2% both`);

@@ -25,7 +25,10 @@
 // camera flies to the spot as it opens, as the arrows step and back to the hero's view as it closes (a cut with reduced
 // motion), the hero out of the shot meanwhile; a curio chosen stands on the spot in the room at once, the rest as they
 // would be, and only Place here keeps it (from Victor's review: "show dialog on side, and have camera animate/fly to
-// that location", "item should be visible in real room"; the shot: ./spotShot.ts).
+// that location", "item should be visible in real room"; the shot: ./spotShot.ts). The curios menu at the lectern opens
+// it too, on the spot its View shows (`viewSpot`; Kenneth's: "have that camera thing also available at the pedestal...
+// if lets say you want to see the acc. location of where that spot is"), its Leave then Back, which goes back to the
+// menu, as Esc and the close button do.
 import { closedFrom, villageObject } from '../../../game/village';
 import { villageUse } from '../../../game/villageUses';
 import {
@@ -78,6 +81,8 @@ const ROUND: readonly SpotId[] = (() => {
 let spot: SpotId | null = null;
 let from: VillageObject | null = null;
 let chosen: DecorId | null = null;
+/** what it goes back to as it closes, opened from the curios menu (`viewSpot`), or null */
+let backTo: (() => void) | null = null;
 /** whether the hero showed as the dialog opened, and stood still (both put back as it closes) */
 let heroShown = true;
 let heroIdle = false;
@@ -282,6 +287,10 @@ function showSpot(at: SpotId | null, o: VillageObject | null = null): void {
     showHomeDecor(arrangementOf(G.profile));
     G.player.show(heroShown);
     G.player.idle = heroIdle;
+    const back = backTo;
+    backTo = null;
+    $('#curio-spot .cs-close').textContent = 'Leave';
+    back?.();
     return;
   }
   if (!was) {
@@ -294,6 +303,17 @@ function showSpot(at: SpotId | null, o: VillageObject | null = null): void {
   // (the pictures of the curios owned made behind the lobby as it opens)
   for (const id of DECOR_IDS) if (slotCopies(G.profile).has(id)) pictureOf(id);
 }
+
+/** The dialog opened on `at` from the curios menu (its View), the camera flown there; `back` run as it closes (Back,
+ *  Esc, the close button), the menu shown again. */
+export function viewSpot(at: SpotId, back: () => void): void {
+  showSpot(at, null);
+  backTo = back;
+  $('#curio-spot .cs-close').textContent = 'Back';
+}
+
+/** Whether it's up from the curios menu (the lectern kept in use meanwhile). */
+export const viewedFromMenu = (): boolean => curioSpotOpen() && backTo !== null;
 
 /** The next spot round the room clockwise (`by` 1, ▶) or counter-clockwise (-1, ◀); the curio chosen kept. */
 function step(by: 1 | -1): void {
@@ -415,9 +435,10 @@ screen({
     addEventListener('resize', () => { if (spot) render(false); });
     $('#curio-spot .cs-close').onclick = () => {
       sfx.click();
-      const o = from;
+      const o = from, returning = backTo !== null;
       showSpot(null);
-      closedFrom(o ?? undefined);
+      // (back to the menu at the lectern: the lectern still in use)
+      if (!returning) closedFrom(o ?? undefined);
     };
   },
 });

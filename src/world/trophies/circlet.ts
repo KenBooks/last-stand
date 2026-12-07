@@ -3,7 +3,8 @@
 // make one: its brow rising to a point over the face, chased with a running scroll between beaded wires along its
 // edges, an oval emerald cabochon set in a pronged bezel at the point, a seed pearl either side. Its glow is the
 // stone's emissive alone, no light of its own. Its geometries and materials are made once and shared by every circlet
-// (the one on its cushion, the one in Hollis's hand: world/scholarRounds.ts).
+// (the one on its cushion, the one in Hollis's hand: world/scholarRounds.ts, the curio and its menu's picture), its
+// geometries marked so (`userData.shared`), which a model's dispose keeps.
 import { CanvasTexture, CatmullRom3, floats, Geometry, LitMaterial, Material, Mesh, Node, RepeatWrapping, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import type { TrophyDef } from '../../data/houses';
@@ -275,6 +276,13 @@ function kit(): Kit {
     velvet: new LitMaterial({ color: 0x5e0f1c, roughness: 0.95 }),
     thread: new LitMaterial({ color: 0xc89a3c, metalness: 0.4, roughness: 0.6 }),
   };
+  // (said shared, so a model let go keeps them (`disposeGeometries` in entities/models/rig.ts): the curios menu's
+  // picture of the circlet (ui/guide/portraits.ts) disposed its cushion, band and stone as it was done with, the
+  // very geometries the circlet on its display spot, on its cabinet's cushion and in Hollis's hand draw, and the
+  // engine dropped them from under those: Kenneth's "sometimes bugs out and messes up the model")
+  for (const geometry of [made.band, made.wireTop, made.wireFoot, made.bezel, made.stone, made.pearl, made.cushion, made.tassel]) {
+    geometry.userData.shared = true;
+  }
   return made;
 }
 

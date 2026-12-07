@@ -20,6 +20,10 @@
 // set out on a spot of its own. A curio put on a spot another stands on asks first, naming both (from Victor's review
 // of #1076: "if there is stuff there already, you show a replace warning"), by a click, a tap or a drag alike, and
 // Auto-place moving pieces already set out asks once for the lot (`.cu-confirm`: Replace or Cancel, Esc cancels).
+// View in room shows the spot last pointed at or chosen (its marker ringed, `.viewing`) where it really stands: the
+// menu gives way to the spot's own dialog, the camera flown to it, and comes back as that closes (Kenneth's: "have
+// that camera thing also available at the pedestal... maybe hover over a spot, and then view"); V does the same for
+// the marker under the mouse, said on its card.
 import { closedFrom, villageObject } from '../../../game/village';
 import { villageUse } from '../../../game/villageUses';
 import {
@@ -29,7 +33,7 @@ import {
   arrangementOf, autoPlaced, keepArrangement, placed, shownCopies, slotCopies, slotDecor, type Arrangement,
 } from '../../../loot/decor';
 import { rarityOf } from '../../../loot/items';
-import { input } from '../../../core/input';
+import { input, wasPressed } from '../../../core/input';
 import { picture, pictureOf } from '../../curioPicture';
 import { showHomeDecor } from '../../../world/homeDecor';
 import { G } from '../../../state';
@@ -45,12 +49,15 @@ import { drawCurios } from './curiosSheet';
 import { shownBox } from '../../kit/press';
 import { pointerOn } from '../../kit/forward';
 import { elementUnder, scrollBelow, scrolledBy } from '../../kit/drawn';
+import { viewedFromMenu, viewSpot } from '../curioSpot/curioSpot';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
 /** the curio chosen, to be put on the next spot chosen, and the spot it was picked up from (null: its card) */
 let chosen: DecorId | null = null;
 let chosenFrom: SpotId | null = null;
+/** the spot View in room shows: the marker last pointed at or chosen, or the chosen curio's spot */
+let viewed: SpotId | null = null;
 /** what the replace warning will do on Replace, while it's up */
 let confirming: (() => void) | null = null;
 
@@ -104,7 +111,7 @@ function peek(): HTMLElement {
     card.className = 'cu-peek hidden';
     card.setAttribute('aria-hidden', 'true');
     card.innerHTML = '<div class="cu-peek-head"></div><div class="cu-pic"></div><div class="cu-peek-name"></div>'
-      + '<div class="cu-peek-where"></div>';
+      + '<div class="cu-peek-where"></div><div class="cu-peek-key"><kbd>V</kbd> see it in the room</div>';
     $('#curios').append(card);
   }
   return card;
@@ -132,6 +139,7 @@ function showPeek(by: HTMLElement, head: string, id: DecorId | null, bare: strin
   card.style.setProperty('--c', id ? curioColour(id, (r) => rarityOf(r).color) : 'var(--ink-dim)');
   $('.cu-peek-head', card).textContent = head;
   card.classList.toggle('bare', !id);
+  card.classList.toggle('spot', !!head);
   if (id) picture($('.cu-pic', card), id);
   $('.cu-peek-name', card).textContent = id ? DECOR[id].name : bare;
   $('.cu-peek-where', card).textContent = where;
@@ -155,6 +163,7 @@ function showPicture(id: DecorId, by: HTMLElement): void {
 /** Spot `spot`'s name and what stands on it, shown by its marker `by`. */
 function showSpot(spot: SpotId, by: HTMLElement): void {
   peeked = { kind: 'spot', id: spot };
+  viewAt(spot);
   const id = arrangementOf(G.profile).get(spot) ?? null;
   const next = chosen && chosen !== id ? `Put ${curioNamed(chosen)} here` : id ? 'Choose to pick it up' : '';
   showPeek(by, DISPLAY_SPOTS[spot].name, id, 'Empty', next);
@@ -179,6 +188,30 @@ function peekAgain(): void {
     return;
   }
   if (was.kind === 'curio') showPicture(was.id as DecorId, by); else showSpot(was.id as SpotId, by);
+}
+
+/** The spot View in room shows set, its marker ringed and the button let be pressed. */
+function viewAt(spot: SpotId | null): void {
+  viewed = spot;
+  for (const b of document.querySelectorAll<HTMLElement>('#curios .cu-marker')) {
+    b.classList.toggle('viewing', b.dataset.spot === spot);
+  }
+  const view = $<HTMLButtonElement>('#curios .cu-view');
+  view.disabled = !spot;
+  view.title = spot ? `See the ${DISPLAY_SPOTS[spot].name.toLowerCase()} in the room (V)` : 'Point at a spot first';
+}
+
+/** View in room: the menu put away and the spot's dialog opened on `viewed`, the camera flown to it; the menu back
+ *  as that closes, the spot still ringed. */
+function viewInRoom(): void {
+  const spot = viewed;
+  if (!spot || confirming) return;
+  sfx.click();
+  showCurios(false);
+  viewSpot(spot, () => {
+    showCurios(true);
+    viewAt(spot);
+  });
 }
 
 /** `after` kept as the slot's arrangement and shown in the room. */
@@ -369,6 +402,7 @@ function showMarkers(shown: Arrangement): void {
     b.classList.toggle('filled', !!id);
     b.classList.toggle('picked', !!id && id === chosen);
     b.classList.toggle('target', !!chosen && id !== chosen);
+    b.classList.toggle('viewing', spot === viewed);
     b.style.setProperty('--c', id ? curioColour(id, (r) => rarityOf(r).color) : '');
     if (id) picture(holder, id); else holder.replaceChildren();
     b.setAttribute('aria-label', `${DISPLAY_SPOTS[spot].name}: ${id ? DECOR[id].name : 'empty'}`);
@@ -404,6 +438,7 @@ function card(id: DecorId, spot: SpotId | undefined, pieces: readonly DecorId[],
     chosen = chosen === id ? null : id;
     chosenFrom = null;
     render();
+    if (chosen && spot) viewAt(spot);
     if (chosen && tabbed()) showTab('spots');
     // (a tap shows its picture too, pinned by the card drawn again)
     else if (input.touchMode) {
@@ -560,6 +595,7 @@ function showCurios(on: boolean): void {
   if (confirming) confirmed(false);
   hidePicture();
   if (on) {
+    viewAt(null);
     showTab('pieces');
     render();
     // (the pictures of the curios owned made behind the lobby as the menu opens)
@@ -568,12 +604,23 @@ function showCurios(on: boolean): void {
 }
 
 // (Esc puts the replace warning away first, then the menu)
-dialog({ open: curiosOpen, close: () => { if (confirming) confirmed(false); else showCurios(false); } });
+dialog({
+  open: curiosOpen,
+  close: () => { if (confirming) confirmed(false); else showCurios(false); },
+  // (V: the spot under the mouse, else the one last pointed at or chosen, seen in the room)
+  keys: () => {
+    if (!wasPressed('v') || confirming) return;
+    const over = document.querySelector<HTMLElement>('#curios .cu-marker:hover');
+    if (over) viewAt(over.dataset.spot as SpotId);
+    viewInRoom();
+  },
+});
 // (the curios lectern used, in the player's house: game/villageUses.ts)
 villageUse('curios', {
   use() { showVillageCard(null); openPanels(null); showCurios(true); },
   leave() { showCurios(false); },
-  shows: () => curiosOpen(),
+  // (still in use while a spot is seen from it)
+  shows: () => curiosOpen() || viewedFromMenu(),
 });
 
 /** how far the cards' area and the room were scrolled at the last frame (css px), to hear a scroll the engine made */
@@ -625,6 +672,7 @@ screen({
       $('#curios .cu-said').textContent = `${name} is in storage.`;
     };
     $('#curios .cu-auto').onclick = autoPlace;
+    $('#curios .cu-view').onclick = viewInRoom;
     $<HTMLInputElement>('#curios .cu-all input').onchange = (e) => {
       sfx.click();
       const on = (e.target as HTMLInputElement).checked;
