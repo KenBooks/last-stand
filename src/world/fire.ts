@@ -50,6 +50,9 @@ export interface FireSpec {
   /** its flames' light, a share of a fire's own (1 by default): seen from low and near, as the hall of heroes' camera
    *  sees its braziers, a ray through their foot crosses the most of them, and at a fire's own it burned white there */
   glow?: number;
+  /** its charred logs' materials (`emberMat`, their middles given in its scene's frame as `at` is), kept in the world
+   *  with it as its scene moves */
+  chars?: LitMaterial[];
 }
 
 /** A log in a fire, from end to end, its thickness its radius (m): a cylinder with flat ends. */
@@ -273,6 +276,8 @@ export function emberMat(centre: Vec3, radius: number, heat = 1): LitMaterial {
   // (its char, ash and glow, and its sheen cut to a fifth: char is matte, and with a standard 4% sheen a metre under
   // the fire's light its lumps outshone their own dark and read as salmon clay)
   rustLook(mat, emberLook({ time: emberTime, centre: centreValue, radius: radiusValue, heat: heatValue }));
+  // (the middle its look reads, in the world: a fire moves it with its scene, `buildFire`)
+  mat.userData.emberCentre = centreValue.value;
   return seeThrough(mat, 'prop');
 }
 
@@ -332,11 +337,26 @@ export function buildFire(scene: Node, spec: FireSpec, updaters: Updater[]): voi
   // (the shader, the embers and the smoke read the world: laid out in a group turned and moved, as the yard's torches
   // are, the sparks rose from the group's own numbers, on the plaza, "weird particles like fire burning")
   scene.updateWorldMatrix(true, false);
-  const inWorld = at.clone().applyMatrix4(scene.matrixWorld);
-  flames.uniforms.uCentre.value.copy(inWorld);
+  const inWorld = new Vec3();
+  // (and placed again whenever its scene moves after it's built: the house of records' room, built at the world's
+  // middle and then set in front of the Homestead's living room as one scene, `joinRooms` in houseScene.ts, kept its
+  // flames marching in the living room's hearth, and its own burned none, from play "fireplace ... fire not there")
+  const charsAt = (spec.chars ?? []).map((m) => {
+    const centre = m.userData.emberCentre as Vec3;
+    return { centre, inScene: centre.clone().applyMatrix4(scene.matrixWorld.clone().invert()) };
+  });
+  const placedBy = new Mat4();
+  const place = (): void => {
+    placedBy.copy(scene.matrixWorld);
+    inWorld.copy(at).applyMatrix4(placedBy);
+    flames.uniforms.uCentre.value.copy(inWorld);
+    knowLogs(flames.uniforms.uLogs.value, spec.logs ?? [], placedBy, inWorld);
+    bed.userData.emberCentre.copy(inWorld);
+    for (const c of charsAt) c.centre.copy(c.inScene).applyMatrix4(placedBy);
+  };
+  place();
   flames.uniforms.uGlow.value = spec.glow ?? 1;
   if (spec.bowl) flames.uniforms.uBowl.value = spec.bowl.map(([y, r]) => new Vec2(y, r));
-  knowLogs(flames.uniforms.uLogs.value, spec.logs ?? [], scene.matrixWorld, inWorld);
   const box = flameBox(radius, height);
   const volume = new Mesh(shapes.box(box.x * 2, box.y, box.z * 2).translate(0, box.y / 2, 0), flames);
   volume.userData.noMeshlets = true;
@@ -355,6 +375,7 @@ export function buildFire(scene: Node, spec: FireSpec, updaters: Updater[]): voi
   const due = runPhase({ embers: 0, smoke: 0 });
   updaters.push((dt, t) => {
     emberTime.value = t;
+    if (!scene.matrixWorld.equals(placedBy)) place();
     // (what he can't see plays out nothing, from play, "fire should not animate when in fog of war": its flames held at
     // the moment they had, none of the loop decoded for it, no embers or smoke)
     // (and its flames stand still there, at a frame of the loop held for it, `STILL`: left at the moment they had
