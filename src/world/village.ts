@@ -2773,6 +2773,8 @@ function buildYard(parent: Node, wall: Wall, M: Mats): void {
  *  a floor through, from outside or in). */
 /** how far inside the hall's outer faces what's shut to him starts (m): past the walls' thickness */
 const SEALED_INSIDE = 0.7;
+/** how far a wing's footprint in the roofs' map reaches into the cottage it's built onto (m): twice the map's ramp */
+const WING_INTO = 2;
 /** how far out from the hall's door he looks in through it (m): as far as the dais's heroes stand for him */
 const HALL_DOOR_SEEN = 12;
 
@@ -2793,7 +2795,11 @@ function sightOfThePlace(): { walls: SightWall[]; hall: Vec4; roofs: SightRoof[]
     // (as the group's turn about y turns them)
     const turned = (x: number, z: number): [number, number] => [c.x + x * cos + z * sin, c.z - x * sin + z * cos];
     around([turned(-halfW, -halfD), turned(halfW, -halfD), turned(halfW, halfD), turned(-halfW, halfD)]);
-    roofs.push({ x: c.x, z: c.z, halfW, halfD, cos, sin });
+    // (a wing's footprint reaches on into the cottage it's built onto, `WING_INTO` past the wall they share: the
+    // roofs' map is halfway up at a footprint's own edge, so where two met edge to edge it dipped along the shared
+    // wall, and a cover over the house opened in a sliver along that line, ground within the one house's walls)
+    const into = c.wingOf === undefined ? 0 : WING_INTO / 2;
+    roofs.push({ x: c.x + sin * into, z: c.z + cos * into, halfW, halfD: halfD + into, cos, sin });
   }
   const west = TERRACE.x - HALL.half;
   const east = TERRACE.x + HALL.half;

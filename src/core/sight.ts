@@ -97,6 +97,40 @@ export function holdEavesAsWithin(held: boolean): void {
   paintRoofs(roofsPainted);
 }
 
+/** the place's own roofs while a harness has others painted */
+let roofsOfPlace: readonly SightRoof[] | null = null;
+
+/** For a harness (tools/lab): `roofs` painted into the map in the place's own stead; `null` paints the place's again. */
+export function holdRoofsAs(roofs: readonly SightRoof[] | null): void {
+  if (roofs) {
+    roofsOfPlace ??= roofsPainted;
+    paintRoofs(roofs);
+  } else if (roofsOfPlace) {
+    paintRoofs(roofsOfPlace);
+    roofsOfPlace = null;
+  }
+}
+
+/** For a harness (tools/lab): the roofs' map at a place on the ground, 0 to 1, read between its texels as a shader
+ *  reads it. */
+export function roofsMapAt(x: number, z: number): number {
+  const texel = (ROOFS_HALF * 2) / ROOFS_TEXELS;
+  const column = (x + ROOFS_HALF) / texel - 0.5;
+  const row = (z + ROOFS_HALF) / texel - 0.5;
+  const column0 = Math.floor(column);
+  const row0 = Math.floor(row);
+  const at = (c: number, r: number): number => {
+    const inColumn = Math.max(0, Math.min(ROOFS_TEXELS - 1, c));
+    const inRow = Math.max(0, Math.min(ROOFS_TEXELS - 1, r));
+    return roofMap[inRow * ROOFS_TEXELS + inColumn] / 255;
+  };
+  const acrossColumns = column - column0;
+  const acrossRows = row - row0;
+  const near = at(column0, row0) * (1 - acrossColumns) + at(column0 + 1, row0) * acrossColumns;
+  const far = at(column0, row0 + 1) * (1 - acrossColumns) + at(column0 + 1, row0 + 1) * acrossColumns;
+  return near * (1 - acrossRows) + far * acrossRows;
+}
+
 /** The roofs painted into their map. */
 function paintRoofs(roofs: readonly SightRoof[]): void {
   roofsPainted = roofs;
