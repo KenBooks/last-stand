@@ -41,8 +41,9 @@ export interface BiomeDef {
   /** boss waves another boss holds over the ladder (`bossOfWave`): from wave `wave` and every `every` after; the ladder
    *  goes on at the next boss wave none holds */
   bossWaves?: BossWave[];
-  /** minimap: shape of the boundary and colour of the spawn gates */
-  minimap: { wall: 'octagon' | 'circle'; portal: string };
+  /** minimap: shape of the boundary, colour of the spawn gates, and how its battleground is painted there
+   *  (ui/minimapArena.ts): the floor's colour and what it's laid with, the rampart round it */
+  minimap: { wall: 'octagon' | 'circle'; portal: string; floor: string; ground: 'flagstones' | 'moss'; rampart: string };
   /** what the floor (off the dais, which is stone) is made of: an arrow glances off stone and sticks in the rest (the wall's
    *  parts each say their own: `world/wall.ts`) */
   surface: { floor: 'stone' | 'earth' };
@@ -81,7 +82,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     ],
     // (the Ossuary Twins at wave 15, 35, 55...: the ladder holds every other boss wave)
     bossWaves: [{ wave: 15, every: 20, id: 'twinslab', twin: 'twinreliquary', short: 'Ossuary Twins', banner: 'Two rise, bound in bone…' }],
-    minimap: { wall: 'octagon', portal: '#b050ff' },
+    minimap: { wall: 'octagon', portal: '#b050ff', floor: '#4a4850', ground: 'flagstones', rampart: '#8c8478' },
     surface: { floor: 'stone' },
     music: { lobby: 'shadowed-dusk', battle: 'crypt-motif' },
   },
@@ -98,7 +99,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
       { id: 'rootmother', short: 'Rootmother', banner: 'Something stirs beneath the roots…' },
       { id: 'stag', short: 'Stag of Ash', banner: 'Embers drift between the trees…' },
     ],
-    minimap: { wall: 'circle', portal: '#70ff60' },
+    minimap: { wall: 'circle', portal: '#70ff60', floor: '#34452a', ground: 'moss', rampart: '#2a3d22' },
     surface: { floor: 'earth' },
     music: { lobby: 'quiet-beginnings', battle: 'sunlit-battle' },
   },

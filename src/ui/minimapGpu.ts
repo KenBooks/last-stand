@@ -3,7 +3,6 @@
 // dynamic entities (enemies, co-op pings, village house-partner rings, player arrows) as pooled GPU `Panel` primitives
 // inside `column.map` — eliminating per-frame 200x200 Canvas2D redraws and `copyExternalImageToTexture` uploads.
 import { G } from '../state';
-import { BIOMES } from '../data/biomes';
 import { houseDoor } from '../data/houses';
 import { cameraYaw } from '../core/renderer';
 import { Panel, onAfterAtlas } from './kit/panel';
@@ -12,6 +11,7 @@ import { atlasReady, atlasSide } from './overlay/atlas';
 import { uiScales } from './scale';
 import { MINIMAP_METRES, VILLAGE_ARROW } from './minimapHooks';
 import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
+import { drawArenaOnMinimap } from './minimapArena';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
 
@@ -67,52 +67,68 @@ function ensureArrowSheet(paintScale: number): Label | null {
   return arrowSheet.slot ? arrowSheet : null;
 }
 
-/** Paints the static minimap backdrop: radial rim shade plus either the fight's arena or the village plan. */
+/** the compass's gold: its ring round the rim and its marks */
+const COMPASS = 'rgba(222,182,104,.9)';
+
+/** The compass round the rim, in px of the minimap's 200, turned with the map: a thin gold ring, a gold arrowhead at
+ *  north (the world's -z) and a tick at each other quarter. */
+function compass(c: CanvasRenderingContext2D, yaw: number): void {
+  const r = REF_W * 0.5;
+  c.strokeStyle = 'rgba(0,0,0,.7)';
+  c.lineWidth = 2.6;
+  c.beginPath();
+  c.arc(0, 0, r - 1.3, 0, Math.PI * 2);
+  c.stroke();
+  c.strokeStyle = COMPASS;
+  c.lineWidth = 1;
+  c.beginPath();
+  c.arc(0, 0, r - 1.3, 0, Math.PI * 2);
+  c.stroke();
+  c.rotate(yaw);
+  c.lineWidth = 1.6;
+  c.beginPath();
+  for (let q = 1; q < 4; q++) {
+    const a = (q / 4) * Math.PI * 2 - Math.PI / 2;
+    c.moveTo(Math.cos(a) * (r - 1.5), Math.sin(a) * (r - 1.5));
+    c.lineTo(Math.cos(a) * (r - 7), Math.sin(a) * (r - 7));
+  }
+  c.stroke();
+  c.fillStyle = COMPASS;
+  c.strokeStyle = 'rgba(0,0,0,.85)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(0, -r + 13);
+  c.lineTo(5, -r + 1);
+  c.lineTo(-5, -r + 1);
+  c.closePath();
+  c.stroke();
+  c.fill();
+}
+
+/** Paints the static minimap backdrop: the fight's arena or the village plan, the radial rim shade over it and the
+ *  compass. */
 function paintStaticBackdrop(inRun: boolean, yaw: number, side: number, rim: number) {
   return (c: CanvasRenderingContext2D): void => {
+    const k = side / REF_W;
+    c.save();
+    c.scale(k, k);
+    c.translate(REF_W * 0.5, REF_W * 0.5);
+    c.rotate(yaw);
+    if (inRun) drawArenaOnMinimap(c, REF_W, side, REF_W / MINIMAP_METRES);
+    else drawVillageOnMinimap(c, REF_W);
+    c.restore();
+
     const r = side * 0.5;
     const shade = c.createRadialGradient(r, r, Math.max(0, r - rim), r, r, r);
     shade.addColorStop(0, 'rgba(0,0,0,0)');
-    shade.addColorStop(1, 'rgba(0,0,0,1)');
+    shade.addColorStop(1, 'rgba(0,0,0,.85)');
     c.fillStyle = shade;
     c.fillRect(0, 0, side, side);
 
     c.save();
-    const k = side / REF_W;
     c.scale(k, k);
     c.translate(REF_W * 0.5, REF_W * 0.5);
-    c.rotate(yaw);
-    if (inRun) {
-      const S = REF_W / MINIMAP_METRES;
-      const mm = BIOMES[G.arena.biome].minimap;
-      c.strokeStyle = 'rgba(200,190,170,.55)';
-      c.lineWidth = 3;
-      c.fillStyle = 'rgba(60,58,62,.35)';
-      c.beginPath();
-      if (mm.wall === 'circle') {
-        c.arc(0, 0, 29 * S, 0, Math.PI * 2);
-      } else {
-        for (let i = 0; i <= 8; i++) {
-          const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-          const R = 30 * S;
-          if (i) c.lineTo(Math.cos(a) * R, Math.sin(a) * R);
-          else c.moveTo(Math.cos(a) * R, Math.sin(a) * R);
-        }
-      }
-      c.fill();
-      c.stroke();
-      c.strokeStyle = 'rgba(200,190,170,.4)';
-      c.lineWidth = 1.5;
-      c.strokeRect(-5.9 * S, -5.9 * S, 11.8 * S, 11.8 * S);
-      for (const pt of G.arena.portals) {
-        c.fillStyle = mm.portal;
-        c.beginPath();
-        c.arc(pt.pos.x * S * 1.08, pt.pos.z * S * 1.08, 3.5, 0, Math.PI * 2);
-        c.fill();
-      }
-    } else {
-      drawVillageOnMinimap(c, REF_W);
-    }
+    compass(c, yaw);
     c.restore();
   };
 }
@@ -123,7 +139,14 @@ interface DotSlot {
   y: number;
   d: number;
   color: string;
+  ring: string;
 }
+
+/** an elite's dot and the dark ring round it; a boss's and its gold ring */
+const ELITE = { fill: '#ffb040', ring: 'rgba(30,10,0,.9)' };
+const BOSS = { fill: '#c070ff', ring: '#f0cf78' };
+/** a normal foe's dot, and the dark edge each has */
+const FOE = { fill: '#ff3a30', edge: 'rgba(24,0,0,.85)' };
 
 interface RingSlot {
   panel: Panel;
@@ -261,16 +284,17 @@ export class MinimapGpu {
     this.syncPlayers(inRun, S, bgYaw, toPanel, half, cos, sin);
   }
 
-  private placeDot(idx: number, px: number, py: number, d: number, color: string): void {
+  private placeDot(idx: number, px: number, py: number, d: number, color: string, ring: string): void {
     let slot = this.enemyPool[idx];
     const x = quantHalf(px - d * 0.5);
     const y = quantHalf(py - d * 0.5);
     const dq = quantHalf(d);
+    const border = Math.max(1, quantHalf(dq * 0.16));
     if (!slot) {
       const panel = new Panel(this.enemyLayer, {
-        position: 'absolute', width: dq, height: dq, inset: [y, 'auto', 'auto', x],
-      }, { fill: color, radius: dq * 0.5 });
-      this.enemyPool.push({ panel, x, y, d: dq, color });
+        position: 'absolute', width: dq, height: dq, border, inset: [y, 'auto', 'auto', x],
+      }, { fill: color, border: ring, radius: dq * 0.5 });
+      this.enemyPool.push({ panel, x, y, d: dq, color, ring });
       return;
     }
     slot.panel.show(true);
@@ -280,17 +304,19 @@ export class MinimapGpu {
       const resized = slot.d !== dq;
       slot.d = dq;
       slot.panel.style(resized
-        ? { width: dq, height: dq, inset: [y, 'auto', 'auto', x] }
+        ? { width: dq, height: dq, border, inset: [y, 'auto', 'auto', x] }
         : { inset: [y, 'auto', 'auto', x] });
       if (resized) {
         slot.color = color;
-        slot.panel.look({ fill: color, radius: dq * 0.5 });
+        slot.ring = ring;
+        slot.panel.look({ fill: color, border: ring, radius: dq * 0.5 });
         return;
       }
     }
-    if (slot.color !== color) {
+    if (slot.color !== color || slot.ring !== ring) {
       slot.color = color;
-      slot.panel.look({ fill: color });
+      slot.ring = ring;
+      slot.panel.look({ fill: color, border: ring });
     }
   }
 
@@ -330,7 +356,8 @@ export class MinimapGpu {
           const r = (e.boss ? 5 : 3.5) * toPanel;
           const maxR = half - r;
           if (dx * dx + dy * dy > maxR * maxR) continue;
-          this.placeDot(used++, half + dx, half + dy, r * 2, e.boss ? '#c070ff' : '#ffb040');
+          const mark = e.boss ? BOSS : ELITE;
+          this.placeDot(used++, half + dx, half + dy, r * 2, mark.fill, mark.ring);
         }
       }
       if (dotCount > 0) {
@@ -349,7 +376,6 @@ export class MinimapGpu {
           const radius = normR;
           const tau = Math.PI * 2;
           this.swarmDots.picture(`mm-sw|${++this.swarmDotGen}`, side, side, (c) => {
-            c.fillStyle = '#ff3a30';
             c.beginPath();
             for (let i = 0; i < count; i++) {
               const x = swarmDotXY[i * 2];
@@ -357,6 +383,11 @@ export class MinimapGpu {
               c.moveTo(x + radius, y);
               c.arc(x, y, radius, 0, tau);
             }
+            // (each dot's dark edge first, the dots over it: where two meet, no edge across them)
+            c.strokeStyle = FOE.edge;
+            c.lineWidth = Math.max(1, radius * 0.7);
+            c.stroke();
+            c.fillStyle = FOE.fill;
             c.fill();
           });
         }

@@ -23,7 +23,7 @@ const HIGHLIGHT = '#f0c860';
 const FRAME = '#a07c46';
 /** the minimap's bezel, its dark ring and its drop (`border: 4px solid`, `box-shadow: 0 0 0 2px #000, ..., 0 6px
  *  14px rgba(0,0,0,.8)`), its well (`background`) and the shade inside its rim (`inset 0 0 20px #000`) */
-const BEZEL = '#6e6a62';
+const BEZEL = '#8d6e40';
 const WELL = 'rgba(10,10,12,.55)';
 const RIM_SHADE = 20;
 /** the picture painted at the canvas's own pixels (`own` 1) or the disk's (0, to compare) */
@@ -60,7 +60,7 @@ const DESKTOP: Fit = {
   drop: { blur: 14, y: 6, color: 'rgba(0,0,0,.8)' }, told: true, atEdge: false,
 };
 const SHORT: Fit = {
-  zoom: 1, room: 180, disk: 144, bezel: 1, bezelColour: 'rgba(110,106,98,.8)', ring: false,
+  zoom: 1, room: 180, disk: 144, bezel: 1, bezelColour: 'rgba(160,124,70,.85)', ring: false,
   drop: { blur: 8, y: 2, color: 'rgba(0,0,0,.6)' }, told: false, atEdge: true,
 };
 

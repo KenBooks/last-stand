@@ -15,12 +15,16 @@ import { COTTAGE, PODIUM, SQUARE_EDGE, TOMB, footpathOf, palisadePolygon, roadLi
 import { canvasOf, ctx2d } from '../core/textures';
 import { HALL_ROOF } from './villageMap';
 
-/** the minimap's own colours (ui/hud.ts): its boundary and the ground within it */
-const LINE = 'rgba(200,190,170,.55)', LAND = 'rgba(60,58,62,.35)';
-// (what's built stays under the hero's arrow: brighter, the hall's roof was the first thing the eye went to)
-const WATER = '#6f9fc4', USED = '#e8c878';
-/** the paving's colour and the share it's laid on at; what's built's */
-const ROAD = { ink: 'rgb(214,196,150)', share: 0.3 }, BUILT = { ink: 'rgb(150,146,140)', share: 0.55 };
+/** the ground outside the palisade and within it: a dark wood, a meadow */
+const WOODS = '#1c2617', LAND = '#3f5530';
+/** the palisade: its dark line and its stakes, in two browns */
+const FENCE = { line: '#2a1c10', stakes: '#8a6840' };
+// (what's built stays under the hero's arrow: the roofs not much brighter than the paving, the hall's slate darker)
+const WATER = '#6f9fc4', STONE = '#9a958c', USED = '#e8c878';
+/** the paving's colour and the share it's laid on at */
+const ROAD = { ink: 'rgb(198,176,128)', share: 0.62 };
+/** the roofs: the cottages' thatch-brown tiles, the hall's slate, the tomb's stone, each with its dark eave line */
+const ROOF = { cottage: '#8c5236', hall: '#56606a', tomb: '#85817a', eave: 'rgba(20,12,6,.85)' };
 /** how far the village's farthest place stays in from the round minimap's edge (px of its 200) */
 const MARGIN = 6;
 /** the village drawn at this many pixels a pixel of the minimap, as it's turned */
@@ -61,6 +65,31 @@ function box(c: CanvasRenderingContext2D, s: number, [x, z]: readonly [number, n
   c.rotate(-turn);
   c.fillStyle = fill;
   c.fillRect(-hx * s, -hz * s, hx * 2 * s, hz * 2 * s);
+  c.restore();
+}
+
+/** A roof over a box round (x, z), half sides hx and hz, turned `turn` about y: its tiles, a dark eave round them
+ *  and a lighter ridge along its longer side. */
+function roof(c: CanvasRenderingContext2D, s: number, [x, z]: readonly [number, number], hx: number, hz: number,
+  turn: number, fill: string): void {
+  c.save();
+  c.translate(x * s, z * s);
+  c.rotate(-turn);
+  c.fillStyle = ROOF.eave;
+  c.fillRect(-hx * s - 0.8, -hz * s - 0.8, hx * 2 * s + 1.6, hz * 2 * s + 1.6);
+  c.fillStyle = fill;
+  c.fillRect(-hx * s, -hz * s, hx * 2 * s, hz * 2 * s);
+  c.strokeStyle = 'rgba(255,236,200,.35)';
+  c.lineWidth = 0.8;
+  c.beginPath();
+  if (hx >= hz) {
+    c.moveTo(-hx * s, 0);
+    c.lineTo(hx * s, 0);
+  } else {
+    c.moveTo(0, -hz * s);
+    c.lineTo(0, hz * s);
+  }
+  c.stroke();
   c.restore();
 }
 
@@ -118,34 +147,42 @@ function drawPaving(c: CanvasRenderingContext2D, s: number): void {
   box(c, s, alongWay('crypt', PODIUM.front / 2), GAP_HALF - 0.3, PODIUM.front / 2, Math.atan2(-out[0], -out[1]), ink);
 }
 
-/** What's built: the hall on its terrace, the cottages, the tomb on its podium. */
+/** What's built, each its roof: the hall on its terrace, the cottages, the tomb on its podium. */
 function drawBuilt(c: CanvasRenderingContext2D, s: number): void {
-  const ink = BUILT.ink;
   const hallBack = HALL.wall - HALL_ROOF.back;
-  box(c, s, [TERRACE.x, (HALL_ROOF.front + hallBack) / 2], HALL_ROOF.half, (HALL_ROOF.front - hallBack) / 2, 0, ink);
+  roof(c, s, [TERRACE.x, (HALL_ROOF.front + hallBack) / 2], HALL_ROOF.half, (HALL_ROOF.front - hallBack) / 2, 0,
+    ROOF.hall);
   for (const cottage of COTTAGES) {
     const hx = (COTTAGE.w / 2 + COTTAGE.eave) * cottage.size, hz = (COTTAGE.d / 2 + COTTAGE.eave) * cottage.size;
-    box(c, s, [cottage.x, cottage.z], hx, hz, cottage.facing, ink);
+    roof(c, s, [cottage.x, cottage.z], hx, hz, cottage.facing, ROOF.cottage);
   }
   const { out } = ENTRANCES.crypt;
   const tombTurn = Math.atan2(-out[0], -out[1]);
   const tombMiddle = alongWay('crypt', (PODIUM.front + TOMB.back + 0.7) / 2);
-  box(c, s, tombMiddle, TOMB.w / 2 + 0.7, (TOMB.back + 0.7 - PODIUM.front) / 2, tombTurn, ink);
+  roof(c, s, tombMiddle, TOMB.w / 2 + 0.7, (TOMB.back + 0.7 - PODIUM.front) / 2, tombTurn, ROOF.tomb);
 }
 
 /** The village on `c`, its middle at the origin, `s` px a metre. */
 function drawVillage(c: CanvasRenderingContext2D, s: number): void {
   c.lineJoin = c.lineCap = 'round';
+  c.fillStyle = WOODS;
+  c.fillRect(-c.canvas.width, -c.canvas.height, c.canvas.width * 2, c.canvas.height * 2);
   c.beginPath();
   fence.forEach(([x, z], i) => (i ? c.lineTo(x * s, z * s) : c.moveTo(x * s, z * s)));
   c.closePath();
   c.fillStyle = LAND;
   c.fill();
-  c.lineWidth = 2;
-  c.strokeStyle = LINE;
-  c.stroke();
   layered(c, ROAD.share, (layer) => drawPaving(layer, s));
-  layered(c, BUILT.share, (layer) => drawBuilt(layer, s));
+  c.lineWidth = 3;
+  c.strokeStyle = FENCE.line;
+  c.stroke();
+  c.setLineDash([1.2, 1.4]);
+  c.lineWidth = 1.8;
+  c.strokeStyle = FENCE.stakes;
+  c.stroke();
+  c.setLineDash([]);
+  drawBuilt(c, s);
+  dot(c, s, 0, 0, FOUNTAIN.r * s + 1.2, STONE);
   dot(c, s, 0, 0, FOUNTAIN.r * s, WATER);
   for (const object of VILLAGE_OBJECTS) {
     if (!object.biome) dot(c, s, object.at[0], object.at[1], USED_DOT, USED);
