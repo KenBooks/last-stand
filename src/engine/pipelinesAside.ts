@@ -247,7 +247,12 @@ export interface PipelineAsked {
   waitedFor: boolean;
   /** the stack that asked for it, in dev builds alone: `lab pipelines` names what asked for a late one */
   stack?: string;
+  /** the mesh being made ready as it was asked for (its path from the scene), in dev builds alone: a frame's walk
+   *  (`Ahead.walk`) asks from no stack that names it */
+  mesh?: string;
 }
+/** The mesh being made ready now (`Ahead`), named on what it asks for: dev builds alone set it. */
+export const ASKING = { mesh: '' };
 /** how many of a stack's frames a dev build keeps of what asked for a pipeline */
 const ASKED_STACK_DEPTH = 60;
 /** The stack that asks now, in dev builds alone (none in production: the census is the lab's). */
@@ -319,6 +324,7 @@ class StandIn {
     // boot's others, drawn every frame, are made as before, only off the GPU's process's main thread)
     const ofScene = ASIDE.has(descriptor.label ?? '');
     if (ofScene) this.asked.stack = askedStack();
+    if (ofScene && ASKING.mesh) this.asked.mesh = ASKING.mesh;
     if (ofScene) PIPELINES_ASKED.push(this.asked);
     if (ofScene) PIPELINES.made++;
     PIPELINES.compiling++;

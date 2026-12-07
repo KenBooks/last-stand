@@ -14,6 +14,9 @@ import { readCookie, writeCookie } from '../../../src/core/cookies';
 import { setView } from '../../../src/core/renderer';
 import * as shaders from '../../../src/core/shaders';
 import { throughDoorway } from './housesDoorway';
+import { meshesAskedLate } from './pipelines';
+import { askerOf } from './askers';
+import { PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 
 const { programsCompiledInGame } = shaders;
 import { setTraceConsent, traceConsent } from '../../../src/perf/consent';
@@ -195,8 +198,31 @@ export async function tutorial(lab: Lab, options: TutorialOptions): Promise<Repo
     else await lab.step(1, () => ({ keys: ['e'] }));
     await lab.step(SHOW_FRAMES, REST);
   };
+  /** the programs compiled in play when a step was last asked for: one compiled since is named at the next */
+  let compiledAtStep = programsCompiledInGame();
+  /** how many pipelines the census held when a step was last asked for */
+  let askedAtStep = PIPELINES_ASKED.length;
+  /** Who asked for `pipeline`: the mesh a dev build names, else the game's functions on its stack. */
+  const askerOfPipeline = (pipeline: (typeof PIPELINES_ASKED)[number]): string => {
+    if (pipeline.mesh) return pipeline.mesh;
+    return pipeline.stack ? askerOf(pipeline.stack) : 'no stack kept';
+  };
+  /** Who asked for each pipeline since the last step. */
+  const askersSince = (): string[] => PIPELINES_ASKED.slice(askedAtStep)
+    .map((pipeline) => `    ${pipeline.what}, asked by ${askerOfPipeline(pipeline)}`);
+  /** Programs compiled since the last step asked for, named at `step` with what drew them. */
+  const compiledSince = (step: TutorialStepId): void => {
+    const compiled = programsCompiledInGame();
+    if (compiled === compiledAtStep) return;
+    lines.push(`  compiled before ${step}: ${compiled - compiledAtStep}`);
+    lines.push(...meshesAskedLate().map((line) => `    ${line}`));
+    lines.push(...askersSince());
+    compiledAtStep = compiled;
+  };
   /** The tracker read as it asks for `step`, and pictured. */
   const asked = async (step: TutorialStepId): Promise<boolean> => {
+    compiledSince(step);
+    askedAtStep = PIPELINES_ASKED.length;
     const now = tutorialStep()?.id;
     if (now !== step) { problems.push(`the step asked is ${now ?? 'none'}, not ${step}`); return false; }
     problems.push(...trackerProblems(step));

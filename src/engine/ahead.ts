@@ -9,7 +9,14 @@ import { lookOf } from './custom';
 import { isEffect } from './quarter';
 import type { Geometries } from './geometry';
 import type { AnyMaterial, Materials } from './materials';
-import { handOverPaced, PIPELINES } from './pipelinesAside';
+import { ASKING, handOverPaced, PIPELINES } from './pipelinesAside';
+
+/** `mesh`'s path up its parents, each by its name or type: what a dev build's census names it by. */
+function meshPath(mesh: Mesh): string {
+  const names: string[] = [];
+  for (let at: Node | null = mesh; at; at = at.parent) names.unshift(at.name || at.type);
+  return names.join(' / ');
+}
 
 /** the frames `walk` rests after a walk of the whole scene before it looks again; under the loading screens a few
  *  alone (`AHEAD_REST_LOADING`): the boot adds to the scene after a walk there, and resting 600 frames the village's
@@ -149,9 +156,21 @@ export class Ahead {
     else this.quarters.set(`${id}|${skinned}|${counted}`, [id, skinned, counted]);
   }
 
-  /** A mesh's geometry, materials and pipelines made ready, as `addMesh` would meet them. */
+  /** A mesh's geometry, materials and pipelines made ready, as `addMesh` would meet them; in a dev build, the
+   *  pipelines it asks for name it (`ASKING`). */
   private prepareMesh(mesh: Mesh): void {
     if (mesh.userData.particles || mesh.name === 'dazed stars') return;
+    if (!import.meta.env.DEV) {
+      this.prepareMeshNow(mesh);
+      return;
+    }
+    ASKING.mesh = meshPath(mesh);
+    this.prepareMeshNow(mesh);
+    ASKING.mesh = '';
+  }
+
+  /** `prepareMesh`'s work. */
+  private prepareMeshNow(mesh: Mesh): void {
     const geometry = mesh.geometry;
     const single = Array.isArray(mesh.material) ? undefined : mesh.material;
     const look = single ? lookOf(single) : undefined;

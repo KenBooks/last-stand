@@ -9,7 +9,8 @@ const FRAMES = 120;
 export default {
   summary: 'the engine\'s scene pipelines the boot asks for, step by step and by kind (whole, after the depth, '
     + 'depth first, shadow, sprites), against those the lobby\'s frames then draw with: what the loading screen '
-    + 'waits for that nothing draws. `--boot-resolution` checks startup with a saved resolution',
+    + 'waits for that nothing draws, and every house\'s room handed over again once its folk are seated (none '
+    + 'may ask for a pipeline anew). `--boot-resolution` checks startup with a saved resolution',
   help: 'the engine\'s scene pipelines asked for under the loading screen (src/engine/pipelinesAside.ts), each '
     + 'boot step\'s by kind, and how many of them the lobby\'s frames draw with; the loading screen waits for every '
     + 'one (an Adreno 810 waited out its 12 s budget at "Warming the hearth", trace DMDE-1E1R). Run it with --cold '
@@ -27,7 +28,8 @@ export default {
     },
     canary: {
       kind: 'switch',
-      help: 'what was drawn forgotten and no frame drawn: every pipeline must read as never drawn',
+      help: 'what was drawn forgotten and no frame drawn: every pipeline must read as never drawn; and a hidden '
+        + 'mesh of a look of its own hung in the library once its folk are seated, which must be named',
     },
     ...COMMON_OPTIONS,
   },
