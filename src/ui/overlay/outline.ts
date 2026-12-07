@@ -12,6 +12,7 @@ import { G } from '../../state';
 import { uiScales } from '../scale';
 import { placeUnplaced } from '../../entities/models/bodyAsOne';
 import { frameRect } from '../../core/renderer';
+import { thinsByBlending } from '../../core/seeThrough';
 import { outlineForEngine, type OutlinedMesh } from '../../engine/outlined';
 
 /** the outline's width, and its soft glow's past it (px of the UI's reference layout, at the HUD's scale) */
@@ -65,9 +66,12 @@ export function outlinedLook(): { root: Node; color: number; strength: number } 
   return { root, color: current.color.getHex(LinearSRGBColorSpace), strength: current.strength };
 }
 
-/** Whether `material` draws a solid surface (not a glow, a shadow under it or anything else blended over it). */
+/** Whether `material` draws a solid surface (not a glow, a shadow under it or anything else blended over it). What
+ *  thins by blending is solid (`thinsByBlending`): a house's room draws everything in it in such a copy
+ *  (world/roomGhosts.ts), and left out as blended, the library's lit book drew no outline (#964, `lab insights`). */
 function solid(material: Material): boolean {
-  return material.visible && !material.transparent && material.blending === NormalBlending;
+  if (!material.visible || material.blending !== NormalBlending) return false;
+  return !material.transparent || thinsByBlending(material);
 }
 
 /** Whether every one of `object`'s parents up to the scene is shown. */
