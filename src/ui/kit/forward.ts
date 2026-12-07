@@ -63,6 +63,12 @@ export function elementAt(x: number, y: number): Element | null {
   return null;
 }
 
+/** Whether the pointer is over `element` (or something in it) where the kit draws it, or where the page does: CSS's
+ *  `:hover`, which an element out of sight on the page never matches. */
+export function pointerOn(element: Element): boolean {
+  return element.matches(':hover') || (!!over && element.contains(over));
+}
+
 /** the page's elements over the canvas that the kit's screens are drawn over (`seeThrough`) */
 const through = new Set<EventTarget>();
 

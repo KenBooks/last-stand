@@ -9,8 +9,9 @@ import type { Lab, Screen } from './lab';
 import type { Findings } from './decorStand';
 import { menuRoomRead } from './decorMenuRoom';
 import { moreBelowRead, picturesCome } from './decorPictures';
-import { boxOf } from './lab';
+import { boxOf, revealOf } from './lab';
 import { wordsSpill } from './uiButtonRead';
+import { putAway } from '../../../src/perf/consent';
 import { drawnFor } from '../../../src/ui/kit/press';
 import { uiScales } from '../../../src/ui/scale';
 import type { Panel } from '../../../src/ui/kit/panel';
@@ -80,7 +81,7 @@ export function cutIn(part: HTMLElement, card: DOMRect): string | null {
 function cutWords(): string[] {
   const cut: string[] = [];
   for (const card of menu().querySelectorAll<HTMLElement>('.cu-pieces .cu-item')) {
-    const box = card.getBoundingClientRect();
+    const box = boxOf(card);
     for (const part of card.querySelectorAll<HTMLElement>('.cu-name, .cu-where')) {
       const why = cutIn(part, box);
       if (why) cut.push(`"${part.textContent}": ${why}`);
@@ -93,7 +94,7 @@ function cutWords(): string[] {
 function cardSizes(): { said: string; uneven: boolean } {
   const cards = [...menu().querySelectorAll<HTMLElement>('.cu-pieces .cu-item')];
   const sizes = new Set(cards.map((card) => {
-    const box = card.getBoundingClientRect();
+    const box = boxOf(card);
     return `${Math.round(box.width)}x${Math.round(box.height)}`;
   }));
   return { said: [...sizes].join('/'), uneven: sizes.size > 1 };
@@ -102,9 +103,10 @@ function cardSizes(): { said: string; uneven: boolean } {
 /** The page put in touch mode by a finger's tap on the menu's title (a tap on the world would land on the menu). */
 export async function tappedIn(lab: Lab): Promise<boolean> {
   // (scrolled into view first: on an upright phone the menu's box scrolls, and the title's place lay over a card)
-  menu().querySelector<HTMLElement>('.sm-title')!.scrollIntoView({ block: 'nearest' });
+  revealOf(menu().querySelector<HTMLElement>('.sm-title')!, 'start');
+  await lab.step(LAID_OUT);
   await window.__labClock.realFrame();
-  const title = menu().querySelector<HTMLElement>('.sm-title')!.getBoundingClientRect();
+  const title = boxOf(menu().querySelector<HTMLElement>('.sm-title')!);
   await lab.tap({ x: title.left + title.width / 2, y: title.top + title.height / 2 });
   await lab.step(LAID_OUT);
   return document.body.classList.contains('touch');
@@ -119,7 +121,7 @@ export async function turnTo(lab: Lab, tab: 'pieces' | 'spots', touch: boolean):
   if (panel.offsetParent !== null) return;
   const button = menu().querySelector<HTMLElement>(`.cu-tab[data-tab="${tab}"]`)!;
   if (touch) {
-    const at = button.getBoundingClientRect();
+    const at = boxOf(button);
     await lab.tap({ x: at.left + at.width / 2, y: at.top + at.height / 2 });
   } else await lab.clickOn(button);
   await lab.step(LAID_OUT);
@@ -134,16 +136,26 @@ export async function menuTextRead(lab: Lab, f: Findings, canary: boolean): Prom
   await picturesCome(lab, f, canary);
   for (const { screen, touch } of SCREENS) {
     await lab.showOn(screen);
+    // (the lab's boot, judged slow, asks for a report, again as the screen changes: the prompt stands over every
+    // modal, as its z-index has it on the page, and over a phone's tabs, which a tap then missed)
+    putAway();
     await lab.step(LAID_OUT);
     const size = `${screen.width}x${screen.height}`;
     if (touch && !await tappedIn(lab)) {
       f.problems.push(`the curios menu at ${size}: a tap left the page out of touch mode`);
     }
     await turnTo(lab, 'pieces', touch);
-    if (canary) planted.textContent = CANARY_NAME;
+    // (the kit lays the planted name out a frame or two later)
+    if (canary) {
+      planted.textContent = CANARY_NAME;
+      await lab.step(LAID_OUT);
+    }
     const cut = cutWords();
     const cards = cardSizes();
-    if (canary) planted.textContent = name;
+    if (canary) {
+      planted.textContent = name;
+      await lab.step(LAID_OUT);
+    }
     f.lines.push(`the menu's words at ${size}${touch ? ' by touch' : ''}: ${cut.length} cut, cards ${cards.said} px`);
     for (const each of cut) f.problems.push(`the curios menu at ${size}: words cut: ${each}`);
     if (cards.uneven) f.problems.push(`the curios menu at ${size}: its cards aren't one size (${cards.said})`);
@@ -151,7 +163,7 @@ export async function menuTextRead(lab: Lab, f: Findings, canary: boolean): Prom
     f.moments.push(await lab.screen(`decor-menu-${size}`, [`the curios menu at ${size}`], '#curios .cu-box'));
     const tabbed = roomHidden();
     await turnTo(lab, 'spots', touch);
-    menuRoomRead(f, size, touch, canary);
+    await menuRoomRead(lab, f, size, touch, canary);
     if (tabbed) {
       f.moments.push(await lab.screen(`decor-menu-room-${size}`, [`the curios menu's room tab at ${size}`],
         '#curios .cu-box'));

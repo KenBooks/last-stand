@@ -41,6 +41,10 @@ import { screen } from '../../screenKit';
 import { uiScales } from '../../scale';
 import { onTouchMode } from '../../touch';
 import { roomWalls, type Wall } from './curiosRoom';
+import { drawCurios } from './curiosSheet';
+import { shownBox } from '../../kit/press';
+import { pointerOn } from '../../kit/forward';
+import { elementUnder, scrollBelow, scrolledBy } from '../../kit/drawn';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
@@ -132,7 +136,9 @@ function showPeek(by: HTMLElement, head: string, id: DecorId | null, bare: strin
   $('.cu-peek-name', card).textContent = id ? DECOR[id].name : bare;
   $('.cu-peek-where', card).textContent = where;
   card.classList.remove('hidden');
-  const at = peekAt(by.getBoundingClientRect(), card.offsetWidth, card.offsetHeight);
+  // (beside `by` as the engine draws it; the card at its drawn size once drawn, at the page's before)
+  const drawn = shownBox(card);
+  const at = peekAt(shownBox(by), drawn.width || card.offsetWidth, drawn.height || card.offsetHeight);
   card.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
 }
 
@@ -168,7 +174,7 @@ function peekAgain(): void {
   const by = was.kind === 'curio'
     ? document.querySelector<HTMLElement>(`#curios .cu-line[data-curio="${was.id}"] .cu-item`)
     : document.querySelector<HTMLElement>(`#curios .cu-marker[data-spot="${was.id}"]`);
-  if (!by || by.offsetParent === null || (!input.touchMode && !by.matches(':hover'))) {
+  if (!by || by.offsetParent === null || (!input.touchMode && !pointerOn(by))) {
     hidePicture();
     return;
   }
@@ -192,7 +198,7 @@ function showTab(tab: 'pieces' | 'spots'): void {
  *  or its tab shown, never each frame. */
 function sayMoreBelow(): void {
   const list = $('#curios .cu-pieces');
-  const below = list.scrollHeight - list.clientHeight - list.scrollTop > 4;
+  const below = scrollBelow(list) > 4;
   $('#curios .cu-col-pieces').classList.toggle('more', below);
 }
 
@@ -515,7 +521,7 @@ function dragMove(e: PointerEvent): void {
     if (tabbed()) showTab('spots');
   }
   held.ghost.style.transform = `translate(${Math.round(e.clientX)}px, ${Math.round(e.clientY)}px)`;
-  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('#curios .cu-marker') ?? null;
+  const over = elementUnder(e.clientX, e.clientY)?.closest<HTMLElement>('#curios .cu-marker') ?? null;
   if (over === held.over) return;
   held.over?.classList.remove('over');
   over?.classList.add('over');
@@ -563,8 +569,42 @@ villageUse('curios', {
   shows: () => curiosOpen(),
 });
 
+/** how far the cards' area and the room were scrolled at the last frame (css px), to hear a scroll the engine made */
+let scrolledWas = -1;
+/** the window's size and the tab shown at the last frame: the cards laid out again as they change */
+let laidOutAs = '';
+/** frames left to read "More below" again after the cards were laid out anew (the kit lays them out a frame or two
+ *  later) */
+let readsLeft = 0;
+/** how many frames "More below" is read after a change of the window or the tab */
+const READS_AFTER = 3;
+
+/** The menu's lists as the engine scrolls them, each frame it shows: the page hears no scroll of theirs. "More
+ *  below" is read again as they're scrolled, and for a few frames after the window or the tab changes. */
+function followScrolls(): void {
+  if (!curiosOpen()) {
+    scrolledWas = -1;
+    laidOutAs = '';
+    return;
+  }
+  const as = `${innerWidth}x${innerHeight} ${$('#curios .cu-box').classList.contains('on-spots')}`;
+  if (as !== laidOutAs) readsLeft = READS_AFTER;
+  laidOutAs = as;
+  if (readsLeft > 0) {
+    readsLeft--;
+    sayMoreBelow();
+  }
+  const now = scrolledBy($('#curios .cu-pieces')) + scrolledBy($('#curios .cu-room'));
+  if (now === scrolledWas) return;
+  if (scrolledWas >= 0 && !input.touchMode) hidePicture();
+  scrolledWas = now;
+  sayMoreBelow();
+}
+
 screen({
+  frame: followScrolls,
   init() {
+    drawCurios();
     $('#curios .cu-confirm-yes').onclick = () => { sfx.click(); confirmed(true); };
     $('#curios .cu-confirm-no').onclick = () => { sfx.click(); confirmed(false); };
     $('#curios .cu-store').onclick = () => {

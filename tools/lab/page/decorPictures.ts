@@ -6,6 +6,10 @@
 // (where it lay on a card's "In storage" in the phone's pictures); both must be seen.
 import type { Lab } from './lab';
 import type { Findings } from './decorStand';
+import { seenOf } from './lab';
+import { textBoxes } from './textOnScreen';
+import type { TextBox } from './textOverlap';
+import { scrollMore, scrollToEnd, scrollToTop } from '../../../src/ui/kit/drawn';
 
 /** the most frames every card's picture is waited for (the menu asks for them all as it opens, made every frame
  *  while one shown waits: `curiosWaiting`) */
@@ -78,44 +82,31 @@ export function picturesCanaries(f: Findings): Record<string, boolean> {
 
 /** where the canary lays "More below": up over the cards' foot (px from the column's foot) */
 const CANARY_MORE_UP = '40px';
+/** the frames the kit takes to lay out again what changed (a scroll, the hint moved) */
+const LAID_OUT = 3;
 /** the least area two boxes of words must share to lie on each other (px²) */
 const OVER_LEAST = 2;
 
-type Box = { left: number; top: number; right: number; bottom: number };
-
-/** The boxes of the words under `root` as they're shown (each text node's lines), but those under `skip`; the
- *  cards' words cut to the part of the cards' area shown. */
-function wordBoxes(root: HTMLElement, skip: HTMLElement, list: HTMLElement): Box[] {
-  const shown = list.getBoundingClientRect();
-  const boxes: Box[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const host = node.parentElement;
-    if (!host || !node.textContent?.trim() || skip.contains(host) || host.offsetParent === null) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    for (const line of range.getClientRects()) {
-      const clip = list.contains(host) ? shown : line;
-      const box = { left: Math.max(line.left, clip.left), top: Math.max(line.top, clip.top),
-        right: Math.min(line.right, clip.right), bottom: Math.min(line.bottom, clip.bottom) };
-      if (box.right > box.left && box.bottom > box.top) boxes.push(box);
-    }
-  }
-  return boxes;
-}
+/** Whether two boxes are the same line's (the hint's own words, read among the menu's). */
+const sameBox = (a: TextBox, b: TextBox): boolean =>
+  a.name === b.name && Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5;
 
 /** The area two boxes share (px²). */
-const shared = (a: Box, b: Box): number =>
+const shared = (a: TextBox, b: TextBox): number =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
   * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
-/** The words "More below" lies on at screen `size` (its own words' box against every other shown in the menu). */
-function moreCovers(hint: HTMLElement, list: HTMLElement): string[] {
-  const own = hint.getBoundingClientRect();
+/** The words "More below" lies on (its own words' boxes, as drawn, against every other drawn in the menu, each cut
+ *  to what its scrolling area shows). */
+function moreCovers(hint: HTMLElement): string[] {
+  const own = textBoxes(hint);
+  const others = textBoxes(menu()).filter((box) => !own.some((mine) => sameBox(mine, box)));
   const covered: string[] = [];
-  for (const box of wordBoxes(menu(), hint, list)) {
-    const area = shared(own, box);
-    if (area >= OVER_LEAST) covered.push(`${Math.round(area)} px² at ${Math.round(box.left)},${Math.round(box.top)}`);
+  for (const mine of own) {
+    for (const box of others) {
+      const area = shared(mine, box);
+      if (area >= OVER_LEAST) covered.push(`${Math.round(area)} px² at ${Math.round(box.left)},${Math.round(box.top)}`);
+    }
   }
   return covered;
 }
@@ -126,23 +117,23 @@ export async function moreBelowRead(lab: Lab, f: Findings, size: string, canary 
   const list = menu().querySelector<HTMLElement>('.cu-pieces')!;
   const column = menu().querySelector<HTMLElement>('.cu-col-pieces')!;
   const hint = menu().querySelector<HTMLElement>('.cu-more')!;
-  if (list.offsetParent === null) return;
-  const overflows = list.scrollHeight - list.clientHeight > 4;
+  if (!seenOf(list)) return;
+  const overflows = scrollMore(list) > 4;
   const saidAtTop = column.classList.contains('more');
   if (canary) hint.style.bottom = CANARY_MORE_UP;
-  const covers = saidAtTop ? moreCovers(hint, list) : [];
+  if (canary) await lab.step(LAID_OUT);
+  const covers = saidAtTop ? moreCovers(hint) : [];
   if (canary) hint.style.bottom = '';
+  if (canary) await lab.step(LAID_OUT);
   f.lines.push(`"More below" at ${size}: ${saidAtTop ? `on ${covers.length} words` : 'not said'}`);
   if (covers.length) {
     f.problems.push(`the curios menu at ${size}: "More below" lies on words: ${covers.slice(0, 3).join('; ')}`);
   }
-  list.scrollTop = list.scrollHeight;
-  list.dispatchEvent(new Event('scroll'));
-  await lab.step(2);
+  scrollToEnd(list);
+  await lab.step(LAID_OUT);
   const saidAtEnd = column.classList.contains('more');
-  list.scrollTop = 0;
-  list.dispatchEvent(new Event('scroll'));
-  await lab.step(2);
+  scrollToTop(list);
+  await lab.step(LAID_OUT);
   f.lines.push(`the cards at ${size}: ${overflows ? 'more than the area shows' : 'all shown'}, "More below" `
     + `${saidAtTop ? 'said' : 'not said'} at the top, ${saidAtEnd ? 'said' : 'gone'} at the end`);
   if (overflows !== saidAtTop) {
