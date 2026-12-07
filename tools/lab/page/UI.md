@@ -71,6 +71,9 @@ place, never at the end.
   only there are their canaries planted (`gearCanariesCaught`). On a short screen with the mouse (832x384) the panel
   spans the screen, one at a time, and the bar and the choice stay under it as on touch: read as a desktop's, they
   lay "under the bag" there on main and on every branch since #1224, and their four canaries went unseen.
+  The choice's glide canary (`gearChoiceClear.ts`) holds the minimap's column still with the choice: in a 628 px
+  window the choice stands left of the column and moves as it glides, so held alone it still glided, and the
+  canary went unseen at 628x545@1.25 on main too.
 - `uiGlow.ts`: the glow's canaries are planted on the focal item (`.focal`), not `:hover`, which the lab's
   mouse no longer gives once a touch state before it ran; the fade's canary sets its `transition` important,
   as `.kit-mirror *` takes every transition off, and its loop runs on a child of the glow, cancelled as it's
