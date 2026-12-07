@@ -462,11 +462,10 @@ function drawMap(g: CanvasRenderingContext2D, w: number, h: number): void {
   // the footpaths (each runs on under the road it joins), the roads over them, the square
   g.lineCap = 'butt';
   g.lineJoin = 'round';
-  g.setLineDash([metre * 0.5, metre * 0.45]);
+  // (solid, as the trodden earth is: dashed, they read as lines nothing on the ground shows)
   for (const c of COTTAGES) {
     const path = footpathOf(c);
     if (!path) continue;
-    // (laid from the way it joins, so a whole dash meets its edge)
     line([...path].reverse());
     g.strokeStyle = 'rgba(120, 92, 56, 0.8)';
     g.lineWidth = metre * 0.3;
@@ -475,7 +474,6 @@ function drawMap(g: CanvasRenderingContext2D, w: number, h: number): void {
   const groveIn: Spot[] = [roadLines[1].line[roadLines[1].line.length - 1], [portalPlace('forest').x, portalPlace('forest').z]];
   line(groveIn);
   g.stroke();
-  g.setLineDash([]);
   for (const road of roadLines) {
     line(road.line);
     g.strokeStyle = INK_SOFT;
@@ -619,13 +617,11 @@ function drawBuildings(g: CanvasRenderingContext2D, at: At, metre: number): void
   // (its fence round from one gatepost to the other, the gate left open)
   const fence: Spot[] = [[gateAt + gate, -halfZ], [halfX, -halfZ], [halfX, halfZ], [-halfX, halfZ], [-halfX, -halfZ],
     [gateAt - gate, -halfZ]];
-  g.setLineDash([metre * 0.6, metre * 0.3]);
   g.beginPath();
   fence.forEach(([fx, fz], i) => (i ? g.lineTo(...at(...yardToWorld(fx, fz))) : g.moveTo(...at(...yardToWorld(fx, fz)))));
   g.strokeStyle = '#6a4a2a';
   g.lineWidth = Math.max(1.5, metre * 0.15);
   g.stroke();
-  g.setLineDash([]);
   for (const s of [-1, 1]) {
     g.beginPath();
     g.arc(...at(...yardToWorld(gateAt + s * gate, -halfZ)), metre * 0.22, 0, Math.PI * 2);
@@ -658,12 +654,11 @@ function drawBuildings(g: CanvasRenderingContext2D, at: At, metre: number): void
   drawRack(g, at, metre);
 }
 
-/** The hall's portico as a plan draws one: its roof's edge dashed, its columns, the door dark in the wall behind them. */
+/** The hall's portico as a plan draws one: its roof's faint shade (unoutlined: its edge was a dashed line, which
+ *  nothing on the ground shows), its columns, the door dark in the wall behind them. */
 function drawPortico(g: CanvasRenderingContext2D, at: At, metre: number): void {
   const X = TERRACE.x, deep = HALL_ROOF.front - HALL.door;
-  g.setLineDash([metre * 0.5, metre * 0.3]);
-  drawBox(g, at, X, HALL.door + deep / 2, HALL_ROOF.half, deep / 2, 0, 'rgba(94, 88, 82, 0.22)', INK_SOFT, 1.2);
-  g.setLineDash([]);
+  drawBox(g, at, X, HALL.door + deep / 2, HALL_ROOF.half, deep / 2, 0, 'rgba(94, 88, 82, 0.22)', 'rgba(0,0,0,0)', 0);
   drawBox(g, at, X, HALL.door, HALL.doorHalf, 0.18, 0, INK, INK, 0);
   for (const side of [-1, 1]) {
     for (const x of PORTICO.x) {

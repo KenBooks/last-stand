@@ -1,5 +1,5 @@
 // `lab minimap`: the minimap pictured close up as the player sees it, at a round of stands (the village by day and by
-// night, the crypt and the Thornwood with foes round the hero at its reach, the Homestead's two rooms, its living
+// night, the hall of heroes stood in by day and by night, its inside drawn with no roof, the crypt and the Thornwood with foes round the hero at its reach, the Homestead's two rooms, its living
 // room's stair half climbed and its loft), and the whole screen at some of them for its place in the HUD. From play:
 // "lets uplift the minimap... it's really lacking right now" (#1236's session): what it draws and how it reads is
 // judged on these pictures, held to another commit's by `--ab`. Each stand checks the minimap is drawn and inside the
@@ -18,6 +18,7 @@ import { foeKind } from './death';
 import { goInto, standAt as standInRoom } from './decorStand';
 import { LOFT } from '../../../src/data/houses/home';
 import type { RoomId } from '../../../src/data/houses';
+import { HALL, TERRACE } from '../../../src/data/village';
 
 /** the hours the village is lit for: the late afternoon of the owner's pictures, and midnight */
 const DAY = 16;
@@ -87,6 +88,15 @@ const inVillage = (hour: number) => async (lab: Lab): Promise<void> => {
   await standAt(lab, { biome: G.arena.biome, view: 'third', village: true, hour });
 };
 
+/** where the hero stands in the hall of heroes: half way down it, between its door and its dais (m) */
+const IN_HALL: [number, number] = [TERRACE.x, (HALL.inFront + HALL.daisZ) / 2];
+
+/** The hero in the hall of heroes at `hour` (from the owner: "hall of heroes on minimap should paint inside, assuming
+ *  no roof"), seen over his shoulder. */
+const inHall = (hour: number) => async (lab: Lab): Promise<void> => {
+  await standAt(lab, { biome: G.arena.biome, view: 'third', village: true, hour, at: IN_HALL });
+};
+
 /** The hero in the village at `DAY`, then walked into room `room` of the Homestead (from the owner: "lets add
  *  minimap to homestead too"), seen over his shoulder. */
 const inHomestead = (room: RoomId) => async (lab: Lab): Promise<void> => {
@@ -109,6 +119,8 @@ function stands(): Stand[] {
   return [
     { name: 'the village by day', go: inVillage(DAY), whole: true },
     { name: 'the village at midnight', go: inVillage(NIGHT) },
+    { name: 'the hall of heroes by day', go: inHall(DAY) },
+    { name: 'the hall of heroes at midnight', go: inHall(NIGHT) },
     { name: 'the crypt, foes round him', go: inFight('crypt'), whole: true },
     { name: 'the Thornwood, foes round him', go: inFight('forest') },
     { name: 'the Homestead, its hall of records', go: inHomestead('records'), whole: true, rooms: true },

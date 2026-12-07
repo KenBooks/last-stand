@@ -14,7 +14,7 @@
 import { HOUSES, ROOM_IDS } from '../data/houses';
 import { BIOME_IDS, BIOMES } from '../data/biomes';
 import {
-  CAMPFIRE, CAMPFIRE_LOGS, COTTAGES, ENTRANCES, GAP_HALF, HALL, PORTICO, TERRACE, VILLAGE_OBJECTS, YARD, YARD_DUMMIES,
+  CAMPFIRE, CAMPFIRE_LOGS, COTTAGES, ENTRANCES, GAP_HALF, HALL, TERRACE, VILLAGE_OBJECTS, YARD, YARD_DUMMIES,
   YARD_DUMMY_FACING, portalPlace, type Spot,
 } from '../data/village';
 import { RING as FIRE_RING } from '../world/fireRing';
@@ -28,7 +28,12 @@ import { villageTrees } from '../world/villageTreesSeen';
 import { crown, PROP_LOOK } from './minimapProps';
 import { atMostPixels, GATE_MOUTH, gateMark, sharpPixels, sharpWanted, stepped } from './minimapArena';
 import { DETAIL_FROM, fountainDetail, mottleGround, paveInStones, roofCourses } from './villageMinimapDetail';
+import { drawHallColumnsByNight, drawHallInside } from './villageMinimapHall';
+import { dimForNight, lightTheNight, minimapNight } from './villageMinimapNight';
+import { drawStreetLamps, lampsKey } from './villageMinimapLamps';
 import { mulberry } from '../util';
+import { G } from '../state';
+import { CLASS_IDS } from '../data/classes';
 
 /** the ground outside the palisade and within it: a dark wood, a meadow */
 const WOODS = '#22301b', LAND = '#3f5530';
@@ -39,7 +44,7 @@ const WATER = '#6f9fc4', STONE = PROP_LOOK.stone, USED = '#e8c878';
 /** the paving's colour and the share it's laid on at */
 const ROAD = { ink: 'rgb(198,176,128)', share: 0.62 };
 /** the roofs: the cottages' thatch-brown tiles, the hall's slate, the tomb's stone, each with its dark eave line */
-const ROOF = { cottage: '#8c5236', hall: '#56606a', tomb: '#85817a', eave: 'rgba(20,12,6,.85)' };
+const ROOF = { cottage: '#8c5236', tomb: '#85817a', eave: 'rgba(20,12,6,.85)' };
 /** the training yard: its trodden earth and the scuffs in it, its fence's rails and posts, the straw of its dummies
  *  and bales and the dummies' arms (from play: "yard is a different texture than other places.. but not on minimap",
  *  "also training dummies missing on minimap") */
@@ -69,11 +74,19 @@ const RIM_WIDTH = 1.2;
  *  it's drawn at (16 MB on the CPU while zoomed in) */
 const CLOSE = { views: 3, step: 0.5, most: 2048 };
 
-/** How the village is drawn: `s` px a metre, its detail or not, and the trees within `near` alone (m). */
+/** How the village is drawn: `s` px a metre, its detail or not, the trees within `near` alone (m), and by night
+ *  or by day (`villageMinimapNight.ts`). */
 interface Drawing {
   s: number;
   detail: boolean;
   near: { x: number; z: number; r: number } | null;
+  night: boolean;
+}
+
+/** A picture of the village kept as drawn, and what it was drawn for. */
+interface Kept {
+  canvas: HTMLCanvasElement | null;
+  key: string;
 }
 
 const fence = palisadePolygon(120);
@@ -84,11 +97,11 @@ const reach = Math.max(
   ...BIOME_IDS.map((id) => Math.hypot(portalPlace(id).x, portalPlace(id).z)),
 );
 
-/** the village as drawn, and how many trees it was drawn with (the plan may be drawn before the village is built) */
-let drawn: HTMLCanvasElement | null = null;
-let drawnTrees = -1;
-/** the close-up drawn round the hero, and what it was drawn for */
-const close = { canvas: null as HTMLCanvasElement | null, key: '' };
+/** the village as drawn by day and by night, each with what it was drawn for (its trees: the plan may be drawn
+ *  before the village is built) */
+const plans = { day: { canvas: null, key: '' } as Kept, night: { canvas: null, key: '' } as Kept };
+/** the close-up drawn round the hero by day and by night */
+const closes = { day: { canvas: null, key: '' } as Kept, night: { canvas: null, key: '' } as Kept };
 /** the layer the paving's drawn on, kept for its size */
 let paving: CanvasRenderingContext2D | null = null;
 
@@ -200,9 +213,8 @@ function drawPaving(c: CanvasRenderingContext2D, s: number): void {
 
 /** What's built, each its roof: the hall on its terrace, the cottages, the tomb on its podium. */
 function drawBuilt(c: CanvasRenderingContext2D, s: number, detail: boolean): void {
-  const hallBack = HALL.wall - HALL_ROOF.back;
-  roof(c, s, [TERRACE.x, (HALL.door + hallBack) / 2], HALL_ROOF.half, (HALL.door - hallBack) / 2, 0, ROOF.hall, detail);
   drawPortico(c, s);
+  drawHallInside(c, s, detail);
   for (const cottage of COTTAGES) {
     const hx = (COTTAGE.w / 2 + COTTAGE.eave) * cottage.size, hz = (COTTAGE.d / 2 + COTTAGE.eave) * cottage.size;
     roof(c, s, [cottage.x, cottage.z], hx, hz, cottage.facing, ROOF.cottage, detail);
@@ -213,31 +225,19 @@ function drawBuilt(c: CanvasRenderingContext2D, s: number, detail: boolean): voi
   roof(c, s, tombMiddle, TOMB.w / 2 + 0.7, (TOMB.back + 0.7 - PODIUM.front) / 2, tombTurn, ROOF.tomb, detail);
 }
 
-/** The hall's portico, open as a plan draws one: its roof's edge, its columns and the door between them, so the chest
- *  and the chronicle's lectern under it stand outside the hall (from play: "there is a dot but its inside the hall of
- *  heroes, but lectern is outside"; its roof drawn over it hid them in the hall). */
+/** The hall's portico, open as a plan draws one: the faint shade of its roof alone (its columns are drawn with the
+ *  hall's), so the chest and the chronicle's lectern under it stand outside the hall (from play: "there is a dot but
+ *  its inside the hall of heroes, but lectern is outside"; its roof drawn over it hid them in the hall). Its roof's
+ *  edge was a dashed line, which nothing on the ground shows (from the owner: "remove them"). */
 function drawPortico(c: CanvasRenderingContext2D, s: number): void {
   const deep = HALL_ROOF.front - HALL.door;
   c.save();
   c.translate(TERRACE.x * s, (HALL.door + deep / 2) * s);
   c.fillStyle = 'rgba(86,96,106,.22)';
   c.fillRect(-HALL_ROOF.half * s, -deep / 2 * s, HALL_ROOF.half * 2 * s, deep * s);
-  c.strokeStyle = ROOF.eave;
-  c.lineWidth = Math.max(0.6, 0.12 * s);
-  c.setLineDash([Math.max(1, 0.5 * s), Math.max(0.8, 0.3 * s)]);
-  c.strokeRect(-HALL_ROOF.half * s, -deep / 2 * s, HALL_ROOF.half * 2 * s, deep * s);
-  c.setLineDash([]);
-  // (the door: a dark gap in the front wall)
-  c.fillStyle = ROOF.eave;
-  c.fillRect(-HALL.doorHalf * s, -deep / 2 * s - Math.max(0.8, 0.3 * s), HALL.doorHalf * 2 * s, Math.max(1.2, 0.45 * s));
+  // (no outline of its roof, which nothing on the ground shows, nor a dark door: the hall is drawn open, its doorway
+  // its floor; its columns are drawn with the hall's, villageMinimapHall.ts)
   c.restore();
-  for (const side of [-1, 1]) {
-    for (const x of PORTICO.x) {
-      const radius = Math.max(0.9, PORTICO.radius * s);
-      dot(c, s, TERRACE.x + side * x, PORTICO.z, radius + Math.max(0.5, 0.08 * s), ROOF.eave);
-      dot(c, s, TERRACE.x + side * x, PORTICO.z, radius, STONE);
-    }
-  }
 }
 
 /** The training yard's ground, in its own frame (`yardToWorld`'s): trodden earth, scuffed where it's seen close. */
@@ -447,16 +447,37 @@ function drawVillage(c: CanvasRenderingContext2D, drawing: Drawing): void {
   drawCampfire(c, s);
   drawTrees(c, drawing);
   drawBuilt(c, s, detail);
+  drawStreetLamps(c, s);
   dot(c, s, 0, 0, FOUNTAIN.r * s + RIM_WIDTH, STONE);
   dot(c, s, 0, 0, FOUNTAIN.r * s, WATER);
   if (detail) fountainDetail(c, s, FOUNTAIN.r, RIM_WIDTH);
+  if (!drawing.night) return;
+  dimForNight(c, s, cover);
+  drawHallColumnsByNight(c, s);
+  lightTheNight(c, s);
+}
+
+/** The plinths a hero stands on: each class's but the lobby's own, which he's walking (`standHeroes` in game/hall.ts,
+ *  a plinth a class, in `CLASS_IDS`' order). The class is in the minimap's backdrop's key (`minimapGpu.ts`). */
+export function heroesStandingKey(): string {
+  return G.profile.classId;
 }
 
 /** What's used and the portals, each a dot its own size however much closer than the whole village `zoom` draws it
- *  (in the kept picture, zoomed in they grew with it). */
+ *  (in the kept picture, zoomed in they grew with it). The hall's dais is a dot on each plinth a hero stands on, not
+ *  one at its middle, and none on the empty one (from the owner: "can we show dots for where each hero stands, on
+ *  minimap ? instead of 1 dot in the center", "dots should only show for actual heroes, empty spot should not be a
+ *  dot"). */
 function drawDots(c: CanvasRenderingContext2D, s: number, zoom: number): void {
   for (const object of VILLAGE_OBJECTS) {
-    if (!object.biome) dot(c, s, object.at[0], object.at[1], USED_DOT / zoom, USED);
+    if (object.biome) continue;
+    if (object.use === 'heroes') {
+      HALL.plinths.forEach((x, i) => {
+        if (CLASS_IDS[i] !== G.profile.classId) dot(c, s, TERRACE.x + x, HALL.plinthZ, USED_DOT / zoom, USED);
+      });
+      continue;
+    }
+    dot(c, s, object.at[0], object.at[1], USED_DOT / zoom, USED);
   }
   for (const id of BIOME_IDS) drawPortal(c, s, zoom, id);
 }
@@ -544,27 +565,48 @@ function house(c: CanvasRenderingContext2D, size: number, fill: string): void {
   c.fillRect(cx - h * 0.2, cy + h * 0.3, h * 0.4, h * 0.7);
 }
 
+/** `kept` drawn again by `draw` on a canvas `px` across where it was drawn for another `key`: its canvas. */
+function keptAs(kept: Kept, key: string, px: number, draw: (own: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  if (kept.key !== key || !kept.canvas) {
+    kept.key = key;
+    kept.canvas = canvasOf(px, px);
+    draw(ctx2d(kept.canvas));
+  }
+  return kept.canvas;
+}
+
+/** `day` and `night` drawn on `c` at (x, z) px, `side` px across, the night's laid over the day's at `night`'s share
+ *  (each made by its own function only where it's shown). */
+function laidByHour(c: CanvasRenderingContext2D, night: number, day: () => HTMLCanvasElement,
+  dark: () => HTMLCanvasElement, x: number, z: number, side: number): void {
+  if (night < 1) c.drawImage(day(), x, z, side, side);
+  if (night <= 0) return;
+  const alpha = c.globalAlpha;
+  c.globalAlpha = alpha * night;
+  c.drawImage(dark(), x, z, side, side);
+  c.globalAlpha = alpha;
+}
+
 /** The close-up round `middle` (m) drawn on `c` in the plan's place: the plan `width` px across at `s` px a metre,
- *  `zoom` times closer than the whole, `wanted` px across were it drawn whole. */
+ *  `zoom` times closer than the whole, `wanted` px across were it drawn whole, `night`'s share of it by night. */
 function drawClose(c: CanvasRenderingContext2D, width: number, s: number, zoom: number, middle: Middle,
-  wanted: number): void {
+  wanted: number, night: number): void {
   const view = width / (s * zoom);
   const step = view * CLOSE.step;
   const x = Math.round(middle.x / step) * step;
   const z = Math.round(middle.z / step) * step;
   const side = view * CLOSE.views;
   const px = Math.min(CLOSE.most, stepped((wanted * s * side) / width));
-  const key = `${x}|${z}|${side}|${px}|${villageTrees.length}`;
-  if (close.key !== key || !close.canvas) {
-    close.key = key;
-    close.canvas = canvasOf(px, px);
-    const own = ctx2d(close.canvas);
-    const k = px / (side * s);
-    own.scale(k, k);
-    own.translate((side / 2 - x) * s, (side / 2 - z) * s);
-    drawVillage(own, { s, detail: px / side >= DETAIL_FROM, near: { x, z, r: side * 0.75 } });
-  }
-  c.drawImage(close.canvas, (x - side / 2) * s, (z - side / 2) * s, side * s, side * s);
+  const key = `${x}|${z}|${side}|${px}|${villageTrees.length}|${lampsKey()}`;
+  const drawnAs = (kept: Kept, dark: boolean) => (): HTMLCanvasElement =>
+    keptAs(kept, dark ? `${key}|night` : key, px, (own) => {
+      const k = px / (side * s);
+      own.scale(k, k);
+      own.translate((side / 2 - x) * s, (side / 2 - z) * s);
+      drawVillage(own, { s, detail: px / side >= DETAIL_FROM, near: { x, z, r: side * 0.75 }, night: dark });
+    });
+  const at = (x - side / 2) * s;
+  laidByHour(c, night, drawnAs(closes.day, false), drawnAs(closes.night, true), at, (z - side / 2) * s, side * s);
 }
 
 /** Where a close-up is drawn round (m). */
@@ -573,22 +615,21 @@ interface Middle { x: number; z: number }
 /** The village drawn on a minimap `width` px across, turned as the caller has turned `c` round its middle, `zoom`
  *  times closer than the whole of it (its marks their own size), round `middle` (m). */
 export function drawVillageOnMinimap(c: CanvasRenderingContext2D, width: number, zoom = 1,
-  middle: Middle = { x: 0, z: 0 }): void {
+  middle: Middle = { x: 0, z: 0 }, night = minimapNight()): void {
   const s = villageMinimapScale(width);
   const wanted = sharpWanted(c, width);
   if (atMostPixels(wanted)) {
-    drawClose(c, width, s, zoom, middle, wanted);
+    drawClose(c, width, s, zoom, middle, wanted, night);
   } else {
     const px = sharpPixels(c, width);
-    if (!drawn || drawnTrees !== villageTrees.length || drawn.width !== px) {
-      drawnTrees = villageTrees.length;
-      drawn = canvasOf(px, px);
-      const own = ctx2d(drawn);
-      own.scale(px / width, px / width);
-      own.translate(width / 2, width / 2);
-      drawVillage(own, { s, detail: (px * s) / width >= DETAIL_FROM, near: null });
-    }
-    c.drawImage(drawn, -width / 2, -width / 2, width, width);
+    const key = `${villageTrees.length}|${lampsKey()}|${px}`;
+    const drawnAs = (kept: Kept, dark: boolean) => (): HTMLCanvasElement =>
+      keptAs(kept, dark ? `${key}|night` : key, px, (own) => {
+        own.scale(px / width, px / width);
+        own.translate(width / 2, width / 2);
+        drawVillage(own, { s, detail: (px * s) / width >= DETAIL_FROM, near: null, night: dark });
+      });
+    laidByHour(c, night, drawnAs(plans.day, false), drawnAs(plans.night, true), -width / 2, -width / 2, width);
   }
   drawDots(c, s, zoom);
   drawHouses(c, s, zoom);
