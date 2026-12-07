@@ -16,6 +16,7 @@ import { holdSightOff } from '../../../src/core/sight';
 import { groundHeight } from '../../../src/world/ground';
 import { drawFrame, type Canvas } from './light';
 import { viewBy } from './villageHallCull';
+import { houseBack } from './houseBack';
 import { showHouses } from './rustHouseRule';
 import type { LightsChecked } from './villageLights';
 
@@ -68,9 +69,11 @@ function readings(): Reading[] {
   const facingX = Math.sin(cottage.facing);
   const facingZ = Math.cos(cottage.facing);
   const before: [number, number] = [cottage.x + facingX * out, cottage.z + facingZ * out];
-  const backOut = out + OUT_OF_WALL;
+  // (the house's back wall: its wing's, where one is built onto it, `houseBack.ts`)
+  const back = houseBack(COTTAGES, 0, COTTAGE.d);
+  const backOut = back + OUT_OF_WALL * 2;
   const backOf: [number, number] = [cottage.x - facingX * backOut, cottage.z - facingZ * backOut];
-  const backWall = COTTAGE.d / 2 * cottage.size + 0.3;
+  const backWall = back + 0.3;
   const atBack: [number, number] = [cottage.x - facingX * backWall, cottage.z - facingZ * backWall];
   // (along it: from behind it, the ground before it lay under the frame)
   const along = COTTAGE.w / 2 * cottage.size + JUST_OUT;

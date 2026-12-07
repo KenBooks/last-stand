@@ -183,7 +183,10 @@ async function shownFrom(lab: Lab, x: number, z: number, facing: number): Promis
 /** Past the hall's side wall from the camera, and in the hall a hand from it, he shows through it. */
 export async function heroSeenPastHall(lab: Lab, canary: boolean): Promise<LightsChecked> {
   return fromAboveAtNoon(lab, async () => {
+    const wholeWas = RUST.tune.housesWhole;
     holdHallWallsNone(canary);
+    // (the engine's own rule opens a house over him whatever the game's walls are told: held whole with them)
+    if (canary) RUST.tune.housesWhole = 1;
     try {
       const past = await shownFrom(lab, TERRACE.x + PAST_WALL, PAST_WALL_Z, LOOKING_EAST);
       const shot = canary ? null : await lab.screen("past the hall's side wall", []);
@@ -197,6 +200,7 @@ export async function heroSeenPastHall(lab: Lab, canary: boolean): Promise<Light
       return { lines: [line], problems: wrong ? [line] : [], caught: null, moments };
     } finally {
       holdHallWallsNone(false);
+      RUST.tune.housesWhole = wholeWas;
     }
   });
 }

@@ -101,6 +101,7 @@ import {
   doorConeFromStair, heroesSeenFromAbove, heroLitInHall, objectsWalkedShort, roomColumnsStay,
 } from './villageHallWalls';
 import { firesWhereTheyStand } from './villageFires';
+import { houseBack, isWing } from './houseBack';
 import { heroChosenQuick, heroesBuiltAhead } from './villageHeroChosen';
 import { hallBuiltBehind } from './villageBuiltBehind';
 import {
@@ -510,19 +511,22 @@ async function portalsHold(lab: Lab, canary: boolean): Promise<Checked> {
 const ROUND_OUT = 2.5;
 const ROUND_FRAMES = 600;
 
-/** Sent to a spot on the far side of each cottage from where he stands, as a place picked on the map sends him
+/** Sent to a spot on the far side of each house from where he stands, as a place picked on the map sends him
  *  (`goTo`): there round it within `ROUND_FRAMES`, not stuck on its wall (walked straight, with `canary`, he must
  *  not get there; from play, "map waypoints dont work, when path is long and curved... it just runs into
- *  obstacles"). */
+ *  obstacles"). A house is a cottage with the wing built onto its back, walked round as one (`houseBack.ts`); a
+ *  wing has no walk of its own (its front is its house). */
 async function roundCottages(lab: Lab, canary: boolean): Promise<Checked> {
   const lines: string[] = [];
   const problems: string[] = [];
   let caught: boolean | null = null;
   let arrived = 0;
+  let walked = 0;
   for (const [k, c] of COTTAGES.entries()) {
-    const out = (COTTAGE.d / 2) * c.size + ROUND_OUT;
+    if (isWing(COTTAGES, k)) continue;
+    const before = (COTTAGE.d / 2) * c.size + ROUND_OUT, behind = houseBack(COTTAGES, k, COTTAGE.d) + ROUND_OUT;
     const ax = Math.sin(c.facing), az = Math.cos(c.facing);
-    const from: Spot = [c.x + ax * out, c.z + az * out], to: Spot = [c.x - ax * out, c.z - az * out];
+    const from: Spot = [c.x + ax * before, c.z + az * before], to: Spot = [c.x - ax * behind, c.z - az * behind];
     const planted = canary && k === 0;
     routing.on = !planted;
     try {
@@ -540,11 +544,11 @@ async function roundCottages(lab: Lab, canary: boolean): Promise<Checked> {
       caught = !there;
       continue;
     }
+    walked++;
     if (there) arrived++;
-    else problems.push(`route: sent round cottage ${k + 1}, he stopped ${off.toFixed(1)} m short of the spot`);
+    else problems.push(`route: sent round cottage ${k}'s house, he stopped ${off.toFixed(1)} m short of the spot`);
   }
-  const counted = COTTAGES.length - (canary ? 1 : 0);
-  lines.push(`route: ${arrived} of ${counted} walks round a cottage got there`, ...problems);
+  lines.push(`route: ${arrived} of ${walked} walks round a house got there`, ...problems);
   return { lines, problems, caught };
 }
 

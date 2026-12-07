@@ -2101,7 +2101,12 @@ function chestHoard(chest: Node, M: Mats, w: number, d: number, h: number): void
     // carpeted it as 30 did, a review)
     // (none under the shut lid, where they can't be seen: their triangles were drawn from across the village)
     const coinsShown = open > 0 ? Math.max(COINS_LEAST, Math.ceil(coinCount * full ** COINS_BY)) : 0;
-    coinsMesh.geometry.setDrawRange(0, coinsShown * perCoin);
+    // (and the engine told: it writes a mesh's draws again only as its geometry, material or flags move, never for
+    // its range alone, so the coins stood as they were first drawn, every one, whatever was asked here)
+    if (coinsMesh.geometry.drawRange.count !== coinsShown * perCoin) {
+      coinsMesh.geometry.setDrawRange(0, coinsShown * perCoin);
+      coinsMesh.redraw();
+    }
     // (each thing on the coins as far up as the coins yet shown come: at the height of a full chest's top, with fewer shown
     // the gems hung in the air over the heap)
     const coinsUp = coinsShown / coinCount;

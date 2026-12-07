@@ -502,6 +502,9 @@ export class Draws {
     const bones = frame && look?.list ? this.geometries.listOf(look.list())
       : skinnedNow ? this.geometries.bonesOf(skinned) : skinned.isSkinnedMesh ? 0 : -1;
     const range = geometry.drawRange;
+    // (a range of none draws nothing: a record's count of 0 is the whole geometry's, and the stash's coins, set to
+    // none under the shut lid, were drawn every one, 56 thousand triangles wherever the chest was in view)
+    if (range.count === 0) return;
     const from = range.start, to = range.count === Infinity ? Infinity : range.start + range.count;
     const put = (material: AnyMaterial, first: number, count: number, geometryOf: number, rawCount: number,
       cast: Cast): void => this.record(mesh, geometryOf, material, first, count, set, bones, rawCount, cast, role,
