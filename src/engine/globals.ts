@@ -57,6 +57,27 @@ export const TUNE = tunable('rust', {
   bloom: 1,
   /** the bloom's share of its level's on a dense screen (3 device pixels or more to a CSS one; 1: the level's own) */
   bloomDense: 0.5,
+  /** a scene drawn at fewer pixels than the screen laid onto it through a cubic, held to the texels round each pixel
+   *  (Bulwark's `set_upscale`): the cubic's share of the laying for a scene at three quarters of the screen's
+   *  pixels each way and over (0: one filtered read a pixel alone, which blurs it by the share it's scaled) */
+  upscale: 1,
+  /** its share for a scene at half the screen's pixels each way and under, eased to between the two, and never
+   *  over `upscale`: scaled that far, a scene's thin things crawl more as the view moves the sharper they're
+   *  laid (`lab shimmer --resolution 0.5`, `docs/agents/upscale.md`) */
+  upscaleHalf: 0.5,
+  /** the cubic's pull for a scene at three quarters of the screen's pixels each way and over: 0.5 Catmull-Rom's;
+   *  more is sharper (the engine's `lab upscale` comes no nearer past 1) */
+  upscalePull: 1,
+  /** its pull for a scene at half the screen's pixels each way and under, eased to between the two: a scene pixel
+   *  is four of the screen's there, and pulled as hard its leaves and cobbles read as cut out of paper
+   *  (`docs/agents/upscale.md`) */
+  upscalePullHalf: 0.5,
+  /** the frame's grain added as the scene is laid onto a larger screen, a grain a screen pixel as a scene drawn at
+   *  every pixel has (0: by the grade, a grain a scene pixel scaled up with the frame: a lattice under the filtered
+   *  read, a coarse speckle through the cubic) */
+  upscaleGrain: 1,
+  /** the cubic held to the range of the four texels round a pixel (0: an edge's overshoot shows as a line along it) */
+  upscaleHeld: 1,
   /** what asks for it drawn at a share of the scene's pixels (0: with the scene, a profile's) */
   lowRes: 1,
   /** the scene's depth drawn ahead of its shading: what's opaque shaded once a pixel (0: in one pass) */

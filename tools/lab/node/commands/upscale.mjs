@@ -1,0 +1,89 @@
+// `npm run lab -- upscale`: its command line (help, options) and its work on a side (node/commands/AGENTS.md).
+import { asText, picturePairs, problemsIn, textWithPictureFiles, tunesFrom } from '../commandKit.mjs';
+import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
+import { labError } from '../errors.mjs';
+
+/** the shares of the screen's pixels each way the pause menu's Resolution offers under the whole of them */
+const SHARES = ['0.75', '0.5', '0.25'];
+
+/** `--close`'s points, two shares of the screen each, or null where they aren't pairs of numbers from 0 to 1. */
+function closePoints(list) {
+  const shares = list.map(Number);
+  const fits = shares.length % 2 === 0 && shares.every((share) => share >= 0 && share <= 1);
+  if (!fits) return null;
+  const points = [];
+  for (let at = 0; at < shares.length; at += 2) points.push([shares[at], shares[at + 1]]);
+  return points;
+}
+
+/** `lab upscale`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
+export default {
+  summary: 'a scene drawn at a share of the screen\'s pixels (the pause menu\'s Resolution, a level\'s share of a '
+    + 'dense screen) as it\'s laid onto the screen, the game\'s clock held: by one filtered read a pixel and through '
+    + 'the engine\'s held cubic, each against the same moment drawn at every pixel: how much of that frame\'s fine '
+    + 'detail it keeps and how far its pixels are from it, each pictured from the pixels read (`--close x,y,...` round '
+    + 'points too, enlarged); the cubic must keep more than the filtered read and no more than the whole frame has, '
+    + 'and change nothing of a scene drawn at every pixel; `--timed` what it takes of the frame on the GPU, in '
+    + 'turns (in full in `commands/upscale.md`)',
+  help: 'a scene at a Resolution\'s share laid onto the screen, filtered and cubic, against the frame drawn whole',
+  options: {
+    biome: {
+      kind: 'choice',
+      choices: ['crypt', 'forest'],
+      usage: 'crypt|forest',
+      help: 'the biome (forest by default)',
+    },
+    view: SETUP_OPTIONS.view,
+    at: SETUP_OPTIONS.at,
+    hour: { kind: 'number', usage: 'h', help: 'with --village, the hour it\'s lit for' },
+    turned: { kind: 'number', usage: 'deg', help: 'the camera turned as the Scene line of a report says' },
+    zoom: { kind: 'number', usage: 'z', help: 'with --village, the camera\'s zoom from above (1.7: the furthest out)' },
+    village: { kind: 'switch', help: 'in the lobby\'s village instead' },
+    shares: {
+      kind: 'list',
+      usage: 'a,b',
+      choices: SHARES,
+      help: 'the shares of the screen\'s pixels each way the scene is drawn at (0.75,0.5 by default)',
+    },
+    close: {
+      kind: 'list',
+      usage: 'x,y,...',
+      help: 'picture each frame round these points of the screen too (each its share of the width from the left and '
+        + 'of the height from the top): a fence, a sign, leaves against the sky',
+    },
+    timed: { kind: 'switch', help: 'what the cubic takes of the frame on the GPU too, each way drawn in turns' },
+    canary: {
+      kind: 'switch',
+      help: 'lay the cubic\'s frames by the filtered read (rust.upscale 0), which must be caught as no sharper',
+    },
+    tune: SETUP_OPTIONS.tune,
+    ...COMMON_OPTIONS,
+  },
+  check(options) {
+    if (options.close !== undefined && closePoints(options.close) === null) {
+      throw labError('upscale --close: pairs of shares of the screen, 0 to 1 (0.2,0.15 or 0.2,0.15,0.6,0.4)');
+    }
+  },
+  each(side, options) {
+    return side.command('upscale', {
+      biome: options.biome ?? 'forest',
+      view: options.view ?? 'top',
+      at: options.at,
+      village: Boolean(options.village),
+      hour: options.hour,
+      zoom: options.zoom,
+      turned: options.turned,
+      shares: (options.shares ?? ['0.75', '0.5']).map(Number),
+      close: options.close === undefined ? [] : closePoints(options.close),
+      timed: Boolean(options.timed),
+      canary: Boolean(options.canary),
+      tune: options.tune === undefined ? {} : tunesFrom(options.tune),
+    });
+  },
+  finish(results, options, session) {
+    return textWithPictureFiles(results, session.outFor('upscale'));
+  },
+  textOf: asText,
+  problemsOf: problemsIn,
+  pictures: picturePairs,
+};

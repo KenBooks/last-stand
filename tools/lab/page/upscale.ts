@@ -1,0 +1,259 @@
+// `lab upscale`: a scene drawn at a Resolution's share of the screen's pixels as it's laid onto the screen
+// (src/engine/levels.ts: the engine's `set_upscale`), held against the same moment drawn at every pixel. The game
+// stands still while one frame is drawn whole and then at each share, laid by one filtered read a pixel and through
+// the engine's held cubic: for each, how much of the whole frame's fine detail it keeps (the light's change from a
+// pixel to the next, summed) and how far its pixels are from the whole frame's, each pictured from the pixels read
+// (a browser's screenshot steps the game, and the frames compared must be one moment).
+// From the review of #1241, which draws a dense phone's scene at 0.75 of its pixels each way: a scene scaled up by
+// one filtered read is soft. The canary draws the cubic's frames by the filtered read, which must be caught as
+// keeping no more detail.
+import type { Lab, Pictured, Report, Tile } from './lab';
+import type { BiomeId } from '../../../src/data/biomes';
+import { faceCamera, holdAdaptation, render, setResolutionShare } from '../../../src/core/renderer';
+import type { ViewMode } from '../../../src/core/renderer';
+import { resolutionSetting } from '../../../src/core/quality';
+import { G } from '../../../src/state';
+import { TUNE } from '../../../src/engine/bridge';
+import { standAt } from './draws';
+import { costInTurns, sure, type TurnsCost } from './gpuTurns';
+import { canvasOf, drawnCanvas, webGpuPixels } from './pixels';
+
+export interface UpscaleOptions {
+  biome: BiomeId;
+  view: ViewMode;
+  at?: [number, number];
+  village: boolean;
+  hour?: number;
+  zoom?: number;
+  /** the camera's turn, in degrees as a report's Scene line has it */
+  turned?: number;
+  /** the shares of the screen's pixels each way the scene is drawn at (the pause menu's Resolution) */
+  shares: number[];
+  /** the points of the screen each frame is pictured round too (shares of its width and height) */
+  close: [number, number][];
+  /** what the cubic takes of the frame on the GPU too, the frame drawn each way in turns */
+  timed: boolean;
+  /** the cubic's frames laid by the filtered read: must be caught as keeping no more detail */
+  canary: boolean;
+  /** the game's tunable values set before the stand, by their paths */
+  tune: Record<string, number[]>;
+}
+
+/** the frames the view is given to settle after the camera is turned, and those drawn after a Resolution or a
+ *  laying is set, the last of them read (the engine sizes its targets as it draws) */
+const TURN_FRAMES = 30;
+const SETTLE_DRAWS = 3;
+/** how much more of the whole frame's detail the cubic must keep than the filtered read, as a share of the
+ *  filtered read's, and the most of the whole frame's it may show (over it, it draws edges the scene hasn't) */
+const KEPT_MORE = 1.15;
+const KEPT_MOST = 1.05;
+/** how much further from the whole frame than the filtered read's the cubic's pixels may lie, as a share: a scene
+ *  drawn at fewer pixels has its thin things (the grass's blades) a pixel aside of the whole frame's, which a soft
+ *  laying averages away and a sharp one shows, so the cubic reads 5 to 6% further; a picture laid askew far more */
+const APART_MOST = 1.15;
+/** the most the cubic's switch may move a scene drawn at every pixel, of 255: two draws of one moment are 0.01
+ *  apart as it is (what the engine moves by its own clock), and a laying that reached it would move every edge */
+const WHOLE_MOST = 0.1;
+/** a close-up's width, a share of the screen's, and how many times its pixels are enlarged, each a square */
+const CLOSE_WIDTH = 0.16;
+const CLOSE_TIMES = 3;
+
+/** A frame's bytes as the canvas holds them, four a pixel, rows from the top. */
+type Frame = ImageData;
+
+/** What a laid frame reads beside the frame drawn whole. */
+interface Laid {
+  /** its fine detail as a share of the whole frame's */
+  kept: number;
+  /** the root of the mean square of their bytes' difference, of 255 */
+  apart: number;
+}
+
+/** The scene laid through the cubic, its grain added after as the game has it, or as it was: by one filtered read,
+ *  the grade's grain scaled up with the frame. */
+function layBy(cubic: boolean): void {
+  TUNE.upscale = cubic ? 1 : 0;
+  TUNE.upscaleGrain = cubic ? 1 : 0;
+}
+
+/** The frame drawn now, the game's clock where it stands, and read back whole. */
+function frameNow(lab: Lab): Frame {
+  const drawing = lab.drawing;
+  lab.drawing = true;
+  try {
+    for (let draw = 0; draw < SETTLE_DRAWS; draw++) render();
+  } finally {
+    lab.drawing = drawing;
+  }
+  const canvas = drawnCanvas();
+  const frame = webGpuPixels({ left: 0, top: 0, width: canvas.width, height: canvas.height });
+  for (let at = 3; at < frame.data.length; at += 4) frame.data[at] = 255;
+  return frame;
+}
+
+/** A pixel's light as shown, of 255. */
+const lightAt = (data: Uint8ClampedArray, at: number): number =>
+  0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2];
+
+/** A frame's fine detail: its light's change from each pixel to the next across and to the next down, summed. */
+function detailOf(frame: Frame): number {
+  const { data, width, height } = frame;
+  let sum = 0;
+  for (let row = 0; row < height - 1; row++) {
+    for (let column = 0; column < width - 1; column++) {
+      const at = (row * width + column) * 4;
+      const light = lightAt(data, at);
+      sum += Math.abs(lightAt(data, at + 4) - light) + Math.abs(lightAt(data, at + width * 4) - light);
+    }
+  }
+  return sum;
+}
+
+/** The root of the mean square of two frames' bytes' difference, their colour's alone. */
+function apartOf(one: Frame, other: Frame): number {
+  let squares = 0;
+  for (let at = 0; at < one.data.length; at += 4) {
+    for (let channel = 0; channel < 3; channel++) {
+      const by = one.data[at + channel] - other.data[at + channel];
+      squares += by * by;
+    }
+  }
+  return Math.sqrt(squares / (one.data.length / 4 * 3));
+}
+
+/** What the cubic takes of the frame on the GPU at the share set, the frame drawn each way in turns at the moment
+ *  held (`gpuTurns.ts`); null where the browser gives the engine no GPU clock. */
+function cubicCost(lab: Lab): Promise<TurnsCost | null> {
+  const drawing = lab.drawing;
+  lab.drawing = true;
+  return costInTurns(layBy).finally(() => {
+    lab.drawing = drawing;
+  });
+}
+
+/** A cost's line of the report. */
+function costLine(cost: TurnsCost | null): string {
+  if (!cost) return '    untimed (the browser gives the engine no GPU clock)';
+  const takes = `${cost.takes.toFixed(2)} ms, give or take ${cost.error.toFixed(2)}`;
+  const told = sure(cost) ? '' : ': not told from nothing';
+  const frames = `the frame ${cost.on.toFixed(2)} ms of GPU through it, ${cost.off.toFixed(2)} by the filtered read`;
+  return `    the cubic takes ${takes}${told} (${frames}, ${cost.renders} renders each in turns)`;
+}
+
+/** `frame` round a point of the screen under `view`, its pixels enlarged `CLOSE_TIMES` as squares. */
+function closeUp(frame: Frame, [across, down]: [number, number], view: string): Tile {
+  const width = Math.round(frame.width * CLOSE_WIDTH);
+  const height = Math.round(width * frame.height / frame.width);
+  const left = Math.round(Math.min(Math.max(0, frame.width * across - width / 2), frame.width - width));
+  const top = Math.round(Math.min(Math.max(0, frame.height * down - height / 2), frame.height - height));
+  const canvas = document.createElement('canvas');
+  canvas.width = width * CLOSE_TIMES;
+  canvas.height = height * CLOSE_TIMES;
+  const context = canvas.getContext('2d')!;
+  context.imageSmoothingEnabled = false;
+  context.drawImage(canvasOf(frame), left, top, width, height, 0, 0, canvas.width, canvas.height);
+  return { view, png: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
+}
+
+/** `frame` pictured under `label`, whole and round each point of `close`. */
+function pictured(frame: Frame, label: string, note: string, close: [number, number][]): Pictured {
+  const whole: Tile = {
+    view: 'screen',
+    png: canvasOf(frame).toDataURL('image/png'),
+    width: frame.width,
+    height: frame.height,
+  };
+  const near = close.map((point, index) => closeUp(frame, point, `close${index + 1}`));
+  return { label, notes: [note], tiles: [whole, ...near] };
+}
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+/** A laid frame's line of the report. */
+function laidLine(name: string, laid: Laid): string {
+  const kept = `${(laid.kept * 100).toFixed(1)}% of the whole frame's fine detail`;
+  return `    ${name}: ${kept}, ${laid.apart.toFixed(2)} of 255 from it`;
+}
+
+/** What keeps the cubic's frame from being sharper than the filtered read's, at a share. */
+function problemsAt(share: number, filtered: Laid, cubic: Laid): string[] {
+  const problems: string[] = [];
+  const at = `at ${percent(share)}`;
+  const keeps = `${(cubic.kept * 100).toFixed(1)}% of the whole frame's detail`;
+  if (cubic.kept < filtered.kept * KEPT_MORE) {
+    problems.push(`${at} the cubic keeps ${keeps}, the filtered read ${(filtered.kept * 100).toFixed(1)}%: no sharper`);
+  }
+  if (cubic.kept > KEPT_MOST) problems.push(`${at} the cubic keeps ${keeps}: edges the scene drawn whole hasn't`);
+  if (cubic.apart > filtered.apart * APART_MOST) {
+    const filteredApart = filtered.apart.toFixed(2);
+    const apart = `${cubic.apart.toFixed(2)} of 255 from the whole frame, the filtered read ${filteredApart}`;
+    problems.push(`${at} the cubic's pixels are ${apart}`);
+  }
+  return problems;
+}
+
+export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report> {
+  for (const [path, values] of Object.entries(options.tune)) window.__tune?.(path, values);
+  await standAt(lab, options);
+  if (options.turned !== undefined) {
+    faceCamera((options.turned * Math.PI) / 180 - Math.PI);
+    await lab.step(TURN_FRAMES);
+  }
+  const kept = { share: resolutionSetting(), upscale: TUNE.upscale, grain: TUNE.upscaleGrain };
+  const lines: string[] = [];
+  const problems: string[] = [];
+  const moments: Pictured[] = [];
+  const read: { share: number; filtered: Laid; cubic: Laid }[] = [];
+  holdAdaptation(true);
+  try {
+    setResolutionShare(1);
+    const moment = G.time;
+    layBy(false);
+    const plain = frameNow(lab);
+    const twice = apartOf(plain, frameNow(lab));
+    layBy(true);
+    const whole = frameNow(lab);
+    const detail = detailOf(whole);
+    // (a scene the screen's size is laid by no one: the cubic's switch must move it no more than a second draw does)
+    const changed = apartOf(whole, plain);
+    const stand = options.village ? 'the village' : options.biome;
+    lines.push(`upscale: ${stand}, the canvas ${whole.width}x${whole.height}, the game's clock held`);
+    const moved = `${changed.toFixed(2)} of 255, a second draw of the moment ${twice.toFixed(2)}`;
+    lines.push(`  the scene at every pixel: the cubic's switch moves it ${moved}`);
+    if (changed > WHOLE_MOST) problems.push(`the cubic's switch moves the scene at every pixel ${moved}`);
+    moments.push(pictured(whole, 'upscale-whole', 'the scene at every pixel', options.close));
+    for (const share of options.shares) {
+      setResolutionShare(share);
+      const laid = (cubic: boolean, name: string): Laid => {
+        layBy(cubic && !options.canary);
+        const frame = frameNow(lab);
+        const label = `upscale-${Math.round(share * 100)}-${name}`;
+        moments.push(pictured(frame, label, `the scene at ${percent(share)} each way, ${name}`, options.close));
+        return { kept: detailOf(frame) / detail, apart: apartOf(frame, whole) };
+      };
+      read.push({ share, filtered: laid(false, 'filtered'), cubic: laid(true, 'cubic') });
+    }
+    if (G.time !== moment) problems.push('the game clock moved between the frames read: they show two moments');
+    for (const { share, filtered, cubic } of read) {
+      lines.push(`  the scene at ${percent(share)} of the screen's pixels each way, laid onto it:`);
+      lines.push(laidLine('by one filtered read', filtered));
+      const laidAs = options.canary ? 'the canary, the filtered read as the cubic' : 'as the game lays it';
+      lines.push(laidLine(laidAs, cubic));
+      if (options.timed) {
+        setResolutionShare(share);
+        lines.push(costLine(await cubicCost(lab)));
+      }
+      const found = problemsAt(share, filtered, cubic);
+      if (!options.canary) problems.push(...found);
+      else if (found.length) lines.push(`    canary: caught (${found[0]})`);
+      else problems.push(`at ${percent(share)} the canary, the filtered read as the cubic, passed as sharper`);
+    }
+  } finally {
+    holdAdaptation(false);
+    TUNE.upscale = kept.upscale;
+    TUNE.upscaleGrain = kept.grain;
+    setResolutionShare(kept.share);
+    await lab.step(2);
+  }
+  return { text: lines.join('\n'), problems, moments };
+}

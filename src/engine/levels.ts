@@ -14,6 +14,17 @@ type Size = { width: number; height: number };
 /** whether the loading screens are done with: in play a making is switched to only once it's made (`plainSet.ts`) */
 const inPlay = (): boolean => PIPELINES.waitLeft === Infinity;
 
+/** the scene's shares of the screen's pixels each way the laying is eased between (`easedBy`) */
+const WHOLE_FROM = 0.75;
+const HALF_BY = 0.5;
+
+/** A number of the laying's for a scene laid from `share` of the screen's pixels each way: `whole` from three
+ *  quarters up, `half` at a half and under, eased between the two. */
+function easedBy(share: number, whole: number, half: number): number {
+  const far = Math.min(1, Math.max(0, (WHOLE_FROM - share) / (WHOLE_FROM - HALF_BY)));
+  return whole + (half - whole) * far;
+}
+
 export class Levels {
   private samples = 4;
   private shadowSize = 2048;
@@ -157,6 +168,9 @@ export class Levels {
     return this.samplesPending.ready();
   }
 
+  /** the scene's pixels each way as a share of the screen's, as last sized (`sceneSize`) */
+  private share = 1;
+
   /** The samples the scene is drawn with, told ahead of the frame that would say so (`rustSamples`). */
   samplesAhead(samples: number): void {
     this.quality(samples, this.shadowSize);
@@ -175,8 +189,10 @@ export class Levels {
    *  (`TUNE.directAside`). Asked before the frame's settings are told: what it asks for follows the size. */
   sceneSize(want: Size, screen: Size, held: Size): Size {
     this.screenSized = want.width === screen.width && want.height === screen.height;
-    if (TUNE.directAside <= 0 || !inPlay() || this.screenSized || !this.direct) return want;
-    return held.width > 0 ? held : want;
+    const asked = TUNE.directAside <= 0 || !inPlay() || this.screenSized || !this.direct;
+    const sized = asked || held.width <= 0 ? want : held;
+    this.share = screen.width > 0 ? sized.width / screen.width : 1;
+    return sized;
   }
 
   /** whether a switch of the lit shaders' making or of the samples waits on its pipelines (Auto judges none of its
@@ -210,6 +226,9 @@ export class Levels {
     engine.set_over_drawn(TUNE.overDrawn > 0);
     engine.set_fields_first(TUNE.fieldsFirst > 0);
     engine.set_skinned_first(TUNE.skinnedFirst > 0);
+    const cubic = easedBy(this.share, TUNE.upscale, Math.min(TUNE.upscale, TUNE.upscaleHalf));
+    const pull = easedBy(this.share, TUNE.upscalePull, TUNE.upscalePullHalf);
+    engine.set_upscale(cubic, pull, TUNE.upscaleHeld > 0, TUNE.upscaleGrain > 0);
     // (the making switched once the samples are: made aside at the samples before, its pipelines were made twice)
     // (straight onto the screen only with no light in the air, which is laid over a frame of light: chosen on at the
     // barest level, Advanced graphics, it draws into one, that making made aside as any)
