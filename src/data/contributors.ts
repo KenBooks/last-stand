@@ -57,7 +57,7 @@ export const CONTRIBUTORS: readonly Contributor[] = [
   },
   {
     login: 'KenBooks', name: 'Kenneth Z', hue: 32,
-    role: 'Collaborator: village, bosses and co-op', since: 'November 2026',
+    role: 'Creative director', since: 'November 2026',
     blurb: 'Brought the village to life: houses you walk into and folk who live in them, a ladder of bosses for '
       + 'each battleground, and most of what makes playing together work.',
     built: [
