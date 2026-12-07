@@ -78,6 +78,8 @@ import { objectsUsedAgain } from './villageUseAgain';
 import { hallWallsHold } from './villageHallSide';
 import { candleLightsNear, chestOpensNear } from './villageChestLid';
 import { wallingAligned } from './villageWalling';
+import { walkwaysWide } from './villageWalkways';
+import { pathsInside } from './villagePathsFenced';
 import { hallWallsFlush } from './villageWallsFlush';
 import { hallTorchesBurn } from './villageTorchFires';
 import { hallWindowsSeeThrough } from './villageWindowsThrough';
@@ -313,6 +315,8 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     daisOpensCompileNothing: () => daisOpensCompileNothing(lab, options.canary),
     arrowsStickInGround: () => arrowsStickInGround(lab, options.canary),
     wallingAligned: () => wallingAligned(options.canary),
+    walkwaysWide: () => walkwaysWide(options.canary),
+    pathsInside: () => pathsInside(options.canary),
     hallWallsFlush: () => hallWallsFlush(options.canary),
     hallTorchesBurn: () => hallTorchesBurn(lab, options.canary),
     hallWindowsSeeThrough: () => hallWindowsSeeThrough(lab, options.canary),

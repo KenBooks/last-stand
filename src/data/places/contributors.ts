@@ -4,10 +4,14 @@
 // walks to and uses (its use, `contributors`, is registered by its owner, ui/screens/contributors/contributors.ts).
 // Read by data/village.ts with every other place's file in this folder; built by world/places/contributors.ts.
 import type { VillageObject } from '../village';
+import { grown } from '../villageGrown';
 
 /** the board's middle, and the way it faces (rad about y: 0 faces +z): on the crypt road's north side, facing the
  *  road and the square, as the notice board faces the Thornwood's */
-export const BOARD = { x: 8.6, z: -4.6, facing: -0.45 };
+export const BOARD = (() => {
+  const [x, z] = grown([8.6, -4.6]);
+  return { x, z, facing: -0.45 };
+})();
 
 /** Its object, made as data/village.ts lists every place's. */
 export const place = (): VillageObject => ({

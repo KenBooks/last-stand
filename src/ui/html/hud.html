@@ -2,6 +2,9 @@
     <div id="minimap-wrap">
       <div class="mm-title">The Last Stand</div>
       <canvas id="minimap" width="200" height="200"></canvas>
+      <!-- the minimap zoomed out and in (ui/minimapZoomButtons.ts: drawn by the engine in the round's foot corners) -->
+      <button id="mm-zoom-out" type="button" aria-label="Zoom the minimap out">&minus;</button>
+      <button id="mm-zoom-in" type="button" aria-label="Zoom the minimap in">+</button>
       <div class="objectives">
         <div class="obj-title">Objectives</div>
         <div class="obj-line"><span class="box"></span><span class="obj-text">Prepare yourself</span></div>

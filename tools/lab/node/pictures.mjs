@@ -2,13 +2,17 @@
 // compared pixel by pixel. The same view drawn twice with nothing changed came out a level apart in a few pixels (the
 // GPU's own rounding), so a picture differs only where some pixel is more than `TOLERANCE` levels apart. Where a pair
 // differs, a picture of where is written: the newer side dimmed, its differing pixels in magenta; and how bright the
-// newer side is there against the older (a look kept or lost: #269's stash items lost their filter's ×1.35).
+// newer side is there against the older (a look kept or lost: #269's stash items lost their filter's ×1.35), and the
+// two sides side by side, the older left (`<name>.pair.png`): a look is chosen by them, never by the magenta alone.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { REPO } from './paths.mjs';
 
 /** how far apart a pixel's channels may be (of 255) and the pictures still count as the same */
 export const TOLERANCE = 2;
+
+/** what a side-by-side pair names its sides where the caller gives no names */
+const DEFAULT_SIDES = { before: 'before', after: 'this tree' };
 
 /**
  * Runs in the page (serialized: it can use nothing from here). A pair compared: how many pixels are more than
@@ -27,6 +31,25 @@ async function compareInPage({ pair, tolerance }) {
   const pngOf = async (width, height, data) => {
     const canvas = new OffscreenCanvas(width, height);
     canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+    let text = '';
+    for (const byte of bytes) text += String.fromCharCode(byte);
+    return btoa(text);
+  };
+  // (the two side by side under a band naming them, a gap between)
+  const pairOf = async (old, now) => {
+    const band = 36;
+    const gap = 12;
+    const canvas = new OffscreenCanvas(old.width + gap + now.width, band + Math.max(old.height, now.height));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#202020';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.putImageData(new ImageData(old.data, old.width, old.height), 0, band);
+    context.putImageData(new ImageData(now.data, now.width, now.height), old.width + gap, band);
+    context.fillStyle = '#ffffff';
+    context.font = '22px sans-serif';
+    context.fillText(pair.beforeName, 10, 26);
+    context.fillText(pair.afterName, old.width + gap + 10, 26);
     const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
     let text = '';
     for (const byte of bytes) text += String.fromCharCode(byte);
@@ -64,7 +87,9 @@ async function compareInPage({ pair, tolerance }) {
   }
   const brightness = light.old > 0 ? light.now / light.old : null;
   const result = { differing, pixels: width * height, largest, width, height, brightness };
-  if (differing > 0) Object.assign(result, { box, where: await pngOf(width, height, where) });
+  if (differing > 0) {
+    Object.assign(result, { box, where: await pngOf(width, height, where), pair: await pairOf(old, now) });
+  }
   return result;
 }
 
@@ -87,16 +112,18 @@ function brightnessText({ brightness }) {
 /**
  * Compares each pair (`{ name, before, after }`, PNG data URLs) and says which differ: their share of pixels more
  * than `TOLERANCE` levels apart, by how much at most, where, and how bright the newer side is there; with `diffDir`, a
- * picture of where for each pair that differs is written there (the folder emptied first).
+ * picture of where for each pair that differs is written there (the folder emptied first), and the two side by side,
+ * named by `sides` (`{ before, after }`: the other commit's name and this tree's).
  */
-export async function describePictureDifferences(browser, pairs, diffDir = null) {
+export async function describePictureDifferences(browser, pairs, diffDir = null, sides = DEFAULT_SIDES) {
   if (pairs.length === 0) return 'pictures: none to compare';
   const page = await browser.newPage();
   const results = [];
   try {
     // (a pair at a time: a 4K screen's five pairs sent at once were too much for the page)
     for (const { before, after } of pairs) {
-      results.push(await page.evaluate(compareInPage, { pair: { before, after }, tolerance: TOLERANCE }));
+      const pair = { before, after, beforeName: sides.before, afterName: sides.after };
+      results.push(await page.evaluate(compareInPage, { pair, tolerance: TOLERANCE }));
     }
   } finally {
     await page.close();
@@ -117,6 +144,7 @@ export async function describePictureDifferences(browser, pairs, diffDir = null)
     if (!diffDir) return;
     mkdirSync(diffDir, { recursive: true });
     writeFileSync(join(diffDir, `${fileNameOf(name)}.png`), Buffer.from(result.where, 'base64'));
+    writeFileSync(join(diffDir, `${fileNameOf(name)}.pair.png`), Buffer.from(result.pair, 'base64'));
   });
   if (lines.length === 0) {
     return `pictures: all ${pairs.length} the same (no pixel more than ${TOLERANCE} levels apart)`;

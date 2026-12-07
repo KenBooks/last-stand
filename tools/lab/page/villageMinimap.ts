@@ -20,6 +20,10 @@ import { minimapDrawn } from '../../../src/ui/minimapColumn';
 import { shownOnPage } from '../../../src/ui/kit/shownOnPage';
 import { villageMinimapScale } from '../../../src/ui/villageMinimap';
 
+/** The minimap's zoom, where the commit has it (an A/B's other side may have none). */
+interface Zoom { ACROSS: number; setMinimapAcross(metres: number): void }
+const ZOOM = Object.values(import.meta.glob<Zoom>('../../../src/ui/minimapZoom.ts', { eager: true }))[0];
+
 /** the minimap's canvas across (px) */
 const WIDTH = 200;
 /** how far round where the hero's arrow should be its colour is looked for (px of the canvas) */
@@ -237,6 +241,8 @@ export async function minimapOut(
   canary: boolean,
 ): Promise<MinimapChecked> {
   restartTraining();
+  // (the whole village, where the arrow and the houses' marks are read: the minimap opens zoomed in)
+  ZOOM?.setMinimapAcross(Infinity);
   await stand([0, 9]);
   await lab.step(SHOW_FRAMES);
   const problems: string[] = [...atSpot('on the square', false), ...trackerBelow()];
@@ -265,6 +271,7 @@ export async function minimapOut(
   if (!shows('#minimap')) problems.push('the minimap stayed away after the inventory');
   restartTraining();
   skipTraining();
+  ZOOM?.setMinimapAcross(ZOOM.ACROSS);
   const lines = [`minimap: the hero's arrow at ${squareAt} on the square and ${yardAt} in the yard; `
     + `the tracker under it; the camera turned, ${MARKED.length - tilted.length} of ${MARKED.length} houses `
     + `upright; ${problems.length} problems`];

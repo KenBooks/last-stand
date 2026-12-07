@@ -1,5 +1,7 @@
-// Native GPU minimap renderer (ui/minimapColumn.ts): paints the static map (rim vignette + arena boundary/dais/portals
-// or village plan + upright house icons) once per mode/biome/yaw into `column.map`'s atlas picture, and renders all
+// Native GPU minimap renderer (ui/minimapColumn.ts): paints the static map (arena boundary/dais/portals or village
+// plan + upright house icons, minimapBackdrop.ts) once per mode/biome/yaw/zoom into a panel slid under the round as
+// the hero walks zoomed in (minimapZoom.ts), drawn larger or smaller as the zoom glides and painted again as it
+// stops, the rim vignette and compass over it, and renders all
 // dynamic entities (enemies, co-op pings, village house-partner rings, player arrows) as pooled GPU `Panel` primitives
 // inside `column.map` — eliminating per-frame 200x200 Canvas2D redraws and `copyExternalImageToTexture` uploads.
 import { G } from '../state';
@@ -10,9 +12,10 @@ import { Label } from './overlay/layer';
 import { atlasReady, atlasSide } from './overlay/atlas';
 import { uiScales } from './scale';
 import { MINIMAP_METRES, VILLAGE_ARROW } from './minimapHooks';
-import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
-import { drawArenaOnMinimap } from './minimapArena';
-import { askRoomShot, drawRoomOnMinimap, roomFrame, roomMapKey, roomMapped } from './roomMinimap';
+import { villageMinimapScale } from './villageMinimap';
+import { askRoomShot, roomFrame, roomMapKey, roomMapped } from './roomMinimap';
+import { paintMap, paintRim, REF_W } from './minimapBackdrop';
+import { glidedAcross, MINIMAP_VIEW, MINIMAP_ZOOM, zoomGliding } from './minimapZoom';
 import { forgetRoomShot } from './roomShot';
 import type { RoomId } from '../data/houses';
 import { state as props } from '../world/destructible';
@@ -20,14 +23,25 @@ import { villageTrees } from '../world/villageTreesSeen';
 import { activeMapPings } from './ping';
 import { partnersByHouse } from './houseMarks';
 
-/** Canonical minimap coordinate width (matches `<canvas id="minimap">` and `villageMinimapScale`). */
-const REF_W = 200;
 /** Camera yaw quantization steps per radian for static background caching (~0.11 deg). */
 const YAW_QUANT = 500;
+/** zoomed in, how far past the round the map is painted on each side (a share of the round's width), and how much
+ *  of that it slides as the hero walks before it's painted again round him */
+const MAP_MARGIN = 0.25;
+const SLIDES = 0.8;
 
 /** Pre-baked player arrow sprite sheet: 8x8 grid of 64 angles, white fill + dark outline, tinted on the GPU. */
 const ARROW_COLS = 8;
 const ARROW_BINS = ARROW_COLS * ARROW_COLS;
+/** the arrow's length in its sheet's cell (its path from -6 to 5) */
+const ARROW_LONG = 11;
+/** the ground a hero's arrow stands for zoomed in (m): his reach either side of him, drawn as much larger as the
+ *  props are (`DRAWN_LARGER`), so close up it's as large beside them as he is (from the owner: "player arrow need
+ *  to be larger to indicate zoom and relative size to other objects"); zoomed out it keeps its size */
+const ARROW_GROUND = 2.6;
+/** the most the arrows' sheet is painted finer as they grow: its 64 turns at 1.5 times are 576 px square at a
+ *  ratio of 2, 1.3 MB of the labels' atlas (0.6 at its own size); grown past it, an arrow is drawn a little soft */
+const ARROW_PAINT_MOST = 1.5;
 const ARROW_CELL = 24;
 const ARROW_SHEET_SIZE = ARROW_COLS * ARROW_CELL;
 
@@ -70,64 +84,6 @@ function ensureArrowSheet(paintScale: number): Label | null {
   }
   arrowSheet.paint(paintScale);
   return arrowSheet.slot ? arrowSheet : null;
-}
-
-/** the compass's gold: its marks (the sculpted bezel is its ring, `minimapBezel.ts`) */
-const COMPASS = 'rgba(222,182,104,.9)';
-
-/** The compass round the rim, in px of the minimap's 200, turned with the map: a gold arrowhead at north (the
- *  world's -z) and a tick at each other quarter. */
-function compass(c: CanvasRenderingContext2D, yaw: number): void {
-  const r = REF_W * 0.5;
-  c.strokeStyle = COMPASS;
-  c.rotate(yaw);
-  c.lineWidth = 1.6;
-  c.beginPath();
-  for (let q = 1; q < 4; q++) {
-    const a = (q / 4) * Math.PI * 2 - Math.PI / 2;
-    c.moveTo(Math.cos(a) * (r - 1.5), Math.sin(a) * (r - 1.5));
-    c.lineTo(Math.cos(a) * (r - 7), Math.sin(a) * (r - 7));
-  }
-  c.stroke();
-  c.fillStyle = COMPASS;
-  c.strokeStyle = 'rgba(0,0,0,.85)';
-  c.lineWidth = 1;
-  c.beginPath();
-  c.moveTo(0, -r + 13);
-  c.lineTo(5, -r + 1);
-  c.lineTo(-5, -r + 1);
-  c.closePath();
-  c.stroke();
-  c.fill();
-}
-
-/** Paints the static minimap backdrop: the fight's arena, the village plan or a house's rooms (`room`), the radial
- *  rim shade over it and the compass. */
-function paintStaticBackdrop(inRun: boolean, room: RoomId | null, yaw: number, side: number, rim: number) {
-  return (c: CanvasRenderingContext2D): void => {
-    const k = side / REF_W;
-    c.save();
-    c.scale(k, k);
-    c.translate(REF_W * 0.5, REF_W * 0.5);
-    c.rotate(yaw);
-    if (inRun) drawArenaOnMinimap(c, REF_W, REF_W / MINIMAP_METRES);
-    else if (room) drawRoomOnMinimap(c, room, REF_W);
-    else drawVillageOnMinimap(c, REF_W);
-    c.restore();
-
-    const r = side * 0.5;
-    const shade = c.createRadialGradient(r, r, Math.max(0, r - rim), r, r, r);
-    shade.addColorStop(0, 'rgba(0,0,0,0)');
-    shade.addColorStop(1, 'rgba(0,0,0,.6)');
-    c.fillStyle = shade;
-    c.fillRect(0, 0, side, side);
-
-    c.save();
-    c.scale(k, k);
-    c.translate(REF_W * 0.5, REF_W * 0.5);
-    compass(c, yaw);
-    c.restore();
-  };
 }
 
 interface DotSlot {
@@ -182,6 +138,14 @@ const swarmDotXY = new Float32Array(DOT_GRID * DOT_GRID * 2);
 
 /** Manages GPU-native minimap layers inside a `column.map` panel. */
 export class MinimapGpu {
+  /** the place's map, slid under the round zoomed in; the rim's shade and the compass over it */
+  private readonly ground: Panel;
+  private readonly rimLayer: Panel;
+  /** where the map was last painted round (m), at what zoom, how far past the round (px of the round's panel), and
+   *  the rim's key: as the zoom glides the map painted is drawn larger or smaller, painted again once it stops */
+  private painted = { x: 0, z: 0, zoom: 1, margin: 0 };
+  private rimKey = '';
+  private slid = { x: Number.NaN, y: Number.NaN, size: -1 };
   private readonly swarmDots: Panel;
   private readonly enemyLayer: Panel;
   private readonly markLayer: Panel;
@@ -204,6 +168,8 @@ export class MinimapGpu {
 
   private readonly playerPool: ArrowSlot[] = [];
   private playerUsed = 0;
+  /** how much finer the arrows' sheet is painted as they grow zoomed in, in halves (`ARROW_PAINT_MOST`) */
+  private arrowGrow = 1;
 
   private readonly unsubAtlas: () => void;
   private visible = false;
@@ -217,6 +183,8 @@ export class MinimapGpu {
   private middleZ = 0;
 
   constructor(map: Panel) {
+    this.ground = new Panel(map, { position: 'absolute', inset: [0, 'auto', 'auto', 0] });
+    this.rimLayer = new Panel(map, { position: 'absolute', inset: 0 });
     this.swarmDots = new Panel(map, { position: 'absolute', inset: 0 });
     this.swarmDots.show(false);
     this.enemyLayer = new Panel(map, { position: 'absolute', inset: 0 });
@@ -240,6 +208,8 @@ export class MinimapGpu {
    *  and all dynamic GPU blips in lockstep with the backdrop's rotation. */
   update(map: Panel, inner: number, side: number, rim: number): void {
     this.visible = true;
+    // (the map slides inside its round, which clips it: the engine rounds a clip by its panel's corners)
+    map.look({ radius: MINIMAP_ZOOM.square ? 0 : inner / 2 });
     const inRun = G.mode === 'run';
     const room = !inRun && roomMapped(G.arena.room) ? G.arena.room : null;
     // (the rooms from above, asked for once he has stood in the house a moment: roomShot.ts)
@@ -247,12 +217,32 @@ export class MinimapGpu {
     else forgetRoomShot();
     const yaw = cameraYaw();
     const yawBin = Math.round(yaw * YAW_QUANT);
-    const baseKey = inRun
+    const frame = room ? roomFrame(room, REF_W) : null;
+    // (px of the 200 a metre with the whole place on it; zoomed in, round the hero: minimapZoom.ts)
+    const whole = inRun ? REF_W / MINIMAP_METRES : frame ? frame.scale : villageMinimapScale(REF_W);
+    const across = frame ? 0 : REF_W / whole;
+    const zoom = frame ? 1 : across / glidedAcross(across);
+    const S = whole * zoom;
+    const midX = frame ? frame.x : 0;
+    const midZ = frame ? frame.z : 0;
+    const middle = this.middleOf(midX, midZ, across, zoom);
+    this.middleX = middle.x;
+    this.middleZ = middle.z;
+    Object.assign(MINIMAP_VIEW, { s: S, x: middle.x, z: middle.z, zoom, whole: across });
+    const baseKey = (inRun
       ? `mm-r|${G.arena.biome}|${G.arena.portals.length}|${props.rev}|${side.toFixed(2)}`
       : room ? `mm-h|${room}|${roomMapKey(room)}|${side.toFixed(2)}`
-      : `mm-v|${villageTrees.length}|${side.toFixed(2)}`;
+      : `mm-v|${villageTrees.length}|${side.toFixed(2)}`);
+    const margin = zoom > 1 ? MAP_MARGIN * inner : 0;
+    const toPanel = inner / REF_W;
     const nowMs = performance.now();
+    let slide = this.slideOf(S, toPanel);
+    // (how far the map painted reaches past the round as it's drawn now, larger or smaller as the zoom glides)
+    let grown = zoom / this.painted.zoom;
+    const reach = ((inner + 2 * this.painted.margin) * grown - inner) / 2;
     const bgDue = baseKey !== this.lastBgBaseKey
+      || (zoom !== this.painted.zoom && !zoomGliding())
+      || Math.max(Math.abs(slide.x), Math.abs(slide.y)) > reach * SLIDES
       || (yawBin !== this.lastBgYawBin
         && (yawBin === this.lastYawSeen || nowMs - this.lastBgAt >= 1000 / 30 || nowMs < this.lastBgAt));
     this.lastYawSeen = yawBin;
@@ -260,16 +250,24 @@ export class MinimapGpu {
       this.lastBgBaseKey = baseKey;
       this.lastBgYawBin = yawBin;
       this.lastBgAt = nowMs;
-      this.lastBgKey = `${baseKey}|${yawBin}`;
-      map.picture(this.lastBgKey, side, side, paintStaticBackdrop(inRun, room, yawBin / YAW_QUANT, side, rim));
+      this.painted = { x: middle.x, z: middle.z, zoom, margin };
+      slide = { x: 0, y: 0 };
+      grown = 1;
+      const size = side + 2 * side * (margin / inner);
+      const view = { zoom, dx: middle.x - midX, dz: middle.z - midZ };
+      this.lastBgKey = `${baseKey}|${zoom.toFixed(4)}|${yawBin}|${middle.x.toFixed(2)},${middle.z.toFixed(2)}`;
+      const paint = paintMap(inRun, room, yawBin / YAW_QUANT, side, size, whole, view);
+      this.ground.picture(this.lastBgKey, size, size, paint);
+      MINIMAP_VIEW.paints++;
+    }
+    this.placeGround(inner, (inner + 2 * this.painted.margin) * grown, slide);
+    const rimKey = `mm-rim|${side.toFixed(2)}|${this.lastBgYawBin}`;
+    if (rimKey !== this.rimKey) {
+      this.rimKey = rimKey;
+      this.rimLayer.picture(rimKey, side, side, paintRim(this.lastBgYawBin / YAW_QUANT, side, rim));
     }
 
     const bgYaw = this.lastBgYawBin / YAW_QUANT;
-    const frame = room ? roomFrame(room, REF_W) : null;
-    const S = inRun ? REF_W / MINIMAP_METRES : frame ? frame.scale : villageMinimapScale(REF_W);
-    this.middleX = frame ? frame.x : 0;
-    this.middleZ = frame ? frame.z : 0;
-    const toPanel = inner / REF_W;
     const half = inner * 0.5;
     const cos = Math.cos(bgYaw);
     const sin = Math.sin(bgYaw);
@@ -291,6 +289,41 @@ export class MinimapGpu {
     if (room) this.hideMarks();
     else this.syncMarks(inRun, S, bgYaw, toPanel, half, cos, sin);
     this.syncPlayers(inRun, S, bgYaw, toPanel, half, cos, sin);
+  }
+
+  /** The world's point at the round's middle (m): the place's own (`mx`, `mz`) with all of it shown; zoomed in,
+   *  the hero, kept from showing past the place's edge (a place `across` m across, `zoom` times closer). */
+  private middleOf(mx: number, mz: number, across: number, zoom: number): { x: number; z: number } {
+    const hero = G.player?.pos;
+    if (zoom <= 1 || !hero || MINIMAP_ZOOM.unfollowed) return { x: mx, z: mz };
+    const reach = (across / 2) * (1 - 1 / zoom);
+    const dx = hero.x - mx;
+    const dz = hero.z - mz;
+    const far = Math.hypot(dx, dz);
+    const keep = far > reach ? reach / far : 1;
+    return { x: mx + dx * keep, z: mz + dz * keep };
+  }
+
+  /** How far the map has slid on the round since it was painted (px of the round's panel, `toPanel` of them a px of
+   *  its 200), as the middle has moved, turned as it was painted. */
+  private slideOf(S: number, toPanel: number): { x: number; y: number } {
+    const yaw = this.lastBgYawBin / YAW_QUANT;
+    if (!Number.isFinite(yaw)) return { x: 0, y: 0 };
+    const mx = (this.middleX - this.painted.x) * S;
+    const mz = (this.middleZ - this.painted.z) * S;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    return { x: (mx * cos - mz * sin) * toPanel, y: (mx * sin + mz * cos) * toPanel };
+  }
+
+  /** The map's panel laid under the round, `wide` px square on its middle, slid back by `slide`. */
+  private placeGround(inner: number, wide: number, slide: { x: number; y: number }): void {
+    const size = quantHalf(wide);
+    const x = quantHalf((inner - size) / 2 - slide.x);
+    const y = quantHalf((inner - size) / 2 - slide.y);
+    if (x === this.slid.x && y === this.slid.y && size === this.slid.size) return;
+    this.slid = { x, y, size };
+    this.ground.style({ width: size, height: size, inset: [y, 'auto', 'auto', x] });
   }
 
   private placeDot(idx: number, px: number, py: number, d: number, color: string, ring: string): void {
@@ -342,8 +375,8 @@ export class MinimapGpu {
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
         if (!e.alive || e.ally) continue;
-        const mx = e.pos.x * S;
-        const mz = e.pos.z * S;
+        const mx = (e.pos.x - this.middleX) * S;
+        const mz = (e.pos.z - this.middleZ) * S;
         const dx = (mx * cos - mz * sin) * toPanel;
         const dy = (mx * sin + mz * cos) * toPanel;
         if (!e.boss && !e.hero) {
@@ -472,8 +505,8 @@ export class MinimapGpu {
       const houses = partnersByHouse();
       for (const id of houses.keys()) {
         const door = houseDoor(id);
-        const mx = door.x * S;
-        const mz = door.z * S;
+        const mx = (door.x - this.middleX) * S;
+        const mz = (door.z - this.middleZ) * S;
         const dx = (mx * cos - mz * sin) * toPanel;
         const dy = (mx * sin + mz * cos) * toPanel;
         const dist = Math.hypot(dx, dy);
@@ -487,10 +520,10 @@ export class MinimapGpu {
     }
 
     // Co-op pings (also updates each ping's `s.map` screen coordinate for `pingsOnScreen()`).
-    const active = activeMapPings(S, yaw, REF_W);
+    const active = activeMapPings(S, yaw, REF_W, this.middleX, this.middleZ);
     for (const p of active) {
-      const mx = p.x * S;
-      const mz = p.z * S;
+      const mx = (p.x - this.middleX) * S;
+      const mz = (p.z - this.middleZ) * S;
       const dx = (mx * cos - mz * sin) * toPanel;
       const dy = (mx * sin + mz * cos) * toPanel;
       const dist = Math.hypot(dx, dy);
@@ -534,7 +567,11 @@ export class MinimapGpu {
     inRun: boolean, S: number, yaw: number, toPanel: number, half: number, cos: number, sin: number,
   ): void {
     let used = 0;
-    const size = quantHalf((inRun ? ARROW_CELL / VILLAGE_ARROW : ARROW_CELL) * toPanel);
+    const cell = inRun ? ARROW_CELL / VILLAGE_ARROW : ARROW_CELL;
+    const long = cell * ARROW_LONG * VILLAGE_ARROW / ARROW_CELL;
+    const grow = Math.max(1, ARROW_GROUND * S / long);
+    this.arrowGrow = Math.min(ARROW_PAINT_MOST, Math.ceil(grow * 2) / 2);
+    const size = quantHalf(cell * grow * toPanel);
     const maxR = Math.max(0, half - size * 0.35);
     const maxR2 = maxR * maxR;
 
@@ -584,7 +621,7 @@ export class MinimapGpu {
   /** Resolves arrow sprite UVs after `keepAtlas()` so repacks or scale restarts never leave stale coordinates. */
   private bindArrows(ratio: number): void {
     if (!this.visible || this.playerUsed === 0) return;
-    const paintScale = ratio * uiScales.hud;
+    const paintScale = ratio * uiScales.hud * this.arrowGrow;
     const sheet = ensureArrowSheet(paintScale);
     if (!sheet || !sheet.slot) {
       for (let i = 0; i < this.playerUsed; i++) {

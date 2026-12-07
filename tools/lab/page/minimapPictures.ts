@@ -38,6 +38,26 @@ interface Stand {
   name: string;
   go: (lab: Lab) => Promise<void>;
   whole?: boolean;
+  /** a house's rooms, where the minimap can't zoom */
+  rooms?: boolean;
+}
+
+/** The zoom's buttons as the page has them (`minimapZoom.ts`), where the commit has them: whether each is held off. */
+function zoomHeld(): { out: boolean; in: boolean } | null {
+  const out = document.getElementById('mm-zoom-out');
+  const into = document.getElementById('mm-zoom-in');
+  if (!(out instanceof HTMLButtonElement) || !(into instanceof HTMLButtonElement)) return null;
+  return { out: out.disabled, in: into.disabled };
+}
+
+/** The zoom's buttons read at `stand`: both held off in a house's rooms, + free elsewhere (the lab's at the whole
+ *  place). A problem in words, if any. */
+function zoomProblem(stand: Stand): string | null {
+  const held = zoomHeld();
+  if (!held) return null;
+  if (stand.rooms && !(held.out && held.in)) return `${stand.name}: the zoom's buttons not held off in its rooms`;
+  if (!stand.rooms && held.in) return `${stand.name}: + held off where the minimap zooms`;
+  return null;
 }
 
 /** `FOES` foes stood round the hero at the minimap's reaches, dazed (thinking nothing), each a turn apart. */
@@ -91,10 +111,10 @@ function stands(): Stand[] {
     { name: 'the village at midnight', go: inVillage(NIGHT) },
     { name: 'the crypt, foes round him', go: inFight('crypt'), whole: true },
     { name: 'the Thornwood, foes round him', go: inFight('forest') },
-    { name: 'the Homestead, its hall of records', go: inHomestead('records'), whole: true },
-    { name: 'the Homestead, its living room', go: inHomestead('home') },
-    { name: 'the Homestead, half way up its stair', go: inLivingRoom(ON_STAIR, 0) },
-    { name: 'the Homestead, on its loft', go: inLivingRoom(ON_LOFT, LOFT.top), whole: true },
+    { name: 'the Homestead, its hall of records', go: inHomestead('records'), whole: true, rooms: true },
+    { name: 'the Homestead, its living room', go: inHomestead('home'), rooms: true },
+    { name: 'the Homestead, half way up its stair', go: inLivingRoom(ON_STAIR, 0), rooms: true },
+    { name: 'the Homestead, on its loft', go: inLivingRoom(ON_LOFT, LOFT.top), whole: true, rooms: true },
   ];
 }
 
@@ -140,6 +160,8 @@ async function readStand(lab: Lab, stand: Stand, canary: boolean, read: MinimapR
     if (canary) read.problems.push(`${stand.name}: the canary (the minimap's column put away) went unseen`);
     const outside = outsideWindow(clip);
     if (outside) read.problems.push(`${stand.name}: ${outside}`);
+    const zoom = zoomProblem(stand);
+    if (zoom) read.problems.push(zoom);
     read.lines.push(`${stand.name}: the minimap ${clip.width - MARGIN_PX * 2} css px across at ${clip.x},${clip.y}`);
     read.moments.push(await lab.screen(`${stand.name}, the minimap`, [], clip));
     if (stand.whole) read.moments.push(await lab.screen(`${stand.name}, the screen`));

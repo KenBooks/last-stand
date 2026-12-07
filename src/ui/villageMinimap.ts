@@ -4,19 +4,30 @@
 // with the camera each time the minimap is drawn; the marks of the houses walked into are drawn over it each time,
 // upright on the screen.
 //
+// Zoomed in past the plan's pixels, a close-up round the hero is drawn in its place, finer, the plan's detail on it
+// (`villageMinimapDetail.ts`: stones, mottled grass, roofs' courses, the fountain's rim), drawn again only once he has
+// walked half a view from its middle.
+//
 // Its paving and what's built are each drawn whole in one colour on a layer of their own, and the layer laid on at its
 // share: each road, the square and the terrace laid on at their share one over another, every place two met was darker
 // than either, rings round the square and seams down the roads (from play, "fix minimap topology, make it proper").
 import { HOUSES, ROOM_IDS } from '../data/houses';
 import { BIOME_IDS, BIOMES } from '../data/biomes';
-import { COTTAGES, ENTRANCES, GAP_HALF, HALL, TERRACE, VILLAGE_OBJECTS, YARD, portalPlace } from '../data/village';
+import {
+  CAMPFIRE, CAMPFIRE_LOGS, COTTAGES, ENTRANCES, GAP_HALF, HALL, PORTICO, TERRACE, VILLAGE_OBJECTS, YARD, YARD_DUMMIES,
+  YARD_DUMMY_FACING, portalPlace, type Spot,
+} from '../data/village';
+import { RING as FIRE_RING } from '../world/fireRing';
 import { FOUNTAIN } from '../world/fountain';
-import { COTTAGE, PODIUM, SQUARE_EDGE, TOMB, footpathOf, palisadePolygon, roadLines } from '../world/villagePlan';
+import {
+  COTTAGE, PODIUM, SQUARE_EDGE, TOMB, footpathOf, fromGap, palisadePolygon, roadLines,
+} from '../world/villagePlan';
 import { canvasOf, ctx2d } from '../core/textures';
 import { HALL_ROOF } from './villageMap';
 import { villageTrees } from '../world/villageTreesSeen';
 import { crown, PROP_LOOK } from './minimapProps';
-import { sharpPixels } from './minimapArena';
+import { atMostPixels, GATE_MOUTH, gateMark, sharpPixels, sharpWanted, stepped } from './minimapArena';
+import { DETAIL_FROM, fountainDetail, mottleGround, paveInStones, roofCourses } from './villageMinimapDetail';
 import { mulberry } from '../util';
 
 /** the ground outside the palisade and within it: a dark wood, a meadow */
@@ -29,14 +40,41 @@ const WATER = '#6f9fc4', STONE = PROP_LOOK.stone, USED = '#e8c878';
 const ROAD = { ink: 'rgb(198,176,128)', share: 0.62 };
 /** the roofs: the cottages' thatch-brown tiles, the hall's slate, the tomb's stone, each with its dark eave line */
 const ROOF = { cottage: '#8c5236', hall: '#56606a', tomb: '#85817a', eave: 'rgba(20,12,6,.85)' };
+/** the training yard: its trodden earth and the scuffs in it, its fence's rails and posts, the straw of its dummies
+ *  and bales and the dummies' arms (from play: "yard is a different texture than other places.. but not on minimap",
+ *  "also training dummies missing on minimap") */
+const YARD_LOOK = {
+  earth: '#80673f', scuff: 'rgba(58,40,22,.32)', rail: '#3a2716', post: '#73512c', straw: '#cfb067', arms: '#a57c48',
+};
+/** a dummy as drawn: its straw body's radius and its arms' half reach (m) */
+const DUMMY = { body: 0.3, arms: 0.75, post: 0.09 };
+/** the campfire (from play: "where is campfire and logs ?"): its ash, its glow's reach (m), its colours, its logs'
+ *  bark and cut ends */
+const FIRE_LOOK = { ash: '#2c2420', glow: 1.9, flame: '#ff8a2a', heart: '#ffe09a', bark: '#5e3c22', end: '#b98d5a' };
+/** the village's portals, a stone arch either side of the arena's gate's glowing mouth (from play: "portals need to be
+ *  fancier than just dots"): how far out its pillars stand and how wide they are (px of the minimap's 200, at its
+ *  least), and the portal's mouth (m), which the mark grows to as the minimap zooms in past it */
+const PORTAL_ARCH = { out: 6.4, side: 2.8, mouth: 1.5 };
 /** how far the village's farthest place stays in from the round minimap's edge (px of its 200) */
 const MARGIN = 6;
-/** how wide a way out's road is drawn (m), and the dots of a portal and of what's used (px) */
-const WAY_WIDTH = 3, PORTAL_DOT = 3.5, USED_DOT = 2;
+/** how wide a way out's road is drawn (m), and the dots of what's used (px) */
+const WAY_WIDTH = 3, USED_DOT = 2;
 /** how wide a house walked into is marked (px) */
 const HOUSE_MARK = 9;
 /** how wide a cottage's footpath is drawn (m) */
 const FOOTPATH_WIDTH = 1.2;
+/** the fountain's rim round its water (px of the minimap's 200) */
+const RIM_WIDTH = 1.2;
+/** the close-up: how many views across it is, the share of a view its middle steps by, and the most pixels across
+ *  it's drawn at (16 MB on the CPU while zoomed in) */
+const CLOSE = { views: 3, step: 0.5, most: 2048 };
+
+/** How the village is drawn: `s` px a metre, its detail or not, and the trees within `near` alone (m). */
+interface Drawing {
+  s: number;
+  detail: boolean;
+  near: { x: number; z: number; r: number } | null;
+}
 
 const fence = palisadePolygon(120);
 /** how far from the middle the hero can walk (m): its palisade and its portals (the tomb behind the crypt's runs under
@@ -49,6 +87,10 @@ const reach = Math.max(
 /** the village as drawn, and how many trees it was drawn with (the plan may be drawn before the village is built) */
 let drawn: HTMLCanvasElement | null = null;
 let drawnTrees = -1;
+/** the close-up drawn round the hero, and what it was drawn for */
+const close = { canvas: null as HTMLCanvasElement | null, key: '' };
+/** the layer the paving's drawn on, kept for its size */
+let paving: CanvasRenderingContext2D | null = null;
 
 /** A place on a way out, `o` m along it from its gap. */
 function alongWay(id: keyof typeof ENTRANCES, o: number): [number, number] {
@@ -75,7 +117,7 @@ function box(c: CanvasRenderingContext2D, s: number, [x, z]: readonly [number, n
 /** A roof over a box round (x, z), half sides hx and hz, turned `turn` about y: its tiles, a dark eave round them
  *  and a lighter ridge along its longer side. */
 function roof(c: CanvasRenderingContext2D, s: number, [x, z]: readonly [number, number], hx: number, hz: number,
-  turn: number, fill: string): void {
+  turn: number, fill: string, detail: boolean): void {
   c.save();
   c.translate(x * s, z * s);
   c.rotate(-turn);
@@ -83,6 +125,7 @@ function roof(c: CanvasRenderingContext2D, s: number, [x, z]: readonly [number, 
   c.fillRect(-hx * s - 0.8, -hz * s - 0.8, hx * 2 * s + 1.6, hz * 2 * s + 1.6);
   c.fillStyle = fill;
   c.fillRect(-hx * s, -hz * s, hx * 2 * s, hz * 2 * s);
+  if (detail) roofCourses(c, s, hx, hz);
   c.strokeStyle = 'rgba(255,236,200,.35)';
   c.lineWidth = 0.8;
   c.beginPath();
@@ -118,7 +161,12 @@ function stroked(c: CanvasRenderingContext2D, s: number, points: readonly (reado
 /** `draw` on a layer of `c`'s size and turn, in one colour whole, then laid on `c` at `share`: where its shapes meet,
  *  one shape's colour, not two laid one over the other. */
 function layered(c: CanvasRenderingContext2D, share: number, draw: (layer: CanvasRenderingContext2D) => void): void {
-  const layer = ctx2d(canvasOf(c.canvas.width, c.canvas.height));
+  if (!paving || paving.canvas.width !== c.canvas.width || paving.canvas.height !== c.canvas.height) {
+    paving = ctx2d(canvasOf(c.canvas.width, c.canvas.height));
+  }
+  const layer = paving;
+  layer.resetTransform();
+  layer.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
   layer.setTransform(c.getTransform());
   layer.lineJoin = layer.lineCap = 'round';
   draw(layer);
@@ -129,7 +177,7 @@ function layered(c: CanvasRenderingContext2D, share: number, draw: (layer: Canva
   c.restore();
 }
 
-/** The paving: the roads, the cottages' footpaths, the square, the terrace and its stair, the yard's ground, the ways out
+/** The paving: the roads, the cottages' footpaths, the square, the terrace and its stair, the ways out
  *  (the crypt's court, the grove's path). */
 function drawPaving(c: CanvasRenderingContext2D, s: number): void {
   const ink = ROAD.ink;
@@ -142,7 +190,6 @@ function drawPaving(c: CanvasRenderingContext2D, s: number): void {
   box(c, s, [TERRACE.x, (TERRACE.front + TERRACE.back) / 2], TERRACE.half, (TERRACE.front - TERRACE.back) / 2, 0, ink);
   const stairRun = TERRACE.front - TERRACE.stairFoot;
   box(c, s, [TERRACE.x, (TERRACE.stairFoot + TERRACE.front) / 2], TERRACE.stairHalf, stairRun / 2, 0, ink);
-  box(c, s, [YARD.x, YARD.z], YARD.halfX, YARD.halfZ, YARD.turn, ink);
   for (const id of BIOME_IDS) {
     const portal = portalPlace(id);
     stroked(c, s, [ENTRANCES[id].gap, [portal.x, portal.z]], WAY_WIDTH * s, ink);
@@ -152,31 +199,242 @@ function drawPaving(c: CanvasRenderingContext2D, s: number): void {
 }
 
 /** What's built, each its roof: the hall on its terrace, the cottages, the tomb on its podium. */
-function drawBuilt(c: CanvasRenderingContext2D, s: number): void {
+function drawBuilt(c: CanvasRenderingContext2D, s: number, detail: boolean): void {
   const hallBack = HALL.wall - HALL_ROOF.back;
-  roof(c, s, [TERRACE.x, (HALL_ROOF.front + hallBack) / 2], HALL_ROOF.half, (HALL_ROOF.front - hallBack) / 2, 0,
-    ROOF.hall);
+  roof(c, s, [TERRACE.x, (HALL.door + hallBack) / 2], HALL_ROOF.half, (HALL.door - hallBack) / 2, 0, ROOF.hall, detail);
+  drawPortico(c, s);
   for (const cottage of COTTAGES) {
     const hx = (COTTAGE.w / 2 + COTTAGE.eave) * cottage.size, hz = (COTTAGE.d / 2 + COTTAGE.eave) * cottage.size;
-    roof(c, s, [cottage.x, cottage.z], hx, hz, cottage.facing, ROOF.cottage);
+    roof(c, s, [cottage.x, cottage.z], hx, hz, cottage.facing, ROOF.cottage, detail);
   }
   const { out } = ENTRANCES.crypt;
   const tombTurn = Math.atan2(-out[0], -out[1]);
   const tombMiddle = alongWay('crypt', (PODIUM.front + TOMB.back + 0.7) / 2);
-  roof(c, s, tombMiddle, TOMB.w / 2 + 0.7, (TOMB.back + 0.7 - PODIUM.front) / 2, tombTurn, ROOF.tomb);
+  roof(c, s, tombMiddle, TOMB.w / 2 + 0.7, (TOMB.back + 0.7 - PODIUM.front) / 2, tombTurn, ROOF.tomb, detail);
 }
 
-/** The village on `c`, its middle at the origin, `s` px a metre. */
-function drawVillage(c: CanvasRenderingContext2D, s: number): void {
-  c.lineJoin = c.lineCap = 'round';
-  c.fillStyle = WOODS;
-  c.fillRect(-c.canvas.width, -c.canvas.height, c.canvas.width * 2, c.canvas.height * 2);
+/** The hall's portico, open as a plan draws one: its roof's edge, its columns and the door between them, so the chest
+ *  and the chronicle's lectern under it stand outside the hall (from play: "there is a dot but its inside the hall of
+ *  heroes, but lectern is outside"; its roof drawn over it hid them in the hall). */
+function drawPortico(c: CanvasRenderingContext2D, s: number): void {
+  const deep = HALL_ROOF.front - HALL.door;
+  c.save();
+  c.translate(TERRACE.x * s, (HALL.door + deep / 2) * s);
+  c.fillStyle = 'rgba(86,96,106,.22)';
+  c.fillRect(-HALL_ROOF.half * s, -deep / 2 * s, HALL_ROOF.half * 2 * s, deep * s);
+  c.strokeStyle = ROOF.eave;
+  c.lineWidth = Math.max(0.6, 0.12 * s);
+  c.setLineDash([Math.max(1, 0.5 * s), Math.max(0.8, 0.3 * s)]);
+  c.strokeRect(-HALL_ROOF.half * s, -deep / 2 * s, HALL_ROOF.half * 2 * s, deep * s);
+  c.setLineDash([]);
+  // (the door: a dark gap in the front wall)
+  c.fillStyle = ROOF.eave;
+  c.fillRect(-HALL.doorHalf * s, -deep / 2 * s - Math.max(0.8, 0.3 * s), HALL.doorHalf * 2 * s, Math.max(1.2, 0.45 * s));
+  c.restore();
+  for (const side of [-1, 1]) {
+    for (const x of PORTICO.x) {
+      const radius = Math.max(0.9, PORTICO.radius * s);
+      dot(c, s, TERRACE.x + side * x, PORTICO.z, radius + Math.max(0.5, 0.08 * s), ROOF.eave);
+      dot(c, s, TERRACE.x + side * x, PORTICO.z, radius, STONE);
+    }
+  }
+}
+
+/** The training yard's ground, in its own frame (`yardToWorld`'s): trodden earth, scuffed where it's seen close. */
+function drawYardGround(c: CanvasRenderingContext2D, s: number, detail: boolean): void {
+  c.save();
+  c.translate(YARD.x * s, YARD.z * s);
+  c.rotate(-YARD.turn);
+  c.fillStyle = YARD_LOOK.earth;
+  c.fillRect(-YARD.halfX * s, -YARD.halfZ * s, YARD.halfX * 2 * s, YARD.halfZ * 2 * s);
+  if (detail) {
+    const rng = mulberry(9157);
+    c.fillStyle = YARD_LOOK.scuff;
+    for (let k = 0; k < 70; k++) {
+      const x = (rng() * 2 - 1) * (YARD.halfX - 0.6), z = (rng() * 2 - 1) * (YARD.halfZ - 0.6);
+      c.beginPath();
+      c.ellipse(x * s, z * s, (0.3 + rng() * 0.9) * s, (0.15 + rng() * 0.4) * s, rng() * Math.PI, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+/** The training yard's fence (open at its gate between two taller posts), its bales and its dummies. */
+function drawYard(c: CanvasRenderingContext2D, s: number): void {
+  const { halfX, halfZ, gate, gateAt } = YARD;
+  c.save();
+  c.translate(YARD.x * s, YARD.z * s);
+  c.rotate(-YARD.turn);
+  const round = [[gateAt + gate, -halfZ], [halfX, -halfZ], [halfX, halfZ], [-halfX, halfZ], [-halfX, -halfZ],
+    [gateAt - gate, -halfZ]] as const;
+  stroked(c, s, round, Math.max(0.8, 0.14 * s), YARD_LOOK.rail);
+  const post = Math.max(0.9, 0.2 * s);
+  c.fillStyle = YARD_LOOK.post;
+  for (let k = 0; k + 1 < round.length; k++) {
+    const [x0, z0] = round[k];
+    const [x1, z1] = round[k + 1];
+    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.6));
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
+      c.fillRect(x * s - post / 2, z * s - post / 2, post, post);
+    }
+  }
+  const gatePost = Math.max(1.6, 0.34 * s);
+  for (const side of [-1, 1]) {
+    c.fillStyle = YARD_LOOK.rail;
+    c.fillRect((gateAt + side * gate) * s - gatePost / 2, -halfZ * s - gatePost / 2, gatePost, gatePost);
+  }
+  for (let k = 0; k < 3; k++) {
+    c.save();
+    c.translate((halfX - 1.0) * s, (halfZ - 0.6 - k * 0.7) * s);
+    c.rotate(-0.1 * k);
+    c.fillStyle = YARD_LOOK.rail;
+    c.fillRect(-0.6 * s, -0.33 * s, 1.2 * s, 0.66 * s);
+    c.fillStyle = YARD_LOOK.straw;
+    c.fillRect(-0.55 * s, -0.28 * s, 1.1 * s, 0.56 * s);
+    c.restore();
+  }
+  c.restore();
+  for (const [x, z] of YARD_DUMMIES) drawDummy(c, s, x, z);
+}
+
+/** A training dummy from above: its arms across the way it faces, its straw body ringed dark over them. */
+function drawDummy(c: CanvasRenderingContext2D, s: number, x: number, z: number): void {
+  c.save();
+  c.translate(x * s, z * s);
+  c.rotate(-YARD_DUMMY_FACING);
+  const reach = Math.max(1.6, DUMMY.arms * s);
+  c.lineCap = 'round';
+  c.strokeStyle = ROOF.eave;
+  c.lineWidth = Math.max(1.2, 0.26 * s);
+  c.beginPath();
+  c.moveTo(-reach, 0);
+  c.lineTo(reach, 0);
+  c.stroke();
+  c.strokeStyle = YARD_LOOK.arms;
+  c.lineWidth = Math.max(0.7, 0.16 * s);
+  c.stroke();
+  const body = Math.max(1.1, DUMMY.body * s);
+  c.fillStyle = ROOF.eave;
+  c.beginPath();
+  c.arc(0, 0, body + Math.max(0.4, 0.06 * s), 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = YARD_LOOK.straw;
+  c.beginPath();
+  c.arc(0, 0, body, 0, Math.PI * 2);
+  c.fill();
+  // (its post through its middle, the head's top over it)
+  c.fillStyle = YARD_LOOK.rail;
+  c.beginPath();
+  c.arc(0, 0, Math.max(0.5, DUMMY.post * 2 * s), 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+
+/** The campfire from above: its glow on the ground, its ring of stones round the ash, the fire's crossed logs and its
+ *  bright heart, and the three logs round it the party sits on. */
+function drawCampfire(c: CanvasRenderingContext2D, s: number): void {
+  const [cx, cz] = CAMPFIRE;
+  const x = cx * s, z = cz * s;
+  const glow = c.createRadialGradient(x, z, 0, x, z, FIRE_LOOK.glow * s);
+  glow.addColorStop(0, 'rgba(255,150,60,.55)');
+  glow.addColorStop(1, 'rgba(255,150,60,0)');
+  c.fillStyle = glow;
+  c.fillRect(x - FIRE_LOOK.glow * s, z - FIRE_LOOK.glow * s, FIRE_LOOK.glow * 2 * s, FIRE_LOOK.glow * 2 * s);
+  dot(c, s, cx, cz, (FIRE_RING.radius + 0.05) * s, FIRE_LOOK.ash);
+  const stone = Math.max(0.7, 0.17 * s);
+  for (let k = 0; k < FIRE_RING.count; k++) {
+    const turn = (k / FIRE_RING.count) * Math.PI * 2;
+    const sx = cx + Math.cos(turn) * FIRE_RING.radius, sz = cz + Math.sin(turn) * FIRE_RING.radius;
+    dot(c, s, sx, sz, stone + Math.max(0.3, 0.04 * s), ROOF.eave);
+    dot(c, s, sx, sz, stone, STONE);
+  }
+  for (const turn of [0.6, -0.6]) {
+    const dx = Math.cos(turn) * 0.5, dz = Math.sin(turn) * 0.5;
+    stroked(c, s, [[cx - dx, cz - dz], [cx + dx, cz + dz]], Math.max(0.8, 0.16 * s), FIRE_LOOK.bark);
+  }
+  dot(c, s, cx, cz, Math.max(1, 0.34 * s), FIRE_LOOK.flame);
+  dot(c, s, cx, cz, Math.max(0.6, 0.16 * s), FIRE_LOOK.heart);
+  for (const at of CAMPFIRE_LOGS.at) drawSeatLog(c, s, at);
+}
+
+/** A seat log round the campfire, `at` rad round it: its bark from above, its cut ends pale. */
+function drawSeatLog(c: CanvasRenderingContext2D, s: number, at: number): void {
+  const [cx, cz] = CAMPFIRE;
+  const half = CAMPFIRE_LOGS.long / 2, thick = CAMPFIRE_LOGS.r[1];
+  c.save();
+  c.translate((cx + Math.cos(at) * CAMPFIRE_LOGS.out) * s, (cz + Math.sin(at) * CAMPFIRE_LOGS.out) * s);
+  c.rotate(at + Math.PI / 2);
+  const edge = Math.max(0.4, 0.05 * s);
+  c.fillStyle = ROOF.eave;
+  c.fillRect(-half * s - edge, -thick * s - edge, half * 2 * s + edge * 2, thick * 2 * s + edge * 2);
+  c.fillStyle = FIRE_LOOK.bark;
+  c.fillRect(-half * s, -thick * s, half * 2 * s, thick * 2 * s);
+  c.fillStyle = FIRE_LOOK.end;
+  for (const end of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(end * half * s, 0, Math.max(0.4, 0.08 * s), thick * s, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
+/** The palisade's outline traced on `c`, `s` px a metre. */
+function traceFence(c: CanvasRenderingContext2D, s: number): void {
   c.beginPath();
   fence.forEach(([x, z], i) => (i ? c.lineTo(x * s, z * s) : c.moveTo(x * s, z * s)));
   c.closePath();
-  c.fillStyle = LAND;
-  c.fill();
-  layered(c, ROAD.share, (layer) => drawPaving(layer, s));
+}
+
+/** The palisade's runs of logs between its ways out, as the world builds them (`fromGap`): traced closed, its logs
+ *  crossed each way's road on the map zoomed in (from the owner: "shouldn't be blocking the path, right?"). */
+export function fenceRuns(): Spot[][] {
+  const runs: Spot[][] = [];
+  let run: Spot[] | null = null;
+  fence.forEach(([x, z], i) => {
+    const [nx, nz] = fence[(i + 1) % fence.length];
+    if (fromGap(x, z) < GAP_HALF || fromGap(nx, nz) < GAP_HALF) {
+      run = null;
+      return;
+    }
+    if (!run) {
+      run = [[x, z]];
+      runs.push(run);
+    }
+    run.push([nx, nz]);
+  });
+  return runs;
+}
+const runsOfFence = fenceRuns();
+
+/** The palisade's runs traced on `c`, `s` px a metre. */
+function traceFenceOpen(c: CanvasRenderingContext2D, s: number): void {
+  c.beginPath();
+  for (const run of runsOfFence) run.forEach(([x, z], i) => (i ? c.lineTo(x * s, z * s) : c.moveTo(x * s, z * s)));
+}
+
+/** The village on `c`, its middle at the origin, as `drawing` says. */
+function drawVillage(c: CanvasRenderingContext2D, drawing: Drawing): void {
+  const { s, detail } = drawing;
+  // (far enough round the middle to cover any view of it, m)
+  const cover = reach * 3;
+  c.lineJoin = c.lineCap = 'round';
+  if (detail) {
+    mottleGround(c, s, cover, () => traceFence(c, s));
+  } else {
+    c.fillStyle = WOODS;
+    c.fillRect(-cover * s, -cover * s, cover * 2 * s, cover * 2 * s);
+    traceFence(c, s);
+    c.fillStyle = LAND;
+    c.fill();
+  }
+  drawYardGround(c, s, detail);
+  layered(c, ROAD.share, (layer) => {
+    drawPaving(layer, s);
+    if (detail) paveInStones(layer, s, cover);
+  });
+  traceFenceOpen(c, s);
   c.lineWidth = 3;
   c.strokeStyle = FENCE.line;
   c.stroke();
@@ -185,22 +443,53 @@ function drawVillage(c: CanvasRenderingContext2D, s: number): void {
   c.strokeStyle = FENCE.stakes;
   c.stroke();
   c.setLineDash([]);
-  drawTrees(c, s);
-  drawBuilt(c, s);
-  dot(c, s, 0, 0, FOUNTAIN.r * s + 1.2, STONE);
+  drawYard(c, s);
+  drawCampfire(c, s);
+  drawTrees(c, drawing);
+  drawBuilt(c, s, detail);
+  dot(c, s, 0, 0, FOUNTAIN.r * s + RIM_WIDTH, STONE);
   dot(c, s, 0, 0, FOUNTAIN.r * s, WATER);
-  for (const object of VILLAGE_OBJECTS) {
-    if (!object.biome) dot(c, s, object.at[0], object.at[1], USED_DOT, USED);
-  }
-  for (const id of BIOME_IDS) dot(c, s, portalPlace(id).x, portalPlace(id).z, PORTAL_DOT, BIOMES[id].minimap.portal);
+  if (detail) fountainDetail(c, s, FOUNTAIN.r, RIM_WIDTH);
 }
 
-/** The trees' crowns as the minimap's props draw them (minimapProps.ts): the wood's darker than the groves'. */
-function drawTrees(c: CanvasRenderingContext2D, s: number): void {
-  const rng = mulberry(6113);
+/** What's used and the portals, each a dot its own size however much closer than the whole village `zoom` draws it
+ *  (in the kept picture, zoomed in they grew with it). */
+function drawDots(c: CanvasRenderingContext2D, s: number, zoom: number): void {
+  for (const object of VILLAGE_OBJECTS) {
+    if (!object.biome) dot(c, s, object.at[0], object.at[1], USED_DOT / zoom, USED);
+  }
+  for (const id of BIOME_IDS) drawPortal(c, s, zoom, id);
+}
+
+/** A portal as the minimap draws it: the fights' gate (its glow, its dark mouth ringed in its biome's colour, a bright
+ *  core) between the two stone pillars of its arch, across its way, its own size till `zoom` draws the portal larger. */
+function drawPortal(c: CanvasRenderingContext2D, s: number, zoom: number, id: (typeof BIOME_IDS)[number]): void {
+  const portal = portalPlace(id);
+  c.save();
+  c.translate(portal.x * s, portal.z * s);
+  // (its own size at the whole place, the portal's as it zooms in past that)
+  const grown = Math.max(1, (PORTAL_ARCH.mouth * s * zoom) / GATE_MOUTH);
+  c.scale(grown / zoom, grown / zoom);
+  c.rotate(-portal.facing);
+  gateMark(c, 0, 0, BIOMES[id].minimap.portal);
+  const { out, side } = PORTAL_ARCH;
+  for (const across of [-1, 1]) {
+    c.fillStyle = ROOF.eave;
+    c.fillRect(across * out - side / 2 - 0.6, -side / 2 - 0.6, side + 1.2, side + 1.2);
+    c.fillStyle = STONE;
+    c.fillRect(across * out - side / 2, -side / 2, side, side);
+  }
+  c.restore();
+}
+
+/** The trees' crowns as the minimap's props draw them (minimapProps.ts): the wood's darker than the groves'. Each
+ *  tree's own seed, so a close-up drawing some of them draws each as the whole plan does. */
+function drawTrees(c: CanvasRenderingContext2D, { s, near }: Drawing): void {
   // (a hex colour: the crown takes its tones from it)
   const wood = PROP_LOOK.woodLeaf;
-  for (const tree of villageTrees) {
+  for (const [index, tree] of villageTrees.entries()) {
+    if (near && Math.hypot(tree.x - near.x, tree.z - near.z) > near.r + tree.crown) continue;
+    const rng = mulberry(6113 + index * 7919);
     c.save();
     c.translate(tree.x * s, tree.z * s);
     c.scale(s, s);
@@ -224,9 +513,9 @@ function fenceHolds(x: number, z: number): boolean {
 /** Each house walked into, a little house on its roof, upright on the screen however the minimap is turned (they're
  *  drawn each time, not in the plan: turned with it, each stood at the camera's angle, from play "lets always orient
  *  icons north"). */
-function drawHouses(c: CanvasRenderingContext2D, s: number): void {
+function drawHouses(c: CanvasRenderingContext2D, s: number, zoom: number): void {
   const turned = c.getTransform();
-  const scale = Math.hypot(turned.a, turned.b);
+  const scale = Math.hypot(turned.a, turned.b) / zoom;
   // (a room within another's is drawn as that one's house)
   for (const id of ROOM_IDS.filter((room) => !HOUSES[room].within)) {
     const cottage = COTTAGES[HOUSES[id].cottage];
@@ -255,17 +544,52 @@ function house(c: CanvasRenderingContext2D, size: number, fill: string): void {
   c.fillRect(cx - h * 0.2, cy + h * 0.3, h * 0.4, h * 0.7);
 }
 
-/** The village drawn on a minimap `width` px across, turned as the caller has turned `c` round its middle. */
-export function drawVillageOnMinimap(c: CanvasRenderingContext2D, width: number): void {
-  const px = sharpPixels(c, width);
-  if (!drawn || drawnTrees !== villageTrees.length || drawn.width !== px) {
-    drawnTrees = villageTrees.length;
-    drawn = canvasOf(px, px);
-    const own = ctx2d(drawn);
-    own.scale(px / width, px / width);
-    own.translate(width / 2, width / 2);
-    drawVillage(own, villageMinimapScale(width));
+/** The close-up round `middle` (m) drawn on `c` in the plan's place: the plan `width` px across at `s` px a metre,
+ *  `zoom` times closer than the whole, `wanted` px across were it drawn whole. */
+function drawClose(c: CanvasRenderingContext2D, width: number, s: number, zoom: number, middle: Middle,
+  wanted: number): void {
+  const view = width / (s * zoom);
+  const step = view * CLOSE.step;
+  const x = Math.round(middle.x / step) * step;
+  const z = Math.round(middle.z / step) * step;
+  const side = view * CLOSE.views;
+  const px = Math.min(CLOSE.most, stepped((wanted * s * side) / width));
+  const key = `${x}|${z}|${side}|${px}|${villageTrees.length}`;
+  if (close.key !== key || !close.canvas) {
+    close.key = key;
+    close.canvas = canvasOf(px, px);
+    const own = ctx2d(close.canvas);
+    const k = px / (side * s);
+    own.scale(k, k);
+    own.translate((side / 2 - x) * s, (side / 2 - z) * s);
+    drawVillage(own, { s, detail: px / side >= DETAIL_FROM, near: { x, z, r: side * 0.75 } });
   }
-  c.drawImage(drawn, -width / 2, -width / 2, width, width);
-  drawHouses(c, villageMinimapScale(width));
+  c.drawImage(close.canvas, (x - side / 2) * s, (z - side / 2) * s, side * s, side * s);
+}
+
+/** Where a close-up is drawn round (m). */
+interface Middle { x: number; z: number }
+
+/** The village drawn on a minimap `width` px across, turned as the caller has turned `c` round its middle, `zoom`
+ *  times closer than the whole of it (its marks their own size), round `middle` (m). */
+export function drawVillageOnMinimap(c: CanvasRenderingContext2D, width: number, zoom = 1,
+  middle: Middle = { x: 0, z: 0 }): void {
+  const s = villageMinimapScale(width);
+  const wanted = sharpWanted(c, width);
+  if (atMostPixels(wanted)) {
+    drawClose(c, width, s, zoom, middle, wanted);
+  } else {
+    const px = sharpPixels(c, width);
+    if (!drawn || drawnTrees !== villageTrees.length || drawn.width !== px) {
+      drawnTrees = villageTrees.length;
+      drawn = canvasOf(px, px);
+      const own = ctx2d(drawn);
+      own.scale(px / width, px / width);
+      own.translate(width / 2, width / 2);
+      drawVillage(own, { s, detail: (px * s) / width >= DETAIL_FROM, near: null });
+    }
+    c.drawImage(drawn, -width / 2, -width / 2, width, width);
+  }
+  drawDots(c, s, zoom);
+  drawHouses(c, s, zoom);
 }

@@ -222,8 +222,12 @@ function thicket(c: CanvasRenderingContext2D, colour: string, s: number): void {
   }
 }
 
-/** A gate: its portal's colour glowing round it, a dark mouth ringed in the colour, a bright core. */
-function gate(c: CanvasRenderingContext2D, x: number, z: number, colour: string): void {
+/** the gate's dark mouth's radius (px of the minimap's 200) */
+export const GATE_MOUTH = 4.6;
+
+/** A gate: its portal's colour glowing round it, a dark mouth ringed in the colour, a bright core (the village's
+ *  portals' too, `villageMinimap.ts`). */
+export function gateMark(c: CanvasRenderingContext2D, x: number, z: number, colour: string): void {
   const glow = c.createRadialGradient(x, z, 0, x, z, 11);
   glow.addColorStop(0, tone(colour, 1, 0.55));
   glow.addColorStop(1, tone(colour, 1, 0));
@@ -231,7 +235,7 @@ function gate(c: CanvasRenderingContext2D, x: number, z: number, colour: string)
   c.fillRect(x - 11, z - 11, 22, 22);
   c.fillStyle = 'rgba(6,4,10,.9)';
   c.beginPath();
-  c.arc(x, z, 4.6, 0, Math.PI * 2);
+  c.arc(x, z, GATE_MOUTH, 0, Math.PI * 2);
   c.fill();
   c.strokeStyle = colour;
   c.lineWidth = 1.6;
@@ -259,8 +263,20 @@ function paintArena(biome: BiomeId, px: number, width: number, s: number): HTMLC
   drawProps(c, G.arena.obstacles, s);
   if (look.wall === 'circle') thicket(c, look.rampart, s);
   else rampart(c, look.rampart, s);
-  for (const portal of G.arena.portals) gate(c, portal.pos.x * s * GATE_OUT, portal.pos.z * s * GATE_OUT, look.portal);
   return c.canvas;
+}
+
+/** The gates drawn on `c` over the battleground, `s` px a metre, each its own size however much closer than the
+ *  whole arena `zoom` draws it (in the kept picture, zoomed in they grew with it). */
+function drawGates(c: CanvasRenderingContext2D, s: number, zoom: number): void {
+  const colour = BIOMES[G.arena.biome].minimap.portal;
+  for (const portal of G.arena.portals) {
+    c.save();
+    c.translate(portal.pos.x * s * GATE_OUT, portal.pos.z * s * GATE_OUT);
+    c.scale(1 / zoom, 1 / zoom);
+    gateMark(c, 0, 0, colour);
+    c.restore();
+  }
 }
 
 /** How many pixels across a cache `width` units wide is painted at, to stay sharp drawn on `c` as it stands: the
@@ -268,20 +284,32 @@ function paintArena(biome: BiomeId, px: number, width: number, s: number): HTMLC
  *  Painted at twice the minimap's units whatever the screen, a screen at twice the pixels stretched it 1.3 times
  *  and turned it, and the props blurred. */
 export function sharpPixels(c: CanvasRenderingContext2D, width: number): number {
-  const turned = c.getTransform();
-  const across = width * Math.hypot(turned.a, turned.b) * SHARP;
-  return Math.min(MOST_PX, Math.max(PX_STEP, Math.ceil(across / PX_STEP) * PX_STEP));
+  return Math.min(MOST_PX, stepped(sharpWanted(c, width)));
 }
 
+/** How many pixels across a cache `width` units wide would be painted at on `c` as it stands, uncapped. */
+export function sharpWanted(c: CanvasRenderingContext2D, width: number): number {
+  const turned = c.getTransform();
+  return width * Math.hypot(turned.a, turned.b) * SHARP;
+}
+
+/** `px` rounded up to a `PX_STEP`, one at least. */
+export const stepped = (px: number): number => Math.max(PX_STEP, Math.ceil(px / PX_STEP) * PX_STEP);
+
+/** Whether a cache `px` across is as large as one is painted (`MOST_PX`). */
+export const atMostPixels = (px: number): boolean => px > MOST_PX;
+
 /** The fight's battleground drawn on `c`, its middle at the origin and turned as the caller has turned it, on a minimap
- *  `width` px across, `s` px a metre: painted again only for another biome or size, or a change to the props. */
-export function drawArenaOnMinimap(c: CanvasRenderingContext2D, width: number, s: number): void {
+ *  `width` px across, `s` px a metre, `zoom` times closer than the whole of it (its gates their own size): painted
+ *  again only for another biome or size, or a change to the props. */
+export function drawArenaOnMinimap(c: CanvasRenderingContext2D, width: number, s: number, zoom = 1): void {
   const biome = G.arena.biome;
   const px = sharpPixels(c, width);
-  const key = `${biome}|${px}|${props.rev}|${G.arena.portals.length}`;
+  const key = `${biome}|${px}|${props.rev}`;
   if (arena.key !== key || !arena.canvas) {
     arena.canvas = paintArena(biome, px, width, s);
     arena.key = key;
   }
   c.drawImage(arena.canvas, -width / 2, -width / 2, width, width);
+  drawGates(c, s, zoom);
 }

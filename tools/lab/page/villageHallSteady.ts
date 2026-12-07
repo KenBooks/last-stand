@@ -175,6 +175,15 @@ interface Building {
   bands: number[];
 }
 
+/** Whether `at` lies in `building`'s box, its floor to its top. A ray starts `RAY_OFF` outside the box, and where
+ *  that's inside another thing's stone it meets faces that thing hides: the living room's wing's rays from the east
+ *  started in the terrace stair's cheek and met its steps' ends behind it. */
+function inBuilding(at: Vec3, building: Building): boolean {
+  const across = at.x >= building.west && at.x <= building.east;
+  const along = at.z >= building.back && at.z <= building.front;
+  return across && along && at.y >= building.floor && at.y <= building.top;
+}
+
 /** The hall of heroes and each cottage, each with room round it. */
 function buildings(): Building[] {
   const hall = {
@@ -328,7 +337,8 @@ export async function hallFacesSteady(lab: Lab, canary: boolean): Promise<Lights
       sent += rays.length;
       for (const ray of rays) {
         const place = firstInOnePlane(ray, index);
-        if (place && !inPalisadeLog(place.at, logs) && stillTwoBeside(ray, index)) places.push(place);
+        if (!place || !inBuilding(place.at, building) || inPalisadeLog(place.at, logs)) continue;
+        if (stillTwoBeside(ray, index)) places.push(place);
       }
     }
     const line = `at the hall and the cottages, of ${sent} rays, ${places.length} met two faces in one plane`

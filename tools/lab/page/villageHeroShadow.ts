@@ -317,10 +317,15 @@ export async function heroShadowByLamp(lab: Lab, canary: boolean): Promise<Light
 
 /** the most two lamps may stand apart for him to be read between them (m: each casting light's reach is 15), where
  *  along the way from one to the other he's tried (the shares of it, halfway first), and the least patches behind him
- *  away from each that must be paved (of 20) */
+ *  away from each that must be paved (of 20). Each spot passed over sends him further from one lamp, and the far
+ *  lamp's shadow fades with it: the shares go out from halfway by twentieths, and 7 patches are enough to read (the
+ *  darkest of them is read). At 8, by tenths, the grown village's lamp on the Thornwood road, 0.3 m off where it
+ *  stood, left 7 paved at 0.4 of the way from it, and he was read at 0.3, 7 m from the other lamp, whose shadow of
+ *  him took 6% there (14% at 0.4); by twentieths, the Crypt road's first lamp, 0.9 m further out, left 7 at halfway
+ *  from the stair's lamp, and he was read 6.7 m from it, its shadow 3% (18% at halfway on main) */
 const BETWEEN_MOST = 24;
-const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7];
-const LEAST_PAVED = 8;
+const ALONG = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7];
+const LEAST_PAVED = 7;
 
 /** Two lamps and the spots between them where those two are the nearest lamps (the two casting there). */
 interface Pair { lamps: [number, number]; spots: Vec3[] }

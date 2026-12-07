@@ -18,6 +18,7 @@ import { RUST } from '../../../src/engine';
 import { TUNE } from '../../../src/engine/globals';
 import { groundHeight } from '../../../src/world/ground';
 import { greenTaken } from './fogGreen';
+import { leapPictured, type Walk } from './fogLeapFrames';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 
@@ -54,12 +55,30 @@ function offWall(wall: SightWall, x: number, z: number): number {
   return Math.hypot(x - wall.x0 - ex * part, z - wall.z0 - ez * part);
 }
 
-/** Each place's way so far as he walks: its last turning value, its way (-1, 0, 1) and its turns. */
-interface PlaceRead { was: number; held: number; way: number; turns: number; leap: number; shares: number[] }
+/** Each place's way so far as he walks: its last turning value, its way (-1, 0, 1) and its turns, its most in a
+ *  frame and the frame of it, and its share each frame. */
+interface PlaceRead {
+  was: number;
+  held: number;
+  way: number;
+  turns: number;
+  leap: number;
+  leapAt: number;
+  shares: number[];
+}
 
-/** One place's share read this frame. */
-function readPlace(place: PlaceRead, share: number): void {
-  place.leap = Math.max(place.leap, Math.abs(share - place.was));
+/** A place on the grid as a line names it. */
+function spotName([x, z]: [number, number]): string {
+  return `${x.toFixed(0)}, ${z.toFixed(0)}`;
+}
+
+/** One place's share read in the walk's frame `frame`. */
+function readPlace(place: PlaceRead, share: number, frame: number): void {
+  const leap = Math.abs(share - place.was);
+  if (leap > place.leap) {
+    place.leap = leap;
+    place.leapAt = frame;
+  }
   place.shares.push(share);
   place.was = share;
   const moved = share - place.held;
@@ -78,7 +97,11 @@ export async function fogHoldsSteady(lab: Lab, canary: boolean): Promise<LightsC
   holdSightSharp(canary);
   try {
     await viewBy(lab, 'top');
-    await standAt(lab, cottage.x - 8, cottage.z + PAST_CORNER + 3, Math.PI / 2);
+    const walk: Walk = {
+      stand: () => standAt(lab, cottage.x - 8, cottage.z + PAST_CORNER + 3, Math.PI / 2),
+      input: () => ({ keys: ['w'] }),
+    };
+    await walk.stand();
     const places: PlaceRead[] = [];
     const spots: [number, number][] = [];
     const middle = G.player.pos.clone();
@@ -89,31 +112,41 @@ export async function fogHoldsSteady(lab: Lab, canary: boolean): Promise<LightsC
         if (walls.some((wall) => offWall(wall, spot[0], spot[1]) < OFF_WALLS)) continue;
         spots.push(spot);
         const share = seenShareAt(spot[0], spot[1]);
-        places.push({ was: share, held: share, way: 0, turns: 0, leap: 0, shares: [] });
+        places.push({ was: share, held: share, way: 0, turns: 0, leap: 0, leapAt: 0, shares: [] });
       }
     }
     const from = G.player.pos.x;
-    await lab.step(WALKED, () => ({ keys: ['w'] }), () => {
-      spots.forEach((spot, i) => readPlace(places[i], seenShareAt(spot[0], spot[1])));
+    let frame = 0;
+    await lab.step(WALKED, walk.input, () => {
+      spots.forEach((spot, i) => readPlace(places[i], seenShareAt(spot[0], spot[1]), frame));
+      frame++;
     });
     const walked = G.player.pos.x - from;
     const leap = Math.max(...places.map((place) => place.leap));
     const turns = Math.max(...places.map((place) => place.turns));
     const worst = places.indexOf(places.reduce((most, place) => (place.turns > most.turns ? place : most)));
+    const leapt = places.indexOf(places.reduce((most, place) => (place.leap > most.leap ? place : most)));
     const turning = places.filter((place) => place.turns > MOST_TURNS).length;
     const line = `the fog as he walks ${walked.toFixed(1)} m past a corner: a place's most in a frame `
-      + `${leap.toFixed(2)} (at most ${MOST_IN_A_FRAME}), its most turns back ${turns} (at most ${MOST_TURNS}), `
-      + `at (${spots[worst][0].toFixed(0)}, ${spots[worst][1].toFixed(0)}), ${turning} places of ${places.length} `
+      + `${leap.toFixed(3)} (at most ${MOST_IN_A_FRAME}) at (${spotName(spots[leapt])}), `
+      + `its most turns back ${turns} (at most ${MOST_TURNS}), `
+      + `at (${spotName(spots[worst])}), ${turning} places of ${places.length} `
       + `turning, he went from (${middle.x.toFixed(1)}, ${middle.z.toFixed(1)})`;
     const wrong = leap > MOST_IN_A_FRAME || turns > MOST_TURNS;
     if (canary) return { lines: [line], problems: [], caught: wrong, moments: [] };
     const problems = wrong ? [line] : [];
+    const leaptRead = places[leapt];
+    const leapMost = { spot: spots[leapt], frame: leaptRead.leapAt };
+    const moments = [await leapPictured(lab, walk, leapMost, leaptRead.shares)];
+    const leapSaid = moments[0].notes;
     if (wrong) {
-      const shares = places[worst].shares.map((share) => share.toFixed(2)).join(' ');
-      return { lines: [line, `that place, frame by frame: ${shares}`], problems, caught: null, moments: [] };
+      const shares = (place: PlaceRead): string => place.shares.map((share) => share.toFixed(2)).join(' ');
+      const turned = `the place turning most, frame by frame: ${shares(places[worst])}`;
+      const jumped = `the place leaping most, frame by frame: ${shares(places[leapt])}`;
+      return { lines: [line, ...leapSaid, turned, jumped], problems, caught: null, moments };
     }
     if (Math.abs(walked) < 3) problems.push(`the fog: he walked only ${walked.toFixed(1)} m`);
-    return { lines: [line], problems, caught: null, moments: [] };
+    return { lines: [line, ...leapSaid], problems, caught: null, moments };
   } finally {
     holdSightSharp(false);
     holdHour(null);

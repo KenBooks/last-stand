@@ -17,6 +17,7 @@ import { uiScales } from './scale';
 import { G } from '../state';
 import { tunable } from '../core/tuning';
 import { BEZEL_BAND, BEZEL_BOX, BEZEL_DISK, BEZEL_OVER, bezelAt } from './minimapBezel';
+import { followZoomButtons, listenZoomWheel, makeZoomButtons, type ZoomButtons } from './minimapZoomButtons';
 import { minimapAside, roomBesideBag } from './minimapAside';
 
 const INK = '#e6dcc8';
@@ -88,6 +89,8 @@ interface Column {
   map: Panel;
   /** the sculpted bezel over the disk */
   cover: Panel;
+  /** the zoom's + and - in the corners at the round's foot */
+  zoom: ZoomButtons;
   gpu: MinimapGpu;
   objectives: Panel;
   objText: Panel;
@@ -143,6 +146,7 @@ function build(fit: Fit): Column {
     position: 'absolute', inset: [-BEZEL_OVER * z, 'auto', 'auto', -BEZEL_OVER * z], width: BEZEL_BOX * z,
     height: BEZEL_BOX * z,
   });
+  const zoom = makeZoomButtons(ring);
   const objectives = new Panel(root, {
     alignSelf: 'stretch', margin: [12 * z, 0, 0, 0], padding: [0, 0, 0, 8 * z], direction: 'column',
   });
@@ -163,7 +167,7 @@ function build(fit: Fit): Column {
   });
   const below = new Panel(root, { alignSelf: 'stretch', direction: 'column', alignItems: 'end' });
   return {
-    fit, root, title, ring, disk, map, cover, gpu, objectives, objText, objBox, spoils, spCount, spList, chips: [], below,
+    fit, root, title, ring, disk, map, cover, zoom, gpu, objectives, objText, objBox, spoils, spCount, spList, chips: [], below,
     right: EDGE.right * z,
   };
 }
@@ -218,15 +222,16 @@ function followChips(c: Column): void {
   chips.forEach((chip, at) => c.chips[at].say(chip.text, zoomed({ ...SP_CHIP, color: chip.color }, z)));
 }
 
-/** The sculpted bezel laid over the disk once its worker has made it at the screen's pixels. */
-function followBezel(c: Column): void {
+/** The sculpted bezel laid over the disk once its worker has made it at the screen's pixels: whether it lies there. */
+function followBezel(c: Column): boolean {
   const z = c.fit.zoom;
   const ratio = G.renderer.getPixelRatio() * uiScales.hud * z;
   const made = c.fit.sculpted ? bezelAt(ratio) : null;
   c.cover.show(made !== null && shows(page!.canvas));
-  if (!made) return;
+  if (!made) return false;
   const side = BEZEL_BOX * z;
   c.cover.picture(`mm-bezel|${made.width}`, side, side, (g) => g.drawImage(made, 0, 0, side, side));
+  return true;
 }
 
 /** The column brought up to the page's elements: shown as they show, saying what they say. */
@@ -268,7 +273,8 @@ function follow(): void {
     c.gpu.hide();
   }
   c.ring.show(shows(page.canvas));
-  followBezel(c);
+  const sculpted = followBezel(c);
+  followZoomButtons(c.zoom, { shown: shows(page.canvas), disk: fit.disk * z, sculpted, z, touch: input.touchMode });
   // (on touch a finger held on it pings there, ui/ping.ts: it takes the pointer then, never the world's)
   c.disk.look({ hits: input.touchMode });
   c.objectives.show(fit.told && shows(page.objectives));
@@ -294,6 +300,14 @@ export function initMinimapColumn(): void {
   for (const el of [wrap, page.title, page.canvas, page.objectives, page.spoils]) el.classList.toggle('kit-mirror', true);
   onFrame(follow);
   follow();
+  listenZoomWheel(overRound);
+}
+
+/** Whether (x, y) of the page (css px) lies on the minimap's round as the engine draws it. */
+function overRound(x: number, y: number): boolean {
+  const box = minimapDrawn()?.box;
+  if (!box || box.w < 1) return false;
+  return Math.hypot(x - box.x - box.w / 2, y - box.y - box.h / 2) <= box.w / 2;
 }
 
 /** The minimap's box as drawn (css px), its bezel inside it, if it's shown (the pings place a finger's spot on it). */

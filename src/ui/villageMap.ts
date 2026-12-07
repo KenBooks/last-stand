@@ -8,7 +8,8 @@
 import { HOUSES, HOUSE_OBJECTS, type RoomId } from '../data/houses';
 import { G } from '../state';
 import {
-  CAMPFIRE, COTTAGES, ENTRANCES, GAP_HALF, HALL, NOTICE, RACK, TERRACE, VILLAGE_OBJECTS, YARD, portalPlace, yardToWorld,
+  CAMPFIRE, CAMPFIRE_LOGS, COTTAGES, ENTRANCES, GAP_HALF, HALL, NOTICE, PORTICO, RACK, TERRACE, VILLAGE_OBJECTS, YARD,
+  YARD_DUMMIES, portalPlace, yardToWorld,
   type Spot, type VillageObject,
 } from '../data/village';
 import { BIOME_IDS, type BiomeId } from '../data/biomes';
@@ -22,8 +23,9 @@ import { input, isDown } from '../core/input';
 import { uiScales } from './scale';
 
 /** what the map shows of the world (m): x and z from, to, the parchment's shape (the crypt's court reaches 46 m east:
- *  at 39 it ran off the parchment's edge; the palisade goes round the hall of heroes' back at 39 m north) */
-const VIEW = { x0: -54.5, x1: 54.5, z0: -44, z1: 44 };
+ *  at 39 it ran off the parchment's edge; the palisade goes round the hall of heroes' back at 39 m north; both a fifth
+ *  further out again in the village grown, data/villageGrown.ts) */
+const VIEW = { x0: -65.4, x1: 65.4, z0: -52.8, z1: 52.8 };
 /** the hall of heroes' roof as the map draws it (world/village.ts builds it): how far past the back wall's face it
  *  reaches, its front's z and half its width with the eaves' overhang (m) */
 export const HALL_ROOF = { back: 1.2, front: -12.3, half: HALL.half + 0.6 };
@@ -587,9 +589,12 @@ function drawBuildings(g: CanvasRenderingContext2D, at: At, metre: number): void
   const X = TERRACE.x;
   drawBox(g, at, X, (TERRACE.front + TERRACE.back) / 2, TERRACE.half, (TERRACE.front - TERRACE.back) / 2, 0, STONE);
   drawBox(g, at, X, (TERRACE.stairFoot + TERRACE.front) / 2, TERRACE.stairHalf, (TERRACE.front - TERRACE.stairFoot) / 2, 0, STONE, INK_SOFT);
-  // (the hall a roofed building: its slate roof from the back wall to past the colonnade, its ridge front to back)
-  const back = HALL.wall - HALL_ROOF.back, front = HALL_ROOF.front;
+  // (the hall a roofed building: its slate roof from the back wall to its front wall, its ridge front to back, the
+  // portico before it open, its columns standing in it, so the chest and the lectern under it stand outside the hall;
+  // from play, of the minimap's: "there is a dot but its inside the hall of heroes, but lectern is outside")
+  const back = HALL.wall - HALL_ROOF.back, front = HALL.door;
   drawBox(g, at, X, (front + back) / 2, HALL_ROOF.half, (front - back) / 2, 0, DARK_STONE);
+  drawPortico(g, at, metre);
   g.beginPath();
   g.moveTo(...at(X, back));
   g.lineTo(...at(X, front));
@@ -627,8 +632,8 @@ function drawBuildings(g: CanvasRenderingContext2D, at: At, metre: number): void
     g.fillStyle = '#6a4a2a';
     g.fill();
   }
-  for (const [dx, dz] of [[-3, 1.7], [0, 2.9], [3, 1.7]]) {
-    const [x, y] = at(...yardToWorld(dx, dz));
+  for (const [dx, dz] of YARD_DUMMIES) {
+    const [x, y] = at(dx, dz);
     const s = metre * 0.45;
     g.beginPath();
     g.moveTo(x - s, y - s); g.lineTo(x + s, y + s);
@@ -653,6 +658,26 @@ function drawBuildings(g: CanvasRenderingContext2D, at: At, metre: number): void
   drawRack(g, at, metre);
 }
 
+/** The hall's portico as a plan draws one: its roof's edge dashed, its columns, the door dark in the wall behind them. */
+function drawPortico(g: CanvasRenderingContext2D, at: At, metre: number): void {
+  const X = TERRACE.x, deep = HALL_ROOF.front - HALL.door;
+  g.setLineDash([metre * 0.5, metre * 0.3]);
+  drawBox(g, at, X, HALL.door + deep / 2, HALL_ROOF.half, deep / 2, 0, 'rgba(94, 88, 82, 0.22)', INK_SOFT, 1.2);
+  g.setLineDash([]);
+  drawBox(g, at, X, HALL.door, HALL.doorHalf, 0.18, 0, INK, INK, 0);
+  for (const side of [-1, 1]) {
+    for (const x of PORTICO.x) {
+      g.beginPath();
+      g.arc(...at(X + side * x, PORTICO.z), Math.max(1.5, PORTICO.radius * metre), 0, Math.PI * 2);
+      g.fillStyle = STONE;
+      g.fill();
+      g.strokeStyle = INK;
+      g.lineWidth = 1;
+      g.stroke();
+    }
+  }
+}
+
 /** The weapons rack as a map draws one: its beam, and two swords crossed over it. */
 function drawRack(g: CanvasRenderingContext2D, at: At, metre: number): void {
   drawBox(g, at, RACK.x, RACK.z, RACK.half, 0.2, RACK.facing, '#8a6a4a');
@@ -670,8 +695,25 @@ function drawRack(g: CanvasRenderingContext2D, at: At, metre: number): void {
   g.lineCap = 'butt';
 }
 
-/** The campfire as a map draws one: a ring of stones round two crossed logs, a flame rising over them. */
+/** The campfire as a map draws one: a ring of stones round two crossed logs, a flame rising over them, and the logs
+ *  round it the party sits on. */
 function drawCampfire(g: CanvasRenderingContext2D, x: number, y: number, metre: number): void {
+  for (const turn of CAMPFIRE_LOGS.at) {
+    const out = CAMPFIRE_LOGS.out * metre, along = turn + Math.PI / 2;
+    const lx = x + Math.cos(turn) * out, ly = y + Math.sin(turn) * out;
+    const dx = Math.cos(along) * CAMPFIRE_LOGS.long / 2 * metre, dy = Math.sin(along) * CAMPFIRE_LOGS.long / 2 * metre;
+    g.beginPath();
+    g.moveTo(lx - dx, ly - dy);
+    g.lineTo(lx + dx, ly + dy);
+    g.lineCap = 'round';
+    g.strokeStyle = INK;
+    g.lineWidth = CAMPFIRE_LOGS.r[1] * 2 * metre + 2;
+    g.stroke();
+    g.strokeStyle = '#8a5a34';
+    g.lineWidth = CAMPFIRE_LOGS.r[1] * 2 * metre;
+    g.stroke();
+    g.lineCap = 'butt';
+  }
   const ring = metre * 1.15;
   for (let k = 0; k < 9; k++) {
     const a = k / 9 * Math.PI * 2;

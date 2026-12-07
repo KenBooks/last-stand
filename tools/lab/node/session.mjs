@@ -346,7 +346,8 @@ export class LabSession {
     const lines = [describeDifferences(before.name, textOf(beforeResult), after.name, textOf(afterResult))];
     if (handler.pictures) {
       const pairs = handler.pictures(beforeResult, afterResult);
-      lines.push(await describePictureDifferences(this.browser, pairs, this.outFor(join('ab', command))));
+      const sides = { before: before.name, after: after.name };
+      lines.push(await describePictureDifferences(this.browser, pairs, this.outFor(join('ab', command)), sides));
     }
     return lines.join('\n');
   }

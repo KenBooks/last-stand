@@ -38,6 +38,13 @@ const STAND: [number, number] = [-4, 4];
 const STOOD: [number, number] = [2, 3];
 /** the most of the frame that may differ between the lamps' maps as the step left them and all drawn again */
 const MOST_CHANGED = 0.002;
+/** the frames in a row the sun's map must go undrawn whole before the frames beside the step are read, and the most
+ *  frames given for it: a caster joins the kept map once it has stood 30 frames (Bulwark's `STILL_AFTER`), so what
+ *  comes a piece a frame after he's stood (the hall's heroes built behind as he nears it) draws the map whole as each
+ *  piece's 30th frame comes. Read after the settle alone, the lent 4080's shards, each with the checks before it in
+ *  its page, read the map whole on 3 of the 4 frames beside the step at 10:00 */
+const KEPT_RUN = 4;
+const KEPT_WITHIN = 150;
 /** the most frames drawn for every lamp's map to be drawn again, a lamp a frame (24 lamps and a place's own 4) */
 const AGAIN_FRAMES = 40;
 
@@ -92,6 +99,25 @@ export async function busiestFrame(lab: Lab, frames: number, all: Drawn[] = []):
     lab.drawing = drawing;
   }
   return busiest ?? lastDrawn();
+}
+
+/** Frames stepped until `KEPT_RUN` in a row draw the sun's map less than `WHOLE_SHARE` of the most it drew whole
+ *  meanwhile, `KEPT_WITHIN` at most: what never settles is then read beside the step, and fails there. */
+async function untilMapKept(lab: Lab): Promise<void> {
+  const drawing = lab.drawing;
+  lab.drawing = true;
+  let most = 0;
+  let run = 0;
+  try {
+    for (let frame = 0; frame < KEPT_WITHIN && run < KEPT_RUN; frame++) {
+      await lab.step(1);
+      const triangles = lastDrawn().sunTriangles;
+      most = Math.max(most, triangles);
+      run = triangles < most * WHOLE_SHARE ? run + 1 : 0;
+    }
+  } finally {
+    lab.drawing = drawing;
+  }
 }
 
 /** Every lamp's map of what stands still asked again (a canary's plant). */
@@ -152,6 +178,7 @@ export async function sunStepDrawsItsMap(lab: Lab, canary: boolean): Promise<Lig
       } finally {
         lab.drawing = drawing;
       }
+      await untilMapKept(lab);
       await busiestFrame(lab, BESIDE_AFTER);
       const besideFrames: Drawn[] = [];
       const beside = await busiestFrame(lab, WATCHED, besideFrames);

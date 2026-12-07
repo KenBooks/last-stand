@@ -17,7 +17,7 @@ import { boxUVs } from './props';
 import { mulberry, TAU } from '../util';
 
 /** the ring: how many stones, how far out their middles lie from the fire's (m), and how much either varies */
-const RING = { count: 13, radius: 0.8, wander: 0.06 };
+export const RING = { count: 13, radius: 0.8, wander: 0.06 };
 /** the gap between neighbours round the ring at its radius (m): the least, and how much more at random */
 const GAP = { least: 0.012, more: 0.02 };
 /** a stone's size (its radius, m, the least and the most) and its proportions (along the ring, up, across it) */

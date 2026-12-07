@@ -2,6 +2,7 @@
 // Ten parchments scattered round the village and its houses' rooms; find them all and
 // the House of Records' shelf bears Hollis's Circlet: +2% movement speed, every hero, forever.
 import type { RoomId } from '../houses';
+import { grown } from '../villageGrown';
 
 export interface ParchmentSpot {
   id: string;
@@ -16,8 +17,8 @@ export interface ParchmentSpot {
   bare?: boolean;
 }
 
-/** the ten, in a fixed order (the tracker's count is of these: collected of ten) */
-export const PARCHMENTS: readonly ParchmentSpot[] = [
+/** the ten as laid out, before the village grew */
+const LAID: readonly ParchmentSpot[] = [
   { id: 'fountain', hint: 'where the water remembers', at: [2.2, 6.2] },
   // (behind the board on the bare trodden ground by its lamp: in the grass beside it, it was hidden, from play)
   { id: 'notice', hint: 'behind the board that teaches', at: [-8.45, -2.55], stand: [-8.65, -3.15], bare: true },
@@ -30,6 +31,10 @@ export const PARCHMENTS: readonly ParchmentSpot[] = [
   { id: 'records', hint: 'where the ledgers sleep', room: 'records', at: [-2.6, 0.6] },
   { id: 'tavern', hint: 'behind Bertram’s bar', room: 'tavern', at: [1.8, -1.4] },
 ];
+/** the ten, in a fixed order (the tracker's count is of these: collected of ten): out of doors, each where it was laid
+ *  in the village grown (data/villageGrown.ts) */
+export const PARCHMENTS: readonly ParchmentSpot[] = LAID.map((spot) => spot.room ? spot
+  : { ...spot, at: grown(spot.at), stand: spot.stand && grown(spot.stand) });
 
 export const HOLLIS_QUEST = {
   id: 'hollis-parchment',
