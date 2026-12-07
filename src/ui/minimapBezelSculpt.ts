@@ -1,18 +1,19 @@
 // The minimap's bezel sculpted as the bottom bar's metalwork is (`barSculpt.ts`, `sculpt/`), so the two read as one
 // set (from the owner: "map bezel needs lots work, to match our skills bar"): the orb's twin-bead gold moulding round
-// the map, a bead hugging the map inside it, dark iron between, a pair of the orb's creased leaves either side of a
-// faceted jewel at its foot, and a stud at its top and each side. Forms alone, in px of the HUD from the box's corner;
-// no DOM, so a worker makes it (`minimapBezel.worker.ts`) and Node can too.
-import { METAL, dome, leaf, lozengeJewel } from './barSculpt.ts';
+// the map, a bead hugging the map inside it, dark iron between, and a jewelled stud at each quarter, as the orbs have
+// four. The orb's leaves and a lozenge at its foot were taken off (from the owner: "can remove the decoration at the
+// bottom, it doesnt fit there"). Forms alone, in px of the HUD from the box's corner; no DOM, so a worker makes it
+// (`minimapBezel.worker.ts`) and Node can too.
+import { METAL, dome } from './barSculpt.ts';
 import { GOLD, IRON, JEWEL, lit, shrunk, type Look } from './sculpt/light.ts';
 import { relief, ring, round, stamp, twinBead, type Relief } from './sculpt/relief.ts';
 
 /** The bezel's measures (px of the HUD): the map's disk and the bezel's band inside its edge; the piece's box, a
- *  little larger than the disk so the jewel and the leaves may stand over its edge; the bead and the moulding. */
+ *  little larger than the disk for the light's soft edge; the bead and the moulding. */
 export const BEZEL_FORM = {
   disk: 212,
   band: 12,
-  box: 228,
+  box: 216,
   bead: { radius: 95.8, half: 1.9, thick: 2.4 },
   moulding: { radius: 101.2, half: 4.4, thick: 4.4 },
 } as const;
@@ -40,18 +41,6 @@ function iron(into: Relief, c: number): void {
   });
 }
 
-/** The leaves at the foot: two each side of the jewel, lying along the moulding, curling away from it. */
-function leaves(into: Relief, c: number): void {
-  const r = BEZEL_FORM.moulding.radius;
-  for (const side of [-1, 1]) {
-    for (const [from, to, out, wide, base] of [[97, 117, 1.5, 11, 4.6], [104, 127, 4.5, 9, 3.6]]) {
-      const [x0, y0] = polar(c, r + 0.5, 90 + side * (from - 90));
-      const [x1, y1] = polar(c, r + out, 90 + side * (to - 90));
-      leaf(into, METAL.gold, x0, y0, x1, y1, -0.22 * side, 0.14 * side, wide, base, -0.25 * side);
-    }
-  }
-}
-
 /** A stud on the moulding at `degrees`: a gold boss with a jewel's bead on it. */
 function stud(into: Relief, c: number, degrees: number): void {
   const [x, y] = polar(c, BEZEL_FORM.moulding.radius, degrees);
@@ -67,10 +56,7 @@ export function sculptBezel(w: number, h: number, k: number): Relief {
   iron(into, c);
   ring(into, METAL.gold, c, c, bead.radius, bead.half, round, 1.4, bead.thick);
   ring(into, METAL.gold, c, c, moulding.radius, moulding.half, twinBead(0.42), 1.2, moulding.thick);
-  for (const degrees of [270, 0, 180]) stud(into, c, degrees);
-  leaves(into, c);
-  // (set out over the moulding's outer edge: on its middle it stood over the map's, the compass's north under it)
-  lozengeJewel(into, c, c + moulding.radius + 3, 0.7);
+  for (const degrees of [270, 0, 90, 180]) stud(into, c, degrees);
   return into;
 }
 
