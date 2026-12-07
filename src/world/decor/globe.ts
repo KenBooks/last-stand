@@ -6,6 +6,7 @@
 import { LitMaterial, Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
+import { lettered } from '../../core/lettered';
 import { mulberry } from '../../util';
 import { fineMats, part, ring, turned } from '../decorKit';
 import type { Mats } from '../rooms';
@@ -195,7 +196,9 @@ function paintMap(): HTMLCanvasElement {
 let paper: LitMaterial | null = null;
 /** The globe's paper: its map, made once and shared by both rooms. */
 export const mapMaterial = (): LitMaterial =>
-  (paper ??= new LitMaterial({ map: textureFromCanvas(paintMap()), roughness: 0.42, envMapIntensity: 1.2 }));
+  (paper ??= lettered(
+    new LitMaterial({ map: textureFromCanvas(paintMap()), roughness: 0.42, envMapIntensity: 1.2 }),
+  ));
 
 export function model(root: Node, M: Mats): void {
   // (built a little large and brought to the pieces' height)

@@ -72,8 +72,55 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 - **A far sign's letters are the scene's pixels' to draw, not the laying's**: the village's signpost seen from the
   street's far end has capitals 5 pixels tall on a phone's screen and under 4 of the scene's at 75%. Read finer
   they are darker and "YARD" reads; "TAVERN" is never drawn right by any laying, and at 50% neither board reads
-  (the fourth picture review). What would draw them: the lettering drawn at the screen's pixels after the laying,
-  as the labels are, or the frames before this one (below). Not built.
+  (the fourth picture review). So the lettering is drawn at the screen's pixels after the laying (next).
+- **What bears lettering is drawn again at the screen's own pixels, over the laid frame** (`TUNE.sharpDrawn`, on;
+  `src/core/lettered.ts`'s `lettered(material)`, the record's flag `SHARP` in `draws.ts`; Bulwark's `plan::SHARP`,
+  `gpu/sharp.rs`, `shaders/sharp.wgsl`. From the owner: "what stops us from rendering just those at 100%
+  resolution and overlay on top of 50% or 75% frame ?", and "not only signs, we should do this with all text in the
+  game... inside tavern text, library etc"). A marked face is drawn twice. In the scene as before, where its pixels
+  write 0 in the frame of light's alpha (every other opaque pixel 1; what blends over it raises it again by its own
+  alpha, so smoke before a sign stays before it), which the grade and the cubic carry to the screen. Then in the
+  laying's pass, after the cubic, by a pipeline of its own lit shader at one sample a pixel with no depth, blended
+  over the laid frame by that alpha: only where the marked face is what shows. Its fragment grades itself as the
+  grade does (bloom, the eye's adaptation by both areas, the highlights' knee, the tone map, the vignette, the
+  cool shadows and warm highlights, grain, low health's grey, a blow's red: `sharp_shown`), reading the grade's own
+  two targets where the lit shader's group already had bindings, so no pipeline reads a texture more.
+  - **Marked** (a material is marked where it's made, never by its mesh): a signpost's arms, the door signs and
+    the contributors' board (`paintedFace` in `world/signPaint.ts`); everything `writing()` makes in a room
+    (`world/rooms.ts`: name boards, banners, charts, plaques, ledgers, pages, price tags, the tavern's map and its
+    party board) but what's passed as a `picture` (the Homestead's paintings, the merchant's runner); an open
+    book's pages (`world/openBook.ts`), the shop's bottle labels (`world/bottleLabels.ts`), the compass's card and
+    the globe (`world/decor/`). New lettering in the world calls `lettered()` on its material.
+  - **The light in the air is the frame's, not the surface's** (`docs/agents/air.md`): the frame lays the air's
+    volume over the scene before the grade, and the first redraw, without it, read 4 of 255 darker than the frame
+    round it by day (`lab upscale --letters` says a lettering's mean light against the whole frame's). The redraw
+    takes the air's summed cells at its own distance (`sharp_aired`), bound where a material's own volume is
+    (a bind group of its own a material, kept: `Gpu::sharp_materials`), its reach in the globals
+    (`openings[3].yzw`).
+  - **What it read** (`npm run lab -- upscale --village --view third --screen 832x384@3.75 --letters`, and
+    `--room tavern|library|records|merchant`: over the lettering's own pixels, the detail kept of the frame drawn at
+    every pixel and the distance from it of 255, left as laid and drawn again):
+
+    | | 75% as laid | 75% drawn again | 50% as laid | 50% drawn again |
+    | --- | --- | --- | --- | --- |
+    | the village by day | 93.6%, 7.11 | 99.5%, 3.25 | 72.0%, 12.68 | 97.6%, 4.15 |
+    | the village by night | 95.0%, 9.72 | 99.2%, 4.27 | 74.9%, 17.92 | 97.6%, 6.28 |
+    | the tavern | 98.3%, 3.00 | 99.7%, 2.10 | 84.2%, 6.26 | 99.4%, 2.19 |
+    | the library | 93.8%, 8.22 | 99.7%, 2.95 | 74.0%, 11.99 | 99.1%, 3.67 |
+    | the house of records | 94.8%, 6.93 | 98.0%, 4.76 | 81.8%, 9.98 | 98.2%, 6.78 |
+    | the merchant's, faced at its shelves (`--turned 90`) | 98.2%, 4.72 | 99.4%, 3.01 | 85.4%, 8.79 | 97.7%, 3.58 |
+
+    Its mean light is within 0.7 of 255 of the whole frame's in every row. The whole frame's own readings (the
+    table below) don't move: the lettering is 0.2 to 2% of a frame.
+  - **Where it's left as the laid frame has it**: a frame not laid plainly (HDR, photo mode's look, blood round
+    the edges; none is needed at Very low at the screen's size, drawn straight onto it); a face that blends, of
+    its own or because a room's ghost thins its kind (a room's meshes are blended copies, `world/roomGhosts.ts`,
+    drawn solid while nothing thins them, `SOLID`: with the hole round him open or its wall a ghost a board is
+    laid, and the lab's line says how many are, "N blended now"); a material with a volume of its own while the air
+    is on; an instanced shape that places itself. The redraw has no depth: two marked faces one over the other are
+    drawn the farthest first by their middles. Its edges are one sample a pixel, softened by the laid frame's own
+    edge in the alpha. A phone's cost and limits are unread: the lit fragment again over the lettering's pixels,
+    and a pipeline a marked material's key, asked for ahead with the material's (`ready_material_sharp`).
 - **The laid frame can be sharpened, and the game leaves it off** (`TUNE.upscaleSharp` 0, Bulwark's `Lay.sharp`,
   `sharpened` in `post.wgsl`: contrast-adaptive after FSR 1's second pass, four filtered reads a screen pixel
   more, a pixel pushed from the four round it by as much as keeps it among the light they span; eased to none
@@ -84,7 +131,8 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   fourth picture review: a quarter the nearer in its pair with a mild sparkle in the canopy, a half reads the
   letters best with grain on the roofs and inked edges, and a half at 50% fails (white speckle on the roofs,
   coarse grain, a cut-out look), which is why it's eased out there. Whether the game turns it on at 75% is the
-  owner's choice, put with pictures in #1256.
+  owner's choice, put with pictures in #1256; with the lettering drawn at the screen's pixels it has no text left
+  to help.
 - **What it read** (`npm run lab -- upscale`, `tools/lab/commands/upscale.md`: one moment drawn at every pixel, then
   at each share by each laying; a phone's screen, `--screen 832x384@3.75`, the canvas 3120 by 1440, High). The
   detail kept of the frame drawn at every pixel, by the filtered read and as the game lays it:
@@ -114,6 +162,6 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   shop's sign, the maps read finer and the frame sharpened a quarter and a half, each against the laying without)
   couldn't tell the finer read from the scene's own level at the size it looked (a hair darker in the letters'
   strokes, no fault of its own), and judged the sharpening as its bullet above says.
-- **Not done**: a sign's lettering drawn at the screen's pixels, after the laying; edge-directed laying (FSR 1's first pass,
+- **Not done**: edge-directed laying (FSR 1's first pass,
   twelve reads), which would smooth the stepped slants at 50% at twice the reads; and what a scaled scene's crawl
   really wants, the frames before it (temporal anti-aliasing), which the engine has none of.

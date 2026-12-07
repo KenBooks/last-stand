@@ -100,7 +100,7 @@ export function build(group: Node): Room {
   candle(g, M, stand.x, 1.2, stand.z, 0.16, CANDLE);
   for (const sx of [-1, 1]) lantern(back, M, sx * 2.25, 3.45, 0, 0, 1, { ...LANTERN, intensity: 6, reach: 5 });
   // (over the bed in the loft, a painting of the hills in the evening)
-  const over = writing(M, 512, 384, 0.96, 0.72);
+  const over = writing(M, 512, 384, 0.96, 0.72, true);
   (over.mesh.material as LitMaterial).color.setHex(0xffffff);
   framed(back, M, over, 3.35, 3.3, 0.96, 0.72);
   over.write((cx, w, h) => landscape(cx, w, h, 7));
@@ -108,7 +108,7 @@ export function build(group: Node): Room {
   rug(g, M, 0.8, 0.4, 3.0, 2.2, ['#2a3a5a', '#c0a060', '#5a1a16'], 43);
   // --- the west wall: the bookcases round a painting over the round table; the curios lectern by the door ---
   const west = onWall(g, id, 'west');
-  const view = writing(M, 512, 640, 1.0, 1.25);
+  const view = writing(M, 512, 640, 1.0, 1.25, true);
   (view.mesh.material as LitMaterial).color.setHex(0xffffff);
   framed(west, M, view, -0.1, 1.75, 1.0, 1.25);
   view.write((cx, w, h) => landscape(cx, w, h, 19));
@@ -136,7 +136,7 @@ export function build(group: Node): Room {
     box(drawers, DRAWERS.w - 0.08, 0.2, 0.012, 0, y, DRAWERS.d / 2 + 0.004, M.oak);
     for (const sx of [-1, 1]) drum(drawers, 0.014, 0.014, 0.02, sx * 0.28, y + 0.1, DRAWERS.d / 2 + 0.02, M.brass, 8).rotation.x = Math.PI / 2;
   }
-  const portrait = writing(M, 512, 640, 0.8, 1.0);
+  const portrait = writing(M, 512, 640, 0.8, 1.0, true);
   (portrait.mesh.material as LitMaterial).color.setHex(0xffffff);
   framed(east, M, portrait, DESK, 1.8, 0.8, 1.0);
   portrait.write((cx, w, h) => landscape(cx, w, h, 29));

@@ -87,6 +87,11 @@ export const TUNE = tunable('rust', {
    *  brought back, a far sign's greyed letters dark again, never detail it hasn't. For a scene at three quarters of
    *  the screen's pixels each way and over, eased to none at a half (`docs/agents/upscale.md`) */
   upscaleSharp: 0,
+  /** what bears lettering (a material marked by core/lettered.ts: a sign's painted face, a label, a page) drawn
+   *  again at the screen's pixels over a scene laid onto a larger screen (Bulwark's `set_sharp_drawn`,
+   *  gpu/sharp.rs; 0: left as the laid frame has it): a far sign's letters are a few of the scene's pixels tall,
+   *  and no laying brings their strokes back (`docs/agents/upscale.md`) */
+  sharpDrawn: 1,
   /** what asks for it drawn at a share of the scene's pixels (0: with the scene, a profile's) */
   lowRes: 1,
   /** the scene's depth drawn ahead of its shading: what's opaque shaded once a pixel (0: in one pass) */

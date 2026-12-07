@@ -8,6 +8,7 @@
 import { CanvasTexture, Geometry, LitMaterial, SRGBColorSpace } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d } from '../core/textures';
+import { lettered } from '../core/lettered';
 import { mulberry } from '../util';
 
 /** the atlas's size and its cells (columns by rows) */
@@ -113,14 +114,14 @@ function paint(context: CanvasRenderingContext2D, print: LabelPrint, k: number, 
 }
 
 /** An atlas of `prints`, `grid` of cells `cell` across, painted once with the stream `seed`: its material, paper's
- *  matte. */
+ *  matte, its print drawn at the screen's own pixels whatever the scene's (core/lettered.ts). */
 export function labelAtlas(prints: readonly LabelPrint[], grid: LabelGrid, cell: number, seed: number): LitMaterial {
   const canvas = canvasOf(grid.columns * cell, grid.rows * cell), context = ctx2d(canvas), rng = mulberry(seed);
   prints.forEach((print, k) => paint(context, print, k, grid.columns, cell, rng));
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
-  return new LitMaterial({ map, roughness: 0.85 });
+  return lettered(new LitMaterial({ map, roughness: 0.85 }));
 }
 
 /** The tavern's labels' material, one for all of them: its atlas painted once. */

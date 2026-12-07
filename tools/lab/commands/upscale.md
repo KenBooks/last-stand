@@ -14,6 +14,10 @@ npm run lab -- upscale --village --canary                                       
 npm run lab -- upscale --village --tune rust.upscalePull=0.5                    # Catmull-Rom's pull at 75% too
 npm run lab -- upscale --village --hour 12 --close 0.382,0.235,0.152,0.248      # the far signpost and the shop's sign
 npm run lab -- upscale --village --tune rust.upscaleSharp=0.25                  # the laid frame sharpened a quarter
+npm run lab -- upscale --village --hour 12 --view third --letters               # the lettering must show, and is read
+npm run lab -- upscale --village --room library --view third --letters          # a room's boards and pages
+npm run lab -- upscale --village --room merchant --view third --turned 90 --letters  # faced at Odo's shelves
+npm run lab -- upscale --village --view third --canary-letters                  # the lettering left as laid
 ```
 
 **What it does.** The game's clock stands still and the eye's adaptation is held. One moment is drawn at every
@@ -56,6 +60,28 @@ filtered read and as the game lays it, and each one's distance from the whole fr
 filtered read keeps 64.1% and 63.3% of the whole frame's detail there, the cubic with its maps at the scene's own
 level 85.8% and 90.1%, the game's laying 87.4% and 94.5% (3.39 of 255 from the whole frame round the shop's sign,
 from 3.58); at 50% 65.1% and 80.5% (63.9% and 75.4%).
+
+**The lettering is read over its own pixels** (`page/upscaleLetters.ts`, `page/letterPixels.ts`): a sign's face is a
+few thousand pixels of a frame of millions, and read with the grass round it its letters' loss or gain doesn't move
+the sum. The engine draws what bears lettering again at the screen's pixels over the laid frame (`rust.sharpDrawn`,
+`src/core/lettered.ts`, `docs/agents/upscale.md`), so wherever lettering shows (400 pixels of it or more:
+`LETTER_PIXELS_LEAST`) each share reads it twice, in a frame laid without the redraw (`rust.sharpDrawn` 0, pictured
+as `letters-laid`) and in the game's, each beside the frame drawn at every pixel: the detail kept, the distance, and
+its mean light less the whole frame's (a face drawn again in another light than the frame's is a patch pasted on it:
+the first redraw, without the light in the air, read 4.25 of 255 darker by day). The lettering's pixels are those
+that change as the lettered meshes are hidden at every pixel, inside where their boxes stand on the screen (their
+shadows on the ground change too, outside them). Drawn again it must keep 85% to 120% of the whole frame's detail
+there (`KEPT_LEAST`, `KEPT_MOST`: one sample a pixel where the frame has four, its edges read a little harder),
+win back half of what the laid frame lost (`GAP_CLOSED`; where the laid frame kept 98% or more, `LAID_WHOLE`, no
+less than it), and lie within 0.9 of the laid frame's distance from the whole one (`APART_MOST`). `--letters` makes
+a view with no lettering a problem; `--room <house>` stands him in a house's room (`--at` a spot of its floor,
+`--turned` the way he faces), where the maps' check is left out (every surface near the eye, its map magnified at
+any share: the merchant's kept 86.2% either way). The line says how many lettered faces are blended in the frame,
+which the engine leaves as laid (a room's copies while a hole or a ghost thins them, `src/world/roomGhosts.ts`:
+counted out as "not drawn again" by the lab's first filter, every room read "0 lettered faces", while the engine
+drew them all). The readings are `docs/agents/upscale.md`'s table: 97.6% to 99.7% drawn again, where the laid
+frame keeps 72% to 85% at 50%. **`--canary-letters`** leaves the lettering as the laid frame has it, which each
+share must catch. Its pure part has a unit test (`test/letterPixels.test.mjs`).
 
 **The distance holds in the village and falls elsewhere.** A scene drawn at fewer pixels has its thin things a pixel
 aside of the whole frame's (the grass's blades), which a soft laying averages away and a sharp one shows, so the

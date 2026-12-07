@@ -8,6 +8,7 @@
 import { LitMaterial, Node } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { canvasOf, ctx2d, textureFromCanvas } from '../../core/textures';
+import { lettered } from '../../core/lettered';
 import { fineMats, line, part, ring, turned } from '../decorKit';
 import type { Mats } from '../rooms';
 
@@ -100,7 +101,7 @@ function paintCard(): HTMLCanvasElement {
 let card: LitMaterial | null = null;
 /** The card's paper, made once and shared by both rooms. */
 const cardMaterial = (): LitMaterial =>
-  (card ??= new LitMaterial({ map: textureFromCanvas(paintCard()), roughness: 0.7 }));
+  (card ??= lettered(new LitMaterial({ map: textureFromCanvas(paintCard()), roughness: 0.7 })));
 
 export function model(g: Node, M: Mats): void {
   const F = fineMats();

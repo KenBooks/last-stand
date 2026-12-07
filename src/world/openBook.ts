@@ -6,6 +6,7 @@ import { DoubleSide, LitMaterial, Mesh, Node } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
 import { blockGeometry, bookShape, printGeometry, type BookShape } from '../entities/models/book';
 import { box, pageTexture, type Mats } from './rooms';
+import { lettered } from '../core/lettered';
 
 /** how thick an open book's cover is (m): its pages lie on it */
 export const COVER = 0.012;
@@ -51,7 +52,7 @@ export function openBook(
     // them all, `pageTexture`; or the caller's own canvas)
     const geo = sx > 0 ? print : print.clone();
     if (sx < 0) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getX(i), 1 - uv.getY(i)); }
-    const paper = M.paper.clone();
+    const paper = lettered(M.paper.clone());
     paper.map = look.pages ? look.pages[sx < 0 ? 0 : 1] : pageTexture(sx < 0, seed);
     const page = new Mesh(geo, paper);
     page.receiveShadow = true;

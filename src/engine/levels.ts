@@ -232,6 +232,7 @@ export class Levels {
     // screen's, and sharpened at all its roofs speckled and its edges were inked, a picture review's fail)
     const sharp = TUNE.upscale > 0 ? easedBy(this.share, TUNE.upscaleSharp, 0) : 0;
     engine.set_upscale(cubic, pull, TUNE.upscaleHeld > 0, TUNE.upscaleGrain > 0, TUNE.upscaleFiner, sharp);
+    engine.set_sharp_drawn(TUNE.sharpDrawn > 0);
     // (the making switched once the samples are: made aside at the samples before, its pipelines were made twice)
     // (straight onto the screen only with no light in the air, which is laid over a frame of light: chosen on at the
     // barest level, Advanced graphics, it draws into one, that making made aside as any)

@@ -6,9 +6,12 @@
 // (a browser's screenshot steps the game, and the frames compared must be one moment).
 // From the review of #1241, which draws a dense phone's scene at 0.75 of its pixels each way: a scene scaled up by
 // one filtered read is soft. The canary draws the cubic's frames by the filtered read, which must be caught as
-// keeping no more detail.
+// keeping no more detail. What bears lettering is drawn again at the screen's own pixels over the laid frame
+// (`rust.sharpDrawn`), and read over its own pixels alone (`upscaleLetters.ts`), out of doors or in a house's room
+// (`room`); its canary leaves it as the laid frame has it.
 import type { Lab, Pictured, Report, Tile } from './lab';
 import type { BiomeId } from '../../../src/data/biomes';
+import type { RoomId } from '../../../src/data/houses';
 import { faceCamera, holdAdaptation, render, setResolutionShare } from '../../../src/core/renderer';
 import type { ViewMode } from '../../../src/core/renderer';
 import { resolutionSetting } from '../../../src/core/quality';
@@ -17,12 +20,19 @@ import { TUNE } from '../../../src/engine/bridge';
 import { standAt } from './draws';
 import { costInTurns, sure, type TurnsCost } from './gpuTurns';
 import { canvasOf, drawnCanvas, webGpuPixels } from './pixels';
+import { goInto, standAt as standInRoom } from './decorStand';
+import {
+  LETTER_PIXELS_LEAST, letteringIn, letteringLine, lettersLines, lettersProblems, lettersRead,
+  type LettersRead,
+} from './upscaleLetters';
 
 export interface UpscaleOptions {
   biome: BiomeId;
   view: ViewMode;
   at?: [number, number];
   village: boolean;
+  /** with `village`, the house's room he stands in, `at` a spot of its floor (its middle by default) */
+  room?: RoomId;
   hour?: number;
   zoom?: number;
   /** the camera's turn, in degrees as a report's Scene line has it */
@@ -35,6 +45,10 @@ export interface UpscaleOptions {
   timed: boolean;
   /** the cubic's frames laid by the filtered read: must be caught as keeping no more detail */
   canary: boolean;
+  /** lettering must show in the view (a stand chosen for its signs or a room's boards): none is a problem */
+  letters: boolean;
+  /** the lettering left as the laid frame has it (`rust.sharpDrawn` 0): must be caught as no sharper */
+  lettersCanary: boolean;
   /** the game's tunable values set before the stand, by their paths */
   tune: Record<string, number[]>;
 }
@@ -87,26 +101,31 @@ interface Part {
   height: number;
 }
 
-/** how much finer the game reads a scaled scene's maps, as the command began (`--tune` may have set it) */
+/** how much finer the game reads a scaled scene's maps, and whether it draws the lettering again at the screen's
+ *  pixels, as the command began (`--tune` may have set either) */
 let finerAsPlayed = 1;
+let sharpAsPlayed = 1;
 
-/** The scene laid through the cubic, its grain added after and its maps read finer as the game has them, or as it
- *  was: by one filtered read, the grade's grain scaled up with the frame, each map at the level the scene's own
- *  pixels pick. */
+/** The scene laid through the cubic, its grain added after, its maps read finer and its lettering drawn again as
+ *  the game has them, or as it was: by one filtered read, the grade's grain scaled up with the frame, each map at
+ *  the level the scene's own pixels pick, the lettering as the laid frame has it. */
 function layBy(cubic: boolean): void {
   TUNE.upscale = cubic ? 1 : 0;
   TUNE.upscaleGrain = cubic ? 1 : 0;
   TUNE.upscaleFiner = cubic ? finerAsPlayed : 0;
+  TUNE.sharpDrawn = cubic ? sharpAsPlayed : 0;
 }
 
-/** A way a frame is laid for a reading: by one filtered read as it was, as the game lays it, and as the game lays
- *  it but for its maps, read at the level the scene's own pixels pick. */
-type Laying = 'filtered' | 'game' | 'coarse';
+/** A way a frame is laid for a reading: by one filtered read as it was, as the game lays it, as the game lays it
+ *  but for its maps, read at the level the scene's own pixels pick, and as the game lays it but for its lettering,
+ *  left as the laid frame has it. */
+type Laying = 'filtered' | 'game' | 'coarse' | 'unlettered';
 
 /** The scene laid `how`. */
 function layAs(how: Laying): void {
   layBy(how !== 'filtered');
   if (how === 'coarse') TUNE.upscaleFiner = 0;
+  if (how === 'unlettered') TUNE.sharpDrawn = 0;
 }
 
 /** The frame drawn now, the game's clock where it stands, and read back whole. */
@@ -232,8 +251,9 @@ function laidLines(name: string, laid: Laid): string[] {
 }
 
 /** What keeps the cubic's frame from being sharper than the filtered read's, at a share, and its maps from being
- *  read finer than the scene's own pixels pick (`coarse`). */
-function problemsAt(share: number, filtered: Laid, cubic: Laid, coarse: Laid): string[] {
+ *  read finer than the scene's own pixels pick (`coarse`); the maps' not `indoors`, where every surface stands near
+ *  the eye and its map is magnified at any share (the merchant's room faced at its shelves kept 86.2% either way). */
+function problemsAt(share: number, filtered: Laid, cubic: Laid, coarse: Laid, indoors: boolean): string[] {
   const problems: string[] = [];
   const at = `at ${percent(share)}`;
   const keeps = `${(cubic.kept * 100).toFixed(1)}% of the whole frame's detail`;
@@ -246,7 +266,7 @@ function problemsAt(share: number, filtered: Laid, cubic: Laid, coarse: Laid): s
     const apart = `${cubic.apart.toFixed(2)} of 255 from the whole frame, the filtered read ${filteredApart}`;
     problems.push(`${at} the cubic's pixels are ${apart}`);
   }
-  if (cubic.kept < coarse.kept * FINER_MORE) {
+  if (!indoors && cubic.kept < coarse.kept * FINER_MORE) {
     const coarseKeeps = `${(coarse.kept * 100).toFixed(1)}% with its maps at the scene's own level`;
     problems.push(`${at} the laying keeps ${keeps}, ${coarseKeeps}: its maps are read no finer`);
   }
@@ -255,17 +275,23 @@ function problemsAt(share: number, filtered: Laid, cubic: Laid, coarse: Laid): s
 
 export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report> {
   for (const [path, values] of Object.entries(options.tune)) window.__tune?.(path, values);
-  await standAt(lab, options);
+  await standAt(lab, { ...options, at: options.room ? undefined : options.at });
+  if (options.room) {
+    await goInto(lab, options.room);
+    const [x, z] = options.at ?? [0, 0];
+    await standInRoom(lab, x, z, ((options.turned ?? 180) * Math.PI) / 180 - Math.PI, options.view);
+  }
   if (options.turned !== undefined) {
     faceCamera((options.turned * Math.PI) / 180 - Math.PI);
     await lab.step(TURN_FRAMES);
   }
   const kept = { share: resolutionSetting(), upscale: TUNE.upscale, grain: TUNE.upscaleGrain };
   finerAsPlayed = TUNE.upscaleFiner;
+  sharpAsPlayed = TUNE.sharpDrawn;
   const lines: string[] = [];
   const problems: string[] = [];
   const moments: Pictured[] = [];
-  const read: { share: number; filtered: Laid; cubic: Laid; coarse: Laid }[] = [];
+  const read: { share: number; filtered: Laid; cubic: Laid; coarse: Laid; letters: LettersRead | null }[] = [];
   holdAdaptation(true);
   try {
     setResolutionShare(1);
@@ -278,28 +304,45 @@ export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report
     const detail = detailOf(whole);
     // (a scene the screen's size is laid by no one: the cubic's switch must move it no more than a second draw does)
     const changed = apartOf(whole, plain);
-    const stand = options.village ? 'the village' : options.biome;
+    const stand = options.room ? `the ${options.room}'s room` : options.village ? 'the village' : options.biome;
     lines.push(`upscale: ${stand}, the canvas ${whole.width}x${whole.height}, the game's clock held`);
     const moved = `${changed.toFixed(2)} of 255, a second draw of the moment ${twice.toFixed(2)}`;
     lines.push(`  the scene at every pixel: the cubic's switch moves it ${moved}`);
     if (changed > WHOLE_MOST) problems.push(`the cubic's switch moves the scene at every pixel ${moved}`);
     moments.push(pictured(whole, 'upscale-whole', 'the scene at every pixel', options.close));
+    const lettering = letteringIn(whole, () => frameNow(lab));
+    const lettered = lettering.pixels >= LETTER_PIXELS_LEAST;
+    lines.push(letteringLine(lettering, whole));
+    if (!lettered && (options.letters || options.lettersCanary)) {
+      problems.push(`no lettering to read in this view: ${lettering.pixels} pixels of it show`);
+    }
     for (const share of options.shares) {
       setResolutionShare(share);
-      const laid = (how: Laying, name: string): Laid => {
+      const frames: Partial<Record<Laying, Frame>> = {};
+      const drawn = (how: Laying, name: string): Frame => {
         layAs(how);
         const frame = frameNow(lab);
         const label = `upscale-${Math.round(share * 100)}-${name}`;
         moments.push(pictured(frame, label, `the scene at ${percent(share)} each way, ${name}`, options.close));
+        return frame;
+      };
+      const laid = (how: Laying, name: string): Laid => {
+        const frame = drawn(how, name);
+        frames[how] = frame;
         const close = options.close.map((point) => readOf(frame, whole, partRound(whole, point)));
         return { kept: detailOf(frame) / detail, apart: apartOf(frame, whole), close };
       };
       const filtered = laid('filtered', 'filtered');
-      const cubic = laid(options.canary ? 'filtered' : 'game', 'cubic');
-      read.push({ share, filtered, cubic, coarse: laid('coarse', 'coarse-maps') });
+      const game: Laying = options.lettersCanary ? 'unlettered' : 'game';
+      const cubic = laid(options.canary ? 'filtered' : game, 'cubic');
+      const coarse = laid('coarse', 'coarse-maps');
+      const unlettered = lettered ? drawn('unlettered', 'letters-laid') : null;
+      const ours = frames[options.canary ? 'filtered' : game]!;
+      const letters = unlettered ? lettersRead(lettering, whole, unlettered, ours) : null;
+      read.push({ share, filtered, cubic, coarse, letters });
     }
     if (G.time !== moment) problems.push('the game clock moved between the frames read: they show two moments');
-    for (const { share, filtered, cubic, coarse } of read) {
+    for (const { share, filtered, cubic, coarse, letters } of read) {
       lines.push(`  the scene at ${percent(share)} of the screen's pixels each way, laid onto it:`);
       lines.push(...laidLines('by one filtered read', filtered));
       const laidAs = options.canary ? 'the canary, the filtered read as the cubic' : 'as the game lays it';
@@ -309,7 +352,15 @@ export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report
         setResolutionShare(share);
         lines.push(costLine(await cubicCost(lab)));
       }
-      const found = problemsAt(share, filtered, cubic, coarse);
+      if (letters) {
+        lines.push(...lettersLines(letters, options.lettersCanary));
+        const amiss = lettersProblems(`at ${percent(share)}`, letters);
+        if (!options.lettersCanary) problems.push(...(options.canary ? [] : amiss));
+        else if (amiss.length) lines.push(`    canary: caught (${amiss[0]})`);
+        else problems.push(`at ${percent(share)} the canary, the lettering left as laid, passed as drawn again`);
+      }
+      if (options.lettersCanary) continue;
+      const found = problemsAt(share, filtered, cubic, coarse, options.room !== undefined);
       if (!options.canary) problems.push(...found);
       else if (found.length) lines.push(`    canary: caught (${found[0]})`);
       else problems.push(`at ${percent(share)} the canary, the filtered read as the cubic, passed as sharper`);
@@ -319,6 +370,7 @@ export async function upscale(lab: Lab, options: UpscaleOptions): Promise<Report
     TUNE.upscale = kept.upscale;
     TUNE.upscaleGrain = kept.grain;
     TUNE.upscaleFiner = finerAsPlayed;
+    TUNE.sharpDrawn = sharpAsPlayed;
     setResolutionShare(kept.share);
     await lab.step(2);
   }

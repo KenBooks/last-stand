@@ -10,6 +10,7 @@ import { isEffect } from './quarter';
 import type { Geometries } from './geometry';
 import type { AnyMaterial, Materials } from './materials';
 import { ASKING, handOverPaced, PIPELINES } from './pipelinesAside';
+import { isLettered } from '../core/lettered';
 
 /** `mesh`'s path up its parents, each by its name or type: what a dev build's census names it by. */
 function meshPath(mesh: Mesh): string {
@@ -184,6 +185,8 @@ export class Ahead {
       const id = this.materials.materialId(material as AnyMaterial);
       if (!id) continue;
       this.core.engine.ready_material(id, skinned, counted);
+      // (what bears lettering: its pipeline at the screen's pixels with it, or its first draw there is left out)
+      if (isLettered(material) && !counted) this.core.engine.ready_material_sharp(id, skinned);
       if (isEffect(material)) this.quarterOf(id, skinned, counted);
       // (its look's own pipelines, asked with the quarters; never a layer's, whose layers' pipelines are other)
       if (!this.quartersAsked && !mayLayer(material) && !standsUnder(material)) {

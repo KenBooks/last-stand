@@ -23,7 +23,10 @@ export default {
     + 'the engine\'s held cubic, each against the same moment drawn at every pixel: how much of that frame\'s fine '
     + 'detail it keeps and how far its pixels are from it, each pictured from the pixels read (`--close x,y,...` round '
     + 'points too, enlarged); the cubic must keep more than the filtered read and no more than the whole frame has, '
-    + 'and change nothing of a scene drawn at every pixel; `--timed` what it takes of the frame on the GPU, in '
+    + 'and change nothing of a scene drawn at every pixel; where lettering shows (a sign, a board, a page: '
+    + '`--letters` needs some, `--room <house>` reads a room\'s) its own pixels are read left as laid and drawn again '
+    + 'at the screen\'s pixels, which must win back the detail in the frame\'s own light; `--timed` what it takes of '
+    + 'the frame on the GPU, in '
     + 'turns (in full in `commands/upscale.md`)',
   help: 'a scene at a Resolution\'s share laid onto the screen, filtered and cubic, against the frame drawn whole',
   options: {
@@ -39,6 +42,20 @@ export default {
     turned: { kind: 'number', usage: 'deg', help: 'the camera turned as the Scene line of a report says' },
     zoom: { kind: 'number', usage: 'z', help: 'with --village, the camera\'s zoom from above (1.7: the furthest out)' },
     village: { kind: 'switch', help: 'in the lobby\'s village instead' },
+    room: {
+      kind: 'text',
+      usage: 'id',
+      help: 'with --village, inside a house\'s room (tavern, library, merchant, records...), --at a spot of its '
+        + 'floor: its boards, pages and labels',
+    },
+    letters: {
+      kind: 'switch',
+      help: 'lettering must show in the view (it is read over its own pixels wherever it shows): none is a problem',
+    },
+    'canary-letters': {
+      kind: 'switch',
+      help: 'leave the lettering as the laid frame has it (rust.sharpDrawn 0), which must be caught as no sharper',
+    },
     shares: {
       kind: 'list',
       usage: 'a,b',
@@ -60,6 +77,7 @@ export default {
     ...COMMON_OPTIONS,
   },
   check(options) {
+    if (options.room !== undefined && !options.village) throw labError('upscale --room: with --village');
     if (options.close !== undefined && closePoints(options.close) === null) {
       throw labError('upscale --close: pairs of shares of the screen, 0 to 1 (0.2,0.15 or 0.2,0.15,0.6,0.4)');
     }
@@ -70,6 +88,9 @@ export default {
       view: options.view ?? 'top',
       at: options.at,
       village: Boolean(options.village),
+      room: options.room,
+      letters: Boolean(options.letters),
+      lettersCanary: Boolean(options['canary-letters']),
       hour: options.hour,
       zoom: options.zoom,
       turned: options.turned,
