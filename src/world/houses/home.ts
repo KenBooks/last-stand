@@ -83,8 +83,12 @@ export function build(group: Node): Room {
   chest.node.position.set(HOME_CHEST.x, 0, HOME_CHEST.z);
   chest.node.rotation.set(0, HOME_CHEST.facing, 0);
   g.add(chest.node);
-  // (kept out of the room's merge: its lid swings and its hoard rises)
-  keepApart(chest.node, true);
+  // (kept out of the room's merge: its lid swings and its hoard rises. Not merged within itself either, which is for
+  // what stands still: frozen and merged a material, its lid's wood and iron joined the box's and stayed shut while
+  // the lining swung up alone, and the gems, goblet and crown stood where they were built, through the shut lid; from
+  // Kenneth: "the chest in the house is broken when it opens, also some floating gems on top of it when closed".
+  // buildChest has merged its box's and its lid's parts each already, `mergeChildren`)
+  keepApart(chest.node);
   b.updaters.push((dt) => chest.update(dt));
   // (a curio on display pointed at or tapped: its name, small, ui/trophyCard.ts)
   b.updaters.push(watchCurios());
