@@ -245,16 +245,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   its draw is left out. Held without the box, nothing was left out: the lab's boot makes the room's pipelines ahead,
   so a picture drawn blank as a busy GPU compiles never showed here (`--cold`, `--boot verylow` and `low` too).
   Its canary plays both as they were (`ROOM_SHOT.atOnce`, `ROOM_SHOT.whole` false).
-- `rustAir.ts`, `airSwitch.ts`: the light in the air read by the frame with it against the frame without it (`docs/agents/air.md`): how far its blocks moved, its canary the level's cells none, and its mean light held under x1.05, its canary the first look, which brightened every place. A check that reads parts of the frame taken out turns the air off with them (`rustHouseRule.ts`: the houses hidden took their shadows out of the air, read as cover left); a page module reaches the switch through `airSwitch.ts`, which an A/B's main, with no air, loads.
-- `rustFlames.ts`, `rustStill.ts`: a check of the doorways' cull or the flames stands him in the hall turned to its
-  door (`inHallLookingOut`, `lab village`'s stand): before its dais, his back to the door, the camera looks out of no
-  doorway and into none, and from above no flame is in view, so both read nothing whatever the switch (405,428
-  triangles either way; no flame at fewer pixels). The cull is read by the frame's triangles: the engine batches
-  alike things as one instanced draw, which a hidden one leaves with an instance fewer.
-- `rustLook.ts`: photo mode's look is read at saturation 0 and 2, each 8 px block's colour apart from the frame's
-  mean tint, over the screen's middle: the engine draws the HUD's panels on its canvas, the grain is coloured pixel
-  by pixel, and the grade tints shadows cool and highlights warm after the look, so on the village's square
-  saturation 0 kept 0.36 of the colour with the look plainly grey on screen.
+- `rust*.ts`: the notes of `lab rustcheck`'s and `lab rust`'s checks, a bullet a module, are [`RUST.md`](RUST.md),
+  moved out of this file as it passed 60k characters again: read it before changing one of them.
 - `screenCells.ts`, `trail.ts`, `fire.ts`: a frame is read off the engine's canvas in the task that drew it (`webGpuPixels`) and summed on the CPU. The sums were made on the GPU by a WebGL program of the lab's own (`gridSums.ts`, gone), and `cast`, `fire` and `trail` stopped at their first frame under the engine ("gl.readPixels is not a function"). What still meant three under the engine, and what reads the engine now: a wait for the GPU is the engine's device's queue (`gpuDone` in `core/webgpu.ts`, `engineWorkDone`: three's queue alone never waited for the engine's frame), the exposure a canary strobes is the engine's (`TUNE.exposure`: three's `toneMappingExposure` reached nothing, and `cast`'s strobe went unseen), a count of what compiled is the engine's pipelines (`PIPELINES.made`: three's `info.programs` is undefined on its WebGPU renderer, and sixteen checks read 0 whatever compiled), and a particle pool hidden by `visible` is hidden from the engine too (`engine/sprites.ts`). **The engine's first frame after the camera is aimed isn't its steady one**: `fire`'s fire put out read lit by the fire's bed (77 pixels 0.09 of white apart from the next frame), so a reading taken right after a camera cut draws a frame first and lets it go.
 - `shaderModules.ts`: `naga` reads the modules off the lab's page script's list (`__labShaderModules`), not the
   engine's census (`PIPELINES_ASKED`): the census holds the scene's pipelines alone, and a module never drawn with yet

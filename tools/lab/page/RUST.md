@@ -1,0 +1,31 @@
+# The Rust engine's checks
+
+What was learned writing the checks of `lab rustcheck` and `lab rust` (`page/rust*.ts`), one bullet a module,
+moved out of [`AGENTS.md`](AGENTS.md) as it passed 60k characters again. The rules there hold here: each note
+in its alphabetical place, never at the end.
+
+<!-- sorted -->
+- `rustAir.ts`, `airSwitch.ts`: the light in the air read by the frame with it against the frame without it (`docs/agents/air.md`): how far its blocks moved, its canary the level's cells none, and its mean light held under x1.05, its canary the first look, which brightened every place. A check that reads parts of the frame taken out turns the air off with them (`rustHouseRule.ts`: the houses hidden took their shadows out of the air, read as cover left); a page module reaches the switch through `airSwitch.ts`, which an A/B's main, with no air, loads.
+- `rustAsOne.ts`: a wave's foe is asked about by the body it's drawn as (`Enemy.crowdMember`: its pooled rig's while
+  it borrows one, itself where its model is its own), never by the foe itself: since the swarm (#1149) a wave's foe
+  has no model of its own, the map of bodies drawn as one is keyed by the rig's body, and asked of the foe every one
+  read "drawn piece by piece" on main (#1259), each of them drawn as one all the while. A foe with no rig
+  (`hasRig` false: an instance of the swarm's draws) has no pieces to compare and is counted apart; with none that
+  has, the check fails as having read nothing.
+- `rustFlames.ts`, `rustStill.ts`: a check of the doorways' cull or the flames stands him in the hall turned to its
+  door (`inHallLookingOut`, `lab village`'s stand): before its dais, his back to the door, the camera looks out of no
+  doorway and into none, and from above no flame is in view, so both read nothing whatever the switch (405,428
+  triangles either way; no flame at fewer pixels). The cull is read by the frame's triangles: the engine batches
+  alike things as one instanced draw, which a hidden one leaves with an instance fewer.
+- `rustGone.ts`, `rustStill.ts`: two pictures of one frame, a switch between them, are each taken once the frame
+  draws whole (`drawnWhole`): a stand's pipelines are made aside on the browser's time, which `lab.step` never
+  gives, and a picture takes real time. "Leaving out what's thinned to nothing" read 6.12% of the frame changed in
+  two runs of eight on the shared PC, "what the doorway hides" 5.24% in one of those: the two runs whose level
+  switch took longest to make its 124 pipelines aside (985 and 1113 frames; 438 to 686 in the six that passed),
+  so the first picture is taken to have had draws still left out. **Not proved**: it never happened at will. A cold
+  browser profile with the waits taken out passed, and so did a page the server had booted ahead; the lent laptop,
+  nothing beside the run, passed both sides. A canary that holds pipelines back at these stands would settle it.
+- `rustLook.ts`: photo mode's look is read at saturation 0 and 2, each 8 px block's colour apart from the frame's
+  mean tint, over the screen's middle: the engine draws the HUD's panels on its canvas, the grain is coloured pixel
+  by pixel, and the grade tints shadows cool and highlights warm after the look, so on the village's square
+  saturation 0 kept 0.36 of the colour with the look plainly grey on screen.

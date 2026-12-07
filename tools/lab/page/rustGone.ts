@@ -11,6 +11,8 @@ import { RUST } from '../../../src/engine';
 import type { Bridge } from '../../../src/engine/bridge';
 import { G } from '../../../src/state';
 import { standAt } from './draws';
+import { drawnWhole } from './gpuTurns';
+import { drawFrame } from './light';
 
 /** where he stands before the hall (x, z), the camera's turn (degrees, as a report's Scene line) and its zoom */
 const BEFORE_HALL: [number, number] = [-0.6, -5.9];
@@ -23,10 +25,17 @@ const STILL_SHARE = 0.0005;
 /** the least draws leaving them out must save there (the hall's roof alone is three) */
 const SAVED_LEAST = 2;
 
-/** `rust.goneWhole` set and the frame after it pictured: its pixels and its draw calls. */
+/**
+ * `rust.goneWhole` set and the frame after it pictured, once it draws whole: its pixels and its draw calls. The
+ * stand's pipelines are made aside on the browser's time, which `lab.step` never gives, and a picture takes real
+ * time: the two pictures read 6.12% of the frame apart in two runs of eight, the two whose pipelines were slowest
+ * to compile (the PC loaded), and none in the rest. Never made to happen at will: the wait is the lab's rule for a
+ * frame read after a stand, not a cause proved (`RUST.md`).
+ */
 async function drawnWith(lab: Lab, bridge: Bridge, on: number, label: string): Promise<[Uint8ClampedArray, number]> {
   RUST.tune.goneWhole = on;
   await lab.step(SETTLE_FRAMES);
+  await drawnWhole(() => drawFrame(lab));
   return [await pixelsIn(lab, undefined, label), bridge.stats.draws];
 }
 
