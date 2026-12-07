@@ -19,7 +19,8 @@ import { partyDecision, waitingForParty } from './coop';
 import { choiceTaught } from './choiceLesson';
 import { isCoop, readying } from '../net/role';
 import { skillArt } from './skillArt';
-import { drawVillageOnMinimap } from './villageMinimap';
+import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
+import { zoomFor } from './minimapZoom';
 import { initMinimapColumn } from './minimapColumn';
 import { initTrainingPanel } from './trainingPanel';
 
@@ -200,11 +201,13 @@ function setIndoors(on: boolean): void {
 export function readyMinimap(): void {
   const c = mmCtx, W = 200;
   c.save();
-  // (at the pixels the minimap will draw it at: the desktop's map 188 of its 200 units across, at the HUD's scale)
-  const pixels = G.renderer.getPixelRatio() * uiScales.hud * (188 / W);
+  // (at the pixels the minimap will draw it at: the desktop's map 188 of its 200 units across, at the HUD's scale and
+  // the zoom kept, minimapZoom.ts)
+  const zoom = zoomFor(W / villageMinimapScale(W));
+  const pixels = G.renderer.getPixelRatio() * uiScales.hud * (188 / W) * zoom;
   c.scale(pixels, pixels);
   c.translate(W / 2, W / 2);
-  drawVillageOnMinimap(c, W);
+  drawVillageOnMinimap(c, W, zoom);
   c.restore();
 }
 

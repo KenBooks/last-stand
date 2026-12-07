@@ -1000,6 +1000,11 @@ export function updateCamera(dt: number, focus: Vec3, height: number, floor = 0)
       headClear(cam.position, focus.x, floor + height * HEAD_AT, focus.z);
       near = Math.min(0.5 + (BOOM_NEAR - 0.5) * over, nearClear(cam.position, sy, cy, fov + BOOM_WIDER * over));
       fov += BOOM_WIDER * over;
+      // (and on his side of the wall again after the near plane's moves: by the grown village's palisade it stood a hand
+      // before a log, the side's cast moved it along the row into a slit between two, and the plane's cast from there
+      // met the log's back and pushed it out through, the palisade between it and him: `lab village --only
+      // cameraBeforeWalls`)
+      cameraClear(cam.position, focus.x, floor + height * 0.7, focus.z);
       cam.position.y = Math.max(floorLimit(cam.position.x, cam.position.z), cam.position.y);
     } else {
       fov = CAMERA.first.fov; near = 0.08;

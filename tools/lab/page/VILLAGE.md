@@ -19,6 +19,12 @@ place, never at the end.
   `casters`) and no mesh the shadow map alone draws shown: it drew three's shadow map to make his shadow cast as one
   again, which three's WebGPU renderer and the engine never do, and stopped there.
 - `villageFiresAfterColumn.ts`: from play, "hall torches briefly disappear after going behind a column, they show up 1-2sec after" ("big torches too", "braziers"): each flame's fewest bright pixels over 150 settled frames from the aisle, then each frame as he walks back out from behind a column, a flame judged only wholly in frame and in plain sight (no column's box nor his on the ray to it) and gone after 6 dark frames running (their flicker leaves single dark frames on their own). Not reproduced here at any level, cold or warm: read from the aisle, where no column hides him, it never met the cause, a column fading to its ghost before him writing its depth for its first half second (`villageGhostShowsBehind.ts`). It stands as a guard, its canary a flame hidden for 40 frames.
+- `villageFog.ts`, `fogLeapFrames.ts`: `fogHoldsSteady` pictures the frames round its biggest leap (before, the
+  leap, after: `leapPictured`, the walk stood again and stepped to the leap's frame), the place ringed in magenta
+  where it is on the screen, and says where it is (`placeSaid`: on or off the screen, at a share across and down).
+  The pictures' label holds no frame number, so an A/B pairs them. Read so, the leap the grown village failed
+  (0.436 at (-9, -13)) and main's 0.333 were both at a place some 30% past the screen's left edge: one no player
+  sees.
 - `villageGhostShowsBehind.ts`: from play, "column disappears briefly, when behind other columns... fire disappears
   too". The room's columns fade to their ghost over the shoulder as one (`fadeWhole('hallColumn')`, eased to 0.4 in
   about a second), and kept their depth until 0.3 (`DEPTH_LET_GO`, the walls' rule for the fog): for some 28 frames a
@@ -50,7 +56,15 @@ place, never at the end.
   filtered as the game filters it. Its canary went unseen from #973 on: it set the tracker over the minimap by an
   inline style on the page's `#training`, which the engine draws; it's planted where it's drawn (`plantLayout`),
   and a canary run names each of its three plants that went unseen, as "0 of 1 caught" said nothing of which.
+  It reads the minimap at the whole village (`setMinimapAcross(Infinity)`, where the commit has the zoom), the
+  arrow and the marks where that map puts them: the minimap opens at 24 m across now, and read there it found no
+  arrow on the square or in the yard and no house upright.
 - `villageOrderSteady.ts`, `blendedOverlap.ts`: a frame's `pixels` are floats of white, 0 to 1 (`readCanvas`): compared as levels of 255 no pixel ever differed, and a pair that shared a third of the frame read none, so the check proves its pixel test first (the room's plinths through a ghost) or throws. The frames compared are drawn at one moment of the game, with the eye's adaptation and the sun's shadows held: a game frame between them moved the torches' flicker, and a record hidden took its shadow and the eye's light with it, and a third of the frame changed either way. Pairs are judged by their pixels, not their boxes on the screen: by boxes, main read 134 pairs, the portico's columns behind the front wall and two windows across the room among them, none of which shared a pixel. Its stands are the hall's: the square, the cottages and the rooms read nothing in a sweep of 136 places, 9 minutes a side. A hall column, under the layers in every view now, is sorted before the rest of the thinned (`Sorted.under`), and its whole parts share no pixel: the pixel test looks beside a column first, where it's a ghost, and needs `LEAST_SHARED` (94 there; the aisle's 1981 were a plinth over a whole shaft).
+- `villagePathsFenced.ts`: `pathsInside` holds every road and footpath to meet the palisade only in a gap, read from
+  the plan, and the minimap's palisade (`fenceRuns` in `ui/villageMinimap.ts`) to draw no logs over one. From the
+  owner, of the Thornwood's road under the logs on the minimap zoomed in: "shouldn't be blocking the path, right?".
+  The world's gaps were open; the minimap traced the palisade as one closed ring, which the whole village's map
+  drew too small to see. Its canary moves a gap 12 m along the line and draws the ring closed.
 - `villageSeenPast.ts`: a portico column's ghost is read with the hall's roof and beam out of its three frames (`OVER_THE_COLUMNS`) and the sun's shadows held off (`rust.shadows = 0`, as in `blendedOverlap.ts`): hiding the column in `none` also lifted its shadow off the wall behind it, making the smooth ghost over the shadowed wall read `0.23` against the unshadowed wall's `0.27` (`10%`) instead of its true `31%` ghost share. `capitalOverItsShaft` checks the pattern cover path (`rust.houseSmooth = 0`, Very low's `barePattern` where capitals write depth to occlude their shafts; under smooth `underLayers` blending the shaft's ghost intentionally shows through the capital's middle, `rustColumnOver.ts`), with live canaries (`houseLeft`/`columnLeft` 0 and `capital.depthWrite = false` with `houseRule = 0`).
 - `villageSunStep.ts`, `villageLampHandOver.ts`, `villageHeroShadow.ts`: a frame's draws are the engine's counts
   (`FrameStats.lampFaces`, `moverFaces`, `shadowDraws`, `shadowTriangles`); a map drawn whole is told from the movers
@@ -59,5 +73,15 @@ place, never at the end.
   `commands/village.md`). Between two lamps his moon shadow read 0% at every
   pair, as the by-lamp reading's hold of the shadow's turns (`engineShadowTurns`) was missing there: a frame between
   turns read the map from before he stopped casting. One lamp's shadow of him reads 3 to 14% between four pairs on
-  main and here, under the 15% the check asks.
+  main and here, under the 15% the check asks. The sun's step reads its frames beside the step only once the
+  sun's map has gone 4 frames undrawn whole (`untilMapKept`, 150 at most): a caster joins the kept map after 30
+  frames standing (Bulwark's `STILL_AFTER`), so what comes a piece a frame after he's stood draws it whole as each
+  piece's 30th frame comes, and after the sweep's switches of level the lent 4080's suite read it whole on 3 of 4.
 - `villageSweep.ts`, `villageBudgets.ts`: the culled frame is read first and the whole one right after it in the same moment, and the second reads fewer materials and programs switched (a cottage's 158 and 76 against 135 and 49), as what the first frame of a moment draws (most likely the shadow maps) isn't drawn again: the budgets are the culled frame's alone. The draws are the game's camera's alone (`countedFrame`) and agree. Square facing 0 reads 235 draws at midnight against 187 at noon at High in every boot read (187 both at Very low); its cause wasn't looked into. The canary's plant (the hall culling all it may) is set again before the moment's second culled frame: letting the culls run again sets the hall's back to the doorway, and the canary's moments never stood still.
+- `villageWalkways.ts`: `walkwaysWide` holds every gap a body walks between what's built to `WALKWAY` (3 m): each
+  cottage's walls (its eaves left out: he walks under them), a house and its wing as one hull, the terrace, its
+  stair, the hall and the yard, two by two, and each against the palisade with `FENCE_ROOM` (2.5 m). From the
+  owner, of roofs over each other on the map: "lets fix clumped up houses too", "be able to walk around all those
+  houses normally + some extra (not too thin walkways)". Read before the village was grown, 9 gaps failed, the
+  Homestead's wing 0.42 m off cottage 1; grown (`data/villageGrown.ts`), 3; with three cottages nudged, none, the
+  narrowest 3.24 m. Its canary lays cottage 1 onto cottage 0. Pure geometry from the data: no frame is read.

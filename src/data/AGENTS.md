@@ -12,3 +12,23 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md); each direct
 - `items.ts`: slots, rarities, stats and affixes. `quality.ts`: the graphics presets (none changes a shader). `tips.ts`: the loading screen's tips. `guide.ts`: the in-game guide's words, no figures (`src/ui/guide/AGENTS.md`). `music.ts`: where each track loops and how the music fades. `heroColours.ts`: the colours a player's hero can wear (`entities/models/dye.ts`): the twelve presets, and a colour wheel's held to the cloth's range (#732). `bugReport.ts`: the kinds of trouble the bug report's form offers and the form's limits (`docs/agents/ui-menus.md`), which the server holds a report to as well (`server/traces/reports.mjs`: its kinds a copy of these ids, its tests holding the two alike). `heroLooks.ts`: each class's looks (a face of `models/face.ts` and its hair; the first his own) and the hair colours a player picks, kept in the profile (`docs/agents/heads.md`).
 
 How a wave comes in is `src/game/AGENTS.md`; the quality presets, `src/core/AGENTS.md`; adding a class or a biome, the root's Architecture.
+
+## Notes by module
+
+What's learned about one module here goes in this list, one bullet a note, led by the module's name in backticks,
+in its alphabetical place (the root's Workflow).
+
+- `villageGrown.ts`: the village grown to room its houses (from the owner: "will need to make a village larger to
+  fit the expanded homestead, and be able to walk around all those houses normally + some extra (not too thin
+  walkways)"): what lay past 8 m from the fountain is pushed out by a quarter of the rest (`GROWN`), the square,
+  the terrace, the hall, the yard and its road where they were. It's a module of its own so the places' files
+  (`places/contributors.ts`) grow theirs without a cycle through `village.ts`. Each place is laid where it was
+  and grown (`grown`, `grownCottage`): the palisade, the gaps, the ways' roads, the cottages, the campfire, the
+  notice board, the signposts' arms, Hollis's outdoor pages and the groves. Three cottages were nudged where the
+  growth alone left a walkway under 3 m (the house of records' wing against cottage 1, cottage 4 against the hall's
+  stair). `lab village --only walkwaysWide` holds the walkways. A street lamp keeps 0.7 m off a curb's middle
+  (`STREET.curb` in world/village.ts): the grown Crypt road set one with its circle over the square's curb, and
+  `grassNotThroughProps` found blades standing at its foot. One turned away by a curb alone is moved along its road
+  by a quarter metre at a time (`STREET.shifts`), not dropped: dropped, the Thornwood road's next lamp stood 0.3 m
+  off where it stood, and `village --only heroShadowBetweenLamps` read a pair of lamps with one shadow missing between
+  them (moved a whole step, the stair's pair's middle had no paving left to read).

@@ -48,6 +48,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `nagaCheck.mjs`: `naga`'s checker (`tools/lab/naga`, Rust) is built by cargo as the command runs, into
   `out/naga/target`: 36 s the first time, a cargo check of a few hundred ms after. A PC with no cargo is told so, never
   passed.
+- `pictures.mjs`: each picture an A/B finds different is written as a pair too (`<name>.pair.png`: the other
+  side left, this tree right, each named over it, `pairOf`), the side-by-side view the owner reads a look by;
+  the sides are named by `compareSides` in `session.mjs`.
 - `side.mjs`: a console error is the dev client's own only by its text (`[vite] ...`, `fromDevClient`): Vite's
   client wraps `console.error` to forward the page's console to the terminal, so every error in the page came from
   `/@vite/client`, and told by the file alone `perf --particles 10000` passed here with 260 of the engine's refused

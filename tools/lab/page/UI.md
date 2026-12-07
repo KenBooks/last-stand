@@ -18,6 +18,21 @@ place, never at the end.
   (`BagToggle`). Where the panel spans the window there's no room and the minimap must be put away. Its canaries
   (`MINIMAP_ASIDE.under`, `.still`) are looked for only where it was read beside the panel. The choice's read
   (`gearChoiceClear.ts`) holds it clear of the minimap too, in the room's middle unless moved left of the column.
+- `minimapZoomGlide.ts`, `minimapZoomPlaces.ts`: a step's glide read frame by frame with motion let run (the lab's
+  pages ask for reduced motion), its canary `MINIMAP_ZOOM.still` (the step in one frame); a glide steps in 13 of
+  the lab's frames, its first 1.028 times, the ground painted once or twice. A step under reduced motion begins no
+  glide (`zoomStep`): read 4 frames after one, the next step's glide began from inside it, 0.92 times back in its
+  first frame. `minimapZoom`'s pictures add the minimap at its default zoom by each place the owner named (the
+  yard, the campfire, the portico, a portal).
+- `minimapZoomRead.ts`, `uiStates/minimapZoom.ts`, `minimapZoomTouch.ts`, `minimapZoomRun.ts`: the minimap's zoom
+  (`src/ui/minimapZoom.ts`) by its buttons pressed where the engine draws them and the wheel, to the closest and back,
+  kept, followed and walked; canaries `dead`, `unfollowed`, `forgets` and `square`. Its buttons' click is set,
+  not added: the column is built again for a phone's screen, and at 844x390@3 a press stepped twice. The map's
+  corner past the bezel is read after the wheel's test, which turns the world's camera there and back: read across
+  it, the world behind the corner changed 7 to 27%; the village's grass still sways up to 18%, the canary 87%.
+  The corner's first read is unplanted (the world's, both times as it should be: 0 to 2%) and the closest's alone
+  planted: planted at both, the grown village's meadow reads near the grass behind it, 23 to 29% changed,
+  and the crypt's flagstones 8% off its floor, so its limit is 5%.
 - `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
   hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
   page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch

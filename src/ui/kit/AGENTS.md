@@ -120,8 +120,9 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   context is scaled to the screen already, `scale` only for what its transform doesn't scale (a shadow's blur and
   offset); scaled again, the icons were drawn 1.28 times too large, cut at their foot. A picture stretched across a
   wider box blends its ends with the atlas's empty pixels beside it: paint it its box's size (the bars' fills were
-  4 px across, faded at both ends). A picture is rounded by its panel's corners (Bulwark), and a box can be swept
-  round from the top (`sweep`: CSS's `conic-gradient(c p, transparent 0)`, a cooldown's shade).
+  4 px across, faded at both ends). A picture is rounded by its panel's corners (Bulwark), and so is what a panel clips
+  of its children, drawn and hit alike (`Clip` in Bulwark's `ui/clip.rs`: the minimap's map slid in its round),
+  and a box can be swept round from the top (`sweep`: CSS's `conic-gradient(c p, transparent 0)`, a cooldown's shade).
 - **A panel that only shows a tip takes no press** (`tips` in `press.ts`: the skill bar's slots, whose press is
   the world's): the mouse over it is told to its page element as the mouse's own enter, move and leave, which the
   tooltip listens to. The Alt cursor over mouse look hovers and presses what a panel stands for

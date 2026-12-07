@@ -23,9 +23,10 @@ import {
 import * as shapes from '../engine/api/shapes/index.ts';
 import type { SightDoor, SightRoof, SightWall } from '../core/sight';
 import {
-  CAMPFIRE, CHEST, CHRONICLE, COTTAGES, DAY, ENTRANCES, GAP_HALF, HALL, NOTICE, RACK, STEP_RISE, TERRACE, YARD, exitPlace, portalPlace,
+  CAMPFIRE, CAMPFIRE_LOGS, CHEST, CHRONICLE, COTTAGES, DAY, ENTRANCES, GAP_HALF, HALL, NOTICE, PORTICO, RACK, STEP_RISE, TERRACE, YARD, exitPlace, portalPlace,
   type Cottage, type Spot,
 } from '../data/village';
+import { grown } from '../data/villageGrown';
 import { BIOME_IDS, type BiomeId } from '../data/biomes';
 import {
   ashlar, bannerCloth, bark, canvasOf, ctx2d, flagstone, granite, limestone, pbrMaterialMaps, slate, soil, textureFromCanvas,
@@ -55,7 +56,7 @@ import { cullInCells, eachInstance, gridCell } from './culling';
 import { buildFountain, type FountainLight } from './fountain';
 import { fireSeat, lengthSeat, type Seat } from './seats';
 import {
-  COTTAGE, PODIUM, SQUARE_R, TOMB, builtAt, cottageHigh, footpathOf, fromGap, inWay, insidePalisade, palisadeCurve, palisadePolygon, roadLines, solidAt,
+  COTTAGE, PODIUM, SQUARE_R, TOMB, builtAt, cottageHigh, footpathOf, fromGap, inWay, insidePalisade, toPolyline, palisadeCurve, palisadePolygon, roadLines, solidAt,
   withinVillage,
 } from './villagePlan';
 import { buildCryptWay, buildForestWay, groveTrees } from './villageWays';
@@ -81,7 +82,9 @@ import type { Obstacle } from '../types';
 export const VILLAGE_ENV: EnvColours = { sky: [0.5, 0.62, 0.78], panel: [1.25, 1.2, 1.05] };
 
 /** the relief's grid: a 10 cm cell over the whole village, so a step's edge is sharp under a foot */
-const RELIEF = { cell: 0.1, half: 40 };
+// (to the grown village's crypt court, 41 m east, and its palisade round the hall's back, 46 m north: data/village.ts
+// `GROWN`)
+const RELIEF = { cell: 0.1, half: 47 };
 /** a step's run (m): with `STEP_RISE`, a stair a man climbs a step a stride */
 const STEP_RUN = 0.32;
 /** the stair's granite's roughness: worn as the paving round it is (the granite's own map, 0.34 to 0.58, polished) */
@@ -89,7 +92,7 @@ const STAIR_ROUGH = 0.9;
 /** the walls facing a ledge: how thick, and how far over the floor above them they stand (a parapet) */
 const PARAPET = { thick: 0.36, over: 0.75 };
 /** the hall's portico: its columns (x either side, their row's z), their shaft's radius and height, the lintel's */
-const COLONNADE = { x: [3.3, 5.6], z: -13.4, radius: 0.36, high: 5.2, lintel: 0.55 };
+const COLONNADE = { ...PORTICO, high: 5.2, lintel: 0.55 };
 /** the columns inside the hall: their shaft's radius (HALL says where they stand) */
 const COLUMN_IN = { radius: 0.32 };
 /** the windows down the hall's long walls: their sill over its floor, how tall and wide (m) */
@@ -139,19 +142,21 @@ export function palisadeLogFeet(): { foot: Vec3; at: number; count: number }[] {
 /** the groves in the village: each one's middle and how many trees (scattered round it where nothing's built); the
  *  three behind the training yard stand between its back and the palisade, where it grew over the two that stood
  *  behind it (from play: "we had trees behind, lets plant some") */
-const GROVES: readonly [number, number, number][] = [
+const GROVES: readonly [number, number, number][] = ([
   [-21.5, -13, 3], [-9.5, -8, 1], [-11, 21, 3], [3.0, 26.8, 2], [9.3, 28.7, 2], [24, -3.5, 2], [23.5, 16.5, 2],
   [-7, -24.5, 2], [6, -24.5, 2], [-25.5, 3, 2], [12.5, -23, 1], [19.4, 25.6, 1],
-];
+] as const).map(([x, z, n]) => [...grown([x, z]), n]);
 /** the wood round the palisade: how many trees, from how far past it to how far, and how tall (m) */
 const WOOD = { n: 130, near: 2.4, far: 30, low: 9, high: 20 };
 /** the lamp posts flanking the stair's foot (x either side, z: on the grass behind the curbs, as at -7 the square's
  *  own edge left one standing on the paving), their lantern's height and light */
 export const LAMPS = { x: 3.5, z: -8.7, high: 3.1, color: 0xffb46a };
 /** the street lamps (`buildStreetLamps`): how far apart along a road and the first from its start, how far out past
- *  its side (`builtAt` keeps 0.8 m by a road), how clear of any obstacle and of another lamp, and how many round the
- *  square (m) */
-const STREET = { every: 6, first: 3, off: 1.1, clear: 0.9, apart: 4.5, square: 8 };
+ *  its side (`builtAt` keeps 0.8 m by a road), how clear of any obstacle, of another lamp and of a curb's middle (its
+ *  circle, the curb's width and a hand: in the grown village one stood with its circle over the square's curb, blades
+ *  standing at its foot), how far along the road a lamp is tried where its spot isn't clear (m, in turn), and how many
+ *  round the square */
+const STREET = { every: 6, first: 3, off: 1.1, clear: 0.9, apart: 4.5, curb: 0.7, shifts: [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1, 2, -2], square: 8 };
 /** the motes drawn into a portal (`portalMotes`): how many a second, the vortex's middle's height, the rim they
  *  start round (m out from the middle) and how far before the gate's face at most */
 const MOTES = { rate: 70, high: 2.2, rim: 1.0, ahead: 2.8 };
@@ -1291,7 +1296,8 @@ function roadStrip(line: readonly Spot[], width: number, m: Material, seed: numb
 /** Where grass grows: everywhere but the roads, the square, what's built and where feet wear it (the footpaths, the
  *  yard, round the campfire, the trees' feet). */
 function meadowMask(trees: readonly TreeSpot[]): MeadowMask {
-  const mask = new MeadowMask(48);
+  // (past the grown village's palisade, at the 5.3 px a metre it had at 48 m: data/village.ts `GROWN`)
+  const mask = new MeadowMask(56, 600);
   // the paving and its curbs, the grass up to them; the footpaths, earth trodden bare down their middles
   mask.clearPolygon(squareOutline());
   roadLines.forEach((road, k) => {
@@ -2808,17 +2814,8 @@ function sightOfThePlace(): { walls: SightWall[]; hall: Vec4; roofs: SightRoof[]
 /** how far round the campfire no grass grows (m): past its logs' far sides and a sat body's legs off them */
 const CAMPFIRE_BARE = 3.3;
 
-/** the logs round the campfire: where round it (rad), how far out (m), their radius at each end, length and how far
- *  their middle stands up (their top a seat's height: at 0.22 m round, their top at 0.44 was under `SEAT.low`, a step),
- *  and how far off their line a body sits on one (m) */
-/** the campfire's seat logs: where round it (rad), how far out, their radii, length, their middles' height and the
- *  seat's along them. Bedded into the ground (#756, from play: "Adjust Campfire Logs to Sit More Naturally in the
- *  Ground Instead of Appearing to Float": radii 0.26 to 0.28 on a middle 0.26 up met the ground along one line):
- *  2 cm thicker and 2 cm lower, the thick end 6 cm into the ground and the seat's top where it was, 0.49 m (sunk
- *  alone to 0.46 m, the ranger's bow sat 5.5 cm off in his hand as he rose, `lab sit --seats bench`; under
- *  `SEAT.low`, 0.45, it's a step). 2.5 m out (#931, from play: the hero couldn't walk between a log and the fire):
- *  at 2.2 the gap between a log's circles and the fire's (1.0 m) was 0.86 m, under a hero's 0.9 (`HERO_RADIUS`) */
-const BENCH = { at: [0.4, 2.3, 4.2], out: 2.5, r: [0.28, 0.3], long: 1.7, y: 0.24, sit: 0.12 };
+/** the campfire's seat logs (data/village.ts) */
+const BENCH = CAMPFIRE_LOGS;
 
 /** Logs to sit on round the campfire, one draw (an instance each, as the outline of the one pointed at needs it
  *  apart), each a seat along its middle (`world/seats.ts`). */
@@ -2994,13 +2991,20 @@ function buildStreetLamps(scene: Node, M: Mats, obstacles: Obstacle[]): Vec3[] {
   const spots: { x: number; z: number; turn: number }[] = [];
   // (the stair's lamps, hung by `buildLamp` with their lights, are lamps too)
   const lamps: Spot[] = [-1, 1].map((s) => [TERRACE.x + s * LAMPS.x, LAMPS.z]);
-  const clear = (x: number, z: number): boolean => !builtAt(x, z) && insidePalisade(x, z, 1)
+  const curbs = curbLines();
+  // (a lamp turned away by a curb alone is moved along the road off it; by anything else it's dropped, as the lit
+  // shaders light 24 lamps at the most, the village's twelve lanterns among them: moved off what's built too, it had 14)
+  const offCurbs = (x: number, z: number): boolean =>
+    curbs.every((run) => toPolyline(x, z, run.line, run.closed) > STREET.curb);
+  const clearButCurbs = (x: number, z: number): boolean => !builtAt(x, z) && insidePalisade(x, z, 1)
     && obstacles.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + STREET.clear)
     && lamps.every(([lx, lz]) => Math.hypot(lx - x, lz - z) > STREET.apart);
-  const place = (x: number, z: number, turn: number): void => {
-    if (!clear(x, z)) return;
+  const clear = (x: number, z: number): boolean => clearButCurbs(x, z) && offCurbs(x, z);
+  const place = (x: number, z: number, turn: number): boolean => {
+    if (!clear(x, z)) return false;
     spots.push({ x, z, turn });
     lamps.push([x, z]);
+    return true;
   };
   for (const { line, width } of roadLines) {
     if (line.length < 2) continue;
@@ -3013,7 +3017,12 @@ function buildStreetLamps(scene: Node, M: Mats, obstacles: Obstacle[]): Vec3[] {
         // (out to the road's side, across its way: the arm turned back over it)
         const nx = -(z1 - z0) / len * side, nz = (x1 - x0) / len * side, off = width / 2 + STREET.off;
         const px = x + nx * off, pz = z + nz * off;
-        place(px, pz, Math.atan2(-nz, -nx));
+        // (moved along the road off a curb, where nothing else turns it away: dropped, the square's curb took the
+        // Crypt road's first lamp, and the hero's shadow between the lamps either side of it was all but gone, `lab
+        // village --only heroShadowBetweenLamps`)
+        const ux = (x1 - x0) / len, uz = (z1 - z0) / len;
+        const shifts = clearButCurbs(px, pz) ? STREET.shifts : [0];
+        shifts.some((s) => place(px + ux * s, pz + uz * s, Math.atan2(-nz, -nx)));
         along += STREET.every;
         side = -side;
       }

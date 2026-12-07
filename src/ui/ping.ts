@@ -21,7 +21,7 @@ import { outline } from './overlay/outline';
 import { Label, ORDER } from './overlay/layer';
 import { drawText, measure, OUTLINE, type TextStyle } from './overlay/paint';
 import { onLayout, onScreenOrEdge, project } from './floaters';
-import { MINIMAP_METRES } from './minimapHooks';
+import { MINIMAP_VIEW } from './minimapZoom';
 import { minimapDrawn } from './minimapColumn';
 import { nameOf } from './coop';
 import { uiScales } from './scale';
@@ -49,17 +49,18 @@ let minimap: HTMLCanvasElement | null = null;
 const mapCanvas = (): HTMLCanvasElement | null => (minimap ??= document.querySelector<HTMLCanvasElement>('#minimap'));
 
 /** The arena's point under (x, y) of the page (css px) on the minimap, none off its round or with it hidden: the
- *  minimap as the engine draws it (`minimapColumn.ts`; the page's canvas is out of sight). */
+ *  minimap as the engine draws it (`minimapColumn.ts`; the page's canvas is out of sight), at its zoom and round
+ *  its middle as last drawn (`MINIMAP_VIEW`). */
 export function mapToWorld(x: number, y: number): { x: number; z: number } | null {
   const c = mapCanvas();
   const drawn = minimapDrawn();
   if (!c || !drawn || drawn.box.w < 1) return null;
   const rect = drawn.box, border = drawn.bezel;
-  const inner = rect.w - 2 * border, W = c.width, S = W / MINIMAP_METRES;
+  const inner = rect.w - 2 * border, W = c.width, S = MINIMAP_VIEW.s * W / 200;
   const px = ((x - rect.x - border) / inner - 0.5) * W, py = ((y - rect.y - border) / inner - 0.5) * W;
   if (Math.hypot(px, py) > W / 2) return null;
   const yaw = -cameraYaw(), cos = Math.cos(yaw), sin = Math.sin(yaw);
-  return { x: (px * cos - py * sin) / S, z: (px * sin + py * cos) / S };
+  return { x: MINIMAP_VIEW.x + (px * cos - py * sin) / S, z: MINIMAP_VIEW.z + (px * sin + py * cos) / S };
 }
 
 // --- input: Left Shift held and let go, a finger held on the minimap and lifted
@@ -458,14 +459,14 @@ export interface MapPing {
 const activeMapScratch: MapPing[] = [];
 
 /** Active pings for the GPU minimap, updating each ping's `s.map` screen coordinate for `pingsOnScreen()`. */
-export function activeMapPings(S: number, yaw: number, W: number): readonly MapPing[] {
+export function activeMapPings(S: number, yaw: number, W: number, midX = 0, midZ = 0): readonly MapPing[] {
   activeMapScratch.length = 0;
   if (!pings.length) return activeMapScratch;
   const cos = Math.cos(yaw), sin = Math.sin(yaw), half = W * 0.5, noMotion = still();
   for (const p of pings) {
     const s = shown.get(p), k = pingShown(p);
     if (!s || k <= 0) continue;
-    const x = p.x * S, z = p.z * S;
+    const x = (p.x - midX) * S, z = (p.z - midZ) * S;
     s.map = { x: half + x * cos - z * sin, y: half + x * sin + z * cos, t: G.time };
     activeMapScratch.push({
       x: p.x, z: p.z, kind: p.kind, colour: pingColour(p.by), alpha: k,

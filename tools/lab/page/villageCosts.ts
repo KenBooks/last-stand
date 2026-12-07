@@ -122,6 +122,8 @@ export const VILLAGE_COSTS: Readonly<Record<string, number>> = {
   windowsLightTheHall: 3,
   propHoleWhereHidden: 1,
   housesBesideFence: 6,
+  walkwaysWide: 1,
+  pathsInside: 1,
   housesPastFence: 4,
   heroBehindProps: 13,
   wallsStayWhole: 23,

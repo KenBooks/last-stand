@@ -5,6 +5,9 @@
 // crypt's sunken entrance north-east and a grove of the Thornwood south-west, each with its portal before it.
 import type { BiomeId } from './biomes';
 import type { RoomId } from './houses';
+import { grown } from './villageGrown';
+
+export { grown, GROWN } from './villageGrown';
 
 /** What an object does when the hero uses it (game/village.ts `use`). */
 // (each kind's owner registers what it does, game/villageUses.ts; a new kind adds itself here by `declare module`
@@ -46,6 +49,12 @@ export interface VillageObject {
 
 /** a point of the village's floor (x, z) */
 export type Spot = [number, number];
+
+/** A place laid out at (x, z) as it stands grown, with its other fields as they were. */
+function grownAt<T extends { x: number; z: number }>(laid: T): T {
+  const [x, z] = grown([laid.x, laid.z]);
+  return { ...laid, x, z };
+}
 
 /** The terrace the hall of heroes stands on: its middle across (x), its front edge (z), its back (z), its half width
  *  (x), how high it is; the stair up its middle (half width, and where its foot is, z) */
@@ -145,12 +154,12 @@ export const YARD_DUMMY_FACING = YARD.turn + Math.PI;
 
 /** The palisade's line round the village, a closed curve through these points (clockwise from the east), and where
  *  its two ways out open in it (the middles of the gaps) and how wide (m). */
-export const PALISADE_LINE: readonly Spot[] = [
+export const PALISADE_LINE: readonly Spot[] = ([
   [29.5, -3], [28.5, 7], [27.5, 15.5], [24, 25.5], [14, 31.5], [2, 32], [-7, 28], [-13, 23.5], [-20.5, 19],
   [-27.5, 8], [-26.5, -1], [-29.5, -9], [-25, -16.5], [-17.5, -21], [-11.5, -28], [-10.5, -36.5], [-1.5, -38.5], [7.5, -36.5], [9.5, -28.5],
   [16.5, -23.5],
   [22, -18], [27, -10],
-];
+] as const).map(grown);
 export const GAP_HALF = 4.2;
 
 /** A way out of the village: the gap in the palisade it opens from, the way it leads out (a unit vector), and where
@@ -159,9 +168,9 @@ export interface Entrance { gap: Spot; out: Spot; portalOut: number }
 const unit = (x: number, z: number): Spot => [x / Math.hypot(x, z), z / Math.hypot(x, z)];
 export const ENTRANCES: Record<BiomeId, Entrance> = {
   // down into the crypt: a walled court, the portal at its far end before the crypt's sunken door
-  crypt: { gap: [24.5, -14], out: unit(0.85, -0.53), portalOut: 5.2 },
+  crypt: { gap: grown([24.5, -14]), out: unit(0.85, -0.53), portalOut: 5.2 },
   // into the Thornwood: a path into a grove, the portal between two of its roots
-  forest: { gap: [-24.3, 13.2], out: unit(-0.85, 0.53), portalOut: 6.5 },
+  forest: { gap: grown([-24.3, 13.2]), out: unit(-0.85, 0.53), portalOut: 6.5 },
 };
 
 /** How far inside its gap a hero back through a way's portal comes out (m): at 3.3 m out of the portal, under its
@@ -188,8 +197,8 @@ export function portalPlace(id: BiomeId): { x: number; z: number; facing: number
 /** The roads, cobbled, each a winding line from the square (its points) and its width (m): to each way out, to the
  *  hall's stair, to the yard's gate. */
 export const ROADS: readonly { points: readonly Spot[]; width: number }[] = [
-  { points: [[5.2, -0.8], [10.5, -2.4], [16, -5.6], [21, -10.6], [24.7, -14.1], [27.5, -15.8]], width: 3.2 },
-  { points: [[-5.2, 0.9], [-10.5, 2.4], [-15.5, 5.1], [-20.5, 9.6], [-24.4, 13.3], [-27.5, 15.2]], width: 3.0 },
+  { points: ([[5.2, -0.8], [10.5, -2.4], [16, -5.6], [21, -10.6], [24.7, -14.1], [27.5, -15.8]] as const).map(grown), width: 3.2 },
+  { points: ([[-5.2, 0.9], [-10.5, 2.4], [-15.5, 5.1], [-20.5, 9.6], [-24.4, 13.3], [-27.5, 15.2]] as const).map(grown), width: 3.0 },
   // (straight out of the square up the stair's middle and on under it, as wide as the stair and a hair more, each curb
   // ending square against its cheek: narrower, the curbs ran on in front of the steps' ends, "curb would never
   // transition into stairs"; coming in aslant, one curb struck its cheek on a skew and the other lay along its foot)
@@ -218,25 +227,43 @@ function wingBehind(c: Cottage, index: number, size: number, loft: number): Cott
 }
 
 /** the house of records' cottage: the player's house, its living room in a wing behind it (data/houses/home.ts) */
-const RECORDS_COTTAGE: Cottage = { x: -14.2, z: -3.4, facing: 0.22, size: 1, path: [[-13.4, 0.2], [-12.8, 1.8], [-12.6, 3.0]] };
+const RECORDS_COTTAGE: Cottage = grownCottage({ x: -14.7, z: -2.7, facing: 0.22, size: 1, path: [[-13.9, 0.9], [-13.1, 2.2], [-12.6, 3.0]] });
 /** the living room's wing: a little smaller than the house it's built onto, its walls a loft's taller (m) */
 const LIVING_WING = { size: 0.9, loft: 1.2 };
+/** A cottage laid out as `laid` says, its middle and its path grown (`GROWN`). */
+function grownCottage(laid: Cottage): Cottage {
+  return { ...grownAt(laid), path: laid.path?.map(grown) };
+}
+
 export const COTTAGES: readonly Cottage[] = [
   RECORDS_COTTAGE,
-  { x: -21.6, z: -6.2, facing: 0.62, size: 0.85, path: [[-19.4, -3.4], [-18.2, 1.0], [-17.8, 5.6]] },
+  ...([
+  // (this one, the next but two and the house of records moved apart, each a street from the next: `GROWN`)
+  { x: -23.2, z: -6.6, facing: 0.62, size: 0.85, path: [[-21.0, -3.8], [-19.0, 0.8], [-17.8, 5.6]] },
   { x: -16.5, z: -15.2, facing: 0.75, size: 0.7 },
   { x: -15.6, z: 15.6, facing: Math.PI - 0.35, size: 0.9, path: [[-14.8, 12.8], [-15.6, 9.8], [-17.0, 7.0]] },
   // (this one and the next but one moved aside for the training yard grown half again, its sides near them)
-  { x: -7.0, z: 19.0, facing: Math.PI + 0.42, size: 1, path: [[-5.2, 15.8], [-2.4, 11.6], [1.4, 7.2]] },
+  { x: -7.8, z: 19.0, facing: Math.PI + 0.42, size: 1, path: [[-6.0, 15.8], [-2.8, 11.6], [1.4, 7.2]] },
   { x: 19.2, z: 1.4, facing: Math.PI - 0.1, size: 1, path: [[19.0, -1.2], [18.6, -4.0], [18.0, -7.2]] },
   { x: 23.2, z: 8.4, facing: -2.3, size: 0.8, path: [[22.4, 6.4], [23.4, 1.5], [22.8, -3.6], [22.0, -7.4]] },
   { x: 14.6, z: -17.4, facing: -0.35, size: 0.9, path: [[13.6, -14.6], [15.8, -11.4], [17.6, -7.6]] },
+  ] as Cottage[]).map(grownCottage),
   // (last, so no house's cottage moves: the living room's wing behind the house of records)
   wingBehind(RECORDS_COTTAGE, 0, LIVING_WING.size, LIVING_WING.loft),
 ];
 
 /** the campfire's middle */
-export const CAMPFIRE: Spot = [-9.2, 10.4];
+export const CAMPFIRE: Spot = grown([-9.2, 10.4]);
+/** the campfire's seat logs: where round it (rad), how far out, their radii, length, their middles' height and the
+ *  seat's along them. Bedded into the ground (#756, from play: "Adjust Campfire Logs to Sit More Naturally in the
+ *  Ground Instead of Appearing to Float": radii 0.26 to 0.28 on a middle 0.26 up met the ground along one line):
+ *  2 cm thicker and 2 cm lower, the thick end 6 cm into the ground and the seat's top where it was, 0.49 m (sunk
+ *  alone to 0.46 m, the ranger's bow sat 5.5 cm off in his hand as he rose, `lab sit --seats bench`; under
+ *  `SEAT.low`, 0.45, it's a step). 2.5 m out (#931, from play: the hero couldn't walk between a log and the fire):
+ *  at 2.2 the gap between a log's circles and the fire's (1.0 m) was 0.86 m, under a hero's 0.9 (`HERO_RADIUS`) */
+export const CAMPFIRE_LOGS = { at: [0.4, 2.3, 4.2], out: 2.5, r: [0.28, 0.3], long: 1.7, y: 0.24, sit: 0.12 };
+/** the hall's portico: its columns (x either side of the terrace's middle, their row's z) and their shafts' radius */
+export const PORTICO = { x: [3.3, 5.6], z: -13.4, radius: 0.36 };
 
 /** A place a game may open at: where he stands, the way he and the camera face (rad about y: 0 faces +z). */
 export interface StartSpot { name: string; at: Spot; facing: number }
@@ -248,7 +275,7 @@ export const START_SPOTS: readonly StartSpot[] = [
   { name: 'at the training yard, its dummies before him', at: yardToWorld(YARD.gateAt, -YARD.halfZ - 1.6), facing: 0 },
 ];
 /** the notice board's middle, and the way it faces (rad, about y: 0 faces +z): beside the Thornwood's road, facing it */
-export const NOTICE = { x: -8.6, z: -1.6, facing: 0.25 };
+export const NOTICE = grownAt({ x: -8.6, z: -1.6, facing: 0.25 });
 /** how far either side of the door's middle the chest and the lectern stand, and their z: each in the corner of the
  *  door's frame and the portico's nearest column, its back to the wall's plinth course */
 const PORCH_CORNER = { x: 2.1, z: -13.95 };
