@@ -6,10 +6,17 @@ export interface MinimapCommand {
   only: string;
   /** the minimap's column put away at each stand, which every stand must catch */
   canary: boolean;
+  /** the Homestead's first picture alone, its pipelines held as he walks in (`roomShotWhole.ts`) */
+  shot: boolean;
 }
 
 /** `lab minimap`: the minimap pictured close up at a round of stands, a line a stand. */
 export async function minimapHere(lab: Lab, command: MinimapCommand): Promise<Report> {
+  if (command.shot) {
+    const { roomShotWhole } = await import('../roomShotWhole');
+    const { lines, problems, moments } = await roomShotWhole(lab, command.canary);
+    return { text: ["the Homestead's first picture", ...lines].join('\n'), problems, moments };
+  }
   const { minimapPictures } = await import('../minimapPictures');
   const { lines, problems, moments } = await minimapPictures(lab, command.only, command.canary);
   const head = `the minimap: ${lines.length} stands`;

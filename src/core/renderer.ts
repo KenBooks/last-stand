@@ -1117,6 +1117,10 @@ export const frameApart = {
     around?(draw: () => void): void;
     /** the scene alone: the labels, the outline and the panels left off it */
     sceneAlone?: boolean;
+    /** handed over only from a draw that left nothing out for a pipeline still compiling, asked again of the next
+     *  frame otherwise (the Homestead's minimap: its first picture, drawn as the room's pipelines compiled, was kept
+     *  blank) */
+    whole?: boolean;
   } | null,
 };
 /** The scene drawn from the camera of the picture asked for, and handed over; the game's own view set back. */
@@ -1143,8 +1147,13 @@ function drawApart(width: number, height: number, graded: Parameters<typeof draw
       overFrame.hidePanels();
     }
     const draw = (): void => drawRust(G.scene, ask.camera, G.time, width, height, gl, plain);
+    const unready = PIPELINES.unready;
     if (ask.around) ask.around(draw);
     else draw();
+    if (ask.whole && PIPELINES.unready !== unready) {
+      frameApart.take ??= ask;
+      return;
+    }
     const frame = rustFrame(frameRect().width, frameRect().height);
     if (frame) ask.taken(frame);
   } finally {

@@ -6,15 +6,25 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: 'the minimap pictured close up as the player sees it (the village by day and at midnight, the crypt and '
     + 'the Thornwood with foes round the hero at its reach), the whole screen at two of them, each checked drawn and '
-    + 'inside the window; `--ab` holds each picture to main\'s (`--only crypt` the stands so named)',
+    + 'inside the window; `--ab` holds each picture to main\'s (`--only crypt` the stands so named); `--shot` the '
+    + 'Homestead\'s picture as he walks in, within 3 frames and never from a draw left out',
   help: 'the minimap pictured close up in the village and each battleground; --ab beside main\'s',
   options: {
     only: { kind: 'text', usage: 'name', help: 'the stands whose name holds this alone' },
     canary: { kind: 'switch', help: 'the minimap\'s column put away at each stand, which each must catch' },
+    shot: {
+      kind: 'switch',
+      help: 'the Homestead\'s picture as he walks in, and again with its pipelines held as a busy GPU would; '
+        + '--canary plays both as they were',
+    },
     ...COMMON_OPTIONS,
   },
   async each(side, options) {
-    return side.command('minimapHere', { only: options.only ?? '', canary: Boolean(options.canary) });
+    return side.command('minimapHere', {
+      only: options.only ?? '',
+      canary: Boolean(options.canary),
+      shot: Boolean(options.shot),
+    });
   },
   finish(results, options, session) {
     return textWithPictureFiles(results, session.outFor('minimap'));

@@ -198,7 +198,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   2 m, under the loft's deck, and the loft's 2 m over its deck, the house round the loft and its stair greyed under
   it; the two fade by his height on the stair, in steps (`loftStep`; from the owner: "we need a 1st floor view and a
   2nd floor view... fade one into the other", "in 1st floor view we should only show 1st floor and stairs"). Taken
-  a floor a frame 0.6 s after he comes in or a curio moves (`decorShownRevision`), the ones before kept meanwhile.
+  a floor a frame as he comes in, and 0.6 s after a curio moves (`decorShownRevision`), the ones before kept
+  meanwhile; a draw that left anything out for a pipeline still compiling isn't kept, but asked again the next frame
+  (`frameApart`'s `whole`). Taken 0.6 s after he came in too, the minimap showed the bare planks of its plan till
+  then each time ("when homestead map initially loads it loads blank"); `lab minimap --shot` holds both.
   The wall's parts can't give the furniture: a room's still parts are merged by material. `lab minimap --only
   Homestead` (its stair and loft too).
 - `scale.ts`: a window dragged by its edge is fitted its scales at every size, live (#1236: "doing live browser

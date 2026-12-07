@@ -226,6 +226,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `resizeHud.ts`: `lab resize --hud` reads the HUD whole through leaving full screen and coming back, under a clock
   moved 2 ms a call so the frame's paints run out; it measures only where the HUD's scale changed (texts are kept
   across scales now: it asked for the atlas emptied, which no resize does any more).
+- `roomShotWhole.ts`: `lab minimap --shot`, the Homestead's minimap as he walks in, the page's time flowing and the
+  browser let go every frame (`LabClock.flow`): the frames till its picture comes (1, from 37), and in again with a
+  box of a blending of its own on the floor and every pipeline held back (`PIPELINES.hold`), no picture taken while
+  its draw is left out. Held without the box, nothing was left out: the lab's boot makes the room's pipelines ahead,
+  so a picture drawn blank as a busy GPU compiles never showed here (`--cold`, `--boot verylow` and `low` too).
+  Its canary plays both as they were (`ROOM_SHOT.atOnce`, `ROOM_SHOT.whole` false).
 - `rustAir.ts`, `airSwitch.ts`: the light in the air read by the frame with it against the frame without it (`docs/agents/air.md`): how far its blocks moved, its canary the level's cells none, and its mean light held under x1.05, its canary the first look, which brightened every place. A check that reads parts of the frame taken out turns the air off with them (`rustHouseRule.ts`: the houses hidden took their shadows out of the air, read as cover left); a page module reaches the switch through `airSwitch.ts`, which an A/B's main, with no air, loads.
 - `rustFlames.ts`, `rustStill.ts`: a check of the doorways' cull or the flames stands him in the hall turned to its
   door (`inHallLookingOut`, `lab village`'s stand): before its dais, his back to the door, the camera looks out of no
