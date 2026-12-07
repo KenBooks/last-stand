@@ -10,6 +10,7 @@ import * as shapes from '../engine/api/shapes/index.ts';
 import { G } from '../state';
 import { BETWEEN_ROOMS, HOUSES, roomAt, roomBehind, type RoomId } from '../data/houses';
 import type { Obstacle } from '../types';
+import { firesMoved } from './fire';
 import { DOORWAY, WALL_THICK, type Room } from './rooms';
 import { Wall } from './wall';
 
@@ -57,6 +58,8 @@ function joinRooms(inner: Room, front: Room): Room {
   scene.add(front.group);
   scene.updateMatrixWorld(true);
   moveInto(front, at);
+  // (its hearth's fire reads the world, and took its place as the room was built, before it was set here)
+  firesMoved(front.group, new Mat4().makeTranslation(0, 0, at));
   const wall = new Wall('village');
   wall.take(inner.wall, new Mat4());
   wall.take(front.wall, new Mat4().makeTranslation(0, 0, at));

@@ -9,7 +9,7 @@ import { rustLook } from '../engine/custom';
 import { emberLook, flameLook } from '../engine/looks/fire';
 import {
   ClampToEdgeWrapping, ColorRepresentation, CustomBlending, Frustum, Geometry, LinearFilter, LitMaterial, LookMaterial,
-  Mat4, mergeGeometries, Mesh, Node, OneFactor, OneMinusSrcAlphaFactor, PointLight, RedFormat, Sphere, Vec2, Vec3, Vec4,
+  Mat4, type Material, mergeGeometries, Mesh, Node, OneFactor, OneMinusSrcAlphaFactor, PointLight, RedFormat, Sphere, Vec2, Vec3, Vec4,
   VolumeTexture, WebGPUCoordinateSystem,
 } from '../engine/api/index.ts';
 import * as shapes from '../engine/api/shapes/index.ts';
@@ -268,6 +268,7 @@ const emberTime = { value: 0 };
 export function emberMat(centre: Vec3, radius: number, heat = 1): LitMaterial {
   const mat = new LitMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   const centreValue = { value: centre.clone() };
+  EMBER_CENTRES.set(mat, centreValue.value);
   const radiusValue = { value: radius };
   const heatValue = { value: heat };
   // (its char, ash and glow, and its sheen cut to a fifth: char is matte, and with a standard 4% sheen a metre under
@@ -319,6 +320,36 @@ function fireBoxVisible(world: Vec3, box: Vec3): boolean {
   return _fireFrustum.intersectsSphere(_fireSphere);
 }
 
+/** where each bed's and each charred log's glow is told to be, in the world (`emberMat`), by its material */
+const EMBER_CENTRES = new WeakMap<Material, Vec3>();
+/** For a harness (tools/lab): where `material`'s glow is told to be, if it's a bed's or a charred log's (the place
+ *  itself, so a canary can move it). */
+export const emberCentreOf = (material: Material): Vec3 | undefined => EMBER_CENTRES.get(material);
+/** what tells a fire's flames their place in the world again, by their mesh (`buildFire`) */
+const FLAMES_PLACED = new WeakMap<Node, () => void>();
+
+/**
+ * The fires under `root` told where they stand, once `root` has been moved `by` since they were built. A fire reads
+ * the world: its flames' shader (`uCentre`, its logs), its bed's and logs' glow (`emberMat`'s centre), its embers, its
+ * smoke and the fog over it, each taken as it's built. The Hall of Records is built as a room of its own and then set
+ * before the Living Room (houseScene.ts), and its hearth kept the place it was built at, 7.8 m back in the living room:
+ * no flames and no glow in its own hearth, its sparks rising in the other's (`lab village --only firesWhereTheyStand`,
+ * "1 of 28 fires' shaders told elsewhere").
+ */
+export function firesMoved(root: Node, by: Mat4): void {
+  const moved = new Set<Vec3>();
+  root.traverse((node) => {
+    FLAMES_PLACED.get(node)?.();
+    const material = (node as Mesh).material;
+    for (const one of Array.isArray(material) ? material : [material]) {
+      const centre = one && EMBER_CENTRES.get(one);
+      if (!centre || moved.has(centre)) continue;
+      moved.add(centre);
+      centre.applyMatrix4(by);
+    }
+  });
+}
+
 /** Builds the fire `spec` into `scene`: its bed, its flames, and the updater that burns them. */
 export function buildFire(scene: Node, spec: FireSpec, updaters: Updater[]): void {
   const { at, radius, height, light } = spec;
@@ -331,12 +362,17 @@ export function buildFire(scene: Node, spec: FireSpec, updaters: Updater[]): voi
   const flames = flameMat(radius, height, seed);
   // (the shader, the embers and the smoke read the world: laid out in a group turned and moved, as the yard's torches
   // are, the sparks rose from the group's own numbers, on the plaza, "weird particles like fire burning")
-  scene.updateWorldMatrix(true, false);
-  const inWorld = at.clone().applyMatrix4(scene.matrixWorld);
-  flames.uniforms.uCentre.value.copy(inWorld);
+  // (one vector, told again in place where the scene is moved after: the updater's embers, smoke and fog read it)
+  const inWorld = new Vec3();
+  const place = (): void => {
+    scene.updateWorldMatrix(true, false);
+    inWorld.copy(at).applyMatrix4(scene.matrixWorld);
+    flames.uniforms.uCentre.value.copy(inWorld);
+    knowLogs(flames.uniforms.uLogs.value, spec.logs ?? [], scene.matrixWorld, inWorld);
+  };
+  place();
   flames.uniforms.uGlow.value = spec.glow ?? 1;
   if (spec.bowl) flames.uniforms.uBowl.value = spec.bowl.map(([y, r]) => new Vec2(y, r));
-  knowLogs(flames.uniforms.uLogs.value, spec.logs ?? [], scene.matrixWorld, inWorld);
   const box = flameBox(radius, height);
   const volume = new Mesh(shapes.box(box.x * 2, box.y, box.z * 2).translate(0, box.y / 2, 0), flames);
   volume.userData.noMeshlets = true;
@@ -350,6 +386,7 @@ export function buildFire(scene: Node, spec: FireSpec, updaters: Updater[]): voi
   volume.name = 'flames';
   // (and on its uniforms, which the material it's drawn with doesn't show: `lab village --only firesStillInFog`)
   volume.userData.flames = flames.uniforms;
+  FLAMES_PLACED.set(volume, place);
   scene.add(volume);
   const lightAt = light.position.clone();
   const due = runPhase({ embers: 0, smoke: 0 });
