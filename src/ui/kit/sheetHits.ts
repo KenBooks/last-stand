@@ -50,12 +50,11 @@ const stacked = (node: Node): number => node.anchor ? 0
   : HIT_ORDER.positionedOver && node.panel.styled.position === 'absolute' ? 2 : 1;
 
 /** Each node in `node`'s tree shown as the pointer stands: over it or what's in it (CSS's `:hover`), pressing it
- *  (`:active`); whether any node's state changed. */
-export function showHovers(node: Node, over: Element | null, pressed: Element | null): boolean {
+ *  (`:active`); each node whose state changed put in `changed`. */
+export function showHovers(node: Node, over: Element | null, pressed: Element | null, changed: Node[]): void {
   const hovered = !!over && node.element.contains(over);
   const state = hovered ? (pressed && node.element.contains(pressed) ? 'down' : 'hover') : 'none';
-  let changed = state !== node.state;
+  if (state !== node.state) changed.push(node);
   node.state = state;
-  for (const kid of node.kids) changed = showHovers(kid, over, pressed) || changed;
-  return changed;
+  for (const kid of node.kids) showHovers(kid, over, pressed, changed);
 }

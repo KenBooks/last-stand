@@ -19,7 +19,7 @@ import {
   INVITE_MS, inviteHeldBy, inviteShown, inviteWaiting, joinWaiting, ONLINE_MS, putInviteAway, showInvite, showOnline,
 } from '../../../src/ui/screens/invite/invite';
 import { settleAnimations, TOUCH_FRAMES, type Found, type Planted } from './uiKit';
-import { linesOf } from './uiDecision';
+import { buttonRead } from './uiButtonRead';
 import { uiScales } from '../../../src/ui/scale';
 import { TARGET_TOP } from '../../../src/ui/targetFrame';
 import { boxOf as drawnBoxOf, type Lab } from './lab';
@@ -146,8 +146,9 @@ function toastFound(state: string): Found {
   }
   for (const button of document.querySelectorAll<HTMLElement>('#invite-toast .it-buttons .btn')) {
     const label = button.textContent?.trim() ?? '';
-    const height = button.getBoundingClientRect().height;
-    const count = linesOf(button);
+    // (as the engine draws it: the page's copy is out of sight, `inviteSheet.ts`)
+    const { lines: count, box: drawn } = buttonRead(button);
+    const height = drawn.height;
     const key = boxOf(`#invite-toast .${button.classList.contains('it-accept') ? 'it-accept' : 'it-decline'} .k`);
     lines.push(`  ${label}: ${count} line${count === 1 ? '' : 's'}, ${height.toFixed(1)} px tall, key ${key ? 'shown' : 'hidden'}`);
     if (count > 1) problems.push(`${state}: the button "${label}" runs onto ${count} lines`);
@@ -222,9 +223,13 @@ export async function inviteChecked(lab: Lab, state: string, canary: boolean, ac
   if (canary) {
     const toast = document.getElementById('invite-toast')!;
     const top = toast.style.top;
+    // (the engine draws it a frame or more after its page's top is written: read at once, the drawn toast still
+    // stood in its place)
     toast.style.top = '0px';
+    await lab.step(SHOW_FRAMES);
     found.problems.push(...toastFound(state).problems);
     toast.style.top = top;
+    await lab.step(SHOW_FRAMES);
   }
   const paused = await waitsUnderPause(lab, state);
   found.lines.push(...paused.lines);

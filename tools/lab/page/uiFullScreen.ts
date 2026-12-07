@@ -11,7 +11,7 @@
 // it's asked for, and leaving on Esc held opens nothing; where it can't, leaving unasked opens the pause menu, as the
 // Esc that left it; the page leaving on its own opens nothing. Its canary drops that Esc, which must be caught.
 import type { Lab, Pictured } from './lab';
-import { middleOf } from './lab';
+import { boxOf, middleOf } from './lab';
 import {
   AUTO_FULL_COOKIE, PROMPT_MS, armAutoFullScreen, autoFullArmed, hidePrompt, leaveFullScreen, keyboardLockState,
 } from '../../../src/ui/autoFullScreen';
@@ -74,6 +74,8 @@ function waitReal(ms: number): Promise<void> {
 
 /** The promise callbacks a request's answer runs, run. */
 const settle = (): Promise<void> => waitReal(0);
+/** the frames the engine takes to draw the prompt once it shows */
+const PROMPT_DRAWN_FRAMES = 3;
 
 /** A manual fullscreen control must not be preempted by the automatic capture listener on press. */
 async function manualControlOwnsPress(spy: FullScreenSpy, lines: string[], problems: string[]): Promise<void> {
@@ -109,8 +111,9 @@ function loadingZ(): number {
 
 /** Whether the prompt lies inside the window, with its button at least `least` css px tall. */
 function promptFits(least: number): string[] {
-  const box = document.getElementById('full-prompt')!.getBoundingClientRect();
-  const back = document.querySelector('#full-prompt .fp-back')!.getBoundingClientRect();
+  // (where the engine draws them: the page's are out of sight)
+  const box = boxOf(document.getElementById('full-prompt')!);
+  const back = boxOf(document.querySelector('#full-prompt .fp-back')!);
   const problems: string[] = [];
   if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) {
     problems.push(`autoFull: the prompt lies outside the window, ${box.left},${box.top} to ${box.right},${box.bottom}`);
@@ -153,6 +156,8 @@ async function mouseShowsPrompt(lab: Lab, spy: FullScreenSpy, lines: string[], p
   if (spy.asks - before !== 1) problems.push(`autoFull: a click asked for full screen ${spy.asks - before} times`);
   if (!shown) problems.push('autoFull: taken, the prompt never showed');
   if (autoFullArmed()) problems.push('autoFull: taken, the page still waits to ask');
+  // (read where the engine draws it, which it does at the next frames)
+  await lab.step(PROMPT_DRAWN_FRAMES);
   problems.push(...promptFits(document.body.classList.contains('touch') ? 40 : 20));
   if (shown) promptPictures.push(await lab.screen('autoFull: the prompt', []));
   await waitReal(PROMPT_MS + PROMPT_SLACK_MS);

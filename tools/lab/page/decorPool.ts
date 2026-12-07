@@ -17,6 +17,8 @@ import { HOUSES } from '../../../src/data/houses';
 import { heardHostDay, holdShopClock, shopShows, stockOf } from '../../../src/game/decorShop';
 import { unmergedPiece } from '../../../src/world/homeDecor';
 import type { Findings } from './decorStand';
+import { boxOf, type Lab } from './lab';
+import { scrollMore, scrollToEnd, scrollToTop } from '../../../src/ui/kit/drawn';
 
 /** the least the pool has, the shop's spots' ends (from Victor's review of #1076: "3-4" at a time), the least spots
  *  of the player's house, the cap's ends (the cap must stay below the house's spots) */
@@ -170,33 +172,41 @@ export function rotates(f: Findings, canary: boolean): void {
   if (asGuest !== hosts) f.problems.push('a guest showed its own day, not the host\'s');
 }
 
+/** the frames the kit takes to lay out again what changed (a card stretched, a scroll) */
+const LAID_OUT = 3;
+
 /** A box's size as "w x h" (px, rounded). */
 const sizeOf = (r: DOMRect): string => `${Math.round(r.width)}x${Math.round(r.height)}`;
 
 /** The placement menu's cards: one size, in a grid's columns (each card's left one of the first row's), their area a
  *  fixed height whatever it holds, the last card reachable by scrolling it; the room's markers one size. `canary`
  *  squeezes a card first (put back after). */
-export function menuListsRead(f: Findings, canary: boolean): void {
+export async function menuListsRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   const menu = document.getElementById('curios')!;
   const box = menu.querySelector<HTMLElement>('.cu-pieces')!;
   const cards = [...box.querySelectorAll<HTMLElement>('.cu-item')];
-  if (canary) cards[1].style.height = `${STRETCHED}px`;
-  const boxes = cards.map((card) => card.getBoundingClientRect());
+  const stretched = cards[1].parentElement!;
+  if (canary) stretched.style.height = `${STRETCHED}px`;
+  await lab.step(LAID_OUT);
+  const boxes = cards.map((card) => boxOf(card));
   const sizes = new Set(boxes.map(sizeOf));
   const top = Math.round(boxes[0].top);
   const columns = new Set(boxes.filter((r) => Math.round(r.top) === top).map((r) => Math.round(r.left)));
   const offColumn = boxes.filter((r) => !columns.has(Math.round(r.left))).length;
   const rows = new Set(boxes.map((r) => Math.round(r.top)));
-  box.scrollTop = box.scrollHeight;
-  const last = cards[cards.length - 1].getBoundingClientRect();
-  const view = box.getBoundingClientRect();
+  const scrolls = scrollMore(box) > 1;
+  scrollToEnd(box);
+  await lab.step(LAID_OUT);
+  const last = boxOf(cards[cards.length - 1]);
+  const view = boxOf(box);
   const reached = last.bottom <= view.bottom + 1 && last.top >= view.top - 1;
-  box.scrollTop = 0;
-  if (canary) cards[1].style.height = '';
+  scrollToTop(box);
+  if (canary) stretched.style.height = '';
+  await lab.step(LAID_OUT);
   const markers = new Set([...menu.querySelectorAll<HTMLElement>('.cu-marker')]
-    .map((marker) => sizeOf(marker.getBoundingClientRect())));
+    .map((marker) => sizeOf(boxOf(marker))));
   f.lines.push(`the menu's cards: ${cards.length} of ${[...sizes].join('/')} px in ${columns.size} columns and `
-    + `${rows.size} rows, ${box.scrollHeight > box.clientHeight ? 'scrolls' : 'fits'} `
+    + `${rows.size} rows, ${scrolls ? 'scrolls' : 'fits'} `
     + `in ${Math.round(view.height)} px, `
     + `the last ${reached ? 'reached' : 'out of reach'}; the room's markers ${[...markers].join('/')} px`);
   if (sizes.size > 1) f.problems.push(`the menu's cards aren't all one size (${[...sizes].join(', ')} px)`);

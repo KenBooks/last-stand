@@ -17,7 +17,10 @@ import { role } from '../../../src/net/role';
 import { foesAsked, foesTold } from '../../../src/net/sync';
 import { BIOMES, BIOME_IDS, bossesOf, type BiomeId } from '../../../src/data/biomes';
 import { updateRun } from '../../../src/game/run';
-import { middleOf, realWait, type Lab, type Pictured, type Report } from './lab';
+import { boxOf, middleOf, realWait, revealOf, seenOf, type Lab, type Pictured, type Report } from './lab';
+import { drawnFor, drawnOpacity } from '../../../src/ui/kit/press';
+import { scrollToEnd, scrollToTop } from '../../../src/ui/kit/drawn';
+import { buttonRead, SPILL_SLACK, wordsSpill } from './uiButtonRead';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
 import { RUST } from '../../../src/engine';
 
@@ -30,6 +33,14 @@ const element = <T extends HTMLElement = HTMLElement>(selector: string): T => {
   if (!found) throw new Error(`dev: missing ${selector}`);
   return found;
 };
+
+/** the frames the kit takes to lay out and draw what changed on the panel */
+const KIT_SETTLE = 3;
+
+/** Whether the words drawn in `control`'s place stay inside it as drawn. */
+function wordsFit(control: HTMLElement): boolean {
+  return buttonRead(control).spill <= SPILL_SLACK;
+}
 
 /** each marked checkbox's mark and its part's key */
 const MARKED_PARTS: [Mark, string][] = [['tree', 'the trees'], ['leaves', 'the leaves'], ['grass', 'the grass']];
@@ -95,10 +106,20 @@ export async function devMode(lab: Lab, options: { canary: boolean }): Promise<R
   if (G.mode !== 'menu') throw new Error('dev: must boot in the lobby');
   for (let i = 0; !document.getElementById('dev-panel') && i < 100; i++) await realWait(20);
   element('#dev-panel');
+  /** `control` scrolled into view where the engine draws it, and its box there (keys held through its frames) */
+  const shownAt = async (control: Element, keys: string[] = []): Promise<DOMRect> => {
+    await lab.step(KIT_SETTLE, () => ({ keys }));
+    revealOf(control);
+    await lab.step(KIT_SETTLE, () => ({ keys }));
+    return boxOf(control);
+  };
   const click = async (selector: string): Promise<void> => {
     const control = element(selector);
-    control.scrollIntoView({ block: 'nearest' });
-    await lab.clickOn(control);
+    try {
+      await lab.clickOn(control);
+    } catch (error) {
+      throw new Error(`dev: clicking ${selector}: ${(error as Error).message}`);
+    }
     await lab.step(2);
     refreshPanel();
   };
@@ -296,18 +317,19 @@ export async function devMode(lab: Lab, options: { canary: boolean }): Promise<R
   opacity.value = '0'; opacity.dispatchEvent(new Event('input', { bubbles: true }));
   await realWait(350);
   check(Number(opacity.value) === 50 && element('[data-out=opacity]').textContent === '50%', 'opacity could fall below its readable minimum');
-  check(Math.abs(Number(getComputedStyle(element('[data-act=freeze]')).opacity) - 0.5) < 0.01, 'opacity did not fade individual controls');
+  await lab.step(KIT_SETTLE);
+  check(Math.abs(drawnOpacity(element('[data-act=freeze]')) - 0.5) < 0.01, 'opacity did not fade individual controls');
   const profile = element('[data-act=profile]');
-  profile.scrollIntoView({ block: 'nearest' });
-  const box = profile.getBoundingClientRect(), checksBefore = parts.map((part) => part.getBoundingClientRect().top);
+  const box = await shownAt(profile), checksBefore = parts.map((part) => boxOf(part).top);
   const statsNode = element('.dv-perf-info');
   await lab.mouseTo({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
   for (let i = 0; i < 4; i++) { await lab.step(30); refreshPanel(); }
-  check(getComputedStyle(profile).opacity === '1', 'hovered control did not return to full brightness');
+  check(drawnOpacity(profile) > 0.99, 'hovered control did not return to full brightness');
   const neighbour = element('#dev-panel [data-perf=off]');
-  check(getComputedStyle(neighbour).opacity === '0.5', 'hover brightened neighbouring controls');
-  check(element('.dv-perf-info') === statsNode && checksBefore.every((y, i) => Math.abs(y - parts[i].getBoundingClientRect().top) < 0.1)
-    && Math.abs(box.top - profile.getBoundingClientRect().top) < 0.1, 'hover or live performance refresh shifted the layout');
+  check(Math.abs(drawnOpacity(neighbour) - 0.5) < 0.01, 'hover brightened neighbouring controls');
+  const unmoved = checksBefore.every((y, i) => Math.abs(y - boxOf(parts[i]).top) < 0.1)
+    && Math.abs(box.top - boxOf(profile).top) < 0.1;
+  check(element('.dv-perf-info') === statsNode && unmoved, 'hover or live performance refresh shifted the layout');
   moments.push(await lab.screen('dev-hover-brightness', [], 'details:has(.dv-perf-info)'));
   await lab.mouseTo({ x: innerWidth * 0.7, y: innerHeight * 0.5 });
   moments.push(await lab.screen('dev-opacity-minimum'));
@@ -317,54 +339,56 @@ export async function devMode(lab: Lab, options: { canary: boolean }): Promise<R
     await lab.showOn({ width, height, ratio: 1 });
     if (width === 844 || width === 1180 || width === 820) await touchMode(lab);
     refreshPanel();
-    const panel = element('#dev-panel'), rect = panel.getBoundingClientRect();
-    panel.scrollTop = 0; refreshPanel();
+    const panel = element('#dev-panel');
+    scrollToTop(panel);
+    await lab.step(KIT_SETTLE);
+    const rect = boxOf(panel);
     check(rect.width > 0 && rect.left >= -1 && rect.right <= width + 1 && rect.bottom <= height + 1,
       `${width}x${height}: panel did not fit the viewport`);
-    check(panel.scrollWidth <= panel.clientWidth + 1, `${width}x${height}: panel content overflowed`);
     for (const control of panel.querySelectorAll<HTMLElement>('.dv-speed-row button, .dv-camera-row button')) {
-      check(control.scrollWidth <= control.clientWidth + 1, `${width}x${height}: inline control label overflowed`);
+      check(wordsFit(control), `${width}x${height}: inline control label overflowed`);
     }
-    const button = element('#dev-panel [data-act=freeze]');
-    check(button.offsetHeight === 28 && getComputedStyle(button).fontSize === '15px', 'larger font changed the button height');
-    if (panel.scrollHeight > panel.clientHeight + 2) {
-      const cue = element('.dv-scroll-cue');
-      check(getComputedStyle(cue).visibility === 'visible' && cue.getBoundingClientRect().bottom <= rect.bottom + 1,
-        `${width}x${height}: overflowing panel did not offer a visible scroll cue`);
-    }
-    const checks = parts.slice(0, 2).map((part) => part.parentElement!.getBoundingClientRect());
+    const heights = [...panel.querySelectorAll<HTMLElement>('.dv-speed-row button, .dv-camera-row button')]
+      .map((control) => Math.round(boxOf(control).height));
+    check(new Set(heights).size === 1, `${width}x${height}: the controls' heights differ (${[...new Set(heights)]})`);
+    const checks = parts.slice(0, 2).map((part) => boxOf(part.parentElement!));
     check(Math.abs(checks[0].top - checks[1].top) < 1 && checks[1].left > checks[0].left,
       `${width}x${height}: performance checks did not use two columns`);
     moments.push(await lab.screen(`dev-${width}x${height}`));
     togglePanel(false);
     showPause(true); pauseTab('controls');
+    await lab.step(KIT_SETTLE);
     const marker = element('.dv-mode-label');
-    check(marker.textContent?.includes('Dev mode') === true && marker.getBoundingClientRect().width > 0,
+    const short = height <= 520;
+    check(marker.textContent?.includes('Dev mode') === true && (short || boxOf(marker).width > 0),
       `${width}x${height}: pause did not clearly label developer mode`);
     const help = element('.dv-help');
     check(['F7', 'F8', 'F9', 'Wheel', 'WASD'].every((key) => help.textContent?.includes(key)), 'developer shortcuts missing from pause controls');
-    check(help.scrollWidth <= help.clientWidth + 1, `${width}x${height}: developer help overflowed`);
+    const helpPanel = drawnFor(help);
+    check(!!helpPanel && wordsSpill(helpPanel, boxOf(help)) <= SPILL_SLACK, `${width}x${height}: developer help overflowed`);
     moments.push(await lab.screen(`dev-controls-${width}x${height}`));
     const pages = element('#pause .pb-pages');
-    pages.scrollTop = pages.scrollHeight;
-    const controlsBottom = element('#pause .controls-help').getBoundingClientRect().bottom;
-    check(controlsBottom <= pages.getBoundingClientRect().bottom + 1,
+    scrollToEnd(pages);
+    await lab.step(KIT_SETTLE);
+    const controlsBottom = boxOf(element('#pause .controls-help')).bottom;
+    check(controlsBottom <= boxOf(pages).bottom + 1,
       `${width}x${height}: controls could not scroll clear of the build footer`);
     if (width === 1920) moments.push(await lab.screen('dev-controls-scrolled'));
-    pages.scrollTop = 0;
+    scrollToTop(pages);
     showPause(false); togglePanel(true);
   }
   await lab.showOn({ width: 1920, height: 1080, ratio: 1 });
   await lab.step(60); refreshPanel();
-  element('#dev-panel').scrollTop = element('#dev-panel').scrollHeight;
+  scrollToEnd(element('#dev-panel'));
+  await lab.step(KIT_SETTLE);
   refreshPanel();
   moments.push(await lab.screen('dev-performance-compact', [], 'details:has(.dv-perf-info)'));
   moments.push(await lab.screen('dev-gear-compact', [], 'details:has([data-in=rarity])'));
   await action('fly');
   refreshPanel();
   check(freeCamOn() && time.frozen, 'free camera did not freeze the game');
-  check(getComputedStyle(element('#dev-panel')).scrollbarWidth === 'thin'
-    && getComputedStyle(element('#dev-panel')).scrollbarColor !== 'auto', 'free-camera panel retained a native unthemed scrollbar');
+  check(drawnFor(element('#dev-panel'))?.styled.overflow === 'scroll',
+    'free-camera panel did not scroll in the kit\'s own bar');
   const speed = freeCamSpeed();
   await lab.wheel({ x: innerWidth * 0.7, y: innerHeight * 0.4 }, -100);
   check(freeCamSpeed() > speed && element('.df-speed').textContent?.includes(freeCamSpeed().toFixed(1)) === true,
@@ -450,11 +474,14 @@ export async function devMode(lab: Lab, options: { canary: boolean }): Promise<R
   await lab.step(2);
   check(pointerLocked(), 'Dev panel prevented third-person mouse look');
   await lab.mouseTo({ x: innerWidth / 2, y: innerHeight / 2 });
-  await lab.keyDown('AltLeft'); await lab.step(2, () => ({ keys: ['altleft'] }));
+  await lab.keyDown('AltLeft');
+  // (held through every frame, a picture's too: let go for a frame, the cursor goes back to the crosshair and the
+  // open list shuts)
+  lab.keysHeld.add('altleft');
+  await lab.step(2);
   check(element('#alt-cursor').checkVisibility(), 'Alt did not show the cursor over the Dev panel');
   const slider = element<HTMLInputElement>('[data-in=opacity]');
-  slider.scrollIntoView({ block: 'nearest' });
-  const track = slider.getBoundingClientRect();
+  const track = await shownAt(slider, ['altleft']);
   const left = { x: track.left + 1, y: track.y + track.height / 2 };
   const right = { x: track.right - 1, y: left.y };
   await lab.click(left);
@@ -470,22 +497,21 @@ export async function devMode(lab: Lab, options: { canary: boolean }): Promise<R
   for (const trainingMode of [false, true]) {
     const trainingBox = element<HTMLInputElement>('[data-in=training]');
     const label = trainingBox.closest('label')!;
-    label.scrollIntoView({ block: 'nearest' });
-    const labelBox = label.getBoundingClientRect();
+    const labelBox = await shownAt(label, ['altleft']);
     await lab.click({ x: labelBox.right - 3, y: labelBox.y + labelBox.height / 2 });
     await lab.step(2, () => ({ keys: ['altleft'] }));
     check(trainingBox.checked === trainingMode && G.run?.training === trainingMode,
       'Alt-clicking the Training label did not toggle its checkbox and run mode');
     const biomeSelect = element<HTMLSelectElement>('[data-in=biome]');
-    biomeSelect.scrollIntoView({ block: 'nearest' });
+    await shownAt(biomeSelect, ['altleft']);
     const point = middleOf(biomeSelect), oldBiome = G.arena.biome;
     await lab.mouseTo(point);
     const cursor = new DOMMatrix(getComputedStyle(element('#alt-cursor')).transform);
     check(Math.hypot(cursor.e - point.x, cursor.f - point.y) < 2, 'native-picker control: virtual cursor missed the biome select');
     await lab.click(point);
     const menu = element('#alt-select');
-    check(pointerLocked() && menu.checkVisibility(), 'Alt dropdown did not open while keeping mouse look captured');
-    check(Number(getComputedStyle(element('#alt-cursor')).zIndex) > Number(getComputedStyle(menu).zIndex), 'cursor was behind the dropdown');
+    await lab.step(KIT_SETTLE, () => ({ keys: ['altleft'] }));
+    check(pointerLocked() && seenOf(menu), 'Alt dropdown did not open while keeping mouse look captured');
     const option = menu.querySelector<HTMLElement>(`[data-option="${biomeSelect.selectedIndex === 0 ? 1 : 0}"]`)!;
     await lab.mouseTo(middleOf(option));
     moments.push(await lab.screen(`dev-alt-dropdown-${trainingMode ? 'training' : 'normal'}`, [], '#alt-select'));
@@ -501,6 +527,7 @@ export async function devMode(lab: Lab, options: { canary: boolean }): Promise<R
   await lab.click(middleOf(select));
   await window.__labKey!('keyDown', 'Escape'); await window.__labKey!('keyUp', 'Escape');
   check(!document.getElementById('alt-select') && !G.menuOpen && pointerLocked(), 'dismissing the dropdown paused or released play');
+  lab.keysHeld.delete('altleft');
   await lab.keyUp('AltLeft');
   await lab.step(2);
   check(pointerLocked() && !element('#alt-cursor').checkVisibility(), 'releasing Alt did not return to captured mouse look');

@@ -5,6 +5,7 @@
 // the quest complete. From play: the hunt ended unnoticed as its tenth page was taken, a
 // "Quest complete" card before anything was handed in; now this card is its end. Enter, Space, Escape or its button
 // (Take it to the records) put it away; it's a dialog as the talk is (ui/dialogs.ts), so mouse look lets go while it's up.
+import { drawArtifact } from './artifactSheet';
 import { on } from '../../../events';
 import { sfx } from '../../../core/audio';
 import { wasPressed } from '../../../core/input';
@@ -39,6 +40,7 @@ screen({
   init() {
     const card = box();
     if (!card) return;
+    drawArtifact();
     card.querySelector<HTMLButtonElement>('.af-ok')!.addEventListener('click', (e) => {
       e.stopPropagation();
       closeArtifact();

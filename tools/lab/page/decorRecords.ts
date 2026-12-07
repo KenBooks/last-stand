@@ -9,7 +9,7 @@
 // stores one. Pictured: the room from above, the mantel, each bookcase's top and the desk walking up and from above,
 // the menu, each piece shown close up.
 import { Box3, Mesh, Node, Raycaster, Vec3, boundsOf } from './sceneApi.ts';
-import { realWait, type Lab } from './lab';
+import { boxOf, middleOf, realWait, revealOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import { DECOR, DECOR_IDS, DISPLAY_MOST, DISPLAY_SPOTS, type DecorId, type SpotId } from '../../../src/data/decor';
 import { furnitureDressed } from './decorFurniture';
@@ -305,23 +305,27 @@ async function moveIn(lab: Lab, piece: DecorId, spot: SpotId): Promise<void> {
   await answerReplace(lab, true);
 }
 
-/** The middle of `element` (css px). */
-function middle(element: Element): { x: number; y: number } {
-  const box = element.getBoundingClientRect();
-  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+/** the frames the kit takes to lay out again what changed (a scroll) */
+const LAID_OUT = 3;
+
+/** A point on the room's first wall's top left corner, bare of markers (css px). */
+function cornerOf(): { x: number; y: number } {
+  const wall = boxOf(menu().querySelector<HTMLElement>('.cu-wall')!);
+  return { x: wall.left + 3, y: wall.top + 3 };
 }
 
 /** how many moves a drag takes from its card to its marker, past the menu's few px before a press is a drag */
 const DRAG_MOVES = 6;
 
-/** Curio `piece`'s card dragged by the mouse onto `spot`'s marker and let go. `blocked` lets the marker take no
- *  pointer, as a drop that finds no marker under it. */
+/** Curio `piece`'s card dragged by the mouse onto `spot`'s marker and let go. `blocked` lets the
+ *  card go on bare wall, as a drop that finds no marker under it. */
 async function dragOnto(lab: Lab, piece: DecorId, spot: SpotId, blocked: boolean): Promise<void> {
-  cardOf(piece).scrollIntoView({ block: 'nearest' });
-  markerOf(spot).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const from = middle(cardOf(piece));
-  const to = middle(markerOf(spot));
-  if (blocked) markerOf(spot).style.pointerEvents = 'none';
+  revealOf(cardOf(piece));
+  revealOf(markerOf(spot));
+  await lab.step(LAID_OUT);
+  const from = middleOf(cardOf(piece));
+  // (blocked: let go on the room's bare corner, as a drop that finds no marker under it)
+  const to = blocked ? cornerOf() : middleOf(markerOf(spot));
   await lab.mouseDown(from);
   for (let i = 1; i <= DRAG_MOVES; i++) {
     const t = i / DRAG_MOVES;
@@ -333,15 +337,14 @@ async function dragOnto(lab: Lab, piece: DecorId, spot: SpotId, blocked: boolean
   await lab.mouseUp(to);
   await lab.step(SETTLE);
   await answerReplace(lab, true);
-  if (blocked) markerOf(spot).style.pointerEvents = '';
   menu().dataset.labDrag = `${ghost ? 'ghost' : 'no ghost'}, ${lit ? 'lit' : 'unlit'}`;
 }
 
 /**
  * A stored curio's card dragged onto a held spot's marker (from Kenneth's round 16: "also allow dragging a card onto a
  * marker on desktop"): its picture follows the mouse, the marker under it lit, and let go there the curio stands on it,
- * saved, what was there to storage; one dragged and let go over bare wall changes nothing. `canary` lets the marker
- * take no pointer as the card is dropped on it.
+ * saved, what was there to storage; one dragged and let go over bare wall changes nothing. `canary` lets the card go
+ * on bare wall in the marker's place.
  */
 async function dragRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   const now = spotsNow(DECOR_IDS[0]);
@@ -358,15 +361,14 @@ async function dragRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   // (dragged to the room's corner, over no marker, and let go: nothing changes)
   const after = JSON.stringify([...arrangementOf(G.profile)]);
   const other = spotsNow(DECOR_IDS[0]).stored[0];
-  const corner = menu().querySelector<HTMLElement>('.cu-wall')!.getBoundingClientRect();
-  const from = middle(cardOf(other));
+  const corner = cornerOf();
+  const from = middleOf(cardOf(other));
   await lab.mouseDown(from);
   for (let i = 1; i <= DRAG_MOVES; i++) {
-    await lab.mouseTo({ x: from.x + (corner.left + 3 - from.x) * i / DRAG_MOVES,
-      y: from.y + (corner.top + 3 - from.y) * i / DRAG_MOVES });
+    await lab.mouseTo({ x: from.x + (corner.x - from.x) * i / DRAG_MOVES, y: from.y + (corner.y - from.y) * i / DRAG_MOVES });
     await lab.step(1);
   }
-  await lab.mouseUp({ x: corner.left + 3, y: corner.top + 3 });
+  await lab.mouseUp(corner);
   await lab.step(SETTLE);
   const kept = JSON.stringify([...arrangementOf(G.profile)]) === after;
   f.lines.push(`the ${other} dragged to bare wall and let go: ${kept ? 'nothing moved' : 'the arrangement changed'}`);
@@ -378,7 +380,7 @@ async function dragRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
 
 /** Whether the menu's box lies within the window. */
 function menuWithinWindow(): boolean {
-  const box = menu().querySelector('.cu-box')!.getBoundingClientRect();
+  const box = boxOf(menu().querySelector('.cu-box')!);
   return box.left >= -1 && box.top >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1;
 }
 
@@ -415,7 +417,7 @@ async function chooseFirstRead(lab: Lab, f: Findings, canary: boolean, size: DOM
   if (!lit) f.problems.push('a spot clicked first left the curios\' column unlit');
   if (!stepNow) f.problems.push('the curios\' step isn\'t lit with none chosen');
   if (moved) f.problems.push('an empty spot clicked with no curio chosen changed the arrangement');
-  const box = menu().querySelector('.cu-box')!.getBoundingClientRect();
+  const box = boxOf(menu().querySelector('.cu-box')!);
   if (Math.abs(box.width - size.width) > 1 || Math.abs(box.height - size.height) > 1) {
     f.problems.push('the curios menu changed its size as it asked for a curio first');
   }
@@ -433,13 +435,14 @@ async function chooseFirstTapped(lab: Lab, f: Findings, empty: SpotId): Promise<
   menu().querySelector('.cu-said')!.textContent = '';
   await turnTo(lab, 'spots', true);
   const marker = markerOf(empty);
-  marker.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const at = marker.getBoundingClientRect();
+  revealOf(marker);
+  await lab.step(LAID_OUT);
+  const at = boxOf(marker);
   await lab.tap({ x: at.left + at.width / 2, y: at.top + at.height / 2 });
   await lab.step(2);
   const touch = document.body.classList.contains('touch');
   const lit = menu().querySelector<HTMLElement>('.cu-nudge')!.getAnimations().some((a) => a.playState === 'running');
-  const size = markerOf(empty).getBoundingClientRect().width;
+  const size = boxOf(markerOf(empty)).width;
   const tip = menu().querySelector('.cu-peek:not(.hidden) .cu-peek-head')?.textContent ?? '';
   f.lines.push(`the menu by touch: ${empty}'s marker tapped with no curio chosen: said "${said()}", the cards `
     + `${lit ? 'lit' : 'not lit'}, markers ${Math.round(size)} px ${touch ? '(touch mode)' : '(not in touch mode)'}`
@@ -458,7 +461,8 @@ function spotsNow(not: DecorId): { held: SpotId; empty: SpotId | null; stored: D
   const shown = arrangementOf(G.profile);
   const held = [...shown].find(([, id]) => id !== not)![0];
   const empty = (Object.keys(DISPLAY_SPOTS) as SpotId[]).find((spot) => !shown.has(spot)) ?? null;
-  const stored = DECOR_IDS.filter((id) => ![...shown.values()].includes(id));
+  // (a special curio, Hollis's Circlet, is in the menu only once its hunt is done: never one of these)
+  const stored = DECOR_IDS.filter((id) => !DECOR[id].special && ![...shown.values()].includes(id));
   return { held, empty, stored };
 }
 
@@ -482,8 +486,8 @@ async function menuUsed(lab: Lab, f: Findings, canary: boolean): Promise<void> {
     return;
   }
   if (!menuWithinWindow()) f.problems.push('the curios menu leaves the window');
-  const size = menu().querySelector('.cu-box')!.getBoundingClientRect();
-  menuListsRead(f, canary);
+  const size = boxOf(menu().querySelector('.cu-box')!);
+  await menuListsRead(lab, f, canary);
   await menuTextRead(lab, f, canary);
   await lab.mouseTo({ x: 2, y: 2 });
   await lab.step(2);
@@ -528,7 +532,7 @@ async function menuUsed(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   const stored = !arrangementOf(G.profile).has(awaySpot);
   f.lines.push(`Put away the ${away}: ${stored ? 'in storage' : 'still shown'}, ${arrangementOf(G.profile).size} shown`);
   if (!stored) f.problems.push(`Put away left the ${away} shown`);
-  const moved = menu().querySelector('.cu-box')!.getBoundingClientRect();
+  const moved = boxOf(menu().querySelector('.cu-box')!);
   if (Math.abs(moved.width - size.width) > 1 || Math.abs(moved.height - size.height) > 1) {
     f.problems.push('the curios menu changed its size as curios moved');
   }

@@ -7,6 +7,7 @@
 // again or walking off put it away; it's a dialog (ui/dialogs.ts), so mouse look lets go while it's up. The list
 // scrolls within the box where a screen is short.
 import { screen } from '../../screenKit';
+import { scrollToTop } from '../../kit/drawn';
 import { dialog } from '../../dialogs';
 import { villageUse } from '../../../game/villageUses';
 import { showVillageCard } from '../../villageCard';
@@ -14,6 +15,7 @@ import { openPanels } from '../../menus';
 import { sfx } from '../../../core/audio';
 import { idOpen } from '../../domCache';
 import { CONTRIBUTORS, initialsOf, type Contributor } from '../../../data/contributors';
+import { drawContributors } from './contributorsSheet';
 
 declare module '../../../data/village' {
   interface VillageUses { contributors: true }
@@ -56,8 +58,11 @@ function markOf(url: string): string | undefined {
   return MARKS[host === 'twitter.com' ? 'x.com' : host];
 }
 
-/** Where `who`'s GitHub picture is fetched from: their profile's, as it is now (GitHub sends it on from there). */
-export const avatarUrl = (who: Contributor): string => `https://github.com/${encodeURIComponent(who.login)}.png?size=144`;
+/** Where `who`'s GitHub picture is fetched from: their profile's, as it is now, from GitHub's avatars' host, which
+ *  lets any page draw it (`github.com/<login>.png` redirects there, and its redirect says nothing of that, so a
+ *  picture asked for anyone through it never came, and one asked without could never reach the engine's canvas). */
+export const avatarUrl = (who: Contributor): string =>
+  `https://avatars.githubusercontent.com/${encodeURIComponent(who.login)}?size=144`;
 
 /** `who`'s face: their shield, and their GitHub picture over it once it has come (`fetchAvatars` asks for it). */
 function face(who: Contributor): HTMLElement {
@@ -67,6 +72,7 @@ function face(who: Contributor): HTMLElement {
   img.alt = '';
   img.decoding = 'async';
   img.referrerPolicy = 'no-referrer';
+  img.crossOrigin = 'anonymous';
   img.dataset.src = avatarUrl(who);
   img.addEventListener('load', () => f.classList.add('pictured'), { once: true });
   img.addEventListener('error', () => img.remove(), { once: true });
@@ -127,7 +133,7 @@ export function showContributors(on: boolean): void {
   if (!b || b.classList.contains('hidden') === !on) return;
   b.classList.toggle('hidden', !on);
   if (on) {
-    b.querySelector<HTMLElement>('.cb-list')!.scrollTop = 0;
+    scrollToTop(b.querySelector('.cb-list')!);
     fetchAvatars(b);
   }
   sfx.click();
@@ -137,6 +143,7 @@ screen({
   init() {
     const b = box();
     if (!b) return;
+    drawContributors();
     b.querySelector('.cb-list')!.replaceChildren(...CONTRIBUTORS.map(card));
     b.querySelector<HTMLButtonElement>('.cb-close')!.addEventListener('click', (e) => {
       e.stopPropagation();

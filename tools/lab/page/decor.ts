@@ -8,7 +8,7 @@
 // spots on the room's own furniture, the placement menu) is `decorRecords.ts`. No pipeline is made in either room;
 // each is counted and pictured. `--canary` plants a fault in each check, which it must catch.
 import { Box3, Node, Vec3, boundsOf } from './sceneApi.ts';
-import type { Lab, Pictured, Report } from './lab';
+import { boxOf, type Lab, type Pictured, type Report } from './lab';
 import { G } from '../../../src/state';
 import {
   CURIO_WORTH, DECOR, DECOR_IDS, priceTag, rarityCount, SHOP_SPOT_DEFS, SHOP_SPOTS, shopSpotTop, type CurioRarity, type DecorId,
@@ -75,12 +75,13 @@ function gearOf(): Item[] {
     ...of('legendary', LEGENDARIES), ...of('ascendant', ASCENDANTS), ...of('ultimate', ULTIMATES)];
 }
 
-/** The card's box's size on the screen (css px). */
-const cardSize = (): DOMRect => card().querySelector('.db-box')!.getBoundingClientRect();
+/** The card's box on the screen as drawn (css px). */
+const cardSize = (): DOMRect => boxOf(card().querySelector('.db-box')!);
 
 /** Whether the card's box lies within the window. */
 function cardWithinWindow(): boolean {
-  const box = card().querySelector('.db-box')!.getBoundingClientRect();
+  const box = cardSize();
+  if (!box.width) return false;
   return box.left >= -1 && box.top >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1;
 }
 

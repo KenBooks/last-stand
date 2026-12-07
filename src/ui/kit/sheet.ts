@@ -408,7 +408,12 @@ export class SheetTree implements Forwarded {
 
   /** Each node shown as the pointer stands: over it or what's in it (CSS's `:hover`), pressing it (`:active`). */
   hovers(over: Element | null, pressed: Element | null): void {
-    if (showHovers(this.root, over, pressed)) this.dirty = true;
+    const changed: Node[] = [];
+    showHovers(this.root, over, pressed, changed);
+    // (each followed again: a frame that follows only what isn't settled passed a settled button by, and its
+    // `:hover` never showed, `lab dev`'s hovered control)
+    for (const node of changed) this.wake(node);
+    if (changed.length) this.dirty = true;
     if (over && this.root.element.contains(over)) {
       // (a divider's resize cursor is the engine's split's: `press.ts`)
       const hand = over.closest('button:not(:disabled), [draggable="true"], a, label, select');

@@ -27,6 +27,8 @@ import { openPanels, renderMenu } from '../../menus';
 import { showVillageCard } from '../../villageCard';
 import { screen } from '../../screenKit';
 import { picture } from '../../curioPicture';
+import { scrollToTop } from '../../kit/drawn';
+import { drawDecor } from './decorSheet';
 import type { Item } from '../../../types';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -173,7 +175,7 @@ function showOne(spot: number): void {
   bought = false;
   autoFill();
   $('#decor-buy .db-said').textContent = '';
-  $('#decor-buy .db-given').scrollTop = 0;
+  scrollToTop($('#decor-buy .db-given'));
   showView('one');
   render();
 }
@@ -235,12 +237,13 @@ villageUse('decor', {
 // (a screen of its own, started by ui/screens.ts: Leave or Done puts it away)
 screen({
   init() {
+    drawDecor();
     $('#decor-buy .db-buy').onclick = () => buy();
     $('#decor-buy .db-fill').onclick = () => {
       sfx.click();
       autoFill();
       render();
-      $('#decor-buy .db-given').scrollTop = 0;
+      scrollToTop($('#decor-buy .db-given'));
     };
     $('#decor-buy .db-back').onclick = () => {
       sfx.click();

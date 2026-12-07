@@ -8,7 +8,7 @@
 // Each is pictured. `--canary` points at an empty marker for the picture and for the filled marker's card, puts a
 // curio by another after Auto-place and points at bare wall for the name, which it must catch.
 import { Box3, Vec3, boundsOf } from './sceneApi.ts';
-import type { Lab } from './lab';
+import { boxOf, revealOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import { AUTO_PLACE, DECOR, DECOR_IDS, DISPLAY_SPOTS, type DecorId, type SpotId } from '../../../src/data/decor';
 import { arrangementOf, keepArrangement, slotCopies, slotDecor } from '../../../src/loot/decor';
@@ -37,11 +37,14 @@ const CANARY_UP = 0.6;
 
 const menu = (): HTMLElement => document.getElementById('curios')!;
 const menuShown = (): boolean => !menu().classList.contains('hidden');
+/** the frames the kit takes to lay out again what changed (a scroll, a button moved) */
+const LAID_OUT = 3;
 const said = (): string => menu().querySelector('.cu-said')?.textContent ?? '';
 const tooltip = (): HTMLElement => document.getElementById('tooltip')!;
 /** the picture's card, a blank one where the menu has made none yet */
 const peekCard = (): HTMLElement => menu().querySelector<HTMLElement>('.cu-peek') ?? document.createElement('div');
-const boxOf = (sel: string): DOMRect => menu().querySelector(sel)!.getBoundingClientRect();
+/** The box of the menu's element `sel` as drawn. */
+const boxAt = (sel: string): DOMRect => boxOf(menu().querySelector(sel)!);
 
 /** The line of curio `id` in the menu's list (its tick and its row). */
 function lineOf(id: DecorId): HTMLElement {
@@ -85,14 +88,13 @@ async function openMenu(lab: Lab): Promise<boolean> {
 
 /** A curio's card pointed at: its picture beside it, drawn, in the window. The canary points at an empty marker. */
 async function pictureRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
-  lineOf(PICTURED).scrollIntoView({ block: 'center' });
-  // (its scroll's event let come first: the browser sends it at its next frame, and the list's scroll puts the
-  // picture away, so pointed at before it the picture went as the screen was pictured)
-  await window.__labClock.realFrame();
-  await lab.step(2);
+  revealOf(lineOf(PICTURED));
+  // (its scroll let come first: the list's scroll puts the picture away, so pointed at before it the picture went as
+  // the screen was pictured)
+  await lab.step(LAID_OUT);
   const row = canary ? menu().querySelector<HTMLElement>('.cu-marker:not(.filled)')!
     : lineOf(PICTURED).querySelector<HTMLElement>('.cu-item')!;
-  const r = row.getBoundingClientRect();
+  const r = boxOf(row);
   await lab.mouseTo({ x: r.left + r.width * 0.4, y: r.top + r.height / 2 });
   let frames = 0;
   const img = (): HTMLImageElement | null => menu().querySelector(`.cu-peek img[data-curio="${PICTURED}"]`);
@@ -100,7 +102,7 @@ async function pictureRead(lab: Lab, f: Findings, canary: boolean): Promise<void
   const shown = !peekCard().classList.contains('hidden') && !!img();
   const pic = portraitMade(`curio:${PICTURED}`);
   const share = pic ? drawnShare(pic) : 0;
-  const box = peekCard().getBoundingClientRect();
+  const box = boxOf(peekCard());
   f.lines.push(`the ${PICTURED} pointed at in the list: its picture ${shown ? 'shown' : 'not shown'} after ${frames} frames, `
     + `${Math.round(share * 100)}% of it drawn, ${box && inWindow(box) ? 'inside' : 'outside'} the window`);
   if (!shown || !img()?.src) f.problems.push(`no picture by the ${PICTURED} pointed at in the curios menu`);
@@ -123,9 +125,9 @@ async function spotCardRead(lab: Lab, f: Findings, canary: boolean): Promise<voi
   const [spot, id] = [...arrangementOf(G.profile)][0];
   const pointed = canary ? menu().querySelector<HTMLElement>('.cu-marker:not(.filled)')!
     : menu().querySelector<HTMLElement>(`.cu-marker[data-spot="${spot}"]`)!;
-  pointed.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  await window.__labClock.realFrame();
-  const r = pointed.getBoundingClientRect();
+  revealOf(pointed);
+  await lab.step(LAID_OUT);
+  const r = boxOf(pointed);
   await lab.mouseTo({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
   const pictured = (): boolean => !!menu().querySelector(`.cu-peek img[data-curio="${id}"]`)?.getAttribute('src');
   for (let frames = 0; !canary && frames < PICTURE_FRAMES && !pictured(); frames++) await lab.step(1);
@@ -136,7 +138,7 @@ async function spotCardRead(lab: Lab, f: Findings, canary: boolean): Promise<voi
   if (!shown || head !== DISPLAY_SPOTS[spot].name || named !== DECOR[id].name) {
     f.problems.push(`a marker pointed at didn't name its spot and the ${id} on it ("${head}", "${named}")`);
   }
-  if (shown && !inWindow(peekCard().getBoundingClientRect())) f.problems.push('a marker\'s card leaves the window');
+  if (shown && !inWindow(boxOf(peekCard()))) f.problems.push('a marker\'s card leaves the window');
   f.moments.push(await lab.screen('decor-menu-spot-card', [`the ${DISPLAY_SPOTS[spot].name} pointed at: its card`]));
   await lab.mouseTo({ x: 2, y: 2 });
   await lab.step(2);
@@ -149,15 +151,17 @@ const overlap = (a: DOMRect, b: DOMRect): boolean =>
 /**
  * Auto-place's place: at the menu's top left, beside the title (from play, Kenneth's: "top of page left"), inside the
  * window and the menu's box, over the lists and covering neither them nor the title, out of the row of Put away and
- * Done. Its canary stands it in the lists' place.
+ * Done. Its canary moves it into the lists.
  */
-function autoButtonRead(f: Findings, canary: boolean): void {
+async function autoButtonRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   const auto = menu().querySelector<HTMLButtonElement>('.cu-auto')!;
-  if (canary) Object.assign(auto.style, { position: 'relative', top: `${boxOf('.cu-cols').top - boxOf('.cu-auto').top + 30}px` });
-  const button = boxOf('.cu-auto');
-  const box = boxOf('.cu-box');
-  const title = boxOf('.sm-title');
-  const lists = boxOf('.cu-cols');
+  const home = auto.parentElement!;
+  if (canary) menu().querySelector('.cu-cols')!.prepend(auto);
+  if (canary) await lab.step(LAID_OUT);
+  const button = boxAt('.cu-auto');
+  const box = boxAt('.cu-box');
+  const title = boxAt('.sm-title');
+  const lists = boxAt('.cu-cols');
   const inWindow = button.left >= 0 && button.top >= 0 && button.right <= innerWidth && button.bottom <= innerHeight;
   const inBox = button.left >= box.left && button.right <= box.right && button.top >= box.top && button.bottom <= box.bottom;
   const leftSide = button.right <= box.left + box.width / 2 && button.right <= title.left;
@@ -169,13 +173,13 @@ function autoButtonRead(f: Findings, canary: boolean): void {
   if (!leftSide || button.bottom > lists.top) f.problems.push('Auto-place isn\'t at the menu\'s top left');
   if (overlap(button, title) || overlap(button, lists)) f.problems.push('Auto-place covers the title or the lists');
   if (inRow) f.problems.push('Auto-place is still in the row of Put away and Done');
-  if (canary) auto.style.removeProperty('position');
-  if (canary) auto.style.removeProperty('top');
+  if (canary) home.prepend(auto);
+  if (canary) await lab.step(LAID_OUT);
 }
 
 /** The ticks and Auto-place: none ticked holds it off; all but one, it lays them out, spread. */
 async function autoRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
-  const size = boxOf('.cu-box');
+  const size = boxAt('.cu-box');
   const all = menu().querySelector<HTMLInputElement>('.cu-all input')!;
   const auto = menu().querySelector<HTMLButtonElement>('.cu-auto')!;
   if (all.checked) await lab.clickOn(all);
@@ -186,8 +190,8 @@ async function autoRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   if (!auto.disabled) f.problems.push('Auto-place is open with no curio ticked');
   await lab.clickOn(all);
   await lab.step(2);
-  lineOf(UNTICKED).scrollIntoView({ block: 'center' });
-  await lab.step(1);
+  revealOf(lineOf(UNTICKED));
+  await lab.step(LAID_OUT);
   await lab.clickOn(lineOf(UNTICKED).querySelector('input')!);
   await lab.step(2);
   await lab.clickOn(auto);
@@ -231,7 +235,7 @@ async function autoRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   if (unshown.length) f.problems.push(`curios Auto-placed aren't shown on their spots: ${unshown.join(', ')}`);
   if (!on('bookcase') || !on('table') || on('mantel') < 2) f.problems.push('Auto-place left the bookcases, the table or the mantel bare');
   if (!on('caseShelf')) f.problems.push('Auto-place set nothing among the bookcases\' books');
-  const moved = boxOf('.cu-box');
+  const moved = boxAt('.cu-box');
   if (Math.abs(moved.width - size.width) > 1 || Math.abs(moved.height - size.height) > 1) {
     f.problems.push('the curios menu changed its size with Auto-place');
   }
@@ -262,7 +266,8 @@ async function nameRead(lab: Lab, f: Findings, canary: boolean): Promise<void> {
   await lab.step(4);
   const named = curioNameShown();
   const words = tooltip().textContent ?? '';
-  const box = tooltip().firstElementChild?.getBoundingClientRect();
+  const card = tooltip().firstElementChild;
+  const box = card ? boxOf(card) : undefined;
   f.lines.push(`the ${id} on the ${NAMED_SPOT} pointed at from above: ${named ? `"${words}"` : 'no name'}`
     + (box ? `, ${Math.round(box.width)} by ${Math.round(box.height)} px` : '') + ` (${trophyCardShown().said})`);
   if (named !== id) f.problems.push(`pointed at, the ${id} showed no name`);
@@ -280,7 +285,7 @@ export async function autoAndNames(lab: Lab, f: Findings, canary: boolean): Prom
     return;
   }
   await pictureRead(lab, f, canary);
-  autoButtonRead(f, canary);
+  await autoButtonRead(lab, f, canary);
   await autoRead(lab, f, canary);
   await lab.clickOn(menu().querySelector<HTMLElement>('.cu-close')!);
   await lab.step(SETTLE);

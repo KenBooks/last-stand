@@ -6,7 +6,7 @@
 // The warning lies within the window and its buttons inside it. `--canary` leaves the warning out
 // (`holdReplaceWarning`), so the move is made at once. Its helper `answerReplace` answers the warning for the other
 // checks that move curios onto filled spots.
-import type { Lab } from './lab';
+import { boxOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import { DECOR, type DecorId, type SpotId } from '../../../src/data/decor';
 import { arrangementOf, slotDecor } from '../../../src/loot/decor';
@@ -33,7 +33,7 @@ export async function answerReplace(lab: Lab, yes = true): Promise<string | null
 /** Whether the warning's card and its buttons lie inside the window. */
 function warningWithin(): boolean {
   const boxes = [warning().querySelector('.cu-confirm-card')!, ...warning().querySelectorAll('.btn')]
-    .map((element) => element.getBoundingClientRect());
+    .map((element) => boxOf(element));
   return boxes.every((box) => box.left >= -1 && box.top >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1);
 }
 

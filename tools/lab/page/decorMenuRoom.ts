@@ -5,12 +5,18 @@
 // into the room's view, no half of a wall is wider than the room's view (none scrolls sideways), and on touch each
 // marker is at least a finger's size. `--canary` lays a marker on its neighbour.
 import type { Findings } from './decorStand';
+import { boxOf, revealOf, type Lab } from './lab';
+import { scrollMore, scrollToTop } from '../../../src/ui/kit/drawn';
 import { SPOT_IDS, type SpotId } from '../../../src/data/decor';
 import { roomWalls, type Wall } from '../../../src/ui/screens/curios/curiosRoom';
 import { FINGER_PX } from '../../../src/ui/screens/curios/curios';
 
 /** how far a box may be off (px: its edges' rounding) */
 const SLACK = 1;
+/** frames the kit takes to lay out what changed (a marker moved, the room scrolled) */
+const LAID_OUT = 3;
+/** the room's padding inside its box (px of the lobby's scale: `padding: 2px`), as css px at most */
+const ROOM_PAD = 2;
 
 const menu = (): HTMLElement => document.getElementById('curios')!;
 
@@ -42,29 +48,32 @@ function offItsFurniture(spot: SpotId, marker: DOMRect, wall: Wall, box: DOMRect
 }
 
 /** Each marker scrolled into the room's view in turn: those still outside it. */
-function outOfReach(shown: Map<SpotId, HTMLElement>): SpotId[] {
+async function outOfReach(lab: Lab, shown: Map<SpotId, HTMLElement>): Promise<SpotId[]> {
   const room = menu().querySelector<HTMLElement>('.cu-room')!;
   const lost: SpotId[] = [];
   for (const [spot, marker] of shown) {
-    marker.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    if (!within(marker.getBoundingClientRect(), room.getBoundingClientRect())) lost.push(spot);
+    revealOf(marker);
+    await lab.step(LAID_OUT);
+    if (!within(boxOf(marker), boxOf(room))) lost.push(spot);
   }
-  room.scrollTo(0, 0);
+  scrollToTop(room);
+  await lab.step(LAID_OUT);
   return lost;
 }
 
 /** The room read as the menu shows it now (its room's tab shown), `size` naming the screen; `touch`, played by a
  *  finger. `canary` lays the second marker on the first (put back after). */
-export function menuRoomRead(f: Findings, size: string, touch: boolean, canary: boolean): void {
+export async function menuRoomRead(lab: Lab, f: Findings, size: string, touch: boolean, canary: boolean): Promise<void> {
   const shown = markers();
   const missing = SPOT_IDS.filter((spot) => !shown.has(spot));
   const list = [...shown];
   const [first, second] = [list[0][1], list[1][1]];
   const put = { left: second.style.left, top: second.style.top };
   if (canary) Object.assign(second.style, { left: first.style.left, top: first.style.top });
+  await lab.step(LAID_OUT);
   const room = menu().querySelector<HTMLElement>('.cu-room')!;
   const walls = roomWalls(parseFloat(room.style.getPropertyValue('--m')));
-  const boxes = list.map(([spot, marker]) => ({ spot, box: marker.getBoundingClientRect() }));
+  const boxes = list.map(([spot, marker]) => ({ spot, box: boxOf(marker) }));
   const crowded: string[] = [];
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
@@ -75,18 +84,21 @@ export function menuRoomRead(f: Findings, size: string, touch: boolean, canary: 
   for (const { spot, box } of boxes) {
     const wallBox = shown.get(spot)!.closest<HTMLElement>('.cu-wall')!;
     const wall = walls.find((w) => w.key === wallBox.dataset.wall)!;
-    const why = within(box, wallBox.getBoundingClientRect())
-      ? offItsFurniture(spot, box, wall, wallBox.getBoundingClientRect()) : 'outside its wall';
+    const why = within(box, boxOf(wallBox)) ? offItsFurniture(spot, box, wall, boxOf(wallBox)) : 'outside its wall';
     if (why) off.push(`${spot} ${why}`);
   }
-  if (canary) Object.assign(second.style, put);
+  if (canary) {
+    Object.assign(second.style, put);
+    await lab.step(LAID_OUT);
+  }
   const least = Math.min(...boxes.map(({ box }) => Math.min(box.width, box.height)));
+  const view = boxOf(room).width - ROOM_PAD * 2;
   const wide = [...room.querySelectorAll<HTMLElement>('.cu-wall')]
-    .filter((wall) => wall.getBoundingClientRect().width > room.clientWidth + SLACK).map((wall) => wall.dataset.wall);
-  const lost = outOfReach(shown);
+    .filter((wall) => boxOf(wall).width > view + SLACK).map((wall) => wall.dataset.wall);
+  const lost = await outOfReach(lab, shown);
   f.lines.push(`the menu's room at ${size}: ${shown.size} markers of ${Math.round(least)} css px, ${crowded.length} on `
     + `another, ${off.length} off their furniture, ${lost.length} out of reach, `
-    + `${room.scrollHeight > room.clientHeight + SLACK ? 'scrolls down' : 'all in view'}`);
+    + `${scrollMore(room) > SLACK ? 'scrolls down' : 'all in view'}`);
   for (const half of wide) f.problems.push(`the curios menu at ${size}: the room's ${half} is wider than its view`);
   if (missing.length) f.problems.push(`the curios menu at ${size}: no marker for ${missing.join(', ')}`);
   for (const pair of crowded) f.problems.push(`the curios menu at ${size}: markers lie on each other: ${pair}`);

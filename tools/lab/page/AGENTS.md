@@ -76,7 +76,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   it before changing it.
 - `decor.ts`, `decorAuto.ts`, `decorCaseShelves.ts`, `decorCirclet.ts`, `decorFurniture.ts`, `decorHome.ts`, `decorLecterns.ts`, `decorLineup.ts`, `decorMenuRoom.ts`, `decorMenuText.ts`, `decorOrbit.ts`, `decorPictures.ts`, `decorPieceViews.ts`, `decorPool.ts`, `decorRecords.ts`, `decorReplace.ts`, `decorShots.ts`, `decorSpot.ts`, `decorSpotClick.ts`, `decorSpotFlight.ts`, `decorStand.ts`, `decorTone.ts`, `decorWalk.ts`, `odoTalk.ts`: `lab decor`'s measures (Odo's curios and his talk, the player's house and its spots, the replace warning, the bookcases' shelves, the curios menu and its room, the display spots' dialog, each curio turned round for its flicker, Auto-place, the marble's tone, every curio side by side), each in [`commands/decor.md`](../commands/decor.md): read it before changing one.
 - `digits.ts`: the old style's canary takes the lining faces away and puts them back as it ends (`plantOldStyle`):
-  deleted for good, every state after it in a run read its digits old style, the choice's chips among them.
+  deleted for good, every state after it in a run read its digits old style, the choice's chips among them. Text
+  in a `.kit-mirror` isn't the page's to show (the kit draws its words): read there, the dev panel's page copy
+  failed `ui --states devPanel` on digits nobody sees.
 - `draws.ts`: the ghosts' count is a pass of its own (`ghosts`, its camera the scene's on `GHOST_COUNT_LAYER`): counted as the scene's, its 40 to 50 draws read as the scene's own. Its last list names the programs and looks drawn by more than one material (each a draw of its own however alike): what's left to merge, found by it (the village's ghost was 46 draws drawn mesh by mesh).
 - `folkPortraitsSeen.ts`: `lab talk` pictures the folk's portraits side by side as their cards show them and
   holds each one's saturation and blown share to the others' (its canary burns Bertram's). Bertram's was 25% blown
@@ -177,7 +179,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   outlined with him went unseen, off the screen.
 - `pagePaints.ts`: every state of `lab ui` says what the page still paints itself (`page paints: N (...)`), each
   outermost element shown that paints words, a fill, a border, a shadow or a picture outside the kit's
-  `.kit-mirror` and `.kit-ghost`: what is left to move onto the engine (#973), main's new UI among it.
+  `.kit-mirror` and `.kit-ghost`: what is left to move onto the engine (#973), main's new UI among it. Any is a
+  problem (#1251, from the owner: "we should have no native UI, only engine based by now"), but the loading
+  screen and the two prompts that may show over it while it's up (`OVER_LOADING`: the update's toast and the full
+  screen's prompt, drawn by the engine once it's gone). A read of a ported part waits a frame or more for the
+  engine to draw it (`ui --states autoFull` read Back to window 0 px tall a moment after it showed).
 - `perf.ts`, `programSwitches.ts`, `matrixWalks.ts`: each phase counts the programs switched and the objects walked as well as the draws (`gl.useProgram` and three's `updateMatrixWorld` wrapped as the page loads; no switches on WebGPU): a switch sets again every uniform a program reads that its material's don't, and the walk went down every hidden part too. Exact counts, where the page's ms moved by a millisecond or two with the shared PC's load: compare those first, then time on the lent 4080 (`--exclusive`).
 - `perf.ts`, `uploads.ts`: each phase says what a frame sent the GPU: the engine's device's queue's writes
   (`writeBuffer`, `writeTexture`, `copyExternalImageToTexture`: their calls and bytes, the queue's prototype wrapped as

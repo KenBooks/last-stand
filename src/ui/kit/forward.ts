@@ -13,7 +13,7 @@ import { overPanels } from '../../core/input';
 import { uiHit } from '../../engine/ui';
 import { Panel, LAYERS, layer } from './panel';
 import { uiScales } from '../scale';
-import { beginAltRange, dragAltRange, endAltRange } from '../altForms';
+import { beginAltRange, dragAltRange, endAltRange, openAltSelect, outsideAltSelect } from '../altForms';
 
 /** A screen whose elements take the pointer's events: the element drawn under a point, if any takes the pointer. */
 export interface Forwarded {
@@ -61,6 +61,12 @@ export function elementAt(x: number, y: number): Element | null {
     if (found) return found;
   }
   return null;
+}
+
+/** Whether the pointer is over `element` (or something in it) where the kit draws it, or where the page does: CSS's
+ *  `:hover`, which an element out of sight on the page never matches. */
+export function pointerOn(element: Element): boolean {
+  return element.matches(':hover') || (!!over && element.contains(over));
 }
 
 /** the page's elements over the canvas that the kit's screens are drawn over (`seeThrough`) */
@@ -211,9 +217,11 @@ function release(e: PointerEvent, under: Element | null): void {
   if (!shared) return;
   // (a button, a label, a ticked box and a summary by their own `click`: a dispatched click ticks nothing, and a
   // disabled button refuses its own)
-  const own = shared.closest('button, label, input, summary, textarea');
-  // (a field typed into focused, as a press on it focuses it: its own `click` focuses nothing)
+  const own = shared.closest('button, label, input, summary, textarea, select');
+  // (a field typed into focused, as a press on it focuses it: its own `click` focuses nothing; a select's list is
+  // the game's own, drawn by the engine: its own `click` opens none, and the browser's popup is the system's)
   if (isTyped(own)) focusAtEnd(own);
+  else if (own instanceof HTMLSelectElement) openAltSelect(own);
   else if (own instanceof HTMLElement) own.click();
   else shared.dispatchEvent(mouse('click', e));
   clicked = true;
@@ -283,6 +291,8 @@ function listen(): void {
     clicked = false;
     if (!onCanvas(e)) return;
     const under = elementAt(e.clientX, e.clientY);
+    // (an option list open is shut by a press anywhere but on it or its select)
+    outsideAltSelect(under);
     moveOver(under, e);
     if (!under) return;
     pressed = { element: under, x: e.clientX, y: e.clientY, button: e.button };

@@ -8,6 +8,7 @@ import { updateFloaters } from '../ui/floaters';
 import { applyFreeCam, freeCamOn, freeCamToHero, setFreeCam } from './freeCam';
 import { initPanel, refreshPanel, stepSpawns, toggleFly, togglePanel } from './panel';
 import { agentDraws, agentFrame, initAgent } from './agent';
+import { drawDev } from './devSheet';
 import type { BiomeId } from '../data/biomes';
 import { offerStartsUpTo } from '../ui/menus';
 
@@ -82,6 +83,8 @@ export function initDev(hooks: DevHooks): DevApi {
   initPanel(hooks);
   // (the owner's coding session invited into this game: agent.ts, #529)
   initAgent({ fly: (on) => flyFree(on, hooks) });
+  // (all of it drawn by the engine, the page's own out of sight: devSheet.ts)
+  drawDev();
   // (any starting wave up to the 50th on a portal's card or the ghost's, banked or not: from the owner, "allow
   // selecting any wave of enemies up to 20", then "increase max wave in PR previews to 50")
   offerStartsUpTo(DEV_STARTS);

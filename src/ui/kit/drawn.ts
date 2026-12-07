@@ -47,6 +47,19 @@ export function elementUnder(x: number, y: number): Element | null {
   return overKit ? page : elementAt(x, y) ?? page;
 }
 
+/** How far `element`'s list scrolls on past its foot as it stands (css px): its drawn panel's, else the page's. */
+export function scrollBelow(element: Element): number {
+  const panel = element.closest('.kit-mirror') ? drawnFor(element) : null;
+  if (!panel) return element.scrollHeight - element.clientHeight - element.scrollTop;
+  return (scrollRoom(panel) - panel.scrolled) * uiScales[panel.scaled];
+}
+
+/** How far `element`'s list is scrolled (css px): its drawn panel's, else the page's. */
+export function scrolledBy(element: Element): number {
+  const panel = element.closest('.kit-mirror') ? drawnFor(element) : null;
+  return panel ? panel.scrolled * uiScales[panel.scaled] : element.scrollTop + element.scrollLeft;
+}
+
 /** how many frames a list's end is held in view after its words change: the kit lays it out a frame or two later */
 const END_FRAMES = 4;
 

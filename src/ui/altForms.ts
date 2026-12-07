@@ -1,10 +1,22 @@
 // Range dragging and select lists for the Alt cursor, without opening an OS popup or releasing mouse look; the range's
-// dragging is also a slider's the kit draws (`kit/forward.ts`), where it's drawn.
+// dragging is also a slider's the kit draws (`kit/forward.ts`), where it's drawn. A select the kit draws opens its
+// list by a click too (`forward.ts`), and the list is the kit's to draw (`altSelectSheet.ts`, handed over by
+// `drawAltSelectWith`: the kit's modules import this one, so it never imports theirs).
 import { shownBox } from './kit/press';
 import { uiScales } from './scale';
 interface Point { x: number; y: number }
 let range: { input: HTMLInputElement; initial: string } | null = null;
 let picker: { select: HTMLSelectElement; menu: HTMLElement; active: number } | null = null;
+/** what draws an option list as it opens (the kit, `altSelectSheet.ts`), none before the UI is up */
+let drawMenu: ((menu: HTMLElement) => void) | null = null;
+
+/** The option lists drawn by `draw` from now on, as each opens. */
+export function drawAltSelectWith(draw: (menu: HTMLElement) => void): void {
+  drawMenu = draw;
+}
+
+/** The select whose list is open, if any (its list placed by it as drawn). */
+export const altSelectOf = (): HTMLSelectElement | null => picker?.select ?? null;
 
 export function beginAltRange(target: Element | null, at: Point): boolean {
   if (!(target instanceof HTMLInputElement) || target.type !== 'range' || target.disabled) return false;
@@ -98,14 +110,17 @@ export function openAltSelect(select: HTMLSelectElement): void {
     button.setAttribute('role', 'option'); button.setAttribute('aria-selected', String(option.selected));
     menu.append(button);
   }
-  const box = select.getBoundingClientRect(), style = getComputedStyle(select);
-  const scale = box.height / Math.max(1, select.offsetHeight);
+  // (a select the kit draws is read where it's drawn, at the lobby's scale)
+  const drawn = select.closest('.kit-mirror') !== null;
+  const box = drawn ? shownBox(select) : select.getBoundingClientRect(), style = getComputedStyle(select);
+  const scale = drawn ? uiScales.ui : box.height / Math.max(1, select.offsetHeight);
   menu.style.minWidth = `${box.width}px`;
   menu.style.fontFamily = style.fontFamily;
   menu.style.fontSize = `${parseFloat(style.fontSize) * scale}px`;
   menu.style.setProperty('--alt-option-height', `${Math.max(24, box.height)}px`);
   document.body.append(menu);
-  const size = menu.getBoundingClientRect();
+  drawMenu?.(menu);
+  const size = drawMenu ? shownBox(menu) : menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(box.left, innerWidth - size.width - 8))}px`;
   menu.style.top = `${box.bottom + size.height + 4 <= innerHeight - 8 ? box.bottom + 4 : Math.max(8, box.top - size.height - 4)}px`;
   picker = { select, menu, active: select.selectedIndex };

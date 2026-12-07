@@ -1,7 +1,8 @@
 // The owner's drawing over the game while an agent is joined (from the owner, pointing at a fault a screenshot and a
 // description didn't get across: "I think we need a feature for me to be able to draw on screen while agent is
 // joined, draw and clear"). The badge's Draw (or F6) turns it on: the pointer then draws on a canvas over the page
-// in place of working the game, and Clear wipes it. What's drawn stays up until cleared or the agent leaves, and is
+// in place of working the game (the canvas laid out there painting nothing, `.kit-ghost`, the strokes drawn by the
+// engine: `devSheet.ts`), and Clear wipes it. What's drawn stays up until cleared or the agent leaves, and is
 // the agent's to read: laid over its pictures of his view, and each stroke in `look` with what of the scene is under it
 // (agentSteps.ts).
 
@@ -19,6 +20,8 @@ const strokes: Stroke[] = [];
 let canvas: HTMLCanvasElement;
 let on = false;
 let current: Stroke | null = null;
+/** counted up as what's drawn changes, written on the canvas so the engine's sheet paints it again */
+let drawnAs = 0;
 
 /** Whether the pointer draws now, in place of working the game. */
 export const drawingOn = (): boolean => on;
@@ -45,17 +48,9 @@ export function paintStrokes(context: CanvasRenderingContext2D, width: number, h
   }
 }
 
-/** The canvas fitted to the window and painted as things stand. */
+/** The canvas told what's drawn changed (the engine paints it, `devSheet.ts`), and shown while there's any. */
 function repaint(): void {
-  const ratio = Math.min(devicePixelRatio || 1, 2);
-  const width = Math.round(innerWidth * ratio), height = Math.round(innerHeight * ratio);
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  const context = canvas.getContext('2d')!;
-  context.clearRect(0, 0, width, height);
-  paintStrokes(context, width, height, ratio);
+  canvas.dataset.drawn = String(++drawnAs);
   canvas.classList.toggle('hidden', !on && strokes.length === 0);
 }
 

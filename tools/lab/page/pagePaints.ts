@@ -63,10 +63,53 @@ export function paintedByPage(): Element[] {
   return found;
 }
 
-/** A state's line of what the page paints itself (each element named as `describe` names it). */
-export function pagePaintsLine(): string {
-  const found = paintedByPage().map(describe);
+/** what the page may still paint: the loading screen, which shows before the engine has started (its port is a PR of
+ *  its own, from the owner: "Leave loading for now"), and while it's up the cards that show over it
+ *  (`overLoading` in src/ui/toastSheet.ts) */
+const STILL_THE_PAGES = '#loading';
+const OVER_LOADING = '#update-toast, #full-prompt';
+
+/** Whether the loading screen is up. */
+const loadingUp = (): boolean => {
+  const loading = document.getElementById('loading');
+  return !!loading && loading.checkVisibility();
+};
+/** the canary's element: words on a fill, painted by the page */
+const CANARY_ID = 'page-paint-canary';
+
+/** The canary's element put on the page, and the call that takes it away. */
+function plantPagePaint(): () => void {
+  const planted = document.createElement('div');
+  planted.id = CANARY_ID;
+  planted.textContent = 'painted by the page';
+  planted.style.cssText = 'position:fixed;left:40%;top:40%;padding:8px;background:#402010;color:#fff;z-index:1';
+  document.body.append(planted);
+  return () => planted.remove();
+}
+
+/** Whether `element` is the lab's own (an element it puts on the page to read or to cover it), never the game's. */
+const labsOwn = (element: Element): boolean => element.id.startsWith('lab-');
+
+/**
+ * A state's line of what the page paints itself (each element named as `describe` names it), and a problem for each
+ * but the loading screen: the game's UI is the engine's alone (from the owner: "we should have no native UI, only
+ * engine based by now"). With `canary`, words on a fill put on the page, which must be found.
+ */
+export function pagePaints(state: string, canary: boolean): { line: string; problems: string[] } {
+  const takeAway = canary ? plantPagePaint() : null;
+  const painted = paintedByPage().filter((element) => !labsOwn(element));
+  takeAway?.();
+  const found = painted.map(describe);
   const listed = found.slice(0, LISTED).join(', ');
   const more = found.length > LISTED ? ` and ${found.length - LISTED} more` : '';
-  return `  page paints: ${found.length}${found.length ? ` (${listed}${more})` : ''}`;
+  const line = `  page paints: ${found.length}${found.length ? ` (${listed}${more})` : ''}`;
+  const problems = painted
+    .filter((element) => !element.closest(STILL_THE_PAGES))
+    .filter((element) => !(loadingUp() && element.closest(OVER_LOADING)))
+    .map((element) => `${state}: the page paints ${describe(element)}, not the engine`);
+  return { line, problems };
 }
+
+/** Whether the canary's element was found among a state's problems. */
+export const pagePaintCaught = (problems: string[]): boolean =>
+  problems.some((problem) => problem.includes(`#${CANARY_ID}`));

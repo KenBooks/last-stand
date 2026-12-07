@@ -14,7 +14,7 @@ import { heroShare, isReadying, readyingLabel, chill, heroWarming, isWarm, markW
 import { hasSavedClass } from '../../../src/loot/profile';
 import { heroSelectEatsClicks, heroSelectOpen, openHeroSelect } from '../../../src/ui/heroSelect';
 import { buildingBehind } from '../../../src/game/behind';
-import { realWait, type Lab, type PagePoint, type Pictured, type Report } from './lab';
+import { boxOf, elementUnder, realWait, type Lab, type PagePoint, type Pictured, type Report } from './lab';
 import { Player } from '../../../src/entities/player';
 import { ownColour, savedColour, saveColour } from '../../../src/net/heroColour';
 import { landscapeAsked, uprightPhone } from '../../../src/ui/landscape';
@@ -89,7 +89,9 @@ function heroInFocusAt(): PagePoint {
 function clicksOutside(): { reached: () => string | null; stop: () => void } {
   let reached: string | null = null;
   const heard = (event: MouseEvent): void => {
-    const target = event.target as Element;
+    // (on the engine's canvas, the element the kit draws there: the hall's screen and the notice are drawn by it)
+    const onCanvas = (event.target as Element).id === 'rust-canvas';
+    const target = (onCanvas ? elementUnder(event.clientX, event.clientY) : null) ?? event.target as Element;
     // (an upright pick's turn notice comes up over the screen as the finger lifts, its click landing on it: it has
     // nothing to press, and the lobby under it is reached by none)
     if (!target.closest('#heroes, #rotate')) reached = nameOf(target);
@@ -100,10 +102,10 @@ function clicksOutside(): { reached: () => string | null; stop: () => void } {
   return { reached: () => reached, stop: () => document.removeEventListener('click', heard, true) };
 }
 
-/** Whether the turn notice covers the whole window. */
+/** Whether the turn notice covers the whole window, as the engine draws it (within a px: its box is the lobby's px). */
 function noticeCovers(): boolean {
-  const box = document.querySelector('#rotate')!.getBoundingClientRect();
-  return box.width >= innerWidth && box.height >= innerHeight;
+  const box = boxOf(document.querySelector('#rotate')!);
+  return box.width >= innerWidth - 1 && box.height >= innerHeight - 1;
 }
 
 /**
@@ -115,9 +117,10 @@ async function turnedAfter(lab: Lab, hallPictured: Pictured, canary: boolean): P
   // (no game frame stepped before the turn: the choice's own work is read as a pick's, in its event)
   if (canary) document.body.classList.remove('turn-asked');
   const held = heroSelectOpen() && landscapeAsked();
+  // (read once the engine has drawn it, which the picture's frame does)
+  const notice = await lab.screen('heropick-upright-notice', [`the choice held ${held}`]);
   const noticeShown = noticeCovers();
-  const notes = [`the choice held ${held}, the turn notice over the window ${noticeShown}`];
-  const notice = await lab.screen('heropick-upright-notice', notes);
+  notice.notes.push(`the turn notice over the window ${noticeShown}`);
   await lab.showOn({ width: innerHeight, height: innerWidth, ratio: devicePixelRatio });
   return { held, noticeShown, pictured: [hallPictured, notice] };
 }

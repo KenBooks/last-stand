@@ -31,6 +31,7 @@ import { drawnSeen, shownBox } from '../../kit/press';
 import { isJoining } from '../../readying';
 import { TARGET_TOP } from '../../targetFrame';
 import { screen } from '../../screenKit';
+import { drawInvite } from './inviteSheet';
 
 /** how long an invite stays shown (ms of being seen), then fades: it waits in the Friends tab after */
 export const INVITE_MS = 20_000;
@@ -162,12 +163,15 @@ function besideAt(top: number, bottom: number): { left: number; right: number; l
 function place(box: HTMLElement): void {
   const inRun = G.mode === 'run';
   let top = inRun ? runTop() : villageTop();
-  let span = besideAt(top, top + box.offsetHeight);
+  // (its height as the engine draws it: the page's element is out of sight, `inviteSheet.ts`)
+  const card = box.querySelector<HTMLElement>('.it-box')!;
+  const height = drawnSeen(card) ? shownBox(card).height : 0;
+  let span = besideAt(top, top + height);
   // (too little room between them for it: it stands lower, under the lowest of what hems it in, as an upright
   // tablet's party frames and minimap left a run's toast 354 px)
   for (let tries = 0; span.right - span.left < LEAST_ROOM && span.lowest > top && tries < 3; tries++) {
     top = span.lowest + GAP;
-    span = besideAt(top, top + box.offsetHeight);
+    span = besideAt(top, top + height);
   }
   const { left, right } = span;
   // (on the screen's middle, as wide as the nearer side leaves it; off it, between them, only where that's too narrow)
@@ -184,6 +188,9 @@ function place(box: HTMLElement): void {
 
 /** How long what it says now stays (ms of being seen). */
 const timeOf = (): number => saying === 'said' ? SAID_MS : saying === 'online' ? ONLINE_MS : INVITE_MS;
+
+/** How much of its time is left, 1 to 0 (its bar's share, as the engine draws it), its time standing while it waits. */
+export const inviteTimeLeft = (): number => Math.max(0, 1 - seenFor / timeOf());
 
 /** A button's face: its key and its word. */
 const face = (key: string, word: string): string => `<span class="k">${key}</span>${word}`;
@@ -352,6 +359,7 @@ screen({
   init() {
     outer = document.getElementById('invite-toast');
     if (!outer) return;
+    drawInvite();
     onFriendInvite(showInvite);
     onFriendOnline(showOnline);
     const press = (selector: string, act: () => void): void => {

@@ -5,7 +5,7 @@
 // arrangement is untouched, and let go again the spot shows what stands there; the room pictured whole. Esc gives the
 // camera back to the hero's view and shows the hero again. Its canaries give the camera back as the dialog opens and
 // put the room back as a curio is chosen.
-import type { Lab } from './lab';
+import { boxOf, type Lab } from './lab';
 import { G } from '../../../src/state';
 import { Vec3 } from '../../../src/engine/api/index.ts';
 import { DISPLAY_SPOTS, type DecorId, type SpotId } from '../../../src/data/decor';
@@ -47,7 +47,7 @@ export async function flightRead(lab: Lab, f: Findings, spot: SpotId, stored: De
   if (canary) renderer.stageCamera(null, true);
   await lab.step(FLIGHT);
   const at = onScreen(spot);
-  const edge = panel().getBoundingClientRect().left;
+  const edge = boxOf(panel()).left;
   const framed = at.ahead && at.x > MARGIN && at.x < edge - MARGIN && at.y > MARGIN && at.y < innerHeight - MARGIN;
   f.lines.push(`the camera ${staged() ? 'staged' : 'the hero\'s'}: ${spot} at ${Math.round(at.x)}, `
     + `${Math.round(at.y)} of ${innerWidth}x${innerHeight}, the panel from ${Math.round(edge)}`);
@@ -77,7 +77,7 @@ export async function flightRead(lab: Lab, f: Findings, spot: SpotId, stored: De
 export async function framedRead(lab: Lab, f: Findings, spot: SpotId, size: string): Promise<void> {
   await lab.step(FLIGHT);
   const at = onScreen(spot);
-  const box = panel().getBoundingClientRect();
+  const box = boxOf(panel());
   const sheet = innerHeight > innerWidth;
   const right = sheet ? innerWidth : box.left;
   const foot = sheet ? box.top : innerHeight;

@@ -6,7 +6,7 @@ import { G } from '../../../src/state';
 import { keepWatchUnsaid } from '../../../src/net/watchJoin';
 import { ABANDON_HOLD_MS, showPause } from '../../../src/ui/menus';
 import { putAway, setTraceConsent } from '../../../src/perf/consent';
-import { middleOf, realWait, type Lab, type Screen } from './lab';
+import { boxOf, elementUnder, middleOf, realWait, seenOf, type Lab, type Screen } from './lab';
 
 /** how much longer than its hold Leave the run is held (ms): its timer runs on the browser's clock */
 const HOLD_SLACK_MS = 300;
@@ -44,13 +44,13 @@ function popup(): HTMLElement {
 
 /** The popup's buttons that show. */
 function shownButtons(box: HTMLElement): HTMLButtonElement[] {
-  return [...box.querySelectorAll<HTMLButtonElement>('.ip-buttons .btn')].filter((button) => button.offsetParent);
+  return [...box.querySelectorAll<HTMLButtonElement>('.ip-buttons .btn')].filter((button) => seenOf(button));
 }
 
 /** Whether `element`'s own middle finds it (or what's in it): nothing lies over it there. */
 function foundAtMiddle(element: Element): boolean {
   const at = middleOf(element);
-  const top = document.elementFromPoint(at.x, at.y);
+  const top = elementUnder(at.x, at.y);
   return !!top && (top === element || element.contains(top));
 }
 
@@ -59,7 +59,7 @@ export function coopInProgress(): InProgressSeen {
   const box = popup();
   const touch = document.body.classList.contains('touch');
   const shown = !box.classList.contains('hidden');
-  const frame = box.querySelector('.modal-box')!.getBoundingClientRect();
+  const frame = boxOf(box.querySelector('.modal-box')!);
   const buttons = shownButtons(box);
   const text = (selector: string): string => (box.querySelector(selector)?.textContent ?? '').trim();
   return {
@@ -69,7 +69,7 @@ export function coopInProgress(): InProgressSeen {
     watch: buttons.some((button) => button.classList.contains('ip-watch')),
     inside: frame.left >= 0 && frame.top >= 0 && frame.right <= innerWidth && frame.bottom <= innerHeight,
     pressable: shown && buttons.length > 0 && buttons.every(foundAtMiddle),
-    fingerHigh: !touch || buttons.every((button) => button.getBoundingClientRect().height >= FINGER_PX - 0.5),
+    fingerHigh: !touch || buttons.every((button) => boxOf(button).height >= FINGER_PX - 0.5),
     touch,
   };
 }
@@ -83,7 +83,7 @@ export async function coopPopupOn(lab: Lab, { screen, touch }: { screen: Screen;
   putAway();
   await lab.showOn(screen);
   if (!touch || document.body.classList.contains('touch')) return;
-  const box = popup().querySelector('.modal-box')!.getBoundingClientRect();
+  const box = boxOf(popup().querySelector('.modal-box')!);
   await lab.tap({ x: box.left / 2, y: innerHeight * BESIDE_AT });
   await lab.step(TOUCH_FRAMES);
   if (!document.body.classList.contains('touch')) throw new Error('lab: coop: watch-join: a tap left no touch mode');
@@ -137,6 +137,9 @@ export function coopWatchSeen(_lab: Lab, { slot }: { slot: number }): WatchSeen 
 export async function coopLeaveWatching(lab: Lab): Promise<void> {
   if (G.player.out !== 'watching') throw new Error('lab: coop: watch-join: leaving, and the joiner was not watching');
   showPause(true);
+  // (the kit draws the menu a frame or more after the page shows it, the button where it's drawn: read at once, its
+  // box was none and the press went to the screen's corner, as `coopLobby.ts` found)
+  await lab.madeWhole();
   const at = middleOf(document.getElementById('btn-abandon')!);
   await lab.mouseDown(at);
   await realWait(ABANDON_HOLD_MS + HOLD_SLACK_MS);

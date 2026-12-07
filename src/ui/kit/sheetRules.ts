@@ -183,6 +183,9 @@ export function whole<T extends object>(fields: T, before: string[]): T {
 
 /** Whether `element` is a line of text: words of its own, or only inline elements in it. */
 export function isText(element: Element): boolean {
+  // (a select is the words of its option chosen, as a rule's `says` gives them: its options are its list's, drawn
+  // apart as it opens, `ui/altSelectSheet.ts`)
+  if (element instanceof HTMLSelectElement) return true;
   let words = false;
   for (const child of element.childNodes) {
     if (child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim()) words = true;
