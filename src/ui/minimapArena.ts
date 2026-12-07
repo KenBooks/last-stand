@@ -11,8 +11,12 @@ import { canvasOf, ctx2d } from '../core/textures';
 import { mulberry } from '../util';
 import { drawProps, ragged, tone } from './minimapProps';
 
-/** the canvas painted at this many pixels a pixel of the minimap, as it's turned (as the village's) */
-const SHARP = 2;
+/** a cached canvas painted at this many pixels a pixel of the screen it's drawn on, as it's turned */
+const SHARP = 1.5;
+/** the most pixels across a cached canvas is painted at (9 MB), and the steps its size is taken in (a size a little
+ *  off the warm-up's guess paints nothing again) */
+const MOST_PX = 1536;
+const PX_STEP = 256;
 /** the wall's distance from the middle (m): the crypt's octagon to its corners, the thicket's ring */
 const WALL_R = { octagon: 30, circle: 29 } as const;
 /** the dais's half side (m) and its rune's radius */
@@ -259,12 +263,21 @@ function paintArena(biome: BiomeId, px: number, width: number, s: number): HTMLC
   return c.canvas;
 }
 
+/** How many pixels across a cache `width` units wide is painted at, to stay sharp drawn on `c` as it stands: the
+ *  screen's pixels a unit there (its transform's scale) times `SHARP`, rounded up to a `PX_STEP`, at most `MOST_PX`.
+ *  Painted at twice the minimap's units whatever the screen, a screen at twice the pixels stretched it 1.3 times
+ *  and turned it, and the props blurred. */
+export function sharpPixels(c: CanvasRenderingContext2D, width: number): number {
+  const turned = c.getTransform();
+  const across = width * Math.hypot(turned.a, turned.b) * SHARP;
+  return Math.min(MOST_PX, Math.max(PX_STEP, Math.ceil(across / PX_STEP) * PX_STEP));
+}
+
 /** The fight's battleground drawn on `c`, its middle at the origin and turned as the caller has turned it, on a minimap
- *  `width` px across painted at `side` pixels, `s` px a metre: painted again only for another biome or size, or a
- *  change to the props. */
-export function drawArenaOnMinimap(c: CanvasRenderingContext2D, width: number, side: number, s: number): void {
+ *  `width` px across, `s` px a metre: painted again only for another biome or size, or a change to the props. */
+export function drawArenaOnMinimap(c: CanvasRenderingContext2D, width: number, s: number): void {
   const biome = G.arena.biome;
-  const px = Math.max(1, Math.round(side * SHARP));
+  const px = sharpPixels(c, width);
   const key = `${biome}|${px}|${props.rev}|${G.arena.portals.length}`;
   if (arena.key !== key || !arena.canvas) {
     arena.canvas = paintArena(biome, px, width, s);

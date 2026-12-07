@@ -107,7 +107,7 @@ function paintStaticBackdrop(inRun: boolean, yaw: number, side: number, rim: num
     c.scale(k, k);
     c.translate(REF_W * 0.5, REF_W * 0.5);
     c.rotate(yaw);
-    if (inRun) drawArenaOnMinimap(c, REF_W, side, REF_W / MINIMAP_METRES);
+    if (inRun) drawArenaOnMinimap(c, REF_W, REF_W / MINIMAP_METRES);
     else drawVillageOnMinimap(c, REF_W);
     c.restore();
 

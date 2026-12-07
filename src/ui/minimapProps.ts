@@ -1,343 +1,339 @@
-// The battlegrounds' props on the run's minimap, each drawn as it looks from above (ui/minimapArena.ts paints them once
-// into its canvas): a column's flutes, a sarcophagus and its lid, a fallen shaft, headstones in their rows, a tree's
-// crown, a rock's edges, a fire in its ring. Each prop's builder marks one of its circles with its shape
-// (`Obstacle.mark`, types.ts); a prop of several circles marks the others `part`. Its colour is its material's, the same
-// on every battleground (from the owner: "if we use grey for props, it needs to be consistent between biomes").
+// The battlegrounds' props on the run's minimap, each drawn as it looks from above and lit from the top left
+// (ui/minimapArena.ts paints them once into its canvas; from the owner: "props need to be fancy too"): a column's
+// shaded flutes round its broken top, a sarcophagus's bevelled lid and carved cross, a fallen shaft rounded as a
+// cylinder, headstones in their rows, a tree's crown in clumps, a rock's faces, a fire's flames in its ring. Each
+// prop's builder marks one of its circles with its shape (`Obstacle.mark`, types.ts); a prop of several circles
+// marks the others `part`. Its colour is its material's, the same on every battleground (`minimapPropKit.ts`).
 import { mulberry } from '../util';
+import { bareTree } from './minimapBareTree';
 import type { Obstacle, PropMark } from '../types';
+import {
+  PROP_LOOK, barrel, bevel, box, carved, crown, disc, dome, faceted, flame, glow, light, lightFor, limb, line,
+  polygon, raggedPoints, round, sheen, shine, solid, tone, type Point,
+} from './minimapPropKit';
 
-/** the props' materials, the same on every battleground */
-export const PROP_LOOK = {
-  stone: '#a39d92',
-  wood: '#86603a',
-  bark: '#4e3a26',
-  leaf: '#4f7d36',
-  /** the wood round the village, a little darker than the groves inside it */
-  woodLeaf: '#44702f',
-  moss: '#5f8a3a',
-  iron: '#2c2a2a',
-  fire: '#ffa548',
-  spirit: '#8fd8ff',
-  glow: '#66e3c4',
-  ink: 'rgba(8,6,4,.9)',
-  shadow: 'rgba(0,0,0,.55)',
-};
-
-/** `hex` (#rrggbb) at `k` times its brightness, as css. */
-export function tone(hex: string, k: number, alpha = 1): string {
-  const value = parseInt(hex.slice(1), 16);
-  const channel = (shift: number): number => Math.min(255, Math.round(((value >> shift) & 255) * k));
-  return `rgba(${channel(16)},${channel(8)},${channel(0)},${alpha})`;
-}
+export { PROP_LOOK, crown, ragged, tone } from './minimapPropKit';
 
 /** A painter of one shape, round the origin in metres, turned along its long side; `px` is a minimap pixel in metres. */
 type Painter = (c: CanvasRenderingContext2D, mark: PropMark, o: Obstacle, px: number) => void;
-
-/** Fills the path `trace` draws in `fill`, casting a soft shadow down and right, and outlines it dark. */
-function solid(c: CanvasRenderingContext2D, px: number, fill: string, trace: () => void): void {
-  c.beginPath();
-  trace();
-  c.save();
-  c.shadowColor = PROP_LOOK.shadow;
-  c.shadowBlur = 2;
-  c.shadowOffsetX = 1.2;
-  c.shadowOffsetY = 1.6;
-  c.fillStyle = fill;
-  c.fill();
-  c.restore();
-  c.lineWidth = px * 0.9;
-  c.strokeStyle = PROP_LOOK.ink;
-  c.stroke();
-}
-
-/** A line from (x0, z0) to (x1, z1) in `ink`, `width` m wide. */
-function line(c: CanvasRenderingContext2D, ink: string, width: number, x0: number, z0: number, x1: number,
-  z1: number): void {
-  c.beginPath();
-  c.moveTo(x0, z0);
-  c.lineTo(x1, z1);
-  c.strokeStyle = ink;
-  c.lineWidth = width;
-  c.stroke();
-}
-
-/** A disc round (x, z). */
-function disc(c: CanvasRenderingContext2D, x: number, z: number, r: number, fill: string): void {
-  c.beginPath();
-  c.arc(x, z, r, 0, Math.PI * 2);
-  c.fillStyle = fill;
-  c.fill();
-}
-
-/** A light's glow round the origin, `r` m out. */
-function glow(c: CanvasRenderingContext2D, r: number, colour: string): void {
-  const halo = c.createRadialGradient(0, 0, 0, 0, 0, r);
-  halo.addColorStop(0, tone(colour, 1, 0.7));
-  halo.addColorStop(1, tone(colour, 1, 0));
-  c.fillStyle = halo;
-  c.fillRect(-r, -r, r * 2, r * 2);
-}
-
-/** A ragged round outline (exported for the moss's patches): `points` corners at `r` times 0.78 to 1.12, from `rng`. */
-export function ragged(c: CanvasRenderingContext2D, r: number, points: number, rng: () => number): void {
-  for (let i = 0; i < points; i++) {
-    const a = (i / points) * Math.PI * 2;
-    const d = r * (0.78 + rng() * 0.34);
-    if (i) c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
-    else c.moveTo(Math.cos(a) * d, Math.sin(a) * d);
-  }
-  c.closePath();
-}
 
 /** A seed of its own for a prop, from where it stands. */
 function seedAt(o: Obstacle): () => number {
   return mulberry(Math.floor(o.x * 131 + o.z * 977 + 4096));
 }
 
-/** The crypt's obelisks at the dais's corners: a pyramid's tip seen from above, lit from the top left. */
+/** The crypt's obelisks at the dais's corners: a pyramid's four faces seen from above, each lit as it turns, the
+ *  spirit stone at its tip. */
 const obelisk: Painter = (c, _m, _o, px) => {
   const h = 0.75;
-  solid(c, px, PROP_LOOK.stone, () => c.rect(-h, -h, h * 2, h * 2));
-  c.beginPath();
-  c.moveTo(-h, -h);
-  c.lineTo(h, -h);
-  c.lineTo(0, 0);
-  c.lineTo(-h, h);
-  c.closePath();
-  c.fillStyle = tone(PROP_LOOK.stone, 1.25);
-  c.fill();
-  disc(c, 0, 0, 0.16, PROP_LOOK.spirit);
+  const corners: Point[] = [{ x: -h, z: -h }, { x: h, z: -h }, { x: h, z: h }, { x: -h, z: h }];
+  solid(c, px, PROP_LOOK.stone, polygon(corners));
+  corners.forEach((a, i) => {
+    const b = corners[(i + 1) % 4];
+    c.fillStyle = tone(PROP_LOOK.stone, 1 + facing2(a, b) * 0.4);
+    c.fill(polygon([{ x: 0, z: 0 }, a, b]));
+  });
+  for (const p of corners) line(c, tone(PROP_LOOK.stone, 0.6, 0.6), px * 0.6, 0, 0, p.x, p.z);
+  glow(c, 0.7, PROP_LOOK.spirit, 0.8);
+  disc(c, 0, 0, 0.17, dome(c, PROP_LOOK.spirit, 0.17));
 };
 
-/** The Thornwood's standing stones: a rough slab, ivy on it. */
+/** How much the face between two corners and the middle faces the light. */
+function facing2(a: Point, b: Point): number {
+  const x = (a.x + b.x) / 2;
+  const z = (a.z + b.z) / 2;
+  return (x * light.x + z * light.z) / (Math.hypot(x, z) || 1);
+}
+
+/** The Thornwood's standing stones: a split slab, ivy climbing it. */
 const menhir: Painter = (c, _m, o, px) => {
   const rng = seedAt(o);
+  faceted(c, px, PROP_LOOK.stone, raggedPoints(0.95, 9, rng, 0.68), rng);
+  for (let i = 0; i < 7; i++) {
+    const x = -0.5 + i * 0.16 + (rng() - 0.5) * 0.1;
+    const z = 0.25 - i * 0.05 + (rng() - 0.5) * 0.15;
+    ivyLeaf(c, x, z, 0.13 + rng() * 0.05, rng() * Math.PI * 2, rng() < 0.5 ? 1 : 1.25);
+  }
+};
+
+/** An ivy leaf at (`x`, `z`), `r` m, turned `a`. */
+function ivyLeaf(c: CanvasRenderingContext2D, x: number, z: number, r: number, a: number, k: number): void {
   c.save();
-  c.scale(1, 0.7);
-  solid(c, px, PROP_LOOK.stone, () => ragged(c, 0.95, 9, rng));
+  c.translate(x, z);
+  c.rotate(a);
+  c.beginPath();
+  c.moveTo(-r, 0);
+  c.quadraticCurveTo(0, -r * 0.8, r, 0);
+  c.quadraticCurveTo(0, r * 0.8, -r, 0);
+  c.fillStyle = tone(PROP_LOOK.moss, k);
+  c.fill();
   c.restore();
-  for (let i = 0; i < 4; i++) disc(c, (rng() - 0.5) * 1.1, (rng() - 0.5) * 0.6, 0.14, PROP_LOOK.moss);
+}
+
+/** The crypt's spirit beacons: a bevelled stone bowl, its blue flame. */
+const beacon: Painter = (c, _m, o, px) => {
+  glow(c, 2, PROP_LOOK.spirit, 0.45);
+  const bowl = round(0.6);
+  solid(c, px, dome(c, PROP_LOOK.stone, 0.6, 0, 0, 1.3, 0.75), bowl);
+  bevel(c, px, bowl, PROP_LOOK.stone);
+  disc(c, 0, 0, 0.4, dome(c, PROP_LOOK.iron, 0.4, 0, 0, 0.6, 1.4));
+  flame(c, 0.34, PROP_LOOK.spirit, seedAt(o));
+  shine(c, 0.9, PROP_LOOK.spirit, 0.3);
 };
 
-/** The crypt's spirit beacons: a stone bowl, its blue flame glowing. */
-const beacon: Painter = (c, _m, _o, px) => {
-  glow(c, 1.8, PROP_LOOK.spirit);
-  solid(c, px, PROP_LOOK.stone, () => c.arc(0, 0, 0.6, 0, Math.PI * 2));
-  disc(c, 0, 0, 0.36, PROP_LOOK.iron);
-  disc(c, 0, 0, 0.24, PROP_LOOK.spirit);
+/** The crypt's braziers: a stepped plinth bevelled at each step, an iron bowl on it, its coals and fire. */
+const brazier: Painter = (c, _m, o, px) => {
+  glow(c, 2.6, PROP_LOOK.fire, 0.35);
+  const base = box(-1.35, -1.35, 2.7, 2.7);
+  solid(c, px, sheen(c, PROP_LOOK.stone, 1.35), base);
+  bevel(c, px, base, PROP_LOOK.stone);
+  const step = box(-0.95, -0.95, 1.9, 1.9);
+  c.fillStyle = sheen(c, PROP_LOOK.stone, 0.95, 0, 0, 1.4, 0.8);
+  c.fill(step);
+  c.lineWidth = px * 0.8;
+  c.strokeStyle = tone(PROP_LOOK.stone, 0.4);
+  c.stroke(step);
+  bevel(c, px, step, PROP_LOOK.stone);
+  const bowl = round(0.66);
+  solid(c, px, dome(c, PROP_LOOK.iron, 0.66, 0, 0, 2.2, 0.8), bowl);
+  disc(c, 0, 0, 0.5, '#1a0d06');
+  flame(c, 0.46, PROP_LOOK.fire, seedAt(o));
+  shine(c, 1.1, PROP_LOOK.fire, 0.35);
 };
 
-/** The crypt's braziers: a stepped plinth, an iron bowl, its fire. */
-const brazier: Painter = (c, _m, _o, px) => {
-  glow(c, 2.4, PROP_LOOK.fire);
-  solid(c, px, PROP_LOOK.stone, () => c.rect(-1.35, -1.35, 2.7, 2.7));
-  c.fillStyle = tone(PROP_LOOK.stone, 1.18);
-  c.fillRect(-0.95, -0.95, 1.9, 1.9);
-  disc(c, 0, 0, 0.62, PROP_LOOK.iron);
-  disc(c, 0, 0, 0.4, PROP_LOOK.fire);
-};
-
-/** The Thornwood's bonfires: a ring of stones round the embers, the fire in its middle. */
+/** The Thornwood's bonfires: a ring of rounded stones round the ash, two logs crossed in it, the fire over them. */
 const bonfire: Painter = (c, _m, o, px) => {
   const rng = seedAt(o);
-  glow(c, 2.4, PROP_LOOK.fire);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + rng() * 0.3;
-    c.save();
-    c.translate(Math.cos(a) * 0.78, Math.sin(a) * 0.78);
-    solid(c, px, PROP_LOOK.stone, () => c.arc(0, 0, 0.2 + rng() * 0.08, 0, Math.PI * 2));
-    c.restore();
+  glow(c, 2.6, PROP_LOOK.fire, 0.4);
+  disc(c, 0, 0, 0.72, dome(c, '#3a3028', 0.72, 0, 0, 0.6, 1.2));
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rng() * 0.25;
+    const x = Math.cos(a) * 0.8;
+    const z = Math.sin(a) * 0.8;
+    const r = 0.19 + rng() * 0.08;
+    solid(c, px, dome(c, PROP_LOOK.stone, r, x, z), round(r, x, z));
   }
-  disc(c, 0, 0, 0.55, PROP_LOOK.iron);
-  line(c, PROP_LOOK.bark, 0.18, -0.45, -0.2, 0.45, 0.2);
-  line(c, PROP_LOOK.bark, 0.18, -0.2, 0.45, 0.2, -0.45);
-  disc(c, 0, 0, 0.3, PROP_LOOK.fire);
+  for (const [x0, z0, x1, z1] of [[-0.5, -0.2, 0.5, 0.2], [-0.2, 0.5, 0.2, -0.5]]) {
+    c.fillStyle = PROP_LOOK.ink;
+    c.fill(limb(x0, z0, 0.24, x1, z1, 0.2));
+    c.fillStyle = tone(PROP_LOOK.bark, 1.1);
+    c.fill(limb(x0, z0, 0.17, x1, z1, 0.13));
+  }
+  flame(c, 0.36, PROP_LOOK.fire, rng);
+  shine(c, 1, PROP_LOOK.fire, 0.3);
 };
 
-/** The crypt's broken columns: a fluted drum, its broken top lighter. */
-const column: Painter = (c, _m, _o, px) => {
-  const flutes = 14;
-  solid(c, px, PROP_LOOK.stone, () => {
-    for (let i = 0; i <= flutes * 2; i++) {
-      const a = (i / (flutes * 2)) * Math.PI * 2;
-      const d = i % 2 ? 0.74 : 0.86;
-      if (i) c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
-      else c.moveTo(Math.cos(a) * d, Math.sin(a) * d);
-    }
-    c.closePath();
+/** The crypt's broken columns: the flutes round the drum each lit as it turns, the broken top rough and paler. */
+const column: Painter = (c, _m, o, px) => {
+  const rng = seedAt(o);
+  const flutes = 10;
+  const rim: Point[] = [];
+  for (let i = 0; i < flutes * 2; i++) {
+    const a = (i / (flutes * 2)) * Math.PI * 2;
+    const d = i % 2 ? 0.74 : 0.86;
+    rim.push({ x: Math.cos(a) * d, z: Math.sin(a) * d });
+  }
+  solid(c, px, PROP_LOOK.stone, polygon(rim));
+  rim.forEach((a, i) => {
+    const b = rim[(i + 1) % rim.length];
+    const turn = facing2(a, b) * 0.5 + (i % 2 ? 0.2 : -0.2);
+    c.fillStyle = tone(PROP_LOOK.stone, 1 + turn);
+    c.fill(polygon([{ x: 0, z: 0 }, a, b]));
   });
-  disc(c, -0.08, -0.08, 0.5, tone(PROP_LOOK.stone, 1.22));
+  disc(c, 0, 0, 0.6, tone(PROP_LOOK.stone, 0.45));
+  const top = polygon(raggedPoints(0.52, 11, rng));
+  c.fillStyle = sheen(c, PROP_LOOK.stone, 0.52, 0, 0, 1.6, 1.05);
+  c.fill(top);
+  bevel(c, px, top, PROP_LOOK.stone, 1);
+  carved(c, PROP_LOOK.stone, px, -0.25, -0.05, 0.15, 0.22);
 };
 
-/** A column's shaft fallen on the floor: a long drum, its flutes along it, its drums' seams across. */
-const shaft: Painter = (c, _m, _o, px) => {
+/** A column's shaft fallen on the floor: a long drum rounded as a cylinder, its flutes along it, its drums' seams
+ *  across, its broken end jagged. */
+const shaft: Painter = (c, _m, o, px) => {
+  const rng = seedAt(o);
   const half = 1.65, side = 0.5;
-  solid(c, px, PROP_LOOK.stone, () => c.rect(-half, -side, half * 2, side * 2));
-  for (const z of [-0.25, 0, 0.25]) line(c, tone(PROP_LOOK.stone, 0.75), px * 0.6, -half, z, half, z);
-  for (const x of [-0.55, 0.55]) line(c, PROP_LOOK.ink, px * 0.7, x, -side, x, side);
-  c.fillStyle = tone(PROP_LOOK.stone, 1.2);
-  c.fillRect(-half, -side, half * 2, side * 0.45);
+  const body: Point[] = [{ x: -half, z: -side }];
+  for (let i = 0; i <= 5; i++) body.push({ x: half - rng() * 0.25, z: -side + (i / 5) * side * 2 });
+  body.push({ x: -half, z: side });
+  const shape = polygon(body);
+  solid(c, px, barrel(c, PROP_LOOK.stone, side), shape);
+  c.save();
+  c.clip(shape);
+  for (const z of [-0.3, -0.1, 0.1, 0.3]) line(c, tone(PROP_LOOK.stone, 0.72, 0.7), px * 0.6, -half, z, half, z);
+  for (const x of [-0.55, 0.55]) carved(c, PROP_LOOK.stone, px, x, -side, x, side);
+  c.restore();
+  c.beginPath();
+  c.ellipse(-half, 0, 0.14, side, 0, 0, Math.PI * 2);
+  c.fillStyle = sheen(c, PROP_LOOK.stone, side, -half, 0, 1.25, 0.85);
+  c.fill();
 };
 
-/** A drum broken off a fallen shaft. */
+/** A drum broken off a fallen shaft, rounded as one. */
 const drum: Painter = (c, _m, _o, px) => {
-  solid(c, px, PROP_LOOK.stone, () => c.rect(-0.45, -0.55, 0.9, 1.1));
-  for (const z of [-0.2, 0.2]) line(c, tone(PROP_LOOK.stone, 0.75), px * 0.6, -0.45, z, 0.45, z);
+  const shape = box(-0.45, -0.55, 0.9, 1.1);
+  solid(c, px, barrel(c, PROP_LOOK.stone, 0.55), shape);
+  for (const z of [-0.25, 0, 0.25]) line(c, tone(PROP_LOOK.stone, 0.72, 0.7), px * 0.6, -0.45, z, 0.45, z);
 };
 
-/** A sarcophagus: its body, its lid set in from its edge with a carved line along it; the open one's lid pushed
- *  aside, its hollow dark. */
+/** A sarcophagus: its plinth, a bevelled lid set in from its edge with a carved border and cross; the open one's lid
+ *  pushed aside, its hollow dark. */
 const tomb: Painter = (c, mark, _o, px) => {
   const half = 1.35, side = 0.62;
-  solid(c, px, PROP_LOOK.stone, () => c.rect(-half, -side, half * 2, side * 2));
+  const body = box(-half, -side, half * 2, side * 2);
+  solid(c, px, sheen(c, PROP_LOOK.stone, half, 0, 0, 1.1, 0.7), body);
   if (mark.open) {
-    c.fillStyle = PROP_LOOK.iron;
+    const hollow = c.createLinearGradient(light.x * side, light.z * side, -light.x * side, -light.z * side);
+    hollow.addColorStop(0, '#050404');
+    hollow.addColorStop(1, '#2a2622');
+    c.fillStyle = hollow;
     c.fillRect(-half + 0.2, -side + 0.18, half * 2 - 0.4, side * 2 - 0.36);
     c.save();
     c.translate(0.35, 0.3);
     c.rotate(0.45);
-    solid(c, px, tone(PROP_LOOK.stone, 1.15), () => c.rect(-half * 0.9, -side * 0.85, half * 1.8, side * 1.7));
+    lightFor(lightTurn + 0.45);
+    lid(c, px, half * 0.9, side * 0.85, true);
     c.restore();
+    lightFor(lightTurn);
     return;
   }
-  c.fillStyle = tone(PROP_LOOK.stone, 1.18);
-  c.fillRect(-half + 0.18, -side + 0.16, half * 2 - 0.36, side * 2 - 0.32);
-  line(c, tone(PROP_LOOK.stone, 0.7), px * 0.7, -half + 0.45, 0, half - 0.45, 0);
-  line(c, tone(PROP_LOOK.stone, 0.7), px * 0.7, half - 0.85, -0.3, half - 0.85, 0.3);
+  lid(c, px, half - 0.16, side - 0.14, false);
 };
 
-/** A headstone: a slab across its row, rounded at its top edge. */
-const grave: Painter = (c, mark, _o, px) => {
+/** A sarcophagus's lid, `half` by `side` m: bevelled, a border carved round it and a cross on it, cast a shadow if
+ *  it lies over the floor (`lifted`). */
+function lid(c: CanvasRenderingContext2D, px: number, half: number, side: number, lifted: boolean): void {
+  const shape = box(-half, -side, half * 2, side * 2);
+  const fill = sheen(c, PROP_LOOK.stone, half, 0, 0, 1.4, 0.9);
+  if (lifted) solid(c, px, fill, shape);
+  else {
+    c.fillStyle = fill;
+    c.fill(shape);
+  }
+  bevel(c, px, shape, PROP_LOOK.stone, 1.5);
+  const inset = 0.2;
+  const border: [number, number][] = [[-half + inset, -side + inset], [half - inset, -side + inset],
+    [half - inset, side - inset], [-half + inset, side - inset]];
+  border.forEach(([x0, z0], i) => {
+    const [x1, z1] = border[(i + 1) % 4];
+    carved(c, PROP_LOOK.stone, px, x0, z0, x1, z1);
+  });
+  carved(c, PROP_LOOK.stone, px, -half * 0.5, 0, half * 0.5, 0);
+  carved(c, PROP_LOOK.stone, px, -half * 0.22, -side * 0.5, -half * 0.22, side * 0.5);
+}
+
+/** A headstone: a slab across its row, rounded at its top edge, bevelled, lichen on it. */
+const grave: Painter = (c, mark, o, px) => {
+  const rng = seedAt(o);
   const size = mark.size ?? 1;
   const half = 0.42 * size, thick = 0.16 * size;
-  solid(c, px, tone(PROP_LOOK.stone, 1.08), () => {
-    c.moveTo(-half, thick);
-    c.lineTo(-half, -thick * 0.2);
-    c.quadraticCurveTo(0, -thick * 2.2, half, -thick * 0.2);
-    c.lineTo(half, thick);
-    c.closePath();
-  });
+  const shape = new Path2D();
+  shape.moveTo(-half, thick);
+  shape.lineTo(-half, -thick * 0.2);
+  shape.quadraticCurveTo(0, -thick * 2.2, half, -thick * 0.2);
+  shape.lineTo(half, thick);
+  shape.closePath();
+  solid(c, px, sheen(c, PROP_LOOK.stone, half, 0, 0, 1.4, 0.8), shape);
+  bevel(c, px, shape, PROP_LOOK.stone, 0.9);
+  disc(c, (rng() - 0.5) * half, (rng() - 0.5) * thick, 0.07 * size, tone(PROP_LOOK.moss, 0.9, 0.8));
 };
 
-/** A stone cross: its arm across the row, its foot's block under it. */
+/** A stone cross: its arm across the row, its foot's block under it, bevelled as one. */
 const cross: Painter = (c, mark, _o, px) => {
   const size = mark.size ?? 1;
-  solid(c, px, tone(PROP_LOOK.stone, 1.08), () => {
-    c.rect(-0.45 * size, -0.09 * size, 0.9 * size, 0.18 * size);
-    c.rect(-0.12 * size, -0.3 * size, 0.24 * size, 0.6 * size);
-  });
+  const shape = new Path2D();
+  shape.rect(-0.45 * size, -0.09 * size, 0.9 * size, 0.18 * size);
+  shape.rect(-0.12 * size, -0.3 * size, 0.24 * size, 0.6 * size);
+  solid(c, px, sheen(c, PROP_LOOK.stone, 0.45 * size, 0, 0, 1.4, 0.8), shape);
+  bevel(c, px, shape, PROP_LOOK.stone, 0.9);
 };
 
-/** A dead tree: its bare limbs spread from the trunk, forking as they go. */
-const deadTree: Painter = (c, mark, o, px) => {
-  const rng = seedAt(o);
-  const reach = mark.size ?? 2;
-  c.lineCap = 'round';
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + rng() * 0.6;
-    const long = reach * (0.6 + rng() * 0.4);
-    const ex = Math.cos(a) * long, ez = Math.sin(a) * long;
-    line(c, PROP_LOOK.ink, 0.42, 0, 0, ex, ez);
-    line(c, PROP_LOOK.bark, 0.24, 0, 0, ex, ez);
-    const fork = a + (rng() < 0.5 ? 0.6 : -0.6);
-    const mx = ex * 0.55, mz = ez * 0.55;
-    line(c, PROP_LOOK.bark, 0.14, mx, mz, mx + Math.cos(fork) * long * 0.4, mz + Math.sin(fork) * long * 0.4);
-  }
-  solid(c, px, tone(PROP_LOOK.bark, 1.2), () => c.arc(0, 0, 0.35, 0, Math.PI * 2));
-};
-
-/** A tree's crown round the origin, `r` m: a few clumps of leaves over a darker heart, lit from the top left;
- *  `flat`, with no outline and no shadow (a wood of crowns small and close, which those darkened to black). */
-export function crown(c: CanvasRenderingContext2D, r: number, px: number, rng: () => number, leaf = PROP_LOOK.leaf,
-  flat = false): void {
-  const lumps = (): void => {
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + rng() * 0.5;
-      const x = Math.cos(a) * r * 0.42;
-      const z = Math.sin(a) * r * 0.42;
-      const radius = r * (0.5 + rng() * 0.15);
-      c.moveTo(x + radius, z);
-      c.arc(x, z, radius, 0, Math.PI * 2);
-    }
-  };
-  if (flat) {
-    c.beginPath();
-    lumps();
-    c.fillStyle = tone(leaf, 0.72);
-    c.fill();
-  } else {
-    solid(c, px, tone(leaf, 0.72), lumps);
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = rng() * Math.PI * 2;
-    const d = r * 0.3 * rng();
-    disc(c, Math.cos(a) * d - r * 0.18, Math.sin(a) * d - r * 0.18, r * (0.28 + rng() * 0.12), tone(leaf, 1.05 + rng() * 0.2));
-  }
-}
+/** A dead tree: its bare limbs forking into twigs, its shadow on the ground (`minimapBareTree.ts`). */
+const deadTree: Painter = (c, mark, o, px) => bareTree(c, mark.size ?? 2, px, seedAt(o));
 
 /** The Thornwood's young oaks: their crowns. */
 const tree: Painter = (c, mark, o, px) => crown(c, mark.size ?? 2, px, seedAt(o));
 
-/** A stump: its bark round its cut, the cut's rings. */
-const stump: Painter = (c, _m, _o, px) => {
-  solid(c, px, PROP_LOOK.bark, () => c.arc(0, 0, 0.8, 0, Math.PI * 2));
-  disc(c, 0, 0, 0.62, PROP_LOOK.wood);
-  c.strokeStyle = tone(PROP_LOOK.wood, 0.7);
+/** A stump: its ridged bark round its cut, the cut's rings and a crack, lit across. */
+const stump: Painter = (c, _m, o, px) => {
+  const rng = seedAt(o);
+  const bark = polygon(raggedPoints(0.86, 16, rng).map((p) => ({ x: p.x * 0.95, z: p.z * 0.95 })));
+  solid(c, px, dome(c, PROP_LOOK.bark, 0.86), bark);
+  const cut = round(0.6);
+  c.fillStyle = dome(c, PROP_LOOK.wood, 0.6, 0, 0, 1.45, 0.85);
+  c.fill(cut);
+  bevel(c, px, cut, PROP_LOOK.wood, 1);
   c.lineWidth = px * 0.6;
-  for (const r of [0.22, 0.42]) {
+  c.strokeStyle = tone(PROP_LOOK.wood, 0.68, 0.8);
+  for (const r of [0.16, 0.3, 0.44]) {
     c.beginPath();
-    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.arc(0.03, 0.02, r, 0, Math.PI * 2);
+    c.stroke();
+  }
+  const a = rng() * Math.PI * 2;
+  line(c, tone(PROP_LOOK.bark, 0.6), px * 0.9, 0, 0, Math.cos(a) * 0.58, Math.sin(a) * 0.58);
+};
+
+/** A fallen log: its bark rounded as a cylinder and furrowed along it, its cut ends' rings, moss on its top. */
+const log: Painter = (c, _m, o, px) => {
+  const rng = seedAt(o);
+  const half = 2.15, side = 0.5;
+  const shape = box(-half, -side, half * 2, side * 2);
+  solid(c, px, barrel(c, PROP_LOOK.bark, side), shape);
+  c.save();
+  c.clip(shape);
+  for (let i = 0; i < 6; i++) {
+    const z = -side + (i + 0.5) * (side * 2 / 6) + (rng() - 0.5) * 0.06;
+    line(c, tone(PROP_LOOK.bark, 0.6, 0.8), px * 0.6, -half, z, half, z + (rng() - 0.5) * 0.1);
+  }
+  const moss = polygon(raggedPoints(0.7, 10, rng, 0.35).map((p) => ({ x: p.x - 0.2, z: p.z + light.z * 0.28 })));
+  c.fillStyle = dome(c, PROP_LOOK.moss, 0.7, -0.2, light.z * 0.28, 1.35, 0.8);
+  c.fill(moss);
+  c.restore();
+  for (const x of [-half, half]) {
+    c.beginPath();
+    c.ellipse(x, 0, 0.17, side, 0, 0, Math.PI * 2);
+    c.fillStyle = sheen(c, PROP_LOOK.wood, side, x, 0, 1.4, 0.85);
+    c.fill();
+    c.lineWidth = px * 0.5;
+    c.strokeStyle = tone(PROP_LOOK.wood, 0.65, 0.8);
+    c.beginPath();
+    c.ellipse(x, 0, 0.08, side * 0.5, 0, 0, Math.PI * 2);
     c.stroke();
   }
 };
 
-/** A fallen log: its bark along it, its cut ends, moss on its top. */
-const log: Painter = (c, _m, _o, px) => {
-  const half = 2.15, side = 0.5;
-  solid(c, px, PROP_LOOK.bark, () => c.rect(-half, -side, half * 2, side * 2));
-  for (const z of [-0.22, 0.12]) line(c, tone(PROP_LOOK.bark, 0.7), px * 0.6, -half, z, half, z);
-  for (const x of [-half, half]) {
-    c.beginPath();
-    c.ellipse(x, 0, 0.16, side, 0, 0, Math.PI * 2);
-    c.fillStyle = PROP_LOOK.wood;
-    c.fill();
-  }
-  c.fillStyle = tone(PROP_LOOK.moss, 1, 0.85);
-  c.fillRect(-0.9, -side, 1.5, side * 0.5);
-};
-
-/** A boulder: its rough edge, its top lit. */
+/** A boulder: split faces, each lit as it turns. */
 const rock: Painter = (c, mark, o, px) => {
   const rng = seedAt(o);
-  const r = (mark.size ?? 1) * 0.95;
-  solid(c, px, PROP_LOOK.stone, () => ragged(c, r, 8, rng));
-  c.save();
-  c.translate(-r * 0.18, -r * 0.18);
-  c.beginPath();
-  ragged(c, r * 0.55, 7, rng);
-  c.fillStyle = tone(PROP_LOOK.stone, 1.22);
-  c.fill();
-  c.restore();
+  faceted(c, px, PROP_LOOK.stone, raggedPoints((mark.size ?? 1) * 0.95, 8, rng), rng);
 };
 
-/** The Thornwood's glowcaps: a cluster of glowing caps. */
+/** The Thornwood's glowcaps: a cluster of glowing domed caps, pale spots on them. */
 const shroom: Painter = (c, _m, o, px) => {
   const rng = seedAt(o);
-  glow(c, 1.8, PROP_LOOK.glow);
+  glow(c, 1.9, PROP_LOOK.glow, 0.75);
+  const caps: { x: number; z: number; r: number }[] = [];
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + rng();
     const d = i ? 0.4 : 0;
-    c.save();
-    c.translate(Math.cos(a) * d, Math.sin(a) * d);
-    solid(c, px, tone(PROP_LOOK.glow, 0.85), () => c.arc(0, 0, 0.26 + rng() * 0.14, 0, Math.PI * 2));
-    disc(c, -0.06, -0.06, 0.1, tone(PROP_LOOK.glow, 1.3));
-    c.restore();
+    caps.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, r: 0.26 + rng() * 0.14 });
+  }
+  caps.sort((a, b) => a.r - b.r);
+  for (const cap of caps) {
+    solid(c, px, dome(c, PROP_LOOK.glow, cap.r, cap.x, cap.z, 1.5, 0.7), round(cap.r, cap.x, cap.z));
+    for (let i = 0; i < 3; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = cap.r * 0.55 * rng();
+      disc(c, cap.x + Math.cos(a) * d, cap.z + Math.sin(a) * d, cap.r * 0.13, 'rgba(240,255,250,.85)');
+    }
   }
 };
 
-/** A prop with no mark: a stone the size of its circle. */
+/** A prop with no mark: a rounded stone the size of its circle. */
 const plain: Painter = (c, _m, o, px) => {
-  solid(c, px, PROP_LOOK.stone, () => c.arc(0, 0, Math.max(o.r, px), 0, Math.PI * 2));
+  const r = Math.max(o.r, px);
+  solid(c, px, dome(c, PROP_LOOK.stone, r), round(r));
 };
 
 const PAINTERS: Record<Exclude<PropMark['shape'], 'part'>, Painter> = {
@@ -352,8 +348,11 @@ const DRAWN_LARGER = 1.45;
 /** the order props are painted in: what lies flat first, what stands over it after, trees' crowns last */
 const LAYER: Partial<Record<PropMark['shape'], number>> = { tree: 2, deadTree: 2, beacon: 1, bonfire: 1, brazier: 1 };
 
+/** the turn of the prop being painted, so a painter that turns a part of it can turn the light with it and back */
+let lightTurn = 0;
+
 /** Every prop on `c` (its origin the arena's middle), `s` px a metre: each as it looks from above, turned along its
- *  long side. */
+ *  long side, lit from the arena's top left. */
 export function drawProps(c: CanvasRenderingContext2D, list: readonly Obstacle[], s: number): void {
   const marked = list.filter((o) => o.mark?.shape !== 'part');
   const layer = (o: Obstacle): number => LAYER[o.mark?.shape ?? 'part'] ?? 0;
@@ -361,12 +360,15 @@ export function drawProps(c: CanvasRenderingContext2D, list: readonly Obstacle[]
   for (const o of marked) {
     const mark = o.mark ?? { shape: 'part' as const };
     const paint = mark.shape === 'part' ? plain : PAINTERS[mark.shape];
+    lightTurn = mark.along ?? 0;
+    lightFor(lightTurn);
     c.save();
     c.translate(o.x * s, o.z * s);
     c.scale(s * DRAWN_LARGER, s * DRAWN_LARGER);
-    c.rotate(mark.along ?? 0);
+    c.rotate(lightTurn);
     c.lineJoin = 'round';
     paint(c, mark, o, 1 / (s * DRAWN_LARGER));
     c.restore();
   }
+  lightFor(0);
 }
