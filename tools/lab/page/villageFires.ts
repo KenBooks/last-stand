@@ -2,14 +2,18 @@
 // plaza... roughly between the fountain and stairs up"): the yard's gate torches, gone since, laid out in a group
 // turned and moved, threw theirs from the group's own numbers. Every ember spawned over some frames must lie near a
 // fire's flames, and
-// each fire's shader must be told where it stands. `canary` puts every ember a few metres off, as those were.
-import { LookMaterial, Mesh, Node, Uniform, Vec3 } from './sceneApi.ts';
+// each fire's shader must be told where it stands, and each bed's and charred log's glow where its coals lie: the
+// Hall of Records' hearth, its room built at the world's middle and set before the living room after, burned and
+// glowed 7.8 m off, so dark where it stood. `canary` puts every ember a few metres off, as those were, and a bed's
+// glow with them.
+import { Box3, LookMaterial, Material, Mesh, Node, Uniform, Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { YARD, yardToWorld } from '../../../src/data/village';
 import { groundHeight } from '../../../src/world/ground';
 import { faceCamera } from '../../../src/core/renderer';
 import { particles } from '../../../src/fx/particles';
+import * as fire_ from '../../../src/world/fire';
 import type { LightsChecked } from './villageLights';
 
 /** the frames watched, how near a fire an ember must rise (m), how far the canary throws one (m), and the most a
@@ -18,6 +22,11 @@ const FRAMES = 240;
 const NEAR_FIRE = 1.5;
 const THROWN = 5;
 const SHADER_OFF = 0.01;
+/** the most a bed's or a charred log's glow may be told off the coals and logs that wear it (m): its middle is the
+ *  fire's, a log's end a little off it */
+const GLOW_OFF = 1;
+/** where a material's glow is told to be, where this commit says (an A/B's other side may not) */
+const { emberCentreOf } = fire_ as { emberCentreOf?: (material: Material) => Vec3 | undefined };
 const PLACES_SAID = 6;
 /** how far from the middle the portals stand (m), whose own sparks these aren't */
 const PORTALS_FROM = 27;
@@ -60,10 +69,50 @@ function fires(): { at: Vec3[]; off: number } {
   return { at, off };
 }
 
-/** Every ember near a fire, and every fire's shader told where it stands. */
+/** A mesh's box in the world. */
+function worldBox(mesh: Mesh): Box3 {
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  return (mesh.geometry.boundingBox as Box3).clone().applyMatrix4(mesh.matrixWorld);
+}
+
+/** Each glow told to a bed's or a charred log's material, with the box of all that wears it. */
+function glows(): Map<Vec3, Box3> {
+  const found = new Map<Vec3, Box3>();
+  if (!emberCentreOf) return found;
+  G.scene.updateWorldMatrix(true, true);
+  G.scene.traverse((object) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh) return;
+    const worn = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of worn) {
+      const centre = emberCentreOf(material);
+      if (!centre) continue;
+      const box = found.get(centre) ?? new Box3();
+      found.set(centre, box.union(worldBox(mesh)));
+    }
+  });
+  return found;
+}
+
+/** How many glows are told off what wears them; `thrown` the first one moved as far first, and put back. */
+function glowsOff(thrown: number): { beds: number; off: number } {
+  const found = glows();
+  const first = [...found.keys()][0];
+  if (first) first.x += thrown;
+  let off = 0;
+  for (const [centre, box] of found) {
+    if (box.distanceToPoint(centre) > GLOW_OFF) off++;
+  }
+  if (first) first.x -= thrown;
+  return { beds: found.size, off };
+}
+
+/** Every ember near a fire, every fire's shader told where it stands, and every glow where its coals lie. */
 export async function firesWhereTheyStand(lab: Lab, canary: boolean): Promise<LightsChecked> {
   const { at, off } = fires();
   if (at.length === 0) throw new Error('lab: village: no fire found');
+  const glowing = glowsOff(canary ? THROWN : 0);
+  if (emberCentreOf && glowing.beds === 0) throw new Error('lab: village: no glowing coals found');
   const pool = particles.glow;
   const own = pool.spawn.bind(pool);
   let embers = 0;
@@ -89,13 +138,16 @@ export async function firesWhereTheyStand(lab: Lab, canary: boolean): Promise<Li
   const onGate = at.filter((fire) => Math.hypot(fire.x - gateX, fire.z - gateZ) < OFF_THE_GATE).length;
   const line = `the fires' embers: ${embers} over ${FRAMES} frames, ${astray} away from a fire `
     + `(${places.join(' ')}); `
-    + `${off} of ${at.length} fires' shaders told elsewhere; ${onGate} on the yard's gate`;
-  if (canary) return { lines: [line], problems: [], caught: astray > 0, moments: [] };
+    + `${off} of ${at.length} fires' shaders told elsewhere; `
+    + `${glowing.off} of ${glowing.beds} coals' glows told elsewhere; ${onGate} on the yard's gate`;
+  const glowCaught = !emberCentreOf || glowing.off > 0;
+  if (canary) return { lines: [line], problems: [], caught: astray > 0 && glowCaught, moments: [] };
   const [standX, standZ] = yardToWorld(YARD.gateAt, -YARD.halfZ - BEFORE_GATE);
   G.player.walkTo = null;
   G.player.place(new Vec3(standX, groundHeight(standX, standZ), standZ), YARD.turn);
   faceCamera(YARD.turn);
   await lab.step(SETTLE);
   const gate = await lab.screen('its gate', ['no fires on its posts']);
-  return { lines: [line], problems: astray || off || onGate ? [line] : [], caught: null, moments: [gate] };
+  const wrong = astray || off || glowing.off || onGate;
+  return { lines: [line], problems: wrong ? [line] : [], caught: null, moments: [gate] };
 }

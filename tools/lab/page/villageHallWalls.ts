@@ -23,7 +23,7 @@ import { holdHour } from '../../../src/game/clock';
 import { heroesStanding } from '../../../src/game/hall';
 import { isWarm } from '../../../src/game/warm';
 import { CAMERA } from '../../../src/data/balance';
-import { setZoom } from '../../../src/core/renderer';
+import { setZoom, showPanels } from '../../../src/core/renderer';
 import * as seeThrough from '../../../src/core/seeThrough';
 import { doorFadeShare, hideHallColumns, wholeShare } from '../../../src/core/seeThrough';
 import { holdDoorWedgeOff, seenShareAt } from '../../../src/core/sight';
@@ -132,6 +132,10 @@ const IN_THE_HALL: [number, number, number][] = [
   [1, -22, Math.PI], [3, -21, -Math.PI / 2], [0, -19, 0], [4.2, HALL.door - 2.4, Math.PI * 1.25],
 ];
 const LEAST_HIS_LIGHT = 0.1;
+/** the frames the night takes to stand once the hour is held at it, noon till then: read at once, the first stand's
+ *  frame was 0.31% burned, 0.18% thirty frames on and from then on, and the check failed run alone and passed in the
+ *  suite, after a check that left the night standing */
+const NIGHT_FALLS = 60;
 /** how bright a pixel counts as burned (its channels' mean: a warm light burns yellow, its blue far under its red), and
  *  the most of the frame that may be: a column a stride from him burned */
 const BURNED = 0.6;
@@ -166,6 +170,7 @@ export async function heroLitInHall(lab: Lab, canary: boolean): Promise<LightsCh
     const lines: string[] = [];
     const problems: string[] = [];
     try {
+      await lab.step(NIGHT_FALLS);
       for (const [across, z, facing] of IN_THE_HALL) {
         await standFacing(lab, MIDDLE + across, z, facing);
         const light = hisLight(lab);
@@ -235,9 +240,13 @@ function pixelAt(point: Vec3, width: number, height: number): number | null {
  *  are in the frame. */
 function shaftsShown(lab: Lab, hidden: boolean): { shown: number; read: number; missed: string[] } {
   if (hidden) hideHallColumns(true);
+  // (the world alone: the engine draws the HUD on its canvas, and the minimap in the frame's corner lay over the far
+  // shafts of the east row seen from the east, 7 of 14 places read gone where the west row from the west read 14)
+  showPanels(false);
   const canvas = drawFrame(lab);
   const asItIs = canvas.pixels.slice();
   const lit = changedColumns(lab);
+  showPanels(true);
   if (hidden) hideHallColumns(false);
   let shown = 0;
   let read = 0;

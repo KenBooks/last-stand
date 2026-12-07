@@ -28,7 +28,7 @@ import { CAMERA } from '../../../src/data/balance';
 import { COTTAGE } from '../../../src/world/villagePlan';
 import { wallHit } from '../../../src/world/wall';
 import { RUST } from '../../../src/engine';
-import { drawFrame, type Canvas } from './light';
+import { drawFrame, type Canvas, type CanvasBox } from './light';
 import { timeCalls } from './timing';
 import { changedShare, viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
@@ -52,10 +52,17 @@ interface BehindProp {
   /** a hall column's: the least of its pixels that must still show thinned, against it gone (from play, "column is
    *  completely hidden": what's thinned must still read as what it was) */
   leastLeft?: number;
+  /** the least of him shown with the hole open, where it isn't `LEAST_SEEN` */
+  leastSeen?: number;
+  /** what stands over him is opened by the engine's house rule (the hall's roof and its portico's columns, with him
+   *  under them), which neither the props' hole nor the columns' share shuts: shut, the houses are held whole too */
+  underHouse?: boolean;
 }
 
-/** the frames he's given to settle, and the hour */
-const SETTLE = 90;
+/** the frames he's given to settle, and the hour: long enough for the hall's thinning to fade back where the check
+ *  before left him in it (its columns were still a ghost of 0.01 after 90 frames, gone by 240: the stair's cheek, whose
+ *  frame has the portico in it, read 0.47% opened after a check in the hall and 0.00% after any other) */
+const SETTLE = 240;
 const HOUR = 12;
 /** how much a pixel's channel must move to be his (he's dark against dark stone, and bloom moves a little) */
 const HIS = 10 / 255;
@@ -67,6 +74,15 @@ const MOST_UNDER_WAIST = 0.0005;
 /** the least of a hall column's pixels still shown thinned over him, against it gone (its ghost and its edges round
  *  the hole) */
 const LEAST_COLUMN_LEFT = 0.3;
+/** the least of him shown through a hall column's ghost: the column stays drawn over him, faint (47% of it read
+ *  left), so he shows through what it lets by, 56% of him read, a dark figure on dark stone where a pixel is his by
+ *  moving `HIS`. `LEAST_SEEN` was never met here: read as it was, he showed 97% on one turn of the sun's map and 56%
+ *  on the other, and 56% each time with the map drawn every frame (`mapDrawnEveryFrame`). The fountain's too: its
+ *  basin stays a ghost over his legs and its water falls before him, 66 to 67% of him read on this PC and 61% on the
+ *  lent 4080 in the suite, with 0 to 7% of him shown where the hole is shut. And a portico's column from above, a
+ *  ghost over him by the house's rule: 72% of him read here and 58% on the lent 4080, 91% with the columns hidden
+ *  and none with the hall held whole */
+const LEAST_SEEN_GHOSTED = 0.45;
 /** the village's lamps, and the portico's columns where this commit has them (an A/B's other side may not) */
 const { LAMPS } = world_;
 const PORTICO_COLUMNS = (world_ as { PORTICO_COLUMNS?: readonly Box3[] }).PORTICO_COLUMNS;
@@ -84,7 +100,17 @@ const SCENARIOS: readonly BehindProp[] = [
     leastRound: 0,
     underWaist: true,
   },
-  { name: 'the fountain', x: 0, z: 0, way: 0.6, off: FOUNTAIN.r + 0.5, aside: -0.32, view: 'third', leastRound: 0.02 },
+  {
+    name: 'the fountain',
+    x: 0,
+    z: 0,
+    way: 0.6,
+    off: FOUNTAIN.r + 0.5,
+    aside: -0.32,
+    view: 'third',
+    leastRound: 0.02,
+    leastSeen: LEAST_SEEN_GHOSTED,
+  },
   {
     name: 'a lamp post',
     x: TERRACE.x + LAMPS.x,
@@ -104,6 +130,9 @@ const SCENARIOS: readonly BehindProp[] = [
  * with the hall alone, and the hall's own thinning saw none of them, "why this not becoming transparent ?". Behind the
  * nearer the stair's on the east, from above alone: over the shoulder there the camera comes in to 3 m, and his pixels
  * read with the village hidden took the frame's adaptation round him too, 39% of him read shown with no column at all.
+ * The engine's house rule opens the hall over him there since #848 (its roof, and the column a ghost), whatever the
+ * game's columns are told: shut by the props' hole and the columns' share alone, nothing shut, and he read the same
+ * both ways, 58% and 58% on the lent 4080 (the 73% main read with the hole was the sun's map a turn old).
  */
 function porticoScenario(): BehindProp[] {
   if (!PORTICO_COLUMNS) return [];
@@ -117,6 +146,8 @@ function porticoScenario(): BehindProp[] {
     aside: 0,
     view: 'top',
     leastRound: 0.005,
+    leastSeen: LEAST_SEEN_GHOSTED,
+    underHouse: true,
   }];
 }
 
@@ -138,6 +169,7 @@ function roomColumnScenario(): BehindProp[] {
     view: 'third',
     leastRound: 0.005,
     leastLeft: LEAST_COLUMN_LEFT,
+    leastSeen: LEAST_SEEN_GHOSTED,
   }];
 }
 
@@ -153,13 +185,38 @@ async function standBehind(lab: Lab, prop: BehindProp): Promise<void> {
   await lab.step(SETTLE);
 }
 
+/** a pixel's box: a frame drawn for its drawing alone, nothing of it read */
+const UNREAD: CanvasBox = { left: 0, bottom: 0, width: 1, height: 1 };
+
+/**
+ * `read`'s frames, each drawn with the sun's map drawn that frame (`rust.shadowTurns` 0), and one more drawn so
+ * once it's done, for whoever draws next. The game draws the map every other frame and keeps it between (the world
+ * standing still), so a frame drawn right after a thing is hidden or shown is lit, one time in two, through the map
+ * drawn before: the hidden thing's shadow stays a frame, the shown one's is missing. Which, goes by how many frames
+ * were drawn before, so a reading followed the checks run before it. At midnight on the terrace, the village hidden,
+ * the first frame and the second differed in 1.67 million of the frame's 2.07 million pixels (the hall's shadow off
+ * the ground), then in none; with the map drawn every frame, in none from the first.
+ */
+function mapDrawnEveryFrame<T>(lab: Lab, read: () => T): T {
+  const turns = RUST.tune.shadowTurns;
+  RUST.tune.shadowTurns = 0;
+  try {
+    return read();
+  } finally {
+    drawFrame(lab, UNREAD);
+    RUST.tune.shadowTurns = turns;
+  }
+}
+
 /** The frame with him and without him, as they stand. */
 function withAndWithoutHim(lab: Lab): { him: Canvas; none: Canvas } {
-  const him = drawFrame(lab);
-  G.player.obj.visible = false;
-  const none = drawFrame(lab);
-  G.player.obj.visible = true;
-  return { him, none };
+  return mapDrawnEveryFrame(lab, () => {
+    const him = drawFrame(lab);
+    G.player.obj.visible = false;
+    const none = drawFrame(lab);
+    G.player.obj.visible = true;
+    return { him, none };
+  });
 }
 
 /** Whether a pixel differs between two frames, as his. */
@@ -169,12 +226,17 @@ function differs(a: Canvas, b: Canvas, at: number): boolean {
     || Math.abs(a.pixels[at + 2] - b.pixels[at + 2]) > HIS;
 }
 
-/** The pixels he covers, read with the village hidden (no prop before him, no shadow of his on it). */
+/** The pixels he covers, read with the village hidden (no prop before him, no shadow of his on it). Read with the sun's
+ *  map as the turn before left it, the frame "with him" kept the village's shadow and the frame "without him" didn't:
+ *  1.4 million pixels were read as his where he covers 41 thousand, and the top step at night found no point seen. */
 export function hisPixels(lab: Lab): number[] {
   const village = G.arena.groupOf('village');
-  village.visible = false;
-  const { him, none } = withAndWithoutHim(lab);
-  village.visible = true;
+  const { him, none } = mapDrawnEveryFrame(lab, () => {
+    village.visible = false;
+    const frames = withAndWithoutHim(lab);
+    village.visible = true;
+    return frames;
+  });
   const pixels: number[] = [];
   for (let at = 0; at < him.pixels.length; at += 4) {
     if (differs(him, none, at)) pixels.push(at);
@@ -230,6 +292,8 @@ async function readBehind(lab: Lab, prop: BehindProp, canary: boolean): Promise<
   holdPropHole(true);
   // (the hall's columns thin whole, by a share of their own: shut, as the hole is)
   fadeWhole('hallColumn', 0);
+  const housesWhole = RUST.tune.housesWhole;
+  if (prop.underHouse) RUST.tune.housesWhole = 1;
   const seenShut = shownOf(lab, pixels);
   const shut = drawFrame(lab);
   let left: number | null = null;
@@ -238,6 +302,7 @@ async function readBehind(lab: Lab, prop: BehindProp, canary: boolean): Promise<
     left = columnLeft(open, shut, drawFrame(lab));
   }
   RUST.tune.shadowTurns = turns;
+  RUST.tune.housesWhole = housesWhole;
   holdPropHole(false);
   await lab.step(1);
   const opened = changedShare(open, shut);
@@ -246,8 +311,10 @@ async function readBehind(lab: Lab, prop: BehindProp, canary: boolean): Promise<
     : `at least ${(prop.leastRound * 100).toFixed(1)}%`;
   const columnSaid = left === null ? '' : `, ${(left * 100).toFixed(0)}% of the column still shows (at least `
     + `${((prop.leastLeft ?? 0) * 100).toFixed(0)}%)`;
+  // (under a house, what's shut is the house whole: its roof over all he stands on)
+  const opener = prop.underHouse ? "the house's rule" : 'the hole';
   const line = `behind ${prop.name}, ${prop.view}: ${(seen * 100).toFixed(0)}% of him shows `
-    + `(${(seenShut * 100).toFixed(0)}% with no hole), the hole opens ${(opened * 100).toFixed(2)}% of the frame `
+    + `(${(seenShut * 100).toFixed(0)}% with no hole), ${opener} opens ${(opened * 100).toFixed(2)}% of the frame `
     + `(${bound})${columnSaid}`;
   return { seen, seenShut, opened, left, line };
 }
@@ -258,7 +325,7 @@ function readFails(read: BehindRead, prop: BehindProp): string | null {
   if (prop.underWaist) {
     return read.opened > MOST_UNDER_WAIST ? `${read.line}: it thinned, hiding him under his waist alone` : null;
   }
-  if (read.seen < LEAST_SEEN) return `${read.line}: he doesn't show`;
+  if (read.seen < (prop.leastSeen ?? LEAST_SEEN)) return `${read.line}: he doesn't show`;
   if (read.opened < prop.leastRound) return `${read.line}: the place round him doesn't show`;
   if (read.left !== null && read.left < (prop.leastLeft ?? 0)) return `${read.line}: the column is gone`;
   return null;

@@ -2,12 +2,16 @@
 // valid obstacle for arrows, and arrow rain should cause some arrows underwater"). Shot at its tiers and at its
 // basin's wall from two sides, every arrow ends at the fountain, not past it; a rain over it leaves arrows standing on
 // the basin's floor, their points under the water, none in the ground under that floor. Skills are cast in the yard
-// alone, so the hero is held armed here (`armedEverywhere`). `canary` has the fountain draw nothing an arrow meets,
-// which must be found.
+// alone, so the hero is held armed here (`armedEverywhere`), and since #1198 what flies past the yard's fence is gone
+// there (`yardBinds`, game/yardBounds.ts), so the fence is held off too (`holdYardOff`): with it on, every arrow was
+// let go at the fence, and the check read "no arrow left anywhere" at each shot from that day on. No player's arrow
+// reaches the fountain while the fence binds: this holds the fountain's own code (the basin's floor, the water) for
+// when one does. `canary` has the fountain draw nothing an arrow meets, which must be found.
 import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { armedEverywhere } from '../../../src/game/village';
+import { holdYardOff } from '../../../src/game/yardBounds';
 import { viewMode } from '../../../src/core/renderer';
 import { FOUNTAIN, inBasin } from '../../../src/world/fountain';
 import { groundHeight } from '../../../src/world/ground';
@@ -104,6 +108,7 @@ export async function fountainStopsArrows(lab: Lab, canary: boolean): Promise<Li
   const sandboxed = G.player.sandbox;
   const putBack = canary ? drawnTakenOff() : (): void => undefined;
   armedEverywhere(true);
+  holdYardOff(true);
   G.player.sandbox = true;
   try {
     // (from above: the close views aim at the crosshair, whatever point the frame's input says)
@@ -132,6 +137,7 @@ export async function fountainStopsArrows(lab: Lab, canary: boolean): Promise<Li
   } finally {
     putBack();
     armedEverywhere(false);
+    holdYardOff(false);
     G.player.sandbox = sandboxed;
     clearSpent();
     await viewBy(lab, kept);

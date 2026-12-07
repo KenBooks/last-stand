@@ -1,14 +1,23 @@
 // `lab village`'s chest as the hero comes and goes: its lid read off the object drawn (from play, "stash chest should
-// open when I approach it, and close when I move away"). Shut with him far off and as he walks through the hall's door
-// beside it, open where he stands to use it, shut again once he has walked off. `canary` keeps him far off at the
-// reading where it should be open, which must be found. The chronicle's candle the same way, read off its flame
-// ("candle should light up when I approach similar to chest opening").
-import { Vec3 } from './sceneApi.ts';
+// open when I approach it, and close when I move away"). The chest stands in his house (data/houses/home.ts, since
+// #1076: on the hall's porch before, where this check went on standing him, out of doors, the lid's swing run by its
+// room alone, and read it shut at every stand): he's walked into its room, and the lid is read shut with him just in
+// at the door, open where he stands to use it, shut again once he's back at the door. `canary` keeps him at the door
+// at the reading where it should be open, which must be found. With the lid shut none of its hoard's coins may be
+// drawn (the game sets their draw range to none, world/village.ts `chestHoard`): read off the engine's frame, its
+// triangles with the coins against without them, where the engine drew every one of them, a range of none taken
+// for the whole geometry; `canary` has them all drawn. The chronicle's candle the same way, out of doors, read off
+// its flame ("candle should light up when I approach similar to chest opening").
+import { Mesh, Vec3 } from './sceneApi.ts';
 import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { groundHeight } from '../../../src/world/ground';
-import { CHEST, TERRACE, type Spot } from '../../../src/data/village';
+import { TERRACE, type Spot } from '../../../src/data/village';
 import { villageObject } from '../../../src/game/village';
+import { faceCamera } from '../../../src/core/renderer';
+import { RUST } from '../../../src/engine';
+import { countedFrame } from './villageHallCull';
+import { goInto, goOut } from './decorStand';
 import type { LightsChecked } from './villageLights';
 
 /** the frames the lid is given to swing once he stands somewhere */
@@ -21,11 +30,75 @@ const FLAME_LIT = 0.9;
 const FLAME_OUT = 0.05;
 /** where he stands far off, on the terrace before the portico's far end */
 const FAR_OFF: Spot = [TERRACE.x - 8, -12.5];
+/** how far from the chest he stands just in at its room's door, on the line from the chest through its stand (m: well
+ *  past where the lid shuts again, 2.15 m, `WAKES` in game/village.ts, and inside the room's front wall) */
+const AT_DOOR = 4.4;
 
-/** How far the lid stands turned (rad) with him stood at `spot`. */
+/** the most of the coins' triangles drawn under the shut lid (a lid once opened never quite shuts again, and the
+ *  least of the coins, 192 triangles, stay), the least they come to drawn whole (else the chest isn't in the frame),
+ *  and the frames the camera is given to turn to the chest */
+const MOST_UNDER_LID = 500;
+const COINS_WHOLE = 50000;
+const TURN = 30;
+
+/** The hoard's coins: the largest mesh of the chest's hoard. */
+function coinsMesh(): Mesh {
+  const hoard = G.scene.getObjectByName('chest-hoard');
+  let coins: Mesh | null = null;
+  hoard?.traverse((node) => {
+    const mesh = node as Mesh;
+    if (!mesh.isMesh || !mesh.geometry.index) return;
+    if (!coins || mesh.geometry.index.count > (coins.geometry.index?.count ?? 0)) coins = mesh;
+  });
+  if (!coins) throw new Error('lab: village: no hoard in the chest');
+  return coins;
+}
+
+/** `coins` drawn from `start` for `count`, and the engine told (it writes a mesh's range again only when asked). */
+function rangeOf(coins: Mesh, start: number, count: number): void {
+  coins.geometry.setDrawRange(start, count);
+  coins.redraw();
+}
+
+/** The frame's triangles, drawn twice so what was just hidden, shown or ranged is as it's left. */
+function trianglesNow(lab: Lab): number {
+  countedFrame(lab);
+  return countedFrame(lab).triangles;
+}
+
+/** The coins' triangles in the frame as they stand, and drawn whole, from the door with the camera on the chest:
+ *  the frame with them against the frame without them. `canary`: every coin drawn, as the engine drew them. */
+async function coinsDrawn(lab: Lab, chestAt: Spot, canary: boolean): Promise<{ drawn: number; whole: number }> {
+  const toChest = Math.atan2(chestAt[0] - G.player.pos.x, chestAt[1] - G.player.pos.z);
+  G.player.place(G.player.pos.clone(), toChest);
+  faceCamera(toChest);
+  await lab.step(TURN);
+  const coins = coinsMesh();
+  const { start, count } = coins.geometry.drawRange;
+  // (the sun's map drawn every frame: drawn every other, its casters' triangles are in one frame and not the next)
+  const turns = RUST.tune.shadowTurns;
+  RUST.tune.shadowTurns = 0;
+  try {
+    if (canary) rangeOf(coins, 0, Infinity);
+    const asTheyStand = trianglesNow(lab);
+    coins.visible = false;
+    const without = trianglesNow(lab);
+    coins.visible = true;
+    rangeOf(coins, 0, Infinity);
+    const whole = trianglesNow(lab);
+    return { drawn: asTheyStand - without, whole: whole - without };
+  } finally {
+    coins.visible = true;
+    rangeOf(coins, start, count);
+    trianglesNow(lab);
+    RUST.tune.shadowTurns = turns;
+  }
+}
+
+/** How far the lid stands turned (rad) with him stood at `spot` of the chest's room, on the floor he's on. */
 async function lidWith(lab: Lab, [x, z]: Spot): Promise<number> {
   G.player.walkTo = null;
-  G.player.place(new Vec3(x, groundHeight(x, z), z), 0);
+  G.player.place(new Vec3(x, G.player.pos.y, z), 0);
   await lab.step(SWING);
   const lid = G.scene.getObjectByName('chest-lid');
   if (!lid) throw new Error('lab: village: no chest-lid in the scene');
@@ -59,22 +132,42 @@ export async function candleLightsNear(lab: Lab, canary: boolean): Promise<Light
   return { lines: [line], problems, caught: null, moments: [] };
 }
 
-/** The lid shut far off and in the door, open at the chest's stand, shut again as he leaves. */
+/** The lid shut with him in at its room's door, open at the chest's stand, shut again as he goes back to the door. */
 export async function chestOpensNear(lab: Lab, canary: boolean): Promise<LightsChecked> {
-  const standBy = villageObject('chest')?.stand;
-  if (!standBy) throw new Error('lab: village: no chest to stand by');
-  const before = await lidWith(lab, FAR_OFF);
-  const inDoor = await lidWith(lab, [TERRACE.x, CHEST.z]);
-  const near = await lidWith(lab, canary ? FAR_OFF : standBy);
-  const after = await lidWith(lab, FAR_OFF);
+  const chest = villageObject('chest');
+  const standBy = chest?.stand;
+  if (!chest?.room || !standBy) throw new Error('lab: village: no chest in a house to stand by');
+  const [x, z] = chest.at;
+  const out = Math.hypot(standBy[0] - x, standBy[1] - z);
+  const atDoor: Spot = [x + ((standBy[0] - x) / out) * AT_DOOR, z + ((standBy[1] - z) / out) * AT_DOOR];
+  await goInto(lab, chest.room);
+  let before = 0, near = 0, after = 0;
+  let coins = { drawn: 0, whole: 0 };
+  let coinsOpen = 0;
+  try {
+    before = await lidWith(lab, atDoor);
+    coins = await coinsDrawn(lab, chest.at, canary);
+    near = await lidWith(lab, canary ? atDoor : standBy);
+    // (and with the lid open they're drawn: a range that came back from none must reach the engine too)
+    coinsOpen = (await coinsDrawn(lab, chest.at, false)).drawn;
+    after = await lidWith(lab, atDoor);
+  } finally {
+    await goOut(lab);
+  }
   const read = (turn: number): string => turn.toFixed(2);
-  const line = `chest's lid (rad): far off ${read(before)}, in the hall's door ${read(inDoor)}, `
-    + `at its stand ${read(near)}, walked off ${read(after)}`;
+  const line = `chest's lid (rad), in his house: in at the door ${read(before)}, at its stand ${read(near)}, `
+    + `back at the door ${read(after)}; under the shut lid ${coins.drawn} of its coins' ${coins.whole} triangles `
+    + `drawn, ${coinsOpen} with it open`;
+  if (coins.whole < COINS_WHOLE) throw new Error(`lab: village: the chest's coins aren't in the frame: ${line}`);
+  const coinsSeen = coins.drawn > MOST_UNDER_LID;
   const problems: string[] = [];
-  if (before > SHUT_TO) problems.push(`${line}: open with him far off`);
-  if (inDoor > SHUT_TO) problems.push(`${line}: opens as he goes through the door`);
+  if (before > SHUT_TO) problems.push(`${line}: open with him at the door`);
   if (near < OPEN_FROM) problems.push(`${line}: stays shut as he comes to it`);
   if (after > SHUT_TO) problems.push(`${line}: stays open as he leaves`);
-  if (canary) return { lines: [line], problems: [], caught: problems.length > 0, moments: [] };
+  // (the canary's two plants, each to be found: the lid kept shut at its stand, and every coin drawn)
+  if (canary) return { lines: [line], problems: [], caught: problems.length > 0 && coinsSeen, moments: [] };
+  if (coinsSeen) problems.push(`${line}: its coins drawn where none can be seen`);
+  // (an empty stash's chest shows its least, a few coins on its floor)
+  if (coinsOpen <= 0) problems.push(`${line}: no coins drawn in the open chest`);
   return { lines: [line], problems, caught: null, moments: [] };
 }
