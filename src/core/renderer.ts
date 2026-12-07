@@ -340,11 +340,6 @@ export function frameRect(): FrameRect {
   return { left: 0, top: 0, bottom: 0, width, height };
 }
 
-/** For `lab resize`: the canvas and the viewport fitted again now. (The canvas is the window's own on this renderer,
- *  whatever is asked: a screen-sized one was the WebGL renderer's, on touch.) */
-export function holdScreenCanvas(_on: boolean | null): void {
-  fitViewport();
-}
 /** the most pixels the scene renders: the quality's, and Auto's budget (core/quality.ts) */
 let pixelCap = Infinity;
 /** the MSAA samples the quality level asks for, at one pixel per css px (`samplesOn` divides them by the screen's) */

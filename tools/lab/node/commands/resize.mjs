@@ -5,8 +5,8 @@ import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 /** `lab resize`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
   summary: 'what the window\'s change of size costs, as going full screen on a phone changes it (two steps and '
-    + 'full, with a screen-sized touch canvas): zero drawing-buffer reallocations into full screen, rotation, pixel '
-    + 'parity, blood mask and photo crop (`--canary` sizes the canvas to the window on every resize). '
+    + 'full): the drawing buffer set once a side at most and fitted to the window in the frame after, the frame\'s '
+    + 'box, blood mask, photo crop and a turn to portrait (`--canary` sets the buffer twice, and leaves it unfitted). '
     + '`--hud` watches the HUD frame by frame through a fullscreen exit and a window restore: no frame with a text '
     + 'or a picture unpainted, the new pieces of the bottom bar shown in one frame, and made before the lobby first '
     + 'showed (`--hud --canary` paints a few texts a frame and shows each piece as it comes). '
@@ -15,8 +15,8 @@ export default {
     + 'last size sharp once it has stood (`--drag --canary` empties the atlas at each new scale, keeps every '
     + 'texture let go and makes the scene\'s targets at every size)',
   help: 'the window resized into full screen as the S25\'s was (trace 476Y-88D5: its resize handler 247 ms, '
-    + '`fitViewport` in src/core/renderer.ts), checking zero drawing-buffer reallocations on touch, pixel parity, '
-    + 'blood mask, photo crop and rotation',
+    + '`fitViewport` in src/core/renderer.ts), checking the canvas\'s drawing buffer set once a side and fitted to '
+    + 'the window after each, the frame\'s box, blood mask, photo crop and rotation',
   options: {
     hud: {
       kind: 'switch',

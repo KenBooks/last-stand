@@ -11,8 +11,13 @@ What the window's change of size costs the page, three ways:
 - **As a phone goes full screen** (bare `resize`, `page/resize.ts`): the window put on two steps and its full size,
   as the S25's went from 751x298 to 784x354 and 832x384 (trace 476Y-88D5: its resize handler 247 ms, `fitViewport`
   in `src/core/renderer.ts`), each step's event and the frame after it timed, the canvas's drawing buffer counted as
-  it's set again; then the frame's box, a pixel's parity, the blood mask, the photo's crop, a turn to portrait.
-  `--canary` sizes the canvas to the window on every resize, which must be caught.
+  it's set again: once a side at most, and fitted to the window's pixels after that frame. Then, at the first step's
+  size stood, the frame's box (the canvas's whole), the blood mask (the window's shape), the photo's crop (the
+  frame's box, a lit pixel in each quarter), and a turn to portrait fitted the same. `--canary` sets the buffer to
+  another size before each (set twice) and leaves it at its size (unfitted), in turn: both must be caught. Under
+  three's WebGL renderer a phone's canvas was held at the screen's size into full screen, and this checked that hold
+  (nothing set, the frame's box at the canvas's foot, its pixels against a window-sized frame's); the engine's
+  canvas is the window's own at every size (#973), and bare `resize` failed on all of it until it was rewritten.
 - **The HUD through leaving full screen and coming back** (`--hud`, `page/resizeHud.ts`): every frame after the
   change whole (no text or picture unpainted), the bottom bar's new pieces shown in one frame, and made before the
   lobby first showed. `--hud --canary` paints a few texts a frame and shows each piece as it comes.
