@@ -10,6 +10,7 @@ import { barRoot } from '../../../src/ui/bottomBar';
 import { panelsOpen } from '../../../src/ui/menus';
 import { drawnFor } from '../../../src/ui/kit/press';
 import type { Panel } from '../../../src/ui/kit/panel';
+import { canvasUnfitted, framesToStand } from './dragCounts';
 import { boxOf, type Lab, type Pictured, type Screen } from './lab';
 import { canvasOf, readOpaque, type Area } from './pixels';
 
@@ -29,7 +30,8 @@ interface BarPixels { area: Area; image: ImageData }
 const OFF_PX = 1.5;
 /** a dragged frame read whole every this many */
 const SAMPLE_EVERY = 3;
-/** the frames stepped at a size before it counts as stood */
+/** the frames stepped at a size before it counts as stood, at the least (`framesToStand`: past the scene's own
+ *  wait, its targets fitted to the size) */
 const STAND_FRAMES = 8;
 /** how far apart (levels of 255, in any channel) two pixels of the bar are to count as drawn otherwise */
 const PIXEL_APART = 40;
@@ -138,14 +140,17 @@ export class FlickerWatch {
    *  last). */
   async read(lab: Lab, place: string): Promise<FlickerRead> {
     const offStood: string[] = [];
+    const standFrames = Math.max(STAND_FRAMES, framesToStand());
     for (const sample of this.samples) {
       await lab.showOn(sample.size);
-      for (let frame = 0; frame < STAND_FRAMES; frame++) {
+      for (let frame = 0; frame < standFrames; frame++) {
         await lab.step(1);
         await window.__labClock.realFrame();
       }
       // (read in the task that drew it: a WebGPU canvas is read back only there)
       await lab.step(1);
+      const unfitted = canvasUnfitted();
+      if (unfitted) offStood.push(`${place}, ${sizeOf(sample)}: ${unfitted} as the size stood`);
       offStood.push(...offLines(place, sample, boxesNow()));
       const stood = sample.bar ? readOpaque(sample.bar.area) : null;
       const bar = stood ? barLine(place, sample, stood) : null;

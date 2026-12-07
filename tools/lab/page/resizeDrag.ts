@@ -7,7 +7,6 @@
 // engine, the bottom bar's sets of pieces. A drag's frame is held to the still frames' and drawn at its own window's
 // scales, and the last size must show sharp once the drag has ended: the texts painted at its scale.
 import { engineWorkDone } from '../../../src/engine/pipelinesAside';
-import * as pieceStore from '../../../src/ui/barPieceStore';
 import { sculptedSets } from '../../../src/ui/barPieceStore';
 import { kitSent } from '../../../src/ui/kit/kitCounts';
 import { textsUnpainted } from '../../../src/ui/kit/panel';
@@ -15,6 +14,7 @@ import { atlasRepacks } from '../../../src/ui/overlay/layer';
 import { openPanels } from '../../../src/ui/menus';
 import { setPerfHud } from '../../../src/ui/perfHud';
 import * as scale from '../../../src/ui/scale';
+import { canvasUnfitted, framesToStand, sculptedMoving, styledMoving } from './dragCounts';
 import { DragParts } from './dragParts';
 import { FlickerWatch, type FlickerRead } from './resizeFlicker';
 import { HAND_BEFORE, handFrames, withGpu } from './handDrag';
@@ -77,7 +77,7 @@ const SETTLE_FRAMES = 20;
  *  the scale it's fitted at once it has stood a moment (`SETTLE_MS` in ui/barPieceStore.ts), the texts painted again
  *  a few a frame */
 const STANDS_MS = 1000;
-/** the frames stepped while the last size stands, the browser let go between them */
+/** the frames stepped while the last size stands, the browser let go between them, at the least (`framesToStand`) */
 const STANDS_FRAMES = 12;
 
 /** Counts the resizes the page hears. */
@@ -223,25 +223,12 @@ async function handDrag(lab: Lab, heard: ResizesHeard, watch: FlickerWatch,
 
 /** The last size left to stand: its frames stepped on the browser's time, then what the screen shows read. */
 async function standsAfter(lab: Lab): Promise<{ unpainted: number; making: boolean; scale: number }> {
-  for (let frame = 0; frame < STANDS_FRAMES; frame++) {
+  const frames = Math.max(STANDS_FRAMES, framesToStand());
+  for (let frame = 0; frame < frames; frame++) {
     await lab.step(1);
-    await realWait(STANDS_MS / STANDS_FRAMES);
+    await realWait(STANDS_MS / frames);
   }
   return { unpainted: textsUnpainted().length, making: sculptedSets().making, scale: uiScales.hud };
-}
-
-/** How many of the bar's pieces have been handed to their maker while the window's size moved (`SCULPTED_MOVING`
- *  in src/ui/barPieceStore.ts; 0 on a commit without it). */
-function sculptedMoving(): number {
-  const counted = (pieceStore as { SCULPTED_MOVING?: { count: number } }).SCULPTED_MOVING;
-  return counted?.count ?? 0;
-}
-
-/** How many of the scales have been told the page's stylesheet while the window's size moved (`STYLED_MOVING` in
- *  src/ui/scale.ts; 0 on a commit without it). */
-function styledMoving(): number {
-  const counted = (scale as { STYLED_MOVING?: { count: number } }).STYLED_MOVING;
-  return counted?.count ?? 0;
 }
 
 /** One place's drag: the still frames before it, the drag's, and the screen once its last size has stood; with
@@ -276,7 +263,7 @@ async function dragIn(lab: Lab, place: string, options: ResizeDragOptions): Prom
       drag = await dragFrames(lab, heard, counted, parts, watch);
     }
     await Promise.all(pending.splice(0));
-    const after = await standsAfter(lab);
+    const after = { ...await standsAfter(lab), unfitted: canvasUnfitted() };
     const flicker = await watch.read(lab, place);
     const held = TEXTURES.stillHeld(HELD_NAMED);
     const named = counted?.lines(drag.length, SENDERS_NAMED) ?? [];
@@ -349,7 +336,7 @@ function linesOf(read: PlaceRead, frames: boolean): string[] {
       + `${read.setsMade} sets of the bar's pieces made, ${read.movingMade} pieces sculpted while it moved, `
       + `the page's scales written ${read.movingStyled} times while it moved`,
     `${read.place}, the last size stood: the HUD's scale ${read.after.scale} (${read.scaleBefore} before the drag), `
-      + `${read.after.unpainted} texts unpainted`,
+      + `${read.after.unpainted} texts unpainted, ${read.after.unfitted ?? 'the canvas fitted to the window'}`,
     ...(read.hand ? [handLine(read.place, read.hand)] : []),
     `${read.place}, made through the drag and still held as its last size stood: ${read.held.join(', ') || 'none'}`,
     ...read.senders.map((sender) => `${read.place}, sent by ${sender}`),

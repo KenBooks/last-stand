@@ -215,8 +215,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   pipelines, the reading of what a boot pays (13.6 s where alone read 25.7).
 - `questCard.ts`, `changedPixels.ts`: the hunt's card is read off the engine's frame, the pixels it changes shown against hidden, less what the world changes there between two frames without it (the grass, the fountain, the light adapting after a run: 11 thousand of a 36 thousand box): read off the page (`#quest`'s words and classes), `quest` passed while the page's card stood out of sight and no player saw it. Counted as its gold words alone, a phone's card over the library's lit gold wall read fewer gold pixels than the wall alone. Its canary hides the drawn card for the shown read, in the library and out of doors.
 - `questCardLayout.ts`: the quest panel's parts each inside it, it inside the window, and a line's words inside its own box (`Panel.wordsWide` against its drawn width: a line wider than its box is squeezed, never spilt, so its box alone reads nothing wrong); its arrow clicked folds it (under 0.7 of its open height, its count gone, the cookie `1`) and tapped opens it (`0`), the mouse moved after so the hunt goes on out of touch mode; its open size the same at 0 and 1 of 10. Its canaries: the title on one line and longer (`QUEST_CARD.titleOneLine`), the arrow doing nothing (`QUEST_FOLD.dead`). `quest --card` stops after the first page, about 40 s a screen.
-- `resizeDrag.ts`, `resizeDragRead.ts`, `resizeDragCanaries.ts`, `resizeFlicker.ts`, `dragParts.ts`, `handDrag.ts`,
-  `handDragRead.ts`, `kitSenders.ts`, `texturesMade.ts`: `lab resize --drag`, the window dragged a size a frame, or
+- `resizeDrag.ts`, `resizeDragRead.ts`, `resizeDragCanaries.ts`, `resizeFlicker.ts`, `dragCounts.ts`, `dragParts.ts`,
+  `handDrag.ts`, `handDragRead.ts`, `kitSenders.ts`, `texturesMade.ts`: `lab resize --drag`, the window dragged a
+  size a frame, or
   as the owner's hand dragged it (`--hand`), and what its frames sent, made and let go, each frame held to its size
   once it has stood (`resizeFlicker.ts`: no flicker); how it times a frame (the gap to the next or
   the GPU's wait, never the two added), its canaries and how the hand's pauses are kept is
