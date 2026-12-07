@@ -99,7 +99,7 @@ function stands(): Stand[] {
 }
 
 /** The minimap's box as drawn and a margin round it, pictured `MAGNIFY` times its pixels; none where it isn't. */
-function closeUp(): Clip | null {
+export function closeUp(): Clip | null {
   const drawn = minimapDrawn();
   if (!drawn) return null;
   const { box } = drawn;

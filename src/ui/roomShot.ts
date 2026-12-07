@@ -2,11 +2,12 @@
 // man's height over a floor as an architect's plan is (the camera's near plane), so its floors, rugs, furniture and
 // what stands on it show as they are, lit as they are. A plan a floor (from the owner: "we have 2 floors in the living
 // room, we need a 1st floor view and a 2nd floor view"): the ground floor's cut under the loft, its deck, the
-// chandelier and the beams left out, and the loft's cut over its deck. Drawn once the hero has stood in the house a
-// moment (its pipelines ready), a plan a frame, beside a frame of the game's and never in its place (`frameApart` in
-// core/renderer.ts: the player's view doesn't change), the heroes, the particles and the fog left out, and drawn again
-// a moment after a curio is placed or moved (`decorShownRevision`), the pictures before kept till then. Kept till he
-// leaves the house; till the first is taken the minimap draws its plan (roomMinimap.ts).
+// chandelier and the beams left out, and the loft's cut over its deck. Drawn as the hero comes in, a plan a frame,
+// beside a frame of the game's and never in its place (`frameApart` in core/renderer.ts: the player's view doesn't
+// change), the heroes, the particles and the fog left out, and kept only from a draw that left nothing out for a
+// pipeline still compiling (asked again the next frame otherwise); drawn again a moment after a curio is placed or
+// moved (`decorShownRevision`), the pictures before kept till then. Kept till he leaves the house; till the first is
+// taken the minimap draws its plan (roomMinimap.ts), for a frame or two.
 import { PerspectiveCamera } from '../engine/api/index.ts';
 import { frameApart } from '../core/renderer';
 import { canvasOf, ctx2d } from '../core/textures';
@@ -21,7 +22,9 @@ const HIGH = 150;
 /** where each floor's plan is cut (m over the room's floor): the ground floor's under the loft's deck and beams,
  *  the loft's a man's height over its deck */
 const CUTS = { ground: 2.0, loft: LOFT.top + 2.0 } as const;
-/** how long the house stands as it is before it's drawn (s of the game's time): its pipelines made, a curio's too */
+/** how long the house stands as it is after a curio moves before it's drawn again (s of the game's time), the picture
+ *  before kept meanwhile. The first is asked at once: waited for as he came in too, the minimap showed the plan's
+ *  bare planks for 0.6 s and more each time (from play: "when homestead map initially loads it loads blank") */
 const SETTLE = 0.6;
 /** how the picture is lifted for the map (a canvas filter): lit by its candles alone, the rooms read near black
  *  on it */
@@ -49,8 +52,15 @@ let changedAt = 0;
 /** bumped as a picture comes, so the minimap's backdrop is painted again */
 let revision = 0;
 
+/** a harness's (`lab minimap --shot --canary`): `whole` false takes a picture from a draw that left a pipeline
+ *  still compiling out, and `atOnce` false waits `SETTLE` for the first too, as both were */
+export const ROOM_SHOT = { whole: true, atOnce: true };
+
 /** How many pictures have come: in the minimap's backdrop's key. */
 export const roomShotRevision = (): number => revision;
+
+/** The pictures taken so far, as the minimap draws them (a harness reads them). */
+export const roomShotsShown = (): Readonly<RoomShots> => shots;
 
 /** The floors room `room`'s scene has: the loft's only where the living room is in it. */
 const storeysOf = (room: RoomId): Storey[] => (roomsOfScene(room).includes('home') ? ['ground', 'loft'] : ['ground']);
@@ -72,7 +82,8 @@ export function roomShot(room: RoomId, x: number, z: number, half: number): Room
   // (an ask another took the frame's place of, or a frame that drew no picture, is asked again)
   if (pending && frameApart.take !== pending) pending = null;
   const due = storeysOf(room).find((storey) => shotShows[storey] !== shows);
-  if (!pending && due && G.time - changedAt >= SETTLE) ask(scene, due, shows, x, z, half);
+  const settle = (due && shots[due]) || !ROOM_SHOT.atOnce ? SETTLE : 0;
+  if (!pending && due && G.time - changedAt >= settle) ask(scene, due, shows, x, z, half);
   return shots;
 }
 
@@ -91,6 +102,9 @@ function ask(scene: string, storey: Storey, shows: number, x: number, z: number,
     camera: cameraOver(x, z, half, CUTS[storey]),
     around: withoutBodies,
     sceneAlone: true,
+    // (a draw that left a pipeline still compiling out is asked again: taken as he comes in, as the room's
+    // pipelines may still compile, a blank picture would be kept till a curio moved)
+    whole: ROOM_SHOT.whole,
     taken(frame) {
       if (pending === asked) pending = null;
       if (shotOf !== scene) return;
