@@ -118,13 +118,32 @@ export const roomHidden = (): boolean => menu().querySelector<HTMLElement>('.cu-
 /** A phone's tab `tab` turned to, as its player does (a tap by a finger, else a click), where it isn't shown. */
 export async function turnTo(lab: Lab, tab: 'pieces' | 'spots', touch: boolean): Promise<void> {
   const panel = menu().querySelector<HTMLElement>(tab === 'spots' ? '.cu-room' : '.cu-pieces')!;
-  if (panel.offsetParent !== null) return;
+  if (panel.offsetParent !== null) {
+    await drawnNow(lab, panel);
+    return;
+  }
   const button = menu().querySelector<HTMLElement>(`.cu-tab[data-tab="${tab}"]`)!;
   if (touch) {
+    // (the engine's hits laid out where it draws the tab, as `tappedIn` waits for them)
+    await window.__labClock.realFrame();
     const at = boxOf(button);
     await lab.tap({ x: at.left + at.width / 2, y: at.top + at.height / 2 });
   } else await lab.clickOn(button);
   await lab.step(LAID_OUT);
+  await drawnNow(lab, panel);
+}
+
+/** the most rounds waited for a panel just shown to be drawn by the engine */
+const DRAWN_ROUNDS = 10;
+
+/** Waits till the engine draws `panel`, just shown on the page: its room's walls are pictures it makes first (read
+ *  at once, a phone's room read its markers 0 px and every wall wider than its view). */
+async function drawnNow(lab: Lab, panel: HTMLElement): Promise<void> {
+  await lab.madeWhole();
+  for (let round = 0; round < DRAWN_ROUNDS && boxOf(panel).width < 1; round++) {
+    await window.__labClock.realFrame();
+    await lab.step(LAID_OUT);
+  }
 }
 
 /** The menu (open, every curio owned) read on each screen for words cut and its room, the canaries planted on each;

@@ -189,7 +189,14 @@ function keep(after: Arrangement): void {
 
 /** The step shown on a phone's layout: the curios' cards, or the room. */
 function showTab(tab: 'pieces' | 'spots'): void {
-  $('#curios .cu-box').classList.toggle('on-spots', tab === 'spots');
+  const spots = tab === 'spots';
+  $('#curios .cu-box').classList.toggle('on-spots', spots);
+  // (on each column and heading too, for the engine's sheet: a class on the box alone never reached the rules of
+  // what's in it, and a phone's tap on Choose its spot left the cards drawn and the room nowhere)
+  $('#curios .cu-col-pieces').classList.toggle('tab-off', spots);
+  $('#curios .cu-col-spots').classList.toggle('tab-off', !spots);
+  $('#curios .cu-head-pieces').classList.toggle('tab-on', !spots);
+  $('#curios .cu-head-spots').classList.toggle('tab-on', spots);
   hidePicture();
   sayMoreBelow();
 }

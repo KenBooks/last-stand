@@ -230,9 +230,11 @@ const FRAMEWORK: Sheet = [
     margin: [0, 5, 0, 0] } },
   { at: '.cu-head-spots', when: TABBED, box: { position: 'absolute', inset: [0, 0, 'auto', '50%'],
     margin: [0, 0, 0, 5] } },
-  { at: ':is(.cu-box:not(.on-spots) .cu-head-pieces, .cu-box.on-spots .cu-head-spots)', when: TABBED,
+  // (the tab shown marked on each heading and column by curios.ts `showTab`: the box's `on-spots` alone never
+  // reached these rules as it changed)
+  { at: '.cu-head.tab-on', when: TABBED,
     look: { border: ACCENT } },
-  { at: ':is(.cu-box:not(.on-spots) .cu-col-spots, .cu-box.on-spots .cu-col-pieces)', when: TABBED,
+  { at: '.cu-col.tab-off', when: TABBED,
     box: { display: 'none' } },
   {
     at: '.cu-tab',
