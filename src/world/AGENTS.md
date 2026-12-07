@@ -64,8 +64,11 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   (Kenneth: "yeah fix the gems"). A few of a brilliant's facets flash a spectral colour (its fire, a diamond's twice
   as often), an oval's table and crown are dark across its middle (its bow-tie), and a step cut's table is framed by
   its steps' reflections, its bands light and dark in turn (its pavilion one band, unseen on the velvet, to keep the
-  room's triangles). Its finish (0.12 rough, 0.5 metal) catches the candles as glints that move with the view: at
-  0.05 one stone in the tray caught one. The shop is lit
+  room's triangles). Its finish is 0.3 rough, 0.25 metal, its bright facets glowing 0.75 of the ramp: at 0.12 and 0.5,
+  glowing whole, the tray's stones sparkled standing and walking (Victor's review: "Too much sparkles"; `lab sparkle
+  --places merchant` read three flicker 0.62 to 0.66, none now). The engine's specular anti-aliasing (#1137, the
+  bottles) widens a highlight by the normals a pixel covers, which a flat facet's never spread, so a cut stone is kept
+  from sparkling by its own roughness. The tray's silver went from 0.24 to 0.36 rough for its rim's glare. The shop is lit
   by candles, so a stone glows a little of its own, each facet its own share: the engine's glow is the material's
   colour times its glow map, never its vertices', so a facet's uv picks a step of a 16 by 1 grey ramp
   (`emissiveMap`, shared). Glowing even over the stone, as the lathed ones did at 0.28, is what read as sweets. One
@@ -73,6 +76,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `destructible.ts`, `risenGraves.ts`: the breakable props (what tramples them, the yard's fence) and the Ossuary Cantor's risen gravestones: read [`docs/agents/props.md`](../../docs/agents/props.md) before changing one.
 - `door.ts`, `doorFaces.ts`, `doorGlow.ts`, `doorIron.ts`, `doorKit.ts`, `doorLook.ts`: the houses' doors, both faces, each house's style, their own look and their glow near the hero: read [`docs/agents/doors.md`](../../docs/agents/doors.md) before changing a door (what shone through or off it, what each part costs, `lab doors`).
 - `doorways.ts`: under the Rust engine the cull is run round its frame by `cullForEngine` (three's hooks on the scene's render aren't run there: `src/engine/AGENTS.md`); what it leaves out casts no sun shadow in that frame.
+- `doorways.ts`: what a doorway hides, for every building walked into whose walls stand whole round it. Each declares its doorway as data (`Doorway`: its sill, the way out, its width, height and the wall's depth, the building's box, its room and what's inside; `whole()`, whether its walls and roof are drawn whole now) and adds it (`addDoorway`): with the camera inside, what stands outside is drawn only where the doorway shows it; from outside, what's inside. The hall of heroes' is `hallPortal.ts`, all of its own it has. A new building walked into adds its doorway and is culled with no code of its own, held to the frame drawn whole from every stand by `lab village --only sweepWithinBudgets`.
 - `gemTray.ts`: Odo's stones lie on a silver salver on his counter, on a burgundy velvet pad, one in the middle and
   six round it, tables up (from Kenneth's play of #1114: "they are a little small, maybe they should be placed on a
   silver plate or something, just laying on the counter"). In a dark wooden bowl sunk in the counter, heaped and half
@@ -83,7 +87,6 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   passed its budget (`lab shop`). Odo's stone lies at the ring's front: taken from his side, his hand hid it and the
   stones behind it from the hero's eye, so `lab odogems` reads it in his hand once lifted clear of the tray, and
   `lab odo` reads his hand against the velvet (it comes no lower over it than 3.4 cm, taking a stone by its top).
-- `doorways.ts`: what a doorway hides, for every building walked into whose walls stand whole round it. Each declares its doorway as data (`Doorway`: its sill, the way out, its width, height and the wall's depth, the building's box, its room and what's inside; `whole()`, whether its walls and roof are drawn whole now) and adds it (`addDoorway`): with the camera inside, what stands outside is drawn only where the doorway shows it; from outside, what's inside. The hall of heroes' is `hallPortal.ts`, all of its own it has. A new building walked into adds its doorway and is culled with no code of its own, held to the frame drawn whole from every stand by `lab village --only sweepWithinBudgets`.
 - `ground.ts`, `walkPath.ts`, `wall.ts`, `collision.ts`: a place may have two floors (`Relief.upper`: the Homestead's loft, `docs/agents/village-rooms.md`). The floor the bodies stand on is a flag set by the hero's feet (`standAt`; the house is his alone), read by `groundHeight`, `reliefNow` (the engine's legs take the relief again as it changes), the walls' keep-ins (`Part.aloft`), the obstacles (`Obstacle.aloft`) and the walk planner (a grid for each floor, its way between them up the stair's points, `walkPath(..., toFloor)`); a read on the other floor goes through `onStorey`. A wall part used `'keep'` keeps bodies off alone (the camera and arrows pass it), and a part's `passes` lets a cast through while it says so (the loft's deck while the hero stands under it). The planner's grid is 0.25 m in a room (`SMALL`): at 0.5 m a gap a body walks with its margin to spare could fall between two rows.
 - `houses.ts`, `houses/`: each house's room built by its file (`build(group)`), found by the folder and matched to its data (`data/houses/<id>.ts`) by id; a house with data and no build fails as the village is built (`builderOf`). What every room has (walls, roof, door, sign, bookcase, chandelier) is the kit, `rooms.ts`.
 - `houses/merchant.ts`: the counter's and the display table's oiled oak (`oiledWood`) is matt, 0.85 rough: at 0.32,

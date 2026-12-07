@@ -57,8 +57,8 @@ const SHADES: Record<Part, Shade> = {
 };
 /** how much of a spectral colour a facet of fire takes (a coloured stone's; a stone of little colour, a diamond,
  *  takes half this share half as often, so its flashes stay rare) */
-const FIRE = 0.3;
-const WHITE_FIRE = 0.5;
+const FIRE = 0.25;
+const WHITE_FIRE = 0.45;
 /** a stone this little coloured (its colour's saturation) is white, a diamond */
 const WHITE_UNDER = 0.25;
 /** an oval's bow-tie: the table's and crown's facets within this share of its half length of its middle, darkened by
@@ -68,6 +68,9 @@ const BOW_TIE = { within: 0.28, dark: 0.4 };
 const STEP_DARK = 0.5;
 /** how much of its colour a stone glows by at its brightest facet (each tint's material's emissive) */
 const GLOW = 0.6;
+/** a bright facet's (and a facet of fire's) glow, a share of the ramp: glowing whole, the bright facets lit the tray
+ *  in specks that read as sparkle standing still (Victor's review of #1114: "Too much sparkles") */
+const BRIGHT_GLOW = 0.75;
 /** the glow's ramp: its steps, black to white along u */
 const RAMP = 16;
 
@@ -160,7 +163,7 @@ class Facets {
       this.shade.lerp(this.spectral, this.colourless ? WHITE_FIRE : FIRE);
     }
     // (its glow a step of the ramp, read at that texel's middle: the light seems to come from within the bright ones)
-    const glow = bright || fire ? 1 : look.glow * level * 2;
+    const glow = bright || fire ? BRIGHT_GLOW : look.glow * level * 2;
     const u = (Math.round(Math.min(1, glow) * (RAMP - 1)) + 0.5) / RAMP;
     for (const [a, b, c] of triangles) {
       // (wound out from the stone's middle: it's convex about it)
@@ -286,7 +289,7 @@ export class GemMaterials {
     let material = this.made.get(tint);
     if (!material) {
       material = new LitMaterial({
-        color: 0xffffff, vertexColors: true, roughness: 0.12, metalness: 0.5, envMapIntensity: 2,
+        color: 0xffffff, vertexColors: true, roughness: 0.3, metalness: 0.25, envMapIntensity: 1.6,
         emissive: new Color(tint).multiplyScalar(GLOW), emissiveMap: this.ramp,
       });
       this.made.set(tint, material);

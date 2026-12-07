@@ -31,7 +31,7 @@ const SEGMENTS = 32;
 /** The tray, its foot at y 0 at its middle: a silver salver and its velvet pad, two meshes (a draw each). */
 export function gemTray(): Node {
   const tray = new Node();
-  const silver = new LitMaterial({ color: 0xe4e7ec, metalness: 1, roughness: 0.24, map: engraving() });
+  const silver = new LitMaterial({ color: 0xe4e7ec, metalness: 1, roughness: 0.36, map: engraving() });
   const velvet = new LitMaterial({ color: 0x4a0e1c, roughness: 0.96 });
   tray.add(new Mesh(turned(TRAY), silver));
   tray.add(new Mesh(turned(PAD), velvet));

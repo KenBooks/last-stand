@@ -13,8 +13,8 @@ Odo holds a gem of his own, on a copy of the geometry, and the bowl keeps its fo
 The hero walks into the shop and up to the counter, and the camera is aimed at the bowl from two eyes: walking up
 (1.9 m off, as the player comes to the counter) and close up (0.55 m, over it). From each, each gem is hidden in turn
 at the same moment and the frame drawn again: the pixels it changes near it, against its sphere's disc on the screen
-(at least 0.12 of it and at most 4 times it: a facet's glint blooms round the stone, the topaz's and the sapphire's
-3.2 times theirs close up; the fault it was written for, a stone drawn the tray's size, is some 60), and away from it (at most 0.25 of its disc: a glint, never streaks).
+(at least 0.12 of it and at most 2.5 times it: a facet's glint blooms round the stone, at most 1.1 times its disc
+at the stones' 0.3 rough, where at 0.12 the topaz's and the sapphire's bloomed to 3.2 and sparkled; the fault it was written for, a stone drawn the tray's size, is some 60), and away from it (at most 0.25 of its disc: a glint, never streaks).
 The frame is drawn twice first and what differs between the two (the grain, the candle) is left out.
 
 It reads the bowl:

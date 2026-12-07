@@ -31,9 +31,9 @@ const CHANGED = 0.03;
 const LEAST_OF_DISC = 0.12;
 /** the least of its disc the gem in Odo's hand may change (his fingers round it hide most of it from the room) */
 const LEAST_HELD = 0.05;
-/** (the most: a glint off a facet blooms round the stone, and close up the topaz's and the sapphire's read 3.2 of
- *  their discs; the fault it guards against, a stone drawn the tray's size, is some 60) */
-const MOST_OF_DISC = 4;
+/** (the most: a stone drawn the tray's size is some 60; at 0.12 rough the topaz's and the sapphire's glints bloomed to
+ *  3.2 of their discs, and sparkled, `lab sparkle`; at 0.3 the most is 1.1) */
+const MOST_OF_DISC = 2.5;
 /** how far from a gem's middle a changed pixel still counts as the gem's (its disc's radii, and px past them) */
 const NEAR_RADII = 2.5;
 const NEAR_PX = 6;
@@ -146,9 +146,9 @@ function heldGems(odo: Odo): Mesh[] {
   return held;
 }
 
-/** the roughest a gem's stone is (world/cutGems.ts's materials: 0.12, its facets catching the shop's candles as
- *  glints), and nothing else glowing in the shop is as polished */
-const GEM_ROUGHEST = 0.2;
+/** the roughest a gem's stone is (world/cutGems.ts's materials: 0.3, its glints wide enough not to sparkle), and
+ *  nothing else glowing in the shop is as polished */
+const GEM_ROUGHEST = 0.35;
 
 /** Whether `mesh` is drawn in a gem's stone: a glow of its own colour, polished (`GemMaterials`). */
 function isGemMaterial(mesh: Mesh): boolean {
