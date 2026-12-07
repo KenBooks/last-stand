@@ -28,7 +28,7 @@ import { villageTrees } from '../world/villageTreesSeen';
 import { crown, PROP_LOOK } from './minimapProps';
 import { atMostPixels, GATE_MOUTH, gateMark, sharpPixels, sharpWanted, stepped } from './minimapArena';
 import { DETAIL_FROM, fountainDetail, mottleGround, paveInStones, roofCourses } from './villageMinimapDetail';
-import { drawHallInside } from './villageMinimapHall';
+import { drawHallColumnsByNight, drawHallInside } from './villageMinimapHall';
 import { dimForNight, lightTheNight, minimapNight } from './villageMinimapNight';
 import { drawStreetLamps, lampsKey } from './villageMinimapLamps';
 import { mulberry } from '../util';
@@ -463,6 +463,7 @@ function drawVillage(c: CanvasRenderingContext2D, drawing: Drawing): void {
   if (detail) fountainDetail(c, s, FOUNTAIN.r, RIM_WIDTH);
   if (!drawing.night) return;
   dimForNight(c, s, cover);
+  drawHallColumnsByNight(c, s);
   lightTheNight(c, s);
 }
 
