@@ -19,6 +19,18 @@ Any draw left out is a problem.
 - `--return`: the page opened again as a return (`node/asReturn.mjs`), the bag opened in its lobby's first second
   and watched till nothing is left to warm or build behind the lobby. Its first line says what was left to warm
   there: with nothing left, it measured a lobby already warm.
+- `--first` (with `--boot auto`, as a player who never chose a level boots: a first visit starts at Low): a first
+  visit's hero chosen on the hero selection screen it opens on, the village shown in the hall's place (report
+  K74F-VDJ9, "white/blank scene again in village... only happens on cold startup": 3.4 s of the plain levels' lit
+  pipelines left out after the pick, on a GPU compiling the other heroes' behind it). The lab's GPU compiles a
+  pipeline within a frame, so a frame left out says little here: it reads what the village's frames set
+  (`page/shownWholePick.ts`), and fails on a pipeline no wait under the loading screen saw compiled
+  (`PipelineAsked.waitedFor`: a frame of the boot's last wait set it, or a warm-up's wait ended with nothing
+  compiling). It judges the start the pick left him at, the one the boot's last wait drew, and says the other starts
+  stood at in turn. Exempt: the rooms' two rounds (`LAYER_PART` 1 and 2), drawn only once compiled (`ROOMS`), and
+  what draws a result kept (`KEPT`: the sight map), made at once when needed. Before the fix: 6 to 8 pipelines at the
+  pick, never waited for (the village's ground, fountain, meadow and merged stills: a first visit never handed its
+  village over, `compileTheBiome`); after it, none.
 - `--probe verylow`: Auto's read of another level (`probe` in `src/core/quality.ts`: a first visit's, and every
   seventh day's) as a player's first key meets it: the level switched and, 0, 1, 3, 12 and 40 frames on, the window
   gone full screen as I opens the bag, and back.

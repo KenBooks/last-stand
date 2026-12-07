@@ -164,7 +164,7 @@ const COMPUTE_BOOTING = new Set(['particles', 'cut', 'place']);
  *  starts (`Gpu::new`, the wind's as the logo's field is readied) and first drawn with seconds later: compiled aside too, and made on the spot if a pass sets one
  *  before it's ready (`StandIn.now`), so none of their draws is ever left out. Made there and then, they were
  *  about 160 ms of the GPU's process's main thread on a return's loading screen, the compositor drawing nothing. */
-const KEPT = new Set(['mips', 'bake', 'sight map', 'vs_point', 'vs_home', 'shadow restore', 'lamps']);
+export const KEPT: ReadonlySet<string> = new Set(['mips', 'bake', 'sight map', 'vs_point', 'vs_home', 'shadow restore', 'lamps']);
 
 /** Whether `descriptor` is compiled aside: a scene pipeline always, one drawn every frame while the boot is on and
  *  only with a layout of its own. One whose layout is its shader's (`auto`) is asked for its bind groups' layouts
@@ -241,6 +241,10 @@ export interface PipelineAsked {
   booting: boolean;
   /** a frame under the loading screen set it still compiling: `sceneReady` waited for it */
   heldTheBoot: boolean;
+  /** a wait under the loading screen saw it compiled: a frame of the boot's last wait set it (`sceneReady`), or a
+   *  warm-up's wait ended with nothing compiling (`pipelinesReady`). One asked for in the boot and waited for by
+   *  neither may still be compiling when first drawn: a first visit's village, the hall drawn in its place (K74F-VDJ9) */
+  waitedFor: boolean;
   /** the stack that asked for it, in dev builds alone: `lab pipelines` names what asked for a late one */
   stack?: string;
 }
@@ -304,7 +308,7 @@ class StandIn {
   readonly what: string;
   constructor(device: Device, descriptor: Descriptor, makeNow: (descriptor: Descriptor) => object, compute = false) {
     this.asked = { kind: kindOf(descriptor), at: performance.now(), drawn: false, what: described(descriptor),
-      descriptor, booting: PIPELINES.booting, heldTheBoot: false };
+      descriptor, booting: PIPELINES.booting, heldTheBoot: false, waitedFor: false };
     this.what = `${this.asked.kind} ${descriptor.vertex?.module?.label ?? ''}`.trim();
     this.kept = KEPT.has(descriptor.label ?? '');
     this.descriptor = descriptor;
@@ -384,6 +388,8 @@ function realOf(pipeline: StandIn): object | null {
 }
 
 let patched = false;
+/** a frame of the boot's last wait is being drawn (`sceneReady`): what it sets is `waitedFor` */
+let sceneWaiting = false;
 
 /** A pass's draws left out while the pipeline set last is a stand-in not yet ready (every device's passes: a check
  *  a call, and three's pipelines are never stand-ins). */
@@ -400,6 +406,7 @@ function patchPasses(): void {
       this.waits = !real;
       if (this.waits) PIPELINES.unready++;
       if (this.waits && PIPELINES.booting) pipeline.asked.heldTheBoot = true;
+      if (sceneWaiting) pipeline.asked.waitedFor = true;
       if (real) setPipeline.call(this, real);
       return;
     }
@@ -531,6 +538,7 @@ export async function pipelinesReady(most: number): Promise<void> {
   });
   const waited = performance.now() - began;
   PIPELINES.waitLeft = Math.max(0, PIPELINES.waitLeft - waited);
+  if (PIPELINES.booting && PIPELINES.compiling === 0) PIPELINES_ASKED.forEach((asked) => { asked.waitedFor = true; });
   if (waited < NOTED_FROM) return;
   const left = PIPELINES.compiling;
   const note: [number, string] = [Math.round(began), `(pipelines: ${made} made, ${compilingThen} compiling; waited `
@@ -542,6 +550,9 @@ export async function pipelinesReady(most: number): Promise<void> {
 
 /** the longest the lobby's own frame is waited for (ms), and how often it's drawn again meanwhile */
 const SCENE_WAIT_MOST = 10000, SCENE_LOOK_MS = 50;
+/** the draws in a row that must set no pipeline still compiling: the engine shows a node's `visible` a frame late,
+ *  so the first draw after the view changes (the hall put up in the village's place) can still be the view before */
+const SCENE_WHOLE_DRAWS = 2;
 
 /**
  * Resolves once a frame drawn by `draw` sets no pipeline still compiling, or after `most` ms: the last thing a
@@ -549,16 +560,25 @@ const SCENE_WAIT_MOST = 10000, SCENE_LOOK_MS = 50;
  * and a boot on a PC whose GPU's process was busy spent it on the fight's pipelines and the other heroes', which
  * the lobby doesn't draw: the lobby was shown with 9 still compiling, its ground among what was left out and the
  * sky's colour in its place (from play, "white ground on load", report 8YEZ-W9ZG). Only what the frame itself
- * draws with holds it here; what it was shown without is said among the boot's notes.
+ * draws with holds it here; what it was shown without is said among the boot's notes. `ends` false: a view the
+ * player will see after the lobby's first (a first visit's village, behind the hall it opens on), waited for with the
+ * boot still on, the lobby's own view waited for after it.
  */
-export async function sceneReady(draw: () => void, most = SCENE_WAIT_MOST): Promise<void> {
+export async function sceneReady(draw: () => void, most = SCENE_WAIT_MOST, ends = true): Promise<void> {
   const began = performance.now();
+  let whole = 0;
   for (;;) {
     PIPELINES.unready = 0;
-    draw();
+    sceneWaiting = true;
+    try {
+      draw();
+    } finally {
+      sceneWaiting = false;
+    }
     // (and drawn on while the lamps' bake is: shown before, the village was dark round its lamps a few frames)
     const ready = PIPELINES.unready === 0 && !AHEAD.baking?.();
-    if (ready || performance.now() - began >= most) break;
+    whole = ready ? whole + 1 : 0;
+    if (whole >= SCENE_WHOLE_DRAWS || performance.now() - began >= most) break;
     // (the bake alone left: its next step once the GPU is done with this one, a step on the GPU at a time and the
     // compositor's frames between them, where a look every 50 ms would add some 0.8 s to the boot)
     if (PIPELINES.unready === 0) await engineWorkDone();
@@ -567,7 +587,7 @@ export async function sceneReady(draw: () => void, most = SCENE_WAIT_MOST): Prom
   const waited = performance.now() - began;
   // (from here every pipeline drawn every frame is made there and then again: a guide's picture, drawn once and
   // kept, never with one left out)
-  PIPELINES.booting = false;
+  if (ends) PIPELINES.booting = false;
   if (PIPELINES.unready > 0) {
     PIPELINES.notes.push([Math.round(began), `(the lobby shown without: ${leftOut()}; waited ${Math.round(waited)} ms)`]);
   } else if (waited >= NOTED_FROM) {

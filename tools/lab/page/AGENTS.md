@@ -277,6 +277,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   the mage stood on the village's dais by `standHeroes` as the hall's doorway came on screen, his robe's lining
   (BackSide) the one material of his no other draw shared; the frame came in some runs alone, as the heroes' warm-up
   behind the lobby had or hadn't reached him.
+- `shownWhole.ts`, `shownWholePick.ts`: `shownwhole --first` picks the hero by `closeHeroSelect`, never by a
+  picture: `lab.screen` after a first visit's pick never came back, and the run hung its 60 s; its canary is the
+  boot's box alone (re-opening the hero selection screen as a canary hung too). It reads the pipelines the frames
+  set (`watchSet`, `setPipeline` wrapped), not the draws left out, which this GPU never shows: judged by when each
+  was first asked for (`PipelineAsked.booting`) it passed the bug, the village's pipelines all asked in the boot and
+  none waited for (`waitedFor` now). Read the trace's notes first: the 4 pipelines `--first` first named were the
+  rooms' rounds, gated by `ROOMS`, and the trace's 16 left out were the plain levels' lit ones.
 - `sparkle.ts`: a highlight is read as what a frame drawn as it is has over the same frame with the glossy materials
   made rough (their `roughness` set and put back, no pipeline made), the eye's adaptation held for both: summed as
   the brightest pixels in each bottle's box, the first readings were a candle's flame near the camera and the HUD's

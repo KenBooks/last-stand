@@ -148,7 +148,8 @@ export class LabSession {
     const handler = COMMANDS[command];
     if (!handler) throw labError(`no command ${command} (there are ${Object.keys(COMMANDS).join(', ')}, status)`);
     handler.check?.(options);
-    if (options.boot !== undefined) qualityOf(options.boot, '--boot');
+    // (`auto`: the setting Auto, as a player who never chose one boots: a first visit's Auto starts at Low)
+    if (options.boot !== undefined && options.boot !== 'auto') qualityOf(options.boot, '--boot');
     const boot = bootOf(options);
     const started = Date.now();
     const shown = await this.turnsFor(options);
