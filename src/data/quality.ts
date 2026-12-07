@@ -14,7 +14,7 @@ const SETTINGS = {
   /** the light in the air's cells across the view (`engine/air.ts`, Bulwark's gpu/volume.rs; 0: none): its cost is
    *  the grid's, not the screen's pixels. Very low draws its scene straight onto the screen, with no frame of light
    *  to lay it over */
-  airCells: { high: 160, medium: 64, low: 64, verylow: 0 },
+  airCells: { high: 160, medium: 96, low: 96, verylow: 0 },
   /** the share of the scene's pixels each way bloom draws at (`setBloomShare` in core/renderer.ts): Low's half,
    *  a quarter of the pixels (an S25 Edge's bloom was 6 ms of an 80 ms frame at full res) */
   // (0: no bloom at all, Very low's)
@@ -51,7 +51,7 @@ const SETTINGS = {
    *  world/meadow.ts): twice, a quarter of the blades cover the ground as before, a quarter of the vertices shaded
    *  (on an S25 Edge at full res the grass was 21 ms of an 80 ms frame; Very low's four times, a sixteenth: a laptop's
    *  integrated GPU drew 5 frames a second over the shoulder, the grass 296k of its 534k triangles) */
-  grassSpread: { high: 1, medium: 1.5, low: 2, verylow: 4 },
+  grassSpread: { high: 1, medium: 2, low: 2, verylow: 4 },
   /** whether the grass's near blades are tufts of thin blades, each its own way (`setGrassTufts` in world/meadow.ts):
    *  three times their vertices, High's alone */
   grassTufts: { high: true, medium: false, low: false, verylow: false },
@@ -67,7 +67,7 @@ const SETTINGS = {
   lampReach: { high: 1, medium: 1, low: 0.7, verylow: 0.7 },
   lampShadows: { high: true, medium: true, low: false, verylow: false },
   /** the share of the thicket's leaf cards drawn (`setLeafShare` in world/culling.ts) */
-  leaves: { high: 1, medium: 0.75, low: 0.65, verylow: 0.5 },
+  leaves: { high: 1, medium: 1, low: 1, verylow: 0.5 },
   /** the most marks lying on the ground at once (`setMarksMost` in fx/marks.ts), the oldest lifted past it: a count
    *  alone, the lit shader the same (a pixel reads its cell's 16 at most whatever the count) */
   marks: { high: 512, medium: 256, low: 128, verylow: 64 },
@@ -99,7 +99,7 @@ const SETTINGS = {
   plainSlipware: { high: false, medium: false, low: false, verylow: true },
   /** a co-op partner and a foe out of view or past the leg IK's range (`ikRange`) are posed one frame in this many,
    *  the time between given to that one (`Player.pose`, `Enemy.animate`); the local hero every frame */
-  poseEvery: { high: 1, medium: 2, low: 2, verylow: 2 },
+  poseEvery: { high: 1, medium: 1, low: 1, verylow: 2 },
   /** the floors' relief: the most steps down each view ray (core/parallax.ts), 0 = flat */
   relief: { high: 12, medium: 0, low: 0, verylow: 0 },
   /** the share of the screen's pixels each way the scene is drawn at (`setRenderQuality` in core/renderer.ts), laid
