@@ -6,10 +6,10 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: 'the house of records\' trophies (every boss a battleground brings with a trophy, a place and a model of '
     + 'its own; none beaten, an empty shield or stand at each place, a ray at it meeting the mount; all beaten, each '
-    + 'trophy shown on its place; each beaten one\'s plaque bearing its short name, none unbeaten; its card on a '
+    + 'trophy shown on its place; the wall shields two facing two, each straight across from its partner; each beaten one\'s plaque bearing its short name, none unbeaten; its card on a '
     + 'hover and a tap naming its boss, within the window; the Stag\'s flames and the Rootmother\'s heart alive; no '
-    + 'pipeline made, every frame drawn; the room\'s draws and triangles; the back wall and the cabinet pictured over '
-    + 'the shoulder and from above, each place close up from the front and three-quarters, beaten and not, the '
+    + 'pipeline made, every frame drawn; the room\'s draws and triangles; the shields and the cabinet pictured over '
+    + 'the shoulder and from above, the shields from straight above, each place close up from the front and three-quarters, beaten and not, the '
     + 'plaques, the cards and strips of the live trophies). `--earned` follows a real kill through the saved profile '
     + 'to the trophy mount.',
   help: "the house of records' trophies: an empty shield or stand at each place with no boss beaten, each trophy on "
@@ -19,7 +19,7 @@ export default {
     earned: { kind: 'switch', help: 'kill the Colossus in a run, load the saved profile and check the records hall' },
     canary: {
       kind: 'switch',
-      help: 'plant display, plaque, card and life faults, or with --earned drop the earned record from the hall input',
+      help: 'plant display, plaque, card, life and pairing faults, or with --earned drop the earned record from the hall input',
     },
     ...COMMON_OPTIONS,
   },

@@ -2,16 +2,19 @@
 // model in `src/world/trophies/`, its kind and place in its `data/foes/` file). Every boss a battleground brings has a
 // trophy, a place and a model of its own. Walked in with no boss beaten: each place shows its empty shield or its empty
 // stand (a ray at it meets the mount, never a trophy). Every boss beaten: each trophy is shown on its own place (a ray
-// meets it, and it stands where its place is). No pipeline is made from going in to the end, every frame drawn. The
-// room's draws and triangles counted from one stand, beaten and not. Pictured: the back wall and the cabinet over the
-// shoulder and from above, each way, and each place close up from its front and three-quarters. On a tree without the
+// meets it, and it stands where its place is), the wall shields two facing two (each left one straight across from
+// its right one, facing it). No pipeline is made from going in to the end, every frame drawn. The
+// room's draws and triangles counted from one stand, beaten and not. Pictured: the shields and the cabinet over the
+// shoulder and from above, each way, the shields from straight above, and each place close up from its front and
+// three-quarters. On a tree without the
 // places (main, under `--ab`), the counts and the pictures of the room alone. `--canary` shows a trophy whose boss is
-// unbeaten and sets another 5 cm off its place, both of which must be caught.
+// unbeaten, sets another 5 cm off its place and reads a shield 30 cm along from its partner, all of which must be
+// caught.
 import { Node, Raycaster, Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import { BIOME_IDS, bossesOf, rungBoss } from '../../../src/data/biomes';
-import { TROPHIES } from '../../../src/data/houses';
+import { roomAt, TROPHIES } from '../../../src/data/houses';
 import type { EnemyId } from '../../../src/data/enemies';
 import { chronicleOf } from '../../../src/game/chronicle';
 import { enterRoom, writeRecords } from '../../../src/game/rooms';
@@ -44,16 +47,19 @@ const STAND_RAY = 0.45;
 const STAND_REACH = 0.47;
 /** how far a trophy may stand from its place's middle (m) */
 const ON_PLACE = 0.005;
+/** how far along the room the canary reads a wall shield off its partner across (m) */
+const PAIR_CANARY = 0.3;
 /** how far the canary sets a trophy off its place (m) */
 const PLANT_OFF = 0.05;
 /** the close-ups' distance from a wall trophy and a cabinet one, and the turn a three-quarters view is taken from */
 const CLOSE: Record<TrophyPlaceShown['kind'], number> = { wall: 3.0, cabinet: 1.9 };
 const THREE_QUARTERS = 0.65;
-/** where the hero stands in the room (its frame: x across, z from the back wall to the door) to see each: the back
- *  wall and the cabinet, and the way he faces (rad: π the back wall, 2.09 the cabinet) */
+/** where the hero stands in the Hall of Records (its own frame: x across, z from the back to the door) to see each:
+ *  the side walls' shields, two facing two down its back half, from by the door looking to the back (π), and the
+ *  cabinet in the east wall's front corner, facing it (π/2) */
 const STANDS: Record<'wall' | 'cabinet', { at: [number, number]; facing: number }> = {
-  wall: { at: [0.9, -0.4], facing: Math.PI },
-  cabinet: { at: [1.0, -0.4], facing: 2.09 },
+  wall: { at: [0, 2.4], facing: Math.PI },
+  cabinet: { at: [2.2, 2.3], facing: Math.PI / 2 },
 };
 
 /** Every boss a battleground brings (its ladder's, and its special waves' under the boss they're counted by). */
@@ -66,11 +72,13 @@ function bossesOfMain(): EnemyId[] {
 const OWN_MODELS = Object.keys(import.meta.glob('../../../src/world/trophies/*.ts'))
   .map((path) => path.replace(/^.*\//, '').replace(/\.ts$/, ''));
 
-/** The hero put at `at` in the room's frame, facing `facing`, in `view`, and let settle. */
+/** The hero put at `at` in the Hall of Records' frame, facing `facing`, in `view`, and let settle: the Hall is set
+ *  `roomAt('records')` in front of the living room, in whose frame the house's scene is (world/houseScene.ts). */
 async function standIn(lab: Lab, at: [number, number], facing: number, view: ViewMode): Promise<void> {
   if (viewMode() !== view) await viewBy(lab, view);
   G.player.walkTo = null;
-  G.player.place(new Vec3(at[0], groundHeight(at[0], at[1]), at[1]), facing);
+  const z = at[1] + roomAt('records');
+  G.player.place(new Vec3(at[0], groundHeight(at[0], z), z), facing);
   // (the camera turned with him: the close views keep their own turn as he's placed)
   faceCamera(facing);
   await lab.step(SETTLE);
@@ -127,10 +135,54 @@ function placesRead(places: TrophyPlaceShown[], beaten: boolean): { lines: strin
   return { lines, problems };
 }
 
+/** how far apart along the room a wall shield and its partner across may stand, and how square across each must
+ *  face (m; the cosine of the most its way out may lean off straight across) */
+const PAIR_OFF = 0.01;
+const ACROSS = 0.999;
+
+/** The wall shields as two facing two (Kenneth's pick for the one room): each `wall-<n>-left` place straight across
+ *  the room from its `wall-<n>-right`, at the same depth, each facing the other; the depths read in the Hall's frame
+ *  (m from its middle toward the back). */
+function pairsRead(places: TrophyPlaceShown[]): { lines: string[]; problems: string[] } {
+  const lines: string[] = [];
+  const problems: string[] = [];
+  const back = roomAt('records');
+  for (const left of places.filter((p) => p.kind === 'wall' && p.place.endsWith('-left'))) {
+    const name = left.place.replace(/-left$/, '-right');
+    const right = places.find((p) => p.place === name);
+    if (!right) {
+      problems.push(`${left.place}: no ${name} across from it`);
+      continue;
+    }
+    const off = Math.abs(left.at.z - right.at.z);
+    const facing = -left.out.dot(right.out);
+    lines.push(`${left.place} and ${name}: ${(back - left.at.z).toFixed(2)} and ${(back - right.at.z).toFixed(2)} m `
+      + `toward the back, ${(off * 100).toFixed(1)} cm apart along the room, facing each other ${facing.toFixed(3)}`);
+    if (off > PAIR_OFF) problems.push(`${left.place} and ${name} aren't straight across: ${(off * 100).toFixed(1)} cm apart`);
+    if (facing < ACROSS) problems.push(`${left.place} and ${name} don't face each other (${facing.toFixed(3)})`);
+  }
+  return { lines, problems };
+}
+
+/** The places with the first wall shield's read `PAIR_CANARY` along the room: the pairs' canary. */
+function alongOffPartner(places: TrophyPlaceShown[]): TrophyPlaceShown[] {
+  const first = places.find((p) => p.kind === 'wall')!;
+  const moved = { ...first, at: first.at.clone().add(new Vec3(0, 0, PAIR_CANARY)) };
+  return places.map((p) => (p === first ? moved : p));
+}
+
+/** The Hall's back half from straight above, every wall shield in it: where each pair hangs across from the other. */
+function shieldsPlan(lab: Lab, places: TrophyPlaceShown[]): Pictured {
+  const shields = places.filter((p) => p.kind === 'wall');
+  const middle = shields.reduce((sum, p) => sum.add(p.at), new Vec3()).multiplyScalar(1 / shields.length);
+  middle.y = 0;
+  return lab.picture('trophies-shields-plan', ['plan'], ['the wall shields, two facing two'], { at: middle, distance: 22 });
+}
+
 /** A frame's draws and triangles. */
 interface Counts { draws: number; triangles: number }
 
-/** The room pictured as he stands at the back wall and at the cabinet, over the shoulder and from above. */
+/** The room pictured as he stands before the shields and at the cabinet, over the shoulder and from above. */
 async function roomPictures(lab: Lab, moments: Pictured[], state: string): Promise<Counts> {
   let counted: Counts = { draws: 0, triangles: 0 };
   for (const view of ['third', 'top'] as const) {
@@ -262,12 +314,17 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
   // (every boss beaten)
   chronicle.bosses = Object.fromEntries(Object.keys(TROPHIES).map((boss, i) => [boss, i + 1]));
   writeRecords();
-  await lab.step(SETTLE);
+  // (read from before the shields, every wall of theirs shown: a wall cut away for the last close-up hides its own)
+  await standIn(lab, STANDS.wall.at, STANDS.wall.facing, 'third');
   if (read()) {
     if (options.canary) read()!.find((p) => p.boss === 'twinslab')!.trophy!.position.x += PLANT_OFF;
     const all = placesRead(read()!, true);
     lines.push('all beaten:', ...all.lines);
     problems.push(...all.problems);
+    const pairs = pairsRead(options.canary ? alongOffPartner(read()!) : read()!);
+    lines.push(...pairs.lines);
+    problems.push(...pairs.problems);
+    moments.push(shieldsPlan(lab, read()!));
     if (options.canary) hidePlaque(read()!);
     const labelled = plaquesRead(read()!, true);
     lines.push(...labelled.lines);
@@ -307,10 +364,12 @@ export async function trophies(lab: Lab, options: TrophiesOptions): Promise<Repo
   const misnamed = (how: string) => problems.some((p) => p.startsWith(`${how} on `) && p.includes("doesn't name"));
   const found = (seen: boolean) => (seen ? 'found' : 'unseen');
   const still = problems.some((p) => p.includes('life never ran'));
-  const caught = shown && moved && unlabelled && misnamed('hover') && misnamed('tap') && still;
+  const unpaired = problems.some((p) => p.includes("aren't straight across"));
+  const caught = shown && moved && unlabelled && misnamed('hover') && misnamed('tap') && still && unpaired;
   lines.push(`canary: ${caught ? 'caught' : 'missed'} (a trophy shown unbeaten: ${found(shown)}; `
     + `one set ${PLANT_OFF * 100} cm off its place: ${found(moved)}; a beaten trophy with no label: `
     + `${found(unlabelled)}; a card naming another boss on hover: ${found(misnamed('hover'))}, on tap: `
-    + `${found(misnamed('tap'))}; the live trophies held still: ${found(still)})`);
+    + `${found(misnamed('tap'))}; the live trophies held still: ${found(still)}; a shield `
+    + `${PAIR_CANARY * 100} cm along the room from its partner: ${found(unpaired)})`);
   return { text: lines.join('\n'), problems: caught ? [] : ['canary: a planted fault went unseen'], moments };
 }

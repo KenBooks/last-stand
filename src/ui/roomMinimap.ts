@@ -1,7 +1,7 @@
 // The minimap inside the Homestead (from the owner: "lets add minimap to homestead too"): its two rooms seen from
 // above, the engine's own picture of them cut at a man's height over a floor (roomShot.ts: the floors, rugs,
-// furniture and curios as they stand), framed by its walls drawn over it with the doorway between the rooms and the
-// door out. The living room has two floors, each its plan (from the owner: "we need a 1st floor view and a 2nd floor
+// furniture and curios as they stand), framed by its walls drawn over it, one room with the door out (the wall
+// between the two open from side to side, world/rooms.ts `openingOf`). The living room has two floors, each its plan (from the owner: "we need a 1st floor view and a 2nd floor
 // view, as player is going up the stairs, we need to fade one into the other"): the ground floor's shows it and the
 // stair and none of the loft, the loft's shows its deck and the stair, the rest of the house greyed under it, as
 // the loft covers only the back of the room ("we need to grey out the rest"). The two fade into each other with the
@@ -36,7 +36,7 @@ const GREYED = 'grayscale(1) brightness(0.62)';
 const MARGIN = 8;
 /** how wide a floor's planks are (m) */
 const PLANK = 0.32;
-/** how thick the walls are drawn (m), and how wide a doorway and the door out */
+/** how thick the walls are drawn (m), and how wide the door out */
 const WALL = 0.3;
 const DOOR_HALF = 0.75;
 /** how far the loft's deck reaches past its edges' line (m): the beam along its front and west edges */
@@ -107,9 +107,7 @@ export function drawRoomOnMinimap(c: CanvasRenderingContext2D, room: RoomId, wid
     own.scale(px / width, px / width);
     own.translate(width / 2, width / 2);
     inMetres(own, room, width);
-    const rooms = roomsOfScene(room);
-    const pixel = 1 / frame.scale;
-    for (const id of rooms) walls(own, id, pixel, id === rooms[rooms.length - 1]);
+    walls(own, room, 1 / frame.scale);
   }
   c.drawImage(drawn, -width / 2, -width / 2, width, width);
 }
@@ -146,7 +144,7 @@ function groundPlan(c: CanvasRenderingContext2D, room: RoomId, width: number, sh
     picture(c, room, width, shot);
     return;
   }
-  for (const id of roomsOfScene(room)) floor(c, id);
+  floor(c, room);
 }
 
 /** The loft's plan: the ground floor's greyed, and over it the loft's deck and the stair as the loft's picture has
@@ -181,16 +179,15 @@ function picture(c: CanvasRenderingContext2D, room: RoomId, width: number, shot:
   c.drawImage(shot, frame.x - half, frame.z - half, half * 2, half * 2);
 }
 
-/** Room `id`'s floor of planks, each its own shade, running across the room. */
-function floor(c: CanvasRenderingContext2D, id: RoomId): void {
-  const [hx, hz] = HOUSES[id].half;
-  const z0 = roomAt(id) - hz;
-  const rng = mulberry(roomAt(id) * 97 + 11);
-  for (let z = z0; z < z0 + hz * 2; z += PLANK) {
+/** Room `room`'s scene's floor of planks, each its own shade, running across it from wall to wall. */
+function floor(c: CanvasRenderingContext2D, room: RoomId): void {
+  const { x0, x1, z0, z1 } = sceneBounds(room);
+  const rng = mulberry(z1 * 97 + 11);
+  for (let z = z0; z < z1; z += PLANK) {
     c.fillStyle = tone(LOOK.plank, 0.82 + rng() * 0.3);
-    c.fillRect(-hx, z, hx * 2, Math.min(PLANK, z0 + hz * 2 - z));
+    c.fillRect(x0, z, x1 - x0, Math.min(PLANK, z1 - z));
     c.fillStyle = 'rgba(20,12,6,.35)';
-    c.fillRect(-hx, z, hx * 2, PLANK * 0.08);
+    c.fillRect(x0, z, x1 - x0, PLANK * 0.08);
   }
 }
 
@@ -212,23 +209,22 @@ function deckBoards(c: CanvasRenderingContext2D, room: RoomId): void {
   c.stroke(loftArea());
 }
 
-/** Room `id`'s walls round its floor, a doorway in its front wall to the room in front of it, or the door out where
- *  it's the front room (`front`). */
-function walls(c: CanvasRenderingContext2D, id: RoomId, pixel: number, front: boolean): void {
-  const [hx, hz] = HOUSES[id].half;
-  const z = roomAt(id);
+/** The walls round room `room`'s scene, one room from its back wall to its front (the wall between its rooms open
+ *  from side to side: drawn round each room, the two read as two), the door out in its front wall. */
+function walls(c: CanvasRenderingContext2D, room: RoomId, pixel: number): void {
+  const { x0, x1, z0, z1 } = sceneBounds(room);
   const outer = new Path2D();
-  outer.rect(-hx - WALL, z - hz - WALL, (hx + WALL) * 2, (hz + WALL) * 2);
-  outer.rect(-hx, z - hz, hx * 2, hz * 2);
+  outer.rect(x0 - WALL, z0 - WALL, x1 - x0 + WALL * 2, z1 - z0 + WALL * 2);
+  outer.rect(x0, z0, x1 - x0, z1 - z0);
   const gap = new Path2D();
-  gap.rect(-DOOR_HALF, z + hz - pixel, DOOR_HALF * 2, WALL + pixel * 2);
+  gap.rect(-DOOR_HALF, z1 - pixel, DOOR_HALF * 2, WALL + pixel * 2);
   c.save();
   c.fillStyle = LOOK.wall;
   c.fill(outer, 'evenodd');
   c.strokeStyle = LOOK.ink;
   c.lineWidth = pixel;
   c.stroke(outer);
-  c.fillStyle = front ? '#8a6840' : tone(LOOK.plank, 0.9);
+  c.fillStyle = '#8a6840';
   c.fill(gap);
   c.restore();
 }

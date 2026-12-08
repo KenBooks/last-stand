@@ -25,7 +25,7 @@ import { LOFT } from '../data/houses/home';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { seeThrough, seeValue, type SeeThrough } from '../core/seeThrough';
 import { showUpper, standAt, standsAloft, type Relief } from './ground';
-import { banner, box, drum, onWall, RIDGE_UNDER, rug, tankard, type Build, type Mats, type WallSide } from './rooms';
+import { banner, box, drum, onWall, openingOf, RIDGE_UNDER, rug, tankard, type Build, type Mats, type WallSide } from './rooms';
 import { Wall, type WallUse } from './wall';
 import { mulberry } from '../util';
 
@@ -444,8 +444,11 @@ function framing(g: Node, M: Mats, side: WallSide, high: number): void {
   const [hx, hz] = HOUSES.home.half, length = side === 'back' || side === 'front' ? hx * 2 : hz * 2;
   const wall = onWall(g, 'home', side), clear = FRAME_CLEAR[side];
   // (the wall's posts where `shell` builds them: none by its door or a window)
-  const holes = side === 'front'
-    ? [{ x: 0, half: 0.6 }]
+  // (the front's opening to the Hall of Records runs wall to wall: no post by it, no girt across it, the studs from
+  // its head)
+  const opening = side === 'front' ? openingOf('home') : null;
+  const holes = opening
+    ? [{ x: 0, half: opening.half }]
     : (HOUSES.home.windows ?? []).filter((w) => w.side === side).map((w) => ({ x: w.x, half: 0.45 }));
   const posts = [-length / 2 + 0.1, length / 2 - 0.1, ...(length > 8 ? [-length / 4, length / 4] : [])]
     .filter((x) => !holes.some((h) => Math.abs(h.x - x) < h.half + 0.2));
@@ -453,12 +456,12 @@ function framing(g: Node, M: Mats, side: WallSide, high: number): void {
   // (the girt, in runs between what it leaves room for: the side walls stop short of the front's and back's faces)
   const end = length / 2 - (side === 'west' || side === 'east' ? 0.07 : 0);
   let from = -end;
-  for (const [a, b] of [...clear].sort((p, q) => p[0] - q[0])) {
+  for (const [a, b] of opening ? [] : [...clear].sort((p, q) => p[0] - q[0])) {
     if (a > from) box(wall, a - from, FRAME.girtH, FRAME.girtD, (from + a) / 2, FRAME.girt, FRAME.girtD / 2, M.timber);
     from = Math.max(from, b);
   }
-  if (end > from) box(wall, end - from, FRAME.girtH, FRAME.girtD, (from + end) / 2, FRAME.girt, FRAME.girtD / 2, M.timber);
-  const plate = high - 0.2, up = FRAME.girt + FRAME.girtH;
+  if (!opening && end > from) box(wall, end - from, FRAME.girtH, FRAME.girtD, (from + end) / 2, FRAME.girt, FRAME.girtD / 2, M.timber);
+  const plate = high - 0.2, up = opening ? opening.high : FRAME.girt + FRAME.girtH;
   // (from the wall's middle out each way, a stud every `apart` short of its ends)
   for (let k = -Math.floor(length / 2 / FRAME.apart); k * FRAME.apart < length / 2 - 0.3; k++) {
     const x = k * FRAME.apart;
@@ -475,13 +478,18 @@ function framing(g: Node, M: Mats, side: WallSide, high: number): void {
   }
 }
 
-/** The wall the living room shares with the Hall of Records (its front, the door through it in its middle): no windows,
- *  as it looks into the other room (from Kenneth's review of #1076, "why are there windows... its facing the wall of the
- *  house of records"), a banner either side of the door where they stood. */
+/** how far over the opening's head the living room's banners' rods hang on its front (m) */
+const BANNERS_OVER = 1.5;
+
+/** The wall the living room shares with the Hall of Records (its front), open from side to side (world/rooms.ts
+ *  `openingOf`): no windows, as it looks into the other room (from Kenneth's review of #1076, "why are there
+ *  windows... its facing the wall of the house of records"), a banner either side on the plaster over the opening,
+ *  where they hung beside the doorway before it was opened (from Kenneth: "should be just 1 room"). */
 function sharedWall(b: Build): void {
   const wall = onWall(b.g, 'home', 'front'), x = HOUSES.home.half[0] * 0.55;
-  banner(wall, b.M, -x, 2.3, [0.36, 0.2, 0.08], mulberry(1077), 0.5);
-  banner(wall, b.M, x, 2.3, [0.16, 0.22, 0.3], mulberry(1078), 0.5);
+  const top = openingOf('home')!.high + BANNERS_OVER;
+  banner(wall, b.M, -x, top, [0.36, 0.2, 0.08], mulberry(1077), 0.5);
+  banner(wall, b.M, x, top, [0.16, 0.22, 0.3], mulberry(1078), 0.5);
 }
 
 /** how far the camera's ceiling reaches past the room's back and side walls (m): past any boom */

@@ -1,7 +1,7 @@
 // A house of two rooms as one scene (the Homestead: the Hall of Records in front, the Living Room and its loft behind
 // it): each room is built as its own (world/houses/<id>.ts, of the kit in rooms.ts), then the front one is set in front
 // of the other, its back wall against the other's front, and the two are shown, walked and cut away as one place with
-// an open doorway between them (from Victor's review of #1076: "remove room teleport in homestead... just combine the
+// the wall between them open from side to side (from Victor's review of #1076: "remove room teleport in homestead... just combine the
 // two rooms together into one scene, no transition"). The scene stands in the inner room's frame (data/houses.ts
 // `sceneOf`, `roomAt`): the walls and the walk planner are reckoned from the world's middle, which the living room's
 // loft, stair and two floors were laid out round.
@@ -11,14 +11,11 @@ import { G } from '../state';
 import { BETWEEN_ROOMS, HOUSES, roomAt, roomBehind, type RoomId } from '../data/houses';
 import type { Obstacle } from '../types';
 import { firesMoved } from './fire';
-import { DOORWAY, WALL_THICK, type Room } from './rooms';
+import { openingOf, WALL_THICK, type Room } from './rooms';
 import { Wall } from './wall';
 
-/** how high the keep-offs beside the doorway stand (m): over the loft's floor, as a wall's are met at every height */
+/** how high the keep-offs beside the opening stand (m): over the loft's floor, as a wall's are met at every height */
 const KEEP_HIGH = 3;
-/** how far a keep-off beside the doorway stops short of its middle (m): the doorway's half width, less its frame's
- *  lining (world/door.ts `lining`), so a body walks through what's open of it */
-const OPEN_HALF = DOORWAY.half - 0.03;
 
 if (Math.abs(BETWEEN_ROOMS - WALL_THICK * 2) > 1e-6) {
   throw new Error(`data/houses.ts BETWEEN_ROOMS (${BETWEEN_ROOMS}) must be world/rooms.ts's WALL_THICK twice`);
@@ -135,15 +132,16 @@ function moveInto(room: Room, at: number): void {
   }
 }
 
-/** The walls between room `inner` and the room in front of it kept off by bodies beside the doorway (`'keep'`: the
- *  camera meets the walls themselves), from the side walls' outer faces to the doorway's frame. */
+/** The walls between room `inner` and the room in front of it kept off by bodies beside the opening (`'keep'`: the
+ *  camera meets the walls themselves), from the side walls' outer faces to the opening's sides: the gap between the
+ *  two rooms' side walls, the walls between them being open wall to wall (`openingOf`). */
 function keepBesideDoorway(wall: Wall, inner: RoomId): void {
-  const [hx, hz] = HOUSES[inner].half, reach = hx + WALL_THICK;
-  const z = hz + BETWEEN_ROOMS / 2, long = reach - OPEN_HALF;
+  const [hx, hz] = HOUSES[inner].half, reach = hx + WALL_THICK, openHalf = openingOf(inner)!.half;
+  const z = hz + BETWEEN_ROOMS / 2, long = reach - openHalf;
   for (const side of [-1, 1]) {
     const keep = new Mesh(shapes.box(long, KEEP_HIGH, BETWEEN_ROOMS), new LitMaterial());
     keep.name = 'keep-off between the rooms';
-    keep.position.set(side * (OPEN_HALF + long / 2), KEEP_HIGH / 2, z);
+    keep.position.set(side * (openHalf + long / 2), KEEP_HIGH / 2, z);
     wall.add(keep, false, 'keep', true);
   }
 }

@@ -1,5 +1,5 @@
 // The player's living room (its room built by world/houses/home.ts): his curios, his stash and the loft he sleeps in,
-// in a wing behind the house of records, walked into through a door in the records room's back wall (`within`: from
+// in a wing behind the house of records, one room with the records room, open wall to wall (`within`: from
 // Kenneth, "House of records should now be personal house instead, keep trophies there, everything, stats, do the
 // loft thing too", "maybe have a separate room for records... same building, expand it a bit"; the cottage across
 // from the tavern it stood in before is empty again). Every hero of the slot shares it; each player who goes in is in
@@ -24,7 +24,7 @@ export const HOME_CHEST = { x: 0, z: -1.55, facing: 0, stand: [0, -0.6] as [numb
  * front edge (z), and its railing's height over its floor. Its stair comes down from its front edge into the room,
  * west of the stash's nook: its sides (x; the west one the loft's west edge too, it runs east to the east wall and back
  * to the back wall), its foot (z) and how many steps (each `top / steps` up and `(foot - front) / steps` along). The
- * stair is as wide as the doorway into the room (1.5 m, world/rooms.ts `DOORWAY`; at 1.1 m a mage's staff met its
+ * stair is 1.5 m wide, as the doorway into the room was before it opened wall to wall (at 1.1 m a mage's staff met its
  * rails, from Victor's review of #1076: "stairs need to be wider, same like door"), its east side moved 0.3 m east, and stands 1.6 m clear of the
  * round table against the west wall: a body walks between them, and the walk planner finds the way, its margin to spare (Victor's review: "this area should be walkable").
  */

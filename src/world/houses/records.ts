@@ -1,5 +1,5 @@
 // The house of records' room (data/houses/records.ts: its cottage, its size, what's used in it, its trophies' places): a
-// records hall, its trophies for the bosses beaten on carved shields along the back wall and in a trophy cabinet against
+// records hall, its trophies for the bosses beaten on carved shields down its side walls and in a trophy cabinet against
 // the east wall (each boss's model its own, world/trophies/; an empty shield or stand where its boss still stands), the great ledger and the boards of bests and feats it writes
 // (game/rooms.ts `writeRecords`), the Chronicle's lectern. Built of the rooms' kit (world/rooms.ts) and found by
 // world/houses.ts with every other house's room in this folder.
@@ -17,8 +17,8 @@ import { lieBook, shelveAsOne, shelvingOf } from '../books';
 import type { EnemyId } from '../../data/enemies';
 import type { Updater } from '../props';
 import {
-  banner, begin, DOORWAY, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
-  framed, hearth, inkedPage, lantern, LANTERN, type Mats, onWall, parchment, type RecordsShown, RIDGE_UNDER, type Room, rug,
+  banner, begin, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
+  framed, inkedPage, lantern, LANTERN, type Mats, onWall, parchment, type RecordsShown, type Room, rug,
   shelveOnWall, stool, stoolSeatOf, table, type TrophyPlaceShown, writing,
 } from '../rooms';
 
@@ -188,9 +188,14 @@ function plainRelic(g: Node, def: TrophyDef, M: Mats): void {
 
 const PLAIN: Record<TrophyKind, TrophyModel> = { wall: plainCrest, cabinet: plainRelic };
 
-/** the back wall's shields' middles (x, in its frame), their height, and their plates' (m) */
-const WALL_AT: Record<(typeof TROPHY_PLACES)['wall'][number], number> = {
-  'wall-inner-left': -1.55, 'wall-inner-right': 1.55, 'wall-outer-left': -2.95, 'wall-outer-right': 2.95,
+/** the wall shields' walls and middles along them (x, in the wall's frame: the west's runs to the back, the east's to
+ *  the front), their height, and their plates' (m): two down each side wall's back half, where the room opens to the
+ *  living room behind it (the back wall they hung on taken out, from Kenneth's review of #1076: "should be just 1
+ *  room"), two facing two, each pair opposite the other (Kenneth's pick), the cabinet in the east wall's front corner: in its
+ *  middle it stood between the inner shield and the eye from the door */
+const WALL_AT: Record<(typeof TROPHY_PLACES)['wall'][number], { side: 'west' | 'east'; x: number }> = {
+  'wall-inner-left': { side: 'west', x: 1.45 }, 'wall-outer-left': { side: 'west', x: 2.75 },
+  'wall-inner-right': { side: 'east', x: -1.45 }, 'wall-outer-right': { side: 'east', x: -2.75 },
 };
 const WALL_Y = 1.8;
 /** a wall plaque's height, and how far out from the wall its backing board's back and the plaque stand: on the
@@ -203,7 +208,7 @@ const WALL_OUT = 0.125;
 /** the trophy cabinet along the east wall: its middle (x in that wall's frame), width, depth and height, its shelves'
  *  tops (m), and each place's stand: its shelf, and which side of the middle. It stands `back` off the wall's face,
  *  clear of the wainscot and its skirting: against the face, its velvet back was hidden behind the panels */
-const CABINET = { x: -2.25, w: 1.8, d: 0.46, high: 2.16, foot: 0.12, back: 0.1 };
+const CABINET = { x: 2.5, w: 1.8, d: 0.46, high: 2.16, foot: 0.12, back: 0.1 };
 const SHELVES = { low: 0.2, middle: 0.8, top: 1.4 } as const;
 const CABINET_AT: Record<(typeof TROPHY_PLACES)['cabinet'][number], { shelf: keyof typeof SHELVES; side: number }> = {
   'shelf-middle-left': { shelf: 'middle', side: -1 }, 'shelf-middle-right': { shelf: 'middle', side: 1 },
@@ -280,32 +285,32 @@ function writePlate(cx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   cx.fillText(row.line, x + w / 2, y + h * 0.72, w * 0.9);
 }
 
-/** A carved shield on the back wall (its frame) at `x`, `WALL_Y`, a trophy's mount: an arched heater of dark timber
+/** A carved shield on a wall (its frame) at `x`, `WALL_Y`, a trophy's mount: an arched heater of dark timber
  *  edged in brass, a raised field, brass studs round it and an iron ring it hangs by. */
-function wallMount(back: Node, M: Mats, x: number, field: Geometry, shield: Geometry,
+function wallMount(wall: Node, M: Mats, x: number, field: Geometry, shield: Geometry,
   studs: Vec2[]): void {
   const mount = new Mesh(shield, M.timber);
   mount.position.set(x, WALL_Y, 0.02);
   mount.castShadow = mount.receiveShadow = true;
-  back.add(mount);
+  wall.add(mount);
   const rim = new Mesh(shield, M.brass);
   rim.scale.set(1.05, 1.04, 0.4);
   rim.position.set(x, WALL_Y + 0.004, 0.006);
-  back.add(rim);
+  wall.add(rim);
   const raised = new Mesh(field, M.oak);
   raised.position.set(x, WALL_Y, 0.095);
   raised.castShadow = raised.receiveShadow = true;
-  back.add(raised);
+  wall.add(raised);
   for (const p of studs) {
     const stud = new Mesh(shapes.sphere(0.014, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), M.brass);
     stud.position.set(x + p.x, WALL_Y + p.y, 0.093);
-    back.add(stud);
+    wall.add(stud);
   }
   const ring = new Mesh(shapes.torus(0.05, 0.009, 6, 16), M.iron);
   ring.position.set(x, WALL_Y + 0.66, 0.03);
-  back.add(ring);
+  wall.add(ring);
   // (its plate's backing board under its point, on the wainscot's face)
-  box(back, 0.5, 0.15, 0.03, x, WALL_PLATE_Y - 0.075, WALL_PLATE_OUT.board + 0.015, M.timber);
+  box(wall, 0.5, 0.15, 0.03, x, WALL_PLATE_Y - 0.075, WALL_PLATE_OUT.board + 0.015, M.timber);
 }
 
 /** A mount's outline: a heater shield, its top arched, `s` its scale. */
@@ -354,7 +359,7 @@ function trophyCabinet(wall: Node, M: Mats): void {
 
 /** Every trophy place built in the room, each place's mount or stand whether a trophy takes it or not, and the boss's
  *  trophy (`TROPHY_AT`) set on it, hidden until its boss is slain. The plates of each kind are a row of their own. */
-function trophyPlaces(back: Node, east: Node, M: Mats): {
+function trophyPlaces(west: Node, east: Node, M: Mats): {
   places: Place[]; wall: Plates; cabinet: Plates; lives: Updater[];
 } {
   const places: Place[] = [];
@@ -366,10 +371,10 @@ function trophyPlaces(back: Node, east: Node, M: Mats): {
   const cabinet = plates(M, TROPHY_PLACES.cabinet.length, 256, 80, 0.22, 0.069);
   const bossAt = new Map(Object.entries(TROPHY_AT).map(([boss, place]) => [place, boss as EnemyId]));
   for (const id of TROPHY_PLACES.wall) {
-    const x = WALL_AT[id];
-    wallMount(back, M, x, field, shield, studs);
-    const plate = wall.add(back, x, WALL_PLATE_Y, WALL_PLATE_OUT.plate);
-    places.push({ id, kind: 'wall', frame: back, at: new Vec3(x, WALL_Y, WALL_OUT), slain: -1, plate });
+    const { side, x } = WALL_AT[id], frame = side === 'west' ? west : east;
+    wallMount(frame, M, x, field, shield, studs);
+    const plate = wall.add(frame, x, WALL_PLATE_Y, WALL_PLATE_OUT.plate);
+    places.push({ id, kind: 'wall', frame, at: new Vec3(x, WALL_Y, WALL_OUT), slain: -1, plate });
   }
   trophyCabinet(east, M);
   for (const id of TROPHY_PLACES.cabinet) {
@@ -408,24 +413,24 @@ function plateOf(place: Place): Plate {
   return { title: place.def.plaque, line: `Defeated ${place.slain} ${place.slain === 1 ? 'time' : 'times'}` };
 }
 
-/** the crest's hanging over the doorway: its foot's height over the frame's head and cap (world/rooms.ts `DOORWAY`,
- *  world/door.ts `FRAME`), its height to a rod clear of the ceiling's plate (3.1 m up), and its width (m, the
- *  picture's own shape): the doorway made taller for a staff, it's smaller than the 0.76 by 0.52 it was over a door */
-const CREST_FOOT = DOORWAY.high + 0.25;
-const CREST_HIGH = 3.05 - CREST_FOOT;
-const CREST = { wide: (CREST_HIGH * 0.76) / 0.52, high: CREST_HIGH, foot: CREST_FOOT };
+/** the crest's hanging over the front door inside: its width and height (m, the picture's own shape) and its foot's
+ *  height, over the door frame's head (2.35 m, world/rooms.ts `DOOR` and world/door.ts `FRAME`): hung over the doorway
+ *  into the living room, it was made smaller to fit over that doorway's taller head, a door's size again over a door */
+const CREST = { wide: 0.76, high: 0.52, foot: 2.45 };
 
-/** The house of records: a records hall. Its trophies on carved shields along the back wall, banners at its ends, and in a
- *  cabinet against the east wall;
- *  the great ledger open on its lectern before them on a rug; tall bookcases down the west wall round the board of bests,
- *  the Chronicle's lectern by the door; the hearth on the east wall, the board of feats beside it, a reading desk. */
+/** The house of records: a records hall, open at its back to the living room behind it (one room: world/rooms.ts
+ *  `joinRooms`). Its trophies on carved shields down the side walls' back halves and in a cabinet against the east
+ *  wall; the great ledger open on its lectern on a rug; bookcases down the west wall round the board of bests, the
+ *  Chronicle's lectern by the door; the board of feats on the east wall, a reading desk; over the front door inside,
+ *  the village's crest between the house's banners. */
 export function build(group: Node): Room {
   const id: RoomId = 'records', b = begin(id, group, 917), { g, M, obstacles, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
-  // --- the back wall: trophies, banners, a light over each end of the row; the trophy cabinet on the east wall ---
-  const back = onWall(g, id, 'back');
+  // --- the side walls' back halves: trophies, a light between each side's two; the trophy cabinet on the east wall ---
+  const west = onWall(g, id, 'west');
   const east = onWall(g, id, 'east');
-  const { places, wall: wallPlates, cabinet: cabinetPlates, lives } = trophyPlaces(back, east, M);
+  const front = onWall(g, id, 'front');
+  const { places, wall: wallPlates, cabinet: cabinetPlates, lives } = trophyPlaces(west, east, M);
   b.updaters.push(...lives);
   // (Hollis's circlet, issue #929: lying on its cushion on a stand of its own on the cabinet's middle shelf, between
   // the trophies' stands, a brass ring round its top as theirs; its cushion's tassels hang clear of the stand's edge;
@@ -435,24 +440,29 @@ export function build(group: Node): Room {
   placeCirclet(east, CABINET.x, SHELVES.middle + STAND.high, CABINET.back + STAND.out);
   // (one lost page among the ledgers while the hunt shows it: world/parchments.ts)
   buildRoomParchment(g, 'records', -2.6, 0.6);
-  for (const sx of [-1, 1]) banner(back, M, sx * (hx - 0.55), high - 0.4, sx < 0 ? [0.42, 0.08, 0.06] : [0.08, 0.16, 0.36], rng, 0.72);
-  // (on the posts between each side's two shields, lighting both)
-  for (const sx of [-1, 1]) lantern(back, M, sx * 2.25, 3.0, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 5 });
-  // (between them, the door into the living room behind (data/houses/home.ts), and over it a hanging of the village's
-  // crest, its fringe clear of the door frame's head: hung lower, the head cut across its foot and the fringe showed
-  // under it, from Kenneth's review of #1076)
+  // (the house's banners on the front wall inside, out past its windows, as they hung at the back wall's ends)
+  for (const sx of [-1, 1]) banner(front, M, sx * (hx - 0.75), high - 0.4, sx < 0 ? [0.42, 0.08, 0.06] : [0.08, 0.16, 0.36], rng, 0.72);
+  // (between each side's two shields, lighting both)
+  lantern(west, M, (WALL_AT['wall-inner-left'].x + WALL_AT['wall-outer-left'].x) / 2, 2.9, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 5 });
+  lantern(east, M, (WALL_AT['wall-inner-right'].x + WALL_AT['wall-outer-right'].x) / 2, 2.9, 0, 0, 1, { ...LANTERN, intensity: 7, reach: 5 });
+  // (over the front door inside, a hanging of the village's crest, its fringe clear of the door frame's head: hung
+  // lower, the head cut across its foot and the fringe showed under it, from Kenneth's review of #1076; it hung over
+  // the door into the living room till the wall there was taken out)
   const tapestry = writing(M, 384, 264, CREST.wide, CREST.high);
   (tapestry.mesh.material as LitMaterial).color.setHex(0xffffff);
   tapestry.mesh.position.set(0, CREST.foot + CREST.high / 2, 0.04);
-  back.add(tapestry.mesh);
+  front.add(tapestry.mesh);
   const rod = new Mesh(shapes.cylinder(0.02, 0.02, CREST.wide + 0.08, 8).rotateZ(Math.PI / 2), M.iron);
   rod.position.set(0, CREST.foot + CREST.high + 0.03, 0.06);
-  back.add(rod);
+  front.add(rod);
   tapestry.write((cx, w, h) => drawCrest(cx, w, h));
-  // --- the great ledger on its lectern, on a rug ---
+  // --- the rug in the room's middle; the great ledger on its lectern against the west wall, under the board of bests ---
   rug(g, M, 0, -0.6, 3.2, 2.2, ['#5a1a16', '#c09a50', '#1e2a40'], 31);
+  // (its reader at +x, facing the wall: on the rug in the middle it stood in the way, from Kenneth's review of the one
+  // room, "this should be stowed to the side, does not make sense to have in the middle")
   const lectern = new Node();
   lectern.position.set(LEDGER.x, 0, LEDGER.z);
+  lectern.rotation.y = Math.PI / 2;
   g.add(lectern);
   box(lectern, 0.5, 0.06, 0.4, 0, 0, 0, M.timber);
   drum(lectern, 0.06, 0.08, 1.0, 0, 0.06, 0, M.panel, 8);
@@ -470,8 +480,9 @@ export function build(group: Node): Room {
     pages: [(left.mesh.material as LitMaterial).map!, (right.mesh.material as LitMaterial).map!],
     cover: 0x5a1814, ribbon: true,
   });
-  // (a brass candlestand beside it, its candle at the book's height, on its side away from the door's way)
-  const cx = LEDGER.x + 0.6, cz = LEDGER.z + 0.15;
+  // (a brass candlestand beside it, its candle at the book's height, on its front side: toward the back it stood
+  // before the inner shield)
+  const cx = LEDGER.x + 0.4, cz = LEDGER.z + 0.6;
   drum(g, 0.12, 0.15, 0.04, cx, 0, cz, M.brass, 12);
   drum(g, 0.018, 0.022, 1.12, cx, 0.04, cz, M.brass, 8);
   drum(g, 0.06, 0.03, 0.04, cx, 1.16, cz, M.brass, 10);
@@ -482,16 +493,15 @@ export function build(group: Node): Room {
   // back wall and read as cut through the trophy shield beyond, from Kenneth's review of #1076; arrows meet it too,
   // bodies are kept off by its circle)
   b.wall.add(lectern, false, 'beyond');
-  // --- the west wall: bookcases round the board of bests; the Chronicle's lectern by the door ---
-  const west = onWall(g, id, 'west');
+  // --- the west wall: a bookcase and the board of bests; the Chronicle's lectern by the door ---
   const shelving = shelvingOf();
   bookcase(west, M, -1.9, 1.5, 2.6, rng, shelving);
-  bookcase(west, M, 1.7, 1.2, 2.6, rng, shelving);
   shelveOnWall(west, shelving);
+  // (raised over the great ledger's book on its lectern before it)
   const bests = writing(M, 512, 640, 1.1, 1.38);
-  framed(west, M, bests, -0.1, 1.75, 1.1, 1.38);
-  lantern(west, M, -0.1, 2.75, 0, 0, 1, { ...LANTERN, intensity: 3.2 });
-  for (const z of [-1.9, 1.7]) obstacles.push({ x: -hx + 0.25, z: -z, r: 0.45, h: 2.6 });
+  framed(west, M, bests, -0.1, 1.95, 1.1, 1.38);
+  lantern(west, M, -0.1, 2.95, 0, 0, 1, { ...LANTERN, intensity: 3.2 });
+  obstacles.push({ x: -hx + 0.25, z: 1.9, r: 0.45, h: 2.6 });
   obstacles.push({ x: -hx + 0.3, z: 1.2, r: 0.35, h: 2.6 });
   const chron = new Node();
   chron.position.set(-hx + 0.9, 0, hz - 1.6);
@@ -499,12 +509,9 @@ export function build(group: Node): Room {
   g.add(chron);
   chronicleStand(chron, M);
   obstacles.push({ x: -hx + 0.9, z: hz - 1.6, r: 0.32, h: 1.2 });
-  // --- the east wall: the hearth, the board of feats, a reading desk with scrolls ---
-  // (the hearth along the wall from the trophy cabinet, the desk after it: with the hearth's breast between the room
-  // and a cabinet in the corner, the cabinet was hidden from most of the room)
-  hearth(g, M, new Vec3(hx, 0, 0.25), -Math.PI / 2, high, b.updaters, obstacles);
+  // --- the east wall: the board of feats, a reading desk with scrolls (no hearth: the living room's, in the one room) ---
   for (const dz of [-0.6, 0, 0.6]) obstacles.push({ x: hx - 0.35, z: CABINET.x + dz, r: 0.33, h: CABINET.high });
-  const DESK = 2.2;
+  const DESK = 0;
   const feats = writing(M, 512, 640, 1.0, 1.25);
   framed(east, M, feats, DESK, 1.8, 1.0, 1.25);
   table(g, M, hx - 0.65, DESK, 0.7, 1.1, obstacles, 0.76);
@@ -521,12 +528,15 @@ export function build(group: Node): Room {
   // (the lights by the front: on the side walls by it, as the front wall is cut away from above and a lantern on it
   // would hang in the air)
   lantern(west, M, -(hz - 0.7), 2.3, 0, 0, 1);
-  // (the east wall's over the trophy cabinet, between it and the hearth: by the door, the cabinet stood dark)
-  lantern(east, M, CABINET.x + CABINET.w / 2 + 0.12, 3.0, 0, 0, 1);
+  // (the east wall's by the trophy cabinet, between it and the board of feats: unlit, the cabinet stood dark)
+  lantern(east, M, CABINET.x - CABINET.w / 2 - 0.12, 3.0, 0, 0, 1);
   // (off the middle: over the door's way it hung in the camera's from over the shoulder, over the ledger it hid it from above;
   // under the ridge beam, hung from it, its candles' tops clear of it: at the ceiling's height, the beam ran through its
   // wheel and candles, from play "light fixture, it goes through a beam")
-  chandelier(g, M, 1.6, high - CHANDELIER_DROP, 0.1, high - RIDGE_UNDER);
+  // (a second over the west half, the hearth's light in its place: every place has as many lights, two casting, and
+  // a hearth in each half of the one room was one too many, from Kenneth's review of #1076, "should be just 1 room")
+  // (hung from the planks: the room has no ridge beam, world/rooms.ts `shell`)
+  for (const x of [1.6, -1.6]) chandelier(g, M, x, high - CHANDELIER_DROP, 0.1, high);
   // (stacks of ledgers on the floor by the bookcases: the library's book laid flat, world/books.ts, as the shelves', one
   // mesh for the eight)
   const ledgers = shelvingOf(), floor = new Node();
