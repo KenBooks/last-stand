@@ -7,8 +7,9 @@ export interface KitCommand {
   canary: KitCanary;
 }
 
-/** `lab kit`: the kit's text that wraps, panel that scrolls and text field, each read off the engine's frame. With a
- *  canary its piece is broken, and its problems are what it must find: none found is the problem. */
+/** `lab kit`: the kit's text that wraps, panel that scrolls, text field, dashed border and box ruled on one side,
+ *  each read off the engine's frame. With a canary its piece is broken, and its problems are what it must find: none
+ *  found is the problem. */
 export async function kitHere(lab: Lab, command: KitCommand): Promise<Report> {
   const { kit } = await import('../kit');
   const { lines, problems, moments } = await kit(lab, command.canary);
