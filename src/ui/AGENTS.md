@@ -131,6 +131,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   and the energy read 99 / 100 full on a most of 99.6. Unit-tested (`tools/lab/test/barReading.test.mjs`); `lab ui
   --states barsFull` reads both full on maxima that aren't whole.
 - `chat.ts`: Enter opens the box as the key goes down (a `keydown` listener, while the last frame allowed the chat), not at the next frame's read of the keys, which a slow game's steps between frames cleared; and the quiet that shuts the box never shuts it with a line typed in it (from play: "sometimes cannot send messages on enter in chat"; `lab coop --scenarios chat-keys`).
+- `cloudSaves.ts`: the cloud-save conflict dialog (`askConflicts`) previews each choice: hovering or focusing a Keep button lights the side it keeps (`.cd-side.cd-lit`, `data-keep`), and tapping a side lights it for touch, which has no hover. `lab cloud` hovers both buttons and taps a side in the conflict scenario.
 - `cloudSheet.ts`: the cloud's dialog is drawn by the engine from this sheet, not from `_saves.scss` (the page's
   copy is out of sight): a fix to its layout goes in both, rule for rule. On a short screen (`SHORT`, ≤ 520 px tall)
   its title is 22 px on one line and its box, its sides and their lists tighter: at 844x390 a hero changed in two
