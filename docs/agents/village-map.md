@@ -133,8 +133,18 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   glowed green, and his
   bracer is rigid on the forearm: with the wrist bent round the paper, the inked skin between the bracer and his
   glove showed as a torn strip. His gloves now have the ranger's cuff (in the gloves' leather, with the hands item).
-  Bare-handed, his forearm still meets the hand at a ledge where the wrist bends (a forearm tube of his own radii,
-  not `forearmAt`'s): not fixed.
+  Bare-handed, his hands are turned 160 to 190 degrees on his forearms as he holds the sheet (the palms towards
+  his face), and his forearm took that turn as the ranger's cuff does, within 6 cm of the wrist (`wristBent`): a
+  third of it where the hand's skin is cut off flat (`WRIST_TOP`), so the hand's rim stood out of a forearm wrung
+  half round, and the tube had no ring between the wrist and 7 cm up to follow it (from play: "do you see that
+  mage's hands are twisted and disconnected from forearm or not ?"). A bare forearm now rolls along its length as
+  a forearm's two bones turn round each other, over 15 cm, and bends at the wrist over its last 3 cm, both whole by
+  the hand's rim (`forearmRolled`, its own chain of ten joints, `Wrist.bare` in `wrist.ts`), its tube ringed
+  along the turn (`bareRings`): the skin at the rim lies 2.7 mm at most from the hand, from 9.7 (the turn alone,
+  its tube ringed as before) and 57 with each joint a third turned, the old chain's share there.
+- **The thumb lies part way onto its side, not onto its pad** (`THUMB.rollMost` in `sheetHold.ts`, 0.7 rad): rolled
+  the whole 1.9 rad its pad asked to lie flat on the paper, the web between thumb and index folded through itself,
+  dark jagged slivers at each thumb's root on every hero (from play: "mage hand terrible").
 - **What failed before, each an adversarial review's or the owner's words:**
   - `pinch` (a book's hold) on a sheet a millimetre thick: the thumb's knuckle bowed 6 cm off the paper ("does this
     look like normal hands to you? lol", "or more like a horror movie ?");
@@ -184,7 +194,8 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   0.1% of them; backs drawn only where the game draws them, `FACES_BACKS` in `looks.ts`: with every back drawn
   red, the inside of the warrior's loop round his hand read as filled where the game culled it; the warrior before
   his forearm and lips read 0.57 and 0.64%, before the strip's inside 1.00 and 1.01%, now 0; its canary a ring
-  hung before his eyes).
+  hung before his eyes), and a bare forearm's skin at the hand's rim against where the hand carries it
+  (`uiVillageMapWrist.ts`: 4 mm at most; its canary each bare joint turned a third of its way).
 - `npm run lab:test` holds the fold itself.
 - A change to the hold is looked at through his eyes on every hero, and handed to a fresh adversarial reviewer as
   stills before it's called done: the measures passed versions the eye failed.

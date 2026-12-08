@@ -227,3 +227,10 @@ place, never at the end.
   fixed map about 30%, the bare one 3%: the grass under it), read standing (walked with, it's seen through). The
   check read the names alone and passed while the map opened with no sheet (#1257). Its canary empties the
   panels' canvases for its read and puts their pictures back.
+- `uiVillageMapWrist.ts`: a bare forearm's skin at the hand's rim (`WRIST_TOP`) as drawn, read where the
+  triangles' edges cross the rim's height (the tube's rings lie either side of it), against where the drawn hand's
+  own frame carries the same points. Read against the forearm chain's last joint, the canary, which turns that
+  joint too, moved the reference with the skin and read 9.4 mm against the fault's 9.7. A point drawn is summed off
+  its bones in their own world, before the mesh's matrix (through his eyes the arms' view), and a mesh is one whose
+  points a `bare` joint carries: a skeleton is shared, and every mesh on it names them. A hero with a cuff or a wrap
+  over each wrist says so and reads nothing.

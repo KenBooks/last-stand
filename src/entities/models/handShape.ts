@@ -173,7 +173,7 @@ const NAIL_GRID = { across: 6, along: 7 };
 /** a coarse hand's nails (`setHandsCoarse`): a plate of four quads, 24 triangles a nail where 136 */
 const COARSE_NAIL_GRID = { across: 2, along: 2 };
 /** where the hand's surface ends up the wrist, inside the cuff, and the glove's (m over the wrist joint) */
-const WRIST_TOP = 0.008;
+export const WRIST_TOP = 0.008;
 const GLOVE_TOP = 0.006;
 /** how far round a digit its cuff cuts the glove (a share of its half-width at its root: past its pad and the glove
  *  over it; at 1.9 the thumb's cut a hole in the glove by the index's root), the thumb's less (kept at the fingers'

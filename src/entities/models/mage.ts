@@ -13,7 +13,7 @@ import { leather as leatherMaps, cloth as clothMaps, steel as steelMaps, wood as
 import { engravedSteel, embroidered, projectUV, steelRegion } from '../../core/engraving';
 import { buildHumanoid, joint, part, resetPose, walkCycle, idle, heroFall, pulse, ramp, groundFeet, reachArm, runShareOf, disposeGeometries } from './rig';
 import { Sculpt, stripRig, limb, lathe } from './shapes';
-import { ovalTube, wristBent, wristOf } from './wrist';
+import { bareRings, forearmRolled, ovalTube, wristBent, wristOf } from './wrist';
 import { taperTube, lod, plate, edgeTube, strap, belt, buckle, stud, disc, stitches, gem as gemGeo, Skirt, SkirtLimbs, armOffThigh, scaleUV, type SurfaceFn, type JointPoint } from './armor';
 import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { EYE } from './face';
@@ -522,8 +522,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // the forearm, from under the roll to the wrist, and its runes over it
     // (flattened to the wrist and its end inside the palm, as the warrior's: `wrist.ts`)
     const fore: [number, number, number][] = [[-0.29, 0.028, 0.013], [-0.27, 0.031, 0.021], [-0.2, 0.04, 0.034], [-0.12, 0.046, 0.044], [-0.06, 0.048, 0.048], [-0.02, 0.046, 0.046]];
-    S.skinChain(wristBent(ovalTube(fore, 18), j.P.foreL), bareSkin, el, wrist.chain);
-    S.skinChain(wristBent(ovalTube(fore.map(([y, x, z]) => [y, x + 0.0006, z + 0.0006]), 18), j.P.foreL), ink, el, wrist.chain);
+    const foreRings = bareRings(fore, j.P.foreL);
+    S.skinChain(forearmRolled(ovalTube(foreRings, 18), j.P.foreL), bareSkin, el, wrist.bare());
+    S.skinChain(forearmRolled(ovalTube(foreRings.map(([y, x, z]) => [y, x + 0.0006, z + 0.0006]), 18), j.P.foreL), ink, el, wrist.bare());
     yield;
     // the bracer: leather round the lower forearm, two brass-buckled straps
     const bracer: [number, number][] = [[0.04, -0.27], [0.045, -0.22], [0.051, -0.15], [0.053, -0.12]];

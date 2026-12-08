@@ -1,5 +1,6 @@
 // A hand holding a sheet of paper by its edge: the fingers flat on its back (hands.ts `layFlat`) and the thumb laid
-// flat along its face, its pad on the paper and its nail away from it, as a map or a letter is held up to read.
+// flat along its face, its pad on the paper and its nail away from it (rolled onto its pad only so far:
+// `THUMB.rollMost`), as a map or a letter is held up to read.
 // `pinch` (hands.ts) is a book's hold: its thumb goes round a board's end as round a spine, its knuckle bowed out
 // from the end. Round a sheet a millimetre thick that bowed the knuckle 6 cm out from the paper towards the eye, the
 // thumb's last bone coming back to the face behind it and lying on its side: through the hero's own eyes a ball with
@@ -19,8 +20,12 @@ const TRIED = 24, HALVINGS = 6;
 /** the thumb on the sheet: how much of its turn onto its pad its root takes, the bone after it the rest (all of it
  *  at the root wrung the skin of the ball of the thumb into a blade); the most its first bone may slope out of the
  *  hand's plane to reach the face (its sine); and how far its last bone presses back onto the paper (rad: a thumb
- *  holding a sheet bends back a little at its last joint, its pad flat) */
-const THUMB = tunable('sheetThumb', { rootRoll: 0.3, slopeMost: 0.8, press: 0.12 });
+ *  holding a sheet bends back a little at its last joint, its pad flat); and the most it's rolled about its length
+ *  onto its pad (rad). Turned the whole way, its nail square out of the face (1.9 rad on a mage's hand), the skin of
+ *  the web between it and the index finger, blended between the thumb's root and the palm, folded through itself, and
+ *  through his own eyes dark jagged facets stood at the root of each thumb (from play: "mage hand terrible"); rolled
+ *  0.7 at most it lies a little on its side on the paper, as a thumb pinching a sheet does, and the fold is gone */
+const THUMB = tunable('sheetThumb', { rootRoll: 0.3, slopeMost: 0.8, press: 0.12, rollMost: 0.7 });
 /** the grip, by the hand's own size (a fighter's is a quarter larger than a mage's: at a mage's 12 mm before the
  *  palm, his knuckles and the ball of his palm stood through the paper, his fingers over the map): how far before
  *  the palm the sheet lies, over his stoutest finger's half-thickness (at 1.15 a glove's palm and a wrist's
@@ -111,7 +116,7 @@ export function holdSheet(h: Hand, board: number, thick: number, splay: number):
   _ways[1].copy(_along);
   _ways[2].copy(_along).multiplyScalar(Math.cos(THUMB.press));
   _ways[2].z = Math.sin(THUMB.press);
-  turnOnto(h, rollOntoPad(h));
+  turnOnto(h, clamp(rollOntoPad(h), -THUMB.rollMost, THUMB.rollMost));
   const joints = thumb.j;
   joints[0].quaternion.copy(_rolled[0]);
   joints[1].quaternion.copy(_rest.copy(_rolled[0]).invert().multiply(_rolled[1]));

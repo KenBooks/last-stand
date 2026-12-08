@@ -1,29 +1,38 @@
 // `lab ui`'s `villageMapHeld` state (`../uiKit.ts` `Steps`): the village's map unfolded in the hero's own hands,
-// through his eyes (`../uiVillageMapHeld.ts`), and the world seen through his arms as he holds it
-// (`../uiVillageMapArms.ts`).
+// through his eyes (`../uiVillageMapHeld.ts`), the world seen through his arms as he holds it
+// (`../uiVillageMapArms.ts`), and a bare forearm where it meets his hand (`../uiVillageMapWrist.ts`).
 import {
   closeVillageMapHeld, heldTooNarrow, openVillageMapHeld, VILLAGE_MAP_HELD_CANARY, VILLAGE_MAP_THROUGH_CANARY,
   villageMapHeldCheck, villageMapHeldPictures,
 } from '../uiVillageMapHeld';
 import { VILLAGE_MAP_ARMS_CANARY, villageMapArmsCheck } from '../uiVillageMapArms';
+import { VILLAGE_MAP_WRIST_CANARY, villageMapWristCheck } from '../uiVillageMapWrist';
 import { plantsCaught } from '../uiKit';
 import type { Found, Steps } from '../uiKit';
 import type { Lab } from '../lab';
 
 const CANARIES = [VILLAGE_MAP_HELD_CANARY, VILLAGE_MAP_THROUGH_CANARY, VILLAGE_MAP_ARMS_CANARY];
+/** the wrists' canary, judged only on a hero with a bare forearm */
+const BARE_CANARIES = [VILLAGE_MAP_WRIST_CANARY];
 
 /** The canaries looked for in what the check found; where no hand holds the sheet, said as not judged. */
 function heldCanary(found: Found, state: string): Found {
-  if (!heldTooNarrow(found.lines)) return plantsCaught(found, state, CANARIES);
+  const bare = !found.lines.some((line) => line.includes('no bare forearm'));
+  const planted = bare ? [...CANARIES, ...BARE_CANARIES] : CANARIES;
+  if (!heldTooNarrow(found.lines)) return plantsCaught(found, state, planted);
   const lines = CANARIES.map(({ what }) => `  canary: ${what}: not judged (no hand holds the sheet on this screen)`);
   return { lines, problems: [] };
 }
 
-/** His hold on the sheet read, then his arms. */
+/** His hold on the sheet read, then his wrists, then his arms. */
 async function heldCheck(canary: boolean, lab: Lab): Promise<Found> {
   const held = await villageMapHeldCheck(canary, lab);
+  const wrists = villageMapWristCheck(canary, lab);
   const arms = await villageMapArmsCheck(canary, lab);
-  return { lines: [...held.lines, ...arms.lines], problems: [...held.problems, ...arms.problems] };
+  return {
+    lines: [...held.lines, ...wrists.lines, ...arms.lines],
+    problems: [...held.problems, ...wrists.problems, ...arms.problems],
+  };
 }
 
 const STATE: Steps = {
