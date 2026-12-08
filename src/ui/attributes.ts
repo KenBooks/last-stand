@@ -13,8 +13,8 @@ import { bindTooltip, type TooltipContent } from './tooltip';
 import { skillArt } from './skillArt';
 import { liveStat, type HealComing, type LiveState, type LiveStat, type StatMod } from './liveStats';
 import { unchained } from '../combat/frenzy';
-import { aleBoost, aleLifeShare } from '../game/aleBoost';
-import { ALE } from '../data/tavern';
+import { aleBoost, aleLifeShare, aleSpeedShare, foxBoost } from '../game/aleBoost';
+import { ALE, FOXRUN } from '../data/tavern';
 import { cachedId } from './domCache';
 import type { Player } from '../entities/player';
 import type { BaseStats, DerivedStats, Profile, SkillDef, StatKey } from '../types';
@@ -92,7 +92,7 @@ function healsOf(p: Player): HealComing[] {
 /** The hero's state his live figures are worked out from. */
 function liveOf(p: Player): LiveState {
   const channel = p.channel?.skill.def;
-  const share = p.local ? aleLifeShare() : 1;
+  const share = p.local ? aleLifeShare() : 1, pace = p.local ? aleSpeedShare() : 1;
   return {
     frenzy: p.frenzy,
     unchained: unchained(p),
@@ -102,6 +102,7 @@ function liveOf(p: Player): LiveState {
     channel,
     shield: !!p.gear.shield,
     ale: share > 1 ? { share, waves: Math.max(1, aleBoost.waves), def: ALE } : undefined,
+    foxrun: pace > 1 ? { share: pace, waves: foxBoost.waves, def: FOXRUN } : undefined,
   };
 }
 

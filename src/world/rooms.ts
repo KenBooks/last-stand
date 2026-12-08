@@ -118,7 +118,7 @@ export interface Room {
   /** the tavern's keeper, once seated (tools/lab `tavern`) */
   keeper?(): Keeper | undefined;
   /** ale asked of the tavern's keeper by `hero` (world/tavernKeeper.ts): false if he isn't seated */
-  serveAle?(hero: Player): boolean;
+  serveAle?(hero: Player, brew?: import('../data/tavern').BrewId): boolean;
   /** the tavern's keeper and his mugs, whole (tools/lab `tavern`) */
   tavern?(): TavernKeeper;
   /** what goes on in it whether it's shown or not (the tavern's keeper at work, his mugs), every frame */

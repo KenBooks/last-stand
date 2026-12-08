@@ -135,13 +135,24 @@ export const SERVED_WITHIN = 1.8;
 /** what the ale gives, drunk to the end (game/aleBoost.ts): his life's most this share more in his next run, for
  *  its first `waves` waves at most; one at a time, never stacked (from Kenneth's round 3) */
 export const ALE_BOOST = { life: 0.05, waves: 5 } as const;
+/** his brews: the house ale, and Foxrun Red */
+export type BrewId = 'ale' | 'foxrun';
+/** what Foxrun Red gives, as the ale gives its health: his walking this share quicker in his next run, for its first
+ *  `waves` waves at most; never stacked on itself, and held beside the ale's health (from Kenneth: "5% faster
+ *  walking") */
+export const FOXRUN_BOOST = { speed: 0.05, waves: 5 } as const;
 /** the share of his pace a hero walks at drinking the ale, the mug at his lips ("allow to move while drinking, just
  *  .5 of normal speed", Kenneth's round 6) */
 export const ALE_DRINK = { pace: 0.5 };
 export const ALE: SkillDef = {
   key: 'q', impl: 'ale', name: 'Ale', desc: 'A mug of the Ember & Oak\'s ale, on the house.', tags: ['consumable'],
-  cost: 0, cooldown: 0, castTime: 5, fireAt: 0.01, still: true, ale: true,
+  cost: 0, cooldown: 0, castTime: 5, fireAt: 0.01, still: true, ale: 'ale',
   icon: { glyph: '🍺', color: '#d8a040' },
+};
+/** Foxrun Red, drunk as the ale is: a skill of its own, so a co-op partner's game knows which is drunk */
+export const FOXRUN: SkillDef = {
+  ...ALE, impl: 'foxrun', name: 'Foxrun Red', desc: 'A mug of Bertram\'s red beer, on the house.', ale: 'foxrun',
+  icon: { glyph: '🍺', color: '#d8553a' },
 };
 
 /** The drink's beats (shares of its time): the hand takes the mug off the bar, lifts it to the lips, three long

@@ -39,8 +39,8 @@ import { standAllies } from './friendlyFire';
 import { rand, randInt, shuffle, weighted } from '../util';
 import type { EnemyId } from '../data/enemies';
 import type { Enemy } from '../entities/enemy';
-import { aleBoost, aleRunBegins, aleRunEnds } from './aleBoost';
-import { ALE_BOOST } from '../data/tavern';
+import { aleBoost, foxBoost, aleRunBegins, aleRunEnds } from './aleBoost';
+import { ALE_BOOST, FOXRUN_BOOST } from '../data/tavern';
 import type { Player } from '../entities/player';
 import type { EnemyDef, Item, TrainingOpts } from '../types';
 import { fairTrainingOpts } from '../types';
@@ -197,6 +197,7 @@ export function startRun(wave = 1, training = false, duel: DuelSetup | null = nu
   // (the tavern's ale drunk before it fortifies the local hero for this run, not a training round's, and he's told so)
   if (!training && !watching) aleRunBegins();
   if (aleBoost.waves > 0 && G.player && !watching) schedule(1.2, () => floatText(G.player.pos.x, 2.6, G.player.pos.z, `Ale: +${Math.round(ALE_BOOST.life * 100)}% health for ${aleBoost.waves} waves`, 'info', '#ffd890'));
+  if (foxBoost.waves > 0 && G.player && !watching) schedule(1.5, () => floatText(G.player.pos.x, 2.3, G.player.pos.z, `Foxrun Red: +${Math.round(FOXRUN_BOOST.speed * 100)}% speed for ${foxBoost.waves} waves`, 'info', '#ff9a80'));
   for (const p of G.players) {
     if (p.local) p.recomputeStats(G.profile.equipped);
     p.reset();

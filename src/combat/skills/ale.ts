@@ -8,7 +8,7 @@ import { sfx } from '../../core/audio';
 import { floatText } from '../../ui/floaters';
 import { particles, col } from '../../fx/particles';
 import { G } from '../../state';
-import { ALE_BEATS, ALE_BOOST } from '../../data/tavern';
+import { ALE_BEATS, ALE_BOOST, FOXRUN_BOOST } from '../../data/tavern';
 import { aleDrunk } from '../../game/aleBoost';
 import { rand } from '../../util';
 import type { InstantSkill } from './types';
@@ -34,7 +34,7 @@ const skill: InstantSkill = {
   anim: 'drink',
   cast(player, def) {
     const heard = player.local || (!!G.player && player.pos.distanceTo(G.player.pos) < HEARD_WITHIN);
-    void def;
+    const brew = def.ale ?? 'ale', red = brew === 'foxrun';
     // (each beat waited for by the drink's own share, not timed from its start: it's held at the lift while he chooses
     // to drink it or put it down, world/tavernKeeper.ts)
     for (const share of ALE_BEATS.gulps) atShare(player, share, () => { if (heard) sfx.aleGulp(); });
@@ -43,8 +43,10 @@ const skill: InstantSkill = {
       floatText(player.pos.x, 2.2, player.pos.z, 'Ahh!', 'info', '#f0c060');
       // (his own hero fortified for his next run, once: a second before it adds nothing, game/aleBoost.ts)
       if (player.local) {
-        const fortified = aleDrunk();
-        const said = fortified ? `Fortified: +${Math.round(ALE_BOOST.life * 100)}% health next run, ${ALE_BOOST.waves} waves` : 'Already fortified for your next run';
+        const fortified = aleDrunk(brew);
+        const gives = red ? `Fox-footed: +${Math.round(FOXRUN_BOOST.speed * 100)}% speed next run, ${FOXRUN_BOOST.waves} waves`
+          : `Fortified: +${Math.round(ALE_BOOST.life * 100)}% health next run, ${ALE_BOOST.waves} waves`;
+        const said = fortified ? gives : `Already ${red ? 'fox-footed' : 'fortified'} for your next run`;
         schedule(0.6, () => floatText(player.pos.x, 2.5, player.pos.z, said, 'info', fortified ? '#ffd890' : '#c8b890'));
       }
       // (a few flecks of foam off his lips as he wipes them)

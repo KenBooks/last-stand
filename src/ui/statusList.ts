@@ -26,6 +26,8 @@ export interface StatusHero {
   healAt: number | null;
   /** the waves the tavern's ale still lasts */
   aleWaves: number;
+  /** and Foxrun Red's */
+  foxWaves: number;
 }
 
 /** an effect shown: its count or amount (text, '' for none) and its time left (s; null when it isn't timed) */
@@ -59,6 +61,7 @@ export function statusesOf(h: StatusHero, now: number): Shown[] {
   timed('unchained', h.unchainedUntil);
   if (h.healAt !== null && now - h.healAt < MENDING_FOR) found.set('mending', { id: 'mending', count: '', left: null });
   if (h.aleWaves > 0) found.set('ale', { id: 'ale', count: String(h.aleWaves), left: null });
+  if (h.foxWaves > 0) found.set('foxrun', { id: 'foxrun', count: String(h.foxWaves), left: null });
   return STATUS_ORDER.filter((id) => found.has(id)).map((id) => found.get(id)!);
 }
 

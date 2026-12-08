@@ -125,7 +125,7 @@ export interface SkillDef {
   /** a cast the hero stands still through, nothing cast over it (the tavern's ale, data/tavern.ts) */
   still?: boolean;
   /** the drink is the tavern's ale, not a draught: its own beats and a mug in the flask's place (models/flask.ts) */
-  ale?: boolean;
+  ale?: import('./data/tavern').BrewId;
   /** cast over another skill being cast or held, which goes on and lands as it would (Bull Rush: a Power Strike
    *  charged, then the charge, the strike landing as it runs; Steel Tempest held, the charge spinning) */
   overCast?: boolean;
@@ -593,7 +593,7 @@ export interface BossLook {
 export interface ActionState {
   name: string; t: number; hit?: number; time?: number; open?: number;
   /** a drink of the tavern's ale (`name` 'drink'): its beats and its mug, not the draught's (models/flask.ts) */
-  ale?: boolean;
+  ale?: import('./data/tavern').BrewId;
   /** a channel cast with no weapon held: the hands it's cast from (`Player.hands`) */
   hands?: CastHands;
   /** a spin: how far round the body has turned since it began (rad, to the left) */

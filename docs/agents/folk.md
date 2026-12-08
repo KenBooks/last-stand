@@ -19,6 +19,10 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
     sigh) wait for its share, not a clock from its start (`atShare` in `combat/skills/ale.ts`).
   - **The ale fortifies** (round 3, note 23; `game/aleBoost.ts`): drunk to the end by his own hero, his life's most
     5% more in his next run (not training's), for 5 waves at most, never stacked; a fresh ale after that run works again.
+  - **A second beer, Foxrun Red** (from Kenneth: "5% faster walking"; `FOXRUN` in `data/tavern.ts`, `BrewId`): served,
+    drunk and waiting as the ale is, its boost on the hero's `moveSpeed` (multiplied after gear and Hollis's Circlet),
+    one of each at once. A mug carries its brew (`Mug.brew`, `setMugBrew`: red band, brass hoops, pink foam), and a
+    guest's `tv?` names the beer asked. `lab ales` walks a run with and without it (`--canary`).
   - **The bar stools are seats** (round 3, note 11): 0.66 m with a rung (at 0.72 his legs hung near straight); the
     ale drunk there keeps him sat (`Player.freeToSit` lets the ale's cast).
   - **His hands at work** (round 3): the rag tucked in his apron's tie at his right hip whenever his hand isn't

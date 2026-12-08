@@ -1,11 +1,11 @@
 // The status effects the HUD's status row shows on the local hero in a fight (ui/statusRow.ts): each one's name, what
 // it does in a line, whether it hinders or helps him, its colour and its icon (an SVG path on a 24x24 grid, stroked).
 // Pure data: what puts each on him is the game's (entities/player.ts, game/duel.ts, the skills).
-import { ALE_BOOST } from './tavern.ts';
+import { ALE_BOOST, FOXRUN_BOOST } from './tavern.ts';
 
 export type StatusId =
   | 'vines' | 'caged' | 'stunned' | 'seized' | 'guardBroken' | 'hemmed' | 'chilled' | 'frozen' | 'dazed'
-  | 'ward' | 'unchained' | 'mending' | 'ale';
+  | 'ward' | 'unchained' | 'mending' | 'ale' | 'foxrun';
 
 export interface StatusDef {
   name: string;
@@ -85,6 +85,11 @@ export const STATUS: Record<StatusId, StatusDef> = {
     name: 'Fortified', bane: false, color: '#f0c060',
     does: `The tavern’s ale: ${Math.round(ALE_BOOST.life * 100)}% more health, for the waves shown.`,
     path: 'M5 6h11v14H5zM16 9h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M5 9h11M8 12v5M12 12v5M6 6a3 3 0 0 1 5-2 3 3 0 0 1 5 2',
+  },
+  foxrun: {
+    name: 'Fox-footed', bane: false, color: '#ff7a5a',
+    does: `Foxrun Red: you walk ${Math.round(FOXRUN_BOOST.speed * 100)}% faster, for the waves shown.`,
+    path: 'M9 3h6v9l5 3a3 3 0 0 1 1 3v2H9zM9 17h12M2 8h4M3 12h3M2 16h4',
   },
 };
 

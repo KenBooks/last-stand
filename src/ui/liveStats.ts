@@ -37,6 +37,8 @@ export interface LiveState {
   shield: boolean;
   /** the tavern's ale: its share of his Health and the waves it lasts, and its skill */
   ale?: { share: number; waves: number; def: SkillDef };
+  /** Foxrun Red: the same of his walking pace */
+  foxrun?: { share: number; waves: number; def: SkillDef };
 }
 
 /** A stat's figure now and what changes it. */
@@ -107,6 +109,11 @@ export function liveStat(key: keyof DerivedStats, base: number, live: LiveState)
     const waves = `${live.ale.waves} wave${live.ale.waves === 1 ? '' : 's'}`;
     const what = `+${Math.round((live.ale.share - 1) * 100)}% Health for ${waves}`;
     mods.push({ def: live.ale.def, what, good: true });
+  }
+  if (key === 'moveSpeed' && live.foxrun && live.foxrun.share > 1) {
+    const waves = `${live.foxrun.waves} wave${live.foxrun.waves === 1 ? '' : 's'}`;
+    const what = `${live.foxrun.def.name}: +${Math.round((live.foxrun.share - 1) * 100)}% walking speed for ${waves}`;
+    mods.push({ def: live.foxrun.def, what, good: true });
   }
   return { value, mods };
 }

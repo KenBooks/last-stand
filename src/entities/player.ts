@@ -1,6 +1,6 @@
 // The player character: input -> movement/skills, resources, damage, animation.
 import { countCast } from '../game/chronicle';
-import { aleLifeShare } from '../game/aleBoost';
+import { aleLifeShare, aleSpeedShare } from '../game/aleBoost';
 import { clickTaken } from '../game/keyTakers';
 import { drinkChoice } from '../game/drinkChoice';
 /** the share of his pace he walks at with a mug of the tavern's ale in his hand */
@@ -25,7 +25,7 @@ import { yardBinds, yardDashLen } from '../game/yardBounds';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { cooldownFor, cooldownLeftFor, costFor, frenzyFull, regenAt } from '../combat/frenzyRules';
-import { ALE, ALE_DRINK } from '../data/tavern';
+import { ALE, ALE_DRINK, FOXRUN, type BrewId } from '../data/tavern';
 import { recorder } from '../perf/recorder';
 import { SCHOOLS } from '../data/schools';
 import { SKILL_KEYS, loadLoadout, saveLoadout, defaultLoadout, usableWith, resolveFor, weaponStyle, forStyle, type Loadout } from '../loot/loadout';
@@ -616,6 +616,8 @@ export class Player {
     if (!this.gearless) this.stats.moveSpeed *= 1 + hollisMoveBonus();
     // (the tavern's ale, drunk before the run: his own hero's life's most a share more, game/aleBoost.ts)
     if (this.local) this.stats.maxLife *= aleLifeShare();
+    // (and Foxrun Red's quicker walking, multiplied on his gear's and the circlet's)
+    if (this.local) this.stats.moveSpeed *= aleSpeedShare();
     this.gear = gearOf(this.cls, equipped);
     this.fitToGear();
     this.model.setGear?.(this.gear);
@@ -1064,14 +1066,15 @@ export class Player {
     return q && isBowShot(s) && this.nocked < (s.def.missiles ?? 1) ? q.fetch / this.haste : 0;
   }
 
-  /** A skill he knows by its id: his class's, or the tavern's ale every hero knows off his bar (data/tavern.ts). */
+  /** A skill he knows by its id: his class's, or the tavern's brews every hero knows off his bar (data/tavern.ts). */
   skillOf(id: string): KnownSkill | undefined {
-    return this.known.get(id) ?? (id === ALE.impl ? { def: ALE, impl: SKILL_IMPLS.ale } : undefined);
+    const brew = id === ALE.impl ? ALE : id === FOXRUN.impl ? FOXRUN : null;
+    return this.known.get(id) ?? (brew ? { def: brew, impl: SKILL_IMPLS[id] } : undefined);
   }
 
   /** The ale the tavern's keeper slid across to him, drunk facing `at` (the bar): false if he's busy, out or dead. */
-  drinkAle(at: Vec3): boolean {
-    const ale = this.skillOf(ALE.impl);
+  drinkAle(at: Vec3, brew: BrewId = 'ale'): boolean {
+    const ale = this.skillOf(brew);
     return !!ale && this.tryCast(ale, undefined, at);
   }
 
@@ -1590,7 +1593,7 @@ export class Player {
     else if (d?.ride) action = { name: d.ride.anim ?? 'charge', t: Math.min(1, d.ride.t / d.ride.dur) };
     else if (this.casting) {
       const c = this.casting, impl = c.skill.impl;
-      action = { name: impl.anim || 'cast', t: c.t / c.dur, ...(c.skill.def.ale ? { ale: true } : {}) };
+      action = { name: impl.anim || 'cast', t: c.t / c.dur, ...(c.skill.def.ale ? { ale: c.skill.def.ale } : {}) };
       if (!impl.channel) impl.pose?.(this, c.skill.def, action);
       if (impl.anim === 'bow' && !impl.channel) {
         // how far the bow is drawn (a drawn shot by its time to full draw, any other by its firing time), and since when it's loosed

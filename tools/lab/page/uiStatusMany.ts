@@ -1,7 +1,7 @@
 // tools/lab ui `statusMany` and `statusManyTouch`: the status row with every effect a hero can have at once (from
 // play: "status effects dont fit on the new skills bar"): three vines, the Rootmother's cage, a stun, a seize, a
-// broken guard, a crowd's drag, a chill, a daze, a ward, Unchained, a heal coming in and the ale: twelve icons, where
-// `status` shows three. The row must stay in the window, in lines of whole icons, and clear of everything the HUD
+// broken guard, a crowd's drag, a chill, a daze, a ward, Unchained, a heal coming in and the two beers: thirteen icons,
+// where `status` shows three. The row must stay in the window, in lines of whole icons, and clear of everything the HUD
 // draws round it (the bars and the hotbar where the engine draws them, the Frenzy, the minimap's column, the touch
 // controls, the chat), what hinders him in the line nearest the bars, and on a desktop stand in the window's bottom
 // left corner, two across, where the bar leaves the corner the room (from the owner: "lets try showing status
@@ -12,6 +12,7 @@ import { G } from '../../../src/state';
 import { heroHolds } from '../../../src/entities/heroHolds';
 import { SKILL_KEYS } from '../../../src/loot/loadout';
 import { frenzyCap } from '../../../src/combat/frenzy';
+import { foxBoost } from '../../../src/game/aleBoost';
 import type { HealIn, Player } from '../../../src/entities/player';
 import type { SkillDef } from '../../../src/types';
 import type { Lab } from './lab';
@@ -28,7 +29,7 @@ const HELD_S = 30;
 const DRAG = 0.7;
 /** the effects planted, as the row must show them, in its order */
 const WANTED = ['vines', 'caged', 'stunned', 'seized', 'guardBroken', 'hemmed', 'chilled', 'dazed', 'ward',
-  'unchained', 'mending', 'ale'];
+  'unchained', 'mending', 'ale', 'foxrun'];
 /** the canary's plants */
 export const MANY_CANARIES: Planted[] = [
   { name: 'the row on the bars', what: 'the row stood on the bars' },
@@ -56,6 +57,7 @@ interface Kept {
   until: Record<Timed, number>;
   heldFrozen: boolean;
   frenzy: number;
+  fox: number;
   builder: Builder | null;
   hold(): void;
 }
@@ -118,10 +120,12 @@ export async function openStatusMany(lab: Lab, touch: boolean): Promise<void> {
     },
     heldFrozen: hero.heldFrozen,
     frenzy: hero.frenzy,
+    fox: foxBoost.waves,
     builder: showFrenzy(hero),
     hold,
   };
   heroHolds.caged = () => true;
+  foxBoost.waves = 3;
   lab.beforeFrame.push(hold);
   await lab.step(2);
 }
@@ -137,6 +141,7 @@ export async function closeStatusMany(lab: Lab): Promise<void> {
     hero.heldFrozen = kept.heldFrozen;
     hero.drag = kept.drag;
     hero.frenzy = kept.frenzy;
+    foxBoost.waves = kept.fox;
     unshowFrenzy(kept.builder);
     hero.healsIn.delete(hero);
   }
