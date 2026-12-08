@@ -23,7 +23,6 @@ import {
   COTTAGE, PODIUM, SQUARE_EDGE, TOMB, footpathOf, fromGap, palisadePolygon, roadLines,
 } from '../world/villagePlan';
 import { canvasOf, readCtx2d } from '../core/textures';
-import { HALL_ROOF } from './villageMap';
 import { villageTrees } from '../world/villageTreesSeen';
 import { crown, PROP_LOOK } from './minimapProps';
 import { atMostPixels, GATE_MOUTH, gateMark, sharpPixels, sharpWanted, stepped } from './minimapArena';
@@ -35,6 +34,11 @@ import { mulberry } from '../util';
 import { G } from '../state';
 import { CLASS_IDS } from '../data/classes';
 
+/** the hall of heroes' roof as a plan draws it (world/village.ts builds it): how far past the back wall's face it
+ *  reaches, its front's z and half its width with the eaves' overhang (m) */
+const HALL_ROOF = { back: 1.2, front: -12.3, half: HALL.half + 0.6 };
+/** the minimap's width its plan's sizes in px are given for (`REF_W` in minimapBackdrop.ts) */
+const PLAN_REF = 200;
 /** the ground outside the palisade and within it: a dark wood, a meadow */
 const WOODS = '#22301b', LAND = '#3f5530';
 /** the palisade: its dark line and its stakes, in two browns */
@@ -81,6 +85,9 @@ interface Drawing {
   detail: boolean;
   near: { x: number; z: number; r: number } | null;
   night: boolean;
+  /** the wood's crowns given form as the groves' are (the M map's, drawn large: on the minimap they're flat, as
+   *  small and close their outlines and shadows went black) */
+  formedWood?: boolean;
 }
 
 /** A picture of the village kept as drawn, and what it was drawn for. */
@@ -457,6 +464,25 @@ function drawVillage(c: CanvasRenderingContext2D, drawing: Drawing): void {
   lightTheNight(c, s);
 }
 
+/**
+ * The village by day in full detail on `c`, its middle at the origin, `metre` px a metre: the M map's picture
+ * (villageMapArt.ts), drawn as the minimap's close-up is, at the minimap's own scale with `c` scaled up, so every
+ * size given in px in its drawing grows with it and the two read alike; each portal its real size. The paving's
+ * layer is as large as `c`'s canvas, so the minimap's own is put back after: kept, a 4K sheet's was 42 MB.
+ */
+export function drawVillagePlan(c: CanvasRenderingContext2D, metre: number): void {
+  const s = villageMinimapScale(PLAN_REF);
+  const larger = metre / s;
+  const kept = paving;
+  paving = null;
+  c.save();
+  c.scale(larger, larger);
+  drawVillage(c, { s, detail: true, near: null, night: false, formedWood: true });
+  for (const id of BIOME_IDS) drawPortal(c, s, larger, id);
+  c.restore();
+  paving = kept;
+}
+
 /** The plinths a hero stands on: each class's but the lobby's own, which he's walking (`standHeroes` in game/hall.ts,
  *  a plinth a class, in `CLASS_IDS`' order). The class is in the minimap's backdrop's key (`minimapGpu.ts`). */
 export function heroesStandingKey(): string {
@@ -505,7 +531,7 @@ function drawPortal(c: CanvasRenderingContext2D, s: number, zoom: number, id: (t
 
 /** The trees' crowns as the minimap's props draw them (minimapProps.ts): the wood's darker than the groves'. Each
  *  tree's own seed, so a close-up drawing some of them draws each as the whole plan does. */
-function drawTrees(c: CanvasRenderingContext2D, { s, near }: Drawing): void {
+function drawTrees(c: CanvasRenderingContext2D, { s, near, formedWood }: Drawing): void {
   // (a hex colour: the crown takes its tones from it)
   const wood = PROP_LOOK.woodLeaf;
   for (const [index, tree] of villageTrees.entries()) {
@@ -515,7 +541,7 @@ function drawTrees(c: CanvasRenderingContext2D, { s, near }: Drawing): void {
     c.translate(tree.x * s, tree.z * s);
     c.scale(s, s);
     const inside = fenceHolds(tree.x, tree.z);
-    crown(c, tree.crown, 1 / s, rng, inside ? PROP_LOOK.leaf : wood, !inside);
+    crown(c, tree.crown, 1 / s, rng, inside ? PROP_LOOK.leaf : wood, !inside && !formedWood);
     c.restore();
   }
 }

@@ -17,7 +17,7 @@ export const VILLAGE_MAP_CANARY = { name: 'lies over', what: 'one name laid on a
 /** the walk's canary's problem, and what it plants */
 export const VILLAGE_MAP_WALK_CANARY = { name: 'not seen through walking', what: 'the map held opaque as he walks' };
 /** frames for the map to unfold or fold (`FOLD_TIME` in `ui/villageMap.ts`, and some) */
-const FOLD_FRAMES = 60;
+const FOLD_FRAMES = 80;
 /** how far a pointer's tip may stand from its place on the map (css px) */
 const TIP_MOST_PX = 2;
 /** frames walked with it open, and stood after; the most it may show of itself walking, the least standing; and the

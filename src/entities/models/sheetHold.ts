@@ -1,0 +1,98 @@
+// A hand holding a sheet of paper by its edge: the fingers flat on its back (hands.ts `layFlat`) and the thumb laid
+// flat along its face, its pad on the paper and its nail away from it, as a map or a letter is held up to read.
+// `pinch` (hands.ts) is a book's hold: its thumb goes round a board's end as round a spine, its knuckle bowed out
+// from the end. Round a sheet a millimetre thick that bowed the knuckle 6 cm out from the paper towards the eye, the
+// thumb's last bone coming back to the face behind it and lying on its side: through the hero's own eyes a ball with
+// a bare stub over it (an adversarial review of the map in the heroes' hands: "featureless cones on shapeless lumps";
+// from the owner, "does this look like normal hands to you?").
+import { Quat, Vec3 } from '../../engine/api/index.ts';
+import { tunable } from '../../core/tuning';
+import { clamp } from '../../util';
+import { layFlat, type Hand } from './hands';
+
+/** a digit's bone runs down its joint's -y, and its nail lies on its +z (handShape.ts `nail`) */
+const TIPWARD = new Vec3(0, -1, 0), NAIL = new Vec3(0, 0, 1);
+/** out of the sheet's face on the thumb's side, in the hand's own space: the way the palm faces */
+const OFF_FACE = new Vec3(0, 0, -1);
+/** the rolls tried either way round, and the halvings of the step about the best of them */
+const TRIED = 24, HALVINGS = 6;
+/** the thumb on the sheet: how much of its turn onto its pad its root takes, the bone after it the rest (all of it
+ *  at the root wrung the skin of the ball of the thumb into a blade); the most its first bone may slope out of the
+ *  hand's plane to reach the face (its sine); and how far its last bone presses back onto the paper (rad: a thumb
+ *  holding a sheet bends back a little at its last joint, its pad flat) */
+const THUMB = tunable('sheetThumb', { rootRoll: 0.3, slopeMost: 0.8, press: 0.12 });
+
+const _posed = [new Quat(), new Quat(), new Quat()], _rolled = [new Quat(), new Quat(), new Quat()];
+const _ways = [new Vec3(), new Vec3(), new Vec3()];
+const _rest = new Quat(), _swing = new Quat(), _way = new Vec3(), _nail = new Vec3(), _along = new Vec3();
+
+/** The thumb's bones (the hand's own space) as they're posed, into `_posed`, and the way each lies, into `_ways`. */
+function readPosed(h: Hand): void {
+  h.thumb.j.forEach((joint, n) => {
+    if (n === 0) _posed[0].copy(joint.quaternion);
+    else _posed[n].copy(_posed[n - 1]).multiply(joint.quaternion);
+    _ways[n].copy(TIPWARD).applyQuaternion(_posed[n]);
+  });
+}
+
+/** The thumb's bones turned onto `_ways`, each swung the least way from where the bone before it carries it and then
+ *  the first two rolled about their own lengths, `roll` between them: into `_rolled`. */
+function turnOnto(h: Hand, roll: number): void {
+  for (let n = 0; n < 3; n++) {
+    if (n === 0) _rest.copy(_posed[0]);
+    else _rest.copy(_rolled[n - 1]).multiply(h.thumb.j[n].quaternion);
+    _swing.setFromUnitVectors(_way.copy(TIPWARD).applyQuaternion(_rest), _ways[n]);
+    _rolled[n].copy(_swing).multiply(_rest);
+    const share = n === 0 ? THUMB.rootRoll : n === 1 ? 1 - THUMB.rootRoll : 0;
+    if (share) _rolled[n].premultiply(_swing.setFromAxisAngle(_ways[n], roll * share));
+  }
+}
+
+/** How squarely the thumb's nail faces out of the sheet's face with its bones turned onto `_ways` and rolled `roll`. */
+function nailOut(h: Hand, roll: number): number {
+  turnOnto(h, roll);
+  return _nail.copy(NAIL).applyQuaternion(_rolled[2]).dot(OFF_FACE);
+}
+
+/** The roll (rad) that turns the thumb's nail most squarely out of the sheet's face. */
+function rollOntoPad(h: Hand): number {
+  let step = (Math.PI * 2) / TRIED, best = 0, most = -Infinity;
+  for (let n = 0; n < TRIED; n++) {
+    const roll = n * step - Math.PI, faces = nailOut(h, roll);
+    if (faces > most) { most = faces; best = roll; }
+  }
+  for (let n = 0; n < HALVINGS; n++) {
+    step /= 2;
+    const less = nailOut(h, best - step), more = nailOut(h, best + step);
+    if (less > most) { most = less; best -= step; }
+    if (more > most) { most = more; best += step; }
+  }
+  return best;
+}
+
+/**
+ * `h` holding a sheet by its edge: its fingers flat on the sheet's back, `board` m before the palm (m, the world's,
+ * as `layFlat`'s), and its thumb flat on its face, `thick` m further: the first bone from its root out to the face's
+ * level, the two after it lying along the face, `splay` out from the fingers' way (rad), the pad on the paper and the
+ * nail out.
+ */
+export function holdSheet(h: Hand, board: number, thick: number, splay: number): void {
+  layFlat(h, board);
+  const thumb = h.thumb, root = thumb.j[0].position, k = h.vis.scale.x;
+  readPosed(h);
+  // (the thumb's middle as it lies on the face: its own half-thickness off it)
+  const level = -(board + thick) / k - thumb.r;
+  const outward = Math.sign(root.x) || 1;
+  _along.set(outward * Math.sin(splay), -Math.cos(splay), 0);
+  const slope = clamp((level - root.z) / thumb.len[0], -THUMB.slopeMost, THUMB.slopeMost);
+  _ways[0].copy(_along).multiplyScalar(Math.sqrt(1 - slope * slope));
+  _ways[0].z = slope;
+  _ways[1].copy(_along);
+  _ways[2].copy(_along).multiplyScalar(Math.cos(THUMB.press));
+  _ways[2].z = Math.sin(THUMB.press);
+  turnOnto(h, rollOntoPad(h));
+  const joints = thumb.j;
+  joints[0].quaternion.copy(_rolled[0]);
+  joints[1].quaternion.copy(_rest.copy(_rolled[0]).invert().multiply(_rolled[1]));
+  joints[2].quaternion.copy(_rest.copy(_rolled[1]).invert().multiply(_rolled[2]));
+}

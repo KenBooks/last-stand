@@ -4279,6 +4279,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       if (bare && !fp) palmIn(handL, 1, 1);
     }
 
+    if (st.over) { st.over(); sets.bend(); }
     wrists.L.bend(handL.vis);
     wrists.R.bend(handR.vis);
     if (!gloved) { wrapL(); wrapR(); }

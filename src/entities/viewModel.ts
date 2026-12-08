@@ -70,6 +70,15 @@ export function fromEyes(root: Node, neck: Node, p: Vec3, out: Vec3): Vec3 {
 export function dirFromEyes(root: Node, d: Vec3, out: Vec3): Vec3 {
   return out.copy(d).applyQuaternion(_r).transformDirection(root.matrixWorld);
 }
+/** `node`, a child of the model's `root`, stood so its own space is the eyes' view (camera space as `fromEyes`, m)
+ *  once `viewArms` has placed the model: for a thing held in the view, built in the view's own space (the map,
+ *  entities/heldMap.ts). Needs the model's world matrices up to date, as `fromEyes`. */
+export function eyesSpace(root: Node, neck: Node, node: Node): void {
+  root.worldToLocal(neck.getWorldPosition(_eye)).add(NECK_CAM);
+  node.position.copy(_eye);
+  node.quaternion.copy(_r);
+  node.scale.setScalar(1 / root.scale.x);
+}
 const _rInv = _r.clone().invert(), _rootInv = new Mat4();
 /** Where a point of the model's world (as posed so far) will be in the eyes' view: `fromEyes` undone */
 export function intoEyes(root: Node, neck: Node, p: Vec3, out: Vec3): Vec3 {

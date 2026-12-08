@@ -15,7 +15,7 @@ const AT = { shade: 16, aura: 20, hairTinted: 23, hair: 24, fur: 27, lag: 28, tr
   loop: 40 };
 /** what each of `moved`'s numbers is, by where it starts: what a census says moved a material */
 const MOVED_BY: [number, string][] = [[0, 'version'], [2, 'glow strength'], [3, 'fur clock'], [4, 'fur lag'],
-  [7, 'aura'], [10, 'shade'], [14, 'hair']];
+  [7, 'aura'], [10, 'shade'], [14, 'hair'], [17, 'rim']];
 /** What moved the kit materials described again on the last frame a census was asked of (`lab perf`'s), by what
  *  moved first: the frame, and each count. */
 export const KIT_MOVED = { on: false, frame: -1, by: new Map<string, number>() };
@@ -194,8 +194,8 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
 function kitLook(kit: KitLooks, material: LitMaterial): RustLook {
   // (what the material showed by when it was last described: what the game changes on the material itself. The
   // kit's own numbers aren't the material's: they're its thing's, `ownNumbers.ts`)
-  const was = new Float64Array(17).fill(NaN);
-  const now = new Float64Array(17);
+  const was = new Float64Array(20).fill(NaN);
+  const now = new Float64Array(20);
   // (a copy of a fur's material holds a copy of its numbers, which nothing moves: three copies `userData` as JSON)
   const fur = (): Fur | undefined => {
     const sway = material.userData.fur as Fur | undefined;
@@ -224,6 +224,10 @@ function kitLook(kit: KitLooks, material: LitMaterial): RustLook {
       now[10] = shade.x; now[11] = shade.y; now[12] = shade.z; now[13] = shade.w;
       const hair = kit.hair.value;
       now[14] = hair.x; now[15] = hair.y; now[16] = hair.z;
+      // (the rim too: a hand's outline lit after its first draw, the mage's staff hand once the staff is put away,
+      // was never sent, and stayed dark beside the other)
+      const rim = kit.rim.value;
+      now[17] = rim.r; now[18] = rim.g; now[19] = rim.b;
       let first = -1;
       for (let at = 0; at < now.length; at++) {
         if (now[at] !== was[at]) {

@@ -1354,6 +1354,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     // (the draught's fist over the hook: the draw hand has let go of the string)
     if (flaskOut > 0.01) holdFlask(handR, flask, flaskOut);
     j.chest.worldToLocal(j.handR.getWorldPosition(lastHandC));
+    st.over?.();
     // the coat's skirt last: over the legs, and behind the hands and the bow where they are now (through the eyes neither shows)
     // (all of him, the meshes too: what reads them next, this frame's, finds them where they were always found)
     root.updateMatrixWorld(true);

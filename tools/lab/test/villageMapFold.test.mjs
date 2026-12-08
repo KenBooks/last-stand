@@ -1,0 +1,143 @@
+// How the village's map unfolds (src/ui/villageMapFold.ts). Before the eyes: a packet a leaf wide and half the
+// sheet tall brought up, the half behind it swung up, its leaves drawn out in turn, till it lies flat. In the hero's
+// hands: a closed concertina drawn apart by its two ends, then the half folded flat behind it thrown up.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FOLDS, leavesAt } from '../../../src/ui/villageMapFold.ts';
+
+const QUARTER = Math.PI / 2;
+/** the shares of the way open the unfolding is read at */
+const MOMENTS = Array.from({ length: 201 }, (_, i) => i / 200);
+/** both ways it unfolds: before the eyes, and in his hands */
+const WAYS = [false, true];
+/** how far a leaf may still be turned, and the sheet leant, as it settles into the flat sheet's place (rad) */
+const SETTLES_WITHIN = 0.05;
+
+/** The name of a way of unfolding, for a failure's message. */
+const named = (inHands) => (inHands ? 'in his hands' : 'before the eyes');
+
+/** Every value `read` gives over the unfolding, a moment after a moment. */
+function over(inHands, read) {
+  return MOMENTS.map((open) => read(leavesAt(open, inHands)));
+}
+
+/** Whether `values` never go down (`rising`) or never up. */
+function oneWay(values, rising) {
+  return values.every((value, i) => i === 0 || (rising ? value >= values[i - 1] : value <= values[i - 1]));
+}
+
+test('put away before the eyes it is a packet: one leaf out, the rest and the half behind edge on', () => {
+  const fold = leavesAt(0, false);
+  assert.deepEqual(fold.opened, [1, 0, 0, 0]);
+  assert.deepEqual(fold.turns, [0, QUARTER, QUARTER, QUARTER]);
+  assert.equal(fold.flap, QUARTER);
+  assert.equal(fold.lifted, 0);
+  assert.equal(fold.settled, 0);
+});
+
+test('put away in his hands it is a folded concertina, the half behind flat against its back', () => {
+  const fold = leavesAt(0, true);
+  const [first] = fold.turns;
+  assert.ok(first > 0.8 && first < QUARTER, `each leaf turned well over, short of edge on: ${first}`);
+  assert.deepEqual(fold.turns, [first, -first, first, -first]);
+  assert.ok(fold.opened.every((share) => share > 0.3 && share < 0.65), 'about half of each leaf shows');
+  assert.equal(fold.flap, Math.PI);
+  assert.equal(fold.lifted, 0);
+  assert.equal(fold.stowed, 0);
+});
+
+test('in his hands every fold opens at once: the leaves turned as far as each other, one way and the other', () => {
+  for (const open of MOMENTS) {
+    const { turns } = leavesAt(open, true);
+    for (let column = 1; column < FOLDS.across; column++) {
+      assert.ok(Math.abs(turns[column] + turns[column - 1]) < 1e-12, `at ${open}: leaf ${column}`);
+    }
+  }
+});
+
+test('open it lies flat: every leaf out, nothing turned or leant', () => {
+  for (const inHands of WAYS) {
+    const fold = leavesAt(1, inHands);
+    assert.deepEqual(fold.opened, Array(FOLDS.across).fill(1), named(inHands));
+    assert.deepEqual(fold.turns, Array(FOLDS.across).fill(0), named(inHands));
+    assert.equal(fold.flap, 0, named(inHands));
+    assert.equal(fold.lean, 0, named(inHands));
+    assert.equal(fold.lifted, 1, named(inHands));
+  }
+});
+
+test('before the eyes it leans back as it comes up, and settles into the flat sheet', () => {
+  assert.ok(leavesAt(0, false).lean > 0.3);
+  assert.equal(leavesAt(1, false).settled, 1);
+  assert.ok(over(false, (fold) => fold.tossed).every((tossed) => tossed === 0));
+});
+
+test('in his hands it never settles, and leans only as it\'s tossed: once, with every leaf all but flat', () => {
+  assert.equal(leavesAt(0, true).lean, 0);
+  const tossed = over(true, (fold) => fold.tossed);
+  assert.ok(Math.max(...tossed) > 0.99, 'tossed all the way');
+  const turns = tossed.findIndex((value, i) => i > 0 && value < tossed[i - 1]);
+  assert.ok(oneWay(tossed.slice(0, turns), true) && oneWay(tossed.slice(turns), false), 'down once and back');
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, true);
+    assert.ok(fold.lean <= 0.3, `leant ${fold.lean} at ${open}`);
+    if (fold.lean > 0.1) assert.ok(Math.abs(fold.turns[0]) < 0.2, `leant with a leaf turned at ${open}`);
+  }
+  assert.ok(over(true, (fold) => fold.settled).every((settled) => settled === 0));
+});
+
+test('it only ever opens', () => {
+  for (const inHands of WAYS) {
+    assert.ok(oneWay(over(inHands, (fold) => fold.lifted), true), `${named(inHands)}: lifted`);
+    assert.ok(oneWay(over(inHands, (fold) => fold.flap), false), `${named(inHands)}: the half behind`);
+    if (!inHands) assert.ok(oneWay(over(inHands, (fold) => fold.lean), false), 'its lean');
+    assert.ok(oneWay(over(inHands, (fold) => fold.settled), true), `${named(inHands)}: settling`);
+    assert.ok(oneWay(over(inHands, (fold) => fold.stowed), true), `${named(inHands)}: his hands`);
+    for (let column = 0; column < FOLDS.across; column++) {
+      assert.ok(oneWay(over(inHands, (fold) => fold.opened[column]), true), `${named(inHands)}: leaf ${column}`);
+    }
+  }
+});
+
+test('its leaves are drawn out in turn, each no further out than the one before it', () => {
+  for (const inHands of WAYS) {
+    for (const open of MOMENTS) {
+      const { opened } = leavesAt(open, inHands);
+      for (let column = 1; column < FOLDS.across; column++) {
+        assert.ok(opened[column] <= opened[column - 1], `${named(inHands)} at ${open}: leaf ${column}`);
+      }
+    }
+  }
+});
+
+test('before the eyes the half behind lies flat before a leaf is drawn out', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, false);
+    if (fold.opened[1] > 0) assert.equal(fold.flap, 0, `at ${open}`);
+  }
+});
+
+test('in his hands the half behind stays flat against its back till the sheet is drawn out all but flat', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, true);
+    if (fold.flap > Math.PI - 0.01) continue;
+    assert.ok(Math.abs(fold.turns[0]) < SETTLES_WITHIN, `at ${open}: a leaf still turned ${fold.turns[0]}`);
+  }
+});
+
+test('his hands have gone down for it before the packet comes up', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, true);
+    if (fold.lifted > 0) assert.ok(fold.stowed > 0.9, `at ${open}: ${fold.stowed}`);
+  }
+});
+
+test('the flat sheet takes its place only once it lies all but flat on the screen', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, false);
+    if (fold.settled === 0) continue;
+    assert.ok(Math.max(...fold.turns) < SETTLES_WITHIN, `a leaf still turned at ${open}`);
+    assert.ok(fold.lean < SETTLES_WITHIN, `still leant at ${open}`);
+    assert.equal(fold.flap, 0, `the half behind still turned at ${open}`);
+  }
+});

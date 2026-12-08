@@ -1214,7 +1214,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (through the eyes the hand fills the view's corner, and its glow over all of it washed the glove's leather to one
     // flat mint, #425: there the outline alone)
     handBody.copy(handGlow).multiplyScalar(fp ? 0 : HAND_GLOW.body);
-    if (armed) { handGlowR.setScalar(0); handBodyR.setScalar(0); } else { handGlowR.copy(handGlow); handBodyR.copy(handBody); }
+    // (the map in his hands, `st.over`, his staff is put away: lit alike, or one hand read sick beside the other)
+    if (armed && !st.over) { handGlowR.setScalar(0); handBodyR.setScalar(0); } else { handGlowR.copy(handGlow); handBodyR.copy(handBody); }
     // (each hand's emissive a colour of its materials' own: copied, not shared)
     shineL();
     shineR();
@@ -1568,6 +1569,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (let go of it once it's laid down)
     if (gripped) hold(handR, _hd.set(0, 1, 0).transformDirection(staff.matrixWorld), STAFF_R, undefined, slant);
     else if (armed) poseHand(handR, 0.35, 0.1);
+    if (st.over) { st.over(); sets.bend(); }
     wrists.L.bend(handL.vis);
     wrists.R.bend(handR.vis);
 

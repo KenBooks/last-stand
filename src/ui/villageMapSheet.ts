@@ -1,7 +1,7 @@
 // The village's map drawn by the engine (ui/kit's sheet; #973), rule for rule from `_villageMap.scss`: the parchment
-// over the village, as large as the window leaves room for, unfolding out of its four panels (each its canvas's
-// picture, laid where `villageMap.ts` moves the page's panel and squeezed as its `scaleX` squeezes it, shaded as it
-// turns), the names over it once it lies flat (where the page lays them out, `layNames`, each with its pointer to its
+// over the village, as large as the window leaves room for, unfolding out of its eight panels (each its canvas's
+// picture, laid where `villageMap.ts` moves the page's panel and squeezed as its `scale` squeezes it, shaded as it
+// turns, darkest toward the fold it turns into), the names over it once it lies flat (where the page lays them out, `layNames`, each with its pointer to its
 // place), the hero's arrow and Close. The page's map is `villageMap.ts`'s, written and listened to there as before;
 // the kit reads where it moves each part. Sizes are px of the lobby's scale. Not drawn: the names' fade in, the
 // arrow's glow.
@@ -12,6 +12,8 @@ import { uiScales } from './scale';
 import type { Mark } from './kit/sheetRules';
 import { G } from '../state';
 import { TALLEST_SLOT } from './overlay/atlas';
+import { FOLDS } from './villageMapFold';
+import { BEHIND } from './villageMapPaper';
 
 /** the map's layer among the page's (`z-index: 32`: over the lobby's panels, under the modals) */
 const MAP_LAYER = 32;
@@ -35,51 +37,71 @@ function styleNumber(element: Element | null, name: string, fallback: number): n
 /** How open the map is (0 folded, 1 flat): `--vm-open` on its root. */
 const openOf = (): number => styleNumber(document.getElementById('vmap'), '--vm-open', 0);
 
-/** The sheet's size, css px: `min(94vw, 88vh * 78 / 63)` wide, `78 / 63` its shape. */
+/** How much of the flat sheet shows (0 none, the real one unfolding before the camera or in his hands; 1 all):
+ *  `--vm-flat` on its root. */
+const flatOf = (): number => styleNumber(document.getElementById('vmap'), '--vm-flat', 1);
+
+/** Whether the map (`element`, its root) is held in his own hands (ui/villageMap.ts sets the class). */
+const inHands = (element: Element): boolean => element.classList.contains('in-hands');
+
+/** The sheet's size, css px: `min(97vw, 95vh * 78 / 63)` wide, `78 / 63` its shape. */
 function sheetSize(): { w: number; h: number } {
-  const w = Math.min(innerWidth * 0.94, (innerHeight * 0.88 * 78) / 63);
+  const w = Math.min(innerWidth * 0.97, (innerHeight * 0.95 * 78) / 63);
   return { w, h: (w * 63) / 78 };
 }
 
-/** Where a page panel's transform stands it (`translate(Xpx, 0) scaleX(S)`): its left (css px) and its squeeze. */
-function foldOf(element: Element): { left: number; squeeze: number } {
+/** Where a page panel's transform stands it (`translate(Xpx, Ypx) scale(SX, SY)`): its left and top (css px) and
+ *  its squeeze across and down. */
+function foldOf(element: Element): { left: number; top: number; squeezeX: number; squeezeY: number } {
   const transform = (element as HTMLElement).style.transform;
-  const left = parseFloat(/translate\(([-\d.]+)px/.exec(transform)?.[1] ?? '0');
-  const squeeze = parseFloat(/scaleX\(([-\d.]+)\)/.exec(transform)?.[1] ?? '1');
-  return { left, squeeze };
+  const at = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(transform);
+  const squeeze = /scale\(([-\d.]+), ([-\d.]+)\)/.exec(transform);
+  return {
+    left: parseFloat(at?.[1] ?? '0'), top: parseFloat(at?.[2] ?? '0'),
+    squeezeX: parseFloat(squeeze?.[1] ?? '1'), squeezeY: parseFloat(squeeze?.[2] ?? '1'),
+  };
 }
 
-/** how far a panel's picture reaches past its box each side (px): its edge's pixels drawn again there, so the edge
- *  the atlas blends with its empty neighbours lies under the next panel (each panel's edge was a faint seam) */
+/** A panel's size laid flat, px of the lobby's scale (`calc(25% + 1px)` by `calc(50% + 1px)`). */
+function panelSize(): { w: number; h: number } {
+  const sheet = sheetSize();
+  return { w: lobbyPx(sheet.w / FOLDS.across + 1), h: lobbyPx(sheet.h / FOLDS.down + 1) };
+}
+
+/** how far a panel's picture reaches past its box each side, across and down (px): its edge's pixels drawn again
+ *  there, so the edge the atlas blends with its empty neighbours lies under the next panel (each panel's edge was
+ *  a faint seam) */
 const BLEED = 1;
 
-/** the most canvas pixels tall a panel's picture is painted (a few under the atlas's tallest slot, which a picture is
- *  rounded up into): at a phone's ratio of 3 a panel was 1029 px and at a 4K screen's 100% 1901, past the tallest
- *  slot, and never drawn (#1257); painted at this, it's drawn stretched over its box */
+/** the most canvas pixels tall the sheet's pictures are painted, a panel over a panel (a few under the atlas's
+ *  tallest slot, which a picture is rounded up into): at a phone's ratio of 3 a panel the sheet's height was 1029 px
+ *  and at a 4K screen's 100% 1901, past the tallest slot, and never drawn (#1257); painted at this, it's drawn
+ *  stretched over its box. The sheet's whole height, not a panel's: its eight panels take the atlas's room its
+ *  four did */
 const MOST_TALL = TALLEST_SLOT - 8;
 
-/** How much of a panel's size it's painted at: all of it, or as much as keeps it `MOST_TALL` canvas pixels tall. */
-function paintedShare(h: number): number {
-  const pixels = h * G.renderer.getPixelRatio() * uiScales.ui;
+/** How much of its size the sheet is painted at: all of it, or as much as keeps it `MOST_TALL` canvas pixels
+ *  tall. */
+function paintedShare(): number {
+  const pixels = lobbyPx(sheetSize().h) * G.renderer.getPixelRatio() * uiScales.ui;
   return pixels > MOST_TALL ? MOST_TALL / pixels : 1;
 }
 
-/** A panel's picture: its canvas painted at its whole width (`calc(25% + 1px)`) and its edges' bleed, squeezed into
- *  its box. */
+/** A panel's picture: its canvas painted at its whole size and its edges' bleed, squeezed into its box. */
 function panelPicture(element: Element): Painted | null {
   const canvas = element.querySelector('canvas');
   if (!canvas?.width) return null;
-  const [w, h] = [lobbyPx(sheetSize().w / 4 + 1), lobbyPx(sheetSize().h)];
+  const { w, h } = panelSize();
   const index = [...(element.parentElement?.children ?? [])].indexOf(element);
-  const share = paintedShare(h);
+  const share = paintedShare();
   return {
     key: `vmap panel ${index} ${canvas.width}x${canvas.height} ${share.toFixed(3)}`,
-    size: [(w + BLEED * 2) * share, h * share],
+    size: [(w + BLEED * 2) * share, (h + BLEED * 2) * share],
     paint: (c) => {
       c.scale(share, share);
-      c.drawImage(canvas, 0, 0, 1, canvas.height, 0, 0, BLEED, h);
-      c.drawImage(canvas, canvas.width - 1, 0, 1, canvas.height, BLEED + w, 0, BLEED, h);
-      c.drawImage(canvas, BLEED, 0, w, h);
+      // (stretched a bleed past its box every way first, its edges' pixels left showing round it)
+      c.drawImage(canvas, 0, 0, w + BLEED * 2, h + BLEED * 2);
+      c.drawImage(canvas, BLEED, BLEED, w, h);
     },
   };
 }
@@ -146,7 +168,7 @@ const MAP: Sheet = [
   // the backdrop, darkening as it opens, and the sheet in its middle
   { at: '#vmap', flex: true, hits: true, box: { position: 'absolute', inset: 0, alignItems: 'center',
     justify: 'center' },
-  look: (element) => ({ fill: `rgba(10,8,6,${(0.55 * openOf()).toFixed(3)})`,
+  look: (element) => ({ fill: `rgba(10,8,6,${(inHands(element) ? 0 : BEHIND * flatOf()).toFixed(3)})`,
     opacity: styleNumber(element, 'opacity', 1) }) },
   // (rehearsed over the loading screen for Chrome's programs on the page: nothing of the kit's to rehearse)
   { at: '#vmap.ahead', box: { display: 'none' } },
@@ -154,15 +176,20 @@ const MAP: Sheet = [
     height: lobbyPx(sheetSize().h), shrink: 0 }),
   look: (element) => ({ opacity: styleNumber(element, 'opacity', 1) }) },
   { at: '.vm-panels, .vm-names', flex: true, box: { position: 'absolute', inset: 0 } },
-  // the panels: each where the page moves it, squeezed as it turns, its shade over it
+  // (the flat sheet fades in over the real one as that settles flat on the screen)
+  { at: '.vm-panels', look: () => ({ opacity: flatOf() }) },
+  // the panels: each where the page stands it
   { at: '.vm-panel', flex: true, box: (element) => {
     const fold = foldOf(element);
-    return { position: 'absolute', inset: [0, 'auto', 'auto', lobbyPx(fold.left) - BLEED * fold.squeeze],
-      width: (lobbyPx(sheetSize().w / 4 + 1) + BLEED * 2) * fold.squeeze, height: lobbyPx(sheetSize().h) };
+    const { w, h } = panelSize();
+    return { position: 'absolute',
+      inset: [lobbyPx(fold.top) - BLEED * fold.squeezeY, 'auto', 'auto', lobbyPx(fold.left) - BLEED * fold.squeezeX],
+      width: (w + BLEED * 2) * fold.squeezeX, height: (h + BLEED * 2) * fold.squeezeY };
   }, paint: panelPicture },
   { at: '.vm-panel canvas', box: { display: 'none' } },
-  { at: '.vm-shade', box: { position: 'absolute', inset: 0 },
-    look: (element) => ({ fill: '#1a120a', opacity: styleNumber(element, 'opacity', 0) }) },
+  // (held in his own hands through his eyes, the sheet is a real one in his view, entities/heldMap.ts: no panel
+  // and no dimming of the world here, only its names, his mark and Close)
+  { at: '#vmap.in-hands .vm-panel', box: { display: 'none' } },
   // the names, once it lies flat
   { at: '.vm-names, .vm-you', box: { display: 'none' } },
   { at: '#vmap.flat :is(.vm-names, .vm-you)', box: { display: 'flex' } },

@@ -12,9 +12,10 @@ import type { TouchFound } from './uiTouch';
 
 /** the canary's problem, and what it plants */
 export const VILLAGE_MAP_SHEET_CANARY = { name: 'no parchment', what: 'the sheet\'s pictures taken away' };
-/** the least share of the sheet's box that must read as parchment (the fixed map reads about half: its groves,
- *  roofs and ways are the rest; the missing one read the village's grass under it, none) */
-const PARCHMENT_LEAST = 0.15;
+/** the least share of the sheet's box that must read as parchment (the map is painted to its ruled border, so its
+ *  bare margin, title, compass and scale are what reads: 15 to 21% from a phone's screen to a desktop's; the
+ *  missing one read the village's grass under it, none) */
+const PARCHMENT_LEAST = 0.08;
 /** frames for the kit to draw the sheet again after a change */
 const SETTLE = 3;
 

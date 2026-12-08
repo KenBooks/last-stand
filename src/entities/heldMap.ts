@@ -1,0 +1,240 @@
+// The village's map held in the hero's own hands, through his eyes (ui/villageMap.ts shows it before the camera in
+// every other view): the real sheet (ui/villageMapLeaves.ts) laid in his eyes' space, where the flat one would lie
+// on the screen, so its names stand on it. He opens it as two hands open a folded map (ui/villageMapFold.ts): they
+// bring it up between them, a closed concertina held by its two ends, draw it apart, and the half folded behind it
+// is thrown up over its top with a toss of the hands. Each hand holds its own end's lower corner from first to
+// last, turned with its leaf: both arms solved to it (armIK.ts), the hand holding it as a sheet is held
+// (models/sheetHold.ts) with the edge in the web of the hand, the fingers up its back, the thumb lying flat on its
+// face and the heel of the hand below it.
+// Any hero's: his own arms and hands, whatever he holds in them put out of sight meanwhile. Posed over the class's
+// own arms by a hook its model calls once its hands are posed (`AnimState.over`).
+import { Mat4, Node, Quat, Vec3 } from '../engine/api/index.ts';
+import type { Model } from '../types';
+import { layLeaves, leavesNode, putLeavesAway, type LaidLeaves, type MapLeaves } from '../ui/villageMapLeaves';
+import { solveArm } from './models/armIK';
+import type { Hand } from './models/hands';
+import { holdSheet } from './models/sheetHold';
+import { armsLayerOf, eyesSpace, fromScreen } from './viewModel';
+import { tunable } from '../core/tuning';
+
+/** how wide the sheet is held (m) where the view lets it, and the nearest and farthest it's held from the eyes */
+const HELD_WIDE = 0.42, AHEAD = [0.3, 0.5];
+/** the narrowest sheet his hands hold (m): on a screen held upright the view is too narrow for one his arms reach
+ *  (at its farthest it was 27 cm across on a tablet and 18 on a phone, its corners past a fighter's straight arm, his
+ *  hands short of it and before the map), so there it unfolds before his eyes as in the other views */
+const HELD_LEAST = 0.3;
+/** the grip, by the hand's own size (a fighter's is a quarter larger than a mage's: at a mage's 12 mm before the
+ *  palm, his knuckles and the ball of his palm stood through the paper, his fingers over the map): how far before
+ *  the palm the sheet lies, over his stoutest finger's half-thickness (at 1.15 a glove's palm and a wrist's
+ *  wrappings stood through the paper along its lower edge: a review's "glove tearing through the map"); how thick it
+ *  is (m); and how far down the hand from the wrist its edge lies (the hand's own units, a plain hand's 52 mm) */
+const GRIP = tunable('mapGrip', { over: 1.8, thick: 0.001, end: 0.074 });
+/** the hands' hold with the concertina closed and with the sheet drawn out whole, eased from one to the other as
+ *  it's drawn apart: how far each hand leans in from upright (rad), how far in from its end of the sheet its thumb's
+ *  root lies (m), and how far the thumb lies out from the fingers' way (rad). A hand's palm is to its leaf's back, so
+ *  its thumb is on its outer side: it lies on the paper only where the hand leans in at least as far as the thumb
+ *  lies out, and stands in from the edge (upright with the thumb out, the thumb lay off the sheet's side, in the
+ *  air). Closed, the hands are upright, palm to palm with the concertina between them, each thumb in the fold beside
+ *  its end. `turned` is how far each hand turns with its leaf (all the way: a harness's canary leaves them
+ *  unturned). Three ways were built before this one and failed an adversarial review each: a packet a leaf wide
+ *  brought up in the left hand alone, its leaves swinging out one by one with nothing holding their free ends ("a
+ *  sheet unfolding itself with hands attached"), the right hand coming up to the end of what had landed (its fingers
+ *  before a landing leaf, its arm at full stretch short of its hold), and open hands laid up the packet's back
+ *  ("nobody holds a folded packet that way") */
+const HOLD = tunable('mapHold', { lean: [0, 0.42], in: [0.015, 0.03], splay: [0.1, 0.2], turned: 1 });
+/** what his right hand's hold has over his left's: lean (rad), in from its end (m), and its thumb's way out (rad).
+ *  Two hands never hold alike, and held as mirror images the thumbs stood as two pegs (a review) */
+const UNEVEN = tunable('mapUneven', { lean: 0.08, in: 0.005, splay: -0.07 });
+/** where each elbow would rather be, from its shoulder (the eyes' space, the left arm's) */
+const ELBOW = new Vec3(-0.75, -1, 0.15);
+
+let held: MapLeaves | null = null;
+/** what he held in his hands, put out of sight while he holds the map */
+const putAway = new Set<Node>();
+
+/** What the map's module says of the sheet this frame: in his hands (`state`), or not (null). */
+export function holdMap(state: MapLeaves | null): void {
+  if (held && !state) letGo();
+  held = state;
+}
+
+/** The hook `model`'s pose calls over its own arms while the map is in his hands (`AnimState.over`), if it is and he
+ *  has hands to hold it. */
+export function mapPoseOf(model: Model): (() => void) | undefined {
+  const state = held;
+  if (!state || !model.joints || !model.hands) return undefined;
+  return () => poseHolding(model, state);
+}
+
+/** Whether his hands are emptied for the map: what he held is out of sight, and lights nothing meanwhile. */
+export const handsEmptied = (): boolean => putAway.size > 0;
+
+/** The sheet out of sight, and what he held back in his hands. */
+function letGo(): void {
+  for (const thing of putAway) thing.visible = true;
+  putAway.clear();
+  putLeavesAway();
+}
+
+/** Everything in his hands but the hands themselves out of sight. */
+function emptyHands(model: Model): void {
+  const { handL, handR } = model.joints!;
+  const hands = [model.hands!.L.vis, model.hands!.R.vis];
+  for (const joint of [handL, handR]) {
+    for (const thing of joint.children) {
+      if (hands.includes(thing) || !thing.visible) continue;
+      thing.visible = false;
+      putAway.add(thing);
+    }
+  }
+}
+
+/** A hand's hold on the sheet (the eyes' space): where its lower edge lies in the web of the hand, how far its leaf
+ *  is turned there (rad, its far edge away) and leant back (rad, its top away), how far its fingers lean in from
+ *  upright up the leaf's back, and how far its thumb lies out from its fingers' way (rad). */
+interface Hold {
+  at: Vec3;
+  turn: number;
+  tip: number;
+  lean: number;
+  splay: number;
+}
+
+/** Both hands' holds this frame, and how far the arms have left the class's own pose. */
+interface Holds {
+  left: Hold;
+  right: Hold;
+  weight: number;
+}
+
+const _at = new Vec3();
+const smooth = (x: number): number => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const lerp = (from: number, to: number, share: number): number => from + (to - from) * share;
+
+/** How far ahead of the eyes a sheet `wide` of the window's width is held: as wide in the hands as `HELD_WIDE` where
+ *  that's within reach. */
+function aheadFor(wide: number): number {
+  const across = fromScreen([1, 0, 1], _at).x;
+  return Math.min(AHEAD[1], Math.max(AHEAD[0], HELD_WIDE / (2 * wide * across)));
+}
+
+/** Whether a sheet `wide` of the window's width can be held in his hands in this view: wide enough at the
+ *  farthest it's held. */
+export function mapHoldable(wide: number): boolean {
+  const across = fromScreen([1, 0, 1], _at).x;
+  return 2 * wide * across * AHEAD[1] >= HELD_LEAST;
+}
+
+/** The hands' holds on the sheet as it `lies`: each on its own end's lower corner, in from the edge along its leaf
+ *  and turned with it, further in and leant in more the further apart the two are drawn. */
+function holdsOn(lies: LaidLeaves, state: MapLeaves, holds: Holds): Holds {
+  const { fold, corners, end } = lies, last = fold.turns.length - 1;
+  const apart = smooth(fold.opened[0]);
+  const keyed = (keys: number[]): number => lerp(keys[0], keys[1], apart);
+  const inFrom = keyed(HOLD.in), inRight = inFrom + UNEVEN.in * apart;
+  const { left, right } = holds;
+  left.tip = right.tip = fold.lean;
+  left.turn = fold.turns[0] * HOLD.turned;
+  left.at.copy(corners[0]);
+  left.at.x += Math.cos(fold.turns[0]) * inFrom;
+  left.at.z -= Math.sin(fold.turns[0]) * inFrom;
+  right.turn = fold.turns[last] * HOLD.turned;
+  right.at.copy(end);
+  right.at.x -= Math.cos(fold.turns[last]) * inRight;
+  right.at.z += Math.sin(fold.turns[last]) * inRight;
+  left.lean = keyed(HOLD.lean);
+  left.splay = keyed(HOLD.splay);
+  right.lean = left.lean + UNEVEN.lean * apart;
+  right.splay = left.splay + UNEVEN.splay * apart;
+  holds.weight = state.fade ?? fold.stowed;
+  return holds;
+}
+
+/** A hand's grip on the sheet in the world's metres. */
+interface Grip {
+  board: number;
+  end: number;
+}
+const gripNow: Grip = { board: 0, end: 0 };
+
+/** `hand`'s grip on the sheet, sized by it: `scale` the model's own. */
+function gripOf(hand: Hand, scale: number): Grip {
+  const size = hand.vis.scale.x * scale;
+  let stoutest = 0;
+  for (const finger of hand.f) stoutest = Math.max(stoutest, finger.r);
+  gripNow.board = GRIP.over * stoutest * size;
+  gripNow.end = GRIP.end * size;
+  return gripNow;
+}
+
+const _fingers = new Vec3(), _palm = new Vec3(), _across = new Vec3(), _back = new Vec3(), _down = new Vec3();
+const _wrist = new Vec3(), _pole = new Vec3(), _turn = new Quat(), _basis = new Mat4();
+const _was = [new Quat(), new Quat(), new Quat()];
+
+/** `way` leant back with the sheet, its top away by `tip` rad. */
+function tipBack(way: Vec3, tip: number): void {
+  const up = way.y, near = way.z;
+  way.y = up * Math.cos(tip) + near * Math.sin(tip);
+  way.z = near * Math.cos(tip) - up * Math.sin(tip);
+}
+
+/** One arm taken to its `hold` on the sheet (the eyes' space of `space`), by `weight` of the way from the class's own
+ *  pose, its hand pinching the sheet there. */
+function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: number): void {
+  const joints = model.joints!, hand: Hand = left ? model.hands!.L : model.hands!.R;
+  const shoulder = left ? joints.shoulderL : joints.shoulderR;
+  const elbow = left ? joints.elbowL : joints.elbowR, wrist = left ? joints.handL : joints.handR;
+  const side = left ? 1 : -1, scale = model.root.scale.x, grip = gripOf(hand, scale);
+  // (the fingers up the leaf's back, leant in along it, the palm to its back: to the eyes once it lies flat)
+  const across = side * Math.sin(hold.lean), turned = Math.cos(hold.turn), away = Math.sin(hold.turn);
+  _fingers.set(across * turned, Math.cos(hold.lean), -across * away);
+  _palm.set(away, 0, turned);
+  tipBack(_fingers, hold.tip);
+  tipBack(_palm, hold.tip);
+  _fingers.transformDirection(space.matrixWorld);
+  _palm.transformDirection(space.matrixWorld);
+  // (the hand's own frame: its length back from the fingers, its back away from the palm's way)
+  _down.copy(_fingers).negate();
+  _back.copy(_palm).negate().addScaledVector(_down, _palm.dot(_down)).normalize();
+  _across.crossVectors(_down, _back);
+  _turn.setFromRotationMatrix(_basis.makeBasis(_across, _down, _back));
+  // (the wrist where that puts the sheet's lower edge in the hand: `grip.end` down it at the thumb's root, where the
+  // thumb goes round it, so its pad lies on the paper and the heel of the hand below it)
+  const reach = hand.thumb.j[0].position.x * hand.vis.scale.x * scale;
+  space.localToWorld(_wrist.copy(hold.at));
+  _wrist.addScaledVector(_across, -reach).addScaledVector(_fingers, -grip.end).addScaledVector(_palm, -grip.board);
+  _pole.copy(ELBOW);
+  _pole.x *= side;
+  _pole.transformDirection(space.matrixWorld);
+  _was[0].copy(shoulder.quaternion);
+  _was[1].copy(elbow.quaternion);
+  _was[2].copy(wrist.quaternion);
+  if (weight > 0.3) holdSheet(hand, grip.board / scale, GRIP.thick / scale, hold.splay);
+  solveArm(joints, left, { wrist: _wrist, hand: _turn, pole: _pole, shoulder: shoulder.position, free: true });
+  if (weight >= 1) return;
+  shoulder.quaternion.copy(_was[0].slerp(shoulder.quaternion, weight));
+  elbow.quaternion.copy(_was[1].slerp(elbow.quaternion, weight));
+  wrist.quaternion.copy(_was[2].slerp(wrist.quaternion, weight));
+}
+
+const holdsNow: Holds = {
+  left: { at: new Vec3(), turn: 0, tip: 0, lean: 0, splay: 0 },
+  right: { at: new Vec3(), turn: 0, tip: 0, lean: 0, splay: 0 },
+  weight: 0,
+};
+
+/** `model` posed holding the map as `state` has it: the sheet stood in his view, his hands emptied and his arms taken
+ *  to it. Called from his own pose, once his arms and hands are posed. */
+function poseHolding(model: Model, state: MapLeaves): void {
+  const root = model.root, joints = model.joints!;
+  const space = leavesNode(state.paper);
+  if (space.parent !== root) root.add(space);
+  root.updateMatrixWorld(true);
+  eyesSpace(root, joints.neck, space);
+  const lies = layLeaves(state, fromScreen, aheadFor(state.wide), armsLayerOf(model), true);
+  space.updateMatrixWorld(true);
+  const holds = holdsOn(lies, state, holdsNow);
+  if (holds.weight > 0.98) emptyHands(model);
+  holdWith(model, space, true, holds.left, holds.weight);
+  holdWith(model, space, false, holds.right, holds.weight);
+}
