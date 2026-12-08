@@ -35,7 +35,10 @@ import { isTouch } from './touch';
 import { perfHudSize, setPerfHudSize, type PerfHudSize } from './perfHud';
 import { netHudEnabled, setNetHud } from './netHud';
 import { battleLogEnabled, setBattleLog } from './battleLog';
-import { advancedSetting, qualitySetting, qualityLevel, sceneShareNow, setAdvanced, setQuality } from '../core/quality';
+import {
+  advancedSetting, qualitySetting, qualityLevel, resolutionSetting, sceneShareNow, setAdvanced, setQuality,
+  setResolution,
+} from '../core/quality';
 import { colourPickerHtml, bindColourPicker, refreshColourPickers } from './colourPicker';
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
@@ -290,6 +293,15 @@ export function initMenus(h: MenuHooks): void {
       recorder.mark(`quality ${qualityLevel()}, the scene at ${Math.round(sceneShareNow() * 100)}%`);
       renderQualityOptions();
       renderGearGlowOptions();
+    };
+  });
+  document.querySelectorAll<HTMLElement>('#opt-resolution button').forEach((button) => {
+    button.onclick = () => {
+      sfx.click();
+      const choice = button.dataset.r;
+      setResolution(choice === 'auto' ? 'auto' : Number(choice));
+      recorder.mark(`resolution ${choice}, the scene at ${Math.round(sceneShareNow() * 100)}%`);
+      renderResolutionOptions();
     };
   });
   document.querySelectorAll<HTMLElement>('#opt-gear-glow button').forEach((b) => {
@@ -1531,7 +1543,18 @@ function renderQualityOptions(): void {
   const s = qualitySetting();
   document.querySelectorAll<HTMLElement>('#opt-quality button').forEach((b) => b.classList.toggle('active', b.dataset.q === s));
   // Auto shows the level it is currently running at
-  $('#opt-quality [data-q="auto"] small').textContent = s === 'auto' ? `(${QUALITY[qualityLevel()].label})` : '';
+  $('#opt-quality [data-q="auto"] small').textContent = s === 'auto' ? ` (${QUALITY[qualityLevel()].label})` : '';
+  renderResolutionOptions();
+}
+
+/** The Resolution row: the player's choice lit, and Auto saying the share it draws at now (the level's, which a
+ *  change of level, Auto's steps among them, moves). */
+function renderResolutionOptions(): void {
+  const choice = resolutionSetting();
+  document.querySelectorAll<HTMLElement>('#opt-resolution button')
+    .forEach((button) => button.classList.toggle('active', button.dataset.r === String(choice)));
+  const autoNote = choice === 'auto' ? ` (${Math.round(sceneShareNow() * 100)}%)` : '';
+  $('#opt-resolution [data-r="auto"] small').textContent = autoNote;
 }
 
 /** what Auto says HDR is doing */

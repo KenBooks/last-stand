@@ -15,7 +15,9 @@
 // play, "I want to run the game at full phone res, if we need to cut, we need to cut something else, not
 // resolution") until a scaled scene read well enough: "autotoggle 100% on high, 75% on medium, 50% at low, and 25%
 // at very low... this would solve performance problem on phones" (Very low's quarter then made a half: "25% is too
-// much quality loss").
+// much quality loss"). The pause menu's Resolution is that share's Auto by default, or a share the player fixes,
+// held at every level and through Auto's steps (`resolutionSetting`): "lets bring back resolution slider we removed
+// yesterday.... but have an Auto option, which will be the default, but they could tweak if they want".
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { QUALITY, QUALITY_ORDER, AUTO_QUALITY, type QualityLevel, type QualityPreset, type QualitySetting } from '../data/quality';
@@ -25,7 +27,7 @@ import { setMarksMost } from '../fx/marks';
 import { setFlameSteps } from '../world/fire';
 import { markBodyShadowsDirty } from '../entities/models/bodyAsOne';
 
-import { readCookie, writeCookie } from './cookies';
+import { readCookie, removeCookie, writeCookie } from './cookies';
 import { framesUncapped } from './frameLoop';
 import { setHeroDetail } from '../entities/models/armor';
 import { setRubbleShadows } from '../fx/rubble';
@@ -342,11 +344,43 @@ export const heroDetailAtBoot = (): number => QUALITY[bootLevel()].heroDetail;
 /** The level the boot starts at, for what's decided before `initQuality` (the crest's blow, ui/crestBlow.ts). */
 export const levelAtBoot = (): QualityLevel => bootLevel();
 
-/** The share of the screen's pixels each way the scene renders at: the level's own (`sceneShare` in
- *  data/quality.ts; it was the player's Resolution, a row of the pause menu). */
-export const sceneShareNow = (): number => QUALITY[level].sceneShare;
+/** The player's Resolution: 'auto' (the level's own share, `sceneShare` in data/quality.ts), or a share of the
+ *  screen's pixels each way held at every level. */
+export type ResolutionSetting = 'auto' | number;
+/** the shares the pause menu offers, as its Resolution had them before the levels took it over (#1256) */
+export const RESOLUTIONS = [1, 0.75, 0.5, 0.25] as const;
+/** the player's Resolution kept: 'auto' or a share. A cookie of its own: the old one's value (`OLD_RESOLUTION_COOKIE`)
+ *  was a fixed share chosen before the levels had shares, and a player kept on it would not know */
+const RESOLUTION_COOKIE = 'last-stand-scene-resolution';
+/** the Resolution kept before #1256, always a share (1 unless the player had lowered it): let go, so every player
+ *  starts at Auto, what the game has drawn since that PR */
+const OLD_RESOLUTION_COOKIE = 'last-stand-resolution';
+let resolution: ResolutionSetting = 'auto';
+
+/** A Resolution read from text, 'auto' unless it's one of the shares offered. */
+function resolutionFrom(text: string | null): ResolutionSetting {
+  const share = Number(text);
+  return (RESOLUTIONS as readonly number[]).includes(share) ? share : 'auto';
+}
+
+/** The player's Resolution: 'auto' or the share held at every level. */
+export const resolutionSetting = (): ResolutionSetting => resolution;
+
+/** The scene drawn at `choice` (a share of the screen's pixels each way, else 'auto': the level's), live and kept
+ *  for the next visits. Only the scene's targets are sized again: no shader changes. */
+export function setResolution(choice: ResolutionSetting): void {
+  resolution = resolutionFrom(String(choice));
+  writeCookie(RESOLUTION_COOKIE, String(resolution));
+  apply(level, budget);
+}
+
+/** The share of the screen's pixels each way the scene renders at: the player's Resolution where fixed, else the
+ *  level's own (`sceneShare` in data/quality.ts). */
+export const sceneShareNow = (): number => resolution === 'auto' ? QUALITY[level].sceneShare : resolution;
 
 export function initQuality(): void {
+  resolution = resolutionFrom(readCookie(RESOLUTION_COOKIE));
+  removeCookie(OLD_RESOLUTION_COOKIE);
   const saved = readCookie(COOKIE);
   setting = saved === 'auto' || isLevel(saved) ? saved : 'auto';
   if (setting === 'auto') bootAuto(readAuto());
@@ -433,8 +467,8 @@ export const useQuality = (l: QualityLevel, most = Infinity): void => apply(l, m
 function apply(l: QualityLevel, most = Infinity): void {
   level = l;
   budget = most;
-  // (the level's settings, with the player's advanced choices over them)
-  const p: QualityPreset = { ...QUALITY[l], ...advanced };
+  // (the level's settings, with the player's advanced choices and Resolution over them)
+  const p: QualityPreset = { ...QUALITY[l], ...advanced, sceneShare: sceneShareNow() };
   setRenderQuality(p, most);
   setHeroDetail(p.heroDetail);
   const shadow = G.arena.moon.shadow;
