@@ -2,16 +2,17 @@
 // in his own room and talked to by E, in each state his card has (Hollis before and after wave 10, Bertram's beers,
 // Odo at his counter and asked of a curio on his stand). The report lists what each says and offers, and the frames
 // from E to the card whole: its replies must come with it (`AT_ONCE`), what he says short (`MOST_CHARS`), the card and
-// replies within the window and none under the ×, on touch (`--touch`) each reply and the × a finger's size. Bertram's
-// card is laid out for three beers: while his list holds fewer, the rest are stood in with samples for his picture.
+// replies within the window and none under the ×, on touch (`--touch`) each reply and the × a finger's size. Under
+// what's got, each offers things to ask about (`MOST_FOOT`: no empty block left under them); the last is asked, and
+// every reply must still be offered, where it was.
 // It reads the page alone past opening the talk, so it runs on a tree whose lines still come one by one, for its
 // pictures beside this one's. `--canary` holds the replies back, which must be found.
 import { boxOf, realWait, type Lab, type Pictured, type Report } from './lab';
 import { G } from '../../../src/state';
+import { SPEAKERS } from '../../../src/data/talk';
 import { villageObject } from '../../../src/game/village';
 import { enterRoom } from '../../../src/game/rooms';
 import { askAbout, shopShows } from '../../../src/game/decorShop';
-import { SPEAKERS, type TalkReply } from '../../../src/data/talk';
 import { talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
 import { toVillage } from './village';
 import { stand, useByE, viewAs } from './houses';
@@ -29,11 +30,10 @@ const AT_ONCE = 3;
 const MOST_CHARS = 240;
 /** the least height of a reply and of the × on touch (css px): a finger's */
 const FINGER_PX = 32;
-/** the beers stood in for the ones his list doesn't hold yet (his three: Kenneth's) */
-const SAMPLE_BEERS: readonly TalkReply[] = [
-  { text: 'Quickstep Cider', note: '+5% walking speed', to: null },
-  { text: 'Bramblebite Bitter', note: '+5% damage', to: null },
-];
+/** the most the card shows empty under its lowest reply (css px: its own padding at the desktop's scale is 26) */
+const MOST_FOOT = 32;
+/** the fewest things to ask each about */
+const FEWEST_CHAT = 3;
 /** the most frames waited for replies that come late */
 const LATE_MOST = 900;
 
@@ -81,6 +81,29 @@ async function shown(lab: Lab, name: string, frames: number, touch: boolean, out
     if (touch && r.height < FINGER_PX) out.problems.push(`folktalk: ${name}'s reply "${words(b)}" is ${r.height.toFixed(0)} css px tall (a finger's ${FINGER_PX})`);
   }
   out.moments.push(await lab.screen(name));
+  await asked(lab, name, out, lines);
+}
+
+/** The last thing to ask asked: its answer shown, every reply still offered and none moved, no empty foot. */
+async function asked(lab: Lab, name: string, out: Report & { moments: Pictured[] }, lines: string[]): Promise<void> {
+  const chat = replies().filter((b) => b.classList.contains('chat'));
+  if (chat.length < FEWEST_CHAT) {
+    out.problems.push(`folktalk: ${name} offers ${chat.length} things to ask (at least ${FEWEST_CHAT})`);
+    return;
+  }
+  const foot = (): number => boxOf(document.querySelector('#talk .tk-box')!).bottom - Math.max(...replies().map((b) => boxOf(b).bottom));
+  const before = { says: says().join(' '), offered: offered(), tops: replies().map((b) => boxOf(b).top), foot: foot() };
+  chat[chat.length - 1].click();
+  await lab.step(30);
+  const moved = Math.max(0, ...replies().map((b, i) => Math.abs(boxOf(b).top - (before.tops[i] ?? Infinity))));
+  lines.push(`  asked "${words(chat[chat.length - 1])}": ${says().join(' ')} (replies moved ${moved.toFixed(0)} css px, `
+    + `${foot().toFixed(0)} under the lowest)`);
+  if (says().join(' ') === before.says) out.problems.push(`folktalk: ${name} gave no answer`);
+  if (offered() !== before.offered) out.problems.push(`folktalk: ${name}'s replies changed after asking (${offered()})`);
+  if (moved > 1) out.problems.push(`folktalk: ${name}'s replies moved ${moved.toFixed(0)} css px after asking`);
+  const empty = Math.max(before.foot, foot());
+  if (empty > MOST_FOOT) out.problems.push(`folktalk: ${name}'s card shows ${empty.toFixed(0)} css px empty under its replies`);
+  out.moments.push(await lab.screen(`${name}-asked`));
 }
 
 /** Frames until replies are offered, from what was just pressed; Space pressed past the first second, as a player
@@ -94,14 +117,6 @@ async function untilOffered(lab: Lab): Promise<number> {
   return frames;
 }
 
-/** His beers made up to three with samples; puts his list back. */
-function standInBeers(): () => void {
-  const list = SPEAKERS.keeper.nodes.start.replies;
-  const held = list.length;
-  list.push(...SAMPLE_BEERS.slice(Math.max(0, SAMPLE_BEERS.length - (3 - held))));
-  return () => { list.length = held; };
-}
-
 export async function folkTalk(lab: Lab, options: FolkTalkOptions): Promise<Report> {
   await toVillage(lab);
   lab.drawing = true;
@@ -112,43 +127,37 @@ export async function folkTalk(lab: Lab, options: FolkTalkOptions): Promise<Repo
     await touchMode(lab);
     goTo(G.player.pos.x, G.player.pos.z);
   }
-  const putBack = standInBeers();
-  try {
-    for (const f of FOLK) {
-      // (a hero who's never talked to anyone, as deep as this card wants)
-      delete G.profile.talk;
-      Object.assign(G.profile.records, { runs: 3, bestWave: f.wave, banked: 1, bestReached: {} });
-      if (G.arena.room !== f.room) enterRoom(f.room);
-      await lab.until(() => G.arena.room === f.room, 600, `${f.room} never opened`);
+  for (const f of FOLK) {
+    // (a hero who's never talked to anyone, as deep as this card wants)
+    delete G.profile.talk;
+    Object.assign(G.profile.records, { runs: 3, bestWave: f.wave, banked: 1, bestReached: {} });
+    if (G.arena.room !== f.room) enterRoom(f.room);
+    await lab.until(() => G.arena.room === f.room, 600, `${f.room} never opened`);
+    await lab.step(30);
+    const rounds = G.arena.rooms?.library?.rounds?.();
+    if (rounds && f.room === 'library') rounds.hold = true;
+    const him = villageObject(f.id)!;
+    await stand(lab, him.stand, Math.PI);
+    await lab.step(180);
+    await portraitWaited(lab, f.face);
+    await realWait(50);
+    if (f.curio) askAbout(shopShows().findIndex((d) => d !== null));
+    await useByE(lab, him, out.problems);
+    if (!talkOpen()) { out.problems.push(`folktalk: E at ${f.name} opened no talk`); continue; }
+    const hold = options.canary ? document.querySelector<HTMLElement>('#talk .tk-replies') : null;
+    const held = hold ? [...hold.children] : [];
+    if (hold) hold.replaceChildren();
+    // (a card with no replies yet, half a second on: what the player first meets on the old way)
+    let waited = hold && held.length ? LATE_MOST : 0;
+    if (!hold && !replies().length) {
       await lab.step(30);
-      const rounds = G.arena.rooms?.library?.rounds?.();
-      if (rounds && f.room === 'library') rounds.hold = true;
-      const him = villageObject(f.id)!;
-      await stand(lab, him.stand, Math.PI);
-      await lab.step(180);
-      await portraitWaited(lab, f.face);
-      await realWait(50);
-      if (f.curio) askAbout(shopShows().findIndex((d) => d !== null));
-      await useByE(lab, him, out.problems);
-      if (!talkOpen()) { out.problems.push(`folktalk: E at ${f.name} opened no talk`); continue; }
-      const hold = options.canary ? document.querySelector<HTMLElement>('#talk .tk-replies') : null;
-      const held = hold ? [...hold.children] : [];
-      if (hold) hold.replaceChildren();
-      // (a card with no replies yet, half a second on: what the player first meets on the old way)
-      const none = f.wave === 0;
-      let waited = hold && held.length ? LATE_MOST : 0;
-      if (!hold && !none && !replies().length) {
-        await lab.step(30);
-        if (!replies().length) out.moments.push(await lab.screen(`${f.name}-first-half-second`));
-        waited = 30 + await untilOffered(lab);
-      }
-      if (hold) hold.replaceChildren(...held);
-      await shown(lab, f.name, waited, options.touch, out, lines);
-      await lab.step(1, () => ({ keys: ['escape'] }));
-      await lab.step(10);
+      if (!replies().length) out.moments.push(await lab.screen(`${f.name}-first-half-second`));
+      waited = 30 + await untilOffered(lab);
     }
-  } finally {
-    putBack();
+    if (hold) hold.replaceChildren(...held);
+    await shown(lab, f.name, waited, options.touch, out, lines);
+    await lab.step(1, () => ({ keys: ['escape'] }));
+    await lab.step(10);
   }
   const unlisted = Object.keys(SPEAKERS).filter((id) => !FOLK.some((f) => f.id === id));
   if (unlisted.length) out.problems.push(`folktalk: not talked to: ${unlisted.join(', ')}`);

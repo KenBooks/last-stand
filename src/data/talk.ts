@@ -1,9 +1,10 @@
 // What the village's folk say when talked to (ui/screens/talk shows it): each speaker's name, what he is, where his
 // talk starts, and his talk as nodes, each what he says and the replies the hero can pick, each leading to another
 // node or ending it. A talk opens straight on what can be done (from play: "why do you need to click to get to the
-// next text option... Just get right to it, remove some fluff", then "remove some of the fluff text options"): a line
-// or two, shown with the replies, and a reply only for something the player gets (a quest, a reward, a beer, a trade):
-// no chat, no goodbye (the card's × and Esc close it). A line or a reply may read the talk's context (`TalkContext`),
+// next text option... Just get right to it, remove some fluff"): a line or two, shown with the replies. First what the
+// player gets (a quest, a reward, a beer, a trade), then a few things to ask about (from play: "Too much empty space,
+// fill bottom with just dialog. Like about him etc"), each answered in a line or two with every choice still up, so
+// none leads further in or back, and no goodbye (the card's × and Esc close it). A line or a reply may read the talk's context (`TalkContext`),
 // and a node heard before may say something else (`again`). What's been heard is kept in the hero's profile
 // (`Profile.talk`).
 import type { FolkId } from '../ui/guide/folkPortraits';
@@ -36,9 +37,10 @@ export type Said = string | ((c: TalkContext) => string);
 export type TalkAct = BrewId | 'buyCurio' | 'curios' | 'quest' | 'reward' | 'trade';
 /** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, what it
  *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). One with a `note` is a thing to choose
- *  (a beer): its name over what it gives, three to a row. */
+ *  (a beer): its name over what it gives, three to a row. One that's `chat` is a thing to ask about, under the rest. */
 export interface TalkReply {
   text: Said; to: string | null; note?: string; when?: (c: TalkContext) => boolean; act?: TalkAct; quest?: boolean;
+  chat?: boolean;
 }
 /** A node of a talk: what's said, a paragraph each (`again` instead when it was heard before), and the replies. */
 export interface TalkNode { says: Said[]; again?: Said[]; replies: TalkReply[] }
@@ -54,8 +56,22 @@ export interface Speaker {
 /** what a line or a reply says in `c` */
 export const said = (s: Said, c: TalkContext): string => (typeof s === 'string' ? s : s(c));
 
+/** A thing to ask about, leading to node `to`. */
+const ask = (text: string, to: string): TalkReply => ({ text, to, chat: true });
+/** The nodes that answer what's asked, each its lines with the same replies still up. */
+const answers = (replies: TalkReply[], told: Record<string, string>): Record<string, TalkNode> =>
+  Object.fromEntries(Object.entries(told).map(([id, line]) => [id, { says: [line], replies }]));
+
 /** Brother Hollis has one thing to give, his hunt for the lost pages (issue #929), so his talk opens where the hunt
  *  stands: offered, under way, to hand in, done, or not yet to be had. */
+const HOLLIS_REPLIES: TalkReply[] = [
+  { text: 'I’ll find them all.', to: null, act: 'quest', quest: true,
+    when: (c) => c.questAvailable && !c.questStarted && !c.questFound && !c.questDone },
+  { text: 'Take the circlet.', to: null, act: 'reward', quest: true, when: (c) => c.questFound && !c.questDone },
+  ask('Tell me about yourself.', 'self'),
+  ask('Tell me about the village.', 'village'),
+  ask('Heard anything strange?', 'rumour'),
+];
 export const HOLLIS: Speaker = {
   id: 'scholar',
   name: 'Brother Hollis',
@@ -63,28 +79,39 @@ export const HOLLIS: Speaker = {
   portrait: 'scholar',
   start: (c) => (c.questDone ? 'questDone' : c.questFound ? 'questHand' : c.questAvailable ? 'quest' : 'none'),
   nodes: {
-    none: { says: ['Mind the candle. Reach wave 10, and I may have work for you.'], replies: [] },
+    none: { says: ['Mind the candle. Reach wave 10, and I may have work for you.'], replies: HOLLIS_REPLIES },
     quest: {
       says: [(c) => (c.questStarted
         ? `${c.questCount} of ${c.questNeed} pages. Look by water, board, fire, fence, both roads, the stair, and four indoors.`
         : 'Quest: Hollis’s Lost Parchments. Bring me all 10 pages, lost round the village and its houses.'),
       'Reward: Hollis’s Circlet, +2% movement speed for every hero, forever.'],
-      replies: [{ text: 'I’ll find them all.', to: null, act: 'quest', when: (c) => !c.questStarted, quest: true }],
+      replies: HOLLIS_REPLIES,
     },
     // (he holds the circlet out to the hero while this shows: world/scholarRounds.ts `offer`, told by ui/talk.ts)
     questHand: {
       says: ['All ten! The circlet is yours. Not for wearing: set it in your homestead, and every hero moves faster.'],
-      replies: [{ text: 'Take the circlet.', to: null, act: 'reward', quest: true }],
+      replies: HOLLIS_REPLIES,
     },
     questDone: {
       says: ['The circlet rests in your homestead: +2% movement speed for every hero, forever.'],
-      replies: [],
+      replies: HOLLIS_REPLIES,
     },
+    ...answers(HOLLIS_REPLIES, {
+      self: 'I came up the valley road as a novice with a borrowed pen, forty winters ago. I still have the pen.',
+      village: 'Wardenhollow: small, stubborn, and older than it looks. Most of its stones were something else before they were walls.',
+      rumour: 'Lean closer. The old charters speak of a sealed door behind the great hall. The masons swear there is nothing there.',
+    }),
   },
 };
 
 /** The tavern's keeper (entities/models/keeper.ts): his free beers, each its name and what it gives. */
 const BEERS: TalkReply[] = BREW_IDS.map((id) => ({ text: BREWS[id].def.name, note: BREWS[id].gives, to: null, act: id }));
+const TUNWELL_REPLIES: TalkReply[] = [
+  ...BEERS,
+  ask('Tell me about yourself.', 'self'),
+  ask('Tell me about this place.', 'house'),
+  ask('Any advice?', 'advice'),
+];
 export const TUNWELL: Speaker = {
   id: 'keeper',
   name: KEEPER.name,
@@ -94,16 +121,29 @@ export const TUNWELL: Speaker = {
   nodes: {
     start: {
       says: [`On the house! It lasts the first ${ALE_BOOST.waves} waves of your next run.`],
-      replies: BEERS,
+      replies: TUNWELL_REPLIES,
     },
+    ...answers(TUNWELL_REPLIES, {
+      self: 'Bertram Tunwell. Twenty winters behind this bar, and my father thirty before me.',
+      house: 'The Ember & Oak. The fire’s never once gone out, and the oak is the bar you’re leaning on.',
+      advice: 'Bank before you get greedy. The fallen bring nothing home, and they don’t drink.',
+    }),
   },
 };
 
 /** Odo behind his counter (entities/models/merchant.ts): his trade and his curios, each bought through him (from
  *  Victor's review of #1076: a curio used walks the hero to the counter and he talks of it, then the buy; his talk has
  *  a Curios choice). His id is his counter's object's, which opens it (data/houses/merchant.ts). */
-const TRADE: TalkReply = { text: 'Show me your gear.', to: null, act: 'trade' };
-const CURIOS: TalkReply = { text: 'Show me your curios.', to: null, act: 'curios', when: (c) => c.curiosLeft > 0 };
+const ODO_REPLIES: TalkReply[] = [
+  // (asked of a curio at its stand: the buy and the others first)
+  { text: 'I\'ll take it.', to: null, act: 'buyCurio', when: (c) => !!c.curio },
+  { text: 'Show me your other curios.', to: null, act: 'curios', when: (c) => !!c.curio },
+  { text: 'Show me your gear.', to: null, act: 'trade' },
+  { text: 'Show me your curios.', to: null, act: 'curios', when: (c) => !c.curio && c.curiosLeft > 0 },
+  ask('Tell me about yourself.', 'self'),
+  ask('Tell me about the village.', 'village'),
+  ask('How do curios work?', 'wares'),
+];
 export const ODO: Speaker = {
   id: 'shopCounter',
   name: 'Odo',
@@ -114,13 +154,17 @@ export const ODO: Speaker = {
     start: {
       says: [(c) => (c.curiosLeft > 0 ? 'Gear for gear, no coin. What will it be?'
         : 'Gear for gear, no coin. Curios are sold out today.')],
-      replies: [TRADE, CURIOS],
+      replies: ODO_REPLIES,
     },
     ask: {
       says: [(c) => `The ${c.curio?.name ?? 'piece'}: ${c.curio?.price ?? 'gear'}, or gear worth as much. No change given.`],
-      replies: [{ text: 'I\'ll take it.', to: null, act: 'buyCurio' },
-        { text: 'Show me your other curios.', to: null, act: 'curios' }, TRADE],
+      replies: ODO_REPLIES,
     },
+    ...answers(ODO_REPLIES, {
+      self: 'Odo, at your service! Gear for gear and no coin: coin is for people without taste.',
+      village: 'Good people, plain shelves. Hollis has books, Bertram has beer, and I have everything worth looking at.',
+      wares: 'A fresh lot every day. What you buy goes to your homestead, to stand where you like.',
+    }),
   },
 };
 

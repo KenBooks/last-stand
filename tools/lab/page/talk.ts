@@ -276,7 +276,8 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     said.append(...taken);
     lines.push(`first meeting: ${shownLine(meet)}`, `  says: ${saysText()}`);
     problems.push(...shownProblems(meet), ...layoutProblems('first meeting'));
-    if (meet.replies) problems.push(`talk: ${meet.replies} replies offered to a hero who has never fought`);
+    const quests = document.querySelectorAll('#talk .tk-reply:not(.chat)').length;
+    if (quests) problems.push(`talk: ${quests} replies besides the chat offered to a hero who has never fought`);
     const photo = document.querySelector<HTMLCanvasElement>('#talk .tk-photo')!;
     const pictured = document.querySelector('#talk .tk-portrait')!.classList.contains('pictured');
     lines.push(`his portrait: made ${waited} frames after he was stood by, ${pictured ? 'shown' : 'not shown'} in the oval, `
@@ -341,15 +342,15 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
       moments.push(await lab.screen('talk-slow-walk', ['walking with the talk up, at half pace']));
     }
 
-    // --- Enter ends a talk with nothing to pick; 4 s on he's back at his book ---
-    await lab.step(1, () => ({ keys: ['enter'] }));
+    // --- Escape ends the talk; 4 s on he's back at his book ---
+    await lab.step(1, () => ({ keys: ['escape'] }));
     await lab.step(5);
-    if (talkOpen()) problems.push('talk: Enter left a talk with nothing to pick open');
+    if (talkOpen()) problems.push('talk: Escape left the talk open');
     if (scholarTalk.talking) problems.push('talk: the talk ended left him talked to');
     await lab.step(240);
     const away = offHero(s);
     moments.push(lab.picture('talk-hollis-reads-again', ['back', 'right'], ['4 s after: back at his book'], { at: faceOf(), distance: 0.9 }));
-    lines.push(`left by Enter: closed, and 4 s on his face ${away.toFixed(0)}° off the hero (back to his book)`);
+    lines.push(`left by Escape: closed, and 4 s on his face ${away.toFixed(0)}° off the hero (back to his book)`);
     if (away < LOOKED.away) problems.push(`talk: 4 s after he still looked at the hero (${away.toFixed(0)}°)`);
 
     // --- remembered: read back from storage ---

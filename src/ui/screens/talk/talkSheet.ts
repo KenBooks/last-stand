@@ -1,6 +1,7 @@
 // A talk with the village's folk drawn by the engine (ui/kit's sheet; #973), rule for rule from `_talk.scss`: the
 // card at the screen's foot under a shade towards it, his face in its oval (`folkFaceSheet.ts`) and his name plate
-// beside his lines, the replies two to a row where the card is wide, each with its number's
+// beside his lines, the replies two to a row where the card is wide, what can be asked about a row each under them
+// (three to a row on a short screen), each with its number's
 // key, the one the keys are on lit as a hover is. Short screens: the face small, the replies two to a row again;
 // narrow ones: the face and plate in a row over the lines. The card is `talk.ts`'s markup, written and bound there as
 // before. Sizes are px of the lobby's scale.
@@ -29,6 +30,15 @@ function repliesInRow(): number {
   return NARROW() ? 1 : 2;
 }
 
+/** How many to a row a reply is one of: three things to choose, or three asked about where they stand in a row. */
+function columnsFor(reply: Element): number {
+  if (reply.classList.contains('chat')) return 3;
+  if (reply.classList.contains('choice') && !UPRIGHT_PHONE()) return 3;
+  // (an odd one out takes its row whole, no half of it left empty)
+  const alone = !reply.nextElementSibling && [...reply.parentElement!.children].indexOf(reply) % repliesInRow() === 0;
+  return alone ? 1 : repliesInRow();
+}
+
 /** The shade over the room, clear to 40% of the way down, then darkening to the foot. */
 function shade(): Painted {
   const [w, h] = SHADE_SIZE;
@@ -48,6 +58,10 @@ function shade(): Painted {
 /** The card's padding at its top, and the gap between his words and the replies. */
 const padTop = (): number => (SHORT() ? 10 : 18);
 const bodyGap = (): number => (SHORT() ? 6 : 10);
+/** Whether what can be asked about stands in one row: a phone held sideways. */
+const chatInRow = (): boolean => SHORT() && !UPRIGHT_PHONE();
+/** The room kept for his words: two lines', so an answer of one or two moves nothing. */
+const saysRoom = (): number => (SHORT() ? 2 * 1.3 * 15 + 4 : 2 * 1.42 * 18 + 8);
 /** The ×'s size: a finger's on touch. */
 const closeSize = (): number => (TOUCH() ? Math.max(40, 36 / uiScales.ui) : 32);
 
@@ -86,8 +100,8 @@ const CARD: Sheet = [
     text: { size: 26, line: 1, color: INK_DIM }, hover: { text: { color: INK } } },
   { at: '.tk-says', flex: true, scrolls: true, box: () => ({ direction: 'column', overflow: 'scroll', border: [0, 0, 0, 2],
     padding: [0, 30, 0, 14], shrink: 0,
-    // (at least down past the ×, which one short line left the replies beneath)
-    minHeight: Math.max(0, 6 + closeSize() - padTop() - bodyGap()), maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }),
+    // (room for his lines, and at least down past the ×)
+    minHeight: Math.max(saysRoom(), 6 + closeSize() - padTop() - bodyGap()), maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }),
   look: { border: alpha(FRAME, 0.35) } },
   { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 4 : 8, 0], shrink: 0 }),
     text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.42, color: INK }) },
@@ -97,18 +111,23 @@ const CARD: Sheet = [
 /** The replies: framed rows, each its key; a thing to choose its name over what it gives. */
 const REPLIES: Sheet = [
   { at: '.tk-replies', flex: true, box: () => ({ direction: 'row', wrap: true, gap: SHORT() ? 4 : 6, shrink: 0 }) },
+  // (stretched to the card's foot, where his face and plate stand taller than the words and replies)
+  { at: '.tk-chat', flex: true, box: () => ({ direction: chatInRow() ? 'row' : 'column', alignItems: 'stretch',
+    gap: SHORT() ? 4 : 6, grow: 1, shrink: 0 }) },
   {
     at: '.tk-reply',
     flex: true,
     box: (element, round) => ({ direction: 'row', alignItems: 'center', justify: 'start', gap: 9, border: [1, 1, 1, 3],
-      width: columnOf(round, element.classList.contains('choice') && !UPRIGHT_PHONE() ? 3 : repliesInRow(),
+      width: element.classList.contains('chat') && !chatInRow() ? undefined : columnOf(round, columnsFor(element),
         SHORT() ? 4 : 6),
+      grow: element.classList.contains('chat') ? 1 : 0, shrink: 0,
       padding: SHORT() ? [4, 8] : [6, 10],
       minHeight: TOUCH() ? Math.max(40, 36 / uiScales.ui) : SHORT() ? 34 : 40 }),
     look: { fill: 'rgba(255,255,255,.03)', border: alpha(FRAME, 0.45), radius: 3 },
     text: () => ({ weight: 500, size: SHORT() ? 14 : 16, line: 1.25, color: REPLY, align: 'start' }),
     hover: { look: { fill: 'rgba(255,231,176,.1)' } },
   },
+  { at: '.tk-reply.chat', text: () => ({ weight: 500, size: SHORT() ? 14 : 16, line: 1.25, color: INK, align: 'start' }) },
   { at: '.tk-reply.focus', look: () => ({ fill: 'rgba(255,231,176,.1)', border: accent() }) },
   { at: '.tk-reply .tx', box: { grow: 1, basis: 0, minWidth: 0 } },
   { at: '.tk-reply.choice .tx', flex: true, box: { direction: 'column', gap: 2, grow: 1, basis: 0, minWidth: 0 } },

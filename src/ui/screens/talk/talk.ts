@@ -1,8 +1,8 @@
 // Talking to the village's folk (`#talk`, opened by using one: data/talk.ts has what each says): a card at the foot of
 // the screen, his portrait and name plate beside what he says and the replies to pick, all shown together as the card
 // opens (from play: "why do you need to click to get to the next text option, dont want to do that"). Each reply is a
-// button: a click, a tap, its number's key, or the arrows and Enter; some talks have none. A reply leads on to what he
-// says next, or ends the talk; the × and Escape (main.ts) end it too. What was heard, and how many times they've
+// button: a click, a tap, its number's key, or the arrows and Enter; what's got first, then what can be asked about
+// (`.tk-chat`), under it. A reply leads on to what he says next, or ends the talk; the × and Escape (main.ts) end it too. What was heard, and how many times they've
 // talked, is kept in the hero's profile (`Profile.talk`).
 import { scrollToTop } from '../../kit/drawn';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
@@ -50,7 +50,7 @@ let spoke: () => void = () => undefined;
 function initTalk(onChange: (on: boolean, id: string) => void, onLine: () => void = () => undefined): void {
   changed = onChange;
   spoke = onLine;
-  const list = $('#talk .tk-replies');
+  const list = $('#talk .tk-body');
   list.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-reply]');
     if (b) pick(Number(b.dataset.reply));
@@ -119,8 +119,7 @@ export function closeTalk(): void {
   changed(false, id);
 }
 
-/** The keys while it's up: a reply's number picks it, the arrows move the focus, Space or Enter picks the one in it,
- *  or ends a talk with nothing to pick. */
+/** The keys while it's up: a reply's number picks it, the arrows move the focus, Space or Enter picks the one in it. */
 export function talkKeys(): void {
   if (!talkOpen() || !speaker) return;
   const enter = wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space');
@@ -138,7 +137,7 @@ function go(to: string): void {
   if (!n) { closeTalk(); return; }
   node = to;
   // (Hollis holds the circlet out while he gives it: world/scholarRounds.ts)
-  scholarTalk.offer = speaker.id === 'scholar' && to === OFFERED_AT;
+  scholarTalk.offer = speaker.id === 'scholar' && context.questFound && !context.questDone;
   const before = context.heard(to);
   const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
   replies = n.replies.filter((r) => !r.when || r.when(context!));
@@ -158,14 +157,15 @@ function go(to: string): void {
   spoke();
 }
 
-/** the node Hollis gives the circlet at (data/talk.ts): his hand held out with it while it shows */
-const OFFERED_AT = 'questHand';
-
-/** The replies laid out as buttons, each with its number's key; one with a note under its name, three to a row. */
+/** The replies laid out as buttons, each with its number's key; one with a note under its name, three to a row; what
+ *  can be asked about in its own list under the rest. */
 function offer(): void {
   if (!context) return;
   const list = $('#talk .tk-replies');
+  const chat = $('#talk .tk-chat');
   list.innerHTML = '';
+  chat.innerHTML = '';
+  list.classList.toggle('hidden', replies.every((r) => r.chat));
   list.classList.toggle('choices', replies.some((r) => r.note));
   const span = (name: string, words: string): HTMLSpanElement => {
     const e = document.createElement('span');
@@ -179,10 +179,11 @@ function offer(): void {
     b.dataset.reply = String(i);
     b.classList.toggle('quest', !!r.quest);
     b.classList.toggle('choice', !!r.note);
+    b.classList.toggle('chat', !!r.chat);
     const text = span('tx', r.note ? '' : said(r.text, context!));
     if (r.note) text.append(span('nm', said(r.text, context!)), span('note', r.note));
     b.append(span('k', String(i + 1)), text);
-    list.append(b);
+    (r.chat ? chat : list).append(b);
   });
   setFocus(0);
 }
@@ -204,6 +205,8 @@ function pick(i: number): void {
   }
   if (r.act) acted(r.act);
   go(r.to);
+  // (the keys stay where they were among the same replies)
+  if (r.chat) setFocus(i);
 }
 
 // (the keys while it's up, and Escape ending it: ui/dialogs.ts)

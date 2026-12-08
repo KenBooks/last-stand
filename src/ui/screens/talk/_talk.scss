@@ -1,7 +1,8 @@
 // Talking to the village's folk (ui/talk.ts): a card at the foot of the screen, the room still seen above it (no blur,
 // a shade only towards the foot). His portrait in an oval frame with his name plate under it beside what he says, and
 // with it the replies as framed rows, two to a row where the card is wide, each with its number's key, the one the keys
-// are on lit as a hover is; things to choose (the beers) three to a row, each its name over what it gives. The box is zoomed by the UI's scale (`_modals.scss`), so
+// are on lit as a hover is; things to choose (the beers) three to a row, each its name over what it gives. Under
+// them what can be asked about, a row each and paler (three to a row on a short screen), stretched to the card's foot. The box is zoomed by the UI's scale (`_modals.scss`), so
 // heights in the window's units are divided by it. Short screens (a phone held sideways): the portrait small, long
 // lines scroll; narrow ones: the portrait and plate in a row over the lines.
 @use 'theme' as *;
@@ -29,14 +30,18 @@
 .tk-close:hover, .tk-close:focus-visible { color: var(--ink); }
 .tk-says { max-height: calc(30vh / var(--ui, 1)); overflow-y: auto; padding-right: 30px;
   border-left: 2px solid rgba($frame, .35); padding-left: 14px;
-  // (down past the × in the corner, which one short line left the replies beneath)
-  min-height: 12px; }
+  // (two lines' room, so an answer of one or two moves nothing; and down past the × in the corner)
+  min-height: calc(2 * 1.42 * 18px + 8px); }
 .tk-says p { margin: 0 0 8px; font: 18px/1.42 $font-body; color: var(--ink); }
 .tk-says p:last-child { margin-bottom: 0; }
 
 // --- the replies ---
+.tk-chat { flex: 1 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.tk-chat .tk-reply { flex: 1 0 auto; color: var(--ink); }
 .tk-replies { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tk-replies.choices { grid-template-columns: repeat(3, 1fr); }
+// (an odd one out takes its row whole)
+.tk-replies:not(.choices) .tk-reply:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tk-reply { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 6px 10px; text-align: left;
   font: 500 16px/1.25 $font-body; color: #ffe7b0; background: rgba(255, 255, 255, .03);
   border: 1px solid rgba($frame, .45); border-left-width: 3px; border-radius: 3px; cursor: $cursor-hand;
@@ -59,7 +64,6 @@
 body.touch .tk-reply { min-height: max(40px, calc(36px / var(--ui, 1))); }
 // (the × a finger's size too, the one way out on touch)
 body.touch .tk-close { width: max(40px, calc(36px / var(--ui, 1))); height: max(40px, calc(36px / var(--ui, 1))); }
-body.touch .tk-says { min-height: calc(max(40px, 36px / var(--ui, 1)) - 22px); }
 // (a narrower card: the replies one to a row)
 @media (max-width: 900px) { .tk-replies { grid-template-columns: 1fr; } }
 // (a short screen, a phone held sideways: the portrait small, the replies two to a row again, the lines smaller)
@@ -71,9 +75,11 @@ body.touch .tk-says { min-height: calc(max(40px, 36px / var(--ui, 1)) - 22px); }
   .tk-name { font-size: 11px; }
   .tk-title { font-size: 10px; }
   .tk-body { gap: 6px; }
-  .tk-says { min-height: 24px; max-height: calc(28vh / var(--ui, 1)); }
+  .tk-says { min-height: calc(2 * 1.3 * 15px + 4px); max-height: calc(28vh / var(--ui, 1)); }
   .tk-says p { font-size: 15px; line-height: 1.3; margin-bottom: 4px; }
   .tk-replies { grid-template-columns: 1fr 1fr; gap: 4px; }
+  .tk-chat { flex-direction: row; gap: 4px; }
+  .tk-chat .tk-reply { flex: 1 1 0; min-width: 0; }
   .tk-reply { min-height: 34px; padding: 4px 8px; font-size: 14px; }
 }
 // (a narrow screen, a phone held upright: the portrait and plate in a row over the lines)
@@ -83,4 +89,6 @@ body.touch .tk-says { min-height: calc(max(40px, 36px / var(--ui, 1)) - 22px); }
   .tk-portrait { width: 56px; height: 65px; }
   .tk-plate { width: auto; align-items: flex-start; }
   .tk-replies, .tk-replies.choices { grid-template-columns: 1fr; }
+  .tk-chat { flex-direction: column; }
+  .tk-chat .tk-reply { flex: 1 0 auto; }
 }
