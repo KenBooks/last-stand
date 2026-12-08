@@ -352,9 +352,9 @@ export interface Mats {
   /** the terrace's stair: the granite's maps, matte as worn steps are (`stairGranite`) */
   stairGranite: Material;
   plaster: Material; gable: Material; chimney: Material;
-  /** a chimney's top and its join to the roof (`chimneyStack`): its corbel and cap in coping stone, its pots' clay, the
-   *  soot in their mouths, the lead it's flashed with; each thins with the roof as its stack does */
-  chimneyCap: Material; chimneyPot: Material; chimneySoot: Material; chimneyLead: Material;
+  /** a chimney's top and its join to the roof (`chimneyStack`): its corbel and cap in coping stone, the soot in its
+   *  flue's mouth, the lead it's flashed with; each thins with the roof as its stack does */
+  chimneyCap: Material; chimneySoot: Material; chimneyLead: Material;
   timber: Material; planks: Material; logs: Material; roof: Material; boardRoof: Material;
   /** the palisade's logs and tips: a fence's hole, opened by it alone (`fence` in core/seeThrough.ts) */
   palisadeLogs: Material; palisadeTips: Material;
@@ -479,7 +479,6 @@ function makeMats(): Mats {
     gable: undefined as unknown as Material,
     chimney: undefined as unknown as Material,
     chimneyCap: undefined as unknown as Material,
-    chimneyPot: undefined as unknown as Material,
     chimneySoot: undefined as unknown as Material,
     chimneyLead: undefined as unknown as Material,
     boardRoof: undefined as unknown as Material,
@@ -519,7 +518,6 @@ function makeMats(): Mats {
   mats.chimneyCap = tinted(copingStone, 0xa49e94);
   // (lead its own, smooth and dull, no maps: tinted coping, its pits and cracks read as a pale concrete curb at noon)
   mats.chimneyLead = seeThrough(new LitMaterial({ name: 'chimneyLead', color: 0x464a50, roughness: 0.6, metalness: 0.25 }), 'roof');
-  mats.chimneyPot = tinted(mats.plaster, 0xa8603e);
   mats.chimneySoot = tinted(mats.plaster, 0x1e1a18);
   // (the notice board and the lectern stand free, all of each in one kind: in the houses' wood they opened only in the hole
   // round him, a post cut across at its edge and the rest standing, and their papers and pages never thinned at all;
@@ -2633,7 +2631,7 @@ function buildCottage(scene: Node, wall: Wall, M: Mats, c: Cottage, rng: () => n
     const tri = shapes.extrude(gable, { depth: 0.1, bevelEnabled: false }).rotateY(Math.PI / 2);
     solid(g, tri, M.gable).position.set(sx * (w / 2) - 0.05, h, 0);
   }
-  const chimney = chimneyStack(g, M, h, rise, COTTAGES.indexOf(c));
+  const chimney = chimneyStack(g, M, h, rise);
   g.userData.chimney = chimney.stack;
   scene.add(g);
   g.updateMatrixWorld(true);
@@ -2643,27 +2641,27 @@ function buildCottage(scene: Node, wall: Wall, M: Mats, c: Cottage, rng: () => n
 }
 
 /** a cottage's chimney (m, its frame's): its stack's side, how far its stone stands over the ridge, and its top (a
- *  course of coping stone oversailing it, a neck, a cap slab over that, a bed of mortar round its pots, each pot's
- *  foot and mouth and height), and the lead it's flashed with where it comes through the slates (a tray round it on
+ *  course of coping stone oversailing it, a neck, a cap slab over that, a bed of mortar and the flue's mouth's side),
+ *  and the lead it's flashed with where it comes through the slates (a tray round it on
  *  the roof and a band up its faces). One stone box, it stood out of the slates as a post with no join or top, "chimney/gable
  *  needs work", "improve model for the chimney on the village houses". */
 const CHIMNEY = {
   side: 0.64, over: 0.7, texel: 1,
   corbel: { side: 0.74, high: 0.08 }, neck: { side: 0.66, high: 0.14 }, cap: { side: 0.82, high: 0.07 },
   bed: { side: 0.6, top: 0.36, high: 0.05 },
-  pot: { foot: 0.1, mouth: 0.078, rim: 0.092, high: [0.34, 0.28], rimHigh: 0.04, apart: 0.3 },
+  flue: 0.24,
   lead: { tray: 0.09, band: 0.13, proud: 0.012, thick: 0.02 },
 };
 
 /**
- * A cottage's chimney (its `index`, which says one pot or two), built into `g` on its back slope, where the room's
+ * A cottage's chimney, built into `g` on its back slope, where the room's
  * hearth is: a stone stack from under the slates to `CHIMNEY.over` past the ridge, its courses laid by the house's frame
- * (`walling`, finer than the footing's), its top oversailed and capped in coping stone, its pots in clay on a bed of
- * mortar, soot in their mouths; and flashed with lead where it comes through the roof, a tray on the slates round it
+ * (`walling`, finer than the footing's), its top oversailed and capped in coping stone, a bed of mortar round the flue's
+ * sooty mouth; and flashed with lead where it comes through the roof, a tray on the slates round it
  * and a band up its faces, each following the slope (a box sheared to it). Some 300 triangles, the stack alone
  * casting; 4 materials more.
  */
-function chimneyStack(g: Node, M: Mats, h: number, rise: number, index: number): { stack: Mesh; parts: Mesh[]; smoke: Vec3 } {
+function chimneyStack(g: Node, M: Mats, h: number, rise: number): { stack: Mesh; parts: Mesh[]; smoke: Vec3 } {
   const { w, d, eave, slate } = COTTAGE, C = CHIMNEY;
   const x = w / 2 - 0.9, z = -d / 4, run = d / 2 + eave;
   // (the back slope rises toward the ridge as z grows: its slates' top at z, over their middle by half their thickness)
@@ -2676,26 +2674,16 @@ function chimneyStack(g: Node, M: Mats, h: number, rise: number, index: number):
     parts.push(step === C.neck ? walling(g, step.side, step.high, step.side, x, y, z, mat, C.texel) : block(g, step.side, step.high, step.side, x, y, z, mat, 1));
     y += step.high;
   }
-  // (the mortar's bed round the pots, a square frustum: a cylinder of 4 sides turned a quarter of a turn's half)
+  // (the mortar's bed round the flue, a square frustum: a cylinder of 4 sides turned a quarter of a turn's half)
   const bed = solid(g, shapes.cylinder(C.bed.top / Math.SQRT2, C.bed.side / Math.SQRT2, C.bed.high, 4).rotateY(Math.PI / 4), M.chimneyCap);
   bed.position.set(x, y + C.bed.high / 2, z);
   parts.push(bed);
   y += C.bed.high * 0.6;
-  // (two pots on every other cottage, side by side along the ridge; one on the rest, the smoke from the first)
-  const pots = index % 2 === 0 ? [-C.pot.apart / 2, C.pot.apart / 2] : [0];
-  let smoke = new Vec3();
-  pots.forEach((px, k) => {
-    const high = C.pot.high[k] ?? C.pot.high[0];
-    const pot = solid(g, shapes.cylinder(C.pot.mouth, C.pot.foot, high, 10, 1, true), M.chimneyPot);
-    pot.position.set(x + px, y + high / 2, z);
-    const rim = solid(g, shapes.cylinder(C.pot.rim, C.pot.rim, C.pot.rimHigh, 10), M.chimneyPot);
-    rim.position.set(x + px, y + high - C.pot.rimHigh / 2, z);
-    // (the mouth's dark: the rim's top a hair under it, a disc of soot inside the pot's wall)
-    const soot = solid(g, shapes.circle(C.pot.mouth * 0.98, 10).rotateX(-Math.PI / 2), M.chimneySoot);
-    soot.position.set(x + px, y + high + 0.002, z);
-    parts.push(pot, rim, soot);
-    if (k === 0) smoke = new Vec3(x + px, y + high + 0.1, z);
-  });
+  // (the flue's dark mouth on the bed's top, the smoke from it: open stone, no pots, from Victor's review of #1288)
+  const flue = solid(g, shapes.plane(C.flue, C.flue).rotateX(-Math.PI / 2), M.chimneySoot);
+  flue.position.set(x, y + C.bed.high * 0.4 + 0.002, z);
+  parts.push(flue);
+  const smoke = new Vec3(x, y + 0.15, z);
   // the lead: a thin tray on the slates round the stack and a band up its faces, each a box sheared to the slope
   const sheared = (sx: number, high: number, sz: number, y0: number, mat: Material): Mesh => {
     const geometry = boxWithUV(sx, high, sz, 1);
