@@ -27,7 +27,8 @@ import { throughTheWall } from './housesThrough';
 import { ownCutNow, roomGroup } from './roomFrame';
 import { doorFacesSteady } from './housesFaces';
 import { plasterSeams, wallPictures } from './housesPlaster';
-import { ownZoom, zoomGivenBack, zoomInRoom } from './housesZoom';
+import { boomGivenBack, boomInRoom, ownBoom, ownZoom, zoomGivenBack, zoomInRoom } from './housesZoom';
+import { spawnFrames } from './housesSpawn';
 import { YARD_DUMMIES, type VillageObject } from '../../../src/data/village';
 import { PIPELINES, PIPELINES_ASKED } from '../../../src/engine/pipelinesAside';
 import { RUST } from '../../../src/engine/index';
@@ -67,6 +68,8 @@ const VISITS: readonly { id: RoomId; view: ViewMode }[] = [
   // (over the shoulder too: its open doorway pictured from either side, the crest over it, the ledger by it)
   { id: 'home', view: 'third' },
   { id: 'records', view: 'top' },
+  // (the Homestead's front door over the shoulder: its camera as he comes in)
+  { id: 'records', view: 'third' },
   { id: 'tavern', view: 'third' },
   { id: 'records', view: 'first' },
   { id: 'tavern', view: 'top' },
@@ -368,6 +371,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   await stand(lab, door.stand, out.facing + Math.PI);
   // (from above, a zoom of his own outside, out past a room's: given back as he comes out)
   if (view === 'top') ownZoom();
+  const boomOutside = await ownBoom(lab, view);
   const before = programs();
   const askedBefore = PIPELINES_ASKED.length;
   // (held, as a player holds it: a tap first, which must take him nowhere; pictured mid-hold at each house's first)
@@ -391,6 +395,8 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
     doorwayCaught = walked.problems.some((p) => p.includes('in a frame'));
   }
   await lab.until(() => G.arena.room === id, DOOR_FRAMES, `${id}'s door never took him in`);
+  // (as it first shows, a frame or two in: a wall left out or left a ghost by the camera from before the door)
+  if (view === 'third' && !within) moments.push(await lab.screen(`houses-${id}-entry-${view}`));
   await lab.step(SETTLE, () => {
     if (canary) keepDummiesInWorld();
     return {};
@@ -441,6 +447,12 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
     moments.push(lab.picture('houses-library-boards', ['back'], [], {
       at: new Vec3(0, 1.35, -4.1), distance: 3,
     }));
+  }
+  // (over the shoulder, a house walked into at its door: a room within another's is walked into, its camera kept)
+  const boomed = view === 'third' && !within ? await boomInRoom(lab, id, canary || plantTalk) : null;
+  if (boomed) {
+    lines.push(boomed.line);
+    problems.push(...boomed.problems);
   }
   // (from above, the wheel turned out and in as far as it goes, before any card opens over the room: the zoom kept to the room's)
   const zoomed = view === 'top' ? await zoomInRoom(lab, id, moments, canary) : null;
@@ -506,6 +518,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   if (leftShown && !canary) problems.push(`${id}: out of it, the room is still drawn`);
   if (programs() !== leaving) problems.push(`${id}: ${programs() - leaving} pipelines made going out`);
   if (view === 'top' && !canary) problems.push(...zoomGivenBack(id));
+  if (!canary) problems.push(...boomGivenBack(id, boomOutside));
   if (canary) G.arena.rooms![id].group.visible = false;
   const dummies = dummyProblems(id);
   lines.push(dummies.line);
@@ -515,7 +528,7 @@ async function visit(lab: Lab, id: RoomId, view: ViewMode, canary: boolean, mome
   return {
     lines,
     problems,
-    caught: plantTalk ? talkCaught === true : canary ? caught === true && leftShown && dummiesMoved && zoomCaught && doorwayCaught : undefined,
+    caught: plantTalk ? talkCaught === true && boomed?.caught === true : canary ? caught === true && leftShown && dummiesMoved && zoomCaught && doorwayCaught : undefined,
   };
 }
 
@@ -651,10 +664,23 @@ export async function houses(lab: Lab, options: HousesOptions): Promise<Report> 
   // a change to the shell shows in each; then every room's walls read)
   await wallPictures(lab, ROOM_IDS, moments);
   moments.push(await yardPicture(lab));
+  // (each house with a door of its own spawned in over the shoulder from before it, its first frames' walls read)
+  const spawned: string[] = [];
+  await viewAs(lab, 'third');
+  for (const id of options.rooms ?? ROOM_IDS) {
+    if (HOUSES[id].within) continue;
+    const door = villageObject(`${id}Door`)!;
+    const facing = outsideOf(id).facing + Math.PI;
+    await stand(lab, door.stand, facing);
+    faceCamera(facing);
+    settleCamera(G.player.pos);
+    await lab.step(SETTLE);
+    spawned.push(await spawnFrames(lab, id, moments));
+  }
   const fixtures = fixturesClear(options.canary);
   const plaster = plasterSeams(options.canary);
   const lines = [`houses: ${options.rooms ? options.rooms.join(', ') : ROOM_IDS.join(', ')}`, ...fixtures.lines,
-    ...plaster.lines, ...visits.flatMap((v) => v.lines)];
+    ...plaster.lines, ...visits.flatMap((v) => v.lines), ...spawned];
   const problems = [...fixtures.problems, ...plaster.problems, ...visits.flatMap((v) => v.problems)];
   if (!options.canary) return { text: lines.join('\n'), problems, moments };
   const talked = visits.find((v, i) => VISITS[i].id === 'library' && VISITS[i].view === 'third');
@@ -662,7 +688,7 @@ export async function houses(lab: Lab, options: HousesOptions): Promise<Report> 
   lines.push(`canary: ${caught ? 'caught' : 'missed'} (the dummies kept in the room's `
     + 'walls, the room left drawn going out, a tap through a door made a press, a sheet in the door frame, the zoom '
     + `let go in a room: ${visits[0].caught ? 'found' : 'unseen'}; `
-    + `the scholar's talk card wider than the window: ${talked?.caught ? 'found' : 'unseen'}; `
+    + `the scholar's talk card wider than the window and the library's camera read out past its front wall: ${talked?.caught ? 'found' : 'unseen'}; `
     + `a chandelier lifted, the tavern sign returned and the library boards sunk into their beams and rail: ${fixtures.caught ? 'found' : 'unseen'}; `
     + `a plaster face slid along its wall and one tinted, in every room: ${plaster.caught ? 'found' : 'unseen'})`);
   return { text: lines.join('\n'), problems: caught ? [] : ['canary: a planted fault went unseen'], moments };
