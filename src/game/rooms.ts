@@ -6,6 +6,7 @@
 // run or the hall of heroes taking the lobby from under him takes him out.
 import { Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
+import { CAMERA } from '../data/balance';
 import { ENTER_IN, HOUSES, insideOf, outsideOf, roomOfScene, roomsOfScene, ROOM_IDS, sameScene, TROPHIES, type RoomId } from '../data/houses';
 import { circletOnShow } from '../world/trophies/circlet';
 import { BIOMES, BIOME_IDS, bossesOf, rungBoss } from '../data/biomes';
@@ -14,7 +15,7 @@ import { ENEMIES, type EnemyId } from '../data/enemies';
 import { RARITIES } from '../data/items';
 import { peekProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
-import { faceCamera, holdZoom, settleCamera, viewMode } from '../core/renderer';
+import { faceCamera, holdZoom, setZoom, settleCamera, updateCamera, viewMode } from '../core/renderer';
 import { HERO_RADIUS } from '../entities/player';
 import { resolveWorld } from '../world/collision';
 import { groundHeight } from '../world/ground';
@@ -54,6 +55,12 @@ function doorPuff(x: number, z: number): void {
  *  screen, never out to where it stood small amid the black past its cut away walls (from play) */
 export const ROOM_ZOOM = { least: 0.24, most: 0.36 };
 
+/** where the camera over the shoulder starts in a room (m behind his shoulder): under `ENTER_IN`, so it comes in on
+ *  his side of the front wall he came through. At the village's own 4.6 m it stood out past it, the room seen through
+ *  that wall's ghost (from play: "have the cam zoom in so that you cant see through the back wall, you can if you want,
+ *  but thats for the user to zoom out for") */
+export const ROOM_BOOM = 1.6;
+
 /** The hero put at `at`, facing `facing`, the camera behind him there at once. */
 function placeHero(at: { x: number; z: number; facing: number }): void {
   const p = G.player;
@@ -62,6 +69,9 @@ function placeHero(at: { x: number; z: number; facing: number }): void {
   faceCamera(at.facing);
   // (there at once: gliding from the other place, the camera swept through the room's walls)
   settleCamera(p.pos);
+  // (and the camera itself moved there now: the frame moves it only after `updateRooms` has judged the walls by it, so
+  // the first frame of a room left out or ghosted the walls by where it stood outside)
+  updateCamera(0, p.pos, p.framedHeight(), p.obj.position.y);
 }
 
 /** offsets from a room's entry spot (`insideOf`) by guest slot (1..3), offset from `(0, 0)` so guests never stack
@@ -176,7 +186,9 @@ function goIntoRoom(id: RoomId, slot = 0): void {
     circletOnShow([...arrangementOf(G.profile).values()].includes('circlet'));
   }
   if (rooms.includes('home')) writeHome();
-  holdZoom(ROOM_ZOOM);
+  // (his zoom reset as he comes into a house, each view's: from above the village's own, held to the room's range)
+  holdZoom({ ...ROOM_ZOOM, boom: ROOM_BOOM });
+  setZoom(CAMERA.lobbyZoom);
   if (slot > 0) {
     const [ox, oz] = JOIN_SPOTS[(slot - 1) % JOIN_SPOTS.length];
     const pos = { x: at.x + ox, z: at.z + oz };

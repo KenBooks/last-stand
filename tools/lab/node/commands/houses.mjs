@@ -15,7 +15,9 @@ export default {
     + 'windows, each front wall pictured over the shoulder); `--canary` keeps the dummies in the room\'s '
     + 'walls, leaves the room drawn going out, makes the hold a press, lays a sheet in the door frame, makes the talk '
     + 'card wider than the window, slides a plaster face along its wall and tints another, and lets the room\'s zoom go (from above in a room, the wheel out and in kept to '
-    + 'its range, his own zoom given back out of it). `coop --scenarios houses`: the guest goes into the tavern, the '
+    + 'its range, his own zoom given back out of it; over the shoulder '
+    + 'he comes in with the camera on his side of the front wall, the wheel pulls it out and back, and his own '
+    + 'distance is given back outside). `coop --scenarios houses`: the guest goes into the tavern, the '
     + 'host\'s game shows his name over its door, a dot at it on the minimap and his name under it on the map, all '
     + 'gone as he comes out (`node/coopHouses.mjs`, `page/coopHouses.ts`; `--canary` takes the marker away).',
   help: "the village's houses walked into and out of by E at their doors, in each view: the room shown in the "

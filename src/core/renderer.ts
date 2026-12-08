@@ -525,34 +525,45 @@ export function flashHurt(amount: number): void { rig.hurt = Math.min(1, rig.hur
 export function setLowLife(low: number, beat: number): void { grade.uniforms.uLow.value = low; grade.uniforms.uBeat.value = beat; }
 export function setZoom(z: number): void { rig.targetZoom = clamp(z, zoomLeast(), zoomMost()); }
 
-/** the top view's zoom held to a narrower range (a house's room: game/rooms.ts), and the player's own zoom as it was
- *  when it was held, given back as it's let go */
-let zoomHeld: { least: number; most: number; own: number } | null = null;
+/** a room's zoom (a house's: game/rooms.ts): the top view's range, and where the camera over the shoulder starts */
+interface RoomHold { least: number; most: number; boom?: number }
+/** the room's zoom held now, and the player's own zooms as they were when it was held, given back as it's let go */
+let zoomHeld: (RoomHold & { own: number; ownBoom: number }) | null = null;
 const zoomLeast = (): number => zoomHeld?.least ?? CAMERA.minZoom;
 const zoomMost = (): number => zoomHeld?.most ?? CAMERA.maxZoom;
+/** the closest the wheel takes the camera over the shoulder: where it starts in a room, if that's closer */
+const boomLeast = (): number => Math.min(CAMERA.third.minBoom, zoomHeld?.boom ?? CAMERA.third.minBoom);
 /**
  * The top view's zoom held between `least` and `most` (the wheel and a pinch kept to it, the zoom brought into it at
  * once), or let go (null): the zoom the player had before given back exactly, unless `giveBack` is false (a run's
  * start sets its own). From play, in a room: "zoom when inside a room should be locked, shouldn't be able to zoom out
  * that much": zoomed out, the room stood small in the middle of the screen, black all round its cut away walls.
+ *
+ * `boom`: the camera over the shoulder brought to it as the room is held, the wheel still his to pull it out. His own
+ * is always given back, a run's start included (nothing else sets it).
  */
-export function holdZoom(range: { least: number; most: number } | null, giveBack = true): void {
+export function holdZoom(range: RoomHold | null, giveBack = true): void {
   if (range) {
     const own = zoomHeld?.own ?? rig.targetZoom;
-    zoomHeld = { ...range, own };
+    const ownBoom = zoomHeld?.ownBoom ?? rig.targetBoom;
+    zoomHeld = { ...range, own, ownBoom };
     rig.targetZoom = clamp(rig.targetZoom, range.least, range.most);
     rig.zoom = clamp(rig.zoom, range.least, range.most);
+    if (range.boom !== undefined) rig.targetBoom = rig.boom = range.boom;
     return;
   }
   if (!zoomHeld) return;
-  const own = zoomHeld.own;
+  const { own, ownBoom, boom } = zoomHeld;
   zoomHeld = null;
   if (giveBack) rig.targetZoom = rig.zoom = own;
+  if (boom !== undefined) rig.targetBoom = rig.boom = ownBoom;
 }
 /** The range the top view's zoom is held to now, or null (tools/lab `houses`). */
 export const zoomHeldTo = (): { least: number; most: number } | null => (zoomHeld ? { least: zoomHeld.least, most: zoomHeld.most } : null);
 /** The top view's zoom it's coming to (tools/lab `houses`). */
 export const cameraTargetZoom = (): number => rig.targetZoom;
+/** How far behind his shoulder the camera is coming to (tools/lab `houses`). */
+export const cameraTargetBoom = (): number => rig.targetBoom;
 /** 
 otches = mouse-wheel steps (positive = zoom out). */
 /**
@@ -576,7 +587,7 @@ export function zoomBy(notches: number): void {
   // (through the eyes where the lens may zoom, the wheel forward or a pinch outwards zooms it in, back or inwards out)
   if (rig.view === 'first' && lensAllowed && notches !== 0) { lensByStep = notches < 0; return; }
   // over the shoulder the wheel pulls the camera in or out; through the eyes it does nothing
-  if (rig.view === 'third') { rig.targetBoom = clamp(rig.targetBoom * CAMERA.zoomStep ** notches, CAMERA.third.minBoom, CAMERA.third.maxBoom); return; }
+  if (rig.view === 'third') { rig.targetBoom = clamp(rig.targetBoom * CAMERA.zoomStep ** notches, boomLeast(), CAMERA.third.maxBoom); return; }
   if (rig.view !== 'top') return;
   rig.targetZoom = clamp(rig.targetZoom * CAMERA.zoomStep ** notches, zoomLeast(), zoomMost()); }
 
@@ -644,7 +655,7 @@ export function setViewShift(x: number, y: number): void { shift.tx = x; shift.t
  *  from where the last run ended, it left a run's arms a frame or two elsewhere past a range). */
 export function settleCamera(focus: Vec3): void {
   rig.focus.set(focus.x, 0, focus.z);
-  rig.zoom = rig.targetZoom; rig.yaw = rig.targetYaw; rig.boom = rig.targetBoom;
+  rig.zoom = rig.targetZoom; rig.yaw = rig.targetYaw; rig.boom = boomNow = rig.targetBoom;
   rig.shake = rig.kick = rig.kickTo = rig.roll = rig.rollTo = rig.hurt = 0;
   rig.lift = rig.liftTo = rig.tip = rig.tipTo = 0;
   shift.x = shift.tx; shift.y = shift.ty;
