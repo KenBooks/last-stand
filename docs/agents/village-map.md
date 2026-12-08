@@ -2,8 +2,8 @@
 
 The M map of the village (`src/ui/villageMap.ts`): what it's painted with, how it unfolds as a real sheet, and how
 the hero holds it through his eyes. Read this before changing `villageMapArt.ts`, `villageMapPaper.ts`,
-`villageMapFold.ts`, `villageMapLeaves.ts`, `entities/heldMap.ts` or `entities/models/sheetHold.ts`. The names laid
-on it, the walk with it open and its flat sheet drawn by the kit are `src/ui/AGENTS.md`'s.
+`villageMapFold.ts`, `villageMapLeaves.ts`, `entities/heldMap.ts` or `entities/models/sheetHold.ts`. How the names are
+laid clear of each other, the walk with it open and its flat sheet drawn by the kit are `src/ui/AGENTS.md`'s.
 
 ## The sheet
 
@@ -21,26 +21,33 @@ on it, the walk with it open and its flat sheet drawn by the kit are `src/ui/AGE
 
 ## The fold (`villageMapFold.ts`, pure; `tools/lab/test/villageMapFold.test.mjs`)
 
+- **It takes 1 s before the eyes and 1.4 s in his hands** (`FOLD_TIME`, `HELD_TIME` in `villageMap.ts`; 1.5 and 2.1
+  till the owner asked: "map should unfold 1.5x faster").
+- **The sheet is folded with its lower half up behind its upper half** (the fold across its hinge), then across
+  into leaves: what shows folded is the map's upper half, and the half behind opens by dropping. It was the upper
+  half folded down behind the lower and thrown up over its top, which the owner turned down: "if he's holding with
+  both hands, there is no way map will unfold up by itself". Nothing moves now that a hand or gravity doesn't move.
 - **Before the eyes** (from above, over the shoulder): a packet a leaf wide and half the sheet tall comes up leant
-  back, the half behind it swings up, its leaves are drawn out one after another, each from edge on to flat, and it
-  settles into the flat sheet's place, where the kit's takes over (`settled`). From play, of the first version, a
-  flat picture wiped open: "map unfolds flat... so it doesn't give a 3D feeling".
+  back, the half behind it drops open (from edge on behind the fold across to hanging flat), its leaves are drawn
+  out one after another, each from edge on to flat, and it settles into the flat sheet's place, where the kit's
+  takes over (`settled`); what shows stays centred as the half drops (`raised`, the drop's cosine). From play, of
+  the first version, a flat picture wiped open: "map unfolds flat... so it doesn't give a 3D feeling".
 - **In his hands** (through his eyes, `heldAt`): his hands go down for it; it comes up between them a closed
   concertina, every leaf turned `CLOSED` rad one way and the other (1.0: half of each leaf's face to the eye and
   his hands behind the end leaves; at 1.3 the hands stood edge on beside the packet, "a booklet clapped between two
-  flat hands", a fighter's "swollen slabs"), the half folded flat against its back (a half
-  turn); they draw it apart, every fold opening at once; then the half behind is thrown up over its top with a
-  toss of the hands (`HANDS.toss`: the sheet dips `HELD.dip` and leans back `TOSS_LEAN`, and comes back, as
-  the half goes up; a review of it with still hands: "the upper half flips up with no hand doing anything"). A
-  concertina is the one fold both ends of which a hand can hold from first to last: its two free ends part as it
-  opens, so nothing swings out unheld.
-- The sheet folded in half first and then across is one thick sheet while it's drawn apart: each leaf's upper panel
-  lies flat behind its lower one (`HELD.behind` behind it, so the two never share a plane), and the half can only be
-  thrown up once the leaves lie flat (the test holds it: the flap leaves a half turn only with every leaf within
-  0.05 rad of flat).
+  flat hands", a fighter's "swollen slabs"), the lower half folded flat up against its back (a half turn); they
+  draw it apart, every fold opening at once, and raise it to where the open sheet's upper half lies
+  (`HANDS.raise`); then they tip its top away and back (`HANDS.tip`, `TIP` 0.2 rad), and the half behind falls off
+  its back and swings down under its own weight (`HANDS.drop`): a damped pendulum stepped once into a table
+  (`DROP`, `dropTurns`), a little past hanging and eased to rest before it would swing back up behind the sheet
+  (`DROP.rest`). A concertina is the one fold both ends of which a hand can hold from first to last: its two free
+  ends part as it opens, so nothing swings out unheld.
+- The sheet folded in half first and then across is one thick sheet while it's drawn apart: each leaf's lower panel
+  lies flat behind its upper one (`HELD.behind` behind it, so the two never share a plane), and the half falls
+  only once its top is tipped away, raised to where it will lie, with every leaf all but flat (the test holds each).
 - **A panel's bare back ends inside its face's torn margin** (`BACK_IN` in `villageMapLeaves.ts`): a plain
   rectangle the face's size, the half folded behind showed round the torn edge of the leaf before it, the outline
-  cut clean till the half was thrown up and torn after (a review's "the paper becomes a different object").
+  cut clean till the half opened and torn after (a review's "the paper becomes a different object").
 - Closed, it's held nearer the eyes and lower than the open sheet (`HELD` in `villageMapLeaves.ts`): a packet held
   close, the sheet at arm's length. Where the open sheet lies, between his hands and before his chest, a fighter's
   arms fell short of it. Nearer by 0.1 m the fighter's heavy hands filled the screen ("swollen mitts"): 0.06.
@@ -53,14 +60,24 @@ on it, the walk with it open and its flat sheet drawn by the kit are `src/ui/AGE
 
 ## The hold (`entities/heldMap.ts`, `entities/models/sheetHold.ts`)
 
-- **His own arms and hands**: both arms solved to the sheet (`solveArm`, `armIK.ts`), each hand on its own end's
-  lower corner, turned with its leaf (`Hold.turn`): palm to the leaf's back, fingers up it (`layFlat`), the edge in
-  the web of the hand, the thumb round it and flat on the paper's face (`holdSheet`), the heel of the hand below
-  the edge. Folded, the palms are turned in towards each other with the concertina between them; open, they face the eyes.
+- **His own arms and hands**: both arms solved to the sheet (`solveArm`, `armIK.ts`), each hand on the side of its
+  own end leaf, on the upper half alone (`HOLD.up` of its height over the fold across, found by `leafPoint`),
+  turned with its leaf (`Hold.turn`): palm to the leaf's back, fingers in over it (`layFlat`), the side edge in the
+  web of the hand, the thumb round it and flat on the paper's face (`holdSheet`), the heel of the hand and the
+  wrist out beside the sheet. Folded, the palms are turned in towards each other with the concertina between them;
+  open, they face the eyes. Held by its lower corners, as it was, the half that drops would hang through his hands
+  and forearms.
+- **How far the hands lean in is what the dropped half leaves** (`HOLD.lean`, 0.5 closed to 0.9 open): leant in
+  0.65, a fighter's wrist wrappings lay over the sides of the half that had dropped; leant in 1.2, the thumbs lay
+  across the map's compass. Upright with the thumb out, the thumb lay off the sheet's side, in the air.
+- **A fighter's sheet stands nearer** (`AHEAD`, 0.30 to 0.35 m from his eyes): his arms' lens is narrower, so a
+  sheet as wide stood 43 cm off, and his shoulders are 40 cm under his eyes (a mage's 32): with his hands at the
+  height of his eyes his straight arms fell 2% short of it, his open hands before the map. At 35 cm he's stretched
+  94 to 96%, on a sheet 34 cm wide; the mage's and the ranger's is 46 cm wide at 30 cm, their arms at 72%.
 - **The sheet lies `GRIP.over` of his stoutest finger's half-thickness before the palm** (1.8): at 1.15 a
   ranger's glove and a fighter's wrist wrappings stood through the paper along its lower edge. The fingers are out
   of sight behind the paper, so only the thumb's reach pays for the gap.
-- **Its lower edge lies `GRIP.end` up the hand from the wrist** (0.074 of the hand's size), in the web above the
+- **Its edge lies `GRIP.end` up the hand from the wrist** (0.074 of the hand's size), in the web above the
   thumb's root, and each hand `HOLD.in` in from its end: lower in the hand (0.047, 0.062), the paper's corner cut
   through the heel of the hand and a glove's cuff, shards of them before the paper beside each thumb.
 - **The thumbs lean in, and the right hand differs a little from the left** (`HOLD.splay`, `UNEVEN`): upright and
@@ -80,10 +97,24 @@ on it, the walk with it open and its flat sheet drawn by the kit are `src/ui/AGE
     with the leaf crossed the hinge to stand before the leaf already flat, and a fighter's arm (0.63 m) fell short
     of the second leaf's end, his hand before the paper;
   - open hands laid up the packet's back: "nobody holds a folded packet that way" (from the owner: "hands look
-    terrible, why are we making up new hands? we already have hands IK etc").
-- **The half thrown up passes through his fingers behind the sheet**, out of sight: his fingers hold both layers
-  while it's drawn apart, and nothing lets the back one go. Seen from his eyes nothing shows of it; a view from
-  behind would.
+    terrible, why are we making up new hands? we already have hands IK etc");
+  - the half behind thrown up over the sheet's top with a toss of hands that held its lower corners (from the
+    owner: "if he's holding with both hands, there is no way map will unfold up by itself").
+- **The half that drops passes his fingertips behind the sheet**, out of sight: his fingers hold both layers while
+  it's drawn apart, and nothing lets the back one go. Seen from his eyes nothing shows of it; a view from behind
+  would.
+
+## Its names
+
+- **The names are laid out again once the page is told a new UI scale** (`laidAtScale` in `villageMap.ts`, read each frame the
+  map is open off `<html>`'s own `--ui`: no style computed). The names are the page's, sized by `--ui`, and since #1242
+  the page is told a new scale only once a window's size has stood 150 ms (`markStood` in `scale.ts`), after the resize
+  that laid them out: measured at the scale before, they lay over each other once the new one came (a window dragged or
+  a phone turned with the map open, or the map opened within that wait). It was what `lab ui --states villageMap` failed
+  on at a phone's `--screen` ("Library" lies over "Training Yard" at 844x390@3, the Campfire's and the Sparring Shade's
+  at 384x832@3): the lab's page is put on its screen a moment before the state opens. A session that waited a few
+  seconds first saw the names clear, which hid the cause. Anything of the page's laid out by script at a resize needs
+  the same.
 
 ## Its checks
 

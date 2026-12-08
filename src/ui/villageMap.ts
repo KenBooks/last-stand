@@ -61,6 +61,14 @@ let beforeCamera: MapLeaves | null = null;
 let wanted = false, open = 0, drawnAt = '';
 /** how far it's seen through as he walks (0 not at all, 1 as far as `SEE_THROUGH`) */
 let seenThrough = 0;
+/** the page's `--ui` the names were last laid out at. They're sized by it, and the page is told a new scale only once
+ *  a window's size has stood (`markStood` in ui/scale.ts, 150 ms after its last resize): laid out by the resize alone,
+ *  they were measured at the scale before, and lay over each other once the page was told the new one (a window
+ *  dragged or a phone turned with the map open, or the map opened within that wait: `lab ui --states villageMap` on a
+ *  phone's `--screen`, "Library" over "Training Yard") */
+let laidAtScale = '';
+/** the UI's scale as the page's stylesheet was last told it (`<html>`'s own style: no style is computed to read it) */
+const styledScale = (): string => document.documentElement.style.getPropertyValue('--ui');
 /** while he's walked with it open, how much of it is left, and how fast it goes and comes back (1/s): from play, "make
  *  map semi-transparent if user opens a map and attempts to walk... if not attempt to walk, then keep opaque". The whole
  *  map's opacity, as its rehearsal under the loading screen draws it (`.ahead`), so no new program is drawn with */
@@ -259,6 +267,11 @@ export function updateVillageMap(dt: number): void {
     root.style.removeProperty('opacity');
     return;
   }
+  if (wanted && styledScale() !== laidAtScale) {
+    drawSheet();
+    layPanels();
+    layNames();
+  }
   seenThrough += ((wanted && walking() ? 1 : 0) - seenThrough) * (1 - Math.exp(-SEE_RATE * dt));
   if (seenThrough < 0.001) root.style.removeProperty('opacity');
   else root.style.opacity = (1 - (1 - SEE_THROUGH) * seenThrough).toFixed(3);
@@ -410,6 +423,7 @@ function lowerOne(names: LaidName[], across: number, down: number): boolean {
  * over each other. Their sizes follow the UI's scale and the sheet the window's, so it's done for the size it's shown at.
  */
 function layNames(): void {
+  laidAtScale = styledScale();
   const across = sheet.clientWidth, down = sheet.clientHeight;
   const all = [...sheet.querySelectorAll<HTMLElement>('.vm-name')];
   // (each measured at its own width and over its place, a widening and a lowering of a size before let go)

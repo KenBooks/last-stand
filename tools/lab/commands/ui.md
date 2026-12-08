@@ -256,8 +256,9 @@ semi-transparent if user opens a map and attempts to walk"), the hero checked to
 
 `villageMapUnfold` (`page/uiVillageMapUnfold.ts`, from play: "map unfolds flat... so it doesn't give a 3D feeling"):
 the map opened from above and read as it unfolds, the real sheet's corners (`leavesShown` in
-`src/ui/villageMapLeaves.ts`) put on the screen every 4 frames of 100: it begins a packet no wider than 0.3 of the
-sheet and no taller than 0.62, only ever opens across, some leaf's far edge is drawn 8% or more shorter than its near
+`src/ui/villageMapLeaves.ts`) put on the screen every 4 frames of 70: it begins a packet no wider than 0.3 of the
+sheet and no taller than 0.62, only ever opens across (but for 3% of the sheet's width: a leant sheet's dropped half
+is drawn a little narrower as the sheet comes upright), some leaf's far edge is drawn 8% or more shorter than its near
 one on the way (paper turned in depth, not a flat picture wiped open), and it ends on the flat sheet's own box, the
 real sheet out of sight. It holds the width alone to opening: the leant packet is drawn shorter as it rises to the
 eye's height, and the fold itself is held by `test/villageMapFold.test.mjs`. Six moments pictured
@@ -265,7 +266,7 @@ eye's height, and the fold itself is held by `test/villageMapFold.test.mjs`. Six
 
 `villageMapHeld` (`page/uiVillageMapHeld.ts`, from play: "does this look like normal hands to you? lol", "why are
 we making up new hands?"): through his eyes, the map taken out in his own hands and read off his rig and the real
-sheet every other frame of 150: no finger's outer joints or tip seen before the leaf it's seen against (1 mm), no
+sheet every other frame of 110: no finger's outer joints or tip seen before the leaf it's seen against (1 mm), no
 arm stretched past 99.5% of its reach with its hand on the sheet, and each thumb's tip on the paper's face (seen
 against a leaf, 0 to 30 mm off it) from the moment his hands have it to the end. Run it for each hero (`--class
 warrior`, `mage`, `ranger`): their hands and arms differ. On a screen too narrow for two hands (a phone held
