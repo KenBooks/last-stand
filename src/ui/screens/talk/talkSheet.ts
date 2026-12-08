@@ -1,10 +1,8 @@
 // A talk with the village's folk drawn by the engine (ui/kit's sheet; #973), rule for rule from `_talk.scss`: the
-// card at the screen's foot under a shade towards it, his face in its oval (`folkFaceSheet.ts`) and his name plate
-// beside his lines, the replies two to a row where the card is wide, what can be asked about a row each under them
-// (three to a row on a short screen), each with its number's
-// key, the one the keys are on lit as a hover is. Short screens: the face small, the replies two to a row again;
-// narrow ones: the face and plate in a row over the lines. The card is `talk.ts`'s markup, written and bound there as
-// before. Sizes are px of the lobby's scale.
+// card at the screen's foot under a shade towards it, his face in its oval (`folkFaceSheet.ts`) beside his name and
+// lines, and under them the replies, what's got in one row and what can be asked about in one under it, each with its
+// number's key, the one the keys are on lit as a hover is. Short screens: all smaller; upright phones: one reply to a
+// row. The card is `talk.ts`'s markup, written and bound there as before. Sizes are px of the lobby's scale.
 import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { FOLK_FACE, faceBox } from '../../folkFaceSheet';
@@ -14,8 +12,7 @@ import { columnOf } from '../../savesGrid';
 import { uiScales } from '../../scale';
 import type { Painted, Sheet } from '../../kit/sheet';
 
-/** a narrow window (`max-width: 900px`: one reply to a row) and a phone held upright (`max-width: 560px`) */
-const NARROW = mediaQuery('(max-width: 900px)');
+/** a phone held upright (`max-width: 560px`) */
 const UPRIGHT_PHONE = mediaQuery('(max-width: 560px)');
 /** a reply's words, and its key lit */
 const REPLY = '#ffe7b0';
@@ -23,21 +20,8 @@ const KEY_LIT = '#1a120c';
 /** the shade towards the screen's foot, painted this small and stretched (it's a smooth gradient) */
 const SHADE_SIZE: [number, number] = [8, 64];
 
-/** How many replies to a row. */
-function repliesInRow(): number {
-  if (UPRIGHT_PHONE()) return 1;
-  if (SHORT()) return 2;
-  return NARROW() ? 1 : 2;
-}
-
-/** How many to a row a reply is one of: three things to choose, or three asked about where they stand in a row. */
-function columnsFor(reply: Element): number {
-  if (reply.classList.contains('chat')) return 3;
-  if (reply.classList.contains('choice') && !UPRIGHT_PHONE()) return 3;
-  // (an odd one out takes its row whole, no half of it left empty)
-  const alone = !reply.nextElementSibling && [...reply.parentElement!.children].indexOf(reply) % repliesInRow() === 0;
-  return alone ? 1 : repliesInRow();
-}
+/** How many to the reply's row: as many as its list has (three at most), none half empty; one on an upright phone. */
+const inRow = (reply: Element): number => (UPRIGHT_PHONE() ? 1 : Math.min(3, reply.parentElement!.children.length));
 
 /** The shade over the room, clear to 40% of the way down, then darkening to the foot. */
 function shade(): Painted {
@@ -55,72 +39,58 @@ function shade(): Painted {
   };
 }
 
-/** The card's padding at its top, and the gap between his words and the replies. */
-const padTop = (): number => (SHORT() ? 10 : 18);
-const bodyGap = (): number => (SHORT() ? 6 : 10);
-/** Whether what can be asked about stands in one row: a phone held sideways. */
-const chatInRow = (): boolean => SHORT() && !UPRIGHT_PHONE();
-/** The room kept for his words: two lines', so an answer of one or two moves nothing. */
-const saysRoom = (): number => (SHORT() ? 2 * 1.3 * 15 + 4 : 2 * 1.42 * 18 + 8);
-/** The ×'s size: a finger's on touch. */
+/** The ×'s size: a finger's on touch; and the room his name and words leave it. */
 const closeSize = (): number => (TOUCH() ? Math.max(40, 36 / uiScales.ui) : 32);
+const closeRoom = (): number => closeSize() + 4;
+/** The gap between replies. */
+const gap = (): number => (SHORT() ? 4 : 6);
 
 /** The face's size: the card's, the short screen's or the upright phone's. */
 function faceSize(): [number, number] {
-  if (UPRIGHT_PHONE()) return [56, 65];
-  return SHORT() ? [78, 91] : [136, 159];
+  if (SHORT()) return [52, 61];
+  return UPRIGHT_PHONE() ? [56, 65] : [72, 84];
 }
 
-/** The card, its face and plate, and his lines. */
+/** The card, his face, name and lines. */
 const CARD: Sheet = [
   ...FOLK_FACE,
   { at: '#talk', box: () => ({ justify: 'end', width: innerWidth / uiScales.ui, height: innerHeight / uiScales.ui,
     padding: [0, 0, (safeInsets().bottom + innerHeight * 0.02) / uiScales.ui, 0] }),
   look: { fill: 'rgba(0,0,0,0)' }, paint: shade },
-  { at: '.tk-box', box: () => ({ position: 'relative', width: 880, direction: UPRIGHT_PHONE() ? 'column' : 'row',
-    alignItems: 'stretch', gap: SHORT() ? 12 : UPRIGHT_PHONE() ? 10 : 20, overflow: 'hidden',
-    padding: SHORT() ? [10, 14, 10, 10] : [18, 22, 18, 18] }), text: { align: 'start' } },
-  // his face and name plate
-  { at: '.tk-side', flex: true, box: () => (UPRIGHT_PHONE()
-    ? { direction: 'row', alignItems: 'center', gap: 8, shrink: 0 }
-    : { direction: 'column', alignItems: 'center', gap: SHORT() ? 5 : 8, width: faceSize()[0], shrink: 0 }) },
-  { at: '.tk-portrait', box: () => faceBox(...faceSize()) },
-  { at: '.tk-plate', flex: true, box: () => ({ direction: 'column', alignItems: UPRIGHT_PHONE() ? 'start' : 'center',
-    gap: 1, padding: SHORT() ? [3, 4] : [5, 6, 6, 6], border: 1, alignSelf: UPRIGHT_PHONE() ? undefined : 'stretch' }),
-  look: { fill: WELL, border: alpha(FRAME, 0.7), radius: 2 } },
-  { at: '.tk-name', text: () => ({ face: 'display', weight: 900, size: SHORT() ? 11 : 15, line: 1.15,
-    spacing: 0.3, color: accent(), align: 'center' }) },
-  { at: '.tk-title', text: () => ({ italic: true, size: SHORT() ? 10 : 12, line: 1.2, color: INK_DIM,
-    align: 'center' }) },
-  // what he says
-  { at: '.tk-body', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 6 : 10, grow: 1, basis: 0,
-    minWidth: 0 }) },
+  { at: '.tk-box', box: () => ({ position: 'relative', width: 820, direction: 'column', alignItems: 'stretch',
+    gap: SHORT() ? 6 : 10, overflow: 'hidden', padding: SHORT() ? [8, 12, 10, 12] : [14, 18, 16, 18] }),
+  text: { align: 'start' } },
   { at: '.tk-close', box: () => ({ position: 'absolute', inset: [6, 8, 'auto', 'auto'], width: closeSize(),
     height: closeSize(), padding: 0 }),
     text: { size: 26, line: 1, color: INK_DIM }, hover: { text: { color: INK } } },
-  { at: '.tk-says', flex: true, scrolls: true, box: () => ({ direction: 'column', overflow: 'scroll', border: [0, 0, 0, 2],
-    padding: [0, 30, 0, 14], shrink: 0,
-    // (room for his lines, and at least down past the ×)
-    minHeight: Math.max(saysRoom(), 6 + closeSize() - padTop() - bodyGap()), maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }),
-  look: { border: alpha(FRAME, 0.35) } },
-  { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 4 : 8, 0], shrink: 0 }),
-    text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.42, color: INK }) },
+  // his face, name and words
+  { at: '.tk-head', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: SHORT() ? 10 : 14,
+    shrink: 0 }) },
+  { at: '.tk-portrait', box: () => faceBox(...faceSize()) },
+  { at: '.tk-words', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 2 : 4, grow: 1, basis: 0,
+    minWidth: 0 }) },
+  { at: '.tk-plate', flex: true, box: () => ({ direction: 'row', wrap: true, alignItems: 'center', gap: [0, 9],
+    padding: [0, closeRoom(), 0, 0] }) },
+  { at: '.tk-name', text: () => ({ face: 'display', weight: 900, size: SHORT() ? 12 : 15, line: 1.2,
+    spacing: 0.3, color: accent() }) },
+  { at: '.tk-title', text: () => ({ italic: true, size: SHORT() ? 10 : 12, line: 1.2, color: INK_DIM }) },
+  { at: '.tk-says', flex: true, scrolls: true, box: () => ({ direction: 'column', overflow: 'scroll',
+    padding: [0, closeRoom(), 0, 0], shrink: 0, maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }) },
+  { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 2 : 4, 0], shrink: 0 }),
+    text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.35, color: INK }) },
   { at: '.tk-says p:last-child', box: { margin: 0 } },
 ];
 
 /** The replies: framed rows, each its key; a thing to choose its name over what it gives. */
 const REPLIES: Sheet = [
-  { at: '.tk-replies', flex: true, box: () => ({ direction: 'row', wrap: true, gap: SHORT() ? 4 : 6, shrink: 0 }) },
-  // (stretched to the card's foot, where his face and plate stand taller than the words and replies)
-  { at: '.tk-chat', flex: true, box: () => ({ direction: chatInRow() ? 'row' : 'column', alignItems: 'stretch',
-    gap: SHORT() ? 4 : 6, grow: 1, shrink: 0 }) },
+  { at: '.tk-body', flex: true, box: () => ({ direction: 'column', gap: gap(), shrink: 0 }) },
+  { at: '.tk-replies', flex: true, box: () => ({ direction: 'row', wrap: true, gap: gap(), shrink: 0 }) },
+  { at: '.tk-chat', flex: true, box: () => ({ direction: 'row', wrap: true, gap: gap(), shrink: 0 }) },
   {
     at: '.tk-reply',
     flex: true,
     box: (element, round) => ({ direction: 'row', alignItems: 'center', justify: 'start', gap: 9, border: [1, 1, 1, 3],
-      width: element.classList.contains('chat') && !chatInRow() ? undefined : columnOf(round, columnsFor(element),
-        SHORT() ? 4 : 6),
-      grow: element.classList.contains('chat') ? 1 : 0, shrink: 0,
+      width: columnOf(round, inRow(element), gap()),
       padding: SHORT() ? [4, 8] : [6, 10],
       minHeight: TOUCH() ? Math.max(40, 36 / uiScales.ui) : SHORT() ? 34 : 40 }),
     look: { fill: 'rgba(255,255,255,.03)', border: alpha(FRAME, 0.45), radius: 3 },

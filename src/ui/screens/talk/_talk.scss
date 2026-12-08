@@ -1,47 +1,39 @@
 // Talking to the village's folk (ui/talk.ts): a card at the foot of the screen, the room still seen above it (no blur,
-// a shade only towards the foot). His portrait in an oval frame with his name plate under it beside what he says, and
-// with it the replies as framed rows, two to a row where the card is wide, each with its number's key, the one the keys
-// are on lit as a hover is; things to choose (the beers) three to a row, each its name over what it gives. Under
-// them what can be asked about, a row each and paler (three to a row on a short screen), stretched to the card's foot. The box is zoomed by the UI's scale (`_modals.scss`), so
-// heights in the window's units are divided by it. Short screens (a phone held sideways): the portrait small, long
-// lines scroll; narrow ones: the portrait and plate in a row over the lines.
+// a shade only towards the foot). His portrait in a small oval beside his name and what he says, and under them, the
+// card's whole width, the replies as framed rows, each with its number's key, the one the keys are on lit as a hover
+// is: what's got in one row (the beers each its name over what it gives), what can be asked about in one row under
+// it, paler; on an upright phone one to a row. The card is only as tall as what's in it (from play: "Still too empty
+// looking, too much empty space"). The box is zoomed by the UI's scale (`_modals.scss`), so heights in the window's
+// units are divided by it. Short screens (a phone held sideways): all smaller, long lines scroll.
 @use 'theme' as *;
 
 #talk { align-items: flex-end; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2vh);
   background: linear-gradient(transparent 40%, rgba(0, 0, 0, .6)); backdrop-filter: none; }
-.tk-box { position: relative; width: 880px; flex-direction: row; align-items: stretch; gap: 20px; padding: 18px 22px 18px 18px;
-  text-align: left; overflow: hidden; }
+.tk-box { position: relative; width: 820px; flex-direction: column; align-items: stretch; gap: 10px;
+  padding: 14px 18px 16px; text-align: left; overflow: hidden; }
 
-// --- his portrait and name plate ---
-.tk-side { flex: 0 0 136px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+// --- his portrait, name and words ---
+.tk-head { display: flex; align-items: center; gap: 14px; }
 // (the picture of his model in an oval of the theme's frame; the dim library's colour behind and a spinner while it
-// comes)
-// (its look the folk's oval's, `_folkFace.scss`)
-.tk-portrait { width: 136px; height: 159px; }
-.tk-plate { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 6px 6px;
-  background: $well; border: 1px solid rgba($frame, .7); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6); }
-.tk-name { font: 900 15px/1.15 $font-display; color: var(--accent); text-align: center; letter-spacing: .02em; }
-.tk-title { font: italic 12px/1.2 $font-body; color: var(--ink-dim); text-align: center; }
-
-// --- what he says ---
-.tk-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+// comes: its look the folk's oval's, `_folkFace.scss`)
+.tk-portrait { flex: 0 0 auto; width: 72px; height: 84px; }
+.tk-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.tk-plate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; padding-right: 36px; }
+.tk-name { font: 900 15px/1.2 $font-display; color: var(--accent); letter-spacing: .02em; }
+.tk-title { font: italic 12px/1.2 $font-body; color: var(--ink-dim); }
 .tk-close { position: absolute; top: 6px; right: 8px; width: 32px; height: 32px; padding: 0; font-size: 26px; line-height: 1;
   background: none; border: none; color: var(--ink-dim); cursor: $cursor-hand; z-index: 1; }
 .tk-close:hover, .tk-close:focus-visible { color: var(--ink); }
-.tk-says { max-height: calc(30vh / var(--ui, 1)); overflow-y: auto; padding-right: 30px;
-  border-left: 2px solid rgba($frame, .35); padding-left: 14px;
-  // (two lines' room, so an answer of one or two moves nothing; and down past the × in the corner)
-  min-height: calc(2 * 1.42 * 18px + 8px); }
-.tk-says p { margin: 0 0 8px; font: 18px/1.42 $font-body; color: var(--ink); }
+.tk-says { max-height: calc(30vh / var(--ui, 1)); overflow-y: auto; padding-right: 36px; }
+.tk-says p { margin: 0 0 4px; font: 18px/1.35 $font-body; color: var(--ink); }
 .tk-says p:last-child { margin-bottom: 0; }
 
 // --- the replies ---
-.tk-chat { flex: 1 0 auto; display: flex; flex-direction: column; gap: 6px; }
-.tk-chat .tk-reply { flex: 1 0 auto; color: var(--ink); }
-.tk-replies { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.tk-replies.choices { grid-template-columns: repeat(3, 1fr); }
-// (an odd one out takes its row whole)
-.tk-replies:not(.choices) .tk-reply:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.tk-body { display: flex; flex-direction: column; gap: 6px; }
+// (as many to the row as there are, none half empty)
+.tk-replies { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.tk-chat { display: flex; gap: 6px; }
+.tk-chat .tk-reply { flex: 1 1 0; min-width: 0; color: var(--ink); }
 .tk-reply { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 6px 10px; text-align: left;
   font: 500 16px/1.25 $font-body; color: #ffe7b0; background: rgba(255, 255, 255, .03);
   border: 1px solid rgba($frame, .45); border-left-width: 3px; border-radius: 3px; cursor: $cursor-hand;
@@ -64,31 +56,23 @@
 body.touch .tk-reply { min-height: max(40px, calc(36px / var(--ui, 1))); }
 // (the × a finger's size too, the one way out on touch)
 body.touch .tk-close { width: max(40px, calc(36px / var(--ui, 1))); height: max(40px, calc(36px / var(--ui, 1))); }
-// (a narrower card: the replies one to a row)
-@media (max-width: 900px) { .tk-replies { grid-template-columns: 1fr; } }
-// (a short screen, a phone held sideways: the portrait small, the replies two to a row again, the lines smaller)
+// (a short screen, a phone held sideways: all smaller)
 @media (max-height: 520px) {
-  .tk-box { gap: 12px; padding: 10px 14px 10px 10px; }
-  .tk-side { flex-basis: 78px; gap: 5px; }
-  .tk-portrait { width: 78px; height: 91px; }
-  .tk-plate { padding: 3px 4px; }
-  .tk-name { font-size: 11px; }
+  .tk-box { gap: 6px; padding: 8px 12px 10px; }
+  .tk-head { gap: 10px; }
+  .tk-portrait { width: 52px; height: 61px; }
+  .tk-name { font-size: 12px; }
   .tk-title { font-size: 10px; }
-  .tk-body { gap: 6px; }
-  .tk-says { min-height: calc(2 * 1.3 * 15px + 4px); max-height: calc(28vh / var(--ui, 1)); }
-  .tk-says p { font-size: 15px; line-height: 1.3; margin-bottom: 4px; }
-  .tk-replies { grid-template-columns: 1fr 1fr; gap: 4px; }
-  .tk-chat { flex-direction: row; gap: 4px; }
-  .tk-chat .tk-reply { flex: 1 1 0; min-width: 0; }
+  .tk-words { gap: 2px; }
+  .tk-says { max-height: calc(28vh / var(--ui, 1)); }
+  .tk-says p { font-size: 15px; line-height: 1.3; margin-bottom: 2px; }
+  .tk-body, .tk-replies, .tk-chat { gap: 4px; }
   .tk-reply { min-height: 34px; padding: 4px 8px; font-size: 14px; }
 }
-// (a narrow screen, a phone held upright: the portrait and plate in a row over the lines)
+// (a narrow screen, a phone held upright: one reply to a row)
 @media (max-width: 560px) {
-  .tk-box { flex-direction: column; gap: 10px; }
-  .tk-side { flex: 0 0 auto; flex-direction: row; align-items: center; }
   .tk-portrait { width: 56px; height: 65px; }
-  .tk-plate { width: auto; align-items: flex-start; }
-  .tk-replies, .tk-replies.choices { grid-template-columns: 1fr; }
+  .tk-replies { grid-auto-flow: row; grid-template-columns: 1fr; }
   .tk-chat { flex-direction: column; }
-  .tk-chat .tk-reply { flex: 1 0 auto; }
+  .tk-chat .tk-reply { flex: 0 0 auto; }
 }

@@ -55,11 +55,11 @@ export async function pressClose(lab: Lab, by: CloseBy, canary: boolean, moments
   if (!close || !talkOpen()) {
     return { line: `× by ${by}: no talk open`, problems: [`talk: no talk open to close by the × (${by})`] };
   }
-  // (his words up, as a player sees them before reaching for the ×: they lie under it)
+  // (his words up, as a player sees them before reaching for the ×: their row lies under it)
   await lab.until(talkAnswerable, REVEAL_MOST, 'his lines never all showed');
   await lab.step(3);
   const at = closeMiddle(close);
-  const says = boxOf(document.querySelector('#talk .tk-says')!);
+  const says = boxOf(document.querySelector('#talk .tk-head')!);
   if (!inside(says, at)) {
     const problem = `talk: his lines don't reach under the × (${by})`;
     return { line: `× by ${by}: his lines don't reach under it`, problems: [problem] };
