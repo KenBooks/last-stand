@@ -82,7 +82,12 @@ export async function ales(lab: Lab, options: { canary: boolean }): Promise<Repo
   if (poured.brew !== 'foxrun') problems.push(`asked for Foxrun Red, served ${poured.brew ?? 'the house ale'}`);
 
   // --- the two mugs side by side, alone in the studio (the bar's close-ups are too dark to judge them by) ---
+  // (away from Bertram for them: his E Talk label is drawn over whatever the engine draws)
+  await stand(lab, [him.stand[0] - 3, him.stand[1]], Math.PI / 2);
+  await lab.step(3);
   moments.push({ label: 'mugs', tiles: await mugPictures(lab), notes: ['left: the house ale; right: Foxrun Red'] });
+  await stand(lab, him.stand, Math.PI / 2);
+  await lab.step(3);
 
   const drink = async (what: string): Promise<void> => {
     await takeMug(lab, tv);
