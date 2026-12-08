@@ -257,8 +257,16 @@ function render(clear = true): void {
     place.textContent = next.word;
     said.textContent = next.line;
   } else {
-    place.textContent = there ? 'Swap' : 'Place here';
-    if (clear) said.textContent = owned.length ? (there ? 'Choose a curio to stand here instead.' : 'Choose a curio to stand here.') : '';
+    // (the curios that could stand here: none but the one here, its only copy, leaves nothing to swap, so the button
+    // doesn't say Swap; from play, Kenneth's yes to "should the spot button stop saying Swap when its only curio is
+    // already there?")
+    const others = owned.some((id) => id !== there || (copies.get(id) ?? 1) > 1);
+    place.textContent = there && others ? 'Swap' : 'Place here';
+    if (clear) {
+      said.textContent = !owned.length ? ''
+        : there && !others ? `${curioNamed(there, true)} is your only curio: Odo sells more in his shop.`
+          : there ? 'Choose a curio to stand here instead.' : 'Choose a curio to stand here.';
+    }
   }
   place.disabled = !chosen;
   $<HTMLButtonElement>('#curio-spot .cs-store').disabled = !there;
