@@ -853,7 +853,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   await useByE(lab, him, problems);
   watch.forget();
   await frames(SETTLE);
-  // (his lines come one at a time, the replies once they're all shown: ui/screens/talk/talk.ts)
+  // (the replies up with the card: ui/screens/talk/talk.ts)
   if (await frames(TALK_READ, () => talkAnswerable()) < 0) problems.push('the keeper\'s lines never all showed');
   const card = document.getElementById('talk')!;
   if (card.classList.contains('hidden')) problems.push('E at the keeper opened no talk');

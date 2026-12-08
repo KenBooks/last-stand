@@ -355,8 +355,6 @@ async function scholarProblems(lab: Lab, moments: Pictured[], plant: boolean): P
   // (the third reply: what's strange lately, the door behind the great hall)
   await lab.step(1, () => ({ keys: ['3'] }));
   await lab.step(5);
-  await lab.step(1, () => ({ keys: ['enter'] }));
-  await lab.step(5);
   const says = card.querySelector('.tk-says')?.textContent ?? '';
   if (!/behind the great hall/.test(says)) problems.push(`the scholar's third reply said no door behind the hall: "${says.slice(0, 80)}"`);
   moments.push(await lab.screen('houses-scholar-rumour'));

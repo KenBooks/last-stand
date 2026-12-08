@@ -1,9 +1,8 @@
 // Talking to the village's folk (ui/talk.ts): a card at the foot of the screen, the room still seen above it (no blur,
-// a shade only towards the foot). His portrait in an oval frame with his name plate under it beside what he says: his
-// lines come one by one (each fading up into place), a hint under them while he speaks, then the replies as framed
-// rows, two to a row where the card is wide, each with its number's key; the one the keys are on lit as a hover is,
+// a shade only towards the foot). His portrait in an oval frame with his name plate under it beside what he says, and
+// with it the replies as framed rows, two to a row where the card is wide, each with its number's key; the one the keys are on lit as a hover is,
 // one asked before quieter and marked, Leave last and plainer. The box is zoomed by the UI's scale (`_modals.scss`), so
-// heights in the window's units are divided by it. Short screens (a phone held sideways): the portrait small, the
+// heights in the window's units are divided by it. Short screens (a phone held sideways): the portrait small, long
 // lines scroll; narrow ones: the portrait and plate in a row over the lines.
 @use 'theme' as *;
 
@@ -28,23 +27,16 @@
 .tk-close { position: absolute; top: 6px; right: 8px; width: 32px; height: 32px; padding: 0; font-size: 26px; line-height: 1;
   background: none; border: none; color: var(--ink-dim); cursor: $cursor-hand; z-index: 1; }
 .tk-close:hover, .tk-close:focus-visible { color: var(--ink); }
-.tk-says { max-height: calc(30vh / var(--ui, 1)); overflow-y: auto; padding-right: 30px; cursor: $cursor-hand;
+.tk-says { max-height: calc(30vh / var(--ui, 1)); overflow-y: auto; padding-right: 30px;
   border-left: 2px solid rgba($frame, .35); padding-left: 14px; }
-.tk-says p { margin: 0 0 8px; font: 18px/1.42 $font-body; color: var(--ink); animation: tk-line .45s ease-out backwards; }
+.tk-says p { margin: 0 0 8px; font: 18px/1.42 $font-body; color: var(--ink); }
 .tk-says p:last-child { margin-bottom: 0; }
-// (the hint while he speaks: what shows the rest; on touch, a tap)
-.tk-more { display: none; font: 600 12px $font-body; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim);
-  padding-left: 16px; cursor: $cursor-hand; }
-.tk-more::before { content: '\25B8\00a0 Click or press Space to go on'; }
-body.touch .tk-more::before { content: '\25B8\00a0 Tap to go on'; }
-.revealing .tk-more { display: block; animation: tk-breathe 2.4s ease-in-out infinite; }
 
 // --- the replies ---
 .tk-replies { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tk-reply { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 6px 10px; text-align: left;
   font: 500 16px/1.25 $font-body; color: #ffe7b0; background: rgba(255, 255, 255, .03);
   border: 1px solid rgba($frame, .45); border-left-width: 3px; border-radius: 3px; cursor: $cursor-hand;
-  animation: tk-line .3s ease-out backwards; animation-delay: calc(var(--i) * .06s);
   transition: background .12s, border-color .12s; }
 .tk-reply .tx { flex: 1; min-width: 0; }
 .tk-reply .k { flex: 0 0 auto; min-width: 22px; padding: 1px 5px; font: 700 12px $font-display; text-align: center;
@@ -62,12 +54,6 @@ body.touch .tk-more::before { content: '\25B8\00a0 Tap to go on'; }
 .tk-reply.quest .k { background: #ffc85a; border-color: #ffc85a; color: #1a120c; }
 .tk-reply.quest::after { content: '◆'; flex: 0 0 auto; font-size: 13px; color: #ffc85a; }
 .tk-reply.leave:hover, .tk-reply.leave.focus { color: var(--ink); }
-@keyframes tk-line { from { opacity: 0; transform: translateY(4px); } }
-@keyframes tk-breathe { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) {
-  .tk-says p, .tk-reply { animation: none; }
-  .revealing .tk-more { animation: none; }
-}
 
 // (on touch, each reply a finger's height whatever the UI's scale: the box is zoomed by it, so the floor is divided by
 // it; at a small scale they were 27 css px tall)
@@ -83,7 +69,8 @@ body.touch .tk-reply { min-height: max(40px, calc(36px / var(--ui, 1))); }
   .tk-name { font-size: 11px; }
   .tk-title { font-size: 10px; }
   .tk-body { gap: 6px; }
-  .tk-says { max-height: calc(28vh / var(--ui, 1)); }
+  // (a line's height at least: under the ×, which one short line left the replies beneath)
+  .tk-says { min-height: 24px; max-height: calc(28vh / var(--ui, 1)); }
   .tk-says p { font-size: 15px; line-height: 1.3; margin-bottom: 4px; }
   .tk-replies { grid-template-columns: 1fr 1fr; gap: 4px; }
   .tk-reply { min-height: 34px; padding: 4px 8px; font-size: 14px; }

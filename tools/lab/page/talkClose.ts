@@ -7,7 +7,7 @@
 import { boxOf, elementUnder, type Lab, type PagePoint, type Pictured } from './lab';
 import { talkAnswerable, talkOpen } from '../../../src/ui/screens/talk/talk';
 
-/** the most frames his lines may take to all show after the talk opens */
+/** the most frames the replies may take to be offered after the talk opens */
 const REVEAL_MOST = 600;
 
 /** The kit's hit order, where the commit has it (an A/B's older side hasn't). */
@@ -55,8 +55,7 @@ export async function pressClose(lab: Lab, by: CloseBy, canary: boolean, moments
   if (!close || !talkOpen()) {
     return { line: `× by ${by}: no talk open`, problems: [`talk: no talk open to close by the × (${by})`] };
   }
-  // (his lines shown first, as a player sees them before he reaches for the ×: with none yet, nothing lay under it
-  // and the old hit order found the × too)
+  // (his words up, as a player sees them before reaching for the ×: they lie under it)
   await lab.until(talkAnswerable, REVEAL_MOST, 'his lines never all showed');
   await lab.step(3);
   const at = closeMiddle(close);

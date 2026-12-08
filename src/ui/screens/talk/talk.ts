@@ -1,12 +1,11 @@
 // Talking to the village's folk (`#talk`, opened by using one: data/talk.ts has what each says): a card at the foot of
-// the screen, his portrait and name plate beside what he says and the replies to pick. His lines come one after
-// another, each given the time to read it (`READ`), a click, Space or Enter showing the rest at once; then the replies,
-// each a button: a click, a tap, its number's key, or the arrows and Enter. Leave is always the last, and a reply
-// already asked is marked. A reply leads on to what he says next, or ends the talk; Escape ends it too (main.ts). What
-// was asked, and how many times they've talked, is kept in the hero's profile (`Profile.talk`): a first meeting and
-// a visit after start differently, and a node asked again may be answered otherwise. It's stepped by the game's frame
-// (`stepTalk`), so a harness's fixed clock reveals it as a player's does.
-import { scrollToEnd } from '../../kit/drawn';
+// the screen, his portrait and name plate beside what he says and the replies to pick, all shown together as the card
+// opens and as each answer comes (from play: "why do you need to click to get to the next text option, dont want to do
+// that"). Each reply is a button: a click, a tap, its number's key, or the arrows and Enter. Leave is always the last,
+// and a reply already asked is marked. A reply leads on to what he says next, or ends the talk; Escape ends it too
+// (main.ts). What was asked, and how many times they've talked, is kept in the hero's profile (`Profile.talk`): a
+// first meeting and a visit after start differently.
+import { scrollToTop } from '../../kit/drawn';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
 import { sfx } from '../../../core/audio';
 import { wasPressed } from '../../../core/input';
@@ -32,11 +31,6 @@ import { showCurioCard, showCurioList } from '../decor/decor';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
-/** how long a line is given before the next (s): a pause, and a share of a second a letter, from `least` to `most` */
-export const READ = { pause: 0.45, letter: 0.022, least: 0.9, most: 2.6 };
-/** how long before his first line shows (s): the card's own fade in */
-const FIRST_LINE = 0.25;
-
 let speaker: Speaker | null = null;
 /** the curio of Odo's asked about as his talk opened (its spot and piece), or none */
 let curioAsked: { spot: number; id: DecorId } | null = null;
@@ -44,19 +38,15 @@ let context: TalkContext | null = null;
 /** what this hero has heard of the speaker's talk, as kept in his profile */
 let memory: { visits: number; heard: string[] } | null = null;
 let node = '';
-/** the node's lines as said now, how many show, and the time till the next */
-let lines: string[] = [];
-let shown = 0;
-let wait = 0;
 /** the node's replies offered now, and which has the keys' focus */
 let replies: TalkReply[] = [];
 let focus = 0;
 /** told as a talk with `id` opens (true) and ends (false) */
 let changed: (on: boolean, id: string) => void = () => undefined;
-/** told as each of his lines shows (the speaker's model nods to it) */
+/** told as he says something (the speaker's model nods to it) */
 let spoke: () => void = () => undefined;
 
-/** The card's handlers bound: `onChange` told as a talk opens and ends, `onLine` as each line he says shows. */
+/** The card's handlers bound: `onChange` told as a talk opens and ends, `onLine` as he says something. */
 function initTalk(onChange: (on: boolean, id: string) => void, onLine: () => void = () => undefined): void {
   changed = onChange;
   spoke = onLine;
@@ -69,15 +59,13 @@ function initTalk(onChange: (on: boolean, id: string) => void, onLine: () => voi
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-reply]');
     if (b && e.pointerType === 'mouse') setFocus(Number(b.dataset.reply));
   });
-  // (a click on what he says, or the hint under it, shows the rest of it)
-  for (const s of ['#talk .tk-says', '#talk .tk-more']) $(s).addEventListener('click', () => revealAll());
   $('#talk .tk-close').onclick = () => { sfx.click(); closeTalk(); };
 }
 
 /** Whether a talk is up. */
 export const talkOpen = (): boolean => idOpen('talk');
-/** Whether his lines are all shown and the replies offered (a harness reads it). */
-export const talkAnswerable = (): boolean => talkOpen() && shown >= lines.length;
+/** Whether the replies are offered: as soon as the talk is up (a harness reads it). */
+export const talkAnswerable = (): boolean => talkOpen() && replies.length > 0;
 /** The node the talk is at (a harness reads it). */
 export const talkNode = (): string => node;
 
@@ -89,8 +77,7 @@ export function openTalk(id: string): void {
   memory = (kept[id] ??= { visits: 0, heard: [] });
   const heard = memory.heard;
   context = {
-    first: memory.visits === 0, visits: memory.visits, heard: (n) => heard.includes(n),
-    cls: G.player.cls, records: G.profile.records,
+    first: memory.visits === 0, heard: (n) => heard.includes(n),
     questAvailable: questAvailable(), questStarted: questStarted(), questDone: questDone(), questFound: questFound(),
     questCount: questCount(), questNeed: questNeed(),
     curio: null, curiosLeft: 0,
@@ -100,7 +87,7 @@ export function openTalk(id: string): void {
   if (id === 'shopCounter') {
     context.curiosLeft = curiosLeft();
     const def = curioAsked ? DECOR[curioAsked.id] : null;
-    context.curio = def ? { name: def.name, line: def.line, price: rarityCount(def.cost[0], def.cost[1]) } : null;
+    context.curio = def ? { name: def.name, price: rarityCount(def.cost[0], def.cost[1]) } : null;
   }
   memory.visits++;
   saveProfile(G.profile);
@@ -132,30 +119,16 @@ export function closeTalk(): void {
   changed(false, id);
 }
 
-/** The talk's frame: his next line shown once the last has had its time. */
-export function stepTalk(dt: number): void {
-  if (!talkOpen() || shown >= lines.length) return;
-  wait -= dt;
-  if (wait > 0) return;
-  show(shown + 1);
-}
-
-/** The keys while it's up: Space or Enter shows the rest of what he says, then picks the reply in focus; a reply's
- *  number picks it; the arrows move the focus. */
+/** The keys while it's up: a reply's number picks it, the arrows move the focus, Space or Enter picks the one in it. */
 export function talkKeys(): void {
   if (!talkOpen() || !speaker) return;
-  const enter = wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space');
-  if (shown < lines.length) {
-    if (enter || replies.some((_, i) => wasPressed(String(i + 1)))) revealAll();
-    return;
-  }
   for (let i = 0; i < replies.length && i < 9; i++) if (wasPressed(String(i + 1))) { pick(i); return; }
   if (wasPressed('arrowdown') || wasPressed('arrowright')) setFocus((focus + 1) % replies.length);
   else if (wasPressed('arrowup') || wasPressed('arrowleft')) setFocus((focus + replies.length - 1) % replies.length);
-  else if (enter) pick(focus);
+  else if (wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space')) pick(focus);
 }
 
-/** The talk at node `to`: its lines (again's, where it was heard before) to show one by one, its replies after. */
+/** The talk at node `to`: what he says there (again's, where it was heard before) and its replies, shown at once. */
 function go(to: string): void {
   if (!speaker || !context || !memory) return;
   const n = speaker.nodes[to];
@@ -164,43 +137,22 @@ function go(to: string): void {
   // (Hollis holds the circlet out while he gives it: world/scholarRounds.ts)
   scholarTalk.offer = speaker.id === 'scholar' && to === OFFERED_AT;
   const before = context.heard(to);
-  lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
+  const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
   replies = n.replies.filter((r) => !r.when || r.when(context!));
   if (!before) {
     memory.heard.push(to);
     saveProfile(G.profile);
   }
-  shown = 0;
-  wait = FIRST_LINE;
-  focus = 0;
-  $('#talk .tk-says').innerHTML = '';
-  $('#talk .tk-replies').innerHTML = '';
-  $('#talk .tk-box').classList.add('revealing');
-}
-
-/** The time line `text` is given before the next shows (s). */
-export const readTime = (text: string): number =>
-  Math.min(READ.most, Math.max(READ.least, READ.pause + text.length * READ.letter));
-
-/** His lines shown up to the `n`th; with all of them, the replies offered. */
-function show(n: number): void {
   const says = $('#talk .tk-says');
-  for (; shown < Math.min(n, lines.length); shown++) {
+  says.replaceChildren(...lines.map((line) => {
     const p = document.createElement('p');
-    p.textContent = lines[shown];
-    says.append(p);
-    wait = readTime(lines[shown]);
-  }
+    p.textContent = line;
+    return p;
+  }));
+  says.scrollTop = 0;
+  scrollToTop(says);
+  offer();
   spoke();
-  says.scrollTop = says.scrollHeight;
-  scrollToEnd(says);
-  if (shown >= lines.length) offer();
-}
-
-/** All of what he says shown at once (a click, Space or Enter while he speaks). */
-function revealAll(): void {
-  if (shown >= lines.length) return;
-  show(lines.length);
 }
 
 const LEAVE_MARK = '↩';
@@ -210,16 +162,14 @@ const OFFERED_AT = 'questHand';
 /** The replies laid out as buttons: each with its number's key, one asked before marked, Leave last. */
 function offer(): void {
   if (!context) return;
-  $('#talk .tk-box').classList.remove('revealing');
   const list = $('#talk .tk-replies');
   list.innerHTML = '';
   replies.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'tk-reply';
     b.dataset.reply = String(i);
-    b.style.setProperty('--i', String(i));
     const leave = r.to === null;
-    const asked = !leave && r.to !== 'more' && context!.heard(r.to!);
+    const asked = !leave && context!.heard(r.to!);
     b.classList.toggle('leave', leave);
     b.classList.toggle('asked', asked);
     b.classList.toggle('quest', !!r.quest);
@@ -245,7 +195,7 @@ function setFocus(i: number): void {
 
 function pick(i: number): void {
   const r = replies[i];
-  if (!r || shown < lines.length) return;
+  if (!r) return;
   sfx.click();
   if (!r.to) {
     closeTalk();
@@ -287,5 +237,5 @@ function talkChanged(on: boolean, id: string): void {
   if (!on) closedFrom(villageObject(id));
 }
 
-// (a screen of its own, started by ui/screens.ts; each line he says shown, a nod to it)
+// (a screen of its own, started by ui/screens.ts; each thing he says, a nod to it)
 screen({ init: () => initTalk(talkChanged, () => { if (speaker?.id === 'scholar') scholarTalk.lines++; }) });

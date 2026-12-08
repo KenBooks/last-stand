@@ -1,9 +1,9 @@
 // A talk with the village's folk drawn by the engine (ui/kit's sheet; #973), rule for rule from `_talk.scss`: the
 // card at the screen's foot under a shade towards it, his face in its oval (`folkFaceSheet.ts`) and his name plate
-// beside his lines, the hint while he speaks, the replies two to a row where the card is wide, each with its number's
+// beside his lines, the replies two to a row where the card is wide, each with its number's
 // key, the one the keys are on lit as a hover is. Short screens: the face small, the replies two to a row again;
 // narrow ones: the face and plate in a row over the lines. The card is `talk.ts`'s markup, written and bound there as
-// before. Sizes are px of the lobby's scale. Not drawn: each line's and reply's rise as it comes.
+// before. Sizes are px of the lobby's scale.
 import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { FOLK_FACE, faceBox } from '../../folkFaceSheet';
@@ -78,16 +78,13 @@ const CARD: Sheet = [
   { at: '.tk-close', box: { position: 'absolute', inset: [6, 8, 'auto', 'auto'], width: 32, height: 32, padding: 0 },
     text: { size: 26, line: 1, color: INK_DIM }, hover: { text: { color: INK } } },
   { at: '.tk-says', flex: true, scrolls: true, box: () => ({ direction: 'column', overflow: 'scroll', border: [0, 0, 0, 2],
-    padding: [0, 30, 0, 14], shrink: 0, maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }),
+    padding: [0, 30, 0, 14], shrink: 0,
+    // (short screens: at least down past the ×, which one short line left the replies beneath)
+    minHeight: SHORT() ? 24 : undefined, maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }),
   look: { border: alpha(FRAME, 0.35) } },
   { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 4 : 8, 0], shrink: 0 }),
     text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.42, color: INK }) },
   { at: '.tk-says p:last-child', box: { margin: 0 } },
-  // (the hint while he speaks, breathing)
-  { at: '.tk-more', box: { display: 'none' } },
-  { at: '.revealing .tk-more', box: { display: 'flex', padding: [0, 0, 0, 16] },
-    says: () => `▸  ${TOUCH() ? 'Tap to go on' : 'Click or press Space to go on'}`,
-    text: { size: 12, weight: 600, spacing: 0.72, upper: true, color: INK_DIM }, pulse: { period: 1.2, from: 1, to: 0.45 } },
 ];
 
 /** The replies: framed rows, each its key, the one asked before quieter and marked, Leave last and plainer. */
