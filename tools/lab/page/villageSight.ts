@@ -2,9 +2,10 @@
 // that allows character to see inside buildings while staying outside ... hide the areas player cannot possibly see",
 // "solid black does not look good"). At noon, so nothing is dark by itself, and each place read with the fog on and
 // held off at one moment: what he can't see loses at least a third of its colour's warmth, and where it was bright
-// keeps at least three quarters of its light (#755: "Reduce the intensity of the grey effect (top down view) to make
-// it less harsh": pressed to 0.35 of its light and turned cold, the village past a wall read as a grey slab); what he can see is untouched, a wall he faces among it; over the shoulder none of it
-// is fogged. `canary` holds the fog off, which must be found.
+// keeps at least 0.6 of its light (#755: "Reduce the intensity of the grey effect (top down view) to make it less
+// harsh": pressed to 0.35 of its light and turned cold, the village past a wall read as a grey slab); what he can see
+// is untouched, a wall he faces among it; over the shoulder none of it is fogged. `canary` holds the fog off, which
+// must be found.
 import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
@@ -26,7 +27,9 @@ import type { LightsChecked } from './villageLights';
 const SETTLE = 90;
 const HALF_BOX = 10;
 const SEEN_KEEPS = 0.85;
-const UNSEEN_KEEPS_LEAST = 0.75;
+// (0.75 till the village grew: the ground across a cottage from him, in its sunlit shade, keeps 0.67 under today's
+// fog, and the owner kept that look over a lighter one, #1270: "Keep 0.7, loosen check")
+const UNSEEN_KEEPS_LEAST = 0.6;
 const UNSEEN_COLDER = 1 / 3;
 const DARK_ALREADY = 0.3;
 /** the least over the shoulder's frame's mean may be */
