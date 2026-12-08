@@ -13,13 +13,17 @@ import { artifactCardOf } from '../../ui/artifactCard';
 import { buildRoomParchment } from '../parchments';
 import { circletPlaced, placeCirclet, showCircletForWarmUp } from '../trophies/circlet';
 import { COVER, openBook } from '../openBook';
+import { SPINES, lieBook, shelveAsOne, type Shelving } from '../books';
 import type { EnemyId } from '../../data/enemies';
 import type { Updater } from '../props';
 import {
   banner, begin, DOORWAY, keepApart, type Board, BODY, bookcase, box, CANDLE, candle, chandelier, CHANDELIER_DROP, DISPLAY, drum, finish,
   framed, hearth, inkedPage, lantern, LANTERN, type Mats, onWall, parchment, type RecordsShown, RIDGE_UNDER, type Room, rug,
-  stool, stoolSeatOf, table, type TrophyPlaceShown, writing,
+  shelveOnWall, stool, stoolSeatOf, table, type TrophyPlaceShown, writing,
 } from '../rooms';
+
+/** An empty shelving: a list of books for each spine (world/books.ts). */
+const shelvingOf = (): Shelving => Array.from({ length: SPINES }, () => ({ matrices: [], colours: [] }));
 
 /** The Chronicle's lectern, in its frame (its reader at +z): a stepped octagonal base, a turned column with a brass
  *  name plate, carved brackets under a slanted desk with a lip and cheeks, a thick book open on it (its pages inked, a
@@ -483,8 +487,10 @@ export function build(group: Node): Room {
   b.wall.add(lectern, false, 'beyond');
   // --- the west wall: bookcases round the board of bests; the Chronicle's lectern by the door ---
   const west = onWall(g, id, 'west');
-  bookcase(west, M, -1.9, 1.5, 2.6, rng);
-  bookcase(west, M, 1.7, 1.2, 2.6, rng);
+  const shelving = shelvingOf();
+  bookcase(west, M, -1.9, 1.5, 2.6, rng, shelving);
+  bookcase(west, M, 1.7, 1.2, 2.6, rng, shelving);
+  shelveOnWall(west, shelving);
   const bests = writing(M, 512, 640, 1.1, 1.38);
   framed(west, M, bests, -0.1, 1.75, 1.1, 1.38);
   lantern(west, M, -0.1, 2.75, 0, 0, 1, { ...LANTERN, intensity: 3.2 });
@@ -524,13 +530,16 @@ export function build(group: Node): Room {
   // under the ridge beam, hung from it, its candles' tops clear of it: at the ceiling's height, the beam ran through its
   // wheel and candles, from play "light fixture, it goes through a beam")
   chandelier(g, M, 1.6, high - CHANDELIER_DROP, 0.1, high - RIDGE_UNDER);
-  // (stacks of ledgers on the floor by the bookcases)
+  // (stacks of ledgers on the floor by the bookcases: the library's book laid flat, world/books.ts, as the shelves', one
+  // mesh for the eight)
+  const ledgers = shelvingOf(), floor = new Node();
   for (const [x, z, n] of [[-hx + 0.55, 0.6, 5], [-hx + 0.6, -2.9, 3]] as const) {
     for (let k = 0; k < n; k++) {
-      const book = box(g, 0.3, 0.06, 0.22, x + (rng() - 0.5) * 0.05, k * 0.06, z + (rng() - 0.5) * 0.05, M.leather);
-      book.rotation.y = (rng() - 0.5) * 0.6;
+      lieBook(ledgers, floor, x + (rng() - 0.5) * 0.05, k * 0.06, z + (rng() - 0.5) * 0.05, 0.06, 0.3 - k * 0.004, 0.22,
+        (rng() - 0.5) * 0.6 + (k % 2 ? Math.PI : 0), rng);
     }
   }
+  shelveAsOne(g, ledgers);
   const shown = (s: RecordsShown): void => {
     bests.write((cx, w, h) => writeBoard(cx, w, h, s.bests, 3));
     feats.write((cx, w, h) => writeBoard(cx, w, h, s.feats, 5));
