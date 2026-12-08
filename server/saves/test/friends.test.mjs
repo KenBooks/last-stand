@@ -207,3 +207,14 @@ test('a restart keeps friends and requests; a deleted account drops out of its f
   assert.equal((await call('DELETE', '/saves/account', { token: b.token })).status, 204);
   assert.equal((await friendsOf(a)).friends.length, 0);
 });
+
+test('a friend is shown with the build their page says, or none', async () => {
+  const host = await player('Brannoch', ROOM);
+  const guest = await player('Ysolde');
+  await call('POST', '/saves/friends/request', { token: guest.token, json: { code: host.view.code } });
+  await call('POST', '/saves/friends/accept', { token: host.token, json: { id: guest.view.id } });
+  assert.equal((await friendsOf(guest)).friends[0].build, null);
+  const build = { v: 12345, at: 1_700_000_000_000 };
+  await call('POST', '/saves/friends/presence', { token: host.token, json: { name: 'Brannoch', cls: 'mage', build } });
+  assert.deepEqual((await friendsOf(guest)).friends[0].build, build);
+});

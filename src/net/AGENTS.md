@@ -166,6 +166,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   it stands at itself, so a trade asked in one spot never ends in the other. Between waves it's of the profile alone,
   what each carried in, never the run's bag, and it ends as the choice goes (`updateTrade`: "the choice after the wave
   was made"). `lab coop --scenarios gear-between`.
+- `version.ts`: an invite between pages that can't play together says which of the two is the older, and sends nothing
+  (the protocol's part `invite-version-1`). A page says its `PROTOCOL` and build time with its friends presence, and
+  the saves service passes them on: a friend whose page says none is older than the change; a service from before it
+  passes nothing and nothing is judged, so a PR's preview, on the deployed service, can't show it. `lab friends`.
 - `wardTouch.ts`: a hero's wall (the Hedgeward) broken in the village by a partner walking into it, the protocol's
   part `ward-touch-1`: the toucher's own game judges the touch (`touchedByPartner` in `combat/skills/hedgeward.ts`),
   breaks its copy and sends where it stood on `ctl` (`wardTouch`, to every game, as a ping goes); each game breaks its

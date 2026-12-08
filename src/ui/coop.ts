@@ -40,8 +40,7 @@ import { signedIn } from '../loot/cloud';
 import * as cloudApi from '../loot/cloudApi';
 import {
   appearOffline, changeFriends, friendsProblem, friendsView, initFriends, invite, onFriends,
-  refreshFriends, setAppearOffline, watchFriends,
-} from '../net/friends';
+  refreshFriends, setAppearOffline, watchFriends, olderVersionNow } from '../net/friends';
 
 const $ = <T extends Element = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -1047,8 +1046,12 @@ function inviteFriend(body: HTMLElement, id: string): void {
     });
     return;
   }
-  inviteWhenOpen = id;
-  ask(body, 'host', (tag) => host(tag, { kind: 'private', name: '', max: COOP.maxPlayers, password: '', friends: true }));
+  // (said before a room is opened for them)
+  void olderVersionNow(id).then((older) => {
+    if (older) return said(older, '');
+    inviteWhenOpen = id;
+    ask(body, 'host', (tag) => host(tag, { kind: 'private', name: '', max: COOP.maxPlayers, password: '', friends: true }));
+  });
 }
 
 /** Invites `id` from outside the dialog (a friend come online's toast, `screens/invite/`): into this room, or out of
@@ -1062,6 +1065,8 @@ export async function inviteFromAfar(id: string): Promise<string> {
     renderCoop();
     return fail;
   }
+  const older = await olderVersionNow(id);
+  if (older) return older;
   if (session.status === 'joining' || pressed) return 'Joining a room: invite them once you are in.';
   const tag = savedTag();
   if (tagProblem(tag)) {

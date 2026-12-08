@@ -2,6 +2,7 @@
 // code, the account, and this site's save in parts. Its host is baked into the build, not a co-op `?server=` override;
 // the session is a bearer token kept on this device (`cloud.ts`). Every call fails as a `CloudError`, its
 // HTTP status 0 when the network didn't answer (offline: the game plays on and syncs later).
+import type { Build } from '../net/version';
 import { cloudServerHttp } from './cloudServer';
 
 const SAVES_SERVER: string = import.meta.env.VITE_COOP_SERVER ?? 'wss://ls.wellscoped.dev';
@@ -186,6 +187,8 @@ export interface FriendRoom {
 /** A friend as the service shows them: online or not, their room if they let friends see it, when last seen. */
 export interface Friend {
   id: string; name: string; cls: string; since: number; online: boolean; room: FriendRoom | null; busy: boolean; seen: number;
+  /** their page's build (null: it said none; absent: a service from before it passed them on) */
+  build?: Build | null;
 }
 /** Someone asking (or asked) to be friends. */
 export interface FriendAsk { id: string; name: string; cls: string; when: number }
@@ -196,7 +199,7 @@ export interface FriendsView {
   id: string; code: string; name: string; friends: Friend[]; incoming: FriendAsk[]; outgoing: FriendAsk[]; invites: FriendInvite[];
 }
 /** What a page says of itself every half minute. */
-export interface Presence { name: string; cls: string; room: Omit<FriendRoom, 'locked'> | null; hidden: boolean }
+export interface Presence { name: string; cls: string; room: Omit<FriendRoom, 'locked'> | null; hidden: boolean; build: Build }
 
 export const friends = (): Promise<FriendsView> => json(call('GET', '/friends'));
 export const sayPresence = (p: Presence): Promise<FriendsView> => json(call('POST', '/friends/presence', { json: p }));

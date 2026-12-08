@@ -19,7 +19,7 @@
 // let fade, it goes. An invite comes over it, never it over an invite.
 import { G } from '../../../state';
 import * as cloudApi from '../../../loot/cloudApi';
-import { changeFriends, onFriendInvite, onFriendOnline } from '../../../net/friends';
+import { changeFriends, olderVersion, onFriendInvite, onFriendOnline } from '../../../net/friends';
 import { signedIn } from '../../../loot/cloud';
 import { session } from '../../../net/session';
 import { wasPressed } from '../../../core/input';
@@ -313,6 +313,13 @@ export function acceptInvite(): void {
   const toast = shown;
   if (!toast || saying === 'said' || !outer) return;
   sfx.click();
+  // (a friend on another version can't be played with: said, the invite left waiting for a reload)
+  const older = olderVersion(toast.kind === 'online' ? toast.friend.id : toast.invite.id);
+  if (older) {
+    say(toast.kind === 'online' ? `<b>${esc(toast.friend.name)}</b> wasn't invited`
+      : `You can't join <b>${esc(toast.invite.name)}</b> yet`, older);
+    return;
+  }
   if (toast.kind === 'online') {
     // (solo in a run, no room can be opened: invited once the hero is back in the village)
     const inRoom = session.status === 'hosting' || session.status === 'joined';
