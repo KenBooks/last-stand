@@ -31,6 +31,7 @@ import { bannerGeo, CRYPT_ENV } from './crypt';
 import { buildFire, emberMat, type FireLog } from './fire';
 import { boxWithUV, mergeStill, staticShadow, type BiomeLook, type Updater } from './props';
 import { Wall } from './wall';
+import { shelfOfBooks, shelve, shelvingOf } from './books';
 import { buildDoor, type Door } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { glowingDoor } from './doorGlow';
@@ -677,39 +678,25 @@ export function againstWall(object: Node, side: WallSide): void {
   object.userData.againstWall = side;
 }
 
-/** A bookcase against a wall (its frame, facing +z) at x, `w` wide: its carcass, shelves, and books of every colour
- *  and height on them, one instanced mesh, some leaning. */
+/** A bookcase against a wall (its frame, facing +z) at x, `w` wide: its carcass, shelves, and the library's books on
+ *  them (world/books.ts: standing rows, some leaning, stacks laid flat, gaps and jars). */
 export function bookcase(g: Node, M: Mats, x: number, w: number, high: number, rng: () => number): void {
   const D = 0.38, shelves = 5;
   for (const sx of [-1, 1]) box(g, 0.06, high, D, x + sx * (w / 2 - 0.03), 0, D / 2, M.panel);
   box(g, w, 0.06, D, x, high - 0.06, D / 2, M.panel);
   box(g, w, 0.02, 0.02, x, 0, 0.01, M.panel);
   box(g, w - 0.1, high, 0.02, x, 0, 0.012, M.timber);
-  const rows: number[] = [];
-  for (let k = 0; k < shelves; k++) {
-    const y = 0.08 + k * (high - 0.2) / shelves;
-    box(g, w - 0.1, 0.035, D - 0.02, x, y, D / 2, M.panel);
-    rows.push(y + 0.035);
-  }
-  const books: Mat4[] = [], colours: Color[] = [];
-  const palette = [0x6a1a14, 0x1e3a24, 0x23304e, 0x5a3a14, 0x3a1830, 0x7a5a20, 0x2a2a2a, 0x4a1a0a, 0x284a4a];
+  // (the books in a frame of their own, at no turn from the case's: `shelfOfBooks` lays them in its frame's space)
+  const shelf = new Node();
+  g.add(shelf);
+  const shelving = shelvingOf();
   const shelfH = (high - 0.2) / shelves;
-  for (const y of rows) {
-    let at = x - w / 2 + 0.1;
-    while (at < x + w / 2 - 0.12) {
-      const thick = 0.03 + rng() * 0.04, tall = Math.min(shelfH - 0.06, 0.18 + rng() * 0.14), deep = 0.18 + rng() * 0.08;
-      if (rng() < 0.06) { at += 0.06; continue; }
-      const lean = rng() < 0.08 ? 0.25 : 0;
-      books.push(new Mat4().compose(new Vec3(at + thick / 2 + lean * 0.05, y + tall / 2, deep / 2 + 0.04),
-        new Quat().setFromEuler(new Euler(0, 0, -lean)), new Vec3(thick, tall, deep)));
-      colours.push(new Color(palette[(rng() * palette.length) | 0]).multiplyScalar(0.7 + rng() * 0.5));
-      at += thick + 0.004;
-    }
+  for (let k = 0; k < shelves; k++) {
+    const y = 0.08 + k * shelfH;
+    box(g, w - 0.1, 0.035, D - 0.02, x, y, D / 2, M.panel);
+    shelfOfBooks(g, M, shelving, shelf, x - w / 2 + 0.07, x + w / 2 - 0.07, y + 0.035, shelfH - 0.04, rng);
   }
-  const mesh = new InstancedMesh(shapes.box(1, 1, 1), M.leather, books.length);
-  books.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, colours[i]); });
-  mesh.castShadow = mesh.receiveShadow = true;
-  g.add(mesh);
+  shelve(shelf, shelving, M.paper);
 }
 
 /** A table on its legs at (x, z), `w` by `d` and `high`, its top oak. Its circles into `obstacles`. */
