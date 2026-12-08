@@ -1,5 +1,5 @@
 // A friend's invite (ui/screens/invite/invite.ts): a toast that slides down from the top of the screen, who invites
-// and to what, Accept and Decline (Y and N), a bar running down the time it stays, then a fade. The outer box is placed
+// and to what, Accept and Decline (Y and N), a line filling over the time it stays, then a fade. The outer box is placed
 // by its module in the window's px (its top under the run's HUD, its middle between what stands on either side); the
 // inner one takes the UI's scale (`--ui`, zoomed). Slid and faded by its transform and opacity alone, on a layer of
 // its own; the time's bar by its own transform.
@@ -35,13 +35,13 @@
   border-radius: 50%; background: $ally; vertical-align: 1px; }
 #invite-toast.online .it-room { font-size: 12px; }
 #invite-toast.online .btn { padding: 4px 12px; }
-// (the time it stays, running down along its foot)
-#invite-toast .it-time { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .08); }
+// (the time it stays, filling left to right along its foot)
+#invite-toast .it-time { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .08); }
 #invite-toast .it-time i { display: block; height: 100%; background: var(--accent); transform-origin: left center;
-  will-change: transform; }
-#invite-toast.in .it-time i { animation: it-time var(--it-ms, 20s) linear forwards; }
+  transform: scaleX(0); will-change: transform; }
+#invite-toast.in .it-time i { animation: it-time var(--it-ms, 10s) linear forwards; }
 #invite-toast.held .it-time i { animation-play-state: paused; }
-@keyframes it-time { to { transform: scaleX(0); } }
+@keyframes it-time { to { transform: scaleX(1); } }
 // (touch: no keys, a finger's height whatever the UI's scale)
 body.touch #invite-toast .k { display: none; }
 body.touch #invite-toast .btn { min-height: calc(44px / var(--ui, 1)); }

@@ -206,6 +206,13 @@ async function pressed(lab: Lab, code: string): Promise<void> {
   await lab.step(SHOW_FRAMES);
 }
 
+/** How far the time's line has filled, its drawn width over its track's (0 to 1). */
+function lineFilled(): number {
+  const track = boxOf('#invite-toast .it-time');
+  const fill = boxOf('#invite-toast .it-time i');
+  return track ? (fill?.width ?? 0) / track.width : 0;
+}
+
 /** The toast checked as `state`'s; with the canary, again moved up to the screen's top: onto the wave's badge in a run,
  *  the village's name in the village. Then what it
  *  does: `act` 'decline' (N in the village), 'accept' (Y in a run: the join kept for the run's end) or 'fade' (left
@@ -259,7 +266,13 @@ export async function inviteChecked(lab: Lab, state: string, canary: boolean, ac
     // (its time counted from its first frame shown: what's been stepped since is within the margin)
     const lasts = kind === 'online' ? ONLINE_MS : INVITE_MS;
     const frames = Math.ceil(lasts / frameMs());
-    await lab.step(frames - FADE_FRAMES);
+    const start = lineFilled();
+    await lab.step(Math.floor(frames / 2));
+    const half = lineFilled();
+    found.lines.push(`  its time's line: ${(start * 100).toFixed(0)}% filled as it shows, `
+      + `${(half * 100).toFixed(0)}% half way through its time`);
+    if (half - start < 0.35) found.problems.push(`${state}: the time's line doesn't fill as the time runs`);
+    await lab.step(frames - Math.floor(frames / 2) - FADE_FRAMES);
     const before = inviteShown().shown;
     await lab.step(FADE_FRAMES * 2);
     const after = inviteShown().shown;
