@@ -3,9 +3,8 @@
 // it a button that walks the hero there and uses it, and a mark where he stands. It unfolds as a real sheet of paper
 // (villageMapFold.ts, villageMapLeaves.ts): before the eyes the folded packet comes up, the half folded up behind it
 // drops open and its leaves are drawn out one after another; through his eyes he opens it in his own hands
-// (entities/heldMap.ts), a concertina drawn apart by its sides, its top tipped away so the half behind falls open
-// under its own weight. Each leaf is shaded by how far it's turned from the light, and it folds back
-// the same way as it's put away. The fold is stepped by the game's frames (`updateVillageMap`); the sheet is drawn
+// (entities/heldMap.ts), a concertina drawn apart by its sides, nothing of it moving that a hand doesn't move. Each
+// leaf is shaded by how far it's turned from the light, and it folds back the same way as it's put away. The fold is stepped by the game's frames (`updateVillageMap`); the sheet is drawn
 // once, as it opens at a size it hasn't been drawn at. The whole of it: docs/agents/village-map.md.
 import { HOUSES, HOUSE_OBJECTS, type RoomId } from '../data/houses';
 import { G } from '../state';
@@ -38,8 +37,8 @@ const YARD_NAMED_AT = 0.45;
  *  (1.5 and, in his hands, 2.1 till the owner asked: "map should unfold 1.5x faster") */
 const FOLD_TIME = 1;
 /** and in his own hands, through his eyes (entities/heldMap.ts): his hands down for it, the closed concertina
- *  brought up between them and drawn apart, the half behind it fallen open */
-const HELD_TIME = 1.4;
+ *  brought up between them and drawn apart */
+const HELD_TIME = 1;
 /** how many panels the sheet is cut into */
 const PANELS = FOLDS.across * FOLDS.down;
 

@@ -4,12 +4,14 @@
 // wide and half the sheet tall, leant back; the half folded behind it drops down from the fold across it; then its
 // leaves are drawn out of it one after another, each from edge on to flat; and it settles flat on the screen, where
 // the flat sheet the kit draws takes its place. Through his eyes it's in the hero's own hands (entities/heldMap.ts),
-// and opens as two hands open one: they go down for it and bring it up between them, a closed concertina held by
-// the sides of its two ends, the half folded behind it flat against its back; they draw it apart, every fold opening
-// at once, and raise it; then they tip its top away and the half behind falls off its back and swings down open
-// under its own weight, a little past hanging and back. Nothing of it moves that a hand or its weight doesn't move
-// (from the owner, of a half that rose over the top of a sheet held in both hands: "there is no way map will unfold
-// up by itself"). It stays the real sheet. Pure: a share of the way open in, the sheet's turns out
+// and opens as two hands open one: they go down for it and bring it up between them, a closed concertina a leaf
+// wide and the whole sheet tall, held by the sides of its two ends and leant back a little; and they draw it apart,
+// every fold opening at once, till it stands flat between them. Nothing of it moves that a hand doesn't move (from
+// the owner, of a half that rose over the top of a sheet held in both hands: "there is no way map will unfold up by
+// itself"): there the fold across it is open from the start. A half folded up behind it and let drop was built and
+// taken out: a hand holding a sheet's side is some 20 cm from its heel to its fingertips and a fighter's sheet 27 cm
+// tall, so no hold kept his hands on its upper half alone, and the half fell through the heel of each hand (a
+// review's "talon" across it). It stays the real sheet. Pure: a share of the way open in, the sheet's turns out
 // (`tools/lab/test/villageMapFold.test.mjs`).
 
 /** the panels it folds into: across (the accordion's leaves) and down (folded once in half) */
@@ -25,9 +27,8 @@ export interface LeavesFold {
   lean: number;
   /** how far it's raised from the view's middle to where the open sheet's upper half lies (0 to 1) */
   raised: number;
-  /** how far the lower half, folded up behind it, is still turned up from hanging flat (rad: a half turn flat
-   *  against the sheet's back, a quarter turn edge on, 0 flat; in his hands a little under 0 as it swings past
-   *  hanging, its foot nearer the eye) */
+  /** how far the lower half, folded up behind it, is still turned up from hanging flat (rad: a quarter turn edge on,
+   *  0 flat; in his hands it hangs flat from the start) */
   flap: number;
   /** each leaf's turn back from flat, its far edge away (rad; in his hands every other leaf's is the other way, its
    *  far edge nearer), and how far each is swung out (0 to 1) */
@@ -45,24 +46,21 @@ type Stage = readonly [number, number];
 const FREE = {
   lift: [0, 0.3], flap: [0.16, 0.44], swing: [0.44, 0.93], unlean: [0.1, 0.9], settle: [0.9, 1], lean: 0.75,
 } satisfies Record<string, Stage | number>;
-/** in his hands: they go down for it first; they bring it up, draw it apart and raise it, tip its top away, and
- *  the half behind it drops */
+/** in his hands: they go down for it first; they bring it up, and draw it apart as it comes: one pull, begun before
+ *  it's all the way up (drawn apart only once it was up, it stood half a second a frozen W and then snapped flat: a
+ *  review's "two canned phases (lift, then open)") */
 const HANDS = {
-  stow: [0, 0.16], lift: [0.14, 0.42], apart: [0.36, 0.7], raise: [0.4, 0.72], tip: [0.58, 0.86], drop: [0.66, 1],
+  stow: [0, 0.2], lift: [0.15, 0.6], apart: [0.3, 1],
 } satisfies Record<string, Stage>;
-/** how far his hands tip the sheet's top away to start the half behind it falling (rad), upright again as it hangs.
- *  Stood against the back of an upright sheet, nothing would start it */
-const TIP = 0.2;
-/** the half's fall as a hinged leaf of paper's, over its stage: its weight's pull and the air's drag on it (as its
- *  swing's rate and its square), the push the tip gives it off the sheet's back (rad a stage), and the shares of
- *  the stage over which what's left of its swing is eased to rest (by the last, before it would swing back up
- *  behind the sheet) */
-const DROP = { weight: 150, drag: 3, push: 3, rest: [0.7, 0.88], steps: 240 };
+/** how far the closed concertina leans back in his hands as it comes up, its top away (rad): upright once it's drawn
+ *  out */
+const HELD_LEAN = 0.55;
 /** how far each leaf of the folded concertina is turned in his hands, one way and the other (rad): half of each
  *  leaf's face to the eye, his hands behind the end leaves and a thumb on each. Turned 1.3, all but edge on, his
  *  hands stood edge on beside the packet, palms facing: two reviews' "swollen slab hands", "fingers stiff, straight
- *  and unwrapped... a booklet clapped between two flat hands" */
-const CLOSED = 1.0;
+ *  and unwrapped... a booklet clapped between two flat hands"; turned 1.0, over half the sheet's width showed and it
+ *  never read as folded ("already a half-open W") */
+const CLOSED = 1.15;
 /** each leaf's swing as a share of the swinging out, and how much later each starts than the one before it */
 const LEAF = { swing: 0.52, after: 0.24 };
 
@@ -71,30 +69,8 @@ const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 const through = (open: number, [from, to]: Stage): number => clamp01((open - from) / (to - from));
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3);
+/** a gentler ease than `easeInOut`: a pull that never stands still and never snaps */
 const smooth = (t: number): number => t * t * (3 - 2 * t);
-
-/** The dropping half's turn at each step of its stage: pushed off the sheet's back, it falls about its fold, the
- *  air slowing it, swings a little past hanging and back, and is eased to rest. Worked out once. */
-function dropTurns(): number[] {
-  const turns: number[] = [];
-  const dt = 1 / DROP.steps;
-  let turn = Math.PI, rate = -DROP.push;
-  for (let step = 0; step <= DROP.steps; step++) {
-    const resting = smooth(through(step * dt, DROP.rest as [number, number]));
-    turns.push(turn * (1 - resting) + 0);
-    rate += (-DROP.weight * Math.sin(turn) - DROP.drag * rate * Math.abs(rate)) * dt;
-    turn += rate * dt;
-  }
-  return turns;
-}
-const DROPPED = dropTurns();
-
-/** The dropping half's turn `share` of the way through its stage (rad). */
-function dropAt(share: number): number {
-  const at = clamp01(share) * DROP.steps, step = Math.min(DROP.steps - 1, Math.floor(at));
-  return DROPPED[step] + (DROPPED[step + 1] - DROPPED[step]) * (at - step);
-}
-
 /** How far leaf `column` is swung out (0 edge on behind the leaf before it, 1 flat) with the swinging out `swung` of
  *  the way done: the first leaf is the packet's face, each other starts a little after the one before it. */
 function leafOpen(column: number, swung: number): number {
@@ -103,23 +79,20 @@ function leafOpen(column: number, swung: number): number {
 }
 
 /** The sheet `open` of the way unfolded in his hands (0 put away, 1 flat): a concertina drawn apart by its ends,
- *  every fold opening at once, its leaves turned one way and the other, and raised; then its top tipped away and
- *  the half behind dropped. */
+ *  every fold opening at once, its leaves turned one way and the other, upright as it's drawn out. */
 function heldAt(open: number): LeavesFold {
-  const closed = (1 - easeInOut(through(open, HANDS.apart))) * CLOSED;
+  const closed = 1 - smooth(through(open, HANDS.apart));
   // (`+ 0`: a leaf lying flat is turned 0 either way, never -0)
-  const turns = Array.from({ length: FOLDS.across }, (_, column) => (column % 2 ? -closed : closed) + 0);
-  // (away and upright again, still at both ends)
-  const share = through(open, HANDS.tip);
-  const tipped = Math.pow(4 * share * (1 - share), 2);
+  const turned = closed * CLOSED;
+  const turns = Array.from({ length: FOLDS.across }, (_, column) => (column % 2 ? -turned : turned) + 0);
   return {
     stowed: easeInOut(through(open, HANDS.stow)),
     lifted: easeOut(through(open, HANDS.lift)),
-    lean: tipped * TIP,
-    raised: easeInOut(through(open, HANDS.raise)),
-    flap: dropAt(through(open, HANDS.drop)),
+    lean: closed * HELD_LEAN,
+    raised: 1,
+    flap: 0,
     turns,
-    opened: turns.map(() => Math.cos(closed)),
+    opened: turns.map(() => Math.cos(turned)),
     settled: 0,
   };
 }

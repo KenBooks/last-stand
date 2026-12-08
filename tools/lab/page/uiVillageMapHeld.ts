@@ -31,12 +31,12 @@ export const VILLAGE_MAP_HELD_CANARY = {
 };
 /** frames for the map to unfold in his hands or fold away (`HELD_TIME` in `ui/villageMap.ts`, and some), between two
  *  reads, and the frame from which his hands are on the sheet (before it they go down for it) */
-const HELD_FRAMES = 110;
+const HELD_FRAMES = 80;
 const READ_EVERY = 2;
 const HANDS_ON_FROM = 20;
 /** the frames into the unfolding each picture is taken at, and the frame the state stands at for its own picture */
-const PICTURED_AT = [24, 36, 48, 58, 64, 70, 110];
-const STANDS_AT = 46;
+const PICTURED_AT = [20, 28, 36, 42, 48, 54, 80];
+const STANDS_AT = 44;
 /** most presses of V to reach the view through his eyes, and frames for the camera to glide there */
 const VIEW_PRESSES = 3;
 const GLIDE = 90;
@@ -108,8 +108,7 @@ function againstPanel(eye: Vec3, at: Vec3, corners: Vec3[]): Against | null {
 
 /** How far before the paper `at` is seen from `eye`: off the plane of the leaf nearest the eye on the line of
  *  sight to it, the one it's seen against or hidden by (m, negative behind it); null against none. A leaf further
- *  off, behind that one, is out of sight there: the half folded up behind the sheet lies behind his fingers till it
- *  falls open. */
+ *  off, behind that one, is out of sight there (a leaf of the closed concertina behind the one his hand is on). */
 function beforePaper(eye: Vec3, at: Vec3, panels: Vec3[][]): number | null {
   let nearest: Against | null = null;
   for (const corners of panels) {

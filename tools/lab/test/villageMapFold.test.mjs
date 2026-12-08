@@ -1,7 +1,7 @@
 // How the village's map unfolds (src/ui/villageMapFold.ts). Before the eyes: a packet a leaf wide and half the
 // sheet tall brought up, the half behind it dropped, its leaves drawn out in turn, till it lies flat. In the hero's
-// hands: a closed concertina drawn apart by its two ends and raised, its top tipped away, and the half folded flat
-// behind it falling open under its own weight, a little past hanging and back.
+// hands: a closed concertina the whole sheet tall brought up leant back and drawn apart by its two ends, nothing of
+// it moving that a hand doesn't move.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FOLDS, leavesAt } from '../../../src/ui/villageMapFold.ts';
@@ -13,10 +13,8 @@ const MOMENTS = Array.from({ length: 201 }, (_, i) => i / 200);
 const WAYS = [false, true];
 /** how far a leaf may still be turned, and the sheet leant, as it settles into the flat sheet's place (rad) */
 const SETTLES_WITHIN = 0.05;
-/** in his hands: the most the sheet's top is tipped away to start the half behind it falling, and the furthest that
- *  half swings past hanging (rad) */
-const TIPPED_MOST = 0.3;
-const SWINGS_PAST_MOST = 0.3;
+/** in his hands: the most the closed concertina leans back, its top away (rad) */
+const LEANT_MOST = 0.7;
 
 /** The name of a way of unfolding, for a failure's message. */
 const named = (inHands) => (inHands ? 'in his hands' : 'before the eyes');
@@ -40,13 +38,13 @@ test('put away before the eyes it is a packet: one leaf out, the rest and the ha
   assert.equal(fold.settled, 0);
 });
 
-test('put away in his hands it is a folded concertina, the half behind flat against its back', () => {
+test('put away in his hands it is a folded concertina the whole sheet tall, leant back', () => {
   const fold = leavesAt(0, true);
   const [first] = fold.turns;
   assert.ok(first > 0.8 && first < QUARTER, `each leaf turned well over, short of edge on: ${first}`);
   assert.deepEqual(fold.turns, [first, -first, first, -first]);
-  assert.ok(fold.opened.every((share) => share > 0.3 && share < 0.65), 'about half of each leaf shows');
-  assert.equal(fold.flap, Math.PI);
+  assert.ok(fold.opened.every((share) => share > 0.3 && share < 0.5), 'under half of each leaf shows');
+  assert.ok(fold.lean > 0.2 && fold.lean <= LEANT_MOST, `leant ${fold.lean}`);
   assert.equal(fold.lifted, 0);
   assert.equal(fold.stowed, 0);
 });
@@ -76,55 +74,58 @@ test('before the eyes it leans back as it comes up, and settles into the flat sh
   assert.equal(leavesAt(1, false).settled, 1);
 });
 
-test('in his hands it never settles, and its top is tipped away once, with every leaf all but flat', () => {
-  assert.equal(leavesAt(0, true).lean, 0);
+test('in his hands nothing of it moves that a hand does not move: the fold across it open from first to last', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, true);
+    assert.equal(fold.flap, 0, `the lower half turned at ${open}`);
+    assert.equal(fold.raised, 1, `the sheet below where its whole height lies at ${open}`);
+    assert.equal(fold.settled, 0, `settling out of his hands at ${open}`);
+  }
+});
+
+test('in his hands it comes upright as it is drawn apart, and no sooner', () => {
   const leans = over(true, (fold) => fold.lean);
-  const most = Math.max(...leans);
-  assert.ok(most > 0.1 && most <= TIPPED_MOST, `tipped ${most}`);
-  const turns = leans.indexOf(most);
-  assert.ok(oneWay(leans.slice(0, turns + 1), true) && oneWay(leans.slice(turns), false), 'away once and back');
+  assert.ok(oneWay(leans, false), 'only ever more upright');
   for (const open of MOMENTS) {
     const fold = leavesAt(open, true);
-    if (fold.lean > 0.1) assert.ok(Math.abs(fold.turns[0]) < 0.2, `tipped with a leaf turned at ${open}`);
-  }
-  assert.ok(over(true, (fold) => fold.settled).every((settled) => settled === 0));
-});
-
-test('in his hands the half behind falls only once its top is tipped away: nothing lifts it', () => {
-  for (const open of MOMENTS) {
-    const fold = leavesAt(open, true);
-    assert.ok(fold.flap <= Math.PI, `turned up past the sheet's back at ${open}`);
-    if (fold.flap < Math.PI - 0.01 && fold.flap > Math.PI / 2) {
-      assert.ok(fold.lean > 0.02, `falling off an upright sheet at ${open}: leant ${fold.lean}`);
-    }
+    const closed = fold.turns[0] / leavesAt(0, true).turns[0];
+    assert.ok(Math.abs(fold.lean - closed * leavesAt(0, true).lean) < 1e-12, `at ${open}: leant ${fold.lean}`);
   }
 });
 
-test('in his hands the half behind falls, swings a little past hanging, once, and comes to rest', () => {
-  const flaps = over(true, (fold) => fold.flap);
-  const lowest = Math.min(...flaps);
-  assert.ok(lowest < -0.02 && lowest > -SWINGS_PAST_MOST, `swung ${lowest} past hanging`);
-  const turns = flaps.indexOf(lowest);
-  assert.ok(oneWay(flaps.slice(0, turns + 1), false), 'it falls without stopping');
-  assert.ok(oneWay(flaps.slice(turns), true), 'and comes back to rest once');
-  assert.ok(flaps.slice(turns).every((flap) => flap <= 0), 'never back up behind the sheet');
-});
-
-test('it is raised to where it will lie before the half behind drops', () => {
+test('in his hands it is drawn apart as it comes up: begun most of the way up, and still going once it is up', () => {
+  let apartAsItRose = false;
   for (const open of MOMENTS) {
     const fold = leavesAt(open, true);
+    const drawn = fold.turns[0] < leavesAt(0, true).turns[0];
+    if (drawn) assert.ok(fold.lifted > 0.6, `at ${open}: up ${fold.lifted}`);
+    if (drawn && fold.lifted < 1) apartAsItRose = true;
+  }
+  assert.ok(apartAsItRose, 'never drawn apart while it rose: a lift, then an opening');
+});
+
+test('in his hands the pull never snaps: no twentieth of the way opens a sixth of the fold', () => {
+  const turns = over(true, (fold) => fold.turns[0]);
+  const closed = turns[0];
+  for (let i = 10; i < turns.length; i++) {
+    assert.ok(turns[i - 10] - turns[i] < closed / 6, `at ${MOMENTS[i]}: ${turns[i - 10] - turns[i]}`);
+  }
+});
+
+test('before the eyes it is raised to where it will lie as the half behind drops', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, false);
     assert.ok(fold.raised >= 0 && fold.raised <= 1, `raised ${fold.raised} at ${open}`);
-    if (fold.flap < Math.PI / 2) assert.equal(fold.raised, 1, `still rising with the half hanging at ${open}`);
+    if (fold.flap === 0) assert.equal(fold.raised, 1, `still rising with the half hanging at ${open}`);
   }
-  assert.ok(oneWay(over(true, (fold) => fold.raised), true), 'only ever up');
-  assert.equal(leavesAt(1, false).raised, 1);
+  assert.ok(oneWay(over(false, (fold) => fold.raised), true), 'only ever up');
 });
 
 test('it only ever opens', () => {
   for (const inHands of WAYS) {
     assert.ok(oneWay(over(inHands, (fold) => fold.lifted), true), `${named(inHands)}: lifted`);
-    if (!inHands) assert.ok(oneWay(over(inHands, (fold) => fold.flap), false), 'the half behind');
-    if (!inHands) assert.ok(oneWay(over(inHands, (fold) => fold.lean), false), 'its lean');
+    assert.ok(oneWay(over(inHands, (fold) => fold.flap), false), `${named(inHands)}: the half behind`);
+    assert.ok(oneWay(over(inHands, (fold) => fold.lean), false), `${named(inHands)}: its lean`);
     assert.ok(oneWay(over(inHands, (fold) => fold.settled), true), `${named(inHands)}: settling`);
     assert.ok(oneWay(over(inHands, (fold) => fold.stowed), true), `${named(inHands)}: his hands`);
     for (let column = 0; column < FOLDS.across; column++) {
@@ -148,14 +149,6 @@ test('before the eyes the half behind lies flat before a leaf is drawn out', () 
   for (const open of MOMENTS) {
     const fold = leavesAt(open, false);
     if (fold.opened[1] > 0) assert.equal(fold.flap, 0, `at ${open}`);
-  }
-});
-
-test('in his hands the half behind stays flat against its back till the sheet is drawn out all but flat', () => {
-  for (const open of MOMENTS) {
-    const fold = leavesAt(open, true);
-    if (fold.flap > Math.PI - 0.01) continue;
-    assert.ok(Math.abs(fold.turns[0]) < SETTLES_WITHIN, `at ${open}: a leaf still turned ${fold.turns[0]}`);
   }
 });
 

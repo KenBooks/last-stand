@@ -1,12 +1,11 @@
 // The village's map held in the hero's own hands, through his eyes (ui/villageMap.ts shows it before the camera in
 // every other view): the real sheet (ui/villageMapLeaves.ts) laid in his eyes' space, where the flat one would lie
 // on the screen, so its names stand on it. He opens it as two hands open a folded map (ui/villageMapFold.ts): they
-// bring it up between them, a closed concertina held by the sides of its two ends, draw it apart, tip its top away,
-// and the half folded up behind it falls open under its own weight. Each hand holds its own end's side from first
-// to last, over the fold across, turned with its leaf: both arms solved to it (armIK.ts), the hand holding it as a
-// sheet is held (models/sheetHold.ts) with its side edge in the web of the hand, the fingers in over its back, the
-// thumb lying flat on its face and the heel of the hand out beside it, so the half that drops hangs clear of his
-// hands and arms.
+// bring it up between them, a closed concertina the whole sheet tall, held by the sides of its two ends and leant
+// back, and draw it apart till it stands flat. Each hand holds its own end's side from first to last, near the fold
+// across, turned with its leaf: both arms solved to it (armIK.ts), the hand holding it as a sheet is held
+// (models/sheetHold.ts) with its side edge in the web of the hand, the fingers in over its back, the thumb lying
+// flat on its face and the heel of the hand out beside it.
 // Any hero's: his own arms and hands, whatever he holds in them put out of sight meanwhile. Posed over the class's
 // own arms by a hook its model calls once its hands are posed (`AnimState.over`).
 import { Mat4, Node, Quat, Vec3 } from '../engine/api/index.ts';
@@ -20,10 +19,10 @@ import { holdSheet } from './models/sheetHold';
 import { armsLayerOf, eyesSpace, fromScreen } from './viewModel';
 import { tunable } from '../core/tuning';
 
-/** how wide the sheet is held (m) where the view lets it, and the nearest and farthest it's held from the eyes: his
- *  hands hold its sides at the height of his eyes, and a fighter's shoulders are 40 cm under his (a mage's 32), so
- *  at 43 cm, where his narrower view had a sheet 42 cm wide, his straight arms fell 2% short of it, his open hands
- *  before the map; at 35 they're stretched 95% */
+/** how wide the sheet is held (m) where the view lets it, and the nearest and farthest it's held from the eyes: a
+ *  fighter's shoulders are 40 cm under his eyes (a mage's 32), so at 43 cm, where his narrower view had a sheet 42
+ *  cm wide, his straight arms fell 2% short of its sides at the height of his eyes, his open hands before the map;
+ *  at 35 they were stretched 95% there, and are 89% to its sides at its middle */
 const HELD_WIDE = 0.42, AHEAD = [0.3, 0.35];
 /** the narrowest sheet his hands hold (m): on a screen held upright the view is too narrow for one his arms reach
  *  (at its farthest it was 27 cm across on a tablet and 18 on a phone, its corners past a fighter's straight arm, his
@@ -37,28 +36,35 @@ const HELD_LEAST = 0.3;
 const GRIP = tunable('mapGrip', { over: 1.8, thick: 0.001, end: 0.074 });
 /** the hands' hold with the concertina closed and with the sheet drawn out whole, eased from one to the other as
  *  it's drawn apart: how far each hand leans in from upright (rad), how far in from its end of the sheet its thumb's
- *  root lies (m), how far up from the fold across it (a share of the upper half's height), and how far the thumb
- *  lies out from the fingers' way (rad). A hand's palm is to its leaf's back, so its thumb is on its outer side: it
+ *  root lies (a share of a leaf's width: a fighter's sheet is the narrower), how far up from the fold across it (a
+ *  share of half the sheet's height), and how far the thumb lies out from the fingers' way (rad). A hand's palm is to its leaf's back, so its thumb is on its outer side: it
  *  lies on the paper only where the hand leans in at least as far as the thumb lies out, and stands in from the edge
- *  (upright with the thumb out, the thumb lay off the sheet's side, in the air). The hand is on the upper half
- *  alone, its wrist out beside the sheet's edge: the half that drops swings down behind the fold across and hangs
- *  under it, where a hand held lower, or a forearm come up behind the sheet, would stand through it. Leant in 0.65,
- *  a fighter's wrist wrappings lay over the sides of the half that had dropped; leant in 1.2, the thumbs lay across
- *  the map's compass. `turned` is how far each hand turns with its leaf (all the way: a harness's canary leaves them
- *  unturned). Four ways were built before this one. The half behind thrown up over the sheet's top with a toss of
- *  hands that held its lower corners, the owner turned down: "if he's holding with both hands, there is no way map
- *  will unfold up by itself". Three failed an adversarial review each: a packet a leaf wide
- *  brought up in the left hand alone, its leaves swinging out one by one with nothing holding their free ends ("a
- *  sheet unfolding itself with hands attached"), the right hand coming up to the end of what had landed (its fingers
- *  before a landing leaf, its arm at full stretch short of its hold), and open hands laid up the packet's back
- *  ("nobody holds a folded packet that way") */
+ *  (upright with the thumb out, the thumb lay off the sheet's side, in the air). The hands are at the sheet's
+ *  middle, a little under the fold across: there his wrists are under his eyes, his thumbs clear of the compass in
+ *  its corner and of the names beside them, and a fighter's hand, taller than half his sheet, is on the paper from
+ *  heel to fingertip. Closed, they're all but upright: leant in 0.5 there, a fighter's wrist was bent 30 degrees to
+ *  its little finger's side and his wrappings were wrung into teeth (a review: "shredded"). Drawn apart they lean
+ *  in 0.7: at 0.9 his thumbs lay over the names nearest them; and 0.3 of a leaf in from the sheet's ends (35 mm on
+ *  a mage's sheet, 26 on a fighter's): at 20 mm a slim hand's thumb lay on the sheet's border alone (a review:
+ *  "token... hovering beside the paper"). `turned` is how far each hand turns with its leaf (all
+ *  the way: a harness's canary leaves them unturned). Five ways were built before this one. The half behind thrown
+ *  up over the sheet's top with a toss of hands that held its lower corners, the owner turned down: "if he's
+ *  holding with both hands, there is no way map will unfold up by itself". Four failed an adversarial review each:
+ *  the sheet's lower half folded up behind its upper and let drop as its top was tipped away, his hands on the
+ *  upper half (the half fell through the heel of each hand: no hold keeps a hand 20 cm tall on half of a sheet 27
+ *  cm tall); a packet a leaf wide brought up in the left hand alone, its leaves swinging out one by one with
+ *  nothing holding their free ends ("a sheet unfolding itself with hands attached"); the right hand coming up to
+ *  the end of what had landed (its fingers before a landing leaf, its arm at full stretch short of its hold); and
+ *  open hands laid up the packet's back ("nobody holds a folded packet that way") */
 const HOLD = tunable('mapHold', {
-  lean: [0.5, 0.9], in: [0.004, 0.02], up: [0.36, 0.36], splay: [0.3, 0.3], turned: 1,
+  lean: [0.2, 0.7], in: [0.035, 0.3], up: [-0.05, -0.05], splay: [0.15, 0.3], turned: 1,
 });
-/** what his right hand's hold has over his left's: lean (rad), in from its end and up (m), and its thumb's way out
- *  (rad).
- *  Two hands never hold alike, and held as mirror images the thumbs stood as two pegs (a review) */
-const UNEVEN = tunable('mapUneven', { lean: 0.08, in: 0.003, up: 0.006, splay: -0.07 });
+/** what his right hand's hold has over his left's: lean (rad), in from its end (a share of a leaf) and up (m), and
+ *  its thumb's way out (rad).
+ *  Two hands never hold alike: held as mirror images the thumbs stood as two pegs, and with a quarter of this
+ *  between them a review still read "exact mirror images". The right is the lower and the more upright: its thumb
+ *  lies under the name of the portal to the Crypt, which it touched from the side at the left's height */
+const UNEVEN = tunable('mapUneven', { lean: -0.1, in: 0.035, up: -0.03, splay: -0.1 });
 /** where each elbow would rather be, from its shoulder (the eyes' space, the left arm's) */
 const ELBOW = new Vec3(-0.75, -1, 0.15);
 
@@ -139,13 +145,13 @@ export function mapHoldable(wide: number): boolean {
   return 2 * wide * across * AHEAD[1] >= HELD_LEAST;
 }
 
-/** The hands' holds on the sheet as it `lies`: each on its own end's side, over the fold across, in from the edge
+/** The hands' holds on the sheet as it `lies`: each on its own end's side, by the fold across, in from the edge
  *  along its leaf and turned with it, leant in more the further apart the two are drawn. */
 function holdsOn(lies: LaidLeaves, state: MapLeaves, holds: Holds): Holds {
   const { fold } = lies, last = fold.turns.length - 1;
   const apart = smooth(fold.opened[0]);
   const keyed = (keys: number[]): number => lerp(keys[0], keys[1], apart);
-  const inFrom = keyed(HOLD.in), inRight = inFrom + UNEVEN.in * apart;
+  const inFrom = keyed(HOLD.in) * lies.leaf, inRight = inFrom + UNEVEN.in * lies.leaf * apart;
   const up = keyed(HOLD.up) * lies.half;
   const { left, right } = holds;
   left.tip = right.tip = fold.lean;

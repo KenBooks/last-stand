@@ -26,8 +26,11 @@ const PICTURED_AT = [7, 19, 29, 41, 53, 70];
 /** the frames into it the state stands at for its own picture and checks of the page */
 const HELD_AT = 35;
 /** the most of the sheet the folded packet may show across and down, and how much shorter a leaf's far edge must be
- *  drawn than its near one at some moment for the sheet to read as one in space (a share of the near edge) */
-const PACKET_MOST = { across: 0.3, down: 0.62 };
+ *  drawn than its near one at some moment for the sheet to read as one in space (a share of the near edge). Down, the
+ *  packet is its upper half leant back and the lower half hung edge on behind the fold across: 71% of the sheet's
+ *  height at the most with no perspective at all (the lean's cosine and sine, halved), under 62% on a desktop, a
+ *  tablet and a phone held sideways and 64% on a phone held upright, whose sheet is small for its distance */
+const PACKET_MOST = { across: 0.3, down: 0.72 };
 const DEPTH_LEAST = 0.08;
 /** the shortest an edge is read at (css px): a leaf seen edge on has edges a pixel or two long, which say nothing */
 const EDGE_LEAST_PX = 40;

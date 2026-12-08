@@ -21,30 +21,36 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
 
 ## The fold (`villageMapFold.ts`, pure; `tools/lab/test/villageMapFold.test.mjs`)
 
-- **It takes 1 s before the eyes and 1.4 s in his hands** (`FOLD_TIME`, `HELD_TIME` in `villageMap.ts`; 1.5 and 2.1
+- **It takes 1 s, before the eyes and in his hands** (`FOLD_TIME`, `HELD_TIME` in `villageMap.ts`; 1.5 and 2.1
   till the owner asked: "map should unfold 1.5x faster").
-- **The sheet is folded with its lower half up behind its upper half** (the fold across its hinge), then across
-  into leaves: what shows folded is the map's upper half, and the half behind opens by dropping. It was the upper
-  half folded down behind the lower and thrown up over its top, which the owner turned down: "if he's holding with
-  both hands, there is no way map will unfold up by itself". Nothing moves now that a hand or gravity doesn't move.
+- **Nothing moves that a hand or gravity doesn't move.** Before the eyes the sheet is folded with its lower half up
+  behind its upper half (the fold across its hinge), then across into leaves: what shows folded is the map's upper
+  half, and the half behind opens by dropping. It was the upper half folded down behind the lower and thrown up
+  over its top, in his hands too, which the owner turned down: "if he's holding with both hands, there is no way
+  map will unfold up by itself". In his hands the fold across is open from the start: nothing drops there.
 - **Before the eyes** (from above, over the shoulder): a packet a leaf wide and half the sheet tall comes up leant
   back, the half behind it drops open (from edge on behind the fold across to hanging flat), its leaves are drawn
   out one after another, each from edge on to flat, and it settles into the flat sheet's place, where the kit's
   takes over (`settled`); what shows stays centred as the half drops (`raised`, the drop's cosine). From play, of
   the first version, a flat picture wiped open: "map unfolds flat... so it doesn't give a 3D feeling".
-- **In his hands** (through his eyes, `heldAt`): his hands go down for it; it comes up between them a closed
-  concertina, every leaf turned `CLOSED` rad one way and the other (1.0: half of each leaf's face to the eye and
-  his hands behind the end leaves; at 1.3 the hands stood edge on beside the packet, "a booklet clapped between two
-  flat hands", a fighter's "swollen slabs"), the lower half folded flat up against its back (a half turn); they
-  draw it apart, every fold opening at once, and raise it to where the open sheet's upper half lies
-  (`HANDS.raise`); then they tip its top away and back (`HANDS.tip`, `TIP` 0.2 rad), and the half behind falls off
-  its back and swings down under its own weight (`HANDS.drop`): a damped pendulum stepped once into a table
-  (`DROP`, `dropTurns`), a little past hanging and eased to rest before it would swing back up behind the sheet
-  (`DROP.rest`). A concertina is the one fold both ends of which a hand can hold from first to last: its two free
-  ends part as it opens, so nothing swings out unheld.
-- The sheet folded in half first and then across is one thick sheet while it's drawn apart: each leaf's lower panel
-  lies flat behind its upper one (`HELD.behind` behind it, so the two never share a plane), and the half falls
-  only once its top is tipped away, raised to where it will lie, with every leaf all but flat (the test holds each).
+- **In his hands** (through his eyes, `heldAt`): his hands go down for it (`HANDS.stow`); it comes up between
+  them a closed concertina the whole sheet tall, every leaf turned `CLOSED` rad one way and the other (1.15: at
+  1.3 the hands stood edge on beside the packet, "a booklet clapped between two flat hands", a fighter's "swollen
+  slabs"; at 1.0 over half the sheet's width showed, "already a half-open W"), leant back `HELD_LEAN` rad (0.55: a
+  map looked down at as it comes up); and they draw it apart as it comes, every fold opening at once, the sheet
+  coming upright as it flattens. It's one pull (`HANDS.apart` begins before `HANDS.lift` ends, eased gently):
+  drawn apart only once it was up, it stood a frozen W and then snapped flat, "two canned phases (lift, then
+  open)". `flap` is 0 and `raised` 1 throughout (the test holds both, and that no twentieth of the way opens a
+  sixth of the fold). A concertina is the one fold both ends of which a hand can hold from first to last: its two
+  free ends part as it opens, so nothing swings out unheld.
+- **A half let drop in his hands was built and taken out** (7ef4029f1: the sheet's lower half folded flat up
+  against its back, the top tipped away once it was drawn apart, the half falling as a damped pendulum). A hand
+  on a sheet's side is some 20 cm from its heel to its fingertips, and a fighter's sheet is 27 cm tall: his hands
+  couldn't hold the upper half alone (his arms are at 95% of their reach with his wrists at his eyes' height, the
+  upper half is above that), so the half fell through the heel and little finger of each hand, on every hero (a
+  review: "reads as a talon"). Leaning the hands further in bent his wrists past what their wrappings take; the
+  palm outside the edge put the thumb out of reach; a half folded to the front fell onto his thumbs. A sheet a
+  hand can't get out of the way of can't drop.
 - **A panel's bare back ends inside its face's torn margin** (`BACK_IN` in `villageMapLeaves.ts`): a plain
   rectangle the face's size, the half folded behind showed round the torn edge of the leaf before it, the outline
   cut clean till the half opened and torn after (a review's "the paper becomes a different object").
@@ -61,27 +67,37 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
 ## The hold (`entities/heldMap.ts`, `entities/models/sheetHold.ts`)
 
 - **His own arms and hands**: both arms solved to the sheet (`solveArm`, `armIK.ts`), each hand on the side of its
-  own end leaf, on the upper half alone (`HOLD.up` of its height over the fold across, found by `leafPoint`),
-  turned with its leaf (`Hold.turn`): palm to the leaf's back, fingers in over it (`layFlat`), the side edge in the
-  web of the hand, the thumb round it and flat on the paper's face (`holdSheet`), the heel of the hand and the
-  wrist out beside the sheet. Folded, the palms are turned in towards each other with the concertina between them;
-  open, they face the eyes. Held by its lower corners, as it was, the half that drops would hang through his hands
-  and forearms.
-- **How far the hands lean in is what the dropped half leaves** (`HOLD.lean`, 0.5 closed to 0.9 open): leant in
-  0.65, a fighter's wrist wrappings lay over the sides of the half that had dropped; leant in 1.2, the thumbs lay
-  across the map's compass. Upright with the thumb out, the thumb lay off the sheet's side, in the air.
+  own end leaf at the sheet's middle, a little under the fold across (`HOLD.up`, found by `leafPoint`), turned
+  with its leaf (`Hold.turn`) and leant back with it (`Hold.tip`): palm to the leaf's back, fingers in over it
+  (`layFlat`), the side edge in the web of the hand, the thumb round it and flat on the paper's face
+  (`holdSheet`), the heel of the hand and the wrist out beside the sheet. Folded, the palms are turned in towards
+  each other with the concertina between them; open, they face the eyes. At the middle his wrists are under his
+  eyes, his thumbs clear of the compass and of the names beside them (on the upper half, as the drop had them, a
+  fighter's thumbs lay over the compass and his fingertips over the top edge).
+- **The hands are all but upright closed and lean in 0.7 open** (`HOLD.lean`): leant in 0.5 closed, a fighter's
+  wrists were bent to the little finger's side and his wrappings wrung into teeth at the cuff (a review:
+  "shredded"); at 0.2 one notch is left each side, the strip's own turn through the thumb's web. Open at 0.9 his
+  thumbs lay over the names nearest them. The thumb lies on the paper only where the hand leans in at least as
+  far as it lies out (`HOLD.splay`, 0.15 closed): upright with the thumb out, it lay off the sheet's side, in the
+  air.
 - **A fighter's sheet stands nearer** (`AHEAD`, 0.30 to 0.35 m from his eyes): his arms' lens is narrower, so a
   sheet as wide stood 43 cm off, and his shoulders are 40 cm under his eyes (a mage's 32): with his hands at the
-  height of his eyes his straight arms fell 2% short of it, his open hands before the map. At 35 cm he's stretched
-  94 to 96%, on a sheet 34 cm wide; the mage's and the ranger's is 46 cm wide at 30 cm, their arms at 72%.
+  height of his eyes his straight arms fell 2% short of it, his open hands before the map. At 35 cm he was
+  stretched 94 to 96% there, on a sheet 34 cm wide, and is 87 to 89% with his hands at its middle; the mage's and
+  the ranger's is 46 cm wide at 30 cm, their arms at 58 to 61%.
 - **The sheet lies `GRIP.over` of his stoutest finger's half-thickness before the palm** (1.8): at 1.15 a
   ranger's glove and a fighter's wrist wrappings stood through the paper along its lower edge. The fingers are out
   of sight behind the paper, so only the thumb's reach pays for the gap.
 - **Its edge lies `GRIP.end` up the hand from the wrist** (0.074 of the hand's size), in the web above the
   thumb's root, and each hand `HOLD.in` in from its end: lower in the hand (0.047, 0.062), the paper's corner cut
   through the heel of the hand and a glove's cuff, shards of them before the paper beside each thumb.
-- **The thumbs lean in, and the right hand differs a little from the left** (`HOLD.splay`, `UNEVEN`): upright and
-  alike they read "stiff, vertical, mirror-identical".
+- **Each hand is 0.3 of a leaf in from its end of the sheet** (`HOLD.in`: 35 mm on a mage's sheet, 26 on a
+  fighter's narrower one): 20 mm in, a slim hand's thumb lay on the sheet's border alone ("token... hovering
+  beside the paper").
+- **The right hand differs from the left** (`UNEVEN`: 3 cm lower, leant in 0.1 rad less, its thumb 0.1 rad less
+  out): upright and alike they read "stiff, vertical, mirror-identical", and with a quarter of that between them
+  still "exact mirror images". Lower, the right thumb lies under the name of the portal to the Crypt, which a
+  fighter's touched from the side at the left's height.
 - **The mage's hands are lit alike while they hold it**: his staff hand's rim is dark while he's armed
   (`models/mage.ts`), and with the staff put away for the map it glows as his free one does; the staff's light is
   off while it's away (`handsEmptied`, `player.ts`). The engine's kit look never sent a rim that changed after
@@ -99,10 +115,14 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   - open hands laid up the packet's back: "nobody holds a folded packet that way" (from the owner: "hands look
     terrible, why are we making up new hands? we already have hands IK etc");
   - the half behind thrown up over the sheet's top with a toss of hands that held its lower corners (from the
-    owner: "if he's holding with both hands, there is no way map will unfold up by itself").
-- **The half that drops passes his fingertips behind the sheet**, out of sight: his fingers hold both layers while
-  it's drawn apart, and nothing lets the back one go. Seen from his eyes nothing shows of it; a view from behind
-  would.
+    owner: "if he's holding with both hands, there is no way map will unfold up by itself");
+  - the half behind let drop with his hands on the upper half: it fell through the heel of each hand (above).
+- **Still short, said by the reviews and not fixed:** the sheet is rigid between its folds (flat panels: no sag,
+  no curl under a thumb) and no thumb casts a shadow on it; a slim hand's thumb and the ball of its palm read as
+  two digits where the paper's edge crosses the web ("a two-prong pincer"); the wrists as the heroes' own models
+  have them seen this close (a mage's hand paler than his tattooed forearm at a stepped seam, a ranger's cuff in
+  points, a fighter's wrappings in a notch at the thumb's web); the hands don't shift once it's open. As it comes
+  up, its top is in view a frame or two before the hands that hold its middle.
 
 ## Its names
 
