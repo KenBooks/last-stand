@@ -17,6 +17,9 @@ import { state as propState, TRAMPLES_FROM } from './destructible';
 
 /** cell size (m), diagonal step (float32, matching `Float32Array` costs), and how often a field follows the player (s) */
 const CELL = 0.5, DIAG_W = Math.fround(Math.SQRT2 * CELL), REFRESH = 0.2;
+/** a cell with a way to the player costs its path's length, some tens of metres; one with none `Infinity`, so a cost
+ *  under this has a way: one compare where `Number.isFinite` was a call, five a cell in `flowGradient` */
+const NO_WAY = 1e30;
 /** the gap kept between a body and an obstacle when planning (m) */
 export const MARGIN = 0.25;
 /** bodies share the field of the smallest size class that holds them (fewer fields to keep fresh) */
@@ -137,7 +140,8 @@ function getGrid(): Grid {
   return (grid = made);
 }
 
-/** The cells `o` reaches (its radius and `CLEAR_MOST` round it): the first and last column, the first and last row. */
+/** The cells `o` reaches (its radius and `CLEAR_MOST` round it): the first and last column, the first and last row.
+ *  `layWithin` holds the same bounds itself: change the two together (`lab navgrid` holds them to each other). */
 function cellsOf(g: Grid, o: Laid): [number, number, number, number] {
   const reach = o.r + CLEAR_MOST;
   const first = (at: number) => Math.max(0, Math.floor((at - reach + g.half) / CELL));
@@ -146,7 +150,8 @@ function cellsOf(g: Grid, o: Laid): [number, number, number, number] {
 }
 
 /** `o` laid into the cells it reaches from column `i0` to `i1` and row `j0` to `j1`: each given its clearance from
- *  it where that's less. */
+ *  it where that's less. Its reach is `cellsOf`'s, worked out here so that an obstacle out of the cells asked for is
+ *  passed over with no array made for it (`clearUnder` asks every obstacle standing): change the two together. */
 function layWithin(g: Grid, o: Laid, i0: number, i1: number, j0: number, j1: number): void {
   const { n, half, clear, firm } = g;
   const reach = o.r + CLEAR_MOST;
@@ -360,10 +365,10 @@ function flowGradient(g: Grid, f: Field): void {
     for (let i = 1; i < n - 1; i++) {
       const c = row + i;
       const c0 = cost[c];
-      if (!(c0 < 1e30)) { dirX[c] = 0; dirZ[c] = 0; continue; }
+      if (!(c0 < NO_WAY)) { dirX[c] = 0; dirZ[c] = 0; continue; }
       const rawL = cost[c - 1], rawR = cost[c + 1], rawU = cost[c - n], rawD = cost[c + n];
-      const vx = (rawL < 1e30 ? rawL : c0) - (rawR < 1e30 ? rawR : c0);
-      const vz = (rawU < 1e30 ? rawU : c0) - (rawD < 1e30 ? rawD : c0);
+      const vx = (rawL < NO_WAY ? rawL : c0) - (rawR < NO_WAY ? rawR : c0);
+      const vz = (rawU < NO_WAY ? rawU : c0) - (rawD < NO_WAY ? rawD : c0);
       const len2 = vx * vx + vz * vz;
       if (len2 > 1e-10) {
         const inv = 1 / Math.sqrt(len2);
