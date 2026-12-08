@@ -861,7 +861,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   const box = boxOf(card.querySelector('.tk-box')!);
   if (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) problems.push('the talk card leaves the window');
   const first = card.querySelector('.tk-reply')?.textContent ?? '';
-  if (!/beer/i.test(first)) problems.push(`the keeper's first reply offers no beer: "${first}"`);
+  if (!/\bale\b/i.test(first)) problems.push(`the keeper's first reply offers no ale: "${first}"`);
   moments.push(await lab.screen('tavern-talk'));
 
   // --- the beer asked for: a clean mug taken (empty), filled, slid across; the hero takes it up ---

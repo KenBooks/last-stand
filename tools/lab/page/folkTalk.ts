@@ -1,57 +1,85 @@
 // tools/lab `folktalk`: every one of the village's folk talked to, as the player sees each card open. Each is stood by
-// in his own room and talked to by E; his card is pictured as it opens and once its replies are offered, then one
-// answer deeper (Hollis's hunt, Bertram's house, Odo asked of a curio on his stand). The report lists what each says
-// and offers, and the frames from E to the replies: they must come with the card (`AT_ONCE`), what he says short
-// (`MOST_CHARS`). It reads the page alone past opening the talk, so it runs on a tree whose lines still come one by
-// one, for its pictures beside this one's. `--canary` holds the replies back, which must be found.
+// in his own room and talked to by E, in each state his card has (Hollis before and after wave 10, Bertram's beers,
+// Odo at his counter and asked of a curio on his stand). The report lists what each says and offers, and the frames
+// from E to the card whole: its replies must come with it (`AT_ONCE`), what he says short (`MOST_CHARS`), the card and
+// replies within the window and none under the ×, on touch (`--touch`) each reply and the × a finger's size. Bertram's
+// card is laid out for three beers: while his list holds fewer, the rest are stood in with samples for his picture.
+// It reads the page alone past opening the talk, so it runs on a tree whose lines still come one by one, for its
+// pictures beside this one's. `--canary` holds the replies back, which must be found.
 import { boxOf, realWait, type Lab, type Pictured, type Report } from './lab';
 import { G } from '../../../src/state';
 import { villageObject } from '../../../src/game/village';
 import { enterRoom } from '../../../src/game/rooms';
 import { askAbout, shopShows } from '../../../src/game/decorShop';
-import { SPEAKERS } from '../../../src/data/talk';
+import { SPEAKERS, type TalkReply } from '../../../src/data/talk';
 import { talkNode, talkOpen } from '../../../src/ui/screens/talk/talk';
 import { toVillage } from './village';
 import { stand, useByE, viewAs } from './houses';
 import { portraitWaited } from './uiTalk';
+import { touchMode } from './uiTouch';
+import { goTo } from '../../../src/game/village';
 import type { FolkId } from '../../../src/ui/guide/folkPortraits';
 import type { RoomId } from '../../../src/data/houses';
 
-export interface FolkTalkOptions { canary: boolean }
+export interface FolkTalkOptions { canary: boolean; touch: boolean }
 
 /** the most frames from E to the replies (the card's own fade) */
 const AT_ONCE = 3;
 /** the most letters one of his answers runs to (a quest's briefing, with its objective and reward, the longest) */
 const MOST_CHARS = 240;
+/** the least height of a reply and of the × on touch (css px): a finger's */
+const FINGER_PX = 32;
+/** the beers stood in for the ones his list doesn't hold yet (his three: Kenneth's) */
+const SAMPLE_BEERS: readonly TalkReply[] = [
+  { text: 'Quickstep Cider', note: '+5% walking speed', to: null },
+  { text: 'Bramblebite Bitter', note: '+5% damage', to: null },
+];
 /** the most frames waited for replies that come late */
 const LATE_MOST = 900;
 
-interface Folk { id: string; room: RoomId; face: FolkId; name: string; deeper: string }
+/** A card to see: who, where, how deep the hero has fought, and whether a curio on Odo's stand was asked about. */
+interface Folk { id: string; room: RoomId; face: FolkId; name: string; wave: number; curio?: boolean }
 
 const FOLK: readonly Folk[] = [
-  { id: 'scholar', room: 'library', face: 'scholar', name: 'hollis', deeper: 'Quest' },
-  { id: 'keeper', room: 'tavern', face: 'bertram', name: 'bertram', deeper: 'place' },
-  { id: 'shopCounter', room: 'merchant', face: 'odo', name: 'odo', deeper: 'curios' },
+  { id: 'scholar', room: 'library', face: 'scholar', name: 'hollis-no-quest-yet', wave: 0 },
+  { id: 'scholar', room: 'library', face: 'scholar', name: 'hollis-quest', wave: 12 },
+  { id: 'keeper', room: 'tavern', face: 'bertram', name: 'bertram', wave: 12 },
+  { id: 'shopCounter', room: 'merchant', face: 'odo', name: 'odo', wave: 12 },
+  { id: 'shopCounter', room: 'merchant', face: 'odo', name: 'odo-asked-of-a-curio', wave: 12, curio: true },
 ];
 
 const says = (): string[] => [...document.querySelectorAll('#talk .tk-says p')].map((p) => p.textContent ?? '');
 const replies = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('#talk .tk-reply')];
-const offered = (): string => replies().map((b) => b.querySelector('.tx')?.textContent ?? '').join(' | ');
+/** a reply's words, a thing to choose its name and what it gives */
+const words = (b: Element): string => {
+  const parts = [...b.querySelectorAll('.nm, .note')].map((e) => e.textContent ?? '');
+  return parts.length ? parts.join(': ') : b.querySelector('.tx')?.textContent ?? '';
+};
+const offered = (): string => replies().map(words).join(' | ') || 'nothing (the × alone)';
 
 /** The card as it stands, written down and pictured; what's wrong with it. */
-async function shown(lab: Lab, name: string, frames: number, out: Report & { moments: Pictured[] }, lines: string[]): Promise<void> {
+async function shown(lab: Lab, name: string, frames: number, touch: boolean, out: Report & { moments: Pictured[] },
+  lines: string[]): Promise<void> {
   const text = says();
-  lines.push(`${name} ("${talkNode()}", replies after ${frames} frames)`, ...text.map((t) => `  says: ${t}`),
+  lines.push(`${name} ("${talkNode()}", whole after ${frames} frames)`, ...text.map((t) => `  says: ${t}`),
     `  offers: ${offered()}`);
   const long = text.join(' ').length;
   if (long > MOST_CHARS) out.problems.push(`folktalk: ${name} says ${long} letters (at most ${MOST_CHARS})`);
   if (frames > AT_ONCE) out.problems.push(`folktalk: ${name}'s replies came ${frames} frames on (at most ${AT_ONCE})`);
-  const box = boxOf(document.querySelector('#talk .tk-box')!);
-  if (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) {
-    out.problems.push(`folktalk: ${name}'s card leaves the window`);
-  }
-  // (the replies' fade in)
+  // (the card's fade in, and the replies')
   await lab.step(30);
+  const within = (r: DOMRect) => r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  const close = boxOf(document.querySelector('#talk .tk-close')!);
+  if (!within(boxOf(document.querySelector('#talk .tk-box')!))) out.problems.push(`folktalk: ${name}'s card leaves the window`);
+  if (touch && close.height < FINGER_PX) out.problems.push(`folktalk: ${name}'s × is ${close.height.toFixed(0)} css px (a finger's ${FINGER_PX})`);
+  for (const b of replies()) {
+    const r = boxOf(b);
+    if (!within(r)) out.problems.push(`folktalk: ${name}'s reply "${words(b)}" leaves the window`);
+    if (r.left < close.right && r.right > close.left && r.top < close.bottom - 0.5 && r.bottom > close.top) {
+      out.problems.push(`folktalk: ${name}'s reply "${words(b)}" lies under the ×`);
+    }
+    if (touch && r.height < FINGER_PX) out.problems.push(`folktalk: ${name}'s reply "${words(b)}" is ${r.height.toFixed(0)} css px tall (a finger's ${FINGER_PX})`);
+  }
   out.moments.push(await lab.screen(name));
 }
 
@@ -66,57 +94,61 @@ async function untilOffered(lab: Lab): Promise<number> {
   return frames;
 }
 
+/** His beers made up to three with samples; puts his list back. */
+function standInBeers(): () => void {
+  const list = SPEAKERS.keeper.nodes.start.replies;
+  const held = list.length;
+  list.push(...SAMPLE_BEERS.slice(Math.max(0, SAMPLE_BEERS.length - (3 - held))));
+  return () => { list.length = held; };
+}
+
 export async function folkTalk(lab: Lab, options: FolkTalkOptions): Promise<Report> {
   await toVillage(lab);
   lab.drawing = true;
   const lines: string[] = [];
   const out = { text: '', problems: [] as string[], moments: [] as Pictured[] };
-  // (a hero deep enough in that Hollis has his hunt to offer, who's never talked to anyone)
-  delete G.profile.talk;
-  Object.assign(G.profile.records, { runs: 3, bestWave: 12, banked: 1 });
   await viewAs(lab, 'third');
-  for (const f of FOLK) {
-    enterRoom(f.room);
-    await lab.until(() => G.arena.room === f.room, 600, `${f.room} never opened`);
-    await lab.step(30);
-    const rounds = G.arena.rooms?.library?.rounds?.();
-    if (rounds && f.room === 'library') rounds.hold = true;
-    const him = villageObject(f.id)!;
-    await stand(lab, him.stand, Math.PI);
-    await lab.step(180);
-    await portraitWaited(lab, f.face);
-    await realWait(50);
-    await useByE(lab, him, out.problems);
-    if (!talkOpen()) { out.problems.push(`folktalk: E at ${f.name} opened no talk`); continue; }
-    const hold = options.canary ? document.querySelector<HTMLElement>('#talk .tk-replies') : null;
-    const held = hold ? [...hold.children] : [];
-    if (hold) hold.replaceChildren();
-    // (a card half a second on: what the player first meets)
-    if (!replies().length) {
+  if (options.touch) {
+    await touchMode(lab);
+    goTo(G.player.pos.x, G.player.pos.z);
+  }
+  const putBack = standInBeers();
+  try {
+    for (const f of FOLK) {
+      // (a hero who's never talked to anyone, as deep as this card wants)
+      delete G.profile.talk;
+      Object.assign(G.profile.records, { runs: 3, bestWave: f.wave, banked: 1, bestReached: {} });
+      if (G.arena.room !== f.room) enterRoom(f.room);
+      await lab.until(() => G.arena.room === f.room, 600, `${f.room} never opened`);
       await lab.step(30);
-      if (!replies().length) out.moments.push(await lab.screen(`${f.name}-first-half-second`));
-    }
-    const waited = hold ? LATE_MOST : await untilOffered(lab);
-    if (hold) hold.replaceChildren(...held);
-    await shown(lab, `${f.name}-opens`, waited, out, lines);
-    // --- one answer deeper ---
-    if (f.id === 'shopCounter') {
+      const rounds = G.arena.rooms?.library?.rounds?.();
+      if (rounds && f.room === 'library') rounds.hold = true;
+      const him = villageObject(f.id)!;
+      await stand(lab, him.stand, Math.PI);
+      await lab.step(180);
+      await portraitWaited(lab, f.face);
+      await realWait(50);
+      if (f.curio) askAbout(shopShows().findIndex((d) => d !== null));
+      await useByE(lab, him, out.problems);
+      if (!talkOpen()) { out.problems.push(`folktalk: E at ${f.name} opened no talk`); continue; }
+      const hold = options.canary ? document.querySelector<HTMLElement>('#talk .tk-replies') : null;
+      const held = hold ? [...hold.children] : [];
+      if (hold) hold.replaceChildren();
+      // (a card with no replies yet, half a second on: what the player first meets on the old way)
+      const none = f.wave === 0;
+      let waited = hold && held.length ? LATE_MOST : 0;
+      if (!hold && !none && !replies().length) {
+        await lab.step(30);
+        if (!replies().length) out.moments.push(await lab.screen(`${f.name}-first-half-second`));
+        waited = 30 + await untilOffered(lab);
+      }
+      if (hold) hold.replaceChildren(...held);
+      await shown(lab, f.name, waited, options.touch, out, lines);
       await lab.step(1, () => ({ keys: ['escape'] }));
       await lab.step(10);
-      const spot = shopShows().findIndex((d) => d !== null);
-      askAbout(spot);
-      await useByE(lab, him, out.problems);
-      await shown(lab, 'odo-asked-of-a-curio', await untilOffered(lab), out, lines);
-    } else {
-      const next = replies().find((b) => (b.querySelector('.tx')?.textContent ?? '').includes(f.deeper));
-      if (!next) out.problems.push(`folktalk: ${f.name} offers nothing with "${f.deeper}"`);
-      else {
-        await lab.clickOn(next);
-        await shown(lab, `${f.name}-answer`, await untilOffered(lab), out, lines);
-      }
     }
-    await lab.step(1, () => ({ keys: ['escape'] }));
-    await lab.step(10);
+  } finally {
+    putBack();
   }
   const unlisted = Object.keys(SPEAKERS).filter((id) => !FOLK.some((f) => f.id === id));
   if (unlisted.length) out.problems.push(`folktalk: not talked to: ${unlisted.join(', ')}`);

@@ -1,5 +1,5 @@
 // tools/lab ui `talk` and `talkTouch`: the talk with the library's Brother Hollis (src/ui/talk.ts) at each screen size,
-// at a first meeting of a hero with Hollis's hunt to take (his most replies: three topics, the quest and Farewell), by
+// on the briefing of his hunt for a hero past wave 10 (the most he says), by
 // the mouse's screen and on touch. The card and every reply within the window, each reply the element at its
 // middle, his portrait and name plate shown; on touch each reply a finger's height. Its canary makes the card twice the
 // window's height, which must be found.
@@ -95,7 +95,7 @@ function laidOut(state: string, touch: boolean): TouchFound {
     }
     if (touch && r.height < FINGER_PX) problems.push(`${state}: the reply "${name}" is ${r.height.toFixed(0)} css px tall (a finger's ${FINGER_PX})`);
   }
-  if (replies.length < 5) problems.push(`${state}: ${replies.length} replies offered to a hero with the hunt to take (5)`);
+  if (!replies.length) problems.push(`${state}: no reply offered to a hero with the hunt to take`);
   const lines = [`  the card ${box.width.toFixed(0)}x${box.height.toFixed(0)} css px at ${box.left.toFixed(0)},${box.top.toFixed(0)}, `
     + `${replies.length} replies, the shortest ${shortest.toFixed(0)} css px tall`];
   return { lines, problems };

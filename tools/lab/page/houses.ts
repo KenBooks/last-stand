@@ -5,7 +5,7 @@
 // kept inside them), a walk at the back wall held in; the house of records' trophies shown for the bosses beaten
 // alone, its great ledger's card opened by E with its pages fitting the window; the tavern's party table opening Play
 // together; the library's Codex opening the in-game guide, put away by Esc; its scholar talked to by E, the talk card
-// within the window, a reply's key leading on to his rumour, Esc ending it; and the door inside by E putting him back
+// within the window, Esc ending it; and the door inside by E putting him back
 // before the cottage's door, the village shown again and the room hidden, the
 // yard's dummies still on their spots. Each in another of the views. A room within another (the player's living room,
 // behind the records room) is walked into through the other, by the door in its back wall, and out the same way.
@@ -318,8 +318,8 @@ async function codexProblems(lab: Lab, moments: Pictured[]): Promise<string[]> {
   return problems;
 }
 
-/** Brother Hollis talked to by E at his table: seated, the talk card up within the window, a reply picked by its key
- *  leading on (the rumour of the door behind the hall), the replies all within the card, and Esc ending it. `plant`:
+/** Brother Hollis talked to by E at his table: seated, the talk card up within the window with what he says and any
+ *  replies, and Esc ending it. `plant`:
  *  the card made wider than the window, which must be found (returned as `caught`). */
 async function scholarProblems(lab: Lab, moments: Pictured[], plant: boolean): Promise<{ problems: string[]; caught: boolean }> {
   const problems: string[] = [];
@@ -332,9 +332,6 @@ async function scholarProblems(lab: Lab, moments: Pictured[], plant: boolean): P
   await stand(lab, him.stand, Math.atan2(him.at[0] - him.stand[0], him.at[1] - him.stand[1]));
   await useByE(lab, him, problems);
   await lab.step(30);
-  // (his lines come one by one: Enter shows the rest, and the replies after them)
-  await lab.step(1, () => ({ keys: ['enter'] }));
-  await lab.step(5);
   const card = document.getElementById('talk')!;
   const box = card.querySelector('.tk-box') as HTMLElement;
   // (its max width lifted too, and kept from shrinking: the modal box's own and its flex row both held a width set
@@ -352,12 +349,7 @@ async function scholarProblems(lab: Lab, moments: Pictured[], plant: boolean): P
     if (!within(r) && !plant) problems.push(outside(`the reply "${reply.textContent}"`, r));
   }
   moments.push(await lab.screen('houses-scholar-talk'));
-  // (the third reply: what's strange lately, the door behind the great hall)
-  await lab.step(1, () => ({ keys: ['3'] }));
-  await lab.step(5);
-  const says = card.querySelector('.tk-says')?.textContent ?? '';
-  if (!/behind the great hall/.test(says)) problems.push(`the scholar's third reply said no door behind the hall: "${says.slice(0, 80)}"`);
-  moments.push(await lab.screen('houses-scholar-rumour'));
+  if (!card.querySelector('.tk-says')?.textContent) problems.push('the scholar said nothing');
   await lab.step(1, () => ({ keys: ['escape'] }));
   await lab.step(5);
   if (!card.classList.contains('hidden')) problems.push('Esc left the talk open');

@@ -45,6 +45,12 @@ function shade(): Painted {
   };
 }
 
+/** The card's padding at its top, and the gap between his words and the replies. */
+const padTop = (): number => (SHORT() ? 10 : 18);
+const bodyGap = (): number => (SHORT() ? 6 : 10);
+/** The ×'s size: a finger's on touch. */
+const closeSize = (): number => (TOUCH() ? Math.max(40, 36 / uiScales.ui) : 32);
+
 /** The face's size: the card's, the short screen's or the upright phone's. */
 function faceSize(): [number, number] {
   if (UPRIGHT_PHONE()) return [56, 65];
@@ -75,26 +81,29 @@ const CARD: Sheet = [
   // what he says
   { at: '.tk-body', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 6 : 10, grow: 1, basis: 0,
     minWidth: 0 }) },
-  { at: '.tk-close', box: { position: 'absolute', inset: [6, 8, 'auto', 'auto'], width: 32, height: 32, padding: 0 },
+  { at: '.tk-close', box: () => ({ position: 'absolute', inset: [6, 8, 'auto', 'auto'], width: closeSize(),
+    height: closeSize(), padding: 0 }),
     text: { size: 26, line: 1, color: INK_DIM }, hover: { text: { color: INK } } },
   { at: '.tk-says', flex: true, scrolls: true, box: () => ({ direction: 'column', overflow: 'scroll', border: [0, 0, 0, 2],
     padding: [0, 30, 0, 14], shrink: 0,
-    // (short screens: at least down past the ×, which one short line left the replies beneath)
-    minHeight: SHORT() ? 24 : undefined, maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }),
+    // (at least down past the ×, which one short line left the replies beneath)
+    minHeight: Math.max(0, 6 + closeSize() - padTop() - bodyGap()), maxHeight: (innerHeight * (SHORT() ? 0.28 : 0.3)) / uiScales.ui }),
   look: { border: alpha(FRAME, 0.35) } },
   { at: '.tk-says p', box: () => ({ margin: [0, 0, SHORT() ? 4 : 8, 0], shrink: 0 }),
     text: () => ({ size: SHORT() ? 15 : 18, line: SHORT() ? 1.3 : 1.42, color: INK }) },
   { at: '.tk-says p:last-child', box: { margin: 0 } },
 ];
 
-/** The replies: framed rows, each its key, the one asked before quieter and marked, Leave last and plainer. */
+/** The replies: framed rows, each its key; a thing to choose its name over what it gives. */
 const REPLIES: Sheet = [
   { at: '.tk-replies', flex: true, box: () => ({ direction: 'row', wrap: true, gap: SHORT() ? 4 : 6, shrink: 0 }) },
   {
     at: '.tk-reply',
     flex: true,
-    box: (_element, round) => ({ direction: 'row', alignItems: 'center', justify: 'start', gap: 9, border: [1, 1, 1, 3],
-      width: columnOf(round, repliesInRow(), SHORT() ? 4 : 6), padding: SHORT() ? [4, 8] : [6, 10],
+    box: (element, round) => ({ direction: 'row', alignItems: 'center', justify: 'start', gap: 9, border: [1, 1, 1, 3],
+      width: columnOf(round, element.classList.contains('choice') && !UPRIGHT_PHONE() ? 3 : repliesInRow(),
+        SHORT() ? 4 : 6),
+      padding: SHORT() ? [4, 8] : [6, 10],
       minHeight: TOUCH() ? Math.max(40, 36 / uiScales.ui) : SHORT() ? 34 : 40 }),
     look: { fill: 'rgba(255,255,255,.03)', border: alpha(FRAME, 0.45), radius: 3 },
     text: () => ({ weight: 500, size: SHORT() ? 14 : 16, line: 1.25, color: REPLY, align: 'start' }),
@@ -102,16 +111,12 @@ const REPLIES: Sheet = [
   },
   { at: '.tk-reply.focus', look: () => ({ fill: 'rgba(255,231,176,.1)', border: accent() }) },
   { at: '.tk-reply .tx', box: { grow: 1, basis: 0, minWidth: 0 } },
+  { at: '.tk-reply.choice .tx', flex: true, box: { direction: 'column', gap: 2, grow: 1, basis: 0, minWidth: 0 } },
+  { at: '.tk-reply .note', text: () => ({ size: SHORT() ? 12 : 14, line: 1.25, color: INK_DIM }) },
   { at: '.tk-reply .k', box: { shrink: 0, minWidth: 22, padding: [1, 5], border: 1 },
     look: { fill: 'rgba(0,0,0,.35)', border: FRAME, radius: 2 },
     text: () => ({ face: 'display', weight: 700, size: 12, color: accent(), align: 'center', whole: true }) },
   { at: '.tk-reply.focus .k', look: () => ({ fill: accent() }), text: { color: KEY_LIT } },
-  { at: '.tk-reply .mark', box: { shrink: 0 }, text: { size: 13, color: INK_DIM, whole: true } },
-  { at: '.tk-reply .asked-mark', box: { padding: [1, 5], border: 1 }, look: { border: alpha(FRAME, 0.3), radius: 2 },
-    text: { size: 10, weight: 600, spacing: 0.8, upper: true } },
-  { at: '.tk-reply.asked', text: { color: 'rgba(255,231,176,.62)' } },
-  { at: '.tk-reply.leave', look: { fill: 'rgba(0,0,0,0)' }, text: { color: INK_DIM } },
-  { at: '.tk-reply.leave.focus', text: { color: INK } },
 ];
 
 export const TALK: Sheet = [...CARD, ...REPLIES];

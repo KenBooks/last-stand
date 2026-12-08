@@ -1,6 +1,6 @@
 // tools/lab `quest`: Hollis's lost-parchment hunt end to end (issue #929), as a player
-// plays it. The wave-10 gate, the marked quest option, the briefing's title, objective
-// and reward, every page taken by E where it lies (seven outdoors, three in rooms),
+// plays it. The wave-10 gate, the talk opening on the briefing's title, objective
+// and reward with its marked reply, every page taken by E where it lies (seven outdoors, three in rooms),
 // the side-panel count ticking to 10 of 10, progress kept across a reload, a different
 // word once done, the circlet on the records' shelf and +2% pace on the hero.
 // The hunt's own modules are new to this branch: where the hunt has it (branch only) its API rides `G.hollisQuest`;
@@ -103,7 +103,14 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     await stand(lab, him.stand, 0);
     await useByE(lab, him, problems);
     if (!await finishReveal(lab)) problems.push('quest: the briefing never offered its replies');
-    const quested = replyButtons().find((b) => (b.querySelector('.tx')?.textContent ?? '').includes('Quest'));
+    // (his talk opens on the briefing itself, with the reply that takes the hunt up)
+    const says = saysText();
+    for (const want of ['Hollis’s Lost Parchments', '10', 'Hollis’s Circlet', '+2%']) {
+      if (!says.includes(want)) problems.push(`quest: the briefing never says "${want}"`);
+    }
+    lines.push(`briefing: title, objective and reward shown (${says.length} chars)`);
+    const take = replyButtons().findIndex((b) => (b.querySelector('.tx')?.textContent ?? '').includes('find them'));
+    const quested = replyButtons()[take];
     if (!quested) {
       problems.push('quest: no quest option past wave 10');
     } else {
@@ -113,23 +120,10 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
       if (options.canary) quested.classList.remove('quest');
       if (!quested.classList.contains('quest')) problems.push('quest: the quest option carries no quest mark (canary)');
     }
-    moments.push(await lab.screen('quest-offer', ['past wave 10: the quest option, marked, and its briefing']));
-    const n = replyButtons().findIndex((b) => (b.querySelector('.tx')?.textContent ?? '').includes('Quest'));
-    if (n >= 0 && n < 9) {
-      await lab.step(1, () => ({ keys: [String(n + 1)] }));
-      if (!await finishReveal(lab)) problems.push('quest: the briefing never showed');
-      const says = saysText();
-      for (const want of ['Hollis’s Lost Parchments', '10', 'Hollis’s Circlet', '+2%']) {
-        if (!says.includes(want)) problems.push(`quest: the briefing never says "${want}"`);
-      }
-      lines.push(`briefing: title, objective and reward shown (${says.length} chars)`);
-      // (take it up: the reply with the quest's act ends the node at questTake)
-      const take = replyButtons().findIndex((b) => (b.querySelector('.tx')?.textContent ?? '').includes('find them'));
-      if (take >= 0) await lab.step(1, () => ({ keys: [String(take + 1)] }));
-      await lab.step(5);
-    }
-    await lab.step(1, () => ({ keys: ['escape'] }));
+    moments.push(await lab.screen('quest-offer', ['past wave 10: the briefing and its marked reply']));
+    if (take >= 0) await lab.step(1, () => ({ keys: [String(take + 1)] }));
     await lab.step(5);
+    if (talkOpen()) problems.push('quest: taking the hunt up left the talk open');
   }
   if (!hq.questStarted()) problems.push('quest: the hunt never started');
   const speedBefore = G.player.stats.moveSpeed;
@@ -253,18 +247,11 @@ export async function quest(lab: Lab, options: QuestOptions): Promise<Report> {
     await stand(lab, him.stand, 0);
     await useByE(lab, him, problems);
     if (await finishReveal(lab)) {
-      const offered = replyButtons().map((b) => b.querySelector('.tx')?.textContent ?? '');
-      if (!offered.some((t) => t.includes('circlet'))) problems.push('quest: no done dialogue option once complete');
-      const n = replyButtons().findIndex((b) => (b.querySelector('.tx')?.textContent ?? '').includes('circlet'));
-      if (n >= 0) {
-        await lab.step(1, () => ({ keys: [String(n + 1)] }));
-        if (!await finishReveal(lab)) problems.push('quest: the done word never showed');
-      }
       const says = saysText();
       if (!says.includes('circlet')) problems.push('quest: done, but Hollis never names the circlet');
       lines.push(`done: "${says.slice(0, 80)}…"`);
       moments.push(await lab.screen('quest-done', ['done: a different word, naming the circlet']));
-    } else problems.push('quest: the done talk never offered its replies');
+    } else problems.push('quest: the done talk never opened');
     await lab.step(1, () => ({ keys: ['escape'] }));
     await lab.step(5);
   }

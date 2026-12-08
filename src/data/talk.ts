@@ -1,16 +1,13 @@
 // What the village's folk say when talked to (ui/screens/talk shows it): each speaker's name, what he is, where his
 // talk starts, and his talk as nodes, each what he says and the replies the hero can pick, each leading to another
-// node or ending it. A card shows his words and the replies together, so he gets right to it (from play: "why do you
-// need to click to get to the next text option... Just get right to it, remove some fluff"): a greeting is one brief
-// line, an answer a line or two, and every answer offers the topics again, none a step back to ask for more. A line or
-// a reply may read the talk's context (`TalkContext`), and a node asked before may say something else the second time
-// (`again`). What's been asked is kept in the hero's profile (`Profile.talk`) and marked. The village's names are
-// read from its data, so none goes stale.
-import { HOUSES } from './houses';
-import { BIOMES } from './biomes';
-import { ENEMIES } from './enemies';
+// node or ending it. A talk opens straight on what can be done (from play: "why do you need to click to get to the
+// next text option... Just get right to it, remove some fluff", then "remove some of the fluff text options"): a line
+// or two, shown with the replies, and a reply only for something the player gets (a quest, a reward, a beer, a trade):
+// no chat, no goodbye (the card's × and Esc close it). A line or a reply may read the talk's context (`TalkContext`),
+// and a node heard before may say something else (`again`). What's been heard is kept in the hero's profile
+// (`Profile.talk`).
 import type { FolkId } from '../ui/guide/folkPortraits';
-import { KEEPER } from './tavern';
+import { ALE_BOOST, KEEPER } from './tavern';
 
 /** What a talk knows as it's had: whether this is the first meeting, and whether a node was heard (in an earlier talk
  *  or this one). */
@@ -38,8 +35,11 @@ export type Said = string | ((c: TalkContext) => string);
  *  (ui/screens/decor). */
 export type TalkAct = 'ale' | 'buyCurio' | 'curios' | 'quest' | 'reward' | 'trade';
 /** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, what it
- *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). */
-export interface TalkReply { text: Said; to: string | null; when?: (c: TalkContext) => boolean; act?: TalkAct; quest?: boolean }
+ *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). One with a `note` is a thing to choose
+ *  (a beer): its name over what it gives, three to a row. */
+export interface TalkReply {
+  text: Said; to: string | null; note?: string; when?: (c: TalkContext) => boolean; act?: TalkAct; quest?: boolean;
+}
 /** A node of a talk: what's said, a paragraph each (`again` instead when it was heard before), and the replies. */
 export interface TalkNode { says: Said[]; again?: Said[]; replies: TalkReply[] }
 /** Someone talked to: his name, what he is, the node his talk starts at, and his nodes. */
@@ -54,73 +54,39 @@ export interface Speaker {
 /** what a line or a reply says in `c` */
 export const said = (s: Said, c: TalkContext): string => (typeof s === 'string' ? s : s(c));
 
-const BYE: TalkReply = { text: 'Farewell.', to: null };
-/** what he can be asked, offered at every node: his three topics, the third the rumour (lab `houses` asks it by its
- *  key), then his quest's own where there's one */
-const TOPICS: TalkReply[] = [
-  { text: 'The village?', to: 'village' },
-  { text: 'The battlegrounds?', to: 'fields' },
-  { text: 'Any rumours?', to: 'rumour' },
-  // (his side quest, once wave 10 stands anywhere: a marked quest option, issue #929)
-  { text: 'A loose page? (Quest)', to: 'quest', when: (c) => c.questAvailable && !c.questDone && !c.questFound, quest: true },
-  // (every page found: handed in to him, and the circlet given, issue #929)
-  { text: 'I found all ten pages. (Quest)', to: 'questHand', when: (c) => c.questFound, quest: true },
-  { text: 'About the circlet. (Quest)', to: 'questDone', when: (c) => c.questDone, quest: true },
-  BYE,
-];
-
+/** Brother Hollis has one thing to give, his hunt for the lost pages (issue #929), so his talk opens where the hunt
+ *  stands: offered, under way, to hand in, done, or not yet to be had. */
 export const HOLLIS: Speaker = {
   id: 'scholar',
   name: 'Brother Hollis',
   title: 'Keeper of the Library',
   portrait: 'scholar',
-  start: (c) => (c.first ? 'meet' : 'back'),
+  start: (c) => (c.questDone ? 'questDone' : c.questFound ? 'questHand' : c.questAvailable ? 'quest' : 'none'),
   nodes: {
-    meet: { says: ['Hollis, keeper of these books. Mind the candle.'], replies: TOPICS },
-    back: { says: ['Back again? Good. Ask away.'], replies: TOPICS },
-    village: {
-      says: [`Odo trades gear, the ${HOUSES.tavern.name} pours ale, the ${HOUSES.records.roomName} keeps your runs, and the great hall changes your hero.`],
-      replies: TOPICS,
-    },
-    fields: {
-      says: [`Bosses: ${ENEMIES.colossus.name} (${BIOMES.crypt.title}) and ${ENEMIES.thornheart.name} (${BIOMES.forest.title}).`,
-        'Bank after a wave, or push on. Die, and all you have not banked is lost.'],
-      replies: TOPICS,
-    },
-    rumour: {
-      says: ['There is a sealed door behind the great hall. The masons swear it is nothing. Masons swear a lot.'],
-      replies: TOPICS,
-    },
-
-    // --- his lost parchments (the side quest, issue #929) ---
+    none: { says: ['Mind the candle. Reach wave 10, and I may have work for you.'], replies: [] },
     quest: {
       says: [(c) => (c.questStarted
         ? `${c.questCount} of ${c.questNeed} pages. Look by water, board, fire, fence, both roads, the stair, and four indoors.`
         : 'Quest: Hollis’s Lost Parchments. Bring me all 10 pages, lost round the village and its houses.'),
       'Reward: Hollis’s Circlet, +2% movement speed for every hero, forever.'],
-      replies: [{ text: 'I’ll find them all.', to: 'questTake', act: 'quest', when: (c) => !c.questStarted, quest: true },
-        ...TOPICS.filter((r) => r.to !== 'quest')],
-    },
-    questTake: {
-      says: ['Look low and look high. Quest taken: 0 of 10 pages.'],
-      replies: TOPICS.filter((r) => r.to !== 'quest'),
+      replies: [{ text: 'I’ll find them all.', to: null, act: 'quest', when: (c) => !c.questStarted, quest: true }],
     },
     // (he holds the circlet out to the hero while this shows: world/scholarRounds.ts `offer`, told by ui/talk.ts)
     questHand: {
       says: ['All ten! The circlet is yours. Not for wearing: set it in your homestead, and every hero moves faster.'],
-      again: ['The circlet still waits for you.'],
-      replies: [{ text: 'Take the circlet.', to: null, act: 'reward', quest: true }, { text: 'Not yet.', to: null }],
+      replies: [{ text: 'Take the circlet.', to: null, act: 'reward', quest: true }],
     },
     questDone: {
       says: ['The circlet rests in your homestead: +2% movement speed for every hero, forever.'],
-      replies: TOPICS,
+      replies: [],
     },
   },
 };
 
-/** The tavern's keeper (entities/models/keeper.ts): a free ale offered, and a word about his house. */
-const BEER: TalkReply = { text: 'A free beer, please.', to: null, act: 'ale' };
-const DONE: TalkReply = { text: 'Another time.', to: null };
+/** The tavern's keeper (entities/models/keeper.ts): his free beers, each its name and what it gives. */
+const BEERS: TalkReply[] = [
+  { text: 'Oakheart Ale', note: `+${Math.round(ALE_BOOST.life * 100)}% max health`, to: null, act: 'ale' },
+];
 export const TUNWELL: Speaker = {
   id: 'keeper',
   name: KEEPER.name,
@@ -129,12 +95,8 @@ export const TUNWELL: Speaker = {
   start: () => 'start',
   nodes: {
     start: {
-      says: ['Come in! First one is on the house.'],
-      replies: [BEER, { text: 'About this place?', to: 'house' }, DONE],
-    },
-    house: {
-      says: ['Form a party at the round table by the hearth. The board by the door has the notices.'],
-      replies: [BEER, DONE],
+      says: [`On the house! It lasts the first ${ALE_BOOST.waves} waves of your next run.`],
+      replies: BEERS,
     },
   },
 };
@@ -144,7 +106,6 @@ export const TUNWELL: Speaker = {
  *  a Curios choice). His id is his counter's object's, which opens it (data/houses/merchant.ts). */
 const TRADE: TalkReply = { text: 'Show me your gear.', to: null, act: 'trade' };
 const CURIOS: TalkReply = { text: 'Show me your curios.', to: null, act: 'curios', when: (c) => c.curiosLeft > 0 };
-const SO_LONG: TalkReply = { text: 'Not today.', to: null };
 export const ODO: Speaker = {
   id: 'shopCounter',
   name: 'Odo',
@@ -155,16 +116,12 @@ export const ODO: Speaker = {
     start: {
       says: [(c) => (c.curiosLeft > 0 ? 'Gear for gear, no coin. What will it be?'
         : 'Gear for gear, no coin. Curios are sold out today.')],
-      replies: [TRADE, CURIOS, { text: 'About the curios?', to: 'curios' }, SO_LONG],
-    },
-    curios: {
-      says: ['Up to four a day, fresh every day. What you buy goes to your homestead’s living room.'],
-      replies: [TRADE, CURIOS, SO_LONG],
+      replies: [TRADE, CURIOS],
     },
     ask: {
       says: [(c) => `The ${c.curio?.name ?? 'piece'}: ${c.curio?.price ?? 'gear'}, or gear worth as much. No change given.`],
       replies: [{ text: 'I\'ll take it.', to: null, act: 'buyCurio' },
-        { text: 'Show me your other curios.', to: null, act: 'curios' }, TRADE, SO_LONG],
+        { text: 'Show me your other curios.', to: null, act: 'curios' }, TRADE],
     },
   },
 };

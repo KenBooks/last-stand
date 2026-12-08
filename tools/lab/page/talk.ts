@@ -1,14 +1,12 @@
-// tools/lab `talk`: a whole conversation with the library's Brother Hollis, as a player has it (src/ui/screens/talk,
-// what he says in src/data/talk.ts). Walked into the library and up to his table, E opens the talk at a first meeting's
-// start: what he says and the replies must be up together as the card opens, with no click or wait between, a nod to
-// it, and his face turned up to the hero. Then asked through by every way a player picks: a number's key, the arrows
-// and Enter, the mouse on a reply, a finger's tap, and Leave clicked; each node he goes to must be the reply's, its
-// replies up at once. Talked to again with the talk's memory kept in the profile (read back from storage): a visit
-// after the first starts otherwise, and a topic asked before is marked asked. Every state's card and replies must lie
-// within the window, each reply its own at its middle. And the frame's cost with the card up, against without it (the
-// browser's own clock). `--canary` takes the replies from the card as it opens, pushes Leave off the window's foot and
-// puts back the kit's old hit order, under which the card's ×, clicked and tapped (`talkClose.ts`), closed nothing:
-// each must be found.
+// tools/lab `talk`: the talks with the library's Brother Hollis and with Odo, as a player has them (src/ui/screens/talk,
+// what they say in src/data/talk.ts). Walked into the library and up to his table, E opens Hollis's talk for a hero who
+// has never fought: what he says is up as the card opens, with nothing to click or wait through, a nod to it, and his
+// face turned up to the hero; there's nothing to pick, and Enter ends it. Past wave 10 it opens on his hunt's briefing
+// and its marked reply, taken by a finger's tap. Odo's replies are then picked by the arrows and Enter, by the mouse
+// and by a number's key. Every card and reply must lie within the window, each reply its own at its middle. And the
+// frame's cost with the card up, against without it (the browser's own clock). `--canary` takes the words from the card
+// as it opens, pushes the card off the window's foot and puts back the kit's old hit order, under which the card's ×,
+// clicked and tapped (`talkClose.ts`), closed nothing: each must be found.
 import { Vec3 } from './sceneApi.ts';
 import { plantLayout } from './kitPlant';
 import { boxOf, elementUnder, realWait, type Lab, type PagePoint, type Pictured, type Report } from './lab';
@@ -127,11 +125,10 @@ async function shownAtOnce(lab: Lab, s: Scholar): Promise<Shown> {
   return { node, lines, replies, nods, facing: offHero(s) };
 }
 
-/** What's wrong with a node's showing: no words or replies as it opened, no nod, his face away. */
+/** What's wrong with a node's showing: no words as it opened, no nod, his face away. */
 function shownProblems(r: Shown): string[] {
   const problems: string[] = [];
   if (!r.lines) problems.push(`talk: "${r.node}" opened with nothing said`);
-  if (!r.replies) problems.push(`talk: "${r.node}" opened with no replies offered`);
   if (r.nods !== 1) problems.push(`talk: "${r.node}": ${r.nods} nods (1)`);
   if (r.facing > LOOKED.at) problems.push(`talk: at "${r.node}" his face is ${r.facing.toFixed(0)}° off the hero (at most ${LOOKED.at})`);
   return problems;
@@ -187,6 +184,38 @@ async function frameCost(lab: Lab): Promise<{ mean: number; worst: number }> {
   return { mean: times.reduce((a, b) => a + b, 0) / times.length, worst: times[times.length - 1] };
 }
 
+/** Odo's talk at his counter, his replies picked by the arrows and Enter, the mouse and a number's key: each must open
+ *  what it says (his curios, his trade), which is put away again. */
+async function odoPicked(lab: Lab): Promise<{ lines: string[]; problems: string[] }> {
+  const lines: string[] = [], problems: string[] = [];
+  const odo = villageObject('shopCounter')!;
+  await stand(lab, odo.stand, Math.PI);
+  await lab.step(60);
+  const open = (id: string): boolean => !document.getElementById(id)!.classList.contains('hidden');
+  for (const way of ['arrows', 'mouse', 'number'] as const) {
+    await useByE(lab, odo, problems);
+    await lab.step(10);
+    problems.push(...layoutProblems(`Odo, by the ${way}`));
+    const want = way === 'mouse' ? { reply: 'Show me your gear.', screen: 'merchant' } : { reply: 'Show me your curios.', screen: 'decor-buy' };
+    const button = replyNamed(want.reply, problems);
+    if (!button) break;
+    if (way === 'mouse') await lab.clickOn(button);
+    else if (way === 'number') await lab.step(1, () => ({ keys: [button.querySelector('.k')!.textContent!] }));
+    else {
+      await lab.step(1, () => ({ keys: ['arrowdown'] }));
+      await lab.step(2);
+      await lab.step(1, () => ({ keys: ['enter'] }));
+    }
+    await lab.step(10);
+    const came = !talkOpen() && open(want.screen);
+    lines.push(`Odo's "${want.reply}" by the ${way}: ${came ? 'opened' : 'did not open'}`);
+    if (!came) problems.push(`talk: Odo's "${want.reply}" by the ${way} opened nothing`);
+    await lab.step(1, () => ({ keys: ['escape'] }));
+    await lab.step(10);
+  }
+  return { lines, problems };
+}
+
 /** `lab talk`. */
 export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
   await toVillage(lab);
@@ -238,24 +267,24 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     nodded = scholarTalk.lines;
     await useByE(lab, him, problems);
     if (!talkOpen()) return { text: 'E at his table opened no talk', problems: [...problems, 'talk: E at his table opened no talk'] };
-    if (talkNode() !== 'meet') problems.push(`talk: a first meeting began at "${talkNode()}", not "meet"`);
-    // (the canary: the replies taken from the card as it opens, which must be found, then put back)
-    const list = document.querySelector('#talk .tk-replies')!;
-    const taken = options.canary ? [...list.children] : [];
-    if (options.canary) list.replaceChildren();
+    if (talkNode() !== 'none') problems.push(`talk: a hero who never fought began at "${talkNode()}", not "none"`);
+    // (the canary: his words taken from the card as it opens, which must be found, then put back)
+    const said = document.querySelector('#talk .tk-says')!;
+    const taken = options.canary ? [...said.children] : [];
+    if (options.canary) said.replaceChildren();
     const meet = await shownAtOnce(lab, s);
-    list.append(...taken);
-    lines.push(`first meeting: ${shownLine(meet)}`, `  says: ${saysText()}`, `  offered: ${offered()}`);
+    said.append(...taken);
+    lines.push(`first meeting: ${shownLine(meet)}`, `  says: ${saysText()}`);
     problems.push(...shownProblems(meet), ...layoutProblems('first meeting'));
+    if (meet.replies) problems.push(`talk: ${meet.replies} replies offered to a hero who has never fought`);
     const photo = document.querySelector<HTMLCanvasElement>('#talk .tk-photo')!;
     const pictured = document.querySelector('#talk .tk-portrait')!.classList.contains('pictured');
     lines.push(`his portrait: made ${waited} frames after he was stood by, ${pictured ? 'shown' : 'not shown'} in the oval, `
       + `${photo.width}x${photo.height} px`);
     if (!pictured || !photo.width) problems.push('talk: his portrait isn\'t shown in the oval at a first meeting');
-    const leaveReply = document.querySelector<HTMLElement>('#talk .tk-reply.leave');
-    if (options.canary && leaveReply) unplant = await plantLayout(lab, leaveReply, { down: innerHeight });
+    if (options.canary) unplant = await plantLayout(lab, card(), { down: innerHeight });
     const open = await frameCost(lab);
-    moments.push(await lab.screen('talk-first-meeting', ['a first meeting: his greeting and the replies together']));
+    moments.push(await lab.screen('talk-first-meeting', ['a first meeting: his line, up with the card']));
     moments.push(lab.picture('talk-hollis-looks-up', ['back', 'right'], ['talked to: looked up from his book at the hero'], { at: faceOf(), distance: 0.9 }));
     if (options.canary) {
       problems.push(...layoutProblems('canary'));
@@ -312,67 +341,35 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
       moments.push(await lab.screen('talk-slow-walk', ['walking with the talk up, at half pace']));
     }
 
-    // --- the village: by the number's key; then the battlegrounds by the arrows and Enter ---
-    await lab.step(1, () => ({ keys: ['1'] }));
-    const village = await shownAtOnce(lab, s);
-    lines.push(`  ${shownLine(village)}`, `  says: ${saysText()}`);
-    problems.push(...shownProblems(village));
-    if (village.node !== 'village') problems.push(`talk: key 1 went to "${village.node}", not "village"`);
-    await lab.step(1, () => ({ keys: ['arrowdown'] }));
-    await lab.step(12);
-    const focused = document.querySelector('#talk .tk-reply.focus .tx')?.textContent ?? 'none';
-    if (focused !== 'The battlegrounds?') problems.push(`talk: the arrow down put the focus on "${focused}", not "The battlegrounds?"`);
-    moments.push(await lab.screen('talk-choice', [`the arrow down: "${focused}" lit, Enter next picks it`]));
+    // --- Enter ends a talk with nothing to pick; 4 s on he's back at his book ---
     await lab.step(1, () => ({ keys: ['enter'] }));
-    const fields = await shownAtOnce(lab, s);
-    lines.push(`  ${shownLine(fields)}`, `  says: ${saysText()}`);
-    problems.push(...shownProblems(fields));
-    if (fields.node !== 'fields') problems.push(`talk: Enter on "${focused}" went to "${fields.node}", not "fields"`);
-
-    // --- the rumour: by the mouse ---
-    const strange = replyNamed('Any rumours?', problems);
-    if (strange) await lab.clickOn(strange);
-    const rumour = await shownAtOnce(lab, s);
-    lines.push(`  ${shownLine(rumour)}`, `  says: ${saysText()}`);
-    problems.push(...shownProblems(rumour), ...layoutProblems('the rumour'));
-    if (!/behind the great hall/.test(saysText())) problems.push(`talk: the rumour spoke of no door behind the great hall: "${saysText().slice(0, 80)}"`);
-    moments.push(await lab.screen('talk-rumour', ['the rumour of the door behind the great hall']));
-    const leave = replyButtons().at(-1);
-    if (!leave?.classList.contains('leave')) problems.push('talk: the last reply is no Leave');
-    if (leave) await lab.clickOn(leave);
     await lab.step(5);
-    if (talkOpen()) problems.push('talk: Leave clicked left the talk open');
-    if (scholarTalk.talking) problems.push('talk: Leave clicked left him talked to');
+    if (talkOpen()) problems.push('talk: Enter left a talk with nothing to pick open');
+    if (scholarTalk.talking) problems.push('talk: the talk ended left him talked to');
     await lab.step(240);
     const away = offHero(s);
-    moments.push(lab.picture('talk-hollis-reads-again', ['back', 'right'], ['4 s after Leave: back at his book'], { at: faceOf(), distance: 0.9 }));
-    lines.push(`left by Leave: closed, and 4 s on his face ${away.toFixed(0)}° off the hero (back to his book)`);
-    if (away < LOOKED.away) problems.push(`talk: 4 s after Leave he still looked at the hero (${away.toFixed(0)}°)`);
+    moments.push(lab.picture('talk-hollis-reads-again', ['back', 'right'], ['4 s after: back at his book'], { at: faceOf(), distance: 0.9 }));
+    lines.push(`left by Enter: closed, and 4 s on his face ${away.toFixed(0)}° off the hero (back to his book)`);
+    if (away < LOOKED.away) problems.push(`talk: 4 s after he still looked at the hero (${away.toFixed(0)}°)`);
 
     // --- remembered: read back from storage ---
     const kept = peekProfile(G.profile.classId, saveSlot())?.talk?.scholar;
-    const heardWant = ['meet', 'village', 'fields', 'rumour'];
     lines.push(`kept in the profile: ${kept ? `${kept.visits} visit, heard ${kept.heard.join(', ')}` : 'nothing'}`);
     if (!kept || kept.visits !== 1) problems.push(`talk: the profile kept ${kept?.visits ?? 'no'} visits, not 1`);
-    for (const n of heardWant) if (!kept?.heard.includes(n)) problems.push(`talk: the profile forgot "${n}" was heard`);
 
-    // --- a visit after: by a finger ---
+    // --- past wave 10: straight onto the briefing, its reply tapped ---
+    Object.assign(G.profile.records, { runs: 3, bestWave: 12, banked: 1 });
     nodded = scholarTalk.lines;
     await useByE(lab, him, problems);
-    if (talkNode() !== 'back') problems.push(`talk: a visit after began at "${talkNode()}", not "back"`);
-    const back = await shownAtOnce(lab, s);
-    lines.push(`a visit after: ${shownLine(back)}`, `  says: ${saysText()}`, `  offered: ${offered()}`);
-    problems.push(...shownProblems(back), ...layoutProblems('a visit after'));
-    const asked = replyNamed('Any rumours?', problems);
-    if (asked && !asked.classList.contains('asked')) problems.push('talk: the rumour, asked before, isn\'t marked asked');
-    moments.push(await lab.screen('talk-visit-after', ['a visit after: greeted again, the topics asked before marked']));
-    if (asked) await lab.tap(await drawnMiddle(lab, asked));
-    await lab.step(2);
-    if (talkNode() !== 'rumour') problems.push(`talk: the rumour tapped went to "${talkNode()}"`);
-    await lab.step(1, () => ({ keys: ['escape'] }));
+    if (talkNode() !== 'quest') problems.push(`talk: past wave 10 began at "${talkNode()}", not "quest"`);
+    const brief = await shownAtOnce(lab, s);
+    lines.push(`past wave 10: ${shownLine(brief)}`, `  says: ${saysText()}`, `  offered: ${offered()}`);
+    problems.push(...shownProblems(brief), ...layoutProblems('the briefing'));
+    moments.push(await lab.screen('talk-briefing', ['past wave 10: the briefing and its reply, no click between']));
+    const take = replyNamed('I’ll find them all.', problems);
+    if (take) await lab.tap(await drawnMiddle(lab, take));
     await lab.step(5);
-    if (talkOpen()) problems.push('talk: Esc left the talk open');
-    if (G.menuOpen) problems.push('talk: the Esc that ended the talk opened the pause menu');
+    if (talkOpen()) problems.push('talk: the hunt tapped left the talk open');
 
     // --- talked to before his portrait is made, its first try failing: a spinner in the oval, then his face, and
     // never a drawing (from play: the card showed a cartoon of him where his picture came back empty) ---
@@ -423,6 +420,9 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
     await lab.until(() => G.arena.room === 'merchant', 600, "Odo's shop never opened");
     await lab.step(15);
     faces.push(faceChecked('odo', 'Odo'));
+    const picked = await odoPicked(lab);
+    lines.push(...picked.lines);
+    problems.push(...picked.problems);
     enterRoom('tavern');
     await lab.until(() => G.arena.room === 'tavern', 600, 'the tavern never opened');
     await lab.step(15);
@@ -447,11 +447,11 @@ export async function talk(lab: Lab, options: TalkOptions): Promise<Report> {
       }
     }
     if (options.canary) {
-      const caught = { late: problems.some((p) => p.includes('opened with no replies offered')),
+      const caught = { late: problems.some((p) => p.includes('opened with nothing said')),
         leave: problems.some((p) => p.includes('(canary)') && p.includes('leaves the window')),
         close: problems.some((p) => p.includes('× clicked left the talk open')) };
-      lines.push(`canary: no replies as the card opens ${caught.late ? 'caught' : 'went unseen'}; Leave off the window ${caught.leave ? 'caught' : 'went unseen'}; the ×'s old hit order ${caught.close ? 'caught' : 'went unseen'}`);
-      const missed = [...(caught.late ? [] : ['talk: the canary\'s missing replies went unseen']), ...(caught.leave ? [] : ['talk: the canary\'s Leave off the window went unseen']),
+      lines.push(`canary: nothing said as the card opens ${caught.late ? 'caught' : 'went unseen'}; the card off the window ${caught.leave ? 'caught' : 'went unseen'}; the ×'s old hit order ${caught.close ? 'caught' : 'went unseen'}`);
+      const missed = [...(caught.late ? [] : ['talk: the canary\'s missing words went unseen']), ...(caught.leave ? [] : ['talk: the canary\'s card off the window went unseen']),
         ...(caught.close ? [] : ['talk: the canary\'s old hit order for the × went unseen']),
         ...problems.filter((p) => p.startsWith('canary: '))];
       return { text: lines.join('\n'), problems: missed, moments };

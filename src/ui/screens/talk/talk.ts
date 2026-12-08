@@ -1,10 +1,9 @@
 // Talking to the village's folk (`#talk`, opened by using one: data/talk.ts has what each says): a card at the foot of
 // the screen, his portrait and name plate beside what he says and the replies to pick, all shown together as the card
-// opens and as each answer comes (from play: "why do you need to click to get to the next text option, dont want to do
-// that"). Each reply is a button: a click, a tap, its number's key, or the arrows and Enter. Leave is always the last,
-// and a reply already asked is marked. A reply leads on to what he says next, or ends the talk; Escape ends it too
-// (main.ts). What was asked, and how many times they've talked, is kept in the hero's profile (`Profile.talk`): a
-// first meeting and a visit after start differently.
+// opens (from play: "why do you need to click to get to the next text option, dont want to do that"). Each reply is a
+// button: a click, a tap, its number's key, or the arrows and Enter; some talks have none. A reply leads on to what he
+// says next, or ends the talk; the × and Escape (main.ts) end it too. What was heard, and how many times they've
+// talked, is kept in the hero's profile (`Profile.talk`).
 import { scrollToTop } from '../../kit/drawn';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
 import { sfx } from '../../../core/audio';
@@ -64,8 +63,8 @@ function initTalk(onChange: (on: boolean, id: string) => void, onLine: () => voi
 
 /** Whether a talk is up. */
 export const talkOpen = (): boolean => idOpen('talk');
-/** Whether the replies are offered: as soon as the talk is up (a harness reads it). */
-export const talkAnswerable = (): boolean => talkOpen() && replies.length > 0;
+/** Whether the talk can be answered: as soon as it's up (a harness reads it). */
+export const talkAnswerable = (): boolean => talkOpen();
 /** The node the talk is at (a harness reads it). */
 export const talkNode = (): string => node;
 
@@ -119,13 +118,16 @@ export function closeTalk(): void {
   changed(false, id);
 }
 
-/** The keys while it's up: a reply's number picks it, the arrows move the focus, Space or Enter picks the one in it. */
+/** The keys while it's up: a reply's number picks it, the arrows move the focus, Space or Enter picks the one in it,
+ *  or ends a talk with nothing to pick. */
 export function talkKeys(): void {
   if (!talkOpen() || !speaker) return;
+  const enter = wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space');
+  if (!replies.length) { if (enter) closeTalk(); return; }
   for (let i = 0; i < replies.length && i < 9; i++) if (wasPressed(String(i + 1))) { pick(i); return; }
   if (wasPressed('arrowdown') || wasPressed('arrowright')) setFocus((focus + 1) % replies.length);
   else if (wasPressed('arrowup') || wasPressed('arrowleft')) setFocus((focus + replies.length - 1) % replies.length);
-  else if (wasPressed('enter') || wasPressed('numpadenter') || wasPressed('space')) pick(focus);
+  else if (enter) pick(focus);
 }
 
 /** The talk at node `to`: what he says there (again's, where it was heard before) and its replies, shown at once. */
@@ -155,33 +157,30 @@ function go(to: string): void {
   spoke();
 }
 
-const LEAVE_MARK = '↩';
 /** the node Hollis gives the circlet at (data/talk.ts): his hand held out with it while it shows */
 const OFFERED_AT = 'questHand';
 
-/** The replies laid out as buttons: each with its number's key, one asked before marked, Leave last. */
+/** The replies laid out as buttons, each with its number's key; one with a note under its name, three to a row. */
 function offer(): void {
   if (!context) return;
   const list = $('#talk .tk-replies');
   list.innerHTML = '';
+  list.classList.toggle('choices', replies.some((r) => r.note));
+  const span = (name: string, words: string): HTMLSpanElement => {
+    const e = document.createElement('span');
+    e.className = name;
+    e.textContent = words;
+    return e;
+  };
   replies.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'tk-reply';
     b.dataset.reply = String(i);
-    const leave = r.to === null;
-    const asked = !leave && context!.heard(r.to!);
-    b.classList.toggle('leave', leave);
-    b.classList.toggle('asked', asked);
     b.classList.toggle('quest', !!r.quest);
-    const key = document.createElement('span');
-    key.className = 'k';
-    key.textContent = String(i + 1);
-    const text = document.createElement('span');
-    text.className = 'tx';
-    text.textContent = said(r.text, context!);
-    b.append(key, text);
-    if (leave) b.insertAdjacentHTML('beforeend', `<span class="mark" aria-hidden="true">${LEAVE_MARK}</span>`);
-    if (asked) b.insertAdjacentHTML('beforeend', '<span class="mark asked-mark">asked</span>');
+    b.classList.toggle('choice', !!r.note);
+    const text = span('tx', r.note ? '' : said(r.text, context!));
+    if (r.note) text.append(span('nm', said(r.text, context!)), span('note', r.note));
+    b.append(span('k', String(i + 1)), text);
     list.append(b);
   });
   setFocus(0);
