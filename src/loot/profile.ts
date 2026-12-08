@@ -22,6 +22,8 @@ import { emit } from '../events';
 import { forgetSaves, keptSave } from './savesKept';
 
 const KEY = (classId: string, slot?: number) => saveKey(`last-stand.profile.${classId}.v1`, slot);
+/** The storage key of a class's profile in the save slot in use, or in `slot`. */
+export const profileKey = (classId: string, slot?: number): string => KEY(classId, slot);
 /** the single profile from before there were classes to choose from: the mage's (in slot 1) */
 const LEGACY = 'last-stand.profile.v1';
 const CLASS_COOKIE = 'last-stand-class';

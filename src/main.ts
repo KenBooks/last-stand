@@ -62,7 +62,7 @@ import { initDuel, quitDuel, setupNow, type DuelSetup } from './game/duel';
 import { updateDuelHud, showDuelResult, hideDuelResult } from './ui/duelHud';
 import { standGhost, standGhostInSteps, updateGhost, ghostsWarmed, ghostBiome } from './game/ghost';
 import { showMerchant } from './ui/screens/merchant/merchant';
-import { clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, seatEveryFolk, updateRooms, writeRecords } from './game/rooms';
+import { clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, roomHere, seatEveryFolk, updateRooms, writeHome, writeRecords } from './game/rooms';
 import { inOwnHouseRoom } from './game/home';
 import { initVillage, prepareLamps, updateVillage, closedFrom, inYard, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, holdUse, holdShare } from './game/village';
 import { seenShareAt } from './core/sight';
@@ -76,6 +76,7 @@ import { hourNow, holdHour } from './game/clock';
 import { initSaves, savesOpen, savesBack, openSaves, refreshSaves } from './ui/saves';
 import { askConflicts, renderCloudBar, showGoogleLanding } from './ui/cloudSaves';
 import { googleLanding, initCloud } from './loot/cloud';
+import { onHeroWrittenElsewhere } from './loot/heroElsewhere';
 import { enterPhoto, initPhoto, photoAllowed, photoFrame, photoKeys, photoOn } from './ui/photo';
 import { landscapeOnly } from './ui/landscape';
 import { initHeroSelect, openHeroSelect, closeHeroSelect, heroSelectOpen, heroSelectKeys, heroSelectShift, heroSelectSlotSwitched, placeChoice } from './ui/heroSelect';
@@ -351,6 +352,8 @@ async function boot() {
     changed: () => { if (savesOpen()) renderCloudBar(); },
     loaded: loadingLeft,
   });
+  // another tab saving the hero played here: played from its save (loot/heroElsewhere.ts), or ours would undo it
+  onHeroWrittenElsewhere(() => G.player.cls.id, () => G.mode === 'menu' && !tradeBusy(), heroWrittenElsewhere);
   initReadying();
   // (the fight's loading bar rastered under the loading screen too, hidden as the lobby is entered: ui/readying.ts)
   layOutReadyingAhead();
@@ -1102,6 +1105,17 @@ function cloudCameDown(classes: string[], useSlot: (n: number) => void): void {
     sendLobbyChoice();
   }
   if (savedClass(playing) !== playing) useSlot(1);
+}
+
+/** The hero played here saved by another tab of the game: built again from that save, as a cloud download of him is
+ *  (`cloudCameDown`), and the house's curios dressed again where he stands in it. */
+function heroWrittenElsewhere(): void {
+  const playing = G.player.cls.id;
+  swapHero(playing);
+  heroSelectSlotSwitched(playing);
+  renderMenu();
+  sendLobbyChoice();
+  if (roomHere() === 'home') writeHome();
 }
 
 /** The floor the camera follows `p` on: in the village the one he stands on (its terrace, a stair). */
