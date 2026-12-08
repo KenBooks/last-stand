@@ -11,7 +11,8 @@ export default {
     + 'stock, a trade one common short held off and refused, one with enough made and saved, the stock one fewer, his '
     + 'restock after three runs; the screen as drawn holding still from ware to ware, the stash full and empty, an '
     + 'empty inventory\'s card drawn whole; PR 1025\'s preview gear seeded on its host alone, every hero given a trade '
-    + 'each way; Odo pictured close and over the shoulder); `--canary` puts the piece bought '
+    + 'each way; its Curios tab within the window and as large as the trade; '
+    + 'Odo pictured close and over the shoulder); `--canary` puts the piece bought '
     + 'back in his stock, leaves the stash dimmed with a ware chosen, lets the deal\'s card follow its ware and draws '
     + 'the empty card as words, and takes any PR\'s preview for PR 1025\'s.',
   help: "Odo's trade at his counter: the screen within the window and his full stock, a trade one common short "

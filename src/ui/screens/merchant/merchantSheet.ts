@@ -13,6 +13,7 @@ import { drawModal, finger } from '../../modalSheet';
 import { FRAME, INK, INK_DIM, alpha } from '../../kit/theme';
 import { mediaQuery } from '../../controlsSheet';
 import { CARDS } from '../../tooltipPanel';
+import { CURIOS } from '../decor/decorSheet';
 import { uiScales } from '../../scale';
 import type { Panel } from '../../kit/panel';
 import type { Sheet } from '../../kit/sheet';
@@ -76,6 +77,7 @@ const FRAMEWORK: Sheet = [
   { at: '.mc-box .sm-title', box: { margin: 0 }, text: () => ({ size: SHORT() ? 22 : 28, align: 'start' }) },
   { at: '.mc-sub', box: () => ({ margin: 0, display: SHORT() ? 'none' : 'flex' }),
     text: { size: 14, italic: true, color: INK_DIM, align: 'start' } },
+  { at: '.mc-sub.off', look: { opacity: 0, keepsTexts: true } },
   { at: '.mc-cols', flex: true, box: () => (UPRIGHT()
     ? { direction: 'column', gap: SHORT() ? 5 : 8 }
     : { direction: 'row', gap: 12, alignItems: 'stretch' }) },
@@ -83,6 +85,17 @@ const FRAMEWORK: Sheet = [
     basis: UPRIGHT() ? 'auto' : 0 }) },
   { at: '.mc-left', box: () => ({ grow: UPRIGHT() ? 0 : 1.55 }) },
   { at: '.mc-right', box: () => ({ grow: UPRIGHT() ? 0 : 1 }) },
+];
+
+/** The tabs, and the two pages under them laid in one row, the second pulled back over the first, the one not shown
+ *  unseen and taking nothing, so the box keeps the larger's size. */
+const PAGES: Sheet = [
+  { at: '.mc-tabs button', box: () => ({ minWidth: 140, minHeight: TOUCH() ? finger(40) : undefined }),
+    text: { size: 16 } },
+  { at: '.mc-pages', flex: true, box: { direction: 'row', alignItems: 'stretch' } },
+  { at: '.mc-page', box: { width: '100%', shrink: 0, minWidth: 0 } },
+  { at: '.mc-page + .mc-page', box: { margin: [0, 0, 0, '-100%'] } },
+  { at: '.mc-page.off', shut: true, look: { opacity: 0, keepsTexts: true } },
 ];
 
 /** The steps: framed, each with its numbered disc, the next lit, those before ticked. */
@@ -181,5 +194,5 @@ const DEAL: Sheet = [
 
 /** Odo's trade drawn by the engine from now on, the page's out of sight. */
 export function drawMerchant(): void {
-  drawModal('merchant', [...FRAMEWORK, ...STEPS, ...PIECES, ...DEAL]);
+  drawModal('merchant', [...FRAMEWORK, ...PAGES, ...STEPS, ...PIECES, ...DEAL, ...CURIOS]);
 }

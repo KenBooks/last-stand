@@ -177,8 +177,8 @@ export const PIECE_ROOM = { across: 0.3, deep: 0.24, tall: 0.34 };
  *  door, +z). */
 export interface Placed { x: number; z: number; turn: number }
 
-/** The shop's own furniture a spot is on: the display table by the door and the grand plinth beyond the counter. */
-export type ShopOn = 'table' | 'plinth';
+/** The shop's own furniture a spot is on: the display table, a slim stand and the grand plinth. */
+export type ShopOn = 'table' | 'stand' | 'plinth';
 
 /**
  * A spot of Odo's shop (the shop's frame): the furniture it's on, its middle on that top (x, the top's height, z), the
@@ -193,34 +193,38 @@ export interface ShopSpotDef {
   stand: readonly [number, number]; grand?: true; scale?: number;
 }
 
-/** the display table by the door (world/houses/merchant.ts): its middle, and its runner's top, where its curios stand;
- *  its three spots (the table's frame, m): a grand one at the west end (the helm on its carved head stood there), two
- *  plain ones towards the east, staggered back and front about the candle; where the hero stands to buy, before the
- *  table on the room's side (its back to the wall of arms) */
-export const SHOP_TABLE = { x: -1.6, z: 1.4, top: 0.797 };
-const TABLE_SPOTS: readonly { at: readonly [number, number]; grand?: true }[] = [
-  { at: [-0.26, 0.02], grand: true }, { at: [0.1, -0.12] }, { at: [0.34, 0.13] },
-];
-/** the hero's place before each of the display table's spots (m off the table's front edge, toward the room) */
-const TABLE_BEFORE = 0.75;
-/** the grand plinth on the shop's floor, a stone block with a cap (its top's height, its breadth), in the back corner
- *  beyond the east end of Odo's counter, turned to the room's middle, the hero's place to buy a step in front */
+/** the display table (world/houses/merchant.ts): its middle, and its runner's top, where its curio stands. Up toward
+ *  the west end of Odo's counter: by the door it crowded the way in (from play, Kenneth's: "move it a bit close to
+ *  counter, seems too cluttered so close to entry") */
+export const SHOP_TABLE = { x: -1.75, z: -0.4, top: 0.797 };
+/** the hero's place to buy before the table (m off its front edge, on the door's side, where the tag faces) */
+const TABLE_BEFORE = 0.5;
+/** the grand plinth on the shop's floor, a stone block with a cap, and a plain piece's stand, slimmer and taller so a
+ *  small piece is seen (each its top's height and its breadth) */
 export const SHOP_PLINTH = { top: 0.5, wide: 0.6 };
-const PLINTH = { at: [3.75, -2.9] as const, turn: -0.55, stand: [3.15, -2.2] as const };
+export const SHOP_STAND = { top: 0.84, wide: 0.34 };
 
-/** Every spot of the shop, in the order they're numbered (`shopDecor0`...): three on the display table, then the grand
- *  plinth: four pieces at a time (from Victor's review of #1076: "should be fewer at a time... to give more value,
- *  like 3-4"; two stands of three, two plinths and the mantel's two stood there before). */
+/** Every spot of the shop, in the order they're numbered (`shopDecor0`...), each in a place of its own (from play,
+ *  Kenneth's: "Curios should not be just placed on that one table, different spots"; three of the four stood on the
+ *  display table before): the display table's grand one, a stand before the counter's east end, a stand in the back
+ *  corner beyond its west end and the grand plinth in the corner beyond its east end. Four pieces at a time (from
+ *  Victor's review of #1076: "should be fewer at a time... to give more value, like 3-4"). */
 export const SHOP_SPOT_DEFS: readonly ShopSpotDef[] = [
-  ...TABLE_SPOTS.map((t): ShopSpotDef => ({
-    on: 'table', at: [SHOP_TABLE.x + t.at[0], SHOP_TABLE.top, SHOP_TABLE.z + t.at[1]], turn: 0,
-    room: t.grand ? [0.44, 0.44] : [0.3, 0.28],
-    stand: [SHOP_TABLE.x + t.at[0], SHOP_TABLE.z - 0.3 - TABLE_BEFORE],
-    ...(t.grand ? { grand: true as const, scale: GRAND_SCALE } : {}),
-  })),
   {
-    on: 'plinth', at: [PLINTH.at[0], SHOP_PLINTH.top, PLINTH.at[1]], turn: PLINTH.turn,
-    room: [SHOP_PLINTH.wide, SHOP_PLINTH.wide], stand: PLINTH.stand, grand: true, scale: GRAND_SCALE,
+    on: 'table', at: [SHOP_TABLE.x - 0.08, SHOP_TABLE.top, SHOP_TABLE.z], turn: 0, room: [0.5, 0.44],
+    stand: [SHOP_TABLE.x - 0.08, SHOP_TABLE.z + 0.3 + TABLE_BEFORE], grand: true, scale: GRAND_SCALE,
+  },
+  {
+    on: 'stand', at: [1.95, SHOP_STAND.top, -0.55], turn: -0.2, room: [SHOP_STAND.wide, SHOP_STAND.wide],
+    stand: [1.82, 0.1],
+  },
+  {
+    on: 'stand', at: [-3.5, SHOP_STAND.top, -2.7], turn: 0.55, room: [SHOP_STAND.wide, SHOP_STAND.wide],
+    stand: [-3.1, -2.05],
+  },
+  {
+    on: 'plinth', at: [3.75, SHOP_PLINTH.top, -2.9], turn: -0.55, room: [SHOP_PLINTH.wide, SHOP_PLINTH.wide],
+    stand: [3.15, -2.2], grand: true, scale: GRAND_SCALE,
   },
 ];
 /** how many pieces his shop shows at once */
@@ -233,6 +237,13 @@ export const shopSpotTop = (i: number): number => SHOP_SPOT_DEFS[i].at[1];
  *  "every couple waves... thats too often, low value"): the stock is the day's, counted from the epoch, the same
  *  for every game on that day, and in co-op the host's day. */
 export const RESTOCK_EVERY = 24 * 60 * 60 * 1000;
+/** The line over his curios: how long till the next lot, in hours and minutes, the minute begun counted whole. */
+export function newLotIn(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60000));
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  const hours = h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : '';
+  return `New curios in ${hours}${h && m ? ' ' : ''}${m ? `${m} min` : ''}`;
+}
 /** How likely a curio priced in each rarity is to be set out, against the others (the dearer, the rarer: an ultimate
  *  piece turns up about one day in ten on the plinth, a magic one most days on the table) */
 export const RESTOCK_WEIGHT: Record<CurioRarity, number> = {

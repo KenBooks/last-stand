@@ -37,6 +37,9 @@ export const dayOf = (now: number): number => Math.floor(now / RESTOCK_EVERY);
 /** The day the shop shows now: the host's in co-op, else this game's own. */
 export const shopDay = (): number => hostDay ?? dayOf(clock());
 
+/** How long till the next day's lot is set out (ms), by this game's clock. */
+export const msToNewLot = (): number => RESTOCK_EVERY - (clock() % RESTOCK_EVERY);
+
 /** One piece drawn by `draw` among `left`, each as likely as its price's weight. */
 function weighted(left: readonly DecorId[], draw: () => number): DecorId | null {
   const total = left.reduce((sum, id) => sum + RESTOCK_WEIGHT[DECOR[id].cost[1]], 0);

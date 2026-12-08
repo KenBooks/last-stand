@@ -14,7 +14,6 @@ import { objectNear, villageObject } from '../../../src/game/village';
 import { followedInto, inOwnHouse } from '../../../src/game/home';
 import { ROOM_IDS, type RoomId } from '../../../src/data/houses';
 import { onPr1076, seedPr1076Curios } from '../../../src/loot/pr1076Curios';
-import { shopShows, stockShop } from '../../../src/game/decorShop';
 import type { Profile } from '../../../src/types';
 import { goInto, standAt, type Findings } from './decorStand';
 
@@ -80,17 +79,15 @@ function seedHostOnly(f: Findings, canary: boolean): void {
   if (preview || given) f.problems.push(`the preview's seed was given on ${location.hostname}`);
 }
 
-/** In the close views, E takes the curio looked at: stood at the second stand, nearer it, looking at the first, the one
- *  near is the first. `canary` reads it from above, where the nearest is taken. */
+/** In the close views, E takes the curio looked at: stood before one spot of the mantel, nearer it, looking at another
+ *  along it, the one near is the one looked at. (Odo's shop has each curio in a place of its own, none side by side.)
+ *  `canary` reads it from above, where the nearest is taken. */
 async function lookedAtTaken(lab: Lab, f: Findings, canary: boolean): Promise<void> {
-  // (the shop's earlier checks bought from its first spots: today's buys forgotten, so both stand stocked)
-  G.profile.odoSold = undefined;
-  await goInto(lab, 'merchant');
-  stockShop();
-  const looked = villageObject('shopDecor0');
-  const beside = villageObject('shopDecor1');
-  if (!looked || !beside || !shopShows()[0] || !shopShows()[1]) {
-    f.problems.push('the look-at check had no two pieces side by side');
+  await goInto(lab, 'home');
+  const looked = villageObject('curioSpot-mantel-2');
+  const beside = villageObject('curioSpot-mantel-5');
+  if (!looked || !beside) {
+    f.problems.push('the look-at check had no two spots side by side');
     return;
   }
   // (stood at the second's place, a step toward the first, turned to the first's middle)
@@ -101,7 +98,7 @@ async function lookedAtTaken(lab: Lab, f: Findings, canary: boolean): Promise<vo
   const near = objectNear();
   const toLooked = Math.hypot(looked.at[0] - x, looked.at[1] - z);
   const toBeside = Math.hypot(beside.at[0] - x, beside.at[1] - z);
-  f.lines.push(`through the eyes, looking at the first stand (${toLooked.toFixed(2)} m) beside the second `
+  f.lines.push(`through the eyes, looking at one spot of the mantel (${toLooked.toFixed(2)} m) beside a nearer `
     + `(${toBeside.toFixed(2)} m): E takes ${near?.id ?? 'nothing'}`);
   if (near !== looked) f.problems.push(`E took ${near?.id ?? 'nothing'}, not the curio looked at`);
 }

@@ -20,7 +20,7 @@ import { CLASSES } from '../../../src/data/classes/index';
 import { labelSays, objectNear, villageObject } from '../../../src/game/village';
 import { holdShopClock, shopShows } from '../../../src/game/decorShop';
 import { shopDecor } from '../../../src/world/shopDecor';
-import { showCurioCard } from '../../../src/ui/screens/decor/decor';
+import { decorCardOpen, showCurioCard } from '../../../src/ui/screens/decor/decor';
 import { talkOpen } from '../../../src/ui/screens/talk/talk';
 import { pickReply, talkRevealed, talkShown } from './odoTalk';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
@@ -64,7 +64,7 @@ export interface DecorOptions {
 }
 
 const card = (): HTMLElement => document.getElementById('decor-buy')!;
-const cardShown = (): boolean => !card().classList.contains('hidden');
+const cardShown = (): boolean => decorCardOpen();
 
 /** The gear the hero carries in: every rung of level 1 gear, worth more than the dearest piece asks (`curioWorth`). */
 function gearOf(): Item[] {
@@ -148,6 +148,36 @@ async function askedOfOdo(lab: Lab, f: Findings, id: DecorId, canary: boolean): 
   return cardShown();
 }
 
+/** His window's tabs, from the curios' list: the line saying how long till the next lot; Gear shows the trade and
+ *  Curios the list again, the window one size and in one place throughout. */
+async function tabbed(lab: Lab, f: Findings): Promise<void> {
+  const size = (): string => {
+    const box = boxOf(document.querySelector('#merchant .mc-box')!);
+    return `${box.width.toFixed(0)}x${box.height.toFixed(0)} at ${box.top.toFixed(0)}`;
+  };
+  const tab = (name: string): HTMLElement => document.querySelector<HTMLElement>(`#merchant .mc-tab[data-tab="${name}"]`)!;
+  const said = card().querySelector('.db-restock')?.textContent ?? '';
+  // (Odo's terms are the gear trade's: said on Gear alone)
+  const terms = (): boolean => !document.querySelector('#merchant .mc-sub')!.classList.contains('off');
+  const onCurios = terms();
+  const sizes = [size()];
+  await lab.clickOn(tab('gear'));
+  await lab.step(SETTLE);
+  const gear = !cardShown() && !document.querySelector('#merchant .mc-cols')!.classList.contains('off');
+  const onGear = terms();
+  sizes.push(size());
+  f.moments.push(await lab.screen('decor-gear-tab', ['Odo\'s window on its Gear tab'], '#merchant .mc-box'));
+  await lab.clickOn(tab('curios'));
+  await lab.step(SETTLE);
+  sizes.push(size());
+  f.lines.push(`the tabs: "${said}"; Gear ${gear ? 'shows the trade' : 'shows no trade'}, `
+    + `Curios ${cardShown() ? 'back' : 'not back'}; the window ${sizes.join(', ')}`);
+  if (!/^New curios in \d/.test(said)) f.problems.push(`the curios' page says "${said}", not how long till the next lot`);
+  if (onCurios || !onGear || terms()) f.problems.push('his gear terms show on more than the Gear tab, or not on it');
+  if (!gear || !cardShown()) f.problems.push('the window\'s tabs don\'t turn between Gear and Curios');
+  if (new Set(sizes).size !== 1) f.problems.push(`the window moves as its tabs turn: ${sizes.join(', ')}`);
+}
+
 /** His talk's Show me your curios: the list shows a card for each piece still on his spots, and a card clicked shows
  *  that piece to buy. */
 async function listFromTalk(lab: Lab, f: Findings): Promise<void> {
@@ -167,7 +197,10 @@ async function listFromTalk(lab: Lab, f: Findings): Promise<void> {
   if (!cardWithinWindow()) f.problems.push('the curios\' list leaves the window');
   await lab.mouseTo({ x: 2, y: 2 });
   await lab.step(2);
-  f.moments.push(await lab.screen('decor-list', ['Odo\'s curios of the day'], '#decor-buy .db-box'));
+  f.moments.push(await lab.screen('decor-list', ['Odo\'s curios of the day'], '#merchant .mc-box'));
+  await tabbed(lab, f);
+  // (turning back to the tab lists them afresh: the cards taken again)
+  cards.splice(0, cards.length, ...card().querySelectorAll<HTMLElement>('.db-card'));
   if (!cards.length) return;
   const sized = cardSize();
   const first = shopShows()[Number(cards[0].dataset.spot)];
@@ -381,7 +414,9 @@ function footOf(piece: Node, on: number): { off: number; box: Box3 } {
 }
 
 /** The shop's furniture holding spots, each with the spots (by number) on it. */
-const SHOP_FURNITURE: Record<string, readonly number[]> = { 'display table': [0, 1, 2], plinth: [3] };
+const SHOP_FURNITURE: Record<string, readonly number[]> = {
+  'display table': [0], 'east stand': [1], 'corner stand': [2], plinth: [3],
+};
 
 /** Each piece of the shop's furniture that holds spots, walking up to it from where the hero buys and from over it,
  *  the spots' middle looked at. */

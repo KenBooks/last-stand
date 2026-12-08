@@ -1,4 +1,5 @@
-// Odo's curios (ui/screens/decor/decor.ts), in the curios menu's look (ui/screens/curios): the day's pieces as picture
+// Odo's curios (ui/screens/decor/decor.ts), the Curios page of his window, in the curios menu's look (ui/screens/curios):
+// how long till the next lot, the day's pieces as picture
 // cards edged in their price's rarity, and one shown to buy, its picture large beside its name, story and his price
 // (a gem of the rarity's colour before its count, as his paper tags), the stash's pieces that pay it in a grid of
 // tiles with their icons in their rarities' colours, Buy the main button. The two views lie in one cell of the box,
@@ -6,7 +7,10 @@
 // height whatever it holds and Buy its room once bought, so nothing moves.
 @use 'theme' as *;
 
-.db-box { width: min(560px, 94vw); display: grid; text-align: left; }
+.mc-curios { display: flex; flex-direction: column; align-items: center; }
+.db-box { width: 100%; max-width: 660px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.db-restock { margin: 0; text-align: center; font-size: 16px; color: #ffd27a; font-variant-numeric: lining-nums tabular-nums; }
+.db-views { display: grid; }
 .db-view { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .db-view.off { visibility: hidden; pointer-events: none; }
 .db-box .sm-title { text-align: center; font-size: 26px; margin: 0; }
@@ -20,13 +24,13 @@
 
 // --- the list: a card a piece, four at most, its area their height whatever's left ---
 .db-sub { margin: 0; text-align: center; font-size: 13px; color: var(--ink-dim); }
-.db-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; min-height: 196px;
+.db-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; min-height: 240px;
   align-content: start; }
 .db-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px 10px; min-width: 0;
   color: var(--ink); background: rgba(255, 255, 255, .03); border: 1px solid color-mix(in srgb, var(--rc) 55%, transparent);
   border-radius: 4px; cursor: $cursor-hand; }
 .db-card:hover, .db-card:focus-visible { background: rgba(255, 231, 176, .08); border-color: #ffd27a; }
-.db-cpic { position: relative; width: 96px; max-width: 100%; aspect-ratio: 1; border-radius: 3px;
+.db-cpic { position: relative; width: 140px; max-width: 100%; aspect-ratio: 1; border-radius: 3px;
   background: radial-gradient(circle at 50% 40%, #2a2018, #120d09); }
 .db-cname { min-height: 2.3em; font-size: 13px; line-height: 1.15; text-align: center; color: #ffe7b0; }
 .db-card .db-tag b { font-size: 12px; }
@@ -87,6 +91,7 @@ body.touch .db-row .btn, body.touch .db-row .link, body.touch .db-card { min-hei
 // --- an upright phone: the cards two a row, the picture over the words, lines kept for what's said ---
 @media (orientation: portrait) and (max-width: 600px) {
   .db-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 0; }
+  .db-cpic { width: 96px; }
   .db-top { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
   .db-pic { width: 96px; height: 96px; }
   .db-box .sm-title { font-size: 22px; }

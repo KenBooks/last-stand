@@ -1,7 +1,10 @@
-// Odo's curios bought through him (`#decor-buy`; game/decorShop.ts, data/decor.ts): never from the bare stand (from
+// Odo's curios bought through him (`#decor-buy`, the Curios page of his window, ui/screens/merchant, beside its Gear
+// page; game/decorShop.ts, data/decor.ts): never from the bare stand (from
 // Victor's review of #1076: "buying goes through Odo"). A curio on his stand used walks the hero to his counter and
 // opens his talk about it (ui/screens/talk: its line and his price, then I'll take it), and his talk's Show me your
-// curios lists the day's pieces here. Two views of one box, laid in one cell so it keeps its size whichever shows:
+// curios lists the day's pieces here, as the window's Curios tab does. Over them how long till the next lot, kept to
+// the minute while it shows; a lot turned over under it is listed afresh. Two views, laid in one cell so the page keeps
+// its size whichever shows:
 // the list, a card a piece (its picture, name and price as his tag says it, a gem of the rarity's colour), and one
 // shown to buy: its picture large, its name and story, his price, and the stash to pay it from, every piece of it (a
 // legendary pays for a curio too: from play, Kenneth's, "just a poor deal, with no change given back"), the least worth
@@ -13,8 +16,8 @@
 // bought.
 import { closedFrom, goUse, villageObject } from '../../../game/village';
 import { villageUse } from '../../../game/villageUses';
-import { askAbout, shopShows, soldFrom } from '../../../game/decorShop';
-import { DECOR, FAR_OVER, rarityCount, SHOP_SPOTS, type DecorId } from '../../../data/decor';
+import { askAbout, msToNewLot, shopShows, soldFrom } from '../../../game/decorShop';
+import { DECOR, FAR_OVER, newLotIn, rarityCount, SHOP_SPOTS, type DecorId } from '../../../data/decor';
 import { buyDecor, curioWorth, payableFor, payFor, worthOf } from '../../../loot/decor';
 import { rarityOf } from '../../../loot/items';
 import { G } from '../../../state';
@@ -24,11 +27,11 @@ import { itemIconSVG } from '../../itemIcons';
 import { bindTooltip, hideTooltip, itemTooltip } from '../../tooltip';
 import { dialog } from '../../dialogs';
 import { openPanels, renderMenu } from '../../menus';
+import { merchantOpen, showMerchant, showMerchantTab } from '../merchant/merchant';
 import { showVillageCard } from '../../villageCard';
 import { screen } from '../../screenKit';
 import { picture } from '../../curioPicture';
 import { scrollToTop } from '../../kit/drawn';
-import { drawDecor } from './decorSheet';
 import type { Item } from '../../../types';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -39,6 +42,9 @@ let open: { spot: number; id: DecorId } | null = null;
 /** whether the piece shown is bought, and the stash's pieces picked to give */
 let bought = false;
 const given = new Set<string>();
+
+/** the pieces on his spots as last drawn: others (a day turned over, the host's day heard) are drawn afresh */
+let drawn = '';
 
 /** A value as the trade screen shows one: to a tenth under a hundred. */
 const shown = (v: number): string => (Math.round(v * 10) / 10).toString();
@@ -104,6 +110,7 @@ function autoFill(): void {
 /** The list drawn: a card for each piece still on his spots, or the day's sold out said. */
 function renderList(): void {
   const shows = shopShows();
+  drawn = shows.join();
   const cards = shows.map((id, spot) => (id ? card(spot, id) : null)).filter((b): b is HTMLElement => !!b);
   $('#decor-buy .db-cards').replaceChildren(...cards);
   $('#decor-buy .db-empty').classList.toggle('hidden', cards.length > 0);
@@ -153,15 +160,22 @@ function showView(which: 'list' | 'one'): void {
   $('#decor-buy .db-one').classList.toggle('off', which !== 'one');
 }
 
-/** The box shown or put away: Odo stays at his counter while it's up. */
-function showBox(on: boolean): void {
-  hideTooltip();
-  $('#decor-buy').classList.toggle('hidden', !on);
-  odoTrades(on);
-  if (on) {
+/** How long till the next lot, over the page. */
+function renderRestock(): void {
+  const words = newLotIn(msToNewLot());
+  const line = $('#decor-buy .db-restock');
+  if (line.textContent !== words) line.textContent = words;
+}
+
+/** His window turned to its Curios page, opened if it's shut (from his talk). */
+function showPage(): void {
+  if (merchantOpen()) showMerchantTab('curios');
+  else {
     showVillageCard(null);
     openPanels(null);
+    showMerchant(true, 'curios');
   }
+  renderRestock();
 }
 
 /** Spot `spot`'s piece shown to buy (none there: the list), the least that pays picked. */
@@ -184,26 +198,26 @@ function showOne(spot: number): void {
 export function showCurioList(): void {
   open = null;
   bought = false;
-  showBox(true);
+  showPage();
   showView('list');
   renderList();
 }
 
 /** Spot `spot`'s curio shown to buy (his talk's I'll take it). */
 export function showCurioCard(spot: number): void {
-  showBox(true);
+  showPage();
   showOne(spot);
 }
 
-/** The box put away, its use with it. */
+/** His window put away, its use with it. */
 function closeBox(): void {
-  showBox(false);
+  showMerchant(false);
   open = null;
   closedFrom(villageObject('shopCounter'));
 }
 
-/** Whether the box is up. */
-export const decorCardOpen = (): boolean => !$('#decor-buy').classList.contains('hidden');
+/** Whether his window is up on its Curios page. */
+export const decorCardOpen = (): boolean => merchantOpen() && !$('#decor-buy').classList.contains('off');
 
 /** The piece open bought with what's picked: his, the spot bare for him till the next day's lot. */
 function buy(): void {
@@ -237,7 +251,14 @@ villageUse('decor', {
 // (a screen of its own, started by ui/screens.ts: Leave or Done puts it away)
 screen({
   init() {
-    drawDecor();
+    for (const tab of document.querySelectorAll<HTMLElement>('#merchant .mc-tab')) {
+      tab.onclick = () => {
+        sfx.click();
+        // (the list, whatever was open on the page: turned to afresh, it shows what's on his spots now)
+        if (tab.dataset.tab === 'curios') showCurioList();
+        else showMerchantTab('gear');
+      };
+    }
     $('#decor-buy .db-buy').onclick = () => buy();
     $('#decor-buy .db-fill').onclick = () => {
       sfx.click();
@@ -255,6 +276,14 @@ screen({
         closeBox();
       };
     }
+  },
+  // (while it shows: the countdown kept, and a new lot under it listed)
+  frame() {
+    if (!decorCardOpen()) return;
+    renderRestock();
+    const shows = shopShows();
+    if (view === 'list' && shows.join() !== drawn) renderList();
+    else if (view === 'one' && open && !bought && shows[open.spot] !== open.id) showCurioList();
   },
 });
 
