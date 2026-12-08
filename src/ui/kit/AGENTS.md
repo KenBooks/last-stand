@@ -22,9 +22,12 @@ look and a bow's charge (`ui/cursorSheet.ts`), the tutorial's ring (`ui/ringShee
 an agent (`dev/devSheet.ts`, a ghost), the fight's loading bar
 (`ui/readyingSheet.ts`), the co-op room's bar under the crest (`ui/coopBarSheet.ts`, a ghost) and the village's
 crest (`ui/crestPanel.ts`: its svg kept as ghosts, drawn as a picture with its glow and shadow, the page's own
-while it blows), the hall of heroes' tag over the hero (`ui/heroesSheet.ts`). Left on the page: the loading screen
+while it blows), the hall of heroes' tag over the hero (`ui/heroesSheet.ts`), the party's scores (`ui/scoreboardSheet.ts`, #1295: the last the page painted). Left on the page: the loading screen
 alone (it shows before the engine; from the owner: "we should have no native UI, only engine based by now", "Leave
 loading for now"). `lab ui`'s `page paints` line fails any other element of the page that paints, in every state.
+The PR checks hold what a script can of it with no browser (`npm run check:kit`, `scripts/AGENTS.md`): a panel new
+to the page's markup that no module drawing with the kit names, an element a module puts on the page unlisted, a
+screen with no state of `lab ui`.
 - **A screen of many elements is a typed style sheet** (`sheet.ts`, `SheetTree`): its SCSS ported rule for rule,
   each rule keyed by its own selector (matched by the page's `Element.matches`, so `:disabled`, `:has()` and
   attributes mean what they meant), the cascade the sheet's order. Text is inherited as CSS inherits it; an element

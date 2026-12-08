@@ -191,6 +191,11 @@ export async function ui(lab: Lab, options: UiOptions): Promise<Report> {
   await steps.open(lab);
   // (the kit makes a big screen a few frames' worth at a time: its boxes read once it's whole)
   await lab.madeWhole();
+  // (what a state holds stays down through every reading of it, its picture's frames too: held for its boxes' frame
+  // alone, the scores shown on Tab were hidden again by the picture and by `page paints`, which read 0 for the one
+  // panel the page still painted)
+  const heldKeys = steps.held?.keys ?? [];
+  for (const key of heldKeys) lab.keysHeld.add(key);
   const pictured = await pictureState(lab, state, steps.held ?? {});
   // (timed as the state stands, before its check moves anything)
   const kit = options.cost ? kitCost(state, canary) : { lines: [], problems: [] };
@@ -202,6 +207,7 @@ export async function ui(lab: Lab, options: UiOptions): Promise<Report> {
   const cursors = cursorsShown(canary);
   const page = pagePaints(state, canary);
   const digits = await digitsShown(lab, canary);
+  for (const key of heldKeys) lab.keysHeld.delete(key);
   await steps.close(lab);
   // (the next state given the mouse, as a touch state leaves the page in touch mode)
   await mouseBack(lab);

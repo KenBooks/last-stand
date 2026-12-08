@@ -33,6 +33,9 @@ place, never at the end.
   The corner's first read is unplanted (the world's, both times as it should be: 0 to 2%) and the closest's alone
   planted: planted at both, the grown village's meadow reads near the grass behind it, 23 to 29% changed,
   and the crypt's flagstones 8% off its floor, so its limit is 5%.
+- `ui.ts`: a state's held keys (`held.keys`) are in `lab.keysHeld` from its opening to its close, through its
+  picture, its `page paints`, its digits and its check: held for the picture alone, the scores (Tab held) were
+  closed before anything read them, and `page paints: 0` passed over a board the page painted (#1295).
 - `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
   hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
   page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch
@@ -147,6 +150,24 @@ place, never at the end.
   can take, the window less the page's padding and the box's chrome as drawn), held to the shown label's drawn lines;
   laid out on the page's copy, which never wraps, it read one line whatever the width. It draws no frame (the lobby's
   zoom would move every later state's picture). Its canary adds a label wider than any screen.
+- `uiScores.ts`, `uiStates/scores.ts`, `scoresParty.ts`, `scoresTouch.ts`: the party's scores as drawn: alone, a
+  party of four planted through the game's own hold (`SCORES_ROWS.planted`: a host, a partner down, one banked
+  at 310 ms, one fallen with no ping and the longest name), and pinned by its button on touch. The board inside
+  the window, each row inside it and none over another, each cell in line with its title, each line of words
+  inside its cell and not squeezed (`wordsWide`), a graph for each row with pings, 8 columns or 7 where narrow.
+  Its canaries: the board a window's height down, and the scores let go. It imports the game's module whole
+  (`import * as`): a named import of what main hasn't got stopped an A/B's other side loading.
+- `uiScreens.ts`, `uiStates/artifact.ts`, `curios.ts`, `curioSpot.ts`, `decor.ts`, `drink.ts`, `inProgress.ts`,
+  `merchant.ts`, `trade.ts`: a state for each screen that had none (#1296, found by `check:kit`), each opened as
+  the game opens it and held to one reading (`screenShown`): shown, its box inside the window, each control
+  drawn inside it and the element at its own middle, a least count of controls; the canary puts the box a
+  window's height down. A control laid out but faded away (the buy card's list's Done under the card) is no
+  control drawn (`kitDrawsItself` and `seenOf`). Three are held open against the game: Game in progress hides
+  itself each frame unless the session is joined (the status is set for its time), the tavern keeper writes
+  the drink's choice off each frame without a mug in hand (`holdChoiceOffered` refuses the write: taking a mug
+  as a player does is `lab tavern`'s), and the trade is opened against a partner of the lab's own
+  (`setTradeNet`). The profile's inventory and decor are put back as each closes. The curios in a display
+  spot's dialog are pictured on the browser's time, so some may still be spinners in its picture.
 - `uiSheet.ts`: `touchGear` enters touch mode by a tap on a shown panel's corner (`TAPPED_PANELS`, the stash,
   the equipment, the rail), never the world, and says what lay under its press when it finds no item there
   (`elementUnder`, the stash seen, the rail turned): `sheetTouch` stopped in the full run, alone it passed.
