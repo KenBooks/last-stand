@@ -21,8 +21,6 @@ const NUMBER_WIDTH = 76;
 const LATEST_WIDTH = 54;
 export const GRAPH: [number, number] = [96, 26];
 const GRAPH_NARROW: [number, number] = [64, 26];
-/** how far a row stands past the table's sides (px) */
-const ROW_PAST = 2;
 /** a cell's padding either side, and the room between the latest round trip and its graph */
 const CELL_PAD = 8;
 const GRAPH_GAP = 8;
@@ -117,14 +115,9 @@ const SCORES: Sheet = [
     text: { face: 'display', size: 20, spacing: 1, color: ACCENT, align: 'center' } },
   // (the rows are cut off where the board is as tall as it may be, not the board: its outline stands outside it)
   { at: '.sb-table', flex: true, box: { direction: 'column', overflow: 'hidden', shrink: 1, minHeight: 0 } },
-  // (a row stands a little past the table's sides, and the titles' past its top, where the table cuts it off: a
-  // panel ruled on one side shows a hairline of its rule's colour up its others, VictorZakharov/last-stand#1298)
-  { at: '.sb-row', flex: true, box: { direction: 'row', alignItems: 'stretch', border: [0, 0, 1, 0],
-    margin: [0, -ROW_PAST], padding: [0, ROW_PAST] },
+  { at: '.sb-row', flex: true, box: { direction: 'row', alignItems: 'stretch', border: [0, 0, 1, 0] },
     look: { border: alpha(FRAME, 0.18) } },
-  { at: '.sb-row.sb-titles',
-    box: { margin: [-ROW_PAST, -ROW_PAST, 0, -ROW_PAST], padding: [ROW_PAST, ROW_PAST, 0, ROW_PAST] },
-    look: { border: alpha(FRAME, 0.45) } },
+  { at: '.sb-row.sb-titles', look: { border: alpha(FRAME, 0.45) } },
   { at: '.sb-row:is(.st-fallen, .st-in, .st-banked)', look: { opacity: 0.6 } },
   // (a cell: its value and what's said under it, at its right edge and half way down the row)
   { at: '.sb-cell', flex: true, box: { direction: 'column', alignItems: 'end', justify: 'center',
