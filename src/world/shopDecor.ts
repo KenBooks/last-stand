@@ -1,11 +1,11 @@
-// Odo's curios for sale in his shop (data/decor.ts; what's shown and sold is game/decorShop.ts): four at a time, three
-// on the runner of the shop's display table by the door (merchant.ts), the west one grand, and a grand one on a plinth
-// on the floor beyond his counter's east end (half as big again), each showing a piece or bare, with a paper tag by
-// it saying its price ("4 rares", "2 legendaries"). (Two velvet stands of three, a second plinth and the mantel's two
+// Odo's curios for sale in his shop (data/decor.ts; what's shown and sold is game/decorShop.ts): four at a time, each
+// in a place of its own (`SHOP_SPOT_DEFS`): a grand one on the runner of the display table (merchant.ts) and one on a
+// plinth beyond his counter's east end (both half as big again), two plain ones on slim stands, each showing a piece or
+// bare, with a paper tag by it saying its price ("4 rares", "2 legendaries"). (Two velvet stands of three, a second plinth and the mantel's two
 // stood there too, till Victor's review of #1076: "should be fewer at a time... to give more value, like 3-4".)
 import { Mesh, Node } from '../engine/api/index.ts';
 import {
-  DECOR, priceTag, SHOP_PLINTH, SHOP_SPOT_DEFS, SHOP_SPOTS, type DecorId, type ShopOn, type ShopSpotDef,
+  DECOR, priceTag, SHOP_PLINTH, SHOP_SPOT_DEFS, SHOP_SPOTS, SHOP_STAND, type DecorId, type ShopOn, type ShopSpotDef,
 } from '../data/decor';
 import { RARITIES } from '../data/items';
 import { buildPiece } from './decorPieces';
@@ -38,9 +38,9 @@ let whileShown: (dt: number) => void = () => undefined;
 /** `fn` run each frame the shop's room is shown, before it's drawn. */
 export function whileShopShown(fn: (dt: number) => void): void { whileShown = fn; }
 
-/** The plinth and the spots built into the shop (world/houses/merchant.ts), each spot bare till the shop is stocked. */
+/** The plinth, the stands and the spots built into the shop (world/houses/merchant.ts), each spot bare till the shop is stocked. */
 export function dressShopDecor(b: Build): void {
-  for (const def of SHOP_SPOT_DEFS) if (def.on === 'plinth') plinth(b, def);
+  for (const def of SHOP_SPOT_DEFS) if (def.on !== 'table') plinth(b, def);
   const spots: Spot[] = Array.from({ length: SHOP_SPOTS }, (_, i) => {
     const spot = SHOP_SPOT_DEFS[i];
     const holder = new Node();
@@ -76,14 +76,15 @@ export function dressShopDecor(b: Build): void {
   };
 }
 
-/** A grand spot's plinth: a block of dark stone on a timber foot, an oak cap, a brass band (its top the spot's height). */
+/** A spot's plinth on the floor, the grand one or a slim stand: a block on a timber foot, a brass band, an oak cap
+ *  (its top the spot's height). */
 function plinth(b: Build, def: ShopSpotDef): void {
   const frame = new Node();
-  frame.name = 'curio plinth';
+  frame.name = def.on === 'plinth' ? 'curio plinth' : 'curio stand';
   frame.position.set(def.at[0], 0, def.at[2]);
   frame.rotation.y = def.turn;
   b.g.add(frame);
-  const w = SHOP_PLINTH.wide, top = SHOP_PLINTH.top;
+  const { wide: w, top } = def.on === 'plinth' ? SHOP_PLINTH : SHOP_STAND;
   box(frame, w + 0.08, 0.08, w + 0.08, 0, 0, 0, b.M.timber);
   box(frame, w - 0.06, top - 0.13, w - 0.06, 0, 0.08, 0, b.M.panel);
   box(frame, w, 0.03, w, 0, top - 0.05, 0, b.M.brass);
@@ -95,15 +96,16 @@ function plinth(b: Build, def: ShopSpotDef): void {
 const TABLE_TAG = { plain: 0.13, grand: 0.2 };
 
 /** The tag on a spot (paper, as his other wares' were: "3 rares"): its price, a gem of its rarity's colour before the
- *  words (on paper a magic's yellow or an ascendant's orange as ink didn't read), lying on the cloth before
- *  the piece, or on a grand piece's plinth, leaning on its front; shown with the piece. */
+ *  words (on paper a magic's yellow or an ascendant's orange as ink didn't read), lying on the table's cloth before
+ *  the piece, or leaning on the front of its plinth or stand; shown with the piece. */
 function priceTagFor(M: Mats, holder: Node, spot: ShopSpotDef): TagOf {
   const on: ShopOn = spot.on;
   const big = on === 'plinth';
-  const w = big ? 192 : 160, h = big ? 64 : 56;
-  const tag = writing(M, w, h, big ? 0.15 : 0.075, big ? 0.05 : 0.026);
-  // (on a plinth leaning on its front; else lying on the runner before the piece)
-  if (on === 'plinth') tag.mesh.position.set(0, -0.2, SHOP_PLINTH.wide / 2 + 0.036);
+  const floor = on !== 'table';
+  const w = floor ? 192 : 160, h = floor ? 64 : 56;
+  const tag = writing(M, w, h, floor ? 0.15 : 0.075, floor ? 0.05 : 0.026);
+  // (on a plinth or a stand leaning on its front; else lying on the runner before the piece)
+  if (floor) tag.mesh.position.set(0, big ? -0.2 : -0.14, (big ? SHOP_PLINTH : SHOP_STAND).wide / 2 + 0.036);
   else {
     // (lying on the cloth, its far edge propped a little on the piece's foot; on the display table's runner short of
     // its edge)

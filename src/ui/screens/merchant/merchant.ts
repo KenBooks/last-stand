@@ -76,13 +76,31 @@ villageUse('merchant', {
   shows: () => merchantOpen(),
 });
 
+/** His window's two pages: the gear trade here, and his curios of the day (ui/screens/decor, which turns to them). */
+export type MerchantTab = 'gear' | 'curios';
+export function showMerchantTab(tab: MerchantTab): void {
+  hideTooltip();
+  // (gear paid for a curio is gone from an offer made before it)
+  for (const id of given) if (!G.profile.inventory.some((it) => it.id === id)) given.delete(id);
+  $('#merchant .mc-cols').classList.toggle('off', tab !== 'gear');
+  // (his terms are the gear trade's: unseen on the curios, its place kept so nothing moves)
+  $('#merchant .mc-sub').classList.toggle('off', tab !== 'gear');
+  $('#decor-buy').classList.toggle('off', tab !== 'curios');
+  for (const b of document.querySelectorAll<HTMLElement>('#merchant .mc-tab')) {
+    b.classList.toggle('active', b.dataset.tab === tab);
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  }
+  if (tab === 'gear' && merchantOpen()) render();
+}
+
 /** The trade screen shown (his stock restocked first if it's due), or put away. */
 /** his face in its oval (ui/folkFace.ts) */
 let faceOf: FolkFace | null = null;
 const face = (): FolkFace => (faceOf ??= new FolkFace($('#merchant .mc-face')));
 
-export function showMerchant(on: boolean): void {
+export function showMerchant(on: boolean, tab: MerchantTab = 'gear'): void {
   $('#merchant').classList.toggle('hidden', !on);
+  showMerchantTab(tab);
   face().show(on ? 'odo' : null);
   // (Odo stays at his desk while it's open)
   odoTrades(on);

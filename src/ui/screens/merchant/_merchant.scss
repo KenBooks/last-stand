@@ -8,12 +8,20 @@
 
 // two columns: choosing and offering down the left, the deal and Trade down the right (in one, the box was taller than
 // a 1080p window and scrolled its title away)
-.mc-box { width: 1040px; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); column-gap: 12px; row-gap: 8px;
-  grid-template-areas: 'who who' 'want deal' 'give deal' 'give said' 'give row' 'give warn';
-  grid-template-rows: auto auto auto auto auto 1fr; align-items: start; text-align: left; }
+.mc-box { width: 1040px; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+// (Gear and Curios, over the two pages; the pages in one cell, the one not shown hidden there, so the box keeps the
+// larger's size and the tabs their place)
+.mc-tabs { align-self: center; }
+.mc-tabs button { min-width: 140px; font-size: 16px; }
+.mc-pages { display: grid; }
+.mc-page { grid-area: 1 / 1; min-width: 0; }
+.mc-page.off { visibility: hidden; pointer-events: none; }
+.mc-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); column-gap: 12px; row-gap: 8px;
+  grid-template-areas: 'want deal' 'give deal' 'give said' 'give row' 'give warn';
+  grid-template-rows: auto auto auto auto 1fr; align-items: start; }
 // (the columns the engine lays out as flex, #973: the grid here takes their children as its own)
-.mc-cols, .mc-left, .mc-right { display: contents; }
-.mc-who { grid-area: who; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.mc-left, .mc-right { display: contents; }
+.mc-who { display: flex; align-items: center; justify-content: center; gap: 16px; }
 .mc-face { width: 64px; height: 75px; }
 .mc-whom { display: flex; flex-direction: column; gap: 2px; }
 .mc-box .sm-title { text-align: left; font-size: 28px; margin: 0; }
@@ -24,6 +32,7 @@
 .mc-row { grid-area: row; }
 .mc-warn { grid-area: warn; }
 .mc-sub { margin: 0; font-size: 14px; color: var(--ink-dim); font-style: italic; }
+.mc-sub.off { visibility: hidden; }
 .mc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .mc-label { display: flex; align-items: center; gap: 8px; font: 700 15px var(--font-display); letter-spacing: .05em;
   text-transform: uppercase; color: #ffe7b0; }
@@ -109,8 +118,8 @@
 }
 // --- an upright screen: one column, the deal under the stash ---
 @media (orientation: portrait) and (max-width: 1000px) {
-  .mc-box { grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
-    grid-template-areas: 'who' 'want' 'give' 'deal' 'said' 'row' 'warn'; }
+  .mc-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+    grid-template-areas: 'want' 'give' 'deal' 'said' 'row' 'warn'; }
   .mc-stash { max-height: 26vh; }
 }
 // --- an empty stash: a card saying so and how to fill it, not a dim line (from review, "lets make this pane

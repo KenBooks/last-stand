@@ -1,13 +1,13 @@
-// Odo's curio buy card drawn by the engine (ui/kit's sheet; #973), rule for rule from `_decor.scss`: the day's pieces
+// Odo's curios page drawn by the engine (ui/kit's sheet; #973), rule for rule from `_decor.scss`, in his window's sheet
+// (merchant/merchantSheet.ts): how long till the next lot, the day's pieces
 // as picture cards edged in their price's rarity, and one shown to buy, its picture large beside its name, story and
 // price (a gem of the rarity's colour before its count, as his paper tags), the stash's pieces that pay it in tiles
 // with their icons, Buy the main button. The two views lie side by side in one row, the second pulled back over the
 // first, the one not shown unseen and taking nothing (the pause menu's pages' way), so the box keeps the larger's size.
-// The page's `#decor-buy` is `decor.ts`'s markup, written and listened to there as before. Sizes are px of the lobby's
+// The page's `#decor-buy` is written and listened to by `decor.ts`. Sizes are px of the lobby's
 // scale. Not drawn: the gem's glow, a name's ellipsis.
 import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
-import { HELP_TEXT } from '../../helpTextSheet';
-import { drawModal, finger } from '../../modalSheet';
+import { finger } from '../../modalSheet';
 import { FRAME, INK, INK_DIM, alpha } from '../../kit/theme';
 import { colourOf, curioPicture } from '../../curioPictureSheet';
 import { uiScales } from '../../scale';
@@ -62,14 +62,17 @@ function gem(element: Element, w: number, h: number): Painted {
   };
 }
 
-/** The box and its two views in one cell. */
+/** The page: the countdown over the two views, which lie in one cell, in the page's middle. */
 const FRAMEWORK: Sheet = [
-  ...HELP_TEXT,
-  { at: '.db-box', flex: true, box: { width: 560, direction: 'row', alignItems: 'stretch' }, text: { align: 'start' } },
+  { at: '.mc-curios', flex: true, box: { direction: 'column', alignItems: 'center' } },
+  { at: '.db-box', flex: true, box: { width: '100%', maxWidth: 660, direction: 'column', gap: 8 },
+    text: { align: 'start' } },
+  { at: '.db-restock', box: { margin: 0 }, text: { size: 16, color: GOLD, align: 'center' } },
+  { at: '.db-views', flex: true, box: { direction: 'row', alignItems: 'stretch' } },
   { at: '.db-view', flex: true, box: () => ({ direction: 'column', gap: SHORT() ? 4 : 8, width: '100%', shrink: 0,
     minWidth: 0 }) },
   { at: '.db-view + .db-view', box: { margin: [0, 0, 0, '-100%'] } },
-  { at: '.db-view.off', hits: false, look: { opacity: 0, keepsTexts: true } },
+  { at: '.db-view.off', shut: true, look: { opacity: 0, keepsTexts: true } },
   { at: '.db-box .sm-title', box: { margin: 0 },
     text: () => ({ size: SHORT() ? 20 : UPRIGHT() ? 22 : 26, align: 'center' }) },
   { at: '.db-about .sm-title', text: { align: 'start' } },
@@ -92,7 +95,7 @@ const LIST: Sheet = [
   { at: '.db-sub', box: () => ({ margin: 0, display: SHORT() ? 'none' : 'flex' }),
     text: { size: 13, color: INK_DIM, align: 'center' } },
   { at: '.db-cards', flex: true, box: () => ({ direction: 'row', wrap: true, gap: CARD_GAP, alignContent: 'start',
-    minHeight: SHORT() || UPRIGHT() ? 0 : 196 }) },
+    minHeight: SHORT() || UPRIGHT() ? 0 : 240 }) },
   {
     at: '.db-card',
     flex: true,
@@ -103,7 +106,8 @@ const LIST: Sheet = [
     text: { color: INK },
     hover: { look: { fill: 'rgba(255,231,176,.08)', border: GOLD } },
   },
-  { at: '.db-cpic', box: () => ({ width: SHORT() ? 64 : 96, height: SHORT() ? 64 : 96, maxWidth: '100%',
+  { at: '.db-cpic', box: () => ({ width: SHORT() ? 64 : UPRIGHT() ? 96 : 140, height: SHORT() ? 64 : UPRIGHT() ? 96 : 140,
+    maxWidth: '100%',
     shrink: 0 }), paint: curioPicture },
   { at: '.db-cname', box: { minHeight: 13 * 1.15 * 2, width: '100%' },
     text: { size: 13, line: 1.15, color: PALE, align: 'center' } },
@@ -170,7 +174,5 @@ const ONE: Sheet = [
     text: { size: 12, color: INK_DIM, align: 'center' } },
 ];
 
-/** Odo's curio buy card drawn by the engine from now on, the page's out of sight. */
-export function drawDecor(): void {
-  drawModal('decor-buy', [...FRAMEWORK, ...TAG, ...LIST, ...ONE]);
-}
+/** The curios page's rules, in Odo's window's sheet. */
+export const CURIOS: Sheet = [...FRAMEWORK, ...TAG, ...LIST, ...ONE];

@@ -36,6 +36,7 @@ import { CLASSES } from '../../../src/data/classes/index';
 import { groundHeight } from '../../../src/world/ground';
 import type { BiomeId } from '../../../src/data/biomes';
 import type { Item } from '../../../src/types';
+import { curiosTab } from './merchantCurios';
 import { roadTo, runDrops } from './merchantRates';
 import { pickReply, talkShown } from './odoTalk';
 import { toVillage } from './village';
@@ -387,6 +388,7 @@ export async function merchant(lab: Lab, options: MerchantOptions): Promise<Repo
   if (stock.some((it) => !takes(it))) problems.push('his stock holds a piece he will not take');
   if (shownWares !== stock.length) problems.push(`the screen shows ${shownWares} of his ${stock.length} wares`);
   stepsAre(1, true, 'opened', lines, problems);
+  await curiosTab(lab, lines, problems, moments);
   await holdsStill(lab, options.canary, 'a full stash', lines, problems);
   await emptyCard(lab, options.canary, lines, problems, moments);
   await lab.mouseTo({ x: 2, y: 2 });

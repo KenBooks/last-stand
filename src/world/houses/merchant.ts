@@ -1,7 +1,7 @@
 // The village's merchant's shop, Odo's Wares (data/houses/merchant.ts, its room found by world/houses.ts with
 // every other house's in this folder; its trade is loot/merchant.ts and ui/merchant.ts): Odo behind a long counter across the back, a brass
 // scale, his ledger and a candle on it, shelves of jars, bottles and boxes behind him under his sign; swords, axes and
-// a spear in a rack down one wall, shields and an armour stand by the hearth on the other; a display table of curios, a strongbox, crates and barrels by the door, a rug. Behind the counter, what Odo handles as he works
+// a spear in a rack down one wall, shields and an armour stand by the hearth on the other; a display table before the counter's west end, a strongbox, crates and barrels by the door, a rug. Behind the counter, what Odo handles as he works
 // (entities/models/odoLife.ts): jars on a crate for the lowest shelf's bare end, a duster in a pot, a dagger. Its goods
 // round the walls and its two showpieces are merchantWares.ts; its counter and display tops an oiled wood apart from the
 // floor's planks (`oiledWood`). As every
@@ -33,6 +33,7 @@ import {
   type ArmsMats, type ShieldLook,
 } from '../shopArms';
 import { dressShopDecor } from '../shopDecor';
+import { SHOP_TABLE } from '../../data/decor';
 
 /** how much of the lowest left shelf is left bare for Odo to stock (m) */
 const STOCK_GAP = 0.4;
@@ -451,12 +452,12 @@ function dagger(M: Mats, steel: Material): Node {
 }
 
 /**
- * The display table by the door (from play: "We need more detail on this table", a plain table with a flat runner, a
+ * The display table before the counter's west end (from play: "We need more detail on this table", a plain table with a flat runner, a
  * steel dome, flat rings and a candle): turned legs joined by an apron with a moulding and low stretchers, an oak top
  * with a rounded edge; an embroidered runner draped over its ends to a fringe, and the candle in a brass holder, run
- * with drips of wax. Its goods (a helm on its head, a cloche over an amulet, cut gems on a velvet tray, a ring) are
- * Odo's curios, each for sale on a spot of the runner (data/decor.ts `SHOP_TABLE`; from play, Kenneth's: "its items
- * should be buyable curios too"), with a price tag by it as on his stands.
+ * with drips of wax. What stands on it is one of Odo's grand curios, for sale on its runner (data/decor.ts
+ * `SHOP_TABLE`; from play, Kenneth's: "its items should be buyable curios too"), with a price tag by it as on his
+ * stands.
  */
 function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
   const t = new Node();
@@ -548,8 +549,7 @@ function displayTable(g: Node, M: Mats, tx: number, tz: number): void {
     fringe.mesh.rotation.y = sx * Math.PI / 2;
     t.add(fringe.mesh);
   }
-  // (its goods, the helm on its head, the cloche, the rings and the gems, are curios for sale on its spots: their
-  // models world/decor/, their spots data/decor.ts `SHOP_TABLE`, stocked by world/shopDecor.ts)
+  // (its curio's model is in world/decor/, its spot in data/decor.ts, stocked by world/shopDecor.ts)
   // --- the candle in a brass holder, wax run down it and pooled on the holder ---
   {
     const cxc = 0.38, czc = -0.2;
@@ -734,9 +734,9 @@ export function build(group: Node): Room {
   lantern(east, M, hz - 0.5, 2.3, 0, 0, 1, LANTERN, onBracket);
   armourStand(g, M, A, hx - 0.9, -0.75, -Math.PI / 2 - 0.4);
   b.obstacles.push({ x: hx - 0.9, z: -0.75, r: 0.35, h: 1.6 });
-  // --- the floor: a rug, a display table of helms and rings, a strongbox, crates and barrels by the door ---
+  // --- the floor: a rug, the display table, a strongbox, crates and barrels by the door ---
   rug(g, M, 0, 0.9, 3.0, 2.0, ['#3a1a2a', '#c09a50', '#1e3a2a'], 59);
-  const [tx, tz] = [-1.6, 1.4];
+  const { x: tx, z: tz } = SHOP_TABLE;
   displayTable(g, M, tx, tz);
   // (the shop's goods round its walls and corners, and its two showpieces: merchantWares.ts)
   dressWares(g, M, A, steel, V3(-1.75, top, cz), b.obstacles, b.sides[1].group);
@@ -760,7 +760,7 @@ export function build(group: Node): Room {
   // from it, as the library's is: between two beams, 0.2 over the ceiling's height, its wheel and candles ran into
   // the one at -0.5, `lab houses`)
   chandelier(g, M, -0.5, high, 1.5, high - CROSS_UNDER);
-  dressShopDecor(b); // (his curios for sale on their stands: world/shopDecor.ts)
+  dressShopDecor(b); // (his curios for sale, each in its place: world/shopDecor.ts)
   return finish(id, b, {
     *seatFolk() {
       if (odo) return;
