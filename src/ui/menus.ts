@@ -1543,7 +1543,7 @@ function renderQualityOptions(): void {
   const s = qualitySetting();
   document.querySelectorAll<HTMLElement>('#opt-quality button').forEach((b) => b.classList.toggle('active', b.dataset.q === s));
   // Auto shows the level it is currently running at
-  $('#opt-quality [data-q="auto"] small').textContent = s === 'auto' ? `(${QUALITY[qualityLevel()].label})` : '';
+  $('#opt-quality [data-q="auto"] small').textContent = s === 'auto' ? ` (${QUALITY[qualityLevel()].label})` : '';
   renderResolutionOptions();
 }
 
@@ -1553,7 +1553,7 @@ function renderResolutionOptions(): void {
   const choice = resolutionSetting();
   document.querySelectorAll<HTMLElement>('#opt-resolution button')
     .forEach((button) => button.classList.toggle('active', button.dataset.r === String(choice)));
-  const autoNote = choice === 'auto' ? `(${Math.round(sceneShareNow() * 100)}%)` : '';
+  const autoNote = choice === 'auto' ? ` (${Math.round(sceneShareNow() * 100)}%)` : '';
   $('#opt-resolution [data-r="auto"] small').textContent = autoNote;
 }
 
