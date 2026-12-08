@@ -325,7 +325,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   mesh that writes no depth or adds its light (the hearth's flames read as hiding the mantel), or one thinned under
   half. Read as anything that may be transparent, the room's merged walls, which can thin from above, were left out
   and the chimney passed. The ledgers by the trophies were 9 points of 27 behind the chimney breast at every screen
-  (their shot turned now, `SHOT_TURNS`). Its canary stands a box between the first spot and its camera.
+  (their shot turned now, `SHOT_TURNS`). Its canary stands a box between the first spot and its camera. Under each
+  ledger stack the room is read down from above, on a 2 cm grid over its ledgers (`spotGround.ts`): anything higher
+  than the floor by 4 mm is a stack standing in it (Victor's review of #1309, the second's lower ledgers half sunk
+  in the hearth's stone slab, 6 cm at most, which the shots' rays never met); its canary lays a slab under the first.
 - `storageReads.ts`: `perf` counts each frame's `localStorage.getItem` calls and their keys (the storage's prototype wrapped once), says them for each phase, and fails a phase that reads storage in more than 2 of its frames: counted, not timed, as the lab's small saves read in 1 ms what a player's took 150 (#1076's curio spots, some 860 reads a frame of three saves; c66d05a18 fails it in every frame of every village phase). Its canary reads a save in each frame's input. The fight and the village read none (the logo's wind once on a walk).
 - `studio.ts`, `looks.ts`: the studio draws by the engine (`drawRust` with a scene and a camera of its own), its
   tile read off the engine's canvas in the task that drew it; three's `readPixels` it used before has no drawing

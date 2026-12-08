@@ -7,7 +7,8 @@
 // its edges): any the room meets first is hidden behind it, and each point must stand on the screen inside what the
 // dialog leaves (left of the side panel, above an upright screen's sheet). Geometry alone, read off the room as built,
 // so every spot at every screen costs seconds. The shots of the spots it names are pictured, and `--pictures` pictures
-// every spot at 1920x1080. `--canary` stands a box between the first spot and its camera, which must be caught.
+// every spot at 1920x1080. Under each ledger stack, nothing of the room may stand above the floor (`spotGround.ts`).
+// `--canary` stands a box between the first spot and its camera and a slab under the first stack, each to be caught.
 import { Box3, Material, Mesh, NormalBlending, Node, Raycaster, UnlitMaterial, Vec3, boundsOf, shapes } from './sceneApi.ts';
 import { boxOf, type Lab, type Pictured, type Report } from './lab';
 import { G } from '../../../src/state';
@@ -26,6 +27,7 @@ import { rayChunks } from './rayChunks';
 import { goInto, standAt } from './decorStand';
 import { toLobby } from './hallMoves';
 import { SCREENS } from './decorMenuText';
+import { plantUnderStack, underStacks } from './spotGround';
 
 export interface SpotViewsOptions {
   /** stand a box between the first spot and its camera, which must be caught */
@@ -254,10 +256,12 @@ export async function spotViews(lab: Lab, options: SpotViewsOptions): Promise<Re
   const tested = new Map(SPOT_IDS.map((spot) => [spot, testedOn(spot)] as const));
   const first = SPOT_IDS[0];
   const planted = options.canary ? plantBetween(first, tested.get(first)![0]) : null;
+  const slab = options.canary ? plantUnderStack() : null;
   // (every spot bare first, so the books a piece takes the place of are among the meshes: each hit is held to what's
   // shown as it's met)
   showHomeDecor(new Map(), false);
   const chunks = rayChunks(roomMeshes());
+  const unders = underStacks(chunks);
   const caster = new Raycaster();
   const lines: string[] = [];
   const problems: string[] = [];
@@ -274,6 +278,13 @@ export async function spotViews(lab: Lab, options: SpotViewsOptions): Promise<Re
     wrong.push(...bad);
   }
   for (const seen of wrong) problems.push(problemOf(seen));
+  for (const under of unders) {
+    const where = `the ledger stack ${under.stack + 1}`;
+    lines.push(`${where}: ${under.covered} points over its ledgers, ${under.under} over the room above the floor`
+      + (under.under ? ` (${[...under.by].join(', ')}, up to ${(under.highest * 100).toFixed(1)} cm)` : ''));
+    if (!under.covered) problems.push(`${where}: no ledgers found under the rays`);
+    if (under.under) problems.push(`${where} stands in ${[...under.by].join(', ')}, ${under.under} points over it`);
+  }
   // (each spot named pictured once, at the first screen it went wrong at, but the one asked for, pictured below)
   const named = new Map<SpotId, Seen>();
   for (const seen of wrong) if (seen.spot !== asked && !named.has(seen.spot)) named.set(seen.spot, seen);
@@ -290,6 +301,7 @@ export async function spotViews(lab: Lab, options: SpotViewsOptions): Promise<Re
     for (const id of tested.get(asked!)!) moments.push(await pictureShot(lab, asked!, id, `its shot at ${size}`));
   }
   planted?.removeFromParent();
+  slab?.removeFromParent();
   await lab.showOn(was);
   G.profile.decor = kept.decor;
   G.profile.decorShown = kept.decorShown;
@@ -297,6 +309,9 @@ export async function spotViews(lab: Lab, options: SpotViewsOptions): Promise<Re
   lines.push(`tested on each spot: the tallest and the widest curio (${[...new Set([...tested.values()].flat())].join(', ')})`);
   if (!options.canary) return { text: lines.join('\n'), problems, moments };
   const caught = problems.some((p) => p.startsWith(first) && p.includes('the canary\'s box'));
-  lines.push(`canary: a box between ${first} and its camera ${caught ? 'caught' : 'missed'}`);
-  return { text: lines.join('\n'), problems: caught ? [] : ['the canary\'s box went unseen'], moments };
+  const slabCaught = problems.some((p) => p.includes('the canary\'s slab'));
+  lines.push(`canary: a box between ${first} and its camera ${caught ? 'caught' : 'missed'}, a slab under the first `
+    + `stack ${slabCaught ? 'caught' : 'missed'}`);
+  const missed = [...(caught ? [] : ['the canary\'s box went unseen']), ...(slabCaught ? [] : ['the canary\'s slab went unseen'])];
+  return { text: lines.join('\n'), problems: missed, moments };
 }
