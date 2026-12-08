@@ -34,7 +34,10 @@ type Part = 'table' | 'crown' | 'lowerCrown' | 'girdle' | 'pavilion' | 'dome' | 
 
 /** A part's shades, shares of the stone's colour: a facet is deep (`deep`, its least and most) or, by the chance
  *  `bright`, bright (`lit`, then `white` of the way to white: light off it or through the stone); a deep facet glows
- *  by `glow` of its shade, a bright one whole (of `GLOW`); `fire` is a brilliant's chance of a spectral flash. */
+ *  by `glow` of its shade, a bright one whole (of `GLOW`); `fire` is a brilliant's chance of a spectral flash.
+ *  Kept low on purpose: the engine's specular anti-aliasing never covers a flat-shaded facet (a cut gem still
+ *  glints, `src/engine/AGENTS.md`), so bright and flashing facets are few, or the stones sparkle walking past them
+ *  as the bottles did (#1137). */
 interface Shade {
   deep: [number, number];
   lit: [number, number];
@@ -44,18 +47,18 @@ interface Shade {
   fire: number;
 }
 const SHADES: Record<Part, Shade> = {
-  table: { deep: [0.22, 0.45], lit: [0.85, 1], bright: 0.38, white: 0.28, glow: 0.35, fire: 0.1 },
-  crown: { deep: [0.28, 0.5], lit: [0.8, 1], bright: 0.32, white: 0.35, glow: 0.3, fire: 0.12 },
-  lowerCrown: { deep: [0.1, 0.26], lit: [0.5, 0.7], bright: 0.14, white: 0.3, glow: 0.15, fire: 0 },
+  table: { deep: [0.22, 0.45], lit: [0.8, 0.95], bright: 0.2, white: 0.15, glow: 0.35, fire: 0.04 },
+  crown: { deep: [0.28, 0.5], lit: [0.75, 0.9], bright: 0.18, white: 0.18, glow: 0.3, fire: 0.05 },
+  lowerCrown: { deep: [0.1, 0.26], lit: [0.5, 0.7], bright: 0.08, white: 0.15, glow: 0.15, fire: 0 },
   girdle: { deep: [0.04, 0.08], lit: [0.04, 0.08], bright: 0, white: 0, glow: 0, fire: 0 },
-  pavilion: { deep: [0.07, 0.22], lit: [0.4, 0.6], bright: 0.16, white: 0.15, glow: 0.15, fire: 0 },
-  dome: { deep: [0.32, 0.55], lit: [0.85, 1], bright: 0.25, white: 0.5, glow: 0.35, fire: 0 },
+  pavilion: { deep: [0.07, 0.22], lit: [0.4, 0.6], bright: 0.08, white: 0.08, glow: 0.15, fire: 0 },
+  dome: { deep: [0.32, 0.55], lit: [0.75, 0.9], bright: 0.14, white: 0.25, glow: 0.35, fire: 0 },
   back: { deep: [0.06, 0.1], lit: [0.06, 0.1], bright: 0, white: 0, glow: 0, fire: 0 },
 };
-/** how much of a spectral colour a facet of fire takes (a coloured stone's; a stone of little colour, a diamond, takes
- *  `WHITE_FIRE` and flashes it twice as often) */
-const FIRE = 0.4;
-const WHITE_FIRE = 0.7;
+/** how much of a spectral colour a facet of fire takes (a coloured stone's; a stone of little colour, a diamond,
+ *  takes half this share half as often, so its flashes stay rare) */
+const FIRE = 0.3;
+const WHITE_FIRE = 0.5;
 /** a stone this little coloured (its colour's saturation) is white, a diamond */
 const WHITE_UNDER = 0.25;
 /** an oval's bow-tie: the table's and crown's facets within this share of its half length of its middle, darkened by
@@ -151,7 +154,7 @@ class Facets {
     const level = (least + this.rng() * (most - least)) * tone * this.bowTieOf(part, triangles);
     this.shade.copy(this.tint).multiplyScalar(level);
     if (bright) this.shade.lerp(this.white, look.white);
-    const fire = this.cut.fiery && this.rng() < look.fire * (this.colourless ? 2 : 1);
+    const fire = this.cut.fiery && this.rng() < look.fire;
     if (fire) {
       this.spectral.setHSL(this.rng(), 1, 0.6);
       this.shade.lerp(this.spectral, this.colourless ? WHITE_FIRE : FIRE);
@@ -283,7 +286,7 @@ export class GemMaterials {
     let material = this.made.get(tint);
     if (!material) {
       material = new LitMaterial({
-        color: 0xffffff, vertexColors: true, roughness: 0.12, metalness: 0.5, envMapIntensity: 3,
+        color: 0xffffff, vertexColors: true, roughness: 0.12, metalness: 0.5, envMapIntensity: 2,
         emissive: new Color(tint).multiplyScalar(GLOW), emissiveMap: this.ramp,
       });
       this.made.set(tint, material);
