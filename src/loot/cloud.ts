@@ -7,13 +7,17 @@
 //   changed in the cloud only -> downloaded (in the lobby: a run's hero is never swapped under the player);
 //   changed on both -> a hero's is the player's choice (`conflicts`), never merged, never picked; `shared` takes
 //   the cloud's (settings, not progress).
-// Offline, slot 1 plays as a local save and syncs once the server answers again.
+// Offline, slot 1 plays as a local save and syncs once the server answers again. A change still waiting to go up as
+// the page hides or closes is sent then, packed ahead (`packChanged`, `sendOnLeave`): it waited `SETTLE_MS`, and a
+// page closed meanwhile never sent it (from play, Kenneth's: "opened on PC at home, then closed. After on same account
+// opened on laptop, none was saved").
 import { CLASS_IDS } from '../data/classes/index';
 import { readCookie, writeCookie } from '../core/cookies';
 import * as api from './cloudApi';
 import { CLASS_ENTRY, readHero, writeHero, readSlot, rearrangeSlots, slotEmpty, type Entries } from './slotData';
 import { SAVE_SLOTS, setSaveSlot } from './saveSlots';
 import { openGoogleWindow, type GoogleReply } from './googleWindow';
+import { nextWriteAt, recentWrites } from './cloudPace';
 
 const KEY = 'last-stand.cloud.v1';
 const HERO = 'hero.';
@@ -30,6 +34,8 @@ const SHARED_ENTRIES: { name: string; cookie: boolean }[] = [
 const SETTLE_MS = 3_000;
 /** a quiet check this often while the page is in view and signed in */
 const CHECK_MS = 60_000;
+/** a write the service refused as too many (429) is tried again this long after (its shortest window) */
+const REFUSED_RETRY_MS = 60_000;
 
 interface Kept {
   token: string;
@@ -45,6 +51,8 @@ interface Kept {
   google?: boolean;
   passkey?: boolean;
   session?: api.CloudAccount['session'];
+  /** when this device wrote a part, as the service counts writes against its limits (cloudPace.ts) */
+  writes?: number[];
 }
 
 /** One hero changed both here and in the cloud since they last agreed: the player keeps one. */
@@ -84,6 +92,12 @@ let timer = 0;
 let running: Promise<void> | null = null;
 let again = false;
 let pending: Conflict[] = [];
+/** A part changed here since it last synced, packed to go up as the page leaves (`sendOnLeave`): its content's canon
+ *  and the version it builds on, both as they stood when it was packed. */
+interface Packed { name: string; value: Entries; canon: string; base: number; body: ArrayBuffer }
+/** the parts `packChanged` last packed, and its count (a pack begun before another is dropped) */
+let packed: Packed[] = [];
+let packs = 0;
 /** resolves once the game has started the cloud's side and loaded (`initCloud`, `CloudHooks.loaded`): a sync asked
  *  for before (a save in the loading touches it) waits for it */
 let resolveReady: () => void = () => {};
@@ -441,11 +455,66 @@ function moveTo(order: number[]): void {
 }
 
 // --- the sync ---------------------------------------------------------------------------------------------
-/** Syncs soon (a save was just written: more may follow). */
+/** Syncs soon (a save was just written: more may follow), and no sooner than the service allows another write
+ *  (`cloudPace.ts`), the parts it changed packed meanwhile, ready to go up if the page leaves first. */
 export function cloudTouched(): void {
   if (!kept?.linked) return;
+  syncAt(Date.now() + SETTLE_MS);
+  void packChanged();
+}
+
+/** The next sync set for `at`, or for when the service allows another write if that's later. */
+function syncAt(at: number): void {
   clearTimeout(timer);
-  timer = window.setTimeout(() => void syncNow(), SETTLE_MS);
+  const allowed = nextWriteAt(kept?.writes ?? [], Date.now());
+  timer = window.setTimeout(() => void syncNow(), Math.max(at, allowed) - Date.now());
+}
+
+/** A write of this device's counted (as the service counts it, refused or not), and the count kept. */
+function noteWrite(state: Kept): void {
+  const now = Date.now();
+  state.writes = [...recentWrites(state.writes ?? [], now), now];
+}
+
+/** Whether the service allows `count` more writes now. */
+const writeAllowed = (state: Kept, count = 1): boolean => nextWriteAt(state.writes ?? [], Date.now(), count) <= Date.now();
+
+/** Each part changed here since it last synced, packed (`packed`): a page closing can't wait for a pack. */
+async function packChanged(): Promise<void> {
+  const state = kept;
+  const count = ++packs;
+  if (!state?.linked) return;
+  const out: Packed[] = [];
+  for (const name of partNames()) {
+    const value = localPart(name);
+    const base = state.base[name];
+    const canonical = canon(value);
+    if (canonical === canon(base?.value ?? {}) || (!Object.keys(value).length && !base)) continue;
+    out.push({ name, value, canon: canonical, base: base?.version ?? 0, body: await api.packPart(value) });
+  }
+  if (count === packs && kept === state) packed = out;
+}
+
+/** The page hidden or closing: every part packed that still stands as it was packed, and hasn't gone up since, sent
+ *  now (`writePartOnLeave`), each kept as synced if the page is still there to hear it went up. */
+function sendOnLeave(): void {
+  const state = kept;
+  if (!state?.linked) return;
+  const device = deviceName();
+  for (const part of packed) {
+    const base = state.base[part.name];
+    if ((base?.version ?? 0) !== part.base || canon(localPart(part.name)) !== part.canon) continue;
+    // (sent whatever the pace: the page may not be back to send it later)
+    noteWrite(state);
+    void api.writePartOnLeave(part.name, part.body, part.base, device).then((version) => {
+      // (still as it went up, and nothing synced it meanwhile: it's the copy both sides hold)
+      if (kept !== state || (state.base[part.name]?.version ?? 0) !== part.base) return;
+      state.base[part.name] = { version, value: part.value };
+      keep();
+    }, () => { /* refused or cut off: the next sync finds it changed here, as before */ });
+  }
+  keep();
+  packed = [];
 }
 
 /** Syncs now (one at a time: asked again meanwhile, it runs once more after). */
@@ -463,32 +532,44 @@ async function sync(): Promise<void> {
   if (!kept?.linked) return;
   setStatus('syncing');
   try {
-    await syncParts(kept);
+    const waiting = await syncParts(kept);
+    // (the cloud save deleted from another device: `syncParts` said so, and slot 1 is a local save now)
+    if (!kept?.linked) {
+      keep();
+      return;
+    }
     kept.lastSync = Date.now();
     keep();
-    setStatus('synced');
+    if (waiting) setStatus('syncing', 'Your latest changes go up in a moment.');
+    else setStatus('synced');
   } catch (e) {
     const error = e as api.CloudError;
     if (error.status === 401) {
       forget();
       setStatus('signedOut', 'Signed out: the session ended. Sign in again to sync.');
+    } else if (error.status === 429) {
+      // (paced under the service's limits, this is another device's writes or another tab's: tried again shortly)
+      syncAt(Date.now() + REFUSED_RETRY_MS);
+      setStatus('error', 'Too many changes at once: your latest are kept here and go up in a minute');
     } else if (error.status === 0) setStatus('offline', 'Offline: slot 1 plays as a local save and syncs when the server answers.');
     else setStatus('error', error.message);
   }
 }
 
-async function syncParts(state: Kept): Promise<void> {
+/** Each part synced; whether one changed here was left for later (more writes than the service allows now). */
+async function syncParts(state: Kept): Promise<boolean> {
   const { parts: remote } = await api.listParts();
   // the cloud save deleted from another device: slot 1 stays here as a local save
   if (Object.keys(state.base).length && !Object.keys(remote).length) {
     state.linked = false;
     state.base = {};
     setStatus('unlinked', 'The cloud save was deleted from another device: slot 1 stays here as a local save.');
-    return;
+    return false;
   }
   const device = deviceName();
   const conflicts: Conflict[] = [];
   let downloaded = false;
+  let waited = false;
   const heroes: string[] = [];
   for (const name of partNames()) {
     const here = localPart(name);
@@ -499,6 +580,12 @@ async function syncParts(state: Kept): Promise<void> {
     if (!changedHere && !changedThere) continue;
     if (changedHere && !changedThere) {
       if (!Object.keys(here).length && !cloud) continue;
+      // (past what the service allows now: it goes up in the sync `syncAt` sets for when it does)
+      if (!writeAllowed(state)) {
+        waited = true;
+        continue;
+      }
+      noteWrite(state);
       try {
         state.base[name] = { version: await api.writePart(name, here, base?.version ?? 0, device), value: here };
         continue;
@@ -530,8 +617,10 @@ async function syncParts(state: Kept): Promise<void> {
       cloudVersion: theirs.version, cloudDevice: theirs.device, cloudUpdated: theirs.updated });
   }
   if (downloaded) hooks?.reloaded(heroes);
+  if (waited) syncAt(Date.now());
   pending = conflicts;
   if (conflicts.length) hooks?.conflicted(conflicts);
+  return waited;
 }
 
 /** A free slot (2 or 3, empty) for the copy not kept, or 0. */
@@ -546,6 +635,7 @@ export async function resolve(conflict: Conflict, keepWhich: 'here' | 'cloud'): 
   const spare = freeSlot();
   if (spare) writeHero(conflict.classId, spare, other);
   if (keepWhich === 'here') {
+    noteWrite(kept);
     const version = await api.writePart(name, conflict.here, conflict.cloudVersion, deviceName());
     kept.base[name] = { version, value: conflict.here };
   } else {
@@ -571,6 +661,9 @@ export function initCloud(h: CloudHooks): void {
   window.setInterval(() => { if (document.visibilityState === 'visible') void syncNow(); }, CHECK_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncNow(); });
   window.addEventListener('online', () => void syncNow());
+  // (what's waiting to go up sent as the page hides or closes: `sendOnLeave`)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sendOnLeave(); });
+  window.addEventListener('pagehide', sendOnLeave);
 }
 
 /** The classes with a hero in `slot`. */

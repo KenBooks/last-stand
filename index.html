@@ -192,6 +192,12 @@
     <button class="btn primary ut-reload">Reload</button><button class="btn ut-later">Later</button>
   </div>
 
+  <!-- the cloud save's trouble: signed out, refused, offline (ui/cloudToast.ts) -->
+  <div id="cloud-toast" class="hidden" role="status">
+    <span class="ct-text"></span>
+    <button class="btn primary ct-open">Save slots</button><button class="btn ct-later">Later</button>
+  </div>
+
   <!-- gone full screen on its own: back to the window, offered for 10 s (ui/autoFullScreen.ts) -->
   <div id="full-prompt" class="hidden" role="status">
     <span>Full screen</span>

@@ -15,6 +15,11 @@ import { loadProfile, peekProfile, saveProfile } from '../../../src/loot/profile
 import { SAVE_SLOTS } from '../../../src/loot/saveSlots';
 import * as cloud from '../../../src/loot/cloud';
 import { isReadying, readyingLabel } from '../../../src/game/warm';
+import { openSaves } from '../../../src/ui/saves';
+import { enterRoom } from '../../../src/game/rooms';
+import { homeDecor } from '../../../src/world/homeDecor';
+import { arrangementOf, keepArrangement } from '../../../src/loot/decor';
+import type { DecorId, SpotId } from '../../../src/data/decor';
 import { G } from '../../../src/state';
 import type { Item, Profile } from '../../../src/types';
 
@@ -108,6 +113,68 @@ export function cloudPlay({ tag, drop = '' }: { tag: string; drop?: string }): v
   saveProfile(G.profile);
 }
 
+/** the sync's pace (src/loot/cloudPace.ts), where the commit has it */
+const PACES = import.meta.glob<{ PACE: { limits: readonly unknown[] } }>('../../../src/loot/cloudPace.ts');
+
+/** The sync's writes left unpaced on this device: the scenarios play hours of saves in a minute, against the lab's
+ *  saves service, which allows as much (node/savesService.mjs). */
+export async function cloudUnpaced(): Promise<void> {
+  for (const load of Object.values(PACES)) (await load()).PACE.limits = [];
+}
+
+/** A curio `id` bought by slot 1's hero of `classId` and set out on `spot` as the slot's newest arrangement, saved
+ *  as play saves it: from memory if he's the hero in play (his stored copy would be written over by his next save),
+ *  else from his stored copy (the save slots' curios are any hero's: src/loot/decor.ts). */
+export function cloudBuyCurio({ classId, id, spot }: { classId: string; id: DecorId; spot: SpotId }): void {
+  const inPlay = G.profile.classId === classId;
+  const stored = peekProfile(classId, 1);
+  if (!inPlay && !stored) throw new Error(`lab: cloud: slot 1 has no ${classId} to buy ${id}`);
+  const profile = inPlay ? G.profile : { ...structuredClone(stored!), classId };
+  const shown = arrangementOf(G.profile);
+  profile.decor = [...(profile.decor ?? []), id];
+  shown.set(spot, id);
+  keepArrangement(profile, shown);
+  saveProfile(profile);
+}
+
+/** the most frames the house is given to open */
+const HOUSE_FRAMES = 600;
+
+/** Whether the hero stands in his house (read again each time: a frame changes it). */
+const inHouse = (): boolean => G.arena.room === 'home';
+
+/** The hero in his house, as its door takes him in (none of the village's walk: `enterRoom` itself). */
+export async function cloudIntoHouse(): Promise<void> {
+  if (inHouse()) return;
+  enterRoom('home');
+  for (let frame = 0; frame < HOUSE_FRAMES && !inHouse(); frame++) await parkedFrame();
+  if (!inHouse()) throw new Error('lab: cloud: the house never opened');
+  await cloudFrames(SETTLE_FRAMES);
+}
+
+/** The curios the house shows (`id@spot`, sorted), where he stands in it; throws outside it. */
+export function cloudHouseCurios(): string[] {
+  if (G.arena.room !== 'home') throw new Error(`lab: cloud: the house's curios read in ${G.arena.room ?? 'the village'}`);
+  return homeDecor().filter((piece) => piece.shown).map((piece) => `${piece.id}@${piece.spot}`).sort();
+}
+
+/** The save slots screen closed, as its Back closes it: the lobby as the player plays it. */
+export function cloudCloseSaves(): void {
+  openSaves(false);
+}
+
+/** The curios slot 1's hero of `classId` keeps as stored (his `decor`). */
+export function cloudStoredCurios(classId: string): string[] {
+  return [...(peekProfile(classId, 1)?.decor ?? [])].sort();
+}
+
+/** A sync from the page (the bar's Sync now needs the save slots screen, which the house hasn't), its state after. */
+export async function cloudSync(): Promise<CloudState> {
+  await cloud.syncNow();
+  await cloudFrames();
+  return cloudState();
+}
+
 /** the lab's clock as the page's scripts have it (tools/lab/node/browser.mjs `labClock`): its parked frames */
 interface ParkedClock { t: number; frame: number; queue: FrameRequestCallback[] }
 
@@ -196,6 +263,8 @@ export interface CloudState {
   /** the bar's Account dropdown is open */
   menuOpen: boolean;
   mode: string;
+  /** the cloud's trouble card in the lobby (src/ui/cloudToast.ts; none on a commit without it) */
+  toast: { shown: boolean; text: string; whole: boolean };
 }
 
 export function cloudState(): CloudState {
@@ -219,7 +288,17 @@ export function cloudState(): CloudState {
     savesOpen: !document.getElementById('saves')!.classList.contains('hidden'),
     menuOpen: document.querySelector('#saves .sc-more[open]') !== null,
     mode: G.mode,
+    toast: toastNow(),
   };
+}
+
+/** The cloud's trouble card as drawn: shown, its words, and whether it lies whole within the window. */
+function toastNow(): CloudState['toast'] {
+  const card = document.getElementById('cloud-toast');
+  if (!card || card.classList.contains('hidden')) return { shown: false, text: '', whole: true };
+  const box = boxOf(card);
+  const drawn = box.width >= 1 && box.height >= 1;
+  return { shown: drawn, text: card.querySelector('.ct-text')?.textContent ?? '', whole: drawn && pastWindow(box) <= 0.5 };
 }
 
 const textOf = (element: Element): string => element.textContent ?? '';

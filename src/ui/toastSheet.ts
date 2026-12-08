@@ -120,6 +120,18 @@ function lineCard(id: string, least: number): Sheet {
   ];
 }
 
+/** The cloud save's trouble (`#cloud-toast`, ui/cloudToast.ts): a line card whose words wrap, its reasons a sentence
+ *  long ("Offline: slot 1 plays as a local save..."), held to 520 px and the window, its buttons whole beside them. */
+const CLOUD_CARD: Sheet = [
+  { at: '#cloud-toast', flex: true, hits: true, box: () => ({ direction: 'row', alignItems: 'center', gap: 10,
+    padding: [8, 10, 8, 16], border: 1, maxWidth: Math.min(520, inWindow(16)) }),
+  look: { ...TOAST_LOOK, border: FRAME }, text: { size: 14, line: 1.35, color: INK } },
+  { at: '#cloud-toast.hidden', box: { display: 'none' } },
+  { at: '#cloud-toast .ct-text', box: { shrink: 1 } },
+  { at: '#cloud-toast .btn', box: { shrink: 0 }, text: { whole: true } },
+  { at: '#cloud-toast .btn', when: TOUCH, box: () => ({ minHeight: FINGER / uiScales.ui }) },
+];
+
 /** the profiler's card's layer (`z-index: 47`): left shown while the profiler hides the kit's other layers */
 export const PROFILING_LAYER = 47;
 
@@ -167,6 +179,8 @@ export function drawToasts(): void {
   drawToast({ id: 'duel-ask', sheet: DUEL_ASK, z: 102, top: 64,
     here: (element) => element.parentElement === document.body });
   drawToast({ id: 'update-toast', sheet: lineCard('update-toast', 0), z: 45, top: 12, overLoading: true });
+  // (the cloud save's trouble, ui/cloudToast.ts: under the village's title, and the new version's card)
+  drawToast({ id: 'cloud-toast', sheet: CLOUD_CARD, z: 44, top: 100 });
   // (20 css px at least whatever the UI's scale: a desktop window 628 px wide had its buttons 19 px tall)
   drawToast({ id: 'full-prompt', sheet: lineCard('full-prompt', 20), z: 101, top: 12, overLoading: true });
 }

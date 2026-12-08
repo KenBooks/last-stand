@@ -150,6 +150,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   `conflict-spare`). `lab cloud` reads the boxes once two frames running draw them alike (`settledFrames`): read a
   fixed three frames after, the bar's icon, state and actions were at times read over each other as the kit laid
   them out again, on a screen whose picture had them apart, a different screen each run.
+- `cloudToast.ts`: a card in the lobby when cloud saves stop syncing (`cloudTrouble`: signed out, an error such as the service's write limit, offline, the account deleted elsewhere), Save slots and Later, said once a trouble, never in a run or over the save slots screen (it waits, tried again every 2 s), gone once the trouble is. Drawn by the engine (`toastSheet.ts`'s `CLOUD_CARD`, z 44, its top 100 px of the HUD down, under the village's name: at 64 it lay over the name on a phone held sideways). `lab cloud`'s `expired` pictures it (`out/cloud/trouble-<screen>.png`).
 - `crestBlow.ts`: the crest's first blow's context is made at the boot's start beside the loading screen's
   (`prepareCrest`, `prepareCrestWind` in `logoWind.ts`), while the GPU's process is idle, and none where the level the
   boot starts at fades it (Low and Very low, as the loading screen's exit does). Made as the crest was found, half way

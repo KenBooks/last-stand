@@ -91,6 +91,7 @@ import { initTouch, updateTouch } from './ui/touch';
 import { idOpen } from './ui/domCache';
 import { initAutoFullScreen, keyboardLockState } from './ui/autoFullScreen';
 import { initPwa, reloadForMissingChunk } from './ui/pwa';
+import { initCloudToast, sayCloudTrouble } from './ui/cloudToast';
 import { everyTickEvenHidden } from './core/backgroundTick';
 import { watchInput } from './net/afk';
 import { initItemIcons } from './ui/itemIcons';
@@ -349,9 +350,11 @@ async function boot() {
     canApply: () => G.mode === 'menu',
     conflicted: () => { if (G.mode === 'menu') { if (savesOpen()) askConflicts(); else openSaves(true); } },
     // (the bar alone: the panes drawn again would lose their scroll)
-    changed: () => { if (savesOpen()) renderCloudBar(); },
+    // (and its trouble said where he is: on the bar alone, a player who never opened it played on unsynced)
+    changed: () => { if (savesOpen()) renderCloudBar(); sayCloudTrouble(); },
     loaded: loadingLeft,
   });
+  initCloudToast(() => { if (G.mode === 'menu') openSaves(true); }, savesOpen);
   // another tab saving the hero played here: played from its save (loot/heroElsewhere.ts), or ours would undo it
   onHeroWrittenElsewhere(() => G.player.cls.id, () => G.mode === 'menu' && !tradeBusy(), heroWrittenElsewhere);
   initReadying();
@@ -1104,6 +1107,9 @@ function cloudCameDown(classes: string[], useSlot: (n: number) => void): void {
     renderMenu();
     sendLobbyChoice();
   }
+  // (the house's curios dressed again where he stands in it: any hero's copy that came down may hold the slot's
+  // curios or their arrangement, the hero in play's or not; dressed as he walked in, it showed the old ones)
+  if (roomHere() === 'home') writeHome();
   if (savedClass(playing) !== playing) useSlot(1);
 }
 
