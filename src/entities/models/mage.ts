@@ -544,6 +544,12 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       H.add(belt(r, r, y, 0.012, 0.004, 0, 14), beltLeather, el);
       H.add(buckle(0.014, 0.016, 0.003), brass, el, [s * (r + 0.003), y, 0], [0, s * Math.PI / 2, 0]);
     }
+    // the gloves' cuff over the wrist onto the heel of the hand, bending with it as the ranger's does (`wristBent`), its
+    // top under the bracer's end: the bracer is rigid on the forearm, and with the wrist bent (the village's map in his
+    // hands) the inked skin between it and the glove showed through his eyes as a torn strip (from play: "mage hands are
+    // the worst")
+    const cuff = wristBent(ovalTube([[-0.3, 0.039, 0.02], [-0.288, 0.039, 0.022], [-0.274, 0.037, 0.024], [-0.258, 0.036, 0.026], [-0.24, 0.036, 0.027]], 18), j.P.foreL);
+    H.skinChain(cuff, gloveLeather, el, wrist.chain);
     yield;
   }
   const handL = buildHand(j.handL, 1, gloveLeather, bareSkin, 1, bareSkin);
@@ -1214,7 +1220,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (through the eyes the hand fills the view's corner, and its glow over all of it washed the glove's leather to one
     // flat mint, #425: there the outline alone)
     handBody.copy(handGlow).multiplyScalar(fp ? 0 : HAND_GLOW.body);
-    // (the map in his hands, `st.over`, his staff is put away: lit alike, or one hand read sick beside the other)
+    // (the map in his hands, `st.over`: neither hand lit, as no spell is near. Lit alike, two green outlines framed the
+    // sheet through his eyes, the loudest thing on the screen by day: from play, "mage hands are the worst")
+    if (st.over) { handGlow.setScalar(0); handBody.setScalar(0); }
     if (armed && !st.over) { handGlowR.setScalar(0); handBodyR.setScalar(0); } else { handGlowR.copy(handGlow); handBodyR.copy(handBody); }
     // (each hand's emissive a colour of its materials' own: copied, not shared)
     shineL();

@@ -205,6 +205,16 @@ place, never at the end.
   skill bar hidden.
 - `uiVillageHud.ts`: the tracker's canary is read a few frames after its height is set: the engine follows the
   page's `#training` a frame later (`trainingPanel.ts`), and read at once it went unseen at every screen.
+- `uiVillageMapArms.ts`: the world seen through his arms as he holds the map, in the `faces` look with the sheet
+  hidden. The engine draws the HUD and the map's labels into the same frame, and read as drawn their letters and
+  the bar's pockets closed round the world as his arms would (0.2 to 0.6% of him, none his): his pixels are those
+  that change as his meshes are hidden, each channel within 24 (the frame's light adapts to him: a label's paper
+  read 15 darker without him). Hiding his model's root took the labels with it. Backs are drawn only where the
+  game draws them (`FACES_BACKS`, `looks.ts`): with every back drawn red, the inside of the warrior's wrap's loop
+  round his hand, which the game culls, read as filled, and the world seen through it there (1.0% of him) passed
+  as 0. Its canary is a ring hung before
+  his eyes, not the warrior's old wrist: the wrap is built once, so no tunable reaches it; with it taken out of
+  the source by hand, frames 54 and 80 read 0.57 and 0.64%.
 - `uiVillageMapHeld.ts`, `uiStates/villageMapHeld.ts`: a point of his hand is judged against the leaf nearest the
   eye on the line of sight to it, by how far off that leaf's plane it stands: against the furthest leaf, his
   fingers read 115 mm before the half folded behind the sheet as it swung up behind them, out of sight; and

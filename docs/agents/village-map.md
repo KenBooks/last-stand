@@ -116,11 +116,25 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   out): upright and alike they read "stiff, vertical, mirror-identical", and with a quarter of that between them
   still "exact mirror images". Lower, the right thumb lies under the name of the portal to the Crypt, which a
   fighter's touched from the side at the left's height.
-- **The mage's hands are lit alike while they hold it**: his staff hand's rim is dark while he's armed
-  (`models/mage.ts`), and with the staff put away for the map it glows as his free one does; the staff's light is
-  off while it's away (`handsEmptied`, `player.ts`). The engine's kit look never sent a rim that changed after
-  its material's first draw (`looks/kit.ts` `moved` didn't watch it): his staff hand stayed dark beside a green
-  one, and through his eyes his free hand's rim never breathed.
+- **The mage's hands aren't lit while they hold it** (`st.over` in `models/mage.ts`): no spell is near, and lit
+  alike, two green outlines framed the sheet through his eyes, the loudest thing on the screen by day (from play,
+  "mage hands are the worst"). The staff's light is off while it's away (`handsEmptied`, `player.ts`). The
+  engine's kit look never sent a rim that changed after its material's first draw (`looks/kit.ts` `moved` didn't
+  watch it): his staff hand stayed dark beside a green one, and through his eyes his free hand's rim never breathed.
+- **Why the heroes' hands read as they do holding it** (from play: "ranger hands are the best.... warrior 2nd
+  place, and mage hands are the worst"): the ranger's wrist is covered from the glove to the bracer by a leather
+  cuff that bends with it (`wristBent`), in one dark textured leather that hides the sculpt and matches his
+  sleeve, and nothing on his hands glows. The warrior's wrap stood off his palm where the thumb spreads for the
+  sheet, with nothing under it: the world was seen between the strip and the palm ("its seeing through sleeve...
+  biggest issue"). Now his forearm lies under the wrap (`wrapUnder.ts`) and lips close each edge of the strip
+  down onto it over the hand and its first turn (`WRAP_LIP` in `shapes.ts`). The strip drew its outside alone,
+  and through his eyes the loop round his hand is seen end on from the knuckles' side: the world showed through
+  it, grass in an open box beside the thumb (a review's words); the strip has an inside there now. The mage's hands
+  glowed green, and his
+  bracer is rigid on the forearm: with the wrist bent round the paper, the inked skin between the bracer and his
+  glove showed as a torn strip. His gloves now have the ranger's cuff (in the gloves' leather, with the hands item).
+  Bare-handed, his forearm still meets the hand at a ledge where the wrist bends (a forearm tube of his own radii,
+  not `forearmAt`'s): not fixed.
 - **What failed before, each an adversarial review's or the owner's words:**
   - `pinch` (a book's hold) on a sheet a millimetre thick: the thumb's knuckle bowed 6 cm off the paper ("does this
     look like normal hands to you? lol", "or more like a horror movie ?");
@@ -164,7 +178,13 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   under 1% may differ; its canary reads every map repeated, 2 to 12%), and the hands on the sheet
   through his eyes (`villageMapHeld`, a hero a run: `--class warrior`, `mage`, `ranger`; the heel of each
   hand beside the sheet, two canaries: the hands unturned, and the old hold in through the paper; on a screen too
-  narrow for his hands it holds that none came to the sheet, its canaries not judged).
+  narrow for his hands it holds that none came to the sheet, its canaries not judged), and the world seen through
+  his arms (`uiVillageMapArms.ts`: through his eyes in the `faces` look with the sheet hidden, his pixels those
+  that change as his meshes are hidden, the HUD and the labels left out, the world his pixels close round under
+  0.1% of them; backs drawn only where the game draws them, `FACES_BACKS` in `looks.ts`: with every back drawn
+  red, the inside of the warrior's loop round his hand read as filled where the game culled it; the warrior before
+  his forearm and lips read 0.57 and 0.64%, before the strip's inside 1.00 and 1.01%, now 0; its canary a ring
+  hung before his eyes).
 - `npm run lab:test` holds the fold itself.
 - A change to the hold is looked at through his eyes on every hero, and handed to a fresh adversarial reviewer as
   stills before it's called done: the measures passed versions the eye failed.
