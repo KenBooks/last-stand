@@ -9,6 +9,8 @@ import { joinHouses } from './houseScene';
 
 /** each house's room's builder, by its file's name (its `RoomId`) */
 const BUILDERS = import.meta.glob<(group: Node) => Room>('./houses/*.ts', { eager: true, import: 'build' });
+/** what a house's room needs before it's built, where its file says (its `ready`: the library's chart decoded) */
+const READY = import.meta.glob<{ ready?: () => Promise<void> }>('./houses/*.ts', { eager: true });
 
 /** The builder of house `id`'s room. */
 function builderOf(id: RoomId): (group: Node) => Room {
@@ -24,6 +26,7 @@ export async function buildRooms(pause: () => Promise<void>): Promise<Record<Roo
   for (const id of ROOM_IDS) {
     // (a room a task: built at once, the four were one task of 1.4 s in a boot with the CPU 4 times slower)
     await pause();
+    await READY[`./houses/${id}.ts`]?.ready?.();
     const group = new Node();
     group.name = `room ${id}`;
     rooms[id] = builderOf(id)(group);

@@ -95,6 +95,15 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   line along the planks (from Kenneth's play: magenta and gold streaks round the gems and the crown's stand; main's
   too). With no normal map it read as one soft highlight, which named the cause. `lab odogems` pictures both tops.
 - `houseScene.ts`: a house of two rooms (the Homestead's Hall of Records and living room) joined into one scene, its walls, obstacles and seats in the inner room's frame, the walls between cut away together: [`docs/agents/village-rooms.md`](../../docs/agents/village-rooms.md)'s A house of two rooms. What a room builds that reads the world is told again once the room is moved: its fires by `firesMoved` (`fire.ts`), without which the Hall of Records' hearth stood dark from #1076, its flames' shader, its coals' glow and its sparks told a place 7.8 m back in the living room (`lab village --only firesWhereTheyStand`).
+- `knownLands.ts`: the chart of the Known Lands on the library's east wall is Kenneth's own map, a picture shipped
+  as it is (`pictures/known-lands.webp`, the owner's exception to "everything is procedural": `pictures/AGENTS.md`),
+  decoded before the room is built (the library's `ready`, which `houses.ts` awaits for any house that exports one).
+  It's a `writing` plane, so the engine draws it at the screen's pixels as other lettered things, framed to its own
+  shape (0.785 by 1 m, 1024 by 1304: no stretch). Its material is a little lit (0.15) and mostly its own glow (0.95,
+  its picture as the glow map): lit by the room alone the hearth drew it dark and orange. Through the eyes it still
+  reads warmer and dimmer than the picture with no room light at all (the grade and the eye adapting to a frame it
+  fills); the room's light itself moves it 1 to 3%. Its frame's foot stands 15 cm over the wainscot's rail: at 5 cm a
+  sliver of lit plaster read as a gap under it. `lab knownlands` measures it.
 - `navigation.ts`: a field's heap holds each entry's cost as it was pushed (`heapCost`), and an entry whose cell has
   got cheaper since is passed over as it pops (#1243). Ordered by `cost[cell]`, which a later relaxation lowers in
   place, the heap's order broke: cells popped early, were expanded at a cost not yet final and expanded again, never

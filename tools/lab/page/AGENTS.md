@@ -135,6 +135,14 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   colour tints (`tinted`: red and blue over green by 0.03, where the ink itself is asked 0.6); a filled box stood
   so is read down the one column its edge crosses, half lit. On the engine before the fix: 318 pixels tinted and
   the edge a quarter lit. Its canary gives the box 0.3 of a pixel of border up its other sides.
+- `knownLands.ts`: `lab knownlands` stands the hero before the library's chart (1.05 m off the wall: the armchair
+  stops him nearer) and reads it through the eyes and over the shoulder at every level: its texels a screen pixel
+  (at least 1), and what the room's light does to its colour, the frame as drawn against the same frame with the
+  chart's lit colour set to black (its own glow alone). Judged against the picture's own colour, through the eyes it
+  read warmer and dimmer with no room light at all (the grade, the eye adapting), so that's said beside and not
+  judged. The eye is left 180 frames after a view changes: over the shoulder on High it read the chart at 0.32 of
+  the picture's brightness while the eye still adapted from the view before. Its canaries write the chart at half
+  size and tint it orange. On a commit before the picture it finds the hand-drawn chart by its 320 by 400 canvas.
 - `lab.ts`: `drawn`'s lit pictures (`lab.drawn`, the close-ups `glow` and others read) are read off the engine's canvas in the task that drew them (`shownIn`, `readOpaque`): they were cropped from three's canvas, blank under the engine, and `lab glow` read no glow on any item, every reading of it passing over nothing. A measure that reads pixels names the canvas it reads (`drawnCanvas` in `pixels.ts`), never `G.renderer.domElement` (three's canvas then; the engine's now, three's renderer gone, #973). An element the kit draws in its place (`.kit-mirror`, hidden off
   the page) is read and pressed where the engine draws it (`boxOf`, `middleOf`: `drawnAt` in `ui/kit/press.ts`):
   read off the page, the choice's buttons were 1 px boxes in the window's corner.

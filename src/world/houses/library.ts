@@ -25,6 +25,7 @@ import { buildCirclet } from '../trophies/circlet';
 import { scholarRounds, type Rounds } from '../scholarRounds';
 import { buildStudy, study } from '../studyBooks';
 import { buildScrollShelf } from '../scrollShelf';
+import { hangKnownLands, readyKnownLands } from '../knownLands';
 import { chairSeat } from '../seats';
 import { joinParts, seatWoods } from '../stool';
 import {
@@ -414,6 +415,9 @@ function dustingCloth(M: Mats): Mesh {
 }
 
 /** The library: built into `group`. */
+/** What the room needs before it's built (world/houses.ts awaits it): the chart's picture decoded. */
+export const ready = readyKnownLands;
+
 export function build(group: Node): Room {
   const id: RoomId = 'library', b = begin(id, group, 2718), { g, M, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
@@ -472,24 +476,9 @@ export function build(group: Node): Room {
   bookcase(g, M, shelves.east, east, 2.25, 1.7, caseHigh, rng, b.obstacles);
   bookcase(g, M, shelves.east, east, -2.95, 1.6, caseHigh, rng, b.obstacles);
   lantern(east, M, hz - 0.45, 2.4, 0, 0, 1, { ...LANTERN, intensity: 8, reach: 8 });
-  // (a framed chart of the lands between the hearth and the case by the front)
-  const chart = writing(M, 320, 400, 0.8, 1.0);
-  chart.write((cx, w, h) => {
-    parchment(cx, w, h, 71);
-    const rngChart = mulberry(72);
-    cx.strokeStyle = '#5a3a1a'; cx.lineWidth = 5; cx.strokeRect(10, 10, w - 20, h - 20);
-    for (let land = 0; land < 4; land++) {
-      const lx = 60 + rngChart() * (w - 120), ly = 80 + rngChart() * (h - 160);
-      cx.fillStyle = 'rgba(120,90,40,0.35)';
-      for (let k = 0; k < 10; k++) { cx.beginPath(); cx.arc(lx + (rngChart() - 0.5) * 90, ly + (rngChart() - 0.5) * 70, 10 + rngChart() * 24, 0, Math.PI * 2); cx.fill(); }
-    }
-    cx.strokeStyle = '#6a3a14'; cx.lineWidth = 2; cx.setLineDash([8, 6]);
-    cx.beginPath(); cx.moveTo(40, h - 60); cx.bezierCurveTo(w * 0.4, h * 0.6, w * 0.5, h * 0.3, w - 50, 60); cx.stroke();
-    cx.setLineDash([]);
-    cx.fillStyle = '#3a200c'; cx.textAlign = 'center'; cx.font = `700 24px ${DISPLAY}`;
-    cx.fillText('Known Lands', w / 2, 44, w - 40);
-  });
-  framed(east, M, chart, 0.9, 1.75, 0.8, 1.0);
+  // (a framed chart of the Known Lands between the hearth and the case by the front: Kenneth's own map, world/knownLands.ts;
+  // its frame's foot 15 cm over the wainscot's rail: at 5 cm a sliver of lit plaster read as a gap under it)
+  hangKnownLands(east, M, 0.9, 1.85);
   const chair = armchair(g, M, hx - 1.9, 0.9, CHAIR_TURN), chairAt = { x: hx - 1.9, z: 0.9, r: 0.58, h: 1.1 };
   b.obstacles.push(chairAt);
   b.seats.push(chairSeat(chairAt, CHAIR_TURN, CHAIR.sit, CHAIR.near, [chair.top], [{ root: chair.group }], CHAIR.reach));
