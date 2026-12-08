@@ -6,7 +6,7 @@
 // the plant is written so and read after the frames that draw it. Read at once as `0px`, the drawn prompt stood under
 // the choice still, and the canary went unseen at every screen. Its buttons are read as drawn too: their labels'
 // lines and heights were read off the page's out-of-sight copy, which the player never sees.
-import { boxOf as drawnBox, middleOf, type Lab } from './lab';
+import { boxOf as drawnBox, middleOf, type Clip, type Lab, type Pictured } from './lab';
 import { G } from '../../../src/state';
 import { showDecision } from '../../../src/ui/hud';
 import { askNow, putAway } from '../../../src/perf/consent';
@@ -86,6 +86,16 @@ export function closePerfAsk(): void {
 /** whether `inner` lies inside `outer`, to half a px */
 const inside = (inner: DOMRect, outer: DOMRect): boolean => inner.left >= outer.left - 0.5
   && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+
+/**
+ * The screen pictured with the prompt put away first: on the shared PC the lab's own frames are sometimes judged
+ * slow, and "The game ran slowly in the Sanctuary" lay over the top of a state's pictures that never meant it.
+ * Once asked and put away it isn't asked again that session. `around`: an area of the page alone, as `Lab.screen`'s.
+ */
+export function screenClear(lab: Lab, label: string, around?: Clip): Promise<Pictured> {
+  putAway();
+  return lab.screen(label, [], around);
+}
 
 /** The prompt's box, buttons and what's round it: lines and problems, as `state`'s. */
 function askFound(state: string): AskFound {

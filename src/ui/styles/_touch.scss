@@ -65,6 +65,10 @@ body.touch .buff.status { width: 40px; height: 40px; }
 body.touch .buff.status svg { width: 28px; height: 28px; }
 // (`frenzied`: the HUD's while the pips show, ui/hud.ts, never `#hud:has(#frenzy:not(.hidden))`: ui/shownMark.ts)
 body.touch #hud.frenzied #buffs { top: touch(100px); }
+// (no skill buttons, as in the village: autopickup's mark in the bottom left corner, ui/autoPickupMark.ts; the move
+// stick shows only where a thumb lands)
+body.touch #hud #buffs.alone { left: calc(#{$touch-edge} + env(safe-area-inset-left)); top: auto;
+  bottom: calc(#{touch(24px)} + env(safe-area-inset-bottom)); transform-origin: left bottom; }
 
 .mouse-only { display: inline; } .touch-inline { display: none; }
 body.touch .mouse-only { display: none; } body.touch .touch-inline { display: inline; }
