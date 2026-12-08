@@ -1,6 +1,7 @@
 // How the village's map unfolds (src/ui/villageMapFold.ts). Before the eyes: a packet a leaf wide and half the
-// sheet tall brought up, the half behind it swung up, its leaves drawn out in turn, till it lies flat. In the hero's
-// hands: a closed concertina drawn apart by its two ends, then the half folded flat behind it thrown up.
+// sheet tall brought up, the half behind it dropped, its leaves drawn out in turn, till it lies flat. In the hero's
+// hands: a closed concertina drawn apart by its two ends and raised, its top tipped away, and the half folded flat
+// behind it falling open under its own weight, a little past hanging and back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FOLDS, leavesAt } from '../../../src/ui/villageMapFold.ts';
@@ -12,6 +13,10 @@ const MOMENTS = Array.from({ length: 201 }, (_, i) => i / 200);
 const WAYS = [false, true];
 /** how far a leaf may still be turned, and the sheet leant, as it settles into the flat sheet's place (rad) */
 const SETTLES_WITHIN = 0.05;
+/** in his hands: the most the sheet's top is tipped away to start the half behind it falling, and the furthest that
+ *  half swings past hanging (rad) */
+const TIPPED_MOST = 0.3;
+const SWINGS_PAST_MOST = 0.3;
 
 /** The name of a way of unfolding, for a failure's message. */
 const named = (inHands) => (inHands ? 'in his hands' : 'before the eyes');
@@ -69,27 +74,56 @@ test('open it lies flat: every leaf out, nothing turned or leant', () => {
 test('before the eyes it leans back as it comes up, and settles into the flat sheet', () => {
   assert.ok(leavesAt(0, false).lean > 0.3);
   assert.equal(leavesAt(1, false).settled, 1);
-  assert.ok(over(false, (fold) => fold.tossed).every((tossed) => tossed === 0));
 });
 
-test('in his hands it never settles, and leans only as it\'s tossed: once, with every leaf all but flat', () => {
+test('in his hands it never settles, and its top is tipped away once, with every leaf all but flat', () => {
   assert.equal(leavesAt(0, true).lean, 0);
-  const tossed = over(true, (fold) => fold.tossed);
-  assert.ok(Math.max(...tossed) > 0.99, 'tossed all the way');
-  const turns = tossed.findIndex((value, i) => i > 0 && value < tossed[i - 1]);
-  assert.ok(oneWay(tossed.slice(0, turns), true) && oneWay(tossed.slice(turns), false), 'down once and back');
+  const leans = over(true, (fold) => fold.lean);
+  const most = Math.max(...leans);
+  assert.ok(most > 0.1 && most <= TIPPED_MOST, `tipped ${most}`);
+  const turns = leans.indexOf(most);
+  assert.ok(oneWay(leans.slice(0, turns + 1), true) && oneWay(leans.slice(turns), false), 'away once and back');
   for (const open of MOMENTS) {
     const fold = leavesAt(open, true);
-    assert.ok(fold.lean <= 0.3, `leant ${fold.lean} at ${open}`);
-    if (fold.lean > 0.1) assert.ok(Math.abs(fold.turns[0]) < 0.2, `leant with a leaf turned at ${open}`);
+    if (fold.lean > 0.1) assert.ok(Math.abs(fold.turns[0]) < 0.2, `tipped with a leaf turned at ${open}`);
   }
   assert.ok(over(true, (fold) => fold.settled).every((settled) => settled === 0));
+});
+
+test('in his hands the half behind falls only once its top is tipped away: nothing lifts it', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, true);
+    assert.ok(fold.flap <= Math.PI, `turned up past the sheet's back at ${open}`);
+    if (fold.flap < Math.PI - 0.01 && fold.flap > Math.PI / 2) {
+      assert.ok(fold.lean > 0.02, `falling off an upright sheet at ${open}: leant ${fold.lean}`);
+    }
+  }
+});
+
+test('in his hands the half behind falls, swings a little past hanging, once, and comes to rest', () => {
+  const flaps = over(true, (fold) => fold.flap);
+  const lowest = Math.min(...flaps);
+  assert.ok(lowest < -0.02 && lowest > -SWINGS_PAST_MOST, `swung ${lowest} past hanging`);
+  const turns = flaps.indexOf(lowest);
+  assert.ok(oneWay(flaps.slice(0, turns + 1), false), 'it falls without stopping');
+  assert.ok(oneWay(flaps.slice(turns), true), 'and comes back to rest once');
+  assert.ok(flaps.slice(turns).every((flap) => flap <= 0), 'never back up behind the sheet');
+});
+
+test('it is raised to where it will lie before the half behind drops', () => {
+  for (const open of MOMENTS) {
+    const fold = leavesAt(open, true);
+    assert.ok(fold.raised >= 0 && fold.raised <= 1, `raised ${fold.raised} at ${open}`);
+    if (fold.flap < Math.PI / 2) assert.equal(fold.raised, 1, `still rising with the half hanging at ${open}`);
+  }
+  assert.ok(oneWay(over(true, (fold) => fold.raised), true), 'only ever up');
+  assert.equal(leavesAt(1, false).raised, 1);
 });
 
 test('it only ever opens', () => {
   for (const inHands of WAYS) {
     assert.ok(oneWay(over(inHands, (fold) => fold.lifted), true), `${named(inHands)}: lifted`);
-    assert.ok(oneWay(over(inHands, (fold) => fold.flap), false), `${named(inHands)}: the half behind`);
+    if (!inHands) assert.ok(oneWay(over(inHands, (fold) => fold.flap), false), 'the half behind');
     if (!inHands) assert.ok(oneWay(over(inHands, (fold) => fold.lean), false), 'its lean');
     assert.ok(oneWay(over(inHands, (fold) => fold.settled), true), `${named(inHands)}: settling`);
     assert.ok(oneWay(over(inHands, (fold) => fold.stowed), true), `${named(inHands)}: his hands`);

@@ -1,6 +1,6 @@
 // The village's map as a real sheet of paper before the eyes, while it unfolds (ui/villageMap.ts; how, in
 // villageMapFold.ts): its eight panels, each its picture on its face and bare paper on its back, a leaf a column on
-// its fold and the upper panel of each on the fold across, so it's drawn turned and leant as paper is, far edges
+// its fold and the lower panel of each on the fold across, so it's drawn turned and leant as paper is, far edges
 // smaller, by the world's own camera. It stands where the flat sheet lies on the screen (the kit's,
 // villageMapSheet.ts), so once it's flat that one takes its place unseen; through his eyes it stays, in the hero's
 // own hands (entities/heldMap.ts lays it in his eyes' space and takes his hands to it). The pictures are handed over
@@ -40,28 +40,27 @@ export type Lens = (on: readonly number[], out: Vec3) => Vec3;
 /** The sheet as it's laid this frame, in its node's space (m). */
 export interface LaidLeaves {
   fold: LeavesFold;
-  /** a leaf's width and a panel's height, how tall what shows of it is, and how much paper is drawn out across */
+  /** a leaf's width and a panel's height, and how much paper is drawn out across */
   leaf: number;
   half: number;
-  rises: number;
   paper: number;
   /** the room the window leaves beside the flat sheet */
   beside: number;
-  /** each leaf's lower corner on its fold, and the last leaf's far one */
+  /** where the fold across meets its first leaf's fold, upright (the sheet leans about the fold across there);
+   *  and each leaf's fold where it meets the fold across, before the sheet is leant */
+  origin: Vec3;
   corners: Vec3[];
-  end: Vec3;
 }
 
 /** how far ahead of the camera it's laid outside his hands (m): past the near plane of every view */
 const AHEAD = 0.7;
-/** how dark a leaf turned edge on is, the half swung up behind edge on and a leaf turned its far edge nearer; and
- *  in his hands, open: how dark every other leaf stays, and the lower half more */
+/** how dark a leaf turned edge on is, the half dropping from behind edge on and a leaf turned its far edge nearer;
+ *  and in his hands, open: how dark every other leaf stays, and the lower half more */
 const SHADE = { leaf: 0.5, flap: 0.45, toward: 0.16, rest: 0.1, lower: 0.05 };
 /** in his hands: how much nearer the eyes and lower the closed concertina is held than the open sheet (m), a packet
  *  held close and the sheet at arm's length (out where the sheet lies, between his hands and before his chest, a
- *  fighter's arms fell short of it); how far behind a leaf the half folded flat against its back lies (m); and how
- *  far his hands dip to toss that half up (m) */
-const HELD = { nearer: 0.06, lower: 0.05, behind: 0.0012, dip: 0.035 };
+ *  fighter's arms fell short of it); and how far behind a leaf the half folded flat against its back lies (m) */
+const HELD = { nearer: 0.06, lower: 0.05, behind: 0.0012 };
 const NIGHT = new Color(0.5, 0.56, 0.72);
 /** how light the paper is drawn before the camera: the frame's grade lifts it, and at its own colours it settled
  *  into the flat sheet (drawn over the frame, ungraded) visibly paler than that */
@@ -81,7 +80,7 @@ interface Sheet {
   node: Node;
   pivot: Node;
   dim: Mesh;
-  /** each leaf on its fold, and on it the half that swings up */
+  /** each leaf on its fold, and on it the half that drops */
   leaves: Node[];
   flaps: Node[];
   /** the panels as the map's module has them: a row after a row from the top left */
@@ -134,7 +133,7 @@ function buildDim(): Mesh {
   return dim;
 }
 
-/** The sheet built: a leaf a column on its fold, its lower panel on it and its upper on the fold across. */
+/** The sheet built: a leaf a column on its fold, its upper panel on it and its lower on the fold across. */
 function buildSheet(paper: string): Sheet {
   const node = new Node(), pivot = new Node(), dim = buildDim();
   node.name = 'village map leaves';
@@ -152,7 +151,7 @@ function buildSheet(paper: string): Sheet {
   for (let i = 0; i < FOLDS.across * FOLDS.down; i++) {
     const panel = buildPanel(blank);
     const column = i % FOLDS.across, upper = i < FOLDS.across;
-    (upper ? flaps[column] : leaves[column]).add(panel.front, panel.back);
+    (upper ? leaves[column] : flaps[column]).add(panel.front, panel.back);
     panels.push(panel);
   }
   return { node, pivot, dim, leaves, flaps, panels, maps: [], drawn: '' };
@@ -216,36 +215,50 @@ export function leavesShown(): Vec3[][] {
 
 const _edge = new Vec3(), _corner = new Vec3();
 const laid: LaidLeaves = {
-  fold: leavesAt(0, false), leaf: 0, half: 0, rises: 0, paper: 0, beside: 0,
-  corners: Array.from({ length: FOLDS.across }, () => new Vec3()), end: new Vec3(),
+  fold: leavesAt(0, false), leaf: 0, half: 0, paper: 0, beside: 0,
+  origin: new Vec3(), corners: Array.from({ length: FOLDS.across }, () => new Vec3()),
 };
+
+/** A point of the sheet as it `lies` (its node's space), into `out`: `along` leaf `column` from its fold (m)
+ *  and `up` from the fold across (m), leant with the sheet. */
+export function leafPoint(lies: LaidLeaves, column: number, along: number, up: number, out: Vec3): Vec3 {
+  const turn = lies.fold.turns[column], lean = lies.fold.lean;
+  const corner = lies.corners[column], origin = lies.origin;
+  const back = corner.z - origin.z - Math.sin(turn) * along;
+  out.x = corner.x + Math.cos(turn) * along;
+  out.y = origin.y + up * Math.cos(lean) + back * Math.sin(lean);
+  out.z = origin.z - up * Math.sin(lean) + back * Math.cos(lean);
+  return out;
+}
 
 /** how far in from the sheet's edge a panel's bare back ends, over the face's ragged margin (`EDGE`): a plain
  *  rectangle the face's size, the half folded behind showed round the torn edge of the leaf before it, the sheet's
- *  outline cut clean till the half was thrown up (a review's "the paper becomes a different object") */
+ *  outline cut clean till the half left its back (a review's "the paper becomes a different object") */
 const BACK_IN = 1.4;
 
-/** How a panel lies: its leaf's width and half the sheet's height, how far its back stops short of the sheet's
- *  edge (m), and which of its sides are the sheet's edge. */
+/** How a panel lies: its leaf's width and half the sheet's height, how far up from its node's fold its foot is
+ *  (m: the lower half hangs under it), how far its back stops short of the sheet's edge (m), and which of its sides
+ *  are the sheet's edge. */
 interface Lie {
   leaf: number;
   half: number;
+  foot: number;
   margin: number;
   left: boolean;
   right: boolean;
   low: boolean;
   high: boolean;
 }
-const lie: Lie = { leaf: 0, half: 0, margin: 0, left: false, right: false, low: false, high: false };
+const lie: Lie = { leaf: 0, half: 0, foot: 0, margin: 0, left: false, right: false, low: false, high: false };
 
 /** A panel's two sides placed on its leaf as it `lies` and shaded as it's turned. */
 function layPanel(panel: Panel, lies: Lie, light: number, night: number, seen: number): void {
-  const { leaf, half, margin } = lies;
-  panel.front.position.set(leaf / 2, half / 2, 0);
+  const { leaf, half, foot, margin } = lies;
+  panel.front.position.set(leaf / 2, foot + half / 2, 0);
   panel.front.scale.set(leaf, half, 1);
   const left = lies.left ? margin : 0, right = lies.right ? margin : 0;
   const low = lies.low ? margin : 0, high = lies.high ? margin : 0;
-  panel.back.position.set((leaf + left - right) / 2, (half + low - high) / 2, 0);
+  panel.back.position.set((leaf + left - right) / 2, foot + (half + low - high) / 2, 0);
   panel.back.scale.set(leaf - left - right, half - low - high, 1);
   for (const look of [panel.face, panel.blank]) {
     look.color.setScalar(light).lerp(NIGHT, night);
@@ -255,10 +268,10 @@ function layPanel(panel: Panel, lies: Lie, light: number, night: number, seen: n
 
 /**
  * The sheet laid in its node's space as `state` has it, `ahead` of the eye of `lens`: where the flat one lies on the
- * screen, leant back on its lower edge, its leaves each on its fold and turned back as far as the unfolding has
- * them, what shows of it kept in the screen's middle (`inHands`, its first leaf where it will lie); brought up from
- * below the view as it's taken out. On `layer`,
- * `inHands` or before the eyes. Returns how it lies, for the hands.
+ * screen, leant back about the fold across it, its leaves each on its fold and turned back as far as the unfolding
+ * has them, its lower half hung from the fold across as far as it has dropped, what shows of it kept in the
+ * screen's middle across and raised as the unfolding has it; brought up from below the view as it's taken out. On
+ * `layer`, `inHands` or before the eyes. Returns how it lies, for the hands.
  */
 export function layLeaves(
   state: MapLeaves, lens: Lens, ahead: number, layer: number, inHands: boolean,
@@ -275,14 +288,14 @@ export function layLeaves(
   const middle = { x: (to.x + left) / 2, y: (to.y + low) / 2 };
   const wide = 2 * state.wide * edge.x, tall = 2 * state.tall * edge.y;
   const leaf = wide / FOLDS.across, half = tall / FOLDS.down;
-  // (what shows of it across and down, turned as it is, kept in the middle: in his hands the closed concertina
-  // nearer and lower, drawn out to where the sheet lies as it's drawn apart)
+  // (what shows of it across, turned as it is, kept in the middle: in his hands the closed concertina nearer and
+  // lower, drawn out to where the sheet lies as it's drawn apart; the fold across it half a panel under the view's
+  // middle till it's raised to it)
   const shows = fold.turns.reduce((sum, turn) => sum + Math.cos(turn) * leaf, 0);
-  const rises = half * (1 + Math.max(0, Math.cos(fold.flap)));
   const lifted = flat ? state.fade! : fold.lifted;
   const closed = inHands ? 1 - shows / wide : 0;
-  const foot = middle.y - rises / 2 - (1 - lifted) * (edge.y + tall * 0.75) - closed * HELD.lower - fold.tossed * HELD.dip;
-  s.pivot.position.set(middle.x, foot, -ahead + closed * HELD.nearer);
+  const under = (1 - fold.raised) * half / 2 + (1 - lifted) * (edge.y + tall * 0.75) + closed * HELD.lower;
+  s.pivot.position.set(middle.x, middle.y - under, -ahead + closed * HELD.nearer);
   s.pivot.rotation.x = -fold.lean;
   const night = inHands ? (G.arena.village?.night ?? 0) * 0.6 : 0;
   const seen = state.seen * (flat ? state.fade! : 1);
@@ -295,43 +308,47 @@ export function layLeaves(
     _corner.x += Math.cos(turn) * leaf;
     _corner.z -= Math.sin(turn) * leaf;
     node.rotation.y = turn;
-    // (a leaf not yet drawn out is edge on behind the one before it: unseen, and its upper half would swing up
-    // out of its side)
+    // (a leaf not yet drawn out is edge on behind the one before it: unseen, and its lower half would drop out
+    // of its side)
     node.visible = fold.opened[column] > 0;
-    // (the half folded flat against a leaf's back lies just behind it, never in its face)
+    // (the half folded flat against a leaf's back lies just behind it, never in its face; it hangs from the fold
+    // across, turned up about it and away)
     const against = Math.min(1, Math.max(0, fold.flap / (Math.PI / 2) - 1));
-    flap.position.set(0, half, -against * HELD.behind);
-    flap.rotation.x = -fold.flap;
+    flap.position.set(0, 0, -against * HELD.behind);
+    flap.rotation.x = fold.flap;
     // (a leaf turned its far edge away is the darker, one turned its far edge nearer catches the light)
     // (in his hands a sheet opened out never lies dead flat: every other leaf keeps a little of its fold's shade,
     // and the lower half, tipped to the ground, a little more. From a review of it open, "flat as a board")
     const rest = inHands && column % 2 === 0 ? SHADE.rest : 0;
     const turned = Math.max(rest, (turn > 0 ? SHADE.leaf : SHADE.toward) * Math.abs(Math.sin(turn)));
-    const swung = SHADE.flap * Math.sin(fold.flap);
+    const swung = SHADE.flap * Math.abs(Math.sin(fold.flap));
     const lower = inHands ? SHADE.lower : 0;
     lie.leaf = leaf;
     lie.half = half;
     lie.margin = Math.min(wide, tall) * EDGE * BACK_IN;
     lie.left = column === 0;
     lie.right = column === FOLDS.across - 1;
-    // (the upper half's panel: the sheet's top is its far edge from the crease; the lower's: the sheet's foot)
+    // (the upper half's panel: the sheet's top is its far edge from the crease; the lower's, hung under the
+    // crease: the sheet's foot)
+    lie.foot = 0;
     lie.low = false;
     lie.high = true;
-    layPanel(s.panels[column], lie, tone * (1 - Math.min(0.8, turned + swung)), night, seen);
+    layPanel(s.panels[column], lie, tone * (1 - Math.min(0.8, turned)), night, seen);
+    lie.foot = -half;
     lie.low = true;
     lie.high = false;
-    layPanel(s.panels[column + FOLDS.across], lie, tone * (1 - Math.min(0.8, turned + lower)), night, seen);
+    const dropped = tone * (1 - Math.min(0.8, turned + swung + lower));
+    layPanel(s.panels[column + FOLDS.across], lie, dropped, night, seen);
   });
   for (const panel of s.panels) {
     panel.front.layers.set(layer);
     panel.back.layers.set(layer);
   }
   layDim(s, state.dim, lens, ahead + tall + leaf);
-  laid.end.copy(_corner).add(s.pivot.position);
+  laid.origin.copy(s.pivot.position);
   laid.fold = fold;
   laid.leaf = leaf;
   laid.half = half;
-  laid.rises = rises;
   laid.paper = fold.opened.reduce((sum, share) => sum + share * leaf, 0);
   laid.beside = (1 - state.wide) * edge.x;
   return laid;

@@ -4,7 +4,8 @@
 // feeling". It unfolds as a real sheet before the camera now (src/ui/villageMapLeaves.ts), so it's read off that
 // sheet's panels, their corners through the camera onto the screen, every few frames from M to flat: it starts a
 // folded packet, a leaf wide and half the sheet tall; it's seen in depth (a leaf's far edge drawn shorter than its
-// near one); across the screen it only ever opens (down it, the leant packet is drawn shorter as it rises to the eye's
+// near one); across the screen it only ever opens, but for the little a leant sheet's dropped half is drawn narrower
+// as the sheet comes upright (`CLOSES_MOST`; down it, the leant packet is drawn shorter as it rises to the eye's
 // height: `leavesAt`'s unit test holds the fold itself to opening); it settles where the flat sheet lies, which then
 // takes its place. Pictured at six moments. Its canary opens it with motion reduced, which shows no packet and
 // nothing in depth.
@@ -18,21 +19,23 @@ import type { TouchFound } from './uiTouch';
 /** the canary's problem, and what it plants */
 export const VILLAGE_MAP_UNFOLD_CANARY = { name: 'never a folded packet', what: 'the map opened with motion reduced' };
 /** frames for the map to unfold or fold (`FOLD_TIME` in `ui/villageMap.ts`, and some), and between two reads */
-const FOLD_FRAMES = 100;
+const FOLD_FRAMES = 70;
 const READ_EVERY = 4;
 /** the frames into the unfolding each picture is taken at */
-const PICTURED_AT = [10, 28, 44, 62, 80, 100];
+const PICTURED_AT = [7, 19, 29, 41, 53, 70];
 /** the frames into it the state stands at for its own picture and checks of the page */
-const HELD_AT = 52;
+const HELD_AT = 35;
 /** the most of the sheet the folded packet may show across and down, and how much shorter a leaf's far edge must be
  *  drawn than its near one at some moment for the sheet to read as one in space (a share of the near edge) */
 const PACKET_MOST = { across: 0.3, down: 0.62 };
 const DEPTH_LEAST = 0.08;
 /** the shortest an edge is read at (css px): a leaf seen edge on has edges a pixel or two long, which say nothing */
 const EDGE_LEAST_PX = 40;
-/** how far it may close between two reads (css px), how far the settled sheet's edges may lie from the flat one's (a
- *  share of its width), and how far in the flat one must be once it's open (`--vm-flat`) */
-const CLOSES_MOST_PX = 2;
+/** how far it may close between two reads (a share of the sheet's width: the leant sheet's dropped half hangs
+ *  nearer the eye than the fold across it and goes back as the sheet comes upright, drawn up to 2% narrower, which
+ *  closes no fold; a leaf folding back is a quarter of it), how far the settled sheet's edges may lie from the flat
+ *  one's (a share of its width), and how far in the flat one must be once it's open (`--vm-flat`) */
+const CLOSES_MOST = 0.03;
 const SETTLES_WITHIN = 0.012;
 const FLAT_LEAST = 0.99;
 
@@ -150,7 +153,8 @@ function openingProblems(shown: Shown[], sheet: DOMRect): string[] {
     const before = shown[i - 1];
     if (!before) continue;
     const closed = across(before) - across(moment);
-    if (closed > CLOSES_MOST_PX) problems.push(`it closed ${closed.toFixed(1)} px at frame ${moment.frame}`);
+    if (closed <= CLOSES_MOST * sheet.width) continue;
+    problems.push(`it closed ${closed.toFixed(1)} px at frame ${moment.frame}`);
   }
   return problems;
 }
