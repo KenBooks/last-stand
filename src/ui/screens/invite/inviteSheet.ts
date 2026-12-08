@@ -1,7 +1,7 @@
 // A friend's invite and a friend come online drawn by the engine (ui/kit's sheet; #973), rule for rule from
 // `_invite.scss`: a framed box at the place `invite.ts` finds for it (its top under the HUD's or the crest, its middle
 // and its room between what stands either side), who and to what, Accept and Decline with their keys, and the time it
-// stays running down along its foot. Slid down and faded in as it comes, faded as it goes, unseen while it waits.
+// stays as a line filling left to right along its foot. Slid down and faded in as it comes, faded as it goes, unseen while it waits.
 // It's `invite.ts`'s markup, written and listened to there as before. Sizes are px of the lobby's scale.
 import { CONTROLS, TOUCH } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
@@ -10,9 +10,10 @@ import { FRAME, INK, INK_DIM, alpha } from '../../kit/theme';
 import { Panel } from '../../kit/panel';
 import { layer } from '../../kit/panelLayers';
 import { SheetTree, type Sheet } from '../../kit/sheet';
+import { runsOnTheClock } from '../../kit/sheetDirty';
 import { uiScales } from '../../scale';
 import type { PanelStyle } from '../../../engine/ui';
-import { inviteTimeLeft } from './invite';
+import { inviteTimeLeft, inviteTimeRunning } from './invite';
 
 /** its layer (`z-index: 70`): over the HUD and the lobby, under the modals' backdrops it waits behind */
 const LAYER = 70;
@@ -23,6 +24,8 @@ const COMES = 0.35;
 const GOES = 0.6;
 /** a co-op partner's blue (`$ally`), the dot of a friend come online */
 const ALLY = '#6ab8ff';
+/** the steps its time's line fills in: some 25 a second of an 8 s toast, nothing sent between two */
+const LINE_STEPS = 200;
 
 /** A length its module wrote on the page (css px), 0 where none is. */
 function writtenPx(element: Element, name: string): number {
@@ -37,6 +40,14 @@ function placed(element: Element): PanelStyle {
   const middle = writtenPx(element, 'left') || innerWidth / 2;
   return { position: 'absolute', inset: [writtenPx(element, 'top') / k, 'auto', 'auto', (middle - room / 2) / k],
     width: room / k, direction: 'row', justify: 'center' };
+}
+
+/** The time's line, as far across as the time has run. It says it runs on the clock: a tree at rest once the toast
+ *  had slid in left the line where it started (from play: no line going). */
+function timeLine(): PanelStyle {
+  if (inviteTimeRunning()) runsOnTheClock();
+  const filled = Math.round((1 - inviteTimeLeft()) * LINE_STEPS) / LINE_STEPS;
+  return { width: `${filled * 100}%`, height: '100%' };
 }
 
 const TOAST: Sheet = [
@@ -67,11 +78,11 @@ const TOAST: Sheet = [
   { at: '#invite-toast.online .it-who', before: { says: '●  ', text: { size: 9, color: ALLY } } },
   { at: '#invite-toast.online .it-room', text: { size: 12 } },
   { at: '#invite-toast.online .btn', box: { padding: [4, 12] } },
-  // (the time it stays, running down along its foot)
+  // (the time it stays, filling left to right along its foot)
   { at: '#invite-toast .it-time', flex: true,
-    box: { position: 'absolute', inset: ['auto', 0, 0, 0], height: 2, direction: 'row' },
+    box: { position: 'absolute', inset: ['auto', 0, 0, 0], height: 3, direction: 'row' },
     look: { fill: 'rgba(255,255,255,.08)' } },
-  { at: '#invite-toast .it-time i', box: () => ({ width: `${inviteTimeLeft() * 100}%`, height: '100%' }),
+  { at: '#invite-toast .it-time i', box: timeLine,
     look: () => ({ fill: accent() }) },
   // (touch: no keys, a finger's height whatever the UI's scale)
   { at: '#invite-toast .k', when: TOUCH, box: { display: 'none' } },

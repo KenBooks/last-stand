@@ -34,7 +34,7 @@ import { screen } from '../../screenKit';
 import { drawInvite } from './inviteSheet';
 
 /** how long an invite stays shown (ms of being seen), then fades: it waits in the Friends tab after */
-export const INVITE_MS = 20_000;
+export const INVITE_MS = 10_000;
 /** how long a friend come online stays shown (ms of being seen): a word in passing, Invite on it */
 export const ONLINE_MS = 8_000;
 /** how long a word said after a press stays (ms): the join or the invite waiting for the run's end, an invite sent */
@@ -189,8 +189,10 @@ function place(box: HTMLElement): void {
 /** How long what it says now stays (ms of being seen). */
 const timeOf = (): number => saying === 'said' ? SAID_MS : saying === 'online' ? ONLINE_MS : INVITE_MS;
 
-/** How much of its time is left, 1 to 0 (its bar's share, as the engine draws it), its time standing while it waits. */
+/** How much of its time is left, 1 to 0 (its line fills as this runs out), its time standing while it waits. */
 export const inviteTimeLeft = (): number => Math.max(0, 1 - seenFor / timeOf());
+/** Whether something is shown whose time runs: the engine then follows its line frame by frame. */
+export const inviteTimeRunning = (): boolean => shown !== null && isIn;
 
 /** A button's face: its key and its word. */
 const face = (key: string, word: string): string => `<span class="k">${key}</span>${word}`;
