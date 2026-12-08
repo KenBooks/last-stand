@@ -135,13 +135,36 @@ export const SERVED_WITHIN = 1.8;
 /** what the ale gives, drunk to the end (game/aleBoost.ts): his life's most this share more in his next run, for
  *  its first `waves` waves at most; one at a time, never stacked (from Kenneth's round 3) */
 export const ALE_BOOST = { life: 0.05, waves: 5 } as const;
+/** his three brews: Oakheart Ale (`ale`), Quickstep Cider and Bramblebite Bitter (Kenneth's picks) */
+export type BrewId = 'ale' | 'cider' | 'bitter';
+export const BREW_IDS: readonly BrewId[] = ['ale', 'cider', 'bitter'];
+/** what Quickstep Cider and Bramblebite Bitter give, as the ale gives its health: his walking this share quicker, or
+ *  every hit of his this share harder, in his next run, for its first `waves` waves at most. One beer at a time: a
+ *  different one replaces it (game/aleBoost.ts) */
+export const CIDER_BOOST = { speed: 0.05, waves: 5 } as const;
+export const BITTER_BOOST = { damage: 0.05, waves: 5 } as const;
 /** the share of his pace a hero walks at drinking the ale, the mug at his lips ("allow to move while drinking, just
  *  .5 of normal speed", Kenneth's round 6) */
 export const ALE_DRINK = { pace: 0.5 };
 export const ALE: SkillDef = {
-  key: 'q', impl: 'ale', name: 'Ale', desc: 'A mug of the Ember & Oak\'s ale, on the house.', tags: ['consumable'],
-  cost: 0, cooldown: 0, castTime: 5, fireAt: 0.01, still: true, ale: true,
+  key: 'q', impl: 'ale', name: 'Oakheart Ale', desc: 'A mug of the Ember & Oak\'s ale, on the house.', tags: ['consumable'],
+  cost: 0, cooldown: 0, castTime: 5, fireAt: 0.01, still: true, ale: 'ale',
   icon: { glyph: '🍺', color: '#d8a040' },
+};
+/** the other two brews, drunk as the ale is: skills of their own, so a co-op partner's game knows which is drunk */
+export const CIDER: SkillDef = {
+  ...ALE, impl: 'cider', name: 'Quickstep Cider', desc: 'A mug of Bertram\'s cider, on the house.', ale: 'cider',
+  icon: { glyph: '🍺', color: '#9ad85a' },
+};
+export const BITTER: SkillDef = {
+  ...ALE, impl: 'bitter', name: 'Bramblebite Bitter', desc: 'A mug of Bertram\'s bramble bitter, on the house.',
+  ale: 'bitter', icon: { glyph: '🍺', color: '#c878e0' },
+};
+/** each brew's skill, and what it gives in a few words */
+export const BREWS: Readonly<Record<BrewId, { def: SkillDef; gives: string; waves: number }>> = {
+  ale: { def: ALE, gives: `+${Math.round(ALE_BOOST.life * 100)}% max health`, waves: ALE_BOOST.waves },
+  cider: { def: CIDER, gives: `+${Math.round(CIDER_BOOST.speed * 100)}% walking speed`, waves: CIDER_BOOST.waves },
+  bitter: { def: BITTER, gives: `+${Math.round(BITTER_BOOST.damage * 100)}% damage`, waves: BITTER_BOOST.waves },
 };
 
 /** The drink's beats (shares of its time): the hand takes the mug off the bar, lifts it to the lips, three long

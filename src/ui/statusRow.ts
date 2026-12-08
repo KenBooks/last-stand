@@ -37,6 +37,7 @@ function heroOf(p: Player): StatusHero {
     guardBroken: p.guardBroken, drag: p.drag, chilledUntil: p.chilledUntil, heldUntil: p.heldUntil,
     heldFrozen: p.heldFrozen, ward: p.ward, unchainedUntil: p.unchainedUntil, healAt: lastHealAt(p),
     aleWaves: aleBoost.waves,
+    brew: aleBoost.brew,
   };
 }
 
@@ -65,7 +66,7 @@ function nowLine(s: Shown): string {
   if (s.id === 'vines') bits.push(`${s.count.slice(1)} ${s.count === '×1' ? 'vine holds' : 'vines hold'} you`);
   else if (s.id === 'hemmed') bits.push(`${s.count.slice(1)} slower`);
   else if (s.id === 'ward') bits.push(`${s.count} damage left to take`);
-  else if (s.id === 'ale') bits.push(`${s.count} ${s.count === '1' ? 'wave' : 'waves'} left`);
+  else if (s.id === 'ale' || s.id === 'cider' || s.id === 'bitter') bits.push(`${s.count} ${s.count === '1' ? 'wave' : 'waves'} left`);
   if (left) bits.push(`${left}s left`);
   return bits.join(' · ');
 }

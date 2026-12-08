@@ -54,7 +54,7 @@ import { curiosWaiting } from './ui/curioPicture';
 import { initMenus, layOutMenuAhead, slideMenuAhead, showMenu, showSummary, hideSummary, showPause, menuStowed, lobbyPractice, barInBag, selectedWave, trainingSelected, selectTraining, selectedTrainingOpts, lobbyViewShift, renderMenu, markNew, clearOverlays, openPanels, panelsOpen, showHelp, helpOpen, hideHelp, layOutHelpAhead, changeHero as askForHeroes, type Panels } from './ui/menus';
 import { initVillageCard, showVillageCard, villageCardOf, refreshTrainingSub } from './ui/villageCard';
 import { initPvp, renderPvp } from './ui/pvpMenu';
-import { closeTalk, stepTalk } from './ui/screens/talk/talk';
+import { closeTalk } from './ui/screens/talk/talk';
 import { facesWaiting, stepFaces } from './ui/folkFace';
 import { closeDialogs, dialogKeys, dialogOpen } from './ui/dialogs';
 import { useOf, villageUse, type UseOf } from './game/villageUses';
@@ -1408,8 +1408,6 @@ function update(dt: number): void {
   for (const p of G.players) p.update(dt);
   perfLap('player');
   updateHall(dt);
-  // (a talk's lines shown one by one by the game's clock: ui/screens/talk/talk.ts)
-  stepTalk(dt);
   stepFaces(dt);
   // (the other heroes, the hall's and a spare of each class built behind the lobby, a piece a frame: game/behind.ts;
   // once the lobby's warm-ups behind it are done, not on top of them)

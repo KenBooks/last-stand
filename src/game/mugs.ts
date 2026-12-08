@@ -4,7 +4,7 @@
 // mug only ever moves from one place to another (`move`), never made or lost; the counts of clean, out and dirty always
 // add up to `MUG_COUNT`. In co-op the host's ledger is the one truth (world/tavern.ts sends it as it changes, `snapshot`,
 // and a guest's game takes it whole, `restore`): two heroes can't take the same mug.
-import { MUG_COUNT, SHELF_SLOTS } from '../data/tavern';
+import { MUG_COUNT, SHELF_SLOTS, type BrewId } from '../data/tavern';
 
 /** Where a mug is: on the back counter in a slot, in the keeper's hand, on the bar or a table at a point (room m), in a
  *  hero's hand (the player's id), or in the tub. */
@@ -18,7 +18,7 @@ export type MugPlace =
 
 /** A mug: where it is, how full of ale (0 empty to 1), whether it's dirty, and the hero a full one on the bar waits for. */
 /** `held`: in a hero's hand undrunk, his drink held at the lift until he drinks it or puts it down (game/drinkChoice.ts) */
-export interface Mug { id: number; place: MugPlace; full: number; dirty: boolean; for?: string; held?: boolean }
+export interface Mug { id: number; place: MugPlace; full: number; dirty: boolean; for?: string; held?: boolean; brew?: BrewId }
 
 /** The counts the ledger keeps: clean on the back counter, out in use (his hand, the bar full, a hero's hand), dirty
  *  (on the bar or a table, or in the tub), and their sum, which is always `MUG_COUNT`. */
@@ -50,15 +50,25 @@ export class MugLedger {
   }
 
   /** a mug moved to `place`, its ale and dirt as given (what isn't given kept) */
-  move(id: number, place: MugPlace, o: { full?: number; dirty?: boolean; for?: string; held?: boolean } = {}): Mug {
+  move(id: number, place: MugPlace, o: { full?: number; dirty?: boolean; for?: string; held?: boolean; brew?: BrewId } = {}): Mug {
     const m = this.mugs[id];
     m.place = place;
     if (o.held !== undefined) m.held = o.held;
     if (o.full !== undefined) m.full = o.full;
     if (o.dirty !== undefined) m.dirty = o.dirty;
     m.for = o.for;
+    // (stood back with the clean ones, it's a plain mug again)
+    if (place.at === 'shelf') delete m.brew;
+    else if (o.brew) m.brew = o.brew;
     this.rev++;
     return m;
+  }
+
+  /** the brew going into it at the tap: no move */
+  pour(id: number, brew: BrewId): void {
+    if (this.mugs[id].brew === brew) return;
+    this.mugs[id].brew = brew;
+    this.rev++;
   }
 
   /** its ale changed (pouring, drinking): no move */

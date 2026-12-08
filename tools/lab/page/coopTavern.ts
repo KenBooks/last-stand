@@ -4,7 +4,8 @@ import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { villageObject } from '../../../src/game/village';
 import { leaveRoom as leaveParty, partnersInTavern, selfId } from '../../../src/net/session';
-import { MUG_COUNT } from '../../../src/data/tavern';
+import { MUG_COUNT, type BrewId } from '../../../src/data/tavern';
+import { aleBoost } from '../../../src/game/aleBoost';
 import { leaveRoom } from '../../../src/game/rooms';
 import { choosingAle, pickAle, takeMug, waitingMug } from './takeAle';
 import { drinkChoice } from '../../../src/game/drinkChoice';
@@ -41,9 +42,15 @@ export function coopTavernMug(_lab: Lab, { id }: { id: number }): string {
   return p.at;
 }
 
-/** This game's hero asks the keeper for ale (as the talk's first reply asks). */
-export function coopTavernAsk(): void {
-  G.arena.rooms?.tavern?.serveAle?.(G.player);
+/** This game's hero asks the keeper for a beer (as the talk's reply asks), the ale by default. */
+export function coopTavernAsk(_lab: Lab, { brew = 'ale' }: { brew?: BrewId } = {}): void {
+  G.arena.rooms?.tavern?.serveAle?.(G.player, brew);
+}
+
+/** The beer in mug `id` as this game has it, and the one this game's own hero has drunk for his next run. */
+export function coopTavernBeer(_lab: Lab, { id }: { id: number }): { poured: string; drunk: string } {
+  const tv = G.arena.rooms?.tavern?.tavern?.();
+  return { poured: tv ? tv.mugs.get(id).brew ?? 'ale' : 'none', drunk: aleBoost.waiting ? aleBoost.brew : 'none' };
 }
 
 /** This game's hero takes up mug `id` (the nearest waiting one by default) by E, the pointer on it, as a player does

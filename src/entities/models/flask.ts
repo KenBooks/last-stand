@@ -5,6 +5,7 @@
 // The tavern's ale is drunk by the same move with beats of its own (`ALE_KEYS`: the mug taken off the bar, three long
 // swallows, lowered to the chest through a contented breath), from a stave mug held round its body in the flask's place
 // (`buildMug`, in the flask's group: shown in its stead while the drink is the ale).
+import { BREW_IDS, type BrewId } from '../../data/tavern';
 import { DoubleSide, Geometry, Material, Mesh, Node, Quat, Vec2, Vec3 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import type { Joints } from './rig';
@@ -179,26 +180,81 @@ export function buildMug(kit: MaterialKit): Node {
   }
   // (the ale in it: its surface, which `setMugFill` raises and lowers, and its foam, a disc and a soft dome standing
   // over the rim when it's full; an empty mug shows its dark inside)
-  const ale = kit.std({ color: 0xb06a14, roughness: 0.25 });
-  const surface = put(shapes.circle(1, 16).rotateX(-Math.PI / 2), ale, 0);
-  surface.name = 'ale';
-  const head = new Node();
-  head.name = 'foam';
-  head.position.y = MUG.up - 0.006;
-  g.add(head);
-  head.add(new Mesh(shapes.circle(MUG.rimR - 0.002, 16).rotateX(-Math.PI / 2), foam));
-  const dome = new Mesh(shapes.sphere(MUG.rimR * 0.95, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1), foam);
-  dome.position.y = 0.002;
-  head.add(dome);
+  // (a surface and a head for each brew, the ones not poured at no size: drawn so, no look changed as it's poured)
+  for (const brew of BREW_IDS) {
+    const look = BREW_LOOKS[brew];
+    const liquid = kit.std({ color: look.liquid, roughness: 0.25 });
+    const froth = brew === 'ale' ? foam : kit.std({ color: look.froth, roughness: 0.95 });
+    put(shapes.circle(1, 16).rotateX(-Math.PI / 2), liquid, 0).name = brew === 'ale' ? 'ale' : `ale-${brew}`;
+    const head = new Node();
+    head.name = brew === 'ale' ? 'foam' : `foam-${brew}`;
+    head.position.y = MUG.up - 0.006;
+    g.add(head);
+    head.add(new Mesh(shapes.circle(MUG.rimR - 0.002, 16).rotateX(-Math.PI / 2), froth));
+    const dome = new Mesh(shapes.sphere(MUG.rimR * 0.95, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1), froth);
+    dome.position.y = 0.002;
+    head.add(dome);
+  }
+  // (the cider's and the bitter's mugs each marked: a broad painted band round the staves, metal over the two hoops;
+  // the ale's stays bare oak and iron)
+  const radiusAt = (y: number): number => MUG.gripR - 0.001 + (MUG.rimR - MUG.gripR + 0.001) * ((y + MUG.foot) / tall);
+  const low = MUG.up * 0.12, high = MUG.up * 0.62;
+  for (const brew of BREW_IDS) {
+    const look = BREW_LOOKS[brew].trim;
+    if (!look) continue;
+    const trim = new Node();
+    trim.name = `trim-${brew}`;
+    g.add(trim);
+    const paint = kit.std({ color: look.band, roughness: 0.45 });
+    const metal = kit.std({ color: look.hoops, metalness: 0.85, roughness: 0.3 });
+    const band = new Mesh(shapes.cylinder(radiusAt(high) + 0.0012, radiusAt(low) + 0.0012, high - low, 14, 1, true), paint);
+    band.position.y = (low + high) / 2;
+    trim.add(band);
+    for (const y of [-MUG.foot + 0.018, MUG.up - 0.014]) {
+      const hoop = new Mesh(shapes.torus(MUG.gripR + 0.0028 + (y > 0 ? 0.0025 : 0), 0.0036, 5, 20).rotateX(Math.PI / 2), metal);
+      hoop.position.y = y;
+      trim.add(hoop);
+    }
+    for (const part of trim.children) {
+      part.userData.drawsAlone = true;
+      part.castShadow = false;
+    }
+  }
+  setMugBrew(g, 'ale');
   setMugFill(g, 1);
   return g;
+}
+
+/** each brew in its mug: its liquid, its head, and the band and hoops that mark the mug (none on the ale's) */
+export const BREW_LOOKS: Readonly<Record<BrewId, { liquid: number; froth: number; trim?: { band: number; hoops: number } }>> = {
+  ale: { liquid: 0xb06a14, froth: 0xf4ead6 },
+  cider: { liquid: 0xd8b818, froth: 0xeaf0a0, trim: { band: 0x3f9a24, hoops: 0xd9a83a } },
+  bitter: { liquid: 0x3a0830, froth: 0xc89ad0, trim: { band: 0x6a1f8a, hoops: 0xc8ccd4 } },
+};
+
+/** which brew's mug `mug` is: its beer's colour and its trim, from the next `setMugFill` */
+export function setMugBrew(mug: Node, brew: BrewId): void {
+  mug.userData.brew = brew;
+  for (const other of BREW_IDS) mug.getObjectByName(`trim-${other}`)?.scale.setScalar(other === brew ? 1 : 0.0001);
 }
 
 /** how much ale `mug` (`buildMug`'s) holds, 0 empty to 1 full: its surface up its staves, its foam over the rim only
  *  near full, both at no size when there's none (drawn so, never hidden: a warm-up draws them) */
 export function setMugFill(mug: Node, full: number): void {
-  const surface = mug.getObjectByName('ale'), head = mug.getObjectByName('foam');
+  const poured = (mug.userData.brew as BrewId | undefined) ?? 'ale';
+  for (const brew of BREW_IDS) fillOf(mug, brew, brew === poured ? full : null);
+}
+
+/** one brew's surface and head at `full`, or both at no size (`null`: not the mug's brew) */
+function fillOf(mug: Node, brew: BrewId, full: number | null): void {
+  const suffix = brew === 'ale' ? '' : `-${brew}`;
+  const surface = mug.getObjectByName(`ale${suffix}`), head = mug.getObjectByName(`foam${suffix}`);
   if (!surface || !head) return;
+  if (full === null) {
+    surface.scale.setScalar(0.0001);
+    head.scale.setScalar(0.0001);
+    return;
+  }
   const k = Math.max(0, Math.min(1, full)), floor = -MUG.foot + 0.008, top = MUG.up - 0.008;
   surface.position.y = floor + (top - floor) * k;
   // (the staves widen from the foot to the rim: the surface as wide as they are where it stands)
@@ -277,10 +333,12 @@ const ALE_KEYS: DrinkKeys = {
  * it), which `holdFlask` draws. (Reached with a pole alone and the fist turned round the neck after, nothing held the
  * forearm's turn or the wrist to their ranges, #464.)
  */
-export function drink(j: Joints, k: number, mouth: Node, h: Hand, flask: Node, body?: BodyShape, ale = false, eyes = false): number {
+export function drink(j: Joints, k: number, mouth: Node, h: Hand, flask: Node, body?: BodyShape, brew?: BrewId, eyes = false): number {
+  const ale = !!brew;
   const left = h.s > 0, sh = left ? j.shoulderL : j.shoulderR, el = left ? j.elbowL : j.elbowR, hd = left ? j.handL : j.handR;
   const K = ale ? ALE_KEYS : DRAUGHT_KEYS, gripR = ale ? MUG.gripR : NECK_R, mouthUp = ale ? MUG.up : MOUTH_UP;
   flask.userData.ale = ale;
+  if (brew) setMugBrew(flask.userData.mug as Node, brew);
   flask.userData.mugFill = aleLeft(k);
   const hip = curve(K.hip, k), reach = curve(K.reach, k), e = curve(K.lift, k), tip = curve(K.tip, k);
   // to the belt on the hip, or out before him to the bar
@@ -411,4 +469,4 @@ export function holdFlask(h: Hand, flask: Node, out: number): void {
 }
 
 /** how far the flask is up at the lips (0..1) at `k`: a model eases what it moves out of the way by it */
-export const drinkUp = (k: number, ale = false): number => curve((ale ? ALE_KEYS : DRAUGHT_KEYS).lift, k);
+export const drinkUp = (k: number, ale?: BrewId | boolean): number => curve((ale ? ALE_KEYS : DRAUGHT_KEYS).lift, k);

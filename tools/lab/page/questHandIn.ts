@@ -220,7 +220,7 @@ function onHisPalm(gift: Node, folk: Node, hero: Vec3, lines: string[]): string[
   return wrong;
 }
 
-/** The hand-in at Hollis's table: the marked reply, his hand out with the circlet hanging from it, taken, the artifact's
+/** The hand-in at Hollis's table: his talk opening on it, his hand out with the circlet hanging from it, taken, the artifact's
  *  card (what it does, where it stands, the quest complete), and only then the hunt done. The circlet lies on his
  *  palm, its front toward the hero (from play, hung from his fingers: "can't even see it properly", "He should hold it
  *  in his palm, and make sure the front is visible"). Its canary turns the circlet half round and lifts it off his
@@ -252,14 +252,12 @@ export async function handIn(lab: Lab, hq: HollisQuestApi, canary: boolean): Pro
     out.problems.push('quest: Hollis’s talk never offered its replies for the hand-in');
     return out;
   }
-  const hand = replyWith('found all ten');
+  const hand = replyWith('Take the circlet');
   if (!hand.button) {
-    out.problems.push('quest: no hand-in reply once every page is found');
+    out.problems.push('quest: no reply to take the circlet once every page is found');
     return out;
   }
   if (!hand.button.classList.contains('quest')) out.problems.push('quest: the hand-in reply carries no quest mark');
-  await lab.step(1, () => ({ keys: [String(hand.index + 1)] }));
-  if (!await revealed(lab)) out.problems.push('quest: Hollis’s hand-in words never showed');
   for (let i = 0; i < OFFER_MOST && (rounds?.offered ?? 0) < 1; i++) await lab.step(1);
   await lab.step(20);
   const gift = room.group.getObjectByName('library circlet');

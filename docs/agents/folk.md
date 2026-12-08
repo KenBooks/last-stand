@@ -18,7 +18,13 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
     partner's copy is held and let go by the ledger's `held` flag (`partnersDrink`). The drink's beats (its gulps, its
     sigh) wait for its share, not a clock from its start (`atShare` in `combat/skills/ale.ts`).
   - **The ale fortifies** (round 3, note 23; `game/aleBoost.ts`): drunk to the end by his own hero, his life's most
-    5% more in his next run (not training's), for 5 waves at most, never stacked; a fresh ale after that run works again.
+    5% more in his next run (not training's), for 5 waves at most, never stacked (as each beer); a fresh ale after that run works again.
+  - **Three beers** (from Kenneth; `BREWS` in `data/tavern.ts`, `BrewId`): Oakheart Ale (+5% most health),
+    Quickstep Cider (+5% `moveSpeed`, on top of gear and Hollis's Circlet), Bramblebite Bitter (+5% on every hit,
+    `FightStats.damageMore` in `combat/damage.ts`, so the tooltips say it). One holds him at a time: another replaces
+    it ("cant stack beers"). A mug carries its brew (`Mug.brew`, `BREW_LOOKS`: the ale's bare, the cider's green
+    band, the bitter's purple), and a guest's `tv?` names the beer asked. `lab ales` measures each in a run
+    (`--canary`).
   - **The bar stools are seats** (round 3, note 11): 0.66 m with a rung (at 0.72 his legs hung near straight); the
     ale drunk there keeps him sat (`Player.freeToSit` lets the ale's cast).
   - **His hands at work** (round 3): the rag tucked in his apron's tie at his right hip whenever his hand isn't

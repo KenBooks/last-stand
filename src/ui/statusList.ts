@@ -24,8 +24,9 @@ export interface StatusHero {
   unchainedUntil: number;
   /** when a heal coming in last gave (the latest of `Player.healsIn`'s `at`) */
   healAt: number | null;
-  /** the waves the tavern's ale still lasts */
+  /** the waves the tavern's beer still lasts, and which it is (Oakheart Ale where it isn't said) */
   aleWaves: number;
+  brew?: 'ale' | 'cider' | 'bitter';
 }
 
 /** an effect shown: its count or amount (text, '' for none) and its time left (s; null when it isn't timed) */
@@ -58,7 +59,8 @@ export function statusesOf(h: StatusHero, now: number): Shown[] {
   }
   timed('unchained', h.unchainedUntil);
   if (h.healAt !== null && now - h.healAt < MENDING_FOR) found.set('mending', { id: 'mending', count: '', left: null });
-  if (h.aleWaves > 0) found.set('ale', { id: 'ale', count: String(h.aleWaves), left: null });
+  const brew = h.brew ?? 'ale';
+  if (h.aleWaves > 0) found.set(brew, { id: brew, count: String(h.aleWaves), left: null });
   return STATUS_ORDER.filter((id) => found.has(id)).map((id) => found.get(id)!);
 }
 

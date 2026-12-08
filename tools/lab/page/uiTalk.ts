@@ -1,9 +1,9 @@
 // tools/lab ui `talk` and `talkTouch`: the talk with the library's Brother Hollis (src/ui/talk.ts) at each screen size,
-// his lines all shown and the replies offered at a first meeting (the most replies a hero who's fought is offered:
-// six), by the mouse's screen and on touch. The card and every reply within the window, each reply the element at its
+// on the briefing of his hunt for a hero past wave 10 (the most he says), by
+// the mouse's screen and on touch. The card and every reply within the window, each reply the element at its
 // middle, his portrait and name plate shown; on touch each reply a finger's height. Its canary makes the card twice the
 // window's height, which must be found.
-import { closeTalk, openTalk, talkAnswerable } from '../../../src/ui/screens/talk/talk';
+import { closeTalk, openTalk } from '../../../src/ui/screens/talk/talk';
 import { portrait, portraitMade } from '../../../src/ui/guide/portraits';
 import { boxOf, elementUnder, realWait } from './lab';
 import { plantLayout } from './kitPlant';
@@ -17,8 +17,6 @@ import type { FolkId } from '../../../src/ui/guide/folkPortraits';
 export const TALK_CANARY = { name: 'the talk card leaves the window', what: 'the card twice the window\'s height' };
 /** the least height of a reply on touch (css px): a finger's */
 const FINGER_PX = 32;
-/** the most frames for his lines to show once Enter is pressed (the card's fade, and some) */
-const SHOWN_FRAMES = 30;
 /** the most real time his portrait may take to be made behind the lobby (ms): its compile and encoding run on the
  *  browser's own time, between the lab's frames */
 const PORTRAIT_MS = 20000;
@@ -39,7 +37,7 @@ export async function portraitWaited(lab: Lab, id: FolkId = 'scholar'): Promise<
   return frames;
 }
 
-/** The talk opened as a hero who's fought opens it, his lines all shown by Enter; on touch, in touch mode first. */
+/** The talk opened as a hero past wave 10 opens it; on touch, in touch mode first. */
 export async function openTalkState(lab: Lab, touch: boolean): Promise<void> {
   if (touch) {
     await touchMode(lab);
@@ -49,16 +47,9 @@ export async function openTalkState(lab: Lab, touch: boolean): Promise<void> {
   }
   await portraitWaited(lab);
   delete G.profile.talk;
-  Object.assign(G.profile.records, { runs: Math.max(1, G.profile.records.runs) });
+  Object.assign(G.profile.records, { runs: Math.max(1, G.profile.records.runs), bestWave: Math.max(10, G.profile.records.bestWave) });
   openTalk('scholar');
-  // (the rest of his lines shown as a player would: on touch, a tap on the first; else Enter)
-  await lab.until(() => document.querySelectorAll('#talk .tk-says p').length > 0, SHOWN_FRAMES, 'his first line never showed');
-  if (touch) {
-    const r = boxOf(document.querySelector('#talk .tk-says')!);
-    await lab.tap({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-  } else await lab.step(1, () => ({ keys: ['enter'] }));
-  await lab.until(talkAnswerable, SHOWN_FRAMES, 'the talk\'s lines never all showed');
-  // (the replies' fade in)
+  // (the card's fade in)
   await lab.step(30);
 }
 
@@ -89,17 +80,22 @@ function laidOut(state: string, touch: boolean): TouchFound {
     if (!within(r)) problems.push(`${state}: his ${what === '.tk-name' ? 'name' : 'portrait'} isn't shown within the window`);
   }
   const replies = [...document.querySelectorAll<HTMLElement>('#talk .tk-reply')];
+  // (with a greeting of one line, the replies came up under the × in the card's corner)
+  const close = boxOf(document.querySelector('#talk .tk-close')!);
   let shortest = Infinity;
   for (const b of replies) {
     const r = boxOf(b), name = b.querySelector('.tx')?.textContent ?? '';
     shortest = Math.min(shortest, r.height);
+    if (r.left < close.right && r.right > close.left && r.top < close.bottom - 0.5 && r.bottom > close.top) {
+      problems.push(`${state}: the reply "${name}" lies under the ×`);
+    }
     if (!within(r)) problems.push(`${state}: the reply "${name}" leaves the window`);
     else if (elementUnder(r.left + r.width / 2, r.top + r.height / 2)?.closest('.tk-reply') !== b) {
       problems.push(`${state}: the reply "${name}" isn't the element at its middle`);
     }
     if (touch && r.height < FINGER_PX) problems.push(`${state}: the reply "${name}" is ${r.height.toFixed(0)} css px tall (a finger's ${FINGER_PX})`);
   }
-  if (replies.length < 6) problems.push(`${state}: ${replies.length} replies offered to a hero who's fought (6)`);
+  if (!replies.length) problems.push(`${state}: no reply offered to a hero with the hunt to take`);
   const lines = [`  the card ${box.width.toFixed(0)}x${box.height.toFixed(0)} css px at ${box.left.toFixed(0)},${box.top.toFixed(0)}, `
     + `${replies.length} replies, the shortest ${shortest.toFixed(0)} css px tall`];
   return { lines, problems };

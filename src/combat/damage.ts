@@ -11,7 +11,7 @@ import { rand } from '../util';
 import { yardBinds, yardHarmAt } from '../game/yardBounds';
 import type { Enemy } from '../entities/enemy';
 import type { HitResult, Player } from '../entities/player';
-import type { DamageType, DerivedStats, SkillDef, XZ } from '../types';
+import type { DamageType, DerivedStats, FightStats, SkillDef, XZ } from '../types';
 import type { Blow, Fling } from './fling';
 
 const ELEMENTAL = new Set(['cold', 'fire', 'lightning']);
@@ -36,9 +36,9 @@ export function damageBonuses(s: DerivedStats, tags: readonly string[]): { all: 
 }
 
 /** The share a player's modifiers make a hit with these tags of its base, before its roll and a crit. */
-export function damageScale(s: DerivedStats, tags: readonly string[]): number {
+export function damageScale(s: FightStats, tags: readonly string[]): number {
   const b = damageBonuses(s, tags);
-  return 1 + (b.all + b.arcane + b.elemental) / 100;
+  return (1 + (b.all + b.arcane + b.elemental) / 100) * (s.damageMore ?? 1);
 }
 
 /** Roll a player's outgoing damage for a skill with the given tags, `sharp` more chance of a critical hit (points

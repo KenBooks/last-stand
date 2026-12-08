@@ -853,7 +853,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   await useByE(lab, him, problems);
   watch.forget();
   await frames(SETTLE);
-  // (his lines come one at a time, the replies once they're all shown: ui/screens/talk/talk.ts)
+  // (the replies up with the card: ui/screens/talk/talk.ts)
   if (await frames(TALK_READ, () => talkAnswerable()) < 0) problems.push('the keeper\'s lines never all showed');
   const card = document.getElementById('talk')!;
   if (card.classList.contains('hidden')) problems.push('E at the keeper opened no talk');
@@ -861,7 +861,7 @@ export async function tavern(lab: Lab, options: TavernOptions): Promise<Report> 
   const box = boxOf(card.querySelector('.tk-box')!);
   if (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) problems.push('the talk card leaves the window');
   const first = card.querySelector('.tk-reply')?.textContent ?? '';
-  if (!/beer/i.test(first)) problems.push(`the keeper's first reply offers no beer: "${first}"`);
+  if (!/\bale\b/i.test(first)) problems.push(`the keeper's first reply offers no ale: "${first}"`);
   moments.push(await lab.screen('tavern-talk'));
 
   // --- the beer asked for: a clean mug taken (empty), filled, slid across; the hero takes it up ---

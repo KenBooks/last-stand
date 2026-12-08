@@ -1,11 +1,11 @@
 // The status effects the HUD's status row shows on the local hero in a fight (ui/statusRow.ts): each one's name, what
 // it does in a line, whether it hinders or helps him, its colour and its icon (an SVG path on a 24x24 grid, stroked).
 // Pure data: what puts each on him is the game's (entities/player.ts, game/duel.ts, the skills).
-import { ALE_BOOST } from './tavern.ts';
+import { ALE_BOOST, BITTER_BOOST, CIDER_BOOST } from './tavern.ts';
 
 export type StatusId =
   | 'vines' | 'caged' | 'stunned' | 'seized' | 'guardBroken' | 'hemmed' | 'chilled' | 'frozen' | 'dazed'
-  | 'ward' | 'unchained' | 'mending' | 'ale';
+  | 'ward' | 'unchained' | 'mending' | 'ale' | 'cider' | 'bitter';
 
 export interface StatusDef {
   name: string;
@@ -82,9 +82,19 @@ export const STATUS: Record<StatusId, StatusDef> = {
     path: 'M12 5v14M5 12h14M12 21c-5-3-9-6-9-11a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 5-4 8-9 11',
   },
   ale: {
-    name: 'Fortified', bane: false, color: '#f0c060',
+    name: 'Oakheart Ale', bane: false, color: '#f0c060',
     does: `The tavern’s ale: ${Math.round(ALE_BOOST.life * 100)}% more health, for the waves shown.`,
     path: 'M5 6h11v14H5zM16 9h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M5 9h11M8 12v5M12 12v5M6 6a3 3 0 0 1 5-2 3 3 0 0 1 5 2',
+  },
+  cider: {
+    name: 'Quickstep Cider', bane: false, color: '#9ad85a',
+    does: `The tavern’s cider: you walk ${Math.round(CIDER_BOOST.speed * 100)}% faster, for the waves shown.`,
+    path: 'M9 3h6v9l5 3a3 3 0 0 1 1 3v2H9zM9 17h12M2 8h4M3 12h3M2 16h4',
+  },
+  bitter: {
+    name: 'Bramblebite Bitter', bane: false, color: '#c878e0',
+    does: `The tavern’s bitter: your hits deal ${Math.round(BITTER_BOOST.damage * 100)}% more damage, for the waves shown.`,
+    path: 'M4 20l4-4M6 14l4 4M8 16L19 5V3h-2L6 14M14 12l4 1M10 8l-1-4M17 15l-1 4',
   },
 };
 
