@@ -21,10 +21,19 @@ const FRAME = { out: 1.45, grand: 0.45, up: 0.55, lowest: 1.0, aim: 0.14, grandA
  *  the height, from the foot. */
 export interface Covered { side: number; foot: number }
 
-/** The loft's bedside stand is looked at along the loft, not through its railing: its piece faces the room over the
- *  rail, and the shot from there looks through it. Its shot stands west of the spot along the loft instead, inside
- *  the railing, looking east at it. */
-const LOFT_STAND_TURN = -Math.PI / 2;
+/**
+ * The spots whose shot stands another way than their piece faces, where the room stands in the way from there
+ * (`npm run lab -- spotview` holds every spot's shot clear):
+ * - the loft's bedside stand faces the room over the loft's railing, and the shot from there looks through it: it
+ *   stands west of the spot along the loft instead, inside the railing, looking east at it;
+ * - the ledgers by the trophies stand out before the hearth's chimney breast, which covered a third of the stack
+ *   from in front (from play, Kenneth's: "kinda blocked by fireplace collumn"): the shot stands off to the west,
+ *   looking past the breast's corner at it.
+ */
+const SHOT_TURNS: Partial<Record<SpotId, number>> = {
+  'loft-stand': -Math.PI / 2,
+  'stack-2': -Math.PI / 4,
+};
 
 const _up = new Vec3(0, 1, 0), _fwd = new Vec3(), _right = new Vec3(), _down = new Vec3();
 
@@ -35,8 +44,7 @@ export function spotShot(spot: SpotId, id: DecorId | null, aspect: number, cover
   const [hx, hz] = HOUSES.home.half;
   const floor = at.on === 'loft' ? HOME_LOFT.top : 0;
   const out = FRAME.out + (grand ? FRAME.grand : 0);
-  // (the loft's bedside stand faces the room over its railing: stand along the loft instead, inside the railing)
-  const turn = spot === 'loft-stand' ? LOFT_STAND_TURN : at.turn;
+  const turn = SHOT_TURNS[spot] ?? at.turn;
   const pos = new Vec3(
     clampTo(at.at[0] + Math.sin(turn) * out, hx - FRAME.inside),
     Math.max(at.at[1] + FRAME.up, floor + FRAME.lowest),
