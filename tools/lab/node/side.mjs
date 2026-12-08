@@ -5,6 +5,7 @@
 // Every command runs on a page booted for it: a page a command has run on is left as that command left it (the
 // game's clock on, the hero wherever it took him), and a set-up on it started from another moment than a fresh
 // boot's, so the same command gave other numbers depending on what ran before it.
+import { answerAvatars } from './avatars.mjs';
 import { BootSteps } from './bootSteps.mjs';
 import { createServer } from 'vite';
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -748,6 +749,7 @@ export class Side {
     const context = keptContext ?? await this.browser.newContext(CONTEXT_OPTIONS);
     for (const script of PAGE_SCRIPTS) await context.addInitScript(script);
     await this.production.attach(context);
+    await answerAvatars(context);
     return context;
   }
 

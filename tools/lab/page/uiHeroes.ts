@@ -20,6 +20,11 @@ import { boxOf as drawnBox, realWait, scrollMoreOf, seenOf, type Lab, type Pictu
 import type { Node, Vec3 } from './sceneApi.ts';
 import { buttonRead, SPILL_SLACK } from './uiButtonRead';
 
+/** The choice's harness hold, where the commit has it (an A/B's other side may not: a named import of an export it
+ *  hasn't got stops the page loading there). */
+interface ChoicePlace { CHOICE_PLACE?: { aside: number } }
+const HERO_SELECT = Object.values(import.meta.glob<ChoicePlace>('../../../src/ui/heroSelect.ts', { eager: true }))[0];
+
 /** frames run after Change hero is clicked: the camera's flight in, the hero's showcase over (s at 60 a second) */
 const SETTLE_FRAMES = 300;
 /** the most frames the screen is waited for once asked for, and the wait between them by the page's own time (ms): it
@@ -266,23 +271,33 @@ async function hiddenHandGlows(lab: Lab, canary: boolean): Promise<Found> {
   return { lines, problems };
 }
 
-/** The choice on the hero in focus (`canary`: put in the window's corner first), and seen as the mouse comes over
+/** how far aside of the hero's middle the choice may stand, as a share of his height on screen */
+const ASIDE_OF_HIM = 0.15;
+/** frames for the choice's place to reach the engine's drawing, planted or put back (the kit lays it out a frame
+ *  after the page changes) */
+const PLANT_FRAMES = 3;
+
+/** The choice on the hero in focus (`canary`: moved aside of him first), and seen as the mouse comes over
  *  him and not once it has left him for the backdrop (on a screen with no hover, always seen). */
 async function choiceOnHero(lab: Lab, screen: HTMLElement, id: string, canary: boolean): Promise<Found> {
   const hero = hallHeroes().get(id);
   const choice = screen.querySelector<HTMLElement>('.hs-choose')!;
   if (!hero) return { lines: [], problems: [] };
-  // (it's placed by its transform: `left` and `top` only nudged it from there, 60 px, within reach of a tall hero)
-  const placedAt = choice.style.transform;
-  if (canary) choice.style.transform = 'translate(60px, 60px)';
-  if (canary) await lab.step(1);
   const at = onScreen(hero);
-  const box = drawnBox(choice);
-  if (canary) choice.style.transform = placedAt;
-  const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
   const tall = at.bottom - at.top;
+  // (moved by the game's own hold, `CHOICE_PLACE`: it places the choice by its transform every frame (`placeChoice`),
+  // and the kit reads its place from that transform alone, so a transform or a `translate` planted on the page was put
+  // back or never drawn. Moved by half his height, past the check's reach (`ASIDE_OF_HIM`) on any screen: a fixed
+  // 60 px stayed in reach of the hero drawn at 58% of the window's height)
+  const hold = HERO_SELECT?.CHOICE_PLACE;
+  if (canary && hold) hold.aside = tall * 0.5;
+  if (canary) await lab.step(PLANT_FRAMES);
+  const box = drawnBox(choice);
+  if (canary && hold) hold.aside = 0;
+  if (canary) await lab.step(PLANT_FRAMES);
+  const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
   const problems: string[] = [];
-  const onHim = Math.abs(middle.x - at.x) < tall * 0.15 && middle.y > at.top && middle.y < at.bottom;
+  const onHim = Math.abs(middle.x - at.x) < tall * ASIDE_OF_HIM && middle.y > at.top && middle.y < at.bottom;
   if (!onHim) problems.push(`heroes: the choice stands off the ${id} (${middle.x.toFixed(0)},${middle.y.toFixed(0)})`);
   const up = ((at.bottom - middle.y) / tall * 100).toFixed(0);
   const noHover = matchMedia('(hover: none)').matches;
@@ -650,17 +665,27 @@ async function dragged(lab: Lab, screen: HTMLElement): Promise<Found> {
   return { lines: [line], problems };
 }
 
-/** Whether the canaries were found among `problems`: Back over the heroes' names, the card's moved traits, the
- *  choice put off the hero, a glow by the hidden lobby hero's hand, an item of his made draggable, and the save slot
- *  letting a click through. */
-export const heroesCanaryCaught = (problems: string[]): boolean =>
-  problems.some((problem) => problem.includes('Back lies over') || problem.includes('lies over Back'))
-  && problems.some((problem) => problem.includes(' moved '))
-  && problems.some((problem) => problem.includes('choice stands off'))
-  && problems.some((problem) => problem.includes('not his colour'))
-  && problems.some((problem) => problem.includes('glows by the hidden'))
-  && problems.some((problem) => problem.includes('can be dragged'))
-  && problems.some((problem) => problem.includes('no save slots came'));
+/** A plant of the canary's: what it plants, and the words of the problem it must cause (any one of them). */
+interface HeroesPlant {
+  what: string;
+  words: string[];
+}
+
+/** the canary's plants */
+const HEROES_PLANTS: HeroesPlant[] = [
+  { what: 'Back over the heroes\' names', words: ['Back lies over', 'lies over Back'] },
+  { what: 'a card\'s traits moved', words: [' moved '] },
+  { what: 'the choice off the hero', words: ['choice stands off'] },
+  { what: 'the label not in his colour', words: ['not his colour'] },
+  { what: 'a glow by the hidden hero\'s hand', words: ['glows by the hidden'] },
+  { what: 'an item of his draggable', words: ['can be dragged'] },
+  { what: 'the save slot held off', words: ['no save slots came'] },
+];
+
+/** The canary's plants not found among `problems` (each named by what it plants): none when all were caught. */
+export const heroesCanaryMissed = (problems: string[]): string[] => HEROES_PLANTS
+  .filter((plant) => !problems.some((problem) => plant.words.some((words) => problem.includes(words))))
+  .map((plant) => plant.what);
 
 /** After the screen closed by Esc: the lobby back, its hero drawn. */
 export function heroesClosed(): Found {

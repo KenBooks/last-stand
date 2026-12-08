@@ -27,7 +27,7 @@ import type { Found } from './uiKit';
 /** The game's zoom, where the commit has it (an A/B's other side has no such module). */
 interface Zoom {
   CLOSEST: number;
-  MINIMAP_ZOOM: { dead: boolean; unfollowed: boolean; forgets: boolean; square?: boolean };
+  MINIMAP_ZOOM: { dead: boolean; unfollowed: boolean; forgets: boolean; square?: boolean; still?: boolean };
   MINIMAP_VIEW: { s: number; x: number; z: number; zoom: number; whole: number; paints: number };
   setMinimapAcross(metres: number): void;
 }
@@ -58,10 +58,12 @@ const OTHERS = ['#training', '#quest', '#touch-village', '#touch-skills', '#bott
 /** the corner of the map's box read past the bezel: how far in from the minimap's drawn box it starts and how
  *  wide it is, as shares of the box (the map's own box starts some 6% in, the bezel's round leaves 15% clear) */
 const CORNER = { from: 0.06, across: 0.06 };
-/** the most of the corner that may change between a step or two in and the closest: the world behind it changes
- *  0 to 2% after the wheel's test (read across it, which turns the world's camera, 7 to 27%); the map clipped square
- *  at the closest alone 23 to 29% in the grown village, whose meadow reads near the grass behind it (58% before), and
- *  8% in the crypt, its flagstones near its floor */
+/** the most of the corner the closest may change past what the world changes there by itself: the map clipped
+ *  square at the closest alone changes 23 to 29% in the grown village, whose meadow reads near the grass behind it
+ *  (58% before), and 8% in the crypt, its flagstones near its floor. The world's own change is read beside it, the
+ *  corner read at the whole place again after the closest: read once, a step or two in against the closest after
+ *  the buttons' some 70 frames, the grass swaying behind it read 4 to 14% changed on the lent 4080 laptop and failed
+ *  the state run after run with the map inside its round */
 const CORNER_CHANGED_MOST = 0.05;
 /** room round the minimap and its buttons in a picture (css px) */
 const PICTURE_PAD = 12;
@@ -213,14 +215,39 @@ async function cornerNow(lab: Lab, canary: boolean, area: Area): Promise<ImageDa
   return pixels;
 }
 
-/** The corner read at the closest against `whole`, as read a step or two in: alike, as past the round it's the
- *  world. */
-async function cornerRead(lab: Lab, say: Say, canary: boolean, area: Area, whole: ImageData): Promise<void> {
-  const closest = await cornerNow(lab, canary, area);
+/** The corner's pixels with the zoom `metres` across, jumped to with no glide (`still`), the map clipped square with
+ *  the canary planted. */
+async function cornerAt(lab: Lab, canary: boolean, area: Area, metres: number): Promise<ImageData> {
+  ZOOM.MINIMAP_ZOOM.still = true;
+  try {
+    await keepAcross(lab, metres);
+    return await cornerNow(lab, canary, area);
+  } finally {
+    ZOOM.MINIMAP_ZOOM.still = false;
+  }
+}
+
+/** The corner read at the whole place, at the closest and at the whole place again, a few frames apart: alike, as past
+ *  the round it's the world, but for what the world changes there by itself (the two reads at the whole place). Left
+ *  at the closest. */
+async function cornerRead(lab: Lab, say: Say, canary: boolean): Promise<void> {
+  const area = cornerArea();
+  if (!area) {
+    say.problem('no minimap drawn for its corner');
+    return;
+  }
+  const whole = await cornerAt(lab, false, area, Infinity);
+  const closest = await cornerAt(lab, canary, area, ZOOM.CLOSEST);
+  const wholeAgain = await cornerAt(lab, false, area, Infinity);
+  await keepAcross(lab, ZOOM.CLOSEST);
   // (of the pixels read: the drawing buffer's, at the screen's ratio)
-  const changed = changedPixels(whole, closest) / (whole.data.length / 4);
-  say.line(`the map's corner past the bezel: ${(changed * 100).toFixed(0)}% changed at the closest`);
-  if (changed > CORNER_CHANGED_MOST) say.problem(`the map shows ${ZOOM_SQUARE_CANARY.name}`);
+  const pixels = whole.data.length / 4;
+  const byMap = changedPixels(whole, closest) / pixels;
+  const byWorld = changedPixels(whole, wholeAgain) / pixels;
+  const percent = (share: number): string => `${(share * 100).toFixed(0)}%`;
+  const changes = `${percent(byMap)} changed at the closest, ${percent(byWorld)} by the world`;
+  say.line(`the map's corner past the bezel: ${changes}`);
+  if (byMap - byWorld > CORNER_CHANGED_MOST) say.problem(`the map shows ${ZOOM_SQUARE_CANARY.name}`);
 }
 
 /** Steps of `dir` until its button is held off; the metres across then. */
@@ -312,16 +339,14 @@ export async function zoomRound(lab: Lab, canary: boolean, touch: boolean, tag: 
   const plus = drawnBox(1);
   if (plus) await glideRead(lab, say, canary, { x: plus.left + plus.width / 2, y: plus.top + plus.height / 2 }, touch);
   if (!touch) await wheelRead(lab, say);
-  // (read after the wheel, which turns the world's camera there and back, so only the map can change the corner)
-  const corner = cornerArea();
-  // (read unplanted: with the map clipped square planted at the closest alone, the corner shows the map there against
-  // the world here; planted at both, two pictures of the map were told apart by how alike the meadow read, 27 to 34%)
-  const cornerWhole = corner ? await cornerNow(lab, false, corner) : null;
   const closest = await toEnd(lab, 1, touch);
   say.line(`the closest: ${closest.toFixed(1)} m across`);
   if (!near(closest, ZOOM.CLOSEST)) say.problem(`the closest end ${closest.toFixed(1)} m across`);
   cookieRead(say, ZOOM.CLOSEST);
-  if (corner && cornerWhole) await cornerRead(lab, say, canary, corner, cornerWhole);
+  // (read after the wheel, which turns the world's camera there and back, so only the map can change the corner; the
+  // square planted at the closest alone: planted at both, two pictures of the map were told apart by how alike the
+  // meadow read, 27 to 34%)
+  await cornerRead(lab, say, canary);
   await followRead(lab, say, canary, place, aside);
   await walkRead(lab, say, place);
   const widest = await toEnd(lab, -1, touch);

@@ -6,6 +6,13 @@ options every command takes) for its size.
 A state is a module of its own, `page/uiStates/<state>.ts` (`page/AGENTS.md`): adding one touches no shared list, its
 `order` line placing it in the run and in `--states`.
 
+It runs as the warrior unless `--class` says otherwise (`attrsLive` and `bagBar` need him): by the hero last used, as
+the other commands default, a whole run stopped at `attrsLive` or passed as whoever ran before it. The contributors'
+pictures are the lab's, a flat colour a login (`node/avatars.mjs`), never GitHub's: fetched, they changed with each
+contributor's picture, and on the lent laptops, whose jobs reach only the hosts their owner lists, each refused one
+was an error in the page. `contributors` and `contributorsTouch` hold every face pictured, their canary one that
+can't be read.
+
 `pauseAdvancedGraphics` and `pauseAdvancedGraphicsTouch` open the Settings disclosure with mouse and touch input.
 They check the selected buttons and the typed cookie values for all six choices, then switch presets and restore
 Auto. Bloom, lamp shadows and particle output are checked in the running game. The canary plants the wrong selected

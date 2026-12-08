@@ -83,7 +83,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `digits.ts`: the old style's canary takes the lining faces away and puts them back as it ends (`plantOldStyle`):
   deleted for good, every state after it in a run read its digits old style, the choice's chips among them. Text
   in a `.kit-mirror` isn't the page's to show (the kit draws its words): read there, the dev panel's page copy
-  failed `ui --states devPanel` on digits nobody sees.
+  failed `ui --states devPanel` on digits nobody sees. Its line and `pagePaints.ts`'s canary are shown whatever hides
+  the body's other children (`visibility: visible !important`): the profiler's `body.profiling` hid them, and
+  `ui --states profiling --canary` missed both.
 - `draws.ts`: the ghosts' count is a pass of its own (`ghosts`, its camera the scene's on `GHOST_COUNT_LAYER`): counted as the scene's, its 40 to 50 draws read as the scene's own. Its last list names the programs and looks drawn by more than one material (each a draw of its own however alike): what's left to merge, found by it (the village's ghost was 46 draws drawn mesh by mesh).
 - `folkPortraitsSeen.ts`: `lab talk` pictures the folk's portraits side by side as their cards show them and
   holds each one's saturation and blown share to the others' (its canary burns Bertram's). Bertram's was 25% blown
