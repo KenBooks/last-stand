@@ -145,7 +145,7 @@ export const DECOR = Object.fromEntries(DECOR_IDS.map((id) => {
   return [id, { ...DEFS[id], price: count * CURIO_WORTH[rarity] }];
 })) as Record<DecorId, DecorDef>;
 
-/** a special curio's colour (its card's ring, the spot panel's border, its glow in the room): a soft teal no rarity
+/** a special curio's colour (its card's ring and the spot panel's border; nothing in the room, from Kenneth: "have this blue orb removed"): a soft teal no rarity
  *  has (from Kenneth's review of #1076: "Should have unique colour around it, so you know its special") */
 export const SPECIAL_COLOUR = '#8ff0dc';
 /** The colour a curio is shown in: a special one's own, else its rarity's (`rarityColour`, the caller's). */
