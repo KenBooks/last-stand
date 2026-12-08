@@ -1,7 +1,9 @@
 // The party's scores, as a shooter shows them: held on Tab (on touch, a button by the pause button toggles it), in a
 // run and in a co-op lobby. Each player's run in numbers (game/stats: the local player's counted as its own game
 // judges its hits, a partner's as its game reports them once a second), its round trip to the co-op server with the
-// minute before it as a graph, and for a partner how far behind its own game it's shown here.
+// minute before it as a graph, and for a partner how far behind its own game it's shown here. Its markup is written
+// here and drawn by the engine (`scoreboardSheet.ts`): rows of cells, each a value and what's said under it, written
+// again only where a word or a number changed, so the panels drawn for them are kept between refreshes.
 import { G } from '../state';
 import { isDown } from '../core/input';
 import { sfx } from '../core/audio';
@@ -11,18 +13,11 @@ import { serverPings } from '../net/netlog';
 import { mine, type RunNumbers } from '../game/stats';
 import { isTouch } from './touch';
 import { nameOf } from './coop';
+import { GRAPH_SPAN, drawScores, quality } from './scoreboardSheet';
 import type { Player } from '../entities/player';
 
 /** how often the numbers are written again while it shows, s */
 const REFRESH = 0.25;
-/** round trips under these are good and fair, ms (over: poor) */
-const GOOD_PING = 120;
-const FAIR_PING = 250;
-/** the graph's size (px, before the HUD's scale), how many seconds it spans and the least round trip at its top */
-const GRAPH_W = 96;
-const GRAPH_H = 26;
-const GRAPH_SPAN = 60;
-const GRAPH_TOP = 300;
 
 let board: HTMLElement | null = null;
 let button: HTMLButtonElement | null = null;
@@ -30,43 +25,23 @@ let button: HTMLButtonElement | null = null;
 let pinned = false;
 let refreshT = 0;
 
-const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document): T => root.querySelector(sel) as T;
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-/** A row: a player, what it is to us, its numbers, its round trips, how far behind it's shown (partners). */
-interface Row { player: Player; who: string; numbers: RunNumbers; rtt: number | null; pings: number[]; behind: number | null }
-
-function rows(): Row[] {
-  const own = serverPings();
-  const me: Row = { player: G.player, who: G.player.slot === 0 && isCoop() ? 'You · host' : 'You', numbers: mine, rtt: own.rtt, pings: own.pings, behind: null };
-  const others = partnerBoards().map((b) => ({ ...b, who: b.player.slot === 0 ? 'Host' : 'Partner' }));
-  return [me, ...others.sort((a, b) => a.player.slot - b.player.slot)];
+/** A row of the board: a player's name, what it is to us, whether it's the local player, what state it's in (none
+ *  while it fights), its numbers, its round trips, and how far behind it's shown (partners). */
+export interface ScoreRow {
+  name: string;
+  who: string;
+  local: boolean;
+  state: string;
+  numbers: RunNumbers;
+  rtt: number | null;
+  pings: number[];
+  behind: number | null;
 }
 
-/** A number as it fits a cell: whole under a thousand, then thousands (12.4k) and millions. */
-function short(v: number): string {
-  const n = Math.max(0, v);
-  if (n < 1000) return String(Math.round(n));
-  if (n < 1e6) return `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)}k`;
-  return `${(n / 1e6).toFixed(1)}M`;
-}
-
-const quality = (ms: number | null): string => (ms === null ? 'none' : ms < GOOD_PING ? 'good' : ms < FAIR_PING ? 'fair' : 'poor');
-
-/** The last minute of round trips as a line, the latest at the right. */
-function graph(pings: number[], latest: number | null): string {
-  const shown = pings.slice(-GRAPH_SPAN);
-  if (shown.length < 2) return `<svg class="sb-graph" viewBox="0 0 ${GRAPH_W} ${GRAPH_H}" aria-hidden="true"></svg>`;
-  const top = Math.max(GRAPH_TOP, ...shown);
-  const step = GRAPH_W / (GRAPH_SPAN - 1);
-  const x0 = GRAPH_W - (shown.length - 1) * step;
-  const points = shown.map((ms, i) => `${(x0 + i * step).toFixed(1)},${(GRAPH_H - 1 - (ms / top) * (GRAPH_H - 3)).toFixed(1)}`);
-  const area = `${x0.toFixed(1)},${GRAPH_H} ${points.join(' ')} ${GRAPH_W},${GRAPH_H}`;
-  const fair = (GRAPH_H - 1 - (FAIR_PING / top) * (GRAPH_H - 3)).toFixed(1);
-  return `<svg class="sb-graph q-${quality(latest)}" viewBox="0 0 ${GRAPH_W} ${GRAPH_H}" aria-hidden="true">` +
-    `<line class="sb-fair" x1="0" x2="${GRAPH_W}" y1="${fair}" y2="${fair}"/>` +
-    `<polygon points="${area}"/><polyline points="${points.join(' ')}"/></svg>`;
-}
+/** A harness's hold (`lab ui --states scoresParty`): rows shown in the party's place, none in play. */
+export const SCORES_ROWS: { planted: ScoreRow[] | null } = { planted: null };
 
 function stateOf(p: Player): string {
   if (p.away) return 'in the lobby';
@@ -77,20 +52,68 @@ function stateOf(p: Player): string {
   return '';
 }
 
-/** What a row's player is to us, and in co-op (its name tag in bold) its hero's class. */
-const whoOf = (r: Row): string => (isCoop() ? `${r.who} · ${esc(r.player.cls.name)}` : r.who);
+/** What a player is to us, and in co-op (its name tag in bold) its hero's class. */
+const whoOf = (p: Player, what: string): string => (isCoop() ? `${what} · ${p.cls.name}` : what);
 
-function rowHtml(r: Row): string {
-  const n = r.numbers, p = r.player, state = stateOf(p);
+/** A player's row but its numbers and round trips. */
+const rowOf = (p: Player, what: string): Pick<ScoreRow, 'name' | 'who' | 'local' | 'state'> =>
+  ({ name: nameOf(p), who: whoOf(p, what), local: p.local, state: stateOf(p) });
+
+function rows(): ScoreRow[] {
+  if (SCORES_ROWS.planted) return SCORES_ROWS.planted;
+  const own = serverPings();
+  const what = G.player.slot === 0 && isCoop() ? 'You · host' : 'You';
+  const me: ScoreRow = { ...rowOf(G.player, what), numbers: mine, rtt: own.rtt, pings: own.pings, behind: null };
+  const partners = partnerBoards().sort((a, b) => a.player.slot - b.player.slot);
+  const others = partners.map((b): ScoreRow => ({ ...rowOf(b.player, b.player.slot === 0 ? 'Host' : 'Partner'),
+    numbers: b.numbers, rtt: b.rtt, pings: b.pings, behind: b.behind }));
+  return [me, ...others];
+}
+
+/** A number as it fits a cell: whole under a thousand, then thousands (12.4k) and millions. */
+function short(v: number): string {
+  const n = Math.max(0, v);
+  if (n < 1000) return String(Math.round(n));
+  if (n < 1e6) return `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)}k`;
+  return `${(n / 1e6).toFixed(1)}M`;
+}
+
+/** The last minute of round trips for the graph the engine paints of them, oldest first. */
+function graph(pings: number[], latest: number | null): string {
+  const shown = pings.slice(-GRAPH_SPAN).map((ms) => Math.round(ms));
+  return `<div class="sb-graph q-${quality(latest)}" data-pings="${shown.join(',')}" aria-hidden="true"></div>`;
+}
+
+/** What's said under a cell's value. */
+const under = (words: string): string => `<div class="sb-sub">${words}</div>`;
+
+/** A cell of a row: its value, and what's said under it (markup). */
+const cell = (cls: string, value: string, below = ''): string =>
+  `<div class="sb-cell ${cls}" role="cell"><div class="sb-v">${value}</div>${below}</div>`;
+
+/** the columns: each one's classes and its title */
+const COLUMNS: [string, string][] = [
+  ['sb-who', 'Player'], ['sb-ping', 'Ping'], ['sb-num', 'Damage'], ['sb-num', 'Taken'],
+  ['sb-num sb-minor', 'Healed'], ['sb-num', 'Kills'], ['sb-num', 'Downs'], ['sb-num', 'Revives'],
+];
+
+const titles = (): string => COLUMNS.map(([cls, title]) =>
+  `<div class="sb-cell ${cls}" role="columnheader"><div class="sb-v">${title}</div></div>`).join('');
+
+function rowHtml(r: ScoreRow): string {
+  const n = r.numbers;
   const ping = r.rtt === null ? '—' : `${Math.round(r.rtt)} ms`;
-  const behind = r.behind === null ? '' : `<small>shown ${Math.round(r.behind)} ms behind</small>`;
-  const blocked = n.mitigated >= 1 ? `<small>${short(n.mitigated)} blocked</small>` : '';
-  return `<tr class="${p.local ? 'me' : ''}${state ? ` st-${state.split(' ')[0]}` : ''}">` +
-    `<td class="sb-who"><b>${esc(nameOf(p))}</b><small>${whoOf(r)}${state ? ` · ${state}` : ''}</small></td>` +
-    `<td class="sb-ping"><div><span class="q-${quality(r.rtt)}">${ping}</span>${graph(r.pings, r.rtt)}</div>${behind}</td>` +
-    `<td>${short(n.dealt)}</td>` +
-    `<td>${short(n.taken)}${blocked}</td><td class="sb-minor">${short(n.healed)}</td>` +
-    `<td>${n.kills}</td><td>${n.downs}</td><td>${n.revives}</td></tr>`;
+  const behind = r.behind === null ? '' : under(`shown ${Math.round(r.behind)} ms behind`);
+  const blocked = n.mitigated >= 1 ? under(`${short(n.mitigated)} blocked`) : '';
+  const who = `<div class="sb-name">${esc(r.name)}</div>${under(`${esc(r.who)}${r.state ? ` · ${r.state}` : ''}`)}`;
+  const rtt = `<div class="sb-rtt"><div class="sb-ms q-${quality(r.rtt)}">${ping}</div>${graph(r.pings, r.rtt)}</div>`;
+  const classes = `sb-row${r.local ? ' me' : ''}${r.state ? ` st-${r.state.split(' ')[0]}` : ''}`;
+  return `<div class="${classes}" role="row">` +
+    `<div class="sb-cell sb-who" role="cell">${who}</div>` +
+    `<div class="sb-cell sb-ping" role="cell">${rtt}${behind}</div>` +
+    cell('sb-num', short(n.dealt)) + cell('sb-num', short(n.taken), blocked) +
+    cell('sb-num sb-minor', short(n.healed)) + cell('sb-num', String(n.kills)) +
+    cell('sb-num', String(n.downs)) + cell('sb-num', String(n.revives)) + '</div>';
 }
 
 function headline(): string {
@@ -102,12 +125,38 @@ function headline(): string {
   return session.code ? `Lobby · room ${esc(session.code)}` : 'Lobby';
 }
 
+const FOOT = 'Ping: each player\'s round trip to the co-op server. A partner is shown on your screen a little behind'
+  + ' its own game.';
+
+/** The board's markup now. */
+const boardHtml = (): string => `<div class="sb-head">${headline()}</div>`
+  + `<div class="sb-table" role="table" aria-label="Scores"><div class="sb-row sb-titles" role="row">${titles()}</div>`
+  + `${rows().map(rowHtml).join('')}</div><div class="sb-foot">${FOOT}</div>`;
+
+/**
+ * `live` brought to `fresh` in place, where they are the same elements in the same order: a class, a graph's
+ * numbers and a leaf's words written only where they differ. Whether it could: an element more or fewer (a player
+ * come or gone, a line under a value) and it can't.
+ */
+function patched(live: Element, fresh: Element): boolean {
+  if (live.tagName !== fresh.tagName || live.children.length !== fresh.children.length) return false;
+  if (live.className !== fresh.className) live.className = fresh.className;
+  const pings = (fresh as HTMLElement).dataset.pings;
+  if (pings !== undefined && (live as HTMLElement).dataset.pings !== pings) (live as HTMLElement).dataset.pings = pings;
+  if (!fresh.children.length) {
+    if (live.textContent !== fresh.textContent) live.textContent = fresh.textContent;
+    return true;
+  }
+  return [...fresh.children].every((child, at) => patched(live.children[at], child));
+}
+
+/** The board written: in place where its rows are the ones it has, afresh where they aren't. */
 function render(el: HTMLElement): void {
-  el.innerHTML = `<div class="sb-head">${headline()}</div><table><thead><tr>` +
-    '<th class="sb-who">Player</th><th class="sb-ping">Ping</th><th>Damage</th>' +
-    '<th>Taken</th><th class="sb-minor">Healed</th><th>Kills</th><th>Downs</th><th>Revives</th>' +
-    `</tr></thead><tbody>${rows().map(rowHtml).join('')}</tbody></table>` +
-    '<div class="sb-foot">Ping: each player\'s round trip to the co-op server. A partner is shown on your screen a little behind its own game.</div>';
+  const fresh = document.createElement('div');
+  fresh.innerHTML = boardHtml();
+  const same = el.children.length === fresh.children.length
+    && [...fresh.children].every((child, at) => patched(el.children[at], child));
+  if (!same) el.innerHTML = fresh.innerHTML;
 }
 
 function boardFor(): HTMLElement {
@@ -116,6 +165,7 @@ function boardFor(): HTMLElement {
   board.id = 'scoreboard';
   board.className = 'hidden';
   document.body.appendChild(board);
+  drawScores(board);
   return board;
 }
 

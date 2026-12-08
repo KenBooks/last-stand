@@ -50,6 +50,12 @@ jobs:
       - name: Check the marked lists are sorted
         run: npm run check:sorted
 
+      - name: Check the page's UI is the kit's and every screen has its state of lab ui
+        run: npm run check:kit
+
+      - name: Test the checks' own rules
+        run: npm run checks:test
+
       - name: Test the lab's own code
         run: npm run lab:test
 

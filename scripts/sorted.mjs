@@ -23,13 +23,16 @@ function keyOf(line) {
   return (named ? named[1] : text).toLowerCase();
 }
 
-/** A code list after its mark: the entries at its first entry's indent, up to the line that closes it. */
+/** A code list after its mark: the entries at its first entry's indent, up to the line that closes it. A list
+ *  with nothing in it has none: the line after its opening one is no deeper than it, so it closes the list (read
+ *  as its first entry, every line of the file at that indent after it was held to the order). */
 function codeEntries(lines, open) {
   const entries = [];
   let indent = -1;
   for (let i = open + 1; i < lines.length; i++) {
     const line = lines[i];
     if (blank(line) || comment(line)) continue;
+    if (indent < 0 && indentOf(line) <= indentOf(lines[open])) break;
     if (indent < 0) indent = indentOf(line);
     if (indentOf(line) < indent) break;
     if (indentOf(line) === indent) entries.push({ at: i, key: keyOf(line) });

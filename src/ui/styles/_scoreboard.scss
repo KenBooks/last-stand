@@ -1,38 +1,42 @@
-// The party's scores (ui/scoreboard.ts): held on Tab, a table over the middle of the screen, each player's ping
-// graphed beside it.
+// The party's scores (ui/scoreboard.ts): held on Tab, rows of cells over the middle of the screen, each player's ping
+// graphed beside it. Drawn by the engine from `ui/scoreboardSheet.ts`, rule for rule (this copy is the page's, kept
+// out of sight: a fix to its layout goes in both), the graph painted there from the row's numbers.
 @use 'theme' as *;
 
 #scoreboard { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 12; pointer-events: none;
+  display: flex; flex-direction: column;
   width: min(96vw, hud(860px)); max-height: 92vh; overflow: hidden; padding: hud(12px) hud(16px) hud(10px);
   background: $panel; border: 1px solid $frame; outline: 1px solid $frame-dark; box-shadow: 0 hud(8px) hud(30px) rgba(0,0,0,.7);
-  font-family: $font-body; color: $ink; }
+  font-family: $font-body; font-size: hud(16px); color: $ink; font-variant-numeric: lining-nums tabular-nums; }
 #scoreboard .sb-head { font-family: $font-display; font-size: hud(20px); color: $accent; text-align: center; letter-spacing: 1px; margin-bottom: hud(8px); }
-#scoreboard table { width: 100%; border-collapse: collapse; font-size: hud(16px); font-variant-numeric: lining-nums tabular-nums; }
-#scoreboard th { font-size: hud(12px); font-weight: 600; color: $ink-dim; text-transform: uppercase; letter-spacing: .6px; text-align: right;
-  padding: 0 hud(8px) hud(6px); border-bottom: 1px solid rgba($frame, .45); white-space: nowrap; }
-#scoreboard td { padding: hud(7px) hud(8px); text-align: right; vertical-align: middle; border-bottom: 1px solid rgba($frame, .18); white-space: nowrap; }
-#scoreboard td small { display: block; font-size: hud(11px); color: $ink-dim; }
-#scoreboard .sb-who { text-align: left; }
-#scoreboard td.sb-who b { font-family: $font-display; font-size: hud(16px); font-weight: 600; color: $ally-text; }
-#scoreboard tr.me td.sb-who b { color: $highlight; }
-#scoreboard tr.st-down td.sb-who small { color: $danger; }
-#scoreboard tr.st-fallen, #scoreboard tr.st-in, #scoreboard tr.st-banked { opacity: .6; }
-#scoreboard .sb-ping { text-align: left; }
-#scoreboard td.sb-ping div { display: flex; align-items: center; gap: hud(8px); }
-#scoreboard td.sb-ping span { min-width: hud(54px); }
+#scoreboard .sb-table { display: flex; flex-direction: column; }
+#scoreboard .sb-row { display: flex; align-items: stretch; border-bottom: 1px solid rgba($frame, .18); }
+#scoreboard .sb-row.sb-titles { border-bottom-color: rgba($frame, .45); }
+#scoreboard .sb-row:is(.st-fallen, .st-in, .st-banked) { opacity: .6; }
+// a cell: its value and what's said under it, at its right edge and half way down the row
+#scoreboard .sb-cell { display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+  flex: none; width: hud(76px); padding: hud(7px) hud(8px); white-space: nowrap; }
+#scoreboard .sb-titles .sb-cell { padding: 0 hud(8px) hud(6px); font-size: hud(12px); font-weight: 600; color: $ink-dim;
+  text-transform: uppercase; letter-spacing: .6px; }
+#scoreboard .sb-cell.sb-who { align-items: flex-start; flex: 1 1 0; width: auto; min-width: 0; }
+#scoreboard .sb-cell.sb-ping { align-items: flex-start; width: hud(174px); }
+#scoreboard .sb-name { font-family: $font-display; font-size: hud(16px); font-weight: 600; color: $ally-text; }
+#scoreboard .sb-row.me .sb-name { color: $highlight; }
+#scoreboard .sb-sub { font-size: hud(11px); color: $ink-dim; }
+#scoreboard .sb-row.st-down .sb-who .sb-sub { color: $danger; }
+#scoreboard .sb-rtt { display: flex; align-items: center; gap: hud(8px); }
+#scoreboard .sb-ms { min-width: hud(54px); }
 #scoreboard .q-good { color: #7fe08a; }
 #scoreboard .q-fair { color: #f0c860; }
 #scoreboard .q-poor { color: $danger; }
 #scoreboard .q-none { color: $ink-dim; }
-.sb-graph { width: hud(96px); height: hud(26px); flex: none; background: rgba(0,0,0,.35); border-radius: hud(3px); }
-.sb-graph polyline { fill: none; stroke: currentColor; stroke-width: 1.5; }
-.sb-graph polygon { fill: currentColor; opacity: .18; }
-.sb-graph .sb-fair { stroke: rgba($danger, .35); stroke-width: 1; stroke-dasharray: 3 3; }
-#scoreboard .sb-foot { margin-top: hud(8px); font-size: hud(12px); color: $ink-dim; text-align: center; white-space: normal; }
-// short screens (phones held sideways): the lesser columns give way
+#scoreboard .sb-graph { width: hud(96px); height: hud(26px); flex: none; background: rgba(0,0,0,.35); border-radius: hud(3px); }
+#scoreboard .sb-foot { margin-top: hud(8px); font-size: hud(12px); color: $ink-dim; text-align: center; }
+// short screens (phones held sideways) and narrow windows: the lesser columns give way
 @media (max-height: 520px), (max-width: 760px) {
   #scoreboard .sb-minor, #scoreboard .sb-foot { display: none; }
   #scoreboard .sb-graph { width: hud(64px); }
+  #scoreboard .sb-cell.sb-ping { width: hud(142px); }
 }
 
 // on touch: a button in the top left corner's column, a button down (under the village's view button)
