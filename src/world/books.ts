@@ -192,3 +192,49 @@ export function shelfOfBooks(g: Node, M: Mats, shelving: Shelving, frame: Node, 
   }
   void g;
 }
+
+/** the spines' atlas for books drawn as one mesh (`shelveAsOne`): each design's canvas side by side, then a strip of
+ *  the pages' paper (the rooms' `paper`, world/rooms.ts) */
+const ATLAS = { paper: 16, colour: '#e8d8b0' };
+let atlasMaterial: LitMaterial | null = null;
+function atlasOf(): LitMaterial {
+  if (atlasMaterial) return atlasMaterial;
+  const { w, h } = SPINE_PX, c = canvasOf(w * SPINES + ATLAS.paper, h), cx = ctx2d(c);
+  for (let d = 0; d < SPINES; d++) cx.drawImage(spineCanvas(d, 300 + d), d * w, 0);
+  cx.fillStyle = ATLAS.colour;
+  cx.fillRect(w * SPINES, 0, ATLAS.paper, h);
+  atlasMaterial = new LitMaterial({ map: textureFromCanvas(c), vertexColors: true, roughness: 0.8 });
+  return atlasMaterial;
+}
+
+/** A wall's books (`shelving`, in `g`'s space) drawn as one mesh into `g`, where `shelve` draws an instanced mesh a
+ *  spine and one of pages: every book's cover and pages laid into one geometry, its spine's design a cell of one atlas
+ *  and its colour its vertices' (its pages white on the atlas's paper). For books that stand still and fade with a
+ *  room's wall: a wall's ghost is blended and its instances sorted back to front one by one, so a spine's mesh and the
+ *  pages' broke each other's runs and every book was a draw of its own (the house of records' two bookcases, 188 books:
+ *  265 draws from over the shoulder, from Kenneth's "better book models (same as Hollis's library)"); as one mesh,
+ *  one. Hollis's shelves keep `shelve`, as he takes a book off them. */
+export function shelveAsOne(g: Node, shelving: Shelving): Mesh | null {
+  const { cover, pages } = bookModel(), cells = SPINES * SPINE_PX.w + ATLAS.paper;
+  const parts: Geometry[] = [];
+  const white = new Color(1, 1, 1);
+  const laid = (shape: Geometry, m: Mat4, colour: Color, uv: (u: number, v: number) => [number, number]) => {
+    const part = shape.clone().applyMatrix4(m), uvs = part.attributes.uv, n = uvs.count;
+    for (let i = 0; i < n; i++) uvs.setXY(i, ...uv(uvs.getX(i), uvs.getY(i)));
+    const rgb = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) rgb.set([colour.r, colour.g, colour.b], i * 3);
+    part.setAttribute('color', new Attribute(rgb, 3));
+    parts.push(part);
+  };
+  const paperU = (SPINES * SPINE_PX.w + ATLAS.paper / 2) / cells;
+  shelving.forEach(({ matrices, colours }, design) => matrices.forEach((m, i) => {
+    laid(cover, m, colours[i], (u, v) => [(design * SPINE_PX.w + u * SPINE_PX.w) / cells, v]);
+    laid(pages, m, white, () => [paperU, 0.5]);
+  }));
+  if (!parts.length) return null;
+  const mesh = new Mesh(mergeGeometries(parts)!, atlasOf());
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.name = 'books as one';
+  g.add(mesh);
+  return mesh;
+}
