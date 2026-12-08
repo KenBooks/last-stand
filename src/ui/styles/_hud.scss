@@ -49,6 +49,8 @@
 /* in the window's bottom left corner where the bottom bar leaves it the room (ui/statusRowAt.ts): two columns,
    further lines above, what hinders him lowest */
 #buffs.corner { max-width: 2 * 40px; }
+/* (autopickup's mark, first of the row whenever it came: ui/autoPickupMark.ts) */
+.buff.auto-pickup { order: -1; }
 .buff.status { width: 34px; height: 34px; pointer-events: auto; border-radius: 4px;
   border-color: color-mix(in srgb, var(--c) 55%, #000);
   background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 22%, #151315), #080708 80%);
@@ -123,3 +125,6 @@
    elements centred with translateX(-50%) scale from their left edge (= screen centre).
    The scale leaves an element's offsets from the screen's edges alone: give those as hud() too. */
 #buffs     { scale: var(--hud, 1); transform-origin: left bottom; left: var(--status-left, calc(50% - 490px * var(--hud, 1))); bottom: hud(var(--status-foot, 114px)); } /* (over the health's side of the bottom bar as it's drawn, told by statusRowAt.ts: its left edge in css px and its foot; till then over a full bar's health, whose upper rail stands 88 px up) */
+/* (no skill bar, as in the village: the row, autopickup's mark alone, in the window's bottom left corner, where
+   ui/statusRowAt.ts's corner has it beside a bar) */
+#buffs.alone { left: calc(#{hud(22px)} + env(safe-area-inset-left)); bottom: calc(#{hud(24px)} + env(safe-area-inset-bottom)); }

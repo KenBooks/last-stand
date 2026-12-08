@@ -119,12 +119,15 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   attrsLive` holds a full Frenzy and the game's own beam on him and reads the row; its canary leaves the Frenzy a stack
   short.
 - `autoPickupMark.ts`: autopickup's mark (#1135, Victor: "autopickup state needs to be shown somewhere, that its
-  active, with tooltip on mouse hover"): while it's on in the lobby, a green pouch with an arrow going into it in the
-  status row (`#buffs`), a `.status` the row's panels draw as they draw an effect, its tooltip by hover and a tap
-  (on touch it names Settings, not Z); off, or in a run, nothing. The village shows `#buffs` for it (`_hud.scss`),
-  empty there otherwise, so nothing moves as it comes and goes. `lab ui --states floorPickup` reads it on and off,
-  hovered and tapped, the minimap's column unmoved (`--canary`: the mark never shown). Its place is read with the
-  mouse in hand: after a tap the row stands where a finger has it, top left.
+  active, with tooltip on mouse hover", then "show autopickup icon in the bottom left corner if there is no other
+  blocking UI. If there is a skills bar, should it as a status effect, same style, same place. First icon, then other
+  effects"): while it's on, a green pouch with an arrow going into it, a `.status` in `#buffs` the row's panels draw
+  as an effect, its tooltip by hover and a tap (on touch it names Settings, not Z; in a run it says the lobby's
+  floor). Where a skill bar shows (a run, practice, the bag's bar) it stands where the effects do, first by CSS
+  `order`; elsewhere the row takes `.alone`, the window's bottom left corner, and the mark is put away under the
+  bag or a village card. The co-op chat's touch lines ignore a row that stands wholly under them (`chatPanels.ts`).
+  `lab ui --states floorPickup` reads both places, the order and the tooltip (`--canary`: the mark never shown). Its
+  place is read with the mouse in hand: after a tap the row stands where a finger has it.
 - `barPieces.ts`, `barSculpt.ts`, `barSculptArt.ts`, `slotSculpt.ts`: the bottom bar's sculpted pieces, their forms,
   and the game's side of them (made in a worker a scale, a set kept for each of up to three scales and the full
   screen's made ahead, `barPieceStore.ts` and `barPiecesAhead.ts`, painted again as they come). A picture is drawn

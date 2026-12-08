@@ -9,9 +9,10 @@
 // every tag. Walking onto an item takes nothing with autopickup off and takes it with it on; Z turns it over. Its
 // canaries: pick up all taking one item alone, the inventory's room never counted, autopickup taking with it off, the
 // plate opened by its title alone, and pick up all opening the pile. From his review of #1135 ("autopickup state needs
-// to be shown somewhere, that its active, with tooltip on mouse hover"): with it on, its mark stands in the status row,
-// laid out and saying what it does as the mouse rests on it and as a finger taps it, nothing else on the HUD moved; off,
-// it's gone. Canary: the mark never shown.
+// to be shown somewhere, that its active, with tooltip on mouse hover"): with it on, its mark stands in the village's bottom
+// left corner, and in the yard's practice, which has a skill bar, where the status row stands by it, saying what it
+// does as the mouse rests on it and as a finger taps it, nothing else on the HUD moved; off, it's gone. Canary: the
+// mark never shown. (Among a fight's effects: `statusAuto`.)
 import { G } from '../../../../src/state';
 import { makeItem } from '../../../../src/loot/items';
 import { RUN } from '../../../../src/data/balance';
@@ -20,7 +21,8 @@ import { autoPickup, setAutoPickup } from '../../../../src/game/floorAuto';
 import { AUTO_MARK_PLANTS } from '../../../../src/ui/autoPickupMark';
 import { tooltipBox } from '../../../../src/ui/tooltip';
 import { screenClear } from '../uiPerfAsk';
-import { asked, plantsCaught, type Found, type Steps } from '../uiKit';
+import { YARD, yardToWorld } from '../../../../src/data/village';
+import { asked, plantsCaught, standAt, type Found, type Steps } from '../uiKit';
 import type { Clip, Lab, Pictured } from '../lab';
 import { uiScales } from '../../../../src/ui/scale';
 import type { Item, RarityId, Slot } from '../../../../src/types';
@@ -61,7 +63,9 @@ async function throwPile(lab: Lab, count: number): Promise<void> {
   clearGround();
   const p = G.player.pos;
   for (let i = 0; i < count; i++) {
-    const way = (i / count) * Math.PI * 2;
+    // (a quarter step round: evenly from 0, two drops lay exactly as low on the screen with the camera turned half
+    // round, and the plate, over the lowest, jumped between them as the camera breathed, out from under a click)
+    const way = ((i + 0.25) / count) * Math.PI * 2;
     throwItem(itemFor(i), { x: p.x + Math.sin(way) * SPREAD, z: p.z + Math.cos(way) * SPREAD });
   }
   await lab.step(LAND);
@@ -240,6 +244,18 @@ function autoMark(): HTMLElement | null {
   return box.width > 0 && box.height > 0 ? mark : null;
 }
 
+/** The most the mark may stand in from the window's left and up from its foot in the corner (css px of its scale):
+ *  22 and 24 px (_hud.scss), a few to spare. */
+const CORNER_MOST = 32;
+
+/** Whether the mark stands in the window's bottom left corner, in a row of its own. */
+function inCorner(mark: HTMLElement, scale: number): boolean {
+  const box = mark.getBoundingClientRect();
+  return !!document.getElementById('buffs')?.classList.contains('alone')
+    && box.left >= 0 && box.left <= CORNER_MOST * scale
+    && box.bottom <= innerHeight && innerHeight - box.bottom <= CORNER_MOST * scale;
+}
+
 /** The middle of an element's box (css px). */
 function middleOf(element: HTMLElement): { x: number; y: number } {
   const box = element.getBoundingClientRect();
@@ -262,6 +278,8 @@ async function checkMarkOn(lab: Lab, tally: Tally, before: string): Promise<void
   tally.expect(hudPlace() === before, 'the mark coming moved nothing of the HUD',
     `the mark coming moved the minimap's column (${before} to ${hudPlace()})`);
   if (!mark) return;
+  tally.expect(inCorner(mark, uiScales.hud), 'no skill bar: the mark stands in the bottom left corner',
+    `the mark stands at ${JSON.stringify(mark.getBoundingClientRect())}, not in the corner`);
   const at = middleOf(mark);
   await hoverAt(lab, at.x, at.y);
   const hovered = tooltipWords();
@@ -275,7 +293,24 @@ async function checkMarkOn(lab: Lab, tally: Tally, before: string): Promise<void
   const tapped = tooltipWords();
   tally.expect(tapped.includes('Autopickup on') && tapped.includes('Settings'),
     'the mark tapped says autopickup is on and where to turn it off', `the mark tapped said "${tapped}"`);
+  const touched = autoMark();
+  tally.expect(!!touched && inCorner(touched, uiScales.touch), 'on touch it stands in the bottom left corner too',
+    'on touch the mark left the bottom left corner');
   await hoverAt(lab, 2, 2);
+}
+
+/** The mark in the yard's practice, which has a skill bar: the row where it stands by the bar. */
+async function checkMarkByBar(lab: Lab, tally: Tally): Promise<void> {
+  const home = G.player.pos.clone(), facing = G.player.facing;
+  await standAt(lab, yardToWorld(0, -2), YARD.turn);
+  await lab.step(SETTLE);
+  const practice = document.getElementById('hud')?.classList.contains('practice');
+  const row = document.getElementById('buffs');
+  tally.expect(!!practice && !!autoMark() && !row?.classList.contains('alone'),
+    'in the yard, with the skill bar, the mark stands where the status row does',
+    `in the yard: practice ${practice}, mark ${!!autoMark()}, row alone ${row?.classList.contains('alone')}`);
+  G.player.place(home, facing);
+  await lab.step(SETTLE);
 }
 
 /** He walks onto one item with autopickup off (left there) and onto another with it on (taken); Z turns it over. */
@@ -305,6 +340,7 @@ async function checkAuto(lab: Lab, tally: Tally): Promise<void> {
   tally.expect(autoPickup(), 'Z turns autopickup on', 'Z left autopickup off');
   await checkMarkOn(lab, tally, before);
   await walkOnto(west);
+  await checkMarkByBar(lab, tally);
   tally.expect(!groundDrops().some((d) => d.id === west.id), 'autopickup on: walked onto, an item is taken',
     'autopickup on: walked onto, an item stayed on the floor');
   await lab.step(1, () => ({ keys: ['z'] }));
@@ -322,6 +358,13 @@ async function markPictures(lab: Lab): Promise<Pictured[]> {
   const out: Pictured[] = [];
   const mark = autoMark();
   if (!mark) return out;
+  // (in the yard first, whose practice has a skill bar)
+  const home = G.player.pos.clone(), facing = G.player.facing;
+  await standAt(lab, yardToWorld(0, -2), YARD.turn);
+  await lab.step(LAND);
+  out.push(await screenClear(lab, 'floorPickup autopickup mark by the skill bar'));
+  G.player.place(home, facing);
+  await lab.step(LAND);
   const at = middleOf(mark);
   await hoverAt(lab, at.x, at.y);
   out.push(await screenClear(lab, 'floorPickup autopickup mark hovered'));

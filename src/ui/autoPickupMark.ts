@@ -1,15 +1,21 @@
-// Autopickup's mark in the status row (`#buffs`, ui/statusRow.ts), from Victor's review of #1135: "autopickup state
-// needs to be shown somewhere, that its active, with tooltip on mouse hover". While it's on in the lobby
-// (game/floorAuto.ts, Z or Settings) the row holds a pouch with an arrow going into it, the plate's pick up all drawn as
-// the row's glyphs are (a stroked path), its tooltip by the mouse's hover and a tap on touch (`bindTooltip`); off, or
-// in a run (where the floor is gone), nothing. The row's panels draw it as they draw an effect (`statusRowPanels.ts`:
-// any `.status` in the row); the row is empty in the lobby otherwise, and its place is fixed, so nothing moves as it
-// comes and goes. Written only as it changes.
+// Autopickup's mark (game/floorAuto.ts, Z or Settings), from Victor's reviews of #1135: "autopickup state needs to be
+// shown somewhere, that its active, with tooltip on mouse hover", then "Lets show autopickup icon in the bottom left
+// corner if there is no other blocking UI. If there is a skills bar, should it as a status effect, same style, same
+// place. First icon, then other effects." It's a pouch with an arrow going into it, the plate's pick up all drawn as
+// the status row's glyphs are, in that row (`#buffs`, ui/statusRow.ts), drawn by its panels as an effect is
+// (`statusRowPanels.ts`: any `.status` in the row), its tooltip by the mouse's hover and a tap on touch. Where the
+// skill bar shows (a run, the yard's practice, the bag's skill bar) it stands where the effects do, first of them
+// (`order` in _hud.scss, whenever each came). Where it doesn't (the village otherwise) the row, holding the mark alone,
+// goes to the window's bottom left corner (`#buffs.alone`), and is put away while the bag or a village card is up.
+// Off, nothing. Written only as it changes.
 import { G } from '../state';
 import { autoPickup, AUTO_KEY } from '../game/floorAuto';
 import { bindTooltip, hideTooltip, type TooltipContent } from './tooltip';
 import { onFrame } from './kit/panel';
 import { input } from '../core/input';
+import { cachedId } from './domCache';
+import { panelsOpen } from './menus';
+import { villageCardOf } from './villageCard';
 
 /** its colour, the "Autopickup on" words' over the hero */
 const COLOR = '#9fe07a';
@@ -28,8 +34,11 @@ let tipOpened = false;
 function tip(): TooltipContent {
   tipOpened = true;
   const off = input.touchMode ? 'Turn it off in the pause menu\'s Settings.' : `Press ${AUTO_KEY.toUpperCase()} to turn off.`;
+  // (a run has no floor, and Z is the lobby's alone: floorAuto.ts)
+  const run = G.mode === 'run';
+  const does = run ? 'Walking over items in the lobby picks them up.' : 'Walking over items picks them up.';
   const html = `<div class="tt-card" style="--c:${COLOR}"><div class="tt-name" style="color:${COLOR}">Autopickup on</div>`
-    + `<div class="tt-desc">Walking over items picks them up. ${off}</div></div>`;
+    + `<div class="tt-desc">${does} ${run && !input.touchMode ? `Press ${AUTO_KEY.toUpperCase()} there to turn off.` : off}</div></div>`;
   return { html, color: COLOR };
 }
 
@@ -45,14 +54,24 @@ function made(): HTMLElement {
   return el;
 }
 
-/** Whether the mark shows now: autopickup on, in the lobby. */
-export const autoMarkWanted = (): boolean => autoPickup() && G.mode === 'menu' && !AUTO_MARK_PLANTS.hidden;
+/** Whether a skill bar shows: a run's, or the lobby's practice and bag (ui/hud.ts `showHud`). */
+function barShows(): boolean {
+  if (G.mode === 'run') return true;
+  const hud = cachedId('hud');
+  return !!hud && (hud.classList.contains('practice') || hud.classList.contains('bag'));
+}
 
-/** The mark put in the row or taken out as autopickup and the mode have it (each frame, before the row is drawn). */
+/** Whether the mark shows now: autopickup on, and its corner not under the bag or a village card where it's there. */
+export const autoMarkWanted = (): boolean => autoPickup() && !AUTO_MARK_PLANTS.hidden
+  && (barShows() || (!panelsOpen() && !villageCardOf()));
+
+/** The mark put in the row or taken out, and the row put in the corner or by the bar (each frame, before it's drawn). */
 function sync(): void {
   const row = document.getElementById('buffs');
   if (!row) return;
   const want = autoMarkWanted();
+  const alone = !barShows();
+  if (alone !== row.classList.contains('alone')) row.classList.toggle('alone', alone);
   if (want === !!mark?.isConnected) return;
   if (want) row.appendChild(mark ??= made());
   else {
@@ -62,7 +81,7 @@ function sync(): void {
   }
 }
 
-/** Autopickup's mark kept in the status row from now on (`initHud`). */
+/** Autopickup's mark kept from now on (`initHud`). */
 export function markAutoPickup(): void {
   onFrame(sync);
 }

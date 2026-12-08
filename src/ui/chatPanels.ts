@@ -216,7 +216,7 @@ function followChat(): void {
     inset: ['auto', 'auto', over, left], maxWidth: most, width: open ? most : 'auto',
   });
   const wasAtFoot = chat.log.scrolled >= scrollRoom(chat.log) - 1;
-  const room = beside && touch ? innerHeight - up * k - row.foot - ROW_CLEAR : Infinity;
+  const room = beside && touch && row.top < innerHeight - up * k ? innerHeight - up * k - row.foot - ROW_CLEAR : Infinity;
   followLines(chat, page, open, room);
   chat.log.style({ justify: open ? 'start' : 'end', overflow: open ? 'scroll' : 'hidden' });
   chat.log.look({ fill: open ? PANEL : CLEAR, opacity: fadeTo(chat, page, page.classList.contains('idle')),
