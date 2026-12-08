@@ -122,7 +122,9 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   two digits where the paper's edge crosses the web ("a two-prong pincer"); the wrists as the heroes' own models
   have them seen this close (a mage's hand paler than his tattooed forearm at a stepped seam, a ranger's cuff in
   points, a fighter's wrappings in a notch at the thumb's web); the hands don't shift once it's open. As it comes
-  up, its top is in view a frame or two before the hands that hold its middle.
+  up, its top is in view a frame or two before the hands that hold its middle. The right hand held lower than the
+  left read as "accidental, not chosen" to the second review of the concertina (held as a mirror of each other,
+  the first faulted them for it, and the right thumb lay on "Portal to the Crypt").
 
 ## Its names
 
