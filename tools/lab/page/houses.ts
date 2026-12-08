@@ -665,7 +665,7 @@ export async function houses(lab: Lab, options: HousesOptions): Promise<Report> 
   await wallPictures(lab, ROOM_IDS, moments);
   moments.push(await yardPicture(lab));
   // (each house with a door of its own spawned in over the shoulder from before it, its first frames' walls read)
-  const spawned: string[] = [];
+  const spawned: Awaited<ReturnType<typeof spawnFrames>>[] = [];
   await viewAs(lab, 'third');
   for (const id of options.rooms ?? ROOM_IDS) {
     if (HOUSES[id].within) continue;
@@ -680,8 +680,9 @@ export async function houses(lab: Lab, options: HousesOptions): Promise<Report> 
   const fixtures = fixturesClear(options.canary);
   const plaster = plasterSeams(options.canary);
   const lines = [`houses: ${options.rooms ? options.rooms.join(', ') : ROOM_IDS.join(', ')}`, ...fixtures.lines,
-    ...plaster.lines, ...visits.flatMap((v) => v.lines), ...spawned];
-  const problems = [...fixtures.problems, ...plaster.problems, ...visits.flatMap((v) => v.problems)];
+    ...plaster.lines, ...visits.flatMap((v) => v.lines), ...spawned.map((s) => s.line)];
+  const problems = [...fixtures.problems, ...plaster.problems, ...visits.flatMap((v) => v.problems),
+    ...spawned.flatMap((s) => s.problems)];
   if (!options.canary) return { text: lines.join('\n'), problems, moments };
   const talked = visits.find((v, i) => VISITS[i].id === 'library' && VISITS[i].view === 'third');
   const caught = visits[0].caught === true && talked?.caught === true && fixtures.caught && plaster.caught;

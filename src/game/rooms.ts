@@ -15,7 +15,7 @@ import { ENEMIES, type EnemyId } from '../data/enemies';
 import { RARITIES } from '../data/items';
 import { peekProfile } from '../loot/profile';
 import { saveSlot } from '../loot/saveSlots';
-import { faceCamera, holdZoom, setZoom, settleCamera, viewMode } from '../core/renderer';
+import { faceCamera, holdZoom, setZoom, settleCamera, updateCamera, viewMode } from '../core/renderer';
 import { HERO_RADIUS } from '../entities/player';
 import { resolveWorld } from '../world/collision';
 import { groundHeight } from '../world/ground';
@@ -69,6 +69,9 @@ function placeHero(at: { x: number; z: number; facing: number }): void {
   faceCamera(at.facing);
   // (there at once: gliding from the other place, the camera swept through the room's walls)
   settleCamera(p.pos);
+  // (and the camera itself moved there now: the frame moves it only after `updateRooms` has judged the walls by it, so
+  // the first frame of a room left out or ghosted the walls by where it stood outside)
+  updateCamera(0, p.pos, p.framedHeight(), p.obj.position.y);
 }
 
 /** offsets from a room's entry spot (`insideOf`) by guest slot (1..3), offset from `(0, 0)` so guests never stack

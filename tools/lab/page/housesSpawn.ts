@@ -1,6 +1,6 @@
-// `lab houses`' first frames in a house: the walls are left out or made ghosts by where the camera stood the frame
-// before it moved (`updateRooms` runs ahead of the camera's own update), so each frame from the spawn is read, and the
-// first pictured as drawn, until the walls are as they stay (from the review of #1216 and #1289).
+// `lab houses`' first frames in a house: the walls are left out or made ghosts by where the camera stands as
+// `updateRooms` runs, ahead of the camera's own update, so each frame from the spawn is read and the first pictured:
+// the walls must be as they stay from the first (from the review of #1216 and #1289).
 import type { Lab, Pictured } from './lab';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { G } from '../../../src/state';
@@ -15,8 +15,10 @@ function walls(id: RoomId): string {
   return `cut ${room.cutNow().join('+') || 'none'}, ghost ${room.ghostNow?.().join('+') || 'none'}`;
 }
 
-/** Spawned in house `id` from where he stands, its first frames read and the first pictured; out of it again. */
-export async function spawnFrames(lab: Lab, id: RoomId, moments: Pictured[]): Promise<string> {
+/** Spawned in house `id` from where he stands, its first frames read and the first pictured; out of it again. Any frame with other
+ *  walls than it settles on is a problem. */
+export async function spawnFrames(lab: Lab, id: RoomId, moments: Pictured[],
+): Promise<{ line: string; problems: string[] }> {
   enterRoom(id);
   const read: string[] = [];
   for (let frame = 1; frame <= FRAMES; frame++) {
@@ -28,5 +30,7 @@ export async function spawnFrames(lab: Lab, id: RoomId, moments: Pictured[]): Pr
   const wrong = read.findIndex((state) => state === settled);
   leaveRoom();
   await lab.step(FRAMES);
-  return `${id} spawned: ${wrong} frame(s) with other walls than it settles on (first: ${read[0]}; settled: ${settled})`;
+  const line = `${id} spawned: ${wrong} frame(s) with other walls than it settles on `
+    + `(first: ${read[0]}; settled: ${settled})`;
+  return { line, problems: wrong ? [line] : [] };
 }
