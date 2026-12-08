@@ -22,6 +22,7 @@ const PARTS = [
   'friends-1: the welcome says the room as its host opened it, kind, name, max and fr (net/friends.ts)',
   'home-1: the player\'s own house added to the houses (its index in ROOM_IDS), a partner inside it shown to no one (game/home.ts)',
   'houses-1: a house said by its index in ROOM_IDS, now in the order of its file in data/houses/',
+  'invite-version-1: a friend\'s presence says its page\'s build, so a page that says none is of an older version (net/version.ts)',
   'lift-1: a hero held up or thrown says how high he is, StateMsg hl (the Stag of Ash\'s toss, the Bell-Warden\'s ghosts)',
   'lobby-1: a room has no lobby of its own (the village is every game\'s): none in hello, refuse or a room\'s card',
   'odo-day-1: Odo\'s curios shown as the host\'s day has them, ctl odoDay? (a guest\'s ask) and odoDay (game/decorShop.ts)',

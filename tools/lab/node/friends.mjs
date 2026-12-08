@@ -445,6 +445,33 @@ async function roomFriends(brannoch, found, dir) {
   return (await brannoch.call('friendsRoomList')).height;
 }
 
+/** Pell's page, then Brannoch's, said to be of an older version: Invite says which of the two it is and sends
+ *  nothing (from Kenneth: "either the player you are trying to invite is on an older version, or you are"). */
+async function olderVersions(brannoch, pell, found, dir) {
+  const cases = [
+    [pell, /Pellinore Ashval is on an older version/, '4c-friend-older'],
+    [brannoch, /You're on an older version/, '4d-self-older'],
+  ];
+  for (const [older, says, name] of cases) {
+    await older.call('friendsSaysOlder', { on: true });
+    await brannoch.call('friendsRefresh');
+    await rendered(brannoch);
+    await brannoch.call('friendsAct', { name: PELL, act: 'invite' });
+    await rendered(brannoch);
+    await pause(GRACE_MS);
+    await rendered(brannoch);
+    const why = await brannoch.call('friendsRoomWhy');
+    found.say(`${older.name} on an older version, Invite pressed: "${why}"`);
+    found.expect(says.test(why), `the invite with ${older.name} older says "${why}"`);
+    await pell.call('friendsRefresh');
+    const [state] = await until([pell], () => true, 'Pell\'s game said nothing');
+    found.expect(!state.invites.length, `Pell was sent an invite with ${older.name} on an older version`);
+    await picture(brannoch, dir, name, found);
+    await older.call('friendsSaysOlder', { on: false });
+    await brannoch.call('friendsRefresh');
+  }
+}
+
 /** From the room, Brannoch invites Pell from the list beside the party with one click: Invite turns to Invited, held,
  *  the list the same height; Pell's toast shows it, and its Join takes him in. */
 async function inviteToRoom(games, code, found, dir) {
@@ -452,6 +479,7 @@ async function inviteToRoom(games, code, found, dir) {
   const before = await roomFriends(brannoch, found, dir);
   // (Pell out in the village: with Play together open the invite waits in its Friends tab, not a toast)
   await pell.call('friendsClose');
+  await olderVersions(brannoch, pell, found, dir);
   await brannoch.call('friendsAct', { name: PELL, act: 'invite' });
   const [sent] = await until([brannoch], (b) => rowOf(b, 'Online', PELL)?.labels.includes('Invited'),
     'Brannoch\'s Invite never turned to Invited');

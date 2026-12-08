@@ -135,6 +135,13 @@ export function roomOf(value) {
   };
 }
 
+/** A page's build as it may say it, or null: its co-op protocol and when it was built. */
+function buildOf(value) {
+  const v = Number(value?.v);
+  const at = Number(value?.at);
+  return Number.isInteger(v) && v >= 0 && v < 1_000_000 && Number.isFinite(at) ? { v, at } : null;
+}
+
 /** What a friend sees of `pid`'s presence: online or not, and its room if it lets friends see it. */
 function seenOf(site, pid, kept, now) {
   const here = presence.get(key(site, pid));
@@ -145,6 +152,7 @@ function seenOf(site, pid, kept, now) {
     room: room?.friends || (room && faults.hiddenRooms) ? { ...room, locked: room.kind === 'password' } : null,
     busy: Boolean(room && !room.friends && !faults.hiddenRooms),
     seen: online ? now : kept.seen,
+    build: online ? here.build : null,
   };
 }
 
@@ -203,7 +211,7 @@ async function sayPresence(accountId, site, body, now = Date.now()) {
   // (where it is is always taken, in memory: a room changed just after the last word must reach its friends at once;
   // what's written down, its name and class, at most every PRESENCE_EVERY_MS)
   if (before && now - (lastPresence.get(key(site, before.pid)) ?? 0) < PRESENCE_EVERY_MS) {
-    presence.set(key(site, before.pid), { at: now, room: roomOf(body?.room), hidden });
+    presence.set(key(site, before.pid), { at: now, room: roomOf(body?.room), hidden, build: buildOf(body?.build) });
     return told(200, viewOf(before, site, now));
   }
   const result = await edit(accountId, (changed) => {
@@ -218,7 +226,7 @@ async function sayPresence(accountId, site, body, now = Date.now()) {
   });
   if (result?.gone) return told(401, 'signed out');
   const social = store.account(accountId).social[site];
-  presence.set(key(site, social.pid), { at: now, room: roomOf(body?.room), hidden });
+  presence.set(key(site, social.pid), { at: now, room: roomOf(body?.room), hidden, build: buildOf(body?.build) });
   lastPresence.set(key(site, social.pid), now);
   return told(200, viewOf(social, site, now));
 }

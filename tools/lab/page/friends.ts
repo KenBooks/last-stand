@@ -5,7 +5,7 @@
 // joined from its toast. Every press is the browser's own click or typing; what the tab shows is read off the page.
 import { openCoop, coopOpen, TYPING_KEPT } from '../../../src/ui/coop';
 import { leaveRoom, session } from '../../../src/net/session';
-import { forgetToldOnline, refreshFriends, friendsView } from '../../../src/net/friends';
+import { BUILD_SAID, forgetToldOnline, refreshFriends, friendsView } from '../../../src/net/friends';
 import { signUpWithPasskey, signedIn } from '../../../src/loot/cloud';
 import { input } from '../../../src/core/input';
 import { villageMapOpen } from '../../../src/ui/villageMap';
@@ -479,6 +479,20 @@ export async function friendsAppearOffline(lab: Lab, { on }: { on: boolean }): P
 /** The canary's fault: the friends told of as come online forgotten, so one who flickers is told of again. */
 export function friendsForgetOnline(): void {
   forgetToldOnline();
+}
+
+/** this page's own build, kept while it plays an older one */
+const ownBuild = { ...BUILD_SAID };
+
+/** This page said to be of an older version than the others (`on`), or itself again; told to the service at once. */
+export async function friendsSaysOlder(_lab: Lab, { on }: { on: boolean }): Promise<void> {
+  Object.assign(BUILD_SAID, on ? { v: (ownBuild.v + 1) % 1_000_000, at: ownBuild.at - 1 } : ownBuild);
+  await refreshFriends(true);
+}
+
+/** What the room's friends say went wrong ('' nothing). */
+export function friendsRoomWhy(): string {
+  return text(document.querySelector('#coop .coop-room-friends-why'));
 }
 
 /** The create page's "Friends can see and join it" set, as a player ticks it. */

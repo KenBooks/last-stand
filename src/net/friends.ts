@@ -8,6 +8,13 @@ import * as api from '../loot/cloudApi';
 import { signedIn } from '../loot/cloud';
 import { session, partners } from './session';
 import { savedTag } from './nameTag';
+import { PROTOCOL } from './protocol';
+import { versionProblem, type Build } from './version';
+
+declare const __BUILD__: { ref: string; time: string };
+
+/** this page's build, said with its presence (the lab says another, to play an older page) */
+export const BUILD_SAID: Build = { v: PROTOCOL, at: Date.parse(__BUILD__.time) };
 
 /** how often the game says where it is (ms): the service counts a friend online for 75 s after */
 const EVERY = 30_000;
@@ -92,7 +99,7 @@ export function presenceRoom(): api.Presence['room'] {
 }
 
 function presence(): api.Presence {
-  return { name: session.tag || savedTag(), cls: G.profile.classId, room: presenceRoom(), hidden: appearOffline() };
+  return { name: session.tag || savedTag(), cls: G.profile.classId, room: presenceRoom(), hidden: appearOffline(), build: BUILD_SAID };
 }
 
 /** The view taken in: listeners told, each new invite heard once. */
@@ -170,8 +177,24 @@ export async function changeFriends(change: () => Promise<api.FriendsView>): Pro
   }
 }
 
+/** What's in the way of friend `id` and this page playing together, as last said ('' nothing: none for one offline,
+ *  of whom nothing is known). */
+export function olderVersion(id: string): string {
+  const friend = friendsView()?.friends.find((f) => f.id === id);
+  return friend?.online ? versionProblem(BUILD_SAID, friend.build, friend.name) : '';
+}
+
+/** `olderVersion`, asked of the service again first where it says something: one who has just reloaded is let be. */
+export async function olderVersionNow(id: string): Promise<string> {
+  if (!olderVersion(id)) return '';
+  await refreshFriends(true);
+  return olderVersion(id);
+}
+
 /** Invites friend `id` into this game's room; resolves to what went wrong ('' when nothing did). */
 export async function invite(id: string): Promise<string> {
+  const older = await olderVersionNow(id);
+  if (older) return older;
   const room = presenceRoom();
   if (!room) return 'Open or join a room first.';
   if (!room.friends && session.status !== 'hosting') return 'The host keeps this room from friends.';
