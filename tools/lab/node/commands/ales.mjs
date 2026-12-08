@@ -4,13 +4,13 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab ales`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'Foxrun Red, the tavern\'s speed beer: bought by its reply in Bertram\'s talk and drunk by E, the walk in a '
-    + 'run timed with W held with it and without (5% quicker), both beers\' boosts at once, their mugs pictured side by '
-    + 'side, the talk\'s replies within the window, and nothing left after the run (`--canary`: the boost taken off '
-    + 'before the walk is timed)',
-  help: "the tavern's speed beer: bought, drunk, and the walk timed with and without it",
+  summary: 'the three beers of the tavern (Oakheart Ale, Quickstep Cider, Bramblebite Bitter): each served and drunk '
+    + 'by E, a new one taking the place of the last, then in a run the health, walk and hit of the hero under each '
+    + 'against none (5% on its own figure alone), their mugs pictured side by side and the replies of Bertram within '
+    + 'the window (`--canary`: each beer left out as it is measured)',
+  help: 'the three beers of the tavern: drunk, and the 5% of each measured in a run',
   options: {
-    canary: { kind: 'switch', help: 'the boost taken off before the walk is timed, which must be caught' },
+    canary: { kind: 'switch', help: 'each beer left out as it is measured, which must be caught' },
     ...COMMON_OPTIONS,
   },
   each(side, options) {

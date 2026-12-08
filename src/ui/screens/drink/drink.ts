@@ -1,10 +1,10 @@
 // The ale's buttons (game/drinkChoice.ts): Drink and Put down at the screen's foot while the hero holds a mug of the
 // tavern's ale he hasn't drunk yet, shown and hidden each frame as the tavern offers the choice; a click or a tap picks
 // (E and F are the tavern's own to hear). From Kenneth's round 3. And while the ale's boost waits for his next run, a
-// line at the screen's top saying so (Kenneth's round 4: he hadn't noticed it); Foxrun Red's too, both in the one line.
+// line at the screen's top saying so (Kenneth's round 4: he hadn't noticed it), naming the beer.
 import { drinkChoice, type DrinkPick } from '../../../game/drinkChoice';
-import { aleBoost, foxBoost } from '../../../game/aleBoost';
-import { ALE_BOOST, FOXRUN_BOOST } from '../../../data/tavern';
+import { aleBoost } from '../../../game/aleBoost';
+import { BREWS } from '../../../data/tavern';
 import { G } from '../../../state';
 import { screen } from '../../screenKit';
 
@@ -13,15 +13,11 @@ let box: HTMLElement | null = null, shown = false, fortified: HTMLElement | null
  *  the screen never shows a second E beside a seat's or a villager's */
 let drinkOn = true, downOn = true;
 
-/** what waits for his next run, in a line ('' with nothing); the two beers last the same waves */
+/** what waits for his next run, in a line ('' with nothing) */
 function boostLine(): string {
-  const gives = [
-    ...(aleBoost.waiting ? [`+${Math.round(ALE_BOOST.life * 100)}% health`] : []),
-    ...(foxBoost.waiting ? [`+${Math.round(FOXRUN_BOOST.speed * 100)}% speed`] : []),
-  ];
-  if (!gives.length) return '';
-  const by = aleBoost.waiting && foxBoost.waiting ? 'Two beers' : foxBoost.waiting ? 'Foxrun Red' : 'Fortified by ale';
-  return `${by}: ${gives.join(', ')} in your next run, for ${aleBoost.waiting ? ALE_BOOST.waves : FOXRUN_BOOST.waves} waves`;
+  if (!aleBoost.waiting) return '';
+  const { def, gives, waves } = BREWS[aleBoost.brew];
+  return `${def.name}: ${gives} in your next run, for ${waves} waves`;
 }
 
 screen({

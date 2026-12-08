@@ -36,7 +36,7 @@ import { readyFace } from '../core/textures';
 import { buildMug, setMugBrew, setMugFill, MUG } from '../entities/models/flask';
 import {
   ALE_BEATS, BACK, BAR, BAR_STOOL_HIGH, BAR_STOOL_X, BAR_STOOLS, BROOM_AT, COME_TO_BAR, PLACES, POKER_AT, SET_DOWN_WITHIN, SHELF_SLOTS,
-  STEER, SWEEP, TABLES, TASK, TUB, TURN_ON_SPOT, WALK, WASH, type Spot, type BrewId, } from '../data/tavern';
+  STEER, SWEEP, TABLES, TASK, TUB, TURN_ON_SPOT, WALK, WASH, type Spot, type BrewId, BREW_IDS, } from '../data/tavern';
 import { MugLedger, type Mug, type MugPlace } from '../game/mugs';
 import { isGuest, isHost } from '../net/role';
 import { tavernLink } from '../net/tavernLink';
@@ -876,15 +876,17 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
     stand(broom, { x: BROOM_AT.x - 0.18, z: BROOM_AT.z }, V(BROOM_AT.x + 0.06, 1.42, BROOM_AT.z), BROOM_REACH);
   };
   const leanPoker = () => stand(poker, { x: POKER_AT.x, z: POKER_AT.z + 0.12 }, V(POKER_AT.x, 0.86, POKER_AT.z - 0.12), 0.78);
-  // --- the beer running from the tap as he fills a mug: a thin stream, amber or Foxrun's red ---
-  const ale = kit.std({ color: 0xc07a18, emissive: 0x3a1c00, emissiveIntensity: 0.4, roughness: 0.2 });
-  const stream = new Mesh(shapes.cylinder(0.005, 0.006, 0.12, 8).translate(0, -0.06, 0), ale);
-  stream.position.set(tap.x, tap.y - 0.025, tap.z);
-  stream.scale.setScalar(0.001);
-  const red = kit.std({ color: 0x9c1a10, emissive: 0x2a0402, emissiveIntensity: 0.4, roughness: 0.2 });
-  const redStream = new Mesh(stream.geometry, red);
-  redStream.position.copy(stream.position);
-  redStream.scale.setScalar(0.001);
+  // --- the beer running from the tap as he fills a mug: a thin stream, each brew's own colour ---
+  const streamShape = shapes.cylinder(0.005, 0.006, 0.12, 8).translate(0, -0.06, 0);
+  const streamOf = (color: number, emissive: number): Mesh => {
+    const run = new Mesh(streamShape, kit.std({ color, emissive, emissiveIntensity: 0.4, roughness: 0.2 }));
+    run.position.set(tap.x, tap.y - 0.025, tap.z);
+    run.scale.setScalar(0.001);
+    return run;
+  };
+  const streams: Record<BrewId, Mesh> = {
+    ale: streamOf(0xc07a18, 0x3a1c00), cider: streamOf(0xd8c028, 0x3a3000), bitter: streamOf(0x4a0c3c, 0x16021a),
+  };
   // --- the mugs: one mesh each for the ledger's six ---
   const ledger = new MugLedger();
   const meshes = ledger.mugs.map(() => buildMug(kit));
@@ -1095,10 +1097,10 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       const filling = clamp((k - 0.15) / 0.7, 0, 1);
       ledger.pour(id, brew);
       ledger.fill(id, filling);
-      (brew === 'foxrun' ? redStream : stream).scale.setScalar(k > 0.15 && k < 0.85 ? 1 : 0.001);
+      streams[brew].scale.setScalar(k > 0.15 && k < 0.85 ? 1 : 0.001);
       return { bend: 0.1, look: W(tap.x, tap.y - 0.1, tap.z), left: mugHold(W(tap.x, tap.y - 0.05 - MUG.up, tap.z)), right: { at: W(tap.x + 0.01, tap.y + 0.05, tap.z), grip: true, r: 0.009 } };
     },
-    at: [[0.15, () => sfx.alePour(TASK.pour * 0.7)], [0.9, () => { stream.scale.setScalar(0.001); redStream.scale.setScalar(0.001); }]],
+    at: [[0.15, () => sfx.alePour(TASK.pour * 0.7)], [0.9, () => { streams[brew].scale.setScalar(0.001); }]],
   }, {
     name: 'slide', spot: pourAt, dur: TASK.slide,
     pose: (k) => {
@@ -2835,7 +2837,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
   onMessages(['tv', 'tv?'], (m, from) => {
     if (m.t === 'tv?' && isHost()) {
       const id = Number(m.id);
-      if (m.a === 'ale') asked.push({ who: from, brew: m.brew === 'foxrun' ? 'foxrun' : 'ale' });
+      if (m.a === 'ale') asked.push({ who: from, brew: BREW_IDS.find((id) => id === m.brew) ?? 'ale' });
       else if (m.a === 'talk') partnerTalked = PARTNER_TALK;
       else if (m.a === 'took') {
         said(`asked for mug ${id} by ${from}, it was at ${ledger.get(id)?.place.at}`);
@@ -2957,7 +2959,7 @@ export function tavernKeeper(b: Build, talking: () => boolean): TavernKeeper {
       // round 7)
       padDress.towel = { geometry: towelPadGeometry(), material: (keeper!.rag as Mesh<Geometry, Material>).material };
       dressPad();
-      g.add(stream, redStream, broom, poker, pad, water, suds, ...meshes);
+      g.add(...Object.values(streams), broom, poker, pad, water, suds, ...meshes);
       leanBroom();
       leanPoker();
       for (const m of ledger.mugs) drawMug(m);

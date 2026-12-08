@@ -12,7 +12,7 @@ import { heroHolds } from '../entities/heroHolds';
 import { SKILL_IMPLS } from '../combat/skills';
 import { SKILL_KEYS } from '../loot/loadout';
 import { statusWords, type Ways } from './statusWords';
-import { aleBoost, foxBoost } from '../game/aleBoost';
+import { aleBoost } from '../game/aleBoost';
 import type { Player } from '../entities/player';
 import { statusRowFights } from './statusRowAt';
 
@@ -37,7 +37,7 @@ function heroOf(p: Player): StatusHero {
     guardBroken: p.guardBroken, drag: p.drag, chilledUntil: p.chilledUntil, heldUntil: p.heldUntil,
     heldFrozen: p.heldFrozen, ward: p.ward, unchainedUntil: p.unchainedUntil, healAt: lastHealAt(p),
     aleWaves: aleBoost.waves,
-    foxWaves: foxBoost.waves,
+    brew: aleBoost.brew,
   };
 }
 
@@ -66,7 +66,7 @@ function nowLine(s: Shown): string {
   if (s.id === 'vines') bits.push(`${s.count.slice(1)} ${s.count === '×1' ? 'vine holds' : 'vines hold'} you`);
   else if (s.id === 'hemmed') bits.push(`${s.count.slice(1)} slower`);
   else if (s.id === 'ward') bits.push(`${s.count} damage left to take`);
-  else if (s.id === 'ale' || s.id === 'foxrun') bits.push(`${s.count} ${s.count === '1' ? 'wave' : 'waves'} left`);
+  else if (s.id === 'ale' || s.id === 'cider' || s.id === 'bitter') bits.push(`${s.count} ${s.count === '1' ? 'wave' : 'waves'} left`);
   if (left) bits.push(`${left}s left`);
   return bits.join(' · ');
 }

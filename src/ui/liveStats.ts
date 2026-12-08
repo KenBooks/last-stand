@@ -37,8 +37,10 @@ export interface LiveState {
   shield: boolean;
   /** the tavern's ale: its share of his Health and the waves it lasts, and its skill */
   ale?: { share: number; waves: number; def: SkillDef };
-  /** Foxrun Red: the same of his walking pace */
-  foxrun?: { share: number; waves: number; def: SkillDef };
+  /** Quickstep Cider: the same of his walking pace */
+  cider?: { share: number; waves: number; def: SkillDef };
+  /** Bramblebite Bitter: the same of every hit's damage */
+  bitter?: { share: number; waves: number; def: SkillDef };
 }
 
 /** A stat's figure now and what changes it. */
@@ -89,6 +91,14 @@ function frail(base: number, live: LiveState, mods: StatMod[]): number {
   return 100 - (100 - base) * (1 + more / 100);
 }
 
+/** The line a beer's share adds to a figure it raises. */
+function beerMod(beer: LiveState['cider'], what: string, mods: StatMod[]): void {
+  if (!beer || beer.share <= 1) return;
+  const waves = `${beer.waves} wave${beer.waves === 1 ? '' : 's'}`;
+  const says = `${beer.def.name}: +${Math.round((beer.share - 1) * 100)}% ${what} for ${waves}`;
+  mods.push({ def: beer.def, what: says, good: true });
+}
+
 /** The stat `key` as it is now, from the gear's `base` figure. */
 export function liveStat(key: keyof DerivedStats, base: number, live: LiveState): LiveStat {
   const mods: StatMod[] = [];
@@ -110,10 +120,11 @@ export function liveStat(key: keyof DerivedStats, base: number, live: LiveState)
     const what = `+${Math.round((live.ale.share - 1) * 100)}% Health for ${waves}`;
     mods.push({ def: live.ale.def, what, good: true });
   }
-  if (key === 'moveSpeed' && live.foxrun && live.foxrun.share > 1) {
-    const waves = `${live.foxrun.waves} wave${live.foxrun.waves === 1 ? '' : 's'}`;
-    const what = `${live.foxrun.def.name}: +${Math.round((live.foxrun.share - 1) * 100)}% walking speed for ${waves}`;
-    mods.push({ def: live.foxrun.def, what, good: true });
+  if (key === 'moveSpeed') beerMod(live.cider, 'walking speed', mods);
+  // (the bitter multiplies the hit, not the gear's figure: shown as the All Damage it comes to)
+  if (key === 'damagePct' && live.bitter && live.bitter.share > 1) {
+    beerMod(live.bitter, 'damage', mods);
+    value = ((1 + value / 100) * live.bitter.share - 1) * 100;
   }
   return { value, mods };
 }
