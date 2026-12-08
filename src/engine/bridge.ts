@@ -37,7 +37,7 @@ import { SEE_FLAGS, SeeKinds } from './seeKinds';
 import { Sprites } from './sprites';
 import { Stage } from './stage';
 import { crowdHost } from './crowd';
-import { recording, Tape } from './tape';
+import { recording, Tape, TAPE } from './tape';
 
 export { TUNE, type Grade } from './globals';
 export type { FrameStats } from './core';
@@ -141,6 +141,23 @@ export class Bridge {
       this.forget();
     }
     return tape.blob();
+  }
+
+  /**
+   * The frame just drawn written on `tape` as the engine drew it: the page's records, then those its nodes, its
+   * crowd and its kept records drew, with their bones and bodies (`drawn_records`). The page's own records alone
+   * were most of a frame once; the game draws through the nodes since, and a fight's tape held one record.
+   * `TAPE.pageOnly` writes the page's alone, as it was: a lab canary's.
+   */
+  private tapeFrame(tape: Tape, globals: Float32Array, clear: readonly number[]): void {
+    const core = this.core, engine = core.engine;
+    if (TAPE.pageOnly) {
+      tape.frame(core.records.slice(0, core.count * RECORD), core.bones.slice(0, core.boneFloats), globals, clear);
+      return;
+    }
+    const records = Float32Array.from(engine.drawn_records());
+    const bones = Float32Array.from(engine.drawn_bones());
+    tape.frame(records, bones, globals, clear, Float32Array.from(engine.drawn_bodies()));
   }
 
   /** `mesh`'s records in this frame alone (a lamp's casters, an outline). */
@@ -263,12 +280,13 @@ export class Bridge {
     this.particles.send();
     core.freshViews();
     const written = perfClock.now();
-    const records = core.records.subarray(0, core.count * RECORD);
-    core.tape?.frame(records, core.bones.subarray(0, core.boneFloats), core.globals, clear);
+    // (the globals as the page wrote them, before the engine's render puts the sun's held view in them)
+    const globalsSent = core.tape ? core.globals.slice() : null;
     // (none of the scene's nodes with `rust.scene` 0, a profile's: the count of records alone left them all drawn,
     // the scene the engine's own since #973, and "every mesh of the scene" read 0.0 ms on a phone)
     core.engine.hide_nodes(TUNE.scene <= 0);
     core.engine.render(TUNE.scene > 0 ? core.count : 0, core.boneFloats, clear[0], clear[1], clear[2]);
+    if (core.tape && globalsSent) this.tapeFrame(core.tape, globalsSent, clear);
     const drawn = perfClock.now();
     const [draws, shadowDraws, objects, culled, triangles, gpuMs, gpuReads, gpuBusy, shadowTriangles, shadowsKept,
       lowDraws, lightsLeftOut, fieldKept, fieldCounted] = core.engine.stats();

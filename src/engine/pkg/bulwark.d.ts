@@ -229,6 +229,19 @@ export class Engine {
      */
     draw_on_node(node: number, record: Float32Array | number[], offset: Float32Array | number[], placed: boolean, skin: number, reach: number): number;
     /**
+     * The last frame's bodies, four floats each (`plan::BODY`).
+     */
+    drawn_bodies(): Float32Array;
+    /**
+     * The last frame's bones, as its records read them.
+     */
+    drawn_bones(): Float32Array;
+    /**
+     * The last frame as the engine drew it (`drawn_frame`): its records, the page's, the nodes', the crowd's and
+     * the kept ones drawn. A tape writes these down, so its replay draws what the frame drew.
+     */
+    drawn_records(): Float32Array;
+    /**
      * Whether the scene is drawn straight onto the screen now (`Gpu::draws_direct`).
      */
     draws_direct(): boolean;
@@ -462,7 +475,16 @@ export class Engine {
      * the panels): for a frame whose world, camera and grade are the last frame's and whose UI changed.
      */
     render_over(): void;
+    /**
+     * The replayed tape's frame drawn (`replay_tape`).
+     */
+    render_replayed(): void;
     replace_material(id: number, params: Float32Array | number[], maps: Uint32Array | number[], key: number): void;
+    /**
+     * A tape's things handed to this engine and its frame's records written: its records, its floats of bones,
+     * and how many of its records name something the tape never handed over (a harness's: `render_replayed`).
+     */
+    replay_tape(tape: Uint8Array | number[]): Uint32Array;
     /**
      * The canvas drawn onto at `width` by `height`, its own pixels: the grade scales the scene up to it, and the
      * outline, the labels and the panels are drawn at it (`resize_scene` is the scene's size).
@@ -1092,6 +1114,9 @@ export interface InitOutput {
     readonly engine_crowd_shown: (a: number) => number;
     readonly engine_direct_blocks: (a: number) => number;
     readonly engine_draw_on_node: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly engine_drawn_bodies: (a: number, b: number) => void;
+    readonly engine_drawn_bones: (a: number, b: number) => void;
+    readonly engine_drawn_records: (a: number, b: number) => void;
     readonly engine_draws_direct: (a: number) => number;
     readonly engine_drop_instances: (a: number, b: number) => void;
     readonly engine_drop_kept: (a: number, b: number, c: number) => void;
@@ -1147,7 +1172,9 @@ export interface InitOutput {
     readonly engine_records: (a: number, b: number) => number;
     readonly engine_render: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly engine_render_over: (a: number) => void;
+    readonly engine_render_replayed: (a: number) => void;
     readonly engine_replace_material: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly engine_replay_tape: (a: number, b: number, c: number, d: number) => void;
     readonly engine_resize: (a: number, b: number, c: number) => void;
     readonly engine_resize_both: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly engine_resize_scene: (a: number, b: number, c: number) => void;
@@ -1339,12 +1366,12 @@ export interface InitOutput {
     readonly windfield_count: (a: number) => number;
     readonly windfield_draw: (a: number, b: number, c: number, d: number) => void;
     readonly windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_1367: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1367_302: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1367_303: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2522: (a: number, b: number, c: number, d: any) => void;
-    readonly __wasm_bindgen_func_elem_2547: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_1372: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_1384: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1384_307: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1384_308: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2539: (a: number, b: number, c: number, d: any) => void;
+    readonly __wasm_bindgen_func_elem_2564: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_1389: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

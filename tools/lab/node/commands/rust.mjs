@@ -23,7 +23,7 @@ export default {
     + 'calls and triangles, what it could not draw by its kind, its boot (`--village`, `--foes n`; `--census` '
     + 'the shown materials by what they ask of a renderer; `--tune rust.debug=1` the reach of the sun alone; `--capture 512` the frame written '
     + 'down as a tape, its maps no larger than that a side, which the `replay` of the engine draws, pictures '
-    + 'and times with no browser)',
+    + 'and times with no browser, and which is replayed on the page and held to the frame\'s objects)',
   help: 'the Rust engine\'s frame where the hero stands: pictures, frame times, draws, boot',
   options: {
     biome: {
@@ -79,6 +79,10 @@ export default {
       usage: 'side',
       help: 'the frame written down as a tape for the engine\'s own harness, its maps no larger than this a side',
     },
+    canary: {
+      kind: 'switch',
+      help: 'with --capture, the tape written with the page\'s own records alone, as it was: its replay must fall short',
+    },
     wear: SETUP_OPTIONS.wear,
     rarity: SETUP_OPTIONS.rarity,
     tune: SETUP_OPTIONS.tune,
@@ -87,6 +91,7 @@ export default {
   check(options) {
     if (options.frames !== undefined && !(options.frames >= 1)) throw labError('rust --frames: 1 or more');
     if (options.capture !== undefined && !(options.capture >= 16)) throw labError('rust --capture: 16 or more');
+    if (options.canary && options.capture === undefined) throw labError('rust --canary: with --capture alone');
   },
   async each(side, options) {
     const command = {
@@ -110,6 +115,7 @@ export default {
       blended: Boolean(options.blended),
       nobody: Boolean(options.nobody),
       capture: Math.round(options.capture ?? 0),
+      canary: Boolean(options.canary),
       wear: options.wear?.filter((part) => part !== 'none'),
       rarity: options.rarity,
       tune: options.tune === undefined ? {} : tunesFrom(options.tune),

@@ -11,6 +11,9 @@ const OPS: Record<string, number> = {
 const FRAME = 8;
 const KIND = { number: 0, floats: 1, words: 2, shorts: 3, bytes: 4, text: 5 };
 
+/** `pageOnly`: a frame's tape holds the page's own records alone, as it did before it held what the engine drew (a lab canary's) */
+export const TAPE = { pageOnly: false };
+
 export class Tape {
   private parts: Uint8Array[] = [];
 
@@ -41,9 +44,14 @@ export class Tape {
     }
   }
 
-  /** The frame itself: what the bridge wrote into the engine's memory, and the colour it's cleared to. */
-  frame(records: Float32Array, bones: Float32Array, globals: Float32Array, clear: readonly number[]): void {
-    this.call(FRAME, [records, bones, globals, Float32Array.from(clear)]);
+  /**
+   * The frame itself: its records and bones, the globals the bridge wrote, the colour it's cleared to, and the foes'
+   * bodies drawn as one (four floats each: the engine's `plan.bodies`) where the engine said what it drew.
+   */
+  frame(records: Float32Array, bones: Float32Array, globals: Float32Array, clear: readonly number[], bodies?: Float32Array): void {
+    const args: TapeArg[] = [records, bones, globals, Float32Array.from(clear)];
+    if (bodies) args.push(bodies);
+    this.call(FRAME, args);
   }
 
   /** The tape whole, as a file's parts. */
