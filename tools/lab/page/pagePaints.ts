@@ -83,6 +83,9 @@ function plantPagePaint(): () => void {
   planted.id = CANARY_ID;
   planted.textContent = 'painted by the page';
   planted.style.cssText = 'position:fixed;left:40%;top:40%;padding:8px;background:#402010;color:#fff;z-index:1';
+  // (shown whatever hides the body's other children: the profiler's `body.profiling` hid it, and `profiling` never
+  // saw it)
+  planted.style.setProperty('visibility', 'visible', 'important');
   document.body.append(planted);
   return () => planted.remove();
 }

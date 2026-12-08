@@ -280,6 +280,9 @@ function plantOldStyle(): () => void {
   const line = document.createElement('div');
   line.textContent = DIGITS;
   Object.assign(line.style, { position: 'fixed', left: '0', bottom: '0', zIndex: '2147483647', pointerEvents: 'none' });
+  // (shown whatever hides the body's other children: the profiler's `body.profiling` hid it, and `profiling` never
+  // saw it)
+  line.style.setProperty('visibility', 'visible', 'important');
   document.body.append(line);
   const taken = [...document.fonts].filter((face) => face.featureSettings.includes('lnum'));
   for (const face of taken) document.fonts.delete(face);

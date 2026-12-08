@@ -1,6 +1,6 @@
 // `lab ui`'s `contributors` state (`../uiKit.ts` `Steps`): the contributors' board inspected (`../uiContributors.ts`).
 import {
-  BOX_CANARY, closeContributors, contributorsPictures, contributorsShown, openContributors, REL_CANARY,
+  BOX_CANARY, closeContributors, FACE_CANARY, contributorsPictures, contributorsShown, openContributors, REL_CANARY,
 } from '../uiContributors';
 import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
@@ -11,6 +11,6 @@ const STATE: Steps = {
   close: closeContributors,
   check: (canary, lab) => contributorsShown('contributors', canary, lab),
   pictures: contributorsPictures,
-  canary: caught(BOX_CANARY, REL_CANARY),
+  canary: caught(BOX_CANARY, REL_CANARY, FACE_CANARY),
 };
 export default STATE;

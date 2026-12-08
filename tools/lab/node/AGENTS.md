@@ -24,6 +24,10 @@ backticks (`` `merchant.ts`: ... ``), in its alphabetical place, never at the en
 end touch the same lines and conflict (`npm run check:sorted` holds the order; the root's Workflow).
 
 <!-- sorted -->
+- `avatars.mjs`: every page's GitHub pictures (the contributors' faces) are answered by the lab, a flat colour a
+  login, attached with the production guard to each context (`newContext` in `side.mjs`): a page of the lab's
+  reaches no host but its own. On the lent laptops each refused picture was an error in the page, and every
+  `lab ui` there failed "3 errors in the page".
 - `checkProgress.mjs`: `lab check` says each busy session's task, its time against its usual and what it's doing
   every 30 s, and gives up a task gone hung (its session closed at most 15 s and opened afresh), so a check ends: a
   job's line came only as it ended, and two checks on the lent PCs said nothing past their first line in 10 and 20

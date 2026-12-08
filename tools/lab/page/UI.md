@@ -30,9 +30,13 @@ place, never at the end.
   not added: the column is built again for a phone's screen, and at 844x390@3 a press stepped twice. The map's
   corner past the bezel is read after the wheel's test, which turns the world's camera there and back: read across
   it, the world behind the corner changed 7 to 27%; the village's grass still sways up to 18%, the canary 87%.
-  The corner's first read is unplanted (the world's, both times as it should be: 0 to 2%) and the closest's alone
-  planted: planted at both, the grown village's meadow reads near the grass behind it, 23 to 29% changed,
-  and the crypt's flagstones 8% off its floor, so its limit is 5%.
+  The corner is read three times once the buttons have reached the closest, the zoom jumped to with no glide
+  (`still`) a few frames apart: at the whole place, at the closest (planted) and at the whole place again, the
+  closest's change judged past the world's own between the two whole reads (5%). Read once, a step or two in
+  against the closest after the buttons' some 70 frames, the grass swaying behind it read 4 to 14% changed on the
+  lent 4080 laptop, as any hero, and failed run after run with the map inside its round (now at most 3%, the world
+  up to 6%; the canary 64 to 66% in the village, 9% in the crypt against its 0). Planted at both reads, the grown
+  village's meadow reads near the grass behind it, 23 to 29% changed, and the crypt's flagstones 8% off its floor.
 - `ui.ts`: a state's held keys (`held.keys`) are in `lab.keysHeld` from its opening to its close, through its
   picture, its `page paints`, its digits and its check: held for the picture alone, the scores (Tab held) were
   closed before anything read them, and `page paints: 0` passed over a board the page painted (#1295).
@@ -82,6 +86,11 @@ place, never at the end.
   as `.kit-mirror *` takes every transition off, and its loop runs on a child of the glow, cancelled as it's
   put back. Its store is read seen by `seenOf` (as `uiExchange.ts`'s): a kit panel's element is out of sight
   and always "visible" to `checkVisibility`.
+- `uiHeroes.ts`, `uiStates/heroes.ts`: the canary names each of its plants it missed (`heroesCanaryMissed`): said
+  together as "not all seen", a whole run's miss couldn't be told. The choice off the hero is planted through the
+  game's own hold (`CHOICE_PLACE.aside` in `src/ui/heroSelect.ts`, half his height): the game places the choice by
+  its transform every frame and the kit reads its place from that alone, so a transform planted on the page was put
+  back, and its fixed 60 px lay within the check's reach (15% of his height) of a hero drawn at 58% of the window's.
 - `uiHudApart.ts`, `uiStates/hudApart.ts`, `uiStates/hudApartTouch.ts`: the run's HUD at its choice after a wave,
   the run held there as a wave's clearing leaves it (`lab.holdChoice`: the between-waves Bag shows on touch), the
   performance overlay open: every part (`PARTS`) clear of every other, a round one read as its circle (the skill

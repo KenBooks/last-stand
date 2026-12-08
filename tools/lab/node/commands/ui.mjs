@@ -110,6 +110,9 @@ export default {
         + 'lining twin taken away (the skill tooltips made as tall as the window): each check must find its own',
     },
     ...COMMON_OPTIONS,
+    // (the warrior by default, whom attrsLive and bagBar need: by the hero last used, a whole run stopped at
+    // attrsLive or passed as whoever ran before it)
+    class: { ...COMMON_OPTIONS.class, default: 'warrior' },
   },
   async each(side, options) {
     // (a state at a time, in the order they run: a 4K screen's ten pictures sent back at once closed the browser)

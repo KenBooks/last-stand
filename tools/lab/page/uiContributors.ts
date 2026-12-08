@@ -3,14 +3,15 @@
 // (src/ui/screens/contributors/) checked at each screen size: within the window, a card for every contributor in
 // data/contributors.ts, each card's links opened in a new tab with rel="noopener noreferrer" to an https address, and
 // every link and the Close button the element at its middle once scrolled to; on touch each a finger's height. Its
-// pictures are the board as the player walks up to it, and the window. Its canaries: the box twice the window's
-// height, and a link's rel taken off, each of which must be found.
+// pictures are the board as the player walks up to it, and the window. Every face shows its picture, which the lab
+// answers in GitHub's place (node/avatars.mjs). Its canaries: the box twice the window's height, a link's rel taken
+// off, and a face's picture one that can't be read, each of which must be found.
 import { Vec3 } from './sceneApi.ts';
 import { BOARD } from '../../../src/data/places/contributors';
 import { CONTRIBUTORS } from '../../../src/data/contributors';
 import { VILLAGE_OBJECTS } from '../../../src/data/village';
 import { contributorsOpen, showContributors } from '../../../src/ui/screens/contributors/contributors';
-import { boxOf, elementUnder, revealOf } from './lab';
+import { boxOf, elementUnder, realWait, revealOf } from './lab';
 import { scrollToTop } from '../../../src/ui/kit/drawn';
 import type { Lab, Pictured } from './lab';
 import { plantLayout } from './kitPlant';
@@ -27,6 +28,15 @@ export const REL_CANARY: Planted = {
   name: 'opens without rel="noopener noreferrer"',
   what: 'the first link\'s rel taken off',
 };
+export const FACE_CANARY: Planted = {
+  name: 'shows no picture',
+  what: 'the first face\'s picture made one that can\'t be read',
+};
+
+/** how long the faces' pictures may take to come, of the browser's own time (ms: the lab answers them,
+ *  node/avatars.mjs), and how often they're looked at meanwhile */
+const FACES_WAIT_MS = 5000;
+const FACES_LOOK_MS = 50;
 
 /** the least height of a link or a button on touch (css px): a finger's, as `_contributors.scss` sizes them */
 const FINGER_PX = 40;
@@ -137,11 +147,54 @@ async function laidOut(lab: Lab, state: string, touch: boolean): Promise<Found> 
   return { lines, problems };
 }
 
+/** The faces without their picture, waited for on the browser's time (a picture comes and decodes there). */
+async function facesUnpictured(): Promise<HTMLElement[]> {
+  const unpictured = () => [...document.querySelectorAll<HTMLElement>('#contributors .cb-face:not(.pictured)')];
+  for (let waited = 0; waited < FACES_WAIT_MS && unpictured().length; waited += FACES_LOOK_MS) {
+    await realWait(FACES_LOOK_MS);
+  }
+  return unpictured();
+}
+
+/** Each contributor's face showing their picture (the lab's, in GitHub's place: node/avatars.mjs). */
+async function facesPictured(state: string): Promise<Found> {
+  const faces = document.querySelectorAll('#contributors .cb-face').length;
+  const unpictured = await facesUnpictured();
+  const lines = [`  ${faces - unpictured.length} of ${faces} faces pictured`];
+  const problems = unpictured.map((face) => {
+    const login = face.closest('.cb-card')?.querySelector('.cb-login')?.textContent ?? 'a contributor';
+    return `${state}: ${login}'s face ${FACE_CANARY.name}`;
+  });
+  return { lines, problems };
+}
+
+/** The first face's picture made one that can't be read, as a refused one is (the board takes it away): read again,
+ *  and put back. */
+async function unreadFace(state: string): Promise<Found> {
+  const face = document.querySelector<HTMLElement>('#contributors .cb-face')!;
+  const picture = face.querySelector('img.cb-avatar');
+  face.classList.remove('pictured');
+  picture?.remove();
+  const broken = document.createElement('img');
+  broken.addEventListener('error', () => broken.remove(), { once: true });
+  broken.src = 'data:image/png;base64,AAAA';
+  face.append(broken);
+  const found = await facesPictured(state);
+  broken.remove();
+  if (picture) face.append(picture);
+  face.classList.add('pictured');
+  return found;
+}
+
 /** The window checked; with the canary, again with each plant. */
 export async function contributorsShown(state: string, canary: boolean, lab: Lab): Promise<Found> {
   const touch = state.endsWith('Touch');
-  const found = await laidOut(lab, state, touch);
+  const pictured = await facesPictured(state);
+  const shown = await laidOut(lab, state, touch);
+  const found = { lines: [...pictured.lines, ...shown.lines], problems: [...pictured.problems, ...shown.problems] };
   if (!canary) return found;
+  const unread = await unreadFace(state);
+  found.problems.push(...unread.problems);
   const box = document.querySelector<HTMLElement>('#contributors .cb-box')!;
   const putBack = await plantLayout(lab, box, { height: innerHeight * 2 });
   const tall = await laidOut(lab, state, false);

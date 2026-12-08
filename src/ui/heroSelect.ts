@@ -45,6 +45,8 @@ interface Press { x: number; y: number; along: number; dragging: boolean; v: num
 let press: Press | null = null;
 /** where the choice stands on him, a share of his height from his feet (his thighs: his face and his skill clear) */
 const CHOICE_UP = 0.3;
+/** For a harness (tools/lab `ui --states heroes --canary`): the choice placed this many px aside of him (0 on him) */
+export const CHOICE_PLACE = { aside: 0 };
 /** how far round a hero the mouse is over him, a share of his height: beside his middle (a staff held out, the
  *  ranger's quiver and bow), above his head and below his feet (from play: "it needs to highlight even if I did not
  *  exactly hover over the character... arrow quiver... or above his head"; "between mage staff and body" missed) */
@@ -342,7 +344,8 @@ export function placeChoice(): void {
   const at = onScreen(labelled());
   if (!at) return;
   const y = at.bottom - (at.bottom - at.top) * CHOICE_UP;
-  $('.hs-choose').style.transform = `translate(${at.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+  const x = at.x + CHOICE_PLACE.aside;
+  $('.hs-choose').style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
 }
 
 /** The label shown while the mouse is over a hero (outlined), on him, hidden as it leaves. */
