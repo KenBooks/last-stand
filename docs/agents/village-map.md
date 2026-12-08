@@ -54,6 +54,13 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
 - **A panel's bare back ends inside its face's torn margin** (`BACK_IN` in `villageMapLeaves.ts`): a plain
   rectangle the face's size, the half folded behind showed round the torn edge of the leaf before it, the outline
   cut clean till the half opened and torn after (a review's "the paper becomes a different object").
+- **A panel's picture is read clamped at its edges** (its wraps `ClampToEdgeWrapping`, the API's default, which the
+  engine now honours: `TUNE.edgesClamped`, Bulwark's clamped samplers chosen by a material's flag 1024). The engine
+  read every map repeated, so a panel's clear rim at its outer edge was blended with its picture's far edge, the
+  paper at the fold: a thin grey-white line along the top of the unfolding sheet from above, there while a panel
+  was small on the screen (its smaller mip levels mixing more of the far edge) and gone as it grew (from play:
+  "thin grey/white line at the top, in top down view", "it appears briefly, then disappears"). Any map left at the
+  default wraps reads clamped now, as three read it; `lab tour --ab` showed which stands that moved.
 - Closed, it's held nearer the eyes and lower than the open sheet (`HELD` in `villageMapLeaves.ts`): a packet held
   close, the sheet at arm's length. Where the open sheet lies, between his hands and before his chest, a fighter's
   arms fell short of it. Nearer by 0.1 m the fighter's heavy hands filled the screen ("swollen mitts"): 0.06.
@@ -151,7 +158,10 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
 ## Its checks
 
 - `npm run lab -- ui --states villageMap,villageMapUnfold,villageMapHeld` (`tools/lab/commands/ui.md`): the flat
-  sheet and its names, the unfolding from above read off the real sheet's corners, and the hands on the sheet
+  sheet and its names, the unfolding from above read off the real sheet's corners and along its outer rims (five
+  moments of the unfold, each rim's pixels in the clear margin round the paper, a tenth of the margin in from the
+  panel's edge, against the frame drawn without the panels, a point covered by more than one panel left out, `uiVillageMapRims.ts`, `rimPoints.ts`:
+  under 1% may differ; its canary reads every map repeated, 2 to 12%), and the hands on the sheet
   through his eyes (`villageMapHeld`, a hero a run: `--class warrior`, `mage`, `ranger`; the heel of each
   hand beside the sheet, two canaries: the hands unturned, and the old hold in through the paper; on a screen too
   narrow for his hands it holds that none came to the sheet, its canaries not judged).

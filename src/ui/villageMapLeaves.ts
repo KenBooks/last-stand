@@ -201,6 +201,15 @@ export function hideLeaves(): void {
   if (sheet) sheet.node.visible = false;
 }
 
+/** For a harness (tools/lab): the panels' pictures left undrawn (`unseen`) or drawn again, the sheet laid and
+ *  dimmed behind as ever, so the frame without them is read at the same moment of its unfolding. */
+export function panelsUnseen(unseen: boolean): void {
+  for (const panel of sheet?.panels ?? []) {
+    panel.front.visible = !unseen;
+    panel.back.visible = !unseen;
+  }
+}
+
 /** a panel's corners in its own space: lower left, lower right, upper right, upper left */
 const CORNERS = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
 
@@ -211,6 +220,28 @@ export function leavesShown(): Vec3[][] {
   if (!s || !s.node.visible) return [];
   const shown = s.panels.filter((_, i) => s.leaves[i % FOLDS.across].visible);
   return shown.map(({ front }) => CORNERS.map(([x, y]) => front.localToWorld(new Vec3(x, y, 0))));
+}
+
+/** For a harness (tools/lab): the sheet's outer edges as its shown panels have them, each its two ends in the world
+ *  `within` of the ragged margin's least depth in from the edge (`paperOutline` wears it in a quarter of `EDGE` at
+ *  least), where the paper is clear: an upper panel's top, a lower one's foot, the first leaf's left and the last's
+ *  right (`layLeaves` lays them so), never a fold. */
+export function rimsShown(within: number): Vec3[][] {
+  const s = sheet;
+  if (!s || !s.node.visible || !lie.leaf || !lie.half) return [];
+  const clear = (lie.margin / BACK_IN) * 0.25 * within;
+  const [inX, inY] = [clear / lie.leaf, clear / lie.half];
+  const at = (panel: Mesh, x: number, y: number): Vec3 => panel.localToWorld(new Vec3(x, y, 0));
+  const rims: Vec3[][] = [];
+  s.panels.forEach(({ front }, i) => {
+    const column = i % FOLDS.across;
+    if (!s.leaves[column].visible) return;
+    const far = i < FOLDS.across ? 0.5 - inY : -0.5 + inY;
+    rims.push([at(front, -0.5, far), at(front, 0.5, far)]);
+    if (column === 0) rims.push([at(front, -0.5 + inX, -0.5), at(front, -0.5 + inX, 0.5)]);
+    if (column === FOLDS.across - 1) rims.push([at(front, 0.5 - inX, -0.5), at(front, 0.5 - inX, 0.5)]);
+  });
+  return rims;
 }
 
 const _edge = new Vec3(), _corner = new Vec3();

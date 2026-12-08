@@ -1,7 +1,8 @@
 // The game's materials handed to the engine: each described by its numbers, maps and key, look-alikes sharing one
 // engine material so their meshes batch, and a material with a look of its own (`custom.ts`) by its shader's numbers.
 import {
-  AdditiveBlending, BackSide, Color, CustomBlending, DoubleSide, Material, OneFactor, Texture, Vec2, VolumeTexture,
+  AdditiveBlending, BackSide, ClampToEdgeWrapping, Color, CustomBlending, DoubleSide, Material, OneFactor, Texture, Vec2,
+  VolumeTexture,
 } from './api/index.ts';
 import { COLUMN_SHAFT, type SeeThrough } from '../core/seeThrough';
 import type { Core } from './core';
@@ -21,6 +22,10 @@ const CASTS_AS_PLACED = 32;
  *  one-off toggled materials shared while letting continuously animated effects update in-place from frame 2) */
 const SHARED_CHANGES = 1;
 const WHITE = new Color(1, 1, 1);
+
+/** Whether a map asks to be read clamped at its edges both ways (the engine has one sampler a material). */
+const clampedAtEdges = (map: Texture | null): boolean =>
+  !!map && map.wrapS === ClampToEdgeWrapping && map.wrapT === ClampToEdgeWrapping;
 
 interface MaterialEntry {
   id: number; params: Float32Array; maps: Uint32Array; key: number; seen: number;
@@ -201,7 +206,10 @@ export class Materials {
       + (bumped ? 128 : 0)
       // (256: fades by its alpha where its kind is seen through; 512: its colour already multiplied by its alpha)
       + (look?.fades ? 256 : 0)
-      + (material.blending === CustomBlending && material.blendSrc === OneFactor ? 512 : 0);
+      + (material.blending === CustomBlending && material.blendSrc === OneFactor ? 512 : 0)
+      // (1024: its maps read clamped at their edges, as its placed map's wraps ask: read repeated, a sheet cut in
+      // panels drew its far edge along each panel's rim, a line over the village's map as it unfolded)
+      + (TUNE.edgesClamped && clampedAtEdges(placed) ? 1024 : 0);
     // (a clear coat and its roughness, how much a height map bumps it; a cloth's sheen and its roughness)
     p[24] = material.clearcoat ?? 0; p[25] = material.clearcoatRoughness ?? 0;
     p[26] = bumped ? material.bumpScale ?? 1 : 0; p[27] = 0;

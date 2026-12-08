@@ -3,6 +3,7 @@
 import {
   closeVillageMapUnfold, openVillageMapUnfold, VILLAGE_MAP_UNFOLD_CANARY, villageMapUnfoldPictures, villageMapUnfolds,
 } from '../uiVillageMapUnfold';
+import { VILLAGE_MAP_RIM_CANARY } from '../uiVillageMapRims';
 import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
 
@@ -12,6 +13,6 @@ const STATE: Steps = {
   close: closeVillageMapUnfold,
   check: villageMapUnfolds,
   pictures: villageMapUnfoldPictures,
-  canary: caught(VILLAGE_MAP_UNFOLD_CANARY),
+  canary: caught(VILLAGE_MAP_UNFOLD_CANARY, VILLAGE_MAP_RIM_CANARY),
 };
 export default STATE;

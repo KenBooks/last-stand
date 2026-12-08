@@ -13,6 +13,7 @@ import { setVillageMap } from '../../../src/ui/villageMap';
 import { leavesShown } from '../../../src/ui/villageMapLeaves';
 import { project } from '../../../src/ui/floaters';
 import { boxOf } from './lab';
+import { villageMapRims } from './uiVillageMapRims';
 import type { Lab, Pictured } from './lab';
 import type { TouchFound } from './uiTouch';
 
@@ -205,14 +206,17 @@ export async function openVillageMapUnfold(lab: Lab): Promise<void> {
   await lab.step(HELD_AT);
 }
 
-/** The unfolding read from M to flat; with the canary, again with motion reduced, which must be found. */
+/** The unfolding read from M to flat, and its rim (`uiVillageMapRims.ts`); with the canary, again with motion
+ *  reduced and with every map read repeated, each of which must be found. */
 export async function villageMapUnfolds(canary: boolean, lab: Lab): Promise<TouchFound> {
   const found = unfoldFound(await unfoldRead(lab));
-  if (!canary) return found;
+  const rims = await villageMapRims(canary, lab);
+  const lines = [...found.lines, ...rims.lines];
+  if (!canary) return { lines, problems: [...found.problems, ...rims.problems] };
   await lab.reduceMotion(true);
   const planted = unfoldFound(await unfoldRead(lab));
   await lab.reduceMotion(false);
-  return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
+  return { lines, problems: [...found.problems, ...rims.problems, ...planted.problems] };
 }
 
 /** The unfolding pictured at its moments, the sheet's box alone. */
