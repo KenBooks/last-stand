@@ -162,8 +162,8 @@ export const BITTER: SkillDef = {
 };
 /** each brew's skill, and what it gives in a few words */
 export const BREWS: Readonly<Record<BrewId, { def: SkillDef; gives: string; waves: number }>> = {
-  ale: { def: ALE, gives: `+${Math.round(ALE_BOOST.life * 100)}% health`, waves: ALE_BOOST.waves },
-  cider: { def: CIDER, gives: `+${Math.round(CIDER_BOOST.speed * 100)}% speed`, waves: CIDER_BOOST.waves },
+  ale: { def: ALE, gives: `+${Math.round(ALE_BOOST.life * 100)}% max health`, waves: ALE_BOOST.waves },
+  cider: { def: CIDER, gives: `+${Math.round(CIDER_BOOST.speed * 100)}% walking speed`, waves: CIDER_BOOST.waves },
   bitter: { def: BITTER, gives: `+${Math.round(BITTER_BOOST.damage * 100)}% damage`, waves: BITTER_BOOST.waves },
 };
 

@@ -7,6 +7,7 @@
 import { scrollToTop } from '../../kit/drawn';
 import { said, SPEAKERS, type Speaker, type TalkAct, type TalkContext, type TalkReply } from '../../../data/talk';
 import { sfx } from '../../../core/audio';
+import { BREW_IDS, type BrewId } from '../../../data/tavern';
 import { wasPressed } from '../../../core/input';
 import { G } from '../../../state';
 import { saveProfile } from '../../../loot/profile';
@@ -217,7 +218,7 @@ villageUse('talk', {
 /** What a reply picked does: the tavern's keeper pours the ale asked of him; Hollis's hunt is taken up, or its
  *  reward taken from his hand. */
 function acted(act: TalkAct): void {
-  if (act === 'ale' && G.player) G.arena.rooms?.tavern?.serveAle?.(G.player);
+  if ((BREW_IDS as readonly string[]).includes(act) && G.player) G.arena.rooms?.tavern?.serveAle?.(G.player, act as BrewId);
   if (act === 'quest') acceptQuest();
   // (the circlet taken: the hunt done, and the artifact's card told by `questCompleted`, ui/screens/artifact)
   if (act === 'reward') claimReward();

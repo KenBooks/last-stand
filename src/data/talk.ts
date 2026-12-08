@@ -7,7 +7,7 @@
 // and a node heard before may say something else (`again`). What's been heard is kept in the hero's profile
 // (`Profile.talk`).
 import type { FolkId } from '../ui/guide/folkPortraits';
-import { ALE_BOOST, KEEPER } from './tavern';
+import { ALE_BOOST, BREW_IDS, BREWS, KEEPER, type BrewId } from './tavern';
 
 /** What a talk knows as it's had: whether this is the first meeting, and whether a node was heard (in an earlier talk
  *  or this one). */
@@ -33,7 +33,7 @@ export type Said = string | ((c: TalkContext) => string);
  *  `quest`, Hollis's hunt is taken up (game/hollisQuest.ts); `reward`, the circlet taken from his hand; `trade`, Odo's
  *  trade opened; `curios`, his curios of the day listed; `buyCurio`, the curio asked about shown to buy
  *  (ui/screens/decor). */
-export type TalkAct = 'ale' | 'buyCurio' | 'curios' | 'quest' | 'reward' | 'trade';
+export type TalkAct = BrewId | 'buyCurio' | 'curios' | 'quest' | 'reward' | 'trade';
 /** A reply the hero can pick: what he says, the node it leads to (none: the talk ends), when it's offered, what it
  *  does, and whether it's the quest's own (shown with its mark: ui/talk.ts). One with a `note` is a thing to choose
  *  (a beer): its name over what it gives, three to a row. */
@@ -84,9 +84,7 @@ export const HOLLIS: Speaker = {
 };
 
 /** The tavern's keeper (entities/models/keeper.ts): his free beers, each its name and what it gives. */
-const BEERS: TalkReply[] = [
-  { text: 'Oakheart Ale', note: `+${Math.round(ALE_BOOST.life * 100)}% max health`, to: null, act: 'ale' },
-];
+const BEERS: TalkReply[] = BREW_IDS.map((id) => ({ text: BREWS[id].def.name, note: BREWS[id].gives, to: null, act: id }));
 export const TUNWELL: Speaker = {
   id: 'keeper',
   name: KEEPER.name,

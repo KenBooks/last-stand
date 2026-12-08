@@ -79,6 +79,8 @@ export async function ales(lab: Lab, options: { canary: boolean }): Promise<Repo
       problems.push(`the talk leaves the window: ${(part.textContent ?? '').slice(0, 40)}`);
     }
   }
+  // (his portrait is drawn a few frames after the card is up)
+  await lab.step(30);
   moments.push(await lab.screen('talk', ['Bertram\'s replies']));
   await lab.step(1, () => ({ keys: ['Escape'] }));
   await lab.step(5);
@@ -92,11 +94,13 @@ export async function ales(lab: Lab, options: { canary: boolean }): Promise<Repo
   await lab.step(3);
   moments.push({ label: 'mugs', tiles: await mugPictures(lab), notes: [BREW_IDS.map((b) => BREWS[b].def.name).join(', ')] });
 
-  // --- each drunk in turn: its own mug, and it takes the last one's place ---
-  for (const brew of BREW_IDS) {
+  // --- each ordered on his card by its key and drunk in turn: its own mug, taking the last one's place ---
+  for (const [i, brew] of BREW_IDS.entries()) {
     const { name } = BREWS[brew].def;
     await stand(lab, him.stand, Math.PI / 2);
-    room.serveAle?.(G.player, brew);
+    await useByE(lab, him, problems);
+    await lab.until(talkAnswerable, WAIT, `ales: his card never came up for ${name}`);
+    await lab.step(1, () => ({ keys: [String(i + 1)] }));
     await lab.until(() => waitingMug(tv) >= 0, WAIT, `ales: no ${name} was served`);
     const poured = tv.mugs.get(waitingMug(tv)).brew ?? 'ale';
     if (poured !== brew) problems.push(`asked for ${name}, served ${poured}`);
