@@ -36,6 +36,7 @@ import type { Enemy } from '../entities/enemy';
 import type { Item, SkillDef, SkillKey } from '../types';
 import { statusRowAhead, updateStatusRow } from './statusRow';
 import { showTarget } from './targetFrame';
+import { TRIAL } from '../game/trialState';
 import { drawWaveBadge } from './waveBadge';
 import { drawBanner } from './bannerPanel';
 import { drawAimMarks } from './aimMarks';
@@ -618,7 +619,14 @@ export function updateHud(): void {
   // the status row over the health bar: his effects in a fight alone (ui/statusRow.ts)
   updateStatusRow(p, !!r);
 
-  if (!r) return;
+  // (the Trial is fought outside a run, from the village: its boss's bar shown at the top as a run's is, from play:
+  // "only the small bar over the head"; hidden again as it ends)
+  if (!r) {
+    if (TRIAL.on) updateTarget();
+    else if (trialFramed) showTarget(null, false);
+    trialFramed = TRIAL.on;
+    return;
+  }
   // objectives
   const ol = h('.obj-line');
   const trial = trialOf();
@@ -651,6 +659,8 @@ function limitLeft(wave: number, waveTime: number): string {
 }
 
 const _targetNear: Enemy[] = [];
+/** whether the target frame was last shown for the Trial (to hide it once as the fight ends) */
+let trialFramed = false;
 
 function updateTarget() {
   // (an encounter's main boss, never one of its guards: from play, the bar named a guard "The Bell-Warden" at the
