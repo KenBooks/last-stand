@@ -3,8 +3,10 @@
 // panel's width, as many as its height says. A panel that scrolls: the wheel over it moves it, never past what's
 // inside it, and nothing inside it is drawn outside its box. A text field: a click on it focuses its input, what's
 // typed is drawn, its caret stands at the end of it. A dashed border (CSS's `border-style: dashed`): its top edge
-// lit on its dashes alone, about half of it. Each with a canary: the text left unwrapped, the scroll's clip taken off,
-// the field no longer following its input, the border drawn solid.
+// lit on its dashes alone, about half of it. A box ruled on one side (a row's rule under it), stood half a pixel off
+// the screen's pixels: none of its rule's colour along its other sides, and a filled box stood so half lit along its
+// edges (VictorZakharov/last-stand#1298). Each with a canary: the text left unwrapped, the scroll's clip taken off,
+// the field no longer following its input, the border drawn solid, the ruled box given a hairline up its sides.
 import type { Lab, Pictured } from './lab';
 import { drawFrame, type Canvas } from './light';
 import { Panel } from '../../../src/ui/kit/panel';
@@ -15,7 +17,7 @@ import { uiScales } from '../../../src/ui/scale';
 
 /** the colour every piece is drawn in here, which nothing else on the screen has, and the box each stands in */
 const INK = '#ff00ff';
-const BLOCK = { top: 160, left: 160, width: 300, gap: 40 };
+const BLOCK = { top: 160, left: 160, width: 300, gap: 40, down: 320 };
 /** the words wrapped: some 40, at least three lines at its width */
 const WORDS = 'Each wave the horde grows stronger and the spoils grow richer, but every item you carry is lost if you'
   + ' fall before you bank it, so weigh the risk of one more wave against what you have already won today.';
@@ -28,17 +30,35 @@ const TYPED = 'abc';
 const FIELD_PAD = 10;
 /** the dashed box (px of the reference layout): its height, its border's width, its dash's length (its gap as long) */
 const DASHED = { height: 60, border: 4, dash: 12 };
+/** the ruled box (px of the reference layout): its size, its rule's width, the room round it in its block, and how
+ *  wide the canary's hairline up its other sides is (of a screen pixel) */
+const RULED = { width: 200, height: 60, rule: 4, room: 20, hair: 0.3 };
+/** how far a pixel's red and blue stand over its green where the pieces' ink tints it, however faintly */
+const TINT = 0.03;
+/** how near half a pixel an edge must stand for its reading to mean anything (of a screen pixel) */
+const HALF_SLACK = 0.1;
+/** the least and most of the ink a filled box's edge pixel shows, the edge half way across it: half, give or take
+ *  (drawn as coverage times coverage it showed a quarter) */
+const HALF_LIT: [number, number] = [0.4, 0.6];
 /** the frames a change is given to be laid out and drawn */
 const SETTLE = 3;
 
 /** Which of the kit's pieces a canary breaks, if any. */
-export type KitCanary = '' | 'wrap' | 'scroll' | 'field' | 'dash';
+export type KitCanary = '' | 'wrap' | 'scroll' | 'field' | 'dash' | 'rule';
 
 /** A box on the screen (css px). */
 interface Box { x: number; y: number; w: number; h: number }
 
-/** How many pixels of `frame` in `box` (css px) are the pieces' ink. */
-function inkIn(frame: Canvas, box: Box): number {
+/** Whether a pixel is the pieces' ink (its red, green and blue, 0 to 1). */
+type IsInk = (red: number, green: number, blue: number) => boolean;
+
+/** A pixel of the ink itself. */
+const solidInk: IsInk = (red, green, blue) => red > 0.6 && blue > 0.6 && green < 0.4;
+/** A pixel the ink tints, however faintly. */
+const tinted: IsInk = (red, green, blue) => red - green > TINT && blue - green > TINT;
+
+/** How many pixels of `frame` in `box` (css px) are the pieces' ink, or pass `isInk`. */
+function inkIn(frame: Canvas, box: Box, isInk: IsInk = solidInk): number {
   const ratio = frame.width / innerWidth;
   const left = Math.max(0, Math.floor(box.x * ratio));
   const right = Math.min(frame.width, Math.ceil((box.x + box.w) * ratio));
@@ -51,7 +71,7 @@ function inkIn(frame: Canvas, box: Box): number {
     for (let x = left; x < right; x++) {
       const at = (row * frame.width + x) * 4;
       const pixels = frame.pixels;
-      if (pixels[at] > 0.6 && pixels[at + 2] > 0.6 && pixels[at + 1] < 0.4) ink++;
+      if (isInk(pixels[at], pixels[at + 1], pixels[at + 2])) ink++;
     }
   }
   return ink;
@@ -63,10 +83,11 @@ async function settled(lab: Lab): Promise<Canvas> {
   return drawFrame(lab);
 }
 
-/** A block of the kit's, the `index`th from the left, in a column on black. */
-function block(index: number, height?: number): Panel {
+/** A block of the kit's, the `index`th from the left in the `row`th row, in a column on black. */
+function block(index: number, height?: number, row = 0): Panel {
   const left = BLOCK.left + index * (BLOCK.width + BLOCK.gap);
-  const style = { position: 'absolute' as const, inset: [BLOCK.top, 'auto', 'auto', left] as [number, 'auto',
+  const top = BLOCK.top + row * BLOCK.down;
+  const style = { position: 'absolute' as const, inset: [top, 'auto', 'auto', left] as [number, 'auto',
     'auto', number], width: BLOCK.width, direction: 'column' as const, height };
   return new Panel(null, style, { fill: '#000' }, 'ui');
 }
@@ -201,6 +222,88 @@ async function dashing(lab: Lab, canary: boolean, lines: string[], problems: str
   return parent;
 }
 
+/** How far `at` (css px) stands past a whole pixel of the frame, of a pixel (`ratio` its pixels a css px). */
+const pastWhole = (at: number, ratio: number): number => (((at * ratio) % 1) + 1) % 1;
+
+/** A box in `parent` (px of the reference layout), then moved so its left and top edges stand half a pixel of the
+ *  frame off whole ones, and sized a whole count of them so its right and bottom edges do too. */
+async function halfOff(lab: Lab, parent: Panel, at: [number, number], ratio: number): Promise<Panel> {
+  const scale = uiScales.ui * ratio;
+  const whole = (size: number): number => Math.round(size * scale) / scale;
+  const box = new Panel(parent, { position: 'absolute', inset: [at[1], 'auto', 'auto', at[0]],
+    width: whole(RULED.width), height: whole(RULED.height) });
+  await lab.step(SETTLE);
+  const first = boxOf(box, 'a box stood half a pixel off');
+  const nudge = (edge: number): number => (((0.5 - pastWhole(edge, ratio)) + 1) % 1) / scale;
+  box.style({ inset: [at[1] + nudge(first.y), 'auto', 'auto', at[0] + nudge(first.x)] });
+  return box;
+}
+
+/** The edges of `box` that don't stand half a pixel of the frame off whole ones, by name. */
+function notHalfOff(box: Box, ratio: number): string[] {
+  const edges: [string, number][] = [['left', box.x], ['top', box.y], ['right', box.x + box.w],
+    ['bottom', box.y + box.h]];
+  return edges.filter(([, at]) => Math.abs(pastWhole(at, ratio) - 0.5) > HALF_SLACK).map(([name]) => name);
+}
+
+/** The strips two pixels of the frame wide along the left, the top and the right edge of `box`, its corners and
+ *  the `foot` px at its bottom left out. */
+function sideStrips(box: Box, ratio: number, foot: number): Box[] {
+  const pixel = 1 / ratio;
+  const clear = 3 * pixel;
+  const down = { y: box.y + clear, h: box.h - foot - clear * 2 };
+  return [
+    { x: box.x - pixel, w: pixel * 2, ...down },
+    { x: box.x + box.w - pixel, w: pixel * 2, ...down },
+    { x: box.x + clear, w: box.w - clear * 2, y: box.y - pixel, h: pixel * 2 },
+  ];
+}
+
+/** The mean red down the column of `frame` that the left edge of `box` (css px) crosses, its corners left out: what
+ *  an edge's pixel shows of the ink where the edge stands half way across it. */
+function edgeLit(frame: Canvas, box: Box): number {
+  const ratio = frame.width / innerWidth;
+  const column = Math.floor(box.x * ratio);
+  const top = Math.ceil(box.y * ratio) + 3;
+  const bottom = Math.floor((box.y + box.h) * ratio) - 3;
+  let sum = 0;
+  for (let y = top; y < bottom; y++) sum += frame.pixels[((frame.height - 1 - y) * frame.width + column) * 4];
+  return sum / Math.max(1, bottom - top);
+}
+
+/**
+ * A box ruled under alone and a filled box, each stood half a pixel off the frame's pixels (where the board's rows
+ * stand at most HUD scales): none of the rule's colour along the ruled box's other three sides, and the filled
+ * box's left edge half lit. The canary gives the ruled box a hairline of a border up its other sides.
+ */
+async function ruling(lab: Lab, canary: boolean, lines: string[], problems: string[]): Promise<Panel> {
+  const parent = block(0, (RULED.height + RULED.room) * 2 + RULED.room, 1);
+  const ratio = (await settled(lab)).width / innerWidth;
+  const ruled = await halfOff(lab, parent, [RULED.room, RULED.room], ratio);
+  const hair = canary ? RULED.hair / (uiScales.ui * ratio) : 0;
+  ruled.style({ border: [hair, hair, RULED.rule, hair] });
+  ruled.look({ fill: '#000', border: INK });
+  const filled = await halfOff(lab, parent, [RULED.room, RULED.room * 2 + RULED.height], ratio);
+  filled.look({ fill: INK });
+  const frame = await settled(lab);
+  const box = boxOf(ruled, 'the ruled box');
+  const fill = boxOf(filled, 'the filled box');
+  const astray = [...notHalfOff(box, ratio), ...notHalfOff(fill, ratio)];
+  if (astray.length) throw new Error(`lab: kit: the ruled boxes' edges don't stand half a pixel off: ${astray}`);
+  const foot = RULED.rule * uiScales.ui;
+  const sides = sideStrips(box, ratio, foot).reduce((sum, strip) => sum + inkIn(frame, strip, tinted), 0);
+  const under = inkIn(frame, { x: box.x, y: box.y + box.h - foot, w: box.w, h: foot });
+  const lit = edgeLit(frame, fill);
+  lines.push(`rule: its edges half a pixel off, ${under} pixels of its rule under it, ${sides} pixels tinted by it `
+    + `along its other three sides; a filled box's edge so ${lit.toFixed(2)} of its ink`);
+  if (under === 0) problems.push('rule: none of its rule drawn');
+  if (sides > 0) problems.push(`rule: ${sides} pixels of its rule's colour along its sides that have no rule`);
+  if (lit < HALF_LIT[0] || lit > HALF_LIT[1]) {
+    problems.push(`rule: a filled box's edge half way across a pixel shows ${lit.toFixed(2)} of its ink, not half`);
+  }
+  return parent;
+}
+
 /** Each of the kit's pieces built, read off the engine's frame and taken away; `canary` breaks one. */
 export async function kit(lab: Lab, canary: KitCanary): Promise<{ lines: string[]; problems: string[];
   moments: Pictured[] }> {
@@ -214,6 +317,7 @@ export async function kit(lab: Lab, canary: KitCanary): Promise<{ lines: string[
     field = await typing(lab, canary === 'field', lines, problems);
     made.push(field.panel);
     made.push(await dashing(lab, canary === 'dash', lines, problems));
+    made.push(await ruling(lab, canary === 'rule', lines, problems));
     const moments = [await lab.screen('the kit')];
     return { lines, problems, moments };
   } finally {

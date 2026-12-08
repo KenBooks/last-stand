@@ -6,14 +6,16 @@ import { COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: 'the UI kit\'s own pieces read off the engine\'s frame: text that wraps within its panel\'s width, a '
     + 'panel the wheel scrolls within what\'s inside it and clips to its box, a text field a click focuses and '
-    + 'typing fills, its caret at its end, a border dashed along half its edge (`--canary wrap|scroll|field|dash` '
-    + 'breaks one, which must be caught)',
-  help: 'the UI kit\'s text wrap, scrolling, text field and dashed border, read off the engine\'s frame',
+    + 'typing fills, its caret at its end, a border dashed along half its edge, a box ruled on one side with none '
+    + 'of its rule\'s colour up its others (`--canary wrap|scroll|field|dash|rule` breaks one, which must be '
+    + 'caught)',
+  help: 'the UI kit\'s text wrap, scrolling, text field, dashed border and one-sided rule, read off the engine\'s '
+    + 'frame',
   options: {
     canary: {
-      kind: 'choice', choices: ['wrap', 'scroll', 'field', 'dash'], usage: 'wrap|scroll|field|dash',
+      kind: 'choice', choices: ['wrap', 'scroll', 'field', 'dash', 'rule'], usage: 'wrap|scroll|field|dash|rule',
       help: 'break that piece: its text unwrapped, its clip taken off, the field not following its input, the '
-        + 'border solid',
+        + 'border solid, the ruled box given a hairline up its other sides',
     },
     ...COMMON_OPTIONS,
   },

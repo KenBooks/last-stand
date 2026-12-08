@@ -118,7 +118,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   into its panel's width, never spilt past it, so only the count catches it. The field's words stood centred at its
   top till it was checked where they stand (a field in a column took the column's centring). A dashed border's top
   edge is read lit about half its length. Words spilt past the wrap's block are looked for in the gap beside it alone:
-  read to the screen's edge, the minimap's purple marks in its rows counted as 45 pixels spilt.
+  read to the screen's edge, the minimap's purple marks in its rows counted as 45 pixels spilt. A box ruled under
+  alone (`ruling`, #1298) is stood half a pixel of the frame off whole ones (`halfOff`: laid out, read, nudged, and
+  checked to stand so, or the reading means nothing) and read along its other three sides for any pixel its rule's
+  colour tints (`tinted`: red and blue over green by 0.03, where the ink itself is asked 0.6); a filled box stood
+  so is read down the one column its edge crosses, half lit. On the engine before the fix: 318 pixels tinted and
+  the edge a quarter lit. Its canary gives the box 0.3 of a pixel of border up its other sides.
 - `lab.ts`: `drawn`'s lit pictures (`lab.drawn`, the close-ups `glow` and others read) are read off the engine's canvas in the task that drew them (`shownIn`, `readOpaque`): they were cropped from three's canvas, blank under the engine, and `lab glow` read no glow on any item, every reading of it passing over nothing. A measure that reads pixels names the canvas it reads (`drawnCanvas` in `pixels.ts`), never `G.renderer.domElement` (three's canvas then; the engine's now, three's renderer gone, #973). An element the kit draws in its place (`.kit-mirror`, hidden off
   the page) is read and pressed where the engine draws it (`boxOf`, `middleOf`: `drawnAt` in `ui/kit/press.ts`):
   read off the page, the choice's buttons were 1 px boxes in the window's corner.
