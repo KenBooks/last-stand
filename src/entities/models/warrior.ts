@@ -4291,6 +4291,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
 
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, arm: ARM, animate, tip, palm, height: 2.05, setGear, dye,
+    held: [...weapons.values()].map((w) => w.group),
     setHair: head.setHair,
     get swing() { return side; },
     swung: struck,
