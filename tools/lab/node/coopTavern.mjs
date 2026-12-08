@@ -232,9 +232,11 @@ export async function drinkTogether(pair, callPage, lines, { canary = false, pic
     return his(h, g).myMug;
   };
   // --- the guest asks: the host's keeper serves him, the mug waits, he takes it up and drinks, the host sees it ---
-  await callPage(guest, 'coopTavernAsk');
+  // (a beer that isn't the default, so the one asked for has to reach the host and come back)
+  await callPage(guest, 'coopTavernAsk', { brew: 'cider' });
   let hostSaw = false;
   const took = await takeAndDrink(guest, 'guest');
+  const poured = took >= 0 ? [await callPage(host, 'coopTavernBeer', { id: took }), await callPage(guest, 'coopTavernBeer', { id: took })] : null;
   const served = took >= 0 ? await until((h, g) => { hostSaw ||= h.partnerDrinking; return g.drinking >= 0 && hostSaw; }, SERVED_IN) : -1;
   lines.push(`the guest asked: ${served < 0 ? 'never served' : `drinking ${(served / 60).toFixed(1)} s after, seen drinking on the host's game`}`);
   const found = [];
@@ -245,6 +247,10 @@ export async function drinkTogether(pair, callPage, lines, { canary = false, pic
   if (served >= 0) {
     await until((_, g) => g.drinking < 0, 600);
     await agree('after the guest drank');
+    const mine = await callPage(guest, 'coopTavernBeer', { id: took }), hosts = await callPage(host, 'coopTavernBeer', { id: took });
+    lines.push(`the guest's cider: host's mug ${poured[0].poured}, guest's mug ${poured[1].poured}; drunk by the guest ${mine.drunk}, by the host ${hosts.drunk}`);
+    if (poured.some((p) => p.poured !== 'cider') || mine.drunk !== 'cider') found.push('the guest asked for cider and did not get it');
+    if (hosts.drunk !== 'none') found.push('the guest drank, and the host has a beer waiting');
     await callPage(host, 'coopTavernAsk');
     await callPage(guest, 'coopTavernAsk');
     const mugs = { host: new Set(), guest: new Set() };
