@@ -31,7 +31,6 @@ import { bannerGeo, CRYPT_ENV } from './crypt';
 import { buildFire, emberMat, type FireLog } from './fire';
 import { boxWithUV, mergeStill, staticShadow, type BiomeLook, type Updater } from './props';
 import { Wall } from './wall';
-import { shelfOfBooks, shelve, shelvingOf } from './books';
 import { buildDoor, type Door } from './door';
 import { doorIronMaterial, doorLeafMaterial } from './doorLook';
 import { glowingDoor } from './doorGlow';
@@ -43,6 +42,7 @@ import {
 import type { Relief } from './ground';
 import type { Obstacle } from '../types';
 import { lengthSeat, stoolSeat, type Seat } from './seats';
+import { shelfOfBooks, shelveAsOne, type Shelving } from './books';
 
 /** A board of rows the house of records writes on a surface (a ledger's page, a board, a plaque): its title and each
  *  row's words and figure. */
@@ -678,25 +678,34 @@ export function againstWall(object: Node, side: WallSide): void {
   object.userData.againstWall = side;
 }
 
-/** A bookcase against a wall (its frame, facing +z) at x, `w` wide: its carcass, shelves, and the library's books on
- *  them (world/books.ts: standing rows, some leaning, stacks laid flat, gaps and jars). */
-export function bookcase(g: Node, M: Mats, x: number, w: number, high: number, rng: () => number): void {
+/** A bookcase against a wall (its frame `g`, an `onWall`'s, facing +z) at x, `w` wide: its carcass, its shelves, and
+ *  the library's books on them (world/books.ts: boards round a block of pages, a rounded spine, its spine painted; from
+ *  play, Kenneth's: "better book models (same as Hollis's library)": they were plain leather boxes, dark and flat), put
+ *  on `shelving` in the wall frame's parent's space (`addBook`) for `shelveOnWall` to draw with the wall's other cases'. */
+export function bookcase(g: Node, M: Mats, x: number, w: number, high: number, rng: () => number, shelving: Shelving): void {
   const D = 0.38, shelves = 5;
   for (const sx of [-1, 1]) box(g, 0.06, high, D, x + sx * (w / 2 - 0.03), 0, D / 2, M.panel);
   box(g, w, 0.06, D, x, high - 0.06, D / 2, M.panel);
   box(g, w, 0.02, 0.02, x, 0, 0.01, M.panel);
   box(g, w - 0.1, high, 0.02, x, 0, 0.012, M.timber);
-  // (the books in a frame of their own, at no turn from the case's: `shelfOfBooks` lays them in its frame's space)
-  const shelf = new Node();
-  g.add(shelf);
-  const shelving = shelvingOf();
   const shelfH = (high - 0.2) / shelves;
   for (let k = 0; k < shelves; k++) {
     const y = 0.08 + k * shelfH;
     box(g, w - 0.1, 0.035, D - 0.02, x, y, D / 2, M.panel);
-    shelfOfBooks(g, M, shelving, shelf, x - w / 2 + 0.07, x + w / 2 - 0.07, y + 0.035, shelfH - 0.04, rng);
+    // (the shelf's lip, a hair proud, as the library's)
+    box(g, w - 0.1, 0.04, 0.018, x, y, D - 0.01, M.timber);
+    shelfOfBooks(g, M, shelving, g, x - w / 2 + 0.07, x + w / 2 - 0.07, y + 0.035, shelfH - 0.06, rng);
   }
-  shelve(shelf, shelving, M.paper);
+}
+
+/** A wall's bookcases' books (`bookcase`'s `shelving`) drawn in a group against it (`g` its frame: cut away with it),
+ *  as one mesh (`shelveAsOne`: a wall's ghost is blended and sorted, and a mesh a spine split the run at every book). */
+export function shelveOnWall(g: Node, shelving: Shelving): void {
+  const books = new Node();
+  books.name = 'bookcase books';
+  againstWall(books, g.userData.againstWall as WallSide);
+  g.parent!.add(books);
+  shelveAsOne(books, shelving);
 }
 
 /** A table on its legs at (x, z), `w` by `d` and `high`, its top oak. Its circles into `obstacles`. */
