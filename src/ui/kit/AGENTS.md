@@ -336,6 +336,14 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   along each side (`dashed` in `panels.wgsl`). `lab kit` reads a dashed box's top edge about half lit (its canary
   draws it solid). A `ring` stays solid: the own hair's dashed ring and the stash's dashed outline as an item's
   dragged over it are drawn solid.
+- **A border on some sides alone is its box's `border` as four widths** (`[0, 0, 1, 0]`: a row's rule under it, a
+  tab's sides and top), one colour for them all. Of a pixel an edge crosses, the fill covers what the box inside its
+  border covers and the border what is left of the box's own cover (`panels.wgsl`). The two were multiplied till
+  #1298: on a side with no border, where the two edges are one, a pixel crossed half way got a quarter of the
+  border's colour, a hairline up every side that had none wherever the edge fell between two pixels (most HUD
+  scales: every row of the co-op room and of the party's scores), and a quarter of the fill where it should get
+  half, so every fill's edge was a little thin. `lab kit` holds both on a box stood half a pixel off (`--canary
+  rule`).
 - **Marks can be the rule's to work out** (`marks: (element) => [...]`: a cold hero's bar, filled to his share) and a
   bar a height (a tab's line along its top, the panel's corner brackets in the hero's colour); a painted picture can
   be painted small and stretched (`Painted.size`: the hero selection's shade over the whole screen, 1/8 its size).
