@@ -109,7 +109,8 @@ const SETTINGS = {
    *  menu settings and autotoggle 100% on high, 75% on medium, 50% at low, and 25% at very low... this would
    *  solve performance problem on phones"; and once Very low had been seen at a quarter: "lets make very low a
    *  50% instead of 25%, 25% is too much quality loss". The UI, the labels and the outline are drawn at the
-   *  screen's pixels at every level */
+   *  screen's pixels at every level. This is the pause menu's Resolution at Auto, its default; a share the player
+   *  picks there is laid over it at every level (`setResolution` in core/quality.ts) */
   sceneShare: { high: 1, medium: 0.75, low: 0.5, verylow: 0.5 },
   /** whether the sun's (moon's) shadow is drawn every other frame, whatever the frame rate (`setShadowInTurns` in
    *  core/renderer.ts): its pass draws every caster again */

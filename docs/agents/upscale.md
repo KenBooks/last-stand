@@ -12,9 +12,16 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   screen (Bulwark's `post.rs` and `post/lay.rs`, `fs_upscale` in `shaders/post.wgsl`), where the labels, the outline
   and the panels are then drawn at the screen's own pixels. Where the scene is the screen's size there is no such
   step.
-- **The share is the quality level's, and nobody else's** (`sceneShare` in `src/data/quality.ts`: High 100%, Medium
-  75%, Low and Very low 50% of the screen's pixels each way; `setRenderQuality` in `src/core/renderer.ts`). The
-  pause menu had a Resolution (100% to 25%, the cookie `last-stand-resolution`), which is gone: once a scaled
+- **The share is the quality level's by default, the player's where chosen** (`sceneShare` in
+  `src/data/quality.ts`: High 100%, Medium 75%, Low and Very low 50% of the screen's pixels each way;
+  `setRenderQuality` in `src/core/renderer.ts`). The pause menu's Resolution is Auto (the level's share) by
+  default, or 100%, 75%, 50% or 25% held at every level and through Auto's steps (`setResolution` in
+  `src/core/quality.ts`, laid over the level in `apply`; the cookie `last-stand-scene-resolution`): from the
+  owner, as players said resolution and quality didn't work as meant, "lets bring back resolution slider we
+  removed yesterday.... but have an Auto option, which will be the default, but they could tweak if they
+  want". The Resolution kept before #1256 (`last-stand-resolution`, a fixed share) is let go as the game boots,
+  so every player starts at Auto. `npm run lab -- resolution` holds it (`tools/lab/commands/resolution.md`).
+  For a day the pause menu had no Resolution (100% to 25%, the cookie `last-stand-resolution`): once a scaled
   scene's lettering read at 25%, from the owner, "lets remove resolution slider 100% to 25% from pause menu set
   tings and autotoggle 100% on high, 75% on medium, 50% at low, and 25% at very low... this would solve performance problem on phones".
   **Very low was a quarter for a day, and is a half**: from the owner, having seen it, "lets make very low a 50%

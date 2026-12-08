@@ -344,8 +344,9 @@ export function frameRect(): FrameRect {
 let pixelCap = Infinity;
 /** the MSAA samples the quality level asks for, at one pixel per css px (`samplesOn` divides them by the scene's) */
 let askedSamples = 0;
-/** the level's own share of the screen's pixels each way (`sceneShare` in data/quality.ts): what its samples are
- *  fitted to, whatever share a harness sets after (a share set for one frame makes no pipeline again) */
+/** the share of the screen's pixels each way the game asks for (the player's Resolution, else the level's
+ *  `sceneShare` in data/quality.ts): what its samples are fitted to, whatever share a harness sets after (a share set
+ *  for one frame makes no pipeline again) */
 let levelShare = 1;
 /**
  * The MSAA samples of a scene of `ratio` pixels per css px (the screen's by the level's share of it: a scene at a
@@ -385,11 +386,13 @@ export function screenPixels(): number {
 export const scenePixels = (): number =>
   Math.min(screenPixels() * resolutionShare * resolutionShare, pixelCap, pixelBudget);
 /**
- * The share of the screen's pixels each way the scene renders: the quality level's (`sceneShare` in data/quality.ts,
- * set by `setRenderQuality`). It was the player's own Resolution in the pause menu, which no level lowered (from
- * play, "I want to run the game at full phone res"), until a scaled scene read well enough to be a level's: "lets
- * remove resolution slider 100% to 25% from pause menu settings and autotoggle 100% on high, 75% on medium, 50% at
- * low, and 25% at very low" (Very low's is a half since: "25% is too much quality loss").
+ * The share of the screen's pixels each way the scene renders, set by `setRenderQuality` from the preset's
+ * `sceneShare`: the quality level's (data/quality.ts), or the player's Resolution where it isn't Auto (`apply` in
+ * core/quality.ts lays it over the level). It was the player's alone, which no level lowered (from play, "I want to
+ * run the game at full phone res"), then the level's alone (#1256: "lets remove resolution slider 100% to 25% from
+ * pause menu settings and autotoggle 100% on high, 75% on medium, 50% at low, and 25% at very low"; Very low's a
+ * half since), and now the level's by default, the player's where chosen ("bring back resolution slider... but have
+ * an Auto option, which will be the default"). Nothing lowers a share the player chose: no cap, no level, not Auto.
  */
 let resolutionShare = 1;
 /** The share of the screen's pixels each way the scene renders: all of them, or as many as `scenePixels` gives. */
@@ -402,7 +405,8 @@ function sceneShare(): number {
   return Math.max(SHARE_STEP, Math.floor(share / SHARE_STEP) * SHARE_STEP);
 }
 /** The scene drawn at `share` of the screen's pixels each way, live: the scene's targets sized again, no shader
- *  changed. A harness's: the game sets it by the quality level alone (`setRenderQuality`), which undoes it. */
+ *  changed. A harness's: the game sets it through `setRenderQuality` alone (the level's or the player's), which
+ *  undoes it. */
 export function setResolutionShare(share: number): void {
   resolutionShare = Math.min(1, Math.max(SHARE_STEP, share));
   if (applySceneRatio()) fitSceneTarget();
@@ -483,7 +487,7 @@ export function setRenderQuality(p: QualityPreset, budget = Infinity): void {
   airCells = p.airCells;
   pixelCap = p.pixels;
   pixelBudget = budget;
-  // (the level's share of the screen's pixels each way: `sceneShare` in data/quality.ts)
+  // (the share of the screen's pixels each way: the level's `sceneShare`, or the player's Resolution over it)
   levelShare = Math.min(1, Math.max(SHARE_STEP, p.sceneShare));
   resolutionShare = levelShare;
   // (the canvas keeps the screen's pixels: the scene alone renders fewer)
