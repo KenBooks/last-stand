@@ -3,8 +3,9 @@
 // slid to stay left of the minimap's column (and right of the partners' frames), then dropped under any of the
 // corners' controls it would lie over. The village's touch row always counts, wherever the tracker stands: Use
 // comes and goes at its left as he walks, and its words change its width, so the tracker never moves for it (from
-// Victor: no layout shift). Written as offsets from its sheet's place, and only as they change.
+// Victor: no layout shift). Its place is read by its sheet each frame (`trackPlaced`), drawn by the engine.
 import { shownBox } from '../../kit/press';
+import { safeInsets } from '../../kit/safeArea';
 import { shownIf } from '../../kit/shownOnPage';
 import { uiScales } from '../../scale';
 
@@ -31,8 +32,14 @@ export const trackPlant = { atSheet: false };
 /** A box on the screen (css px). */
 interface Box { left: number; top: number; right: number; bottom: number }
 
-/** its offsets as last written (css px), so the page is written only as they change */
-let written = '';
+/** where it stands now (css px), read by its sheet (`studySheet.ts`): null at its sheet's own place */
+let placed: { left: number; top: number; width: number } | null = null;
+
+/** Where the tracker stands (css px), or null at its sheet's place. */
+export const trackPlaced = (): { left: number; top: number; width: number } | null => placed;
+
+/** Its top at its sheet's place: the safe area's and a gap (css px). */
+const sheetTopOf = (): number => safeInsets().top + 10 * uiScales.ui;
 
 /** `selector`'s box where it shows, else null. */
 function shownAt(selector: string): Box | null {
@@ -77,30 +84,20 @@ function droppedTop(left: number, right: number, top: number, tall: number): num
 /** The tracker placed (called each frame while it shows). */
 export function placeTrack(track: HTMLElement): void {
   if (trackPlant.atSheet) {
-    write(track, '', '', '');
+    placed = null;
     return;
   }
-  const box = track.getBoundingClientRect();
-  const sheetTop = box.top - (parseFloat(track.style.marginTop) || 0);
+  const box = shownBox(track);
+  const sheetTop = sheetTopOf();
   const { from, to } = room();
   const wide = Math.max(0, Math.min(WIDE_PX * uiScales.ui, WIDE_SHARE * innerWidth, to - from));
   const middle = (innerWidth - wide) / 2;
   const left = Math.min(Math.max(middle, from), to - wide);
   const top = droppedTop(left, left + wide, sheetTop, box.height);
-  write(track, `${Math.round(wide)}px`, `${Math.round(left - middle)}px`, `${Math.round(top - sheetTop)}px`);
+  placed = { left: Math.round(left), top: Math.round(top), width: Math.round(wide) };
 }
 
 /** Back at its sheet's place (hidden: a harness shows it by hand there). */
-export function unplaceTrack(track: HTMLElement): void {
-  write(track, '', '', '');
-}
-
-/** Its width and offsets written, if they changed. */
-function write(track: HTMLElement, width: string, across: string, down: string): void {
-  const said = `${width}|${across}|${down}`;
-  if (said === written) return;
-  written = said;
-  track.style.width = width;
-  track.style.marginLeft = across;
-  track.style.marginTop = down;
+export function unplaceTrack(_track: HTMLElement): void {
+  placed = null;
 }

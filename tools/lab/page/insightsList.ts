@@ -2,7 +2,8 @@
 // of its columns' heads over its rows' cells, and a foe's card beside it as a row is hovered or held by a finger: the
 // right foe's, inside the window, clear of the row and gone as the pointer leaves. From Kenneth's play: the list ran
 // off the window's right ("…and you s", "3 books, ~3", Leave past its edge), and "a hover card" with the foe.
-import { realWait, type Lab, type Pictured } from './lab';
+import { realWait, type Lab, type Pictured, boxOf, revealOf } from './lab';
+import { wordsCut } from '../../../src/ui/kit/press';
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { HOUSES } from '../../../src/data/houses';
@@ -45,27 +46,27 @@ export function listFits(lines: string[], problems: string[], canary = false): v
 function readFit(lines: string[], problems: string[]): void {
   const parts = ['.sd-box', '.sd-go', '.sd-close', '.sd-sub', '.sd-list'].map((s) => el(`#study ${s}`));
   // (the cells of the rows the list shows: those scrolled out of it lie past its foot, under the window's edge)
-  const shows = el('#study .sd-list').getBoundingClientRect();
+  const shows = boxOf(el('#study .sd-list'));
   const cells = [...document.querySelectorAll<HTMLElement>('#study .sd-foe > span')].filter((c) => {
-    const r = c.getBoundingClientRect();
+    const r = boxOf(c);
     return c.offsetParent && r.bottom > shows.top && r.top < shows.bottom;
   });
   const shown = [...parts.filter((part) => part.offsetParent), ...cells];
-  const outside = shown.filter((part) => !inWindow(part.getBoundingClientRect()));
+  const outside = shown.filter((part) => !inWindow(boxOf(part)));
   // (a cell whose words overrun it, cut by nothing: the old columns pushed the box wider than the window)
   const cut = (c: HTMLElement) => getComputedStyle(c).textOverflow === 'ellipsis';
-  const overrun = cells.filter((c) => c.scrollWidth > c.clientWidth + 1 && !cut(c));
+  const overrun = cells.filter((c) => wordsCut(c) && !cut(c));
   const heads = [...document.querySelectorAll<HTMLElement>('#study .sd-cols > span')].filter((h) => h.offsetParent);
   const row = document.querySelector<HTMLElement>('#study .sd-foe');
   const rowCells = row ? [...row.children].filter((c) => (c as HTMLElement).offsetParent) as HTMLElement[] : [];
   const apart = heads.filter((h, i) => {
     const cell = rowCells[i];
     if (!cell) return false;
-    const [hr, cr] = [h.getBoundingClientRect(), cell.getBoundingClientRect()];
+    const [hr, cr] = [boxOf(h), boxOf(cell)];
     // (the last column's head stands at its right, as its cells do)
     return i === heads.length - 1 ? Math.abs(hr.right - cr.right) > 14 : Math.abs(hr.left - cr.left) > COLUMN_SLACK;
   });
-  const box = parts[0].getBoundingClientRect();
+  const box = boxOf(parts[0]);
   lines.push(`the list at ${innerWidth}x${innerHeight}: its box ${Math.round(box.width)} css px wide at `
     + `${Math.round(box.left)}..${Math.round(box.right)}, ${outside.length} parts outside the window, `
     + `${overrun.length} `
@@ -99,11 +100,13 @@ export async function cardShows(lab: Lab, lines: string[], problems: string[], c
   const moments: Pictured[] = [];
   try {
     for (const row of tried) {
-      row.scrollIntoView({ block: 'nearest' });
-      const r = row.getBoundingClientRect();
+      await lab.step(2);
+      revealOf(row);
+      await lab.step(2);
+      const r = boxOf(row);
       await lab.mouseTo({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
       await lab.step(2);
-      const card = el('#study-card'), c = card.getBoundingClientRect();
+      const card = el('#study-card'), c = boxOf(card);
       const id = row.dataset.id;
       said.push(`${id}: ${foeCardShown() ?? 'none'}`);
       if (foeCardShown() !== id) problems.push(`hovering ${id}'s row showed ${foeCardShown() ?? 'no'} card`);
@@ -121,8 +124,9 @@ export async function cardShows(lab: Lab, lines: string[], problems: string[], c
     if (left) problems.push(`the card of ${left} stays up after the pointer left the list`);
     // (a finger held on a row, and lifted)
     const held = tried[0];
-    held.scrollIntoView({ block: 'nearest' });
-    const hr = held.getBoundingClientRect();
+    revealOf(held);
+    await lab.step(2);
+    const hr = boxOf(held);
     await lab.touchDown({ x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 });
     await realWait(HELD_MS);
     await lab.step(1);

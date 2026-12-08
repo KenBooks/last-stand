@@ -3,7 +3,7 @@
 // the same size on both tabs so nothing shifts, the tabs by the keyboard and by touch. Opened by E at the shelf, it's
 // read on Study as it opens, switched to Insights by 2, back by a finger's tap, and over again by the arrow keys on the
 // focused tab; the window's box is read on each; on Insights a switch that's on is flipped off and on again.
-import { realWait, type Lab, type Pictured } from './lab';
+import { realWait, type Lab, type Pictured, boxOf } from './lab';
 import { activeInsights } from '../../../src/game/insights';
 import { villageObject } from '../../../src/game/village';
 import { INSIGHTS } from '../../../src/data/insights';
@@ -41,12 +41,12 @@ const sameBox = (a: DOMRect, b: DOMRect): boolean =>
 
 /** The left edges of each row's cell `selector` (one edge: the column lines up). */
 function columnStarts(rows: HTMLElement[], selector: string): Set<number> {
-  return new Set(rows.map((r) => Math.round(r.querySelector<HTMLElement>(selector)!.getBoundingClientRect().left)));
+  return new Set(rows.map((r) => Math.round(boxOf(r.querySelector<HTMLElement>(selector)!).left)));
 }
 
 /** The tab `name`'s button as a finger taps it. */
 async function tapTab(lab: Lab, name: string): Promise<void> {
-  const r = el(`#sd-tab-${name}`).getBoundingClientRect();
+  const r = boxOf(el(`#sd-tab-${name}`));
   await lab.touchDown({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
   await lab.touchUp();
   await realWait(30);
@@ -122,13 +122,13 @@ export async function menuTabs(lab: Lab, lines: string[], problems: string[], ca
     // (read on Study by the tap and on Insights by the arrow after it, both in touch mode, the tap's: read as it
     // opened, on the wrong tab both boxes were read on Insights, and read across the tap a finger's taller tabs
     // passed for a change of size)
-    const onStudy = el('#study .sd-box').getBoundingClientRect();
+    const onStudy = boxOf(el('#study .sd-box'));
     moments.push(...(await barTapped(lab, lines, problems, canary)));
     el('#sd-tab-study').focus();
     await lab.press('ArrowRight');
     await lab.step(SETTLE);
     const byArrow = tabShown();
-    const onInsights = el('#study .sd-box').getBoundingClientRect();
+    const onInsights = boxOf(el('#study .sd-box'));
     lines.push(`the menu: opened on ${opened.selected}${opened.panelShown ? '' : ' (its panel not shown alone)'}, `
       + `2 to ${byKey.selected}, a tap to ${byTap.selected}, the arrow to ${byArrow.selected}; its window `
       + `${boxSaid(onStudy)} on Study, ${boxSaid(onInsights)} on Insights`);

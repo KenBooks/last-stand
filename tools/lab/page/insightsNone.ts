@@ -4,6 +4,8 @@
 // window and clear of the button, no study begins, and nothing in the menu moves as it comes. A foe picked after
 // clears it. Its canary is the old button, disabled with none picked, which a click passes by.
 import { G } from '../../../src/state';
+import { wordsCut } from '../../../src/ui/kit/press';
+import { boxOf } from './lab';
 import { studying } from '../../../src/game/study';
 import { NONE_PICKED } from '../../../src/ui/screens/study/study';
 import type { Lab, Pictured } from './lab';
@@ -18,21 +20,21 @@ const SETTLE = 4;
 const CANARY_PROBLEM = 'says nothing';
 
 const el = (selector: string): HTMLElement => document.querySelector<HTMLElement>(`#study ${selector}`)!;
-const boxes = (): DOMRect[] => STEADY.map((selector) => el(selector).getBoundingClientRect());
+const boxes = (): DOMRect[] => STEADY.map((selector) => boxOf(el(selector)));
 /** how many of the parts that grew a problem names */
 const GREW_NAMED = 4;
 
 /** Every element in the menu's box and its height (css px), to name what grew. */
 function heights(): Map<Element, number> {
   const all = el('.sd-box').querySelectorAll('*');
-  return new Map([...all].map((part) => [part, part.getBoundingClientRect().height]));
+  return new Map([...all].map((part) => [part, boxOf(part).height]));
 }
 
 /** The elements whose height changed between `before` and now, the most first, named by their classes. */
 function grewSince(before: Map<Element, number>): string[] {
   const grew: [string, number][] = [];
   for (const [part, was] of before) {
-    const now = part.getBoundingClientRect().height;
+    const now = boxOf(part).height;
     if (!part.isConnected || Math.abs(now - was) <= MOVE_SLACK) continue;
     grew.push([`.${[...part.classList].join('.')}`, now - was]);
   }
@@ -61,12 +63,12 @@ function judgeLine(state: string, problems: string[]): void {
     problems.push(`${state}: Study pressed with no foe picked ${CANARY_PROBLEM} (the line reads "${read}")`);
     return;
   }
-  const line = said.getBoundingClientRect(), go = el('.sd-go').getBoundingClientRect();
+  const line = boxOf(said), go = boxOf(el('.sd-go'));
   if (line.left < 0 || line.top < 0 || line.right > innerWidth || line.bottom > innerHeight) {
     problems.push(`${state}: "${NONE_PICKED}" reaches past the window`);
   }
   // (more than its one line's room it can't take, its height kept: `movedParts` reads that; cut short it could)
-  if (said.scrollWidth > said.clientWidth + 1) problems.push(`${state}: "${NONE_PICKED}" is cut short`);
+  if (wordsCut(said)) problems.push(`${state}: "${NONE_PICKED}" is cut short`);
   if (line.bottom > go.top + MOVE_SLACK) problems.push(`${state}: "${NONE_PICKED}" lies over the Study button`);
 }
 
@@ -89,7 +91,7 @@ async function pressedWithNone(lab: Lab, state: string, disable: boolean, proble
     problems.push(`${state}: ${moved.join(', ')} moved as the line came (grew: ${grewSince(tall).join(', ')})`);
   }
   if (studying()) problems.push(`${state}: Study with no foe picked began a study`);
-  const line = el('.sd-said').getBoundingClientRect();
+  const line = boxOf(el('.sd-said'));
   return `  "${el('.sd-said').textContent}" over Study, ${line.width.toFixed(0)}x${line.height.toFixed(0)} px at `
     + `${line.left.toFixed(0)}, ${line.top.toFixed(0)} in ${innerWidth}x${innerHeight}; ${moved.length} parts moved`;
 }

@@ -9,6 +9,8 @@ import { FOE_NOTES } from '../../../data/guide';
 import { INSIGHT_DEFS } from '../../../data/insights';
 import { foes } from '../../guide/foes';
 import { drawPortrait, hurryPortrait, portrait } from '../../guide/portraits';
+import { shownBox } from '../../kit/press';
+import { uiScales } from '../../scale';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
 
@@ -61,7 +63,8 @@ function picture(card: HTMLElement, id: EnemyId): void {
 
 /** The card placed beside `box` (the list's box), level with `row`, inside the window. */
 function place(card: HTMLElement, box: DOMRect, row: DOMRect): void {
-  const w = card.offsetWidth, h = card.offsetHeight;
+  // (its size as its sheet draws it, `min(330px, 100vw - 20px)` by 168, the UI's scale on both)
+  const w = Math.min(330 * uiScales.ui, innerWidth - 20), h = 168 * uiScales.ui;
   const roomRight = innerWidth - box.right - CARD.gap, roomLeft = box.left - CARD.gap;
   let x: number, y: number;
   if (roomRight >= w || roomLeft >= w) {
@@ -91,7 +94,7 @@ export function showFoeCard(id: EnemyId, name: string, row: HTMLElement): void {
     picture(card, id);
   }
   card.classList.remove('hidden');
-  place(card, box.getBoundingClientRect(), row.getBoundingClientRect());
+  place(card, shownBox(box), shownBox(row));
 }
 
 /** The card put away (only `id`'s, if given: the pointer left that row). */

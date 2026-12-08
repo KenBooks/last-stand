@@ -241,6 +241,15 @@ export function drawnAt(element: Element): { x: number; y: number; w: number; h:
   return drawnFor(element)?.rect() ?? null;
 }
 
+/** Whether the words drawn for `element` are wider than its box (a harness's: words cut by a box that hides its
+ *  overflow); none drawn, or no words of its own: no. */
+export function wordsCut(element: Element): boolean {
+  const panel = drawnFor(element);
+  const words = panel?.wordsWidth() ?? null;
+  const box = panel?.rect();
+  return words !== null && !!box && words > box.w + 1;
+}
+
 /** The opacity of the panel drawn in place of `element` as drawn (none drawn: 0). */
 export function drawnOpacity(element: Element): number {
   return drawnFor(element)?.opacity ?? 0;

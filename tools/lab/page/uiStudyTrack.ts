@@ -8,7 +8,9 @@ import { G } from '../../../src/state';
 import { outsideOf } from '../../../src/data/houses';
 import { enterRoom, leaveRoom } from '../../../src/game/rooms';
 import { beginStudy, leaveStudy, studying } from '../../../src/game/study';
-import { trackPlant } from '../../../src/ui/screens/study/trackPlace';
+import { trackPlaced, trackPlant } from '../../../src/ui/screens/study/trackPlace';
+import { safeInsets } from '../../../src/ui/kit/safeArea';
+import { uiScales } from '../../../src/ui/scale';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { Found, Planted } from './uiKit';
 import { boxOf, touchMode } from './uiTouch';
@@ -104,10 +106,13 @@ async function withUse<T>(lab: Lab, read: () => T): Promise<T> {
 /** The tracker's checks: as it shows, with Use shown, and as he walks on. */
 async function judged(lab: Lab, state: string): Promise<Found> {
   const first = laidOut(state, 'as the study begins');
-  const style = document.getElementById('study-track')?.style;
-  const across = style?.marginLeft || '0px';
-  const down = style?.marginTop || '0px';
-  const moved = `moved ${across} across and ${down} down from its sheet's place`;
+  // (where its module placed it against its sheet's own place: the top's middle, under the safe area)
+  const placed = trackPlaced();
+  const wide = Math.min(560 * uiScales.ui, innerWidth * 0.92);
+  const sheet = { left: (innerWidth - wide) / 2, top: safeInsets().top + 10 * uiScales.ui };
+  const across = placed ? Math.round(placed.left - sheet.left) : 0;
+  const down = placed ? Math.round(placed.top - sheet.top) : 0;
+  const moved = `moved ${across}px across and ${down}px down from its sheet's place`;
   const lines = first.box ? [`  the tracker: ${said(first.box)}, ${moved}, ${studying()?.phase ?? 'no study'}`] : [];
   const problems = [...first.problems];
   const used = await withUse(lab, () => laidOut(state, 'with Use shown'));

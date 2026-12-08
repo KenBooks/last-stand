@@ -3,9 +3,12 @@
 // itself"). The figure is a card of the menu's own over the bar (`#study-tip`), by hover with a mouse or pinned by a
 // tap on touch ("1,240 / 3,000 damage used"), and a tap is the bar's alone, so it never picks the Study tab's row it
 // stands in. The game's tooltip is drawn by the engine under the page, and this menu is the page's: shown through it,
-// the figure lay under the menu's box, unseen. One size whatever it holds, so nothing moves as it drains.
+// the figure lay under the menu's box, unseen. Both are drawn by the engine (`studySheet.ts`): the card is placed by
+// the bar's drawn box and its own drawn size, again each frame while it shows (`budgetTipFrame`). One size whatever it holds, so nothing moves as it drains.
 import { input } from '../../../core/input';
 import { insightUse } from '../../../game/insights';
+import { shownBox } from '../../kit/press';
+import { uiScales } from '../../scale';
 import { foeName } from './foeNames';
 import type { EnemyId } from '../../../data/enemies';
 
@@ -25,6 +28,14 @@ export function budgetSaid(id: EnemyId): string {
   return `${figure(used)} / ${figure(budget)} damage used`;
 }
 
+/** when a finger last lifted off a bar (the browser's clock, ms) */
+let tappedAt = -Infinity;
+/** how long after that a click is the tap's own (ms) */
+const TAP_CLICK_MS = 400;
+
+/** Whether this click is a finger's tap on a bar just lifted: the row it stands in leaves it be. */
+export const barJustTapped = (): boolean => performance.now() - tappedAt < TAP_CLICK_MS;
+
 /** the bar the card shows the figure of now, and whether a tap pinned it */
 let shownFor: HTMLElement | null = null;
 let pinned = false;
@@ -33,8 +44,11 @@ const tipOf = (): HTMLElement | null => document.getElementById('study-tip');
 
 /** The card over `bar` (under it where the window's top leaves no room), inside the window. */
 function place(tip: HTMLElement, bar: HTMLElement): void {
-  const box = bar.getBoundingClientRect();
-  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const box = shownBox(bar);
+  const drawn = shownBox(tip);
+  // (its size as drawn; before its first draw, a guess from its words: placed again the next frame)
+  const w = drawn.width >= 1 ? drawn.width : (tip.textContent?.length ?? 0) * 7 * uiScales.ui + 24;
+  const h = drawn.height >= 1 ? drawn.height : 28 * uiScales.ui;
   let x = box.left + box.width / 2 - w / 2;
   let y = box.top - TIP_GAP - h;
   if (y < TIP_GAP) y = box.bottom + TIP_GAP;
@@ -53,6 +67,12 @@ function showTip(bar: HTMLElement, id: EnemyId, pin: boolean): void {
   shownFor = bar;
   pinned = pin;
   place(tip, bar);
+}
+
+/** The figure's card kept over its bar (each frame, from the study's screen): its size known once it's drawn. */
+export function budgetTipFrame(): void {
+  const tip = tipOf();
+  if (tip && shownFor && !tip.classList.contains('hidden')) place(tip, shownFor);
 }
 
 /** The figure's card put away (only `bar`'s, if given: the mouse left that bar). */
@@ -86,10 +106,12 @@ export function budgetBar(id: EnemyId): HTMLElement {
   if (barPlant.figureOnBar) bar.append(`${Math.round(left * 100)}%`);
   bar.addEventListener('mouseenter', () => { if (!input.touchMode) showTip(bar, id, false); });
   bar.addEventListener('mouseleave', () => { if (!input.touchMode) hideBudgetTip(bar); });
-  // (a tap shows the figure pinned; the row under it is left as it was)
-  bar.addEventListener('click', (e) => {
-    if (!input.touchMode) return;
-    e.stopPropagation();
+  // (a finger's tap shows the figure pinned, the row under it left as it was: taken as the finger lifts, as the
+  // kit hands a press inside a button to the button's own click, never to the bar in it; the row skips that click,
+  // `barJustTapped`)
+  bar.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    tappedAt = performance.now();
     showTip(bar, id, true);
   });
   return bar;

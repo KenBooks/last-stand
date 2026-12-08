@@ -644,6 +644,11 @@ export class Panel {
     return uiScales[this.scaled];
   }
 
+  /** How wide its words are laid (css px), or null with none: a harness telling words cut at their box. */
+  wordsWidth(): number | null {
+    return this.text ? this.text.w * this.scale() : null;
+  }
+
   /** Its look with its text's picture in it. */
   private fullLook(): PanelLook {
     const slot = this.text?.label.slot;

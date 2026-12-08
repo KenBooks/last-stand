@@ -20,12 +20,13 @@ import { on } from '../../../events';
 import { ENEMIES, type EnemyId } from '../../../data/enemies';
 import { INSIGHT_DEFS } from '../../../data/insights';
 import { insightLasts, known, markShelfSeen, studiedBefore, studyLength, studyList } from '../../../game/insights';
-import { budgetBar, hideBudgetTip } from './budgetBar';
+import { barJustTapped, budgetBar, budgetTipFrame, hideBudgetTip } from './budgetBar';
 import { beginStudy, leaveStudy, studyFact, studyFrame, studyNews, studyPrompt, studying } from '../../../game/study';
 import { cardOnRow, hideFoeCard } from './foeCard';
 import { foeName } from './foeNames';
 import { askRoomFor, keepItOff, renderInsights } from './insightsTab';
 import { initLearnt, learntFrame } from './learnt';
+import { drawStudy } from './studySheet';
 import { placeTrack, unplaceTrack } from './trackPlace';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -107,6 +108,8 @@ function render(): void {
     if (open && k && insightLasts(id)) state.append(budgetBar(id));
     else state.textContent = open && studiedBefore(id) ? 'Run out' : '';
     b.addEventListener('click', () => {
+      // (a finger's tap on its bar shows the bar's figure, and picks nothing)
+      if (barJustTapped()) return;
       sfx.click();
       picked = picked === id ? null : id;
       if (picked) $('#study .sd-said').textContent = '';
@@ -139,6 +142,7 @@ let tracked: string | null = null, promptShown = false;
 function frame(): void {
   studyFrame();
   learntFrame();
+  budgetTipFrame();
   const s = studying();
   const track = $('#study-track');
   const said = s ? `${s.foe}|${s.done}|${s.phase === 'walk' ? 'w' : 'r'}` : '';
@@ -205,6 +209,7 @@ screen({
       button.addEventListener('keydown', tabKeys);
     }
     initLearnt();
+    drawStudy();
     $('#study .in-keep').onclick = () => { sfx.click(); keepItOff(); };
     $('#study-track .st-stop').onclick = () => { sfx.click(); leaveStudy(); };
     const leave = $('#study-leave');

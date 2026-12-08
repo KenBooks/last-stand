@@ -4,7 +4,7 @@
 // and nearly gone: each bar's fill as drawn is its share left, no digit is on any bar, every bar is one size, and the
 // mouse over the half one shows its figure in the tooltip, gone again as it leaves. On the Study tab by touch, a tap
 // on a bar shows the figure and picks no row. Pictured: the three bars, and the tooltip over the half one.
-import { type Lab, type Pictured } from './lab';
+import { type Lab, type Pictured, boxOf, revealOf } from './lab';
 import { INSIGHT_DEFS } from '../../../src/data/insights';
 import { known } from '../../../src/game/insights';
 import { renderInsights } from '../../../src/ui/screens/study/insightsTab';
@@ -27,7 +27,7 @@ const PHONE_SCREEN = 600;
 
 /** A page point at the middle of `node`'s box. */
 function middleOf(node: Element): { x: number; y: number } {
-  const r = node.getBoundingClientRect();
+  const r = boxOf(node);
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
@@ -45,7 +45,7 @@ const CARD_LEAST = 0.9;
 function tipFault(): string | null {
   const card = document.getElementById('study-tip');
   if (!card) return 'no card in it';
-  const box = card.getBoundingClientRect();
+  const box = boxOf(card);
   if (box.width < 1 || box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) {
     return `its box ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},`
       + `${Math.round(box.bottom)} not within the window`;
@@ -77,8 +77,8 @@ function barsRead(lines: string[], problems: string[]): void {
       problems.push(`the Insights tab shows no bar for ${id}`);
       continue;
     }
-    const box = bar.getBoundingClientRect();
-    const fill = bar.querySelector<HTMLElement>('.ib-fill')!.getBoundingClientRect();
+    const box = boxOf(bar);
+    const fill = boxOf(bar.querySelector<HTMLElement>('.ib-fill')!);
     // (the fill lies inside the bar's border; the box is zoomed by the UI's scale, which its client width isn't)
     const inside = bar.offsetWidth > 0 ? box.width * (bar.clientWidth / bar.offsetWidth) : 0;
     const drawn = inside > 0 ? fill.width / inside : 0;
@@ -173,7 +173,7 @@ async function tapRead(lab: Lab, lines: string[], problems: string[]): Promise<P
     problems.push(`the Study tab shows no bar for ${half}`);
     return [];
   }
-  bar.scrollIntoView({ block: 'nearest' });
+  revealOf(bar);
   await lab.step(SETTLE);
   await lab.touchDown(middleOf(bar));
   await lab.touchUp();

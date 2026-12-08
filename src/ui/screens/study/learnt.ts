@@ -13,6 +13,8 @@ import type { EnemyId } from '../../../data/enemies';
 import { known } from '../../../game/insights';
 import { studyNews, studying } from '../../../game/study';
 import { drawPortrait, portrait, portraitMade } from '../../guide/portraits';
+import { shownBox } from '../../kit/press';
+import { shownIf } from '../../kit/shownOnPage';
 import { foeName } from './foeNames';
 
 /** how long it stays shown (s of the game's time), long enough to read its lines, and its fade (s: `.leaving`'s
@@ -39,7 +41,7 @@ let shownAt = -1;
 let fadedAt = -1;
 /** the canary's: the book it was last planted at */
 let plantedAt = '';
-/** its top as last written (css px) */
+/** its top as last placed (css px) */
 let placedTop = -1;
 
 const box = (): HTMLElement | null => document.getElementById('study-learnt');
@@ -51,24 +53,23 @@ export function learntShown(): { shown: boolean; text: string } {
   return { shown, text: b?.textContent?.replace(/\s+/g, ' ').trim() ?? '' };
 }
 
-/** The element `selector` names, if it shows. */
-function visible(selector: string): HTMLElement | null {
-  const element = document.querySelector<HTMLElement>(selector);
-  if (!element || element.classList.contains('hidden')) return null;
-  return element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? element : null;
-}
+/** Its top as placed (css px), read by its sheet (`studySheet.ts`). */
+export const learntTop = (): number => Math.max(0, placedTop);
 
-/** Its top: under the lowest of what stands over it. Written only as it changes. */
-function place(b: HTMLElement): void {
+/** The share of its time still to run (1 as it shows, 0 as its fade begins), the line along its foot. */
+export const learntLeft = (): number =>
+  shownAt < 0 || fadedAt >= 0 ? 0 : Math.max(0, Math.min(1, 1 - (G.time - shownAt) / LEARNT_FOR));
+
+/** Its top: under the lowest of what stands over it, each where it's drawn. */
+function place(_b: HTMLElement): void {
   let top = 0;
   for (const selector of UNDER) {
-    const element = visible(selector);
-    if (element) top = Math.max(top, element.getBoundingClientRect().bottom);
+    const element = document.querySelector<HTMLElement>(selector);
+    if (!element || element.classList.contains('hidden') || !shownIf(element)) continue;
+    const box = shownBox(element);
+    if (box.height >= 1) top = Math.max(top, box.bottom);
   }
-  const at = Math.round(top > 0 ? top + GAP : NO_TRACKER_TOP);
-  if (at === placedTop) return;
-  placedTop = at;
-  b.style.top = `${at}px`;
+  placedTop = Math.round(top > 0 ? top + GAP : NO_TRACKER_TOP);
 }
 
 /** Its words for `id`: the foe, its terms, and whether it's on. */
@@ -111,8 +112,6 @@ function show(b: HTMLElement, id: EnemyId): void {
   b.style.setProperty('--sl-ms', `${LEARNT_FOR}s`);
   placedTop = -1;
   place(b);
-  // (slid in from over its place once it's laid out there)
-  void b.offsetWidth;
   b.classList.add('in');
   sfx.waveClear();
 }
