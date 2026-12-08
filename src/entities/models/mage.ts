@@ -1862,11 +1862,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   }
 
   return {
-    root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, palm, heldGlow, height: 2.0,
-    carried: [staff],
-    sitHands: floor => ({ before: 0, after: floor && armed ? 1.05 : 0 }),
-    get fists() { return armed && !fp ? [{ hand: 'right' as const, ...fistOn(handR, staff, STAFF_R) }] : []; },
-    cloths,
+    root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, palm, height: 2.0,
+    cloths, held: [staff],
     // (the longcoat, the shirt's red at the throat and the linings: his oxblood)
     dye: new Dye('red').cloth(coat, coatD, shirt, lining, hoodLining, hoodWool, skirt),
     setHair: heads.setHair,

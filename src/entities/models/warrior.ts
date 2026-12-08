@@ -4561,10 +4561,8 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
 
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, arm: ARM, animate, tip, palm, height: 2.05, setGear, dye,
-    ...heads,
-    carried: [grip, gripL, shield],
-    // A two-hander has its own pickup in the seat's hand stages.
-    get restGear() { return (held && held.off == null) || offHeld || shield.visible ? restGear : undefined; },
+    held: [...weapons.values()].map((w) => w.group),
+    setHair: head.setHair,
     get swing() { return side; },
     swung: struck,
     get swingKeyed() { return keyed; },
