@@ -56,12 +56,43 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `collision.ts`: a rooted foe stands as a guard that stands does (`stands`): the others are pushed off it and the hero slides round it, as round the dummy. Pushed as any foe, a rooted husk in a pack was moved 10 to 18 cm by those closing round it (`lab snarebloom`, 0 cm now).
 - `culls.ts`: every cull or merge of what's drawn that can be held off live registers its hold there (`registerCull`: what doorways hide, the grass behind walls, the hall's heroes as one), and `lab village --only sweepWithinBudgets` holds the frame with them all to the frame with none from every stand of its sweep (`docs/agents/village.md`). A new one registers too, or nothing checks that it hides only what isn't seen.
 - `curiosLectern.ts`, `decor/`, `decorKit.ts`, `decorPieces.ts`, `homeDecor.ts`, `homeDesk.ts`, `homeFurniture.ts`, `registerSketches.ts`, `shopDecor.ts`: Odo's curios, the pieces' models, their rooms and the register's sketches: read [`docs/agents/curios.md`](../../docs/agents/curios.md) before changing any of them.
+- `cutGems.ts`: a gem is cut as a stone (from Victor's review of #1114: "Gems look like candy"; Odo's bowl, his display
+  table's tray, rings and amulet): a brilliant, an oval, an emerald's step cut or a cabochon, each facet its own flat
+  face shaded apart in its vertices' colour, deep and saturated or, now and then, bright (never between: an even
+  spread of shades read flat), the girdle and the pavilion dark. A brilliant's table is a mosaic, from a point off its
+  middle to three pieces of each side, each its own shade: a dark wedge to each corner read as a pinwheel sweet still
+  (Kenneth: "yeah fix the gems"). A few of a brilliant's facets flash a spectral colour (its fire, a diamond's twice
+  as often), an oval's table and crown are dark across its middle (its bow-tie), and a step cut's table is framed by
+  its steps' reflections, its bands light and dark in turn (its pavilion one band, unseen on the velvet, to keep the
+  room's triangles). Its finish is 0.3 rough, 0.25 metal, its bright facets glowing 0.75 of the ramp: at 0.12 and 0.5,
+  glowing whole, the tray's stones sparkled standing and walking (Victor's review: "Too much sparkles"; `lab sparkle
+  --places merchant` read three flicker 0.62 to 0.66, none now). The engine's specular anti-aliasing (#1137, the
+  bottles) widens a highlight by the normals a pixel covers, which a flat facet's never spread, so a cut stone is kept
+  from sparkling by its own roughness. The tray's silver went from 0.24 to 0.36 rough for its rim's glare. The shop is lit
+  by candles, so a stone glows a little of its own, each facet its own share: the engine's glow is the material's
+  colour times its glow map, never its vertices', so a facet's uv picks a step of a 16 by 1 grey ramp
+  (`emissiveMap`, shared). Glowing even over the stone, as the lathed ones did at 0.28, is what read as sweets. One
+  material a tint (`GemMaterials`), 80 to 96 triangles a stone where a lathe's was 64. `lab odogems` reads each.
 - `destructible.ts`, `risenGraves.ts`: the breakable props (what tramples them, the yard's fence) and the Ossuary Cantor's risen gravestones: read [`docs/agents/props.md`](../../docs/agents/props.md) before changing one.
 - `door.ts`, `doorFaces.ts`, `doorGlow.ts`, `doorIron.ts`, `doorKit.ts`, `doorLook.ts`: the houses' doors, both faces, each house's style, their own look and their glow near the hero: read [`docs/agents/doors.md`](../../docs/agents/doors.md) before changing a door (what shone through or off it, what each part costs, `lab doors`).
 - `doorways.ts`: under the Rust engine the cull is run round its frame by `cullForEngine` (three's hooks on the scene's render aren't run there: `src/engine/AGENTS.md`); what it leaves out casts no sun shadow in that frame.
 - `doorways.ts`: what a doorway hides, for every building walked into whose walls stand whole round it. Each declares its doorway as data (`Doorway`: its sill, the way out, its width, height and the wall's depth, the building's box, its room and what's inside; `whole()`, whether its walls and roof are drawn whole now) and adds it (`addDoorway`): with the camera inside, what stands outside is drawn only where the doorway shows it; from outside, what's inside. The hall of heroes' is `hallPortal.ts`, all of its own it has. A new building walked into adds its doorway and is culled with no code of its own, held to the frame drawn whole from every stand by `lab village --only sweepWithinBudgets`.
+- `gemTray.ts`: Odo's stones lie on a silver salver on his counter, on a burgundy velvet pad, one in the middle and
+  six round it, tables up (from Kenneth's play of #1114: "they are a little small, maybe they should be placed on a
+  silver plate or something, just laying on the counter"). In a dark wooden bowl sunk in the counter, heaped and half
+  the size, the stones were specks from the counter and hidden over its lip. Its rim is engraved with a running scroll
+  (a 1024 by 64 picture as the silver's map, the rim's crest the outline's middle point so the band sits in the
+  picture's middle whichever way up it's laid). Turned 32 times round with no underside and no floor under the
+  velvet, tray and pad are 512 triangles and two draws: turned whole 48 times round they were 1536, and the shop
+  passed its budget (`lab shop`). Odo's stone lies at the ring's front: taken from his side, his hand hid it and the
+  stones behind it from the hero's eye, so `lab odogems` reads it in his hand once lifted clear of the tray, and
+  `lab odo` reads his hand against the velvet (it comes no lower over it than 3.4 cm, taking a stone by its top).
 - `ground.ts`, `walkPath.ts`, `wall.ts`, `collision.ts`: a place may have two floors (`Relief.upper`: the Homestead's loft, `docs/agents/village-rooms.md`). The floor the bodies stand on is a flag set by the hero's feet (`standAt`; the house is his alone), read by `groundHeight`, `reliefNow` (the engine's legs take the relief again as it changes), the walls' keep-ins (`Part.aloft`), the obstacles (`Obstacle.aloft`) and the walk planner (a grid for each floor, its way between them up the stair's points, `walkPath(..., toFloor)`); a read on the other floor goes through `onStorey`. A wall part used `'keep'` keeps bodies off alone (the camera and arrows pass it), and a part's `passes` lets a cast through while it says so (the loft's deck while the hero stands under it). The planner's grid is 0.25 m in a room (`SMALL`): at 0.5 m a gap a body walks with its margin to spare could fall between two rows.
 - `houses.ts`, `houses/`: each house's room built by its file (`build(group)`), found by the folder and matched to its data (`data/houses/<id>.ts`) by id; a house with data and no build fails as the village is built (`builderOf`). What every room has (walls, roof, door, sign, bookcase, chandelier) is the kit, `rooms.ts`.
+- `houses/merchant.ts`: the counter's and the display table's oiled oak (`oiledWood`) is matt, 0.85 rough: at 0.32,
+  times its map's own 0.8, it was near a mirror, and each ridge of the grain's normal map caught a light as a long
+  line along the planks (from Kenneth's play: magenta and gold streaks round the gems and the crown's stand; main's
+  too). With no normal map it read as one soft highlight, which named the cause. `lab odogems` pictures both tops.
 - `houseScene.ts`: a house of two rooms (the Homestead's Hall of Records and living room) joined into one scene, its walls, obstacles and seats in the inner room's frame, the walls between cut away together: [`docs/agents/village-rooms.md`](../../docs/agents/village-rooms.md)'s A house of two rooms. What a room builds that reads the world is told again once the room is moved: its fires by `firesMoved` (`fire.ts`), without which the Hall of Records' hearth stood dark from #1076, its flames' shader, its coals' glow and its sparks told a place 7.8 m back in the living room (`lab village --only firesWhereTheyStand`).
 - `navigation.ts`: a field's heap holds each entry's cost as it was pushed (`heapCost`), and an entry whose cell has
   got cheaper since is passed over as it pops (#1243). Ordered by `cost[cell]`, which a later relaxation lowers in

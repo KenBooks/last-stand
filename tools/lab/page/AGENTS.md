@@ -156,6 +156,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   its own: each boot rolls its own, and the first A/B's Thornwood lines differed for two arenas, not for the change.
   Its first use was the review of #1243 (the heap keyed by the cost pushed): on the lent 4080 laptop a field took
   1.05 to 3.5 ms on main, a big foe's three times a small one's, and 0.55 to 0.83 ms with it, every hash the same.
+- `odoGems.ts`: the bowl's gems are 5 px each from the game's own cameras over the shoulder or from above, the hero
+  or the hanging candles' ring before them, so the camera is aimed at the bowl itself (`aimAt`, `EYES`); and a frame
+  drawn again at the same moment differs in some 7000 px (the grain, the candle), so it's drawn twice and what differs
+  between the two is left out of what a gem changes (`steadyFrame`). Its pictures are read off the frame drawn from
+  that camera (`pictureBowl`): `lab.screen` steps frames first, and the game's camera went back behind the hero, every
+  picture the dark room.
 - `odoHands.ts`, `odoLedger.ts`: a hand's skin is posed as it's drawn, by dual quaternions (`dualSkinned`, `dqsBlend`'s
   sum): a `Vec4` sum must start at `(0, 0, 0, 0)`, as its constructor's w is 1, and with the dual part's w off by one
   every point read 1.6 m off its hand. Each point is checked to lie on its hand (`SKIN_REACH`), which caught it; with it
