@@ -71,7 +71,7 @@ Use `--parts eyes,seated,touch,cost,boost,ways,turnback,pickups,broomback` to ru
   and never called him back. Neither part asks him to sweep by the stools, as his day does (`sweepAsked` in
   `page/keeperFurniture.ts`): a part's minute need not hold a sweep. Still open: `ways` fails on his feet striking
   each other (4 to 5 cm apart) at a pivot by the small table, on 9ef9fc521 too, the gait's crossing at a slow walk's
-  first steps (`src/world/AGENTS.md`).
+  first steps (`docs/agents/tavern.md`).
 
 For a landscape phone viewport, run `npm run lab -- tavern --parts touch --screen 844x390@3`.
 The other layout sizes are `1024x700@1`, `1920x1080@1`, `1180x820@2`, and `820x1180@2`.
