@@ -5,7 +5,7 @@ import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
 
 const STATE: Steps = {
-  order: 243,
+  order: 253,
   open: openTrack,
   close: closeTrack,
   check: (canary, lab) => trackChecked(lab, 'studyTrackTouch', canary),

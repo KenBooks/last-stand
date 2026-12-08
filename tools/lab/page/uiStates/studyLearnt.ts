@@ -5,7 +5,7 @@ import { caught } from '../uiKit';
 import type { Steps } from '../uiKit';
 
 const STATE: Steps = {
-  order: 241,
+  order: 251,
   open: (lab) => openLearnt(lab, false),
   close: closeLearnt,
   check: (canary, lab) => learntChecked(lab, 'studyLearnt', canary),
