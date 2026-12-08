@@ -174,6 +174,8 @@ const combatOutput = (): GainNode => ctx === live && mix ? mix.combat : master!;
 
 /** The shared context (null before boot or where WebAudio is missing), for the music (`core/music.ts`). */
 export const audioContext = (): AudioContext | null => live;
+/** How many live voices are held with no end set now (tools/lab `hushed`). */
+export const heldVoices = (): number => budget.held();
 
 /** Live effects after the pause fade, including UI sounds, for the lab's analyser. */
 export const effectsOutput = (bus: 'combat' | 'effects'): GainNode | null => mix?.[bus] ?? null;
