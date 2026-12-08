@@ -29,6 +29,11 @@ in its alphabetical place, never at the end.
   mean tint, over the screen's middle: the engine draws the HUD's panels on its canvas, the grain is coloured pixel
   by pixel, and the grade tints shadows cool and highlights warm after the look, so on the village's square
   saturation 0 kept 0.36 of the colour with the look plainly grey on screen.
+- `rustRange.ts`: a ball 6 m before the camera drawn by its range alone (whole, a third, none, whole again), each
+  read by the engine's triangle count against a frame without it, within 64 (#1275: a range set alone reached
+  nothing, and the stash's coins stood whole under the shut lid). A range of none must draw nothing: a record's
+  count of 0 is the whole geometry to the engine. Its canary writes the range into `drawRange`'s fields, which
+  nothing is told of: the ball must still be drawn whole.
 - `rustWingSeam.ts`: the roofs' map where a wing meets its cottage is read off the map itself (`roofsMapAt` in
   `src/core/sight.ts`), along the wall they share and a step either side: `lab houserule` reads the frame in
   8 px blocks, and held every view with the hall's wall opened in two slivers a pixel high along that wall

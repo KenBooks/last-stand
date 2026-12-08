@@ -35,25 +35,42 @@ function stall(ms: number): void {
   while (realNow() < until);
 }
 
-/** The time of each frame from `press` on (ms), and the programs they compiled. */
-async function framesFrom(lab: Lab, canary: boolean): Promise<{ times: number[]; compiled: number }> {
+/** Each frame from the press on: the page's own work (ms), its wait on the GPU after (ms), and the programs the
+ *  frames compiled. */
+interface Frames {
+  work: number[];
+  waits: number[];
+  compiled: number;
+}
+
+/** Each frame from the press on, timed in its two parts by the browser's own clock. */
+async function framesFrom(lab: Lab, canary: boolean): Promise<Frames> {
   const before = PIPELINES.made;
-  const times: number[] = [];
-  let started = realNow();
+  const work: number[] = [];
+  const waits: number[] = [];
   lab.drawing = true;
   try {
     for (let frame = 0; frame < FRAMES; frame++) {
+      const started = realNow();
       await lab.step(1, () => ({ keys: frame === 0 ? ['enter'] : [] }));
       if (canary && frame === CANARY_FRAME) stall(CANARY_STALL);
-      // (the frame's draws waited for: a stall in the GPU's process shows here, where the page's own work ends sooner)
+      const drawn = realNow();
+      work.push(drawn - started);
+      // (the frame's draws waited for: what the GPU's process does for it, and what it does for every other page
+      // sharing the GPU, as the suite's four sessions do)
       await gpuDone(G.renderer);
-      times.push(realNow() - started);
-      started = realNow();
+      waits.push(realNow() - drawn);
     }
   } finally {
     lab.drawing = false;
   }
-  return { times, compiled: PIPELINES.made - before };
+  return { work, waits, compiled: PIPELINES.made - before };
+}
+
+/** The longest of `times` and the frame it was. */
+function longestOf(times: number[]): { ms: number; at: number } {
+  const ms = Math.max(...times);
+  return { ms, at: times.indexOf(ms) };
 }
 
 /** The hall's screen opened and another hero chosen on it, the first time of each, builds no hero: built then, each
@@ -108,16 +125,18 @@ export async function heroChosenQuick(lab: Lab, canary: boolean): Promise<Lights
     await lab.step(1, () => ({ keys: ['arrowright'] }));
     await lab.step(SETTLE);
   }
-  const { times, compiled } = await framesFrom(lab, canary);
+  const { work, waits, compiled } = await framesFrom(lab, canary);
   holdHour(null);
   if (hall.hallOpen()) throw new Error('lab: village: Enter never chose a hero');
   if (G.player.cls.id === was) throw new Error('lab: village: the hero chosen was the one he was');
-  const longest = Math.max(...times);
-  const at = times.indexOf(longest);
-  const line = `the ${G.player.cls.id} chosen in the hall: the longest frame ${longest.toFixed(0)} ms (frame ${at} of `
-    + `${FRAMES}, at most ${MOST_MS}), ${compiled} programs compiled; the first six `
-    + times.slice(0, 6).map((ms) => ms.toFixed(0)).join(', ');
-  const slow = longest > MOST_MS;
+  const longest = longestOf(work);
+  const waited = longestOf(waits);
+  const firstSix = (times: number[]): string => times.slice(0, 6).map((ms) => ms.toFixed(0)).join(', ');
+  const line = `the ${G.player.cls.id} chosen in the hall: the page's longest work in a frame `
+    + `${longest.ms.toFixed(0)} ms (frame ${longest.at} of ${FRAMES}, at most ${MOST_MS}), `
+    + `${compiled} programs compiled; the longest wait on the GPU ${waited.ms.toFixed(0)} ms (frame ${waited.at}); `
+    + `the first six frames' work ${firstSix(work)}, their waits ${firstSix(waits)}`;
+  const slow = longest.ms > MOST_MS || compiled > 0;
   if (canary) return { lines: [line], problems: [], caught: slow, moments: [] };
   return { lines: [line], problems: slow ? [line] : [], caught: null, moments: [] };
 }

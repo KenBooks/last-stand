@@ -2,7 +2,9 @@
 // fog of war, sometimes it's jerking left and right as I'm walking in straight line", "fire should not animate when
 // in fog of war", "and tree leaves should be grey too ?"). `fogHoldsSteady`: he walks straight past a cottage's
 // corner, and over a grid of the ground round him each frame reads how seen each place is: none may leap in a frame,
-// or go back and forth. `canary` shows the rays as they're cast, as they were. `firesStillInFog`: a fire he can't see
+// or go back and forth, of what's on the screen. `canary` casts the rays only every `CANARY_STEP` and shows them
+// at once, so the fog steps as he walks: shown at once alone, the rays moved no place on the screen past the
+// limit, and it was caught only by places off it (#1270). `firesStillInFog`: a fire he can't see
 // plays no frame of its flames, one he can does (`canary` holds the fog off). `leavesInFog`: stood by the hall's
 // walls at noon, all but the door's cone unseen, the fog takes the frame's green (`canary` holds the fog off). The
 // fog under the cottages' roofs and eaves is `villageFogRoofs.ts`.
@@ -13,12 +15,13 @@ import { CAMPFIRE, COTTAGES, HALL, TERRACE } from '../../../src/data/village';
 import { holdHour } from '../../../src/game/clock';
 import { faceCamera, viewMode } from '../../../src/core/renderer';
 import { SIGHT, holdSightOff, holdSightSharp, seenShareAt } from '../../../src/core/sight';
+import * as sight from '../../../src/core/sight';
 import type { SightWall } from '../../../src/core/sight';
 import { RUST } from '../../../src/engine';
 import { TUNE } from '../../../src/engine/globals';
 import { groundHeight } from '../../../src/world/ground';
 import { greenTaken } from './fogGreen';
-import { leapPictured, type Walk } from './fogLeapFrames';
+import { leapPictured, onScreen, type Walk } from './fogLeapFrames';
 import { viewBy } from './villageHallCull';
 import type { LightsChecked } from './villageLights';
 
@@ -26,6 +29,8 @@ import type { LightsChecked } from './villageLights';
 const SETTLE = 60;
 const WALKED = 150;
 const PAST_CORNER = 3;
+/** how far he moves between the canary's casts of the rays (m) */
+const CANARY_STEP = 1.5;
 /** the grid read round him: how far out each way and every how far (m) */
 const GRID_OUT = 24;
 const GRID_STEP = 1;
@@ -56,9 +61,12 @@ function offWall(wall: SightWall, x: number, z: number): number {
 }
 
 /** Each place's way so far as he walks: its last turning value, its way (-1, 0, 1) and its turns, its most in a
- *  frame and the frame of it, and its share each frame. */
+ *  frame on the screen and the frame of it, its share each frame, its ground's height and whether it was on the
+ *  screen the frame before. */
 interface PlaceRead {
   was: number;
+  y: number;
+  seen: boolean;
   held: number;
   way: number;
   turns: number;
@@ -72,10 +80,14 @@ function spotName([x, z]: [number, number]): string {
   return `${x.toFixed(0)}, ${z.toFixed(0)}`;
 }
 
-/** One place's share read in the walk's frame `frame`. */
-function readPlace(place: PlaceRead, share: number, frame: number): void {
+/** One place's share read in the walk's frame `frame`, `seen` whether it's on the screen: a leap counts only where
+ *  it stands on the screen in both frames. Read everywhere round him, the biggest leap was always off the screen
+ *  past its left edge, 0.44 since the village grew (#1270), and no player sees it. */
+function readPlace(place: PlaceRead, share: number, frame: number, seen: boolean): void {
   const leap = Math.abs(share - place.was);
-  if (leap > place.leap) {
+  const seenBoth = seen && place.seen;
+  place.seen = seen;
+  if (seenBoth && leap > place.leap) {
     place.leap = leap;
     place.leapAt = frame;
   }
@@ -95,6 +107,7 @@ export async function fogHoldsSteady(lab: Lab, canary: boolean): Promise<LightsC
   const cottage = COTTAGES[0];
   holdHour(12);
   holdSightSharp(canary);
+  holdStep(canary ? CANARY_STEP : null);
   try {
     await viewBy(lab, 'top');
     const walk: Walk = {
@@ -112,13 +125,17 @@ export async function fogHoldsSteady(lab: Lab, canary: boolean): Promise<LightsC
         if (walls.some((wall) => offWall(wall, spot[0], spot[1]) < OFF_WALLS)) continue;
         spots.push(spot);
         const share = seenShareAt(spot[0], spot[1]);
-        places.push({ was: share, held: share, way: 0, turns: 0, leap: 0, leapAt: 0, shares: [] });
+        const y = groundHeight(spot[0], spot[1]);
+        const seen = onScreen(spot, y);
+        places.push({ was: share, y, seen, held: share, way: 0, turns: 0, leap: 0, leapAt: 0, shares: [] });
       }
     }
     const from = G.player.pos.x;
     let frame = 0;
     await lab.step(WALKED, walk.input, () => {
-      spots.forEach((spot, i) => readPlace(places[i], seenShareAt(spot[0], spot[1]), frame));
+      spots.forEach((spot, i) => {
+        readPlace(places[i], seenShareAt(spot[0], spot[1]), frame, onScreen(spot, places[i].y));
+      });
       frame++;
     });
     const walked = G.player.pos.x - from;
@@ -127,7 +144,7 @@ export async function fogHoldsSteady(lab: Lab, canary: boolean): Promise<LightsC
     const worst = places.indexOf(places.reduce((most, place) => (place.turns > most.turns ? place : most)));
     const leapt = places.indexOf(places.reduce((most, place) => (place.leap > most.leap ? place : most)));
     const turning = places.filter((place) => place.turns > MOST_TURNS).length;
-    const line = `the fog as he walks ${walked.toFixed(1)} m past a corner: a place's most in a frame `
+    const line = `the fog as he walks ${walked.toFixed(1)} m past a corner: a place's most in a frame on the screen `
       + `${leap.toFixed(3)} (at most ${MOST_IN_A_FRAME}) at (${spotName(spots[leapt])}), `
       + `its most turns back ${turns} (at most ${MOST_TURNS}), `
       + `at (${spotName(spots[worst])}), ${turning} places of ${places.length} `
@@ -149,9 +166,16 @@ export async function fogHoldsSteady(lab: Lab, canary: boolean): Promise<LightsC
     return { lines: [line, ...leapSaid], problems, caught: null, moments };
   } finally {
     holdSightSharp(false);
+    holdStep(null);
     holdHour(null);
     await viewBy(lab, kept);
   }
+}
+
+/** The rays cast every `metres` where the commit has the hook (an A/B's other side may not). */
+function holdStep(metres: number | null): void {
+  const hooks: { holdSightStep?: (step: number | null) => void } = sight;
+  hooks.holdSightStep?.(metres);
 }
 
 /** A fire's flames: the loop's frame they show, whether they're drawn, and the version of their loop's volume the

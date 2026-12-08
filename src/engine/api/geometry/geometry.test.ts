@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { Mat4, Vec3 } from '../math/index.ts';
 import { Attribute, InstancedAttribute, floats, indexOf } from './attribute.ts';
 import { Geometry, InstancedGeometry } from './geometry.ts';
+import { takeChanged } from '../changes.ts';
 import { assertNear } from '../shapes/testing.ts';
 
 test('a plain array is made a Float32Array; floats always copies', () => {
@@ -76,6 +77,23 @@ test('versions: replacing an attribute or the index moves version, the range and
   instanced.instanceCount = 5;
   assert.equal(instanced.rangeVersion, 1);
   assert.ok(instanced.isInstancedGeometry && instanced.isGeometry);
+});
+
+test('a range set is noted as changed, and set again to what it is notes nothing (#1275)', () => {
+  const geometry = new Geometry();
+  takeChanged();
+  geometry.setDrawRange(0, 6);
+  assert.ok(takeChanged().has(geometry));
+  geometry.setDrawRange(0, 6);
+  assert.ok(!takeChanged().has(geometry));
+  assert.equal(geometry.rangeVersion, 1);
+  geometry.addGroup(0, 3, 0);
+  assert.ok(takeChanged().has(geometry));
+  geometry.clearGroups();
+  assert.ok(takeChanged().has(geometry));
+  const instanced = new InstancedGeometry();
+  instanced.instanceCount = 4;
+  assert.ok(takeChanged().has(instanced));
 });
 
 test('moves and bounds: translate, scale, the box and the sphere follow', () => {

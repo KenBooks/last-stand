@@ -39,10 +39,20 @@ function frameNow(lab: Lab): ImageData {
   return readOpaque({ left: 0, top: 0, width: innerWidth, height: innerHeight });
 }
 
-/** Where `spot` stands on the screen, as shares of its width and height from its top left (0 to 1 inside it). */
-function screenShare([x, z]: [number, number]): { across: number; down: number } {
-  const projected = new Vec3(x, groundHeight(x, z), z).project(G.camera);
+/** Where `spot` stands on the screen, as shares of its width and height from its top left (0 to 1 inside it);
+ *  `y` its ground's height where it's known. */
+function screenShare([x, z]: [number, number], y = groundHeight(x, z)): { across: number; down: number } {
+  const projected = scratchPlace.set(x, y, z).project(G.camera);
   return { across: (projected.x + 1) / 2, down: (1 - projected.y) / 2 };
+}
+
+/** the place projected, kept: every place round him is read each frame of the walk */
+const scratchPlace = new Vec3();
+
+/** Whether `spot`, its ground at `y`, stands on the screen now. */
+export function onScreen(spot: [number, number], y: number): boolean {
+  const { across, down } = screenShare(spot, y);
+  return across >= 0 && across <= 1 && down >= 0 && down <= 1;
 }
 
 /** Where `spot` stands on the screen, said: inside it, or off it and how far past its edge. */

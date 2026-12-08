@@ -40,8 +40,8 @@ export default {
     census: {
       kind: 'number',
       usage: 'n',
-      help: 'the sweep\'s n-th stand broken down by place, the draws each takes (with --only sweepWithinBudgets '
-        + '--ab: what one side draws more of there)',
+      help: 'the sweep\'s n-th stand broken down by place, the draws and triangles each takes (with --only '
+        + 'sweepWithinBudgets --ab: what one side draws more of there)',
     },
     since: {
       kind: 'text',
