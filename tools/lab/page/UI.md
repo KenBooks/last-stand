@@ -221,8 +221,10 @@ place, never at the end.
   measured along the line of sight, a thumb lying on a leaf turned 75 degrees read 39 mm off it. Mage and ranger
   read alike (one build of hand and arm); the fighter's differ. The heel is the nearer to the eye of the wrist and
   the thumb's root: a line crossing the paper from the thumb's root to its tip went unseen for a hold 6 to 10 mm
-  in, the heel behind the paper caught it. Its canaries are planted as tunables (`plantedFound`), each set back
-  after its read.
+  in, the heel behind the paper caught it. Each thumb's nail is read as the angle between its last bone's +z and
+  the line from its tip to the eye (the sheet's node's origin), the open frames' worst at most 50 degrees: capped at
+  0.7 rad of roll the nails stood 84 to 90 degrees off, the owner's "nails pointing in the proper direction"; now 12
+  to 29. Its canaries are planted as tunables (`plantedFound`), each set back after its read; the nail's is that cap.
 - `uiVillageMapSheet.ts`: the map's parchment read off the engine's frame, its share of the sheet's box (the
   fixed map about 30%, the bare one 3%: the grass under it), read standing (walked with, it's seen through). The
   check read the names alone and passed while the map opened with no sheet (#1257). Its canary empties the

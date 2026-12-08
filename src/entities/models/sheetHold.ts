@@ -1,6 +1,6 @@
 // A hand holding a sheet of paper by its edge: the fingers flat on its back (hands.ts `layFlat`) and the thumb laid
-// flat along its face, its pad on the paper and its nail away from it (rolled onto its pad only so far:
-// `THUMB.rollMost`), as a map or a letter is held up to read.
+// flat along its face, its pad on the paper and its nail away from it, towards the eyes, as a map or a letter is
+// held up to read.
 // `pinch` (hands.ts) is a book's hold: its thumb goes round a board's end as round a spine, its knuckle bowed out
 // from the end. Round a sheet a millimetre thick that bowed the knuckle 6 cm out from the paper towards the eye, the
 // thumb's last bone coming back to the face behind it and lying on its side: through the hero's own eyes a ball with
@@ -17,15 +17,18 @@ const TIPWARD = new Vec3(0, -1, 0), NAIL = new Vec3(0, 0, 1);
 const OFF_FACE = new Vec3(0, 0, -1);
 /** the rolls tried either way round, and the halvings of the step about the best of them */
 const TRIED = 24, HALVINGS = 6;
-/** the thumb on the sheet: how much of its turn onto its pad its root takes, the bone after it the rest (all of it
- *  at the root wrung the skin of the ball of the thumb into a blade); the most its first bone may slope out of the
- *  hand's plane to reach the face (its sine); and how far its last bone presses back onto the paper (rad: a thumb
- *  holding a sheet bends back a little at its last joint, its pad flat); and the most it's rolled about its length
- *  onto its pad (rad). Turned the whole way, its nail square out of the face (1.9 rad on a mage's hand), the skin of
- *  the web between it and the index finger, blended between the thumb's root and the palm, folded through itself, and
- *  through his own eyes dark jagged facets stood at the root of each thumb (from play: "mage hand terrible"); rolled
- *  0.7 at most it lies a little on its side on the paper, as a thumb pinching a sheet does, and the fold is gone */
-const THUMB = tunable('sheetThumb', { rootRoll: 0.3, slopeMost: 0.8, press: 0.12, rollMost: 0.7 });
+/** the thumb on the sheet: how much of its turn onto its pad its root takes and how much its last bone, the bone
+ *  between them the rest; the most its first bone may slope out of the hand's plane to reach the face (its sine); how
+ *  far its last bone presses back onto the paper (rad: a thumb holding a sheet bends back a little at its last joint,
+ *  its pad flat); and the most it's rolled about its length onto its pad (rad). The whole turn (1.9 rad on a mage's
+ *  hand) puts its nail square out of the face, towards his eyes. Taken at the root, it wrung the skin of the ball of
+ *  the thumb into a blade; taken by the first two bones, the skin of the web between the thumb and the index finger,
+ *  blended between the thumb's root and the palm, folded through itself, dark jagged facets at the root of each thumb
+ *  through his own eyes (from play: "mage hand terrible"); capped at 0.7 to keep it whole, each thumb lay on its side
+ *  with its nail 84 to 90 degrees off his eyes, smooth sausages with no nail (from the owner: "hands need nails
+ *  pointing in the proper direction, this is the biggest fail now"). Taken at the last joint alone, the web isn't
+ *  wrung and the nail faces him (27 degrees off: `lab ui --states villageMapHeld` reads it, its canary the cap) */
+const THUMB = tunable('sheetThumb', { rootRoll: 0, tipRoll: 1, slopeMost: 0.8, press: 0.12, rollMost: Math.PI });
 /** the grip, by the hand's own size (a fighter's is a quarter larger than a mage's: at a mage's 12 mm before the
  *  palm, his knuckles and the ball of his palm stood through the paper, his fingers over the map): how far before
  *  the palm the sheet lies, over his stoutest finger's half-thickness (at 1.15 a glove's palm and a wrist's
@@ -57,7 +60,7 @@ function turnOnto(h: Hand, roll: number): void {
     else _rest.copy(_rolled[n - 1]).multiply(h.thumb.j[n].quaternion);
     _swing.setFromUnitVectors(_way.copy(TIPWARD).applyQuaternion(_rest), _ways[n]);
     _rolled[n].copy(_swing).multiply(_rest);
-    const share = n === 0 ? THUMB.rootRoll : n === 1 ? 1 - THUMB.rootRoll : 0;
+    const share = n === 0 ? THUMB.rootRoll : n === 1 ? 1 - THUMB.rootRoll - THUMB.tipRoll : THUMB.tipRoll;
     if (share) _rolled[n].premultiply(_swing.setFromAxisAngle(_ways[n], roll * share));
   }
 }

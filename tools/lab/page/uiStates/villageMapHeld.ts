@@ -2,8 +2,8 @@
 // through his eyes (`../uiVillageMapHeld.ts`), the world seen through his arms as he holds it
 // (`../uiVillageMapArms.ts`), and a bare forearm where it meets his hand (`../uiVillageMapWrist.ts`).
 import {
-  closeVillageMapHeld, heldTooNarrow, openVillageMapHeld, VILLAGE_MAP_HELD_CANARY, VILLAGE_MAP_THROUGH_CANARY,
-  villageMapHeldCheck, villageMapHeldPictures,
+  closeVillageMapHeld, heldTooNarrow, openVillageMapHeld, VILLAGE_MAP_HELD_CANARY, VILLAGE_MAP_NAIL_CANARY,
+  VILLAGE_MAP_THROUGH_CANARY, villageMapHeldCheck, villageMapHeldPictures,
 } from '../uiVillageMapHeld';
 import { VILLAGE_MAP_ARMS_CANARY, villageMapArmsCheck } from '../uiVillageMapArms';
 import { VILLAGE_MAP_WRIST_CANARY, villageMapWristCheck } from '../uiVillageMapWrist';
@@ -11,7 +11,7 @@ import { plantsCaught } from '../uiKit';
 import type { Found, Steps } from '../uiKit';
 import type { Lab } from '../lab';
 
-const CANARIES = [VILLAGE_MAP_HELD_CANARY, VILLAGE_MAP_THROUGH_CANARY, VILLAGE_MAP_ARMS_CANARY];
+const CANARIES = [VILLAGE_MAP_HELD_CANARY, VILLAGE_MAP_THROUGH_CANARY, VILLAGE_MAP_NAIL_CANARY, VILLAGE_MAP_ARMS_CANARY];
 /** the wrists' canary, judged only on a hero with a bare forearm */
 const BARE_CANARIES = [VILLAGE_MAP_WRIST_CANARY];
 

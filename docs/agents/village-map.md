@@ -78,8 +78,10 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   with its leaf (`Hold.turn`) and leant back with it (`Hold.tip`): palm to the leaf's back, fingers in over it
   (`layFlat`), the side edge in the web of the hand, the thumb round it and flat on the paper's face
   (`holdSheet`), the heel of the hand and the wrist out beside the sheet: the thumb's root 9% of a leaf out past
-  the sheet's end (`HOLD.in` -0.09, about 10 mm) and the thumb laid 0.3 across towards the fingers
-  (`HOLD.splay` -0.3). Folded, the palms are turned in towards
+  the sheet's end closed (`HOLD.in` -0.09, about 10 mm) and 22% open (-0.22), and the thumb laid 0.3 across
+  towards the fingers (`HOLD.splay` -0.3). Open at 9% every knuckle stood 2 cm or more behind the paper, and
+  through the eyes each hand was a thumb on a stub (from the owner: "mage's hands dont look like hands at all");
+  at 22% the index's side rises up the sheet's edge beside the thumb's web. Folded, the palms are turned in towards
   each other with the concertina between them; open, they face the eyes. At the middle his wrists are under his
   eyes, his thumbs clear of the compass and of the names beside them (on the upper half, as the drop had them, a
   fighter's thumbs lay over the compass and his fingertips over the top edge).
@@ -142,9 +144,21 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   the hand's rim (`forearmRolled`, its own chain of ten joints, `Wrist.bare` in `wrist.ts`), its tube ringed
   along the turn (`bareRings`): the skin at the rim lies 2.7 mm at most from the hand, from 9.7 (the turn alone,
   its tube ringed as before) and 57 with each joint a third turned, the old chain's share there.
-- **The thumb lies part way onto its side, not onto its pad** (`THUMB.rollMost` in `sheetHold.ts`, 0.7 rad): rolled
-  the whole 1.9 rad its pad asked to lie flat on the paper, the web between thumb and index folded through itself,
-  dark jagged slivers at each thumb's root on every hero (from play: "mage hand terrible").
+- **The thumb is rolled onto its pad at its last joint, its nail towards his eyes** (`THUMB` in `sheetHold.ts`:
+  `tipRoll` 1, `rootRoll` 0, no cap). The whole turn is about 1.9 rad. Taken by the thumb's first two bones, the web
+  between thumb and index folded through itself, dark jagged slivers at each thumb's root on every hero (from play:
+  "mage hand terrible"); capped at 0.7 to keep the web whole, each thumb lay on its side, its nail 84 to 90 degrees
+  off his eye, and through the eyes the thumbs were sausages with no nail (from the owner: "hands need nails
+  pointing in the proper direction, this is the biggest fail now"). Taken at the last joint alone, the web isn't
+  wrung and each nail is 12 to 29 degrees off his eye (`lab ui --states villageMapHeld` reads it from each thumb's
+  last bone, at most 50 open; its canary is the 0.7 cap). The nails were tinted for hands seen side on: a plain
+  hand's was 0.14 of the way to the nail bed's pink and as rough as the skin, the mage's skin's own colour through
+  his eyes, so it's 0.3 now (`NAIL_PINK`, smoother); a fighter's was 0.6 of the way, a pale lilac plate stuck on
+  each thumb once it faced him, so it's 0.15 (`NAIL_PINK_NEAR`). Every open hand's nail was a square plate of one
+  colour ending at 0.8 of the tip's bone, a bulb of skin past it: turned to him it read as a decal (a review). It
+  has a cuticle's arc at its root, a rounded free edge at 0.86, and shading (`nailOutline`, `nailShade` in
+  `handShape.ts`: the fold over its root, its moon, its pale free edge, its side folds). A second review passed the
+  mage's and the ranger's nails and still read the warrior's as stuck on.
 - **What failed before, each an adversarial review's or the owner's words:**
   - `pinch` (a book's hold) on a sheet a millimetre thick: the thumb's knuckle bowed 6 cm off the paper ("does this
     look like normal hands to you? lol", "or more like a horror movie ?");

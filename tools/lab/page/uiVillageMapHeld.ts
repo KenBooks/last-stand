@@ -14,17 +14,22 @@
 //    eyes, aren't seen against a leaf from nearer behind it than a wrist is deep (the sheet lies a finger's
 //    thickness before his palm: held a third of a leaf in, the ball of each thumb and the wrist under it stood
 //    through the map, a review's "two-pronged claw on a pink stump"; held by its edge, the thumb's root a
-//    centimetre outside it, they're beside the sheet and the thumb comes round its edge).
+//    centimetre outside it, they're beside the sheet and the thumb comes round its edge);
+//  - each thumbnail towards his eye once the sheet is open: the nail's way off the line from it to the eye. Rolled
+//    part way onto its side (to keep the web between thumb and index from folding), its nail faced across the
+//    paper, and a thumb with no nail to be seen read as a sausage (from play: "hands need nails pointing in the
+//    proper direction, this is the biggest fail now").
 // On a screen whose sheet is too narrow for two hands (a phone held upright) the map opens before his eyes instead,
 // and what it holds there is that no hand came to it.
 // Run it for each hero (`--class`): their hands and arms differ. Its canaries: his hands left unturned while the
 // concertina is closed between them, their fingers through its leaves; and his hold put a third of a leaf in from the
-// sheet's ends, his thumbs through it.
+// sheet's ends, his thumbs through it; and each thumb rolled onto its pad no further than 0.7 rad, its nail
+// sideways (the hold of 374e02c7f).
 import { mapFitsHands, setVillageMap } from '../../../src/ui/villageMap';
 import { leavesShown } from '../../../src/ui/villageMapLeaves';
 import { viewMode } from '../../../src/core/renderer';
 import { G } from '../../../src/state';
-import { Vec3 } from '../../../src/engine/api/index.ts';
+import { Quat, Vec3 } from '../../../src/engine/api/index.ts';
 import type { Node } from '../../../src/engine/api/index.ts';
 import type { Digit, Hand } from '../../../src/entities/models/hands';
 import type { Lab, Pictured } from './lab';
@@ -41,6 +46,17 @@ export const VILLAGE_MAP_THROUGH_CANARY = {
   what: 'his hold a third of a leaf in from the sheet\'s ends',
 };
 const HELD_IN = { in: [0.3, 0.3], splay: [0.3, 0.3] };
+/** the third canary's problem, and what it plants */
+export const VILLAGE_MAP_NAIL_CANARY = {
+  name: 'its nail away from his eye',
+  what: 'each thumb rolled onto its pad 0.7 rad at the most',
+};
+const NAIL_SIDEWAYS = 0.7;
+/** a thumbnail lies on its last bone's +z (`handShape.ts` `nail`); the most it may face off his eye (deg), and the
+ *  frame from which the sheet is open in his hands */
+const NAIL = new Vec3(0, 0, 1);
+const NAIL_OFF_MOST = 50;
+const OPEN_FROM = 64;
 /** frames for the map to unfold in his hands or fold away (`HELD_TIME` in `ui/villageMap.ts`, and some), between two
  *  reads, and the frame from which his hands are on the sheet (before it they go down for it) */
 const HELD_FRAMES = 80;
@@ -80,6 +96,8 @@ interface HeldRead {
   /** the heel of each hand (its wrist, its thumb's root): how far before the paper the nearer of them is (m,
    *  negative behind it), or null where neither is seen against it */
   heel: Record<Side, number | null>;
+  /** each thumbnail's way off the line from it to his eye (deg) */
+  nail: Record<Side, number>;
 }
 
 const _ray = new Vec3();
@@ -153,6 +171,14 @@ function heelAgainst(eye: Vec3, wrist: Node, thumb: Digit, panels: Vec3[][]): nu
   return nearest;
 }
 
+/** How far `thumb`'s nail faces off the line from its tip to `eye` (deg). */
+function nailOff(eye: Vec3, thumb: Digit): number {
+  const last = thumb.j[thumb.j.length - 1];
+  const facing = NAIL.clone().applyQuaternion(last.getWorldQuaternion(new Quat()));
+  const toEye = eye.clone().sub(tipOf(thumb)).normalize();
+  return (Math.acos(Math.min(1, Math.max(-1, facing.dot(toEye)))) * 180) / Math.PI;
+}
+
 /** The points a finger is read at: its two outer joints and its tip. */
 function fingerPoints(finger: Digit): Vec3[] {
   const joints = finger.j.slice(1).map((joint) => joint.getWorldPosition(new Vec3()));
@@ -193,13 +219,14 @@ function readHeld(frame: number): HeldRead | null {
     left: [joints.shoulderL, joints.elbowL, joints.handL],
     right: [joints.shoulderR, joints.elbowR, joints.handR],
   };
-  const read = { frame, before: {}, stretch: {}, thumb: {}, heel: {} } as HeldRead;
+  const read = { frame, before: {}, stretch: {}, thumb: {}, heel: {}, nail: {} } as HeldRead;
   for (const side of SIDES) {
     const [shoulder, elbow, wrist] = arms[side];
     read.before[side] = fingersBefore(eye, hands[side], panels);
     read.stretch[side] = stretchOf(shoulder, elbow, wrist);
     read.thumb[side] = beforePaper(eye, tipOf(hands[side].thumb), panels);
     read.heel[side] = heelAgainst(eye, wrist, hands[side].thumb, panels);
+    read.nail[side] = nailOff(eye, hands[side].thumb);
   }
   return read;
 }
@@ -269,6 +296,13 @@ function handProblems(side: Side, reads: HeldRead[]): string[] {
       + `${placed(worst.heel[side] ?? 0)} it, at frame ${worst.frame} (${through.length} of ${on.length} reads): `
       + 'his wrist and the ball of his thumb stand through the map');
   }
+  const open = reads.filter((read) => read.frame >= OPEN_FROM);
+  const away = open.filter((read) => read.nail[side] > NAIL_OFF_MOST);
+  if (away.length) {
+    const worst = away.reduce((a, b) => (a.nail[side] > b.nail[side] ? a : b));
+    problems.push(`${VILLAGE_MAP_NAIL_CANARY.name}: his ${side} thumbnail faces ${worst.nail[side].toFixed(0)} degrees `
+      + `off his eye at frame ${worst.frame} (${away.length} of ${open.length} reads open, ${NAIL_OFF_MOST} at the most)`);
+  }
   return problems;
 }
 
@@ -299,8 +333,10 @@ function heldFound(reads: HeldRead[]): TouchFound {
     const onPaper = thumb === null ? 'off the sheet' : `${placed(thumb)} the paper`;
     const against = on.filter((read) => read.heel[side] !== null).length;
     const heel = against ? `seen against the paper in ${against} of ${on.length} reads` : 'beside the sheet throughout';
+    const nail = reads[reads.length - 1].nail[side].toFixed(0);
     return `  his ${side} hand: its fingers at the nearest ${placed(nearest)} the paper, its arm stretched `
-      + `${(stretch * 100).toFixed(1)}% at the most, its thumb's tip ${onPaper} once open, its heel ${heel}`;
+      + `${(stretch * 100).toFixed(1)}% at the most, its thumb's tip ${onPaper} once open, its nail ${nail} degrees `
+      + `off his eye, its heel ${heel}`;
   });
   return { lines, problems };
 }
@@ -325,14 +361,16 @@ async function plantedFound(lab: Lab, tunes: [string, number[]][]): Promise<Touc
   return planted;
 }
 
-/** The unfolding in his hands read; with the canary, again with his hands left unturned, and again with his hold a
- *  third of a leaf in from the sheet's ends. */
+/** The unfolding in his hands read; with the canary, again with his hands left unturned, again with his hold a
+ *  third of a leaf in from the sheet's ends, and again with his thumbs rolled onto their pads part way. */
 export async function villageMapHeldCheck(canary: boolean, lab: Lab): Promise<TouchFound> {
   const found = heldFound(await heldRead(lab));
   if (!canary) return found;
   const unturned = await plantedFound(lab, [['mapHold.turned', [0]]]);
   const heldIn = await plantedFound(lab, [['mapHold.in', HELD_IN.in], ['mapHold.splay', HELD_IN.splay]]);
-  return { lines: found.lines, problems: [...found.problems, ...unturned.problems, ...heldIn.problems] };
+  const sideways = await plantedFound(lab, [['sheetThumb.rollMost', [NAIL_SIDEWAYS]]]);
+  const planted = [...unturned.problems, ...heldIn.problems, ...sideways.problems];
+  return { lines: found.lines, problems: [...found.problems, ...planted] };
 }
 
 /** The unfolding in his hands pictured at its moments, the whole screen. */

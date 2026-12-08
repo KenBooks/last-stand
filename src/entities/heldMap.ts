@@ -37,7 +37,10 @@ const HELD_LEAST = 0.3;
  *  9% of a leaf out (about 10 mm) and 0.3 across. Held 0.3 of a leaf in, the hand was behind the paper from heel to
  *  fingertip and the sheet's plane cut it: through the eyes the paper's edge sliced the heel and the thumb's root
  *  off the fingers, and a mage's bare hand read as "a two-pronged claw on a pink stump", a ranger's glove as ragged
- *  ends (`lab ui --states villageMapHeld` reads each heel beside the sheet, its canary the old hold). The hands are
+ *  ends (`lab ui --states villageMapHeld` reads each heel beside the sheet, its canary the old hold). Drawn apart
+ *  it's 22% out: at 9% every knuckle stood 2 cm or more behind the paper and through the eyes the hand was a thumb
+ *  on a stub (from the owner: "mage's hands dont look like hands at all"); out there the index's side rises up the
+ *  sheet's edge beside the thumb's web, as a hand holding a sheet shows it to its own eyes. The hands are
  *  at the sheet's middle, a little under the fold across: there his wrists are under his eyes and his thumbs clear
  *  of the compass in its corner. Closed, they're all but upright: leant in 0.5 there, a fighter's wrist was bent 30
  *  degrees to its little finger's side and his wrappings were wrung into teeth (a review: "shredded"). Drawn apart
@@ -52,7 +55,7 @@ const HELD_LEAST = 0.3;
  *  the end of what had landed (its fingers before a landing leaf, its arm at full stretch short of its hold); and
  *  open hands laid up the packet's back ("nobody holds a folded packet that way") */
 const HOLD = tunable('mapHold', {
-  lean: [0.2, 0.7], in: [-0.09, -0.09], up: [-0.05, -0.05], splay: [-0.3, -0.3], turned: 1,
+  lean: [0.2, 0.7], in: [-0.09, -0.22], up: [-0.05, -0.05], splay: [-0.3, -0.3], turned: 1,
 });
 /** what his right hand's hold has over his left's: lean (rad), in from its end (a share of a leaf) and up (m), and
  *  its thumb's way out (rad).

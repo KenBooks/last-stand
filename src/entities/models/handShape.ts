@@ -167,7 +167,15 @@ const NAIL_DEPTH = 0.0009;
  *  digit's rounded end takes the last 40% of the segment: from 0.47 to 0.93 the nail lay on that, a lid over the
  *  tip wider than it was long (from play, of the thumb's: "should be positioned differently") */
 const NAIL_FROM = 0.26;
-const NAIL_TO = 0.8;
+const NAIL_TO = 0.86;
+/** an open hand's nail's outline and shade, shares of its length: its root's arc and its free edge's rounding, the
+ *  fold of skin over its root, where its moon is palest, and its pale free edge (`nailOutline`, `nailShade`). Ending
+ *  at 0.8 of the segment, a bulb of skin stood past the nail */
+const NAIL_ARC = 0.3;
+const NAIL_TIP_ARC = 0.25;
+const NAIL_FOLD = 0.16;
+const NAIL_MOON = 0.24;
+const NAIL_FREE = 0.16;
 const NAIL_HALF = 0.5;
 const NAIL_GRID = { across: 6, along: 7 };
 /** a coarse hand's nails (`setHandsCoarse`): a plate of four quads, 24 triangles a nail where 136 */
@@ -1120,9 +1128,10 @@ function nail(field: Field, own: Field, digit: DigitShape, bone: number, space: 
   const rows: number[][] = [];
   for (let a = 0; a <= NAIL_ALONG; a++) {
     const t = NAIL_FROM + (NAIL_TO - NAIL_FROM) * (a / NAIL_ALONG);
-    // (rounded at its root, as a nail's moon is)
-    const bed = shutThumb ? Math.sqrt(1 - 0.75 * Math.pow(2 * a / NAIL_ALONG - 1, 2)) : 1;
-    const across = half * bed * Math.sqrt(clamp((t - NAIL_FROM) / 0.1, 0.15, 1));
+    // (rounded at its root, as a nail's moon is; an open hand's in an arc at its root, the cuticle's, and a little
+    // at its free edge)
+    const bed = shutThumb ? Math.sqrt(1 - 0.75 * Math.pow(2 * a / NAIL_ALONG - 1, 2)) : nailOutline(a / NAIL_ALONG);
+    const across = half * bed * (shutThumb ? Math.sqrt(clamp((t - NAIL_FROM) / 0.1, 0.15, 1)) : 1);
     const row: number[] = [];
     for (let c = 0; c <= NAIL_ACROSS; c++) {
       const local = new Vec3(across * (2 * c / NAIL_ACROSS - 1), -t * l2, digit.width * 2);
@@ -1138,6 +1147,8 @@ function nail(field: Field, own: Field, digit: DigitShape, bone: number, space: 
         // The bed shows through the plate up to the pale free edge.
         const edge = Math.max(0, (a / NAIL_ALONG - 0.84) / 0.16);
         into.colours.push(0.87 + 0.13 * edge, 0.76 + 0.21 * edge, 0.74 + 0.21 * edge);
+      } else {
+        into.colours.push(...nailShade(a / NAIL_ALONG, Math.abs(2 * c / NAIL_ACROSS - 1)));
       }
     }
     rows.push(row);
@@ -1157,6 +1168,31 @@ function nail(field: Field, own: Field, digit: DigitShape, bone: number, space: 
     const next = (i + 1) % edge.length;
     into.quad(edge[i], edge[next], sunk[next], sunk[i]);
   }
+}
+
+/** An open hand's nail's half-width at `along` its length (0 its root, 1 its free edge), a share of its most: an arc
+ *  at its root as the cuticle's, its sides straight, a little rounded at its free edge. Straight from root to edge it
+ *  was a square plate, and turned to his eyes on the map it read as a sticker (an adversarial review: "a decal"). */
+function nailOutline(along: number): number {
+  const root = clamp(along / NAIL_ARC, 0, 1);
+  const tip = clamp((along - (1 - NAIL_TIP_ARC)) / NAIL_TIP_ARC, 0, 1);
+  return Math.sqrt(1 - (1 - root) * (1 - root) * 0.85) * Math.sqrt(1 - tip * tip * 0.35);
+}
+
+/** An open hand's nail's shade (red, green, blue: times its material's colour) at `along` its length and `out` from
+ *  its middle (0 to 1 at its sides): the fold of skin over its root dark, the moon after it pale, the bed's pink, the
+ *  free edge pale and the side folds darker. One colour all over, it read as paint on the thumb. */
+function nailShade(along: number, out: number): [number, number, number] {
+  const fold = 1 - clamp(along / NAIL_FOLD, 0, 1);
+  const moon = Math.max(0, 1 - Math.abs(along - NAIL_MOON) / NAIL_FOLD) * (1 - out * out);
+  const free = clamp((along - (1 - NAIL_FREE)) / NAIL_FREE, 0, 1);
+  const side = Math.max(0, out - 0.7) / 0.3;
+  const dark = 1 - 0.32 * fold - 0.18 * side;
+  return [
+    dark * (1 + 0.06 * moon + 0.1 * free),
+    dark * (0.95 + 0.1 * moon + 0.16 * free),
+    dark * (0.93 + 0.1 * moon + 0.18 * free),
+  ];
 }
 
 /** The nails' mesh as it's made. */
