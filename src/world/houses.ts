@@ -3,7 +3,7 @@
 // no list. Built once at boot, each into a group of its own, hidden till shown (`Arena.showRoom`); a house of two
 // rooms is one scene of both (houseScene.ts).
 import { Node } from '../engine/api/index.ts';
-import { ROOM_IDS, type RoomId } from '../data/houses';
+import { HOUSES, ROOM_IDS, type RoomId } from '../data/houses';
 import type { Room } from './rooms';
 import { joinHouses } from './houseScene';
 
@@ -22,6 +22,8 @@ function builderOf(id: RoomId): (group: Node) => Room {
 export async function buildRooms(pause: () => Promise<void>): Promise<Record<RoomId, Room>> {
   const rooms = {} as Record<RoomId, Room>;
   for (const id of ROOM_IDS) {
+    // (one built only as it's first needed is left: `roomBuilt`)
+    if (HOUSES[id].later) continue;
     // (a room a task: built at once, the four were one task of 1.4 s in a boot with the CPU 4 times slower)
     await pause();
     const group = new Node();
@@ -29,4 +31,12 @@ export async function buildRooms(pause: () => Promise<void>): Promise<Record<Roo
     rooms[id] = builderOf(id)(group);
   }
   return joinHouses(rooms);
+}
+
+/** House `id`'s room built alone into a group of its own (hidden till shown): one built only as it's first needed
+ *  (`House.later`, the Warden's Deep: `Arena.buildRoom`), a house of one room. */
+export function roomBuilt(id: RoomId): Room {
+  const group = new Node();
+  group.name = `room ${id}`;
+  return builderOf(id)(group);
 }
