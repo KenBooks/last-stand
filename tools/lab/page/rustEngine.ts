@@ -25,6 +25,8 @@ import type { QualityLevel } from '../../../src/data/quality';
 import { bindKnown, pressing, skillNamed } from './cast';
 import type { Frame } from './lab';
 import { enterRoom, leaveRoom, roomHere } from '../../../src/game/rooms';
+import { TAPE } from '../../../src/engine/tape';
+import { tapeReplayed, type TapeReplayed } from './tapeReplayed';
 import type { RoomId } from '../../../src/data/houses';
 
 export interface RustCommand {
@@ -63,6 +65,8 @@ export interface RustCommand {
   tune: Record<string, number[]>;
   /** the frame written down as a tape for the engine's own harness, its maps no larger than this a side (0: none) */
   capture: number;
+  /** with `capture`, the tape written as it was, the page's own records alone: its replay must be caught short */
+  canary?: boolean;
   /** the armour he wears, and the rarity of every item on him (Rare and up glow), as `Fixture` has them */
   wear?: Fixture['wear'];
   rarity?: Fixture['rarity'];
@@ -336,14 +340,9 @@ export async function rustEngine(lab: Lab, command: RustCommand): Promise<Report
   if (turned) lines.push(turned.line);
   if (turned) problems.push(...turned.problems);
   if (command.capture) {
-    // (the frame written down for the engine's own harness: the node side fetches `__rustTape` and saves it)
-    RUST.captureNext = command.capture;
-    lab.drawing = true;
-    await lab.step(1);
-    lab.drawing = drawing;
-    (window as unknown as { __rustTape: Blob | null }).__rustTape = RUST.tape;
-    RUST.tape = null;
-    if (!(window as unknown as { __rustTape: Blob | null }).__rustTape) problems.push('no tape was written');
+    const captured = await captureTape(lab, command, drawing);
+    lines.push(...captured.lines);
+    problems.push(...captured.problems);
   }
   if (!(of('draws') > 0)) problems.push('the engine drew nothing');
   // (a cell lit by fewer lights than the one beside it shows as a square on the ground that follows the hero)
@@ -352,6 +351,35 @@ export async function rustEngine(lab: Lab, command: RustCommand): Promise<Report
   if (command.cast && skipped.length) problems.push(`${command.cast} cast: not drawn by the engine: ${skipped.join(', ')}`);
   for (const line of new Set(said)) problems.push(`said while drawing: ${line.slice(0, 1500)}`);
   return { text: lines.join('\n'), problems, moments: [pictured] };
+}
+
+/**
+ * The frame written down for the engine's own harness (the node side fetches `__rustTape` and saves it), and the
+ * tape replayed on the page by an engine of its own, held to the frame it was written from (`tapeReplayed.ts`).
+ * With `canary` the tape holds the page's own records alone, as it did: its replay must be caught short.
+ */
+async function captureTape(lab: Lab, command: RustCommand, drawing: boolean): Promise<TapeReplayed> {
+  RUST.captureNext = command.capture;
+  TAPE.pageOnly = Boolean(command.canary);
+  lab.drawing = true;
+  try {
+    await lab.step(1);
+  } finally {
+    lab.drawing = drawing;
+    TAPE.pageOnly = false;
+  }
+  const tape = RUST.tape;
+  (window as unknown as { __rustTape: Blob | null }).__rustTape = tape;
+  RUST.tape = null;
+  if (!tape) return { lines: [], problems: ['no tape was written'] };
+  const stats = RUST.bridge!.stats;
+  const replayed = await tapeReplayed(tape, { objects: stats.objects, draws: stats.draws + stats.shadowDraws });
+  if (!command.canary) return replayed;
+  const caught = replayed.problems.length > 0;
+  return {
+    lines: [...replayed.lines, `  canary (the page's own records alone on the tape): ${caught ? 'caught' : 'MISSED'}`],
+    problems: caught ? [] : [`canary missed: a tape of the page's own records alone replayed as the frame`],
+  };
 }
 
 /** the most real frames the lab waits for the engine's pipelines to compile aside */

@@ -331,6 +331,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   backdrop). The backdrop is read as the engine draws it, its mean over an empty studio and its grain's reach as the
   slack. The `faces` look is a front material and a back-faces twin of each mesh: chosen by `gl_FrontFacing` in a
   patch of three's shader, every face drew alike, and the fist read as seen through from every side.
+- `tapeReplayed.ts`: `lab rust --capture` replays its tape on the page by an engine of its own (Bulwark's
+  `replay_tape`, the reading its native `replay` does) and holds the objects it draws to the frame's, 90% at least,
+  and every record's mesh, material and set to ones the tape handed over (`unknown`). The tape wrote the page's own
+  records alone, before the engine's render, while the game draws through the engine's nodes, its crowd and its kept
+  records: a fight's tape of 2,621 meshes held one record and replayed nothing, which no check read. It writes the
+  frame as the engine drew it now, after the render (`drawn_records`, `drawn_bodies`); `--canary` writes it as it
+  was (`TAPE.pageOnly`), which must fall short. The replay draws no outline mask and no particles.
 - `tavern.ts`: read the engine's `PIPELINES.made` before room entry and sample draws while still inside.
   Calling the draw sampler after the carry left the room measured the village. The first-person 10% beat
   comes before confirming Drink because the choice holds the cast at 16%. On touch, position the mug clear of
