@@ -49,7 +49,10 @@ place, never at the end.
   where it is on the screen, and says where it is (`placeSaid`: on or off the screen, at a share across and down).
   The pictures' label holds no frame number, so an A/B pairs them. Read so, the leap the grown village failed
   (0.436 at (-9, -13)) and main's 0.333 were both at a place some 30% past the screen's left edge: one no player
-  sees.
+  sees. A change is counted only where the place is on the screen in both frames (`onScreen`, #1270), and its
+  canary was made one a player would see: the rays shown at once, as it was, moved a place on the screen 0.222
+  (the game's 0.214) and were caught only off it; cast every 1.5 m too (`holdSightStep` in src/core/sight.ts),
+  the fog steps as he walks, 1.000.
 - `villageFountain.ts`: since #1198 an arrow past the training yard's fence is ended in the lobby (`yardBinds`),
   so none reached the basin and all five readings failed on main. The check holds the fence off (`holdYardOff`) as it
   arms him everywhere: what it reads, the basin stopping an arrow, no player's arrow meets while the fence binds.
@@ -83,6 +86,10 @@ place, never at the end.
   "7 of 14 shafts' places gone" where the west row from the west read 14 of 14. `heroLitInHall` lets the night stand
   60 frames once the hour is held (`NIGHT_FALLS`): read at once its first stand was 0.31% burned, 0.18% from 30 frames
   on, and it failed run alone and passed in the suite. A check that reads the world's pixels leaves the panels out.
+- `villageHeroChosen.ts`: `heroChosenQuick` judges each frame's work on the page (from its start to its step done)
+  and says beside it how long the frame then waited for the GPU (`gpuDone`), judging that wait not at all: timed
+  whole, the frame after the choice read 374 ms alone on the lent 4080 and over 500 in the suite, where four shards
+  share its GPU (#1277); split, its work was 173 ms there and its wait 401.
 - `villageHeroesStand.ts`: the building behind the lobby is timed by the browser's clock (`perfClock`): by the lab's, standing still in a frame, every frame built its most pieces and none was ever named the slowest. A failure names the slowest frame's parts as the game timed them (`lastFrameParts` in `src/perf/frameParts.ts`), which found the engine's check of its frame (`lab.ts`).
 - `villageHeroInView.ts`: every frame it reads him by is drawn with the sun's map drawn that frame
   (`mapDrawnEveryFrame`: `rust.shadowTurns` 0, and one more frame so before it's let go). The game draws the map

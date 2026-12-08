@@ -7,6 +7,7 @@ import { plantedFaults } from './rustFaults';
 import { blankCanvas, lookTakesItsMapAgain, mapPaintedLate, mapWrittenAgain } from './rustMaps';
 import { grassPlacedOnce } from './rustFields';
 import { goneWholeLeftOut } from './rustGone';
+import { rangeReachesTheEngine } from './rustRange';
 import { houseRuleHolds } from './rustHouseRule';
 import { doorwaysLeaveTheFrame, stillSameFrame } from './rustStill';
 import { brokenDownSameFrame } from './rustPartsCheck';
@@ -316,6 +317,7 @@ export async function rustCheck(lab: Lab, command: RustCheckCommand): Promise<Re
       // its card read the grey of the place behind it)
       checks.push(await mapWrittenAgain(lab));
       checks.push(viewOffsetKept());
+      checks.push(await rangeReachesTheEngine(lab));
       checks.push(await lampShadows(lab, bridge));
       checks.push(lightCache(bridge));
       checks.push(grassBandsEdgeToEdge());

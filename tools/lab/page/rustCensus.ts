@@ -106,11 +106,20 @@ export function heaviest(scene: Node, camera: Camera): string[] {
 /** a node under the scene with more children than this is read by its children (the village by its parts) */
 const READ_BY_CHILDREN = 3;
 
-/** The frame's draws now, by the engine's count of the frame it draws (drawn twice: a moment's first frame does
- *  what's owed of the one before it). */
-function drawsNow(lab: Lab): number {
+/** what a frame draws, by the engine's count */
+interface Drawn {
+  /** its draws */
+  draws: number;
+  /** its triangles */
+  triangles: number;
+}
+
+/** The frame's draws and triangles now, by the engine's count of the frame it draws (drawn twice: a moment's first
+ *  frame does what's owed of the one before it). */
+function drawnNow(lab: Lab): Drawn {
   countedFrame(lab);
-  return countedFrame(lab).draws;
+  const counted = countedFrame(lab);
+  return { draws: counted.draws, triangles: counted.triangles };
 }
 
 /** The nodes `byPlace` hides in turn: the scene's shown children, one with many children read by its shown ones. */
@@ -130,24 +139,42 @@ function nameOf(node: Node, scene: Node): string {
   return node.parent && node.parent !== scene ? `${node.parent.name || '?'} > ${own}` : own;
 }
 
+/** what the places of one name take of a frame, summed */
+interface Taken extends Drawn {
+  /** how many places have the name */
+  nodes: number;
+}
+
+/** A place's line: its draws, its triangles and its name. */
+function placeLine(name: string, sum: Taken): string {
+  const many = sum.nodes > 1 ? ` (${sum.nodes} of them)` : '';
+  return `    ${sum.draws} draws, ${sum.triangles} triangles: ${name}${many}`;
+}
+
 /**
- * The draws each place under the scene takes of the frame, in view or not (hidden in turn, the frame's draws with and
- * without it), places of one name summed, the most first: an A/B's two sides told apart by what each draws more of (a
- * census by kind alone left a frame's 34 draws more on one side unnamed, the meshes in view alike).
+ * The draws and triangles each place under the scene takes of the frame, in view or not (hidden in turn, the frame
+ * with and without it), places of one name summed, the most draws first: an A/B's two sides told apart by what each
+ * draws more of (a census by kind alone left a frame's 34 draws more on one side unnamed, the meshes in view alike;
+ * by draws alone, #1275's 3792 triangles more on one side, its draws the same).
  */
 export function byPlace(lab: Lab, scene: Node): string[] {
-  const all = drawsNow(lab);
-  const taken = new Map<string, { draws: number; nodes: number }>();
+  const all = drawnNow(lab);
+  const taken = new Map<string, Taken>();
   for (const node of placesUnder(scene)) {
     node.visible = false;
-    const draws = all - drawsNow(lab);
+    const without = drawnNow(lab);
     node.visible = true;
     const name = nameOf(node, scene);
-    const sum = taken.get(name) ?? { draws: 0, nodes: 0 };
-    taken.set(name, { draws: sum.draws + draws, nodes: sum.nodes + 1 });
+    const sum = taken.get(name) ?? { draws: 0, triangles: 0, nodes: 0 };
+    sum.draws += all.draws - without.draws;
+    sum.triangles += all.triangles - without.triangles;
+    sum.nodes++;
+    taken.set(name, sum);
   }
-  const rows = [...taken].filter(([, sum]) => sum.draws !== 0);
-  rows.sort((a, b) => b[1].draws - a[1].draws || a[0].localeCompare(b[0]));
-  const said = rows.map(([name, sum]) => `    ${sum.draws} ${name}${sum.nodes > 1 ? ` (${sum.nodes} of them)` : ''}`);
-  return [`  the draws each place under the scene takes of the frame's ${all}, hidden in turn:`, ...said];
+  const rows = [...taken].filter(([, sum]) => sum.draws !== 0 || sum.triangles !== 0);
+  rows.sort((a, b) => b[1].draws - a[1].draws || b[1].triangles - a[1].triangles || a[0].localeCompare(b[0]));
+  const said = rows.map(([name, sum]) => placeLine(name, sum));
+  const frame = `the frame's ${all.draws} draws and ${all.triangles} triangles`;
+  const head = `  what each place under the scene takes of ${frame}, hidden in turn:`;
+  return [head, ...said];
 }

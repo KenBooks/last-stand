@@ -130,20 +130,28 @@ export class Geometry {
   /** Adds a stretch drawn by the mesh's `materialIndex`th material. */
   addGroup(start: number, count: number, materialIndex = 0): void {
     this.groups.push({ start, count, materialIndex });
-    this.rangeVersion++;
+    this.rangeMoved();
   }
 
   /** Takes out every group. */
   clearGroups(): void {
     this.groups = [];
-    this.rangeVersion++;
+    this.rangeMoved();
   }
 
   /** Draws `count` indices (or vertices) from `start` alone. */
   setDrawRange(start: number, count: number): void {
+    if (start === this.drawRange.start && count === this.drawRange.count) return;
     this.drawRange.start = start;
     this.drawRange.count = count;
+    this.rangeMoved();
+  }
+
+  /** What's drawn of it changed: noted, so the stage writes its meshes again (a range set alone reached nothing,
+   *  #1275: the stash's coins were drawn every one under the shut lid). */
+  protected rangeMoved(): void {
     this.rangeVersion++;
+    noteChanged(this);
   }
 
   /** Moves its positions by `m`, its normals and tangents turned with them; bounds made again if it had them. */
@@ -317,7 +325,7 @@ export class InstancedGeometry extends Geometry {
   set instanceCount(count: number) {
     if (count === this.count) return;
     this.count = count;
-    this.rangeVersion++;
+    this.rangeMoved();
   }
 
   /** Makes this a copy of `source`, its instance count too. */

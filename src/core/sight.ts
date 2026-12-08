@@ -221,6 +221,8 @@ let wedgeCenteredHeld = false;
 let heldOff = false;
 /** whether a harness has the rays shown as cast, at once and one read a pixel, as they were */
 let heldSharp = false;
+/** how far he must move before a harness has the rays cast again (m), or null for `MOVED` */
+let heldStep: number | null = null;
 
 /** The walls that stop his sight, the building a wall of which he may be outside (its least x and z, its most), and the
  *  roofs over what they stand round. */
@@ -270,6 +272,12 @@ export function holdSightOff(off: boolean): void {
 /** For a harness (tools/lab): the rays shown as they're cast, at once, as they were (`--only fogHoldsSteady`'s canary). */
 export function holdSightSharp(sharp: boolean): void {
   heldSharp = sharp;
+}
+
+/** For a harness (tools/lab): the rays cast again only once he has moved `metres`, null as the game casts them
+ *  (`--only fogHoldsSteady`'s canary: the fog stepping on the screen as he walks, #1270). */
+export function holdSightStep(metres: number | null): void {
+  heldStep = metres;
 }
 
 /** How far a ray from (x, z) along (dx, dz) goes before a wall. */
@@ -462,7 +470,7 @@ export function seeFrom(x: number, z: number, wanted: boolean, rate: number, dt:
   // (none of it drawn in a whole view, the game's own eased on underneath: `core/wholeView.ts`)
   SIGHT.uSightOn.value = wholeView() ? 0 : fogAsked;
   if (fogAsked <= 0) return;
-  const moved = !castFrom || Math.hypot(castFrom.x - x, castFrom.z - z) > MOVED;
+  const moved = !castFrom || Math.hypot(castFrom.x - x, castFrom.z - z) > (heldStep ?? MOVED);
   if (moved) {
     castRays(x, z, castFrom?.x ?? x, castFrom?.z ?? z);
     castFrom = { x, z };
