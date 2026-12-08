@@ -17,6 +17,7 @@ import { seedPr1194Quest } from './pr1194Quest'; // PR 1194's quest seed: to rem
 import { otherStore, placeBanked, splitOldStore, type StoreId } from './stores';
 import { seedPr1025Gear } from './pr1025Gear'; // PR 1025's test gear: to remove, unbind these lines only
 import { seedPr1304Trophies } from './pr1304Trophies'; // PR 1304's test trophies: to remove, unbind these lines only
+import { seedPr1302Gear } from './pr1302Gear'; // PR 1302's test gear: to remove, unbind these lines only
 import type { Item, Profile, Slot } from '../types';
 import { emit } from '../events';
 import { forgetSaves, keptSave } from './savesKept';
@@ -51,6 +52,7 @@ function fresh(classId: string): Profile {
   seedPr1194Quest(p, true); // PR 1194's quest seed
   seedPr1025Gear(p, true); // PR 1025's test gear
   seedPr1304Trophies(p); // PR 1304's test trophies
+  seedPr1302Gear(p, true); // PR 1302's test gear
   return p;
 }
 
@@ -117,6 +119,7 @@ export function loadProfile(classId: string): Profile {
       if (seedPr1194Quest(loaded, false)) saveProfile(loaded); // PR 1194's quest seed
       if (seedPr1025Gear(loaded, false)) saveProfile(loaded); // PR 1025's test gear
       if (seedPr1304Trophies(loaded)) saveProfile(loaded); // PR 1304's test trophies
+      if (seedPr1302Gear(loaded, false)) saveProfile(loaded); // PR 1302's test gear
       return loaded;
     }
     if (classId === 'mage' && saveSlot() === 1) {
