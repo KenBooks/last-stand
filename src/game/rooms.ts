@@ -26,10 +26,10 @@ import { rand } from '../util';
 import { chronicleOf, favouriteSkill } from './chronicle';
 import { arrangementOf } from '../loot/decor';
 import { showHomeDecor } from '../world/homeDecor';
-import { readyingWhile, whenWarm } from './warm';
+import { readyingWhile, whenWarm, type Progress } from './warm';
 import { builtInSlices } from '../entities/models/steps';
 import { painted } from '../world/arena';
-import { AHEAD, pipelinesReady } from '../engine/pipelinesAside';
+import { PIPELINES, AHEAD, pipelinesReady } from '../engine/pipelinesAside';
 import type { Board, RecordsShown } from '../world/rooms';
 import type { Profile } from '../types';
 
@@ -77,6 +77,13 @@ let pendingJoin: { id: RoomId; slot: number; still: () => boolean } | null = nul
 const FOLK_SLICE_MS = 50;
 /** the longest the bar waits for a villager's pipelines (ms), as a warm-up's wait (core/shaders.ts) */
 const FOLK_PIPELINES_MOST = 15000;
+/** what a harness holds (`lab housebar --canary`): false keeps a house from telling the bar how far it is */
+export const ROOM_BAR = { reports: true };
+/** the bar's share as a house's folk are built, as its pipelines compile and before its room shows, and how long it
+ *  glides there (ms): a guess at the build, which tells no count of its pieces; the compiles are counted */
+const FOLK_BUILT = { share: 0.65, glideMs: 2000 };
+const FOLK_COMPILED = { from: 0.75, to: 0.95, every: 50 };
+const FOLK_FULL = { glideMs: 150, held: 300 };
 /** the houses whose folk are seated, and those being seated now */
 const seated = new Set<RoomId>();
 const seating = new Map<RoomId, Promise<void>>();
@@ -97,16 +104,38 @@ function folkComing(id: RoomId, bar = true): Promise<void> | null {
   if (!room.seatFolk || seated.has(id)) return null;
   let coming = seating.get(id);
   if (!coming) {
-    const build = async (): Promise<void> => {
+    const build = async (progress: Progress): Promise<void> => {
+      progress(FOLK_BUILT.share, FOLK_BUILT.glideMs);
       await builtInSlices(room.seatFolk!(), painted, FOLK_SLICE_MS);
+      progress(FOLK_COMPILED.from);
       await AHEAD.handOver?.([room.group]);
-      await pipelinesReady(FOLK_PIPELINES_MOST);
+      await compiled(progress);
       seated.add(id);
     };
-    coming = (bar ? readyingWhile(`Opening ${HOUSES[id].name}`, build) : build()).finally(() => seating.delete(id));
+    // (under the bar, shown full for a moment before the room: gone the moment its work was done, a short wait's
+    // bar was never seen filled)
+    const shown = async (progress: Progress): Promise<void> => {
+      await build(progress);
+      progress(1, FOLK_FULL.glideMs);
+      await new Promise((resolve) => setTimeout(resolve, FOLK_FULL.held));
+    };
+    coming = (bar ? readyingWhile(`Opening ${HOUSES[id].name}`, ROOM_BAR.reports ? shown : () => build(() => {}))
+      : build(() => {})).finally(() => seating.delete(id));
     seating.set(id, coming);
   }
   return coming;
+}
+
+/** The pipelines compiling waited for, the bar told how many of them are done. */
+async function compiled(progress: Progress): Promise<void> {
+  const most = Math.max(1, PIPELINES.compiling);
+  const { from, to, every } = FOLK_COMPILED;
+  const counted = setInterval(() => progress(from + (to - from) * (1 - PIPELINES.compiling / most)), every);
+  try {
+    await pipelinesReady(FOLK_PIPELINES_MOST);
+  } finally {
+    clearInterval(counted);
+  }
 }
 
 /** `go` once house `id`'s folk are seated: at once where they are (or it has none). */
