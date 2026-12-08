@@ -7,7 +7,8 @@
 // itself (Game in progress, `screens/inProgress/`, #956). Accepted in a run, the join waits for the run's end, so no
 // run's unbanked spoils are thrown away by a press: it's said, and done once the hero is back in the village. Decline
 // (N) tells the service, so the invite leaves the Friends tab too; let fade, it waits there. It waits unseen, its time
-// stood still, while something is over the screen it mustn't lie on (a dialog, the pause menu, the hall of heroes, a
+// stood still, while something is over the screen it mustn't lie on (Play together, whose own invites it goes with
+// once one is answered there; a dialog, the pause menu, the hall of heroes, a
 // loading bar; in a run the wave's banner, the choice after a wave, the down note, the summary); in the village it
 // stands under the crest (the village's name, a room's badge), and in a run it stands
 // under the HUD's top (the wave's badge, the band of the foe's frame under the aim, the watching bar) between the
@@ -19,7 +20,7 @@
 // let fade, it goes. An invite comes over it, never it over an invite.
 import { G } from '../../../state';
 import * as cloudApi from '../../../loot/cloudApi';
-import { changeFriends, olderVersion, onFriendInvite, onFriendOnline } from '../../../net/friends';
+import { changeFriends, friendsView, olderVersion, onFriendInvite, onFriendOnline, onFriends } from '../../../net/friends';
 import { signedIn } from '../../../loot/cloud';
 import { session } from '../../../net/session';
 import { wasPressed } from '../../../core/input';
@@ -34,13 +35,15 @@ import { screen } from '../../screenKit';
 import { drawInvite } from './inviteSheet';
 
 /** how long an invite stays shown (ms of being seen), then fades: it waits in the Friends tab after */
-export const INVITE_MS = 10_000;
+export const INVITE_MS = 20_000;
 /** how long a friend come online stays shown (ms of being seen): a word in passing, Invite on it */
 export const ONLINE_MS = 8_000;
 /** how long a word said after a press stays (ms): the join or the invite waiting for the run's end, an invite sent */
 const SAID_MS = 3_500;
 /** how long its fade takes before it's hidden (ms: `.leaving`'s transition) */
 const FADE_MS = 600;
+/** the most of its time one frame counts (ms): none of the time its page was hidden */
+const FRAME_MOST = 250;
 /** the space it keeps from what's round it and from the window's edges (css px) */
 const GAP = 8;
 /** what stands above it in a run, its top put under the lowest shown */
@@ -224,6 +227,7 @@ function show(toast: Toast): void {
   if (!outer) return;
   clearTimeout(fadeTimer);
   shown = toast;
+  listed = false;
   saying = toast.kind;
   seenFor = 0;
   lastAt = performance.now();
@@ -234,11 +238,23 @@ function show(toast: Toast): void {
   outer.classList.remove('hidden');
 }
 
-/** `invite` shown, in place of any before it (none over Play together, whose Friends tab shows it, or for this
- *  game's own room). */
+/** `invite` shown, in place of any before it (none for this game's own room). Heard while Play together is open it
+ *  waits and shows once that closes: let go then, it was never seen (from Kenneth: a friend doesn't always get it). */
 export function showInvite(invite: cloudApi.FriendInvite): void {
-  if (invite.room.code === session.code || coopOpen()) return;
+  if (invite.room.code === session.code) return;
   show({ kind: 'invite', invite });
+}
+
+/** whether the service has listed the invite shown (the lab's states show ones it never has) */
+let listed = false;
+
+/** The invite shown put away once it's answered elsewhere (Join or Later in the Friends tab) or has run out. */
+function answeredElsewhere(): void {
+  if (shown?.kind !== 'invite' || saying !== 'invite') return;
+  const from = shown.invite.id;
+  const here = friendsView()?.invites.some((i) => i.id === from) ?? false;
+  if (listed && !here) putInviteAway();
+  listed = here;
 }
 
 /** `friend` said to have come online, with Invite: never over an invite (which says more), nor over Play together,
@@ -370,6 +386,7 @@ screen({
     if (!outer) return;
     drawInvite();
     onFriendInvite(showInvite);
+    onFriends(answeredElsewhere);
     onFriendOnline(showOnline);
     const press = (selector: string, act: () => void): void => {
       const button = outer!.querySelector<HTMLButtonElement>(selector)!;
@@ -384,9 +401,11 @@ screen({
   frame() {
     afterRun();
     const now = performance.now();
-    const dt = now - lastAt;
+    const dt = Math.min(now - lastAt, FRAME_MOST);
     lastAt = now;
     if (!outer || !shown) return;
+    // (joined by another way: nothing left to accept)
+    if (shown.kind === 'invite' && saying === 'invite' && shown.invite.room.code === session.code) { leave(); return; }
     // (waiting, it's unseen by its opacity, its time's bar paused with its clock: `.held`)
     const wait = waits();
     outer.classList.toggle('held', wait);

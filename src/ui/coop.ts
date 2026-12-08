@@ -860,6 +860,20 @@ let friendTyped = '';
 let removing = '';
 /** the friends invited from this room (their Invite says so) */
 const invitedFriends = new Set<string>();
+/** how long a friend's Invite says Invited before it can be pressed again (ms): one who missed it can be asked again
+ *  without the room being left */
+const INVITE_AGAIN_MS = 20_000;
+const invitedTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** `id` said to be invited, for `INVITE_AGAIN_MS`. */
+function markInvited(id: string): void {
+  invitedFriends.add(id);
+  clearTimeout(invitedTimers.get(id));
+  invitedTimers.set(id, setTimeout(() => {
+    invitedFriends.delete(id);
+    if (coopOpen()) renderCoop();
+  }, INVITE_AGAIN_MS));
+}
 /** a friend to invite once the room opened for them is open (Invite pressed out of a room) */
 let inviteWhenOpen = '';
 
@@ -1041,7 +1055,7 @@ function joinFriend(body: HTMLElement, code: string): void {
 function inviteFriend(body: HTMLElement, id: string): void {
   if (session.status === 'hosting' || session.status === 'joined') {
     void invite(id).then((fail) => {
-      if (!fail) invitedFriends.add(id);
+      if (!fail) markInvited(id);
       said(fail, fail ? '' : `Invited ${friendOf(id)?.name ?? 'your friend'}.`);
     });
     return;
@@ -1061,7 +1075,7 @@ function inviteFriend(body: HTMLElement, id: string): void {
 export async function inviteFromAfar(id: string): Promise<string> {
   if (session.status === 'hosting' || session.status === 'joined') {
     const fail = await invite(id);
-    if (!fail) invitedFriends.add(id);
+    if (!fail) markInvited(id);
     renderCoop();
     return fail;
   }
@@ -1085,7 +1099,7 @@ function inviteOnceOpen(): void {
   if (!inviteWhenOpen || session.status !== 'hosting' || session.opening) return;
   const id = inviteWhenOpen;
   inviteWhenOpen = '';
-  void invite(id).then((fail) => { if (!fail) { invitedFriends.add(id); renderCoop(); } });
+  void invite(id).then((fail) => { if (!fail) { markInvited(id); renderCoop(); } });
 }
 
 /** The Friends tab's controls and a room's Invite buttons. */

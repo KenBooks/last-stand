@@ -376,7 +376,7 @@ export async function friendsAct(lab: Lab, { name, act }: { name: string; act: s
 
 /** The text drawn over other text in a room's cards, the friends' rows and the invite's banner, as `where` says. */
 export function friendsTextOver(_lab: Lab, { where }: { where: string }): string[] {
-  return ['#coop .coop-card', '#coop .coop-friend', '#invite-toast:not(.hidden)']
+  return ['#coop .coop-card', '#coop .coop-friend', '#invite-toast:not(.hidden):not(.held)']
     .flatMap((selector) => textOverOtherText(selector, where));
 }
 
