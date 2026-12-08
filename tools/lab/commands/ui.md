@@ -267,14 +267,16 @@ eye's height, and the fold itself is held by `test/villageMapFold.test.mjs`. Six
 `villageMapHeld` (`page/uiVillageMapHeld.ts`, from play: "does this look like normal hands to you? lol", "why are
 we making up new hands?"): through his eyes, the map taken out in his own hands and read off his rig and the real
 sheet every other frame of 80: no finger's outer joints or tip seen before the leaf it's seen against (1 mm), no
-arm stretched past 99.5% of its reach with its hand on the sheet, and each thumb's tip on the paper's face (seen
-against a leaf, 0 to 30 mm off it) from the moment his hands have it to the end. Run it for each hero (`--class
+arm stretched past 99.5% of its reach with its hand on the sheet, each thumb's tip on the paper's face (seen
+against a leaf, 0 to 30 mm off it) from the moment his hands have it to the end, and the heel of each hand (its
+wrist and its thumb's root) never seen against the paper deeper than 35 mm behind it: a hand held inside the
+sheet's end has its heel behind the paper, and the paper's edge cuts it ("a two-pronged claw on a pink stump"). Run it for each hero (`--class
 warrior`, `mage`, `ranger`): their hands and arms differ. On a screen too narrow for two hands (a phone held
 upright: `mapFitsHands`) the map opens before his eyes, and the state holds that no hand came to it, its canary
 not judged. Seven moments pictured (`in-his-hands-frame-N.png`): a
 measure passed holds the eye failed, so the pictures go to a reviewer too (`docs/agents/village-map.md`).
 `--canary` leaves his hands unturned while the concertina is closed between them, their fingers through its
-leaves. A `--canary` run of any state judges its canaries alone (`ui.ts` keeps only what went unseen: a plant's own
+leaves, and then holds the sheet 0.3 of a leaf in from its ends, the heels behind the paper. A `--canary` run of any state judges its canaries alone (`ui.ts` keeps only what went unseen: a plant's own
 problems are what it looks for), so it exits 0 over a state's real problems: the fighter's arms at full stretch
 passed with `--canary` and failed without. Run a state without it for its verdict, and with it for its canary.
 

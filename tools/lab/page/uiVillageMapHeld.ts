@@ -9,11 +9,17 @@
 //  - no arm at full stretch while its hand is on the sheet: a hand the arm can't take to its hold falls short of
 //    it, toward the shoulder, and stands before the paper;
 //  - each thumb's tip on the paper's face from the moment his hands have it to the end: seen against a leaf, before
-//    it, and no further before it than a thumb is thick (a sheet nothing holds opens itself).
+//    it, and no further before it than a thumb is thick (a sheet nothing holds opens itself);
+//  - the heel of each hand beside the sheet, or well behind it: his wrist and the root of his thumb, seen from his
+//    eyes, aren't seen against a leaf from nearer behind it than a wrist is deep (the sheet lies a finger's
+//    thickness before his palm: held a third of a leaf in, the ball of each thumb and the wrist under it stood
+//    through the map, a review's "two-pronged claw on a pink stump"; held by its edge, the thumb's root a
+//    centimetre outside it, they're beside the sheet and the thumb comes round its edge).
 // On a screen whose sheet is too narrow for two hands (a phone held upright) the map opens before his eyes instead,
 // and what it holds there is that no hand came to it.
-// Run it for each hero (`--class`): their hands and arms differ. Its canary leaves his hands unturned while the
-// concertina is closed between them, their fingers through its leaves.
+// Run it for each hero (`--class`): their hands and arms differ. Its canaries: his hands left unturned while the
+// concertina is closed between them, their fingers through its leaves; and his hold put a third of a leaf in from the
+// sheet's ends, his thumbs through it.
 import { mapFitsHands, setVillageMap } from '../../../src/ui/villageMap';
 import { leavesShown } from '../../../src/ui/villageMapLeaves';
 import { viewMode } from '../../../src/core/renderer';
@@ -29,6 +35,12 @@ export const VILLAGE_MAP_HELD_CANARY = {
   name: 'before the paper',
   what: 'his hands not turned with the leaves they hold',
 };
+/** the second canary's problem, and what it plants: the hold as it was, a third of a leaf in from the sheet's ends */
+export const VILLAGE_MAP_THROUGH_CANARY = {
+  name: 'through the map',
+  what: 'his hold a third of a leaf in from the sheet\'s ends',
+};
+const HELD_IN = { in: [0.3, 0.3], splay: [0.3, 0.3] };
 /** frames for the map to unfold in his hands or fold away (`HELD_TIME` in `ui/villageMap.ts`, and some), between two
  *  reads, and the frame from which his hands are on the sheet (before it they go down for it) */
 const HELD_FRAMES = 80;
@@ -46,6 +58,9 @@ const BEFORE_MOST = 0.001;
 const STRETCH_MOST = 0.995;
 /** the furthest before the paper a thumb's tip (its bone's end, inside the pad) may be and still lie on it (m) */
 const THUMB_OFF = 0.03;
+/** how far behind the paper the heel of a hand (its wrist, its thumb's root) must be where it's seen against it
+ *  (m): a wrist's half-depth and what's worn round it */
+const HEEL_DEEP = 0.035;
 /** the name the sheet's node goes by in his model (`buildSheet` in `ui/villageMapLeaves.ts`) */
 const SHEET_NODE = 'village map leaves';
 
@@ -62,6 +77,9 @@ interface HeldRead {
   stretch: Record<Side, number>;
   /** each thumb's tip: how far before the paper (m), or null where it's seen against none of it */
   thumb: Record<Side, number | null>;
+  /** the heel of each hand (its wrist, its thumb's root): how far before the paper the nearer of them is (m,
+   *  negative behind it), or null where neither is seen against it */
+  heel: Record<Side, number | null>;
 }
 
 const _ray = new Vec3();
@@ -124,6 +142,17 @@ function tipOf(digit: Digit): Vec3 {
   return digit.j[last].localToWorld(new Vec3(0, -digit.len[last], 0));
 }
 
+/** The heel of a hand against the paper: its wrist and its thumb's root, whichever is seen nearer the paper's face
+ *  (m before it, negative behind); null where neither is seen against a leaf. */
+function heelAgainst(eye: Vec3, wrist: Node, thumb: Digit, panels: Vec3[][]): number | null {
+  let nearest: number | null = null;
+  for (const joint of [wrist, thumb.j[0]]) {
+    const by = beforePaper(eye, joint.getWorldPosition(new Vec3()), panels);
+    if (by !== null && (nearest === null || by > nearest)) nearest = by;
+  }
+  return nearest;
+}
+
 /** The points a finger is read at: its two outer joints and its tip. */
 function fingerPoints(finger: Digit): Vec3[] {
   const joints = finger.j.slice(1).map((joint) => joint.getWorldPosition(new Vec3()));
@@ -164,12 +193,13 @@ function readHeld(frame: number): HeldRead | null {
     left: [joints.shoulderL, joints.elbowL, joints.handL],
     right: [joints.shoulderR, joints.elbowR, joints.handR],
   };
-  const read = { frame, before: {}, stretch: {}, thumb: {} } as HeldRead;
+  const read = { frame, before: {}, stretch: {}, thumb: {}, heel: {} } as HeldRead;
   for (const side of SIDES) {
     const [shoulder, elbow, wrist] = arms[side];
     read.before[side] = fingersBefore(eye, hands[side], panels);
     read.stretch[side] = stretchOf(shoulder, elbow, wrist);
     read.thumb[side] = beforePaper(eye, tipOf(hands[side].thumb), panels);
+    read.heel[side] = heelAgainst(eye, wrist, hands[side].thumb, panels);
   }
   return read;
 }
@@ -203,6 +233,8 @@ const mm = (metres: number): string => `${(metres * 1000).toFixed(0)} mm`;
 const placed = (by: number): string => (by > 0 ? `${mm(by)} before` : `${mm(-by)} behind`);
 /** Whether a thumb's tip, `by` before the paper, lies on its face. */
 const onFace = (by: number | null): boolean => by !== null && by >= 0 && by <= THUMB_OFF;
+/** Whether the heel of a hand, `by` before the paper where it's seen against it, stands through the map. */
+const heelThrough = (by: number | null): boolean => by !== null && by > -HEEL_DEEP;
 const FINGERS = ['first', 'middle', 'ring', 'little'];
 
 /** What's wrong with one hand over the unfolding. */
@@ -229,6 +261,13 @@ function handProblems(side: Side, reads: HeldRead[]): string[] {
     const reads = `${loose.length} of ${on.length} reads`;
     problems.push(`his ${side} thumb's tip is ${where} at frame ${first.frame} (${reads}): `
       + 'the hand has let go of its corner');
+  }
+  const through = on.filter((read) => heelThrough(read.heel[side]));
+  if (through.length) {
+    const worst = through.reduce((a, b) => ((a.heel[side] ?? 0) > (b.heel[side] ?? 0) ? a : b));
+    problems.push(`${VILLAGE_MAP_THROUGH_CANARY.name}: the heel of his ${side} hand is seen against the paper, `
+      + `${placed(worst.heel[side] ?? 0)} it, at frame ${worst.frame} (${through.length} of ${on.length} reads): `
+      + 'his wrist and the ball of his thumb stand through the map');
   }
   return problems;
 }
@@ -258,8 +297,10 @@ function heldFound(reads: HeldRead[]): TouchFound {
     const stretch = Math.max(...on.map((read) => read.stretch[side]));
     const thumb = reads[reads.length - 1].thumb[side];
     const onPaper = thumb === null ? 'off the sheet' : `${placed(thumb)} the paper`;
+    const against = on.filter((read) => read.heel[side] !== null).length;
+    const heel = against ? `seen against the paper in ${against} of ${on.length} reads` : 'beside the sheet throughout';
     return `  his ${side} hand: its fingers at the nearest ${placed(nearest)} the paper, its arm stretched `
-      + `${(stretch * 100).toFixed(1)}% at the most, its thumb's tip ${onPaper} once open`;
+      + `${(stretch * 100).toFixed(1)}% at the most, its thumb's tip ${onPaper} once open, its heel ${heel}`;
   });
   return { lines, problems };
 }
@@ -274,16 +315,24 @@ export async function openVillageMapHeld(lab: Lab): Promise<void> {
   await lab.step(STANDS_AT);
 }
 
-/** The unfolding in his hands read; with the canary, again with his hands left unturned. */
+/** The unfolding read again with the game's tunables `tunes` set (each a name and its numbers), then put back. */
+async function plantedFound(lab: Lab, tunes: [string, number[]][]): Promise<TouchFound> {
+  if (!window.__tune || !window.__tuned) throw new Error('lab: villageMapHeld: this game can\'t be tuned');
+  const kept = tunes.map(([name]) => window.__tuned!(name));
+  for (const [name, numbers] of tunes) window.__tune(name, numbers);
+  const planted = heldFound(await heldRead(lab));
+  tunes.forEach(([name], index) => window.__tune!(name, kept[index]));
+  return planted;
+}
+
+/** The unfolding in his hands read; with the canary, again with his hands left unturned, and again with his hold a
+ *  third of a leaf in from the sheet's ends. */
 export async function villageMapHeldCheck(canary: boolean, lab: Lab): Promise<TouchFound> {
   const found = heldFound(await heldRead(lab));
   if (!canary) return found;
-  if (!window.__tune || !window.__tuned) throw new Error('lab: villageMapHeld: this game can\'t be tuned');
-  const kept = window.__tuned('mapHold.turned');
-  window.__tune('mapHold.turned', [0]);
-  const planted = heldFound(await heldRead(lab));
-  window.__tune('mapHold.turned', kept);
-  return { lines: found.lines, problems: [...found.problems, ...planted.problems] };
+  const unturned = await plantedFound(lab, [['mapHold.turned', [0]]]);
+  const heldIn = await plantedFound(lab, [['mapHold.in', HELD_IN.in], ['mapHold.splay', HELD_IN.splay]]);
+  return { lines: found.lines, problems: [...found.problems, ...unturned.problems, ...heldIn.problems] };
 }
 
 /** The unfolding in his hands pictured at its moments, the whole screen. */

@@ -23,6 +23,7 @@ import { taperTube, twist, plate, edgeTube, strap, belt, buckle, stud, disc, fur
 import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { NECKLINE_BACK, onTunic, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
 import { buildHand, drawnSkin, poseHand, hold, loosen, closeFist, wrapPoses, readyShutSkinSteps, seat, fistReach, fistTurn, fistOn, gripTurn, bare, handCapsules, SLANT, fistLength } from './hands';
+import { sheetHeld } from './sheetHold';
 import { axe, greataxe, greatsword, mace, maul, sword, STRIKES_WITH, type WeaponMaterials } from './weapons';
 import { clamp, lerp, mulberry, damp } from '../../util';
 import { groundHeight } from '../../world/ground';
@@ -876,13 +877,15 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   yield;
   // (the skin each pose draws: a heavy hand's shut sculpt in its fist; pre-warmed in pieces before the wrap shuts it)
   const skinOf = (h: Hand) => () => [drawnSkin(h)];
+  // (laid over the hand as it holds the map too, the hand at rest last)
+  const wrapOver = (hand: Hand): (() => void)[] => [sheetHeld(hand), ...wrapPoses(hand)];
   yield* readyShutSkinSteps(handL);
   yield;
-  const wrapL = yield* fighterWrapSteps(B, leather, j.elbowL, handL.vis, -handL.s, ARM, skinOf(handL), wrapPoses(handL));
+  const wrapL = yield* fighterWrapSteps(B, leather, j.elbowL, handL.vis, -handL.s, ARM, skinOf(handL), wrapOver(handL));
   yield;
   yield* readyShutSkinSteps(handR);
   yield;
-  const wrapR = yield* fighterWrapSteps(B, leather, j.elbowR, handR.vis, -handR.s, ARM, skinOf(handR), wrapPoses(handR));
+  const wrapR = yield* fighterWrapSteps(B, leather, j.elbowR, handR.vis, -handR.s, ARM, skinOf(handR), wrapOver(handR));
   yield;
   const body = bodyShape(j, { L: handL.vis, R: handR.vis });
   // His fuller thighs need a capsule to keep the seated forearms out all the way to the knees.

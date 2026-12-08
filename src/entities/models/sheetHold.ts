@@ -21,6 +21,15 @@ const TRIED = 24, HALVINGS = 6;
  *  hand's plane to reach the face (its sine); and how far its last bone presses back onto the paper (rad: a thumb
  *  holding a sheet bends back a little at its last joint, its pad flat) */
 const THUMB = tunable('sheetThumb', { rootRoll: 0.3, slopeMost: 0.8, press: 0.12 });
+/** the grip, by the hand's own size (a fighter's is a quarter larger than a mage's: at a mage's 12 mm before the
+ *  palm, his knuckles and the ball of his palm stood through the paper, his fingers over the map): how far before
+ *  the palm the sheet lies, over his stoutest finger's half-thickness (at 1.15 a glove's palm and a wrist's
+ *  wrappings stood through the paper along its lower edge: a review's "glove tearing through the map"); how thick it
+ *  is (m); and how far down the hand from the wrist its edge lies (the hand's own units, a plain hand's 52 mm) */
+export const SHEET_GRIP = tunable('mapGrip', { over: 1.8, thick: 0.001, end: 0.074 });
+/** the thumb's splay in a hold a wrap is laid over (`sheetHeld`): across the sheet's edge, as the map's hold has it
+ *  (`entities/heldMap.ts`'s `HOLD.splay`) */
+const HELD_SPLAY = -0.3;
 
 const _posed = [new Quat(), new Quat(), new Quat()], _rolled = [new Quat(), new Quat(), new Quat()];
 const _ways = [new Vec3(), new Vec3(), new Vec3()];
@@ -68,6 +77,18 @@ function rollOntoPad(h: Hand): number {
     if (more > most) { most = more; best += step; }
   }
   return best;
+}
+
+/** `h` put as it holds a sheet (the fingers flat behind it, the thumb across its edge), for what is laid over the
+ *  hand as it's built (a fighter's wrap, `fighterWrap`'s `poses`: laid over the fist and the hand at rest alone,
+ *  the thumb brought across the palm drew its web's skin out through the strip, dark teeth along the strip's edge
+ *  through his own eyes). In the hand's model's own metres, the model at its own size. */
+export function sheetHeld(h: Hand): () => void {
+  return () => {
+    let stoutest = 0;
+    for (const finger of h.f) stoutest = Math.max(stoutest, finger.r);
+    holdSheet(h, SHEET_GRIP.over * stoutest * h.vis.scale.x, SHEET_GRIP.thick, HELD_SPLAY);
+  };
 }
 
 /**

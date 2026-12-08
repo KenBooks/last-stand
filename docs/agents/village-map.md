@@ -70,16 +70,16 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   own end leaf at the sheet's middle, a little under the fold across (`HOLD.up`, found by `leafPoint`), turned
   with its leaf (`Hold.turn`) and leant back with it (`Hold.tip`): palm to the leaf's back, fingers in over it
   (`layFlat`), the side edge in the web of the hand, the thumb round it and flat on the paper's face
-  (`holdSheet`), the heel of the hand and the wrist out beside the sheet. Folded, the palms are turned in towards
+  (`holdSheet`), the heel of the hand and the wrist out beside the sheet: the thumb's root 9% of a leaf out past
+  the sheet's end (`HOLD.in` -0.09, about 10 mm) and the thumb laid 0.3 across towards the fingers
+  (`HOLD.splay` -0.3). Folded, the palms are turned in towards
   each other with the concertina between them; open, they face the eyes. At the middle his wrists are under his
   eyes, his thumbs clear of the compass and of the names beside them (on the upper half, as the drop had them, a
   fighter's thumbs lay over the compass and his fingertips over the top edge).
 - **The hands are all but upright closed and lean in 0.7 open** (`HOLD.lean`): leant in 0.5 closed, a fighter's
   wrists were bent to the little finger's side and his wrappings wrung into teeth at the cuff (a review:
   "shredded"); at 0.2 one notch is left each side, the strip's own turn through the thumb's web. Open at 0.9 his
-  thumbs lay over the names nearest them. The thumb lies on the paper only where the hand leans in at least as
-  far as it lies out (`HOLD.splay`, 0.15 closed): upright with the thumb out, it lay off the sheet's side, in the
-  air.
+  thumbs lay over the names nearest them.
 - **A fighter's sheet stands nearer** (`AHEAD`, 0.30 to 0.35 m from his eyes): his arms' lens is narrower, so a
   sheet as wide stood 43 cm off, and his shoulders are 40 cm under his eyes (a mage's 32): with his hands at the
   height of his eyes his straight arms fell 2% short of it, his open hands before the map. At 35 cm he was
@@ -89,11 +89,22 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   ranger's glove and a fighter's wrist wrappings stood through the paper along its lower edge. The fingers are out
   of sight behind the paper, so only the thumb's reach pays for the gap.
 - **Its edge lies `GRIP.end` up the hand from the wrist** (0.074 of the hand's size), in the web above the
-  thumb's root, and each hand `HOLD.in` in from its end: lower in the hand (0.047, 0.062), the paper's corner cut
-  through the heel of the hand and a glove's cuff, shards of them before the paper beside each thumb.
-- **Each hand is 0.3 of a leaf in from its end of the sheet** (`HOLD.in`: 35 mm on a mage's sheet, 26 on a
-  fighter's narrower one): 20 mm in, a slim hand's thumb lay on the sheet's border alone ("token... hovering
-  beside the paper").
+  thumb's root: lower in the hand (0.047, 0.062), the paper's corner cut through the heel of the hand and a
+  glove's cuff, shards of them before the paper beside each thumb. `GRIP` is `SHEET_GRIP` in `sheetHold.ts`,
+  where the fighter's wrap reads it too.
+- **The heel of each hand stands beside the sheet, never behind it** (`lab ui --states villageMapHeld` reads the
+  wrist and the thumb's root against the paper, each frame, and its second canary is the old hold): held 0.3 of a
+  leaf in from the ends (35 mm on a mage's sheet), the hand was behind the paper from heel to fingertip and the
+  sheet's plane cut through it, 6 to 10 mm short of the thumb's root. Through the eyes the paper's edge sliced the
+  heel and the thumb off the fingers: a mage's bare hand read as "a two-pronged claw on a pink stump", a ranger's
+  glove as ragged ends and spikes, a fighter's wrappings as teeth. 20 mm in, a slim hand's thumb lay on the
+  sheet's border alone ("token... hovering beside the paper"); out past the end, the thumb comes round the edge.
+- **The fighter's wrappings are laid over the hand as it holds the sheet** (`sheetHeld` among `fighterWrap`'s
+  poses in `warrior.ts`): laid over his fists and open hand alone, the strip's turn at the thumb's web stood
+  in teeth over the hand bent back round the paper's edge.
+- **The glove's thumb is skinned to the thumb alone where it stands off the palm** (`thumbApart`, `thumbsOwnSay`
+  in `handShape.ts`): the bare thumb laid across the paper pulls away from the palm, and the glove's rim there,
+  weighted to the palm's bones too, tore into spikes and a pale chip of skin between them.
 - **The right hand differs from the left** (`UNEVEN`: 3 cm lower, leant in 0.1 rad less, its thumb 0.1 rad less
   out): upright and alike they read "stiff, vertical, mirror-identical", and with a quarter of that between them
   still "exact mirror images". Lower, the right thumb lies under the name of the portal to the Crypt, which a
@@ -118,10 +129,9 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
     owner: "if he's holding with both hands, there is no way map will unfold up by itself");
   - the half behind let drop with his hands on the upper half: it fell through the heel of each hand (above).
 - **Still short, said by the reviews and not fixed:** the sheet is rigid between its folds (flat panels: no sag,
-  no curl under a thumb) and no thumb casts a shadow on it; a slim hand's thumb and the ball of its palm read as
-  two digits where the paper's edge crosses the web ("a two-prong pincer"); the wrists as the heroes' own models
-  have them seen this close (a mage's hand paler than his tattooed forearm at a stepped seam, a ranger's cuff in
-  points, a fighter's wrappings in a notch at the thumb's web); the hands don't shift once it's open. As it comes
+  no curl under a thumb) and no thumb casts a shadow on it; the wrists as the heroes' own models have them seen
+  this close (a mage's hand paler than his tattooed forearm at a stepped seam); the hands don't shift once it's
+  open. As it comes
   up, its top is in view a frame or two before the hands that hold its middle. The right hand held lower than the
   left read as "accidental, not chosen" to the second review of the concertina (held as a mirror of each other,
   the first faulted them for it, and the right thumb lay on "Portal to the Crypt").
@@ -142,8 +152,9 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
 
 - `npm run lab -- ui --states villageMap,villageMapUnfold,villageMapHeld` (`tools/lab/commands/ui.md`): the flat
   sheet and its names, the unfolding from above read off the real sheet's corners, and the hands on the sheet
-  through his eyes (`villageMapHeld`, a hero a run: `--class warrior`, `mage`, `ranger`; on a screen too
-  narrow for his hands it holds that none came to the sheet, its canary not judged).
+  through his eyes (`villageMapHeld`, a hero a run: `--class warrior`, `mage`, `ranger`; the heel of each
+  hand beside the sheet, two canaries: the hands unturned, and the old hold in through the paper; on a screen too
+  narrow for his hands it holds that none came to the sheet, its canaries not judged).
 - `npm run lab:test` holds the fold itself.
 - A change to the hold is looked at through his eyes on every hero, and handed to a fresh adversarial reviewer as
   stills before it's called done: the measures passed versions the eye failed.

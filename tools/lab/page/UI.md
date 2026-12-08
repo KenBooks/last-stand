@@ -209,7 +209,10 @@ place, never at the end.
   eye on the line of sight to it, by how far off that leaf's plane it stands: against the furthest leaf, his
   fingers read 115 mm before the half folded behind the sheet as it swung up behind them, out of sight; and
   measured along the line of sight, a thumb lying on a leaf turned 75 degrees read 39 mm off it. Mage and ranger
-  read alike (one build of hand and arm); the fighter's differ.
+  read alike (one build of hand and arm); the fighter's differ. The heel is the nearer to the eye of the wrist and
+  the thumb's root: a line crossing the paper from the thumb's root to its tip went unseen for a hold 6 to 10 mm
+  in, the heel behind the paper caught it. Its canaries are planted as tunables (`plantedFound`), each set back
+  after its read.
 - `uiVillageMapSheet.ts`: the map's parchment read off the engine's frame, its share of the sheet's box (the
   fixed map about 30%, the bare one 3%: the grass under it), read standing (walked with, it's seen through). The
   check read the names alone and passed while the map opened with no sheet (#1257). Its canary empties the
