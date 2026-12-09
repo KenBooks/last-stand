@@ -146,6 +146,10 @@ export class SheetTree implements Forwarded {
   private readonly stop: () => void;
   /** whether a rule reads an inline style (`[style*=...]`): the elements' keys then hold their styles */
   private readonly styled: boolean;
+  /** whether a rule matches an ancestor's inline style (`[style*=...] .child`) */
+  private ancestorStyled: boolean;
+  /** whether a rule matches an ancestor's attribute (`[attr] .child`): if not, root attribute changes wake root alone */
+  private rootAttrAffectsKids: boolean;
   /** the rules each inline element in a line matched, for the key it matched by */
   private readonly inlineMatched = new WeakMap<Element, { key: string; rules: Rule[] }>();
   /** whether it follows its element this frame (`sheetDirty.ts`: told so as what it reads changes) */
@@ -190,8 +194,10 @@ export class SheetTree implements Forwarded {
   /** `element` (kept out of sight) drawn by `sheet` in a panel inside `parent` (none: on the screen), its px those
    *  of `scaled`; `base` the text it starts from. */
   constructor(element: Element, private sheet: Sheet, private readonly scaled: Scaled,
-    parent: Panel | null = null, private readonly base: TextStyle = BODY) {
+    parent: Panel | null = null, private readonly base: TextStyle = BODY, private readonly noHold = false) {
     this.styled = sheet.some((rule) => rule.at.includes('[style'));
+    this.ancestorStyled = sheet.some((rule) => /\[style[^\]]*\].*[\s>+~]/.test(rule.at));
+    this.rootAttrAffectsKids = sheet.some((rule) => /\[[^\]]*\].*[\s>+~]/.test(rule.at));
     this.hasHasRule = sheet.some((rule) => rule.at.includes(':has('));
     this.switches = new Switches(element);
     this.sheet = this.switches.compiled(sheet);
@@ -226,6 +232,8 @@ export class SheetTree implements Forwarded {
   /** Its rules from now on, every element matched afresh. */
   private relist(sheet: Sheet): void {
     this.sheet = this.switches.compiled(sheet);
+    this.ancestorStyled = sheet.some((rule) => /\[style[^\]]*\].*[\s>+~]/.test(rule.at));
+    this.rootAttrAffectsKids = sheet.some((rule) => /\[[^\]]*\].*[\s>+~]/.test(rule.at));
     this.hasHasRule = sheet.some((rule) => rule.at.includes(':has('));
     this.named = attributesNamed(sheet);
     this.index = new RuleIndex(this.sheet);
@@ -256,6 +264,10 @@ export class SheetTree implements Forwarded {
     const element = target instanceof Element ? target : target.parentElement;
     if (this.whole && element !== this.root.element) return;
     if (element === this.root.element) {
+      if (kind === 'attr' && !this.rootAttrAffectsKids) {
+        this.wake(this.root);
+        return;
+      }
       if (!this.rootSwitched(kind)) this.whole = true;
       return;
     }
@@ -493,7 +505,7 @@ export class SheetTree implements Forwarded {
       const hidden = (el as HTMLElement).hidden || el.classList.contains('hidden')
         || (el as HTMLElement).style?.display === 'none';
       if (!hidden) {
-        const kidsKey = `${parentKey}>${ownKey(el, this.styled, this.index.ancestorClasses)}`;
+        const kidsKey = `${parentKey}>${ownKey(el, this.ancestorStyled, this.index.ancestorClasses)}`;
         if (!node.kidsWith || node.kidsWith.key === kidsKey) {
           const key = `${parentKey}>${ownKey(el, this.styled)}`;
           const rules = this.rulesOf(node, key);
@@ -609,7 +621,7 @@ export class SheetTree implements Forwarded {
     else if (element.tagName === 'PRE') this.sayKept(node, style.text);
     else if (textLine) this.sayText(node, style.text, style.after,
       style.before, style.says);
-    else this.followKidsOf(node, style, `${parentKey}>${ownKey(element, this.styled, this.index.ancestorClasses)}`);
+    else this.followKidsOf(node, style, `${parentKey}>${ownKey(element, this.ancestorStyled, this.index.ancestorClasses)}`);
     markNode(node, style.marks);
   }
 
@@ -894,7 +906,7 @@ export class SheetTree implements Forwarded {
       // (children shown replaced: held where they stand till the new ones are ready; new ones not shown yet, gone)
       const held = this.hold;
       const shown = node.kids.filter((kid) => !held?.fresh.has(kid));
-      const holding = shown.length > 0 && canHold(node);
+      const holding = !this.noHold && shown.length > 0 && canHold(node);
       for (const kid of node.kids) {
         this.uncontrol(kid);
         stopFields(kid);

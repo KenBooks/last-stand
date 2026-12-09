@@ -9,6 +9,7 @@ import { SCHOOLS, schoolCss } from '../data/schools';
 import { input } from '../core/input';
 import { itemIconSVG } from './itemIcons';
 import { skillDamageHTML, skillHealHTML, skillRamHTML, skillWallHTML, skillWardHTML } from './skillDamage';
+import { uiScales } from './scale';
 import type { ClassDef, Item, SkillDef, StatKey } from '../types';
 
 /** Tooltip content: HTML, accent color and optional footer hint. */
@@ -21,16 +22,36 @@ const el = (): HTMLElement => document.getElementById('tooltip')!;
  *  every move, stacked cards were taken apart and stacked again each time, two layouts of them (tools/stalls
  *  `--scenario sweep`: 10 to 16 ms of the browser's work after each move). null: to be measured. */
 let laidOut: { width: number; height: number; w: number; h: number } | null = null;
+/** last HTML written into `#tooltip`: re-entering the same item skips DOM teardown and panel rebuild */
+let lastHtml = '';
+/** bounded cache of laid-out tooltip dimensions by viewport + UI scale + HTML, avoiding forced Blink reflows on sweep */
+const sizeCache = new Map<string, { w: number; h: number; stacked: boolean }>();
+const SIZE_CACHE_MOST = 96;
 
 function sizeOf(t: HTMLElement): { w: number; h: number } {
   const width = window.innerWidth, height = window.innerHeight;
   if (laidOut && laidOut.width === width && laidOut.height === height) return laidOut;
+  const cacheKey = `${width}x${height}|${uiScales.ui}|${lastHtml}`;
+  const cached = lastHtml ? sizeCache.get(cacheKey) : undefined;
+  if (cached) {
+    if (cached.stacked) t.querySelector<HTMLElement>('.tt-cards')?.classList.add('stack');
+    laidOut = { width, height, w: cached.w, h: cached.h };
+    return laidOut;
+  }
   const cards = t.querySelector<HTMLElement>('.tt-cards');
+  let stacked = false;
   if (cards) {
     cards.classList.remove('stack');
-    if (t.offsetWidth > width - 16) cards.classList.add('stack');
+    if (t.offsetWidth > width - 16) {
+      cards.classList.add('stack');
+      stacked = true;
+    }
   }
   laidOut = { width, height, w: t.offsetWidth, h: t.offsetHeight };
+  if (lastHtml && laidOut.w > 0) {
+    sizeCache.set(cacheKey, { w: laidOut.w, h: laidOut.h, stacked });
+    if (sizeCache.size > SIZE_CACHE_MOST) sizeCache.delete(sizeCache.keys().next().value!);
+  }
   return laidOut;
 }
 
@@ -117,9 +138,13 @@ export function itemTooltipHTML(item: Item, equipped?: Item | null, cls?: ClassD
 
 function show(c: TooltipContent, at: { clientX: number; clientY: number }): void {
   const t = el();
-  t.innerHTML = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  const fullHtml = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  if (fullHtml !== lastHtml) {
+    t.innerHTML = fullHtml;
+    lastHtml = fullHtml;
+    laidOut = null;
+  }
   t.classList.remove('hidden');
-  laidOut = null;
   beside = false;
   place(at as MouseEvent);
 }
@@ -231,7 +256,10 @@ function clearSpot(w: number, h: number, clear: PageBox[], near: { x: number; y:
  *  from review on #1022, "Should not overlap".) */
 export function showTooltipClear(c: TooltipContent, clear: PageBox[], near: { x: number; y: number }, pin = false): void {
   const t = el();
-  t.innerHTML = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  const fullHtml = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  t.innerHTML = fullHtml;
+  lastHtml = fullHtml;
+  laidOut = null;
   t.classList.remove('hidden');
   const wide = layOut(t, false);
   let spot = clearSpot(wide.w, wide.h, clear, near);

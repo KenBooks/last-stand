@@ -30,9 +30,8 @@ import {
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
-  four, holdLayout, isLayoutHeld, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiMove, uiRect, uiRelook, uiRemove,
-  uiRestyle, uiScrolled, uiTakeChanged,
-  uiScreen,
+  four, holdLayout, isLayoutDirty, isLayoutHeld, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiMove, uiRect,
+  uiRelook, uiRemove, uiRestyle, uiScrolled, uiTakeChanged, uiScreen,
   type Length, type PanelLook, type PanelStyle,
 } from '../../engine/ui';
 
@@ -45,7 +44,19 @@ export type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
 /** Bounded LRU cache for short `sayRuns` measurements & layouts (`Stash (54/60)` <-> `Stash (55/60)`), avoiding
  *  redundant Canvas2D `measureText` calls when toggling back and forth between recently seen headings/counts. */
 const runsLayoutCache = new Map<string, { most: number; least: number; reach: number; laid: ReturnType<typeof layRuns> }>();
-const RUNS_CACHE_MOST = 64;
+const RUNS_CACHE_MOST = 512;
+
+/** Compact, collision-free cache key for styled runs without JSON.stringify (keeps multi-span tooltip lines under the
+ *  pool key length limit so comparison stat lines and headings share atlas slots across inventory sweeps). */
+function runsKey(runs: Run[], align: TextAlign, wraps: boolean): string {
+  let k = `${align}|${wraps ? 1 : 0}`;
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i];
+    const s = r.style;
+    k += `\0${r.text}\x01${textStyleKey(s)}|${s.whole ? 1 : 0}${s.block ? 1 : 0}${s.anywhere ? 1 : 0}`;
+  }
+  return k;
+}
 
 const panels = new Set<Panel>();
 /** callbacks run each frame right after `keepAtlas()` / `beginPaints()`, before panels refresh or render */
@@ -253,7 +264,7 @@ export class Panel {
     // (taken away, its id may be another panel's now, which this would write over: `gone`)
     if (this.removed) return this;
     if (!runs.length) return this.silence();
-    const key = `${align} ${wraps} ${JSON.stringify(runs)}`;
+    const key = runsKey(runs, align, wraps);
     if (this.text?.runs && this.text.text === key) return this;
     countSent();
     const restyle = (this.text?.lead ?? 0) !== 0;
@@ -337,7 +348,19 @@ export class Panel {
     text.w = width;
     let paint: Paint;
     if (text.runs) {
-      const laid = layRuns(text.runs.list, width, text.align, text.runs.wraps);
+      const shortKey = text.text.length <= 512;
+      const cacheKey = shortKey ? `${Math.round(width * 2)}|${text.text}` : '';
+      const cached = shortKey ? runsLayoutCache.get(cacheKey) : undefined;
+      let laid: ReturnType<typeof layRuns>;
+      if (cached) {
+        laid = cached.laid;
+      } else {
+        laid = layRuns(text.runs.list, width, text.align, text.runs.wraps);
+        if (shortKey) {
+          runsLayoutCache.set(cacheKey, { most: text.runs.most, least: text.runs.least, reach, laid });
+          if (runsLayoutCache.size > RUNS_CACHE_MOST) runsLayoutCache.delete(runsLayoutCache.keys().next().value!);
+        }
+      }
       text.h = laid.height;
       paint = (c, s) => drawRuns(c, laid, reach, reach, s);
     } else {
@@ -921,7 +944,7 @@ function refreshPanels(shown: boolean): void {
   // whole tree out for the next one's read, and the guide's page, thousands of panels, was laid out a dozen times in
   // a frame, 30 to 70 ms; a text whose new height moves another's width is broken again the frame after)
   if (layoutRan) {
-    uiLayout();
+    if (isLayoutDirty()) uiLayout();
     laidGen++;
   }
   refusedNow = false;

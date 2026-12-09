@@ -191,7 +191,11 @@ export const AUTO_QUALITY = {
  * timed as it's drawn. A real S25 reads Very low cheaper still (9.4 ms against Low's 22): its tiled GPU, which a
  * desktop card can't play, makes the estimate dear below Low, never cheap.
  */
-export const LEVEL_COST: Record<'own' | 'held', Record<QualityLevel, number>> = {
+export const LEVEL_COST: Record<'own' | 'held' | 'webgl', Record<QualityLevel, number>> = {
   own: { high: 5.6, medium: 2.1, low: 1, verylow: 0.79 },
   held: { high: 2.95, medium: 1.25, low: 1, verylow: 0.84 },
+  // WebGL2 omits HDR/compute passes and `TIME_ELAPSED_EXT` includes synchronous GL submission floor, so High/Low is
+  // much flatter than WebGPU's 5.6x (measured on RTX 4070 Ti: low 2.27-3.15 ms, medium 2.22 ms, high 3.58-3.77 ms =
+  // 1.2-1.6x; 1.75x lets fast GPUs jump Low->High in 1 step while fill-bound devices still step safely).
+  webgl: { high: 1.75, medium: 1.35, low: 1, verylow: 0.85 },
 };
