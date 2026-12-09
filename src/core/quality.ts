@@ -6,9 +6,11 @@
 // and left at 62, then 28 as it warmed (trace YJ7A-A409). Auto steps down while frame rate stays under the target,
 // judging play alone (no loading frame) and, where its
 // GPU's time a frame is known, only a GPU too slow for the target. Each boot or fresh Auto choice,
-// once the game is shown, it tries higher levels in turn, each kept once it holds its frame rate for a
-// window, else left for the settled one at its first quick window under the target and put off
-// for a few boots (`bootAuto`, `trialMissed`). No level is switched while a wave is fought: a step decided then waits
+// once the game is shown, it reads its level's GPU frame for a second and jumps to the highest level the levels'
+// measured costs say holds the target (`jumpNow`, `LEVEL_COST`), or at least the level above, each kept once it holds
+// its frame rate for a window, else left at its first quick window under the target, one step down (`belowMissed`)
+// or back to the settled one, and put off for a few boots (`bootAuto`, `trialMissed`); with no GPU times, a level at a
+// time. No level is switched while a wave is fought: a step decided then waits
 // for the wave's end (`inFight`, `heldNow`), and a level is tried in the village alone. Each level draws its scene at
 // a share of the screen's pixels (`sceneShare` in data/quality.ts: all of them at High, half each way at Low and
 // Very low), so a step down to Low cuts the resolution with the other work. Every level drew the screen's own pixels (from
@@ -20,7 +22,7 @@
 // yesterday.... but have an Auto option, which will be the default, but they could tweak if they want".
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
-import { QUALITY, QUALITY_ORDER, AUTO_QUALITY, type QualityLevel, type QualityPreset, type QualitySetting } from '../data/quality';
+import { QUALITY, QUALITY_ORDER, AUTO_QUALITY, LEVEL_COST, type QualityLevel, type QualityPreset, type QualitySetting } from '../data/quality';
 import { setBloomShare, setRenderQuality, setShadowInTurns } from './renderer';
 import { setParticleShare } from '../fx/particles';
 import { setMarksMost } from '../fx/marks';
@@ -148,6 +150,93 @@ if (typeof window !== 'undefined' && import.meta.env?.DEV) {
 
 /** the play (s) still to go before the level a step down left is tried again, Infinity: none to try */
 let retryIn = Infinity;
+
+/** What a jump measured at a level over a window: the GPU's middle frame (ms), the shown one's (ms), and why no level
+ *  above is tried there (`roomAbove`), null: one may be. */
+interface Measured {
+  from: QualityLevel;
+  gpu: number;
+  shown: number;
+  noRoom: string | null;
+}
+/** a jump measured, waiting for the lowest level's best frame rate to be read (`probing`), null: none */
+let pending: Measured | null = null;
+/** whether the level tried above is a jump's (a miss steps down once from it), and whether a jump missed this visit */
+let jumpTrial = false, jumpMissed = false;
+/** no GPU times came to measure a jump by this visit: a level at a time, as before the jump */
+let noJump = false;
+
+/** Auto's jump put back to none: a boot, Auto chosen again. */
+function jumpReset(): void {
+  pending = null;
+  jumpTrial = jumpMissed = noJump = false;
+}
+
+/**
+ * The highest level whose GPU frame, estimated from `measured`'s, fits the target's frame with room
+ * (`gpuShare` of it, as a window held by its GPU is judged: `gpuHeld`): each level's frame as times Low's
+ * (`LEVEL_COST`, at its own share of the screen's pixels where the Resolution is Auto, at the player's share held
+ * otherwise). The bottom where none fits. From the owner: "right now it starts on low then takes like 10sec to step
+ * up to medium, then 10sec to go high..... can we just calculate from low how much the machine can handle and jump
+ * right there ?"
+ */
+export function jumpTarget(measured: QualityLevel, gpu: number, target = autoTarget()): QualityLevel {
+  const ratios = resolution === 'auto' ? LEVEL_COST.own : LEVEL_COST.held;
+  const room = AUTO_QUALITY.gpuShare * 1000 / target;
+  for (const l of QUALITY_ORDER) if (gpu * ratios[l] / ratios[measured] <= room) return l;
+  return QUALITY_ORDER[QUALITY_ORDER.length - 1];
+}
+
+/** A jump's window measured: made now where the best frame rate is known (or the device shows its screen's rate,
+ *  which is the best then), else the lowest level read first and the jump made as that ends (`pending`). */
+function jumpNow(): string {
+  const measured: Measured = {
+    from: level, gpu: median([...gpuAhead]), shown: median([...aheadFrames]) * 1000, noRoom: roomAbove(),
+  };
+  aboveNext = false;
+  aheadFrames.length = gpuAhead.length = 0;
+  aheadTime = 0;
+  if (probeDue()) {
+    const atScreen = refreshHz > 0 && measured.shown <= 1000 / (refreshHz * AUTO_QUALITY.holdBest);
+    if (!atScreen) {
+      pending = measured;
+      return `${probe()} for the jump`;
+    }
+    keepBest(1000 / measured.shown);
+  }
+  return jumpFrom(measured);
+}
+
+/**
+ * The jump made: to the level `jumpTarget` picks, from the level measured. Above it, tried as the level above
+ * always was (kept once a window holds the target; a miss steps down once, `step`), never where the GPU has no room
+ * there (`roomAbove`); below it, only where its frames were under the target, kept as a step down is. What it did,
+ * for the trace.
+ */
+function jumpFrom(m: Measured): string {
+  let to = jumpTarget(m.from, m.gpu);
+  const said = `the GPU ${m.gpu.toFixed(1)} ms at ${m.from}`;
+  const at = QUALITY_ORDER.indexOf(m.from);
+  // (down only where its frames were under the target; else up by the estimate, and always at least the level above
+  // where there's room, as before the jump: the frames alone judge a level, and an estimate only skips levels. A GPU
+  // barely loaded idles its clock and reads its frame dear, and WebGL's timer read a 4070 Ti's 6.9 ms frames at 7.6
+  // to 12 where High held, trace P307-C0HE: an estimate that held back the level above would settle lower than the
+  // frames would)
+  const down = QUALITY_ORDER.indexOf(to) > at && m.shown > 1000 / autoTarget();
+  if (!down) to = at === 0 || m.noRoom ? m.from : QUALITY_ORDER[Math.min(QUALITY_ORDER.indexOf(to), at - 1)];
+  if (to === m.from) {
+    if (level !== m.from) apply(m.from);
+    return `${m.from} held (${said})`;
+  }
+  if (QUALITY_ORDER.indexOf(to) > at) {
+    writeAuto(to);
+    return `jumped down to ${switchOrHold(to)} (${said})`;
+  }
+  trialFrom = m.from;
+  jumpTrial = true;
+  apply(to);
+  return `jumping to ${level} (${said}; trying ${level})`;
+}
 /** the levels already tried again this visit: each a step down left is tried once */
 const retried = new Set<QualityLevel>();
 
@@ -213,6 +302,12 @@ function probing(dt: number): string | null {
   keepBest(probeBest);
   const back = probeFrom!;
   probeFrom = null;
+  // (a jump waiting on the best: made from the level it measured, by the target the best gives)
+  if (pending) {
+    const measured = pending;
+    pending = null;
+    return `best ${probeBest.toFixed(0)}; ${jumpFrom(measured)}`;
+  }
   if (back !== level) apply(back);
   return `best ${probeBest.toFixed(0)}`;
 }
@@ -406,6 +501,7 @@ export function bootAuto(settled: QualityLevel): void {
   readBest();
   retryIn = Infinity;
   retried.clear();
+  jumpReset();
   aboveNext = settled !== QUALITY_ORDER[0] && trialDue();
   apply(settled);
 }
@@ -451,6 +547,7 @@ export function setQuality(s: QualitySetting): void {
   readBest();
   retryIn = Infinity;
   retried.clear();
+  jumpReset();
   aboveNext = false;
   writeCookie(COOKIE, s);
   apply(s === 'auto' ? autoStart() : s);
@@ -557,8 +654,10 @@ export function autoRunBegins(): string | null {
   if (setting !== 'auto' || anyTime) return null;
   const back = trialFrom ?? probeFrom;
   if (!back) return null;
-  if (trialFrom) aboveNext = true;
+  if (trialFrom || pending) aboveNext = true;
   trialFrom = probeFrom = null;
+  pending = null;
+  jumpTrial = jumpMissed = false;
   apply(back);
   return `${level} for the fight`;
 }
@@ -589,7 +688,9 @@ export function sampleQuality(dt: number): string | null {
   }
   // (the best the device shows read first: the target every level is held to)
   if (probeFrom) return probing(dt);
-  if (!trialFrom && probeDue() && inVillage()) return probe();
+  // (a jump measures its level first, and reads the lowest only where the device shows fewer frames than its screen)
+  const measureFirst = AUTO_QUALITY.jump && aboveNext && !noJump;
+  if (!trialFrom && probeDue() && inVillage() && !measureFirst) return probe();
   // (a level tried in the village alone: in a run it waits for the village)
   if (aboveNext && inVillage()) {
     // (a quick window read at this level first: the level above tried only where the GPU has room, `roomAbove`)
@@ -598,6 +699,14 @@ export function sampleQuality(dt: number): string | null {
     // (read no longer where no GPU time has come by then: nothing to judge it by)
     const unknown = aheadFrames.length >= 2 * AUTO_QUALITY.gpuFrames && !gpuAhead.length;
     if (unknown || aheadTime >= AUTO_QUALITY.roomWindow) {
+      if (measureFirst) {
+        if (gpuAhead.length >= AUTO_QUALITY.gpuFrames) return jumpNow();
+        // (no GPU times: no jump this visit, a level at a time as ever, the lowest level read first where due)
+        noJump = true;
+        aheadFrames.length = gpuAhead.length = 0;
+        aheadTime = 0;
+        if (probeDue()) return null;
+      }
       const none = roomAbove();
       if (!none) return tryAbove();
       aboveNext = false;
@@ -644,7 +753,9 @@ function keepTrial(): string {
   trialFrom = null;
   writeAuto();
   writeCookie(TRIAL_COOKIE, '0/0');
-  aboveNext = level !== QUALITY_ORDER[0];
+  // (a level kept a step down from a missed jump: nothing above it is tried again this visit)
+  aboveNext = level !== QUALITY_ORDER[0] && !jumpMissed;
+  jumpTrial = jumpMissed = false;
   return `${level} kept`;
 }
 
@@ -653,12 +764,26 @@ const HITCH = 0.25;
 
 /** A step down, every level at once when `far` below the target, kept for the next session; what it went to. */
 function step(far: boolean): string {
+  // (the GPU's frames at the level that missed: loaded, so its clock is up and the estimate from them holds)
+  const missedGpu = gpuQuick.length >= AUTO_QUALITY.gpuFrames ? median([...gpuQuick]) : 0;
   restart();
   if (trialFrom) {
+    // (a jump missed: one step down from it, to the highest level below it its own GPU frames say fits, tried as it
+    // was where that is still above the level it jumped from; the next trial put off once, nothing above tried
+    // again this visit, so it never goes back up)
+    const once = jumpTrial ? belowMissed(missedGpu) : trialFrom;
+    if (QUALITY_ORDER.indexOf(once) < QUALITY_ORDER.indexOf(trialFrom)) {
+      jumpTrial = false;
+      jumpMissed = true;
+      trialMissed();
+      return `${switchOrHold(once)} (a step down from the jump)`;
+    }
     // (the level tried above missed: back to the settled one alone, the cookie as it was, the next trial put off)
     const back = trialFrom;
     trialFrom = null;
-    trialMissed();
+    if (!jumpMissed) trialMissed();
+    jumpTrial = jumpMissed = false;
+    aboveNext = false;
     return switchOrHold(back);
   }
   const steps = far ? QUALITY_ORDER.length : 1;
@@ -674,6 +799,15 @@ function step(far: boolean): string {
     retryIn = AUTO_QUALITY.retry;
   }
   return switchOrHold(to);
+}
+
+/** The level a missed jump steps down to: the highest below the level missed that its GPU frames (`gpu` ms, 0: none
+ *  came) estimate fits, the one just below where none came. */
+function belowMissed(gpu: number): QualityLevel {
+  const next = below(level);
+  if (!(gpu > 0)) return next;
+  const fits = jumpTarget(level, gpu);
+  return QUALITY_ORDER.indexOf(fits) > QUALITY_ORDER.indexOf(next) ? fits : next;
 }
 
 /** Auto's step to `to` put to use now, or in a fight held till its end (`heldNow`): what it went to, for the trace. */

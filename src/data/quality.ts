@@ -174,4 +174,24 @@ export const AUTO_QUALITY = {
   // `probeWindows` quick windows there once every `probeDays` days and whenever Auto is at the bottom; 0 windows:
   // never read, `minFps` the target as it was)
   holdBest: 0.9, probeWindows: 2, probeDays: 7,
+  // (the level above the measured one picked by its estimated cost, `LEVEL_COST`, and jumped to at once: false, a
+  // level at a time, as before it, the harness's canary)
+  jump: true,
+};
+
+/**
+ * Each level's frame on the GPU as times Low's, which Auto's jump estimates the levels by from the one it measured
+ * (`jumpTarget` in core/quality.ts): `own` with each level at its own share of the screen's pixels (the pause
+ * menu's Resolution at Auto), `held` with a share the player fixed held at every level. Read by `npm run lab --
+ * levelcost --levels --village --hour 12`, every level in turns in one page, the larger of two screens kept (the
+ * estimate errs dear, and a trial checks it): at 2880x1800@2, own 5.37 / 1.71 / 1 / 0.77 and held 2.95 / 1.19 / 1 /
+ * 0.70; as `--device phone` (the S25's screen at six times its pixels), own 5.59 / 2.09 / 1 / 0.79 and held 2.12 /
+ * 1.25 / 1 / 0.84; as `--device laptop` Medium 2.01 and Very low 0.68 (its High ran this GPU out of memory). A
+ * level's cost doesn't follow its pixels alone: the samples it asks hang on the scene's pixel ratio, so each case is
+ * timed as it's drawn. A real S25 reads Very low cheaper still (9.4 ms against Low's 22): its tiled GPU, which a
+ * desktop card can't play, makes the estimate dear below Low, never cheap.
+ */
+export const LEVEL_COST: Record<'own' | 'held', Record<QualityLevel, number>> = {
+  own: { high: 5.6, medium: 2.1, low: 1, verylow: 0.79 },
+  held: { high: 2.95, medium: 1.25, low: 1, verylow: 0.84 },
 };

@@ -21,6 +21,8 @@ export type SettingValue = number | boolean;
 export interface LevelCostOptions extends Stand {
   /** the level's settings set otherwise for the other side (`SETTINGS` in data/quality.ts), by their names */
   with: Record<string, SettingValue>;
+  /** every level in turns at two shares of the screen (`levelCosts.ts`), `with` unread */
+  levels: boolean;
   /** the rounds of turns */
   rounds: number;
   /** the settings left as they are on the other side too: must be caught as the same frame drawn */
@@ -35,14 +37,14 @@ const RENDERS = 6;
 const WARM_FRAMES = 4;
 
 /** What a side draws, as a line says it and as the two sides are told apart. */
-interface Drawn {
+export interface Drawn {
   scene: string;
   samples: number;
   direct: boolean;
 }
 
 /** One side of the turns: what it draws and each timed frame's ms. */
-interface Side {
+export interface Side {
   drawn: Drawn | null;
   times: number[];
 }
@@ -58,7 +60,7 @@ function drawnNow(): Drawn {
 }
 
 /** `drawn` as a line says it. */
-function said(drawn: Drawn): string {
+export function said(drawn: Drawn): string {
   const samples = drawn.samples === 1 ? '1 sample a pixel' : `${drawn.samples} samples a pixel`;
   return `the scene ${drawn.scene}, ${samples}, ${drawn.direct ? 'straight onto the screen' : 'into a frame of light'}`;
 }
@@ -85,7 +87,7 @@ async function levelWith(lab: Lab, level: QualityLevel, swaps: Record<string, Se
 }
 
 /** `side` put to use, warmed, and `RENDERS` of its frames timed into it. */
-async function timeSide(lab: Lab, level: QualityLevel, swaps: Record<string, SettingValue>, side: Side): Promise<void> {
+export async function timeSide(lab: Lab, level: QualityLevel, swaps: Record<string, SettingValue>, side: Side): Promise<void> {
   await levelWith(lab, level, swaps);
   for (let frame = 0; frame < WARM_FRAMES; frame++) {
     await window.__labClock.realFrame();
@@ -124,6 +126,7 @@ function costLines(asItIs: Side, other: Side, differences: number[], swaps: stri
 
 export async function levelCost(lab: Lab, options: LevelCostOptions): Promise<Report> {
   for (const [path, values] of Object.entries(options.tune)) window.__tune?.(path, values);
+  if (options.levels) return (await import('./levelCosts')).levelCosts(lab, options);
   const level = qualityLevel();
   const unknown = unknownSettings(level, options.with);
   if (unknown.length) return { text: '', problems: unknown };

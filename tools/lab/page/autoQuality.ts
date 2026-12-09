@@ -34,6 +34,7 @@ import { scenePixels } from '../../../src/core/renderer';
 import { removeCookie, writeCookie } from '../../../src/core/cookies';
 import { bestCases } from './autoBest';
 import { roomCases } from './autoRoom';
+import { climbTable, jumpCases } from './autoJump';
 
 /** Auto's cookie, the level it settled on (`AUTO_COOKIE` in src/core/quality.ts) */
 const AUTO_COOKIE = 'last-stand-quality-auto';
@@ -56,7 +57,12 @@ export interface TraceFrames {
 }
 
 /** What `lab auto` is given. */
-export interface AutoOptions { canary: boolean; traces: TraceFrames[] }
+export interface AutoOptions {
+  canary: boolean;
+  traces: TraceFrames[];
+  /** each device's first visit a level at a time and by the jump, as a table (`autoJump.ts`) */
+  table?: boolean;
+}
 
 /** The slow device: its frame's time (ms) a million scene pixels at each level (High's MSAA and shadows dearest). */
 const DEVICE: Record<QualityLevel, number> = { high: 45, medium: 36, low: 29, verylow: 24 };
@@ -474,6 +480,8 @@ export function autoQuality(options: AutoOptions): Report {
     AUTO_QUALITY.probeWindows = read;
     const lines = bestCases(options.canary, report.problems!);
     lines.push(...roomCases(options.canary, report.problems!));
+    lines.push(...jumpCases(options.canary, report.problems!));
+    if (options.table) lines.push(...climbTable());
     return { ...report, text: `${report.text}\n${lines.join('\n')}` };
   } finally {
     AUTO_QUALITY.probeWindows = read;
