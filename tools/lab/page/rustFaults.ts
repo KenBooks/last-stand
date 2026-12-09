@@ -13,6 +13,7 @@ import { recorder, type Slow } from '../../../src/perf/recorder';
 import { decodeTrace } from '../../../src/perf/traceFormat';
 import { traceReport } from '../../../src/perf/traceReport';
 import { traceOf } from '../../../src/perf/upload';
+import { G } from '../../../src/state';
 import type { Lab } from './lab';
 
 /** how long a plant is given to be heard, in the browser's frames */
@@ -76,6 +77,22 @@ function reportHolds(lines: string[]): boolean {
   const slow: Slow = { scene: 'profile', verdict: null, tookMs: 0, at: performance.now(), snapshot: recorder.snapshot(), fault: lines };
   const read = traceReport(decodeTrace(traceOf(slow))).join('\n');
   return read.includes('Renderer faults:') && lines.every((line) => read.includes(line));
+}
+
+/** A fault report packed before boot finishes (no renderer, arena or player yet) must not throw. */
+function reportHoldsBeforeBoot(lines: string[]): boolean {
+  const saved = { renderer: G.renderer, arena: G.arena, player: G.player };
+  const mutable = G as unknown as { renderer: unknown; arena: unknown; player: unknown };
+  mutable.renderer = undefined;
+  mutable.arena = undefined;
+  mutable.player = undefined;
+  try {
+    return reportHolds(lines);
+  } finally {
+    mutable.renderer = saved.renderer;
+    mutable.arena = saved.arena;
+    mutable.player = saved.player;
+  }
 }
 
 /**
@@ -155,6 +172,9 @@ export async function plantedFaults(lab: Lab): Promise<{ line: string; problems:
   if (!buttons.includes('Send report')) problems.push(`a fault's notice has no Send report (buttons: ${buttons.join(', ') || 'none'})`);
   if (!reportHolds(['the device: planted', '1. the pipeline "scene" was refused (validation): planted'])) {
     problems.push('a report of the faults, packed and read back, doesn\'t hold them');
+  }
+  if (!reportHoldsBeforeBoot(['the device: no WebGPU adapter', '1. the engine did not start: No suitable graphics adapter found'])) {
+    problems.push('a fault report packed before the renderer, arena and player exist failed');
   }
   // (the depth's refusal must have taken the frame back to one pass, and that frame must draw: not black)
   if (!PIPELINES.depthRefused) problems.push('a refused pipeline of the depth drawn first left the pass on');

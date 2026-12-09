@@ -63,7 +63,7 @@ export function settings(): Record<string, number | string | boolean> {
     shadowMap: QUALITY[level].shadowMap,
     scene: `${scene.x}x${scene.y}`,
     sceneRatio: Math.round(sceneRatio() * 100) / 100,
-    pixelRatio: G.renderer.getPixelRatio(),
+    pixelRatio: G.renderer?.getPixelRatio() ?? 0,
     view: viewMode(),
     vsync: framesUncapped() ? 'off' : 'on',
     renderer: 'webgpu',
@@ -77,11 +77,11 @@ const ERRORS_SENT = 6;
 function game(): Record<string, number | string | boolean> {
   return {
     mode: G.mode,
-    biome: G.arena.biome,
-    hero: G.player.cls.id,
+    biome: G.arena?.biome ?? '',
+    hero: G.player?.cls?.id ?? '',
     coop: isCoop(),
     wave: G.run?.wave ?? 0,
-    foes: G.enemies.length,
+    foes: G.enemies?.length ?? 0,
     compiledLate: lateCompiles.length,
     lateCompiles: lateCompiles.slice(-20).join(' || '),
     shaderErrors: shaderErrors.slice(0, ERRORS_SENT).join(' || '),
@@ -193,18 +193,34 @@ function newestHalf(snapshot: Snapshot): Snapshot {
 /** What a send came to: the report's code, or why it failed. */
 export type Sent = { code: string; bytes: number } | { error: string };
 
+/** A timeout signal for `fetch`, falling back to `AbortController` where `AbortSignal.timeout` is missing. */
+function timeoutSignal(ms: number): { signal?: AbortSignal; clear: () => void } {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return { signal: AbortSignal.timeout(ms), clear: () => {} };
+  }
+  if (typeof AbortController === 'function') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('timed out')), ms);
+    return { signal: controller.signal, clear: () => clearTimeout(timer) };
+  }
+  return { clear: () => {} };
+}
+
 /** A packed trace sent to the traces service (`base`: another's, the lab's own); its report's code back. */
 export async function sendTrace(body: Uint8Array, base = serverHttp()): Promise<Sent> {
   if (body.length > TRACE_MAX_BYTES) return { error: `the trace came to ${Math.round(body.length / 1024)} KB, over the 1 MB the server takes` };
+  const timeout = timeoutSignal(20_000);
   try {
     // (no headers of its own: a plain request, no preflight; no cookies)
     const r = await fetch(`${base}/traces`, {
-      method: 'POST', body: body as BodyInit, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(20_000),
+      method: 'POST', body: body as BodyInit, cache: 'no-store', credentials: 'omit', signal: timeout.signal,
     });
     if (!r.ok) return { error: r.status === 429 ? 'too many reports from here today' : `the server answered ${r.status}` };
     const { code } = (await r.json()) as { code: string };
     return { code, bytes: body.length };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    timeout.clear();
   }
 }

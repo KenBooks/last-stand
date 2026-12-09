@@ -230,3 +230,23 @@ test('the env file and the command line', () => {
   assert.equal(parseCommandLine(['trace', '--build', 'abc1234']).options.build, 'abc1234');
 });
 
+test('a zero-frame boot-failure fault trace decodes and formats without -Infinity', () => {
+  const fault = [
+    'the device: no WebGPU adapter (asked high-performance; secureContext yes; compatibility none; fallback none; webgl ARM / Mali-G57)',
+    '1. the engine did not start: No suitable graphics adapter found; webgpu found no adapters',
+  ].join('\n');
+  const header = {
+    ...HEADER,
+    reason: { scene: 'profile', why: 'fault', fault, refreshHz: 60, bootMs: 0, bootDownloadMs: 0, firstVisit: false },
+    settings: { ...HEADER.settings, pixelRatio: 0 },
+    game: { mode: 'menu', biome: '', hero: '', wave: 0, foes: 0 },
+    columns: [{ name: 'interval', kind: 'ms' }, { name: 'draws', kind: 'n16' }, { name: 'state', kind: 'u8' }],
+  };
+  const bytes = encodeTrace(header, 0, { interval: [], draws: [], state: [] });
+  const text = traceReport(decodeTrace(bytes)).join('\n');
+  assert.match(text, /Renderer faults:/);
+  assert.match(text, /webgl ARM \/ Mali-G57/);
+  assert.match(text, /Draw calls -- \(max --\)/);
+  assert.ok(!text.includes('-Infinity'));
+});
+

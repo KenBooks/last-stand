@@ -19,8 +19,13 @@ const faults: string[] = [];
 let device = '';
 /** the engine's device as it was made (its adapter, its features, its limits); '' before */
 export const deviceSaid = (): string => device;
+/** Records pre-device diagnostics (e.g. why no WebGPU adapter was found) when no device was made yet. */
+export function noteDevice(summary: string): void {
+  if (!device && summary) device = summary;
+}
 let notice: HTMLElement | null = null;
 let line: HTMLElement | null = null;
+let sendState: 'idle' | 'sending' | 'sent' = 'idle';
 
 /** The faults so far, the first of each, oldest first. */
 export const faultsSoFar = (): readonly string[] => faults;
@@ -29,6 +34,7 @@ export const faultsSoFar = (): readonly string[] => faults;
 export function clearFaults(): void {
   faults.length = 0;
   blacks = 0;
+  sendState = 'idle';
   notice?.remove();
   notice = line = null;
 }
@@ -168,15 +174,42 @@ function button(label: string, pressed: () => void): HTMLButtonElement {
   return made;
 }
 
-async function send(sender: HTMLButtonElement): Promise<void> {
-  sender.disabled = true;
-  if (line) line.textContent = 'Sending the report...';
+type FaultDeliver = (lines: string[]) => Promise<{ code: string } | { error: string }>;
+
+const defaultDeliver: FaultDeliver = async (lines) => {
   // (the sender loaded as it's asked for: imported here at the load, it made a cycle through the renderer)
   const { sendFault } = await import('../perf/consent');
-  const sent = await sendFault(report());
-  if (line) line.textContent = 'code' in sent ? `Report sent, thank you. Its code: ${sent.code}` : `The report couldn't be sent (${sent.error})`;
-  sender.disabled = false;
-  if ('code' in sent) sender.remove();
+  return sendFault(lines);
+};
+
+/** Sends the kept faults through `deliver`, recovering cleanly on failure instead of freezing on "Sending...". */
+export async function sendReport(sender: HTMLButtonElement, deliver: FaultDeliver = defaultDeliver): Promise<void> {
+  if (sendState === 'sending') return;
+  sendState = 'sending';
+  sender.disabled = true;
+  sender.style.opacity = '0.55';
+  sender.style.cursor = 'default';
+  if (line) line.textContent = 'Sending the report...';
+  try {
+    const sent = await deliver(report());
+    if ('code' in sent) {
+      sendState = 'sent';
+      if (line) line.textContent = `Report sent, thank you. Its code: ${sent.code}`;
+      sender.remove();
+      return;
+    }
+    sendState = 'idle';
+    if (line) line.textContent = `The report couldn't be sent (${sent.error})`;
+  } catch (error) {
+    sendState = 'idle';
+    if (line) line.textContent = `The report couldn't be sent (${error instanceof Error ? error.message : String(error)})`;
+  } finally {
+    if (sendState !== 'sent') {
+      sender.disabled = false;
+      sender.style.opacity = '';
+      sender.style.cursor = '';
+    }
+  }
 }
 
 /** The notice at the page's foot: that the renderer failed, the first fault, Send report and a way to put it away. */
@@ -189,12 +222,14 @@ function show(): void {
       + 'border:1px solid #e08a7c;color:#ffd9d2;font:12px/1.35 system-ui,sans-serif;max-height:45vh;overflow:auto';
     line = document.createElement('div');
     line.style.cssText = 'flex:1 1 220px;min-width:0;overflow-wrap:anywhere';
-    const sender = button('Send report', () => { void send(sender); });
+    const sender = button('Send report', () => { void sendReport(sender); });
     const away = button('Dismiss', () => notice?.remove());
     notice.append(line, sender, away);
     document.body.append(notice);
   }
-  if (line) line.textContent = `The renderer hit a problem on this device (${faults.length}): ${faults[0].slice(0, SHOWN)}`;
+  if (line && sendState === 'idle') {
+    line.textContent = `The renderer hit a problem on this device (${faults.length}): ${faults[0].slice(0, SHOWN)}`;
+  }
 }
 
 interface Info { vendor?: string; architecture?: string; device?: string; description?: string }

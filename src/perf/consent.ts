@@ -217,11 +217,17 @@ export async function sendFault(lines: string[]): Promise<Sent> {
   if (!canSend()) return { error: 'this browser can\'t send reports' };
   const k = kept();
   if (!PRESSED_UNCAPPED && k.sent.length >= MOST_A_DAY) return { error: `${MOST_A_DAY} reports were sent in the last day` };
+  let body: Uint8Array;
+  try {
+    const slow: Slow = {
+      scene: 'profile', verdict: null, tookMs: 0, at: performance.now(), snapshot: recorder.snapshot(), fault: lines,
+    };
+    body = await packTrace(slow);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
   keep({ ...k, sent: [...k.sent, Date.now()] });
-  const slow: Slow = {
-    scene: 'profile', verdict: null, tookMs: 0, at: performance.now(), snapshot: recorder.snapshot(), fault: lines,
-  };
-  return sendTrace(await packTrace(slow));
+  return sendTrace(body);
 }
 
 /** The prompt put away, as Not now does without counting it. */
@@ -236,9 +242,15 @@ export async function sendProfile(lines: string[]): Promise<Sent> {
   if (!canSend()) return { error: 'this browser can\'t send reports' };
   const k = kept();
   if (!PRESSED_UNCAPPED && k.sent.length >= MOST_A_DAY) return { error: `${MOST_A_DAY} reports were sent in the last day` };
+  let body: Uint8Array;
+  try {
+    const slow: Slow = {
+      scene: 'profile', verdict: null, tookMs: 0, at: performance.now(), snapshot: recorder.snapshot(), profile: lines,
+    };
+    body = await packTrace(slow);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
   keep({ ...k, sent: [...k.sent, Date.now()] });
-  const slow: Slow = {
-    scene: 'profile', verdict: null, tookMs: 0, at: performance.now(), snapshot: recorder.snapshot(), profile: lines,
-  };
-  return sendTrace(await packTrace(slow));
+  return sendTrace(body);
 }
