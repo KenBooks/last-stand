@@ -213,7 +213,7 @@ export class Bridge {
   lights(): string { return this.lit.report(); }
 
   /** The lamps' and the places' casting lights' shadows for the frame, drawn ahead of it. */
-  private lampsAhead(camera: PerspectiveCamera): void {
+  private lampsAhead(camera: PerspectiveCamera, shadowHeld: boolean): void {
     const add = (mesh: Mesh): void => this.addMesh(mesh);
     // (a lamp's shadow drawn ahead of the frame, whose own records are written over its casters')
     this.lampShadows.facesNow.still = this.lampShadows.facesNow.movers = 0;
@@ -224,7 +224,7 @@ export class Bridge {
     // (only where the level reads the lamps' shadows at all: drawn at Very low, where nothing read them, the
     // movers' faces were 12 passes a frame for nothing, a phone's GPU split from 15% outside the frame to 48%)
     const moving = TUNE.lampShadows > 0 && TUNE.points && lampShadowsAllowed();
-    this.lampShadows.moved(add, moving ? G.players.map((player) => player.obj) : []);
+    this.lampShadows.moved(add, moving ? G.players.map((player) => player.obj) : [], shadowHeld);
   }
 
   /** The frame's lights: the world's shown, and in the game's own world the shown place's (asked of the game) and the
@@ -254,7 +254,7 @@ export class Bridge {
     this.stage.show(world);
     this.draws.begin({ camera, arms: grade.arms ?? null, grade });
     this.lit.begin();
-    this.lampsAhead(camera);
+    this.lampsAhead(camera, !!grade.shadowHeld);
     this.stage.place();
     const placed = perfClock.now();
     core.freshViews();

@@ -12,7 +12,7 @@ import { drawText, measure, shadowReach, type TextStyle } from '../overlay/paint
 import { acquireLabel, drainIdleLabels, markPoolHidden, markPoolSeen, releaseLabel, textStyleKey } from './labelPool';
 import { normalLine } from './lineHeight';
 import { drawWrapped, wrapText, wrappedHeight, type TextAlign } from './wrap';
-import { drawRuns, layRuns, runsReach, runsWidths } from './runLayout';
+import { drawRuns, layRuns, measureAndLayRuns, runsReach } from './runLayout';
 import { contentOf, type Text } from './panelText';
 import type { Run } from './runs';
 import { canvasWidthNext, engineCanvas } from '../../engine/index';
@@ -297,10 +297,8 @@ export class Panel {
       ({ most, least, reach, laid } = cached);
       useWidth = width > 0 ? width : most;
     } else {
-      ({ most, least } = runsWidths(runs));
+      ({ most, least, useWidth, laid } = measureAndLayRuns(runs, width, align, wraps));
       reach = runsReach(runs);
-      useWidth = width > 0 ? width : most;
-      laid = layRuns(runs, useWidth, align, wraps);
       if (shortKey) {
         runsLayoutCache.set(cacheKey, { most, least, reach, laid });
         if (runsLayoutCache.size > RUNS_CACHE_MOST) runsLayoutCache.delete(runsLayoutCache.keys().next().value!);

@@ -99,13 +99,28 @@ function lineFrom(words: Word[], base: RunStyle): Line {
   return { pieces, width, height, ascent, descent };
 }
 
-/** `runs` laid out at `width` (px), broken into lines where `wraps` and at their breaks, standing as `align` says. */
-export function layRuns(runs: Run[], width: number, align: TextAlign, wraps: boolean): LaidRuns {
+/** Measures `runs` once and returns both its max/min-content widths and its layout at `width` (or `most` if 0). */
+export function measureAndLayRuns(runs: Run[], width: number, align: TextAlign, wraps: boolean): {
+  most: number; least: number; useWidth: number; laid: LaidRuns;
+} {
+  const words = measuredWords(runs);
+  let most = 0, least = 0, reach = 0;
+  for (const word of words) {
+    if (word.broken) { reach = 0; continue; }
+    least = Math.max(least, word.measured.w);
+    most = Math.max(most, reach + word.measured.w);
+    reach += word.measured.w + word.space;
+  }
+  const useWidth = width > 0 ? width : most;
+  return { most, least, useWidth, laid: layWords(words, runs, useWidth, align, wraps) };
+}
+
+function layWords(words: Word[], runs: Run[], width: number, align: TextAlign, wraps: boolean): LaidRuns {
   const base = runs[0]?.style ?? ({ face: 'body', size: 14, color: '#fff' } as RunStyle);
   const lines: Line[] = [];
   let line: Word[] = [];
   let reach = 0;
-  for (const word of measuredWords(runs)) {
+  for (const word of words) {
     if (word.broken) {
       lines.push(lineFrom(line, base));
       line = [];
@@ -124,6 +139,11 @@ export function layRuns(runs: Run[], width: number, align: TextAlign, wraps: boo
   if (line.length || !lines.length) lines.push(lineFrom(line, base));
   const height = lines.reduce((sum, each) => sum + each.height, 0);
   return { lines, width, height, align };
+}
+
+/** `runs` laid out at `width` (px), broken into lines where `wraps` and at their breaks, standing as `align` says. */
+export function layRuns(runs: Run[], width: number, align: TextAlign, wraps: boolean): LaidRuns {
+  return layWords(measuredWords(runs), runs, width, align, wraps);
 }
 
 /** How wide `runs` are on one line (CSS's max-content) and their widest word (its min-content), px. */
