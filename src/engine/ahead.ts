@@ -113,15 +113,23 @@ export class Ahead {
   }
 
   /** `prepare` in turns: the GPU's queue waited for every few MB handed over (`handOverPaced`), so the GPU's
-   *  process takes them in blocks the compositor draws between. */
+   *  process takes them in blocks the compositor draws between. On WebGL2, shader compiles block the main thread
+   *  synchronously, so yield a macrotask whenever a mesh's compile took >= 50 ms so the loading bar keeps painting. */
   async handOver(objects: readonly Node[]): Promise<void> {
     const meshes: Mesh[] = [];
     for (const object of objects) {
       object.traverse((part) => { if ((part as Mesh).isMesh) meshes.push(part as Mesh); });
     }
+    const webgl = this.core.engine.backend() === 'webgl2';
+    let lastYield = perfClock.now();
     for (const mesh of meshes) {
       this.prepareMesh(mesh);
-      await handOverPaced();
+      if (webgl && perfClock.now() - lastYield >= 50) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        lastYield = perfClock.now();
+      } else {
+        await handOverPaced();
+      }
     }
   }
 
@@ -198,7 +206,10 @@ export class Ahead {
       // are done with, on a later walk, as nothing draws with them till he's in a room, and under the loading
       // screen they were 12 pipelines more for a phone's boot to wait for. Every layer's, not the room's own
       // alone: a cottage's in view from the hall made its own at that draw, and was left out of the frame)
-      const apart = this.late;
+      // (on WebGL2 pipeline compiles are synchronous on the main thread: deferring these past `shown` caused a
+      // 3.1 s freeze right after load while the player tried to move, HE03-43NP; compile them under loading instead)
+      const webgl = this.core.engine.backend() === 'webgl2';
+      const apart = this.late || webgl;
       // (the rooms' asked once the lobby shows are asked behind it, ahead of their need, as a warm-up's are:
       // counted as compiled in play, they failed the tutorial's walk into the hall, 6 pipelines)
       const wasBehind = PIPELINES.behind;
@@ -207,7 +218,7 @@ export class Ahead {
         if (mayLayer(material)) this.core.engine.ready_material_layers(id, skinned, counted, apart);
         // (and a column's own depth, written before the layers' ghosts while a cover is opened whole: the
         // engine's `draw_under_depth`. With the rooms' own, after the lobby shows)
-        else if (this.late && standsUnder(material)) {
+        else if ((this.late || webgl) && standsUnder(material)) {
           this.core.engine.ready_material_layers(id, skinned, counted, false);
         }
       } finally {

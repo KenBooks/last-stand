@@ -105,12 +105,21 @@ export class Materials {
   private joinLooks(): void {
     // On WebGL2 wgpu-hal/gles compiles each pipeline's full GLSL from scratch: keep 'kit' (the only look drawn
     // skinned, and the heaviest hook) in its own module so world/layer pipelines skip kit and skinned pipelines
-    // skip the 17 world looks.
+    // skip the 17 world looks, and split the 18 'effects' looks into smaller groups of 6 so no single synchronous
+    // FXC compile stalls the loading screen for ~9 s (PATC-8TW2).
     const webgl = this.core.engine.backend() === 'webgl2';
     for (const group of [undefined, 'effects'] as const) {
       const ids = RUST_SHADERS
         .filter((shader) => shader.group === group && !(webgl && shader.name === 'kit'))
         .map((shader) => this.shaderIdOf(shader));
+      if (webgl && group === 'effects') {
+        for (let at = 0; at < ids.length; at += 6) {
+          const joint = this.core.engine.join_shaders(Uint32Array.from(ids.slice(at, at + 6)));
+          if (joint) this.shaders.set(`${JOINED_NAME}: effects ${at / 6}`, joint);
+          this.core.freshViews();
+        }
+        continue;
+      }
       const joint = this.core.engine.join_shaders(Uint32Array.from(ids));
       if (joint) this.shaders.set(`${JOINED_NAME}: ${group ?? 'the world\'s'}`, joint);
       this.core.freshViews();
