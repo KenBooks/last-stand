@@ -160,8 +160,8 @@ const SKIN_RELIEF = 0.25;
 
 /** `material` (a hand's own copy of its skin) in the bare skin's wrinkles and pores (core/pbr.ts `skin`, made once,
  *  shared by every hand), read across it as the glove's grain is: smooth and even, the fingers read as plastic (#425) */
-function wrinkled(material: LitMaterial): void {
-  const maps = pbrMaterialMaps(skinMaps(), 1, SKIN_RELIEF);
+function wrinkled(material: LitMaterial, repeat: number | [number, number] = 1): void {
+  const maps = pbrMaterialMaps(skinMaps(), repeat, SKIN_RELIEF);
   material.map = maps.map;
   material.normalMap = maps.normalMap;
   material.roughnessMap = maps.roughnessMap;
@@ -170,6 +170,19 @@ function wrinkled(material: LitMaterial): void {
 
 /** a map's tile across the hand (m): the glove's leather grain at about the size it had on the old palm */
 const GRAIN_TILE = 0.12;
+
+/** A copy of `material` for a bare forearm laid by its own texture places (u round it, v along it), in the hands'
+ *  skin (`wrinkled`) at the hands' tile: `around` and `along` the tube (m), a whole number of tiles round it so its
+ *  seam doesn't show. Left the plain colour, the forearm was smoother and paler than the hand it grew into, and the
+ *  hand read as a glove pulled over it at the mage's inked wrist band (from the owner: "why does his forearm look
+ *  like he's wearing something, those are tattoos right ?", "yes, it should be same skin ofc"). */
+export function armSkin(material: Material, around: number, along: number): Material {
+  const copy = material.clone() as LitMaterial;
+  sameLooks(copy, material);
+  wrinkled(copy, [Math.max(1, Math.round(around / GRAIN_TILE)), along / GRAIN_TILE]);
+  copy.userData.armSkin = true;
+  return copy;
+}
 
 /** A geometry of its own over `shared`'s buffers: its attributes may be swapped without `shared`'s changing. Kept
  *  from a model's dispose as `shared` is: disposed, it would take the buffers they share off the GPU. */

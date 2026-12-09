@@ -185,15 +185,28 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   (round 7; from the owner: "you've been fixing it for half a day and still didn't fix this point ?"): a
   dual-quaternion skin's normals turn with its bones, and where they stretch the strip between the spread thumb
   and the palm's edge its faces turned onto the eye while its normals stood edge on, lit as if nothing faced
-  them: solid black triangles some 25 pixels across (796 pixels on the mage's right thumb open). Bulwark shades a
-  bent skin by its own faces where its normals have left them (`skin_true`, `mapped_kept` in `lit/main.wgsl`,
-  ee2a565): the fix went before the look's `surface_hook`, which rebuilds the normal from the vertex's for the
-  hands' triplanar maps (a fix to the surface's normal ahead of it was lost), and the maps' normal is eased back
-  where it strays far (black specks on slivers). Tried first and taken back, none of them moving it: softer
-  weights at the web, its seam eased, the seam carried by the thumb's root, the hand drawn double sided (a
-  pipeline of its own). `lab ui --states villageMapHeld` reads it off the frame (`uiSkinDark.ts`, in `UI.md`):
-  0 open on every hero now. A reading of the geometry, faces against normals, still read the pleat after the
-  fix: the player sees the frame.
+  them: solid black triangles some 25 pixels across (796 pixels on the mage's right thumb open). Bulwark lifts a
+  bent skin's normal towards the eye where it faces it less than `SKIN_FACING` (`skin_true`, `mapped_kept` in
+  `lit/main.wgsl`, d69ffb1): the fix goes before the look's `surface_hook`, which rebuilds the normal from the
+  vertex's for the hands' triplanar maps (a fix to the surface's normal ahead of it was lost), and the maps' normal
+  is eased back where it strays far (black specks on slivers). Its first fix (ee2a565) shaded such skin by its own
+  faces: where the thumb's ball folds into the palm the skin passes through itself, and each facet of the fold, lit
+  by its own face, was a pale torn band of slivers over what had been a dark crease (round 8's review: "torn,
+  faceted, inside-out skin"); the lift follows the smooth normal and stays smooth over a fold. Tried first and
+  taken back, none of them moving it: softer weights at the web, its seam eased, the seam carried by the thumb's
+  root, the hand drawn double sided (a pipeline of its own). `lab ui --states villageMapHeld` reads it off the
+  frame (`uiSkinDark.ts`, in `UI.md`): 0 black open on every hero, and the hands' light in steps (a pixel's
+  light 1.5 times its neighbour's, their colours alike) 154 and 89 pixels on the mage at their worst, where the
+  faces read 335 and 474. A reading of the geometry, faces against normals, still read the pleat after the fix:
+  the player sees the frame. A fix to the skin's light is read over the folds too, not only where it was wrong.
+- **The mage's forearm is in his hands' skin** (`armSkin` in `hands.ts`, from `mage.ts`): the hand's copy of the
+  skin has its wrinkles and pores (`wrinkled`) and the forearm had the plain skin, smooth and paler, so through his
+  eyes the hand read as a glove pulled on over the arm at his inked wrist band (from the owner: "why does his
+  forearm look like he's wearing something, those are tattoos right ?", "yes, it should be same skin ofc"). The
+  forearm's tube takes the same maps by its texture places, a whole number of tiles round it so no seam shows.
+  `lab ui --states villageMapHeld` holds the two alike where they meet (`uiArmSkin.ts`): their plain colours 0.03
+  and 0.02 apart; its canary, the forearm's maps taken off, reads 0.14 and 0.12. The forearm's grain is said
+  beside it (0.52 to 0.75 of its hand's, 0.40 and 0.45 in the plain skin: too near to judge by).
 - **What failed before, each an adversarial review's or the owner's words:**
   - `pinch` (a book's hold) on a sheet a millimetre thick: the thumb's knuckle bowed 6 cm off the paper ("does this
     look like normal hands to you? lol", "or more like a horror movie ?");

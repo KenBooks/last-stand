@@ -33,7 +33,11 @@ import { Quat, Vec3 } from '../../../src/engine/api/index.ts';
 import type { Node } from '../../../src/engine/api/index.ts';
 import type { Digit, Hand } from '../../../src/entities/models/hands';
 import type { Lab, Pictured, ViewName } from './lab';
-import { blackOf, darkLine, darkPictured, darkProblems, readsOf, skinDark } from './uiSkinDark';
+import { armSkinLines, armSkinProblems, armSkinReads } from './uiArmSkin';
+import {
+  blackOf, darkLine, darkPictured, darkProblems, readsOf, skinDark, stepsLine, stepsOf, stepsProblems,
+  type SkinPlant,
+} from './uiSkinDark';
 import type { DarkFrames } from './uiSkinDark';
 import type { SkinDark } from './uiSkinDark';
 import type { TouchFound } from './uiTouch';
@@ -265,11 +269,13 @@ async function throughHisEyes(lab: Lab): Promise<boolean> {
 
 /** the unplanted check's darkest read of his hands' skin and its frame, pictured with the unfolding's moments */
 let darkest: { frame: number; frames: DarkFrames } | null = null;
+/** and its read most lit in steps */
+let steppiest: { frame: number; frames: DarkFrames } | null = null;
 
 /** The map put away and taken out again, read every `READ_EVERY` frames till it's open, and its hands' skin off
  *  the frame at `DARK_AT`, the darkest of those kept with `keep`; with `blacken`, that hand's skin coloured black
  *  as it's read (its canary). */
-async function heldRead(lab: Lab, blacken?: Side, keep = false): Promise<HeldRead[]> {
+async function heldRead(lab: Lab, plant?: SkinPlant, keep = false): Promise<HeldRead[]> {
   setVillageMap(false);
   await lab.step(HELD_FRAMES);
   setVillageMap(true);
@@ -280,9 +286,10 @@ async function heldRead(lab: Lab, blacken?: Side, keep = false): Promise<HeldRea
     if (!read) continue;
     const hands = G.player.model.hands;
     if (hands && DARK_AT.includes(frame)) {
-      const frames = skinDark(lab, { left: hands.L, right: hands.R }, blacken);
+      const frames = skinDark(lab, { left: hands.L, right: hands.R }, plant);
       read.dark = readsOf(frames);
       if (keep && (!darkest || blackOf(frames) >= blackOf(darkest.frames))) darkest = { frame, frames };
+      if (keep && (!steppiest || stepsOf(frames) >= stepsOf(steppiest.frames))) steppiest = { frame, frames };
     }
     reads.push(read);
   }
@@ -366,6 +373,7 @@ function heldFound(reads: HeldRead[]): TouchFound {
   const darkened = (side: Side) => on.flatMap(darkOf(side));
   const problems = SIDES.flatMap((side) => [
     ...handProblems(side, reads), ...turnsProblems(side, turned(side)), ...darkProblems(side, darkened(side)),
+    ...stepsProblems(side, darkened(side)),
   ]).map((problem) => `villageMapHeld: ${problem}`);
   const lines = SIDES.map((side) => {
     const nearest = Math.max(...on.map((read) => read.before[side].by));
@@ -383,6 +391,7 @@ function heldFound(reads: HeldRead[]): TouchFound {
   });
   lines.push(...SIDES.map((side) => turnsLine(side, turned(side).map(({ turn }) => turn))));
   lines.push(...SIDES.map((side) => darkLine(side, darkened(side))));
+  lines.push(...SIDES.map((side) => stepsLine(side, darkened(side))));
   return { lines, problems };
 }
 
@@ -406,21 +415,34 @@ async function plantedFound(lab: Lab, tunes: [string, number[]][]): Promise<Touc
   return planted;
 }
 
+/** His two hands, by side. */
+function heldHands(): Record<Side, Hand> {
+  const hands = G.player.model.hands;
+  if (!hands) throw new Error('lab: villageMapHeld: his hands were not found');
+  return { left: hands.L, right: hands.R };
+}
+
 /** The unfolding in his hands read; with the canary, again with his hands left unturned, again with his hold a
  *  third of a leaf in from the sheet's ends, and again with his thumbs rolled onto their pads part way. */
 export async function villageMapHeldCheck(canary: boolean, lab: Lab): Promise<TouchFound> {
   darkest = null;
-  const found = heldFound(await heldRead(lab, undefined, true));
+  steppiest = null;
+  const held = heldFound(await heldRead(lab, undefined, true));
+  const arms = armSkinReads(lab, heldHands());
+  const armProblems = armSkinProblems(arms).map((problem) => `villageMapHeld: ${problem}`);
+  const found = { lines: [...held.lines, ...armSkinLines(arms)], problems: [...held.problems, ...armProblems] };
   if (!canary) return found;
   const unturned = await plantedFound(lab, [['mapHold.turned', [0]]]);
   const heldIn = await plantedFound(lab, [['mapHold.in', HELD_IN.in], ['mapHold.splay', HELD_IN.splay]]);
   const sideways = await plantedFound(lab, [['sheetThumb.rollMost', [NAIL_SIDEWAYS]]]);
   const twisted = await plantedFound(lab, [['sheetThumb.rootRoll', [0]], ['sheetThumb.tipRoll', [1]]]);
   const square = await plantedFound(lab, [['mapHold.roll', [SQUARE_ROLL]], ['mapHold.wristW', [0]]]);
-  const blackened = heldFound(await heldRead(lab, 'right'));
+  const blackened = heldFound(await heldRead(lab, { side: 'right', spoil: 'black' }));
+  const faceted = heldFound(await heldRead(lab, { side: 'left', spoil: 'faceted' }));
+  const plainArms = armSkinProblems(armSkinReads(lab, heldHands(), true));
   const planted = [
     ...unturned.problems, ...heldIn.problems, ...sideways.problems, ...twisted.problems, ...square.problems,
-    ...blackened.problems,
+    ...blackened.problems, ...faceted.problems, ...plainArms,
   ];
   return { lines: found.lines, problems: [...found.problems, ...planted] };
 }
@@ -438,6 +460,9 @@ export async function villageMapHeldPictures(lab: Lab): Promise<Pictured[]> {
     pictured.push(await lab.screen(`in his hands, frame ${at}`));
   }
   if (darkest) pictured.push(darkPictured(darkest.frames, `skin dark, frame ${darkest.frame}`));
+  if (steppiest && steppiest !== darkest) {
+    pictured.push(darkPictured(steppiest.frames, `skin in steps, frame ${steppiest.frame}`));
+  }
   const putBack = await namesTakenOff(lab);
   for (const side of SIDES) pictured.push(handAround(lab, side));
   putBack();

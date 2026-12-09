@@ -17,7 +17,7 @@ import { bareRings, forearmRolled, ovalTube, wristBent, wristOf } from './wrist'
 import { taperTube, lod, plate, edgeTube, strap, belt, buckle, stud, disc, stitches, gem as gemGeo, Skirt, SkirtLimbs, armOffThigh, scaleUV, type SurfaceFn, type JointPoint } from './armor';
 import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { EYE } from './face';
-import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT } from './hands';
+import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT, armSkin } from './hands';
 import { clamp, lerp, damp, TAU, mulberry, smooth } from '../../util';
 import type { BellCloth } from './sleeve';
 import { LegIK } from './ik';
@@ -371,6 +371,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // waistcoat shown without it, the hands item's (bracers over the forearms' runes)
   const A = new Sculpt(), T = new Sculpt(), H = new Sculpt();
   const bareSkin = handSkin(kit, look.who);
+  // (the forearm in the hands' own skin, `armSkin`: tiled round its middle and along it)
+  const armBare = armSkin(bareSkin, 2 * Math.PI * 0.042, 0.27);
 
   yield;
   // --- the longcoat's body: fitted, open down the front over the charcoal waistcoat and the shirt's red at the throat; cut
@@ -523,7 +525,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (flattened to the wrist and its end inside the palm, as the warrior's: `wrist.ts`)
     const fore: [number, number, number][] = [[-0.29, 0.028, 0.013], [-0.27, 0.031, 0.021], [-0.2, 0.04, 0.034], [-0.12, 0.046, 0.044], [-0.06, 0.048, 0.048], [-0.02, 0.046, 0.046]];
     const foreRings = bareRings(fore, j.P.foreL);
-    S.skinChain(forearmRolled(ovalTube(foreRings, 18), j.P.foreL), bareSkin, el, wrist.bare());
+    S.skinChain(forearmRolled(ovalTube(foreRings, 18), j.P.foreL), armBare, el, wrist.bare());
     S.skinChain(forearmRolled(ovalTube(foreRings.map(([y, x, z]) => [y, x + 0.0006, z + 0.0006]), 18), j.P.foreL), ink, el, wrist.bare());
     yield;
     // the bracer: leather round the lower forearm, two brass-buckled straps

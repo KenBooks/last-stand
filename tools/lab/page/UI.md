@@ -40,6 +40,13 @@ place, never at the end.
 - `ui.ts`: a state's held keys (`held.keys`) are in `lab.keysHeld` from its opening to its close, through its
   picture, its `page paints`, its digits and its check: held for the picture alone, the scores (Tab held) were
   closed before anything read them, and `page paints: 0` passed over a board the page painted (#1295).
+- `uiArmSkin.ts`: a bare forearm's skin against its hand's where they meet, the map open through his eyes: each
+  one's pixels what hiding it changes in the plain frame, those within 40 pixels of the other's, skin bright
+  (not the runes' ink); its plain colour within 0.08 of the hand's (from the owner: "why does his forearm look like
+  he's wearing something"): the mage reads 0.03 and 0.02 apart, and its canary, the forearm's maps taken off (the
+  plain skin it had), 0.14 and 0.12. Its grain (its light's step to its neighbours over its light) is said, not
+  judged: in the hands' skin 0.52 to 0.75 of the hand's from run to run (the hand's nails and creases add to its
+  own), in the plain skin 0.40 and 0.45. Judged where the forearm is bare alone (`userData.armSkin`).
 - `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
   hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
   page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch
@@ -194,7 +201,17 @@ place, never at the end.
   796, with it 0 open and under 100 mid-unfold (specks in a palm's shade): at most 200. The check's darkest
   read is pictured (`skin-dark-frame-N-counted`, what it counted in magenta, the rest dimmed, beside the plain
   frame): read again at the pictures' own moments, frame 36 counted 5 where the check's had counted 224. Its
-  canary colours one hand's skin black for the lit frame alone.
+  canary colours one hand's skin black for the lit frame alone. It reads the hand lit in steps too: a pixel whose
+  light (its lit colour over its plain one) is 1.5 times its neighbour's or more, their plain colours within 10%
+  (a tattoo's or a nail's edge is its colour's) and the brighter lit 0.3 or more (in the shade the frame's grain
+  steps), 4 pixels in, over the hand's bare skin alone (a glove's leather has a relief of its own: the ranger's
+  pebbled gloves read 4400 to 8700). Lit by its faces (the engine's first fix of the hole) the mage's hands read 335 and 474,
+  the pale torn band where the thumb's ball folds into the palm; lifted onto the eye 154 and 89: at most 250.
+  Its canary lays facets on the frame read over one hand's bare skin (a square of 6 pixels in two lit 1.6 times
+  the rest), so it holds the read and its mask: no fault planted in the hand as drawn reached it (shaded flat, the
+  hands' look rebuilds the normal after the engine's flat branch; normals scattered, a skinned mesh's reach the
+  GPU once; its relief raised 12 times, the ranger read 106 and the warrior none). Shaded flat, the mage's own
+  152 had "caught" it over the first limit of 100. Pictured as `skin in steps`.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
 - `uiStates/summaryLong.ts`: the canary lists the bank one item a chip (`groupPlant` in `bankGroups.ts`): as groups,
   120 items are 7 chips, too few to push the button anywhere, and the box scrolling whole went unseen.
