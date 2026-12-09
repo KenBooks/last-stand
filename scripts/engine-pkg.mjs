@@ -7,25 +7,35 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** the engine's build, as the repository holds it */
+/** the engine's builds, as the repository holds them */
 export const PKG = 'src/engine/pkg/';
-/** the file that names the Bulwark commit the build was made from */
+export const PKG_WEBGL = 'src/engine/pkg-webgl/';
+/** the files that name the Bulwark commit each build was made from */
 export const STAMP = `${PKG}BUILT_FROM`;
+export const STAMP_WEBGL = `${PKG_WEBGL}BUILT_FROM`;
+export const PACKAGES = [
+  { dir: PKG, stamp: STAMP },
+  { dir: PKG_WEBGL, stamp: STAMP_WEBGL },
+];
 const FULL_ID = /^[0-9a-f]{40}$/;
 
 /** What's wrong with a stamp's text (empty when it names a commit by its full id). */
-export function stampProblems(text) {
+export function stampProblems(text, stamp = STAMP) {
   const id = text.trim();
   if (FULL_ID.test(id)) return [];
-  return [`${STAMP} must hold the Bulwark commit's full id (40 hex digits), not "${id}"`];
+  return [`${stamp} must hold the Bulwark commit's full id (40 hex digits), not "${id}"`];
 }
 
-/** What's wrong with a branch's changed files: the build changed without its stamp. */
-export function changeProblems(changed) {
-  const built = changed.filter((file) => file.startsWith(PKG) && file !== STAMP);
-  if (built.length === 0 || changed.includes(STAMP)) return [];
-  const named = built.join(', ');
-  return [`the engine's build changed (${named}) but ${STAMP} didn't: write the Bulwark commit it was built from`];
+/** What's wrong with a branch's changed files: a build changed without its stamp. */
+export function changeProblems(changed, packages = PACKAGES) {
+  const problems = [];
+  for (const { dir, stamp } of packages) {
+    const built = changed.filter((file) => file.startsWith(dir) && file !== stamp);
+    if (built.length === 0 || changed.includes(stamp)) continue;
+    const named = built.join(', ');
+    problems.push(`the engine's build changed (${named}) but ${stamp} didn't: write the Bulwark commit it was built from`);
+  }
+  return problems;
 }
 
 /** The files changed since where the branch left `base`. */
@@ -37,10 +47,14 @@ function changedSince(base) {
 
 function main() {
   const base = process.argv[2] ?? 'origin/main';
-  const problems = [...stampProblems(readFileSync(STAMP, 'utf8')), ...changeProblems(changedSince(base))];
+  const problems = [
+    ...PACKAGES.flatMap(({ stamp }) => stampProblems(readFileSync(stamp, 'utf8'), stamp)),
+    ...changeProblems(changedSince(base)),
+  ];
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
-  console.log(`the engine's build names Bulwark ${readFileSync(STAMP, 'utf8').trim().slice(0, 12)}`);
+  const summary = PACKAGES.map(({ dir, stamp }) => `${dir} -> ${readFileSync(stamp, 'utf8').trim().slice(0, 12)}`).join(', ');
+  console.log(`the engine's builds name Bulwark (${summary})`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -10,6 +10,7 @@ import { TUNE } from './globals';
 import { NEAR_GLOW } from '../core/materials';
 import { isDualQuaternionSkinned } from '../entities/models/dualQuaternion';
 import { kitLookOf } from './looks/kit';
+import { noiseWgslForWebgl } from './looks/noiseTable';
 import { mapStamp, type Maps } from './maps';
 import { PIPELINES } from './pipelinesAside';
 import type { SeeKinds } from './seeKinds';
@@ -447,7 +448,8 @@ export class Materials {
   private shaderIdOf(shader: RustShader): number {
     let id = this.shaders.get(shader.name);
     if (id === undefined) {
-      id = this.core.engine.add_shader(shader.hooks);
+      const hooks = this.core.engine.backend() === 'webgl2' ? noiseWgslForWebgl(shader.hooks) : shader.hooks;
+      id = this.core.engine.add_shader(hooks);
       // (one first met once the loading screens are done with: its pipelines compile as the player plays)
       if (PIPELINES.waitLeft === Infinity) {
         PIPELINES.notes.push([Math.round(performance.now()), `(a shader first met in play: ${shader.name})`]);
