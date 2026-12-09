@@ -65,6 +65,8 @@ const stacked = (node: Node): number => node.anchor ? 0
  *  (`:active`); each node whose state changed put in `changed`. */
 export function showHovers(node: Node, over: Element | null, pressed: Element | null, changed: Node[]): void {
   const hovered = !!over && node.element.contains(over);
+  if (!hovered && !node.hadHover) return;
+  node.hadHover = hovered;
   const state = hovered ? (pressed && node.element.contains(pressed) ? 'down' : 'hover') : 'none';
   if (state !== node.state) changed.push(node);
   node.state = state;

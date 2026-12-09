@@ -2,6 +2,7 @@
 // and WebGL2 on devices that support both, persisting the choice in a cookie and offering a one-click Reload
 // button when the selected backend differs from the active one. Hidden on devices that cannot use both backends.
 import { sfx } from '../core/audio';
+import { resetAutoQualityCookies } from '../core/quality';
 import {
   hasWebGl2, hasWebGpu, keptRendererChoice, queryRendererChoice, setRendererChoice, type RendererBackend,
 } from '../core/rendererChoice';
@@ -50,6 +51,7 @@ export function initRendererTab(): void {
   });
   $('#btn-renderer-reload').onclick = () => {
     sfx.click();
+    resetAutoQualityCookies();
     reloadForRenderer();
   };
   render();

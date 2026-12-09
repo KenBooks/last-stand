@@ -38,6 +38,7 @@ import { Sprites } from './sprites';
 import { Stage } from './stage';
 import { crowdHost } from './crowd';
 import { recording, Tape, TAPE } from './tape';
+import { uiDidRender } from './ui';
 
 export { TUNE, type Grade } from './globals';
 export type { FrameStats } from './core';
@@ -286,6 +287,7 @@ export class Bridge {
     // the scene the engine's own since #973, and "every mesh of the scene" read 0.0 ms on a phone)
     core.engine.hide_nodes(TUNE.scene <= 0);
     core.engine.render(TUNE.scene > 0 ? core.count : 0, core.boneFloats, clear[0], clear[1], clear[2]);
+    uiDidRender();
     if (core.tape && globalsSent) this.tapeFrame(core.tape, globalsSent, clear);
     const drawn = perfClock.now();
     const [draws, shadowDraws, objects, culled, triangles, gpuMs, gpuReads, gpuBusy, shadowTriangles, shadowsKept,

@@ -13,6 +13,7 @@ import { AHEAD, PIPELINES, pipelinesAside } from './pipelinesAside';
 import { readWebglRenderer, withAdapterFallback } from './adapterProbe';
 import { hasWebGpu, keptRendererChoice } from '../core/rendererChoice';
 import { deviceSaid, fault, keepWhatsSaid, noteDevice, watchFrame } from './said';
+import { uiDidRender } from './ui';
 
 /** the frames drawn since the loading screen left */
 let loadedFrames = 0;
@@ -272,6 +273,7 @@ export function drawRustOver(): void {
   if (!bridge) throw new Error('drawRustOver: the engine has not started');
   bridge.handle.keep_over(TUNE.keptOver > 0);
   bridge.handle.render_over();
+  uiDidRender();
   bridge.overDrawn();
 }
 

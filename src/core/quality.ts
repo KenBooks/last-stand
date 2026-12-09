@@ -558,6 +558,12 @@ export function setQuality(s: QualitySetting): void {
   writeCookie(TRIAL_COOKIE, '0/0');
 }
 
+/** Clears saved Auto quality settled level and missed-trial backoff (e.g. when switching WebGPU <-> WebGL2). */
+export function resetAutoQualityCookies(): void {
+  removeCookie(AUTO_COOKIE);
+  removeCookie(TRIAL_COOKIE);
+}
+
 /** A level and a budget of pixels put to use for now, the setting and Auto's cookie left as they are: a harness's
  *  (tools/lab `perf` renders as a device Auto settled on does). Whatever applies the setting next undoes it. */
 export const useQuality = (l: QualityLevel, most = Infinity): void => apply(l, most);
