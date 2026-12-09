@@ -4,8 +4,8 @@ import { basename, join } from 'node:path';
 import { labError } from '../errors.mjs';
 import { REPO } from '../paths.mjs';
 import { canaryVerdict, withAsks } from '../production.mjs';
-import { picturePairs, asText, problemsIn, textWithPictureFiles } from '../commandKit.mjs';
-import { COMMON_OPTIONS } from '../optionKit.mjs';
+import { picturePairs, asText, problemsIn, textWithPictureFiles, tunesFrom } from '../commandKit.mjs';
+import { COMMON_OPTIONS, SETUP_OPTIONS } from '../optionKit.mjs';
 
 /** where the UI's states are, a module each (page/uiStates/<state>.ts, its name the state's) */
 export const UI_STATES_DIR = join(REPO, 'tools', 'lab', 'page', 'uiStates');
@@ -109,6 +109,7 @@ export default {
       help: 'plant the system\'s cursor on the page\'s body in each state, old-style digits on it and the labels\' '
         + 'lining twin taken away (the skill tooltips made as tall as the window): each check must find its own',
     },
+    tune: SETUP_OPTIONS.tune,
     ...COMMON_OPTIONS,
     // (the warrior by default, whom attrsLive and bagBar need: by the hero last used, a whole run stopped at
     // attrsLive or passed as whoever ran before it)
@@ -118,6 +119,7 @@ export default {
     // (a state at a time, in the order they run: a 4K screen's ten pictures sent back at once closed the browser)
     const states = UI_STATES.filter((state) => (options.states ?? UI_STATES).includes(state));
     const canary = Boolean(options.canary);
+    const tune = options.tune === undefined ? undefined : tunesFrom(options.tune);
     // (the bug report's form sends to a reports service of the lab's own, read back here: never production's)
     const { checkReportSent, startTracesService } = await import('../tracesService.mjs');
     const service = states.includes('bugReport') ? await startTracesService(new URL(side.url).origin) : null;
@@ -129,7 +131,7 @@ export default {
     try {
       for (const state of states) {
         const hdr = Boolean(options.hdr);
-        const command = { state, hdr, cost: Boolean(options.cost), canary, reports: service?.url };
+        const command = { state, hdr, cost: Boolean(options.cost), canary, reports: service?.url, tune };
         const report = await side.command('ui', command);
         const read = state === 'bugReport' ? await checkReportSent(report, service, canary) : report;
         reports.push(withAsks(read, state, side.production.take(), canary));

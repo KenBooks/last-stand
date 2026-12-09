@@ -184,6 +184,17 @@ place, never at the end.
   its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
   after a touch state the game stayed in touch mode, the skill bar hidden, and main's side found 0 of 0 skills and
   passed.
+- `uiSkinDark.ts`: each hand's skin drawn black through his eyes as he holds the map, read off the frame at
+  five moments of the unfold (`DARK_AT`). A hand's pixels are those its own meshes' hiding changes in the frame
+  drawn in plain colours (`TUNE.debug` 3: no light, so not its shadow on his forearm, whose tattoos read black;
+  its `vis` carries the forearm too, so its meshes alone are hidden), black where the lit frame is under 0.05 of
+  white and the plain one isn't (the tattoos are black in their own colour), 4 pixels in from the hand's rim
+  (its rim over the dark fence read black) and in a patch 5 across (the crease where a palm turns from the eye
+  read 400 to 1900 pixels, a thumb's shadow on its palm 240). On the engine before its fix the mage's hole read
+  796, with it 0 open and under 100 mid-unfold (specks in a palm's shade): at most 200. The check's darkest
+  read is pictured (`skin-dark-frame-N-counted`, what it counted in magenta, the rest dimmed, beside the plain
+  frame): read again at the pictures' own moments, frame 36 counted 5 where the check's had counted 224. Its
+  canary colours one hand's skin black for the lit frame alone.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
 - `uiStates/summaryLong.ts`: the canary lists the bank one item a chip (`groupPlant` in `bankGroups.ts`): as groups,
   120 items are 7 chips, too few to push the button anywhere, and the box scrolling whole went unseen.

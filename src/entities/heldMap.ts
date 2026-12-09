@@ -55,7 +55,15 @@ const HELD_LEAST = 0.3;
  *  the end of what had landed (its fingers before a landing leaf, its arm at full stretch short of its hold); and
  *  open hands laid up the packet's back ("nobody holds a folded packet that way") */
 const HOLD = tunable('mapHold', {
-  lean: [0.2, 0.7], in: [-0.09, -0.22], up: [-0.05, -0.05], splay: [-0.3, -0.3], turned: 1,
+  lean: [0.2, 0.7], up: [-0.05, -0.05], splay: [-0.3, -0.3], turned: 1,
+  // (each hand's place from its end, in from it, a share of a leaf: out past it by 0.09 to 0.22, each hand held
+  // the sheet's very edge, its thumb on the margin; from the owner: "can you slide the map further into hands")
+  in: [0, -0.04],
+  // (each palm turned from his eyes towards the sheet's middle (rad), as a hand holding a sheet up to read faces
+  // it partly: square to his eyes, each forearm was turned 103 to 109 degrees over, past the 90 a forearm turns,
+  // and the mage's skin wrung at the wrist (from the owner: "you dont see warped forearms or what ?"); and what
+  // the wrist's bend weighs in the elbow's choice: unweighed, a wrist bent 84 to 97 degrees mid-unfold)
+  roll: 0.5, wristW: 1,
 });
 /** what his right hand's hold has over his left's: lean (rad), in from its end (a share of a leaf) and up (m), and
  *  its thumb's way out (rad).
@@ -208,6 +216,7 @@ function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: 
   tipBack(_palm, hold.tip);
   _fingers.transformDirection(space.matrixWorld);
   _palm.transformDirection(space.matrixWorld);
+  _palm.applyAxisAngle(_fingers, side * HOLD.roll);
   // (the hand's own frame: its length back from the fingers, its back away from the palm's way)
   _down.copy(_fingers).negate();
   _back.copy(_palm).negate().addScaledVector(_down, _palm.dot(_down)).normalize();
@@ -224,8 +233,9 @@ function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: 
   _was[0].copy(shoulder.quaternion);
   _was[1].copy(elbow.quaternion);
   _was[2].copy(wrist.quaternion);
-  if (weight > 0.3) holdSheet(hand, grip.board / scale, GRIP.thick / scale, hold.splay);
-  solveArm(joints, left, { wrist: _wrist, hand: _turn, pole: _pole, shoulder: shoulder.position, free: true });
+  if (weight > 0.3) holdSheet(hand, grip.board / scale, GRIP.thick / scale, hold.splay, side * HOLD.roll);
+  const goal = { wrist: _wrist, hand: _turn, pole: _pole, shoulder: shoulder.position, free: true };
+  solveArm(joints, left, { ...goal, wristW: HOLD.wristW });
   if (weight >= 1) return;
   shoulder.quaternion.copy(_was[0].slerp(shoulder.quaternion, weight));
   elbow.quaternion.copy(_was[1].slerp(elbow.quaternion, weight));

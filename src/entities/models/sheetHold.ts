@@ -26,15 +26,18 @@ const TRIED = 24, HALVINGS = 6;
  *  blended between the thumb's root and the palm, folded through itself, dark jagged facets at the root of each thumb
  *  through his own eyes (from play: "mage hand terrible"); capped at 0.7 to keep it whole, each thumb lay on its side
  *  with its nail 84 to 90 degrees off his eyes, smooth sausages with no nail (from the owner: "hands need nails
- *  pointing in the proper direction, this is the biggest fail now"). Taken at the last joint alone, the web isn't
- *  wrung and the nail faces him (27 degrees off: `lab ui --states villageMapHeld` reads it, its canary the cap) */
-const THUMB = tunable('sheetThumb', { rootRoll: 0, tipRoll: 1, slopeMost: 0.8, press: 0.12, rollMost: Math.PI });
+ *  pointing in the proper direction, this is the biggest fail now"). Taken at the last joint alone, the nail faced
+ *  him but that joint, a hinge, turned 111 degrees about its bone (from the owner: "mage hands still twisted");
+ *  0.8 at the root folded the skin of the thumb's ball by the wrist. Split 0.4, 0.5 and 0.1 with the palm
+ *  turned to the sheet (`slant`), the last joint turns 8 degrees and each nail is 13 to 30 degrees off his eyes
+ *  (`lab ui --states villageMapHeld` reads both, its canaries the cap and the last joint's whole roll) */
+const THUMB = tunable('sheetThumb', { rootRoll: 0.4, tipRoll: 0.1, slopeMost: 0.8, press: 0.12, rollMost: Math.PI });
 /** the grip, by the hand's own size (a fighter's is a quarter larger than a mage's: at a mage's 12 mm before the
  *  palm, his knuckles and the ball of his palm stood through the paper, his fingers over the map): how far before
  *  the palm the sheet lies, over his stoutest finger's half-thickness (at 1.15 a glove's palm and a wrist's
  *  wrappings stood through the paper along its lower edge: a review's "glove tearing through the map"); how thick it
  *  is (m); and how far down the hand from the wrist its edge lies (the hand's own units, a plain hand's 52 mm) */
-export const SHEET_GRIP = tunable('mapGrip', { over: 1.8, thick: 0.001, end: 0.074 });
+export const SHEET_GRIP = tunable('mapGrip', { over: 2.2, thick: 0.001, end: 0.074 });
 /** the thumb's splay in a hold a wrap is laid over (`sheetHeld`): across the sheet's edge, as the map's hold has it
  *  (`entities/heldMap.ts`'s `HOLD.splay`) */
 const HELD_SPLAY = -0.3;
@@ -42,6 +45,8 @@ const HELD_SPLAY = -0.3;
 const _posed = [new Quat(), new Quat(), new Quat()], _rolled = [new Quat(), new Quat(), new Quat()];
 const _ways = [new Vec3(), new Vec3(), new Vec3()];
 const _rest = new Quat(), _swing = new Quat(), _way = new Vec3(), _nail = new Vec3(), _along = new Vec3();
+const _offFace = new Vec3(), _slant = new Quat(), _fromEdge = new Vec3();
+const UP_HAND = new Vec3(0, 1, 0);
 
 /** The thumb's bones (the hand's own space) as they're posed, into `_posed`, and the way each lies, into `_ways`. */
 function readPosed(h: Hand): void {
@@ -68,7 +73,7 @@ function turnOnto(h: Hand, roll: number): void {
 /** How squarely the thumb's nail faces out of the sheet's face with its bones turned onto `_ways` and rolled `roll`. */
 function nailOut(h: Hand, roll: number): number {
   turnOnto(h, roll);
-  return _nail.copy(NAIL).applyQuaternion(_rolled[2]).dot(OFF_FACE);
+  return _nail.copy(NAIL).applyQuaternion(_rolled[2]).dot(_offFace);
 }
 
 /** The roll (rad) that turns the thumb's nail most squarely out of the sheet's face. */
@@ -103,22 +108,25 @@ export function sheetHeld(h: Hand): () => void {
  * `h` holding a sheet by its edge: its fingers flat on the sheet's back, `board` m before the palm (m, the world's,
  * as `layFlat`'s), and its thumb flat on its face, `thick` m further: the first bone from its root out to the face's
  * level, the two after it lying along the face, `splay` out from the fingers' way (rad), the pad on the paper and the
- * nail out.
+ * nail out. `slant` (rad) is how far the sheet is turned from the palm's plane about the hand's length, through its
+ * edge at the thumb's root: a hand holding a sheet up to the eyes faces it partly, its palm towards the sheet's
+ * middle (`entities/heldMap.ts`'s `HOLD.roll`).
  */
-export function holdSheet(h: Hand, board: number, thick: number, splay: number): void {
-  layFlat(h, board);
+export function holdSheet(h: Hand, board: number, thick: number, splay: number, slant = 0): void {
+  layFlat(h, board, slant);
   const thumb = h.thumb, root = thumb.j[0].position, k = h.vis.scale.x;
   readPosed(h);
-  // (the thumb's middle as it lies on the face: its own half-thickness off it)
-  const level = -(board + thick) / k - thumb.r;
+  _slant.setFromAxisAngle(UP_HAND, slant);
+  _offFace.copy(OFF_FACE).applyQuaternion(_slant);
+  // (how far the thumb's root stands before the face, and how far its middle lies on it: its half-thickness off it)
+  _fromEdge.set(0, 0, root.z + board / k);
+  const before = _fromEdge.dot(_offFace), lies = thick / k + thumb.r;
   const outward = Math.sign(root.x) || 1;
-  _along.set(outward * Math.sin(splay), -Math.cos(splay), 0);
-  const slope = clamp((level - root.z) / thumb.len[0], -THUMB.slopeMost, THUMB.slopeMost);
-  _ways[0].copy(_along).multiplyScalar(Math.sqrt(1 - slope * slope));
-  _ways[0].z = slope;
+  _along.set(outward * Math.sin(splay), -Math.cos(splay), 0).applyQuaternion(_slant);
+  const slope = clamp((lies - before) / thumb.len[0], -THUMB.slopeMost, THUMB.slopeMost);
+  _ways[0].copy(_along).multiplyScalar(Math.sqrt(1 - slope * slope)).addScaledVector(_offFace, slope);
   _ways[1].copy(_along);
-  _ways[2].copy(_along).multiplyScalar(Math.cos(THUMB.press));
-  _ways[2].z = Math.sin(THUMB.press);
+  _ways[2].copy(_along).multiplyScalar(Math.cos(THUMB.press)).addScaledVector(_offFace, -Math.sin(THUMB.press));
   turnOnto(h, clamp(rollOntoPad(h), -THUMB.rollMost, THUMB.rollMost));
   const joints = thumb.j;
   joints[0].quaternion.copy(_rolled[0]);

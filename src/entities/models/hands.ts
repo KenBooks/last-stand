@@ -511,11 +511,15 @@ const PINCH_CURL = 0.04;
  * The hand's fingers laid on a board `board` m before the palm (the world's): each curled (`curlOnto`) till its own pad
  * lies on it, for its own length and its knuckle's place. One curl for every finger, the little one stood off a board as
  * the middle one pressed into it, and fingers given a hand's rest curl went 9 mm into a book held open on them.
+ * `slant` (rad) turns the board about the hand's length through the thumb's root, a sheet's edge held there
+ * (`sheetHold.ts`): laid on the palm's plane, the fingers furthest from the edge of a sheet turned so went through it.
  */
-export function layFlat(h: Hand, board: number): void {
+export function layFlat(h: Hand, board: number, slant = 0): void {
   poseHand(h, PINCH_CURL, 0.12);
-  const k = h.vis.scale.x;
-  for (const f of h.f) curlOnto(f, _x.set(0, 0, 1), -board / k + f.r);
+  const k = h.vis.scale.x, edge = h.thumb.j[0].position;
+  const normal = _x.set(Math.sin(slant), 0, Math.cos(slant));
+  const level = normal.x * edge.x - normal.z * board / k;
+  for (const f of h.f) curlOnto(f, normal, level + f.r);
 }
 
 /** A board's face in the world: a point on it and its normal, out of it toward the hand laid on it. */

@@ -85,6 +85,18 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   each other with the concertina between them; open, they face the eyes. At the middle his wrists are under his
   eyes, his thumbs clear of the compass and of the names beside them (on the upper half, as the drop had them, a
   fighter's thumbs lay over the compass and his fingertips over the top edge).
+- **Each palm is turned half a radian from his eyes towards the sheet's middle** (`HOLD.roll` 0.5, about the
+  hand's length; the sheet's slant in the hand handed to `holdSheet` and `layFlat`, so the thumb lies on the
+  slanted face and the fingers' pads on its back), as a hand holding a sheet up to read faces it partly. Square to
+  his eyes, the sheet flat along the palm, each forearm was turned 103 to 109 degrees over (90 is as far as a
+  forearm turns, `ROM`), the wrist at two of its stops at once, and the mage's inked skin was wrung at the wrist,
+  his wrist band skewed (from the owner: "you dont see warped forearms or what ?"; the reads said so and were
+  taken for a note). Now -91 to 71 on every hero. Moving his elbows (the arm's pole) changed nothing; turned the
+  other way, 129. The arm's elbow is chosen with the wrist's bend weighed (`HOLD.wristW` 1): `free` keeps the
+  hand as the hold asks whatever the ranges, and mid-unfold a wrist bent 84 to 97 degrees, past its 80.
+  `lab ui --states villageMapHeld` reads each forearm's turn and the wrist's two bends against `ROM` every frame
+  his hands are on the sheet (`uiVillageMapTurns.ts`), and pictures each hand from seven sides round it (`hand
+  around`); its canary is the palm square to the eyes.
 - **The hands are all but upright closed and lean in 0.7 open** (`HOLD.lean`): leant in 0.5 closed, a fighter's
   wrists were bent to the little finger's side and his wrappings wrung into teeth at the cuff (a review:
   "shredded"); at 0.2 one notch is left each side, the strip's own turn through the thumb's web. Open at 0.9 his
@@ -94,9 +106,11 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   height of his eyes his straight arms fell 2% short of it, his open hands before the map. At 35 cm he was
   stretched 94 to 96% there, on a sheet 34 cm wide, and is 87 to 89% with his hands at its middle; the mage's and
   the ranger's is 46 cm wide at 30 cm, their arms at 58 to 61%.
-- **The sheet lies `GRIP.over` of his stoutest finger's half-thickness before the palm** (1.8): at 1.15 a
-  ranger's glove and a fighter's wrist wrappings stood through the paper along its lower edge. The fingers are out
-  of sight behind the paper, so only the thumb's reach pays for the gap.
+- **The sheet lies `GRIP.over` of his stoutest finger's half-thickness before the palm** (2.2): at 1.15 a
+  ranger's glove and a fighter's wrist wrappings stood through the paper along its lower edge, and at 1.8, the
+  palm turned to the sheet, a fighter's fingertips showed on the map's face by its top corners (the check reads
+  the fingers' joints, 9 mm behind it, not their skin). The fingers are out of sight behind the paper, so only
+  the thumb's reach pays for the gap.
 - **Its edge lies `GRIP.end` up the hand from the wrist** (0.074 of the hand's size), in the web above the
   thumb's root: lower in the hand (0.047, 0.062), the paper's corner cut through the heel of the hand and a
   glove's cuff, shards of them before the paper beside each thumb. `GRIP` is `SHEET_GRIP` in `sheetHold.ts`,
@@ -108,6 +122,10 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   heel and the thumb off the fingers: a mage's bare hand read as "a two-pronged claw on a pink stump", a ranger's
   glove as ragged ends and spikes, a fighter's wrappings as teeth. 20 mm in, a slim hand's thumb lay on the
   sheet's border alone ("token... hovering beside the paper"); out past the end, the thumb comes round the edge.
+  Out past it by 0.09 to 0.22 of a leaf, each hand held the sheet's very edge, the thumb on the margin (from the
+  owner: "can you slide the map further into hands"): at 0 to 0.04 (`HOLD.in`) the edge lies deep in the web,
+  the thumbs over the paper, the heels still beside it on every hero. The canary's old hold is planted further
+  in (0.45): at a third the warrior's read through nothing once the default came in to the edge.
 - **The fighter's wrappings are laid over the hand as it holds the sheet** (`sheetHeld` among `fighterWrap`'s
   poses in `warrior.ts`): laid over his fists and open hand alone, the strip's turn at the thumb's web stood
   in teeth over the hand bent back round the paper's edge.
@@ -144,8 +162,12 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   the hand's rim (`forearmRolled`, its own chain of ten joints, `Wrist.bare` in `wrist.ts`), its tube ringed
   along the turn (`bareRings`): the skin at the rim lies 2.7 mm at most from the hand, from 9.7 (the turn alone,
   its tube ringed as before) and 57 with each joint a third turned, the old chain's share there.
-- **The thumb is rolled onto its pad at its last joint, its nail towards his eyes** (`THUMB` in `sheetHold.ts`:
-  `tipRoll` 1, `rootRoll` 0, no cap). The whole turn is about 1.9 rad. Taken by the thumb's first two bones, the web
+- **The thumb is rolled onto its pad by its root and middle bones, its nail towards his eyes** (`THUMB` in
+  `sheetHold.ts`: `rootRoll` 0.4, `tipRoll` 0.1, the middle bone the rest, no cap). Taken at the last joint
+  alone (`tipRoll` 1, round 6), that joint, a hinge, was turned 111 degrees about its own bone, a thumb no
+  body can make (the check holds it to 20, `THUMB_TWIST_MOST`; 8 now; its canary is round 6's split). Taken
+  0.8 at the root, the skin of the thumb's ball folded through itself by the wrist, a pale crescent from
+  above. The whole turn was about 1.9 rad with the palm square to the eyes. Taken by the thumb's first two bones, the web
   between thumb and index folded through itself, dark jagged slivers at each thumb's root on every hero (from play:
   "mage hand terrible"); capped at 0.7 to keep the web whole, each thumb lay on its side, its nail 84 to 90 degrees
   off his eye, and through the eyes the thumbs were sausages with no nail (from the owner: "hands need nails
@@ -159,6 +181,19 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   has a cuticle's arc at its root, a rounded free edge at 0.86, and shading (`nailOutline`, `nailShade` in
   `handShape.ts`: the fold over its root, its moon, its pale free edge, its side folds). A second review passed the
   mage's and the ranger's nails and still read the warrior's as stuck on.
+- **A black hole at each thumb's root through his eyes, on every hero, was the engine's light, not the sculpt**
+  (round 7; from the owner: "you've been fixing it for half a day and still didn't fix this point ?"): a
+  dual-quaternion skin's normals turn with its bones, and where they stretch the strip between the spread thumb
+  and the palm's edge its faces turned onto the eye while its normals stood edge on, lit as if nothing faced
+  them: solid black triangles some 25 pixels across (796 pixels on the mage's right thumb open). Bulwark shades a
+  bent skin by its own faces where its normals have left them (`skin_true`, `mapped_kept` in `lit/main.wgsl`,
+  ee2a565): the fix went before the look's `surface_hook`, which rebuilds the normal from the vertex's for the
+  hands' triplanar maps (a fix to the surface's normal ahead of it was lost), and the maps' normal is eased back
+  where it strays far (black specks on slivers). Tried first and taken back, none of them moving it: softer
+  weights at the web, its seam eased, the seam carried by the thumb's root, the hand drawn double sided (a
+  pipeline of its own). `lab ui --states villageMapHeld` reads it off the frame (`uiSkinDark.ts`, in `UI.md`):
+  0 open on every hero now. A reading of the geometry, faces against normals, still read the pleat after the
+  fix: the player sees the frame.
 - **What failed before, each an adversarial review's or the owner's words:**
   - `pinch` (a book's hold) on a sheet a millimetre thick: the thumb's knuckle bowed 6 cm off the paper ("does this
     look like normal hands to you? lol", "or more like a horror movie ?");

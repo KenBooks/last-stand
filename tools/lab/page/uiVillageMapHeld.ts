@@ -32,20 +32,32 @@ import { G } from '../../../src/state';
 import { Quat, Vec3 } from '../../../src/engine/api/index.ts';
 import type { Node } from '../../../src/engine/api/index.ts';
 import type { Digit, Hand } from '../../../src/entities/models/hands';
-import type { Lab, Pictured } from './lab';
+import type { Lab, Pictured, ViewName } from './lab';
+import { blackOf, darkLine, darkPictured, darkProblems, readsOf, skinDark } from './uiSkinDark';
+import type { DarkFrames } from './uiSkinDark';
+import type { SkinDark } from './uiSkinDark';
 import type { TouchFound } from './uiTouch';
+import {
+  handTurns, THUMB_TWIST_CANARY, turnsLine, turnsProblems, WRIST_RANGE_CANARY,
+} from './uiVillageMapTurns';
+import type { HandTurns, Side } from './uiVillageMapTurns';
 
 /** the canary's problem, and what it plants */
 export const VILLAGE_MAP_HELD_CANARY = {
   name: 'before the paper',
   what: 'his hands not turned with the leaves they hold',
 };
-/** the second canary's problem, and what it plants: the hold as it was, a third of a leaf in from the sheet's ends */
+/** the second canary's problem, and what it plants: the hold nearly half a leaf in from the sheet's ends (a third,
+ *  the hold as it was, read through the map; the hold went in to its end's very edge from the owner's "can you
+ *  slide the map further into hands", and the warrior's third read through nothing) */
 export const VILLAGE_MAP_THROUGH_CANARY = {
   name: 'through the map',
-  what: 'his hold a third of a leaf in from the sheet\'s ends',
+  what: 'his hold nearly half a leaf in from the sheet\'s ends',
 };
-const HELD_IN = { in: [0.3, 0.3], splay: [0.3, 0.3] };
+const HELD_IN = { in: [0.45, 0.45], splay: [0.3, 0.3] };
+/** the wrist canary's palm roll (rad, towards the sheet's middle): turned away from it, as square to his eyes
+ *  (0) kept the warrior's wrist in its range once his hold went in to the sheet's edge */
+const SQUARE_ROLL = -0.4;
 /** the third canary's problem, and what it plants */
 export const VILLAGE_MAP_NAIL_CANARY = {
   name: 'its nail away from his eye',
@@ -61,10 +73,16 @@ const OPEN_FROM = 64;
  *  reads, and the frame from which his hands are on the sheet (before it they go down for it) */
 const HELD_FRAMES = 80;
 const READ_EVERY = 2;
+/** the frames its hands' skin is read off the frame (three draws a hand each): the unfolding's middle, where
+ *  the thumbs spread most off the palms, and the sheet open */
+const DARK_AT = [28, 32, 36, 40, 80];
 const HANDS_ON_FROM = 20;
 /** the frames into the unfolding each picture is taken at, and the frame the state stands at for its own picture */
 const PICTURED_AT = [20, 28, 36, 42, 48, 54, 80];
 const STANDS_AT = 44;
+/** each hand pictured from round it once the sheet is open: the views (turned by his facing) and how far off (m) */
+const AROUND_VIEWS: ViewName[] = ['above', 'below', 'left', 'right', 'back', 'leftHigh', 'rightHigh'];
+const AROUND_DISTANCE = 0.4;
 /** most presses of V to reach the view through his eyes, and frames for the camera to glide there */
 const VIEW_PRESSES = 3;
 const GLIDE = 90;
@@ -81,7 +99,6 @@ const HEEL_DEEP = 0.035;
 const SHEET_NODE = 'village map leaves';
 
 /** A side of him. */
-type Side = 'left' | 'right';
 const SIDES: Side[] = ['left', 'right'];
 
 /** What one read of his hands on the sheet found. */
@@ -98,6 +115,10 @@ interface HeldRead {
   heel: Record<Side, number | null>;
   /** each thumbnail's way off the line from it to his eye (deg) */
   nail: Record<Side, number>;
+  /** each hand's turn on its forearm, and its thumb's last joint's on its bone */
+  turns: Record<Side, HandTurns>;
+  /** each hand's skin turned over on itself */
+  dark?: Record<Side, SkinDark>;
 }
 
 const _ray = new Vec3();
@@ -219,7 +240,8 @@ function readHeld(frame: number): HeldRead | null {
     left: [joints.shoulderL, joints.elbowL, joints.handL],
     right: [joints.shoulderR, joints.elbowR, joints.handR],
   };
-  const read = { frame, before: {}, stretch: {}, thumb: {}, heel: {}, nail: {} } as HeldRead;
+  const turns = handTurns(model);
+  const read = { frame, before: {}, stretch: {}, thumb: {}, heel: {}, nail: {}, turns } as HeldRead;
   for (const side of SIDES) {
     const [shoulder, elbow, wrist] = arms[side];
     read.before[side] = fingersBefore(eye, hands[side], panels);
@@ -241,8 +263,13 @@ async function throughHisEyes(lab: Lab): Promise<boolean> {
   return viewMode() === 'first';
 }
 
-/** The map put away and taken out again, read every `READ_EVERY` frames till it's open. */
-async function heldRead(lab: Lab): Promise<HeldRead[]> {
+/** the unplanted check's darkest read of his hands' skin and its frame, pictured with the unfolding's moments */
+let darkest: { frame: number; frames: DarkFrames } | null = null;
+
+/** The map put away and taken out again, read every `READ_EVERY` frames till it's open, and its hands' skin off
+ *  the frame at `DARK_AT`, the darkest of those kept with `keep`; with `blacken`, that hand's skin coloured black
+ *  as it's read (its canary). */
+async function heldRead(lab: Lab, blacken?: Side, keep = false): Promise<HeldRead[]> {
   setVillageMap(false);
   await lab.step(HELD_FRAMES);
   setVillageMap(true);
@@ -250,7 +277,14 @@ async function heldRead(lab: Lab): Promise<HeldRead[]> {
   for (let frame = READ_EVERY; frame <= HELD_FRAMES; frame += READ_EVERY) {
     await lab.step(READ_EVERY);
     const read = readHeld(frame);
-    if (read) reads.push(read);
+    if (!read) continue;
+    const hands = G.player.model.hands;
+    if (hands && DARK_AT.includes(frame)) {
+      const frames = skinDark(lab, { left: hands.L, right: hands.R }, blacken);
+      read.dark = readsOf(frames);
+      if (keep && (!darkest || blackOf(frames) >= blackOf(darkest.frames))) darkest = { frame, frames };
+    }
+    reads.push(read);
   }
   return reads;
 }
@@ -300,8 +334,10 @@ function handProblems(side: Side, reads: HeldRead[]): string[] {
   const away = open.filter((read) => read.nail[side] > NAIL_OFF_MOST);
   if (away.length) {
     const worst = away.reduce((a, b) => (a.nail[side] > b.nail[side] ? a : b));
-    problems.push(`${VILLAGE_MAP_NAIL_CANARY.name}: his ${side} thumbnail faces ${worst.nail[side].toFixed(0)} degrees `
-      + `off his eye at frame ${worst.frame} (${away.length} of ${open.length} reads open, ${NAIL_OFF_MOST} at the most)`);
+    const off = worst.nail[side].toFixed(0);
+    const share = `${away.length} of ${open.length} reads open, ${NAIL_OFF_MOST} at the most`;
+    problems.push(`${VILLAGE_MAP_NAIL_CANARY.name}: his ${side} thumbnail faces ${off} degrees `
+      + `off his eye at frame ${worst.frame} (${share})`);
   }
   return problems;
 }
@@ -324,20 +360,29 @@ function narrowFound(reads: HeldRead[]): TouchFound {
 function heldFound(reads: HeldRead[]): TouchFound {
   if (!mapFitsHands()) return narrowFound(reads);
   if (!reads.length) return { lines: [], problems: ['villageMapHeld: the map never came into his hands'] };
-  const problems = SIDES.flatMap((side) => handProblems(side, reads)).map((problem) => `villageMapHeld: ${problem}`);
   const on = reads.filter((read) => read.frame >= HANDS_ON_FROM);
+  const turned = (side: Side) => on.map((read) => ({ frame: read.frame, turn: read.turns[side] }));
+  const darkOf = (side: Side) => (read: HeldRead) => (read.dark ? [{ frame: read.frame, dark: read.dark[side] }] : []);
+  const darkened = (side: Side) => on.flatMap(darkOf(side));
+  const problems = SIDES.flatMap((side) => [
+    ...handProblems(side, reads), ...turnsProblems(side, turned(side)), ...darkProblems(side, darkened(side)),
+  ]).map((problem) => `villageMapHeld: ${problem}`);
   const lines = SIDES.map((side) => {
     const nearest = Math.max(...on.map((read) => read.before[side].by));
     const stretch = Math.max(...on.map((read) => read.stretch[side]));
     const thumb = reads[reads.length - 1].thumb[side];
     const onPaper = thumb === null ? 'off the sheet' : `${placed(thumb)} the paper`;
     const against = on.filter((read) => read.heel[side] !== null).length;
-    const heel = against ? `seen against the paper in ${against} of ${on.length} reads` : 'beside the sheet throughout';
+    const heel = against
+      ? `seen against the paper in ${against} of ${on.length} reads`
+      : 'beside the sheet throughout';
     const nail = reads[reads.length - 1].nail[side].toFixed(0);
     return `  his ${side} hand: its fingers at the nearest ${placed(nearest)} the paper, its arm stretched `
       + `${(stretch * 100).toFixed(1)}% at the most, its thumb's tip ${onPaper} once open, its nail ${nail} degrees `
       + `off his eye, its heel ${heel}`;
   });
+  lines.push(...SIDES.map((side) => turnsLine(side, turned(side).map(({ turn }) => turn))));
+  lines.push(...SIDES.map((side) => darkLine(side, darkened(side))));
   return { lines, problems };
 }
 
@@ -364,12 +409,19 @@ async function plantedFound(lab: Lab, tunes: [string, number[]][]): Promise<Touc
 /** The unfolding in his hands read; with the canary, again with his hands left unturned, again with his hold a
  *  third of a leaf in from the sheet's ends, and again with his thumbs rolled onto their pads part way. */
 export async function villageMapHeldCheck(canary: boolean, lab: Lab): Promise<TouchFound> {
-  const found = heldFound(await heldRead(lab));
+  darkest = null;
+  const found = heldFound(await heldRead(lab, undefined, true));
   if (!canary) return found;
   const unturned = await plantedFound(lab, [['mapHold.turned', [0]]]);
   const heldIn = await plantedFound(lab, [['mapHold.in', HELD_IN.in], ['mapHold.splay', HELD_IN.splay]]);
   const sideways = await plantedFound(lab, [['sheetThumb.rollMost', [NAIL_SIDEWAYS]]]);
-  const planted = [...unturned.problems, ...heldIn.problems, ...sideways.problems];
+  const twisted = await plantedFound(lab, [['sheetThumb.rootRoll', [0]], ['sheetThumb.tipRoll', [1]]]);
+  const square = await plantedFound(lab, [['mapHold.roll', [SQUARE_ROLL]], ['mapHold.wristW', [0]]]);
+  const blackened = heldFound(await heldRead(lab, 'right'));
+  const planted = [
+    ...unturned.problems, ...heldIn.problems, ...sideways.problems, ...twisted.problems, ...square.problems,
+    ...blackened.problems,
+  ];
   return { lines: found.lines, problems: [...found.problems, ...planted] };
 }
 
@@ -385,7 +437,40 @@ export async function villageMapHeldPictures(lab: Lab): Promise<Pictured[]> {
     frame = at;
     pictured.push(await lab.screen(`in his hands, frame ${at}`));
   }
+  if (darkest) pictured.push(darkPictured(darkest.frames, `skin dark, frame ${darkest.frame}`));
+  const putBack = await namesTakenOff(lab);
+  for (const side of SIDES) pictured.push(handAround(lab, side));
+  putBack();
+  await lab.madeWhole();
   return pictured;
+}
+
+/** The map's names and his mark taken off the page and the frame drawn without them, and how to put them back where
+ *  they were: the kit draws them over the frame where the eye sees them, from the page's elements (its own rules,
+ *  not the page's styles, so hidden by a style they were still drawn), and they covered the hands seen from round
+ *  them. */
+async function namesTakenOff(lab: Lab): Promise<() => void> {
+  const layers = [...document.querySelectorAll<HTMLElement>('#vmap .vm-names, #vmap .vm-you')];
+  const places = layers.map((layer) => ({ layer, parent: layer.parentNode!, next: layer.nextSibling }));
+  for (const layer of layers) layer.remove();
+  await lab.madeWhole();
+  return () => {
+    for (const { layer, parent, next } of places.reverse()) parent.insertBefore(layer, next);
+  };
+}
+
+/** A hand on the open sheet from round it, framed on the middle of its wrist and its thumb's root: through his eyes
+ *  alone a hand bent back or wrung at the wrist was missed, review after review (from the owner: "when you're doing
+ *  adversarial, are you doing it from multiple angles ? you should"). */
+function handAround(lab: Lab, side: Side): Pictured {
+  const model = G.player.model;
+  if (!model.hands || !model.joints) throw new Error('lab: villageMapHeld: his hands weren\'t found');
+  model.root.updateMatrixWorld(true);
+  const wrist = (side === 'left' ? model.joints.handL : model.joints.handR).getWorldPosition(new Vec3());
+  const root = (side === 'left' ? model.hands.L : model.hands.R).thumb.j[0].getWorldPosition(new Vec3());
+  const at = wrist.add(root).multiplyScalar(0.5);
+  const note = `his ${side} hand on the open sheet, from round it (${AROUND_DISTANCE} m off)`;
+  return lab.picture(`${side} hand around`, AROUND_VIEWS, [note], { at, distance: AROUND_DISTANCE });
 }
 
 /** The map put away, the view from above again, and motion reduced again. */
