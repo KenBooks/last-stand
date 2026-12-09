@@ -14,6 +14,10 @@ import type { Plugin } from 'vite';
 const NOT_FOUND = '404.html';
 // the build the host serves now (vite.config.ts `buildVersion`): read past every cache, never precached
 const VERSION = 'version.json';
+// what a player may never need, left out of the install and kept once asked for (file()): the optional party portraits,
+// the WebGL2 fallback's bundle (only a device without WebGPU asks for it), and the Trials' music, fetched on the first
+// way down to the stone chamber (game/caveMusic.ts)
+const OPTIONAL = ['assets/portrait-', 'assets/bulwark-webgl', 'assets/cave-'];
 const ICONS: [file: string, size: number][] = [['icon-192.png', 192], ['icon-512.png', 512], ['apple-touch-icon.png', 180]];
 
 export function pwa(): Plugin {
@@ -37,8 +41,7 @@ export function pwa(): Plugin {
         // #856: "Failed to fetch dynamically imported module: .../assets/three-webgpu-Dq2KBQmG.js"; the optional
         // WebGL2 fallback bundle `assets/bulwark-webgl*` stays out of install precaching and is cached on demand
         // only on devices that fall back to it, guaranteeing 0 KB extra download for WebGPU users)
-        .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION
-          && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl')).sort();
+        .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION && !OPTIONAL.some((p) => f.startsWith(p))).sort();
       const html = bundle['index.html'];
       const version = createHash('sha256').update(files.join('\n')).update(html && 'source' in html ? html.source : '').digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorker(version, files) });
@@ -117,10 +120,10 @@ async function file(req) {
   const hit = await caches.match(req, { ignoreSearch: true, ignoreVary: true });
   if (hit) return hit;
   const response = await fetch(req);
-  // Optional portraits and the WebGL2 fallback bundle stay out of install downloads,
+  // Optional portraits, the WebGL2 fallback bundle and the cave's music stay out of install downloads,
   // but remain available offline once requested on a device that needs them.
   const pathname = new URL(req.url).pathname;
-  if (response.ok && (pathname.includes('/assets/portrait-') || pathname.includes('/assets/bulwark-webgl'))) {
+  if (response.ok && ${JSON.stringify(OPTIONAL.map((p) => `/${p}`))}.some((p) => pathname.includes(p))) {
     const cache = await caches.open(CACHE);
     await cache.put(req, response.clone());
   }
