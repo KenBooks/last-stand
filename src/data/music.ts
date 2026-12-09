@@ -2,7 +2,8 @@
 // music fades where it plays. Which track plays where is each biome's (`BiomeDef.music`): one in its lobby and
 // between its runs' waves, and one through each wave's fight.
 
-export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'merchants-cozy-satchel';
+export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'merchants-cozy-satchel'
+  | 'cave-shaft-of-light' | 'cave-deep-stone-pulse';
 
 /** Music heard inside Odo's Wares, with the village waiting at the door. */
 export const SHOP = { track: 'merchants-cozy-satchel', crossfade: 2 } as const;
@@ -26,21 +27,16 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   // (looped from 9.5 s back from where the music comes back to sound so, 67.9 s on; its ending cut)
   'sunlit-battle': { loop: [11.959229, 79.839864] },
   // (nothing in it comes back: looped whole, from its last downbeat before its fade to its first)
-  'crypt-motif': { loop: [2.711882, 106.693741] },
+  'crypt-motif': { loop: [2.7119, 106.6937] },
+  // (The Shaft of Light: its harmony comes back 57.5 s on from 52 s; the piece's end cut)
+  'cave-shaft-of-light': { loop: [54.504, 112.0169] },
+  // (Deep Stone Pulse: it comes back to sound as it did at 60.2 s, 64 beats on; the piece's end cut)
+  'cave-deep-stone-pulse': { loop: [62.6803, 98.2359] },
 };
 
-/** A track's chunks, as `npm run music -- make` lays them out (`src/audio/music/<id>/chunks.json`, the chunks beside
- *  it): Opus in WebM at `rate`, each holding its span of the track and `pad` frames of the music either side, which
- *  the player crossfades `fade` frames of at each join, centred on it. */
-export interface ChunkManifest {
-  rate: number;
-  pad: number;
-  fade: number;
-  /** the loop's first frame and the frame past its last, each a join (`TRACKS`' loop, lined up to the sample) */
-  loop: [number, number];
-  /** each chunk's span [from, to) in the track's frames, in playing order: the intro's, then the loop's */
-  chunks: [number, number][];
-}
+/** The Trials' tracks (game/caveMusic.ts): the stone chamber's, and the Warden's Deep's through its fight. Their files
+ *  are named `cave-` so the worker leaves them out of the install and keeps each once fetched (scripts/pwa.ts). */
+export const CAVE = { chamber: 'cave-shaft-of-light', deep: 'cave-deep-stone-pulse' } satisfies Record<string, TrackId>;
 
 /** how the music fades where it plays (s): in from silence, and out to it */
 export interface Fade {

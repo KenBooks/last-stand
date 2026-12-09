@@ -17,9 +17,10 @@ const VERSION = 'version.json';
 // the picture a link to the game unfurls with (index.html's og:image): the sites' crawlers fetch it, the game never
 // does, so never precached (239 KB a player would download for nothing)
 const SHARE = 'share.jpg';
-// the music (src/core/musicStream.ts): its chunks fetched as they play and its whole MP3s where Opus can't be decoded,
-// never all at install (the music was half of what a first visit downloaded); each kept once fetched, for offline
-const MUSIC = /\.(webm|mp3)$/;
+// what a player may never need, left out of the install and kept once asked for (file()): the optional party portraits,
+// the WebGL2 fallback's bundle (only a device without WebGPU asks for it), and the Trials' music, fetched on the first
+// way down to the stone chamber (game/caveMusic.ts)
+const OPTIONAL = ['assets/portrait-', 'assets/bulwark-webgl', 'assets/cave-'];
 const ICONS: [file: string, size: number][] = [['icon-192.png', 192], ['icon-512.png', 512], ['apple-touch-icon.png', 180]];
 
 export function pwa(): Plugin {
@@ -44,7 +45,7 @@ export function pwa(): Plugin {
         // WebGL2 fallback bundle `assets/bulwark-webgl*` stays out of install precaching and is cached on demand
         // only on devices that fall back to it, guaranteeing 0 KB extra download for WebGPU users)
         .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION && f !== SHARE
-          && !f.startsWith('assets/gear-') && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl') && !MUSIC.test(f)).sort();
+          && !OPTIONAL.some((p) => f.startsWith(p))).sort();
       const html = bundle['index.html'];
       const version = createHash('sha256').update(files.join('\n')).update(html && 'source' in html ? html.source : '').digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorker(version, files) });
@@ -123,12 +124,10 @@ async function file(req) {
   const hit = await caches.match(req, { ignoreSearch: true, ignoreVary: true });
   if (hit) return hit;
   const response = await fetch(req);
-  // Optional item sheets, portraits, the WebGL2 fallback bundle and the music stay out of install downloads,
-  // but remain available offline once requested on a device that needs them (the music: once heard).
+  // Optional portraits, the WebGL2 fallback bundle and the cave's music stay out of install downloads,
+  // but remain available offline once requested on a device that needs them.
   const pathname = new URL(req.url).pathname;
-  const onDemand = pathname.includes('/assets/gear-') || pathname.includes('/assets/portrait-') || pathname.includes('/assets/bulwark-webgl')
-    || ${MUSIC}.test(pathname);
-  if (response.ok && onDemand) {
+  if (response.ok && ${JSON.stringify(OPTIONAL.map((p) => `/${p}`))}.some((p) => pathname.includes(p))) {
     const cache = await caches.open(CACHE);
     await cache.put(req, response.clone());
   }

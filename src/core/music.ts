@@ -14,13 +14,15 @@ import shadowedDusk from '../audio/music/shadowed-dusk.mp3?url';
 import sunlitBattle from '../audio/music/sunlit-battle.mp3?url';
 import cryptMotif from '../audio/music/crypt-motif.mp3?url';
 import merchantsCozySatchel from '../audio/music/merchants-cozy-satchel.mp3?url';
+import caveShaft from '../audio/music/cave-shaft-of-light.mp3?url';
+import cavePulse from '../audio/music/cave-deep-stone-pulse.mp3?url';
 
 export type { TrackShown, Piece } from './musicTrack';
 
 /** each track whole, for a browser that can't decode its chunks */
 const URLS: Record<TrackId, string> = {
   'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
-  'crypt-motif': cryptMotif,
+  'crypt-motif': cryptMotif, 'cave-shaft-of-light': caveShaft, 'cave-deep-stone-pulse': cavePulse,
   'merchants-cozy-satchel': merchantsCozySatchel,
 };
 const IDS = Object.keys(TRACKS) as TrackId[];

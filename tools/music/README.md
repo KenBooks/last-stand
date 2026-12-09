@@ -59,10 +59,12 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 | Track | Piece | Plays | Made with | Loop in the track (s) |
 | --- | --- | --- | --- | --- |
 | `merchants-cozy-satchel.mp3` | Merchant's Cozy Satchel | inside Odo's Wares | `--from 0.801 --to 168.8004 --crossfade 3` | 4.301088 to 172.300363 |
-| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.315601 to 73.317959 |
-| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.311882 to 75.58771 |
-| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.959229 to 79.839864 |
-| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.711882 to 106.693741 |
+| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.3156 to 73.318 |
+| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.3119 to 75.5877 |
+| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.9592 to 79.8399 |
+| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.7119 to 106.6937 |
+| `cave-shaft-of-light.mp3` | The Shaft of Light | the Trials' stone chamber | `--from 52.004 --to 109.5169` | 54.504 to 112.0169 |
+| `cave-deep-stone-pulse.mp3` | Deep Stone Pulse | the Trial's fight in the Deep | `--from 60.180 --to 95.7359` | 62.6803 to 98.2359 |
 
 - **Merchant's Cozy Satchel** uses the supplied MP3 decoded to 44.1 kHz stereo PCM16. The opening strings
   come back 168 seconds later, after the flute returns. A three-second crossfade spans a bar there.
@@ -75,13 +77,22 @@ treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 
 - **Crypt Motif:** nothing in it comes back. Its best match held for about 4 s, so the track loops the whole piece,
   from its first downbeat to its last downbeat before the fade.
 
+- **The Shaft of Light:** its harmony comes back 57.5 s on from 52 s (alike 0.69; its onsets don't line up there,
+  so the seam is a 2 s equal-power crossfade, -37 dB under the music). Its last 38 s are cut.
+- **Deep Stone Pulse:** it comes back to sound as it did at 60.2 s, 64 beats on (alike 0.83, onsets 0.94); the
+  longer loop it has (24.6 to 111.3 s) made a track of 1.78 MB, over the cave's 1.4 to 1.6. Its last 24 s are cut.
+- **The cave's two were levelled before they were made** (each piece through ffmpeg's `volume`, +0.8 dB and -2.2 dB):
+  made as they were, the pulse was 2.2 dB louder than the other tracks and the shaft 0.4 dB under the quietest.
+  They're named `cave-` so the worker leaves them out of the install (`OPTIONAL` in `scripts/pwa.ts`).
+
 `npm run check:music` checks every track's files on each PR, in under a second: what `make` wrote is all there,
 laid out, coded and named as `make` writes it, and matches `TRACKS` and the table above. It reads headers alone, so
 it says nothing of how a track sounds: that is for the checks above and for listening. Its rules are in
 `src/audio/music/AGENTS.md`; `--rules` lists them.
 
 Which track plays where is each biome's `music` (`src/data/biomes.ts`). `npm run lab -- music` plays every biome's
-music through in the game and judges it (`tools/lab/README.md`).
+music through in the game and judges it (`tools/lab/README.md`). The cave's are the Trials' (`game/caveMusic.ts`),
+read by `npm run lab -- trialfight`.
 
 ## The sources
 
