@@ -138,6 +138,8 @@ export function passTriangle(): Geometry {
 export const passCamera = new OrthoCamera(-1, 1, 1, -1, 0, 1);
 
 const rig = {
+  /** how long the glide into the view under way takes (s): a switch's, or longer back from a staged shot */
+  glideFor: CAMERA.switchTime,
   /** the floor the view from above looks at, eased as he climbs */
   floor: 0,
   zoom: 1,
@@ -623,7 +625,7 @@ export function setView(v: ViewMode): void {
   const cam = G.camera;
   rig.fromPos.copy(cam.position); rig.fromQuat.copy(cam.quaternion); rig.fromFov = cam.fov;
   rig.blend = 0;
-  rig.leave = 0;
+  rig.glideFor = CAMERA.switchTime;
   if (v !== 'top') rig.look = CAMERA[v].pitch;
   // leaving top-down keeps its yaw; coming back swings to it the short way round, not the way mouse look left it
   if (rig.view === 'top') rig.topYaw = rig.targetYaw;
@@ -884,9 +886,10 @@ function waysOf(rise: number, arced: boolean): Way[] {
 
 /**
  * The camera on a staged shot, gliding to it from where it is (`cut`: there at once), or given back to the views
- * (null), which glide in from it as a view switch does.
+ * (null), which glide in from it as a view switch does, or over `backFor` s (a cutscene's end: from a shot metres
+ * off, a switch's glide moved the camera a metre a frame).
  */
-export function stageCamera(shot: Shot | null, cut = false): void {
+export function stageCamera(shot: Shot | null, cut = false, backFor = CAMERA.switchTime): void {
   const cam = G.camera;
   if (shot && (!stage.shot || cut)) {
     stage.pos.copy(cut ? shot.pos : cam.position);
@@ -897,6 +900,7 @@ export function stageCamera(shot: Shot | null, cut = false): void {
   if (!shot && stage.shot && !cut) {
     rig.fromPos.copy(cam.position); rig.fromQuat.copy(cam.quaternion); rig.fromFov = cam.fov;
     rig.blend = 0;
+    rig.glideFor = backFor;
     rig.fromView = rig.view;
     // (its time by how far it turns too, toward the hero: no faster than `LEAVE_TURN` degrees a second on the whole)
     const turn = (cam.getWorldDirection(_back).angleTo(_backTo.copy(rig.focus).sub(cam.position).normalize()) * 180) / Math.PI;
@@ -1363,12 +1367,8 @@ export function updateCamera(dt: number, focus: Vec3, height: number, floor = 0)
     cam.lookAt(_look.copy(cam.position).add(_fwd));
   }
   if (rig.blend < 1) {
-    rig.blend = Math.min(1, rig.blend + dt / (rig.leave || CAMERA.switchTime));
-    // (back from a staged shot, a crane's move: no speed or acceleration at either end, bowed back off the spot and
-    // up at its middle)
-    // (a view's switch after one leaves no crane: `rig.leave` is none then)
-    const crane = !!rig.leave && rig.crane;
-    const e = crane ? smoother(rig.blend) : ease(rig.blend);
+    rig.blend = Math.min(1, rig.blend + dt / rig.glideFor);
+    const e = ease(rig.blend);
     cam.position.lerpVectors(rig.fromPos, cam.position, e);
     if (crane) cam.position.addScaledVector(rig.leaveArc, arcBump(rig.blend));
   }
