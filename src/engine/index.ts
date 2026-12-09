@@ -10,7 +10,8 @@ import { sceneHeld } from './heldScene';
 import { farHandOver } from '../entities/models/farDetail';
 import { rustCallsReady } from './rustCalls';
 import { AHEAD, PIPELINES, pipelinesAside } from './pipelinesAside';
-import { deviceSaid, fault, keepWhatsSaid, watchFrame } from './said';
+import { withAdapterFallback } from './adapterProbe';
+import { deviceSaid, fault, keepWhatsSaid, noteDevice, watchFrame } from './said';
 
 /** the frames drawn since the loading screen left */
 let loadedFrames = 0;
@@ -145,7 +146,15 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     container.appendChild(canvas);
     const made = canvas;
     keepWhatsSaid();
-    const engine = await pipelinesAside(() => Engine.create(made, hdr));
+    // (exposed before Engine.create so a boot-failure fault report still reads RUST.device() and PIPELINES.notes)
+    (window as unknown as { __rust: typeof RUST }).__rust = RUST;
+    const engine = await withAdapterFallback(
+      () => pipelinesAside(() => Engine.create(made, hdr)),
+      {
+        onFallback: (choice) => PIPELINES.notes.push([Math.round(performance.now()), `(adapter: high-performance returned null, used ${choice})`]),
+        onNoAdapter: noteDevice,
+      },
+    );
     const bridge = new Bridge(engine, wasm);
     RUST.bridge = bridge;
     engineMade = engine;
@@ -162,7 +171,6 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     resizeBoth = (screen, scene) => engine.resize_both(screen.width, screen.height, scene.width, scene.height);
     RUST.boot.wasmMs = loaded - began;
     RUST.boot.deviceMs = performance.now() - loaded;
-    (window as unknown as { __rust: typeof RUST }).__rust = RUST;
     return { canvas: made, hdr: engine.hdr() };
   } catch (error) {
     RUST.failed = String(error);

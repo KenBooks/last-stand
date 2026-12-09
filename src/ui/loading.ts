@@ -146,8 +146,13 @@ export function loadingDone(onReveal: () => void): void {
 export function loadingFailed(err: unknown): void {
   clearInterval(tipTimer);
   el().classList.add('failed');
+  const message = err instanceof Error ? err.message : String(err);
+  const noAdapter = /no suitable graphics adapter|webgpu found no adapters/i.test(message);
   sub().textContent = !hasWebGpu()
     ? 'Your browser or device does not support WebGPU, which Last Stand needs to run. '
       + 'Try the latest Chrome, Edge or Safari.'
-    : `Something went wrong while loading: ${err instanceof Error ? err.message : String(err)}`;
+    : noAdapter
+      ? 'Your browser or device has no compatible WebGPU graphics adapter, which Last Stand needs to run. '
+        + 'Try updating Chrome, Edge or Safari, or enabling hardware acceleration.'
+      : `Something went wrong while loading: ${message}`;
 }

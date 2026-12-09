@@ -143,7 +143,8 @@ export function traceReport(trace: Trace, code = ''): string[] {
   lines.push(`FPS over play: mean ${fps((play.length * 1000) / playMs)} | 1% low ${fps(1000 / percentile(playIntervals, 0.99))}`);
   lines.push(`Frame p50 ${fmt(percentile(playIntervals, 0.5))} ms | p95 ${fmt(percentile(playIntervals, 0.95))} ms | CPU ${fmt(meanOver(c.cpu, play), 2)} ms | GPU ${gpu.length ? fmt(meanOver(c.gpu, play), 2) + ' ms' : 'n/a'}`);
   const last = n - 1;
-  lines.push(`Draw calls ${c.draws?.[last] ?? '--'} (max ${Math.max(...known(c.draws))}) | triangles ${c.tris?.[last] ?? '--'} | programs ${c.programs?.[last] ?? '--'} (compiled after load ${h.game.compiledLate ?? 0})`);
+  const draws = known(c.draws);
+  lines.push(`Draw calls ${c.draws?.[last] ?? '--'} (max ${draws.length ? Math.max(...draws) : '--'}) | triangles ${c.tris?.[last] ?? '--'} | programs ${c.programs?.[last] ?? '--'} (compiled after load ${h.game.compiledLate ?? 0})`);
   const s = h.settings;
   lines.push(`Quality ${s.quality} (setting ${s.setting}${Number(s.budgetPx) > 0 ? `, at most ${(Number(s.budgetPx) / 1e6).toFixed(2)} Mpx` : ''}) | MSAA ${s.msaa} | shadow map ${s.shadowMap} | scene ${s.scene} at ${s.sceneRatio} | pixel ratio ${s.pixelRatio} | view ${s.view} | renderer ${s.renderer}${s.hdr ? ' HDR' : ''}${s.vsync === 'off' ? ' | vsync off' : ''}`);
   const parts = Object.keys(c).filter((k) => k.startsWith('gpu '));
