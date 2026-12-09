@@ -10,6 +10,10 @@ the lab's own [`tools/lab/AGENTS.md`](../AGENTS.md).
   `passes --ab` couldn't tell them: High, the same on both commits, read 5.8 ms against 2.8 and then 5.4 against
   8.3, its two browsers drawing at once, the lab server booting its next page on the same GPU, the village's hour
   not held and main's side kept from an earlier run. Its notes are `commands/levelcost.md`.
+- `levelCosts.ts`: `lab levelcost --levels`, every level against Low's in turns, each at its own share and at
+  shares held (`commands/levelcost.md`): a line through two shares misread Medium's own share by a third, as the
+  samples a level asks change with the scene's pixel ratio, so each case is timed as drawn. Its canary draws every
+  side as the booted level. Read it loaded: at 2560x1440 the idle clock put Medium under Low at a share held.
 - `levelDrawn.ts`, `lightReached.ts`: a quality level set in play isn't drawn at once. The engine draws on with the
   making of the level before (its lit shaders, and the scene graded from a frame of light or drawn straight onto the
   screen) until the new one's pipelines have compiled aside, some 50 of them, on the browser's own time

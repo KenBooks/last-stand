@@ -13,7 +13,9 @@ export default {
     + 'tried again); and a strong GPU\'s real boot and lobby walk played from its trace (the owner\'s 4070 Ti, '
     + 'P307-C0HE), ending on High; and the GPU\'s room (a phone whose frames are its GPU\'s own work never '
     + 'tries the level above, nor is its best frame rate lowered while its GPU is slowed; a desktop at its screen\'s '
-    + 'rate climbs to High)',
+    + 'rate climbs to High); and a first visit\'s climb from Low on each device (a desktop, the S25 cool and warm, a '
+    + 'laptop\'s integrated GPU), each to the level it holds within 14 s and never back up, jumping by the levels\' '
+    + 'measured costs (LEVEL_COST); `--table` each a level at a time against the jump',
   help: 'Auto quality\'s walk down from High on a slow device (src/core/quality.ts): Auto set as a player sets it, '
     + 'fed each frame\'s time as a GPU-bound device takes it (in proportion to the scene\'s pixels, at the '
     + 'level\'s cost: an integrated GPU\'s, 5 frames a second at High on a 2864x1536 canvas), each step listed and '
@@ -31,11 +33,15 @@ export default {
       help: 'a trace fetched before (npm run lab -- trace <code>) played with the kept ones',
     },
     keep: { kind: 'switch', help: 'with --trace, its frames kept in node/autoTraces/ to be played every run' },
+    table: {
+      kind: 'switch',
+      help: 'each device\'s first visit a level at a time (main\'s climb) and by the jump, as a Markdown table',
+    },
     ...COMMON_OPTIONS,
   },
   each(side, options) {
     const traces = autoTraces(options.trace, Boolean(options.keep));
-    return side.command('auto', { canary: Boolean(options.canary), traces });
+    return side.command('auto', { canary: Boolean(options.canary), traces, table: Boolean(options.table) });
   },
   textOf: asText,
   problemsOf: problemsIn,
