@@ -18,6 +18,7 @@ import { InputDelivery } from './core/inputDelivery';
 import { keyDeliveryDelay } from './core/keyDelivery';
 import { updateMusic, type MusicWanted } from './core/music';
 import { caveMusic } from './game/caveMusic';
+import { wakeMusic, wakeReady } from './game/ruinsWake';
 import { FADES, SHOP } from './data/music';
 import { schedule, updateTimers } from './core/timers';
 import { updateSpectate } from './game/spectate';
@@ -1681,6 +1682,8 @@ setInterval(() => { if (!ticksHeld()) stepBetweenFrames(); }, TICK_LOOK_MS);
 function musicWanted(): MusicWanted {
   const music = BIOMES[G.arena.biome].music;
   if (!revealed) return { track: null, fade: FADES.lobby, ready: [] };
+  const wake = wakeMusic();
+  if (wake) return wake;
   const cave = caveMusic();
   if (cave) return cave;
   if (G.mode === 'menu') {
@@ -1688,7 +1691,7 @@ function musicWanted(): MusicWanted {
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
     // Keep the hour's track ready where it left off while the hero shops, even with the trade panel closed.
     if (roomHere() === 'merchant') return { track: SHOP.track, fade: FADES.lobby, ready: [track] };
-    return { track, fade: FADES.lobby, ready: [track] };
+    return { track, fade: FADES.lobby, ready: [track, ...wakeReady()] };
   }
   const ready = [music.lobby, music.battle];
   if (G.run?.phase === 'fighting') return { track: music.battle, fade: FADES.battle, ready };
