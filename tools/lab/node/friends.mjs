@@ -477,8 +477,8 @@ async function olderVersions(brannoch, pell, found, dir) {
 async function inviteToRoom(games, code, found, dir) {
   const [brannoch, , pell] = games;
   const before = await roomFriends(brannoch, found, dir);
-  // (Pell out in the village: with Play together open the invite waits in its Friends tab, not a toast)
-  await pell.call('friendsClose');
+  // (Pell with Play together open as the invite comes: it waits there, and shows as a toast once that closes)
+  await pell.call('friendsOpenTab');
   await olderVersions(brannoch, pell, found, dir);
   await brannoch.call('friendsAct', { name: PELL, act: 'invite' });
   const [sent] = await until([brannoch], (b) => rowOf(b, 'Online', PELL)?.labels.includes('Invited'),
@@ -490,7 +490,13 @@ async function inviteToRoom(games, code, found, dir) {
   found.expect(after.height === before, `the room's friends moved as Pell was invited: ${before} px tall, then `
     + `${after.height}`);
   await picture(brannoch, dir, '4b-room-invited', found);
-  await until([pell], (p) => p.invites.includes('Brannoch'), 'the service never held Brannoch\'s invite for Pell');
+  const [held] = await until([pell], (p) => p.invites.includes('Brannoch'),
+    'the service never held Brannoch\'s invite for Pell');
+  found.expect(held.toast === '', `a toast over Play together: "${held.toast}"`);
+  const again = (b) => rowOf(b, 'Online', PELL)?.enabled.some((on) => on);
+  const [free] = await until([brannoch], again, 'Pell\'s Invite never came back to be pressed again');
+  found.say(`a while later: ${roomRowsLine(free)}`);
+  await pell.call('friendsClose');
   const [invited] = await until([pell], (p) => p.toast !== '', 'Pell\'s game held the invite and never showed it');
   found.say(`Pell's toast: "${invited.toast}"`);
   found.expect(/Brannoch/.test(invited.toast), `Pell's invite doesn't name Brannoch: "${invited.toast}"`);

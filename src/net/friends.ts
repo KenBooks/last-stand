@@ -1,6 +1,6 @@
 // Friends (#676, part 2; the service is server/saves/friends.mjs): a cloud save account's friends on this site, who of
 // them is online and in which room, the requests both ways and the invites. Signed in, the game says where it is
-// every half minute (online, its room if it's in one and its host lets friends see it), and the answer is the
+// every 8 s (online, its room if it's in one and its host lets friends see it), and the answer is the
 // friends as they stand; Play together's Friends tab asks more often while it shows. Signed out, there are none:
 // friends are an account's, so they follow it to every device.
 import { G } from '../state';
@@ -16,10 +16,11 @@ declare const __BUILD__: { ref: string; time: string };
 /** this page's build, said with its presence (the lab says another, to play an older page) */
 export const BUILD_SAID: Build = { v: PROTOCOL, at: Date.parse(__BUILD__.time) };
 
-/** how often the game says where it is (ms): the service counts a friend online for 75 s after */
-const EVERY = 30_000;
-/** how often while the Friends tab or an invite waiting asks to know sooner */
-const SOON = 8_000;
+/** how often the game says where it is (ms), and so hears of an invite: every half minute, an invite took that long
+ *  to show (from Kenneth: a friend doesn't always get it); the service counts a friend online for 75 s after */
+const EVERY = 8_000;
+/** how often while the Friends tab shows */
+const SOON = 5_000;
 /** where appearing offline is kept (local storage): the device's choice */
 const HIDDEN_KEY = 'last-stand.friends.hidden.v1';
 
@@ -139,7 +140,7 @@ function schedule(): void {
   timer = setTimeout(() => void refreshFriends(), soon ? SOON : EVERY);
 }
 
-/** Asked more often while the Friends tab shows (`on`), back to every half minute otherwise. */
+/** Asked more often while the Friends tab shows (`on`), back to `EVERY` otherwise. */
 export function watchFriends(on: boolean): void {
   if (soon === on) return;
   soon = on;
@@ -147,9 +148,11 @@ export function watchFriends(on: boolean): void {
   else schedule();
 }
 
-/** Starts saying where the game is, every half minute while signed in, and as soon as its room changes. */
+/** Starts saying where the game is, every `EVERY` while signed in, as soon as its room changes, and as its page is
+ *  looked at again (a hidden page's timers are held back, by up to a minute). */
 export function initFriends(): void {
   let roomSaid = '';
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshFriends(true); });
   setInterval(() => {
     const room = JSON.stringify(presenceRoom());
     if (room === roomSaid) return;
