@@ -14,6 +14,9 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
   `test/check.test.ts`.
 - The MP3s' Xing tag doesn't say their VBR quality: ffmpeg's muxer writes its quality field as 0 whatever `-q:a`
   was, so `mp3-rate` bounds their bitrate instead.
+- `onsets` (`onsets.ts`) lists the strongest onsets near a time (a spectral flux at hop 256, each with its rise in
+  dB): the chamber's beam strikes on the one it found at 34.011 s in "chamber-awakening" (round 21). `--canary`
+  shifts the piece 250 ms and must find the onset moved with it.
 - `seam --canary` must catch a seam put 37 ms off: a check that hears nothing there measured nothing.
 - **The chunks are coded CELT alone** (`-application lowdelay` in `encodeOpus`, `audio.ts`): in libopus's default
   mode each file's first 300 ms or so came out 3 to 4 samples out of line with the track (a hybrid mode at its

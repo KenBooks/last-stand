@@ -17,6 +17,7 @@ npm run music -- seam src/audio/music/x.mp3 --start 11.959229 --end 79.839864 --
 npm run music -- joins src/audio/music/x.mp3 --canary                 # its chunks' joins, the seam among them
 npm run music -- levels src/audio/music/*.mp3                     # how loud each is
 npm run check:music                                               # every track packaged as make packages it
+npm run music -- onsets src/audio/music/x.mp3 --near 34 --canary # its strongest onsets round 34 s
 ```
 
 ## How a track is made
