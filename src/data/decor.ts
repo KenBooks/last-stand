@@ -290,8 +290,10 @@ export const CASE_GAP = [0.34, 0.3] as const;
 /** the two stacks of ledgers on the floor: where each stands (room frame), how many ledgers high, each ledger's thickness */
 export const HOME_STACKS: readonly { at: readonly [number, number]; books: number }[] = [
   // (the second out before the nook by the hearth's corner, east of the posts: at the back wall, where it stood, the loft
-  // came over it, and between the posts it stood in the way into the nook under the loft)
-  { at: [-4.0, -0.75], books: 6 }, { at: [3.8, -0.95], books: 5 },
+  // came over it, and between the posts it stood in the way into the nook under the loft; its ledgers' corners clear of
+  // the hearth's stone slab, which runs to z -0.95: at -0.95 its lower ledgers stood half sunk in the slab, Victor's
+  // review of #1309, "Books are clipping through fireplace base"; `lab spotview` reads the floor under each stack)
+  { at: [-4.0, -0.75], books: 6 }, { at: [3.8, -1.25], books: 5 },
 ];
 /** the loft's furniture (world/homeLoft.ts; data/houses/home.ts `LOFT` lays the loft out): its floor's top, the bed
  *  along the back wall (its x from and to, its head at the east wall; its z from and to), the blanket chest at its foot
