@@ -103,8 +103,14 @@ export class Materials {
    *  `join_shaders`), each picked by its material: compiled once for them all, where a module each was compiled
    *  for each. Any met only as a material is made has a module of its own. */
   private joinLooks(): void {
+    // On WebGL2 wgpu-hal/gles compiles each pipeline's full GLSL from scratch: keep 'kit' (the only look drawn
+    // skinned, and the heaviest hook) in its own module so world/layer pipelines skip kit and skinned pipelines
+    // skip the 17 world looks.
+    const webgl = this.core.engine.backend() === 'webgl2';
     for (const group of [undefined, 'effects'] as const) {
-      const ids = RUST_SHADERS.filter((shader) => shader.group === group).map((shader) => this.shaderIdOf(shader));
+      const ids = RUST_SHADERS
+        .filter((shader) => shader.group === group && !(webgl && shader.name === 'kit'))
+        .map((shader) => this.shaderIdOf(shader));
       const joint = this.core.engine.join_shaders(Uint32Array.from(ids));
       if (joint) this.shaders.set(`${JOINED_NAME}: ${group ?? 'the world\'s'}`, joint);
       this.core.freshViews();
