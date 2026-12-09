@@ -621,7 +621,12 @@ export class SheetTree implements Forwarded {
     else if (element.tagName === 'PRE') this.sayKept(node, style.text);
     else if (textLine) this.sayText(node, style.text, style.after,
       style.before, style.says);
-    else this.followKidsOf(node, style, `${parentKey}>${ownKey(element, this.ancestorStyled, this.index.ancestorClasses)}`);
+    else {
+      // (its words gone, the line that said them silenced: a text emptied, `.sd-said` as the study's menu opens, kept
+      // saying what it last said)
+      if (node.line?.text) node.line.set([]);
+      this.followKidsOf(node, style, `${parentKey}>${ownKey(element, this.ancestorStyled, this.index.ancestorClasses)}`);
+    }
     markNode(node, style.marks);
   }
 

@@ -61,6 +61,8 @@ function filled(element: Element): number {
 const BOX: Sheet = [
   { at: '.sd-box', box: () => ({ width: boxWidth(), maxHeight: windowShare(0.94).h, gap: 8 }),
     text: { align: 'start' } },
+  // (the modals' title, `.sm-title` in `_modals.scss`)
+  { at: '.sm-title', text: () => ({ face: 'display', size: 32, weight: 900, color: accent() }) },
   { at: '.sd-sub', text: () => ({ size: readable(15, 12), italic: true, color: INK, align: 'center' }) },
   { at: '.sd-note', text: () => ({ size: readable(13, 11), color: INK_DIM, align: 'center' }) },
   { at: '.sd-sub', when: SHORT, box: { display: 'none' } },
@@ -193,6 +195,7 @@ const KNOB = { side: 20, inset: 3, across: 84 };
 const SWITCH_AND_BAR: Sheet = [
   {
     at: '.in-toggle',
+    flex: true,
     box: () => ({ position: 'relative', width: zoomedUi(KNOB.across), height: switchHigh(), padding: 0,
       border: 1 }),
     look: () => ({ fill: '#2a2620', border: alpha(FRAME, 0.55), radius: zoomedUi(14) }),
