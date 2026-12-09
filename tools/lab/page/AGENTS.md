@@ -378,7 +378,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   commit hasn't got (the engine's API) isn't imported here. `--canary` hides the hero for the second draw.
 - `trail.ts`: the trail is read with the engine's bloom out (`TUNE.bloom` 0): the game's `holdBloom` holds three's
   passes alone, and the trail was read with its glow.
-- `trials*.ts`: `lab trials`' and `lab trialscost`'s checks' notes, a bullet a module, are [`TRIALS.md`](TRIALS.md),
+- `trials*.ts`, `runesOnStone.ts`: `lab trials`', `lab trialscost`'s and `lab runes`' checks' notes, a bullet a
+  module, are [`TRIALS.md`](TRIALS.md),
   moved out of this file as it passed 60k characters: read it before changing one of those checks.
 - `trialTunnel.ts`: `lab trialtunnel` finds the eyes outside the tunnel's passage by its rock as a body meets it
   (`TUNNEL_BOUNDS`' boxes, 0.2 m in from the walls as drawn, and the mouth's flare), its floor and its roof's top,
