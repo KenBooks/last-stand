@@ -13,6 +13,7 @@ import { FACES_BACKS, meshesOf, readyLook } from './looks';
 import { seenThrough } from './seeThrough';
 import type { Lab } from './lab';
 import type { TouchFound } from './uiTouch';
+import { SWING_FRAMES } from './uiMapSwap';
 
 /** the canary's problem, and what it plants */
 export const VILLAGE_MAP_ARMS_CANARY = {
@@ -20,10 +21,10 @@ export const VILLAGE_MAP_ARMS_CANARY = {
   what: 'a ring hung before his eyes, the world seen through it',
 };
 
-/** the frames into the unfolding his arms are read at (his hands on the sheet from 20: `uiVillageMapHeld.ts`), and
+/** the frames into the unfolding his arms are read at (counted past his arms' swing, `SWING_FRAMES`: his hands on the sheet from 20 past it, `uiVillageMapHeld.ts`), and
  *  frames for the map to fold away first */
-const READ_AT = [36, 54, 80];
-const FOLDED = 80;
+const READ_AT = [36, 54, 80].map((frame) => SWING_FRAMES + frame);
+const FOLDED = SWING_FRAMES + 80;
 /** the most of what's drawn that may be the world seen through a hole (a share: `lab hands`' `SEE_THROUGH`) */
 const HOLES_MOST = 0.001;
 /** the world's colour in the `faces` look (nothing drawn), and how far a pixel may be from it and still be it */

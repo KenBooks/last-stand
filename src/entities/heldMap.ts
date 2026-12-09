@@ -71,6 +71,17 @@ const HOLD = tunable('mapHold', {
  *  between them a review still read "exact mirror images". The right is the lower and the more upright, its thumb
  *  laid further across; both stand as far out from their ends, the heel of each beside the sheet */
 const UNEVEN = tunable('mapUneven', { lean: -0.1, in: 0, up: -0.03, splay: -0.1 });
+/** how far both arms swing down at the shoulders, about his eyes' left-right line, to take what he holds out of his
+ *  sight before it's put away, and to bring it back up after (rad): both arms turned alike about the one line
+ *  through his shoulders, so a two-hander's grip moves whole, as a weapon is lowered. It starts slowly and falls
+ *  faster, as an arm let drop does (`ease`, the power of the lowering's share), and is down by `down` of its time,
+ *  held there out of sight till what he holds is put away: what's seen of it is its start, which an even swing
+ *  passed in a tenth of a second where a little of it takes the weapon out of sight (the fighter's axe, close to his
+ *  eyes, gone at 0.25 rad of 1.6; from the review: "the axe vanishes on opening and snaps into view on closing").
+ *  Going back it's the same run backwards: up quickly from below, slowing as it comes into sight. `lab ui --states
+ *  villageMapSwap` reads what he holds out of the frame as it's put away and as it comes back, and how long it's seen
+ *  moving (its canary: none of the swing, put away where his arms stood) */
+const LOWER = tunable('mapLower', { swing: 1.6, ease: 3, down: 0.85 });
 /** where each elbow would rather be, from its shoulder (the eyes' space, the left arm's) */
 const ELBOW = new Vec3(-0.75, -1, 0.15);
 
@@ -97,9 +108,39 @@ export const handsEmptied = (): boolean => putAway.size > 0;
 
 /** The sheet out of sight, and what he held back in his hands. */
 function letGo(): void {
+  handBack();
+  putLeavesAway();
+}
+
+/** What he held back in his hands. */
+function handBack(): void {
   for (const thing of putAway) thing.visible = true;
   putAway.clear();
-  putLeavesAway();
+}
+
+const _side = new Vec3(), _parentTurn = new Quat(), _swing = new Quat(), _rotation = new Mat4();
+/** each shoulder's turn with the arm swung down (left, right) */
+const lowered = [new Quat(), new Quat()];
+
+/** How far down his arms have swung (0..1) at `share` of the lowering's time, eased in. */
+function swungAt(share: number): number {
+  const down = Math.min(1, share / LOWER.down);
+  return down ** LOWER.ease;
+}
+
+/** Each shoulder's turn with its arm swung down at `share` of the lowering's time (`LOWER`), about the left-right
+ *  line of his eyes' `space` (left, right), the arms themselves left as they are; null with none of the swing. */
+function loweredTurns(model: Model, space: Node, share: number): Quat[] | null {
+  if (share <= 0) return null;
+  const swung = swungAt(share);
+  const joints = model.joints!;
+  [joints.shoulderL, joints.shoulderR].forEach((shoulder, index) => {
+    _parentTurn.setFromRotationMatrix(_rotation.extractRotation(shoulder.parent!.matrixWorld)).invert();
+    _side.set(1, 0, 0).transformDirection(space.matrixWorld).applyQuaternion(_parentTurn);
+    _swing.setFromAxisAngle(_side, -LOWER.swing * swung);
+    lowered[index].copy(shoulder.quaternion).premultiply(_swing);
+  });
+  return lowered;
 }
 
 /** Everything in his hands but the hands themselves out of sight. */
@@ -202,11 +243,17 @@ function tipBack(way: Vec3, tip: number): void {
 }
 
 /** One arm taken to its `hold` on the sheet (the eyes' space of `space`), by `weight` of the way from the class's own
- *  pose, its hand pinching the sheet there. */
-function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: number): void {
+ *  pose, or from it swung down at the shoulder (`down`, the shoulder's turn so), its hand pinching the sheet there.
+ *  The hold is solved from the class's own pose either way: solved from the arm swung down, it was turned another
+ *  way. */
+function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: number, down: Quat | null): void {
   const joints = model.joints!, hand: Hand = left ? model.hands!.L : model.hands!.R;
   const shoulder = left ? joints.shoulderL : joints.shoulderR;
   const elbow = left ? joints.elbowL : joints.elbowR, wrist = left ? joints.handL : joints.handR;
+  if (weight <= 0) {
+    if (down) shoulder.quaternion.copy(down);
+    return;
+  }
   const side = left ? 1 : -1, scale = model.root.scale.x, grip = gripOf(hand, scale);
   // (the fingers up the leaf's back, leant in along it, the palm to its back: to the eyes once it lies flat)
   const across = side * Math.sin(hold.lean), turned = Math.cos(hold.turn), away = Math.sin(hold.turn);
@@ -237,6 +284,7 @@ function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: 
   const goal = { wrist: _wrist, hand: _turn, pole: _pole, shoulder: shoulder.position, free: true };
   solveArm(joints, left, { ...goal, wristW: HOLD.wristW });
   if (weight >= 1) return;
+  if (down) _was[0].copy(down);
   shoulder.quaternion.copy(_was[0].slerp(shoulder.quaternion, weight));
   elbow.quaternion.copy(_was[1].slerp(elbow.quaternion, weight));
   wrist.quaternion.copy(_was[2].slerp(wrist.quaternion, weight));
@@ -259,7 +307,9 @@ function poseHolding(model: Model, state: MapLeaves): void {
   const lies = layLeaves(state, fromScreen, aheadFor(state.wide), armsLayerOf(model), true);
   space.updateMatrixWorld(true);
   const holds = holdsOn(lies, state, holdsNow);
-  if (holds.weight > 0.98) emptyHands(model);
-  holdWith(model, space, true, holds.left, holds.weight);
-  holdWith(model, space, false, holds.right, holds.weight);
+  const down = loweredTurns(model, space, state.lowered);
+  if (state.emptied) emptyHands(model);
+  else handBack();
+  holdWith(model, space, true, holds.left, holds.weight, down?.[0] ?? null);
+  holdWith(model, space, false, holds.right, holds.weight, down?.[1] ?? null);
 }

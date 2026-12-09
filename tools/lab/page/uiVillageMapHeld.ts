@@ -28,6 +28,8 @@
 import { mapFitsHands, setVillageMap } from '../../../src/ui/villageMap';
 import { leavesShown } from '../../../src/ui/villageMapLeaves';
 import { viewMode } from '../../../src/core/renderer';
+import { holdHour } from '../../../src/game/clock';
+import { picturedAt, SWING_FRAMES } from './uiMapSwap';
 import { G } from '../../../src/state';
 import { Quat, Vec3 } from '../../../src/engine/api/index.ts';
 import type { Node } from '../../../src/engine/api/index.ts';
@@ -72,18 +74,28 @@ const NAIL_SIDEWAYS = 0.7;
  *  frame from which the sheet is open in his hands */
 const NAIL = new Vec3(0, 0, 1);
 const NAIL_OFF_MOST = 50;
-const OPEN_FROM = 64;
-/** frames for the map to unfold in his hands or fold away (`HELD_TIME` in `ui/villageMap.ts`, and some), between two
- *  reads, and the frame from which his hands are on the sheet (before it they go down for it) */
-const HELD_FRAMES = 80;
+/** each of `frames` counted on past his arms' swing down out of sight (`SWING_FRAMES`, `villageMapSwap`'s), as
+ *  the map's frames into the unfolding are */
+const pastSwing = (frames: number[]): number[] => frames.map((frame) => SWING_FRAMES + frame);
+const [OPEN_FROM] = pastSwing([64]);
+/** frames for the map to unfold in his hands or fold away (`LOWER_TIME` and `HELD_TIME` in `ui/villageMap.ts`, and
+ *  some), between two reads, and the frame from which his hands are on the sheet (before it they swing what he holds
+ *  down out of sight and go down for the sheet) */
+const [HELD_FRAMES] = pastSwing([80]);
 const READ_EVERY = 2;
 /** the frames its hands' skin is read off the frame (three draws a hand each): the unfolding's middle, where
  *  the thumbs spread most off the palms, and the sheet open */
-const DARK_AT = [28, 32, 36, 40, 80];
-const HANDS_ON_FROM = 20;
-/** the frames into the unfolding each picture is taken at, and the frame the state stands at for its own picture */
-const PICTURED_AT = [20, 28, 36, 42, 48, 54, 80];
-const STANDS_AT = 44;
+const DARK_AT = pastSwing([28, 32, 36, 40, 80]);
+const [HANDS_ON_FROM] = pastSwing([20]);
+/** the frames into the unfolding each picture is taken at (the swing before them is `villageMapSwap`'s), and the
+ *  frame the state stands at for its own picture */
+const PICTURED_AT = pastSwing([20, 28, 36, 42, 48, 54, 80]);
+const [STANDS_AT] = pastSwing([44]);
+/** the frames into the folding away pictured: the sheet going (what he held coming back is `villageMapSwap`'s) */
+const FOLDED_AT = [20, 40, 56];
+/** the hour the village is held at while the state runs: it follows the player's clock, and the skin's readings
+ *  went with it (by day the mage's hands read 152 and 108 lit in steps, at night under a lamp's light 362 and 226) */
+const HELD_HOUR = 12;
 /** each hand pictured from round it once the sheet is open: the views (turned by his facing) and how far off (m) */
 const AROUND_VIEWS: ViewName[] = ['above', 'below', 'left', 'right', 'back', 'leftHigh', 'rightHigh'];
 const AROUND_DISTANCE = 0.4;
@@ -397,6 +409,7 @@ function heldFound(reads: HeldRead[]): TouchFound {
 
 /** Through his eyes, the map unfolding in his hands, motion let run, stood half drawn apart. */
 export async function openVillageMapHeld(lab: Lab): Promise<void> {
+  holdHour(HELD_HOUR);
   await lab.reduceMotion(false);
   if (!await throughHisEyes(lab)) throw new Error('lab: villageMapHeld: the view through his eyes wasn\'t reached');
   setVillageMap(false);
@@ -430,7 +443,10 @@ export async function villageMapHeldCheck(canary: boolean, lab: Lab): Promise<To
   const held = heldFound(await heldRead(lab, undefined, true));
   const arms = armSkinReads(lab, heldHands());
   const armProblems = armSkinProblems(arms).map((problem) => `villageMapHeld: ${problem}`);
-  const found = { lines: [...held.lines, ...armSkinLines(arms)], problems: [...held.problems, ...armProblems] };
+  const found = {
+    lines: [...held.lines, ...armSkinLines(arms)],
+    problems: [...held.problems, ...armProblems],
+  };
   if (!canary) return found;
   const unturned = await plantedFound(lab, [['mapHold.turned', [0]]]);
   const heldIn = await plantedFound(lab, [['mapHold.in', HELD_IN.in], ['mapHold.splay', HELD_IN.splay]]);
@@ -452,13 +468,7 @@ export async function villageMapHeldPictures(lab: Lab): Promise<Pictured[]> {
   setVillageMap(false);
   await lab.step(HELD_FRAMES);
   setVillageMap(true);
-  const pictured: Pictured[] = [];
-  let frame = 0;
-  for (const at of PICTURED_AT) {
-    await lab.step(at - frame);
-    frame = at;
-    pictured.push(await lab.screen(`in his hands, frame ${at}`));
-  }
+  const pictured = await picturedAt(lab, PICTURED_AT, 'in his hands');
   if (darkest) pictured.push(darkPictured(darkest.frames, `skin dark, frame ${darkest.frame}`));
   if (steppiest && steppiest !== darkest) {
     pictured.push(darkPictured(steppiest.frames, `skin in steps, frame ${steppiest.frame}`));
@@ -467,6 +477,10 @@ export async function villageMapHeldPictures(lab: Lab): Promise<Pictured[]> {
   for (const side of SIDES) pictured.push(handAround(lab, side));
   putBack();
   await lab.madeWhole();
+  setVillageMap(false);
+  pictured.push(...await picturedAt(lab, FOLDED_AT, 'folding away'));
+  setVillageMap(true);
+  await lab.step(STANDS_AT);
   return pictured;
 }
 
@@ -508,4 +522,5 @@ export async function closeVillageMapHeld(lab: Lab): Promise<void> {
   }
   await lab.step(GLIDE);
   await lab.reduceMotion(true);
+  holdHour(null);
 }

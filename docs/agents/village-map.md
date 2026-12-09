@@ -207,6 +207,21 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   `lab ui --states villageMapHeld` holds the two alike where they meet (`uiArmSkin.ts`): their plain colours 0.03
   and 0.02 apart; its canary, the forearm's maps taken off, reads 0.14 and 0.12. The forearm's grain is said
   beside it (0.52 to 0.75 of its hand's, 0.40 and 0.45 in the plain skin: too near to judge by).
+- **What he holds goes down before the map comes up, and comes back up after it's gone** (`LOWER` in
+  `entities/heldMap.ts`, `LOWER_TIME` in `ui/villageMap.ts`; from the owner: "weapon should not suddenly appear",
+  "weapon goes down, map unfolds... and reverse, map folds, weapon goes up", "right now ranger's bow just appears in
+  his hand, looks odd"). It was put out of sight where his arms stood as the hold took them, and back in his hand
+  as the sheet went. Now his arms first swing down at the shoulders over 0.5 s, both turned alike about the line
+  through his shoulders so a two-hander's grip moves whole, as a weapon is lowered; what he holds is put away only
+  once it's out of his sight, and his empty hands come up from below with the closed sheet. Folding away runs it
+  back. The swing starts slowly and falls faster, as an arm let drop does (`ease` 3), and is down by 0.85 of its
+  time: what's seen of it is its start, and the fighter's axe, close to his eyes, is out of sight after 0.25 rad of
+  1.6. Swung evenly over 0.4 s it was seen moving 4 frames, and the review said "the axe vanishes on opening and
+  snaps into view on closing"; now 10 each way, slowly over 7 frames and out at the screen's foot in 2, and coming
+  up quickly from below and slowing as it comes into sight (the bow 17, seen through nearly all of the swing). The hold is solved from the class's own pose and blended from the lowered arm to it: solved
+  from the lowered arm, the open hold's arm turned another way. 1.6 rad clears every hero's weapon (1.3 left 3059
+  pixels of the bow); `lab ui --states villageMapSwap` reads it out of the frame as it goes and comes, and how long
+  it's seen moving (`uiMapSwap.ts`). Where motion is reduced what he holds goes at once, his arms still.
 - **What failed before, each an adversarial review's or the owner's words:**
   - `pinch` (a book's hold) on a sheet a millimetre thick: the thumb's knuckle bowed 6 cm off the paper ("does this
     look like normal hands to you? lol", "or more like a horror movie ?");

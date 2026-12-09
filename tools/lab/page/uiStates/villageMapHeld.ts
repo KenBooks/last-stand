@@ -1,7 +1,7 @@
 // `lab ui`'s `villageMapHeld` state (`../uiKit.ts` `Steps`): the village's map unfolded in the hero's own hands,
 // through his eyes (`../uiVillageMapHeld.ts`), the world seen through his arms as he holds it
 // (`../uiVillageMapArms.ts`), and a bare forearm where it meets his hand (`../uiVillageMapWrist.ts`), in its skin
-// (`../uiArmSkin.ts`).
+// (`../uiArmSkin.ts`); what he held as the map takes its place is `villageMapSwap`'s.
 import {
   closeVillageMapHeld, heldTooNarrow, openVillageMapHeld, VILLAGE_MAP_HELD_CANARY, VILLAGE_MAP_NAIL_CANARY,
   VILLAGE_MAP_THROUGH_CANARY, villageMapHeldCheck, villageMapHeldPictures,

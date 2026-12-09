@@ -38,7 +38,15 @@ const YARD_NAMED_AT = 0.45;
 const FOLD_TIME = 1;
 /** and in his own hands, through his eyes (entities/heldMap.ts): his hands down for it, the closed concertina
  *  brought up between them and drawn apart */
-const HELD_TIME = 1;
+export const HELD_TIME = 1;
+/** in his hands, how long his arms first take to swing what he holds down out of his sight, and after the sheet has
+ *  gone, to bring it back up (s); and that as a share of the whole opening (from the owner: "weapon should not
+ *  suddenly appear", "weapon goes down, map unfolds... and reverse, map folds, weapon goes up"). Put out of sight
+ *  where his arms stood, the ranger's bow came back in his hand from nowhere as the sheet went; at 0.4 s the
+ *  fighter's axe, out of sight after a little of the swing, came back into sight in 13 frames (`lab ui --states
+ *  villageMapSwap`: 15 at the least) */
+export const LOWER_TIME = 0.5;
+const LOWER_SHARE = LOWER_TIME / (LOWER_TIME + HELD_TIME);
 /** how many panels the sheet is cut into */
 const PANELS = FOLDS.across * FOLDS.down;
 
@@ -231,8 +239,9 @@ export const mapFitsHands = (): boolean => mapHoldable(sheet.clientWidth / inner
  *  kept for folding it away); none where motion is reduced out of his hands, a fade of the flat sheet alone. */
 function showAsPaper(handsOn: boolean, reduced: boolean, seen: number, flat: number): void {
   const real = handsOn || (!reduced && open < 1);
+  const { sheet: unfolded, lowered, emptied } = handsShares(handsOn, reduced);
   const state: MapLeaves | null = !real ? null : {
-    open, fade: reduced ? open : null, seen, drawn: drawnAt, paper: PAPER,
+    open: unfolded, fade: reduced ? open : null, lowered, emptied, seen, drawn: drawnAt, paper: PAPER,
     // (the world behind as dark as the flat sheet's backdrop will have it, less what that has laid on already)
     dim: handsOn ? 0 : 1 - (1 - BEHIND * open) / (1 - BEHIND * flat),
     wide: sheet.clientWidth / innerWidth, tall: sheet.clientHeight / innerHeight,
@@ -241,6 +250,17 @@ function showAsPaper(handsOn: boolean, reduced: boolean, seen: number, flat: num
   holdMap(handsOn ? state : null);
   beforeCamera = handsOn ? null : state;
   if (!real) hideLeaves();
+}
+
+/** How far the sheet is unfolded this frame, how far his arms have swung down for it and whether what he held is
+ *  put away: in his hands the arms swing first and the sheet comes after (none of that where motion is reduced: what
+ *  he holds goes at once, his arms still). */
+function handsShares(handsOn: boolean, reduced: boolean): { sheet: number; lowered: number; emptied: boolean } {
+  if (!handsOn) return { sheet: open, lowered: 0, emptied: false };
+  if (reduced) return { sheet: open, lowered: 0, emptied: open > 0 };
+  const down = Math.min(1, open / LOWER_SHARE);
+  const sheet = Math.max(0, (open - LOWER_SHARE) / (1 - LOWER_SHARE));
+  return { sheet, lowered: down, emptied: down >= 1 };
 }
 
 /** The map's real sheet stood before the camera, once the frame's camera is placed (main.ts). */
@@ -253,7 +273,7 @@ export function updateVillageMap(dt: number): void {
   if (!wanted && open === 0) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const handsOn = inHands();
-  const time = reduced ? 0.25 : handsOn ? HELD_TIME : FOLD_TIME;
+  const time = reduced ? 0.25 : handsOn ? HELD_TIME + LOWER_TIME : FOLD_TIME;
   open = Math.min(1, Math.max(0, open + (wanted ? 1 : -1) * dt / time));
   root.classList.toggle('in-hands', handsOn && open > 0);
   if (!wanted && open === 0) {
@@ -277,7 +297,7 @@ export function updateVillageMap(dt: number): void {
   // (how much of the flat sheet shows: none in his hands, a fade where motion is reduced, else as the real one settles)
   const flat = handsOn ? 0 : reduced ? open : leavesAt(open, false).settled;
   showAsPaper(handsOn, reduced, 1 - (1 - SEE_THROUGH) * seenThrough, flat);
-  root.style.setProperty('--vm-open', open.toFixed(3));
+  root.style.setProperty('--vm-open', handsShares(handsOn, reduced).sheet.toFixed(3));
   root.style.setProperty('--vm-flat', flat.toFixed(3));
   root.classList.toggle('flat', open === 1);
   const p = G.player.pos;

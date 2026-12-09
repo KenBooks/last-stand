@@ -20,6 +20,11 @@ export interface MapLeaves {
   /** how far it's unfolded (0 put away, 1 flat), and, where motion is reduced, how far it has faded in flat */
   open: number;
   fade: number | null;
+  /** in his hands, how far through his arms' swing down at the shoulders, out of his sight, the share of its time
+   *  (0..1: entities/heldMap.ts eases it),
+   *  and whether it's put away (only once it's out of sight: from the owner, "weapon should not suddenly appear") */
+  lowered: number;
+  emptied: boolean;
   /** the flat sheet's width and height on the screen, as shares of the window's */
   wide: number;
   tall: number;

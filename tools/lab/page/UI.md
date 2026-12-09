@@ -118,6 +118,21 @@ place, never at the end.
   `seenOf` (its kit panel's element is never hidden to the page), and each problem led by the state's name
   (`logShown(state)`). On touch the log stands at the left edge's middle, where developer mode's DEV tab stood
   over it: the tab stands at the left edge's foot on touch (`src/dev/dev.scss`).
+- `uiMapSwap.ts`, `uiStates/villageMapSwap.ts`: what he held (whatever hangs from his wrists but his hands) out of
+  his sight as the map takes its place and as it gives it back, read frame by frame through his arms' swing: its
+  pixels are what hiding it changes in the frame drawn in plain colours, read on the last frame before it's put away
+  and the first it's drawn again, 20 at the most (a single pixel came and went at the end of the warrior's swing from
+  run to run), and the frames it's seen moving (more than a tenth off its pixels at rest, and more than the grain),
+  9 at the least each way: counted with the grain's few pixels where nothing was, the same code read 13 to 16.
+  Swung 1.3 rad the ranger's bow still showed 3059 pixels as it went, 0.8 rad 21521; 1.6 rad clears every hero's.
+  Swung evenly in 0.4 s the fighter's axe was seen moving 4 frames, as a review saw it ("the axe vanishes on opening
+  and snaps into view on closing"); eased in over 0.5 s, 10 each way, slowly over 7 and out at the screen's foot in 2
+  (the bow 17). Its readings print each frame's pixels in thousands where it's seen moving. Its canary is none of the swing (`mapLower.swing` 0). The held map's frames are counted past the
+  swing (`SWING_FRAMES`, from `LOWER_TIME`), and its pictures, here and in `villageMapHeld`, are named by the frame
+  the lab's clock says they show (`picturedAt`): `lab.screen` steps a frame or more for each, and named by the
+  frames asked for, the axe was gone in the picture named frame 12 while it was in sight till frame 20. The held
+  map's states hold the village's hour at noon (`HELD_HOUR`): the village follows the player's clock, and the
+  skin's readings went with it (the mage's hands 152 lit in steps by day, 362 at night under a lamp's light).
 - `uiNet.ts`, `uiStates/net.ts`: the network overlay's words are held to their own widths (`Panel.wordsWide`
   against the panel's drawn box): the kit draws a panel's words across its box, and its "Server" and "Partners",
   said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a
