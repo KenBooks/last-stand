@@ -84,7 +84,7 @@ function droppedTop(left: number, right: number, top: number, tall: number): num
 /** The tracker placed (called each frame while it shows). */
 export function placeTrack(track: HTMLElement): void {
   if (trackPlant.atSheet) {
-    placed = null;
+    keep(track, null);
     return;
   }
   const box = shownBox(track);
@@ -94,10 +94,19 @@ export function placeTrack(track: HTMLElement): void {
   const middle = (innerWidth - wide) / 2;
   const left = Math.min(Math.max(middle, from), to - wide);
   const top = droppedTop(left, left + wide, sheetTop, box.height);
-  placed = { left: Math.round(left), top: Math.round(top), width: Math.round(wide) };
+  keep(track, { left: Math.round(left), top: Math.round(top), width: Math.round(wide) });
 }
 
 /** Back at its sheet's place (hidden: a harness shows it by hand there). */
-export function unplaceTrack(_track: HTMLElement): void {
-  placed = null;
+export function unplaceTrack(track: HTMLElement): void {
+  keep(track, null);
+}
+
+/** Its place kept, and said on the element as it changes (`data-at`): its sheet follows a change of the page's,
+ *  and read only, a new place waited for the next one. */
+function keep(track: HTMLElement, at: { left: number; top: number; width: number } | null): void {
+  const said = at ? `${at.left},${at.top},${at.width}` : '';
+  if (said === (track.dataset.at ?? '')) return;
+  placed = at;
+  track.dataset.at = said;
 }

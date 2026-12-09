@@ -60,8 +60,9 @@ export const learntTop = (): number => Math.max(0, placedTop);
 export const learntLeft = (): number =>
   shownAt < 0 || fadedAt >= 0 ? 0 : Math.max(0, Math.min(1, 1 - (G.time - shownAt) / LEARNT_FOR));
 
-/** Its top: under the lowest of what stands over it, each where it's drawn. */
-function place(_b: HTMLElement): void {
+/** Its top: under the lowest of what stands over it, each where it's drawn. Said on the element as it changes
+ *  (`data-top`): its sheet follows a change of the page's, and read only, a new top waited for the next one. */
+function place(b: HTMLElement): void {
   let top = 0;
   for (const selector of UNDER) {
     const element = document.querySelector<HTMLElement>(selector);
@@ -69,7 +70,10 @@ function place(_b: HTMLElement): void {
     const box = shownBox(element);
     if (box.height >= 1) top = Math.max(top, box.bottom);
   }
-  placedTop = Math.round(top > 0 ? top + GAP : NO_TRACKER_TOP);
+  const at = Math.round(top > 0 ? top + GAP : NO_TRACKER_TOP);
+  if (at === placedTop) return;
+  placedTop = at;
+  b.dataset.top = String(at);
 }
 
 /** Its words for `id`: the foe, its terms, and whether it's on. */
