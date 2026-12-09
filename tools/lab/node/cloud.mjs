@@ -9,9 +9,18 @@
 //   conflict the mage changed on both while B was offline: B is asked, keeps the cloud's, and its own copy is lost as
 //            the dialog said (no slot free); then the warrior so on A, whose own copy goes to its free slot 3
 //   merge    different heroes changed on each: both sync with no question, each ending with both changes
+//   reboot   B opened again cold with A's change waiting, its play saved before its warm-up ends (#556)
+//   house    A buys a curio on a hero B doesn't play and sets it out; B, standing in its house, syncs: the house
+//            shows it (it showed the curios it was dressed with as he walked in)
+//   closed   A buys another and its page is closed a moment after, inside the sync's 3 s wait: the curio still
+//            reaches the service and B (from play, Kenneth's: "opened on PC at home, then closed. After on same
+//            account opened on laptop, none was saved")
+//   expired  B's session refused (401) as it syncs: it is signed out, and the lobby says so (on the save slots
+//            screen's bar alone, a player who never opened it played on unsynced)
 // The screen is pictured signed out, signed in and in each dialog at a phone's, a tablet's and desktops' sizes
 // (`out/cloud`). `--canary` drops the mage's stash item from every copy of him B downloads: `download` must fail.
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Device } from './cloudDevice.mjs';
 import { startSavesService } from './savesService.mjs';
@@ -24,9 +33,24 @@ const PROFILE = (classId) => `last-stand.profile.${classId}.v1`;
 
 /** what the browser logs for a call a device made while offline (`Device.offline`) */
 const CUT_LINK = 'net::ERR_INTERNET_DISCONNECTED';
+/** what the browser logs for the call `expired` has the service refuse */
+const REFUSED_SESSION = 'status of 401 (Unauthorized)';
 
 /** Each scenario's name, in the order they run (each builds on the ones before it). */
-export const CLOUD_SCENARIOS = ['link', 'download', 'conflict', 'merge', 'reboot'];
+export const CLOUD_SCENARIOS = ['link', 'download', 'conflict', 'merge', 'reboot', 'house', 'closed', 'expired'];
+
+/** the curios the house scenarios buy, and the spots they're set out on */
+const BOUGHT = { house: { id: 'candlesticks', spot: 'mantel-1' }, closed: { id: 'helm', spot: 'stack-2' } };
+/** how long the closed page's change is given to be packed before the page goes (a player's close is slower), ms */
+const BEFORE_CLOSE_MS = 300;
+/** how long the service is given to hear a closed page's last write, ms */
+const AFTER_CLOSE_MS = 5_000;
+/** the screens the lobby's trouble card is pictured on: a desktop and a phone held sideways (src/ui/AGENTS.md's
+ *  sizes; an upright phone is asked to turn) */
+const TOAST_SCREENS = [
+  { name: '1920x1080', width: 1920, height: 1080, ratio: 1 },
+  { name: '844x390', width: 844, height: 390, ratio: 3 },
+];
 
 /** The scenarios a canary run plays: the two it plants a fault in, and the one they build on. */
 const CANARY_SCENARIOS = ['link', 'download', 'reboot'];
@@ -80,7 +104,7 @@ export async function runCloud(side, { canary = false, pictures = true } = {}) {
   } finally {
     for (const device of devices) await device.offline(false).catch(() => {});
     // (each call a device made while its link was cut is logged by the browser as an error: the scenario's own)
-    side.errors = side.errors.filter((error) => !error.includes(CUT_LINK));
+    side.errors = side.errors.filter((error) => !error.includes(CUT_LINK) && !error.includes(REFUSED_SESSION));
     await side.closePartner();
     await service.close();
   }
@@ -90,7 +114,7 @@ export async function runCloud(side, { canary = false, pictures = true } = {}) {
 async function runScenarios(run) {
   const lines = [];
   const problems = [];
-  const steps = { link, download, conflict, merge, reboot };
+  const steps = { link, download, conflict, merge, reboot, house, closed, expired };
   const results = {};
   for (const name of CLOUD_SCENARIOS) {
     // (the canary plants a fault in the download and in the reboot: the scenarios between them need the download whole)
@@ -366,4 +390,112 @@ async function reboot(run) {
     `the service's ${classId}: [${kept.join(',')}]`,
   ];
   return { lines, problems };
+}
+
+/** A slot 1 hero of A's that B doesn't play (the curios are the slot's, whichever hero bought them). */
+async function otherHero(run) {
+  const { classId } = await run.b.call('cloudInPlay');
+  const heroes = Object.keys((await run.a.slots())[1]).filter((id) => id !== classId);
+  if (!heroes.length) throw new Error('lab: cloud: slot 1 has no hero B doesn\'t play');
+  return heroes[0];
+}
+
+/** `house`: A buys a curio on a hero B doesn't play and syncs; B, in its house, syncs and shows it there. */
+async function house(run) {
+  const { a, b } = run;
+  const problems = [];
+  const classId = await otherHero(run);
+  const { id, spot } = BOUGHT.house;
+  await b.call('cloudIntoHouse');
+  const before = await b.call('cloudHouseCurios');
+  await a.call('cloudBuyCurio', { classId, id, spot });
+  await a.call('cloudSync');
+  const synced = await b.call('cloudSync');
+  if (synced.dialog.open) problems.push(`B was asked "${synced.dialog.title}"`);
+  const stored = await b.call('cloudStoredCurios', classId);
+  const shown = await b.call('cloudHouseCurios');
+  if (!stored.includes(id)) problems.push(`B's slot 1 ${classId} keeps no ${id}: [${stored.join(',')}]`);
+  if (!shown.includes(`${id}@${spot}`)) problems.push(`B's house shows no ${id} on ${spot}: [${shown.join(', ')}]`);
+  const lines = [`A's ${classId} bought ${id}, set out on ${spot}; B's house before: [${before.join(', ')}]`,
+    `B's house after its sync: [${shown.join(', ')}]`];
+  return { lines, problems };
+}
+
+/** `closed`: A buys a curio and its page is closed `BEFORE_CLOSE_MS` later, inside the sync's wait: the service and
+ *  then B must have it. A's page is gone after it (the scenarios after it play B alone). */
+async function closed(run) {
+  const { a, b, service } = run;
+  const problems = [];
+  const classId = await otherHero(run);
+  const { id, spot } = BOUGHT.closed;
+  const { token } = await a.state();
+  await a.call('cloudBuyCurio', { classId, id, spot });
+  await new Promise((resolve) => setTimeout(resolve, BEFORE_CLOSE_MS));
+  // (closed as a tab is: its pagehide, and no more of its timers; Edge drops a keepalive write as its page goes
+  // elsewhere, where a tab closed carries it on, as Chrome does both)
+  await a.page.close({ runBeforeUnload: true });
+  const curiosIn = async () => {
+    const save = await service.readSave(token);
+    const profile = JSON.parse(save[`hero.${classId}`]?.value[PROFILE(classId)] ?? 'null');
+    return profile?.decor ?? [];
+  };
+  const started = Date.now();
+  let kept = await curiosIn();
+  while (!kept.includes(id) && Date.now() - started < AFTER_CLOSE_MS) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    kept = await curiosIn();
+  }
+  if (!kept.includes(id)) problems.push(`the service's ${classId} never got ${id} after A closed: [${kept.join(',')}]`);
+  await b.call('cloudSync');
+  const shown = await b.call('cloudHouseCurios');
+  if (!shown.includes(`${id}@${spot}`)) problems.push(`B's house shows no ${id} on ${spot}: [${shown.join(', ')}]`);
+  const lines = [`A's ${classId} bought ${id} and A closed ${BEFORE_CLOSE_MS} ms later`,
+    `the service's ${classId} keeps [${[...kept].sort().join(',')}] ${Date.now() - started} ms after`,
+    `B's house after its sync: [${shown.join(', ')}]`];
+  return { lines, problems };
+}
+
+/** `expired`: B's session refused as it syncs: signed out, and the lobby's card says so, whole in the window. */
+async function expired(run) {
+  const { b, service } = run;
+  const problems = [];
+  const refuse = (route) => route.fulfill({ status: 401, contentType: 'text/plain', body: 'signed out' });
+  // (in the lobby as he plays it: the save slots screen, which the scenarios before left open, says it on its bar)
+  await b.call('cloudCloseSaves');
+  await b.context.route(`${service.url}/saves/save`, refuse);
+  let state;
+  try {
+    state = await b.call('cloudSync');
+  } finally {
+    await b.context.unroute(`${service.url}/saves/save`, refuse);
+  }
+  expect(problems, 'B after its session was refused', state.status, 'signedOut');
+  if (!state.toast.shown) problems.push(`the lobby never said it: B shows "${state.message}" on the save slots bar alone`);
+  else if (!/signed out/i.test(state.toast.text)) problems.push(`the lobby's card says "${state.toast.text}"`);
+  if (state.toast.shown && !state.toast.whole) problems.push('the lobby\'s card reaches past the window');
+  if (state.toast.shown) problems.push(...await toastShots(run));
+  const lines = [`B: ${state.status} (${state.message}); the lobby's card: `
+    + `${state.toast.shown ? `"${state.toast.text}"` : 'none'}`];
+  return { lines, problems };
+}
+
+/** The lobby's trouble card on B pictured on each of `TOAST_SCREENS` (`out/cloud/trouble-<screen>.png`), held whole
+ *  within the window on each; the problems found. */
+async function toastShots(run) {
+  const { b } = run;
+  const problems = [];
+  if (run.pictures) mkdirSync(PICTURES, { recursive: true });
+  for (const screen of TOAST_SCREENS) {
+    const metrics = { width: screen.width, height: screen.height, deviceScaleFactor: screen.ratio, mobile: false };
+    await b.devtools.send('Emulation.setDeviceMetricsOverride', metrics);
+    await b.settle();
+    const { toast } = await b.state();
+    if (!toast.shown || !toast.whole) problems.push(`the lobby's card at ${screen.name}: shown ${toast.shown}, whole ${toast.whole}`);
+    if (!run.pictures) continue;
+    const { data } = await b.devtools.send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(PICTURES, `trouble-${screen.name}.png`), Buffer.from(data, 'base64'));
+  }
+  await b.devtools.send('Emulation.clearDeviceMetricsOverride');
+  await b.settle();
+  return problems;
 }

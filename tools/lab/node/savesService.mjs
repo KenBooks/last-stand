@@ -18,7 +18,10 @@ const DATA = join(OUT, 'saves-service');
 export async function startSavesService(origin, faults = {}) {
   const { start } = await import('../../../server/saves/saves.mjs');
   rmSync(DATA, { recursive: true, force: true });
-  const settings = { DATA, ORIGINS: origin, PRODUCTION: origin, RP_IDS: 'localhost', GITHUB_REPO: '' };
+  // (writes allowed far past the service's own limits: `cloud` plays hours of two devices' saves in a minute, and its
+  // pages are unpaced to match, page/cloud.ts `cloudUnpaced`; the pace is src/loot/cloudPace.test.ts's)
+  const writes = { WRITES_PER_HOUR: '100000', WRITES_PER_10_MIN: '100000', WRITES_PER_MINUTE: '100000' };
+  const settings = { DATA, ORIGINS: origin, PRODUCTION: origin, RP_IDS: 'localhost', GITHUB_REPO: '', ...writes };
   const server = await start(0, settings, { faults });
   const url = `http://127.0.0.1:${server.address().port}`;
   return {

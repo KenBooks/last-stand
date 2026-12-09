@@ -33,7 +33,7 @@ export const setToken = (t: string): void => { token = t; };
 
 const TIMEOUT_MS = 15_000;
 
-async function call(method: string, path: string, init: { json?: unknown; body?: BodyInit; headers?: Record<string, string>; public?: boolean; signal?: AbortSignal } = {}): Promise<Response> {
+async function call(method: string, path: string, init: { json?: unknown; body?: BodyInit; headers?: Record<string, string>; public?: boolean; signal?: AbortSignal; keepalive?: boolean } = {}): Promise<Response> {
   const headers: Record<string, string> = { ...init.headers };
   if (token && !init.public) headers.authorization = `Bearer ${token}`;
   if (init.json !== undefined) headers['content-type'] = 'application/json';
@@ -43,6 +43,8 @@ async function call(method: string, path: string, init: { json?: unknown; body?:
       method, headers, cache: 'no-store', signal: init.signal
         ? AbortSignal.any([init.signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
       body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
+      // (a write sent as the page closes goes on after it: `writePartOnLeave`)
+      keepalive: init.keepalive,
     });
   } catch {
     throw new CloudError(0, 'The cloud saves server could not be reached.');
@@ -169,8 +171,22 @@ export async function readPart(name: string): Promise<{ value: unknown; version:
 
 /** Writes a part over the version `base` (0: new). A stale base fails with 409, its body the version kept. */
 export async function writePart(name: string, value: unknown, base: number, device: string): Promise<number> {
-  const packed = await new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-  const answer = await call('PUT', `/save/${name}`, { body: packed, headers: { 'x-save-base': String(base), 'x-save-device': device } });
+  return writePacked(name, await packPart(value), base, device, false);
+}
+
+/** A part as it goes up: its JSON, gzipped. */
+export const packPart = async (value: unknown): Promise<ArrayBuffer> =>
+  new Response(new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+
+/** A part packed before (`packPart`) written over version `base` as the page closes or hides: sent at once, with
+ *  nothing to await first, and carried on by the browser after the page is gone (`keepalive`); its new version, if
+ *  the page is still there to hear it. */
+export const writePartOnLeave = (name: string, packed: ArrayBuffer, base: number, device: string): Promise<number> =>
+  writePacked(name, packed, base, device, true);
+
+async function writePacked(name: string, packed: ArrayBuffer, base: number, device: string, keepalive: boolean): Promise<number> {
+  const headers = { 'x-save-base': String(base), 'x-save-device': device };
+  const answer = await call('PUT', `/save/${name}`, { body: packed, headers, keepalive });
   return (await answer.json() as { version: number }).version;
 }
 

@@ -7,7 +7,10 @@ export default {
   summary: 'cloud saves end to end, two devices each with a passkey against a saves service of the lab\'s own (an '
     + 'account made and slot 2 chosen as the cloud save, a second device signed in by a code with every slot full, a '
     + 'hero changed on both while one was offline, different heroes changed on each, the second device opened again '
-    + 'cold with a change waiting in the cloud and its play saved before its warm-up ends (#556): each device\'s '
+    + 'cold with a change waiting in the cloud and its play saved before its warm-up ends (#556), curios bought by '
+    + 'one hero and arranged on the first device and the second\'s house redrawn as they come down, the first\'s '
+    + 'page closed within a second of a change (sent as it leaves), and a session refused (401) said on a card in '
+    + 'the lobby: each device\'s '
     + 'slots and the service\'s save read back; the bar and dialogs pictured within the window at desktops\', a '
     + 'tablet\'s and a phone\'s sizes, `out/cloud`; `--canary` drops an item from a download, and the cloud\'s change '
     + 'from the hero played after the reboot)',
@@ -21,7 +24,11 @@ export default {
     + 'changes), a hero changed on both while one was offline (asked, the cloud\'s kept, the other copy lost or '
     + 'moved to a free slot as the dialog said), different heroes changed on each (no question, both kept), the '
     + 'second device opened again cold with a change waiting in the cloud and its play saved before its warm-up '
-    + 'ends (the change kept in play, in its slot and in the service, #556); each '
+    + 'ends (the change kept in play, in its slot and in the service, #556), curios bought by a hero other than '
+    + 'the one played and arranged on the first device, the second\'s house redrawn with them as they come down '
+    + '(house), the first\'s page closed 0.3 s after a change, which goes up as it leaves (closed), and a '
+    + 'session refused (401) said on a card in the lobby, not on the save slots bar alone (expired, pictured '
+    + 'trouble-<screen>.png); the lab\'s service and pages lift the write limits (cloudPace.ts); each '
     + 'device\'s slots and the service\'s save read back, and the bar and dialogs pictured within the window at '
     + 'desktops\', a tablet\'s and a phone\'s sizes (out/cloud)',
   options: {

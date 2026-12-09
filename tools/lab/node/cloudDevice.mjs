@@ -113,6 +113,7 @@ export class Device {
       // it away within a second of reading this)
       localStorage.setItem('last-stand-perf-traces', JSON.stringify({ consent: 'off', refusals: 0, sent: [] }));
     }, serviceUrl);
+    await this.call('cloudUnpaced');
   }
 
   /** Calls `fn` of page/cloud.ts in the page with `args`. */
@@ -188,6 +189,7 @@ export class Device {
     const reload = () => this.page.reload({ waitUntil: 'domcontentloaded', timeout: 0 });
     await side.bootBy(this.page, reload, `${this.name}: `, true);
     await side.installLab(this.page);
+    await this.call('cloudUnpaced');
   }
 
   /**
