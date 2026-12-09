@@ -63,6 +63,7 @@ import { setTraceConsent, traceConsent, type TraceConsent } from '../perf/consen
 import { playStats, setPlayStats } from '../stats/heartbeat';
 import { initProfileTab } from './profileTab';
 import { initRecordingTab } from './recordingTab';
+import { initRendererTab } from './rendererTab';
 import { recorder } from '../perf/recorder';
 import { fullScreenChosen, leaveFullScreen } from './autoFullScreen';
 import { showBuildStatus } from './buildStatus';
@@ -264,6 +265,7 @@ export function initMenus(h: MenuHooks): void {
   $('#btn-resume').onclick = () => { sfx.click(); hooks.resume(); };
   initProfileTab();
   initRecordingTab();
+  initRendererTab();
   $('#hero-colour-settings').innerHTML = colourPickerHtml();
   bindColourPicker($('#hero-colour-settings'));
   const built = new Date(__BUILD__.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });

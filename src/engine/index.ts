@@ -11,7 +11,7 @@ import { farHandOver } from '../entities/models/farDetail';
 import { rustCallsReady } from './rustCalls';
 import { AHEAD, PIPELINES, pipelinesAside } from './pipelinesAside';
 import { readWebglRenderer, withAdapterFallback } from './adapterProbe';
-import { hasWebGpu } from '../core/rendererChoice';
+import { hasWebGpu, keptRendererChoice } from '../core/rendererChoice';
 import { deviceSaid, fault, keepWhatsSaid, noteDevice, watchFrame } from './said';
 
 /** the frames drawn since the loading screen left */
@@ -22,6 +22,8 @@ export const RUST = {
   bridge: null as Bridge | null,
   /** which graphics backend Bulwark booted on ('webgpu' or 'webgl2') */
   backend: 'webgpu' as 'webgpu' | 'webgl2',
+  /** true when WebGPU was absent or returned no compatible adapter on this device */
+  webgpuUnavailable: false,
   tune: TUNE,
   /** the boot's parts, ms: the module fetched and compiled, the device and pipelines made, the first frame (every
    *  geometry, map and material handed over) */
@@ -143,11 +145,6 @@ function createEngineCanvas(container: HTMLElement): HTMLCanvasElement {
   return made;
 }
 
-/** Whether `?renderer=webgl2` was requested explicitly for testing. */
-function wantsWebgl2(): boolean {
-  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('renderer') === 'webgl2';
-}
-
 const NO_ADAPTER_RE = /no suitable graphics adapter|webgpu found no adapters/i;
 
 /** Lazily loads the separate WebGL2 Bulwark bundle and boots on a fresh canvas (HDR is off on WebGL2). */
@@ -187,9 +184,13 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     let made: HTMLCanvasElement;
     let loaded: number;
 
-    if (wantsWebgl2() || !hasWebGpu()) {
-      if (!wantsWebgl2()) {
+    const wanted = keptRendererChoice();
+    if (wanted === 'webgl2' || !hasWebGpu()) {
+      if (!hasWebGpu()) {
+        RUST.webgpuUnavailable = true;
         PIPELINES.notes.push([Math.round(performance.now()), '(navigator.gpu missing, using WebGL2 fallback)']);
+      } else {
+        PIPELINES.notes.push([Math.round(performance.now()), '(renderer set to WebGL2)']);
       }
       ({ engine, wasm, canvas: made, loadedAt: loaded } = await bootWebgl2(container));
     } else {
@@ -214,6 +215,7 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
         );
       } catch (webgpuError) {
         if (!noAdapter && !NO_ADAPTER_RE.test(String(webgpuError))) throw webgpuError;
+        RUST.webgpuUnavailable = true;
         PIPELINES.notes.push([Math.round(performance.now()), '(WebGPU adapter unavailable, falling back to WebGL2)']);
         ({ engine, wasm, canvas: made, loadedAt: loaded } = await bootWebgl2(container));
       }

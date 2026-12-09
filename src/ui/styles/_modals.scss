@@ -152,9 +152,9 @@ body.touch #item-sheet .dc-buttons .btn { min-height: calc(32px / var(--ui, 1));
 /* a choice beside its name, among the overlays' switches: a row no taller than theirs */
 .pb-opts .seg-row { flex-direction: row; align-items: center; gap: 10px; }
 .pb-opts .seg-row .seg button { padding-block: 3px; }
+.pb-opts .seg-row .btn { padding: 3px 10px; font-size: 13px; }
 /* levels (HDR's, the volumes): a slider each, its name before it and its value after */
 .opt-levels { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-.renderer-note { font-size: 12px; color: var(--ink-dim); }
 /* the profiler (ui/profileTab.ts): its button, a note saying how far it is or what it found, the costliest parts */
 .profile-note, .recording-note { font-size: 12px; color: var(--ink-dim); }
 .recording-controls { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -256,7 +256,7 @@ body.touch .opt-row .opt-level input[type='range']::-moz-range-thumb { width: ca
   .pause-box .controls-help { gap: 1px 12px; font-size: 13px; }
   /* the keyboard and the mouse under it, smaller: full size they ran under the buttons (lab ui pause) */
   .pause-box .controls-help.diagrams { zoom: .6; gap: 8px; }
-  .pb-opts .opt-row { margin: 1px 0 5px; gap: 4px; }
+  .pb-opts .opt-row { margin: 0 0 4px; gap: 4px; }
   .pb-top .btn { padding-top: 7px; padding-bottom: 7px; }
   /* the build's status beside the build: a line of its own, it pushed the pages' cell 10 px under the box's foot on a
      phone held sideways, and the Controls tab scrolled (lab ui pause) */

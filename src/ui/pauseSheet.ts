@@ -210,7 +210,7 @@ const SHEET: Sheet = [
   { at: '.opt-row', flex: true, hits: true, box: { direction: 'row', alignItems: 'center', justify: 'center', gap: 8,
     margin: [14, 0, 4, 0] }, text: { size: 14, color: INK } },
   { at: '.opt-row input', box: { width: 16, height: 16, margin: [3, 3, 3, 4], shrink: 0 } },
-  { at: '.pb-opts .opt-row', box: () => ({ justify: 'start', margin: SHORT() ? [1, 0, 5, 0] : [4, 0, 14, 0],
+  { at: '.pb-opts .opt-row', box: () => ({ justify: 'start', margin: SHORT() ? [0, 0, 4, 0] : [4, 0, 14, 0],
     gap: SHORT() ? 4 : 8 }) },
   // (closer on a short screen: a phone's Performance tab before full screen ran a px past its menu)
   { at: '.pb-opts .quality-row', box: () => ({ direction: 'column', alignItems: 'start', gap: SHORT() ? 4 : 6 }) },
@@ -230,6 +230,7 @@ const SHEET: Sheet = [
     text: { size: 13, color: INK } },
   { at: '.pb-opts .seg-row', box: { direction: 'row', alignItems: 'center', gap: 10 } },
   { at: '.pb-opts .seg-row .seg button', box: { padding: [3, 10] } },
+  { at: '.pb-opts .seg-row .btn', box: { padding: [3, 10] }, text: { size: 13 } },
   // the levels: a slider each, its name before it and its value after
   { at: '.opt-levels', flex: true, box: { direction: 'column', gap: 4, width: '100%' } },
   { at: '.opt-level', flex: true, hits: true, box: { direction: 'row', alignItems: 'center', gap: 8 },
@@ -241,7 +242,7 @@ const SHEET: Sheet = [
   { at: '.hour-row .opt-level', box: { width: '100%' } },
   { at: '.hour-row .opt-level output', box: { width: 72 } },
   // the profiler and the recording
-  { at: ':is(.profile-note, .recording-note, .renderer-note)', text: { size: 12, color: INK_DIM } },
+  { at: ':is(.profile-note, .recording-note)', text: { size: 12, color: INK_DIM } },
   { at: '.recording-controls', flex: true, box: { direction: 'row', wrap: true, gap: 6 } },
   { at: ':is(.recording-controls, .profile-row) .btn', box: { padding: [6, 10] }, text: { size: 14 } },
   { at: '.recording-controls .btn', when: TOUCH, box: () => ({ minHeight: 36 / uiScales.ui }) },

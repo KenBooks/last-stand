@@ -101,11 +101,20 @@
             <button data-r="auto">Auto<small></small></button><button data-r="1">100%</button><button data-r="0.75">75%</button><button data-r="0.5">50%</button><button data-r="0.25">25%</button>
           </div>
         </div>
-        <!-- the performance overlay (ui/perfHud.ts): hidden, its frame rate and graph alone, or whole -->
-        <div class="opt-row quality-row seg-row"><span>Performance stats</span>
-          <div class="seg" id="opt-perf"><button data-perf="off">Off</button><button data-perf="mini">Mini</button><button data-perf="full">Full</button></div>
+        <!-- the performance overlay (ui/perfHud.ts): hidden, its frame rate and graph alone, or whole; beside it,
+             network stats in an opt-pair (as Slow-game reports pairs Anonymous play stats) so the Renderer row fits
+             a short phone without scrolling (751x298@3.75, lab ui --states pausePerformanceTouch) -->
+        <div class="opt-row quality-row"><span>Performance stats</span>
+          <div class="opt-pair">
+            <div class="seg" id="opt-perf"><button data-perf="off">Off</button><button data-perf="mini">Mini</button><button data-perf="full">Full</button></div>
+            <label class="opt-inline"><input type="checkbox" id="opt-net"> Show network stats</label>
+          </div>
         </div>
-        <label class="opt-row"><input type="checkbox" id="opt-net"> Show network stats</label>
+        <!-- WebGPU / WebGL2 testing toggle (ui/rendererTab.ts): shown only on devices supporting both backends -->
+        <div class="opt-row quality-row seg-row hidden" id="row-renderer"><span>Renderer</span>
+          <div class="seg" id="opt-renderer"><button data-renderer="webgpu">WebGPU</button><button data-renderer="webgl2">WebGL2</button></div>
+          <button class="btn hidden" id="btn-renderer-reload">Reload</button>
+        </div>
         <!-- the recording under the left column's settings, not the right's reports and profiler: there the right
              column ran past a phone's menu with a recording and a profile shown (13.5 px at 832x384 on touch, lab ui
              --states pausePerformanceTouch) while the left stood half empty -->
