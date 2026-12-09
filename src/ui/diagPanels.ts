@@ -129,7 +129,7 @@ function followPerf(perf: Perf, page: HTMLElement): void {
   const touchPad = input.touchMode && !document.getElementById('touch')?.classList.contains('hidden');
   perf.root.look({ border, hits: !touchPad });
   perf.root.style(mini
-    ? { width: 'auto', padding: [5, 8], direction: 'row', wrap: true, alignItems: 'center', gap: [8, 0] }
+    ? { width: 'auto', padding: [5, 8], direction: 'row', wrap: said, alignItems: 'center', gap: [8, 0] }
     : { width: WIDTH, padding: [9, 11, 8, 11], direction: 'column', wrap: false, alignItems: 'stretch', gap: 0 });
   const fpsSize = mini ? 22 : 26;
   const fpsText = part(page, '[data-p="fps"]').textContent ?? '';
