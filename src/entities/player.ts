@@ -96,8 +96,9 @@ const TURN_MOST = 9;
 /** a shot from the weapon's tip heads for its target, but never further off the body's line to it than a point this far
  *  along that line (m) */
 const SHOT_NEAR = 5;
-/** Within two metres, depth changes between surfaces of the same foe are visible as jumps in the bow's sight. */
-const BOW_CONTACT = { range: 2, follow: 16 };
+/** A nearby body's surfaces can move the bow sight sharply, especially when the ray falls through to the floor. */
+const _bowHandoff = new Vec3();
+const BOW_CONTACT = { range: 2, follow: 16, groundEase: 0.15, handoffSpeed: 8 };
 /** where the glowing palm's light is held (m): under it, and out from the body beside it, so it pools on the ground
  *  and washes the coat, the hand itself a light's breadth away (at the palm the hand blew out white; under it alone,
  *  against the coat, it lit a hard spot on the skirt, a torch) */
@@ -129,7 +130,7 @@ const isBowShot = (s: KnownSkill): boolean => s.impl.anim === 'bow' && !s.impl.c
 interface CastState { skill: KnownSkill; t: number; dur: number; fireAt: number; fired: boolean; target: Vec3; replay?: boolean; key?: SkillKey; drawT?: number; power?: number;
   /** a bow's shot with no arrow on the string: the seconds taking one from the quiver first (`ClassDef.quiver`), before the draw */
   nockT?: number;
-  bowContact?: { foe: Enemy; at: Vec3; foeAt: Vec3 };
+  bowContact?: { foe: Enemy | null; touched: boolean; at: Vec3; foeAt: Vec3; handoff?: { from: Vec3; elapsed: number } };
 }
 /** `held`: seconds held, by its drain's own count (`t` is the pose's, which a dash leaves standing) */
 interface ChannelState { skill: KnownSkill; key: SkillKey; state: unknown; t: number; held: number }
@@ -279,6 +280,9 @@ export class Player {
     if (cast && !cast.fired && cast.bowContact) return cast.bowContact.at;
     return this.local && input.foe && input.foe === this.aimFoe ? input.foePoint : this.aim;
   }
+  /** A close foe or its floor handoff can keep clipping the bow's trace after the reticle leaves the body. */
+  get bowAimHandoff(): boolean { return !!this.casting?.bowContact?.handoff; }
+  get bowAtContact(): boolean { return !!this.casting?.bowContact?.touched && this.shotAim.distanceToSquared(this.pos) < 4; }
   readonly radius = HERO_RADIUS;
   facing = Math.PI;
   /** how much longer the body stays on its aim after an attack or cast (s), see AIM_HOLD */
@@ -1067,22 +1071,46 @@ export class Player {
     this.costRuns.set(def.impl, { casts, left: cooldownFor(def, 0, this.stats.cdr) });
   }
 
-  /** Ease depth changes across the same close foe's surfaces, following the foe's movement immediately. */
+  /** Follow the close foe under the ray and ease across its silhouette onto the live floor aim. */
   private updateBowContact(cast: CastState, dt: number): void {
-    const foe = this.aimFoe;
-    if (!foe || input.foe !== foe || Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z) > BOW_CONTACT.range) {
+    const seen = this.aimFoe;
+    const foe = seen && input.foe === seen
+      && Math.hypot(seen.pos.x - this.pos.x, seen.pos.z - this.pos.z) <= BOW_CONTACT.range ? seen : null;
+    if (!foe && (input.foe || input.touchMode || this.aim.y > 0.02)) {
       cast.bowContact = undefined;
       return;
     }
-    const previous = cast.bowContact;
-    if (previous?.foe !== foe) {
-      cast.bowContact = { foe, at: input.foePoint.clone(), foeAt: foe.pos.clone() };
+    const target = foe ? input.foePoint : this.aim;
+    const contact = cast.bowContact;
+    if (!contact) {
+      cast.bowContact = { foe, touched: !!foe, at: target.clone(), foeAt: foe?.pos.clone() ?? new Vec3() };
       return;
     }
-    previous.at.x += foe.pos.x - previous.foeAt.x;
-    previous.at.z += foe.pos.z - previous.foeAt.z;
-    previous.foeAt.copy(foe.pos);
-    previous.at.lerp(input.foePoint, 1 - Math.exp(-BOW_CONTACT.follow * dt));
+    if (contact.foe !== foe) {
+      contact.handoff = !contact.foe || !foe ? { from: contact.at.clone(), elapsed: 0 } : undefined;
+      contact.foe = foe;
+      if (foe) { contact.foeAt.copy(foe.pos); contact.touched = true; }
+      if (!contact.handoff) contact.at.copy(target);
+    } else if (foe) {
+      const dx = foe.pos.x - contact.foeAt.x, dz = foe.pos.z - contact.foeAt.z;
+      contact.at.x += dx;
+      contact.at.z += dz;
+      if (contact.handoff) {
+        contact.handoff.from.x += dx;
+        contact.handoff.from.z += dz;
+      }
+      contact.foeAt.copy(foe.pos);
+    }
+    const handoff = contact.handoff;
+    if (handoff) {
+      handoff.elapsed += dt;
+      const progress = smooth(Math.min(1, handoff.elapsed / BOW_CONTACT.groundEase));
+      _bowHandoff.lerpVectors(handoff.from, target, progress);
+      const step = contact.at.distanceTo(_bowHandoff);
+      contact.at.lerp(_bowHandoff, step > 0 ? Math.min(1, BOW_CONTACT.handoffSpeed * dt / step) : 1);
+      if (progress >= 1 && contact.at.distanceToSquared(target) < 1e-6) contact.handoff = undefined;
+    } else if (foe) contact.at.lerp(target, 1 - Math.exp(-BOW_CONTACT.follow * dt));
+    else contact.at.copy(target);
   }
 
   /** A drawn shot is loosed: what follows the release (the follow-through, the next arrow) is the cast's time. */
@@ -1647,7 +1675,7 @@ export class Player {
         action.t = c.fired ? 0.55 + 0.45 * Math.min(1, (c.t - c.fireAt) / Math.max(1e-3, c.dur - c.fireAt)) : 0.55 * draw;
         // (aimed for the arrow as it would leave: a drawn shot looses no weaker than its least draw, any other at full draw)
         action.pitch = impl.pitch?.(this, c.skill.def, c.drawT ? Math.max(draw, c.skill.def.minDraw ?? 0) : 1, this.shotAim) ?? 0;
-        action.yaw = this.shotHeading(this.castPoint, this.aim);
+        action.yaw = this.shotHeading(this.castPoint, this.shotAim);
         action.arrows = c.skill.def.missiles ?? 1; action.fan = c.skill.def.spread ?? 0;
       }
     }
