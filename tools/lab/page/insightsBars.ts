@@ -93,6 +93,18 @@ function barsRead(lines: string[], problems: string[]): void {
   if (sizes.size > 1) problems.push('the bars are not one size: the column moves as one drains');
 }
 
+/** The first of `parts` drawn with its middle off the window, said, or null. The mouse can't be sent there: under the
+ *  canary the Insights tab was drawn 339 px past the window's left, and a mouse sent there never reached the page,
+ *  ending the whole command unread. */
+function offWindow(parts: [string, Element][]): string | null {
+  for (const [name, part] of parts) {
+    const middle = middleOf(part);
+    const inside = middle.x >= 0 && middle.y >= 0 && middle.x <= innerWidth && middle.y <= innerHeight;
+    if (!inside) return `${name} is drawn off the window, at ${Math.round(middle.x)},${Math.round(middle.y)}`;
+  }
+  return null;
+}
+
 /** The mouse over the half-used bar: its figure in the tooltip, gone as it leaves. */
 async function hoverRead(lab: Lab, lines: string[], problems: string[], moments: Pictured[]): Promise<void> {
   const half = SHARES[1].id;
@@ -106,7 +118,13 @@ async function hoverRead(lab: Lab, lines: string[], problems: string[], moments:
     return;
   }
   // (a mouse's move first: on a touch screen the page is in touch mode, which its first move ends)
-  await lab.mouseTo(middleOf(document.querySelector('#sd-insights .in-count')!));
+  const count = document.querySelector('#sd-insights .in-count')!;
+  const off = offWindow([['the count\'s column', count], [`${half}'s bar`, bar]]);
+  if (off) {
+    problems.push(off);
+    return;
+  }
+  await lab.mouseTo(middleOf(count));
   await lab.step(SETTLE);
   const before = tooltipSaid();
   if (input.touchMode) problems.push('the mouse moved and the page stayed in touch mode: no hover to read');

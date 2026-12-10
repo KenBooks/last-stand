@@ -1,16 +1,19 @@
 // Which foe the study corner's plate shows (#964, world/foePlate.ts): the one the local hero studies, from the moment
-// his study begins (`studyChanged`), and after it the last one studied; the Voidling until any is. Its figure is
-// engraved from the guide's picture of the foe (ui/guide/portraits.ts), asked for alone as the study begins (the
-// guide's others are made once the guide is opened), and the plate is written again once it's come: until then the
-// last foe's plate stays up. One canvas, written again for each foe, so one plate alone is on the GPU
-// (`PLATE_SIZE`: 896 by 1040, 3.7 MB, some 5 MB with its mip levels; the plate drawn by hand before was 600 by
-// 700, 1.7 MB, and blurred where it's read).
+// his study begins (`studyChanged`), and after it the last one he studied, kept in his profile (`lastStudied`) and
+// shown as he walks into the library; the Voidling until any is. Its figure is engraved from the guide's picture of
+// the foe (ui/guide/portraits.ts), asked for alone as the plate is wanted (the guide's others are made once the guide
+// is opened), and the plate is written again once it's come: until then the last foe's plate stays up. Hung before
+// any picture was asked for, its first plate had no figure until a study began. One canvas, written again for each
+// foe, so one plate alone is made (`PLATE_SIZE`: 896 by 1040, 3.7 MB, some 5 MB with its mip levels; the plate drawn
+// by hand before was 600 by 700, 1.7 MB, and blurred where it's read), on the GPU only while the library is shown.
 import { on } from '../events';
 import { studying } from '../game/study';
+import { lastStudied } from '../game/insights';
+import type { LitMaterial } from '../engine/api/index.ts';
 import { portraitAlone, portraitMade } from '../ui/guide/portraits';
 import type { EnemyId } from '../data/enemies';
-import { engravingSource } from './foeEngraving';
-import { drawFoePlate } from './foePlate';
+import { engraveInSlices, engravingSource } from './foeEngraving';
+import { drawFoePlate, engravedAt } from './foePlate';
 import { parchment, type Writing } from './rooms';
 
 /** the plate's canvas (px): its page's own size, so its lines are drawn a pixel to a pixel */
@@ -27,14 +30,24 @@ export const plateShown: { foe: EnemyId | null; figure: boolean; page: Writing |
 /** the foe last asked for (a picture coming back for another is dropped) */
 let wanted: EnemyId = FIRST;
 
-/** `foe`'s plate written onto the page, with its figure where its picture is made. */
-function written(foe: EnemyId, picture: HTMLCanvasElement | null): void {
+/** a task's pause between the engraving's slices: the page draws its frames meanwhile */
+const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** `foe`'s plate written onto the page, with its figure where its picture is made: engraved first a slice of rows a
+ *  task (`engraveInSlices`), and the page written once it's done, if `foe` is still the one wanted. */
+async function written(foe: EnemyId, picture: HTMLCanvasElement | null): Promise<void> {
   const page = plateShown.page;
   if (!page) return;
   const source = picture ? engravingSource(picture) : null;
+  let engraved: HTMLCanvasElement | undefined;
+  if (source) {
+    const { scale, pad } = engravedAt(source, PLATE_SIZE.w);
+    engraved = await engraveInSlices(source, scale, pad, nextTask);
+    if (wanted !== foe || plateShown.page !== page) return;
+  }
   page.write((cx, w, h) => {
     parchment(cx, w, h, SEED);
-    drawFoePlate(cx, w, h, foe, source);
+    drawFoePlate(cx, w, h, foe, source, engraved);
   });
   plateShown.foe = foe;
   plateShown.figure = !!source;
@@ -45,10 +58,10 @@ export function showPlate(foe: EnemyId): void {
   wanted = foe;
   if (plateShown.foe === foe && plateShown.figure) return;
   const made = portraitMade(foe);
-  if (made || !plateShown.foe) written(foe, made);
+  if (made || !plateShown.foe) void written(foe, made);
   if (made) return;
   void portraitAlone(foe).then((picture) => {
-    if (wanted === foe && picture) written(foe, picture);
+    if (wanted === foe && picture) void written(foe, picture);
   });
 }
 
@@ -58,10 +71,24 @@ export function hangPlate(page: Writing): void {
   plateShown.page = page;
   plateShown.foe = null;
   plateShown.figure = false;
-  written(wanted, portraitMade(wanted));
+  void written(wanted, portraitMade(wanted));
+}
+
+/** The plate's map let go of on the GPU (the library left, or its warm-up drawn): handed over again as it's next
+ *  drawn. */
+export function letPlateGo(): void {
+  const map = (plateShown.page?.mesh.material as LitMaterial | undefined)?.map;
+  if (!map) return;
+  map.dispose();
+  // (a material asks for its map again only as the map's version moves: let go alone, the plate came back blank)
+  map.needsUpdate = true;
 }
 
 on('studyChanged', () => {
   const foe = studying()?.foe;
   if (foe) showPlate(foe);
+});
+on('roomShown', (room) => {
+  if (room === 'library') showPlate(studying()?.foe ?? lastStudied() ?? FIRST);
+  else letPlateGo();
 });

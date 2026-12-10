@@ -177,10 +177,16 @@ function stepClear(x: number, z: number, tx: number, tz: number, body: number, u
  *  whatever stood between: one on a desk's far side saw the spot, and he walked straight at it, into the desk; and
  *  one in a pocket the margin cuts off (the library's scroll shelf between two tables) found no way on from it. */
 function wayFrom(g: StandGrid, x: number, z: number, to: number, radius: number): number[] | null {
+  // (the cells a search that found no way reached: none of them has one either, so a start among them is passed by.
+  // Searched again from each of up to 81 cells round him, a spot with no way to it cost 81 searches of the whole
+  // part of the floor he stood in)
+  let noWay: Uint8Array | null = null;
   for (const from of openNear(g, cellAt(g, x), cellAt(g, z))) {
+    if (noWay?.[from]) continue;
     if (!stepsTo(g, x, z, from, radius)) continue;
     if (seesAlong(g, from, to)) return [from, to];
-    const cells = shortest(g, from, to);
+    noWay ??= new Uint8Array(g.open.length);
+    const cells = shortest(g, from, to, noWay);
     if (cells) return cells;
   }
   return null;
@@ -216,8 +222,9 @@ function seesAlong(g: StandGrid, a: number, b: number): boolean {
   return true;
 }
 
-/** The cells of the shortest way from cell `from` to cell `to` over the open cells (8 ways, no corner cut), or none. */
-function shortest(g: StandGrid, from: number, to: number): number[] | null {
+/** The cells of the shortest way from cell `from` to cell `to` over the open cells (8 ways, no corner cut), or none;
+ *  with none, every cell it reached is marked in `reached` (given). */
+function shortest(g: StandGrid, from: number, to: number, reached?: Uint8Array): number[] | null {
   const cost = new Float32Array(g.open.length).fill(Infinity);
   const came = new Int32Array(g.open.length).fill(-1);
   const queue: number[] = [from];
@@ -248,7 +255,10 @@ function shortest(g: StandGrid, from: number, to: number): number[] | null {
       came[next] = c;
     }
   }
-  if (cost[to] === Infinity) return null;
+  if (cost[to] === Infinity) {
+    if (reached) for (let c = 0; c < cost.length; c++) if (cost[c] !== Infinity) reached[c] = 1;
+    return null;
+  }
   const cells = [to];
   while (cells[cells.length - 1] !== from) cells.push(came[cells[cells.length - 1]]);
   return cells.reverse();

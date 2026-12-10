@@ -158,6 +158,8 @@ export function openHold(at: Vec3, turn: Quat, size: Vec3, hand: number, t: numb
 }
 
 const _scale = new Vec3();
+/** an arm's goal as handed to its solve, made once (it was three new objects an arm a frame) */
+const _wristGoal = new Vec3(), _handGoal = new Quat(), _poleGoal = new Vec3();
 /** each head's eyeballs (models/head.ts names them), found once */
 const EYEBALLS = new WeakMap<Node, Node[]>();
 
@@ -222,7 +224,7 @@ export function readingPose(j: Joints, hands: { L: Hand; R: Hand } | undefined, 
     if (readPlant.handsTurned) _q.multiply(_qTurned);
     // (his elbows down at his sides, a little out and back)
     _pole.set(left ? 0.3 : -0.3, -1, -0.3).transformDirection(j.root.matrixWorld);
-    solveArm(j, left, { wrist: goal.wrist.clone(), hand: _q.clone(), pole: _pole.clone(), keep: 20 });
+    solveArm(j, left, { wrist: _wristGoal.copy(goal.wrist), hand: _handGoal.copy(_q), pole: _poleGoal.copy(_pole), keep: 20 });
     const k = smooth(Math.min(1, goal.reach)) * reach;
     for (const joint of left ? (['shoulderL', 'elbowL', 'handL'] as const) : (['shoulderR', 'elbowR', 'handR'] as const)) {
       ease(j[joint], posed.get(joint)!, k);

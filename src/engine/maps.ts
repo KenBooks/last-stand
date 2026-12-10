@@ -52,6 +52,11 @@ export class Maps {
     return id && TUNE.mapsAsHanded ? (this.givenAt.get(id) ?? 0) : 0;
   }
 
+  /** Whether the engine holds a map of `texture` now (a harness's: a map let go of outside its place is none). */
+  holds(texture: Texture): boolean {
+    return (this.textures.get(texture)?.id ?? 0) > 0;
+  }
+
   /** What's kept of the maps handed over forgotten: the next frame hands each over again. */
   forget(): void {
     this.forgetGen++;

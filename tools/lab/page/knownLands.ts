@@ -23,12 +23,13 @@ import { readOpaque } from './pixels';
 import { intoView } from './insightsEyes';
 import { levelDrawn } from './levelDrawn';
 import { drawnWhole } from './gpuTurns';
+import { libraryMapsPlant, libraryMapsRead, type LibraryMap } from './libraryMaps';
 
 /** What `lab knownlands` asks: its canary. */
 export interface KnownLandsOptions { canary: boolean }
 
 /** the chart's module where the commit has it (an A/B's older commit drew its chart by hand) */
-const CHART_MODULE = import.meta.glob<{ knownLands: { mesh: Mesh | null; pictured: boolean } }>(
+const CHART_MODULE = import.meta.glob<{ knownLands: { mesh: Mesh | null; pictured: boolean; shownBare?: boolean } }>(
   '../../../src/world/knownLands.ts', { eager: true });
 /** the hand-drawn chart's canvas, how it's found where the module isn't */
 const OLD_CANVAS = { w: 320, h: 400 };
@@ -51,6 +52,8 @@ const READ = { left: 0.5, top: 0.12, right: 0.88, bottom: 0.88 };
  *  by its glow alone, its brightness no more than these times that; and the chart as drawn no darker than this of
  *  the picture's own */
 const COLOUR = { warmer: 0.12, brightest: 1.5, darkest: 0.4 };
+/** the most the chart may take on the GPU with its mips (MB: 1024 by 1304 is 6.8) */
+const CHART_BUDGET_MB = 7;
 /** the canary's tint, the firelight's orange */
 const ORANGE = 0xff9a40;
 
@@ -106,6 +109,12 @@ async function beforeTheChart(lab: Lab): Promise<void> {
   G.player.walkTo = null;
   G.player.place(new Vec3(x, groundHeight(x, z), z), Math.atan2(-normal.x, -normal.z));
   await lab.step(SETTLE);
+}
+
+/** The hero stood before the chart again and the camera aimed at it (`lab knownlands`'s maps read again). */
+async function chartInView(lab: Lab): Promise<void> {
+  await beforeTheChart(lab);
+  await aimAtChart(lab);
 }
 
 /** The camera turned by the mouse's look till the chart's middle is at the screen's middle. */
@@ -275,8 +284,10 @@ export async function knownLandsMeasure(lab: Lab, options: KnownLandsOptions): P
   const moments: Pictured[] = [];
   const module = Object.values(CHART_MODULE)[0];
   if (module) {
-    lines.push(`the picture on the wall as the room was built: ${module.knownLands.pictured ? 'yes' : 'no'}`);
-    if (!module.knownLands.pictured) problems.push('the chart was built before its picture came (it pops in)');
+    // (the picture comes beside the boot, written onto the chart as it does: blank only if the room was shown first)
+    const bare = module.knownLands.shownBare ?? !module.knownLands.pictured;
+    lines.push(`the picture on the wall as the room first showed: ${bare ? 'no' : 'yes'}`);
+    if (bare) problems.push('the library was shown before the chart\'s picture came (it pops in)');
   } else {
     lines.push('the chart is drawn by hand on this commit');
   }
@@ -312,5 +323,18 @@ export async function knownLandsMeasure(lab: Lab, options: KnownLandsOptions): P
     }
   }
   await atLevel(lab, 'high');
+  const maps: LibraryMap[] = [{ name: 'the chart', texture: chartMap(), budgetMB: CHART_BUDGET_MB }];
+  libraryMapsPlant.kept = options.canary;
+  try {
+    const found: string[] = [];
+    await libraryMapsRead(lab, maps, () => chartInView(lab), lines, found);
+    if (options.canary) {
+      const caught = found.some((p) => p.includes('library left'));
+      lines.push(`the canary, the chart's map kept as the library is left: ${caught ? 'caught' : 'missed'}`);
+      if (!caught) problems.push('the canary: the chart kept on the GPU outside the library went unseen');
+    } else problems.push(...found);
+  } finally {
+    libraryMapsPlant.kept = false;
+  }
   return { text: lines.join('\n'), problems, moments };
 }

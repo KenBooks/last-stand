@@ -157,7 +157,11 @@ export const sourcePlant: {
  *  n-th from its slot's), so no two partners are ever sent to one book or one spot. */
 export function spotsFor(p: Player): number[] {
   heroSlots();
-  const party = Math.max(1, G.players.length), mine = (i: number) => party <= 1 || sourcePlant.sharedSpots || i % party === p.slot % party;
+  // (dealt by his rank among the party's slots, not his slot itself: slots 0 and 2 of a party of two took every
+  // other spot from the same half, and one partner's turn was every spot)
+  const ranks = G.players.map((q) => q.slot).sort((a, b) => a - b);
+  const party = Math.max(1, ranks.length), rank = Math.max(0, ranks.indexOf(p.slot));
+  const mine = (i: number) => party <= 1 || sourcePlant.sharedSpots || i % party === rank;
   return spots.map((_, i) => i).filter(mine);
 }
 
@@ -255,10 +259,10 @@ export function showLit(p: Player, src: Source): Vec3 {
   return book.at.clone();
 }
 
-/** the place to stand for `src` (world) */
-export function standWorld(src: Source): Vec3 {
+/** the place to stand for `src` (world), in `out` (a frame's caller passes its own, so nothing is made a frame) */
+export function standWorld(src: Source, out = new Vec3()): Vec3 {
   const s = standOf(src);
-  return study.group!.localToWorld(new Vec3(s.x, 0, s.y));
+  return study.group!.localToWorld(out.set(s.x, 0, s.y));
 }
 
 /** Where a reader is in his book's beats, by what his rounds say he's doing: `read` once he reads it, `put` after it,
@@ -274,3 +278,16 @@ export function dropReaders(): void {
   for (const r of readers.values()) r.rounds.stand();
   readers.clear();
 }
+
+/** the readers of heroes gone from the game let go of (a partner left, a hero changed): each held his Player and
+ *  model for as long as the library stayed up */
+export function dropGoneReaders(): void {
+  for (const [p, r] of readers) {
+    if (G.players.includes(p)) continue;
+    r.rounds.stand();
+    readers.delete(p);
+  }
+}
+
+/** hero `p`'s reader as it is, never made (for one gone from the game, whose model may be let go) */
+export const readerKept = (p: Player): Reader | null => readers.get(p) ?? null;

@@ -95,3 +95,8 @@ export function buildStudy(g: Node, M: Mats, obstacles: Obstacle[], shelves: She
   }
   return () => { for (const o of [...study.closed, ...study.open]) o.visible = true; };
 }
+
+/** Every hero's study books hidden (after the warm-up's draw has shown them: no study holds one then). */
+export function studyHidden(): void {
+  for (const o of [...study.closed, ...study.open]) o.visible = false;
+}

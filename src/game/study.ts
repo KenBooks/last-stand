@@ -8,7 +8,7 @@
 // click or touch asks whether he leaves his studies (`studyPrompt`: F or a click leaves, keeping nothing; with no more
 // input for a moment it goes and he reads on). Each hero's own: in co-op a hero's books are the spots his slot has
 // (`spotsFor`), never a partner's, and his reading is told to the other games in his state (`readingOf`, net).
-import { Color, Quat, Texture, Vec3 } from '../engine/api/index.ts';
+import { Color, Mat4, Quat, Texture, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { on, emit } from '../events';
 import { input, wasPressed } from '../core/input';
@@ -18,11 +18,14 @@ import { eyesOf } from '../entities/models/readPose';
 import { poseByAct } from '../entities/models/actPose';
 import { study, STUDY_HEROES } from '../world/studyBooks';
 import { shelfClaims } from '../world/shelfSlots';
-import { beatOf, bookAt, dropReaders, heroSlots, letBook, pickSource, readerOf, relaxedFor, showLit, standOf, standWorld, type BookBeat, type Reader, type Source } from './studyBooks';
+import {
+  beatOf, bookAt, dropGoneReaders, dropReaders, heroSlots, letBook, pickSource, readerKept, readerOf, relaxedFor, showLit,
+  standOf, standWorld, type BookBeat, type Reader, type Source,
+} from './studyBooks';
 import { shelf } from '../world/scrollShelf';
 import { takeKeyWhen, takeClickWhen } from './keyTakers';
 import { INSIGHTS, INSIGHT_DEFS } from '../data/insights';
-import { insightLasts, known, learn, roomForMore, shelfSeen, studyLength } from './insights';
+import { insightLasts, known, learn, noteStudied, roomForMore, shelfSeen, studyLength } from './insights';
 import { anchorLabel, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
@@ -53,6 +56,8 @@ export type StudyPhase = 'walk' | BookBeat;
 /** The local hero's study under way. */
 export interface Study {
   foe: EnemyId;
+  /** the hero studying (a hero changed mid-study leaves it: the study, his weapon put away and his claim are his) */
+  hero: Player;
   /** the book he's on now, and the spots and tables this study has taken books from */
   src: Source;
   used: Set<string>;
@@ -74,7 +79,13 @@ export interface Study {
   /** the camera's yaw as the take's swing behind him last left it (null: the swing is done, or the player turned the
    *  camera himself, which ends it: the camera is his to orbit from then, as it is while he reads) */
   swingLeft: number | null;
+  /** no next book clear yet (Hollis or a partner at every spot of his left): he waits, free to move, and the next is
+   *  asked for again every `RETRY` s. With none, the study ended there and the Insight was learnt books short */
+  waiting: boolean;
 }
+
+/** how often a study waiting for a clear book asks again (s) */
+const RETRY = 0.25;
 
 /** the study under way (none: he isn't studying) */
 let now: Study | null = null;
@@ -112,9 +123,10 @@ export function beginStudy(foe: EnemyId): boolean {
   const p = G.player, { read, books } = studyLength(foe), used = new Set<string>();
   const src = pickSource(p, used);
   if (!src) return false;
-  now = { foe, src, used, read: [], done: 0, books, each: read / books, phase: 'walk', t: 0, readSeen: false, learnt: false, askOff: null,
-    swingLeft: null };
+  now = { foe, hero: p, src, used, read: [], done: 0, books, each: read / books, phase: 'walk', t: 0, readSeen: false,
+    learnt: false, askOff: null, swingLeft: null, waiting: false };
   studyNews.learnt = null; studyNews.left = false;
+  noteStudied(foe);
   prompt.until = -1;
   // (the canary's: his weapon put away only as he comes to the book, as it was)
   if (!studyPlant.armed) putWeaponAway(p);
@@ -134,21 +146,24 @@ function putWeaponAway(p: Player): void {
 /** The study left (by the prompt, the tracker's Stop, or the hero gone from the library): nothing of it kept. */
 export function leaveStudy(): void {
   if (!now) return;
-  const src = now.src;
+  const { src, hero, waiting } = now;
   now = null;
   prompt.until = -1;
   studyNews.left = true;
-  putAway(src);
+  putAway(hero, waiting ? null : src);
   emit('studyChanged');
 }
 
 /** what the study shows put away: the book (back on its shelf), its marker, his claim at the shelves; his weapon
  *  back */
-function putAway(src: Source | null): void {
-  readerOf(G.player)?.rounds.stand();
-  letBook(G.player, src);
-  shelfClaims.heroes.delete(G.player.slot);
-  if (shownGear) { G.player.model.setGear?.(shownGear); shownGear = null; }
+function putAway(p: Player, src: Source | null): void {
+  // (a hero changed mid-study: his reader is let go as is, never made again for a model that's gone, and the new
+  // hero shows his own gear as built)
+  (p === G.player ? readerOf(p) : readerKept(p))?.rounds.stand();
+  letBook(p, src);
+  shelfClaims.heroes.delete(p.slot);
+  if (shownGear && p === G.player) p.model.setGear?.(shownGear);
+  shownGear = null;
 }
 
 /** the next book shown for him where it stands (outlined while he walks to it: `outlineBook`); his claim on its place */
@@ -165,7 +180,7 @@ function finish(): void {
   const s = now!;
   if (!s.learnt) learnNow(s);
   now = null;
-  putAway(null);
+  putAway(s.hero, null);
   studyNews.askOff = s.askOff;
   emit('studyChanged');
 }
@@ -195,11 +210,11 @@ function anyInput(): boolean {
 }
 
 const _book = { at: new Vec3(), turn: new Quat(), size: new Vec3(), colour: new Color(), map: null as Texture | null, page: 0 };
-const _dir = new Vec3(), _hero = new Vec3();
+const _dir = new Vec3(), _hero = new Vec3(), _stand = new Vec3(), _inverse = new Mat4();
 
 /** a yaw in the world (a hero's facing) as the library's room has it, and back */
 function roomYaw(worldYaw: number): number {
-  _dir.set(Math.sin(worldYaw), 0, Math.cos(worldYaw)).transformDirection(study.group!.matrixWorld.clone().invert());
+  _dir.set(Math.sin(worldYaw), 0, Math.cos(worldYaw)).transformDirection(_inverse.copy(study.group!.matrixWorld).invert());
   return Math.atan2(_dir.x, _dir.z);
 }
 function worldYaw(yaw: number): number {
@@ -228,8 +243,18 @@ function step(p: Player, dt: number, reader: Reader): void {
   // (out of the library, or a run begun: the study left)
   if (G.arena.room !== 'library' || G.mode !== 'menu') { leaveStudy(); return; }
   s.t += dt;
+  if (s.waiting) {
+    if (s.t < RETRY) return;
+    s.t = 0;
+    const next = pickSource(p, s.used);
+    if (!next) return;
+    s.src = next;
+    s.waiting = false;
+    lightBook();
+    emit('studyChanged');
+  }
   if (s.phase === 'walk') {
-    const at = standWorld(s.src);
+    const at = standWorld(s.src, _stand);
     const off = Math.hypot(at.x - p.pos.x, at.z - p.pos.z), still = Math.hypot(p.vel.x, p.vel.z) < ARRIVE.still;
     if (off < ARRIVE.near || (off < ARRIVE.stuck && still)) {
       s.phase = 'take'; s.t = 0; s.readSeen = false; p.walkTo = null;
@@ -241,7 +266,7 @@ function step(p: Player, dt: number, reader: Reader): void {
   }
   if (s.phase !== 'walk') {
     // (eased onto Hollis's stand for the book, where his beats are made from: his keys move him nowhere meanwhile)
-    const at = standWorld(s.src), k = Math.min(1, ARRIVE.ease * dt);
+    const at = standWorld(s.src, _stand), k = Math.min(1, ARRIVE.ease * dt);
     p.pos.x += (at.x - p.pos.x) * k;
     p.pos.z += (at.z - p.pos.z) * k;
     if (studyPlant.snap && s.phase === 'take') p.pos.x += Math.floor(s.t * 60) % 2 ? 0.1 : -0.1;
@@ -268,9 +293,10 @@ function step(p: Player, dt: number, reader: Reader): void {
       s.done++;
       if (s.done >= s.books) { finish(); return; }
       const next = pickSource(p, s.used);
-      if (!next) { finish(); return; }
-      s.src = next;
       s.phase = 'walk'; s.t = 0; s.readSeen = false;
+      shelfClaims.heroes.delete(p.slot);
+      if (!next) { s.waiting = true; emit('studyChanged'); return; }
+      s.src = next;
       lightBook();
       emit('studyChanged');
     }
@@ -280,7 +306,7 @@ function step(p: Player, dt: number, reader: Reader): void {
 /** The book to take outlined while he walks to it, and the outline let go of as he takes it or the study ends (only
  *  its own: what else outlines, a seat or a downed partner, is theirs). */
 function outlineBook(): void {
-  const book = now?.phase === 'walk' ? study.closed[G.player.slot % STUDY_HEROES] : null;
+  const book = now?.phase === 'walk' && !now.waiting ? study.closed[G.player.slot % STUDY_HEROES] : null;
   if (book?.visible) {
     outline(book, LIT.outline, 1);
     outlined = true;
@@ -295,14 +321,14 @@ export const bookOutlined = (): boolean => outlined;
 
 /** Where the marker stands: over his lit book while he walks to it. */
 function markerAt(): { x: number; y: number; z: number } | null {
-  if (!now || now.phase !== 'walk' || !study.group) return null;
+  if (!now || now.phase !== 'walk' || now.waiting || !study.group) return null;
   const at = bookAt(now.src, _book).at;
   return { x: at.x, y: at.y + LIT.marker, z: at.z };
 }
 
 /** The marker's words, painted again only as they change. */
 function sayMarker(): void {
-  const says = now && now.phase === 'walk' ? `Book ${now.done + 1} of ${now.books} ▼` : '';
+  const says = now && now.phase === 'walk' && !now.waiting ? `Book ${now.done + 1} of ${now.books} ▼` : '';
   if (says === markerSaid) return;
   markerSaid = says;
   if (says) marker!.show(textArt(says, { face: 'display', size: 15, weight: 700, spacing: 0.5, color: '#ffd166', shadows: OUTLINE }));
@@ -348,6 +374,10 @@ function pointOutShelf(): void {
 
 /** The study's own frame for the UI and its marker (from ui/screens/study, after the game's update). */
 export function studyFrame(): void {
+  // (a hero changed mid-study (his look, a class): his study left, as nothing of it is the new hero's)
+  if (now && now.hero !== G.player) leaveStudy();
+  dropGonePartners();
+  hideIdleBooks();
   marker ??= Object.assign(anchorLabel(ORDER.marker, markerAt, true), { ay: 1 });
   sayMarker();
   pointOutShelf();
@@ -408,6 +438,33 @@ function endPartner(p: Player, was: PartnerReading): void {
   letBook(p, was.src);
   shelfClaims.heroes.delete(p.slot);
   p.model.setGear?.(was.gear);
+}
+
+/** partners gone from the game (left, or their copy built again for a new look) let go of: their book back on its
+ *  shelf, their claim and reader let go (the map held each gone Player, his book out, while the library stayed up) */
+function dropGonePartners(): void {
+  for (const [p, was] of partners) {
+    if (G.players.includes(p)) continue;
+    partners.delete(p);
+    readerKept(p)?.rounds.stand();
+    letBook(p, was.src);
+    shelfClaims.heroes.delete(p.slot);
+  }
+  dropGoneReaders();
+}
+
+/** In the library, each hero's closed and open book hidden where no hero reads (his reader shows his own as it
+ *  works): the warm-up shows them all for its draw (`studyShown`) and nothing hid them after, so a closed book stood
+ *  at the room's middle, a white block a metre across, till a study first used its slot. */
+function hideIdleBooks(): void {
+  if (G.arena.room !== 'library' || !study.closed.length) return;
+  for (let k = 0; k < STUDY_HEROES; k++) {
+    const mine = !!now && now.hero.slot % STUDY_HEROES === k;
+    const partner = [...partners.keys()].some((p) => p.slot % STUDY_HEROES === k);
+    if (mine || partner) continue;
+    study.closed[k].visible = false;
+    study.open[k].visible = false;
+  }
 }
 
 /** the partners reading now (the lab reads them) */

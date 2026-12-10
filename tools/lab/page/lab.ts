@@ -237,6 +237,14 @@ async function sent(handled: Promise<Event>, sending: Promise<void>): Promise<Ev
   return handled;
 }
 
+/** The measure's function that sent an input (the first of the stack's frames outside this module), as words. */
+function sentFrom(): string {
+  const frames = (new Error().stack ?? '').split('\n').slice(1);
+  const outside = frames.find((frame) => frame.includes('/tools/lab/page/') && !frame.includes('/page/lab.ts'));
+  const named = outside?.trim().replace(/^at /, '').replace(/\?[^:)]*/, '');
+  return named ? ` (from ${named})` : '';
+}
+
 /** Resolves once the page has handled one of the pointer events `names` from a touch (`inputHandled`). */
 function touchHandled(names: string[]): Promise<Event> {
   const ours = (event: Event) => (event as PointerEvent).pointerType === 'touch';
@@ -1373,7 +1381,9 @@ export class Lab {
   private async sendMouse(type: MouseType, at: PagePoint, deltaY = 0, button: MouseButton = 'left'): Promise<void> {
     if (!window.__labMouse) throw new Error('lab: click: this page has no mouse (opened by an older lab)');
     const ours = (event: Event) => event instanceof WheelEvent || (event as PointerEvent).pointerType === 'mouse';
-    const handled = inputHandled({ names: MOUSE_EVENTS[type], ours, what: 'click' });
+    // (where it went said: a point off the window is never sent on, and the error named nothing to find it by)
+    const where = `click at ${Math.round(at.x)},${Math.round(at.y)} in ${innerWidth}x${innerHeight}${sentFrom()}`;
+    const handled = inputHandled({ names: MOUSE_EVENTS[type], ours, what: where });
     await sent(handled, window.__labMouse(type, at.x, at.y, deltaY, button, this.buttonsHeld));
     this.mouseAt = { x: at.x, y: at.y };
   }

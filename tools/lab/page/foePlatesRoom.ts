@@ -25,6 +25,7 @@ import type { EnemyId } from '../../../src/data/enemies';
 import type { Texture } from '../../../src/engine/api/index.ts';
 import { readOpaque } from './pixels';
 import { intoView } from './insightsEyes';
+import { libraryMapsPlant, libraryMapsRead, type LibraryMap } from './libraryMaps';
 
 /** the foes whose plates are read in the library: a winged one, a tree, a wide beast and a tall boss */
 const FOES: EnemyId[] = ['imp', 'barkhulk', 'stag', 'cantor'];
@@ -46,6 +47,8 @@ const WORDS_LEAST = { title: 12, part: 5, contrast: 3 };
 const INK_SHARE = 0.1;
 /** the old plate's canvas, the canary's */
 const OLD = { w: 600, h: 700 };
+/** the most the plate may take on the GPU with its mips (MB: 896 by 1040 is 4.7) */
+const PLATE_BUDGET_MB = 5;
 
 /** The plate's mesh on the wall. */
 function plateMesh(): Mesh {
@@ -86,6 +89,12 @@ async function atTheShelf(lab: Lab): Promise<void> {
   }
   const shelf = villageObject('studyShelf')!;
   await stand(lab, shelf.stand[0], shelf.stand[1], -Math.PI / 2);
+}
+
+/** The hero stood at the scroll shelf again and the camera aimed at the plate (`lab foeplates`'s maps read again). */
+async function plateInView(lab: Lab): Promise<void> {
+  await atTheShelf(lab);
+  await aimAtPlate(lab);
 }
 
 /** The camera turned by the mouse's look till the plate's middle is at the screen's middle (or as near as the view's
@@ -259,6 +268,19 @@ export async function platesInRoom(lab: Lab, canary: boolean, lines: string[], p
         if (!caught) problems.push('the canary: the old 600x700 plate read sharp');
       }
     }
+  }
+  const maps: LibraryMap[] = [{ name: 'the plate', texture: plateMap(), budgetMB: PLATE_BUDGET_MB }];
+  libraryMapsPlant.kept = canary;
+  try {
+    const found: string[] = [];
+    await libraryMapsRead(lab, maps, () => plateInView(lab), lines, found);
+    if (canary) {
+      const caught = found.some((p) => p.includes('library left'));
+      lines.push(`the canary, the plate's map kept as the library is left: ${caught ? 'caught' : 'missed'}`);
+      if (!caught) problems.push('the canary: the plate kept on the GPU outside the library went unseen');
+    } else problems.push(...found);
+  } finally {
+    libraryMapsPlant.kept = false;
   }
   return moments;
 }

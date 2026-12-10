@@ -1,6 +1,6 @@
 // Insights (#964): what the local hero has learnt of each foe in the library (data/insights.ts the table; game/study.ts
 // the studying), kept in his profile (`Profile.insights`: a save from before it has none and starts with nothing
-// learnt). A foe can be studied once he's met it in a run (struck it, or been struck by it), a boss once he's seen it
+// learnt). A foe can be studied once he's met it in a run (struck it: a hit taken from it counts nothing), a boss once he's seen it
 // fall. A learnt Insight is on at once (at most `INSIGHTS.mostOn` at a time), and while on, his own hits on that foe
 // deal its bonus more (`insightShare`, read in combat/damage.ts `hitEnemy`, which only the striker's own game judges:
 // net/role.ts `dealsDamage`, so each player's Insights are his alone in co-op). It lasts for an amount of damage dealt
@@ -9,6 +9,7 @@
 import { G } from '../state';
 import { on, emit } from '../events';
 import { saveProfile } from '../loot/profile';
+import { saveSlot } from '../loot/saveSlots';
 import { ENEMIES, type EnemyId } from '../data/enemies';
 import { BIOMES, BIOME_IDS } from '../data/biomes';
 import { INSIGHTS, INSIGHT_DEFS, insightOf, type InsightDef } from '../data/insights';
@@ -154,8 +155,9 @@ export function insightShare(by: Player, enemy: Enemy): number {
   return k && k.on && lasts(id, k) ? 1 + INSIGHT_DEFS[id]!.bonus : 1;
 }
 
-/** some budget used since the profile was last saved (saved as the wave ends, not at every hit) */
-let usedUnsaved = false;
+/** the profile and its slot with some budget used since it was last saved (saved as the wave ends, not at every hit;
+ *  none: nothing unsaved): kept, so a save after a switch of slot or hero writes the profile that used it */
+let usedUnsaved: { profile: Profile; slot: number } | null = null;
 
 /** The local hero dealt `enemy` `dealt` (combat/damage.ts, after the hit, the damage it took): it's met, and its
  *  Insight, on, has that much of its budget used, running out at its budget (off then, to be studied again). */
@@ -173,13 +175,21 @@ function useUp(id: EnemyId, dealt: number): void {
   const k = known(id), budget = INSIGHT_DEFS[id]?.budget ?? 0;
   if (!k || !k.on || !lasts(id, k) || dealt <= 0) return;
   k.used += dealt;
-  usedUnsaved = true;
+  usedUnsaved ??= { profile: G.profile, slot: saveSlot() };
   if (k.used < budget || insightsPlant.neverEnds) return;
   // (run out: off, and to be studied again)
   k.used = budget;
   k.on = false;
-  usedUnsaved = false;
+  usedUnsaved = null;
   save();
+}
+
+/** The foe the local hero last began to study (the study corner's plate shows it), or none. */
+export const lastStudied = (): EnemyId | null => (G.profile.insights?.last as EnemyId | undefined) ?? null;
+
+/** `id` begun to study: kept as the last studied (saved with the study's learning, or the next save). */
+export function noteStudied(id: EnemyId): void {
+  insightsOf().last = id;
 }
 
 /** Whether the local hero has used the scroll shelf yet (its first-visit highlight shows until he has). */
@@ -193,7 +203,7 @@ export function markShelfSeen(): void {
   saveProfile(G.profile);
 }
 
-/** `id` met in a run (struck, or striking him) */
+/** `id` met in a run (struck by him) */
 export function met(id: EnemyId): void {
   const s = insightsOf();
   if (s.met.includes(id)) return;
@@ -202,14 +212,23 @@ export function met(id: EnemyId): void {
   saveProfile(G.profile);
 }
 
-/** The budget used since the last save kept, as a wave ends or he falls. */
+/** The budget used since the last save kept: as a wave ends or he falls, as the page is hidden or closed (a run's
+ *  tab closed mid-wave lost what its hits had used), and as a room is shown (a run left for the village). */
 function keepUsed(): void {
   if (!usedUnsaved) return;
-  usedUnsaved = false;
-  save();
+  const { profile, slot } = usedUnsaved;
+  usedUnsaved = null;
+  saveProfile(profile, slot);
+  emit('insightsChanged');
 }
 
 on('waveCleared', keepUsed);
+on('roomShown', keepUsed);
+// (the fight's server, src/headless, loads this in Node: no page there)
+if (typeof document !== 'undefined') {
+  addEventListener('pagehide', keepUsed);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepUsed(); });
+}
 on('playerDied', (p) => { if (p.local) keepUsed(); });
 // (a boss seen to fall is met, whoever dealt the blow)
 on('enemyKilled', (e) => {

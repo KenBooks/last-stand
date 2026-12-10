@@ -7,7 +7,7 @@
 // the maps (`maps.ts`), the materials (`materials.ts`), the geometry and bones (`geometry.ts`), the lights
 // (`lights.ts`), the kinds of see-through (`seeKinds.ts`), the particles (`sprites.ts`), the foes drawn as one
 // (`bodies.ts`) and the frame's globals (`globals.ts`). Here: a frame drawn or written down.
-import type { Material, Mesh, Node, PerspectiveCamera, VolumeTexture, World } from './api/index.ts';
+import type { Material, Mesh, Node, PerspectiveCamera, Texture, VolumeTexture, World } from './api/index.ts';
 import type { Engine, InitOutput } from './pkg/bulwark';
 import { writeOutlined } from './outlined';
 import type { LookHost } from './index';
@@ -81,6 +81,11 @@ export class Bridge {
   readonly held: Core['held'];
   /** what's handed over ahead of its first frame (`ahead.ts`) */
   readonly ahead: Ahead;
+  /** A harness's: whether the engine holds a map of `texture` now (`lab knownlands`, `lab foeplates`). */
+  mapHeld(texture: Texture): boolean {
+    return this.maps.holds(texture);
+  }
+
   /** A harness's: the meshes handed to the engine since it was set (`lab rustcheck`: every foe of a fight drawn). */
   watched: Set<Node> | null = null;
 

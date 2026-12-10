@@ -293,11 +293,20 @@ export function plateLayout(cx: Ctx, foe: EnemyId, source: Source | null): Plate
   return { title, line, figure, parts: laid.map((l) => partLaid(cx, l)) };
 }
 
+/** How the figure of `source` is engraved for a plate `w` px wide: its scale and its pad (plate px). */
+export function engravedAt(source: Source, w: number): { scale: number; pad: number } {
+  const k = w / PAGE.w;
+  return { scale: placed(source).scale * k, pad: Math.round(PAD * k) };
+}
+
 /**
  * The whole plate of `foe` drawn onto `cx` (`w` by `h` px, parchment already laid by the caller): `source` its
- * picture read for engraving (`engravingSource`), or null while it's being made (its frame and words alone).
+ * picture read for engraving (`engravingSource`), or null while it's being made (its frame and words alone), and
+ * its figure engraved already at `engravedAt`'s scale (`engraved`: none, engraved here in one task).
  */
-export function drawFoePlate(cx: Ctx, w: number, h: number, foe: EnemyId, source: Source | null): void {
+export function drawFoePlate(
+  cx: Ctx, w: number, h: number, foe: EnemyId, source: Source | null, engraved?: HTMLCanvasElement,
+): void {
   const k = w / PAGE.w;
   cx.save();
   cx.scale(k, h / PAGE.h);
@@ -311,7 +320,8 @@ export function drawFoePlate(cx: Ctx, w: number, h: number, foe: EnemyId, source
     ground(cx, at);
     cx.save();
     cx.setTransform(1, 0, 0, 1, 0, 0);
-    cx.drawImage(engrave(source, at.scale * k, Math.round(PAD * k)), Math.round(at.x * k), Math.round(at.y * k));
+    const figure = engraved ?? engrave(source, at.scale * k, Math.round(PAD * k));
+    cx.drawImage(figure, Math.round(at.x * k), Math.round(at.y * k));
     cx.restore();
     cx.fillStyle = INK;
     cx.strokeStyle = INK;

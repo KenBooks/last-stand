@@ -8,7 +8,8 @@
 // budget bars (`insightsBars.ts`), and the foe's guide page with what its books told. Two to four partners' books
 // never at one spot; each book's take is Hollis's beats in Hollis's order. Each fault planted by `--canary` must be
 // caught.
-import { boundsOf, Vec3 } from './sceneApi.ts';
+import { boundsOf, Vec3, type Node } from './sceneApi.ts';
+import { isWeapon } from './strike';
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import { spawnEnemy } from '../../../src/entities/spawner';
@@ -136,13 +137,37 @@ async function intoLibrary(lab: Lab, problems: string[]): Promise<void> {
   if (objectNear() !== shelf) problems.push(`at the scroll shelf the object near is ${objectNear()?.id ?? 'none'}`);
 }
 
-/** Whether the weapon he holds still shows on his model (its tip and all it hangs from shown). */
-function weaponShown(): boolean {
-  const tip = G.player.model.weaponTip ?? G.player.model.tip;
-  if (!tip) return false;
-  let shown = tip.visible;
-  for (let up = tip.parent; up; up = up.parent) {
-    if (!up.visible) shown = false;
+/** Whether a node is drawn: it and all it hangs from shown. */
+function drawnWhole(node: Node): boolean {
+  for (let at: Node | null = node; at; at = at.parent) {
+    if (!at.visible) return false;
+  }
+  return true;
+}
+
+/** The way from `hand` down to `part` (`hand`'s child first), or none where `part` isn't under it. */
+function pathUnder(part: Node, hand: Node): Node[] {
+  const path: Node[] = [];
+  for (let at: Node | null = part; at && at !== hand; at = at.parent) path.unshift(at);
+  return path;
+}
+
+/** The name of a weapon he holds that still shows on his model, or null: a mesh drawn (it and all it hangs from
+ *  shown) under either hand, not of the hand itself (`drawnHand`), under a named weapon (`isWeapon`) or a thing a hand
+ *  holds (the staff, the bow). Read off his model's tip, the warrior's is a joint of his hand, shown whatever he holds;
+ *  read off whatever a hand holds, his grip's joint, shown with its weapons hidden under it. Meshes alone are drawn. */
+function weaponShown(): string | null {
+  const joints = G.player.model.joints;
+  if (!joints) return null;
+  let shown: string | null = null;
+  for (const hand of [joints.handL, joints.handR]) {
+    hand.traverse((part) => {
+      if (shown || !('geometry' in part) || !drawnWhole(part)) return;
+      const path = pathUnder(part, hand);
+      if (path.some((node) => node.userData.drawnHand === true)) return;
+      const named = path.find((node) => isWeapon(node));
+      shown = named ? named.name : `${path.map((node) => node.name || '?').join('/')} in ${hand.name || 'a hand'}`;
+    });
   }
   return shown;
 }
@@ -159,7 +184,7 @@ async function walkTo(lab: Lab, src: Source, watch: BookWatch): Promise<boolean>
       if (frames === 1) trail.push(`(his route ${routeSaid()})`);
       if (frames++ % TRAIL_EVERY === 0) trail.push(placeSaid(G.player.pos.x, G.player.pos.z));
       watch.sample(studying());
-      if (studying()?.phase === 'walk' && weaponShown()) watch.armedWalking++;
+      if (studying()?.phase === 'walk' && weaponShown() !== null) watch.armedWalking++;
       return studying()?.phase === 'read' || !studying();
     }, WALK_MOST, 'never reached');
   } catch {
@@ -287,8 +312,8 @@ async function readBook(lab: Lab, k: number, watch: BookWatch, moments: Pictured
     return false;
   }
   lines.push(`book ${k + 1}: ${said(src)}, `
-    + `${weaponShown() ? 'his weapon still shown' : 'his weapon put away'}`);
-  if (weaponShown()) problems.push(`book ${k + 1}: his weapon still shows while he reads`);
+    + `${weaponShown() !== null ? `his weapon still shown (${weaponShown()})` : 'his weapon put away'}`);
+  if (weaponShown() !== null) problems.push(`book ${k + 1}: his weapon still shows while he reads (${weaponShown()})`);
   if (k === 0) {
     await lab.step(60, () => { watch.sample(studying()); return {}; });
     judgeHold(studying()!, lines, problems);

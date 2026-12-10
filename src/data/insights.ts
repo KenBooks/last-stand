@@ -41,7 +41,7 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
   barkhulk: {
     bonus: 0.07, budget: 84000, read: 34, books: 3,
     facts: [
-      'Its bark is a hand thick, but the seams where its limbs bend are soft green wood: blows that land there bite deep.',
+      'Its bark is a hand thick, grown ring on ring like any oak\'s: one felled in the old days counted four hundred.',
       'The vine it sends is part of its own root. While the vine creeps, the Hulk itself is rooted and cannot turn to slam.',
       'Rangers of old cut the vine near its tip: a dash across it, not away from it, is what frees you.',
     ],
@@ -51,7 +51,7 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
     facts: [
       'The bells were cast for the ossuary\'s chapel; the ghosts that hold them are the bell-ringers who never left.',
       'A bell must swing back before it tolls. Count the swing, and step in the moment after the ring fades.',
-      'Its bronze is cracked: struck while it is still ringing, it loses its voice for a breath.',
+      'Its bronze cracked the night the chapel fell, and every toll it rings since is half a note flat.',
     ],
   },
   brute: {
@@ -66,7 +66,7 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
     bonus: 0.05, budget: 52500, read: 26, books: 3, beatenBy: ['cantor'],
     facts: [
       'The Cantor was the ossuary\'s choirmaster. Its bell-heart still keeps the old hours, and it sings on the hour it died.',
-      'Its ward is woven from the two bells\' tolls: with one bell silent, the ward is half as thick.',
+      'Its ward is woven from the two bells\' tolls, the old chapel\'s hymn sung round and round without an end.',
       'When its ribs open after a cast, the bell-heart is bare and every blow rings straight through it.',
     ],
   },
@@ -74,8 +74,8 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
     bonus: 0.05, budget: 72000, read: 26, books: 3, beatenBy: ['colossus'],
     facts: [
       'The Colossus is hollow: a shell of crypt stone round a void that calls the Voidlings home to it.',
-      'Its magma bolts are its own heat spilling out. After two volleys it must cool, and closes in to slam.',
-      'The stone of its legs is the oldest and the most cracked: heroes who struck low wore it down fastest.',
+      'Its magma bolts are its own heat spilling out: the fire that hollowed it still burns where its heart should be.',
+      'The masons who raised the crypt never cut its stone. The ossuary\'s records say only that it walked in one night.',
     ],
   },
   husk: {
@@ -83,14 +83,14 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
     facts: [
       'Husks are the crypt\'s old dead, raised hollow: no heart beats in them, so they never tire and never flee.',
       'Its long reach comes from arms that have stretched in death. The arm rises a full breath before it falls.',
-      'A husk turns slowly once it has begun to swing: step past its shoulder and the blow falls on nothing.',
+      'The wrappings they wear were their burial linen. Some still carry the names their families stitched there.',
       'They follow the loudest thing they hear. In a fight that is the hero swinging, so they come straight on.',
     ],
   },
   imp: {
     bonus: 0.1, budget: 19500, read: 52, books: 4,
     facts: [
-      'Voidlings are torn from the dark between places. Away from their pack they lose heart and their claws grow weak.',
+      'Voidlings are torn from the dark between places, and they come through it together: none was ever seen alone.',
       'They are light as dry leaves: every blow throws them, and a thrown Voidling must find its feet before it claws again.',
       'A pack circles to close a ring round its prey. A wall at your back leaves them half a ring to fill.',
       'Their hide is thin as smoke. A blow that would scratch a husk cuts a Voidling clean through.',
@@ -100,16 +100,16 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
     bonus: 0.09, budget: 43500, read: 46, books: 4,
     facts: [
       'Mossbacks are grazers of the deep wood that learnt to hunt; the moss on their backs is centuries thick.',
-      'The moss soaks up blows on its back. Struck from the front, where the hide is bare, it is far softer.',
+      'Herbalists of the village once scraped its moss for poultices, from Mossbacks that had died of age.',
       'It plants its forefeet before every swing: when they dig in, step back out of its reach.',
-      'They tire on long chases. A Mossback that has walked far swings slower, and its wind-up grows longer.',
+      'Ferns and toadstools grow in the moss of the oldest ones, so a Mossback standing still is taken for a mound.',
     ],
   },
   rootmother: {
     bonus: 0.05, budget: 55500, read: 26, books: 3, beatenBy: ['rootmother'],
     facts: [
       'The Rootmother is older than the Thornwood: every tree in it grew from a seed she let fall.',
-      'Each branch she throws is torn from her own crown. As her crown thins, so does her aim.',
+      'Each branch she throws is torn from her own crown, and each grows back by the next spring.',
       'Her heart opens to breathe. Strike it then, and the whole tree shudders down to its roots.',
     ],
   },
@@ -135,7 +135,7 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
     facts: [
       'The Elder Thornheart is the oldest tree of the wood to wake. Its roar is the sound of its roots tearing loose.',
       'Its spore volleys come in pairs, the second aimed where you are going: change your step between them.',
-      'Its bark splits after a slam. The wood beneath is green and soft for a moment before it closes again.',
+      'The woodcutters of the village marked its trunk with an axe once, generations ago. The scar is still there.',
     ],
   },
   thornling: {
@@ -161,7 +161,7 @@ export const INSIGHT_DEFS: Partial<Record<EnemyId, InsightDef>> = {
       'Rift Witches were the village\'s own seers, who looked too long into the void and stepped through it.',
       'She blinks only from what comes at her face. A blow from her side or while she casts lands every time.',
       'Her orbs lead your run. Stop, or turn back, as her arms rise, and they fly past where you would have been.',
-      'Each blink costs her. A witch that has just blinked is slow to blink again.',
+      'The village still keeps the seers\' bowls, though nobody has looked into one since the last of them went.',
     ],
   },
 };

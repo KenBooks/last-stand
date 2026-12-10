@@ -4,6 +4,7 @@
 // off the window's right ("…and you s", "3 books, ~3", Leave past its edge), and "a hover card" with the foe.
 import { realWait, type Lab, type Pictured, boxOf, revealOf } from './lab';
 import { wordsCut } from '../../../src/ui/kit/press';
+import { followAll } from '../../../src/ui/kit/sheetDirty';
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { HOUSES } from '../../../src/data/houses';
@@ -38,7 +39,12 @@ export function listFits(lines: string[], problems: string[], canary = false): v
   try {
     readFit(lines, problems);
   } finally {
-    old?.remove();
+    // (the kit follows its screens' own elements, not a style put in the page's head and taken out again: left so,
+    // it drew the list as wide as the plant made it, and the card's hover after aimed at a row 339 px off the window)
+    if (old) {
+      old.remove();
+      followAll();
+    }
   }
 }
 

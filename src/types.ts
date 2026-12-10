@@ -389,7 +389,9 @@ export interface Profile {
   insights?: { met: string[];
     known: Record<string, { used: number; on: boolean; studied: number; waves?: number }>;
     /** the scroll shelf has been used once: its first-visit highlight is off (game/study.ts) */
-    shelfSeen?: boolean };
+    shelfSeen?: boolean;
+    /** the foe he last began to study, which the study corner's plate shows (world/plateShown.ts) */
+    last?: string };
 }
 
 // ---------------------------------------------------------------------------

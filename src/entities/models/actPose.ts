@@ -54,7 +54,7 @@ const _fx = new Vec3(), _fy = new Vec3(), _fz = new Vec3(), _basis = new Mat4();
 const _tmp = new Vec3(), _hang = new Vec3(), _handAt = new Vec3(), _headAt = new Vec3(), _lookAt = new Vec3();
 const _pole = new Vec3(), _fingers = new Vec3(), _palm = new Vec3();
 const _qa = new Quat(), _qb = new Quat(), _qp = new Quat(), _qr = new Quat(), _turnBy = new Quat(), _to = new Quat();
-const _wantSpin = new Vec3(), _axis = new Vec3();
+const _wantSpin = new Vec3(), _axis = new Vec3(), _reachTo = new Vec3(), _inv = new Quat();
 const posed = new Map<Node, Quat>();
 
 /** a hand's turn in his frame: its fingers along `fingers`, its palm facing `palm` (Hollis's `handTurn`) */
@@ -128,7 +128,7 @@ export function poseByAct(j: Joints, hands: { L: Hand; R: Hand }, eyes: readonly
   for (const e of eyes) e.rotation.set(-st.look.pitch * 0.15 + 0.05, st.look.yaw * 0.1 + lines, 0);
   j.root.updateMatrixWorld(true);
   // --- his arms: each hand hanging at his side, or gone to its aim ---
-  const inv = new Quat().copy(j.root.getWorldQuaternion(_qb)).invert();
+  const inv = _inv.copy(j.root.getWorldQuaternion(_qb)).invert();
   for (const [shoulder, elbow, hand, aim, reach, sd] of [
     [j.shoulderL, j.elbowL, j.handL, act.handL, act.reachL, 1], [j.shoulderR, j.elbowR, j.handR, act.handR, act.reachR, -1],
   ] as const) {
@@ -143,7 +143,7 @@ export function poseByAct(j: Joints, hands: { L: Hand; R: Hand }, eyes: readonly
       _handAt.add(_tmp.set(sd * 0.1, 0, 0.08).multiplyScalar(Math.sin(Math.PI * k)));
     }
     _pole.set(sd * 0.25, -1, -0.35);
-    reachArm(shoulder, elbow, P.upperL, P.foreL, j.chest.worldToLocal(j.root.localToWorld(_handAt.clone())), _pole, 1, 0.08);
+    reachArm(shoulder, elbow, P.upperL, P.foreL, j.chest.worldToLocal(j.root.localToWorld(_reachTo.copy(_handAt))), _pole, 1, 0.08);
     j.root.updateMatrixWorld(true);
     // (hanging: fingers down, the palm in to the thigh; at its aim, as the aim has it, by way of a hand held out, palm
     // down and fingers ahead)
@@ -234,7 +234,8 @@ function holdAsDrawn(j: Joints, hands: { L: Hand; R: Hand }, act: ScholarAct, st
       o.quaternion.copy(followedNow[side][i].slerp(o.quaternion, e));
       const last = st.heldWas.get(o);
       if (last) o.quaternion.copy(_qr.copy(last).rotateTowards(o.quaternion, HOLD_TURN * dt * 60));
-      st.heldWas.set(o, o.quaternion.clone());
+      if (last) last.copy(o.quaternion);
+      else st.heldWas.set(o, o.quaternion.clone());
       st.was.get(o)?.copy(o.quaternion);
     });
   });

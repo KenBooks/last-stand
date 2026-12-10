@@ -538,7 +538,7 @@ function roomParts(): Part[] {
     build() {
       room.showAll();
       const swap: Swap = { show: room.group, get hide() { return shownNow(); }, alone: lampsLetGo };
-      return { compile: [swap.show], objects: [], drawn: [], swap, outlined: [], done: () => undefined };
+      return { compile: [swap.show], objects: [], drawn: [], swap, outlined: [], done: () => room.warmed?.() };
     },
   }));
 }

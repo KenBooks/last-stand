@@ -23,9 +23,10 @@ import type { VillageObject } from '../../data/village';
 import { buildRoomParchment } from '../parchments';
 import { buildCirclet } from '../trophies/circlet';
 import { scholarRounds, type Rounds } from '../scholarRounds';
-import { buildStudy, study } from '../studyBooks';
+import { buildStudy, study, studyHidden } from '../studyBooks';
 import { buildScrollShelf } from '../scrollShelf';
-import { hangKnownLands, readyKnownLands } from '../knownLands';
+import { hangKnownLands, letChartGo } from '../knownLands';
+import { letPlateGo } from '../plateShown';
 import { chairSeat } from '../seats';
 import { joinParts, seatWoods } from '../stool';
 import {
@@ -415,9 +416,6 @@ function dustingCloth(M: Mats): Mesh {
 }
 
 /** The library: built into `group`. */
-/** What the room needs before it's built (world/houses.ts awaits it): the chart's picture decoded. */
-export const ready = readyKnownLands;
-
 export function build(group: Node): Room {
   const id: RoomId = 'library', b = begin(id, group, 2718), { g, M, rng } = b;
   const [hx, hz] = HOUSES[id].half, high = HOUSES[id].high;
@@ -660,6 +658,13 @@ export function build(group: Node): Room {
     held.visible = openHeld.visible = cloth.visible = true;
     studyShown();
     for (const m of scholar?.parts ?? []) if (/ standing$|^scholar robe/.test(m.name)) m.visible = true;
+  };
+  // (after that draw: the study's books hidden again, a closed one stood at the room's middle as a white block till a
+  // study used its slot; the chart's and the plate's maps let go till the room is shown)
+  room.warmed = () => {
+    studyHidden();
+    letChartGo();
+    letPlateGo();
   };
   return room;
 }

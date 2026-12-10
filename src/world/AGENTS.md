@@ -77,7 +77,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `door.ts`, `doorFaces.ts`, `doorGlow.ts`, `doorIron.ts`, `doorKit.ts`, `doorLook.ts`: the houses' doors, both faces, each house's style, their own look and their glow near the hero: read [`docs/agents/doors.md`](../../docs/agents/doors.md) before changing a door (what shone through or off it, what each part costs, `lab doors`).
 - `doorways.ts`: under the Rust engine the cull is run round its frame by `cullForEngine` (three's hooks on the scene's render aren't run there: `src/engine/AGENTS.md`); what it leaves out casts no sun shadow in that frame.
 - `doorways.ts`: what a doorway hides, for every building walked into whose walls stand whole round it. Each declares its doorway as data (`Doorway`: its sill, the way out, its width, height and the wall's depth, the building's box, its room and what's inside; `whole()`, whether its walls and roof are drawn whole now) and adds it (`addDoorway`): with the camera inside, what stands outside is drawn only where the doorway shows it; from outside, what's inside. The hall of heroes' is `hallPortal.ts`, all of its own it has. A new building walked into adds its doorway and is culled with no code of its own, held to the frame drawn whole from every stand by `lab village --only sweepWithinBudgets`.
-- `foeEngraving.ts`, `foePlate.ts`, `plateShown.ts`: the library's bestiary plate (#964), one for every foe that can be studied, shown for the study picked (`studyChanged`) on the plate over the scroll shelf. Each figure is engraved from the guide's picture of the foe's own model (`portraitAlone`): an outline placed by the matte's distance from its half, inner edges from the tone's thinned Sobel, three sets of hatching bent by the tone and a faint wash, all drawn per pixel at the plate's scale (from Victor's picture of the old one: "blurry", labels unreadable, "flat blobs, a plain stroke tail"). The picture's alpha is graded, 0.3 to 0.7 inside dark bodies, so it's remapped (`MATTE`) before the cut: cut at 0.5 the stag's legs and antlers went. Pieces under 4% of the largest are stray particles and dropped (`keepTheBody`), and the matte is smoothed once (twice lost the claws). Each part's line starts at the figure's outermost edge on its row (`nearestEdge`) and runs level to its words, its column laid out so none overlap (`laidParts`); the words are `data/foePlates.ts`. The canvas is 896 by 1040: 3.6 MB on the GPU, 4.7 MB with its mips, one plate drawn again for each foe (the old hand-drawn 600 by 700 was 1.7 MB and read 0.82 texels a pixel at 2160 px). Until a foe's picture is made the old plate stays up. `lab foeplates` judges every plate flat and the plate on the wall where it's read.
+- `foeEngraving.ts`, `foePlate.ts`, `plateShown.ts`: the library's bestiary plate (#964), engraved from the
+  guide's picture of each foe: [`docs/agents/insights.md`](../../docs/agents/insights.md)'s The library's
+  pictures. `lab foeplates`.
 - `gemTray.ts`: Odo's stones lie on a silver salver on his counter, on a burgundy velvet pad, one in the middle and
   six round it, tables up (from Kenneth's play of #1114: "they are a little small, maybe they should be placed on a
   silver plate or something, just laying on the counter"). In a dark wooden bowl sunk in the counter, heaped and half
@@ -95,15 +97,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   line along the planks (from Kenneth's play: magenta and gold streaks round the gems and the crown's stand; main's
   too). With no normal map it read as one soft highlight, which named the cause. `lab odogems` pictures both tops.
 - `houseScene.ts`: a house of two rooms (the Homestead's Hall of Records and living room) joined into one scene, its walls, obstacles and seats in the inner room's frame, the walls between cut away together: [`docs/agents/village-rooms.md`](../../docs/agents/village-rooms.md)'s A house of two rooms. What a room builds that reads the world is told again once the room is moved: its fires by `firesMoved` (`fire.ts`), without which the Hall of Records' hearth stood dark from #1076, its flames' shader, its coals' glow and its sparks told a place 7.8 m back in the living room (`lab village --only firesWhereTheyStand`).
-- `knownLands.ts`: the chart of the Known Lands on the library's east wall is Kenneth's own map, a picture shipped
-  as it is (`pictures/known-lands.webp`, the owner's exception to "everything is procedural": `pictures/AGENTS.md`),
-  decoded before the room is built (the library's `ready`, which `houses.ts` awaits for any house that exports one).
-  It's a `writing` plane, so the engine draws it at the screen's pixels as other lettered things, framed to its own
-  shape (0.785 by 1 m, 1024 by 1304: no stretch). Its material is a little lit (0.15) and mostly its own glow (0.95,
-  its picture as the glow map): lit by the room alone the hearth drew it dark and orange. Through the eyes it still
-  reads warmer and dimmer than the picture with no room light at all (the grade and the eye adapting to a frame it
-  fills); the room's light itself moves it 1 to 3%. Its frame's foot stands 15 cm over the wainscot's rail: at 5 cm a
-  sliver of lit plaster read as a gap under it. `lab knownlands` measures it.
+- `knownLands.ts`: the chart of the Known Lands on the library's east wall, Kenneth's map (`pictures/`):
+  [`docs/agents/insights.md`](../../docs/agents/insights.md)'s The library's pictures. `lab knownlands`.
 - `navigation.ts`: a field's heap holds each entry's cost as it was pushed (`heapCost`), and an entry whose cell has
   got cheaper since is passed over as it pops (#1243). Ordered by `cost[cell]`, which a later relaxation lowers in
   place, the heap's order broke: cells popped early, were expanded at a cost not yet final and expanded again, never
@@ -132,18 +127,8 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `village.ts`: the terrace's stair is its own granite, matte (`stairGranite`, `STAIR_ROUGH`): in the granite's own roughness (its map's 0.34 to 0.58, polished) the top step's tread, seen at night from inside the hall through its door, caught the stair's two lamps as one highlight thrown back at the camera (the engine's light cache keeps their light from one direction, between them) and stood as a bright line far past the paving before it, blown out white (#946, from play: "at night, the top step lights up too bright, not sure where it's from"). With every lamp in the frame's own loop (`--tune rust.lightCache=0`) it read half as bright, and matte it reads under the paving. `npm run lab -- village --only stepPlainAtNight`: 47 to 71% of the tread's points blown out on main, none now; `--canary` polishes it again.
 - `village.ts`: a cottage's chimney (`chimneyStack`, `CHIMNEY`) is its stack, a coping-stone corbel, neck and cap, a bed of mortar round the flue's sooty mouth (no pots: Victor had them taken off), and lead flashing sheared to the slope; **only the stack casts a shadow**. With every part casting, the sun's shadow pass over the village went from 69 draws more to 255 and some 250k triangles more (`lab rust --village`), though the parts are some 300 triangles a chimney: keep a still part's small details off the shadows. The lead is a smooth material of its own: tinted coping, its pits read as a pale concrete curb at noon.
 - `villageTreesSeen.ts`: where the village's trees stand, kept as its build places them (`seeVillageTrees` from `village.ts`), for the minimap to draw their crowns (`ui/villageMinimap.ts`): the trees are placed by the village's own stream, and the minimap can't place them again without moving every prop placed after them. The minimap's plan is drawn again once they come (it may be drawn under the loading screen first).
-- `walkPath.ts`: a house's room has a grid of quarter-metre cells and keeps a body 0.08 m off what stands in it
-  (`ROOM_CELL`, `ROOM_MARGIN`), the village half-metre cells and its 0.25 m: in the library the village's closed every
-  aisle by its east shelves and sealed the scroll shelf into a pocket of its own. A walk starts from the nearest open
-  cell the body steps to straight, nothing between (`wayFrom`): from where no cell was open (close by a desk), the
-  nearest one on the desk's far side saw the spot, and he walked straight into the desk. A step away from what the
-  body already stands against counts as clear (`stepClear`): asked as `lineClear` asks, a hero at a shelf book's stand,
-  nearer the case than the margin, stepped nowhere, found no way and walked straight at his next book, past the
-  library's hearth into a gap narrower than he is. A body that walks (`Obstacle.moves`: Brother Hollis up from his
-  table) is left out of the grid and the first step: in it, Hollis stood in the aisle as a study's walk began closed
-  the only way to the east shelves, and the hero walked straight along the case into the stool by it (`lab insights`,
-  its fourth book every run). `reaches` says whether a spot has a way to it (the study's shelf
-  spots, `game/studyBooks.ts`).
+- `walkPath.ts`: a house's room's walk grid (quarter-metre cells, a 0.08 m margin), where a walk starts
+  from, and what it leaves out: [`docs/agents/insights.md`](../../docs/agents/insights.md)'s The walk in a room.
 - `wall.ts`: a ray enters a part where it enters the part's box (`Part.box`, the world's axes; its sphere first, quicker
   to miss), and the parts are met in that order until the next is entered past a surface met. By the sphere alone, a
   room's walls (each run of plaster, panel, rail and skirting as long as the room round its middle) were entered at 0

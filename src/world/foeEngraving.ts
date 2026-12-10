@@ -203,21 +203,54 @@ function hatched(k: number, x: number, y: number, dark: number, bend: number): n
   return covered(away, LINE_HALF.least + weight * LINE_HALF.grows);
 }
 
+/** how many of the engraving's rows a slice draws (`engraveInSlices`): at the plate's scale a row is some 600 px of
+ *  ten reads each, and the whole figure, drawn in one task, held the page 100 to 300 ms as a study began */
+const ROWS_A_SLICE = 24;
+
+/** An engraving under way: its canvas, its pixels and how it's read. */
+interface Engraving { canvas: HTMLCanvasElement; image: ImageData; width: number; height: number }
+
+/** The canvas an engraving of `source` at `scale` with `pad` px round it is drawn into. */
+function engravingOf(source: Source, scale: number, pad: number): Engraving {
+  const width = Math.ceil(source.box.w * scale) + pad * 2;
+  const height = Math.ceil(source.box.h * scale) + pad * 2;
+  const canvas = canvasOf(width, height);
+  return { canvas, image: ctx2d(canvas).createImageData(width, height), width, height };
+}
+
 /**
  * The foe engraved at `scale` plate px a picture's pixel, its box `source.box` filling the canvas returned (its size
- * the box's times `scale`, with `pad` px round it): ink alone, on nothing.
+ * the box's times `scale`, with `pad` px round it): ink alone, on nothing. In one task: the game's plate is
+ * engraved in slices (`engraveInSlices`).
  */
 export function engrave(source: Source, scale: number, pad: number): HTMLCanvasElement {
+  const made = engravingOf(source, scale, pad);
+  engraveRows(source, scale, pad, made, 0, made.height);
+  ctx2d(made.canvas).putImageData(made.image, 0, 0);
+  return made.canvas;
+}
+
+/** `engrave` a slice of rows at a time, `pause` awaited between them (the page drawing its frames meanwhile). */
+export async function engraveInSlices(
+  source: Source, scale: number, pad: number, pause: () => Promise<void>,
+): Promise<HTMLCanvasElement> {
+  const made = engravingOf(source, scale, pad);
+  for (let from = 0; from < made.height; from += ROWS_A_SLICE) {
+    engraveRows(source, scale, pad, made, from, Math.min(made.height, from + ROWS_A_SLICE));
+    await pause();
+  }
+  ctx2d(made.canvas).putImageData(made.image, 0, 0);
+  return made.canvas;
+}
+
+/** The engraving's rows `from` to `to` (not taking `to`) inked into its pixels. */
+function engraveRows(source: Source, scale: number, pad: number, made: Engraving, from: number, to: number): void {
   const { grids, box } = source;
   const { w: gw, h: gh, alpha, tone, edge } = grids;
-  const width = Math.ceil(box.w * scale) + pad * 2;
-  const height = Math.ceil(box.h * scale) + pad * 2;
-  const canvas = canvasOf(width, height);
-  const cx = ctx2d(canvas);
-  const image = cx.createImageData(width, height);
-  const out = image.data;
+  const { width } = made;
+  const out = made.image.data;
   const step = 1 / scale;
-  for (let py = 0; py < height; py++) {
+  for (let py = from; py < to; py++) {
     const sy = box.y + (py + 0.5 - pad) * step;
     for (let px = 0; px < width; px++) {
       const sx = box.x + (px + 0.5 - pad) * step;
@@ -247,8 +280,6 @@ export function engrave(source: Source, scale: number, pad: number): HTMLCanvasE
       out[o + 3] = Math.round(ink * 255);
     }
   }
-  cx.putImageData(image, 0, 0);
-  return canvas;
 }
 
 /** The silhouette's outermost point on the row `y` (plate px of `engrave`'s canvas), from the left or the right, or

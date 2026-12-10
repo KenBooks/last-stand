@@ -94,6 +94,9 @@ export interface Room {
   /** every part shown, the cut away walls and the trophies not yet won among them (a warm-up's draw: a hidden mesh
    *  compiles nothing) */
   showAll(): void;
+  /** after the warm-up's draw of every part (`showAll`): what only that draw showed hidden again, and what's kept on
+   *  the GPU only while the room is shown let go (the library's study books, its chart and plate) */
+  warmed?(): void;
   /** the house of records' boards written and its trophies hung (none in the tavern) */
   showRecords?(shown: RecordsShown): void;
   /** the house of records' trophy places as they stand: each one's kind, the boss whose trophy takes it (none yet for a
