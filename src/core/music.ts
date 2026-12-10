@@ -19,9 +19,9 @@ import cavePulse from '../audio/music/cave-deep-stone-pulse.mp3?url';
 import ruinsAwakening from '../audio/music/ruins-awakening.mp3?url';
 import chamberAwakening from '../audio/music/chamber-awakening.mp3?url';
 
-export type { TrackShown, Piece } from './musicTrack';
-
-/** each track whole, for a browser that can't decode its chunks */
+/** the music's level under the effects' */
+export const MUSIC_LEVEL = 0.32;
+const LEVEL = MUSIC_LEVEL;
 const URLS: Record<TrackId, string> = {
   'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
   'crypt-motif': cryptMotif, 'cave-shaft-of-light': caveShaft, 'cave-deep-stone-pulse': cavePulse,
