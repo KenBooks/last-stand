@@ -127,8 +127,28 @@ place, never at the end.
   Swung 1.3 rad the ranger's bow still showed 3059 pixels as it went, 0.8 rad 21521; 1.6 rad clears every hero's.
   Swung evenly in 0.4 s the fighter's axe was seen moving 4 frames, as a review saw it ("the axe vanishes on opening
   and snaps into view on closing"); eased in over 0.5 s, 10 each way, slowly over 7 and out at the screen's foot in 2
-  (the bow 17). Its readings print each frame's pixels in thousands where it's seen moving. Its canary is none of the swing (`mapLower.swing` 0). The held map's frames are counted past the
-  swing (`SWING_FRAMES`, from `LOWER_TIME`), and its pictures, here and in `villageMapHeld`, are named by the frame
+  (the bow 17). Its readings print each frame's pixels in thousands where it's seen moving. Its canary is none of the swing (`mapLower.swing` 0).
+  **How far it turns over** (its head led down: his wrists' tip and his arms' lift, `mapLower.lead`; a review saw
+  the axe and the staff "on a straight vertical rail") is the twist about his eyes' left-right line of what he
+  holds' turn from its turn at rest, over the same frame of a second read with none of the lead, at the most among
+  the frames it still stands up the frame (its highest pixel in the upper three fifths, a tenth of its pixels
+  seen): 21 degrees at the least, every hero 25 and 26. What's seen of a turn is what of it comes before the
+  frame's foot cuts the thing: tipped 0.6 rad as slowly as his arms fell (the first try), the axe read 17 and 18
+  and two reviews saw no difference from none; `--tune "mapLower.lift=0;mapLower.lead=0.85;mapLower.tip=0.6"`
+  plays that try, and must fail on the warrior. Six readings failed first: one pitch held to a limit (the bow
+  reads 76 degrees with no lead, the axe 33); its depth from his eyes (the middle comes nearer either way: 0 cm);
+  the pitch by the last sliver seen (the staff 76 against 76 coming back); the pitch on the frame half its pixels
+  are gone, and what's added with a tenth or two fifths of its pixels seen (a head turned end on shows few pixels
+  without leaving his sight, which is the turn itself: the staff failed at two fifths where its pictures show it
+  turned over most); and its highest pixel alone (a pixel of the grain high in the frame counted frame 29, the
+  axe all but gone and pitched 119 degrees). Its canary is none of the lead.
+  **A two-hander's lower hand** (`uiMapSwapGrip.ts`: the warrior given a Greataxe, his own gear put back after) is
+  read on his right hand's frame while the axe is in his hands, 1.5 cm from its place at rest at the most: each
+  wrist tipped about its own joint, it slid 10.2 cm along the haft (its canary, `mapLower.carry` 0); carried with
+  the haft by the arm's IK it still fell 2.1 cm short till that solve was kept out of the arm's memory
+  (`remember: false`: the warrior's own solve of the next frame started from its elbow); 0.0 and 0.5 now, as the
+  swing alone reads. Its swing is pictured too (`greataxe-going-down-frame-N.png`). The held map's frames are
+  counted past the swing (`SWING_FRAMES`, from `LOWER_TIME`), and its pictures, here and in `villageMapHeld`, are named by the frame
   the lab's clock says they show (`picturedAt`): `lab.screen` steps a frame or more for each, and named by the
   frames asked for, the axe was gone in the picture named frame 12 while it was in sight till frame 20. The held
   map's states hold the village's hour at noon (`HELD_HOUR`): the village follows the player's clock, and the

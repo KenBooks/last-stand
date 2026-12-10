@@ -9,9 +9,14 @@
 // - put away: its pixels on the last frame drawn before it went; back: its pixels on the first frame it's drawn again;
 // - seen moving: the frames it's shown with its pixels more than a tenth off those it shows at rest (as it stood before
 //   the map came, and as it stands once the map has gone), as the review read the fighter's axe gone in 6 frames,
-//   "nearly all of its visible travel within 6 frames", "the axe vanishes on opening and snaps into view on closing".
+//   "nearly all of its visible travel within 6 frames", "the axe vanishes on opening and snaps into view on closing";
+// - turned over: how far it has turned to or from his eyes (about their left-right line) over the same frame of the
+//   swing with his arms' lift and his wrists' tip left out (`mapLower.lead` 0), at the most among the frames it
+//   still stands in the frame's upper three fifths, as the review read the axe and the staff dropping "on a
+//   straight vertical rail" with "almost no pitch toward or away from the camera".
 import { G } from '../../../src/state';
 import { HELD_TIME, LOWER_TIME, setVillageMap } from '../../../src/ui/villageMap';
+import { Quat } from '../../../src/engine/api/index.ts';
 import type { Node } from '../../../src/engine/api/index.ts';
 import type { Lab, Pictured } from './lab';
 import { handPixels, plainFrame } from './uiSkinDark';
@@ -19,7 +24,8 @@ import { handPixels, plainFrame } from './uiSkinDark';
 /** the game's frames a second, as the lab steps them */
 const FRAME_RATE = 60;
 /** the frames of his arms' swing down before the sheet comes, or up after it's gone (`LOWER_TIME` in
- *  `ui/villageMap.ts`): the held map's frames (`uiVillageMapHeld.ts`, `uiVillageMapArms.ts`) are counted from its end */
+ *  `ui/villageMap.ts`): the held map's frames (`uiVillageMapHeld.ts`, `uiVillageMapArms.ts`) are counted from
+ *  its end */
 export const SWING_FRAMES = Math.round(LOWER_TIME * FRAME_RATE);
 /** frames for the map to come out or go away in his hands whole (the swing and the sheet, `HELD_TIME`, and some) */
 const SWAP_FRAMES = SWING_FRAMES + 80;
@@ -38,10 +44,34 @@ const MOVED = 0.1;
 /** the swing pictured every this many frames */
 const PICTURE_EVERY = 3;
 
+/** the least his arms' lift and his wrists' tip must add to its pitch on some frame it still stands up the frame,
+ *  each way (degrees), and how far down the screen its highest pixel may be for a frame to count (`TURNED_ABOVE`, a
+ *  share of the screen's height): what's seen of a turn is what of it comes before the frame's foot cuts the thing.
+ *  Tipped 0.6 rad as slowly as his arms fell, the axe's head was at the frame's foot before the tip came to much
+ *  (17 and 18 degrees added by then), and two reviews saw no difference from none; turned over before his arms
+ *  fall, 25 and 26 on every hero. Six readings failed before this one: one pitch held to a limit (no
+ *  one pitch holds for every hero: the bow is seen through nearly all of the swing, pitched 76 degrees swung at the
+ *  shoulders alone); its pitch at its last sliver in sight (the staff coming back 76 tipped and untipped alike, the
+ *  shaft still seen deep in the swing); how far its middle goes from his eyes (it comes nearer either way, 0 cm);
+ *  its pitch on the frame half its pixels are gone, and what's added while a tenth or two fifths of its pixels are
+ *  seen: a head turned end on shows few pixels without leaving his sight, which is the turn itself (the staff's
+ *  pixels halved at frame 7, where the pictures show it turned over most, and it failed at two fifths) */
+const TURNED_LEAST = 21;
+const TURNED_ABOVE = 0.6;
+/** and the share of its pixels at rest a frame must show to count: a pixel or two of the grain high in the frame
+ *  counted frames it was all but gone (the axe at frame 29, pitched 119 degrees) */
+const TURNED_SEEN = 0.1;
+
 /** its canary: what he held put away where his arms stood, none of the swing */
 export const MAP_SWAP_CANARY = {
   name: 'what he held seen going',
   what: 'his arms not swung down before what he held is put away',
+};
+
+/** its other canary: his arms swung down with none of their lift or his wrists' tip before */
+export const MAP_TIP_CANARY = {
+  name: 'what he held seen arcing',
+  what: 'his arms not lifting and his wrists not tipping what he held over before his arms swing down',
 };
 
 /** what he held as the frames went: its pixels on each frame it was shown, and the frame it went or came back */
@@ -55,12 +85,18 @@ interface Swap {
   where: string;
   /** its pixels at rest: before the map came, or once it had gone */
   rest: number;
+  /** how far it was pitched to or from his eyes against its rest on each frame read (degrees; null: not shown) */
+  pitches: (number | null)[];
+  /** how far down the screen its highest pixel stood on each frame read (a share of its height; null: not shown) */
+  tops: (number | null)[];
 }
 
 /** what of the frame what he held showed: its pixels, and where they lay in words */
 interface Seen {
   pixels: number;
   where: string;
+  /** how far down the screen its highest pixel stands (a share of the screen's height; 1 with none) */
+  top: number;
 }
 
 /** what he held as the map came out and as it went away; null where his hands held nothing */
@@ -68,6 +104,9 @@ export interface SwapRead {
   out: Swap;
   back: Swap;
   things: number;
+  /** its pitch each way with none of his arms' lift or his wrists' tip (`mapLower.lead` 0): what they add is read
+   *  against it */
+  untipped: { out: (number | null)[]; back: (number | null)[] };
 }
 
 /** What hangs from his wrists but his hands: what the map puts out of his sight. */
@@ -89,37 +128,71 @@ function pixelsOf(lab: Lab, things: Node[]): Seen {
   const without = plainFrame(lab);
   for (const thing of things) thing.visible = true;
   const mask = handPixels(plain, without);
-  return { pixels: mask.reduce((sum, pixel) => sum + pixel, 0), where: whereIn(mask, plain.width, plain.height) };
+  const box = boxOf(mask, plain.width, plain.height);
+  return {
+    pixels: mask.reduce((sum, pixel) => sum + pixel, 0),
+    where: whereIn(box, plain.width, plain.height),
+    top: box ? box.top / plain.height : 1,
+  };
 }
 
-/** Where the set pixels of `mask` lie, a canvas `width` by `height` read from its bottom row up, in words (shares
- *  of the screen across from its left and down from its top). */
-function whereIn(mask: Uint8Array, width: number, height: number): string {
-  let left = width, right = -1, top = height, bottom = -1;
+/** the set pixels' reach on a canvas: columns from its left, rows from its top */
+interface PixelBox { left: number; right: number; top: number; bottom: number }
+
+/** The box of the set pixels of `mask`, a canvas `width` by `height` read from its bottom row up; null with none. */
+function boxOf(mask: Uint8Array, width: number, height: number): PixelBox | null {
+  const box: PixelBox = { left: width, right: -1, top: height, bottom: -1 };
   mask.forEach((pixel, at) => {
     if (!pixel) return;
     const x = at % width;
     const down = height - 1 - Math.floor(at / width);
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-    top = Math.min(top, down);
-    bottom = Math.max(bottom, down);
+    box.left = Math.min(box.left, x);
+    box.right = Math.max(box.right, x);
+    box.top = Math.min(box.top, down);
+    box.bottom = Math.max(box.bottom, down);
   });
-  if (right < 0) return 'nowhere';
-  const share = (value: number, whole: number): string => (value / whole).toFixed(2);
-  return `across ${share(left, width)} to ${share(right, width)}, down ${share(top, height)} to ${share(bottom, height)}`;
+  return box.right < 0 ? null : box;
 }
 
-/** The map stepped toward `open` frame by frame, what he held read each frame it's shown: put away (`open`) or back. */
-async function swapRead(lab: Lab, open: boolean, things: Node[]): Promise<Swap> {
+/** Where `box` lies on a canvas `width` by `height`, in words (shares of the screen across from its left and down
+ *  from its top). */
+function whereIn(box: PixelBox | null, width: number, height: number): string {
+  if (!box) return 'nowhere';
+  const share = (value: number, whole: number): string => (value / whole).toFixed(2);
+  const across = `${share(box.left, width)} to ${share(box.right, width)}`;
+  return `across ${across}, down ${share(box.top, height)} to ${share(box.bottom, height)}`;
+}
+
+const _camera = new Quat(), _between = new Quat();
+
+/** `thing`'s turn as his eyes see it: its world turn in the camera's frame. */
+function turnSeen(thing: Node, into: Quat): Quat {
+  G.camera.getWorldQuaternion(_camera).invert();
+  return thing.getWorldQuaternion(into).premultiply(_camera);
+}
+
+/** How far `now` is pitched from `rest` (turns as his eyes see them) about his eyes' left-right line (degrees): the
+ *  twist about that line of the turn between them. */
+function pitchOf(now: Quat, rest: Quat): number {
+  _between.copy(rest).invert().premultiply(now);
+  const angle = Math.abs(2 * Math.atan2(_between.x, _between.w));
+  return ((angle > Math.PI ? 2 * Math.PI - angle : angle) * 180) / Math.PI;
+}
+
+/** The map stepped toward `open` frame by frame, what he held read each frame it's shown: put away (`open`) or back.
+ *  `rest` is the first thing's turn as his eyes see it at rest (`turnSeen`), its pitch read against it. */
+async function swapRead(lab: Lab, open: boolean, things: Node[], rest: Quat): Promise<Swap> {
   setVillageMap(open);
-  const swap: Swap = { seen: [], at: null, edge: 0, where: 'nowhere', rest: 0 };
+  const swap: Swap = { seen: [], at: null, edge: 0, where: 'nowhere', rest: 0, pitches: [], tops: [] };
+  const turn = new Quat();
   let last: Seen | null = shown(things) ? pixelsOf(lab, things) : null;
   if (open && last) swap.rest = last.pixels;
   for (let frame = 1; frame <= SWAP_FRAMES; frame++) {
     await lab.step(1);
     const now = shown(things) ? pixelsOf(lab, things) : null;
     swap.seen.push(now ? now.pixels : null);
+    swap.tops.push(now ? now.top : null);
+    swap.pitches.push(now ? pitchOf(turnSeen(things[0], turn), rest) : null);
     const edge = open ? (last !== null && now === null ? last : null) : (last === null && now !== null ? now : null);
     if (swap.at === null && edge) {
       swap.at = frame;
@@ -146,9 +219,14 @@ export async function mapSwapRead(lab: Lab): Promise<SwapRead | null> {
   await lab.step(SWAP_FRAMES);
   const things = heldThings().filter((thing) => thing.visible);
   if (!shown(things)) return null;
-  const out = await swapRead(lab, true, things);
-  const back = await swapRead(lab, false, things);
-  return { out, back, things: things.length };
+  const rest = turnSeen(things[0], new Quat());
+  const out = await swapRead(lab, true, things, rest);
+  const back = await swapRead(lab, false, things, rest);
+  const untipped = await withTune('lead', 0, async () => {
+    const plain = { out: await swapRead(lab, true, things, rest), back: await swapRead(lab, false, things, rest) };
+    return { out: plain.out.pitches, back: plain.back.pitches };
+  });
+  return { out, back, things: things.length, untipped };
 }
 
 /** Its pixels in thousands on each frame it's seen moving, each led by its frame (`12:94`). */
@@ -170,18 +248,45 @@ function seenInWords(swap: Swap): string {
   return `${most.pixels} pixels at the most (frame ${most.frame})${clearFrom}`;
 }
 
+/** The most the lead added to `swap`'s pitch over its twin's without it (`plain`, its pitches) on a frame it
+ *  still stood up the frame (`TURNED_ABOVE`): the frame, its pitch and its twin's; null where no frame showed both. */
+interface TurnedOver { frame: number; pitched: number; plain: number }
+function turnedOver(swap: Swap, plain: (number | null)[]): TurnedOver | null {
+  let most: TurnedOver | null = null;
+  swap.pitches.forEach((pitched, index) => {
+    const without = plain[index], top = swap.tops[index], pixels = swap.seen[index];
+    if (pitched === null || without === null || without === undefined) return;
+    if (top === null || top > TURNED_ABOVE) return;
+    if (pixels === null || pixels < TURNED_SEEN * swap.rest) return;
+    if (!most || pitched - without > most.pitched - most.plain) most = { frame: index + 1, pitched, plain: without };
+  });
+  return most;
+}
+
+/** A turn-over in words. */
+const turnedInWords = (turned: TurnedOver | null): string => (turned
+  ? `${degrees(turned.pitched - turned.plain)} at frame ${turned.frame} (pitched ${degrees(turned.pitched)}, `
+    + `${degrees(turned.plain)} without)`
+  : 'never seen with and without');
+
+/** An angle in degrees, in words. */
+const degrees = (angle: number): string => `${angle.toFixed(0)} degrees`;
+
 /** A swap read in lines. */
 export function mapSwapLines(read: SwapRead | null): string[] {
   if (!read) return ['  what he held as the map comes and goes: nothing in his hands'];
   const went = read.out.at === null ? 'never put away' : `put away at frame ${read.out.at}, ${read.out.edge} pixels `
     + `of it seen the frame before (${SEEN_MOST} at the most, ${read.out.where})`;
-  const came = read.back.at === null ? 'never back' : `back at frame ${read.back.at} of the map going, ${read.back.edge} `
-    + `pixels of it seen as it came (${SEEN_MOST} at the most, ${read.back.where})`;
+  const came = read.back.at === null ? 'never back' : `back at frame ${read.back.at} of the map going, `
+    + `${read.back.edge} pixels of it seen as it came (${SEEN_MOST} at the most, ${read.back.where})`;
   return [
     `  what he held (${read.things} things) as the map comes: ${went}; shown ${seenInWords(read.out)}`,
     `  and as it goes: ${came}; shown ${seenInWords(read.back)}`,
     `  seen moving ${movingFrames(read.out)} frames going and ${movingFrames(read.back)} coming back `
       + `(${MOVING_LEAST} at the least, its pixels ${read.out.rest} and ${read.back.rest} at rest)`,
+    `  turned over to or from his eyes by his arms' lift and his wrists' tip, at the most up the frame: `
+      + `${turnedInWords(turnedOver(read.out, read.untipped.out))} going, `
+      + `${turnedInWords(turnedOver(read.back, read.untipped.back))} coming back (${TURNED_LEAST} at the least)`,
     `    going, its thousands of pixels by frame: ${movingInWords(read.out)}`,
     `    coming back: ${movingInWords(read.back)}`,
   ];
@@ -192,7 +297,8 @@ export function mapSwapProblems(read: SwapRead | null): string[] {
   if (!read) return [];
   const problems: string[] = [];
   if (read.out.at === null || read.back.at === null) {
-    problems.push(`${MAP_SWAP_CANARY.name}: what he held was ${read.out.at === null ? 'never put away' : 'never back'}`);
+    const never = read.out.at === null ? 'never put away' : 'never back';
+    problems.push(`${MAP_SWAP_CANARY.name}: what he held was ${never}`);
   }
   if (read.out.at !== null && read.out.edge > SEEN_MOST) {
     problems.push(`${MAP_SWAP_CANARY.name}: what he held was put away with ${read.out.edge} pixels of it seen, at `
@@ -207,6 +313,13 @@ export function mapSwapProblems(read: SwapRead | null): string[] {
     if (frames >= MOVING_LEAST) continue;
     problems.push(`${MAP_SWAP_CANARY.name}: what he held was seen moving ${frames} frames ${way} `
       + `(${MOVING_LEAST} at the least)`);
+  }
+  const ways = [[read.out, read.untipped.out, 'going'], [read.back, read.untipped.back, 'coming back']] as const;
+  for (const [swap, untipped, way] of ways) {
+    const turned = turnedOver(swap, untipped);
+    if (turned && turned.pitched - turned.plain >= TURNED_LEAST) continue;
+    problems.push(`${MAP_TIP_CANARY.name}: what he held turned over ${turnedInWords(turned)} ${way} `
+      + `(${TURNED_LEAST} at the least)`);
   }
   return problems;
 }
@@ -259,12 +372,27 @@ export async function mapSwapCheck(lab: Lab): Promise<{ lines: string[]; problem
   return { lines: mapSwapLines(read), problems: mapSwapProblems(read).map((problem) => `villageMapSwap: ${problem}`) };
 }
 
-/** The swap read with none of his arms' swing (its canary), the swing put back. */
-export async function mapSwapPlanted(lab: Lab): Promise<string[]> {
+/** `read` run with `field` of the lowering (`mapLower`) at `value`, put back after. */
+async function withTune<T>(field: string, value: number, read: () => Promise<T>): Promise<T> {
   if (!window.__tune || !window.__tuned) throw new Error('lab: villageMapSwap: this game can\'t be tuned');
-  const kept = window.__tuned('mapLower.swing');
-  window.__tune('mapLower.swing', [0]);
-  const problems = mapSwapProblems(await mapSwapRead(lab));
-  window.__tune('mapLower.swing', kept);
-  return problems;
+  const kept = window.__tuned(`mapLower.${field}`);
+  window.__tune(`mapLower.${field}`, [value]);
+  try {
+    return await read();
+  } finally {
+    window.__tune(`mapLower.${field}`, kept);
+  }
+}
+
+/** The swap's problems read with `field` of the lowering at 0. */
+const readWithout = (lab: Lab, field: string): Promise<string[]> =>
+  withTune(field, 0, async () => mapSwapProblems(await mapSwapRead(lab)));
+
+/** The swap read with none of his arms' swing (its canary), then with none of their lift or his wrists' tip (its
+ *  other). */
+export async function mapSwapPlanted(lab: Lab): Promise<string[]> {
+  const unswung = await readWithout(lab, 'swing');
+  const untipped = await readWithout(lab, 'lead');
+  return [...unswung.filter((problem) => problem.startsWith(MAP_SWAP_CANARY.name)),
+    ...untipped.filter((problem) => problem.startsWith(MAP_TIP_CANARY.name))];
 }

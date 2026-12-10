@@ -284,7 +284,11 @@ the map comes (his arms swinging it down out of sight) and as it goes (swinging 
 seen at the most on the frame before it's put away and the frame it's drawn again, and seen moving 9 frames at the
 least each way (the frame's grain left out). Run it for each hero: the axe leaves his sight after a little of the swing, the bow after nearly all
 of it. The swing is pictured every 3 frames each way (`going-down-frame-N.png`, `coming-up-frame-N.png`, named by
-the frame the lab's clock says each shows). `--canary` puts what he held away with none of the swing.
+the frame the lab's clock says each shows). Its head leads it down (his wrists tip it while his arms lift a
+little, before they fall): how far that turns it over is read against the same frame with none of it, at the most
+while it still stands up the frame, 21 degrees at the least. The warrior is given a Greataxe after it (his own gear put back), and his lower hand held
+to its place on the haft, 1.5 cm at the most, its swing pictured too (`greataxe-...`). `--canary` puts what he held
+away with none of the swing, then with none of the lead, then with the lower hand left to its own arm's turns.
 
 A `--canary` run of any state judges its canaries alone (`ui.ts` keeps only what went unseen: a plant's own
 problems are what it looks for), so it exits 0 over a state's real problems: the fighter's arms at full stretch

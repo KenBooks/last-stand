@@ -218,7 +218,23 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   time: what's seen of it is its start, and the fighter's axe, close to his eyes, is out of sight after 0.25 rad of
   1.6. Swung evenly over 0.4 s it was seen moving 4 frames, and the review said "the axe vanishes on opening and
   snaps into view on closing"; now 10 each way, slowly over 7 frames and out at the screen's foot in 2, and coming
-  up quickly from below and slowing as it comes into sight (the bow 17, seen through nearly all of the swing). The hold is solved from the class's own pose and blended from the lowered arm to it: solved
+  up quickly from below and slowing as it comes into sight (the bow 17, seen through nearly all of the swing).
+  **Its head leads it down** (`lift`, `tip`, `lead`): before his arms fall his wrists tip it forward 0.8 rad (a
+  wrist's throw from cocked back to its little finger's side) while his arms lift 0.35 rad at the shoulders, both
+  done by 0.45 of the lowering's time, so what he holds turns over in his sight, its head away from his eyes and
+  his fist coming up into view under it, and his arms then take it down; coming back his hands bring it up turned
+  over, a little high, and its head rights itself as they settle. Why the lift: his hand is under the frame's foot
+  at rest (the arms' camera sees 22 degrees down), so any turn that drops the head, or the hand, is cut by the
+  foot before it reads. Three tries failed, each by a review or a reading: turned at the shoulders alone, "a
+  straight vertical rail"; tipped 0.6 rad at the wrists as slowly as the arms fell, two reviews saw no difference
+  on the axes; the elbows opened with the tip, the hands dropped and the axe was gone in 7 frames. As it stands,
+  two reviews pass the one-handed axe (narrowly), split on the greataxe and the bow, and fail the staff (narrowly:
+  "tips first, then drops straight", no hand on it in any frame, as at rest); both say every raise is the lowering
+  played backwards, and would have each weapon stowed its own way (the bow canted flat, the staff grounded or
+  tucked), which this isn't. A two-hander held in both hands is taken down by the right arm, and the left arm is
+  solved to where the lower grip stood on the right hand's frame (`lowerTwoHanded`): each arm turned at its own
+  joints, the lower hand slid 10 cm along the haft. That solve is kept out of the arm's memory (`remember:
+  false`), or the warrior's own next solve starts from its elbow and falls 2 cm short. The hold is solved from the class's own pose and blended from the lowered arm to it: solved
   from the lowered arm, the open hold's arm turned another way. 1.6 rad clears every hero's weapon (1.3 left 3059
   pixels of the bow); `lab ui --states villageMapSwap` reads it out of the frame as it goes and comes, and how long
   it's seen moving (`uiMapSwap.ts`). Where motion is reduced what he holds goes at once, his arms still.

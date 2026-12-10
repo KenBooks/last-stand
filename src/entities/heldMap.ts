@@ -80,8 +80,18 @@ const UNEVEN = tunable('mapUneven', { lean: -0.1, in: 0, up: -0.03, splay: -0.1 
  *  eyes, gone at 0.25 rad of 1.6; from the review: "the axe vanishes on opening and snaps into view on closing").
  *  Going back it's the same run backwards: up quickly from below, slowing as it comes into sight. `lab ui --states
  *  villageMapSwap` reads what he holds out of the frame as it's put away and as it comes back, and how long it's seen
- *  moving (its canary: none of the swing, put away where his arms stood) */
-const LOWER = tunable('mapLower', { swing: 1.6, ease: 3, down: 0.85 });
+ *  moving (its canary: none of the swing, put away where his arms stood). **Its head leads it down**: before his arms
+ *  fall his wrists tip it forward (`tip`, rad: a wrist's throw from cocked back to its little finger's side) while
+ *  his arms lift a little (`lift`, rad, at the shoulders, against the swing), both about the same line and done by
+ *  `lead` of the lowering's time, so what he holds turns over in his sight, its head away from his eyes, his hand
+ *  coming up into view under it, and his arms then take it down; coming back his hands bring it up turned over,
+ *  a little high, and its head rights itself as they settle. Turned at the shoulders alone the review saw the axe
+ *  "on a straight vertical rail"; tipped 0.6 rad as slowly as the arms fell, two more saw no difference on the axes:
+ *  his hand is under the frame's foot at rest, so the head was cut by it before the tip had come to much. His
+ *  elbows opened with the tip instead of the lift, his hands dropped and the axe was gone in 7 frames. `lead` 0 is
+ *  none of it, the lab's canary. A two-hander's lower hand is carried with the haft (`lowerTwoHanded`; `carry` 0,
+ *  the lab's canary, leaves it to its own arm's turns, off the haft) */
+const LOWER = tunable('mapLower', { swing: 1.6, ease: 3, down: 0.85, lift: 0.35, tip: 0.8, lead: 0.45, carry: 1 });
 /** where each elbow would rather be, from its shoulder (the eyes' space, the left arm's) */
 const ELBOW = new Vec3(-0.75, -1, 0.15);
 
@@ -119,8 +129,9 @@ function handBack(): void {
 }
 
 const _side = new Vec3(), _parentTurn = new Quat(), _swing = new Quat(), _rotation = new Mat4();
-/** each shoulder's turn with the arm swung down (left, right) */
-const lowered = [new Quat(), new Quat()];
+/** each arm swung down (left, right): its shoulder's turn and its wrist's */
+interface Lowered { shoulder: Quat; wrist: Quat }
+const lowered: Lowered[] = [{ shoulder: new Quat(), wrist: new Quat() }, { shoulder: new Quat(), wrist: new Quat() }];
 
 /** How far down his arms have swung (0..1) at `share` of the lowering's time, eased in. */
 function swungAt(share: number): number {
@@ -128,19 +139,72 @@ function swungAt(share: number): number {
   return down ** LOWER.ease;
 }
 
-/** Each shoulder's turn with its arm swung down at `share` of the lowering's time (`LOWER`), about the left-right
- *  line of his eyes' `space` (left, right), the arms themselves left as they are; null with none of the swing. */
-function loweredTurns(model: Model, space: Node, share: number): Quat[] | null {
+/** How far his arms have lifted and his wrists tipped (0..1) at `share` of the lowering's time: done by `lead` of
+ *  it, eased at both ends; none with no lead. */
+function ledAt(share: number): number {
+  if (LOWER.lead <= 0) return 0;
+  const led = Math.min(1, share / LOWER.lead);
+  return led * led * (3 - 2 * led);
+}
+
+/** `joint`'s turn turned `angle` about the left-right line of his eyes' `space`, in its parent's frame as posed. */
+function turnedAbout(joint: Node, space: Node, angle: number, into: Quat): Quat {
+  _parentTurn.setFromRotationMatrix(_rotation.extractRotation(joint.parent!.matrixWorld)).invert();
+  _side.set(1, 0, 0).transformDirection(space.matrixWorld).applyQuaternion(_parentTurn);
+  _swing.setFromAxisAngle(_side, angle);
+  return into.copy(joint.quaternion).premultiply(_swing);
+}
+
+/** Each arm swung down at `share` of the lowering's time (`LOWER`), about the left-right line of his eyes' `space`
+ *  (left, right): its shoulder turned (up a little by the lift, then down) and its wrist tipped, the arms
+ *  themselves left as they are; null with none of the swing. The shoulder's turn is about that line and leaves the
+ *  line where it was, so the wrist's turn about it is read in its parent's frame as the pose has it. */
+function loweredTurns(model: Model, space: Node, share: number): Lowered[] | null {
   if (share <= 0) return null;
-  const swung = swungAt(share);
+  const swung = swungAt(share), led = ledAt(share);
   const joints = model.joints!;
-  [joints.shoulderL, joints.shoulderR].forEach((shoulder, index) => {
-    _parentTurn.setFromRotationMatrix(_rotation.extractRotation(shoulder.parent!.matrixWorld)).invert();
-    _side.set(1, 0, 0).transformDirection(space.matrixWorld).applyQuaternion(_parentTurn);
-    _swing.setFromAxisAngle(_side, -LOWER.swing * swung);
-    lowered[index].copy(shoulder.quaternion).premultiply(_swing);
+  const arms = [[joints.shoulderL, joints.handL], [joints.shoulderR, joints.handR]];
+  arms.forEach(([shoulder, wrist], index) => {
+    turnedAbout(shoulder, space, LOWER.lift * led - LOWER.swing * swung, lowered[index].shoulder);
+    turnedAbout(wrist, space, -LOWER.tip * led, lowered[index].wrist);
   });
   return lowered;
+}
+
+/** `down`'s turns on an arm's joints. */
+function lower(shoulder: Node, wrist: Node, down: Lowered): void {
+  shoulder.quaternion.copy(down.shoulder);
+  wrist.quaternion.copy(down.wrist);
+}
+
+const _onRight = new Mat4(), _lowerAt = new Vec3(), _lowerTurn = new Quat(), _lowerScale = new Vec3();
+const _elbowWay = new Vec3(), _elbowAt = new Vec3();
+
+/** A two-hander held in both hands swung down (`down`, his arms' turns so): the right arm takes it down and the left
+ *  hand goes with the haft, kept where it stood on the right hand's frame in the class's own pose and solved there
+ *  by the arm's IK, as a person's lower hand follows the haft when the head is let fall forward. Each arm turned at
+ *  its own joints, the haft (in the right hand) turned about the right arm's and the left hand about the left's, and
+ *  slid 10 cm along it (`lab ui --states villageMapSwap` reads it). Solved over the warrior's own solve of that arm,
+ *  it's kept out of its memory (`remember`): his next frame's solve started from this one's elbow and fell 2 cm
+ *  short of the haft. Once what he held is put away, there's no haft to hold, and the arm swings as the other does. */
+function lowerTwoHanded(model: Model, down: Lowered[]): void {
+  const joints = model.joints!;
+  joints.shoulderL.updateMatrixWorld(true);
+  joints.shoulderR.updateMatrixWorld(true);
+  _onRight.copy(joints.handR.matrixWorld).invert().multiply(joints.handL.matrixWorld);
+  lower(joints.shoulderL, joints.handL, down[0]);
+  lower(joints.shoulderR, joints.handR, down[1]);
+  joints.shoulderL.updateMatrixWorld(true);
+  joints.shoulderR.updateMatrixWorld(true);
+  // (the left elbow's way as its own turns leave it: where the solve would rather have it)
+  joints.elbowL.getWorldPosition(_elbowAt);
+  joints.shoulderL.getWorldPosition(_elbowWay);
+  _elbowWay.subVectors(_elbowAt, _elbowWay).normalize();
+  _onRight.premultiply(joints.handR.matrixWorld).decompose(_lowerAt, _lowerTurn, _lowerScale);
+  solveArm(joints, true, {
+    wrist: _lowerAt, hand: _lowerTurn, pole: _elbowWay, shoulder: joints.shoulderL.position, free: true,
+    remember: false,
+  });
 }
 
 /** Everything in his hands but the hands themselves out of sight. */
@@ -243,15 +307,14 @@ function tipBack(way: Vec3, tip: number): void {
 }
 
 /** One arm taken to its `hold` on the sheet (the eyes' space of `space`), by `weight` of the way from the class's own
- *  pose, or from it swung down at the shoulder (`down`, the shoulder's turn so), its hand pinching the sheet there.
- *  The hold is solved from the class's own pose either way: solved from the arm swung down, it was turned another
- *  way. */
-function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: number, down: Quat | null): void {
+ *  pose, or from it swung down (`down`, its joints' turns so), its hand pinching the sheet there. The hold is
+ *  solved from the class's own pose either way: solved from the arm swung down, it was turned another way. */
+function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: number, down: Lowered | null): void {
   const joints = model.joints!, hand: Hand = left ? model.hands!.L : model.hands!.R;
   const shoulder = left ? joints.shoulderL : joints.shoulderR;
   const elbow = left ? joints.elbowL : joints.elbowR, wrist = left ? joints.handL : joints.handR;
   if (weight <= 0) {
-    if (down) shoulder.quaternion.copy(down);
+    if (down) lower(shoulder, wrist, down);
     return;
   }
   const side = left ? 1 : -1, scale = model.root.scale.x, grip = gripOf(hand, scale);
@@ -284,7 +347,10 @@ function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: 
   const goal = { wrist: _wrist, hand: _turn, pole: _pole, shoulder: shoulder.position, free: true };
   solveArm(joints, left, { ...goal, wristW: HOLD.wristW });
   if (weight >= 1) return;
-  if (down) _was[0].copy(down);
+  if (down) {
+    _was[0].copy(down.shoulder);
+    _was[2].copy(down.wrist);
+  }
   shoulder.quaternion.copy(_was[0].slerp(shoulder.quaternion, weight));
   elbow.quaternion.copy(_was[1].slerp(elbow.quaternion, weight));
   wrist.quaternion.copy(_was[2].slerp(wrist.quaternion, weight));
@@ -310,6 +376,10 @@ function poseHolding(model: Model, state: MapLeaves): void {
   const down = loweredTurns(model, space, state.lowered);
   if (state.emptied) emptyHands(model);
   else handBack();
+  if (down && holds.weight <= 0 && !state.emptied && LOWER.carry && model.lowerGrip?.held) {
+    lowerTwoHanded(model, down);
+    return;
+  }
   holdWith(model, space, true, holds.left, holds.weight, down?.[0] ?? null);
   holdWith(model, space, false, holds.right, holds.weight, down?.[1] ?? null);
 }
