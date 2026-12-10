@@ -2,9 +2,29 @@
 // flies across it fades within `YARD_FADE` past it and deals nothing out there. Only in the lobby's village; a run's
 // biomes keep their own arena bound.
 import { G } from '../state';
-import { YARD, YARD_FADE, yardClearance, worldToYard } from '../data/village';
+import { YARD, YARD_FADE, inYard, yardClearance, worldToYard } from '../data/village';
 
 export { YARD_FADE, yardClearance };
+
+function outdoorsInVillage(): boolean {
+  return G.mode === 'menu' && G.arena?.place === 'village' && !G.arena.room && !G.arena.hallShown;
+}
+
+/** Houses use their own coordinates, which can overlap the outdoor training yard. */
+export function inVillageYard(x: number, z: number): boolean {
+  return outdoorsInVillage() && inYard(x, z);
+}
+
+let practiceOutsideFence = false;
+/** Let the lab shoot at outdoor scenery that is outside the fence. */
+export function armedEverywhere(on: boolean): void {
+  practiceOutsideFence = on;
+}
+
+/** Combat is available in runs and in the village's outdoor training yard. */
+export function combatAllowedAt(x: number, z: number): boolean {
+  return G.mode === 'run' || (practiceOutsideFence ? outdoorsInVillage() : inVillageYard(x, z));
+}
 
 /** The lab's canary holds the fence off: nothing contained, as before the fix. */
 let yardHeldOff = false;

@@ -21,7 +21,8 @@ import { markFoeGridDirty } from '../world/foeGrid';
 import { anchorLabel, floatText, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
-import { inYard, villageObject } from './village';
+import { villageObject } from './village';
+import { inVillageYard } from './yardBounds';
 import { doorHouse, HOUSES, sameScene, type RoomId } from '../data/houses';
 import { groundDrops } from './groundItems';
 import { isWarm, want } from './warm';
@@ -176,7 +177,7 @@ function dismissShade(): void {
  *  them would compile in the frame: asked for meanwhile, they're warmed behind the village). */
 function keepShade(active: boolean): void {
   const p = G.player;
-  const wanted = active && !!tutorialStep()?.shade && inYard(p.pos.x, p.pos.z);
+  const wanted = active && !!tutorialStep()?.shade && inVillageYard(p.pos.x, p.pos.z);
   if (!wanted) { dismissShade(); return; }
   if (sparringShade()) { shade!.target = p; return; }
   if (!isWarm('fight')) { want('fight'); return; }
@@ -260,7 +261,7 @@ export function updateTutorial(active: boolean, bag: boolean, stash: boolean): v
     const p = G.player;
     if (bag) tutorialDid('bag');
     if (stash) tutorialDid('stash');
-    if (inYard(p.pos.x, p.pos.z)) tutorialDid('yard');
+    if (inVillageYard(p.pos.x, p.pos.z)) tutorialDid('yard');
     const e = sparringShade();
     if (e && (e.dazed > 0 || e.frozen > 0)) tutorialDid('daze');
     if (e?.lure) tutorialDid('lure');

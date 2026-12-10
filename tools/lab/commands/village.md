@@ -11,6 +11,12 @@ the check functions' in `page/village.ts`): the whole takes minutes.
 `--only fountainWaterFlows` checks that both the fountain curtains and the jets change as time advances. It reads
 each mesh on its own from a fixed camera and ignores the grade's film grain. `--canary` holds the clock still.
 
+`--only castingOutsideYard` (any hero class) casts in the outdoor yard, crosses the boundary with a
+cast pending, then tries the same attack and channel on the square, under its map, and in both Homestead rooms.
+The Hall of Records case stands where its coordinates overlap the outdoor yard, checks that the practice HUD
+and dummy labels are hidden, and tries to cast with the inventory open too. Returning outside restores casting
+in the yard. `--canary` lets the hero cast on the square and checks that the regression sees it.
+
 The chest's lid is read off the object drawn (`page/villageChestLid.ts`: from play, "stash chest should open when I
 approach it, and close when I move away"), in the hero's living room, where it stands (#1076): shut at the room's
 door, open at its stand, shut back at the door, and none of its hoard's coins drawn under the shut lid (the engine's

@@ -64,8 +64,9 @@ import { standGhost, standGhostInSteps, updateGhost, ghostsWarmed, ghostBiome } 
 import { showMerchant } from './ui/screens/merchant/merchant';
 import { clearPendingRoom, enterPendingRoom, enterRoom, everyFolkSeated, leaveRoom, onRoomChange, roomHere, seatEveryFolk, updateRooms, writeHome, writeRecords } from './game/rooms';
 import { inOwnHouseRoom } from './game/home';
-import { initVillage, prepareLamps, updateVillage, closedFrom, inYard, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, holdUse, holdShare } from './game/village';
+import { initVillage, prepareLamps, updateVillage, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, holdUse, holdShare } from './game/village';
 import { seenShareAt } from './core/sight';
+import { inVillageYard } from './game/yardBounds';
 import { initVillageMap, layOutMapAhead, setVillageMap, villageMapOpen, updateVillageMap } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
 import { talkCamera } from './game/talkCam';
@@ -880,7 +881,7 @@ function syncPractice() {
   placeBook();
   G.player.inBag = G.mode === 'menu' && panelsOpen() !== null && !heroSelectOpen();
   if (G.mode !== 'menu') return;
-  const now = lobbyPractice() && inYard(G.player.pos.x, G.player.pos.z) && !heroSelectOpen();
+  const now = lobbyPractice() && inVillageYard(G.player.pos.x, G.player.pos.z) && !heroSelectOpen();
   const bag = barInBag() && !heroSelectOpen();
   if (now === practising && bag === bagBar) return;
   practising = now;

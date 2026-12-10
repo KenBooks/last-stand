@@ -21,7 +21,7 @@ import { SKILL_IMPLS } from '../combat/skills/index';
 import type { ChannelSkill, SkillImpl } from '../combat/skills/types';
 import { computeStats, gearOf } from '../loot/items';
 import { hollisMoveBonus } from '../game/hollisQuest';
-import { yardBinds, yardDashLen } from '../game/yardBounds';
+import { combatAllowedAt, yardBinds, yardDashLen } from '../game/yardBounds';
 import { BLOCK, COOP, FIST_GUARD, FRENZY, FULL_DRAW, HERO_RADIUS, PVP } from '../data/balance';
 import { tickFrenzy, unchained } from '../combat/frenzy';
 import { cooldownFor, cooldownLeftFor, costFor, frenzyFull, regenAt } from '../combat/frenzyRules';
@@ -303,8 +303,8 @@ export class Player {
   get noCooldowns(): boolean { return !!G.run?.training && !!G.run.topts?.noCd; }
   /** the training cheats: infinite energy */
   get freeEnergy(): boolean { return !!G.run?.training && !!G.run.topts?.inf; }
-  /** whether the hero may cast (in the village, in its training yard alone: game/village.ts) */
-  armed = true;
+  /** Whether the hero may cast at his current place, including during a room transition. */
+  get armed(): boolean { return combatAllowedAt(this.pos.x, this.pos.z); }
   /** where he walks of himself, with no key or stick held (the village: an object clicked, walked to and used), or
    *  null; a key or the stick takes him back. Its y is the height of the floor the spot is on (0 but where the place
    *  has two floors: up in Homestead's loft) */
@@ -974,6 +974,7 @@ export class Player {
    *  aim by default) */
   tryCast(s: KnownSkill, key?: SkillKey, at: Vec3 = this.aim): boolean {
     this.refused = null;
+    if (!this.armed && !s.def.ale) return false;
     if (this.staggered || !this.alive) return false;
     if (!this.noCooldowns && this.cooldownLeft(s.def.impl) > 0) { this.refused = 'cooldown'; return false; }
     // (over a cast or a channel only a skill cast over one, which leaves it going: Bull Rush as Steel Tempest spins; in
@@ -1305,7 +1306,7 @@ export class Player {
   }
 
   startChannel(s: KnownSkill, key: SkillKey): void {
-    if (!s.impl.channel || this.casting || this.channel?.skill === s || (s.def.block && this.dash)) return;
+    if (!this.armed || !s.impl.channel || this.casting || this.channel?.skill === s || (s.def.block && this.dash)) return;
     if (this.channel && !this.channel.skill.def.block) return;
     // a broken guard can't be raised again until the shield recovers
     if (this.staggered) return;
@@ -1412,6 +1413,11 @@ export class Player {
     if (!this.alive) { this.updateDeath(dt); return; }
     if (!this.local) { this.updateRemote(dt, t); return; }
 
+    // A queued shot, a draw or a wind-up can survive input processing after leaving the yard.
+    // Stand down before any of them can tick or fire. The tavern's ale is a room interaction.
+    if (!this.armed && (this.channel || this.aiming || this.queued || (this.casting && !this.casting.skill.def.ale))) {
+      this.standDown();
+    }
     this.handleInput(dt);
 
     // cast progress

@@ -204,6 +204,7 @@ async function villageChecked(lab: Lab, options: VillageOptions): Promise<Report
     chestOpensNear: () => chestOpensNear(lab, options.canary),
     candleLightsNear: () => candleLightsNear(lab, options.canary),
     castingInYard: () => castingInYard(lab, options.canary),
+    castingOutsideYard: async () => (await import('./villageCombat')).castingOutsideYard(lab, options.canary),
     boundsClosed: () => unposed(() => boundsClosed(lab, options.canary)),
     portalsHold: () => unposed(() => portalsHold(lab, options.canary)),
     stairClimbed: () => stairClimbed(lab, options.canary),

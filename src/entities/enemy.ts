@@ -18,7 +18,7 @@ import { anchorLabel, removeLabel } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { createBarParts, FOE_BAR, FOE_NAME, GUARD_BAR, HERO_FOE_BAR, updateBarShare, type ComposedBar } from '../ui/overlay/bars';
 import { DamageMeter } from '../ui/damageMeter';
-import { inYard } from '../data/village';
+import { inVillageYard } from '../game/yardBounds';
 import { burst, debris, smokePuff, col, particles } from '../fx/particles';
 import { flash } from '../fx/lights';
 import { dazedStars } from '../fx/dazed';
@@ -552,7 +552,7 @@ export class Enemy {
     // labels only should be visible when player enters the training area")
     if (def.dummy) {
       this.meter = new DamageMeter(def.name, () => ({ x: this.pos.x, y: obj.position.y + this.height + 0.3, z: this.pos.z }),
-        () => G.arena.place !== 'village' || inYard(G.player.pos.x, G.player.pos.z));
+        () => G.mode === 'run' || inVillageYard(G.player.pos.x, G.player.pos.z));
     } else if (!this.boss || this.guard) this.createBar();
   }
 
