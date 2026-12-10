@@ -166,7 +166,10 @@ Hollis". `game/studyBooks.ts`:
 - **A first visit points it out** (`shelfLit` in `game/study.ts`): until the hero has used the shelf once
   (`Profile.insights.shelfSeen`, set as its list opens), in the library its scrolls glow warm, breathing at 2.6 s, and
   a marker over it says "Scrolls of Foes: study here". From the top view as he walks in, the west wall is cut away
-  and the marker is what he sees; the glow shows from inside the room.
+  and the marker is what he sees; the glow shows from inside the room. The marker stands over the shelf alone and goes off
+  screen with it, never held at the screen's edge as the tutorial's markers are: looking elsewhere it stood pinned at
+  the edge over the room (from play, the owner: "make this hidden while looking elsewhere"; `lab insights`, its
+  canary `studyPlant.markerClamps`).
 - **The lists' text has a floor once zoomed** (`readable` in `_study.scss` and `_insights.scss`): a phone's `--ui` of
   0.5 to 0.6 took 13 px to 7 ("small and dim"), so each size is at least its css px over `--ui`.
 - **The lists fit the window at any scale**: their boxes are zoomed by `--ui`, so their widths and heights are the

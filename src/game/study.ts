@@ -28,7 +28,7 @@ import { shelf } from '../world/scrollShelf';
 import { takeKeyWhen, takeClickWhen } from './keyTakers';
 import { INSIGHTS, INSIGHT_DEFS } from '../data/insights';
 import { insightLasts, known, learn, noteStudied, roomForMore, shelfSeen, studyLength } from './insights';
-import { anchorLabel, textArt } from '../ui/floaters';
+import { anchorLabel, removeLabel, textArt } from '../ui/floaters';
 import { ORDER, type Label } from '../ui/overlay/layer';
 import { OUTLINE } from '../ui/overlay/paint';
 import { outline } from '../ui/overlay/outline';
@@ -104,10 +104,10 @@ export const studyNews = { learnt: null as EnemyId | null, left: false, askOff: 
  *  up (4 cm, under the camera's smoothing, read at the measure's limit and went unseen in a run that took other
  *  books), the first person's eyes left off the book (`blind`), the take's swing kept on over the player's own turn
  *  (`swingStays`), the view through the eyes turning his body as it did before the free look (`lookTurnsBody`, with
- *  core/renderer.ts's `lookFreeWhileHeld(false)`) */
+ *  core/renderer.ts's `lookFreeWhileHeld(false)`), the shelf's marker held at the screen's edge (`markerClamps`) */
 export const studyPlant = {
   promptStays: false, shelfStays: false, snap: false, armed: false, cameraAsks: false, blind: false, swingStays: false,
-  lookTurnsBody: false,
+  lookTurnsBody: false, markerClamps: false,
 };
 
 export const studying = (): Study | null => now;
@@ -337,7 +337,7 @@ export function studyFact(): string | null {
 
 /** the shelf's highlight: its scrolls' glow (warm, breathing slower than once in 2 s: the flash rule) and its marker */
 const SHELF_LIT = { colour: 0xffb050, strength: 0.55, breathe: 0.3, period: 2.6, says: 'Scrolls of Foes: study here ▼' };
-let shelfMarker: Label | null = null, shelfMarkerSaid = false;
+let shelfMarker: Label | null = null, shelfMarkerSaid = false, shelfMarkerClamps = false;
 
 /** Whether the scroll shelf is pointed out now: in the library, while the hero has never used it, and no study on. */
 export const shelfLit = (): boolean =>
@@ -350,9 +350,21 @@ function shelfMarkerAt(): { x: number; y: number; z: number } | null {
   return { x: at.x, y: at.y, z: at.z };
 }
 
-/** The shelf's glow and marker for this frame. */
+/** the shelf's marker (the lab reads where it stands) */
+export const shelfMarkerShown = (): Label | null => shelfMarker;
+
+/** The shelf's glow and marker for this frame. The marker stands over the shelf alone, never held at the screen's
+ *  edge as the tutorial's are (`anchorLabel`'s clamp): the shelf is in the room he's in, and looking elsewhere it
+ *  stood pinned at the edge over whatever was there (from play, the owner: "make this hidden while looking
+ *  elsewhere"). */
 function pointOutShelf(): void {
-  shelfMarker ??= Object.assign(anchorLabel(ORDER.marker, shelfMarkerAt, true), { ay: 1 });
+  if (shelfMarker && shelfMarkerClamps !== studyPlant.markerClamps) {
+    removeLabel(shelfMarker);
+    shelfMarker = null;
+    shelfMarkerSaid = false;
+  }
+  shelfMarkerClamps = studyPlant.markerClamps;
+  shelfMarker ??= Object.assign(anchorLabel(ORDER.marker, shelfMarkerAt, shelfMarkerClamps), { ay: 1 });
   const lit = shelfLit();
   if (lit && !shelfMarkerSaid) {
     shelfMarker.show(textArt(SHELF_LIT.says, { face: 'display', size: 15, weight: 700, spacing: 0.5, color: '#ffd166', shadows: OUTLINE }));

@@ -42,6 +42,7 @@ import { openGuide } from '../../../src/ui/guide/index';
 import { toVillage } from './village';
 import { readingSaid } from '../../../src/net/reading';
 import { learntSeen, learntShown } from '../../../src/ui/screens/study/learnt';
+import { shelfMarkerFollows } from './insightsShelfMarker';
 import { eyesAlone, filmAlone, gapAlone, handsAlone, lookAlone, poseAlone, shakeAlone } from './insightsAlone';
 import {
   FOE, intoLibrary, placeSaid, routeSaid, SETTLE, stand, trail, WALK_MOST, whereHe,
@@ -202,6 +203,7 @@ async function shelfFirstVisit(lab: Lab, lines: string[], problems: string[]): P
   if (!lit || glow <= 0.2) problems.push('a first visit to the library leaves the scroll shelf plain');
   moments.push(await lab.screen('insights-shelf-first', ['a first visit: the scroll shelf glowing, its marker '
     + 'over it']));
+  moments.push(...(await shelfMarkerFollows(lab, lines, problems)));
   // (close: he steps away into the room, facing the wall, and the camera is put between him and it)
   await stand(lab, CORNER.away[0], CORNER.away[1], -Math.PI / 2);
   moments.push(lab.picture('insights-shelf-close', ['back', 'above'], ['the scrolls and the corner, close'],
@@ -343,6 +345,7 @@ const VIEWS_ROUND = 3;
 function plant(on: boolean): void {
   insightsPlant.everyFoe = insightsPlant.everyKind = insightsPlant.neverEnds = insightsPlant.noCap = on;
   studyPlant.promptStays = studyPlant.shelfStays = studyPlant.snap = studyPlant.armed = studyPlant.cameraAsks = on;
+  studyPlant.markerClamps = on;
   sourcePlant.sharedSpots = sourcePlant.besideHollis = sourcePlant.oneSpot = on;
   sourcePlant.leaveOnShelf = on;
   readPlant.flat = readPlant.handsTurned = readPlant.headDown = readPlant.still = on;
