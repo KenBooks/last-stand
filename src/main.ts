@@ -79,6 +79,7 @@ import { updateChallengeVeil } from './ui/challengeVeil';
 import { placeMist } from './ui/sightVeil';
 import { seenShareAt } from './core/sight';
 import { inVillageYard } from './game/yardBounds';
+import { TRIAL } from './game/trialState';
 import {
   initVillageMap, layOutMapAhead, setVillageMap, showVillageMapSheet, villageMapOpen, updateVillageMap,
 } from './ui/villageMap';
@@ -946,7 +947,9 @@ function syncPractice() {
   placeBook();
   G.player.inBag = G.mode === 'menu' && panelsOpen() !== null && !heroSelectOpen();
   if (G.mode !== 'menu') return;
-  const now = lobbyPractice() && inVillageYard(G.player.pos.x, G.player.pos.z) && !heroSelectOpen();
+  // (the trial's fight in the Deep is practice as the yard is: its skill bar, game/trialFight.ts)
+  const inPractice = inVillageYard(G.player.pos.x, G.player.pos.z) || TRIAL.on;
+  const now = lobbyPractice() && inPractice && !heroSelectOpen();
   const bag = barInBag() && !heroSelectOpen();
   if (now === practising && bag === bagBar) return;
   practising = now;
