@@ -22,7 +22,7 @@ const ranger: ClassDef = {
   skills: [
     {
       key: 'mouse0', impl: 'nockShot', name: 'Nockshot',
-      desc: 'Hold to draw an arrow, release to loose it: the further it is drawn, the faster and harder it flies. Tap it to loose quick arrows. Costs no Energy.', tags: ['physical'],
+      desc: 'Hold to draw an arrow, release to loose it: the further it is drawn, the faster and harder it flies. Tap it to loose quick arrows. Aim down to hit small foes at point blank. Costs no Energy.', tags: ['physical'],
       // (drawn to full in `draw` s, loosed no sooner than `minDraw` of that; then the follow-through and the next arrow, `castTime`:
       // an archer's pace; drawn in 0.7 s and reloaded in 0.45, it was a blur. From the owner, "we need to shorten the
       // draw, to allow quick arrows": 0.8 s to full, loosed from 0.24 s, the next arrow in 0.6 s, and its damage in step

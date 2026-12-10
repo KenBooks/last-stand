@@ -28,6 +28,8 @@ export const input = {
   groundFloor: 0,
   /** the foe whose body the aim is on, the eye's ray met it there (none on the floor or a prop, or aimed by touch) */
   foe: null as Enemy | null,
+  /** The point on the foe's body before the close camera extends the aim for stable facing. */
+  foePoint: new Vec3(),
   /** touch is the active input: the browser's emulated mouse events are ignored */
   touchMode: false,
   /** touch move stick: screen space, x right / y down, length 0..1 */
@@ -293,6 +295,7 @@ function aimAlong(far: number, offHero = false): void {
   }
   ray.far = Infinity;
   input.foe = what === 'body' ? on : null;
+  if (input.foe) input.foePoint.set(_best.x, _best.y - groundHeight(_best.x, _best.z), _best.z);
   // (the foe met is still the one aimed at; the point alone goes on, to the floor or the aim's range at the most)
   if (offHero && what === 'body' && floor < Infinity) r.at(clearOfHero(r, best, floor), _best);
   if (what === 'none') { if (far === Infinity) return; _best.copy(r.origin).addScaledVector(r.direction, far); }
