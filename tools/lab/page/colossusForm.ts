@@ -9,8 +9,8 @@ import type { Lab, Pictured, Report } from './lab';
 import type { Fixture } from './lab';
 import { G } from '../../../src/state';
 import { COLOSSUS } from '../../../src/data/colossusForm';
-import { FORM } from '../../../src/combat/colossusState';
-import { hitMost } from '../../../src/combat/hitMost';
+import { FORM, formTakenAt, formWave } from '../../../src/combat/colossusState';
+import { hitMost, stepLifeBound } from '../../../src/combat/hitMost';
 import type { Enemy } from '../../../src/entities/enemy';
 import { boomScaleNow } from '../../../src/core/renderer';
 import { PIPELINES } from '../../../src/engine/pipelinesAside';
@@ -109,7 +109,7 @@ function checkSkillsKept(hero: Player, check: Check): string {
 
 /** Binds it on its key and casts it (its cost and cooldown cleared first): the warrior's Trial skill, earned for the
  *  page first where it's locked (data/trialRewards.ts; `lab trialreward` reads the lock). */
-function cast(hero: Player, check: Check): void {
+export function castForm(hero: Player, check: Check): void {
   if (hero.locked('colossusForm')) earnTrialSkill('colossusForm');
   hero.loadout[KEY] = 'colossusForm';
   hero.cooldowns.delete('colossusForm');
@@ -192,7 +192,7 @@ async function formAndSounds(
   tap: FormSoundTap,
 ): Promise<string[]> {
   const late = PIPELINES.late;
-  cast(hero, check);
+  castForm(hero, check);
   // (the cast's own time before the form: it starts as the cast fires)
   await lab.until(() => !!hero.colossus, 120, 'the form never started');
   const f = hero.colossus!;
@@ -215,12 +215,14 @@ async function formAndSounds(
   await shoot(lab, options, moments, 'grown: third person', [`${grown.toFixed(2)} times his size`]);
   // (what it changes)
   const taken = blowTaken(hero);
-  check(Math.abs(taken / plain.taken - COLOSSUS.taken) < 0.02, `a blow took ${(taken / plain.taken).toFixed(2)} of it out of the form`);
+  check(Math.abs(taken / plain.taken - formTakenAt(formWave())) < 0.02, `a blow took ${(taken / plain.taken).toFixed(2)} of it out of the form`);
   check(!stuns(hero), 'a stun took in the form');
   const blow = hero.skillAt(BLOW_KEY)!;
   check(blow.def.range === (plain.range ?? 0) * COLOSSUS.slamReach || plain.range === undefined, `its blow reached ${blow.def.range}`);
   check(blow.def.damage === (plain.damage ?? 0) * COLOSSUS.slamDamage || plain.damage === undefined, `its blow dealt ${blow.def.damage}`);
-  const boundIn = hitMost(hero, foe);
+  // (less a step's slice of the foe's life, which the form's bound adds: `stepLifeBound`)
+  const boundIn = hitMost(hero, foe) - stepLifeBound(hero, foe);
+  check(stepLifeBound(hero, foe) > 0, 'a host\'s bound in the form leaves out a step\'s slice of the foe\'s life');
   check(Math.abs(boundIn / plain.bound - COLOSSUS.slamDamage) < 1e-9,
     `a host's bound on his hits ${(boundIn / plain.bound).toFixed(3)} times his own in the form, not ${COLOSSUS.slamDamage}`);
   await lab.step(FADE_FRAMES);
@@ -244,7 +246,7 @@ async function formAndSounds(
   await lab.until(() => !hero.colossus, 2 * FPS, 'the form never finished ending');
   const lasted = G.time - f.from;
   // (a host still takes his hits as slams' a moment after: reported from his game, they come a little late)
-  const heard = hitMost(hero, foe);
+  const heard = hitMost(hero, foe) - stepLifeBound(hero, foe);
   check(heard === boundIn, `a host's bound on his hits as the form ended ${heard}, not the slams' ${boundIn}`);
   await lab.until(() => G.time >= hero.slamsUntil, (COLOSSUS.heardFor + 1) * FPS, 'his hits stayed slams\' after it');
   await lab.step(1);
@@ -275,7 +277,7 @@ async function checkEyes(lab: Lab, options: ColossusFormOptions, check: Check, m
   await lab.setup({ ...options.fixture, view: 'first' });
   const hero = lab.player;
   const before = hero.model.root.scale.x;
-  cast(hero, check);
+  castForm(hero, check);
   await lab.until(() => !!hero.colossus, 120, 'the form never started through his eyes');
   await lab.step(Math.round((COLOSSUS.grow + 0.2) * FPS));
   const k = hero.model.root.scale.x / before;

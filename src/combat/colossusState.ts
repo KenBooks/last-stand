@@ -19,7 +19,7 @@ import { groundHeight } from '../world/ground';
 import { queryFoeRadius } from '../world/foeGrid';
 import { blastCorpses } from '../entities/corpse';
 import { ColossusShell, COLOSSUS_GLOW } from '../entities/models/colossusShell';
-import { hitEnemy } from './damage';
+import { damageScale, hitEnemy } from './damage';
 import type { Enemy } from '../entities/enemy';
 import type { KnownSkill, Player } from '../entities/player';
 import type { SkillDef } from '../types';
@@ -72,8 +72,36 @@ export const formGrowth = (p: Player): number => {
 export const formSize = (p: Player): number => 1 + (FORM.scale - 1) * formGrowth(p) * (p.eyes ? FORM.eyes : 1);
 /** Whether he's in the form (from its first frame to its last): nothing stuns, roots, seizes or throws him. */
 export const unshaken = (p: Player): boolean => !!p.colossus && !p.colossus.ending;
+/** The wave the form is as strong as: the run's (a co-op room's, the same on every game), 1 out of a run (the
+ *  village, its training yard). */
+export const formWave = (): number => G.run?.wave ?? 1;
+/** How far on the form has grown with the waves (0 at the first wave, 1 from `lateWave` on). */
+const lateShare = (wave: number): number => Math.min(1, Math.max(0, (wave - 1) / (FORM.lateWave - 1)));
+/** The share of a blow he takes in the form at `wave`: less as the waves go on. */
+export const formTakenAt = (wave: number): number => FORM.taken + (FORM.takenLate - FORM.taken) * lateShare(wave);
+/** A step's ring at `wave` (m): wider as the waves go on. */
+export const stepRadiusAt = (wave: number): number =>
+  FORM.stepRadius + (FORM.stepRadiusLate - FORM.stepRadius) * lateShare(wave);
 /** The share of a blow he takes now (1 out of the form). */
-export const formTaken = (p: Player): number => unshaken(p) ? FORM.taken : 1;
+export const formTaken = (p: Player): number => unshaken(p) ? formTakenAt(formWave()) : 1;
+
+/** His own blow's damage, as his weapons are held, before his bonuses: Rending Cleave's, Savage Fists' bare-handed
+ *  (or with a shield alone, its punch). Never the form's slam of it. */
+export function ownBlow(p: Player): number {
+  const cleave = p.known.get('cleave')?.def;
+  const def = cleave && p.usable(cleave) ? cleave : p.known.get('savageFists')?.def;
+  return def?.damage ?? 0;
+}
+
+/** What a step deals `foe` before his bonuses and the roll, as `hitEnemy` takes it: his blow's share and the foe's
+ *  life's (a boss's smaller). The life's share is a share of the foe whatever his bonuses, so it's taken back out of
+ *  them here (`hitEnemy` scales the whole). */
+export function stepDamageOn(p: Player, foe: Enemy): number {
+  const life = foe.maxLife * (foe.boss ? FORM.stepBossLife : FORM.stepLife);
+  return ownBlow(p) * FORM.stepShare + life / damageScale(p.stats, STEP_TAGS);
+}
+/** a step's damage's tags */
+const STEP_TAGS = ['physical'] as const;
 /** The share of his pace he walks at now. */
 export const formPace = (p: Player): number => 1 - (1 - FORM.pace) * formGrowth(p);
 
@@ -105,12 +133,17 @@ export function formed<S extends KnownSkill | null | undefined>(p: Player, s: S)
 }
 
 const _foes: Enemy[] = [];
-/** Strikes every foe within `radius` of `at` once for `damage`, thrown `knock` out from it. */
-function strikeRound(p: Player, def: SkillDef, at: { x: number; z: number }, radius: number, damage: number, knock: number): void {
+/** Strikes every foe within `radius` of `at` once for `damage` (a number, or what each foe takes), thrown `knock`
+ *  out from it. */
+function strikeRound(
+  p: Player, def: SkillDef, at: { x: number; z: number }, radius: number, damage: number | ((foe: Enemy) => number),
+  knock: number,
+): void {
   queryFoeRadius(at.x, at.z, radius, _foes);
   for (const e of _foes) {
     if (!e.alive || Math.hypot(e.pos.x - at.x, e.pos.z - at.z) > radius + e.radius) continue;
-    hitEnemy(e, damage, { by: p, skill: def, tags: ['physical'], type: 'physical', knock, from: at, blow: { lift: 0.3, force: 1 } });
+    const dealt = typeof damage === 'number' ? damage : damage(e);
+    hitEnemy(e, dealt, { by: p, skill: def, tags: STEP_TAGS, type: 'physical', knock, from: at, blow: { lift: 0.3, force: 1 } });
   }
 }
 
@@ -138,7 +171,9 @@ function step(p: Player, f: ColossusForm): void {
   const at = { x: p.pos.x + Math.cos(p.facing) * side, y: 0, z: p.pos.z - Math.sin(p.facing) * side };
   at.y = groundHeight(at.x, at.z);
   // (dust and grit, a faint dark ring: no flash, as a step can come 1.4 times a second)
-  shockwave(at, { color: 0x6a5a48, intensity: 0.5, from: 0.3, to: FORM.stepRadius, life: 0.5 });
+  // (its ring as wide as its reach at the run's wave: the same on every game, the wave being the room's)
+  const radius = stepRadiusAt(formWave());
+  shockwave(at, { color: 0x6a5a48, intensity: 0.5, from: 0.3, to: radius, life: 0.5 });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     smokePuff({ x: at.x + Math.cos(a) * 0.6, y: at.y, z: at.z + Math.sin(a) * 0.6 }, { count: 1, color: 0x5a5046, alpha: 0.35, size: 0.7, sizeEnd: 1.8, life: 0.8, speed: 0.5 });
@@ -146,7 +181,8 @@ function step(p: Player, f: ColossusForm): void {
   debris(at, { count: 5, color: 0x4a443c, speed: 3.5, size: 0.12 });
   if (p.local) addShake(0.12);
   colossusSounds.step();
-  strikeRound(p, f.def, at, FORM.stepRadius, FORM.stepDamage, FORM.stepKnock);
+  // (judged by his own game alone, `hitEnemy`'s `by`: his blow's his own, the foe's life the fight's)
+  strikeRound(p, f.def, at, radius, (foe) => stepDamageOn(p, foe), FORM.stepKnock);
 }
 
 /** Into the form for `seconds` (a cast's whole duration, or what's left of one a partner's state tells a game that

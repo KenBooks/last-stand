@@ -22,14 +22,32 @@ guide are read from them.
 
 - **Size:** his model's root grows to `scale` (2x) over `grow` (0.5 s), an overshooting ease; the gear grows with
   it (it rides his joints). The leg IK reads the world scale, so his feet stay planted and his stride slows by itself.
-- **Taken:** blows hurt him `taken` (60%) as much (`Player.takeDamage`).
+- **Taken:** blows hurt him `taken` (60%) as much at the run's first wave and in the village, falling evenly to
+  `takenLate` (45%) by `lateWave` (60) and held there (`formTakenAt`, read in `Player.takeDamage`).
 - **Unshaken:** nothing stuns, roots, seizes or knocks him back (`unshaken` in `Player.stun`, `root`, `seize`, and his
   knock cleared each frame).
 - **Pace:** he walks at `pace` (85%).
 - **Steps:** each `stride` (2.6 m) walked, and never two within `stepEvery` (0.7 s: at most 1.43 a second, under the
   1.5 Hz flash rule), the floor is shaken round the foot that came down: dust, grit, a dull dark ring (no flash),
-  a small shake on his own screen, a thud, and every foe within `stepRadius` (3 m) struck for `stepDamage` (60) and
-  thrown `stepKnock` out (the class's `knocksUpTo` still keeps big foes standing).
+  a small shake on his own screen, a thud, and every foe within the ring struck and thrown `stepKnock` out (the class's
+  `knocksUpTo` still keeps big foes standing). The ring is `stepRadius` (3 m) at the first wave, growing evenly to
+  `stepRadiusLate` (4.5 m) by `lateWave` (`stepRadiusAt`), and drawn that wide. A step deals each foe
+  (`stepDamageOn`) `stepShare` (60%) of his own blow (Rending Cleave as his weapons are held, Savage Fists' punch
+  bare-handed, before his bonuses, which the hit then takes) and `stepLife` (3%) of the foe's most life, an elite's
+  and a heavy's alike, a share no bonus of his raises; a boss `stepBossLife` (0.5%) of its own instead: a boss's life is
+  a fight's, and some 11 steps a form at 3% would take a third of it. No cap in points: one that mattered at wave 1
+  would be nothing at wave 60. Was a flat 60 a step, a step at wave 60 0.6% of a husk's life. `lab colossusscale`
+  reads it (crits off, the roll's low end its floor):
+
+  | Wave | Husk | Brute | Boss (Colossus) | Taken | Ring |
+  | --- | --- | --- | --- | --- | --- |
+  | 1 | 41 of 135 (30%) | 63 of 620 (10%) | 67 of 5,200 (1.3%) | 0.600 | 3.00 m |
+  | 20 | 96 of 1,628 (5.9%) | 241 of 7,476 (3.2%) | 354 of 62,702 (0.57%) | 0.552 | 3.48 m |
+  | 60 | 355 of 10,505 (3.4%) | 1,392 of 48,247 (2.9%) | 2,064 of 404,654 (0.51%) | 0.450 | 4.50 m |
+
+  (the lab's warrior: a one-handed blow of 62, his bonuses x1.10.) The wave is the run's (`formWave`: `G.run.wave`, the
+  room's on every game), so every game that shows his form draws the ring as wide and none needs telling; the step's
+  damage is judged by his own game alone, from his own blow and the foe's life the fight keeps.
 - **Slams** (`SLAMS`: his weapon and fist skills, `formed` in `combat/colossusState.ts`): reach and radius `slamReach`
   (x1.6), arc `slamArc` (x1.3, at most a half turn), damage `slamDamage` (x1.6), cast time `slamTime` (x1.3: slower,
   harder). After each instant one lands, a ring through the floor where it struck (`slamAfter`): a shockwave, cracks,
@@ -83,7 +101,9 @@ step, a heavier one each slam, stones crumbling at the end; quiet, under the mus
 
 The cast replays on every game as every skill does, so each shows the form; `StateMsg.cs` carries the seconds left so
 a game that missed the cast (a joiner mid-form) takes it up (`formOfPartner`). Its steps and slams go through
-`hitEnemy`, dealt only where `dealsDamage(by)`. The protocol's part `colossus-form-1`. A guest's hits are held to
+`hitEnemy`, dealt only where `dealsDamage(by)`. The protocol's part `colossus-form-1`. The bound below adds a step's
+slice of the foe's life while his form is on (`stepLifeBound`): at wave 60 a step takes some 1,400 off a brute, past
+what a bound of his blows alone may allow. A guest's hits are held to
 `hitMost` with `slamDamage` over his class's biggest base only while his form is on as the host knows it
 (`Player.slamsUntil`, set as his copy steps the form, and `COLOSSUS.heardFor`, 1.5 s, after it: his reports come a
 little late), and on the fight server by his reports' `cs` (`HeroCopy.slamsUntil`, `headless/fightPeer.ts`). Raised

@@ -5,7 +5,7 @@
 import { G } from '../../../src/state';
 import { Vec3 } from '../../../src/engine/api/index.ts';
 import { COLOSSUS } from '../../../src/data/colossusForm';
-import { FORM } from '../../../src/combat/colossusState';
+import { FORM, stepDamageOn } from '../../../src/combat/colossusState';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { Player } from '../../../src/entities/player';
 import { bindKnown, skillNamed } from './cast';
@@ -89,7 +89,7 @@ export function coopColossusStep(_lab: Lab, { guestIsMe, canary }: { guestIsMe: 
   form.walked = FORM.stride;
   form.stepAt = -Infinity;
   const husk = G.enemies.find((foe) => foe.id === struck.id);
-  if (canary && husk) husk.takeDamage(COLOSSUS.stepDamage, { by: guest, type: 'physical' });
+  if (canary && husk) husk.takeDamage(stepDamageOn(guest, husk), { by: guest, type: 'physical' });
   return true;
 }
 

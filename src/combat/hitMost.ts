@@ -35,9 +35,12 @@ function baseMost(cls: ClassDef): number {
 /** Colossus Form's slams over his hits' base while his form is on, as this game knows it (`slamsUntil`: his copy
  *  stepping it here, or the fight server told its seconds left), and his class has it; out of it, nothing more. */
 export function slamsShare(by: Player): number {
-  const on = (by.slamsUntil ?? 0) > G.time && by.cls.skills.some((s) => s.impl === 'colossusForm');
-  return on ? COLOSSUS.slamDamage : 1;
+  return formHeard(by) ? COLOSSUS.slamDamage : 1;
 }
+
+/** Whether his Colossus Form is on as this game knows it (`slamsShare`). */
+const formHeard = (by: Player): boolean =>
+  (by.slamsUntil ?? 0) > G.time && by.cls.skills.some((s) => s.impl === 'colossusForm');
 
 /** The most any mark puts on a foe's hits (every class's: a partner's mark counts on every hero's hits). */
 let markMost: number | null = null;
@@ -50,12 +53,27 @@ function takenMost(e: Enemy): number {
   return Math.max(1, kit?.weak?.taken ?? 1, kit?.ward?.taken ?? 1) * (kit?.weak?.spot?.taken ?? 1);
 }
 
+/** What a hit's base is raised by at the most: the top of the roll, a critical hit, a mark, the foe's weak spot and
+ *  the headroom (NaN where his gear isn't known). */
+function raisedMost(by: Player, e: Enemy): number {
+  const crit = 1 + by.stats.critDmg / 100;
+  return DAMAGE_ROLL.high * crit * (1 + markOf()) * takenMost(e) * LEGAL.hitHeadroom;
+}
+
+/** What a step of his Colossus Form adds to his bound on `e` while it's on: its slice of the foe's life, which no
+ *  bonus of his raises (`stepDamageOn` in combat/colossusState.ts), at its most. None out of it. */
+export function stepLifeBound(by: Player, e: Enemy): number {
+  if (!formHeard(by)) return 0;
+  return e.maxLife * (e.boss ? COLOSSUS.stepBossLife : COLOSSUS.stepLife) * raisedMost(by, e);
+}
+
 /** The most `by`'s hit on `e` can deal, `LEGAL.hitHeadroom` over (no bound where his gear isn't known: a fight server
- *  told by an older host). */
+ *  told by an older host). In his Colossus Form a step's slice of the foe's life on top (`stepLifeBound`): at wave
+ *  60 a step on a brute takes some 1,400, which a bound of his blows alone may not reach. */
 export function hitMost(by: Player, e: Enemy): number {
   const s = by.stats;
   const scale = 1 + (s.damagePct + s.arcanePct + s.elementalPct) / 100;
-  const crit = 1 + s.critDmg / 100;
-  if (!Number.isFinite(scale) || !Number.isFinite(crit)) return Infinity;
-  return baseMost(by.cls) * slamsShare(by) * scale * DAMAGE_ROLL.high * crit * (1 + markOf()) * takenMost(e) * LEGAL.hitHeadroom;
+  const raised = raisedMost(by, e);
+  if (!Number.isFinite(scale) || !Number.isFinite(raised)) return Infinity;
+  return baseMost(by.cls) * slamsShare(by) * scale * raised + stepLifeBound(by, e);
 }

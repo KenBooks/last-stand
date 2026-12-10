@@ -78,6 +78,12 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   first crack (its decoded buffer's first sample over a tenth of its loudest) to the shell's first fall, each within a
   frame; `--canary=sounds` plants the roar twice and the break 120 ms late. Its clips are fetched before the cast, so
   the stand-ins never play in it.
+- `colossusScaling.ts`: `lab colossusscale`, a step of the form at wave 1, 20 and 60 against that wave's husk and
+  brute (spawned at the wave, `spawnFoe`'s `wave`, with `G.run.wave` set and put back), each held to its share of
+  their life at the roll's low end, crits held off; the boss is read by its life alone (`stepDamageOn` on a stand-in
+  with `boss` and the wave's life: a boss's model loads at its wave, never in a set-up). A husk 4 m ahead is struck
+  only where the ring reaches it (wave 60). Its canary is the old flat 60 played through the tuning (`stepShare` as
+  60 of his blow, the life shares 0): caught at waves 20 and 60.
 - `compiles.ts`, `programs.ts`: a pipeline first asked for is counted off the engine's census (`PIPELINES_ASKED`), named
   by its descriptor (`what`). Under the engine three's programs are none, and three's `renderBufferDirect` watcher threw
   at its first draw; a canary of a three material of its own (sheen, iridescence) makes no pipeline of its own there,

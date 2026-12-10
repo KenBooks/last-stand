@@ -8,15 +8,24 @@ import { crackDecal, shockwave } from '../../fx/effects';
 import { debris, smokePuff } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { COLOSSUS_GLOW } from '../../entities/models/colossusShell';
-import { FORM, formSamples, startForm } from '../colossusState';
+import { FORM, formSamples, formWave, ownBlow, startForm, stepRadiusAt } from '../colossusState';
+import { G } from '../../state';
 import type { InstantSkill, Needs } from './types';
 
 type Def = Needs<'duration'>;
 
+/** A share as a percentage, to `places` decimals. */
+const pct = (k: number, places = 0): string => (k * 100).toFixed(places);
+
 const skill: InstantSkill = {
   anim: 'buff',
-  // (what each of his steps deals; his slams are his other skills' own blows, harder: their tooltips while it lasts)
-  hits: () => [{ per: 'step', base: FORM.stepDamage, type: 'physical', tags: ['physical'], note: `every step, ${FORM.stepRadius} m round` }],
+  // (what each of his steps deals: his blow's share, as the hero shown holds his weapons, and the foe's life's on top;
+  // his slams are his other skills' own blows, harder: their tooltips while it lasts)
+  hits: () => [{
+    per: 'step', base: (G.player ? ownBlow(G.player) : 0) * FORM.stepShare, type: 'physical', tags: ['physical'],
+    note: `${pct(FORM.stepShare)}% of your blow, and ${pct(FORM.stepLife)}% of the foe's life (a boss's `
+      + `${pct(FORM.stepBossLife, 1)}%); every step, ${stepRadiusAt(formWave()).toFixed(1)} m round`,
+  }],
   warm: () => formSamples(),
   cast(player, rawDef) {
     const def = rawDef as Def;
