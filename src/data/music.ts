@@ -2,7 +2,7 @@
 // music fades where it plays. Which track plays where is each biome's (`BiomeDef.music`): one in its lobby and
 // between its runs' waves, and one through each wave's fight.
 
-export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif';
+export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'library-candlelit-study';
 
 export interface TrackDef {
   /** where it loops (s): from just past the crossfade into the loop to as far past where the music comes back
@@ -10,6 +10,9 @@ export interface TrackDef {
    *  delay a browser's decoder leaves at the file's start (up to half a second) */
   loop: [number, number];
 }
+
+/** the track the library plays, in its room alone */
+export const LIBRARY_TRACK: TrackId = 'library-candlelit-study';
 
 export const TRACKS: Record<TrackId, TrackDef> = {
   // (one 70 s period of the piece, from its first beat to where its start comes back: it played it again)
@@ -20,6 +23,9 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   'sunlit-battle': { loop: [11.9592, 79.8399] },
   // (nothing in it comes back: looped whole, from its last downbeat before its fade to its first)
   'crypt-motif': { loop: [2.7119, 106.6937] },
+  // (the owner's own, played in the library alone: 84.7 s from a beat to where its harmony comes back, crossfaded; its
+  // intro cut, as it is faded in anyway)
+  'library-candlelit-study': { loop: [5.626, 90.3469] },
 };
 
 /** how the music fades where it plays (s): in from silence, and out to it */
@@ -33,4 +39,6 @@ export const FADES = {
   lobby: { in: 3, out: 1.2 },
   /** a run's, in as a wave's fight starts and out once it's won (on where it was left at the next wave's) */
   battle: { in: 1, out: 2.5 },
+  /** the library's, as its door is passed in and out of */
+  room: { in: 1.5, out: 1.5 },
 } satisfies Record<string, Fade>;

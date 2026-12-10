@@ -9,7 +9,8 @@ import type { BiomeId } from '../../../src/data/biomes';
 import type { TrackId } from '../../../src/data/music';
 import { G } from '../../../src/state';
 import { BIOMES } from '../../../src/data/biomes';
-import { FADES } from '../../../src/data/music';
+import { FADES, LIBRARY_TRACK } from '../../../src/data/music';
+import { enterRoom, leaveRoom, roomHere } from '../../../src/game/rooms';
 import { RUN } from '../../../src/data/balance';
 import { musicShown } from '../../../src/core/music';
 import { MusicJudge, type Wanted } from './musicJudge';
@@ -38,6 +39,7 @@ const HOUR_OF: Record<BiomeId, number> = { forest: 12, crypt: 0 };
 const LOBBY_SECONDS = 4.5;
 const FIGHT_SECONDS = 2.5;
 const WON_SECONDS = 3.5;
+const ROOM_SECONDS = 2.5;
 const SHOWN_SECONDS = 1;
 /** the browser's own time a lobby's track may take to be fetched and decoded (ms; a battle track has the run's
  *  countdown), and how often it's looked at (ms) */
@@ -57,6 +59,9 @@ const CANARY_FADE = 0.05;
 /** What the music must do now, by the game's state: the place's track, and those it keeps decoded. */
 function wantedNow(): Wanted {
   const music = EXPECTED[G.arena.biome];
+  if (G.mode === 'menu' && roomHere() === 'library') {
+    return { track: LIBRARY_TRACK, ready: [LIBRARY_TRACK, music.lobby] };
+  }
   if (G.mode === 'menu') return { track: music.lobby, ready: [music.lobby] };
   const fighting = G.run?.phase === 'fighting';
   return { track: fighting ? music.battle : music.lobby, ready: [music.lobby, music.battle] };
@@ -197,6 +202,52 @@ async function lobby(listening: Listening, biome: BiomeId): Promise<void> {
   listening.end(true);
 }
 
+/** How far a fade's length may be from the data's (s): a frame of the lab's clock and a little more */
+const FADE_SLACK = 0.25;
+
+/** The track's fades through the stretch just played each within `FADE_SLACK` of `seconds`, or a problem. */
+function checkFades(listening: Listening, id: TrackId, ups: number, downs: number): void {
+  const { rises, falls } = listening.judge.lengthsOf(id);
+  const wrong = (kind: string, got: number[], want: number): void => {
+    if (got.length === 0 || got.some((s) => Math.abs(s - want) > FADE_SLACK)) {
+      listening.judge.problem(`${id}'s ${kind} was ${got.map((s) => s.toFixed(2)).join(', ') || 'never'} s, not ${want} s`);
+    }
+  };
+  if (ups > 0) wrong('fade in', rises, ups);
+  if (downs > 0) wrong('fade out', falls, downs);
+}
+
+/**
+ * The library's music: the hero goes in at its door (its track fetched on first entering, decoded, up from its top over
+ * `FADES.room.in` while the village's own goes out), walks about in it with no restart, and goes out (the library's out
+ * over `FADES.room.out`, the village's back where it was left, the library's let go).
+ */
+async function library(listening: Listening, biome: BiomeId): Promise<void> {
+  const village = EXPECTED[biome].lobby;
+  listening.begin(`${biome}'s village, into the library`);
+  listening.expect(LIBRARY_TRACK, 'top');
+  enterRoom('library');
+  await listening.until(() => roomHere() === 'library', 'the library never opened');
+  await listening.decoded(LIBRARY_TRACK, DECODE_LIMIT_MS);
+  await listening.frames(framesOf(ROOM_SECONDS));
+  await listening.listen();
+  listening.end(true);
+  checkFades(listening, LIBRARY_TRACK, FADES.room.in, 0);
+  listening.begin('the library, walked about in');
+  await listening.frames(framesOf(ROOM_SECONDS), ['d']);
+  await listening.listen();
+  listening.end(true);
+  if (listening.judge.startsOf(LIBRARY_TRACK).length > 0) listening.judge.problem('the library music started again');
+  listening.begin(`out of the library, back to the ${biome}'s village`);
+  listening.expect(village, 'left');
+  leaveRoom();
+  await listening.until(() => roomHere() === null, 'the library never closed');
+  await listening.frames(framesOf(LOBBY_SECONDS));
+  await listening.listen();
+  listening.end(true);
+  checkFades(listening, LIBRARY_TRACK, 0, FADES.room.out);
+}
+
 /** A run started from the lobby, its countdown run out: the lobby's track playing on, the battle's decoded. */
 async function countdown(listening: Listening, lab: Lab, biome: BiomeId): Promise<void> {
   listening.begin(`${biome}'s run, its countdown`);
@@ -266,6 +317,7 @@ async function banked(listening: Listening, biome: BiomeId): Promise<void> {
 async function round(listening: Listening, lab: Lab, biome: BiomeId): Promise<void> {
   holdHour(HOUR_OF[biome]);
   await lobby(listening, biome);
+  await library(listening, biome);
   await countdown(listening, lab, biome);
   await fight(listening, biome, 1, 'top');
   await won(listening, biome);
@@ -280,6 +332,8 @@ function checkStretches(): void {
     ['the lobby', LOBBY_SECONDS, FADES.lobby.in],
     ['the fight', FIGHT_SECONDS, Math.max(FADES.battle.in, FADES.lobby.out)],
     ['the win', WON_SECONDS, Math.max(FADES.battle.out, FADES.lobby.in)],
+    ['the library', ROOM_SECONDS, Math.max(FADES.room.in, FADES.lobby.out)],
+    ['out of the library', LOBBY_SECONDS, Math.max(FADES.room.out, FADES.lobby.in)],
   ];
   for (const [stretch, seconds, fade] of waits) {
     if (seconds < fade) throw new Error(`lab: music: ${stretch} (${seconds} s) is shorter than its fade (${fade} s)`);
@@ -301,7 +355,9 @@ function plant(biome: BiomeId, log: SourceLog): Planted[] {
   const other = Object.values(EXPECTED).map((expected) => expected.battle).find((id) => id !== battle)!;
   music.battle = other;
   const fadeIn = FADES.lobby.in;
+  const roomIn = FADES.room.in;
   FADES.lobby.in = CANARY_FADE;
+  FADES.room.in = CANARY_FADE;
   log.fault = (offset) => (offset === 0 ? CANARY_OFFSET : 0);
   return [
     {
@@ -313,6 +369,11 @@ function plant(biome: BiomeId, log: SourceLog): Planted[] {
       what: `the lobby's fade in cut to ${CANARY_FADE} s`,
       caught: (problem) => problem.includes(`${EXPECTED[biome].lobby}'s level went`),
       undo: () => { FADES.lobby.in = fadeIn; },
+    },
+    {
+      what: `the library's fade in cut to ${CANARY_FADE} s`,
+      caught: (problem) => problem.includes(`${LIBRARY_TRACK}'s level went`),
+      undo: () => { FADES.room.in = roomIn; },
     },
     {
       what: `every fresh track started ${CANARY_OFFSET} s in`,

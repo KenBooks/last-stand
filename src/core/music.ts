@@ -11,12 +11,13 @@ import quietBeginnings from '../audio/music/quiet-beginnings.mp3?url';
 import shadowedDusk from '../audio/music/shadowed-dusk.mp3?url';
 import sunlitBattle from '../audio/music/sunlit-battle.mp3?url';
 import cryptMotif from '../audio/music/crypt-motif.mp3?url';
+import libraryCandlelitStudy from '../audio/music/library-candlelit-study.mp3?url';
 
 /** the music's level under the effects' */
 const LEVEL = 0.32;
 const URLS: Record<TrackId, string> = {
   'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
-  'crypt-motif': cryptMotif,
+  'crypt-motif': cryptMotif, 'library-candlelit-study': libraryCandlelitStudy,
 };
 
 /** What the music should be now: the track that plays (none: silence), how it fades in and out where it plays,

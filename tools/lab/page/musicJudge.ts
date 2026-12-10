@@ -238,6 +238,12 @@ export class MusicJudge {
     return words.length ? `${track.id} ${words.join(', ')}` : '';
   }
 
+  /** The lengths of each rise and fall of `id` in the stretch under way (s). */
+  lengthsOf(id: TrackId): { rises: number[]; falls: number[] } {
+    const course = this.courses.get(id);
+    return { rises: course?.rises ?? [], falls: course?.falls ?? [] };
+  }
+
   /** Where each start of `id` in the stretch under way began (s). */
   startsOf(id: TrackId): number[] {
     return this.courses.get(id)?.starts.map((start) => start.offset) ?? [];

@@ -38,7 +38,8 @@ export function pwa(): Plugin {
         // WebGL2 fallback bundle `assets/bulwark-webgl*` stays out of install precaching and is cached on demand
         // only on devices that fall back to it, guaranteeing 0 KB extra download for WebGPU users)
         .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION
-          && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl')).sort();
+          && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl')
+          && !f.startsWith('assets/library-candlelit-study')).sort();
       const html = bundle['index.html'];
       const version = createHash('sha256').update(files.join('\n')).update(html && 'source' in html ? html.source : '').digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorker(version, files) });
@@ -117,10 +118,11 @@ async function file(req) {
   const hit = await caches.match(req, { ignoreSearch: true, ignoreVary: true });
   if (hit) return hit;
   const response = await fetch(req);
-  // Optional portraits and the WebGL2 fallback bundle stay out of install downloads,
+  // Optional portraits, the library's music (1.3 MB, fetched on first entering the library) and the WebGL2 fallback bundle stay out of install downloads,
   // but remain available offline once requested on a device that needs them.
   const pathname = new URL(req.url).pathname;
-  if (response.ok && (pathname.includes('/assets/portrait-') || pathname.includes('/assets/bulwark-webgl'))) {
+  if (response.ok && (pathname.includes('/assets/portrait-') || pathname.includes('/assets/bulwark-webgl')
+    || pathname.includes('/assets/library-candlelit-study'))) {
     const cache = await caches.open(CACHE);
     await cache.put(req, response.clone());
   }

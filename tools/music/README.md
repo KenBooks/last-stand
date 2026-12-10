@@ -48,6 +48,7 @@ it unreliably.
 | `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.3119 to 75.5877 |
 | `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.9592 to 79.8399 |
 | `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.7119 to 106.6937 |
+| `library-candlelit-study.mp3` | Candlelit Study (the owner's own) | the library's room | `--from 3.126 --to 87.8464`, on the piece from 53 s on, 1.5 dB down | 5.626 to 90.3469 |
 
 - **Quiet Beginnings:** its harmony repeats every 70.000 s. The track is one period, from the first beat, and the
   original's other 36 s played it again.
@@ -57,6 +58,12 @@ it unreliably.
   piece's ending is cut.
 - **Crypt Motif:** nothing in it comes back. Its best match held for about 4 s, so the track loops the whole piece,
   from its first downbeat to its last downbeat before the fade.
+
+- **Candlelit Study:** the owner's own piece (180 s), its harmony coming back 84.7 s on. Its first 53 s are cut (the
+  track is faded in anyway) and the file is lowered 1.5 dB with ffmpeg before `make`, to sit with the others
+  (`levels`: -18.6 against -18.0 to -18.9). The two ends are not the same samples (waveform 0.17), so the loop is
+  the crossfade's, equal power; `seam` reads it clean (-33 dB under the music, canary caught). The tool reads WAVs
+  alone: the owner's MP3 was decoded with `ffmpeg -ar 44100 -ac 2` first.
 
 Which track plays where is each biome's `music` (`src/data/biomes.ts`). `npm run lab -- music` plays every biome's
 music through in the game and judges it (`tools/lab/README.md`).

@@ -17,7 +17,7 @@ import { initAudio, sfx } from './core/audio';
 import { InputDelivery } from './core/inputDelivery';
 import { keyDeliveryDelay } from './core/keyDelivery';
 import { updateMusic, type MusicWanted } from './core/music';
-import { FADES } from './data/music';
+import { FADES, LIBRARY_TRACK } from './data/music';
 import { schedule, updateTimers } from './core/timers';
 import { updateSpectate } from './game/spectate';
 import { particles } from './fx/particles';
@@ -1549,6 +1549,8 @@ function musicWanted(): MusicWanted {
   if (G.mode === 'menu') {
     // (the day's, the Thornwood's lobby track, or the dusk's, the crypt's: `biomeOfHour`)
     const track = BIOMES[biomeOfHour(hourNow())].music.lobby;
+    // (the library plays its own, the hour's kept decoded to come back to where it was left)
+    if (roomHere() === 'library') return { track: LIBRARY_TRACK, fade: FADES.room, ready: [LIBRARY_TRACK, track] };
     return { track, fade: FADES.lobby, ready: [track] };
   }
   const ready = [music.lobby, music.battle];
