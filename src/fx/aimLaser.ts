@@ -144,7 +144,8 @@ let shownAt = -1;
 interface LaserPath { pts: Vec3[]; end: Vec3 | null }
 const asked: LaserPath[] = [];
 let extending = false;
-const EXTEND_RATE = 15, END_SNAP = 0.025;
+const growingSince: (number | undefined)[] = [];
+const EXTEND_RATE = 15, END_SNAP = 0.025, NEW_GAP = 0.14, CLEAR_FOR = 0.18, TIP_SPEED = 7;
 
 function pathLength(path: LaserPath): number {
   let length = 0;
@@ -152,11 +153,8 @@ function pathLength(path: LaserPath): number {
   return length;
 }
 
-/** Grow along the current trace after it clears a close foe. The hit dot shows when the trace reaches the real hit. */
-function extendAlong(path: LaserPath, previous: LaserPath): LaserPath {
-  const wanted = pathLength(path), visible = pathLength(previous);
-  if (wanted - visible < END_SNAP) return path;
-  let left = visible + (wanted - visible) * (1 - Math.exp(-EXTEND_RATE * G.dt));
+/** The visible trace stays on the current path and at or before its real hit. */
+function tipAt(path: LaserPath, left: number): LaserPath {
   for (let i = 1; i < path.pts.length; i++) {
     const from = path.pts[i - 1], to = path.pts[i], segment = from.distanceTo(to);
     if (left < segment) {
@@ -179,17 +177,33 @@ export function warmLaser(): Node[] {
  * Show the preview this frame along these paths (points from the bow on, at most LASER_POINTS each), each with its
  * end's dot (or none). Call every frame it should show; once a frame passes without a call it eases out.
  */
-export function showLaser(paths: LaserPath[], easing = false): void {
-  const canExtend = line && G.time - shownAt < 0.05 && (easing || extending);
+export function showLaser(paths: LaserPath[], easing = false, ceiling = Infinity): void {
+  const continuous = line && G.time - shownAt < 0.05;
+  const wasExtending = continuous && extending;
   if (!line) start();
   shownAt = G.time;
   extending = false;
   const count = Math.min(paths.length, LASER_LINES);
   for (let i = 0; i < count; i++) {
     const path = paths[i], previous = asked[i];
-    const visible = canExtend && previous ? extendAlong(path, previous) : path;
-    extending ||= visible !== path;
-    asked[i] = visible;
+    if ((!easing && !wasExtending) || !continuous || !previous) {
+      growingSince[i] = undefined;
+      asked[i] = path;
+      continue;
+    }
+    const full = pathLength(path), visible = pathLength(previous);
+    const wanted = Math.min(full, Math.max(ceiling, visible - TIP_SPEED * G.dt));
+    const gap = wanted - visible;
+    // A small gap in the body's silhouette may close again before the reticle has cleared it.
+    const growing = gap > (growingSince[i] === undefined ? NEW_GAP : END_SNAP);
+    growingSince[i] = growing ? growingSince[i] ?? G.time : undefined;
+    let length = wanted;
+    if (growing) {
+      const step = G.time - growingSince[i]! >= CLEAR_FOR ? gap * (1 - Math.exp(-EXTEND_RATE * G.dt)) : 0;
+      length = visible + Math.min(step, TIP_SPEED * G.dt);
+    }
+    extending ||= growing || wanted < full;
+    asked[i] = length < full ? tipAt(path, length) : path;
   }
   asked.length = count;
   write();

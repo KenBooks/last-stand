@@ -8,6 +8,7 @@ import type { Lab, Report } from './lab';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
 import { G } from '../../../src/state';
+import { on } from '../../../src/events';
 import { ENEMIES } from '../../../src/data/enemies';
 import { clearEnemies } from '../../../src/entities/enemy';
 import { drawAt, letGo, type ShotsOptions } from './shots';
@@ -170,6 +171,75 @@ async function sweepOffFoe(lab: Lab, fixture: ShotsOptions['fixture'], view: Vie
   };
 }
 
+/** Hold the reticle still while a point-blank Voidling winds up, hits and recovers. */
+async function holdThroughAttack(lab: Lab, fixture: ShotsOptions['fixture'], view: ViewMode): Promise<Report> {
+  await lab.setup({ ...fixture, at: SPOT, facing: Math.PI / 2, yaw: 0, view, fresh: false });
+  clearEnemies();
+  const hero = G.player;
+  const foe = await ahead(lab, 'imp', hero.radius + ENEMIES.imp.radius + 0.04);
+  foe.facing = -Math.PI / 2;
+  await lab.step(3);
+  const body = foe.pos.clone().setY(groundHeight(foe.pos.x, foe.pos.z) + foe.height * 0.45);
+  await drawAt(lab, body);
+  if (input.foe !== foe) throw new Error(view + ': attack fixture did not start with the reticle on the Voidling');
+  let strikes = 0;
+  const stop = on('playerHurt', () => strikes++);
+  foe.dazed = 0;
+  foe.cd = 0;
+  const read = () => {
+    const path = laserPaths()[0];
+    return {
+      seen: input.foe === foe,
+      aim: hero.shotAim.clone(),
+      raw: (input.foe ? input.foePoint : input.ground).clone(),
+      origin: path?.pts[0],
+      end: path?.pts.at(-1),
+      hit: !!path?.end,
+      strikes,
+      attack: foe.action?.name === 'attack',
+    };
+  };
+  try {
+    const trace = [read(), ...await lab.step(150, () => ({ m0: true }), read)];
+    if (!strikes || !trace.some((sample) => sample.attack)) throw new Error(view + ': the Voidling never landed an attack');
+    const peak = (key: 'raw' | 'aim' | 'origin' | 'end') => {
+      let distance = 0, frame = 0;
+      for (let i = 1; i < trace.length; i++) {
+        const from = trace[i - 1][key], to = trace[i][key];
+        const step = from && to ? from.distanceTo(to) : Infinity;
+        if (step > distance) { distance = step; frame = i; }
+      }
+      return { distance, frame };
+    };
+    const end = peak('end'), aim = peak('aim'), start = peak('origin');
+    const a = trace[Math.max(0, end.frame - 1)], b = trace[end.frame];
+    const describe = (sample: typeof a) => (sample.seen ? 'foe' : 'ground') + '/' + (sample.hit ? 'dot' : 'no dot')
+      + '/' + (sample.attack ? 'attack' : 'idle') + '/hits ' + sample.strikes
+      + '/length ' + (sample.origin && sample.end ? sample.origin.distanceTo(sample.end).toFixed(3) : 'none')
+      + '/y ' + [sample.origin?.y, sample.end?.y, sample.aim.y].map((y) => y?.toFixed(3) ?? '?').join(',');
+    const problems = [];
+    if (aim.distance > 0.16 || start.distance > 0.12 || end.distance > 0.16) {
+      problems.push(view + ': the laser jumped while the Voidling attacked');
+    }
+    await lab.until(() => input.foe === foe && hero.shotAim.distanceTo(input.foePoint) < 0.12, 60,
+      view + ': the reticle never reacquired the Voidling', () => ({ m0: true }));
+    const life = foe.life;
+    await lab.step(16, () => ({ m0: false }));
+    const damage = life - foe.life;
+    if (damage <= 0) problems.push(view + ': the arrow loosed after the attacks missed the Voidling');
+    return {
+      text: view + ' Voidling attack: ' + strikes + ' hits, reticle on foe ' + trace.filter((sample) => sample.seen).length + '/' + trace.length
+        + ', raw aim ' + peak('raw').distance.toFixed(3) + ', bow aim ' + aim.distance.toFixed(3)
+        + ', laser start ' + start.distance.toFixed(3) + ', end ' + end.distance.toFixed(3) + ' m/frame at ' + end.frame
+        + ' (' + describe(a) + ' → ' + describe(b) + '), damage ' + Math.round(damage),
+      problems,
+    };
+  } finally {
+    stop();
+    await lab.step(1, () => ({ aim: body }));
+  }
+}
+
 /** In each view play the real aim ray at the small foe's body, without injecting an aim coordinate. */
 export async function pointBlankShots(lab: Lab, options: ShotsOptions): Promise<Report> {
   const lines: string[] = [];
@@ -245,6 +315,9 @@ export async function pointBlankShots(lab: Lab, options: ShotsOptions): Promise<
     const transition = await sweepOffFoe(lab, options.fixture, view);
     lines.push(transition.text);
     problems.push(...transition.problems);
+      const attack = await holdThroughAttack(lab, options.fixture, view);
+      lines.push(attack.text);
+      problems.push(...attack.problems);
   }
   if (options.canary && caught !== options.views.length * 2) problems.push('the point-blank canary was found hurt');
   return { text: lines.join('\n'), problems };

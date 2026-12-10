@@ -24,7 +24,7 @@ import { arrowMat, stickAt, stickIn, glance, floorIsStone, propIsStone, propSurf
 import { pastWall } from '../../world/edge';
 import { FOUNTAIN, inBasin } from '../../world/fountain';
 import { wallHit } from '../../world/wall';
-import { clamp, rand } from '../../util';
+import { clamp, rand, smooth } from '../../util';
 import { tunable } from '../../core/tuning';
 import { FULL_DRAW } from '../../data/balance';
 import type { Obstacle } from '../../types';
@@ -35,6 +35,10 @@ import type { InstantSkill, Needs } from './types';
 import { queryFoeBox } from '../../world/foeGrid';
 
 const _loosedFoes: Enemy[] = [];
+/** Blend to the safe origin over the last half metre of horizontal clearance. */
+const LOOSE_CLEARANCE = 0.5;
+const CLOSE_SWING = 1.35;
+const SWING_REACH_MARGIN = 0.29;
 
 export const GRAVITY = 9.81;
 /** The drawn pose uses a stable reference and has a finite downward range. The flying arrow can go straight down. */
@@ -116,25 +120,30 @@ export function loosedFrom(player: Player, target?: Vec3): Vec3 {
   // tall under the arrow's 1.3, pressed against him. Loosed at the arrow's height, a shot aimed past it still goes over)
   // (from his back, not his middle: a foe's arms reach past its circle into his middle, which the shot then met from
   // inside and passed: `lab shots --close`)
-  const way = Math.hypot(dx, dz) || 1, back = player.radius / way;
+  const waySq = dx * dx + dz * dz;
   const minX = Math.min(bx, arrow.x), maxX = Math.max(bx, arrow.x);
   const minZ = Math.min(bz, arrow.z), maxZ = Math.max(bz, arrow.z);
-  queryFoeBox(minX, minZ, maxX, maxZ, _loosedFoes);
+  queryFoeBox(minX - LOOSE_CLEARANCE, minZ - LOOSE_CLEARANCE,
+    maxX + LOOSE_CLEARANCE, maxZ + LOOSE_CLEARANCE, _loosedFoes);
+  let clearance = LOOSE_CLEARANCE;
   for (let i = 0; i < _loosedFoes.length; i++) {
     const e = _loosedFoes[i];
     if (!e.alive || !e.struckBy(player)) continue;
-    if (entry(bx, bz, dx, dz, e.pos.x, e.pos.z, e.radius) >= 0) {
-      _loosedFoes.length = 0;
-      return _loosed.set(bx - dx * back, arrow.y, bz - dz * back);
-    }
+    const ex = e.pos.x - bx, ez = e.pos.z - bz;
+    const along = waySq > 0 ? clamp((ex * dx + ez * dz) / waySq, 0, 1) : 0;
+    clearance = Math.min(clearance, Math.hypot(ex - dx * along, ez - dz * along) - e.radius);
   }
   _loosedFoes.length = 0;
   if (target) {
     const tx = target.x - bx, tz = target.z - bz;
     // The nocked arrow can already be beyond a ground point at the ranger's feet.
-    if (dx * tx + dz * tz >= tx * tx + tz * tz) return _loosed.set(bx - dx * back, arrow.y, bz - dz * back);
+    const range = Math.hypot(tx, tz);
+    clearance = Math.min(clearance, range > 1e-6 ? range - (dx * tx + dz * tz) / range : 0);
   }
-  return arrow;
+  if (clearance >= LOOSE_CLEARANCE) return arrow;
+  const backX = Math.sin(player.facing) * player.radius, backZ = Math.cos(player.facing) * player.radius;
+  const safe = 1 - smooth(clamp(clearance / LOOSE_CLEARANCE, 0, 1));
+  return _loosed.set(arrow.x - (dx + backX) * safe, arrow.y, arrow.z - (dz + backZ) * safe);
 }
 const _loosed = new Vec3();
 
@@ -323,6 +332,25 @@ function flightPath(origin: Vec3, dir: Vec3, v: number, radius: number, pierce: 
   return { pts, end: null };
 }
 
+/** A close, incoming melee swing can abruptly bring its arm across the shot. Fade the preview in front of
+ *  that reach during the swing, while the arrow and its collision check still use the full trace. */
+function swingPreviewCeiling(player: Player, origin: Vec3, target: Vec3): number {
+  if (!player.bowAtContact) return Infinity;
+  const { x, z } = player.pos;
+  queryFoeBox(x - CLOSE_SWING, z - CLOSE_SWING, x + CLOSE_SWING, z + CLOSE_SWING, _loosedFoes);
+  let limit = Infinity;
+  for (const foe of _loosedFoes) {
+    if (foe.target !== player || foe.action?.name !== 'attack') continue;
+    const dx = foe.pos.x - x, dz = foe.pos.z - z;
+    if (Math.hypot(dx, dz) > CLOSE_SWING || dx * (target.x - x) + dz * (target.z - z) <= 0) continue;
+    const height = foe.worldY + foe.height * 0.5;
+    const distance = Math.hypot(foe.pos.x - origin.x, height - origin.y, foe.pos.z - origin.z);
+    limit = Math.min(limit, Math.max(0.4, distance - foe.radius - SWING_REACH_MARGIN));
+  }
+  _loosedFoes.length = 0;
+  return limit;
+}
+
 /** The aim preview of a drawn shot on the local hero's own screen: each arrow's path if it were loosed now
  *  (no weaker than the least draw, as it would leave), shown through `fx/aimLaser`. */
 function previewShot(player: Player, def: BowDef, k: number, radius: number, pierce: boolean): void {
@@ -332,7 +360,7 @@ function previewShot(player: Player, def: BowDef, k: number, radius: number, pie
   const { yaw, pitch } = releaseAngles(origin, target, v);
   const paths = [];
   for (let i = 0; i < def.missiles; i++) paths.push(flightPath(origin, shotDir(yaw + (i - (def.missiles - 1) / 2) * def.spread, pitch), v, radius, pierce));
-  showLaser(paths, player.bowAimHandoff);
+  showLaser(paths, player.bowAimHandoff || player.bowAtContact, swingPreviewCeiling(player, origin, target));
 }
 
 /** a piercing shot's tracer: its longest (m), and how long it fades once the arrow's gone (s) */
