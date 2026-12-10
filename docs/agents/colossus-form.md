@@ -40,11 +40,25 @@ guide are read from them.
   boom always is (`setBoomScale` in `core/renderer.ts`). Through his own eyes only `eyes` (0.4) of the growth is
   shown: the view rises a little and the arms are a little larger, never twice (motion sickness), and the helm's
   pieces are hidden.
-- **The shell** (`entities/models/colossusShell.ts`): stone slabs and iron bands on his joints (greaves, tassets,
-  belt, back and breast, pauldrons, bracers, helm and crest), runes and a visor glowing ember (`COLOSSUS_GLOW`), each
-  piece growing in turn from the shins up to the helm. Its materials are the hero's kit's (stone with the rock maps,
-  hammered iron, `kit.glow`), its geometry made once and shared; its meshes draw alone (`heroAsOne` would merge them).
-  Its pipelines are made at load: the skill's `warm()` returns `ColossusShell.samples()`.
+- **The shell** (`entities/models/colossusShell.ts`): layered slabs of rock on each joint (`PLATES`: greaves,
+  kneecaps, boots, thighs, belt, belly, breast, flanks, back, collar, a hump, pauldrons, arm plates, gauntlets over
+  each forearm and the back of each fist, a helm of cranium, crown, brow and jaw with its eye slit between the last two),
+  each a curved slab with an uneven, chipped outline, faceted planes cut across its face, strata grooves, and a tilt of
+  its own, its rows staggered L and R; shards jutting from the back and shoulders; tufts of hanging moss. Between them
+  glows a dark core of molten rock (`moltenMap`, its emissive tiled round each joint's ellipsoid, `COLOSSUS_GLOW`),
+  seen only through the cracks and the eye slit, pulsed by `grow`'s glow at 0.38 a second. The stone is the world's
+  rock (`rock(17)`, its colour, relief and roughness, already made as the game loads), each plate placed on its own
+  patch of it (`placeOnRock`) and tinted by its vertex colours: a stone of five a plate, strata, dust on faces turned
+  up, moss in hollows, its broken sides and its inside darker. What went wrong first (from Kenneth's screenshot: "Need
+  a better model than that"): boxes and boulders with flat ember crosses and bars, read as a pile of primitives; then
+  plates of even rows read as a puffer jacket, pale vertex colours alone as card, the granite map as one brown, and the
+  rock's map on every plate at one place as camouflage. 23.5k triangles at full detail, 5.4k at Very low (`lod`), in
+  38 meshes; the grip and shield are scaled up with him (`WEAPON`, not through his eyes), found by name (`grip`,
+  `shield`). Each grows in turn from the shins up to the helm, its geometry made once a detail and shared; its meshes
+  draw alone (`heroAsOne` would merge them). Its pipelines are made at load: the skill's `warm()` returns
+  `ColossusShell.samples()`. While the form lasts, grit and a breath of dust fall from a plate every 0.45 s (`grit` in
+  `combat/colossusState.ts`). Look with `lab live` in the village (`startForm` from `colossusState.ts`, then `live
+  picture --views front,left,back,third --distance 8`).
 
 ## Its end
 

@@ -47,6 +47,8 @@ export interface ColossusForm {
   last: { x: number; z: number };
   stepAt: number;
   foot: number;
+  /** when grit last fell off his plates (game time, s) */
+  gritAt: number;
 }
 
 const shells = new WeakMap<object, ColossusShell>();
@@ -154,7 +156,7 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
   if (p.colossus) finish(p);
   const f: ColossusForm = {
     from: G.time, until: G.time + seconds, def, base: p.model.root.scale.x, grown: 0, crumbled: 0, ending: false,
-    walked: 0, last: { x: p.pos.x, z: p.pos.z }, stepAt: -Infinity, foot: 1,
+    walked: 0, last: { x: p.pos.x, z: p.pos.z }, stepAt: -Infinity, foot: 1, gritAt: G.time,
   };
   p.colossus = f;
   const shell = shellOf(p);
@@ -183,6 +185,7 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
         if (f.walked >= FORM.stride && t - f.stepAt >= FORM.stepEvery) { f.walked = 0; f.stepAt = t; step(p, f); }
       }
       f.last.x = p.pos.x; f.last.z = p.pos.z;
+      if (!f.ending && f.grown >= 1 && t - f.gritAt >= GRIT_EVERY) { f.gritAt = t; grit(p, shell); }
       if (f.crumbled >= 1) { finish(p); return false; }
       return true;
     },
@@ -191,8 +194,20 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
   void eff;
 }
 
-/** The dust and stones of the shell falling off him, from each slab of it. */
 const _at: Vec3[] = [];
+/** how often a little grit falls off his plates while the form lasts (s): a stone body never quite still */
+const GRIT_EVERY = 0.45;
+let gritTurn = 0;
+/** A few grains of stone and a breath of dust falling off one of his plates, each time another. */
+function grit(p: Player, shell: ColossusShell): void {
+  const from = shell.shownAt(_at);
+  if (!from.length) return;
+  const at = from[gritTurn++ % from.length];
+  debris(at, { count: 2, color: 0x6a6258, speed: 0.6, size: 0.04 });
+  smokePuff(at, { count: 1, color: 0x7a7266, alpha: 0.18, size: 0.25, sizeEnd: 0.7, life: 0.9, speed: 0.15 });
+}
+
+/** The dust and stones of the shell falling off him, from each slab of it. */
 function crumbleDust(p: Player, shell: ColossusShell): void {
   for (const at of shell.shownAt(_at)) {
     smokePuff(at, { count: 2, color: 0x6a6258, alpha: 0.45, size: 0.5, sizeEnd: 1.6, life: 1.2, speed: 0.6, rise: 0.3 });

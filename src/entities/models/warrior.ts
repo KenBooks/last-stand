@@ -1066,6 +1066,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // The grip turns +Y to point forward, slightly up, out of the bent arm.
   const grip = joint(j.handR, 0, -0.06, 0.01);
   grip.rotation.x = GRIP;
+  grip.name = 'grip';
   const weapons = new Map<string, Weapon>();
   const add = (name: string, len: number, off: number | null, r: number, strikes: Weapon['edge'], build: (w: Sculpt, g: Node) => void, hang?: Weapon['hang']) => {
     const g = new Node();
