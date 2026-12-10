@@ -34,7 +34,8 @@ Read before changing the study, its books, the reading pose or the Insights. Pat
   the card within the window and on a card, `tipFault`; its canary shows it bare). The Insights tab's column is Left, the Study
   tab's Yours shows it for a learnt foe, the card and "Insight learnt" say it wears off as you strike, the guide says
   most of it, about half or little left.
-- **The study** is `game/study.ts`, its books `game/studyBooks.ts` (below): picked at the scroll shelf on the west
+- **The study** is `game/study.ts`, its books `game/studyBooks.ts` (below), a partner's as this game shows it
+  `game/studyPartners.ts`, the view through the eyes at a book `game/studyEyes.ts`: picked at the scroll shelf on the west
   wall by the front (`studyShelf`, `ui/screens/study`), it marks one book at a time: the game's object outline round it
   (`outline`, `ui/overlay/outline.ts`, white as a seat's) and the overlay's marker "Book N of M" over it, no glow,
   light or emissive on it or its neighbours (from Kenneth: "too much glowing, just highlight book instead", "highlight
@@ -230,7 +231,7 @@ with his arm stretched flat, the camera came in on his face, "Leave your studies
   the player turns the camera (`Study.swingLeft`): pulled behind him every frame of the take, the camera couldn't be
   orbited round him at the case, the reach and the grip (from Kenneth: "Make the whole animation orbit as freely as
   the reading part already does"). `lab insights --eyes` turns it by the mouse at each and holds it there.
-- **Through the eyes he watches his hands** (`eyesAtBook` in `game/study.ts`, given to the renderer by
+- **Through the eyes he watches his hands** (`eyesAtBook` in `game/studyEyes.ts`, given to the renderer by
   `holdEyesBy` in `core/renderer.ts`): from his arrival at the book the first person view is his head's eyes, eased
   following his work roughly and smoothly (`EYES_FOLLOW`): it looks at the hands at work and the book in them
   (each hand by its reach, `AT_WORK`), at his head's own look while none is, the aim eased over 0.15 s and then

@@ -120,7 +120,7 @@ const save = (): void => { saveProfile(G.profile); emit('insightsChanged'); };
 /** `id` learnt (its study done): its budget whole and it's on, `off` first switched off to make room for it when five are
  *  on (none given and no room: it's learnt but left off). */
 export function learn(id: EnemyId, off?: EnemyId): void {
-  const s = insightsOf(), def = INSIGHT_DEFS[id]!;
+  const s = insightsOf();
   const before = s.known[id];
   if (off && off !== id && s.known[off]) s.known[off].on = false;
   const wasOn = !!before?.on && lasts(id, before);

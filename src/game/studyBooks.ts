@@ -6,7 +6,7 @@
 // (entities/models/actPose.ts). A book is the shelves' own closed model in his hands, its instance hidden on its shelf
 // while it's out; opened, the open book sized and coloured to it. The reading tables' books are gone: Hollis takes no
 // book from a table.
-import { Color, LitMaterial, Node, Quat, Texture, Vec2, Vec3 } from '../engine/api/index.ts';
+import { Color, LitMaterial, Mat4, Node, Quat, Texture, Vec2, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { HERO_RADIUS } from '../data/balance';
 import { HOUSES } from '../data/houses';
@@ -291,3 +291,14 @@ export function dropGoneReaders(): void {
 
 /** hero `p`'s reader as it is, never made (for one gone from the game, whose model may be let go) */
 export const readerKept = (p: Player): Reader | null => readers.get(p) ?? null;
+
+const _dir = new Vec3(), _inverse = new Mat4();
+/** a yaw in the world (a hero's facing) as the library's room has it, and back */
+export function roomYaw(worldYaw: number): number {
+  _dir.set(Math.sin(worldYaw), 0, Math.cos(worldYaw)).transformDirection(_inverse.copy(study.group!.matrixWorld).invert());
+  return Math.atan2(_dir.x, _dir.z);
+}
+export function worldYaw(yaw: number): number {
+  _dir.set(Math.sin(yaw), 0, Math.cos(yaw)).transformDirection(study.group!.matrixWorld);
+  return Math.atan2(_dir.x, _dir.z);
+}

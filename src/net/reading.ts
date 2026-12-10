@@ -3,7 +3,8 @@
 // poses its copy of him holding his book and reading (`heardReading`). Nothing of his study's gameplay goes with it:
 // each player's Insights are his own, kept in his profile, and his books are his slot's tables (`spotsFor`).
 import type { Player } from '../entities/player';
-import { heardReading, readingToSay } from '../game/study';
+import { readingToSay } from '../game/study';
+import { heardReading } from '../game/studyPartners';
 
 /** What this game's hero is doing at the library's tables, for his state (none while he isn't reading). */
 export const readingSaid = (): { rd?: number } => {

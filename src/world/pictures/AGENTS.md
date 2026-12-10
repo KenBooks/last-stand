@@ -7,8 +7,8 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
 
 - `known-lands.webp`: the chart of the Known Lands on the library's east wall (`world/knownLands.ts`), Kenneth's own
   map (a collaborator's, not the owner's), hung in the place of the hand-drawn one (from Kenneth: "replace this, with
-  this in Hollis house"), the owner approving it as an exception (#964). **Its licence isn't recorded yet**: before the
-  repository is made public, Kenneth's grant to ship it under the project's licence is to be written down here. It was made
+  this in Hollis house"), the owner approving it as an exception (#964). Committed by Kenneth himself, it ships under
+  the project's MIT licence as the rest of his contributions do. It was made
   from his original (1117 by 1408, 391 KB, kept in the manager's notes folder, `known-lands/known-lands-original.webp`;
   ask for it before making it again): the grey-and-white checkerboard baked in round its rounded border cut off, the
   border's corners filled with the border's own colour, cropped to the border and shrunk to 1024 by 1304, coded at
@@ -24,6 +24,6 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
     shown (let go after the warm-up's draw and as the room is left).
   - **Measured by** `npm run lab -- knownlands` (its sharpness and what the room's light does to it at every level,
     through the eyes and over the shoulder; `--canary` writes it at half size and tints it orange).
-- A new picture here is the owner's own, or one he approves: say whose it is plainly in the PR and here, with the
-  grant to ship it under the project's licence, give its size to download and on the GPU, and keep its original where
-  it can be found.
+- A new picture here is the owner's own, or one he approves: say whose it is plainly in the PR and here, give its
+  size to download and on the GPU, and keep its original where it can be found. One its maker commits ships under the
+  project's MIT licence; one from anyone else needs a licence that allows that, named here.

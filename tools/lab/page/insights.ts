@@ -8,37 +8,27 @@
 // budget bars (`insightsBars.ts`), and the foe's guide page with what its books told. Two to four partners' books
 // never at one spot; each book's take is Hollis's beats in Hollis's order. Each fault planted by `--canary` must be
 // caught.
-import { boundsOf, Vec3, type Node } from './sceneApi.ts';
+import { Vec3, type Node } from './sceneApi.ts';
 import { isWeapon } from './strike';
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import { spawnEnemy } from '../../../src/entities/spawner';
 import { INSIGHTS, INSIGHT_DEFS } from '../../../src/data/insights';
-import { outsideOf } from '../../../src/data/houses';
 import { activeInsights, insightShare, insightsPlant, known, learn, switchInsight } from '../../../src/game/insights';
 import { budgetDrains } from './insightsBudget';
 import {
-  beginStudy, leaveStudy, shelfLit, studyPlant, studyPrompt, studying, type Study,
+  beginStudy, leaveStudy, shelfLit, studyPlant, studyPrompt, studying,
 } from '../../../src/game/study';
-import { heroSpots, readerOf, sourcePlant, standWorld, type Source } from '../../../src/game/studyBooks';
-import { reaches, stands } from '../../../src/world/walkPath';
+import { sourcePlant, standWorld, type Source } from '../../../src/game/studyBooks';
 import { claimPlant } from '../../../src/world/shelfSlots';
 import { lecternStands } from './insightsCorner';
 import { menuTabs } from './insightsMenu';
-import { filmHollis, filmStudy } from './insightsFilm';
-import { besideHollis } from './insightsBeside';
-import { orbitedAtTake, throughTheEyes } from './insightsEyes';
-import { throughTheGap } from './insightsGap';
-import { handsOnBook } from './insightsHands';
-import { lookRoundWhileReading } from './insightsLook';
-import { shakeThroughEyes } from './insightsShake';
 import { studyWithNone } from './insightsNone';
 import { outlinePlant, outlineRead } from './insightsOutline';
 import { viewMode } from '../../../src/core/renderer';
 import { takesEverywhere } from './insightsReach';
 import { roomPlan, tablesBySides } from './insightsTables';
 import { cardShows, listFits, plateHangs } from './insightsList';
-import { HERO_RADIUS } from '../../../src/data/balance';
 import { readPlant } from '../../../src/entities/models/readPose';
 import {
   BookWatch, apartFromHollis, instanceShown, hollisKeepsOff, hollisLaysDown, judgeHold, judgeWatch, partnersApart,
@@ -47,14 +37,15 @@ import {
 import { shelf } from '../../../src/world/scrollShelf';
 import { loadProfile } from '../../../src/loot/profile';
 import { study } from '../../../src/world/studyBooks';
-import { roundsPlant } from '../../../src/world/scholarRounds';
-import { goTo, objectNear, villageObject } from '../../../src/game/village';
-import { enterRoom } from '../../../src/game/rooms';
+import { goTo, villageObject } from '../../../src/game/village';
 import { openGuide } from '../../../src/ui/guide/index';
-import { groundHeight } from '../../../src/world/ground';
 import { toVillage } from './village';
 import { readingSaid } from '../../../src/net/reading';
 import { learntSeen, learntShown } from '../../../src/ui/screens/study/learnt';
+import { eyesAlone, filmAlone, gapAlone, handsAlone, lookAlone, poseAlone, shakeAlone } from './insightsAlone';
+import {
+  FOE, intoLibrary, placeSaid, routeSaid, SETTLE, stand, trail, WALK_MOST, whereHe,
+} from './insightsWalk';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
 
@@ -65,24 +56,11 @@ export interface InsightsOptions {
   hands: boolean; look: boolean; shake: boolean;
 }
 
-/** the frames a stand or a click settles for, and the most frames a book's walk and Hollis's beats up to its reading
- *  may take (the last book's read and put-back still under way as it's asked, his walk, his look along the shelf, his
- *  take, his turn and his look over the book: some 14 s of them; at 30 s a book's walk ran out in its take) */
-const SETTLE = 10;
-const WALK_MOST = 3000;
-/** the foe studied, and its reading shortened for the run (s, all its books: its own is `INSIGHT_DEFS`'s) */
-const FOE: EnemyId = 'imp';
+/** the study's reading shortened for the run (s, all its books: its own is `INSIGHT_DEFS`'s) */
 const READ_HERE = 24;
 
 const shown = (selector: string): boolean => !document.querySelector(selector)?.classList.contains('hidden');
 const el = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
-
-/** The hero put at (x, z), facing `facing`, and let settle. */
-async function stand(lab: Lab, x: number, z: number, facing: number): Promise<void> {
-  G.player.walkTo = null;
-  G.player.place(new Vec3(x, groundHeight(x, z), z), facing);
-  await lab.step(SETTLE);
-}
 
 /** The run the set-up started, as a line says it. */
 function runSaid(): string {
@@ -124,17 +102,6 @@ async function inTheRun(lab: Lab, lines: string[], problems: string[]): Promise<
   lines.push(`the cap: six learnt, ${on} on, the sixth (${sixth ?? 'none'}) ${refused ? 'refused' : 'switched on'}`);
   if (on > INSIGHTS.mostOn) problems.push(`${on} Insights on at once, over ${INSIGHTS.mostOn}`);
   if (!sixth || !refused) problems.push('a sixth Insight was switched on');
-}
-
-/** The library walked into, the hero at the scroll shelf. */
-async function intoLibrary(lab: Lab, problems: string[]): Promise<void> {
-  const out = outsideOf('library');
-  await stand(lab, out.x, out.z, out.facing + Math.PI);
-  enterRoom('library');
-  await lab.until(() => G.arena.room === 'library', 900, 'the library never opened');
-  const shelf = villageObject('studyShelf')!;
-  await stand(lab, shelf.stand[0], shelf.stand[1], -Math.PI / 2);
-  if (objectNear() !== shelf) problems.push(`at the scroll shelf the object near is ${objectNear()?.id ?? 'none'}`);
 }
 
 /** Whether a node is drawn: it and all it hangs from shown. */
@@ -195,16 +162,6 @@ async function walkTo(lab: Lab, src: Source, watch: BookWatch): Promise<boolean>
 
 /** how many frames apart his walk's places are kept (`trail`) */
 const TRAIL_EVERY = 60;
-/** where he stood along the last walk to a book, from its start, said as a stuck walk is (`whereHe`) */
-const trail: string[] = [];
-
-/** the route his walk heads along now (`Player.route`, its points in turn) */
-const routeSaid = (): string => (G.player as unknown as { route: [number, number][] }).route
-  .map(([x, z]) => placeSaid(x, z)).join(' ');
-
-/** a place on the floor as a line says it */
-const placeSaid = (x: number, z: number): string => `${x.toFixed(2)},${z.toFixed(2)}`;
-
 /** a source as a line says it */
 const said = (src: Source): string => `shelf book ${src.id}`;
 
@@ -359,40 +316,6 @@ async function readBook(lab: Lab, k: number, watch: BookWatch, moments: Pictured
   return true;
 }
 
-/** Where he stands against where he's going, and the study's beat, for a line saying why he never got there. */
-function whereHe(to: Vec3): string {
-  const at = G.player.pos;
-  return `he stands at ${at.x.toFixed(2)}, ${at.z.toFixed(2)} for ${to.x.toFixed(2)}, ${to.z.toFixed(2)}, `
-    + `${studying()?.phase ?? 'not studying'}, walking ${G.player.walkTo ? 'on' : 'nowhere'} by `
-    + routeSaid() + ', beside him ' + G.arena.obstacles.filter((o) => Math.hypot(o.x - at.x, o.z - at.z) < 1.6)
-      .map((o) => `(${o.x.toFixed(2)}, ${o.z.toFixed(2)} r ${o.r.toFixed(2)} h ${o.h.toFixed(2)})`).join(' ')
-    + `, his walk from its start ${trail.join(' ')}`
-    + ` map ${standMap()}`;
-}
-
-/** Where a body stands in the room, a character every 0.25 m from its west wall (`.` stands, `#` doesn't). */
-function standMap(): string {
-  const map: string[] = [];
-  for (let z = -4.25; z <= 4.25; z += 0.25) {
-    let row = '';
-    for (let x = -5.75; x <= 5.75; x += 0.25) row += stands(x, z, HERO_RADIUS) ? '.' : '#';
-    map.push(row);
-  }
-  return map.join('|');
-}
-
-/** The shelves' spots, how many a body stands at and how many he has a way to, and the room's floor (why none was
- *  picked). */
-function spotsSaid(): string {
-  const all = heroSpots();
-  const p = G.player;
-  const world = all.map((sp) => study.group!.localToWorld(new Vec3(sp.stand.x, 0, sp.stand.y)));
-  const standing = world.filter((w) => stands(w.x, w.z, HERO_RADIUS)).length;
-  const reached = world.filter((w) => reaches(p.pos.x, p.pos.z, w.x, w.z, HERO_RADIUS)).length;
-  return `${all.length} spots, ${standing} a body stands at, ${reached} he has a way to from `
-    + `${p.pos.x.toFixed(2)}, ${p.pos.z.toFixed(2)}; the floor ${standMap()}`;
-}
-
 /** A strip of him putting his book back: four moments of the put, from his sides, framed on his chest. */
 async function putStrip(lab: Lab, watch: BookWatch): Promise<Pictured[]> {
   const putting = () => {
@@ -410,207 +333,11 @@ async function putStrip(lab: Lab, watch: BookWatch): Promise<Pictured[]> {
   return strip;
 }
 
-/** The closed book in his hand as he takes it: shown, its size as drawn and how far from his nearer hand (a book
- *  drawn at no size, or left on the shelf, isn't one he holds). */
-function closedSaid(k: number, lines: string[], problems: string[]): void {
-  const book = study.closed[k];
-  book.updateWorldMatrix(true, true);
-  const box = boundsOf(book), size = box.getSize(new Vec3());
-  const middle = box.getCenter(new Vec3()), j = G.player.model.joints!;
-  const hand = Math.min(...[j.handL, j.handR].map((h) => h.getWorldPosition(new Vec3()).distanceTo(middle)));
-  lines.push(`the closed book as he takes it: ${book.visible ? 'shown' : 'hidden'}, ${(size.y * 100).toFixed(1)} cm `
-    + `tall, ${(hand * 100).toFixed(0)} cm from his nearer hand`);
-  if (!book.visible || size.y < 0.1) problems.push('no closed book shows in his hands as he takes it');
-  else if (hand > 0.25) problems.push(`the book he takes is ${(hand * 100).toFixed(0)} cm from his hands`);
-}
-
 /** the books this run's study took, in turn */
 const taken: Source[] = [];
 
-/** A study begun whose first book is a shelf's (begun again, a few times, till one is). */
-function beginWithShelfBook(): Study | null {
-  for (let k = 0; k < 12; k++) {
-    beginStudy(FOE);
-    const s = studying();
-    if (s?.src.kind === 'shelf') return s;
-    leaveStudy();
-  }
-  return null;
-}
-
 /** how many presses of V take the view round every view and back (top-down, over the shoulder, through the eyes) */
 const VIEWS_ROUND = 3;
-
-/** how long each book is read in the film (s): Hollis's shortest read (`BEAT.read`), long enough to see him read, and
- *  short enough for a strip of three views a picture (at 12 s the page ran out of memory and reloaded) */
-const FILM_READ = 6;
-
-/** `--film`: a study of a shelf's book filmed close every 0.25 s; with `--hollis`, Hollis's browse instead, filmed
- *  alike (a run of its own: filmed after a hero's study, the page reloaded itself some two minutes into the command,
- *  not yet looked into). */
-async function filmAlone(lab: Lab, hollis: boolean, beside = false): Promise<Report> {
-  const problems: string[] = [], moments: Pictured[] = [];
-  await lab.setup({});
-  await toVillage(lab);
-  G.profile.insights = { met: [FOE], known: {} };
-  await intoLibrary(lab, problems);
-  const read = INSIGHT_DEFS[FOE]!.read;
-  INSIGHT_DEFS[FOE]!.read = FILM_READ * INSIGHT_DEFS[FOE]!.books;
-  const lines: string[] = [];
-  // (Hollis and the hero turn from the case the same way, for the two films side by side)
-  roundsPlant.turnSide = 1;
-  try {
-    if (beside) {
-      moments.push(...(await besideHollis(lab, lines, problems, () => !!beginWithShelfBook())));
-      leaveStudy();
-    } else if (hollis) {
-      moments.push(...(await filmHollis(lab, lines)));
-    } else {
-      if (!beginWithShelfBook()) return { text: '', problems: ["no study began with a shelf's book"], moments };
-      moments.push(...(await filmStudy(lab, G.player.cls.id)));
-      leaveStudy();
-    }
-  } finally {
-    INSIGHT_DEFS[FOE]!.read = read;
-    roundsPlant.turnSide = null;
-  }
-  return { text: [...lines, `${moments.length} pictures`].join('\n'), problems, moments };
-}
-
-/** `--eyes`: a shelf book's take watched through the eyes, then over the shoulder with the camera turned by the
- *  mouse (`insightsEyes.ts`), each its own study. `canary` plants the two faults those catch, and no other. */
-async function eyesAlone(lab: Lab, canary: boolean): Promise<Report> {
-  const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
-  await lab.setup({});
-  await toVillage(lab);
-  G.profile.insights = { met: [FOE], known: {} };
-  await intoLibrary(lab, problems);
-  const read = INSIGHT_DEFS[FOE]!.read;
-  INSIGHT_DEFS[FOE]!.read = FILM_READ * INSIGHT_DEFS[FOE]!.books;
-  const begin = (): boolean => !!beginWithShelfBook();
-  try {
-    moments.push(...(await throughTheEyes(lab, lines, problems, begin, canary)));
-    leaveStudy();
-    await lab.step(SETTLE);
-    moments.push(...(await orbitedAtTake(lab, lines, problems, begin, canary)));
-    leaveStudy();
-  } finally {
-    INSIGHT_DEFS[FOE]!.read = read;
-  }
-  return { text: [...lines, `${moments.length} pictures`].join('\n'), problems, moments };
-}
-
-/** `--gap`: the way between Brother Hollis's table and the ladder walked by a click and by a key (`insightsGap.ts`).
- *  `canary` plants the fault that catches, and no other. */
-async function gapAlone(lab: Lab, canary: boolean): Promise<Report> {
-  const lines: string[] = [], problems: string[] = [];
-  await lab.setup({});
-  await toVillage(lab);
-  await intoLibrary(lab, problems);
-  const moments = await throughTheGap(lab, lines, problems, canary);
-  return { text: [...lines, `${moments.length} pictures`].join('\n'), problems, moments };
-}
-
-/** how long each book is read in `--hands` (s): long enough for its reads, its canary and its pictures in the read */
-const HANDS_READ = 40;
-
-/** `--hands`: the hands on the open book, the hero's as he reads a shelf's book and Hollis's reading standing
- *  (`insightsHands.ts`). `canary` plants the fault that catches, and no other. */
-async function handsAlone(lab: Lab, canary: boolean): Promise<Report> {
-  const lines: string[] = [], problems: string[] = [];
-  await lab.setup({});
-  await toVillage(lab);
-  G.profile.insights = { met: [FOE], known: {} };
-  await intoLibrary(lab, problems);
-  const read = INSIGHT_DEFS[FOE]!.read;
-  INSIGHT_DEFS[FOE]!.read = HANDS_READ * INSIGHT_DEFS[FOE]!.books;
-  try {
-    const moments = await handsOnBook(lab, () => !!beginWithShelfBook(), lines, problems, canary);
-    return { text: [...lines, `${moments.length} pictures`].join('\n'), problems, moments };
-  } finally {
-    INSIGHT_DEFS[FOE]!.read = read;
-  }
-}
-
-/** how long each book is read in `--shake` (s): a read long enough to hold its page turns, short enough to run fast */
-const SHAKE_READ = 8;
-
-/** `--shake`: the view through the eyes read for shake through a shelf book's take, read and put back
- *  (`insightsShake.ts`). `canary` plants the fault that catches, and no other. */
-async function shakeAlone(lab: Lab, canary: boolean): Promise<Report> {
-  const lines: string[] = [], problems: string[] = [];
-  await lab.setup({});
-  await toVillage(lab);
-  G.profile.insights = { met: [FOE], known: {} };
-  await intoLibrary(lab, problems);
-  const read = INSIGHT_DEFS[FOE]!.read;
-  INSIGHT_DEFS[FOE]!.read = SHAKE_READ * INSIGHT_DEFS[FOE]!.books;
-  try {
-    const moments = await shakeThroughEyes(lab, () => !!beginWithShelfBook(), lines, problems, canary);
-    return { text: [...lines, `${moments.length} pictures`].join('\n'), problems, moments };
-  } finally {
-    INSIGHT_DEFS[FOE]!.read = read;
-  }
-}
-
-/** `--look`: the mouse thrown every way through the eyes as a shelf book is read (`insightsLook.ts`), read at
- *  `SHAKE_READ`. `canary` plants the fault that catches, and no other. */
-async function lookAlone(lab: Lab, canary: boolean): Promise<Report> {
-  const lines: string[] = [], problems: string[] = [];
-  await lab.setup({});
-  await toVillage(lab);
-  G.profile.insights = { met: [FOE], known: {} };
-  await intoLibrary(lab, problems);
-  const read = INSIGHT_DEFS[FOE]!.read;
-  INSIGHT_DEFS[FOE]!.read = SHAKE_READ * INSIGHT_DEFS[FOE]!.books;
-  try {
-    const moments = await lookRoundWhileReading(lab, () => !!beginWithShelfBook(), lines, problems, canary);
-    return { text: [...lines, `${moments.length} pictures`].join('\n'), problems, moments };
-  } finally {
-    INSIGHT_DEFS[FOE]!.read = read;
-  }
-}
-
-/** His take and read of a shelf's book alone: the study begun at the scroll shelf, a shelf's book walked to, taken at
- *  a hand's height and read beside its shelf, pictured close and as the player sees it, the hold read. */
-async function poseAlone(lab: Lab): Promise<Report> {
-  const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
-  await lab.setup({});
-  await toVillage(lab);
-  G.profile.insights = { met: [FOE], known: {} };
-  await intoLibrary(lab, problems);
-  const s = beginWithShelfBook();
-  if (!s) return { text: '', problems: [`no study began with a shelf's book: ${spotsSaid()}`], moments };
-  const at = standWorld(s.src);
-  goTo(at.x, at.z);
-  try {
-    await lab.until(() => studying()?.phase === 'take', WALK_MOST, 'never reached the shelf');
-  } catch {
-    return { text: '', problems: [`never reached the shelf: ${whereHe(at)}`], moments };
-  }
-  // (each framed on the book, from his sides and behind: he faces the case, and a camera before him stands in it;
-  // taken as Hollis takes one, so pictured as he looks it over, shut in his hand)
-  const k = G.player.slot % 4;
-  const doing = () => readerOf(G.player)?.rounds.doing;
-  await lab.until(() => doing() === 'looking a book over', 1500, 'never looked the book over');
-  const taking = study.closed[k].getWorldPosition(new Vec3());
-  closedSaid(k, lines, problems);
-  moments.push(lab.picture('insights-take', ['left', 'right'],
-    ['looking the book over, shut in his hand, as Hollis does'], { at: taking, distance: 1.4 }));
-  await lab.until(() => studying()?.phase === 'read', 1500, 'never came to read');
-  await lab.step(60);
-  judgeHold(studying()!, lines, problems);
-  const reading = study.open[k].getWorldPosition(new Vec3());
-  moments.push(lab.picture('insights-pose', ['left', 'right'],
-    ['reading it beside its shelf'], { at: reading, distance: 1.2 }));
-  // (his head and the book together from his side, for his neck's bow: from Kenneth's play, he looked down too far)
-  const head = G.player.model.joints!.head.getWorldPosition(new Vec3());
-  moments.push(lab.picture('insights-pose-neck', ['right'],
-    ['his neck as he reads, from his side'], { at: head.clone().lerp(reading, 0.5), distance: 1.6 }));
-  moments.push(await lab.screen('insights-pose-screen', ['reading, as the player sees it']));
-  leaveStudy();
-  return { text: lines.join('\n'), problems, moments };
-}
 
 /** Every fault `--canary` plants, set or let go. */
 function plant(on: boolean): void {

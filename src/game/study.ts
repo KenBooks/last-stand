@@ -8,7 +8,7 @@
 // click or touch asks whether he leaves his studies (`studyPrompt`: F or a click leaves, keeping nothing; with no more
 // input for a moment it goes and he reads on). Each hero's own: in co-op a hero's books are the spots his slot has
 // (`spotsFor`), never a partner's, and his reading is told to the other games in his state (`readingOf`, net).
-import { Color, Mat4, Quat, Texture, Vec3 } from '../engine/api/index.ts';
+import { Color, Quat, Texture, Vec3 } from '../engine/api/index.ts';
 import { G } from '../state';
 import { on, emit } from '../events';
 import { input, wasPressed } from '../core/input';
@@ -19,9 +19,11 @@ import { poseByAct } from '../entities/models/actPose';
 import { study, STUDY_HEROES } from '../world/studyBooks';
 import { shelfClaims } from '../world/shelfSlots';
 import {
-  beatOf, bookAt, dropGoneReaders, dropReaders, heroSlots, letBook, pickSource, readerKept, readerOf, relaxedFor, showLit,
-  standOf, standWorld, type BookBeat, type Reader, type Source,
+  beatOf, bookAt, dropReaders, heroSlots, letBook, pickSource, readerKept, readerOf, relaxedFor, roomYaw, showLit,
+  standOf, standWorld, worldYaw, type BookBeat, type Reader, type Source,
 } from './studyBooks';
+import { BEATS, codeOf, dropGonePartners, partners } from './studyPartners';
+import { eyesAtBook } from './studyEyes';
 import { shelf } from '../world/scrollShelf';
 import { takeKeyWhen, takeClickWhen } from './keyTakers';
 import { INSIGHTS, INSIGHT_DEFS } from '../data/insights';
@@ -210,17 +212,7 @@ function anyInput(): boolean {
 }
 
 const _book = { at: new Vec3(), turn: new Quat(), size: new Vec3(), colour: new Color(), map: null as Texture | null, page: 0 };
-const _dir = new Vec3(), _hero = new Vec3(), _stand = new Vec3(), _inverse = new Mat4();
-
-/** a yaw in the world (a hero's facing) as the library's room has it, and back */
-function roomYaw(worldYaw: number): number {
-  _dir.set(Math.sin(worldYaw), 0, Math.cos(worldYaw)).transformDirection(_inverse.copy(study.group!.matrixWorld).invert());
-  return Math.atan2(_dir.x, _dir.z);
-}
-function worldYaw(yaw: number): number {
-  _dir.set(Math.sin(yaw), 0, Math.cos(yaw)).transformDirection(study.group!.matrixWorld);
-  return Math.atan2(_dir.x, _dir.z);
-}
+const _hero = new Vec3(), _stand = new Vec3();
 
 /** how near behind him the swing leaves the camera before it's done (rad) */
 const SWING_DONE = 0.02;
@@ -386,71 +378,11 @@ export function studyFrame(): void {
 
 // --- a partner reading, as his game tells it (net/reading.ts: his book and his beat, `readingToSay`) ---
 
-/** the beats a hero at a book is told by, in the order they're said */
-const BEATS: readonly BookBeat[] = ['take', 'read', 'put'];
-/** a source as a number on the wire: a shelf's book past `SHELF_CODE` (a table's, once, under it) */
-const SHELF_CODE = 100;
-const codeOf = (src: Source): number => SHELF_CODE + src.id;
-const sourceOf = (code: number): Source | null => (code < SHELF_CODE ? null : { kind: 'shelf', id: code - SHELF_CODE });
-
-/** A partner's copy reading: his book and beat as last told, and the gear his model showed before his weapon was put
- *  away. His copy takes, reads and puts back his book on his own reader here, Hollis's beats, read till his game says
- *  he puts it back. */
-interface PartnerReading { src: Source; phase: BookBeat; gear: Gear }
-const partners = new Map<Player, PartnerReading>();
-
 /** What this game's hero is doing at the books, for his partners' games: 0 nothing, else his book and beat in one
  *  number (its code * 3 + the beat's place + 1). */
 export function readingToSay(): number {
   if (!now || now.phase === 'walk') return 0;
   return codeOf(now.src) * 3 + BEATS.indexOf(now.phase) + 1;
-}
-
-/** Partner `p`'s game says what he's doing at the books (`readingToSay`'s number), as each of his states comes. */
-export function heardReading(p: Player, said: number): void {
-  const was = partners.get(p);
-  const src = said ? sourceOf(Math.floor((said - 1) / 3)) : null;
-  if (!src || !study.group || G.arena.room !== 'library' || !heroSlots()[src.id]) {
-    if (was) endPartner(p, was);
-    return;
-  }
-  const phase = BEATS[(said - 1) % 3], reader = readerOf(p);
-  if (!reader) return;
-  shelfClaims.heroes.set(p.slot, standOf(src).clone());
-  if (!was || codeOf(was.src) !== codeOf(src)) {
-    // (a new book: taken on Hollis's beats, read till his game says he puts it back)
-    if (!was) {
-      partners.set(p, { src, phase, gear: { ...p.gear } });
-      p.model.setGear?.({ ...p.gear, weapon: null, offWeapon: null, shield: false, twoHanded: false });
-    } else Object.assign(was, { src, phase });
-    reader.rounds.readBook(heroSlots()[src.id], Infinity, roomYaw(p.facing));
-    if (phase === 'put') reader.rounds.endRead();
-    return;
-  }
-  if (was.phase !== phase && phase === 'put') reader.rounds.endRead();
-  was.phase = phase;
-}
-
-/** partner `p` no longer reading: his book put back on its shelf, his claim let go, his weapon shown again */
-function endPartner(p: Player, was: PartnerReading): void {
-  partners.delete(p);
-  readerOf(p)?.rounds.stand();
-  letBook(p, was.src);
-  shelfClaims.heroes.delete(p.slot);
-  p.model.setGear?.(was.gear);
-}
-
-/** partners gone from the game (left, or their copy built again for a new look) let go of: their book back on its
- *  shelf, their claim and reader let go (the map held each gone Player, his book out, while the library stayed up) */
-function dropGonePartners(): void {
-  for (const [p, was] of partners) {
-    if (G.players.includes(p)) continue;
-    partners.delete(p);
-    readerKept(p)?.rounds.stand();
-    letBook(p, was.src);
-    shelfClaims.heroes.delete(p.slot);
-  }
-  dropGoneReaders();
 }
 
 /** In the library, each hero's closed and open book hidden where no hero reads (his reader shows his own as it
@@ -467,12 +399,6 @@ function hideIdleBooks(): void {
   }
 }
 
-/** the partners reading now (the lab reads them) */
-export const partnersReading = (): ReadonlyMap<Player, { src: Source; phase: StudyPhase }> => partners;
-
-// (a partner gone from the game: his book put away)
-on('roomShown', () => { for (const [p, was] of partners) endPartner(p, was); });
-
 /** hero `p` posed by his reader's act (or let go of to his model's own as he's done) */
 function poseReader(p: Player, reader: Reader, dt: number, on: boolean): void {
   const j = p.model.joints!, hands = p.model.hands!;
@@ -481,132 +407,14 @@ function poseReader(p: Player, reader: Reader, dt: number, on: boolean): void {
   if (on) reader.rounds.held();
 }
 
-/** through the eyes at a book, how the view follows his work (from Kenneth, k8: "In first person, camera starts to
- *  shake very aggressively, should be smooth... Cam should follow hands roughly"): it looks at the hands at work and
- *  the book in them, and at his head's own look while none is, its aim eased over `aim` s; it comes onto that aim and
- *  onto his eyes' place by springs that settle without overshoot (`look`, `place`: about the time each takes to come
- *  most of the way), so his head's bob, a hand's quick move and a page's turn move the view slowly and never shake it.
- *  It was kept at once on the hands' edge of the view and on his head's look, his head's heading read off a look
- *  tipped near straight down (a hair's sway of it swung the view round), and through his eyes the view shook 4 times
- *  a second, its turn changing by up to 24 thousand deg/s² (`lab insights --shake`). Its pitch is held within
- *  `lowest` and `highest` (rad): looking near straight down, a turn round is a roll of the picture, and the work under
- *  his eyes is still in view at `lowest`, the view 66 degrees high. Its heading follows the work only as far as the
- *  work lies out from under his eyes (`under` to `out`: the level share of the way to it), as straight under them
- *  its heading is none, and swung the view round as a hand passed under (rolled 110 to 180 deg/s). */
-const EYES_FOLLOW = { aim: 0.15, look: 0.3, place: 0.2, lowest: -1.3, highest: 1.1, under: 0.15, out: 0.45 };
-/** the work held in view: a hand followed at least `from` and the book are kept within `within` of the view's half
- *  height from its middle, the aim lowered or raised to them (Kenneth: "Cam should follow hands roughly") */
-const EYES_KEEP = { from: 0.5, within: 0.7 };
-const _keepAt = new Vec3();
-/** a hand's reach from which the view begins to follow it, and from which it follows it wholly: as it starts to move,
- *  before it's at work (0.3, where `lab insights --eyes` holds it to the view), so the view has turned to it by then */
-const AT_WORK = { from: 0.05, wholly: 0.35 };
-/** how far ahead of his eyes' joints the view stands (m), clear of his face */
-const EYES_AHEAD = 0.04;
-const _eyeAt = new Vec3(), _eyeQ = new Quat(), _aimAt = new Vec3(), _work = new Vec3();
-/** the view through the eyes as it follows (none: not since he came to a book): its aim, its look and its place, each
- *  with its speed, and the game's time it was last moved at */
-let eyesView: {
-  aimYaw: number; aimPitch: number; yaw: number; pitch: number; yawSpeed: number; pitchSpeed: number;
-  at: Vec3; atSpeed: Vec3; t: number;
-} | null = null;
-
-/** `a` less `b` as the nearer way round (rad) */
-const roundTo = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-
-/** One step of a spring onto `target` that settles without overshoot in about `settle` s (Game Programming Gems 4's
- *  smooth damp, stable at any step): the value and its speed after `dt`. */
-function settleOn(value: number, speed: number, target: number, settle: number, dt: number): [number, number] {
-  const omega = 2 / settle, x = omega * dt;
-  const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
-  const off = value - target, pull = (speed + omega * off) * dt;
-  return [target + (off + pull) * decay, (speed - omega * pull) * decay];
-}
-
-/** the way `look` goes as a heading and a pitch (rad) */
-const headingOf = (look: Vec3): number => Math.atan2(look.x, look.z);
-const pitchOf = (look: Vec3): number => Math.asin(Math.max(-1, Math.min(1, look.y)));
-
-/** How far the view follows a hand of `reach` (0 none, 1 wholly), eased between `AT_WORK`'s two. */
-function followsHand(reach: number): number {
-  const k = Math.max(0, Math.min(1, (reach - AT_WORK.from) / (AT_WORK.wholly - AT_WORK.from)));
-  return k * k * (3 - 2 * k);
-}
-
-/** His eyes and their look while he's at a book (`holdEyesBy`): the view through the eyes is his head's place,
- *  looking at his work as `EYES_FOLLOW` says (from Kenneth's play: his hands showed as he gripped the book, then went,
- *  the view his own and the hands placed under it while the book stayed in the world). */
-function eyesAtBook(p: Player, at: Vec3, look: Vec3): boolean {
-  const reader = now && now.phase !== 'walk' ? readerOf(p) : null;
-  const j = p.model.joints;
-  if (!reader || !j || studyPlant.blind) { eyesView = null; return false; }
-  const eyes = eyesOf(j.head);
-  at.set(0, 0, 0);
-  if (eyes.length) { for (const e of eyes) at.add(e.getWorldPosition(_eyeAt)); at.divideScalar(eyes.length); }
-  else j.head.getWorldPosition(at);
-  look.set(0, 0, 1).applyQuaternion(j.head.getWorldQuaternion(_eyeQ)).normalize();
-  at.addScaledVector(look, EYES_AHEAD);
-  // (where his work is: each hand by how far out it is, the book in them by the more of the two)
-  const left = followsHand(reader.act.reachL), right = followsHand(reader.act.reachR), work = Math.max(left, right);
-  _work.set(0, 0, 0);
-  let weight = 0;
-  // (each point's pitch from his eyes kept too, so the aim can be lowered or raised to hold them all in view)
-  let lowestAt = Infinity, highestAt = -Infinity;
-  const weigh = (point: Vec3, w: number): void => {
-    _work.addScaledVector(point, w);
-    weight += w;
-    if (w < EYES_KEEP.from) return;
-    const towards = pitchOf(_keepAt.copy(point).sub(at).normalize());
-    lowestAt = Math.min(lowestAt, towards);
-    highestAt = Math.max(highestAt, towards);
-  };
-  if (left > 0) weigh(j.handL.getWorldPosition(_aimAt), left);
-  if (right > 0) weigh(j.handR.getWorldPosition(_aimAt), right);
-  const k = p.slot % 4;
-  const book = study.open[k]?.visible ? study.open[k] : study.closed[k]?.visible ? study.closed[k] : null;
-  if (book && work > 0) weigh(book.getWorldPosition(_aimAt), work);
-  let aimYaw = headingOf(look), aimPitch = pitchOf(look);
-  if (weight > 0) {
-    _work.multiplyScalar(1 / weight).sub(at).normalize();
-    const level = Math.hypot(_work.x, _work.z);
-    const out = Math.max(0, Math.min(1, (level - EYES_FOLLOW.under) / (EYES_FOLLOW.out - EYES_FOLLOW.under)));
-    aimYaw += roundTo(headingOf(_work), aimYaw) * work * out;
-    aimPitch += (pitchOf(_work) - aimPitch) * work;
-    // (a hand or the book further down or up than the view's edge less a margin brings the aim to it)
-    const reach = EYES_KEEP.within * (G.camera.fov * Math.PI / 360);
-    if (lowestAt < aimPitch - reach) aimPitch = lowestAt + reach;
-    else if (highestAt > aimPitch + reach) aimPitch = highestAt - reach;
-  }
-  aimPitch = Math.max(EYES_FOLLOW.lowest, Math.min(EYES_FOLLOW.highest, aimPitch));
-  if (!eyesView) {
-    eyesView = {
-      aimYaw, aimPitch, yaw: aimYaw, pitch: aimPitch, yawSpeed: 0, pitchSpeed: 0,
-      at: at.clone(), atSpeed: new Vec3(), t: G.time,
-    };
-  }
-  const v = eyesView, dt = Math.max(0, Math.min(0.1, G.time - v.t));
-  v.t = G.time;
-  // (the aim eased first, so a jump of it, his head's snap to the case, comes to the springs as a glide)
-  const ease = 1 - Math.exp(-dt / EYES_FOLLOW.aim);
-  v.aimYaw += roundTo(aimYaw, v.aimYaw) * ease;
-  v.aimPitch += (aimPitch - v.aimPitch) * ease;
-  [v.yaw, v.yawSpeed] = settleOn(v.yaw, v.yawSpeed, v.yaw + roundTo(v.aimYaw, v.yaw), EYES_FOLLOW.look, dt);
-  [v.pitch, v.pitchSpeed] = settleOn(v.pitch, v.pitchSpeed, v.aimPitch, EYES_FOLLOW.look, dt);
-  for (const axis of ['x', 'y', 'z'] as const) {
-    [v.at[axis], v.atSpeed[axis]] = settleOn(v.at[axis], v.atSpeed[axis], at[axis], EYES_FOLLOW.place, dt);
-  }
-  at.copy(v.at);
-  look.set(Math.sin(v.yaw) * Math.cos(v.pitch), Math.sin(v.pitch), Math.cos(v.yaw) * Math.cos(v.pitch));
-  return true;
-}
-
 // (while he reads: he stands where he is, and E and a click are the prompt's, not a village object's)
 heroReading.holds = (p) => p === G.player && reading();
 // (the mouse and a drag look round from his eyes, core/renderer.ts's free look, and never turn him: #964)
 heroReading.keepsFacing = (p) => heroReading.holds(p) && !studyPlant.lookTurnsBody;
 /** the view through the eyes held to the local hero's at a book (`eyesAtBook`): a harness puts it back after one
  *  of its own */
-export const heroEyes = (at: Vec3, look: Vec3): boolean => eyesAtBook(G.player, at, look);
+export const heroEyes = (at: Vec3, look: Vec3): boolean =>
+  eyesAtBook(G.player, reading() && !studyPlant.blind ? readerOf(G.player) : null, at, look);
 holdEyesBy(heroEyes);
 heroReading.relaxed = (p) => ((p === G.player ? !!now : partners.has(p)) ? relaxedFor() : null);
 heroReading.pose = (p, dt) => {
