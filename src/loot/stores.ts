@@ -18,8 +18,7 @@ export interface Stores { inventory: Item[]; stash: Item[] }
 /**
  * A save from before the split, its one store of up to 60 (`stash`) shared out once: the most valuable `inventory`
  * items (the bank summary's order) into the inventory, the rest into the stash's first slots. A full old store of 60
- * leaves the stash 20 free. Nothing is dropped: past both stores' room (an edited save; an old store held 60 at most)
- * the stash is left over-full, and takes nothing more till it's under its size again.
+ * leaves the stash 20 free. The profile loader caps the result after checking the saved items.
  */
 export function splitOldStore(old: Item[], order: ItemOrder, sizes: StoreSizes): Stores {
   const sorted = old.slice().sort(order);
@@ -29,20 +28,24 @@ export function splitOldStore(old: Item[], order: ItemOrder, sizes: StoreSizes):
 /** The final stores and the items displaced past both of their capacities. */
 export interface Banked extends Stores { overflow: Item[] }
 
-/** Rank the spoils against the inventory, then rank what doesn't fit against the stash.
- *  Existing items win ties and items committed to a pending trade keep their place. */
+/** Keep the best gear across both stores, then place it. Spoils start in inventory and existing gear
+ *  stays in its store where it fits. Existing items win ties and pending trades keep their items. */
 export function placeBanked(stores: Stores, loot: Item[], order: ItemOrder, sizes: StoreSizes,
   locked?: ReadonlySet<string>): Banked {
-  if (!loot.length) return { ...stores, overflow: [] };
+  if (!loot.length && stores.inventory.length <= sizes.inventory && stores.stash.length <= sizes.stash) {
+    return { ...stores, overflow: [] };
+  }
   const rank: ItemOrder = (a, b) => Number(locked?.has(b.id) ?? false) - Number(locked?.has(a.id) ?? false)
     || order(a, b);
-  const carried = [...stores.inventory, ...loot].sort(rank);
-  const kept = [...stores.stash, ...carried.slice(sizes.inventory)].sort(rank);
-  return {
-    inventory: carried.slice(0, sizes.inventory),
-    stash: kept.slice(0, sizes.stash),
-    overflow: kept.slice(sizes.stash),
-  };
+  const capacity = sizes.inventory + sizes.stash;
+  const ranked = [...stores.inventory, ...stores.stash, ...loot].sort(rank);
+  const inStash = new Set(stores.stash);
+  const inventory: Item[] = [];
+  const stash: Item[] = [];
+  for (const item of ranked.slice(0, capacity)) (inStash.has(item) ? stash : inventory).push(item);
+  inventory.push(...stash.splice(sizes.stash));
+  stash.push(...inventory.splice(sizes.inventory));
+  return { inventory: inventory.sort(rank), stash: stash.sort(rank), overflow: ranked.slice(capacity) };
 }
 
 /** Items over what the inventory holds (a trade that came in with an item picked up meanwhile): the first `over`

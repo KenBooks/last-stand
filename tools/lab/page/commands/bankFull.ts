@@ -2,7 +2,7 @@
 import type { Lab, Report } from '../lab';
 import type { BankFullOptions } from '../bankFull';
 
-/** A bank into full stores: every item kept in the stores and the save, none thrown on the floor. */
+/** Load and bank with full stores to verify quality ranking, save repair and zero ground drops. */
 export async function bankFull(lab: Lab, command: BankFullOptions): Promise<Report> {
   const { bankFull: measure } = await import('../bankFull');
   return measure(lab, command);

@@ -97,9 +97,9 @@ test('both full stores keep the best candidates and overflow contains exactly th
 test('an existing overfull stash returns to capacity on a bank with spoils', () => {
   const stash = range(95, 41).map(item);
   const placed = placeBanked({ inventory: store(40), stash }, [item(96)], best, SIZES);
-  assert.deepEqual(values(placed.inventory), [96, ...range(40, 2)]);
+  assert.deepEqual(values(placed.inventory), [96, ...range(55, 17)]);
   assert.deepEqual(values(placed.stash), range(95, 56));
-  assert.deepEqual(values(placed.overflow), [...range(55, 41), 1]);
+  assert.deepEqual(values(placed.overflow), range(16, 1));
 });
 
 test('banking equal gear keeps existing items and holds items committed to a trade', () => {
@@ -115,15 +115,30 @@ test('banking equal gear keeps existing items and holds items committed to a tra
   assert.deepEqual(values(placed.overflow), [1, -1]);
 });
 
-test('an empty bank leaves already-saved gear alone', () => {
-  const stores = { inventory: store(40), stash: store(53) };
+test('a save that fits both stores keeps its original placement and order', () => {
+  const stores = { inventory: store(40), stash: store(40) };
   assert.deepEqual(placeBanked(stores, [], best, SIZES), { ...stores, overflow: [] });
+});
+
+test('an overfull stash uses free inventory slots before discarding any gear', () => {
+  const placed = placeBanked({ inventory: [], stash: store(53) }, [], best, SIZES);
+  assert.deepEqual(values(placed.inventory), range(13, 1));
+  assert.deepEqual(values(placed.stash), range(53, 14));
+  assert.deepEqual(placed.overflow, []);
+});
+
+test('load repair keeps the best 80 even when the weakest items were carried', () => {
+  const stash = range(93, 41).map(item);
+  const placed = placeBanked({ inventory: store(40), stash }, [], best, SIZES);
+  assert.deepEqual(values(placed.inventory), range(53, 14));
+  assert.deepEqual(values(placed.stash), range(93, 54));
+  assert.deepEqual(values(placed.overflow), range(13, 1));
 });
 
 test('banking conserves all items exactly once across both stores and overflow', () => {
   for (const carried of [0, 1, 39, 40, 41]) {
     for (const chest of [0, 1, 39, 40, 53]) {
-      for (const count of [1, 2, 39, 40, 41, 80, 100]) {
+      for (const count of [0, 1, 2, 39, 40, 41, 80, 100]) {
         const inventory = store(carried);
         const stash = store(chest).map((it) => item(valueOf(it) + 100));
         const bag = store(count).map((it) => item(valueOf(it) + 200));
@@ -131,8 +146,9 @@ test('banking conserves all items exactly once across both stores and overflow',
         const all = [...inventory, ...stash, ...bag].sort(best);
         const partition = [...placed.inventory, ...placed.stash, ...placed.overflow];
         assert.deepEqual(partition.sort(best), all, `${carried}+${chest}, ${count} banked`);
-        assert.equal(placed.inventory.length, Math.min(40, carried + count));
-        assert.equal(placed.stash.length, Math.min(40, chest + Math.max(0, carried + count - 40)));
+        assert.ok(placed.inventory.length <= SIZES.inventory);
+        assert.ok(placed.stash.length <= SIZES.stash);
+        assert.deepEqual(placed.overflow, all.slice(SIZES.inventory + SIZES.stash));
       }
     }
   }
