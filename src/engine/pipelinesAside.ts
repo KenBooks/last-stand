@@ -36,6 +36,8 @@ export const AHEAD = {
   /** whether the still lights' bake is under way (Bulwark's `baking`): drawn a step at the head of each
    *  frame, its lamps out of the frame's loop and not yet in the volume till it's done */
   baking: null as (() => boolean) | null,
+  /** whether a readying loading bar (biome/room/heroes) is currently covering the screen (game/warm.ts `isReadying`) */
+  readying: null as (() => boolean) | null,
 };
 
 /** the engine's scene pipelines: how many were asked for, and how many are still compiling */

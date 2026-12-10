@@ -6,6 +6,7 @@ import { G } from '../state';
 import { BIOME_IDS, type BiomeId } from '../data/biomes';
 import { biomeWarm, warmBiome } from './warmup';
 import { isWarm, needShare, readyingWhile, want } from './warm';
+import { readyBiomeMinimap } from '../ui/hud';
 
 /** the next frame (the fight's warm-up's share read once a frame meanwhile) */
 const nextFrame = (): Promise<void> => new Promise((resolve) => { requestAnimationFrame(() => resolve()); });
@@ -39,6 +40,7 @@ export function readyBiome(id: BiomeId): Promise<void> {
       const rest = (share: number): number => fight + (1 - fight) * share;
       progress(rest(0));
       await G.arena.buildBiome(id, (share, glideMs) => progress(rest(BUILT_SHARE * share), glideMs));
+      readyBiomeMinimap(id);
       await warmBiome(id, (share) => progress(rest(BUILT_SHARE + (1 - BUILT_SHARE) * share)));
     }).finally(() => readying.delete(id));
     readying.set(id, ready);

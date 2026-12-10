@@ -35,15 +35,8 @@ export async function builtInSlices<T>(
       since = now();
       continue;
     }
-    const budget = typeof ms === 'function' ? ms() : ms;
-    const took = now() - since;
-    if (took < budget) continue;
+    if (now() - since < (typeof ms === 'function' ? ms() : ms)) continue;
     await pause();
-    // (behind the live lobby, pay back a heavy piece over a couple of frames like game/behind.ts's `owed` so a
-    // 144 Hz lobby doesn't miss back-to-back vsyncs while warming heroes; under a loading bar `budget` is 12 ms)
-    if (budget <= 2 && took > budget) {
-      for (let skip = Math.min(3, Math.floor(took / budget)); skip > 0; skip--) await pause();
-    }
     since = now();
   }
 }

@@ -9,7 +9,7 @@ import { HOUSES } from '../data/houses';
 import { queryFoeBox } from '../world/foeGrid';
 import { input } from '../core/input';
 import { rarityCounts } from '../loot/items';
-import { bossOfWave } from '../data/biomes';
+import { bossOfWave, type BiomeId } from '../data/biomes';
 import { WAVES } from '../data/waves';
 import { partnerOf } from '../entities/bossKit';
 import { bindTooltip, skillTooltip, updateSkillCost } from './tooltip';
@@ -19,6 +19,8 @@ import { partyDecision, waitingForParty } from './coop';
 import { choiceTaught } from './choiceLesson';
 import { isCoop, readying } from '../net/role';
 import { skillArt } from './skillArt';
+import { readyBiomeFloor, sharpPixels } from './minimapArena';
+import { MINIMAP_METRES } from './minimapHooks';
 import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
 import { zoomFor } from './minimapZoom';
 import { initMinimapColumn } from './minimapColumn';
@@ -210,6 +212,18 @@ export function readyMinimap(): void {
   c.scale(pixels, pixels);
   c.translate(W / 2, W / 2);
   drawVillageOnMinimap(c, W, zoom);
+  c.restore();
+}
+
+/** Pre-paints biome `id`'s minimap floor under its loading bar (`game/biomeReady.ts`) so entering Thornwood or Crypt
+ *  doesn't rasterize the 1536 px floor canvas on frame 0 of the run. */
+export function readyBiomeMinimap(id: BiomeId): void {
+  const c = mmCtx, W = 200;
+  c.save();
+  const zoom = zoomFor(MINIMAP_METRES);
+  const pixels = G.renderer.getPixelRatio() * uiScales.hud * (188 / W) * zoom;
+  c.scale(pixels, pixels);
+  readyBiomeFloor(id, sharpPixels(c, W), W, W / MINIMAP_METRES);
   c.restore();
 }
 

@@ -301,6 +301,15 @@ export const stepped = (px: number): number => Math.max(PX_STEP, Math.ceil(px / 
 /** Whether a cache `px` across is as large as one is painted (`MOST_PX`). */
 export const atMostPixels = (px: number): boolean => px > MOST_PX;
 
+/** Pre-paints biome `biome`'s floor canvas at `px` pixels across (under the biome's loading bar, `ui/hud.ts`
+ *  `readyBiomeMinimap`) so the first frame of a run doesn't rasterize hundreds of stones or thousands of moss strokes. */
+export function readyBiomeFloor(biome: BiomeId, px: number, width: number, s: number): void {
+  const floorKey = `${biome}|${px}`;
+  if (floor.key === floorKey && floor.canvas) return;
+  floor.canvas = paintFloor(biome, px, width, s);
+  floor.key = floorKey;
+}
+
 /** The fight's battleground drawn on `c`, its middle at the origin and turned as the caller has turned it, on a minimap
  *  `width` px across, `s` px a metre, `zoom` times closer than the whole of it (its gates their own size): painted
  *  again only for another biome or size, or a change to the props. */

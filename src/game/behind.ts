@@ -106,17 +106,17 @@ export function buildOnly(key: string, budget: { ms: number; most: number }): bo
   return true;
 }
 
-/** The queued builds' next pieces, as many as fit `BEHIND`: called each frame the lobby shows. */
-export function buildBehind(): void {
+/** The queued builds' next pieces, as many as fit `budgetMs` (`BEHIND.ms` by default): called each frame the lobby shows. */
+export function buildBehind(budgetMs = BEHIND.ms): void {
   Object.assign(behindFrame, { ms: 0, pieces: 0, longest: 0, slowest: '' });
   if (owed > 0) {
-    owed = Math.max(0, owed - BEHIND.ms);
+    owed = Math.max(0, owed - budgetMs);
     return;
   }
   const start = perfClock.now();
   while (jobs.length && behindFrame.pieces < BEHIND.most) {
     const at = perfClock.now();
-    if (behindFrame.pieces && at - start >= BEHIND.ms) break;
+    if (behindFrame.pieces && at - start >= budgetMs) break;
     const job = jobs[0];
     // A quality change can request heads the boot's workers never made. A generator's first head piece
     // otherwise sculpts them synchronously, far beyond the frame budget (and queues keyboard events).
@@ -135,7 +135,7 @@ export function buildBehind(): void {
     job.piece++;
   }
   behindFrame.ms = perfClock.now() - start;
-  owed = Math.max(0, behindFrame.ms - BEHIND.ms);
+  owed = Math.max(0, behindFrame.ms - budgetMs);
   if (behindFrame.longest >= SLOW_PIECE_MS) {
     recorder.mark(`behind the lobby: ${behindFrame.slowest} took ${Math.round(behindFrame.longest)} ms`);
   }

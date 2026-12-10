@@ -9,7 +9,7 @@ import { lookOf } from './custom';
 import { isEffect } from './quarter';
 import type { Geometries } from './geometry';
 import type { AnyMaterial, Materials } from './materials';
-import { ASKING, handOverPaced, PIPELINES } from './pipelinesAside';
+import { AHEAD, ASKING, handOverPaced, PIPELINES } from './pipelinesAside';
 import { isLettered } from '../core/lettered';
 
 /** `mesh`'s path up its parents, each by its name or type: what a dev build's census names it by. */
@@ -127,9 +127,11 @@ export class Ahead {
     for (const mesh of meshes) {
       this.prepareMesh(mesh);
       if (webgl) {
-        const live = !Number.isFinite(PIPELINES.waitLeft);
+        // (under the boot loading screen or a biome/room readying bar, use fast macrotask slices; only pace to 1 ms
+        // per rAF when handing meshes over behind a live playable frame)
+        const live = !Number.isFinite(PIPELINES.waitLeft) && !(AHEAD.readying?.() ?? false);
         const took = perfClock.now() - lastYield;
-        if (took >= (live ? 1 : 50)) {
+        if (took >= (live ? 1 : 25)) {
           if (live) {
             const frames = took > 2 ? 2 : 1;
             for (let f = 0; f < frames; f++) {
