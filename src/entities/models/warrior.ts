@@ -22,7 +22,7 @@ import { buildFlask, drink, drinkUp, holdFlask, DRINK_SHEATHED } from './flask';
 import { taperTube, twist, plate, edgeTube, strap, belt, buckle, stud, disc, furTufts, furTuftsSteps, Skirt, SkirtLimbs, armOffThigh, merge, scaleUV, lod, type SurfaceFn, type JointPoint } from './armor';
 import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { NECKLINE_BACK, onTunic, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
-import { buildHand, drawnSkin, poseHand, hold, loosen, closeFist, wrapPoses, seat, fistReach, fistTurn, fistOn, gripTurn, bare, handCapsules, SLANT, fistLength } from './hands';
+import { buildHand, drawnSkin, poseHand, hold, loosen, closeFist, wrapPoses, readyShutSkinSteps, seat, fistReach, fistTurn, fistOn, gripTurn, bare, handCapsules, SLANT, fistLength } from './hands';
 import { axe, greataxe, greatsword, mace, maul, sword, STRIKES_WITH, type WeaponMaterials } from './weapons';
 import { clamp, lerp, mulberry, damp } from '../../util';
 import { groundHeight } from '../../world/ground';
@@ -874,9 +874,13 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   yield;
   const handR = buildHand(j.handR, -1, leather, bareSkin, ARM.k, bareSkin, ARM.hand);
   yield;
-  // (the skin each pose draws: a heavy hand's shut sculpt in its fist)
+  // (the skin each pose draws: a heavy hand's shut sculpt in its fist; pre-warmed in pieces before the wrap shuts it)
   const skinOf = (h: Hand) => () => [drawnSkin(h)];
+  yield* readyShutSkinSteps(handL);
+  yield;
   const wrapL = yield* fighterWrapSteps(B, leather, j.elbowL, handL.vis, -handL.s, ARM, skinOf(handL), wrapPoses(handL));
+  yield;
+  yield* readyShutSkinSteps(handR);
   yield;
   const wrapR = yield* fighterWrapSteps(B, leather, j.elbowR, handR.vis, -handR.s, ARM, skinOf(handR), wrapPoses(handR));
   yield;
