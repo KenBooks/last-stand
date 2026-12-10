@@ -147,9 +147,10 @@ function go(to: string): void {
   scholarTalk.gives = circlet ? 'circlet' : 'medallion';
   const before = context.heard(to);
   const lines = (before && n.again ? n.again : n.says).map((s) => said(s, context!));
-  replies = n.replies.filter((r) => !r.when || r.when(context!));
-  // (a way out always ends the list, in the row of what can be asked: the × and Esc were the only ones)
-  replies.push({ text: 'Leave', to: null, chat: true, leave: true });
+  // (what he gives comes before what can be asked about, as they're drawn: the chat's replies go in a list of their own
+  // under the rest, so numbered in node order a card read 1, 5, 6 over 2, 3, 4, and the keys' focus, counted among
+  // the buttons as drawn, lit the wrong one: a stable sort puts the numbers, the keys and the buttons in one order)
+  replies = n.replies.filter((r) => !r.when || r.when(context!)).sort((a, b) => Number(!!a.chat) - Number(!!b.chat));
   if (!before) {
     memory.heard.push(to);
     saveProfile(G.profile);
