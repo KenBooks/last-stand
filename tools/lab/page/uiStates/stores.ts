@@ -11,11 +11,11 @@ import { makeItem } from '../../../../src/loot/items';
 import { renderMenu } from '../../../../src/ui/menus';
 import { showPanels, panelsBack } from '../lobbyPanels';
 import { plantLayout } from '../kitPlant';
-import { boxOf, middleOf, revealOf, seenOf, type Lab } from '../lab';
+import { boxOf, elementUnder, middleOf, revealOf, seenOf, type Lab } from '../lab';
 import { caught, type Found, type Steps } from '../uiKit';
 import { loadProfile, saveProfile } from '../../../../src/loot/profile';
 import { tradeLocked } from '../../../../src/loot/trade';
-import type { Item, Profile } from '../../../../src/types';
+import type { Item, Profile, RarityId } from '../../../../src/types';
 
 /** the canary's plant, named in the problem it must cause */
 const PLANT = { name: 'lab-canary-stash-out', what: 'the stash pushed down out of the panel' };
@@ -34,9 +34,9 @@ let railTurned = false;
 let unplant: (() => Promise<void>) | null = null;
 
 /** `count` items, every slot and rarity among them, ids marked as the state's. */
-function stocked(count: number, tag: string): Item[] {
+function stocked(count: number, tag: string, rarity?: RarityId): Item[] {
   return Array.from({ length: count }, (_, index) => ({
-    ...makeItem({ slot: SLOTS[index % SLOTS.length], rarity: RARITIES[index % RARITIES.length].id, cls: G.player.cls }),
+    ...makeItem({ slot: SLOTS[index % SLOTS.length], rarity: rarity ?? RARITIES[index % RARITIES.length].id, cls: G.player.cls }),
     id: `lab-${tag}-${index}`,
   }));
 }
@@ -75,21 +75,27 @@ async function rightClick(lab: Lab, item: Item, shiftKey = false): Promise<void>
   if (shiftKey) {
     cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, shiftKey }));
   } else {
-    revealOf(cell);
     await lab.step(3);
-    await lab.clickWith(middleOf(cell), 'right');
+    revealOf(cell, 'start');
+    await lab.step(3);
+    const at = middleOf(cell);
+    const point = { x: Math.round(at.x), y: Math.round(at.y) };
+    if (!cell.contains(elementUnder(point.x, point.y))) {
+      throw new Error(`stores: ${item.id} cannot receive a right-click at ${point.x},${point.y} in ${innerWidth}×${innerHeight}`);
+    }
+    await lab.clickWith(point, 'right');
   }
   await lab.step(3);
 }
 
 async function swapsAtCapacity(lab: Lab, problems: string[]): Promise<void> {
   const p = G.profile;
-  const ring = (id: string) => ({ ...makeItem({ slot: 'ring', cls: G.player.cls }), id });
+  const ring = (id: string) => ({ ...makeItem({ slot: 'ring', rarity: 'epic', cls: G.player.cls }), id });
   const worn = ring('lab-worn-ring');
   p.equipped = { ...p.equipped, ring: worn };
   for (const store of ['inventory', 'stash'] as const) {
     const item = ring(`lab-${store}-ring`);
-    p[store] = [item, ...stocked(RUN.stores[store] - 1, store)];
+    p[store] = [item, ...stocked(RUN.stores[store] - 1, store, 'common')];
     renderMenu();
     tradeLocked.add(item.id);
     try {
