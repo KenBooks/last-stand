@@ -4,7 +4,8 @@
 // game's light leaves a socket as pale as the brow round it. Faces +z, its lowest point at y 0.
 import { Attribute, Box3, Geometry, Mesh, Quat, Vec3 } from '../engine/api/index.ts';
 import { ellipsoid, fieldOf, IDENTITY, type Part, type Shape } from '../entities/models/sdf';
-import { surfaceNets } from '../entities/models/surfaceNets';
+import { surfaceNetsSteps } from '../entities/models/surfaceNets';
+import { built } from '../entities/models/steps';
 
 /** the grid it's meshed on (m): at 3 mm a skull was 31k triangles, 24 of them 750k; at 8 mm 4356 */
 const CELL = 0.008;
@@ -58,24 +59,30 @@ export function skullParts(): Part[] {
 /** the box the skull's sculpt is meshed in (m) */
 export const SKULL_BOX = new Box3(new Vec3(-0.09, -0.01, -0.12), new Vec3(0.09, 0.18, 0.13));
 
-/** The skull's geometry (positions, normals, vertex colours), made once. */
-export function skullGeometry(cell = CELL): Geometry {
-  const g = netGeometry(fieldOf(skullParts()), SKULL_BOX, cell);
+/** The skull's geometry (positions, normals, vertex colours), meshed in pieces (`buildCryptSteps`). */
+export function* skullGeometrySteps(cell = CELL): Generator<void, Geometry, undefined> {
+  const g = yield* netGeometrySteps(fieldOf(skullParts()), SKULL_BOX, cell);
   g.computeBoundingBox();
   g.translate(0, -g.boundingBox!.min.y, 0).scale(SIZE, SIZE, SIZE);
   g.computeBoundingSphere();
   return g;
 }
 
-/** The surface of `field` within `box` meshed on a grid of `cell` (m), its hollows darkened in its vertex colours
- *  (asked along each normal at steps of `step`), in the field's own space. */
-export function netGeometry(field: (x: number, y: number, z: number) => number, box: Box3, cell: number,
-  step = OCCLUSION_STEP): Geometry {
-  const net = surfaceNets(field, box, cell);
+/** The skull's geometry (positions, normals, vertex colours), made once. */
+export function skullGeometry(cell = CELL): Geometry {
+  return built(skullGeometrySteps(cell));
+}
+
+/** The surface of `field` within `box` meshed in pieces on a grid of `cell` (m), its hollows darkened in its vertex colours. */
+export function* netGeometrySteps(field: (x: number, y: number, z: number) => number, box: Box3, cell: number,
+  step = OCCLUSION_STEP): Generator<void, Geometry, undefined> {
+  const net = yield* surfaceNetsSteps(field, box, cell);
+  yield;
   const colours = new Float32Array(net.positions.length);
   for (let v = 0; v < net.positions.length; v += 3) {
+    if (v > 0 && ((v / 3) & 511) === 0) yield;
     const shade = 1 - DARKEST * occlusion(field, net.positions, net.normals, v, step);
-    colours.set([shade, shade, shade], v);
+    colours[v] = shade; colours[v + 1] = shade; colours[v + 2] = shade;
   }
   const g = new Geometry();
   g.setAttribute('position', new Attribute(net.positions, 3));
@@ -85,6 +92,13 @@ export function netGeometry(field: (x: number, y: number, z: number) => number, 
   g.normalizeNormals();
   g.computeBoundingSphere();
   return g;
+}
+
+/** The surface of `field` within `box` meshed on a grid of `cell` (m), its hollows darkened in its vertex colours
+ *  (asked along each normal at steps of `step`), in the field's own space. */
+export function netGeometry(field: (x: number, y: number, z: number) => number, box: Box3, cell: number,
+  step = OCCLUSION_STEP): Geometry {
+  return built(netGeometrySteps(field, box, cell, step));
 }
 
 /** How high `g` must be lifted, turned by `q` and scaled by `scale`, to rest on the ground: its lowest point's depth

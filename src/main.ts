@@ -713,7 +713,7 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
     const id = ground();
     // (a guest's press waits for the host, who readies it)
     if (isGuest() || biomeReady(id)) press();
-    else void readyBiome(id).then(() => { if (G.mode === 'menu') act(); });
+    else void readyBiome(id, nextSeed).then(() => { if (G.mode === 'menu') act(); });
   };
 }
 
@@ -721,7 +721,7 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
 function start() {
   if (isGuest() || (isHost() && partnerInRun())) return;
   // (its battleground built and warmed first, under the fight's bar, before the guests are told: game/biomeReady.ts)
-  if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome).then(() => { if (G.mode === 'menu') start(); }); return; }
+  if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome, nextSeed).then(() => { if (G.mode === 'menu') start(); }); return; }
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
@@ -835,7 +835,7 @@ function guestStart(biome: BiomeId, wave: number, seed: number, training: boolea
 function beginRun(wave: number, seed: number, training = false, duel: DuelSetup | null = null, watching = false, topts: TrainingOpts = fairTrainingOpts()) {
   // (a way in that didn't ready its battleground, a dev build's wave picked: readied first, game/biomeReady.ts)
   if (!biomeReady(G.arena.biome)) {
-    void readyBiome(G.arena.biome).then(() => { if (G.mode === 'menu') beginRun(wave, seed, training, duel, watching, topts); });
+    void readyBiome(G.arena.biome, seed).then(() => { if (G.mode === 'menu') beginRun(wave, seed, training, duel, watching, topts); });
     return;
   }
   runBegun(G.arena.biome, seed, training, !!duel, topts);

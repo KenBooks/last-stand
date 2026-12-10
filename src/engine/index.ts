@@ -5,6 +5,7 @@
 import type { PerspectiveCamera, World } from './api/index.ts';
 import { Bridge, TUNE, type Grade } from './bridge';
 import { perfClock } from '../core/perfClock';
+import { setWebGL2Readback } from '../core/textures';
 import { cullForEngine } from '../world/doorways';
 import { sceneHeld } from './heldScene';
 import { farHandOver } from '../entities/models/farDetail';
@@ -223,6 +224,7 @@ export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ 
     }
 
     RUST.backend = engine.backend() === 'webgl2' ? 'webgl2' : 'webgpu';
+    setWebGL2Readback(RUST.backend === 'webgl2');
     const bridge = new Bridge(engine, wasm);
     RUST.bridge = bridge;
     engineMade = engine;
@@ -260,9 +262,25 @@ export function rustFrame(width: number, height: number): HTMLCanvasElement | nu
   const out = document.createElement('canvas');
   out.width = width;
   out.height = height;
-  const context = out.getContext('2d');
+  const context = out.getContext('2d', RUST.backend === 'webgl2' ? { willReadFrequently: true } : undefined);
   if (!context) return null;
   context.drawImage(canvas, 0, 0, out.width, out.height);
+  return out;
+}
+
+/** The engine frame's middle square copied directly into a `px` by `px` CPU canvas (at most `maxPx`), with an optional
+ *  2D canvas `filter`: avoids copying the full 1920x1080 frame to an intermediate canvas for `roomShot`. */
+export function rustFrameSquare(maxPx: number, filter?: string): HTMLCanvasElement | null {
+  if (!RUST.bridge || !canvas || !canvas.width || !canvas.height) return null;
+  const side = Math.min(canvas.width, canvas.height);
+  const px = Math.min(maxPx, side);
+  const out = document.createElement('canvas');
+  out.width = px;
+  out.height = px;
+  const context = out.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  if (filter) context.filter = filter;
+  context.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, px, px);
   return out;
 }
 

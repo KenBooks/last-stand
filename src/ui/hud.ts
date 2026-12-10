@@ -19,7 +19,8 @@ import { partyDecision, waitingForParty } from './coop';
 import { choiceTaught } from './choiceLesson';
 import { isCoop, readying } from '../net/role';
 import { skillArt } from './skillArt';
-import { readyBiomeFloor, sharpPixels } from './minimapArena';
+import { readyBiomeFloor, readyBiomeArena, sharpPixels } from './minimapArena';
+import { readCtx2d } from '../core/textures';
 import { MINIMAP_METRES } from './minimapHooks';
 import { drawVillageOnMinimap, villageMinimapScale } from './villageMinimap';
 import { zoomFor } from './minimapZoom';
@@ -131,7 +132,7 @@ export function initHud(): void {
   // (the minimap's column, the training's tracker in it)
   initMinimapColumn();
   initTrainingPanel();
-  mmCtx = $<HTMLCanvasElement>('#minimap').getContext('2d')!;
+  mmCtx = readCtx2d($<HTMLCanvasElement>('#minimap'));
   fitBagBar();
   on('lootGained', renderSpoils);
   on('waveStarted', () => renderSpoils());
@@ -217,13 +218,24 @@ export function readyMinimap(): void {
 
 /** Pre-paints biome `id`'s minimap floor under its loading bar (`game/biomeReady.ts`) so entering Thornwood or Crypt
  *  doesn't rasterize the 1536 px floor canvas on frame 0 of the run. */
-export function readyBiomeMinimap(id: BiomeId): void {
+export function readyBiomeMinimapFloor(id: BiomeId): void {
   const c = mmCtx, W = 200;
   c.save();
   const zoom = zoomFor(MINIMAP_METRES);
   const pixels = G.renderer.getPixelRatio() * uiScales.hud * (188 / W) * zoom;
   c.scale(pixels, pixels);
   readyBiomeFloor(id, sharpPixels(c, W), W, W / MINIMAP_METRES);
+  c.restore();
+}
+
+/** Pre-paints biome `id`'s combined minimap arena canvas under its loading bar (`game/biomeReady.ts`) in its own task. */
+export function readyBiomeMinimapArena(id: BiomeId): void {
+  const c = mmCtx, W = 200;
+  c.save();
+  const zoom = zoomFor(MINIMAP_METRES);
+  const pixels = G.renderer.getPixelRatio() * uiScales.hud * (188 / W) * zoom;
+  c.scale(pixels, pixels);
+  readyBiomeArena(id, sharpPixels(c, W), W, W / MINIMAP_METRES, G.arena.obstaclesOf(id));
   c.restore();
 }
 

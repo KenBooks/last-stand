@@ -7,6 +7,7 @@
 // a floor, each with what stands on it, and a way from one to the other goes by the stair: to its foot on the floor
 // he's on, up or down it, and on from its other end over the other floor's grid.
 import { G } from '../state';
+import { perfClock } from '../core/perfClock.ts';
 import type { Obstacle } from '../types';
 import { MARGIN } from './navigation';
 import { aloftAt, onStorey, standsAloft, upperFloor } from './ground';
@@ -68,8 +69,8 @@ function standingOf(obstacles: readonly Obstacle[]): string {
   return `${count}:${sum.toFixed(3)}`;
 }
 
-/** A grid being made a few rows at a time (`prepareWalks`): the rows before `row` are done. */
-interface GridMaking { grid: StandGrid; row: number }
+/** A grid being made a slice at a time (`prepareWalks`): rows before `row`, and columns before `col` on `row`, are done. */
+interface GridMaking { grid: StandGrid; row: number; col: number }
 let making: GridMaking | null = null;
 
 /** Whether `g` is the grid for the place shown now, a body of `radius` and its floor `up`. */
@@ -85,19 +86,31 @@ function newGrid(radius: number, up: boolean): StandGrid {
   return { obstacles, standing: standingOf(obstacles), radius, cell, up, n, half: (n * cell) / 2, open: new Uint8Array(n * n) };
 }
 
-/** Rows of `making`'s grid made, up to `rows` of them (all if not given); whether it's done. */
-function makeRows(m: GridMaking, rows = Infinity): boolean {
+/** Remaining cells of `making`'s grid made (up to `budgetMs` if finite; all if Infinity); whether it's done. */
+function makeRows(m: GridMaking, budgetMs = Infinity): boolean {
   const { n, half, open, radius, up, cell } = m.grid;
-  const end = Math.min(n - 1, Math.max(1, m.row) + rows);
+  const unlimited = !Number.isFinite(budgetMs);
+  const began = unlimited ? 0 : perfClock.now();
+  let done = false;
   onStorey(up, () => {
-    for (let j = Math.max(1, m.row); j < end; j++) {
-      for (let i = 1; i < n - 1; i++) {
-        open[j * n + i] = standsHere((i + 0.5) * cell - half, (j + 0.5) * cell - half, radius, up) ? 1 : 0;
+    let j = Math.max(1, m.row);
+    let i = Math.max(1, m.col);
+    let checked = 0;
+    while (j < n - 1) {
+      open[j * n + i] = standsHere((i + 0.5) * cell - half, (j + 0.5) * cell - half, radius, up) ? 1 : 0;
+      i++;
+      if (i >= n - 1) { i = 1; j++; }
+      if (!unlimited && (++checked & 3) === 0 && perfClock.now() - began >= budgetMs) {
+        m.row = j;
+        m.col = i;
+        return;
       }
     }
+    m.row = n - 1;
+    m.col = 1;
+    done = true;
   });
-  m.row = end;
-  return end >= n - 1;
+  return done;
 }
 
 /** The grid for the place shown now, a body of `radius` and its floor `up`, made again when what stands in it changes
@@ -105,7 +118,7 @@ function makeRows(m: GridMaking, rows = Infinity): boolean {
 function gridFor(radius: number, up = false): StandGrid {
   const key = up ? 'up' : 'down', made = grids[key];
   if (current(made, radius, up)) return made;
-  const m = making && current(making.grid, radius, up) ? making : { grid: newGrid(radius, up), row: 1 };
+  const m = making && current(making.grid, radius, up) ? making : { grid: newGrid(radius, up), row: 1, col: 1 };
   makeRows(m);
   if (making === m) making = null;
   grids[key] = m.grid;
@@ -183,10 +196,16 @@ function shortest(g: StandGrid, from: number, to: number): number[] | null {
   return cells.reverse();
 }
 
-/** the grid's rows made a task behind the lobby (each row about 1 ms on a desktop, the grid some 180 of them: a task each a frame's sliver) */
-const ROWS_A_TASK = 2;
+/** time budget per animation frame while preparing a walk grid behind the lobby (ms): Homestead's 0.25 m room grid
+ *  takes ~25–45 ms for a single full row against both rooms' walls, so cells advance within a 1.5 ms slice per frame */
+const SLICE_MS = 1.5;
 
-/** The grid of the place shown made ahead for a body of `radius`, a few rows a task once the lobby shows: made at a
+const nextWalkFrame = (fn: () => void): void => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fn);
+  else setTimeout(fn);
+};
+
+/** The grid of the place shown made ahead for a body of `radius`, a few cells a frame once the lobby shows: made at a
  *  walk's first call, it held the first map click up 240 ms, and in the boot's task it was 120 to 176 ms of a return's
  *  loading. A walk asked for before it's done makes the rest at once. */
 export function prepareWalks(radius: number): void {
@@ -194,7 +213,7 @@ export function prepareWalks(radius: number): void {
   const obstacles = G.arena.obstacles, up = standsAloft(), key = up ? 'up' : 'down';
   if (grids[key]?.obstacles === obstacles || making?.grid.obstacles === obstacles) return;
   if (current(grids[key], radius, up)) return;
-  const m: GridMaking = { grid: newGrid(radius, up), row: 1 };
+  const m: GridMaking = { grid: newGrid(radius, up), row: 1, col: 1 };
   making = m;
   const step = (): void => {
     // (a walk took it over, or the place changed: whatever asks next makes its own)
@@ -203,14 +222,14 @@ export function prepareWalks(radius: number): void {
       making = null;
       return;
     }
-    if (makeRows(m, ROWS_A_TASK)) {
+    if (makeRows(m, SLICE_MS)) {
       grids[key] = m.grid;
       making = null;
       return;
     }
-    setTimeout(step);
+    nextWalkFrame(step);
   };
-  setTimeout(step);
+  nextWalkFrame(step);
 }
 
 /**

@@ -17,14 +17,15 @@ import { damp, mulberry, rand, TAU } from '../util';
 import { viewMode } from '../core/renderer';
 import { seeThrough, seeThroughFade, seeValue } from '../core/seeThrough';
 import { reliefContext } from '../core/parallax';
-import { buildSky, boxWithUV, buildGrassGeo, lumpy, placeGate, portalMembrane, setInstance, taperedTube, treeSpots, asTree, asGrass, contactShadows, staticShadow, WALL_R, GATE_W, type BiomeBuilder, type EnvColours, type GatePlace, type Portal, type Updater } from './props';
+import { buildSky, boxWithUV, buildGrassGeo, lumpy, placeGate, portalMembrane, setInstance, taperedTube, treeSpots, asTree, asGrass, contactShadows, staticShadow, WALL_R, GATE_W, type Biome, type BiomeBuilder, type EnvColours, type GatePlace, type Portal, type Updater } from './props';
+import { built } from '../entities/models/steps';
 
 /** the crypt's environment's colours */
 export const CRYPT_ENV: EnvColours = { sky: [0.3, 0.36, 0.56], panel: [1.0, 1.05, 1.3] };
 import { PropSet, instanceLook, meshLook, groupLook, type PropLook } from './destructible';
 import { buildFire } from './fire';
 import { buildRisenGraves } from './risenGraves';
-import { COARSE_CELL, restingLift, skullGeometry, skullsDrawn } from './skull';
+import { COARSE_CELL, restingLift, skullGeometrySteps, skullsDrawn } from './skull';
 import { asClutter, cullInCells, eachInstance, gridCell } from './culling';
 import type { Obstacle, PropMark } from '../types';
 import { Wall } from './wall';
@@ -89,7 +90,7 @@ const DAMP_SPAN = 128;
  * Channels: r = damp amount, g = brightness drift, b = moss. Each noise has a whole number of
  * cells per tile, so the map repeats without a seam.
  */
-function dampMap(size = 512): DataTexture {
+function* dampMapSteps(size = 512): Generator<void, DataTexture, undefined> {
   const noise = (freq: number, seed: number) => {
     const n = Math.max(1, Math.round(freq * DAMP_SPAN)), rng = mulberry(seed), lat = Float32Array.from({ length: n * n }, rng);
     const at = (i: number, j: number) => lat[((j % n) * n) + (i % n)];
@@ -103,12 +104,15 @@ function dampMap(size = 512): DataTexture {
   const smooth = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   const big = noise(0.13, 11), fine = noise(0.45, 12), drift = noise(0.05, 13), moss = noise(0.6, 14);
   const data = new Uint8Array(size * size * 4);
-  for (let y = 0, k = 0; y < size; y++) for (let x = 0; x < size; x++, k += 4) {
-    const u = (x + 0.5) / size, v = (y + 0.5) / size;
-    data[k] = 255 * smooth(0.52, 0.72, big(u, v) * 0.65 + fine(u, v) * 0.35);
-    data[k + 1] = 255 * drift(u, v);
-    data[k + 2] = 255 * smooth(0.35, 0.7, moss(u, v));
-    data[k + 3] = 255;
+  for (let y = 0, k = 0; y < size; y++) {
+    if (y > 0 && (y & 63) === 0) yield;
+    for (let x = 0; x < size; x++, k += 4) {
+      const u = (x + 0.5) / size, v = (y + 0.5) / size;
+      data[k] = 255 * smooth(0.52, 0.72, big(u, v) * 0.65 + fine(u, v) * 0.35);
+      data[k + 1] = 255 * drift(u, v);
+      data[k + 2] = 255 * smooth(0.35, 0.7, moss(u, v));
+      data[k + 3] = 255;
+    }
   }
   const t = new DataTexture(data, size, size);
   t.wrapS = t.wrapT = RepeatWrapping;
@@ -139,8 +143,8 @@ const EARTH = { reach: 1.4, ragged: 0.45, tile: 3, stones: 0.4, washed: [0.25, 0
  * up out of their grout (core/parallax.ts). Round each of `earth`'s spots (x, z, reach; filled once the trees are
  * placed) the cobbles give way to the earth a tree grows from: stood on the stones, a dead tree's trunk rose out of
  * them as a post set in a pavement ("they need to grow from ground, not from stone"). */
-function dampGround<M extends LitMaterial>(m: M, earth: Vec3[]): M {
-  const damp = { value: dampMap() };
+function dampGround<M extends LitMaterial>(m: M, earth: Vec3[], dampTex: DataTexture): M {
+  const damp = { value: dampTex };
   const litter = pbrMaterialMaps(soil(), 1);
   const laid = {
     map: damp.value, span: DAMP_SPAN, earth, ragged: EARTH.ragged, stones: EARTH.stones, washed: EARTH.washed,
@@ -151,7 +155,7 @@ function dampGround<M extends LitMaterial>(m: M, earth: Vec3[]): M {
   return m;
 }
 
-export const buildCrypt: BiomeBuilder = (scene) => {
+export function* buildCryptSteps(scene: Node, initialSeed = BOOT_ROLL): Generator<void, Biome, undefined> {
   const rng = mulberry(1337);
   const r = (a: number, b: number) => a + rng() * (b - a);
   const obstacles: Obstacle[] = [];
@@ -166,7 +170,9 @@ export const buildCrypt: BiomeBuilder = (scene) => {
   // the ground reaches past the fog's far end, so its edge melts into the sky's horizon
   // (the earth round the small dead trees' feet, one a tree: set as they're placed)
   const earth = Array.from({ length: SMALL_TREES.n }, () => new Vec3());
-  const groundMat = dampGround(new LitMaterial({ ...pbrMaterialMaps(cob, COBBLE_REPEAT, 1.1), color: 0xd0d4e0 }), earth);
+  const dampTex = yield* dampMapSteps();
+  const groundMat = dampGround(new LitMaterial({ ...pbrMaterialMaps(cob, COBBLE_REPEAT, 1.1), color: 0xd0d4e0 }), earth, dampTex);
+  yield;
   const wallMaps = ashlar(21, 6, 3);
   const wallMat = new LitMaterial({ ...pbrMaterialMaps(wallMaps, 1, 1.2), color: 0xb4b8c6 });
   // the dais in riven slate; the paths to them in pale marble, lighter than the cobbles
@@ -318,6 +324,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
   for (const part of [...wallParts, ...crenParts]) wall.addGeometry(part, IDENTITY, true);
   // (the banners hang a hand in front of the buttresses, their hems at a head's height)
   for (const part of bannerParts) wall.addGeometry(part, IDENTITY, false);
+  yield;
 
   // --- Spirit beacons (blue flames) & braziers (orange): 6 of the biome's 10 point lights (and a portal's each) ---
   const beaconSpots = [[-11, -11], [11, -11], [-11, 11], [11, 11]];
@@ -340,6 +347,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     breakable.add(obstacles.length - 1, 30, 0x3a3a48, groupLook(g, updaters, u0));
     seats.push(fireSeat(obstacles[obstacles.length - 1], [{ root: g }]));
   }
+  yield;
 
   // --- Floor obstacles: broken columns, fallen drums, sarcophagi, gravestones -------------
   // (r, angle) spots clear of the gates' lanes, the lights, the grates and the lobby dummies
@@ -362,7 +370,8 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     columns.push({ mesh, circle });
     candleSpots.push([x + 0.9, z + 0.3, 0]);
   });
-  rollColumns(columns, BOOT_ROLL);
+  yield* rollColumnsSteps(columns, initialSeed);
+  let rolledSeed = initialSeed;
 
   // fallen columns: a shaft lying across the floor and a couple of loose drums
   const drumGeo = shapes.cylinder(0.44, 0.44, 1, FLUTED_SEGMENTS, 4).rotateZ(Math.PI / 2);
@@ -467,6 +476,7 @@ export const buildCrypt: BiomeBuilder = (scene) => {
   weeds.name = 'weeds';
   scene.add(...asGrass(weeds));
   asClutter(weeds, true);
+  yield;
 
   // --- Small dead trees on the floor: wood an arrow goes into -------------------------
   // (after the weeds, which are placed round the obstacles; from streams of their own)
@@ -494,12 +504,15 @@ export const buildCrypt: BiomeBuilder = (scene) => {
   feet.name = 'small dead roots';
   scene.add(...asTree(smallTrees, feet));
   updaters.push(contactShadows(scene, obstacles));
+  yield;
 
   // --- Beyond the wall: a ruined necropolis and dead trees ----------------------------
   buildNecropolis(scene, wall, rng, outsideDim(darkStone.clone()), outsideDim(nicheMat.clone()), deadWood);
+  yield;
 
   // --- Clutter: rubble, bones, grates -------------------------------------------
-  scatterClutter(scene, rng, darkStone, boneMat, iron);
+  yield* scatterClutterSteps(scene, rng, darkStone, boneMat, iron);
+  yield;
 
   // --- Ambient motes & ground mist -------------------------------------------------
   const due = runPhase({ motes: 0 });
@@ -540,10 +553,12 @@ export const buildCrypt: BiomeBuilder = (scene) => {
     portals,
     setCalm(v: number) { calmTarget = v; },
     update(dt: number, t: number) { for (const u of updaters) u(dt, t); },
-    roll(seed: number) { rollColumns(columns, seed); },
+    roll(seed: number) { if (rolledSeed === seed) return; rolledSeed = seed; rollColumns(columns, seed); },
     rollAhead(seed: number) { return columnsAhead(columns, seed); },
   };
-};
+}
+
+export const buildCrypt: BiomeBuilder = (scene) => built(buildCryptSteps(scene));
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -733,18 +748,25 @@ function columnsAhead(columns: Column[], seed: number): boolean {
   return geometries.length >= columns.length;
 }
 
+/** Every column built again from `seed`, yielding after each column (`buildCryptSteps`). */
+function* rollColumnsSteps(columns: Column[], seed: number): Generator<void, void, undefined> {
+  const prebuilt = ahead?.seed === seed ? ahead : null;
+  const breaks = prebuilt?.breaks ?? breaksOf(columns, seed);
+  for (let i = 0; i < columns.length; i++) {
+    const column = columns[i];
+    column.mesh.geometry.dispose();
+    column.mesh.geometry = prebuilt?.geometries[i] ?? buildColumnGeo(breaks[i]);
+    column.circle.h = breaks[i].at;
+    yield;
+  }
+  if (prebuilt) ahead = null;
+  else dropAhead();
+}
+
 /** Every column built again from `seed`: its height and its break (a run's own, the same on every game in co-op),
  *  each taken from what was built ahead for it (`columnsAhead`), the rest built now. */
 function rollColumns(columns: Column[], seed: number): void {
-  const built = ahead?.seed === seed ? ahead : null;
-  const breaks = built?.breaks ?? breaksOf(columns, seed);
-  columns.forEach((column, i) => {
-    column.mesh.geometry.dispose();
-    column.mesh.geometry = built?.geometries[i] ?? buildColumnGeo(breaks[i]);
-    column.circle.h = breaks[i].at;
-  });
-  if (built) ahead = null;
-  else dropAhead();
+  built(rollColumnsSteps(columns, seed));
 }
 
 /** How high `broken` is at (x, z) on the shaft's axis: a plane sloping across it, a wave round it and chips out of
@@ -1211,7 +1233,7 @@ function buildCandles(scene: Node, spots: [number, number, number][], rng: () =>
  *  were 104k triangles a pass (4356 each), over half of them outside the top view (`lab draws`) */
 const CLUTTER_CELLS = gridCell(8);
 
-function scatterClutter(scene: Node, rng: () => number, stone: Material, bone: Material, iron: Material): void {
+function* scatterClutterSteps(scene: Node, rng: () => number, stone: Material, bone: Material, iron: Material): Generator<void, void, undefined> {
   const r = (a: number, b: number) => a + rng() * (b - a);
   // rubble: on the dais, heaped along the wall, and round the columns' feet
   const rockGeo = shapes.dodecahedron(0.2, 0);
@@ -1247,7 +1269,8 @@ function scatterClutter(scene: Node, rng: () => number, stone: Material, bone: M
   bones.castShadow = true;
   scene.add(...cullInCells(bones, CLUTTER_CELLS));
   asClutter(bones);
-  const skullGeo = skullGeometry();
+  const skullGeo = yield* skullGeometrySteps();
+  yield;
   const skulls = new InstancedMesh(skullGeo, bone, 24);
   for (let i = 0; i < skulls.count; i++) {
     const a = r(0, TAU), rr = r(2, 27);
@@ -1260,6 +1283,7 @@ function scatterClutter(scene: Node, rng: () => number, stone: Material, bone: M
   }
   skulls.castShadow = true;
   const culled = cullInCells(skulls, CLUTTER_CELLS);
-  skullsDrawn(culled, skullGeo, skullGeometry(COARSE_CELL));
+  const coarseSkullGeo = yield* skullGeometrySteps(COARSE_CELL);
+  skullsDrawn(culled, skullGeo, coarseSkullGeo);
   scene.add(...culled);
 }

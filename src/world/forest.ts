@@ -378,6 +378,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     return { mesh, circle };
   });
   rollStumps(stumps, pool, BOOT_ROLL);
+  let rolledSeed = BOOT_ROLL;
 
   const logSpots = [[21, 1.15, 0.9], [11, 4.75, -0.4], [22, 3.0, 0.3]];
   // (the bark alone casts: the heartwood's ends and the moss lie within its shadow, and each cast a draw a log)
@@ -630,7 +631,7 @@ export const buildForest: BiomeBuilder = (scene) => {
     portals,
     setCalm(v: number) { calmTarget = v; },
     update(dt: number, t: number) { for (const u of updaters) u(dt, t); },
-    roll(seed: number) { rollStumps(stumps, pool, seed); },
+    roll(seed: number) { if (rolledSeed === seed) return; rolledSeed = seed; rollStumps(stumps, pool, seed); },
   };
 };
 

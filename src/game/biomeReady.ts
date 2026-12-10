@@ -6,10 +6,15 @@ import { G } from '../state';
 import { BIOME_IDS, type BiomeId } from '../data/biomes';
 import { biomeWarm, warmBiome } from './warmup';
 import { isWarm, needShare, readyingWhile, want } from './warm';
-import { readyBiomeMinimap } from '../ui/hud';
+import { readyBiomeMinimapArena, readyBiomeMinimapFloor } from '../ui/hud';
 
 /** the next frame (the fight's warm-up's share read once a frame meanwhile) */
 const nextFrame = (): Promise<void> => new Promise((resolve) => { requestAnimationFrame(() => resolve()); });
+/** a task after the next frame paints so biome steps never stack inside `frameLoop.ts`'s rAF callback */
+const afterFrame = (): Promise<void> => new Promise((resolve) => {
+  const fallback = setTimeout(resolve, 64);
+  requestAnimationFrame(() => { clearTimeout(fallback); setTimeout(resolve, 0); });
+});
 import { READYING } from '../ui/readying';
 
 /** how much of the bar the fight's own warm-up takes, where it's cold as the run's biome is first needed (a first
@@ -24,8 +29,10 @@ export const biomeReady = (id: BiomeId): boolean => G.arena.biomeBuilt(id) && bi
 /** the readyings under way, by biome */
 const readying = new Map<BiomeId, Promise<void>>();
 
-/** Biome `id` built and warmed, under the fight's loading bar ("Readying the Crypt"). */
-export function readyBiome(id: BiomeId): Promise<void> {
+/** Biome `id` built and warmed, under the fight's loading bar ("Readying the Crypt"). When `seed` is given (the
+ *  upcoming run's `nextSeed`), its run-shaped props are rolled under the bar before `warmBiome` and `readyBiomeMinimap`
+ *  so frame 0 of the fight doesn't rebuild columns, re-upload meshes, or re-rasterize the 1536 px minimap. */
+export function readyBiome(id: BiomeId, seed?: number): Promise<void> {
   if (biomeReady(id)) return Promise.resolve();
   let ready = readying.get(id);
   if (!ready) {
@@ -39,8 +46,16 @@ export function readyBiome(id: BiomeId): Promise<void> {
       }
       const rest = (share: number): number => fight + (1 - fight) * share;
       progress(rest(0));
-      await G.arena.buildBiome(id, (share, glideMs) => progress(rest(BUILT_SHARE * share), glideMs));
-      readyBiomeMinimap(id);
+      await G.arena.buildBiome(id, (share, glideMs) => progress(rest(BUILT_SHARE * share), glideMs), seed);
+      if (seed !== undefined) {
+        await afterFrame();
+        G.arena.rollProps(seed);
+      }
+      await afterFrame();
+      readyBiomeMinimapFloor(id);
+      await afterFrame();
+      readyBiomeMinimapArena(id);
+      await afterFrame();
       await warmBiome(id, (share) => progress(rest(BUILT_SHARE + (1 - BUILT_SHARE) * share)));
     }).finally(() => readying.delete(id));
     readying.set(id, ready);

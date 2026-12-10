@@ -79,6 +79,7 @@ const scratchNormal = new Mat3();
 const ownRandom = mulberry(0x4e20a51);
 
 let holder: Node | null = null;
+let heroSyncHeld = 0;
 function holderOf(): Node {
   if (!holder) {
     holder = madeAside(() => new Node());
@@ -420,8 +421,24 @@ const scratchJointOff = new Mat4();
 /** Syncs every live animated hero merge right before scene/lamp shadow rendering (after `viewArms`, death, remote,
  *  and Hall updates have settled). */
 export function syncHeroesAsOne(camPos: Vec3): void {
+  if (heroSyncHeld > 0) return;
   for (const hero of activeHeroes) {
     hero.sync(hero.worldDistanceTo(camPos));
+  }
+}
+
+/** Runs `fn` with every merged hero hidden and `syncHeroesAsOne` paused (for offscreen snapshots like `roomShot`:
+ *  hiding `player.model.root` while `syncHeroesAsOne` ran destroyed and rebuilt every merged hero slot twice on
+ *  Homestead entry, ~140 ms of geometry merges and WebGL2 buffer uploads). */
+export function withHeroesHidden(fn: () => void): void {
+  const wasVisible = holder?.visible ?? true;
+  heroSyncHeld++;
+  if (holder) holder.visible = false;
+  try {
+    fn();
+  } finally {
+    if (holder) holder.visible = wasVisible;
+    heroSyncHeld--;
   }
 }
 
