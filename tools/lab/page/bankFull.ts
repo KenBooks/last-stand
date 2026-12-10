@@ -1,12 +1,11 @@
 // `lab bankfull`: clear a wave and bank a mixed bag into full stores. The best items stay carried, the next fit in
-// the stash, and the weakest gear lies on the local Sanctuary floor after the player returns.
+// the stash, and the weakest gear is discarded without dropping anything in the arena or Sanctuary.
 import { G } from '../../../src/state';
 import { CLASSES } from '../../../src/data/classes/index';
 import { RARITIES } from '../../../src/data/items';
 import { RUN } from '../../../src/data/balance';
 import { gainLoot, startRun } from '../../../src/game/run';
-import { groundDrops } from '../../../src/game/groundItems';
-import { autoPickup, setAutoPickup } from '../../../src/game/floorAuto';
+import { groundDrops, throwItem } from '../../../src/game/groundItems';
 import { byValue, makeItem } from '../../../src/loot/items';
 import { loadProfile, saveProfile } from '../../../src/loot/profile';
 import type { Fixture, Lab, Report } from './lab';
@@ -14,7 +13,7 @@ import type { Item } from '../../../src/types';
 
 export interface BankFullOptions {
   fixture: Fixture;
-  /** take one banked item out of the profile once the bank is made, which must be caught */
+  /** Reintroduce a drop on return, which the regression check must catch. */
   canary: boolean;
 }
 
@@ -48,7 +47,7 @@ async function clearWave(lab: Lab): Promise<void> {
 /** Compare actual membership, independent of UI ordering. */
 const ids = (items: Item[]): string => items.map((it) => it.id).sort().join(',');
 
-/** Both stores and the floor account for the gear, and the save reloads each store exactly. */
+/** Both stores reload exactly and banking never spawns a floor item. */
 export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Report> {
   await lab.setup(options.fixture);
   const p = G.profile;
@@ -83,46 +82,29 @@ export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Repo
   await click(lab, '#btn-summary');
   await lab.until(() => G.mode === 'menu' && !G.run, WAIT, 'bankfull: the summary never returned to the village');
   await lab.step(30);
-  if (options.canary) p.stash.pop();
+  if (options.canary) throwItem(overflow[0]);
 
   const expectedReceipt = `${carried.filter((it) => bag.includes(it)).length} in inventory, `
     + `${kept.filter((it) => bag.includes(it)).length} in stash`;
   const floor = groundDrops();
   const reloaded = loadProfile(p.classId);
   const problems: string[] = [];
-  if (!receipt.includes(expectedReceipt) || !receipt.includes(`${overflow.length} lower-ranked`)) {
+  if (!receipt.includes(expectedReceipt) || !receipt.includes(`Discarded ${overflow.length} lower-ranked`)) {
     problems.push(`bank summary misreported placement: ${receipt}`);
   }
   if (ids(p.inventory) !== ids(carried)) problems.push('the inventory did not keep its best 40 candidates');
   if (ids(p.stash) !== ids(kept)) problems.push('the stash did not keep its best 40 candidates');
-  if (ids(floor.map((d) => d.item)) !== ids(overflow)) problems.push('the floor did not receive exactly the weakest overflow');
-  if (groundDrops(true).length) problems.push('bank overflow was included in the party’s shared drops');
+  const floorProblem = 'banking spawned gear on the Sanctuary floor';
+  if (floor.length) problems.push(floorProblem);
   if (ids(reloaded.inventory) !== ids(carried) || ids(reloaded.stash) !== ids(kept)) {
     problems.push('the save did not reload both stores exactly');
   }
 
-  const drop = floor[0];
-  if (drop) {
-    const auto = autoPickup();
-    setAutoPickup(false, false);
-    await lab.step(1);
-    p.inventory.pop();
-    G.player.pos.set(drop.x, G.player.pos.y, drop.z);
-    setAutoPickup(true, false);
-    try {
-      await lab.step(1);
-      if (groundDrops().length !== floor.length - 1 || p.inventory.length !== RUN.stores.inventory) {
-        problems.push('walking onto private overflow with one slot free did not recover exactly one item');
-      }
-    } finally {
-      setAutoPickup(auto, false);
-    }
-  }
-
-  const result = `${bag.length} spoils banked into 40/53 stored items: ${expectedReceipt}, ${floor.length} overflow on the floor`;
+  const result = `${bag.length} spoils banked into 40/53 stored items: ${expectedReceipt}, ${overflow.length} discarded, ${floor.length} items on the floor`;
   if (!options.canary) return { text: result, problems };
   return {
     text: `${result}\ncanary: ${problems.join(', ')}`,
-    problems: problems.includes('the stash did not keep its best 40 candidates') ? [] : ['the missing stash item went unseen'],
+    problems: problems.includes(floorProblem) ? problems.filter((problem) => problem !== floorProblem)
+      : [...problems, 'the canary floor drop went unseen'],
   };
 }

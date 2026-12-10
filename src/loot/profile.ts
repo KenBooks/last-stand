@@ -288,8 +288,8 @@ export function addToInventory(p: Profile, item: Item): boolean {
   return true;
 }
 
-/** Keep the best gear that fits and hand the weakest overflow to the run's return to the village. */
-export function bankItems(p: Profile, items: Item[]): { inventory: number; stash: number; overflow: Item[] } {
+/** Keep the best gear that fits and report how many lower-ranked items were discarded. */
+export function bankItems(p: Profile, items: Item[]): { inventory: number; stash: number; discarded: number } {
   const placed = placeBanked(p, items, byValue, RUN.stores, tradeLocked);
   p.inventory = placed.inventory;
   p.stash = placed.stash;
@@ -300,6 +300,6 @@ export function bankItems(p: Profile, items: Item[]): { inventory: number; stash
   return {
     inventory: placed.inventory.filter((it) => spoils.has(it)).length,
     stash: placed.stash.filter((it) => spoils.has(it)).length,
-    overflow: placed.overflow,
+    discarded: placed.overflow.length,
   };
 }

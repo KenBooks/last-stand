@@ -43,7 +43,7 @@ import { colourPickerHtml, bindColourPicker, refreshColourPickers } from './colo
 import { readCookie, writeCookie } from '../core/cookies';
 import { gearGlow, setGearGlow } from '../core/materials';
 import { eyesPortal, setEyesPortal } from '../core/eyesEffects';
-import { floorTags, setFloorTags, LASTS } from '../game/groundItems';
+import { floorTags, setFloorTags } from '../game/groundItems';
 import { AUTO_KEY, renderFloorAutoOptions, setAutoPickup } from '../game/floorAuto';
 import { screenShakeOn, setScreenShake } from '../core/screenShake';
 import { hdrSettings, hdrStatus, onHdrChange, setHdrSettings, type HdrMode, type HdrStatus } from '../core/hdr';
@@ -1406,7 +1406,7 @@ export function showSummary({ training, fall, outcome, wave, score, kills, bag, 
   const s = (n: number): string => (n === 1 ? '' : 's');
   const carried = bank?.inventory ?? bag.length;
   const stashed = bank?.stash ?? 0;
-  const overflow = bank?.overflow ?? 0;
+  const discarded = bank?.discarded ?? 0;
   const t = $('.sm-title', box);
   t.textContent = training ? (fall ? 'You Have Fallen' : 'Training Complete') : dead ? 'You Have Fallen' : 'Spoils Secured';
   t.classList.toggle('dead', dead);
@@ -1418,7 +1418,7 @@ export function showSummary({ training, fall, outcome, wave, score, kills, bag, 
     : dead
       ? (bag.length ? `The arena claims your <b class="red">${bag.length}</b> unbanked item${bag.length === 1 ? '' : 's'}, never seen.` : 'You carried nothing out — and lost nothing.')
       : `New spoils kept: ${carried} in inventory, ${stashed} in stash.`
-        + (overflow ? ` <b class="red">${overflow} lower-ranked item${s(overflow)} on the Sanctuary floor for ${LASTS / 60} minutes after you return.</b>` : '');
+        + (discarded ? ` <b class="red">Discarded ${discarded} lower-ranked item${s(discarded)} that didn’t fit.</b>` : '');
   $('.sm-stats', box).innerHTML = `<div><b>${wave}</b>Wave</div><div><b>${score.toLocaleString()}</b>Score</div><div><b>${kills}</b>Slain</div>`;
   const items = $('.sm-items', box);
   items.className = 'sm-items';

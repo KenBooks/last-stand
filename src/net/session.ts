@@ -430,7 +430,7 @@ export function leaveRoom(): void {
   if (link) { link.send('ctl', { t: 'bye' }); link.leave(); }
   link = null;
   // the lobby floor is the host's: a guest leaving it leaves what's there (the host keeps it)
-  if (session.status === 'joined') clearGround(true);
+  if (session.status === 'joined') clearGround();
   setGroundNet(null);
   setChatNet(null);
   setTradeNet(null);
@@ -602,7 +602,7 @@ function onHello(from: string, m: Record<string, unknown>): void {
       fff: foeFire.share, rw: runToWatch(),
     };
     send('ctl', welcome, from);
-    send('ctl', { t: 'gall', list: groundDrops(true) }, from);
+    send('ctl', { t: 'gall', list: groundDrops() }, from);
     G.arena.rooms?.tavern.tavern?.()?.syncMugs(from);
     send('ctl', duelWordNow(), from);
     send('hello', hello(), from);
@@ -696,7 +696,7 @@ function onControl(from: string, m: Record<string, unknown>): void {
       }
       send('hello', hello());   // our slot, to everyone
       // what we threw on the floor before joining is on the host's floor now
-      for (const d of groundDrops(true)) send('ctl', { t: 'gdrop', d, still: 1 });
+      for (const d of groundDrops()) send('ctl', { t: 'gdrop', d, still: 1 });
       hooks.changed();
     } else if (m.t === 'refuse') {
       netLog(`refused: ${String(m.why)}`);
@@ -895,9 +895,9 @@ function onGround(from: string, m: Record<string, unknown>): boolean {
   else if (m.t === 'gall') for (const d of m.list as GroundDrop[]) addDrop(fairDrop(d), false);
   else if (m.t === 'gtake') {
     // first come, first served: whoever asks for a drop still on the floor gets it
-    if (role.current === 'host' && removeDrop(m.id as string, true)) send('ctl', { t: 'gtaken', id: m.id, to: from });
+    if (role.current === 'host' && removeDrop(m.id as string)) send('ctl', { t: 'gtaken', id: m.id, to: from });
   } else if (m.t === 'gtaken') {
-    const d = removeDrop(m.id as string, true);
+    const d = removeDrop(m.id as string);
     if (d && m.to === link?.self) receiveItem(d.item);
   } else return false;
   return true;

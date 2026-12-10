@@ -81,8 +81,6 @@ export interface RunState {
   waveTime: number;
   /** the local player's unbanked spoils */
   bag: Item[];
-  /** Banked overflow, placed on the local hero's lobby floor on return. */
-  bankOverflow?: Item[];
   score: number;
   multiplier: number;
   multKills: number;
@@ -122,8 +120,8 @@ export interface RunSummary {
   /** a training fall with a way back: Revive and Restart buttons instead of the summary's alone */
   fall?: boolean;
   outcome: 'dead' | 'banked'; wave: number; score: number; kills: number; bag: Item[];
-  /** New spoils in each store, plus the total gear displaced to the Sanctuary floor. */
-  bank?: { inventory: number; stash: number; overflow: number };
+  /** New spoils in each store and the total lower-ranked gear discarded. */
+  bank?: ReturnType<typeof bankItems>;
   note?: string;
   /** shown with the run still going on for others (co-op): its button watches them */
   watch?: boolean;
@@ -784,9 +782,7 @@ function finishLocal(kind: 'banked' | 'dead', note?: string): void {
     // banking unlocks this wave as a start; dying does not
     const best = rec.bestBanked;
     best[G.arena.biome] = Math.max(best[G.arena.biome] ?? 0, r.wave);
-    const { inventory, stash, overflow } = bankItems(G.profile, r.bag);
-    r.bankOverflow = overflow;
-    bank = { inventory, stash, overflow: overflow.length };
+    bank = bankItems(G.profile, r.bag);
   }
   if (!r.training) {
     rec.bestScore = Math.max(rec.bestScore, Math.round(r.score));

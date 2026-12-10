@@ -62,7 +62,7 @@ export const TIPS_PAGES: Tip[] = [
     id: 'bank', title: 'Bank or continue',
     html: () => para('Every run is a gamble. After <b>every</b> wave you choose:')
       + points('', [
-        `<b class="gold">Bank</b> (B): leave the arena and keep everything you found. Future runs in that battleground can start from the wave you banked.`,
+        `<b class="gold">Bank</b> (B): leave the arena with the best gear that fits in your inventory and stash. Future runs in that battleground can start from the wave you banked.`,
         `<b class="gold">Continue</b> (C): a harder wave with better loot. You get back ${pct(RUN.healOnContinue)} of your Health and ${pct(RUN.energyOnContinue)} of your Energy first, and every skill is ready again.`,
         '<b class="red">If you die, every unbanked item is lost.</b>',
       ])
@@ -96,7 +96,7 @@ export const TIPS_PAGES: Tip[] = [
       'More than 5 items lying together fold into one plate: <b>N items</b>, the best power among them and how many of each rarity. Click anywhere on it to show every name, or a rarity to show that rarity\'s alone (several at once); the pouch at its left picks them all up, the best first, as many as your inventory has room for (on touch, tap it twice). The time beside its title, in that item\'s colour, is when the next one is gone.',
       '<b>Autopickup</b>: press Z (or turn it on in Settings) and walking over an item in the lobby picks it up. While it is on, a green pouch says so: in the bottom left corner of the village, and where there is a skill bar first among your status effects (hover or tap it to see what it does). It is off to begin with; what you throw at your feet stays until you step off it and back.',
       'Between waves, while the choice to bank or continue stands, I (or Bag) opens the inventory over the arena: change what you wear, or throw what you carried in onto the arena floor to make room for the spoils before you bank, or for a partner to pick up. In co-op, E at a partner inspects their gear, and Trade there trades what you both carried in, as in the village. Your unbanked spoils stay sealed and are not there. A swap heals nothing. <b class="red">Whatever lies on the arena floor is gone as the next wave begins, or once you bank.</b>',
-      `The stash, the chest in your homestead (by the notice board, in the living room behind its trophies), keeps ${RUN.stores.stash} more. At the chest your inventory and the stash show together: <b>Shift-right-click</b> an item (or drag it across, or tap it, then Move) to move it between stores. Banking fills your inventory first. When a store fills, it keeps the best items by rarity, then power. Lower-ranked gear moves from inventory to stash, then onto your own Sanctuary floor if the stash fills.`,
+      `The stash, the chest in your homestead (by the notice board, in the living room behind its trophies), keeps ${RUN.stores.stash} more. At the chest your inventory and the stash show together: <b>Shift-right-click</b> an item (or drag it across, or tap it, then Move) to move it between stores. Banking fills your inventory first. When a store fills, it keeps the best items by rarity, then power. Lower-ranked gear moves from inventory to stash. When both stores are full, banking discards what ranks too low to fit.`,
       'Filter both by stat to find what you need.',
       'Each hero, and each save slot, keeps its own gear, inventory, stash and records.',
     ]),
