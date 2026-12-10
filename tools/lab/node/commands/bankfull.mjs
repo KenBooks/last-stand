@@ -4,7 +4,7 @@ import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab bankfull`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'load and bank with overfull stores: keep the best gear across both stores, verify saved contents, '
+  summary: 'load capped and overfilled saves and bank spoils: split the top 40 from the next 40, verify saved contents, '
     + 'discard counts and zero floor drops; `--canary` reintroduces a floor drop',
   help: 'loads an overfull save, then tests the Bank button with 100 spoils. Both steps keep the best gear across '
     + 'the two capped stores and discard excess gear without spawning any ground drops.',

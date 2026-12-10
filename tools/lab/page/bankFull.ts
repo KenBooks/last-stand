@@ -50,20 +50,21 @@ async function clearWave(lab: Lab): Promise<void> {
 const ids = (items: Item[]): string => items.map((it) => it.id).sort().join(',');
 
 /** An older local save has stronger gear in the stash and the weakest gear in inventory. */
-function checkLoad(p: Profile, problems: string[]): string {
+function checkLoad(p: Profile, stashCount: number, problems: string[]): string {
   const key = profileKey(p.classId);
   const capacity = RUN.stores.inventory + RUN.stores.stash;
   const cls = CLASSES[p.classId];
   const original = {
     ...p,
     inventory: Array.from({ length: RUN.stores.inventory }, () => makeItem({ cls, slot: 'chest', rarity: 'common', ilvl: 100 })),
-    stash: itemsOf(RUN.stores.stash + 13, 1, 'rare'),
+    stash: itemsOf(stashCount, 1, 'rare'),
   };
   saveProfile(original);
   const before = localStorage.getItem(key)!;
-  if (JSON.parse(before).stash.length !== 53) throw new Error('bankfull: the 53-item save was never planted');
+  if (JSON.parse(before).stash.length !== stashCount) throw new Error('bankfull: the saved fixture was never planted');
   const preview = peekProfile(p.classId, saveSlot());
-  if (preview?.stash.length !== RUN.stores.stash || localStorage.getItem(key) !== before) {
+  if (preview?.inventory.some((item) => item.rarity !== 'rare') || preview?.stash.length !== RUN.stores.stash
+    || localStorage.getItem(key) !== before) {
     problems.push('previewing the save did not read a capped view without writing it');
   }
 
@@ -72,23 +73,24 @@ function checkLoad(p: Profile, problems: string[]): string {
   const after = localStorage.getItem(key)!;
   const persisted: Profile = JSON.parse(after);
   const excludedByPower = [...original.inventory, ...original.stash]
-    .sort((a, b) => itemPower(b) - itemPower(a)).slice(capacity);
+    .sort((a, b) => itemPower(b) - itemPower(a)).slice(RUN.stores.inventory);
   if (!excludedByPower.some((item) => item.rarity === 'rare')) {
     throw new Error('bankfull: the load fixture did not make rarity compete with power');
   }
-  const kept = [...original.stash, ...original.inventory.slice().sort(byValue).slice(0, capacity - original.stash.length)];
-  if (loaded.inventory.length !== RUN.stores.inventory || loaded.stash.length !== RUN.stores.stash
-    || ids([...loaded.inventory, ...loaded.stash]) !== ids(kept)) {
-    problems.push('loading 40/53 did not keep the best 80 across both stores');
+  const kept = [...original.stash.slice().sort(byValue),
+    ...original.inventory.slice().sort(byValue).slice(0, capacity - original.stash.length)];
+  if (ids(loaded.inventory) !== ids(kept.slice(0, RUN.stores.inventory))
+    || ids(loaded.stash) !== ids(kept.slice(RUN.stores.inventory))) {
+    problems.push(`loading 40/${stashCount} did not split the top 40 from the next 40`);
   }
   if (ids(loaded.inventory) !== ids(persisted.inventory) || ids(loaded.stash) !== ids(persisted.stash)
-    || after.length >= before.length || checkSum(persisted) !== 'ok') {
-    problems.push('loading 40/53 did not persist a smaller, signed save');
+    || (stashCount > RUN.stores.stash && after.length >= before.length) || checkSum(persisted) !== 'ok') {
+    problems.push(`loading 40/${stashCount} did not persist the new, signed partition`);
   }
   loadProfile(p.classId);
   if (localStorage.getItem(key) !== after) problems.push('loading the repaired save rewrote it again');
   if (groundDrops().length !== floorBefore) problems.push('loading an overfull save spawned gear on the floor');
-  return `loaded 40/53: inventory ${loaded.inventory.length}, stash ${loaded.stash.length}, ${before.length - after.length} fewer characters`;
+  return `loaded 40/${stashCount}: top ${loaded.inventory.length} in inventory, next ${loaded.stash.length} in stash`;
 }
 
 /** Both stores reload exactly and banking never spawns a floor item. */
@@ -96,7 +98,7 @@ export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Repo
   await lab.setup(options.fixture);
   const p = G.profile;
   const problems: string[] = [];
-  const loadResult = checkLoad(p, problems);
+  const loads = [RUN.stores.stash, RUN.stores.stash + 13].map((count) => checkLoad(p, count, problems));
   p.inventory = itemsOf(RUN.stores.inventory, 5);
   // Match the reported save left at 53/40 by the old bank.
   p.stash = itemsOf(RUN.stores.stash + 13, 5);
@@ -113,9 +115,10 @@ export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Repo
   if (bag.length < BAG) throw new Error(`bankfull: the run held only ${bag.length} of the ${BAG} items gained`);
   const ranked = [...inventory, ...stash, ...bag].sort(byValue);
   const capacity = RUN.stores.inventory + RUN.stores.stash;
-  const bestGear = ranked.slice(0, capacity);
+  const bestCarried = ranked.slice(0, RUN.stores.inventory);
+  const bestStashed = ranked.slice(RUN.stores.inventory, capacity);
   const overflow = ranked.slice(capacity);
-  if (!bestGear.some((it) => bag.includes(it)) || !overflow.some((it) => inventory.includes(it))) {
+  if (!bestCarried.some((it) => bag.includes(it)) || !overflow.some((it) => inventory.includes(it))) {
     throw new Error('bankfull: the fixture did not make spoils and older gear compete for both stores');
   }
 
@@ -136,9 +139,8 @@ export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Repo
   if (!receipt.includes(expectedReceipt) || !receipt.includes(`Discarded ${overflow.length} lower-ranked`)) {
     problems.push(`bank summary misreported placement: ${receipt}`);
   }
-  if (p.inventory.length !== RUN.stores.inventory || p.stash.length !== RUN.stores.stash
-    || ids([...p.inventory, ...p.stash]) !== ids(bestGear)) {
-    problems.push('banking did not keep the best 80 across both stores');
+  if (ids(p.inventory) !== ids(bestCarried) || ids(p.stash) !== ids(bestStashed)) {
+    problems.push('banking did not put the top 40 in inventory and next 40 in stash');
   }
   const floorProblem = 'banking spawned gear on the Sanctuary floor';
   if (floor.length) problems.push(floorProblem);
@@ -146,7 +148,7 @@ export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Repo
     problems.push('the save did not reload both stores exactly');
   }
 
-  const result = `${loadResult}\n${bag.length} spoils banked into 40/53 stored items: ${expectedReceipt}, ${overflow.length} discarded, ${floor.length} items on the floor`;
+  const result = `${loads.join('\n')}\n${bag.length} spoils banked into 40/53 stored items: ${expectedReceipt}, ${overflow.length} discarded, ${floor.length} items on the floor`;
   if (!options.canary) return { text: result, problems };
   return {
     text: `${result}\ncanary: ${problems.join(', ')}`,

@@ -98,13 +98,12 @@ function read(key: string, classId: string, repair?: { needed: boolean }): Profi
   // (gear over what honest play could roll is cut down: exactly, where the save was edited by hand; #1058)
   legalProfile(p, CLASSES[classId], strict);
   attune(p, classId);
-  const over = p.inventory.length > RUN.stores.inventory || p.stash.length > RUN.stores.stash;
-  if (over) {
-    const { inventory, stash } = placeBanked(p, [], byValue, RUN.stores);
-    p.inventory = inventory;
-    p.stash = stash;
-  }
-  if (repair) repair.needed = split || over;
+  const { inventory, stash } = placeBanked(p, [], byValue, RUN.stores);
+  const changed = inventory.length !== p.inventory.length || stash.length !== p.stash.length
+    || inventory.some((item, i) => item !== p.inventory[i]) || stash.some((item, i) => item !== p.stash[i]);
+  p.inventory = inventory;
+  p.stash = stash;
+  if (repair) repair.needed = split || changed;
   p.records.bestBanked ??= {}; // older profiles: bestWave counts deaths too, so start over
   p.records.bestReached ??= { ...p.records.bestBanked }; // only banked waves have a known biome in old saves
   return p;
