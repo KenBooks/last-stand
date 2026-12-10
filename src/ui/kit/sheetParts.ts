@@ -56,11 +56,13 @@ export function gather(rules: Rule[], element: Element, round: Panel | null, sta
 /** the most time one step of a transition counts (s): a frame at 20 fps */
 const STEP_MOST = 0.05;
 
-/** An element's opacity and shift as they stand in their transition, and the time it was stepped last. */
+/** An element's opacity and shift as they stand in their transition, the time it was stepped last, and whether it
+ *  stood at rest then (`resting`). */
 export interface Moving {
   opacity: number;
   shift: [number, number];
   at: number;
+  resting?: boolean;
 }
 
 /** `moving` stepped toward `opacity` and `shift`, over `ease` s for a whole change (at once with none, or reduced
@@ -68,10 +70,11 @@ export interface Moving {
 export function step(moving: Moving, opacity: number, shift: [number, number], ease: number,
   pulse: Rule['pulse']): { opacity: number; shift: [number, number] } {
   const t = clock();
-  // (a step after a rest counts a frame's time at most: an element is stepped only while it moves, so the time since
-  // its last step is the rest's, and counted whole its next change came at once: from play, a dragged item's slide
+  // (from rest it sets off now: a panel at rest isn't followed frame by frame, and stepped by the time since it was
+  // last, its first step after a change went the whole way, the curio spot's card gone at once as it closed; and a
+  // step counts a frame's time at most, for an element stepped only while it moves: from play, a dragged item's slide
   // "animates first time only and then doesn't")
-  const dt = Math.min(Math.max(0, t - moving.at), STEP_MOST);
+  const dt = moving.resting ? 0 : Math.min(Math.max(0, t - moving.at), STEP_MOST);
   moving.at = t;
   const reach = ease > 0 && !reducedMotion() ? dt / ease : Infinity;
   const toward = (from: number, to: number, whole: number): number => {
@@ -81,6 +84,7 @@ export function step(moving: Moving, opacity: number, shift: [number, number], e
   moving.opacity = toward(moving.opacity, opacity, 1);
   const span = Math.max(1, Math.hypot(shift[0] - moving.shift[0], shift[1] - moving.shift[1]), 24);
   moving.shift = [toward(moving.shift[0], shift[0], span), toward(moving.shift[1], shift[1], span)];
+  moving.resting = moving.opacity === opacity && moving.shift[0] === shift[0] && moving.shift[1] === shift[1];
   let shown = moving.opacity;
   if (pulse && !reducedMotion()) {
     const phase = (t / pulse.period) % 2;
