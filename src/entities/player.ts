@@ -66,6 +66,7 @@ import type { Enemy } from './enemy';
 import { walkPath } from '../world/walkPath';
 import { lineClear } from '../world/navigation';
 import { crowdLoad, dragOf, easeDrag } from './crowdDrag';
+import { endForm, formed, formPace, formSize, formTaken, slamAfter, unshaken, type ColossusForm } from '../combat/colossusState';
 
 /** a stun's grace after it ends (s): no boss's stun takes him again within it */
 const STUN = { grace: 1.5 };
@@ -467,6 +468,8 @@ export class Player {
   healsIn = new Map<Player, HealIn>();
   frenzyDecay = 0;
   unchainedUntil = -1;
+  /** Colossus Form while it lasts (combat/colossusState.ts): his size, his steps, his slams; null out of it */
+  colossus: ColossusForm | null = null;
 
   // co-op
   /** at 0 health (alive false) but waiting for a teammate: seconds left before bleeding out */
@@ -531,11 +534,10 @@ export class Player {
     return this.model.sitHands?.(floor) ?? NO_HANDS;
   }
 
-  gathering(): boolean {
-    return heroEmote.gathering(this);
-  }
+  /** His height as the camera frames him: grown under Colossus Form, lowered with his neck as he sits. */
+  framedHeight(): number { return this.framedOwn() * formSize(this); }
 
-  framedHeight(): number {
+  private framedOwn(): number {
     const neck = this.model.joints?.neck;
     if (!neck) return this.model.height;
     const at = neck.getWorldPosition(_neck).y - this.pos.y;
@@ -647,6 +649,7 @@ export class Player {
 
   /** Take the character out of the scene (switching class in the lobby). */
   dispose(): void {
+    endForm(this);
     this.stopChannel();
     this.ward?.onEnd?.();
     this.heroAsOne.dispose();
@@ -703,9 +706,10 @@ export class Player {
   skillAt(key: SkillKey): KnownSkill | null {
     const id = this.loadout[key];
     const s = id && !this.locked(id) ? this.known.get(id) ?? null : null;
-    if (!s || this.usable(s.def)) return s;
+    // (under Colossus Form his blows are slams: combat/colossusState.ts)
+    if (!s || this.usable(s.def)) return formed(this, s);
     const alt = resolveFor(s.def, this.gear, this.cls);
-    return alt ? this.known.get(alt) ?? null : null;
+    return alt ? formed(this, this.known.get(alt) ?? null) : null;
   }
 
   recomputeStats(equipped: Profile['equipped']): void {
@@ -763,6 +767,7 @@ export class Player {
   }
 
   reset(): void {
+    endForm(this);
     this.endAim();
     if (this.channel) this.stopChannel();
     this.ward?.onEnd?.();
@@ -927,7 +932,8 @@ export class Player {
       this.queued = null;
       return;
     }
-    let speed = this.stats.moveSpeed;
+    // (a giant's heavier stride under Colossus Form)
+    let speed = this.stats.moveSpeed * formPace(this);
     // (the tavern's ale held while he chooses to drink it or put it down: carried about at a walk, Kenneth's round 4)
     const drinkingAle = !!this.casting?.skill.def.ale, carryingAle = drinkingAle && drinkChoice.shown;
     if (this.casting && !this.casting.skill.def.freeMove && !drinkingAle) speed *= this.casting.skill.def.still ? 0 : 0.45;
@@ -1168,6 +1174,7 @@ export class Player {
     if (this.local) actionSink?.({ t: 'fire', s: s.def.impl, x: target.x, z: target.z, px: this.pos.x, pz: this.pos.z, f: this.facing, ...(s.def.draw ? { k: power } : {}), ...(target.y > 0 ? { y: Math.round(target.y * 100) / 100 } : {}) });
     if (this.local) recorder.mark(`cast ${s.def.impl}`);
     s.impl.cast(this, s.def, target, power);
+    slamAfter(this, s, target);
   }
 
   /** A cast of `def` that costs more within its cooldown: one more of its run, and its whole cooldown to wait again as
@@ -1236,7 +1243,7 @@ export class Player {
   /** A skill he knows by its id: his class's, or the tavern's brews every hero knows off his bar (data/tavern.ts). */
   skillOf(id: string): KnownSkill | undefined {
     const brew = Object.values(BREWS).find((b) => b.def.impl === id)?.def;
-    return this.known.get(id) ?? (brew ? { def: brew, impl: SKILL_IMPLS[id] } : undefined);
+    return formed(this, this.known.get(id)) ?? (brew ? { def: brew, impl: SKILL_IMPLS[id] } : undefined);
   }
 
   /** The ale the tavern's keeper slid across to him, drunk facing `at` (the bar): false if he's busy, out or dead. */
@@ -1283,7 +1290,8 @@ export class Player {
    * reels as long.
    */
   stun(seconds: number): void {
-    if (!this.alive || seconds <= 0) return;
+    // (nothing stuns a colossus)
+    if (!this.alive || seconds <= 0 || unshaken(this)) return;
     this.stunnedUntil = G.time + seconds;
     this.stunLong = seconds;
     if (this.channel) this.stopChannel();
@@ -1633,6 +1641,8 @@ export class Player {
       }
       this.dashOn(d, dt);
     }
+    // (nothing throws a colossus)
+    if (unshaken(this)) this.knock.set(0, 0, 0);
     this.moveThroughWorld((this.vel.x + this.knock.x) * dt, (this.vel.z + this.knock.z) * dt, dt,
       (!d?.through || d.t >= d.dur) && !this.sitting.placed);
     this.knock.multiplyScalar(Math.exp(-dt * 6));
@@ -2022,7 +2032,7 @@ export class Player {
    *  walking nowhere until it lets go or a dash tears him free (`startDash`). A dash under way is never caught.
    *  Returns whether it held him. */
   root(seconds: number): boolean {
-    if (!this.active || !this.local || this.dash) return false;
+    if (!this.active || !this.local || this.dash || unshaken(this)) return false;
     this.rootedUntil = Math.max(this.rootedUntil, G.time + seconds);
     this.vineHolds = this.vineHolds.filter((until) => until > G.time);
     this.vineHolds.push(G.time + seconds);
@@ -2085,7 +2095,7 @@ export class Player {
    *  neither walks nor acts while what holds him places him and lifts him (`lift`). Not while he's dashing, held
    *  already or stunned. Returns whether it took him. */
   seize(seconds: number): boolean {
-    if (!this.active || !this.local || this.dash || this.seized || this.stunned) return false;
+    if (!this.active || !this.local || this.dash || this.seized || this.stunned || unshaken(this)) return false;
     this.seizedUntil = G.time + seconds;
     this.stopChannel();
     this.endAim();
@@ -2123,6 +2133,8 @@ export class Player {
 
   takeDamage(amount: number, _type: DamageType, from: Vec3 | null): HitResult | null {
     if (!this.alive || G.time < this.guardUntil) return null;
+    // (stone over him under Colossus Form: combat/colossusState.ts)
+    amount *= formTaken(this);
     // (his fists' guard takes a share off a blow from his front)
     const front = !from || angleOff(Math.atan2(from.x - this.pos.x, from.z - this.pos.z), this.facing) < BLOCK.arc;
     if (front && this.guarding) amount *= 1 - FIST_GUARD.less;
