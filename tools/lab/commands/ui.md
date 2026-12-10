@@ -170,7 +170,7 @@ the window, Resume, Abandon, the title and the tabs inside the box (`page/uiPaus
 with the mouse: the frame rate and its graph alone showing, drawn, within the window, in a third of Full's room at
 the most, the press kept in `last-stand-perf-hud` and its button lit; then Full and Off pressed likewise, and the
 cookie of the builds before Mini, `1`, read as Full; `--canary` loses the cookie before it's read back, which must be
-caught unsaved), the mini overlay over a co-op run's party frames (`perfParty`, `page/uiPerfParty.ts`: two
+caught unsaved; and #1183: the graph beside the frame rate inside the overlay and its scale label inside the graph, at a window's 1.25 ratio too (`--screen 1366x768@1.25`), its second canary cutting the overlay's room, which must be found spilled), the mini overlay over a co-op run's party frames (`perfParty`, `page/uiPerfParty.ts`: two
 partners' frames made with the game's markup, the overlay clear of each and within the window, #492: it lay over a
 partner's frame; `--canary` pins the overlays back to the corner, which must be caught), the overlay's readings
 against the frames it counts (`perfGraph`, `page/uiPerfGraph.ts`: shown
