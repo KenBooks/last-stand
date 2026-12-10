@@ -11,10 +11,26 @@ The rules across the game are the [root AGENTS.md](../../../AGENTS.md).
   which prints where it loops): the originals aren't committed (no binary asset is but what the game ships), and the
   cuts below make each again. Name a new one `sfx-<skill>-<sound>.mp3`: the `sfx-` is what keeps it out of the
   precache.
-- **Mono MP3s at 44.1 kHz, LAME's VBR quality 7** (about 60 kbps): Moonleap's six are 45 KB.
+- **Mono MP3s at 44.1 kHz, LAME's VBR quality 7** (about 60 kbps): Moonleap's six are 45 KB, Colossus Form's two 29.
 - **Levelled in the game, not in the file** (`GAIN` in the skill's sounds module): each clip's loudest half second
   within 1 dB of the game's own sound of its kind, read by `npm run lab -- sound <module>.<sound>` with the clips and
   with `--clips=false` (their stand-ins).
+- **Colossus Form's** (`core/sounds/colossusForm.ts`, from the owner's 01-cast and 04-break; the steps, the slams
+  and a loop not given and left procedural), each cut with a short fade at its end:
+
+  | Clip | From | Cut (s) | Length | Plays |
+  | --- | --- | --- | --- | --- |
+  | `sfx-colossus-cast.mp3` | 01-cast, 6.0 s | 2.20 to 4.70, fade 0.6 | 2.50 s | as the form starts |
+  | `sfx-colossus-break.mp3` | 04-break, 2.48 s | 0.828 to 2.476, fade 0.35 | 1.65 s | as the shell starts falling |
+
+  The cast's recording has no silence to cut: a first rumble dying away over 1.5 s, then the roar rising from 1.6 s
+  to its height at 2.7 s and held there to 5.2 s. It's cut from 2.2 s, so it reaches its height 0.5 s in, as he's
+  grown (`COLOSSUS.grow`); the thud as the last plate goes home is the procedural settle, played on the frame he's
+  grown (the roar has no single thud), and its level is read with it (`lab sound colossus`: -20.0 dB, the stand-ins
+  -20.9). The break's 0.83 s of hiss and a small click before its first crack are cut, the crack 6 ms into the cut
+  as decoded (cut 13 ms earlier, it sounded 19 ms off the shell's fall); `lab sound colossusBreak` -25.5 dB, its
+  stand-in -26.3. `lab colossus` hears each once at its moment within a frame (`--canary=sounds`: the roar twice,
+  the break 120 ms late).
 - **Moonleap's** (`core/sounds/moonleap.ts`, from the owner's 01 to 08 of 9, 04, 06 and 09 not given and left
   procedural), each cut from its onset with a short fade at its end, its tail of near silence cut:
 

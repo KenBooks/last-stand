@@ -60,6 +60,13 @@ guide are read from them.
   `combat/colossusState.ts`). Look with `lab live` in the village (`startForm` from `colossusState.ts`, then `live
   picture --views front,left,back,third --distance 8`).
 
+- **Its sounds** (`core/sounds/colossusForm.ts`): the roar of the stone climbing over him and the shell's break are
+  the owner's recordings (`src/audio/sfx/AGENTS.md`: their cuts), fetched as a hero first has the skill (bound, a
+  wave with it, or the form cast), each at a level within 1 dB of the procedural sound it replaces; till they're in,
+  those play. The roar is cut to reach its height as he's grown (0.5 s), the settle's thud is played on that frame,
+  and the break's first crack is its first sample, played as the shell starts falling. His steps and slams are
+  procedural. Every game plays them for its own hero and its partners' as it plays the form (`startForm`).
+
 ## Its end
 
 The shell falls off him piece by piece over `shrink` (0.6 s), helm first, each slab tipping out and down, spinning and

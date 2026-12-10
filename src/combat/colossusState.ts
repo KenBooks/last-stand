@@ -173,7 +173,11 @@ export function startForm(p: Player, def: SkillDef, seconds: number): void {
       // (his hits held to the slams' bound while it lasts, on a host and wherever his copy steps it: combat/hitMost.ts)
       if (!f.ending) p.slamsUntil = t + COLOSSUS.heardFor;
       if (f.ending) f.crumbled = Math.min(1, f.crumbled + dt / FORM.shrink);
-      else f.grown = Math.min(1, f.grown + dt / FORM.grow);
+      else if (f.grown < 1) {
+        f.grown = Math.min(1, f.grown + dt / FORM.grow);
+        // (the last plate home, on the frame he's grown)
+        if (f.grown >= 1) colossusSounds.settle();
+      }
       const helm = !p.eyes;
       if (f.ending) shell.crumble(f.crumbled, helm);
       else shell.grow(ease(f.grown), 0.85 + 0.15 * Math.sin(t * 2.4), helm);

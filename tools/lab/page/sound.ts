@@ -170,6 +170,11 @@ const WARRIOR: Record<string, Scene> = {
     what: 'Iron Bellow: the cry, then two blows taken on its shields',
     cues: [{ at: 0, sound: ['bellow'] }, { at: 1.6, sound: ['wardHit'] }, { at: 2.2, sound: ['wardHit'] }],
   },
+  colossus: {
+    what: 'Colossus Form rising over him, and the last plate home as he\'s grown 0.5 s on',
+    cues: [{ at: 0, sound: ['colossusForm.rise'] }, { at: 0.5, sound: ['colossusForm.settle'] }],
+  },
+  colossusBreak: { what: 'Colossus Form\'s shell breaking off him', cues: [{ at: 0, sound: ['colossusForm.crumble'] }] },
   draught: { what: 'Healing Draught drunk', cues: [{ at: 0, sound: ['draught'] }] },
   // (both hands empty, #400: his fists' skills)
   fists: {

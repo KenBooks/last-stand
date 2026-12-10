@@ -2,7 +2,8 @@
 // its key, he grows to his size over its time and no faster, blows hurt him less and nothing stuns him, his blows are
 // slams that reach further, each step he walks throws a foe at his feet off it (within its reach), and at its end
 // everything is as it was before it: his model's scale, his blows, the camera, what a blow takes, the stun. No
-// pipeline is first asked for in it. Every warrior skill there was before it is still his, on the keys it was.
+// pipeline is first asked for in it. Every warrior skill there was before it is still his, on the keys it was. The
+// owner's recorded roar and break, and the settle, each heard once at its moment (`colossusSounds.ts`).
 import { Vec3 } from './sceneApi.ts';
 import type { Lab, Pictured, Report } from './lab';
 import type { Fixture } from './lab';
@@ -17,14 +18,18 @@ import { defaultLoadout } from '../../../src/loot/loadout';
 import type { Player } from '../../../src/entities/player';
 import type { SkillKey } from '../../../src/types';
 import { earnTrialSkill } from './cast';
+import {
+  formClipsIn, formSoundProblems, formSoundsLine, FormSoundTap, plantFormSoundFaults, type FormMoments,
+} from './colossusSounds';
 
 /** `fixture`: the set-up's options from the command line; `pictures`: the moments pictured as the player sees them;
- *  `canary`: `size`, his size left a tenth over his own at the end, or `bound`, his hits held to the slams' bound
- *  out of the form too (as every warrior's was before the review); each must be caught. */
+ *  `canary`: `size`, his size left a tenth over his own at the end, `bound`, his hits held to the slams' bound
+ *  out of the form too (as every warrior's was before the review), or `sounds`, the break 120 ms late and the roar
+ *  started twice; each must be caught. */
 export interface ColossusFormOptions {
   fixture: Fixture;
   pictures: boolean;
-  canary: 'size' | 'bound' | null;
+  canary: 'size' | 'bound' | 'sounds' | null;
 }
 
 type Check = (condition: boolean, message: string) => void;
@@ -169,16 +174,37 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
   const plain = readPlain(hero, foe);
   check(stuns(hero), 'a stun out of the form never took');
   await lab.step(FADE_FRAMES);
+  const missing = await formClipsIn();
+  check(missing.length === 0, `the owner's clips never came in: ${missing.join(', ')}`);
+  plantFormSoundFaults(options.canary === 'sounds');
+  const tap = new FormSoundTap();
+  try {
+    return await formAndSounds(lab, options, check, moments, hero, foe, plain, tap);
+  } finally {
+    tap.remove();
+    plantFormSoundFaults(false);
+  }
+}
+
+/** The form cast and played out, its sounds heard (`tap`) and held to its moments. */
+async function formAndSounds(
+  lab: Lab, options: ColossusFormOptions, check: Check, moments: Pictured[], hero: Player, foe: Enemy, plain: Plain,
+  tap: FormSoundTap,
+): Promise<string[]> {
   const late = PIPELINES.late;
   cast(hero, check);
   // (the cast's own time before the form: it starts as the cast fires)
   await lab.until(() => !!hero.colossus, 120, 'the form never started');
   const f = hero.colossus!;
+  const at: FormMoments = { cast: f.from, grown: NaN, ending: NaN };
   if (options.canary === 'size') f.base *= 1.1;
   const base = options.canary === 'size' ? plain.scale : f.base;
   // (its growth: never past its size, and there within its time and a frame)
   const growth: number[] = [];
-  await lab.step(Math.round((COLOSSUS.grow + 0.1) * FPS), () => ({}), () => growth.push(hero.model.root.scale.x / base));
+  await lab.step(Math.round((COLOSSUS.grow + 0.1) * FPS), () => ({}), () => {
+    growth.push(hero.model.root.scale.x / base);
+    if (f.grown >= 1 && Number.isNaN(at.grown)) at.grown = G.time;
+  });
   const grown = hero.model.root.scale.x / base;
   check(Math.abs(grown - COLOSSUS.scale) < 1e-3, `grown ${grown.toFixed(3)} times his size, not ${COLOSSUS.scale}`);
   const halfway = growth[Math.round(COLOSSUS.grow * FPS / 2) - 1];
@@ -210,7 +236,10 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
   await shoot(lab, options, moments, 'a slam: third person');
   // (its end: the shell falling, then nothing of it left)
   const ends = f.until;
-  await lab.until(() => G.time >= ends + COLOSSUS.shrink * 0.4, 12 * FPS, 'the form never ended');
+  await lab.until(() => {
+    if (f.ending && Number.isNaN(at.ending)) at.ending = G.time;
+    return G.time >= ends + COLOSSUS.shrink * 0.4;
+  }, 12 * FPS, 'the form never ended');
   await shoot(lab, options, moments, 'its end: third person', ['the shell falling off him']);
   await lab.until(() => !hero.colossus, 2 * FPS, 'the form never finished ending');
   const lasted = G.time - f.from;
@@ -229,7 +258,9 @@ async function checkForm(lab: Lab, options: ColossusFormOptions, check: Check, m
   check(stuns(hero), 'a stun after it never took');
   const late2 = PIPELINES.late - late;
   check(late2 === 0, `${late2} pipelines first asked for in the form`);
+  for (const problem of formSoundProblems(tap, at)) check(false, problem);
   return [
+    formSoundsLine(tap, at),
     `grown ${grown.toFixed(2)}x in ${COLOSSUS.grow} s (halfway ${halfway.toFixed(2)}x); a blow taken x${(taken / plain.taken).toFixed(2)}; `
       + `no stun; its blow ${blow.def.range ?? '-'} m, ${blow.def.damage ?? '-'}`,
     `a host's bound on his hits: ${(boundIn / plain.bound).toFixed(2)}x his own in the form, his own before and `

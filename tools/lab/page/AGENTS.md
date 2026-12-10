@@ -71,6 +71,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   `BEAM.at`, which the canary moves), every shot held at its middle, the still cut, a real walk to the mouth by
   `walkTo` (W held is screen-relative, and walked nowhere near it), Space, then awake and each trick asked for.
   Other pages that go down call `wakeChamber()` so the waking never seizes them. Canaries: `asleep`, `beam`.
+- `clipTap.ts`, `colossusSounds.ts`: the owner's recorded clips heard as their buffer sources start (`ClipTapOf`, the
+  prototype's `start` and `stop` wrapped, a skill's clips named by their buffers; Moonleap's `ClipTap` is one), each
+  start's time by the game's clock with its delay added. `lab colossus` holds Colossus Form's roar to the form's
+  first frame, the settle (a procedural voice, read where the form calls it) to the frame he's grown and the break's
+  first crack (its decoded buffer's first sample over a tenth of its loudest) to the shell's first fall, each within a
+  frame; `--canary=sounds` plants the roar twice and the break 120 ms late. Its clips are fetched before the cast, so
+  the stand-ins never play in it.
 - `compiles.ts`, `programs.ts`: a pipeline first asked for is counted off the engine's census (`PIPELINES_ASKED`), named
   by its descriptor (`what`). Under the engine three's programs are none, and three's `renderBufferDirect` watcher threw
   at its first draw; a canary of a three material of its own (sheen, iridescence) makes no pipeline of its own there,
