@@ -52,6 +52,7 @@ import { PROTOCOL } from './protocol';
 import { setTavernLink } from './tavernLink';
 import { partnerWatches, readWatch, runToWatch, watchingRun, type RunWatch } from './watchJoin';
 import { stepNow } from '../core/steadySteps';
+import { formLeft, formOfPartner } from '../combat/colossusState';
 export { PROTOCOL };
 /** how often a public room's host sends its card again, besides as it changes (ms: the relay drops one not sent within
  *  75 s, `server/relay/rooms.mjs`) */
@@ -953,6 +954,8 @@ interface StateMsg {
   fz?: number;
   /** 1 while the player is away from the game (net/afk.ts): its page hidden or no input for a minute */
   afk?: 1;
+  /** the seconds his Colossus Form has left (combat/colossusState.ts), so a game that missed its cast shows it; none: out of it */
+  cs?: number;
   /** how high he's held up or thrown over the ground (m, `Player.lift`: the Stag of Ash's toss, the Bell-Warden's
    *  ghosts), so his partners' copies of him are up there too; none: on the ground */
   hl?: number;
@@ -1071,6 +1074,7 @@ function playState(p: Player, pose: Pose, m: StateMsg): void {
   p.raising = m.rs ?? -1;
   p.energy = m.e * p.stats.maxEnergy;
   p.frenzy = m.fz ?? 0;
+  formOfPartner(p, m.cs ?? 0);
   p.lift = m.hl ?? 0;
   if (p.alive) p.life = m.l;
 }
@@ -1356,6 +1360,7 @@ export function updateSession(dt: number, raising: number): void {
       run: G.mode === 'run' ? 1 : 0, ...(raising >= 0 ? { rs: raising } : {}), e: r2(p.energy / s.maxEnergy), l: r2(p.life), av: portraitOf(p), rm: roomIndex(),
       sw: r2(sat?.w ?? 0), sh: r2(sat?.hip ?? 0), sf: r2(sat?.foot ?? 0), sb: r2(sat?.before ?? 0), sa: r2(sat?.after ?? 0),
       ...(p.frenzy ? { fz: p.frenzy } : {}),
+      ...(formLeft(p) > 0 ? { cs: r2(formLeft(p)) } : {}),
       ...(awayToSay() ? { afk: 1 as const } : {}),
       ...(p.lift > 0.01 ? { hl: r2(p.lift) } : {}),
       ...(watchingRun() ? { wt: 1 as const } : {}),
