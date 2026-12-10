@@ -27,7 +27,6 @@ import { wallHit } from '../../world/wall';
 import { clamp, rand } from '../../util';
 import { tunable } from '../../core/tuning';
 import { FULL_DRAW } from '../../data/balance';
-import { DUMMY_SACK_BOTTOM } from '../../data/foes/dummy';
 import type { Obstacle } from '../../types';
 import type { Enemy } from '../../entities/enemy';
 import type { Player } from '../../entities/player';
@@ -70,21 +69,20 @@ export const streakMat = streakOf(0xe6efc4, 2.2);
  *  aimed at (`y` its height over the floor under it): the floor, a log, a foe's head, whatever was under the aim (aimed at
  *  a man's chest over the floor, a log was shot over and a shot at the floor flew on). No steeper than MAX_PITCH (out of
  *  the draw's reach it falls short) and no further down than MIN_PITCH (the pose's reach). */
-export function launchPitch(from: Vec3, target: Vec3, v: number, minPitch = MIN_PITCH): number {
-  const d = Math.max(NEAR, Math.hypot(target.x - from.x, target.z - from.z)), h = groundHeight(target.x, target.z) + target.y - from.y;
+export function launchPitch(from: Vec3, target: Vec3, v: number, minPitch = MIN_PITCH, near = NEAR): number {
+  const d = Math.max(near, Math.hypot(target.x - from.x, target.z - from.z)), h = groundHeight(target.x, target.z) + target.y - from.y;
   const v2 = v * v, disc = v2 * v2 - GRAVITY * (GRAVITY * d * d + 2 * h * v2);
   return disc < 0 ? MAX_PITCH : clamp(Math.atan((v2 - Math.sqrt(disc)) / (GRAVITY * d)), minPitch, MAX_PITCH);
 }
 
-/** Aim the released arrow and its preview exactly at an exposed dummy post, even up close. */
+/** A raised contact can be beside or below the bow at close range. Use its actual heading and drop
+ *  for the arrow and preview. The pose and ground aim keep their existing reach limits. */
 function releaseAngles(player: Player, origin: Vec3, target: Vec3, speed: number): {
   yaw: number; pitch: number;
 } {
-  const dummyPost = player.aimFoe?.def.dummy && target.y > 0 && target.y < DUMMY_SACK_BOTTOM;
-  const yaw = dummyPost
-    ? Math.atan2(target.x - origin.x, target.z - origin.z)
-    : player.shotHeading(origin, target);
-  const pitch = launchPitch(origin, target, speed, dummyPost ? -Math.PI / 2 : MIN_PITCH);
+  const contact = target.y > 0;
+  const yaw = contact ? Math.atan2(target.x - origin.x, target.z - origin.z) : player.shotHeading(origin, target);
+  const pitch = contact ? launchPitch(origin, target, speed, -Math.PI / 2, 0.001) : launchPitch(origin, target, speed);
   return { yaw, pitch };
 }
 
@@ -331,7 +329,7 @@ function flightPath(origin: Vec3, dir: Vec3, v: number, radius: number, pierce: 
  *  (no weaker than the least draw, as it would leave), shown through `fx/aimLaser`. */
 function previewShot(player: Player, def: BowDef, k: number, radius: number, pierce: boolean): void {
   if (!player.local) return;
-  const origin = loosedFrom(player).clone(), target = player.aim, v = arrowSpeed(def, Math.max(k, def.minDraw ?? 0));
+  const origin = loosedFrom(player).clone(), target = player.shotAim, v = arrowSpeed(def, Math.max(k, def.minDraw ?? 0));
   const { yaw, pitch } = releaseAngles(player, origin, target, v);
   const paths = [];
   for (let i = 0; i < def.missiles; i++) paths.push(flightPath(origin, shotDir(yaw + (i - (def.missiles - 1) / 2) * def.spread, pitch), v, radius, pierce));

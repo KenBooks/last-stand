@@ -10,7 +10,10 @@ import type { EnemyId } from '../../../src/data/enemies';
 import { G } from '../../../src/state';
 import { ENEMIES } from '../../../src/data/enemies';
 import { clearEnemies } from '../../../src/entities/enemy';
-import { drawAt, letGo } from './shots';
+import { drawAt, letGo, type ShotsOptions } from './shots';
+import { laserPaths } from '../../../src/fx/aimLaser';
+import { input } from '../../../src/core/input';
+import { groundHeight } from '../../../src/world/ground';
 
 /** what a close shot is loosed at: a small foe, the commonest, and a big one */
 const KINDS: EnemyId[] = ['thornling', 'husk', 'brute'];
@@ -80,5 +83,43 @@ export async function closeShots(lab: Lab, canary: boolean): Promise<Report> {
       problems.push(`close: the canary's invulnerable ${kind} was found hurt`);
     }
   }
+  return { text: lines.join('\n'), problems };
+}
+
+/** In each view play the real aim ray at the small foe's body, without injecting an aim coordinate. */
+export async function pointBlankShots(lab: Lab, options: ShotsOptions): Promise<Report> {
+  const lines: string[] = [];
+  const problems: string[] = [];
+  let caught = 0;
+  for (const view of options.views) {
+    for (const kind of ['thornling', 'imp'] as const) {
+      await lab.setup({ ...options.fixture, at: SPOT, facing: Math.PI / 2, yaw: 0, view, fresh: false });
+      clearEnemies();
+      const hero = G.player;
+      hero.cooldowns.clear();
+      hero.energy = hero.stats.maxEnergy;
+      const distance = hero.radius + ENEMIES[kind].radius + 0.04;
+      const foe = await ahead(lab, kind, distance);
+      const side = distance * (kind === 'imp' ? 0.5 : -0.5);
+      foe.pos.x = hero.pos.x + Math.sqrt(distance * distance - side * side);
+      foe.pos.z = hero.pos.z + side;
+      foe.facing = Math.atan2(hero.pos.x - foe.pos.x, hero.pos.z - foe.pos.z);
+      await lab.step(3);
+      const body = foe.pos.clone().setY(groundHeight(foe.pos.x, foe.pos.z) + foe.height * 0.45);
+      await drawAt(lab, body);
+      const aimed = input.foe === foe;
+      const endpoint = laserPaths()[0]?.end?.distanceTo(body) ?? Infinity;
+      if (options.canary) foe.invulnerable = true;
+      await lab.step(LAND_FRAMES, () => letGo(body));
+      const damage = LIFE - foe.life;
+      const scene = `${view} ${kind} at ${distance.toFixed(2)} m`;
+      lines.push(`${scene}: ray ${aimed ? 'acquired' : 'missed'}, preview ${endpoint.toFixed(2)} m off, damage ${damage.toFixed(0)}`);
+      if (!aimed) problems.push(`${scene}: the real aim ray never acquired the small foe`);
+      if (endpoint > 0.45) problems.push(`${scene}: the bow preview passed the small foe`);
+      if (damage <= 0 && !options.canary) problems.push(`${scene}: the released arrow missed`);
+      if (damage <= 0 && options.canary) caught++;
+    }
+  }
+  if (options.canary && caught !== options.views.length * 2) problems.push('the point-blank canary was found hurt');
   return { text: lines.join('\n'), problems };
 }

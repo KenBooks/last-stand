@@ -269,6 +269,10 @@ export class Player {
   readonly aim = new Vec3();
   /** the foe whose body the aim is on (the local hero's: the eye's ray met it, `input.foe`) */
   aimFoe: Enemy | null = null;
+  /** An arrow can use the contact under the reticle while the body faces the steadier camera aim. */
+  get shotAim(): Vec3 {
+    return this.local && input.foe && input.foe === this.aimFoe ? input.foePoint : this.aim;
+  }
   readonly radius = HERO_RADIUS;
   facing = Math.PI;
   /** how much longer the body stays on its aim after an attack or cast (s), see AIM_HOLD */
@@ -1398,7 +1402,10 @@ export class Player {
         // a drawn shot: loosed when its key is let go, once it's drawn at least as far as its least draw (and the arrow is on the string)
         const k = drawShare(c);
         if (!c.fired && !impl.channel) impl.charging?.(this, c.skill.def, k, dt);
-        if (!c.fired && c.t >= (c.nockT ?? 0) && !(c.key && isDown(c.key)) && k >= (c.skill.def.minDraw ?? 0)) { this.loose(c, k); this.fire(c.skill, this.aim.clone(), k); }
+        if (!c.fired && c.t >= (c.nockT ?? 0) && !(c.key && isDown(c.key)) && k >= (c.skill.def.minDraw ?? 0)) {
+          this.loose(c, k);
+          this.fire(c.skill, (isBowShot(c.skill) ? this.shotAim : this.aim).clone(), k);
+        }
       } else {
         if (!c.fired && !impl.channel) impl.charging?.(this, c.skill.def, c.t / c.fireAt, dt);
         // (an aimed skill goes where its preview was as it was let go; anything else after the live aim)
@@ -1607,7 +1614,7 @@ export class Player {
         if (c.fired) action.loosed = c.t - c.fireAt;
         action.t = c.fired ? 0.55 + 0.45 * Math.min(1, (c.t - c.fireAt) / Math.max(1e-3, c.dur - c.fireAt)) : 0.55 * draw;
         // (aimed for the arrow as it would leave: a drawn shot looses no weaker than its least draw, any other at full draw)
-        action.pitch = impl.pitch?.(this, c.skill.def, c.drawT ? Math.max(draw, c.skill.def.minDraw ?? 0) : 1, this.aim) ?? 0;
+        action.pitch = impl.pitch?.(this, c.skill.def, c.drawT ? Math.max(draw, c.skill.def.minDraw ?? 0) : 1, this.shotAim) ?? 0;
         action.yaw = this.shotHeading(this.castPoint, this.aim);
         action.arrows = c.skill.def.missiles ?? 1; action.fan = c.skill.def.spread ?? 0;
       }
