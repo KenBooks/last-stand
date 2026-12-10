@@ -96,6 +96,8 @@ const TURN_MOST = 9;
 /** a shot from the weapon's tip heads for its target, but never further off the body's line to it than a point this far
  *  along that line (m) */
 const SHOT_NEAR = 5;
+/** Within two metres, depth changes between surfaces of the same foe are visible as jumps in the bow's sight. */
+const BOW_CONTACT = { range: 2, follow: 16 };
 /** where the glowing palm's light is held (m): under it, and out from the body beside it, so it pools on the ground
  *  and washes the coat, the hand itself a light's breadth away (at the palm the hand blew out white; under it alone,
  *  against the coat, it lit a hard spot on the skirt, a torch) */
@@ -126,7 +128,9 @@ const isBowShot = (s: KnownSkill): boolean => s.impl.anim === 'bow' && !s.impl.c
  *  holding it, `power` how far it was drawn) */
 interface CastState { skill: KnownSkill; t: number; dur: number; fireAt: number; fired: boolean; target: Vec3; replay?: boolean; key?: SkillKey; drawT?: number; power?: number;
   /** a bow's shot with no arrow on the string: the seconds taking one from the quiver first (`ClassDef.quiver`), before the draw */
-  nockT?: number }
+  nockT?: number;
+  bowContact?: { foe: Enemy; at: Vec3; foeAt: Vec3 };
+}
 /** `held`: seconds held, by its drain's own count (`t` is the pose's, which a dash leaves standing) */
 interface ChannelState { skill: KnownSkill; key: SkillKey; state: unknown; t: number; held: number }
 /** The hands `held` of a skill's `keys` cast it from: a key a hand, the first the left's, the next the right's and
@@ -269,8 +273,10 @@ export class Player {
   readonly aim = new Vec3();
   /** the foe whose body the aim is on (the local hero's: the eye's ray met it, `input.foe`) */
   aimFoe: Enemy | null = null;
-  /** An arrow can use the contact under the reticle while the body faces the steadier camera aim. */
+  /** The bow preview and release use the same contact while the body follows the camera aim. */
   get shotAim(): Vec3 {
+    const cast = this.casting;
+    if (cast && !cast.fired && cast.bowContact) return cast.bowContact.at;
     return this.local && input.foe && input.foe === this.aimFoe ? input.foePoint : this.aim;
   }
   readonly radius = HERO_RADIUS;
@@ -1060,6 +1066,24 @@ export class Player {
     this.costRuns.set(def.impl, { casts, left: cooldownFor(def, 0, this.stats.cdr) });
   }
 
+  /** Ease depth changes across the same close foe's surfaces, following the foe's movement immediately. */
+  private updateBowContact(cast: CastState, dt: number): void {
+    const foe = this.aimFoe;
+    if (!foe || input.foe !== foe || Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z) > BOW_CONTACT.range) {
+      cast.bowContact = undefined;
+      return;
+    }
+    const previous = cast.bowContact;
+    if (previous?.foe !== foe) {
+      cast.bowContact = { foe, at: input.foePoint.clone(), foeAt: foe.pos.clone() };
+      return;
+    }
+    previous.at.x += foe.pos.x - previous.foeAt.x;
+    previous.at.z += foe.pos.z - previous.foeAt.z;
+    previous.foeAt.copy(foe.pos);
+    previous.at.lerp(input.foePoint, 1 - Math.exp(-BOW_CONTACT.follow * dt));
+  }
+
   /** A drawn shot is loosed: what follows the release (the follow-through, the next arrow) is the cast's time. */
   private loose(c: CastState, power: number): void {
     c.fired = true; c.power = power; c.fireAt = c.t;
@@ -1401,10 +1425,12 @@ export class Player {
       if (c.drawT) {
         // a drawn shot: loosed when its key is let go, once it's drawn at least as far as its least draw (and the arrow is on the string)
         const k = drawShare(c);
+        if (!c.fired && isBowShot(c.skill)) this.updateBowContact(c, dt);
         if (!c.fired && !impl.channel) impl.charging?.(this, c.skill.def, k, dt);
         if (!c.fired && c.t >= (c.nockT ?? 0) && !(c.key && isDown(c.key)) && k >= (c.skill.def.minDraw ?? 0)) {
+          const target = (isBowShot(c.skill) ? this.shotAim : this.aim).clone();
           this.loose(c, k);
-          this.fire(c.skill, (isBowShot(c.skill) ? this.shotAim : this.aim).clone(), k);
+          this.fire(c.skill, target, k);
         }
       } else {
         if (!c.fired && !impl.channel) impl.charging?.(this, c.skill.def, c.t / c.fireAt, dt);

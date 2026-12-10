@@ -7,7 +7,7 @@ import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 export default {
   summary: 'the bow\'s shots at a boss with its foes packed round it (each biome and view, the bow drawn to full over '
     + 'points across them and loosed, its flight followed frame by frame: the first foe drawn along it struck, none '
-    + 'if none, and one aimed inside a foe reaching it unless another is in the way); `--point-blank` checks the real aim, preview and damage on small foes',
+    + 'if none, and one aimed inside a foe reaching it unless another is in the way); `--point-blank` checks aim, laser stability and damage on small foes',
   help: 'the hero\'s basic attack (the ranger\'s bow drawn to full) loosed at points over each biome\'s boss '
     + 'with its summons and the biome\'s foes packed round it, in each view, the crosshair turned onto each point in '
     + 'the close views, its flight followed frame by frame: every shot must strike the first foe drawn along its '
@@ -25,7 +25,7 @@ export default {
     shots: { kind: 'number', usage: 'n', help: 'shots in each view, half over the boss (12 by default)' },
     'point-blank': {
       kind: 'switch',
-      help: 'aim the cursor or crosshair at small foes at contact distance, checking the bow preview and released shot',
+      help: 'aim the cursor or crosshair at small foes at contact distance, checking laser stability during a hold and slow sweep, and the released shot',
     },
     close: {
       kind: 'switch',
