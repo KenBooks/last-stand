@@ -3,14 +3,12 @@
 // between its runs' waves, and one through each wave's fight.
 
 export type TrackId = 'quiet-beginnings' | 'shadowed-dusk' | 'sunlit-battle' | 'crypt-motif' | 'merchants-cozy-satchel'
-  | 'cave-shaft-of-light' | 'cave-deep-stone-pulse' | 'ruins-awakening' | 'chamber-awakening';
+  | 'cave-shaft-of-light' | 'cave-deep-stone-pulse' | 'ruins-awakening' | 'chamber-awakening' | 'ruins-waiting';
 
 /** Music heard inside Odo's Wares, with the village waiting at the door. */
 export const SHOP = { track: 'merchants-cozy-satchel', crossfade: 2 } as const;
 
 export interface TrackDef {
-  /** linear gain before the player's Music and Master settings */
-  gain?: number;
   /** where it loops (s): from just past the crossfade into the loop to as far past where the music comes back
    *  (`npm run music -- make` says both), so both sides of the seam are the same samples of the piece, whatever
    *  delay a browser's decoder leaves at the file's start (up to half a second) */
@@ -18,6 +16,8 @@ export interface TrackDef {
   /** played once from its top, never looped (a cutscene's: its loop is the whole piece), and from its top again each
    *  time it's cued (`cueMusic`) */
   once?: true;
+  /** its level against the others' (1 by default: the composers' pieces are mastered alike, `npm run music -- levels`) */
+  gain?: number;
 }
 
 export const TRACKS: Record<TrackId, TrackDef> = {
@@ -39,6 +39,10 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   'ruins-awakening': { loop: [0, 39.85], once: true },
   // (Awakening of the Stone: the stone chamber's waking, a cutscene cut to it, played once)
   'chamber-awakening': { loop: [0, 55.49], once: true },
+  // (Glass-Bedded Ruins, Kenneth's own (round 24): the ruins open, while he waits by them, its 2.9 s of silence cut;
+  // its steady middle looped (`make --from 9.1 --to 23.6`, the seam 47 dB under it), and played 5.2 dB under its own
+  // level, some 6.7 under the village's tunes as `levels` reads them, a quiet bed by the ruins)
+  'ruins-waiting': { loop: [11.4629, 21.8393], gain: 0.55 },
 };
 
 /** The Trials' tracks (game/caveMusic.ts): the stone chamber's, and the Guardian's Deep's through its fight. Their files
@@ -47,6 +51,9 @@ export const CAVE = { chamber: 'cave-shaft-of-light', deep: 'cave-deep-stone-pul
 /** The cutscenes' tracks (round 20, 21): the ruins' waking and the chamber's. Named `ruins-` and `chamber-` so the
  *  worker leaves them out of the install and keeps each once fetched, as the cave's (scripts/pwa.ts). */
 export const WAKE_MUSIC = { ruins: 'ruins-awakening', chamber: 'chamber-awakening' } satisfies Record<string, TrackId>;
+/** The ruins' waiting music (round 24): by the open ruins in the village, from the end of their waking till he goes
+ *  down (game/ruinsWake.ts). Named `ruins-`, so fetched as needed and kept, as the cutscenes' are. */
+export const RUINS_WAIT: TrackId = 'ruins-waiting';
 
 /** how the music fades where it plays (s): in from silence, and out to it */
 export interface Fade {

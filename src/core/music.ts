@@ -18,6 +18,7 @@ import caveShaft from '../audio/music/cave-shaft-of-light.mp3?url';
 import cavePulse from '../audio/music/cave-deep-stone-pulse.mp3?url';
 import ruinsAwakening from '../audio/music/ruins-awakening.mp3?url';
 import chamberAwakening from '../audio/music/chamber-awakening.mp3?url';
+import ruinsWaiting from '../audio/music/ruins-waiting.mp3?url';
 
 /** the music's level under the effects' */
 export const MUSIC_LEVEL = 0.32;
@@ -25,7 +26,7 @@ const LEVEL = MUSIC_LEVEL;
 const URLS: Record<TrackId, string> = {
   'quiet-beginnings': quietBeginnings, 'shadowed-dusk': shadowedDusk, 'sunlit-battle': sunlitBattle,
   'crypt-motif': cryptMotif, 'cave-shaft-of-light': caveShaft, 'cave-deep-stone-pulse': cavePulse,
-  'ruins-awakening': ruinsAwakening, 'chamber-awakening': chamberAwakening,
+  'ruins-awakening': ruinsAwakening, 'chamber-awakening': chamberAwakening, 'ruins-waiting': ruinsWaiting,
   'merchants-cozy-satchel': merchantsCozySatchel,
 };
 const IDS = Object.keys(TRACKS) as TrackId[];
@@ -113,7 +114,7 @@ class Track {
     if (wanted && !this.source && !document.hidden) this.play(ctx, this.offset);
     const step = dt / (wanted ? this.fade.in : this.fade.out);
     this.level = Math.max(0, Math.min(1, this.level + (wanted ? step : -step)));
-    if (this.gain) this.gain.gain.value = LEVEL * this.level * this.level;
+    if (this.gain) this.gain.gain.value = LEVEL * (TRACKS[this.id].gain ?? 1) * this.level * this.level;
     if (this.level === 0) this.stop(ctx);
   }
 
