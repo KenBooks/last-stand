@@ -10,7 +10,7 @@
 // taken the minimap draws its plan (roomMinimap.ts), for a frame or two.
 import { PerspectiveCamera } from '../engine/api/index.ts';
 import { frameApart } from '../core/renderer';
-import { canvasOf, ctx2d } from '../core/textures';
+import { withHeroesHidden } from '../entities/models/heroAsOne';
 import { particles } from '../fx/particles';
 import { G } from '../state';
 import { roomsOfScene, type RoomId } from '../data/houses';
@@ -102,13 +102,15 @@ function ask(scene: string, storey: Storey, shows: number, x: number, z: number,
     camera: cameraOver(x, z, half, CUTS[storey]),
     around: withoutBodies,
     sceneAlone: true,
+    squarePx: MOST_PX,
+    squareFilter: LIFT,
     // (a draw that left a pipeline still compiling out is asked again: taken as he comes in, as the room's
     // pipelines may still compile, a blank picture would be kept till a curio moved)
     whole: ROOM_SHOT.whole,
     taken(frame) {
       if (pending === asked) pending = null;
       if (shotOf !== scene) return;
-      shots[storey] = middleSquare(frame);
+      shots[storey] = frame;
       shotShows[storey] = shows;
       revision++;
     },
@@ -141,20 +143,9 @@ function withoutBodies(draw: () => void): void {
   const fog = G.scene.fog;
   G.scene.fog = null;
   try {
-    draw();
+    withHeroesHidden(draw);
   } finally {
     G.scene.fog = fog;
     hidden.forEach((node, k) => (node.visible = shown[k]));
   }
-}
-
-/** The frame's middle square, at most `MOST_PX` a side, lifted for the map. */
-function middleSquare(frame: HTMLCanvasElement): HTMLCanvasElement {
-  const side = Math.min(frame.width, frame.height);
-  const px = Math.min(MOST_PX, side);
-  const out = canvasOf(px, px);
-  const c = ctx2d(out);
-  c.filter = LIFT;
-  c.drawImage(frame, (frame.width - side) / 2, (frame.height - side) / 2, side, side, 0, 0, px, px);
-  return out;
 }

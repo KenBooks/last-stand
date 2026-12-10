@@ -114,5 +114,7 @@ export function drawTooltip(): void {
   if (!page || tooltip) return;
   page.classList.add('kit-ghost');
   const room = new Panel(layer(LAYERS.tooltip), { position: 'absolute', inset: 0 }, {}, 'ui');
-  tooltip = new SheetTree(page, TOOLTIP, 'ui', room);
+  // (tooltips have ~15 labels — painted in a single frame well within PAINTS_A_FRAME — so holding the previous item's
+  // panels for an extra frame only doubles panel count and layout work on rapid inventory sweeps)
+  tooltip = new SheetTree(page, TOOLTIP, 'ui', room, undefined, true);
 }

@@ -9,7 +9,8 @@ import {
 } from '../../engine/api/index.ts';
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { joint } from './rig';
-import { onBones, posedSkin, type FistFinger } from './fistBones';
+import { onBonesSteps, posedSkin, type FistFinger } from './fistBones';
+import { built } from './steps';
 import { dualQuaternionSkinned } from './dualQuaternion';
 import { triplanar } from './triplanar';
 import { sameLooks, type KitLooks } from '../../core/materials';
@@ -924,17 +925,43 @@ type OpenShape = { position: Attribute; normal: Attribute };
 /** a shut fist's skin: its colours, and its points and normals laid on its bones (none: a skin other hands share) */
 type ShutSkin = { colour: Attribute; shape?: { position: Attribute; normal: Attribute } };
 
-/** `mesh`, `h`'s skin, as its fist is shut now: its colours over `open`, its sculpt's, and, a skin of its own, its
- *  points and normals laid on the bones under it. */
-function shutSkin(h: Hand, mesh: SkinnedMesh, open: Attribute): ShutSkin {
+/** Pre-build a fighter's bare-fist shut skin in pieces (`SHUT_COLOURS`), so `wrapPoses`'s first `clenched()`
+ *  reads it from the cache instead of holding one frame for the whole fist sculpt and shading. */
+export function* readyShutSkinSteps(h: Hand): Generator<void, void, undefined> {
+  if (!h.build.fist) return;
+  const mesh = h.bareSkin ?? h.skin;
+  if (!mesh) return;
+  const geometry = mesh.geometry, kept = geometry.userData as { open?: Attribute; shut?: ShutSkin; shape?: OpenShape; key?: string };
+  kept.open ??= geometry.attributes.color as Attribute;
+  if (!kept.open) return;
+  kept.shape ??= { position: geometry.attributes.position, normal: geometry.attributes.normal };
+  const gloved = h.glove.visible;
+  h.glove.visible = false;
+  const key = `${handKey(h.s, h.build)} ${kept.open.count} ${fistDrops(h)}`;
+  if (SHUT_COLOURS.has(key)) { h.glove.visible = gloved; return; }
+  const turn = h.vis.quaternion.clone(), at = h.vis.position.clone();
+  poseClosedFist(h, new Vec3(1, 0, 0));
+  yield;
+  const made = yield* shutSkinSteps(h, mesh, kept.open);
+  SHUT_COLOURS.set(key, made);
+  h.glove.visible = gloved;
+  h.vis.quaternion.copy(turn);
+  h.vis.position.copy(at);
+  shut(h, false);
+  for (const d of [...h.f, h.thumb]) for (const j of d.j) j.rotation.set(0, 0, 0);
+}
+
+/** `mesh`, `h`'s skin, as its fist is shut now, built in pieces (`readyShutSkinSteps`). */
+function* shutSkinSteps(h: Hand, mesh: SkinnedMesh, open: Attribute): Generator<void, ShutSkin, undefined> {
   const placed = mesh.skeleton.bones.map((bone) => {
     const place = placeIn(bone, h.vis);
     if (!place) throw new Error('hands: a bone of the fist is not in its hand');
     return place;
   });
   const posed = posedSkin(mesh, mesh.geometry, placed);
+  yield;
   // (a gloved fist's bare skin isn't drawn: its colours alone)
-  if (mesh !== h.bareSkin || !fistDrops(h)) return { colour: shutColours(posed.at, posed.out, open) };
+  if (mesh !== h.bareSkin || !fistDrops(h)) return { colour: yield* shutColoursSteps(posed.at, posed.out, open) };
   const bones = mesh.skeleton.bones as unknown[];
   const fingers: FistFinger[] = h.f.map((digit, n) => ({
     joints: digit.j.map((j) => new Vec3().setFromMatrixPosition(placeIn(j, h.vis)!)),
@@ -943,7 +970,8 @@ function shutSkin(h: Hand, mesh: SkinnedMesh, open: Attribute): ShutSkin {
   }));
   const rootZ = (h.f[0].j[0].userData.rest as Vec3 | undefined)?.z ?? h.f[0].j[0].position.z;
   const drop = { y: FIST_DROP.pivot, z: rootZ, eased: FIST_DROP.eased };
-  const shape = onBones(mesh, posed, fingers, bones.indexOf(h.vis), drop);
+  const shape = yield* onBonesSteps(mesh, posed, fingers, bones.indexOf(h.vis), drop);
+  yield;
   // (shaded as it lies on them)
   const shaped = ownShell(mesh.geometry);
   shaped.setAttribute('position', shape.position);
@@ -952,11 +980,32 @@ function shutSkin(h: Hand, mesh: SkinnedMesh, open: Attribute): ShutSkin {
   // (the sculpt's own shading taken off the fist's closed back, `closedBack`: the grooves between its knuckles'
   // ridges were still painted on the smooth back, their ends finger segments above the knuckles)
   const plain = new Float32Array(open.count * 3);
-  for (let i = 0; i < open.count; i++) {
-    const off = shape.closed[i];
-    for (let c = 0; c < 3; c++) plain[i * 3 + c] = open.getComponent(i, c) + (1 - open.getComponent(i, c)) * off;
+  if (open.normalized) {
+    for (let i = 0; i < open.count; i++) {
+      const off = shape.closed[i], i3 = i * 3;
+      for (let c = 0; c < 3; c++) {
+        const v = open.getComponent(i, c);
+        plain[i3 + c] = v + (1 - v) * off;
+      }
+    }
+  } else {
+    const openArr = open.array as Float32Array;
+    for (let i = 0; i < open.count; i++) {
+      const off = shape.closed[i], i3 = i * 3;
+      const r = openArr[i3], g = openArr[i3 + 1], b = openArr[i3 + 2];
+      plain[i3] = r + (1 - r) * off;
+      plain[i3 + 1] = g + (1 - g) * off;
+      plain[i3 + 2] = b + (1 - b) * off;
+    }
   }
-  return { colour: shutColours(laid.at, laid.out, new Attribute(plain, 3)), shape };
+  yield;
+  return { colour: yield* shutColoursSteps(laid.at, laid.out, new Attribute(plain, 3)), shape };
+}
+
+/** `mesh`, `h`'s skin, as its fist is shut now: its colours over `open`, its sculpt's, and, a skin of its own, its
+ *  points and normals laid on the bones under it. */
+function shutSkin(h: Hand, mesh: SkinnedMesh, open: Attribute): ShutSkin {
+  return built(shutSkinSteps(h, mesh, open));
 }
 
 /** `bone`'s place in `root`'s frame, by its own and its parents' turns alone (null: it isn't under `root`). */
@@ -970,9 +1019,8 @@ function placeIn(bone: Node, root: Node): Mat4 | null {
   return placed;
 }
 
-/** A skin's colours as its bones pose it (`shadeShut`): `at` its points and `out` their normals so posed, in the
- *  hand's own frame (`posedSkin`), over `open`, its sculpt's. */
-function shutColours(at: Float32Array, out: Float32Array, open: Attribute): Attribute {
+/** A skin's colours as its bones pose it (`shadeShut`), built in pieces so warming a hero stays within a frame's slice. */
+function* shutColoursSteps(at: Float32Array, out: Float32Array, open: Attribute): Generator<void, Attribute, undefined> {
   const count = open.count;
   // (the posed vertices in a grid, a cell the furthest reach: a point's neighbours are in the 27 cells round it)
   const steps = SHUT_SHADE.steps;
@@ -980,45 +1028,75 @@ function shutColours(at: Float32Array, out: Float32Array, open: Attribute): Attr
   // lookups were most of 190 ms of the build's task a hand, 770 ms with the CPU slowed 4 times: `stalls --scenario
   // boot --js`, the wrap's lay shutting the fist for the first time)
   const cell = steps[steps.length - 1];
-  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < count * 3; i++) {
-    low[i % 3] = Math.min(low[i % 3], at[i]);
-    high[i % 3] = Math.max(high[i % 3], at[i]);
+  const invCell = 1 / cell;
+  let lowX = Infinity, lowY = Infinity, lowZ = Infinity;
+  let highX = -Infinity, highY = -Infinity, highZ = -Infinity;
+  for (let i = 0, n = count * 3; i < n; i += 3) {
+    const vx = at[i], vy = at[i + 1], vz = at[i + 2];
+    if (vx < lowX) lowX = vx; if (vx > highX) highX = vx;
+    if (vy < lowY) lowY = vy; if (vy > highY) highY = vy;
+    if (vz < lowZ) lowZ = vz; if (vz > highZ) highZ = vz;
   }
   // (a cell of margin all round: a point moved out along its normal by a step lies within one cell of the skin)
-  const cellOf = (v: number, axis: number): number => Math.floor((v - low[axis]) / cell) + 1;
-  const nx = cellOf(high[0], 0) + 2, ny = cellOf(high[1], 1) + 2, nz = cellOf(high[2], 2) + 2;
-  const grid: (number[] | undefined)[] = new Array(nx * ny * nz);
+  const nx = Math.floor((highX - lowX) * invCell) + 3;
+  const ny = Math.floor((highY - lowY) * invCell) + 3;
+  const nz = Math.floor((highZ - lowZ) * invCell) + 3;
+  const strideY = nx, strideZ = nx * ny;
+  const grid: (number[] | undefined)[] = new Array(strideZ * nz);
   for (let i = 0; i < count; i++) {
-    const key = cellOf(at[i * 3], 0) + nx * (cellOf(at[i * 3 + 1], 1) + ny * cellOf(at[i * 3 + 2], 2));
+    const i3 = i * 3;
+    const key = (Math.floor((at[i3] - lowX) * invCell) + 1)
+      + strideY * (Math.floor((at[i3 + 1] - lowY) * invCell) + 1)
+      + strideZ * (Math.floor((at[i3 + 2] - lowZ) * invCell) + 1);
     const list = grid[key];
-    if (list) list.push(i); else grid[key] = [i];
+    if (list) list.push(i3); else grid[key] = [i3];
   }
-  const closedIn = (x: number, y: number, z: number, within: number): boolean => {
-    const cx = cellOf(x, 0), cy = cellOf(y, 1), cz = cellOf(z, 2), near = within * within;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-      const ix = cx + dx, iy = cy + dy, iz = cz + dz;
-      if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) continue;
-      const list = grid[ix + nx * (iy + ny * iz)];
-      if (!list) continue;
-      for (const n of list) {
-        const ex = at[n * 3] - x, ey = at[n * 3 + 1] - y, ez = at[n * 3 + 2] - z;
-        if (ex * ex + ey * ey + ez * ez < near) return true;
+  yield;
+  const closedIn = (x: number, y: number, z: number, near: number): boolean => {
+    const cx = Math.floor((x - lowX) * invCell) + 1;
+    const cy = Math.floor((y - lowY) * invCell) + 1;
+    const cz = Math.floor((z - lowZ) * invCell) + 1;
+    const x0 = cx > 0 ? cx - 1 : 0, x1 = cx + 1 < nx ? cx + 1 : nx - 1;
+    const y0 = cy > 0 ? cy - 1 : 0, y1 = cy + 1 < ny ? cy + 1 : ny - 1;
+    const z0 = cz > 0 ? cz - 1 : 0, z1 = cz + 1 < nz ? cz + 1 : nz - 1;
+    for (let iz = z0; iz <= z1; iz++) {
+      const zOff = iz * strideZ;
+      for (let iy = y0; iy <= y1; iy++) {
+        const yzOff = zOff + iy * strideY;
+        for (let ix = x0; ix <= x1; ix++) {
+          const list = grid[yzOff + ix];
+          if (!list) continue;
+          for (let j = 0; j < list.length; j++) {
+            const n3 = list[j];
+            const ex = at[n3] - x, ey = at[n3 + 1] - y, ez = at[n3 + 2] - z;
+            if (ex * ex + ey * ey + ez * ez < near) return true;
+          }
+        }
       }
     }
     return false;
   };
+  const openArr = open.array as Float32Array;
+  const openNorm = open.normalized ? (openArr instanceof Uint8Array || openArr instanceof Uint8ClampedArray ? 1 / 255 : 1) : 1;
+  const dark = SHUT_SHADE.dark, warm0 = SHUT_SHADE.warm[0] - 1, warm1 = SHUT_SHADE.warm[1] - 1, warm2 = SHUT_SHADE.warm[2] - 1;
+  const nearK = SHUT_SHADE.near * SHUT_SHADE.near;
+  const invSteps = 1 / steps.length;
   const colour = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
+    if (i > 0 && (i & 511) === 0) yield;
+    const i3 = i * 3;
+    const ax = at[i3], ay = at[i3 + 1], az = at[i3 + 2];
+    const ox = out[i3], oy = out[i3 + 1], oz = out[i3 + 2];
     let shutIn = 0;
-    for (const step of steps) {
-      const x = at[i * 3] + out[i * 3] * step, y = at[i * 3 + 1] + out[i * 3 + 1] * step, z = at[i * 3 + 2] + out[i * 3 + 2] * step;
-      if (closedIn(x, y, z, step * SHUT_SHADE.near)) shutIn++;
+    for (let s = 0; s < steps.length; s++) {
+      const step = steps[s];
+      if (closedIn(ax + ox * step, ay + oy * step, az + oz * step, step * step * nearK)) shutIn++;
     }
-    const fold = shutIn / steps.length;
-    for (let c = 0; c < 3; c++) {
-      colour[i * 3 + c] = open.getComponent(i, c) * (1 - SHUT_SHADE.dark * fold) * (1 + (SHUT_SHADE.warm[c] - 1) * fold);
-    }
+    const fold = shutIn * invSteps;
+    const k = (1 - dark * fold) * openNorm;
+    colour[i3] = openArr[i3] * k * (1 + warm0 * fold);
+    colour[i3 + 1] = openArr[i3 + 1] * k * (1 + warm1 * fold);
+    colour[i3 + 2] = openArr[i3 + 2] * k * (1 + warm2 * fold);
   }
   return new Attribute(colour, 3);
 }
@@ -1162,8 +1240,8 @@ function fistCore(h: Hand, pose: Quat[][] | null): void {
   webs.visible = skin.visible;
 }
 
-/** Close from rest and aim the knuckle row along `line` (world), keeping the hand along the forearm. */
-export function closeFist(h: Hand, line: Vec3): void {
+/** Pose `h` closed from rest with its knuckle row along `line` (world), without shading its fist skin. */
+function poseClosedFist(h: Hand, line: Vec3): void {
   shut(h, true);
   const key = handKey(h.s, h.build);
   let pose = CLOSED_FISTS.get(key);
@@ -1199,6 +1277,11 @@ export function closeFist(h: Hand, line: Vec3): void {
     digit.j[0].position.copy(root.at);
     digit.j[0].quaternion.copy(root.turns[0]);
   });
+}
+
+/** Close from rest and aim the knuckle row along `line` (world), keeping the hand along the forearm. */
+export function closeFist(h: Hand, line: Vec3): void {
+  poseClosedFist(h, line);
   if (h.build.fist) shadeShut(h, true);
 }
 

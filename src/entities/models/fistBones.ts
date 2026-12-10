@@ -18,6 +18,7 @@ import {
   Attribute, Geometry, Mat4, Quat, SkinnedMesh, Vec3,
 } from '../../engine/api/index.ts';
 import { tunable } from '../../core/tuning';
+import { built } from './steps';
 
 /** a skin as its bones pose it, in a frame of its own: each point, its normal, and the turn and move that took it */
 export interface PosedSkin {
@@ -74,10 +75,11 @@ export function posedSkin(mesh: SkinnedMesh, geometry: Geometry, placed: readonl
     );
     _p.fromBufferAttribute(position, i).applyQuaternion(_turn).add(_move);
     _n.fromBufferAttribute(normal, i).applyQuaternion(_turn);
-    posed.at.set([_p.x, _p.y, _p.z], i * 3);
-    posed.out.set([_n.x, _n.y, _n.z], i * 3);
-    posed.turns.set([rx, ry, rz, rw], i * 4);
-    posed.moves.set([_move.x, _move.y, _move.z], i * 3);
+    const i3 = i * 3, i4 = i * 4;
+    posed.at[i3] = _p.x; posed.at[i3 + 1] = _p.y; posed.at[i3 + 2] = _p.z;
+    posed.out[i3] = _n.x; posed.out[i3 + 1] = _n.y; posed.out[i3 + 2] = _n.z;
+    posed.turns[i4] = rx; posed.turns[i4 + 1] = ry; posed.turns[i4 + 2] = rz; posed.turns[i4 + 3] = rw;
+    posed.moves[i3] = _move.x; posed.moves[i3 + 1] = _move.y; posed.moves[i3 + 2] = _move.z;
   }
   return posed;
 }
@@ -391,13 +393,9 @@ function mainBone(index: Attribute, share: Attribute, i: number): number {
   return index.getComponent(i, most);
 }
 
-/**
- * `mesh`'s points and normals for its shut fist, as it's bound: `posed` (its skin in the fist, `posedSkin`) with the
- * palm dropped with its outer knuckles (`drop`), its back laid straight, smoothed where those moved it, and the
- * fist's relief added; each point then taken back through its own blend.
- */
-export function onBones(mesh: SkinnedMesh, posed: PosedSkin, fingers: readonly FistFinger[], palm: number,
-  drop: FistDrop): { position: Attribute; normal: Attribute; closed: Float32Array } {
+/** `onBones` in pieces, yielding between its heavy passes so a fighter's fist sculpt never holds a frame. */
+export function* onBonesSteps(mesh: SkinnedMesh, posed: PosedSkin, fingers: readonly FistFinger[], palm: number,
+  drop: FistDrop): Generator<void, { position: Attribute; normal: Attribute; closed: Float32Array }, undefined> {
   const geometry = mesh.geometry, count = geometry.attributes.position.count;
   const index = geometry.attributes.skinIndex, share = geometry.attributes.skinWeight;
   const at = posed.at.slice();
@@ -415,23 +413,38 @@ export function onBones(mesh: SkinnedMesh, posed: PosedSkin, fingers: readonly F
   for (let i = 0; i < count; i++) if (main[i] === palm) wristY = Math.max(wristY, at[i * 3 + 1]);
   straightBack(at, posed, (i) => main[i] === palm, (i) => main[i] === palm || knuckles.has(main[i]), knuckleY);
   closedAlong(at, (i) => main[i] === palm || knuckles.has(main[i]), knuckleY);
-  smoothed(at, posed.at, geometry.index);
+  yield;
+  yield* smoothedSteps(at, posed.at, geometry.index);
+  const smoothNormals = normalsOf(at, geometry.index, posed.out);
+  yield;
   relief(
-    at, normalsOf(at, geometry.index, posed.out), fingers, wristY,
+    at, smoothNormals, fingers, wristY,
     (i, f) => main[i] === palm || main[i] === fingers[f].bones[0],
     (i, f) => main[i] === fingers[f].bones[0] || main[i] === fingers[f].bones[1],
   );
+  yield;
   const out = normalsOf(at, geometry.index, posed.out);
   // back through each point's own blend, to where it's bound
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
     _q.fromArray(posed.turns, i * 4).invert();
-    _p.fromArray(at, i * 3).sub(_move.fromArray(posed.moves, i * 3)).applyQuaternion(_q);
-    _n.fromArray(out, i * 3).applyQuaternion(_q);
-    position.set([_p.x, _p.y, _p.z], i * 3);
-    normal.set([_n.x, _n.y, _n.z], i * 3);
+    _p.fromArray(at, i3).sub(_move.fromArray(posed.moves, i3)).applyQuaternion(_q);
+    _n.fromArray(out, i3).applyQuaternion(_q);
+    position[i3] = _p.x; position[i3 + 1] = _p.y; position[i3 + 2] = _p.z;
+    normal[i3] = _n.x; normal[i3 + 1] = _n.y; normal[i3 + 2] = _n.z;
   }
   return { position: new Attribute(position, 3), normal: new Attribute(normal, 3), closed };
+}
+
+/**
+ * `mesh`'s points and normals for its shut fist, as it's bound: `posed` (its skin in the fist, `posedSkin`) with the
+ * palm dropped with its outer knuckles (`drop`), its back laid straight, smoothed where those moved it, and the
+ * fist's relief added; each point then taken back through its own blend.
+ */
+export function onBones(mesh: SkinnedMesh, posed: PosedSkin, fingers: readonly FistFinger[], palm: number,
+  drop: FistDrop): { position: Attribute; normal: Attribute; closed: Float32Array } {
+  return built(onBonesSteps(mesh, posed, fingers, palm, drop));
 }
 
 /** how far a point of a shut fist's skin must have been moved to be smoothed with its neighbours (m), how many times
@@ -444,29 +457,46 @@ const FIST_SMOOTH = tunable('fistSmooth', { moved: 0.0003, passes: 4, share: 0.5
  * left in small lumps where the raise met the sculpt's own knuckles (from play, of the straightened fist: "just need
  * to clean up the geometry a little"). The relief goes on after it: smooth of itself, and smoothed, it was lost.
  */
-function smoothed(at: Float32Array, was: Float32Array, index: Attribute | null): void {
+function* smoothedSteps(at: Float32Array, was: Float32Array, index: Attribute | null): Generator<void, void, undefined> {
   if (!index) return;
   const count = at.length / 3, joined: number[][] = Array.from({ length: count }, () => []);
+  const addEdge = (a: number, b: number) => {
+    const list = joined[a];
+    if (!list.includes(b)) list.push(b);
+  };
   for (let n = 0; n + 2 < index.count; n += 3) {
-    const corners = [index.getX(n), index.getX(n + 1), index.getX(n + 2)];
-    for (const a of corners) for (const b of corners) if (a !== b && !joined[a].includes(b)) joined[a].push(b);
+    const a = index.getX(n), b = index.getX(n + 1), c = index.getX(n + 2);
+    if (a !== b) { addEdge(a, b); addEdge(b, a); }
+    if (b !== c) { addEdge(b, c); addEdge(c, b); }
+    if (a !== c) { addEdge(a, c); addEdge(c, a); }
   }
-  const moved = (i: number): boolean => Math.hypot(
-    at[i * 3] - was[i * 3], at[i * 3 + 1] - was[i * 3 + 1], at[i * 3 + 2] - was[i * 3 + 2]) > FIST_SMOOTH.moved;
+  yield;
+  const movedSq = FIST_SMOOTH.moved * FIST_SMOOTH.moved;
   const own = new Uint8Array(count);
-  for (let i = 0; i < count; i++) if (moved(i)) own[i] = 1;
+  for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
+    const dx = at[i3] - was[i3], dy = at[i3 + 1] - was[i3 + 1], dz = at[i3 + 2] - was[i3 + 2];
+    if (dx * dx + dy * dy + dz * dz > movedSq) own[i] = 1;
+  }
   const eased: number[] = [];
   for (let i = 0; i < count; i++) if (own[i] || joined[i].some((other) => own[other])) eased.push(i);
+  const share = FIST_SMOOTH.share;
   for (let pass = 0; pass < FIST_SMOOTH.passes; pass++) {
     const from = at.slice();
-    for (const i of eased) {
-      if (!joined[i].length) continue;
-      for (let c = 0; c < 3; c++) {
-        let sum = 0;
-        for (const other of joined[i]) sum += from[other * 3 + c];
-        at[i * 3 + c] += (sum / joined[i].length - from[i * 3 + c]) * FIST_SMOOTH.share;
+    for (let e = 0; e < eased.length; e++) {
+      const i = eased[e], list = joined[i], len = list.length;
+      if (!len) continue;
+      const i3 = i * 3, inv = 1 / len;
+      let sx = 0, sy = 0, sz = 0;
+      for (let j = 0; j < len; j++) {
+        const o3 = list[j] * 3;
+        sx += from[o3]; sy += from[o3 + 1]; sz += from[o3 + 2];
       }
+      at[i3] += (sx * inv - from[i3]) * share;
+      at[i3 + 1] += (sy * inv - from[i3 + 1]) * share;
+      at[i3 + 2] += (sz * inv - from[i3 + 2]) * share;
     }
+    yield;
   }
 }
 
@@ -475,12 +505,14 @@ function normalsOf(at: Float32Array, index: Attribute | null, was: Float32Array)
   const out = new Float32Array(at.length), corners = index ? index.count : at.length / 3;
   const a = new Vec3(), b = new Vec3(), c = new Vec3();
   for (let n = 0; n + 2 < corners; n += 3) {
-    const ia = index ? index.getX(n) : n, ib = index ? index.getX(n + 1) : n + 1, ic = index ? index.getX(n + 2) : n + 2;
-    a.fromArray(at, ia * 3); b.fromArray(at, ib * 3); c.fromArray(at, ic * 3);
+    const ia = (index ? index.getX(n) : n) * 3;
+    const ib = (index ? index.getX(n + 1) : n + 1) * 3;
+    const ic = (index ? index.getX(n + 2) : n + 2) * 3;
+    a.fromArray(at, ia); b.fromArray(at, ib); c.fromArray(at, ic);
     b.sub(a); c.sub(a); b.cross(c);
-    for (const corner of [ia, ib, ic]) {
-      out[corner * 3] += b.x; out[corner * 3 + 1] += b.y; out[corner * 3 + 2] += b.z;
-    }
+    out[ia] += b.x; out[ia + 1] += b.y; out[ia + 2] += b.z;
+    out[ib] += b.x; out[ib + 1] += b.y; out[ib + 2] += b.z;
+    out[ic] += b.x; out[ic + 1] += b.y; out[ic + 2] += b.z;
   }
   for (let i = 0; i < at.length; i += 3) {
     const size = Math.hypot(out[i], out[i + 1], out[i + 2]);

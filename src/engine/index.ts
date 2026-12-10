@@ -5,13 +5,16 @@
 import type { PerspectiveCamera, World } from './api/index.ts';
 import { Bridge, TUNE, type Grade } from './bridge';
 import { perfClock } from '../core/perfClock';
+import { setWebGL2Readback } from '../core/textures';
 import { cullForEngine } from '../world/doorways';
 import { sceneHeld } from './heldScene';
 import { farHandOver } from '../entities/models/farDetail';
 import { rustCallsReady } from './rustCalls';
 import { AHEAD, PIPELINES, pipelinesAside } from './pipelinesAside';
-import { withAdapterFallback } from './adapterProbe';
+import { readWebglRenderer, withAdapterFallback } from './adapterProbe';
+import { hasWebGpu, keptRendererChoice } from '../core/rendererChoice';
 import { deviceSaid, fault, keepWhatsSaid, noteDevice, watchFrame } from './said';
+import { uiDidRender } from './ui';
 
 /** the frames drawn since the loading screen left */
 let loadedFrames = 0;
@@ -19,6 +22,10 @@ let loadedFrames = 0;
 /** How the trial went, for the lab and the console (`window.__rust`). */
 export const RUST = {
   bridge: null as Bridge | null,
+  /** which graphics backend Bulwark booted on ('webgpu' or 'webgl2') */
+  backend: 'webgpu' as 'webgpu' | 'webgl2',
+  /** true when WebGPU was absent or returned no compatible adapter on this device */
+  webgpuUnavailable: false,
   tune: TUNE,
   /** the boot's parts, ms: the module fetched and compiled, the device and pipelines made, the first frame (every
    *  geometry, map and material handed over) */
@@ -102,6 +109,7 @@ let windWanted = false;
 /** The logo's wind's pipelines made (Bulwark's wind.rs), now or as the engine is made: early in a boot, so they've
  *  compiled by the time a logo blows (ui/logoWind.ts). */
 export function prepareWindOnEngine(): void {
+  if (RUST.backend === 'webgl2') return;
   if (engineMade) engineMade.prepare_wind();
   else windWanted = true;
 }
@@ -110,7 +118,7 @@ export function prepareWindOnEngine(): void {
  *  `randoms` (four bytes each); none before the engine is made, or where the canvas can't be drawn on. */
 export function windFieldOn(canvas: HTMLCanvasElement, places: Float32Array, colors: Uint8Array,
   randoms: Uint8Array): import('./pkg/bulwark').WindField | null {
-  if (!engineMade) return null;
+  if (!engineMade || RUST.backend === 'webgl2') return null;
   try {
     return engineMade.wind_field(canvas, places, colors, randoms);
   } catch (error) {
@@ -123,42 +131,104 @@ export function windFieldOn(canvas: HTMLCanvasElement, places: Float32Array, col
  *  (Auto judges none of them: `main.ts`) */
 export const rustSwitching = (): boolean => RUST.bridge?.levels.plainSwitching ?? false;
 
+type BulwarkModule = typeof import('./pkg/bulwark');
+
+/** Creates the full-screen canvas owned by Bulwark inside `container`. */
+function createEngineCanvas(container: HTMLElement): HTMLCanvasElement {
+  const made = document.createElement('canvas');
+  made.id = 'rust-canvas';
+  const screen = screenPixels();
+  made.width = screen.width;
+  made.height = screen.height;
+  // (its pixels are the screen's: the scene is drawn at a level's share of them and graded up onto it, and the
+  // labels, the outline and the panels drawn over it at the screen's own)
+  made.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none';
+  container.appendChild(made);
+  return made;
+}
+
+const NO_ADAPTER_RE = /no suitable graphics adapter|webgpu found no adapters/i;
+
+/** Lazily loads the separate WebGL2 Bulwark bundle and boots on a fresh canvas (HDR is off on WebGL2). */
+async function bootWebgl2(container: HTMLElement): Promise<{
+  module: BulwarkModule;
+  wasm: import('./pkg/bulwark').InitOutput;
+  engine: import('./pkg/bulwark').Engine;
+  canvas: HTMLCanvasElement;
+  loadedAt: number;
+}> {
+  canvas?.remove();
+  // (a canvas that called getContext('webgpu') is locked to webgpu; create a fresh one for WebGL2)
+  canvas = createEngineCanvas(container);
+  const made = canvas;
+  const module = (await import('./pkg-webgl/bulwark-webgl')) as unknown as BulwarkModule;
+  const wasm = await module.default();
+  rustCallsReady(module, wasm.memory);
+  const loadedAt = performance.now();
+  noteDevice(`the device: webgl2 (${readWebglRenderer()})`);
+  const engine = await module.Engine.create(made, false);
+  return { module, wasm, engine, canvas: made, loadedAt };
+}
+
 /** The engine made on the page's canvas, added to `container`: the canvas the game's input takes (core/screen.ts),
- *  and whether it was made in extended range (HDR), as `hdr` asks where the browser can. A failure throws: nothing
- *  else draws the game. */
+ *  and whether it was made in extended range (HDR), as `hdr` asks where the browser can. Tries WebGPU first unless
+ *  `?renderer=webgl2` is set; if WebGPU is absent or has no compatible adapter, lazily loads the WebGL2 fallback
+ *  bundle. A failure throws: nothing else draws the game. */
 export async function bootRust(container: HTMLElement, hdr: boolean): Promise<{ canvas: HTMLCanvasElement;
   hdr: boolean }> {
   try {
     const began = performance.now();
-    const module = await import('./pkg/bulwark');
-    const { default: init, Engine } = module;
-    const wasm = await init();
-    rustCallsReady(module, wasm.memory);
-    const loaded = performance.now();
-    canvas = document.createElement('canvas');
-    canvas.id = 'rust-canvas';
-    const screen = screenPixels();
-    canvas.width = screen.width;
-    canvas.height = screen.height;
-    // (its pixels are the screen's: the scene is drawn at a level's share of them and graded up onto it, and the
-    // labels, the outline and the panels drawn over it at the screen's own)
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none';
-    container.appendChild(canvas);
-    const made = canvas;
     keepWhatsSaid();
     // (exposed before Engine.create so a boot-failure fault report still reads RUST.device() and PIPELINES.notes)
     (window as unknown as { __rust: typeof RUST }).__rust = RUST;
-    const engine = await withAdapterFallback(
-      () => pipelinesAside(() => Engine.create(made, hdr)),
-      {
-        onFallback: (choice) => PIPELINES.notes.push([Math.round(performance.now()), `(adapter: high-performance returned null, used ${choice})`]),
-        onNoAdapter: noteDevice,
-      },
-    );
+    let engine: import('./pkg/bulwark').Engine;
+    let wasm: import('./pkg/bulwark').InitOutput;
+    let made: HTMLCanvasElement;
+    let loaded: number;
+
+    const wanted = keptRendererChoice();
+    if (wanted === 'webgl2' || !hasWebGpu()) {
+      if (!hasWebGpu()) {
+        RUST.webgpuUnavailable = true;
+        PIPELINES.notes.push([Math.round(performance.now()), '(navigator.gpu missing, using WebGL2 fallback)']);
+      } else {
+        PIPELINES.notes.push([Math.round(performance.now()), '(renderer set to WebGL2)']);
+      }
+      ({ engine, wasm, canvas: made, loadedAt: loaded } = await bootWebgl2(container));
+    } else {
+      const module = await import('./pkg/bulwark');
+      const { default: init, Engine } = module;
+      wasm = await init();
+      rustCallsReady(module, wasm.memory);
+      loaded = performance.now();
+      canvas = createEngineCanvas(container);
+      made = canvas;
+      let noAdapter = false;
+      try {
+        engine = await withAdapterFallback(
+          () => pipelinesAside(() => Engine.create(made, hdr)),
+          {
+            onFallback: (choice) => PIPELINES.notes.push([Math.round(performance.now()), `(adapter: high-performance returned null, used ${choice})`]),
+            onNoAdapter: (summary) => {
+              noAdapter = true;
+              noteDevice(summary);
+            },
+          },
+        );
+      } catch (webgpuError) {
+        if (!noAdapter && !NO_ADAPTER_RE.test(String(webgpuError))) throw webgpuError;
+        RUST.webgpuUnavailable = true;
+        PIPELINES.notes.push([Math.round(performance.now()), '(WebGPU adapter unavailable, falling back to WebGL2)']);
+        ({ engine, wasm, canvas: made, loadedAt: loaded } = await bootWebgl2(container));
+      }
+    }
+
+    RUST.backend = engine.backend() === 'webgl2' ? 'webgl2' : 'webgpu';
+    setWebGL2Readback(RUST.backend === 'webgl2');
     const bridge = new Bridge(engine, wasm);
     RUST.bridge = bridge;
     engineMade = engine;
-    if (windWanted) engine.prepare_wind();
+    if (windWanted && RUST.backend !== 'webgl2') engine.prepare_wind();
     if (samplesWanted !== null) bridge.levels.samplesAhead(samplesWanted);
     if (liteWanted !== null) bridge.levels.plainAhead(liteWanted.lite, liteWanted.bare);
     AHEAD.prepare = (objects) => bridge.ahead.prepare(objects);
@@ -192,9 +262,25 @@ export function rustFrame(width: number, height: number): HTMLCanvasElement | nu
   const out = document.createElement('canvas');
   out.width = width;
   out.height = height;
-  const context = out.getContext('2d');
+  const context = out.getContext('2d', RUST.backend === 'webgl2' ? { willReadFrequently: true } : undefined);
   if (!context) return null;
   context.drawImage(canvas, 0, 0, out.width, out.height);
+  return out;
+}
+
+/** The engine frame's middle square copied directly into a `px` by `px` CPU canvas (at most `maxPx`), with an optional
+ *  2D canvas `filter`: avoids copying the full 1920x1080 frame to an intermediate canvas for `roomShot`. */
+export function rustFrameSquare(maxPx: number, filter?: string): HTMLCanvasElement | null {
+  if (!RUST.bridge || !canvas || !canvas.width || !canvas.height) return null;
+  const side = Math.min(canvas.width, canvas.height);
+  const px = Math.min(maxPx, side);
+  const out = document.createElement('canvas');
+  out.width = px;
+  out.height = px;
+  const context = out.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  if (filter) context.filter = filter;
+  context.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, px, px);
   return out;
 }
 
@@ -205,6 +291,7 @@ export function drawRustOver(): void {
   if (!bridge) throw new Error('drawRustOver: the engine has not started');
   bridge.handle.keep_over(TUNE.keptOver > 0);
   bridge.handle.render_over();
+  uiDidRender();
   bridge.overDrawn();
 }
 

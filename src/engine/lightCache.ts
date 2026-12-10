@@ -143,7 +143,7 @@ export class LightCache {
     // own lights filled a volume round both, read dark)
     const place = shownPlace();
     const lampsHere = place === this.lampsPlace;
-    if (!OFF && TUNE.lightCache > 0 && this.casters.length && lampsHere) {
+    if (!OFF && TUNE.lightCache > 0 && core.engine.backend() !== 'webgl2' && this.casters.length && lampsHere) {
       for (let lamp = 0; lamp < LAMPS_MOST; lamp++) {
         const still = lampStill(lamp), place = (1 + lamp * 2) * 4;
         if (!still || !(lampList[place + 3] > NEAR)) continue;

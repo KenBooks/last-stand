@@ -33,10 +33,22 @@ function hitIn(node: Node, x: number, y: number): Element | null {
   // (tried from the last: an absolutely placed kid over its in-flow siblings, as CSS paints a positioned box after
   // them whatever its place in the markup: the talk's ×, before its lines, lost its click to them and closed
   // nothing; the lifted are tried apart, `elementUnder`)
-  const order = [...node.kids].sort((a, b) => stacked(a) - stacked(b));
-  for (let at = order.length - 1; at >= 0; at--) {
-    const found = hitIn(order[at], x, y);
-    if (found) return found;
+  const kids = node.kids;
+  if (kids.length > 0) {
+    let needsSort = false;
+    if (kids.length > 1 && HIT_ORDER.positionedOver) {
+      for (let i = 0; i < kids.length; i++) {
+        if (!kids[i].anchor && kids[i].panel.styled.position === 'absolute') {
+          needsSort = true;
+          break;
+        }
+      }
+    }
+    const order = needsSort ? [...kids].sort((a, b) => stacked(a) - stacked(b)) : kids;
+    for (let at = order.length - 1; at >= 0; at--) {
+      const found = hitIn(order[at], x, y);
+      if (found) return found;
+    }
   }
   return inside && node.hits ? node.element : null;
 }
@@ -53,6 +65,8 @@ const stacked = (node: Node): number => node.anchor ? 0
  *  (`:active`); each node whose state changed put in `changed`. */
 export function showHovers(node: Node, over: Element | null, pressed: Element | null, changed: Node[]): void {
   const hovered = !!over && node.element.contains(over);
+  if (!hovered && !node.hadHover) return;
+  node.hadHover = hovered;
   const state = hovered ? (pressed && node.element.contains(pressed) ? 'down' : 'hover') : 'none';
   if (state !== node.state) changed.push(node);
   node.state = state;

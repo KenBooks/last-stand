@@ -4,6 +4,7 @@ import { DataTexture, RGBAFormat, SRGBColorSpace, Texture } from './api/index.ts
 import type { Core } from './core';
 import { TUNE } from './globals';
 import { HANDED } from './pipelinesAside';
+import { ctx2d } from '../core/textures';
 
 /** A picture handed to the engine, and how many textures' entries hold it. */
 interface Handed { id: number; users: number; ways: Map<string, Handed>; way: string }
@@ -216,7 +217,7 @@ function pictured(texture: Texture): boolean {
     // doesn't survive: every call after it threw, the game stopped. Asking for its context gives it one; null is a
     // canvas with a context of another kind, which copies too)
     if (!image.width || !image.height) return false;
-    (image as HTMLCanvasElement).getContext('2d');
+    ctx2d(image as HTMLCanvasElement);
     return true;
   }
   if (image instanceof ImageBitmap) return image.width > 0 && image.height > 0;

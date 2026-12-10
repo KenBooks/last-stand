@@ -22,7 +22,7 @@ import { FOUNTAIN } from '../world/fountain';
 import {
   COTTAGE, PODIUM, SQUARE_EDGE, TOMB, footpathOf, fromGap, palisadePolygon, roadLines,
 } from '../world/villagePlan';
-import { canvasOf, ctx2d } from '../core/textures';
+import { canvasOf, readCtx2d } from '../core/textures';
 import { HALL_ROOF } from './villageMap';
 import { villageTrees } from '../world/villageTreesSeen';
 import { crown, PROP_LOOK } from './minimapProps';
@@ -175,7 +175,7 @@ function stroked(c: CanvasRenderingContext2D, s: number, points: readonly (reado
  *  one shape's colour, not two laid one over the other. */
 function layered(c: CanvasRenderingContext2D, share: number, draw: (layer: CanvasRenderingContext2D) => void): void {
   if (!paving || paving.canvas.width !== c.canvas.width || paving.canvas.height !== c.canvas.height) {
-    paving = ctx2d(canvasOf(c.canvas.width, c.canvas.height));
+    paving = readCtx2d(canvasOf(c.canvas.width, c.canvas.height));
   }
   const layer = paving;
   layer.resetTransform();
@@ -570,7 +570,7 @@ function keptAs(kept: Kept, key: string, px: number, draw: (own: CanvasRendering
   if (kept.key !== key || !kept.canvas) {
     kept.key = key;
     kept.canvas = canvasOf(px, px);
-    draw(ctx2d(kept.canvas));
+    draw(readCtx2d(kept.canvas));
   }
   return kept.canvas;
 }

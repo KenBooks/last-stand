@@ -66,7 +66,7 @@ export function settings(): Record<string, number | string | boolean> {
     pixelRatio: G.renderer?.getPixelRatio() ?? 0,
     view: viewMode(),
     vsync: framesUncapped() ? 'off' : 'on',
-    renderer: 'webgpu',
+    renderer: (window as unknown as { __rust?: { backend?: string } }).__rust?.backend ?? 'webgpu',
     hdr: hdrActive(),
   };
 }

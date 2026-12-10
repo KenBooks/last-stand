@@ -6,8 +6,9 @@
 // backdrop, repainted up to 30 times a second while the camera turns, only draws the last one turned.
 import { G } from '../state';
 import { BIOMES, type BiomeId } from '../data/biomes';
+import type { Obstacle } from '../types';
 import { state as props } from '../world/destructible';
-import { canvasOf, ctx2d } from '../core/textures';
+import { canvasOf, readCtx2d } from '../core/textures';
 import { mulberry } from '../util';
 import { drawProps, ragged, tone } from './minimapProps';
 
@@ -33,9 +34,11 @@ const GATE_OUT = 1.08;
 const floor = { key: '', canvas: null as HTMLCanvasElement | null };
 const arena = { key: '', canvas: null as HTMLCanvasElement | null };
 
-/** A canvas `px` pixels across, its context in the minimap's own px (`width` of them across), its middle the origin. */
+/** A canvas `px` pixels across, its context in the minimap's own px (`width` of them across), its middle the origin.
+ *  Kept on the CPU (`readCtx2d`) as it is drawn onto `AtlasRows`'s CPU canvas: a GPU-backed source forced a synchronous
+ *  GPU-process readback stall (`167-363 ms`) on WebGL2 when entering a fight. */
 function blank(px: number, width: number): CanvasRenderingContext2D {
-  const c = ctx2d(canvasOf(px, px));
+  const c = readCtx2d(canvasOf(px, px));
   c.scale(px / width, px / width);
   c.translate(width / 2, width / 2);
   return c;
@@ -250,7 +253,7 @@ export function gateMark(c: CanvasRenderingContext2D, x: number, z: number, colo
 
 /** The fight's battleground on a minimap `width` px across, painted at `px` pixels across, `s` px a metre: the floor
  *  (kept), what stands on it, the dais, the wall and the gates. */
-function paintArena(biome: BiomeId, px: number, width: number, s: number): HTMLCanvasElement {
+function paintArena(biome: BiomeId, px: number, width: number, s: number, obstacles: readonly Obstacle[] = G.arena.obstacles): HTMLCanvasElement {
   const floorKey = `${biome}|${px}`;
   if (floor.key !== floorKey || !floor.canvas) {
     floor.canvas = paintFloor(biome, px, width, s);
@@ -260,7 +263,7 @@ function paintArena(biome: BiomeId, px: number, width: number, s: number): HTMLC
   const c = blank(px, width);
   c.drawImage(floor.canvas, -width / 2, -width / 2, width, width);
   dais(c, s);
-  drawProps(c, G.arena.obstacles, s);
+  drawProps(c, obstacles, s);
   if (look.wall === 'circle') thicket(c, look.rampart, s);
   else rampart(c, look.rampart, s);
   return c.canvas;
@@ -298,6 +301,24 @@ export const stepped = (px: number): number => Math.max(PX_STEP, Math.ceil(px / 
 
 /** Whether a cache `px` across is as large as one is painted (`MOST_PX`). */
 export const atMostPixels = (px: number): boolean => px > MOST_PX;
+
+/** Pre-paints biome `biome`'s floor canvas at `px` pixels across (under the biome's loading bar, `ui/hud.ts`
+ *  `readyBiomeMinimap`) so the first frame of a run doesn't rasterize hundreds of stones or thousands of moss strokes. */
+export function readyBiomeFloor(biome: BiomeId, px: number, width: number, s: number): void {
+  const floorKey = `${biome}|${px}`;
+  if (floor.key === floorKey && floor.canvas) return;
+  floor.canvas = paintFloor(biome, px, width, s);
+  floor.key = floorKey;
+}
+
+/** Pre-paints biome `biome`'s combined arena canvas at `px` pixels across for the current `props.rev` so the first
+ *  frame of a run hits `arena.canvas` directly without a 1536 px `drawImage` + props rasterization. */
+export function readyBiomeArena(biome: BiomeId, px: number, width: number, s: number, obstacles: readonly Obstacle[]): void {
+  const key = `${biome}|${px}|${props.rev}`;
+  if (arena.key === key && arena.canvas) return;
+  arena.canvas = paintArena(biome, px, width, s, obstacles);
+  arena.key = key;
+}
 
 /** The fight's battleground drawn on `c`, its middle at the origin and turned as the caller has turned it, on a minimap
  *  `width` px across, `s` px a metre, `zoom` times closer than the whole of it (its gates their own size): painted

@@ -34,8 +34,11 @@ export function pwa(): Plugin {
       const files = [...new Set([...Object.keys(bundle), ...ICONS.map(([f]) => f), ...readdirSync(publicDir)])]
         // (three's WebGPU build among them: the engine draws on WebGPU alone, and left out as a renderer no player
         // chose, a page of an older build asked for its chunk where no cache held it and the host had it no more,
-        // #856: "Failed to fetch dynamically imported module: .../assets/three-webgpu-Dq2KBQmG.js")
-        .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION && !f.startsWith('assets/portrait-')).sort();
+        // #856: "Failed to fetch dynamically imported module: .../assets/three-webgpu-Dq2KBQmG.js"; the optional
+        // WebGL2 fallback bundle `assets/bulwark-webgl*` stays out of install precaching and is cached on demand
+        // only on devices that fall back to it, guaranteeing 0 KB extra download for WebGPU users)
+        .filter((f) => !f.endsWith('.map') && f !== NOT_FOUND && f !== VERSION
+          && !f.startsWith('assets/portrait-') && !f.startsWith('assets/bulwark-webgl')).sort();
       const html = bundle['index.html'];
       const version = createHash('sha256').update(files.join('\n')).update(html && 'source' in html ? html.source : '').digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorker(version, files) });
@@ -114,8 +117,10 @@ async function file(req) {
   const hit = await caches.match(req, { ignoreSearch: true, ignoreVary: true });
   if (hit) return hit;
   const response = await fetch(req);
-  // Optional portraits stay out of install downloads, but remain available offline once requested.
-  if (response.ok && new URL(req.url).pathname.includes('/assets/portrait-')) {
+  // Optional portraits and the WebGL2 fallback bundle stay out of install downloads,
+  // but remain available offline once requested on a device that needs them.
+  const pathname = new URL(req.url).pathname;
+  if (response.ok && (pathname.includes('/assets/portrait-') || pathname.includes('/assets/bulwark-webgl'))) {
     const cache = await caches.open(CACHE);
     await cache.put(req, response.clone());
   }

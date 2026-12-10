@@ -10,6 +10,7 @@ import { TUNE } from './globals';
 import { NEAR_GLOW } from '../core/materials';
 import { isDualQuaternionSkinned } from '../entities/models/dualQuaternion';
 import { kitLookOf } from './looks/kit';
+import { noiseWgslForWebgl } from './looks/noiseTable';
 import { mapStamp, type Maps } from './maps';
 import { PIPELINES } from './pipelinesAside';
 import type { SeeKinds } from './seeKinds';
@@ -102,8 +103,23 @@ export class Materials {
    *  `join_shaders`), each picked by its material: compiled once for them all, where a module each was compiled
    *  for each. Any met only as a material is made has a module of its own. */
   private joinLooks(): void {
+    // On WebGL2 wgpu-hal/gles compiles each pipeline's full GLSL from scratch: keep 'kit' (the only look drawn
+    // skinned, and the heaviest hook) in its own module so world/layer pipelines skip kit and skinned pipelines
+    // skip the 17 world looks, and split the 18 'effects' looks into smaller groups of 6 so no single synchronous
+    // FXC compile stalls the loading screen for ~9 s (PATC-8TW2).
+    const webgl = this.core.engine.backend() === 'webgl2';
     for (const group of [undefined, 'effects'] as const) {
-      const ids = RUST_SHADERS.filter((shader) => shader.group === group).map((shader) => this.shaderIdOf(shader));
+      const ids = RUST_SHADERS
+        .filter((shader) => shader.group === group && !(webgl && shader.name === 'kit'))
+        .map((shader) => this.shaderIdOf(shader));
+      if (webgl && group === 'effects') {
+        for (let at = 0; at < ids.length; at += 6) {
+          const joint = this.core.engine.join_shaders(Uint32Array.from(ids.slice(at, at + 6)));
+          if (joint) this.shaders.set(`${JOINED_NAME}: effects ${at / 6}`, joint);
+          this.core.freshViews();
+        }
+        continue;
+      }
       const joint = this.core.engine.join_shaders(Uint32Array.from(ids));
       if (joint) this.shaders.set(`${JOINED_NAME}: ${group ?? 'the world\'s'}`, joint);
       this.core.freshViews();
@@ -447,7 +463,8 @@ export class Materials {
   private shaderIdOf(shader: RustShader): number {
     let id = this.shaders.get(shader.name);
     if (id === undefined) {
-      id = this.core.engine.add_shader(shader.hooks);
+      const hooks = this.core.engine.backend() === 'webgl2' ? noiseWgslForWebgl(shader.hooks) : shader.hooks;
+      id = this.core.engine.add_shader(hooks);
       // (one first met once the loading screens are done with: its pipelines compile as the player plays)
       if (PIPELINES.waitLeft === Infinity) {
         PIPELINES.notes.push([Math.round(performance.now()), `(a shader first met in play: ${shader.name})`]);

@@ -127,6 +127,11 @@ export class Corpse {
     const v = e.vel, k = e.knock;
     this.limp.throw(v.x + k.x, 0, v.z + k.z, 0.5);
     this.limp.strike(fling.vx, fling.vy, fling.vz, fling.at, fling.ox, fling.oz);
+    // (collapse any decorative bone rings attached directly to `joints.root` outside the ragdoll hierarchy,
+    // such as boss orbiting crystal/thorn rings, so they don't hang frozen in mid-air above the fallen body)
+    for (const child of joints.root.children) {
+      if (child !== joints.body && !(child as Mesh).isMesh) child.scale.setScalar(0);
+    }
     // (its meshes leave the bounds they were measured in standing)
     e.obj.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; });
   }
@@ -271,5 +276,13 @@ export class Corpse {
     }
   }
 
-  dispose(): void { corpses.delete(this); }
+  dispose(): void {
+    const joints = this.e.model.joints;
+    if (joints) {
+      for (const child of joints.root.children) {
+        if (child !== joints.body && !(child as Mesh).isMesh) child.scale.setScalar(1);
+      }
+    }
+    corpses.delete(this);
+  }
 }

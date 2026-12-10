@@ -9,10 +9,80 @@ import { SCHOOLS, schoolCss } from '../data/schools';
 import { input } from '../core/input';
 import { itemIconSVG } from './itemIcons';
 import { skillDamageHTML, skillHealHTML, skillRamHTML, skillWallHTML, skillWardHTML } from './skillDamage';
+import { uiScales } from './scale';
 import type { ClassDef, Item, SkillDef, StatKey } from '../types';
 
 /** Tooltip content: HTML, accent color and optional footer hint. */
 export interface TooltipContent { html: string; color: string; foot?: string }
+
+/** reusable template for parsing tooltip HTML before morphing into `#tooltip` */
+let morphTemplate: HTMLTemplateElement | null = null;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Morphs `target`'s attributes and children in place to match `desired`, keeping existing DOM elements (and their
+ *  Bulwark `Panel`s, wrapped widths, and pooled atlas slots) alive across item-to-item hover switches. Identical
+ *  subtrees (such as the "Currently equipped" card when comparing items of the same slot) are skipped untouched. */
+function morphChildren(target: ParentNode, desired: ParentNode): void {
+  const cur = target.childNodes;
+  let i = 0;
+  while (desired.firstChild) {
+    const next = desired.firstChild;
+    const prev = cur[i];
+    if (!prev) {
+      target.appendChild(next);
+      i++;
+      continue;
+    }
+    if (prev.nodeType === Node.TEXT_NODE && next.nodeType === Node.TEXT_NODE) {
+      if (prev.nodeValue !== next.nodeValue) prev.nodeValue = next.nodeValue;
+      next.remove();
+      i++;
+      continue;
+    }
+    if (prev.nodeType === Node.ELEMENT_NODE && next.nodeType === Node.ELEMENT_NODE) {
+      const a = prev as Element, b = next as Element;
+      if (a.tagName === b.tagName && a.namespaceURI === b.namespaceURI) {
+        if (a.isEqualNode(b)) {
+          b.remove();
+          i++;
+          continue;
+        }
+        // (SVGs are cached by element identity in `svgArt.ts`: replace when content differs rather than mutating)
+        if (a.namespaceURI !== SVG_NS) {
+          syncAttributes(a, b);
+          morphChildren(a, b);
+          b.remove();
+          i++;
+          continue;
+        }
+      }
+    }
+    target.replaceChild(next, prev);
+    i++;
+  }
+  while (cur.length > i) cur[cur.length - 1].remove();
+}
+
+function syncAttributes(a: Element, b: Element): void {
+  const aAttrs = a.attributes;
+  for (let i = aAttrs.length - 1; i >= 0; i--) {
+    const name = aAttrs[i].name;
+    if (!b.hasAttribute(name)) a.removeAttribute(name);
+  }
+  const bAttrs = b.attributes;
+  for (let i = 0; i < bAttrs.length; i++) {
+    const { name, value } = bAttrs[i];
+    if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  }
+}
+
+/** Updates `#tooltip`'s DOM in place so `SheetTree` reuses its panels instead of tearing down and rebuilding ~55
+ *  panels on every inventory item hover switch. */
+function writeTooltipHtml(t: HTMLElement, fullHtml: string): void {
+  morphTemplate ??= document.createElement('template');
+  morphTemplate.innerHTML = fullHtml;
+  morphChildren(t, morphTemplate.content);
+}
 
 const el = (): HTMLElement => document.getElementById('tooltip')!;
 
@@ -21,16 +91,36 @@ const el = (): HTMLElement => document.getElementById('tooltip')!;
  *  every move, stacked cards were taken apart and stacked again each time, two layouts of them (tools/stalls
  *  `--scenario sweep`: 10 to 16 ms of the browser's work after each move). null: to be measured. */
 let laidOut: { width: number; height: number; w: number; h: number } | null = null;
+/** last HTML written into `#tooltip`: re-entering the same item skips DOM teardown and panel rebuild */
+let lastHtml = '';
+/** bounded cache of laid-out tooltip dimensions by viewport + UI scale + HTML, avoiding forced Blink reflows on sweep */
+const sizeCache = new Map<string, { w: number; h: number; stacked: boolean }>();
+const SIZE_CACHE_MOST = 96;
 
 function sizeOf(t: HTMLElement): { w: number; h: number } {
   const width = window.innerWidth, height = window.innerHeight;
   if (laidOut && laidOut.width === width && laidOut.height === height) return laidOut;
+  const cacheKey = `${width}x${height}|${uiScales.ui}|${lastHtml}`;
+  const cached = lastHtml ? sizeCache.get(cacheKey) : undefined;
+  if (cached) {
+    if (cached.stacked) t.querySelector<HTMLElement>('.tt-cards')?.classList.add('stack');
+    laidOut = { width, height, w: cached.w, h: cached.h };
+    return laidOut;
+  }
   const cards = t.querySelector<HTMLElement>('.tt-cards');
+  let stacked = false;
   if (cards) {
     cards.classList.remove('stack');
-    if (t.offsetWidth > width - 16) cards.classList.add('stack');
+    if (t.offsetWidth > width - 16) {
+      cards.classList.add('stack');
+      stacked = true;
+    }
   }
   laidOut = { width, height, w: t.offsetWidth, h: t.offsetHeight };
+  if (lastHtml && laidOut.w > 0) {
+    sizeCache.set(cacheKey, { w: laidOut.w, h: laidOut.h, stacked });
+    if (sizeCache.size > SIZE_CACHE_MOST) sizeCache.delete(sizeCache.keys().next().value!);
+  }
   return laidOut;
 }
 
@@ -65,7 +155,7 @@ function deltaHTML(k: StatKey, d: number): string {
 function card(item: Item, { header = '', other = null as Item | null, showDelta = false, cls = G.player.cls } = {}): string {
   const r = rarityOf(item.rarity);
   const implicit = new Set(implicitsFor(item.slot, cls).map(([k]) => k));
-  let html = `<div class="tt-card" style="--c:${r.color}">`;
+  let html = `<div class="tt-card" data-kit-keyed="" style="--c:${r.color}">`;
   if (header) html += `<div class="tt-header">${header}</div>`;
   html += `<div class="tt-head"><div class="tt-icon" style="--c:${r.color}">${itemIconSVG(item)}</div><div class="tt-name" style="color:${r.color}">${item.name}</div></div>`;
   const pw = itemPower(item), opw = other ? itemPower(other) : 0;
@@ -117,9 +207,13 @@ export function itemTooltipHTML(item: Item, equipped?: Item | null, cls?: ClassD
 
 function show(c: TooltipContent, at: { clientX: number; clientY: number }): void {
   const t = el();
-  t.innerHTML = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  const fullHtml = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  if (fullHtml !== lastHtml) {
+    writeTooltipHtml(t, fullHtml);
+    lastHtml = fullHtml;
+    laidOut = null;
+  }
   t.classList.remove('hidden');
-  laidOut = null;
   beside = false;
   place(at as MouseEvent);
 }
@@ -231,7 +325,10 @@ function clearSpot(w: number, h: number, clear: PageBox[], near: { x: number; y:
  *  from review on #1022, "Should not overlap".) */
 export function showTooltipClear(c: TooltipContent, clear: PageBox[], near: { x: number; y: number }, pin = false): void {
   const t = el();
-  t.innerHTML = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  const fullHtml = c.html + (c.foot ? `<div class="tt-footbar">${c.foot}</div>` : '');
+  writeTooltipHtml(t, fullHtml);
+  lastHtml = fullHtml;
+  laidOut = null;
   t.classList.remove('hidden');
   const wide = layOut(t, false);
   let spot = clearSpot(wide.w, wide.h, clear, near);

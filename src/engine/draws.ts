@@ -297,6 +297,16 @@ export class Draws {
   /** `entry`'s records written again where what they're written under changed. */
   private write(entry: Entry): void {
     const mesh = entry.mesh;
+    // (a body drawn as one whose root isn't in the shown world yet: defer before listing/stamping/recording —
+    // checking only at the end of keepOnNode re-ran list, underOf, recordInto and skinOf for ~168 pooled foe
+    // meshes on every single frame, burning ~1.5 ms/frame of CPU even standing still)
+    const drawnOn = mesh.userData.drawnOn as Node | undefined;
+    if (drawnOn && drawnOn.engineId === NONE) {
+      if (entry.drawn.length) this.dropRecords(entry);
+      entry.under = [];
+      this.pending.add(mesh);
+      return;
+    }
     this.list(entry);
     const instanced = mesh as InstancedMesh;
     if (instanced.isInstancedMesh && !this.instanced.has(instanced)) {

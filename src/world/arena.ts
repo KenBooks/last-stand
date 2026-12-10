@@ -25,8 +25,9 @@ import { packWhileDrawn } from '../core/lightBounds';
 import { holdMoonShadow } from './moonShadow';
 import { hallDoorway } from './hallPortal';
 import { addDoorway, cullByDoorways } from './doorways';
-import { buildCrypt } from './crypt';
+import { buildCrypt, buildCryptSteps } from './crypt';
 import { buildForest } from './forest';
+import type { Obstacle } from '../types';
 import { sortColumnsAsOne, villageSteps, type Village } from './village';
 import { builtInSlices } from '../entities/models/steps';
 import { buildHeroHall } from './heroHall';
@@ -95,6 +96,8 @@ export const painted = (): Promise<void> => new Promise((resolve) => {
 
 /** the most of the village's build run in one task before the boot paints a frame (ms) */
 const VILLAGE_SLICE_MS = 40;
+/** the most of a fight biome's build run in one task under its loading bar (ms) */
+const BIOME_SLICE_MS = 6;
 
 export async function buildArena(scene: World, renderer: GameScreen) {
   const hemi = new HemisphereLight();
@@ -121,8 +124,10 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   };
   /** the fight's biomes built so far */
   const builtBiomes = (): BiomeId[] => BIOME_IDS.filter((id) => places[id]);
+  /** the last seed rolled for each built biome (`rollProps`), avoiding a duplicate roll when `readyBiome` already rolled `nextSeed` */
+  const rolledSeeds = new Map<BiomeId, number>();
   /** Biome `id` built into its group and put in the scene, hidden. */
-  async function buildPlace(id: BiomeId, step: BuildStep = () => undefined): Promise<void> {
+  async function buildPlace(id: BiomeId, step: BuildStep = () => undefined, seed?: number): Promise<void> {
     // (what a worker sculpts for a biome meanwhile: the forest's stump)
     await stumpPreloaded();
     // one place at a time, letting the page paint between them (a window moved to another monitor stays black until
@@ -135,11 +140,26 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     const group = new Node();
     group.name = id;
     let at = performance.now();
-    const b = BUILDERS[id](group);
-    // (the seal and the bake guessed from the build's own time on this device)
+    let b: Biome;
+    if (id === 'crypt') {
+      let paused = 0;
+      const pause = async (): Promise<void> => {
+        const from = performance.now();
+        await painted();
+        paused += performance.now() - from;
+      };
+      b = await builtInSlices(buildCryptSteps(group, seed), pause, BIOME_SLICE_MS);
+      if (seed !== undefined) rolledSeeds.set(id, seed);
+      const buildMs = performance.now() - at - paused;
+      performance.measure(`arena ${id} build`, { start: at });
+      step(steps.seal, buildMs * SEAL_OF_BUILD[id]);
+    } else {
+      b = BUILDERS[id](group);
+      const buildMs = performance.now() - at;
+      performance.measure(`arena ${id} build`, { start: at });
+      step(steps.seal, buildMs * SEAL_OF_BUILD[id]);
+    }
     const buildMs = performance.now() - at;
-    performance.measure(`arena ${id} build`, { start: at });
-    step(steps.seal, buildMs * SEAL_OF_BUILD[id]);
     await painted();
     at = performance.now();
     b.wall.seal();
@@ -246,11 +266,11 @@ export async function buildArena(scene: World, renderer: GameScreen) {
   /** the biomes being built, each its build (`buildBiome`) */
   const building = new Map<BiomeId, Promise<void>>();
   /** Biome `id` built, as a run first needs it (game/biomeReady.ts), its place rigged and checked as the boot's are. */
-  function buildBiome(id: BiomeId, step?: BuildStep): Promise<void> {
+  function buildBiome(id: BiomeId, step?: BuildStep, seed?: number): Promise<void> {
     if (places[id]) return Promise.resolve();
     let build = building.get(id);
     if (!build) {
-      build = buildPlace(id, step).then(() => {
+      build = buildPlace(id, step, seed).then(() => {
         const group = placeOf(id).group;
         rigMorePointLights(group);
         if (import.meta.env.DEV) checkLights([placeOf('village').group, group]);
@@ -373,11 +393,19 @@ export async function buildArena(scene: World, renderer: GameScreen) {
     rollAhead(seed: number): boolean {
       return builtBiomes().every((id) => placeOf(id).b.rollAhead?.(seed) ?? true);
     },
+    /** every place's obstacles, shown or not (`ui/minimapArena.ts` pre-painting a biome under its loading bar) */
+    obstaclesOf(id: PlaceId): readonly Obstacle[] { return placeOf(id).b.obstacles; },
     /** every biome's run-shaped props built again from a run's seed (`Biome.roll`) */
     rollProps(seed: number) {
-      for (const id of builtBiomes()) placeOf(id).b.roll?.(seed);
+      let rolled = false;
+      for (const id of builtBiomes()) {
+        if (rolledSeeds.get(id) === seed) continue;
+        rolledSeeds.set(id, seed);
+        placeOf(id).b.roll?.(seed);
+        rolled = true;
+      }
       // (their circles' heights and girths: the navigation's grid made again)
-      propState.rev++;
+      if (rolled) propState.rev++;
     },
     /** spawn gates: {pos, dir (into the arena), pulse()} */
     get portals() { return active.portals; },

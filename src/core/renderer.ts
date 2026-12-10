@@ -8,7 +8,7 @@ import { aimSight } from './sight';
 import { setWholeView, wholeView } from './wholeView';
 import { GameScreen } from './screen';
 import { G } from '../state';
-import { bootRust, drawRust, drawRustOver, fitRustTargets, rustFrame, rustPlain, rustSamples, RUST } from '../engine';
+import { bootRust, drawRust, drawRustOver, fitRustTargets, rustFrame, rustFrameSquare, rustPlain, rustSamples, RUST } from '../engine';
 import { perfClock } from './perfClock';
 import { sunShadowStill } from '../world/props';
 import type { Wall, WallHit } from '../world/wall';
@@ -1145,6 +1145,9 @@ export const frameApart = {
     around?(draw: () => void): void;
     /** the scene alone: the labels, the outline and the panels left off it */
     sceneAlone?: boolean;
+    /** when set, copy only the middle square directly at most `squarePx` wide (with optional `squareFilter`) */
+    squarePx?: number;
+    squareFilter?: string;
     /** handed over only from a draw that left nothing out for a pipeline still compiling, asked again of the next
      *  frame otherwise (the Homestead's minimap: its first picture, drawn as the room's pipelines compiled, was kept
      *  blank) */
@@ -1182,7 +1185,9 @@ function drawApart(width: number, height: number, graded: Parameters<typeof draw
       frameApart.take ??= ask;
       return;
     }
-    const frame = rustFrame(frameRect().width, frameRect().height);
+    const frame = ask.squarePx
+      ? rustFrameSquare(ask.squarePx, ask.squareFilter)
+      : rustFrame(frameRect().width, frameRect().height);
     if (frame) ask.taken(frame);
   } finally {
     setWholeView(whole);

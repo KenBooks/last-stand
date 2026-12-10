@@ -4,6 +4,7 @@
 // off; and his skills cast in the training yard alone. In the top view the pointer picks an object; in the close views
 // the one he's near, E using it.
 import { Box3, Color, Frustum, Mat4, Maths, Node, Ray, Raycaster, Vec2, Vec3 } from '../engine/api/index.ts';
+import { RUST } from '../engine';
 import { seeFrom, seenShareAt, sightWalls } from '../core/sight';
 import {
   columnsKeepAllDepth, fadeHallDoor, fadeWhole, HALL_WALL_KINDS, type HallWallKind, columnsSeen, hallSightCone,
@@ -572,8 +573,10 @@ export function updateVillage(dt = 0): void {
     pointed = cursor && !overPanels.at(cursor.x, cursor.y) ? objectAt(cursor.x, cursor.y) : null;
   }
   // (the other heroes readied as he nears their hall, where the warm-up behind the lobby hasn't yet: behind the
-  // lobby still, given up at a held frame, `approach`)
-  if (Math.hypot(p.pos.x - TERRACE.x, p.pos.z - HALL.door) < HALL_NEAR) {
+  // lobby still, given up at a held frame, `approach`. On WebGL2 wait until he reaches the terrace/doorway (`HALL_SEEN`)
+  // so simply crossing the middle of the square toward a portal or house doesn't trigger hero warming)
+  const hallReach = RUST.backend === 'webgl2' ? HALL_SEEN : HALL_NEAR;
+  if (Math.hypot(p.pos.x - TERRACE.x, p.pos.z - HALL.door) < hallReach) {
     approach('heroes');
     // (under the Rust engine nothing of three's is compiled for them, and its own pipelines compile aside: asked for
     // outright. On WebGPU the warm-up behind the lobby is left out, and waited for something to ask: on a return

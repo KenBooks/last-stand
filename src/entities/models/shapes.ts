@@ -9,6 +9,7 @@ import {
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { mulberry } from '../../util';
 import { forearmAt, wristOf, type ArmBuild } from './build';
+import { built } from './steps';
 
 /** while a Sculpt replays cached geometry, the builders return this stand-in instead of doing work */
 const NONE = new Geometry();
@@ -217,6 +218,14 @@ const wrapShares = new Map<string, number[][]>();
 export function fighterWrap(sculpt: Sculpt, leather: Material, elbow: Node,
   palm: Node, towardThumb: number, arm: ArmBuild, skinShown: SkinShown = [],
   poses: readonly (() => void)[] = []): () => void {
+  return built(fighterWrapSteps(sculpt, leather, elbow, palm, towardThumb, arm, skinShown, poses));
+}
+
+/** `fighterWrap` in slices (`models/steps.ts`): yields between each hand pose (`closeFist` / `shadeShut`) and every
+ *  few rows of the wrist raycast so building the warrior behind a live lobby never stalls a frame 140-190 ms. */
+export function* fighterWrapSteps(sculpt: Sculpt, leather: Material, elbow: Node,
+  palm: Node, towardThumb: number, arm: ArmBuild, skinShown: SkinShown = [],
+  poses: readonly (() => void)[] = []): Generator<void, () => void, undefined> {
   // (a fighter's hand draws another skin in its fist than open: the wrap is laid over the one each pose draws)
   const skinNow = () => (typeof skinShown === 'function' ? skinShown() : skinShown);
   const skin = skinNow();
@@ -290,11 +299,13 @@ export function fighterWrap(sculpt: Sculpt, leather: Material, elbow: Node,
     // built on a first visit with the CPU slowed 4 times, `stalls --scenario boot --js`, and a frame of half a second
     // behind the lobby on a phone)
     elbow.updateWorldMatrix(true, false);
-    const stills = (poses.length ? poses : [() => {}]).map((pose) => {
+    const stills: StillSkin[][] = [];
+    for (const pose of poses.length ? poses : [() => {}]) {
       pose();
       palm.updateWorldMatrix(true, true);
-      return skinNow().map((shown) => stillSkin(shown, elbow));
-    });
+      stills.push(skinNow().map((shown) => stillSkin(shown, elbow)));
+      yield;
+    }
     let under: readonly StillSkin[] = [];
     const posed = (angle: number, y: number, gap: number): number | null => {
       let most: number | null = null;
@@ -305,22 +316,31 @@ export function fighterWrap(sculpt: Sculpt, leather: Material, elbow: Node,
       }
       return most;
     };
-    shares = path.map(([angle, centre, wide]) => {
-      if (centre > SKIN_CAST) return ACROSS.map(() => 1);
+    shares = [];
+    for (let row = 0; row < path.length; row++) {
+      const [angle, centre, wide] = path[row];
+      if (centre > SKIN_CAST) {
+        shares.push(ACROSS.map(() => 1));
+        continue;
+      }
       const ys = ACROSS.map((across) => centre + (across - 0.5) * wide);
       const found = ys.map((y, k) => posed(angle, y, ACROSS[k] === 0 || ACROSS[k] === 1 ? EDGE_GAP : WRAP_GAP));
       const middles = ys.map((y) => posed(angle, y, WRAP_GAP));
       const known = middles.filter((s) => s !== null);
-      if (!known.length) return ACROSS.map(() => 1);
-      // (an edge with no skin under it takes the most the row's others need)
-      const most = Math.max(...known);
-      // (the middle at the most the row needs, the edges each on the skin under it: with the middle on its own skin the
-      // skin rose between it and the edges through the strip)
-      return found.map((s, k) => {
-        const on = ACROSS[k] === 0 || ACROSS[k] === 1 ? s ?? most : most;
-        return Math.max(on, Maths.lerp(on, 1, smooth(ys[k], SKIN_FROM, SKIN_TO)));
-      });
-    });
+      if (!known.length) {
+        shares.push(ACROSS.map(() => 1));
+      } else {
+        // (an edge with no skin under it takes the most the row's others need)
+        const most = Math.max(...known);
+        // (the middle at the most the row needs, the edges each on the skin under it: with the middle on its own skin the
+        // skin rose between it and the edges through the strip)
+        shares.push(found.map((s, k) => {
+          const on = ACROSS[k] === 0 || ACROSS[k] === 1 ? s ?? most : most;
+          return Math.max(on, Maths.lerp(on, 1, smooth(ys[k], SKIN_FROM, SKIN_TO)));
+        }));
+      }
+      if ((row & 3) === 3) yield;
+    }
     if (skin.length) wrapShares.set(key, shares);
     for (const still of stills.flat()) still.dispose();
   }

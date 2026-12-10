@@ -15,8 +15,9 @@ export interface PooledLabel {
   seenRefs: number;
 }
 
-/** maximum idle (unseen) entries kept warm in the atlas before evicting oldest-first */
-const IDLE_MOST = 96;
+/** maximum idle (unseen) entries kept warm in the atlas before evicting oldest-first: 1024 keeps a full 40-item
+ *  inventory's tooltip lines warm across sweeps, while `onAtlasDrain` still frees all idle slots before any repack */
+const IDLE_MOST = 1024;
 
 const pool = new Map<string, PooledLabel>();
 /** entries with `seenRefs === 0` that still hold a painted atlas slot, oldest first */

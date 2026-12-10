@@ -12,7 +12,7 @@ import { drawText, measure, shadowReach, type TextStyle } from '../overlay/paint
 import { acquireLabel, drainIdleLabels, markPoolHidden, markPoolSeen, releaseLabel, textStyleKey } from './labelPool';
 import { normalLine } from './lineHeight';
 import { drawWrapped, wrapText, wrappedHeight, type TextAlign } from './wrap';
-import { drawRuns, layRuns, runsReach, runsWidths } from './runLayout';
+import { drawRuns, layRuns, measureAndLayRuns, runsReach } from './runLayout';
 import { contentOf, type Text } from './panelText';
 import type { Run } from './runs';
 import { canvasWidthNext, engineCanvas } from '../../engine/index';
@@ -30,9 +30,8 @@ import {
 import { forgetWidth, readWidth } from './widthReads';
 export { frameTicks, kitFrame, kitSent, labelsWaiting, onFrame, panelsRemoved } from './kitCounts';
 import {
-  four, holdLayout, isLayoutHeld, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiMove, uiRect, uiRelook, uiRemove,
-  uiRestyle, uiScrolled, uiTakeChanged,
-  uiScreen,
+  four, holdLayout, isLayoutDirty, isLayoutHeld, lookFloats, styleFloats, uiContent, uiLayout, uiMake, uiMove, uiRect,
+  uiRelook, uiRemove, uiRestyle, uiScrolled, uiTakeChanged, uiScreen,
   type Length, type PanelLook, type PanelStyle,
 } from '../../engine/ui';
 
@@ -45,7 +44,19 @@ export type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
 /** Bounded LRU cache for short `sayRuns` measurements & layouts (`Stash (54/60)` <-> `Stash (55/60)`), avoiding
  *  redundant Canvas2D `measureText` calls when toggling back and forth between recently seen headings/counts. */
 const runsLayoutCache = new Map<string, { most: number; least: number; reach: number; laid: ReturnType<typeof layRuns> }>();
-const RUNS_CACHE_MOST = 64;
+const RUNS_CACHE_MOST = 1024;
+
+/** Compact, collision-free cache key for styled runs without JSON.stringify (keeps multi-span tooltip lines under the
+ *  pool key length limit so comparison stat lines and headings share atlas slots across inventory sweeps). */
+function runsKey(runs: Run[], align: TextAlign, wraps: boolean): string {
+  let k = `${align}|${wraps ? 1 : 0}`;
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i];
+    const s = r.style;
+    k += `\0${r.text}\x01${textStyleKey(s)}|${s.whole ? 1 : 0}${s.block ? 1 : 0}${s.anywhere ? 1 : 0}`;
+  }
+  return k;
+}
 
 const panels = new Set<Panel>();
 /** callbacks run each frame right after `keepAtlas()` / `beginPaints()`, before panels refresh or render */
@@ -80,6 +91,9 @@ export class Panel {
   private paintedAt = 0;
   /** The atlas slot last sent in this panel's look. A pooled label can be repainted by another panel. */
   private boundSlot: Slot | null = null;
+  /** last content size sent via `uiContent` (`-1` when none), avoiding redundant layout invalidations */
+  private contentW = -1;
+  private contentH = -1;
   private removed = false;
   /** whether this panel currently holds a `seenRefs` increment on `this.text.pool` */
   private poolSeen = false;
@@ -93,6 +107,9 @@ export class Panel {
   private subtreeTexts = 0;
   private subtreeWrapped = 0;
   private subtreeUnpainted = 0;
+  /** highest `layoutGen` / `seenGen` mutated inside this subtree, for per-layer O(1) skips when `#tooltip` moves */
+  subtreeLayoutGen = 0;
+  subtreeSeenGen = 0;
   /** whether its texts and pictures stay painted while it isn't shown (`paintedUnshown`) */
   private keptUnshown = false;
 
@@ -106,12 +123,12 @@ export class Panel {
     // counted, a page written afresh had its boxes sized off a layout not yet made, and the tree settled with the
     // guide's tiles 0 px wide)
     countSent();
-    layoutGen++;
     this.parent = parent === null && !makingScreen() ? layer(LAYERS.hud) : parent;
     this.styleNow = style;
     this.noteScrolls();
     this.lookNow = look;
     this.parent?.children.add(this);
+    this.bumpLayout();
     panels.add(this);
     if (!this.parent) roots.add(this);
     const k = this.scale();
@@ -126,10 +143,10 @@ export class Panel {
     if (this.removed) return this;
     if (!differs(this.styleNow, style)) return this;
     countSent();
-    layoutGen++;
     const was = this.styleNow;
     this.styleNow = { ...this.styleNow, ...style };
     this.noteScrolls();
+    this.bumpLayout();
     uiRestyle(this.id, this.styleFloats(), () => fieldsChanged(was, style));
     return this;
   }
@@ -150,8 +167,8 @@ export class Panel {
     const wasScroll = this.lookNow.scroll;
     this.lookNow = { ...this.lookNow, ...look };
     const nowLit = (this.lookNow.opacity ?? 1) > 0 || !!this.lookNow.keepsTexts;
-    if (wasScroll !== this.lookNow.scroll) layoutGen++;
-    else if (wasLit !== nowLit) seenGen++;
+    if (wasScroll !== this.lookNow.scroll) this.bumpLayout();
+    else if (wasLit !== nowLit) this.bumpSeen();
     uiRelook(this.id, lookFloats(this.fullLook(), this.scale()));
     return this;
   }
@@ -160,6 +177,20 @@ export class Panel {
   show(shown: boolean): this {
     const display = shown ? 'flex' : 'none';
     return this.styleNow.display === display ? this : this.style({ display });
+  }
+
+  /** Marks layout mutated in this subtree (and globally when mutated directly on a root panel). */
+  private bumpLayout(): void {
+    layoutGen++;
+    if (!this.parent) globalLayoutGen = layoutGen;
+    for (let p: Panel | null = this; p; p = p.parent) p.subtreeLayoutGen = layoutGen;
+  }
+
+  /** Marks visibility mutated in this subtree (and globally when mutated directly on a root panel). */
+  private bumpSeen(): void {
+    seenGen++;
+    if (!this.parent) globalSeenGen = seenGen;
+    for (let p: Panel | null = this; p; p = p.parent) p.subtreeSeenGen = seenGen;
   }
 
   /** Propagates `delta` to `subtreeTexts` up to the root. */
@@ -227,7 +258,7 @@ export class Panel {
     const line = style.line ? style.line * style.size : normalLine(style);
     const lead = line ? (line - measured.h) / 2 : 0;
     const restyle = (this.text?.lead ?? 0) !== lead;
-    if (text.length <= 48) {
+    if (text.length <= 256) {
       const poolKey = `T|${this.scaled}|${text}|${textStyleKey(style)}`;
       const entry = acquireLabel(poolKey, this.scaled, { w, h, paint });
       this.dropTextLabel();
@@ -253,12 +284,12 @@ export class Panel {
     // (taken away, its id may be another panel's now, which this would write over: `gone`)
     if (this.removed) return this;
     if (!runs.length) return this.silence();
-    const key = `${align} ${wraps} ${JSON.stringify(runs)}`;
+    const key = runsKey(runs, align, wraps);
     if (this.text?.runs && this.text.text === key) return this;
     countSent();
     const restyle = (this.text?.lead ?? 0) !== 0;
     const width = this.text?.wrapped?.width ?? 0;
-    const shortKey = key.length <= 512;
+    const shortKey = key.length <= 2048;
     const cacheKey = shortKey ? `${Math.round(width * 2)}|${key}` : '';
     const cached = shortKey ? runsLayoutCache.get(cacheKey) : undefined;
     let most: number, least: number, reach: number, useWidth: number, laid: ReturnType<typeof layRuns>;
@@ -266,10 +297,8 @@ export class Panel {
       ({ most, least, reach, laid } = cached);
       useWidth = width > 0 ? width : most;
     } else {
-      ({ most, least } = runsWidths(runs));
+      ({ most, least, useWidth, laid } = measureAndLayRuns(runs, width, align, wraps));
       reach = runsReach(runs);
-      useWidth = width > 0 ? width : most;
-      laid = layRuns(runs, useWidth, align, wraps);
       if (shortKey) {
         runsLayoutCache.set(cacheKey, { most, least, reach, laid });
         if (runsLayoutCache.size > RUNS_CACHE_MOST) runsLayoutCache.delete(runsLayoutCache.keys().next().value!);
@@ -337,7 +366,19 @@ export class Panel {
     text.w = width;
     let paint: Paint;
     if (text.runs) {
-      const laid = layRuns(text.runs.list, width, text.align, text.runs.wraps);
+      const shortKey = text.text.length <= 2048;
+      const cacheKey = shortKey ? `${Math.round(width * 2)}|${text.text}` : '';
+      const cached = shortKey ? runsLayoutCache.get(cacheKey) : undefined;
+      let laid: ReturnType<typeof layRuns>;
+      if (cached) {
+        laid = cached.laid;
+      } else {
+        laid = layRuns(text.runs.list, width, text.align, text.runs.wraps);
+        if (shortKey) {
+          runsLayoutCache.set(cacheKey, { most: text.runs.most, least: text.runs.least, reach, laid });
+          if (runsLayoutCache.size > RUNS_CACHE_MOST) runsLayoutCache.delete(runsLayoutCache.keys().next().value!);
+        }
+      }
       text.h = laid.height;
       paint = (c, s) => drawRuns(c, laid, reach, reach, s);
     } else {
@@ -347,8 +388,10 @@ export class Panel {
     }
     const w = Math.ceil(width + reach * 2);
     const h = Math.ceil(text.h + reach * 2);
-    if (text.runs && text.text.length <= 512) {
-      const poolKey = `R|${this.scaled}|${Math.round(width * 2)}|${text.text}`;
+    const poolKey = text.runs
+      ? (text.text.length <= 2048 ? `R|${this.scaled}|${Math.round(width * 2)}|${text.text}` : '')
+      : (text.text.length <= 256 ? `W|${this.scaled}|${Math.round(width * 2)}|${text.align}|${text.text}|${textStyleKey(style)}` : '');
+    if (poolKey) {
       if (text.pool?.key !== poolKey) {
         const entry = acquireLabel(poolKey, this.scaled, { w, h, paint });
         this.dropTextLabel();
@@ -356,6 +399,12 @@ export class Panel {
         text.pool = entry;
       }
     } else {
+      if (text.pool) {
+        this.dropTextLabel();
+        text.pool = undefined;
+        text.label = new Label(0);
+        text.label.sizedBy = this.scaled;
+      }
       text.label.show({ w, h, paint });
     }
     this.paintedAt = 0;
@@ -411,8 +460,12 @@ export class Panel {
    *  flickered initially... some screen briefly load skewed badly for like 0.25sec"). */
   private sized(): void {
     if (this.text) {
-      layoutGen++;
-      uiContent(this.id, contentOf(this.text, this.scale()));
+      const next = contentOf(this.text, this.scale());
+      if (next.w === this.contentW && next.h === this.contentH) return;
+      this.contentW = next.w;
+      this.contentH = next.h;
+      this.bumpLayout();
+      uiContent(this.id, next);
     }
   }
 
@@ -428,11 +481,13 @@ export class Panel {
   /** It says nothing: its text's picture and size let go. */
   private silence(): this {
     if (!this.text) return this;
-    layoutGen++;
+    this.bumpLayout();
     const led = this.text.lead !== 0;
     this.dropTextLabel();
     this.setTextEntry(null);
     this.boundSlot = null;
+    this.contentW = -1;
+    this.contentH = -1;
     uiContent(this.id, null);
     if (led) uiRestyle(this.id, this.styleFloats());
     uiRelook(this.id, lookFloats(this.fullLook(), this.scale()));
@@ -534,7 +589,7 @@ export class Panel {
     const want = target ? order.indexOf(target) : order.length;
     if (cur >= 0 && (cur === want - 1 || cur === want)) return this;
     countSent();
-    layoutGen++;
+    this.bumpLayout();
     siblings.delete(this);
     if (target) {
       siblings.clear();
@@ -565,7 +620,7 @@ export class Panel {
   }
 
   private forget(top: boolean): void {
-    if (top) layoutGen++;
+    if (top) this.bumpLayout();
     if (top && this.parent) {
       if (this.subtreeTexts) this.parent.bumpTexts(-this.subtreeTexts);
       if (this.subtreeWrapped) this.parent.bumpWrapped(-this.subtreeWrapped);
@@ -605,13 +660,17 @@ export class Panel {
   /** It and every panel inside it brought up to date, `seenRound` whether what's round it is seen: a text not seen
    *  gives its slot of the atlas back (painted, the pause menu's hidden tabs and every screen put away held their
    *  texts' slots, and opening the bug report twice filled the atlas: #973). */
-  refreshTree(ratio: number, seenRound: boolean, scalesChanged: boolean, layoutRan: boolean, repacked: boolean): void {
+  refreshTree(ratio: number, seenRound: boolean, scalesChanged: boolean, layoutRan: boolean, repacked: boolean,
+    globalLayout = layoutRan, prevLayout = -1): void {
     if (!scalesChanged && this.subtreeTexts === 0) return;
     const seen = this.seenIn(seenRound);
     if (!scalesChanged && !seen) return;
-    if (!scalesChanged && !repacked && this.subtreeUnpainted === 0 && (!layoutRan || this.subtreeWrapped === 0)) return;
-    if (this.text || scalesChanged) this.refresh(ratio, seen, layoutRan || scalesChanged);
-    for (const child of this.children) child.refreshTree(ratio, seen, scalesChanged, layoutRan, repacked);
+    const localLayout = isIsolatedLayer(this) ? (globalLayout || this.subtreeLayoutGen > prevLayout) : layoutRan;
+    if (!scalesChanged && !repacked && this.subtreeUnpainted === 0 && (!localLayout || this.subtreeWrapped === 0)) return;
+    if (this.text || scalesChanged) this.refresh(ratio, seen, localLayout || scalesChanged);
+    for (const child of this.children) {
+      child.refreshTree(ratio, seen, scalesChanged, localLayout, repacked, globalLayout, prevLayout);
+    }
   }
 
   /** It and every panel inside it written again at the scale it has now, where it was written at another
@@ -627,21 +686,24 @@ export class Panel {
     if (this.removed || this.writtenAt === k) return;
     this.writtenAt = k;
     uiRestyle(this.id, this.styleFloats());
-    if (this.text) uiContent(this.id, contentOf(this.text, k));
+    if (this.text) this.sized();
     uiRelook(this.id, lookFloats(this.fullLook(), k));
   }
 
   /** Its texts not seen give their slots back, and those of every panel inside it: done for the whole screen before
    *  any is painted, so a page scrolled paints what came into view into the slots of what left it. */
-  releaseTree(seenRound: boolean): void {
+  releaseTree(seenRound: boolean, globalSeen = true, prevLayout = -1, prevSeen = -1): void {
     if (this.subtreeTexts === 0) return;
+    if (isIsolatedLayer(this) && !globalSeen && this.subtreeLayoutGen <= prevLayout && this.subtreeSeenGen <= prevSeen) {
+      return;
+    }
     const seen = this.seenIn(seenRound);
     if (!seen && !this.wasSeen) return;
     this.wasSeen = seen;
     if (!seen && this.text && (this.boundSlot || this.poolSeen || (!this.text.pool && this.text.label.slot))) {
       this.letSlotGo();
     }
-    for (const child of this.children) child.releaseTree(seen);
+    for (const child of this.children) child.releaseTree(seen, globalSeen, prevLayout, prevSeen);
   }
 
   /** Its text's slot of the atlas given back, and its picture taken from its look in the engine: kept there, it
@@ -694,7 +756,7 @@ export class Panel {
   paintedUnshown(kept: boolean): this {
     if (this.keptUnshown === kept) return this;
     this.keptUnshown = kept;
-    seenGen++;
+    this.bumpSeen();
     return this;
   }
 
@@ -745,7 +807,7 @@ export class Panel {
       if (this.boundSlot !== slot || this.paintedAt !== paintedAt) {
         this.boundSlot = slot;
         this.paintedAt = paintedAt;
-        if (slot) uiContent(this.id, contentOf(text, k));
+        if (slot) this.sized();
         relook = true;
       }
     }
@@ -753,7 +815,7 @@ export class Panel {
       this.writtenAt = k;
       uiRestyle(this.id, this.styleFloats());
       relook = true;
-      if (text) uiContent(this.id, contentOf(text, k));
+      if (text) this.sized();
     }
     if (relook) uiRelook(this.id, lookFloats(this.fullLook(), k));
   }
@@ -766,7 +828,7 @@ export class Panel {
     const lead = line ? (line - text.h) / 2 : 0;
     if (text.lead === lead) return;
     text.lead = lead;
-    layoutGen++;
+    this.bumpLayout();
     uiRestyle(this.id, this.styleFloats());
   }
 }
@@ -819,13 +881,32 @@ function fieldsChanged(now: object, next: object): string {
 
 /** Incremented only on layout/scroll/structure changes (never on pure opacity/color look changes like the chevron glow). */
 let layoutGen = 0;
+let globalLayoutGen = 0;
 /** Incremented each time `uiLayout()` runs, so `widthReads.ts` skips polling `uiRect` on idle frames. */
 let laidGen = 0;
 export const uiLaidGen = (): number => laidGen;
 /** Incremented when a panel's visibility (`opacity > 0 || keepsTexts`) flips without changing layout. */
 let seenGen = 0;
+let globalSeenGen = 0;
 let lastLayoutGen = -1;
+let lastGlobalLayoutGen = -1;
 let lastSeenGen = -1;
+let lastGlobalSeenGen = -1;
+
+/** Whether `panel` is an out-of-flow (`position: absolute`) top-level layer under a non-scrolling screen root:
+ *  mutations in another sibling layer (such as `#tooltip` in `LAYERS.tooltip`) cannot change its layout or visibility. */
+function isIsolatedLayer(panel: Panel): boolean {
+  return !!panel.parent && !panel.parent.parent && panel.parent.styled.overflow !== 'scroll'
+    && panel.styled.position === 'absolute';
+}
+
+/** The `subtreeLayoutGen` of `panel`'s enclosing isolated layer (or global `layoutGen` if not inside one). */
+function layerLayoutGenOf(panel: Panel): number {
+  for (let at: Panel | null = panel; at; at = at.parent) {
+    if (isIsolatedLayer(at)) return at.subtreeLayoutGen;
+  }
+  return layoutGen;
+}
 let lastRepacks = -1;
 let lastEmptied = 0;
 /** whether a text found no room in the atlas this frame (`refreshPanels` packs it again and paints it then) */
@@ -893,17 +974,34 @@ function refreshPanels(shown: boolean): void {
   }
   // (the engine's glides stepped; a scroller moved is looked at again, `scrolledOut`, and the frame drawn)
   uiLayout();
+  let scrollerGlided = false;
   if (uiTakeChanged()) {
+    scrollerGlided = true;
     layoutGen++;
+    globalLayoutGen = layoutGen;
     overChanged('a panel scrolled');
   }
-  const layoutRan = layoutGen !== lastLayoutGen || screenChanged || scalesChanged;
-  const seenChanged = layoutRan || seenGen !== lastSeenGen;
+  const prevLayoutGen = lastLayoutGen;
+  const prevSeenGen = lastSeenGen;
+  const globalLayoutRan = globalLayoutGen !== lastGlobalLayoutGen || screenChanged || scalesChanged || scrollerGlided;
+  const globalSeenChanged = globalLayoutRan || globalSeenGen !== lastGlobalSeenGen;
+  const layoutRan = layoutGen !== prevLayoutGen || globalLayoutRan;
+  const seenChanged = layoutRan || seenGen !== prevSeenGen || globalSeenChanged;
   lastLayoutGen = layoutGen;
+  lastGlobalLayoutGen = globalLayoutGen;
   lastSeenGen = seenGen;
-  if (layoutRan) outOfView = scrolledOut(scrollers);
+  lastGlobalSeenGen = globalSeenGen;
+  if (layoutRan) {
+    let scrollerDirty = globalLayoutRan;
+    if (!scrollerDirty) {
+      for (const s of scrollers) {
+        if (layerLayoutGenOf(s) > prevLayoutGen) { scrollerDirty = true; break; }
+      }
+    }
+    if (scrollerDirty) outOfView = scrolledOut(scrollers);
+  }
   if (seenChanged) {
-    for (const panel of roots) panel.releaseTree(true);
+    for (const panel of roots) panel.releaseTree(true, globalSeenChanged, prevLayoutGen, prevSeenGen);
   }
   // (the texts not seen given back first, so a full atlas of them is packed again before this frame's paints)
   keepAtlas();
@@ -921,12 +1019,14 @@ function refreshPanels(shown: boolean): void {
   // whole tree out for the next one's read, and the guide's page, thousands of panels, was laid out a dozen times in
   // a frame, 30 to 70 ms; a text whose new height moves another's width is broken again the frame after)
   if (layoutRan) {
-    uiLayout();
+    if (isLayoutDirty()) uiLayout();
     laidGen++;
   }
   refusedNow = false;
   holdLayout(() => {
-    for (const panel of roots) panel.refreshTree(ratio, true, scalesChanged, layoutRan, repacked);
+    for (const panel of roots) {
+      panel.refreshTree(ratio, true, scalesChanged, layoutRan, repacked, globalLayoutRan, prevLayoutGen);
+    }
   });
   if (refusedNow) roomMadeNow(ratio, scalesChanged, layoutRan);
   overFrame.part('render: the panels\' texts painted');

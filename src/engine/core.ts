@@ -74,9 +74,9 @@ export class Core {
 
   /** the frame being handed over, counted from the first */
   frame = 0;
-  records!: Float32Array;
-  bones!: Float32Array;
-  globals!: Float32Array;
+  private _records!: Float32Array;
+  private _bones!: Float32Array;
+  private _globals!: Float32Array;
   capacity = 0;
   boneCapacity = 0;
   /** the records and the bones' floats written this frame */
@@ -95,11 +95,25 @@ export class Core {
   takeViews(records: number, boneFloats: number): void {
     const recordsAt = this.engine.records(records), bonesAt = this.engine.bones(boneFloats);
     const globalsAt = this.engine.globals(), memory = this.wasm.memory.buffer;
-    this.records = new Float32Array(memory, recordsAt, records * RECORD);
-    this.bones = new Float32Array(memory, bonesAt, boneFloats);
-    this.globals = new Float32Array(memory, globalsAt, GLOBALS.all);
+    this._records = new Float32Array(memory, recordsAt, records * RECORD);
+    this._bones = new Float32Array(memory, bonesAt, boneFloats);
+    this._globals = new Float32Array(memory, globalsAt, GLOBALS.all);
     this.capacity = records;
     this.boneCapacity = boneFloats;
+  }
+
+  /** Views into WASM linear memory, refreshed automatically if any prior WASM call grew and detached the buffer. */
+  get records(): Float32Array {
+    if (this._records.buffer !== this.wasm.memory.buffer) this.takeViews(this.capacity, this.boneCapacity);
+    return this._records;
+  }
+  get bones(): Float32Array {
+    if (this._bones.buffer !== this.wasm.memory.buffer) this.takeViews(this.capacity, this.boneCapacity);
+    return this._bones;
+  }
+  get globals(): Float32Array {
+    if (this._globals.buffer !== this.wasm.memory.buffer) this.takeViews(this.capacity, this.boneCapacity);
+    return this._globals;
   }
 
   /** The engine's memory as it stands (a call into it that grows it moves it). */
@@ -109,7 +123,7 @@ export class Core {
 
   /** The views taken again if a call into the engine grew its memory under them. */
   freshViews(): void {
-    if (this.records.buffer !== this.wasm.memory.buffer) this.takeViews(this.capacity, this.boneCapacity);
+    if (this._records.buffer !== this.wasm.memory.buffer) this.takeViews(this.capacity, this.boneCapacity);
   }
 
   skip(kind: string): void {

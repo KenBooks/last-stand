@@ -8,7 +8,7 @@ import { G } from './state';
 import { keepBootPaceHidden } from './core/hiddenBoot';
 import { engineDevice, revealDrawn, sceneReady } from './engine/pipelinesAside';
 import { frameSent } from './perf/gpuAhead';
-import { rustSwitching } from './engine';
+import { RUST, rustSwitching } from './engine';
 import { initRenderer, updateCamera, render, zoomBy, orbitBy, lookBy, setZoom, setViewShift, setView, faceCamera, viewMode, viewSettled, VIEWS, type ViewMode, eyesInGlide } from './core/renderer';
 import { CAMERA, COOP } from './data/balance';
 import { START_SPOTS, YARD_DUMMIES, YARD_DUMMY_FACING, biomeOfHour, inHall, type VillageObject } from './data/village';
@@ -430,7 +430,9 @@ async function boot() {
   // for: they're built beside the boot's last steps and behind the loading screen as it leaves, where waited for
   // under it a return's boot was 1.4 s longer here. A first visit opens on the hall, and readies them as its
   // screen leaves.)
-  if (!firstVisit) want('heroes');
+  // (on WebGL2 a 144 Hz frame has little headroom left, so leave the other heroes to village.ts's approach to the hall
+  // or askForHeroes rather than warming them right on top of the first 5 s of the live lobby)
+  if (!firstVisit && RUST.backend !== 'webgl2') want('heroes');
   await loadingStep('Setting the square', 0.78);
   // (the chest's opening is no longer rehearsed here: its panels are the engine's now, and its first opening on a
   // first visit is as smooth without it, its worst frame 14 ms against 21 (`npm run stalls -- --scenario walks
@@ -711,7 +713,7 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
     const id = ground();
     // (a guest's press waits for the host, who readies it)
     if (isGuest() || biomeReady(id)) press();
-    else void readyBiome(id).then(() => { if (G.mode === 'menu') act(); });
+    else void readyBiome(id, nextSeed).then(() => { if (G.mode === 'menu') act(); });
   };
 }
 
@@ -719,7 +721,7 @@ function biomeFirst(press: () => void, act: () => void, ground = (): BiomeId => 
 function start() {
   if (isGuest() || (isHost() && partnerInRun())) return;
   // (its battleground built and warmed first, under the fight's bar, before the guests are told: game/biomeReady.ts)
-  if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome).then(() => { if (G.mode === 'menu') start(); }); return; }
+  if (!biomeReady(G.arena.biome)) { void readyBiome(G.arena.biome, nextSeed).then(() => { if (G.mode === 'menu') start(); }); return; }
   // (the props a run shapes anew: its columns, its stumps; the guests' built from the same)
   const seed = nextSeed;
   nextSeed = Math.floor(Math.random() * 2 ** 31);
@@ -833,7 +835,7 @@ function guestStart(biome: BiomeId, wave: number, seed: number, training: boolea
 function beginRun(wave: number, seed: number, training = false, duel: DuelSetup | null = null, watching = false, topts: TrainingOpts = fairTrainingOpts()) {
   // (a way in that didn't ready its battleground, a dev build's wave picked: readied first, game/biomeReady.ts)
   if (!biomeReady(G.arena.biome)) {
-    void readyBiome(G.arena.biome).then(() => { if (G.mode === 'menu') beginRun(wave, seed, training, duel, watching, topts); });
+    void readyBiome(G.arena.biome, seed).then(() => { if (G.mode === 'menu') beginRun(wave, seed, training, duel, watching, topts); });
     return;
   }
   runBegun(G.arena.biome, seed, training, !!duel, topts);
@@ -870,6 +872,7 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
  *  its panels out of the way (practice), or anywhere with the bag open where the bar is its skill bar (`barInBag`).
  *  Every cast is real, the bag open or not: costs and cooldowns as in a run (from play: "lets remove free casting
  *  option... all casts will always be real"). */
+let webglBehindTick = 0;
 let practising = false;
 let bagBar = false;
 function syncPractice() {
@@ -1416,11 +1419,18 @@ function update(dt: number): void {
   updateHall(dt);
   stepFaces(dt);
   // (the other heroes, the hall's and a spare of each class built behind the lobby, a piece a frame: game/behind.ts;
-  // once the lobby's warm-ups behind it are done, not on top of them)
+  // once the lobby's warm-ups behind it are done, not on top of them. On WebGL2 let the lobby settle at 144 FPS
+  // first and pace building gently so background slices don't push frames past 6.9 ms)
   if (G.mode === 'menu' && !hallOpen() && !isWarming()) {
-    queueHeroesBehind();
-    queueHallBehind();
-    buildBehind();
+    if (RUST.backend !== 'webgl2') {
+      queueHeroesBehind();
+      queueHallBehind();
+      buildBehind();
+    } else if (G.time >= 5) {
+      queueHeroesBehind();
+      queueHallBehind();
+      if (++webglBehindTick % 4 === 0) buildBehind(1);
+    }
   }
   // (the hero selection screen's choice kept on its hero as the camera moves)
   placeChoice();

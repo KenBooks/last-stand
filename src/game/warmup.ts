@@ -48,6 +48,7 @@ import { buildHallAhead, hallOpen, prepareSpareHero } from './hall';
 import {
   approached, heroWarming, isReadying, isWarm, markWarm, want, wanted, warming, warmingRuns, type Need,
 } from './warm';
+AHEAD.readying = isReadying;
 import type { Model } from '../types';
 
 /** far outside the arena, past what the lobby's camera sees: where the fight's warm-up stands what it builds */
@@ -689,6 +690,7 @@ async function warmAtOnce(need: Need, parts: Part[], progress: (share: number) =
   for (const [i, part] of parts.entries()) {
     const next = (): Promise<void> => (isReadying() ? nextTask() : nextFrame());
     await aheadOf(part, next);
+    if (!part.built && part.before) await part.before(next);
     if (!part.built) await next();
     built.push(part.built ?? part.build());
     part.built = undefined;

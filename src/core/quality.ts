@@ -21,6 +21,7 @@
 // held at every level and through Auto's steps (`resolutionSetting`): "lets bring back resolution slider we removed
 // yesterday.... but have an Auto option, which will be the default, but they could tweak if they want".
 import { Mesh, Node, Vec3 } from '../engine/api/index.ts';
+import { RUST } from '../engine';
 import { G } from '../state';
 import { QUALITY, QUALITY_ORDER, AUTO_QUALITY, LEVEL_COST, type QualityLevel, type QualityPreset, type QualitySetting } from '../data/quality';
 import { setBloomShare, setRenderQuality, setShadowInTurns } from './renderer';
@@ -181,7 +182,7 @@ function jumpReset(): void {
  * right there ?"
  */
 export function jumpTarget(measured: QualityLevel, gpu: number, target = autoTarget()): QualityLevel {
-  const ratios = resolution === 'auto' ? LEVEL_COST.own : LEVEL_COST.held;
+  const ratios = resolution !== 'auto' ? LEVEL_COST.held : RUST.backend === 'webgl2' ? LEVEL_COST.webgl : LEVEL_COST.own;
   const room = AUTO_QUALITY.gpuShare * 1000 / target;
   for (const l of QUALITY_ORDER) if (gpu * ratios[l] / ratios[measured] <= room) return l;
   return QUALITY_ORDER[QUALITY_ORDER.length - 1];
@@ -555,6 +556,12 @@ export function setQuality(s: QualitySetting): void {
   if (s === 'auto') writeAuto();
   aboveNext = s === 'auto' && level !== QUALITY_ORDER[0];
   writeCookie(TRIAL_COOKIE, '0/0');
+}
+
+/** Clears saved Auto quality settled level and missed-trial backoff (e.g. when switching WebGPU <-> WebGL2). */
+export function resetAutoQualityCookies(): void {
+  removeCookie(AUTO_COOKIE);
+  removeCookie(TRIAL_COOKIE);
 }
 
 /** A level and a budget of pixels put to use for now, the setting and Auto's cookie left as they are: a harness's

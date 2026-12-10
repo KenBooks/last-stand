@@ -4,6 +4,7 @@
 // normals are the field's own gradient, so it shades smooth at any grid size. Organic shapes (a hand's palm, its
 // knuckles and the webs between its fingers) are sculpted as distance fields and meshed with it.
 import { Box3, Maths, Vec3 } from '../../engine/api/index.ts';
+import { built } from './steps';
 
 /** A signed distance (m): negative inside the shape, positive outside. A field made of parts may give one of only
  *  the parts near a ball (`within`: right in it, its sign and its value near the surface), cheaper to ask. */
@@ -32,8 +33,9 @@ function gradient(field: Field, x: number, y: number, z: number, d: number, h: n
   return out.set(field(x + h, y, z) - d, field(x, y + h, z) - d, field(x, y, z + h) - d).divideScalar(h);
 }
 
-/** The surface of `field` within `box`, meshed on a grid of `cell` (m). */
-export function surfaceNets(field: Field, box: Box3, cell: number): Net {
+/** The surface of `field` within `box`, meshed on a grid of `cell` (m), yielding across Z slabs so large SDFs
+ *  (e.g. Crypt skulls) never stall a loading frame. */
+export function* surfaceNetsSteps(field: Field, box: Box3, cell: number): Generator<void, Net, undefined> {
   const min = box.min;
   const size = box.getSize(new Vec3());
   const n = [size.x, size.y, size.z].map((extent) => Math.ceil(extent / cell) + 1);
@@ -53,7 +55,7 @@ export function surfaceNets(field: Field, box: Box3, cell: number): Net {
     }
     return local;
   };
-  const values = sampled(near, min, n, cell);
+  const values = yield* sampledSteps(near, min, n, cell);
 
   // one vertex in each cell the surface crosses
   const cellAt = (i: number, j: number, k: number) => i + (nx - 1) * (j + (ny - 1) * k);
@@ -63,33 +65,37 @@ export function surfaceNets(field: Field, box: Box3, cell: number): Net {
   const corner = new Float32Array(8);
   const point = new Vec3();
   const slope = new Vec3();
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    let inside = 0;
-    for (let c = 0; c < 8; c++) {
-      const [dx, dy, dz] = CORNERS[c];
-      corner[c] = values[at(i + dx, j + dy, k + dz)];
-      if (corner[c] < 0) inside++;
+  for (let k = 0; k < nz - 1; k++) {
+    if (k > 0 && (k & 3) === 0) yield;
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      let inside = 0;
+      for (let c = 0; c < 8; c++) {
+        const [dx, dy, dz] = CORNERS[c];
+        corner[c] = values[at(i + dx, j + dy, k + dz)];
+        if (corner[c] < 0) inside++;
+      }
+      if (inside === 0 || inside === 8) continue;
+      point.set(0, 0, 0);
+      let crossings = 0;
+      for (const [a, b] of EDGES) {
+        if ((corner[a] < 0) === (corner[b] < 0)) continue;
+        const t = corner[a] / (corner[a] - corner[b]);
+        const [ax, ay, az] = CORNERS[a];
+        const [bx, by, bz] = CORNERS[b];
+        point.x += ax + (bx - ax) * t;
+        point.y += ay + (by - ay) * t;
+        point.z += az + (bz - az) * t;
+        crossings++;
+      }
+      point.divideScalar(crossings);
+      point.set(min.x + (i + point.x) * cell, min.y + (j + point.y) * cell, min.z + (k + point.z) * cell);
+      onto(near(i, j, k), point, cell, slope);
+      vertexOf[cellAt(i, j, k)] = positions.length / 3;
+      positions.push(point.x, point.y, point.z);
+      normals.push(slope.x, slope.y, slope.z);
     }
-    if (inside === 0 || inside === 8) continue;
-    point.set(0, 0, 0);
-    let crossings = 0;
-    for (const [a, b] of EDGES) {
-      if ((corner[a] < 0) === (corner[b] < 0)) continue;
-      const t = corner[a] / (corner[a] - corner[b]);
-      const [ax, ay, az] = CORNERS[a];
-      const [bx, by, bz] = CORNERS[b];
-      point.x += ax + (bx - ax) * t;
-      point.y += ay + (by - ay) * t;
-      point.z += az + (bz - az) * t;
-      crossings++;
-    }
-    point.divideScalar(crossings);
-    point.set(min.x + (i + point.x) * cell, min.y + (j + point.y) * cell, min.z + (k + point.z) * cell);
-    onto(near(i, j, k), point, cell, slope);
-    vertexOf[cellAt(i, j, k)] = positions.length / 3;
-    positions.push(point.x, point.y, point.z);
-    normals.push(slope.x, slope.y, slope.z);
   }
+  yield;
 
   // a quad across each grid edge the surface crosses, wound to face out of the shape
   const index: number[] = [];
@@ -116,6 +122,11 @@ export function surfaceNets(field: Field, box: Box3, cell: number): Net {
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), index: new Uint32Array(index) };
 }
 
+/** The surface of `field` within `box`, meshed on a grid of `cell` (m). */
+export function surfaceNets(field: Field, box: Box3, cell: number): Net {
+  return built(surfaceNetsSteps(field, box, cell));
+}
+
 /** the blocks of the grid sampled whole or not at all (cells a side), and how far from the surface a block's middle
  *  must be for the block to be left out (a share of the reach from its middle to its corners and on a cell: the
  *  field may say a distance a little more than it is) */
@@ -130,24 +141,27 @@ const REACH = 3;
  * grid whose middle is far from the surface is filled with the field there, whose sign is every point's in it: most of
  * a hand's box is air, and a hand sampled at every point took seconds.
  */
-function sampled(near: (i: number, j: number, k: number) => Field, min: Vec3, n: number[], cell: number):
-  Float32Array {
+function* sampledSteps(near: (i: number, j: number, k: number) => Field, min: Vec3, n: number[], cell: number):
+  Generator<void, Float32Array, undefined> {
   const [nx, ny, nz] = n;
   const values = new Float32Array(nx * ny * nz);
   const far = FAR_SHARE * (BLOCK * Math.sqrt(3) / 2 + 1) * cell;
   const half = BLOCK / 2;
-  for (let bk = 0; bk < nz; bk += BLOCK) for (let bj = 0; bj < ny; bj += BLOCK) for (let bi = 0; bi < nx; bi += BLOCK) {
-    const field = near(bi, bj, bk);
-    const middle = field(min.x + (bi + half) * cell, min.y + (bj + half) * cell, min.z + (bk + half) * cell);
-    const whole = Math.abs(middle) > far;
-    for (let k = bk; k < Math.min(bk + BLOCK + 1, nz); k++) {
-      for (let j = bj; j < Math.min(bj + BLOCK + 1, ny); j++) {
-        for (let i = bi; i < Math.min(bi + BLOCK + 1, nx); i++) {
-          const index = i + nx * (j + ny * k);
-          // (a block's last points are the next one's first: one sampled there is kept)
-          if (whole) {
-            if (values[index] === 0) values[index] = middle;
-          } else values[index] = field(min.x + i * cell, min.y + j * cell, min.z + k * cell);
+  for (let bk = 0; bk < nz; bk += BLOCK) {
+    if (bk > 0) yield;
+    for (let bj = 0; bj < ny; bj += BLOCK) for (let bi = 0; bi < nx; bi += BLOCK) {
+      const field = near(bi, bj, bk);
+      const middle = field(min.x + (bi + half) * cell, min.y + (bj + half) * cell, min.z + (bk + half) * cell);
+      const whole = Math.abs(middle) > far;
+      for (let k = bk; k < Math.min(bk + BLOCK + 1, nz); k++) {
+        for (let j = bj; j < Math.min(bj + BLOCK + 1, ny); j++) {
+          for (let i = bi; i < Math.min(bi + BLOCK + 1, nx); i++) {
+            const index = i + nx * (j + ny * k);
+            // (a block's last points are the next one's first: one sampled there is kept)
+            if (whole) {
+              if (values[index] === 0) values[index] = middle;
+            } else values[index] = field(min.x + i * cell, min.y + j * cell, min.z + k * cell);
+          }
         }
       }
     }

@@ -38,6 +38,7 @@ import { Sprites } from './sprites';
 import { Stage } from './stage';
 import { crowdHost } from './crowd';
 import { recording, Tape, TAPE } from './tape';
+import { uiDidRender } from './ui';
 
 export { TUNE, type Grade } from './globals';
 export type { FrameStats } from './core';
@@ -212,7 +213,7 @@ export class Bridge {
   lights(): string { return this.lit.report(); }
 
   /** The lamps' and the places' casting lights' shadows for the frame, drawn ahead of it. */
-  private lampsAhead(camera: PerspectiveCamera): void {
+  private lampsAhead(camera: PerspectiveCamera, shadowHeld: boolean): void {
     const add = (mesh: Mesh): void => this.addMesh(mesh);
     // (a lamp's shadow drawn ahead of the frame, whose own records are written over its casters')
     this.lampShadows.facesNow.still = this.lampShadows.facesNow.movers = 0;
@@ -223,7 +224,7 @@ export class Bridge {
     // (only where the level reads the lamps' shadows at all: drawn at Very low, where nothing read them, the
     // movers' faces were 12 passes a frame for nothing, a phone's GPU split from 15% outside the frame to 48%)
     const moving = TUNE.lampShadows > 0 && TUNE.points && lampShadowsAllowed();
-    this.lampShadows.moved(add, moving ? G.players.map((player) => player.obj) : []);
+    this.lampShadows.moved(add, moving ? G.players.map((player) => player.obj) : [], shadowHeld);
   }
 
   /** The frame's lights: the world's shown, and in the game's own world the shown place's (asked of the game) and the
@@ -253,7 +254,7 @@ export class Bridge {
     this.stage.show(world);
     this.draws.begin({ camera, arms: grade.arms ?? null, grade });
     this.lit.begin();
-    this.lampsAhead(camera);
+    this.lampsAhead(camera, !!grade.shadowHeld);
     this.stage.place();
     const placed = perfClock.now();
     core.freshViews();
@@ -273,7 +274,9 @@ export class Bridge {
     else this.lightCache.tell();
     this.seeKinds.write();
     const clear = writeGlobals(core.globals, world, camera, time, this.lit, grade);
-    this.levels.tell(grade, shadowSizeOf(this.lit.sun));
+    // (a frame whose sun casts no shadow — e.g. an offscreen portrait with a default 512 DirectionalLight — must keep
+    // the engine's current shadow map size so it never destroys and reallocates the main scene's 3072x3072 shadow maps)
+    this.levels.tell(grade, this.lit.sun?.castShadow ? shadowSizeOf(this.lit.sun) : 0);
     this.air.tell(grade.airCells ?? 0, apart, G.arena.place);
     this.marks.tell(apart);
     this.frameLook.tell(grade);
@@ -286,6 +289,7 @@ export class Bridge {
     // the scene the engine's own since #973, and "every mesh of the scene" read 0.0 ms on a phone)
     core.engine.hide_nodes(TUNE.scene <= 0);
     core.engine.render(TUNE.scene > 0 ? core.count : 0, core.boneFloats, clear[0], clear[1], clear[2]);
+    uiDidRender();
     if (core.tape && globalsSent) this.tapeFrame(core.tape, globalsSent, clear);
     const drawn = perfClock.now();
     const [draws, shadowDraws, objects, culled, triangles, gpuMs, gpuReads, gpuBusy, shadowTriangles, shadowsKept,

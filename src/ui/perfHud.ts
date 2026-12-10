@@ -121,7 +121,7 @@ function watchLongFrames(): void {
 export function initPerfHud(r: GameScreen): void {
   renderer = r;
   el = $('#perf');
-  gpuName = 'WebGPU';
+  gpuName = RUST.backend === 'webgl2' ? 'WebGL2' : 'WebGPU';
   el.onclick = copyReport;
   watchLongFrames();
   setPerfHudSize(keptPerfHudSize(), false);

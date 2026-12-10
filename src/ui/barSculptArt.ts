@@ -17,7 +17,8 @@ function canvasOf(pixels: Uint8ClampedArray, w: number, h: number): HTMLCanvasEl
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const context = canvas.getContext('2d');
+  // (CPU-backed like barPieceStore.ts and AtlasRows: avoids a GPU->CPU readback stall when blitted onto AtlasRows)
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   if (context) {
     const image = context.createImageData(w, h);
     image.data.set(pixels);

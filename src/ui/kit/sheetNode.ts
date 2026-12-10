@@ -80,6 +80,8 @@ export interface Node {
   kidsDirty?: boolean;
   /** whether this settled node received only a `class` attribute mutation (eligible for marks-only fast path) */
   classOnly?: boolean;
+  /** whether this node or any descendant was hovered/down on the last `showHovers` pass (O(1) skip for unhovered subtrees) */
+  hadHover?: boolean;
   /** the layout's and the look's fields it was last given, so a field no rule gives now is taken back */
   given: { box: string[]; look: string[] };
   /** the rules that matched it, for the key they matched by */

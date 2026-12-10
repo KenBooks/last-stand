@@ -186,7 +186,8 @@ fn place_hook(instance: u32, list: u32, p: ptr<function, Placed>) -> bool {
     let far = length(vec2f(away, m.c[7].x));
     let kept = max(min(pow(m.c[6].z / max(far, 0.01), m.c[6].w), 4.0), m.c[7].y);
     let at = vec2i(cell_at);
-    let level = min(countTrailingZeros(bitcast<u32>(at.x) | bitcast<u32>(at.y)), 3u);
+    let bits = bitcast<u32>(at.x) | bitcast<u32>(at.y);
+    let level = select(select(select(3u, 2u, (bits & 4u) != 0u), 1u, (bits & 2u) != 0u), 0u, (bits & 1u) != 0u);
     let most = pow(0.25, f32(level));
     let least = select(most * 0.25, 0.0, level == 3u);
     let rank = mix(least, most, fract(h.z * 3.17));

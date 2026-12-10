@@ -10,6 +10,7 @@ import { lampList, LAMPS_MOST } from '../core/lamps';
 import { heroCastersOf } from '../entities/models/heroAsOne';
 import type { Core } from './core';
 import { GLOBALS, projectionOf, TUNE } from './globals';
+import { RUST } from './index';
 
 /** what's nearer a lamp than this casts nothing (m): `NEAR` in world/lampAtlas.ts, `LAMP_NEAR` in the engine's lit.wgsl */
 const LAMP_NEAR = 0.3;
@@ -113,11 +114,16 @@ export class LampShadows {
    *  now, and a face's depth is laid out by how far its lamp reaches. */
   again(): void {
     this.drawn.clear();
+    this.moverKey = '';
     this.waiting = Array.from({ length: this.asked }, (_, lamp) => lamp);
   }
 
   /** the movers' faces that hold something drawn: cleared before they're left */
   private movedInto = new Set<number>();
+  /** last baked mover lamps key and mover poses, so stationary movers skip redundant 144 Hz face bakes */
+  private moverKey = '';
+  private moverPos: number[] = [];
+  private moverSkipped = 0;
   /** the lamps the movers stand by this frame, each with its map of them: `lights.ts` adds a light for each that
    *  takes away what the lamp lit where a mover stands between */
   taking: Taking[] = [];
@@ -127,9 +133,12 @@ export class LampShadows {
    * it, the movers alone drawn into six faces of their own, as far as the lamp's light reaches whole. The still
    * maps hold what stands still and are drawn once: a hero by a lamp cast no shadow from it (from play: "no shadows
    * from lights.... only shadow from moon"). `record` writes a mesh's record as a frame's walk would.
+   *
+   * With `hold` (a frame whose sun shadow is kept at 72 Hz on a 144 Hz screen), mover faces are kept while movers
+   * haven't jumped; when all movers stand still, faces refresh every 4th frame (~36 Hz for idle breathing), avoiding
+   * 5 redundant WebGL2 `bake_lamp_face` submissions (~1.3 ms/frame) while standing in the village.
    */
-  moved(record: (mesh: Mesh) => void, movers: readonly Node[]): void {
-    this.taking.length = 0;
+  moved(record: (mesh: Mesh) => void, movers: readonly Node[], hold = false): void {
     const by: { lamp: number; off: number }[] = [];
     for (let lamp = 0; lamp < this.asked && movers.length; lamp++) {
       const place = (1 + lamp * 2) * 4;
@@ -139,27 +148,60 @@ export class LampShadows {
       if (off < lampList[place + 3]) by.push({ lamp, off });
     }
     by.sort((a, b) => a.off - b.off);
+    const chosen = by.slice(0, MOVER_LAMPS);
+    const key = chosen.map((c) => c.lamp).join(',');
+    const poseLen = movers.length * 4;
+    if (key && key === this.moverKey && this.taking.length === chosen.length && this.moverPos.length === poseLen) {
+      let maxMove = 0, maxTurn = 0;
+      for (let i = 0; i < movers.length; i++) {
+        movers[i].getWorldPosition(centre);
+        const o = i * 4;
+        const dx = centre.x - this.moverPos[o], dy = centre.y - this.moverPos[o + 1], dz = centre.z - this.moverPos[o + 2];
+        maxMove = Math.max(maxMove, Math.hypot(dx, dy, dz));
+        maxTurn = Math.max(maxTurn, Math.abs(movers[i].rotation.y - this.moverPos[o + 3]));
+      }
+      const still = maxMove < 0.01 && maxTurn < 0.01;
+      const webglPace = RUST.backend === 'webgl2' && this.moverSkipped < 3 && maxMove < 0.15;
+      if ((still && this.moverSkipped < 11) || (hold && maxMove < 0.15) || webglPace) {
+        this.moverSkipped++;
+        return;
+      }
+    }
+    this.moverKey = key;
+    this.moverSkipped = 0;
+    this.moverPos.length = poseLen;
+    for (let i = 0; i < movers.length; i++) {
+      movers[i].getWorldPosition(centre);
+      const o = i * 4;
+      this.moverPos[o] = centre.x;
+      this.moverPos[o + 1] = centre.y;
+      this.moverPos[o + 2] = centre.z;
+      this.moverPos[o + 3] = movers[i].rotation.y;
+    }
+    this.taking.length = 0;
+    if (!chosen.length) return;
     const core = this.core, camera = this.camera;
-    for (const [k, { lamp }] of by.slice(0, MOVER_LAMPS).entries()) {
+    // (record movers once for all chosen lamps: every lamp sees the same hero meshes and bones)
+    core.count = core.boneFloats = 0;
+    // (a frame of its own to what's written once a frame: a skeleton's bones are written at its first mesh and
+    // found again by the frame's number. Written here and taken as written by the frame's own walk, which writes
+    // from the start again, a hero by a lamp was drawn by another skeleton's bones: his skin gone at some
+    // angles, his gear in the air)
+    core.frame++;
+    for (const mover of movers) {
+      if (!mover.visible) continue;
+      // (what casts the sun's shadow, by the bridge's own rule: a piece the quality cuts from casting casts none here)
+      mover.traverseVisible((part) => {
+        const mesh = part as Mesh;
+        if (mesh.isMesh && (mesh.castShadow || (TUNE.castAll > 0 && mesh.receiveShadow))) record(mesh);
+      });
+      for (const caster of heroCastersOf(mover)) {
+        if (caster.visible && caster.castShadow) record(caster);
+      }
+    }
+    for (const [k, { lamp }] of chosen.entries()) {
       const place = (1 + lamp * 2) * 4, reach = lampList[place + 3];
       at.fromArray(lampList, place);
-      core.count = core.boneFloats = 0;
-      // (a frame of its own to what's written once a frame: a skeleton's bones are written at its first mesh and
-      // found again by the frame's number. Written here and taken as written by the frame's own walk, which writes
-      // from the start again, a hero by a lamp was drawn by another skeleton's bones: his skin gone at some
-      // angles, his gear in the air)
-      core.frame++;
-      for (const mover of movers) {
-        if (!mover.visible) continue;
-        // (what casts the sun's shadow, by the bridge's own rule: a piece the quality cuts from casting casts none here)
-        mover.traverseVisible((part) => {
-          const mesh = part as Mesh;
-          if (mesh.isMesh && (mesh.castShadow || (TUNE.castAll > 0 && mesh.receiveShadow))) record(mesh);
-        });
-        for (const caster of heroCastersOf(mover)) {
-          if (caster.visible && caster.castShadow) record(caster);
-        }
-      }
       camera.far = reach;
       camera.updateProjectionMatrix();
       camera.position.copy(at);

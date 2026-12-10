@@ -22,6 +22,7 @@ export const engine_add_texture: (a: number, b: number, c: number, d: number, e:
 export const engine_add_texture_from: (a: number, b: any, c: number, d: number) => number;
 export const engine_add_volume: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const engine_asked_in_draw: (a: number, b: number) => void;
+export const engine_backend: (a: number, b: number) => void;
 export const engine_bake_lamp_face: (a: number, b: number, c: number, d: number) => void;
 export const engine_bake_lights: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
 export const engine_bake_step: (a: number) => number;
@@ -310,12 +311,12 @@ export const swarmsimulation_step: (a: number, b: number, c: number, d: number, 
 export const windfield_count: (a: number) => number;
 export const windfield_draw: (a: number, b: number, c: number, d: number) => void;
 export const windfield_home: (a: number, b: number, c: number, d: number, e: number) => void;
-export const __wasm_bindgen_func_elem_1384: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_1384_307: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_1384_308: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_2539: (a: number, b: number, c: number, d: any) => void;
-export const __wasm_bindgen_func_elem_2564: (a: number, b: number, c: any, d: any) => void;
-export const __wasm_bindgen_func_elem_1389: (a: number, b: number, c: any) => void;
+export const __wasm_bindgen_func_elem_1394: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_1394_308: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_1394_309: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_2883: (a: number, b: number, c: number, d: any) => void;
+export const __wasm_bindgen_func_elem_2908: (a: number, b: number, c: any, d: any) => void;
+export const __wasm_bindgen_func_elem_1391: (a: number, b: number, c: any) => void;
 export const __wbindgen_export: (a: number, b: number) => number;
 export const __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_export3: (a: number, b: number, c: number) => void;
