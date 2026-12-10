@@ -1020,7 +1020,8 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     // (eased back level when the shot is cut off, a channel let go mid-volley: dropped at once, the arrow through the eyes
     // jumped 37 px in a frame)
     const pitch = lastPitch = shooting ? a.pitch ?? 0 : damp(lastPitch, 0, PITCH_BACK, dt);
-    j.chest.rotation.z += pitch * 0.6 * aim; j.spine.rotation.z += pitch * 0.25 * aim;
+    const lean = Math.max(-0.6, pitch);
+    j.chest.rotation.z += lean * 0.6 * aim; j.spine.rotation.z += lean * 0.25 * aim;
     // (the trunk a little forward over the stride, the head held up against it: at 0.1, with the whole body leant into the
     // speed by the leg IK, the trunk leant 16 degrees at a run, a runner's 12)
     j.spine.rotation.x += st.move * 0.06; j.neck.rotation.x -= st.move * 0.06;

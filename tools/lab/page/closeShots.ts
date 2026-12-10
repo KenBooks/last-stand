@@ -120,6 +120,25 @@ export async function pointBlankShots(lab: Lab, options: ShotsOptions): Promise<
       if (damage <= 0 && options.canary) caught++;
     }
   }
+  for (const view of options.views) {
+    await lab.setup({ ...options.fixture, at: SPOT, facing: Math.PI / 2, yaw: 0, view, fresh: false });
+    clearEnemies();
+    const hero = G.player;
+    hero.cooldowns.clear();
+    hero.energy = hero.stats.maxEnergy;
+    const ground = hero.pos.clone();
+    ground.x += 0.85;
+    ground.y = groundHeight(ground.x, ground.z);
+    await drawAt(lab, ground);
+    const path = laserPaths()[0];
+    const endpoint = path?.end?.distanceTo(ground) ?? Infinity;
+    const far = Math.hypot(input.ground.x - ground.x, input.ground.z - ground.z);
+    const rise = path?.end && path.pts.length ? path.pts[0].y - path.end.y : 0;
+    lines.push(`${view} ground at 0.85 m: ray ${far.toFixed(2)} m off, preview ${endpoint.toFixed(2)} m off, ${rise.toFixed(2)} m down`);
+    if (input.foe || far > 0.07) problems.push(`${view}: the real aim ray did not reach the nearby ground`);
+    if (endpoint > 0.2 || rise < 0.65) problems.push(`${view}: the bow preview could not shoot down to the nearby ground`);
+    await lab.step(LAND_FRAMES, () => letGo(ground));
+  }
   if (options.canary && caught !== options.views.length * 2) problems.push('the point-blank canary was found hurt');
   return { text: lines.join('\n'), problems };
 }

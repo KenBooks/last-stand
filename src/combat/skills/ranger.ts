@@ -37,9 +37,8 @@ import { queryFoeBox } from '../../world/foeGrid';
 const _loosedFoes: Enemy[] = [];
 
 export const GRAVITY = 9.81;
-/** a shot goes through the point aimed at, as though it were no nearer than NEAR (m), no steeper than MAX_PITCH (rad: out
- *  of the draw's reach it falls short) and no further down than MIN_PITCH */
-const NEAR = 0.5, MIN_PITCH = -0.6;
+/** The drawn pose uses a stable reference and has a finite downward range. The flying arrow can go straight down. */
+const POSE_NEAR = 0.5, POSE_DOWN = -1.35;
 export const MAX_PITCH = 0.6;
 export const FWD = new Vec3(0, 0, 1);
 const _v = new Vec3(), _p = new Vec3(), _d = new Vec3(), _e = new Vec3(), _n = new Vec3();
@@ -68,22 +67,16 @@ export const streakMat = streakOf(0xe6efc4, 2.2);
 /** The angle above level (the lower of the two arcs) that takes an arrow at `v` from `from` through `target`, the point
  *  aimed at (`y` its height over the floor under it): the floor, a log, a foe's head, whatever was under the aim (aimed at
  *  a man's chest over the floor, a log was shot over and a shot at the floor flew on). No steeper than MAX_PITCH (out of
- *  the draw's reach it falls short) and no further down than MIN_PITCH (the pose's reach). */
-export function launchPitch(from: Vec3, target: Vec3, v: number, minPitch = MIN_PITCH, near = NEAR): number {
+ *  the draw's reach it falls short). The pose supplies its own distance and downward limits. */
+export function launchPitch(from: Vec3, target: Vec3, v: number, minPitch = -Math.PI / 2, near = 0.001): number {
   const d = Math.max(near, Math.hypot(target.x - from.x, target.z - from.z)), h = groundHeight(target.x, target.z) + target.y - from.y;
   const v2 = v * v, disc = v2 * v2 - GRAVITY * (GRAVITY * d * d + 2 * h * v2);
   return disc < 0 ? MAX_PITCH : clamp(Math.atan((v2 - Math.sqrt(disc)) / (GRAVITY * d)), minPitch, MAX_PITCH);
 }
 
-/** A raised contact can be beside or below the bow at close range. Use its actual heading and drop
- *  for the arrow and preview. The pose and ground aim keep their existing reach limits. */
-function releaseAngles(player: Player, origin: Vec3, target: Vec3, speed: number): {
-  yaw: number; pitch: number;
-} {
-  const contact = target.y > 0;
-  const yaw = contact ? Math.atan2(target.x - origin.x, target.z - origin.z) : player.shotHeading(origin, target);
-  const pitch = contact ? launchPitch(origin, target, speed, -Math.PI / 2, 0.001) : launchPitch(origin, target, speed);
-  return { yaw, pitch };
+/** The preview and arrow share the ballistic aim, including a steep shot at the floor. */
+function releaseAngles(origin: Vec3, target: Vec3, speed: number): { yaw: number; pitch: number } {
+  return { yaw: Math.atan2(target.x - origin.x, target.z - origin.z), pitch: launchPitch(origin, target, speed) };
 }
 
 /**
@@ -97,9 +90,9 @@ function releaseAngles(player: Player, origin: Vec3, target: Vec3, speed: number
  */
 const SHOT_FROM = tunable('shotFrom', { ahead: 0.55, side: -0.1, up: 1.58, steady: 1 });
 
-/** The point the pose's shot is aimed from (`SHOT_FROM`); through the eyes, the arrow in view as before. */
+/** The point the pose's shot is aimed from (`SHOT_FROM`). */
 export function shotFrom(player: Player): Vec3 {
-  if (!SHOT_FROM.steady || player.eyes) return player.castPoint;
+  if (!SHOT_FROM.steady) return player.castPoint;
   const facing = player.facing, sin = Math.sin(facing), cos = Math.cos(facing);
   const { ahead, side, up } = SHOT_FROM;
   return new Vec3(player.pos.x + ahead * sin + side * cos, player.obj.position.y + up, player.pos.z + ahead * cos - side * sin);
@@ -112,7 +105,7 @@ export function shotFrom(player: Player): Vec3 {
  * cast from the arrow) found no face before it, and the arrow and its aim preview went on through the prop (from
  * Victor on #640: "laser goes through, it should not"; `lab bowprop`).
  */
-export function loosedFrom(player: Player): Vec3 {
+export function loosedFrom(player: Player, target?: Vec3): Vec3 {
   const arrow = player.castPoint, bx = player.pos.x, bz = player.pos.z, dx = arrow.x - bx, dz = arrow.z - bz;
   for (const o of G.arena.obstacles) {
     if (o.h <= arrow.y) continue;
@@ -136,6 +129,11 @@ export function loosedFrom(player: Player): Vec3 {
     }
   }
   _loosedFoes.length = 0;
+  if (target) {
+    const tx = target.x - bx, tz = target.z - bz;
+    // The nocked arrow can already be beyond a ground point at the ranger's feet.
+    if (dx * tx + dz * tz >= tx * tx + tz * tz) return _loosed.set(bx - dx * back, arrow.y, bz - dz * back);
+  }
   return arrow;
 }
 const _loosed = new Vec3();
@@ -329,8 +327,9 @@ function flightPath(origin: Vec3, dir: Vec3, v: number, radius: number, pierce: 
  *  (no weaker than the least draw, as it would leave), shown through `fx/aimLaser`. */
 function previewShot(player: Player, def: BowDef, k: number, radius: number, pierce: boolean): void {
   if (!player.local) return;
-  const origin = loosedFrom(player).clone(), target = player.shotAim, v = arrowSpeed(def, Math.max(k, def.minDraw ?? 0));
-  const { yaw, pitch } = releaseAngles(player, origin, target, v);
+  const target = player.shotAim, origin = loosedFrom(player, target).clone();
+  const v = arrowSpeed(def, Math.max(k, def.minDraw ?? 0));
+  const { yaw, pitch } = releaseAngles(origin, target, v);
   const paths = [];
   for (let i = 0; i < def.missiles; i++) paths.push(flightPath(origin, shotDir(yaw + (i - (def.missiles - 1) / 2) * def.spread, pitch), v, radius, pierce));
   showLaser(paths);
@@ -403,9 +402,9 @@ export function chargingShot(player: Player, def: BowDef, k: number, radius = 0.
 export function loosing(player: Player, def: BowDef, target: Vec3, power: number): {
   origin: Vec3; v: number; pull: number; yaw: number; pitch: number;
 } {
-  const origin = loosedFrom(player).clone(), pull = pullAt(power), v = arrowSpeed(def, power);
+  const origin = loosedFrom(player, target).clone(), pull = pullAt(power), v = arrowSpeed(def, power);
   drawnTo.delete(player);
-  return { origin, v, pull, ...releaseAngles(player, origin, target, v) };
+  return { origin, v, pull, ...releaseAngles(origin, target, v) };
 }
 
 /** What an arrow loosed by `looseArrow` does besides its own strike. */
@@ -443,7 +442,7 @@ export function looseArrow(
 
 export const bowShot: InstantSkill = {
   anim: 'bow', warm: warmArrows, cutsVines: true,
-  pitch: (player, def, k, target) => launchPitch(shotFrom(player), target, arrowSpeed(def as BowDef, k)),
+  pitch: (player, def, k, target) => launchPitch(shotFrom(player), target, arrowSpeed(def as BowDef, k), POSE_DOWN, POSE_NEAR),
   hits(rawDef) {
     const def = rawDef as BowDef;
     const arrows = def.missiles > 1 ? `${def.missiles} arrows, ` : '';
@@ -486,11 +485,11 @@ export const piercingShot: InstantSkill = {
     drawSound(player, def as BowDef, k);
   },
   cast(player, rawDef, target, power) {
-    const def = rawDef as BowDef & Needs<'falloff'>, origin = loosedFrom(player).clone(), pull = pullAt(power), v = arrowSpeed(def, power);
+    const def = rawDef as BowDef & Needs<'falloff'>, origin = loosedFrom(player, target).clone(), pull = pullAt(power), v = arrowSpeed(def, power);
     const full = power >= FULL_DRAW;
     drawnTo.delete(player);
     const damage = def.damage * pull * pull * (full ? 1 + (def.fullBonus ?? 0) : 1), knock = (def.knock ?? 0) * pull;
-    const { yaw, pitch } = releaseAngles(player, origin, target, v);
+    const { yaw, pitch } = releaseAngles(origin, target, v);
     const dir = shotDir(yaw, pitch);
     const mesh = borrowProjectileMesh(arrowGeometry(), arrowMat, 'projectile');
     mesh.scale.setScalar(1);
