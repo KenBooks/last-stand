@@ -289,7 +289,7 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   sheet's `paint`, its glyph where it has no painting), name, words, its key and what it displaced (still in his
   book), Next; then how to change skills, by the mouse or by touch as the input in hand is, Got it. Escape goes on from
   the first step, so the second is always seen. `?go=win` on PR 1286's preview wins the Trial at once and forgets
-  the earning first, a stand-in on key 3 where the class's skill isn't in the build (`game/pr1286Go.ts`). `lab ui
+  the earning first (`game/pr1286Go.ts`). `lab ui
   --states skillEarned,skillEarnedHow,skillEarnedTouch` (the touch one: buttons a finger's height, no mouse words),
   `lab trialreward` (the card after a real win).
 - `screens/trials/`: the Waking Stone's card in the stone chamber (`game/trialsQuest.ts`'s `trialStone`): the class's trial by name (`data/trials.ts`'s `TRIALS`), what waits below and what it earns, Begin (the trial isn't open yet: part 2, said in the card) and Leave; Enter or Space begins, Escape or Leave puts it away (a dialog, `ui/dialogs.ts`). In the modals' frame at `--ui`, its buttons a finger's height on touch, its picture smaller on a short screen. The quest panel shows the quest from its start till the stone is touched (`questTracker.ts`'s `shows`: Hollis's hunt first while it's on). `lab trials --screens 1920x1080@1,844x390@3` holds it within the window. The engine draws it from `trialsSheet.ts`, rule for rule from `_trials.scss` (a change to its look goes in both); `lab ui --states trials` holds it drawn, no page paints (`check:kit` asks every screen for its state).
