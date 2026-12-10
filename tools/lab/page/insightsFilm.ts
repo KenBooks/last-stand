@@ -8,6 +8,7 @@ import type { Lab, Pictured } from './lab';
 import { G } from '../../../src/state';
 import { goTo } from '../../../src/game/village';
 import { studying } from '../../../src/game/study';
+import { readAtBook } from './insightsWalk';
 import { readerOf, standWorld } from '../../../src/game/studyBooks';
 import { study } from '../../../src/world/studyBooks';
 import { viewAs } from './houses';
@@ -79,6 +80,7 @@ export async function filmStudy(lab: Lab, who: string): Promise<Pictured[]> {
       const at = standWorld(s.src);
       goTo(at.x, at.z);
     }
+    readAtBook();
     const label = `film-${who}-${String(t / EVERY).padStart(3, '0')}`;
     if (s.phase !== beat) {
       beat = s.phase;

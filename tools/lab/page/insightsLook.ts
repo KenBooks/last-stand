@@ -15,6 +15,7 @@ import { G } from '../../../src/state';
 import * as renderer from '../../../src/core/renderer';
 import { goTo } from '../../../src/game/village';
 import { leaveStudy, studyPlant, studying } from '../../../src/game/study';
+import { readAtBook } from './insightsWalk';
 import { dropReaders, readerOf, sourcePlant, standWorld } from '../../../src/game/studyBooks';
 import type { Source } from '../../../src/game/studyBooks';
 import { intoView } from './insightsEyes';
@@ -252,6 +253,7 @@ async function readFrom(lab: Lab, start: Start, begin: () => boolean, mouse: boo
       const at = standWorld(s.src);
       goTo(at.x, at.z);
     }
+    readAtBook();
     if (s.phase !== 'walk' && took < 0) took = f;
     const move = took < 0 ? null : moveAt(f - took);
     if (mouse && move && (move.dx || move.dy)) moveBy(move.dx, move.dy);

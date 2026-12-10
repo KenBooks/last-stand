@@ -6,7 +6,7 @@ import type { Lab } from './lab';
 import { G } from '../../../src/state';
 import { outsideOf } from '../../../src/data/houses';
 import { HERO_RADIUS } from '../../../src/data/balance';
-import { beginStudy, leaveStudy, studying, type Study } from '../../../src/game/study';
+import { askRead, beginStudy, leaveStudy, studyAction, studying, type Study } from '../../../src/game/study';
 import { heroSpots } from '../../../src/game/studyBooks';
 import { objectNear, villageObject } from '../../../src/game/village';
 import { enterRoom } from '../../../src/game/rooms';
@@ -22,6 +22,12 @@ export const SETTLE = 10;
 export const WALK_MOST = 3000;
 /** the foe studied */
 export const FOE: EnemyId = 'imp';
+
+/** Read asked for once he's at his book, as E there would (the study takes no book up by itself): called each
+ *  frame of a walk to a book. */
+export function readAtBook(): void {
+  if (studyAction() === 'read') askRead();
+}
 
 /** The hero put at (x, z), facing `facing`, and let settle. */
 export async function stand(lab: Lab, x: number, z: number, facing: number): Promise<void> {

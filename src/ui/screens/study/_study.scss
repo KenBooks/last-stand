@@ -10,18 +10,27 @@
  *  --ui of 0.5 to 0.6 took the list's 13 px to 7: "small and dim", from Kenneth's play) */
 @function readable($v, $least) { @return max(#{$v}, calc(#{$least} / var(--ui, 1))); }
 
-/** the list's columns, its heads' and every row's: each may shrink (a column at its words' width, as `1fr` alone is,
- *  pushed the box past the window's edge at Kenneth's UI scale: "Leave" and the books' column cut off) */
-$sd-cols: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1.3fr);
+/** the list's cards across a wide box (one on a narrow screen), and the gap between them */
+$sd-across: 2;
+$sd-gap: 6px;
 
 // (in the window's units over --ui: the box is zoomed by it, and its 94vw was 94% of the window times the UI's scale)
-.sd-box { width: min(760px, calc(94vw / var(--ui, 1))); max-height: calc(94vh / var(--ui, 1)); display: flex;
-  flex-direction: column; gap: 8px; text-align: left; }
+.sd-box { position: relative; width: min(760px, calc(94vw / var(--ui, 1))); max-height: calc(94vh / var(--ui, 1));
+  display: flex; flex-direction: column; gap: 8px; text-align: left; }
+// (the title and the tabs on one line, the line under them; the X in the top right, as the curio spot's)
+.sd-head { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 20px; padding-right: 40px;
+  border-bottom: 1px solid rgba($frame, .45); }
+.sd-head .sm-title { line-height: 1.1; padding-bottom: 4px; }
+.sd-x { position: absolute; top: 6px; right: 8px; width: 34px; height: 34px; padding: 0 0 2px; font: 700 26px/1 sans-serif;
+  display: grid; place-items: center; background: #a3241c; border: 2px solid #4a120d; border-radius: 6px;
+  color: #fbf1d6; box-shadow: 0 2px 6px rgba(0, 0, 0, .45); cursor: $cursor-hand; z-index: 1; }
+.sd-x:hover, .sd-x:focus-visible { background: #c02c22; color: #fff; }
+body.touch .sd-x { width: calc(44px / var(--ui, 1)); height: calc(44px / var(--ui, 1)); top: 2px; right: 4px; }
 .sd-sub { margin: 0; font-size: readable(15px, 12px); color: var(--ink); font-style: italic; text-align: center; }
 .sd-note { margin: 0; font-size: readable(13px, 11px); color: var(--ink-dim); text-align: center; }
 // --- the tabs along the top, and the two panels laid in one cell: the one not shown hidden, not taken out, so the
 // window keeps the larger's height and width on either tab ---
-.sd-tabs { display: flex; justify-content: center; gap: 6px; border-bottom: 1px solid rgba($frame, .45); }
+.sd-tabs { display: flex; gap: 6px; }
 .sd-tab { display: flex; align-items: center; gap: 8px; min-width: 150px; justify-content: center; padding: 6px 16px;
   margin-bottom: -1px; font: 700 readable(16px, 13px) var(--font-display); letter-spacing: .04em; color: var(--ink-dim);
   cursor: $cursor-hand; background: rgba(255, 255, 255, .03); border: 1px solid rgba($frame, .35);
@@ -37,13 +46,14 @@ body.touch .sd-tab .k { display: none; }
 .sd-panel { grid-area: 1 / 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .sd-panel.off { visibility: hidden; }
 // (the scrollbar the game's other lists have: thin, in the frame's gold on the panel)
-.sd-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: calc(52vh / var(--ui, 1)); overflow-y: auto;
+.sd-list { display: grid; grid-template-columns: repeat($sd-across, minmax(0, 1fr)); gap: $sd-gap;
+  max-height: calc(70vh / var(--ui, 1)); overflow-y: auto;
   padding-right: 4px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba($frame, .55) $panel; }
-// (the heads and each row the same columns: name, bonus, time, what's left)
-.sd-cols, .sd-foe { display: grid; grid-template-columns: $sd-cols; align-items: center; column-gap: 8px; }
-.sd-cols { padding: 0 17px 0 13px; font-size: readable(11px, 10px); text-transform: uppercase; letter-spacing: .06em;
-  color: var(--ink-dim); white-space: nowrap; }
-.sd-cols span:last-child { text-align: right; }
+@media (max-width: 560px) { .sd-list { grid-template-columns: minmax(0, 1fr); } }
+// (each card two lines: its name and what's left of it, then its bonus and its time)
+.sd-foe { display: flex; flex-direction: column; gap: 2px; }
+.sd-line { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; }
+.sd-name, .sd-time { flex: 1 1 0; min-width: 0; }
 .sd-foe {
   min-height: 44px; padding: 5px 12px; text-align: left; color: var(--ink); background: rgba(255, 255, 255, .05);
   border: 1px solid rgba($frame, .35); border-radius: 3px; cursor: $cursor-hand; font-variant-numeric: lining-nums tabular-nums; }
@@ -57,8 +67,11 @@ body.touch .sd-tab .k { display: none; }
 // (the line over Study, its one line's room kept whether it says anything or not: "Select a foe to study" as it's
 // pressed with none picked, so nothing moves as it comes: one line exactly, its height its line's, empty or not; at
 // 1.2em under the page's taller line it grew 8 px as words came)
-.sd-said { height: 1.4em; margin: 0; line-height: 1.4; text-align: center; font-size: readable(15px, 12px); color: #ffb27a;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+// (beside Study, at its left, two lines' room kept; over it on a narrow screen)
+.sd-said { flex: 1 1 0; height: 2.8em; margin: 0; line-height: 1.4; text-align: right; font-size: readable(15px, 12px);
+  color: #ffb27a; overflow: hidden; display: flex; align-items: center; justify-content: flex-end; }
+.sd-pad { flex: 1 1 0; }
+@media (max-width: 560px) { .sd-go-row { flex-wrap: wrap; } .sd-said { flex-basis: 100%; justify-content: center; } }
 .sd-row { display: flex; justify-content: center; align-items: center; gap: 16px; }
 .sd-go { min-width: 220px; }
 body.touch .sd-foe { min-height: 44px; }
@@ -208,14 +221,6 @@ body.touch .in-toggle { height: max(40px, #{ui(28px)}); }
   .sd-sub { display: none; }
   .sd-list { max-height: 48vh; }
   .sd-note { display: none; }
-  .sd-cols, .sd-foe { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); }
-}
-// --- an upright narrow screen: the time and state under the name ---
-@media (max-width: 560px) {
-  .sd-foe { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto; row-gap: 2px; }
-  .sd-cols { display: none; }
-  .sd-time { grid-column: 1; grid-row: 2; }
-  .sd-state { grid-column: 2 / 4; grid-row: 2; }
 }
 
 // --- a foe's card beside the list while a row is hovered, focused or held (ui/screens/study/foeCard.ts): one size

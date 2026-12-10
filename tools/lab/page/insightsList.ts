@@ -1,21 +1,31 @@
-// `lab insights`'s reads of the scroll shelf's list (#964; ui/screens/study/): the whole box inside the window, each
-// of its columns' heads over its rows' cells, and a foe's card beside it as a row is hovered or held by a finger: the
-// right foe's, inside the window, clear of the row and gone as the pointer leaves. From Kenneth's play: the list ran
-// off the window's right ("…and you s", "3 books, ~3", Leave past its edge), and "a hover card" with the foe.
-import { realWait, type Lab, type Pictured, boxOf, revealOf } from './lab';
+// `lab insights`'s reads of the scroll shelf's list (#964; ui/screens/study/): the whole box inside the window, its
+// foes as cards two across on a wide screen, each card's words inside it, the whole list shown without a scroll on a
+// desktop, and a foe's card beside it as a row is hovered or held by a finger: the right foe's, inside the window,
+// clear of the row and gone as the pointer leaves. From Kenneth's play: the list ran off the window's right ("…and you
+// s", "3 books, ~3", Leave past its edge), and "a hover card" with the foe; from Victor's: "display the list as
+// cards... then we might not need scroll at all, on desktop anyway".
+import { realWait, type Lab, type Pictured, boxOf, revealOf, scrollMoreOf } from './lab';
 import { wordsCut } from '../../../src/ui/kit/press';
 import { followAll } from '../../../src/ui/kit/sheetDirty';
 import { Vec3 } from './sceneApi.ts';
 import { G } from '../../../src/state';
 import { HOUSES } from '../../../src/data/houses';
 import { cardPlant, foeCardShown } from '../../../src/ui/screens/study/foeCard';
+import { studyListPlant } from '../../../src/ui/screens/study/studySheet';
 
 /** how far past the window's edge a box may be measured and still be in it (css px: the browser's rounding) */
 const EDGE = 1;
 /** how long a finger is held on a row for its card (ms: past the card's own hold) */
 const HELD_MS = 600;
-/** how far a column's head may stand off its cells' start (css px) */
-const COLUMN_SLACK = 2;
+/** a desktop's window, where the whole list is shown without a scroll (css px: wider than a narrow screen's one
+ *  card across, taller than a short screen) */
+const DESKTOP = { wide: 900, tall: 700 };
+/** the list's scroll past what it shows that still counts as none (css px: the browser's rounding) */
+const NO_SCROLL = 2;
+/** the least width a card's words may be drawn in (css px): less, they're drawn nowhere */
+const WORDS_LEAST = 8;
+/** frames for the kit to lay the list out again (a plant, and the list as it was after) */
+const LAID = 2;
 
 const el = (s: string): HTMLElement => document.querySelector<HTMLElement>(s)!;
 
@@ -27,18 +37,28 @@ const inWindow = (r: DOMRect): boolean =>
 const overlap = (a: DOMRect, b: DOMRect): boolean =>
   a.left < b.right - EDGE && b.left < a.right - EDGE && a.top < b.bottom - EDGE && b.top < a.bottom - EDGE;
 
-/** The list's box, its buttons and every row's cells inside the window, and its columns' heads over their cells. */
-export function listFits(lines: string[], problems: string[], canary = false): void {
-  // (the canary: the list's old styles, its box 94vw though zoomed by --ui and its columns as wide as their words)
+/** The list's box, its buttons and every card's words inside the window, the cards two across on a wide screen
+ *  and the whole list shown without a scroll on a desktop. */
+export async function listFits(lab: Lab, lines: string[], problems: string[], canary = false): Promise<void> {
+  // (the canaries: the box 94vw though zoomed by --ui, its words let overrun, and the cards one across as the rows
+  // were, which a desktop's list must scroll for)
   const old = canary ? document.head.appendChild(document.createElement('style')) : null;
   if (old) {
     old.textContent = '#study .sd-box { min-width: calc(94vw * 1.3) !important; max-width: none !important; }'
-      + ' #study .sd-foe { grid-template-columns: minmax(0, 2.2fr) 1.2fr .9fr 1.3fr 1.3fr !important; }'
-      + ' #study .sd-foe > span { overflow: visible !important; text-overflow: clip !important; }';
+      + ' #study .sd-line > span { overflow: visible !important; text-overflow: clip !important; }';
   }
+  studyListPlant.oneAcross = canary;
+  studyListPlant.linesShrunk = canary;
+  followAll();
+  // (read as the kit draws it after the plant: read in the same frame, the list's layout was the frame before's)
+  await lab.step(LAID);
   try {
     readFit(lines, problems);
   } finally {
+    studyListPlant.oneAcross = false;
+    studyListPlant.linesShrunk = false;
+    followAll();
+    await lab.step(LAID);
     // (the kit follows its screens' own elements, not a style put in the page's head and taken out again: left so,
     // it drew the list as wide as the plant made it, and the card's hover after aimed at a row 339 px off the window)
     if (old) {
@@ -53,7 +73,7 @@ function readFit(lines: string[], problems: string[]): void {
   const parts = ['.sd-box', '.sd-go', '.sd-close', '.sd-sub', '.sd-list'].map((s) => el(`#study ${s}`));
   // (the cells of the rows the list shows: those scrolled out of it lie past its foot, under the window's edge)
   const shows = boxOf(el('#study .sd-list'));
-  const cells = [...document.querySelectorAll<HTMLElement>('#study .sd-foe > span')].filter((c) => {
+  const cells = [...document.querySelectorAll<HTMLElement>('#study .sd-foe .sd-line > span')].filter((c) => {
     const r = boxOf(c);
     return c.offsetParent && r.bottom > shows.top && r.top < shows.bottom;
   });
@@ -62,24 +82,43 @@ function readFit(lines: string[], problems: string[]): void {
   // (a cell whose words overrun it, cut by nothing: the old columns pushed the box wider than the window)
   const cut = (c: HTMLElement) => getComputedStyle(c).textOverflow === 'ellipsis';
   const overrun = cells.filter((c) => wordsCut(c) && !cut(c));
-  const heads = [...document.querySelectorAll<HTMLElement>('#study .sd-cols > span')].filter((h) => h.offsetParent);
-  const row = document.querySelector<HTMLElement>('#study .sd-foe');
-  const rowCells = row ? [...row.children].filter((c) => (c as HTMLElement).offsetParent) as HTMLElement[] : [];
-  const apart = heads.filter((h, i) => {
-    const cell = rowCells[i];
-    if (!cell) return false;
-    const [hr, cr] = [boxOf(h), boxOf(cell)];
-    // (the last column's head stands at its right, as its cells do)
-    return i === heads.length - 1 ? Math.abs(hr.right - cr.right) > 14 : Math.abs(hr.left - cr.left) > COLUMN_SLACK;
-  });
+  // (words given no room are drawn nowhere: the cards' names once, an ellipsis excusing them as cut)
+  const unseen = cells.filter((cell) => cell.textContent && boxOf(cell).width < WORDS_LEAST);
+  const strays = cells.filter((cell) => !within(boxOf(cell), boxOf(cell.closest<HTMLElement>('.sd-foe')!)));
+  const across = cardsAcross();
+  const scroll = scrollMoreOf(el('#study .sd-list'));
   const box = boxOf(parts[0]);
   lines.push(`the list at ${innerWidth}x${innerHeight}: its box ${Math.round(box.width)} css px wide at `
     + `${Math.round(box.left)}..${Math.round(box.right)}, ${outside.length} parts outside the window, `
-    + `${overrun.length} `
-    + `cells overrun, ${apart.length} column heads off their cells`);
+    + `${overrun.length} words overrun, ${unseen.length} given no room, ${strays.length} outside their cards, `
+    + `${across} cards across, ${Math.round(scroll)} css px to scroll`);
+  if (unseen.length) {
+    const named = unseen.slice(0, 3).map((cell) => `"${cell.textContent}"`).join(', ');
+    problems.push(`${unseen.length} of the list's words are given no room and drawn nowhere (${named})`);
+  }
   if (outside.length) problems.push(`${outside.length} parts of the scroll shelf's list lie outside the window`);
-  if (overrun.length) problems.push(`${overrun.length} of the list's cells overrun their columns`);
-  if (apart.length) problems.push(`${apart.length} of the list's column heads stand off their cells`);
+  if (overrun.length) problems.push(`${overrun.length} of the list's words overrun their room`);
+  if (strays.length) problems.push(`${strays.length} of the list's words lie outside their foe's card`);
+  const desktop = innerWidth >= DESKTOP.wide && innerHeight >= DESKTOP.tall;
+  if (innerWidth >= DESKTOP.wide && across < 2) {
+    problems.push(`the list's cards stand ${across} across on a wide screen`);
+  }
+  if (desktop && scroll > NO_SCROLL) {
+    problems.push(`a desktop's list scrolls ${Math.round(scroll)} css px: some foes are out of sight`);
+  }
+}
+
+/** Whether box `inner` lies inside box `outer`. */
+const within = (inner: DOMRect, outer: DOMRect): boolean =>
+  inner.left >= outer.left - EDGE && inner.right <= outer.right + EDGE
+  && inner.top >= outer.top - EDGE && inner.bottom <= outer.bottom + EDGE;
+
+/** How many of the list's cards stand in its first row, as drawn. */
+function cardsAcross(): number {
+  const cards = [...document.querySelectorAll<HTMLElement>('#study .sd-foe')].map((card) => boxOf(card));
+  if (!cards.length) return 0;
+  const top = cards[0].top;
+  return cards.filter((card) => Math.abs(card.top - top) <= EDGE).length;
 }
 
 /** how many frames the card's picture is waited for (the guide makes it behind the lobby, a piece a frame) */

@@ -40,10 +40,17 @@ Read before changing the study, its books, the reading pose or the Insights. Pat
   (`outline`, `ui/overlay/outline.ts`, white as a seat's) and the overlay's marker "Book N of M" over it, no glow,
   light or emissive on it or its neighbours (from Kenneth: "too much glowing, just highlight book instead", "highlight
   meaning outline"; it glowed, breathing at 2.2 s, under a pooled light with motes rising, which lit the books beside it). From Kenneth: the player walks there
-  himself. Within `ARRIVE.near` of its reading place he stops where his own steps stop him and turns to the book (never
-  pulled onto the place: below), his weapon put away (`setGear` on his model alone, his gear unchanged), takes it up,
-  reads it for its share of the reading while the tracker at the screen's top shows its fact, and puts it back; the
-  next is lit somewhere else. The last read, the Insight is learnt as he begins to put that book back (`learnNow`), and "Insight learnt" slides
+  himself. Within `READ.reach` (1.1 m) of its reading place E Read is offered (the marker over the book says it, in
+  the village's objects' own prompt; on touch the Use button and the tracker's Read; from Victor's play: "reading a
+  book should be an (E) Read and not automatic"): taken up by itself, the book came as he walked by. E walks him the
+  rest of the way (`walkToBook`), where he stops where his own steps stop him and turns to the book (never pulled
+  onto the place: below), his weapon put away (`setGear` on his model alone, his gear unchanged), takes it up, reads
+  it for its share of the reading while the tracker at the screen's top shows its fact and a bar of how far through
+  the study he is (`studyShare`, the book's share as he reads it; "we need to display study progress while reading"),
+  and puts it back; the next is lit somewhere else. E with the book up puts it back unread (`putBackUnread`, the
+  tracker's Put back too; "it should be possible to interrupt reading and put it back"): the study goes on, the same
+  book lit again, the bar back where it stood. The marks (the outline, the marker, E Read, the shelf pointed out) are
+  `game/studyMarks.ts`. The last read, the Insight is learnt as he begins to put that book back (`learnNow`), and "Insight learnt" slides
   down against the screen's right edge (from Kenneth: "right up against the right edge"), under the tracker and the
   top right corner's minimap and buttons (`ui/screens/study/learnt.ts`: the foe's picture as the hover card has it, its name, its bonus
   and that it wears off as he strikes, whether it's on or left off with five on, a chime; held `LEARNT_FOR`, 6.5 s of the game's clock, its time
@@ -174,7 +181,13 @@ Hollis". `game/studyBooks.ts`:
   0.5 to 0.6 took 13 px to 7 ("small and dim"), so each size is at least its css px over `--ui`.
 - **The lists fit the window at any scale**: their boxes are zoomed by `--ui`, so their widths and heights are the
   window's units over it (`calc(94vw / var(--ui))`), and every column may shrink (`minmax(0, ...)`): a column at its
-  words' width ran the list past Kenneth's window, at a large UI scale ("...and you s", Leave cut off). Both lists
+  words' width ran the list past Kenneth's window, at a large UI scale ("...and you s", Leave cut off).
+- **The Study tab's foes are cards** (from Victor: "move tabs to the right of title", "instead of Leave at the bottom
+  lets add an X like our other dialogs", "remove the gap between [Study] and the list", "display the list as cards...
+  then we might not need scroll at all, on desktop anyway"): two across (one on a narrow screen), each its name and
+  what's left of it over its bonus and its time; the tabs beside the title, the red X in the top right corner, Study
+  under the list with what it says beside it. At 1920x1080 every foe shows without a scroll (`lab insights` holds it;
+  its canary lays the cards one across, `studyListPlant.oneAcross`). Both lists
   scroll in the game's thin gold scrollbar (`_base.scss`'s), never the browser's white one.
 - **A foe's card** (`ui/screens/study/foeCard.ts`): a row hovered, focused or held by a finger (420 ms) shows a card
   beside the list's box (the side with room, else above or under the row on a phone held sideways, always inside the window):
@@ -326,8 +339,10 @@ the cap; the tables by the walls, the room from above; the books a few studies d
 Hollis going only to a spot no hero is at and laying a book on his stack with his wrists on their sides (and a strip of
 him doing it); a study by real input to its end, each book walked to, its beats Hollis's in his order (`judgeBeats`), the very
 book in his hands, the hold's tilt and wrists, his neck's bow against Hollis's, its shelf book hidden while out and back after, the camera's move and turn frame to frame through every take,
-his wrists never crossing (a strip of him putting a book back); the leave prompt, a study left by F; the list inside
-the window, its column heads over their cells, the card shown for the right foe on hover and a finger's hold, clear of
+his wrists never crossing (a strip of him putting a book back); E Read at a book (never taken up without it), the
+study's bar rising as he reads, E putting it back unread and the tracker's Read taking it up again
+(`insightsReadKey.ts`); the leave prompt, a study left by F; the list inside the window, its cards two across and
+every card's words inside it, no scroll on a desktop, the card shown for the right foe on hover and a finger's hold, clear of
 its row and gone after; the plate flat on its wall, the lectern clear of the walls and the cabinet, upright, its book
 to the room; the menu opened on Study, its tabs by 2, a tap and the arrow key, its window one size on both, the
 Insights tab's columns and a switch flipped off and on (`insightsMenu.ts`), its bars set full, half used and nearly

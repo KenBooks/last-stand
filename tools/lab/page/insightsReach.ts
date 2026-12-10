@@ -10,6 +10,7 @@ import { G } from '../../../src/state';
 import type { EnemyId } from '../../../src/data/enemies';
 import { study } from '../../../src/world/studyBooks';
 import { beginStudy, leaveStudy, studying } from '../../../src/game/study';
+import { readAtBook } from './insightsWalk';
 import {
   heroSlots, heroSpots, reachableSpots, sourcePlant, standWorld, type Source,
 } from '../../../src/game/studyBooks';
@@ -56,6 +57,7 @@ async function takeAt(lab: Lab, foe: EnemyId, src: Source,
   G.player.place(new Vec3(at.x, G.player.pos.y, at.z), G.player.facing);
   const watch = new BookWatch();
   for (let frame = 0; frame < TAKE_MOST && studying()?.phase !== 'read'; frame++) {
+    readAtBook();
     await lab.step(1);
     watch.sample(studying());
     if (picture && frame === PICTURE_AT) {

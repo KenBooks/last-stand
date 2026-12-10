@@ -12,6 +12,7 @@ import { G } from '../../../src/state';
 import * as renderer from '../../../src/core/renderer';
 import { goTo } from '../../../src/game/village';
 import { leaveStudy, studying } from '../../../src/game/study';
+import { readAtBook } from './insightsWalk';
 import { readerOf, standWorld } from '../../../src/game/studyBooks';
 import { intoView, outOfView } from './insightsEyes';
 import { shakyEyes } from './insightsShakyEyes';
@@ -124,6 +125,7 @@ async function followAt(lab: Lab, rate: number, begin: () => boolean, problems: 
         const at = standWorld(s.src);
         goTo(at.x, at.z);
       }
+      readAtBook();
       await lab.step(1);
       if (renderer.eyesHeld() < 1) continue;
       const beat = readerOf(G.player)?.rounds.doing ?? '';

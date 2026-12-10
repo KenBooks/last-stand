@@ -4,8 +4,8 @@
 // takes; Study begins it), and Insights (`#sd-insights`, `insightsTab.ts`: what's learnt and its switches). Both
 // panels stand in one grid cell, the one not shown hidden but laid out, so the window is the larger's size on either
 // tab and nothing moves as they're switched. The tabs by a click, a tap, the arrow keys on them, or 1 and 2. Also the
-// tracker while a study is under way (`#study-track`: the foe, the book he's on, what the book he reads tells, and
-// Stop), and the leave prompt at the screen's foot while he reads (`#study-leave`: shown by any input, gone with none
+// tracker while a study is under way (`#study-track`: the foe, the book he's on, how far through the study he is,
+// what the book he reads tells, Read or Put back as E does there, and Stop), and the leave prompt at the screen's foot while he reads (`#study-leave`: shown by any input, gone with none
 // for a moment; F or a click or a tap leaves). Every row is the same height and its columns line up, whatever the
 // foe's name or the numbers (from Victor: no layout shift).
 import { closedFrom, villageObject } from '../../../game/village';
@@ -21,7 +21,10 @@ import { ENEMIES, type EnemyId } from '../../../data/enemies';
 import { INSIGHT_DEFS } from '../../../data/insights';
 import { insightLasts, known, markShelfSeen, studiedBefore, studyLength, studyList } from '../../../game/insights';
 import { barJustTapped, budgetBar, budgetTipFrame, hideBudgetTip } from './budgetBar';
-import { beginStudy, leaveStudy, studyFact, studyFrame, studyNews, studyPrompt, studying } from '../../../game/study';
+import {
+  askPut, askRead, beginStudy, leaveStudy, studyAction, studyFact, studyFrame, studyNews, studyPrompt, studying,
+} from '../../../game/study';
+import { isTouch } from '../../touch';
 import { cardOnRow, hideFoeCard } from './foeCard';
 import { foeName } from './foeNames';
 import { askRoomFor, keepItOff, renderInsights } from './insightsTab';
@@ -97,8 +100,9 @@ function render(): void {
     b.disabled = !open;
     b.setAttribute('role', 'listitem');
     b.dataset.id = id;
-    b.innerHTML = '<span class="sd-name"></span><span class="sd-bonus"></span>'
-      + '<span class="sd-time"></span><span class="sd-state"></span>';
+    // (a card: its name and what's left of it over its bonus and its time)
+    b.innerHTML = '<span class="sd-line"><span class="sd-name"></span><span class="sd-state"></span></span>'
+      + '<span class="sd-line"><span class="sd-bonus"></span><span class="sd-time"></span></span>';
     $('.sd-name', b).textContent = foeName(id);
     $('.sd-bonus', b).textContent = `${pct(def.bonus)} damage`;
     // (why it's shut where its time would be)
@@ -145,7 +149,8 @@ function frame(): void {
   budgetTipFrame();
   const s = studying();
   const track = $('#study-track');
-  const said = s ? `${s.foe}|${s.done}|${s.phase === 'walk' ? 'w' : 'r'}` : '';
+  const action = studyAction();
+  const said = s ? `${s.foe}|${s.done}|${s.phase === 'walk' ? 'w' : 'r'}|${action}|${isTouch()}` : '';
   if (said !== tracked) {
     tracked = said;
     track.classList.toggle('hidden', !s);
@@ -153,8 +158,13 @@ function frame(): void {
       $('.st-title', track).textContent = `Studying ${foeName(s.foe)}`;
       $('.st-book', track).textContent = `Book ${Math.min(s.done + 1, s.books)} of ${s.books}`;
       const fact = studyFact();
-      $('.st-fact', track).textContent = fact ?? 'Walk to the outlined book.';
+      $('.st-fact', track).textContent = fact ?? (action === 'read'
+        ? (isTouch() ? 'Tap Read to take the book up.' : 'Press E to take the book up.') : 'Walk to the outlined book.');
       track.classList.toggle('reading', !!fact);
+      // (what E does here, as a button too: a finger has no E)
+      const act = $('.st-act', track);
+      act.classList.toggle('hidden', !action);
+      $('.st-act-say', act).textContent = action === 'put' ? 'Put back' : 'Read';
     }
   }
   // (kept clear of the corners' controls and the minimap: trackPlace.ts)
@@ -212,11 +222,18 @@ screen({
     drawStudy();
     $('#study .in-keep').onclick = () => { sfx.click(); keepItOff(); };
     $('#study-track .st-stop').onclick = () => { sfx.click(); leaveStudy(); };
+    $('#study-track .st-act').onclick = () => {
+      sfx.click();
+      if (studyAction() === 'put') askPut();
+      else askRead();
+    };
     const leave = $('#study-leave');
     leave.onclick = (e) => { e.stopPropagation(); sfx.click(); leaveStudy(); };
     // (a press on it is its own, never the game's beneath it: the game would read it as more input)
     leave.addEventListener('pointerdown', (e) => e.stopPropagation());
-    for (const b of [$('#study-track .st-stop')]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    for (const b of [$('#study-track .st-stop'), $('#study-track .st-act')]) {
+      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    }
   },
   frame,
 });

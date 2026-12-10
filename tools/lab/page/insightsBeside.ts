@@ -9,6 +9,7 @@ import { Vec3 } from '../../../src/engine/api/index.ts';
 import { G } from '../../../src/state';
 import { goTo } from '../../../src/game/village';
 import { studying } from '../../../src/game/study';
+import { readAtBook } from './insightsWalk';
 import { heroSlots, readerOf, sourcePlant, standWorld } from '../../../src/game/studyBooks';
 import { shelfClaims } from '../../../src/world/shelfSlots';
 import { study } from '../../../src/world/studyBooks';
@@ -132,6 +133,7 @@ async function heroMoments(lab: Lab, problems: string[], begin: () => boolean): 
       const at = standWorld(s.src);
       goTo(at.x, at.z);
     }
+    readAtBook();
     clock.follow(readerOf(G.player)?.rounds.doing ?? '');
     for (const m of dueNow(clock, taken)) {
       const notes = [`the hero: ${m.beat}, ${clock.seconds.toFixed(2)} s in`];

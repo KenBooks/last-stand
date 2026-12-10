@@ -1,8 +1,9 @@
 // `lab insights`: Study pressed with no foe picked (#964, k6). From Kenneth: "Clicking Study with no foe chosen does
 // nothing visible. It should tell the player, for example 'Select a foe to study', shown near the Study button. Keep
-// the layout steady." Pressed by a click as the player presses it: the line over the button says so, within the
-// window and clear of the button, no study begins, and nothing in the menu moves as it comes. A foe picked after
-// clears it. Its canary is the old button, disabled with none picked, which a click passes by.
+// the layout steady." Pressed by a click as the player presses it: the line beside the button says so (over it on a
+// narrow screen), within the window and clear of the button, no study begins, and nothing in the menu moves as it
+// comes. A foe picked after clears it. Its canary is the old button, disabled with none picked, which a click passes
+// by.
 import { G } from '../../../src/state';
 import { wordsCut } from '../../../src/ui/kit/press';
 import { boxOf } from './lab';
@@ -69,8 +70,13 @@ function judgeLine(state: string, problems: string[]): void {
   }
   // (more than its one line's room it can't take, its height kept: `movedParts` reads that; cut short it could)
   if (wordsCut(said)) problems.push(`${state}: "${NONE_PICKED}" is cut short`);
-  if (line.bottom > go.top + MOVE_SLACK) problems.push(`${state}: "${NONE_PICKED}" lies over the Study button`);
+  if (overlaps(line, go)) problems.push(`${state}: "${NONE_PICKED}" lies over the Study button`);
 }
+
+/** Whether boxes `a` and `b` share any area past `MOVE_SLACK`. */
+const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right - MOVE_SLACK && b.left < a.right - MOVE_SLACK
+  && a.top < b.bottom - MOVE_SLACK && b.top < a.bottom - MOVE_SLACK;
 
 /** Study pressed once with none picked, `disable` as the old button was; its lines and problems. */
 async function pressedWithNone(lab: Lab, state: string, disable: boolean, problems: string[]): Promise<string> {
@@ -92,7 +98,7 @@ async function pressedWithNone(lab: Lab, state: string, disable: boolean, proble
   }
   if (studying()) problems.push(`${state}: Study with no foe picked began a study`);
   const line = boxOf(el('.sd-said'));
-  return `  "${el('.sd-said').textContent}" over Study, ${line.width.toFixed(0)}x${line.height.toFixed(0)} px at `
+  return `  "${el('.sd-said').textContent}" by Study, ${line.width.toFixed(0)}x${line.height.toFixed(0)} px at `
     + `${line.left.toFixed(0)}, ${line.top.toFixed(0)} in ${innerWidth}x${innerHeight}; ${moved.length} parts moved`;
 }
 

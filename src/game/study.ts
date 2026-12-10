@@ -1,10 +1,13 @@
 // Studying a foe in the library (#964; the Insights themselves are game/insights.ts, the table data/insights.ts). Picked
 // at the scroll shelf (ui/screens/study), a study is a few books of the shelves read in turn: the hero walks to the one
-// outlined for him himself (from Kenneth: the player walks there, so it's shown clearly, marked, and one at a time), and takes
-// it, reads it and puts it back on Brother Hollis's own beats, posed as Hollis is (game/studyBooks.ts `readerOf`:
+// outlined for him himself (from Kenneth: the player walks there, so it's shown clearly, marked, and one at a time), and at
+// it E Read takes it up (the touch Use button and the tracker's Read too; from Victor's play, "reading a book should be
+// an (E) Read and not automatic"), reads it and puts it back on Brother Hollis's own beats, posed as Hollis is (game/studyBooks.ts `readerOf`:
 // from Kenneth's play, "I want EXACT animation from Hollis, not similar"), his weapon put away meanwhile, a fact or a
 // tip about the foe shown as he reads. The
-// last book read, the Insight is learnt (on at once, or asked which to switch off past five). While he reads, any key,
+// last book read, the Insight is learnt (on at once, or asked which to switch off past five). E while he has a book up
+// puts it back unread (Victor: "it should be possible to interrupt reading and put it back"): the study goes on, that
+// book still to read, and the tracker's bar shows how far through it he is (`studyShare`). While he reads, any key,
 // click or touch asks whether he leaves his studies (`studyPrompt`: F or a click leaves, keeping nothing; with no more
 // input for a moment it goes and he reads on). Each hero's own: in co-op a hero's books are the spots his slot has
 // (`spotsFor`), never a partner's, and his reading is told to the other games in his state (`readingOf`, net).
@@ -24,14 +27,10 @@ import {
 } from './studyBooks';
 import { BEATS, codeOf, dropGonePartners, partners } from './studyPartners';
 import { eyesAtBook } from './studyEyes';
-import { shelf } from '../world/scrollShelf';
-import { takeKeyWhen, takeClickWhen } from './keyTakers';
+import { offerUseWhen, takeKeyWhen, takeClickWhen } from './keyTakers';
 import { INSIGHTS, INSIGHT_DEFS } from '../data/insights';
-import { insightLasts, known, learn, noteStudied, roomForMore, shelfSeen, studyLength } from './insights';
-import { anchorLabel, removeLabel, textArt } from '../ui/floaters';
-import { ORDER, type Label } from '../ui/overlay/layer';
-import { OUTLINE } from '../ui/overlay/paint';
-import { outline } from '../ui/overlay/outline';
+import { insightLasts, known, learn, noteStudied, roomForMore, studyLength } from './insights';
+import { markStudy } from './studyMarks';
 import type { EnemyId } from '../data/enemies';
 import type { Player } from '../entities/player';
 import type { Gear } from '../types';
@@ -40,18 +39,15 @@ import type { Gear } from '../types';
  *  stand (m, and m/s: something in his way), and how fast he's eased onto it as he begins (1/s): his beats are
  *  Hollis's from Hollis's place */
 const ARRIVE = { near: 0.12, stuck: 0.6, still: 0.08, ease: 6 };
+/** how near the lit book's stand E Read is offered (m), and how far he walks off before it's taken back (m): read,
+ *  he walks the rest of the way himself and takes it there */
+const READ = { reach: 1.1, leaves: 1.4 };
 /** how fast the close views' camera swings round behind him as he takes the book (1/s): turned to it, he faced the
  *  camera, which came in on his face and hands (from Kenneth's clip) */
 const CAMERA_SWING = 3;
 /** the keys and buttons that move the camera, which never ask whether he leaves (V and the mouse's middle and right
  *  buttons, Alt's cursor): a change of view raised "Leave your studies?" in Kenneth's clip */
 const CAMERA_KEYS = new Set(['v', 'mouse1', 'mouse2', 'altleft', 'altright']);
-/** the book to take: outlined as the village's usable things are (the seat E would sit him on, entities/sitting.ts),
- *  and its marker over it (m). It glowed, breathing, with a pooled light and motes over it, and the light and the
- *  bloom lit the books round it as brightly (from Kenneth's play: "too much glowing, just highlight book instead",
- *  "highlight meaning outline") */
-const LIT = { outline: 0xffffff, marker: 0.4 };
-
 /** What a study's phases are: walking to the lit book, taking it up, reading it, putting it back. */
 export type StudyPhase = 'walk' | BookBeat;
 
@@ -74,6 +70,11 @@ export interface Study {
   t: number;
   /** whether his reader has read this book yet (its beats after are its put-back) */
   readSeen: boolean;
+  /** at the lit book, E Read offered (`READ.reach`), and read asked for: he walks onto its stand and takes it */
+  atBook: boolean;
+  going: boolean;
+  /** this book put back unread (E while he has it up): its beats end, and it's lit again, still to read */
+  cut: boolean;
   /** whether the Insight is learnt already (its last book read, put back still to come), and the one to ask about
    *  switching off for it, five being on */
   learnt: boolean;
@@ -89,13 +90,13 @@ export interface Study {
 /** how often a study waiting for a clear book asks again (s) */
 const RETRY = 0.25;
 
+/** the Read and Put back asked for by the touch Use button or the tracker's button, heard at the study's next step */
+const asked = { read: false, put: false };
+
 /** the study under way (none: he isn't studying) */
 let now: Study | null = null;
 /** the leave prompt: shown till when (G.time), and whether it's up */
 const prompt = { until: -1 };
-/** the lit book's marker, and whether the study outlines it now (so it lets go of only its own outline) */
-let marker: Label | null = null, markerSaid = '', outlined = false;
-/** the gear his model showed before he put his weapon away to read (put back as he's done) */
 let shownGear: Gear | null = null;
 /** what the study has said as it ended, for the UI (ui/screens/study): the foe learnt, or left */
 export const studyNews = { learnt: null as EnemyId | null, left: false, askOff: null as EnemyId | null, learnings: 0 };
@@ -104,10 +105,12 @@ export const studyNews = { learnt: null as EnemyId | null, left: false, askOff: 
  *  up (4 cm, under the camera's smoothing, read at the measure's limit and went unseen in a run that took other
  *  books), the first person's eyes left off the book (`blind`), the take's swing kept on over the player's own turn
  *  (`swingStays`), the view through the eyes turning his body as it did before the free look (`lookTurnsBody`, with
- *  core/renderer.ts's `lookFreeWhileHeld(false)`), the shelf's marker held at the screen's edge (`markerClamps`) */
+ *  core/renderer.ts's `lookFreeWhileHeld(false)`), the shelf's marker held at the screen's edge (`markerClamps`),
+ *  the book taken up as he comes to it with no E (`readsItself`, as it was) and E with a book up doing nothing
+ *  (`putIgnored`) */
 export const studyPlant = {
   promptStays: false, shelfStays: false, snap: false, armed: false, cameraAsks: false, blind: false, swingStays: false,
-  lookTurnsBody: false, markerClamps: false,
+  lookTurnsBody: false, markerClamps: false, readsItself: false, putIgnored: false,
 };
 
 export const studying = (): Study | null => now;
@@ -115,6 +118,32 @@ export const studying = (): Study | null => now;
 export const studyPrompt = (): boolean => !!now && now.phase !== 'walk' && (prompt.until > G.time || (studyPlant.promptStays && prompt.until > 0));
 /** whether the local hero stands reading (his keys ask whether he leaves) */
 export const reading = (): boolean => !!now && now.phase !== 'walk';
+
+/** What E does at the study now: `read` the lit book he stands by, `put` back the one he has up, or nothing. */
+export function studyAction(): 'read' | 'put' | null {
+  if (!now || now.waiting) return null;
+  if (now.phase === 'walk') return now.atBook && !now.going ? 'read' : null;
+  return (now.phase === 'take' || now.phase === 'read') && !now.cut ? 'put' : null;
+}
+
+/** Read asked for (the touch Use button's, the tracker's): as E at the book. */
+export function askRead(): void {
+  if (studyAction() === 'read') asked.read = true;
+}
+
+/** Put back asked for (the touch Use button's, the tracker's): as E with a book up. */
+export function askPut(): void {
+  if (studyAction() === 'put') asked.put = true;
+}
+
+/** How far through the study he is (0 to 1): the books read and what he's read of this one, by its reading time (put
+ *  back unread, this one's share goes) */
+export function studyShare(): number {
+  if (!now) return 0;
+  const read = now.phase === 'read' && !now.cut ? Math.min(1, now.t / now.each) : 0;
+  const putBack = now.phase === 'put' && !now.cut ? 1 : 0;
+  return Math.min(1, (now.done + read + putBack) / now.books);
+}
 
 /** Whether a study can begin: the library built, he's in it, and nothing else under way. */
 export const canBeginStudy = (): boolean => !!study.group && study.spots.length > 0 && G.arena.room === 'library' && !now;
@@ -126,7 +155,8 @@ export function beginStudy(foe: EnemyId): boolean {
   const src = pickSource(p, used);
   if (!src) return false;
   now = { foe, hero: p, src, used, read: [], done: 0, books, each: read / books, phase: 'walk', t: 0, readSeen: false,
-    learnt: false, askOff: null, swingLeft: null, waiting: false };
+    atBook: false, going: false, cut: false, learnt: false, askOff: null, swingLeft: null, waiting: false };
+  asked.read = asked.put = false;
   studyNews.learnt = null; studyNews.left = false;
   noteStudied(foe);
   prompt.until = -1;
@@ -204,7 +234,7 @@ function learnNow(s: Study): void {
 /** whether anything was pressed, clicked or touched this frame that isn't the prompt's own answer (nor the camera's) */
 function anyInput(): boolean {
   for (const k of input.pressed) {
-    if (k === 'f' || k === 'escape' || (CAMERA_KEYS.has(k) && !studyPlant.cameraAsks)) continue;
+    if (k === 'f' || k === 'e' || k === 'escape' || (CAMERA_KEYS.has(k) && !studyPlant.cameraAsks)) continue;
     if (k.startsWith('mouse') && input.mouse.overUI) continue;
     return true;
   }
@@ -229,6 +259,42 @@ function swingBehind(s: Study, p: Player, dt: number): void {
   s.swingLeft = cameraYaw();
 }
 
+/** His walk to the lit book: E Read offered within `READ.reach` of its stand (and taken back past `READ.leaves`);
+ *  read, he's walked onto the stand, and takes it up as he comes to it (or stands still near it: something in his
+ *  way). */
+function walkToBook(s: Study, p: Player, reader: Reader): void {
+  const at = standWorld(s.src, _stand);
+  const off = Math.hypot(at.x - p.pos.x, at.z - p.pos.z), still = Math.hypot(p.vel.x, p.vel.z) < ARRIVE.still;
+  s.atBook = off < (s.atBook ? READ.leaves : READ.reach);
+  if (!s.atBook) s.going = false;
+  const askedNow = (wasPressed('e') || asked.read) && s.atBook;
+  asked.read = false;
+  if (askedNow && !s.going) {
+    s.going = true;
+    p.walkTo = new Vec3(at.x, p.obj.position.y, at.z);
+    emit('studyChanged');
+  }
+  if (!s.going && !studyPlant.readsItself) return;
+  if (off < ARRIVE.near || (off < ARRIVE.stuck && still)) takeBook(s, p, reader);
+}
+
+/** The lit book taken up from where he stands: his reader's beats begin, the camera swings behind him. */
+function takeBook(s: Study, p: Player, reader: Reader): void {
+  s.phase = 'take'; s.t = 0; s.readSeen = false; s.atBook = s.going = s.cut = false; p.walkTo = null;
+  s.swingLeft = cameraYaw();
+  // (his lit book back on its shelf, unlit: Hollis's beats take it from there)
+  letBook(p, s.src);
+  reader.rounds.readBook(heroSlots()[s.src.id], s.each, roomYaw(p.facing));
+  emit('studyChanged');
+}
+
+/** E with his book up: he puts it back now (his read cut short, as a partner's copy's is), and it's still to read. */
+function putBackUnread(s: Study, reader: Reader): void {
+  s.cut = true;
+  if (s.phase === 'read') reader.rounds.endRead();
+  emit('studyChanged');
+}
+
 /** The study's frame for the local hero (`dt` his pose's): his walk's end, his reader's beats, the prompt, the books. */
 function step(p: Player, dt: number, reader: Reader): void {
   const s = now!;
@@ -245,18 +311,9 @@ function step(p: Player, dt: number, reader: Reader): void {
     lightBook();
     emit('studyChanged');
   }
-  if (s.phase === 'walk') {
-    const at = standWorld(s.src, _stand);
-    const off = Math.hypot(at.x - p.pos.x, at.z - p.pos.z), still = Math.hypot(p.vel.x, p.vel.z) < ARRIVE.still;
-    if (off < ARRIVE.near || (off < ARRIVE.stuck && still)) {
-      s.phase = 'take'; s.t = 0; s.readSeen = false; p.walkTo = null;
-      s.swingLeft = cameraYaw();
-      // (his lit book back on its shelf, unlit: Hollis's beats take it from there)
-      letBook(p, s.src);
-      reader.rounds.readBook(heroSlots()[s.src.id], s.each, roomYaw(p.facing));
-    }
-  }
-  if (s.phase !== 'walk') {
+  const wasWalking = s.phase === 'walk';
+  if (wasWalking) walkToBook(s, p, reader);
+  if (!wasWalking) {
     // (eased onto Hollis's stand for the book, where his beats are made from: his keys move him nowhere meanwhile)
     const at = standWorld(s.src, _stand), k = Math.min(1, ARRIVE.ease * dt);
     p.pos.x += (at.x - p.pos.x) * k;
@@ -272,20 +329,31 @@ function step(p: Player, dt: number, reader: Reader): void {
     if (s.phase === 'take' && viewMode() !== 'top' && (s.swingLeft !== null || studyPlant.swingStays)) swingBehind(s, p, dt);
     // (the prompt: any input asks; F, or a click on it, leaves; none for a moment, and he reads on)
     if (studyPrompt() && wasPressed('f')) { leaveStudy(); return; }
+    if (studyAction() === 'put' && (wasPressed('e') || asked.put) && !studyPlant.putIgnored) putBackUnread(s, reader);
+    asked.put = false;
     if (anyInput()) prompt.until = G.time + INSIGHTS.prompt;
     const beat = beatOf(reader.rounds.doing, s.readSeen);
+    // (put back as he took it: his read is cut as it begins, the book opened and shut again)
+    if (beat === 'read' && s.cut) reader.rounds.endRead();
     if (beat === 'read' && s.phase === 'take') { s.phase = 'read'; s.t = 0; s.readSeen = true; emit('studyChanged'); }
     else if (beat === 'put' && s.phase === 'read') {
       s.phase = 'put';
       s.t = 0;
-      if (s.done + 1 >= s.books && !s.learnt) learnNow(s);
+      if (s.done + 1 >= s.books && !s.learnt && !s.cut) learnNow(s);
+      emit('studyChanged');
+    }
+    else if (beat === 'done' && s.cut) {
+      // (back on its shelf unread: lit again where he stands, E Read offered again)
+      s.phase = 'walk'; s.t = 0; s.readSeen = false; s.cut = false; s.going = false;
+      lightBook();
+      emit('studyChanged');
     }
     else if (beat === 'done' && s.readSeen) {
       s.read.push(s.src);
       s.done++;
       if (s.done >= s.books) { finish(); return; }
       const next = pickSource(p, s.used);
-      s.phase = 'walk'; s.t = 0; s.readSeen = false;
+      s.phase = 'walk'; s.t = 0; s.readSeen = false; s.atBook = s.going = false;
       shelfClaims.heroes.delete(p.slot);
       if (!next) { s.waiting = true; emit('studyChanged'); return; }
       s.src = next;
@@ -295,36 +363,7 @@ function step(p: Player, dt: number, reader: Reader): void {
   }
 }
 
-/** The book to take outlined while he walks to it, and the outline let go of as he takes it or the study ends (only
- *  its own: what else outlines, a seat or a downed partner, is theirs). */
-function outlineBook(): void {
-  const book = now?.phase === 'walk' && !now.waiting ? study.closed[G.player.slot % STUDY_HEROES] : null;
-  if (book?.visible) {
-    outline(book, LIT.outline, 1);
-    outlined = true;
-  } else if (outlined) {
-    outline(null);
-    outlined = false;
-  }
-}
-
-/** whether the study outlines a book now (the lab reads it) */
-export const bookOutlined = (): boolean => outlined;
-
-/** Where the marker stands: over his lit book while he walks to it. */
-function markerAt(): { x: number; y: number; z: number } | null {
-  if (!now || now.phase !== 'walk' || now.waiting || !study.group) return null;
-  const at = bookAt(now.src, _book).at;
-  return { x: at.x, y: at.y + LIT.marker, z: at.z };
-}
-
-/** The marker's words, painted again only as they change. */
-function sayMarker(): void {
-  const says = now && now.phase === 'walk' && !now.waiting ? `Book ${now.done + 1} of ${now.books} ▼` : '';
-  if (says === markerSaid) return;
-  markerSaid = says;
-  if (says) marker!.show(textArt(says, { face: 'display', size: 15, weight: 700, spacing: 0.5, color: '#ffd166', shadows: OUTLINE }));
-}
+export { bookOutlined, shelfLit, shelfMarkerShown, studyMarkerSaid } from './studyMarks';
 
 /** What his current book tells him: its fact (none while he walks). */
 export function studyFact(): string | null {
@@ -333,59 +372,13 @@ export function studyFact(): string | null {
   return facts[now.done % facts.length];
 }
 
-// --- the scroll shelf pointed out on a first visit (from Kenneth's play: point the way until it's been used) ---
-
-/** the shelf's highlight: its scrolls' glow (warm, breathing slower than once in 2 s: the flash rule) and its marker */
-const SHELF_LIT = { colour: 0xffb050, strength: 0.55, breathe: 0.3, period: 2.6, says: 'Scrolls of Foes: study here ▼' };
-let shelfMarker: Label | null = null, shelfMarkerSaid = false, shelfMarkerClamps = false;
-
-/** Whether the scroll shelf is pointed out now: in the library, while the hero has never used it, and no study on. */
-export const shelfLit = (): boolean =>
-  !!shelf.glow && G.arena.room === 'library' && !now && (!shelfSeen() || studyPlant.shelfStays);
-
-/** Where the shelf's marker stands (world), while it's pointed out. */
-function shelfMarkerAt(): { x: number; y: number; z: number } | null {
-  if (!shelfLit() || !study.group) return null;
-  const at = study.group.localToWorld(shelf.at.clone());
-  return { x: at.x, y: at.y, z: at.z };
-}
-
-/** the shelf's marker (the lab reads where it stands) */
-export const shelfMarkerShown = (): Label | null => shelfMarker;
-
-/** The shelf's glow and marker for this frame. The marker stands over the shelf alone, never held at the screen's
- *  edge as the tutorial's are (`anchorLabel`'s clamp): the shelf is in the room he's in, and looking elsewhere it
- *  stood pinned at the edge over whatever was there (from play, the owner: "make this hidden while looking
- *  elsewhere"). */
-function pointOutShelf(): void {
-  if (shelfMarker && shelfMarkerClamps !== studyPlant.markerClamps) {
-    removeLabel(shelfMarker);
-    shelfMarker = null;
-    shelfMarkerSaid = false;
-  }
-  shelfMarkerClamps = studyPlant.markerClamps;
-  shelfMarker ??= Object.assign(anchorLabel(ORDER.marker, shelfMarkerAt, shelfMarkerClamps), { ay: 1 });
-  const lit = shelfLit();
-  if (lit && !shelfMarkerSaid) {
-    shelfMarker.show(textArt(SHELF_LIT.says, { face: 'display', size: 15, weight: 700, spacing: 0.5, color: '#ffd166', shadows: OUTLINE }));
-  }
-  shelfMarkerSaid = lit;
-  const glow = shelf.glow;
-  if (!glow) return;
-  glow.emissive.setHex(lit ? SHELF_LIT.colour : 0);
-  glow.emissiveIntensity = lit ? SHELF_LIT.strength + SHELF_LIT.breathe * Math.sin((G.time * Math.PI * 2) / SHELF_LIT.period) : 1;
-}
-
 /** The study's own frame for the UI and its marker (from ui/screens/study, after the game's update). */
 export function studyFrame(): void {
   // (a hero changed mid-study (his look, a class): his study left, as nothing of it is the new hero's)
   if (now && now.hero !== G.player) leaveStudy();
   dropGonePartners();
   hideIdleBooks();
-  marker ??= Object.assign(anchorLabel(ORDER.marker, markerAt, true), { ay: 1 });
-  sayMarker();
-  pointOutShelf();
-  outlineBook();
+  markStudy();
 }
 
 // --- a partner reading, as his game tells it (net/reading.ts: his book and his beat, `readingToSay`) ---
@@ -442,7 +435,12 @@ heroReading.pose = (p, dt) => {
   if (now) step(p, dt, reader);
   poseReader(p, reader, dt, !!now && now.phase !== 'walk');
 };
-takeKeyWhen(() => reading());
+takeKeyWhen(() => reading() || studyAction() === 'read');
+offerUseWhen(() => {
+  const action = studyAction();
+  if (action === 'read') return { verb: 'Read', use: askRead };
+  return action === 'put' ? { verb: 'Put back', use: askPut } : null;
+});
 takeClickWhen(() => reading());
 // (a run begun, or the hero changed: the study left)
 on('waveStarted', () => leaveStudy());

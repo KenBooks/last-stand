@@ -63,7 +63,8 @@ export default {
       kind: 'switch',
       help: 'plant every fault (the bonus on every foe, every kind\'s budget drained and none ending, a figure on '
         + 'the bars, no cap, one book for all, the prompt '
-        + 'held, the shelf still pointed out)',
+        + 'held, the shelf still pointed out, a book taken up with no E, E with a book up doing nothing, the list\'s '
+        + 'cards one across)',
     },
     ...COMMON_OPTIONS,
   },

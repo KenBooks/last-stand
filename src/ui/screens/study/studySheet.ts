@@ -1,22 +1,19 @@
 // The library's study drawn by the engine (ui/kit's sheet; #973, and from the owner, #1251: "we should have no native
 // UI, only engine based by now"), rule for rule from `_study.scss`: the scroll shelf's menu (its Study and Insights
-// tabs over two panels laid in one place, so the window is the larger's size on either; each list's rows in fixed
-// columns; the budget bars, the switches; a foe's card and an Insight's figure placed by their modules in window
-// px), the tracker at the screen's top while a study runs (`trackPlace.ts` places it), "Insight learnt" against the
-// screen's right edge (`learnt.ts` places and times it) and the leave prompt at its foot. Each is `study.ts`'s
-// markup, written and listened to there as before. Sizes are px of the lobby's scale. Not drawn: the switch's knob
-// sliding over as it's flipped, the bars' fill shaded across (one colour), a long name's ellipsis (cut at its box).
+// tabs beside its title, an X in its top right, its two panels laid in one place, so the window is the larger's size
+// on either; the Study tab's foes as cards, the Insights tab's rows in fixed columns; the budget bars, the switches; a
+// foe's card and an Insight's figure placed by their modules in window px); the tracker, "Insight learnt" and the
+// leave prompt are `studyHudSheet.ts`'s, each drawn here as a tree of its own. Each is `study.ts`'s markup, written
+// and listened to there as before. Sizes are px of the lobby's scale. Not drawn: the switch's knob sliding over as
+// it's flipped, the bars' fill shaded across (one colour), a long name's ellipsis (cut at its box).
 import { SHORT, TOUCH, mediaQuery } from '../../controlsSheet';
 import { accent } from '../../diagFrame';
 import { drawModal, windowShare } from '../../modalSheet';
 import { FRAME, INK, INK_DIM, alpha } from '../../kit/theme';
 import { Panel, layer } from '../../kit/panel';
-import { safeInsets } from '../../kit/safeArea';
-import { runsOnTheClock } from '../../kit/sheetDirty';
 import { SheetTree, type Sheet } from '../../kit/sheet';
 import { uiScales } from '../../scale';
-import { learntLeft, learntTop } from './learnt';
-import { trackPlaced } from './trackPlace';
+import { GOLD, LEARNT, LEAVE, TRACK, fromCss, pictureOf } from './studyHudSheet';
 
 /** a narrow screen (`max-width: 560px`): a row's time and state under its name */
 const NARROW = mediaQuery('(max-width: 560px)');
@@ -26,7 +23,6 @@ const NARROWEST = mediaQuery('(max-width: 480px)');
 const TRACK_LAYER = 40;
 const LEAVE_LAYER = 41;
 const LEARNT_LAYER = 42;
-const GOLD = '#ffe7b0';
 const GREEN = '#8ae88e';
 /** a card on a panel (`$panel-raised`) */
 const RAISED = 'rgba(22,20,24,.95)';
@@ -38,8 +34,6 @@ const BOX_BORDER = 2;
 const readable = (v: number, least: number): number => Math.max(v, least / uiScales.ui);
 /** SCSS's `ui($v)` inside the menu's box, which is zoomed by the UI's scale as well: `v` times the scale. */
 const zoomedUi = (v: number): number => v * uiScales.ui;
-/** css px as px of the lobby's scale. */
-const fromCss = (css: number): number => css / uiScales.ui;
 
 /** The menu's box's width (`min(760px, 94vw / --ui)`), and the room inside it for its panels. */
 const boxWidth = (): number => Math.min(760, windowShare(0.94).w);
@@ -57,18 +51,35 @@ function filled(element: Element): number {
   return found ? Math.max(0, Math.min(1, Number(found[1]))) : 0;
 }
 
-/** The menu's box, its title, its note and its tabs along the top. */
+/** The X's side: a finger's on touch (css px over the box's zoom), as the curio spot's. */
+const xSide = (): number => (TOUCH() ? fromCss(44) : 34);
+
+/** The menu's box, its X, its title and tabs on one line along the top, and its note. */
 const BOX: Sheet = [
-  { at: '.sd-box', box: () => ({ width: boxWidth(), maxHeight: windowShare(0.94).h, gap: 8 }),
+  { at: '.sd-box', box: () => ({ position: 'relative', width: boxWidth(), maxHeight: windowShare(0.94).h, gap: 8 }),
     text: { align: 'start' } },
+  {
+    at: '.sd-x',
+    flex: true,
+    hits: true,
+    box: () => ({ position: 'absolute', inset: TOUCH() ? [2, 4, 'auto', 'auto'] : [6, 8, 'auto', 'auto'],
+      width: xSide(), height: xSide(), minWidth: 0, padding: [0, 0, 2, 0], border: 2, alignItems: 'center',
+      justify: 'center' }),
+    look: { fill: '#a3241c', border: '#4a120d', radius: 6, shadow: { blur: 6, y: 2, color: 'rgba(0,0,0,.45)' } },
+    text: { size: 26, weight: 700, line: 1, color: '#fbf1d6', align: 'center' },
+    hover: { look: { fill: '#c02c22' }, text: { color: '#fff' } },
+  },
+  { at: '.sd-head', flex: true, box: () => ({ direction: 'row', wrap: true, alignItems: 'end', gap: [20, 0],
+    padding: [0, xSide() + 6, 0, 0], border: [0, 0, 1, 0], shrink: 0 }),
+  look: { border: alpha(FRAME, 0.45) } },
+  { at: '.sd-head .sm-title', box: { padding: [0, 0, 4, 0] } },
   // (the modals' title, `.sm-title` in `_modals.scss`)
   { at: '.sm-title', text: () => ({ face: 'display', size: 32, weight: 900, color: accent() }) },
   { at: '.sd-sub', text: () => ({ size: readable(15, 12), italic: true, color: INK, align: 'center' }) },
   { at: '.sd-note', text: () => ({ size: readable(13, 11), color: INK_DIM, align: 'center' }) },
   { at: '.sd-sub', when: SHORT, box: { display: 'none' } },
   { at: '.sd-note', when: SHORT, box: { display: 'none' } },
-  { at: '.sd-tabs', flex: true, box: { direction: 'row', justify: 'center', gap: 6, border: [0, 0, 1, 0], shrink: 0 },
-    look: { border: alpha(FRAME, 0.45) } },
+  { at: '.sd-tabs', flex: true, box: { direction: 'row', gap: 6, shrink: 0 } },
   {
     at: '.sd-tab',
     flex: true,
@@ -97,26 +108,37 @@ const BOX: Sheet = [
   { at: '.sd-panel[style*="display: none"]', box: { display: 'none' } },
   { at: '.sd-row', flex: true, box: { direction: 'row', justify: 'center', alignItems: 'center', gap: 16, shrink: 0 } },
   { at: '.sd-go', box: { minWidth: 220 } },
+  // (Study right under the list, what it says at its left in two lines' room, an equal room at its right; on a
+  // narrow screen what it says over it)
+  { at: '.sd-go-row', flex: true, box: () => ({ direction: 'row', wrap: NARROW(), justify: 'center',
+    alignItems: 'center', gap: [16, 4], shrink: 0 }) },
+  { at: '.sd-pad', box: { grow: 1, basis: 0 } },
+  { at: '.sd-pad', when: NARROW, box: { display: 'none' } },
 ];
 
-/** The Study tab: its heads and its list of foes, each row the same columns. */
+/** the gap between the list's cards, and the room at its right for its scroll bar (px) */
+const CARD_GAP = 6;
+const LIST_BAR = 4;
+/** a harness's plant: the cards one across on a wide screen too, as the list's rows were (`lab insights --canary`:
+ *  a desktop's list must fit without scrolling) */
+export const studyListPlant = { oneAcross: false, linesShrunk: false };
+
+/** A card's width: half the list's on a wide screen, the whole of it on a narrow one. */
+const cardWidth = (): number => {
+  const across = NARROW() || studyListPlant.oneAcross ? 1 : 2;
+  return (panelWidth() - LIST_BAR - CARD_GAP * (across - 1)) / across;
+};
+
+/** The Study tab: its list of foes, each a card of two lines. */
 const STUDY_LIST: Sheet = [
-  { at: '.sd-cols', flex: true, box: { direction: 'row', alignItems: 'center', gap: [8, 0], padding: [0, 17, 0, 13],
-    shrink: 0 },
-  text: () => ({ size: readable(11, 10), upper: true, spacing: 0.66, color: INK_DIM, whole: true }) },
-  { at: '.sd-cols', when: NARROW, box: { display: 'none' } },
-  { at: '.sd-cols span:nth-child(1)', box: { grow: 2.2, basis: 0, minWidth: 0 } },
-  { at: '.sd-cols span:nth-child(2)', box: { grow: 1.2, basis: 0, minWidth: 0 } },
-  { at: '.sd-cols span:nth-child(3)', box: { grow: 1.4, basis: 0, minWidth: 0 } },
-  { at: '.sd-cols span:nth-child(4)', box: { grow: 1.3, basis: 0, minWidth: 0 }, text: { align: 'end' } },
-  { at: '.sd-list', flex: true, scrolls: 'bar', box: () => ({ direction: 'column', gap: 4, overflow: 'scroll',
-    padding: [0, 4, 0, 0], shrink: 1, minHeight: 0,
-    maxHeight: SHORT() ? innerHeight * 0.48 : fromCss(innerHeight * 0.52) }) },
+  { at: '.sd-list', flex: true, scrolls: 'bar', box: () => ({ direction: 'row', wrap: true, alignContent: 'start',
+    gap: CARD_GAP, overflow: 'scroll', padding: [0, LIST_BAR, 0, 0], shrink: 1, minHeight: 0,
+    maxHeight: SHORT() ? innerHeight * 0.48 : fromCss(innerHeight * 0.7) }) },
   {
     at: '.sd-foe',
     flex: true,
     hits: true,
-    box: () => ({ direction: 'row', alignItems: 'center', gap: [8, 2], wrap: NARROW(), minHeight: 44,
+    box: () => ({ direction: 'column', justify: 'center', gap: 2, width: cardWidth(), minHeight: 44,
       padding: [5, 12], border: 1, shrink: 0 }),
     look: { fill: 'rgba(255,255,255,.05)', border: alpha(FRAME, 0.35), radius: 3 },
     text: { color: INK, align: 'start' },
@@ -124,25 +146,26 @@ const STUDY_LIST: Sheet = [
   },
   { at: '.sd-foe.picked', look: { fill: 'rgba(255,210,122,.12)', border: '#ffd27a' }, ring: '#ffd27a' },
   { at: '.sd-foe.locked', look: { opacity: 0.62 } },
-  // (each column a share of the row, as `$sd-cols`; on a short screen the name's and the state's shares smaller)
-  { at: '.sd-name', box: () => ({ grow: SHORT() ? 2 : 2.2, basis: 0, minWidth: 0, overflow: 'hidden' }),
+  // (a card's two lines: its name and what's left of it, then its bonus and its time; each the card's whole width, or
+  // the name and the time, which grow into what's left, were given none and drawn nowhere)
+  { at: '.sd-line', flex: true, box: () => ({ direction: 'row', alignItems: 'center', gap: 10, minWidth: 0,
+    width: studyListPlant.linesShrunk ? undefined : '100%' }) },
+  { at: '.sd-name', box: { grow: 1, basis: 0, minWidth: 0, overflow: 'hidden' },
     text: () => ({ face: 'display', weight: 700, size: readable(17, 14), color: GOLD, whole: true }) },
-  { at: '.sd-bonus', box: () => ({ grow: SHORT() ? 1 : 1.2, basis: 0, minWidth: 0 }),
+  { at: '.sd-bonus', box: { shrink: 0 },
     text: () => ({ weight: 700, size: readable(15, 12.5), color: GREEN, whole: true }) },
-  { at: '.sd-time', box: { grow: 1.4, basis: 0, minWidth: 0, overflow: 'hidden' },
+  { at: '.sd-time', box: { grow: 1, basis: 0, minWidth: 0, overflow: 'hidden' },
     text: () => ({ size: readable(15, 12.5), color: INK, whole: true }) },
-  { at: '.sd-state', flex: true, box: () => ({ direction: 'row', justify: 'end', alignItems: 'center',
-    grow: SHORT() ? 1 : 1.3, basis: 0, minWidth: 0, overflow: 'hidden' }),
+  { at: '.sd-state', flex: true, box: { direction: 'row', justify: 'end', alignItems: 'center', shrink: 0,
+    maxWidth: '50%', overflow: 'hidden' },
   text: () => ({ size: readable(15, 12.5), color: '#e0c898', whole: true }) },
-  // (an upright narrow screen: the name and bonus on the first line, the time and state under them)
-  { at: '.sd-name', when: NARROW, box: { grow: 1, basis: '60%', minWidth: 0, overflow: 'hidden' } },
-  { at: '.sd-bonus', when: NARROW, box: { grow: 0, shrink: 0 } },
-  { at: '.sd-time', when: NARROW, box: { grow: 1, basis: '60%', minWidth: 0, overflow: 'hidden' } },
-  { at: '.sd-state', when: NARROW, box: { direction: 'row', justify: 'end', alignItems: 'center', grow: 1,
-    basis: 0, minWidth: 0 } },
-  // (the line over Study, one line's room kept whether it says anything or not)
-  { at: '.sd-said', box: () => ({ height: readable(15, 12) * 1.4, overflow: 'hidden', shrink: 0 }),
-    text: () => ({ size: readable(15, 12), line: 1.4, color: '#ffb27a', align: 'center', whole: true }) },
+  // (what Study says, at its left: two lines' room kept whether it says anything or not, so nothing moves)
+  { at: '.sd-said', flex: true, box: () => ({ direction: 'row', justify: 'end', alignItems: 'center', grow: 1,
+    basis: 0, minWidth: 0, height: readable(15, 12) * 1.4 * 2, overflow: 'hidden' }),
+  text: () => ({ size: readable(15, 12), line: 1.4, color: '#ffb27a', align: 'end' }) },
+  { at: '.sd-said', when: NARROW, box: () => ({ direction: 'row', justify: 'center', alignItems: 'center',
+    basis: '100%', height: readable(15, 12) * 1.4, overflow: 'hidden' }),
+  text: () => ({ size: readable(15, 12), line: 1.4, color: '#ffb27a', align: 'center', whole: true }) },
 ];
 
 /** The Insights tab: its count and ask, its heads and rows, each a switch. */
@@ -278,103 +301,6 @@ const CARD_AND_TIP: Sheet = [
 function cardPicture(element: Element, w: number, h: number): ReturnType<NonNullable<Sheet[number]['paint']>> {
   return pictureOf(element, w, h, 'study card');
 }
-
-/** A picture made on the page's canvas inside `element`, drawn over its box once made (`.waiting` till then). */
-function pictureOf(element: Element, w: number, h: number, key: string): ReturnType<NonNullable<Sheet[number]['paint']>> {
-  const canvas = element.querySelector<HTMLCanvasElement>('canvas');
-  if (!canvas?.width || element.classList.contains('waiting')) return null;
-  // (the card's foe told apart by its name beside it: a new foe's picture is painted again)
-  const said = element.parentElement?.textContent?.slice(0, 40) ?? '';
-  return { key: `${key} ${w}x${h} ${said}`, paint: (c) => c.drawImage(canvas, 0, 0, w, h) };
-}
-
-/** The tracker at the screen's top: the foe and the book on one line, Stop, the fact under them in two lines' room. */
-const TRACK: Sheet = [
-  {
-    at: '#study-track',
-    hits: true,
-    box: () => {
-      const placed = trackPlaced();
-      const wide = placed ? fromCss(placed.width) : Math.min(560, fromCss(innerWidth * 0.92));
-      const left = placed ? fromCss(placed.left) : (fromCss(innerWidth) - wide) / 2;
-      const top = placed ? fromCss(placed.top) : fromCss(safeInsets().top) + 10;
-      return { position: 'absolute', inset: [top, 'auto', 'auto', left], width: wide, padding: [6, 12], border: 1 };
-    },
-    look: { fill: 'rgba(18,12,8,.82)', border: alpha(FRAME, 0.6), radius: 4 },
-    text: { color: GOLD, align: 'start' },
-  },
-  { at: '#study-track.hidden', box: { display: 'none' } },
-  { at: '.st-head', flex: true, box: { direction: 'row', alignItems: 'center', gap: 10 } },
-  { at: '.st-title', box: { grow: 1, basis: 0, minWidth: 0, overflow: 'hidden' },
-    text: { face: 'display', weight: 700, size: 15, whole: true } },
-  { at: '.st-book', box: { shrink: 0 }, text: { size: 13, color: INK_DIM, whole: true } },
-  { at: '.st-stop', flex: true, box: () => ({ direction: 'row', alignItems: 'center', justify: 'center', shrink: 0,
-    height: TOUCH() ? Math.max(fromCss(36), 24) : 24, padding: [0, 10], border: 1 }),
-  look: { fill: 'rgba(40,28,16,.9)', border: alpha(FRAME, 0.7), radius: 3 },
-  text: { face: 'display', weight: 700, size: 12, color: GOLD, whole: true } },
-  { at: '.st-fact', box: { margin: [4, 0, 0, 0], minHeight: 14 * 1.3 * 2 },
-    text: { size: 14, line: 1.3, italic: true, color: INK } },
-  { at: '#study-track:not(.reading) .st-fact', text: { size: 14, line: 1.3, italic: false, color: '#ffd166' } },
-];
-
-/** "Insight learnt" against the screen's right edge, slid down into its place and faded, its time along its foot. */
-const LEARNT: Sheet = [
-  { at: '#study-learnt', hits: true, ease: 0.6, look: { opacity: 1 },
-    box: () => ({ position: 'absolute', inset: [fromCss(learntTop()), 0, 'auto', 'auto'] }) },
-  { at: '#study-learnt.hidden', box: { display: 'none' } },
-  { at: '#study-learnt.in', enters: { time: 0.35, opacity: 0, shift: [0, -30] } },
-  { at: '#study-learnt.leaving', shut: true, look: { opacity: 0 } },
-  {
-    at: '.sl-box',
-    flex: true,
-    box: () => ({ position: 'relative', direction: 'row', alignItems: 'center', gap: Math.max(12, fromCss(8)),
-      maxWidth: fromCss(innerWidth * 0.94), border: [1, 0, 1, 1], overflow: 'hidden',
-      padding: [Math.max(10, fromCss(7)), Math.max(16, fromCss(10)), Math.max(12, fromCss(9)),
-        Math.max(16, fromCss(10))] }),
-    look: () => ({ fill: ['rgba(28,20,12,.97)', 'rgba(12,9,7,.97)'], border: accent(), radius: [4, 0, 0, 4],
-      shadow: { blur: 24, y: 6, color: 'rgba(0,0,0,.65)' } }),
-    text: { align: 'start' },
-  },
-  { at: '.sl-pic', box: () => ({ width: Math.max(72, fromCss(52)), height: Math.max(72, fromCss(52)), border: 1,
-    shrink: 0 }),
-  look: { fill: 'rgba(0,0,0,.35)', border: alpha(FRAME, 0.6), radius: 3 },
-  paint: (element, w, h) => pictureOf(element, w, h, 'study learnt') },
-  { at: '.sl-pic > *', box: { display: 'none' } },
-  { at: '.sl-text', flex: true, box: () => ({ direction: 'column', gap: Math.max(2, fromCss(1)), minWidth: 0 }) },
-  { at: '.sl-head', text: () => ({ face: 'display', weight: 700, size: Math.max(12, fromCss(11)), spacing: 1.5,
-    upper: true, color: accent(), whole: true }) },
-  { at: '.sl-foe', box: { overflow: 'hidden' }, text: () => ({ face: 'display', weight: 700,
-    size: Math.max(20, fromCss(15)), color: GOLD, whole: true }) },
-  { at: '.sl-terms', text: () => ({ size: Math.max(14, fromCss(12)), color: INK }) },
-  { at: '.sl-state', text: () => ({ size: Math.max(13, fromCss(11)), color: '#8fd18a' }) },
-  { at: '.sl-state.off', text: { color: INK_DIM } },
-  { at: '.sl-time', box: { position: 'absolute', inset: [ 'auto', 0, 0, 0], height: 2 },
-    look: { fill: 'rgba(255,255,255,.08)' } },
-  { at: '.sl-time i', box: () => {
-    runsOnTheClock();
-    return { position: 'absolute', inset: [0, 'auto', 0, 0], width: `${learntLeft() * 100}%` };
-  }, look: () => ({ fill: accent() }) },
-];
-
-/** The leave prompt at the screen's foot, where the drink's buttons stand. */
-const LEAVE: Sheet = [
-  {
-    at: '#study-leave',
-    flex: true,
-    hits: true,
-    box: () => ({ direction: 'row', alignItems: 'center', justify: 'center', gap: 8, width: 240,
-      height: TOUCH() ? Math.max(fromCss(44), 40) : 40, border: 1,
-      margin: [0, 0, fromCss(safeInsets().bottom) + 120, 0] }),
-    look: { fill: 'rgba(18,12,8,.86)', border: alpha(FRAME, 0.7), radius: 3,
-      shadow: { blur: 10, color: 'rgba(0,0,0,.7)' } },
-    text: { face: 'display', weight: 700, size: 16, spacing: 0.5, color: GOLD, align: 'center', whole: true },
-    hover: { look: { fill: 'rgba(40,28,16,.9)', border: '#e2c07e' } },
-  },
-  { at: '#study-leave.hidden', box: { display: 'none' } },
-  { at: '#study-leave .k', box: { minWidth: 20, padding: [0, 4], border: 1 }, look: { border: FRAME, radius: 2 },
-    text: () => ({ size: 12, color: accent(), align: 'center', whole: true }) },
-  { at: '#study-leave .k', when: TOUCH, box: { display: 'none' } },
-];
 
 /** The menu's rules, each list's and what's placed over them. */
 const MENU: Sheet = [...BOX, ...STUDY_LIST, ...INSIGHTS_LIST, ...SWITCH_AND_BAR, ...CARD_AND_TIP];

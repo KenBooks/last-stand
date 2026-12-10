@@ -11,6 +11,7 @@ import { CAMERA } from '../../../src/data/balance';
 import * as renderer from '../../../src/core/renderer';
 import { goTo } from '../../../src/game/village';
 import { studyPlant, studying } from '../../../src/game/study';
+import { readAtBook } from './insightsWalk';
 import { readerOf, standWorld } from '../../../src/game/studyBooks';
 import { study } from '../../../src/world/studyBooks';
 import { BeatClock, MOMENTS, STEP, dueNow, type Moment } from './insightsBeside';
@@ -141,6 +142,7 @@ async function followTake(lab: Lab, problems: string[], begin: () => boolean,
         const at = standWorld(s.src);
         goTo(at.x, at.z);
       }
+      readAtBook();
     } else {
       clock.follow(readerOf(G.player)?.rounds.doing ?? '');
       await look(clock);

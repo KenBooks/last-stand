@@ -20,7 +20,7 @@ import { handsOnBook } from './insightsHands';
 import { lookRoundWhileReading } from './insightsLook';
 import { shakeThroughEyes } from './insightsShake';
 import {
-  beginWithShelfBook, closedSaid, FOE, intoLibrary, SETTLE, spotsSaid, WALK_MOST, whereHe,
+  beginWithShelfBook, closedSaid, FOE, intoLibrary, readAtBook, SETTLE, spotsSaid, WALK_MOST, whereHe,
 } from './insightsWalk';
 
 /** how long each book is read in the film (s): Hollis's shortest read (`BEAT.read`), long enough to see him read, and
@@ -166,7 +166,10 @@ export async function poseAlone(lab: Lab): Promise<Report> {
   const at = standWorld(s.src);
   goTo(at.x, at.z);
   try {
-    await lab.until(() => studying()?.phase === 'take', WALK_MOST, 'never reached the shelf');
+    await lab.until(() => {
+      readAtBook();
+      return studying()?.phase === 'take';
+    }, WALK_MOST, 'never reached the shelf');
   } catch {
     return { text: '', problems: [`never reached the shelf: ${whereHe(at)}`], moments };
   }

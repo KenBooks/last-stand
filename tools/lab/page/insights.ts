@@ -26,6 +26,7 @@ import { menuTabs } from './insightsMenu';
 import { studyWithNone } from './insightsNone';
 import { outlinePlant, outlineRead } from './insightsOutline';
 import { viewMode } from '../../../src/core/renderer';
+import { readKeyAndPutBack } from './insightsReadKey';
 import { takesEverywhere } from './insightsReach';
 import { roomPlan, tablesBySides } from './insightsTables';
 import { cardShows, listFits, plateHangs } from './insightsList';
@@ -45,7 +46,7 @@ import { learntSeen, learntShown } from '../../../src/ui/screens/study/learnt';
 import { shelfMarkerFollows } from './insightsShelfMarker';
 import { eyesAlone, filmAlone, gapAlone, handsAlone, lookAlone, poseAlone, shakeAlone } from './insightsAlone';
 import {
-  FOE, intoLibrary, placeSaid, routeSaid, SETTLE, stand, trail, WALK_MOST, whereHe,
+  FOE, intoLibrary, placeSaid, readAtBook, routeSaid, SETTLE, stand, trail, WALK_MOST, whereHe,
 } from './insightsWalk';
 import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
@@ -152,6 +153,7 @@ async function walkTo(lab: Lab, src: Source, watch: BookWatch): Promise<boolean>
       if (frames === 1) trail.push(`(his route ${routeSaid()})`);
       if (frames++ % TRAIL_EVERY === 0) trail.push(placeSaid(G.player.pos.x, G.player.pos.z));
       watch.sample(studying());
+      readAtBook();
       if (studying()?.phase === 'walk' && weaponShown() !== null) watch.armedWalking++;
       return studying()?.phase === 'read' || !studying();
     }, WALK_MOST, 'never reached');
@@ -345,7 +347,7 @@ const VIEWS_ROUND = 3;
 function plant(on: boolean): void {
   insightsPlant.everyFoe = insightsPlant.everyKind = insightsPlant.neverEnds = insightsPlant.noCap = on;
   studyPlant.promptStays = studyPlant.shelfStays = studyPlant.snap = studyPlant.armed = studyPlant.cameraAsks = on;
-  studyPlant.markerClamps = on;
+  studyPlant.markerClamps = studyPlant.readsItself = studyPlant.putIgnored = on;
   sourcePlant.sharedSpots = sourcePlant.besideHollis = sourcePlant.oneSpot = on;
   sourcePlant.leaveOnShelf = on;
   readPlant.flat = readPlant.handsTurned = readPlant.headDown = readPlant.still = on;
@@ -433,7 +435,7 @@ export async function insights(lab: Lab, options: InsightsOptions): Promise<Repo
     if (row('imp')?.disabled !== false) problems.push('the Voidling, met, can\'t be studied');
     if (row('husk')?.disabled !== true) problems.push('the husk, never met, can be studied');
     if (row('colossus')?.disabled !== true) problems.push('the Colossus, never beaten, can be studied');
-    listFits(lines, problems, options.canary);
+    await listFits(lab, lines, problems, options.canary);
     plateHangs(lines, problems, options.canary);
     lecternStands(lines, problems, options.canary);
     moments.push(...(await cardShows(lab, lines, problems, options.canary)));
@@ -458,6 +460,8 @@ export async function insights(lab: Lab, options: InsightsOptions): Promise<Repo
     if (!k || !k.on || k.used !== 0) problems.push('the study done left no Insight on with its budget whole');
     const popsDone = learntSeen.shown.length;
     judgePops(learntSeen.shown.slice(popsBefore), 'the study done', 1, lines, problems);
+    // --- E Read at a book, E to put it back unread, the tracker's Read ---
+    moments.push(...(await readKeyAndPutBack(lab, lines, problems)));
     // --- a second study left by F: nothing kept ---
     const studiedBefore = k?.studied ?? 0;
     beginStudy(FOE);
