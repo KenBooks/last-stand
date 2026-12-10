@@ -266,7 +266,7 @@ export function setInSleeve(s: number, S: Vec3, o: { len: number; r0: number; r1
  *  size about the joint, none hanging); `over`, the seam's share cut above the joint too (`keep` of it lost, from `from`
  *  above the joint, wholly `depth` on): the top of the shoulder stays the chest's and a raised arm leaves it whole */
 export type ArmBlend = { seam: number; reach: number; top: number; topY: number; join: number; joinIn: number; around: number; bulk?: number; over?: { keep: number; from: number; depth: number } };
-const DOWN = new Vec3(0, -1, 0), _sw = new Vec3(), _tw = new Quat(), _tq = new Quat(), _p = new Vec3();
+const DOWN = new Vec3(0, -1, 0), _sw = new Vec3(), _tw = new Quat(), _tq = new Quat();
 const smooth = (t: number) => t * t * (3 - 2 * t);
 /** the cloth round the armhole under the shoulder joint: how much of the arm's share it keeps from going, wholly this far
  *  (m) below the joint */
@@ -285,7 +285,7 @@ export class SetInShoulders {
   readonly delts: Node[][];
   /** points round each armhole's edge, as many as the sleeve's top */
   readonly around: number;
-  private readonly holes: Vec3[][];
+  private readonly holes: Float32Array[];
   private readonly swings = [new Quat(), new Quat()];
 
   constructor(private readonly j: { chest: Node; shoulderL: Node; shoulderR: Node }, readonly K: ArmBlend, around: number) {
@@ -295,7 +295,14 @@ export class SetInShoulders {
       return d;
     }));
     this.around = around;
-    this.holes = [1, -1].map((s) => armholeEdge(s, around));
+    this.holes = [1, -1].map((s) => {
+      const pts = armholeEdge(s, around);
+      const out = new Float32Array(pts.length * 3);
+      for (let i = 0; i < pts.length; i++) {
+        out[i * 3] = pts[i].x; out[i * 3 + 1] = pts[i].y; out[i * 3 + 2] = pts[i].z;
+      }
+      return out;
+    });
   }
 
   private shoulder(s: number): Node { return s > 0 ? this.j.shoulderL : this.j.shoulderR; }
@@ -304,14 +311,24 @@ export class SetInShoulders {
   /** the joints side s's cloth is blended along, from the chest to the shoulder (`Sculpt.skinChain`'s) */
   chainOf(s: number): Node[] { return [this.j.chest, ...this.delts[s > 0 ? 0 : 1], this.shoulder(s)]; }
 
+  /** how far the cloth at (`px`, `py`, `pz`) goes with the arm on side `s`, 0 to 1 */
+  private shareAt(px: number, py: number, pz: number, s: number): number {
+    const hole = this.holes[s > 0 ? 0 : 1];
+    let d = Infinity;
+    for (let i = 0; i < hole.length; i += 3) {
+      const dx = px - hole[i], dy = py - hole[i + 1], dz = pz - hole[i + 2];
+      const sq = dx * dx + dy * dy + dz * dz;
+      if (sq < d) d = sq;
+    }
+    const reach = this.K.reach + (this.K.top - this.K.reach) * smooth(clamp((py - this.K.topY) / 0.03, 0, 1));
+    return this.seamShare(py, s) * (1 - smooth(clamp(Math.sqrt(d) / reach, 0, 1)));
+  }
+
   /** how far the cloth at `p` (the chest's frame, at rest) goes with the arm on side `s`, 0 to 1: less under the joint
    *  (`UNDER`), where the cloth stays with the chest as the arm rises (going with it half way, the cloth before the armpit
    *  swung out with a raised arm into a mound, a breast under it) */
   share(p: Vec3, s: number): number {
-    let d = Infinity;
-    for (const q of this.holes[s > 0 ? 0 : 1]) d = Math.min(d, p.distanceToSquared(q));
-    const reach = this.K.reach + (this.K.top - this.K.reach) * smooth(clamp((p.y - this.K.topY) / 0.03, 0, 1));
-    return this.seamShare(p.y, s) * (1 - smooth(clamp(Math.sqrt(d) / reach, 0, 1)));
+    return this.shareAt(p.x, p.y, p.z, s);
   }
 
   /** the share of side s's arm the seam itself has at height `y` on the armhole's edge (the chest's frame). The body's
@@ -326,8 +343,11 @@ export class SetInShoulders {
 
   /** `g` (the chest's frame) given its vertices' shares of side s's arm as `skinK` */
   withArm(g: Geometry, s: number): Geometry {
-    const p = g.attributes.position, k = new Float32Array(p.count);
-    for (let i = 0; i < p.count; i++) k[i] = this.share(_p.fromBufferAttribute(p, i), s);
+    const p = g.attributes.position, arr = p.array as Float32Array, k = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      const i3 = i * 3;
+      k[i] = this.shareAt(arr[i3], arr[i3 + 1], arr[i3 + 2], s);
+    }
     g.setAttribute('skinK', new Attribute(k, 1));
     return g;
   }

@@ -10,7 +10,7 @@ import { leather as leatherMaps, mail as mailMaps, cloth as clothMaps, steel as 
 import { engravedSteel, projectUV, steelRegion } from '../../core/engraving';
 import { footToFloor, freeHands, onFloor, restHands, satBy, sitPose, type RestTurn } from './sit';
 import { buildHumanoid, joint, resetPose, walkCycle, idle, heroFall, pulse, ramp, reachArm, groundFeet, runShareOf, disposeGeometries } from './rig';
-import { Sculpt, stripRig, limb, lathe, fighterWrap } from './shapes';
+import { Sculpt, stripRig, limb, lathe, fighterWrapSteps } from './shapes';
 import { buildTrousers, type TrouserCut } from './trousers';
 import { ovalTube, wristBent, wristOf } from './wrist';
 import { FurSway } from './furSway';
@@ -871,11 +871,15 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     yield;
   }
   const handL = buildHand(j.handL, 1, leather, bareSkin, ARM.k, bareSkin, ARM.hand);
+  yield;
   const handR = buildHand(j.handR, -1, leather, bareSkin, ARM.k, bareSkin, ARM.hand);
+  yield;
   // (the skin each pose draws: a heavy hand's shut sculpt in its fist)
   const skinOf = (h: Hand) => () => [drawnSkin(h)];
-  const wrapL = fighterWrap(B, leather, j.elbowL, handL.vis, -handL.s, ARM, skinOf(handL), wrapPoses(handL));
-  const wrapR = fighterWrap(B, leather, j.elbowR, handR.vis, -handR.s, ARM, skinOf(handR), wrapPoses(handR));
+  const wrapL = yield* fighterWrapSteps(B, leather, j.elbowL, handL.vis, -handL.s, ARM, skinOf(handL), wrapPoses(handL));
+  yield;
+  const wrapR = yield* fighterWrapSteps(B, leather, j.elbowR, handR.vis, -handR.s, ARM, skinOf(handR), wrapPoses(handR));
+  yield;
   const body = bodyShape(j, { L: handL.vis, R: handR.vis });
   // His fuller thighs need a capsule to keep the seated forearms out all the way to the knees.
   body.legCapsules = true;
