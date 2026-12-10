@@ -14,6 +14,7 @@ import { drawAt, letGo, type ShotsOptions } from './shots';
 import { laserPaths } from '../../../src/fx/aimLaser';
 import { input } from '../../../src/core/input';
 import { groundHeight } from '../../../src/world/ground';
+import type { ViewMode } from '../../../src/core/renderer';
 
 /** what a close shot is loosed at: a small foe, the commonest, and a big one */
 const KINDS: EnemyId[] = ['thornling', 'husk', 'brute'];
@@ -86,6 +87,32 @@ export async function closeShots(lab: Lab, canary: boolean): Promise<Report> {
   return { text: lines.join('\n'), problems };
 }
 
+/** Read the laser's biggest one-frame jumps during a slow sweep across the nocked arrow. */
+async function sweepCloseGround(lab: Lab, ground: Vec3, view: ViewMode): Promise<{ start: number; end: number; target: number }> {
+  const held = (frame: number) => {
+    if (view !== 'top') return { aim: ground, look: [0, 1] as [number, number], m0: true };
+    const point = ground.clone();
+    point.x += -0.45 + Math.min(frame, 90) * 0.01;
+    point.y = groundHeight(point.x, point.z);
+    return { ...letGo(point), m0: true };
+  };
+  await lab.step(12, () => ({ ...letGo(ground), m0: true }));
+  if (view === 'top') await lab.step(18, () => held(0));
+  const trace = await lab.step(91, held, () => {
+    const path = laserPaths()[0];
+    return { start: path?.pts[0], end: path?.end, target: G.player.shotAim.clone() };
+  });
+  let start = 0, end = 0, target = 0;
+  for (let i = 1; i < trace.length; i++) {
+    const prev = trace[i - 1], now = trace[i];
+    if (!prev.start || !now.start || !prev.end || !now.end) throw new Error('the laser did not stay visible during the sweep');
+    start = Math.max(start, prev.start.distanceTo(now.start));
+    end = Math.max(end, prev.end.distanceTo(now.end));
+    target = Math.max(target, prev.target.distanceTo(now.target));
+  }
+  return { start, end, target };
+}
+
 /** In each view play the real aim ray at the small foe's body, without injecting an aim coordinate. */
 export async function pointBlankShots(lab: Lab, options: ShotsOptions): Promise<Report> {
   const lines: string[] = [];
@@ -107,6 +134,20 @@ export async function pointBlankShots(lab: Lab, options: ShotsOptions): Promise<
       await lab.step(3);
       const body = foe.pos.clone().setY(groundHeight(foe.pos.x, foe.pos.z) + foe.height * 0.45);
       await drawAt(lab, body);
+      const bodyTrace = await lab.step(48, () => ({ ...letGo(body), m0: true }), () => {
+        const path = laserPaths()[0];
+        return { start: path?.pts[0], end: path?.end, target: hero.shotAim.clone(), acquired: input.foe === foe };
+      });
+      const jump = (key: 'start' | 'end' | 'target') => Math.max(0, ...bodyTrace.slice(1).map((now, i) => {
+        const prev = bodyTrace[i][key], at = now[key];
+        return prev && at ? prev.distanceTo(at) : Infinity;
+      }));
+      const startJump = jump('start'), endJump = jump('end'), aimJump = jump('target');
+      const acquired = bodyTrace.filter((frame) => frame.acquired).length;
+      lines.push(`${view} ${kind} hold: start ${startJump.toFixed(3)}, end ${endJump.toFixed(3)}, `
+        + `aim ${aimJump.toFixed(3)} m/frame, ${acquired}/${bodyTrace.length} ray on foe`);
+      if (acquired !== bodyTrace.length) problems.push(`${view} ${kind}: aim left the foe during the steady hold`);
+      if (startJump > 0.12 || endJump > 0.12) problems.push(`${view} ${kind}: the laser jumped while held on the same foe`);
       const aimed = input.foe === foe;
       const endpoint = laserPaths()[0]?.end?.distanceTo(body) ?? Infinity;
       if (options.canary) foe.invulnerable = true;
@@ -137,6 +178,9 @@ export async function pointBlankShots(lab: Lab, options: ShotsOptions): Promise<
     lines.push(`${view} ground at 0.85 m: ray ${far.toFixed(2)} m off, preview ${endpoint.toFixed(2)} m off, ${rise.toFixed(2)} m down`);
     if (input.foe || far > 0.07) problems.push(`${view}: the real aim ray did not reach the nearby ground`);
     if (endpoint > 0.2 || rise < 0.65) problems.push(`${view}: the bow preview could not shoot down to the nearby ground`);
+    const sweep = await sweepCloseGround(lab, ground, view);
+    lines.push(`${view} slow ground sweep: laser start ${sweep.start.toFixed(3)}, end ${sweep.end.toFixed(3)}, aim ${sweep.target.toFixed(3)} m/frame`);
+    if (sweep.start > 0.12 || sweep.end > 0.12) problems.push(`${view}: the laser jumped during the slow ground sweep`);
     await lab.step(LAND_FRAMES, () => letGo(ground));
   }
   if (options.canary && caught !== options.views.length * 2) problems.push('the point-blank canary was found hurt');
