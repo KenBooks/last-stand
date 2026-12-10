@@ -60,7 +60,7 @@ function plant(on: boolean): void {
   if ('groupPlant' in bankGroups) bankGroups.groupPlant.off = on;
 }
 
-/** how far over its size the stash went in the player's bank ("your stash holds 269 over its 40") */
+/** The bank's overflow when both stores filled with a large bag. */
 const STASH_OVER = 269;
 
 const STATE: Steps = {
@@ -74,7 +74,7 @@ const STATE: Steps = {
     const began = performance.now();
     // (both stores full, as the player's were: the subtitle at its longest, its red line over the list)
     const bag = longBag();
-    showSummary({ outcome: 'banked', wave: WAVE, score: 9_390, kills: 127, bag, toStash: bag, over: STASH_OVER });
+    showSummary({ outcome: 'banked', wave: WAVE, score: 9_390, kills: 127, bag, bank: { inventory: 40, stash: 40, overflow: STASH_OVER } });
     chipCount = document.querySelectorAll('#summary .sm-items .chip').length;
     // (no input at all: the player who waited)
     await lab.until(() => {

@@ -4,12 +4,10 @@ import { SETUP_OPTIONS, COMMON_OPTIONS } from '../optionKit.mjs';
 
 /** `lab bankfull`, as the command line reads it and each side runs it (node/commands/AGENTS.md). */
 export default {
-  summary: 'a bank into full stores (from play: "finished a match, all items got dropped"): the inventory and the '
-    + 'stash filled, a bag of 100 of every rarity banked through the wave\'s Bank and the summary; none may land on '
-    + 'the lobby floor, every one in a store and in the save loaded back; `--canary` takes a banked item out',
-  help: 'fills the hero\'s 40 + 40, starts a run, gains a bag of 100 items, clears the wave, presses Bank and closes '
-    + 'the summary back to the village: every banked item and every stored one must be in the stores and in the save '
-    + 'as loaded again, and none on the lobby floor (whose names run out and are lost)',
+  summary: 'bank into full stores, including a legacy overfull stash: check quality displacement, the bank summary, '
+    + 'the saved stores and private, recoverable overflow on the Sanctuary floor; `--canary` removes a kept item',
+  help: 'fills the inventory and overfills the stash as older saves could, then banks a bag of 100 through the wave’s '
+    + 'Bank button. The best gear stays in the capped stores and only the weakest overflow reaches the Sanctuary floor.',
   options: {
     canary: { kind: 'switch', help: 'take one banked item out of the profile once the bank is made, which must be caught' },
     ...SETUP_OPTIONS,

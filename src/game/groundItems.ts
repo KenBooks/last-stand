@@ -1,6 +1,6 @@
 // Items on the lobby floor. Gear thrown out of the stash lands here instead of vanishing, so it can be
 // picked up again (click its name) or, in co-op, by a partner. Whatever is left there is lost when a run
-// starts. In co-op every game shows every drop, and the host says who got one first (net/session).
+// starts. In co-op player-thrown drops are shared and the host says who got one first (net/session).
 import {
   Color, DynamicDrawUsage, Euler, Geometry, InstancedMesh, Mat4, mergeGeometries, Node, Quat, Raycaster,
   UnlitMaterial, Vec2, Vec3,
@@ -140,6 +140,7 @@ export const FLOOR_PLANTS = {
 };
 
 interface Drop extends GroundDrop {
+  personal: boolean;
   /** its name over it, with its icon, in its rarity's colour (pickable: a click, or a tap and another) */
   label: Label;
   /** age (s): the toss, then the beam growing */
@@ -425,8 +426,19 @@ function dropArt(d: Drop, ratio: number): LabelArt {
   };
 }
 
+/** Bank overflow is a private pile at the portal so party members can recover their own gear. */
+export function dropBankOverflow(items: Item[]): void {
+  floorLeft();
+  const { pos, facing } = G.player;
+  const spot = clampDrop(pos.x, pos.z, pos.x + Math.sin(facing) * 2.4, pos.z + Math.cos(facing) * 2.4);
+  for (const item of items) {
+    addDrop({ id: `${TAG}.${seq++}`, item, ...spot, fx: pos.x, fz: pos.z, left: LASTS }, false, true);
+  }
+  drawDrops();
+}
+
 /** A drop appears: thrown from where it was thrown from, or already lying there (`toss` false). */
-export function addDrop(g: GroundDrop, toss = true): void {
+export function addDrop(g: GroundDrop, toss = true, personal = false): void {
   if (drops.has(g.id)) return;
   const label = new Label(ORDER.floor);
   label.pickable = true;
@@ -434,11 +446,11 @@ export function addDrop(g: GroundDrop, toss = true): void {
   label.sizedBy = 'ui';
   label.shown = false;
   const left = Math.max(0, Math.min(LASTS, g.left ?? LASTS));
-  const d: Drop = { ...g, label, t: toss ? 0 : TOSS + 1, asked: -Infinity, ratio: iconRatio(), left, shownSecond: Math.ceil(left) };
+  const d: Drop = { ...g, label, personal, t: toss ? 0 : TOSS + 1, asked: -Infinity, ratio: iconRatio(), left, shownSecond: Math.ceil(left) };
   label.show(dropArt(d, d.ratio));
   drops.set(d.id, d);
   recolour = true;
-  drawDrops();
+  if (!personal) drawDrops();
 }
 
 /** A drop's card: the item, and what picking it up does (or who can). */
@@ -614,9 +626,9 @@ function showCard(d: Drop, at: { clientX: number; clientY: number }, pin: boolea
 }
 
 /** Take a drop off the floor (it's gone, or someone took it). Returns it, if it was there. */
-export function removeDrop(id: string): GroundDrop | null {
+export function removeDrop(id: string, sharedOnly = false): GroundDrop | null {
   const d = drops.get(id);
-  if (!d) return null;
+  if (!d || (sharedOnly && d.personal)) return null;
   drops.delete(id);
   recolour = true;
   drawDrops();
@@ -634,8 +646,10 @@ export function receiveItem(item: Item): void {
   throwItem(it);
 }
 
-/** Everything on the floor, as the games tell each other about it (for a guest joining). */
-export const groundDrops = (): GroundDrop[] => [...drops.values()].map((d) => ({ id: d.id, item: d.item, x: d.x, z: d.z, fx: d.fx, fz: d.fz, left: d.left }));
+/** Everything on this floor. A joining or resuming peer gets only the shared drops. */
+export const groundDrops = (sharedOnly = false): GroundDrop[] => [...drops.values()]
+  .filter((d) => !sharedOnly || !d.personal)
+  .map((d) => ({ id: d.id, item: d.item, x: d.x, z: d.z, fx: d.fx, fz: d.fz, left: d.left }));
 
 /** A drop given `seconds` left, for the lab: a pile thrown at once has every item's time the same. */
 export function setDropLeft(id: string, seconds: number): void {
@@ -643,10 +657,12 @@ export function setDropLeft(id: string, seconds: number): void {
   if (d) d.left = Math.max(0, Math.min(LASTS, seconds));
 }
 
-/** Whatever is left on the floor is lost (a run starts, or a guest leaves the host's lobby). */
-export function clearGround(): void {
+/** A new run clears the floor. Leaving a host's lobby clears only the party's shared drops. */
+export function clearGround(sharedOnly = false): void {
   if (preview) { preview = null; recolour = true; }
-  for (const id of [...drops.keys()]) removeDrop(id);
+  for (const d of drops.values()) {
+    if (!sharedOnly || !d.personal) removeDrop(d.id);
+  }
   drawDrops();
 }
 
@@ -1207,10 +1223,10 @@ function take(d: Drop, room: number): Taken {
   if (!usersOf(d.item).some((c) => c.id === p.cls.id)) return 'notFor';
   if (room <= 0 && !FLOOR_PLANTS.roomIgnored) return 'full';
   // a guest asks the host, who may have given it to someone else already
-  if (net?.ask(d.id)) { d.asked = G.time; return 'asked'; }
+  if (!d.personal && net?.ask(d.id)) { d.asked = G.time; return 'asked'; }
   const g = removeDrop(d.id);
   if (!g) return 'wait';
-  net?.taken(g.id);
+  if (!d.personal) net?.taken(g.id);
   const it = { ...g.item, id: newItemId() };
   if (!picked(it)) return 'full';
   emit('itemTaken', it);
@@ -1271,14 +1287,14 @@ function autoTake(dt: number): void {
 }
 
 /** Every frame: the drops' motion, drag preview animation, and labels. */
-export function updateGround(dt: number): void {
+export function updateGround(dt: number, holdBankOverflow = false): void {
   floorLeft();
   floorAutoKeys();
   for (const d of [...drops.values()]) {
     d.t += dt;
     // (its time running out, its label painted again as each whole second goes; at none it's lost, on every game by
     // its own clock: what's lost was nobody's to keep)
-    if (!clockHeld) d.left = Math.max(0, d.left - dt);
+    if (!clockHeld && !(d.personal && holdBankOverflow)) d.left = Math.max(0, d.left - dt);
     if (d.left <= 0) {
       removeDrop(d.id);
       continue;

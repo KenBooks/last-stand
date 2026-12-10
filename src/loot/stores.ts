@@ -26,22 +26,22 @@ export function splitOldStore(old: Item[], order: ItemOrder, sizes: StoreSizes):
   return { inventory: sorted.slice(0, sizes.inventory), stash: sorted.slice(sizes.inventory) };
 }
 
-/** Where a run's banked loot goes: each item into the inventory while it has room, then the stash, the best first;
- *  `over` counts those the stash took past its size. */
-export interface Banked { inventory: Item[]; stash: Item[]; over: number }
+/** The final stores and the items displaced past both of their capacities. */
+export interface Banked extends Stores { overflow: Item[] }
 
-/** A run's spoils shared out over the stores' free room, the best first into the inventory, the rest into the stash,
- *  over its size where it has no room left (an over-full stash takes nothing more till it's under its size again).
- *  Banked loot is the player's: it never goes to the lobby floor, whose names run out and are lost (a full 40+40
- *  threw a co-op bank of some 100 items there, uniques among them, all lost two minutes later). */
-export function placeBanked(stores: Stores, loot: Item[], order: ItemOrder, sizes: StoreSizes): Banked {
-  const sorted = loot.slice().sort(order);
-  const inventoryRoom = Math.max(0, sizes.inventory - stores.inventory.length);
-  const stashRoom = Math.max(0, sizes.stash - stores.stash.length);
+/** Rank the spoils against the inventory, then rank what doesn't fit against the stash.
+ *  Existing items win ties and items committed to a pending trade keep their place. */
+export function placeBanked(stores: Stores, loot: Item[], order: ItemOrder, sizes: StoreSizes,
+  locked?: ReadonlySet<string>): Banked {
+  if (!loot.length) return { ...stores, overflow: [] };
+  const rank: ItemOrder = (a, b) => Number(locked?.has(b.id) ?? false) - Number(locked?.has(a.id) ?? false)
+    || order(a, b);
+  const carried = [...stores.inventory, ...loot].sort(rank);
+  const kept = [...stores.stash, ...carried.slice(sizes.inventory)].sort(rank);
   return {
-    inventory: sorted.slice(0, inventoryRoom),
-    stash: sorted.slice(inventoryRoom),
-    over: Math.max(0, sorted.length - inventoryRoom - stashRoom),
+    inventory: carried.slice(0, sizes.inventory),
+    stash: kept.slice(0, sizes.stash),
+    overflow: kept.slice(sizes.stash),
   };
 }
 

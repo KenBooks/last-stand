@@ -81,6 +81,8 @@ export interface RunState {
   waveTime: number;
   /** the local player's unbanked spoils */
   bag: Item[];
+  /** Banked overflow, placed on the local hero's lobby floor on return. */
+  bankOverflow?: Item[];
   score: number;
   multiplier: number;
   multKills: number;
@@ -120,8 +122,9 @@ export interface RunSummary {
   /** a training fall with a way back: Revive and Restart buttons instead of the summary's alone */
   fall?: boolean;
   outcome: 'dead' | 'banked'; wave: number; score: number; kills: number; bag: Item[];
-  /** banked: the items the inventory had no room for, in the stash, and those neither had room for, on the floor */
-  toStash?: Item[]; over?: number; note?: string;
+  /** New spoils in each store, plus the total gear displaced to the Sanctuary floor. */
+  bank?: { inventory: number; stash: number; overflow: number };
+  note?: string;
   /** shown with the run still going on for others (co-op): its button watches them */
   watch?: boolean;
 }
@@ -776,12 +779,14 @@ function finishLocal(kind: 'banked' | 'dead', note?: string): void {
   aleRunEnds();
   const rec = G.profile.records;
   ui.hideDecision();
-  let extra: { toStash?: Item[]; over?: number } = {};
+  let bank: RunSummary['bank'];
   if (!r.training && kind === 'banked') {
     // banking unlocks this wave as a start; dying does not
     const best = rec.bestBanked;
     best[G.arena.biome] = Math.max(best[G.arena.biome] ?? 0, r.wave);
-    extra = bankItems(G.profile, r.bag);
+    const { inventory, stash, overflow } = bankItems(G.profile, r.bag);
+    r.bankOverflow = overflow;
+    bank = { inventory, stash, overflow: overflow.length };
   }
   if (!r.training) {
     rec.bestScore = Math.max(rec.bestScore, Math.round(r.score));
@@ -796,7 +801,7 @@ function finishLocal(kind: 'banked' | 'dead', note?: string): void {
     r.watched = r.phase !== 'over' && G.players.some((p) => !p.local && p.inRun);
     // (a training fall with the wave still on: the dead choose their rise, restart or leave, not the summary)
     const fall = r.training && kind === 'dead' && r.phase !== 'over';
-    ui.showSummary({ training: r.training, fall, outcome: kind, wave: r.wave, score: Math.round(r.score), kills: r.kills, bag: r.bag.slice(), ...extra, note, watch: r.watched });
+    ui.showSummary({ training: r.training, fall, outcome: kind, wave: r.wave, score: Math.round(r.score), kills: r.kills, bag: r.bag.slice(), bank, note, watch: r.watched });
   };
 
   // the fall plays out before the summary

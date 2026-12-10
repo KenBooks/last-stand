@@ -1,8 +1,8 @@
 // `lab ui`'s `stores` state (`../uiKit.ts` `Steps`): the inventory and the stash at the village's chest, both nearly
 // full (40 carried, 39 in the chest: the most a layout holds), as the owner asked for them: "lets have inventory AND
 // stash, 40 slots each". Both grids must be drawn inside the bag's panel at every screen, neither on the other, each
-// at least a row of cells tall; by I alone the stash must not show; and a right-click at the chest must move an item
-// from the inventory to the stash and back. Its canary pushes the stash's grid down out of the panel, which must be
+// at least a row of cells tall; by I alone the stash must not show. Shift-right-click transfers between the stores;
+// right-click swaps an item with equipped gear even when the source store is full. Its canary pushes the stash's grid down out of the panel, which must be
 // found. Every box is read where it's drawn (`boxOf`, `seenOf`): the engine draws the panel, the page's out of sight.
 import { G } from '../../../../src/state';
 import { RUN } from '../../../../src/data/balance';
@@ -11,9 +11,11 @@ import { makeItem } from '../../../../src/loot/items';
 import { renderMenu } from '../../../../src/ui/menus';
 import { showPanels, panelsBack } from '../lobbyPanels';
 import { plantLayout } from '../kitPlant';
-import { boxOf, seenOf, type Lab } from '../lab';
+import { boxOf, middleOf, revealOf, seenOf, type Lab } from '../lab';
 import { caught, type Found, type Steps } from '../uiKit';
-import type { Item } from '../../../../src/types';
+import { loadProfile, saveProfile } from '../../../../src/loot/profile';
+import { tradeLocked } from '../../../../src/loot/trade';
+import type { Item, Profile } from '../../../../src/types';
 
 /** the canary's plant, named in the problem it must cause */
 const PLANT = { name: 'lab-canary-stash-out', what: 'the stash pushed down out of the panel' };
@@ -25,7 +27,7 @@ const CELL_LEAST = 16;
 const SLACK = 1.5;
 
 /** the hero's own stores, kept while the state's are shown */
-let kept: { inventory: Item[]; stash: Item[] } | null = null;
+let kept: Pick<Profile, 'inventory' | 'stash' | 'equipped'> | null = null;
 /** whether the lobby's rail was turned to the gear (a short screen shows one panel at a time) */
 let railTurned = false;
 /** the canary's plant taken away, while it's planted */
@@ -67,19 +69,58 @@ function gridProblems(store: string, panel: DOMRect): string[] {
   return problems;
 }
 
-/** A right-click on the first item of `from`'s grid, and the frames for the move to be drawn. */
-async function rightClickFirst(lab: Lab, from: string): Promise<void> {
-  const cell = element(`#${from}`).querySelector<HTMLElement>('.sitem[data-slot]');
-  if (!cell) throw new Error(`lab: ui: stores: no item in the ${from} to right-click`);
-  cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+/** Exercise the same context-menu action the browser dispatches for a mouse right-click. */
+async function rightClick(lab: Lab, item: Item, shiftKey = false): Promise<void> {
+  const cell = element(`.sitem[data-item="${item.id}"]`);
+  if (shiftKey) {
+    cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, shiftKey }));
+  } else {
+    revealOf(cell);
+    await lab.step(3);
+    await lab.clickWith(middleOf(cell), 'right');
+  }
   await lab.step(3);
+}
+
+async function swapsAtCapacity(lab: Lab, problems: string[]): Promise<void> {
+  const p = G.profile;
+  const ring = (id: string) => ({ ...makeItem({ slot: 'ring', cls: G.player.cls }), id });
+  const worn = ring('lab-worn-ring');
+  p.equipped = { ...p.equipped, ring: worn };
+  for (const store of ['inventory', 'stash'] as const) {
+    const item = ring(`lab-${store}-ring`);
+    p[store] = [item, ...stocked(RUN.stores[store] - 1, store)];
+    renderMenu();
+    tradeLocked.add(item.id);
+    try {
+      await rightClick(lab, item);
+      if (p[store][0]?.id !== item.id) problems.push(`right-click moved a trade-locked item out of ${store}`);
+    } finally {
+      tradeLocked.delete(item.id);
+    }
+
+    await rightClick(lab, item);
+    if (p.equipped.ring?.id !== item.id || p[store][0]?.id !== worn.id || p[store].length !== RUN.stores[store]) {
+      problems.push(`right-click did not swap the ring with equipped gear from a full ${store}`);
+      p.equipped.ring = worn;
+      continue;
+    }
+    const saved = loadProfile(p.classId);
+    if (saved.equipped.ring?.id !== item.id || saved[store][0]?.id !== worn.id) {
+      problems.push(`the ${store} equipment swap did not survive reload`);
+    }
+    await rightClick(lab, worn);
+    if (p.equipped.ring?.id !== worn.id || p[store][0]?.id !== item.id) {
+      problems.push(`right-click could not swap the original ring back from ${store}`);
+    }
+  }
 }
 
 const STATE: Steps = {
   order: 31,
   async open(lab) {
     const p = G.profile;
-    kept = { inventory: p.inventory, stash: p.stash };
+    kept = { inventory: p.inventory, stash: p.stash, equipped: p.equipped };
     p.inventory = stocked(RUN.stores.inventory, 'carried');
     p.stash = stocked(RUN.stores.stash - 1, 'kept');
     renderMenu();
@@ -92,7 +133,7 @@ const STATE: Steps = {
   async close(lab) {
     await unplant?.();
     unplant = null;
-    if (kept) Object.assign(G.profile, kept);
+    if (kept) { Object.assign(G.profile, kept); saveProfile(G.profile); }
     kept = null;
     renderMenu();
     if (railTurned) document.querySelector<HTMLElement>('#lobby-rail [data-lt="hero"]')?.click();
@@ -115,22 +156,25 @@ const STATE: Steps = {
       + `in a panel of ${panel.height.toFixed(0)}`);
     await unplant?.();
     unplant = null;
-    // a right-click at the chest moves an item across and back
+    // Shift-right-click moves the same item across and back.
     const p = G.profile;
-    await rightClickFirst(lab, 'inventory');
+    const transferred = p.inventory[0];
+    await rightClick(lab, transferred, true);
     const there = [p.inventory.length, p.stash.length];
-    await rightClickFirst(lab, 'stash');
+    await rightClick(lab, transferred, true);
     const back = [p.inventory.length, p.stash.length];
     const carriedAtFirst = RUN.stores.inventory;
     const keptAtFirst = RUN.stores.stash - 1;
-    lines.push(`  stores: right-clicked across ${there.join('/')}, and back ${back.join('/')}`);
+    lines.push(`  stores: Shift-right-clicked across ${there.join('/')}, and back ${back.join('/')}`);
     if (there[0] !== carriedAtFirst - 1 || there[1] !== keptAtFirst + 1) {
-      problems.push(`stores: a right-click at the chest didn't move an item to the stash (${there.join('/')} after, `
+      problems.push(`stores: Shift-right-click at the chest didn't move an item to the stash (${there.join('/')} after, `
         + `${carriedAtFirst}/${keptAtFirst} before)`);
     }
     if (back[0] !== carriedAtFirst || back[1] !== keptAtFirst) {
-      problems.push(`stores: a right-click didn't move it back (${back.join('/')})`);
+      problems.push(`stores: Shift-right-click didn't move it back (${back.join('/')})`);
     }
+    await swapsAtCapacity(lab, problems);
+    lines.push('  stores: right-click equipment swaps from full inventory and full stash, including locks and reload');
     // by I alone: the inventory, no stash
     await showPanels(lab, 'inventory');
     await lab.step(3);

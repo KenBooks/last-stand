@@ -288,15 +288,18 @@ export function addToInventory(p: Profile, item: Item): boolean {
   return true;
 }
 
-/** A run's spoils banked: into the inventory while it has room, the best first, then the stash (`placeBanked`),
- *  over its size if both are full: every item saved with the profile, none ever on the floor. `over`: how many the
- *  stash holds past its size. */
-export function bankItems(p: Profile, items: Item[]): { toStash: Item[]; over: number } {
-  const placed = placeBanked(p, items, byValue, RUN.stores);
-  p.inventory = p.inventory.concat(placed.inventory);
-  p.stash = p.stash.concat(placed.stash);
+/** Keep the best gear that fits and hand the weakest overflow to the run's return to the village. */
+export function bankItems(p: Profile, items: Item[]): { inventory: number; stash: number; overflow: Item[] } {
+  const placed = placeBanked(p, items, byValue, RUN.stores, tradeLocked);
+  p.inventory = placed.inventory;
+  p.stash = placed.stash;
   p.records.banked += items.length;
   saveProfile(p);
   emit('spoilsBanked');
-  return { toStash: placed.stash, over: Math.max(0, p.stash.length - RUN.stores.stash) };
+  const spoils = new Set(items);
+  return {
+    inventory: placed.inventory.filter((it) => spoils.has(it)).length,
+    stash: placed.stash.filter((it) => spoils.has(it)).length,
+    overflow: placed.overflow,
+  };
 }

@@ -37,7 +37,7 @@ import { updateBurns, clearBurns } from './combat/burn';
 import { barPiecesReady } from './ui/barPieceStore';
 import { updateChargeMark } from './ui/chargeMark';
 import { loadProfile, savedClass, saveClass, addToInventory, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
-import { initGround, updateGround, clearGround } from './game/groundItems';
+import { initGround, updateGround, clearGround, dropBankOverflow } from './game/groundItems';
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, profileLook, readyLook } from './game/looks';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave } from './game/run';
@@ -891,8 +891,10 @@ function syncPractice() {
 }
 
 function toMenu(keepSummary = false) {
+  const overflow = G.run?.bankOverflow;
   abandonRun();
   enterMenu(keepSummary);
+  if (overflow?.length) dropBankOverflow(overflow);
 }
 
 /** The host's battleground, starting wave and ghost's options, shown in the guests' lobbies. */
@@ -1435,7 +1437,7 @@ function update(dt: number): void {
   // (the hero selection screen's choice kept on its hero as the camera moves)
   placeChoice();
   perfLap('hall');
-  updateGround(dt);
+  updateGround(dt, idOpen('summary'));
   perfLap('ground');
   updateProjectiles(dt); updateBurns(dt); perfLap('projectiles');
   // enemies in the arena, training dummies in the lobby
