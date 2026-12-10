@@ -332,7 +332,7 @@ function previewShot(player: Player, def: BowDef, k: number, radius: number, pie
   const { yaw, pitch } = releaseAngles(origin, target, v);
   const paths = [];
   for (let i = 0; i < def.missiles; i++) paths.push(flightPath(origin, shotDir(yaw + (i - (def.missiles - 1) / 2) * def.spread, pitch), v, radius, pierce));
-  showLaser(paths);
+  showLaser(paths, player.bowAimHandoff);
 }
 
 /** a piercing shot's tracer: its longest (m), and how long it fades once the arrow's gone (s) */

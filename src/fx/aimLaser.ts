@@ -141,7 +141,31 @@ function dotGeometry(): Geometry {
 let line: Mesh | null = null, dots: Mesh | null = null;
 /** what was asked for this frame: the paths and their ends (an end is null where the path just stops) */
 let shownAt = -1;
-const asked: { pts: Vec3[]; end: Vec3 | null }[] = [];
+interface LaserPath { pts: Vec3[]; end: Vec3 | null }
+const asked: LaserPath[] = [];
+let extending = false;
+const EXTEND_RATE = 15, END_SNAP = 0.025;
+
+function pathLength(path: LaserPath): number {
+  let length = 0;
+  for (let i = 1; i < path.pts.length; i++) length += path.pts[i - 1].distanceTo(path.pts[i]);
+  return length;
+}
+
+/** Grow along the current trace after it clears a close foe. The hit dot shows when the trace reaches the real hit. */
+function extendAlong(path: LaserPath, previous: LaserPath): LaserPath {
+  const wanted = pathLength(path), visible = pathLength(previous);
+  if (wanted - visible < END_SNAP) return path;
+  let left = visible + (wanted - visible) * (1 - Math.exp(-EXTEND_RATE * G.dt));
+  for (let i = 1; i < path.pts.length; i++) {
+    const from = path.pts[i - 1], to = path.pts[i], segment = from.distanceTo(to);
+    if (left < segment) {
+      return { pts: [...path.pts.slice(0, i), from.clone().lerp(to, left / segment)], end: null };
+    }
+    left -= segment;
+  }
+  return path;
+}
 let lines = 0;
 
 /** The aim preview's meshes, for warm-up (their programs compile at load). */
@@ -155,11 +179,19 @@ export function warmLaser(): Node[] {
  * Show the preview this frame along these paths (points from the bow on, at most LASER_POINTS each), each with its
  * end's dot (or none). Call every frame it should show; once a frame passes without a call it eases out.
  */
-export function showLaser(paths: { pts: Vec3[]; end: Vec3 | null }[]): void {
+export function showLaser(paths: LaserPath[], easing = false): void {
+  const canExtend = line && G.time - shownAt < 0.05 && (easing || extending);
   if (!line) start();
   shownAt = G.time;
-  asked.length = 0;
-  for (const p of paths.slice(0, LASER_LINES)) asked.push(p);
+  extending = false;
+  const count = Math.min(paths.length, LASER_LINES);
+  for (let i = 0; i < count; i++) {
+    const path = paths[i], previous = asked[i];
+    const visible = canExtend && previous ? extendAlong(path, previous) : path;
+    extending ||= visible !== path;
+    asked[i] = visible;
+  }
+  asked.length = count;
   write();
 }
 
