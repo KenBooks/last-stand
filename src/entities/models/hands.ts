@@ -131,7 +131,8 @@ function ownCopy(material: Material): Material {
  *  emissive is a colour of the material's own, so call the function returned after each change to `body`. */
 export function glowOutline(h: Hand, rim: Color, body?: Color): () => void {
   const lit: LitMaterial[] = [];
-  // (not the nails: thin and turned every way, each glowed nearly whole, five hot dots like lamps at the fingertips)
+  // (the rim not on the nails: thin and turned every way, each glowed nearly whole, five hot dots like lamps at the
+  // fingertips)
   for (const mesh of [h.skin, h.bareSkin, h.glove]) {
     if (!mesh) continue;
     const material = mesh.material as LitMaterial;
@@ -140,8 +141,11 @@ export function glowOutline(h: Hand, rim: Color, body?: Color): () => void {
     const { kitLooks } = material as LitMaterial & { kitLooks?: KitLooks };
     if (kitLooks) (material as unknown as { kitLooks: KitLooks }).kitLooks = { ...kitLooks, rim: { value: rim } };
   }
+  // (the nails take the even glow alone, no rim: left out of it, they kept their pink under a hand lit green, and
+  // read as painted, from play: "why does he have painted nails ?")
+  const nails = [h.nails, h.shut?.nails].flatMap((mesh) => (mesh ? [mesh.material as LitMaterial] : []));
   const shine = (): void => {
-    if (body) for (const material of lit) material.emissive.copy(body);
+    if (body) for (const material of [...lit, ...nails]) material.emissive.copy(body);
   };
   shine();
   return shine;

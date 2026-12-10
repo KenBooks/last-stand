@@ -16,6 +16,7 @@ import { study } from '../../../src/world/studyBooks';
 import { OPEN_SIZE, holdPlant } from '../../../src/entities/models/bookHold';
 import { intoView } from './insightsEyes';
 import { turnedTo, worldYaw } from './insightsFilm';
+import { readAtBook } from './insightsWalk';
 
 /** how far across its half a palm's middle may be from the half's own middle (a share of the half), and how far the
  *  two hands' shares may differ (evenly placed) */
@@ -126,7 +127,10 @@ async function heroHands(lab: Lab, begin: () => boolean, lines: string[], proble
   }
   const target = standWorld(studying()!.src);
   goTo(target.x, target.z);
-  await lab.until(() => studying()?.phase === 'read', WAIT, 'never came to read');
+  await lab.until(() => {
+    readAtBook();
+    return studying()?.phase === 'read';
+  }, WAIT, 'never came to read');
   await lab.step(READ.settle);
   const k = G.player.slot % 4, open = study.open[k], model = G.player.model;
   const hands = (): Hand[] => [model.hands!.L, model.hands!.R];
