@@ -44,7 +44,7 @@ export type Paint = (c: CanvasRenderingContext2D, scale: number) => void;
 /** Bounded LRU cache for short `sayRuns` measurements & layouts (`Stash (54/60)` <-> `Stash (55/60)`), avoiding
  *  redundant Canvas2D `measureText` calls when toggling back and forth between recently seen headings/counts. */
 const runsLayoutCache = new Map<string, { most: number; least: number; reach: number; laid: ReturnType<typeof layRuns> }>();
-const RUNS_CACHE_MOST = 512;
+const RUNS_CACHE_MOST = 1024;
 
 /** Compact, collision-free cache key for styled runs without JSON.stringify (keeps multi-span tooltip lines under the
  *  pool key length limit so comparison stat lines and headings share atlas slots across inventory sweeps). */
@@ -258,7 +258,7 @@ export class Panel {
     const line = style.line ? style.line * style.size : normalLine(style);
     const lead = line ? (line - measured.h) / 2 : 0;
     const restyle = (this.text?.lead ?? 0) !== lead;
-    if (text.length <= 48) {
+    if (text.length <= 256) {
       const poolKey = `T|${this.scaled}|${text}|${textStyleKey(style)}`;
       const entry = acquireLabel(poolKey, this.scaled, { w, h, paint });
       this.dropTextLabel();
@@ -289,7 +289,7 @@ export class Panel {
     countSent();
     const restyle = (this.text?.lead ?? 0) !== 0;
     const width = this.text?.wrapped?.width ?? 0;
-    const shortKey = key.length <= 512;
+    const shortKey = key.length <= 2048;
     const cacheKey = shortKey ? `${Math.round(width * 2)}|${key}` : '';
     const cached = shortKey ? runsLayoutCache.get(cacheKey) : undefined;
     let most: number, least: number, reach: number, useWidth: number, laid: ReturnType<typeof layRuns>;
@@ -366,7 +366,7 @@ export class Panel {
     text.w = width;
     let paint: Paint;
     if (text.runs) {
-      const shortKey = text.text.length <= 512;
+      const shortKey = text.text.length <= 2048;
       const cacheKey = shortKey ? `${Math.round(width * 2)}|${text.text}` : '';
       const cached = shortKey ? runsLayoutCache.get(cacheKey) : undefined;
       let laid: ReturnType<typeof layRuns>;
@@ -388,8 +388,10 @@ export class Panel {
     }
     const w = Math.ceil(width + reach * 2);
     const h = Math.ceil(text.h + reach * 2);
-    if (text.runs && text.text.length <= 512) {
-      const poolKey = `R|${this.scaled}|${Math.round(width * 2)}|${text.text}`;
+    const poolKey = text.runs
+      ? (text.text.length <= 2048 ? `R|${this.scaled}|${Math.round(width * 2)}|${text.text}` : '')
+      : (text.text.length <= 256 ? `W|${this.scaled}|${Math.round(width * 2)}|${text.align}|${text.text}|${textStyleKey(style)}` : '');
+    if (poolKey) {
       if (text.pool?.key !== poolKey) {
         const entry = acquireLabel(poolKey, this.scaled, { w, h, paint });
         this.dropTextLabel();
@@ -397,6 +399,12 @@ export class Panel {
         text.pool = entry;
       }
     } else {
+      if (text.pool) {
+        this.dropTextLabel();
+        text.pool = undefined;
+        text.label = new Label(0);
+        text.label.sizedBy = this.scaled;
+      }
       text.label.show({ w, h, paint });
     }
     this.paintedAt = 0;
