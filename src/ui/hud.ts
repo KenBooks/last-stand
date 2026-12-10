@@ -453,7 +453,7 @@ export function showDecision(): void {
     // co-op: each keeps their own spoils, and a bank takes only yours out of the run. The next boss named once near,
     // and on its own wave
     box.classList.toggle('staked', !r.training);
-    $('.bank-stake', box).textContent = r.training ? '' : isCoop() ? 'Keep yours · the rest fight on' : 'Keep all you carry · the run ends';
+    $('.bank-stake', box).textContent = r.training ? '' : isCoop() ? 'Keep best gear · others fight on' : 'Keep best gear · run ends';
     // (the next boss wave's boss, its rung on the battleground's ladder)
     const boss = Math.ceil(next / WAVES.bossEvery) * WAVES.bossEvery;
     const bossShort = bossOfWave(G.arena.biome, boss)?.short;

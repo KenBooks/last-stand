@@ -1,24 +1,21 @@
-// `lab bankfull`: a bank into full stores, as a player met it (from play: "Bug, finished a match, all items got
-// dropped": a co-op bag of some 100 items, uniques among them, banked with the inventory and the stash both full,
-// thrown on the lobby floor and lost two minutes later). The hero's 40 + 40 are filled, a run started, a bag of
-// `BAG` items of every rarity gained, the wave cleared and Bank pressed, the summary closed back to the village. Then
-// every one of his items must be his: none on the floor, each of the bag's in a store, the stores' items as they were,
-// and the save as stored loaded back with all of them. `--canary` takes one banked item out of the profile once the
-// bank is made, which must be caught.
+// `lab bankfull`: clear a wave and bank a mixed bag into full stores. The best items stay carried, the next fit in
+// the stash, and the weakest gear is discarded without dropping anything in the arena or Sanctuary.
 import { G } from '../../../src/state';
 import { CLASSES } from '../../../src/data/classes/index';
 import { RARITIES } from '../../../src/data/items';
 import { RUN } from '../../../src/data/balance';
 import { gainLoot, startRun } from '../../../src/game/run';
-import { groundDrops } from '../../../src/game/groundItems';
-import { makeItem } from '../../../src/loot/items';
-import { loadProfile, saveProfile } from '../../../src/loot/profile';
+import { groundDrops, throwItem } from '../../../src/game/groundItems';
+import { byValue, itemPower, makeItem } from '../../../src/loot/items';
+import { checkSum } from '../../../src/loot/legal';
+import { loadProfile, peekProfile, profileKey, saveProfile } from '../../../src/loot/profile';
 import type { Fixture, Lab, Report } from './lab';
-import type { Item } from '../../../src/types';
+import type { Item, Profile, RarityId } from '../../../src/types';
+import { saveSlot } from '../../../src/loot/saveSlots';
 
 export interface BankFullOptions {
   fixture: Fixture;
-  /** take one banked item out of the profile once the bank is made, which must be caught */
+  /** Reintroduce a drop on return, which the regression check must catch. */
   canary: boolean;
 }
 
@@ -28,9 +25,9 @@ const BAG = 100;
 const WAIT = 900;
 
 /** `count` items of the hero's class, every rarity in turn. */
-function itemsOf(count: number, ilvl: number): Item[] {
+function itemsOf(count: number, ilvl: number, rarity?: RarityId): Item[] {
   const cls = CLASSES[G.profile.classId];
-  return Array.from({ length: count }, (_, i) => makeItem({ cls, rarity: RARITIES[i % RARITIES.length].id, ilvl }));
+  return Array.from({ length: count }, (_, i) => makeItem({ cls, rarity: rarity ?? RARITIES[i % RARITIES.length].id, ilvl }));
 }
 
 async function click(lab: Lab, selector: string): Promise<void> {
@@ -49,56 +46,111 @@ async function clearWave(lab: Lab): Promise<void> {
   await lab.until(() => run.phase === 'cleared', 60, 'bankfull: the wave never cleared');
 }
 
-/** The ids `ids` names that `held` hasn't got. */
-const missing = (ids: string[], held: Item[]): string[] => {
-  const have = new Set(held.map((it) => it.id));
-  return ids.filter((id) => !have.has(id));
-};
+/** Compare actual membership, independent of UI ordering. */
+const ids = (items: Item[]): string => items.map((it) => it.id).sort().join(',');
 
-/** A bank into full stores: every item kept, none on the floor (the module's header says how). */
+/** An older local save has stronger gear in the stash and the weakest gear in inventory. */
+function checkLoad(p: Profile, problems: string[]): string {
+  const key = profileKey(p.classId);
+  const capacity = RUN.stores.inventory + RUN.stores.stash;
+  const cls = CLASSES[p.classId];
+  const original = {
+    ...p,
+    inventory: Array.from({ length: RUN.stores.inventory }, () => makeItem({ cls, slot: 'chest', rarity: 'common', ilvl: 100 })),
+    stash: itemsOf(RUN.stores.stash + 13, 1, 'rare'),
+  };
+  saveProfile(original);
+  const before = localStorage.getItem(key)!;
+  if (JSON.parse(before).stash.length !== 53) throw new Error('bankfull: the 53-item save was never planted');
+  const preview = peekProfile(p.classId, saveSlot());
+  if (preview?.stash.length !== RUN.stores.stash || localStorage.getItem(key) !== before) {
+    problems.push('previewing the save did not read a capped view without writing it');
+  }
+
+  const floorBefore = groundDrops().length;
+  const loaded = loadProfile(p.classId);
+  const after = localStorage.getItem(key)!;
+  const persisted: Profile = JSON.parse(after);
+  const excludedByPower = [...original.inventory, ...original.stash]
+    .sort((a, b) => itemPower(b) - itemPower(a)).slice(capacity);
+  if (!excludedByPower.some((item) => item.rarity === 'rare')) {
+    throw new Error('bankfull: the load fixture did not make rarity compete with power');
+  }
+  const kept = [...original.stash, ...original.inventory.slice().sort(byValue).slice(0, capacity - original.stash.length)];
+  if (loaded.inventory.length !== RUN.stores.inventory || loaded.stash.length !== RUN.stores.stash
+    || ids([...loaded.inventory, ...loaded.stash]) !== ids(kept)) {
+    problems.push('loading 40/53 did not keep the best 80 across both stores');
+  }
+  if (ids(loaded.inventory) !== ids(persisted.inventory) || ids(loaded.stash) !== ids(persisted.stash)
+    || after.length >= before.length || checkSum(persisted) !== 'ok') {
+    problems.push('loading 40/53 did not persist a smaller, signed save');
+  }
+  loadProfile(p.classId);
+  if (localStorage.getItem(key) !== after) problems.push('loading the repaired save rewrote it again');
+  if (groundDrops().length !== floorBefore) problems.push('loading an overfull save spawned gear on the floor');
+  return `loaded 40/53: inventory ${loaded.inventory.length}, stash ${loaded.stash.length}, ${before.length - after.length} fewer characters`;
+}
+
+/** Both stores reload exactly and banking never spawns a floor item. */
 export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Report> {
   await lab.setup(options.fixture);
-  const lines: string[] = [];
-  const problems: string[] = [];
   const p = G.profile;
+  const problems: string[] = [];
+  const loadResult = checkLoad(p, problems);
   p.inventory = itemsOf(RUN.stores.inventory, 5);
-  p.stash = itemsOf(RUN.stores.stash, 5);
+  // Match the reported save left at 53/40 by the old bank.
+  p.stash = itemsOf(RUN.stores.stash + 13, 5);
   saveProfile(p);
-  const stored = [...p.inventory, ...p.stash].map((it) => it.id);
-  const floorBefore = groundDrops().length;
+  const inventory = p.inventory.slice();
+  const stash = p.stash.slice();
 
-  // (the set-up's own run, its wave let come: the set-up holds it back)
   if (!G.run) startRun(1);
   lab.letWavesCome();
   await lab.until(() => G.mode === 'run' && G.run?.phase === 'countdown', WAIT, 'bankfull: the run never started');
   for (const item of itemsOf(BAG, 1)) gainLoot(item);
-  const bag = G.run!.bag.map((it) => it.id);
   await clearWave(lab);
+  const bag = G.run!.bag.slice();
+  if (bag.length < BAG) throw new Error(`bankfull: the run held only ${bag.length} of the ${BAG} items gained`);
+  const ranked = [...inventory, ...stash, ...bag].sort(byValue);
+  const capacity = RUN.stores.inventory + RUN.stores.stash;
+  const bestGear = ranked.slice(0, capacity);
+  const overflow = ranked.slice(capacity);
+  if (!bestGear.some((it) => bag.includes(it)) || !overflow.some((it) => inventory.includes(it))) {
+    throw new Error('bankfull: the fixture did not make spoils and older gear compete for both stores');
+  }
+
   await click(lab, '#decision .bank');
+  await lab.until(() => !!document.querySelector<HTMLElement>('#btn-summary')?.checkVisibility(), WAIT,
+    'bankfull: the summary never showed');
+  const receipt = document.querySelector('#summary .sm-sub')?.textContent ?? '';
+  if (groundDrops().length) throw new Error('bankfull: bank overflow appeared in the arena');
   await click(lab, '#btn-summary');
   await lab.until(() => G.mode === 'menu' && !G.run, WAIT, 'bankfull: the summary never returned to the village');
   await lab.step(30);
-  // (the canary: one banked item gone from the profile, as the floor's timer lost them)
-  if (options.canary) G.profile.stash.pop();
+  if (options.canary) throwItem(overflow[0]);
 
-  const held = [...G.profile.inventory, ...G.profile.stash];
-  const onFloor = groundDrops().length - floorBefore;
-  const bagLost = missing(bag, held);
-  const storedLost = missing(stored, held);
-  if (options.canary) saveProfile(G.profile);
-  const reloaded = loadProfile(G.profile.classId);
-  const savedLost = missing([...stored, ...bag], [...reloaded.inventory, ...reloaded.stash]);
-  lines.push(`stores ${RUN.stores.inventory} + ${RUN.stores.stash} full, a bag of ${bag.length} banked: `
-    + `inventory ${G.profile.inventory.length}, stash ${G.profile.stash.length}, ${onFloor} on the floor`);
-  lines.push(`the bag's items missing from the stores: ${bagLost.length}; the stores' own: ${storedLost.length}; `
-    + `missing from the save loaded back: ${savedLost.length}`);
-  if (bag.length !== BAG) problems.push(`the bag held ${bag.length} of the ${BAG} gained`);
-  if (onFloor > 0) problems.push(`${onFloor} banked items thrown on the lobby floor, lost when its time runs out`);
-  if (bagLost.length) problems.push(`${bagLost.length} banked items in neither store`);
-  if (storedLost.length) problems.push(`${storedLost.length} of the stores' items gone after the bank`);
-  if (savedLost.length) problems.push(`${savedLost.length} items missing from the save loaded back`);
-  if (!options.canary) return { text: lines.join('\n'), problems };
-  const caught = problems.length > 0;
-  lines.push(`canary: a banked item taken out ${caught ? 'caught' : 'missed'}`);
-  return { text: lines.join('\n'), problems: caught ? [] : ['the canary\'s lost item went unseen'] };
+  const expectedReceipt = `${p.inventory.filter((it) => bag.includes(it)).length} in inventory, `
+    + `${p.stash.filter((it) => bag.includes(it)).length} in stash`;
+  const floor = groundDrops();
+  const reloaded = loadProfile(p.classId);
+  if (!receipt.includes(expectedReceipt) || !receipt.includes(`Discarded ${overflow.length} lower-ranked`)) {
+    problems.push(`bank summary misreported placement: ${receipt}`);
+  }
+  if (p.inventory.length !== RUN.stores.inventory || p.stash.length !== RUN.stores.stash
+    || ids([...p.inventory, ...p.stash]) !== ids(bestGear)) {
+    problems.push('banking did not keep the best 80 across both stores');
+  }
+  const floorProblem = 'banking spawned gear on the Sanctuary floor';
+  if (floor.length) problems.push(floorProblem);
+  if (ids(reloaded.inventory) !== ids(p.inventory) || ids(reloaded.stash) !== ids(p.stash)) {
+    problems.push('the save did not reload both stores exactly');
+  }
+
+  const result = `${loadResult}\n${bag.length} spoils banked into 40/53 stored items: ${expectedReceipt}, ${overflow.length} discarded, ${floor.length} items on the floor`;
+  if (!options.canary) return { text: result, problems };
+  return {
+    text: `${result}\ncanary: ${problems.join(', ')}`,
+    problems: problems.includes(floorProblem) ? problems.filter((problem) => problem !== floorProblem)
+      : [...problems, 'the canary floor drop went unseen'],
+  };
 }

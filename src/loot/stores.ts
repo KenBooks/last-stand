@@ -18,31 +18,34 @@ export interface Stores { inventory: Item[]; stash: Item[] }
 /**
  * A save from before the split, its one store of up to 60 (`stash`) shared out once: the most valuable `inventory`
  * items (the bank summary's order) into the inventory, the rest into the stash's first slots. A full old store of 60
- * leaves the stash 20 free. Nothing is dropped: past both stores' room (an edited save; an old store held 60 at most)
- * the stash is left over-full, and takes nothing more till it's under its size again.
+ * leaves the stash 20 free. The profile loader caps the result after checking the saved items.
  */
 export function splitOldStore(old: Item[], order: ItemOrder, sizes: StoreSizes): Stores {
   const sorted = old.slice().sort(order);
   return { inventory: sorted.slice(0, sizes.inventory), stash: sorted.slice(sizes.inventory) };
 }
 
-/** Where a run's banked loot goes: each item into the inventory while it has room, then the stash, the best first;
- *  `over` counts those the stash took past its size. */
-export interface Banked { inventory: Item[]; stash: Item[]; over: number }
+/** The final stores and the items displaced past both of their capacities. */
+export interface Banked extends Stores { overflow: Item[] }
 
-/** A run's spoils shared out over the stores' free room, the best first into the inventory, the rest into the stash,
- *  over its size where it has no room left (an over-full stash takes nothing more till it's under its size again).
- *  Banked loot is the player's: it never goes to the lobby floor, whose names run out and are lost (a full 40+40
- *  threw a co-op bank of some 100 items there, uniques among them, all lost two minutes later). */
-export function placeBanked(stores: Stores, loot: Item[], order: ItemOrder, sizes: StoreSizes): Banked {
-  const sorted = loot.slice().sort(order);
-  const inventoryRoom = Math.max(0, sizes.inventory - stores.inventory.length);
-  const stashRoom = Math.max(0, sizes.stash - stores.stash.length);
-  return {
-    inventory: sorted.slice(0, inventoryRoom),
-    stash: sorted.slice(inventoryRoom),
-    over: Math.max(0, sorted.length - inventoryRoom - stashRoom),
-  };
+/** Keep the best gear across both stores, then place it. Spoils start in inventory and existing gear
+ *  stays in its store where it fits. Existing items win ties and pending trades keep their items. */
+export function placeBanked(stores: Stores, loot: Item[], order: ItemOrder, sizes: StoreSizes,
+  locked?: ReadonlySet<string>): Banked {
+  if (!loot.length && stores.inventory.length <= sizes.inventory && stores.stash.length <= sizes.stash) {
+    return { ...stores, overflow: [] };
+  }
+  const rank: ItemOrder = (a, b) => Number(locked?.has(b.id) ?? false) - Number(locked?.has(a.id) ?? false)
+    || order(a, b);
+  const capacity = sizes.inventory + sizes.stash;
+  const ranked = [...stores.inventory, ...stores.stash, ...loot].sort(rank);
+  const inStash = new Set(stores.stash);
+  const inventory: Item[] = [];
+  const stash: Item[] = [];
+  for (const item of ranked.slice(0, capacity)) (inStash.has(item) ? stash : inventory).push(item);
+  inventory.push(...stash.splice(sizes.stash));
+  stash.push(...inventory.splice(sizes.inventory));
+  return { inventory: inventory.sort(rank), stash: stash.sort(rank), overflow: ranked.slice(capacity) };
 }
 
 /** Items over what the inventory holds (a trade that came in with an item picked up meanwhile): the first `over`

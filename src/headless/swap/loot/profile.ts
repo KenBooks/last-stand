@@ -3,4 +3,4 @@
 import type * as Real from '../../../loot/profile';
 
 export const saveProfile: typeof Real.saveProfile = () => undefined;
-export const bankItems: typeof Real.bankItems = () => ({ toStash: [], over: 0 });
+export const bankItems: typeof Real.bankItems = () => ({ inventory: 0, stash: 0, discarded: 0 });

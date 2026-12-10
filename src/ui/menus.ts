@@ -1082,7 +1082,7 @@ function renderStore(store: StoreId, eqPower: Map<Slot, number>): void {
 /** the two stores, in the order they're drawn */
 const STORES: StoreId[] = ['inventory', 'stash'];
 
-/** Whether the stash's chest is open: the stash shows under the inventory, and a right-click moves an item across. */
+/** Whether the stash's chest is open and its grid shows under the inventory. */
 const atChest = (): boolean => panelsOpen() === 'chest';
 
 /** Whether the item dragged now may be let go on `store`'s grid: worn gear taken off, or an item of the other store
@@ -1192,7 +1192,7 @@ function stashCell(it: Item): HTMLElement {
   d.oncontextmenu = (e) => {
     e.preventDefault();
     if (isTouch()) return;
-    if (atChest()) move();
+    if (atChest() && e.shiftKey) move();
     else equip();
   };
   makeDraggable(d, () => ({ from: storeOf(G.profile, it.id) ?? 'inventory', item: it, slot: it.slot }));
@@ -1206,8 +1206,8 @@ function cellFoot(it: Item): string {
   if (!atChest()) return 'Click, right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there';
   const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
   const move = isFull(G.profile, into) ? `your ${into} is full: drag it onto an item there to exchange them`
-    : `right-click or drag to move it to your ${into}`;
-  return `Click to equip · ${move} · Shift-click, or drag it onto the floor, to throw it there`;
+    : `Shift-right-click or drag to move it to your ${into}`;
+  return `Click or right-click to equip · ${move} · Shift-click, or drag it onto the floor, to throw it there`;
 }
 
 // --- touch: a tapped item opens a sheet with its card and what can be done with it ----
@@ -1400,11 +1400,13 @@ function changed(): void {
   renderMenu(false);
 }
 
-export function showSummary({ training, fall, outcome, wave, score, kills, bag, toStash = [], over = 0, note, watch }: RunSummary): void {
+export function showSummary({ training, fall, outcome, wave, score, kills, bag, bank, note, watch }: RunSummary): void {
   const box = $('#summary');
   const dead = outcome === 'dead';
   const s = (n: number): string => (n === 1 ? '' : 's');
-  const carried = bag.length - toStash.length;
+  const carried = bank?.inventory ?? bag.length;
+  const stashed = bank?.stash ?? 0;
+  const discarded = bank?.discarded ?? 0;
   const t = $('.sm-title', box);
   t.textContent = training ? (fall ? 'You Have Fallen' : 'Training Complete') : dead ? 'You Have Fallen' : 'Spoils Secured';
   t.classList.toggle('dead', dead);
@@ -1415,7 +1417,8 @@ export function showSummary({ training, fall, outcome, wave, score, kills, bag, 
       : 'No loot, score or records earned.')
     : dead
       ? (bag.length ? `The arena claims your <b class="red">${bag.length}</b> unbanked item${bag.length === 1 ? '' : 's'}, never seen.` : 'You carried nothing out — and lost nothing.')
-      : `${carried} item${s(carried)} moved to your inventory.${toStash.length ? ` Inventory full: ${toStash.length} put in your stash.` : ''}${over ? ` <b class="red">Both full: your stash holds ${over} over its ${RUN.stores.stash}. Make room before it takes more.</b>` : ''}`;
+      : `New spoils kept: ${carried} in inventory, ${stashed} in stash.`
+        + (discarded ? ` <b class="red">Discarded ${discarded} lower-ranked item${s(discarded)} that didn’t fit.</b>` : '');
   $('.sm-stats', box).innerHTML = `<div><b>${wave}</b>Wave</div><div><b>${score.toLocaleString()}</b>Score</div><div><b>${kills}</b>Slain</div>`;
   const items = $('.sm-items', box);
   items.className = 'sm-items';
@@ -1454,7 +1457,7 @@ export function showSummary({ training, fall, outcome, wave, score, kills, bag, 
     });
     revealing = !still && bag.length > 0;
   }
-  if (!dead) markNew(bag);
+  if (!dead) markNew(bank ? bag.filter((it) => storeOf(G.profile, it.id)) : bag);
   $('.sm-note', box).textContent = note ?? '';
   // in co-op the others may fight on: the button then watches them, and the lobby follows the run's end
   const leave = $('#btn-summary');

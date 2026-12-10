@@ -87,17 +87,24 @@ function splitStores(p: Profile): boolean {
   return true;
 }
 
-/** A stored profile read (null: none, or not a profile); `split` told whether it was an old save just split. */
-function read(key: string, classId: string, split?: { done: boolean }): Profile | null {
+/** Read a profile and report any store migration that needs saving when the hero is played. */
+function read(key: string, classId: string, repair?: { needed: boolean }): Profile | null {
   const raw = localStorage.getItem(key);
   if (!raw) return null;
   const p = JSON.parse(raw);
   if (!p || !p.equipped || !Array.isArray(p.stash)) return null;
-  const old = splitStores(p);
-  if (split) split.done = old;
+  const strict = checkSum(p) === 'bad';
+  const split = splitStores(p);
   // (gear over what honest play could roll is cut down: exactly, where the save was edited by hand; #1058)
-  legalProfile(p, CLASSES[classId], checkSum(p) === 'bad');
+  legalProfile(p, CLASSES[classId], strict);
   attune(p, classId);
+  const over = p.inventory.length > RUN.stores.inventory || p.stash.length > RUN.stores.stash;
+  if (over) {
+    const { inventory, stash } = placeBanked(p, [], byValue, RUN.stores);
+    p.inventory = inventory;
+    p.stash = stash;
+  }
+  if (repair) repair.needed = split || over;
   p.records.bestBanked ??= {}; // older profiles: bestWave counts deaths too, so start over
   p.records.bestReached ??= { ...p.records.bestBanked }; // only banked waves have a known biome in old saves
   return p;
@@ -105,14 +112,12 @@ function read(key: string, classId: string, split?: { done: boolean }): Profile 
 
 export function loadProfile(classId: string): Profile {
   try {
-    const split = { done: false };
-    const p = read(KEY(classId), classId, split);
+    const repair = { needed: false };
+    const p = read(KEY(classId), classId, repair);
     if (p) {
       const loaded = { ...p, classId };
-      // (an old save's one store shared out between the inventory and the stash, kept so: it runs once)
-      if (split.done) saveProfile(loaded);
-      // (a profile played before its class had a starter stash gets it now, once)
-      if (giveStarterStash(loaded)) saveProfile(loaded);
+      const starter = giveStarterStash(loaded);
+      if (repair.needed || starter) saveProfile(loaded);
       if (seedPr423Gear(loaded, false)) saveProfile(loaded); // PR 423's test gear
       if (seedPr499Gear(loaded, false)) saveProfile(loaded); // PR 499's test gear
       if (seedPr527Gear(loaded, false)) saveProfile(loaded); // PR 527's test gear
@@ -145,8 +150,8 @@ export function saveProfile(p: Profile, slot = saveSlot()): void {
   if (slot === 1) cloudTouched();
 }
 
-/** A class's profile in a save slot as stored (null: never played there): read from storage once and kept till it's
- *  written (`savesKept.ts`), so it costs nothing to ask again. Shared by every asker: change it only to save it. */
+/** A read-only view of a class's profile (null: never played there), cached until the save is written.
+ *  Playing the hero persists any migration. */
 export function peekProfile(classId: string, slot: number): Profile | null {
   try {
     return keptSave(KEY(classId, slot), () =>
@@ -288,15 +293,18 @@ export function addToInventory(p: Profile, item: Item): boolean {
   return true;
 }
 
-/** A run's spoils banked: into the inventory while it has room, the best first, then the stash (`placeBanked`),
- *  over its size if both are full: every item saved with the profile, none ever on the floor. `over`: how many the
- *  stash holds past its size. */
-export function bankItems(p: Profile, items: Item[]): { toStash: Item[]; over: number } {
-  const placed = placeBanked(p, items, byValue, RUN.stores);
-  p.inventory = p.inventory.concat(placed.inventory);
-  p.stash = p.stash.concat(placed.stash);
+/** Keep the best gear that fits and report how many lower-ranked items were discarded. */
+export function bankItems(p: Profile, items: Item[]): { inventory: number; stash: number; discarded: number } {
+  const placed = placeBanked(p, items, byValue, RUN.stores, tradeLocked);
+  p.inventory = placed.inventory;
+  p.stash = placed.stash;
   p.records.banked += items.length;
   saveProfile(p);
   emit('spoilsBanked');
-  return { toStash: placed.stash, over: Math.max(0, p.stash.length - RUN.stores.stash) };
+  const spoils = new Set(items);
+  return {
+    inventory: placed.inventory.filter((it) => spoils.has(it)).length,
+    stash: placed.stash.filter((it) => spoils.has(it)).length,
+    discarded: placed.overflow.length,
+  };
 }
