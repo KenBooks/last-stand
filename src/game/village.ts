@@ -13,6 +13,7 @@ import {
 import { G } from '../state';
 import { RUN } from '../data/balance';
 import { VILLAGE_OBJECTS, YARD, inYard, worldToYard, type VillageObject } from '../data/village';
+import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
 import { input, isDown, overPanels, wasPressed, cylinder } from '../core/input';
@@ -402,11 +403,7 @@ export const objectPointedNow = (): VillageObject | null => (hooks?.active() ? p
 /** The village's object of `id` (the lab, a panel naming where it was opened from). */
 export const villageObject = (id: string): VillageObject | undefined => OBJECTS.find((o) => o.id === id);
 
-let armedAnywhere = false;
-/** The hero armed wherever he stands (`lab village --only fountainStopsArrows`: there's no fountain in the yard). */
-export function armedEverywhere(on: boolean): void {
-  armedAnywhere = on;
-}
+export { armedEverywhere } from './yardBounds';
 
 /** (`inYard` is the yard's data's: the foes ask it, with nothing of the village's to load) */
 export { inYard };
@@ -521,12 +518,11 @@ export function updateVillage(dt = 0): void {
   for (const hero of G.players) hero.shine = on ? VILLAGE_SHINE : 0;
   wakeByHero(on);
   glowDoors(DOORS.filter(here), on, dt);
-  p.armed = !on || armedAnywhere || inYard(p.pos.x, p.pos.z);
   // (outside the yard the right mouse button casts nothing: held, it zooms the close views' lens, #811)
   setLens(on && !p.armed && !G.menuOpen, input.mouse.right && !input.touchMode);
   // (the touch skills shown where he can cast alone: on the square they showed and did nothing, from play)
   document.body.classList.toggle('unarmed', !p.armed);
-  if (on && inYard(p.pos.x, p.pos.z)) completeStep('yard');
+  if (on && inVillageYard(p.pos.x, p.pos.z)) completeStep('yard');
   if (!on) {
     near = null;
     heldOn = null;
