@@ -208,10 +208,10 @@ export class Levels {
     };
   }
 
-  /** A frame's settings told, as its `grade` and the sun's map (`shadowSize`, a side) have them. */
+  /** A frame's settings told, as its `grade` and the sun's map (`shadowSize`, a side; 0 keeps the current size) have them. */
   tell(grade: Grade, shadowSize: number): void {
     const engine = this.core.engine;
-    this.quality(grade.samples ?? 4, shadowSize);
+    this.quality(grade.samples ?? 4, shadowSize > 0 ? shadowSize : this.shadowSize);
     if ((TUNE.bloom > 0) !== this.bloom) engine.set_bloom(this.bloom = TUNE.bloom > 0);
     this.shadowHeld = !!grade.shadowHeld;
     engine.hold_shadow(this.shadowHeld && TUNE.shadowTurns > 0);

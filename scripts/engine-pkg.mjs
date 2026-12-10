@@ -13,6 +13,7 @@ export const PKG_WEBGL = 'src/engine/pkg-webgl/';
 /** the files that name the Bulwark commit each build was made from */
 export const STAMP = `${PKG}BUILT_FROM`;
 export const STAMP_WEBGL = `${PKG_WEBGL}BUILT_FROM`;
+export const WEBGL_GLUE = `${PKG_WEBGL}bulwark-webgl.js`;
 export const PACKAGES = [
   { dir: PKG, stamp: STAMP },
   { dir: PKG_WEBGL, stamp: STAMP_WEBGL },
@@ -38,6 +39,13 @@ export function changeProblems(changed, packages = PACKAGES) {
   return problems;
 }
 
+/** What's wrong with the WebGL2 package glue: built without `--no-default-features`, WebGPU's `requestAdapter` leaks
+ *  into `pkg-webgl/` and the WebGL2 bundle silently boots WebGPU instead of WebGL2. */
+export function webglPackageProblems(jsText, glue = WEBGL_GLUE) {
+  if (!jsText.includes('requestAdapter')) return [];
+  return [`${glue} contains WebGPU's requestAdapter: rebuild pkg-webgl with --no-default-features --features webgl`];
+}
+
 /** The files changed since where the branch left `base`. */
 function changedSince(base) {
   const since = execFileSync('git', ['merge-base', base, 'HEAD'], { encoding: 'utf8' }).trim();
@@ -49,6 +57,7 @@ function main() {
   const base = process.argv[2] ?? 'origin/main';
   const problems = [
     ...PACKAGES.flatMap(({ stamp }) => stampProblems(readFileSync(stamp, 'utf8'), stamp)),
+    ...webglPackageProblems(readFileSync(WEBGL_GLUE, 'utf8')),
     ...changeProblems(changedSince(base)),
   ];
   for (const problem of problems) console.error(problem);

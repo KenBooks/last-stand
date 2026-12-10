@@ -22,11 +22,17 @@ export function setHostOffset(minutes: number | null): void { hostOffset = minut
 /** This game's offset from UTC, as a host sends it (minutes). */
 export const ownOffset = (): number => new Date().getTimezoneOffset();
 
+/** How often the live clock advances the village's hour (s): matches the sun shadow's ~20 s step (`arena.ts`), so
+ *  `moon.position` stays exact between steps instead of invalidating the engine's kept static shadow map every second
+ *  (225 draws / 442k triangles each time). Explicit `?hour=` / `holdHour` keeps full precision. */
+const CLOCK_STEP_SECONDS = 20;
+
 /** The hour now (0 to 24, with its minutes) by the clock the village follows. */
 export function hourNow(): number {
   if (fixed !== null) return fixed;
   const now = new Date();
   const offset = hostOffset ?? now.getTimezoneOffset();
-  const minutes = now.getUTCHours() * 60 + now.getUTCMinutes() + now.getUTCSeconds() / 60 - offset;
+  const stepped = Math.floor(now.getUTCSeconds() / CLOCK_STEP_SECONDS) * CLOCK_STEP_SECONDS;
+  const minutes = now.getUTCHours() * 60 + now.getUTCMinutes() + stepped / 60 - offset;
   return (((minutes / 60) % 24) + 24) % 24;
 }

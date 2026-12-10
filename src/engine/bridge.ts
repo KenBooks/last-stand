@@ -274,7 +274,9 @@ export class Bridge {
     else this.lightCache.tell();
     this.seeKinds.write();
     const clear = writeGlobals(core.globals, world, camera, time, this.lit, grade);
-    this.levels.tell(grade, shadowSizeOf(this.lit.sun));
+    // (a frame whose sun casts no shadow — e.g. an offscreen portrait with a default 512 DirectionalLight — must keep
+    // the engine's current shadow map size so it never destroys and reallocates the main scene's 3072x3072 shadow maps)
+    this.levels.tell(grade, this.lit.sun?.castShadow ? shadowSizeOf(this.lit.sun) : 0);
     this.air.tell(grade.airCells ?? 0, apart, G.arena.place);
     this.marks.tell(apart);
     this.frameLook.tell(grade);
