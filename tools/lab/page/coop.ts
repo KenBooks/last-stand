@@ -60,7 +60,8 @@ export {
   coopOpenHall, coopPractiseAgain, coopSummaryDone, coopTagsSeen,
 } from './coopLobby';
 export {
-  coopEnterHouse, coopFaceHouse, coopHouseMarkLost, coopHousePartyState, coopHouseSeen, coopKeepVillage, coopLeaveHouse,
+  coopEnterHouse, coopFaceHouse, coopHouseMarkLost, coopHousePartyState, coopHouseSeen, coopIntoCave, coopKeepVillage,
+  coopLeaveHouse,
   coopPartyHost, coopPartyJoin, coopPartyLeave, coopPlacesIgnored, coopVillageMap, coopYardSeen,
 } from './coopHouses';
 export { coopOutlineBattle, coopOutlineBlind, coopOutlineCost, coopOutlineFoe, coopOutlineSeen, coopOutlineSetting, coopOutlineStand, coopOutlineWhere } from './coopOutline';

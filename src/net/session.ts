@@ -25,8 +25,7 @@ import { handedOn, handoverNote, runHandedOn } from './hostHandover';
 import { reportMachine } from './machinePower';
 import { ownOffset, setHostOffset } from '../game/clock';
 import { clearPendingRoom, joinInRoom } from '../game/rooms';
-import { atTable, followedInto, inOwnHouse, sharesHome, showCarriedGear, visiting } from '../game/home';
-import { homePeerLeft } from './homeVisits';
+import { aloneIn, followedInto, inOwnHouse } from '../game/home';
 import { hostSync, stopSync, onWorld, onGuestControl, sendWorld, playWorld, onGuestHits, takeHits, foesAsked, foesTold, setToHost, type HitReport, type SpawnEvent, type WorldMessage } from './sync';
 import { Playout, Smoother, Timeline, Track, type Pose } from './timeline';
 import { portraitOf, receivePortrait } from './portraits';
@@ -1296,14 +1295,10 @@ export function syncAway(): void {
   for (const peer of session.peers.values()) {
     const p = peer.player;
     if (!p) continue;
-    // The hall and living room share a scene, but only within one owner's house.
-    const here = roomIndex();
-    const together = inOwnHouse(peer.room)
-      ? inOwnHouse(here) && sharesHome(selfId(), peer.id, peer.visiting ?? '')
-      : peer.room === here;
+    // (and in the lobby, one in another of the village's places: a house's room or the village outside it; or in his
+    // own house or the Trials' cave, a copy of his own however alike: game/home.ts)
     p.away = peer.inRun !== (G.mode === 'run')
-      || (G.mode !== 'run' && !together && !placesIgnored);
-    syncTable(peer, p);
+      || (G.mode !== 'run' && (peer.room !== roomIndex() || aloneIn(peer.room)) && !placesIgnored);
     p.show(!p.away && p.out !== 'banked' && p.out !== 'watching' && peer.placed && !heldHidden(p));
   }
 }
