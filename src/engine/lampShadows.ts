@@ -10,6 +10,7 @@ import { lampList, LAMPS_MOST } from '../core/lamps';
 import { heroCastersOf } from '../entities/models/heroAsOne';
 import type { Core } from './core';
 import { GLOBALS, projectionOf, TUNE } from './globals';
+import { RUST } from './index';
 
 /** what's nearer a lamp than this casts nothing (m): `NEAR` in world/lampAtlas.ts, `LAMP_NEAR` in the engine's lit.wgsl */
 const LAMP_NEAR = 0.3;
@@ -160,7 +161,8 @@ export class LampShadows {
         maxTurn = Math.max(maxTurn, Math.abs(movers[i].rotation.y - this.moverPos[o + 3]));
       }
       const still = maxMove < 0.01 && maxTurn < 0.01;
-      if ((still && this.moverSkipped < 11) || (hold && maxMove < 0.15)) {
+      const webglPace = RUST.backend === 'webgl2' && this.moverSkipped < 3 && maxMove < 0.15;
+      if ((still && this.moverSkipped < 11) || (hold && maxMove < 0.15) || webglPace) {
         this.moverSkipped++;
         return;
       }
