@@ -114,7 +114,9 @@ export class Ahead {
 
   /** `prepare` in turns: the GPU's queue waited for every few MB handed over (`handOverPaced`), so the GPU's
    *  process takes them in blocks the compositor draws between. On WebGL2, shader compiles block the main thread
-   *  synchronously, so yield a macrotask whenever a mesh's compile took >= 50 ms so the loading bar keeps painting. */
+   *  synchronously: under the loading screen yield a macrotask every 50 ms so the loading bar keeps painting; once the
+   *  lobby is live (`!Number.isFinite(PIPELINES.waitLeft)`), keep slices to 2 ms and yield to the next animation frame
+   *  so background warm-ups never hold 144 Hz frames late after load. */
   async handOver(objects: readonly Node[]): Promise<void> {
     const meshes: Mesh[] = [];
     for (const object of objects) {
@@ -124,9 +126,25 @@ export class Ahead {
     let lastYield = perfClock.now();
     for (const mesh of meshes) {
       this.prepareMesh(mesh);
-      if (webgl && perfClock.now() - lastYield >= 50) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        lastYield = perfClock.now();
+      if (webgl) {
+        const live = !Number.isFinite(PIPELINES.waitLeft);
+        const took = perfClock.now() - lastYield;
+        if (took >= (live ? 1 : 50)) {
+          if (live) {
+            const frames = took > 2 ? 2 : 1;
+            for (let f = 0; f < frames; f++) {
+              await new Promise<void>((resolve) => {
+                let gone = false;
+                const go = (): void => { if (!gone) { gone = true; resolve(); } };
+                requestAnimationFrame(() => setTimeout(go, 0));
+                setTimeout(go, 100);
+              });
+            }
+          } else {
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          }
+          lastYield = perfClock.now();
+        }
       } else {
         await handOverPaced();
       }

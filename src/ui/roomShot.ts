@@ -10,7 +10,7 @@
 // taken the minimap draws its plan (roomMinimap.ts), for a frame or two.
 import { PerspectiveCamera } from '../engine/api/index.ts';
 import { frameApart } from '../core/renderer';
-import { canvasOf, ctx2d } from '../core/textures';
+import { canvasOf, readCtx2d } from '../core/textures';
 import { particles } from '../fx/particles';
 import { G } from '../state';
 import { roomsOfScene, type RoomId } from '../data/houses';
@@ -153,7 +153,7 @@ function middleSquare(frame: HTMLCanvasElement): HTMLCanvasElement {
   const side = Math.min(frame.width, frame.height);
   const px = Math.min(MOST_PX, side);
   const out = canvasOf(px, px);
-  const c = ctx2d(out);
+  const c = readCtx2d(out);
   c.filter = LIFT;
   c.drawImage(frame, (frame.width - side) / 2, (frame.height - side) / 2, side, side, 0, 0, px, px);
   return out;

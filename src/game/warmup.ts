@@ -689,6 +689,7 @@ async function warmAtOnce(need: Need, parts: Part[], progress: (share: number) =
   for (const [i, part] of parts.entries()) {
     const next = (): Promise<void> => (isReadying() ? nextTask() : nextFrame());
     await aheadOf(part, next);
+    if (!part.built && part.before) await part.before(next);
     if (!part.built) await next();
     built.push(part.built ?? part.build());
     part.built = undefined;

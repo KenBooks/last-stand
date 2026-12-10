@@ -11,7 +11,7 @@
 import { HOUSES, roomAt, roomsOfScene, sceneBounds, type RoomId } from '../data/houses';
 import { LOFT } from '../data/houses/home';
 import { inOwnHouseRoom } from '../game/home';
-import { canvasOf, ctx2d } from '../core/textures';
+import { canvasOf, readCtx2d } from '../core/textures';
 import { G } from '../state';
 import { sharpPixels } from './minimapArena';
 import { PROP_LOOK, tone } from './minimapPropKit';
@@ -97,7 +97,7 @@ export function drawRoomOnMinimap(c: CanvasRenderingContext2D, room: RoomId, wid
   if (!drawn || drawnFor !== key) {
     drawn = canvasOf(px, px);
     drawnFor = key;
-    const own = ctx2d(drawn);
+    const own = readCtx2d(drawn);
     if (step < FADE_STEPS) own.drawImage(layer('ground', room, width, px, layerKey, shots), 0, 0);
     if (step > 0) {
       own.globalAlpha = step / FADE_STEPS;
@@ -118,7 +118,7 @@ function layer(storey: Storey, room: RoomId, width: number, px: number, key: str
   const kept = layers[storey];
   if (kept.canvas && kept.key === key) return kept.canvas;
   const canvas = canvasOf(px, px);
-  const c = ctx2d(canvas);
+  const c = readCtx2d(canvas);
   c.scale(px / width, px / width);
   c.translate(width / 2, width / 2);
   c.fillStyle = LOOK.outside;

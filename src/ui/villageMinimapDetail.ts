@@ -3,7 +3,7 @@
 // paving and grass: "we def need more detail here"): the paving laid in stones, the meadow mottled with tufts, the
 // wood darker, the roofs in courses of tiles, the fountain's rim in blocks round its rippled water. Each is a small
 // tile painted once and filled as a pattern at the plan's scale, so a plan drawn again costs a fill each.
-import { canvasOf, ctx2d } from '../core/textures';
+import { canvasOf, readCtx2d } from '../core/textures';
 import { mulberry } from '../util';
 
 /** the plan's pixels a metre from which its detail is drawn: under it a stone is a pixel or two, and reads as noise */
@@ -48,7 +48,7 @@ function rowWidths(rng: () => number, side: number): number[] {
 function stonesTile(): HTMLCanvasElement {
   const { across, px, ink, spread } = STONES;
   const side = across * px;
-  const c = ctx2d(canvasOf(side));
+  const c = readCtx2d(canvasOf(side));
   const rng = mulberry(4401);
   c.fillStyle = STONES.joint;
   c.fillRect(0, 0, side, side);
@@ -73,7 +73,7 @@ function stonesTile(): HTMLCanvasElement {
 /** A ground's tile: its base, soft blots of its tones, and short dark tufts, seeded by `seed`. */
 function groundTile(look: typeof GRASS | typeof WOOD, seed: number): HTMLCanvasElement {
   const side = look.px;
-  const c = ctx2d(canvasOf(side));
+  const c = readCtx2d(canvasOf(side));
   const rng = mulberry(seed);
   c.fillStyle = look.base;
   c.fillRect(0, 0, side, side);

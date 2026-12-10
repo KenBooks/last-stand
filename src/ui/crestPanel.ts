@@ -103,7 +103,7 @@ function lettersShown(art: Element, letters: Letters): Shown | null {
     const place = c.getTransform();
     const pixels = place.a;
     const parts = new OffscreenCanvas(Math.ceil((w + 2 * room[0]) * pixels), Math.ceil((h + 2 * room[1]) * pixels));
-    const drawn = parts.getContext('2d')!;
+    const drawn = parts.getContext('2d', { willReadFrequently: true })!;
     drawn.scale(pixels, pixels);
     const across = w + 2 * past[0];
     const down = h + 2 * past[1];

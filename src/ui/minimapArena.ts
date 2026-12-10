@@ -7,7 +7,7 @@
 import { G } from '../state';
 import { BIOMES, type BiomeId } from '../data/biomes';
 import { state as props } from '../world/destructible';
-import { canvasOf, ctx2d } from '../core/textures';
+import { canvasOf, readCtx2d } from '../core/textures';
 import { mulberry } from '../util';
 import { drawProps, ragged, tone } from './minimapProps';
 
@@ -33,9 +33,11 @@ const GATE_OUT = 1.08;
 const floor = { key: '', canvas: null as HTMLCanvasElement | null };
 const arena = { key: '', canvas: null as HTMLCanvasElement | null };
 
-/** A canvas `px` pixels across, its context in the minimap's own px (`width` of them across), its middle the origin. */
+/** A canvas `px` pixels across, its context in the minimap's own px (`width` of them across), its middle the origin.
+ *  Kept on the CPU (`readCtx2d`) as it is drawn onto `AtlasRows`'s CPU canvas: a GPU-backed source forced a synchronous
+ *  GPU-process readback stall (`167-363 ms`) on WebGL2 when entering a fight. */
 function blank(px: number, width: number): CanvasRenderingContext2D {
-  const c = ctx2d(canvasOf(px, px));
+  const c = readCtx2d(canvasOf(px, px));
   c.scale(px / width, px / width);
   c.translate(width / 2, width / 2);
   return c;
