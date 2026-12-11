@@ -234,7 +234,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   mesh ready, `ASKING`): asked inside the frame's walk, its stack names only the walk. Named so, the back of the
   page Hollis turns was the late pipeline `lab tutorial` met on one walk in two, during the skills step, which
   `shownMaterials.ts` had guessed and ruled out in `perf`. `lab tutorial` says at each step what compiled since
-  the last, by mesh. `--canary` hangs a hidden mesh of a look of its own in the library after seating.
+  the last, by mesh. `--canary` hangs a hidden mesh of a look of its own in the library after seating. A cold boot
+  (`--cold`) asks for nothing behind the lobby and seats no folk, so the check seats them itself first
+  (`seatEveryFolk`, as the warm boot does, frames run with the browser let go after each) and says so in a line:
+  it failed on every cold run with "not every house's folk are seated" from #1267 until #1269.
 - `practice.ts`: a second cast is a fault only if it fires within the first's cooldown (`COOLDOWN_SLACK`), and the
   line says when each fired and the cooldown it found: the key is held through a drawn shot's draw, and a key held on
   past a cooldown's end casts as it ends, as the game means it to. Counted as "cast again at once" whenever it fired,
