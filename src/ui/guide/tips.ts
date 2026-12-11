@@ -18,6 +18,7 @@ import { SCHOLAR_DOES } from '../../data/houses/library';
 import {
   AUTO_PLACE, CURIO_WORTH, DECOR, DECOR_IDS, DISPLAY_MOST, priceTag, RESTOCK_EVERY, SHOP_SPOTS, WARES,
 } from '../../data/decor';
+import { INSIGHT_TIP } from './insights';
 
 export interface Tip { id: string; title: string; html: () => string }
 
@@ -198,6 +199,8 @@ export const TIPS_PAGES: Tip[] = [
         'Blocks, wards and dodges work as they do against foes: a raised shield still turns a blow from the front.',
       ], 'plain'),
   },
+  // (studying foes in the library: ui/guide/insights.ts)
+  INSIGHT_TIP,
   {
     id: 'folk', title: 'Folk of the village',
     html: () => para(`Some of the village's houses have someone in them. Walk up and press <b>E</b> (or tap Use, or click them); they get right to it: a short word and your choices together, with a few things to ask them about underneath. Pick one with a click, a tap, its number's key, or the arrows and Enter. The × or Esc ends the talk.`)

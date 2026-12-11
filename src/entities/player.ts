@@ -11,6 +11,7 @@ import { Material, Maths, Node, PointLight, SkinnedMesh, Vec3 } from '../engine/
 import { gaitRate, legLength, LookAt, type LegIK } from './models/ik';
 import { stepVelocity } from './movement';
 import { foeNear, Sitting } from './sitting';
+import { heroReading } from './heroReading';
 import { watchBody } from './models/anatomy';
 import { G } from '../state';
 import { CLASSES } from '../data/classes/index';
@@ -51,6 +52,7 @@ import type { HeroColourId } from '../data/heroColours';
 import type { ActionState, CastAnim, CastHands, ClassDef, DamageType, DerivedStats, FightStats, Gear, HeldStyle, Model, Profile, SitHands, SitState, SkillDef, SkillKey, Struck } from '../types';
 import type { Enemy } from './enemy';
 import { walkPath } from '../world/walkPath';
+import { lineClear } from '../world/navigation';
 import { crowdLoad, dragOf, easeDrag } from './crowdDrag';
 
 /** a stun's grace after it ends (s): no boss's stun takes him again within it */
@@ -83,8 +85,14 @@ const AIM_HOLD = 0.45;
 const BUSY_HOLD = 0.15;
 /** s: the least time between two denied sounds (`denied`): a key mashed on a cooling skill knocks at most this often */
 const DENIED_EVERY = 0.3;
-/** how near a point on his way to a spot the hero comes before heading for the next (m: about a stride) */
+/** how near a point on his way to a spot the hero comes before heading for the next (m: about a stride), while he
+ *  sees the next from where he is, his whole body clear (0.9 of it let him turn into a 0.8 m gap between the
+ *  library's hearth and what stands by it, his body 0.9 m wide); and how near he comes before heading for it
+ *  whatever stands between (m). Passed at a stride whatever stood between, he cut the corner round a table: a walk
+ *  out from behind the library's back table turned onto the next point 0.6 m short of its corner and stood against
+ *  the table (`lab insights`) */
 const ROUTE_PASSED = 0.6;
+const ROUTE_REACHED = 0.15;
 /** (`HERO_RADIUS` is the balance's: the duel and a rival read it with nothing of the hero's to load) */
 export { HERO_RADIUS };
 /** how fast his height follows the floor under him (damp's rate), rising onto a step and settling down one */
@@ -790,7 +798,7 @@ export class Player {
     const peace = G.mode !== 'run' || G.run?.phase !== 'fighting';
     const pointing = !(this.idle || this.out);
     if (this.local) this.sitting.point(this, pointing ? cursorRay() : null, dt, peace);
-    if (this.idle || this.out || this.held || this.seized) {
+    if (this.idle || this.out || this.held || this.seized || heroReading.holds(this)) {
       // the co-op pause menu, out of the run (banked, he's still standing, unseen), or held by a rival's skill in a
       // duel: stand still and let go of any channel
       this.goal.set(0, 0, 0);
@@ -1249,7 +1257,10 @@ export class Player {
     }
     while (this.route.length > 1) {
       const [x, z] = this.route[0];
-      if (Math.hypot(x - this.pos.x, z - this.pos.z) > ROUTE_PASSED) break;
+      const near = Math.hypot(x - this.pos.x, z - this.pos.z);
+      if (near > ROUTE_PASSED) break;
+      const [nx, nz] = this.route[1];
+      if (near > ROUTE_REACHED && !lineClear(this.pos.x, this.pos.z, nx, nz, this.radius)) break;
       this.route.shift();
     }
     return this.route[0] ?? [to.x, to.z];
@@ -1287,7 +1298,7 @@ export class Player {
    *  run, he kept running into it, his legs striding in place past their ranges. */
   private resolveWorld(dt: number): void {
     let x = this.pos.x, z = this.pos.z;
-    resolveProps(this.pos, this.radius, this.sitting.relaxed);
+    resolveProps(this.pos, this.radius, this.sitting.relaxed ?? heroReading.relaxed(this));
     this.pushedBack(this.pos.x - x, this.pos.z - z, 0, dt);
     x = this.pos.x;
     z = this.pos.z;
@@ -1534,7 +1545,9 @@ export class Player {
     this.facesWay = false;
     // (sat, or going down or up: the sit turns him)
     if (this.sitting.placed) this.aimHold = 0;
-    else if (look !== null && !d) this.facing = look;
+    // (reading, the reading's pose faces him: turned by the view, he was turned by the mouse a frame at a time and his
+    // legs stepped under the pose, #964)
+    else if (look !== null && !d) { if (!heroReading.keepsFacing(this)) this.facing = look; }
     else if (!fighting && this.aimHold > 0) this.faceTowards(this.aim);
     // (the tavern's ale too, walked as he drinks: held to his aim, he walked sideways with the mug at his lips, his hip
     // 36 degrees out past its range, Kenneth's round 6)
@@ -1802,6 +1815,8 @@ export class Player {
         look: (weight) => this.lookAtFoe(owed, dead, this.standsIdle(move, action), weight),
         sit: this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null,
       });
+      // (a book held and read in the library: game/study.ts)
+      heroReading.pose(this, owed);
     }
     // (dev builds: a joint taken past a body's range is reported; through the eyes the arms keep hand-placed poses)
     if (import.meta.env.DEV && this.local && dead < 0 && !this.eyes && this.model.joints) watchBody(this.model.joints, action?.name ?? (move > 0.05 ? 'moving' : 'standing'));

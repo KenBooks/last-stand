@@ -136,7 +136,7 @@ function guides(): Who[] {
   return [...foes.filter((id) => !ENEMIES[id].boss), ...foes.filter((id) => ENEMIES[id].boss), ...CLASS_IDS.map((id) => `hero:${id}` as Who)];
 }
 /** Every picture the guide makes once it's opened (the folk's are their cards', each made as it asks for it:
- *  `startOne`). */
+ *  `startAlone`). */
 const everyone = (): Who[] => guides();
 
 /** The pictures not made yet, of every foe, boss and hero the guide shows (a harness's: `lab guide`). */
@@ -166,13 +166,24 @@ function copied(from: CanvasImageSource): HTMLCanvasElement {
 export function portrait(id: Who): Promise<HTMLCanvasElement | null> {
   const have = made.get(id);
   if (have || failed) return Promise.resolve(have ?? null);
-  if (isFolk(id) || isCurio(id)) startOne(id); else startPortraits();
+  if (isFolk(id) || isCurio(id)) startAlone(id); else startPortraits();
   return new Promise((done) => waiting.set(id, [...(waiting.get(id) ?? []), done]));
 }
 
-/** One picture alone queued (one of the folk's, for his card; a curio's, for the curios menu): the guide's are made once
- *  the guide is opened, not because he was talked to or traded with. */
-function startOne(id: Who): void {
+/** `id`'s picture alone, made first behind the lobby, the guide's others left for the guide's opening: a foe's
+ *  plate in the library's study corner (world/plateShown.ts). */
+export function portraitAlone(id: Who): Promise<HTMLCanvasElement | null> {
+  const have = made.get(id);
+  if (have || failed) return Promise.resolve(have ?? null);
+  startAlone(id);
+  hurryPortrait(id);
+  return new Promise((done) => waiting.set(id, [...(waiting.get(id) ?? []), done]));
+}
+
+/** One picture alone queued (one of the folk's, for his card; a curio's, for the curios menu; a foe's, for its
+ *  plate): the guide's are made once the guide is opened, not because he was talked to or traded with, or a foe was
+ *  studied. */
+function startAlone(id: Who): void {
   if (made.has(id) || pending.includes(id) || making.some((m) => m.id === id)) return;
   // (the pictures the browser kept read first, once: the curios menu's cards were all made again each visit, some
   // 25 frames a picture, while each was kept as it was made)

@@ -12,6 +12,7 @@ import { G } from '../../state';
 import { uiScales } from '../scale';
 import { placeUnplaced } from '../../entities/models/bodyAsOne';
 import { frameRect } from '../../core/renderer';
+import { thinsByBlending } from '../../core/seeThrough';
 import { outlineForEngine, type OutlinedMesh } from '../../engine/outlined';
 
 /** the outline's width, and its soft glow's past it (px of the UI's reference layout, at the HUD's scale) */
@@ -65,9 +66,21 @@ export function outlinedLook(): { root: Node; color: number; strength: number } 
   return { root, color: current.color.getHex(LinearSRGBColorSpace), strength: current.strength };
 }
 
-/** Whether `material` draws a solid surface (not a glow, a shadow under it or anything else blended over it). */
+/** how much of a thing a ghost may drop all over and its outline still be drawn (a wall's ghost drops 0.65 at most,
+ *  `WALL_GHOST` in world/roomGhosts.ts) */
+const GHOST_OUTLINED = 0.5;
+
+/** Whether `material` draws a solid surface (not a glow, a shadow under it or anything else blended over it). What
+ *  thins by blending is solid (`thinsByBlending`): a house's room draws everything in it in such a copy
+ *  (world/roomGhosts.ts), and left out as blended, the library's lit book drew no outline (#964, `lab insights`);
+ *  but not while it's a ghost mostly dropped all over (its kind's `whole`), where a whole outline drew round what was
+ *  hardly drawn. */
 function solid(material: Material): boolean {
-  return material.visible && !material.transparent && material.blending === NormalBlending;
+  if (!material.visible || material.blending !== NormalBlending) return false;
+  if (!material.transparent) return true;
+  if (!thinsByBlending(material)) return false;
+  const whole = (material as { seeThrough?: { whole?: { value: number } } }).seeThrough?.whole?.value ?? 0;
+  return whole <= GHOST_OUTLINED;
 }
 
 /** Whether every one of `object`'s parents up to the scene is shown. */

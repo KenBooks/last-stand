@@ -9,7 +9,7 @@
 import { G } from '../state';
 import { perfClock } from '../core/perfClock.ts';
 import type { Obstacle } from '../types';
-import { MARGIN } from './navigation';
+import { MARGIN, lineClear } from './navigation';
 import { aloftAt, onStorey, standsAloft, upperFloor } from './ground';
 
 /** a cell of the grid (m), and of a small place's (a house's room, or a wall no further than `SMALL` m from its
@@ -17,6 +17,9 @@ import { aloftAt, onStorey, standsAloft, upperFloor } from './ground';
  *  was closed where no cell's middle fell in it, and a click into Homestead's back corner walked him into the table */
 const CELL = 0.5;
 const SMALL = { most: 10, cell: 0.25 };
+/** how much of a body's radius its first step to the grid keeps clear (it stands nearer things than the grid's
+ *  margin) */
+const STEP_BODY = 0.9;
 /** how far a body may be moved off a cell's middle by the wall's test and still stand there (m) */
 const STANDS = 0.01;
 
@@ -40,6 +43,10 @@ const grids: { down: StandGrid | null; up: StandGrid | null } = { down: null, up
 /** Whether a walk finds its way (off: straight at the spot, as before it did; the lab's canary). */
 export const routing = { on: true };
 
+/** how far a body keeps off what stands in a house's room (m): the village's `MARGIN` sealed the library's scroll
+ *  shelf into a corner its tables and desks left no way out of on the grid, a body's width and more between them */
+const ROOM_MARGIN = 0.08;
+
 /** Whether a body of `radius` stands at (x, z): clear of every obstacle by its margin, and where the wall leaves it;
  *  on the upper floor of two (`up`) or the lower, the one bodies stand on now unless it's said. */
 export function stands(x: number, z: number, radius: number, up = standsAloft()): boolean {
@@ -47,12 +54,13 @@ export function stands(x: number, z: number, radius: number, up = standsAloft())
 }
 
 function standsHere(x: number, z: number, radius: number, up: boolean): boolean {
+  const margin = G.arena.room ? ROOM_MARGIN : MARGIN;
   for (const o of G.arena.obstacles) {
-    if (o.h < 0.3 || (o.aloft !== undefined && o.aloft !== up)) continue;
-    if (Math.hypot(x - o.x, z - o.z) < o.r + radius + MARGIN) return false;
+    if (o.h < 0.3 || o.moves || (o.aloft !== undefined && o.aloft !== up)) continue;
+    if (Math.hypot(x - o.x, z - o.z) < o.r + radius + margin) return false;
   }
   const at = { x, z };
-  G.arena.wall.keepIn(at, radius + MARGIN);
+  G.arena.wall.keepIn(at, radius + margin);
   return Math.hypot(at.x - x, at.z - z) < STANDS;
 }
 
@@ -62,7 +70,7 @@ function standingOf(obstacles: readonly Obstacle[]): string {
   let sum = 0;
   let count = 0;
   for (const o of obstacles) {
-    if (o.h < 0.3) continue;
+    if (o.h < 0.3 || o.moves) continue;
     count++;
     sum += o.x * 3.1 + o.z * 7.7 + o.r * 13.3;
   }
@@ -128,6 +136,62 @@ function gridFor(radius: number, up = false): StandGrid {
 const cellAt = (g: StandGrid, v: number): number => Math.min(g.n - 2, Math.max(1, Math.floor((v + g.half) / g.cell)));
 const middleOf = (g: StandGrid, i: number): number => (i + 0.5) * g.cell - g.half;
 
+/** The open cells within a few cells of (i, j), nearest first. */
+function openNear(g: StandGrid, i: number, j: number): number[] {
+  const found: [number, number][] = [];
+  for (let dj = -4; dj <= 4; dj++) {
+    for (let di = -4; di <= 4; di++) {
+      const c = (j + dj) * g.n + (i + di);
+      if (c >= 0 && c < g.open.length && g.open[c]) found.push([c, di * di + dj * dj]);
+    }
+  }
+  return found.sort((a, b) => a[1] - b[1]).map(([c]) => c);
+}
+
+/** Whether a body of `radius` at (x, z) steps straight to cell `c`'s middle, nothing standing between. */
+function stepsTo(g: StandGrid, x: number, z: number, c: number, radius: number): boolean {
+  return stepClear(x, z, middleOf(g, c % g.n), middleOf(g, Math.floor(c / g.n)), radius * STEP_BODY, g.up);
+}
+
+/** Whether a body of `body` m at (x, z) steps straight to (tx, tz), nothing standing between but what it already
+ *  stands against and steps away from (the line nearest the thing's middle where it starts). Asked as `lineClear`
+ *  asks, a body stood against a bookcase (a shelf book's stand is nearer it than the grid's margin) stepped nowhere:
+ *  his walk to the library's next book found no way, went straight at it past the hearth, and stood stuck in a gap
+ *  narrower than he is (`lab insights`). */
+function stepClear(x: number, z: number, tx: number, tz: number, body: number, up: boolean): boolean {
+  const dx = tx - x, dz = tz - z, len2 = dx * dx + dz * dz;
+  if (len2 < 1e-9) return true;
+  for (const o of G.arena.obstacles) {
+    // (the other floor's things aren't in his way, nor one that walks off)
+    if (o.moves || (o.aloft !== undefined && o.aloft !== up)) continue;
+    const k = Math.min(1, ((o.x - x) * dx + (o.z - z) * dz) / len2);
+    if (k <= 0) continue;
+    const px = x + dx * k - o.x, pz = z + dz * k - o.z, r = o.r + body;
+    if (px * px + pz * pz < r * r) return false;
+  }
+  return true;
+}
+
+/** The way over open cells from the open cell nearest (x, z) that he steps to straight and that has one to `to`.
+ *  A body stood where no cell is open (the grid's margin round a desk or a case) was sent from the nearest open cell
+ *  whatever stood between: one on a desk's far side saw the spot, and he walked straight at it, into the desk; and
+ *  one in a pocket the margin cuts off (the library's scroll shelf between two tables) found no way on from it. */
+function wayFrom(g: StandGrid, x: number, z: number, to: number, radius: number): number[] | null {
+  // (the cells a search that found no way reached: none of them has one either, so a start among them is passed by.
+  // Searched again from each of up to 81 cells round him, a spot with no way to it cost 81 searches of the whole
+  // part of the floor he stood in)
+  let noWay: Uint8Array | null = null;
+  for (const from of openNear(g, cellAt(g, x), cellAt(g, z))) {
+    if (noWay?.[from]) continue;
+    if (!stepsTo(g, x, z, from, radius)) continue;
+    if (seesAlong(g, from, to)) return [from, to];
+    noWay ??= new Uint8Array(g.open.length);
+    const cells = shortest(g, from, to, noWay);
+    if (cells) return cells;
+  }
+  return null;
+}
+
 /** The open cell nearest (i, j) within a few cells, or -1. */
 function nearestOpen(g: StandGrid, i: number, j: number): number {
   let best = -1;
@@ -158,8 +222,9 @@ function seesAlong(g: StandGrid, a: number, b: number): boolean {
   return true;
 }
 
-/** The cells of the shortest way from cell `from` to cell `to` over the open cells (8 ways, no corner cut), or none. */
-function shortest(g: StandGrid, from: number, to: number): number[] | null {
+/** The cells of the shortest way from cell `from` to cell `to` over the open cells (8 ways, no corner cut), or none;
+ *  with none, every cell it reached is marked in `reached` (given). */
+function shortest(g: StandGrid, from: number, to: number, reached?: Uint8Array): number[] | null {
   const cost = new Float32Array(g.open.length).fill(Infinity);
   const came = new Int32Array(g.open.length).fill(-1);
   const queue: number[] = [from];
@@ -190,7 +255,10 @@ function shortest(g: StandGrid, from: number, to: number): number[] | null {
       came[next] = c;
     }
   }
-  if (cost[to] === Infinity) return null;
+  if (cost[to] === Infinity) {
+    if (reached) for (let c = 0; c < cost.length; c++) if (cost[c] !== Infinity) reached[c] = 1;
+    return null;
+  }
   const cells = [to];
   while (cells[cells.length - 1] !== from) cells.push(came[cells[cells.length - 1]]);
   return cells.reverse();
@@ -251,13 +319,18 @@ export function walkPath(x: number, z: number, tx: number, tz: number, radius: n
 /** The way over floor `up`'s grid alone from (x, z) to (tx, tz) (`walkPath`'s). */
 function wayOver(x: number, z: number, tx: number, tz: number, radius: number, up: boolean): [number, number][] {
   const g = gridFor(radius, up);
-  const from = nearestOpen(g, cellAt(g, x), cellAt(g, z));
   const to = nearestOpen(g, cellAt(g, tx), cellAt(g, tz));
-  if (from < 0 || to < 0 || seesAlong(g, from, to)) return [[tx, tz]];
-  const cells = shortest(g, from, to);
+  if (to < 0) return [[tx, tz]];
+  const cells = wayFrom(g, x, z, to, radius);
   if (!cells) return [[tx, tz]];
-  // (straightened: from each corner on to the furthest cell still seen along open cells)
+  // (from where he stands to the first cell, unless he's in it or sees the spot itself)
   const corners: [number, number][] = [];
+  const first = cells[0];
+  const inFirst = cellAt(g, x) === first % g.n && cellAt(g, z) === Math.floor(first / g.n);
+  if (!inFirst && !lineClear(x, z, tx, tz, radius * STEP_BODY, -Infinity, false, up)) {
+    corners.push([middleOf(g, first % g.n), middleOf(g, Math.floor(first / g.n))]);
+  }
+  // (straightened: from each corner on to the furthest cell still seen along open cells)
   let at = 0;
   while (at < cells.length - 1) {
     let next = cells.length - 1;
@@ -267,6 +340,18 @@ function wayOver(x: number, z: number, tx: number, tz: number, radius: number, u
   }
   corners.push([tx, tz]);
   return corners;
+}
+
+/** Whether a body of `radius` at (x, z) has a way to (tx, tz): the grid's open cell nearest it within `last` m, the
+ *  walk's straight last step (a spot by a bookcase is nearer it than the grid's margin lets a cell be), and a way over
+ *  open cells there, on the floor he stands on. Walked to where none was, he walked straight at it into what stood
+ *  between (the library's study sent a hero to a shelf no way reached). */
+export function reaches(x: number, z: number, tx: number, tz: number, radius: number, last = 1): boolean {
+  const g = gridFor(radius, standsAloft());
+  const to = nearestOpen(g, cellAt(g, tx), cellAt(g, tz));
+  if (to < 0) return false;
+  if (Math.hypot(middleOf(g, to % g.n) - tx, middleOf(g, Math.floor(to / g.n)) - tz) > last) return false;
+  return !!wayFrom(g, x, z, to, radius);
 }
 
 /** How long the way `walkPath` finds from (x, z) to (tx, tz) is (m), the spot on a floor `toFloor` high. */

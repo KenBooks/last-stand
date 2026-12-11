@@ -214,6 +214,16 @@ export function floatText(x: number, y: number, z: number, text: string | number
 /** how far a clamped label keeps from the screen's edges (px of the UI's reference layout, at the HUD's scale) */
 const CLAMP = { side: 40, top: 40, bottom: 110 };
 
+/** Where a clamped label stands across the screen: its box as last drawn kept inside the screen's sides by
+ *  `CLAMP.side` (its point alone kept so, a wide label stood half off the screen: the library's "Scrolls of Foes:
+ *  study here" was cut at its left edge), its point alone before it's first drawn. */
+function clampedX(label: Label, x: number, u: number, winW: number): number {
+  const left = Math.max(CLAMP.side * u, label.box.w * label.ax);
+  const right = Math.min(winW - CLAMP.side * u, winW - label.box.w * (1 - label.ax));
+  if (left > right) return winW / 2 + label.box.w * (label.ax - 0.5);
+  return Math.min(right, Math.max(left, x));
+}
+
 /** A label over a point of the world (`at` gives it each frame; null hides it): `clamp` keeps it on screen, above the
  *  hotbar and below the top (a tall prop seen from close by reaches past the frame); `hides` hides it behind a prop
  *  (`behindProp`: a foe's bar, a dummy's name; a partner's tag shows through, to find them by); `underHeroes` hides
@@ -357,7 +367,7 @@ export function updateFloaters(dt: number): void {
     projectInto(w.x, w.y, w.z, _proj);
     a.label.shown = !_proj.behind && !(a.hides && behindProp(w));
     if (!a.label.shown) continue;
-    a.label.x = a.clamp ? Math.min(winW - CLAMP.side * u, Math.max(CLAMP.side * u, _proj.x)) : _proj.x;
+    a.label.x = a.clamp ? clampedX(a.label, _proj.x, u, winW) : _proj.x;
     a.label.y = a.clamp ? Math.min(winH - CLAMP.bottom * u, Math.max(CLAMP.top * u, _proj.y)) : _proj.y;
     if (a.underHeroes && behindHero(a.label, w, a.label.x, a.label.y)) a.label.shown = false;
   }

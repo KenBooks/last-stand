@@ -94,6 +94,9 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   the body's other children (`visibility: visible !important`): the profiler's `body.profiling` hid them, and
   `ui --states profiling --canary` missed both.
 - `draws.ts`: the ghosts' count is a pass of its own (`ghosts`, its camera the scene's on `GHOST_COUNT_LAYER`): counted as the scene's, its 40 to 50 draws read as the scene's own. Its last list names the programs and looks drawn by more than one material (each a draw of its own however alike): what's left to merge, found by it (the village's ghost was 46 draws drawn mesh by mesh).
+- `foePlates*.ts`, `insights*.ts`, `knownLands.ts`, `libraryMaps.ts`: the notes of `lab insights`'s measures (the study walked, its books,
+  the bonus and budget, the list and its bars, its canaries) and of the library's plate, chart and maps, a bullet each,
+  are [`INSIGHTS.md`](INSIGHTS.md): read it before changing one of them.
 - `folkPortraitsSeen.ts`: `lab talk` pictures the folk's portraits side by side as their cards show them and
   holds each one's saturation and blown share to the others' (its canary burns Bertram's). Bertram's was 25% blown
   (Hollis's 6.8%) as the engine lit every scene drawn apart by the shown place's point lights, the lamps and the light

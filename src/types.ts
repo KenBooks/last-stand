@@ -383,6 +383,15 @@ export interface Profile {
   talk?: Record<string, { visits: number; heard: string[] }>;
   /** Hollis's lost-parchment hunt (game/hollisQuest.ts): per hero, so an unfinished hunt saves and a party hunts alone */
   questHollis?: { started: boolean; collected: string[]; done: boolean };
+  /** what he's learnt in the library (game/insights.ts, #964): the foes he's met in a run, and each foe studied (its
+   *  Insight's damage used of its budget, all of it once run out; whether it's on; how many times he's studied it;
+   *  `waves`, its fights left in a save from before the budget, read once into `used`). None: from before it. */
+  insights?: { met: string[];
+    known: Record<string, { used: number; on: boolean; studied: number; waves?: number }>;
+    /** the scroll shelf has been used once: its first-visit highlight is off (game/study.ts) */
+    shelfSeen?: boolean;
+    /** the foe he last began to study, which the study corner's plate shows (world/plateShown.ts) */
+    last?: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -806,7 +815,7 @@ export interface Effect {
  *  it; only a shot below its top hits it (projectiles fly level, so they pass over low cover). */
 /** How the minimap draws a prop from above (`ui/minimapProps.ts`): its shape; the way its long side runs on the ground (`atan2(dz, dx)`, rad); its size where that isn't its circle's (a crown's or a stone's radius, m); a sarcophagus open. `part` on a prop's other circles, drawn by the one marked. */
 export interface PropMark { shape: 'brazier' | 'beacon' | 'bonfire' | 'column' | 'cross' | 'deadTree' | 'drum' | 'grave' | 'log' | 'menhir' | 'obelisk' | 'part' | 'rock' | 'shaft' | 'shroom' | 'stump' | 'tomb' | 'tree'; along?: number; size?: number; open?: boolean }
-export interface Obstacle { x: number; z: number; r: number; h: number; /** how the minimap draws it (`ui/minimapProps.ts`); unmarked, a stone the size of its circle */ mark?: PropMark; /** the floor it stands on where the place has two (`Relief.upper`, world/ground.ts): true its upper (a loft's), false its lower, a body on the other walking by it; unset, both (its `h` over whichever is under it) */ aloft?: boolean; /** what an arrow meets here where this isn't a breakable prop (the fountain's tiers and basin: `propSurface`) */ drawn?: readonly import('./engine/api/index.ts').Node[]; /** how far round and how tall it stands to the eye where that isn't what stops a body and a shot (a fountain's tiers over its basin: `core/heroHidden.ts`) */ sight?: { r: number; h: number }; /** set on a breakable prop's circles: the prop they belong to (`world/destructible.ts`) */ prop?: import('./world/destructible').Prop }
+export interface Obstacle { x: number; z: number; r: number; h: number; /** how the minimap draws it (`ui/minimapProps.ts`); unmarked, a stone the size of its circle */ mark?: PropMark; /** the floor it stands on where the place has two (`Relief.upper`, world/ground.ts): true its upper (a loft's), false its lower, a body on the other walking by it; unset, both (its `h` over whichever is under it) */ aloft?: boolean; /** what an arrow meets here where this isn't a breakable prop (the fountain's tiers and basin: `propSurface`) */ drawn?: readonly import('./engine/api/index.ts').Node[]; /** how far round and how tall it stands to the eye where that isn't what stops a body and a shot (a fountain's tiers over its basin: `core/heroHidden.ts`) */ sight?: { r: number; h: number }; /** a body that walks (Brother Hollis up from his table): a walk's way is found without it, as it's elsewhere by the time he's there (`world/walkPath.ts`) */ moves?: boolean; /** set on a breakable prop's circles: the prop they belong to (`world/destructible.ts`) */ prop?: import('./world/destructible').Prop }
 
 /** The training grounds' options, picked on the ghost's card (the host's in a party, told with the wave). */
 export interface TrainingOpts {
