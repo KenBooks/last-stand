@@ -18,7 +18,7 @@
 //   expired  B's session refused (401) as it syncs: it is signed out, and the lobby says so (on the save slots
 //            screen's bar alone, a player who never opened it played on unsynced)
 // The screen is pictured signed out, signed in and in each dialog at a phone's, a tablet's and desktops' sizes
-// (`out/cloud`). `--canary` drops the mage's stash item from every copy of him B downloads: `download` must fail.
+// (`out/cloud`). `--canary` drops the mage's items from every copy of him B downloads: `download` must fail.
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -67,14 +67,14 @@ export function heroesText(heroes) {
   return classes.map((classId) => `${classId}[${[...heroes[classId]].sort().join(',')}]`).join(' ');
 }
 
-/** The heroes a save read back from the service holds, as a slot's (the tags of each one's stash). */
+/** The heroes a save read back from the service holds, as a slot's (the tags of each one's items, both stores). */
 export function heroesOfSave(save) {
   const heroes = {};
   for (const [name, part] of Object.entries(save)) {
     if (!name.startsWith('hero.')) continue;
     const classId = name.slice('hero.'.length);
     const profile = JSON.parse(part.value[PROFILE(classId)] ?? 'null');
-    if (profile) heroes[classId] = profile.stash.map((item) => item.id);
+    if (profile) heroes[classId] = [...(profile.inventory ?? []), ...profile.stash].map((item) => item.id);
   }
   return heroes;
 }
@@ -135,7 +135,7 @@ async function runScenarios(run) {
   if (!run.canary) return { text: lines.join('\n'), problems };
   // (each plant must fail its scenario, and a plant gone unseen is the only problem the command reports then)
   const canaries = [
-    { name: 'download', what: 'the mage\'s stash item dropped from B\'s download' },
+    { name: 'download', what: 'the mage\'s items dropped from B\'s download' },
     { name: 'reboot', what: 'A\'s change dropped from the hero B plays after its slow boot' },
   ];
   const missed = [];
@@ -207,11 +207,13 @@ async function accountMenu(run, problems) {
   if (after.menuOpen) problems.push('the Account menu stayed open after a click elsewhere');
 }
 
-/** The canary's drop: every copy of the mage B reads from the service loses his stash's items. */
+/** The canary's drop: every copy of the mage B reads from the service loses his items, from both stores (loaded,
+ *  he carries them in his inventory: emptied of his stash alone, the copy kept them and the canary went unseen). */
 async function dropMageItems(route) {
   const answer = await route.fetch();
   const value = JSON.parse(gunzipSync(await answer.body()).toString('utf8'));
   const profile = JSON.parse(value[PROFILE('mage')]);
+  profile.inventory = [];
   profile.stash = [];
   value[PROFILE('mage')] = JSON.stringify(profile);
   await route.fulfill({ response: answer, body: gzipSync(JSON.stringify(value)) });
