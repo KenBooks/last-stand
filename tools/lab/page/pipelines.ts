@@ -202,7 +202,7 @@ export async function pipelinesCensus(lab: Lab, options: PipelinesOptions): Prom
   } else if (drawn.length === 0) {
     problems.push('the lobby drew with none of the pipelines asked for: nothing was measured');
   }
-  const folk = folkHandedOver(options.canary);
+  const folk = await folkHandedOver(lab, options.canary);
   lines.push(...folk.lines);
   problems.push(...folk.problems);
   if (heldLate.length > 0 && !options.canary) {

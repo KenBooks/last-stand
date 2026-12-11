@@ -14,7 +14,8 @@ export default {
   help: 'the engine\'s scene pipelines asked for under the loading screen (src/engine/pipelinesAside.ts), each '
     + 'boot step\'s by kind, and how many of them the lobby\'s frames draw with; the loading screen waits for every '
     + 'one (an Adreno 810 waited out its 12 s budget at "Warming the hearth", trace DMDE-1E1R). Run it with --cold '
-    + 'and --boot verylow for a phone\'s boot',
+    + 'and --boot verylow for a phone\'s boot: a cold boot seats no house\'s folk, so the command seats them '
+    + 'itself before handing the rooms over again',
   options: {
     frames: {
       kind: 'number',
