@@ -5,7 +5,7 @@
 // panels stand in one grid cell, the one not shown hidden but laid out, so the window is the larger's size on either
 // tab and nothing moves as they're switched. The tabs by a click, a tap, the arrow keys on them, or 1 and 2. Also the
 // tracker while a study is under way (`#study-track`: the foe, the book he's on, how far through the study he is,
-// what the book he reads tells, Read or Put back as E does there, and Stop), and the leave prompt at the screen's foot while he reads (`#study-leave`: shown by any input, gone with none
+// what the book he reads tells, Read, Interrupt or Finish reading as E does there, and Stop), and the leave prompt at the screen's foot while he reads (`#study-leave`: shown by any input, gone with none
 // for a moment; F or a click or a tap leaves). Every row is the same height and its columns line up, whatever the
 // foe's name or the numbers (from Victor: no layout shift).
 import { closedFrom, villageObject } from '../../../game/village';
@@ -22,7 +22,8 @@ import { INSIGHT_DEFS } from '../../../data/insights';
 import { insightLasts, known, markShelfSeen, studiedBefore, studyLength, studyList } from '../../../game/insights';
 import { barJustTapped, budgetBar, budgetTipFrame, hideBudgetTip } from './budgetBar';
 import {
-  askPut, askRead, beginStudy, leaveStudy, studyAction, studyFact, studyFrame, studyNews, studyPrompt, studying,
+  askPut, askRead, beginStudy, leaveStudy, studyAction, studyActionSaid, studyFact, studyFrame, studyNews,
+  studyPrompt, studying,
 } from '../../../game/study';
 import { isTouch } from '../../touch';
 import { cardOnRow, hideFoeCard } from './foeCard';
@@ -30,6 +31,7 @@ import { foeName } from './foeNames';
 import { askRoomFor, keepItOff, renderInsights } from './insightsTab';
 import { initLearnt, learntFrame } from './learnt';
 import { drawStudy } from './studySheet';
+import { studyBarPlant } from './studyHudSheet';
 import { placeTrack, unplaceTrack } from './trackPlace';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string, root: ParentNode = document): T => root.querySelector<T>(s)!;
@@ -140,6 +142,18 @@ function tabKeys(e: KeyboardEvent): void {
   showTab(STUDY_TABS[to], true);
 }
 
+/** The tracker's bar as `count` parts, a book each (`studyHudSheet.ts` fills each by `studyPartShare`). */
+function barParts(track: Element, count: number): void {
+  const bar = $('.st-time', track);
+  if (bar.children.length === count) return;
+  const parts = Array.from({ length: count }, () => {
+    const part = document.createElement('b');
+    part.append(document.createElement('i'));
+    return part;
+  });
+  bar.replaceChildren(...parts);
+}
+
 /** the tracker's words as last drawn, so it's written only as they change */
 let tracked: string | null = null, promptShown = false;
 
@@ -150,13 +164,14 @@ function frame(): void {
   const s = studying();
   const track = $('#study-track');
   const action = studyAction();
-  const said = s ? `${s.foe}|${s.done}|${s.phase === 'walk' ? 'w' : 'r'}|${action}|${isTouch()}` : '';
+  const said = s ? `${s.foe}|${s.done}|${s.phase === 'walk' ? 'w' : 'r'}|${studyActionSaid()}|${isTouch()}` : '';
   if (said !== tracked) {
     tracked = said;
     track.classList.toggle('hidden', !s);
     if (s) {
       $('.st-title', track).textContent = `Studying ${foeName(s.foe)}`;
       $('.st-book', track).textContent = `Book ${Math.min(s.done + 1, s.books)} of ${s.books}`;
+      barParts(track, studyBarPlant.whole ? 1 : s.books);
       const fact = studyFact();
       $('.st-fact', track).textContent = fact ?? (action === 'read'
         ? (isTouch() ? 'Tap Read to take the book up.' : 'Press E to take the book up.') : 'Walk to the outlined book.');
@@ -164,7 +179,7 @@ function frame(): void {
       // (what E does here, as a button too: a finger has no E)
       const act = $('.st-act', track);
       act.classList.toggle('hidden', !action);
-      $('.st-act-say', act).textContent = action === 'put' ? 'Put back' : 'Read';
+      $('.st-act-say', act).textContent = studyActionSaid() ?? '';
     }
   }
   // (kept clear of the corners' controls and the minimap: trackPlace.ts)

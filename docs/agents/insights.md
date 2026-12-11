@@ -45,11 +45,18 @@ Read before changing the study, its books, the reading pose or the Insights. Pat
   book should be an (E) Read and not automatic"): taken up by itself, the book came as he walked by. E walks him the
   rest of the way (`walkToBook`), where he stops where his own steps stop him and turns to the book (never pulled
   onto the place: below), his weapon put away (`setGear` on his model alone, his gear unchanged), takes it up, reads
-  it for its share of the reading while the tracker at the screen's top shows its fact and a bar of how far through
-  the study he is (`studyShare`, the book's share as he reads it; "we need to display study progress while reading"),
-  and puts it back; the next is lit somewhere else. E with the book up puts it back unread (`putBackUnread`, the
-  tracker's Put back too; "it should be possible to interrupt reading and put it back"): the study goes on, the same
-  book lit again, the bar back where it stood. The marks (the outline, the marker, E Read, the shelf pointed out) are
+  it for its share of the reading while the tracker at the screen's top shows its passage and a bar of how far
+  through the study he is, a part a book, each filled as that book is read (`studyPartShare`, `barParts` in
+  `ui/screens/study/study.ts`; "we need to display study progress while reading", then "break down the line of
+  progress into parts, equal to how many parts there are"). A book's passage (`facts` in `data/insights.ts`) is as
+  long as its reading time reads at an easy pace, some 3 words a second (25 to 38 words; "consistent with how much a
+  human can read in this time frame"), and the tracker keeps three lines' room for it. Read through, he holds the
+  book open, its passage still shown, till E (`readThrough`; the tracker's button and the touch Use button say
+  Finish reading, `studyActionSaid`): "let user press E to put away the book when THEY finished reading the text,
+  maybe they're slow readers"; it then counts read and is put back, the next lit somewhere else. E sooner, while
+  the button says Interrupt ("lets change put back to interrupt"), puts it back unread (`putBack`; "it should be
+  possible to interrupt reading and put it back"): the study goes on, the same book lit again, the bar back where it
+  stood. A partner's copy reads so too: held open till his game says he put it back. The marks (the outline, the marker, E Read, the shelf pointed out) are
   `game/studyMarks.ts`. The last read, the Insight is learnt as he begins to put that book back (`learnNow`), and "Insight learnt" slides
   down against the screen's right edge (from Kenneth: "right up against the right edge"), under the tracker and the
   top right corner's minimap and buttons (`ui/screens/study/learnt.ts`: the foe's picture as the hover card has it, its name, its bonus
@@ -341,7 +348,10 @@ him doing it); a study by real input to its end, each book walked to, its beats 
 book in his hands, the hold's tilt and wrists, his neck's bow against Hollis's, its shelf book hidden while out and back after, the camera's move and turn frame to frame through every take,
 his wrists never crossing (a strip of him putting a book back); E Read at a book (never taken up without it), the
 study's bar rising as he reads, E putting it back unread and the tracker's Read taking it up again
-(`insightsReadKey.ts`); the leave prompt, a study left by F; the list inside the window, its cards two across and
+(`insightsReadKey.ts`), that book held open read through with nothing pressed, its passage shown, Finish reading
+said and the bar drawn a part a book, E then counting it read (`insightsReadThrough.ts`; its canaries the book put
+back by itself, `studyPlant.endsItself`, and the bar one part, `studyBarPlant.whole`; the rest of the run has E
+pressed for him as each book is read through, `studyLab.putWhenRead`); the leave prompt, a study left by F; the list inside the window, its cards two across and
 every card's words inside it, no scroll on a desktop, the card shown for the right foe on hover and a finger's hold, clear of
 its row and gone after; the plate flat on its wall, the lectern clear of the walls and the cabinet, upright, its book
 to the room; the menu opened on Study, its tabs by 2, a tap and the arrow key, its window one size on both, the

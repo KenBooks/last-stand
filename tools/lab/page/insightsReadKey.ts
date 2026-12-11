@@ -2,9 +2,9 @@
 // automatic", "it should be possible to interrupt reading and put it back", "we need to display study progress while
 // reading a book"). A study's first book walked to by the game's own walk and stood at with nothing pressed: never
 // taken up, its marker saying E Read and the tracker's button Read. Then E, as the player presses it: the book taken
-// up and read, the tracker's bar rising as he reads and its button saying Put back. E again: the book put back unread,
-// the study still on that book, lit again, the bar back where it was. Last the tracker's Read pressed, a finger's way
-// with no E: the book taken up. Its canaries (`studyPlant.readsItself`, `putIgnored`): the book taken up as he comes
+// up and read, the tracker's bar rising as he reads and its button saying Interrupt. E again: the book put back
+// unread, the study still on that book, lit again, the bar back where it was. Last the tracker's Read pressed, a
+// finger's way with no E: the book taken up, and read through (`insightsReadThrough.ts`). Its canaries (`studyPlant.readsItself`, `putIgnored`): the book taken up as he comes
 // to it, and E with a book up doing nothing.
 import type { Lab, Pictured } from './lab';
 import {
@@ -13,6 +13,7 @@ import {
 import { standWorld } from '../../../src/game/studyBooks';
 import { goTo } from '../../../src/game/village';
 import { study } from '../../../src/world/studyBooks';
+import { readsThrough } from './insightsReadThrough';
 import { FOE, WALK_MOST, whereHe } from './insightsWalk';
 
 /** frames he stands at his book with nothing pressed (a book that takes itself up is up long before) */
@@ -74,7 +75,7 @@ async function waitsForE(lab: Lab, lines: string[], problems: string[]): Promise
 }
 
 /** E at the book (unless it was taken up by itself): it's taken up and read, the bar rising as he reads and the
- *  tracker's button saying Put back. */
+ *  tracker's button saying Interrupt. */
 async function readsByE(lab: Lab, press: boolean, before: number, lines: string[], problems: string[]):
   Promise<boolean> {
   if (press) await pressE(lab);
@@ -88,7 +89,7 @@ async function readsByE(lab: Lab, press: boolean, before: number, lines: string[
   lines.push(`E pressed: he reads, the study's bar ${percent(before)} at the book, ${percent(early)} as he begins, `
     + `${percent(later)} ${READ_FRAMES} frames on; the tracker's button "${actionSaid()}"`);
   if (!(later > early)) problems.push('the study\'s bar stood still as he read');
-  if (actionSaid() !== 'Put back') problems.push(`while he reads the tracker's button says "${actionSaid()}"`);
+  if (actionSaid() !== 'Interrupt') problems.push(`while he reads the tracker's button says "${actionSaid()}"`);
   return true;
 }
 
@@ -142,9 +143,11 @@ export async function readKeyAndPutBack(lab: Lab, lines: string[], problems: str
     const before = waited ? studyShare() : 0;
     if (!(await readsByE(lab, waited, before, lines, problems))) return moments;
     moments.push(await lab.screen('insights-read-progress', ['reading by E: the study\'s bar under the tracker\'s '
-      + 'head, Put back beside Stop']));
+      + 'head, Interrupt beside Stop']));
     await putsBackByE(lab, before, lines, problems);
-    if (studying()?.phase === 'walk') await readsByButton(lab, lines, problems);
+    if (studying()?.phase !== 'walk') return moments;
+    await readsByButton(lab, lines, problems);
+    moments.push(...(await readsThrough(lab, lines, problems)));
   } finally {
     leaveStudy();
     await lab.step(2);

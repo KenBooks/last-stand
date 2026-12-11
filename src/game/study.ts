@@ -90,7 +90,7 @@ export interface Study {
 /** how often a study waiting for a clear book asks again (s) */
 const RETRY = 0.25;
 
-/** the Read and Put back asked for by the touch Use button or the tracker's button, heard at the study's next step */
+/** the Read and the put back (Interrupt, Finish reading) asked for by the touch Use button or the tracker's button, heard at the study's next step */
 const asked = { read: false, put: false };
 
 /** the study under way (none: he isn't studying) */
@@ -107,13 +107,20 @@ export const studyNews = { learnt: null as EnemyId | null, left: false, askOff: 
  *  (`swingStays`), the view through the eyes turning his body as it did before the free look (`lookTurnsBody`, with
  *  core/renderer.ts's `lookFreeWhileHeld(false)`), the shelf's marker held at the screen's edge (`markerClamps`),
  *  the book taken up as he comes to it with no E (`readsItself`, as it was) and E with a book up doing nothing
- *  (`putIgnored`) */
+ *  (`putIgnored`), and a book read through put back by itself (`endsItself`, as it was) */
 export const studyPlant = {
   promptStays: false, shelfStays: false, snap: false, armed: false, cameraAsks: false, blind: false, swingStays: false,
-  lookTurnsBody: false, markerClamps: false, readsItself: false, putIgnored: false,
+  lookTurnsBody: false, markerClamps: false, readsItself: false, putIgnored: false, endsItself: false,
 };
 
+/** the lab playing the player (not a fault): E pressed for him as each book is read through (`readThrough`), as a
+ *  player who has read its page puts it back; `lab insights` sets it, but where it holds a book read through */
+export const studyLab = { putWhenRead: false };
+
 export const studying = (): Study | null => now;
+/** whether the book he holds is read through: its reading time passed, his to put back by E once he has read its
+ *  page (from play: "let user press E to put away the book when THEY finished reading the text") */
+export const readThrough = (): boolean => !!now && now.phase === 'read' && !now.cut && now.t >= now.each;
 /** whether the leave prompt is up */
 export const studyPrompt = (): boolean => !!now && now.phase !== 'walk' && (prompt.until > G.time || (studyPlant.promptStays && prompt.until > 0));
 /** whether the local hero stands reading (his keys ask whether he leaves) */
@@ -126,12 +133,23 @@ export function studyAction(): 'read' | 'put' | null {
   return (now.phase === 'take' || now.phase === 'read') && !now.cut ? 'put' : null;
 }
 
+/** What E does said in words (the tracker's button, the touch Use button): Read at the book, Interrupt while he
+ *  reads it (put back unread), Finish reading once it's read through (from play: "put back shows while reading,
+ *  then finish reading shows, and user needs to press E to finish reading", "lets change put back to interrupt"),
+ *  or none. */
+export function studyActionSaid(): string | null {
+  const action = studyAction();
+  if (action === 'read') return 'Read';
+  if (action === 'put') return readThrough() ? 'Finish reading' : 'Interrupt';
+  return null;
+}
+
 /** Read asked for (the touch Use button's, the tracker's): as E at the book. */
 export function askRead(): void {
   if (studyAction() === 'read') asked.read = true;
 }
 
-/** Put back asked for (the touch Use button's, the tracker's): as E with a book up. */
+/** Interrupt or Finish reading asked for (the touch Use button's, the tracker's): as E with a book up. */
 export function askPut(): void {
   if (studyAction() === 'put') asked.put = true;
 }
@@ -143,6 +161,12 @@ export function studyShare(): number {
   const read = now.phase === 'read' && !now.cut ? Math.min(1, now.t / now.each) : 0;
   const putBack = now.phase === 'put' && !now.cut ? 1 : 0;
   return Math.min(1, (now.done + read + putBack) / now.books);
+}
+
+/** How much of the study's `part`th book (from 0) is read (0 to 1): its part of the tracker's bar, a part a book. */
+export function studyPartShare(part: number): number {
+  const read = studyShare() * (now?.books ?? 0) - part;
+  return Math.max(0, Math.min(1, read));
 }
 
 /** Whether a study can begin: the library built, he's in it, and nothing else under way. */
@@ -284,12 +308,18 @@ function takeBook(s: Study, p: Player, reader: Reader): void {
   s.swingLeft = cameraYaw();
   // (his lit book back on its shelf, unlit: Hollis's beats take it from there)
   letBook(p, s.src);
-  reader.rounds.readBook(heroSlots()[s.src.id], s.each, roomYaw(p.facing));
+  // (held open till he puts it back, however long that is: a partner's copy reads so too, studyPartners.ts)
+  reader.rounds.readBook(heroSlots()[s.src.id], Infinity, roomYaw(p.facing));
   emit('studyChanged');
 }
 
-/** E with his book up: he puts it back now (his read cut short, as a partner's copy's is), and it's still to read. */
-function putBackUnread(s: Study, reader: Reader): void {
+/** E with his book up: he puts it back now. Read through, it counts read (the put beat follows); sooner, his read
+ *  is cut short (as a partner's copy's is) and it's still to read. */
+function putBack(s: Study, reader: Reader): void {
+  if (readThrough()) {
+    reader.rounds.endRead();
+    return;
+  }
   s.cut = true;
   if (s.phase === 'read') reader.rounds.endRead();
   emit('studyChanged');
@@ -329,7 +359,9 @@ function step(p: Player, dt: number, reader: Reader): void {
     if (s.phase === 'take' && viewMode() !== 'top' && (s.swingLeft !== null || studyPlant.swingStays)) swingBehind(s, p, dt);
     // (the prompt: any input asks; F, or a click on it, leaves; none for a moment, and he reads on)
     if (studyPrompt() && wasPressed('f')) { leaveStudy(); return; }
-    if (studyAction() === 'put' && (wasPressed('e') || asked.put) && !studyPlant.putIgnored) putBackUnread(s, reader);
+    const putsItself = (studyLab.putWhenRead || studyPlant.endsItself) && readThrough();
+    const pressed = (wasPressed('e') || asked.put) && !studyPlant.putIgnored;
+    if (studyAction() === 'put' && (pressed || putsItself)) putBack(s, reader);
     asked.put = false;
     if (anyInput()) prompt.until = G.time + INSIGHTS.prompt;
     const beat = beatOf(reader.rounds.doing, s.readSeen);
@@ -439,7 +471,7 @@ takeKeyWhen(() => reading() || studyAction() === 'read');
 offerUseWhen(() => {
   const action = studyAction();
   if (action === 'read') return { verb: 'Read', use: askRead };
-  return action === 'put' ? { verb: 'Put back', use: askPut } : null;
+  return action === 'put' ? { verb: studyActionSaid()!, use: askPut } : null;
 });
 takeClickWhen(() => reading());
 // (a run begun, or the hero changed: the study left)

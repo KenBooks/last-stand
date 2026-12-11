@@ -17,7 +17,7 @@ import { INSIGHTS, INSIGHT_DEFS } from '../../../src/data/insights';
 import { activeInsights, insightShare, insightsPlant, known, learn, switchInsight } from '../../../src/game/insights';
 import { budgetDrains } from './insightsBudget';
 import {
-  beginStudy, leaveStudy, shelfLit, studyPlant, studyPrompt, studying,
+  beginStudy, leaveStudy, shelfLit, studyLab, studyPlant, studyPrompt, studying,
 } from '../../../src/game/study';
 import { sourcePlant, standWorld, type Source } from '../../../src/game/studyBooks';
 import { claimPlant } from '../../../src/world/shelfSlots';
@@ -43,6 +43,7 @@ import { openGuide } from '../../../src/ui/guide/index';
 import { toVillage } from './village';
 import { readingSaid } from '../../../src/net/reading';
 import { learntSeen, learntShown } from '../../../src/ui/screens/study/learnt';
+import { studyBarPlant } from '../../../src/ui/screens/study/studyHudSheet';
 import { shelfMarkerFollows } from './insightsShelfMarker';
 import { eyesAlone, filmAlone, gapAlone, handsAlone, lookAlone, poseAlone, shakeAlone } from './insightsAlone';
 import {
@@ -347,7 +348,8 @@ const VIEWS_ROUND = 3;
 function plant(on: boolean): void {
   insightsPlant.everyFoe = insightsPlant.everyKind = insightsPlant.neverEnds = insightsPlant.noCap = on;
   studyPlant.promptStays = studyPlant.shelfStays = studyPlant.snap = studyPlant.armed = studyPlant.cameraAsks = on;
-  studyPlant.markerClamps = studyPlant.readsItself = studyPlant.putIgnored = on;
+  studyPlant.markerClamps = studyPlant.readsItself = studyPlant.putIgnored = studyPlant.endsItself = on;
+  studyBarPlant.whole = on;
   sourcePlant.sharedSpots = sourcePlant.besideHollis = sourcePlant.oneSpot = on;
   sourcePlant.leaveOnShelf = on;
   readPlant.flat = readPlant.handsTurned = readPlant.headDown = readPlant.still = on;
@@ -399,6 +401,8 @@ function judgePops(shown: readonly EnemyId[], study: string, want: number, lines
 export async function insights(lab: Lab, options: InsightsOptions): Promise<Report> {
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   plant(options.canary && !options.eyes && !options.gap && !options.hands && !options.look && !options.shake);
+  // (E pressed for him as each book is read through, as a player puts it back: insightsReadKey.ts holds one)
+  studyLab.putWhenRead = true;
   try {
     if (options.eyes) return await eyesAlone(lab, options.canary);
     if (options.gap) return await gapAlone(lab, options.canary);
@@ -505,6 +509,7 @@ export async function insights(lab: Lab, options: InsightsOptions): Promise<Repo
     await lab.step(SETTLE);
   } finally {
     plant(false);
+    studyLab.putWhenRead = false;
   }
   return { text: lines.join('\n'), problems, moments };
 }

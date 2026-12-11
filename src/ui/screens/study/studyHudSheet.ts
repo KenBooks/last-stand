@@ -11,9 +11,17 @@ import type { Sheet } from '../../kit/sheet';
 import { uiScales } from '../../scale';
 import { learntLeft, learntTop } from './learnt';
 import { trackPlaced } from './trackPlace';
-import { studyShare } from '../../../game/study';
+import { studyPartShare } from '../../../game/study';
 
 export const GOLD = '#ffe7b0';
+/** `lab insights --canary`'s plant: the tracker's bar one part whatever the books (`barParts` in `study.ts`) */
+export const studyBarPlant = { whole: false };
+
+/** Which of the bar's parts a part's fill is in (its book, from 0). */
+function partOf(fill: Element): number {
+  const part = fill.parentElement;
+  return part?.parentElement ? Array.prototype.indexOf.call(part.parentElement.children, part) : 0;
+}
 /** css px as px of the lobby's scale. */
 export const fromCss = (css: number): number => css / uiScales.ui;
 
@@ -26,7 +34,7 @@ export function pictureOf(element: Element, w: number, h: number, key: string): 
   return { key: `${key} ${w}x${h} ${said}`, paint: (c) => c.drawImage(canvas, 0, 0, w, h) };
 }
 
-/** The tracker at the screen's top: the foe and the book on one line, Read or Put back and Stop, the study's bar,
+/** The tracker at the screen's top: the foe and the book on one line, Read, Interrupt or Finish reading and Stop, the study's bar,
  *  the fact under them in two lines' room. */
 export const TRACK: Sheet = [
   {
@@ -56,14 +64,18 @@ export const TRACK: Sheet = [
   { at: '.st-act .k', box: { minWidth: 16, padding: [0, 3], border: 1 }, look: { border: FRAME, radius: 2 },
     text: () => ({ size: 11, color: accent(), align: 'center', whole: true }) },
   { at: '.st-act .k', when: TOUCH, box: { display: 'none' } },
-  // (how far through the study he is: the books read, and this one by its reading time)
-  { at: '.st-time', box: { position: 'relative', height: 4, margin: [6, 0, 0, 0] },
+  // (how far through the study he is: a part a book, `study.ts`' `barParts`, each filled as that book is read;
+  // from play, one bar for the whole study: "break down the line of progress into parts, equal to how many parts
+  // there are")
+  { at: '.st-time', flex: true, box: { direction: 'row', gap: 4, height: 4, margin: [6, 0, 0, 0] } },
+  { at: '.st-time b', box: { position: 'relative', grow: 1, basis: 0, height: 4 },
     look: { fill: 'rgba(255,255,255,.1)', radius: 2 } },
-  { at: '.st-time i', box: () => {
+  { at: '.st-time b i', box: (element) => {
     runsOnTheClock();
-    return { position: 'absolute', inset: [0, 'auto', 0, 0], width: `${studyShare() * 100}%` };
+    return { position: 'absolute', inset: [0, 'auto', 0, 0], width: `${studyPartShare(partOf(element)) * 100}%` };
   }, look: { fill: GOLD, radius: 2 } },
-  { at: '.st-fact', box: { margin: [4, 0, 0, 0], minHeight: 14 * 1.3 * 2 },
+  // (room kept for three lines: a book's passage is as long as its reading time reads, some 25 to 38 words)
+  { at: '.st-fact', box: { margin: [4, 0, 0, 0], minHeight: 14 * 1.3 * 3 },
     text: { size: 14, line: 1.3, italic: true, color: INK } },
   { at: '#study-track:not(.reading) .st-fact', text: { size: 14, line: 1.3, italic: false, color: '#ffd166' } },
 ];
