@@ -118,6 +118,22 @@ place, never at the end.
   `seenOf` (its kit panel's element is never hidden to the page), and each problem led by the state's name
   (`logShown(state)`). On touch the log stands at the left edge's middle, where developer mode's DEV tab stood
   over it: the tab stands at the left edge's foot on touch (`src/dev/dev.scss`).
+- `uiMapArmsSeen.ts`: `villageMapSwap`'s read of his arms over the sheet, every frame from M to the sheet open and
+  back (from play, of the mage and the ranger: "ensure no slop like this, just for few frames but annoying": both
+  forearms across the frame's foot over the sheet's lower third for some nine frames of the unfolding, then back
+  out in one). Three frames drawn in plain colours at one moment: as it is, his body's meshes hidden, the sheet
+  hidden too; his pixels are what the first hiding changes, the sheet's what the second does, and his arms over
+  the sheet are both, a share of the frame held to 1.5% more than once the hold stands (his thumbs and the heels
+  of his hands lie on it: 1.2% of the frame, a fighter's 3.4%, and 0.5 to 1.1% more as they bring the packet up;
+  the mage's forearms were 5.8%). Three readings were tried first and dropped: his pixels in the frame's foot (the
+  fighter's arms bringing the packet up fill 40% of it, more than the mage's fault's 46% is over his own), a fall
+  of them in a frame (the ranger's bow arm swinging down is one), and the same in the foot's middle (65% as the
+  packet comes up through it). `villageMapHeld` reads his hands every other frame from 20 past the swing and
+  pictures four, and no check of it read where his forearms lie: the fault stood through eleven rounds. Its canary
+  hangs a slab in his model across the sheet's foot, nearer than the sheet, for eight frames of the unfolding. Each
+  elbow's own place drawn in before his chest (`mapHold.elbow`) was the plant first: the fighter's arms are all but
+  at their reach as he holds it, his elbows have nowhere else to be, and his read went unchanged. The two-hander's
+  grip's canary isn't judged for a hero who holds none (it went unseen in every run of the mage's and the ranger's).
 - `uiMapSwap.ts`, `uiStates/villageMapSwap.ts`: what he held (whatever hangs from his wrists but his hands) out of
   his sight as the map takes its place and as it gives it back, read frame by frame through his arms' swing: its
   pixels are what hiding it changes in the frame drawn in plain colours, read on the last frame before it's put away

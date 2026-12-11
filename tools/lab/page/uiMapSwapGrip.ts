@@ -109,13 +109,16 @@ function gripProblems(read: GripRead | null): string[] {
     + `moved ${centimetres(moved)} on the ${TWO_HANDER}'s haft ${way} (${centimetres(GRIP_MOST)} at the most)`);
 }
 
+/** the grip's line for a hero who holds no two-hander: nothing of it is read, and its canary isn't judged */
+export const NO_TWO_HANDER = '  a two-hander in both hands: none for this hero';
+
 /** A two-hander's grip read as the map comes and goes: its lines and its problems led by the state's name. */
 export async function mapGripCheck(lab: Lab): Promise<{ lines: string[]; problems: string[] }> {
   const read = await gripRead(lab);
   const lines = read
     ? [`  a ${TWO_HANDER} in both hands: his lower hand moved ${centimetres(read.going)} on its haft going and `
       + `${centimetres(read.back)} coming back (${centimetres(GRIP_MOST)} at the most)`]
-    : ['  a two-hander in both hands: none for this hero'];
+    : [NO_TWO_HANDER];
   return { lines, problems: gripProblems(read).map((problem) => `villageMapSwap: ${problem}`) };
 }
 

@@ -85,6 +85,19 @@ laid clear of each other, the walk with it open and its flat sheet drawn by the 
   each other with the concertina between them; open, they face the eyes. At the middle his wrists are under his
   eyes, his thumbs clear of the compass and of the names beside them (on the upper half, as the drop had them, a
   fighter's thumbs lay over the compass and his fingertips over the top edge).
+- **His elbows stay down and out beside the sheet** (`HOLD.elbow`, each arm's pole in the eyes' space, and
+  `HOLD.keep`, what it's worth in the arm's choice of elbow: 40 while the closed packet comes up, 100 from the
+  sheet's being drawn apart on, grown between 0.4 and 0.5 of the way open, `HOLD.firm`). Worth the arm solve's
+  own 8 throughout, the mage's and the ranger's elbows rose in before the chest as their hands turned with the
+  leaves, to spare the wrists a few degrees, and for some nine frames of the unfolding both forearms lay across
+  the frame's foot over the sheet's lower third, then jumped back out in one (from the owner: "ensure no slop like
+  this, just for few frames but annoying"; 5.8% of the frame over the sheet, 1.7% as his thumbs and the heels of
+  his hands bring the packet up). The fighter's never did. At 40 throughout they still swayed in for three frames
+  (2.6%); at 60 or more throughout, the ranger's left wrist was flexed 75 degrees (70 its range) and the
+  fighter's right bent 42 to its thumb's side (30) in the first frames his hands are on the packet, low before
+  him (`villageMapHeld`'s wrists). Keyed to how far the leaves are drawn apart instead (160 closed to 40 open) the
+  same wrists failed: the packet is closed when they do. Now the mage's are over it 2.2% for two frames and the
+  ranger's 1.9%. `lab ui --states villageMapSwap` reads it every frame (`uiMapArmsSeen.ts`).
 - **Each palm is turned half a radian from his eyes towards the sheet's middle** (`HOLD.roll` 0.5, about the
   hand's length; the sheet's slant in the hand handed to `holdSheet` and `layFlat`, so the thumb lies on the
   slanted face and the fingers' pads on its back), as a hand holding a sheet up to read faces it partly. Square to

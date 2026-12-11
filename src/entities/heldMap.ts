@@ -64,6 +64,18 @@ const HOLD = tunable('mapHold', {
   // and the mage's skin wrung at the wrist (from the owner: "you dont see warped forearms or what ?"); and what
   // the wrist's bend weighs in the elbow's choice: unweighed, a wrist bent 84 to 97 degrees mid-unfold)
   roll: 0.5, wristW: 1,
+  // (where each elbow would rather be, from its shoulder (the eyes' space, the left arm's): down and out, beside
+  // the sheet; and what that's worth in the elbow's choice, in degrees of the wrist's bend from there to the far
+  // side of its reach: little while the closed packet comes up low before him, much from the sheet's being
+  // drawn apart on (`firm`, the shares of the way open between which it grows). Worth the arm solve's own 8
+  // throughout, the mage's and the ranger's elbows rose in before the chest as their hands turned with the
+  // leaves, to spare the wrists a few degrees, and for some nine frames of the unfolding both forearms lay
+  // across the frame's foot over the sheet's lower third, then jumped back out in one (from the owner: "ensure
+  // no slop like this, just for few frames but annoying"); at 40 they still swayed in for three. Worth 60 or
+  // more from the start, the ranger's left wrist was flexed 75 degrees (70 its range) and the fighter's right
+  // bent 42 to its thumb's side (30) as their hands first met the packet. The fighter's elbows have nowhere
+  // else to be, his arms all but at their reach: his never rose)
+  elbow: [-0.75, -1, 0.15], keep: [40, 100], firm: [0.4, 0.5],
 });
 /** what his right hand's hold has over his left's: lean (rad), in from its end (a share of a leaf) and up (m), and
  *  its thumb's way out (rad).
@@ -92,8 +104,6 @@ const UNEVEN = tunable('mapUneven', { lean: -0.1, in: 0, up: -0.03, splay: -0.1 
  *  none of it, the lab's canary. A two-hander's lower hand is carried with the haft (`lowerTwoHanded`; `carry` 0,
  *  the lab's canary, leaves it to its own arm's turns, off the haft) */
 const LOWER = tunable('mapLower', { swing: 1.6, ease: 3, down: 0.85, lift: 0.35, tip: 0.8, lead: 0.45, carry: 1 });
-/** where each elbow would rather be, from its shoulder (the eyes' space, the left arm's) */
-const ELBOW = new Vec3(-0.75, -1, 0.15);
 
 let held: MapLeaves | null = null;
 /** what he held in his hands, put out of sight while he holds the map */
@@ -229,6 +239,8 @@ interface Hold {
   tip: number;
   lean: number;
   splay: number;
+  /** what its elbow's own place is worth in the arm's solve (`HOLD.keep`) */
+  keep: number;
 }
 
 /** Both hands' holds this frame, and how far the arms have left the class's own pose. */
@@ -266,6 +278,8 @@ function holdsOn(lies: LaidLeaves, state: MapLeaves, holds: Holds): Holds {
   const up = keyed(HOLD.up) * lies.half;
   const { left, right } = holds;
   left.tip = right.tip = fold.lean;
+  const firm = smooth((state.open - HOLD.firm[0]) / (HOLD.firm[1] - HOLD.firm[0]));
+  left.keep = right.keep = lerp(HOLD.keep[0], HOLD.keep[1], firm);
   left.turn = fold.turns[0] * HOLD.turned;
   leafPoint(lies, 0, inFrom, up, left.at);
   right.turn = fold.turns[last] * HOLD.turned;
@@ -337,7 +351,7 @@ function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: 
   const reach = hand.thumb.j[0].position.x * hand.vis.scale.x * scale;
   space.localToWorld(_wrist.copy(hold.at));
   _wrist.addScaledVector(_across, -reach).addScaledVector(_fingers, -grip.end).addScaledVector(_palm, -grip.board);
-  _pole.copy(ELBOW);
+  _pole.fromArray(HOLD.elbow);
   _pole.x *= side;
   _pole.transformDirection(space.matrixWorld);
   _was[0].copy(shoulder.quaternion);
@@ -345,7 +359,7 @@ function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: 
   _was[2].copy(wrist.quaternion);
   if (weight > 0.3) holdSheet(hand, grip.board / scale, GRIP.thick / scale, hold.splay, side * HOLD.roll);
   const goal = { wrist: _wrist, hand: _turn, pole: _pole, shoulder: shoulder.position, free: true };
-  solveArm(joints, left, { ...goal, wristW: HOLD.wristW });
+  solveArm(joints, left, { ...goal, wristW: HOLD.wristW, keep: hold.keep });
   if (weight >= 1) return;
   if (down) {
     _was[0].copy(down.shoulder);
@@ -357,8 +371,8 @@ function holdWith(model: Model, space: Node, left: boolean, hold: Hold, weight: 
 }
 
 const holdsNow: Holds = {
-  left: { at: new Vec3(), turn: 0, tip: 0, lean: 0, splay: 0 },
-  right: { at: new Vec3(), turn: 0, tip: 0, lean: 0, splay: 0 },
+  left: { at: new Vec3(), turn: 0, tip: 0, lean: 0, splay: 0, keep: 0 },
+  right: { at: new Vec3(), turn: 0, tip: 0, lean: 0, splay: 0, keep: 0 },
   weight: 0,
 };
 

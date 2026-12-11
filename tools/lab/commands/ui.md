@@ -287,8 +287,13 @@ of it. The swing is pictured every 3 frames each way (`going-down-frame-N.png`, 
 the frame the lab's clock says each shows). Its head leads it down (his wrists tip it while his arms lift a
 little, before they fall): how far that turns it over is read against the same frame with none of it, at the most
 while it still stands up the frame, 21 degrees at the least. The warrior is given a Greataxe after it (his own gear put back), and his lower hand held
-to its place on the haft, 1.5 cm at the most, its swing pictured too (`greataxe-...`). `--canary` puts what he held
-away with none of the swing, then with none of the lead, then with the lower hand left to its own arm's turns.
+to its place on the haft, 1.5 cm at the most, its swing pictured too (`greataxe-...`). His own arms are read over
+the sheet every frame of the map's coming and going (`page/uiMapArmsSeen.ts`, from play: "ensure no slop like
+this, just for few frames but annoying", both forearms across the sheet's lower third mid-unfold): the share of
+the frame they're drawn over it in, 1.5% more than once the hold stands at the most, the unfolding pictured every
+3 frames (`his-arms-as-the-map-comes-frame-N.png`). `--canary` puts what he held away with none of the swing, then
+with none of the lead, then with a slab of him hung across the sheet's foot for eight frames, then with the lower
+hand left to its own arm's turns (not judged for a hero who holds no two-hander).
 
 A `--canary` run of any state judges its canaries alone (`ui.ts` keeps only what went unseen: a plant's own
 problems are what it looks for), so it exits 0 over a state's real problems: the fighter's arms at full stretch
