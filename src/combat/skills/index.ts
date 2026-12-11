@@ -31,6 +31,7 @@ import bloodrush from './bloodrush';
 import wrath from './wrath';
 import unchained from './unchained';
 import colossusForm from './colossusForm';
+import backhand from './backhand';
 import { bowShot, piercingShot } from './ranger';
 import arrowRain from './arrowRain';
 import crimsonFlight from './crimsonFlight';
@@ -45,6 +46,6 @@ import type { SkillImpl } from './types';
 export const SKILL_IMPLS: Record<string, SkillImpl> = {
   splinterBolt, cinderburst, stormcall, lifethread, starfall, voidLance, glacialNova, maelstrom, hollowStar, blink, potion, ale, bitter: ale, cider: ale,
   cleave, crescent, raiseShield, tempest, bullRush, powerStrike, ironBellow, twinFangs,
-  savageFists, pounce, rampage, bloodrush, wrath, unchained, colossusForm,
+  savageFists, pounce, rampage, bloodrush, wrath, unchained, backhand, colossusForm,
   nockShot: bowShot, fanShot: bowShot, piercingShot, arrowRain, crimsonFlight, moonleap, quarryMark, strawman, hedgeward, snarebloom,
 };
