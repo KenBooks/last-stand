@@ -17,7 +17,7 @@ import { inVillageYard } from './yardBounds';
 import { HOUSE_OBJECTS, sameScene } from '../data/houses';
 import { parchmentObjects, parchmentShown } from './hollisQuest';
 import { input, isDown, overPanels, spendPress, wasPressed, cylinder } from '../core/input';
-import { cameraStaged, setLens, viewMode } from '../core/renderer';
+import { cameraStaged, setLens, viewMode, viewShare } from '../core/renderer';
 import { aloftAt, groundHeight, onStorey } from '../world/ground';
 import { dialogOpen } from '../ui/dialogs';
 import { anchorLabel, promptArt, textArt } from '../ui/floaters';
@@ -724,6 +724,10 @@ function hallInside(dt: number): void {
   const deep = Maths.clamp((HALL.door - p.pos.z) / WALL_DEEP, 0, 1);
   const wallGhost = WALL_GHOST + (DEEP_GHOST - WALL_GHOST) * deep;
   propsLeftWhole(roofAway);
+  // (what thins from above shown by how far the camera is above, as the cottages' roofs are: eased out at its own pace
+  // alone, the hall stayed see-through a second after a switch from above had brought the camera down beside him, #737)
+  const above = viewShare('top');
+  const shown = (fade: number): number => (fade * above < CUT_AWAY_NONE ? 0 : fade * above);
   const outsideInFront = !inside && G.camera.position.z > HALL.door;
   // (looking in through the open doorway from outside: thin only the middle bay over the doorway while wings stay solid)
   const offDoor = p.pos.z - HALL.inFront;
@@ -754,12 +758,12 @@ function hallInside(dt: number): void {
     const was = wallFades.get(wall.kind) ?? 0;
     const fade = Maths.damp(was, !wanted ? 0 : hidesHim ? wallGhost : SIGHT_GHOST, CUT_AWAY_FADE, dt);
     wallFades.set(wall.kind, fade);
-    fadeWhole(wall.kind, fade < CUT_AWAY_NONE ? 0 : fade);
+    fadeWhole(wall.kind, shown(fade));
   }
   // (the columns alone still thin by the floor each hides inside; outside, portico columns stay solid unless hiding the hero)
   const coneWanted = fromAbove && (inside || porticoConeOutsideHeld) ? SIGHT_GHOST : 0;
   sightCone = Maths.damp(sightCone, coneWanted, CUT_AWAY_FADE, dt);
-  hallSightCone(sightCone < CUT_AWAY_NONE ? 0 : sightCone, inside, under && !inside);
+  hallSightCone(shown(sightCone), inside, under && !inside);
   columnsFade(dt);
   // (the portico's beam as a wall: solid while he is outside with the front wall whole, unless it directly hides him)
   const beamHides = roofAway && beamHidesHim();
@@ -767,16 +771,16 @@ function hallInside(dt: number): void {
   if (!fromAbove) hidingSeen.delete('hallBeam');
   const beamThins = fromAbove && (beamHides || (frontOutsideThinsHeld && seesIn) || beamSeen);
   beamFade = Maths.damp(beamFade, !beamThins ? 0 : beamHides || seesIn ? WALL_GHOST : SIGHT_GHOST, CUT_AWAY_FADE, dt);
-  fadeWhole('hallBeam', beamFade < CUT_AWAY_NONE ? 0 : beamFade);
+  fadeWhole('hallBeam', shown(beamFade));
   const doorWanted = fromAbove && outsideInFront && seesIn && !doorMiddleOffHeld ? WALL_GHOST : 0;
   doorFade = Maths.damp(doorFade, doorWanted, CUT_AWAY_FADE, dt);
-  fadeHallDoor(doorFade < CUT_AWAY_NONE ? 0 : doorFade);
+  fadeHallDoor(shown(doorFade));
   // Side light along the shoulder facing the square. Leave the fire to light him
   // at the logs and keep the pool free for skills in the training yard.
   const outside = lobby && !inside && !inYard(p.pos.x, p.pos.z);
   const fireFade = Maths.smoothstep(Math.hypot(p.pos.x - CAMPFIRE[0], p.pos.z - CAMPFIRE[1]), 3, 6);
   lightHim(inside && view === 'top' ? 1 : outside ? 0.36 * village.night * fireFade : 0, dt, outside);
-  fadeWhole('hallRoof', roofFade < CUT_AWAY_NONE ? 0 : roofFade > 1 - CUT_AWAY_NONE ? 1 : roofFade);
+  fadeWhole('hallRoof', shown(roofFade) > 1 - CUT_AWAY_NONE ? 1 : shown(roofFade));
   // (what stands free before him further: through a hole his own size in a column he showed alone, from play "need to
   // show around him more, to give scene context, not just hero by itself")
   // (and wherever a column of the portico hides him: thinned with the hall alone, one stood over him solid from the
