@@ -30,6 +30,7 @@ import { bodyShape, clampWrist, GRIPPED_FLEXION } from './anatomy';
 import { buildFlask, drink, holdFlask } from './flask';
 import { buildBoot } from './boot';
 import { Bow, pullAt, arrowGeometry, arrowPieces, fanHold, ARROW, FAN_PITCH, REST_Y, GRIP, GRIP_R } from './bow';
+import { BOW_STYLES, bowStyleOf } from './bowStyles';
 import { fromEyes, dirFromEyes, toEyes } from '../viewModel';
 import { angleDamp, clamp, damp, lerp, smooth, TAU } from '../../util';
 import { built, type ModelSteps } from './steps';
@@ -717,6 +718,13 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   // the bow, in the left hand; the arrow the right hand carries from the quiver to the string
   const bow = new Bow({ riser: riserWood, limb: limbWood, grip: hide, string: cord, arrow: fletched, horn, brass: bowBrass, serving, yarn, inlay });
   bow.group.userData.bow = bow;   // (the lab's handle on it: tools/lab carry)
+  yield;
+  // (and every other base's bow's parts, a few ms each, so a change of bow builds nothing and they're among his glows and
+  // his arms' through the eyes: bowStyles.ts)
+  for (const style of Object.values(BOW_STYLES)) {
+    bow.prepare(style);
+    yield;
+  }
   // each item's parts glowing in its rarity's colour (itemGlow.ts): the bow, the cap, the trailcoat (every piece of
   // the coat's cloth), the bracers and cuffs, and the gloves (the hands' own copies kept)
   const glows = new ItemGlows(kit.mats)
@@ -740,7 +748,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   });
   const fittings: Mesh[] = [];
   bow.group.traverse(o => {
-    if (o instanceof Mesh && ['limb', 'vine', 'riser'].includes(o.name)) fittings.push(o);
+    if (o instanceof Mesh && ['vine', 'riser'].includes(o.name)) fittings.push(o);
   });
   // (its grip's middle, the handle `Model.fists` reads the left fist round)
   const bowGrip = new Node();
@@ -1623,14 +1631,19 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
       yoke.forEach(layer => {
         for (const m of layer.meshes) m.visible = gear.chest && rank >= layer.tier;
       });
-      const wood = gear.weapon === 'Longbow' ? 0xffefc5 : gear.weapon === 'Recurve Bow' ? 0x643d42 : 0xc89575;
-      for (const o of fittings) {
-        const material = o.material as LitMaterial;
+      if (gear.weapon) {
+        const style = bowStyleOf(gear.weapon);
+        bow.style(style, true);
         const level = tier('weapon');
-        o.visible = o.name !== 'vine' || level >= 2;
-        material.color.setHex(o.name === 'vine' ? (level >= 4 ? 0xffd67a : 0xbfd6d7)
-          : o.name === 'limb' ? wood : level >= 5 ? 0x321a26 : 0x6a4630);
-        noteChanged(material);
+        // Leave the style's riser selection and bands intact. Rarity colours the unpainted fittings.
+        for (const o of fittings) {
+          const vine = o.name === 'vine';
+          if (vine && style.inlay.kind === 'vine') o.visible = level >= 2;
+          if (style.tints[vine ? 'inlay' : 'riser']?.color !== undefined) continue;
+          const material = o.material as LitMaterial;
+          material.color.setHex(vine ? (level >= 4 ? 0xffd67a : 0xbfd6d7) : level >= 5 ? 0x321a26 : 0x6a4630);
+          noteChanged(material);
+        }
       }
       worn.set(gear, rank, tier('hands'));
       bare(handL, !gear.hands); bare(handR, !gear.hands);
