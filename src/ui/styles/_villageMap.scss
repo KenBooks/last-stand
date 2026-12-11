@@ -1,4 +1,5 @@
-// The village's map (ui/villageMap.ts): parchment over the village, unfolding out of its panels as a folded map does.
+// The village's map (ui/villageMap.ts): parchment over the village, unfolding out of its panels as a folded map does
+// (four leaves across, folded once in half: ui/villageMapFold.ts).
 // Its panels are turned by the game's frames (transforms alone, each on a layer of its own); its names and the hero's
 // mark come once it lies flat.
 @use 'theme' as *;
@@ -10,12 +11,11 @@
 #vmap.ahead { z-index: 101; opacity: .004; }
 #vmap.ahead, #vmap.ahead .vm-names { pointer-events: none; }
 /* the sheet: the map's shape (its world's 78 by 63 m), as large as the window leaves room for */
-.vm-sheet { position: relative; width: min(94vw, calc(88vh * 78 / 63)); aspect-ratio: 78 / 63; }
+.vm-sheet { position: relative; width: min(97vw, calc(95vh * 78 / 63)); aspect-ratio: 78 / 63; }
 .vm-panels { position: absolute; inset: 0; }
 /* (a pixel over the next, so no seam shows where a panel falls on a fraction of one) */
-.vm-panel { position: absolute; top: 0; left: 0; width: calc(25% + 1px); height: 100%; transform-origin: 0 50%; will-change: transform; }
+.vm-panel { position: absolute; top: 0; left: 0; width: calc(25% + 1px); height: calc(50% + 1px); transform-origin: 0 0; will-change: transform; }
 .vm-panel canvas { display: block; width: 100%; height: 100%; }
-.vm-shade { position: absolute; inset: 0; background: #1a120a; opacity: 0; pointer-events: none; }
 /* its names and the hero's mark, over the flat sheet alone: faded in, gone at once as it folds (faded out over the
    folding panels, the compositor's drawing of them took a first visit's GPU process 0.4 to 1.3 s for a program of its
    own, `npm run stalls -- --scenario walks`) */

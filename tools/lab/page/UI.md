@@ -40,6 +40,13 @@ place, never at the end.
 - `ui.ts`: a state's held keys (`held.keys`) are in `lab.keysHeld` from its opening to its close, through its
   picture, its `page paints`, its digits and its check: held for the picture alone, the scores (Tab held) were
   closed before anything read them, and `page paints: 0` passed over a board the page painted (#1295).
+- `uiArmSkin.ts`: a bare forearm's skin against its hand's where they meet, the map open through his eyes: each
+  one's pixels what hiding it changes in the plain frame, those within 40 pixels of the other's, skin bright
+  (not the runes' ink); its plain colour within 0.08 of the hand's (from the owner: "why does his forearm look like
+  he's wearing something"): the mage reads 0.03 and 0.02 apart, and its canary, the forearm's maps taken off (the
+  plain skin it had), 0.14 and 0.12. Its grain (its light's step to its neighbours over its light) is said, not
+  judged: in the hands' skin 0.52 to 0.75 of the hand's from run to run (the hand's nails and creases add to its
+  own), in the plain skin 0.40 and 0.45. Judged where the forearm is bare alone (`userData.armSkin`).
 - `uiBars.ts`: the bottom bar as a fight leaves it (`barsBusy`, `barsBusyTouch`): the health set by the lab's own
   hold (`lab.lifeShare`: set on the hero, it was full again at the next frame), each fill as drawn held to the
   page's share, its canary planted where the engine draws the bar alone and put back after (left, the touch
@@ -111,6 +118,57 @@ place, never at the end.
   `seenOf` (its kit panel's element is never hidden to the page), and each problem led by the state's name
   (`logShown(state)`). On touch the log stands at the left edge's middle, where developer mode's DEV tab stood
   over it: the tab stands at the left edge's foot on touch (`src/dev/dev.scss`).
+- `uiMapArmsSeen.ts`: `villageMapSwap`'s read of his arms over the sheet, every frame from M to the sheet open and
+  back (from play, of the mage and the ranger: "ensure no slop like this, just for few frames but annoying": both
+  forearms across the frame's foot over the sheet's lower third for some nine frames of the unfolding, then back
+  out in one). Three frames drawn in plain colours at one moment: as it is, his body's meshes hidden, the sheet
+  hidden too; his pixels are what the first hiding changes, the sheet's what the second does, and his arms over
+  the sheet are both, a share of the frame held to 1.5% more than once the hold stands (his thumbs and the heels
+  of his hands lie on it: 1.2% of the frame, a fighter's 3.4%, and 0.5 to 1.1% more as they bring the packet up;
+  the mage's forearms were 5.8%). Three readings were tried first and dropped: his pixels in the frame's foot (the
+  fighter's arms bringing the packet up fill 40% of it, more than the mage's fault's 46% is over his own), a fall
+  of them in a frame (the ranger's bow arm swinging down is one), and the same in the foot's middle (65% as the
+  packet comes up through it). `villageMapHeld` reads his hands every other frame from 20 past the swing and
+  pictures four, and no check of it read where his forearms lie: the fault stood through eleven rounds. Its canary
+  hangs a slab in his model across the sheet's foot, nearer than the sheet, for eight frames of the unfolding. Each
+  elbow's own place drawn in before his chest (`mapHold.elbow`) was the plant first: the fighter's arms are all but
+  at their reach as he holds it, his elbows have nowhere else to be, and his read went unchanged. The two-hander's
+  grip's canary isn't judged for a hero who holds none (it went unseen in every run of the mage's and the ranger's).
+- `uiMapSwap.ts`, `uiStates/villageMapSwap.ts`: what he held (whatever hangs from his wrists but his hands) out of
+  his sight as the map takes its place and as it gives it back, read frame by frame through his arms' swing: its
+  pixels are what hiding it changes in the frame drawn in plain colours, read on the last frame before it's put away
+  and the first it's drawn again, 20 at the most (a single pixel came and went at the end of the warrior's swing from
+  run to run), and the frames it's seen moving (more than a tenth off its pixels at rest, and more than the grain),
+  9 at the least each way: counted with the grain's few pixels where nothing was, the same code read 13 to 16.
+  Swung 1.3 rad the ranger's bow still showed 3059 pixels as it went, 0.8 rad 21521; 1.6 rad clears every hero's.
+  Swung evenly in 0.4 s the fighter's axe was seen moving 4 frames, as a review saw it ("the axe vanishes on opening
+  and snaps into view on closing"); eased in over 0.5 s, 10 each way, slowly over 7 and out at the screen's foot in 2
+  (the bow 17). Its readings print each frame's pixels in thousands where it's seen moving. Its canary is none of the swing (`mapLower.swing` 0).
+  **How far it turns over** (its head led down: his wrists' tip and his arms' lift, `mapLower.lead`; a review saw
+  the axe and the staff "on a straight vertical rail") is the twist about his eyes' left-right line of what he
+  holds' turn from its turn at rest, over the same frame of a second read with none of the lead, at the most among
+  the frames it still stands up the frame (its highest pixel in the upper three fifths, a tenth of its pixels
+  seen): 21 degrees at the least, every hero 25 and 26. What's seen of a turn is what of it comes before the
+  frame's foot cuts the thing: tipped 0.6 rad as slowly as his arms fell (the first try), the axe read 17 and 18
+  and two reviews saw no difference from none; `--tune "mapLower.lift=0;mapLower.lead=0.85;mapLower.tip=0.6"`
+  plays that try, and must fail on the warrior. Six readings failed first: one pitch held to a limit (the bow
+  reads 76 degrees with no lead, the axe 33); its depth from his eyes (the middle comes nearer either way: 0 cm);
+  the pitch by the last sliver seen (the staff 76 against 76 coming back); the pitch on the frame half its pixels
+  are gone, and what's added with a tenth or two fifths of its pixels seen (a head turned end on shows few pixels
+  without leaving his sight, which is the turn itself: the staff failed at two fifths where its pictures show it
+  turned over most); and its highest pixel alone (a pixel of the grain high in the frame counted frame 29, the
+  axe all but gone and pitched 119 degrees). Its canary is none of the lead.
+  **A two-hander's lower hand** (`uiMapSwapGrip.ts`: the warrior given a Greataxe, his own gear put back after) is
+  read on his right hand's frame while the axe is in his hands, 1.5 cm from its place at rest at the most: each
+  wrist tipped about its own joint, it slid 10.2 cm along the haft (its canary, `mapLower.carry` 0); carried with
+  the haft by the arm's IK it still fell 2.1 cm short till that solve was kept out of the arm's memory
+  (`remember: false`: the warrior's own solve of the next frame started from its elbow); 0.0 and 0.5 now, as the
+  swing alone reads. Its swing is pictured too (`greataxe-going-down-frame-N.png`). The held map's frames are
+  counted past the swing (`SWING_FRAMES`, from `LOWER_TIME`), and its pictures, here and in `villageMapHeld`, are named by the frame
+  the lab's clock says they show (`picturedAt`): `lab.screen` steps a frame or more for each, and named by the
+  frames asked for, the axe was gone in the picture named frame 12 while it was in sight till frame 20. The held
+  map's states hold the village's hour at noon (`HELD_HOUR`): the village follows the player's clock, and the
+  skin's readings went with it (the mage's hands 152 lit in steps by day, 362 at night under a lamp's light).
 - `uiNet.ts`, `uiStates/net.ts`: the network overlay's words are held to their own widths (`Panel.wordsWide`
   against the panel's drawn box): the kit draws a panel's words across its box, and its "Server" and "Partners",
   said by the full-width panel that draws the rule over them, were stretched ×2.2 across the overlay (from play on a
@@ -184,6 +242,27 @@ place, never at the end.
   its canvas (`reachable`). The state moves the mouse first, a move that moves (the mouse was left in the middle):
   after a touch state the game stayed in touch mode, the skill bar hidden, and main's side found 0 of 0 skills and
   passed.
+- `uiSkinDark.ts`: each hand's skin drawn black through his eyes as he holds the map, read off the frame at
+  five moments of the unfold (`DARK_AT`). A hand's pixels are those its own meshes' hiding changes in the frame
+  drawn in plain colours (`TUNE.debug` 3: no light, so not its shadow on his forearm, whose tattoos read black;
+  its `vis` carries the forearm too, so its meshes alone are hidden), black where the lit frame is under 0.05 of
+  white and the plain one isn't (the tattoos are black in their own colour), 4 pixels in from the hand's rim
+  (its rim over the dark fence read black) and in a patch 5 across (the crease where a palm turns from the eye
+  read 400 to 1900 pixels, a thumb's shadow on its palm 240). On the engine before its fix the mage's hole read
+  796, with it 0 open and under 100 mid-unfold (specks in a palm's shade): at most 200. The check's darkest
+  read is pictured (`skin-dark-frame-N-counted`, what it counted in magenta, the rest dimmed, beside the plain
+  frame): read again at the pictures' own moments, frame 36 counted 5 where the check's had counted 224. Its
+  canary colours one hand's skin black for the lit frame alone. It reads the hand lit in steps too: a pixel whose
+  light (its lit colour over its plain one) is 1.5 times its neighbour's or more, their plain colours within 10%
+  (a tattoo's or a nail's edge is its colour's) and the brighter lit 0.3 or more (in the shade the frame's grain
+  steps), 4 pixels in, over the hand's bare skin alone (a glove's leather has a relief of its own: the ranger's
+  pebbled gloves read 4400 to 8700). Lit by its faces (the engine's first fix of the hole) the mage's hands read 335 and 474,
+  the pale torn band where the thumb's ball folds into the palm; lifted onto the eye 154 and 89: at most 250.
+  Its canary lays facets on the frame read over one hand's bare skin (a square of 6 pixels in two lit 1.6 times
+  the rest), so it holds the read and its mask: no fault planted in the hand as drawn reached it (shaded flat, the
+  hands' look rebuilds the normal after the engine's flat branch; normals scattered, a skinned mesh's reach the
+  GPU once; its relief raised 12 times, the ranger read 106 and the warrior none). Shaded flat, the mage's own
+  152 had "caught" it over the first limit of 100. Pictured as `skin in steps`.
 - `uiStates/bagBar.ts`: the canary is planted and looked for only where the bar is the bag's (`barLayout`).
 - `uiStates/summaryLong.ts`: the canary lists the bank one item a chip (`groupPlant` in `bankGroups.ts`): as groups,
   120 items are 7 chips, too few to push the button anywhere, and the box scrolling whole went unseen.
@@ -205,7 +284,34 @@ place, never at the end.
   skill bar hidden.
 - `uiVillageHud.ts`: the tracker's canary is read a few frames after its height is set: the engine follows the
   page's `#training` a frame later (`trainingPanel.ts`), and read at once it went unseen at every screen.
+- `uiVillageMapArms.ts`: the world seen through his arms as he holds the map, in the `faces` look with the sheet
+  hidden. The engine draws the HUD and the map's labels into the same frame, and read as drawn their letters and
+  the bar's pockets closed round the world as his arms would (0.2 to 0.6% of him, none his): his pixels are those
+  that change as his meshes are hidden, each channel within 24 (the frame's light adapts to him: a label's paper
+  read 15 darker without him). Hiding his model's root took the labels with it. Backs are drawn only where the
+  game draws them (`FACES_BACKS`, `looks.ts`): with every back drawn red, the inside of the warrior's wrap's loop
+  round his hand, which the game culls, read as filled, and the world seen through it there (1.0% of him) passed
+  as 0. Its canary is a ring hung before
+  his eyes, not the warrior's old wrist: the wrap is built once, so no tunable reaches it; with it taken out of
+  the source by hand, frames 54 and 80 read 0.57 and 0.64%.
+- `uiVillageMapHeld.ts`, `uiStates/villageMapHeld.ts`: a point of his hand is judged against the leaf nearest the
+  eye on the line of sight to it, by how far off that leaf's plane it stands: against the furthest leaf, his
+  fingers read 115 mm before the half folded behind the sheet as it swung up behind them, out of sight; and
+  measured along the line of sight, a thumb lying on a leaf turned 75 degrees read 39 mm off it. Mage and ranger
+  read alike (one build of hand and arm); the fighter's differ. The heel is the nearer to the eye of the wrist and
+  the thumb's root: a line crossing the paper from the thumb's root to its tip went unseen for a hold 6 to 10 mm
+  in, the heel behind the paper caught it. Each thumb's nail is read as the angle between its last bone's +z and
+  the line from its tip to the eye (the sheet's node's origin), the open frames' worst at most 50 degrees: capped at
+  0.7 rad of roll the nails stood 84 to 90 degrees off, the owner's "nails pointing in the proper direction"; now 12
+  to 29. Its canaries are planted as tunables (`plantedFound`), each set back after its read; the nail's is that cap.
 - `uiVillageMapSheet.ts`: the map's parchment read off the engine's frame, its share of the sheet's box (the
   fixed map about 30%, the bare one 3%: the grass under it), read standing (walked with, it's seen through). The
   check read the names alone and passed while the map opened with no sheet (#1257). Its canary empties the
   panels' canvases for its read and puts their pictures back.
+- `uiVillageMapWrist.ts`: a bare forearm's skin at the hand's rim (`WRIST_TOP`) as drawn, read where the
+  triangles' edges cross the rim's height (the tube's rings lie either side of it), against where the drawn hand's
+  own frame carries the same points. Read against the forearm chain's last joint, the canary, which turns that
+  joint too, moved the reference with the skin and read 9.4 mm against the fault's 9.7. A point drawn is summed off
+  its bones in their own world, before the mesh's matrix (through his eyes the arms' view), and a mesh is one whose
+  points a `bare` joint carries: a skeleton is shared, and every mesh on it names them. A hero with a cuff or a wrap
+  over each wrist says so and reads nothing.

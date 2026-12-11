@@ -13,11 +13,11 @@ import { leather as leatherMaps, cloth as clothMaps, steel as steelMaps, wood as
 import { engravedSteel, embroidered, projectUV, steelRegion } from '../../core/engraving';
 import { buildHumanoid, joint, part, resetPose, walkCycle, idle, heroFall, pulse, ramp, groundFeet, reachArm, runShareOf, disposeGeometries } from './rig';
 import { Sculpt, stripRig, limb, lathe } from './shapes';
-import { ovalTube, wristBent, wristOf } from './wrist';
+import { bareRings, forearmRolled, ovalTube, wristBent, wristOf } from './wrist';
 import { taperTube, lod, plate, edgeTube, strap, belt, buckle, stud, disc, stitches, gem as gemGeo, Skirt, SkirtLimbs, armOffThigh, scaleUV, type SurfaceFn, type JointPoint } from './armor';
 import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { EYE } from './face';
-import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT } from './hands';
+import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT, armSkin } from './hands';
 import { clamp, lerp, damp, TAU, mulberry, smooth } from '../../util';
 import type { BellCloth } from './sleeve';
 import { LegIK } from './ik';
@@ -371,6 +371,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // waistcoat shown without it, the hands item's (bracers over the forearms' runes)
   const A = new Sculpt(), T = new Sculpt(), H = new Sculpt();
   const bareSkin = handSkin(kit, look.who);
+  // (the forearm in the hands' own skin, `armSkin`: tiled round its middle and along it)
+  const armBare = armSkin(bareSkin, 2 * Math.PI * 0.042, 0.27);
 
   yield;
   // --- the longcoat's body: fitted, open down the front over the charcoal waistcoat and the shirt's red at the throat; cut
@@ -522,8 +524,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // the forearm, from under the roll to the wrist, and its runes over it
     // (flattened to the wrist and its end inside the palm, as the warrior's: `wrist.ts`)
     const fore: [number, number, number][] = [[-0.29, 0.028, 0.013], [-0.27, 0.031, 0.021], [-0.2, 0.04, 0.034], [-0.12, 0.046, 0.044], [-0.06, 0.048, 0.048], [-0.02, 0.046, 0.046]];
-    S.skinChain(wristBent(ovalTube(fore, 18), j.P.foreL), bareSkin, el, wrist.chain);
-    S.skinChain(wristBent(ovalTube(fore.map(([y, x, z]) => [y, x + 0.0006, z + 0.0006]), 18), j.P.foreL), ink, el, wrist.chain);
+    const foreRings = bareRings(fore, j.P.foreL);
+    S.skinChain(forearmRolled(ovalTube(foreRings, 18), j.P.foreL), armBare, el, wrist.bare());
+    S.skinChain(forearmRolled(ovalTube(foreRings.map(([y, x, z]) => [y, x + 0.0006, z + 0.0006]), 18), j.P.foreL), ink, el, wrist.bare());
     yield;
     // the bracer: leather round the lower forearm, two brass-buckled straps
     const bracer: [number, number][] = [[0.04, -0.27], [0.045, -0.22], [0.051, -0.15], [0.053, -0.12]];
@@ -544,6 +547,12 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       H.add(belt(r, r, y, 0.012, 0.004, 0, 14), beltLeather, el);
       H.add(buckle(0.014, 0.016, 0.003), brass, el, [s * (r + 0.003), y, 0], [0, s * Math.PI / 2, 0]);
     }
+    // the gloves' cuff over the wrist onto the heel of the hand, bending with it as the ranger's does (`wristBent`), its
+    // top under the bracer's end: the bracer is rigid on the forearm, and with the wrist bent (the village's map in his
+    // hands) the inked skin between it and the glove showed through his eyes as a torn strip (from play: "mage hands are
+    // the worst")
+    const cuff = wristBent(ovalTube([[-0.3, 0.039, 0.02], [-0.288, 0.039, 0.022], [-0.274, 0.037, 0.024], [-0.258, 0.036, 0.026], [-0.24, 0.036, 0.027]], 18), j.P.foreL);
+    H.skinChain(cuff, gloveLeather, el, wrist.chain);
     yield;
   }
   const handL = buildHand(j.handL, 1, gloveLeather, bareSkin, 1, bareSkin);
@@ -1214,7 +1223,10 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (through the eyes the hand fills the view's corner, and its glow over all of it washed the glove's leather to one
     // flat mint, #425: there the outline alone)
     handBody.copy(handGlow).multiplyScalar(fp ? 0 : HAND_GLOW.body);
-    if (armed) { handGlowR.setScalar(0); handBodyR.setScalar(0); } else { handGlowR.copy(handGlow); handBodyR.copy(handBody); }
+    // (the map in his hands, `st.over`: neither hand lit, as no spell is near. Lit alike, two green outlines framed the
+    // sheet through his eyes, the loudest thing on the screen by day: from play, "mage hands are the worst")
+    if (st.over) { handGlow.setScalar(0); handBody.setScalar(0); }
+    if (armed && !st.over) { handGlowR.setScalar(0); handBodyR.setScalar(0); } else { handGlowR.copy(handGlow); handBodyR.copy(handBody); }
     // (each hand's emissive a colour of its materials' own: copied, not shared)
     shineL();
     shineR();
@@ -1568,6 +1580,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     // (let go of it once it's laid down)
     if (gripped) hold(handR, _hd.set(0, 1, 0).transformDirection(staff.matrixWorld), STAFF_R, undefined, slant);
     else if (armed) poseHand(handR, 0.35, 0.1);
+    if (st.over) { st.over(); sets.bend(); }
     wrists.L.bend(handL.vis);
     wrists.R.bend(handR.vis);
 

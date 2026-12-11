@@ -44,6 +44,7 @@ import { swingTrailSamples } from '../fx/swingTrail';
 import { groundSamples } from './groundItems';
 import { compileOutline, warmOutline, type OutlineTarget } from '../ui/overlay/outline';
 import { pingSamples } from '../ui/ping';
+import { leavesSamples } from '../ui/villageMapLeaves';
 import { buildHallAhead, hallOpen, prepareSpareHero } from './hall';
 import {
   approached, heroWarming, isReadying, isWarm, markWarm, want, wanted, warming, warmingRuns, type Need,
@@ -237,7 +238,7 @@ export async function compileTheLobby(): Promise<void> {
   // (the other heroes' skills are theirs to warm, the foes' shots the fight's)
   const extra: Node[] = [
     ...named('cores', coreSamples()), ...named('drops', groundSamples()), ...named('swing trail', swingTrailSamples()),
-    ...skillSamples(G.player.cls.model), ...named('ping', pingSamples()),
+    ...skillSamples(G.player.cls.model), ...named('ping', pingSamples()), ...named('village map leaves', leavesSamples()),
   ];
   lobbyExtras = extra;
   await nextTask();

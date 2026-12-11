@@ -85,16 +85,19 @@ const SHUT_NAMED = ' shut';
 /** the nails: the fingertip's own skin (its colour times `NAIL_SKIN`, the warmth the sculpt shades a fingertip
  *  with), a little towards the pink of the bed under a nail (`NAIL_PINK` of the way to `NAIL_TINT`), and a little
  *  smoother, and as dark as the skin's map draws it (a nail has none). Nearly half way to a light pink and glossy,
- *  they read as
- *  painted: from play, "he should not have painted nails" (#425) */
+ *  they read as painted: from play, "he should not have painted nails" (#425). At 0.14 of the way and as rough as
+ *  the skin, a dark hand's nail was its skin's colour through his own eyes, and the thumbs holding the map read as
+ *  having none; at 0.3 it shows as a nail, still the skin's own shade */
 const NAIL_TINT = new Color(0xd8a39c);
 const NAIL_SKIN = new Color(0.72, 0.6, 0.57);
-const NAIL_PINK = 0.14;
-const NAIL_ROUGH = 0.5;
-/** a fighter's, seen close: the skin's own colour well towards a nail's pale pink, and smoother (tinted as the
- *  others' it was the skin's colour to within a shade, 0.5 mm off it: no nail was seen on his thumbs at all) */
+const NAIL_PINK = 0.3;
+const NAIL_ROUGH = 0.42;
+/** a fighter's, seen close: the skin's own colour a little towards a nail's pale pink, and smoother (tinted as the
+ *  others' it was the skin's colour to within a shade, 0.5 mm off it: no nail was seen on his thumbs at all). 0.6 of
+ *  the way read on his sides; with his thumbs' nails turned to his eyes on the map, it was a pale lilac plate stuck
+ *  on each thumb, and at 0.15 it's a nail of his own skin's shade */
 const NAIL_NEAR = new Color(0xe6b0a6);
-const NAIL_PINK_NEAR = 0.6, NAIL_ROUGH_NEAR = 0.34;
+const NAIL_PINK_NEAR = 0.15, NAIL_ROUGH_NEAR = 0.34;
 
 /** A digit's joints on the hand (`s` its side), as `spec` places and sizes them, its width by `build`'s. */
 function digitOn(vis: Node, s: number, spec: DigitSpec, build: HandBuild): Digit {
@@ -157,8 +160,8 @@ const SKIN_RELIEF = 0.25;
 
 /** `material` (a hand's own copy of its skin) in the bare skin's wrinkles and pores (core/pbr.ts `skin`, made once,
  *  shared by every hand), read across it as the glove's grain is: smooth and even, the fingers read as plastic (#425) */
-function wrinkled(material: LitMaterial): void {
-  const maps = pbrMaterialMaps(skinMaps(), 1, SKIN_RELIEF);
+function wrinkled(material: LitMaterial, repeat: number | [number, number] = 1): void {
+  const maps = pbrMaterialMaps(skinMaps(), repeat, SKIN_RELIEF);
   material.map = maps.map;
   material.normalMap = maps.normalMap;
   material.roughnessMap = maps.roughnessMap;
@@ -167,6 +170,19 @@ function wrinkled(material: LitMaterial): void {
 
 /** a map's tile across the hand (m): the glove's leather grain at about the size it had on the old palm */
 const GRAIN_TILE = 0.12;
+
+/** A copy of `material` for a bare forearm laid by its own texture places (u round it, v along it), in the hands'
+ *  skin (`wrinkled`) at the hands' tile: `around` and `along` the tube (m), a whole number of tiles round it so its
+ *  seam doesn't show. Left the plain colour, the forearm was smoother and paler than the hand it grew into, and the
+ *  hand read as a glove pulled over it at the mage's inked wrist band (from the owner: "why does his forearm look
+ *  like he's wearing something, those are tattoos right ?", "yes, it should be same skin ofc"). */
+export function armSkin(material: Material, around: number, along: number): Material {
+  const copy = material.clone() as LitMaterial;
+  sameLooks(copy, material);
+  wrinkled(copy, [Math.max(1, Math.round(around / GRAIN_TILE)), along / GRAIN_TILE]);
+  copy.userData.armSkin = true;
+  return copy;
+}
 
 /** A geometry of its own over `shared`'s buffers: its attributes may be swapped without `shared`'s changing. Kept
  *  from a model's dispose as `shared` is: disposed, it would take the buffers they share off the GPU. */
@@ -341,6 +357,8 @@ export function buildHand(hand: Node, s: number, glove: Material, skin: Material
   if (build.fist) nail.color.lerp(NAIL_NEAR, NAIL_PINK_NEAR);
   else nail.color.multiply(NAIL_SKIN).lerp(NAIL_TINT, NAIL_PINK);
   nail.roughness = build.fist ? NAIL_ROUGH_NEAR : NAIL_ROUGH;
+  // (its fold, moon and free edge, `nailShade` in handShape.ts)
+  nail.vertexColors = true;
   if (build.fist && bareSkin && FIST_SCULPT) shutOf(h, bones, bareSkin, skin);
   bare(h, false);
   // (unposed, as its joints were before it was sculpted)
@@ -506,11 +524,15 @@ const PINCH_CURL = 0.04;
  * The hand's fingers laid on a board `board` m before the palm (the world's): each curled (`curlOnto`) till its own pad
  * lies on it, for its own length and its knuckle's place. One curl for every finger, the little one stood off a board as
  * the middle one pressed into it, and fingers given a hand's rest curl went 9 mm into a book held open on them.
+ * `slant` (rad) turns the board about the hand's length through the thumb's root, a sheet's edge held there
+ * (`sheetHold.ts`): laid on the palm's plane, the fingers furthest from the edge of a sheet turned so went through it.
  */
-export function layFlat(h: Hand, board: number): void {
+export function layFlat(h: Hand, board: number, slant = 0): void {
   poseHand(h, PINCH_CURL, 0.12);
-  const k = h.vis.scale.x;
-  for (const f of h.f) curlOnto(f, _x.set(0, 0, 1), -board / k + f.r);
+  const k = h.vis.scale.x, edge = h.thumb.j[0].position;
+  const normal = _x.set(Math.sin(slant), 0, Math.cos(slant));
+  const level = normal.x * edge.x - normal.z * board / k;
+  for (const f of h.f) curlOnto(f, normal, level + f.r);
 }
 
 /** A board's face in the world: a point on it and its normal, out of it toward the hand laid on it. */

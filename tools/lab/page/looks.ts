@@ -95,6 +95,17 @@ function facing(): { front: UnlitMaterial; back: UnlitMaterial } {
   };
 }
 
+/** How the `faces` look draws backs: every mesh's (`all`, a face wound inside out shows red), or only those the game
+ *  draws (`asDrawn`: a mesh whose own material draws its front alone gets no back, so its inside seen shows what's
+ *  behind it, as in play). Set by a measure round its read: the village map's arms read the warrior's wrap's loop
+ *  round his hand as filled, red, where the game culled it and the world showed through it. */
+export const FACES_BACKS: { drawn: 'all' | 'asDrawn' } = { drawn: 'all' };
+
+/** Whether the game draws `mesh`'s back faces: its own material draws more than its front. */
+function drawsBacks(mesh: Mesh): boolean {
+  return materialsOf(mesh).some((material) => material.side !== FrontSide);
+}
+
 /** A twin of `mesh` drawing its geometry in `material`, beside it under its parent (bound to its skeleton where it's
  *  skinned): what takes it out again. */
 function twinOf(mesh: Mesh, material: Material): () => void {
@@ -193,8 +204,9 @@ export function wearLook(look: Look, meshes: Mesh[]): () => void {
   made.push(faces.front, faces.back);
   meshes.forEach((mesh, i) => {
     if (look === 'faces') {
+      const backs = FACES_BACKS.drawn === 'all' || drawsBacks(mesh);
       mesh.material = faces.front;
-      twins.push(twinOf(mesh, faces.back));
+      if (backs) twins.push(twinOf(mesh, faces.back));
       return;
     }
     const own = flat(partColour(i), cutOf(materialsOf(mesh)[0]));

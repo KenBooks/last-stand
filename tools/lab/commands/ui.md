@@ -254,6 +254,51 @@ aside; walked with it open, its opacity at most 0.5, and 0.99 at least standing 
 semi-transparent if user opens a map and attempts to walk"), the hero checked to have walked. Check on a phone's
 `--screen` too. `--canary` lays one name on another and walks again with the map held opaque.
 
+`villageMapUnfold` (`page/uiVillageMapUnfold.ts`, from play: "map unfolds flat... so it doesn't give a 3D feeling"):
+the map opened from above and read as it unfolds, the real sheet's corners (`leavesShown` in
+`src/ui/villageMapLeaves.ts`) put on the screen every 4 frames of 70: it begins a packet no wider than 0.3 of the
+sheet and no taller than 0.72 (its upper half leant back and the lower hung edge on behind it), only ever opens across (but for 3% of the sheet's width: a leant sheet's dropped half
+is drawn a little narrower as the sheet comes upright), some leaf's far edge is drawn 8% or more shorter than its near
+one on the way (paper turned in depth, not a flat picture wiped open), and it ends on the flat sheet's own box, the
+real sheet out of sight. It holds the width alone to opening: the leant packet is drawn shorter as it rises to the
+eye's height, and the fold itself is held by `test/villageMapFold.test.mjs`. Six moments pictured
+(`unfolding-frame-N.png`). `--canary` opens it with motion reduced, which shows no packet and must be found.
+
+`villageMapHeld` (`page/uiVillageMapHeld.ts`, from play: "does this look like normal hands to you? lol", "why are
+we making up new hands?"): through his eyes, the map taken out in his own hands and read off his rig and the real
+sheet every other frame of the 80 after his arms' swing (`villageMapSwap`'s): no finger's outer joints or tip seen before the leaf it's seen against (1 mm), no
+arm stretched past 99.5% of its reach with its hand on the sheet, each thumb's tip on the paper's face (seen
+against a leaf, 0 to 30 mm off it) from the moment his hands have it to the end, and the heel of each hand (its
+wrist and its thumb's root) never seen against the paper deeper than 35 mm behind it: a hand held inside the
+sheet's end has its heel behind the paper, and the paper's edge cuts it ("a two-pronged claw on a pink stump"). Run it for each hero (`--class
+warrior`, `mage`, `ranger`): their hands and arms differ. On a screen too narrow for two hands (a phone held
+upright: `mapFitsHands`) the map opens before his eyes, and the state holds that no hand came to it, its canary
+not judged. Seven moments pictured (`in-his-hands-frame-N.png`): a
+measure passed holds the eye failed, so the pictures go to a reviewer too (`docs/agents/village-map.md`).
+`--canary` leaves his hands unturned while the concertina is closed between them, their fingers through its
+leaves, and then holds the sheet 0.3 of a leaf in from its ends, the heels behind the paper.
+
+`villageMapSwap` (`page/uiMapSwap.ts`, from play: "weapon should not suddenly appear", "right now ranger's bow just
+appears in his hand, looks odd"): through his eyes as `villageMapHeld` opens it, what he held read frame by frame as
+the map comes (his arms swinging it down out of sight) and as it goes (swinging it back up after): 20 pixels of it
+seen at the most on the frame before it's put away and the frame it's drawn again, and seen moving 9 frames at the
+least each way (the frame's grain left out). Run it for each hero: the axe leaves his sight after a little of the swing, the bow after nearly all
+of it. The swing is pictured every 3 frames each way (`going-down-frame-N.png`, `coming-up-frame-N.png`, named by
+the frame the lab's clock says each shows). Its head leads it down (his wrists tip it while his arms lift a
+little, before they fall): how far that turns it over is read against the same frame with none of it, at the most
+while it still stands up the frame, 21 degrees at the least. The warrior is given a Greataxe after it (his own gear put back), and his lower hand held
+to its place on the haft, 1.5 cm at the most, its swing pictured too (`greataxe-...`). His own arms are read over
+the sheet every frame of the map's coming and going (`page/uiMapArmsSeen.ts`, from play: "ensure no slop like
+this, just for few frames but annoying", both forearms across the sheet's lower third mid-unfold): the share of
+the frame they're drawn over it in, 1.5% more than once the hold stands at the most, the unfolding pictured every
+3 frames (`his-arms-as-the-map-comes-frame-N.png`). `--canary` puts what he held away with none of the swing, then
+with none of the lead, then with a slab of him hung across the sheet's foot for eight frames, then with the lower
+hand left to its own arm's turns (not judged for a hero who holds no two-hander).
+
+A `--canary` run of any state judges its canaries alone (`ui.ts` keeps only what went unseen: a plant's own
+problems are what it looks for), so it exits 0 over a state's real problems: the fighter's arms at full stretch
+passed with `--canary` and failed without. Run a state without it for its verdict, and with it for its canary.
+
 ## At a glance, in full
 
 The line `tools/lab/AGENTS.md`'s Commands at a glance gave it, before it grew too long for a line:

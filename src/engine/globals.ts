@@ -154,6 +154,9 @@ export const TUNE = tunable('rust', {
   /** a picture several textures share (a map's clones) handed to the engine once, its copy shared (0: each texture
    *  copies it, as before: a return's loading screen sent 132 MB of maps twice, `Maps.handed`) */
   mapsShared: 1,
+  /** a map read clamped at its edges where its wraps ask it, as three read it (0: every map repeated, the canary
+   *  of `lab ui --states villageMapUnfold`'s line along the village map's panels' rims) */
+  edgesClamped: 1,
   /** a material with a look of its own is asked its own maps every frame (0: as it's first met alone, the canary
    *  of `lab rustcheck`'s look whose map is painted late) */
   looksByMaps: 1,

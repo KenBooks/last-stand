@@ -12,6 +12,7 @@ import { gaitRate, legLength, LookAt, type LegIK } from './models/ik';
 import { stepVelocity } from './movement';
 import { foeNear, Sitting } from './sitting';
 import { heroReading } from './heroReading';
+import { handsEmptied, mapPoseOf } from './heldMap';
 import { watchBody } from './models/anatomy';
 import { G } from '../state';
 import { CLASSES } from '../data/classes/index';
@@ -1814,6 +1815,7 @@ export class Player {
         strike: action?.name === 'chop' ? this.struckAhead() : null,
         look: (weight) => this.lookAtFoe(owed, dead, this.standsIdle(move, action), weight),
         sit: this.local ? this.sitting.pose : this.remote.sit.w > 0 || this.remote.sit.before > 0 ? this.remote.sit : null,
+        over: this.local && this.eyes ? mapPoseOf(this.model) : undefined,
       });
       // (a book held and read in the library: game/study.ts)
       heroReading.pose(this, owed);
@@ -1846,7 +1848,8 @@ export class Player {
       const full = this.drawnFull;
       this.auraLit = this.cls.aura.drawn ? damp(this.auraLit, full ? 1 : 0, full ? AURA_EASE.in : AURA_EASE.out, dt) : 1;
       // (hidden, as the hero selection screen hides him: it lights nothing)
-      const shown = this.obj.visible ? 1 : 0;
+      // (nor with his staff put away for the map in his hands: its light tinted one thumb purple)
+      const shown = this.obj.visible && !(this.local && handsEmptied()) ? 1 : 0;
       this.staffLight.intensity = shown * (this.gear.weapon ? 1 : 0) * glow * this.auraLit * (1 + (this.channel ? 0.5 : 0) + Math.sin(t * 6) * 0.13);
     }
     // (the glowing hand lights what's round it, breathing as its glow does; off through the eyes, where a light by the

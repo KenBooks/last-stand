@@ -67,7 +67,9 @@ import { inOwnHouseRoom } from './game/home';
 import { initVillage, prepareLamps, updateVillage, closedFrom, villageObject, goUse, goTo, objectNear, heroLookedAt, villageReport, usedByHolding, holdUse, holdShare } from './game/village';
 import { seenShareAt } from './core/sight';
 import { inVillageYard } from './game/yardBounds';
-import { initVillageMap, layOutMapAhead, setVillageMap, villageMapOpen, updateVillageMap } from './ui/villageMap';
+import {
+  initVillageMap, layOutMapAhead, setVillageMap, showVillageMapSheet, villageMapOpen, updateVillageMap,
+} from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
@@ -260,7 +262,7 @@ async function boot() {
   seeThroughLoading(true);
   layOutMenuAhead();
   // (and the village's map over it unseen, half folded, then flat once he's built: ui/villageMap.ts)
-  initVillageMap({ go: goUse, walk: goTo, trees: () => G.arena.village.trees });
+  initVillageMap({ go: goUse, walk: goTo });
   layOutMapAhead('folding');
 
   await loadingStep('Summoning the hero', 0.35);
@@ -1477,6 +1479,8 @@ function update(dt: number): void {
   const eyes = focus.player === G.player && viewMode() === 'first' && viewSettled();
   // (photo mode shows him whole wherever its camera flies: near his head this would hide his body)
   if (!photoOn()) viewArms(G.player.model, eyes, G.camera, focus.player === G.player && eyesInGlide());
+  // (the village's map as it unfolds before the camera, placed for the frame)
+  showVillageMapSheet();
   // (the weapons' trails in each hero's own space, the arms placed in the view first)
   updateSwingTrails();
 

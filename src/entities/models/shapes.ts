@@ -10,6 +10,7 @@ import * as shapes from '../../engine/api/shapes/index.ts';
 import { mulberry } from '../../util';
 import { forearmAt, wristOf, type ArmBuild } from './build';
 import { built } from './steps';
+import { wrapUnder } from './wrapUnder';
 
 /** while a Sculpt replays cached geometry, the builders return this stand-in instead of doing work */
 const NONE = new Geometry();
@@ -78,6 +79,12 @@ const RAY_OUT = 0.12;
  *  oval by `SKIN_TO` (m, in the forearm's frame from the wrist) */
 const SKIN_FROM = 0, SKIN_TO = 0.04;
 /** the rows up to this height over the wrist look for the skin under them (m): above it the forearm's sleeve is */
+/** how far in from a wrap's edges its lip runs (m), on the rows round the hand and the first turn up the wrist: the
+ *  strip is laid where the furthest out of its poses has the skin, so in the others it stands off the hand, and where
+ *  the thumb spread to hold the village's map by its edge the world showed between it and the palm, under the edge
+ *  (from play: "its seeing through sleeve"). A pulled strip's edge meets the skin; its lip, drawn in under the edge,
+ *  shows leather there, and lies inside the hand where the strip is on it */
+const WRAP_LIP = 0.007;
 const SKIN_CAST = 0.1;
 /** how far over the resting skin a wrap lies (m): laid on it, the closed fist's skin came through it in patches */
 const WRAP_GAP = 0.0045;
@@ -213,19 +220,19 @@ const wrapShares = new Map<string, number[][]>();
  * the skin seen under them (an adversarial review: "notches showing skin", "a flared cuff"). `poses` put the hand in
  * each way it's held (`wrapPoses` in `hands.ts`: at rest and in a fist), and each point lies over the skin as the
  * furthest out of them has it: laid over the hand at rest alone, the clenched fist's knuckles and back came through the
- * strip and buried it.
+ * strip and buried it. Under it lies his forearm in `underSkin` (`wrapUnder.ts`), on the strip's own joints.
  */
 export function fighterWrap(sculpt: Sculpt, leather: Material, elbow: Node,
   palm: Node, towardThumb: number, arm: ArmBuild, skinShown: SkinShown = [],
-  poses: readonly (() => void)[] = []): () => void {
-  return built(fighterWrapSteps(sculpt, leather, elbow, palm, towardThumb, arm, skinShown, poses));
+  poses: readonly (() => void)[] = [], underSkin?: Material): () => void {
+  return built(fighterWrapSteps(sculpt, leather, elbow, palm, towardThumb, arm, skinShown, poses, underSkin));
 }
 
 /** `fighterWrap` in slices (`models/steps.ts`): yields between each hand pose (`closeFist` / `shadeShut`) and every
  *  few rows of the wrist raycast so building the warrior behind a live lobby never stalls a frame 140-190 ms. */
 export function* fighterWrapSteps(sculpt: Sculpt, leather: Material, elbow: Node,
   palm: Node, towardThumb: number, arm: ArmBuild, skinShown: SkinShown = [],
-  poses: readonly (() => void)[] = []): Generator<void, () => void, undefined> {
+  poses: readonly (() => void)[] = [], underSkin?: Material): Generator<void, () => void, undefined> {
   // (a fighter's hand draws another skin in its fist than open: the wrap is laid over the one each pose draws)
   const skinNow = () => (typeof skinShown === 'function' ? skinShown() : skinShown);
   const skin = skinNow();
@@ -364,13 +371,41 @@ export function* fighterWrapSteps(sculpt: Sculpt, leather: Material, elbow: Node
     }
   });
   const stride = section.length;
+  const lipped = handTurn.length + segments;
+  wrapLips(path.slice(0, lipped), (row, edge) => {
+    const [angle, centre, wide] = path[row];
+    const across = edge ? 1 : 0;
+    const x = flatOval(Math.sin(angle)), z = flatOval(Math.cos(angle));
+    const y = centre + (across - 0.5) * wide;
+    const [rx, rz] = radii(y, angle, z);
+    const share = shares![row][ACROSS.indexOf(across)];
+    const inward = (r: number) => Math.max(r * 0.5, r * share - WRAP_LIP);
+    return [towardThumb * x * inward(rx) + wrist.position.x, y + wrist.position.y, z * inward(rz) + wrist.position.z];
+  }, stride, positions, uvs, weights, indices);
+  // Across the wrist a middle row keeps the broad strip close as it turns. The forearm needs only its two edges.
+  const spans = (row: number) => (row < handTurn.length - 1 + 2 * segments ? [[0, 1], [2, 3], [3, 4]] : [[0, 1], [2, 4]]);
   for (let i = 0; i + 1 < path.length; i++) {
-    // Across the wrist a middle row keeps the broad strip close as it turns. The forearm needs only its two edges.
-    const bends = i < handTurn.length - 1 + 2 * segments;
-    for (const [left, right] of (bends ? [[0, 1], [2, 3], [3, 4]] : [[0, 1], [2, 4]])) {
+    for (const [left, right] of spans(i)) {
       const a = stride * i, b = a + stride;
       face(a + left, b + left, a + right);
       face(a + right, b + left, b + right);
+    }
+  }
+  // (the strip's inside over the hand and its first turn, its own points wound the other way: the strip drew its
+  // outside alone, and through his eyes the loop round his hand is seen from the knuckles' side, end on, the world
+  // through it where the hand doesn't fill it; from play, "its seeing through sleeve". Its rows above are seen from
+  // outside alone, tucked under the sleeve)
+  const inside = positions.length / 3;
+  for (let k = 0; k < lipped * stride; k++) {
+    positions.push(positions[k * 3], positions[k * 3 + 1], positions[k * 3 + 2]);
+    uvs.push(uvs[k * 2], uvs[k * 2 + 1]);
+    weights.push(weights[k]);
+  }
+  for (let i = 0; i + 1 < lipped; i++) {
+    for (const [left, right] of spans(i)) {
+      const a = inside + stride * i, b = a + stride;
+      face(a + left, a + right, b + left);
+      face(a + right, b + right, b + left);
     }
   }
   const geometry = new Geometry();
@@ -402,6 +437,11 @@ export function* fighterWrapSteps(sculpt: Sculpt, leather: Material, elbow: Node
     return 1 - smooth((low + high) / 2, WRAP_TURN.from, WRAP_TURN.bend);
   });
   sculpt.skinChain(geometry, leather, elbow, [elbow, ...twists, palm]);
+  if (underSkin) {
+    const weightAt = (y: number) => 1 - smooth(y, WRAP_TURN.from, WRAP_TURN.roll);
+    const under = wrapUnder(arm, wrist.position, length, towardThumb, weightAt);
+    sculpt.skinChain(under, underSkin, elbow, [elbow, ...twists, palm]);
+  }
   const turn = new Quat(), rest = new Quat();
   const roll = new Quat(), bend = new Quat(), part = new Quat();
   return () => {
@@ -415,6 +455,31 @@ export function* fighterWrapSteps(sculpt: Sculpt, leather: Material, elbow: Node
       bone.quaternion.slerpQuaternions(rest, bend, bendShares[i]).multiply(part.slerpQuaternions(rest, roll, share));
     });
   };
+}
+
+/**
+ * A wrap's lips (`WRAP_LIP`) added to its arrays: under each of the first `rows` rows' two edges (its section's first
+ * and last points, `stride` a row), a band from the edge in to `inner(row, edge)`, the edge's point drawn in, faced
+ * both ways (each side its own points, so their normals don't cancel), each point weighted as its edge's.
+ */
+function wrapLips(rows: readonly number[][], inner: (row: number, edge: number) => number[], stride: number,
+  positions: number[], uvs: number[], weights: number[], indices: number[]): void {
+  for (const edge of [0, 1]) {
+    for (const facing of [0, 1]) {
+      const first = positions.length / 3;
+      rows.forEach((_, row) => {
+        const at = row * stride + (edge ? stride - 1 : 0);
+        positions.push(positions[at * 3], positions[at * 3 + 1], positions[at * 3 + 2], ...inner(row, edge));
+        uvs.push(uvs[at * 2], uvs[at * 2 + 1], uvs[at * 2], uvs[at * 2 + 1] + WRAP_LIP / 0.10);
+        weights.push(weights[at], weights[at]);
+      });
+      for (let row = 0; row + 1 < rows.length; row++) {
+        const outer = first + row * 2, next = outer + 2;
+        if (facing) indices.push(outer, next, outer + 1, outer + 1, next, next + 1);
+        else indices.push(outer, outer + 1, next, outer + 1, next + 1, next);
+      }
+    }
+  }
 }
 
 /** Push every vertex along its normal by smooth 3D noise: turns primitives into flesh, rock or bark. */

@@ -154,6 +154,11 @@ const HEM = 0.0018;
  *  sculpt's grid: over one, 3.5 mm, a thicker hem meshed as a ragged black line) */
 const HEM_TAPER = 0.006;
 const TUCK = 0.004;
+/** and the thumb's own skin under its sleeve (m): nearly to its knuckle. The sleeve's side by the palm is one with the
+ *  palm's glove where the thumb lies by it at rest, and stays with the palm as the thumb is brought away, so the
+ *  sleeve's mouth opens on that side: with the skin ending 4 mm in, one looked into a dark hollow there (the map held
+ *  by its edge, through the ranger's eyes); the thumb's skin going on in, it is a loose sleeve's mouth round a thumb */
+const THUMB_TUCK = 0.012;
 /** how far the nails stand off the skin (m), and their grid: across and along */
 const NAIL_OUT = 0.00055;
 const NAIL_DEPTH = 0.0009;
@@ -162,13 +167,21 @@ const NAIL_DEPTH = 0.0009;
  *  digit's rounded end takes the last 40% of the segment: from 0.47 to 0.93 the nail lay on that, a lid over the
  *  tip wider than it was long (from play, of the thumb's: "should be positioned differently") */
 const NAIL_FROM = 0.26;
-const NAIL_TO = 0.8;
+const NAIL_TO = 0.86;
+/** an open hand's nail's outline and shade, shares of its length: its root's arc and its free edge's rounding, the
+ *  fold of skin over its root, where its moon is palest, and its pale free edge (`nailOutline`, `nailShade`). Ending
+ *  at 0.8 of the segment, a bulb of skin stood past the nail */
+const NAIL_ARC = 0.3;
+const NAIL_TIP_ARC = 0.25;
+const NAIL_FOLD = 0.16;
+const NAIL_MOON = 0.24;
+const NAIL_FREE = 0.16;
 const NAIL_HALF = 0.5;
 const NAIL_GRID = { across: 6, along: 7 };
 /** a coarse hand's nails (`setHandsCoarse`): a plate of four quads, 24 triangles a nail where 136 */
 const COARSE_NAIL_GRID = { across: 2, along: 2 };
 /** where the hand's surface ends up the wrist, inside the cuff, and the glove's (m over the wrist joint) */
-const WRIST_TOP = 0.008;
+export const WRIST_TOP = 0.008;
 const GLOVE_TOP = 0.006;
 /** how far round a digit its cuff cuts the glove (a share of its half-width at its root: past its pad and the glove
  *  over it; at 1.9 the thumb's cut a hole in the glove by the index's root), the thumb's less (kept at the fingers'
@@ -844,22 +857,85 @@ function shadeSkin(geometry: Geometry, field: Field, digits: DigitShape[], frame
 const BONES = 16;
 const _say = new Float64Array(BONES);
 
-/** The joints whose parts `point` lies on, the four with most say, and each one's share. */
-function weightsAt(parts: Part[], x: number, y: number, z: number, out: { bones: number[]; shares: number[] }): void {
+/** The thumb's two free segments' surface and the rest of the hand's (its palm, its fingers, the thumb's own root
+ *  in the palm), and the thumb's first bone: which of the two a point is nearer says whose skin and glove it is. */
+interface ThumbApart {
+  thumb: Field;
+  rest: Field;
+  root: number;
+}
+
+/** `parts` as the thumb's free segments (bones past `root`, the thumb's first) and the rest. */
+function thumbApart(parts: Part[], root: number): ThumbApart {
+  const shapes = parts.filter((part) => !part.sayOnly);
+  const free = (part: Part): boolean => part.bones.every(([bone]) => bone > root);
+  return { thumb: fieldOf(shapes.filter(free)), rest: fieldOf(shapes.filter((part) => !free(part))), root };
+}
+
+/** how much nearer the thumb's free segments than the rest of the hand a point is where the rest has no say in it
+ *  any more (m): none where the two meet, at the thumb's web */
+const THUMB_FREE = 0.002;
+
+/** The palm's and the fingers' say in a point of the thumb's free segments (`_say`) taken out, eased in from where
+ *  the thumb meets the rest of the hand. (A joint's say falls off with the straight distance to its parts, and at
+ *  rest the thumb lies a few millimetres off the palm's edge by the index: the skin on that side of it followed the
+ *  palm by a fifth or more, and with the thumb brought far across the palm it was left behind, the thumb's skin flared
+ *  open at its root into a ragged collar one looked into: the map held by its edge, through the ranger's eyes.) */
+function thumbsOwnSay(apart: ThumbApart, x: number, y: number, z: number): void {
+  const free = clamp((apart.rest(x, y, z) - apart.thumb(x, y, z)) / THUMB_FREE, 0, 1);
+  if (free <= 0) return;
+  let own = 0;
+  for (let bone = apart.root; bone < BONES; bone++) own += _say[bone];
+  if (own <= 0) return;
+  for (let bone = 0; bone < apart.root; bone++) _say[bone] *= 1 - free;
+}
+
+/** The joints whose parts `point` lies on, the four with most say, and each one's share; with `apart`, the thumb's
+ *  free segments following the thumb's bones alone (`thumbsOwnSay`). */
+function weightsAt(parts: Part[], x: number, y: number, z: number, out: { bones: number[]; shares: number[] },
+  apart?: ThumbApart): void {
   _say.fill(0);
   for (const part of parts) {
     if (part.shapeOnly || part.cut || beyond(part, x, y, z, SAY_REACH)) continue;
     const weight = Math.exp(-Math.max(0, distanceOf(part, x, y, z)) / FALLOFF);
     for (const [bone, share] of part.bones) _say[bone] += share * weight;
   }
+  if (apart) thumbsOwnSay(apart, x, y, z);
   const most = [..._say.keys()].filter((bone) => _say[bone] > 0).sort((a, b) => _say[b] - _say[a]).slice(0, 4);
   const total = most.reduce((sum, bone) => sum + _say[bone], 0) || 1;
   out.bones = most;
   out.shares = most.map((bone) => _say[bone] / total);
 }
 
-/** A mesh of `field` within `box` as a geometry, its vertices skinned to the joints `parts` say. */
-function skinnedNet(field: Field, box: Box3, parts: Part[], share: number): Geometry {
+/** how far apart a field is read for its slope (m), and how many steps take a point down onto its surface */
+const SLOPE_STEP = 0.0004;
+const ONTO_STEPS = 2;
+const _onto = { x: 0, y: 0, z: 0 };
+
+/** The point of `field`'s surface under (x, y, z), into `_onto`: stepped down the field's slope by its reading. */
+function ontoSurface(field: Field, x: number, y: number, z: number): void {
+  for (let step = 0; step < ONTO_STEPS; step++) {
+    const off = field(x, y, z);
+    const dx = field(x + SLOPE_STEP, y, z) - field(x - SLOPE_STEP, y, z);
+    const dy = field(x, y + SLOPE_STEP, z) - field(x, y - SLOPE_STEP, z);
+    const dz = field(x, y, z + SLOPE_STEP) - field(x, y, z - SLOPE_STEP);
+    const slope = Math.hypot(dx, dy, dz) || 1;
+    x -= off * dx / slope;
+    y -= off * dy / slope;
+    z -= off * dz / slope;
+  }
+  _onto.x = x;
+  _onto.y = y;
+  _onto.z = z;
+}
+
+/** A mesh of `field` within `box` as a geometry, its vertices skinned to the joints `parts` say: each by where it
+ *  is, or with `under` by the point of that surface under it. (The glove is skinned as the skin under it: by its
+ *  own points, which stand 1.4 to 3.2 mm off the skin, its hem in the thumb's web was as near the palm's parts as the
+ *  thumb's and stayed half with the palm while the thumb's skin went with the thumb, and with the thumb brought
+ *  across the palm the sleeve tore open round it, a dark hollow with a jagged flap: the map held, through his eyes.) */
+function skinnedNet(field: Field, box: Box3, parts: Part[], share: number, apart?: ThumbApart, under?: Field):
+  Geometry {
   const net = simplified(surfaceNets(field, box, cell), share);
   const count = net.positions.length / 3;
   // (the bones' indices as floats, as models/shapes.ts's: Uint16 ones made ANGLE compile a vertex shader at the
@@ -869,7 +945,10 @@ function skinnedNet(field: Field, box: Box3, parts: Part[], share: number): Geom
   const found = { bones: [] as number[], shares: [] as number[] };
   for (let i = 0; i < count; i++) {
     const [x, y, z] = [net.positions[i * 3], net.positions[i * 3 + 1], net.positions[i * 3 + 2]];
-    weightsAt(parts, x, y, z, found);
+    if (under) {
+      ontoSurface(under, x, y, z);
+      weightsAt(parts, _onto.x, _onto.y, _onto.z, found, apart);
+    } else weightsAt(parts, x, y, z, found, apart);
     found.bones.forEach((bone, k) => {
       bones[i * 4 + k] = bone;
       shares[i * 4 + k] = found.shares[k];
@@ -899,36 +978,53 @@ function pastCuff(digit: DigitShape, frames: Float64Array[], thumb: boolean, x: 
 }
 
 /** The glove: the hand's surface a little further out, cut off at each digit's cuff and at the wrist. */
-function gloveField(hand: Field, digits: DigitShape[], frames: Float64Array[][]): Field {
+function gloveField(hand: Field, digits: DigitShape[], frames: Float64Array[][], apart: ThumbApart): Field {
   const seams = gloveSeams(digits, frames);
-  const glove = gloveOver(hand, digits, frames, seams);
-  glove.within = (x, y, z, radius) => gloveOver(hand.within?.(x, y, z, radius) ?? hand, digits, frames, seams);
+  const glove = gloveOver(hand, digits, frames, seams, apart);
+  glove.within = (x, y, z, radius) => gloveOver(hand.within?.(x, y, z, radius) ?? hand, digits, frames, seams, apart);
   return glove;
 }
 
-function gloveOver(hand: Field, digits: DigitShape[], frames: Float64Array[][], seams: Lift): Field {
-  const cut = { past: 0, hem: 0 };
+function gloveOver(hand: Field, digits: DigitShape[], frames: Float64Array[][], seams: Lift, apart: ThumbApart):
+  Field {
+  const cut = { past: 0, hem: 0, thumb: 0, others: 0 };
   return (x, y, z) => {
-    gloveCut(digits, frames, x, y, z, cut);
+    gloveCut(digits, frames, x, y, z, cut, apart);
     return smax(hand(x, y, z) - GLOVE_OUT - Math.max(cut.hem, seams(x, y, z)), cut.past, CUFF_ROLL);
   };
 }
 
 /** Where the glove is cut off by a point: how far past its cuffs and its top the point is (the most of them: under
- *  the glove where below 0), and the hem's thickness there. */
+ *  the glove where below 0), the hem's thickness there, and for the skin left bare (`bareOf`) how far past the thumb's
+ *  cuff a point of the thumb's own free segments is (`thumb`) and how far past every other cut (`others`). The
+ *  thumb's cuff cuts the glove over the thumb alone,
+ *  where the point is nearer the thumb's free segments than the rest of the hand: its cut is a round of the thumb's
+ *  reach past its cuff, which at rest takes in the palm by the index's root too, and cut whole it left a notch in
+ *  the palm's glove there, hidden only while the thumb lay in it (the thumb brought across the palm to hold the map,
+ *  a dark hollow with a ragged edge beside it, through his eyes; `THUMB_CUFF_REACH` was brought down twice for
+ *  the same hole). */
 function gloveCut(digits: DigitShape[], frames: Float64Array[][], x: number, y: number, z: number,
-  out: { past: number; hem: number }): void {
+  out: { past: number; hem: number; thumb: number; others: number }, apart: ThumbApart): void {
   out.past = y - GLOVE_TOP;
   out.hem = 0;
+  out.thumb = -Infinity;
+  out.others = out.past;
   digits.forEach((digit, i) => {
-    const past = pastCuff(digit, frames[i], i === digits.length - 1, x, y, z);
+    const thumb = i === digits.length - 1;
+    let past = pastCuff(digit, frames[i], thumb, x, y, z);
     if (past === null) return;
+    if (thumb) {
+      const nearer = apart.rest(x, y, z) - apart.thumb(x, y, z);
+      if (nearer > 0) out.thumb = past;
+      past = Math.min(past, nearer);
+    } else out.others = Math.max(out.others, past);
     out.past = Math.max(out.past, past);
     out.hem = Math.max(out.hem, HEM * clamp(1 + past / HEM_TAPER, 0, 1));
   });
   for (let i = 0; i + 2 < digits.length; i++) {
     const slit = Math.min(inSlit(digits[i], digits[i + 1], frames[i][0], frames[i + 1][0], x, y, z), SLIT_HALF);
     out.past = Math.max(out.past, slit);
+    out.others = Math.max(out.others, slit);
   }
 }
 
@@ -957,21 +1053,27 @@ function inSlit(a: DigitShape, b: DigitShape, ea: Float64Array, eb: Float64Array
   return Math.min(between, downA, _sleeve.down);
 }
 
-/** `skin`'s triangles the glove leaves bare, `TUCK` under its edge, on the skin's own vertices. (The skin whole under
- *  the glove showed through it where a bent thumb pressed the two together.) */
-function bareOf(skin: Geometry, digits: DigitShape[], frames: Float64Array[][]): Geometry {
+/** `skin`'s triangles the glove leaves bare, `TUCK` under its edge (the thumb's own `THUMB_TUCK`), on the skin's own
+ *  vertices. (The skin whole under the glove showed through it where a bent thumb pressed the two together.) Round
+ *  the thumb it is the thumb's own skin alone, and whole triangles of it: a triangle kept for one corner had its
+ *  others on the palm's skin beside the thumb, which stays with the palm, and with the thumb brought away each was
+ *  drawn out into a spike through the glove, a ragged flap over a gash. */
+function bareOf(skin: Geometry, digits: DigitShape[], frames: Float64Array[][], apart: ThumbApart): Geometry {
   const position = skin.getAttribute('position');
-  const cut = { past: 0, hem: 0 };
+  const cut = { past: 0, hem: 0, thumb: 0, others: 0 };
   const shown = new Uint8Array(position.count);
+  const thumbs = new Uint8Array(position.count);
   for (let i = 0; i < position.count; i++) {
-    gloveCut(digits, frames, position.getX(i), position.getY(i), position.getZ(i), cut);
-    shown[i] = cut.past > -TUCK ? 1 : 0;
+    gloveCut(digits, frames, position.getX(i), position.getY(i), position.getZ(i), cut, apart);
+    shown[i] = cut.others > -TUCK ? 1 : 0;
+    thumbs[i] = cut.thumb > -THUMB_TUCK ? 1 : 0;
   }
   const index = skin.index!.array;
   const kept: number[] = [];
   for (let t = 0; t < index.length; t += 3) {
     const corners = [index[t], index[t + 1], index[t + 2]];
-    if (corners.some((corner) => shown[corner])) kept.push(...corners);
+    const bare = corners.some((corner) => shown[corner]) || corners.every((corner) => thumbs[corner]);
+    if (bare) kept.push(...corners);
   }
   return onVerticesOf(skin, new Uint32Array(kept));
 }
@@ -1026,9 +1128,10 @@ function nail(field: Field, own: Field, digit: DigitShape, bone: number, space: 
   const rows: number[][] = [];
   for (let a = 0; a <= NAIL_ALONG; a++) {
     const t = NAIL_FROM + (NAIL_TO - NAIL_FROM) * (a / NAIL_ALONG);
-    // (rounded at its root, as a nail's moon is)
-    const bed = shutThumb ? Math.sqrt(1 - 0.75 * Math.pow(2 * a / NAIL_ALONG - 1, 2)) : 1;
-    const across = half * bed * Math.sqrt(clamp((t - NAIL_FROM) / 0.1, 0.15, 1));
+    // (rounded at its root, as a nail's moon is; an open hand's in an arc at its root, the cuticle's, and a little
+    // at its free edge)
+    const bed = shutThumb ? Math.sqrt(1 - 0.75 * Math.pow(2 * a / NAIL_ALONG - 1, 2)) : nailOutline(a / NAIL_ALONG);
+    const across = half * bed * (shutThumb ? Math.sqrt(clamp((t - NAIL_FROM) / 0.1, 0.15, 1)) : 1);
     const row: number[] = [];
     for (let c = 0; c <= NAIL_ACROSS; c++) {
       const local = new Vec3(across * (2 * c / NAIL_ACROSS - 1), -t * l2, digit.width * 2);
@@ -1044,6 +1147,8 @@ function nail(field: Field, own: Field, digit: DigitShape, bone: number, space: 
         // The bed shows through the plate up to the pale free edge.
         const edge = Math.max(0, (a / NAIL_ALONG - 0.84) / 0.16);
         into.colours.push(0.87 + 0.13 * edge, 0.76 + 0.21 * edge, 0.74 + 0.21 * edge);
+      } else {
+        into.colours.push(...nailShade(a / NAIL_ALONG, Math.abs(2 * c / NAIL_ACROSS - 1)));
       }
     }
     rows.push(row);
@@ -1063,6 +1168,31 @@ function nail(field: Field, own: Field, digit: DigitShape, bone: number, space: 
     const next = (i + 1) % edge.length;
     into.quad(edge[i], edge[next], sunk[next], sunk[i]);
   }
+}
+
+/** An open hand's nail's half-width at `along` its length (0 its root, 1 its free edge), a share of its most: an arc
+ *  at its root as the cuticle's, its sides straight, a little rounded at its free edge. Straight from root to edge it
+ *  was a square plate, and turned to his eyes on the map it read as a sticker (an adversarial review: "a decal"). */
+function nailOutline(along: number): number {
+  const root = clamp(along / NAIL_ARC, 0, 1);
+  const tip = clamp((along - (1 - NAIL_TIP_ARC)) / NAIL_TIP_ARC, 0, 1);
+  return Math.sqrt(1 - (1 - root) * (1 - root) * 0.85) * Math.sqrt(1 - tip * tip * 0.35);
+}
+
+/** An open hand's nail's shade (red, green, blue: times its material's colour) at `along` its length and `out` from
+ *  its middle (0 to 1 at its sides): the fold of skin over its root dark, the moon after it pale, the bed's pink, the
+ *  free edge pale and the side folds darker. One colour all over, it read as paint on the thumb. */
+function nailShade(along: number, out: number): [number, number, number] {
+  const fold = 1 - clamp(along / NAIL_FOLD, 0, 1);
+  const moon = Math.max(0, 1 - Math.abs(along - NAIL_MOON) / NAIL_FOLD) * (1 - out * out);
+  const free = clamp((along - (1 - NAIL_FREE)) / NAIL_FREE, 0, 1);
+  const side = Math.max(0, out - 0.7) / 0.3;
+  const dark = 1 - 0.32 * fold - 0.18 * side;
+  return [
+    dark * (1 + 0.06 * moon + 0.1 * free),
+    dark * (0.95 + 0.1 * moon + 0.16 * free),
+    dark * (0.93 + 0.1 * moon + 0.18 * free),
+  ];
 }
 
 /** The nails' mesh as it's made. */
@@ -1207,13 +1337,16 @@ export function sculptHand(space: Node, fingers: DigitShape[], thumb: DigitShape
     nail(hand, own, digit, tipBone, space, nails, thumb, closed && thumb);
   });
   // (a fist's fingers skins of their own; an open hand one skin, its fingers apart as it's sculpted)
+  // (an open hand's thumb alone: a shut fist's lies on its fingers, and its skin is taken back through its blend)
+  const apart = thumbApart(parts, 1 + fingers.length * 3);
   const skin = sweeps && closed ? skinInPieces(parts, pieces, fingers, box)
-    : skinnedNet(hand, box, parts, COARSE_SHARE.skin);
+    : skinnedNet(hand, box, parts, COARSE_SHARE.skin, closed ? undefined : apart);
   shadeSkin(skin, hand, digits, frames, closed);
+  const glove = gloveField(hand, digits, frames, apart);
   return {
     skin,
-    tips: bareOf(skin, digits, frames),
-    glove: skinnedNet(gloveField(hand, digits, frames), gloveBox(digits, space), parts, COARSE_SHARE.glove),
+    tips: bareOf(skin, digits, frames, apart),
+    glove: skinnedNet(glove, gloveBox(digits, space), parts, COARSE_SHARE.glove, closed ? undefined : apart, hand),
     nails: nails.geometry(),
   };
 }

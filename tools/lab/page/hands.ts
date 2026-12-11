@@ -146,8 +146,11 @@ const CANARY_SCALE = 1.1;
 const SCULPT_TIMES = 3;
 /** An isolated wrist has room for the same forearm winding as the warrior's 270 mm forearm. */
 const STUDIO_FOREARM = 0.27;
-/** The wrap costs one small skinned draw, including both the hand turn and the exposed edges. */
-const WRAP_TRIANGLES = 400;
+/** The wrap costs one small skinned draw, including both the hand turn and the exposed edges, and the lips under its
+ *  edges over the hand and its first turn (`WRAP_LIP` in shapes.ts: 232 of its 804, faced both ways; without them the
+ *  world was seen between the strip and the palm as he held the village's map), and the strip's inside there (174 of
+ *  them: drawn from outside alone, the loop round his hand seen end on from his eyes showed the world through it) */
+const WRAP_TRIANGLES = 820;
 
 /** The hand closed round a handle across its palm, as a fist holds a sword's grip, the handle drawn through it. */
 function closedRound(hand: Hand, wrist: Node): void {
