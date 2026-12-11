@@ -80,6 +80,7 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-12 1407 Dragging worn gear over an item compares the two',
   '2026-12-12 1408 A flame flickers behind the glass of the Mage’s Lantern',
   '2026-12-13 1321 Turn any curio in your house by dragging it; smoother spot cards',
+  '2026-12-13 1339 Spare pickups go to your stash when your bag and gear slot are full',
   '2026-12-13 1354 The notice board explains the current rules for waves and loot',
   '2026-12-13 1371 The tavern’s barrels have wooden staves and raised hoops',
   '2026-12-13 1374 Press X in the village to wave, cheer, clap, dance or sit',

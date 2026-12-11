@@ -414,8 +414,17 @@ const STATE: Steps = {
   async check(_canary, lab): Promise<Found> {
     const tally = new Tally();
     await checkTakeAll(lab, tally);
-    await checkFull(lab, tally);
-    await checkTakeKeepsFolded(lab, tally);
+    // Test limited bag space without the fallback destinations taking the rest of the pile.
+    const { stash, equipped } = G.profile;
+    try {
+      G.profile.stash = Array.from({ length: RUN.stores.stash }, (_, i) => itemFor(i));
+      G.profile.equipped = Object.fromEntries(SLOTS.map((slot, i) => [slot, itemFor(i)]));
+      await checkFull(lab, tally);
+      await checkTakeKeepsFolded(lab, tally);
+    } finally {
+      G.profile.stash = stash;
+      G.profile.equipped = equipped;
+    }
     await checkBody(lab, tally);
     await checkTouch(lab, tally);
     await checkAuto(lab, tally);

@@ -434,6 +434,16 @@ export function addToInventory(p: Profile, item: Item): boolean {
   return true;
 }
 
+/** A floor pickup fills the bag first, then a compatible empty equipment slot, then the stash. */
+export function addFromFloor(p: Profile, item: Item): 'inventory' | 'equipped' | 'stash' | false {
+  if (addToInventory(p, item)) return 'inventory';
+  if (wearInFreeSlot(p, item)) return 'equipped';
+  if (isFull(p, 'stash')) return false;
+  p.stash.unshift(item);
+  saveProfile(p);
+  return 'stash';
+}
+
 /** Keep the best gear that fits and report how many lower-ranked items were discarded. */
 export function bankItems(p: Profile, items: Item[]): { inventory: number; stash: number; discarded: number } {
   const placed = placeBanked(p, items, byValue, RUN.stores, tradeLocked);

@@ -28,7 +28,7 @@ import type { Item, RarityId } from '../types';
 import { hallOpen } from './hall';
 import { emit } from '../events';
 import { autoPickup, floorAutoKeys } from './floorAuto';
-import { freeSlotFor } from '../loot/profile';
+import { freeSlotFor, type addFromFloor } from '../loot/profile';
 
 /** A battleground's floor between waves: what's thrown there while the choice after a wave stands (the inventory
  *  opened then, game/gearBetweenWaves.ts) lies there and is taken back until the choice goes (the next wave's
@@ -156,7 +156,7 @@ interface Drop extends GroundDrop {
 
 const drops = new Map<string, Drop>();
 let net: GroundNet | null = null;
-let picked: (item: Item) => boolean = () => false;
+let picked: (item: Item) => ReturnType<typeof addFromFloor> = () => false;
 /** drop ids: unique between games (a page tag) and within one */
 const TAG = Math.random().toString(36).slice(2, 7);
 let seq = 0;
@@ -191,8 +191,8 @@ let meshes: Record<Part, InstancedMesh> | null = null;
 /** the drops' colours are written again (one came or went, or the drag preview changed) */
 let recolour = false;
 
-/** `pick` puts a picked-up item in the stash; false when there's no room. */
-export function initGround(pick: (item: Item) => boolean): void {
+/** `pick` reports where the item went, or false if there is no room. */
+export function initGround(pick: (item: Item) => ReturnType<typeof addFromFloor>): void {
   picked = pick;
   bindPicking();
   onLayout(placeLabels);
@@ -445,7 +445,10 @@ export function addDrop(g: GroundDrop, toss = true): void {
 /** A drop's card: the item, and what picking it up does (or who can). */
 function cardOf(d: Drop): TooltipContent {
   const own = usersOf(d.item).some((c) => c.id === G.player.cls.id);
-  const how = own ? (input.touchMode ? 'Tap again to pick it up' : 'Click to pick it up') : `Only a ${usersOf(d.item).map((c) => c.name).join(' or ') || 'nobody'} can use it`;
+  const where = G.profile.inventory.length < RUN.stores.inventory ? ''
+    : freeSlotFor(G.profile, d.item) ? ' (your bag is full, so you put it on)'
+    : G.profile.stash.length < RUN.stores.stash ? ' (your bag is full, so it goes to the stash)' : ' (bag and stash are full)';
+  const how = own ? (input.touchMode ? 'Tap again to pick it up' : 'Click to pick it up') + where : `Only a ${usersOf(d.item).map((c) => c.name).join(' or ') || 'nobody'} can use it`;
   return { ...(own ? itemTooltip(d.item)() : itemTooltipHTML(d.item)), foot: `${how}<br>Left on the floor, it's lost in ${clockOf(Math.ceil(d.left))} or when a run starts` };
 }
 
@@ -591,7 +594,7 @@ const TAKE_TAPPED = 'plate:take';
  *  next. */
 function showPlateTip(pin: boolean): void {
   const n = pileIds.length;
-  const body = `Every item here your hero can use into your inventory, the best first, as many as it has room for.${pin ? ' Tap again to pick them up.' : ''}`;
+  const body = `Pick up as many usable items as you can carry, wear or stash, best first.${pin ? ' Tap again to pick them up.' : ''}`;
   const card: TooltipContent = {
     html: `<div class="tt-card"><div class="tt-name">Pick up all ${n}</div><div class="tt-type">${body}</div></div>`,
     color: '#e8ddc4',
@@ -627,11 +630,12 @@ export function removeDrop(id: string): GroundDrop | null {
   return { id: d.id, item: d.item, x: d.x, z: d.z, fx: d.fx, fz: d.fz, left: d.left };
 }
 
-/** The host gave us a drop: into the stash, or back on the floor at our feet if it has filled up meanwhile. */
+/** If our last space filled while waiting for the host, put the item back at our feet. */
 export function receiveItem(item: Item): void {
   const it = { ...item, id: newItemId() };
-  if (picked(it)) { sfx.pickup(); emit('itemTaken', it); return; }
-  floatText(G.player.pos.x, 2.6, G.player.pos.z, 'Stash full', 'info', '#ffcf70');
+  const into = picked(it);
+  if (into) { sfx.pickup(); emit('itemTaken', it); if (into === 'stash') bagFullNote(it, G.player.pos.x, G.player.pos.z); return; }
+  floatText(G.player.pos.x, 2.6, G.player.pos.z, 'Inventory and stash full', 'info', '#ffcf70');
   throwItem(it);
 }
 
@@ -1198,10 +1202,10 @@ let tapped: string | null = null;
 
 /** What a take of a drop came to: taken (or asked of the host, in co-op), not for his class, no room, or not yet
  *  (still in the air, or asked a moment ago). */
-type Taken = 'took' | 'asked' | 'notFor' | 'full' | 'wait';
+type Taken = 'took' | 'stashed' | 'asked' | 'notFor' | 'full' | 'wait';
 
-/** The local player takes a drop into the inventory, if the class can use it and there's room (`room`: the
- *  inventory's free slots, less what this pick-up already asked the host for), saying nothing. */
+/** The local player takes a drop, if the class can use it and there's room (`room`: the
+ *  free slots in both stores, less what this pick-up already asked the host for), saying nothing. */
 function take(d: Drop, room: number): Taken {
   const p = G.player;
   if (!floorShown() || d.t < TOSS || G.time - d.asked < ASK_AGAIN) return 'wait';
@@ -1214,23 +1218,37 @@ function take(d: Drop, room: number): Taken {
   if (!g) return 'wait';
   net?.taken(g.id);
   const it = { ...g.item, id: newItemId() };
-  if (!picked(it)) return 'full';
+  const into = picked(it);
+  if (!into) return 'full';
   emit('itemTaken', it);
-  return 'took';
+  return into === 'stash' ? 'stashed' : 'took';
 }
 
-/** the inventory's free slots */
-const roomLeft = (): number => RUN.stores.inventory - G.profile.inventory.length;
+/** the free slots of the inventory and, once it is full, of the stash (a pick-up goes to the stash then) */
+const roomLeft = (): number => Math.max(0, RUN.stores.inventory - G.profile.inventory.length)
+  + Math.max(0, RUN.stores.stash - G.profile.stash.length);
 
-/** The local player picks a drop up: into the inventory, if the class can use it and there's room. */
+/** Said plainly where the item lay: the inventory was full, so it went to the stash. */
+function bagFullNote(it: Item, x: number, z: number): void {
+  floatText(x, 1.6, z, `Bag full: ${it.name} went to the stash`, 'info', '#ffcf70');
+}
+
+/** The drop `id` taken as its name's click takes it (the lab's `floorpickup` presses it by this). */
+export function pickUpDrop(id: string): void {
+  const d = drops.get(id);
+  if (d) pickUp(d);
+}
+
+/** The local player picks a drop up if the class can use it and there's room. */
 function pickUp(d: Drop): void {
   const got = take(d, roomLeft());
-  if (got === 'took' || got === 'asked') { hideTooltip(); if (got === 'took') sfx.pickup(); }
-  else if (got !== 'wait') floatText(d.x, 1.6, d.z, got === 'full' ? 'Inventory full' : `Not for a ${G.player.cls.name}`, 'info', '#ffcf70');
+  if (got === 'took' || got === 'stashed' || got === 'asked') { hideTooltip(); if (got !== 'asked') sfx.pickup(); }
+  if (got === 'stashed') bagFullNote(d.item, d.x, d.z);
+  else if (got !== 'wait' && got !== 'took' && got !== 'asked') floatText(d.x, 1.6, d.z, got === 'full' ? 'Inventory and stash full' : `Not for a ${G.player.cls.name}`, 'info', '#ffcf70');
 }
 
 /** The pile's plate's left icon (Victor on #1022: "an option to pick up whole stack... To save time"): every item of
- *  the pile his class can use into the inventory, the best first, as many as it has room for; the rest left on the
+ *  the pile his class can use, best first, as many as he can carry, wear or stash; the rest left on the
  *  floor, and what came of it said once over the pile, as a pick's own words are. */
 function takeAll(): void {
   const pile = pileIds.map((id) => drops.get(id)).filter((d): d is Drop => !!d)
@@ -1238,10 +1256,11 @@ function takeAll(): void {
   if (!pile.length) return;
   hideTooltip();
   const at = pile.reduce((a, b) => ({ x: a.x + b.x / pile.length, z: a.z + b.z / pile.length }), { x: 0, z: 0 });
-  let took = 0, asked = 0, notFor = 0, full = 0;
+  let took = 0, asked = 0, notFor = 0, full = 0, stashed = 0;
   for (const d of pile) {
     const got = take(d, roomLeft() - asked);
     if (got === 'took') took++;
+    else if (got === 'stashed') { took++; stashed++; }
     else if (got === 'asked') asked++;
     else if (got === 'notFor') notFor++;
     else if (got === 'full') full++;
@@ -1250,7 +1269,8 @@ function takeAll(): void {
   if (took) sfx.pickup();
   const said = [
     took + asked ? `Picked up ${took + asked}` : '',
-    full ? `Inventory full: ${full} left` : '',
+    stashed ? `${stashed} to the stash (bag full)` : '',
+    full ? `Inventory and stash full: ${full} left` : '',
     notFor ? `${notFor} not for a ${G.player.cls.name}` : '',
   ].filter(Boolean).join(' · ');
   if (said) floatText(at.x, 1.6, at.z, said, 'info', '#ffcf70');

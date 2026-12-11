@@ -408,7 +408,7 @@ function wornClip(slot: Element): Clip {
   return { ...panels, y: top, height: panels.y + panels.height - top };
 }
 
-/** A pick-up off the floor with the inventory full: into the empty slot it fits; with that slot filled, refused. */
+/** A pick-up off the floor with the inventory full: into the empty slot it fits; with that slot filled, into the stash. */
 async function pickUps(lab: Lab, problems: string[]): Promise<string> {
   const lines: string[] = [];
   for (const slotFree of [true, false]) {
@@ -428,7 +428,10 @@ async function pickUps(lab: Lab, problems: string[]): Promise<string> {
     // (a pick-up is given a new id: the floor's helm is whatever he wears that isn't the lab's own)
     const fine = slotFree ? wears !== 'nothing' && !wears.startsWith('lab-lift-') : wears === 'lab-lift-worn-helm';
     if (!fine) problems.push(`${name}: he wears ${wears}`);
-    if (!slotFree && !said.includes('Inventory full')) problems.push(`${name}: "Inventory full" wasn't said`);
+    if (slotFree ? G.profile.stash.length !== 0
+      : G.profile.stash.length !== 1 || !said.some((line) => line.includes('went to the stash'))) {
+      problems.push(`${name}: stash holds ${G.profile.stash.length}, said ${said.join(', ')}`);
+    }
     lines.push(`${name}: wears ${wears}, ${G.profile.inventory.length} held, said ${said.join(', ') || 'nothing'}`);
   }
   clearGround();
