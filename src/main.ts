@@ -42,6 +42,7 @@ import { initGround, updateGround, clearGround, groundDrops, throwItem } from '.
 import { pr1339Floor } from './loot/pr1339Gear'; // PR 1339's legendary on the floor: to remove, unbind these lines only
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
 import { buildableLook, chooseLooks, previewHallLooks, profileLook, readyLook } from './game/looks';
+import { beginIntro, introPlays, updateBiomeIntro, forgetIntros } from './game/biomeIntro';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave, restartTrial } from './game/run';
 import { updateFloaters } from './ui/floaters';
 import { noteBank } from './ui/choiceLesson';
@@ -421,7 +422,7 @@ async function boot() {
   // dev-only handle for debugging and automated screenshots (stripped from production builds)
   // (every build: the recorder's trace of now, for a harness to keep; it sends nothing, src/perf/AGENTS.md)
   Object.assign(window, { __traceNow: traceNow });
-  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera,
+  if (import.meta.env.DEV) Object.assign(window, { __G: G, __dev: { spawnEnemy, allWarm: () => isAllWarm() && everyBossWarm() && everyBiomeReady() && everyFolkSeated(), hurry: labHurry, stepBetweenFrames, holdTicks, holdHour, restartTraining, faceCamera, forgetIntros, start,
     village: villageReport, seen: seenShareAt } });
   // the developer mode (src/dev): a dev build's, or a PR preview's, never production's (`__DEV_TOOLS__`: vite.config.ts)
   if (import.meta.env.DEV || __DEV_TOOLS__) void loadDevMode();
@@ -915,6 +916,8 @@ function beginRun(wave: number, seed: number, training = false, duel: DuelSetup 
   setZoom(1);
   G.arena.restoreProps();
   startRun(wave, training, duel, watching, topts);
+  // (a battleground met for the first time: its scene plays in the countdown, game/biomeIntro.ts)
+  if (introPlays(G.arena.biome, training, !!duel, watching)) beginIntro(G.arena.biome);
   renderSpoils();
   updateDuelHud();
 }
@@ -1496,6 +1499,7 @@ function update(dt: number): void {
   // (the village: what the hero is near and walks to, and whether he may cast there)
   updateChallengeVeil();
   updateHourglass(dt);
+  updateBiomeIntro(dt);
   updateVillage(dt);
   updateRooms();
   // (the village's ground a hero can stand on, for his walks to a spot, made behind it once it shows: game/village.ts
