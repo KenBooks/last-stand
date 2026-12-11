@@ -74,6 +74,7 @@ import {
   initVillageMap, layOutMapAhead, setVillageMap, showVillageMapSheet, villageMapOpen, updateVillageMap,
 } from './ui/villageMap';
 import { initTraining, completeStep, restartTraining } from './game/training';
+import { chooseWarTable } from './game/warTable';
 import { talkCamera } from './game/talkCam';
 import { initTrainingTracker, updateTrainingTracker } from './ui/training';
 import { initQuestTracker, updateQuestTracker } from './ui/questTracker';
@@ -659,6 +660,7 @@ villageUse('portal', cardUse((o) => {
 }));
 villageUse('training', cardUse((o) => {
   // (the training grounds: the battleground's choice on its card, the ghost's own first)
+  chooseWarTable(false);
   if (!isGuest()) { G.arena.setBiome(ghostBiome()); sendLobbyChoice(); }
   selectTraining(true);
   openPanels(null);
