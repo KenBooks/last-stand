@@ -11,7 +11,7 @@
 import type { Lab, Pictured, Report } from './lab';
 import { G } from '../../../src/state';
 import type { BiomeId } from '../../../src/data/biomes';
-import { PIPELINES } from '../../../src/engine/pipelinesAside';
+import { PIPELINES, releaseHeld } from '../../../src/engine/pipelinesAside';
 import { RUST, rustSwitching } from '../../../src/engine';
 import { type QualityLevel, QUALITY, QUALITY_ORDER } from '../../../src/data/quality';
 import { qualityLevel, setQuality } from '../../../src/core/quality';
@@ -103,7 +103,7 @@ function stopOf(text: string): Stop {
 const waiting = (): boolean => PIPELINES.compiling > 0 || rustSwitching();
 
 /** The page put at `stop` and stepped until it draws whole; what each frame left out on the way. */
-async function switchTo(lab: Lab, stop: Stop, pictures: Pictured[] | null): Promise<Switched> {
+async function switchTo(lab: Lab, stop: Stop, pictures: Pictured[] | null, premature = false): Promise<Switched> {
   const late = PIPELINES.late;
   const done: Switched = {
     stop, frames: 0, leftOut: 0, framesLeftOut: 0, late: 0, hung: false, realMs: 0, longestMs: 0,
@@ -111,7 +111,19 @@ async function switchTo(lab: Lab, stop: Stop, pictures: Pictured[] | null): Prom
   const clock = window.__labClock;
   const began = clock.realNow();
   let picturesMs = 0;
-  if (qualityLevel() !== stop.level) setQuality(stop.level);
+  // The dense canary needs a real premature switch. Even with directAside off, PlainSet can
+  // prepare the new pipelines safely. Use its immediate boot path only during the setter and
+  // keep newly requested pipelines unavailable until the first draw, even on a warm GPU.
+  const booting = PIPELINES.booting;
+  if (premature) {
+    PIPELINES.hold = true;
+    PIPELINES.booting = true;
+  }
+  try {
+    if (qualityLevel() !== stop.level) setQuality(stop.level);
+  } finally {
+    PIPELINES.booting = booting;
+  }
   let settled = 0;
   while (settled < AFTER_FRAMES && done.frames < SETTLE_MOST) {
     PIPELINES.unready = 0;
@@ -122,6 +134,7 @@ async function switchTo(lab: Lab, stop: Stop, pictures: Pictured[] | null): Prom
     done.frames++;
     if (PIPELINES.unready > 0) done.framesLeftOut++;
     done.leftOut += PIPELINES.unready;
+    if (premature && done.frames === 1) releaseHeld();
     if (pictures && PICTURED_FRAMES.includes(done.frames)) {
       const pictureBegan = clock.realNow();
       pictures.push(await lab.screen(`${nameOf(stop)}: frame ${done.frames} after the switch`,
@@ -170,15 +183,13 @@ export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions):
     const start = await switchTo(lab, stops[0], null);
     lines.push(`started at ${nameOf(stops[0])} (${start.frames} frames to draw whole)`);
     let from = stops[0];
-    // (on a dense screen a picture after a switch never comes: the kit's wait for its pictures, `picturesLoaded`,
-    // doesn't end there, on main neither (VictorZakharov/last-stand#1268), so such a run pictures nothing)
-    const pictured = onDenseScreen() || options.timed ? null : moments;
-    if (!pictured) lines.push('no frame pictured during timing or on a dense screen');
+    const pictured = options.timed ? null : moments;
+    if (!pictured) lines.push('no frame pictured during timing');
     if (options.canary && !desktop && !onDenseScreen()) problems.push(CANARY_NEEDS_DENSE);
     for (const stop of stops.slice(1)) {
       // Force a different set after warm-up so even a boot at Low encounters a cold switch.
-      if (options.canary && desktop) RUST.tune.plainShader = 2;
-      const done = await switchTo(lab, stop, pictured);
+      if (options.canary && (desktop || plain === 0)) RUST.tune.plainShader = 2;
+      const done = await switchTo(lab, stop, pictured, !!options.canary && !desktop);
       if (qualityLevel() !== stop.level) problems.push(`requested ${stop.level}, got ${qualityLevel()}`);
       if (desktop && done.late > 0) {
         coldSwitch = true;
@@ -199,11 +210,12 @@ export async function measureLevelSwitch(lab: Lab, options: LevelSwitchOptions):
     } else if (options.canary) {
       const caught = Object.values(counts).some((leftOut) => leftOut > 0);
       const said = caught ? 'left draws out, as before the fix' : 'and nothing was left out';
-      lines.push(`the canary: drawing straight onto the screen fitted at once ${said}`);
-      const missed = 'the canary was missed: fitted at once, drawing straight onto the screen left none out';
+      lines.push(`the canary: switching before the first frame's pipelines were ready ${said}`);
+      const missed = 'the canary was missed: a premature switch left no draws out';
       if (!caught) problems.push(missed);
     }
   } finally {
+    if (options.canary && !desktop && PIPELINES.hold) releaseHeld();
     RUST.tune.directAside = aside;
     RUST.tune.plainShader = plain;
     lab.drawing = drawing;

@@ -176,6 +176,12 @@ Touch keeps main's two pills in the top left corner with a gloss (`barFrames.ts`
   asked one at a time** (`ask(false)` from `take`, the scale drawn first; whole once it stands, by `want`'s timer):
   asked whole as each piece came, a drag queued a set for every scale it passed, and the worker takes its jobs in
   order and can't cancel one, so the last size's came last (#1236, `docs/agents/ui-resize.md`).
+- **A deferred piece needs a retry** (#1268). During a resize, `ask(false)` pauses the worker queue to avoid
+  making a set for every passing size (#1236, `docs/agents/ui-resize.md`). When the last active job finishes,
+  the queue can still contain work for another scale. Requesting the same piece again does nothing because
+  it's already queued. If no timer is pending, `askOnceStood` schedules a retry after 200 ms. It uses browser
+  time because the lab freezes the clock that `sizeMoving` reads between frames. The regression test in
+  `tools/lab/test/barPieceStore.test.mjs` holds that clock still until the deferred work finishes.
 - **The bag's room is held through a change of the window** (`roomNow` in `barRoom.ts`): the bar with the bag
   open stands in the room the bag's panel leaves, read off the panel's box as last laid out, which for the frames
   after the window's size or the bag changes is the window before's. The bar was made for that room, drawn a
