@@ -36,7 +36,7 @@ export default {
     pictures: { kind: 'switch', help: 'picture the screen at each moment (=false: the checks alone)' },
     canary: {
       kind: 'switch',
-      help: 'the mage\'s stash item dropped from the second device\'s download, and the cloud\'s change from the '
+      help: 'the mage\'s items dropped from the second device\'s download, and the cloud\'s change from the '
         + 'hero it plays after its reboot: each caught',
     },
     ...COMMON_OPTIONS,

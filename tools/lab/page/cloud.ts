@@ -23,7 +23,7 @@ import type { DecorId, SpotId } from '../../../src/data/decor';
 import { G } from '../../../src/state';
 import type { Item, Profile } from '../../../src/types';
 
-/** a slot's heroes, by class: the tag of each item in his stash */
+/** a slot's heroes, by class: the tag of each item in his inventory and his stash */
 export type SlotHeroes = Record<string, string[]>;
 
 /** each slot's heroes, by its number */
@@ -38,6 +38,8 @@ function heroWith(classId: string, tags: string[]): Profile {
   const worn = Object.values(profile.equipped).find((item): item is Item => Boolean(item));
   if (!worn) throw new Error(`lab: cloud: a fresh ${classId} wears nothing to copy into his stash`);
   profile.stash = tags.map((tag) => ({ ...structuredClone(worn), id: tag }));
+  // (the hero loaded carries what he carries: a seeded hero holds his tags alone)
+  profile.inventory = [];
   return profile;
 }
 
@@ -68,12 +70,17 @@ export function cloudAtChronicle(): void {
   showVillageCard(chronicle);
 }
 
+/** The tags of a hero's items in both his stores: a save from before the stores were split (as `heroWith` seeds
+ *  him, his stash alone) has his items shared out into the inventory as he's loaded (src/loot/stores.ts), and read
+ *  from the stash alone every hero came out empty (#1116). */
+const tagsOf = (profile: Profile): string[] => [...(profile.inventory ?? []), ...profile.stash].map((item) => item.id);
+
 /** A slot's heroes, from what it holds now. */
 function heroesIn(slot: number): SlotHeroes {
   const heroes: SlotHeroes = {};
   for (const classId of CLASS_IDS) {
     const profile = peekProfile(classId, slot);
-    if (profile) heroes[classId] = profile.stash.map((item) => item.id);
+    if (profile) heroes[classId] = tagsOf(profile);
   }
   return heroes;
 }
@@ -98,9 +105,9 @@ export function cloudAddItem({ classId, tag }: { classId: string; tag: string })
   saveProfile({ ...profile, classId });
 }
 
-/** The hero in play as the game holds him in memory: his class and his stash's tags (what a save of his writes). */
+/** The hero in play as the game holds him in memory: his class and his items' tags (what a save of his writes). */
 export function cloudInPlay(): { classId: string; tags: string[] } {
-  return { classId: G.profile.classId, tags: G.profile.stash.map((item) => item.id) };
+  return { classId: G.profile.classId, tags: tagsOf(G.profile) };
 }
 
 /** An item tagged `tag` added to the hero in play and saved as play saves him: from memory (a bank, gear taken off
@@ -108,7 +115,10 @@ export function cloudInPlay(): { classId: string; tags: string[] } {
 export function cloudPlay({ tag, drop = '' }: { tag: string; drop?: string }): void {
   const worn = Object.values(G.profile.equipped).find((item): item is Item => Boolean(item));
   if (!worn) throw new Error(`lab: cloud: the ${G.profile.classId} in play wears nothing to copy`);
-  if (drop) G.profile.stash = G.profile.stash.filter((item) => item.id !== drop);
+  if (drop) {
+    G.profile.stash = G.profile.stash.filter((item) => item.id !== drop);
+    G.profile.inventory = G.profile.inventory.filter((item) => item.id !== drop);
+  }
   G.profile.stash.push({ ...structuredClone(worn), id: tag });
   saveProfile(G.profile);
 }

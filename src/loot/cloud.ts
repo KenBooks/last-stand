@@ -6,7 +6,9 @@
 //   changed here only -> uploaded over the version it came from;
 //   changed in the cloud only -> downloaded (in the lobby: a run's hero is never swapped under the player);
 //   changed on both -> a hero's is the player's choice (`conflicts`), never merged, never picked; `shared` takes
-//   the cloud's (settings, not progress).
+//   the cloud's (settings, not progress). Changed on both by bytes is weighed by progress first (cloudSettle.ts):
+//   a save's stamps and his gear shared out again between his stores are no change, so a side moved by those
+//   alone never asks.
 // Offline, slot 1 plays as a local save and syncs once the server answers again. A change still waiting to go up as
 // the page hides or closes is sent then, packed ahead (`packChanged`, `sendOnLeave`): it waited `SETTLE_MS`, and a
 // page closed meanwhile never sent it (from play, Kenneth's: "opened on PC at home, then closed. After on same account
@@ -18,6 +20,7 @@ import { CLASS_ENTRY, readHero, writeHero, readSlot, rearrangeSlots, slotEmpty, 
 import { SAVE_SLOTS, setSaveSlot } from './saveSlots';
 import { openGoogleWindow, type GoogleReply } from './googleWindow';
 import { nextWriteAt, recentWrites } from './cloudPace';
+import { settleBoth } from './cloudSettle';
 
 const KEY = 'last-stand.cloud.v1';
 const HERO = 'hero.';
@@ -596,9 +599,29 @@ async function syncParts(state: Kept): Promise<boolean> {
     }
     const theirs = await api.readPart(name);
     const cloudValue = theirs.value as Entries;
-    if (!changedHere || canon(here) === canon(cloudValue)) {
-      if (changedHere || hooks?.canApply() !== false) {
-        if (canon(here) !== canon(cloudValue)) {
+    const alike = canon(here) === canon(cloudValue);
+    // (a hero changed on both sides by bytes is weighed by progress: a save's stamps alone are no change, cloudSettle.ts)
+    const settled = changedHere && !alike && name !== SHARED ? settleBoth(here, base?.value ?? {}, cloudValue) : null;
+    if (settled === 'same' || settled === 'upload') {
+      // (the cloud moved on by its stamps alone: this device's copy goes up over its version)
+      state.base[name] = { version: theirs.version, value: cloudValue };
+      if (!writeAllowed(state)) {
+        waited = true;
+        continue;
+      }
+      noteWrite(state);
+      try {
+        state.base[name] = { version: await api.writePart(name, here, theirs.version, device), value: here };
+      } catch (e) {
+        if ((e as api.CloudError).status !== 409) throw e;
+        // (written again meanwhile: the next sync weighs it afresh)
+        waited = true;
+      }
+      continue;
+    }
+    if (!changedHere || alike || settled === 'download') {
+      if (alike || hooks?.canApply() !== false) {
+        if (!alike) {
           applyPart(name, cloudValue);
           downloaded = true;
           if (name !== SHARED) heroes.push(name.slice(HERO.length));
