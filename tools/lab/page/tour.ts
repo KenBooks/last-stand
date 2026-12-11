@@ -144,10 +144,23 @@ function stands(): Stand[] {
   ];
   COTTAGES.forEach((cottage, index) => list.push({ name: `cottage ${index}'s door`, go: (lab) => atDoor(lab, cottage) }));
   for (const house of Object.values(HOUSES)) {
-    list.push({ name: `the ${house.name}'s room from above`, go: (lab) => inRoom(lab, house.id) });
+    // (a house of two rooms names each by its room: the Homestead's Hall of Records and living room shared its name,
+    // one picture written over the other, and `--only "Records"` found no stand, #1274)
+    const name = house.roomName ? `the ${house.roomName} from above` : `the ${house.name}'s room from above`;
+    list.push({ name, go: (lab) => inRoom(lab, house.id) });
   }
   list.push({ name: 'the crypt', go: (lab) => inBiome(lab, 'crypt') });
   list.push({ name: 'the Thornwood', go: (lab) => inBiome(lab, 'forest') });
+  return oneEach(list);
+}
+
+/** `list`, each stand's name checked to be its own: two of one name write one picture over the other. */
+function oneEach(list: Stand[]): Stand[] {
+  const seen = new Set<string>();
+  for (const { name } of list) {
+    if (seen.has(name)) throw new Error(`tour: two stands named "${name}", each picture written over the other`);
+    seen.add(name);
+  }
   return list;
 }
 
