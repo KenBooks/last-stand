@@ -134,7 +134,7 @@ function skinGeometry(g: HeadGrid, who: FaceId): Geometry {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   weldNormals(geo, W);
-  if (who === 'mage') neckNormals(geo, FACES[who], 0);
+  if (FACES[who].mageFeatures) neckNormals(geo, FACES[who], 0);
   return geo;
 }
 
@@ -349,7 +349,7 @@ export function headShapes(who: FaceId, o: HeadStyle = {}): HeadShapes {
       const made: Geometry[] = [];
       if (loose) looseLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0);
       else if (o.hair === 'short') shortLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0, L.fringe);
-      else sweptLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0, o.hair === 'mane');
+      else sweptLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0, o.hair === 'mane', F.mageFeatures);
       const merged = mergeGeometries(made)!;
       for (const x of made) x.dispose();
       return merged;
@@ -541,7 +541,7 @@ export function* headSteps(
 
   // --- eyes: glossy balls in the sockets behind the lids, and lashes along the upper lids
   // (a deep-set eye's shine softer: a sharp one on a dark iris reads as a marble)
-  const eyeMat = kit.std({ map: eyeMap(F.iris, LOOKS[who].eyeShade), roughness: who === 'mage' ? 0.135 : LOOKS[who].eyeShade ? 0.2 : 0.08 });
+  const eyeMat = kit.std({ map: eyeMap(F.iris, LOOKS[who].eyeShade), roughness: F.mageFeatures ? 0.135 : LOOKS[who].eyeShade ? 0.2 : 0.08 });
   const shaded = !!LOOKS[who].eyeShade, lash = kit.std({ color: shaded ? 0x2e2016 : 0x1c120c, roughness: 0.9, side: DoubleSide });
   const eyes: Mesh[] = [];
   const eg = shapes.eye;
@@ -568,7 +568,7 @@ export function* headSteps(
   // hanging apart read as a wig's fringe)
   const capK = o.hair === 'mane' ? 1.8 : 1.3;
   const hk = o.hair === 'loose' || o.hair === 'mane' || o.hair === 'short' ? 2.4 : 2.1, hairCol = new Color().setRGB(L.hair[0] * hk, L.hair[1] * hk, L.hair[2] * hk, SRGBColorSpace);
-  const cards = kit.std({ color: hairCol, map: strandMap(true), alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, roughness: who === 'mage' ? 0.49 : o.hair === 'loose' ? 0.72 : o.hair === 'short' ? 0.78 : 0.62, vertexColors: true });
+  const cards = kit.std({ color: hairCol, map: strandMap(true), alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, roughness: F.mageFeatures ? 0.7 : o.hair === 'loose' ? 0.72 : o.hair === 'short' ? 0.78 : 0.62, vertexColors: true });
   bothSidesOut(cards);
   const hair: Mesh[] = [];
   const skullC = toGroup(0, 128, -12);
@@ -631,7 +631,7 @@ export function* headSteps(
     const m = (o as Mesh).material as Material | undefined;
     const shade = m?.userData.shade as { value: Vec4 } | undefined;
     if (!m || !shade) return;
-    shade.value.set(depth, full, gone, who === 'mage' ? 0 : 6);
+    shade.value.set(depth, full, gone, F.mageFeatures ? 0 : 6);
     noteChanged(m);
   });
   // (each material's colour as built, from the face's hair: the cards `hk` times it, the cap `capK` times, the tufts 1.2)
@@ -650,7 +650,7 @@ export function* headSteps(
 /** The hair's cap over the scalp, on the skin's grid (`loose` or swept), and the grid points the crop's tufts root on
  *  (`cropped`: on the scalp below a hat's band, from over the ears round the back). */
 function capGeometry(g: HeadGrid, who: FaceId, loose: boolean, cropped: boolean): { cap: Geometry; roots: number[] } {
-  const L = LOOKS[who];
+  const L = LOOKS[who], F = FACES[who];
   const W = g.nu + 1, pos = new Float32Array((g.nv + 1) * W * 3), uv = new Float32Array((g.nv + 1) * W * 2), keep = new Uint8Array((g.nv + 1) * W);
   const d = { x: 0, y: 0, z: 0 }, C = { x: 0, y: 0, z: 0 }, q = new Vec3(), roots: number[] = [];
   for (let j = 0; j <= g.nv; j++) for (let i = 0; i <= g.nu; i++) {
@@ -671,7 +671,7 @@ function capGeometry(g: HeadGrid, who: FaceId, loose: boolean, cropped: boolean)
     pos[k * 3] = q.x; pos[k * 3 + 1] = q.y; pos[k * 3 + 2] = q.z;
     uv[k * 2] = i / g.nu * 6; uv[k * 2 + 1] = j / g.nv * 3;
     keep[k] = sc > 0.85 ? 1 : 0;
-    if (cropped && sc > 0.5 && y < EYE.y + 32 && ha > 0.95) roots.push(k);
+    if (cropped && sc > 0.5 && y < EYE.y + (F.mageFeatures ? 61 : 32) && ha > 0.95) roots.push(k);
   }
   const idx: number[] = [];
   for (let j = 0; j < g.nv; j++) for (let i = 0; i < g.nu; i++) {
@@ -1001,7 +1001,7 @@ function looseLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
  * field). (Fewer locks standing well off a cap of combed fur read as a wig; and hung straight down from where they left the
  * head, all ending about the jaw, they made a bob over the ears.)
  */
-function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, out: Geometry[], F: FaceShape, drop: number, temple: number, mane = false): void {
+function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, out: Geometry[], F: FaceShape, drop: number, temple: number, mane = false, mage = false): void {
   // (`mane`: the locks run on past the nape to the collar and behind the ears down the neck, stand fuller off the head and
   // wave more along their length, as the mage's sheet's: swept to the nape, his read as a slick black helmet)
   const n = lod(mane ? 480 : 400, 120), V = Vec3, fall = mane ? 1 : 0;
@@ -1050,6 +1050,15 @@ function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
       const lift = lerp(1, top + layer * 2.5, sm(0, 0.4, t)) * (1 - 0.65 * sm(0.75, 1, t)) + 1.5 * wave * Math.sin(ph * 1.3 + t * Math.PI * 2 * wave) * sm(0.25, 0.6, t) + (4 + 3 * rng()) * (1 + fall * 0.6) * sm(0.9, 1, t);
       pts.push(surface(az, el, lift));
     }
+    if (mage) {
+      // Comb the temple locks over the helix before they turn down to the
+      // nape. The Sage's longer layers then fall behind the ears.
+      for (const p of pts) {
+        toFace(p, q);
+        const above = 143 - 0.023 * (q.z + 9) ** 2;
+        if (q.y < above && Math.abs(q.x) > 45) p.y += (above - q.y) * HEAD_MM;
+      }
+    }
     if (mane) hang(pts, skullC, ph);
     for (let k = 2; k <= N; k++) pushOut(pts[k], 1.5 + layer * 1.8);
     // (smoothed once: a point pushed out on its own would kink the lock)
@@ -1058,13 +1067,14 @@ function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
     const occ = pts.map((p) => { toFace(p, q); return 0.6 + 0.4 * sm(2, 24, clear(q.x, q.y, q.z)); });
     const occAt = (t: number) => { const f = t * (occ.length - 1), j = Math.min(occ.length - 2, Math.floor(f)); return lerp(occ[j], occ[j + 1], f - j); };
     const shade = (t: number) => tone * (0.7 + 0.3 * sm(0, 0.2, t)) * (0.8 + 0.07 * layer) * (1 + 0.2 * Math.sin(ph + t * Math.PI * 3)) * occAt(t);
-    const wm = w * HEAD_MM;
+    const wm = w * HEAD_MM * (mage ? 0.86 : 1);
     // (the strands' texture's body along the lock and its tip only at the end: stretched over the lock, its tip, a third
     // of it, narrowing and fading, was the back of the head, and the hair seemed to stop at the crown's back)
     const vAt = (t: number) => (t < 0.88 ? 0.7 * t / 0.88 : 0.7 + 0.3 * (t - 0.88) / 0.12);
     // (narrow at the root, so its end never shows as a block)
-    const card = hairCard(pts, (t) => wm * (0.35 + 0.65 * sm(0, 0.1, t)) * (1 - 0.4 * t ** 2), skullC, lod(40, 12), (rng() - 0.5) * 0.6, shade, undefined, vAt);
-    if (mane) massNormals(card, skullC);
+    const card = hairCard(pts, (t) => wm * (0.35 + 0.65 * sm(0, 0.1, t)) * (1 - 0.4 * t ** 2), skullC, lod(mage ? (mane ? 32 : 24) : 40, 12), (rng() - 0.5) * 0.6, shade, undefined, vAt);
+    if (mage) massNormals(card, skullC, mane ? 0.62 : 0.48);
+    else if (mane) massNormals(card, skullC);
     out.push(card);
   }
 }
@@ -1074,7 +1084,8 @@ function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
  *  the scalp on top and tousled, each running back over the head turned a random way from the comb's line, its tip lifting;
  *  `crop`'s tufts cover the back and the sides below them. Lit by the hair's mass (`massNormals`). */
 function shortLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, out: Geometry[], F: FaceShape, drop: number, temple: number, fringeLen = 1): void {
-  const n = lod(720, 180), V = Vec3, N = 9;
+  const scholar = F === FACES.mage;
+  const n = lod(scholar ? 920 : 720, scholar ? 220 : 180), V = Vec3, N = 9;
   const { dirOf, hairEl, clear, pushOut } = hairTools(surface, F, drop, temple), q = new V();
   const r = new V(), flow = new V(), end = new V(), d = new V(), pts: Vec3[] = [];
   const slerp = (A: Vec3, B: Vec3, t: number) => {
@@ -1084,7 +1095,11 @@ function shortLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
   for (let i = 0; i < n; i++) {
     const layer = i % 3, ph = rng() * Math.PI * 2, tone = 0.72 + rng() * 0.45;
     // (rooted anywhere from the hairline up, more of them towards the top, where the hair is longest)
-    const az0 = (rng() * 2 - 1) * Math.PI, e0 = hairEl(az0) + 0.01, el0 = lerp(e0, 1.5, Math.sqrt(rng()));
+    // Reserve the underlayer for the sides. Uniform roots biased toward the crown
+    // left a bare strip between the long locks and the short hairs above the ear.
+    const side = scholar && i % 5 < 2;
+    const az0 = side ? (i % 2 ? 1 : -1) * lerp(0.94, Math.PI, rng()) : (rng() * 2 - 1) * Math.PI;
+    const e0 = hairEl(az0) + 0.01, el0 = side ? e0 + 0.24 + rng() * 0.38 : lerp(e0, 1.5, scholar ? rng() : Math.sqrt(rng()));
     const topness = sm(0.55, 1.25, el0) * (1 - 0.5 * sm(2.2, 3, Math.abs(az0)));
     dirOf(az0, el0, r);
     // the comb's line: back over the head and down at the sides; along the front of the hairline forward instead, falling
@@ -1092,22 +1107,34 @@ function shortLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
     // it (tousled), the crown's every way
     const fringe = sm(1.2, 0.4, Math.abs(az0)) * sm(0.45, 0.1, el0 - e0) * (rng() < 0.7 ? 1 : 0);
     flow.set(-0.45 * fringe, -0.35 * (1 - topness) - 0.5 * fringe, lerp(-1, 1, fringe));
+    if (side) flow.set(0, -0.85, -0.8);
+    else if (scholar) flow.x -= 0.65 * topness + 0.95 * fringe;
     flow.addScaledVector(r, -r.dot(flow)).normalize();
     const crown = sm(1.0, 1.35, el0);
-    flow.applyAxisAngle(r, (rng() - 0.5) * (0.6 + 1.2 * topness + 2.5 * crown) * (1 - 0.6 * fringe));
+    flow.applyAxisAngle(r, (rng() - 0.5) * (scholar ? 0.5 + 0.7 * topness + 0.65 * crown : 0.6 + 1.2 * topness + 2.5 * crown) * (1 - 0.6 * fringe));
     // its length (mm): 18 to 30 at the sides, 40 to 65 on top; as an angle round the skull
     const R = surface(az0, el0, 0).distanceTo(skullC) / HEAD_MM, len = (lerp(26, 56, topness) + rng() * lerp(14, 30, topness)) * lerp(1, fringeLen, fringe);
     const ang = len / R;
     end.copy(r).multiplyScalar(Math.cos(ang)).addScaledVector(flow, Math.sin(ang)).normalize();
-    const top = 7 + 20 * topness + rng() * 7;
+    const top = side ? 2 + rng() * 3 : 7 + (scholar ? 16 : 20) * topness + rng() * 7;
     pts.length = 0;
     for (let k = 0; k <= N; k++) {
       const t = k / N;
       slerp(r, end, t);
       const az = Math.atan2(d.x, d.z), el = Math.asin(clamp(d.y, -1, 1));
       // (standing up off the root, lying along the head, the tip lifting off it again on top)
+      const tuck = scholar ? 1 - 0.56 * sm(1.95, 2.75, Math.abs(az)) * sm(0.3, 1, t) : 1;
       const lift = lerp(1, top * (1 - 0.6 * fringe) + layer * 2, sm(0, 0.35, t)) * (1 - (0.3 + 0.6 * fringe) * sm(0.6, 1, t)) + 5 * topness * (1 - fringe) * sm(0.7, 1, t) + 1.2 * Math.sin(ph + t * 5);
-      pts.push(surface(az, el, lift));
+      pts.push(surface(az, el, lift * tuck));
+    }
+    if (scholar) {
+      // Tuck the lower locks behind the ear. Projecting them out from the
+      // cartilage leaves a second fringe hanging off the side of the head.
+      for (const p of pts) {
+        toFace(p, q);
+        const above = 137 - 0.03 * (q.z + 10) ** 2;
+        if (q.y < above) p.y += (above - q.y) * HEAD_MM;
+      }
     }
     for (let k = 2; k <= N; k++) pushOut(pts[k], 1.2 + layer * 1.5);
     for (let k = 1; k < pts.length - 1; k++) pts[k].lerp(new V().addVectors(pts[k - 1], pts[k + 1]).multiplyScalar(0.5), 0.3);
@@ -1115,9 +1142,9 @@ function shortLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
     const occ = pts.map((p) => { toFace(p, q); return 0.6 + 0.4 * sm(2, 20, clear(q.x, q.y, q.z)); });
     const occAt = (t: number) => { const f = t * (occ.length - 1), j = Math.min(occ.length - 2, Math.floor(f)); return lerp(occ[j], occ[j + 1], f - j); };
     const shade = (t: number) => tone * (0.68 + 0.32 * sm(0, 0.3, t)) * (0.82 + 0.08 * layer) * occAt(t);
-    const wm = (12 + rng() * 8 + 6 * topness) * HEAD_MM;
+    const wm = (scholar ? 9 + rng() * 5 + 3 * topness : 12 + rng() * 8 + 6 * topness) * HEAD_MM;
     const vAt = (t: number) => (t < 0.8 ? 0.7 * t / 0.8 : 0.7 + 0.3 * (t - 0.8) / 0.2);
-    const card = hairCard(pts, (t) => wm * (0.4 + 0.6 * sm(0, 0.15, t)) * (1 - 0.55 * t ** 2), skullC, lod(14, 6), (rng() - 0.5) * 0.8, shade, undefined, vAt);
+    const card = hairCard(pts, (t) => wm * (0.4 + 0.6 * sm(0, 0.15, t)) * (1 - 0.55 * t ** 2), skullC, scholar ? (side ? lod(5, 3) : lod(10, 5)) : lod(14, 6), (rng() - 0.5) * 0.8, shade, undefined, vAt);
     massNormals(card, skullC);
     out.push(card);
   }
@@ -1239,6 +1266,7 @@ function earSeat(F: FaceShape, sx: number): (v: number, u: number) => number {
  * head at the ear canal, its top tilted back and its back edge standing off the head.
  */
 function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
+  const folded = F.mageFeatures;
   const rd = F.earRound ?? 0, sc = F.earScale ?? 1;
   // (more rings for a rim rolled round, more steps round a rounded outline: over one its edge was a step, round 40 a
   // polygon)
@@ -1246,7 +1274,7 @@ function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
   // the side of the head at the ear canal
   let sx = 40;
   while (sx < 90 && headSDF(sx, 97, 0, F) < 0) sx += 0.5;
-  const tilt = 0.26, flare = F.earFlare ?? 0.5, cu = -8 * sc, cv = 3 * sc;
+  const tilt = folded ? 0.18 : 0.26, flare = F.earFlare ?? 0.5, cu = -8 * sc, cv = 3 * sc;
   const seat = earSeat(F, sx);
   // (`floor`: the least a point stands off the head's skin, mm: a rounded ear's bowl sank into the head, the skin
   // showing through as a hole)
@@ -1275,13 +1303,28 @@ function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
       h -= (7.5 - 2.5 * rd) * Math.max(0, 1 - rho / 0.5) ** 1.4 * (1 + 0.25 * win(deg, 330, 30, 30));
       h += 3.4 * bump(rho, 0.5, 1.02) * tragus;
       h += 1.2 * lobe * sm(0.3, 0.8, rho);
-      const u = cu + Math.cos(a) * R, vv = cv + Math.sin(a) * R, th = thick * (1 + 0.6 * lobe);
+      const vv = cv + Math.sin(a) * R;
+      const u = cu + Math.cos(a) * R * (folded ? 0.64 + 0.27 * sm(-25, 11, vv) : 1);
+      const th = thick * (1 + 0.6 * lobe);
+      if (folded) {
+        // Narrow lobe, open helix and a forked antihelix. Give the concha an
+        // off-centre floor so the folds don't converge on a circular dimple.
+        const ridge = (d: number, width: number) => Math.exp(-((d / width) ** 2));
+        const rim = win(deg, 24, 249, 52);
+        const stem = ridge(u + 16 - 0.014 * (vv - 2) ** 2, 3.4) * sm(-16, -7, vv) * sm(23, 10, vv);
+        const fork = ridge(vv - 11 + (u + 11) * 0.55, 2.6) * sm(-17, -11, u) * sm(0, -7, u);
+        const bowl = ridge(u + 6, 7) * ridge(vv + 1, 9);
+        h = 2.8 * ridge(rho - 0.9, 0.105) * rim + 2.5 * stem + 1.8 * fork
+          - 3.2 * bowl + 2.7 * ridge(u - 1, 3.7) * ridge(vv, 5)
+          + 2.1 * ridge(vv + 18, 8) * ridge(u + 8, 7);
+      }
       // (a rolled rim: the front and the back curling round to meet at the outer edge, not a flat band between them)
       const roll = rd * sm(0.86, 1, rho) ** 1.5 * th * 0.45;
       place(u, vv, h - roll, v, rd ? 1 : -Infinity); front.push(v.x, v.y, v.z);
       place(u, vv, h - th + roll, v); backP.push(v.x, v.y, v.z);
       // (occlusion: deep in the bowl, the back against the head; all of it in the hair's shade, the top most)
-      const k = ao ? 1 - (0.55 + 0.1 * sm(-10, 25, vv) + 0.2 * sm(0, -6, h)) : 1, kb = k * (1 - 0.45 * ao);
+      const k = folded ? 0.73 - 0.11 * sm(-10, 28, vv) - 0.36 * sm(0, -3, h) + 0.13 * sm(0, 3, h)
+        : ao ? 1 - (0.55 + 0.1 * sm(-10, 25, vv) + 0.2 * sm(0, -6, h)) : 1, kb = k * (1 - 0.45 * ao);
       cf.push(k ** 0.8, k, k ** 1.05); cb.push(kb ** 0.8, kb, kb ** 1.05);
     }
   }
@@ -1303,6 +1346,7 @@ function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
   if (ao) g.setAttribute('color', floats([...cf, ...cb], 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  if (folded) weldNormals(g, W);
   return g;
 }
 
@@ -1463,7 +1507,7 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
         ? neckCord(Math.abs(Math.sin(a)) * rx, yf, (F.neckBack ?? -8) + Math.cos(a) * rz, F)
         : 3 * up * Math.exp(-(((ang - lerp(0.45, 1.3, t)) / 0.28) ** 2));
       // (under a column neck's seam, wholly)
-      const adam = (who === 'mage' ? 2 : 5) * up * Math.exp(-((a / 0.3) ** 2)) * (C ? Math.exp(-(((yf + 62) / 12) ** 2)) : Math.exp(-(((t - 0.55) / 0.16) ** 2)));
+      const adam = (F.mageFeatures ? 2 : 5) * up * Math.exp(-((a / 0.3) ** 2)) * (C ? Math.exp(-(((yf + 62) / 12) ** 2)) : Math.exp(-(((t - 0.55) / 0.16) ** 2)));
       pos.push(Math.sin(a) * (rx + scm + cross) * HEAD_MM, y, (cz + Math.cos(a) * (rz + scm + adam + cross)) * HEAD_MM);
       posN.push(Math.sin(a) * (rx + scm) * HEAD_MM, y, (cz + Math.cos(a) * (rz + scm + adam)) * HEAD_MM);
       // (moving with the head from a little below the seam, as the head's skin there does; bending under that)
@@ -1478,12 +1522,12 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
   g.computeVertexNormals();
   weldNormals(g, W);
   g.setAttribute('position', floats(pos, 3));
-  if (who === 'mage') neckNormals(g, F, len);
+  if (F.mageFeatures) neckNormals(g, F, len);
   // (a column neck's share of the head's motion, round it: the two skins stay matched at the seam as the head turns)
   if (C) g.setAttribute('skinK', floats(share, 1));
   const mat = plainSkin(kit, who);
   // Use the same byte values as the face's sRGB paint at the join.
-  if (who === 'mage') {
+  if (F.mageFeatures) {
     const [r, g, b] = LOOKS[who].skin.map(c => Math.round(c * PLAIN_SKIN * 255) / 255);
     mat.color.setRGB(r, g, b, SRGBColorSpace);
   }
