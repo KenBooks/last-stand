@@ -5,7 +5,7 @@ import { additive } from '../core/materials';
 import { canvasOf, ctx2d, textureFromCanvas } from '../core/textures';
 import { clamp, makeFbm, TAU } from '../util';
 
-type Form = 'splinter' | 'corona' | 'flame' | 'flare' | 'cyclone' | 'veil' | 'charge' | 'petals';
+type Form = 'splinter' | 'corona' | 'flame' | 'flare' | 'cyclone' | 'veil' | 'petals';
 const cache = new Map<Form, Geometry>();
 
 export function streamers(form: Form): Geometry {
@@ -104,16 +104,6 @@ export function streamers(form: Form): Geometry {
         const w = Math.sin(Math.PI * t), high = i % 2 === 0;
         return [i * TAU / 8 + t * 1.25 - 0.09 * w, 0.22 + w * (high ? 0.53 : 0.72), t * (high ? 1.88 : 1.08),
           0.06 * w, w * 0.045, 0, 4, 2.3, 0.68];
-      });
-      break;
-    case 'charge':
-      // Paired leaders fork out of the crystal, white at their roots,
-      // thinning into blue-violet at the extremes.
-      ribbon(10, 6, (i, t) => {
-        const w = Math.sin(t * Math.PI), jag = Math.sin(47 * i + t * 43);
-        return [i * TAU / 6 + 1.9 * t + jag * 0.36, t * 0.68,
-          (i % 2 ? 1 : -1) * (w * 0.28 + jag * 0.12), w * 0.16, 0.02, w * 0.047,
-          0.45 + 2.8 * (1 - t) ** 3, 0.52 + 2.5 * (1 - t), 5.3];
       });
       break;
   }
