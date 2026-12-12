@@ -726,7 +726,8 @@ async function warmAtOnce(need: Need, parts: Part[], progress: (share: number) =
  * a 143 Hz screen, where the queue behind it keeps to 2 ms a frame (from play, "should start above 100 FPS"; trace
  * Z7FP-MNKT, `npm run stalls -- --scenario boot --warm-behind --js`).
  */
-const behindSlice = (): number => (isReadying() || hallOpen() ? BAR_SLICE_MS : BEHIND.ms);
+// Leave the live village most of the frame, including while the room walk is active.
+const behindSlice = (): number => (isReadying() || hallOpen() ? BAR_SLICE_MS : Math.min(0.5, BEHIND.ms));
 
 /** when `inSlices` last let the page go */
 let sliceFrom = 0;

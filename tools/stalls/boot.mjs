@@ -148,7 +148,7 @@ async function warmedBehind(page) {
  *  (`picture.end`, the film's sheets beside it), taken at the CPU's full speed (`setRate`: slowed ten times, the page
  *  painted none within Playwright's 30 s) and slowed again after. */
 async function bootTraced(browser, page, url, visit, options, picture, setRate) {
-  const trace = await startTrace(browser, { js: options.js, angle: options.angle, dawn: options.dawn });
+  const trace = options.bootTime ? null : await startTrace(browser, { js: options.js, angle: options.angle, dawn: options.dawn });
   const film = options.film ? await startFilm(page, { full: options.filmLogo }) : null;
   const uncover = options.covered ? await coverWindow(page) : null;
   await visit.load(page, url);
@@ -163,7 +163,7 @@ async function bootTraced(browser, page, url, visit, options, picture, setRate) 
   // (watched as long again after the choice, before Start is pressed: what the choice holds up is its own phase)
   if (await page.evaluate(chooseIfAsked, options.hero)) await page.waitForTimeout(options.seconds * 1000);
   let left = null;
-  if (leftCold(visit, options)) left = (await page.evaluate(fightWarm)) ? 'warm' : 'cold';
+  if (options.bootTime || leftCold(visit, options)) left = (await page.evaluate(fightWarm)) ? 'warm' : 'cold';
   else {
     if (staysBehind(visit, options)) left = await warmedBehind(page);
     else if (changesHero(visit, options)) await hallOpened(page);
@@ -177,7 +177,7 @@ async function bootTraced(browser, page, url, visit, options, picture, setRate) 
   if (options.read) writeFileSync(picture.read, `${JSON.stringify(await page.evaluate(options.read), null, 1)}\n`);
   const builds = options.builds ? await page.evaluate(readBuilds) : null;
   const record = await page.evaluate(stopBootRecording);
-  const events = await trace.stop();
+  const events = trace ? await trace.stop() : [];
   const shots = film ? await film.stop() : [];
   await setRate(1);
   await viewForPicture(page, options.view);
@@ -192,6 +192,7 @@ async function bootTraced(browser, page, url, visit, options, picture, setRate) 
     : null;
   const held = screen?.held.map((gap) => gap.window) ?? [];
   const findings = analyzeBoot(record, events, MARK, options.sourceOf, options.listed, held);
+  findings.bootTime = options.bootTime;
   if (screen) screen.held.forEach((gap, index) => { gap.work = findings.heldWork[index]; });
   if (builds) {
     const bySteps = buildsBySteps(builds, findings.steps);

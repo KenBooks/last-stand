@@ -46,7 +46,7 @@ test('fills in the defaults', () => {
     links: false,
     before: null,
     read: null,
-    coldReturn: false, restart: false, covered: false,
+    bootTime: false, coldReturn: false, restart: false, covered: false,
     warmBehind: false,
     changeHero: false,
     returning: false,
@@ -129,4 +129,12 @@ test('a function to break down samples the JS', () => {
   const options = readOptions(['--scenario', 'lobby', '--js-under', '_renderObjectDirect']);
   assert.equal(options.js, true);
   assert.equal(options.jsUnder, '_renderObjectDirect');
+});
+
+test('boot-time measures a boot without implying a GPU trace or budgets', () => {
+  const boot = ['--scenario', 'boot', '--boot-time'];
+  assert.equal(readOptions(boot).bootTime, true);
+  assert.throws(() => readOptions(['--boot-time']), /boot-time/);
+  assert.throws(() => readOptions([...boot, '--js']), /boot-time/);
+  assert.throws(() => readOptions([...boot, '--most-gpu-wait', '25']), /boot-time/);
 });

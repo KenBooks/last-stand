@@ -337,7 +337,10 @@ export function drawRust(scene: World, camera: PerspectiveCamera, time: number, 
   } else {
     bridge.draw(scene, camera, time, renderer, grade);
     const budget = RUST.loaded ? TUNE.ahead : TUNE.aheadLoading;
-    if (budget > 0) bridge.ahead.walk(scene, budget);
+    // Leave headroom for the camera move and the first village frames. A 2 ms walk
+    // plus 2 ms of spare hero construction consumed most of a 144 Hz frame.
+    const entering = RUST.loaded && RUST.backend === 'webgpu' && loadedFrames < 360;
+    if (budget > 0) bridge.ahead.walk(scene, entering ? Math.min(0.5, budget) : budget);
   }
   shown?.();
   if (RUST.frames++ === 0) RUST.boot.firstFrameMs = perfClock.now() - began;
