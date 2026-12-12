@@ -19,6 +19,7 @@ import { fitArm, solveArm, type ArmResult, recall, remembered, type ArmMemory } 
 import { bodyShape, clampWrist, GRIPPED_FLEXION } from './anatomy';
 import { curve, PoseFade, type Keys } from './motion';
 import { buildFlask, drink, drinkUp, holdFlask, DRINK_SHEATHED } from './flask';
+import { backcloth, fittings, guardHairs, sun } from './warriorDress';
 import { taperTube, twist, plate, edgeTube, strap, belt, buckle, stud, disc, furTufts, furTuftsSteps, Skirt, SkirtLimbs, armOffThigh, merge, scaleUV, lod, type SurfaceFn, type JointPoint } from './armor';
 import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { NECKLINE_BACK, onTunic, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
@@ -660,8 +661,8 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // and horizon of a night sky turn it black: a cool rim of light on its bevels keeps the steel readable
   const bladeM = kit.rim({ color: 0xa9adb5, metalness: 0.92, roughness: 1, ...tex(steelMaps(), 1, 0.8), roughnessMap: null }, 0x9aa8c0, 0.3);
   const darkSteel = kit.std({ color: 0x5b5f68, metalness: 0.9, roughness: 1, ...tex(steelMaps(), 1, 0.6) });
-  const brass = kit.std({ color: 0xb08a4a, metalness: 1, roughness: 0.38 });
-  const leather = kit.std({ color: 0x4e3222, roughness: 1, ...tex(leatherMaps(), 1, 1.2) });
+  const brass = kit.std({ color: 0xe4af60, metalness: 0.8, roughness: 0.38 });
+  const leather = kit.std({ color: 0x673425, roughness: 1, ...tex(leatherMaps(), 1, 1.2) });
   const leatherDark = kit.std({ color: 0x2c1d14, roughness: 1, ...tex(leatherMaps(), 1, 1.2) });
   // the trousers' hide: lighter than the straps over it and lit at its edges, so a leg's shape reads against the dark
   // (in the straps' own near-black a leg was a flat silhouette, #520)
@@ -729,6 +730,13 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // crosses the wrap's top a few mm under its surface, and showed through it there as a row of teeth)
   S.add(belt(0.173, 0.153, 0.246, 0.032, 0.012), leather, j.spine);
   yield;
+  // Piped edges and a double row of brass keepers over the russet waist wrap.
+  for (const [y, g] of [[0.219, 0.006], [0.098, 0]] as const) {
+    S.add(belt(0.166 + g, 0.143 + g, y, 0.004, 0.002, 0, 14), brass, j.spine);
+  }
+  for (const side of [-1, 1]) for (const y of [0.19, 0.125]) {
+    S.add(buckle(0.037, 0.046, 0.005), brass, j.spine, [side * 0.078, y, y > 0.15 ? 0.135 : 0.13], [0, side * 0.5, 0]);
+  }
   // rivets along each band
   const studs: Geometry[] = [];
   const studAt = (p: Vec3, n: Vec3, r: number) => {
@@ -739,16 +747,22 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   };
   for (const [y, g] of [[0.19, 0.006], [0.125, 0]] as const) for (let k = 0; k < 14; k++) {
     const a = (k / 14 - 0.5) * 2.6;
-    studAt(V(Math.sin(a) * (0.165 + g), y - 0.02, Math.cos(a) * (0.142 + g)), V(Math.sin(a), 0, Math.cos(a)), 0.005);
+    studAt(V(Math.sin(a) * (0.17 + g), y - 0.02, Math.cos(a) * (0.147 + g)), V(Math.sin(a), 0, Math.cos(a)), 0.005);
     yield;
   }
   S.add(merge(studs.splice(0)), brass, j.spine);
   yield;
   // the breastplate, engraved across the front (projected straight on), and a plain back plate
-  const bp = plate(breast, 28, 14, 0.008);
+  const bp = plate(breast, 28, 14, 0);
   projectUV(bp, steelRegion('chest'), (x, y) => [(x + 0.22) / 0.44, (y + 0.12) / 0.42]);
-  A.add(bp, cuirass, j.chest);
-  A.add(plate(back, 20, 10, 0.008), cuirassBack, j.chest);
+  const finish = { brass, steel: plateM, dark: darkSteel, leather, cloth };
+  const shell = new Sculpt(), hauberk = new Sculpt();
+  shell.add(bp, cuirass, j.chest);
+  shell.add(plate(back, 20, 10, 0), cuirassBack, j.chest);
+  hauberk.add(scaleUV(plate(breast, 22, 10, 0), 3, 2), mail, j.chest);
+  hauberk.add(scaleUV(plate(back, 20, 10, 0), 3, 2), mail, j.chest);
+  const shells = shell.build(), links = hauberk.build();
+  backcloth(A, j.chest, back, finish);
   A.add(edgeTube(breast, 'v1', 0.008, 28), plateM, j.chest);
   A.add(edgeTube(back, 'v1', 0.008, 20), plateM, j.chest);
   for (let k = 0; k <= 16; k++) {
@@ -766,14 +780,17 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const pts: Vec3[] = [V(s * 0.1, 0.27, -0.1), V(s * 0.115, 0.29, -0.02), V(s * 0.105, 0.25, 0.09)];
     for (let k = 0; k <= 6; k++) { const t = k / 6; pts.push(onPlate(lerp(s * 0.1, -s * 0.16, t), lerp(0.2, -0.04, t), 0.004)); }
     A.add(strap(pts, 0.04, 0.007), leather, j.chest);
-    const mid = onPlate(s * -0.01, 0.1, 0.012);
-    A.add(buckle(0.05, 0.05), plateM, j.chest, mid.toArray(), [0, 0, s * 0.62]);
+    for (const k of [3, 7]) A.add(stud(0.005), brass, j.chest, pts[k].clone().add(V(0, 0, 0.005)).toArray());
     yield;
   }
-
+  const pin = new Sculpt();
+  pin.add(disc(0.037, 0.012, 16), darkSteel, j.chest, onPlate(0, 0.11, 0.017).toArray());
+  pin.add(sun(0.036, 0.011, 16), brass, j.chest, onPlate(0, 0.11, 0.025).toArray());
+  pin.add(stud(0.012), brass, j.chest, onPlate(0, 0.11, 0.025).toArray());
   yield;
+  const clasp = pin.build();
   // --- fur collar round the neck and over the shoulder tops
-  const collar = yield* furTuftsSteps(rng, 280, (i, o) => {
+  const collar = yield* furTuftsSteps(rng, 130, (i, o) => {
     // (rooted on the gambeson's shoulders as they slope: on a ring round the old barrel's top, the tufts before and
     // behind the neck stood in the air off shoulders that are thin front to back)
     // (and only on cloth that stays with the chest: rooted where the cloth round an armhole goes up with a raised arm,
@@ -788,8 +805,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     }
     const sa = Math.sin(a), ca = Math.cos(a);
     o.d.set(sa, 0.5 + rng() * 0.5, ca);
-  }, 0.06, 0.011);
+  }, 0.044, 0.017);
   S.add(collar, furM, j.chest);
+  yield* guardHairs(kit, S, j.chest);
   yield;
   // a high collar of the gambeson inside the fur, round the neck as the tunic's neckline is (centred on the chest, his
   // neck came out through it behind), and the neck; drawn in at its top's sides to the neck's own section, which is narrower
@@ -818,8 +836,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     };
     const lames = [lame(0.14, -0.35, 0.0, -0.01), lame(0.135, -0.05, 0.45, 0), lame(0.13, 0.35, 1.45, 0.01)];
     for (const [i, L] of lames.entries()) {
-      A.add(plate(L, 18, 6, 0.007), i === 2 ? plateM : darkSteel, sh);
-      A.add(edgeTube(L, 'v0', 0.006, 18), plateM, sh);
+      A.add(plate(L, 16, 5, 0.007), i === 2 ? plateM : darkSteel, sh);
+      A.add(edgeTube(L, 'v0', 0.005, 16), brass, sh);
+      A.add(plate((u, v, o) => L(u, 0.105 + v * 0.078, o).multiplyScalar(1.014), 16, 1, 0), brass, sh);
     }
     const md = disc(0.04, 0.014);
     projectUV(md, steelRegion('disc'), (x, y) => [(x / 0.04 + 1) / 2, (y / 0.04 + 1) / 2]);
@@ -850,8 +869,6 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     H.add(scaleUV(lathe([[0.052, -0.26], [0.06, -0.2], [0.066, -0.1], [0.07, -0.05], [0.068, -0.035]], 16), 2, 1), leather, el);
     // its top closed under the elbow's fur (through the eyes, with the fur hidden, it would show open)
     H.add(shapes.circle(0.069, 16).rotateX(-Math.PI / 2), leather, el, [0, -0.037, 0]);
-    const vb: SurfaceFn = (u, v, out) => { const a = (u - 0.5) * 1.8, y = lerp(-0.24, -0.06, v), r = 0.066 + 0.01 * sm(-0.24, -0.08, y) + 0.004; return out.set(s * Math.cos(a) * r, y, Math.sin(a) * r); };
-    H.add(plate(vb, 10, 8, 0.005), plateM, el);
     for (const y of [-0.09, -0.2]) H.add(belt(0.072, 0.072, y, 0.018, 0.006, 0, 14), leatherDark, el);
     // the glove's cuff: from under the bracer down over the wrist into the palm, following the hand, so the hand joins the forearm (the bracer ends above the wrist)
     // (flattened as the palm is, its end inside it: round, a 7 cm tube's rim stood out of a 3 cm palm)
@@ -916,13 +933,20 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const foot = [V(0, -0.028, -0.05), V(0, -0.03, 0.04), V(0, -0.037, 0.14), V(0, -0.046, 0.21)];
     S.add(scaleUV(taperTube(foot, (t) => 0.05 - 0.02 * t * t, 12, 12), 1, 2), leather, an, [0, 0, 0], [0, 0, 0], [1.12, 0.82, 1]);
     S.add(taperTube(foot.map((p) => V(0, 0, p.z)), (t) => 0.056 - 0.02 * t * t, 12, 12), leatherDark, an, [0, -0.064, 0], [0, 0, 0], [1.15, 0.2, 1.04]);
-    S.add(shapes.sphere(0.047, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), plateM, an, [0, -0.042, 0.165], [0.5, 0, 0], [1.1, 0.9, 1.3]);
+    const toe: SurfaceFn = (u, v, p) => {
+      const a = Math.PI * u, r = 0.056 - 0.013 * v - 0.042 * v ** 12;
+      return p.set(Math.cos(a) * r, -0.06 + r * Math.sin(a) * 1.02, 0.117 + 0.113 * v);
+    };
+    S.add(plate(toe, 10, 9, 0, undefined, V(0, -0.06, 0.17)), darkSteel, an);
+    S.add(edgeTube(toe, 'v0', 0.003, 10), brass, an);
     yield;
   }
 
   yield;
   // --- below the belt: a mail skirt with leather tassets over it
   S.add(belt(0.168, 0.145, 0.01, 0.06, 0.012), leather, j.spine);
+  S.add(shapes.torus(0.046, 0.004, 5, 24), brass, j.spine, [0, 0.01, 0.159]);
+  S.add(sun(0.04, 0.011, 12), brass, j.spine, [0, 0.01, 0.161]);
   const bk = disc(0.046, 0.016);
   projectUV(bk, steelRegion('disc'), (x, y) => [(x / 0.046 + 1) / 2, (y / 0.046 + 1) / 2]);
   S.add(bk, engraved, j.spine, [0, 0.01, 0.152]);
@@ -975,6 +999,14 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       const tf: SurfaceFn = (u, v, out) => { const x = (u - 0.5) * 0.12, yb = -0.3 + k * 0.04 + 0.03 * (2 * u - 1) ** 2; return out.set(x, lerp(yb, 0, v), 0.012 * Math.sin(u * Math.PI)); };
       const ta = new Sculpt();
       ta.add(plate(tf, 6, 8, 0.008, undefined, V(0, -0.15, -0.1)), leather, g);
+      for (const row of [0.15, 0.26]) {
+        const seam: SurfaceFn = (u, v, p) => {
+          tf(u, row + 0.16 * Math.abs(u - 0.5) + v * 0.034, p);
+          p.z += 0.003;
+          return p;
+        };
+        ta.add(plate(seam, 6, 1, 0, undefined, V(0, -0.15, -0.1)), brass, g);
+      }
       ta.add(edgeTube(tf, 'v0', 0.004, 8, 0.02), leatherDark, g);
       for (let q = 0; q < 4; q++) { const p = tf(0.2 + q * 0.2, 0.85, new Vec3()); ta.add(stud(0.006), plateM, g, [p.x, p.y, p.z + 0.008]); }
       ta.build();
@@ -1022,7 +1054,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     const ring = (el: (a: number) => number, lift: number, n: number) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2 - Math.PI; return shell(a, el(a), lift); });
     // a rolled rim, the brow band over it, four bands meeting at the crown and a rivet on top
     const rim = ring(rimEl, 1, 48);
-    h.add(taperTube([...rim, rim[0]], () => 0.0055, lod(96, 48), 6), plateM, helm);
+    h.add(taperTube([...rim, rim[0]], () => 0.0055, lod(80, 40), 6), brass, helm);
     h.add(strap(ring((a) => rimEl(a) + 0.13, 0, 48), 0.032, 0.0035, true, out, 96), darkSteel, helm);
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2;
@@ -1180,21 +1212,15 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     w.add(scaleUV(shapes.cylinder(0.33, 0.33, 0.03, 36), 2, 2), wood, shield, [0, 0, 0], [Math.PI / 2, 0, 0]);
     w.add(scaleUV(shapes.cylinder(0.315, 0.315, 0.006, 36), 2, 2), paint, shield, [0, 0, 0.016], [Math.PI / 2, 0, 0]);
     // plank seams
-    for (const x of [-0.2, -0.1, 0, 0.1, 0.2]) { const h = 2 * Math.sqrt(0.315 ** 2 - x * x); w.add(shapes.box(0.004, h, 0.004), leatherDark, shield, [x + 0.05, 0, 0.019]); }
+    for (const x of [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25]) { const h = 2 * Math.sqrt(0.315 ** 2 - x * x); w.add(shapes.box(0.004, h, 0.004), leatherDark, shield, [x, 0, 0.019]); }
     w.add(shapes.torus(0.325, 0.02, 8, 40), plateM, shield, [0, 0, 0.01]);
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; w.add(stud(0.01), plateM, shield, [Math.cos(a) * 0.29, Math.sin(a) * 0.29, 0.018]); }
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; w.add(stud(0.01), brass, shield, [Math.cos(a) * 0.29, Math.sin(a) * 0.29, 0.018]); }
     w.add(lathe([[0.1, 0], [0.098, 0.015], [0.08, 0.035], [0.05, 0.055], [0.001, 0.065]], 20), plateM, shield, [0, 0, 0.015], [Math.PI / 2, 0, 0]);
+    w.add(sun(0.28, 0.085, 16), plateM, shield, [0, 0, 0.024]);
+    w.add(shapes.torus(0.103, 0.006, 5, 26), brass, shield, [0, 0, 0.03]);
     w.build();
-    // four iron straps radiating from the boss
-    const bars = new Sculpt();
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + Math.PI / 4;
-      bars.add(shapes.box(0.035, 0.18, 0.008), darkSteel, shield, [Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0.021], [0, 0, a - Math.PI / 2]);
-      bars.add(stud(0.008), plateM, shield, [Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.025]);
-      bars.add(stud(0.008), plateM, shield, [Math.cos(a) * 0.26, Math.sin(a) * 0.26, 0.025]);
-    }
-    bars.build();
   }
+  const worn = yield* fittings(j, kit, handL, helm, shield, finish);
   const palm = joint(shield, 0, 0, 0.1);
 
   yield;
@@ -1207,7 +1233,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // two-hander's by its right)
   const eyesR = new ViewFade(), eyesL = new ViewFade();
   const clothes = S.build(), gloves = H.build(), sleeves = B.build(), plates = A.build();
-  const harness: Node[] = [...plates, skirtMesh, ...tassets.map((t) => t.g)];
+  const harness: Node[] = [...plates, ...shells, ...links, ...clasp, skirtMesh, ...tassets.map((t) => t.g)];
   const furs = [...clothes, ...plates, ...gloves].filter((m) => m.material === furM).map((m) => { m.userData.fur = true; return new FurSway(m, furM); });
   const elbowFur = [j.elbowL, j.elbowR].flatMap((e) => e.children.filter((c) => c.userData.fur));
   yield;
@@ -1218,7 +1244,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     .add('offhand', [...[...offWeapons.values()].map((w) => w.group), shield])
     .add('head', [helm])
     .add('chest', harness)
-    .add('hands', gloves)
+    .add('ring', worn.parts('ring'))
+    .add('amulet', worn.parts('amulet'))
+    .add('hands', [...gloves, ...worn.parts('hands')])
     .add('hands', [handL.glove, handR.glove], { inPlace: true });
   /** a hands item worn (the elbows' fur is the bracers') */
   let gloved = true;
@@ -1314,6 +1342,11 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     // (a cropped look's tufts under the helm too)
     helm.visible = gear.helm; for (const m of [...head.hair, ...(head.crop ? [head.crop] : [])]) m.visible = !gear.helm;
     for (const o of harness) o.visible = gear.chest;
+    const mailCoat = gear.bases?.chest === 'Hauberk';
+    for (const o of shells) o.visible = gear.chest && !mailCoat;
+    for (const o of links) o.visible = gear.chest && mailCoat;
+    for (const o of clasp) o.visible = gear.chest && (!gear.bases?.amulet || gear.bases.amulet === 'Choker');
+    worn.set(gear);
     gloved = gear.hands;
     for (const o of gloves) o.visible = gloved;
     for (const o of sleeves) o.visible = !gloved;

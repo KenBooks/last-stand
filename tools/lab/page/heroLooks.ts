@@ -453,9 +453,9 @@ async function iconOn(tile: Tile, item: Item): Promise<void> {
 /** Render the same mounts from the same angles on both sides of an A/B.
  * Walk every base, going through inventory data even for jewellery. */
 async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
-  const id = 'mage', cls = CLASSES[id];
   const scene = studio(true), player = lab.player;
-  if (player.cls.id !== id) throw new Error('use --class mage with --wardrobe');
+  const id = player.cls.id, cls = CLASSES[id];
+  if (id !== 'mage' && id !== 'warrior') throw new Error('use --class mage or warrior with --wardrobe');
   const root = player.model.root, home = root.parent, j = player.model.joints!, original = player.gear;
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   const slots = ['weapon', 'offhand', 'head', 'chest', 'hands', 'amulet', 'ring'] as const;
@@ -470,12 +470,13 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
     for (let i = 0; i < sets; i++) {
       const entries = slots.map(slot => {
         const bases = basesFor(slot, cls);
-        const base = jewelry && slot === 'chest' ? 'Robes' : jewelry && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
+        const base = jewelry && id === 'mage' && slot === 'chest' ? 'Robes' : jewelry && id === 'mage' && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
         const rarity = jewelry && (slot === 'amulet' || slot === 'ring') ? rarities[i] : 'common';
-        return [slot, makeItem({ cls, slot, base, rarity, school: slot === 'weapon' ? 'arcane' : undefined })] as const;
+        return [slot, makeItem({ cls, slot, base, rarity, school: id === 'mage' && slot === 'weapon' ? 'arcane' : undefined })] as const;
       });
       const names = entries.map(([, item]) => item.base);
       const equipped = Object.fromEntries(entries);
+      if (id === 'warrior' && gearOf(cls, equipped).twoHanded) { delete equipped.offhand; names[1] = 'Two-handed'; }
       if (jewelry) { delete equipped.weapon; delete equipped.offhand; }
       player.gear = gearOf(cls, equipped);
       player.model.setGear?.(player.gear);
@@ -493,7 +494,8 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
       ] : [
         { name: names[0], camera: cameraOn(figureBox(player).expandByScalar(0.17), [0.16, 0.06, 1]) },
         { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.11, 0.13, 0.22), [0, 0, 1]) },
-        { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), [1, -0.1, 0.18]) },
+        { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), player.gear.shield ? [-0.55, 0.18, -1] : [1, -0.1, 0.18]) },
+        id === 'warrior' ? { name: names[1], camera: cameraOn(frame(j.chest, 0, 0.14, 0, 0.35), [0, 0.08, -1]) } :
         { name: names[1], camera: cameraOn(frame(j.hips, 0.155, -0.12, -0.09, 0.263), [0.72, 0.05, -1]) },
       ]);
       if (jewelry) {

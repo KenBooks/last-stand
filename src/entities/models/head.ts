@@ -135,7 +135,7 @@ function skinGeometry(g: HeadGrid, who: FaceId): Geometry {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   weldNormals(geo, W);
-  if (FACES[who].mageFeatures) neckNormals(geo, FACES[who], 0);
+  if (FACES[who].mageFeatures || who.startsWith('warrior')) neckNormals(geo, FACES[who], 0);
   return geo;
 }
 
@@ -917,7 +917,7 @@ function hairTools(surface: Head['surface'], F: FaceShape, drop: number, temple:
 const BACK_END = -92, BACK_SPREAD = 42;
 
 function looseLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, out: Geometry[], F: FaceShape, drop: number, temple: number): void {
-  const n = lod(460, 130), PART = 0.08, V = Vec3;
+  const n = lod(388, 124), PART = 0.08, V = Vec3;
   const { dirOf, hairEl, clear, pushOut } = hairTools(surface, F, drop, temple), q = new V();
   const d0 = new V(), d1 = new V(), d = new V(), pts: Vec3[] = [], up = new V(0, 1, 0);
   for (let i = 0; i < n; i++) {
@@ -1038,7 +1038,7 @@ function looseLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
       O.lerp(fv.copy(o).multiplyScalar(Math.cos(phi)).addScaledVector(tg, Math.sin(phi)), 0.55 * sm(h0, h0 + 0.12, t)).normalize();
     };
     // (narrow at the root, so its end never shows as a block)
-    out.push(hairCard(pts, (t) => wm * (0.35 + 0.65 * sm(0, 0.12, t)) * (1 - 0.45 * t ** 2), skullC, lod(56, 14), tw, shade, facing));
+    out.push(hairCard(pts, (t) => wm * (0.35 + 0.65 * sm(0, 0.12, t)) * (1 - 0.84 * t ** 2), skullC, lod(56, 14), tw, shade, facing));
   }
 }
 
@@ -1444,7 +1444,7 @@ function bledMap(c: CanvasRenderingContext2D, W: number, H: number): DataTexture
   return t;
 }
 
-function strandMap(dense = false): DataTexture {
+export function strandMap(dense = false): DataTexture {
   const hit = strandTex.get(dense);
   if (hit) return hit;
   const W = 128, H = 512, cv = document.createElement('canvas');
@@ -1571,12 +1571,12 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
   g.computeVertexNormals();
   weldNormals(g, W);
   g.setAttribute('position', floats(pos, 3));
-  if (F.mageFeatures) neckNormals(g, F, len);
+  if (F.mageFeatures || who.startsWith('warrior')) neckNormals(g, F, len);
   // (a column neck's share of the head's motion, round it: the two skins stay matched at the seam as the head turns)
   if (C) g.setAttribute('skinK', floats(share, 1));
   const mat = plainSkin(kit, who);
   // Use the same byte values as the face's sRGB paint at the join.
-  if (F.mageFeatures) {
+  if (F.mageFeatures || who.startsWith('warrior')) {
     const [r, g, b] = LOOKS[who].skin.map(c => Math.round(c * PLAIN_SKIN * 255) / 255);
     mat.color.setRGB(r, g, b, SRGBColorSpace);
   }
