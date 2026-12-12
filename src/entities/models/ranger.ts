@@ -15,11 +15,13 @@ import { tunable } from '../../core/tuning';
 import { buildHumanoid, joint, part, resetPose, walkCycle, idle, heroFall, groundFeet, disposeGeometries, ramp, updateJoints } from './rig';
 import { Sculpt, stripRig, limb, lathe } from './shapes';
 import { ovalTube, wristBent, wristOf } from './wrist';
-import { belt, buckle, strap, plate, edgeTube, taperTube, stitches, Skirt, SkirtLimbs, armOffThigh, lod, type JointPoint } from './armor';
-import { onTunic, tunicFront, tunicBack, tunicCutSteps, armholeEdge, SetInShoulders, ARMHOLE, WAIST, type ArmBlend } from './tunic';
+import { belt, buckle, strap, plate, edgeTube, taperTube, Skirt, SkirtLimbs, armOffThigh, lod, type JointPoint } from './armor';
+import { onTunic, tunicFront, tunicBack, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
 import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type Head, type HeadSpec } from './head';
 import { EYE } from './face';
-import { buildHand, hold, fistOn, fistReach, fistTurn, loosen, poseHand, SLANT, type Hand } from './hands';
+import { needlework, bodyUV, tailUV } from './trailcoat';
+import { trailGear } from './rangerDress';
+import { bare, buildHand, hold, fistOn, fistReach, fistTurn, loosen, poseHand, SLANT, type Hand } from './hands';
 import { LegIK } from './ik';
 import { fitArm, recall, remembered, solveArm, type ArmMemory } from './armIK';
 import { bodyShape, clampWrist, GRIPPED_FLEXION } from './anatomy';
@@ -333,7 +335,7 @@ function through(pts: Vec3[], ts: number[], t: number, out: Vec3): Vec3 {
  *  upright and its top a dome, and a wide leather brim turned down to a stitched edge. The hair stays on under it and shows
  *  below the band, as short hair does. */
 function buildHat(head: Head, cap: Node, felt: Material, leather: Material, edge: Material): void {
-  const N = 48, yB = toGroup(0, EYE.y + HAT.band[0], 0).y, mm = HEAD_MM;
+  const N = 32, yB = toGroup(0, EYE.y + HAT.band[0], 0).y, mm = HEAD_MM;
   // the skull's section at the band's foot (each way round, the ray's elevation that meets it found by bisection)
   let x0 = 1, x1 = -1, z0 = 1, z1 = -1;
   for (let i = 0; i < N; i++) {
@@ -372,19 +374,21 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const kit = createKit(0xc9d993);
   yield;
   // (the colours his reference sheet's, measured in a studio render against it)
-  const coat = kit.rim({ color: 0x5a654c, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) }, 0x71835a, 0.25);
+  const coat = kit.rim({ color: 0x43583e, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) }, 0x71835a, 0.25);
   yield;
   // (the coat's hem turned up inside it, a shade darker)
-  const coatHem = kit.rim({ color: 0x4c5641, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) }, 0x71835a, 0.25);
+  const coatHem = kit.rim({ color: 0x253b31, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) }, 0x71835a, 0.25);
+  const panel = (cut: 'body' | 'tails') => kit.rim({ color: 0xffffff, ...pbrMaterialMaps(woolMaps(), 1), map: needlework(cut), roughness: 1 }, 0x71835a, 0.24);
+  const jacket = panel('body'), tails = panel('tails');
   const felt = kit.rim({ color: 0x4a5a40, roughness: 1, ...pbrMaterialMaps(feltMaps(), 1) }, 0x71835a, 0.2);
   const wool = kit.std({ color: 0x656151, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) });
   const dark = kit.std({ color: 0x292d24, roughness: 1, ...pbrMaterialMaps(woolMaps(), 1) });
   yield;
   // (the coat's seams sewn in a lighter thread, as the sheet's are)
   const thread = kit.std({ color: 0x9a8a5c, roughness: 0.9 });
-  const hide = kit.std({ color: 0x936848, roughness: 1, ...pbrMaterialMaps(leather(), 1) });
-  const boot = kit.std({ color: 0x93684a, roughness: 1, ...pbrMaterialMaps(oiled(), 1) });
-  const strapLeather = kit.std({ color: 0x6e4a33, roughness: 1, ...pbrMaterialMaps(oiled(), 2) });
+  const hide = kit.std({ color: 0x643e2d, roughness: 1, ...pbrMaterialMaps(leather(), 1) });
+  const boot = kit.std({ color: 0x684331, roughness: 1, ...pbrMaterialMaps(oiled(), 1) });
+  const strapLeather = kit.std({ color: 0x4e3024, roughness: 1, ...pbrMaterialMaps(oiled(), 2) });
   const soleLeather = kit.std({ color: 0x2e2219, roughness: 1, ...pbrMaterialMaps(oiled(), 2) });
   const bowWood = kit.std({ color: 0x956f3d, roughness: 0.85, ...pbrMaterialMaps(wood(), 1) });
   yield;
@@ -398,7 +402,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const inlay = kit.std({ color: 0xe0b866, metalness: 0.55, roughness: 0.32 });
   const serving = kit.std({ color: 0x2c2620, roughness: 0.9 });
   const yarn = kit.std({ color: 0x5c7342, roughness: 1, ...pbrMaterialMaps(woolMaps(), 4) });
-  const brass = kit.std({ color: 0xa58a50, metalness: 0.8, roughness: 0.65 });
+  const brass = kit.std({ color: 0xcba063, metalness: 0.8, roughness: 0.65 });
   const skin = handSkin(kit, look.who);
   const cord = kit.std({ color: 0xe0d6bc, roughness: 0.85 });
   yield;
@@ -420,9 +424,9 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   {
     const [L, R] = yield* tunicCutSteps(around, lod(22, 12));
     yield;
-    S.skinChain(withArm(R, -1), coat, j.chest, chainOf(-1));
+    S.skinChain(withArm(bodyUV(R), -1), jacket, j.chest, chainOf(-1));
     yield;
-    S.skinChain(withArm(L, 1), coat, j.chest, chainOf(1));
+    S.skinChain(withArm(bodyUV(L), 1), jacket, j.chest, chainOf(1));
   }
   yield;
   // (a standing collar round the neckline, as the sheet's coat has, open down the front in a short slit closed by two buttons;
@@ -437,25 +441,25 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   for (const sx of [1, -1]) S.add(taperTube([0.326, 0.27, 0.235].map((y) => y > 0.3 ? V(sx * 0.005, y, 0.0635 + COLLAR_EASE * 0.935) : tunicFront(sx * 0.005, y, 0.001)), () => 0.0022, 8, 5), dark, j.chest);
   for (const y of [0.29, 0.258]) S.add(shapes.sphere(0.0055, 8, 6), brass, j.chest, tunicFront(0, y, 0.003).toArray());
   yield;
-  // the seams, stitched in a lighter thread: round the collar's top and foot, down both sides of the slit and on down the
-  // front, over each shoulder from the neck to the sleeve, and down each side
+  // A rolled edge above the embroidered placket.
   const ring = (rx: number, rz: number, y: number) => Array.from({ length: 32 }, (_, i) => { const a = i / 32 * TAU; return V(Math.sin(a) * rx, collarUp(Math.sin(a), y, Math.cos(a)), Math.cos(a) * rz * 0.935 - 0.0125); });
   const stitched = 0.0812 + COLLAR_EASE;
-  S.add(stitches(ring(stitched, stitched, 0.32), 0.004, 0.0028, 0.0009, true), thread, j.chest);
-  S.add(stitches(ring(stitched, stitched, 0.295), 0.004, 0.0028, 0.0009, true), thread, j.chest);
-  for (const sx of [1, -1]) S.add(stitches([0.318, 0.29, 0.26, 0.24].map((y) => y > 0.3 ? V(sx * 0.011, y, 0.065 + COLLAR_EASE * 0.935) : tunicFront(sx * 0.011, y, 0.0018))), thread, j.chest);
-  S.add(stitches([0.234, 0.2, 0.15, 0.1, 0.05, 0, -0.05, -0.1].map((y) => tunicFront(0, y, 0.0015))), thread, j.chest);
-  yield;
-  for (const sa of [1, -1]) {
-    // (moving with the cloth they're sewn into; round the armhole, the sleeve's seam)
-    const top = ARMHOLE.y + ARMHOLE.B, pit = ARMHOLE.y - ARMHOLE.B;
-    S.skinChain(withArm(stitches([0.294, 0.285, 0.272, 0.262, top].map((y) => onTunic(sa * Math.PI / 2, y, 0.0016))), sa), thread, j.chest, chainOf(sa));
-    S.skinChain(withArm(stitches([pit, 0.12, 0.06, 0, -0.06, -0.11].map((y) => onTunic(sa * Math.PI / 2, y, 0.0016))), sa), thread, j.chest, chainOf(sa));
-    S.skinChain(withArm(stitches(armholeEdge(sa, 48, 0.0016), 0.004, 0.0028, 0.0009, true), sa), thread, j.chest, chainOf(sa));
+  S.add(taperTube(ring(stitched, stitched, 0.326).concat(ring(stitched, stitched, 0.326)[0]), () => 0.0017, 32, 4), brass, j.chest);
+  // Two overlapping leather leaves on the quiver shoulder. Use the same
+  // shoulder weights as the wool so they follow the reach for a fresh arrow.
+  for (let k = 0; k < 2; k++) {
+    const cover = (u: number, v: number, p: Vec3) => {
+      const a = -0.42 - u * (Math.PI - 0.84);
+      const y = 0.296 - 0.027 * Math.sin(u * Math.PI) - (1 - v) * (0.059 + 0.046 * k);
+      onTunic(a, y, k ? 0.012 : 0.019, p);
+      p.x -= 0.014 * Math.sin(u * Math.PI) * (1 - v);
+      p.y += 0.009 + 0.012 * v + (k ? 0 : 0.006);
+      return p;
+    };
+    S.skinChain(withArm(plate(cover, 16, 4, 0.003), -1), k ? hide : strapLeather, j.chest, chainOf(-1));
+    S.skinChain(withArm(edgeTube(cover, 'v0', 0.0017, 16), -1), brass, j.chest, chainOf(-1));
     yield;
   }
-  yield;
-  // (gathered under the belt a little fuller than the mage's tunic)
   {
     // (gathered under the belt in soft folds, and bloused a little over it)
     const g = lathe([[0.148, -0.05], [0.149, 0.0], [0.15, 0.06], [0.151, 0.1], [0.152, 0.14], [0.153, 0.2], [0.155, 0.26]], 48), q = g.attributes.position;
@@ -466,7 +470,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
       q.setXYZ(i, x * k, y, z * k);
     }
     g.computeVertexNormals();
-    S.add(g, coat, j.spine, [0, 0, 0], [0, 0, 0], [1.08, 1, 0.9]);
+    S.add(bodyUV(g), jacket, j.spine, [0, 0, 0], [0, 0, 0], [1.08, 1, 0.9]);
   }
   yield;
   // (hanging straight from the belt to mid-thigh as the sheet's does: flared like a bell, it stood out half as deep again)
@@ -475,21 +479,33 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   // flared out below it)
   const tunic = new Skirt({ r0: 0.16, r1: 0.25, len: 0.375, depth: 0.68, folds: 13, foldAmp: 0.028, push: 1.25, flare: 0.5, rows: 10, radial: 64, trim: 0.035,
     hem: (a) => -0.12 * Math.max(0, -Math.cos(a)) - 0.4 * Math.exp(-(((Math.abs(Math.sin(a)) - 1) / 0.006) ** 2)) });
-  const hem = new Mesh(tunic.geo, [coat, coatHem]); hem.castShadow = hem.receiveShadow = true; j.hips.add(hem); hem.position.y = 0.06 + BELT_Y - 0.025;
+  tailUV(tunic.geo, 64, 11);
+  const hem = new Mesh(tunic.geo, [tails, coatHem]); hem.castShadow = hem.receiveShadow = true; j.hips.add(hem); hem.position.y = 0.06 + BELT_Y - 0.025;
   hem.name = 'tunic hem';
   yield;
   // a broad belt of oiled leather, stitched along both edges, its brass buckle square and its tail through a keeper
   S.add(belt(0.172, 0.146, BELT_Y, 0.05, 0.009, 0, 40), strapLeather, j.spine);
-  for (const dy of [-0.021, 0.021]) S.add(stitches(Array.from({ length: 40 }, (_, i) => { const a = i / 40 * TAU; return V(Math.sin(a) * 0.1775, BELT_Y + dy, Math.cos(a) * 0.1515); }), 0.004, 0.003, 0.0009, true), thread, j.spine);
+  for (const dy of [-0.021, 0.021]) S.add(belt(0.177, 0.151, BELT_Y + dy, 0.0025, 0.0015, 0, 32), thread, j.spine);
   S.add(buckle(0.05, 0.05, 0.008), brass, j.spine, [0, BELT_Y, 0.16]);
   S.add(shapes.box(0.012, 0.056, 0.012), strapLeather, j.spine, [0.06, BELT_Y, 0.152], [0, 0.38, 0]);
   yield;
   // the baldric the quiver hangs from: over the right shoulder, across the chest and the back to the left hip, buckled on
   // the chest
-  // (its ends under the belt, as the sheet's runs on past it to the hip)
-  const run = [0, 0.2, 0.4, 0.6, 0.8, 1], across = (t: number) => lerp(-0.13, 0.155, t), down = (t: number) => lerp(0.24, -0.11, t);
-  S.add(strap([...run.map((t) => tunicFront(across(t), down(t), 0.006)), onTunic(Math.PI / 2, -0.115, 0.006), ...[...run].reverse().map((t) => tunicBack(across(t), down(t), 0.006)), V(-0.135, 0.29, -0.012)], 0.048, 0.008, true), strapLeather, j.chest);
-  S.add(buckle(0.042, 0.05, 0.007), brass, j.chest, tunicFront(-0.075, 0.18, 0.014).toArray(), [0, 0, -0.85]);
+  // Each half follows the cut from the shoulder down to his belt.
+  const run = Array.from({ length: 14 }, (_, i) => i / 13);
+  const cling = (t: number, back: boolean) => {
+    const x = lerp(-0.113, 0.142, t), y = lerp(0.256, -0.115, t);
+    const lift = 0.008 + 0.021 * smooth(clamp((0.33 - t) / 0.2, 0, 1));
+    return (back ? tunicBack : tunicFront)(x, y, lift);
+  };
+  // Turn over the shoulder and round the hip, without twisting the strap's
+  // outside face at the crest of the shoulder.
+  for (const back of [true, false]) {
+    const side = back ? -1 : 1;
+    const points = [V(-0.107, 0.299, -0.01), V(-0.11, 0.285, side * 0.063 - 0.01), ...run.map(t => cling(t, back))];
+    S.add(strap(points, 0.041, 0.006, false, (p, out) => out.set(p.x * 0.6, Math.max(0, p.y - 0.23) * 2, p.z + 0.01)), strapLeather, j.chest);
+  }
+  S.add(buckle(0.042, 0.05, 0.007), brass, j.chest, tunicFront(-0.052, 0.167, 0.027).toArray(), [-0.16, -0.22, -0.61]);
   yield;
   // each wrist's part-turned joints (`wrist.ts`; the middle of the bow hand's turns on its forearm is -135, of the draw
   // hand's 135: given as 225, the bow hand's cuff twisted the long way round its wrist and pinched in under the bracer)
@@ -540,6 +556,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const cap = joint(head.group); cap.name = 'cap'; cap.visible = false;
   buildHat(head, cap, felt, boot, strapLeather);
   const handL = buildHand(j.handL, 1, hide, skin), handR = buildHand(j.handR, -1, hide, skin);
+  const worn = yield* trailGear(j, handL, kit, strapLeather, hide, brass);
   const body = bodyShape(j, { L: handL.vis, R: handR.vis });
   yield;
   // A leather quiver over the right shoulder blade, slung from the right shoulder to the left hip, its arrows' nocks and
@@ -550,17 +567,27 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   // (the feathers in the quiver, grey goose rather than the string's pale cord: a card of that held up beside a fire took
   // past the bloom's threshold, a ball of light at his shoulder, "arrows still blinding reflection near fire";
   // \`lab village --class ranger --only heroBesideFire\`)
-  const stowedVane = kit.std({ color: 0x5f5a50, roughness: 0.95, metalness: 0 });
+  const vanes = [0x828550, 0xb0a487].map(color => kit.std({ color, roughness: 1, side: DoubleSide }));
+  const tooling = kit.std({ map: needlework('quiver'), roughness: 0.82 });
   const quiver = joint(j.chest, -0.13, 0.04, -0.19); quiver.rotation.z = 0.35; quiver.name = 'quiver';
   // (worn on its strap: it swings there as he sits, no hand moves it; tools/lab `sit` judges it by its jumps alone)
   quiver.userData.worn = true;
-  S.add(lathe([[0.02, -0.52], [0.05, -0.5], [0.052, 0.14], [0.057, 0.16]], 18), boot, quiver);
+  S.add(lathe([[0.02, -0.52], [0.05, -0.5], [0.052, 0.14], [0.057, 0.16]], 18), tooling, quiver);
+  for (const y of [0.155, 0.101, -0.101, -0.445]) S.add(belt(0.057, 0.057, y, 0.006, 0.002, 0, 16), brass, quiver);
   S.add(lathe([[0.045, -0.525], [0.055, -0.51], [0.056, -0.45]], 18), strapLeather, quiver);
-  for (const y of [-0.36, -0.08, 0.12]) { S.add(belt(0.056, 0.056, y, 0.02, 0.005), strapLeather, quiver); for (const a of [0.6, 1.8, 3, 4.2]) S.add(shapes.sphere(0.004, 6, 4), brass, quiver, [Math.sin(a) * 0.061, y, Math.cos(a) * 0.061]); }
+  for (const y of [-0.36, -0.08, 0.12]) { S.add(belt(0.056, 0.056, y, 0.02, 0.005), strapLeather, quiver); for (const a of [0.6, 1.8, 3, 4.2]) S.add(shapes.sphere(0.004, 5, 3), brass, quiver, [Math.sin(a) * 0.061, y, Math.cos(a) * 0.061]); }
   for (let i = 0; i < 6; i++) {
     const x = Math.sin(i * 2.4) * 0.042, z = Math.cos(i * 2.4) * 0.042;
-    S.add(shapes.cylinder(0.004, 0.004, 0.5, 5), bowWood, quiver, [x, 0.19, z]);
-    S.add(shapes.box(0.026, 0.09, 0.004), stowedVane, quiver, [x, 0.385, z]);
+    const y = 0.021 * Math.sin(i * 7);
+    S.add(shapes.cylinder(0.004, 0.004, 0.5, 5), bowWood, quiver, [x, 0.19 + y, z]);
+    for (let vane = 0; vane < 3; vane++) {
+      const feather = (u: number, v: number, p: Vec3) => {
+        const a = i + TAU * vane / 3 + v * 0.18;
+        const r = 0.003 + 0.015 * u * (0.15 + 0.85 * Math.sin(2.3 * v));
+        return p.set(x + Math.sin(a) * r, 0.322 + y + v * 0.09 + 0.016 * u, z + Math.cos(a) * r);
+      };
+      S.add(plate(feather, 1, 4, 0), vanes[Number(vane === 0)], quiver);
+    }
     yield;
   }
   S.build();
@@ -573,8 +600,12 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   const glows = new ItemGlows(kit.mats)
     .add('weapon', [bow.group])
     .add('head', [cap])
-    .add('chest', [j.root], { only: (m) => drawnIn(m, [coat, coatHem]) })
+    .add('ring', worn.parts('ring'))
+    .add('amulet', worn.parts('amulet'))
+    .add('chest', worn.parts('chest'))
+    .add('chest', [j.root], { only: (m) => drawnIn(m, [coat, coatHem, jacket, tails]) })
     .add('hands', [j.elbowL, j.elbowR], { only: (m) => drawnIn(m, [hide]) })
+    .add('hands', worn.parts('hands'))
     .add('hands', [handL.glove, handR.glove], { inPlace: true });
   // (its grip's middle, the handle `Model.fists` reads the left fist round)
   const bowGrip = new Node();
@@ -1381,7 +1412,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, weaponTip: limbTip, palm, arrowHead, height: 2,
     // (the coat, its hem and the hat's felt: his green)
-    dye: new Dye('green').cloth(coat, coatHem, felt),
+    dye: new Dye('green').cloth(coat, coatHem, felt).cloth(jacket, tails),
     ...heads,
     // (the left fist round the bow's grip: let go of on the floor by a fire, its fingers open)
     get fists(): Fist[] {
@@ -1390,7 +1421,15 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     // (by a fire, the bow let go of on the floor and taken again: `layBow`)
     sitHands: (floor: boolean) => ({ before: 0, after: floor && hasBow ? BOW_SIT.hands : 0 }),
     firstPerson(on) { fp = on; }, reset() { legs.reset(); aimT = 0; raise = 0; strung = 0; fetchFrom = -1; kHook = -1; stowT = -1; },
-    setGear(gear) { hasBow = !!gear.weapon; bow.group.visible = hasBow; cap.visible = gear.helm; for (const h of head.hair.slice(1)) h.visible = !gear.helm; glows.set(gear); },
+    setGear(gear) {
+      hasBow = !!gear.weapon;
+      bow.group.visible = hasBow;
+      cap.visible = gear.helm;
+      for (const h of head.hair.slice(1)) h.visible = !gear.helm;
+      worn.set(gear);
+      bare(handL, !gear.hands); bare(handR, !gear.hands);
+      glows.set(gear);
+    },
     dispose() { kit.dispose(); disposeGeometries(root, arrowGeometry()); },
   };
 }

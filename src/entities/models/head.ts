@@ -135,7 +135,7 @@ function skinGeometry(g: HeadGrid, who: FaceId): Geometry {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   weldNormals(geo, W);
-  if (FACES[who].mageFeatures || FACES[who].warriorFeatures) neckNormals(geo, FACES[who], 0);
+  if (FACES[who].mageFeatures || FACES[who].warriorFeatures || FACES[who].rangerFeatures) neckNormals(geo, FACES[who], 0);
   return geo;
 }
 
@@ -399,7 +399,7 @@ export function headShapes(who: FaceId, o: HeadStyle = {}): HeadShapes {
       const made: Geometry[] = [];
       if (loose) looseLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0);
       else if (o.hair === 'short') shortLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0, L.fringe);
-      else sweptLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0, o.hair === 'mane', F.mageFeatures);
+      else sweptLocks(surface, rng, skullC, made, F, L.hairDrop ?? 0, L.templeDrop ?? 0, o.hair === 'mane', F.mageFeatures || F.rangerFeatures);
       const merged = mergeGeometries(made)!;
       for (const x of made) x.dispose();
       return merged;
@@ -618,7 +618,7 @@ export function* headSteps(
   // hanging apart read as a wig's fringe)
   const capK = o.hair === 'mane' ? 1.8 : 1.3;
   const hk = o.hair === 'loose' || o.hair === 'mane' || o.hair === 'short' ? 2.4 : 2.1, hairCol = new Color().setRGB(L.hair[0] * hk, L.hair[1] * hk, L.hair[2] * hk, SRGBColorSpace);
-  const cards = kit.std({ color: hairCol, map: strandMap(true), alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, roughness: F.mageFeatures ? 0.7 : o.hair === 'loose' ? 0.72 : o.hair === 'short' ? 0.78 : 0.62, vertexColors: true });
+  const cards = kit.std({ color: hairCol, map: strandMap(true), alphaTest: 0.35, alphaToCoverage: true, side: DoubleSide, roughness: F.mageFeatures || F.rangerFeatures ? 0.7 : o.hair === 'loose' ? 0.72 : o.hair === 'short' ? 0.78 : 0.62, vertexColors: true });
   bothSidesOut(cards);
   const hair: Mesh[] = [];
   const skullC = toGroup(0, 128, -12);
@@ -1054,7 +1054,7 @@ function looseLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
 function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, out: Geometry[], F: FaceShape, drop: number, temple: number, mane = false, mage = false): void {
   // (`mane`: the locks run on past the nape to the collar and behind the ears down the neck, stand fuller off the head and
   // wave more along their length, as the mage's sheet's: swept to the nape, his read as a slick black helmet)
-  const n = lod(mane ? 480 : 400, 120), V = Vec3, fall = mane ? 1 : 0;
+  const n = lod(mane ? 480 : 400, 120), V = Vec3, fall = mane ? 1 : F.rangerFeatures ? 0.45 : 0;
   const { dirOf, hairEl, clear, pushOut } = hairTools(surface, F, drop, temple), q = new V();
   const d0 = new V(), d1 = new V(), d = new V(), pts: Vec3[] = [];
   const slerp = (A: Vec3, B: Vec3, t: number) => {
@@ -1089,7 +1089,7 @@ function sweptLocks(surface: Head['surface'], rng: () => number, skullC: Vec3, o
       top = 6 + rng() * 4 + fall * 4; w = 18 + rng() * 9;
     }
     pts.length = 0;
-    const N = mane ? 16 : 12, wave = mane ? 2.4 : 1;
+    const N = mane ? 16 : 12, wave = mane ? 2.4 : F.rangerFeatures ? 1.85 : 1;
     dirOf(az0, el0, d0); dirOf(az1, el1, d1);
     for (let k = 0; k <= N; k++) {
       // (along the great circle between the two: combed, a gentle wave across it and in and out; settling onto the neck
@@ -1316,7 +1316,7 @@ function earSeat(F: FaceShape, sx: number): (v: number, u: number) => number {
  * head at the ear canal, its top tilted back and its back edge standing off the head.
  */
 function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
-  const folded = F.mageFeatures || F.warriorFeatures;
+  const folded = F.mageFeatures || F.warriorFeatures || F.rangerFeatures;
   const rd = F.earRound ?? 0, sc = F.earScale ?? 1;
   // (more rings for a rim rolled round, more steps round a rounded outline: over one its edge was a step, round 40 a
   // polygon)
@@ -1526,11 +1526,11 @@ export function hairCard(pts: Vec3[], width: (t: number) => number, centre: Vec3
 
 // --- the neck -------------------------------------------------------------------------------------
 
-// One mipmapped pigment mask for all Warrior complexions. Its neutral value
+// One mipmapped pigment mask for Warrior and Ranger complexions. Its neutral value
 // leaves room for both dark and light flecks. DataTexture rows run bottom up.
 const THROAT_BASE = 218;
 let throatMap: DataTexture | undefined;
-function warriorThroat() {
+function throatPigment() {
   if (throatMap) return throatMap;
   const w = 384, h = 128, bytes = new Uint8Array(w * h * 4);
   for (let i = 0; i < w; i++) {
@@ -1554,7 +1554,7 @@ function warriorThroat() {
 function neckTone(who: FaceId): Color {
   const [r, g, b] = LOOKS[who].skin.map(c => Math.round(c * PLAIN_SKIN * 255) / 255);
   const tone = new Color().setRGB(r, g, b, SRGBColorSpace);
-  if (FACES[who].warriorFeatures) tone.multiplyScalar(1 / new Color().setRGB(THROAT_BASE / 255, 0, 0, SRGBColorSpace).r);
+  if (FACES[who].warriorFeatures || FACES[who].rangerFeatures) tone.multiplyScalar(1 / new Color().setRGB(THROAT_BASE / 255, 0, 0, SRGBColorSpace).r);
   return tone;
 }
 
@@ -1595,7 +1595,7 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
       posN.push(Math.sin(a) * (rx + scm) * HEAD_MM, y, (cz + Math.cos(a) * (rz + scm + adam)) * HEAD_MM);
       // (moving with the head from a little below the seam, as the head's skin there does; bending under that)
       share.push(sm(s - 40, s - 12, yf));
-      if (F.warriorFeatures) uv.push(i / segs, 1 + yf / 128);
+      if (F.warriorFeatures || F.rangerFeatures) uv.push(i / segs, 1 + yf / 128);
     }
   }
   const W = segs + 1;
@@ -1606,15 +1606,15 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
   g.computeVertexNormals();
   weldNormals(g, W);
   g.setAttribute('position', floats(pos, 3));
-  if (F.mageFeatures || F.warriorFeatures) neckNormals(g, F, len);
+  if (F.mageFeatures || F.warriorFeatures || F.rangerFeatures) neckNormals(g, F, len);
   // (a column neck's share of the head's motion, round it: the two skins stay matched at the seam as the head turns)
   if (C) g.setAttribute('skinK', floats(share, 1));
   const mat = plainSkin(kit, who);
-  if (F.warriorFeatures) {
+  if (F.warriorFeatures || F.rangerFeatures) {
     g.setAttribute('uv', floats(uv, 2));
-    mat.map = warriorThroat();
+    mat.map = throatPigment();
   }
-  if (F.mageFeatures || F.warriorFeatures) mat.color.copy(neckTone(who));
+  if (F.mageFeatures || F.warriorFeatures || F.rangerFeatures) mat.color.copy(neckTone(who));
   mat.roughness = LOOKS[who].ao ? 0.88 : 0.6;
   const meshes = headJoint ? new Sculpt().skin(g, mat, neckJoint, headJoint, len * 0.35, len).build() : [part(g, mat, neckJoint)];
   // (named, so a probe or a tool can find it: tools/lab neck)
