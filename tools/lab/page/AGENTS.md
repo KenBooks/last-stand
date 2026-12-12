@@ -165,6 +165,13 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   a node's holders are its own children's `parent` edges and named nothing (`node/fightHeap.mjs`, `stepsFromRoot`).
 - `minimapPictures.ts`: `lab minimap`'s pictures: the village by day and at midnight, the crypt and the Thornwood with foes stood round the hero at the minimap's reach, the Homestead's two rooms. Each is checked drawn (its box found in the frame) and inside the window, then pictured close up round that box; `--canary` puts the minimap's column away, which every stand must catch.
 - `music.ts`: the village's lobby plays the hour's battleground's track (`biomeOfHour`): each round holds the hour to its battleground's (`HOUR_OF`), and the lab's own hour had the forest's lobby play the crypt's.
+- `musicJudge.ts`, `musicStream.ts`: a streamed track's sources are its chunks, each started where the one before
+  it ends: `music`'s judge holds a source started while the track plays to that, and to its place in the track
+  (`TrackShown.pieces`, each buffer's), not to a loop. The sources started between frames are judged before a
+  hidden tab is seen (`seen`): a chunk scheduled while it listened, judged after the hide, read as a fresh start.
+  `musicstream`'s visit counts the bytes of the chunks' own addresses fetched (made whole: the bundle's are
+  relative), and its hold busy-waits the page past all a track had scheduled, checked by the audio's clock having
+  run past it (`MOST_SCHEDULED_S`). Its MP3 canary passes over the budgets (the whole track fetched and decoded).
 - `navField.ts`: `lab navfield` makes the foes' flow fields through `flowFieldForWasm`, the one way in both sides of
   an A/B export, the player stood at each place and the game's time moved on 0.25 s a field (past a field's refresh,
   so each is made again in the buffers it has, as in play); the time and where he stood are put back and the fields

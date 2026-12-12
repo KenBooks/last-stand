@@ -89,7 +89,7 @@ class Listening {
     private readonly log: SourceLog,
     private readonly ears: Ears,
   ) {
-    judge.seen(musicShown());
+    judge.seen(musicShown(), log.starts);
   }
 
   begin(name: string): void {
@@ -136,7 +136,7 @@ class Listening {
   async decoded(id: TrackId, limit: number): Promise<void> {
     const asked = window.__labClock.realNow();
     await this.frames(1);
-    while (!musicShown().find((track) => track.id === id)?.buffer) {
+    while (!musicShown().find((track) => track.id === id)?.decoded) {
       if (window.__labClock.realNow() - asked > limit) {
         this.judge.problem(`${id} wasn't decoded within ${limit} ms of being asked for`);
         return;
@@ -165,7 +165,7 @@ class Listening {
   /** The tab hidden or shown, between frames. */
   tab(shown: boolean): void {
     showTab(shown);
-    this.judge.seen(musicShown());
+    this.judge.seen(musicShown(), this.log.starts);
   }
 
   private judgeFrame(): void {
@@ -321,7 +321,8 @@ function plant(biome: BiomeId, log: SourceLog): Planted[] {
     },
     {
       what: 'every track coming back started from its top',
-      caught: (problem) => problem.includes('came back at 0.00 s'),
+      // (a streamed track's start is a chunk's: from the chunk's own first sample, not the track's top)
+      caught: (problem) => problem.includes('came back at'),
       undo: () => undefined,
     },
   ];

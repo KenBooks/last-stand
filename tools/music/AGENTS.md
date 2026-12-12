@@ -7,6 +7,14 @@ The rules across the game are the [root AGENTS.md](../../AGENTS.md).
 - **The pieces are never committed**: they are the owner's WAVs, and what the tool writes stays in its own `out/`.
 - **A track made again prints its loop**, which goes in `TRACKS` (`src/data/music.ts`); then run `npm run lab -- music` to hear it played as the game plays it.
 - `seam --canary` must catch a seam put 37 ms off: a check that hears nothing there measured nothing.
+- **The chunks are coded CELT alone** (`-application lowdelay` in `encodeOpus`, `audio.ts`): in libopus's default
+  mode each file's first 300 ms or so came out 3 to 4 samples out of line with the track (a hybrid mode at its
+  start), and every join was heard. CELT's decoder still settles over a file's first 40 ms or so, which the tenth of
+  a second of pad either side of a chunk's span (`PAD` in `chunks.ts`) keeps out of what's heard. A join is judged
+  against each side's own coding error, never against the error mid-chunk: that swings 15 dB with the music, and
+  read so every join failed. `joins --canary` reads every other chunk 37 samples late and must hear it; `lab
+  musicstream` runs the same check (`joins.ts`) on the browser's own decoder: Chrome's joins as clean as ffmpeg's.
+- `make` made the MP3s again byte for byte as it wrote the chunks: a track's MP3 and its chunks come from one make.
 - **No Python** (#975): the tool was Python on librosa, scipy and soundfile until then, and `dsp/` ports what it took
   from them line by line, librosa 0.11's defaults and quirks with it, since they place the beats and the loops:
   `chroma_cqt` estimates the tuning first and builds its CQT an octave at a time, resampling down between octaves;

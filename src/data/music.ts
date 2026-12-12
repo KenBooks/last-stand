@@ -22,6 +22,19 @@ export const TRACKS: Record<TrackId, TrackDef> = {
   'crypt-motif': { loop: [2.7119, 106.6937] },
 };
 
+/** A track's chunks, as `npm run music -- make` lays them out (`src/audio/music/<id>/chunks.json`, the chunks beside
+ *  it): Opus in WebM at `rate`, each holding its span of the track and `pad` frames of the music either side, which
+ *  the player crossfades `fade` frames of at each join, centred on it. */
+export interface ChunkManifest {
+  rate: number;
+  pad: number;
+  fade: number;
+  /** the loop's first frame and the frame past its last, each a join (`TRACKS`' loop, lined up to the sample) */
+  loop: [number, number];
+  /** each chunk's span [from, to) in the track's frames, in playing order: the intro's, then the loop's */
+  chunks: [number, number][];
+}
+
 /** how the music fades where it plays (s): in from silence, and out to it */
 export interface Fade {
   in: number;

@@ -1,4 +1,4 @@
-// A piece of music's samples: read from a WAV or decoded from an MP3 as a browser decodes it (ffmpeg), and encoded.
+// A piece of music's samples: read from a WAV or decoded as a browser decodes it (ffmpeg), resampled and encoded.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { roundHalfEven } from './dsp/stats.ts';
@@ -106,7 +106,11 @@ function sampleReader(format: WavFormat): (data: Buffer, at: number) => number {
 /** A compressed file decoded by ffmpeg (a browser's decoder is ffmpeg's: its delay trimmed by the LAME header). */
 export function decode(path: string, rate: number, channels = 2): Audio {
   const command = ['-v', 'error', '-i', path, '-f', 'f32le', '-ac', String(channels), '-ar', String(rate), '-'];
-  const raw = runFfmpeg(command).stdout;
+  return planarOf(runFfmpeg(command).stdout, rate, channels);
+}
+
+/** Interleaved little-endian float32 samples as an `Audio` of `channels` at `rate`. */
+function planarOf(raw: Buffer, rate: number, channels: number): Audio {
   const frames = Math.floor(raw.length / (4 * channels));
   const planar = Array.from({ length: channels }, () => new Float32Array(frames));
   for (let frame = 0; frame < frames; frame++) {
@@ -125,6 +129,26 @@ export function encodeMp3(audio: Audio, path: string, quality: number, rate: num
     '-map_metadata', '-1', '-c:a', 'libmp3lame', '-q:a', String(quality), '-ar', String(rate), path,
   ];
   runFfmpeg(command, interleaved(audio));
+}
+
+/** `audio` as Opus in WebM at a target of `kbps` (its VBR), at Opus's own 48 kHz, with no metadata. */
+export function encodeOpus(audio: Audio, path: string, kbps: number): void {
+  const count = audio.channels.length;
+  const command = [
+    '-v', 'error', '-y', '-f', 'f32le', '-ar', String(audio.rate), '-ac', String(count), '-i', '-',
+    '-map_metadata', '-1', '-c:a', 'libopus', '-application', 'lowdelay', '-b:a', `${kbps}k`, '-ar', '48000', path,
+  ];
+  runFfmpeg(command, interleaved(audio));
+}
+
+/** `audio` at `rate` (ffmpeg's resampler). */
+export function resample(audio: Audio, rate: number): Audio {
+  const count = audio.channels.length;
+  const command = [
+    '-v', 'error', '-f', 'f32le', '-ar', String(audio.rate), '-ac', String(count), '-i', '-',
+    '-f', 'f32le', '-ar', String(rate), '-ac', String(count), '-',
+  ];
+  return planarOf(runFfmpeg(command, interleaved(audio)).stdout, rate, count);
 }
 
 /** The samples interleaved frame by frame as little-endian float32. */
