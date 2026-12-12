@@ -9,6 +9,8 @@
 import { G } from '../../../src/state';
 import { input } from '../../../src/core/input';
 import { Node, Vec3 } from './sceneApi.ts';
+import { HALL, TERRACE } from '../../../src/data/village';
+import { groundHeight } from '../../../src/world/ground';
 import { hallFocus, hallHeroes, dropSpareHeroes, heroesStanding } from '../../../src/game/hall';
 import { heroShare, isReadying, readyingLabel, chill, heroWarming, isWarm, markWarm } from '../../../src/game/warm';
 import { hasSavedClass } from '../../../src/loot/profile';
@@ -299,6 +301,14 @@ const QUICK = { frames: 3000, throttle: 12, viewEvery: 40 };
  */
 async function quickPick(lab: Lab, canary: boolean): Promise<{ lines: string[]; problems: string[]; moments: Pictured[] }> {
   const others = hallHeroes().filter((h) => h.id !== G.player.cls.id);
+  // Fast or prebooted pages can already have both playable copies. Exercise
+  // the hidden-at-pick case there too, releasing readiness after the click.
+  const held = isWarm('heroes');
+  if (held) {
+    chill('heroes');
+    for (const h of others) heroWarming(h.player.cls.model, 0.75);
+    await lab.step(1);
+  }
   const coldAtPick = others.filter((h) => !h.player.obj.visible).map((h) => h.id);
   const amiss = new Map<string, number>();
   const onDais = new Set<string>();
@@ -307,9 +317,16 @@ async function quickPick(lab: Lab, canary: boolean): Promise<{ lines: string[]; 
   await lab.throttle(QUICK.throttle);
   try {
     const picked = await pick(lab, 'mouse');
+    if (held) markWarm('heroes');
     if (picked.screenOpen) throw new Error('lab: heropick --quick: the pick left the screen open');
     for (let after = 0; frames < QUICK.frames && after < 120; frames++) {
       if (isWarm('heroes') && !buildingBehind()) after++;
+      // Spawn points vary. If the first view missed the doorway, stand in
+      // the hall itself so the test actually sees the heroes take the dais.
+      if (after === 60 && onDais.size < others.length) {
+        const x = TERRACE.x, z = HALL.door - 6;
+        G.player.place(new Vec3(x, groundHeight(x, z), z), Math.PI);
+      }
       if (frames % QUICK.viewEvery === QUICK.viewEvery - 1) await lab.press('KeyV');
       for (const p of heroesStanding()) onDais.add(p.cls.id);
       if (canary && !planted && heroesStanding().length) {
@@ -324,9 +341,12 @@ async function quickPick(lab: Lab, canary: boolean): Promise<{ lines: string[]; 
       await lab.step(1);
       await realWait(2);
     }
-  } finally { await lab.throttle(1); }
+  } finally {
+    if (held && !isWarm('heroes')) markWarm('heroes');
+    await lab.throttle(1);
+  }
   const lines = [
-    `quick pick of the ${G.player.cls.id}, the others still warming (hidden on their plinths): `
+    `quick pick of the ${G.player.cls.id}, ${held ? 'readiness held until pick' : 'still warming'} (hidden on their plinths): `
       + `${coldAtPick.join(', ') || 'none'}; ${frames} frames followed at ${QUICK.throttle}x slower CPU, the view `
       + `changed every ${QUICK.viewEvery}; on the village's hall's dais meanwhile: ${[...onDais].join(', ') || 'none'}`,
     `heroes drawn amiss: ${[...amiss].map(([line, at]) => `${line} (frame ${at})`).join('; ') || 'none'}`,
@@ -381,15 +401,35 @@ export async function heroPick(lab: Lab, options: HeroPickOptions): Promise<Repo
     const quick = await quickPick(lab, canary);
     return { text: quick.lines.join('\n'), problems: quick.problems, moments: quick.moments };
   }
+  const began = window.__labClock.realNow();
+  const alternate = hallHeroes().find(hero => hero.id !== G.player.cls.id)!;
+  const waiting = heroShare(alternate.player.cls.model) < 1;
   const navigation = await coldNavigation(lab);
   const paused = await pauseBeforeChoice(lab);
-  const alternate = hallHeroes().find(hero => hero.id !== G.player.cls.id)!;
   // A first visit has no lobby frames in which to build a spare. Pick as soon as its own readiness permits it.
   for (let frames = 0; heroShare(alternate.player.cls.model) < 1; frames++) {
     if (frames > 1800) throw new Error('lab: heropick: alternate hero never became ready');
     await lab.step(1);
     await realWait(2);
   }
+  const elapsed = Math.round(window.__labClock.realNow() - began);
+  const reveal = performance.getEntriesByName('hall revealed')[0] as PerformanceMark | undefined;
+  if (!reveal) throw new Error('lab: heropick: missing first hall reveal');
+  for (const hero of hallHeroes()) {
+    if (!reveal.detail.includes(hero.id)) throw new Error('lab: heropick: hidden at reveal: ' + hero.id);
+  }
+  const appeared = hallHeroes().map(({ player }) => {
+    const model = player.cls.model;
+    const mark = performance.getEntriesByName('hero ready ' + model)[0];
+    if (!mark && player.cls.id !== G.player.cls.id) throw new Error('lab: heropick: no ready mark for ' + model);
+    const delay = mark ? Math.max(0, mark.startTime - reveal.startTime) : 0;
+    if (delay > 1000) throw new Error('lab: heropick: over a second to play ' + model);
+    return model + ' ' + Math.round(delay) + ' ms';
+  });
+  const readiness = 'playable after reveal: ' + appeared.join(', ') + '\n' + `${alternate.id}: ${waiting ? 'ready by ' + elapsed + ' ms from first input' : 'already ready at first input'}`
+    + (isWarm('heroes') ? ', all classes ready' : ', other preparation still running');
+  await lab.step(1);
+  if (!alternate.player.obj.visible) throw new Error('lab: heropick: ready hero still hidden');
   document.querySelector<HTMLButtonElement>(`#heroes .hs-tabs [data-c="${alternate.id}"]`)!.click();
   await lab.step(AFTER_FRAMES);
   heroSelectEatsClicks(!canary);
@@ -413,7 +453,7 @@ export async function heroPick(lab: Lab, options: HeroPickOptions): Promise<Repo
   }
   const found = picks.flatMap(problemsOf);
   const colours = picks.map(picked => picked.colour ?? 'original').join(', ');
-  const lines = [paused, navigation, ...picks.map(lineOf), `colour picked after spare preparation: Gold; worn: ${colours}`];
+  const lines = [paused, navigation, readiness, ...picks.map(lineOf), `colour picked after spare preparation: Gold; worn: ${colours}`];
   if (!canary) {
     await lab.keyDown('KeyW');
     if (!input.down.has('w')) found.push('heropick: lobby keyboard did not receive W after choosing a hero');

@@ -293,6 +293,10 @@ export function standHeroes(on: boolean, dt: number, still = false): void {
     if (restedToStand(player, at, facing)) {
       castShadows(player, false);
       standing.push(player);
+    } else {
+      // heroIn attaches the copy. Keep it off stage between poses, including
+      // if the camera turns away before the last settling step.
+      G.scene.remove(player.obj);
     }
   }
   // (posed in turn, one a frame, each with the time since his last pose: posed every frame, the two heroes on the
