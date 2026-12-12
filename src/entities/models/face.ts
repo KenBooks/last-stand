@@ -708,6 +708,14 @@ export function gridR(g: HeadGrid, fi: number, fj: number): number {
 
 // --- the painted skin ---------------------------------------------------------------------------
 
+// Low face rows stretch over the jaw. Sample pigment in millimetres here and on
+// the separate animated throat so the same grain follows both surfaces.
+export function throatGrain(x: number, y: number, z: number): number {
+  return 0.095 * (vnoise(x / 10, y / 10, z / 10, 53) - 0.5)
+    + 0.1 * (vnoise(x / 2.2, y / 2.2, z / 2.2, 54) - 0.5)
+    + 0.08 * (vnoise(x, y, z, 55) - 0.5);
+}
+
 /** the plain skin's shade of the face's skin colour (the ears', the neck's: models/head.ts `plainSkin`) */
 export const PLAIN_SKIN = 0.97;
 /** how far above a column neck's seam (mm) its paint has become the rig's neck's own colour */
@@ -789,7 +797,7 @@ export interface FaceLook {
 }
 
 const BASE_LOOKS: Record<BaseFace, FaceLook> = {
-  warrior: { skin: [0.822, 0.628, 0.572], hair: [0.155, 0.112, 0.07], streak: [0.4, 0.3, 0.18], ao: 0.55, beardHair: [0.42, 0.29, 0.17], eyeShade: 0.36, flush: 1.12, noseWarm: 0.23, lipGloss: 0.42, grey: 0.02, beard: 1, age: 0.5, brows: 0.92, hairDrop: 20, cheekShade: 0.5, stubble: 0.8, beardClump: 1, contour: 0.46, browArch: 0.23, pores: 0.55, lipTint: 0.94, lipColor: [0.605, 0.325, 0.294], nostrils: 1.1, alar: 1, browTail: 0, browFill: 0.2, browEven: 0.78, under: 0.45, browLift: 2.5, browY: -5.5, browIn: 10, templeDrop: 22 },
+  warrior: { skin: [0.822, 0.628, 0.572], hair: [0.155, 0.112, 0.07], streak: [0.4, 0.3, 0.18], ao: 0.55, beardHair: [0.42, 0.29, 0.17], eyeShade: 0.36, flush: 1.12, noseWarm: 0.23, lipGloss: 0.42, grey: 0.02, beard: 1, age: 0.5, brows: 0.92, hairDrop: 20, cheekShade: 0.5, stubble: 0.8, beardClump: 1, contour: 0.46, browArch: 0.23, pores: 0.84, freckles: 0.26, lipTint: 0.94, lipColor: [0.605, 0.325, 0.294], nostrils: 1.1, alar: 1, browTail: 0, browFill: 0.2, browEven: 0.78, under: 0.45, browLift: 2.5, browY: -5.5, browIn: 10, templeDrop: 22 },
   // (a lean face weathered by the sun, dark brown hair with warm lights and a faint stubble shadow, as his sheet's; shaded and
   // textured as the others: his plain look left the face flat, the skin pale peach and the eyes staring)
   mage: { skin: [0.66, 0.495, 0.405], hair: [0.15, 0.085, 0.055], streak: [0.22, 0.13, 0.08], ao: 0.34, freckles: 0.32, beardHair: [0.055, 0.04, 0.032], eyeShade: 0.22, flush: 0.96, noseWarm: 0.24, lipGloss: 0.48, grey: 0, beard: 0, age: 0, folds: 0.1, brows: 0.76, hairDrop: 6, nape: 40, templeDrop: 6, cheekShade: 0.18, contour: 0.34, browArch: 0.54, pores: 0.32, lipTint: 0.93, lipColor: [0.62, 0.39, 0.35], nostrils: 1.1, alar: 1, browTail: 0, browFill: 0.47, browEven: 0.5, under: 0.12, browLift: 1.6, browY: -1.5, browIn: 15 },
@@ -1003,7 +1011,7 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
       const face = sm(30, 70, z);
       // --- skin: mottled at two scales, warmer on the cheeks, nose, chin, round the mouth and the brow
       const m1 = vnoise(x / 14, yy / 14, z / 14, 1), m2 = tnoise(tx / 15, ty / 15, w / 15, 2);
-      const k = 0.93 + 0.1 * m1 + 0.04 * m2;
+      const k = 0.93 + 0.1 * m1 + 0.04 * m2 + (F.warriorFeatures ? 0.055 * (m2 - 0.5) + 0.035 * (m1 - 0.5) : 0);
       c[0] = S[0] * k; c[1] = S[1] * k * (0.98 + 0.04 * m1); c[2] = S[2] * k;
       dh = 0;
       if (z > 20) {
@@ -1243,7 +1251,10 @@ export function paintFace(F: FaceShape, L: FaceLook, g: HeadGrid, w: number, h: 
         const nk = sm(start, s + 40, yy), pk = sm(start, s + NECK_PAINT, yy);
         hh *= nk; rr = lerp(L.ao ? 0.88 : 0.6, rr, nk);
         // (and its colour the rig's neck's own by the seam)
-        if (pk < 1) for (let ch = 0; ch < 3; ch++) c[ch] = lerp(L.skin[ch] * PLAIN_SKIN, c[ch], pk);
+        if (pk < 1) {
+          const grain = F.warriorFeatures ? throatGrain(x, yy, z) * sm(2, 10, yy - s) : 0;
+          for (let ch = 0; ch < 3; ch++) c[ch] = lerp(L.skin[ch] * PLAIN_SKIN * (1 + grain), c[ch], pk);
+        }
         dh *= pk;
       }
       albedo[i * 4] = clamp(c[0], 0, 1) * 255; albedo[i * 4 + 1] = clamp(c[1], 0, 1) * 255; albedo[i * 4 + 2] = clamp(c[2], 0, 1) * 255; albedo[i * 4 + 3] = 255;

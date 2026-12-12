@@ -15,7 +15,7 @@ import { Sculpt } from './shapes';
 import { clamp, lerp, mulberry } from '../../util';
 import { faceCanvases, faceGrid, readCtx2d } from '../../core/textures';
 import { createKit, kitCopy } from '../../core/materials';
-import { FACES, LOOKS, EYE, origin, eyeOpening, headGrid, gridSize, headSDF, gridDir, scalp, hairline, PLAIN_SKIN, beardLift, mouthY, neckSeam, neckCord, type FaceId, type FaceShape, type HeadGrid } from './face';
+import { FACES, LOOKS, EYE, origin, eyeOpening, headGrid, gridSize, headSDF, gridDir, scalp, hairline, PLAIN_SKIN, beardLift, mouthY, neckSeam, neckCord, throatGrain, type FaceId, type FaceShape, type HeadGrid } from './face';
 import { HERO_LOOKS, lookDef, looksOf, type HairStyle, type HeroLookDef } from '../../data/heroLooks';
 import type { MaterialKit } from '../../types';
 import { built } from './steps';
@@ -1526,10 +1526,36 @@ export function hairCard(pts: Vec3[], width: (t: number) => number, centre: Vec3
 
 // --- the neck -------------------------------------------------------------------------------------
 
+// One mipmapped pigment mask for all Warrior complexions. Its neutral value
+// leaves room for both dark and light flecks. DataTexture rows run bottom up.
+const THROAT_BASE = 218;
+let throatMap: DataTexture | undefined;
+function warriorThroat() {
+  if (throatMap) return throatMap;
+  const w = 384, h = 128, bytes = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w; i++) {
+    const a = ((i + 0.5) / w - 0.5) * 2 * Math.PI, c = Math.cos(a), s = neckSeam(c);
+    for (let j = 0; j < h; j++) {
+      const y = j + 0.5 - h, p = 4 * (j * w + i);
+      const grain = throatGrain(58 * Math.sin(a), y, 68 * c - 7) * sm(2, 10, s - y);
+      const value = Math.round(THROAT_BASE * (1 + grain));
+      bytes[p] = bytes[p + 1] = bytes[p + 2] = value;
+      bytes[p + 3] = 255;
+    }
+  }
+  const t = new DataTexture(bytes, w, h, RGBAFormat);
+  t.colorSpace = SRGBColorSpace; t.wrapS = RepeatWrapping;
+  t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return throatMap = t;
+}
+
 // Match the face texture's sRGB bytes on initial builds and live skin swaps.
 function neckTone(who: FaceId): Color {
   const [r, g, b] = LOOKS[who].skin.map(c => Math.round(c * PLAIN_SKIN * 255) / 255);
-  return new Color().setRGB(r, g, b, SRGBColorSpace);
+  const tone = new Color().setRGB(r, g, b, SRGBColorSpace);
+  if (FACES[who].warriorFeatures) tone.multiplyScalar(1 / new Color().setRGB(THROAT_BASE / 255, 0, 0, SRGBColorSpace).r);
+  return tone;
 }
 
 /**
@@ -1539,6 +1565,7 @@ function neckTone(who: FaceId): Color {
  */
 /** With the head's joint, the top of the neck follows the head (skinned; see Sculpt.skin) */
 export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: number, headJoint?: Node): void {
+  const uv: number[] = [];
   const F = FACES[who], C = F.neckCol, rings = C ? lod(32, 32) : lod(24, 24), segs = C ? lod(64, 24) : lod(28, 14), pos: number[] = [], posN: number[] = [], idx: number[] = [], share: number[] = [];
   for (let k = 0; k <= rings; k++) {
     const t = k / rings, y = lerp(-0.03, len + 0.012, t), yf = (y - len) / HEAD_MM;
@@ -1568,6 +1595,7 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
       posN.push(Math.sin(a) * (rx + scm) * HEAD_MM, y, (cz + Math.cos(a) * (rz + scm + adam)) * HEAD_MM);
       // (moving with the head from a little below the seam, as the head's skin there does; bending under that)
       share.push(sm(s - 40, s - 12, yf));
+      if (F.warriorFeatures) uv.push(i / segs, 1 + yf / 128);
     }
   }
   const W = segs + 1;
@@ -1582,6 +1610,10 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
   // (a column neck's share of the head's motion, round it: the two skins stay matched at the seam as the head turns)
   if (C) g.setAttribute('skinK', floats(share, 1));
   const mat = plainSkin(kit, who);
+  if (F.warriorFeatures) {
+    g.setAttribute('uv', floats(uv, 2));
+    mat.map = warriorThroat();
+  }
   if (F.mageFeatures || F.warriorFeatures) mat.color.copy(neckTone(who));
   mat.roughness = LOOKS[who].ao ? 0.88 : 0.6;
   const meshes = headJoint ? new Sculpt().skin(g, mat, neckJoint, headJoint, len * 0.35, len).build() : [part(g, mat, neckJoint)];
