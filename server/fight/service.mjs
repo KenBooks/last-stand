@@ -25,6 +25,8 @@ const AGAIN_MS = 2000;
 const AGAIN_REPLACED_MS = 10_000;
 /** how long a socket the relay has not turned away stays open before this service counts as holding the relay */
 const HOLDS_AFTER_MS = 1000;
+/** how long a room's worker has to leave its room as the service closes (ms) */
+const LEAVE_WAIT_MS = 1000;
 /** how the relay closes a service's socket: taken over by one started later, or turned away as started earlier than
  *  the one it holds (server/relay/fights.mjs) */
 export const REPLACED = { code: 1000, reason: 'replaced' };
@@ -102,6 +104,8 @@ export async function startService({
   }
 
   function connect() {
+    // (a try again that was due as the service closed)
+    if (closed) return;
     const socket = new WebSocket(`${relay}/fight/service`);
     ws = socket;
     socket.addEventListener('open', () => {
@@ -146,10 +150,19 @@ export async function startService({
     async close() {
       closed = true;
       ws?.close(1000, 'left');
-      await Promise.all([...rooms.values()].map((worker) => worker.terminate()));
+      await Promise.all([...rooms.values()].map(leaveRoom));
       rooms.clear();
     },
   };
+}
+
+/** A room's worker asked to leave its room (its socket closed as a peer leaving, so the room hears it at once: a
+ *  socket dropped is held by the relay for its grace, 8 s), then ended, at most `LEAVE_WAIT_MS` later. */
+function leaveRoom(worker) {
+  const exited = new Promise((resolve) => worker.once('exit', resolve));
+  worker.postMessage({ type: 'close' });
+  const late = new Promise((resolve) => setTimeout(resolve, LEAVE_WAIT_MS).unref());
+  return Promise.race([exited, late]).then(() => worker.terminate());
 }
 
 function defaultLog(...words) { console.log(new Date().toISOString(), ...words); }

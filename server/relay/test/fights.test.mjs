@@ -151,6 +151,22 @@ test('only the room\'s host may ask for the server', async () => {
   for (const socket of [host, guest, fights]) socket.ws.close();
 });
 
+test('the service stays in across the relay\'s pings', async () => {
+  const heard = [];
+  const pinging = await startRelay({
+    port: 0, origins: ORIGIN, log: (...words) => heard.push(words.join(' ')), fightToken: TOKEN, ping: 100,
+  });
+  const at = `127.0.0.1:${pinging.address().port}`;
+  const fights = listen(new WebSocket(`ws://${at}/fight/service`));
+  await fights.opened;
+  fights.send({ t: 'auth', token: TOKEN });
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  assert.equal(fights.ws.readyState, WebSocket.OPEN, 'the service\'s socket was closed by a ping');
+  assert.ok(!heard.includes('fight service gone'), 'the relay let the service go');
+  fights.ws.close();
+  await new Promise((resolve) => pinging.close(resolve));
+});
+
 test('the canary\'s fault is caught: the server counted among a room\'s players fills a room for two', async () => {
   const faulty = await startRelay({ port: 0, origins: ORIGIN, log: quiet, fightToken: TOKEN, faults: { counted: true } });
   const at = `127.0.0.1:${faulty.address().port}`;

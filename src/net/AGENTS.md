@@ -103,8 +103,15 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   simulates the fight reads `fightRole()` in `role.ts`, never the room's role: in such a run every game, the host's
   too, is the fight's guest, and its hits (`dmg`), its choices, its readying and its asks about foes go to the server
   (`sendFight`, `fightPeer`), whose reports it plays on a timeline of the server's own (`fightServer.clock`). The
-  host's start says `inrun` to the server too, as each guest's does. The server leaving ends the run for the room as
-  the host's leaving does (`hostGone`), the room kept. `npm run lab -- coop --scenarios server` (`--canary`: the host
+  host's start says `inrun` to the server too, as each guest's does. The server leaving mid-run (a deploy replacing
+  the service, a crash) hands the fight to the host's game (`fightTakeover.ts`, the protocol's part
+  `fight-takeover-1`): each game hears it from the relay by itself; the host's makes every copy a foe of its own as
+  it stands (its id kept, as each guest's copy shares it; its own new foes' ids past them, `idsAfter`) and takes the
+  wave on with what was still to come of it (`takeOverWave` in `game/run.ts`: the run row's remaining less the foes
+  standing, the boss among them unless its spawn came), and every guest plays the host's reports, its copies eased
+  onto them (`handOff`). The host asks for a server again, for the runs after. It ended the run for the room
+  before, as the host's leaving does, the guests told "The host left the game" and the host's game left with the
+  server's foes frozen. `npm run lab -- coop --scenarios server` (`--canary`: the host
   never wanting the server, its own game running the fight). Only the relay says which peer is a server (`hi.fs`,
   `join.fs`: `Link.isServer`), so a player's socket whose hello says `fs` is no server and no player; a relay before
   v3 is never asked. `npm run lab -- fightservice` plays it end to end, the service's yes and its refusal.

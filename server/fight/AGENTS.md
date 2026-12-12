@@ -31,7 +31,10 @@ the servers' [`server/AGENTS.md`](../AGENTS.md).
   the new service beside the old (Dokci's start-first), so its `auth` says when it started (`started`) and **the
   relay keeps the service started last**: a later one takes over (the older's socket closed `replaced`), an earlier
   one is turned away (`older`, 4009), one that says nothing counted as started at 0. The older then only finishes its
-  rooms (`replaced` in its health) and tries again every 10 s, let back in only once the later one is gone. The
+  rooms (`replaced` in its health) and tries again every 10 s, let back in only once the later one is gone. Closed,
+  it asks each room's worker to leave its room (`leaveRoom`: its socket closed as a peer leaving, so the room hears
+  it at once, where a dropped one is held for the relay's 8 s grace), and a run under way goes on, its fight the
+  room host's game's (`src/net/fightTakeover.ts`). The
   first way, the relay let the last to connect in and a replaced service stayed off for good: the old service of
   #1387's deploy, from before that rule, took the relay back 2 s after the new one came, and the new one stayed off,
   so once the old one stopped no service was left (`test/service.test.mjs`, on a real relay). `startService`

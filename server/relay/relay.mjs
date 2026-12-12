@@ -55,12 +55,12 @@ const LEFT = new Set([1000, 1005]);
  * (ms). `faults` are the lab's canaries alone, never set by the deploy: `anyPassword` lets any password in,
  * `listPrivate` lists private rooms. `agentOrigins` the pages that may invite an agent (agents.mjs: previews and dev
  * builds, never production's), `agentTtl` how long an invitation's code is good unjoined (ms), `fightToken` the
- * token our fight server proves itself with (fights.mjs; '' none, no server let in). Resolves to the HTTP server once
- * it listens.
+ * token our fight server proves itself with (fights.mjs; '' none, no server let in), `ping` how often every socket is
+ * pinged, one that answered none since the last closed (ms). Resolves to the HTTP server once it listens.
  */
 export function startRelay({
   port = 0, origins = DEFAULT_ORIGINS, grace = 8000, faults = {}, log = defaultLog,
-  agentOrigins = DEFAULT_AGENT_ORIGINS, agentTtl, fightToken = '',
+  agentOrigins = DEFAULT_AGENT_ORIGINS, agentTtl, fightToken = '', ping = PING,
 } = {}) {
   const ORIGINS = originsFrom(origins);
   const agents = agentRooms({ origins: originsFrom(agentOrigins), ttl: agentTtl, faults, log });
@@ -98,7 +98,13 @@ export function startRelay({
     if (path === 'agent') { agents.upgrade(req, socket, head, app); return; }
     // (our fight server's own socket: no page's, proved by its token, fights.mjs)
     if (path === 'fight' && app === 'service' && fights.on) {
-      wss.handleUpgrade(req, socket, head, (ws) => fights.serve(ws));
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        // (pinged as every socket is: never marked alive, the service was closed at every ping, every 20 s, and
+        // reconnected 2 s later, a room's host asking meanwhile told the server was off)
+        ws.alive = true;
+        ws.on('pong', () => { ws.alive = true; });
+        fights.serve(ws);
+      });
       return;
     }
     const id = url.searchParams.get('id') ?? '', origin = req.headers.origin ?? '';
@@ -248,7 +254,7 @@ export function startRelay({
     tries.prune();
     lists.prune();
     agents.tick();
-  }, PING);
+  }, ping);
   // (closed, its sockets go too: an upgraded socket holds the HTTP server open, which would never close)
   const closeHttp = http.close.bind(http);
   http.close = (done) => {

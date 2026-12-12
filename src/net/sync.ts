@@ -35,7 +35,7 @@ import { clearProjectiles } from '../combat/projectiles';
 import { clearEffects } from '../fx/effects';
 import type { BiomeId } from '../data/biomes';
 import type { Player } from '../entities/player';
-import type { EnemyId } from '../data/enemies';
+import { ENEMIES, type EnemyId } from '../data/enemies';
 import type { Item } from '../types';
 import { stepNow } from '../core/steadySteps';
 
@@ -93,6 +93,8 @@ let outgoing: HitReport[] = [];
 const _pose: Pose = { x: 0, z: 0, vx: 0, vz: 0, f: 0 };
 /** guest: the host's clock as this game last showed it (ms) */
 let shownAt = NaN;
+/** guest: the run and wave whose boss the reports have brought (net/fightTakeover.ts: still to come, or come) */
+let bossCame: { run: unknown; wave: number } = { run: null, wave: 0 };
 /** guest: every foe it has had a copy of (or asked the host about, and when: ms), by id */
 const copied = new Set<number>();
 const asked = new Map<number, number>();
@@ -170,6 +172,25 @@ export function initSync(): void {
 }
 
 export function hostSync(): void { forget(); }
+
+/**
+ * The fight's server gone mid-run (net/fightTakeover.ts): its reports still waiting let go, and every copy's track,
+ * as the host's reports come on another clock; whether the run's wave had brought its boss yet. A guest's own leaving
+ * or Continue on its way is kept, said again to the host now.
+ */
+export function reportsLetGo(): { bossCame: boolean } {
+  const came = bossCame.run === G.run && bossCame.wave === G.run?.wave;
+  events = [];
+  dealtUpTo.clear();
+  world.clear();
+  tracks.clear();
+  smoothers.clear();
+  pending = [];
+  outgoing = [];
+  asked.clear();
+  unseen.clear();
+  return { bossCame: came };
+}
 export function stopSync(): void { forget(); }
 
 function forget(): void {
@@ -383,6 +404,7 @@ function apply(ev: WorldEvent): void {
       if (!foeWarm(ev.ty)) { void readyNextBoss(ev.w); return; }
       copied.add(ev.id);
       asked.delete(ev.id);
+      if (ENEMIES[ev.ty]?.boss || ev.gd) bossCame = { run: G.run, wave: ev.w };
       if (G.enemies.some((e) => e.id === ev.id)) return;
       const e = spawnEnemy(ev.ty, new Vec3(ev.x, 0, ev.z), { id: ev.id, name: ev.n, maxLife: ev.ml, hero: !!ev.h, wave: ev.w, training: !!ev.tr, guard: !!ev.gd });
       e.facing = ev.f;

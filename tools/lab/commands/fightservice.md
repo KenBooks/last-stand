@@ -14,12 +14,19 @@ driven by their own clicks (`page/rooms.ts`'s steps).
   the room's code: a room for two holding its server lets him in (the server is no player). Start pressed: on both
   games the run's fight is the server's (`fight.server`, each game the fight's guest) and every foe standing is a
   copy (`Enemy.net`). Both leave, and the service's worker for the room must end by itself.
+- **lost**: a room (for three, so the canary's `counted` relay lets the guest in) fought on the server, then the
+  service replaced as a deploy replaces it: a new one started beside it, the old one closed. 6 s on, neither run has
+  ended (on main the guest's ended banked, told "The host left the game", and the host's stood on with the server's
+  foes frozen): the host's game is the fight's host, every foe its own (none a copy), the guest's the fight's guest,
+  its copies the host's foes (`net/fightTakeover.ts`). Each game leaves its run with the room, as the next step
+  starts one of its own (left alone, a run goes on solo, and the next step's Start was pressed on nothing).
 - **refused**: the service started again with 1 MB of memory by its headroom, so it refuses every room: the host
   told why (`busy: N MB free`), its view saying "Your game runs the fights", a run's fight its own (the host's game
   the fight's host, no foe a copy).
 
 `--canary` starts the relay with its `counted` fault (the server counted among the room's players, so the room for
-two is full to the guest) and the service with `admitAll` (every room taken whatever its headroom): the guest turned
-away and the busy service's yes must both be caught. About a minute after the boot, the server's build a few seconds
+two is full to the guest), the service with `admitAll` (every room taken whatever its headroom) and both games with
+`endRun` (the run ended as the server goes, as before the takeover, `takeoverFaults`): the guest turned away, the
+busy service's yes and the runs ended must all be caught. About a minute after the boot, the server's build a few seconds
 of it. The service's headroom itself is unit-tested (`npm run fight:test`), the relay's fight peers by
 `npm run relay:test` (`server/relay/test/fights.test.mjs`).

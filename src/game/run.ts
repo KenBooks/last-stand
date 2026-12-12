@@ -816,6 +816,36 @@ export function hostLeft(): void {
   }
 }
 
+/**
+ * Co-op host, the fight's server gone mid-run (net/fightTakeover.ts): this game takes the wave on from where the
+ * server's last report had it, its foes standing already its own: `toCome` of the wave's foes (its boss among them,
+ * `bossToCome`) still to come, drawn afresh as the wave draws them, the first ones left out as come already. A
+ * countdown or the choice after a wave goes on as this game's own.
+ */
+export function takeOverWave(toCome: number, bossToCome: boolean): void {
+  const r = G.run;
+  if (!r) return;
+  r.party = Math.max(1, inRun().length);
+  r.pending = 0;
+  if (r.phase !== 'fighting') return;
+  r.boss = bossToCome ? bossOf(r.wave) : null;
+  const units = Math.max(0, toCome - (r.boss?.length ?? 0));
+  const groups = buildWave(r.wave);
+  let extra = groups.reduce((n, g) => n + g.length, 0) - units;
+  while (extra > 0 && groups.length) {
+    const first = groups[0];
+    const cut = Math.min(extra, first.length);
+    first.splice(0, cut);
+    extra -= cut;
+    if (!first.length) groups.shift();
+  }
+  r.queue = groups;
+  r.packs = G.arena.portals.map(() => 0);
+  r.nextGroupT = WAVES.groupInterval;
+  // (the boss as soon as the wave's foes on their way would meet the party, as it comes after a first group)
+  r.dealt = Math.max(r.dealt, 1);
+  r.bossT = WAVES.groupInterval;
+}
 
 /** Co-op guest: the host says the local player is out (bled out, or the party fell). */
 export function localOut(kind: 'banked' | 'dead'): void {
