@@ -13,7 +13,7 @@ import { G } from '../state';
 import { BIOMES, BIOME_IDS, type BiomeId } from '../data/biomes';
 import { DUEL_WINS, duelSetup as duel, settleAsks, type DuelAsk, type DuelPart } from '../game/duel';
 import { isCoop, isGuest } from '../net/role';
-import { answerAsk, pickPlace, sendDuelReady, sendDuelSetup } from '../net/session';
+import { answerAsk, hostsRoom, pickPlace, sendDuelReady, sendDuelSetup } from '../net/session';
 import { sfx } from '../core/audio';
 import { nameOf } from './coop';
 import type { Player } from '../entities/player';
@@ -59,7 +59,7 @@ export function duelLacks(): string {
 /** Whether `p` fights in the duel as set up. */
 const fights = (p: Player): boolean => duel.parts.get(p.slot) === 0 || duel.parts.get(p.slot) === 1;
 /** Whether `p` is ready for it: the host is as he begins it, a watcher has nothing to be ready for. */
-const ready = (p: Player): boolean => p.slot === 0 || !fights(p) || duel.ready.has(p.slot);
+const ready = (p: Player): boolean => hostsRoom(p) || !fights(p) || duel.ready.has(p.slot);
 
 /** The fighters the host still waits for. */
 export const duelWaitsFor = (): Player[] => G.players.filter((p) => !ready(p));

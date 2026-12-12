@@ -4,7 +4,7 @@
 //                                                 a host opens it with &host=1 and its flags (rooms.mjs)
 //   game -> relay  { ch, d, to? }                 a message for every other peer, or one
 //   relay -> game  { t: 'hi', self, peers, v } on joining (v: what this relay can do, 2 with rooms.mjs), { t: 'join', p },
-//                  { t: 'leave', p }, { ch, d, from }
+//                  { t: 'leave', p, host? }, { ch, d, from }: a room's host gone, `host` the peer that holds it now
 //   game <-> relay { t: 'ping', n } / { t: 'pong', n } the game's round trip
 //   GET /health                                   200 "ok"
 //   GET /rooms?app=<app>                          the public rooms of the page's site (rooms.mjs)
@@ -24,7 +24,7 @@ import {
 
 /** what this relay can do, said in its hi: 2 has hosts, public rooms and passwords (rooms.mjs), 3 a fight server
  *  (fights.mjs) */
-export const RELAY_VERSION = 3;
+export const RELAY_VERSION = 4;
 
 /** Origins from a comma-separated list, a `*` standing for one DNS label's worth (`https://pr-*.ls.wellscoped.dev`:
  *  each PR's preview, at a host of its own), as something with `has(origin)` and the list as `names`. */
@@ -176,6 +176,14 @@ export function startRelay({
     });
   }
 
+  /** The player a room passes to as its host leaves: the one in it longest whose socket is open, else the one in it
+   *  longest ('' none: only its fight server, or nobody, is left). */
+  function heirOf(room) {
+    const players = [...room.peers].filter(([, peer]) => !peer.fight);
+    const open = players.find(([, peer]) => peer.ws);
+    return (open ?? players[0])?.[0] ?? '';
+  }
+
   function dropIfEmpty(key, room) { if (!room.peers.size && rooms.get(key) === room) rooms.delete(key); }
 
   /** What a room's host alone may say of it: its password (once, as it opens) and its card. */
@@ -236,8 +244,13 @@ export function startRelay({
       peer.ws = null;
       const leave = () => {
         peers.delete(id);
-        log('leave', key, id, `(${peers.size} in the room)`);
-        others(room, id, JSON.stringify({ t: 'leave', p: id }));
+        // (the room's host gone: the room is the next player's, told with the leave, so no game takes it as the room
+        // broken up, and only the new host may say what the room is: its card, its fights on our server)
+        const heir = room.meta?.owner === id ? heirOf(room) : '';
+        // (its card the old host's: the room listed again once the new one sends its own)
+        if (heir) Object.assign(room.meta, { owner: heir, card: null, cardAt: 0 });
+        log('leave', key, id, `(${peers.size} in the room${heir ? `, ${heir} its host now` : ''})`);
+        others(room, id, JSON.stringify({ t: 'leave', p: id, ...(heir ? { host: heir } : {}) }));
         dropIfEmpty(key, room);
       };
       // (closed by its game on purpose, it's gone at once: held for the grace, a joiner its host had turned away (a

@@ -116,6 +116,18 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
   `join.fs`: `Link.isServer`), so a player's socket whose hello says `fs` is no server and no player; a relay before
   v3 is never asked. `npm run lab -- fightservice` plays it end to end, the service's yes and its refusal.
 - `friends.ts`: friends and who of them is online (#676 part 2; the service `server/saves/friends.mjs`): a cloud save account's, per site (a preview's are its own), so a player signed out of cloud saves has none. Signed in, the game says where it is every 8 s (5 s while Play together is open, and as its page is looked at again), and at once when its room changes (checked every 2 s, `presenceRoom`): its name tag, class, and its room's code, name, map, wave, players and size, or none; the answer is the friends as they stand. A friend's room is shown to friends only where its host lets them (`RoomPlan.friends`, the create page's "Friends can see and join it"); the host tells its guests in the `welcome` (`kind`, `name`, `max`, `fr`; the protocol's part `friends-1`), so a guest's game says the room only as the host allows. Joining a friend's room is an ordinary join by its code (the relay still asks a password room's password). An invite is the service's, held 10 minutes; the inviter's game sends the room as it stands. Appear offline is the device's (`last-stand.friends.hidden.v1`). A friend come online is told of once (`onFriendOnline`, `cameOnline`: listed offline in the view before, online in this one), never for an account's first view (the friends already online as one signs in) or a friend just added, nor again within 10 minutes, nor while this player appears offline; a friend who appears offline the service reports offline, so no server change was needed. `npm run lab -- friends` (`--canary`).
+- `hostHandover.ts`: the room's host leaving hands the room on (the protocol's part `host-handover-1`): the relay
+  names the player in the room longest, whose socket is open, with the host's leave (`heir`, `Link.onLeave`;
+  `Link.handsOn`: a relay of v4), and every game takes that word alike. The heir's game becomes the room's host
+  (`becomeHost` in `session.ts`: its slots, colours and card, the trades the old host ruled off, the tavern's
+  keeper, and the room's fight server, which every guest now notes as it's met), and every other guest's follows it;
+  the host's `bye` is passed over where the relay hands rooms on, as its leave says who holds the room. A run goes
+  on: a fight on our server stays the server's; one the old host's game ran is the new host's, taken on as the
+  server's going hands it on (`fightHandedOn` in `fightTakeover.ts`); a duel ends, its rounds the old host's to
+  rule. A handed-on host keeps its own slot, so the host's badge is read by `hostsRoom`, never by slot 0, and a
+  joiner takes the lowest free slot, 0 among them. Before, the room broke up as its host left, every guest's run
+  ended with "The host left the game" and each was back alone. `?net=local` has no relay to hand a room on, and
+  breaks up as before. `npm run lab -- hostleaves` (`--canary`: the room broken up as before).
 - `reading.ts`: a hero reading in the library says his table and beat in his state (`StateMsg.rd`, the protocol's part `reading-1`), and each partner's game poses its copy reading his own book; nothing of his Insights goes over the link: [`docs/agents/insights.md`](../../docs/agents/insights.md).
 - `relaySocket.ts`: the relay's WebSocket is a worker's (`relaySocket.worker.ts`), which times the ping to the
   server and stamps when each message arrived; the page's own socket only where no worker can be made. On the

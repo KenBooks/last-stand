@@ -21,6 +21,7 @@ import { fairTrainingOpts, readTrainingOpts, type TrainingOpts } from '../types'
 import { fight, fightHost, readying, role } from './role';
 import { fightPeer, fightServer, forgetFightServer, isServerHello, serverFightNow, serverFightOff, serverFightTold, type FightStart } from './fightServer';
 import { serverGoneMidRun } from './fightTakeover';
+import { handedOn, handoverNote, runHandedOn } from './hostHandover';
 import { ownOffset, setHostOffset } from '../game/clock';
 import { clearPendingRoom, joinInRoom } from '../game/rooms';
 import { followedInto, inOwnHouse } from '../game/home';
@@ -487,7 +488,7 @@ function wire(l: Link): void {
     // a guest introduces itself to everyone it meets; the host answers with a slot
     if (role.current === 'guest' || session.status === 'joining') send('hello', hello(), peer);
   });
-  l.onLeave((peer) => peerLeft(peer));
+  l.onLeave((peer, heir) => peerLeft(peer, heir));
   l.onMessage((ch, data, from, at) => {
     const m = data as Record<string, unknown>;
     if (ch === 'hello') onHello(from, m);
@@ -575,8 +576,9 @@ function onHello(from: string, m: Record<string, unknown>): void {
   }
   // (our server, come to simulate the room's fights: no player, no slot; the host's to use, a guest told by the start)
   // (taken only from a peer the relay vouches for: a player's page saying it's the server is passed over)
+  // (a guest keeps it too, for a room handed on to it: net/hostHandover.ts)
   if (isServerHello(m)) {
-    if (role.current === 'host' && link?.isServer(from)) {
+    if (link?.isServer(from)) {
       fightServer.id = from;
       hooks.changed();
     }
@@ -590,8 +592,9 @@ function onHello(from: string, m: Record<string, unknown>): void {
     if (session.peers.has(from)) return;
     // its name tag must be one the room hasn't got: the host decides, and the guest is asked for another
     if (tagProblem(tag) || tagTaken(tag, from)) { send('ctl', { t: 'refuse', why: 'name', tag }, from); return; }
-    const used = new Set([0, ...[...session.peers.values()].map((p) => p.slot)]);
-    let slot = 1;
+    // (the host's own slot: 0, unless the room was handed on to it, net/hostHandover.ts)
+    const used = new Set([G.player.slot, ...[...session.peers.values()].map((p) => p.slot)]);
+    let slot = 0;
     while (used.has(slot)) slot++;
     if (slot >= COOP.maxPlayers) { send('ctl', { t: 'refuse', why: 'full' }, from); return; }
     // its colour: its pick if no one in the room wears it, else one no one does (the host decides, as for the slots)
@@ -657,7 +660,12 @@ function onControl(from: string, m: Record<string, unknown>): void {
     hooks.changed();
     return;
   }
-  if (m.t === 'bye') { peerLeft(from); return; }
+  // (the host's goodbye: the relay's word of its leaving names who holds the room now, net/hostHandover.ts)
+  if (m.t === 'bye') {
+    if (from === session.hostId && link?.handsOn()) netLog('the host is leaving the room');
+    else peerLeft(from);
+    return;
+  }
   if (onGround(from, m)) return;
   // (a feature's own messages, each registered by its module: chat, pings, trades, a duel's hits; net/messages.ts)
   const hearer = hearerOf(m.t);
@@ -1136,7 +1144,7 @@ function dropPlayer(peer: Peer): void {
   peer.player = null;
 }
 
-function peerLeft(id: string): void {
+function peerLeft(id: string, heir = ''): void {
   // (the fight's server gone: a run it simulated goes on, the host's game taking the fight on, net/fightTakeover.ts;
   // and the host asks for a server again, for the runs after)
   if (id && id === fightServer.id) {
@@ -1163,8 +1171,52 @@ function peerLeft(id: string): void {
   }
   // (a guest gone while it readied the run isn't waited for)
   syncReadying();
+  if (wasHost && handedOn(heir, session.status === 'joined')) {
+    handOver(id, heir);
+    return;
+  }
   if (wasHost) { hooks.hostGone(); leaveRoom(); return; }
   hooks.changed();
+}
+
+/** The room's host (`gone`) left and the relay handed the room to `heir`: this game is its host from now on, or
+ *  follows the new one (net/hostHandover.ts). */
+function handOver(gone: string, heir: string): void {
+  const ours = heir === link?.self;
+  netLog(ours ? 'the room is handed to this game' : `the room is handed to ${heir.slice(0, 6)}`);
+  if (ours) becomeHost(gone);
+  else session.hostId = heir;
+  chatNote(handoverNote(ours, session.peers.get(heir)?.tag ?? ''));
+  runHandedOn(ours, () => hooks.hostGone());
+  syncReadying();
+  hooks.changed();
+}
+
+/** This game the room's host, handed it as its host left: its slots, colours and card, the trades it rules (the old
+ *  host's are off), the tavern's keeper, and the room's fight server if one is in it. */
+function becomeHost(gone: string): void {
+  role.current = 'host';
+  session.status = 'hosting';
+  session.hostId = '';
+  if (fightServer.id && link?.isServer(fightServer.id)) {
+    fightServer.wanted = true;
+    fightServer.answer = 'yes';
+  }
+  endRoomTrades();
+  G.arena.rooms?.tavern.tavern?.()?.guestLeft(gone);
+  publishColours();
+  // (its hello says it's the host: a partner who missed the relay's word takes it from this)
+  send('hello', hello());
+  cardSent = '';
+  sendCard(true);
+  clearInterval(cardTimer);
+  if (session.kind !== 'private') cardTimer = setInterval(() => sendCard(true), CARD_EVERY);
+}
+
+/** Whether `p` is the room's host's hero (the room handed on, its host's slot is no longer 0: net/hostHandover.ts). */
+export function hostsRoom(p: Player): boolean {
+  if (p.local) return role.current === 'host';
+  return session.hostId !== '' && session.peers.get(session.hostId)?.player === p;
 }
 
 /** The local player's hero in the colour the room gave it (null: out of a room, the pick or his own). */

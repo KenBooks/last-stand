@@ -8,7 +8,7 @@ import { G } from '../state';
 import { isDown } from '../core/input';
 import { sfx } from '../core/audio';
 import { isCoop } from '../net/role';
-import { partnerBoards, session } from '../net/session';
+import { hostsRoom, partnerBoards, session } from '../net/session';
 import { serverPings } from '../net/netlog';
 import { mine, type RunNumbers } from '../game/stats';
 import { isTouch } from './touch';
@@ -62,10 +62,10 @@ const rowOf = (p: Player, what: string): Pick<ScoreRow, 'name' | 'who' | 'local'
 function rows(): ScoreRow[] {
   if (SCORES_ROWS.planted) return SCORES_ROWS.planted;
   const own = serverPings();
-  const what = G.player.slot === 0 && isCoop() ? 'You · host' : 'You';
+  const what = hostsRoom(G.player) ? 'You · host' : 'You';
   const me: ScoreRow = { ...rowOf(G.player, what), numbers: mine, rtt: own.rtt, pings: own.pings, behind: null };
   const partners = partnerBoards().sort((a, b) => a.player.slot - b.player.slot);
-  const others = partners.map((b): ScoreRow => ({ ...rowOf(b.player, b.player.slot === 0 ? 'Host' : 'Partner'),
+  const others = partners.map((b): ScoreRow => ({ ...rowOf(b.player, hostsRoom(b.player) ? 'Host' : 'Partner'),
     numbers: b.numbers, rtt: b.rtt, pings: b.pings, behind: b.behind }));
   return [me, ...others];
 }

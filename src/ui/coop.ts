@@ -7,6 +7,7 @@ import {
   session, hostRoom, joinRoom, leaveRoom, inviteLink, partners, peerIdOf, readyingOf, lookOf, PROTOCOL, ROOM_NAME_MAX, type Look,
   type RoomKind,
   type RoomPlan,
+  hostsRoom,
 } from '../net/session';
 import { askProblem, askTrade } from '../net/trade';
 import { fightLine } from '../net/fightServer';
@@ -57,7 +58,7 @@ const dotColour = (p: Player): string => {
   return c ? ` style="--dot:${c.swatch}"` : '';
 };
 
-const who = (p: Player): string => `${nameOf(p)} · ${p.slot === 0 ? 'host' : 'partner'} · ${p.cls.name}`;
+const who = (p: Player): string => `${nameOf(p)} · ${hostsRoom(p) ? 'host' : 'partner'} · ${p.cls.name}`;
 
 let touchRevive = false;
 /** Open a room or Join pressed and waiting for the heroes' programs (`whenWarm`) before the room is asked for: the
@@ -440,7 +441,7 @@ function partyCardHtml(p: Player | null): string {
   const accent = CLASSES[p.cls.id]?.accent;
   const look = lookOf(p);
   const best = bestOf(look);
-  const host = p.slot === 0 ? '<span class="coop-card-host" title="Host">Host</span>' : '';
+  const host = hostsRoom(p) ? '<span class="coop-card-host" title="Host">Host</span>' : '';
   return `<li class="coop-card${p.local ? ' own' : ''}"><span class="coop-card-face">${portraitHtml(p)}</span>
     <span class="coop-card-who"><b><span class="coop-dot"${dotColour(p)}></span><span class="coop-card-name">${esc(nameOf(p))}</span></b>
       <small${accent ? ` style="color:${accent}"` : ''}>${esc(p.cls.name)}</small></span>
@@ -1470,7 +1471,7 @@ function tagFor(p: Player): Tag {
   frame.setAttribute('aria-label', who(p));
   frame.style.setProperty('--class-colour', p.cls.accent);
   frame.dataset.cls = p.cls.id;
-  frame.innerHTML = `<span class="pf-portrait${p.slot === 0 ? ' host' : ''}"${p.slot === 0 ? ' role="img" aria-label="Host" title="Host"' : ''} hidden></span><div class="pf-content"><div class="pf-heading"><span class="pf-name">${esc(nameOf(p))}</span><span class="pf-class">${esc(p.cls.name)}</span></div><div class="pf-bar"><div class="pf-fill"></div><div class="pf-mend"></div></div><div class="pf-state"></div></div><div class="pf-plus">+</div>`;
+  frame.innerHTML = `<span class="pf-portrait${hostsRoom(p) ? ' host' : ''}"${hostsRoom(p) ? ' role="img" aria-label="Host" title="Host"' : ''} hidden></span><div class="pf-content"><div class="pf-heading"><span class="pf-name">${esc(nameOf(p))}</span><span class="pf-class">${esc(p.cls.name)}</span></div><div class="pf-bar"><div class="pf-fill"></div><div class="pf-mend"></div></div><div class="pf-state"></div></div><div class="pf-plus">+</div>`;
   if (p.local) $('#party').prepend(frame);
   else $('#party').appendChild(frame);
   t = { frame, frameFill: $('.pf-fill', frame), state: $('.pf-state', frame), portrait: $('.pf-portrait', frame), life: p.life, lifeAt: G.time, healedUntil: -1 };
@@ -1597,7 +1598,7 @@ export function partyDecision(): string {
   const r = G.run;
   const rows = G.players.filter((p) => !p.local && !p.away).map((p) => {
     const s = p.out === 'watching' ? 'is watching' : p.out === 'banked' ? (r.training ? 'left training' : 'banked and left') : p.out === 'dead' ? 'fell' : r.votes.has(p.slot) ? 'continues' : 'is deciding…';
-    return `${nameOf(p)} (${p.slot === 0 ? 'host, ' : ''}${p.cls.name}) ${s}`;
+    return `${nameOf(p)} (${hostsRoom(p) ? 'host, ' : ''}${p.cls.name}) ${s}`;
   });
   return rows.join(' · ');
 }

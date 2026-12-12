@@ -195,6 +195,30 @@ test('a joiner who left on purpose frees its place at once', async () => {
   });
 });
 
+test('a host who leaves hands the room to the player in it longest', async () => {
+  const { code, host } = await openRoom({ max: 3 });
+  const first = connect(code, 'e1');
+  await first.t('hi');
+  await sleep(20);
+  const second = connect(code, 'e2');
+  await second.t('hi');
+  await first.t('join');
+  host.ws.close(1000, 'left');
+  const toFirst = await first.t('leave');
+  const toSecond = await second.t('leave');
+  assert.equal(toFirst.host, 'e1', 'the room went to nobody, or to the later joiner');
+  assert.equal(toSecond.host, 'e1', 'the other player wasn\'t told who holds the room');
+  // (the new host alone may now ask for the room's fights on our server or say its card: the old one's word is gone)
+  first.send({ t: 'fight?' });
+  assert.equal((await first.t('fight')).why, 'off', 'the new host\'s ask was passed over');
+  second.send({ t: 'fight?' });
+  await assert.rejects(second.t('fight'), 'a guest\'s ask was answered');
+  // (a guest leaving hands nothing on)
+  second.ws.close(1000, 'left');
+  assert.equal((await first.t('leave')).host, undefined, 'a guest\'s leaving named a host');
+  first.ws.close();
+});
+
 test('a joiner whose socket dropped keeps its place for the grace', async () => {
   await withGrace(LONG_GRACE, async () => {
     const { code, host } = await openRoom({ max: 2 });
@@ -236,13 +260,18 @@ test('a host can\'t open a room another host holds', async () => {
   host.ws.close();
 });
 
-test('a room drops off the list as its host goes', async () => {
+test('a room drops off the list as its host goes, till the new host sends its card', async () => {
   const { code, host } = await openRoom({ pub: true });
   const guest = connect(code, 'stay');
   await guest.t('hi');
   host.ws.close();
   await sleep(40);
   assert.ok(!(await list()).rooms.some((r) => r.code === code), 'a room with its host gone is listed');
+  // (the room the guest's now: listed again with the card it sends)
+  guest.send({ t: 'card', c: { ...CARD, tag: 'Stay' } });
+  await sleep(30);
+  const listed = (await list()).rooms.find((r) => r.code === code);
+  assert.equal(listed?.tag, 'Stay', 'the new host\'s card never listed the room');
   guest.ws.close();
 });
 
