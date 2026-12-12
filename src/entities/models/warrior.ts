@@ -561,10 +561,10 @@ const HIGH_ON = [0.5, 0.8];
  *  it lands there, by at most `most` (m at a man's size: `holdAtFloor`) */
 const SQUAT = tunable('warriorSquat', { slope: 0.96, most: 0.3 });
 /** a two-hander's Power Strike lands bowed `bend` at the spine (rad) and its hips `dip` down (m at a man's size) */
-const LAND_BODY = tunable('warriorLandBody', { bend: 0.75, dip: -0.12 });
+const LAND_BODY = tunable('warriorLandBody', { bend: 0.63, dip: -0.055 });
 /** a two-hander's blow into the ground lands with the left foot `front` ahead of him and the right `back` (m at a
  *  man's size, `CHOP_FEET`'s otherwise) */
-const LAND_FEET = tunable('warriorLandFeet', { front: 0, back: -0.15 });
+const LAND_FEET = tunable('warriorLandFeet', { front: -0.09, back: -0.15, width: 0.24, toe: 0.46 });
 const _landFeet = [0, 0, 0, 0, 0, 0];
 /** how far a blow into the ground turns its blade edge first (`holdAtFloor`) */
 const EDGE_ON = tunable('warriorEdge', { k: 1 });
@@ -1310,7 +1310,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   /** where an action puts the feet this frame (standing): the left foot's spot and turn, then the right's (LegIK.stance); null the fighting stance */
   let feet: readonly number[] | null = null;
   /** through the eyes, how far Power Strike's blow is still held after the cast (1 at the end, fading) */
-  let chopTail = 0;
+  let chopTail = 0, gripSlide = 0;
   /** a two-hander's way back to its guard out of a move, faded by the weapon (`backOut`), in the chest's frame: the
    *  grip, the weapon's turn (its way and its flat's) and the elbow as drawn last frame, where the way back left from,
    *  and where the pose holds them now. Each model's own: shared by every warrior, the hall of heroes' copy went back
@@ -1328,6 +1328,10 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   /** `CHOP_FEET` taken `k` of the way to a two-hander's landing stance (`LAND_FEET`: the left foot's step in). */
   function landFeet(k: number): readonly number[] {
     for (let i = 0; i < 6; i++) _landFeet[i] = CHOP_FEET[i];
+    // Open the left knee and load both feet, leaving space under the hands.
+    _landFeet[0] = lerp(CHOP_FEET[0], LAND_FEET.width, k);
+    _landFeet[2] = lerp(CHOP_FEET[2], LAND_FEET.toe, k);
+    _landFeet[3] = lerp(CHOP_FEET[3], -0.21, k);
     _landFeet[1] = lerp(CHOP_FEET[1], LAND_FEET.front, k);
     _landFeet[4] = lerp(CHOP_FEET[4], LAND_FEET.back, k);
     return _landFeet;
@@ -1424,18 +1428,19 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
    *  lose balance"). (Placed by the hands, the arm then turned about the shoulder until the head was on the floor:
    *  off a step it swung into his belly, 11 to 13 cm, and the left hand let go. With the hands raised over a foe's
    *  top, the arms went up overhead after the blow had come down, the shoulder 119 degrees past its raise.) */
-  function holdAtFloor(k: number): void {
+  function holdAtFloor(k: number, power = false): void {
     root.updateMatrixWorld(true);
     const s = root.scale.x, len = tip.position.y * s;
     const way = _hw2.set(0, 0, 1).transformDirection(root.matrixWorld), level = Math.hypot(way.x, way.z) || 1;
     const fx = way.x / level, fz = way.z / level;
     const feet = root.getWorldPosition(_hw1);
     // (his right is the way he faces turned a quarter round, -z for +x)
-    const ax = feet.x + (fx * GROUND.ahead - fz * GROUND.side) * s, az = feet.z + (fz * GROUND.ahead + fx * GROUND.side) * s;
+    const ahead = power ? 0.78 : GROUND.ahead, side = power ? -0.04 : GROUND.side;
+    const ax = feet.x + (fx * ahead - fz * side) * s, az = feet.z + (fz * ahead + fx * side) * s;
     // (over the ground he stands on: over the ground ahead, on a plinth in the hall of heroes the hands came down by
     // its height, the weapon stood straight down and the left hand let go of it, "holding it with just one hand")
     const base = groundHeight(feet.x, feet.z);
-    let ay = base + GROUND.high * s;
+    let ay = base + (power ? 0.82 : GROUND.high) * s;
     // (the weapon headed `GROUND.yaw` to his right of straight ahead, its butt out past his left hip)
     const turn = GROUND.yaw, wx = fx * Math.cos(turn) - fz * Math.sin(turn), wz = fz * Math.cos(turn) + fx * Math.sin(turn);
     let down = downTo(ax, az, wx, wz, len, ay);
@@ -1599,6 +1604,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   /** how far a two-hander is on the shoulder (`SHOULDER_AT`), and how long the left hand has left to take its lower
    *  grip as it comes off (s: `TAKE_HOLD`) */
   let shouldered = 0, shoulderT = 0, takingHold = 0;
+  const shoulderArc = new Vec3();
   /** how far the left hand is still off a two-hander's lower grip for the shoulder carry: up with the carry, down over
    *  `TAKE_HOLD` once it's off (with the carry's own share, cut at once for a move, the hand came from hanging onto the
    *  haft in a frame, 39 cm, as Power Strike began) */
@@ -2929,6 +2935,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     let stop = 0, aimDown = 0, fall = 0, bladeUp = 0;
     // (how far the floor's stop turns the weapon down onto it, where that's less than its lift's share: `stop`)
     let settle = -1;
+    let releaseGrip = 0;
     // and how far it owns one leg (a step in, a lunge) while the other stands: standing only, moving the IK steps
     let ownL = 0, ownR = 0;
     const still = 1 - Math.min(1, move * 4);
@@ -3221,7 +3228,12 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // Power Strike (PS_*): the arms raise the weapon overhead and tremble while the charge builds, then bring it down
         const w = ramp(k, 0, 0.1), blow = ramp(k, 0.9, 0.97), lift = ramp(k, 0, 0.3);
         const shake = (1 - blow) * lift * Math.sin(t * 45) * 0.02 * (0.5 + ramp(k, 0.3, 0.88));
-        const pitch = curve(PS_PITCH, k) + shake, bend = curve(two ? [[0, -0.55], [1, -0.55]] : PS_ELBOW, k);
+        // Keep the elbows in front of the ears under the load. Reaching vertically
+        // across the head twisted the upper arm past its limit. Take the last
+        // part of the lift at the elbow so the grip still comes up over the brow.
+        const reach = curve(PS_PITCH, k) + shake;
+        const fold = two ? Math.max(0, -2.87 - reach) : 0;
+        const pitch = reach + fold, bend = two ? -0.55 - fold : curve(PS_ELBOW, k);
         R.x = lerp(R.x, pitch, w); R.z = lerp(R.z, two ? PS_ACROSS : 0, w); R.y = (two ? 0 : 0.25) * w;
         j.elbowR.rotation.x = lerp(j.elbowR.rotation.x, bend, w);
         // (the blade kept along the arm, so it's driven down into the ground before him, where the skill strikes:
@@ -3262,7 +3274,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // by the shoulder's turn across, its upper arm lay level across the chest at shoulder height, the forearm
         // folded down to the left hip, "broken" to the owner)
         const end = two && held ? w * ramp(k, PS_LAND.from, PS_LAND.to) : 0;
-        if (end > 0) holdAtFloor(end);
+        if (end > 0) holdAtFloor(end, true);
         // (and its weapon turned onto the floor in the fist and stopped by it, as Thunder Crescent's is: held as placed,
         // its head stopped 63 to 67 cm over the floor, "should land on the ground")
         if (end > 0) { aimDown = end; stop = end; fall = 1; }
@@ -3272,7 +3284,12 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
         // (but turned down onto the floor only as the blow lands: by the fall's share, the first frame of the landing
         // turned the arm 65 degrees down about the shoulder onto the stage under a plinth in the hall of heroes, and
         // the axe's tip jumped 2 m for a frame)
-        if (two && held) settle = end;
+        if (two && held) {
+          settle = end;
+          // Let the forward hand run up to meet the lower hand as the
+          // shoulders unwind. Keep the pommel clear of the bent knee.
+          releaseGrip = ramp(k, 0.81, 0.957) * w;
+        }
         // (a one-hander's turned down onto the floor about the shoulder as it lands, and stopped by it)
         if (!two && held) { stop = w * ramp(k, PS_LAND.from, PS_LAND.to); fall = 1; }
       } else if (a.name === 'smite' && !fp) {
@@ -3549,7 +3566,12 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       }
     }
     if (!fp && two && !a && runK > 0 && st.dead < 0) holdInChest(ARM_R, RUN_TWO_AT, RUN_TWO_DIR, RUN_TWO_POLE, runK * (1 - onShoulder));
-    if (!fp && two && onShoulder > 0 && st.dead < 0) holdInChest(ARM_R, SHOULDER_AT, SHOULDER_DIR, SHOULDER_POLE, onShoulder, SHOULDER_FLAT);
+    if (!fp && two && onShoulder > 0 && st.dead < 0) {
+      // Carry the hand forward around the breastplate before settling at the shoulder.
+      shoulderArc.copy(SHOULDER_AT);
+      shoulderArc.z += 0.16 * Math.sin(Math.PI * onShoulder);
+      holdInChest(ARM_R, shoulderArc, SHOULDER_DIR, SHOULDER_POLE, onShoulder, SHOULDER_FLAT);
+    }
     // (a two-handed move placed by the weapon)
     if (!fp && two && twoHold.k > 0 && st.dead < 0) holdInChest(ARM_R, twoHold.at, twoHold.dir, twoHold.pole, twoHold.k, twoHold.flat, twoHold.flatK);
     // (a two-hander's way back to its guard out of a move, placed by the weapon: its grip and way eased from where the
@@ -4112,6 +4134,16 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       pickSlide = 0;
       twoSit.slid = 0;
     }
+    // Keep a palm's breadth between the hands. Return with the shoulders
+    // during recovery, including when walking cuts the pose short.
+    gripSlide = !two || fp || twoSits || st.dead >= 0 ? 0 : Math.max(releaseGrip, gripSlide - dt * 4);
+    if (gripSlide > 0 && held?.off != null) {
+      const by = gripSlide * Math.min(0.15, -held.off - 0.14);
+      slideGrip(by * root.scale.x);
+      grip.userData.slidesAlong = true;
+      // The lower hand rides most of the movement back towards the body.
+      offGrip.position.y = held.off + 0.42 * by;
+    }
     if (stop > 0 && held && st.dead < 0) {
       const lifted = groundStop(stop, fall >= 1, settle < 0 ? stop : settle);
       // (lifted off something standing high, a pillar's face, a stone, a foe's top, before the blow reached the floor
@@ -4371,7 +4403,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     },
     // (the fight forgotten too: a hall's hero chosen away from as his showcase's strike landed stood on its dais finishing
     // it, the end of the blow held on one bent knee, "warrior is dancing on one leg like irish dancer")
-    reset: () => { legs.reset(); fade.reset(); fightT = -9; fistsUp = 0; lastName = ''; lastK = 1; tailT = 0; chopTail = 0; },
+    reset: () => { legs.reset(); fade.reset(); fightT = -9; fistsUp = 0; lastName = ''; lastK = 1; tailT = 0; chopTail = 0; gripSlide = 0; },
     // through the eyes the fur at the elbows passes right by the camera: a ring of spikes filling the view
     // (bare, the arms are drawn at the world's own lens, as large as he is: `bareEyes`)
     armsFov: () => (bareEyes ? null : EYES.fov),
