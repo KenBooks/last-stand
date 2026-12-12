@@ -349,6 +349,8 @@ export interface SkirtOpts {
   /** extra length at angle a (0 = front, +x = the left): tails, a longer back */
   hem?: (a: number) => number;
   radial?: number; rows?: number;
+  /** A belt in skirt space. Hold the folds inside its bottom edge, then let them spread below it. */
+  belt?: { x: number; z: number; bottom: (angle: number) => number };
   /** how much it flares with speed, and how far the legs push it */
   flare?: number; push?: number;
   /** how much further out than the limbs it lies (m): a skirt worn over another */
@@ -547,6 +549,24 @@ export class Skirt {
     }
     this.tucked = tuck > 0;
     if (legs?.length || hands?.length) this.drape(legs ?? [], hands ?? []);
+    // The lower strap lies over the moving skirt. Constrain the top few rows after
+    // leg contact and before normals and interpolation, even on a skipped frame.
+    const belt = o.belt;
+    if (belt && settle < 1) {
+      for (let i = 0; i < this.cols; i++) {
+        const edge = belt.bottom(this.ang[i]);
+        for (let j = i + this.cols; j < p.count; j += this.cols) {
+          const y = p.getY(j);
+          if (y < edge - 0.12) break;
+          const x = p.getX(j), z = p.getZ(j);
+          const r2 = (x / belt.x) ** 2 + (z / belt.z) ** 2;
+          if (r2 <= 1) continue;
+          const free = smoothstep(0.025, 0.12, edge - y);
+          const k = 1 - (1 - 1 / Math.sqrt(r2)) * (1 - free) * (1 - settle);
+          p.setXYZ(j, x * k, y, z * k);
+        }
+      }
+    }
     // (eased while sat; followed at once otherwise, so a sit begins from where it was drawn)
     this.ease(settle, h);
     p.needsUpdate = true;

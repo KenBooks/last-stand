@@ -33,6 +33,7 @@ import { HoodCloth, evenly, spaced } from './hood';
 import { braid, clasp, faceCape, faceSkirt, lozenge, mantle } from './mageRegalia';
 import { Dye } from './dye';
 import { ItemGlows } from './itemGlow';
+import { mageHeadwear } from './mageHeadwear';
 import { crystalCut } from './mageCrystal';
 import { SCHOOLS } from '../../data/schools';
 import type { ActionState, AnimState, Gear, Model } from '../../types';
@@ -428,6 +429,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   }
 
   yield;
+  const standingCollar = joint(j.chest, 0, 0, 0);
   // --- the collar: standing high round the neck, open at the throat, its points turned out as lapels, piped along its
   // edges (as the sheet's, higher behind than at its points in front; pinched in round the neck at its points too, and
   // the shirt's red filling the gap, it read as a ring under the chin), drawn in round the neck at its top as a
@@ -444,9 +446,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
       const r = lerp(0.112, 0.086 + COLLAR_NAPE * back, v ** 0.6) - 0.012 * Math.sin(Math.PI * v ** 0.8) * back + flare;
       return out.set(Math.sin(a) * r, y, Math.cos(a) * r * 0.95 + necklineBack(y));
     };
-    A.add(plate(collar, 36, 6, 0.006, undefined, V(0, 0.3, 0)), coatD, j.chest);
+    A.add(plate(collar, 36, 6, 0.006, undefined, V(0, 0.3, 0)), coatD, standingCollar);
     // (piped round its top alone: down its points' edges too, the two caught the light in a pair of glowing rods)
-    A.add(edgeTube(collar, 'v1', 0.003, 36), piping, j.chest);
+    A.add(edgeTube(collar, 'v1', 0.003, 36), piping, standingCollar);
   }
 
   yield;
@@ -641,8 +643,9 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   j.hips.add(sling);
   yield;
   // (drawn tight round the coat: a hand's width off it, it stood out from it as a hoop)
+  const hipX = 0.199, hipZ = 0.173, hipY = (a: number) => -0.006 - 0.048 * Math.sin(a + 0.6) - 0.017 * Math.cos(a);
   const slung = (a: number, out = 0, dy = 0) =>
-    V(Math.sin(a) * (0.185 + out), -0.01 - 0.05 * Math.sin(a + 0.6) - 0.02 * Math.cos(a) + dy, Math.cos(a) * (0.17 + out));
+    V(Math.sin(a) * (hipX + out), hipY(a) + dy, Math.cos(a) * (hipZ + out));
   const around = (out = 0, dy = 0) => Array.from({ length: 36 }, (_, k) => slung((k / 36) * TAU, out, dy));
   S.add(strap(around(), 0.05, 0.01, true, undefined, 40), beltLeather, sling);
   if (finest()) for (const dy of [-0.02, 0.02]) {
@@ -745,8 +748,11 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // measured it against the reference photos: from 20 cm out, wider than the waist, its top stood proud of the body,
   // flared to 31 cm it read as a bell, and its fifteen folds and brass hem as a pleated skirt)
   const hemRadius = 0.255, coatLength = 0.68, radial = 56, bodyRows = 12;
+  // Measured from the skirt's origin, 30 mm above the hips. Leave the
+  // strap's thickness for the relief of the leather and studs.
+  const hipBelt = { x: hipX - 0.002, z: hipZ - 0.002, bottom: (a: number) => hipY(a) - 0.055 };
   const over = new Skirt({ r0: 0.162, r1: hemRadius, len: coatLength, depth: 0.84, folds: 8, foldAmp: 0.057, idle: { flutter: 0.16, ease: 0.05 },
-    rows: bodyRows, trim: 0.03, radial, flare: 0.6, slit: { from: 0.45, gap: 0.05 }, hem: (a) => slit(a, 0.02, 0.06) + 0.03 * (1 - Math.cos(a)) * 0.5 });
+    belt: hipBelt, rows: bodyRows, trim: 0.03, radial, flare: 0.6, slit: { from: 0.45, gap: 0.05 }, hem: (a) => slit(a, 0.02, 0.06) + 0.03 * (1 - Math.cos(a)) * 0.5 });
   faceSkirt(over.geo, radial, bodyRows, hemRadius, coatLength);
   const skirt = kit.rim({ color: 0x681c22, roughness: 1, vertexColors: true, ...pbrMaterialMaps(woolMaps(), [5, 2.3], 1.2) }, 0x7a2a2a, 0.3);
   const border = kit.std({ map: braid(), roughness: 0.79 });
@@ -759,7 +765,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   }
   yield;
   // (without the coat the waistcoat's skirt, short over the hips)
-  const short = new Skirt({ r0: 0.19, r1: 0.215, len: 0.14, depth: 0.82, folds: 5, foldAmp: 0.02, rows: 4, hem: (a) => 0.04 * Math.max(0, Math.cos(a)) ** 3 });
+  const short = new Skirt({ belt: { ...hipBelt, x: hipBelt.x * SLUNG_IN, z: hipBelt.z * SLUNG_IN_BACK }, r0: 0.19, r1: 0.215, len: 0.14, depth: 0.82, folds: 5, foldAmp: 0.02, rows: 4, hem: (a) => 0.04 * Math.max(0, Math.cos(a)) ** 3 });
   const tunicSkirt = new Mesh(short.geo, charcoal);
   tunicSkirt.position.y = 0.03; tunicSkirt.castShadow = tunicSkirt.receiveShadow = true;
   j.hips.add(tunicSkirt);
@@ -1161,10 +1167,12 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   yield;
   // each item's parts glowing in its rarity's colour (itemGlow.ts): the staff, the book at his hip (the off-hand's),
   // the hood, the longcoat, the bracers and gloves (the hands' own copies kept)
+  const silver = kit.std({ color: 0x475471, metalness: 0.8, roughness: 0.46, roughnessMap: brass.roughnessMap });
+  const headwear = mageHeadwear(head, piping, brass, silver, coatD, bezel, stone);
   const glows = new ItemGlows(kit.mats)
     .add('weapon', [staff])
     .add('offhand', [book])
-    .add('head', [hat, wrap])
+    .add('head', [hat, wrap, ...headwear])
     .add('chest', [...robeParts, ...skirts, ...flaps.map((f) => f.g)])
     .add('hands', bracers)
     .add('hands', [handL.glove, handR.glove], { inPlace: true });
@@ -1749,8 +1757,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
 
     // cloth runs after the pose so it collides with this frame's skeleton
     if (dt > 0 && robed) for (const c of cloths) c.update(dt);
-    if (dt > 0 && hat.visible) {
-      hood.update(dt);
+    if (dt > 0 && wrap.visible) {
+      if (hat.visible) hood.update(dt);
       drape(dt, j.neck.rotation.y + j.head.rotation.y, j.neck.rotation.x + j.head.rotation.x);
     }
 
@@ -1775,11 +1783,16 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     dye: new Dye('red').cloth(coat, coatD, shirt, lining, hoodLining, hoodWool, skirt),
     setHair: head.setHair,
     setGear: (gear: Gear) => {
-      if (gear.helm && !hat.visible) hood.reset();
-      hat.visible = wrap.visible = gear.helm;
+      const worn = gear.helm ? headwear.find(node => node.name === gear.headBase) : undefined;
+      for (const node of headwear) node.visible = node === worn;
+      const raised = gear.helm && !worn;
+      if (raised && !hat.visible) hood.reset();
+      hat.visible = raised;
+      standingCollar.visible = worn?.name !== 'Cowl';
+      wrap.visible = raised || worn?.name === 'Cowl';
       // (the face in the hood's shade: lit as bare, it sat pasted into the opening)
-      head.shade(gear.helm ? HOOD_SHADE : 0);
-      for (const m of [...head.hair, ...(head.crop ? [head.crop] : [])]) m.visible = !gear.helm;
+      head.shade(raised ? HOOD_SHADE : 0);
+      for (const m of [...head.hair, ...(head.crop ? [head.crop] : [])]) m.visible = !raised;
       // the robe or the tunic: the bell sleeves (cloth, put back on the arms when the robe is), the skirts
       if (gear.chest !== robed) {
         robed = gear.chest;
