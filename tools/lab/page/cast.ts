@@ -15,6 +15,7 @@ import type { Enemy } from '../../../src/entities/enemy';
 import type { EnemyId } from '../../../src/data/enemies';
 import type { ViewMode } from '../../../src/core/renderer';
 import { G } from '../../../src/state';
+import { putAway } from '../../../src/perf/consent';
 import { input } from '../../../src/core/input';
 import type { Denial } from '../../../src/core/audio';
 import { clearEffects } from '../../../src/fx/effects';
@@ -510,6 +511,7 @@ function plantFailed(frames: FrameCells[], frameTime: number): Failed {
 /** `lab cast`, one biome and view: the skill cast, its frames measured; a problem for each check failed. */
 export async function cast(lab: Lab, options: CastOptions): Promise<Report> {
   const scene = await castScene(lab, options);
+  putAway();
   const { key, def } = scene;
   const hero = G.player;
 
@@ -541,7 +543,7 @@ export async function cast(lab: Lab, options: CastOptions): Promise<Report> {
       const time = pictureFrames.get(frame);
       if (options.pictures && time !== undefined) {
         const label = `${options.biome} ${options.view}, ${def.name}, ${seconds(time)} after the press`;
-        moments.push(await lab.screen(label));
+        moments.push(await lab.screenNow(label));
       }
     }
   } finally {
