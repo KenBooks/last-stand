@@ -29,9 +29,25 @@ function linksTold() {
   const link = proto.linkProgram;
   const check = proto.getProgramParameter;
   const pending = new WeakMap();
+  const source = proto.shaderSource;
+  const attach = proto.attachShader;
+  const sources = new Map();
+  const shaders = new WeakMap();
+  const programs = new WeakMap();
+  proto.shaderSource = function (shader, code) {
+    if (!sources.has(code)) sources.set(code, sources.size);
+    shaders.set(shader, { id: sources.get(code), chars: code.length });
+    return source.call(this, shader, code);
+  };
+  proto.attachShader = function (program, shader) {
+    const pair = programs.get(program) ?? [];
+    pair.push(shaders.get(shader));
+    programs.set(program, pair);
+    return attach.call(this, program, shader);
+  };
   const links = window.__links = [];
   proto.linkProgram = function (program) {
-    pending.set(program, { start: performance.now(), polls: 0 });
+    pending.set(program, { start: performance.now(), polls: 0, shaders: programs.get(program) });
     return link.call(this, program);
   };
   proto.getProgramParameter = function (program, name) {
