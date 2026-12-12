@@ -177,6 +177,9 @@ export interface EnemyOpts {
 }
 
 let nextId = 1;
+/** The foes made from now on take ids past `id` (a co-op host taking on the fight server's foes, which keep theirs:
+ *  net/fightTakeover.ts). */
+export function idsAfter(id: number): void { nextId = Math.max(nextId, id + 1); }
 
 /** An angle turned towards `to` by at most `most` (rad), the short way round. */
 function turnAtMost(from: number, to: number, most: number): number {

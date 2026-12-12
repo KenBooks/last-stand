@@ -20,6 +20,7 @@ import { setTrainingNet } from '../game/run';
 import { fairTrainingOpts, readTrainingOpts, type TrainingOpts } from '../types';
 import { fight, fightHost, readying, role } from './role';
 import { fightPeer, fightServer, forgetFightServer, isServerHello, serverFightNow, serverFightOff, serverFightTold, type FightStart } from './fightServer';
+import { serverGoneMidRun } from './fightTakeover';
 import { ownOffset, setHostOffset } from '../game/clock';
 import { clearPendingRoom, joinInRoom } from '../game/rooms';
 import { followedInto, inOwnHouse } from '../game/home';
@@ -1136,11 +1137,16 @@ function dropPlayer(peer: Peer): void {
 }
 
 function peerLeft(id: string): void {
-  // (the fight's server gone: a run it simulated ends for the room, as the host's going ends one, the room kept)
+  // (the fight's server gone: a run it simulated goes on, the host's game taking the fight on, net/fightTakeover.ts;
+  // and the host asks for a server again, for the runs after)
   if (id && id === fightServer.id) {
     netLog('the fight server left the room');
     fightServer.id = '';
-    if (fight.server && G.mode === 'run') hooks.hostGone();
+    if (fight.server && G.mode === 'run') {
+      if (serverGoneMidRun()) chatNote(role.current === 'host' ? 'The fight server left: your game runs this fight now.' : 'The fight server left: the host\'s game runs this fight now.');
+      else hooks.hostGone();
+    }
+    if (role.current === 'host' && fightServer.wanted && link) void askForServer(link, session.code);
     return;
   }
   const peer = session.peers.get(id);

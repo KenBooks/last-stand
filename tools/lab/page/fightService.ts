@@ -6,6 +6,7 @@ import { fight, fightRole } from '../../../src/net/role';
 import { fightServer } from '../../../src/net/fightServer';
 import { leaveRoom, session } from '../../../src/net/session';
 import { PROTOCOL } from '../../../src/net/protocol';
+import { takeoverFaults } from '../../../src/net/fightTakeover';
 import { roomsCreate, roomsOpen } from './rooms';
 import type { Lab } from './lab';
 
@@ -24,13 +25,19 @@ export interface FightServiceState {
   role: string;
   mode: string;
   phase: string;
+  /** the run's wave, and whether this game's hero is out of it ('' in it: 'banked', 'dead', 'watching') */
+  wave: number;
+  out: string;
   /** the foes standing on its screen, and how many are copies (`Enemy.net`) */
   foes: number;
   copies: number;
+  /** the names of the foes standing that are no copies */
+  own: string[];
 }
 
 export function fightServiceState(): FightServiceState {
-  const standing = G.enemies.filter((foe) => foe.alive);
+  // (a partner's stand-in for friendly fire stands among the foes, game/friendlyFire.ts: no foe of the fight's)
+  const standing = G.enemies.filter((foe) => foe.alive && !foe.standIn);
   const line = document.querySelector('#coop .coop-room-kind');
   // (its parts apart, as its line break shows them: its text alone runs them together)
   const lineText = [...(line?.childNodes ?? [])].map((part) => part.textContent ?? '').join(' ');
@@ -45,8 +52,11 @@ export function fightServiceState(): FightServiceState {
     role: fightRole(),
     mode: G.mode,
     phase: G.run?.phase ?? '',
+    wave: G.run?.wave ?? 0,
+    out: G.player.out ?? '',
     foes: standing.length,
     copies: standing.filter((foe) => foe.net).length,
+    own: standing.filter((foe) => !foe.net).map((foe) => foe.def.name),
   };
 }
 
@@ -88,12 +98,19 @@ export async function fightServiceForge(_lab: Lab, forge: { server: string; code
   socket.send(JSON.stringify({ ch: 'hello', d: { v: PROTOCOL, fs: 1 } }));
 }
 
+/** The canary's fault: the run ended as the fight server goes, as it was before the host's game took the fight on. */
+export function fightServiceOldLoss(_lab: Lab, fault: { on: boolean }): void {
+  takeoverFaults.endRun = fault.on;
+}
+
 /** The host's Start pressed. */
 export function fightServiceStart(): void {
   document.getElementById('btn-start')?.click();
 }
 
-/** The room left, as Leave room leaves it (a run under way ends with it). */
-export function fightServiceLeave(): void {
+/** The room left, as Leave room leaves it, and a run under way abandoned. */
+export async function fightServiceLeave(lab: Lab): Promise<void> {
   leaveRoom();
+  // (a run under way goes on solo once the room is left: left, as the next step starts a run of its own)
+  if (G.mode === 'run') await lab.abandonRun();
 }

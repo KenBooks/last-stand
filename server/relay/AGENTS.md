@@ -14,7 +14,9 @@ away with a 403 till the relay was deployed again), holds 4 peers a room, caps e
 - **The fight service's peers** (`fights.mjs`, the dedicated server: `server/fight/AGENTS.md`): with `FIGHT_TOKEN`
   set (unset, the feature is off), the service holds one socket at `/fight/service`, its first message
   `{ t: 'auth', token }` (compared in constant time; a wrong one closed 4003), and when it started (`started`,
-  ms): the relay keeps the service started last, a later one taking over and an earlier one turned away (4009
+  ms; pinged as every socket is, and marked alive as it answers: it was never, and the relay closed it at each
+  ping, every 20 s, a host asking in the 2 s before it came back told the server was off): the relay keeps the
+  service started last, a later one taking over and an earlier one turned away (4009
   `older`), so the old service of a deploy never takes the relay back from the new (`server/fight/AGENTS.md`). A room's host asks `{ t: 'fight?' }`
   (only the host may); the relay asks the service `{ t: 'open', room, ask }` and passes its answer back
   (`{ t: 'fight', ok, why }`; no service, or none within 8 s, a no). The service's worker joins the room at
