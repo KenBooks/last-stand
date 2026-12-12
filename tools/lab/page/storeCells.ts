@@ -16,9 +16,10 @@ import { RARITIES, SLOTS } from '../../../src/data/items';
 import { byValue, makeItem } from '../../../src/loot/items';
 import { bankItems, loadProfile, saveProfile } from '../../../src/loot/profile';
 import * as menus from '../../../src/ui/menus';
-import { showPanels, panelsBack } from './lobbyPanels';
 import { toLobby } from './hallMoves';
-import { boxOf, middleOf, seenOf, type Clip, type Fixture, type Lab, type PagePoint, type Pictured, type Report } from './lab';
+import { middleOf, type Fixture, type Lab, type Pictured, type Report } from './lab';
+import { cellShown, closeChest, dragTo, FOLLOW_FRAMES, gridsNow, openChest, panelsClip, type Grid,
+  type StoreName } from './storeDrag';
 import type { Item, RarityId } from '../../../src/types';
 
 export interface StoreCellsOptions {
@@ -26,10 +27,6 @@ export interface StoreCellsOptions {
   /** Draw the grids sorted by rarity again, which the first move must catch. */
   canary: boolean;
 }
-
-type StoreName = 'inventory' | 'stash';
-/** a grid as drawn: each cell's item id, or null (empty) */
-type Grid = (string | null)[];
 
 /** how many each store holds for the moves: room in both, so a move is a move, not an exchange */
 const CARRIED = 30;
@@ -48,11 +45,6 @@ const REPLACED_CELLS = [2, DRAGGED_CELL] as const;
 const EXCHANGED_CELLS = [5, 9] as const;
 /** the stash's cell whose item is Shift-right-clicked back into the inventory */
 const SENT_BACK_CELL = 3;
-/** frames run after a press or a move, for the page and the kit to follow it */
-const FOLLOW_FRAMES = 3;
-/** the steps a drag is moved in (a browser's drag starts past 4 px) */
-const DRAG_STEPS = 6;
-
 /** The rarity of the `index`th planted item: every rarity, in no rank's order (a common often before a legendary). */
 const rarityAt = (index: number): RarityId => RARITIES[(index * 3 + Math.floor(index / 7)) % RARITIES.length].id;
 
@@ -62,19 +54,6 @@ function planted(count: number, tag: string): Item[] {
     ...makeItem({ slot: SLOTS[index % SLOTS.length], rarity: rarityAt(index), cls: G.player.cls, ilvl: 5 }),
     id: `lab-cells-${tag}-${index}`,
   }));
-}
-
-/** `store`'s grid as drawn. */
-function gridOf(store: StoreName): Grid {
-  const cells = [...document.querySelectorAll<HTMLElement>(`#${store} .sitem`)];
-  return cells.map((cell) => cell.dataset.item ?? null);
-}
-
-/** Both grids as drawn, the panels drawn again first. */
-async function gridsNow(lab: Lab): Promise<Record<StoreName, Grid>> {
-  menus.renderMenu(false);
-  await lab.step(FOLLOW_FRAMES);
-  return { inventory: gridOf('inventory'), stash: gridOf('stash') };
 }
 
 /** The ids that stood in a different cell after than before (`moved` aside: the item moved on purpose). */
@@ -96,56 +75,6 @@ function judgeStill(step: string, before: Record<StoreName, Grid>, after: Record
       problems.push(`${step}: ${wrong.length} other items of the ${store} moved (${some})`);
     }
   }
-}
-
-/** The mouse pressed at `from`, moved in steps to `to` with the frames between, and let go there. */
-async function dragTo(lab: Lab, from: PagePoint, to: PagePoint, whileHeld?: () => Promise<void>): Promise<void> {
-  await lab.mouseDown(from);
-  await lab.step(1);
-  for (let step = 1; step <= DRAG_STEPS; step++) {
-    const share = step / DRAG_STEPS;
-    await lab.mouseTo({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share });
-    await lab.step(1);
-  }
-  await whileHeld?.();
-  await lab.mouseUp(to);
-  await lab.step(FOLLOW_FRAMES);
-}
-
-/** `store`'s `at`th cell, scrolled into sight in its grid. */
-async function cellShown(lab: Lab, store: StoreName, at: number): Promise<HTMLElement> {
-  const cell = document.querySelectorAll<HTMLElement>(`#${store} .sitem`)[at];
-  if (!cell) throw new Error(`storecells: the ${store} has no cell ${at}`);
-  if (!seenOf(cell)) {
-    cell.scrollIntoView({ block: 'nearest' });
-    await lab.step(FOLLOW_FRAMES);
-  }
-  if (!seenOf(cell)) {
-    const grid = document.getElementById(store)!;
-    const box = boxOf(cell);
-    throw new Error(`storecells: the ${store}'s cell ${at} is out of sight (its grid seen: ${seenOf(grid)}, `
-      + `the panels: ${menus.panelsOpen()}, drawn at ${Math.round(box.x)},${Math.round(box.y)} `
-      + `${Math.round(box.width)}x${Math.round(box.height)})`);
-  }
-  return cell;
-}
-
-/** The chest's panels shown, the lobby's rail turned to the gear where a short screen shows one panel at a time;
- *  whether it was turned. */
-async function openChest(lab: Lab): Promise<boolean> {
-  await showPanels(lab, 'chest');
-  const inventory = document.getElementById('inventory');
-  const turned = !inventory || !seenOf(inventory);
-  const gearTab = document.querySelector<HTMLElement>('#lobby-rail [data-lt="gear"]');
-  if (turned && gearTab) await lab.clickOn(gearTab);
-  await lab.step(FOLLOW_FRAMES);
-  return turned;
-}
-
-/** The rail turned back to the hero where `openChest` turned it, and the panels as they were. */
-function closeChest(turned: boolean): void {
-  if (turned) document.querySelector<HTMLElement>('#lobby-rail [data-lt="hero"]')?.click();
-  panelsBack();
 }
 
 /** The first empty cell of a grid (its length: none). */
@@ -172,20 +101,6 @@ async function dragToStash(lab: Lab, problems: string[]): Promise<string> {
 
 /** the panels pictured while a drag is held, the grid it goes to lit (the report's moments) */
 const moments: Pictured[] = [];
-
-/** how many times its pixels the panels are pictured, so the lit grids read at a glance */
-const PANELS_MAGNIFY = 2;
-
-/** The two grids and the equipment over them, as the kit draws them, pictured close up. */
-function panelsClip(): Clip {
-  const inventory = boxOf(document.getElementById('inventory')!);
-  const stash = boxOf(document.getElementById('stash')!);
-  const top = Math.max(0, inventory.y - 220);
-  const bottom = Math.max(inventory.bottom, stash.bottom) + 12;
-  const left = Math.min(inventory.x, stash.x) - 12;
-  const width = Math.max(inventory.right, stash.right) + 12 - left;
-  return { x: left, y: top, width, height: bottom - top, magnify: PANELS_MAGNIFY };
-}
 
 /** A cell of a store, as a step names it. */
 interface CellAt {

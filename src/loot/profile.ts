@@ -24,6 +24,7 @@ import { seedPr1302Gear } from './pr1302Gear'; // PR 1302's test gear: to remove
 import { seedPr1349Stash } from './pr1349Stash'; // PR 1349's test stash: to remove, unbind these lines only
 import type { Item, Profile, Slot } from '../types';
 import { emit } from '../events';
+import { roomToWear, takenOff, type Hands } from './wear';
 import { forgetSaves, keptSave } from './savesKept';
 
 const KEY = (classId: string, slot?: number) => saveKey(`last-stand.profile.${classId}.v1`, slot);
@@ -233,32 +234,65 @@ export function storeOf(p: Profile, itemId: string): StoreId | null {
   return p.stash.some((it) => it.id === itemId) ? 'stash' : null;
 }
 
-// Move an item from a store into a slot (swapping out the current one, which takes its place in that store).
-// Without a slot, it goes in its own, except a one-handed weapon fills an empty off-hand next to another one-hander
-export function equipItem(p: Profile, itemId: string, to?: Slot): void {
+/** The slot a stored item goes on in when it's worn with no slot named (a click): its own, but a one-handed weapon
+ *  fills an empty off-hand beside another one-hander. */
+export function slotToWear(p: Profile, item: Item): Slot {
+  const cls = CLASSES[p.classId];
+  const main = p.equipped.weapon;
+  return fitsOffhand(item, cls) && main && !isTwoHanded(main, cls) && !p.equipped.offhand ? 'offhand' : item.slot;
+}
+
+/** A class's hands, for the wearing rules (`wear.ts`). */
+export function handsOf(p: Profile): Hands {
+  const cls = CLASSES[p.classId];
+  return { twoHanded: (it) => isTwoHanded(it, cls), slotsFor: (it) => slotsFor(p, it) };
+}
+
+/** An item moved from a store into a slot: what that takes off (the slot's wearer, and a hand it can't share: a
+ *  two-hander takes the off-hand off, an off-hand a two-hander) goes into the store it came from, the first into
+ *  its cell, the second into the first free one, refused where there's none (`roomToWear`). Without a slot it goes
+ *  in its own, except a one-handed weapon fills an empty off-hand next to another one-hander. `dropped`: the slot
+ *  whose wearer takes the item's cell where two come off (a worn piece dragged onto it lands where it was let go).
+ *  Whether it went on. */
+export function equipItem(p: Profile, itemId: string, to?: Slot, dropped?: Slot): boolean {
   const store = storeOf(p, itemId);
   // (an item in an open trade's offer stays where it is until the trade is over: loot/trade.ts)
-  if (!store || tradeLocked.has(itemId)) return;
+  if (!store || tradeLocked.has(itemId)) return false;
   const list = p[store];
   const idx = list.findIndex((i) => i.id === itemId);
   const item = list[idx];
-  const cls = CLASSES[p.classId];
-  const main = p.equipped.weapon;
-  const slot = to ?? (fitsOffhand(item, cls) && main && !isTwoHanded(main, cls) && !p.equipped.offhand ? 'offhand' : item.slot);
-  if (!slotsFor(p, item).includes(slot)) return;
-  const prev = p.equipped[slot];
-  // a two-handed weapon and an off-hand don't go together: the other one goes to the store the item came from
-  const clash = slot === 'weapon' && isTwoHanded(item, cls) ? 'offhand' : slot === 'offhand' && isTwoHanded(main, cls) ? 'weapon' : null;
-  const bumped = clash ? p.equipped[clash] : undefined;
-  if (bumped && list.length + (prev ? 1 : 0) > RUN.stores[store]) return;
-  list.splice(idx, 1);
-  if (prev) list.splice(idx, 0, prev);
-  if (bumped) { delete p.equipped[clash!]; list.unshift(bumped); }
+  const slot = to ?? slotToWear(p, item);
+  const hands = handsOf(p);
+  if (!hands.slotsFor(item).includes(slot)) return false;
+  if (!roomToWear(p.equipped, item, slot, hands, list.length, RUN.stores[store])) return false;
+  const slotsOff = takenOff(p.equipped, item, slot, hands);
+  if (dropped && slotsOff.includes(dropped)) slotsOff.sort((a, b) => Number(b === dropped) - Number(a === dropped));
+  const off = slotsOff.map((worn) => {
+    const it = p.equipped[worn]!;
+    delete p.equipped[worn];
+    return it;
+  });
+  list.splice(idx, 1, ...off);
   p.equipped[slot] = item;
-  // (what was worn takes the cell of the item put on)
-  if (prev) arrange(p, new Map([[prev.id, item.id]]));
+  // (the first taken off takes the cell of the item put on)
+  if (off.length) arrange(p, new Map([[off[0].id, item.id]]));
   saveProfile(p);
   emit('itemEquipped', item);
+  return true;
+}
+
+/** A worn item moved to the other hand (`to`: a dual-wielder's one-hander, main to off-hand or back), what that hand
+ *  held, if anything, put in its place. Whether it moved (not where either doesn't fit the other's hand). */
+export function swapWorn(p: Profile, from: Slot, to: Slot): boolean {
+  const it = p.equipped[from];
+  const other = p.equipped[to];
+  if (!it || from === to || !slotsFor(p, it).includes(to) || (other && !slotsFor(p, other).includes(from))) return false;
+  if (other) p.equipped[from] = other;
+  else delete p.equipped[from];
+  p.equipped[to] = it;
+  saveProfile(p);
+  emit('itemEquipped', it);
+  return true;
 }
 
 /** A worn item taken off, into the inventory (or the stash, dropped on it at the chest): into cell `at` where it was

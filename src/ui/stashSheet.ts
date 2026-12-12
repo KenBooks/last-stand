@@ -183,6 +183,8 @@ export const STASH: Sheet = [
   { at: '.sitem.up', marks: [{ inset: ['auto', 'auto', 0, 2], says: '▲', text: { size: 9, color: '#4cff6a' } }] },
   // (picked by the touch sheet's Exchange, till an item of the other store is tapped: menus.ts `exchanging`)
   { at: '.sitem.exchanging', outline: { color: HIGHLIGHT, width: 2, offset: -2, dash: 6 } },
+  // (an item a drag swaps with, where only some of a full grid's do: worn gear over the items that fit its slot)
+  { at: '.sitem.droppable', outline: { color: alpha(HIGHLIGHT, 0.9), width: 2, offset: -2 } },
   { at: '.sitem.filtered', look: { opacity: 0.3 } },
   { at: '.sitem.filtered', hover: { look: { opacity: 0.75 } } },
   { at: '#menu.discard .sitem[draggable="true"]', hover: { ring: DANGER } },
