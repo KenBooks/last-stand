@@ -18,8 +18,13 @@ export interface Link {
    *  it over; a partner's play-out judges the link's lateness by it, `Timeline.heard`) */
   onMessage(fn: (ch: Channel, data: unknown, from: string, at: number) => void): void;
   onJoin(fn: (peer: string) => void): void;
-  onLeave(fn: (peer: string) => void): void;
+  /** a peer gone; the room's host gone, `heir` the peer the relay handed the room to ('' none) */
+  onLeave(fn: (peer: string, heir: string) => void): void;
   leave(): void;
+  /** whether the relay hands a room on as its host leaves (`heir` with the leave: net/hostHandover.ts) */
+  handsOn(): boolean;
+  /** this machine's measure (ms, net/machinePower.ts) told the relay, which hands the room to a machine fit to host it */
+  power(ms: number): void;
   /** whether the relay vouches for `peer` as our fight server (`server/relay/fights.mjs`): a game takes the server's
    *  word from no other peer, whatever its hello says */
   isServer(peer: string): boolean;
@@ -32,6 +37,8 @@ export interface Link {
 export interface FightAnswer { ok: boolean; why: string }
 /** the relay that can host a fight server says so in its hi (`RELAY_VERSION` in server/relay/relay.mjs) */
 const FIGHTS_RELAY = 3;
+/** the relay that hands a room on as its host leaves says so in its hi (`RELAY_VERSION`) */
+const HEIRS_RELAY = 4;
 /** how long a host waits for the fight service's answer (ms) */
 const FIGHT_ANSWER_MS = 10_000;
 
@@ -151,12 +158,14 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
   /** why the relay turned this link away, as it said before closing the socket */
   let refused: RefusedWhy | null = null;
   let onMsg: (ch: Channel, data: unknown, from: string, at: number) => void = () => {};
-  let join: (peer: string) => void = () => {}, gone: (peer: string) => void = () => {};
+  let join: (peer: string) => void = () => {}, gone: (peer: string, heir: string) => void = () => {};
   const peers = new Set<string>();
   let ws: RelaySocket | null = null, left = false, tries = 0, opened = false, lostAt = 0;
   /** the peers the relay vouches for as our fight server, the relay's version, a host's ask on its way */
   const servers = new Set<string>();
   let relayVersion = 0;
+  /** what this game last said of its machine (ms; 0 nothing yet), said again on every hi: a restarted relay forgot it */
+  let powerSaid = 0;
   let fightAsked: ((answer: FightAnswer) => void) | null = null;
   const host = new URL(server).host;
   watchServer(host);
@@ -174,6 +183,11 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
       onLeave(fn) { gone = fn; },
       leave() { left = true; for (const t of missing.values()) clearTimeout(t); missing.clear(); netLog('left the room'); ws?.close(LEFT_CODE, 'left'); },
       isServer: (peer) => servers.has(peer),
+      handsOn: () => relayVersion >= HEIRS_RELAY,
+      power(ms) {
+        powerSaid = ms;
+        if (relayVersion >= HEIRS_RELAY) toServer({ t: 'power', ms });
+      },
       askFight() {
         if (relayVersion < FIGHTS_RELAY) return Promise.resolve({ ok: false, why: 'old relay' });
         fightAsked?.({ ok: false, why: 'asked again' });
@@ -189,7 +203,7 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
     const toServer = (m: unknown) => ws?.send(JSON.stringify(m));
     /** peers not back after a reconnect, and when they're given up */
     const missing = new Map<string, ReturnType<typeof setTimeout>>();
-    const lose = (p: string) => { missing.delete(p); if (peers.delete(p)) { netLog(`peer ${p.slice(0, 6)} left`); gone(p); } };
+    const lose = (p: string) => { missing.delete(p); if (peers.delete(p)) { netLog(`peer ${p.slice(0, 6)} left`); gone(p, ''); } };
     const arrive = (p: string) => {
       const t = missing.get(p);
       if (t !== undefined) { clearTimeout(t); missing.delete(p); netLog(`peer ${p.slice(0, 6)} back`); return; }
@@ -204,7 +218,7 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
       sock.onmessage = (text, at) => {
         let m: {
           t?: string; p?: string; peers?: string[]; ch?: Channel; d?: unknown; from?: string; n?: number; v?: number; why?: string;
-          fs?: string[] | number; ok?: boolean;
+          fs?: string[] | number; ok?: boolean; host?: string;
         };
         try { m = JSON.parse(text); } catch { return; }
         // a locked room asks for its password (again after a reconnect: the relay may have restarted)
@@ -229,8 +243,9 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
             sock.close();
             return;
           }
-          // (a host's password, set on every hi: a restarted relay has forgotten it)
+          // (a host's password, set on every hi: a restarted relay has forgotten it, as it has the machine's measure)
           if (opening?.password) toServer({ t: 'lock', pw: opening.password });
+          if (powerSaid && relayVersion >= HEIRS_RELAY) toServer({ t: 'power', ms: powerSaid });
           // (the peers already there are met once the session has its handlers on the link, after it's resolved)
           if (!opened) {
             opened = true; resolve(link); setTimeout(() => sock.onmessage(text, at), 0);
@@ -247,7 +262,11 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
         } else if (m.t === 'join' && m.p) {
           if (m.fs === 1) servers.add(m.p);
           arrive(m.p);
-        } else if (m.t === 'leave' && m.p && peers.delete(m.p)) { netLog(`peer ${m.p.slice(0, 6)} left`); gone(m.p); }
+        } else if (m.t === 'leave' && m.p && peers.delete(m.p)) {
+          const heir = typeof m.host === 'string' ? m.host : '';
+          netLog(`peer ${m.p.slice(0, 6)} left${heir ? `, the room ${heir.slice(0, 6)}'s now` : ''}`);
+          gone(m.p, heir);
+        }
         else if (m.ch && m.from && peers.has(m.from)) { countMsg('in'); onMsg(m.ch, m.d, m.from, at); }
       };
       sock.onclose = (closeCode, reason) => {
@@ -258,13 +277,13 @@ function serverLink(code: string, server: string, as: LinkAs): Promise<Link> {
         if (refused) {
           left = true;
           if (!opened) reject(new RoomRefused(refused));
-          else for (const p of [...peers]) { peers.delete(p); gone(p); }
+          else for (const p of [...peers]) { peers.delete(p); gone(p, ''); }
           return;
         }
         // (never opened: the server is down or turned us away; open, it has RECONNECT to come back: a deploy restarts it)
         if (!opened) { reject(new ServerDown(`the co-op server ${host} didn't answer`)); return; }
         if (!tries++) lostAt = performance.now();
-        if (performance.now() - lostAt > RECONNECT) { netLog(`server ${host} lost`); for (const p of [...peers]) { peers.delete(p); gone(p); } return; }
+        if (performance.now() - lostAt > RECONNECT) { netLog(`server ${host} lost`); for (const p of [...peers]) { peers.delete(p); gone(p, ''); } return; }
         setTimeout(connect, Math.min(4000, 500 * tries));
       };
     };
@@ -279,7 +298,7 @@ function localLink(code: string): Link {
   const bc = new BroadcastChannel(`${APP}:${code}`);
   const peers = new Set<string>();
   let onMsg: (ch: Channel, data: unknown, from: string, at: number) => void = () => {};
-  let join: (peer: string) => void = () => {}, gone: (peer: string) => void = () => {};
+  let join: (peer: string) => void = () => {}, gone: (peer: string, heir: string) => void = () => {};
   type Packet = { from: string; to?: string; ch?: Channel; data?: unknown; sys?: 'here' | 'bye' | 'ack'; fs?: 1 };
   /** (a fight server of a harness's says so as it's met: no relay vouches here, `?net=local` being for testing) */
   const servers = new Set<string>();
@@ -289,7 +308,7 @@ function localLink(code: string): Link {
   bc.onmessage = (e: MessageEvent<Packet>) => {
     const p = e.data;
     if (p.to && p.to !== self) return;
-    if (p.sys === 'bye') { if (peers.delete(p.from)) gone(p.from); return; }
+    if (p.sys === 'bye') { if (peers.delete(p.from)) gone(p.from, ''); return; }
     if (p.sys) {
       if (p.fs === 1) servers.add(p.from);
       if (!peers.has(p.from)) { peers.add(p.from); join(p.from); }
@@ -312,6 +331,9 @@ function localLink(code: string): Link {
     onLeave(fn) { gone = fn; },
     leave() { bye(); left = true; window.removeEventListener('pagehide', bye); bc.close(); },
     isServer: (peer) => servers.has(peer),
+    // (no relay to hand a room on: its host gone, the room breaks up, as on a relay before it could)
+    handsOn: () => false,
+    power() {},
     askFight: () => Promise.resolve({ ok: false, why: 'local' }),
   };
 }

@@ -16,13 +16,10 @@
 // busy room given a server and the run ended must all be caught.
 import { buildFight } from './fightRooms.mjs';
 import { labError } from './errors.mjs';
+import { Findings, Game, STEP_MS, settle, until } from './roomGames.mjs';
 
 /** the token the lab's relay and service share (the deploy's is Dokci's configuration) */
 const TOKEN = 'the-labs-fight-token';
-/** how long a step is given to come about (ms of the browser's own time: the relay's and the service's answers) */
-const STEP_MS = 30000;
-const READ_MS = 150;
-const FRAMES_A_READ = 2;
 /** how long the service keeps a room with no player in it here (s): the deploy's is 30 */
 const EMPTY_S = 2;
 const TAGS = { host: 'Brannoch', guest: 'Ysolde' };
@@ -35,85 +32,18 @@ const SETTLE_MS = 1500;
  *  several of the host's snapshots */
 const AFTER_LOST_MS = 6000;
 
-/** Calls `fn` of a page module (`page/<module>.ts`) in `page` with `args`; a failure names the call. */
-async function callIn(page, module, fn, args = {}) {
-  try {
-    return await page.evaluate(async ([module, fn, args]) => {
-      const loaded = await import(`/tools/lab/page/${module}.ts`);
-      return loaded[fn](window.__lab, args);
-    }, [module, fn, args]);
-  } catch (error) {
-    throw labError(`fightservice: ${fn}: ${error.message}`);
-  }
-}
+/** how often the service's own state is read (ms) */
+const SERVICE_READ_MS = 150;
 
-/** One of the two games: its page, its name in the lines. */
-class Game {
-  constructor(page, name) {
-    this.page = page;
-    this.name = name;
-  }
-
-  call(fn, args) {
-    return callIn(this.page, 'fightService', fn, args);
-  }
-
-  rooms(fn, args) {
-    return callIn(this.page, 'rooms', fn, args);
-  }
-
-  state() {
-    return this.call('fightServiceState');
-  }
-}
-
-/** The findings: lines, problems, and the canary's faults seen. */
-class Findings {
-  constructor(canary) {
-    this.canary = canary;
-    this.lines = [];
-    this.problems = [];
-    this.faultsSeen = new Set();
-  }
-
-  say(line) {
-    this.lines.push(line);
-  }
-
-  /** `problem` noted unless `fine`; with a canary, a problem of one of its faults is the fault seen. */
-  expect(fine, problem, fault = null) {
-    if (fine) return;
-    if (this.canary && fault) this.faultsSeen.add(fault);
-    else this.problems.push(`fightservice: ${problem}`);
-  }
-}
-
-/** Both games read, frames run between reads, until `done(host, guest)`, at most `STEP_MS`: the last states and
- *  whether it came. */
-async function until(games, done) {
-  const start = Date.now();
-  for (;;) {
-    const states = await Promise.all(games.map((game) => game.state()));
-    if (done(...states)) return { states, met: true };
-    if (Date.now() - start > STEP_MS) return { states, met: false };
-    await new Promise((resolve) => setTimeout(resolve, READ_MS));
-    await Promise.all(games.map((game) => game.rooms('roomsStep', { frames: FRAMES_A_READ })));
-  }
-}
-
-/** Both games stepped for `ms` of the browser's time, as `until` steps them. */
-async function settle(games, ms) {
-  const start = Date.now();
-  while (Date.now() - start < ms) {
-    await new Promise((resolve) => setTimeout(resolve, READ_MS));
-    await Promise.all(games.map((game) => game.rooms('roomsStep', { frames: FRAMES_A_READ })));
-  }
-}
+/** One of the two games of `fightservice`, read by `fightServiceState`. */
+const gameOf = (page, name) => new Game('fightservice', page, name, 'fightService', 'fightServiceState');
 
 /** Waits for `done()` of the service (Node's own), at most `STEP_MS`. */
 async function untilService(done) {
   const start = Date.now();
-  while (!done() && Date.now() - start < STEP_MS) await new Promise((resolve) => setTimeout(resolve, READ_MS));
+  while (!done() && Date.now() - start < STEP_MS) {
+    await new Promise((resolve) => setTimeout(resolve, SERVICE_READ_MS));
+  }
   return done();
 }
 
@@ -255,7 +185,7 @@ async function refused(games, found) {
 export async function runFightService(side, { canary = false } = {}) {
   const { startRelay } = await import('../../../server/relay/relay.mjs');
   const { startService } = await import('../../../server/fight/service.mjs');
-  const found = new Findings(canary);
+  const found = new Findings('fightservice', canary);
   const built = await buildFight(false);
   found.say(`the server's fight built in ${built.toFixed(1)} s`);
   const origin = new URL(side.url).origin;
@@ -268,7 +198,7 @@ export async function runFightService(side, { canary = false } = {}) {
   const startNew = () => startService({ relay: ws, token: TOKEN, log: quiet, emptyS: EMPTY_S, faults: serviceFaults });
   let service = await startNew();
   const partner = await side.openPartner(side.heroClass);
-  const games = [new Game(side.page, 'host'), new Game(partner, 'guest')];
+  const games = [gameOf(side.page, 'host'), gameOf(partner, 'guest')];
   try {
     for (const game of games) {
       await game.rooms('roomsUse', { server: ws });
@@ -280,14 +210,8 @@ export async function runFightService(side, { canary = false } = {}) {
     // (the same machine, its memory all but used: its headroom refuses every room)
     service = await startService({ relay: ws, token: TOKEN, log: quiet, memoryMb: 1, faults: serviceFaults });
     await refused(games, found);
-    if (canary) {
-      for (const fault of ['counted', 'admitAll', 'endRun']) {
-        const seen = found.faultsSeen.has(fault);
-        found.say(`canary: ${fault} ${seen ? 'caught' : 'went unseen'}`);
-        if (!seen) found.problems.push(`fightservice: the canary's ${fault} went unseen`);
-      }
-    }
-    return { text: found.lines.join('\n'), problems: found.problems };
+    found.judgeCanary(['counted', 'admitAll', 'endRun']);
+    return found.report();
   } finally {
     await side.closePartner();
     await service.close();

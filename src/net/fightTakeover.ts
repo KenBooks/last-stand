@@ -19,12 +19,18 @@ export const takeoverFaults = { endRun: false };
 export function serverGoneMidRun(): boolean {
   if (takeoverFaults.endRun) return false;
   fight.server = false;
-  const { bossCame } = reportsLetGo();
-  if (role.current === 'host') takeOver(bossCame);
-  // (each copy eased from where it stands onto the host's reports: they're stamped by another clock than the server's)
-  else for (const e of G.enemies) if (e.net) e.handOff = true;
+  fightHandedOn(role.current === 'host');
   netLog(role.current === 'host' ? 'the fight server left: this game takes the fight on' : 'the fight server left: the host takes the fight on');
   return true;
+}
+
+/** The fight that another game simulated (the server, or the room's host gone: net/hostHandover.ts) handed on, to
+ *  this game (`ours`) or to the room's host's, which this game follows from now on. */
+export function fightHandedOn(ours: boolean): void {
+  const { bossCame } = reportsLetGo();
+  if (ours) takeOver(bossCame);
+  // (each copy eased from where it stands onto the new reports: they're stamped by another game's clock)
+  else for (const e of G.enemies) if (e.net) e.handOff = true;
 }
 
 /** The host's game: every copy of the server's foes made a foe of its own, as it stands (its id kept: each guest's

@@ -96,6 +96,7 @@ anything here. The rules across the game are the [root AGENTS.md](../../AGENTS.m
   server's tick, `lab fight`'s `TURN_EVERY`), or the import never lands and the boss never comes.
 - **A boss's model is built as it comes**: the Twins' two, 320 to 360 ms of a crypt room's step, the Thornheart's
   about 190: on the server a stall its guests would wait through, to be built ahead as its code is loaded ahead.
-- **What's left for the server**: a boss's model built ahead, and a run whose room host leaves mid-run, which ends
-  for the guests as today though the server could fight on. The service, its worker a room, its refusal by headroom,
+- **What's left for the server**: a boss's model built ahead. A run whose room host leaves mid-run goes on, the
+  fight still the server's and the room the next player's (`src/net/hostHandover.ts`): the server takes the next
+  run's start from whoever starts it once its host is gone (`left`, `start`). The service, its worker a room, its refusal by headroom,
   the create page's box and the deploy are `server/fight/AGENTS.md`.

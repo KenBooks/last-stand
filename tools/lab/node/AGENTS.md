@@ -60,6 +60,10 @@ end touch the same lines and conflict (`npm run check:sorted` holds the order; t
 - `pictures.mjs`: each picture an A/B finds different is written as a pair too (`<name>.pair.png`: the other
   side left, this tree right, each named over it, `pairOf`), the side-by-side view the owner reads a look by;
   the sides are named by `compareSides` in `session.mjs`.
+- `roomGames.mjs`: what the commands that play several games in one room against a relay of their own share
+  (`fightservice`, `hostleaves`): a game's page called by its module's functions (`Game`), the findings with a
+  canary's faults (`Findings`), and the games stepped together until a state comes (`until`, `settle`). Each game
+  is read in its own browser context, so a state is the game's own, never another's copy of a module.
 - `side.mjs`: a console error is the dev client's own only by its text (`[vite] ...`, `fromDevClient`): Vite's
   client wraps `console.error` to forward the page's console to the terminal, so every error in the page came from
   `/@vite/client`, and told by the file alone `perf --particles 10000` passed here with 260 of the engine's refused

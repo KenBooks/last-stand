@@ -4,8 +4,10 @@
 //                                                 a host opens it with &host=1 and its flags (rooms.mjs)
 //   game -> relay  { ch, d, to? }                 a message for every other peer, or one
 //   relay -> game  { t: 'hi', self, peers, v } on joining (v: what this relay can do, 2 with rooms.mjs), { t: 'join', p },
-//                  { t: 'leave', p }, { ch, d, from }
+//                  { t: 'leave', p, host? }, { ch, d, from }: a room's host gone, `host` the peer that holds it now
 //   game <-> relay { t: 'ping', n } / { t: 'pong', n } the game's round trip
+//   game -> relay  { t: 'power', ms }             its machine's measure, for who takes the room as its host leaves
+//                                                 (heirs.mjs)
 //   GET /health                                   200 "ok"
 //   GET /rooms?app=<app>                          the public rooms of the page's site (rooms.mjs)
 //   ws(s)://host/agent/open, /agent/join          an agent invited into a preview's game (agents.mjs): never co-op's
@@ -17,14 +19,15 @@ import { pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { agentRooms, DEFAULT_AGENT_ORIGINS } from './agents.mjs';
 import { fightRooms } from './fights.mjs';
+import { heirAmong, powerOf } from './heirs.mjs';
 import {
   addressOf, cardOf, hashPassword, LISTS_PER_MINUTE, listRooms, openingOf, passwordFits, passwordOf, PerMinute, siteOf,
   TRIES_PER_MINUTE,
 } from './rooms.mjs';
 
 /** what this relay can do, said in its hi: 2 has hosts, public rooms and passwords (rooms.mjs), 3 a fight server
- *  (fights.mjs) */
-export const RELAY_VERSION = 3;
+ *  (fights.mjs), 4 a room handed on as its host leaves (heirs.mjs) */
+export const RELAY_VERSION = 4;
 
 /** Origins from a comma-separated list, a `*` standing for one DNS label's worth (`https://pr-*.ls.wellscoped.dev`:
  *  each PR's preview, at a host of its own), as something with `has(origin)` and the list as `names`. */
@@ -53,7 +56,8 @@ const LEFT = new Set([1000, 1005]);
 /**
  * Starts a relay on `port` (0: any free one). `origins` the pages it takes, `grace` how long a dropped peer is held
  * (ms). `faults` are the lab's canaries alone, never set by the deploy: `anyPassword` lets any password in,
- * `listPrivate` lists private rooms. `agentOrigins` the pages that may invite an agent (agents.mjs: previews and dev
+ * `listPrivate` lists private rooms, `heirByJoin` hands a room to the player in it longest whatever his machine
+ * or his way to the relay. `agentOrigins` the pages that may invite an agent (agents.mjs: previews and dev
  * builds, never production's), `agentTtl` how long an invitation's code is good unjoined (ms), `fightToken` the
  * token our fight server proves itself with (fights.mjs; '' none, no server let in), `ping` how often every socket is
  * pinged, one that answered none since the last closed (ms). Resolves to the HTTP server once it listens.
@@ -176,6 +180,16 @@ export function startRelay({
     });
   }
 
+  /** The player a room passes to as its host leaves (heirs.mjs: his machine fit to run its fight, the least round
+   *  trip, the one in it longest; '' none: only its fight server, or nobody, is left). */
+  function heirOf(room) {
+    const players = [...room.peers].filter(([, peer]) => !peer.fight)
+      .map(([id, peer]) => ({ id, open: Boolean(peer.ws), power: peer.power ?? null, rtt: peer.rtt ?? null }));
+    // (our fight server in the room runs its fights: no player's machine does)
+    const serverFights = [...room.peers.values()].some((peer) => peer.fight && peer.ws);
+    return heirAmong(players, { serverFights, byJoin: Boolean(faults.heirByJoin) });
+  }
+
   function dropIfEmpty(key, room) { if (!room.peers.size && rooms.get(key) === room) rooms.delete(key); }
 
   /** What a room's host alone may say of it: its password (once, as it opens) and its card. */
@@ -211,7 +225,14 @@ export function startRelay({
     ws.send(JSON.stringify(servers.length ? { ...hi, fs: servers } : hi));
     const bucket = { msgs: RATE.msgs * 2, bytes: RATE.bytes * 2, at: Date.now() };
     ws.alive = true;
-    ws.on('pong', () => { ws.alive = true; });
+    // (each pong timed: the round trip a room's heir is judged by, heirs.mjs; the first asked for at once)
+    ws.on('pong', () => {
+      ws.alive = true;
+      const trip = Date.now() - ws.pingedAt;
+      if (peer.ws === ws && Number.isFinite(trip)) peer.rtt = peer.rtt == null ? trip : peer.rtt * 0.7 + trip * 0.3;
+    });
+    ws.pingedAt = Date.now();
+    ws.ping();
     ws.on('message', (raw, binary) => {
       const now = Date.now(), dt = (now - bucket.at) / 1000; bucket.at = now;
       bucket.msgs = Math.min(RATE.msgs * 2, bucket.msgs + dt * RATE.msgs) - 1;
@@ -222,6 +243,7 @@ export function startRelay({
       // (the game's own ping, answered straight back for its round trip)
       if (m?.t === 'ping') { ws.send(JSON.stringify({ t: 'pong', n: m.n })); return; }
       if (m?.t === 'lock' || m?.t === 'card') { void fromHost(room, id, m); return; }
+      if (m?.t === 'power') { peer.power = powerOf(m); return; }
       // (the host's ask for its fights on our server, answered by the service: fights.mjs)
       if (m?.t === 'fight?') {
         if (room.meta?.owner === id) fights.ask(room, key, (answer) => send(peer, JSON.stringify(answer)));
@@ -236,8 +258,13 @@ export function startRelay({
       peer.ws = null;
       const leave = () => {
         peers.delete(id);
-        log('leave', key, id, `(${peers.size} in the room)`);
-        others(room, id, JSON.stringify({ t: 'leave', p: id }));
+        // (the room's host gone: the room is the next player's, told with the leave, so no game takes it as the room
+        // broken up, and only the new host may say what the room is: its card, its fights on our server)
+        const heir = room.meta?.owner === id ? heirOf(room) : '';
+        // (its card the old host's: the room listed again once the new one sends its own)
+        if (heir) Object.assign(room.meta, { owner: heir, card: null, cardAt: 0 });
+        log('leave', key, id, `(${peers.size} in the room${heir ? `, ${heir} its host now` : ''})`);
+        others(room, id, JSON.stringify({ t: 'leave', p: id, ...(heir ? { host: heir } : {}) }));
         dropIfEmpty(key, room);
       };
       // (closed by its game on purpose, it's gone at once: held for the grace, a joiner its host had turned away (a
@@ -250,7 +277,12 @@ export function startRelay({
 
   // a socket that stops answering pings is closed (and its peer leaves after the grace); old counts let go
   const pinger = setInterval(() => {
-    for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
+    for (const ws of wss.clients) {
+      if (!ws.alive) { ws.terminate(); continue; }
+      ws.alive = false;
+      ws.pingedAt = Date.now();
+      ws.ping();
+    }
     tries.prune();
     lists.prune();
     agents.tick();
