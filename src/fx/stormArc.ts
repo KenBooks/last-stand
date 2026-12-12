@@ -112,21 +112,12 @@ function ribbons(name: string, strands: Strand[]) {
   const mesh = new Mesh(geo, mat);
   mesh.name = name;
   mesh.frustumCulled = false;
-  function lay(t: number, scale: number, tip?: Vec3) {
-    const angle = tip ? t * 1.35 : 0, cos = Math.cos(angle), sin = Math.sin(angle);
+  function lay(t: number, scale: number) {
     let v = 0;
     for (const s of strands) {
-      const n = s.rest.length - 1, shown = tip ? 1 : clamp((t - s.start) / s.duration, 0, 1);
+      const n = s.rest.length - 1, shown = clamp((t - s.start) / s.duration, 0, 1);
       const last = Math.ceil(shown * n);
-      for (let i = 0; i <= last; i++) {
-        const p = points[i];
-        point(p, s, i, t);
-        if (tip) {
-          const { x, y } = p;
-          p.set(x * cos - y * sin, y * cos + x * sin, p.z).applyQuaternion(G.camera.quaternion)
-            .multiplyScalar(scale).add(tip);
-        }
-      }
+      for (let i = 0; i <= last; i++) point(points[i], s, i, t);
       if (last && shown < 1) points[last].lerp(points[last - 1], last - shown * n);
       for (let i = 0; i <= n; i++, v += 2) {
         const p = points[Math.min(i, last)];
@@ -136,9 +127,12 @@ function ribbons(name: string, strands: Strand[]) {
           const k = i / n;
           // The wide end of a ribbon viewed along its length can cover
           // the entire crystal in first person. Narrow it near the eye.
-          const near = tip ? 1 : clamp(view.length() / 7.5, 0.075, 1);
+          const near = clamp(view.length() / 7.5, 0.075, 1);
           const pulse = shown < 1 ? Math.max(0, 1 - Math.abs(k - shown) * 6) : 0;
-          const taper = 1 - (s.parent ? 0.96 : 0.53) * k;
+          // The crown and every surface arc meet at one point. Feather
+          // their roots to keep the target visible behind the discharge.
+          const root = s === strands[0] || s.parent ? 1 : 0.17 + 0.83 * Math.min(1, k * 3.5);
+          const taper = root * (1 - (s.parent ? 0.96 : 0.53) * k);
           side.setLength(s.width * 6 * scale * near * taper * (0.91 + 0.14 * Math.sin(i * 2 - t * 24) + pulse));
         } else side.set(0, 0, 0);
         pos.setXYZ(v, p.x + side.x, p.y + side.y, p.z + side.z);
@@ -148,36 +142,6 @@ function ribbons(name: string, strands: Strand[]) {
     pos.needsUpdate = true;
   }
   return { mesh, lay, dispose() { G.scene.remove(mesh); mat.dispose(); geo.dispose(); } };
-}
-
-// Leaders collect around the moving crystal. In first person keep them
-// close enough to the staff to leave the crosshair unobstructed.
-export function stormCharge() {
-  const strands: Strand[] = [];
-  // Leave a gap between the crystal and the outer hooks of the leaders.
-  // Starting every ribbon at the centre washed the facets out to white.
-  for (let i = 0; i < 3; i++) {
-    const a = i * TAU / 3;
-    const arm: Strand = { rest: [], phase: [], width: 0.019, start: 0, duration: 1, crawl: 0.043, joint: 0 };
-    for (let j = 0; j <= 14; j++) {
-      const f = j / 14, r = 0.18 + 0.71 * Math.sin(f * Math.PI) + rand(-0.08, 0.08);
-      const theta = a + 1.8 * f + rand(-0.08, 0.08);
-      arm.phase.push(rand(0, TAU));
-      arm.rest.push(new Vec3(Math.cos(theta) * r, Math.sin(theta) * r, 0.21 * Math.cos(f * Math.PI)));
-    }
-    const end = new Vec3(Math.cos(a + 0.28), Math.sin(a + 0.28), 0);
-    strands.push(arm, fork(arm, 0.33, end.multiplyScalar(1.11), 0.013));
-  }
-  const batch = ribbons('Stormcall gathering charge', strands);
-  const mesh = batch.mesh;
-  mesh.material.opacity = 0;
-  return {
-    mesh, dispose: batch.dispose,
-    update(t: number, tip: Vec3, power: number, eyes: boolean) {
-      mesh.material.opacity = Math.sqrt(power) * (eyes ? 0.42 : 0.74);
-      batch.lay(t, (0.35 + Math.sqrt(power) * 0.62) * (eyes ? 0.31 : 1), tip);
-    },
-  };
 }
 
 // Preserve Stormcall's travel time. The gameplay callback runs once at
@@ -199,7 +163,7 @@ function discharge(name: string, strands: Strand[], arrive: number, linger: numb
       mesh.visible = true;
       mesh.material.opacity = strength / 5 * left * (0.65 + 0.35 * left);
       const surge = t >= arrive ? Math.exp(-(t - arrive) * 14) : 0;
-      batch.lay(t, 0.36 + 0.64 * left + 0.4 * surge);
+      batch.lay(t, 0.36 + 0.64 * left + 0.21 * surge);
       const tip = Math.floor(Math.min(t / arrive, 1) * (main.rest.length - 1));
       const want = (onArrive ? 46 : 18) * dt * left;
       for (let i = 0, n = Math.floor(want + Math.random()); i < n; i++) {
@@ -215,11 +179,11 @@ function discharge(name: string, strands: Strand[], arrive: number, linger: numb
   });
 }
 
-export function stormArc(from: Vec3, target: Vec3, power: number, eyes: boolean, onArrive: (hit: Vec3) => void) {
+export function stormArc(from: Vec3, target: Vec3, power: number, eyes: boolean, onArrive: (hit: Vec3) => void): number {
   const arrive = clamp(from.distanceTo(target) / 30, 0.16, 0.55);
   // Raise a ground hit to the surface only after measuring gameplay travel.
   const to = target.clone().setY(Math.max(target.y, groundHeight(target.x, target.z) + 0.1));
-  const width = (0.027 + 0.036 * power) * (eyes ? 0.86 : 1);
+  const width = (0.027 + 0.022 * power) * (eyes ? 0.86 : 1);
   const main = path(from, to, width, 0.33 + 0.36 * power, 0, arrive);
   const strands = [main];
   const along = to.clone().sub(from).normalize();
@@ -232,7 +196,8 @@ export function stormArc(from: Vec3, target: Vec3, power: number, eyes: boolean,
     end.y += rand(-0.2, 0.95);
     strands.push(fork(main, k, end, width * 0.55));
   }
-  discharge('Stormcall leader', strands, arrive, 0.5 + 0.5 * power, 3 + 1.6 * power, () => onArrive(to));
+  discharge('Stormcall leader', strands, arrive, 0.5 + 0.5 * power, 3 - 0.73 * power, () => onArrive(to));
+  return arrive;
 }
 
 // A charged return stroke branches overhead as surface discharges race
@@ -240,13 +205,13 @@ export function stormArc(from: Vec3, target: Vec3, power: number, eyes: boolean,
 export function stormImpact(strike: Vec3, radius: number, power: number, charged: boolean) {
   const strands: Strand[] = [];
   if (charged) {
-    const sky = path(strike, strike.clone().add(new Vec3(-0.65, 3 + 4 * power, 0.4)), 0.057, 0.68, 0, 0.14);
+    const sky = path(strike, strike.clone().add(new Vec3(-0.65, 3 + 4 * power, 0.4)), 0.043, 0.68, 0, 0.14);
     strands.push(sky);
     for (let i = 0; i < 6; i++) {
       const a = i * 2.4, k = 0.12 + 0.12 * i;
       const end = strike.clone().add(new Vec3(Math.cos(a) * rand(1.4, 2.8),
         (3 + 4 * power) * k + rand(0.7, 2.1), Math.sin(a) * 2.3));
-      strands.push(fork(sky, k, end, 0.031));
+      strands.push(fork(sky, k, end, 0.024));
     }
   }
   const count = 3 + Math.round(5 * power);
@@ -255,12 +220,12 @@ export function stormImpact(strike: Vec3, radius: number, power: number, charged
     const a = spin + (i + rand(0, 0.52)) * TAU / count;
     const x = Math.cos(a), z = Math.sin(a), r = (0.68 + 1.55 * power) * rand(0.63, 1);
     const end = strike.clone().add(new Vec3(x * r, r * rand(0.45, 1.2), z * r));
-    const air = path(strike, end, 0.023 + power * 0.013, 0.4, 0, rand(0.08, 0.16));
+    const air = path(strike, end, 0.023 + power * 0.006, 0.4, 0, rand(0.08, 0.16));
     strands.push(air);
     if (!charged) continue;
     const reach = radius * rand(0.78, 1);
     const floor = path(strike, strike.clone().add(new Vec3(x * reach, 0, z * reach)),
-      0.036, 0.5, rand(0, 0.045), 0.19);
+      0.029, 0.5, rand(0.024, 0.086), 0.19);
     const off = fork(floor, 0.52, floor.rest[floor.rest.length - 1].clone()
       .add(new Vec3(-z * 0.81 - x * 0.37, 0, x * 0.81 - z * 0.37)), 0.022);
     for (const branch of [floor, off]) {
@@ -273,7 +238,7 @@ export function stormImpact(strike: Vec3, radius: number, power: number, charged
       strands.push(branch);
     }
   }
-  discharge('Stormcall discharge', strands, 0.16, 0.31 + 0.66 * power, 3 + 1.9 * power);
+  discharge('Stormcall discharge', strands, 0.16, 0.31 + 0.66 * power, 3 - 1.17 * power);
 }
 
 /** Short connections to other foes inside the burst. */

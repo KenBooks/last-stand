@@ -8,7 +8,9 @@ import { G } from '../../state';
 import { hitEnemy, dazeEnemy } from '../damage';
 import { blastCorpses } from '../../entities/corpse';
 import { shockwave, groundFlash } from '../../fx/effects';
-import { stormArc, stormCharge, stormImpact, stormLink } from '../../fx/stormArc';
+import { stormArc, stormImpact, stormLink } from '../../fx/stormArc';
+import { stormCharge } from '../../fx/stormCharge';
+import { FULL_DRAW } from '../../data/balance';
 import { burst, particles, col } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { addShake } from '../../core/renderer';
@@ -63,7 +65,7 @@ const skill: InstantSkill = {
     const cast = player.casting;
     if (cast && !charged.has(cast)) {
       charged.add(cast);
-      const hush = player.quiet ? undefined : sfx.stormCharge(def.draw);
+      const hush = player.quiet ? undefined : sfx.stormCharge((cast.drawT ?? def.draw) * FULL_DRAW);
       const forks = stormCharge();
       G.scene.add(forks.mesh);
       addEffect({
@@ -112,9 +114,9 @@ const skill: InstantSkill = {
     const strike = at.clone().setY(middle ? middle.height * CHEST : 0.1);
 
     // the arc travels from the orb first; its strike lands as it arrives, and the arc stays a while after
-    stormArc(origin, strike, power, player.eyes, hit => land(player, def, power, at, hit, middle));
-    sfx.storm(power);
-    burst(origin, { count: 6 + Math.round(10 * power), color: 0xffffff, colorEnd: def.color, speed: 2.5, life: 0.25, size: 0.18, gravity: 0 });
+    const flight = stormArc(origin, strike, power, player.eyes, hit => land(player, def, power, at, hit, middle));
+    sfx.storm(power, flight);
+    burst(origin, { count: 6 + Math.round(10 * power), color: 0x9eeaff, colorEnd: def.color, speed: 2.5, life: 0.25, size: 0.12, gravity: 0 });
   },
 };
 
@@ -124,13 +126,13 @@ function land(player: Player, def: Def, power: number, at: Vec3, strike: Vec3, m
   if (power > LIT_FROM) spellSeal('storm', at, def.color, radius);
   stormImpact(strike, radius, power, power > LIT_FROM);
   {
-    shockwave(at, { color: def.color, intensity: 1 + power, from: 0.2, to: radius, life: 0.25 });
-    burst(strike, { count: 8 + Math.round(18 * power), color: 0xffffff, colorEnd: def.color, speed: 5 + 4 * power, life: 0.3, size: 0.2 });
+    shockwave(at, { color: def.color, intensity: 1 + 0.3 * power, from: 0.2, to: radius, life: 0.25 });
+    burst(strike, { count: 8 + Math.round(14 * power), color: 0xa9e3ff, colorEnd: def.color, speed: 5 + 4 * power, life: 0.3, size: 0.14 });
     // (a charged strike alone lights the ground: taps come two or three a second, and each one's flash across the
     // floor would flicker faster than anything large may, the root's Bright effects)
     if (power >= LIT_FROM) {
-      groundFlash(at, { color: def.color, intensity: 1.5 * power, radius: radius * 0.8, life: 0.3 });
-      flash({ color: def.color, intensity: 8 + 10 * power, distance: 5 + 2 * power, life: 0.2, pos: { x: at.x, y: 1.2, z: at.z } });
+      groundFlash(at, { color: def.color, intensity: 0.52 * power, radius: radius * 0.8, life: 0.3 });
+      flash({ color: def.color, intensity: 5 + 6 * power, distance: 5 + 2 * power, life: 0.2, pos: { x: at.x, y: 1.2, z: at.z } });
     }
     if (power > 0.4) addShake(0.12 * power);
     sfx.stormStrike(power);
