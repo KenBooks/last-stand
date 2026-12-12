@@ -29,7 +29,7 @@ import { builtInSlices, type SliceMs } from '../entities/models/steps';
 import { HALL, TERRACE } from '../data/village';
 import { StillAsOne, stillAsOne } from '../entities/models/stillAsOne';
 import { registerCull } from '../world/culls';
-import { buildableLook, profileLook, readyLook } from './looks';
+import { buildableLook, previewLooks, profileLook, readyLook } from './looks';
 import { AHEAD } from '../engine/pipelinesAside';
 
 /** the way the heroes face (to the camera) */
@@ -479,8 +479,13 @@ export async function prepareSpareHero(id: string, step: () => Promise<void>, ms
     if (spare?.gear === gear && inItsLook(spare.player, profile)) return;
     spare?.player.dispose();
     spares.delete(id);
-    await readyLook(id, profileLook(profile));
-    const player = await builtInSlices(Player.inSteps(id, profile.equipped, true, profileLook(profile)), step, ms);
+    const look = profileLook(profile);
+    await readyLook(id, look);
+    if (profileLook(profile).preset !== look.preset) return;
+    const player = await builtInSlices(Player.inSteps(id, profile.equipped, true, look), step, ms);
+    // A rapid second pick can finish out of order, especially on a cached head.
+    if (profileLook(profileOf(id)).preset !== look.preset) { player.dispose(); return; }
+    spares.get(id)?.player.dispose();
     player.stowed();
     spares.set(id, { player, gear });
   } finally { warmingRuns(false); }
@@ -595,7 +600,7 @@ export function dropHeroesBuilt(): void {
 function keepHero(id: string, profile: Profile, player: Player): NonNullable<ReturnType<typeof kept.get>> {
   const hero = { player, gear: gearOf(profile), profile, slot: saveSlot(), level: qualityLevel() };
   player.quiet = true;
-  glowingHead(player);
+  if (!halos.has(player)) glowingHead(player);
   kept.set(id, hero);
   return hero;
 }
@@ -622,6 +627,24 @@ function heroIn(id: string, profile: Profile): Player {
   return hero.player;
 }
 
+// Keep only the last two previews during this visit. Remote hall copies already
+// have the glow adjustment and may return without rebuilding the whole outfit.
+const recent = new Map<string, Player>();
+function forgetPreview(player: Player): void {
+  halos.delete(player);
+  player.dispose();
+}
+function rememberPreview(player: Player): void {
+  player.stowed();
+  recent.set(`${player.cls.id}/${player.heroLook.preset}`, player);
+  if (recent.size <= 2) return;
+  const [key, oldest] = recent.entries().next().value!;
+  recent.delete(key);
+  forgetPreview(oldest);
+}
+
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+
 /** the latest restyle asked for each class's hall hero (`restyleHallHero`): an earlier one still readying is dropped */
 const restyling = new Map<string, number>();
 let restyles = 0;
@@ -647,13 +670,19 @@ export async function restyleHallHero(id: string): Promise<void> {
   await readyLook(id, look);
   if (!current()) return;
   const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-  const player = await builtInSlices(Player.inSteps(id, h.profile.equipped, false, look), frame);
-  if (!current()) { player.dispose(); return; }
+  const key = `${id}/${look.preset}`;
+  let player = recent.get(key);
+  if (player) {
+    recent.delete(key);
+    player.unstowed(h.profile.equipped);
+    player.setHair(look.hair);
+  } else {
+    player = await builtInSlices(Player.inSteps(id, h.profile.equipped, false, look), frame);
+    if (!current()) { player.dispose(); return; }
+  }
   restyling.delete(id);
   endShowcase(h);
-  const old = h.player;
-  halos.delete(old);
-  old.dispose();
+  rememberPreview(h.player);
   h.player = player;
   keepHero(id, h.profile, player);
   const i = heroes.indexOf(h);
@@ -700,6 +729,10 @@ export function closeHall(): void {
   for (const h of heroes) endShowcase(h);
   for (const h of heroes) G.scene.remove(h.player.obj);
   heroes = [];
+  clearTimeout(previewTimer);
+  restyling.clear();
+  for (const player of recent.values()) forgetPreview(player);
+  recent.clear();
   dragged = null;
   for (const l of lights) release(l);
   lights = [];
@@ -720,6 +753,12 @@ export function focusHall(i: number, cut = false): void {
   const n = heroes.length;
   const left = heroes[focus];
   focus = ((i % n) + n) % n;
+  // Ignore a plinth passed in a swipe. Only prepare while this hero is in focus.
+  const target = heroes[focus];
+  clearTimeout(previewTimer);
+  if (target) previewTimer = setTimeout(() => {
+    void previewLooks(target.id, target.player.heroLook.preset, () => heroes[focus] === target);
+  }, 150);
   if (left && left !== heroes[focus] && (left.cast || Math.abs(left.spin) > TURNING)) {
     if (left.cast?.endAt !== undefined) left.player.replay({ t: 'che' });
     left.cast = null;
