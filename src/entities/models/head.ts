@@ -135,7 +135,7 @@ function skinGeometry(g: HeadGrid, who: FaceId): Geometry {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   weldNormals(geo, W);
-  if (FACES[who].mageFeatures || who.startsWith('warrior')) neckNormals(geo, FACES[who], 0);
+  if (FACES[who].mageFeatures || FACES[who].warriorFeatures) neckNormals(geo, FACES[who], 0);
   return geo;
 }
 
@@ -279,10 +279,11 @@ export function heroHeads(head: Head, kit: MaterialKit, initial: HeadSpec, root:
         complexion = LOOKS[spec.who].skin;
         const [r, g, b] = complexion;
         const tone = new Color().setRGB(r * PLAIN_SKIN, g * PLAIN_SKIN, b * PLAIN_SKIN, SRGBColorSpace);
+        const throat = neckTone(spec.who);
         root.traverse(node => {
           const mat = (node as Mesh).material as LitMaterial | undefined;
           if (!mat) return;
-          if (node.name === 'neck') mat.color.copy(tone);
+          if (node.name === 'neck') mat.color.copy(throat);
           else if (sameKitMaterial(mat, hands)) {
             mat.color.setRGB(tone.r * HAND_TONE[0], tone.g * HAND_TONE[1], tone.b * HAND_TONE[2]);
           } else return;
@@ -1315,7 +1316,7 @@ function earSeat(F: FaceShape, sx: number): (v: number, u: number) => number {
  * head at the ear canal, its top tilted back and its back edge standing off the head.
  */
 function earGeometry(s: number, F: FaceShape, ao = 0): Geometry {
-  const folded = F.mageFeatures;
+  const folded = F.mageFeatures || F.warriorFeatures;
   const rd = F.earRound ?? 0, sc = F.earScale ?? 1;
   // (more rings for a rim rolled round, more steps round a rounded outline: over one its edge was a step, round 40 a
   // polygon)
@@ -1525,6 +1526,12 @@ export function hairCard(pts: Vec3[], width: (t: number) => number, centre: Vec3
 
 // --- the neck -------------------------------------------------------------------------------------
 
+// Match the face texture's sRGB bytes on initial builds and live skin swaps.
+function neckTone(who: FaceId): Color {
+  const [r, g, b] = LOOKS[who].skin.map(c => Math.round(c * PLAIN_SKIN * 255) / 255);
+  return new Color().setRGB(r, g, b, SRGBColorSpace);
+}
+
 /**
  * The neck on the rig's neck joint, up into the head (whose own skin carries on under the jaw): oval,
  * a man's neck (ANSUR II: 40 cm round), the two muscles from behind the ears to the breastbone showing
@@ -1540,7 +1547,7 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
     let rx = lerp(66, (F.neckW ?? 54) + 3, sm(0, 1, t)), rz = lerp(62, 52, sm(0, 1, t)), cz = lerp(-2, -13, t);
     if (C) {
       // a column neck: the head's own column's section all the way up, flaring only at its base inside the clothes
-      const fl = 5 * sm(-60, -95, yf) + (F.neckFlare ?? 0) * sm(-35, -110, yf) ** 1.5;
+      const fl = 5 * sm(-60, -95, yf) + (F.warriorFeatures ? 6 : F.neckFlare ?? 0) * sm(-35, -110, yf) ** 1.5;
       rx = C[0] + fl; rz = C[1] + fl * 0.8; cz = (F.neckBack ?? -8) - ORIGIN.z;
     }
     for (let i = 0; i <= segs; i++) {
@@ -1556,7 +1563,7 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
         ? neckCord(Math.abs(Math.sin(a)) * rx, yf, (F.neckBack ?? -8) + Math.cos(a) * rz, F)
         : 3 * up * Math.exp(-(((ang - lerp(0.45, 1.3, t)) / 0.28) ** 2));
       // (under a column neck's seam, wholly)
-      const adam = (F.mageFeatures ? 2 : 5) * up * Math.exp(-((a / 0.3) ** 2)) * (C ? Math.exp(-(((yf + 62) / 12) ** 2)) : Math.exp(-(((t - 0.55) / 0.16) ** 2)));
+      const adam = (F.mageFeatures ? 2 : F.warriorFeatures ? 3 : 5) * up * Math.exp(-((a / 0.3) ** 2)) * (C ? Math.exp(-(((yf + 62) / 12) ** 2)) : Math.exp(-(((t - 0.55) / 0.16) ** 2)));
       pos.push(Math.sin(a) * (rx + scm + cross) * HEAD_MM, y, (cz + Math.cos(a) * (rz + scm + adam + cross)) * HEAD_MM);
       posN.push(Math.sin(a) * (rx + scm) * HEAD_MM, y, (cz + Math.cos(a) * (rz + scm + adam)) * HEAD_MM);
       // (moving with the head from a little below the seam, as the head's skin there does; bending under that)
@@ -1571,15 +1578,11 @@ export function buildNeck(neckJoint: Node, kit: MaterialKit, who: FaceId, len: n
   g.computeVertexNormals();
   weldNormals(g, W);
   g.setAttribute('position', floats(pos, 3));
-  if (F.mageFeatures || who.startsWith('warrior')) neckNormals(g, F, len);
+  if (F.mageFeatures || F.warriorFeatures) neckNormals(g, F, len);
   // (a column neck's share of the head's motion, round it: the two skins stay matched at the seam as the head turns)
   if (C) g.setAttribute('skinK', floats(share, 1));
   const mat = plainSkin(kit, who);
-  // Use the same byte values as the face's sRGB paint at the join.
-  if (F.mageFeatures || who.startsWith('warrior')) {
-    const [r, g, b] = LOOKS[who].skin.map(c => Math.round(c * PLAIN_SKIN * 255) / 255);
-    mat.color.setRGB(r, g, b, SRGBColorSpace);
-  }
+  if (F.mageFeatures || F.warriorFeatures) mat.color.copy(neckTone(who));
   mat.roughness = LOOKS[who].ao ? 0.88 : 0.6;
   const meshes = headJoint ? new Sculpt().skin(g, mat, neckJoint, headJoint, len * 0.35, len).build() : [part(g, mat, neckJoint)];
   // (named, so a probe or a tool can find it: tools/lab neck)

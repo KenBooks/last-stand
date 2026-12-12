@@ -510,10 +510,10 @@ export class Player {
   static built = 0;
 
   /** Class `classId`'s hero built a piece at a time (`models/steps.ts`): his model's pieces, then the rest. */
-  static *inSteps(classId: string, equipped: Profile['equipped'], local = true, look?: HeroLook): Generator<void, Player, undefined> {
+  static *inSteps(classId: string, equipped: Profile['equipped'], local = true, look?: HeroLook, spare = false): Generator<void, Player, undefined> {
     const model = yield* modelSteps(CLASSES[classId].model, look && headOfPreset(CLASSES[classId].model, look.preset));
     yield;
-    return new Player(classId, equipped, local, model, look);
+    return new Player(classId, equipped, local, model, look, spare);
   }
 
   /** his look (data/heroLooks.ts) as built: the head his model has, and the hair colour it wears (`setHair`) */
@@ -521,7 +521,7 @@ export class Player {
 
   /** `model`: his model built already (`inSteps`); `look`: his look (none: as the slot in play has it, `headFor`, and
    *  his own hair colour). */
-  constructor(classId: string, equipped: Profile['equipped'], local = true, model?: Model, look?: HeroLook) {
+  constructor(classId: string, equipped: Profile['equipped'], local = true, model?: Model, look?: HeroLook, spare = false) {
     Player.built++;
     this.cls = CLASSES[classId];
     this.local = local;
@@ -529,12 +529,7 @@ export class Player {
     const lights = local ? heroLights() : null;
     this.staffLight = lights?.staff ?? null;
     this.handLight = lights?.hand ?? null;
-    if (lights) {
-      lights.staff.color.set(this.cls.aura.light);
-      lights.staff.intensity = this.cls.aura.intensity;
-      lights.hand.color.set(this.cls.aura.hand?.light ?? 0xffffff);
-      lights.hand.intensity = 0;
-    }
+    if (!spare) this.activateLights();
     this.model = model ?? buildModel(this.cls.model, look && headOfPreset(this.cls.model, look.preset));
     this.heroLook = look ?? { preset: presetOfHead(this.cls.model, headFor(this.cls.model)), hair: null };
     this.model.setHair?.(hairColour(this.heroLook.hair)?.rgb ?? null);
@@ -544,7 +539,7 @@ export class Player {
     this.farDetail = farDetail(this.model.root);
     this.heroAsOne = new HeroAsOne(this.obj, this.model);
     if (local) this.setColour(ownColour());
-    G.scene.add(this.obj, ...(this.staffLight ? [this.staffLight] : []), ...(this.handLight ? [this.handLight] : []));
+    if (!spare) G.scene.add(this.obj, ...(this.staffLight ? [this.staffLight] : []), ...(this.handLight ? [this.handLight] : []));
 
     for (const def of this.cls.skills) {
       const impl = SKILL_IMPLS[def.impl];
@@ -553,6 +548,16 @@ export class Player {
     }
     this.recomputeStats(equipped);   // loads the loadout for the gear held
     this.reset();
+  }
+
+  // These are shared with the live hero. Preparing a spare during a skin
+  // change must not recolour or switch on either light for a single frame.
+  private activateLights(): void {
+    if (!this.staffLight || !this.handLight) return;
+    this.staffLight.color.set(this.cls.aura.light);
+    this.staffLight.intensity = this.cls.aura.intensity;
+    this.handLight.color.set(this.cls.aura.hand?.light ?? 0xffffff);
+    this.handLight.intensity = 0;
   }
 
   /** Out of the scene, to be brought back whole (`unstowed`): a hero built ahead (`game/hall.ts`). His lights stay: they're
@@ -564,6 +569,7 @@ export class Player {
 
   /** Back in the scene from `stowed`, as if just built in `equipped`. */
   unstowed(equipped: Profile['equipped']): void {
+    this.activateLights();
     G.scene.add(this.obj);
     this.recomputeStats(equipped);
     this.reset();
@@ -575,7 +581,7 @@ export class Player {
   wearLook(look: HeroLook): void {
     const spec = headOfPreset(this.cls.model, look.preset);
     if (!spec || !this.model.setLook) throw new Error('Unknown hero look ' + look.preset);
-    this.heroAsOne.invalidate();
+    this.heroAsOne.invalidate(false);
     this.farDetail.dispose();
     this.model.setLook(spec);
     applyShadowDetail(this.model.joints!.head);
@@ -589,7 +595,7 @@ export class Player {
   setHair(id: string | null): void {
     this.heroLook = { ...this.heroLook, hair: id };
     this.model.setHair?.(hairColour(id)?.rgb ?? null);
-    this.heroAsOne.invalidate();
+    this.heroAsOne.invalidate(false);
   }
 
   /** Dyes the hero's cloth in `colour` (null: his own). A material's colour alone: nothing compiles. */

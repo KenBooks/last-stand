@@ -314,6 +314,8 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
   const lines: string[] = [], problems: string[] = [];
   const clock = window.__labClock;
   await lab.abandonRun();
+  const drawing = lab.drawing;
+  lab.drawing = true;
   for (const id of ids) {
     openHeroSelect(id);
     try {
@@ -339,6 +341,7 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
         const pose = () => [joints.chest, head, joints.handL, joints.handR].map(node =>
           [node.position.x, node.position.y, node.position.z, node.rotation.x, node.rotation.y, node.rotation.z].join(',')).join('/');
         const cast = hero.cast, held = pose();
+        const merged = hero.player.heroAsOne.merged;
         const face = meshesNamed(head, 'face')[0];
         const status = document.querySelector<HTMLElement>('#heroes .hl-status')!;
         const start = clock.realNow();
@@ -381,10 +384,14 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
           problems.push(id + ': a skin change replaced the rig or restarted the showcase');
         if (faces.length !== 1 || faces[0] === face || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
           problems.push(`${id}: failed to show ${preset}`);
+        await lab.step(1);
+        if (!merged || !hero.player.heroAsOne.merged)
+          problems.push(id + ': changed the gear rendering path during ' + preset);
         lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames, ${shift.toFixed(2)} px shift`);
       }
     } finally { closeHeroSelect(); }
   }
+  lab.drawing = drawing;
   return { text: lines.join('\n'), problems };
 }
 
