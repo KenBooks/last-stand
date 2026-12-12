@@ -501,6 +501,7 @@ async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
       ] : [
         { name: names[0], camera: cameraOn(figureBox(player).expandByScalar(0.17), [0.16, 0.06, 1]) },
         { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.11, 0.13, 0.22), [0, 0, 1]) },
+        ...(id === 'warrior' ? [{ name: 'Waist and tassets', camera: cameraOn(frame(j.hips, 0, -0.02, 0.15, 0.31), [-0.25, 0.1, 1]) }] : []),
         { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), player.gear.shield ? [-0.55, 0.18, -1] : [1, -0.1, 0.18]) },
         id === 'warrior' ? { name: names[1], camera: cameraOn(frame(j.chest, 0, 0.14, 0, 0.35), [0, 0.08, -1]) } :
         { name: names[1], camera: cameraOn(frame(j.hips, 0.155, -0.12, -0.09, 0.263), [0.72, 0.05, -1]) },

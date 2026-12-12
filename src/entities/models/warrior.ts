@@ -734,8 +734,15 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   for (const [y, g] of [[0.219, 0.006], [0.098, 0]] as const) {
     S.add(belt(0.166 + g, 0.143 + g, y, 0.004, 0.002, 0, 14), brass, j.spine);
   }
-  for (const side of [-1, 1]) for (const y of [0.19, 0.125]) {
-    S.add(buckle(0.037, 0.046, 0.005), brass, j.spine, [side * 0.078, y, y > 0.15 ? 0.135 : 0.13], [0, side * 0.5, 0]);
+  // Centre the oval fasteners on the *outer* ellipse of each strap, with
+  // their frames tangent to the leather and the tongues pinned at one end.
+  for (const side of [-1, 1]) for (const [y, g] of [[0.19, 0.006], [0.125, 0]] as const) {
+    const rx = 0.17 + g, rz = 0.147 + g, a = side * 0.47;
+    const x = rx * Math.sin(a), z = rz * Math.cos(a);
+    const yaw = Math.atan2(rz * Math.sin(a), rx * Math.cos(a));
+    const frame = shapes.torus(0.019, 0.003, 4, 12).scale(1.15, 1, 1);
+    const pin = shapes.box(0.027, 0.004, 0.004).translate(side * 0.008, 0, 0.002);
+    S.add(merge([frame, pin]), brass, j.spine, [x, y, z + 0.0025], [0, yaw, 0]);
   }
   // rivets along each band
   const studs: Geometry[] = [];
@@ -747,6 +754,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   };
   for (const [y, g] of [[0.19, 0.006], [0.125, 0]] as const) for (let k = 0; k < 14; k++) {
     const a = (k / 14 - 0.5) * 2.6;
+    if (Math.abs(Math.abs(a) - 0.47) < 0.13) continue;
     studAt(V(Math.sin(a) * (0.17 + g), y - 0.02, Math.cos(a) * (0.147 + g)), V(Math.sin(a), 0, Math.cos(a)), 0.005);
     yield;
   }
@@ -959,7 +967,10 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // (its top gathered under the waist belt, against the leather there: hung below the belt and wider than it, the ring between
   // the two was open, and the trousers' tops showed through it at the sides, standing too; the hips' flare is the drape's; seven
   // rows, as the hand on the shield's grip lay between two of six)
-  const skirt = new Skirt({ r0: 0.145, r1: 0.25, len: 0.39, depth: 0.8, folds: 7, foldAmp: 0.03, flare: 0.7, rows: 7 });
+  const skirt = new Skirt({
+    r0: 0.145, r1: 0.25, len: 0.39, depth: 0.8, folds: 7, foldAmp: 0.03, flare: 0.7, rows: 7,
+    belt: { x: 0.197, z: 0.167, bottom: a => -0.07 - 0.05 * Math.sin(a + 0.8) - 0.02 * Math.cos(a) },
+  });
   const skirtMesh = new Mesh(skirt.geo, mail);
   skirtMesh.position.y = 0.07; skirtMesh.castShadow = skirtMesh.receiveShadow = true;
   j.hips.add(skirtMesh);
@@ -1002,17 +1013,17 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     if (right) clearRight(ra, rb, right);
     handBodies.place(skirtMesh);
   };
-  const tassets: { g: Node; s: number }[] = [];
+  const tassets: { g: Node; s: number; sn: number; cs: number; length: number }[] = [];
   for (const s of [1, -1]) {
-    for (const [k, off] of [[0, 0.55], [1, 1.05]] as const) {
+    for (const [k, off] of [[0, 0.48], [1, 1.11]] as const) {
       const g = joint(j.hips, s * Math.sin(off) * 0.2, 0.05, Math.cos(off) * 0.172);
       g.rotation.order = 'YXZ'; g.rotation.y = s * off;
-      const tf: SurfaceFn = (u, v, out) => { const x = (u - 0.5) * 0.12, yb = -0.3 + k * 0.04 + 0.03 * (2 * u - 1) ** 2; return out.set(x, lerp(yb, 0, v), 0.012 * Math.sin(u * Math.PI)); };
+      const tf: SurfaceFn = (u, v, out) => { const x = (u - 0.5) * 0.108, yb = -0.3 + k * 0.04 + 0.03 * (2 * u - 1) ** 2; return out.set(x, lerp(yb, 0, v), 0.012 * Math.sin(u * Math.PI)); };
       const ta = new Sculpt();
       ta.add(plate(tf, 6, 8, 0.008, undefined, V(0, -0.15, -0.1)), leather, g);
       for (const row of [0.15, 0.26]) {
         const seam: SurfaceFn = (u, v, p) => {
-          tf(u, row + 0.16 * Math.abs(u - 0.5) + v * 0.034, p);
+          tf(0.08 + 0.84 * u, row + 0.16 * Math.abs(u - 0.5) + v * 0.034, p);
           p.z += 0.003;
           return p;
         };
@@ -1021,7 +1032,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
       ta.add(edgeTube(tf, 'v0', 0.004, 8, 0.02), leatherDark, g);
       for (let q = 0; q < 4; q++) { const p = tf(0.2 + q * 0.2, 0.85, new Vec3()); ta.add(stud(0.006), plateM, g, [p.x, p.y, p.z + 0.008]); }
       ta.build();
-      tassets.push({ g, s });
+      tassets.push({ g, s, sn: Math.sin(s * off), cs: Math.cos(off), length: 0.30 - k * 0.04 });
     }
     yield;
   }
@@ -4285,7 +4296,6 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
 
     // the mail skirt swings with the legs, draped over them and the hands; the tassets on each side ride their own thigh
     const fL = -j.thighL.rotation.x, fR = -j.thighR.rotation.x;
-    for (const ta of tassets) ta.g.rotation.x = -(0.12 + Math.max(-0.05, ta.s > 0 ? fL : fR) * 0.75 + move * 0.05);
     // (the cloth round each armhole part of the way with its arm, as posed)
     sets.bend();
     root.updateMatrixWorld(true);
@@ -4294,6 +4304,26 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     placeBodies(!(offHeld && !sheathed) && !twoHeld ? standing : 0, freeR && !a ? standing * (1 - fistsUp) : 0);
     // (through the eyes the body isn't drawn, nor its shadow: the mail swings undraped)
     skirt.update(fL, fR, move, t, dt, fp ? undefined : legBodies.list, fp ? undefined : handBodies.list, satBy(st.sit));
+
+    // Hinge each leather panel over the actual drape. In a wide stance the
+    // chainmail can bulge well beyond the thigh even after the leg stops.
+    if (skirtMesh.visible && !fp) {
+      const p = skirt.geo.attributes.position;
+      for (const { g, sn, cs, s, length } of tassets) {
+        let tilt = 0.12 + Math.max(-0.05, s > 0 ? fL : fR) * 0.75 + move * 0.05;
+        for (let i = 0; i < p.count; i++) {
+          const down = g.position.y - skirtMesh.position.y - p.getY(i);
+          if (down < 0.035 || down > length + 0.02) continue;
+          const x = p.getX(i) - g.position.x, z = p.getZ(i) - g.position.z;
+          const across = Math.abs(x * cs - z * sn);
+          if (across > 0.083) continue;
+          const out = x * sn + z * cs + 0.006 - Math.max(0, across - 0.054) * 0.38;
+          if (out > 0 && down * down + out * out < (length + 0.02) ** 2)
+            tilt = Math.max(tilt, Math.atan2(out, down));
+        }
+        g.rotation.x = -Math.max(tilt, damp(-g.rotation.x, tilt, 16, dt));
+      }
+    }
 
     // the flask comes out of the fist and is put away again (before the fist closes round it: shown a frame before
     // it was first held, it lay the way the last drink left it, 70 degrees off, for that frame)
