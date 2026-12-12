@@ -344,9 +344,13 @@ export interface SkirtOpts {
   r0: number; r1: number; len: number; depth?: number;
   /** vertical folds round it and their depth (share of the radius, growing to the hem) */
   folds?: number; foldAmp?: number;
+  /** A heavy hem at rest. Its flutter relative to a run, and the time (s) to ease over a distant lay. */
+  idle?: { flutter: number; ease: number };
   /** extra length at angle a (0 = front, +x = the left): tails, a longer back */
   hem?: (a: number) => number;
   radial?: number; rows?: number;
+  /** A belt in skirt space. Hold the folds inside its bottom edge, then let them spread below it. */
+  belt?: { x: number; z: number; bottom: (angle: number) => number };
   /** how much it flares with speed, and how far the legs push it */
   flare?: number; push?: number;
   /** how much further out than the limbs it lies (m): a skirt worn over another */
@@ -429,6 +433,8 @@ export class Skirt {
   readonly geo = new Geometry();
   private rest: Float32Array;
   private ang: Float32Array;
+  /** Radius past the waist at rest (unchanged as the skirt swings). */
+  private flareAt: Float32Array;
   private theta: Float32Array;
   private vel: Float32Array;
   /** each point's sideways parting at the slit (m: `SkirtOpts.slit`) */
@@ -472,6 +478,8 @@ export class Skirt {
     this.open = new Float32Array(open);
     this.rest = new Float32Array(pos);
     for (let n = 0; n < open.length; n++) this.rest[n * 3] -= open[n];
+    this.flareAt = Float32Array.from(open, (_, i) =>
+      Math.hypot(this.rest[i * 3], this.rest[i * 3 + 2] / depth) - o.r0);
     // (the lab's handle on it: tools/lab coat)
     this.geo.name = 'skirt';
     this.geo.setAttribute('position', floats(pos, 3).setUsage(DynamicDrawUsage));
@@ -488,9 +496,9 @@ export class Skirt {
   /** `fL`, `fR`: how far forward each thigh swings (radians); `move` 0..1; `t`, `dt` in seconds; `legs` and `hands`, the
    *  limbs it keeps clear of from inside and from outside (the skirt's own space); `settle`, how far it's eased to where
    *  it's draped instead of put there (0 to 1: sat, `satBy`); `tuck`, how far its back swings in under him (rad: sat on
-   *  the floor, he sits on it) */
+   *  the floor, he sits on it). The optional trail angles lift the back of a long coat over each heel. */
   update(fL: number, fR: number, move: number, t: number, dt: number, legs?: SkirtBody[], hands?: SkirtBody[], settle = 0,
-    tuck = 0): void {
+    tuck = 0, trailL = 0, trailR = 0, leadL = 0, leadR = 0): void {
     const o = this.o, depth = o.depth ?? 0.85, push = o.push ?? 0.8, flare = o.flare ?? 1;
     const p = this.geo.attributes.position as Attribute, R = this.rest;
     if (this.rests(fL, fR, move, dt, legs, hands)) {
@@ -510,13 +518,14 @@ export class Skirt {
     glide?.normalsFrom.set(n.array as Float32Array);
     const h = Math.min(this.laid.waited, 0.05);
     this.laid.waited = 0;
+    const quiet = o.idle?.flutter ?? 1, breeze = quiet + (1 - quiet) * move;
     for (let i = 0; i < this.cols; i++) {
       const a = this.ang[i], sx = Math.sin(a), cz = Math.cos(a);
       const wl = clamp(0.5 + sx * 0.9, 0, 1);
       const legPush = (fL * wl + fR * (1 - wl)) * cz;
       // (no flutter sat: its few millimetres tipped the drape between his raised knees from one side to the other
       // every 2 s, 54 cm by a fire)
-      const flutter = Math.sin(t * 3 + a * 3) * 0.015 * (1 - settle);
+      const flutter = Math.sin(t * 3 + a * 3) * 0.015 * (1 - settle) * breeze;
       // (sat on the floor, its back under him: hung straight down behind him it stood round his hips as a sack wider
       // than his shoulders, its hem laid out on the floor beyond)
       // (and its sides half as far in, against his thighs: hung straight down they stood out past his shoulders)
@@ -527,16 +536,48 @@ export class Skirt {
         this.vel[i] += ((target - this.theta[i]) * 260 - this.vel[i] * 26) * h;
         this.theta[i] += this.vel[i] * h;
       } else this.theta[i] = target;
-      const th = this.theta[i], c = Math.cos(th), s = Math.sin(th);
+      // A lifted heel can overtake the swing of a long coat. Carry a broad
+      // fold up the back before contact so the shin never starts outside it.
+      // The forward knee can overtake the front just as the heel can
+      // overtake the back. Start the contact solve on the outside of both.
+      const left = cz < 0 ? trailL : leadL, right = cz < 0 ? trailR : leadR;
+      const trail = left || right ? smoothstep(0.35, 0.94, Math.abs(cz))
+        * Math.max(left * smoothstep(-0.8, 0.08, sx), right * smoothstep(-0.8, 0.08, -sx)) : 0;
+      const th = trail > 0 ? Math.max(this.theta[i], trail) : this.theta[i], c = Math.cos(th), s = Math.sin(th);
       for (let j = i; j < R.length / 3; j += this.cols) {
-        const x = R[j * 3], y = R[j * 3 + 1], z = R[j * 3 + 2] / depth;
-        const r = Math.hypot(x, z), r0 = o.r0, dr = r - r0;
+        const y = R[j * 3 + 1], r0 = o.r0, dr = this.flareAt[j];
         const nr = r0 + dr * c - y * s, ny = y * c + dr * s;
         p.setXYZ(j, sx * nr + this.open[j], ny, cz * nr * depth);
       }
     }
     this.tucked = tuck > 0;
     if (legs?.length || hands?.length) this.drape(legs ?? [], hands ?? []);
+    // The lower strap lies over the moving skirt. Constrain the top few rows after
+    // leg contact and before normals and interpolation, even on a skipped frame.
+    const belt = o.belt;
+    if (belt && settle < 1) {
+      for (let i = 0; i < this.cols; i++) {
+        const edge = belt.bottom(this.ang[i]);
+        for (let j = i + this.cols; j < p.count; j += this.cols) {
+          const y = p.getY(j);
+          // Measure down the fabric. A row over a lifted knee can rise
+          // level with the buckle while still far below it along the fold.
+          const restY = R[j * 3 + 1];
+          if (restY < edge - 0.078 && y < edge - 0.078) break;
+          const below = edge - Math.min(y, restY);
+          const x = p.getX(j), z = p.getZ(j);
+          const r2 = (x / belt.x) ** 2 + (z / belt.z) ** 2;
+          if (r2 <= 1) continue;
+          const free = smoothstep(0.012, 0.078, below);
+          const k = 1 - (1 - 1 / Math.sqrt(r2)) * (1 - free) * (1 - settle);
+          // Pin the fold below the strap before it opens over the thigh.
+          // Radial clamping alone squeezed the coat back through the leg.
+          const lip = Math.max(restY, edge - 0.022);
+          const lift = Math.max(0, y - lip) * (1 - settle);
+          p.setXYZ(j, x * k, y - lift, z * k);
+        }
+      }
+    }
     // (eased while sat; followed at once otherwise, so a sit begins from where it was drawn)
     this.ease(settle, h);
     p.needsUpdate = true;
@@ -572,12 +613,8 @@ export class Skirt {
   private rests(fL: number, fR: number, move: number, dt: number, legs?: SkirtBody[], hands?: SkirtBody[]): boolean {
     const laid = this.laid, count = ((legs?.length ?? 0) + (hands?.length ?? 0)) * 6;
     laid.waited += dt;
-    // From afar (>11 m, top-down view), step dynamic skirt cloth at 30 Hz (halving CPU drape + GPU vertex uploads).
-    if (drapeAfar && dt > 0 && laid.ends.length === count && laid.waited < CLOTH_REST.every) {
-      this.timed = false;
-      return true;
-    }
-    let still = CLOTH_REST.on && dt > 0 && move < CLOTH_REST.walk && laid.ends.length === count
+    const same = laid.ends.length === count;
+    let still = CLOTH_REST.on && dt > 0 && move < CLOTH_REST.walk && same
       && Math.abs(fL - laid.fL) < CLOTH_REST.swing && Math.abs(fR - laid.fR) < CLOTH_REST.swing;
     if (laid.ends.length !== count) laid.ends = new Float32Array(count);
     const ends = laid.ends, most = CLOTH_REST.moved;
@@ -594,6 +631,9 @@ export class Skirt {
       CLOTH_REST.rested++;
       return true;
     }
+    // From above, moving cloth also runs at 30 Hz. Count the actual rests above before this
+    // shortcut, and honour the lab's switch to force every lay, even at a distance.
+    if (drapeAfar && CLOTH_REST.on && dt > 0 && same && laid.waited < CLOTH_REST.every) return true;
     CLOTH_REST.laid++;
     for (let q = 0; q < nl + nh; q++) {
       const body = q < nl ? legs![q] : hands![q - nl], k = q * 6;
@@ -616,7 +656,11 @@ export class Skirt {
     const P = (this.geo.attributes.position as Attribute).array as Float32Array;
     const was = this.drawn ??= Float32Array.from(P);
     // (only as he comes to rest: eased all the way down, his rising thigh passed the cloth lagging behind it, 8 to 9 cm)
-    const k = 1 - settle ** SETTLE_IN * Math.exp(-h / SETTLE);
+    // Distant cloth skips the per-frame glide. Ease the small changes at rest over two lays
+    // instead, using the same buffer as sitting. A stride or a raised knee still moves it at once.
+    const k = drapeAfar && this.timed && settle === 0 && this.o.idle
+      ? 1 - Math.exp(-h / this.o.idle.ease)
+      : 1 - settle ** SETTLE_IN * Math.exp(-h / SETTLE);
     for (let n = 0; n < P.length; n++) P[n] = was[n] += (P[n] - was[n]) * k;
   }
 
@@ -769,4 +813,3 @@ const LIES_OUT = 0.35;
 const SETTLE = 0.4;
 /** how late in the sit that ease comes in (a power of the way down) */
 const SETTLE_IN = 8;
-

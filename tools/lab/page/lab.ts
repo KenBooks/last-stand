@@ -1099,15 +1099,21 @@ export class Lab {
    * ends to reach the page and its layers to fall as they do with none running.
    */
   async screen(label: string, notes: string[] = [], around?: string | Clip): Promise<Pictured> {
-    const screenshot = this.captureScreens ? window.__labScreenshot : undefined;
-    if (this.captureScreens && !screenshot) throw new Error('lab: screen: this page has no screenshots');
-    const clip = around === undefined ? undefined : clipOf(around);
     // (the kit's pictures load on the browser's time: drawn once they have; a text's picture waits for its font
     // first, and is asked for in the frames after it came, so asked again)
     for (let round = 0; round < PICTURE_ROUNDS && await KIT_DRAWN?.picturesLoaded?.(); round++) {
       await this.step(KIT_FRAMES);
     }
     await this.madeWhole();
+    return this.screenNow(label, notes, around);
+  }
+
+  /** A running action as drawn on this frame. Settling the kit with step()
+   *  here would release the mouse and move the simulation off the measured frame. */
+  async screenNow(label: string, notes: string[] = [], around?: string | Clip): Promise<Pictured> {
+    const screenshot = this.captureScreens ? window.__labScreenshot : undefined;
+    if (this.captureScreens && !screenshot) throw new Error('lab: screen: this page has no screenshots');
+    const clip = around === undefined ? undefined : clipOf(around);
     const drawing = this.drawing;
     this.drawing = true;
     try {

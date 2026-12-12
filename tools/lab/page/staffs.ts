@@ -25,6 +25,7 @@ import type { Enemy } from '../../../src/entities/enemy';
 import type { Player } from '../../../src/entities/player';
 import type { SkillDef } from '../../../src/types';
 import { G } from '../../../src/state';
+import { putAway } from '../../../src/perf/consent';
 import { input } from '../../../src/core/input';
 import { igniteEnemy, BURN_TICK } from '../../../src/combat/burn';
 import { SKILL_KEYS } from '../../../src/loot/loadout';
@@ -477,11 +478,29 @@ async function markIn(lab: Lab, options: StaffsOptions, view: 'top' | 'third', g
   if (cursor && Math.abs(last.cursorSize - 1) > 0.02) {
     found.problems.push(`top: the drawn cursor was ${last.cursorSize.toFixed(2)} times the browser's cursor's size`);
   }
-  if (options.pictures) found.moments.push(await lab.screen(`the charge mark, ${view}, at ${last.share.toFixed(2)}`));
+  if (options.pictures) {
+    putAway();
+    found.moments.push(await lab.screenNow(`the charge mark, ${view}, at ${last.share.toFixed(2)}`));
+    if (lab.player.charge?.share !== last.share) found.problems.push(`${view}: taking the picture changed the draw`);
+  }
+  // Capture the charged crystal and the same strike in both views. A fixed
+  // time from the press can catch a different charge as casting speed varies.
+  const storm = gear === 'lightning' && options.pictures;
+  if (storm) {
+    await lab.until(() => lab.player.drawnFull, 400, 'staffs: no full charge', () => pressing('mouse0', aim, true));
+    putAway();
+    found.moments.push(await lab.screenNow(`Stormcall ${view} full charge`));
+    if (!lab.player.drawnFull) found.problems.push(`${view}: full charge was released by the screenshot`);
+  }
   await lab.step(TAP_FRAMES, () => ({ aim }));
   const after = readMark(lab);
   if (after.cursorShown || after.ringShown || after.browserCursorHidden) {
     found.problems.push(`${view}: the charge mark stayed after the key was let go`);
+  }
+  if (storm) {
+    // At 7 m, allow the leader its travel time and the surface forks a further 0.2 s.
+    await lab.step(Math.round(450 / window.__labClock.frame) - TAP_FRAMES, () => ({ aim }));
+    found.moments.push(await lab.screenNow(`Stormcall ${view} impact`));
   }
   return found;
 }

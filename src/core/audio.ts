@@ -1,4 +1,6 @@
 // Procedural sound effects with WebAudio (no audio files; the music is `music.ts`), and the volumes the settings set.
+import { draughtBuffer } from './sounds/draught';
+import { stormGather, stormLand, stormLeap } from './sounds/stormcall';
 import { readCookie, writeCookie } from './cookies';
 import { AudioBudget, type SoundPriority } from './audioBudget';
 
@@ -26,7 +28,7 @@ const VOLUME_COOKIE = 'last-stand-volume';
 const FULL: Volumes = { master: 1, music: 1, effects: 1 };
 let volumes: Volumes = { ...FULL };
 /** The game's own mix: everything through `out` (the master volume), the effects' level, the music's own volume. */
-let mix: { out: GainNode; effects: GainNode; music: GainNode } | null = null;
+let mix: { out: GainNode; effects: GainNode; combat: GainNode; music: GainNode } | null = null;
 /** how quickly a moved slider is eased to (s, a time constant: no zipper noise as it's dragged) */
 const VOLUME_EASE = 0.03;
 
@@ -45,7 +47,9 @@ export function initAudio(): void {
   const out = live.createGain(); out.connect(live.destination);
   const music = live.createGain(); music.connect(out);
   wire(live, out);
-  mix = { out, effects: master!, music };
+  const combat = live.createGain();
+  combat.connect(master!);
+  mix = { out, effects: master!, combat, music };
   volumes = readVolumes();
   applyVolumes(false);
 }
@@ -150,8 +154,27 @@ export function setVolumes(change: Partial<Volumes>): void {
   applyVolumes(true);
 }
 
+// A solo pause freezes the simulation while Web Audio keeps running.
+// Fade both dry voices and the hall return without touching music, menu
+// clicks, saved levels or the envelopes of held casts.
+let combatPaused = false;
+export function setCombatPaused(paused: boolean): void {
+  if (!live || !mix || paused === combatPaused) return;
+  combatPaused = paused;
+  const at = live.currentTime, gain = mix.combat.gain, from = gain.value;
+  gain.cancelScheduledValues(at);
+  gain.setValueAtTime(from, at);
+  gain.linearRampToValueAtTime(paused ? 0 : 1, at + 0.025);
+}
+
+/** Offline renders have their own master and never share the game's pause. */
+const combatOutput = (): GainNode => ctx === live && mix ? mix.combat : master!;
+
 /** The shared context (null before boot or where WebAudio is missing), for the music (`core/music.ts`). */
 export const audioContext = (): AudioContext | null => live;
+
+/** Live effects after the pause fade, including UI sounds, for the lab's analyser. */
+export const effectsOutput = (bus: 'combat' | 'effects'): GainNode | null => mix?.[bus] ?? null;
 
 /** Where the music plays into: its own volume, then the master's (null before boot or where WebAudio is missing). */
 export const musicOutput = (): AudioNode | null => mix?.music ?? null;
@@ -228,7 +251,7 @@ function space(): GainNode {
   }
   const conv = c.createConvolver(); conv.buffer = ir;
   hall = c.createGain(); hall.gain.value = 0.5;
-  hall.connect(conv).connect(master!);
+  hall.connect(conv).connect(combatOutput());
   return hall;
 }
 
@@ -253,7 +276,7 @@ export function voice(fadeIn: number, wet: number) {
   const t = c.currentTime;
   const out = c.createGain();
   if (fadeIn > 0) { out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(1, t + fadeIn); }
-  out.connect(master!);
+  out.connect(combatOutput());
   const send = c.createGain(); send.gain.value = wet;
   out.connect(send).connect(space());
   const oscs: OscillatorNode[] = [], srcs: AudioBufferSourceNode[] = [];
@@ -410,9 +433,10 @@ function lanceDrone(): () => void {
 
   // the roar
   const roar = c.createGain(); roar.connect(v.out);
-  v.lfo(4.77, 0.1, roar.gain);
+  // The beam's white crests move at nine radians per second.
+  v.lfo(9 / (2 * Math.PI), 0.19, roar.gain);
   for (const [pan, rate, ms] of [[-0.55, 0.23, 3.5], [0.55, 0.31, 5]]) {
-    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3200; f.Q.value = 0.7;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = pan < 0 ? 2140 : 3150; f.Q.value = 0.88;
     v.loop(f); f.connect(v.flange(v.lane(0.13, pan, roar), ms, ms * 0.7, rate, 0.65));
     v.lfo(rate * 1.7, 1100, f.frequency);
     closing.push([f, 260]);
@@ -423,7 +447,7 @@ function lanceDrone(): () => void {
   const bodySh = drive(3);
   const body = c.createGain(); body.gain.value = 0.15;
   v.loop(bodyF); bodyF.connect(bodySh).connect(body).connect(v.out);
-  v.lfo(0.29, 140, bodyF.frequency);
+  v.lfo(0.29, 210, bodyF.frequency);
   closing.push([bodyF, 110]);
 
   // the arcana
@@ -458,7 +482,7 @@ function lanceDrone(): () => void {
 function lanceOut(): void {
   const v = voice(0, 0.4);
   const { c, t } = v;
-  const f = v.sweep('bandpass', 2400, 220, 0.45, 1.1);
+  const f = v.sweep('bandpass', 2900, 170, 0.27, 1.25);
   v.loop(f); f.connect(v.flange(v.hit(0.26, 0.5, v.out, 0.01), 4, 3, 1.4, 0.6));
   const spit = c.createBiquadFilter(); spit.type = 'bandpass'; spit.frequency.value = 2600; spit.Q.value = 0.7;
   v.crackle(spit, 0.8); spit.connect(v.hit(0.5, 0.4, v.out, 0.004));
@@ -490,16 +514,17 @@ function boltCast(): void {
   const lane = v.lane(1, pan);
   // the snap
   const snap = c.createBiquadFilter(); snap.type = 'highpass'; snap.frequency.value = 3000;
-  v.loop(snap); snap.connect(v.hit(0.2, 0.05, lane, 0.001));
+  v.loop(snap); snap.connect(v.hit(0.092, 0.055, lane, 0.001));
   // the push
   const push = v.sweep('lowpass', 1400 * k, 280, 0.12, 0.7), sh = drive(2.5);
   v.loop(push); push.connect(sh).connect(v.hit(0.24, 0.22, lane, 0.002));
   // the zip, flanged
-  const zip = v.sweep('bandpass', 5200 * k, 1300 * k, 0.2, 2);
-  v.loop(zip); zip.connect(v.flange(v.hit(0.4, 0.28, lane, 0.004), 1.5, 1, 7, 0.5));
+  // A quick intake into the point followed by the long violet tail.
+  const zip = glide(v, 'bandpass', 1.6, [[0, 1450 * k], [0.027, 4100 * k], [0.16, 760 * k]]);
+  v.loop(zip); zip.connect(v.flange(v.hit(0.34, 0.36, lane, 0.014), 1.5, 1, 7, 0.5));
   // the fizz in flight, its highs closing as it goes
   const fizz = v.sweep('bandpass', 6500 * k, 2600, 0.5, 0.8);
-  v.crackle(fizz, k); fizz.connect(blowAt(v, 0.02, 0.8, 0.5, lane, 0.01));
+  v.crackle(fizz, k); fizz.connect(blowAt(v, 0.031, 0.56, 0.36, lane, 0.01));
   v.start(); v.stopAt(t + 0.75);
 }
 
@@ -524,8 +549,9 @@ function boltBurst(split: boolean): void {
     // the splits leaving
     for (const [side, at] of [[-0.7, 0.03], [0.7, 0.055]]) {
       const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
-      f.frequency.setValueAtTime(4600, t + at); f.frequency.exponentialRampToValueAtTime(1500, t + at + 0.16);
-      v.loop(f); f.connect(blowAt(v, at, 0.08, 0.2, v.lane(1, side), 0.003));
+      f.frequency.setValueAtTime(side < 0 ? 4250 : 1600, t + at);
+      f.frequency.exponentialRampToValueAtTime(side < 0 ? 1170 : 3800, t + at + 0.125);
+      v.loop(f); f.connect(blowAt(v, at, 0.125, 0.28, v.lane(1, side), 0.003));
     }
   }
   v.start(); v.stopAt(t + 0.7);
@@ -535,8 +561,12 @@ function boltBurst(split: boolean): void {
 function starfallFalling(): void {
   const v = voice(0, 0.35);
   const { t } = v;
-  const f = v.sweep('bandpass', 5000, 700, 0.6, 2.5);
-  v.loop(f); f.connect(v.flange(v.hit(0.5, 0.55, v.out, 0.25), 3, 2.5, 2.2, 0.6));
+  // Three trails crossing the sky at the same spacing as the falling shards.
+  for (const pan of [0, -0.48, 0.48]) {
+    const at = pan === 0 ? 0 : pan < 0 ? 0.14 : 0.28;
+    const f = glide(v, 'bandpass', 1.7, [[at, 6200], [at + 0.29, 1950], [at + 0.38, 520]]);
+    v.loop(f); f.connect(swellAt(v, at, at + 0.3, pan ? 0.26 : 0.42, 0.31, v.lane(1, pan)));
+  }
   const low = v.sweep('lowpass', 180, 500, 0.6, 1);
   v.loop(low); low.connect(v.hit(0.3, 0.4, v.out, 0.3));
   v.start(); v.stopAt(t + 1.1);
@@ -547,10 +577,13 @@ function starfallFalling(): void {
 function starfallStrike(): void {
   const v = voice(0, 0.5);
   const { t } = v;
-  const sh = drive(3.2); sh.connect(v.hit(0.4, 0.55));
-  const o = v.osc('sine', 130, sh); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.45);
+  // Weight in the low mids, with no repeated bass note under the three impacts.
+  const impact = v.sweep('bandpass', 560, 125, 0.28, 0.84);
+  v.loop(impact); impact.connect(drive(3.2)).connect(v.hit(0.31, 0.54));
   const blast = v.sweep('lowpass', 5500, 300, 0.5, 0.8), bsh = drive(2.5);
   v.loop(blast); blast.connect(bsh).connect(v.hit(0.18, 0.5, v.out, 0.002));
+  const shards = v.sweep('bandpass', 5900, 1800, 0.54, 0.9);
+  v.crackle(shards, 0.94); shards.connect(blowAt(v, 0.07, 0.76, 0.55));
   const spikes = v.sweep('bandpass', 3200, 1800, 0.35, 2.2);
   v.loop(spikes); spikes.connect(v.flange(blowAt(v, 0.02, 0.16, 0.3, v.out, 0.003), 1.2, 0.8, 9, 0.75));
   v.start(); v.stopAt(t + 1);
@@ -572,9 +605,9 @@ function novaBurst(): void {
   }
   // the ice forming: grains of crunch spreading out over half a second, thinning
   for (let i = 0; i < 22; i++) {
-    const at = 0.04 + Math.pow(Math.random(), 1.6) * 0.55;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400 + Math.random() * 2600; f.Q.value = 1.2;
-    v.loop(f); f.connect(blowAt(v, at, 0.45 * (1 - at), 0.04 + Math.random() * 0.05, v.lane(1, Math.random() * 1.6 - 0.8), 0.001));
+    const at = 0.045 + (i + Math.random()) * 0.029;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1100 + at * 4200 + Math.random() * 1200; f.Q.value = 1.65;
+    v.loop(f); f.connect(blowAt(v, at, 0.45 * (1 - at), 0.075 + Math.random() * 0.06, v.lane(1, Math.sin(i * 2.4) * 0.8), 0.001));
   }
   // the frost hiss, high and airy
   const hiss = c.createBiquadFilter(); hiss.type = 'highpass'; hiss.frequency.value = 6500;
@@ -601,15 +634,20 @@ function maelstromSpin(dur: number): () => void {
   const v = voice(0.3, 0.25);
   const { c, t } = v;
   const turn = c.createStereoPanner(); turn.connect(v.out);
-  v.lfo(0.9, 0.7, turn.pan);
+  // The three outer flames pass in succession, with a slower bed of hot air.
+  const sweep = 3 * 1.4 / (2 * Math.PI);
+  v.lfo(sweep, 0.76, turn.pan);
   const howl = c.createBiquadFilter(); howl.type = 'bandpass'; howl.frequency.value = 650; howl.Q.value = 2.2;
   v.loop(howl); howl.connect(v.flange(v.lane(0.3, 0, turn), 4, 3, 0.45, 0.6));
-  v.lfo(0.9, 300, howl.frequency);
+  v.lfo(sweep, 320, howl.frequency);
+  v.lfo(0.23, 115, howl.frequency);
   const fire = c.createBiquadFilter(); fire.type = 'lowpass'; fire.frequency.value = 500; fire.Q.value = 0.9;
   const fsh = drive(2.5);
   v.loop(fire); fire.connect(fsh).connect(v.lane(0.16, 0));
   const flicker = c.createBiquadFilter(); flicker.type = 'bandpass'; flicker.frequency.value = 2800; flicker.Q.value = 0.8;
-  const fl = v.lane(0.03, 0.2); v.lfo(7, 0.022, fl.gain);
+  const fl = v.lane(0.03, 0.2); v.lfo(1.75, 0.022, fl.gain);
+  const embers = v.sweep('bandpass', 3800, 1700, dur, 0.8);
+  v.crackle(embers, 0.76); embers.connect(v.lane(0.42, 0, turn));
   v.loop(flicker); flicker.connect(fl);
   // fading out with the storm, its last second
   const endAt = t + Math.max(0.6, dur);
@@ -639,12 +677,15 @@ function veilstepPass(dur: number): void {
   // the crossing: sparkle fizzing over from left to right, flickering
   const fizz = c.createBiquadFilter(); fizz.type = 'highpass'; fizz.frequency.value = 4500;
   const travel = c.createStereoPanner(); travel.connect(v.out);
-  travel.pan.setValueAtTime(-0.7, t + 0.1); travel.pan.linearRampToValueAtTime(0.7, t + land + 0.2);
+  travel.pan.setValueAtTime(-0.7, t + 0.1); travel.pan.linearRampToValueAtTime(0.7, t + land);
   const fg = c.createGain(); fg.gain.setValueAtTime(0.0001, t); fg.connect(travel);
   fg.gain.setValueAtTime(0.0001, t + 0.08); fg.gain.exponentialRampToValueAtTime(0.12, t + 0.16);
   fg.gain.setValueAtTime(0.12, t + land); fg.gain.exponentialRampToValueAtTime(0.0001, t + land + 0.5);
   const flick = c.createGain(); flick.gain.value = 1; flick.connect(fg);
-  v.lfo(17, 0.6, flick.gain);
+  // One rush through the veil, leaving the landing in the centre.
+  v.lfo(1 / land, 0.45, flick.gain);
+  const wake = glide(v, 'bandpass', 1.2, [[0.1, 620], [land, 3300], [land + 0.12, 430]]);
+  v.loop(wake); wake.connect(swellAt(v, 0.08, land, 0.23, 0.28, travel));
   v.loop(fizz); fizz.connect(v.flange(flick, 1.5, 1, 3, 0.4));
   // the forming: the swirl let out, bright falling to warm
   for (const [pan, rate] of [[-0.45, 2.2], [0.45, 2.9]]) {
@@ -678,8 +719,8 @@ function cinderCast(): void {
   const heave = v.sweep('bandpass', 320, 1500 * k, 0.16, 0.6);
   v.loop(heave); heave.connect(drive(3)).connect(v.hit(0.2, 0.45, lane, 0.03));
   // the roar, flanged
-  const roar = glide(v, 'bandpass', 1.1, [[0, 500 * k], [0.14, 2200 * k], [0.6, 600]]);
-  v.loop(roar); roar.connect(v.flange(v.hit(0.44, 0.6, lane, 0.05), 4, 3, 1.6, 0.55));
+  const roar = glide(v, 'bandpass', 1.1, [[0, 500 * k], [0.065, 2600 * k], [0.17, 970], [0.35, 1480], [0.65, 320]]);
+  v.loop(roar); roar.connect(v.flange(v.hit(0.38, 0.86, lane, 0.052), 4, 3, 1.6, 0.55));
   // the embers
   const embers = v.sweep('bandpass', 3800 * k, 1800, 0.6, 0.7);
   v.crackle(embers, 0.7 * k); embers.connect(blowAt(v, 0.05, 0.6, 0.6, lane, 0.02));
@@ -705,107 +746,11 @@ function cinderBlast(): void {
   }
   // the embers
   const embers = c.createBiquadFilter(); embers.type = 'bandpass'; embers.frequency.value = 3000; embers.Q.value = 0.7;
-  v.crackle(embers, 1.1); embers.connect(blowAt(v, 0.03, 0.7, 0.7, lane, 0.01));
+  v.crackle(embers, 0.84); embers.connect(blowAt(v, 0.14, 0.85, 1.1, lane, 0.018));
+  // Lingering ground fire hisses and flares after the pressure wave.
+  const bed = glide(v, 'bandpass', 0.75, [[0.15, 1450], [0.33, 720], [0.62, 1250], [1.24, 340]]);
+  v.loop(bed); bed.connect(swellAt(v, 0.12, 0.32, 0.19, 0.96, lane));
   v.start(); v.stopAt(t + 1.3);
-}
-
-/** Stormcall's charge gathering over `dur` s, then held at full for as long as its key is: an arc sputtering at the
- *  orb in each ear, slow and dull at first, a fast harsh buzz by the full charge, static spitting over it, a hiss of
- *  charged air, and a pressure of dark noise swelling under it. It starts from nothing, so a tap has no blip of it
- *  before its spark. Returns a stop(): the strike's own sounds take over as it's let go. */
-function stormGather(dur: number): () => void {
-  const v = voice(0.03, 0.2);
-  const { c, t } = v;
-  const swell = (from: number, peak: number, to: AudioNode): GainNode => {
-    const g = c.createGain(); g.gain.setValueAtTime(from, t); g.gain.exponentialRampToValueAtTime(peak, t + dur); g.connect(to); return g;
-  };
-  // the arc
-  for (const [pan, from, full] of [[-0.5, 0.5, 1], [0.5, 0.65, 1.25]]) {
-    const f = v.sweep('bandpass', 1300, 3200, dur, 0.6);
-    const s = v.arc(f, from); s.playbackRate.setValueAtTime(from, t); s.playbackRate.exponentialRampToValueAtTime(full, t + dur);
-    f.connect(drive(2.5)).connect(swell(0.006, 0.17, v.lane(1, pan)));
-  }
-  // the static
-  const spit = v.sweep('bandpass', 2600, 4600, dur, 0.7);
-  v.crackle(spit, 1.2); spit.connect(swell(0.02, 0.3, v.out));
-  // the charged air
-  const air = v.sweep('highpass', 7000, 4200, dur, 0.7);
-  v.loop(air); air.connect(v.flange(swell(0.002, 0.03, v.out), 1.5, 1, 5, 0.5));
-  // the pressure
-  const low = v.sweep('lowpass', 200, 700, dur, 0.9);
-  v.loop(low); low.connect(drive(3)).connect(swell(0.01, 0.12, v.out));
-  v.start();
-  let done = false;
-  return () => { if (!done) v.end(0.08); done = true; };
-}
-
-/** Stormcall let go (`power` 0..1), the arc leaping from the orb: a crack, and the arc's buzz quickening and
- *  brightening as it goes. */
-function stormLeap(power: number): void {
-  const v = voice(0, 0.2);
-  const { t } = v;
-  const size = 0.6 + 0.4 * power, long = 0.1 + 0.1 * power, lane = v.lane(1, Math.random() * 0.3 - 0.15);
-  crack(v, 0, 0.2 * size, lane, 3000);
-  const f = v.sweep('bandpass', 1100, 4200, long, 0.5);
-  const s = v.arc(f, 1.1); s.playbackRate.setValueAtTime(1.1, t); s.playbackRate.exponentialRampToValueAtTime(1.9, t + long);
-  f.connect(drive(3)).connect(v.hit(0.5 * size, 0.16 + 0.14 * power, lane, 0.002));
-  v.start(); v.stopAt(t + 0.5);
-}
-
-/** Stormcall striking (`power` 0..1). The crack: the whole band at once, driven. The discharge: the arc's harsh
- *  buzz on what it struck, slowing and darkening as it dies, sparks spitting off it. A tap's is that alone, a short
- *  hard zap, a little apart in colour each time. A charged one's is thunder too: the air tearing in a run of cracks
- *  after the first, each later, fainter and darker, a blow, and the thunder rolling away as booms at uneven times,
- *  each fainter, from side to side (a rumble wavering at a steady rate was an engine). */
-function stormLand(power: number): void {
-  const v = voice(0, 0.3 + 0.3 * power);
-  const { c, t } = v;
-  const size = 0.6 + 0.4 * power, k = 0.9 + Math.random() * 0.2;
-  // the crack
-  const first = c.createBiquadFilter(); first.type = 'lowpass'; first.frequency.value = 9000;
-  v.loop(first); first.connect(drive(4)).connect(v.hit(0.36 * size, 0.1 + 0.06 * power, v.out, 0.001));
-  // the discharge, held as an arc holds: at its level for `dies` s, half gone by then, and cut off (shaped as a
-  // blow, it was 20 dB down in a tenth of a second, a tick)
-  const dies = 0.26 + 0.25 * power;
-  const held = (peak: number): GainNode => {
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.002);
-    g.gain.linearRampToValueAtTime(peak * 0.5, t + dies); g.gain.exponentialRampToValueAtTime(0.0001, t + dies + 0.09);
-    g.connect(v.out); return g;
-  };
-  const zap = v.sweep('bandpass', 3200 * k, 900, dies, 0.5);
-  const s = v.arc(zap, 1.5 * k); s.playbackRate.setValueAtTime(1.5 * k, t); s.playbackRate.exponentialRampToValueAtTime(0.8 * k, t + dies);
-  zap.connect(drive(3.5)).connect(held(0.26 * size));
-  // its growl: the same arc slower and dark, the buzz's body in the mids (bright alone, a tap was a tick)
-  const growl = c.createBiquadFilter(); growl.type = 'lowpass'; growl.frequency.value = 1400 * k; growl.Q.value = 0.7;
-  const g = v.arc(growl, 0.9 * k); g.playbackRate.setValueAtTime(0.9 * k, t); g.playbackRate.exponentialRampToValueAtTime(0.55 * k, t + dies);
-  growl.connect(drive(4)).connect(held(0.22 * size));
-  // the sparks
-  const sparks = c.createBiquadFilter(); sparks.type = 'bandpass'; sparks.frequency.value = 5000; sparks.Q.value = 0.7;
-  v.crackle(sparks, 1.7); sparks.connect(v.hit(0.25 * size, 0.2 + 0.2 * power, v.out, 0.001));
-  if (power > 0.3) {
-    // the tear
-    const cracks = 4 + Math.round(4 * power);
-    for (let i = 0; i < cracks; i++) {
-      const at = 0.03 + Math.random() ** 1.3 * 0.3;
-      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 7000 - 15000 * at;
-      v.loop(f); f.connect(drive(3)).connect(blowAt(v, at, 0.3 * power * (1 - 2 * at), 0.07 + Math.random() * 0.06, v.lane(1, Math.random() * 1.2 - 0.6), 0.001));
-    }
-    // the blow
-    const sh = drive(3.2); sh.connect(v.hit(0.3 * power, 0.6));
-    const o = v.osc('sine', 110, sh); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.45);
-    // the thunder rolling away
-    const long = 1.2 + 1.2 * power;
-    const roll = v.sweep('lowpass', 700, 110, long, 0.8), dark = drive(2.5);
-    v.loop(roll); roll.connect(dark);
-    dark.connect(blowAt(v, 0.03, 0.12 * power, long, v.out, 0.05));
-    const booms = 5 + Math.round(3 * power);
-    for (let i = 0; i < booms; i++) {
-      const at = 0.08 + Math.random() * long * 0.7;
-      const peak = 0.3 * power * (1 - at / long) * (0.5 + 0.5 * Math.random());
-      dark.connect(blowAt(v, at, peak, 0.5 + Math.random() * 0.5, v.lane(1, Math.random() * 1.4 - 0.7), 0.05 + Math.random() * 0.08));
-    }
-  }
-  v.start(); v.stopAt(t + 0.8 + 2.2 * power);
 }
 
 /** Lifethread held, a beam of life: a soft swell as it takes hold, then warm air breathing in each ear through a slow
@@ -820,11 +765,13 @@ function threadHeld(): () => void {
   v.loop(open); open.connect(v.flange(v.hit(0.12, 0.8, v.out, 0.2), 4, 3, 1.1, 0.5));
   // the breath
   const breath = c.createGain(); breath.gain.value = 0.8; breath.connect(v.out);
-  v.lfo(1, 0.2, breath.gain);
+  v.lfo(1, 0.26, breath.gain);
   for (const [pan, rate, hz] of [[-0.55, 0.19, 900], [0.55, 0.27, 1250]]) {
     const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 0.8;
     v.loop(f); f.connect(v.flange(v.lane(0.14, pan, breath), 5, 3.5, rate, 0.6));
-    v.lfo(rate * 1.3, hz * 0.25, f.frequency);
+    // Opposing swells follow the intertwined strands around the shared pulse.
+    v.lfo(1, Math.sign(pan) * hz * 0.33, f.frequency);
+    v.lfo(rate * 1.3, hz * 0.15, f.frequency);
   }
   // the shimmer
   const shimmer = c.createBiquadFilter(); shimmer.type = 'highpass'; shimmer.frequency.value = 5200;
@@ -832,7 +779,7 @@ function threadHeld(): () => void {
   // the motes
   for (const [pan, rate] of [[-0.4, 0.3], [0.4, 0.37]]) {
     const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 4200; f.Q.value = 1.4;
-    v.crackle(f, rate); f.connect(v.lane(0.32, pan));
+    v.crackle(f, rate); f.connect(v.lane(0.27, pan, breath));
   }
   // the warmth
   const warm = c.createBiquadFilter(); warm.type = 'lowpass'; warm.frequency.value = 380; warm.Q.value = 0.8;
@@ -1507,27 +1454,15 @@ function hedgeBreak(): void {
   v.start(); v.stopAt(v.t + 1.4);
 }
 
-/** Healing Draught drunk: the cork's soft pop, three glugs of the draught, each falling as it's swallowed with a
- *  small swallow under it, then its warmth spreading through him, a dark rush rising and settling. Liquid and breath
- *  alone, nothing high (from the owner's review of #527, "needs work": its gulps rose 380 to 820 Hz each, a wah like a
- *  note, and a 4 kHz fizz hissed over the warmth). */
+/** One short, dry drink, shared by every class at the flask's tip. */
 function draught(): void {
-  const v = voice(0, 0.25);
-  // the cork: a short hollow pop and a puff under it
-  const cork = v.c.createBiquadFilter(); cork.type = 'bandpass'; cork.frequency.value = 520 + Math.random() * 60; cork.Q.value = 3;
-  v.loop(cork); cork.connect(blowAt(v, 0, 0.9, 0.05, v.out, 0.001));
-  whump(v, 0, 0.3, 0.08);
-  // three glugs: liquid's hollow band falling as each goes down, and the throat's small swallow after it
-  [0.2, 0.42, 0.66].forEach((at, i) => {
-    const top = 560 - i * 40 + Math.random() * 40;
-    const glug = glide(v, 'bandpass', 4, [[0, top], [at, top], [at + 0.11, top * 0.55]]);
-    v.loop(glug); glug.connect(blowAt(v, at, 0.9, 0.12, v.out, 0.008));
-    whump(v, at + 0.07, 0.25, 0.09);
-  });
-  // the warmth: a dark rush, opening only to 900 Hz, rising and settling
-  const warm = glide(v, 'lowpass', 0.7, [[0, 260], [0.9, 260], [1.4, 900], [2.0, 500]]);
-  v.loop(warm); warm.connect(swellAt(v, 0.9, 1.35, 0.36, 0.7));
-  v.start(); v.stopAt(v.t + 2.2);
+  const c = ctx!, src = c.createBufferSource();
+  src.buffer = draughtBuffer(c);
+  src.playbackRate.value = 0.97 + Math.random() * 0.06;
+  src.connect(master!);
+  const t = c.currentTime;
+  src.start(t);
+  if (c === live) budget.add(1, t + src.buffer.duration / src.playbackRate.value);
 }
 
 // The tavern's ale (data/tavern.ts): liquid, wood and breath, noise alone as every sound (no notes over the music).
@@ -2065,7 +2000,7 @@ export const sfx = {
   /** Stormcall's charge, gathered over `dur` s and held (returns a stop()) */
   stormCharge: guard((dur: number) => stormGather(dur), 'cue'),
   /** Stormcall let go, and its strike landing (`power` 0..1: how far it was charged) */
-  storm: guard((power: number = 1) => { if (throttle('storm', 60)) return; stormLeap(power); }),
+  storm: guard((power: number = 1, travel: number = 0.3) => { if (throttle('storm', 60)) return; stormLeap(power, travel); }),
   stormStrike: guard((power: number = 1) => { if (throttle('stormStrike', 60)) return; stormLand(power); }),
   /** Lifethread's beam held (returns a stop()) */
   thread: guard(() => threadHeld(), 'cue'),
@@ -2150,7 +2085,7 @@ export const sfx = {
   /** a prop chipped by a blow: timber (`wood`, `shroom`) or stone */
   chip: guard((kind?: string) => { if (throttle('chip', 60)) return; chip(kind); }, 'detail'),
   /** Healing Draught drunk */
-  draught: guard(() => { draught(); }),
+  draught: guard(draught, 'cue'),
   alePour: guard((long?: number) => { alePour(long); }),
   mugSlide: guard((long?: number) => { mugSlide(long); }),
   aleGulp: guard(() => { aleGulp(); }),

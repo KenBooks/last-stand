@@ -279,16 +279,20 @@ export function preloadTextures(hero: FaceId, faces: readonly FaceId[]): MapsCom
   const all = Promise.all(Array.from({ length: n }, (_, worker) => runWorker({ jobs, worker, workers: n, boot, keepAs: labMapsAs() }, workers))).then(async () => {
     // (every map asked of the store by now: each worker keeps what it made, and closes)
     for (const w of workers) w.postMessage('keep');
-    await makeWhatsLeft();
+    await makeWhatsLeft(jobs);
   });
   return { ready, all };
 }
 
 /** The maps still coming once their workers are done (a worker failed) made here. */
-async function makeWhatsLeft(): Promise<void> {
-  for (const [key, { job }] of [...coming]) {
+async function makeWhatsLeft(jobs: readonly Job[]): Promise<void> {
+  // Other batches may still be running. Finishing one portrait must never
+  // paint a different worker's pending face on the main thread.
+  for (const job of jobs) {
+    const key = recipeKey(job[0], job[1]);
+    if (coming.get(key)?.job !== job) continue;
     await photosFor(job[0]);
-    arrived(key, make(job));
+    if (coming.get(key)?.job === job) arrived(key, make(job));
   }
 }
 
@@ -339,7 +343,7 @@ export function readyFace(who: FaceId): Promise<void> {
   void runWorker({ jobs: [job], worker: 0, workers: 1, boot: `${performance.timeOrigin} ${Math.random()}`, keepAs: labMapsAs() }, workers)
     .then(async () => {
       for (const w of workers) w.postMessage('keep');
-      await makeWhatsLeft();
+      await makeWhatsLeft([job]);
     });
   return at;
 }

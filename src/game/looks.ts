@@ -5,7 +5,7 @@
 // face painted on the page held its main thread 1.5 s and a head's hair 200 to 270 ms.
 import { CLASSES, CLASS_IDS } from '../data/classes/index';
 import { lookOf, looksOf, type HeroLook } from '../data/heroLooks';
-import { chooseHead, headMade, headOfPreset, readyHead, type HeadSpec } from '../entities/models/head';
+import { chooseHead, headMade, headOfPreset, preloadHead, readyHead, type HeadSpec } from '../entities/models/head';
 import { heroDetail } from '../entities/models/armor';
 import { faceComing, readyFace } from '../core/textures';
 import { peekProfile, saveProfile } from '../loot/profile';
@@ -29,6 +29,22 @@ export function lookReady(classId: string, look: HeroLook): boolean {
 export function readyLook(classId: string, look: HeroLook): Promise<void> {
   const head = lookHead(classId, look);
   return Promise.all([readyFace(head.who), readyHead(head, heroDetail())]).then(() => undefined);
+}
+
+/** Start the focused hero's alternatives before a click. Use this detail only:
+ * browsing the hall mustn't add every preset to future Auto quality changes. */
+export async function previewLooks(id: string, shown: string, active: () => boolean): Promise<void> {
+  const others = looksOf(CLASSES[id].model).filter(def => def.id !== shown);
+  const detail = heroDetail();
+  const next = async () => {
+    while (active() && detail === heroDetail()) {
+      const def = others.shift();
+      if (!def) return;
+      const head = headOfPreset(CLASSES[id].model, def.id)!;
+      await Promise.all([readyFace(head.who), preloadHead(head, detail)]);
+    }
+  };
+  await Promise.all(Array.from({ length: navigator.hardwareConcurrency >= 8 ? 2 : 1 }, next));
 }
 
 /**
