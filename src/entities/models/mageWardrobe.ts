@@ -4,8 +4,9 @@ import { Attribute, type Geometry, type Material, Node, Vec3 } from '../../engin
 import * as shapes from '../../engine/api/shapes/index.ts';
 import type { Gear, Slot } from '../../types';
 import { clamp, lerp, smooth, TAU } from '../../util';
-import { belt, disc, gem, plate, taperTube, type SurfaceFn } from './armor';
+import { belt, gem, plate, taperTube, type SurfaceFn } from './armor';
 import type { Hand } from './hands';
+import { necklaces, rings } from './mageJewelry';
 import { lozenge } from './mageRegalia';
 import { joint, type Joints } from './rig';
 import { lathe, Sculpt } from './shapes';
@@ -13,11 +14,11 @@ import { tunicFront } from './tunic';
 
 interface Fabrics {
   gold: Material; brass: Material; silver: Material; stone: Material; bezel: Material;
-  paper: Material; leather: Material; coat: Material; wood: Material;
+  steel: Material; amber: Material; crimson: Material; paper: Material; leather: Material; coat: Material; wood: Material;
 }
 
 export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn: number, staff: Node, m: Fabrics) {
-  const { gold, brass, silver, stone, bezel, paper, leather, coat, wood } = m;
+  const { gold, brass, silver, steel, stone, bezel, paper, leather, coat, wood } = m;
   const mounts = new Map<Slot, Node[]>();
   const mount = (slot: Slot, base: string, parent: Node) => {
     const node = joint(parent);
@@ -41,59 +42,9 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
   const line = (parent: Node, points: Vec3[], r: number, metal = gold) =>
     layer(taperTube(points, () => r, points.length - 1, 5), metal, parent);
 
-  // The first phalanx, just past the web. +Z is the back of the finger.
-  const finger = left.f[2];
-  for (const base of ['Ring', 'Band', 'Signet', 'Loop']) {
-    const node = mount('ring', base, finger.j[0]);
-    node.position.y = -finger.len[0] * 0.51;
-    const signet = base === 'Signet', plain = base === 'Band';
-    const r = finger.r * 1.14;
-    if (base === 'Loop') {
-      for (const tilt of [-0.2, 0.2]) s.add(shapes.torus(r, 0.00135, 5, 16).rotateX(Math.PI / 2 + tilt), gold, node);
-    } else {
-      s.add(belt(r, r, 0, signet ? 0.009 : 0.006, 0.0016, 0, 16), plain ? silver : gold, node);
-      if (plain) s.add(shapes.torus(r + 0.0016, 0.0008, 4, 16).rotateX(Math.PI / 2), gold, node);
-      else {
-        s.add(disc(signet ? 0.0078 : 0.0052, 0.003, 10), signet ? gold : silver, node, [0, 0, r + 0.002]);
-        if (signet) s.add(lozenge(0.012), bezel, node, [0, 0, r + 0.004]);
-        else s.add(gem(0.0046), stone, node, [0, 0, r + 0.004]);
-      }
-    }
-  }
+  rings(s, left, (base, parent) => mount('ring', base, parent), m);
   yield;
-  // The chain follows the convex chest between the lapels. The shorter
-  // choker has a broad ribbon and a small stamped drop.
-  for (const base of ['Amulet', 'Pendant', 'Talisman', 'Choker']) {
-    const node = mount('amulet', base, j.chest);
-    const choker = base === 'Choker', charm = base === 'Talisman';
-    const y = choker ? 0.164 : base === 'Pendant' ? 0.068 : 0.106;
-    for (const side of [-1, 1]) {
-      const chain = (k: number, offset = 0) => tunicFront(side * (0.006 + k * 0.086),
-        lerp(y + 0.019, 0.302, k ** 1.42) + offset, 0.029 - 0.034 * k ** 6);
-      if (choker) {
-        const ribbon: SurfaceFn = (u, v, out) => out.copy(chain(u, 0.018 * v));
-        s.add(plate(ribbon, 12, 1, 0.003), leather, node);
-      }
-      line(node, Array.from({ length: 13 }, (_, i) => chain(i / 12)), charm ? 0.0033 : 0.0022, charm ? leather : gold);
-      if (base === 'Amulet') for (let i = 1; i < 6; i++) s.add(shapes.octahedron(0.005), brass, node, chain(i / 6).toArray());
-    }
-    const at = tunicFront(0, y, 0.029);
-    if (charm) {
-      for (const side of [-1, 0, 1]) {
-        s.add(lathe([[0.001, -0.033], [0.009, 0.009], [0.008, 0.02]], 6), paper, node,
-          [side * 0.018, y + Math.abs(side) * 0.009, at.z], [0, 0, side * 0.27]);
-        s.add(disc(0.009, 0.006, 8), brass, node, [side * 0.015, y + 0.018, at.z + 0.004]);
-      }
-    } else if (base === 'Pendant') {
-      s.add(lozenge(0.077), bezel, node, at.toArray(), [0, 0, 0], [0.59, 1, 1]);
-      s.add(gem(0.01), stone, node, [0, y, at.z + 0.013], [0, 0, 0], [1, 1.65, 1]);
-    } else {
-      const r = choker ? 0.017 : 0.032;
-      s.add(disc(r, 0.009, 16), choker ? silver : brass, node, at.toArray());
-      s.add(shapes.torus(r * 0.83, 0.0025, 5, 16), gold, node, [0, y, at.z + 0.006]);
-      s.add(gem(0.55 * r), stone, node, [0, y, at.z + 0.008]);
-    }
-  }
+  necklaces(s, j.chest, (base, parent) => mount('amulet', base, parent), m);
   yield;
 
   // Tome uses the existing bound volume. Alternatives pivot about the same
@@ -104,24 +55,32 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
     node.rotation.y = turn;
     s.add(shapes.torus(0.024, 0.004, 5, 12), brass, node, [0, -0.016, 0]);
     if (base === 'Codex') {
-      s.add(shapes.box(0.18, 0.144, 0.047), paper, node, [0, -0.11, 0]);
-      for (const z of [-0.028, 0.028]) s.add(shapes.box(0.188, 0.15, 0.009), silver, node, [0, -0.11, z]);
-      for (const x of [-0.07, 0.07]) s.add(shapes.box(0.012, 0.156, 0.073), brass, node, [x, -0.11, 0]);
-      s.add(lozenge(0.101), bezel, node, [0, -0.11, 0.034]);
+      s.add(shapes.box(0.146, 0.17, 0.043), paper, node, [0, -0.119, 0]);
+      for (const z of [-0.026, 0.026]) s.add(shapes.box(0.15, 0.178, 0.009), coat, node, [0, -0.119, z]);
+      for (const y of [-0.081, -0.157]) {
+        s.add(shapes.box(0.154, 0.019, 0.065), leather, node, [0, y, 0]);
+        s.add(shapes.box(0.035, 0.026, 0.013), gold, node, [0.069, y, 0.034]);
+      }
+      s.add(shapes.torus(0.031, 0.003, 4, 16), gold, node, [0, -0.119, 0.031]);
+      s.add(gem(0.015), stone, node, [0, -0.119, 0.034]);
     } else if (base === 'Lantern') {
-      s.add(lathe([[0.06, -0.202], [0.068, -0.185], [0.055, -0.175], [0.055, -0.083], [0.077, -0.079], [0.016, -0.032]], 6), brass, node, [0, 0, 0.028]);
+      s.add(lathe([[0.06, -0.202], [0.068, -0.185], [0.055, -0.175], [0.055, -0.083], [0.077, -0.079], [0.016, -0.032]], 6), steel, node, [0, 0, 0.028]);
       s.add(lathe([[0.056, -0.174], [0.056, -0.084]], 6), stone, node, [0, 0, 0.028]);
       for (let i = 0; i < 6; i++) {
         const a = TAU * i / 6;
-        s.add(shapes.cylinder(0.005, 0.005, 0.108, 5), gold, node, [0.056 * Math.sin(a), -0.13, 0.028 + 0.056 * Math.cos(a)]);
+        s.add(shapes.cylinder(0.005, 0.005, 0.108, 5), steel, node, [0.056 * Math.sin(a), -0.13, 0.028 + 0.056 * Math.cos(a)]);
       }
     } else if (base === 'Orb') {
-      s.add(shapes.sphere(0.071, 12, 8), stone, node, [0, -0.113, 0.041]);
-      for (const angle of [0, -0.95, 0.95]) s.add(shapes.torus(0.076, 0.005, 5, 18), brass, node,
-        [0, -0.113, 0.041], [0, angle, 0]);
+      s.add(shapes.sphere(0.067, 14, 10), stone, node, [0, -0.102, 0.04]);
+      s.add(lathe([[0.075, -0.208], [0.075, -0.197], [0.025, -0.193]], 12), steel, node, [0, 0, 0.04]);
+      s.add(lathe([[0.026, -0.199], [0.022, -0.171], [0.049, -0.155], [0.06, -0.14]], 12), gold, node, [0, 0, 0.04]);
+      for (const side of [-1, 1]) line(node, [new Vec3(side * 0.055, -0.143, 0.04),
+        new Vec3(side * 0.045, -0.167, 0.04), new Vec3(side * 0.06, -0.2, 0.04)], 0.006);
     } else {
-      s.add(shapes.octahedron(0.09), stone, node, [0, -0.117, 0.015], [0, 0, 0], [0.56, 1, 0.5]);
-      s.add(shapes.torus(0.079, 0.008, 5, 4), gold, node, [0, -0.117, 0.015], [0, 0, 0], [1, 1.32, 1]);
+      s.add(shapes.octahedron(0.087), stone, node, [0, -0.115, 0.015], [0, 0, 0], [0.417, 1, 0.47]);
+      for (const side of [-1, 1]) s.add(shapes.octahedron(0.048), silver, node,
+        [side * 0.056, -0.142, 0.015], [0, 0, -0.22 * side], [0.47, 1, 0.47]);
+      s.add(shapes.torus(0.079, 0.005, 5, 18), gold, node, [0, -0.197, 0.015], [Math.PI / 2, 0, 0], [1, 0.49, 1]);
     }
   }
   yield;
@@ -188,12 +147,14 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
     const wand = base === 'Wand', rod = base === 'Rod';
     const metal = rod || base === 'Spire' ? silver : gold;
     const end = wand ? 0.012 : 0.026;
-    s.add(lathe([[0.024, foot + 0.024], [0.026, -0.08], [0.026, 0.08], [end, top]], 12), rod ? silver : wood, node);
+    s.add(lathe([[0.024, foot + 0.024], [0.026, -0.08], [0.026, 0.08], [end, top]], 12), rod ? steel : wand ? paper : base === 'Scepter' ? silver : wood, node);
+    if (wand) s.add(lathe([[0.026, -0.091], [0.027, 0.086]], 10), leather, node);
     s.add(lathe([[0.004, foot], [0.032, foot + 0.022], [0.027, foot + 0.058]], 10), brass, node);
     for (const y of [-0.079, 0.078]) s.add(belt(0.026, 0.026, y, 0.019, 0.005, 0, 12), brass, node);
     s.add(lathe([[end, -0.065], [end + 0.008, -0.059], [end + 0.002, -0.04],
       [0.068 * scale, -0.012], [0.065 * scale, 0], [0.001, 0.012]], 10), metal, node, [0, top, 0]);
     if (rod) {
+      for (let i = 0; i < 4; i++) s.add(belt(0.026, 0.026, 0.128 + i * 0.068, 0.009, 0.003, 0.014, 10), gold, node);
       for (const side of [-1, 1]) {
         line(node, [new Vec3(0, top - 0.02, 0), new Vec3(side * 0.103, top + 0.026, 0),
           new Vec3(side * 0.115, top + 0.24 * scale, 0)], 0.009, silver);
@@ -219,6 +180,11 @@ export function* wardrobe(j: Joints, left: Hand, book: Node, bookTop: Vec3, turn
         const base = slot === 'weapon' ? gear.weapon : gear.bases?.[slot];
         for (const node of nodes) {
           node.visible = node.name === base && (slot !== 'chest' || gear.chest) && (slot !== 'hands' || gear.hands);
+          // Take up the thickness of the embroidered and metal fronts.
+          if (slot === 'amulet' && base !== 'Choker') {
+            const panel = gear.chest && (gear.bases?.chest === 'Vestments' || gear.bases?.chest === 'Raiment');
+            node.scale.z = panel ? 1 : 0.951;
+          }
           if (slot === 'ring') node.scale.setScalar(gloved ? 1.1 : 1);
         }
       }

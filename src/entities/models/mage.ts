@@ -348,7 +348,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     clearcoat: 0.1, clearcoatRoughness: 0.7, specularIntensity: 0.3, flatShading: true,
   });
   yield;
-  // the grimoire's set stone: red, lit from within a little
+  // The book stone, ring settings and rune inlay. Rarity comes from the slot's aura.
   const stone = kit.phys({ color: 0x7a0f1a, emissive: 0xff2a3a, emissiveIntensity: 0.5, roughness: 0.08, metalness: 0, clearcoat: 1, flatShading: true });
   yield;
   const panelTex = coatPanels();
@@ -1176,9 +1176,13 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   // each item's parts glowing in its rarity's colour (itemGlow.ts): the staff, the book at his hip (the off-hand's),
   // the hood, the longcoat, the bracers and gloves (the hands' own copies kept)
   const silver = kit.std({ color: 0x475471, metalness: 0.8, roughness: 0.46, roughnessMap: brass.roughnessMap });
+  const steel = kit.std({ color: 0x424854, metalness: 0.48, roughness: 0.53 });
+  const amber = kit.phys({ color: 0xea7417, emissive: 0xf65c07, emissiveIntensity: 0.18, roughness: 0.22, clearcoat: 0.9 });
+  const bright = kit.std({ color: 0xc0c9d6, metalness: 0.54, roughness: 0.32 });
+  const crimson = kit.std({ color: 0x92192d, roughness: 0.83 });
   const headwear = mageHeadwear(head, piping, brass, silver, coatD, bezel, stone);
   const items = yield* wardrobe(j, handL, book, bookTop, BOOK_AT, staff,
-    { gold: piping, brass, silver, stone, bezel, paper, leather, coat: coatD, wood });
+    { gold: piping, brass, silver: bright, steel, amber, crimson, stone, bezel, paper, leather, coat: coatD, wood });
   const glows = new ItemGlows(kit.mats)
     .add('weapon', [staff])
     .add('offhand', [book])
