@@ -777,6 +777,8 @@ export interface Model {
   /** a hero's hair, brows and beard in a hair colour (data/heroLooks.ts `HairColour.rgb`; null: his look's own), by
    *  uniforms alone (models/head.ts `Head.setHair`) */
   setHair?(rgb: readonly [number, number, number] | null): void;
+  /** Exchange a worker-prepared face in place while the hall hero is animated. */
+  setLook?(spec: import('./entities/models/head').HeadSpec): void;
   /** how long his hands take to make ready before he sits (s, standing: a two-hander lowered off his shoulder), and
    *  once he's sat (a blade stuck into the ground), on a seat or on the floor (`floor`); getting up, the same back in
    *  turn (none if absent) */

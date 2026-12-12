@@ -253,7 +253,7 @@ export class Player {
   /** at the off-hand, lit where it glows (`ClassDef.aura.hand`); every class has one too, unlit without it */
   readonly handLight: PointLight | null;
   /** his meshes drawn from fewer triangles seen from afar (`models/farDetail.ts`) */
-  readonly farDetail: FarDetail;
+  farDetail: FarDetail;
   /** his static rigid+skinned pieces merged per compatible look + unified shadow caster (`models/heroAsOne.ts`) */
   readonly heroAsOne: HeroAsOne;
   /** how lit a light lit only at full draw is (`ClassDef.aura.drawn`), eased in and out */
@@ -568,6 +568,19 @@ export class Player {
     this.reset();
     if (this.local) this.setColour(ownColour());
     this.heroAsOne.resume();
+  }
+
+  /** The hall's live player, including his current action and gaze, stays on stage. */
+  wearLook(look: HeroLook): void {
+    const spec = headOfPreset(this.cls.model, look.preset);
+    if (!spec || !this.model.setLook) throw new Error('Unknown hero look ' + look.preset);
+    this.heroAsOne.invalidate();
+    this.farDetail.dispose();
+    this.model.setLook(spec);
+    applyShadowDetail(this.model.joints!.head);
+    this.farDetail = farDetail(this.model.root);
+    this.heroLook = look;
+    this.setHair(look.hair);
   }
 
   /** His hair, brows and beard in hair colour `id` (data/heroLooks.ts; null: his look's own). Uniforms alone: nothing

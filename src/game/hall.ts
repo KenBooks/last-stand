@@ -627,42 +627,24 @@ function heroIn(id: string, profile: Profile): Player {
   return hero.player;
 }
 
-// Keep only the last two previews during this visit. Remote hall copies already
-// have the glow adjustment and may return without rebuilding the whole outfit.
-const recent = new Map<string, Player>();
-function forgetPreview(player: Player): void {
-  halos.delete(player);
-  player.dispose();
-}
-function rememberPreview(player: Player): void {
-  player.stowed();
-  recent.set(`${player.cls.id}/${player.heroLook.preset}`, player);
-  if (recent.size <= 2) return;
-  const [key, oldest] = recent.entries().next().value!;
-  recent.delete(key);
-  forgetPreview(oldest);
-}
-
 let previewTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** the latest restyle asked for each class's hall hero (`restyleHallHero`): an earlier one still readying is dropped */
 const restyling = new Map<string, number>();
 let restyles = 0;
-/** Whether class `id`'s hall hero is being built again in another look (the Look page says so meanwhile). */
+/** Whether the workers are preparing class `id`'s new look (the Look page says so meanwhile). */
 export const hallHeroRestyling = (id: string): boolean => restyling.has(id);
 
 /**
  * Class `id`'s hall hero in the look his profile now has (ui/heroLook.ts, as the player picks it): another hair colour
- * at once (a uniform's); another look's face and head made by the workers first, then the hero built again a slice a
- * frame, taking his place on his plinth once he's whole (meanwhile the old one stands). Resolved once he stands there,
- * or once a later pick or the hall's closing has taken over. His spare is made again for him after, as the lobby's
- * hero chosen in that look (`prepareSpareHero`).
+ * at once, another face and hair once the workers finish. The live rig keeps
+ * its showcase, facing, gaze and cloth. Only the playable spare needs a build.
  */
 export async function restyleHallHero(id: string): Promise<void> {
   const h = heroes.find((x) => x.id === id);
   if (!h) return;
   const look = profileLook(h.profile);
-  h.player.setHair(look.hair);
+  if (h.player.heroLook.hair !== look.hair) h.player.setHair(look.hair);
   if (h.player.heroLook.preset === look.preset) { restyling.delete(id); return; }
   const mine = ++restyles;
   restyling.set(id, mine);
@@ -670,27 +652,8 @@ export async function restyleHallHero(id: string): Promise<void> {
   await readyLook(id, look);
   if (!current()) return;
   const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-  const key = `${id}/${look.preset}`;
-  let player = recent.get(key);
-  if (player) {
-    recent.delete(key);
-    player.unstowed(h.profile.equipped);
-    player.setHair(look.hair);
-  } else {
-    player = await builtInSlices(Player.inSteps(id, h.profile.equipped, false, look), frame);
-    if (!current()) { player.dispose(); return; }
-  }
+  h.player.wearLook(look);
   restyling.delete(id);
-  endShowcase(h);
-  rememberPreview(h.player);
-  h.player = player;
-  keepHero(id, h.profile, player);
-  const i = heroes.indexOf(h);
-  standAtRest(player, spot(i), ROW.facing);
-  stillSince.add(player);
-  player.obj.visible = heroShare(player.cls.model) >= 1;
-  h.facing = ROW.facing; h.spin = 0;
-  if (i === focus) h.due = G.time + SHOWCASE.after;
   void prepareSpareHero(id, frame);
 }
 
@@ -731,8 +694,6 @@ export function closeHall(): void {
   heroes = [];
   clearTimeout(previewTimer);
   restyling.clear();
-  for (const player of recent.values()) forgetPreview(player);
-  recent.clear();
   dragged = null;
   for (const l of lights) release(l);
   lights = [];

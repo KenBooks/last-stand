@@ -325,8 +325,23 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
       // A short look at the choices before clicking. Report it separately.
       const opened = clock.realNow();
       while (clock.realNow() - opened < 1000) { await clock.realFrame(); await lab.step(1); }
+      // All presets have been warmed by the repeat round. Exchange one during
+      // an actual cast, without advancing game time between the two poses.
+      let checkedCast = false;
       for (const round of ['first', 'repeat']) for (const preset of [...choices, original]) {
-        const before = hero.player, start = clock.realNow();
+        const casting = round === 'repeat' && !checkedCast;
+        if (casting) {
+          hero.due = G.time;
+          await lab.step(10);
+          if (!hero.cast) throw new Error(id + ': showcase did not start');
+        }
+        const before = hero.player, joints = before.model.joints!, head = joints.head;
+        const pose = () => [joints.chest, head, joints.handL, joints.handR].map(node =>
+          [node.position.x, node.position.y, node.position.z, node.rotation.x, node.rotation.y, node.rotation.z].join(',')).join('/');
+        const cast = hero.cast, held = pose();
+        const face = meshesNamed(head, 'face')[0];
+        const status = document.querySelector<HTMLElement>('#heroes .hl-status')!;
+        const start = clock.realNow();
         const controls = [...document.querySelectorAll<HTMLElement>('#heroes .hl-preset, #heroes .hl-swatch')];
         const boxes = controls.map(boxOf);
         const button = controls.find((control) => control.dataset.look === preset)!;
@@ -341,7 +356,15 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
           }
         };
         button.click();
+        if (!status.textContent?.includes('Loading') || button.getAttribute('aria-busy') !== 'true')
+          problems.push(id + ': no loading feedback for ' + preset);
         check();
+        if (casting) {
+          while (hallHeroRestyling(id) && clock.realNow() - start < 2000) await clock.realFrame();
+          if (hallHeroRestyling(id) || hero.cast !== cast || held !== pose())
+            problems.push(id + ': the active cast or pose changed on a warm switch');
+          checkedCast = true;
+        }
         let frames = 0;
         while (hallHeroRestyling(id) && clock.realNow() - start < 12000) {
           await clock.realFrame();
@@ -351,7 +374,12 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
         }
         check();
         if (shift > 0.5) problems.push(`${id} ${preset}: Look controls moved ${shift} px or were replaced`);
-        if (hero.player === before || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
+        if (!status.textContent?.includes('Loaded') || button.getAttribute('aria-busy') !== 'false')
+          problems.push(id + ': no completion feedback for ' + preset);
+        const faces = meshesNamed(head, 'face');
+        if (hero.player !== before || hero.player.model.joints!.head !== head || hero.due !== Infinity)
+          problems.push(id + ': a skin change replaced the rig or restarted the showcase');
+        if (faces.length !== 1 || faces[0] === face || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
           problems.push(`${id}: failed to show ${preset}`);
         lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames, ${shift.toFixed(2)} px shift`);
       }

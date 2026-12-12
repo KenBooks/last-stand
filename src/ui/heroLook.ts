@@ -1,15 +1,18 @@
 // The hero selection screen's Look page (`.hs-look`, ui/heroSelect.ts): the hero in focus's looks (data/heroLooks.ts),
 // a button each with what sets him apart, and the hair colours, a swatch each and his look's own first. A pick is kept
 // in his profile in the save slot in play (`pickLook`, game/looks.ts) and shown on him at once: a hair colour by a
-// uniform, another look built again while its button shows a busy indicator and the old one stands (`restyleHallHero`). The
+// uniform, a face changed on the live rig while its animation continues (`restyleHallHero`). The
 // lobby's own hero takes it as the screen closes (main.ts `restyleHero`). Buttons alone, so a tap is a click on touch.
 import { CLASSES } from '../data/classes/index';
 import { HAIR_COLOURS, looksOf, type HeroLook } from '../data/heroLooks';
 import { LOOKS } from '../entities/models/face';
 import { headOfPreset } from '../entities/models/head';
-import { hallHeroes, hallFocus, hallHeroRestyling, restyleHallHero } from '../game/hall';
+import { type HallHero, hallHeroes, hallFocus, hallHeroRestyling, restyleHallHero } from '../game/hall';
 import { pickLook, profileLook } from '../game/looks';
 import { sfx } from '../core/audio';
+
+// Scoped to this opening of the hall. Returning to a hero shows his actual status.
+const picked = new WeakSet<HallHero>();
 
 /** the page's root */
 const page = (): HTMLElement => document.querySelector<HTMLElement>('#heroes .hs-look')!;
@@ -34,19 +37,22 @@ export function renderHeroLook(): void {
     const swatch = (hair: string, name: string, rgb: readonly number[]) =>
       `<button type="button" class="hl-swatch${hair ? '' : ' hl-own'}" role="radio" data-hair="${hair}"`
       + ` title="${name}" aria-label="${name}" style="--swatch:${swatchOf(rgb)}"></button>`;
-    root.innerHTML = '<div class="hs-label">Look</div>'
+    root.innerHTML = '<div class="hs-label hl-status" role="status" aria-live="polite" aria-atomic="true">Look</div>'
       + `<div class="hl-presets" role="radiogroup" aria-label="Look">${presets}</div>`
       + '<div class="hs-label">Hair colour</div>'
       + `<div class="hl-hairs" role="radiogroup" aria-label="Hair colour">${swatch('', 'His own', own)}`
       + HAIR_COLOURS.map((c) => swatch(c.id, c.name, c.rgb)).join('') + '</div><p class="hl-note"></p>';
     root.dataset.hero = id;
   }
+  const status = root.querySelector<HTMLElement>('.hl-status')!;
+  const label = busy ? 'Look · Loading…' : picked.has(hero) ? 'Look · Loaded' : 'Look';
+  if (status.textContent !== label) status.textContent = label;
   for (const b of root.querySelectorAll<HTMLButtonElement>('.hl-preset')) {
     const on = b.dataset.look === look.preset;
     b.classList.toggle('on', on);
     b.setAttribute('aria-checked', String(on));
     b.setAttribute('aria-busy', String(on && busy));
-    if (!on || !busy) b.classList.remove('busy');
+    b.classList.toggle('busy', on && busy);
     b.onclick = () => pick({ ...look, preset: b.dataset.look! });
   }
   for (const b of root.querySelectorAll<HTMLButtonElement>('.hl-swatch')) {
@@ -68,17 +74,11 @@ function pick(look: HeroLook): void {
   const was = profileLook(hero.profile);
   if (was.preset === look.preset && was.hair === look.hair) return;
   sfx.click();
+  if (was.preset !== look.preset) picked.add(hero);
   pickLook(hero.profile, look);
   const done = restyleHallHero(hero.id);
   renderHeroLook();
-  // A cached swap can finish in one frame. Only tint a description for a real wait.
-  const indicator = window.setTimeout(() => {
-    if (hallHeroes()[hallFocus()] === hero && profileLook(hero.profile).preset === look.preset) {
-      page().querySelector('.hl-preset[aria-busy="true"]')?.classList.add('busy');
-    }
-  }, 200);
   void done.then(() => {
-    clearTimeout(indicator);
     if (hallHeroes()[hallFocus()] === hero) renderHeroLook();
   });
 }

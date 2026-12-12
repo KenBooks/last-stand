@@ -20,7 +20,7 @@ import { bodyShape, clampWrist, GRIPPED_FLEXION } from './anatomy';
 import { curve, PoseFade, type Keys } from './motion';
 import { buildFlask, drink, drinkUp, holdFlask, DRINK_SHEATHED } from './flask';
 import { taperTube, twist, plate, edgeTube, strap, belt, buckle, stud, disc, furTufts, furTuftsSteps, Skirt, SkirtLimbs, armOffThigh, merge, scaleUV, lod, type SurfaceFn, type JointPoint } from './armor';
-import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
+import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { NECKLINE_BACK, onTunic, tunicCutSteps, SetInShoulders, type ArmBlend } from './tunic';
 import { buildHand, drawnSkin, poseHand, hold, loosen, closeFist, wrapPoses, readyShutSkinSteps, seat, fistReach, fistTurn, fistOn, gripTurn, bare, handCapsules, SLANT, fistLength } from './hands';
 import { sheetHeld } from './sheetHold';
@@ -989,6 +989,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
   // cheek guards over the ears and a mail curtain over the nape. It is shaped on the head itself (padded over
   // the scalp); the face stays bare.
   const head = yield* headSteps(j.head, kit, look.who, look);
+  const heads = heroHeads(head, kit, look, j.root, bareSkin);
   yield;
   // (a point just before the lips, for the flask)
   const mouth = new Node(); mouth.name = 'mouth'; head.group.add(mouth); toGroup(0, 50, 112, mouth.position);
@@ -4296,7 +4297,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
 
   return {
     root, kit, joints: j, hands: { L: handL, R: handR }, arm: ARM, animate, tip, palm, height: 2.05, setGear, dye,
-    setHair: head.setHair,
+    ...heads,
     get swing() { return side; },
     swung: struck,
     get swingKeyed() { return keyed; },

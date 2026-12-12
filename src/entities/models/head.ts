@@ -10,6 +10,7 @@ import {
 import * as shapes from '../../engine/api/shapes/index.ts';
 import { lod, heroDetail } from './armor';
 import { part } from './rig';
+import { sameKitMaterial } from './kitTwin';
 import { Sculpt } from './shapes';
 import { clamp, lerp, mulberry } from '../../util';
 import { faceCanvases, faceGrid, readCtx2d } from '../../core/textures';
@@ -242,6 +243,54 @@ export interface Head {
   /** the hair, the brows and the beard in `rgb` (as the face's paint holds hair, `HairColour.rgb`; null: the face's
    *  own): the materials' colours and the face's hair shift, uniforms all, so nothing compiles */
   setHair(rgb: readonly [number, number, number] | null): void;
+}
+
+/** Keep the rig, cloth, held gear and the eyes Glance already turns. Only the
+ * face pieces made by headSteps move. Capture them before fitting headgear and
+ * mouth/arrow anchors. Each preset reuses its worker geometry and kit materials. */
+export function heroHeads(head: Head, kit: MaterialKit, initial: HeadSpec, root: Node, hands: LitMaterial) {
+  const parts = (h: Head) => ({
+    pieces: h.group.children.filter(child => !h.eyes.includes(child as Mesh)),
+    iris: h.eyes[0].material, hair: h.hair, crop: h.crop, setHair: h.setHair,
+  });
+  let shown = parts(head);
+  const variants = new Map([[initial.who, shown]]);
+  let complexion = LOOKS[initial.who].skin;
+  return {
+    setHair: (rgb: Parameters<Head['setHair']>[0]) => shown.setHair(rgb),
+    setLook(spec: HeadSpec) {
+      let next = variants.get(spec.who);
+      if (!next) {
+        next = parts(buildHead(new Node(), kit, spec.who, spec));
+        variants.set(spec.who, next);
+      }
+      if (next === shown) return;
+      head.group.remove(...shown.pieces);
+      head.group.add(...next.pieces);
+      for (const eye of head.eyes) { eye.material = next.iris; eye.redraw(); }
+      // Hat, hood or helmet stay on. A ranger's cap hides only the locks.
+      next.hair.forEach((m, i) => { m.visible = shown.hair[i].visible; });
+      if (next.crop) next.crop.visible = shown.crop?.visible ?? shown.hair[0].visible;
+      head.hair = next.hair;
+      head.crop = next.crop;
+      shown = next;
+      // Presets share their class's neck shape. The warrior's vary in complexion.
+      if (complexion !== LOOKS[spec.who].skin) {
+        complexion = LOOKS[spec.who].skin;
+        const [r, g, b] = complexion;
+        const tone = new Color().setRGB(r * PLAIN_SKIN, g * PLAIN_SKIN, b * PLAIN_SKIN, SRGBColorSpace);
+        root.traverse(node => {
+          const mat = (node as Mesh).material as LitMaterial | undefined;
+          if (!mat) return;
+          if (node.name === 'neck') mat.color.copy(tone);
+          else if (sameKitMaterial(mat, hands)) {
+            mat.color.setRGB(tone.r * HAND_TONE[0], tone.g * HAND_TONE[1], tone.b * HAND_TONE[2]);
+          } else return;
+          noteChanged(mat);
+        });
+      }
+    },
+  };
 }
 
 /** A head's hair (`buildHead`'s options). */
