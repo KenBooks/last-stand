@@ -4,7 +4,9 @@
 import { SLOTS, SLOT_INFO } from '../data/items';
 import { RUN } from '../data/balance';
 import { CLASSES } from '../data/classes/index';
-import { byValue, isTwoHanded, rarityOf } from '../loot/items';
+import { isTwoHanded, rarityOf } from '../loot/items';
+import { cellsOf } from '../loot/profile';
+import { itemsByCell } from '../loot/stores';
 import { itemIconSVG, slotPlaceholderSVG } from './itemIcons';
 import { bindTooltip, itemTooltipHTML } from './tooltip';
 import { LOCK, lockedTooltip } from './menus';
@@ -59,17 +61,17 @@ function stashItem(profile: Profile, it: Item): HTMLElement {
   return d;
 }
 
-/** `profile`'s equipment round his class's doll into `equip`, and his inventory (sorted as the lobby sorts it, no
- *  filter) into `stash`, its count into `count`. */
+/** `profile`'s equipment round his class's doll into `equip`, and his inventory (each item in its cell, as the lobby
+ *  shows it with no filter) into `stash`, its count into `count`. */
 export function renderHeroGear(profile: Profile, equip: HTMLElement, stash: HTMLElement, count: HTMLElement): void {
   const doll = dollOf(profile.classId);
   equip.replaceChildren(...(doll ? [doll] : []), ...SLOTS.map((slot) => slotOf(profile, slot)));
   count.textContent = `(${profile.inventory.length}/${RUN.stores.inventory})`;
-  const items = profile.inventory.slice().sort(byValue).map((it) => stashItem(profile, it));
-  const empty = Array.from({ length: Math.max(0, RUN.stores.inventory - items.length) }, () => {
+  const cells = itemsByCell(profile.inventory, cellsOf(profile, 'inventory')).map((it) => {
+    if (it) return stashItem(profile, it);
     const d = document.createElement('div');
     d.className = 'sitem';
     return d;
   });
-  stash.replaceChildren(...items, ...empty);
+  stash.replaceChildren(...cells);
 }

@@ -1,8 +1,9 @@
-// The stores' rules (stores.ts): an old save's one store shared out once, and a bank's loot placed. Items here carry
+// The stores' rules (stores.ts): an old save's one store shared out once, a bank's loot placed, each item's cell. Items here carry
 // their value in their id's number, the higher the better, so an order is easy to read off the result.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keepOverInventory, otherStore, placeBanked, splitOldStore, type ItemOrder } from './stores.ts';
+import { arrangeCells, itemsByCell, keepOverInventory, otherStore, placeBanked, putInCell, splitOldStore, type Cells,
+  type ItemOrder } from './stores.ts';
 import type { Item } from '../types';
 
 /** the game's sizes: 40 carried, 40 in the chest */
@@ -72,90 +73,269 @@ test('the split leaves the old list as it was', () => {
   assert.deepEqual(values(old), before);
 });
 
-test('banking pulls the best stashed gear into inventory when all gear fits there', () => {
-  const placed = placeBanked({ inventory: [item(1)], stash: [item(900)] }, [item(10), item(20)], best, SIZES);
-  assert.deepEqual(values(placed.inventory), [900, 20, 10, 1]);
-  assert.deepEqual(placed.stash, []);
+// --- a bank: the rank decides what goes, never where the rest stand ---------------------------------------------
+// From the owner: "very important users dont lose high value items... and keep their preferred ordering within a
+// container as much as possible", "if some items need to go, other items stay in the same order they were placed".
+
+/** `worths` as items, in that order (the player's own arrangement, not the rank's). */
+const items = (...worths: number[]): Item[] => worths.map(item);
+
+test('with no spoils and both stores within their sizes nothing moves, whatever the stash holds', () => {
+  const inventory = items(1, 50, 3);
+  const stash = items(900, 2, 800);
+  const placed = placeBanked({ inventory, stash }, [], best, SIZES);
+  assert.deepEqual(placed.inventory, inventory);
+  assert.deepEqual(placed.stash, stash);
+  assert.deepEqual(placed.overflow, []);
+  assert.equal(placed.took.size, 0);
+});
+
+test('two full stores in any order load as they are (no spoils, nothing over)', () => {
+  const inventory = store(40);
+  const stash = range(80, 41).reverse().map(item);
+  const placed = placeBanked({ inventory, stash }, [], best, SIZES);
+  assert.deepEqual(placed.inventory, inventory);
+  assert.deepEqual(placed.stash, stash);
   assert.deepEqual(placed.overflow, []);
 });
 
-test('better spoils bump the weakest inventory items to a stash with room', () => {
-  const placed = placeBanked({ inventory: store(39), stash: [] }, [item(100), item(300), item(200)], best, SIZES);
-  assert.deepEqual(values(placed.inventory).slice(0, 3), [300, 200, 100]);
-  assert.deepEqual(values(placed.stash), [2, 1]);
+test('spoils that fit go into the inventory after what it holds, nothing else moving', () => {
+  const inventory = items(5, 1, 9);
+  const stash = items(900);
+  const placed = placeBanked({ inventory, stash }, items(10, 20), best, SIZES);
+  assert.deepEqual(values(placed.inventory), [5, 1, 9, 20, 10]);
+  assert.deepEqual(placed.stash, stash);
   assert.deepEqual(placed.overflow, []);
 });
 
-test('both full stores keep the best candidates and overflow contains exactly the lowest', () => {
+test('spoils all worse than a full inventory leave it untouched and go to the stash', () => {
+  const inventory = store(40).map((it) => item(valueOf(it) + 100));
+  const placed = placeBanked({ inventory, stash: items(7) }, items(3, 50, 1), best, SIZES);
+  assert.deepEqual(placed.inventory, inventory);
+  assert.deepEqual(values(placed.stash), [7, 50, 3, 1]);
+  assert.deepEqual(placed.overflow, []);
+});
+
+test('better spoils bump only the weakest carried items to the stash, the rest carried in their order', () => {
+  const inventory = store(40);
+  const placed = placeBanked({ inventory, stash: [] }, items(100, 300, 200), best, SIZES);
+  assert.deepEqual(values(placed.inventory), [...values(inventory).filter((v) => v > 3), 300, 200, 100]);
+  assert.deepEqual(values(placed.stash).sort((a, b) => a - b), [1, 2, 3]);
+  assert.deepEqual(placed.overflow, []);
+});
+
+test('both stores full: only the weakest of everything goes, and no better item is ever lost', () => {
   const stash = range(80, 41).map(item);
-  const placed = placeBanked({ inventory: store(40), stash }, [item(99), item(0), item(45.5)], best, SIZES);
-  assert.deepEqual(values(placed.inventory), [99, ...range(80, 46), 45.5, ...range(45, 43)]);
-  assert.deepEqual(values(placed.stash), range(42, 3));
+  const placed = placeBanked({ inventory: store(40), stash }, items(99, 0, 45.5), best, SIZES);
   assert.deepEqual(values(placed.overflow), [2, 1, 0]);
+  assert.ok(values(placed.inventory).includes(99));
+  assert.ok(values(placed.inventory).includes(45.5));
+  // the stash, full of better gear, is left as it was
+  assert.deepEqual(placed.stash, stash);
 });
 
-test('an existing overfull stash returns to capacity on a bank with spoils', () => {
-  const stash = range(95, 41).map(item);
-  const placed = placeBanked({ inventory: store(40), stash }, [item(96)], best, SIZES);
-  assert.deepEqual(values(placed.inventory), range(96, 57));
-  assert.deepEqual(values(placed.stash), range(56, 17));
-  assert.deepEqual(values(placed.overflow), range(16, 1));
+test('a spoil takes the cell of the grey it pushed out, every other item in its cell', () => {
+  // (the owner's: "if player moved a grey low value item first... it goes... and another item replaces it in the
+  // same spot")
+  const inventory = items(1, 60, 70, 80);
+  const cells: Cells = ['v60', null, 'v1', 'v70', 'v80'];
+  const placed = placeBanked({ inventory, stash: [] }, items(500), best, { inventory: 4, stash: 0 });
+  assert.deepEqual(values(placed.overflow), [1]);
+  assert.deepEqual(arrangeCells(placed.inventory, cells, 5, placed.took), ['v60', null, 'v500', 'v70', 'v80']);
 });
 
-test('banking equal gear keeps existing items and holds items committed to a trade', () => {
+test('a carried item bumped to the stash takes the cell of a stashed item let go, never an earlier hole', () => {
+  const sizes = { inventory: 2, stash: 2 };
+  const placed = placeBanked({ inventory: items(10, 50), stash: items(1, 40) }, items(90), best, sizes);
+  assert.deepEqual(values(placed.overflow), [1]);
+  assert.deepEqual(values(placed.inventory), [50, 90]);
+  assert.deepEqual(values(placed.stash), [40, 10]);
+  assert.deepEqual(arrangeCells(placed.inventory, ['v10', 'v50'], 2, placed.took), ['v90', 'v50']);
+  assert.deepEqual(arrangeCells(placed.stash, [null, 'v40', 'v1'], 2, placed.took), [null, 'v40', 'v10']);
+});
+
+test('equal gear keeps the stored item, and an item a trade holds is never let go', () => {
   const locked = item(0);
-  const equippedTie = item(10);
+  const storedTie = item(10);
   const newTie = item(10);
   const sizes = { inventory: 2, stash: 1 };
-  const placed = placeBanked({ inventory: [locked, equippedTie], stash: [item(1)] },
+  const placed = placeBanked({ inventory: [locked, storedTie], stash: [item(1)] },
     [newTie, item(-1)], best, sizes, new Set([locked.id]));
   assert.equal(placed.inventory[0], locked);
-  assert.equal(placed.inventory[1], equippedTie);
+  assert.equal(placed.inventory[1], storedTie);
   assert.equal(placed.stash[0], newTie);
   assert.deepEqual(values(placed.overflow), [1, -1]);
 });
 
-test('an already capped save is repartitioned by value and is stable on repeat', () => {
-  const stores = { inventory: store(40), stash: range(80, 41).reverse().map(item) };
-  const ranked = placeBanked(stores, [], best, SIZES);
-  assert.deepEqual(values(ranked.inventory), range(80, 41));
-  assert.deepEqual(values(ranked.stash), range(40, 1));
-  assert.deepEqual(ranked.overflow, []);
-  assert.deepEqual(placeBanked(ranked, [], best, SIZES), ranked);
-});
-
-test('an overfull stash uses free inventory slots before discarding any gear', () => {
-  const placed = placeBanked({ inventory: [], stash: store(53) }, [], best, SIZES);
-  assert.deepEqual(values(placed.inventory), range(53, 14));
-  assert.deepEqual(values(placed.stash), range(13, 1));
+test('an overfull stash (an older build) sends its best up into the inventory\'s room before letting any go', () => {
+  const stash = store(53);
+  const placed = placeBanked({ inventory: [], stash }, [], best, SIZES);
+  assert.deepEqual(values(placed.inventory).sort((a, b) => b - a), range(53, 41));
+  assert.deepEqual(placed.stash, stash.filter((it) => valueOf(it) <= 40));
   assert.deepEqual(placed.overflow, []);
 });
 
-test('load repair keeps the best 80 even when the weakest items were carried', () => {
+test('both stores over capacity: the best 80 are kept, the carried ones that stay in their cells', () => {
+  const inventory = store(40);
   const stash = range(93, 41).map(item);
-  const placed = placeBanked({ inventory: store(40), stash }, [], best, SIZES);
-  assert.deepEqual(values(placed.inventory), range(93, 54));
-  assert.deepEqual(values(placed.stash), range(53, 14));
+  const placed = placeBanked({ inventory, stash }, [], best, SIZES);
   assert.deepEqual(values(placed.overflow), range(13, 1));
+  assert.equal(placed.inventory.length, 40);
+  assert.equal(placed.stash.length, 40);
+  const cells = arrangeCells(placed.inventory, inventory.map((it) => it.id), 40, placed.took);
+  inventory.forEach((it, at) => {
+    if (valueOf(it) > 13) assert.equal(cells[at], it.id, `${it.id} kept its cell`);
+  });
 });
 
-test('banking conserves all items exactly once across both stores and overflow', () => {
+/** Every mix of carried, stashed and banked counts the stores meet. */
+function* banks(): Generator<{ inventory: Item[]; stash: Item[]; bag: Item[]; label: string }> {
   for (const carried of [0, 1, 39, 40, 41]) {
     for (const chest of [0, 1, 39, 40, 53]) {
       for (const count of [0, 1, 2, 39, 40, 41, 80, 100]) {
-        const inventory = store(carried);
-        const stash = store(chest).map((it) => item(valueOf(it) + 100));
-        const bag = store(count).map((it) => item(valueOf(it) + 200));
-        const placed = placeBanked({ inventory, stash }, bag, best, SIZES);
-        const all = [...inventory, ...stash, ...bag].sort(best);
-        const partition = [...placed.inventory, ...placed.stash, ...placed.overflow];
-        assert.deepEqual(partition, all, `${carried}+${chest}, ${count} banked`);
-        assert.deepEqual(placed.inventory, all.slice(0, SIZES.inventory));
-        assert.deepEqual(placed.stash, all.slice(SIZES.inventory, SIZES.inventory + SIZES.stash));
-        assert.deepEqual(placed.overflow, all.slice(SIZES.inventory + SIZES.stash));
+        // (apart: the carried worth 1 up, the stashed 101 up, the spoils 201 up; mixed: their worths interleaved, so
+        // the rank crosses the stores)
+        for (const mixed of [false, true]) {
+          const shift = (base: number) => (it: Item) =>
+            item(mixed ? valueOf(it) * 3 + base / 100 : valueOf(it) + base);
+          yield {
+            inventory: store(carried).map(shift(0)),
+            stash: store(chest).map(shift(100)),
+            bag: store(count).map(shift(200)),
+            label: `${carried}+${chest}, ${count} banked${mixed ? ', mixed' : ''}`,
+          };
+        }
       }
     }
   }
+}
+
+test('every bank keeps each item once, lets go only the weakest, and never a better item than one kept', () => {
+  for (const { inventory, stash, bag, label } of banks()) {
+    const placed = placeBanked({ inventory, stash }, bag, best, SIZES);
+    const kept = [...placed.inventory, ...placed.stash];
+    const all = [...inventory, ...stash, ...bag];
+    assert.equal(kept.length + placed.overflow.length, all.length, label);
+    assert.equal(new Set([...kept, ...placed.overflow]).size, all.length, label);
+    assert.equal(placed.overflow.length, Math.max(0, all.length - 80), label);
+    const worstKept = Math.min(...values(kept));
+    for (const gone of values(placed.overflow)) assert.ok(gone <= worstKept, `${label}: ${gone} let go over ${worstKept}`);
+    if (all.length <= 80) {
+      assert.ok(placed.inventory.length <= SIZES.inventory, label);
+      assert.ok(placed.stash.length <= SIZES.stash, label);
+    }
+  }
+});
+
+test('every bank leaves the items that stay in a store in their order there', () => {
+  for (const { inventory, stash, bag, label } of banks()) {
+    const placed = placeBanked({ inventory, stash }, bag, best, SIZES);
+    for (const [before, after] of [[inventory, placed.inventory], [stash, placed.stash]] as const) {
+      const stayed = before.filter((it) => after.includes(it));
+      assert.deepEqual(after.filter((it) => before.includes(it)), stayed, label);
+    }
+  }
+});
+
+test('every bank leaves the items that stay in a store in their cells, newcomers in freed or free cells', () => {
+  for (const { inventory, stash, bag, label } of banks()) {
+    // (cells as a player might have left them: a hole after every third item)
+    const holed = (list: Item[]): Cells => list.flatMap((it, i) => (i % 3 === 2 ? [it.id, null] : [it.id]));
+    const cellsBefore = { inventory: holed(inventory), stash: holed(stash) };
+    const placed = placeBanked({ inventory, stash }, bag, best, SIZES);
+    for (const name of ['inventory', 'stash'] as const) {
+      const cells = arrangeCells(placed[name], cellsBefore[name], SIZES[name], placed.took);
+      cellsBefore[name].forEach((id, at) => {
+        if (id !== null && placed[name].some((it) => it.id === id)) assert.equal(cells[at], id, `${label}: ${id}`);
+      });
+      const placedIds = cells.filter((id) => id !== null).sort();
+      assert.deepEqual(placedIds, placed[name].map((it) => it.id).sort(), label);
+    }
+  }
+});
+
+test('a bank, then a load with nothing to bank, moves nothing more', () => {
+  for (const { inventory, stash, bag, label } of banks()) {
+    const once = placeBanked({ inventory, stash }, bag, best, SIZES);
+    const twice = placeBanked(once, [], best, SIZES);
+    assert.deepEqual(twice.inventory, once.inventory, label);
+    assert.deepEqual(twice.stash, once.stash, label);
+    assert.deepEqual(twice.overflow, [], label);
+  }
+});
+
+// --- cells: where each item stands in its store's grid ------------------------------------------------------------
+
+test('a store with no cells yet lays its items out in its order, then empty cells up to its size', () => {
+  assert.deepEqual(arrangeCells(items(5, 1, 9), undefined, 5), ['v5', 'v1', 'v9', null, null]);
+});
+
+test('an item that leaves leaves a hole, every other item in its cell', () => {
+  assert.deepEqual(arrangeCells(items(5, 9), ['v5', 'v1', 'v9', null], 4), ['v5', null, 'v9', null]);
+});
+
+test('an item come in takes the first free cell, a hole before the end first', () => {
+  assert.deepEqual(arrangeCells(items(5, 9, 7), ['v5', null, 'v9', null], 4), ['v5', 'v7', 'v9', null]);
+});
+
+test('items come in fill the free cells in their order', () => {
+  assert.deepEqual(arrangeCells(items(5, 7, 8), [null, 'v5', null], 3), ['v7', 'v5', 'v8']);
+});
+
+test('an item come in takes the freed cell of the item it took the place of, over an earlier hole', () => {
+  const took = new Map([['v7', 'v1']]);
+  assert.deepEqual(arrangeCells(items(5, 7), [null, 'v5', 'v1'], 3, took), [null, 'v5', 'v7']);
+});
+
+test('a freed cell already taken sends the next newcomer to the first free one', () => {
+  const took = new Map([['v7', 'v1'], ['v8', 'v1']]);
+  assert.deepEqual(arrangeCells(items(5, 7, 8), [null, 'v5', 'v1'], 3, took), ['v8', 'v5', 'v7']);
+});
+
+test('a store over its size grows cells past it, and trims empty ones back down to it', () => {
+  assert.deepEqual(arrangeCells(items(1, 2, 3), ['v1', 'v2'], 2), ['v1', 'v2', 'v3']);
+  assert.deepEqual(arrangeCells(items(1), ['v1', null, null, 'v4'], 2), ['v1', null]);
+});
+
+test('an id twice in the cells keeps the first, and an item twice in the store takes one cell', () => {
+  assert.deepEqual(arrangeCells(items(1), ['v1', 'v1'], 2), ['v1', null]);
+  const twice = item(1);
+  assert.deepEqual(arrangeCells([twice, twice], [], 2), ['v1', null]);
+});
+
+test('arranging cells again changes nothing', () => {
+  const cells = arrangeCells(items(4, 8, 2), [null, 'v8', null, 'v3'], 5);
+  assert.deepEqual(arrangeCells(items(4, 8, 2), cells, 5), cells);
+});
+
+test('a drop on an empty cell puts the item there; on a taken or a missing cell it changes nothing', () => {
+  const cells: Cells = ['v1', null, 'v3'];
+  assert.deepEqual(putInCell(cells, 'v9', 1), ['v1', 'v9', 'v3']);
+  assert.equal(putInCell(cells, 'v9', 0), cells);
+  assert.equal(putInCell(cells, 'v9', 7), cells);
+  assert.equal(putInCell(cells, 'v1', 1), cells);
+  assert.deepEqual(cells, ['v1', null, 'v3']);
+});
+
+test('a move each way: the item goes where it is dropped or to the first free cell, the rest where they stood', () => {
+  // (as profile.ts's moveItem does it: out of one store's list, into the other's, cells arranged as it's saved)
+  const inventory = items(10, 20, 30, 40);
+  const stash = items(50, 60);
+  const cells = { inventory: ['v10', 'v20', 'v30', 'v40'] as Cells, stash: ['v50', null, 'v60', null] as Cells };
+  const moved = inventory[1];
+  const nextInventory = inventory.filter((it) => it !== moved);
+  const nextStash = [moved, ...stash];
+  assert.deepEqual(arrangeCells(nextInventory, cells.inventory, 4), ['v10', null, 'v30', 'v40']);
+  assert.deepEqual(arrangeCells(nextStash, cells.stash, 4), ['v50', 'v20', 'v60', null]);
+  assert.deepEqual(arrangeCells(nextStash, putInCell(cells.stash, 'v20', 3), 4), ['v50', null, 'v60', 'v20']);
+  // and back: into the hole it left, the first free
+  const back = arrangeCells([...nextInventory, moved], ['v10', null, 'v30', 'v40'], 4);
+  assert.deepEqual(back, ['v10', 'v20', 'v30', 'v40']);
+});
+
+test('what cells draw: each cell its item, or empty', () => {
+  const list = items(1, 2);
+  assert.deepEqual(itemsByCell(list, [null, 'v2', 'v1', 'v9']), [null, list[1], list[0], null]);
 });
 
 test('manual transfers go to the other store in both directions', () => {

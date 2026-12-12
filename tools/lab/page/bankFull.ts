@@ -1,5 +1,6 @@
-// `lab bankfull`: clear a wave and bank a mixed bag into full stores. The best items stay carried, the next fit in
-// the stash, and the weakest gear is discarded without dropping anything in the arena or Sanctuary.
+// `lab bankfull`: clear a wave and bank a mixed bag into full stores. The weakest of everything is let go, no better
+// item than one kept, and nothing else moves: an item that stays in a store keeps its order there (its cell:
+// `lab storecells`). Nothing is dropped in the arena or the Sanctuary.
 import { G } from '../../../src/state';
 import { CLASSES } from '../../../src/data/classes/index';
 import { RARITIES } from '../../../src/data/items';
@@ -49,7 +50,16 @@ async function clearWave(lab: Lab): Promise<void> {
 /** Compare actual membership, independent of UI ordering. */
 const ids = (items: Item[]): string => items.map((it) => it.id).sort().join(',');
 
-/** An older local save has stronger gear in the stash and the weakest gear in inventory. */
+/** Whether the items of `before` still in `after` stand in the same order there. */
+function orderKept(before: Item[], after: Item[]): boolean {
+  const now = new Set(after.map((it) => it.id));
+  const stayed = before.filter((it) => now.has(it.id)).map((it) => it.id);
+  const was = new Set(stayed);
+  return after.filter((it) => was.has(it.id)).map((it) => it.id).join(',') === stayed.join(',');
+}
+
+/** An older local save has stronger gear in the stash and the weakest gear in inventory: loaded, it stays so, but
+ *  for the weakest let go past both stores' room and a stash over its size sending its best up. */
 function checkLoad(p: Profile, stashCount: number, problems: string[]): string {
   const key = profileKey(p.classId);
   const capacity = RUN.stores.inventory + RUN.stores.stash;
@@ -63,7 +73,7 @@ function checkLoad(p: Profile, stashCount: number, problems: string[]): string {
   const before = localStorage.getItem(key)!;
   if (JSON.parse(before).stash.length !== stashCount) throw new Error('bankfull: the saved fixture was never planted');
   const preview = peekProfile(p.classId, saveSlot());
-  if (preview?.inventory.some((item) => item.rarity !== 'rare') || preview?.stash.length !== RUN.stores.stash
+  if (!preview || preview.inventory.length > RUN.stores.inventory || preview.stash.length > RUN.stores.stash
     || localStorage.getItem(key) !== before) {
     problems.push('previewing the save did not read a capped view without writing it');
   }
@@ -77,20 +87,25 @@ function checkLoad(p: Profile, stashCount: number, problems: string[]): string {
   if (!excludedByPower.some((item) => item.rarity === 'rare')) {
     throw new Error('bankfull: the load fixture did not make rarity compete with power');
   }
-  const kept = [...original.stash.slice().sort(byValue),
-    ...original.inventory.slice().sort(byValue).slice(0, capacity - original.stash.length)];
-  if (ids(loaded.inventory) !== ids(kept.slice(0, RUN.stores.inventory))
-    || ids(loaded.stash) !== ids(kept.slice(RUN.stores.inventory))) {
-    problems.push(`loading 40/${stashCount} did not split the top 40 from the next 40`);
+  // (the commons are the weakest: past both stores' room they go; the stash's best come up into the room left)
+  const commonsKept = original.inventory.slice().sort(byValue).slice(0, capacity - stashCount);
+  const raresUp = original.stash.slice().sort(byValue).slice(0, Math.max(0, stashCount - RUN.stores.stash));
+  const raresLeft = original.stash.filter((item) => !raresUp.includes(item));
+  if (ids(loaded.inventory) !== ids([...commonsKept, ...raresUp]) || ids(loaded.stash) !== ids(raresLeft)) {
+    problems.push(`loading 40/${stashCount} moved more than the weakest let go and the stash's excess`);
+  }
+  if (!orderKept(original.inventory, loaded.inventory) || !orderKept(original.stash, loaded.stash)) {
+    problems.push(`loading 40/${stashCount} put the items it kept in another order`);
   }
   if (ids(loaded.inventory) !== ids(persisted.inventory) || ids(loaded.stash) !== ids(persisted.stash)
     || (stashCount > RUN.stores.stash && after.length >= before.length) || checkSum(persisted) !== 'ok') {
-    problems.push(`loading 40/${stashCount} did not persist the new, signed partition`);
+    problems.push(`loading 40/${stashCount} did not persist its stores, signed`);
   }
   loadProfile(p.classId);
   if (localStorage.getItem(key) !== after) problems.push('loading the repaired save rewrote it again');
   if (groundDrops().length !== floorBefore) problems.push('loading an overfull save spawned gear on the floor');
-  return `loaded 40/${stashCount}: top ${loaded.inventory.length} in inventory, next ${loaded.stash.length} in stash`;
+  return `loaded 40/${stashCount}: ${loaded.inventory.length} in inventory (${raresUp.length} come up), `
+    + `${loaded.stash.length} in stash, ${original.inventory.length - commonsKept.length} let go`;
 }
 
 /** Both stores reload exactly and banking never spawns a floor item. */
@@ -115,10 +130,9 @@ export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Repo
   if (bag.length < BAG) throw new Error(`bankfull: the run held only ${bag.length} of the ${BAG} items gained`);
   const ranked = [...inventory, ...stash, ...bag].sort(byValue);
   const capacity = RUN.stores.inventory + RUN.stores.stash;
-  const bestCarried = ranked.slice(0, RUN.stores.inventory);
-  const bestStashed = ranked.slice(RUN.stores.inventory, capacity);
+  const best = ranked.slice(0, capacity);
   const overflow = ranked.slice(capacity);
-  if (!bestCarried.some((it) => bag.includes(it)) || !overflow.some((it) => inventory.includes(it))) {
+  if (!best.some((it) => bag.includes(it)) || !overflow.some((it) => inventory.includes(it))) {
     throw new Error('bankfull: the fixture did not make spoils and older gear compete for both stores');
   }
 
@@ -139,8 +153,14 @@ export async function bankFull(lab: Lab, options: BankFullOptions): Promise<Repo
   if (!receipt.includes(expectedReceipt) || !receipt.includes(`Discarded ${overflow.length} lower-ranked`)) {
     problems.push(`bank summary misreported placement: ${receipt}`);
   }
-  if (ids(p.inventory) !== ids(bestCarried) || ids(p.stash) !== ids(bestStashed)) {
-    problems.push('banking did not put the top 40 in inventory and next 40 in stash');
+  if (ids([...p.inventory, ...p.stash]) !== ids(best)) {
+    problems.push('banking did not keep the best 80 of everything across the two stores');
+  }
+  if (p.inventory.length > RUN.stores.inventory || p.stash.length > RUN.stores.stash) {
+    problems.push(`banking left the stores over their sizes (${p.inventory.length}/${p.stash.length})`);
+  }
+  if (!orderKept(inventory, p.inventory) || !orderKept(stash, p.stash)) {
+    problems.push('banking put the items that stayed in a store in another order');
   }
   const floorProblem = 'banking spawned gear on the Sanctuary floor';
   if (floor.length) problems.push(floorProblem);
