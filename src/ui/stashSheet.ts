@@ -160,8 +160,9 @@ export const STASH: Sheet = [
   },
   // (at the chest, each its share of the room, which the stash's title shares out as it's dragged: the engine's
   // split, `storeSplit.ts`, over these rules)
-  // (`outline: 2px dashed`, 3 px out: drawn inside its padded box here, as the scrolling stash clips what's outside)
-  { at: '#menu .store.droppable', outline: { color: alpha(HIGHLIGHT, 0.6), width: 2, offset: -2, dash: 6 } },
+  // (an item dragged lights each grid that takes it, its own too: the grid, never each cell, as every cell of its
+  // own store takes it; a solid line, drawn inside its padded box, as the scrolling stash clips what's outside)
+  { at: '#menu .store.droppable', outline: { color: alpha(HIGHLIGHT, 0.9), width: 2, offset: -2 } },
   {
     at: '.sitem',
     flex: true,

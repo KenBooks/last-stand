@@ -15,7 +15,7 @@ import { seedPr1076Curios } from './pr1076Curios'; // PR 1076's test curios: to 
 import { seedPr487Staffs } from './pr487Staffs'; // PR 487's test staffs: to remove, unbind these lines only
 import { seedPr1073Insights } from './pr1073Insights'; // PR 1073's test Insights: to remove, unbind these lines only
 import { seedPr1194Quest } from './pr1194Quest'; // PR 1194's quest seed: to remove, unbind these lines only (pr1194Quest.ts says why)
-import { arrangeCells, otherStore, placeBanked, putInCell, splitOldStore, type Cells, type StoreId } from './stores';
+import { arrangeCells, otherStore, placeBanked, putInCell, splitOldStore, swapCells, type Cells, type StoreId } from './stores';
 import { seedPr1025Gear } from './pr1025Gear'; // PR 1025's test gear: to remove, unbind these lines only
 import { seedPr1304Trophies } from './pr1304Trophies'; // PR 1304's test trophies: to remove, unbind these lines only
 import { seedPr1352Homestead } from './pr1352Homestead'; // PR 1352's Homestead seed: to remove, unbind these lines only
@@ -292,6 +292,23 @@ function intoCell(p: Profile, store: StoreId, it: Item, at?: number): void {
   const cells = cellsOf(p, store);
   p[store].unshift(it);
   if (at !== undefined) (p.cells ??= {})[store] = putInCell(cells, it.id, at);
+}
+
+/** An item put in another cell of its own store (a drag within its grid): onto another item of it (`ontoId`), the
+ *  two swap cells; else into the empty cell `at`. Every other item stays in its cell. Whether it moved (not onto
+ *  an item of the other store, a taken cell or its own, nor either while it's in a trade). */
+export function placeWithin(p: Profile, itemId: string, ontoId: string | null, at?: number): boolean {
+  const store = storeOf(p, itemId);
+  if (!store || tradeLocked.has(itemId) || (ontoId !== null && tradeLocked.has(ontoId))) return false;
+  if (ontoId !== null && storeOf(p, ontoId) !== store) return false;
+  const cells = cellsOf(p, store);
+  const to = ontoId !== null ? cells.indexOf(ontoId) : at ?? -1;
+  if (ontoId === null && cells[to] !== null) return false;
+  const next = swapCells(cells, cells.indexOf(itemId), to);
+  if (next === cells) return false;
+  (p.cells ??= {})[store] = next;
+  saveProfile(p);
+  return true;
 }
 
 /** Two items of the two stores exchanged (an item dropped onto one of the other store's at the chest): each takes the

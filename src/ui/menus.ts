@@ -14,7 +14,7 @@ import { WAVES } from '../data/waves';
 import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
-import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
+import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, isFull, moveItem, placeWithin, resetProfile, slotsFor, storeOf } from '../loot/profile';
 import { itemsByCell, otherStore, type StoreId } from '../loot/stores';
 import { throwItem, floorAt, floorOpen, previewDrop } from '../game/groundItems';
 import { saveSlot } from '../loot/saveSlots';
@@ -417,12 +417,12 @@ export function initMenus(h: MenuHooks): void {
       e.preventDefault();
       const onto = itemUnder(e.target);
       if (!drag || !takesDrop(into, onto)) return;
-      // (an empty cell let go on is where it goes; anywhere else, the first free)
+      // (onto an item: the two swap, in one store or across the two; onto an empty cell, there; anywhere else on the
+      // grid, the first free cell)
       const at = cellUnder(e.target);
-      if (drag.from === 'equip') unequip(G.profile, drag.slot, into, at);
-      else if (onto && isFull(G.profile, into)) {
-        if (STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
-      }
+      if (drag.from === into) placeWithin(G.profile, drag.item.id, onto, at);
+      else if (drag.from === 'equip') unequip(G.profile, drag.slot, into, at);
+      else if (onto && STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
       else moveItem(G.profile, drag.item.id, into, at);
       sfx.click();
       endDrag();
@@ -1095,13 +1095,24 @@ const STORES: StoreId[] = ['inventory', 'stash'];
 /** Whether the stash's chest is open and its grid shows under the inventory. */
 const atChest = (): boolean => panelsOpen() === 'chest';
 
-/** Whether the item dragged now may be let go on `store`'s grid: worn gear taken off, or an item of the other store
- *  (the stash's grid takes drops at the chest alone, where it shows). A full store takes one only onto an item of its
- *  own (`onto`, its id; none: anywhere on the grid, as its glow while a drag is held asks), the two exchanged. */
+/** Whether the item dragged now may be let go on `store`'s grid: worn gear taken off, an item of the other store
+ *  (the stash's grid takes drops at the chest alone, where it shows), or an item of its own put in another cell
+ *  (`rearranges`). A full store takes one from the other only onto an item of its own (`onto`, its id; none:
+ *  anywhere on the grid, as its outline while a drag is held asks: the grids that take it are lit, not each cell,
+ *  as every cell of the item's own store does), the two exchanged. */
 function takesDrop(store: StoreId, onto?: string | null): boolean {
-  if (!drag || (store === 'stash' && !atChest()) || drag.from === store) return false;
+  if (!drag || (store === 'stash' && !atChest())) return false;
+  if (drag.from === store) return rearranges(onto);
   if (!isFull(G.profile, store)) return true;
   return drag.from !== 'equip' && onto !== null;
+}
+
+/** Whether the item dragged now, let go on its own store's grid onto `onto` (an item's id; null or none: an empty
+ *  cell or a gap), moves there: onto another item (the two swap cells) or an empty cell, while the grid draws the
+ *  cells (not under a stat filter, whose order isn't theirs). */
+function rearranges(onto?: string | null): boolean {
+  if (!drag || !STORE_CELLS.kept || filterSet() || onto === drag.item.id) return false;
+  return true;
 }
 
 /** whether an item let go onto an item of the other store exchanges them (`lab ui --states storesExchange --canary`

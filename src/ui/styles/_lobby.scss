@@ -121,7 +121,9 @@ body.touch .menu-links .link { min-height: calc(28px / var(--ui, 1)); }
 .sitem.up::before { content: '▲'; position: absolute; left: 2px; bottom: 0; font-size: 9px; color: #4cff6a; }
 .eslot.droppable { box-shadow: inset 0 0 0 2px var(--highlight), 0 0 14px rgba($highlight, .5) !important; animation: lowpulse .5s infinite alternate; }
 .eslot.over { filter: brightness(1.8); }
-#menu .store.droppable { outline: 2px dashed rgba($highlight, .6); outline-offset: 3px; }
+// (an item dragged lights each grid that takes it, its own too: the grid, never each cell; the kit draws it as
+// `stashSheet.ts` says)
+#menu .store.droppable { outline: 2px solid rgba($highlight, .9); outline-offset: -2px; }
 .sitem[draggable="true"], .eslot[draggable="true"] { cursor: $cursor-hand; }
 /* Shift held: the stores' items show a click throws them on the floor */
 #menu.discard .sitem[draggable="true"] { cursor: $cursor-hand; }

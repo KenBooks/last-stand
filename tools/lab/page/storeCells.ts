@@ -5,7 +5,11 @@
 // the stash; a Shift-right-click back into the inventory), loads the hero again, and banks spoils into two full
 // stores; after each it reads both grids as drawn and checks every other item's cell is the one it had. The bank must
 // still let go only the weakest of everything, its newcomer in the freed cell. `--canary` draws the grids sorted by
-// rarity again, as before cells were kept (`STORE_CELLS.kept`), which the first move must catch.
+// rarity again, as before cells were kept (`STORE_CELLS.kept`), which the first move must catch. Then drags as a
+// player rearranges: one inventory item onto another (the two swap cells), one onto an empty inventory cell, and a
+// stash item onto an inventory item while the inventory has room (the two exchanged); while each is held the grid it
+// goes to must be lit (`droppable`: the grid, not each cell; from the owner: "if every cell lights up, lets light up
+// the container instead").
 import { G } from '../../../src/state';
 import { RUN } from '../../../src/data/balance';
 import { RARITIES, SLOTS } from '../../../src/data/items';
@@ -14,7 +18,7 @@ import { bankItems, loadProfile, saveProfile } from '../../../src/loot/profile';
 import * as menus from '../../../src/ui/menus';
 import { showPanels, panelsBack } from './lobbyPanels';
 import { toLobby } from './hallMoves';
-import { boxOf, middleOf, seenOf, type Fixture, type Lab, type PagePoint, type Report } from './lab';
+import { boxOf, middleOf, seenOf, type Clip, type Fixture, type Lab, type PagePoint, type Pictured, type Report } from './lab';
 import type { Item, RarityId } from '../../../src/types';
 
 export interface StoreCellsOptions {
@@ -35,6 +39,13 @@ const DRAGGED_CELL = 4;
 const DROP_CELL = STASHED + 2;
 /** the inventory's cell planted with the one item weaker than every other, which a bank into full stores lets go */
 const WEAKEST_CELL = 18;
+/** a drag within the inventory: the item in the first cell onto the item in the second, the two swapped */
+const SWAPPED_CELLS = [0, 7] as const;
+/** a drag within the inventory: the item in the first cell onto the empty second (the hole the drag to the stash
+ *  left: a cell past the planted items is below the inventory's panel's fold, where its page box isn't drawn) */
+const REPLACED_CELLS = [2, DRAGGED_CELL] as const;
+/** a drag across: the stash's item in this cell onto the inventory's in the next, the two exchanged */
+const EXCHANGED_CELLS = [5, 9] as const;
 /** the stash's cell whose item is Shift-right-clicked back into the inventory */
 const SENT_BACK_CELL = 3;
 /** frames run after a press or a move, for the page and the kit to follow it */
@@ -88,7 +99,7 @@ function judgeStill(step: string, before: Record<StoreName, Grid>, after: Record
 }
 
 /** The mouse pressed at `from`, moved in steps to `to` with the frames between, and let go there. */
-async function dragTo(lab: Lab, from: PagePoint, to: PagePoint): Promise<void> {
+async function dragTo(lab: Lab, from: PagePoint, to: PagePoint, whileHeld?: () => Promise<void>): Promise<void> {
   await lab.mouseDown(from);
   await lab.step(1);
   for (let step = 1; step <= DRAG_STEPS; step++) {
@@ -96,6 +107,7 @@ async function dragTo(lab: Lab, from: PagePoint, to: PagePoint): Promise<void> {
     await lab.mouseTo({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share });
     await lab.step(1);
   }
+  await whileHeld?.();
   await lab.mouseUp(to);
   await lab.step(FOLLOW_FRAMES);
 }
@@ -158,7 +170,80 @@ async function dragToStash(lab: Lab, problems: string[]): Promise<string> {
     + `in cell ${landed}, ${countShifted(before, after, id)} others moved`;
 }
 
-/** A stash item Shift-right-clicked: it goes to the inventory's first free cell (the hole the drag left). */
+/** the panels pictured while a drag is held, the grid it goes to lit (the report's moments) */
+const moments: Pictured[] = [];
+
+/** how many times its pixels the panels are pictured, so the lit grids read at a glance */
+const PANELS_MAGNIFY = 2;
+
+/** The two grids and the equipment over them, as the kit draws them, pictured close up. */
+function panelsClip(): Clip {
+  const inventory = boxOf(document.getElementById('inventory')!);
+  const stash = boxOf(document.getElementById('stash')!);
+  const top = Math.max(0, inventory.y - 220);
+  const bottom = Math.max(inventory.bottom, stash.bottom) + 12;
+  const left = Math.min(inventory.x, stash.x) - 12;
+  const width = Math.max(inventory.right, stash.right) + 12 - left;
+  return { x: left, y: top, width, height: bottom - top, magnify: PANELS_MAGNIFY };
+}
+
+/** A cell of a store, as a step names it. */
+interface CellAt {
+  store: StoreName;
+  at: number;
+}
+
+/** The item in `from` dragged by the mouse onto the cell `to` (an item or empty): it stands in `to`, what stood there
+ *  in `from` (the two swapped, or `from` left empty), every other item where it was, and `to`'s grid lit while the
+ *  drag was held. */
+async function dragCell(lab: Lab, step: string, from: CellAt, to: CellAt, problems: string[],
+  picture?: string): Promise<string> {
+  const before = await gridsNow(lab);
+  const id = before[from.store][from.at];
+  const there = before[to.store][to.at] ?? null;
+  if (!id) throw new Error(`storecells: ${step}: no item in the ${from.store}'s cell ${from.at}`);
+  const fromCell = await cellShown(lab, from.store, from.at);
+  const toCell = await cellShown(lab, to.store, to.at);
+  let lit = false;
+  const heldOver = async () => {
+    lit = document.getElementById(to.store)?.classList.contains('droppable') ?? false;
+    if (picture) moments.push(await lab.screen(picture, [`${step}, held`], panelsClip()));
+  };
+  await dragTo(lab, middleOf(fromCell), middleOf(toCell), heldOver);
+  const after = await gridsNow(lab);
+  judgeStill(step, before, after, new Set([id, ...(there ? [there] : [])]), problems);
+  const landed = after[to.store].indexOf(id);
+  if (landed !== to.at) problems.push(`${step}: it stands in ${to.store} cell ${landed}, not ${to.at}`);
+  if (after[from.store][from.at] !== there) {
+    problems.push(`${step}: its own cell holds ${after[from.store][from.at]}, not ${there ?? 'nothing'}`);
+  }
+  if (!lit) problems.push(`${step}: the ${to.store}'s grid was not lit while the drag was held`);
+  const what = there ? `dropped onto ${rarityOf(there)}` : 'dropped onto an empty cell';
+  return `${step}: ${rarityOf(id)} from ${from.store} cell ${from.at} to ${to.store} cell ${landed}, ${what}, `
+    + `the grid ${lit ? 'lit' : 'dark'}, ${countShifted(before, after, id, there ?? '')} others moved`;
+}
+
+/** A drag within the inventory onto an empty cell (the hole the drag to the stash left). */
+async function moveWithin(lab: Lab, problems: string[]): Promise<string> {
+  const [from, to] = REPLACED_CELLS;
+  return dragCell(lab, 'a drag within the inventory onto an empty cell', { store: 'inventory', at: from },
+    { store: 'inventory', at: to }, problems);
+}
+
+/** Drags onto an item: within the inventory (the two swap), and from the stash while the inventory has room (the
+ *  two exchanged). */
+async function swapOnto(lab: Lab, problems: string[]): Promise<string[]> {
+  const [swapFrom, swapTo] = SWAPPED_CELLS;
+  const [stashFrom, inventoryTo] = EXCHANGED_CELLS;
+  return [
+    await dragCell(lab, 'a drag within the inventory onto an item', { store: 'inventory', at: swapFrom },
+      { store: 'inventory', at: swapTo }, problems, 'drag-within'),
+    await dragCell(lab, 'a drag from the stash onto an inventory item', { store: 'stash', at: stashFrom },
+      { store: 'inventory', at: inventoryTo }, problems),
+  ];
+}
+
+/** A stash item Shift-right-clicked: it goes to the inventory's first free cell (the hole the drags left). */
 async function sendBack(lab: Lab, problems: string[]): Promise<string> {
   const before = await gridsNow(lab);
   const id = before.stash[SENT_BACK_CELL];
@@ -188,23 +273,33 @@ async function reload(lab: Lab, problems: string[]): Promise<string> {
   return `loaded again: ${countShifted(before, after, '')} items moved`;
 }
 
+/** how many commons of level 1 are rolled for one weaker than every planted item before giving up */
+const WEAKEST_TRIES = 50;
+
+/** A common of level 1 that ranks below every one of `others` (its stats roll at random, so rolled till it does). */
+function weakerThanAll(others: Item[]): Item {
+  for (let attempt = 0; attempt < WEAKEST_TRIES; attempt++) {
+    const rolled = makeItem({ slot: 'ring', rarity: 'common', cls: G.player.cls, ilvl: 1 });
+    const candidate = { ...rolled, id: 'lab-cells-weakest' };
+    if (others.every((it) => byValue(it, candidate) < 0)) return candidate;
+  }
+  throw new Error(`storecells: no common of level 1 in ${WEAKEST_TRIES} ranked below every planted item`);
+}
+
 /** Spoils banked into two full stores: the weakest of everything let go, the newcomer in its cell, the rest still. */
 async function bankIntoFull(lab: Lab, problems: string[]): Promise<string> {
   const profile = G.profile;
   profile.inventory = planted(RUN.stores.inventory, 'full-carried');
-  // (planted items of one rarity and level tie in worth, so one is made weaker than all: a common of level 1)
-  const weakest = { ...makeItem({ slot: 'ring', rarity: 'common', cls: G.player.cls, ilvl: 1 }), id: 'lab-cells-weakest' };
-  profile.inventory[WEAKEST_CELL] = weakest;
   profile.stash = planted(RUN.stores.stash, 'full-kept');
+  // (planted items of one rarity and level tie in worth, so one is made weaker than all)
+  const weakest = weakerThanAll([...profile.inventory, ...profile.stash]);
+  profile.inventory[WEAKEST_CELL] = weakest;
   // (the cells as a load lays them out, saved: a save with none from main's side is laid out the same)
   saveProfile(profile);
   G.profile = loadProfile(profile.classId);
   const before = await gridsNow(lab);
   const spoil = { ...makeItem({ slot: 'chest', rarity: 'ultimate', cls: G.player.cls, ilvl: 5 }), id: 'lab-cells-spoil' };
   const stored = [...G.profile.inventory, ...G.profile.stash];
-  if (stored.some((it) => it.id !== weakest.id && byValue(it, weakest) >= 0)) {
-    throw new Error('storecells: the planted weakest item is not weaker than every other');
-  }
   const weakestStore: StoreName = 'inventory';
   const weakestCell = before[weakestStore].indexOf(weakest.id);
   const placed = bankItems(G.profile, [spoil]);
@@ -237,6 +332,7 @@ function countShifted(before: Record<StoreName, Grid>, after: Record<StoreName, 
 /** The moves each way, a load and a bank, each read off both grids as drawn. */
 export async function storeCells(lab: Lab, options: StoreCellsOptions): Promise<Report> {
   await lab.setup(options.fixture);
+  moments.length = 0;
   // (the set-up starts a run: the chest is the village's)
   if (G.mode !== 'menu') await toLobby(lab);
   const flag = (menus as Record<string, unknown>).STORE_CELLS as { kept: boolean } | undefined;
@@ -252,7 +348,9 @@ export async function storeCells(lab: Lab, options: StoreCellsOptions): Promise<
   const lines: string[] = [];
   try {
     lines.push(await dragToStash(lab, problems));
+    lines.push(await moveWithin(lab, problems));
     lines.push(await sendBack(lab, problems));
+    lines.push(...await swapOnto(lab, problems));
     lines.push(await reload(lab, problems));
     lines.push(await bankIntoFull(lab, problems));
   } finally {
@@ -260,7 +358,7 @@ export async function storeCells(lab: Lab, options: StoreCellsOptions): Promise<
     closeChest(turned);
   }
   const text = lines.join('\n');
-  if (!options.canary) return { text, problems };
+  if (!options.canary) return { text, problems, moments: moments.splice(0) };
   const caught = problems.some((problem) => problem.startsWith('a drag to the stash'));
   return {
     text: `${text}\ncanary (the grids sorted by rarity): ${problems.length} problems`,
