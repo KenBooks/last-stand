@@ -48,7 +48,12 @@ function morphChildren(target: ParentNode, desired: ParentNode): void {
           continue;
         }
         // (SVGs are cached by element identity in `svgArt.ts`: replace when content differs rather than mutating)
-        if (a.namespaceURI !== SVG_NS) {
+        // A comparison owns a second panel, while a single equipped card
+        // owns a keyed list of stats. Reusing one as the other can leave
+        // an old empty-slot message painted over the next item's name.
+        const sameLayout = a.classList.contains('tt-cards') === b.classList.contains('tt-cards')
+          && a.hasAttribute('data-kit-keyed') === b.hasAttribute('data-kit-keyed');
+        if (sameLayout && a.namespaceURI !== SVG_NS) {
           syncAttributes(a, b);
           morphChildren(a, b);
           b.remove();
