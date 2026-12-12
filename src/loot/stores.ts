@@ -134,6 +134,18 @@ export function putInCell(cells: Cells, id: string, at: number): Cells {
   return next;
 }
 
+/** `cells` with the item in cell `from` put in cell `to` (a drag within the grid): onto an item, the two swap cells;
+ *  onto an empty cell, it goes there and leaves its own empty. Every other cell as it was; out of range, or `from`
+ *  empty, nothing changes. */
+export function swapCells(cells: Cells, from: number, to: number): Cells {
+  const inRange = (at: number): boolean => at >= 0 && at < cells.length;
+  if (!inRange(from) || !inRange(to) || from === to || cells[from] === null) return cells;
+  const next = cells.slice();
+  next[to] = cells[from];
+  next[from] = cells[to];
+  return next;
+}
+
 /** Each cell's item (null: empty), as the store's grid draws it. */
 export function itemsByCell(items: readonly Item[], cells: Cells): (Item | null)[] {
   const byId = new Map(items.map((it) => [it.id, it]));

@@ -14,7 +14,10 @@ import { WAVES } from '../data/waves';
 import { CLASSES } from '../data/classes/index';
 import { rarityOf, rarityIndex, itemPower, byValue, isTwoHanded, OFFHAND_WEAPON } from '../loot/items';
 import { SKILL_KEYS } from '../loot/loadout';
-import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, isFull, moveItem, resetProfile, slotsFor, storeOf } from '../loot/profile';
+import { cellsOf, equipItem, unequip, discard, discardEquipped, exchangeItems, handsOf, isFull, moveItem, placeWithin, resetProfile, roomOf, slotToWear, slotsFor, storeOf, swapWorn } from '../loot/profile';
+import { placesOff, slotToSwap } from '../loot/wear';
+import { floatText } from './floaters';
+import { tradeLocked } from '../loot/trade';
 import { itemsByCell, otherStore, type StoreId } from '../loot/stores';
 import { throwItem, floorAt, floorOpen, previewDrop } from '../game/groundItems';
 import { saveSlot } from '../loot/saveSlots';
@@ -417,12 +420,16 @@ export function initMenus(h: MenuHooks): void {
       e.preventDefault();
       const onto = itemUnder(e.target);
       if (!drag || !takesDrop(into, onto)) return;
-      // (an empty cell let go on is where it goes; anywhere else, the first free)
+      // (onto an item: the two swap, in one store or across the two; onto an empty cell, there; anywhere else on the
+      // grid, the first free cell)
       const at = cellUnder(e.target);
-      if (drag.from === 'equip') unequip(G.profile, drag.slot, into, at);
-      else if (onto && isFull(G.profile, into)) {
-        if (STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
+      if (drag.from === into) placeWithin(G.profile, drag.item.id, onto, at);
+      else if (drag.from === 'equip') {
+        const wearing = onto ? swapSlot(onto) : null;
+        if (onto && wearing) equipItem(G.profile, onto, wearing, { dropped: drag.slot, spare: spareOf(onto) });
+        else unequip(G.profile, drag.slot, into, at);
       }
+      else if (onto && STORE_EXCHANGE.on) exchangeItems(G.profile, drag.item.id, onto);
       else moveItem(G.profile, drag.item.id, into, at);
       sfx.click();
       endDrag();
@@ -877,12 +884,17 @@ function makeEquipSlot(slot: Slot): EquipSlot {
   };
   const label = SLOT_INFO[slot].label;
   // a slot takes the items that fit it (a one-handed weapon also fits a dual-wielder's off-hand)
-  const fits = (): boolean => !!drag && drag.from !== 'equip' && slotsFor(G.profile, drag.item).includes(slot);
+  const fits = (): boolean => takesSlot(slot);
   d.addEventListener('dragover', (e) => { if (fits()) { e.preventDefault(); d.classList.add('over'); } });
   d.addEventListener('dragleave', () => d.classList.remove('over'));
   d.addEventListener('drop', (e) => {
     e.preventDefault();
-    if (drag && fits()) { newIds.delete(drag.item.id); equipItem(G.profile, drag.item.id, slot); sfx.click(); endDrag(); changed(); }
+    if (!drag || !fits()) return;
+    if (drag.from === 'equip') swapWorn(G.profile, drag.slot, slot);
+    else { newIds.delete(drag.item.id); equipItem(G.profile, drag.item.id, slot, { spare: spareOf(drag.item.id) }); }
+    sfx.click();
+    endDrag();
+    changed();
   });
   bindSlotFocus(d, slot);
   // (taken off into the inventory, which shows with it anywhere: before the stash was split, it came off at the chest
@@ -899,7 +911,8 @@ function makeEquipSlot(slot: Slot): EquipSlot {
       ? `In the off-hand its damage bonus (the implicit) counts at ${OFFHAND_WEAPON * 100}%<br>${how()}` : how() };
   });
   const doUnequip = () => {
-    if (!state.item || isFull(G.profile, 'inventory')) return;
+    if (!state.item) return;
+    if (isFull(G.profile, 'inventory')) { sayFull('Inventory full'); return; }
     unequip(G.profile, slot);
     hideTooltip();
     sfx.click();
@@ -1095,13 +1108,84 @@ const STORES: StoreId[] = ['inventory', 'stash'];
 /** Whether the stash's chest is open and its grid shows under the inventory. */
 const atChest = (): boolean => panelsOpen() === 'chest';
 
-/** Whether the item dragged now may be let go on `store`'s grid: worn gear taken off, or an item of the other store
- *  (the stash's grid takes drops at the chest alone, where it shows). A full store takes one only onto an item of its
- *  own (`onto`, its id; none: anywhere on the grid, as its glow while a drag is held asks), the two exchanged. */
+/** Whether the item dragged now may be let go on `store`'s grid: worn gear taken off, an item of the other store
+ *  (the stash's grid takes drops at the chest alone, where it shows), or an item of its own put in another cell
+ *  (`rearranges`). A full store takes one from the other only onto an item of its own (`onto`, its id; none:
+ *  anywhere on the grid, as its outline while a drag is held asks: the grids that take it are lit, not each cell,
+ *  as every cell of the item's own store does), the two exchanged. */
 function takesDrop(store: StoreId, onto?: string | null): boolean {
-  if (!drag || (store === 'stash' && !atChest()) || drag.from === store) return false;
+  if (!drag || (store === 'stash' && !atChest())) return false;
+  if (drag.from === store) return rearranges(onto);
+  if (drag.from === 'equip' && onto && swapSlot(onto)) return true;
   if (!isFull(G.profile, store)) return true;
-  return drag.from !== 'equip' && onto !== null;
+  return drag.from !== 'equip' && onto !== null && onto !== undefined;
+}
+
+/** whether worn gear dragged onto a stored piece (or to the other hand) swaps with it (`lab wearswaps --canary`:
+ *  off, as before, which its first step must catch) */
+export const WORN_SWAPS = { on: true };
+
+/** The slot the stored item `onto` is put on in when worn gear dragged now is let go onto it, so the two change
+ *  places, the worn one into its cell and a full store taking it (from the owner: "we need swap without free slot,
+ *  users complained"; taken off into the first free cell, a full inventory refused it): its own slot, or the hand
+ *  whose wearing takes the dragged one off (a worn shield onto a two-hander, a worn two-hander onto a shield). Null:
+ *  none, or the store hasn't the room for all it takes off (`wears`). */
+function swapSlot(onto: string): Slot | null {
+  if (!drag || drag.from !== 'equip' || !WORN_SWAPS.on || tradeLocked.has(onto)) return null;
+  const item = [...G.profile.inventory, ...G.profile.stash].find((it) => it.id === onto);
+  const slot = item ? slotToSwap(G.profile.equipped, drag.slot, item, handsOf(G.profile)) : null;
+  return item && slot && wears(item, slot) ? slot : null;
+}
+
+/** Whether the stored `item` put on in `slot` goes on: it fits the slot, and there's room for what it takes off
+ *  (a two-hander over a one-hander and a shield takes two off: the item's cell and a free one, of its own store or
+ *  the open other: `spareOf`). */
+function wears(item: Item, slot: Slot): boolean {
+  const store = storeOf(G.profile, item.id);
+  const hands = handsOf(G.profile);
+  if (!store || tradeLocked.has(item.id) || !hands.slotsFor(item).includes(slot)) return false;
+  const spare = spareOf(item.id);
+  const own = roomOf(G.profile, store);
+  return placesOff(G.profile.equipped, item, slot, hands, own, spare && roomOf(G.profile, spare)) !== null;
+}
+
+/** The other store a second piece taken off for the stored item `id` may go to, where it's open (from the owner:
+ *  "should only move to stash if stash is open"): an item of the stash's puts it in the inventory, always open;
+ *  an item of the inventory's in the stash only at the chest, where it shows. */
+function spareOf(id: string): StoreId | undefined {
+  const store = storeOf(G.profile, id);
+  if (store === 'stash') return 'inventory';
+  return store === 'inventory' && atChest() ? 'stash' : undefined;
+}
+
+/** What's full where a stored item can't go on for want of a cell: its store, and the open other one. */
+function fullFor(it: Item): string {
+  const store = storeOf(G.profile, it.id) ?? 'inventory';
+  return spareOf(it.id) ? 'Inventory and stash full' : `${titled(store)} full`;
+}
+
+/** A store's name as a message begins with it. */
+const titled = (store: StoreId): string => store[0].toUpperCase() + store.slice(1);
+
+/** whether a click refused for want of a cell says so over the hero (`lab wearswaps --canary silent`: off, as
+ *  before, which its click steps must catch) */
+export const SAY_FULL = { on: true };
+
+/** `text` said over the hero, as the floor says a pickup with no room (`Inventory full`, `game/groundItems.ts`;
+ *  from the owner, of a worn piece clicked with the inventory full: "need a message"). */
+function sayFull(text: string): void {
+  if (!SAY_FULL.on) return;
+  floatText(G.player.pos.x, 2.6, G.player.pos.z, text, 'info', '#ffcf70');
+  // (the knock a skill not ready gives: a soft no)
+  sfx.denied('cooldown');
+}
+
+/** Whether the item dragged now, let go on its own store's grid onto `onto` (an item's id; null or none: an empty
+ *  cell or a gap), moves there: onto another item (the two swap cells) or an empty cell, while the grid draws the
+ *  cells (not under a stat filter, whose order isn't theirs). */
+function rearranges(onto?: string | null): boolean {
+  if (!drag || !STORE_CELLS.kept || filterSet() || onto === drag.item.id) return false;
+  return true;
 }
 
 /** whether an item let go onto an item of the other store exchanges them (`lab ui --states storesExchange --canary`
@@ -1187,10 +1271,19 @@ function stashCell(it: Item): HTMLElement {
   d.firstElementChild?.setAttribute('data-kit-svg', iconMarkup);
   bindSlotFocus(d, it.slot);
   bindTooltip(d, () => ({ ...itemTooltip(it)(), foot: cellFoot(it) }));
-  const equip = () => { newIds.delete(it.id); equipItem(G.profile, it.id); hideTooltip(); sfx.click(); changed(); };
+  const equip = () => {
+    if (!wears(it, slotToWear(G.profile, it))) { sayFull(fullFor(it)); return; }
+    newIds.delete(it.id);
+    equipItem(G.profile, it.id, undefined, { spare: spareOf(it.id) });
+    hideTooltip();
+    sfx.click();
+    changed();
+  };
   const throwOut = () => { newIds.delete(it.id); toss(discard(G.profile, it.id)); };
   // (at the chest: to the other store, or nothing where it's full; the touch sheet's Move says which)
   const move = () => {
+    const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
+    if (isFull(G.profile, into)) { sayFull(`${titled(into)} full`); return; }
     if (!moveItem(G.profile, it.id)) return;
     newIds.delete(it.id);
     hideTooltip();
@@ -1202,7 +1295,8 @@ function stashCell(it: Item): HTMLElement {
     if (isTouch() && exchangeFrom(it)) return;
     if (isTouch()) {
       const dropIt = throwsAllowed() ? () => { throwOut(); sfx.salvage(); changed(); } : null;
-      openItemSheet(it, true, 'Equip', equip, dropIt, atChest() ? move : undefined);
+      openItemSheet(it, true, 'Equip', wears(it, slotToWear(G.profile, it)) ? equip : null, dropIt,
+        atChest() ? move : undefined);
       return;
     }
     if (!e.shiftKey) { equip(); return; }
@@ -1225,12 +1319,19 @@ function stashCell(it: Item): HTMLElement {
 
 /** What a store item's card says at its foot: what a click, a right-click and a drag do with it where it's shown. */
 function cellFoot(it: Item): string {
-  if (!throwsAllowed()) return 'Click, right-click or drag to equip';
-  if (!atChest()) return 'Click, right-click or drag to equip · Shift-click, or drag it onto the floor, to throw it there';
+  const equip = wears(it, slotToWear(G.profile, it)) ? 'Click, right-click or drag to equip'
+    : `Equipping it takes off two items: ${fullFor(it)}, free a slot first`;
+  return `${equip}${moveFoot(it)}`;
+}
+
+/** The rest of a store item's tooltip foot, after how it's equipped: how it moves and is thrown. */
+function moveFoot(it: Item): string {
+  if (!throwsAllowed()) return '';
+  if (!atChest()) return ' · Shift-click, or drag it onto the floor, to throw it there';
   const into = otherStore(storeOf(G.profile, it.id) ?? 'inventory');
   const move = isFull(G.profile, into) ? `your ${into} is full: drag it onto an item there to exchange them`
     : `Shift-right-click or drag to move it to your ${into}`;
-  return `Click or right-click to equip · ${move} · Shift-click, or drag it onto the floor, to throw it there`;
+  return ` · ${move} · Shift-click, or drag it onto the floor, to throw it there`;
 }
 
 // --- touch: a tapped item opens a sheet with its card and what can be done with it ----
@@ -1392,10 +1493,32 @@ function makeDraggable(el: HTMLElement, payload: ItemDrag | (() => ItemDrag | nu
     focusSlot(null);
     e.dataTransfer!.effectAllowed = 'move';
     e.dataTransfer!.setData('text/plain', got.item.id);
-    if (got.from !== 'equip') document.querySelector(`.eslot[data-slot="${got.item.slot}"]`)?.classList.add('droppable');
-    for (const store of STORES) if (takesDrop(store)) $(`#${store}`).classList.add('droppable');
+    for (const slot of document.querySelectorAll<HTMLElement>('.eslot[data-slot]')) {
+      if (takesSlot(slot.dataset.slot as Slot)) slot.classList.add('droppable');
+    }
+    for (const store of STORES) lightDrops(store);
   });
   el.addEventListener('dragend', endDrag);
+}
+
+/** Whether the item dragged now goes on in the equipment slot `slot`: a stored item that fits it with the room for
+ *  what it takes off (`wears`), or a worn one-hander moved to the other hand (a dual-wielder's, `swapWorn`). */
+function takesSlot(slot: Slot): boolean {
+  if (!drag) return false;
+  if (drag.from !== 'equip') return wears(drag.item, slot);
+  const other = G.profile.equipped[slot];
+  return WORN_SWAPS.on && drag.slot !== slot && slotsFor(G.profile, drag.item).includes(slot)
+    && (!other || slotsFor(G.profile, other).includes(drag.slot));
+}
+
+/** `store`'s grid lit while an item is dragged, where its drop is taken: the grid where any cell takes it (from the
+ *  owner: "if every cell lights up, lets light up the container instead"), else each item that does (worn gear over
+ *  a full store: the items it swaps with). */
+function lightDrops(store: StoreId): void {
+  if (takesDrop(store)) { $(`#${store}`).classList.add('droppable'); return; }
+  for (const cell of document.querySelectorAll<HTMLElement>(`#${store} .sitem[data-item]`)) {
+    if (takesDrop(store, cell.dataset.item!)) cell.classList.add('droppable');
+  }
 }
 
 // Also called from drop handlers: a re-render may remove the dragged node before 'dragend' fires.

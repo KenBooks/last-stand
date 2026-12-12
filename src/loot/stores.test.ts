@@ -2,7 +2,7 @@
 // their value in their id's number, the higher the better, so an order is easy to read off the result.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeCells, itemsByCell, keepOverInventory, otherStore, placeBanked, putInCell, splitOldStore, type Cells,
+import { arrangeCells, itemsByCell, keepOverInventory, otherStore, placeBanked, putInCell, splitOldStore, swapCells, type Cells,
   type ItemOrder } from './stores.ts';
 import type { Item } from '../types';
 
@@ -331,6 +331,29 @@ test('a move each way: the item goes where it is dropped or to the first free ce
   // and back: into the hole it left, the first free
   const back = arrangeCells([...nextInventory, moved], ['v10', null, 'v30', 'v40'], 4);
   assert.deepEqual(back, ['v10', 'v20', 'v30', 'v40']);
+});
+
+test('a drag within a grid onto an item swaps the two cells, every other cell as it was', () => {
+  assert.deepEqual(swapCells(['v1', 'v2', null, 'v4'], 0, 3), ['v4', 'v2', null, 'v1']);
+});
+
+test('a drag within a grid onto an empty cell moves the item there and leaves its own cell empty', () => {
+  assert.deepEqual(swapCells(['v1', 'v2', null, 'v4'], 1, 2), ['v1', null, 'v2', 'v4']);
+});
+
+test('a drag from an empty cell, onto its own cell or out of the grid changes nothing', () => {
+  const cells: Cells = ['v1', null, 'v3'];
+  assert.equal(swapCells(cells, 1, 0), cells);
+  assert.equal(swapCells(cells, 0, 0), cells);
+  assert.equal(swapCells(cells, 0, 3), cells);
+  assert.equal(swapCells(cells, -1, 2), cells);
+  assert.deepEqual(cells, ['v1', null, 'v3']);
+});
+
+test('swapped cells arrange as they are: the swap holds through a save', () => {
+  const list = items(1, 2, 3);
+  const swapped = swapCells(arrangeCells(list, undefined, 4), 0, 2);
+  assert.deepEqual(arrangeCells(list, swapped, 4), ['v3', 'v2', 'v1', null]);
 });
 
 test('what cells draw: each cell its item, or empty', () => {
