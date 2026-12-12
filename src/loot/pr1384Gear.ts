@@ -1,3 +1,4 @@
+// PR 1402 uses the same layout for the Ranger, with all three bow bases.
 // PR 1401 reuses this wardrobe only for the Warrior in its own preview.
 // PR 1384's wardrobe. Keep the preview's equipped items and saves. On a fresh Mage the bag and chest
 // each get 35 items, leaving five spaces in each for swapping. Remove the three bindings in profile.ts
@@ -12,10 +13,11 @@ import { saveKey } from './saveSlots';
 export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
   if (typeof location === 'undefined') return false;
   const warrior = location.hostname === 'pr-1401.ls.wellscoped.dev' && p.classId === 'warrior';
-  if (!warrior && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
+  const ranger = location.hostname === 'pr-1402.ls.wellscoped.dev' && p.classId === 'ranger';
+  if (!warrior && !ranger && location.hostname !== 'pr-1384.ls.wellscoped.dev') return false;
   const cls = CLASSES[p.classId];
   if (!cls) return false;
-  const key = saveKey(`last-stand.pr${warrior ? 1401 : 1384}-gear.${p.classId}`);
+  const key = saveKey(`last-stand.pr${ranger ? 1402 : warrior ? 1401 : 1384}-gear.${p.classId}`);
   try {
     if (!fresh && localStorage.getItem(key)) return false;
   } catch { return false; }
@@ -45,6 +47,9 @@ export function seedPr1384Gear(p: Profile, fresh: boolean): boolean {
   }
   // A second one-hander at every rarity lets the same save try dual wielding.
   if (warrior) for (let i = 0; i < RARITIES.length; i++) give('weapon', i, false, undefined, (i + 1) % 3 - i);
+  if (ranger) for (let i = 0; i < RARITIES.length; i++) {
+    for (let j = 1; j < basesFor('weapon', cls).length; j++) give('weapon', i, false, undefined, j);
+  }
   if (schools) for (let i = 0; i < RARITIES.length; i++) {
     for (let j = 1; j < schools.length; j++) give('weapon', i, false, schools[(i + j) % schools.length], j);
   }
