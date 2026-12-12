@@ -247,6 +247,11 @@ async function boot() {
   initAudio();   // resumed by the first user gesture
   await loadingStep('Raising the walls', 0.14);
   // (built on the maps' canvases as the workers paint them: nothing is drawn till all have come)
+  // The selected faces and boot detail are known before the village is built. Give
+  // their workers that time, before WebGPU starts compiling the village's pipelines.
+  const earlyDetail = RUST.backend === 'webgpu' ? heroDetailAtBoot() : null;
+  const earlyHeads = earlyDetail === null ? null : preloadHeads(earlyDetail);
+  const earlySteel = earlyHeads && textures.ready('steel').then(preloadEngraving);
   G.arena = await buildArena(scene, renderer);
   G.arena.setHour(hourNow());
   // (and its lamps' shadows of what stands still, drawn once)
@@ -254,8 +259,8 @@ async function boot() {
   initQuality();
   // (every hero's head and the engraved steel made in workers meanwhile, at the detail the heroes are built at: on a
   // phone they froze the loading screen for 4.9 s in the hero's build, "phone has freezes during loading")
-  const heads = preloadHeads(heroDetail());
-  const engraving = textures.ready('steel').then(preloadEngraving);
+  const heads = earlyHeads && earlyDetail === heroDetail() ? earlyHeads : preloadHeads(heroDetail());
+  const engraving = earlySteel ?? textures.ready('steel').then(preloadEngraving);
   // the village shown, and its programs compiled while the hero is built (game/warmup.ts)
   await loadingStep('Kindling the lamps', 0.24);
   await compileTheBiome(hasSavedClass());
@@ -419,7 +424,14 @@ async function boot() {
   // load currently selected/default hero... and then load the two others": warmed under the loading screen, a low-end
   // laptop's froze; asked for before it left, they held its wait for smooth frames 4.1 s, a task of 2.5 s in it)
   await loadingStep(firstVisit ? 'Readying the hall' : 'Warming the hearth', 0.6);
-  await warmLobby(firstVisit, loadingStep);
+  const warmingLobby = warmLobby(firstVisit, loadingStep);
+  const warmView = RUST.backend === 'webgpu' && !firstVisit;
+  if (warmView) {
+    // The first draw asks for the screen passes. Compile them alongside the material
+    // pipelines under the loading screen. The final view still goes through sceneReady.
+    updateCamera(0, G.player.pos, G.player.model.height, floorUnder(G.player));
+  }
+  await Promise.all([warmingLobby, warmView ? sceneReady(render, undefined, false) : undefined]);
   ghostsWarmed();
   const { built: fightWarmed } = warmTheRest(loadingLeft);
   if (firstVisit) void loadingLeft.then(() => want('heroes'));
