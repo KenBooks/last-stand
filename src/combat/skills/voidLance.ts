@@ -164,6 +164,9 @@ function beamMaterial(part: 'wings' | 'needle' | 'finger'): LookMaterial {
 
 /** the beam for the Rust engine (src/engine/effects.ts): its lance's axis from the vertex */
 const BEAM_HOOKS = /* wgsl */ `
+// Naga can emit a local literal vector twice when a pipeline specializes its component reads.
+const YARD_BASIS = vec2f(${Math.cos(YARD.turn)}, ${Math.sin(YARD.turn)});
+
 fn vertex_hook(v: ptr<function, Vertex>, instance: u32) {
   (*v).c0 = vec4f(normalize((*v).axis_y), 0.0);
   if (m.c[0].z < 0.5) {
@@ -201,8 +204,7 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   if (m.c[2].x > 0.5) {
     // yardClearance at this fragment. A distant fence mustn't dim the entire beam.
     let delta = in.world.xz - vec2f(${YARD.x}, ${YARD.z});
-    let basis = vec2f(${Math.cos(YARD.turn)}, ${Math.sin(YARD.turn)});
-    let local = vec2f(dot(delta, vec2f(basis.x, -basis.y)), dot(delta, basis.yx));
+    let local = vec2f(dot(delta, vec2f(YARD_BASIS.x, -YARD_BASIS.y)), dot(delta, YARD_BASIS.yx));
     let inside = vec2f(${YARD.halfX}, ${YARD.halfZ}) - abs(local);
     fade *= smoothstep(-${YARD_FADE}, 0.0, min(inside.x, inside.y));
   }
