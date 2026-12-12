@@ -1,8 +1,17 @@
 // The stalls' analysis and report (tools/stalls): a made-up trace and recording, each piece put on the page's clock.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, scriptName, selfTimes, shortName, threadNames, underOf } from '../analyze.mjs';
+import { analyze, barOf, scriptName, selfTimes, shortName, threadNames, underOf } from '../analyze.mjs';
 import { measureText, roundsText, summaryText } from '../report.mjs';
+
+test('loading progress accumulates across frames and still detects a pause and reversal', () => {
+  const frames = Array.from({ length: 101 }, (_, i) => ({ at: i * 7, bar: i * 0.0003 }));
+  assert.equal(barOf(frames).still, 14);
+  frames.push({ at: 2700, bar: 0.03 }, { at: 2707, bar: 0.02 });
+  const { still, back } = barOf(frames);
+  assert.equal(still, 2007);
+  assert.ok(Math.abs(back - 0.01) < 1e-6);
+});
 
 const MARK = 'stalls:start';
 /** the GPU process's main thread, and the page's renderer */
