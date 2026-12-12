@@ -535,7 +535,8 @@ export function bootText(measure, { links = false } = {}) {
     ...runStallLines(findings),
     ...findings.steps.flatMap((step) => bootStepLines(step, { links })),
   ];
-  if (!findings.clockFound) lines.push('  (the page\'s mark is missing from the trace: no step\'s work)');
+  if (findings.bootTime) lines.push('  (page timings only, GPU waits and pipeline budgets unmeasured)');
+  else if (!findings.clockFound) lines.push('  (the page\'s mark is missing from the trace: no step\'s work)');
   return lines.join('\n');
 }
 

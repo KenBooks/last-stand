@@ -11,7 +11,7 @@ import { MOST_GPU_WAIT_MS } from './gpuWaits.mjs';
 
 /** the options a switch is (`--name`, `--name=false`); every other takes a value (`--name value`, `--name=value`) */
 const SWITCHES = new Set([
-  'headed', 'touch', 'perf', 'js', 'angle', 'dawn', 'builds', 'passes', 'paints', 'links', 'film', 'film-logo', 'film-boot', 'cold-return', 'restart', 'covered',
+  'headed', 'touch', 'perf', 'js', 'angle', 'dawn', 'builds', 'passes', 'paints', 'links', 'film', 'film-logo', 'film-boot', 'boot-time', 'cold-return', 'restart', 'covered',
   'warm-behind', 'change-hero', 'return', 'stale-wind',
   'help',
 ]);
@@ -77,6 +77,8 @@ const HELP = {
     + 'stalled by the GPU busy elsewhere (0 by default)'],
   'stall-lobby': ['ms', 'boot: each of the lobby\'s frames held up this long for a second after its reveal, the '
     + 'canary of its frames a second (0 by default)'],
+  'boot-time': ['', 'boot: time both visits through the lobby reveal without a browser trace or starting a fight. '
+    + 'No GPU wait or pipeline budgets are checked.'],
   'cold-return': ['', 'boot: the first visit leaves without pressing Start, so the return finds its maps kept and the '
     + 'fight\'s programs not in the GPU\'s cache (a visit that never fought, a deploy that changed a shader)'],
   covered: ['', 'boot: the window minimised from the navigation till the lobby is revealed, as a player who looks '
@@ -234,6 +236,7 @@ export function readOptions(argv) {
     links: written.links === true,
     before: beforeOf(written.before),
     read: beforeOf(written.read),
+    bootTime: written['boot-time'] === true,
     coldReturn: written['cold-return'] === true,
     restart: written.restart === true,
     covered: written.covered === true,
@@ -245,6 +248,11 @@ export function readOptions(argv) {
     filmLogo: written['film-logo'] === true,
     help: written.help === true,
   };
+  if (options.bootTime && (options.scenario !== BOOT || options.js || options.angle || options.dawn || options.links
+      || options.film || options.plantGpuWait || options.warmBehind || options.changeHero
+      || written['most-gpu-wait'] !== undefined || written['most-built'] !== undefined)) {
+    throw new Error('stalls: --boot-time requires a boot without trace, film, GPU budgets or follow-up scenarios');
+  }
   const own = [BOOT, WEBGPU_CACHE, AUTOPLAY];
   if (!SCENARIOS[options.scenario] && !own.includes(options.scenario)) {
     throw new Error(`stalls: no scenario ${options.scenario} (${[...Object.keys(SCENARIOS), ...own].join(', ')})`);

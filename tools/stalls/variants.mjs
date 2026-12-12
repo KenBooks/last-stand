@@ -7,6 +7,21 @@ function returningMage() {
   document.cookie = 'last-stand-class=mage; path=/';
 }
 
+/** The first answer from each worker, timed from construction. Allows a boot to tell the wait for
+ * a hero's geometry from the wait for the driver's pipelines. Read with --read window.__workers. */
+function workerTimes() {
+  const workers = window.__workers = [];
+  window.Worker = class extends Worker {
+    constructor(url, options) {
+      const start = performance.now();
+      super(url, options);
+      const job = { script: String(url).split('/').pop(), start };
+      workers.push(job);
+      this.addEventListener('message', () => { job.end = performance.now(); }, { once: true });
+    }
+  };
+}
+
 /** WebGL2 program waits, from link to the driver's answer. The reads here are the game's own, never an
  * extra status query that could itself stall the page. Read with --read "window.__links". */
 function linksTold() {
@@ -640,6 +655,7 @@ export const VARIANTS = {
   linksTold: { script: linksTold },
   noParallelCompile: { script: noParallelCompile },
   returningMage: { script: returningMage },
+  workerTimes: { script: workerTimes },
   plantBuilt: { script: plantBuilt, arg: 2 },
   builtAtOnceTold: { script: builtAtOnceTold },
   builtAsideTold: { script: builtAsideTold },
