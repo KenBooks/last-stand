@@ -63,4 +63,5 @@ export const WHATS_NEW: readonly string[] = [
   '2026-12-12 1389 Music streams as it plays: a first visit downloads half as much',
   '2026-12-12 1390 A fight on our server goes on when the server restarts',
   '2026-12-12 1391 The room goes on when its host leaves: another player hosts it',
+  '2026-12-12 1394 Items stay where you put them: moving or banking no longer sorts them',
 ];
