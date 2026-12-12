@@ -55,6 +55,9 @@ export const CARDS: Sheet = [
       border: mix(cardColour(element), 0.6, '#000000') }),
   },
   { at: '.tt-icon svg', picture: [44, 44] },
+  // A long unequip hint can make the tooltip wider than the card. Give the
+  // name only the space left in the header after the fixed icon and gap.
+  { at: '.tt-head .tt-name', box: { basis: 0, grow: 1, minWidth: 0 } },
   { at: '.tt-name', text: { face: 'display', size: 17, weight: 700 } },
   { at: '.tt-name[style*="color"]', text: (element) => ({ face: 'display', size: 17, weight: 700,
     color: inlineColour(element) }) },
