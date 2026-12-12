@@ -17,6 +17,8 @@ import { heroDetail } from '../../../src/entities/models/armor';
 import { Player } from '../../../src/entities/player';
 import { chooseLooks, lookHead, pickLook, profileLook, readyLook } from '../../../src/game/looks';
 import { basesFor, gearOf, makeItem } from '../../../src/loot/items';
+import { itemIconImage } from '../../../src/ui/itemIcons';
+import type { Item } from '../../../src/types';
 import { loadProfile } from '../../../src/loot/profile';
 import { saveSlot } from '../../../src/loot/saveSlots';
 import { lateCompiles, programsCompiledInGame } from '../../../src/core/shaders';
@@ -28,6 +30,7 @@ export interface HeroLooksOptions {
   switches?: boolean;
   headwear?: boolean;
   wardrobe?: boolean;
+  jewelry?: boolean;
   /** plant the faults the measure is for: each must be caught */
   canary?: boolean;
 }
@@ -385,16 +388,34 @@ async function headwear(lab: Lab, ids: string[]): Promise<Report> {
   return { text: lines.join('\n'), problems, moments };
 }
 
+/** Inset the icon drawn from the very same item, including its rarity. */
+async function iconOn(tile: Tile, item: Item): Promise<void> {
+  const canvas = document.createElement('canvas');
+  canvas.width = tile.width;
+  canvas.height = tile.height;
+  const ctx = canvas.getContext('2d')!, shot = new Image(), icon = new Image();
+  shot.src = tile.png;
+  icon.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(itemIconImage(item, 144));
+  await Promise.all([shot.decode(), icon.decode()]);
+  ctx.drawImage(shot, 0, 0);
+  const size = Math.round(canvas.width * 0.26);
+  ctx.fillStyle = '#151219';
+  ctx.fillRect(6, canvas.height - size - 6, size, size);
+  ctx.drawImage(icon, 6, canvas.height - size - 6, size, size);
+  tile.png = canvas.toDataURL('image/png');
+}
+
 /** Render the same mounts from the same angles on both sides of an A/B.
  * Walk every base, going through inventory data even for jewellery. */
-async function wardrobe(lab: Lab): Promise<Report> {
+async function wardrobe(lab: Lab, jewelry: boolean): Promise<Report> {
   const id = 'mage', cls = CLASSES[id];
   const scene = studio(true), player = lab.player;
   if (player.cls.id !== id) throw new Error('use --class mage with --wardrobe');
   const root = player.model.root, home = root.parent, j = player.model.joints!, original = player.gear;
   const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
   const slots = ['weapon', 'offhand', 'head', 'chest', 'hands', 'amulet', 'ring'] as const;
-  const sets = Math.max(...slots.map(slot => basesFor(slot, cls).length));
+  const rarities = ['legendary', 'ascendant', 'ultimate', 'epic', 'rare', 'magic'] as const;
+  const sets = jewelry ? rarities.length : Math.max(...slots.map(slot => basesFor(slot, cls).length));
   const frame = (joint: Node, x: number, y: number, z: number, size: number) => {
     const centre = joint.getWorldPosition(new Vec3()).add(new Vec3(x, y, z));
     const half = new Vec3(size, size, size);
@@ -403,11 +424,15 @@ async function wardrobe(lab: Lab): Promise<Report> {
   try {
     for (let i = 0; i < sets; i++) {
       const entries = slots.map(slot => {
-        const bases = basesFor(slot, cls), base = bases[i % bases.length];
-        return [slot, makeItem({ cls, slot, base, school: slot === 'weapon' ? 'arcane' : undefined })] as const;
+        const bases = basesFor(slot, cls);
+        const base = jewelry && slot === 'chest' ? 'Robes' : jewelry && slot === 'head' ? (i < 4 ? 'Mask' : 'Hood') : bases[i % bases.length];
+        const rarity = jewelry && (slot === 'amulet' || slot === 'ring') ? rarities[i] : 'common';
+        return [slot, makeItem({ cls, slot, base, rarity, school: slot === 'weapon' ? 'arcane' : undefined })] as const;
       });
       const names = entries.map(([, item]) => item.base);
-      player.gear = gearOf(cls, Object.fromEntries(entries));
+      const equipped = Object.fromEntries(entries);
+      if (jewelry) { delete equipped.weapon; delete equipped.offhand; }
+      player.gear = gearOf(cls, equipped);
       player.model.setGear?.(player.gear);
       await lab.step(12);
       player.heroAsOne.pause();
@@ -415,15 +440,23 @@ async function wardrobe(lab: Lab): Promise<Report> {
       root.updateMatrixWorld(true);
       const { triangles, meshes } = countsOf(root);
       const counts = `${triangles.toLocaleString('en')} triangles in ${meshes} meshes`;
-      lines.push(names.join(' / ') + ': ' + counts);
-      const { tiles, least } = await shoot(lab, scene, [
+      lines.push((jewelry ? [rarities[i], names[2], names[5], names[6]] : names).join(' / ') + ': ' + counts);
+      const { tiles, least } = await shoot(lab, scene, jewelry ? [
+        { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.193, 0.13, 0.179), [0, 0, 1]) },
+        { name: 'Collar', camera: cameraOn(frame(j.chest, 0, 0.198, 0.11, 0.184), [-0.86, 0.39, 0.68]) },
+        { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.104, 0, 0.089), [1, -0.1, 0.18]) },
+      ] : [
         { name: names[0], camera: cameraOn(figureBox(player).expandByScalar(0.17), [0.16, 0.06, 1]) },
         { name: names[5], camera: cameraOn(frame(j.chest, 0, 0.11, 0.13, 0.22), [0, 0, 1]) },
         { name: names[6], camera: cameraOn(frame(j.handL, 0, -0.096, 0, 0.105), [1, -0.1, 0.18]) },
         { name: names[1], camera: cameraOn(frame(j.hips, 0.155, -0.12, -0.09, 0.263), [0.72, 0.05, -1]) },
       ]);
+      if (jewelry) {
+        await iconOn(tiles[0], equipped.amulet);
+        await iconOn(tiles[2], equipped.ring);
+      }
       if (least < 0.02) problems.push(names[0] + ': empty view');
-      moments.push({ label: names[3], tiles, notes: [counts, ...names] });
+      moments.push({ label: jewelry ? names[5] : names[3], tiles, notes: jewelry ? [counts, rarities[i], names[2], names[6]] : [counts, ...names] });
       home?.add(root);
       player.heroAsOne.resume();
     }
@@ -438,8 +471,9 @@ async function wardrobe(lab: Lab): Promise<Report> {
 
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
 export async function heroLooks(lab: Lab, options: HeroLooksOptions): Promise<Report> {
-  await lab.setup(options.wardrobe ? { view: 'third' } : {});
-  if (options.wardrobe) return wardrobe(lab);
+  const jewelry = !!options.jewelry;
+  await lab.setup(options.wardrobe || jewelry ? { view: 'third' } : {});
+  if (options.wardrobe || jewelry) return wardrobe(lab, jewelry);
   if (options.headwear) return headwear(lab, options.classes ?? [...CLASS_IDS]);
   if (options.switches) return timeSwitches(lab, options.classes ?? [...CLASS_IDS]);
   const scene = studio(true);
