@@ -13,14 +13,27 @@ export interface TrackDef {
 
 export const TRACKS: Record<TrackId, TrackDef> = {
   // (one 70 s period of the piece, from its first beat to where its start comes back: it played it again)
-  'quiet-beginnings': { loop: [3.3156, 73.318] },
+  'quiet-beginnings': { loop: [3.315601, 73.317959] },
   // (an intro, then a section of 104 beats that came back twice: the intro once, the section looped)
-  'shadowed-dusk': { loop: [28.3119, 75.5877] },
+  'shadowed-dusk': { loop: [28.311882, 75.58771] },
   // (looped from 9.5 s back from where the music comes back to sound so, 67.9 s on; its ending cut)
-  'sunlit-battle': { loop: [11.9592, 79.8399] },
+  'sunlit-battle': { loop: [11.959229, 79.839864] },
   // (nothing in it comes back: looped whole, from its last downbeat before its fade to its first)
-  'crypt-motif': { loop: [2.7119, 106.6937] },
+  'crypt-motif': { loop: [2.711882, 106.693741] },
 };
+
+/** A track's chunks, as `npm run music -- make` lays them out (`src/audio/music/<id>/chunks.json`, the chunks beside
+ *  it): Opus in WebM at `rate`, each holding its span of the track and `pad` frames of the music either side, which
+ *  the player crossfades `fade` frames of at each join, centred on it. */
+export interface ChunkManifest {
+  rate: number;
+  pad: number;
+  fade: number;
+  /** the loop's first frame and the frame past its last, each a join (`TRACKS`' loop, lined up to the sample) */
+  loop: [number, number];
+  /** each chunk's span [from, to) in the track's frames, in playing order: the intro's, then the loop's */
+  chunks: [number, number][];
+}
 
 /** how the music fades where it plays (s): in from silence, and out to it */
 export interface Fade {

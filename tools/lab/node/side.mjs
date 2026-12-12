@@ -15,6 +15,7 @@ import { exportedTreePaths, packagesRoot } from './commits.mjs';
 import { compileError, labError } from './errors.mjs';
 import { isRefusedLine, ProductionGuard } from './production.mjs';
 import { mapsCodeOf } from './mapsCode.mjs';
+import { refuseOpus } from './opusRefused.mjs';
 import { watchLayers } from './layers.mjs';
 import { probeFiles } from './probeFiles.mjs';
 import { writeHeapSnapshot } from './pageHeap.mjs';
@@ -113,9 +114,11 @@ async function warmAll(mostMs) {
  * opens on the hero selection screen, its other heroes warmed after the loading screen leaves, and it's cold too.
  * Every page is at the game's plain address, as a player's is: the game has one
  * renderer (the Rust engine, `src/engine`), and no address asks for another; but `hdr`, a page booted at `?hdr=1`,
- * its canvas made in extended range as the engine starts (src/core/hdr.ts: a canvas is configured once).
+ * its canvas made in extended range as the engine starts (src/core/hdr.ts: a canvas is configured once); and
+ * `noOpus`, a browser whose decoder refuses Opus from the page's first script (`opusRefused.mjs`: Safari's before
+ * 17.4), so the music meets it as it boots.
  */
-export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false, hdr: false });
+export const LAB_BOOT = Object.freeze({ quality: null, cold: false, first: false, hdr: false, noOpus: false });
 
 /** the cookie that chose the village while it was a beta a player opted into: the game reads none now, and it is set
  *  for an `--ab` side from before the village was the only lobby, whose page boots the village by it */
@@ -129,6 +132,7 @@ export function bootOf(options) {
     cold: first || Boolean(options.cold),
     first,
     hdr: Boolean(options.hdr),
+    noOpus: Boolean(options['no-opus']),
   };
 }
 
@@ -138,13 +142,15 @@ export function bootText(boot) {
   const at = boot.quality ? ` at ${boot.quality}` : '';
   const kind = boot.first ? ', a first visit' : boot.cold ? ', cold' : '';
   const hdr = boot.hdr ? ', in HDR' : '';
-  return `${at}${kind}${hdr}`;
+  const opus = boot.noOpus ? ', without Opus' : '';
+  return `${at}${kind}${hdr}${opus}`;
 }
 
 /** Whether two boots are the same. */
 function sameBoot(a, b) {
   const alike = a.quality === b.quality && a.cold === b.cold;
-  return alike && Boolean(a.first) === Boolean(b.first) && Boolean(a.hdr) === Boolean(b.hdr);
+  const sameKind = Boolean(a.first) === Boolean(b.first) && Boolean(a.hdr) === Boolean(b.hdr);
+  return alike && sameKind && Boolean(a.noOpus) === Boolean(b.noOpus);
 }
 /** how much of a failed script's answer is said (Vite's message of what wouldn't compile, the start of it) */
 const FAILED_ANSWER_CHARS = 600;
@@ -778,7 +784,7 @@ export class Side {
    * side's (each after `prefix`), booted as `how` asks: at its `quality`, set as the player's setting.
    */
   async openPageIn(context, heroClass, prefix, how = LAB_BOOT) {
-    const { quality, cold, first, hdr } = how;
+    const { quality, cold, first, hdr, noOpus } = how;
     // (nothing kept from the last boot: the game writes cookies of its own, the skill loadout's among them, and a boot
     // after them ended its set-up a frame apart from the first; storage is cleared as the page starts, browser.mjs)
     await context.clearCookies();
@@ -794,6 +800,7 @@ export class Side {
     await page.addInitScript((name) => {
       window.__labMapsAs = name;
     }, mapsCodeOf(this.root));
+    if (noOpus) await page.addInitScript(refuseOpus);
     page.on('pageerror', (error) => this.errors.push(`${prefix}${String(error)}`));
     // (a renderer that died under a command, said as the page's error: its page reloaded and the command said only
     // "Execution context was destroyed")

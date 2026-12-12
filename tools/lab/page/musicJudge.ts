@@ -1,10 +1,11 @@
 // The music judged frame by frame (tools/lab `music`): against what the game's state asks for at each frame (the
 // track heard and those kept decoded), every track's level, the buffer sources started for it and what its output
 // carried when listened to. A track rising while another is wanted, a level cut rather than faded, a start anywhere
-// but where the track was left (its top once it was let go, or before it ever played), a source looping off its
-// track's loop, a silent track kept decoded, and one silent when it should be heard (or heard when it should be
-// silent) are problems.
-import type { TrackShown } from '../../../src/core/music';
+// but where the track was left (its top once it was let go, or before it ever played), a streamed track's chunk
+// started anywhere but where the one before it ends (past the loop's end, at its start), a whole track's source
+// looping off its loop, a silent track kept decoded, and one silent when it should be heard (or heard when it should
+// be silent) are problems.
+import { musicStreamed, type Piece, type TrackShown } from '../../../src/core/music';
 import { TRACKS, type TrackId } from '../../../src/data/music';
 import type { SourceStart } from './musicTap';
 
@@ -20,6 +21,10 @@ const SHORTEST_FADE = 0.75;
 const TOP = 0.01;
 /** how far from where it was left a track coming back may start (s) */
 const LEFT_AT = 0.05;
+/** how far a chunk may start from where the one before it ends (s: a sample's rounding either way) */
+const FOLLOWS = 0.001;
+/** a chunk starts this far before its span (s: half the crossfade into it, `fade` in its chunks' layout) */
+const CROSSFADE_LEAD = 0.01;
 /** the shortest loop a track plays (s) */
 const SHORTEST_LOOP = 30;
 /** a track up at full carries at least this (dB, RMS); one at none at most this */
@@ -34,6 +39,7 @@ interface Kept {
   level: number;
   at: number;
   decoded: boolean;
+  playing: boolean;
 }
 
 /** What a track did through a stretch. */
@@ -69,6 +75,10 @@ export class MusicJudge {
   private courses = new Map<TrackId, Course>();
   private last = new Map<TrackId, Kept>();
   private startsSeen = 0;
+  /** the tracks started from silence by this frame's sources (any after it in the frame follow it) */
+  private readonly startedNow = new Set<TrackId>();
+  /** each track's chunk last started */
+  private readonly lastPiece = new Map<TrackId, Piece>();
   private unreleased = new Map<TrackId, number>();
   /** what was wanted at this frame and the last (the music reads the game's state as a frame starts, so a change
    *  its update made, a wave won, reaches it a frame later) */
@@ -90,16 +100,25 @@ export class MusicJudge {
     this.frames++;
     this.wantedBefore = this.wanted;
     this.wanted = wanted;
-    for (const start of starts.slice(this.startsSeen)) this.judgeStart(shown, start);
-    this.startsSeen = starts.length;
+    this.judgeStarts(shown, starts);
     for (const track of shown) this.judgeTrack(track, wanted);
   }
 
-  /** The tracks as they are now kept as the last seen, no frame judged (a tab hidden between frames). */
-  seen(shown: TrackShown[]): void {
+  /** The tracks as they are now kept as the last seen, no frame judged (a tab hidden between frames): the sources
+   *  started since the last frame judged first (a streamed track schedules its next chunk between frames, and judged
+   *  after the hide its start read as a fresh one). */
+  seen(shown: TrackShown[], starts: SourceStart[]): void {
+    this.judgeStarts(shown, starts);
     for (const track of shown) {
-      this.last.set(track.id, { level: track.level, at: track.at, decoded: track.buffer !== null });
+      this.last.set(track.id, { level: track.level, at: track.at, decoded: track.decoded, playing: track.playing });
     }
+  }
+
+  /** The sources started since the last judged, each judged. */
+  private judgeStarts(shown: TrackShown[], starts: SourceStart[]): void {
+    this.startedNow.clear();
+    for (const start of starts.slice(this.startsSeen)) this.judgeStart(shown, start);
+    this.startsSeen = starts.length;
   }
 
   /** Whether the track wanted, if it's at full, carried enough to be heard (dB, by id). */
@@ -140,20 +159,53 @@ export class MusicJudge {
   }
 
   private judgeStart(shown: TrackShown[], start: SourceStart): void {
-    const track = shown.find((candidate) => candidate.buffer !== null && candidate.buffer === start.buffer);
+    const buffer = start.buffer;
+    const track = buffer ? shown.find((candidate) => candidate.pieces.has(buffer)) : undefined;
     // (the effects' sounds are buffer sources too)
-    if (!track) return;
+    if (!track || !buffer) return;
+    const piece = track.pieces.get(buffer)!;
+    // (where in the track it starts: its buffer's place in it, and how far into the buffer)
+    const at = piece.origin + start.offset;
     const before = this.last.get(track.id);
+    const following = (before?.playing ?? false) || this.startedNow.has(track.id);
+    if (following) {
+      this.judgeFollowing(track.id, piece, at);
+      return;
+    }
+    this.startedNow.add(track.id);
+    this.lastPiece.set(track.id, piece);
     const fromSilence = !before || before.level === 0;
     // (where it was left: its top once it was let go, or before it ever played)
     const leftAt = before?.at ?? 0;
-    this.course(track.id).starts.push({ offset: start.offset, fromSilence });
-    if (Math.abs(start.offset - leftAt) > LEFT_AT && leftAt <= TOP) {
-      this.problem(`${track.id} started ${start.offset.toFixed(2)} s in, not from its top`);
-    } else if (Math.abs(start.offset - leftAt) > LEFT_AT) {
-      this.problem(`${track.id} came back at ${start.offset.toFixed(2)} s, left at ${leftAt.toFixed(2)} s`);
+    this.course(track.id).starts.push({ offset: at, fromSilence });
+    if (Math.abs(at - leftAt) > LEFT_AT && leftAt <= TOP) {
+      this.problem(`${track.id} started ${at.toFixed(2)} s in, not from its top`);
+    } else if (Math.abs(at - leftAt) > LEFT_AT) {
+      this.problem(`${track.id} came back at ${at.toFixed(2)} s, left at ${leftAt.toFixed(2)} s`);
     }
-    this.judgeLoop(track.id, start);
+    if (!musicStreamed()) this.judgeLoop(track.id, start);
+  }
+
+  /** A chunk started as the one before it plays: half a crossfade before its span (or at it, after a stall), which
+   *  must start where the one before it ends, or past the loop's end at the loop's start. */
+  private judgeFollowing(id: TrackId, piece: Piece, at: number): void {
+    const previous = this.lastPiece.get(id);
+    this.lastPiece.set(id, piece);
+    // (half a crossfade before its span as it follows one playing, or at its span's start where the track stalled,
+    // the page held past all it had scheduled: started again from silence there, as the lab's stepped frames hold it)
+    const crossfaded = Math.abs(at - (piece.from - CROSSFADE_LEAD)) <= FOLLOWS;
+    const afterStall = Math.abs(at - piece.from) <= FOLLOWS;
+    if (!crossfaded && !afterStall) {
+      this.problem(`${id}'s chunk at ${piece.from.toFixed(3)} s started at ${at.toFixed(3)} s, not half a ` +
+        'crossfade before its span');
+    }
+    if (!previous) return;
+    const [loopStart, loopEnd] = TRACKS[id].loop;
+    const follows = Math.abs(piece.from - previous.to) <= FOLLOWS;
+    const seam = Math.abs(previous.to - loopEnd) <= FOLLOWS && Math.abs(piece.from - loopStart) <= FOLLOWS;
+    if (!follows && !seam) {
+      this.problem(`${id}'s chunk at ${piece.from.toFixed(3)} s followed one ending at ${previous.to.toFixed(3)} s`);
+    }
   }
 
   private judgeLoop(id: TrackId, start: SourceStart): void {
@@ -171,7 +223,7 @@ export class MusicJudge {
   }
 
   private judgeTrack(track: TrackShown, wanted: Wanted): void {
-    const before = this.last.get(track.id) ?? { level: 0, at: 0, decoded: false };
+    const before = this.last.get(track.id) ?? { level: 0, at: 0, decoded: false, playing: false };
     const change = track.level - before.level;
     const course = this.course(track.id);
     if (change > EPSILON && track.id !== wanted.track && track.id !== this.wantedBefore.track) {
@@ -182,9 +234,9 @@ export class MusicJudge {
         + `(faded over ${SHORTEST_FADE} s at least, it moves ${(this.dt / SHORTEST_FADE).toFixed(3)} at most)`);
     }
     this.followFade(course, before.level, track.level);
-    if (before.decoded && track.buffer === null) course.released = true;
+    if (before.decoded && !track.decoded) course.released = true;
     this.judgeRelease(track, wanted);
-    this.last.set(track.id, { level: track.level, at: track.at, decoded: track.buffer !== null });
+    this.last.set(track.id, { level: track.level, at: track.at, decoded: track.decoded, playing: track.playing });
   }
 
   /** A rise or fall's length kept as it ends. */
@@ -205,7 +257,7 @@ export class MusicJudge {
     const wantedNowOrBefore = [wanted, this.wantedBefore].some((either) => either.track === track.id
       || either.ready.includes(track.id));
     const idle = track.level === 0 && !wantedNowOrBefore;
-    const kept = idle && track.buffer !== null ? (this.unreleased.get(track.id) ?? 0) + 1 : 0;
+    const kept = idle && track.decoded ? (this.unreleased.get(track.id) ?? 0) + 1 : 0;
     this.unreleased.set(track.id, kept);
     if (kept === RELEASE_FRAMES + 1) this.problem(`${track.id} was kept decoded, silent and wanted nowhere`);
   }

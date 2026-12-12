@@ -11,11 +11,19 @@ import { G } from '../../../src/state';
 import { BIOMES } from '../../../src/data/biomes';
 import { FADES } from '../../../src/data/music';
 import { RUN } from '../../../src/data/balance';
-import { musicShown } from '../../../src/core/music';
+import { musicShown, musicStreamed } from '../../../src/core/music';
 import { MusicJudge, type Wanted } from './musicJudge';
 import { realWait } from './lab';
 import { holdHour } from '../../../src/game/clock';
 import { Ears, SourceLog } from './musicTap';
+import { FetchLog } from './fetchLog';
+
+declare global {
+  interface Window {
+    /** the chunks refused by a page booted `--no-opus` (tools/lab/node/opusRefused.mjs); none on any other */
+    __labOpusRefused?: number;
+  }
+}
 
 export interface MusicOptions {
   biomes: BiomeId[];
@@ -89,7 +97,7 @@ class Listening {
     private readonly log: SourceLog,
     private readonly ears: Ears,
   ) {
-    judge.seen(musicShown());
+    judge.seen(musicShown(), log.starts);
   }
 
   begin(name: string): void {
@@ -136,7 +144,7 @@ class Listening {
   async decoded(id: TrackId, limit: number): Promise<void> {
     const asked = window.__labClock.realNow();
     await this.frames(1);
-    while (!musicShown().find((track) => track.id === id)?.buffer) {
+    while (!musicShown().find((track) => track.id === id)?.decoded) {
       if (window.__labClock.realNow() - asked > limit) {
         this.judge.problem(`${id} wasn't decoded within ${limit} ms of being asked for`);
         return;
@@ -165,7 +173,7 @@ class Listening {
   /** The tab hidden or shown, between frames. */
   tab(shown: boolean): void {
     showTab(shown);
-    this.judge.seen(musicShown());
+    this.judge.seen(musicShown(), this.log.starts);
   }
 
   private judgeFrame(): void {
@@ -321,7 +329,8 @@ function plant(biome: BiomeId, log: SourceLog): Planted[] {
     },
     {
       what: 'every track coming back started from its top',
-      caught: (problem) => problem.includes('came back at 0.00 s'),
+      // (a streamed track's start is a chunk's: from the chunk's own first sample, not the track's top)
+      caught: (problem) => problem.includes('came back at'),
       undo: () => undefined,
     },
   ];
@@ -347,6 +356,41 @@ async function canaryRound(lab: Lab, biome: BiomeId, log: SourceLog, ears: Ears)
   return { text: lines.join('\n'), problems };
 }
 
+/** a music file's address: a chunk or a whole track */
+const MUSIC_FILE = /\.(webm|mp3)(\?|$)/;
+
+/** Whether the page was booted on a browser that refuses Opus (`--no-opus`, `tools/lab/node/opusRefused.mjs`). */
+function opusRefused(): boolean {
+  return window.__labOpusRefused !== undefined;
+}
+
+/**
+ * What the music fetched over the round in a line, held to what the browser decodes: with Opus, chunks alone (an
+ * MP3 is fetched only where a chunk won't decode); without it, every track its whole MP3 and no chunk fetched past
+ * the boot's first refusal. Read only past the boot: its first chunks are fetched before the lab is in the page.
+ */
+function fetchedLine(fetched: FetchLog, problems: string[]): string {
+  const files = [...fetched.bytes.entries()];
+  const chunks = files.filter(([url]) => url.includes('.webm'));
+  const tracks = files.filter(([url]) => url.includes('.mp3'));
+  const kb = (list: [string, number][]) => {
+    const bytes = list.reduce((sum, [, size]) => sum + size, 0);
+    return `${(bytes / 1024).toFixed(0)} KB`;
+  };
+  const streamed = musicStreamed();
+  if (opusRefused()) {
+    if (streamed) problems.push('booted without Opus, the music still streamed: the refusal reached nothing');
+    if (window.__labOpusRefused === 0) problems.push('booted without Opus, no chunk was refused');
+    if (chunks.length) problems.push(`booted without Opus, ${chunks.length} chunks fetched past the fallback`);
+  } else {
+    if (!streamed) problems.push('the music fell back to its MP3s on a browser that decodes Opus');
+    if (tracks.length) problems.push(`${tracks.length} MP3s fetched on a browser that decodes Opus`);
+  }
+  const how = streamed ? 'streamed' : `its whole MP3s (${window.__labOpusRefused ?? 0} chunks refused at boot)`;
+  return `the music ${how}; fetched over the round: ${chunks.length} chunks (${kb(chunks)}), `
+    + `${tracks.length} MP3s (${kb(tracks)})`;
+}
+
 /**
  * `lab music`: each biome's music played through as the player hears it, a problem for every frame the judge finds
  * at fault, and for a canary's fault it missed.
@@ -359,10 +403,12 @@ export async function music(lab: Lab, options: MusicOptions): Promise<Report> {
   const listening = new Listening(lab, judge, log, ears);
   const lines: string[] = [];
   const problems: string[] = [];
+  const fetched = new FetchLog((url) => MUSIC_FILE.test(url));
   try {
     for (const biome of options.biomes) await round(listening, lab, biome);
     lines.push(...listening.lines);
     problems.push(...judge.problems);
+    lines.push(fetchedLine(fetched, problems));
     if (options.canary) {
       const last = options.biomes[options.biomes.length - 1];
       const biome = options.biomes.find((other) => other !== last) ?? last;
@@ -371,6 +417,7 @@ export async function music(lab: Lab, options: MusicOptions): Promise<Report> {
       problems.push(...canary.problems);
     }
   } finally {
+    fetched.remove();
     log.remove();
     ears.remove();
     holdHour(null);

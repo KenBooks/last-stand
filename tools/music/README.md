@@ -2,7 +2,8 @@
 
 Makes the game's music tracks (`src/audio/music/`) from the composer's pieces. The tool finds where a piece repeats
 and cuts one loop of it. It crossfades the loop's end into its start and writes the result as an MP3. Then it checks
-the seam as a browser decodes the MP3 and loops it.
+the seam as a browser decodes the MP3 and loops it. It cuts the track into Opus chunks too, which the game streams, and
+checks every join between them.
 
 Needs Node and ffmpeg on the path. The pieces are WAVs, which aren't kept in the repo: no binary asset is, apart from
 the tracks themselves. A command takes a few seconds to about 20 (the beat tracking is most of it).
@@ -12,7 +13,8 @@ npm run music -- loops piece.wav                                  # where it can
 npm run music -- loops piece.wav --lag 67.88                      # how alike it sounds 67.88 s on, along the piece
 npm run music -- map piece.wav                                    # its self-similarity: tools/music/out/
 npm run music -- make piece.wav src/audio/music/x.mp3 --from 9.46 --to 77.34   # the track, its seam checked
-npm run music -- seam src/audio/music/x.mp3 --start 11.9592 --end 79.8399 --canary
+npm run music -- seam src/audio/music/x.mp3 --start 11.959229 --end 79.839864 --canary
+npm run music -- joins src/audio/music/x.mp3 --canary                 # its chunks' joins, the seam among them
 npm run music -- levels src/audio/music/*.mp3                     # how loud each is
 ```
 
@@ -36,18 +38,29 @@ npm run music -- levels src/audio/music/*.mp3                     # how loud eac
      from the same samples played straight by 20 dB under the music at least, with no step between samples larger
      than straight's by half. With `--canary`, the seam is put 37 ms off, and the check must hear it.
    - **The crossfade's level:** it must stay within the music's own range round it, give or take 3 dB.
+5. **Cut it into chunks.** `make` writes the track again at 48 kHz as Opus chunks of 3 s at most, in a folder of
+   its name beside the MP3, with `chunks.json` saying where each stands. The intro and the loop are cut into equal
+   spans apart, so the loop's last chunk ends where its first starts, both moved a few samples to where the two ends
+   match best. Each chunk carries a tenth of a second of the music either side of its span, and the game crossfades
+   one into the next over 20 ms at their join.
+   - **The joins:** every chunk decoded, and each join made as the game makes it, against the track's own samples.
+     The two chunks must line up within a sample over their overlap, the join's error must stay within a dB of each
+     side's own coding error, and no step between its samples may be larger than the track's own by half. `joins`
+     checks a made track's chunks; with `--canary`, every other chunk is read 37 samples late, and the check must
+     hear it.
 
-The tracks are MP3s at 44.1 kHz and LAME's VBR quality 5, about 110 kbps. Opus would be smaller, but iOS Safari plays
-it unreliably.
+The tracks are MP3s at 44.1 kHz and LAME's VBR quality 5, about 110 kbps, which the game fetches only where a browser
+can't decode Opus (Safari before 17.4). The chunks are Opus at a 32 kbps target, about 44 kbps as coded, and keep the
+treble an MP3 that small loses: 1.84 MB for the four tracks, where the MP3s are 4.94.
 
 ## The tracks
 
 | Track | Piece | Plays | Made with | Loop in the track (s) |
 | --- | --- | --- | --- | --- |
-| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.3156 to 73.318 |
-| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.3119 to 75.5877 |
-| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.9592 to 79.8399 |
-| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.7119 to 106.6937 |
+| `quiet-beginnings.mp3` | Quiet Beginnings | the forest's lobby and between waves | `--from 0 --to 70` | 3.315601 to 73.317959 |
+| `shadowed-dusk.mp3` | Shadowed Forest Dusk | the crypt's lobby and between waves | `--from 26 --to 73.27` | 28.311882 to 75.58771 |
+| `sunlit-battle.mp3` | Sunlit Forest Battle | the forest's fights | `--from 9.46 --to 77.34` | 11.959229 to 79.839864 |
+| `crypt-motif.mp3` | Crypt Motif | the crypt's fights | `--from 0 --to 104` | 2.711882 to 106.693741 |
 
 - **Quiet Beginnings:** its harmony repeats every 70.000 s. The track is one period, from the first beat, and the
   original's other 36 s played it again.
@@ -73,6 +86,8 @@ TypeScript, run by Node itself. Each module has one job:
 - `loops.ts`: finds the loops.
 - `track.ts`: makes the track.
 - `seam.ts`: checks the seam and the crossfade's level.
+- `chunks.ts`: lays out and writes the chunks.
+- `joins.ts`: checks the chunks' joins (pure: the lab runs it on the browser's own decoding).
 - `similarity.ts`: draws the map.
 - `cli.ts`: the command line, which `music.mjs` runs below normal priority.
 - `dsp/`: the analysis, as librosa computes it: the FFT, STFT, mel spectrogram and MFCCs, the constant-Q chroma with

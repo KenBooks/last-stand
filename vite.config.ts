@@ -134,6 +134,9 @@ export default defineConfig({
   // (server/game-preview/Dockerfile); production's build doesn't, and its bundle has none of the mode)
   define: { __BUILD__: JSON.stringify(BUILD), __DEV_TOOLS__: JSON.stringify(process.env.BUILD_PREVIEW === '1') },
   build: {
+    // (the music's chunks are always files, fetched as they play: a quiet one under the limit would be a data URL in the
+    // bundle, downloaded by every visit)
+    assetsInlineLimit: (file) => (file.endsWith('.webm') ? false : undefined),
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       // (groups, not `manualChunks`: rolldown's manual chunk took three's WebGPU build into `three` with the rest)

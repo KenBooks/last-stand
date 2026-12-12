@@ -1,10 +1,12 @@
 // The game's music (`src/audio/music/`): where a piece repeats, one period of it made into a seamless loop, and that
 // loop's seam checked as a browser decodes and loops it. Run through `npm run music -- <command>` (README.md).
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { decode, encodeMp3, readWav } from './audio.ts';
+import { type Audio, decode, encodeMp3, readWav, resample } from './audio.ts';
+import { CHUNK_RATE, type ChunkManifest, decodeChunks, layOut, writeChunks } from './chunks.ts';
+import { checkJoins, cleanJoin, type Lateness } from './joins.ts';
 import { findLoops, likenessAlong, type Loop, loopFrom, loopSeconds, SHORTEST, WINDOW } from './loops.ts';
 import { findPeriods } from './period.ts';
 import { clean, even, fadeLevel, levelDb, seams } from './seam.ts';
@@ -18,12 +20,15 @@ const QUALITY = 5;
 const RATE = 44100;
 /** how far off its loop's end the canary puts the seam (s) */
 const CANARY_OFF = 0.037;
+/** how late the canary reads every other chunk (frames) */
+const CANARY_LATE = 37;
 
 const USAGE = `usage: npm run music -- <command>
   period <wav>                                     where a piece repeats itself
   loops <wav> [--shortest s] [--lag s]             where a piece can loop
   map <wav>                                        the piece's self-similarity pictured: tools/music/out
-  make <wav> <mp3> --from s --to s [--crossfade s] a loop made into an MP3 track, its seam checked
+  make <wav> <mp3> --from s --to s [--crossfade s] a loop made into an MP3 track and its Opus chunks, each checked
+  joins <mp3> [--canary]                           the joins of a track's chunks (in the folder named for it)
   levels <mp3>...                                  how loud each track is, and the gain matching the first
   seam <mp3> --start s --end s [--canary]          an MP3's loop seam as a browser decodes and loops it`;
 
@@ -90,12 +95,58 @@ function make(path: string, out: string, start: number, end: number, fade: numbe
   encodeMp3(track.audio, out, QUALITY, RATE);
   const size = statSync(out).size / 1024;
   console.log(`  ${out}: ${track.audio.seconds.toFixed(3)} s, ${size.toFixed(0)} KB; loop it from ` +
-    `${track.loopStart.toFixed(4)} s to ${track.loopEnd.toFixed(4)} s`);
+    `${track.loopStart.toFixed(6)} s to ${track.loopEnd.toFixed(6)} s`);
   const level = fadeLevel(decode(out, RATE), loop.end, fade);
   console.log(`  the crossfade: ${level.quietest.toFixed(1)} to ${level.loudest.toFixed(1)} dB a quarter second, ` +
     `the music round it ${level.aroundQuietest.toFixed(1)} to ${level.aroundLoudest.toFixed(1)}: ` +
     `${even(level) ? 'even' : 'UNEVEN'}`);
   if (!showSeams(out, track.loopStart, track.loopEnd) || !even(level)) process.exitCode = 1;
+  const own = resample(track.audio, CHUNK_RATE);
+  const manifest = layOut(own, track.loopStart, track.loopEnd);
+  const dir = chunksDir(out);
+  const bytes = writeChunks(own, dir, basename(dir), manifest);
+  const kbps = (bytes * 8) / own.seconds / 1000;
+  const chunkSize = `${(bytes / 1024).toFixed(0)} KB (${kbps.toFixed(1)} kbps)`;
+  console.log(`  ${dir}: ${manifest.chunks.length} chunks, ${chunkSize}; ` +
+    `the loop ${manifest.loop[0]} to ${manifest.loop[1]} at ${CHUNK_RATE} Hz`);
+  if (!showJoins(own, manifest, dir)) process.exitCode = 1;
+}
+
+/** Where a track's chunks go: the folder beside its MP3, named for it. */
+function chunksDir(mp3: string): string {
+  return join(dirname(mp3), basename(mp3, extname(mp3)));
+}
+
+/** The chunks' joins against `own` (the track at the chunks' rate); whether every one is clean. */
+function showJoins(own: Audio, manifest: ChunkManifest, dir: string, late?: Lateness): boolean {
+  const joins = checkJoins(own, manifest, decodeChunks(dir, basename(dir), manifest), late);
+  const failed = joins.filter((joined) => !cleanJoin(joined));
+  const worst = (pick: (joined: (typeof joins)[number]) => number) => Math.max(...joins.map(pick));
+  console.log(`  ${joins.length} joins, the seam among them: the largest step ` +
+    `${worst((joined) => joined.stepRatio).toFixed(2)} of the track's own, the error at most ` +
+    `${worst((joined) => joined.errorDb - joined.sidesDb).toFixed(1)} dB over the chunks alone: ` +
+    `${failed.length ? `${failed.length} HEARD` : 'clean'}`);
+  for (const joined of failed) {
+    console.log(`    at ${joined.at.toFixed(3)} s${joined.seam ? ' (the seam)' : ''}: step ` +
+      `${joined.stepRatio.toFixed(2)}, lag ${joined.lag}, error ${joined.errorDb.toFixed(1)} dB against ` +
+      `${joined.sidesDb.toFixed(1)}`);
+  }
+  return failed.length === 0;
+}
+
+/** A track's chunks' joins checked against its MP3 (with `canary`, every other chunk read late, which must be
+ *  heard). */
+function joinsCheck(mp3: string, canary: boolean): void {
+  const dir = chunksDir(mp3);
+  const manifest = JSON.parse(readFileSync(join(dir, 'chunks.json'), 'utf8')) as ChunkManifest;
+  const own = decode(mp3, CHUNK_RATE);
+  const late: Lateness = (index) => (canary && index % 2 === 1 ? CANARY_LATE : 0);
+  let every = showJoins(own, manifest, dir, late);
+  if (canary) {
+    console.log(`  canary, every other chunk ${CANARY_LATE} samples late: ${every ? 'missed' : 'caught'}`);
+    every = !every;
+  }
+  if (!every) process.exitCode = 1;
 }
 
 /** An MP3's seam checked (with `canary`, put off its loop's end, which the check must hear). */
@@ -203,6 +254,8 @@ export function main(args: string[]): void {
   else if (line.command === 'make') {
     const [wav, mp3] = pathsOf(line, 2);
     make(wav, mp3, seconds(line, 'from'), seconds(line, 'to'), seconds(line, 'crossfade', 2.0));
+  } else if (line.command === 'joins') {
+    joinsCheck(pathsOf(line, 1)[0], line.options.canary === true);
   } else if (line.command === 'seam') {
     seamCheck(pathsOf(line, 1)[0], seconds(line, 'start'), seconds(line, 'end'), line.options.canary === true);
   } else {
