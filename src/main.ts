@@ -40,7 +40,7 @@ import { onPr1352 } from './loot/pr1352Homestead'; // PR 1352's Homestead seed: 
 import { loadProfile, savedClass, saveClass, addToInventory, hasSavedClass, peekProfile, saveProfile } from './loot/profile';
 import { initGround, updateGround, clearGround } from './game/groundItems';
 import { saveSlot, setSaveSlot } from './loot/saveSlots';
-import { buildableLook, chooseLooks, profileLook, readyLook } from './game/looks';
+import { buildableLook, chooseLooks, previewHallLooks, profileLook, readyLook } from './game/looks';
 import { initRun, startRun, updateRun, continueRun, bankRun, abandonRun, playerOut, hostLeft, endRun, reviveTrainingFall, restartTrainingWave, continueTrainingWave } from './game/run';
 import { updateFloaters } from './ui/floaters';
 import { noteBank } from './ui/choiceLesson';
@@ -416,6 +416,7 @@ async function boot() {
   await spawnDummiesInSteps();
   // a first visit opens on the hero selection screen, no hero chosen yet: the logo's exit gathers into its logo
   const firstVisit = !hasSavedClass();
+  if (firstVisit) previewHallLooks(() => !revealed || hallOpen());
   initTraining(firstVisit);
   if (!firstVisit) lobbyLaidOut();
   // The first hall shows all three plinths in its first frame. Its playable
