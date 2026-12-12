@@ -3,6 +3,7 @@
 // has as he begins it (`ActionState.form`): under `FRENZY.slam` a single hook into the foe before him; from it both
 // fists brought down together in a slam that strikes everything within `radius` of where they land too; from
 // `FRENZY.quake` the slam cracks the ground and throws the foes round it back. Cast only with a stack or more.
+import { warBurst, warCharge } from '../../fx/warriorLight';
 import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
@@ -49,6 +50,7 @@ function gather(player: Player, k: number, dt: number, form: number): void {
   const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
   if (!state.ring) {
     state.ring = true;
+    warCharge(player, hot, true);
     const left = Math.max(0.12, c.fireAt - c.t);
     shockwave(p, { color: hot, intensity: 0.9 + 0.5 * form, from: reach + 0.6, to: 0.3, life: left });
     if (form > 0) shockwave(p, { color: 0xffffff, intensity: 0.4 * form, from: reach, to: 0.2, life: left * 0.8 });
@@ -160,6 +162,7 @@ const skill: InstantSkill = {
     }
     hurtPropsIn(player, at.x, at.z, def.radius, PROP_DAMAGE.zone);
     const hot = heatOf(heat);
+    warBurst('quake', at, hot, def.radius, player.facing);
     shockwave(at, { color: hot, intensity: 2, from: 0.3, to: def.radius, life: 0.4 });
     groundFlash(at, { color: hot, intensity: 1.2, radius: def.radius * 0.7, life: 0.3 });
     scorchMark(at, { size: 4, life: 5 });
@@ -171,8 +174,7 @@ const skill: InstantSkill = {
     if (form === 1) crackDecal(at, { size: def.radius * 0.9, color: hot, intensity: 1.2, life: 2.5 });
     if (form === 2) {
       crackDecal(at, { size: def.radius * 1.4, color: 0xff6030, intensity: 1.6, life: 3 });
-      shockwave(at, { color: 0xffffff, intensity: 1, from: 0.2, to: def.radius * 0.7, life: 0.3 });
-      blastCorpses(at, def.radius + 0.5, 7, { lift: 1.1 });
+      warBurst('rage', at, 0xff4621, 2.8, player.facing);
     }
     addShake(form === 2 ? 0.7 : 0.4);
     sfx.pound(0); sfx.grunt(1.2);

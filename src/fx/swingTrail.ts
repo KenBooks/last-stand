@@ -41,9 +41,12 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let band = m.c[0].y;
   let t = in.c0.xyz;
   let fade = (1.0 - t.x) * (1.0 - t.x);
-  let edge = pow(t.y, 6.0);
-  let i = t.z * fade * (edge + band * t.y) * glow;
-  (*s).base = vec4f(vec3f(i) * fx_near(in.depth), i);
+  let edge = pow(t.y, 9.0);
+  let thread = abs(t.y - (0.82 - 0.38 * t.x));
+  let line = 1.0 - smoothstep(0.0, 0.046, thread);
+  let i = t.z * fade * (edge + band * t.y + line * 0.26) * glow;
+  let steel = mix(vec3f(0.31, 0.59, 1.0), vec3f(1.0, 0.91, 0.64), edge + line * 0.53);
+  (*s).base = vec4f(steel * i * fx_near(in.depth), i);
   (*s).fog = 0.0;
   return true;
 }

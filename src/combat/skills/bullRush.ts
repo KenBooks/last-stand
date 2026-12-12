@@ -8,6 +8,7 @@
 // each weight slows it and at its most it stops there; a boss is struck but never carried, and stops it. A charge that
 // rammed a crowd staggers him at its stop (#560, `SkillDef.ram`). Both are his own game's to judge, as it moves him
 // (combat/ram.ts).
+import { warBurst, warLight } from '../../fx/warriorLight';
 import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { carryEnemy, hitEnemy } from '../damage';
@@ -79,7 +80,7 @@ function footfall(p: Vec3, dir: Vec3, side: number): void {
 
 function arrive(c: Vec3, dir: Vec3): void {
   shockwave(c, { color: EMBER, intensity: 2, from: 0.3, to: 3, life: 0.4 });
-  shockwave(c, { color: 0xffffff, intensity: 0.9, from: 0.2, to: 1.8, life: 0.25 });
+  warBurst('rush', c, 0xffc05a, 3, Math.atan2(dir.x, dir.z));
   groundFlash(c, { color: EMBER, intensity: 1, radius: 2, life: 0.3 });
   const ahead = { x: c.x + dir.x * 0.8, z: c.z + dir.z * 0.8 };
   crackDecal(ahead, { size: 2.2, color: EMBER, intensity: 1.2, life: 1.8 });
@@ -94,7 +95,7 @@ const skill: InstantSkill = {
   anim: null,
   dashes: true,
   hits: (def) => [{ per: 'foe', base: (def as Def).damage, type: 'physical', note: 'each foe it meets, once' }],
-  warm: () => [slashMesh(WEDGE, 0.55, 0xffffff, true).mesh],
+  warm: () => [warLight('rush'), slashMesh(WEDGE, 0.55, 0xffffff, true).mesh],
   cast(player, rawDef, target) {
     const def = rawDef as Def;
     const dir = new Vec3(target.x - player.pos.x, 0, target.z - player.pos.z);

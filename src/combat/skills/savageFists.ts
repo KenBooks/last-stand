@@ -4,6 +4,7 @@
 // Frenzy every third blow was a two-fisted hammer, taken out: from play, "lets remove two handed strike under
 // freenzy, it makes no sense, practically".)
 // With a shield and no weapon the free hand punches alone (its style's tuning, lighter, and no Frenzy).
+import { warBurst, warLight } from '../../fx/warriorLight';
 import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { particles, col } from '../../fx/particles';
@@ -117,8 +118,9 @@ export function punchSharp(drive: { step: number; swipe: number }): (gap: number
   return (gap) => edge + (cleanHit(gap) > 1 ? C.clean : 0);
 }
 
-export function fistMark(e: Enemy, frenzy = 0, n = 5): void {
+export function fistMark(e: Enemy, frenzy = 0, n = 5, heading = G.time * 5, power = 1): void {
   const hot = heatOf(frenzy);
+  warBurst('fist', e.pos, hot, (0.42 + 0.035 * Math.min(n, 15)) * Math.min(1.5, power), heading, e.height * 0.6);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, s = rand(1, 3.5);
     particles.glow.spawn({
@@ -134,6 +136,7 @@ const CHARGED = (1 + CLEAN_HIT.bonus) * PUNCH_CHARGE.full;
 
 const skill: InstantSkill = {
   anim: 'punch',
+  warm: () => [warLight('fist')],
   hits: (def) => [
     { per: 'foe', base: (def as Def).damage, type: 'physical' },
     { per: 'clean hit', base: (def as Def).damage * (1 + CLEAN_HIT.bonus), type: 'physical', note: 'at arm\'s length' },

@@ -4,6 +4,7 @@
 // (`holdsNoFrenzy`), and at a full Frenzy it has no cooldown (`freeAtFullFrenzy`, combat/frenzyRules.ts): dashed again
 // and again there, the Frenzy runs down unless his fists land or a foe's blow does, and each dash within its cooldown
 // costs twice the last (`overCooldownCost`, `Player.costOf`), its own back once its cooldown has run since the last.
+import { warBurst, warLight } from '../../fx/warriorLight';
 import { Vec3 } from '../../engine/api/index.ts';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
@@ -114,6 +115,7 @@ function pace(brace: number): (u: number) => number {
 
 const skill: InstantSkill = {
   anim: 'bloodrush',
+  warm: () => [warLight('claw')],
   dashes: true,
   hits: (def) => [{ per: 'foe', base: (def as Def).damage, type: 'physical', note: 'each foe it passes through, once' }],
   cast(player, rawDef, target) {
@@ -124,7 +126,7 @@ const skill: InstantSkill = {
     const run = def.range / def.speed, dur = BRACE + run;
     const hit = new Set<Enemy>(), struck = new Set<Prop>();
     let launched = false, dust = 0, stopped = false;
-    sfx.bullRush(BRACE, run);
+    sfx.bloodrush(BRACE, run);
     // (he faces the way he goes, a punch held charged or not: `pounce.ts`)
     player.facing = Math.atan2(dir.x, dir.z);
     // (open, and its speed behind Wrath cast as it ends, `RUSH_SPEED` of a full leap's: from play, "should be possible
@@ -146,10 +148,10 @@ const skill: InstantSkill = {
       if (!launched) {
         launched = true;
         const back = { x: p.x - dir.x * 0.4, y: 0, z: p.z - dir.z * 0.4 };
+        warBurst('claw', back, 0xff3834, 3.4, Math.atan2(dir.x, dir.z));
         shockwave(back, { color: BLOOD, intensity: 1, from: 0.2, to: 1.4, life: 0.25 });
         debris(back, { count: 8, speed: 4 });
         smokePuff(back, { count: 6, color: DUST, alpha: 0.5, size: 0.7, sizeEnd: 2, speed: 2.5 });
-        sfx.bullLaunch();
         bloodSpray({ x: p.x, y: 1.1, z: p.z }, dir, 8);
       }
       if (player.eyes) rushAtEyes(p, dir);
@@ -182,7 +184,7 @@ const skill: InstantSkill = {
         fistMark(e, player.frenzy, 8);
         // (blood thrown on from what he hit, along his way)
         bloodSpray({ x: e.pos.x, y: e.height * 0.6, z: e.pos.z }, dir, 22);
-        sfx.bullHit();
+        sfx.punchLand(0, 1);
         if (player.local) addShake(player.eyes ? 0.22 : 0.12);
       }
       _bloodFoes.length = 0;

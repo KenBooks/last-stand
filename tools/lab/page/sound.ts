@@ -188,6 +188,12 @@ const WARRIOR: Record<string, Scene> = {
     what: 'Wrath\'s slam: the fists brought down, his breath forced out',
     cues: [{ at: 0, sound: ['pound'], args: [0] }, { at: 0, sound: ['grunt'], args: [1.2] }],
   },
+  bloodrush: { what: 'Bloodrush from brace to impact', cues: [
+    { at: 0, sound: ['bloodrush'], args: [0.1, 0.27] }, { at: 0.29, sound: ['punchLand'], args: [0, 1] },
+  ] },
+  pounce: { what: 'Pounce takeoff and landing', cues: [
+    { at: 0, sound: ['pounce'], args: [true] }, { at: 0.54, sound: ['pounce'], args: [false] },
+  ] },
   unchained: { what: 'Unchained: his roar', cues: [{ at: 0, sound: ['roar'] }] },
   frenzyFull: { what: 'Frenzy come to its full: his heart', cues: [{ at: 0, sound: ['frenzyFull'] }] },
 };

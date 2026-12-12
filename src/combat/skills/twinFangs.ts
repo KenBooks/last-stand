@@ -4,7 +4,8 @@ import { Vec3 } from '../../engine/api/index.ts';
 import { schedule } from '../../core/timers';
 import { addShake } from '../../core/renderer';
 import { sfx } from '../../core/audio';
-import { sweep } from './cleave';
+import { sparks, sweep } from './cleave';
+import { warBurst } from '../../fx/warriorLight';
 import type { InstantSkill, Needs } from './types';
 import type { Player } from '../../entities/player';
 import { FANGS } from '../../data/balance';
@@ -25,7 +26,14 @@ function strike(player: Player, def: Def, i: number): void {
   // alone (fx/swingTrail.ts)
   const s = i === 0 ? 1 : -1;
   // (each cut drives what it kills along it, and down: it comes from high)
-  if (sweep(player, def, facing, { knock: 1.2, swing: s, lift: 0.12 })) { sfx.fangBite(i); addShake(0.1 + i * 0.05); }
+  const tint = i ? 0xffc681 : 0x96ddff;
+  if (sweep(player, def, facing, {
+    knock: 1.2, swing: s, lift: 0.12,
+    mark(e) {
+      warBurst('steel', e.pos, tint, 0.76 + i * 0.19, facing + s * 0.85, e.height * 0.55);
+      sparks(e.pos.x, e.height * 0.55, e.pos.z, tint, 8);
+    },
+  })) { sfx.fangBite(i); addShake(0.1 + i * 0.05); }
 }
 
 const skill: InstantSkill = {

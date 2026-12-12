@@ -1,5 +1,6 @@
 // Iron Bellow: a war cry that hurls back nearby foes and raises three spectral shields that circle
 // the warrior as a damage-absorbing ward; each blow they soak flares them, and they shatter at the end.
+import { warBurst, warLight } from '../../fx/warriorLight';
 import {
   AdditiveBlending, Color, DoubleSide, LookMaterial, Mesh, Node, Outline, UnlitMaterial, Vec3,
 } from '../../engine/api/index.ts';
@@ -8,11 +9,10 @@ import { nearGlow } from '../../core/materials';
 import { effectLook, num, rgb, effectShader } from '../../engine/effects';
 import { G } from '../../state';
 import { hitEnemy } from '../damage';
-import { addEffect, shockwave, groundFlash, crackDecal } from '../../fx/effects';
+import { addEffect, glowRing, groundFlash, crackDecal } from '../../fx/effects';
 import { particles, col, burst, smokePuff } from '../../fx/particles';
 import { flash } from '../../fx/lights';
 import { addShake } from '../../core/renderer';
-import { schedule } from '../../core/timers';
 import { sfx } from '../../core/audio';
 import { rand } from '../../util';
 import { groundHeight } from '../../world/ground';
@@ -44,10 +44,16 @@ function kite(s: number): Outline {
   return k;
 }
 const faceGeo = shapes.flat(kite(1), 12);
-const rimShape = kite(1.08);
-rimShape.holes.push(kite(0.92));
+const rimShape = kite(1.04);
+rimShape.holes.push(kite(0.96));
 const rimGeo = shapes.flat(rimShape, 12);
-const emblemGeo = shapes.flat(kite(0.34), 8);
+const star = new Outline();
+star.moveTo(0, 0.21);
+for (let i = 1; i <= 32; i++) {
+  const a = i * Math.PI / 16, r = i % 2 ? 0.064 : i % 4 ? 0.133 : 0.21;
+  star.lineTo(r * Math.sin(a), r * Math.cos(a));
+}
+const emblemGeo = shapes.flat(star, 1);
 
 function faceMaterial(): LookMaterial {
   return effectLook(nearGlow(new LookMaterial({
@@ -77,7 +83,9 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let edge = smoothstep(0.1, 0.4, length(p * vec2f(1.0, 0.85)));
   let scanAt = fract(p.y * 1.2 - time * 0.9) - 0.5;
   let scan = exp(-scanAt * scanAt * 60.0);
-  let lines = 0.75 + 0.25 * sin(p.y * 120.0 + time * 4.0);
+  let facet = abs(p.x) + 0.42 * abs(p.y);
+  let filigree = 1.0 - smoothstep(0.0, 0.012, abs(facet - 0.218));
+  let lines = 0.67 + 0.23 * sin(facet * 42.0 + time * 1.7) + 0.88 * filigree;
   let i = (0.12 + edge * 0.35 + scan * 0.35) * lines + flash * 0.35;
   (*s).base = vec4f(mix(color, vec3f(1.0), flash * 0.3) * i * fade * fx_near(in.depth), i * fade);
   (*s).fog = 0.0;
@@ -105,14 +113,13 @@ const skill: InstantSkill = {
   anim: 'buff',
   // (its cry strikes as a blow does, whatever its own tags)
   hits: (def) => [{ per: 'foe', base: (def as Def).damage, type: 'physical', tags: ['physical'] }],
-  warm: () => [buildShield(shieldMaterials()), new Mesh(haloGeo, nearGlow(new UnlitMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false })))],
+  warm: () => [warLight('sun'), buildShield(shieldMaterials()), new Mesh(haloGeo, nearGlow(new UnlitMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false })))],
   cast(player, rawDef) {
     const def = rawDef as Def;
     const c = player.pos.clone();
-    // the roar: three rings rolling out, a dust ring and a cracked floor
-    for (let i = 0; i < 3; i++) {
-      schedule(i * 0.09, () => shockwave(c, { color: i ? GOLD : 0xffffff, intensity: 2.2 - i * 0.5, from: 0.4, to: def.radius * (1 - i * 0.18), life: 0.5 }));
-    }
+    // Cast the same sun as the shield under the ward. One pressure front at the actual reach.
+    warBurst('sun', c, GOLD, def.radius, player.facing);
+    glowRing(c, { color: GOLD, intensity: 1.55, from: 0.4, to: def.radius, life: 0.5 });
     groundFlash(c, { color: GOLD, intensity: 1, radius: def.radius * 0.8, life: 0.35 });
     crackDecal(c, { size: 2.2, color: GOLD, intensity: 0.6, life: 1.4 });
     for (let i = 0; i < 16; i++) {
@@ -169,7 +176,7 @@ const skill: InstantSkill = {
           s.rotation.y = a;   // face outwards
           s.scale.setScalar(grow * (1 + hitFlash * 0.25));
         });
-        const flick = 0.9 + Math.random() * 0.1;
+        const flick = 0.95 + 0.05 * Math.sin(t * 5);
         const fu = mats.face.uniforms;
         fu.uTime.value = t; fu.uFade.value = grow * left * flick; fu.uFlash.value = hitFlash;
         mats.rim.opacity = (0.6 + hitFlash * 0.25) * grow * left * flick;

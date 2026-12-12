@@ -48,7 +48,12 @@ fn surface_hook(s: ptr<function, Surface>, in: VertexOut) -> bool {
   let behind = prog - a;
   if (behind < 0.0) { return false; }
   let trail = mix(exp(-behind * trailLen), 1.0, even);
-  let edge = pow(r, 3.0) * 1.4 + r * 0.25;
+  // A broad wake behind two independently tapering filaments of polished steel.
+  let sweep = sin(a * 3.141593);
+  let rib = abs(r - (0.69 + 0.14 * sweep + 0.038 * sin(17.0 * a)));
+  let edge = 0.63 * r * r + 1.74 * pow(r, 12.0)
+    + 0.91 * sweep * (1.0 - smoothstep(0.0, 0.068, rib))
+    + 0.48 * sweep * (1.0 - smoothstep(0.0, 0.05, abs(r - 0.36 - a * 0.29)));
   let tips = smoothstep(0.0, 0.08, a) * (1.0 - smoothstep(0.92, 1.0, a));
   let i = trail * edge * tips * fade;
   (*s).base = vec4f(mix(color, vec3f(1.0), trail * r * 0.3) * i * 1.3 * fx_near(in.depth), i);

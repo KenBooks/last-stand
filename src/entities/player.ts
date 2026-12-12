@@ -37,6 +37,7 @@ import { cursorRay, input, isDown, wasPressed } from '../core/input';
 import { flashHurt, addShake, cameraYaw, lookFacing, viewMode, viewSettled, seenFromArms } from '../core/renderer';
 import { floatText } from '../ui/floaters';
 import { dazedStars } from '../fx/dazed';
+import { warBurst } from '../fx/warriorLight';
 import { particles, col } from '../fx/particles';
 import { sfx, type Denial } from '../core/audio';
 import { SHINE } from '../core/materials';
@@ -2070,6 +2071,7 @@ export class Player {
         particles.glow.spawn({ x: p.x, y: p.y, z: p.z, vx: rand(-4, 4), vy: rand(0, 4), vz: rand(-4, 4), life: rand(0.2, 0.35), size: rand(0.04, 0.09), sizeEnd: 0,
           color: col(0xffe0a0, 2), colorEnd: col(0xff5010, 0.4), gravity: 12 });
       }
+      if (this.cls.id === 'warrior') warBurst('steel', p, r.broke ? 0xff7a36 : 0xffe3a1, r.broke ? 1.1 : 0.68, this.facing, p.y);
       if (r.broke) sfx.guardBreak(); else sfx.shieldBlock();
     }
     if (r.absorbed > 0) this.ward?.onHit?.(r.absorbed);

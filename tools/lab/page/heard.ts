@@ -46,9 +46,21 @@ const AFTER = 2;
 /** with the canary: the held sound planted (a bow's creak) and the frame it's planted at */
 const PLANTED = 'bowDraw';
 const PLANTED_FRAME = 3;
-/** the sounds each of the ranger's skills must play when cast at foes, by its behaviour (`a|b`: either: an arrow
+/** the sounds each skill must play when cast at foes, by its behaviour (`a|b`: either: an arrow
  *  lands in earth or wood, or glances off a stone floor) */
 const EXPECTED: Record<string, string[]> = {
+  bloodrush: ['bloodrush'],
+  bullRush: ['bullRush', 'bullLaunch'],
+  cleave: ['cleave'],
+  crescent: ['crescentSwing', 'crescent'],
+  ironBellow: ['bellow'],
+  pounce: ['pounce'],
+  powerStrike: ['strikeCharge', 'strike'],
+  rampage: ['punch'],
+  savageFists: ['punch'],
+  tempest: ['tempest'],
+  twinFangs: ['fangs'],
+  unchained: ['roar'],
   nockShot: ['bowDraw', 'bowReady', 'bow', 'nock', 'arrowHit|arrowLand|ricochet'],
   fanShot: ['bowDraw', 'bowReady', 'fan', 'nock', 'arrowHit|arrowLand|ricochet'],
   piercingShot: ['bowDraw', 'bowReady', 'lancewood', 'nock', 'arrowHit|arrowLand|ricochet'],
