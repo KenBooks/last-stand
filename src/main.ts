@@ -1475,7 +1475,7 @@ function update(dt: number): void {
     if (RUST.backend !== 'webgl2') {
       queueHeroesBehind();
       queueHallBehind();
-      buildBehind();
+      buildBehind(0.5);
     } else if (G.time >= 5) {
       queueHeroesBehind();
       queueHallBehind();
