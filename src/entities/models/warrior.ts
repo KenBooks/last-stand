@@ -4332,6 +4332,9 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     else if (fistedR > FIST.from) {
       if (fp) rollForearm(handR, j.elbowR, j.handR, fistLine.R);
       closeFist(handR, knuckles(grip, fistLine.R, j.handR));
+      // Squaring the knuckles to the target turns the visible fist after
+      // fitting the arm. Keep that final turn within the forearm's range.
+      if (!fp && bare) wristInGrip(false, handR.vis.quaternion);
     }
     else {
       poseHand(handR, lerp(0.5 + Math.sin(t * 1.3) * 0.05, FIST.curl, fistedR), lerp(0.1, FIST.spread, fistedR));
@@ -4343,6 +4346,7 @@ export function* warriorSteps(look: HeadSpec = headFor('warrior')): ModelSteps {
     else if (fisted > FIST.from) {
       if (fp) rollForearm(handL, j.elbowL, j.handL, fistLine.L);
       closeFist(handL, knuckles(gripL, fistLine.L, j.handL));
+      if (!fp && bare) wristInGrip(true, handL.vis.quaternion);
     }
     else {
       poseHand(handL, shield.visible ? 1.35 : lerp(0.5 + Math.sin(t * 1.3 + 1) * 0.05, FIST.curl, fisted), lerp(0.08, FIST.spread, fisted));
