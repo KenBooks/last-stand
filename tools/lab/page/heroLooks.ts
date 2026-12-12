@@ -16,6 +16,7 @@ import { headFor, headsMadeHere } from '../../../src/entities/models/head';
 import { heroDetail } from '../../../src/entities/models/armor';
 import { Player } from '../../../src/entities/player';
 import { chooseLooks, lookHead, pickLook, profileLook, readyLook } from '../../../src/game/looks';
+import { basesFor, gearOf, makeItem } from '../../../src/loot/items';
 import { loadProfile } from '../../../src/loot/profile';
 import { saveSlot } from '../../../src/loot/saveSlots';
 import { lateCompiles, programsCompiledInGame } from '../../../src/core/shaders';
@@ -24,6 +25,8 @@ import { cameraOn, countsOf, shoot, studio, studioPicture, type Shot } from './s
 export interface HeroLooksOptions {
   /** the classes to read (every class by default) */
   classes?: string[];
+  switches?: boolean;
+  headwear?: boolean;
   /** plant the faults the measure is for: each must be caught */
   canary?: boolean;
 }
@@ -206,6 +209,8 @@ async function readLook(lab: Lab, id: string, def: HeroLookDef, scene: World, ca
   await drawnFrame(lab);
   const late = programsCompiledInGame() - compiled;
   if (late) problems.push(`${name}: ${late} programs compiled drawing him in the game's frame: ${lateCompiles.slice(-late).join('; ')}`);
+  // The batch hangs outside the root that moves into the studio.
+  player.heroAsOne.pause();
   const root = player.model.root;
   const home = root.parent;
   scene.add(root);
@@ -218,7 +223,8 @@ async function readLook(lab: Lab, id: string, def: HeroLookDef, scene: World, ca
       { name: `${def.name}: back`, camera: cameraOn(headBox(player), [0, 0, -1]) },
       { name: `${def.name}: figure`, camera: cameraOn(figureBox(player), [-0.35, 0.05, 1]) },
     ];
-    const { tiles } = await shoot(lab, scene, shots);
+    const { tiles, least } = await shoot(lab, scene, shots);
+    if (least < 0.02) problems.push(`${name}: missing hero in the studio`);
     const change = await hairChange(lab, player, scene, DARK, LIGHT, { face: canary, cards: canary });
     const bearded = LOOKS[head.who].beard > 0;
     const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
@@ -244,6 +250,8 @@ async function readLook(lab: Lab, id: string, def: HeroLookDef, scene: World, ca
 /** One hero of class `id` in his first look pictured face on in each of `SHOWN_COLOURS`. */
 async function readColours(lab: Lab, id: string, def: HeroLookDef, scene: World): Promise<Tile[]> {
   const player = heroIn(id, { preset: def.id, hair: null }, new Vec3());
+  // The batch hangs outside the root that moves into the studio.
+  player.heroAsOne.pause();
   const root = player.model.root;
   const home = root.parent;
   scene.add(root);
@@ -294,9 +302,93 @@ function readKept(canary: boolean): { line: string; problems: string[] } {
   }
 }
 
+/** Real time to the hero actually standing in the requested preset. Exercise the
+ * picker itself, including profile writes, workers, and frame-sliced builds. */
+async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
+  const { openHeroSelect, closeHeroSelect } = await import('../../../src/ui/heroSelect');
+  const { hallFocus, hallHeroes, hallHeroRestyling } = await import('../../../src/game/hall');
+  const lines: string[] = [], problems: string[] = [];
+  const clock = window.__labClock;
+  await lab.abandonRun();
+  for (const id of ids) {
+    openHeroSelect(id);
+    try {
+      document.querySelector<HTMLElement>('#heroes .hs-pagetabs [data-page="look"]')!.click();
+      const hero = hallHeroes()[hallFocus()];
+      const original = hero.player.heroLook.preset;
+      const choices = looksOf(CLASSES[id].model).map(def => def.id).filter(p => p !== original);
+      if (hero.id !== id || !choices.length) throw new Error(`no looks for ${id}`);
+      // A short look at the choices before clicking. Report it separately.
+      const opened = clock.realNow();
+      while (clock.realNow() - opened < 1000) { await clock.realFrame(); await lab.step(1); }
+      for (const round of ['first', 'repeat']) for (const preset of [...choices, original]) {
+        const before = hero.player, start = clock.realNow();
+        document.querySelector<HTMLElement>(`#heroes .hl-preset[data-look="${preset}"]`)!.click();
+        let frames = 0;
+        while (hallHeroRestyling(id) && clock.realNow() - start < 12000) {
+          await clock.realFrame();
+          await lab.step(1);
+          frames++;
+        }
+        if (hero.player === before || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
+          problems.push(`${id}: failed to show ${preset}`);
+        lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames`);
+      }
+    } finally { closeHeroSelect(); }
+  }
+  return { text: lines.join('\n'), problems };
+}
+
+/** All the head bases on each preset. Go through gearOf as the inventory does,
+ * so a lost base shows up as identical pictures even when the meshes exist. */
+async function headwear(lab: Lab, ids: string[]): Promise<Report> {
+  const lines: string[] = [], problems: string[] = [], moments: Pictured[] = [];
+  const scene = studio(true);
+  for (const id of ids) for (const def of looksOf(CLASSES[id].model)) {
+    const look = { preset: def.id, hair: null };
+    await readyLook(id, look);
+    const player = heroIn(id, look, new Vec3());
+    player.heroAsOne.pause();
+    const root = player.model.root, home = root.parent;
+    scene.add(root);
+    const fronts = new Set<string>();
+    try {
+      for (const base of ['', ...basesFor('head', player.cls)]) {
+        const label = `${def.name} · ${base || 'Bare'}`;
+        const gear = gearOf(player.cls, base ? { head: makeItem({ cls: player.cls, slot: 'head', base }) } : {});
+        player.gear = { ...gear, chest: true };
+        player.model.setGear?.(player.gear);
+        // Let the hood's cloth settle after putting it on.
+        for (let n = 0; n < 8; n++) player.update(1 / 30);
+        root.updateMatrixWorld(true);
+        const { triangles, meshes } = countsOf(root);
+        const counts = `${triangles.toLocaleString('en')} triangles in ${meshes} meshes`;
+        lines.push(`${label}: ${counts}`);
+        const box = headBox(player);
+        const { tiles, least } = await shoot(lab, scene, [
+          { name: 'Face', camera: cameraOn(box, [0, 0, 1]) },
+          { name: 'Profile', camera: cameraOn(box, [-1, 0, 0]) },
+          { name: 'Quarter', camera: cameraOn(box, [0.7, 0, 0.7]) },
+          { name: 'Back', camera: cameraOn(box, [0, 0, -1]) },
+        ]);
+        if (least < 0.02) problems.push(`${label}: missing head`);
+        if (id === 'mage' && fronts.has(tiles[0].png)) problems.push(`${label}: duplicate front view`);
+        fronts.add(tiles[0].png);
+        moments.push({ label, tiles, notes: [counts] });
+      }
+    } finally {
+      home?.add(root);
+      player.dispose();
+    }
+  }
+  return { text: lines.join('\n'), problems, moments };
+}
+
 /** Every look of each class read, a moment each, the hair colours on one hero of each, and a pick kept. */
 export async function heroLooks(lab: Lab, options: HeroLooksOptions): Promise<Report> {
   await lab.setup({});
+  if (options.headwear) return headwear(lab, options.classes ?? [...CLASS_IDS]);
+  if (options.switches) return timeSwitches(lab, options.classes ?? [...CLASS_IDS]);
   const scene = studio(true);
   const lines: string[] = [];
   const problems: string[] = [];
