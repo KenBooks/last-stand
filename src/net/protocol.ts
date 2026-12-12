@@ -14,7 +14,7 @@ const PARTS = [
   'bosses-1: the weak-spot window of a boss, enemy fx bossWeak (entities/bossKit.ts)',
   'brews-1: which of three beers a guest asks the keeper for, tv? ale brew, and which is in each mug, the ledger\'s brew (world/tavernKeeper.ts)',
   'cantor-2: an encounter, its guards and its boss ward, the Cantor chant, its warnings (graveRing), grave hands and dirge, its choir\'s ring (choirRing), its risen graves (graveStone, graveLife), enemy fx (entities/bosses/cantor.ts)',
-  'chess-1: a game of chess at the tavern, ctl cg?, cgy, cgs, cgr, cggo, cgm, cgd, cgq, cgc, cgdone, cgend, cgx (net/chessMatch.ts)',
+  'chess-2: a game of chess at the tavern, ctl cg?, cgy (and its table), cgs, cgr, cggo, cgm, cgd, cgq, cgc, cgdone, cgend, cgx, and the game at the table told to the room to watch, cgw (net/chessMatch.ts)',
   'chess-rating-1: a player\'s look says his chess rating, Look cr (chess/rating.ts)',
   'colossus-form-3: Colossus Form, colossusGrip and colossusQuake, StateMsg cs and ch for time and extra Health, optional carry kind after root in HitReport (1 grip, 2 quake)',
   'colour-wheel-1: a hero colour may be picked on the wheel, said as its #rrggbb (data/heroColours.ts customColourId)',
