@@ -17,7 +17,7 @@ import { Sculpt, stripRig, limb, lathe } from './shapes';
 import { ovalTube, wristBent, wristOf } from './wrist';
 import { belt, buckle, strap, plate, edgeTube, taperTube, stitches, Skirt, SkirtLimbs, armOffThigh, lod, type JointPoint } from './armor';
 import { onTunic, tunicFront, tunicBack, tunicCutSteps, armholeEdge, SetInShoulders, ARMHOLE, WAIST, type ArmBlend } from './tunic';
-import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type Head, type HeadSpec } from './head';
+import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type Head, type HeadSpec } from './head';
 import { EYE } from './face';
 import { buildHand, hold, fistOn, fistReach, fistTurn, loosen, poseHand, SLANT, type Hand } from './hands';
 import { LegIK } from './ik';
@@ -531,6 +531,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
   yield;
   // the shared anatomical head, with his own face (face.ts FACES.ranger)
   const head = yield* headSteps(j.head, kit, look.who, look);
+  const heads = heroHeads(head, kit, look, j.root, skin);
   buildNeck(j.neck, kit, look.who, j.P.neckL, j.head);
   yield;
   // (on the lips, under the moustache: at the others' height he drank at his nose)
@@ -1381,7 +1382,7 @@ export function* rangerSteps(look: HeadSpec = headFor('ranger')): ModelSteps {
     root, kit, joints: j, hands: { L: handL, R: handR }, animate, tip, weaponTip: limbTip, palm, arrowHead, height: 2,
     // (the coat, its hem and the hat's felt: his green)
     dye: new Dye('green').cloth(coat, coatHem, felt),
-    setHair: head.setHair,
+    ...heads,
     // (the left fist round the bow's grip: let go of on the floor by a fire, its fingers open)
     get fists(): Fist[] {
       return hasBow && !fp ? [{ hand: 'left', ...fistOn(handL, bowGrip, GRIP_R * sc()) }] : [];

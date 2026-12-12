@@ -15,7 +15,7 @@ import { buildHumanoid, joint, part, resetPose, walkCycle, idle, heroFall, pulse
 import { Sculpt, stripRig, limb, lathe } from './shapes';
 import { bareRings, forearmRolled, ovalTube, wristBent, wristOf } from './wrist';
 import { taperTube, finest, lod, plate, edgeTube, strap, belt, buckle, stud, disc, stitches, gem as gemGeo, Skirt, SkirtLimbs, armOffThigh, scaleUV, type SurfaceFn, type JointPoint } from './armor';
-import { headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
+import { heroHeads, headSteps, headFor, buildNeck, toGroup, handSkin, HEAD_MM, type HeadSpec } from './head';
 import { EYE } from './face';
 import { mageHand, wristRelief, wristSkin } from './mageHand';
 import { buildHand, poseHand, strainHand, hold, seat, gripTurn, bare, handCapsules, glowOutline, SLANT, armSkin } from './hands';
@@ -863,6 +863,7 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
   yield;
   // --- the head: face, a full beard, hair, and a hood (worn with a head item equipped: setGear) in the coat's wool
   const head = yield* headSteps(j.head, kit, look.who, look);
+  const heads = heroHeads(head, kit, look, j.root, bareSkin);
   yield;
   // (a point just before the lips, for the flask)
   const mouth = new Node(); mouth.name = 'mouth'; head.group.add(mouth); toGroup(0, 50, 112, mouth.position);
@@ -1799,7 +1800,8 @@ export function* mageSteps(look: HeadSpec = headFor('mage')): ModelSteps {
     cloths,
     // (the longcoat, the shirt's red at the throat and the linings: his oxblood)
     dye: new Dye('red').cloth(coat, coatD, shirt, lining, hoodLining, hoodWool, skirt),
-    setHair: head.setHair,
+    setHair: heads.setHair,
+    setLook(spec) { heads.setLook(spec); head.shade(hat.visible ? HOOD_SHADE : 0); },
     setGear: (gear: Gear) => {
       const worn = gear.helm ? headwear.find(node => node.name === gear.bases?.head) : undefined;
       for (const node of headwear) node.visible = node === worn;

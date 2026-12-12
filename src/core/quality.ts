@@ -169,6 +169,7 @@ let noJump = false;
 
 /** Auto's jump put back to none: a boot, Auto chosen again. */
 function jumpReset(): void {
+  hall = null;
   pending = null;
   jumpTrial = jumpMissed = noJump = false;
 }
@@ -574,7 +575,7 @@ function apply(l: QualityLevel, most = Infinity): void {
   // (the level's settings, with the player's advanced choices and Resolution over them)
   const p: QualityPreset = { ...QUALITY[l], ...advanced, sceneShare: sceneShareNow() };
   setRenderQuality(p, most);
-  setHeroDetail(p.heroDetail);
+  if (!hall) setHeroDetail(p.heroDetail);
   const shadow = G.arena.moon.shadow;
   // (the map's size the level's: the engine owns the map itself and sizes it from `mapSize`. three's WebGPU build
   // sized it once, as it was first made: resized, the lit materials kept the old map's binding, trace 4CP9-45EC)
@@ -669,12 +670,61 @@ export function autoRunBegins(): string | null {
   return `${level} for the fight`;
 }
 
+// The selection room can remain on screen indefinitely on a first visit.
+// Measure it separately. Its three staged heroes don't predict a village or a
+// fight. Never run the Very low probe here or change the prepared heroes' LOD.
+let hall: { base: QualityLevel; target: number; reduced: boolean } | null = null;
+
+export function sampleHallQuality(dt: number): string | null {
+  if (setting !== 'auto' || !inVillage()) return null;
+  if (!hall) {
+    hall = { base: level, target: 0, reduced: false };
+    return holdQuality();
+  }
+  if (dt > AUTO_QUALITY.longestFrame) return holdQuality();
+  if (settle > 0) {
+    settle -= dt;
+    restart();
+    return null;
+  }
+  quick.push(dt);
+  quickTime += dt;
+  if (quickTime < AUTO_QUALITY.roomWindow) return null;
+  const fps = 1 / median(quick);
+  const gpu = gpuQuick.length >= AUTO_QUALITY.gpuFrames ? median(gpuQuick) : 0;
+  restart();
+  // No timer, no speculative upgrade. A slow CPU frame or worker reply
+  // alone mustn't demote a hero or teach Auto a lower refresh rate.
+  if (!gpu) return null;
+  if (!hall.target) hall.target = Math.max(autoTarget(), fps * AUTO_QUALITY.holdBest);
+  const to = jumpTarget(level, gpu, hall.target);
+  const up = QUALITY_ORDER.indexOf(to) < QUALITY_ORDER.indexOf(level);
+  if (up) {
+    if (hall.reduced || fps < hall.target || gpu > AUTO_QUALITY.gpuRoom * 1000 / fps) return null;
+  } else {
+    if (to === level || fps >= hall.target) return null;
+    hall.reduced = true;
+  }
+  const from = level;
+  apply(to, budget);
+  return `hall preview ${level} from ${from} (GPU ${gpu.toFixed(2)} ms)`;
+}
+
+/** Resume the village's level and its unfinished Auto measurement with fresh frames. */
+export function endHallQuality(): void {
+  if (!hall) return;
+  const { base } = hall;
+  hall = null;
+  if (setting === 'auto' && level !== base) apply(base, budget);
+  else holdQuality();
+}
+
 /** Whether a frame is the game's loading, not its play, and Auto leaves it out (`holdQuality`): a warm-up behind the
- *  lobby or under the fight's loading bar, anything else under that bar, the hall of heroes' staged heroes, or a
+ *  lobby or under the fight's loading bar, anything else under that bar, or a
  *  program compiled at a draw in the frame before (its time three's link, not the device's pace). From play, a 4070
  *  Ti's trial of High was judged on the frames round its fight's loading bar and left (trace P307-C0HE). */
-export const loadingFrame = (s: { warming: boolean; readying: boolean; hall: boolean; compiled: boolean }): boolean =>
-  s.warming || s.readying || s.hall || s.compiled;
+export const loadingFrame = (s: { warming: boolean; readying: boolean; compiled: boolean }): boolean =>
+  s.warming || s.readying || s.compiled;
 
 /** Feed the real (unclamped) frame delta each frame while the game is running. Returns Auto's step, if it took one
  *  (`low`), for the performance trace to mark. */

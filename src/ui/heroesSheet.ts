@@ -330,7 +330,7 @@ const LOOK: Sheet = [
   // (no glow round it: the kit's shadow lies under its see-through fill too, and tinted it)
   { at: '.hl-preset.on', look: (element) => ({ border: heroColour(element) }), ring: heroColour },
   { at: '.hl-preset.on b', text: (element) => ({ color: heroColour(element) }) },
-  { at: '.hl-preset.busy span', text: (element) => ({ color: heroColour(element), italic: false }) },
+  { at: '.hl-preset.busy span', text: (element) => ({ color: heroColour(element) }) },
   { at: '.hl-hairs', flex: true, box: { direction: 'row', wrap: true, gap: 8, shrink: 0 } },
   { at: '.hl-swatch', box: () => {
     const side = TOUCH() ? Math.max(32, css(40)) : 32;
@@ -360,4 +360,3 @@ export function drawHeroes(): void {
   const room = new Panel(layer(SCREEN_LAYER), { position: 'absolute', inset: 0 }, {}, 'ui');
   tree = new SheetTree(page, SHEET, 'ui', room);
 }
-

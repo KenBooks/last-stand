@@ -7,7 +7,7 @@
 // picked must be kept in the profile and come back as the slot's look. `--canary` plants a hair colour that leaves the
 // face's paint alone, the cards' colour unchanged and a look not kept: each must be caught.
 import { Box3, LitMaterial, Material, Mesh, Node, PerspectiveCamera, Vec3, World } from './sceneApi.ts';
-import type { Lab, Pictured, Report, Tile } from './lab';
+import { boxOf, type Lab, type Pictured, type Report, type Tile } from './lab';
 import { G } from '../../../src/state';
 import { CLASSES, CLASS_IDS } from '../../../src/data/classes/index';
 import { HAIR_COLOURS, looksOf, type HeroLook, type HeroLookDef } from '../../../src/data/heroLooks';
@@ -325,18 +325,63 @@ async function timeSwitches(lab: Lab, ids: string[]): Promise<Report> {
       // A short look at the choices before clicking. Report it separately.
       const opened = clock.realNow();
       while (clock.realNow() - opened < 1000) { await clock.realFrame(); await lab.step(1); }
+      // All presets have been warmed by the repeat round. Exchange one during
+      // an actual cast, without advancing game time between the two poses.
+      let checkedCast = false;
       for (const round of ['first', 'repeat']) for (const preset of [...choices, original]) {
-        const before = hero.player, start = clock.realNow();
-        document.querySelector<HTMLElement>(`#heroes .hl-preset[data-look="${preset}"]`)!.click();
+        const casting = round === 'repeat' && !checkedCast;
+        if (casting) {
+          hero.due = G.time;
+          await lab.step(10);
+          if (!hero.cast) throw new Error(id + ': showcase did not start');
+        }
+        const before = hero.player, joints = before.model.joints!, head = joints.head;
+        const pose = () => [joints.chest, head, joints.handL, joints.handR].map(node =>
+          [node.position.x, node.position.y, node.position.z, node.rotation.x, node.rotation.y, node.rotation.z].join(',')).join('/');
+        const cast = hero.cast, held = pose();
+        const face = meshesNamed(head, 'face')[0];
+        const status = document.querySelector<HTMLElement>('#heroes .hl-status')!;
+        const start = clock.realNow();
+        const controls = [...document.querySelectorAll<HTMLElement>('#heroes .hl-preset, #heroes .hl-swatch')];
+        const boxes = controls.map(boxOf);
+        const button = controls.find((control) => control.dataset.look === preset)!;
+        if (!boxes.length || boxes.some((box) => !box.width || !box.height)) throw new Error('Look controls missing');
+        let shift = 0;
+        const check = (): void => {
+          for (const [i, control] of controls.entries()) {
+            if (!control.isConnected) { shift = Infinity; return; }
+            const box = boxOf(control);
+            for (const key of ['top', 'left', 'width', 'height'] as const)
+              shift = Math.max(shift, Math.abs(box[key] - boxes[i][key]));
+          }
+        };
+        button.click();
+        if (!status.textContent?.includes('Loading') || button.getAttribute('aria-busy') !== 'true')
+          problems.push(id + ': no loading feedback for ' + preset);
+        check();
+        if (casting) {
+          while (hallHeroRestyling(id) && clock.realNow() - start < 2000) await clock.realFrame();
+          if (hallHeroRestyling(id) || hero.cast !== cast || held !== pose())
+            problems.push(id + ': the active cast or pose changed on a warm switch');
+          checkedCast = true;
+        }
         let frames = 0;
         while (hallHeroRestyling(id) && clock.realNow() - start < 12000) {
           await clock.realFrame();
           await lab.step(1);
+          check();
           frames++;
         }
-        if (hero.player === before || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
+        check();
+        if (shift > 0.5) problems.push(`${id} ${preset}: Look controls moved ${shift} px or were replaced`);
+        if (!status.textContent?.includes('Loaded') || button.getAttribute('aria-busy') !== 'false')
+          problems.push(id + ': no completion feedback for ' + preset);
+        const faces = meshesNamed(head, 'face');
+        if (hero.player !== before || hero.player.model.joints!.head !== head || hero.due !== Infinity)
+          problems.push(id + ': a skin change replaced the rig or restarted the showcase');
+        if (faces.length !== 1 || faces[0] === face || hero.player.heroLook.preset !== preset || hallHeroRestyling(id))
           problems.push(`${id}: failed to show ${preset}`);
-        lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames`);
+        lines.push(`${id} ${round} ${preset}: ${Math.round(clock.realNow() - start)} ms, ${frames} frames, ${shift.toFixed(2)} px shift`);
       }
     } finally { closeHeroSelect(); }
   }

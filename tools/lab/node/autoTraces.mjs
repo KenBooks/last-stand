@@ -22,6 +22,8 @@ const levelBy = (level, by) => LEVELS[Math.min(LEVELS.length - 1, Math.max(0, LE
 /** The level an Auto mark went to (`trying high`, `high kept`, `medium`), and the level it came from. */
 function markLevels(text) {
   const said = text.slice(AUTO_MARK.length);
+  const hall = said.match(/^hall preview (\w+) from (\w+)/);
+  if (hall) return { to: hall[1], from: hall[2] };
   const tried = said.match(/^trying (\w+)$/);
   if (tried) return { to: tried[1], from: levelBy(tried[1], 1) };
   const kept = said.match(/^(\w+) kept$/);
@@ -51,6 +53,8 @@ export function framesOfTrace(bytes, code) {
   return {
     code,
     gpuName: trace.header.device.gpu,
+    hallOnly: trace.header.marks.some(([at, text]) => at <= (shown?.[0] ?? 0) && text.includes('hero selection open'))
+      && !trace.header.marks.some(([, text]) => text.includes('hero selection closed')),
     shownAt: shown ? shown[0] : 0,
     levels: levelsOf(trace.header),
     interval: tenth(interval),
