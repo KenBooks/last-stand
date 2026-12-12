@@ -17,6 +17,8 @@ import { fault, watchDevice } from './said';
 /** what the page asks of the engine ahead of a frame, set as the engine boots (`index.ts`): for the game's code
  *  that can't import the engine (core/shaders.ts' warm-ups, a cycle through the renderer) */
 export const AHEAD = {
+  /** WebGL2 alone, during the single-owner part of startup, before parallel warm-ups begin. */
+  boot: null as ((objects: readonly Node[]) => Promise<void>) | null,
   /** `objects` and all under them handed to the engine with the pipelines they'll draw with, shown or not */
   prepare: null as ((objects: readonly Node[]) => void) | null,
   /** `prepare`'s work in turns: the GPU's queue waited for every `HAND_OVER_MOST` bytes handed over

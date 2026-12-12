@@ -1,5 +1,6 @@
 // Loading screen. The markup and styles are inline in index.html so it paints before the
 // bundle has loaded; boot() reports its steps here and yields so each one gets painted.
+import { AHEAD } from '../engine/pipelinesAside';
 import { TIPS } from '../data/tips';
 import { dropWind, prepareBlow, prepareWind, logoWindOff, type LogoBlow } from './logoWind';
 import { hasWebGpu } from '../core/rendererChoice';
@@ -43,7 +44,14 @@ export async function loadingStep(label: string, progress: number): Promise<void
   sub().textContent = label;
   recorder.bootStep(label);
   const bar = fill();
-  if (bar) bar.style.transition = `transform ${CREEP_S}s ${CREEP_EASE}`;
+  if (bar) {
+    // A cold WebGL2 driver can spend 20 s each on the village and hero. Move promptly
+    // to the new stage, then keep advancing inside it while the shaders link.
+    const linking = AHEAD.boot && (progress === 0.24 || progress === 0.35);
+    bar.style.transition = linking
+      ? 'transform 32s cubic-bezier(.025, .45, .5, .75)'
+      : `transform ${CREEP_S}s ${CREEP_EASE}`;
+  }
   el().style.setProperty('--p', String(creepTo(progress)));
   await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r)));
 }

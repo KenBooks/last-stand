@@ -674,17 +674,23 @@ const BAR_MOVED = 0.0005;
 
 /** The loading bar as `frames` read it (`bar`, its share as drawn): the longest it stood still (ms) and the most it
  *  went back (a share); null where no frame read it. */
-function barOf(frames) {
+export function barOf(frames) {
   const read = frames.filter((frame) => typeof frame.bar === 'number');
   if (read.length < 2) return null;
   let still = 0;
   let back = 0;
   let since = read[0].at;
+  let last = read[0].bar;
   for (let index = 1; index < read.length; index++) {
     const change = read[index].bar - read[index - 1].bar;
     back = Math.max(back, -change);
-    if (Math.abs(change) >= BAR_MOVED) since = read[index].at;
+    // Slow motion over many frames counts too. At 144 Hz even 5% a second
+    // moves less than BAR_MOVED in a single frame.
     still = Math.max(still, read[index].at - since);
+    if (Math.abs(read[index].bar - last) >= BAR_MOVED) {
+      since = read[index].at;
+      last = read[index].bar;
+    }
   }
   return { still, back };
 }

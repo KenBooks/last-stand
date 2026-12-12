@@ -2,6 +2,38 @@
 // without a build of its own. Each script is serialized into the page, so it can use nothing from here but its
 // argument.
 
+/** A returning Mage on a new build. A normal reload already has the first visit's programs in Chrome's cache. */
+function returningMage() {
+  document.cookie = 'last-stand-class=mage; path=/';
+}
+
+/** WebGL2 program waits, from link to the driver's answer. The reads here are the game's own, never an
+ * extra status query that could itself stall the page. Read with --read "window.__links". */
+function linksTold() {
+  const proto = WebGL2RenderingContext.prototype;
+  const link = proto.linkProgram;
+  const check = proto.getProgramParameter;
+  const pending = new WeakMap();
+  const links = window.__links = [];
+  proto.linkProgram = function (program) {
+    pending.set(program, { start: performance.now(), polls: 0 });
+    return link.call(this, program);
+  };
+  proto.getProgramParameter = function (program, name) {
+    const start = performance.now();
+    const value = check.call(this, program, name);
+    const entry = pending.get(program);
+    if (entry && name === this.LINK_STATUS) {
+      const end = performance.now();
+      links.push({ ...entry, ms: end - entry.start, blocked: end - start, ok: value });
+      pending.delete(program);
+    } else if (entry && name === 0x91b1) { // COMPLETION_STATUS_KHR
+      entry.polls++;
+    }
+    return value;
+  };
+}
+
 /** None: the page as it is. */
 function base() {}
 
@@ -605,7 +637,9 @@ export const VARIANTS = {
   qualityMedium: { script: quality, arg: 'medium' },
   qualityLow: { script: quality, arg: 'low' },
   qualityVerylow: { script: quality, arg: 'verylow' },
+  linksTold: { script: linksTold },
   noParallelCompile: { script: noParallelCompile },
+  returningMage: { script: returningMage },
   plantBuilt: { script: plantBuilt, arg: 2 },
   builtAtOnceTold: { script: builtAtOnceTold },
   builtAsideTold: { script: builtAsideTold },

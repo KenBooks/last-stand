@@ -426,6 +426,7 @@ export function seededProfile() {
 export function loaded() {
   if (document.readyState === 'loading') return false;
   const loading = document.getElementById('loading');
+  if (loading?.classList.contains('failed')) throw new Error(loading.querySelector('.ld-sub')?.textContent || 'Boot failed');
   return !loading || loading.classList.contains('done');
 }
 
